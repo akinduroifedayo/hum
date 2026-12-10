@@ -439,12 +439,13 @@ export function createApnsProvider(
       const message = providerMessage(packet);
       if (message.platform !== "ios")
         throw new Error("The APNs sender only takes iOS packets.");
+      const jwt = providerToken();
       const res = await post({
         origin: settings.url,
         path: `/3/device/${message.token}`,
         headers: {
           // i18n-ignore: an HTTP auth scheme, not words for a person
-          authorization: `bearer ${providerToken()}`,
+          authorization: `bearer ${jwt}`,
           "apns-topic": settings.topic,
           ...message.headers,
           "content-type": "application/json",
@@ -458,7 +459,10 @@ export function createApnsProvider(
         (res.status === 400 && APNS_DEAD_TOKEN.has(reason))
       )
         return "invalid_device";
-      if (APNS_BAD_PROVIDER_TOKEN.has(reason)) cached = null;
+      // Drop only the token this request carried: a late refusal of an older
+      // one mustn't burn a newer token inside Apple's 20-minute window.
+      if (APNS_BAD_PROVIDER_TOKEN.has(reason) && cached?.jwt === jwt)
+        cached = null;
       throw new ProviderError("APNs", res.status, reason, APNS_REASONS);
     },
   };

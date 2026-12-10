@@ -201,6 +201,46 @@ describe("APNs sender", () => {
     assert.notEqual(t1, t2);
   });
 
+  it("drops only the token a refused request carried, so a late refusal can't burn a newer one", async () => {
+    let clock = 1_700_000_000_000;
+    const calls: Parameters<Http2Post>[] = [];
+    const answers: ((a: { status: number; body: string }) => void)[] = [];
+    const post: Http2Post = (...args) => {
+      calls.push(args);
+      return new Promise((resolve) => answers.push(resolve));
+    };
+    const provider = createApnsProvider(settings, {
+      post,
+      now: () => clock,
+      elapsed: () => clock,
+    });
+    const refused = {
+      status: 403,
+      body: JSON.stringify({ reason: "ExpiredProviderToken" }),
+    };
+    // Two pushes go out on the same token, A.
+    const first = provider.forward(packet());
+    const second = provider.forward(packet());
+    answers[0]?.(refused);
+    await assert.rejects(first, /ExpiredProviderToken/);
+    // Apple refused A, so the next push signs B.
+    clock += 1000;
+    const third = provider.forward(packet());
+    answers[2]?.({ status: 200, body: "" });
+    await third;
+    // The second push's refusal of A arrives late: B must survive it.
+    answers[1]?.(refused);
+    await assert.rejects(second, /ExpiredProviderToken/);
+    clock += 1000;
+    const fourth = provider.forward(packet());
+    answers[3]?.({ status: 200, body: "" });
+    await fourth;
+    const [a1, a2, b, after] = calls.map(([req]) => bearer(req));
+    assert.equal(a1, a2);
+    assert.notEqual(b, a1);
+    assert.equal(after, b);
+  });
+
   it("refuses an Android packet", async () => {
     const a = apns();
     await assert.rejects(a.provider.forward(packet({ platform: "android" })));
