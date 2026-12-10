@@ -4,12 +4,15 @@
 //
 // Reads code with real parsers, never by guessing at characters:
 // - apps/*/src/**/*.css through the CSS Syntax spec tokenizer
-//   (@csstools/css-tokenizer). A hash token counts when it is part of a
-//   declaration's value, so comments, strings, url() and selectors like
-//   `#abc { }` never do.
-// - apps/*/src/**/*.{ts,tsx} through the TypeScript compiler. Every `#rgb` or
-//   `#rrggbb` in the value of a string, template or JSX text counts, except a
-//   URL fragment (`/#abc`). Write ticket numbers as "issue 158", not "#158".
+//   (@csstools/css-tokenizer), grouped into rules and declarations as the
+//   spec's "consume a block's contents" does. A hash token counts when it is
+//   part of a declaration's value, so comments, strings, url() and selectors
+//   like `#abc { }` never do.
+// - apps/*/src/**/*.{ts,tsx} through the TypeScript compiler: the value of
+//   each string, template and JSX text (JSX after entity decoding, as
+//   TypeScript emits it), then read by the same CSS tokenizer. Every `#rgb`
+//   or `#rrggbb` hash token there counts, except inside a CSS comment or
+//   url(). Write ticket numbers as "issue 158", not "#158".
 // The bundled PDF viewer (apps/mobile/src/documents/pdf-viewer.html) is not
 // app code and, being HTML, is not scanned.
 //
@@ -26,8 +29,10 @@ export const ROOT = path.resolve(
   "..",
 );
 
-const HEX = /(?<![\w&#/])#(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{3})(?![\w-])/g;
 const HEX_VALUE = /^(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{3})$/;
+
+const isHex = (token) =>
+  token[0] === TokenType.Hash && HEX_VALUE.test(token[4].value);
 
 /** Turns an offset into a 1-based line number. */
 function lines(text) {
@@ -47,47 +52,151 @@ function lines(text) {
   };
 }
 
+const OPENS = new Map([
+  [TokenType.OpenParen, TokenType.CloseParen],
+  [TokenType.Function, TokenType.CloseParen],
+  [TokenType.OpenSquare, TokenType.CloseSquare],
+  [TokenType.OpenCurly, TokenType.CloseCurly],
+]);
+const SKIP = new Set([TokenType.Whitespace, TokenType.Comment]);
+
 /**
  * Hex colours in a stylesheet's declaration values, as { line, hex }.
- * A hash counts inside a `{}` block after the declaration's `:`, unless a `{`
- * follows before the next `;` or `}` (then the run was a nested selector,
- * like `&:hover #abc { }`).
+ * Follows css-syntax-3 "consume a block's contents": a statement that starts
+ * with `name:` is a declaration, unless it is not a custom property and a
+ * `{}` block sits at its top level (then it was a nested rule's selector,
+ * like `a:hover #abc { }`). Anything else is an at-rule or a rule.
  */
 export function cssHexLiterals(css) {
   const lineOf = lines(css);
+  const tokens = tokenize({ css });
   const found = [];
-  let depth = 0;
-  let inValue = false;
-  let pending = [];
-  const keep = () => {
-    found.push(...pending);
-    pending = [];
+  let i = 0;
+  const next = (from) => {
+    let j = from;
+    while (j < tokens.length && SKIP.has(tokens[j][0])) j += 1;
+    return j;
   };
-  for (const token of tokenize({ css })) {
+  // From an opening token to just past its match.
+  const skipBlock = (from) => {
+    const stack = [OPENS.get(tokens[from][0])];
+    let j = from + 1;
+    while (j < tokens.length && stack.length) {
+      const type = tokens[j][0];
+      if (OPENS.has(type)) stack.push(OPENS.get(type));
+      else if (type === stack.at(-1)) stack.pop();
+      j += 1;
+    }
+    return j;
+  };
+  // Consumes a block's contents up to (not past) `}` or the end.
+  const contents = () => {
+    while (i < tokens.length) {
+      i = next(i);
+      if (i >= tokens.length) return;
+      const type = tokens[i][0];
+      if (type === TokenType.CloseCurly) return;
+      if (type === TokenType.Semicolon) {
+        i += 1;
+        continue;
+      }
+      const colon = next(i + 1);
+      if (
+        type === TokenType.Ident &&
+        tokens[colon]?.[0] === TokenType.Colon &&
+        declaration(i, colon)
+      ) {
+        continue;
+      }
+      rule();
+    }
+  };
+  // A declaration from `name` to `;` or `}`; false (consuming nothing) when
+  // a top-level `{}` makes a non-custom one a rule.
+  const declaration = (start, colon) => {
+    const custom = tokens[start][4].value.startsWith("--");
+    const hashes = [];
+    let j = colon + 1;
+    while (j < tokens.length) {
+      const type = tokens[j][0];
+      if (type === TokenType.Semicolon || type === TokenType.CloseCurly) break;
+      if (type === TokenType.OpenCurly && !custom) return false;
+      if (OPENS.has(type)) {
+        const end = skipBlock(j);
+        for (let k = j; k < end; k += 1) {
+          if (isHex(tokens[k])) hashes.push(tokens[k]);
+        }
+        j = end;
+        continue;
+      }
+      if (isHex(tokens[j])) hashes.push(tokens[j]);
+      j += 1;
+    }
+    for (const [, raw, offset] of hashes) {
+      found.push({ line: lineOf(offset), hex: raw });
+    }
+    i = j;
+    return true;
+  };
+  // A rule or at-rule: its prelude to `;` or its `{}` block.
+  const rule = () => {
+    while (i < tokens.length) {
+      const type = tokens[i][0];
+      if (type === TokenType.Semicolon) {
+        i += 1;
+        return;
+      }
+      if (type === TokenType.CloseCurly) return;
+      if (type === TokenType.OpenCurly) {
+        i += 1;
+        contents();
+        i += 1;
+        return;
+      }
+      i = OPENS.has(type) ? skipBlock(i) : i + 1;
+    }
+  };
+  while (i < tokens.length) {
+    contents();
+    i += 1; // a stray `}` at the top level
+  }
+  return found;
+}
+
+/**
+ * `#rgb`/`#rrggbb` hash tokens in a code string read as CSS, by offset. A
+ * CSS string token inside it (an apostrophe in "don't") is read again, so it
+ * hides nothing; comments and url() do.
+ */
+function stringHexes(text, base = 0) {
+  const out = [];
+  for (const token of tokenize({ css: text })) {
     const [type, raw, start] = token;
-    if (type === TokenType.OpenCurly) {
-      depth += 1;
-      inValue = false;
-      pending = [];
-    } else if (type === TokenType.CloseCurly) {
-      keep();
-      depth = Math.max(0, depth - 1);
-      inValue = false;
-    } else if (type === TokenType.Semicolon) {
-      keep();
-      inValue = false;
-    } else if (type === TokenType.Colon) {
-      if (depth > 0) inValue = true;
-    } else if (
-      type === TokenType.Hash &&
-      inValue &&
-      HEX_VALUE.test(token[4].value)
-    ) {
-      pending.push({ line: lineOf(start), hex: raw });
+    if (isHex(token)) out.push({ offset: base + start, hex: raw });
+    else if (type === TokenType.String || type === TokenType.BadString) {
+      out.push(...stringHexes(raw.slice(1), base + start + 1));
     }
   }
-  keep();
-  return found;
+  return out;
+}
+
+/** JSX text as TypeScript emits it, entities decoded. */
+function jsxValue(node, sf) {
+  const raw = node.getText(sf);
+  if (!raw.includes("&")) return node.text;
+  const snippet =
+    node.kind === ts.SyntaxKind.JsxText ? `<a>${raw}</a>` : `<a b=${raw} />`;
+  const out = ts.transpileModule(snippet, {
+    compilerOptions: { jsx: ts.JsxEmit.React, target: ts.ScriptTarget.ESNext },
+  }).outputText;
+  const emitted = ts.createSourceFile("e.js", out, ts.ScriptTarget.ESNext);
+  const strings = [];
+  const visit = (n) => {
+    if (n.kind === ts.SyntaxKind.StringLiteral) strings.push(n.text);
+    ts.forEachChild(n, visit);
+  };
+  visit(emitted);
+  return strings.slice(1).join("\n");
 }
 
 const TEXT_KINDS = new Set([
@@ -114,13 +223,18 @@ export function tsHexLiterals(source, file = "x.tsx") {
   const found = [];
   const visit = (node) => {
     if (TEXT_KINDS.has(node.kind)) {
-      // The value, not the source: "\t#abc" holds a tab before the colour.
       const start = node.getStart(sf);
-      const text = node.text ?? source.slice(start, node.getEnd());
+      const jsx =
+        node.kind === ts.SyntaxKind.JsxText ||
+        node.parent?.kind === ts.SyntaxKind.JsxAttribute;
+      // The value, not the source: "\t#abc" holds a tab before the colour.
+      const text = jsx ? jsxValue(node, sf) : node.text;
       const first = sf.getLineAndCharacterOfPosition(start).line + 1;
+      const last = sf.getLineAndCharacterOfPosition(node.getEnd()).line + 1;
       const lineOf = lines(text);
-      for (const match of text.matchAll(HEX)) {
-        found.push({ line: first + lineOf(match.index) - 1, hex: match[0] });
+      for (const { offset, hex } of stringHexes(text)) {
+        // A "\n" escape adds a line to the value, not the source.
+        found.push({ line: Math.min(first + lineOf(offset) - 1, last), hex });
       }
     }
     ts.forEachChild(node, visit);

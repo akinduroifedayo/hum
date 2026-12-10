@@ -47,14 +47,14 @@ test("comments, regex literals and issue numbers in comments never count", () =>
   );
 });
 
-test("ids, entities and longer runs are not colours", () => {
+test("longer runs and 4- or 8-digit hex are not #rgb or #rrggbb", () => {
   const source = [
     'const a = "#abcd";',
-    'const b = "&#123;";',
+    'const b = "#abcdef12";',
     'const c = "#fff-row";',
-    'const d = "a#fff";',
+    "const d = <p>&#123;</p>;",
   ].join("\n");
-  assert.deepEqual(tsHexLiterals(source, "x.ts"), []);
+  assert.deepEqual(tsHexLiterals(source, "x.tsx"), []);
 });
 
 test("every #rgb or #rrggbb in a code string counts, ticket-like or not", () => {
@@ -89,11 +89,66 @@ test("a comment marker inside a CSS string doesn't hide a colour", () => {
   ]);
 });
 
-test("a URL fragment isn't a colour", () => {
+test("a hex-like URL fragment counts; a url() reference doesn't", () => {
   assert.deepEqual(
     tsHexLiterals('const a = "https://example.test/#abc";', "a.ts"),
+    [{ line: 1, hex: "#abc" }],
+  );
+  assert.deepEqual(
+    tsHexLiterals('const a = <svg fill="url(#abc)" />;', "a.tsx"),
     [],
   );
+});
+
+// Round 4 (#794): each was a guess layered on the parsers.
+test("a CSS comment in a code string doesn't hide the colour after it", () => {
+  assert.deepEqual(
+    tsHexLiterals(
+      'const s = { backgroundImage: "linear-gradient(/* warm */#abc, white)" };',
+      "a.ts",
+    ),
+    [{ line: 1, hex: "#abc" }],
+  );
+});
+
+test("JSX attribute text and JSX text are read after entity decoding", () => {
+  assert.deepEqual(
+    tsHexLiterals(
+      ['const a = <svg fill="#ab&#99;" />;', "const b = <p>&#35;fed</p>;"].join(
+        "\n",
+      ),
+      "a.tsx",
+    ),
+    [
+      { line: 1, hex: "#abc" },
+      { line: 2, hex: "#fed" },
+    ],
+  );
+});
+
+test("a {} block in a custom property's value doesn't hide its colour", () => {
+  assert.deepEqual(
+    cssHexLiterals(
+      ".a{--empty: ; --ink: #abc var(--empty, {}); color: var(--ink);}",
+    ).map((f) => f.hex),
+    ["#abc"],
+  );
+  assert.deepEqual(
+    cssHexLiterals(".a{color: #abc var(--x, {})}").map((f) => f.hex),
+    ["#abc"],
+  );
+});
+
+test("an apostrophe in UI copy doesn't hide a colour", () => {
+  assert.deepEqual(tsHexLiterals('const a = "don\'t use #abc";', "a.ts"), [
+    { line: 1, hex: "#abc" },
+  ]);
+});
+
+test("a \\n escape doesn't move a one-line string's line", () => {
+  assert.deepEqual(tsHexLiterals('const a = "x\\n#abc";', "a.ts"), [
+    { line: 1, hex: "#abc" },
+  ]);
 });
 
 test("a comment marker inside an unquoted url() doesn't hide a colour", () => {
