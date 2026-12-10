@@ -15,6 +15,7 @@ import {
   pickedEntries,
   pickerFooter,
   pickerRows,
+  periodChanged,
   RECOUNT_DELAY_MS,
   rowLabel,
   toggleEveryone,
@@ -156,6 +157,35 @@ test("a count is never shown for a Period other than the current one; the recoun
   assert.deepEqual(answerFor({ key: now, state: { kind: "failed" } }, now), {
     kind: "failed",
   });
+});
+
+test("going back to a Period before the newer one answers recounts it, never reusing the old answer", () => {
+  const a = periodKey({ from: "2026-12-01", to: "2026-12-08" });
+  const b = periodKey({ from: "2026-11-01", to: "2026-12-08" });
+  const exportFor = (state: AnswerState) =>
+    exportState({
+      online: true,
+      periodValid: true,
+      picks: "everyone",
+      answer: state,
+      site,
+      locale: "en-US",
+    });
+  // A's answer is held and Export is on.
+  let kept: { key: string; state: AnswerState } | null = { key: a, state: held };
+  assert.equal(exportFor(answerFor(kept, a)).primary.disabled, false);
+  // A → B: disabled at once while B is asked for.
+  kept = periodChanged(kept, b);
+  assert.equal(exportFor(answerFor(kept, b)).row, 4);
+  // B → A before B answers: still disabled, and A is asked for afresh.
+  kept = periodChanged(kept, a);
+  const back = exportFor(answerFor(kept, a));
+  assert.equal(back.row, 4);
+  assert.equal(back.primary.disabled, true);
+  assert.equal(back.primary.label, "Export – entries");
+  // The same Period again (no change) keeps the answer held for it.
+  const same = { key: a, state: held };
+  assert.equal(periodChanged(same, a), same);
 });
 
 test("rows are A–Z with role, Guest or Access ended, picked former workers stay, and the Everyone row hides while searching", () => {
