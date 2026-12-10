@@ -145,7 +145,7 @@ describe("phone segmented controls never split a word (#803)", () => {
 
   it("stacks People · 7 above Roles when People can't fit its half", () => {
     const drawn = settle(
-      world("ios", 3.12, 361),
+      world("ios", 3.12, 288),
       "asset-types/ui.tsx",
       "Segments",
       {
