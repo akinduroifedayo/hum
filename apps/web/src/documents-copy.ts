@@ -21,6 +21,8 @@ export const words = {
   loading: t("web.documents-copy.words.loading"),
   refreshFailed: t("web.documents-copy.words.refreshFailed"),
   loadFailed: t("web.documents-copy.words.loadFailed"),
+  loadFailedTitle: t("web.documents-copy.words.loadFailedTitle"),
+  loadOfflineBody: t("web.documents-copy.words.loadOfflineBody"),
   tryAgain: t("web.documents-copy.words.tryAgain"),
   download: t("web.documents-copy.words.download"),
   open: (title: string) => t("web.documents-copy.words.open", { title }),

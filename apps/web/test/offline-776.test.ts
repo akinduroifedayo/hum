@@ -44,7 +44,10 @@ describe("#776 work order documents offline", () => {
   });
 
   it("the reconnect retry shows the skeleton again, not the old failure", () => {
-    const failed = nextListState<number>({ kind: "loading" }, { kind: "failed" });
+    const failed = nextListState<number>(
+      { kind: "loading" },
+      { kind: "failed" },
+    );
     assert.deepEqual(failed, { kind: "failed", last: null });
     assert.deepEqual(nextListState(failed, { kind: "refresh" }), {
       kind: "loading",

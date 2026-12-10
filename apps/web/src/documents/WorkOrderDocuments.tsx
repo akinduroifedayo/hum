@@ -17,6 +17,8 @@ import {
   shownList,
 } from "../documents-model.ts";
 import { Icon } from "../shell/Icon.tsx";
+import { SectionLoadFailed } from "../shell/States.tsx";
+import { statesCopy } from "../states-copy.ts";
 import {
   approvalOf,
   instructionRowView,
@@ -151,8 +153,17 @@ export function WorkOrderDocuments({
         </div>
       ) : null}
       {state.kind === "loading" ? <SkeletonRows /> : null}
-      {state.kind === "failed" ? (
-        <ListError kept={list !== null} onRetry={() => void refresh()} />
+      {state.kind === "failed" && list === null ? (
+        <SectionLoadFailed
+          title={words.loadFailedTitle}
+          body={statesCopy.serverBody}
+          offlineBody={words.loadOfflineBody}
+          offline={!online}
+          onRetry={() => void refresh()}
+        />
+      ) : null}
+      {state.kind === "failed" && list !== null ? (
+        <ListError kept onRetry={() => void refresh()} />
       ) : null}
       {list ? (
         <>
