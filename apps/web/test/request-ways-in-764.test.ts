@@ -182,6 +182,15 @@ describe("the links", () => {
       /\.shell\.is-narrow \.request-way-in \{[^}]*min-height: var\(--action-tile\);/,
     );
   });
+
+  it("are 44px tall at 200% text on a wide window, not only under the narrow nav", () => {
+    // Text-only zoom keeps the window 1280 CSS px wide, so the 768px nav switch
+    // never fires; 48em at a 32px default font is 1536px, so the em query does.
+    assert.match(
+      css,
+      /@media \(max-width: 47\.99em\) \{\s+\.request-way-in \{[^}]*min-height: var\(--action-tile\);/,
+    );
+  });
 });
 
 describe("opening", () => {

@@ -71,4 +71,17 @@ describe("a decided request on the phone's asset Activity", () => {
     );
     assert.match(icons, /\n {2}link: \{/);
   });
+
+  it("renders the entry without a button, focus stop or entry sheet", () => {
+    const ui = readFileSync(
+      new URL("../src/audit/ui.tsx", import.meta.url),
+      "utf8",
+    );
+    const row = ui.slice(ui.indexOf("export function EntryRow("));
+    const body = row.slice(0, row.indexOf("\n}\n"));
+    assert.match(
+      body,
+      /if \(entry\.request\) return <View style=\{styles\.entry\}>\{body\}<\/View>;/,
+    );
+  });
 });
