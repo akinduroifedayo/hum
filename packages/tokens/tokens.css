@@ -12,6 +12,7 @@
   --hum-obsidian-900: #111317;
   --hum-obsidian-850: #151921;
   --hum-obsidian-800: #1C222D;
+  --hum-alabaster-200: #E5E7EB;
   --hum-alabaster-100: #F2F3F6;
   --hum-alabaster-50: #F8F9FB;
   --hum-ios-gray-100: #F2F2F7;
@@ -54,6 +55,7 @@
   --bg-tray: var(--hum-alabaster-100);
   --bg-sheet: var(--hum-white);
   --bg-elevated: var(--hum-alabaster-50);
+  --bg-skeleton: var(--hum-alabaster-200);
   --text-primary: var(--hum-obsidian-900);
   --text-secondary: var(--hum-slate-700);
   --text-muted: var(--hum-slate-600);
@@ -227,6 +229,7 @@
     --bg-tray: var(--hum-obsidian-950);
     --bg-sheet: var(--hum-obsidian-850);
     --bg-elevated: var(--hum-obsidian-800);
+    --bg-skeleton: var(--hum-obsidian-800);
     --text-primary: var(--hum-gray-100);
     --text-secondary: var(--hum-gray-300);
     --text-muted: var(--hum-slate-400);
@@ -269,6 +272,7 @@
   --bg-tray: var(--hum-obsidian-950);
   --bg-sheet: var(--hum-obsidian-850);
   --bg-elevated: var(--hum-obsidian-800);
+  --bg-skeleton: var(--hum-obsidian-800);
   --text-primary: var(--hum-gray-100);
   --text-secondary: var(--hum-gray-300);
   --text-muted: var(--hum-slate-400);

@@ -15,6 +15,7 @@ function fakeProvider(): PushProvider & { sent: RelayPacket[] } {
     sent,
     async forward(packet) {
       sent.push(packet);
+      return "sent";
     },
   };
 }

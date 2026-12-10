@@ -23,7 +23,7 @@ import { Section } from "../asset-types/ui";
 import { Icon } from "../shell/icons";
 import { SkeletonBars } from "../shell/states";
 import { HumText, Press, RecordTag, useShell } from "../shell/ui";
-import { Banner, PageTitle } from "../sites/ui";
+import { Banner, PageTitle, useArrivalFocus } from "../sites/ui";
 import type { DocumentsApi } from "./api.ts";
 import { UploadDocumentForm } from "./DocumentForms";
 import { DocumentsBar, useDocumentsAccess } from "./DocumentsEntry";
@@ -115,23 +115,37 @@ export function WorkOrderDocumentsEntry({
   const [refusal, setRefusal] = useState<
     (ApprovalProblem & { route: Route }) | null
   >(null);
+  // The route visit a list load settled: every visit here reads the one
+  // list, so a load settles the visit on top as it lands, or the visit it
+  // was started for (#754).
+  const [settledFor, setSettledFor] = useState<Route | null>(null);
   const request = useRef(0);
   const online = access?.online ?? false;
   const api = access?.api;
   const route = routes.at(-1);
+  const routeNow = useRef(route);
+  routeNow.current = route;
 
-  const refresh = useCallback(async () => {
-    if (!api || !online) return;
-    const sequence = ++request.current;
-    setLoading(true);
-    const result = await api.workOrder(workOrderId);
-    if (sequence !== request.current) return;
-    setLoading(false);
-    if (result.kind === "ok") {
-      setAnswer(result.value);
-      setFailed(false);
-    } else setFailed(true);
-  }, [api, online, workOrderId]);
+  /** Loads the list for `visit`, by default the route on top as it lands. */
+  const refresh = useCallback(
+    async (visit?: Route) => {
+      if (!api || !online) {
+        setSettledFor(visit ?? routeNow.current ?? null);
+        return;
+      }
+      const sequence = ++request.current;
+      setLoading(true);
+      const result = await api.workOrder(workOrderId);
+      if (sequence !== request.current) return;
+      setLoading(false);
+      if (result.kind === "ok") {
+        setAnswer(result.value);
+        setFailed(false);
+      } else setFailed(true);
+      setSettledFor(visit ?? routeNow.current ?? null);
+    },
+    [api, online, workOrderId],
+  );
 
   useEffect(() => {
     void refresh();
@@ -140,9 +154,21 @@ export function WorkOrderDocumentsEntry({
     };
   }, [refresh]);
 
-  if (!access || !api) return null;
-
   const list = listToRead({ online, failed, answer, saved });
+  const row = list && route && "id" in route ? findRow(list, route.id) : null;
+  // TalkBack's focus on the title once per route visit (#754): at once when
+  // the heading is final, or once the list load running at arrival settles.
+  // A visit with no load running has nothing to wait for.
+  const arrival = useArrivalFocus(
+    route,
+    online &&
+      loading &&
+      ((route?.kind === "document" && row === null) ||
+        (route?.kind === "list" && list === null)),
+    settledFor,
+  );
+
+  if (!access || !api) return null;
 
   const back = () => {
     if (!busy) {
@@ -154,12 +180,12 @@ export function WorkOrderDocumentsEntry({
     setRefusal(null);
     setRoutes((old) => [...old, next]);
   };
-  const row = list && route && "id" in route ? findRow(list, route.id) : null;
-
   function onSaved(id: string) {
     setBusy(false);
-    setRoutes([{ kind: "list" }, { kind: "document", id }]);
-    void refresh();
+    // The list load is for the document's visit, which starts here.
+    const next: Route = { kind: "document", id };
+    setRoutes([{ kind: "list" }, next]);
+    void refresh(next);
   }
 
   function title(at: Route | undefined = route) {
@@ -169,9 +195,20 @@ export function WorkOrderDocumentsEntry({
       case "replace":
         return documentCopy.replace;
       case "document":
-        return (list ? findRow(list, at.id)?.title : undefined) ?? copy.entry;
+        return (
+          (list ? findRow(list, at.id)?.title : undefined) ??
+          // The visit's state title once the list settled without its row,
+          // or offline with nothing loaded; the fallback while it waits.
+          (at !== route || (arrival.pending && online)
+            ? copy.entry
+            : documentCopy.loadFailed)
+        );
       default:
-        return copy.entry;
+        // The list's state title once its visit ends with nothing to show:
+        // offline with nothing saved, or its load failed (#754, #722).
+        return at === route && !list && !arrival.pending
+          ? documentCopy.listFailed
+          : copy.entry;
     }
   }
 
@@ -199,7 +236,7 @@ export function WorkOrderDocumentsEntry({
             );
             if (opening) push({ kind: "add", ...opening });
           }}
-          onRetry={refresh}
+          onRetry={() => refresh()}
         />
       );
     // An open form stays when the signal drops; it disables Upload itself (#702).
@@ -232,8 +269,21 @@ export function WorkOrderDocumentsEntry({
     if (!row || !list)
       return problem ? (
         <DocumentProblem text={problem.text} />
-      ) : (
+      ) : !online ? (
         <DocumentProblem text={documentCopy.connection} offline />
+      ) : arrival.pending ? (
+        <SkeletonBars
+          shape="document"
+          label={t(
+            "mobile.documents.WorkOrderDocuments.RowScreen.accessibilityLabel",
+          )}
+        />
+      ) : (
+        // Online and the list settled without this row: a failed load.
+        <DocumentProblem
+          text={t("mobile.documents.WorkOrderDocuments.RowScreen.text")}
+          retry={() => refresh(route)}
+        />
       );
     if (route.kind === "document")
       return (
@@ -252,7 +302,7 @@ export function WorkOrderDocumentsEntry({
           }
           onBusy={setBusy}
           onAnswer={setAnswer}
-          onRefresh={refresh}
+          onRefresh={() => refresh()}
           refusal={problem}
           onRefusal={(result) =>
             setRefusal(result ? { ...result, route } : null)
@@ -325,12 +375,14 @@ export function WorkOrderDocumentsEntry({
                 route.kind === "list" && online ? (
                   <RefreshControl
                     refreshing={loading && answer !== null}
-                    onRefresh={refresh}
+                    onRefresh={() => refresh()}
                   />
                 ) : undefined
               }
             >
-              <PageTitle maxScale={2}>{title()}</PageTitle>
+              <PageTitle maxScale={2} ref={arrival.title}>
+                {title()}
+              </PageTitle>
               {content()}
             </ScrollView>
           </SafeAreaView>
@@ -396,10 +448,7 @@ function ReadingListScreen({
           {[0, 1, 2].map((key) => (
             <View
               key={key}
-              style={[
-                styles.skeleton,
-                { backgroundColor: colors.surfaceSubtle },
-              ]}
+              style={[styles.skeleton, { backgroundColor: colors.skeleton }]}
             />
           ))}
         </View>

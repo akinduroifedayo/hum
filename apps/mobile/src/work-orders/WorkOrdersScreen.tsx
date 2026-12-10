@@ -148,6 +148,7 @@ import {
   ScreenBar,
   SheetDismiss,
   SheetHeader,
+  useArrivalFocus,
 } from "../sites/ui";
 import { AddOtherCostSheet, type PhoneOtherCost } from "./AddOtherCostSheet";
 import { Attachments, type PhoneMedia } from "./Attachments";
@@ -724,6 +725,19 @@ type Step =
       draft?: { identity: DraftIdentity; edits: DraftEdits };
     };
 
+/**
+ * TalkBack's focus on a work order's title once per opening (#754): the
+ * order is in hand, so its title is final at arrival. Activity is its own
+ * view; coming back from it is a new visit. Sheets, edits and status
+ * changes are not. Opened with a sheet already up (Put on hold from Today),
+ * the sheet has the screen: the title waits for the page, within 2 s.
+ */
+export function useRecordArrival(orderId: string, step: { kind: string }) {
+  const visit = step.kind === "activity" ? `${orderId}:activity` : orderId;
+  const onPage = step.kind === "page" || step.kind === "activity";
+  return useArrivalFocus(visit, !onPage, onPage ? visit : null);
+}
+
 function WorkOrderPage({
   data,
   order,
@@ -748,6 +762,7 @@ function WorkOrderPage({
   const ios = platform === "ios";
   const large = fontScale >= largeTextScale;
   const [step, setStep] = useState<Step>({ kind: openHold ? "hold" : "page" });
+  const arrival = useRecordArrival(order.id, step);
   const [nowIso, setNowIso] = useState(() => new Date().toISOString());
   const [showMissingSteps, setShowMissingSteps] = useState(false);
   const [costRevision, setCostRevision] = useState(0);
@@ -1449,7 +1464,10 @@ function WorkOrderPage({
                         ) : null}
                         <SyncTag order={order} />
                       </View>
-                      <LargeTitle text={unbroken(order.title)} />
+                      <LargeTitle
+                        ref={arrival.title}
+                        text={unbroken(order.title)}
+                      />
                       <WorkAssetPlate data={data} assetId={order.asset_id}>
                         <HumText
                           type="body"

@@ -53,6 +53,22 @@ const pairs: Pair[] = [
   ...both("--bg-tray w/ ink", "text-primary", "bg-tray", "16.76", "17.67"),
   ...both("--bg-sheet w/ ink", "text-primary", "bg-sheet", "18.59", "16.00"),
   ...both(
+    "--bg-skeleton on ground",
+    "bg-skeleton",
+    "bg-ground",
+    "1.11",
+    "1.22",
+    "skeleton",
+  ),
+  ...both(
+    "--bg-skeleton on sheet",
+    "bg-skeleton",
+    "bg-sheet",
+    "1.24",
+    "1.10",
+    "skeleton",
+  ),
+  ...both(
     "--bg-elevated w/ ink",
     "text-primary",
     "bg-elevated",
@@ -260,7 +276,7 @@ describe("DESIGN.md contrast matrix", () => {
     const statedInDoc = [...matrix.matchAll(/`(\d+\.\d\d):1/g)].map(
       (m) => m[1],
     );
-    assert.equal(statedInDoc.length, 53);
+    assert.equal(statedInDoc.length, 57);
     assert.deepEqual(
       [...statedInDoc].sort(),
       pairs.map((p) => p.stated).sort(),

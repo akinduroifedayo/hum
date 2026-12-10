@@ -16,6 +16,7 @@ import {
   Fragment,
   type ReactElement,
   type ReactNode,
+  type Ref,
   useCallback,
   useEffect,
   useMemo,
@@ -24,8 +25,8 @@ import {
 } from "react";
 import {
   AccessibilityInfo,
-  Animated,
   FlatList,
+  type HostInstance,
   StyleSheet,
   TextInput,
   useWindowDimensions,
@@ -89,7 +90,12 @@ import {
   useShell,
   useShellStatus,
 } from "../shell/ui";
-import { BackControl, MoreControl, useBackStep } from "../sites/ui";
+import {
+  BackControl,
+  MoreControl,
+  useArrivalFocus,
+  useBackStep,
+} from "../sites/ui";
 import { emptySite, locations, rowPill, search as searchCopy } from "./copy.ts";
 import { LocationForm, RenameDialog } from "./LocationForm";
 import { LocationRow, RowPill } from "./LocationRow";
@@ -263,6 +269,19 @@ type ListRow =
   | { kind: "section"; title: string; count: number }
   | (ContentRow & { first: boolean; last: boolean });
 
+/**
+ * TalkBack's focus on a level's title once per visit (#754): an asset or a
+ * location, by id, its name final at arrival. Pushed from the tree, or the
+ * tab opened straight onto it (Inbox, Audit), it is an arrival either way.
+ */
+export function useLevelArrival(placeRef: PlaceRef | null) {
+  return useArrivalFocus(
+    placeRef ? `${placeRef.kind}:${placeRef.id}` : undefined,
+    false,
+    null,
+  );
+}
+
 export function AssetsTab({
   assets,
   data,
@@ -351,6 +370,7 @@ export function AssetsTab({
     : level.location
       ? { kind: "location", id: level.location.id }
       : null;
+  const arrival = useLevelArrival(placeRef);
   const activity = useRecordActivity(
     data.audit,
     placeRef?.kind ?? "asset",
@@ -705,6 +725,7 @@ export function AssetsTab({
                 <>
                   <LevelTitle
                     key={asset.id}
+                    titleRef={arrival.title}
                     title={asset.name}
                     back={back}
                     picture={{
@@ -863,6 +884,7 @@ export function AssetsTab({
                   {level.location ? (
                     <LevelTitle
                       key={level.location.id}
+                      titleRef={arrival.title}
                       title={level.location.name}
                       back={level.back}
                       code={level.location.code}
@@ -1274,8 +1296,10 @@ function LevelTitle({
   pill,
   picture,
   onMessage,
+  titleRef,
 }: {
   title: string;
+  titleRef?: Ref<HostInstance>;
   back: string;
   code: string | null;
   meta: string;
@@ -1289,7 +1313,11 @@ function LevelTitle({
   const [photo, setPhoto] = useState<PhotoStatus>("loading");
   const [attempt, setAttempt] = useState(0);
   const heading = (
-    <LargeTitle text={title} style={picture ? styles.shrink : undefined} />
+    <LargeTitle
+      ref={titleRef}
+      text={title}
+      style={picture ? styles.shrink : undefined}
+    />
   );
   return (
     <View style={[styles.header, styles.titleBlock]}>
@@ -1633,30 +1661,10 @@ function EmptyLevel({ text }: { text: string }) {
   );
 }
 
-/** First download: geometry-matched rows, pulsing unless Reduce Motion is on. */
+/** First download: geometry-matched rows, static (DESIGN.md: skeletons never pulse). */
 function Skeleton() {
-  const { colors, scheme, platform, reduceMotion } = useShell();
-  const pulse = useRef(new Animated.Value(1)).current;
-  useEffect(() => {
-    if (reduceMotion) return;
-    const loop = Animated.loop(
-      Animated.sequence([
-        Animated.timing(pulse, {
-          toValue: 0.5,
-          duration: 700,
-          useNativeDriver: true,
-        }),
-        Animated.timing(pulse, {
-          toValue: 1,
-          duration: 700,
-          useNativeDriver: true,
-        }),
-      ]),
-    );
-    loop.start();
-    return () => loop.stop();
-  }, [pulse, reduceMotion]);
-  const fill = scheme === "dark" ? colors.surfaceElevated : colors.hairline;
+  const { colors, platform } = useShell();
+  const fill = colors.skeleton;
   const bar = (width: number | `${number}%`, height = 12) => (
     <View
       style={{ width, height, borderRadius: radius.sm, backgroundColor: fill }}
@@ -1664,10 +1672,10 @@ function Skeleton() {
   );
   const widths = ["40%", "52%", "60%", "46%"] as const;
   return (
-    <Animated.View
+    <View
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
-      style={{ opacity: pulse, gap: spacing.md }}
+      style={{ gap: spacing.md }}
     >
       <View style={styles.iosSection}>{bar(72, 10)}</View>
       <RowGroup>
@@ -1691,7 +1699,7 @@ function Skeleton() {
           </View>
         ))}
       </RowGroup>
-    </Animated.View>
+    </View>
   );
 }
 
