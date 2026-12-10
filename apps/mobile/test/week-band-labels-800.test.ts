@@ -24,7 +24,11 @@ const SYNCED: SyncState = { kind: "synced" } as SyncState;
 /** The band from the #505 capture: Priya's locked week. */
 const band = (baseline: string) => ({
   compliance: { kind: "ratio", value: "0%", qualifier: "0 of 3 done" },
-  breakIn: { value: "1 · 2 h", qualifier: "done outside the baseline", zero: false },
+  breakIn: {
+    value: "1 · 2 h",
+    qualifier: "done outside the baseline",
+    zero: false,
+  },
   baseline,
 });
 const LONG = "Baseline 2 · Locked Wed 9 Dec 22:32 by Priya Nair";
@@ -39,10 +43,11 @@ function draw(width: number, fontScale: number, baseline: string): Drawn {
   return drawn.at(-1) as Drawn;
 }
 
-const said = (p: Drawn["parts"][number]) =>
-  [p.props.children].flat().join("");
+const said = (p: Drawn["parts"][number]) => [p.props.children].flat().join("");
 const textOf = (d: Drawn, words: string) => {
-  const found = d.parts.filter((p) => p.type === "HumText" && said(p) === words);
+  const found = d.parts.filter(
+    (p) => p.type === "HumText" && said(p) === words,
+  );
   assert.equal(found.length, 1, `one HumText "${words}"`);
   return found[0] as Drawn["parts"][number];
 };
