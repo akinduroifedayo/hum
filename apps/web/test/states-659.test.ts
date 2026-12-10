@@ -75,6 +75,11 @@ describe("Error: pill, title, body and Try again with the sync icon (#662, #664,
 
   it("People and Audit pick the body by connection, online meaning the server (#664)", () => {
     assert.match(read("people/PeoplePage.tsx"), /statesCopy\.serverBody/);
+    // The failure is the People body's one heading: the page has no other h1.
+    assert.match(
+      read("people/PeoplePage.tsx"),
+      /<LoadFailed\s+className="sites-failed"\s+level=\{1\}/,
+    );
     assert.match(read("audit/AuditTrailPage.tsx"), /offline=\{!online\}/);
   });
 

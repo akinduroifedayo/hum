@@ -573,6 +573,7 @@ export function PeoplePage({
     body = (
       <LoadFailed
         className="sites-failed"
+        level={1}
         title={online ? peopleCopy.loadFailedTitle : peopleCopy.offlineTitle}
         body={online ? statesCopy.serverBody : peopleCopy.loadNoConnection}
         offline={!online}
