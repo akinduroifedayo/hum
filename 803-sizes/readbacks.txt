@@ -1,0 +1,36 @@
+## std-light (07:31:30)
+content_size: large
+appearance: light
+## people std-dark (07:32:19)
+content_size: large
+appearance: dark
+## people 200-dark (07:32:25)
+content_size: accessibility-large
+appearance: dark
+## people 200-light (07:32:30)
+content_size: accessibility-large
+appearance: light
+## asset-types 200-light (no change, before capture) (07:32:59)
+content_size: accessibility-large
+appearance: light
+## asset-types 200-dark (07:33:05)
+content_size: accessibility-large
+appearance: dark
+## asset-types std-dark (07:33:10)
+content_size: large
+appearance: dark
+## asset-types std-light (07:33:14)
+content_size: large
+appearance: light
+## asset std-light (no change, before capture) (07:34:19)
+content_size: large
+appearance: light
+## asset std-dark (07:34:34)
+content_size: large
+appearance: dark
+## asset 200-dark (07:34:40)
+content_size: accessibility-large
+appearance: dark
+## asset 200-light (07:34:46)
+content_size: accessibility-large
+appearance: light
