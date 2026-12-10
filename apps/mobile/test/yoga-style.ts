@@ -117,6 +117,7 @@ const paint = new Set([
   "color",
   "fontWeight",
   "opacity",
+  "overflow",
   "pointerEvents",
   "textAlign",
 ]);
