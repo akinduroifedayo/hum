@@ -44,6 +44,7 @@ Hum is an open-source CMMS (maintenance management) for plant maintenance teams,
 - What blocks a PR or joins M2 (Ife, 2026-12-10): it breaks an acceptance check; it's a functional bug, crash, data loss or regression; it fails accessibility. Look-and-feel findings go to milestone "After M2" for the #505 Pass 2 rollout. During M2 a ticket closes when its code is merged with an independent PASS and it passes a web check; iPhone and Android are checked once, in #179.
 - Scripts, test data, fixtures and docs that never ship to users get one independent review round; it fails only if the tool could give a wrong answer about the product (Ife, 2026-12-10).
 - Docs-only and test-data PRs run lint and typecheck before merging, not the full test suite (Ife, 2026-12-10).
+- The independent verifier runs the change, parent against head, with dependencies installed. It fails a PR only on a defect it reproduced within the ticket's scope. A product bug that only might slip past a test, and behaviour main already has, are notes for "After M2". After a FAIL, the next round checks the fix only. Two FAILs of the same kind stop the rounds for principle-attack-the-premise (Ife, 2026-12-10, after #838 and #841 took 12 rounds).
 
 ## Merge authority
 
