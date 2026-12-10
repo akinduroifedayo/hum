@@ -32,7 +32,12 @@ import type { AuditAccess } from "../audit/ui";
 import { useBack } from "../shell/back-handler.ts";
 import { useBottomInset } from "../shell/frame";
 import { Icon } from "../shell/icons";
-import { fabSize, largeTextScale } from "../shell/layout.ts";
+import {
+  barShowsTitle,
+  fabSize,
+  largeTextScale,
+  rootTitleMaxScale,
+} from "../shell/layout.ts";
 import { PinnedBarScope } from "../shell/pinned-bar";
 import type { Connection } from "../shell/sync.ts";
 import { HumText, LargeTitle, Press, useShell } from "../shell/ui";
@@ -277,13 +282,15 @@ export function PeopleScreen({
               },
             ]}
           >
-            {ios ? (
-              <View style={styles.titleBlock}>
+            {ios || !barShowsTitle(platform, fontScale) ? (
+              // Android's bar drops its title from 1.5×; the page carries it.
+              <View style={ios ? styles.titleBlock : styles.inset}>
                 <LargeTitle
                   text={peopleScreen.title}
-                  margin={spacing.lg + spacing.unit}
+                  maxScale={rootTitleMaxScale}
+                  margin={ios ? spacing.lg + spacing.unit : spacing.lg}
                 />
-                {large ? null : (
+                {large || !ios ? null : (
                   <HumText type="body" color={colors.textSecondary}>
                     {site.name}
                   </HumText>

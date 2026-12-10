@@ -37,7 +37,12 @@ import {
 import { useBack } from "../shell/back-handler.ts";
 import { useBottomInset } from "../shell/frame";
 import { Icon } from "../shell/icons";
-import { barShowsTitle, largeTextScale, touchTarget } from "../shell/layout.ts";
+import {
+  barShowsTitle,
+  largeTextScale,
+  rootTitleMaxScale,
+  touchTarget,
+} from "../shell/layout.ts";
 import { Radio, SheetButton, SheetSection } from "../shell/SiteSheet";
 import { SkeletonBars } from "../shell/states";
 import type { Connection } from "../shell/sync.ts";
@@ -336,6 +341,7 @@ export function AiSettingsScreen({
         {ios || !barShowsTitle(platform, fontScale) ? (
           <LargeTitle
             text={aiCopy.title}
+            maxScale={rootTitleMaxScale}
             margin={ios ? spacing.lg + spacing.unit : spacing.lg}
             style={ios ? styles.largeTitle : styles.androidTitle}
           />

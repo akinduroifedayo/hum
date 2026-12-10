@@ -90,6 +90,7 @@ import {
   largeTextScale,
   messageLayout,
   messagePad,
+  rootTitleMaxScale,
   screenMargin,
   tabLabelMaxScale,
   touchTarget,
@@ -333,7 +334,7 @@ function HeaderTitle({
   const subtitle = `${site.name} · ${shortName(session.person.name)}`;
   return (
     <View style={styles.headerTitle}>
-      <LargeTitle text={title} />
+      <LargeTitle text={title} maxScale={rootTitleMaxScale} />
       <HumText type="body" color={colors.textSecondary}>
         {subtitle}
       </HumText>
