@@ -50,6 +50,7 @@ import {
   type HeldRoles,
   heldList,
   mayDo,
+  mayManagePeople,
   rolesAt,
   rolesOnWorkOrder,
   siteVisibleTo,
@@ -205,12 +206,12 @@ export interface LabourService {
     siteId: string,
     query: TimeSheetQuery,
   ): Promise<string | LabourError>;
-  /** How many rows that CSV holds, for the export button. */
-  timeSheetCount(
+  /** The export's People picker for a period: who, and their CSV rows (#416). */
+  timeSheetPeople(
     personId: string,
     siteId: string,
-    query: TimeSheetQuery,
-  ): Promise<{ entries: number } | LabourError>;
+    period: CostPeriod,
+  ): Promise<TimeSheetPeople | LabourError>;
   /** The categories a person picks an other cost's from (rule 5). */
   otherCostCategories(
     personId: string,
@@ -271,6 +272,30 @@ export interface OtherCosts {
 export interface CostPeriod {
   from: string;
   to: string;
+}
+
+/** One person in the export's People picker, with their rows in the period. */
+export interface TimeSheetPerson {
+  person_id: string;
+  name: string;
+  guest: boolean;
+  /** Their roles at the site; none for a guest or once access ended. */
+  roles: Role[];
+  /** Listed only for their time in the period: they no longer have access. */
+  access_ended: boolean;
+  /** The CSV's rows for this person in the period. Never money (rule 9). */
+  entries: number;
+  /** The sign-in email, for an Admin only. */
+  email?: string | null;
+}
+
+/** The People picker's Period answer: one request feeds the whole dialog. */
+export interface TimeSheetPeople {
+  people: TimeSheetPerson[];
+  /** The CSV's rows for everyone in the period. */
+  total: number;
+  /** Whether the site holds any finished time at all. */
+  any_entries: boolean;
 }
 
 /** Days in the site's time zone, both included, and optionally one person. */
@@ -1005,7 +1030,7 @@ export function createLabourService({ pool }: { pool: Pool }): LabourService {
       return timeSheetCsv(found.site, found.held, rows);
     },
 
-    async timeSheetCount(personId, siteId, query) {
+    async timeSheetPeople(personId, siteId, period) {
       const found = await timeSheetExporter(pool, personId, siteId);
       if ("error" in found) return found;
       const rows = await timeSheetRows(
@@ -1013,10 +1038,10 @@ export function createLabourService({ pool }: { pool: Pool }): LabourService {
         siteId,
         found.site,
         found.held,
-        query,
-        query.person === null ? null : [query.person],
+        period,
+        null,
       );
-      return { entries: rows.length };
+      return timeSheetPeople(pool, siteId, found.held, rows);
     },
   };
 }
@@ -1037,6 +1062,66 @@ export async function timeSheetExporter(
   if (!mayDo(held, "readSiteRecords")) return { error: "not_found" };
   if (!mayDo(held, "seeLabourCost")) return { error: "role_refused" };
   return { site, held };
+}
+
+/**
+ * Everyone with current access to the site, plus whoever has rows in the
+ * period without it, each with their rows; the sum is the total (#416).
+ */
+async function timeSheetPeople(
+  db: Db,
+  siteId: string,
+  held: HeldRoles,
+  rows: readonly TimeSheetRow[],
+): Promise<TimeSheetPeople> {
+  const entries = new Map<string, number>();
+  for (const row of rows)
+    entries.set(row.line.person_id, (entries.get(row.line.person_id) ?? 0) + 1);
+  const listed = await db.query<{
+    person_id: string;
+    name: string;
+    guest: boolean;
+    roles: string[];
+    access_ended: boolean;
+    email: string | null;
+  }>(
+    `SELECT p.id AS person_id, p.name,
+            (w.guest IS TRUE OR l.kind = 'guest') AS guest,
+            COALESCE(w.roles, '{}'::text[]) AS roles,
+            w.id IS NULL AS access_ended, l.email
+     FROM person p
+     LEFT JOIN (
+       SELECT m.person_id::uuid AS id, false AS guest, m.roles FROM site_member m
+       WHERE m.site_id = $1 AND m.deleted_at IS NULL AND cardinality(m.roles) > 0
+       UNION
+       SELECT g.person_id, true, '{}'::text[] FROM site_guest g
+       WHERE g.site_id = $1 AND g.deleted_at IS NULL
+     ) w ON w.id = p.id AND p.access_ended_at IS NULL
+     LEFT JOIN login l ON l.person_id = p.id AND l.deleted_at IS NULL
+     WHERE p.deleted_at IS NULL AND (w.id IS NOT NULL OR p.id = ANY($2::uuid[]))
+     ORDER BY p.name, p.id`,
+    [siteId, [...entries.keys()]],
+  );
+  const emails = mayManagePeople(held);
+  const any = await db.query(
+    `SELECT 1 FROM work_order_time t
+     JOIN work_order w ON w.id = t.work_order_id AND w.deleted_at IS NULL
+     WHERE t.site_id = $1 AND t.kind IN ('stop', 'manual') LIMIT 1`,
+    [siteId],
+  );
+  return {
+    people: listed.rows.map((row) => ({
+      person_id: row.person_id,
+      name: row.name,
+      guest: row.guest,
+      roles: row.guest ? [] : inRoleOrder(row.roles.filter(isRole)),
+      access_ended: row.access_ended,
+      entries: entries.get(row.person_id) ?? 0,
+      ...(emails ? { email: row.email } : {}),
+    })),
+    total: rows.length,
+    any_entries: any.rows.length > 0,
+  };
 }
 
 export interface TimeSheetRow {

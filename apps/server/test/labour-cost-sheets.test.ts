@@ -499,7 +499,12 @@ describe("labour cost sheets (#416)", () => {
       });
       assert.equal(added.status, 201, JSON.stringify(added.body));
     }
-    const ended = await call("Admin", "POST", `/api/people/${lee}/end-access`, {});
+    const ended = await call(
+      "Admin",
+      "POST",
+      `/api/people/${lee}/end-access`,
+      {},
+    );
     assert.equal(ended.status, 200, JSON.stringify(ended.body));
 
     const answer = async (who: string, query: Record<string, string> = {}) =>
@@ -527,7 +532,13 @@ describe("labour cost sheets (#416)", () => {
       // A–Z by name: current access plus Lee, whose access ended but who
       // logged time in the period. Counts only, never money (rule 7).
       assert.deepEqual(
-        people.map((p) => [p.name, p.guest, p.roles, p.access_ended, p.entries]),
+        people.map((p) => [
+          p.name,
+          p.guest,
+          p.roles,
+          p.access_ended,
+          p.entries,
+        ]),
         [
           ["Ana Admin", false, ["Admin"], false, 0],
           ["Dana Reyes", false, ["Technician"], false, 1],
@@ -543,7 +554,7 @@ describe("labour cost sheets (#416)", () => {
       assert.equal(seen.body.total, 4, who);
       assert.equal(seen.body.any_entries, true, who);
       for (const p of people) {
-        assert.equal(p.person_id, idOf.get(p.name), `${who} ${p.name}`);
+        assert.equal(p.person_id, idOf.get(p.name) ?? "", `${who} ${p.name}`);
         for (const key of ["rate", "cost", "amount"])
           assert.equal(key in p, false, `${who} ${key}`);
         // N matches the rows the CSV writes; a corrected entry counts once.
@@ -625,11 +636,12 @@ describe("labour cost sheets (#416)", () => {
     });
 
     // Rule 9's gate, as the export's.
-    for (const query of [
+    const badPeriods: Record<string, string>[] = [
       { from: "2026-02-01", to: "2026-01-01" },
       { from: "yesterday" },
       { from: "2024-01-01", to: "2026-01-01" },
-    ])
+    ];
+    for (const query of badPeriods)
       assert.equal(
         (await answer("Admin", query)).status,
         400,

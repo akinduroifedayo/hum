@@ -27,16 +27,16 @@ import {
 import { Modal } from "../asset-types/TypeDialogs.tsx";
 import { createLabourApi, type SiteLabour } from "../labour-api.ts";
 import {
+  announcesLostAccess,
   calendarWeekEnding,
   categoryInput,
   draftChanged,
-  exportAction,
+  errorCode,
   labourInput,
   labourPermissions,
   personRates,
   rateDates,
   rosterRole,
-  validPeriod,
 } from "../labour-model.ts";
 import { Icon } from "../shell/Icon.tsx";
 import {
@@ -49,6 +49,7 @@ import { copy } from "../shell-model.ts";
 import { firstLoadView, loadFailureBody } from "../states-model.ts";
 import type { TimeSheetSelection } from "../time-sheet-export-api.ts";
 import { exportAnnouncement } from "../time-sheet-export-model.ts";
+import { TimeSheetExportDialog } from "./TimeSheetExportDialog.tsx";
 import {
   exportStripCopy,
   TimeSheetExportStrip,
@@ -121,19 +122,6 @@ function Field({
   );
 }
 
-function announcesLostAccess(error: string) {
-  return (
-    error === "signed_out" ||
-    error === "session_ended" ||
-    error === "role_refused" ||
-    error === "labour_rate_role_refused" ||
-    error === "not_found" ||
-    error === "401" ||
-    error === "403" ||
-    error === "404"
-  );
-}
-
 function failed(error: string) {
   switch (error) {
     case "signed_out":
@@ -162,10 +150,6 @@ function failed(error: string) {
     default:
       return t("web.labour.tryAgain");
   }
-}
-
-function errorCode(error: { error: string; status?: number }): string {
-  return error.error === "server_error" ? String(error.status) : error.error;
 }
 
 export function LabourSettingsPage({
@@ -843,6 +827,7 @@ export function LabourSettingsPage({
           online={online}
           available={exports.available && exports.pressable}
           locale={locale}
+          narrow={narrow}
           onClose={() => closeExport("trigger")}
           onSubmit={(selection) => {
             if (exports.start(selection)) closeExport("press");
@@ -1207,225 +1192,6 @@ function LabourDialog({
               {busy ? t("web.labour.working") : action}
             </button>
           )}
-        </>
-      }
-    />
-  );
-}
-
-function TimeSheetExportDialog({
-  initial,
-  data,
-  siteName,
-  siteId,
-  online,
-  available,
-  locale,
-  onClose,
-  onSubmit,
-  onRefused,
-  onDirty,
-}: {
-  initial: TimeSheetSelection;
-  data: SiteLabour;
-  siteName: string;
-  siteId: string;
-  online: boolean;
-  available: boolean;
-  locale: string;
-  onClose: () => void;
-  onSubmit: (selection: TimeSheetSelection) => void;
-  onRefused: () => void;
-  onDirty: (dirty: boolean) => void;
-}) {
-  const [selection, select] = useState(initial);
-  const dirty = draftChanged(initial, selection);
-  useEffect(() => {
-    onDirty(dirty);
-  }, [dirty, onDirty]);
-  useEffect(() => () => onDirty(false), [onDirty]);
-  const { from, to, people } = selection;
-  const person =
-    people === "everyone" ? null : people.length === 1 ? people[0] : undefined;
-  const periodValid = validPeriod(selection);
-  const countKey = JSON.stringify([from, to, person]);
-  const [answer, putAnswer] = useState<{
-    key: string;
-    count: number | null;
-  } | null>(null);
-  const count = answer?.key === countKey ? answer.count : "counting";
-  const hasCount = typeof count === "number";
-  const canCount = periodValid && person !== undefined;
-  const large = hasCount && count > 5000;
-  const canPress = online && available && canCount && hasCount && count > 0;
-  const peopleFocus = useRef<HTMLSelectElement>(null);
-  const cancelFocus = useRef<HTMLButtonElement>(null);
-  const primaryFocused = useRef(false);
-  const selectedLabel = people === "everyone" ? "" : people.join(",");
-  const rosterContainsPick =
-    people === "everyone" ||
-    (people.length === 1 &&
-      data.people.some((row) => row.person_id === people[0]));
-
-  useEffect(() => {
-    peopleFocus.current?.focus();
-  }, []);
-  useLayoutEffect(() => {
-    if (!online && primaryFocused.current) cancelFocus.current?.focus();
-  }, [online]);
-  useEffect(() => {
-    if (!online || !canCount || person === undefined || hasCount) return;
-    const controller = new AbortController();
-    const retry = setTimeout(() => {
-      void api
-        .timeSheetCount(siteId, { from, to, person }, controller.signal)
-        .then((result) => {
-          if (controller.signal.aborted) return;
-          if (!result.ok && announcesLostAccess(errorCode(result.error))) {
-            onRefused();
-            return;
-          }
-          putAnswer({ key: countKey, count: result.ok ? result.value : null });
-        });
-    }, 300);
-    return () => {
-      clearTimeout(retry);
-      controller.abort();
-    };
-  }, [
-    canCount,
-    online,
-    hasCount,
-    countKey,
-    from,
-    to,
-    person,
-    siteId,
-    onRefused,
-  ]);
-
-  const note = !online
-    ? t("web.labour.exportNeedsConnection")
-    : !periodValid
-      ? t("web.labour.periodInvalid")
-      : count === 0
-        ? t("web.labour.emptyExport")
-        : canCount && count === "counting"
-          ? t("web.labour.exportCountingNote")
-          : count === null
-            ? t("web.labour.tryAgain")
-            : "";
-  const button = large
-    ? t("web.labour.exportPrepareEntries", {
-        entries: count.toLocaleString(locale),
-      })
-    : exportAction(count ?? "counting").label;
-
-  return (
-    <Modal
-      width={480}
-      title={exportTitle()}
-      intro=""
-      busy={false}
-      onClose={onClose}
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (canPress) onSubmit(selection);
-      }}
-      body={
-        <fieldset className="labour-form">
-          <Field name={t("web.labour.people")}>
-            <select
-              ref={peopleFocus}
-              className="hum-input"
-              value={selectedLabel}
-              onChange={(event) => {
-                const pick = event.target.value;
-                if (pick !== selectedLabel) {
-                  putAnswer(null);
-                  select({ ...selection, people: pick ? [pick] : "everyone" });
-                }
-              }}
-            >
-              <option value="">
-                {t("web.labour.everyone", {
-                  site: siteName,
-                  count: data.people.length,
-                })}
-              </option>
-              {!rosterContainsPick ? (
-                <option value={selectedLabel}>
-                  {t("web.labour.peopleCount", { count: people.length })}
-                </option>
-              ) : null}
-              {data.people.map((row) => (
-                <option key={row.person_id} value={row.person_id}>
-                  {row.name}
-                </option>
-              ))}
-            </select>
-          </Field>
-          <fieldset className="labour-period">
-            <legend>{t("web.labour.period")}</legend>
-            <div className="labour-fields">
-              <Field name={t("web.labour.from")}>
-                <input
-                  className="hum-input"
-                  type="date"
-                  max={to || undefined}
-                  value={from}
-                  onChange={(event) => {
-                    putAnswer(null);
-                    select({ ...selection, from: event.target.value });
-                  }}
-                />
-              </Field>
-              <Field name={t("web.labour.through")}>
-                <input
-                  className="hum-input"
-                  type="date"
-                  min={from || undefined}
-                  value={to}
-                  onChange={(event) => {
-                    putAnswer(null);
-                    select({ ...selection, to: event.target.value });
-                  }}
-                />
-              </Field>
-            </div>
-          </fieldset>
-          <p className="labour-note">
-            <Icon id="receipt" size={16} />
-            {t(large ? "web.labour.exportLargeHelp" : "web.labour.csvHelp")}
-          </p>
-        </fieldset>
-      }
-      note={note}
-      actions={
-        <>
-          <button
-            ref={cancelFocus}
-            className="hum-btn hum-btn--secondary"
-            type="button"
-            onClick={onClose}
-          >
-            {t("web.labour.cancel")}
-          </button>
-          {online ? (
-            <button
-              className="hum-btn hum-btn--primary"
-              type="submit"
-              disabled={!canPress}
-              onFocus={() => {
-                primaryFocused.current = true;
-              }}
-              onBlur={(event) => {
-                if (event.relatedTarget) primaryFocused.current = false;
-              }}
-            >
-              {button}
-            </button>
-          ) : null}
         </>
       }
     />

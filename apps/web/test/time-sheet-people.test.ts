@@ -10,10 +10,11 @@ import {
   knownNames,
   matchesSpoken,
   menuState,
+  type PickerRow,
+  periodKey,
   pickedEntries,
   pickerFooter,
   pickerRows,
-  periodKey,
   RECOUNT_DELAY_MS,
   rowLabel,
   toggleEveryone,
@@ -77,8 +78,14 @@ const answer: PeriodAnswer = {
   total: 214,
   any_entries: true,
 };
+const label = (row: PickerRow | undefined) => (row ? rowLabel(row) : "");
 const held: AnswerState = { kind: "held", answer };
-const names = knownNames(new Map([[gone, "Ola Gone"]]), answer.people);
+const names = knownNames(
+  knownNames(new Map(), [
+    { person_id: gone, name: "Ola Gone", guest: false, roles: ["Technician"] },
+  ]),
+  answer.people,
+);
 
 test("the Period answer reads people, counts, total and any_entries from the site route, never money", async () => {
   const calls: string[] = [];
@@ -100,7 +107,10 @@ test("the Period answer reads people, counts, total and any_entries from the sit
   assert.deepEqual(read.value, answer);
   assert.equal(read.value.people[2]?.email, undefined);
   for (let left = 3; left > 0; left -= 1)
-    assert.equal((await api.timeSheetPeople("site a", period, signal)).ok, false);
+    assert.equal(
+      (await api.timeSheetPeople("site a", period, signal)).ok,
+      false,
+    );
   assert.deepEqual(calls, [
     "/api/sites/site%20a/time-sheet/people?from=2026-12-01&to=2026-12-08",
     "/api/sites/site%20a/time-sheet/people?from=2026-12-01&to=2026-12-08",
@@ -149,10 +159,22 @@ test("a count is never shown for a Period other than the current one; the recoun
 });
 
 test("rows are A–Z with role, Guest or Access ended, picked former workers stay, and the Everyone row hides while searching", () => {
-  const all = pickerRows({ answer, picks: [gone], names, query: "", admin: false });
+  const all = pickerRows({
+    answer,
+    picks: [gone],
+    names,
+    query: "",
+    admin: false,
+  });
   assert.equal(all.everyone, true);
   assert.deepEqual(
-    all.rows.map((row) => [row.name, row.detail, row.guest, row.entries, row.picked]),
+    all.rows.map((row) => [
+      row.name,
+      row.detail,
+      row.guest,
+      row.entries,
+      row.picked,
+    ]),
     [
       ["Dana Reyes", "Technician", false, 0, false],
       ["Kai Brandt", "", true, 4, false],
@@ -162,10 +184,13 @@ test("rows are A–Z with role, Guest or Access ended, picked former workers sta
       ["Sam Kim", "Planner, Supervisor", false, 170, false],
     ],
   );
-  assert.equal(rowLabel(all.rows[3]!), "Marco Vélez, Technician, 38 entries");
-  assert.equal(rowLabel(all.rows[1]!), "Kai Brandt, Guest, 4 entries");
-  assert.equal(rowLabel(all.rows[2]!), "Lee Ortiz, Access ended, 2 entries");
-  assert.equal(everyoneLabel(site, 214), "Everyone at Dallas Plant 02, 214 entries");
+  assert.equal(label(all.rows[3]), "Marco Vélez, Technician, 38 entries");
+  assert.equal(label(all.rows[1]), "Kai Brandt, Guest, 4 entries");
+  assert.equal(label(all.rows[2]), "Lee Ortiz, Access ended, 2 entries");
+  assert.equal(
+    everyoneLabel(site, 214),
+    "Everyone at Dallas Plant 02, 214 entries",
+  );
   assert.equal(
     everyoneLabel(site, null),
     "Everyone at Dallas Plant 02, entry count unavailable",
@@ -174,15 +199,32 @@ test("rows are A–Z with role, Guest or Access ended, picked former workers sta
   const search = (query: string, admin = false, picks: string[] = []) =>
     pickerRows({ answer, picks, names, query, admin });
   assert.equal(search("mar").everyone, false);
-  assert.deepEqual(search("MARCO").rows.map((row) => row.name), ["Marco Vélez"]);
-  assert.deepEqual(search("velez").rows.map((row) => row.name), ["Marco Vélez"]);
-  assert.deepEqual(search("planner").rows.map((row) => row.name), ["Sam Kim"]);
-  assert.deepEqual(search("northside").rows, [], "a Manager never matches email");
-  assert.deepEqual(search("northside", true).rows.map((row) => row.name), [
-    "Kai Brandt",
-  ]);
+  assert.deepEqual(
+    search("MARCO").rows.map((row) => row.name),
+    ["Marco Vélez"],
+  );
+  assert.deepEqual(
+    search("velez").rows.map((row) => row.name),
+    ["Marco Vélez"],
+  );
+  assert.deepEqual(
+    search("planner").rows.map((row) => row.name),
+    ["Sam Kim"],
+  );
+  assert.deepEqual(
+    search("northside").rows,
+    [],
+    "a Manager never matches email",
+  );
+  assert.deepEqual(
+    search("northside", true).rows.map((row) => row.name),
+    ["Kai Brandt"],
+  );
   const hidden = search("dana", false, [marco]);
-  assert.deepEqual(hidden.rows.map((row) => row.name), ["Dana Reyes"]);
+  assert.deepEqual(
+    hidden.rows.map((row) => row.name),
+    ["Dana Reyes"],
+  );
   assert.equal(matchesSpoken(4), "4 people match");
   assert.equal(matchesSpoken(1), "1 person matches");
 });
@@ -202,14 +244,28 @@ test("with no answer held, only the picked rows show, A–Z, with count unavaila
       ["Sam Kim", null, true],
     ],
   );
-  assert.equal(rowLabel(none.rows[0]!), "Marco Vélez, Technician, entry count unavailable");
+  assert.equal(
+    label(none.rows[0]),
+    "Marco Vélez, Technician, entry count unavailable",
+  );
   assert.deepEqual(
-    pickerRows({ answer: null, picks: [sam, marco], names, query: "sam", admin: false })
-      .rows.map((row) => row.name),
+    pickerRows({
+      answer: null,
+      picks: [sam, marco],
+      names,
+      query: "sam",
+      admin: false,
+    }).rows.map((row) => row.name),
     ["Sam Kim"],
   );
   assert.deepEqual(
-    pickerRows({ answer: null, picks: "everyone", names, query: "", admin: false }).rows,
+    pickerRows({
+      answer: null,
+      picks: "everyone",
+      names,
+      query: "",
+      admin: false,
+    }).rows,
     [],
   );
 });
@@ -220,26 +276,35 @@ test("the field summary drops to a count or the short Everyone before clipping, 
     muted: false,
     label: "People, Everyone at Dallas Plant 02, 5 people",
   });
-  assert.deepEqual(fieldSummary({ picks: "everyone", answer: null, names, site }), {
-    options: ["Everyone at Dallas Plant 02", "Everyone"],
-    muted: false,
-    label: "People, Everyone at Dallas Plant 02",
-  });
+  assert.deepEqual(
+    fieldSummary({ picks: "everyone", answer: null, names, site }),
+    {
+      options: ["Everyone at Dallas Plant 02", "Everyone"],
+      muted: false,
+      label: "People, Everyone at Dallas Plant 02",
+    },
+  );
   assert.deepEqual(fieldSummary({ picks: [marco], answer, names, site }), {
     options: ["Marco Vélez", "1 person"],
     muted: false,
     label: "People, 1 picked: Marco Vélez",
   });
-  assert.deepEqual(fieldSummary({ picks: [marco, dana], answer: null, names, site }), {
-    options: ["Marco Vélez, Dana Reyes", "2 people"],
-    muted: false,
-    label: "People, 2 picked: Marco Vélez, Dana Reyes",
-  });
-  assert.deepEqual(fieldSummary({ picks: [marco, dana, sam], answer, names, site }), {
-    options: ["3 people"],
-    muted: false,
-    label: "People, 3 picked: Marco Vélez, Dana Reyes, Sam Kim",
-  });
+  assert.deepEqual(
+    fieldSummary({ picks: [marco, dana], answer: null, names, site }),
+    {
+      options: ["Marco Vélez, Dana Reyes", "2 people"],
+      muted: false,
+      label: "People, 2 picked: Marco Vélez, Dana Reyes",
+    },
+  );
+  assert.deepEqual(
+    fieldSummary({ picks: [marco, dana, sam], answer, names, site }),
+    {
+      options: ["3 people"],
+      muted: false,
+      label: "People, 3 picked: Marco Vélez, Dana Reyes, Sam Kim",
+    },
+  );
   assert.deepEqual(fieldSummary({ picks: [], answer, names, site }), {
     options: ["Nobody picked"],
     muted: true,
@@ -248,9 +313,21 @@ test("the field summary drops to a count or the short Everyone before clipping, 
 });
 
 test("the footer reads N picked with Clear, or Everyone with Clear hidden", () => {
-  assert.deepEqual(pickerFooter("everyone"), { text: "Everyone", count: null, clear: false });
-  assert.deepEqual(pickerFooter([marco, dana, sam]), { text: "3 picked", count: 3, clear: true });
-  assert.deepEqual(pickerFooter([]), { text: "0 picked", count: 0, clear: true });
+  assert.deepEqual(pickerFooter("everyone"), {
+    text: "Everyone",
+    count: null,
+    clear: false,
+  });
+  assert.deepEqual(pickerFooter([marco, dana, sam]), {
+    text: "3 picked",
+    count: 3,
+    clear: true,
+  });
+  assert.deepEqual(pickerFooter([]), {
+    text: "0 picked",
+    count: 0,
+    clear: true,
+  });
 });
 
 test("the first table row that applies wins the primary and the one export message", () => {
@@ -344,7 +421,10 @@ test("the first table row that applies wins the primary and the one export messa
     null,
     null,
   ]);
-  const big: AnswerState = { kind: "held", answer: { ...answer, total: 12_480 } };
+  const big: AnswerState = {
+    kind: "held",
+    answer: { ...answer, total: 12_480 },
+  };
   assert.deepEqual(brief(state({ answer: big })), [
     8,
     "Prepare 12,480 entries",
@@ -353,7 +433,11 @@ test("the first table row that applies wins the primary and the one export messa
     null,
   ]);
   assert.equal(state({ answer: big }).primary.prepare, true);
-  assert.equal(state({ answer: { ...big, answer: { ...answer, total: 5000 } } }).primary.prepare, false);
+  assert.equal(
+    state({ answer: { ...big, answer: { ...answer, total: 5000 } } }).primary
+      .prepare,
+    false,
+  );
   const one: AnswerState = { kind: "held", answer: { ...answer, total: 1 } };
   assert.equal(state({ answer: one }).primary.label, "Export 1 entry");
   assert.equal(state({ answer: one }).spoken, "1 entry");
@@ -361,11 +445,52 @@ test("the first table row that applies wins the primary and the one export messa
 });
 
 test("menu states: loading, failed, offline with or without an answer, and no match only after the list loaded", () => {
-  assert.equal(menuState({ online: true, answer: { kind: "pending" }, query: "", shown: 0 }), "loading");
-  assert.equal(menuState({ online: true, answer: { kind: "failed" }, query: "", shown: 0 }), "failed");
-  assert.equal(menuState({ online: false, answer: held, query: "", shown: 5 }), "offline-held");
-  assert.equal(menuState({ online: false, answer: { kind: "failed" }, query: "", shown: 1 }), "offline-none");
-  assert.equal(menuState({ online: true, answer: held, query: "", shown: 5 }), "ready");
-  assert.equal(menuState({ online: true, answer: held, query: "kowal", shown: 0 }), "no-match");
-  assert.equal(menuState({ online: true, answer: { kind: "pending" }, query: "kowal", shown: 0 }), "loading");
+  assert.equal(
+    menuState({
+      online: true,
+      answer: { kind: "pending" },
+      query: "",
+      shown: 0,
+    }),
+    "loading",
+  );
+  assert.equal(
+    menuState({
+      online: true,
+      answer: { kind: "failed" },
+      query: "",
+      shown: 0,
+    }),
+    "failed",
+  );
+  assert.equal(
+    menuState({ online: false, answer: held, query: "", shown: 5 }),
+    "offline-held",
+  );
+  assert.equal(
+    menuState({
+      online: false,
+      answer: { kind: "failed" },
+      query: "",
+      shown: 1,
+    }),
+    "offline-none",
+  );
+  assert.equal(
+    menuState({ online: true, answer: held, query: "", shown: 5 }),
+    "ready",
+  );
+  assert.equal(
+    menuState({ online: true, answer: held, query: "kowal", shown: 0 }),
+    "no-match",
+  );
+  assert.equal(
+    menuState({
+      online: true,
+      answer: { kind: "pending" },
+      query: "kowal",
+      shown: 0,
+    }),
+    "loading",
+  );
 });
