@@ -6,12 +6,14 @@
 const short = (sha) => sha.slice(0, 7);
 
 /**
- * The culprit of a batch whose base passed and whose last merge failed: the
- * merge after which main stayed red (with one breakage, the first failing
- * merge; if main broke, recovered and broke again inside the batch, the merge
- * that broke it last). shas is oldest first; passes(sha) gates one commit.
- * Binary search, so a batch of n merges costs about log2(n) extra gates; the
- * last SHA is known bad and never gated again.
+ * The culprit of a batch whose base passed and whose last merge failed.
+ * shas is oldest first; passes(sha) gates one commit. Binary search, so a
+ * batch of n merges costs about log2(n) extra gates; the last SHA is known bad
+ * and never gated again. Like git bisect, it assumes main stays red once a
+ * merge breaks it (one breakage per batch, the usual case); then the culprit
+ * is the first failing merge. If main broke, recovered and broke again inside
+ * one batch, the result is a merge that fails right after a passing one, not
+ * necessarily the first or the last breakage.
  * Returns { culprit, gated: [{ sha, pass }] } in the order gated.
  */
 export async function findCulprit(shas, passes) {

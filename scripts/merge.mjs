@@ -53,6 +53,15 @@ if (pr.state !== "OPEN" || pr.baseRefName !== "main")
   refuse("the PR is not open against main.");
 const head = pr.headRefOid;
 
+// A verdict on a patch-equal commit from before a rebase still counts. Patch
+// ids are read in the checkout this runs from; fetching the head is best effort.
+spawnSync("git", ["fetch", "-q", "origin", "main", `pull/${number}/head`], {
+  stdio: "ignore",
+});
+const samePatch = samePatchAs(process.cwd(), head);
+
+// Read the red flag last, after the slow steps above, so a main gate that
+// fails while this runs still blocks the merge.
 let red = null;
 try {
   red = JSON.parse(
@@ -62,13 +71,6 @@ try {
   if (error.code !== "ENOENT")
     refuse(`could not read the red flag: ${error.message}`);
 }
-
-// A verdict on a patch-equal commit from before a rebase still counts. Patch
-// ids are read in the checkout this runs from; fetching the head is best effort.
-spawnSync("git", ["fetch", "-q", "origin", "main", `pull/${number}/head`], {
-  stdio: "ignore",
-});
-const samePatch = samePatchAs(process.cwd(), head);
 
 const problem = mergeProblem({
   pr: {

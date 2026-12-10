@@ -75,7 +75,7 @@ function firstLine(body) {
  * An independent verifier's verdict comment, or null. The canonical first line
  * is `PASS · <sha>`, `PASS+NOTES · <sha>` or `FAIL · <sha>`; the older shapes
  * Hum PRs used ("FAIL — Hum PR #430 at `4be8bf3`", "Round-3 verifier at
- * `c116252` (...): **FAIL**") are read too.
+ * `c116252` (...): **FAIL**") are read too. The SHA must be on that line.
  */
 export function parseVerdict(body) {
   const line = firstLine(body);
@@ -89,7 +89,9 @@ export function parseVerdict(body) {
       /^\S+(?:\s*$|\s*[·—–:\-(]|\s+at\b|\s+[0-9a-f]{7,40}\b)/.test(line)) ||
     /^independent\b/i.test(line);
   if (!leads && !/verif/i.test(line)) return null;
-  const sha = line.match(SHA) ?? body.match(SHA);
+  // The commit belongs on the verdict line itself: a later line can name any
+  // commit ("PASS — pending verification" then a SHA is no verdict).
+  const sha = line.match(SHA);
   if (!sha) return null;
   const verdict = word[1] === "FAIL" ? "FAIL" : "PASS";
   return { verdict, sha: sha[0] };
