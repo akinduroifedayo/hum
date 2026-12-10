@@ -353,8 +353,11 @@
 .tsp-row:has(input:checked) {
   box-shadow: inset 0 0 0 1px var(--text-primary);
 }
-.tsp-row input {
+/* Outranks `.labour-field :is(input, select)`, which would stretch the box
+   to the row's width and squeeze the name to nothing. */
+.tsp-row input[type="checkbox"] {
   flex: none;
+  width: auto;
   margin: 2px 0 0;
   accent-color: var(--text-primary);
 }

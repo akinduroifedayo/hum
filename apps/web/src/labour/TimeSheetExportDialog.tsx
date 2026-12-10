@@ -370,12 +370,13 @@ function PrimaryLabel({
 }) {
   const at = entries === null ? -1 : label.indexOf(entries);
   if (entries === null || at < 0) return <>{label}</>;
+  // One span, so the button's flex gap doesn't split the words apart.
   return (
-    <>
+    <span>
       {label.slice(0, at)}
       <span className="wo-mono-reading">{entries}</span>
       {label.slice(at + entries.length)}
-    </>
+    </span>
   );
 }
 
