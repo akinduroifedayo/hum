@@ -6,6 +6,7 @@ import path from "node:path";
 import { after, before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { withActor } from "@hum/db";
 import { freshDatabase } from "@hum/db/testing";
 
 /**
@@ -188,9 +189,14 @@ describe("the work check demo", () => {
     );
     const file = old.rows[0];
     assert.ok(file);
-    await db.pool.query(
-      "UPDATE document SET archived_at = now() WHERE asset_id = $1 AND title = 'M-304 bearing replacement'",
-      [motor],
+    const admin = await db.pool.query<{ id: string }>(
+      "SELECT id FROM person WHERE company_role = 'Admin' ORDER BY created_at LIMIT 1",
+    );
+    await withActor(db.pool, admin.rows[0]?.id as string, (tx) =>
+      tx.client.query(
+        "UPDATE document SET archived_at = now() WHERE asset_id = $1 AND title = 'M-304 bearing replacement'",
+        [motor],
+      ),
     );
     const priya = await signIn("priya.nair@example.test");
     const made = await fetch(`${url}/api/documents`, {
