@@ -84,7 +84,7 @@ export function TimeEntries({
       </h3>
       {state.kind === "failed" ? (
         <SectionLoadFailed
-          title={words.timeEntriesFailed}
+          title={words.timeEntriesLoadFailedTitle}
           body={statesCopy.serverBody}
           offlineBody={words.timeEntriesOfflineBody}
           offline={!online}

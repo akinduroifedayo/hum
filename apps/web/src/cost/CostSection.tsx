@@ -38,6 +38,7 @@ export function CostSection({
   media,
   uploadReceipt,
   onReceiptSaved,
+  detailFailed,
 }: {
   api: CostApi;
   workOrderId: string;
@@ -52,6 +53,9 @@ export function CostSection({
       ) => ReturnType<GuestsApi["addPhoto"]>)
     | undefined;
   onReceiptSaved: () => void;
+  /** The work order's own read failed, so no refresh key comes until it is
+   * read again. `tried` names that failure; `retry` reads the detail. */
+  detailFailed: { tried: string; retry: () => void } | null;
 }) {
   const headingId = useId();
   const [state, setState] = useState<
@@ -68,6 +72,7 @@ export function CostSection({
   const [operation, setOperation] = useState<OtherCostOperation | null>(null);
   const refresh = () => setTries((n) => n + 1);
   const [selected, setSelected] = useState<CostKindId | null>(null);
+  const [asked, setAsked] = useState<string | null>(null);
   const [key, setKey] = useState(refreshKey);
   const nextKey = heldRefreshKey(key, refreshKey);
   if (nextKey !== key) setKey(nextKey);
@@ -95,9 +100,16 @@ export function CostSection({
     };
   }, [api, workOrderId, key, tries]);
 
-  // The connection dropped before the cost came: fail to the offline note,
-  // which reads again on reconnect, not skeleton bars that never fill (#767).
-  if (state.kind === "loading" && !online)
+  // No cost comes while the connection is down or the work order's own read
+  // has failed and Cost hasn't asked for it again. Fail to the note, which
+  // reads again on reconnect or Try again, not skeleton bars that never
+  // fill (#767).
+  const detailStuck =
+    key === null &&
+    detailFailed !== null &&
+    online &&
+    asked !== detailFailed.tried;
+  if (state.kind === "loading" && (!online || detailStuck))
     setState({ kind: "failed", previous: null });
   const view = state.kind === "loaded" ? state.view : null;
   const other = (state.kind === "failed" ? state.previous : view)?.other;
@@ -159,8 +171,11 @@ export function CostSection({
           offlineBody={words.loadOfflineBody}
           offline={!online}
           onRetry={() => {
+            if (key === null && detailFailed) {
+              setAsked(detailFailed.tried);
+              detailFailed.retry();
+            } else refresh();
             setState({ kind: "loading" });
-            refresh();
           }}
         />
       ) : (

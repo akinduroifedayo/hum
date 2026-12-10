@@ -61,7 +61,7 @@ export function AssetWork({
   if (state.kind === "failed")
     return (
       <SectionLoadFailed
-        title={words.workLoadFailed}
+        title={words.workLoadFailedTitle}
         body={statesCopy.serverBody}
         offlineBody={t("web.work-orders.AssetWork.offlineBody")}
         offline={!online}

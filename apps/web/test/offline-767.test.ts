@@ -100,7 +100,7 @@ describe("#767 in-record sections offline", () => {
     const page = read("work-orders/WorkOrdersPage.tsx");
     assert.match(
       page,
-      /<CostSection[\s\S]*?detailFailed=\{\s*state\?\.kind === "failed"\s*\? \{ tried: state\.tried, retry: \(\) => loadDetail\(order\.id\) \}\s*: null\s*\}/,
+      /<CostSection[\s\S]*?detailFailed=\{\s*state\?\.kind === "failed"\s*\? \{\s*tried: state\.tried,\s*retry: \(\) => loadDetail\(order\.id\),?\s*\}\s*: null\s*\}/,
     );
     // A second reader on the page would race OpenFailed's and Cost's.
     assert.doesNotMatch(page, /detailFailed && selected !== null\) loadDetail/);
