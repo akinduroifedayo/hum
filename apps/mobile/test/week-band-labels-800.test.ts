@@ -62,8 +62,13 @@ function kept(width: number, fontScale: number) {
     weekCopy: COPY,
     t: (key: string) => key,
   });
-  return (baseline: string, scale = world.fontScale): Drawn[] => {
+  return (
+    baseline: string,
+    scale = world.fontScale,
+    across = world.width,
+  ): Drawn[] => {
     world.fontScale = scale;
+    world.width = across;
     return m.show(() => ({
       band: band(baseline),
       onOpenChanges: () => {},
@@ -246,6 +251,26 @@ describe("the locked band's labels on phones (#800)", () => {
         );
       });
     }
+  });
+
+  // #806 verdict: a row that narrows on screen (rotation, split view) never
+  // shows its newly wrapped value at the right edge, not even for a frame.
+  it("never shows a value that wraps on narrowing at the right edge", () => {
+    const show = kept(408, 1.35);
+    const wide = show(MID).at(-1) as Drawn;
+    assert.equal(placed(wide, MID).below, false, "beside at 408pt");
+    show(MID, 1.35, 343).forEach((d, i) => {
+      if (!shown(d, MID)) return;
+      const at = placed(d, MID);
+      if (at.below)
+        assert.notEqual(at.align, "right", `frame ${i}: right-aligned`);
+    });
+    const narrow = show(MID, 1.35, 343).at(-1) as Drawn;
+    assert.deepEqual(placed(narrow, MID), {
+      below: true,
+      atLabel: true,
+      align: "auto",
+    });
   });
 
   it("puts every value below its label at large text sizes", () => {

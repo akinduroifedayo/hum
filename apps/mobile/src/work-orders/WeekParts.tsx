@@ -8,6 +8,7 @@ import {
   Platform,
   ScrollView,
   StyleSheet,
+  useWindowDimensions,
   View,
 } from "react-native";
 import { PrimaryButton, TextButton } from "../auth/ui";
@@ -97,15 +98,19 @@ function BandRow({
   first: boolean;
 }) {
   const { colors, fontScale } = useShell();
+  // The window's width changes with rotation or split view in the same
+  // render that lays the row out anew, before the row reports its width.
+  const { width: window } = useWindowDimensions();
   const large = fontScale >= largeTextScale;
   // Where the label's words start (past the icon), and whether the value
-  // wrapped for these words, this text size and this row width. Measured,
-  // so the value lines up with the label whatever the text size.
+  // wrapped for these words, this text size, this window and this row
+  // width. Measured, so the value lines up with the label whatever the
+  // text size.
   const [indent, setIndent] = useState(0);
   const [labelEnd, setLabelEnd] = useState(0);
   const [measured, setMeasured] = useState<{ key: string; x: number }>();
   const [rowWidth, setRowWidth] = useState(0);
-  const key = `${label}|${value.words}|${qualifier ?? ""}|${fontScale}|${rowWidth}`;
+  const key = `${label}|${value.words}|${qualifier ?? ""}|${fontScale}|${window}|${rowWidth}`;
   // Any change to the key remounts the value, so it lays out beside the
   // label again and reports a fresh onLayout even when its box is the same
   // (#806 verdict). Until then it stays hidden, never flashing at the right.
