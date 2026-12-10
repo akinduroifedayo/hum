@@ -111,9 +111,13 @@ const label = (d: Drawn) => {
 };
 
 /** A run of glyphs' width on one line in the label's type at `scale`. */
-const wide = (said: string, scale: number) =>
+const wide = (
+  said: string,
+  scale: number,
+  type: "body-large" | "meta" = "body-large",
+) =>
   [...said].reduce((sum, g) => sum + advance(g), 0) *
-  nativeType.ios["body-large"].size *
+  nativeType.ios[type].size *
   scale;
 
 // An iPhone SE, an iPhone 17 and a Pro Max, less the card's 16pt margins.
@@ -205,6 +209,38 @@ describe("recording row at large text (#802)", () => {
       seen.beside > 0 && seen.under > 0,
       `both happen: ${JSON.stringify(seen)}`,
     );
+  });
+
+  // #811 verdict: on an iPhone SE at AX5 the real "Needs review" runs wider
+  // than this harness measures it. Past that, the pill keeps to the row and
+  // its words wrap inside it, between words, rather than get cut off.
+  it("keeps the widest pill inside the row, its words whole", () => {
+    for (const scale of [3.5, 4.5])
+      for (const p of PILLS) {
+        const width = WIDTHS[0] as number;
+        const d = draw(width, scale, p);
+        const at = `${p.label} at ${scale}x, ${width}pt`;
+        const pill = named(d, "RowPill");
+        assert.ok(
+          pill.x >= PAD - 0.5 && pill.x + pill.width <= width - PAD + 0.5,
+          `${at}: pill spans ${pill.x}..${pill.x + pill.width}`,
+        );
+        const text = d.parts.find(
+          (q) =>
+            q.type === "HumText" &&
+            [q.props.children].flat().join("") === p.label,
+        ) as Drawn["parts"][number];
+        const t = frame(text.node);
+        assert.ok(
+          t.x + t.width <= width - PAD + 0.5,
+          `${at}: words end at ${t.x + t.width}`,
+        );
+        for (const word of p.label.split(" "))
+          assert.ok(
+            t.width + 0.5 >= wide(word, scale, "meta"),
+            `${at}: "${word}" whole`,
+          );
+      }
   });
 
   // The clock mid-play (`0:39 / 0:40`, mono) is the widest thing on the

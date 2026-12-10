@@ -731,6 +731,7 @@ function RecordingRow({
       pill={row.pill}
       icon={row.pill.tone === "slate" ? "mic-off" : undefined}
       onPress={showReason}
+      fit={large}
     />
   );
   const labelText = (
