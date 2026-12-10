@@ -28,9 +28,11 @@ import {
 import {
   createWorkOrder,
   editWorkOrder,
+  eventsOf,
   logTime,
   moveWorkOrder,
   planWorkOrder,
+  timeEntriesOf,
   workOrdersOf,
 } from "../../mobile/src/work-orders/store.ts";
 import {
@@ -912,9 +914,15 @@ test("#179 three phones offline on work orders, time, checklists, photos and rec
     sync_seq: string;
     made_offline: boolean | null;
     reason: string | null;
+    payload_table: string;
+    payload_record: string;
+    payload_op: string;
   }>(
     `SELECT change_id, outcome, table_name, record_id, person_id,
             payload->'fields' AS fields, sync_seq,
+            payload->>'table' AS payload_table,
+            payload->>'record_id' AS payload_record,
+            payload->>'op' AS payload_op,
             (payload->>'made_offline')::boolean AS made_offline,
             concat_ws(' ', response->>'reason', response->>'detail') AS reason
      FROM sync_change WHERE change_id = ANY($1)`,
@@ -930,6 +938,22 @@ test("#179 three phones offline on work orders, time, checklists, photos and rec
     assert.equal(row.record_id, e.record_id, row.change_id);
     assert.equal(row.person_id, e.phone.person, row.change_id);
     assert.deepEqual(row.fields, e.fields, `${row.change_id} as sent`);
+    // What Hum replays on Accept, as sent.
+    assert.equal(row.payload_table, e.table, `${row.change_id} payload table`);
+    assert.equal(
+      row.payload_record,
+      e.record_id,
+      `${row.change_id} payload record`,
+    );
+    assert.equal(
+      row.payload_op,
+      CREATES.includes(e.kind)
+        ? "create"
+        : e.kind === "wo_move"
+          ? "command"
+          : "update",
+      `${row.change_id} payload op`,
+    );
     assert.equal(row.made_offline, true, `${row.change_id} made offline`);
   }
   // The expected outcome of every change, worked out from the script and
@@ -1072,11 +1096,17 @@ test("#179 three phones offline on work orders, time, checklists, photos and rec
     }
   }
   // What Hum filed holds the values the phone sent.
+  // Strict: a number may come back as numeric text and a time as a Date or
+  // in another zone, nothing else (no arrays or objects that print alike).
   const same = (held: unknown, sent: unknown) =>
-    held instanceof Date
-      ? held.getTime() === new Date(String(sent)).getTime()
-      : typeof sent === "number"
-        ? Number(held) === sent
+    typeof sent === "number"
+      ? (typeof held === "number" ||
+          (typeof held === "string" && /^-?\d+(\.\d+)?$/.test(held))) &&
+        Number(held) === sent
+      : typeof sent === "string" && /^\d{4}-\d{2}-\d{2}T/.test(sent)
+        ? held instanceof Date
+          ? held.getTime() === Date.parse(sent)
+          : typeof held === "string" && Date.parse(held) === Date.parse(sent)
         : JSON.stringify(held) === JSON.stringify(sent);
   for (const kind of CREATES) {
     const filed = byKind([kind]).filter(([id]) =>
@@ -1136,6 +1166,21 @@ test("#179 three phones offline on work orders, time, checklists, photos and rec
       )
     ).rows[0]?.v;
     assert.equal(asText(held), asText(dayOf.get(id)), `${id} day`);
+    // Nothing edits these fields here, so a move must leave them as seeded.
+    const kept = (
+      await h.pool.query<{ title: string; estimated_hours: string | null }>(
+        "SELECT title, estimated_hours::text FROM work_order WHERE id = $1",
+        [id],
+      )
+    ).rows[0];
+    const seed = seedSent.get(id);
+    assert.ok(kept && seed, id);
+    assert.equal(kept.title, seed.title, `${id} title kept through moves`);
+    assert.equal(
+      asText(kept.estimated_hours),
+      asText(seed.hours),
+      `${id} hours kept`,
+    );
   }
 
   // Every move Hum applied is a step in its work order's history, in the
@@ -1230,10 +1275,15 @@ test("#179 three phones offline on work orders, time, checklists, photos and rec
   }
   // Filed bytes are the bytes the phone was given.
   for (const [, e] of filedFiles) {
-    const parts = await h.pool.query<{ data: Buffer }>(
-      `SELECT data FROM media_part WHERE media_id = $1 AND data IS NOT NULL
-       ORDER BY part_index`,
+    const parts = await h.pool.query<{ data: Buffer; part_index: number }>(
+      `SELECT data, part_index FROM media_part
+       WHERE media_id = $1 AND data IS NOT NULL ORDER BY part_index`,
       [e.record_id],
+    );
+    assert.deepEqual(
+      parts.rows.map((r) => r.part_index),
+      parts.rows.map((_, i) => i),
+      `${e.record_id} parts where a download reads them`,
     );
     const bytes = Buffer.concat(parts.rows.map((r) => r.data));
     const hashes: Uint8Array[] = [];
@@ -1344,6 +1394,12 @@ test("#179 three phones offline on work orders, time, checklists, photos and rec
     const e = ledger.get(row.change_id);
     assert.ok(e && c.field in e.fields, `${c.id} ${c.field} was sent`);
     assert.equal(c.record_id, e.record_id, `${c.id} is on the record sent`);
+    assert.equal(c.table_name, e.table, `${c.id} names the record's kind`);
+    assert.equal(
+      asText(c.base_value),
+      asText(pulled.get(e.record_id)?.[c.field as "title"]),
+      `${c.id} was: what its phone last pulled`,
+    );
     assert.ok(
       same(c.client_value, e.fields[c.field]),
       `${c.id} keeps the phone's ${c.field}`,
@@ -1380,6 +1436,12 @@ test("#179 three phones offline on work orders, time, checklists, photos and rec
       `${e.phone.name} shows its clash ${row.id}`,
     );
     assert.equal(item.conflict.record_id, e.record_id);
+    assert.equal(item.conflict.table_name, e.table);
+    assert.equal(
+      asText(item.now.value),
+      asText(held_.get(`${e.record_id} ${row.field}`)?.value),
+      `${e.phone.name} sees the ${row.field} Hum holds now for ${row.id}`,
+    );
     assert.equal(item.conflict.field, row.field);
     assert.ok(same(item.conflict.client_value, e.fields[row.field]));
     assert.equal(
@@ -1469,6 +1531,25 @@ test("#179 three phones offline on work orders, time, checklists, photos and rec
     new Map(reviewRows.rows.map((r) => [r.id, r.change_id])),
     "the Supervisor's phone shows the whole review queue",
   );
+  for (const i of phoneInbox(supervisorPhone).review) {
+    const e = ledger.get(i.entry.change_id);
+    assert.ok(e, i.id);
+    assert.equal(i.entry.op, "create", `${i.id} op on the Supervisor's phone`);
+    assert.equal(i.entry.record_id, e.record_id, `${i.id} record`);
+    assert.equal(
+      i.entry.late_reason,
+      e.work_order_id === cancelledOrder ? "cancelled" : "signed_off",
+    );
+    assert.deepEqual(
+      Object.keys(i.entry.fields).sort(),
+      Object.keys(e.fields).sort(),
+    );
+    for (const [field, value] of Object.entries(e.fields))
+      assert.ok(
+        same(i.entry.fields[field], value),
+        `Supervisor's phone ${i.id} ${field}: ${JSON.stringify(i.entry.fields[field])}`,
+      );
+  }
   assert.equal(inbox.sees_all, true, "the Supervisor sees the review queue");
   const reviewShown = inbox.review
     .map((r) => parseReviewRow(r.row))
@@ -1484,6 +1565,11 @@ test("#179 three phones offline on work orders, time, checklists, photos and rec
     const e = ledger.get(entry.change_id);
     assert.ok(e, `${entry.id} names its change`);
     assert.equal(entry.op, "create", `${entry.id} op`);
+    assert.equal(
+      entry.late_reason,
+      e.work_order_id === cancelledOrder ? "cancelled" : "signed_off",
+      `${entry.id} reason`,
+    );
     assert.ok(Object.keys(e.fields).length > 0);
     assert.deepEqual(
       Object.keys(entry.fields).sort(),
@@ -1524,13 +1610,14 @@ test("#179 three phones offline on work orders, time, checklists, photos and rec
     [site.id],
   );
   const events = await h.pool.query<{
+    id: string;
     work_order_id: string;
     kind: string;
     from_status: WorkOrderStatus | null;
     to_status: WorkOrderStatus;
     reason: string | null;
   }>(
-    `SELECT work_order_id, kind, from_status, to_status, reason
+    `SELECT id, work_order_id, kind, from_status, to_status, reason
      FROM work_order_event WHERE site_id = $1 ORDER BY created_at, id`,
     [site.id],
   );
@@ -1580,23 +1667,12 @@ test("#179 three phones offline on work orders, time, checklists, photos and rec
         r.estimated_hours === null ? null : Number(r.estimated_hours),
       );
       assert.equal(
-        asText(local?.data.scheduled_day),
-        asText(r.scheduled_day),
+        local?.data.scheduled_day ?? null,
+        r.scheduled_day,
         `${p.name} holds ${r.id}'s day`,
       );
     }
-  // Strict: a number may come back as numeric text and a time in another
-  // zone, nothing else (no arrays or objects that print alike).
-  const sameValue = (held: unknown, sent: unknown) =>
-    typeof sent === "number"
-      ? (typeof held === "number" ||
-          (typeof held === "string" && /^-?\d+(\.\d+)?$/.test(held))) &&
-        Number(held) === sent
-      : typeof sent === "string" &&
-          /^\d{4}-\d{2}-\d{2}T/.test(sent) &&
-          typeof held === "string"
-        ? Date.parse(held) === Date.parse(sent)
-        : JSON.stringify(held) === JSON.stringify(sent);
+  const sameValue = same;
   const filedEntries = entries.filter(
     ([id, e]) =>
       CREATES.includes(e.kind) &&
@@ -1628,6 +1704,51 @@ test("#179 three phones offline on work orders, time, checklists, photos and rec
           `${p.name} ${e.kind} ${e.record_id} ${field}: ${JSON.stringify(local.data[field])}`,
         );
     }
+
+  // Through the phone's own views, which drop a row they can't read: every
+  // phone shows every filed work order, time entry, checklist result and
+  // verified file, and every step of every work order's history.
+  for (const p of phones) {
+    const orders_ = shown(p);
+    for (const [, e] of filedEntries) {
+      const where = `${p.name} shows ${e.kind} ${e.record_id}`;
+      if (e.kind === "wo_create")
+        assert.ok(
+          orders_.some((w) => w.id === e.record_id),
+          where,
+        );
+      else if (e.kind === "time")
+        assert.ok(
+          timeEntriesOf(p.device.store, e.work_order_id).some(
+            (t) => t.id === e.record_id,
+          ),
+          where,
+        );
+      else if (e.kind === "checklist") {
+        const order = orders_.find((w) => w.id === e.work_order_id);
+        assert.ok(order, where);
+        assert.ok(
+          checklistOf(p.device.store, order)
+            .state.sections.flatMap((x) => x.steps)
+            .some((st) => st.results.some((r) => r.id === e.record_id)),
+          where,
+        );
+      } else
+        assert.ok(
+          p.device.store
+            .mediaOn("work_order", e.work_order_id)
+            .some((m) => m.id === e.record_id && m.verified),
+          where,
+        );
+    }
+    for (const order of orders.rows) {
+      const onPhone = new Set(
+        eventsOf(p.device.store, order.id, []).map((ev) => ev.id),
+      );
+      for (const ev of events.rows.filter((x) => x.work_order_id === order.id))
+        assert.ok(onPhone.has(ev.id), `${p.name} shows event ${ev.id}`);
+    }
+  }
 
   // 5. The faults happened.
   const faults = phones.reduce(
