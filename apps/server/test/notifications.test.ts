@@ -445,6 +445,27 @@ test("a late event older than the push does not move the window: 90 s after the 
   );
 });
 
+test("a row made before pushed_at keeps its window at its push when a late event joins", async (t) => {
+  const s = await setUp();
+  t.after(() => s.h.close());
+  const { first, add } = await pushedAt(s, "2026-12-08T10:00:00Z");
+  await s.h.pool.query("UPDATE notification SET pushed_at = NULL");
+
+  await add("2026-12-08T09:59:00Z");
+  assert.deepEqual(await s.dispatch(), [], "a late event joins the push");
+  await add("2026-12-08T10:01:30Z");
+  assert.deepEqual(
+    await s.dispatch(),
+    [],
+    "90 s after the push still joins: the late event did not move the window",
+  );
+  const [row] = (await s.inbox("dana")).notifications;
+  assert.deepEqual(
+    [row?.id, row?.update_count],
+    [first.notification_id, 3],
+  );
+});
+
 test("a failed dispatch rolls back, leaves room for ready work, and retries once", async (t) => {
   const s = await setUp();
   t.after(() => s.h.close());
