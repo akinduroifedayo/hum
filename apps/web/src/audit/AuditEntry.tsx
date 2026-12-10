@@ -5,6 +5,8 @@ import {
   auditMonoValue,
   auditSourceName,
   humMarkTiles,
+  type RequestState,
+  siteClock,
 } from "@hum/session";
 import { type ReactNode, useState } from "react";
 import type { AuditEntryView, AuditField, AuditSource } from "../audit-api.ts";
@@ -337,6 +339,31 @@ export function MetaLine({
 }
 
 /** The record Activity entry: tray circle, title, marks, meta line, reason, Was/Now. */
+/**
+ * A decided request on its own Activity (#410, #827): one quiet line between
+ * comments, `Priya Nair merged it into WO-0004 · 05:41`, with no Was/Now.
+ */
+export function ChangeEntry({
+  entry,
+  state,
+  timeZone,
+}: {
+  entry: AuditEntryView;
+  state: RequestState;
+  timeZone: string;
+}) {
+  return (
+    <li className="audit-change-entry">
+      <span className="audit-change-icon" aria-hidden="true">
+        <Icon id={STATE_ICON[state]} size={15} />
+      </span>
+      <p className="audit-change-line">
+        {auditEntryTitle(entry)} · {siteClock(shownTime(entry), timeZone)}
+      </p>
+    </li>
+  );
+}
+
 export function ActivityEntry({
   entry,
   timeZone,

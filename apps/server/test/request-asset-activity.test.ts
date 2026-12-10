@@ -248,3 +248,64 @@ describe("request decisions on the asset's Activity (#764)", () => {
     assert.equal(decisions(res.body).length, 3);
   });
 });
+
+// #827 (DESIGN.md › Read-only request view (#706) › Decided requests): the
+// request's own Activity shows its decision as #410's change entry,
+// `{name} merged it into {code}`, under Work, with no Was/Now. "This work
+// order" stays on the work order's own Activity.
+describe("a decided request's own Activity (#827)", () => {
+  const own = async (id: string) => {
+    const res = await activity("planner", "request", id);
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    const shown = decisions(res.body);
+    assert.equal(
+      shown.length,
+      1,
+      JSON.stringify(res.body.entries.map((e: Body) => e.action)),
+    );
+    return shown[0];
+  };
+
+  it("says who merged it and into which work order, with no diff", async () => {
+    const m = await own(merged);
+    assert.equal(
+      m.action,
+      `Priya Nair merged it into ${await codeOf(openOrder)}`,
+    );
+    assert.equal(m.request.id, merged);
+    assert.equal(m.request.state, "merged");
+    assert.equal(m.activityKind, "Work");
+    assert.deepEqual(m.fields, []);
+    assert.equal(m.reason, null);
+  });
+
+  it("says the same for an approval and a rejection", async () => {
+    const a = await own(approved);
+    assert.equal(
+      a.action,
+      `Priya Nair approved it into ${await codeOf(newOrder)}`,
+    );
+    assert.equal(a.request.state, "approved");
+    const r = await own(rejected);
+    assert.equal(r.action, "Priya Nair rejected the request");
+    assert.equal(r.request.state, "rejected");
+    assert.equal(r.reason, null, "the reason shows in its own card");
+    assert.deepEqual(r.fields, []);
+  });
+
+  it("gives a waiting request no decision entry", async () => {
+    const res = await activity("planner", "request", waiting);
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    assert.deepEqual(decisions(res.body), []);
+  });
+
+  it("keeps `Request merged into this work order` on the work order", async () => {
+    const res = await activity("planner", "work_order", openOrder);
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    const titles = (res.body.entries as Body[]).map((e) => e.action);
+    assert.ok(
+      titles.includes("Request merged into this work order"),
+      JSON.stringify(titles),
+    );
+  });
+});
