@@ -1,4 +1,5 @@
 import "../delivery-log.css";
+import "../request-view.css";
 import {
   type AssetFlagsView,
   currentSite,
@@ -129,7 +130,12 @@ import {
 } from "../priority/PrioritySettingsPage.tsx";
 import { createRequestLinksApi } from "../request-links-api.ts";
 import { requestLinksCopy } from "../request-links-copy.ts";
+import { requestRoute } from "../request-view-model.ts";
 import { RequestLinksPage } from "../requests/RequestLinksPage.tsx";
+import {
+  type RequestViewOpen,
+  RequestViewPage,
+} from "../requests/RequestViewPage.tsx";
 import { lateOf } from "../review-model.ts";
 import { CrewsShiftsPage } from "../schedule/CrewsShiftsPage.tsx";
 import type { ScheduleApi } from "../schedule-api.ts";
@@ -286,13 +292,21 @@ export function Shell({
     [assetsApi, documents, mayAddAssetDocuments],
   );
   const [page, setPageState] = useState<ShellPage>("assets");
+  // The read-only request page (#706) sits over the page it was opened from,
+  // which stays in `page`, so the sidebar keeps its place until #753.
+  const [requestView, setRequestView] = useState<{
+    key: number;
+    open: RequestViewOpen;
+    from: ShellPage | "email";
+  } | null>(null);
+  const requestFromRef = useRef<ShellPage | "email" | null>(null);
   const locations = useLocations({
     api: locationsApi,
     siteId: site.id,
     roleMayEdit,
     online: sites.online,
     onSessionChanged: sites.onSitesChanged,
-    active: page === "assets" || page === "work-orders",
+    active: page === "assets" || page === "work-orders" || requestView !== null,
   });
   const { load } = locations.state;
 
@@ -304,6 +318,7 @@ export function Shell({
     setTrayOpen(false);
     setOpenType(null);
     setOpenPerson(null);
+    setRequestView(null);
     setPageState(next);
   }, []);
   const [toast, setToast] = useState<ToastMessage | null>(null);
@@ -539,8 +554,9 @@ export function Shell({
     () => setWorkOrderOpening(null),
     [],
   );
-  const settings =
-    page === "work-orders" && !workOrders
+  const settings = requestView
+    ? ("request" as const)
+    : page === "work-orders" && !workOrders
       ? "assets"
       : page === "people" && !mayPeople
         ? "sites"
@@ -628,7 +644,10 @@ export function Shell({
     roleMayEdit,
     online: sites.online,
     onSessionChanged: sites.onSitesChanged,
-    active: settings === "assets" || settings === "work-orders",
+    active:
+      settings === "assets" ||
+      settings === "work-orders" ||
+      settings === "request",
     timeZone: site.time_zone,
     personName: session.person.name,
   });
@@ -702,7 +721,7 @@ export function Shell({
   const placeNow = useRef("");
   placeNow.current = `${page}:${site.id}`;
   const showNotifications = () => {
-    if (page === "notifications") return;
+    if (page === "notifications" && !requestView) return;
     if (page !== "notification-settings") setNotificationsBack(page);
     setPage("notifications");
   };
@@ -721,14 +740,28 @@ export function Shell({
       case "equipment_flag":
         openFlagById(target.id, target.list);
         return;
-      case "request":
-        if (!workOrders?.triage || !mayHere(session, "triageRequests")) {
-          showNotifications();
-          return;
-        }
-        setRequestsOpening(target.id);
-        setPage("work-orders");
+      case "request": {
+        // Planners keep Request Triage; any other site reader gets the
+        // read-only page, which also draws the refusal (#706, S5).
+        const route = requestRoute(session, !!workOrders?.triage);
+        const from = requestFromRef.current ?? page;
+        requestFromRef.current = null;
+        if (route === "triage") {
+          setRequestsOpening(target.id);
+          setPage("work-orders");
+        } else if (workOrders?.triage)
+          setRequestView({
+            key: Date.now(),
+            open: {
+              kind: "request",
+              requestId: target.id,
+              commentId: target.commentId ?? null,
+            },
+            from,
+          });
+        else showNotifications();
         return;
+      }
       case "conflicts":
         openInbox(null);
         return;
@@ -774,12 +807,19 @@ export function Shell({
     siteId: string;
     target: RecordTarget;
   } | null>(null);
+  // A request page belongs to the site it opened at. This runs before a
+  // pending record opens, so a request at the new site still opens.
+  useEffect(() => setRequestView(null), [site.id]);
   useEffect(() => {
     if (!pendingRecord || pendingRecord.siteId !== site.id) return;
     setPendingRecord(null);
     openTargetRef.current(pendingRecord.target);
   }, [pendingRecord, site.id]);
-  const openNotification = (row: NotificationView) => {
+  const openNotification = (
+    row: NotificationView,
+    from?: ShellPage | "email",
+  ) => {
+    if (from) requestFromRef.current = from;
     notifications.markRead(row);
     setPanelOpen(false);
     const target = recordTarget(row);
@@ -813,10 +853,11 @@ export function Shell({
   };
   const openNotificationsPage = () => {
     setPanelOpen(false);
-    if (page === "notifications") return;
+    if (page === "notifications" && !requestView) return;
     guard(() =>
       leavePage(() => {
-        if (page !== "notification-settings") setNotificationsBack(page);
+        if (page === "notifications") setPage("notifications");
+        else if (page !== "notification-settings") setNotificationsBack(page);
         else if (notificationSettingsBack !== "notifications")
           setNotificationsBack(notificationSettingsBack);
         setPage("notifications");
@@ -847,6 +888,9 @@ export function Shell({
     ? openNotificationSettings
     : null;
   const notificationsApi = notificationsProp?.api;
+  // A request's email link keeps its mention for the page (#706), which looks
+  // the notification up itself, so Try again and a reconnect repeat the open.
+  const emailCommentRef = useRef<string | null>(null);
   useEffect(() => {
     const link = emailLinkRef.current;
     if (!link) return;
@@ -854,6 +898,15 @@ export function Shell({
     window.history.replaceState(null, "", "/");
     if (link.kind === "notification-settings") {
       openNotificationSettingsRef.current?.();
+      return;
+    }
+    if (link.request && notificationsApi) {
+      emailCommentRef.current = link.request.commentId;
+      setRequestView({
+        key: Date.now(),
+        open: { kind: "email", notificationId: link.id },
+        from: "email",
+      });
       return;
     }
     notificationsApi?.get(link.id).then((result) => {
@@ -1371,7 +1424,8 @@ export function Shell({
             nav={nav}
             notify={notify}
             onPage={(next) => {
-              if (next !== page) guard(() => leavePage(() => setPage(next)));
+              if (next !== page || requestView)
+                guard(() => leavePage(() => setPage(next)));
             }}
             onSwitchSite={(id) =>
               guard(() => leavePage(() => sites.onSwitchSite(id)))
@@ -1394,7 +1448,59 @@ export function Shell({
             }
             narrowStatus={nav === "bar" ? statusBar : undefined}
           />
-          {settings === "work-orders" && workOrders ? (
+          {settings === "request" && requestView && workOrders?.triage ? (
+            <RequestViewPage
+              key={requestView.key}
+              session={session}
+              personId={assetTypes.identity.personId}
+              open={requestView.open}
+              {...(notificationsApi ? { notificationsApi } : {})}
+              onResolved={(row) => {
+                const target = recordTarget(row);
+                if (target.kind === "request")
+                  openNotification(
+                    {
+                      ...row,
+                      comment_id: emailCommentRef.current ?? row.comment_id,
+                    },
+                    "email",
+                  );
+                else {
+                  setRequestView(null);
+                  openNotification(row);
+                }
+              }}
+              triage={workOrders.triage}
+              workOrders={workOrders.api}
+              siteId={site.id}
+              timeZone={site.time_zone}
+              online={sites.online}
+              layout={layout}
+              narrow={nav === "bar"}
+              assets={assets.rows}
+              assetTypes={assets.assetTypes}
+              places={flagPlaces}
+              onNotifications={() => {
+                const from = requestView.from;
+                if (
+                  from !== "email" &&
+                  from !== "notifications" &&
+                  from !== "notification-settings"
+                )
+                  setNotificationsBack(from);
+                setPage("notifications");
+              }}
+              onBack={() =>
+                setPage(
+                  requestView.from === "email"
+                    ? "notifications"
+                    : requestView.from,
+                )
+              }
+              onOpenMySite={() => setPage("assets")}
+              onOpenOrder={openWorkOrder}
+            />
+          ) : settings === "work-orders" && workOrders ? (
             <WorkOrdersPage
               key={site.id}
               session={session}
