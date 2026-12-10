@@ -30,7 +30,9 @@ async function until(check, ms) {
   return false;
 }
 async function openOrder(title) {
-  await click({ kind: "role", role: "button", name: "Work orders", exact: true });
+  await click({ kind: "role", role: "button", name: "Work orders", exact: true, nth: 0 });
+  await sleep(600);
+  await click({ kind: "role", role: "button", name: "Work orders ,", exact: false }); // the list, not Requests or the planner week
   await sleep(600);
   await click(text(title));
   await sleep(1000);

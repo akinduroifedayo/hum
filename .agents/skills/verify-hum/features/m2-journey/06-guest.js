@@ -30,7 +30,9 @@ async function until(check, ms) {
   return false;
 }
 async function openOrder(title) {
-  await click({ kind: "role", role: "button", name: "Work orders", exact: true });
+  await click({ kind: "role", role: "button", name: "Work orders", exact: true, nth: 0 });
+  await sleep(600);
+  await click({ kind: "role", role: "button", name: "Work orders ,", exact: false }); // the list, not Requests or the planner week
   await sleep(600);
   await click(text(title));
   await sleep(1000);
@@ -43,7 +45,7 @@ async function status(description) {
 }
 // Stage 6, tab C: the guest, on another origin (localhost instead of 127.0.0.1)
 // so the session is separate. Set INVITE from stage 4, with the host swapped.
-// Kofi works and closes his own job; he never sees Dana's WO-0003.
+// Kofi works and closes his own job; he never sees Dana's `M-304 squealing, hot housing`.
 const INVITE = "http://localhost:5392/invite/PASTE-CODE";
 const COMMENT = "Guard bolts were seized, freed and refitted. (synthetic demo)";
 await navigate(INVITE);
