@@ -201,6 +201,9 @@ test("#179 three phones offline on work orders, time, checklists, photos and rec
     return { assets: made, shift };
   });
 
+  // What each phone's own signal check reports: it marks what it queues
+  // while this is true as made offline.
+  let noSignal = false;
   const phone = async (
     name: string,
     role: Role,
@@ -216,6 +219,7 @@ test("#179 three phones offline on work orders, time, checklists, photos and rec
         return faults;
       },
       readPart,
+      () => noSignal,
     );
     assert.ok(faults);
     return { name, role, person, device, faults, restarts: 0 };
@@ -381,6 +385,16 @@ test("#179 three phones offline on work orders, time, checklists, photos and rec
 
   // No signal on any phone.
   for (const p of phones) p.faults.setProfile({ offline: true });
+  noSignal = true;
+  const eventsBefore = new Map(
+    (
+      await h.pool.query<{ work_order_id: string; n: string }>(
+        `SELECT work_order_id, count(*) AS n FROM work_order_event
+         WHERE work_order_id = ANY($1) GROUP BY work_order_id`,
+        [statusPool],
+      )
+    ).rows.map((r) => [r.work_order_id, Number(r.n)]),
+  );
 
   // Meanwhile on the web: a Planner edits fields the phones will also edit,
   // and cancels a work order the phones keep logging work on.
@@ -700,6 +714,7 @@ test("#179 three phones offline on work orders, time, checklists, photos and rec
   // replies, cut-off parts and restarts.
   for (const p of phones) {
     p.faults.setProfile({ offline: false, dropReplyRate: 1 });
+    noSignal = false;
     await p.device.engine.push().catch(() => {});
     p.device.restart();
     p.restarts++;
@@ -747,9 +762,11 @@ test("#179 three phones offline on work orders, time, checklists, photos and rec
     person_id: string;
     fields: Record<string, unknown>;
     sync_seq: string;
+    made_offline: boolean | null;
   }>(
     `SELECT change_id, outcome, table_name, record_id, person_id,
-            payload->'fields' AS fields, sync_seq
+            payload->'fields' AS fields, sync_seq,
+            (payload->>'made_offline')::boolean AS made_offline
      FROM sync_change WHERE change_id = ANY($1)`,
     [ids],
   );
@@ -763,6 +780,7 @@ test("#179 three phones offline on work orders, time, checklists, photos and rec
     assert.equal(row.record_id, e.record_id, row.change_id);
     assert.equal(row.person_id, e.phone.person, row.change_id);
     assert.deepEqual(row.fields, e.fields, `${row.change_id} as sent`);
+    assert.equal(row.made_offline, true, `${row.change_id} made offline`);
   }
   const outcomes: Record<string, number> = {};
   for (const id of ids) {
@@ -852,8 +870,8 @@ test("#179 three phones offline on work orders, time, checklists, photos and rec
             `${kind} ${id} keeps ${field}`,
           );
   }
-  // A field edit Hum applied is the value it holds, unless a later applied
-  // edit of the same field replaced it.
+  // A field edit or plan Hum applied is the value it holds, unless a later
+  // applied one of the same field replaced it.
   const lastEdit = new Map<
     string,
     { id: string; field: string; value: unknown }
@@ -862,7 +880,10 @@ test("#179 three phones offline on work orders, time, checklists, photos and rec
     (x, y) => Number(x.sync_seq) - Number(y.sync_seq),
   )) {
     const e = ledger.get(row.change_id);
-    if (e?.kind !== "wo_edit" || !["applied", "merged"].includes(row.outcome))
+    if (
+      (e?.kind !== "wo_edit" && e?.kind !== "wo_plan") ||
+      !["applied", "merged"].includes(row.outcome)
+    )
       continue;
     for (const [field, value] of Object.entries(e.fields))
       lastEdit.set(`${e.record_id} ${field}`, {
@@ -872,14 +893,53 @@ test("#179 three phones offline on work orders, time, checklists, photos and rec
       });
   }
   assert.ok(lastEdit.size > 0, "edits were applied");
+  const fieldsSeen = new Set<string>();
   for (const { id, field, value } of lastEdit.values()) {
-    assert.ok(["title", "estimated_hours"].includes(field), field);
-    const held = await h.pool.query<{ v: unknown }>(
-      `SELECT ${field} AS v FROM work_order WHERE id = $1`,
+    assert.match(field, /^[a-z_]+$/);
+    fieldsSeen.add(field);
+    const held = await h.pool.query<{ v: string | null }>(
+      `SELECT ${field}::text AS v FROM work_order WHERE id = $1`,
       [id],
     );
-    assert.ok(same(held.rows[0]?.v, value), `${id} ${field} is the last edit`);
+    const v = held.rows[0]?.v ?? null;
+    assert.ok(
+      typeof value === "number" ? Number(v) === value : v === value,
+      `${id} ${field} is the last edit: ${v} vs ${JSON.stringify(value)}`,
+    );
   }
+  for (const field of ["title", "estimated_hours", "scheduled_day"])
+    assert.ok(fieldsSeen.has(field), `${field} edits checked`);
+
+  // Every move Hum applied is a step in its work order's history, in the
+  // order Hum took them, and nothing else moved those work orders.
+  let movesChecked = 0;
+  for (const id of statusPool) {
+    const applied = stored.rows
+      .filter(
+        (r) =>
+          r.record_id === id &&
+          ledger.get(r.change_id)?.kind === "wo_move" &&
+          r.outcome === "applied",
+      )
+      .sort((x, y) => Number(x.sync_seq) - Number(y.sync_seq))
+      .map((r) => {
+        const from = r.fields.from as WorkOrderStatus;
+        const kind = r.fields.kind as WorkOrderMoveKind;
+        return `${from}>${nextStatus(from, kind)?.to}`;
+      });
+    const steps = (
+      await h.pool.query<{ from_status: string; to_status: string }>(
+        `SELECT from_status, to_status FROM work_order_event
+         WHERE work_order_id = $1 ORDER BY created_at, id`,
+        [id],
+      )
+    ).rows
+      .slice(eventsBefore.get(id) ?? 0)
+      .map((e) => `${e.from_status}>${e.to_status}`);
+    assert.deepEqual(steps, applied, `${id} moved as Hum applied`);
+    movesChecked += applied.length;
+  }
+  assert.ok(movesChecked > 0, "applied moves checked");
 
   // Nothing more than was sent: no row Hum made up or wrote twice.
   const filedOf = (kind: ActionKind) =>
@@ -991,7 +1051,7 @@ test("#179 three phones offline on work orders, time, checklists, photos and rec
   );
   assert.equal(inboxRes.status, 200);
   const inbox = (await inboxRes.json()) as {
-    open: Array<{ row: unknown }>;
+    open: Array<{ row: unknown; record: unknown }>;
     review: Array<{ row: unknown }>;
     sees_all: boolean;
   };
@@ -1006,6 +1066,25 @@ test("#179 three phones offline on work orders, time, checklists, photos and rec
     new Map(clashes.rows.map((r) => [r.id, r.field])),
     "every clash is open in the Conflict Inbox",
   );
+  // The inbox lists a clash only with its record, and Keep device writes
+  // the value the phone sent.
+  const sentFor = new Map(clashes.rows.map((r) => [r.id, r]));
+  for (const [i, c] of openShown.entries()) {
+    assert.ok(c?.detail);
+    const item = inbox.open[i];
+    assert.ok(
+      item?.record && typeof item.record === "object",
+      `${c.id} record`,
+    );
+    const row = sentFor.get(c.id);
+    assert.ok(row);
+    const e = ledger.get(row.change_id);
+    assert.ok(e && c.field in e.fields, `${c.id} ${c.field} was sent`);
+    assert.ok(
+      same(c.client_value, e.fields[c.field]),
+      `${c.id} keeps the phone's ${c.field}`,
+    );
+  }
   const phoneOf = (person: string) => phones.find((p) => p.person === person);
   for (const row of clashes.rows) {
     const author = phoneOf(row.client_person_id);
@@ -1062,6 +1141,18 @@ test("#179 three phones offline on work orders, time, checklists, photos and rec
     new Set(reviewRows.rows.map((r) => r.id)),
     "every late entry is in the review queue",
   );
+  // Each with what its author sent, for the person deciding it.
+  for (const entry of reviewShown) {
+    assert.ok(entry?.detail);
+    const e = ledger.get(entry.change_id);
+    assert.ok(e, `${entry.id} names its change`);
+    assert.ok(Object.keys(e.fields).length > 0);
+    for (const [field, value] of Object.entries(e.fields))
+      assert.ok(
+        same(entry.fields[field], value),
+        `${entry.id} shows ${field}: ${JSON.stringify(entry.fields[field])} vs ${JSON.stringify(value)}`,
+      );
+  }
   const expectedLate = entries
     .filter(
       ([, e]) =>
