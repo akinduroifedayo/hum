@@ -783,7 +783,8 @@ function RecordingRow({
           </View>
         )}
         {banded ? (
-          // 200% text and AX sizes: the time stays on the button's line (#282).
+          // 200% text and AX sizes: the time stays on the button's line (#282),
+          // taking the rest of it and wrapping between words, never past the card.
           <HumText
             type="meta"
             mono
@@ -795,9 +796,7 @@ function RecordingRow({
             {time}
           </HumText>
         ) : null}
-        {banded ? (
-          <View style={styles.fill} />
-        ) : (
+        {banded ? null : (
           <View style={styles.fill}>
             {labelText}
             {row.playRestricted ? (
@@ -827,9 +826,12 @@ function RecordingRow({
       {banded ? (
         <>
           <View style={styles.waveFull}>{wave}</View>
-          <View style={styles.meta}>
-            {labelText}
-            {pill}
+          <View style={styles.under}>
+            <View style={styles.meta}>
+              {labelText}
+              {pill}
+            </View>
+            <MissingLines row={row} />
           </View>
         </>
       ) : null}
@@ -1060,18 +1062,22 @@ const styles = StyleSheet.create({
   recording: { paddingBottom: spacing.unit },
   waveLine: { flexDirection: "row", alignItems: "center", gap: spacing.md },
   waveFull: { paddingHorizontal: spacing.md },
-  timeBeside: { flexShrink: 0 },
+  timeBeside: { flex: 1 },
   // Under the waveform, at the track's left edge: the label, then the
-  // pill beside it or, when both don't fit, on the line under it (#802).
+  // pill beside it or, when both don't fit, on the line under it (#802);
+  // then who marked the file Missing and why (WO rule 20).
+  under: {
+    gap: spacing.unit,
+    paddingHorizontal: spacing.md,
+    paddingTop: spacing.unit,
+    paddingBottom: spacing.sm,
+  },
   meta: {
     flexDirection: "row",
     flexWrap: "wrap",
     alignItems: "center",
     columnGap: spacing.sm,
     rowGap: spacing.unit,
-    paddingHorizontal: spacing.md,
-    paddingTop: spacing.unit,
-    paddingBottom: spacing.sm,
   },
   failure: {
     paddingHorizontal: spacing.md,

@@ -34,7 +34,12 @@ function Waveform() {
   return h("View", { style: { height: 32, alignSelf: "stretch" } });
 }
 
-function draw(width: number, fontScale: number, pill: (typeof PILLS)[number]) {
+function draw(
+  width: number,
+  fontScale: number,
+  pill: (typeof PILLS)[number],
+  more: Record<string, unknown> = {},
+) {
   const world = { platform: "ios" as const, fontScale, width, sync: SYNCED };
   const drawn = mount(
     world,
@@ -47,7 +52,9 @@ function draw(width: number, fontScale: number, pill: (typeof PILLS)[number]) {
       durationText: (ms: number) => `0:${String(ms / 1000).padStart(2, "0")}`,
       waveformFailure: () => ({ text: "", retry: "Try again" }),
       TextButton: () => h("View"),
-      MissingLines: () => h("View"),
+      // WO rule 20's lines, as a 40pt block when the row is marked Missing.
+      MissingLines: ({ row }: { row: { missing?: string } }) =>
+        h("View", { style: { height: row.missing ? 40 : 0 } }),
       locations: { reasonHint: "" },
       rowPillIcons: { redline: "alert", clear: "check" },
     },
@@ -63,6 +70,7 @@ function draw(width: number, fontScale: number, pill: (typeof PILLS)[number]) {
       durationMs: 40_000,
       length: "0:40",
       pill: { ...pill },
+      ...more,
     },
     first: true,
     media: { peaks: async () => [] },
@@ -89,6 +97,11 @@ const named = (d: Drawn, name: string) => {
 };
 
 const LABEL = "Voice note";
+const CLOCK = playbackText("0:40", {
+  currentTime: 39,
+  duration: 40,
+  didJustFinish: false,
+});
 const label = (d: Drawn) => {
   const found = d.parts.filter(
     (p) => p.type === "HumText" && p.props.children === LABEL,
@@ -192,6 +205,54 @@ describe("recording row at large text (#802)", () => {
       seen.beside > 0 && seen.under > 0,
       `both happen: ${JSON.stringify(seen)}`,
     );
+  });
+
+  // The clock mid-play (`0:39 / 0:40`, mono) is the widest thing on the
+  // button's line; it wraps between words rather than run past the card.
+  it("keeps the playing clock inside the row", () => {
+    // 3.5x stands in for the AX5 SE capture, where the clock's real glyphs
+    // ran about 24pt wider than this harness's 0.6em mono advance at 3.1x.
+    for (const scale of [...LARGE, 3.5])
+      for (const width of WIDTHS) {
+        const d = draw(width, scale, PILLS[0]);
+        const at = `${scale}x, ${width}pt`;
+        const found = d.parts.filter(
+          (p) =>
+            p.type === "HumText" &&
+            [p.props.children].flat().join("") === CLOCK,
+        );
+        assert.equal(found.length, 1, `${at}: one clock`);
+        const clock = frame((found[0] as Drawn["parts"][number]).node);
+        assert.ok(
+          clock.x + clock.width <= width - PAD + 0.5,
+          `${at}: clock ends at ${clock.x + clock.width}, row at ${width - PAD}`,
+        );
+      }
+  });
+
+  // WO rule 20: a recording marked Missing whose local copy still plays
+  // keeps who marked it and why, under the label and pill, in the row.
+  it("keeps a Missing mark's lines under the label", () => {
+    for (const scale of LARGE)
+      for (const width of WIDTHS) {
+        const d = draw(width, scale, PILLS[4], {
+          missing: "Marked Missing by Sam Kim, Technician, today",
+          missingReason: "“Recorder lost”",
+        });
+        const at = `${scale}x, ${width}pt`;
+        const lines = named(d, "MissingLines");
+        const pill = named(d, "RowPill");
+        const words = label(d);
+        assert.ok(
+          lines.y >=
+            Math.max(pill.y + pill.height, words.y + words.height) - 0.5,
+          `${at}: lines under the label and pill`,
+        );
+        assert.ok(
+          Math.abs(lines.x - words.x) < 0.5,
+          `${at}: lines at the label's edge`,
+        );
+      }
   });
 
   it("leaves standard text as it was", () => {
