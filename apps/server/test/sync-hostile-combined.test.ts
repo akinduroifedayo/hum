@@ -941,6 +941,31 @@ test("#179 three phones offline on work orders, time, checklists, photos and rec
   }
   assert.ok(movesChecked > 0, "applied moves checked");
 
+  // Which edits clash, worked out from the order Hum took them in, not from
+  // what Hum answered: an edit applies unless someone else changed one of
+  // its fields after the phones last pulled (the web's hours, or another
+  // phone's edit Hum applied first).
+  const changedBy = new Map<string, string>(
+    webEdited.map((id) => [`${id} estimated_hours`, "web"]),
+  );
+  const mismatched: string[] = [];
+  for (const row of [...stored.rows].sort(
+    (x, y) => Number(x.sync_seq) - Number(y.sync_seq),
+  )) {
+    const e = ledger.get(row.change_id);
+    if (e?.kind !== "wo_edit" && e?.kind !== "wo_plan") continue;
+    const keys = Object.keys(e.fields).map((f) => `${e.record_id} ${f}`);
+    const stale = keys.some(
+      (k) => changedBy.has(k) && changedBy.get(k) !== e.phone.person,
+    );
+    const outcome = row.outcome === "merged" ? "applied" : row.outcome;
+    if (outcome !== (stale ? "conflict" : "applied"))
+      mismatched.push(`${e.kind} ${row.change_id} ${keys} ${row.outcome}`);
+    if (outcome === "applied")
+      for (const k of keys) changedBy.set(k, e.phone.person);
+  }
+  assert.deepEqual(mismatched, [], "every stale edit clashed, no other did");
+
   // Nothing more than was sent: no row Hum made up or wrote twice.
   const filedOf = (kind: ActionKind) =>
     byKind([kind]).filter(([id]) => outcomeOf.get(id) === "applied").length;
@@ -1001,6 +1026,16 @@ test("#179 three phones offline on work orders, time, checklists, photos and rec
       .find((m) => m.id === e.record_id);
     assert.equal(item?.sync, "needs_review", `${e.record_id} needs review`);
     assert.ok(item?.path && fs.existsSync(item.path), "its phone keeps it");
+    const kept = fs.readFileSync(item.path);
+    const keptHashes: Uint8Array[] = [];
+    for (let at = 0; at < kept.length; at += PART)
+      keptHashes.push(sha256(kept.subarray(at, at + PART)));
+    assert.equal(kept.length, e.fields.byte_size, `${e.record_id} whole`);
+    assert.equal(
+      mediaDigest(keptHashes),
+      e.fields.digest,
+      `${e.record_id} unchanged`,
+    );
   }
 
   // 2. Every clash is shown to a person: in the Conflict Inbox a
@@ -1073,7 +1108,9 @@ test("#179 three phones offline on work orders, time, checklists, photos and rec
     assert.ok(c?.detail);
     const item = inbox.open[i];
     assert.ok(
-      item?.record && typeof item.record === "object",
+      item?.record &&
+        typeof item.record === "object" &&
+        !Array.isArray(item.record),
       `${c.id} record`,
     );
     const row = sentFor.get(c.id);
