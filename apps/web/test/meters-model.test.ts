@@ -2,10 +2,12 @@ import assert from "node:assert/strict";
 import { it } from "node:test";
 import { sampleSession, withRole } from "@hum/session";
 import {
+  flagSentence,
   flagText,
   forecastText,
   noForecastHelp,
   noForecastHint,
+  storedFlagText,
 } from "../src/meters-copy.ts";
 import {
   filteredReadings,
@@ -481,5 +483,43 @@ it("a flagged bar starts at a reading the forecast measured, never at a reset, a
       ["b", 100, false],
       ["spike", 205, true],
     ],
+  );
+});
+
+it("a stored flag names its check without numbers until its basis is stored (#840, #842)", () => {
+  assert.equal(
+    storedFlagText("high_use", meter),
+    "More than 3 × the usual use per day",
+  );
+  assert.equal(
+    storedFlagText("lower", meter),
+    "Lower than the last confirmed reading",
+  );
+  assert.equal(
+    flagSentence(reading, meter),
+    "is lower than the last confirmed reading",
+  );
+});
+
+it("a lower reading at the same time as a confirmed one after a rollover draws no hatched bar (#840)", () => {
+  const day = (n: number) => `2026-12-0${n}T12:00:00.000Z`;
+  const history: MeterHistory = {
+    meter,
+    pm_plans: [],
+    decisions: [],
+    last_confirmed: null,
+    confirmed: [
+      { id: "a", value: 100, at: day(1), adjustment: 0 },
+      { id: "b", value: 200, at: day(2), adjustment: 0 },
+      { id: "r", value: 0, at: day(3), adjustment: -210, reset: true },
+      { id: "c", value: 20, at: day(4), adjustment: -210 },
+    ],
+    readings: [{ ...reading, id: "low", value: 0, recorded_at: day(4) }],
+  };
+  assert.deepEqual(
+    usageBars(history, Date.parse(day(5)), "America/Chicago")
+      .filter((bar) => bar.flagged)
+      .map(({ id }) => id),
+    [],
   );
 });

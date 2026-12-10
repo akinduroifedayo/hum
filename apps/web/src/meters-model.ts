@@ -51,14 +51,6 @@ export interface Reading {
   flag: Flag | null;
   status: "confirmed" | "flagged" | "held" | "void";
   late_reason: LateReason | null;
-  /** For a flagged reading, what the flag was checked against when it was
-   * set: the last confirmed reading and the forecast then. */
-  flag_basis?: FlagBasis | null;
-}
-
-export interface FlagBasis {
-  last: Point | null;
-  average: number | null;
 }
 
 export interface Decision {
@@ -217,8 +209,9 @@ export function usageBars(
     const at = Date.parse(reading.recorded_at);
     if (reading.status !== "flagged" || at < start || at > now) continue;
     // #826: below the last confirmed point there's no usable rate until
-    // someone confirms it or records a rollover, so it draws no bar.
-    const last = previousPoint(history.confirmed, reading);
+    // someone confirms it or records a rollover, so it draws no bar. A
+    // confirmed point at the same time counts, as it does on the server.
+    const last = history.confirmed.findLast((p) => Date.parse(p.at) <= at);
     if (last && reading.value < last.value) continue;
     // #840: like every bar, it starts at a reading the forecast measured,
     // never at a reset, with the adjustment carried across.

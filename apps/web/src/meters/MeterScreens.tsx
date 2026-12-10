@@ -14,7 +14,6 @@ import { RecordActivity, useRecordActivity } from "../audit/RecordActivity.tsx";
 import {
   deltaText,
   flagSentence,
-  flagText,
   forecastText,
   kindText,
   lateText,
@@ -27,6 +26,7 @@ import {
   readingText,
   sourceIcon,
   sourceText,
+  storedFlagText,
 } from "../meters-copy.ts";
 import {
   filteredReadings,
@@ -584,11 +584,7 @@ function CheckNote({
             {t("web.meters.needsCheckBody", {
               reading: readingText(reading.value, history.meter.unit),
               when: meterDate(reading.recorded_at, timeZone),
-              reason: flagSentence(
-                reading,
-                history.meter,
-                reading.flag_basis?.last ?? undefined,
-              ),
+              reason: flagSentence(reading, history.meter),
             })}
           </p>
           {meters.actions.manage ? (
@@ -676,16 +672,7 @@ function HistoryRow({
         {reading.status === "flagged" && reading.flag ? (
           <span className="meter-signal">
             <Icon id="warning" size={13} />
-            <span>
-              {flagText(
-                reading.flag,
-                history.meter,
-                reading.flag_basis?.last,
-                reading.flag_basis?.average ?? null,
-                reading.value,
-                reading.recorded_at,
-              )}
-            </span>
+            <span>{storedFlagText(reading.flag, history.meter)}</span>
           </span>
         ) : null}
         {reading.status === "confirmed" && reading.flag && decision ? (

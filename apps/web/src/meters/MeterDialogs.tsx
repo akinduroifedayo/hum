@@ -23,6 +23,7 @@ import {
   numberText,
   readingText,
   sourceText,
+  storedFlagText,
 } from "../meters-copy.ts";
 import {
   flagPreview,
@@ -794,16 +795,7 @@ export function ReadingDecisionDialog({
               {reading.flag ? (
                 <p className="meter-signal">
                   <Icon id="warning" size={14} />
-                  <span>
-                    {flagText(
-                      reading.flag,
-                      meter,
-                      reading.flag_basis?.last,
-                      reading.flag_basis?.average ?? null,
-                      reading.value,
-                      reading.recorded_at,
-                    )}
-                  </span>
+                  <span>{storedFlagText(reading.flag, meter)}</span>
                 </p>
               ) : null}
               <p>
