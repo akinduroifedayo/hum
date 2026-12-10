@@ -143,7 +143,8 @@ async function setUp() {
   const later = (minutes: number) =>
     h.pool.query(
       `UPDATE notification SET first_event_at = first_event_at - $1 * interval '1 minute',
-                               last_event_at = last_event_at - $1 * interval '1 minute'`,
+                               last_event_at = last_event_at - $1 * interval '1 minute',
+                               pushed_at = pushed_at - $1 * interval '1 minute'`,
       [minutes],
     );
   const dispatch = () => dispatchEvents(h.appPool);

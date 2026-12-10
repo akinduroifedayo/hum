@@ -424,7 +424,11 @@ export function notificationPushBody(
 export const notificationFilters = ["all", "unread", "mentions"] as const;
 export type NotificationFilter = (typeof notificationFilters)[number];
 
-/** Further events on one record for one person within this time join its notification (rule 6). */
+/**
+ * Further events on one record for one person within this time of the event
+ * that pushed join its notification (rule 6). The window is fixed from that
+ * push, not the latest event; the first event after it pushes again.
+ */
 export const NOTIFICATION_GROUP_MS = 2 * 60 * 1000;
 
 /** Notifications and their events are kept this long (rule 11), then removed. */
