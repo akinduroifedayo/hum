@@ -729,14 +729,13 @@ type Step =
  * TalkBack's focus on a work order's title once per opening (#754): the
  * order is in hand, so its title is final at arrival. Activity is its own
  * view; coming back from it is a new visit. Sheets, edits and status
- * changes are not.
+ * changes are not. Opened with a sheet already up (Put on hold from Today),
+ * the sheet has the screen: the title waits for the page, within 2 s.
  */
 export function useRecordArrival(orderId: string, step: { kind: string }) {
-  return useArrivalFocus(
-    step.kind === "activity" ? `${orderId}:activity` : orderId,
-    false,
-    null,
-  );
+  const visit = step.kind === "activity" ? `${orderId}:activity` : orderId;
+  const onPage = step.kind === "page" || step.kind === "activity";
+  return useArrivalFocus(visit, !onPage, onPage ? visit : null);
 }
 
 function WorkOrderPage({

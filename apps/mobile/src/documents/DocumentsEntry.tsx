@@ -206,7 +206,13 @@ function RecordDocuments({
   );
 
   const refresh = useCallback(async () => {
-    if (!online) return;
+    if (!online) {
+      // No connection is an outcome too: a list visit waiting on a load the
+      // drop cut off settles on its offline heading.
+      const top = routeNow.current;
+      if (top?.kind === "list") setSettledFor(top);
+      return;
+    }
     const sequence = ++listRequest.current;
     setLoading(true);
     setListError(false);

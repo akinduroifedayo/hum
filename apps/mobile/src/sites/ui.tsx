@@ -610,15 +610,14 @@ export function useArrivalFocus(
     if (now.waiting) {
       if (settledFor !== visit) return;
       now.waiting = false;
-      if (Date.now() - now.since > 2000) now.done = true;
     }
+    // Never late: nothing moves focus more than 2 s after arrival, however
+    // the visit got ready.
+    if (Date.now() - now.since > 2000) now.done = true;
     if (now.done || platform !== "android") return;
     const node = findNodeHandle(title.current);
-    // No heading drawn: try again on the next commit, but never late.
-    if (!node) {
-      if (Date.now() - now.since > 2000) now.done = true;
-      return;
-    }
+    // No heading drawn yet: try again on the next commit.
+    if (!node) return;
     now.done = true;
     AccessibilityInfo.setAccessibilityFocus(node);
   });

@@ -44,7 +44,8 @@ export function ScheduleChangesScreen({
   const loading = view.state.kind !== "never" && !view.state.baseline;
   const number = view.state.kind === "never" ? 1 : view.state.number;
   // TalkBack's focus on the heading once per opening (#754): the count is
-  // read from synced rows, so it waits only while the baselines load.
+  // read from synced rows, so it waits only while the baselines load. A
+  // failed load's heading names the failure (DESIGN.md: `Couldn’t load`).
   const [visit] = useState(() => ({}));
   const waiting = loading && !failed;
   const arrival = useArrivalFocus(visit, waiting, waiting ? null : visit);
@@ -75,7 +76,9 @@ export function ScheduleChangesScreen({
             color={colors.textPrimary}
             accessibilityRole="header"
           >
-            {`${weekCopy.changes} · ${view.changeCount}`}
+            {failed
+              ? weekCopy.changesFailed
+              : `${weekCopy.changes} · ${view.changeCount}`}
           </HumText>
           <HumText type="meta" color={colors.textSecondary}>
             {t(

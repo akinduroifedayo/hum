@@ -272,16 +272,12 @@ type ListRow =
 
 /**
  * TalkBack's focus on a level's title once per visit (#754): an asset or a
- * location pushed from the tree, by id, its name final at arrival. The level
- * showing when the tab mounts is not an arrival.
+ * location, by id, its name final at arrival. Pushed from the tree, or the
+ * tab opened straight onto it (Inbox, Audit), it is an arrival either way.
  */
 export function useLevelArrival(placeRef: PlaceRef | null) {
-  const visitKey = placeRef ? `${placeRef.kind}:${placeRef.id}` : undefined;
-  const level0 = useRef<string | null | undefined>(visitKey);
-  if (level0.current !== null && level0.current !== visitKey)
-    level0.current = null;
   return useArrivalFocus(
-    level0.current === null ? visitKey : undefined,
+    placeRef ? `${placeRef.kind}:${placeRef.id}` : undefined,
     false,
     null,
   );

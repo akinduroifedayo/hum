@@ -1506,8 +1506,12 @@ describe("Round 2 blockers: every exit settles its visit, never late, a sheet on
     assert.equal(c.since(), 0);
     c.props.failed = true;
     await c.settle();
-    const heading = c.part("HumText", (p) => p.accessibilityRole === "header");
-    assert.equal(said(heading.children), scheduleFailed);
+    // The page's heading, under the bar's.
+    const heading = c
+      .parts("HumText")
+      .filter((p) => p.props.accessibilityRole === "header")
+      .at(-1)?.props;
+    assert.equal(said(heading?.children), scheduleFailed);
     assert.equal(c.since(), 1);
   });
 

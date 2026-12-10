@@ -3605,6 +3605,8 @@ export const mobile = {
   "mobile.work-orders.week-lock.weekCopy.lockWeek": "Lock week…",
   "mobile.work-orders.week-lock.weekCopy.unlockWeek": "Unlock week…",
   "mobile.work-orders.week-lock.weekCopy.changes": "Schedule changes",
+  "mobile.work-orders.week-lock.weekCopy.changesFailed":
+    "Couldn’t load schedule changes",
   "mobile.work-orders.week-lock.weekCopy.needsConnection":
     "Locking and Draft week need a connection",
   "mobile.work-orders.week-lock.weekCopy.compliance": "Schedule compliance",
