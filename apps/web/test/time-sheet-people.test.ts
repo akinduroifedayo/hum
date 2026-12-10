@@ -1,12 +1,15 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import { createLabourApi, type PeriodAnswer } from "../src/labour-api.ts";
 import {
   type AnswerState,
   answerFor,
+  answerWithoutEmails,
   everyoneLabel,
   exportState,
   fieldSummary,
+  forgetEmails,
   knownNames,
   matchesSpoken,
   menuState,
@@ -277,6 +280,47 @@ test("a picked guest who drops out of the next answer reads Access ended, not Gu
   assert.equal(row.guest, false, "Access ended wins over the Guest badge");
   assert.equal(row.detail, "Access ended");
   assert.equal(label(row), "Kai Brandt, Access ended, 0 entries");
+});
+
+test("email search follows the current role, and an Admin's emails go once Admin access ends", () => {
+  // The dialog gates email search on the role now, never on the answer held.
+  const tsx = readFileSync(
+    new URL("../src/labour/TimeSheetExportDialog.tsx", import.meta.url),
+    "utf8",
+  );
+  const page = readFileSync(
+    new URL("../src/labour/LabourSettingsPage.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.doesNotMatch(tsx, /email !== undefined/);
+  assert.match(page, /<TimeSheetExportDialog[\s\S]*?admin=\{admin\}/);
+  // Downgraded to Manager: nothing held still carries an email.
+  const forgotten = forgetEmails(names);
+  assert.equal(
+    [...forgotten.values()].some((person) => "email" in person),
+    false,
+  );
+  const plain = answerWithoutEmails(held);
+  assert.equal(plain.kind, "held");
+  assert.equal(
+    plain.kind === "held" && plain.answer.people.some((p) => "email" in p),
+    false,
+  );
+  assert.deepEqual(answerWithoutEmails({ kind: "pending" }), {
+    kind: "pending",
+  });
+  // Even a search still flagged Admin finds no email once they're dropped.
+  for (const answer of [null, plain.kind === "held" ? plain.answer : null])
+    assert.deepEqual(
+      pickerRows({
+        answer,
+        picks: [kai],
+        names: forgotten,
+        query: "northside",
+        admin: true,
+      }).rows,
+      [],
+    );
 });
 
 test("with no answer held, only the picked rows show, A–Z, with count unavailable, and search filters them", () => {
