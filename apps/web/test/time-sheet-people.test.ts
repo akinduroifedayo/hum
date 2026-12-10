@@ -259,6 +259,26 @@ test("rows are A–Z with role, Guest or Access ended, picked former workers sta
   assert.equal(matchesSpoken(1), "1 person matches");
 });
 
+test("a picked guest who drops out of the next answer reads Access ended, not Guest", () => {
+  const next: PeriodAnswer = {
+    ...answer,
+    people: answer.people.filter((person) => person.person_id !== kai),
+  };
+  const rows = pickerRows({
+    answer: next,
+    picks: [kai],
+    names,
+    query: "",
+    admin: false,
+  }).rows;
+  const row = rows.find((r) => r.id === kai);
+  assert.ok(row);
+  assert.equal(row.ended, true);
+  assert.equal(row.guest, false, "Access ended wins over the Guest badge");
+  assert.equal(row.detail, "Access ended");
+  assert.equal(label(row), "Kai Brandt, Access ended, 0 entries");
+});
+
 test("with no answer held, only the picked rows show, A–Z, with count unavailable, and search filters them", () => {
   const none = pickerRows({
     answer: null,
