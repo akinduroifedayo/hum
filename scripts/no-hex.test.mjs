@@ -57,19 +57,23 @@ test("ids, entities and longer runs are not colours", () => {
   assert.deepEqual(tsHexLiterals(source, "x.ts"), []);
 });
 
-test("a ticket number in a code string isn't a colour, but #000 is", () => {
+test("every #rgb or #rrggbb in a code string counts, ticket-like or not", () => {
   const source = [
     'const why = "the Start/Complete row with WO rule 8 (#158)";',
     'const ink = "#000";',
     'const grey = "#333333";',
     'const style = { color: "#123" };',
     'const css = "border-color: #456";',
+    'const bg = { backgroundImage: "linear-gradient(#123, #456)" };',
   ].join("\n");
   assert.deepEqual(tsHexLiterals(source, "x.ts"), [
+    { line: 1, hex: "#158" },
     { line: 2, hex: "#000" },
     { line: 3, hex: "#333333" },
     { line: 4, hex: "#123" },
     { line: 5, hex: "#456" },
+    { line: 6, hex: "#123" },
+    { line: 6, hex: "#456" },
   ]);
 });
 
@@ -111,5 +115,56 @@ test("a string's escapes are read as their characters", () => {
   assert.deepEqual(
     tsHexLiterals("const t = `a\n$" + "{x}\tb:\\t#fed`;", "a.ts"),
     [{ line: 2, hex: "#fed" }],
+  );
+});
+
+// Every probe the #794 verifiers used in rounds 1-3, read as the CSS spec
+// tokenizes it: comments, strings and url() come from the tokenizer.
+const CSS_PROBES = [
+  [
+    'a::before { content: "/*"; color: #abc; } b::after { content: "*/"; }',
+    ["#abc"],
+  ],
+  [".a{background-image:url(/images/*/logo.svg);color:#abc}", ["#abc"]],
+  [".a{background-image:u\\72l(/images/*/logo.svg);color:#abc}", ["#abc"]],
+  [
+    ".a{background-image:url(" +
+      " ".repeat(64) +
+      "/images/*/logo.svg);color:#abc}",
+    ["#abc"],
+  ],
+  [".a{background-image:linear-gradient(#123, #456)}", ["#123", "#456"]],
+  [".a{fill:url(#def)}", []],
+  ['.a{fill:url("#abc")}', []],
+  ["/* #fff */ .a{color:var(--x)}", []],
+  ["#abc { color: var(--x) }", []],
+  ["#abc, .b #def:hover { color: var(--x) }", []],
+  [".a { &:hover #abc { color: var(--x) } }", []],
+  [".a { --btn-bg: #c4251a; }", ["#c4251a"]],
+  ['.a::after { content: "#abc"; }', []],
+];
+
+test("each round 1-3 CSS probe reads as the spec tokenizes it", () => {
+  for (const [css, want] of CSS_PROBES) {
+    assert.deepEqual(
+      cssHexLiterals(css).map((f) => f.hex),
+      want,
+      css,
+    );
+  }
+});
+
+test("main's primitives.css:184 and :188 are caught", async () => {
+  const fs = await import("node:fs");
+  const css = fs.readFileSync(
+    new URL("./fixtures/primitives-main.css", import.meta.url),
+    "utf8",
+  );
+  assert.deepEqual(
+    violations([{ file: "apps/web/src/primitives.css", source: css }]),
+    [
+      "apps/web/src/primitives.css:184 #c4251a",
+      "apps/web/src/primitives.css:188 #c4251a",
+    ],
   );
 });

@@ -2,20 +2,23 @@
 // reading it from @hum/tokens, which keeps light, dark and DESIGN.md in step.
 // `pnpm lint` runs it.
 //
-// Scans the strings, templates and JSX text of apps/*/src/**/*.{ts,tsx}, and
-// apps/*/src/**/*.css outside comments, so a hex quoted in a comment (or an
-// issue number like #175) never counts, nor does a URL fragment (`/#abc`).
-// In code strings a three-digit, all-decimal `#158` is read as a ticket
-// number, unless its digits repeat (`#000`), it is the whole string, or it
-// follows a colon; six digits, or any letter, always count. The bundled
-// PDF viewer (apps/mobile/src/documents/pdf-viewer.html) is not app code and,
-// being HTML, is not scanned.
+// Reads code with real parsers, never by guessing at characters:
+// - apps/*/src/**/*.css through the CSS Syntax spec tokenizer
+//   (@csstools/css-tokenizer). A hash token counts when it is part of a
+//   declaration's value, so comments, strings, url() and selectors like
+//   `#abc { }` never do.
+// - apps/*/src/**/*.{ts,tsx} through the TypeScript compiler. Every `#rgb` or
+//   `#rrggbb` in the value of a string, template or JSX text counts, except a
+//   URL fragment (`/#abc`). Write ticket numbers as "issue 158", not "#158".
+// The bundled PDF viewer (apps/mobile/src/documents/pdf-viewer.html) is not
+// app code and, being HTML, is not scanned.
 //
 //   node scripts/no-hex.mjs
 
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { TokenType, tokenize } from "@csstools/css-tokenizer";
 import ts from "typescript";
 
 export const ROOT = path.resolve(
@@ -24,78 +27,67 @@ export const ROOT = path.resolve(
 );
 
 const HEX = /(?<![\w&#/])#(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{3})(?![\w-])/g;
+const HEX_VALUE = /^(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{3})$/;
+
+/** Turns an offset into a 1-based line number. */
+function lines(text) {
+  const starts = [0];
+  for (let i = text.indexOf("\n"); i !== -1; i = text.indexOf("\n", i + 1)) {
+    starts.push(i + 1);
+  }
+  return (offset) => {
+    let lo = 0;
+    let hi = starts.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1;
+      if (starts[mid] <= offset) lo = mid;
+      else hi = mid - 1;
+    }
+    return lo + 1;
+  };
+}
 
 /**
- * "(#158)" in a string is Hum's ticket number, not a colour. It's a colour
- * when its digits repeat ("#000"), when it is the whole string ("#123"), or
- * when it follows a colon ("color: #123").
+ * Hex colours in a stylesheet's declaration values, as { line, hex }.
+ * A hash counts inside a `{}` block after the declaration's `:`, unless a `{`
+ * follows before the next `;` or `}` (then the run was a nested selector,
+ * like `&:hover #abc { }`).
  */
-function issueNumber(text, index, hex) {
-  return (
-    /^#(\d)(?!\1\1)\d{2}$/.test(hex) &&
-    text.trim() !== hex &&
-    !/:\s*$/.test(text.slice(0, index))
-  );
-}
-
-function matches(text, lineOf, { issues = false } = {}) {
+export function cssHexLiterals(css) {
+  const lineOf = lines(css);
   const found = [];
-  for (const match of text.matchAll(HEX)) {
-    if (issues && issueNumber(text, match.index, match[0])) continue;
-    found.push({ line: lineOf(match.index), hex: match[0] });
-  }
-  return found;
-}
-
-// The stylesheet with each comment's characters (newlines kept) turned to
-// spaces, and the inside of each unquoted url() too. Steps over quoted strings and unquoted `url(...)` as the CSS
-// tokenizer does, so the "/*" in `content: "/*"` or `url(/a/*/b.svg)` isn't
-// a comment.
-function blankCssComments(css) {
-  let out = "";
-  let i = 0;
-  while (i < css.length) {
-    const char = css[i];
-    if (char === "/" && css[i + 1] === "*") {
-      const close = css.indexOf("*/", i + 2);
-      const end = close === -1 ? css.length : close + 2;
-      out += css.slice(i, end).replace(/[^\n]/g, " ");
-      i = end;
+  let depth = 0;
+  let inValue = false;
+  let pending = [];
+  const keep = () => {
+    found.push(...pending);
+    pending = [];
+  };
+  for (const token of tokenize({ css })) {
+    const [type, raw, start] = token;
+    if (type === TokenType.OpenCurly) {
+      depth += 1;
+      inValue = false;
+      pending = [];
+    } else if (type === TokenType.CloseCurly) {
+      keep();
+      depth = Math.max(0, depth - 1);
+      inValue = false;
+    } else if (type === TokenType.Semicolon) {
+      keep();
+      inValue = false;
+    } else if (type === TokenType.Colon) {
+      if (depth > 0) inValue = true;
     } else if (
-      (char === "u" || char === "U") &&
-      !/[\w-]/.test(css[i - 1] ?? "") &&
-      /^url\(\s*[^\s"')]/i.test(css.slice(i, i + 64))
+      type === TokenType.Hash &&
+      inValue &&
+      HEX_VALUE.test(token[4].value)
     ) {
-      // An unquoted url() is an address, not a colour: blank its inside too.
-      const open = css.indexOf("(", i) + 1;
-      let end = open;
-      while (end < css.length && css[end] !== ")") {
-        end += css[end] === "\\" ? 2 : 1;
-      }
-      end = Math.min(end, css.length);
-      out += css.slice(i, open) + css.slice(open, end).replace(/[^\n]/g, " ");
-      i = end;
-    } else if (char === '"' || char === "'") {
-      let end = i + 1;
-      while (end < css.length && css[end] !== char && css[end] !== "\n") {
-        end += css[end] === "\\" ? 2 : 1;
-      }
-      end = Math.min(end + 1, css.length);
-      out += css.slice(i, end);
-      i = end;
-    } else {
-      out += char;
-      i += 1;
+      pending.push({ line: lineOf(start), hex: raw });
     }
   }
-  return out;
-}
-
-/** Hex colours in a stylesheet outside comments, as { line, hex }. */
-export function cssHexLiterals(css) {
-  return blankCssComments(css)
-    .split("\n")
-    .flatMap((text, index) => matches(text, () => index + 1));
+  keep();
+  return found;
 }
 
 const TEXT_KINDS = new Set([
@@ -126,13 +118,10 @@ export function tsHexLiterals(source, file = "x.tsx") {
       const start = node.getStart(sf);
       const text = node.text ?? source.slice(start, node.getEnd());
       const first = sf.getLineAndCharacterOfPosition(start).line + 1;
-      found.push(
-        ...matches(
-          text,
-          (offset) => first + (text.slice(0, offset).match(/\n/g)?.length ?? 0),
-          { issues: true },
-        ),
-      );
+      const lineOf = lines(text);
+      for (const match of text.matchAll(HEX)) {
+        found.push({ line: first + lineOf(match.index) - 1, hex: match[0] });
+      }
     }
     ts.forEachChild(node, visit);
   };
