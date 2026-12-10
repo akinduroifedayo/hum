@@ -143,6 +143,7 @@ describe("#776 work order documents offline", () => {
     assert.equal(h.loads.length, 3);
     await h.answer(0, fail);
     assert.equal(h.loads.length, 3);
+    assert.deepEqual(h.state, { kind: "loading" });
     await h.answer(2, { ok: true, value: 3 });
     assert.deepEqual(h.state, { kind: "ready", value: 3, refreshing: false });
   });

@@ -20,8 +20,8 @@ import {
   documentIconOf,
   type ListEvent,
   type ListState,
+  latestRead,
   nextListState,
-  pendingRead,
   shownList,
 } from "../documents-model.ts";
 import { Icon } from "../shell/Icon.tsx";
@@ -87,20 +87,13 @@ export function WorkOrderDocuments({
   const [confirm, setConfirm] = useState<Confirm | null>(null);
   const [refused, setRefused] = useState<Record<string, string>>({});
 
-  const read = useRef(pendingRead(online));
+  const read = useRef(latestRead(online));
   useEffect(() => read.current.online(online), [online]);
 
-  const refresh = useCallback(async () => {
-    let result: Awaited<ReturnType<DocumentsApi["forWorkOrder"]>>;
-    do {
-      read.current.start();
-      dispatch({ kind: "refresh" });
-      result = await api.forWorkOrder(workOrderId);
-    } while (!result.ok && read.current.failedReadAgain());
-    dispatch(
-      result.ok ? { kind: "loaded", value: result.value } : { kind: "failed" },
-    );
-  }, [api, workOrderId]);
+  const refresh = useCallback(
+    () => read.current.refresh(() => api.forWorkOrder(workOrderId), dispatch),
+    [api, workOrderId],
+  );
 
   useEffect(() => {
     void refresh();
@@ -119,6 +112,7 @@ export function WorkOrderDocuments({
     });
     if (result.ok) {
       setConfirm(null);
+      read.current.supersede();
       dispatch({ kind: "loaded", value: result.value });
       notify(words.usedToast(code, c.to.number), true);
       return;
@@ -138,6 +132,7 @@ export function WorkOrderDocuments({
       void refresh();
       return result.error;
     }
+    read.current.supersede();
     dispatch({ kind: "loaded", value: result.value });
     notify(words.approvedToast(number), true);
     setOpen(null);

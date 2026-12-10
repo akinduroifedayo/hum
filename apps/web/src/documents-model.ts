@@ -229,25 +229,41 @@ export function nextListState<T>(
 }
 
 /**
- * Watches one documents read at a time (#776). A read that fails after the
+ * A section's documents reads (#776), where the latest one wins. Reads can
+ * overlap (StrictMode mounts twice, Try again while busy), so an older read's
+ * answer is dropped and never reads again. A read that fails after the
  * connection came back while it was pending failed only because it started
  * offline; SectionLoadFailed mounts after that failure already online and
- * can't see the reconnect, so the caller reads again.
+ * can't see the reconnect, so it reads again, once per reconnect.
  */
-export function pendingRead(initialOnline: boolean) {
+export function latestRead(initialOnline: boolean) {
   const back = reconnectWatch(!initialOnline);
   let online = initialOnline;
   let reconnected = false;
+  let latest = 0;
   return {
     online(next: boolean) {
       if (back(!next)) reconnected = true;
       online = next;
     },
-    start() {
-      reconnected = false;
+    /** A newer answer (Use, Approve) is shown: drop the read under way. */
+    supersede() {
+      latest += 1;
     },
-    failedReadAgain() {
-      return reconnected && online;
+    async refresh<T>(
+      load: () => Promise<{ ok: true; value: T } | { ok: false }>,
+      dispatch: (event: ListEvent<T>) => void,
+    ) {
+      for (;;) {
+        latest += 1;
+        const id = latest;
+        reconnected = false;
+        dispatch({ kind: "refresh" });
+        const result = await load();
+        if (id !== latest) return;
+        if (result.ok) return dispatch({ kind: "loaded", value: result.value });
+        if (!(reconnected && online)) return dispatch({ kind: "failed" });
+      }
     },
   };
 }
