@@ -5,7 +5,14 @@ import {
   type InstructionRow,
   type VersionRef,
 } from "@hum/session";
-import { useCallback, useEffect, useId, useReducer, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useReducer,
+  useRef,
+  useState,
+} from "react";
 import { Modal } from "../asset-types/TypeDialogs.tsx";
 import type { DocumentsApi } from "../documents-api.ts";
 import { words } from "../documents-copy.ts";
@@ -14,6 +21,7 @@ import {
   type ListEvent,
   type ListState,
   nextListState,
+  pendingRead,
   shownList,
 } from "../documents-model.ts";
 import { Icon } from "../shell/Icon.tsx";
@@ -79,9 +87,16 @@ export function WorkOrderDocuments({
   const [confirm, setConfirm] = useState<Confirm | null>(null);
   const [refused, setRefused] = useState<Record<string, string>>({});
 
+  const read = useRef(pendingRead(online));
+  useEffect(() => read.current.online(online), [online]);
+
   const refresh = useCallback(async () => {
-    dispatch({ kind: "refresh" });
-    const result = await api.forWorkOrder(workOrderId);
+    let result: Awaited<ReturnType<DocumentsApi["forWorkOrder"]>>;
+    do {
+      read.current.start();
+      dispatch({ kind: "refresh" });
+      result = await api.forWorkOrder(workOrderId);
+    } while (!result.ok && read.current.failedReadAgain());
     dispatch(
       result.ok ? { kind: "loaded", value: result.value } : { kind: "failed" },
     );
