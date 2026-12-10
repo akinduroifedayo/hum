@@ -260,6 +260,10 @@ function PeopleList({
           placeholder={t("web.labour.pickerSearch")}
           value={query}
           onChange={(event) => setQuery(event.target.value)}
+          // The search sits in the export form: Enter here never exports.
+          onKeyDown={(event) => {
+            if (event.key === "Enter") event.preventDefault();
+          }}
         />
       </div>
       {offlineLine}
