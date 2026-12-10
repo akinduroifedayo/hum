@@ -73,7 +73,10 @@ const screens: {
   {
     file: "inbox/NotificationSettingsScreen.tsx",
     name: "Notifications",
-    proof: /backgroundColor: colors\.canvas/,
+    // The file paints canvas twice (menu, then the settings page); the
+    // last paint before the skeleton must be canvas.
+    proof:
+      /backgroundColor: colors\.canvas \}\]\}>(?:(?!backgroundColor:)[\s\S])*<SkeletonBars\b/,
     ground: () => ["canvas"],
   },
   {
