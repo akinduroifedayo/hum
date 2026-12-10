@@ -259,33 +259,35 @@ The YAML front matter, the verified contrast matrix and the CSS and Expo definit
 
 Ratios are WCAG 2.x, computed from the token values below; `packages/tokens/test/contrast.test.ts` checks every one. Text pairs meet AA (4.5:1); non-text pairs (lines, rings, status graphics) meet 3:1.
 
+Each ratio is followed by its APCA Lc (APCA 0.0.98G-4g, text over ground; negative means light text on a dark ground). WCAG AA stays the accessibility bar. Lc is the readability bar added by Pass 2 (#816): body ink ≥ 90, secondary text ≥ 75, muted text, nav labels and signal text ≥ 60, lines, rings and status graphics ≥ 30, skeletons none. The values in this table are today's tokens, and these dark pairs miss their Lc floor: `--text-muted` on sheet, tray and elevated; `--border-control` on elevated (`#7E7790` on `#1C222D`, not a row today, Lc −29.8); `--signal-redline` text on sheet (not a row today, Lc −47.9) and on its tint; `--signal-focus` text on sheet and on its tint; `--nav-fg` on the dock. The *Pass 2 token set* below fixes all of them, and the token PR swaps it into this table.
+
 | Semantic CSS Var | Expo `theme` Key | Light Value (Contrast) | Dark Value (Contrast) | Role |
 |---|---|---|---|---|
-| `--bg-ground` | `canvas` | `#F2F2F7` (`16.66:1` w/ ink) | `#0B0D11` (`17.67:1` w/ ink) | Phone grouped canvas and the web page behind the shell |
-| `--bg-dock` | `dock` | `#111317` (`18.59:1` w/ white) | `#0B0D11` (`19.45:1` w/ white) | Obsidian chrome: the `76px` sidebar, the `30px` status bar, toasts, tooltips |
-| `--bg-tray` | `surfaceSubtle` | `#F2F3F6` (`16.76:1` w/ ink) | `#0B0D11` (`17.67:1` w/ ink) | Alabaster queue tray, inputs' recess, chips, segmented tracks |
-| `--bg-sheet` | `surface` | `#FFFFFF` (`18.59:1` w/ ink) | `#151921` (`16.00:1` w/ ink) | Ceramic work sheet and phone inset groups: every record, list and form |
-| `--bg-skeleton` | `skeleton` | `#E5E7EB` (`1.11:1` on ground; `1.24:1` on sheet) | `#1C222D` (`1.22:1` on ground; `1.10:1` on sheet) | Skeleton bars and placeholder tiles on first online load. Decorative; the label speaks the state. In dark, never place skeletons directly on `--bg-elevated` (1.00:1). Every host ground must pass ≥ 1.10:1 in both themes. |
-| `--bg-elevated` | `surfaceElevated` | `#F8F9FB` (`17.65:1` w/ ink) | `#1C222D` (`14.50:1` w/ ink) | Equipment icon tiles, the status block, the AI diff panel, segmented thumb (dark), secondary button (dark) |
-| `--hold-panel-bg` | `holdPanelBg` | `#F4F2ED` (`16.62:1` w/ ink) | `#1C222D` (`14.50:1` w/ ink) | The hold panel only. Its amber reason icon is checked in the `--signal-amber` row |
+| `--bg-ground` | `canvas` | `#F2F2F7` (`16.66:1` · Lc +97.6 w/ ink) | `#0B0D11` (`17.67:1` · Lc −100.3 w/ ink) | Phone grouped canvas and the web page behind the shell |
+| `--bg-dock` | `dock` | `#111317` (`18.59:1` · Lc −107.2 w/ white) | `#0B0D11` (`19.45:1` · Lc −107.6 w/ white) | Obsidian chrome: the `76px` sidebar, the `30px` status bar, toasts, tooltips |
+| `--bg-tray` | `surfaceSubtle` | `#F2F3F6` (`16.76:1` · Lc +98.0 w/ ink) | `#0B0D11` (`17.67:1` · Lc −100.3 w/ ink) | Alabaster queue tray, inputs' recess, chips, segmented tracks |
+| `--bg-sheet` | `surface` | `#FFFFFF` (`18.59:1` · Lc +105.2 w/ ink) | `#151921` (`16.00:1` · Lc −99.4 w/ ink) | Ceramic work sheet and phone inset groups: every record, list and form |
+| `--bg-skeleton` | `skeleton` | `#E5E7EB` (`1.11:1` · Lc 0 on ground; `1.24:1` · Lc +11.8 on sheet) | `#1C222D` (`1.22:1` · Lc 0 on ground; `1.10:1` · Lc 0 on sheet) | Skeleton bars and placeholder tiles on first online load. Decorative; the label speaks the state. In dark, never place skeletons directly on `--bg-elevated` (1.00:1). Every host ground must pass ≥ 1.10:1 in both themes. |
+| `--bg-elevated` | `surfaceElevated` | `#F8F9FB` (`17.65:1` · Lc +101.5 w/ ink) | `#1C222D` (`14.50:1` · Lc −98.2 w/ ink) | Equipment icon tiles, the status block, the AI diff panel, segmented thumb (dark), secondary button (dark) |
+| `--hold-panel-bg` | `holdPanelBg` | `#F4F2ED` (`16.62:1` · Lc +97.5 w/ ink) | `#1C222D` (`14.50:1` · Lc −98.2 w/ ink) | The hold panel only. Its amber reason icon is checked in the `--signal-amber` row |
 | `--text-primary` | `textPrimary` | `#111317` | `#F3F4F6` | Titles, body, telemetry, the tag chip |
-| `--text-secondary` | `textSecondary` | `#4B5563` (`7.56:1` on sheet; `6.81:1` on tray) | `#D1D5DB` (`11.95:1` on sheet; `13.20:1` on tray) | Phone meta and second lines, sub-lines, equipment icons |
-| `--text-muted` | `textMuted` | `#5B626D` (`6.15:1` on sheet; `5.55:1` on tray; `5.84:1` on elevated) | `#9CA3AF` (`6.93:1` on sheet; `7.66:1` on tray; `6.28:1` on elevated) | Compact meta, timestamps, helper text (AA at `11px`) |
+| `--text-secondary` | `textSecondary` | `#4B5563` (`7.56:1` · Lc +86.3 on sheet; `6.81:1` · Lc +79.1 on tray) | `#D1D5DB` (`11.95:1` · Lc −79.6 on sheet; `13.20:1` · Lc −80.6 on tray) | Phone meta and second lines, sub-lines, equipment icons |
+| `--text-muted` | `textMuted` | `#5B626D` (`6.15:1` · Lc +80.7 on sheet; `5.55:1` · Lc +73.6 on tray; `5.84:1` · Lc +77.1 on elevated) | `#9CA3AF` (`6.93:1` · Lc −51.0 on sheet; `7.66:1` · Lc −51.9 on tray; `6.28:1` · Lc −49.8 on elevated) | Compact meta, timestamps, helper text (AA at `11px`) |
 | `--text-on-fill` | `textOnFill` | `#FFFFFF` | `#FFFFFF` | Labels on a filled colour: the selected sidebar item, dock toasts, badges |
 | `--border-hairline` | `hairline` | `rgba(17,19,23,0.08)` | `rgba(255,255,255,0.08)` | Row dividers. Decorative, never a control edge |
 | `--border-strong` | `hairlineStrong` | `rgba(17,19,23,0.16)` | `rgba(255,255,255,0.16)` | Secondary button and chip outlines, the tag chip inset, neutral pills |
-| `--border-control` (R9 carry-over) | `controlLine` | `#857D90` (`3.94:1` on sheet; `3.55:1` on tray) | `#7E7790` (`4.13:1` on sheet; `4.56:1` on tray) | Input, checkbox, detent and tile boundaries (WCAG 1.4.11) |
-| `--focus-ring` / `--focus-ring-gap` | `focusRing` | Ink `#17161B` (`17.99:1` on sheet; `16.08:1` on its Porcelain gap) | `#60A5FA` (`6.92:1` on sheet); gap `var(--bg-sheet)` | Keyboard focus on work surfaces. Never a status |
-| `--focus-ring-on-dock` | — | `#60A5FA` (`7.31:1` on dock) | `#60A5FA` (`7.65:1` on dock) | Focus on the dark sidebar and status bar, both themes |
+| `--border-control` (R9 carry-over) | `controlLine` | `#857D90` (`3.94:1` · Lc +66.8 on sheet; `3.55:1` · Lc +59.6 on tray) | `#7E7790` (`4.13:1` · Lc −31.0 on sheet; `4.56:1` · Lc −31.9 on tray) | Input, checkbox, detent and tile boundaries (WCAG 1.4.11) |
+| `--focus-ring` / `--focus-ring-gap` | `focusRing` | Ink `#17161B` (`17.99:1` · Lc +104.7 on sheet; `16.08:1` · Lc +97.0 on its Porcelain gap) | `#60A5FA` (`6.92:1` · Lc −51.1 on sheet); gap `var(--bg-sheet)` | Keyboard focus on work surfaces. Never a status |
+| `--focus-ring-on-dock` | — | `#60A5FA` (`7.31:1` · Lc −51.7 on dock) | `#60A5FA` (`7.65:1` · Lc −52.1 on dock) | Focus on the dark sidebar and status bar, both themes |
 | `--brand-violet` | `brandViolet` | `#3D2594` | `#4A30AE` | The Hum mark tile and the selected sidebar item. Nothing else |
-| `--nav-fg` | — | `#A3AAB5` (`7.95:1` on dock) | `#A3AAB5` (`8.31:1` on dock) | Unselected sidebar icon and label |
-| `--nav-current-bg` / `-fg` | — | `var(--brand-violet)` / white (`11.11:1`) | `var(--brand-violet)` / white (`9.03:1`) | Selected sidebar item; also white `600` and `aria-current`, never colour alone |
-| `--tab-current-bg` / `-fg` | `tabCurrentBg` / `tabCurrentFg` | Violet `12%` / `#3D2594` (`8.05:1` over the canvas) | Lilac `12%` / `#C9B8FF` (`8.86:1` over the canvas) | Selected phone tab |
-| `--signal-focus` | `focus` | `#1D4ED8` (`6.70:1` on sheet) | `#60A5FA` (`6.92:1` on sheet; `5.78:1` on its tint) | Functional cobalt only (`Uploading`, `Early`, the Android dialog accent). Never the focus ring, never a routine work order status |
-| `--btn-primary-bg` / `-fg` | `ctaPrimaryBg` / `ctaPrimaryFg` | Marigold `#F5BD54` / `#1A1033` (`10.54:1`) | Porcelain `#F7F3EC` / `#1A1033` (`16.29:1`) | The one primary action per view |
-| `--signal-clear` | `clear` / `clearText` / `clearBg` | `#0F8A5F` UI (`4.36:1` on sheet) / `#0B6E4B` on `#ECFDF5` (`5.96:1`) | `#34D399` on `#0E2A20` (`7.97:1`) | `Ready`, `Met`, `Pass`, `Synced`, `On time`, `Normal` |
-| `--signal-amber` | `amber` / `amberText` / `amberBg` | `#C26D00` UI (`3.83:1` on sheet; `3.42:1` on hold panel) / `#9A5600` on `#FEF7EC` (`5.32:1`) | `#FBBF24` on `#33240A` (`9.00:1`; `9.56:1` on hold panel) | `Not ready`, `Saved on device`, `Queued`, `On hold`, `Shortage`, `No cost`, `Late entry`, `Late`, `Warning` |
-| `--signal-redline` | `redline` / `redlineText` / `redlineBg` | `#D92D20` UI (`4.83:1` on sheet) / `#B42318` on `#FEF2F2` (`6.01:1`) | `#F87171` on `#3A1518` (`5.84:1`) | `Stopped`, `Break-in work`, `Fail`, `Overdue`, `>100%`, `Needs review`, `Load failed` |
+| `--nav-fg` | — | `#A3AAB5` (`7.95:1` · Lc −55.3 on dock) | `#A3AAB5` (`8.31:1` · Lc −55.6 on dock) | Unselected sidebar icon and label |
+| `--nav-current-bg` / `-fg` | — | `var(--brand-violet)` / white (`11.11:1` · Lc −98.8) | `var(--brand-violet)` / white (`9.03:1` · Lc −94.5) | Selected sidebar item; also white `600` and `aria-current`, never colour alone |
+| `--tab-current-bg` / `-fg` | `tabCurrentBg` / `tabCurrentFg` | Violet `12%` / `#3D2594` (`8.05:1` · Lc +73.8 over the canvas) | Lilac `12%` / `#C9B8FF` (`8.86:1` · Lc −67.2 over the canvas) | Selected phone tab |
+| `--signal-focus` | `focus` | `#1D4ED8` (`6.70:1` · Lc +82.2 on sheet) | `#60A5FA` (`6.92:1` · Lc −51.1 on sheet; `5.78:1` · Lc −48.7 on its tint) | Functional cobalt only (`Uploading`, `Early`, the Android dialog accent). Never the focus ring, never a routine work order status |
+| `--btn-primary-bg` / `-fg` | `ctaPrimaryBg` / `ctaPrimaryFg` | Marigold `#F5BD54` / `#1A1033` (`10.54:1` · Lc +71.9) | Porcelain `#F7F3EC` / `#1A1033` (`16.29:1` · Lc +97.7) | The one primary action per view |
+| `--signal-clear` | `clear` / `clearText` / `clearBg` | `#0F8A5F` UI (`4.36:1` · Lc +69.7 on sheet) / `#0B6E4B` on `#ECFDF5` (`5.96:1` · Lc +77.2) | `#34D399` on `#0E2A20` (`7.97:1` · Lc −63.2) | `Ready`, `Met`, `Pass`, `Synced`, `On time`, `Normal` |
+| `--signal-amber` | `amber` / `amberText` / `amberBg` | `#C26D00` UI (`3.83:1` · Lc +65.3 on sheet; `3.42:1` · Lc +57.6 on hold panel) / `#9A5600` on `#FEF7EC` (`5.32:1` · Lc +73.6) | `#FBBF24` on `#33240A` (`9.00:1` · Lc −70.4; `9.56:1` · Lc −71.3 on hold panel) | `Not ready`, `Saved on device`, `Queued`, `On hold`, `Shortage`, `No cost`, `Late entry`, `Late`, `Warning` |
+| `--signal-redline` | `redline` / `redlineText` / `redlineBg` | `#D92D20` UI (`4.83:1` · Lc +71.8 on sheet) / `#B42318` on `#FEF2F2` (`6.01:1` · Lc +74.7) | `#F87171` on `#3A1518` (`5.84:1` · Lc −46.6) | `Stopped`, `Break-in work`, `Fail`, `Overdue`, `>100%`, `Needs review`, `Load failed` |
 
 Dark status tints are opaque (`#0E2A20`, `#33240A`, `#3A1518`, `#172554`) so a pill reads the same on the sheet, on the elevated status block and on a raised menu.
 
