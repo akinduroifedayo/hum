@@ -2,6 +2,7 @@
 const WEB = "http://127.0.0.1:5392"; // set the web port from run.json
 const PASSWORD = "sample dev password 155"; // as printed by the fixture
 const TITLE = "M-304 squealing, hot housing";
+const GUEST_JOB = "M-304 coupling guard refit"; // seeded by the demo fixture
 const PROBLEM = "Drive motor M-304 is squealing and the housing is hot (synthetic demo)";
 async function signIn(email) {
   await navigate(WEB + "/");
@@ -63,6 +64,8 @@ const option = await evaluate(() =>
 await selectOption({ kind: "role", role: "combobox", name: "Template", exact: true }, [option]);
 await click(role("button", "Add its steps"));
 await waitFor("0 of 3 done");
+// The contractor's own job (seeded, Scheduled): invite Kofi to it.
+await openOrder(GUEST_JOB);
 await click(role("button", "Assign and schedule…"));
 await sleep(600);
 await click(text("Invite a contractor as a guest"));
@@ -83,4 +86,4 @@ await waitFor("is invited and ticked below");
 const invite = await evaluate(() => document.body.innerText.match(/https?:\/\/\S+\/invite\/\S+/)?.[0] || null);
 await click(role("button", "Save changes"));
 await waitFor("With Kofi Mensah");
-return { stage: 4, scheduled: true, checklistSteps: 3, invite, pass: !!invite };
+return { stage: 4, scheduled: true, checklistSteps: 3, guestJob: GUEST_JOB, invite, pass: !!invite };

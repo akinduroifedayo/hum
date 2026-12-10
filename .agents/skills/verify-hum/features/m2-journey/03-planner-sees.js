@@ -2,6 +2,7 @@
 const WEB = "http://127.0.0.1:5392"; // set the web port from run.json
 const PASSWORD = "sample dev password 155"; // as printed by the fixture
 const TITLE = "M-304 squealing, hot housing";
+const GUEST_JOB = "M-304 coupling guard refit"; // seeded by the demo fixture
 const PROBLEM = "Drive motor M-304 is squealing and the housing is hot (synthetic demo)";
 async function signIn(email) {
   await navigate(WEB + "/");
@@ -56,5 +57,17 @@ await click({ kind: "role", role: "radio", name: "High", exact: false });
 await click(role("button", "Approve and create work order"));
 const end = Date.now() + 15000;
 while (Date.now() < end && (await count()) !== before + 1) await sleep(200);
-const approved = (await count()) === before + 1;
-return { stage: 3, seen, seenMs, approved, pass: approved && seenMs !== null && seenMs <= 5000 };
+const counted = (await count()) === before + 1;
+// The count alone could move for another record: open the named order and read it.
+await openOrder(TITLE);
+const order = await evaluate(() => {
+  const t = document.body.innerText;
+  return {
+    code: t.match(/WO-\d{4}/)?.[0] ?? null,
+    high: /Urgency\s+High/.test(t),
+    approved: /Status\s+Approved/.test(t),
+    fromRequest: t.includes("squealing and the housing is hot"),
+  };
+});
+const approved = counted && order.high && order.approved && order.fromRequest;
+return { stage: 3, seen, seenMs, counted, order, approved, pass: approved && seenMs !== null && seenMs <= 5000 };

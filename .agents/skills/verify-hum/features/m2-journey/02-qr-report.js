@@ -2,6 +2,7 @@
 const WEB = "http://127.0.0.1:5392"; // set the web port from run.json
 const PASSWORD = "sample dev password 155"; // as printed by the fixture
 const TITLE = "M-304 squealing, hot housing";
+const GUEST_JOB = "M-304 coupling guard refit"; // seeded by the demo fixture
 const PROBLEM = "Drive motor M-304 is squealing and the housing is hot (synthetic demo)";
 async function until(check, ms) {
   const end = Date.now() + ms;
@@ -43,4 +44,4 @@ const sent = await until(() => document.body.innerText.includes("Request sent"),
 const receipt = await evaluate(
   () => [...document.querySelectorAll("a")].map((a) => a.getAttribute("href")).find((h) => h?.startsWith("/r/") || h?.includes("/r/")) || null,
 );
-return { stage: 2, attached, sent, receipt, sentAt, ms: Date.now() - t0, pass: sent && Date.now() - t0 < 60000 };
+return { stage: 2, attached, sent, receipt, sentAt, ms: Date.now() - t0, pass: sent && !!receipt && Date.now() - t0 < 60000 };

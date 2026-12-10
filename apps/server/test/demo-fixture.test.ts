@@ -180,7 +180,7 @@ describe("the work check demo", () => {
     assert.equal(job.length, 1);
     assert.equal(job[0]?.status, "scheduled");
     assert.equal(job[0]?.crew, "Crew A");
-    assert.equal(job[0]?.shift, "Day");
+    assert.equal(job[0]?.shift, "Day shift");
     assert.ok((job[0]?.dow ?? 7) <= 5, `weekday, got ${job[0]?.day}`);
     assert.equal(job[0]?.lead, "dana.reyes@example.test");
   });

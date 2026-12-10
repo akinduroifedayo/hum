@@ -2,6 +2,7 @@
 const WEB = "http://127.0.0.1:5392"; // set the web port from run.json
 const PASSWORD = "sample dev password 155"; // as printed by the fixture
 const TITLE = "M-304 squealing, hot housing";
+const GUEST_JOB = "M-304 coupling guard refit"; // seeded by the demo fixture
 const PROBLEM = "Drive motor M-304 is squealing and the housing is hot (synthetic demo)";
 async function signIn(email) {
   await navigate(WEB + "/");
@@ -45,7 +46,7 @@ await signIn("dana.reyes@example.test");
 await openOrder(TITLE);
 await click({ kind: "role", role: "button", name: "Pass", exact: true });
 await sleep(800);
-await type(role("textbox", "Reading, °C"), "64");
+await type({ kind: "role", role: "textbox", name: "Reading · °C", exact: true }, "64");
 await click({ kind: "role", role: "button", name: "Record result", exact: true, nth: 0 });
 await sleep(800);
 await type({ kind: "role", role: "textbox", name: "Note", exact: true }, "Slight scoring on the outer race, replaced bearing (synthetic demo)");

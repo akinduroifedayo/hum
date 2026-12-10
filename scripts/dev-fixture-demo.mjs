@@ -11,6 +11,8 @@
  * - the checklist template "Motor bearing check" (three steps)
  * - the technical document "M-304 bearing replacement" (a one-page PDF) on
  *   Drive Motor M-304, kept on phones
+ * - the contractor's own job, "M-304 coupling guard refit", scheduled on the
+ *   next weekday's Day shift for Crew A, for the planner to invite a guest to
  * and prints the link the M-304 QR label opens (`/q/<token>`), which the
  * journey starts from. The journey itself is the walk-through in
  * .agents/skills/verify-hum/features/m2-journey.md.
@@ -21,7 +23,9 @@ import fs from "node:fs";
 import { fileURLToPath } from "node:url";
 import pg from "pg";
 
-const { createRecord, withActor } = await import("../packages/db/src/index.ts");
+const { createRecord, updateRecord, withActor } = await import(
+  "../packages/db/src/index.ts"
+);
 const { labelToken } = await import("../packages/session/src/labels.ts");
 
 const server = process.env.HUM_URL ?? "http://localhost:4000";
@@ -41,6 +45,9 @@ export const DEMO = {
     ["note", "Anything unusual about the bearing or shaft", false],
   ],
   document: "M-304 bearing replacement",
+  guestJob: "M-304 coupling guard refit",
+  guestJobText:
+    "Refit the coupling guard on Drive Motor M-304 after the bearing work. Contractor job (synthetic demo).",
   documentLines: [
     "M-304 bearing replacement (synthetic sample)",
     "1. Lock out and tag the drive motor at the Line 3 panel.",
@@ -112,6 +119,14 @@ async function tokenFor(email) {
   return res.json.token;
 }
 
+/** The next Monday to Friday on or after `from`, as `YYYY-MM-DD`. */
+const nextWeekday = (from) => {
+  const day = new Date(from);
+  while (day.getUTCDay() === 0 || day.getUTCDay() === 6)
+    day.setUTCDate(day.getUTCDate() + 1);
+  return day.toISOString().slice(0, 10);
+};
+
 const one = async (client, sql, params) =>
   (await client.query(sql, params)).rows[0];
 
@@ -128,7 +143,7 @@ export async function seedDemo(pool) {
   const { admin, site } = found;
   const motor = await one(
     pool,
-    "SELECT id FROM asset WHERE site_id = $1 AND name = $2",
+    "SELECT id, location_id FROM asset WHERE site_id = $1 AND name = $2",
     [site, DEMO.asset],
   );
   if (!motor) throw new Error(`run pnpm dev:fixture first (no ${DEMO.asset})`);
@@ -157,18 +172,74 @@ export async function seedDemo(pool) {
       });
   });
 
+  // The guest's own job (#179: a contractor guest closes their job). The
+  // planner invites the guest to it in the journey; it starts Scheduled so
+  // the guest can start it.
+  await withActor(pool, admin, async (tx) => {
+    const there = await one(
+      tx.client,
+      "SELECT 1 FROM work_order WHERE site_id = $1 AND title = $2",
+      [site, DEMO.guestJob],
+    );
+    if (there) return;
+    const plan = await one(
+      tx.client,
+      `SELECT c.id AS crew, c.shift_id AS shift,
+              (SELECT person_id FROM login WHERE email = 'dana.reyes@example.test') AS dana
+       FROM site_crew c WHERE c.site_id = $1 AND c.name = 'Crew A'`,
+      [site],
+    );
+    if (!plan) throw new Error("run pnpm dev:fixture first (no Crew A)");
+    const now = new Date();
+    const made = await createRecord(tx, "work_order", {
+      site_id: site,
+      asset_id: motor.id,
+      location_id: motor.location_id,
+      title: DEMO.guestJob,
+      description: DEMO.guestJobText,
+      work_type: "corrective",
+      estimated_hours: 1,
+      status: "approved",
+      urgency: "normal",
+      priority: 3,
+      target_from: now,
+      finish_by: new Date(now.getTime() + 7 * 86_400_000),
+    });
+    await updateRecord(tx, "work_order", made.id, { status: "planned" });
+    await updateRecord(tx, "work_order", made.id, {
+      lead_id: plan.dana,
+      crew_id: plan.crew,
+      scheduled_day: nextWeekday(now.toISOString().slice(0, 10)),
+      scheduled_shift_id: plan.shift,
+    });
+    await updateRecord(tx, "work_order", made.id, { status: "scheduled" });
+  });
+
   // The document goes through Hum's own upload, as Priya (Planner) adds it.
-  const doc = await one(
-    pool,
-    `SELECT id FROM document WHERE asset_id = $1 AND title = $2 AND archived_at IS NULL`,
-    [motor.id, DEMO.document],
-  );
+  // Each step resumes on its own, so a run that stopped after creating the
+  // row (or after the upload) finishes the upload and Keep on phones next time.
+  const bytes = samplePdf(DEMO.documentLines);
+  const partHash = createHash("sha256").update(bytes).digest();
+  const digest = createHash("sha256").update(partHash).digest("hex");
+  const findDoc = () =>
+    one(
+      pool,
+      `SELECT d.id, d.keep_on_phones, v.id AS version_id, v.verified_at, v.digest
+       FROM document d
+       LEFT JOIN LATERAL (SELECT id, verified_at, digest FROM document_version
+                          WHERE document_id = d.id ORDER BY number DESC LIMIT 1) v ON true
+       WHERE d.asset_id = $1 AND d.title = $2 AND d.archived_at IS NULL`,
+      [motor.id, DEMO.document],
+    );
+  let doc = await findDoc();
+  let priya;
+  const asPriya = async () => {
+    priya ??= await tokenFor("priya.nair@example.test");
+    return priya;
+  };
   if (!doc) {
-    const priya = await tokenFor("priya.nair@example.test");
-    const bytes = samplePdf(DEMO.documentLines);
-    const partHash = createHash("sha256").update(bytes).digest();
     const made = await api("/api/documents", {
-      token: priya,
+      token: await asPriya(),
       body: {
         owner: { kind: "asset", id: motor.id },
         title: DEMO.document,
@@ -179,7 +250,7 @@ export async function seedDemo(pool) {
           byte_size: bytes.length,
           part_size: 64 * 1024,
           part_count: 1,
-          digest: createHash("sha256").update(partHash).digest("hex"),
+          digest,
         },
       },
     });
@@ -187,18 +258,26 @@ export async function seedDemo(pool) {
       throw new Error(
         `adding ${DEMO.document}: ${made.status} ${JSON.stringify(made.json)}`,
       );
-    const { document_id, version_id } = made.json;
-    const part = await api(`/api/document-versions/${version_id}/parts/0`, {
+    doc = await findDoc();
+  }
+  if (!doc?.version_id || doc.digest !== digest)
+    throw new Error(
+      `${DEMO.document} exists with another file; reset the fixture (pnpm dev:fixture) and rerun`,
+    );
+  if (!doc.verified_at) {
+    const part = await api(`/api/document-versions/${doc.version_id}/parts/0`, {
       method: "PUT",
-      token: priya,
+      token: await asPriya(),
       raw: bytes,
       headers: { "x-hum-part-sha256": partHash.toString("hex") },
     });
     if (part.status !== 200 || !part.json?.verified_at)
       throw new Error(`uploading ${DEMO.document}: ${part.status}`);
-    const keep = await api(`/api/documents/${document_id}/keep-on-phones`, {
+  }
+  if (!doc.keep_on_phones) {
+    const keep = await api(`/api/documents/${doc.id}/keep-on-phones`, {
       method: "PUT",
-      token: priya,
+      token: await asPriya(),
       body: { keep: true },
     });
     if (keep.status !== 200)
@@ -208,7 +287,8 @@ export async function seedDemo(pool) {
   const qr = `/q/${labelToken({ kind: "asset", id: motor.id })}`;
   console.log(
     `Demo at D02: checklist template "${DEMO.template}", document ` +
-      `"${DEMO.document}" on ${DEMO.asset} (kept on phones). ` +
+      `"${DEMO.document}" on ${DEMO.asset} (kept on phones), guest job ` +
+      `"${DEMO.guestJob}". ` +
       `The ${DEMO.asset} QR label opens ${qr} on the web app.`,
   );
   return { site, motor: motor.id, qr };

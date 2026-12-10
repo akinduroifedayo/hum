@@ -2,6 +2,7 @@
 const WEB = "http://127.0.0.1:5392"; // set the web port from run.json
 const PASSWORD = "sample dev password 155"; // as printed by the fixture
 const TITLE = "M-304 squealing, hot housing";
+const GUEST_JOB = "M-304 coupling guard refit"; // seeded by the demo fixture
 const PROBLEM = "Drive motor M-304 is squealing and the housing is hot (synthetic demo)";
 async function signIn(email) {
   await navigate(WEB + "/");
@@ -40,10 +41,14 @@ async function status(description) {
   await click(text(description, { exact: false }));
   await sleep(800);
 }
-// Stage 8, tab A: Sam closes it.
+// Stage 8, tab A: Sam closes Dana's work order and the guest's job.
 await signIn("sam.kim@example.test");
-await openOrder(TITLE);
-await status("Locks the work order.");
-await click(role("button", "Close work order"));
-const closed = await until(() => /Status\s+Closed/.test(document.body.innerText), 10000);
-return { stage: 8, closed, pass: closed };
+const closed = {};
+for (const title of [TITLE, GUEST_JOB]) {
+  await openOrder(title);
+  await status("Locks the work order.");
+  await click(role("button", "Close work order"));
+  closed[title] = await until(() => /Status\s+Closed/.test(document.body.innerText), 10000);
+}
+const both = Object.values(closed).every(Boolean);
+return { stage: 8, closed, pass: both };
