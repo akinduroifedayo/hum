@@ -659,15 +659,17 @@ export function isAuditTable(value: string): value is AuditTable {
 
 /**
  * A work order or asset code is drawn as the Asset-tag ID chip (DESIGN.md
- * Hum accents); a location or site code stays plain mono.
+ * Hum accents); a location or site code stays plain mono. The code's own
+ * record decides, so a timer row (work_order_time) shows its work order's
+ * code as the chip too (#647).
  */
 export function recordCodeClass(entry: {
   table: string;
   code: string | null;
+  codeTable?: string;
 }): "hum-tag-id" | "is-mono" {
-  return entry.table === "work_order" || entry.table === "asset"
-    ? "hum-tag-id"
-    : "is-mono";
+  const owner = entry.codeTable ?? entry.table;
+  return owner === "work_order" || owner === "asset" ? "hum-tag-id" : "is-mono";
 }
 
 /** `AST-03 Drive Motor`, or the name alone. */

@@ -130,6 +130,11 @@ export interface AuditEntryView {
   table: string;
   recordId: string;
   code: string | null;
+  /**
+   * The record `code` belongs to, which can differ from `table`: a timer row
+   * (work_order_time) carries its work order's code (#647).
+   */
+  codeTable?: string;
   name: string;
   kind: AuditKind;
   activityKind: string;
