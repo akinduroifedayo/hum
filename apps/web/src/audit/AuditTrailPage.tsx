@@ -50,7 +50,7 @@ import {
 import type { KeyValueStore } from "../device.ts";
 import { peopleCopy } from "../people-copy.ts";
 import { Icon } from "../shell/Icon.tsx";
-import { LoadFailed } from "../shell/States.tsx";
+import { EmptyView, LoadFailed } from "../shell/States.tsx";
 import type { IconId, Layout } from "../shell-model.ts";
 import { sitesCopy } from "../sites-copy.ts";
 import {
@@ -793,25 +793,39 @@ export function AuditTrailPage({
               onRetry={trail.reload}
             />
           ) : state.status === "loaded" && state.entries.length === 0 ? (
-            <div className="audit-state">
-              <p className="audit-state-title">{empty.title}</p>
-              <p className="audit-state-body">{empty.body}</p>
-              {empty.kind === "new" ? null : (
+            empty.kind === "search" ? (
+              // A search with no match is text only (DESIGN.md Empty inside a search).
+              <div className="audit-state">
+                <p className="audit-state-title">{empty.title}</p>
+                <p className="audit-state-body">{empty.body}</p>
                 <button
                   type="button"
                   className="hum-btn hum-btn--secondary"
-                  onClick={() =>
-                    empty.kind === "search"
-                      ? set({ query: "" })
-                      : set({ ...NO_FILTERS })
-                  }
+                  onClick={() => set({ query: "" })}
                 >
-                  {empty.kind === "search"
-                    ? words.clearSearch
-                    : words.clearFilters}
+                  {words.clearSearch}
                 </button>
-              )}
-            </div>
+              </div>
+            ) : (
+              // The whole ledger is empty: the Plate scene in light (#659).
+              <EmptyView
+                art="plate"
+                className="audit-state"
+                title={empty.title}
+                body={empty.body}
+                actions={
+                  empty.kind === "new" ? undefined : (
+                    <button
+                      type="button"
+                      className="hum-btn hum-btn--secondary"
+                      onClick={() => set({ ...NO_FILTERS })}
+                    >
+                      {words.clearFilters}
+                    </button>
+                  )
+                }
+              />
+            )
           ) : phone ? (
             <section
               className="audit-phone"
