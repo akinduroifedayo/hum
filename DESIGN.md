@@ -308,7 +308,7 @@ Dark status tints are opaque (`#0E2A20`, `#33240A`, `#3A1518`, `#172554`) so a p
   --hum-cobalt-950: #172554; --hum-cobalt-700: #1D4ED8; --hum-cobalt-600: #2563EB; --hum-cobalt-400: #60A5FA; --hum-cobalt-50: #EFF6FF;
   --hum-emerald-950: #0E2A20; --hum-emerald-700: #0B6E4B; --hum-emerald-600: #0F8A5F; --hum-emerald-400: #34D399; --hum-emerald-50: #ECFDF5;
   --hum-amber-950: #33240A; --hum-amber-700: #9A5600; --hum-amber-600: #C26D00; --hum-amber-400: #FBBF24; --hum-amber-50: #FEF7EC;
-  --hum-crimson-950: #3A1518; --hum-crimson-900: #4A1A1D; --hum-crimson-700: #B42318; --hum-crimson-600: #D92D20; --hum-crimson-400: #F87171;
+  --hum-crimson-950: #3A1518; --hum-crimson-900: #4A1A1D; --hum-crimson-700: #B42318; --hum-crimson-650: #C4251A; --hum-crimson-600: #D92D20; --hum-crimson-400: #F87171;
   --hum-crimson-200: #FBD5D0; --hum-crimson-100: #FDECEA; --hum-crimson-50: #FEF2F2;
 
   /* Semantic (Light Daylight) */

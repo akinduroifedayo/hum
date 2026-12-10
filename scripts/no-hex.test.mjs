@@ -1,0 +1,70 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { cssHexLiterals, FIX, tsHexLiterals, violations } from "./no-hex.mjs";
+
+test("a hard-coded hex in web CSS is reported with its line (#709's #c4251a)", () => {
+  const css =
+    ".hum-btn.is-destructive.is-hover {\n  --btn-bg: #c4251a;\n}\n.a { color: #FFF; }";
+  assert.deepEqual(
+    violations([{ file: "apps/web/src/primitives.css", source: css }]),
+    [
+      "apps/web/src/primitives.css:2 #c4251a",
+      "apps/web/src/primitives.css:4 #FFF",
+    ],
+  );
+});
+
+test("the fix names @hum/tokens on web and on the phone", () => {
+  assert.match(FIX, /@hum\/tokens/);
+  assert.match(FIX, /var\(--…\)/);
+  assert.match(FIX, /useHumAppearance\(\)/);
+});
+
+test("hex in TypeScript strings, templates and JSX text is reported", () => {
+  const source = [
+    'const a = { color: "#D92D20" };',
+    "const b = `border: 1px solid #abc`;",
+    "const c = <Text>#123456</Text>;",
+  ].join("\n");
+  assert.deepEqual(tsHexLiterals(source, "x.tsx"), [
+    { line: 1, hex: "#D92D20" },
+    { line: 2, hex: "#abc" },
+    { line: 3, hex: "#123456" },
+  ]);
+});
+
+test("comments, regex literals and issue numbers in comments never count", () => {
+  const source = [
+    "/** The #414 relay line (#c4251a in DESIGN.md). */",
+    "// hover #C4251A",
+    "const re = /['#fff]/;",
+    "const url = 'https://x.test/a#top';",
+  ].join("\n");
+  assert.deepEqual(tsHexLiterals(source, "x.ts"), []);
+  assert.deepEqual(
+    cssHexLiterals("/* hover\n   #C4251A */\n.a { color: var(--x); }"),
+    [],
+  );
+});
+
+test("ids, entities and longer runs are not colours", () => {
+  const source = [
+    'const a = "#abcd";',
+    'const b = "&#123;";',
+    'const c = "#fff-row";',
+    'const d = "a#fff";',
+  ].join("\n");
+  assert.deepEqual(tsHexLiterals(source, "x.ts"), []);
+});
+
+test("a ticket number in a code string isn't a colour, but #000 is", () => {
+  const source = [
+    'const why = "the Start/Complete row with WO rule 8 (#158)";',
+    'const ink = "#000";',
+    'const grey = "#333333";',
+  ].join("\n");
+  assert.deepEqual(tsHexLiterals(source, "x.ts"), [
+    { line: 2, hex: "#000" },
+    { line: 3, hex: "#333333" },
+  ]);
+});
