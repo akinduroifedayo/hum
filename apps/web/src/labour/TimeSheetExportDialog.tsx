@@ -710,6 +710,8 @@ export function TimeSheetExportDialog({
           role="dialog"
           aria-modal="false"
           aria-label={t("web.labour.people")}
+          // Out of the tab order for its whole exit, not just once unmounted.
+          inert={menu === "closing"}
           className={`audit-menu tsp-menu${menu === "closing" ? " is-closing" : ""}`}
           onKeyDown={menuKeys}
           onFocus={() => {
