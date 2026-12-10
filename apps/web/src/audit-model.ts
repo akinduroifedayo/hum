@@ -889,6 +889,9 @@ const recordKinds: Partial<Record<string, readonly string[]>> = {
     t("web.audit-model.recordKinds.asset"),
     t("web.audit-model.recordKinds.asset.2"),
     t("web.audit-model.recordKinds.asset.3"),
+    // Work orders, PMs and request decisions on the asset (#764).
+    // i18n-ignore: Activity filter code rendered through auditActivityName
+    "Work",
     t("web.audit-model.recordKinds.asset.4"),
     t("web.audit-model.recordKinds.asset.5"),
   ],

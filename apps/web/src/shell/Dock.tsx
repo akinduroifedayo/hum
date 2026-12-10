@@ -556,6 +556,7 @@ export function Dock({
       "delivery-log": t("web.deliveryLog.title"),
       notifications: notificationsCopy.title,
       "notification-settings": notificationsCopy.title,
+      request: t("web.requestView.request"),
     };
     const title = narrowTitleIsOwn(page)
       ? ownTitles[page]

@@ -213,8 +213,13 @@ export async function readThread(
   const carried =
     ref.table === "work_order" && !held.guest
       ? (
-          await db.query<{ request_id: string; place: string }>(
-            `SELECT r.id AS request_id, coalesce(a.name, l.name) AS place
+          await db.query<{
+            request_id: string;
+            place: string;
+            sent_at: string;
+          }>(
+            `SELECT r.id AS request_id, coalesce(a.name, l.name) AS place,
+              to_char(r.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS sent_at
        FROM request r JOIN location l ON l.id = r.location_id
        LEFT JOIN asset a ON a.id = r.asset_id WHERE r.work_order_id = $1 AND r.deleted_at IS NULL`,
             [ref.id],

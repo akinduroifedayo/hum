@@ -38,11 +38,13 @@ Hum is an open-source CMMS (maintenance management) for plant maintenance teams,
 - Expo dependencies follow SDK 58. Move them only as a deliberate SDK upgrade, never one package at a time (`README.md`, "On your own phone, with a development build").
 - Ask before adding a runtime dependency to an app. Approved with limits: `sharp` in `apps/server` for asset-picture renditions only (#349); `pdfjs-dist` in `apps/web`, loaded lazily, only for a safety procedure's approval view, at the phone's version (#173). Any other use needs its own approval.
 - A screen follows its merged `DESIGN.md` section. A new screen, pattern or look that `DESIGN.md` doesn't settle needs Ife's approval before it's built.
+- Exception (Ife, 2026-12-10): a fix that only makes an existing screen fit or stay readable, with no new look, is the design lead's call, listed for Ife afterwards.
 - An exception to a lint or test goes on the offending line with a reason, an expiry date and Ife's approval.
-- What blocks a PR during M2 (Ife, 2026-12-09): it breaks an acceptance check; it's a functional bug, crash, data loss or regression; it fails accessibility; it breaks a rule Ife locked; on a `DESIGN.md` PR, it contradicts `DESIGN.md` on main or can't be built as written; it blocks the M2 final design review or work check. Everything else is a note, filed in milestone "After M2", never M2.
+- What blocks a PR or joins M2 (Ife, 2026-12-10): it breaks an acceptance check; it's a functional bug, crash, data loss or regression; it fails accessibility. Look-and-feel findings go to milestone "After M2" for the #505 Pass 2 rollout. During M2 a ticket closes when its code is merged with an independent PASS and it passes a web check; iPhone and Android are checked once, in #179.
+- Scripts, test data, fixtures and docs that never ship to users get one independent review round; it fails only if the tool could give a wrong answer about the product (Ife, 2026-12-10).
 
 ## Merge authority
 
 Merge authority: the builder may merge PRs to `main` after an independent PASS (Ife, 2026-12-02).
 
-While GitHub Actions is off, whoever merges runs `pnpm check` on the PR head before merging and on `main` right after; if `main` is red, fix it before the next merge. Remove this line once CI runs again (Ife, 2026-12-09).
+While GitHub Actions is off, run `pnpm check` on each PR head before merging. PRs that passed review may merge as a batch, followed by one `pnpm check` on `main`; if `main` is red, find the PR that broke it and fix `main` before the next merge. Remove this line once CI runs again (Ife, 2026-12-09; batching Ife, 2026-12-10).

@@ -116,6 +116,8 @@ export type CommentPhoto = Pick<
 export interface CarriedFrom {
   request_id: string;
   place: string;
+  /** When the request was sent, for the label's link name (#764). */
+  sent_at: string;
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

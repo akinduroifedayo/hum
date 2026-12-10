@@ -111,6 +111,7 @@ export function usePhoneComments(ref: CommentRecordRef | null) {
             {
               request_id: request.id,
               place: typeof place === "string" ? place : "",
+              sent_at: request.created_at,
             },
           ];
         })

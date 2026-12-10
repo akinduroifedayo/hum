@@ -108,6 +108,13 @@ const glyphs = {
   "arrow-left": { strokeWidth: 2, shapes: [{ d: "M19 12H5M11 6l-6 6 6 6" }] },
   check: { strokeWidth: 2.4, shapes: [{ d: "M5 12.5l4.5 4.5L19 7.5" }] },
   close: { shapes: [{ d: "M6 6l12 12M18 6L6 18" }] },
+  link: {
+    shapes: [
+      {
+        d: "M10 13.9l4-4M6.2 12.3l-2.3 2.3a3.9 3.9 0 0 0 5.5 5.5l4-4M17.8 11.7l2.3-2.3a3.9 3.9 0 0 0-5.5-5.5l-4 4",
+      },
+    ],
+  },
   pin: {
     shapes: [
       { d: "M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z" },
