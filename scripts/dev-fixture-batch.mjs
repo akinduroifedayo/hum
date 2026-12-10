@@ -25,6 +25,7 @@
  */
 
 import fs from "node:fs";
+import { fileURLToPath } from "node:url";
 import pg from "pg";
 
 const { createRecord, updateRecord, withActor } = await import(
@@ -391,5 +392,9 @@ export async function runStep(step) {
   }
 }
 
-if (import.meta.url === `file://${process.argv[1]}`)
+// Run as a command (not imported), from any path, spaces and links included.
+if (
+  process.argv[1] &&
+  fileURLToPath(import.meta.url) === fs.realpathSync(process.argv[1])
+)
   await runStep(process.argv[2] ?? "seed");

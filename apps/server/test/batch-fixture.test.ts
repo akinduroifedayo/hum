@@ -198,9 +198,13 @@ describe("batch device check seeds", () => {
     assert.deepEqual(await get(priya, route), { available: true });
     const res = await fetch(`${url}${route}`, {
       method: "POST",
-      headers: { authorization: `Bearer ${priya}` },
+      headers: {
+        authorization: `Bearer ${priya}`,
+        "content-type": "application/json",
+      },
+      body: "{}",
     });
-    assert.equal(res.status, 200);
+    assert.equal(res.status, 200, await res.clone().text());
     const { proposal } = (await res.json()) as {
       proposal: { rows: unknown[] } | null;
     };
