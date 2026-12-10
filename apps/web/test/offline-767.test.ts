@@ -4,6 +4,8 @@ import { join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { t } from "@hum/i18n/web";
+import { costWaitsOnDetail } from "../src/cost-model.ts";
+import { detailAfter } from "../src/work-orders-model.ts";
 
 // #767: sections inside an open record follow the Offline rule (DESIGN.md
 // Empty, Loading, Error and Offline; Ink on #761). Offline, an in-record
@@ -82,17 +84,43 @@ describe("#767 in-record sections offline", () => {
   });
 
   it("WO Cost: a failed work order read gives Cost a Try again that reads the detail, not a skeleton forever", () => {
+    // Two failures in one clock tick share `tried`; each is still a new
+    // attempt, so Cost goes back to Error + Try again (#775 round 2).
+    const fail = { ok: false as const, error: { error: "unavailable" } };
+    const now = "2026-12-09T18:00:00.000Z";
+    const first = detailAfter(undefined, fail as never, now);
+    const second = detailAfter(first, fail as never, now);
+    const wait = (
+      asked: object | null,
+      attempt: object | null,
+      online = true,
+    ) => costWaitsOnDetail({ key: null, attempt, online, asked });
+    assert.equal(wait(null, first), false, "failed on mount: show Try again");
+    assert.equal(wait(first, first), true, "asked for this one: busy");
+    assert.equal(
+      wait(first, second),
+      false,
+      "same tried, new failure: Try again",
+    );
+    assert.equal(wait(first, null), true, "detail retry in flight or loaded");
+    assert.equal(
+      costWaitsOnDetail({
+        key: "1:0",
+        attempt: second,
+        online: true,
+        asked: first,
+      }),
+      true,
+      "a key reads the cost itself",
+    );
     const cost = read("cost/CostSection.tsx");
-    // No refresh key comes while the detail is failed. Cost fails to its
-    // note until it has asked for this failure's retry, and asks again
-    // when that retry fails too.
     assert.match(
       cost,
-      /const detailStuck =\s*key === null &&\s*detailFailed !== null &&\s*online &&\s*asked !== detailFailed\.tried;/,
+      /const detailStuck = !costWaitsOnDetail\(\{\s*key,\s*attempt: detailFailed\?\.attempt \?\? null,\s*online,\s*asked,\s*\}\);/,
     );
     assert.match(
       cost,
-      /onRetry=\{\(\) => \{\s*if \(key === null && detailFailed\) \{\s*setAsked\(detailFailed\.tried\);\s*detailFailed\.retry\(\);\s*\} else refresh\(\);\s*setState\(\{ kind: "loading" \}\);/,
+      /onRetry=\{\(\) => \{\s*if \(key === null && detailFailed\) \{\s*setAsked\(detailFailed\.attempt\);\s*detailFailed\.retry\(\);\s*\} else refresh\(\);\s*setState\(\{ kind: "loading" \}\);/,
     );
   });
 
@@ -100,7 +128,7 @@ describe("#767 in-record sections offline", () => {
     const page = read("work-orders/WorkOrdersPage.tsx");
     assert.match(
       page,
-      /<CostSection[\s\S]*?detailFailed=\{\s*state\?\.kind === "failed"\s*\? \{\s*tried: state\.tried,\s*retry: \(\) => loadDetail\(order\.id\),?\s*\}\s*: null\s*\}/,
+      /<CostSection[\s\S]*?detailFailed=\{\s*state\?\.kind === "failed"\s*\? \{\s*attempt: state,\s*retry: \(\) => loadDetail\(order\.id\),?\s*\}\s*: null\s*\}/,
     );
     // A second reader on the page would race OpenFailed's and Cost's.
     assert.doesNotMatch(page, /detailFailed && selected !== null\) loadDetail/);
