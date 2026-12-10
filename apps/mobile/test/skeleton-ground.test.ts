@@ -202,6 +202,20 @@ const handDrawn: {
     ground: () => ["canvas"],
   },
   {
+    // Inside the work order documents modal, painted canvas (line 308).
+    file: "documents/WorkOrderDocuments.tsx",
+    name: "Work order documents loading blocks",
+    fill: /styles\.skeleton,\s*\{ backgroundColor: ([^}]+?) \}/,
+    ground: () => ["canvas"],
+  },
+  {
+    // Today's first-sync groups, on the PhoneShell page ground.
+    file: "work-orders/TodayScreen.tsx",
+    name: "Today loading groups",
+    fill: /height,\s*backgroundColor: ([^,]+),\s*borderColor/,
+    ground: androidLightElevated,
+  },
+  {
     // Inbox feed, on the PhoneShell page ground.
     file: "inbox/NotificationFeed.tsx",
     name: "Notification feed skeleton",
@@ -216,11 +230,11 @@ const handDrawn: {
     ground: () => ["canvas", "surface"],
   },
   {
-    // AI drafting lines in the close-out sheet (canvas) or a card (sheet).
+    // AI drafting lines sit in the elevated AI card (CloseOutSheet.tsx:2158).
     file: "work-orders/CloseOutSheet.tsx",
     name: "Close-out AI drafting lines",
     fill: /styles\.aiSkeleton, \{ backgroundColor: ([^}]+?) \}/,
-    ground: () => ["canvas", "surface"],
+    ground: () => ["surfaceElevated"],
   },
   {
     // P6 field skeletons sit in their own box painted colors.surface.
