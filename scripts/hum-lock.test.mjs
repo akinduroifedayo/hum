@@ -14,6 +14,8 @@ const script = path.join(
 const hoursAgo = (hours) => new Date(Date.now() - hours * 3_600_000);
 const mainSha = "c4b0672d52ab06108fa28355d799f6d035332d21";
 const oldSha = "577945103ccbd6ac80cabe8a422c6129dd973e5c";
+const prHead = "9d1e2f30a4b5c6d7e8f90a1b2c3d4e5f60718293";
+const newHead = "e0f1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3";
 
 function freshRoot(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "hum-lock-"));
@@ -28,8 +30,31 @@ function freshRoot(t) {
     const args = process.argv.slice(2);
     const [command] = args;
     const pages = (rows) => console.log(JSON.stringify(args.includes("--slurp") ? [rows] : rows));
+    const dir = process.env.HUM_LOCK_DIR;
+    const marked = (name) => fs.existsSync(path.join(dir, name));
+    // What changes outside during a lookup's second call (seen marks the
+    // first): a marker the other fakes read, or lock-released (another
+    // process frees the merge lock).
+    function secondCallDoes(seen, does) {
+      if (!does) return;
+      if (marked(seen)) {
+        if (does === "lock-released") {
+          fs.rmSync(path.join(dir, "merge"), { recursive: true });
+        } else {
+          fs.writeFileSync(path.join(dir, does), "");
+        }
+      }
+      fs.writeFileSync(path.join(dir, seen), "");
+    }
     switch (path.basename(command)) {
       case "git": {
+        if (args.includes("rev-parse")) {
+          // Only the script's own checkout counts.
+          if (args[args.indexOf("-C") + 1] !== process.env.TEST_SCRIPT_DIR) process.exit(128);
+          console.log(marked("checkout-moved") ? "${oldSha}" : process.env.TEST_CHECKOUT_SHA ?? "${mainSha}");
+          break;
+        }
+        if (process.env.TEST_MAIN_DOWN === "1") process.exit(1);
         const moved = path.join(process.env.HUM_LOCK_DIR, "main-moved");
         const sha = fs.existsSync(moved) ? "${oldSha}" : "${mainSha}";
         if (process.env.TEST_MAIN_MOVES === "1") {
@@ -40,13 +65,28 @@ function freshRoot(t) {
       }
       case "gh":
         if (process.env.TEST_GH_DOWN === "1") process.exit(1);
-        if (args.some((arg) => arg.includes("/commits/"))) {
+        const endpoint = args.find((arg) => arg.startsWith("repos/"));
+        const pull = endpoint.match(/\\/pulls\\/(\\d+)$/);
+        if (endpoint.includes("/commits/")) {
           pages([{
             number: 585,
             base: { ref: "main" },
             merged_at: "2026-12-09T01:54:25Z",
             merge_commit_sha: process.env.TEST_MERGE_SHA ?? "${mainSha}",
           }]);
+        } else if (pull) {
+          console.log(JSON.stringify({
+            number: Number(pull[1]),
+            state: marked("pr-closed") ? "closed" : "open",
+            base: { ref: "main" },
+            head: { sha: marked("pr-head-moved") ? "${newHead}" : "${prHead}" },
+          }));
+          secondCallDoes("pr-read", process.env.TEST_PR_READ_DOES);
+        } else if (!endpoint.includes("/issues/585/")) {
+          pages(JSON.parse(process.env.TEST_PR_COMMENTS ?? "null") ?? [
+            { body: "**Gate PASS** · \`${prHead}\` · full: ran it. Exit 0." },
+            { body: "PASS · ${prHead.slice(0, 7)} · claude-opus-5-5" },
+          ]);
         } else {
           const receipt = process.env.TEST_RECEIPT ?? "${mainSha}";
           pages(receipt ? [{
@@ -56,13 +96,11 @@ function freshRoot(t) {
         }
         break;
       case "slot":
-        if (process.env.TEST_MAIN_MOVES_IN_SLOT_CHECK === "1") {
-          const checked = path.join(process.env.HUM_LOCK_DIR, "slots-checked");
-          if (fs.existsSync(checked)) {
-            fs.writeFileSync(path.join(process.env.HUM_LOCK_DIR, "main-moved"), "");
-          }
-          fs.writeFileSync(checked, "");
-        }
+        secondCallDoes(
+          "slots-checked",
+          process.env.TEST_SLOT_CHECK_DOES ??
+            (process.env.TEST_MAIN_MOVES_IN_SLOT_CHECK === "1" ? "main-moved" : null),
+        );
         console.log("load 10 (limit 0) · free memory 43% (minimum 25%)");
         console.log(process.env.TEST_SLOTS ?? "no slots held");
         // The real status command exits 1 whenever a slot is held.
@@ -91,6 +129,7 @@ function run(root, args, overrides) {
         HUM_LOCK_DIR: root,
         HUM_LOCK_POLL_MS: "50",
         HUM_SLOT_COMMAND: path.join(bin, "slot"),
+        TEST_SCRIPT_DIR: path.dirname(script),
         ...overrides,
       },
     });
@@ -390,6 +429,258 @@ test("a holder cannot refresh the merge lock if main becomes ungated", async (t)
   assert.deepEqual(readHolder(root), original);
 });
 
+// main went red: the PR that fixes it can't wait for a PASS receipt (#755).
+const red = {
+  TEST_RECEIPT_BODY: `**Post-merge main gate FAILED** · \`${mainSha}\` · see the gate log.`,
+};
+const fixRed = (pr, failed = mainSha) => [
+  "acquire",
+  "merge",
+  `builder-${pr}`,
+  "--fix-red",
+  failed,
+  "--pr",
+  String(pr),
+];
+const prComments = (...bodies) =>
+  JSON.stringify(bodies.map((body) => ({ body })));
+const gatePass = (sha) => `**Gate PASS** · \`${sha}\` · full: ran it. Exit 0.`;
+
+test("a fix-for-red merge is allowed on a FAIL receipt and recorded", async (t) => {
+  const root = freshRoot(t);
+  const got = await run(root, fixRed(790), red);
+  assert.equal(got.code, 0, got.stdout);
+  assert.match(
+    got.stdout,
+    /merge: acquired by builder-790 \(fix-for-red of c4b0672, PR #790 at 9d1e2f3\)/,
+  );
+  const authorized = { failedSha: mainSha, pr: 790, head: prHead };
+  assert.deepEqual(readHolder(root).fixRed, authorized);
+  const status = await run(root, ["status"]);
+  assert.match(
+    status.stdout,
+    /merge: held by builder-790.*fix-for-red of c4b0672, PR #790 at 9d1e2f3/,
+  );
+  const json = JSON.parse((await run(root, ["status", "--json"])).stdout);
+  assert.deepEqual(json[0].fixRed, authorized);
+
+  // The plain FAIL shape, without bold or backticks, counts too.
+  await run(root, ["release", "merge", "builder-790"]);
+  const plain = await run(root, fixRed(790), {
+    TEST_RECEIPT_BODY: `Post-merge main gate FAIL ${mainSha}`,
+  });
+  assert.equal(plain.code, 0, plain.stdout);
+});
+
+test("fix-for-red is refused without a FAIL receipt or on a stale SHA", async (t) => {
+  const root = freshRoot(t);
+  for (const [args, overrides, why] of [
+    [fixRed(790), {}, "PASS receipt only"],
+    [fixRed(790), { TEST_RECEIPT: "" }, "no receipt"],
+    [fixRed(790), { ...red, TEST_MERGE_SHA: oldSha }, "FAIL on another PR"],
+    [fixRed(790, oldSha), red, "failed SHA is not origin/main"],
+    [
+      fixRed(790),
+      { TEST_RECEIPT_BODY: `**Post-merge main gate FAILED** · \`${oldSha}\`` },
+      "FAIL names another SHA",
+    ],
+  ]) {
+    const result = await run(root, args, overrides);
+    assert.equal(result.code, 1, `${why}: ${result.stdout}`);
+    assert.match(result.stdout, /merge lock refused/, why);
+    assert.equal(fs.existsSync(path.join(root, "merge")), false, why);
+  }
+});
+
+test("fix-for-red is refused without a PR gate PASS on the PR's head", async (t) => {
+  const root = freshRoot(t);
+  const verifierPass = `PASS · ${prHead.slice(0, 7)} · claude-opus-5-5`;
+  for (const [comments, why] of [
+    [prComments(verifierPass), "no gate PASS"],
+    [prComments(gatePass(oldSha), verifierPass), "gate PASS on an older head"],
+    [
+      prComments(
+        `**Gate FAIL** · \`${prHead}\` · full: pnpm test`,
+        verifierPass,
+      ),
+      "gate FAIL",
+    ],
+    [
+      prComments(
+        gatePass(prHead),
+        `**Gate FAIL** · \`${prHead}\` · full: pnpm test`,
+        verifierPass,
+      ),
+      "latest gate verdict at the head is FAIL",
+    ],
+  ]) {
+    const result = await run(root, fixRed(790), {
+      ...red,
+      TEST_PR_COMMENTS: comments,
+    });
+    assert.equal(result.code, 1, `${why}: ${result.stdout}`);
+    assert.match(result.stdout, /Gate PASS/, why);
+    assert.equal(fs.existsSync(path.join(root, "merge")), false, why);
+  }
+  // A FAIL then a PASS at the head: the latest gate verdict is PASS.
+  const rerun = await run(root, fixRed(790), {
+    ...red,
+    TEST_PR_COMMENTS: prComments(
+      `**Gate FAIL** · \`${prHead}\` · full: pnpm test`,
+      gatePass(prHead),
+      verifierPass,
+    ),
+  });
+  assert.equal(rerun.code, 0, rerun.stdout);
+  await run(root, ["release", "merge", "builder-790"]);
+  fs.writeFileSync(path.join(root, "pr-closed"), "");
+  const closed = await run(root, fixRed(790), red);
+  assert.equal(closed.code, 1, closed.stdout);
+  assert.match(closed.stdout, /PR #790 is not open against main/);
+  assert.equal(fs.existsSync(path.join(root, "merge")), false);
+});
+
+test("fix-for-red is refused without an independent PASS on the PR's head", async (t) => {
+  const root = freshRoot(t);
+  const gate = gatePass(prHead);
+  for (const [comments, why] of [
+    [prComments(gate), "no verdict"],
+    [prComments(gate, `PASS · ${oldSha.slice(0, 7)}`), "PASS on an older head"],
+    [prComments(gate, `FAIL · ${prHead.slice(0, 7)}`), "FAIL at the head"],
+    [
+      prComments(
+        gate,
+        `PASS · ${prHead.slice(0, 7)}`,
+        `FAIL · ${prHead.slice(0, 7)} · found a regression`,
+      ),
+      "latest verdict at the head is FAIL",
+    ],
+  ]) {
+    const result = await run(root, fixRed(790), {
+      ...red,
+      TEST_PR_COMMENTS: comments,
+    });
+    assert.equal(result.code, 1, `${why}: ${result.stdout}`);
+    assert.match(result.stdout, /independent PASS/, why);
+    assert.equal(fs.existsSync(path.join(root, "merge")), false, why);
+  }
+});
+
+test("a second fix-for-red of one SHA is busy, then refused once main moves", async (t) => {
+  const root = freshRoot(t);
+  assert.equal((await run(root, fixRed(790), red)).code, 0);
+  const busy = await run(root, fixRed(791), red);
+  assert.equal(busy.code, 1, busy.stdout);
+  assert.match(busy.stdout, /held by builder-790.*fix-for-red of c4b0672/);
+
+  // #790 merged: main moved on (the fake answers oldSha) and the checkout too.
+  fs.writeFileSync(path.join(root, "main-moved"), "");
+  const merged = { ...red, TEST_CHECKOUT_SHA: oldSha };
+  assert.equal((await run(root, ["release", "merge", "builder-790"])).code, 0);
+  for (const pr of [790, 791]) {
+    const again = await run(root, fixRed(pr), merged);
+    assert.equal(again.code, 1, `#${pr}: ${again.stdout}`);
+    assert.match(
+      again.stdout,
+      new RegExp(`--fix-red ${mainSha} is not origin/main ${oldSha}`),
+    );
+    assert.equal(fs.existsSync(path.join(root, "merge")), false);
+  }
+});
+
+test("after a release with no merge another PR may fix the same red main", async (t) => {
+  const root = freshRoot(t);
+  assert.equal((await run(root, fixRed(790), red)).code, 0);
+  // Release reads nothing remote, so a failed lookup can't hold the SHA.
+  const released = await run(root, ["release", "merge", "builder-790"], {
+    TEST_MAIN_DOWN: "1",
+    TEST_GH_DOWN: "1",
+  });
+  assert.equal(released.code, 0, released.stdout);
+  const other = await run(root, fixRed(791), red);
+  assert.equal(other.code, 0, other.stdout);
+  assert.equal(readHolder(root).fixRed.pr, 791);
+});
+
+test("a fix-for-red refresh refused because the lock changed leaves it to others", async (t) => {
+  const root = freshRoot(t);
+  assert.equal((await run(root, ["acquire", "merge", "lane"])).code, 0);
+  const refresh = await run(
+    root,
+    ["acquire", "merge", "lane", "--fix-red", mainSha, "--pr", "101"],
+    { ...red, TEST_SLOT_CHECK_DOES: "lock-released" },
+  );
+  assert.equal(refresh.code, 1, refresh.stdout);
+  assert.match(refresh.stdout, /lock changed during verification/);
+  assert.equal(fs.existsSync(path.join(root, "merge")), false);
+
+  const other = await run(root, fixRed(102), red);
+  assert.equal(other.code, 0, other.stdout);
+  assert.equal(readHolder(root).fixRed.pr, 102);
+});
+
+test("a change during the final slot check or PR read refuses fix-for-red", async (t) => {
+  const final = { slots: "TEST_SLOT_CHECK_DOES", pr: "TEST_PR_READ_DOES" };
+  const mainChanged = /origin\/main changed during verification/;
+  const staleCheckout = /git checkout -q --detach origin\/main/;
+  for (const [during, does, pattern] of [
+    ["slots", "pr-head-moved", /PR #790's head changed during verification/],
+    ["slots", "pr-closed", /PR #790 is not open against main/],
+    ["slots", "main-moved", mainChanged],
+    ["slots", "checkout-moved", staleCheckout],
+    ["pr", "main-moved", mainChanged],
+    ["pr", "checkout-moved", staleCheckout],
+  ]) {
+    const root = freshRoot(t);
+    const why = `${does} during the final ${during} read`;
+    const result = await run(root, fixRed(790), {
+      ...red,
+      [final[during]]: does,
+    });
+    assert.equal(result.code, 1, `${why}: ${result.stdout}`);
+    assert.match(result.stdout, pattern, why);
+    assert.equal(fs.existsSync(path.join(root, "merge")), false, why);
+  }
+});
+
+test("a checkout change during the final slot check refuses a normal merge too", async (t) => {
+  const root = freshRoot(t);
+  const result = await run(root, ["acquire", "merge", "A"], {
+    TEST_SLOT_CHECK_DOES: "checkout-moved",
+  });
+  assert.equal(result.code, 1, result.stdout);
+  assert.match(result.stdout, /git checkout -q --detach origin\/main/);
+  assert.equal(fs.existsSync(path.join(root, "merge")), false);
+});
+
+test("the merge lock refuses a checkout that isn't current origin/main", async (t) => {
+  const root = freshRoot(t);
+  const stale = { TEST_CHECKOUT_SHA: oldSha };
+  for (const args of [
+    ["acquire", "merge", "A"],
+    ["acquire", "merge", "A", "--main-gated", mainSha],
+    ["wait", "merge", "A", "--timeout-min", "0"],
+    fixRed(790),
+  ]) {
+    const result = await run(root, args, { ...red, ...stale });
+    assert.equal(result.code, 1, `${args.join(" ")}: ${result.stdout}`);
+    assert.match(result.stdout, /git checkout -q --detach origin\/main/);
+    assert.equal(fs.existsSync(path.join(root, "merge")), false);
+  }
+
+  // A trap's release and the device lock work from any checkout.
+  assert.equal((await run(root, ["acquire", "merge", "A"])).code, 0);
+  assert.equal((await run(root, ["release", "merge", "A"], stale)).code, 0);
+  const device = await run(
+    root,
+    ["acquire", "device", "D", "--pid", String(process.pid)],
+    stale,
+  );
+  assert.equal(device.code, 0, device.stdout);
+  assert.equal((await run(root, ["release", "device", "D"], stale)).code, 0);
+  assert.match((await run(root, ["status"], stale)).stdout, /merge: free/);
+});
+
 test("bad arguments print usage and exit 2", async (t) => {
   const root = freshRoot(t);
   for (const args of [
@@ -399,6 +690,16 @@ test("bad arguments print usage and exit 2", async (t) => {
     ["acquire", "merge", ""],
     ["acquire", "merge", "A", "--pid", "x"],
     ["wait", "merge", "A", "--timeout-min"],
+    ["acquire", "merge", "A", "--fix-red", mainSha],
+    ["acquire", "merge", "A", "--pr", "790"],
+    ["acquire", "merge", "A", "--fix-red", mainSha.slice(0, 7), "--pr", "790"],
+    ["acquire", "merge", "A", "--fix-red", mainSha, "--pr", "x"],
+    ["acquire", "merge", "A", "--fix-red", mainSha, "--pr", "0"],
+    [...fixRed(790), "--main-gated", mainSha],
+    ["acquire", "device", "A", "--fix-red", mainSha, "--pr", "790"],
+    ["release", "merge", "A", "--fix-red", mainSha, "--pr", "790"],
+    ["status", "--fix-red", mainSha, "--pr", "790"],
+    ["acquire", "merge", "A", "--fix-red"],
   ]) {
     const result = await run(root, args);
     assert.equal(result.code, 2, args.join(" "));

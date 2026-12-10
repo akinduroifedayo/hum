@@ -354,12 +354,15 @@ async function deliver(
   }
   // A reminder neither joins another row nor takes others in: it keeps its
   // own push and email, and leaves alone when the order is done.
+  // The join window is fixed from the event that pushed (rule 6), not the
+  // latest one, so a steady stream of changes still pushes every 2 minutes.
   const group = await client.query<{ id: string }>(
     `SELECT id FROM notification
      WHERE person_id = $1 AND record_table = $2 AND record_id = $3
        AND $6::text <> 'work_due' AND kind <> 'work_due'
-       AND last_event_at BETWEEN $4::timestamptz - ($5 * interval '1 millisecond')
-                             AND $4::timestamptz + ($5 * interval '1 millisecond')
+       AND coalesce(pushed_at, first_event_at)
+           BETWEEN $4::timestamptz - ($5 * interval '1 millisecond')
+               AND $4::timestamptz + ($5 * interval '1 millisecond')
      ORDER BY last_event_at DESC, id DESC LIMIT 1`,
     [
       personId,
@@ -376,6 +379,9 @@ async function deliver(
       `UPDATE notification
        SET update_count = update_count + 1,
            kind = CASE WHEN $2::timestamptz >= last_event_at THEN $3 ELSE kind END,
+           -- A row made before pushed_at pins its push here, from the
+           -- first_event_at it had before this event could move it.
+           pushed_at = coalesce(pushed_at, first_event_at),
            first_event_at = least(first_event_at, $2::timestamptz),
            last_event_at = greatest(last_event_at, $2::timestamptz),
            read_at = NULL
@@ -391,8 +397,8 @@ async function deliver(
   }
   const made = await client.query<{ id: string }>(
     `INSERT INTO notification (organisation_id, person_id, site_id, kind, record_table,
-                               record_id, first_event_at, last_event_at)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $7) RETURNING id`,
+                               record_id, first_event_at, last_event_at, pushed_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $7, $7) RETURNING id`,
     [
       event.organisation_id,
       personId,

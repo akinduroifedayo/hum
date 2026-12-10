@@ -72,10 +72,11 @@ describe("Error: every listed site shows its load error through LoadFailed (#726
 
   it("RequestLinks: links and QR codes, with the offline note when saved", () => {
     const page = read("requests/RequestLinksPage.tsx");
-    assert.equal(loadFailedBlocks(page).length, 1);
+    // QR codes are all there is under their page title: the whole view (#767).
+    assert.equal(loadFailedBlocks(page).length, 2);
     assert.match(
       page,
-      /<SectionLoadFailed\s+title=\{words\.codesFailedTitle\}\s+body=\{statesCopy\.serverBody\}\s+offlineBody=\{words\.codesOfflineBody\}\s+offline=\{!online\}/,
+      /<LoadFailed\s+title=\{words\.codesFailedTitle\}\s+body=\{online \? statesCopy\.serverBody : words\.codesOfflineBody\}\s+offline=\{!online\}/,
     );
     assert.match(page, /<OfflineNote\s+body=\{words\.offlineBody\}/);
     // Offline with nothing loaded says Connect to Hum, not the saved-copy note.

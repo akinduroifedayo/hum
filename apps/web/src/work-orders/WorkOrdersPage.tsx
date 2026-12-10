@@ -1491,6 +1491,16 @@ export function WorkOrdersPage({
                       : undefined
                   }
                   onReceiptSaved={() => loadDetail(order.id)}
+                  // Shown from its row, a work order whose read failed has
+                  // no cost key. Cost owns reading it again (#767).
+                  detailFailed={
+                    state?.kind === "failed"
+                      ? {
+                          attempt: state,
+                          retry: () => loadDetail(order.id),
+                        }
+                      : null
+                  }
                 />
               }
               subTypes={subTypes}

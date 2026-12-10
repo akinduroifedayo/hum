@@ -224,7 +224,8 @@ async function setUp(t: { after: (fn: () => unknown) => void }) {
   const later = () =>
     h.pool.query(
       `UPDATE notification SET first_event_at = first_event_at - interval '10 minutes',
-                               last_event_at = last_event_at - interval '10 minutes'`,
+                               last_event_at = last_event_at - interval '10 minutes',
+                               pushed_at = pushed_at - interval '10 minutes'`,
     );
   const queued = async () =>
     (

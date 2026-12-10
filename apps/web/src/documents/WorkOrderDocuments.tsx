@@ -5,7 +5,14 @@ import {
   type InstructionRow,
   type VersionRef,
 } from "@hum/session";
-import { useCallback, useEffect, useId, useReducer, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useReducer,
+  useRef,
+  useState,
+} from "react";
 import { Modal } from "../asset-types/TypeDialogs.tsx";
 import type { DocumentsApi } from "../documents-api.ts";
 import { words } from "../documents-copy.ts";
@@ -13,10 +20,13 @@ import {
   documentIconOf,
   type ListEvent,
   type ListState,
+  latestRead,
   nextListState,
   shownList,
 } from "../documents-model.ts";
 import { Icon } from "../shell/Icon.tsx";
+import { SectionLoadFailed } from "../shell/States.tsx";
+import { statesCopy } from "../states-copy.ts";
 import {
   approvalOf,
   instructionRowView,
@@ -77,13 +87,13 @@ export function WorkOrderDocuments({
   const [confirm, setConfirm] = useState<Confirm | null>(null);
   const [refused, setRefused] = useState<Record<string, string>>({});
 
-  const refresh = useCallback(async () => {
-    dispatch({ kind: "refresh" });
-    const result = await api.forWorkOrder(workOrderId);
-    dispatch(
-      result.ok ? { kind: "loaded", value: result.value } : { kind: "failed" },
-    );
-  }, [api, workOrderId]);
+  const read = useRef(latestRead(online));
+  useEffect(() => read.current.online(online), [online]);
+
+  const refresh = useCallback(
+    () => read.current.refresh(() => api.forWorkOrder(workOrderId), dispatch),
+    [api, workOrderId],
+  );
 
   useEffect(() => {
     void refresh();
@@ -102,6 +112,7 @@ export function WorkOrderDocuments({
     });
     if (result.ok) {
       setConfirm(null);
+      read.current.supersede();
       dispatch({ kind: "loaded", value: result.value });
       notify(words.usedToast(code, c.to.number), true);
       return;
@@ -121,6 +132,7 @@ export function WorkOrderDocuments({
       void refresh();
       return result.error;
     }
+    read.current.supersede();
     dispatch({ kind: "loaded", value: result.value });
     notify(words.approvedToast(number), true);
     setOpen(null);
@@ -151,8 +163,17 @@ export function WorkOrderDocuments({
         </div>
       ) : null}
       {state.kind === "loading" ? <SkeletonRows /> : null}
-      {state.kind === "failed" ? (
-        <ListError kept={list !== null} onRetry={() => void refresh()} />
+      {state.kind === "failed" && list === null ? (
+        <SectionLoadFailed
+          title={words.loadFailedTitle}
+          body={statesCopy.serverBody}
+          offlineBody={words.loadOfflineBody}
+          offline={!online}
+          onRetry={() => void refresh()}
+        />
+      ) : null}
+      {state.kind === "failed" && list !== null ? (
+        <ListError kept onRetry={() => void refresh()} />
       ) : null}
       {list ? (
         <>
