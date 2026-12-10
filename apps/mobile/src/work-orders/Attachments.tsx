@@ -649,9 +649,9 @@ type PlayerStatus = {
  * the 44pt play button, its waveform and mono time, and its state pill. A
  * person who may not play sees no button and no waveform; its peaks are
  * never asked for. At large text sizes the waveform takes the full width
- * under the row, and a state pill that no longer fits on the first line
- * goes on its own line under the waveform, left-aligned with the track,
- * never cut off (#802).
+ * under the row, and the label and state pill go under the waveform,
+ * left-aligned with the track: the pill beside the label when both fit,
+ * else under it, never cut off (#802).
  */
 function RecordingRow({
   row,
@@ -822,7 +822,7 @@ function RecordingRow({
             <MissingLines row={row} />
           </View>
         )}
-        {banded ? null : <View style={styles.pillBeside}>{pill}</View>}
+        {banded ? null : pill}
       </View>
       {banded ? (
         <>
@@ -1061,7 +1061,6 @@ const styles = StyleSheet.create({
   waveLine: { flexDirection: "row", alignItems: "center", gap: spacing.md },
   waveFull: { paddingHorizontal: spacing.md },
   timeBeside: { flexShrink: 0 },
-  pillBeside: { flexShrink: 0 },
   // Under the waveform, at the track's left edge: the label, then the
   // pill beside it or, when both don't fit, on the line under it (#802).
   meta: {
