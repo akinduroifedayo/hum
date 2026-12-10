@@ -42,7 +42,7 @@ Prerequisites: Node 22.18+, pnpm matching `packageManager` in `package.json`, Po
 
 ## 1. Launch
 
-Every bot shares this Mac ([machine load limits](</Users/ifedayoakinduro/OpenBot/Shared/Agent Operations/MACHINE-LOAD.md>)). The launcher runs an install and a dev server, so run it as medium work: put `SLOT_WHAT="verify-hum <PR> launch" /Users/ifedayoakinduro/OpenBot/Shared/tools/slot run medium --` in front of the `node` command below. Headless captures are medium too. Every iPhone or Pixel session is heavy (below).
+Every bot shares this Mac ([machine load limits](</Users/ifedayoakinduro/OpenBot/Shared/Agent Operations/MACHINE-LOAD.md>)). The launcher runs an install and a dev server, so run it as medium work: put `SLOT_WHAT="verify-hum <PR> launch" /Users/ifedayoakinduro/OpenBot/Shared/tools/slot run medium --` in front of the `node` command below. Headless captures are medium too. Every iPhone or Pixel session is heavy work that also holds the device slot (below).
 
 Pick three ports nobody else uses and an evidence directory that doesn't exist yet, outside the checkout:
 
@@ -79,10 +79,10 @@ One surface at a time, and one phone at a time. Act through what a person sees: 
 Phones are shared across every task on this Mac, and each phone session is heavy work. Run the whole session (create, boot, drive and clean up one phone) as one script inside one heavy slot:
 
 ```sh
-SLOT_WHAT="verify-hum <PR> iPhone" /Users/ifedayoakinduro/OpenBot/Shared/tools/slot run heavy -- <script>   # or Pixel
+SLOT_WHAT="verify-hum <PR> iPhone" /Users/ifedayoakinduro/OpenBot/Shared/tools/slot run heavy --device -- <script>   # or Pixel
 ```
 
-The slot waits its turn and holds it until the script ends, cleanup included. To drive step by step, the script can boot the device, wait until a stop file appears, then clean up. The iPhone Simulator and the Pixel emulator never run together: finish and shut down one before the other's session starts.
+The slot waits its turn and holds it until the script ends, cleanup included. To drive step by step, the script can boot the device, wait until a stop file appears, then clean up. The iPhone Simulator and the Pixel emulator never run together: `--device` holds the one machine-wide device slot, so a second phone session waits until the first ends.
 
 **Shared example.** Follow [Assets](features/assets.md) for the same seeded asset on web, iPhone and Pixel. Use the record IDs and codes Hum actually returns.
 

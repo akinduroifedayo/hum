@@ -41,6 +41,13 @@ Hum is an open-source CMMS (maintenance management) for plant maintenance teams,
 - An exception to a lint or test goes on the offending line with a reason, an expiry date and Ife's approval.
 - What blocks a PR during M2 (Ife, 2026-12-09): it breaks an acceptance check; it's a functional bug, crash, data loss or regression; it fails accessibility; it breaks a rule Ife locked; on a `DESIGN.md` PR, it contradicts `DESIGN.md` on main or can't be built as written; it blocks the M2 final design review or work check. Everything else is a note, filed in milestone "After M2", never M2.
 
+## Phones, milestones and releases
+
+- Logic-only PRs get no phone pass. Phone-facing tickets merge on `pnpm check` plus an independent verifier. One batched iPhone Simulator verify-hum session covers every 3–4 merged phone-facing tickets (or what is left before the milestone check), started by the product lead or the builder; failures land as fix-forward PRs. Pixel runs once per milestone (Ife, 2026-12-06).
+- At each milestone end, before the milestone check: run pstack `maintain-verification-skill`, and `maintain-formal-verification-skill` for covered code that changed without a re-check; run the full verify-hum pass on web, iPhone and Pixel as a swarm; the design lead runs one full design review of the milestone's screens on web, iPhone and Pixel, light and dark, against `DESIGN.md`, with fixes landing as follow-up PRs before the milestone closes; then the QA lead runs the milestone check against the spec's acceptance criteria.
+- The QA lead runs release checks (physical phones, spoken screen readers, store builds) when the product lead calls them (Ife, 2026-12-07).
+- A PR that changes screens names, in its description, the `DESIGN.md` sections it follows and the `main` commit it read them at: `Design: DESIGN.md <section> @ <sha>`. Before a verdict, the verifier runs `git diff <sha>..origin/main -- DESIGN.md`; if a named section changed, the PR is brought up to date before merge (Ife, 2026-12-08).
+
 ## Merge authority
 
 Merge authority: the builder may merge PRs to `main` after an independent PASS (Ife, 2026-12-02).
