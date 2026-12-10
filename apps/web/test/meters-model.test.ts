@@ -487,19 +487,66 @@ it("a flagged bar starts at a reading the forecast measured, never at a reset, a
   );
 });
 
-it("a stored flag names its check without numbers until its basis is stored (#840, #842)", () => {
+it("a stored flag names the multiple it was checked against, not today's (#842)", () => {
+  const checked: Reading = {
+    ...reading,
+    flag: "high_use",
+    flag_multiple: 3,
+    flag_rate: 401,
+  };
+  const edited = { ...meter, flag_multiple: 5 };
   assert.equal(
-    storedFlagText("high_use", meter),
+    storedFlagText(checked, edited),
     "More than 3 × the usual use per day",
   );
+  assert.match(flagSentence(checked, edited), /3 ×/);
+  // A flag raised before its basis was stored reads the meter's multiple.
   assert.equal(
-    storedFlagText("lower", meter),
+    storedFlagText({ ...checked, flag_multiple: null }, edited),
+    "More than 5 × the usual use per day",
+  );
+  assert.equal(
+    storedFlagText(reading, meter),
     "Lower than the last confirmed reading",
   );
   assert.equal(
     flagSentence(reading, meter),
     "is lower than the last confirmed reading",
   );
+});
+
+it("a flagged bar shows the rate its flag was checked at, through a later confirmation (#842)", () => {
+  // The #840 server fixture: 0 on day 0, 100 on day 1, 501 on day 2 flagged
+  // at 401 a day, then 400 on day 1.5 confirmed.
+  const day = (n: number) =>
+    new Date(Date.parse("2026-12-01T12:00:00.000Z") + n * 86_400_000)
+      .toISOString();
+  const spike: Reading = {
+    ...reading,
+    id: "spike",
+    value: 501,
+    recorded_at: day(2),
+    flag: "high_use",
+    flag_multiple: 3,
+    flag_rate: 401,
+  };
+  const history = (confirmed: Point[]): MeterHistory => ({
+    meter,
+    pm_plans: [],
+    decisions: [],
+    last_confirmed: null,
+    confirmed,
+    readings: [spike],
+  });
+  const a = { id: "a", value: 0, at: day(0), adjustment: 0 };
+  const b = { id: "b", value: 100, at: day(1), adjustment: 0 };
+  const between = { id: "c", value: 400, at: day(1.5), adjustment: 0 };
+  const rate = (h: MeterHistory) =>
+    usageBars(h, Date.parse(day(3)), "America/Chicago").find(
+      (bar) => bar.id === "spike",
+    )?.rate;
+  assert.equal(rate(history([a, b])), 401);
+  assert.equal(rate(history([a, b, between])), 401);
 });
 
 it("at the same time, only a point the server confirmed before it judged the flag can hide a hatched bar (#840)", () => {

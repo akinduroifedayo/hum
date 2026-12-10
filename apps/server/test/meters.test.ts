@@ -311,15 +311,25 @@ it("gives no forecast and skips the multiple while confirmed readings span less 
   assert.equal((await row()).no_forecast, null);
 });
 
-it("sends no replayed basis for a stored flag: its copy names the check without numbers (#840, #842)", async () => {
+it("keeps the multiple and rate a flag was checked against through later edits (#842)", async () => {
   const m = await add("counter");
   await take(m, 0, 0);
   await take(m, 100, 1);
   const spike = await take(m, 501, 2);
+  await api("Admin", "PATCH", path(m), { flag_multiple: 5 });
+  const between = await take(m, 400, 1.5);
+  await decide(m, { kind: "confirm", reading_id: between });
   const h = await api("Viewer", "GET", path(m));
   const flagged = h.readings.find((r: { id: string }) => r.id === spike);
-  assert.equal(flagged.flag, "high_use");
-  assert.equal("flag_basis" in flagged, false);
+  assert.deepEqual(
+    [flagged.flag, flagged.flag_multiple, flagged.flag_rate],
+    ["high_use", 3, 401],
+  );
+  const confirmed = h.readings.find((r: { id: string }) => r.id === between);
+  assert.deepEqual(
+    [confirmed.flag, confirmed.flag_multiple, confirmed.flag_rate],
+    ["high_use", 5, 600],
+  );
 });
 
 it("never lets a rollover make the one-day span, and carries it across readings a day apart (#840)", async () => {
