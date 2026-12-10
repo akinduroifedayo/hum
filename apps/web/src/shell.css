@@ -443,12 +443,13 @@
   transform: translateX(-100%);
   visibility: hidden;
   transition:
-    transform var(--duration-drawer-edge) var(--ease-drawer),
-    visibility 0s linear var(--duration-drawer-edge);
+    transform var(--duration-drawer-exit) var(--ease-drawer),
+    visibility 0s linear var(--duration-drawer-exit);
 }
 .shell-tray.is-drawer.is-open {
   transform: none;
   visibility: visible;
+  transition-duration: var(--duration-drawer), 0s;
   transition-delay: 0s;
 }
 .tray-scrim {
@@ -477,6 +478,7 @@
   }
   .shell-tray.is-drawer.is-open {
     opacity: 1;
+    transition-duration: var(--duration-fade), 0s;
   }
 }
 

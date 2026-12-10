@@ -290,7 +290,7 @@
 .wk-sheet[open] {
   display: flex;
   flex-direction: column;
-  animation: wk-slide-in var(--duration-drawer-float) var(--ease-out);
+  animation: wk-slide-in var(--duration-morph) var(--ease-out);
 }
 @keyframes wk-slide-in {
   from {

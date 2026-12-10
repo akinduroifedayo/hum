@@ -1,5 +1,6 @@
 import { t } from "@hum/i18n/web";
 import { type AssetRow, siteDateTimeInput, siteInstantOf } from "@hum/session";
+import { settle } from "@hum/tokens";
 import {
   type FormEvent,
   type ReactNode,
@@ -167,7 +168,7 @@ function TaskDialog({
     const reduced = window.matchMedia(
       "(prefers-reduced-motion: reduce)",
     ).matches;
-    closeTimer.current = setTimeout(onClose, reduced ? 150 : 120);
+    closeTimer.current = setTimeout(onClose, reduced ? 150 : settle.morph.exit);
   }
   const disabled = !online || !allowed || invalid || write.busy || closing;
   const submitLabel = write.checkFirst ? t("web.meters.tryAgain") : submit;

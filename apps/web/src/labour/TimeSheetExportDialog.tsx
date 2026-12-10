@@ -3,6 +3,7 @@
 // People field; narrow web and 200% text push a People view inside the
 // full-screen sheet. The words and the winning state come from the model.
 import { t } from "@hum/i18n/web";
+import { settle } from "@hum/tokens";
 import {
   type KeyboardEvent,
   type ReactNode,
@@ -60,7 +61,7 @@ import {
 
 const api = createLabourApi();
 /** The popover's exit, as the filter popover's (DESIGN.md › Motion). */
-const MENU_EXIT_MS = 100;
+const MENU_EXIT_MS = settle.popover.exit;
 
 /** A live region that says the same words again when asked to. */
 function useSpoken(): [string, (words: string) => void] {

@@ -80,10 +80,10 @@
   box-shadow: var(--shadow-float);
   color: var(--text-primary);
   transform-origin: left top;
-  animation: switcher-in var(--duration-fade) var(--ease-out) both;
+  animation: switcher-in var(--duration-popover) var(--ease-out) both;
 }
 .site-switcher.is-leaving {
-  animation: switcher-out 100ms var(--ease-out) both;
+  animation: switcher-out var(--duration-popover-exit) var(--ease-out) both;
   pointer-events: none;
 }
 @keyframes switcher-in {
@@ -111,9 +111,11 @@
 @media (prefers-reduced-motion: reduce) {
   .site-switcher {
     animation-name: switcher-fade-in;
+    animation-duration: var(--duration-fade);
   }
   .site-switcher.is-leaving {
     animation-name: switcher-fade-out;
+    animation-duration: 100ms;
   }
 }
 .switcher-search {

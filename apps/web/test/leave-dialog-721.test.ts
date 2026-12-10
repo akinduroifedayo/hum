@@ -4,7 +4,7 @@ import { describe, it } from "node:test";
 
 // #721: the leave-without-saving dialog (#669, #718) on the Dialogs (web)
 // standard (#709). DESIGN.md › Core Primitives › Dialogs (web) › Footer and
-// Button order: dismiss first, one destructive #D92D20 fill. Below 768px a
+// Button order: dismiss first, one destructive #D73431 fill. Below 768px a
 // confirmation with no input is a content-height bottom sheet.
 
 const read = (path: string) =>

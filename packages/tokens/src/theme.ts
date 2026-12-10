@@ -1,5 +1,6 @@
 import {
   type ColorTokenName,
+  displayTitleCap,
   type NativeTypeRole,
   nativeFontFamilies,
   nativeType,
@@ -91,9 +92,14 @@ export const nativeMonoFallback: Readonly<Record<NativePlatform, string>> = {
   android: "monospace",
 };
 
+/** Barlow draws the title roles, the sizes from 20 up. */
+const isDisplay = (size: number) => size >= 20;
+
 /**
  * A React Native text style for a type role. Sizes are base sizes; leave
  * `allowFontScaling` on so Dynamic Type and Android font scale apply.
+ * Telemetry and pills (badges, counts) keep tabular figures so a running
+ * count never shifts its neighbours (DESIGN.md "The Tabular Figures Rule").
  */
 export function nativeTextStyle(
   platform: NativePlatform,
@@ -103,12 +109,25 @@ export function nativeTextStyle(
   const style: NativeTextStyle = {
     fontSize: s.size,
     fontWeight: String(s.weight) as NativeTextStyle["fontWeight"],
-    fontFamily:
-      s.size >= 20 ? nativeFontFamilies.display : nativeFontFamilies.sans,
+    fontFamily: isDisplay(s.size)
+      ? nativeFontFamilies.display
+      : nativeFontFamilies.sans,
   };
-  if (role === "telemetry") {
-    style.fontFamily = nativeMonoFallback[platform];
+  if (role === "telemetry") style.fontFamily = nativeMonoFallback[platform];
+  if (role === "telemetry" || role === "pill")
     style.fontVariant = ["tabular-nums"];
-  }
   return style;
+}
+
+/**
+ * The `maxFontSizeMultiplier` that stops a Barlow title at `displayTitleCap`
+ * (DESIGN.md "The Display Title Cap"); `undefined` for every other role, which
+ * keeps scaling.
+ */
+export function nativeTitleMaxScale(
+  platform: NativePlatform,
+  role: NativeTypeRole,
+): number | undefined {
+  const { size } = nativeType[platform][role];
+  return isDisplay(size) ? displayTitleCap / size : undefined;
 }

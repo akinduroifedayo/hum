@@ -57,10 +57,10 @@
   font-size: 13px;
   cursor: pointer;
   user-select: none;
-  animation: loc-row-in 120ms var(--ease-out);
+  animation: loc-row-in var(--duration-morph) var(--ease-out);
 }
 .loc-row.is-closing {
-  animation: loc-row-out 80ms var(--ease-out) forwards;
+  animation: loc-row-out var(--duration-morph-exit) var(--ease-out) forwards;
 }
 .loc-row.is-site {
   font-weight: 600;
@@ -723,9 +723,11 @@ button.loc-crumb {
 @media (prefers-reduced-motion: reduce) {
   .loc-row {
     animation-name: loc-fade-in;
+    animation-duration: 120ms;
   }
   .loc-row.is-closing {
     animation-name: loc-fade-out;
+    animation-duration: 80ms;
   }
   .loc-menu {
     animation-name: loc-fade-in;

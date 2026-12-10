@@ -12,6 +12,7 @@
   border-radius: var(--radius-status);
   font-size: var(--type-meta-size);
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 .hum-pill.is-redline {
@@ -73,7 +74,7 @@
   display: block;
 }
 /* Dark shows the still tag only until the -dark Plate art is re-exported for
-   the #151921 sheet: its seam is the old Enamel plate's (#795, DESIGN.md). */
+   the #14161C sheet: its seam is the old Enamel plate's (#795, DESIGN.md). */
 .state-machine .is-dark {
   display: none;
 }

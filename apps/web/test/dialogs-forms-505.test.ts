@@ -127,29 +127,29 @@ describe("confirmations follow Dialogs (web) (#654)", () => {
     });
   }
 
-  it("fills destructive buttons #D92D20 with a white label in both themes", () => {
+  it("fills destructive buttons #D73431 with a white label in both themes", () => {
     const primitives = read("primitives.css");
     const rule = primitives.match(/\n\.hum-btn\.is-destructive \{[^}]*\}/);
     assert.ok(rule, "primitives.css has no .hum-btn.is-destructive rule");
-    assert.match(rule[0], /--btn-bg: var\(--hum-crimson-600\)/);
+    assert.match(rule[0], /--btn-bg: var\(--hum-redline-fill\)/);
     assert.match(rule[0], /--btn-fg: var\(--hum-white\)/);
-    // Hover is #C4251A (DESIGN.md › Hum accents), through @hum/tokens.
+    // Hover is #C52C2A (DESIGN.md › Hum accents), through @hum/tokens.
     assert.match(
       primitives,
-      /is-destructive:hover[^{]*\{\s*--btn-bg: var\(--hum-crimson-650\)/,
+      /is-destructive:hover[^{]*\{\s*--btn-bg: var\(--hum-redline-fill-hover\)/,
     );
     assert.match(
       readFileSync(
         new URL("../../../packages/tokens/tokens.css", import.meta.url),
         "utf8",
       ),
-      /--hum-crimson-650: #C4251A;/i,
+      /--hum-redline-fill-hover: #C52C2A;/i,
     );
     assert.match(
       primitives,
-      /is-destructive:active[^{]*,\s*\.hum-btn\.is-destructive\.is-active \{\s*--btn-bg: var\(--hum-crimson-700\)/,
+      /is-destructive:active[^{]*,\s*\.hum-btn\.is-destructive\.is-active \{\s*--btn-bg: var\(--hum-redline-text\)/,
     );
-    // No sheet swaps the fill per theme (the dark redline is #F87171).
+    // No sheet swaps the fill per theme (the dark redline is #FEA69C).
     const overrides = css
       .filter((path) =>
         /is-destructive(?![\w-])[^{,]*\{[^}]*--btn-(bg|fg)/.test(
@@ -187,7 +187,7 @@ describe("confirmations follow Dialogs (web) (#654)", () => {
 });
 
 describe("the Locked badge chip (DESIGN.md Locked badge)", () => {
-  it("draws a 14px lock and fills #1C222D with #9CA3AF text in dark", () => {
+  it("draws a 14px lock and fills #1B1E24 with #B4B7BF text in dark", () => {
     const page = read("people/PeoplePage.tsx");
     assert.match(
       page,

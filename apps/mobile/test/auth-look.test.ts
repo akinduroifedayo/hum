@@ -23,10 +23,10 @@ describe("auth screen look", () => {
   });
 
   it("borders a redline note in the signal colour at 24%, as on web", () => {
-    assert.equal(noteBorder(humTheme.light.redline), "rgba(217, 45, 32, 0.24)");
+    assert.equal(noteBorder(humTheme.light.redline), "rgba(215, 52, 49, 0.24)");
     assert.equal(
       noteBorder(humTheme.dark.redline),
-      "rgba(248, 113, 113, 0.24)",
+      "rgba(254, 166, 156, 0.24)",
     );
   });
 

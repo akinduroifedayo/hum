@@ -1071,14 +1071,14 @@ function Skeleton() {
           <View
             style={[
               styles.bar,
-              { width: w * 0.6, backgroundColor: colors.surfaceSubtle },
+              { width: w * 0.6, backgroundColor: colors.skeleton },
             ]}
           />
           <View
             style={[
               styles.bar,
               styles.barTall,
-              { width: w * 1.9, backgroundColor: colors.surfaceSubtle },
+              { width: w * 1.9, backgroundColor: colors.skeleton },
             ]}
           />
         </View>

@@ -217,8 +217,8 @@
   font-size: var(--type-meta-size);
   font-weight: 600;
 }
-/* Locked badge (DESIGN.md Locked badge, #191): tray fill in light; #1C222D
-   fill with #9CA3AF text in dark. */
+/* Locked badge (DESIGN.md Locked badge, #191): tray fill in light; #1B1E24
+   fill with #B4B7BF text in dark. */
 .lock-pill {
   background: var(--bg-tray);
 }

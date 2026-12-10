@@ -2,7 +2,7 @@
 
 :root {
   --notif-panel-bg: var(--bg-sheet);
-  --notif-badge-bg: var(--hum-gray-100);
+  --notif-badge-bg: var(--hum-graphite-50);
   --notif-badge-fg: var(--hum-ink-900);
 }
 :root[data-theme="dark"] {
@@ -14,7 +14,7 @@
   }
 }
 
-/* The neutral sidebar badge: #F3F4F6 with ink mono 10px; dark --bg-elevated
+/* The neutral sidebar badge: #F3F4F8 with ink mono 10px; dark --bg-elevated
    with --text-primary. The sidebar is always dark-themed, so the light pair
    uses the primitives and the dark pair resolves inside the sidebar. */
 .notif-badge {

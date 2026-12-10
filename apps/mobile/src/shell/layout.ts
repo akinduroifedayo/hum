@@ -55,6 +55,18 @@ export const titleWordFloor = (
   fontScale: number,
   maxScale: number = recordTextMaxScale,
 ) => Math.max(1, Math.min(fontScale, maxScale) * titleWordMinScale);
+/**
+ * The tighter of a caller's cap and a type role's own (a Barlow title's
+ * `nativeTitleMaxScale`); `undefined` when neither caps the text.
+ */
+export function capScale(
+  callerMax: number | undefined,
+  roleMax: number | undefined,
+): number | undefined {
+  if (callerMax === undefined) return roleMax;
+  if (roleMax === undefined) return callerMax;
+  return Math.min(callerMax, roleMax);
+}
 /** The pinned bar's one action at large text sizes: 56pt, one line to 1.6×. */
 export const pinnedAction = { height: 56, maxScale: 1.6 };
 

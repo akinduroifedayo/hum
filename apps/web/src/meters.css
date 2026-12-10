@@ -279,7 +279,7 @@
   background: var(--bg-sheet);
   box-shadow: var(--shadow-float);
   transform-origin: top right;
-  animation: meter-enter var(--duration-press) var(--ease-out);
+  animation: meter-enter var(--duration-popover) var(--ease-out);
 }
 .meter-facts dd {
   overflow-wrap: anywhere;
@@ -323,10 +323,10 @@
   margin: 0;
 }
 .meter-dialog {
-  animation: meter-enter 150ms var(--ease-out);
+  animation: meter-enter var(--duration-morph) var(--ease-out);
 }
 .meter-dialog.meter-closing {
-  animation: meter-fade-out var(--duration-press) linear both;
+  animation: meter-fade-out var(--duration-morph-exit) linear both;
 }
 @keyframes meter-enter {
   from {
