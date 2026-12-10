@@ -311,6 +311,23 @@ it("gives no forecast and skips the multiple while confirmed readings span less 
   assert.equal((await row()).no_forecast, null);
 });
 
+it("keeps what a flag was checked against when a reading is confirmed later (#840)", async () => {
+  const m = await add("counter");
+  await take(m, 0, 0);
+  await take(m, 100, 1);
+  const spike = await take(m, 501, 2);
+  const between = await take(m, 400, 1.5);
+  await decide(m, { kind: "confirm", reading_id: between });
+  const h = await api("Viewer", "GET", path(m));
+  const flagged = h.readings.find((r: { id: string }) => r.id === spike);
+  assert.equal(flagged.flag, "high_use");
+  assert.equal(flagged.flag_basis.last.value, 100);
+  assert.equal(flagged.flag_basis.average, 100);
+  const later = h.readings.find((r: { id: string }) => r.id === between);
+  assert.equal(later.flag_basis.last.value, 100);
+  assert.equal(h.readings[0].flag_basis, undefined);
+});
+
 it("sends the confirmed readings from the last 30 days, and always the last one (#840)", () => {
   const at = new Date("2026-12-10T12:00:00Z");
   const point = (day: string) => ({ at: new Date(`2026-${day}T12:00:00Z`) });

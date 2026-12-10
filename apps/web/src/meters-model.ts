@@ -49,6 +49,14 @@ export interface Reading {
   flag: Flag | null;
   status: "confirmed" | "flagged" | "held" | "void";
   late_reason: LateReason | null;
+  /** For a flagged reading, what the flag was checked against when it was
+   * set: the last confirmed reading and the forecast then. */
+  flag_basis?: FlagBasis | null;
+}
+
+export interface FlagBasis {
+  last: Point | null;
+  average: number | null;
 }
 
 export interface Decision {
@@ -136,17 +144,6 @@ export function forecastAt(
   return meterForecast(points, new Date(at));
 }
 
-/** The forecast a reading's flag was checked against: the confirmed readings
- * strictly before it, at its time, so a reading confirmed later never changes
- * the explanation. */
-export function flagForecast(points: readonly Point[], reading: Reading) {
-  const at = Date.parse(reading.recorded_at);
-  return forecastAt(
-    points.filter((p) => Date.parse(p.at) < at),
-    reading.recorded_at,
-  );
-}
-
 export function flagPreview(
   meter: Pick<MeterSummary, "kind" | "flag_multiple" | "recent_confirmed">,
   value: number,
@@ -186,11 +183,10 @@ export function useForReading(points: readonly Point[], reading: Reading) {
 function chartPoints(history: MeterHistory, now: number) {
   if (forecastAt(history.confirmed, now).average === null) return null;
   const start = now - forecastWindow;
+  // Every adjacent pair stays: a same-time step is under a day, so it draws
+  // no bar and never folds its use into the interval before it.
   return history.confirmed.filter(
-    (p, index) =>
-      Date.parse(p.at) >= start &&
-      Date.parse(p.at) <= now &&
-      p.at !== history.confirmed[index + 1]?.at,
+    (p) => Date.parse(p.at) >= start && Date.parse(p.at) <= now,
   );
 }
 

@@ -25,7 +25,6 @@ import {
   sourceText,
 } from "../meters-copy.ts";
 import {
-  flagForecast,
   flagPreview,
   forecastAt,
   type Meter,
@@ -799,8 +798,8 @@ export function ReadingDecisionDialog({
                     {flagText(
                       reading.flag,
                       meter,
-                      previousPoint(history.confirmed, reading),
-                      flagForecast(history.confirmed, reading).average,
+                      reading.flag_basis?.last,
+                      reading.flag_basis?.average ?? null,
                       reading.value,
                       reading.recorded_at,
                     )}

@@ -30,13 +30,11 @@ import {
 } from "../meters-copy.ts";
 import {
   filteredReadings,
-  flagForecast,
   forecastAt,
   type Meter,
   type MeterForecast,
   type MeterHistory,
   type MeterSummary,
-  previousPoint,
   type Reading,
   type ReadingFilter,
   readingCounts,
@@ -589,7 +587,7 @@ function CheckNote({
               reason: flagSentence(
                 reading,
                 history.meter,
-                previousPoint(history.confirmed, reading),
+                reading.flag_basis?.last ?? undefined,
               ),
             })}
           </p>
@@ -682,8 +680,8 @@ function HistoryRow({
               {flagText(
                 reading.flag,
                 history.meter,
-                previousPoint(history.confirmed, reading),
-                flagForecast(history.confirmed, reading).average,
+                reading.flag_basis?.last,
+                reading.flag_basis?.average ?? null,
                 reading.value,
                 reading.recorded_at,
               )}
