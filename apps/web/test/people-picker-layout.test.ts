@@ -73,7 +73,16 @@ test("People's long wait runs from the count's request, not from the picker open
   assert.doesNotMatch(tsx, /useAfter\(state === "loading"/);
   const request =
     /if \(!asking\) return;[\s\S]*?RECOUNT_DELAY_MS\)/.exec(tsx)?.[0] ?? "";
-  assert.match(request, /setAskedAt\(\{ key, at: Date\.now\(\) \}\)/);
+  // The clock starts when the request is sent, after the 300ms recount
+  // debounce, and a stamp left from an earlier ask of the same Period is
+  // cleared at once so it can't show the loader early.
+  const [beforeSend, afterSend] = request.split("setTimeout(");
+  assert.match(beforeSend ?? "", /setAskedAt\(null\)/);
+  assert.doesNotMatch(beforeSend ?? "", /Date\.now\(\)/);
+  assert.match(
+    afterSend ?? "",
+    /setAskedAt\(\{ key, at: Date\.now\(\) \}\);\s*void api\s*\.timeSheetPeople/,
+  );
   assert.match(tsx, /askedAt: askedAt\?\.key === key \? askedAt\.at : null/);
   assert.match(tsx, /useLongWait\(state === "loading" \? askedAt : null\)/);
 });
@@ -99,7 +108,13 @@ test("the long-wait loader shows its machine under the still Hum tag; Reduce Mot
       css,
     )?.[1] ?? "";
   assert.match(reduced, /\.state-machine\s*\{\s*animation: none;/);
-  assert.match(reduced, /\.state-machine:first-child\s*\{\s*opacity: 1;/);
+  // The tag is the loader's first child, so the still machine is chosen as
+  // the first machine, not the first child.
+  assert.doesNotMatch(reduced, /\.state-machine:first-child/);
+  assert.match(
+    reduced,
+    /\.state-machine:not\(\.state-machine ~ \.state-machine\)\s*\{\s*opacity: 1;/,
+  );
 });
 
 test("the export live region speaks the first Counting entries… when the dialog opens", () => {
