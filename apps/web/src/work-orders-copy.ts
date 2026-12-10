@@ -446,7 +446,9 @@ export const workOrdersCopy = {
     }),
   noOpenWork: t("web.work-orders-copy.workOrdersCopy.noOpenWork"),
   noWorkHistory: t("web.work-orders-copy.workOrdersCopy.noWorkHistory"),
-  workLoadFailed: t("web.work-orders-copy.workOrdersCopy.workLoadFailed"),
+  workLoadFailedTitle: t(
+    "web.work-orders-copy.workOrdersCopy.workLoadFailedTitle",
+  ),
   openWorkOrder: (code: string) =>
     t("web.work-orders-copy.workOrdersCopy.openWorkOrder", { code }),
 } as const;

@@ -93,7 +93,8 @@ export const costCopy = {
   noAssetLines: (asset: string) => t("web.cost.noAssetLines", { asset }),
   openWorkOrder: (code: string) => t("web.cost.openWorkOrder", { code }),
   timeEntries: t("web.cost.timeEntries"),
-  timeEntriesFailed: t("web.cost.timeEntriesFailed"),
+  timeEntriesLoadFailedTitle: t("web.cost.timeEntriesLoadFailedTitle"),
+  timeEntriesOfflineBody: t("web.cost.timeEntriesOfflineBody"),
   correctCategory: t("web.cost.correctCategory"),
   correctCategoryFor: (name: string, duration: string) =>
     t("web.cost.correctCategoryFor", { name, duration }),
