@@ -10,7 +10,7 @@
   "scripts": {
     "generate": "node scripts/generate-css.ts",
     "typecheck": "tsc --noEmit",
-    "test": "node --test test/*.test.ts"
+    "test": "node --test --test-concurrency=4 test/*.test.ts"
   },
   "devDependencies": {
     "@types/node": "^22.20.7",

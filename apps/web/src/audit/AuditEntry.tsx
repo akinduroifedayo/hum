@@ -19,6 +19,7 @@ import {
   valueText,
   whoLine,
 } from "../audit-model.ts";
+import { STATE_ICON } from "../requests/StatePill.tsx";
 import { HumMark } from "../shell/HumMark.tsx";
 import { Icon } from "../shell/Icon.tsx";
 import type { IconId } from "../shell-model.ts";
@@ -341,26 +342,47 @@ export function ActivityEntry({
   timeZone,
   now,
   note = null,
+  link = null,
 }: {
   entry: AuditEntryView;
   timeZone: string;
   now: Date;
   note?: string | null;
+  /** A decided request on its asset (#764): the title opens the request. */
+  link?: { name: string; onOpen: () => void } | null;
 }) {
+  const title = auditEntryTitle(entry);
   return (
     <li className="audit-activity-entry">
       <span className="audit-activity-icon" aria-hidden="true">
         <Icon
           id={
-            entry.created
-              ? "plus"
-              : (activityIcon[entry.activityKind] ?? "history")
+            entry.request
+              ? STATE_ICON[entry.request.state]
+              : entry.created
+                ? "plus"
+                : (activityIcon[entry.activityKind] ?? "history")
           }
           size={13}
         />
       </span>
       <div className="audit-activity-body">
-        <p className="audit-activity-title">{auditEntryTitle(entry)}</p>
+        <p className="audit-activity-title">
+          {link ? (
+            // biome-ignore lint/a11y/useSemanticElements: the request view opens in the app and has no URL; #764 names it a link.
+            <button
+              type="button"
+              role="link"
+              className="request-way-in"
+              aria-label={link.name}
+              onClick={link.onOpen}
+            >
+              {title}
+            </button>
+          ) : (
+            title
+          )}
+        </p>
         <Marks entry={entry} />
         <p className="audit-activity-meta">
           <SourceGlyph source={entry.source} size={12} />
