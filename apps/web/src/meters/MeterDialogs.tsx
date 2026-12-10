@@ -796,7 +796,7 @@ export function ReadingDecisionDialog({
               {reading.flag ? (
                 <p className="meter-signal">
                   <Icon id="warning" size={14} />
-                  <span>{storedFlagText(reading.flag, meter)}</span>
+                  <span>{storedFlagText(reading, meter)}</span>
                 </p>
               ) : null}
               <p>

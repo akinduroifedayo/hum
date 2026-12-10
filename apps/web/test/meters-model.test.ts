@@ -519,8 +519,9 @@ it("a flagged bar shows the rate its flag was checked at, through a later confir
   // The #840 server fixture: 0 on day 0, 100 on day 1, 501 on day 2 flagged
   // at 401 a day, then 400 on day 1.5 confirmed.
   const day = (n: number) =>
-    new Date(Date.parse("2026-12-01T12:00:00.000Z") + n * 86_400_000)
-      .toISOString();
+    new Date(
+      Date.parse("2026-12-01T12:00:00.000Z") + n * 86_400_000,
+    ).toISOString();
   const spike: Reading = {
     ...reading,
     id: "spike",

@@ -23,6 +23,9 @@ interface Reading {
   actor_name: string;
   work_order_id: string | null;
   flag: Flag | null;
+  /** What the flag was checked against (#842); null before it was stored. */
+  flag_multiple: number | null;
+  flag_rate: number | null;
   status: ReadingStatus;
 }
 interface Decision {
@@ -38,6 +41,8 @@ interface Decision {
   old_final: number | null;
   new_start: number | null;
   flag: Flag | null;
+  flag_multiple: number | null;
+  flag_rate: number | null;
 }
 interface Point {
   sync_seq: string;
@@ -63,7 +68,7 @@ export function recentConfirmed<P extends { at: Date }>(points: P[], at: Date) {
 export async function readMeterHistory(db: PoolClient, meter: Meter, at: Date) {
   const scope = [meter.site_id, meter.id];
   const { rows: readings } = await db.query<Reading>(
-    `SELECT r.sync_seq,r.id,r.value,r.source,r.recorded_at,r.work_order_id,r.created_by,p.name AS actor_name,r.flag,
+    `SELECT r.sync_seq,r.id,r.value,r.source,r.recorded_at,r.work_order_id,r.created_by,p.name AS actor_name,r.flag,r.flag_multiple,r.flag_rate,
        CASE WHEN r.held THEN 'held' WHEN r.flag IS NULL THEN 'confirmed' ELSE 'flagged' END AS status
      FROM meter_reading r JOIN person p ON p.id::text=r.created_by
      WHERE r.site_id=$1 AND r.meter_id=$2 ORDER BY r.recorded_at,r.sync_seq`,
@@ -71,7 +76,7 @@ export async function readMeterHistory(db: PoolClient, meter: Meter, at: Date) {
   );
   const { rows: decisions } = await db.query<Decision>(
     `SELECT d.sync_seq,d.id,d.kind,d.reading_id,d.reason,d.created_by,p.name AS actor_name,d.created_at,
-            d.effective_at,d.old_final,d.new_start,d.flag
+            d.effective_at,d.old_final,d.new_start,d.flag,d.flag_multiple,d.flag_rate
      FROM meter_decision d JOIN person p ON p.id::text=d.created_by
      WHERE d.site_id=$1 AND d.meter_id=$2 ORDER BY d.sync_seq`,
     scope,
@@ -82,7 +87,12 @@ export async function readMeterHistory(db: PoolClient, meter: Meter, at: Date) {
   for (const d of decisions) {
     const reading = d.reading_id && byId.get(d.reading_id);
     if (reading) {
-      if (d.kind === "release") reading.flag = d.flag;
+      if (d.kind === "release")
+        Object.assign(reading, {
+          flag: d.flag,
+          flag_multiple: d.flag_multiple,
+          flag_rate: d.flag_rate,
+        });
       reading.status =
         d.kind === "void"
           ? "void"

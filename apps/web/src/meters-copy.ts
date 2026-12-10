@@ -145,21 +145,24 @@ export function flagText(
     : t("web.meters.hoursLimit", interval);
 }
 
-/** A stored flag names its check without numbers: what it was checked
- * against isn't stored per flag yet (#842). */
-export function storedFlagText(flag: Flag, meter: Meter) {
-  if (flag === "lower") return t("web.meters.lowerShort");
-  return flag === "high_use"
+/** The multiple a stored flag was checked against (#842). A flag raised
+ * before that was stored reads the meter's. */
+const checkedMultiple = (reading: Reading, meter: Meter) =>
+  numberText(reading.flag_multiple ?? meter.flag_multiple);
+
+export function storedFlagText(reading: Reading, meter: Meter) {
+  if (reading.flag === "lower") return t("web.meters.lowerShort");
+  return reading.flag === "high_use"
     ? t("web.meters.highUseShort", {
-        multiple: numberText(meter.flag_multiple),
+        multiple: checkedMultiple(reading, meter),
       })
     : t("web.meters.hoursLimitShort");
 }
 
-/** The needs-check sentence for a stored flag, without numbers (#842). */
+/** The needs-check sentence for a stored flag. */
 export function flagSentence(reading: Reading, meter: Meter) {
   if (reading.flag === "lower") return t("web.meters.lowerBodyShort");
   return reading.flag === "high_use"
-    ? t("web.meters.highUseBody", { multiple: numberText(meter.flag_multiple) })
+    ? t("web.meters.highUseBody", { multiple: checkedMultiple(reading, meter) })
     : t("web.meters.hoursLimitBody");
 }

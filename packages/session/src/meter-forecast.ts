@@ -64,22 +64,42 @@ export function meterForecast<P extends ForecastPoint>(
   return { average, none: null, flagCheck: average > 0, readings };
 }
 
-/** The flag a new reading gets against the confirmed readings before it. */
+/** A raised flag and the rate per day it was checked at; the lower check
+ * runs before any rate. Stored with the flag (#842). */
+export interface MeterCheck {
+  flag: MeterFlag;
+  rate: number | null;
+}
+
+/** The check a new reading gets against the confirmed points at or before its
+ * time: a rollover or replacement effective later isn't compared yet (#844). */
+export function meterCheck(
+  meter: { kind: string; flag_multiple: number },
+  points: readonly ForecastPoint[],
+  value: number,
+  at: string | Date,
+): MeterCheck | null {
+  const end = time(at);
+  const last = points.findLast((p) => time(p.at) <= end);
+  if (value < 0 || (last && value < last.value))
+    return { flag: "lower", rate: null };
+  if (!last || end <= time(last.at)) return null;
+  const rate = ((value - last.value) * DAY) / (end - time(last.at));
+  if (meter.kind === "hours" && rate > 24)
+    return { flag: "hours_per_day", rate };
+  const forecast = meterForecast(points, at);
+  return forecast.average !== null &&
+    forecast.flagCheck &&
+    rate > meter.flag_multiple * forecast.average
+    ? { flag: "high_use", rate }
+    : null;
+}
+
 export function meterFlag(
   meter: { kind: string; flag_multiple: number },
   points: readonly ForecastPoint[],
   value: number,
   at: string | Date,
 ): MeterFlag | null {
-  const last = points.at(-1);
-  if (value < 0 || (last && value < last.value)) return "lower";
-  if (!last || time(at) <= time(last.at)) return null;
-  const rate = ((value - last.value) * DAY) / (time(at) - time(last.at));
-  if (meter.kind === "hours" && rate > 24) return "hours_per_day";
-  const forecast = meterForecast(points, at);
-  return forecast.average !== null &&
-    forecast.flagCheck &&
-    rate > meter.flag_multiple * forecast.average
-    ? "high_use"
-    : null;
+  return meterCheck(meter, points, value, at)?.flag ?? null;
 }
