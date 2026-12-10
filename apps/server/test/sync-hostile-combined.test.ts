@@ -149,6 +149,28 @@ interface Step {
   kind: "pass_fail" | "reading" | "note";
 }
 
+const frozen = <T>(value: T): T => {
+  if (value !== null && typeof value === "object") {
+    for (const inner of Object.values(value)) frozen(inner);
+    Object.freeze(value);
+  }
+  return value;
+};
+
+/**
+ * Every hand-off from the script to a phone goes through here. What the
+ * script sent is captured and frozen before the call, and the phone gets its
+ * own deep copy, so nothing the phone does to its arguments can reach what
+ * the test expects.
+ */
+const handOff = <T extends object, R>(
+  args: T,
+  call: (copy: T) => R,
+): { sent: T; made: R } => {
+  const sent = frozen(structuredClone(args));
+  return { sent, made: call(structuredClone(args)) };
+};
+
 test("#179 three phones offline on work orders, time, checklists, photos and recordings: 500 actions, zero lost, every clash shown, every late entry in review", async (t) => {
   const started = Date.now();
   const h = await startSyncHarness();
@@ -256,16 +278,22 @@ test("#179 three phones offline on work orders, time, checklists, photos and rec
   const make = (title: string, i: number) => {
     const asset = assets[i % assets.length];
     assert.ok(asset);
-    const made = createWorkOrder(a.device.store, site.id, {
-      asset_id: asset.id,
-      location_id: asset.location_id,
-      title,
-      work_type: "corrective",
-      sub_type_id: null,
-      description: null,
-      estimated_hours: 2,
-      urgency: "normal",
-    });
+    const { made } = handOff(
+      {
+        siteId: site.id,
+        input: {
+          asset_id: asset.id,
+          location_id: asset.location_id,
+          title,
+          work_type: "corrective",
+          sub_type_id: null,
+          description: null,
+          estimated_hours: 2,
+          urgency: "normal",
+        } as const,
+      },
+      (c) => createWorkOrder(a.device.store, c.siteId, c.input),
+    );
     assert.ok(made.ok);
     return made.id;
   };
@@ -281,10 +309,10 @@ test("#179 three phones offline on work orders, time, checklists, photos and rec
   const cancelledOrder = make("Duplicate inspection", 1);
   for (const id of [...statusPool, ...editPool])
     assert.ok(
-      planWorkOrder(a.device.store, id, {
-        scheduled_day: day(0),
-        scheduled_shift_id: shift.id,
-      }).ok,
+      handOff(
+        { id, plan: { scheduled_day: day(0), scheduled_shift_id: shift.id } },
+        (c) => planWorkOrder(a.device.store, c.id, c.plan),
+      ).made.ok,
     );
   await a.device.engine.syncUntilDrained();
   assert.equal(a.device.store.pendingCount(), 0);
@@ -365,12 +393,14 @@ test("#179 three phones offline on work orders, time, checklists, photos and rec
   assert.ok(signedOnA);
   for (const step of steps.get(signedOrder) ?? [])
     if (step.kind !== "note") {
-      const made = recordResult(
-        a.device.store,
-        signedOnA,
-        step,
-        resultFields(a, step),
-        new Date().toISOString(),
+      const { made } = handOff(
+        {
+          order: signedOnA,
+          step,
+          result: resultFields(a, step),
+          now: new Date().toISOString(),
+        },
+        (c) => recordResult(a.device.store, c.order, c.step, c.result, c.now),
       );
       assert.ok(made.ok);
       onTime.push(made.id);
@@ -458,7 +488,7 @@ test("#179 three phones offline on work orders, time, checklists, photos and rec
     kind: ActionKind,
     recordId: string,
     workOrderId: string,
-    intended: Record<string, unknown>,
+    expected: Record<string, unknown>,
     changeId?: string,
   ): string => {
     const last = p.device.store.outbox().at(-1)?.change;
@@ -468,20 +498,16 @@ test("#179 three phones offline on work orders, time, checklists, photos and rec
     const id = changeId ?? last.change_id;
     assert.equal(id, last.change_id);
     assert.equal(ledger.has(id), false, "each change is queued once");
-    // What the script asked for, not what the phone made of it: the phone
-    // got its own copy and must queue every value as entered, on the work
-    // order and step the script chose.
-    for (const [field, value] of Object.entries(intended))
-      assert.deepEqual(last.fields[field], value, `${kind} ${id} ${field}`);
-    if (kind === "wo_edit" || kind === "wo_plan")
-      assert.deepEqual(Object.keys(last.fields), Object.keys(intended));
+    // The whole payload, built from what the script sent (see handOff):
+    // no field the phone queues goes uncompared, and none is missing.
+    assert.deepEqual(last.fields, expected, `${kind} ${id} payload`);
     ledger.set(id, {
       phone: p,
       kind,
       table: TABLE_OF[kind],
       record_id: recordId,
       work_order_id: workOrderId,
-      fields: structuredClone(last.fields),
+      fields: expected,
     });
     return id;
   };
@@ -509,14 +535,15 @@ test("#179 three phones offline on work orders, time, checklists, photos and rec
           estimated_hours: null,
           urgency: "high",
         } as const;
-        const made = createWorkOrder(p.device.store, site.id, { ...input });
+        const { sent, made } = handOff({ siteId: site.id, input }, (c) =>
+          createWorkOrder(p.device.store, c.siteId, c.input),
+        );
         assert.ok(made.ok);
+        // "Created directly by a Planner, starts at Approved" (specs/hum-v1.md,
+        // Status moves).
         return queued(p, kind, made.id, made.id, {
-          asset_id: input.asset_id,
-          location_id: input.location_id,
-          title: input.title,
-          work_type: input.work_type,
-          urgency: input.urgency,
+          ...sent.input,
+          status: "approved",
         });
       }
       case "wo_edit": {
@@ -533,9 +560,11 @@ test("#179 three phones offline on work orders, time, checklists, photos and rec
           field === "title"
             ? { title: `${order.title.split(" ·")[0]} · ${p.name} ${tag}` }
             : { estimated_hours: 11 + phones.indexOf(p) * 10 + (n % 5) };
-        const made = editWorkOrder(p.device.store, id, { ...edit });
+        const { sent, made } = handOff({ id, edit }, (c) =>
+          editWorkOrder(p.device.store, c.id, c.edit),
+        );
         assert.ok(made.ok);
-        return queued(p, kind, id, id, edit);
+        return queued(p, kind, sent.id, sent.id, sent.edit);
       }
       case "wo_plan": {
         const id = pick(editPool);
@@ -545,9 +574,11 @@ test("#179 three phones offline on work orders, time, checklists, photos and rec
             1 + phones.indexOf(p) * 10 + Math.floor(random() * 10),
           ),
         };
-        const made = planWorkOrder(p.device.store, id, { ...plan });
+        const { sent, made } = handOff({ id, plan }, (c) =>
+          planWorkOrder(p.device.store, c.id, c.plan),
+        );
         if (!made.ok) return null;
-        return queued(p, kind, id, id, plan);
+        return queued(p, kind, sent.id, sent.id, sent.plan);
       }
       case "wo_move": {
         // Cancelled is the end of the line, so a cancel is picked rarely or
@@ -573,16 +604,14 @@ test("#179 three phones offline on work orders, time, checklists, photos and rec
           move.kind,
           `${p.name} step ${n}`,
         );
-        const made = moveWorkOrder(
-          p.device.store,
-          id,
-          structuredClone(command),
+        const { sent, made } = handOff({ id, command }, (c) =>
+          moveWorkOrder(p.device.store, c.id, c.command),
         );
         if (!made.ok) {
           assert.equal(p.device.store.pendingCount(), before);
           return null;
         }
-        return queued(p, kind, id, id, { ...command });
+        return queued(p, kind, sent.id, sent.id, sent.command);
       }
       case "time": {
         const id = target ?? pick(entryOrders);
@@ -594,14 +623,20 @@ test("#179 three phones offline on work orders, time, checklists, photos and rec
             start + (10 + Math.floor(random() * 50)) * 60_000,
           ).toISOString(),
         };
-        const made = logTime(
-          p.device.store,
-          { id, site_id: site.id },
-          p.person,
-          { kind: "manual", ...span },
+        const { sent, made } = handOff(
+          {
+            order: { id, site_id: site.id },
+            person: p.person,
+            entry: { kind: "manual", ...span } as const,
+          },
+          (c) => logTime(p.device.store, c.order, c.person, c.entry),
         );
         assert.ok(made.ok);
-        return queued(p, kind, made.id, id, { ...span, work_order_id: id });
+        return queued(p, kind, made.id, sent.order.id, {
+          work_order_id: sent.order.id,
+          person_id: sent.person,
+          ...sent.entry,
+        });
       }
       case "checklist": {
         // A step the phone shows without a result: recording one again would
@@ -622,20 +657,22 @@ test("#179 three phones offline on work orders, time, checklists, photos and rec
         const order = orderOf(p, id);
         const step = pick(open(id));
         assert.ok(order && step);
-        const result = resultFields(p, step);
-        const stepId = step.id;
-        const made = recordResult(
-          p.device.store,
-          order,
-          structuredClone(step),
-          { ...result },
-          new Date().toISOString(),
+        const { sent, made } = handOff(
+          {
+            id,
+            order,
+            step,
+            result: resultFields(p, step),
+            now: new Date().toISOString(),
+          },
+          (c) => recordResult(p.device.store, c.order, c.step, c.result, c.now),
         );
         assert.ok(made.ok, `${p.name} records on ${id}`);
-        return queued(p, kind, made.id, id, {
-          ...result,
-          work_order_id: id,
-          step_id: stepId,
+        return queued(p, kind, made.id, sent.id, {
+          work_order_id: sent.id,
+          step_id: sent.step.id,
+          recorded_at: sent.now,
+          ...sent.result,
         });
       }
       case "photo":
@@ -661,21 +698,25 @@ test("#179 three phones offline on work orders, time, checklists, photos and rec
           duration_ms: recording ? 1000 + Math.floor(random() * 60_000) : null,
           digest: mediaDigest(hashes),
         };
-        const made = p.device.store.attachMedia({
-          siteId: site.id,
-          recordTable: "work_order",
-          recordId: id,
-          path: file,
-          fields: { ...sent },
-        });
+        const handed = handOff(
+          {
+            siteId: site.id,
+            recordTable: "work_order",
+            recordId: id,
+            path: file,
+            fields: sent,
+          } as const,
+          (c) => p.device.store.attachMedia(c),
+        );
+        const { made } = handed;
         bytes += size;
         parts += hashes.length;
         return queued(
           p,
           kind,
           made.media_id,
-          id,
-          { ...sent, work_order_id: id },
+          handed.sent.recordId,
+          { ...handed.sent.fields, work_order_id: handed.sent.recordId },
           made.change_id,
         );
       }
