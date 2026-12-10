@@ -48,7 +48,7 @@ await signIn("dana.reyes@example.test");
 await openOrder(TITLE);
 await click({ kind: "role", role: "button", name: "Pass", exact: true });
 await sleep(800);
-await type({ kind: "role", role: "textbox", name: "Reading, °C", exact: true }, "64");
+await type({ kind: "role", role: "textbox", name: "Reading, °C", exact: true }, "64"); // label text is "Reading · °C"; the browser reports the name as "Reading, °C" (dry run 2026-12-10)
 await click({ kind: "role", role: "button", name: "Record result", exact: true, nth: 0 });
 await sleep(800);
 await type({ kind: "role", role: "textbox", name: "Note", exact: true }, "Slight scoring on the outer race, replaced bearing (synthetic demo)");

@@ -59,7 +59,7 @@ With a token from `POST /api/auth/sign-in` (`{email, password, client:"phone", d
 - The guest invite sits in the work order's `Assign and schedule…` dialog. The answer carries the link, so no mail is needed.
 - Web close-out needs time logged first. Log it with `Add time` before `Complete`; with the close-out form open the time section is hidden.
 - The nav `Work orders` button opens the Requests view, and an open work order has its own `Work orders` button. The scripts click the first one, then the list tab (`Work orders , N`).
-- The checklist reading field's accessible name is `Reading, °C`.
+- The checklist reading field shows `Reading · °C`, but the browser reports its name as `Reading, °C`; stage 7 uses the name the browser reports.
 - Work-order numbers depend on the run; the scripts and the readback find orders by title.
 - Status changes are in `Change status`. Its items are `menuitem`s that the snapshot leaves out; click them by their description text.
 
