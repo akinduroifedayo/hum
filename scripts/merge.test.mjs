@@ -23,11 +23,15 @@ function setup(
     comments = [gatePass, verdictPass],
     red = null,
     mergeFails = false,
-    cwd,
+    cwd: runIn,
     head: prHead = head,
+    redOnFetch = null,
   } = {},
 ) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hum-merge-"));
+  // Outside any checkout unless a test gives one, so no real git fetch runs.
+  const cwd = runIn ?? fs.mkdtempSync(path.join(os.tmpdir(), "hum-merge-cwd-"));
+  if (!runIn) t.after(() => fs.rmSync(cwd, { recursive: true, force: true }));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const bin = path.join(dir, "bin");
   const locks = path.join(dir, "locks");
@@ -36,6 +40,17 @@ function setup(
   if (red)
     fs.writeFileSync(path.join(locks, "main-red.json"), JSON.stringify(red));
   const log = path.join(dir, "log.jsonl");
+  if (redOnFetch) {
+    // A fake git whose fetch is the moment main turns red.
+    const real = spawnSync("sh", ["-c", "command -v git"], {
+      encoding: "utf8",
+    }).stdout.trim();
+    fs.writeFileSync(
+      path.join(bin, "git"),
+      `#!/bin/sh\nif [ "$1" = fetch ]; then printf '%s' '${JSON.stringify(redOnFetch)}' > ${JSON.stringify(path.join(locks, "main-red.json"))}; exit 0; fi\nexec ${real} "$@"\n`,
+      { mode: 0o755 },
+    );
+  }
   const view = {
     number: 801,
     state: "OPEN",
@@ -256,4 +271,12 @@ test("a verdict on a patch-equal commit before a rebase still counts at merge", 
   assert.equal(r.status, 0, r.output);
   assert.equal(s.merged().length, 1);
   assert.equal(s.merged()[0].at(-1), rebased);
+});
+
+test("main turning red while merge.mjs checks is caught before the merge", (t) => {
+  const s = setup(t, { redOnFetch: { sha: redSha, culprit: null } });
+  const r = s.run();
+  assert.equal(r.status, 1, r.output);
+  assert.match(r.output, /main is red/i);
+  assert.deepEqual(s.merged(), []);
 });

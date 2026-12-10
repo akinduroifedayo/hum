@@ -76,12 +76,28 @@ function world(t) {
         if (args[0] === "pr" && args[1] === "comment") {
           if (process.env.TEST_GH_COMMENT_FAIL) process.exit(1);
           const kill = process.env.TEST_GH_KILL_RUNNER;
-          if (kill && !fs.existsSync(kill)) {
+          const body = args[args.indexOf("--body") + 1];
+          const only = process.env.TEST_GH_KILL_ON;
+          if (kill && !fs.existsSync(kill) && (!only || body.startsWith(only))) {
             fs.writeFileSync(kill, "");
             process.kill(process.ppid, "SIGKILL");
             process.exit(1);
           }
           note({ comment: Number(args[2]), body: args[args.indexOf("--body") + 1] });
+          break;
+        }
+        const apiFail = process.env.TEST_GH_API_FAIL_ONCE;
+        if (endpoint && apiFail && !fs.existsSync(apiFail)) {
+          fs.writeFileSync(apiFail, "");
+          process.exit(1);
+        }
+        if (endpoint && endpoint.includes("/issues/")) {
+          // Receipts already on the PRs listed in TEST_RECEIPTED_PRS.
+          const pr = endpoint.match(/issues\\/(\\d+)\\/comments/)[1];
+          const done = (process.env.TEST_RECEIPTED_PRS ?? "").split(",").includes(pr);
+          const sha = done ? git("log", "-1", "--format=%H", "--grep", "(#" + pr + ")$", "origin/main") : "";
+          const rows = done ? [{ body: "**Post-merge main gate PASS** · \`" + sha + "\` · old" }] : [];
+          console.log(JSON.stringify(args.includes("--slurp") ? [rows] : rows));
           break;
         }
         if (endpoint && endpoint.includes("/commits/")) {
@@ -99,12 +115,23 @@ function world(t) {
         // slot run heavy -- <command...>
         const at = args.indexOf("--");
         note({ slot: args[1], what: process.env.SLOT_WHAT ?? "" });
+        const slotKill = process.env.TEST_SLOT_KILL_RUNNER;
+        if (slotKill && !fs.existsSync(slotKill)) {
+          // Kill the runner the moment the slot starts, then hold the slot.
+          fs.writeFileSync(slotKill, "");
+          const runner = Number(spawnSync("ps", ["-o", "ppid=", "-p", String(process.pid)], { encoding: "utf8" }).stdout.trim());
+          process.kill(runner, "SIGKILL");
+          spawnSync("sleep", ["2"]);
+          note({ slotEnd: true });
+          process.exit(0);
+        }
         const r = spawnSync(args[at + 1], args.slice(at + 2), { stdio: "inherit", env: process.env });
         process.exit(r.status ?? 1);
       }
       case "gate": {
         const sha = git("rev-parse", "HEAD");
         note({ gate: sha, ci: process.env.CI ?? null });
+        if (process.env.TEST_GATE_NO_RESULT) process.exit(127);
         const orphan = process.env.TEST_KILL_RUNNER_DURING_GATE;
         if (orphan && !fs.existsSync(orphan)) {
           // Kill the runner (the slot's parent) and keep gating, orphaned.
@@ -526,6 +553,93 @@ describe("batched main gates", () => {
       comments(w.rows()).map((c) => c.comment),
       [3, 4],
     );
+  });
+
+  test("a runner killed as its slot starts leaves no second gate beside it", (t) => {
+    const w = world(t);
+    const marker = path.join(w.dir, "slot-killed");
+    w.run({ TEST_SLOT_KILL_RUNNER: marker });
+    const r = w.run({ TEST_SLOT_KILL_RUNNER: marker });
+    assert.equal(r.status, 0, r.output);
+    const rows = w.rows();
+    const end = rows.findIndex((x) => x.slotEnd);
+    const gate = rows.findIndex((x) => x.gate);
+    assert.ok(end >= 0 && gate > end, JSON.stringify(rows));
+  });
+
+  test("a PR lookup that fails once loses no receipt", (t) => {
+    const w = world(t);
+    const r1 = w.run({ TEST_GH_API_FAIL_ONCE: path.join(w.dir, "api-failed") });
+    assert.equal(r1.status, 2, r1.output);
+    assert.ok(!fs.existsSync(path.join(w.locks, "main-gate.json")));
+    w.clearLog();
+    const r2 = w.run();
+    assert.equal(r2.status, 0, r2.output);
+    assert.deepEqual(
+      comments(w.rows()).map((c) => c.comment),
+      [1],
+    );
+  });
+
+  test("a runner killed while replaying refused receipts loses none of them", (t) => {
+    const w = world(t);
+    w.run();
+    w.merge(2);
+    w.merge(3);
+    w.run({ TEST_GH_COMMENT_FAIL: "1" });
+    w.run({ TEST_GH_KILL_RUNNER: path.join(w.dir, "flush-killed") });
+    w.clearLog();
+    const r = w.run();
+    assert.equal(r.status, 0, r.output);
+    assert.deepEqual(
+      comments(w.rows()).map((c) => c.comment),
+      [2, 3],
+    );
+  });
+
+  test("a runner killed before posting the culprit note posts it on restart", (t) => {
+    const w = world(t);
+    w.run();
+    w.merge(2);
+    w.merge(3, { broken: true });
+    w.merge(4);
+    w.run({
+      TEST_GH_KILL_RUNNER: path.join(w.dir, "note-killed"),
+      TEST_GH_KILL_ON: "**Red main culprit**",
+    });
+    w.clearLog();
+    w.run();
+    const notes = comments(w.rows()).filter((c) =>
+      c.body.startsWith("**Red main culprit**"),
+    );
+    assert.deepEqual(
+      notes.map((c) => c.comment),
+      [3],
+    );
+  });
+
+  test("the first run batches every merge since the newest one with a receipt", (t) => {
+    const w = world(t);
+    w.merge(2);
+    w.merge(3);
+    const r = w.run({ TEST_RECEIPTED_PRS: "1" });
+    assert.equal(r.status, 0, r.output);
+    assert.deepEqual(
+      comments(w.rows()).map((c) => c.comment),
+      [2, 3],
+    );
+  });
+
+  test("a gate that ends without a result doesn't turn main red", (t) => {
+    const w = world(t);
+    const r1 = w.run({ TEST_GATE_NO_RESULT: "1" });
+    assert.equal(r1.status, 2, r1.output);
+    assert.equal(w.red(), null);
+    assert.ok(!fs.existsSync(path.join(w.locks, "main-gate.json")));
+    w.clearLog();
+    const r2 = w.run();
+    assert.equal(r2.status, 0, r2.output);
+    assert.deepEqual(gates(w.rows()), [w.first]);
   });
 
   test("--status prints the last gated main and the red flag without gating", (t) => {
