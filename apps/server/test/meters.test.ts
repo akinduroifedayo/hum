@@ -277,6 +277,34 @@ it("skips the multiple for zero use or a sparse 30-day window, and applies the c
   assert.equal(h.readings.at(-1).flag, "high_use");
 });
 
+it("gives no forecast and skips the multiple while confirmed readings span less than a day (#840)", async () => {
+  const minute = 1 / 1440;
+  const m = await add("counter");
+  const row = async () =>
+    (await api("Viewer", "GET", list())).meters.find(
+      (r: { id: string }) => r.id === m,
+    );
+  await take(m, 0, 0);
+  const one = await api("Viewer", "GET", path(m));
+  await take(m, 1, minute);
+  let h = await api("Viewer", "GET", path(m));
+  assert.equal(h.average_per_day, null);
+  assert.equal(h.no_forecast, "short_span");
+  assert.equal(one.average_per_day, null);
+  assert.equal(one.no_forecast, "few_readings");
+  assert.deepEqual(
+    [(await row()).average_per_day, (await row()).no_forecast],
+    [null, "short_span"],
+  );
+  // 5,000 in a day would be over 3 × a 1,440-a-day rate from the minute pair.
+  await take(m, 5001, 1);
+  h = await api("Viewer", "GET", path(m));
+  assert.equal(h.readings.at(-1).flag, null);
+  assert.equal(h.average_per_day, 5001);
+  assert.equal(h.no_forecast, null);
+  assert.equal((await row()).no_forecast, null);
+});
+
 it("serializes retries, refuses another author and makes only recording sync-writable", async () => {
   const m = await add("counter"),
     reading = randomUUID();

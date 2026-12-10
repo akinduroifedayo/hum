@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { sampleSession, withRole } from "@hum/session";
-import { flagText, forecastText } from "../src/meters-copy.ts";
+import {
+  flagText,
+  forecastText,
+  noForecastHelp,
+  noForecastHint,
+} from "../src/meters-copy.ts";
 import {
   filteredReadings,
   flagPreview,
@@ -85,6 +90,21 @@ it("previews all three reasons using the confirmed point, elapsed days and confi
   assert.equal(
     flagPreview({ ...meter, last_confirmed: null }, -1, now),
     "lower",
+  );
+});
+
+it("explains no forecast by its reason, with the day-apart line for a short span (#840)", () => {
+  const dayApart =
+    "A forecast needs readings at least a day apart in the last 30 days.";
+  assert.equal(noForecastHint("short_span"), dayApart);
+  assert.equal(noForecastHelp("short_span"), dayApart);
+  assert.equal(
+    noForecastHint("few_readings"),
+    "Needs two confirmed readings in 30 days",
+  );
+  assert.equal(
+    noForecastHelp("few_readings"),
+    "A forecast needs two confirmed readings in the last 30 days.",
   );
 });
 
