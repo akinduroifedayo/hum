@@ -394,7 +394,7 @@ it("every web surface reads the forecast from the readings it holds and now, not
   assert.equal(flagPreview(summary, 9999, "2026-12-08T15:42:00.000Z"), null);
 });
 
-it("a same-time confirmed step draws no bar and leaves the day interval before it alone (#840)", () => {
+it("a same-time confirmed step draws no bar of its own, and the day before it ends at the last value (#840)", () => {
   const day = (n: number) => `2026-12-0${n}T12:00:00.000Z`;
   const history: MeterHistory = {
     meter,
@@ -412,7 +412,7 @@ it("a same-time confirmed step draws no bar and leaves the day interval before i
     usageBars(history, Date.parse(day(3)), "America/Chicago").map(
       ({ id, rate }) => [id, rate],
     ),
-    [["d2", 100]],
+    [["d2b", 200]],
   );
 });
 

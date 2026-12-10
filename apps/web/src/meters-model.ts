@@ -217,11 +217,14 @@ export function useForReading(points: readonly Point[], reading: Reading) {
   return point ? useBetween(before, point) : reading.value - before.value;
 }
 
-/** The readings the forecast measured, or null with no forecast. Every
- * adjacent pair stays: a same-time step is under a day, so it draws no bar. */
+/** The readings the forecast measured, or null with no forecast. Readings
+ * at the same time count as the last of them, as on main: a same-time step
+ * draws no bar of its own, and the day before it ends at the last value. */
 function chartPoints(history: MeterHistory, now: number) {
   const forecast = forecastAt(history.confirmed, now);
-  return forecast.average === null ? null : forecast.readings;
+  if (forecast.average === null) return null;
+  const readings = forecast.readings;
+  return readings.filter((p, i) => p.at !== readings[i + 1]?.at);
 }
 
 export function usageBars(
