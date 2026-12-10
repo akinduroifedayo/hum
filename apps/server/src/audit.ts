@@ -319,6 +319,10 @@ interface Viewer {
 const mayReadCompanyDocumentNotes = ({ company }: HeldRoles) =>
   mayDo({ company, site: [] }, "editDocuments");
 
+/** Who may open a request's read-only view (#706 *Who reaches it*): site readers, never a Guest. */
+const mayOpenRequests = (held: HeldRoles) =>
+  !held.guest && mayDo(held, "readSiteRecords");
+
 /**
  * Time a person logged inside a hold that wasn't undone (#158): time added
  * by hand that overlaps it, or their own start or stop that falls in it.
@@ -625,6 +629,15 @@ function conditions(sql: Sql, viewer: Viewer, filter: AuditFilter): Conditions {
                    AND ${record} IN (e.after_value ->> 'asset_id', e.after_value ->> 'near_asset_id',
                                      e.before_value ->> 'asset_id'))
                OR (e.table_name IN ('work_order', 'pm') AND ${record} = e.after_value ->> 'asset_id')
+               ${
+                 // A decided request shows on its own asset (#764), never on
+                 // the asset of the work order it went into, and only to a
+                 // reader who may open it.
+                 mayOpenRequests(viewer.held)
+                   ? `OR (e.table_name = 'request' AND ${record} = e.after_value ->> 'asset_id'
+                          AND e.after_value ->> 'state' IN ('approved', 'merged', 'rejected'))`
+                   : ""
+               }
                OR (e.table_name = 'pm_cycle_outcome' AND EXISTS (
                  SELECT 1 FROM pm WHERE pm.id = e.subject_uuid AND pm.site_id = e.site_id
                    AND pm.asset_id::text = ${record}))`
@@ -2231,12 +2244,51 @@ function actorName(row: Row): string {
   return t("server.audit.actorName.2");
 }
 
+/**
+ * A request's decision on its asset's Activity (#764): the title names the
+ * work order, since `this work order` means nothing there; a rejection's
+ * reason shows in quotes; `request` is what the title links to.
+ */
+function assetDecision(view: AuditEntryView, row: Row): AuditEntryView {
+  const after = row.after_value;
+  const state = after.state;
+  const sentAt = after.created_at;
+  if (state !== "approved" && state !== "merged" && state !== "rejected")
+    return view;
+  const code = row.code ?? "";
+  return {
+    ...view,
+    action:
+      state === "approved"
+        ? t("server.audit.actionOf.requestApprovedInto", { code })
+        : state === "merged"
+          ? t("server.audit.actionOf.requestMergedInto", { code })
+          : t("server.audit.actionOf.14"),
+    fields: [],
+    reason:
+      state === "rejected" && typeof after.reject_reason === "string"
+        ? after.reject_reason
+        : null,
+    request: {
+      id: row.record_id,
+      state,
+      sentAt:
+        typeof sentAt === "string"
+          ? new Date(sentAt).toISOString()
+          : view.receivedAt,
+    },
+  };
+}
+
 function toView(
   row: Row,
   viewer: Viewer,
   names: Map<string, AuditName>,
   forDisplay = false,
+  on?: AuditFilter["table"],
 ): AuditEntryView {
+  if (on === "asset" && row.table_name === "request")
+    return assetDecision(toView(row, viewer, names, forDisplay), row);
   const received = row.created_at;
   const made = row.made_at;
   const clockAhead = made !== null && made.getTime() > received.getTime();
@@ -2718,7 +2770,7 @@ export function createAuditService({
             ? auditActivityKinds[table]
             : [...auditKinds, ...auditSources];
       return {
-        entries: shown.map((r) => toView(r, viewer, names, true)),
+        entries: shown.map((r) => toView(r, viewer, names, true, table)),
         total: counts.total,
         nextCursor: more && last ? encodeCursor(last.sort_at, last.id) : null,
         timeZone: viewer.timeZone,

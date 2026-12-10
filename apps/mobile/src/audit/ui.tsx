@@ -311,6 +311,13 @@ export function WasNow({
   );
 }
 
+/** A decided request on its asset (#764): the #706 change-entry icons. */
+const requestIcons = {
+  approved: "status-approved",
+  merged: "link",
+  rejected: "close",
+} as const satisfies Record<string, IconName>;
+
 const activityIcons: Record<string, IconName> = {
   "Field edits": "pencil",
   Fields: "pencil",
@@ -360,9 +367,11 @@ function KindTile({
       <Icon
         name={
           activity
-            ? entry.created
-              ? "plus"
-              : (activityIcons[entry.activityKind] ?? "history")
+            ? entry.request
+              ? requestIcons[entry.request.state]
+              : entry.created
+                ? "plus"
+                : (activityIcons[entry.activityKind] ?? "history")
             : (recordIcons[entry.table] ?? "history")
         }
         size={16}
@@ -408,30 +417,27 @@ export function EntryRow({
     query !== undefined &&
     query.trim().length >= 2 &&
     record.toLowerCase().includes(query.trim().toLowerCase());
-  return (
-    <Press
-      label={[
-        auditEntryTitle(entry, showRecord),
-        entry.offline ? entryCopy.madeOffline : null,
-        entry.companyWide ? entryCopy.companyWide : null,
-        showRecord ? record : null,
-        meta,
-        entry.ai?.line,
-        ...fields.map((field) => {
-          const before = auditFieldHasBefore(field, entry.clash === true)
-            ? `${entry.clash ? entryCopy.alreadyInHum : entryCopy.was} ${field.before ?? entryCopy.empty}, `
-            : "";
-          const after = entry.clash ? entryCopy.entered : entryCopy.now;
-          return `${field.name}: ${before}${after} ${field.after ?? entryCopy.empty}`;
-        }),
-        entry.reason ? quoted : null,
-        note,
-      ]
-        .filter(Boolean)
-        .join(", ")}
-      onPress={onPress}
-      style={styles.entry}
-    >
+  const label = [
+    auditEntryTitle(entry, showRecord),
+    entry.offline ? entryCopy.madeOffline : null,
+    entry.companyWide ? entryCopy.companyWide : null,
+    showRecord ? record : null,
+    meta,
+    entry.ai?.line,
+    ...fields.map((field) => {
+      const before = auditFieldHasBefore(field, entry.clash === true)
+        ? `${entry.clash ? entryCopy.alreadyInHum : entryCopy.was} ${field.before ?? entryCopy.empty}, `
+        : "";
+      const after = entry.clash ? entryCopy.entered : entryCopy.now;
+      return `${field.name}: ${before}${after} ${field.after ?? entryCopy.empty}`;
+    }),
+    entry.reason ? quoted : null,
+    note,
+  ]
+    .filter(Boolean)
+    .join(", ");
+  const body = (
+    <>
       <KindTile entry={entry} activity={!showRecord} />
       <View style={styles.entryText}>
         <View style={styles.titleRow}>
@@ -511,6 +517,14 @@ export function EntryRow({
           </HumText>
         ) : null}
       </View>
+    </>
+  );
+  // A decided request (#764) is plain text on phones: no button, no focus
+  // stop and no entry sheet, since the phone has no page for it.
+  if (entry.request) return <View style={styles.entry}>{body}</View>;
+  return (
+    <Press label={label} onPress={onPress} style={styles.entry}>
+      {body}
     </Press>
   );
 }

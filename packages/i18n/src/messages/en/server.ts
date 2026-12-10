@@ -182,6 +182,8 @@ export const server = {
   "server.audit.actionOf.12": "Request approved into this work order",
   "server.audit.actionOf.13": "Request merged into this work order",
   "server.audit.actionOf.14": "Request rejected",
+  "server.audit.actionOf.requestApprovedInto": "Request approved into {code}",
+  "server.audit.actionOf.requestMergedInto": "Request merged into {code}",
   "server.audit.actionOf.what": "Recording",
   "server.audit.actionOf.what.2": "Photo",
   "server.audit.actionOf.15": "{what} added",

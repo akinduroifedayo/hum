@@ -291,7 +291,9 @@ export type ShellPage =
   | "notifications"
   | "notification-settings"
   | "notification-defaults"
-  | "delivery-log";
+  | "delivery-log"
+  /** The read-only request view (#706), drawn over the page it was opened from. */
+  | "request";
 
 /** The nav item a page keeps selected. */
 export type NavSection =
@@ -313,6 +315,7 @@ export const pageSection: Record<ShellPage, NavSection | null> = {
   conflicts: "conflicts",
   notifications: "notifications",
   "notification-settings": null,
+  request: null,
   sites: "manage",
   people: "manage",
   "asset-types": "manage",
@@ -337,6 +340,7 @@ export const ownTitlePages = [
   "notifications",
   "notification-settings",
   "delivery-log",
+  "request",
 ] as const satisfies readonly ShellPage[];
 export type OwnTitlePage = (typeof ownTitlePages)[number];
 

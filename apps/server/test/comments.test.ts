@@ -66,6 +66,7 @@ type Thread = {
   versions: { body: string | null; mentions: CommentMention[] }[];
   comments: unknown[];
   requester?: { reach: string; email_provided?: boolean };
+  carried: { request_id: string; place: string; sent_at: string }[];
 };
 const thread = (response: Response) => response.json() as Promise<Thread>;
 
@@ -231,7 +232,19 @@ test("REST comments enforce readers, private requester messages, history and ide
     tech,
     `/api/comments?table=work_order&record=${carriedOrder}`,
   );
-  assert.equal((await thread(carried)).comments.length, 2);
+  const carriedThread = await thread(carried);
+  assert.equal(carriedThread.comments.length, 2);
+  // Each carry-over label links to its request, named with when it was sent (#764).
+  const created = (
+    await h.pool.query<{ created_at: Date }>(
+      "SELECT created_at FROM request WHERE id = $1",
+      [request.id],
+    )
+  ).rows[0]?.created_at;
+  assert.deepEqual(
+    carriedThread.carried.map((c) => [c.request_id, c.sent_at]),
+    [[request.id, created?.toISOString()]],
+  );
 
   const invite = await call(planner, `/api/sites/${site.id}/guests`, {
     name: "Emery Contractor",
