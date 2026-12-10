@@ -603,7 +603,8 @@ export function TimeSheetExportDialog({
 
   // The export view's live region speaks only the winning row.
   const [said, say] = useSpoken();
-  const lastSpoken = useRef(state.spoken);
+  // The region starts empty, so the first row (Counting entries…) is said.
+  const lastSpoken = useRef("");
   useEffect(() => {
     if (view === "people") return;
     if (pendingAnnounce.current) {
