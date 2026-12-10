@@ -76,6 +76,29 @@ type Host = {
   grounds: Ground[];
 };
 
+const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+/** A 4px --bg-sheet halo under a placeholder, on both dark paths only. */
+const HALOED = [
+  ["flags.css", ".flg-entry.is-selected .flg-count.is-skeleton"],
+  [
+    "comments/comments.css",
+    ".comment-row.is-landed .comment-photo-placeholder",
+  ],
+] as const;
+const HALO = "box-shadow:\\s*0 0 0 var\\(--space-unit\\) var\\(--bg-sheet\\)";
+function darkHalo(file: string, selector: string): [string, RegExp][] {
+  const sel = escape(selector).replace(/ /g, "\\s+");
+  return [
+    [file, new RegExp(`\\[data-theme="dark"\\]\\s+${sel}\\s*\\{[^}]*?${HALO}`)],
+    [
+      file,
+      new RegExp(
+        `@media \\(prefers-color-scheme: dark\\) \\{\\s*:root:not\\(\\[data-theme="light"\\]\\)\\s+${sel}\\s*\\{[^}]*?${HALO}`,
+      ),
+    ],
+  ];
+}
+
 const paint = (selector: string, token: string): [string, RegExp] => [
   "shell.css",
   new RegExp(
@@ -174,6 +197,21 @@ const hosts: Record<string, Host[]> = {
       proofs: [SHEET_PAINT, TRAY_PAINT],
       grounds: ["bg-sheet", "bg-tray"],
     },
+    {
+      name: "Photo placeholder on a landed mention (elevated in dark)",
+      fills: [fill("comments/comments.css", ".comment-photo-placeholder")],
+      proofs: [
+        [
+          "request-view.css",
+          /\[data-theme="dark"\] \{\s*--rv-landed-bg: var\(--bg-elevated\)/,
+        ],
+        ...darkHalo(
+          "comments/comments.css",
+          ".comment-row.is-landed .comment-photo-placeholder",
+        ),
+      ],
+      grounds: ["bg-sheet"],
+    },
   ],
   "conflicts/ConflictInboxPage.tsx": [
     {
@@ -255,12 +293,7 @@ const hosts: Record<string, Host[]> = {
     ),
     own(
       "Flags count in the selected entry (elevated in dark)",
-      [
-        [
-          "flags.css",
-          /\.flg-entry\.is-selected \.flg-count\.is-skeleton\s*\{[^}]*?box-shadow:\s*0 0 0 var\(--space-unit\) var\(--bg-sheet\)/,
-        ],
-      ],
+      darkHalo("flags.css", ".flg-entry.is-selected .flg-count.is-skeleton"),
       ["bg-sheet"],
       [fill("flags.css", ".flg-count.is-skeleton")],
     ),
@@ -480,6 +513,35 @@ describe("Web skeleton fills read --bg-skeleton (#796)", () => {
           /background(?:-color)?:\s*var\(--bg-tray\)/.test(rule.body)
         )
           bad.push(`${file}: ${rule.selectors.join(", ")}`);
+      }
+    }
+    assert.deepEqual(bad, []);
+  });
+
+  it("the sheet halos are dark only (light needs none)", () => {
+    for (const [file, selector] of HALOED) {
+      const bare = rulesOf(read(file)).filter(
+        (r) => r.selectors.includes(selector) && /box-shadow/.test(r.body),
+      );
+      assert.deepEqual(bare, [], `${file}: ${selector} has an unscoped halo`);
+    }
+  });
+
+  it("skeletons are static: no rule animates a placeholder", () => {
+    // DESIGN.md: static skeletons, no shimmer loop. An opacity pulse also
+    // drops the dark bar on the sheet below 1.10:1 (0.6 gives ~1.05:1).
+    // The inbox reveal is a one-shot 300ms delay that ends at full opacity;
+    // `none` only switches a row's arrival off.
+    const bad: string[] = [];
+    for (const file of listFiles(src, ".css")) {
+      for (const rule of rulesOf(read(file))) {
+        const anim = rule.body.match(/animation(?:-name)?:\s*([^;]+)/)?.[1];
+        if (
+          anim &&
+          !/^(?:none|inbox-skeleton-in\b)/.test(anim) &&
+          rule.selectors.some((s) => /skel|placeholder|\.doc-bar/i.test(s))
+        )
+          bad.push(`${file}: ${rule.selectors.join(", ")} → ${anim}`);
       }
     }
     assert.deepEqual(bad, []);

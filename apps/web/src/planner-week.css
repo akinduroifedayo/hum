@@ -784,18 +784,3 @@
   border-radius: var(--radius-sm);
   background: var(--bg-skeleton);
 }
-
-@media (prefers-reduced-motion: no-preference) {
-  .pw-skeleton {
-    animation: pw-pulse 1.4s ease-in-out infinite;
-  }
-  @keyframes pw-pulse {
-    0%,
-    100% {
-      opacity: 0.6;
-    }
-    50% {
-      opacity: 1;
-    }
-  }
-}

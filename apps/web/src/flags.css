@@ -46,9 +46,16 @@
   background: var(--bg-skeleton);
 }
 /* A selected entry is --bg-elevated in dark, where the bar would vanish
-   (1.00:1): it sits on a --bg-sheet halo (#796). */
-.flg-entry.is-selected .flg-count.is-skeleton {
+   (1.00:1): in dark it sits on a --bg-sheet halo (#796). */
+[data-theme="dark"] .flg-entry.is-selected .flg-count.is-skeleton {
   box-shadow: 0 0 0 var(--space-unit) var(--bg-sheet);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"])
+    .flg-entry.is-selected
+    .flg-count.is-skeleton {
+    box-shadow: 0 0 0 var(--space-unit) var(--bg-sheet);
+  }
 }
 
 .flg-pill {

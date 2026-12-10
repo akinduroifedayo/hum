@@ -329,16 +329,6 @@ button.loc-crumb {
   height: 16px;
   margin-top: 6px;
 }
-.loc-sheet .hum-skeleton,
-.loc-tree .hum-skeleton,
-.loc-rail-skeleton .hum-skeleton {
-  animation: loc-pulse 1.4s ease-in-out infinite;
-}
-@keyframes loc-pulse {
-  50% {
-    opacity: 0.45;
-  }
-}
 
 .loc-table {
   width: 100%;
@@ -739,11 +729,6 @@ button.loc-crumb {
   }
   .loc-menu {
     animation-name: loc-fade-in;
-  }
-  .loc-sheet .hum-skeleton,
-  .loc-tree .hum-skeleton,
-  .loc-rail-skeleton .hum-skeleton {
-    animation: none;
   }
 }
 

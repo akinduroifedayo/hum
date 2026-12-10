@@ -99,6 +99,18 @@
 .comment-photo-placeholder {
   background: var(--bg-skeleton);
 }
+/* A landed mention is tinted --bg-elevated in dark, where the placeholder
+   would vanish (1.00:1): in dark it sits on a --bg-sheet halo (#796). */
+[data-theme="dark"] .comment-row.is-landed .comment-photo-placeholder {
+  box-shadow: 0 0 0 var(--space-unit) var(--bg-sheet);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"])
+    .comment-row.is-landed
+    .comment-photo-placeholder {
+    box-shadow: 0 0 0 var(--space-unit) var(--bg-sheet);
+  }
+}
 .comment-compose {
   display: grid;
   gap: var(--space-sm);
