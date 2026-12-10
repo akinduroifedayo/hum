@@ -48,10 +48,12 @@ import type { Pool, PoolClient } from "pg";
 import {
   actAs,
   type HeldRoles,
+  heldAt,
   heldList,
   mayDo,
   mayManagePeople,
   rolesAt,
+  rolesOf,
   rolesOnWorkOrder,
   siteVisibleTo,
   workOrderVisibleTo,
@@ -1077,31 +1079,43 @@ async function timeSheetPeople(
   const entries = new Map<string, number>();
   for (const row of rows)
     entries.set(row.line.person_id, (entries.get(row.line.person_id) ?? 0) + 1);
-  const listed = await db.query<{
+  // Current access as the rest of Hum reads it: a company role or roles at
+  // the site (heldAt), or a contractor guest's standing grant.
+  const found = await db.query<{
     person_id: string;
     name: string;
-    guest: boolean;
-    roles: string[];
-    access_ended: boolean;
+    guest_login: boolean;
+    site_guest: boolean;
     email: string | null;
   }>(
-    `SELECT p.id AS person_id, p.name,
-            (w.guest IS TRUE OR l.kind = 'guest') AS guest,
-            COALESCE(w.roles, '{}'::text[]) AS roles,
-            w.id IS NULL AS access_ended, l.email
-     FROM person p
-     LEFT JOIN (
-       SELECT m.person_id::uuid AS id, false AS guest, m.roles FROM site_member m
-       WHERE m.site_id = $1 AND m.deleted_at IS NULL AND cardinality(m.roles) > 0
-       UNION
-       SELECT g.person_id, true, '{}'::text[] FROM site_guest g
-       WHERE g.site_id = $1 AND g.deleted_at IS NULL
-     ) w ON w.id = p.id AND p.access_ended_at IS NULL
+    `SELECT p.id AS person_id, p.name, l.kind = 'guest' AS guest_login,
+            hum_site_guest(s.id, p.id::text) AS site_guest, l.email
+     FROM site s
+     JOIN person p ON p.organisation_id = s.organisation_id AND p.deleted_at IS NULL
      LEFT JOIN login l ON l.person_id = p.id AND l.deleted_at IS NULL
-     WHERE p.deleted_at IS NULL AND (w.id IS NOT NULL OR p.id = ANY($2::uuid[]))
+     WHERE s.id = $1
      ORDER BY p.name, p.id`,
-    [siteId, [...entries.keys()]],
+    [siteId],
   );
+  const recorded = await rolesOf(
+    db,
+    found.rows.map((row) => row.person_id),
+  );
+  const listed = found.rows.flatMap((row) => {
+    const person = recorded.get(row.person_id);
+    const roles = person ? heldList(heldAt(person, siteId)) : [];
+    const current = row.site_guest || roles.length > 0;
+    if (!current && !entries.has(row.person_id)) return [];
+    const guest = row.site_guest || row.guest_login === true;
+    return [
+      {
+        ...row,
+        guest,
+        roles: guest || !current ? [] : roles,
+        access_ended: !current,
+      },
+    ];
+  });
   const emails = mayManagePeople(held);
   const any = await db.query(
     `SELECT 1 FROM work_order_time t
@@ -1110,11 +1124,11 @@ async function timeSheetPeople(
     [siteId],
   );
   return {
-    people: listed.rows.map((row) => ({
+    people: listed.map((row) => ({
       person_id: row.person_id,
       name: row.name,
       guest: row.guest,
-      roles: row.guest ? [] : inRoleOrder(row.roles.filter(isRole)),
+      roles: inRoleOrder(row.roles),
       access_ended: row.access_ended,
       entries: entries.get(row.person_id) ?? 0,
       ...(emails ? { email: row.email } : {}),

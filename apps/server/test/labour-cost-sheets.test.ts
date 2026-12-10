@@ -524,13 +524,15 @@ describe("labour cost sheets (#416)", () => {
       ...Object.entries(staff).map(([who, [name]]) => [name, id(who)] as const),
       ["Kai Brandt", id("Guest")],
       ["Lee Ortiz", lee],
+      ["Ada Admin", h.admin],
     ]);
     for (const who of ["Manager", "Admin"]) {
       const seen = await answer(who);
       assert.equal(seen.status, 200, JSON.stringify(seen.body));
       const people = seen.body.people as Answer[];
-      // A–Z by name: current access plus Lee, whose access ended but who
-      // logged time in the period. Counts only, never money (rule 7).
+      // A–Z by name: current access (Ada through her company role) plus
+      // Lee, whose access ended but who logged time in the period. Counts
+      // only, never money (rule 7).
       assert.deepEqual(
         people.map((p) => [
           p.name,
@@ -540,6 +542,7 @@ describe("labour cost sheets (#416)", () => {
           p.entries,
         ]),
         [
+          ["Ada Admin", false, ["Admin"], false, 0],
           ["Ana Admin", false, ["Admin"], false, 0],
           ["Dana Reyes", false, ["Technician"], false, 1],
           ["Kai Brandt", true, [], false, 1],
@@ -622,6 +625,14 @@ describe("labour cost sheets (#416)", () => {
     assert.equal(none.status, 200, JSON.stringify(none.body));
     assert.deepEqual(none.body, {
       people: [
+        {
+          person_id: h.admin,
+          name: "Ada Admin",
+          guest: false,
+          roles: ["Admin"],
+          access_ended: false,
+          entries: 0,
+        },
         {
           person_id: id("Manager"),
           name: "Mo Manager",
