@@ -510,6 +510,12 @@ Before/after captures of web and both phones, light and dark, go to the design l
 | **Telemetry mono** | `12–16px / 500–600 / 1.25 / -0.01em` | Scaled `JetBrains Mono` | Scaled `JetBrains Mono` | `00:42:18`, `68.4 °C`, `WO-1042`, `14 / 12 h` |
 
 **The Tabular Telemetry Rule.** Every live clock, temperature, meter reading, capacity ratio, stock count and record ID renders in `JetBrains Mono` with `tabular-nums` so ticking digits never jitter.
+**The Tabular Figures Rule (#817).** Every other number that is read or compared (table cells, totals, costs, `Queued · 3`, tab badges, durations in rows, dates and times in columns) uses tabular figures in its own face: `font-variant-numeric: tabular-nums` on web, `fontVariant: ['tabular-nums']` on phones. Both bundled faces ship the `tnum` feature. Without it Geist's digits differ by up to `4.17px` at `15px` and Barlow's by `3.38px`, so a running count shifts its neighbours and a column of costs stops lining up. Numbers inside running sentences (`3 parts are short`) keep proportional figures. Number columns are right-aligned so places line up.
+**The Display Title Cap (#817).** Barlow titles (the phone root title and the page and record title) stop growing at `40px` when the person raises their text size; every other role keeps scaling under *200% text / AX sizes*. This is the scale limit that rule refers to for title roles:
+- **iOS Dynamic Type:** `maxFontSizeMultiplier` = 40 ÷ the role's base size (root title `38pt` → `1.05`; record title `28pt` → `1.43`).
+- **Android font scale:** the same from the `sp` base (root `36sp` → `1.11`; record `26sp` → `1.54`).
+- **Web:** `min(<size>rem, 40px)`, so a larger browser font size grows the title only to `40px`. Page zoom scales everything, the cap included, and is never blocked (no `user-scalable=no`, no `maximum-scale`).
+- A capped title still wraps at spaces and existing hyphens first (*Long text*); `Kältemittelleckage-Überprüfung` breaks at its hyphen in a `288px` column even at `40px`. A single word wider than the line uses the record title's shrink-to-fit fallback before it breaks.
 **The Field Text Floor.** Phone body never goes below `15pt` and phone meta never below `12pt`; phone row titles are `16pt`. One exception: tab-bar labels are `11pt / 600` (the platform's own tab-bar size), always under their icon. Sidebar labels on web are `11px`: `500` unselected, `600` on the selected item (*The selected nav item is never colour alone*). Web keeps Quiet Flow's dense `13px` body because it is read at a desk.
 
 ---
