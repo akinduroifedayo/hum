@@ -623,10 +623,11 @@ test("#179 three phones offline on work orders, time, checklists, photos and rec
         const step = pick(open(id));
         assert.ok(order && step);
         const result = resultFields(p, step);
+        const stepId = step.id;
         const made = recordResult(
           p.device.store,
           order,
-          step,
+          structuredClone(step),
           { ...result },
           new Date().toISOString(),
         );
@@ -634,7 +635,7 @@ test("#179 three phones offline on work orders, time, checklists, photos and rec
         return queued(p, kind, made.id, id, {
           ...result,
           work_order_id: id,
-          step_id: step.id,
+          step_id: stepId,
         });
       }
       case "photo":
