@@ -11,6 +11,7 @@ import {
   useEffect,
   useId,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -41,6 +42,7 @@ import {
   matchesSpoken,
   menuSpoken,
   menuState,
+  newAsk,
   type PickerRow,
   type Picks,
   periodChanged,
@@ -50,6 +52,8 @@ import {
   RECOUNT_DELAY_MS,
   rowLabel,
   SEARCH_SETTLE_MS,
+  type Sent,
+  sentAt,
   toggleEveryone,
   togglePerson,
 } from "../time-sheet-people-model.ts";
@@ -488,18 +492,17 @@ export function TimeSheetExportDialog({
   // The role now, for whatever an answer stores when it lands.
   const adminNow = useRef(admin);
   adminNow.current = admin;
-  // When the count now asked for was sent, keyed by its Period: the long wait
-  // runs from here, however late People opens.
-  const [askedAt, setAskedAt] = useState<{ key: string; at: number } | null>(
-    null,
-  );
   const asking = online && periodValid && answer.kind === "pending";
+  // The live ask: a new one each time a count starts. The long wait runs from
+  // its own send and is worked out from it, so an ask that ended (answered,
+  // refused, offline, a date cleared, another Period) can't leave a stale time.
+  const ask = useMemo(() => (asking ? newAsk(key) : null), [asking, key]);
+  const [sent, setSent] = useState<Sent | null>(null);
   useEffect(() => {
-    if (!asking) return;
-    setAskedAt(null);
+    if (!ask) return;
     const controller = new AbortController();
     const wait = setTimeout(() => {
-      setAskedAt({ key, at: Date.now() });
+      setSent({ ask, at: Date.now() });
       void api
         .timeSheetPeople(siteId, { from, to }, controller.signal)
         .then((result) => {
@@ -513,7 +516,6 @@ export function TimeSheetExportDialog({
           const asAdmin = adminNow.current;
           if (result.ok)
             setNames((was) => knownNames(was, result.value.people, asAdmin));
-          setAskedAt(null);
           keep({
             key,
             state: answerToKeep(
@@ -528,11 +530,8 @@ export function TimeSheetExportDialog({
     return () => {
       clearTimeout(wait);
       controller.abort();
-      // An aborted request's start time goes with it, so a restored Period
-      // waits its own 2s from the next send.
-      setAskedAt(null);
     };
-  }, [asking, key, from, to, siteId, onRefused]);
+  }, [ask, key, from, to, siteId, onRefused]);
   // On reconnect a failed answer is asked for again once; a held one stands.
   const wasOnline = useRef(online);
   useEffect(() => {
@@ -711,7 +710,7 @@ export function TimeSheetExportDialog({
     names,
     online,
     admin,
-    askedAt: askedAt?.key === key ? askedAt.at : null,
+    askedAt: sentAt(ask, sent),
     site: siteName,
     labelId: peopleLabelId,
     searchRef,

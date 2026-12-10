@@ -23,6 +23,34 @@ export function longWaitLeft(askedAt: number, now: number): number {
   return Math.max(0, LONG_WAIT_MS - (now - askedAt));
 }
 
+/**
+ * One count being asked for. A new one starts each time a count starts, even
+ * for the same Period, so nothing recorded for an earlier ask can stand for it.
+ */
+export type Ask = { readonly key: string };
+
+export function newAsk(key: string): Ask {
+  return { key };
+}
+
+/** When a request was sent, and for which ask. */
+export type Sent = { readonly ask: Ask; readonly at: number };
+
+/** When the live ask's request went out; null before its send or with none. */
+export function sentAt(live: Ask | null, sent: Sent | null): number | null {
+  return live !== null && sent?.ask === live ? sent.at : null;
+}
+
+/** The long-wait loader shows once the live ask's request is 2s old. */
+export function longWaitShown(
+  live: Ask | null,
+  sent: Sent | null,
+  now: number,
+): boolean {
+  const at = sentAt(live, sent);
+  return at !== null && longWaitLeft(at, now) === 0;
+}
+
 /** `everyone`, or the people picked by id, in pick order. */
 export type Picks = "everyone" | readonly string[];
 

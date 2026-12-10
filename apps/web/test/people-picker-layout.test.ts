@@ -66,42 +66,24 @@ test("a People load past two seconds hands the still skeleton over to the long-w
   assert.match(css, /1200ms|4800ms/);
 });
 
-test("People's long wait runs from the count's request, not from the picker opening", () => {
-  // Opening People 2.5s into an unanswered count shows the loader at once:
-  // the dialog stamps when its request began and the picker reads that stamp.
+test("People's long wait is worked out from the live ask, never kept in step by hand", () => {
+  // The dialog holds one value per ask (new each time a count starts) and the
+  // time its request was sent for that ask; the picker reads sentAt(ask, sent).
+  // Nothing clears a stored start time, so no path can leave a stale one.
   const tsx = source("labour/TimeSheetExportDialog.tsx");
-  assert.doesNotMatch(tsx, /useAfter\(state === "loading"/);
+  assert.doesNotMatch(tsx, /setAskedAt/);
+  assert.match(tsx, /useMemo\(\s*\(\) => \(asking \? newAsk\(key\) : null\)/);
   const request =
-    /if \(!asking\) return;[\s\S]*?RECOUNT_DELAY_MS\)/.exec(tsx)?.[0] ?? "";
-  // The clock starts when the request is sent, after the 300ms recount
-  // debounce, and a stamp left from an earlier ask of the same Period is
-  // cleared at once so it can't show the loader early.
+    /if \(!ask\) return;[\s\S]*?RECOUNT_DELAY_MS\)/.exec(tsx)?.[0] ?? "";
   const [beforeSend, afterSend] = request.split("setTimeout(");
-  assert.match(beforeSend ?? "", /setAskedAt\(null\)/);
   assert.doesNotMatch(beforeSend ?? "", /Date\.now\(\)/);
   assert.match(
     afterSend ?? "",
-    /setAskedAt\(\{ key, at: Date\.now\(\) \}\);\s*void api\s*\.timeSheetPeople/,
+    /setSent\(\{ ask, at: Date\.now\(\) \}\);\s*void api\s*\.timeSheetPeople/,
   );
-  assert.match(tsx, /askedAt: askedAt\?\.key === key \? askedAt\.at : null/);
+  assert.doesNotMatch(request, /setSent\(null\)/);
+  assert.match(tsx, /askedAt: sentAt\(ask, sent\)/);
   assert.match(tsx, /useLongWait\(state === "loading" \? askedAt : null\)/);
-});
-
-test("a count that stops asking takes its start time with it, so offline→online or clear→restore on the same Period never shows the loader early", () => {
-  // Going offline or clearing a date ends the request (asking turns false);
-  // restoring the same Period must start a fresh 2s from the new send, not
-  // reuse the aborted request's stamp for even one render.
-  const tsx = source("labour/TimeSheetExportDialog.tsx");
-  const cleanup =
-    /return \(\) => \{\s*clearTimeout\(wait\);[\s\S]*?\};/.exec(tsx)?.[0] ?? "";
-  assert.match(cleanup, /controller\.abort\(\);/);
-  assert.match(cleanup, /setAskedAt\(null\);/);
-  const effect =
-    /if \(!asking\) return;[\s\S]*?\}, \[asking, key/.exec(tsx)?.[0] ?? "";
-  assert.ok(
-    effect.includes(cleanup),
-    "the cleanup belongs to the request effect",
-  );
 });
 
 test("the long-wait loader shows its machine under the still Hum tag; Reduce Motion keeps one machine, still", () => {
