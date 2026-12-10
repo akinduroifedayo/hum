@@ -10,6 +10,7 @@ import {
   storedFlagText,
 } from "../src/meters-copy.ts";
 import {
+  type Decision,
   filteredReadings,
   flagPreview,
   forecastAt,
@@ -501,59 +502,120 @@ it("a stored flag names its check without numbers until its basis is stored (#84
   );
 });
 
-it("at the same time, only a confirmed reading that came first can hide a hatched bar (#840)", () => {
+it("at the same time, only a point the server confirmed before it judged the flag can hide a hatched bar (#840)", () => {
   const day = (n: number) => `2026-12-0${n}T12:00:00.000Z`;
-  const confirmed = (later: Point) => [
-    { id: "a", value: 100, at: day(1), adjustment: 0, sync_seq: "1" },
-    { id: "b", value: 200, at: day(2), adjustment: 0, sync_seq: "2" },
-    {
-      id: "r",
-      value: 0,
-      at: day(3),
-      adjustment: -210,
-      reset: true,
-      sync_seq: "3",
-    },
-    later,
-  ];
-  const flagged = (history: MeterHistory) =>
-    usageBars(history, Date.parse(day(5)), "America/Chicago")
+  const a = { id: "a", value: 100, at: day(1), adjustment: 0, sync_seq: "1" };
+  const b = { id: "b", value: 200, at: day(2), adjustment: 0, sync_seq: "2" };
+  const r = {
+    id: "r",
+    value: 0,
+    at: day(3),
+    adjustment: -210,
+    reset: true,
+    sync_seq: "3",
+  };
+  const decision = (
+    kind: Decision["kind"],
+    id: string,
+    seq: string,
+  ): Decision => ({
+    id: `d${seq}`,
+    kind,
+    reading_id: id,
+    reason: null,
+    actor_name: "Ana",
+    created_at: day(3),
+    effective_at: day(3),
+    old_final: null,
+    new_start: null,
+    sync_seq: seq,
+  });
+  const flagged = (
+    confirmed: Point[],
+    readings: Reading[],
+    decisions: Decision[] = [],
+  ) =>
+    usageBars(
+      {
+        meter,
+        pm_plans: [],
+        last_confirmed: null,
+        confirmed,
+        readings,
+        decisions,
+      },
+      Date.parse(day(5)),
+      "America/Chicago",
+    )
       .filter((bar) => bar.flagged)
       .map(({ id, rate }) => [id, rate]);
-  const base = { meter, pm_plans: [], decisions: [], last_confirmed: null };
-  // Confirmed 20 first, then a lower 0 at the same time: no bar.
+  const at = (n: number, id: string, value: number, seq: string): Reading => ({
+    ...reading,
+    id,
+    value,
+    recorded_at: day(n),
+    sync_seq: seq,
+  });
+  // Confirmed 20 saved first, then a lower 0 at the same time: no bar.
   assert.deepEqual(
-    flagged({
-      ...base,
-      confirmed: confirmed({
-        id: "c",
-        value: 20,
-        at: day(4),
-        adjustment: -210,
-        sync_seq: "4",
-      }),
-      readings: [
-        { ...reading, id: "low", value: 0, recorded_at: day(4), sync_seq: "5" },
+    flagged(
+      [
+        a,
+        b,
+        r,
+        { id: "c", value: 20, at: day(4), adjustment: -210, sync_seq: "4" },
       ],
-    }),
+      [at(4, "low", 0, "5")],
+    ),
     [],
   );
-  // Flagged 400 first, then 500 at the same time confirmed later: the 400
-  // bar stays, (400 - 200 + 210) over 2 days from the day 2 reading.
+  // Flagged 400 saved first, then 500 at the same time: the 400 bar stays,
+  // (400 - 200 + 210) over 2 days from the day 2 reading.
   assert.deepEqual(
-    flagged({
-      ...base,
-      confirmed: confirmed({
-        id: "c",
-        value: 500,
-        at: day(4),
-        adjustment: -210,
-        sync_seq: "5",
-      }),
-      readings: [
-        { ...reading, id: "f", value: 400, recorded_at: day(4), sync_seq: "4" },
+    flagged(
+      [
+        a,
+        b,
+        r,
+        { id: "c", value: 500, at: day(4), adjustment: -210, sync_seq: "5" },
       ],
-    }),
+      [at(4, "f", 400, "4")],
+    ),
     [["f", 205]],
+  );
+  // 600 then 550 at the same time, both flagged against 200; 600 confirmed
+  // afterwards. 550 was judged before 600 was confirmed, so its bar stays.
+  assert.deepEqual(
+    flagged(
+      [
+        a,
+        b,
+        { id: "six", value: 600, at: day(3), adjustment: 0, sync_seq: "3" },
+      ],
+      [at(3, "five", 550, "4")],
+      [decision("confirm", "six", "5")],
+    ),
+    [["five", 350]],
+  );
+  // After a rollover, a held 150, then a confirmed 300 at the same time,
+  // then 150 released as lower against 300: no bar.
+  assert.deepEqual(
+    flagged(
+      [
+        a,
+        b,
+        r,
+        {
+          id: "three",
+          value: 300,
+          at: day(3),
+          adjustment: -210,
+          sync_seq: "5",
+        },
+      ],
+      [at(3, "held", 150, "4")],
+      [decision("release", "held", "6")],
+    ),
+    [],
   );
 });

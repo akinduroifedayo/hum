@@ -67,6 +67,8 @@ export interface Decision {
   effective_at: string;
   old_final: number | null;
   new_start: number | null;
+  /** The server's one global order (#840). */
+  sync_seq?: string;
 }
 
 export interface MeterHistory {
@@ -122,12 +124,43 @@ export function filteredReadings(
 const DAY = 86_400_000;
 export const forecastWindow = 30 * DAY;
 
-// The server orders points by device time, then insertion order (#840).
-// Without a sync_seq (older cached data) a point at the same time counts.
-function comesBefore(point: Point, at: number, seq?: string) {
+// At the same device time, a confirmed point counts against a flag only if
+// the server confirmed it before it judged the flag, in its one global
+// order (#840). A reading is judged when saved, or again when released; a
+// reading becomes confirmed when saved, confirmed, released or named by a
+// rollover. A reset counts from its own decision. Without a sync_seq (older
+// cached data) a point at the same time counts.
+function decidedSeq(
+  decisions: readonly Decision[],
+  id: string,
+  kinds: readonly Decision["kind"][],
+  fallback?: string,
+) {
+  return (
+    decisions.findLast((d) => d.reading_id === id && kinds.includes(d.kind))
+      ?.sync_seq ?? fallback
+  );
+}
+
+function countsAgainst(history: MeterHistory, point: Point, reading: Reading) {
   const t = Date.parse(point.at);
+  const at = Date.parse(reading.recorded_at);
   if (t !== at) return t < at;
-  return !seq || !point.sync_seq || BigInt(point.sync_seq) < BigInt(seq);
+  const judged = decidedSeq(
+    history.decisions,
+    reading.id,
+    ["release"],
+    reading.sync_seq,
+  );
+  const confirmed = point.reset
+    ? point.sync_seq
+    : decidedSeq(
+        history.decisions,
+        point.id,
+        ["confirm", "release", "rollover", "replacement"],
+        point.sync_seq,
+      );
+  return !judged || !confirmed || BigInt(confirmed) < BigInt(judged);
 }
 
 export function elapsedDays(from: string, to: string) {
@@ -222,9 +255,9 @@ export function usageBars(
     if (reading.status !== "flagged" || at < start || at > now) continue;
     // #826: below the last confirmed point there's no usable rate until
     // someone confirms it or records a rollover, so it draws no bar. At the
-    // same time a point counts only if it came first, in the server's order.
+    // same time it counts only if the server confirmed it first.
     const last = history.confirmed.findLast((p) =>
-      comesBefore(p, at, reading.sync_seq),
+      countsAgainst(history, p, reading),
     );
     if (last && reading.value < last.value) continue;
     // #840: like every bar, it starts at a reading the forecast measured,
