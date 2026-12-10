@@ -291,6 +291,69 @@ describe("recording row at large text (#802)", () => {
       }
   });
 
+  // #811 verdict: a recording this person can't play yet (unverified, still
+  // uploading from another device) has no waveform. At large text its label
+  // and length keep their words whole, and the pill goes under them when
+  // they don't fit beside it, never squeezing them to a sliver.
+  it("keeps the label whole on a row with no waveform", () => {
+    for (const scale of [...LARGE, 3.5])
+      for (const width of WIDTHS)
+        for (const p of PILLS) {
+          const d = draw(width, scale, p, {
+            mayPlay: false,
+            verified: false,
+            peaks: null,
+          });
+          const at = `no waveform, ${p.label} at ${scale}x, ${width}pt`;
+          const words = label(d);
+          const longest = Math.max(
+            ...LABEL.split(" ").map((w) => wide(w, scale)),
+          );
+          assert.ok(
+            words.width >= longest - 0.5,
+            `${at}: label ${words.width}pt, a word needs ${longest}`,
+          );
+          assert.ok(
+            words.x + words.width <= width - PAD + 0.5,
+            `${at}: label inside the row`,
+          );
+          const pill = named(d, "RowPill");
+          assert.ok(
+            pill.x + pill.width <= width - PAD + 0.5,
+            `${at}: pill spans ${pill.x}..${pill.x + pill.width}`,
+          );
+          const length = d.parts.find(
+            (q) =>
+              q.type === "HumText" &&
+              [q.props.children].flat().join("") === CLOCK,
+          ) as Drawn["parts"][number];
+          // Mono: every glyph 0.6em.
+          const word = Math.max(...CLOCK.split(" ").map((w) => w.length));
+          assert.ok(
+            frame(length.node).width >=
+              word * 0.6 * nativeType.ios.meta.size * scale - 0.5,
+            `${at}: length ${frame(length.node).width}pt, broken only between words`,
+          );
+        }
+  });
+
+  it("leaves a row with no waveform as it was at standard text", () => {
+    for (const width of WIDTHS)
+      for (const p of PILLS) {
+        const d = draw(width, 1, p, {
+          mayPlay: false,
+          verified: false,
+          peaks: null,
+        });
+        const words = label(d);
+        const pill = named(d, "RowPill");
+        assert.ok(
+          pill.x >= words.x + words.width - 0.5,
+          `${p.label} at 1x: pill beside the label`,
+        );
+      }
+  });
+
   it("leaves standard text as it was", () => {
     for (const width of WIDTHS)
       for (const p of PILLS) {
