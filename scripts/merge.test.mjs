@@ -19,7 +19,13 @@ const verdictPass = `PASS · ${head.slice(0, 7)} · gpt-6.2-sol medium (Codex cr
 
 function setup(
   t,
-  { comments = [gatePass, verdictPass], red = null, mergeFails = false } = {},
+  {
+    comments = [gatePass, verdictPass],
+    red = null,
+    mergeFails = false,
+    cwd,
+    head: prHead = head,
+  } = {},
 ) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hum-merge-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
@@ -34,7 +40,7 @@ function setup(
     number: 801,
     state: "OPEN",
     baseRefName: "main",
-    headRefOid: head,
+    headRefOid: prHead,
     comments: comments.map((body, i) => ({
       body,
       createdAt: `2026-12-09T20:0${i}:00Z`,
@@ -60,6 +66,7 @@ process.exit(1);
   );
   const run = (args = ["801"]) => {
     const r = spawnSync(process.execPath, [script, ...args], {
+      cwd,
       encoding: "utf8",
       env: {
         ...process.env,
@@ -199,4 +206,54 @@ test("bad arguments print usage and exit 2", (t) => {
     assert.equal(r.status, 2, r.output);
     assert.match(r.output, /usage/);
   }
+});
+
+test("a wording-only mark doesn't let a fix for red skip the verifier", (t) => {
+  const s = setup(t, {
+    red: { sha: redSha, culprit: null },
+    comments: [
+      `Fix for red · ${redSha}`,
+      `Wording-only · ${head.slice(0, 7)}`,
+      gatePass,
+    ],
+  });
+  const r = s.run();
+  assert.equal(r.status, 1, r.output);
+  assert.match(r.output, /verdict/i);
+  assert.deepEqual(s.merged(), []);
+});
+
+test("a verdict on a patch-equal commit before a rebase still counts at merge", (t) => {
+  // A real repo: the verdict names A; the head is A's patch rebased onto a
+  // newer main. merge.mjs reads patch ids where it runs.
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hum-merge-repo-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const git = (...a) => {
+    const r = spawnSync("git", a, { cwd: dir, encoding: "utf8" });
+    if (r.status !== 0) throw new Error(r.stderr);
+    return r.stdout.trim();
+  };
+  git("init", "-q", "-b", "main");
+  git("config", "user.email", "t@example.com");
+  git("config", "user.name", "t");
+  git("config", "commit.gpgsign", "false");
+  const commit = (file, text, msg) => {
+    fs.writeFileSync(path.join(dir, file), text);
+    git("add", "-A");
+    git("commit", "-q", "-m", msg);
+    return git("rev-parse", "HEAD");
+  };
+  const base = commit("base.txt", "base\n", "base");
+  const verified = commit("feature.txt", "feature\n", "feature");
+  git("checkout", "-q", "--detach", base);
+  const newMain = commit("other.txt", "other\n", "other merge");
+  git("update-ref", "refs/remotes/origin/main", newMain);
+  const rebased = commit("feature.txt", "feature\n", "feature");
+  const verdict = `PASS · ${verified.slice(0, 8)} · gpt-6.2-sol medium (Codex credits)`;
+  const gate = `**Gate PASS** · \`${rebased}\` · full: ran it. Exit 0.`;
+  const s = setup(t, { comments: [verdict, gate], cwd: dir, head: rebased });
+  const r = s.run();
+  assert.equal(r.status, 0, r.output);
+  assert.equal(s.merged().length, 1);
+  assert.equal(s.merged()[0].at(-1), rebased);
 });

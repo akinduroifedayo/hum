@@ -41,12 +41,13 @@ function world(t) {
   ])
     sh(pusher, "config", k, v);
   const merge = (pr, change = {}) => {
+    if (change.resetTo) sh(pusher, "reset", "-q", "--hard", change.resetTo);
     if (change.broken) fs.writeFileSync(path.join(pusher, "BROKEN"), "");
     if (change.fixed) fs.rmSync(path.join(pusher, "BROKEN"), { force: true });
     fs.writeFileSync(path.join(pusher, `pr-${pr}.txt`), `${pr}\n`);
     sh(pusher, "add", "-A");
     sh(pusher, "commit", "-q", "-m", `change ${pr} (#${pr})`);
-    sh(pusher, "push", "-q", "origin", "HEAD:main");
+    sh(pusher, "push", "-q", ...(change.resetTo ? ["-f"] : []), "origin", "HEAD:main");
     return sh(pusher, "rev-parse", "HEAD");
   };
   const first = merge(1);
@@ -66,6 +67,13 @@ function world(t) {
       case "gh": {
         const endpoint = args.find((a) => a.startsWith("repos/"));
         if (args[0] === "pr" && args[1] === "comment") {
+          if (process.env.TEST_GH_COMMENT_FAIL) process.exit(1);
+          const kill = process.env.TEST_GH_KILL_RUNNER;
+          if (kill && !fs.existsSync(kill)) {
+            fs.writeFileSync(kill, "");
+            process.kill(process.ppid, "SIGKILL");
+            process.exit(1);
+          }
           note({ comment: Number(args[2]), body: args[args.indexOf("--body") + 1] });
           break;
         }
@@ -90,6 +98,16 @@ function world(t) {
       case "gate": {
         const sha = git("rev-parse", "HEAD");
         note({ gate: sha, ci: process.env.CI ?? null });
+        const orphan = process.env.TEST_KILL_RUNNER_DURING_GATE;
+        if (orphan && !fs.existsSync(orphan)) {
+          // Kill the runner (the slot's parent) and keep gating, orphaned.
+          fs.writeFileSync(orphan, "");
+          const runner = Number(spawnSync("ps", ["-o", "ppid=", "-p", String(process.ppid)], { encoding: "utf8" }).stdout.trim());
+          process.kill(runner, "SIGKILL");
+          spawnSync("sleep", ["2"]);
+          note({ gateEnd: sha });
+          process.exit(0);
+        }
         if (process.env.TEST_MERGE_DURING_GATE && !fs.existsSync(process.env.TEST_MERGE_DURING_GATE)) {
           fs.writeFileSync(process.env.TEST_MERGE_DURING_GATE, "");
           const p = ${JSON.stringify(pusher)};
@@ -150,7 +168,21 @@ function world(t) {
     fs.existsSync(redPath)
       ? JSON.parse(fs.readFileSync(redPath, "utf8"))
       : null;
-  return { dir, locks, repo, merge, first, run, rows, clearLog, state, red };
+  return {
+    dir,
+    locks,
+    repo,
+    pusher,
+    bin,
+    log,
+    merge,
+    first,
+    run,
+    rows,
+    clearLog,
+    state,
+    red,
+  };
 }
 
 const gates = (rows) => rows.filter((r) => r.gate).map((r) => r.gate);
@@ -307,6 +339,13 @@ describe("batched main gates", () => {
     assert.deepEqual(gates(w.rows()), [bad]);
     assert.equal(w.red().culprit.sha, bad);
     assert.equal(w.red().culprit.pr, 2);
+    const note = comments(w.rows()).filter((c) =>
+      c.body.startsWith("**Red main culprit**"),
+    );
+    assert.deepEqual(
+      note.map((c) => c.comment),
+      [2],
+    );
   });
 
   test("a passing gate after the fix clears the red flag", (t) => {
@@ -361,6 +400,122 @@ describe("batched main gates", () => {
     assert.deepEqual(
       comments(w.rows()).map((c) => c.comment),
       [1, 90],
+    );
+  });
+
+  test("a merge that lands after the runner's last look, while a second runner bows out, still gets gated", (t) => {
+    const w = world(t);
+    const hook = path.join(w.dir, "hook.mjs");
+    const once = path.join(w.dir, "hook-once");
+    fs.writeFileSync(
+      hook,
+      `
+      import fs from "node:fs";
+      import path from "node:path";
+      import { spawnSync } from "node:child_process";
+      if (!fs.existsSync(${JSON.stringify(once)})) {
+        fs.writeFileSync(${JSON.stringify(once)}, "");
+        const p = ${JSON.stringify(w.pusher)};
+        fs.writeFileSync(path.join(p, "pr-91.txt"), "91\\n");
+        spawnSync("git", ["add", "-A"], { cwd: p });
+        spawnSync("git", ["commit", "-q", "-m", "change 91 (#91)"], { cwd: p });
+        spawnSync("git", ["push", "-q", "origin", "HEAD:main"], { cwd: p });
+        const second = spawnSync(process.execPath, [${JSON.stringify(script)}], { encoding: "utf8", env: process.env });
+        fs.appendFileSync(${JSON.stringify(w.log)}, JSON.stringify({ second: second.stdout + second.stderr }) + "\\n");
+      }
+      `,
+    );
+    const r = w.run({
+      HUM_MAIN_GATE_TEST_BEFORE_RELEASE: `${process.execPath} ${hook}`,
+    });
+    assert.equal(r.status, 0, r.output);
+    const second = w.rows().find((x) => x.second);
+    assert.match(second.second, /already running/);
+    const gated = gates(w.rows());
+    assert.equal(gated.length, 2, JSON.stringify(w.rows()));
+    assert.deepEqual(
+      comments(w.rows()).map((c) => c.comment),
+      [1, 91],
+    );
+    assert.equal(w.state().sha, gated[1]);
+  });
+
+  test("a runner killed mid-gate leaves no second gate running beside its orphan", (t) => {
+    const w = world(t);
+    const r1 = w.run({
+      TEST_KILL_RUNNER_DURING_GATE: path.join(w.dir, "killed-once"),
+    });
+    assert.notEqual(r1.status, 0);
+    const r2 = w.run({
+      TEST_KILL_RUNNER_DURING_GATE: path.join(w.dir, "killed-once"),
+    });
+    assert.equal(r2.status, 0, r2.output);
+    const rows = w.rows();
+    const orphanEnd = rows.findIndex((x) => x.gateEnd);
+    const starts = rows
+      .map((x, i) => (x.gate ? i : -1))
+      .filter((i) => i >= 0);
+    assert.equal(starts.length, 2, JSON.stringify(rows));
+    assert.ok(orphanEnd >= 0, "the orphaned gate finished");
+    assert.ok(
+      starts[1] > orphanEnd,
+      "the second gate started only after the orphan ended",
+    );
+    assert.equal(w.state().sha, w.first);
+  });
+
+  test("a runner killed while posting a fix's PASS clears the red flag on restart", (t) => {
+    const w = world(t);
+    w.run();
+    w.merge(2, { broken: true });
+    w.run();
+    assert.ok(w.red());
+    w.merge(5, { fixed: true });
+    const killed = w.run({ TEST_GH_KILL_RUNNER: path.join(w.dir, "gh-killed") });
+    assert.notEqual(killed.status, 0);
+    w.clearLog();
+    const r = w.run();
+    assert.equal(r.status, 0, r.output);
+    assert.equal(w.red(), null);
+    assert.deepEqual(
+      comments(w.rows()).map((c) => c.comment),
+      [5],
+    );
+  });
+
+  test("receipts that couldn't be posted are posted on the next run", (t) => {
+    const w = world(t);
+    const r1 = w.run({ TEST_GH_COMMENT_FAIL: "1" });
+    assert.equal(r1.status, 0, r1.output);
+    assert.deepEqual(comments(w.rows()), []);
+    w.clearLog();
+    const r2 = w.run();
+    assert.equal(r2.status, 0, r2.output);
+    assert.deepEqual(gates(w.rows()), []);
+    const posted = comments(w.rows());
+    assert.deepEqual(
+      posted.map((c) => c.comment),
+      [1],
+    );
+    assert.ok(
+      posted[0].body.startsWith(`**Post-merge main gate PASS** · \`${w.first}\``),
+    );
+  });
+
+  test("after main is rewritten, the batch is the merges since the shared base", (t) => {
+    const w = world(t);
+    w.run();
+    w.merge(2);
+    w.run();
+    w.clearLog();
+    w.merge(3, { resetTo: w.first });
+    const top = w.merge(4);
+    const r = w.run();
+    assert.equal(r.status, 0, r.output);
+    assert.deepEqual(gates(w.rows()), [top]);
+    assert.deepEqual(
+      comments(w.rows()).map((c) => c.comment),
+      [3, 4],
     );
   });
 

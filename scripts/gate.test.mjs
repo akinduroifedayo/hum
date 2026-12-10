@@ -133,6 +133,8 @@ describe("reading verdicts", () => {
       "**Builder escalated** (pstack-models.md). #430 failed ... FAIL",
       "**Verdict for landing at `7863eba`** ... FAIL",
       "Local gate: **PASS** at head `b0c7b0a`.",
+      "PASS criteria below\n\nThe head `9d1e2f30a4b5` must ...",
+      "FAILs so far: two\n\nat `9d1e2f30a4b5`",
     ]) {
       assert.equal(parseVerdict(body), null, body);
     }
