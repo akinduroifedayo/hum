@@ -39,7 +39,7 @@ Hum is an open-source CMMS (maintenance management) for plant maintenance teams,
 - Ask before adding a runtime dependency to an app. Approved with limits: `sharp` in `apps/server` for asset-picture renditions only (#349); `pdfjs-dist` in `apps/web`, loaded lazily, only for a safety procedure's approval view, at the phone's version (#173). Any other use needs its own approval.
 - A screen follows its merged `DESIGN.md` section. A new screen, pattern or look that `DESIGN.md` doesn't settle needs Ife's approval before it's built.
 - An exception to a lint or test goes on the offending line with a reason, an expiry date and Ife's approval.
-- What blocks a PR during M2 (Ife, 2026-12-09): it breaks an acceptance check; it's a functional bug, crash, data loss or regression; it fails accessibility; it breaks a rule Ife locked; on a `DESIGN.md` PR, it contradicts `DESIGN.md` on main or can't be built as written; it blocks the M2 final design review or work check. Everything else is a note, filed in milestone "After M2", never M2.
+- What blocks a PR or joins M2 (Ife, 2026-12-10): it breaks an acceptance check; it's a functional bug, crash, data loss or regression; it fails accessibility. Look-and-feel findings go to milestone "After M2" for the #505 Pass 2 rollout. During M2 a ticket closes when its code is merged with an independent PASS and it passes a web check; iPhone and Android are checked once, in #179.
 
 ## Merge authority
 
