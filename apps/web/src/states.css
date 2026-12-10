@@ -103,7 +103,8 @@
   .state-machine {
     animation: none;
   }
-  .state-machine:first-child {
+  /* The first machine, not the first child: the tag comes before it. */
+  .state-machine:not(.state-machine ~ .state-machine) {
     opacity: 1;
   }
 }

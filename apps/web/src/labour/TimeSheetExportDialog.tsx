@@ -488,7 +488,7 @@ export function TimeSheetExportDialog({
   // The role now, for whatever an answer stores when it lands.
   const adminNow = useRef(admin);
   adminNow.current = admin;
-  // When the count now asked for began, keyed by its Period: the long wait
+  // When the count now asked for was sent, keyed by its Period: the long wait
   // runs from here, however late People opens.
   const [askedAt, setAskedAt] = useState<{ key: string; at: number } | null>(
     null,
@@ -496,9 +496,10 @@ export function TimeSheetExportDialog({
   const asking = online && periodValid && answer.kind === "pending";
   useEffect(() => {
     if (!asking) return;
-    setAskedAt({ key, at: Date.now() });
+    setAskedAt(null);
     const controller = new AbortController();
     const wait = setTimeout(() => {
+      setAskedAt({ key, at: Date.now() });
       void api
         .timeSheetPeople(siteId, { from, to }, controller.signal)
         .then((result) => {
