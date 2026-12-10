@@ -460,10 +460,7 @@ test("a row made before pushed_at keeps its window at its push when a late event
     "90 s after the push still joins: the late event did not move the window",
   );
   const [row] = (await s.inbox("dana")).notifications;
-  assert.deepEqual(
-    [row?.id, row?.update_count],
-    [first.notification_id, 3],
-  );
+  assert.deepEqual([row?.id, row?.update_count], [first.notification_id, 3]);
 });
 
 test("a failed dispatch rolls back, leaves room for ready work, and retries once", async (t) => {

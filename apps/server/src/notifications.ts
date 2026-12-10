@@ -380,6 +380,9 @@ async function deliver(
       `UPDATE notification
        SET update_count = update_count + 1,
            kind = CASE WHEN $2::timestamptz >= last_event_at THEN $3 ELSE kind END,
+           -- A row made before pushed_at pins its push here, from the
+           -- first_event_at it had before this event could move it.
+           pushed_at = coalesce(pushed_at, first_event_at),
            first_event_at = least(first_event_at, $2::timestamptz),
            last_event_at = greatest(last_event_at, $2::timestamptz),
            read_at = NULL
