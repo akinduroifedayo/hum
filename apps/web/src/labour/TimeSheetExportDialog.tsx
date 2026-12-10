@@ -41,6 +41,7 @@ import {
   menuState,
   type PickerRow,
   type Picks,
+  periodChanged,
   periodKey,
   pickerFooter,
   pickerRows,
@@ -444,6 +445,8 @@ export function TimeSheetExportDialog({
   const [kept, keep] = useState<{ key: string; state: AnswerState } | null>(
     null,
   );
+  // A Period change forgets the old answer, so returning to it recounts.
+  useEffect(() => keep((was) => periodChanged(was, key)), [key]);
   const answer = answerFor(kept, key);
   const held = heldAnswer(answer);
   const [names, setNames] = useState(() => knownNames(new Map(), data.people));

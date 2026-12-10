@@ -88,6 +88,17 @@ export function answerFor(
   return kept?.key === key ? kept.state : { kind: "pending" };
 }
 
+/**
+ * What the dialog keeps once the Period changes: nothing from another
+ * Period, so going back to one recounts it instead of reusing its answer.
+ */
+export function periodChanged(
+  kept: { key: string; state: AnswerState } | null,
+  key: string,
+): { key: string; state: AnswerState } | null {
+  return kept?.key === key ? kept : null;
+}
+
 export function heldAnswer(state: AnswerState): PeriodAnswer | null {
   return state.kind === "held" ? state.answer : null;
 }
