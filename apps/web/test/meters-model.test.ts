@@ -15,6 +15,7 @@ import {
   rolloverPreview,
   shiftedDuePoint,
   usageBars,
+  usageScale,
 } from "../src/meters-model.ts";
 
 const before = "2026-12-07T15:41:00.000Z";
@@ -221,4 +222,43 @@ it("charts adjusted confirmed use and keeps calculable flagged intervals separat
     ),
     [],
   );
+});
+
+it("#826: a flagged reading below the last confirmed one draws no bar and leaves the scale to real use", () => {
+  const history: MeterHistory = {
+    meter,
+    pm_plans: [],
+    readings: [
+      reading,
+      { ...reading, id: "lower-2", value: 125 },
+      { ...reading, id: "high", value: 9000, flag: "high_use" },
+    ],
+    decisions: [],
+    last_confirmed: last,
+    average_per_day: 39,
+    confirmed: [
+      { id: "old", value: 8250, at: "2026-12-06T15:41:00.000Z", adjustment: 0 },
+      last,
+    ],
+  };
+  const bars = usageBars(history, Date.parse(now), "America/Chicago");
+  assert.deepEqual(
+    bars.map(({ id, rate, flagged }) => [id, rate, flagged]),
+    [
+      ["last", 162, false],
+      ["high", 588, true],
+    ],
+  );
+  assert.equal(usageScale(bars, 39), 588);
+  const lowerOnly = usageBars(
+    { ...history, readings: [reading] },
+    Date.parse(now),
+    "America/Chicago",
+  );
+  assert.deepEqual(
+    lowerOnly.map(({ id, flagged }) => [id, flagged]),
+    [["last", false]],
+  );
+  assert.equal(usageScale(lowerOnly, 39), 162);
+  assert.equal(usageScale([], -5), 1);
 });

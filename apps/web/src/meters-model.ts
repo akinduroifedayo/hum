@@ -216,6 +216,17 @@ export function usageBars(
   return bars;
 }
 
+export function usageScale(
+  bars: readonly { rate: number }[],
+  average: number,
+) {
+  return Math.max(
+    1,
+    Math.abs(average),
+    ...bars.map((bar) => Math.abs(bar.rate)),
+  );
+}
+
 export function shiftedDuePoint(
   oldDue: number,
   oldFinal: number,
