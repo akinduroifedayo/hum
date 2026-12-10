@@ -27,7 +27,9 @@ import {
   guestMinutes,
   guestToday,
 } from "../guest-model.ts";
+import { emailLink } from "../links.ts";
 import { preparePhoto } from "../requests/photo.ts";
+import { RequestRefused } from "../requests/RequestViewPage.tsx";
 import type { DraftPhoto } from "../requests-model.ts";
 import { GuestDock, type GuestPage } from "../shell/Dock.tsx";
 import { Icon } from "../shell/Icon.tsx";
@@ -82,6 +84,16 @@ export function GuestShell({
   onSignOut: () => void;
 }) {
   const [page, setPage] = useState<GuestPage>("today");
+  // A request's email link (#706): a Guest reads only the work orders assigned
+  // to them (Roles rule 8), so it shows S5 and is never looked up. Its Back
+  // and its button open Today, a Guest's only page behind it.
+  const [requestLink, setRequestLink] = useState(() => {
+    const link = emailLink(window.location.search);
+    return link?.kind === "notification" && link.request !== undefined;
+  });
+  useEffect(() => {
+    if (requestLink) window.history.replaceState(null, "", "/");
+  }, [requestLink]);
   const [open, setOpen] = useState<string | null>(null);
   const [pendingPhotos, setPendingPhotos] = useState(
     new Map<string, DraftPhoto>(),
@@ -125,12 +137,18 @@ export function GuestShell({
         onPage={(next) => {
           setPage(next);
           setOpen(null);
+          setRequestLink(false);
         }}
       />
       <main className="shell-sheet guest-sheet">
         <div className="guest-main">
           {page === "account" ? (
             <Account session={session} onSignOut={onSignOut} />
+          ) : requestLink ? (
+            <RequestRefused
+              onBack={() => setRequestLink(false)}
+              onOpenMySite={() => setRequestLink(false)}
+            />
           ) : open ? (
             <Work
               id={open}

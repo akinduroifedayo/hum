@@ -30,6 +30,8 @@ export interface NotificationEntry {
   what: NotificationWhat;
   actor: { name: string; role: string | null } | null;
   at: string;
+  /** The comment a mention names, so a link lands on it (#706); null for any other event. */
+  comment_id: string | null;
 }
 
 export interface NotificationView {
@@ -48,6 +50,8 @@ export interface NotificationView {
   first_at: string;
   unread: boolean;
   update_count: number;
+  /** The newest update's mentioned comment, as on `NotificationEntry`. */
+  comment_id: string | null;
   /** Each update, newest first, when the row groups more than one. */
   items: NotificationEntry[];
 }
@@ -199,6 +203,14 @@ async function whatOf(
     if (typeof p.more === "number" && p.more > 0) params.more = p.more;
   }
   return { kind, key: NOTIFICATION_EVENTS[kind].what, params };
+}
+
+/** The comment a mention event names (`comments.ts` writes its id), else null. */
+function mentionedComment(item: ItemRow): string | null {
+  if (!isNotificationKind(item.kind) || !MENTION_KINDS.includes(item.kind))
+    return null;
+  const id = item.payload.comment_id;
+  return typeof id === "string" && UUID_TEXT.test(id) ? id.toLowerCase() : null;
 }
 
 /**
@@ -353,6 +365,7 @@ async function load(
         ? { name: item.actor_name, role: item.actor_role }
         : null,
       at: item.created_at.toISOString(),
+      comment_id: mentionedComment(item),
     });
     byNotification.set(item.notification_id, list);
   }
@@ -379,6 +392,7 @@ async function load(
       first_at: row.first_event_at.toISOString(),
       unread: row.read_at === null,
       update_count: row.update_count,
+      comment_id: latest?.comment_id ?? null,
       items: row.update_count > 1 ? entries : [],
     });
   }

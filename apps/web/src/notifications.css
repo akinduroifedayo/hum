@@ -239,12 +239,14 @@
 @media (hover: hover) and (pointer: fine) {
   .notif-row-main:hover,
   .notif-waiting-row:hover,
-  .notif-updates:hover {
+  .notif-updates:hover,
+  .notif-item-open:hover {
     background: var(--bg-tray);
   }
 }
 .notif-row-main:active,
-.notif-waiting-row:active {
+.notif-waiting-row:active,
+.notif-item-open:active {
   background: var(--bg-tray);
 }
 .notif-kind,
@@ -344,6 +346,24 @@
   align-items: flex-start;
   gap: var(--space-sm);
   padding: var(--space-unit) 0 var(--space-unit) var(--space-md);
+}
+/* A grouped mention opens on its own comment: the row's parts, as one button. */
+.notif-item-open {
+  display: flex;
+  flex: 1;
+  align-items: flex-start;
+  gap: var(--space-sm);
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.shell.is-narrow .notif-item-open {
+  min-height: 44px;
 }
 .notif-item .notif-kind {
   width: 16px;

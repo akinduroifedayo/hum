@@ -27,6 +27,8 @@ export interface NotificationEntry {
   what: NotificationWhat;
   actor: NotificationActor | null;
   at: string;
+  /** The comment a mention points at (#706); null for any other update. */
+  comment_id?: string | null;
 }
 
 export interface NotificationView {
@@ -46,6 +48,8 @@ export interface NotificationView {
   update_count: number;
   /** Each update, newest first, when the row groups more than one. */
   items: NotificationEntry[];
+  /** The comment the newest update mentions the reader in (#706); null otherwise. */
+  comment_id?: string | null;
 }
 
 export interface NotificationPage {
@@ -113,6 +117,13 @@ function textOrNull(v: unknown): string | null {
   return v === null || v === undefined ? null : text(v);
 }
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** A mention's comment id, or null: an older Hum sends none and a bad one lands nowhere. */
+function commentId(v: unknown): string | null {
+  return typeof v === "string" && UUID.test(v) ? v.toLowerCase() : null;
+}
+
 function parseKind(v: unknown): NotificationKind {
   if (!isNotificationKind(v)) throw new Error("bad notification kind");
   return v;
@@ -152,6 +163,7 @@ function parseEntry(v: unknown): NotificationEntry {
     what: parseWhat(v.what),
     actor: parseActor(v.actor),
     at: text(v.at),
+    comment_id: commentId(v.comment_id),
   };
 }
 
@@ -176,6 +188,7 @@ export function parseNotification(v: unknown): NotificationView {
     unread: v.unread,
     update_count: count,
     items: Array.isArray(v.items) ? v.items.map(parseEntry) : [],
+    comment_id: commentId(v.comment_id),
   };
 }
 
