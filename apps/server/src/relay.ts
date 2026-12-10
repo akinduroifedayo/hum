@@ -14,6 +14,7 @@ import {
   createRateLimiter,
   relayMigrationsDir,
 } from "./relay-installs.ts";
+import { shutdownRelay } from "./relay-shutdown.ts";
 
 // Starts Hum's push relay (#414). Hum Cloud runs it (step 4b, #747); a Hum
 // install never does. Settings: `loadRelayConfig` in `relay-app.ts`.
@@ -45,11 +46,13 @@ console.log(
 );
 
 function shutdown() {
-  server.close();
-  http2.close();
-  void pool.end();
-  // A client still uploading a body mustn't hold the relay open forever.
-  setTimeout(() => process.exit(0), 10_000).unref();
+  shutdownRelay({
+    server,
+    http2,
+    pool,
+    deadlineMs: 10_000,
+    exit: (code) => process.exit(code),
+  });
 }
 process.on("SIGTERM", shutdown);
 process.on("SIGINT", shutdown);
