@@ -1,6 +1,6 @@
 # Hum Cloud: how we host Hum for customers
 
-**Status:** Draft, 2026-12-09. Not locked: Ife has not read this version yet. It folds in his eight picks on the first draft (same day, "Build it earlier") and his answers to the 25 grill questions and his follow-up answers the same evening, and it follows `main` after PR #777 (30-day no-card trial, $59 per site a month, 14 read-only days, a written warning, then deletion). Written by the product lead. No tickets until M3 PM closes.
+**Status:** Locked by Ife, 2026-12-09 ("Locked"). It folds in his eight picks on the first draft (same day, "Build it earlier"), his answers to the 25 grill questions and his follow-up answers the same evening, and it follows `main` after PR #777 (30-day no-card trial, $59 per site a month, 14 read-only days, a written warning, then deletion). Written by the product lead. No tickets until M3 PM closes.
 **Parent spec:** `specs/hum-v1.md` in `akinduroifedayo/hum` (decisions 2, 9, 12, 13 and 14; "Free and paid" and its hosted-pilot checks; Notifications rule 10; the Self-host row; Foundation rule 13; build order steps 4b and 8).
 **Code facts** were checked on `main` at `5852822` and `10ab8a7d` (2026-12-09). Each names its file. They were not re-checked after this branch moved onto `3711bc3`.
 **Review:** two pstack interrogate rounds on 2026-12-09 (13 findings, then 18 findings plus 21 conflicts with `main` after PR #777). Every finding and conflict is either fixed here or listed under Open Questions.
