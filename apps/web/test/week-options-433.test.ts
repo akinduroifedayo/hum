@@ -52,6 +52,9 @@ describe("Week options list under 768px (#433)", () => {
 
   it("keeps the trigger-anchored list at 768px and wider", () => {
     const wide = rule(css, ".wk-options-list") ?? "";
-    assert.match(wide, /inset:\s*calc\(100% \+ var\(--space-unit\)\) 0 auto auto/);
+    assert.match(
+      wide,
+      /inset:\s*calc\(100% \+ var\(--space-unit\)\) 0 auto auto/,
+    );
   });
 });
