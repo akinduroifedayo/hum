@@ -372,7 +372,7 @@ Settled on 2026-12-02 while writing the foundation tickets. Items marked "Ife's 
    - **Signing out with changes queued:** the changes stay on the device, tied to the person who made them, and upload the next time that person signs in on that device. Another person who signs in on the same device does not see them and cannot send or discard them. Nothing is discarded by signing out.
    - **Self-host server address:** an invite link carries the server's address and opens the phone app with it filled in. A person without a link types the address once on the first sign-in screen; the cloud address is the default.
    - **First run** (create the organisation, the first admin and the first site) works on web and on the phone.
-   - **Organisation name on the sign-in screen:** shown when the person arrives from an invite link or the device has signed in before. It is never looked up from a typed email.
+   - **Organisation name on the sign-in screen:** shown when the person arrives from an invite link or the device has signed in before. It is never looked up from a typed email; a Hum Cloud front-door link from the person's inbox counts as arriving from a link (`specs/hum-cloud.md` scope item 7).
 9. **Flag equipment that is not in Hum.** (Ife's pick, 2026-12-02: "add the flag".) A Technician or Team lead cannot add assets, so they, and every role above them, can flag equipment they find that has no record. A Requester and a Viewer cannot.
    - **What a flag holds:** a name in the person's own words and the location it is in (both required), plus a photo, a note and the asset it was found on or near (optional; filled in when the flag is raised from an asset's page). When the flag is added as an asset, that asset is offered as its parent. It works with no signal.
    - **A flag is not an asset.** It has no code, no QR label and no history, and work orders, PMs and parts cannot be put on it.
@@ -772,7 +772,7 @@ Commercial targets are deferred with distribution.
 
 ## Pre-launch gates
 
-Nothing below blocks private development. Each must be cleared before anything goes public: a public repo, an app store listing, a domain, or a launch. Invite-only TestFlight external testing and Google Play closed testing for the hosted pilot are not an app store listing (Ife, 2026-12-09, `specs/hum-cloud.md`).
+Nothing below blocks private development. Each must be cleared before anything goes public: a public repo, an app store listing, or a launch. The Hum Cloud domain (`humcmms.com`) may be public and indexed during the hosted pilot before these clear (Ife, 2026-12-09). Invite-only TestFlight external testing and Google Play closed testing for the hosted pilot are not an app store listing (Ife, 2026-12-09, `specs/hum-cloud.md`).
 
 1. **Trademark attorney's clearance and coexistence review of the name Hum.** The name screen of 2026-12-02 rated it high risk. Main conflicts: Hum Industrial (predictive-maintenance software for rail) and the live HUM trademark, registration 5147228 (vehicle diagnostics and maintenance records). Set by Ife on 2026-12-02.
 2. **Licence review** of the AGPL licence and the contributor agreement.
