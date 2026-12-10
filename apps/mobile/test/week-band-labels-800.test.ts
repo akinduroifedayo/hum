@@ -114,7 +114,7 @@ describe("the locked band's labels on phones (#800)", () => {
   // reads left-aligned; it never floats at the right edge.
   it("starts a wrapped value at its label's left edge, after the icon", () => {
     const align = (p: Drawn["parts"][number]) =>
-      (flat(...[p.props.style].flat()) as Style).textAlign ?? "auto";
+      flat(...([p.props.style].flat() as Style[])).textAlign ?? "auto";
     for (const width of WIDTHS)
       for (const scale of [1, 1.18, largeTextScale, 2]) {
         const d = draw(width, scale, LONG, LONG_BREAK_IN);

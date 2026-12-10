@@ -1,7 +1,7 @@
 import { t } from "@hum/i18n/mobile";
 import { spokenText } from "@hum/session";
 import { radius, shadows, spacing } from "@hum/tokens";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import {
   KeyboardAvoidingView,
   Modal,
@@ -77,10 +77,103 @@ export function ProposalMarker() {
 }
 
 /**
- * The locked band as one inset group at the top of the agenda: three rows,
- * label left and mono value right, the value below its label at large
- * text or whenever the two don't fit on one line. A label never shrinks
- * below its own width, so no word splits (#800). Break-in work and Baseline open Schedule changes. A filter never
+ * One band row, one reflow at every size (#800): label left, value at the
+ * right edge when both fit on one line. When they don't, or at large text,
+ * the value takes its own line under the label, starting at the label's
+ * left edge (after the icon) and left-aligned. A label never shrinks below
+ * its own width, so no word splits.
+ */
+function BandRow({
+  label,
+  value,
+  qualifier,
+  icon,
+  first,
+}: {
+  label: string;
+  value: { words: string; mono: boolean };
+  qualifier: string | null;
+  icon: ReactNode;
+  first: boolean;
+}) {
+  const { colors, fontScale } = useShell();
+  const large = fontScale >= largeTextScale;
+  // Where the label's words start (past the icon), and whether the value
+  // wrapped for this row width and these words. Measured, so the value
+  // lines up with the label whatever the text size.
+  const [indent, setIndent] = useState(0);
+  const [labelEnd, setLabelEnd] = useState(0);
+  const [measured, setMeasured] = useState<{ key: string; x: number }>();
+  const [rowWidth, setRowWidth] = useState(0);
+  const key = `${label}|${value.words}|${qualifier ?? ""}`;
+  // Beside the label, the value starts past the label's end; a value that
+  // starts before it has wrapped onto its own line.
+  const below =
+    large || (measured?.key === key && labelEnd > 0 && measured.x < labelEnd);
+  const align = below ? undefined : styles.end;
+  return (
+    <View
+      onLayout={(e) => {
+        // A new row width (rotation, split view) measures afresh.
+        const width = e.nativeEvent.layout.width;
+        if (rowWidth && width !== rowWidth) setMeasured(undefined);
+        setRowWidth(width);
+      }}
+      style={[
+        styles.bandRow,
+        !first && {
+          borderTopColor: colors.hairline,
+          borderTopWidth: StyleSheet.hairlineWidth,
+        },
+      ]}
+    >
+      <View
+        style={styles.bandLabel}
+        onLayout={(e) =>
+          setLabelEnd(e.nativeEvent.layout.x + e.nativeEvent.layout.width)
+        }
+      >
+        {icon}
+        <HumText
+          type="body"
+          color={colors.textSecondary}
+          style={styles.bandLabelText}
+          onLayout={(e) => setIndent(e.nativeEvent.layout.x)}
+        >
+          {label}
+        </HumText>
+      </View>
+      <View
+        style={
+          below
+            ? [styles.bandValueBelow, { paddingLeft: indent }]
+            : styles.bandValue
+        }
+        onLayout={(e) => {
+          if (!below) setMeasured({ key, x: e.nativeEvent.layout.x });
+        }}
+      >
+        <HumText
+          type={value.mono ? "title-section" : "body"}
+          mono={value.mono}
+          color={colors.textPrimary}
+          style={align}
+        >
+          {value.words}
+        </HumText>
+        {qualifier ? (
+          <HumText type="meta" color={colors.textSecondary} style={align}>
+            {qualifier}
+          </HumText>
+        ) : null}
+      </View>
+    </View>
+  );
+}
+
+/**
+ * The locked band as one inset group at the top of the agenda: three
+ * BandRows. Break-in work and Baseline open Schedule changes. A filter never
  * changes it, and it never animates.
  */
 export function WeekBandGroup({
@@ -91,8 +184,7 @@ export function WeekBandGroup({
   band: WeekBand | null;
   onOpenChanges: () => void;
 }) {
-  const { colors, fontScale } = useShell();
-  const large = fontScale >= largeTextScale;
+  const { colors } = useShell();
   const group = [
     styles.group,
     { backgroundColor: colors.surface, borderColor: colors.hairline },
@@ -133,48 +225,6 @@ export function WeekBandGroup({
       </View>
     );
 
-  const row = (
-    label: string,
-    value: ReactNode,
-    qualifier: string | null,
-    icon: ReactNode,
-    first: boolean,
-  ) => (
-    <View
-      style={[
-        styles.bandRow,
-        large && styles.bandRowLarge,
-        !first && {
-          borderTopColor: colors.hairline,
-          borderTopWidth: StyleSheet.hairlineWidth,
-        },
-      ]}
-    >
-      <View style={styles.bandLabel}>
-        {icon}
-        <HumText
-          type="body"
-          color={colors.textSecondary}
-          style={styles.bandLabelText}
-        >
-          {label}
-        </HumText>
-      </View>
-      <View style={large ? undefined : styles.bandValue}>
-        {value}
-        {qualifier ? (
-          <HumText
-            type="meta"
-            color={colors.textSecondary}
-            style={large ? undefined : styles.end}
-          >
-            {qualifier}
-          </HumText>
-        ) : null}
-      </View>
-    </View>
-  );
-
   const { compliance, breakIn } = band;
   return (
     <View style={group}>
@@ -186,30 +236,16 @@ export function WeekBandGroup({
             : `${weekCopy.compliance}, ${compliance.value}`,
         )}
       >
-        {row(
-          weekCopy.compliance,
-          compliance.kind === "ratio" ? (
-            <HumText
-              type="title-section"
-              mono
-              color={colors.textPrimary}
-              style={large ? undefined : styles.end}
-            >
-              {compliance.value}
-            </HumText>
-          ) : (
-            <HumText
-              type="body"
-              color={colors.textPrimary}
-              style={large ? undefined : styles.end}
-            >
-              {compliance.value}
-            </HumText>
-          ),
-          compliance.kind === "ratio" ? compliance.qualifier : null,
-          null,
-          true,
-        )}
+        <BandRow
+          label={weekCopy.compliance}
+          value={{
+            words: compliance.value,
+            mono: compliance.kind === "ratio",
+          }}
+          qualifier={compliance.kind === "ratio" ? compliance.qualifier : null}
+          icon={null}
+          first
+        />
       </View>
       <Press
         label={`${weekCopy.breakIn}, ${breakIn.value}, ${breakIn.qualifier}`}
@@ -218,24 +254,19 @@ export function WeekBandGroup({
         })}
         onPress={onOpenChanges}
       >
-        {row(
-          weekCopy.breakIn,
-          <HumText
-            type="title-section"
-            mono
-            color={colors.textPrimary}
-            style={large ? undefined : styles.end}
-          >
-            {breakIn.value}
-          </HumText>,
-          breakIn.qualifier,
-          <Icon
-            name="break-in"
-            size={20}
-            color={breakIn.zero ? colors.textSecondary : colors.redline}
-          />,
-          false,
-        )}
+        <BandRow
+          label={weekCopy.breakIn}
+          value={{ words: breakIn.value, mono: true }}
+          qualifier={breakIn.qualifier}
+          icon={
+            <Icon
+              name="break-in"
+              size={20}
+              color={breakIn.zero ? colors.textSecondary : colors.redline}
+            />
+          }
+          first={false}
+        />
       </Press>
       <Press
         label={`${weekCopy.baseline}, ${band.baseline}`}
@@ -244,19 +275,13 @@ export function WeekBandGroup({
         })}
         onPress={onOpenChanges}
       >
-        {row(
-          weekCopy.baseline,
-          <HumText
-            type="body"
-            color={colors.textPrimary}
-            style={large ? undefined : styles.end}
-          >
-            {band.baseline}
-          </HumText>,
-          null,
-          null,
-          false,
-        )}
+        <BandRow
+          label={weekCopy.baseline}
+          value={{ words: band.baseline, mono: false }}
+          qualifier={null}
+          icon={null}
+          first={false}
+        />
       </Press>
     </View>
   );
@@ -582,11 +607,6 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.sm,
     minHeight: 48,
   },
-  bandRowLarge: {
-    flexDirection: "column",
-    flexWrap: "nowrap",
-    alignItems: "flex-start",
-  },
   bandLabel: {
     flexDirection: "row",
     alignItems: "center",
@@ -595,12 +615,8 @@ const styles = StyleSheet.create({
     maxWidth: "100%",
   },
   bandLabelText: { flexShrink: 1 },
-  bandValue: {
-    alignItems: "flex-end",
-    flexGrow: 1,
-    flexShrink: 0,
-    maxWidth: "100%",
-  },
+  bandValue: { alignItems: "flex-end", flexShrink: 0, maxWidth: "100%" },
+  bandValueBelow: { alignItems: "flex-start", width: "100%" },
   skeleton: { height: 14, borderRadius: radius.xs },
   proposalRow: {
     borderTopWidth: StyleSheet.hairlineWidth,
