@@ -24,3 +24,24 @@ test("Export N entries stays one run of words inside the flex button", () => {
   const label = /function PrimaryLabel[\s\S]*?\n}\n/.exec(tsx)?.[0] ?? "";
   assert.match(label, /return \(\s*<span>\s*\{label\.slice\(0, at\)\}/);
 });
+
+test("Enter in the People search never submits the export form", () => {
+  // The search sits inside the export <form>; a bare Enter in a text input
+  // submits it implicitly, so the search must swallow Enter itself.
+  const tsx = source("labour/TimeSheetExportDialog.tsx");
+  const search = /<input\s+ref=\{searchRef\}[\s\S]*?\/>/.exec(tsx)?.[0] ?? "";
+  assert.ok(search, "the search input");
+  assert.match(
+    search,
+    /onKeyDown=\{[\s\S]*?key === "Enter"[\s\S]*?preventDefault\(\)/,
+  );
+});
+
+test("the closing People popover leaves the tab order as soon as it starts closing", () => {
+  // During its 100ms exit the menu is still in the DOM; it must be inert so a
+  // quick Tab from the field can't land in it and lose focus on unmount.
+  const tsx = source("labour/TimeSheetExportDialog.tsx");
+  const menu = /<div\s+ref=\{menuRef\}[\s\S]*?>/.exec(tsx)?.[0] ?? "";
+  assert.ok(menu, "the menu element");
+  assert.match(menu, /inert=\{menu === "closing"\}/);
+});
