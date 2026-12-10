@@ -528,6 +528,9 @@ export function TimeSheetExportDialog({
     return () => {
       clearTimeout(wait);
       controller.abort();
+      // An aborted request's start time goes with it, so a restored Period
+      // waits its own 2s from the next send.
+      setAskedAt(null);
     };
   }, [asking, key, from, to, siteId, onRefused]);
   // On reconnect a failed answer is asked for again once; a held one stands.

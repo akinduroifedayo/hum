@@ -87,6 +87,23 @@ test("People's long wait runs from the count's request, not from the picker open
   assert.match(tsx, /useLongWait\(state === "loading" \? askedAt : null\)/);
 });
 
+test("a count that stops asking takes its start time with it, so offline→online or clear→restore on the same Period never shows the loader early", () => {
+  // Going offline or clearing a date ends the request (asking turns false);
+  // restoring the same Period must start a fresh 2s from the new send, not
+  // reuse the aborted request's stamp for even one render.
+  const tsx = source("labour/TimeSheetExportDialog.tsx");
+  const cleanup =
+    /return \(\) => \{\s*clearTimeout\(wait\);[\s\S]*?\};/.exec(tsx)?.[0] ?? "";
+  assert.match(cleanup, /controller\.abort\(\);/);
+  assert.match(cleanup, /setAskedAt\(null\);/);
+  const effect =
+    /if \(!asking\) return;[\s\S]*?\}, \[asking, key/.exec(tsx)?.[0] ?? "";
+  assert.ok(
+    effect.includes(cleanup),
+    "the cleanup belongs to the request effect",
+  );
+});
+
 test("the long-wait loader shows its machine under the still Hum tag; Reduce Motion keeps one machine, still", () => {
   // BRAND.md › Signature moments › Long-wait loader, and Reduced motion.
   const states = source("shell/States.tsx");
