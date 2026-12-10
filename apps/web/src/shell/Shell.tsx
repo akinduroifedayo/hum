@@ -142,6 +142,7 @@ import {
   railSlot,
   type ShellNav,
   type SyncState,
+  sheetFor,
 } from "../shell-model.ts";
 import { SitesPage, type SitesPageProps } from "../sites/SitesPage.tsx";
 import { managesSites } from "../sites-model.ts";
@@ -175,6 +176,33 @@ export function useLayout(): Layout {
 
 export function useNav(): ShellNav {
   return useSyncExternalStore(subscribeNav, () => navFor(window.innerWidth));
+}
+
+/** Width or text size changes; a 1rem probe catches text-only zoom. */
+function subscribeSheet(onChange: () => void) {
+  const probe = document.createElement("div");
+  probe.setAttribute("aria-hidden", "true");
+  probe.style.cssText =
+    "position:absolute;visibility:hidden;pointer-events:none;width:1rem;height:0";
+  document.body.append(probe);
+  const watch = new ResizeObserver(onChange);
+  watch.observe(probe);
+  window.addEventListener("resize", onChange);
+  return () => {
+    window.removeEventListener("resize", onChange);
+    watch.disconnect();
+    probe.remove();
+  };
+}
+
+/** The full-screen sheet: below 768px and at 200% text. */
+function useSheet(): boolean {
+  return useSyncExternalStore(subscribeSheet, () =>
+    sheetFor(
+      window.innerWidth,
+      Number.parseFloat(getComputedStyle(document.documentElement).fontSize),
+    ),
+  );
 }
 
 const focusable =
@@ -266,6 +294,7 @@ export function Shell({
 }) {
   const layout = useLayout();
   const nav = useNav();
+  const sheet = useSheet();
   const site = currentSite(session);
   const roleMayEdit = mayHere(session, "editAssetsAndLocations");
   const mayAddAssetDocuments = documentPowersIn(session, "asset").edit;
@@ -1818,7 +1847,7 @@ export function Shell({
               key={scopeKey(assetTypes.identity, site.id)}
               session={session}
               exports={timeSheetExports}
-              narrow={nav === "bar"}
+              narrow={sheet}
               online={sites.online}
               locale={sites.locale}
               onManage={() =>

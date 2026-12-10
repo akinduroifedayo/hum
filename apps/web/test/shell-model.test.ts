@@ -16,8 +16,8 @@ import {
   navFor,
   railSlot,
   roleFromSearch,
-  sheetFor,
   type SyncState,
+  sheetFor,
   syncPill,
 } from "../src/shell-model.ts";
 import { assertNoBannedTerms, designMd } from "./glossary.ts";
