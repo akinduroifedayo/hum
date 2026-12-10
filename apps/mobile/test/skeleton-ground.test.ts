@@ -216,6 +216,13 @@ const handDrawn: {
     ground: androidLightElevated,
   },
   {
+    // Assets first download, on the PhoneShell page ground. Static (Ink, #790).
+    file: "locations/AssetsTab.tsx",
+    name: "Assets first-download rows",
+    fill: /First download:[\s\S]*?const fill = ([^;]+);/,
+    ground: androidLightElevated,
+  },
+  {
     // Inbox feed, on the PhoneShell page ground.
     file: "inbox/NotificationFeed.tsx",
     name: "Notification feed skeleton",
@@ -266,4 +273,14 @@ describe("Hand-drawn skeletons show against their ground (#661, #790)", () => {
             );
           }
         });
+});
+
+describe("Skeletons are static (DESIGN.md: never pulse; Ink on #790)", () => {
+  it("the Assets first-download skeleton has no animated opacity", () => {
+    const body = read("locations/AssetsTab.tsx").match(
+      /First download:[\s\S]*?\nfunction Skeleton\(\)[\s\S]*?\n}\n/,
+    )?.[0];
+    assert.ok(body, "Skeleton is in locations/AssetsTab.tsx");
+    assert.doesNotMatch(body, /Animated\.|opacity:/);
+  });
 });
