@@ -809,7 +809,14 @@ export function Shell({
   } | null>(null);
   // A request page belongs to the site it opened at. This runs before a
   // pending record opens, so a request at the new site still opens.
-  useEffect(() => setRequestView(null), [site.id]);
+  // Only a real switch closes it: a remount (React's dev double run) must not
+  // drop the page an email link just opened.
+  const requestSiteRef = useRef(site.id);
+  useEffect(() => {
+    if (requestSiteRef.current === site.id) return;
+    requestSiteRef.current = site.id;
+    setRequestView(null);
+  }, [site.id]);
   useEffect(() => {
     if (!pendingRecord || pendingRecord.siteId !== site.id) return;
     setPendingRecord(null);

@@ -180,12 +180,22 @@ describe("shell wiring", () => {
   });
 
   it("a site switch closes the page before a pending record opens", () => {
-    const close = shell.indexOf(
-      "useEffect(() => setRequestView(null), [site.id]);",
-    );
+    const close = shell.indexOf("setRequestView(null);\n  }, [site.id]);");
     const pending = shell.indexOf(
       "openTargetRef.current(pendingRecord.target)",
     );
     assert.ok(close > 0 && close < pending);
+  });
+
+  it("only a real site switch closes it, so a remount keeps an email link's page", () => {
+    // React's dev double run remounts effects; an unconditional reset there
+    // dropped the page an email link had just opened (found in the browser).
+    const at = shell.indexOf("const requestSiteRef = useRef(site.id);");
+    assert.ok(at > 0);
+    const effect = shell.slice(at, shell.indexOf("}, [site.id]);", at));
+    assert.match(
+      effect,
+      /if \(requestSiteRef\.current === site\.id\) return;[\s\S]*requestSiteRef\.current = site\.id;[\s\S]*setRequestView\(null\);/,
+    );
   });
 });
