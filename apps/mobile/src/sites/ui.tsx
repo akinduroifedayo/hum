@@ -850,8 +850,10 @@ export function SheetHeader({
 
 /**
  * A neutral note: full width under the bar, or `inset` as a rounded card in an
- * iOS list, under its large title. `action` is a text button at its end.
- * `stacked` puts the lead on its own line above the body.
+ * iOS list, under its large title. `action` is a text button at its end, or
+ * from the large-text threshold on its own line under the text, lined up with
+ * it, so the words keep the note's width (#734.1). `stacked` puts the lead on
+ * its own line above the body.
  */
 export function Banner({
   icon,
@@ -868,7 +870,8 @@ export function Banner({
   stacked?: boolean;
   action?: { label: string; onPress: () => void };
 }) {
-  const { colors, scheme, platform } = useShell();
+  const { colors, scheme, platform, fontScale } = useShell();
+  const below = action !== undefined && fontScale >= largeTextScale;
   const leadText = `${lead} `;
   const text = stacked ? (
     <View style={styles.fill}>
@@ -893,6 +896,7 @@ export function Banner({
     <View
       style={[
         styles.banner,
+        below && styles.bannerStacked,
         inset ? styles.insetBanner : styles.fullBanner,
         {
           backgroundColor:
@@ -904,7 +908,11 @@ export function Banner({
       <View
         accessible
         accessibilityLiveRegion="polite"
-        style={[styles.row, styles.fill, stacked && styles.top]}
+        style={[
+          styles.row,
+          below ? styles.stretch : styles.fill,
+          stacked && styles.top,
+        ]}
       >
         <Icon
           name={icon}
@@ -923,6 +931,7 @@ export function Banner({
           onPress={action.onPress}
           style={[
             styles.bannerAction,
+            below && styles.bannerActionBelow,
             { minHeight: touchTarget[platform].size },
           ]}
         >
@@ -1120,4 +1129,12 @@ const styles = StyleSheet.create({
   },
   snackbarTold: { paddingVertical: spacing.md, paddingRight: spacing.lg },
   bannerAction: { justifyContent: "center", paddingHorizontal: spacing.unit },
+  bannerStacked: { flexDirection: "column", alignItems: "stretch", gap: 0 },
+  // Under the text, its words starting where the message does: past the
+  // 18pt icon and the row's gap, less the button's own padding.
+  bannerActionBelow: {
+    alignSelf: "flex-start",
+    marginLeft: 18 + spacing.md - spacing.unit,
+  },
+  stretch: { alignSelf: "stretch" },
 });
