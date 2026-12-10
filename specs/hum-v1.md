@@ -685,7 +685,7 @@ Decided with Ife on 2026-12-02 (map ticket on AI behaviours and approval rules).
 2. One customer's records can never be read, changed or exported by another customer, through any screen, report, export, the API, AI or agents.
 3. A hosted workspace can be backed up and restored to how it was, and the restore has been run once for real.
 4. On day 30 an unpaid workspace turns read-only; paying restores it as it was; deletion happens only after 14 days and a written warning.
-5. During the read-only days, a phone that closed a work order offline before expiry syncs it, and the closeout appears on the web.
+5. During the read-only days, a phone that closed a work order offline before expiry syncs it, and the closeout appears on the web, also when the phone created that work order offline before expiry. A work order a phone created after expiry, by its own clock, is refused with a clear message.
 6. An owner can export the whole workspace and restore it on a self-hosted Hum.
 7. A Standard account with two paid sites sees open and overdue work for both on one screen; it does not get Enterprise roll-up reports or site groups.
 
