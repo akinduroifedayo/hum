@@ -230,6 +230,27 @@ describe("confirming Hum's close-out draft (#165)", () => {
     assert.equal(followUps.rowCount, 0);
   });
 
+  it("closes a confirmed close-out whose Parts used was left out: No parts used (#837)", async () => {
+    const wo = await f.inProgress();
+    await f.record(wo);
+    const done = await move("Dana", wo, "complete", "in_progress");
+    assert.equal(done.status, 200, JSON.stringify(done.body));
+    const confirmed = await confirm("Dana", wo, {
+      edits: { parts_used: null, follow_up: null },
+    });
+    assert.equal(confirmed.status, 200, JSON.stringify(confirmed.body));
+    assert.deepEqual(confirmed.body.closeout?.parts_used, []);
+    const close = await move("Supervisor", wo, "close", "complete");
+    assert.equal(close.status, 200, JSON.stringify(close.body));
+    assert.equal(close.body.work_order?.status, "closed");
+    const detail = (await f.call("Dana", "GET", `/api/work-orders/${wo}`)).body;
+    assert.equal(
+      detail.closeout_ai_fields?.find((e) => e.field === "parts_used")
+        ?.decision,
+      "dismissed",
+    );
+  });
+
   it("lets a Q8 stand-in confirm in the technician's place, named in the trail; a follow-up only from one who plans", async () => {
     const wo = await f.inProgress();
     await f.record(wo);
