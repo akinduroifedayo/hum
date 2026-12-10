@@ -469,7 +469,8 @@ test("#179 three phones offline on work orders, time, checklists, photos and rec
     assert.equal(id, last.change_id);
     assert.equal(ledger.has(id), false, "each change is queued once");
     // What the script asked for, not what the phone made of it: the phone
-    // must queue every value as entered.
+    // got its own copy and must queue every value as entered, on the work
+    // order and step the script chose.
     for (const [field, value] of Object.entries(intended))
       assert.deepEqual(last.fields[field], value, `${kind} ${id} ${field}`);
     if (kind === "wo_edit" || kind === "wo_plan")
@@ -508,7 +509,7 @@ test("#179 three phones offline on work orders, time, checklists, photos and rec
           estimated_hours: null,
           urgency: "high",
         } as const;
-        const made = createWorkOrder(p.device.store, site.id, input);
+        const made = createWorkOrder(p.device.store, site.id, { ...input });
         assert.ok(made.ok);
         return queued(p, kind, made.id, made.id, {
           asset_id: input.asset_id,
@@ -532,7 +533,7 @@ test("#179 three phones offline on work orders, time, checklists, photos and rec
           field === "title"
             ? { title: `${order.title.split(" ·")[0]} · ${p.name} ${tag}` }
             : { estimated_hours: 11 + phones.indexOf(p) * 10 + (n % 5) };
-        const made = editWorkOrder(p.device.store, id, edit);
+        const made = editWorkOrder(p.device.store, id, { ...edit });
         assert.ok(made.ok);
         return queued(p, kind, id, id, edit);
       }
@@ -544,7 +545,7 @@ test("#179 three phones offline on work orders, time, checklists, photos and rec
             1 + phones.indexOf(p) * 10 + Math.floor(random() * 10),
           ),
         };
-        const made = planWorkOrder(p.device.store, id, plan);
+        const made = planWorkOrder(p.device.store, id, { ...plan });
         if (!made.ok) return null;
         return queued(p, kind, id, id, plan);
       }
@@ -572,7 +573,11 @@ test("#179 three phones offline on work orders, time, checklists, photos and rec
           move.kind,
           `${p.name} step ${n}`,
         );
-        const made = moveWorkOrder(p.device.store, id, command);
+        const made = moveWorkOrder(
+          p.device.store,
+          id,
+          structuredClone(command),
+        );
         if (!made.ok) {
           assert.equal(p.device.store.pendingCount(), before);
           return null;
@@ -596,7 +601,7 @@ test("#179 three phones offline on work orders, time, checklists, photos and rec
           { kind: "manual", ...span },
         );
         assert.ok(made.ok);
-        return queued(p, kind, made.id, id, span);
+        return queued(p, kind, made.id, id, { ...span, work_order_id: id });
       }
       case "checklist": {
         // A step the phone shows without a result: recording one again would
@@ -622,11 +627,15 @@ test("#179 three phones offline on work orders, time, checklists, photos and rec
           p.device.store,
           order,
           step,
-          result,
+          { ...result },
           new Date().toISOString(),
         );
         assert.ok(made.ok, `${p.name} records on ${id}`);
-        return queued(p, kind, made.id, id, result);
+        return queued(p, kind, made.id, id, {
+          ...result,
+          work_order_id: id,
+          step_id: step.id,
+        });
       }
       case "photo":
       case "recording": {
@@ -656,11 +665,18 @@ test("#179 three phones offline on work orders, time, checklists, photos and rec
           recordTable: "work_order",
           recordId: id,
           path: file,
-          fields: sent,
+          fields: { ...sent },
         });
         bytes += size;
         parts += hashes.length;
-        return queued(p, kind, made.media_id, id, sent, made.change_id);
+        return queued(
+          p,
+          kind,
+          made.media_id,
+          id,
+          { ...sent, work_order_id: id },
+          made.change_id,
+        );
       }
     }
   };
