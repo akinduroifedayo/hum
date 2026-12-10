@@ -618,23 +618,43 @@ Before/after captures of web and both phones, light and dark, go to the design l
 - **Modal / Scrim (`--shadow-modal`):** `0 20px 48px rgba(17, 19, 23, 0.22)` over `rgba(17, 19, 23, 0.36)` scrim.
 
 ### Motion, Spring Physics & Haptics
-- **0ms Frequency Gate (No Animation):** High-frequency actions (`⌘K`/`Ctrl+K`, `J/K` queue navigation, `1/2` Pass/Fail hotkeys, mobile tab switches `animation: 'none'`).
-- **Web CSS (`transform` & `opacity` only; never `ease-in`, `scale(0)`, or `transition: all`):**
-  - `--ease-out: cubic-bezier(0.23, 1, 0.32, 1)` (`120–180ms` popovers, gate expand, AI diff reveal)
-  - `--ease-in-out: cubic-bezier(0.77, 0, 0.175, 1)` (`180–220ms` segmented indicator glides)
-  - `--ease-drawer: cubic-bezier(0.32, 0.72, 0, 1)` (`350ms` edge drawers; `200ms` floating drawers)
+**Settle motion tokens (#818).** Four durations cover every UI transition. Each is named for what moves, and each reaches 90% of its travel early so the screen feels settled before the motion ends. Exits run at 75% of the entrance.
+
+| Token | Enter | Exit | Curve | 90% reached at | Used for |
+|---|---|---|---|---|---|
+| `--duration-press` | `120ms` | — | `--ease-out` | `50ms` | `scale(0.97)` on pointer-down; release returns on the same token |
+| `--duration-popover` | `160ms` | `120ms` | `--ease-out` | `58ms` | Popovers, menus, tooltips, the command menu, gate expand, AI diff reveal; origin at the trigger |
+| `--duration-morph` | `200ms` | `150ms` | `--ease-out` for a change of state (new row, floating drawer, crossfading block); `--ease-in-out` for a glide across the screen (segmented indicator) | `75ms` (ease-out), `132ms` (ease-in-out) | Something on screen changes shape, place or content |
+| `--duration-drawer` | `320ms` | `240ms` | `--ease-drawer` | `125ms` | Edge drawers on web and sheets on phones |
+
+- **Curves:** `--ease-out: cubic-bezier(0.23, 1, 0.32, 1)`; `--ease-in-out: cubic-bezier(0.77, 0, 0.175, 1)`; `--ease-drawer: cubic-bezier(0.32, 0.72, 0, 1)`. Never `ease-in` for UI (it starts slow, so it feels late). The doc's `--ease-in-out` is the canonical one: `packages/tokens` ships `cubic-bezier(0.65, 0, 0.35, 1)` today (90% at `175ms` over `240ms` versus `158ms`), and the token PR changes the code to match.
+- **Labels and status words** keep their `150ms` opacity crossfade (no movement). These are colour and opacity changes, not one of the four moves above.
+- **Springs and gestures** (sheet drag release, slide-to-complete snap-back, the bounce-free default spring) stay as listed below until #824 retunes them.
+
+**Frequency budget (#818).** How often a person does something decides how much it moves. This replaces the old *0ms Frequency Gate*.
+
+| How often | Examples | Motion |
+|---|---|---|
+| 100+ a day | Row taps, `Pass`/`Fail`, checkboxes, tab switches, `⌘K`/`Ctrl+K`, `J`/`K` queue moves, `1`/`2` hotkeys | Press scale only on pointer or touch; keyboard actions move nothing; phone tab bars keep their platform behaviour (`animation: 'none'` in Expo tabs) |
+| Tens a day | Opening a menu or popover, filters, segmented controls, a new Activity row | `--duration-popover` or `--duration-morph` |
+| A few a day | Sheets and edge drawers; centred dialogs | `--duration-drawer`; dialogs use `--duration-morph` (`scale(0.95)` + opacity, no travel) |
+| Rare | First run, a finished milestone | Room for delight, designed under #824 |
+| Never | Status, the hold panel, counts, timers, sync state, readings | `0ms`; the value changes in place |
+
+- **Web CSS (`transform` & `opacity` only; never `ease-in`, `scale(0)`, or `transition: all`):** name the properties in every transition. Use CSS transitions (or the Web Animations API) rather than keyframes for anything a person can interrupt, so a reversed menu turns around from where it is. Leave CSS and WAAPI motion on the compositor while the page is busy loading data. Add `will-change` only to an element that has been seen to shift or flicker, and remove it after. Budget `8ms` a frame so 120Hz screens stay smooth; check new motion on a mid-range Android phone, not only a fast laptop.
+- **Touch (mobile web and phones):** press feedback starts on pointer-down (`:active`, `onPressIn`), never on click; buttons and rows set `touch-action: manipulation`; hover styles stay behind `@media (hover: hover) and (pointer: fine)`; inputs are at least `16px` so iOS does not zoom on focus; zoom is never disabled.
   - Entrances start from `scale(0.95) + opacity: 0` with `transform-origin` at trigger (modals exempt); hover animations strictly gated behind `@media (hover: hover) and (pointer: fine)`.
 - **Concrete Springs & UI-Thread Mobile Gestures (`react-native-reanimated` 4 + `Gesture.Pan()`, `.get()`/`.set()`, never `setState` in `onUpdate`, never `@keyframes` on gesture targets):**
-  - *Snappy Detent Press:* `scale(0.97)` on pointer-down in `100–120ms` (web spring `stiffness: 500, damping: 32, mass: 1`).
-  - *Default UI Settle (no bounce):* Web `{ type: 'spring', duration: 0.35, bounce: 0 }` / Expo `{ duration: 400, dampingRatio: 1 }`.
+  - *Snappy Detent Press:* `scale(0.97)` on pointer-down over `--duration-press` (`120ms`; web spring `stiffness: 500, damping: 32, mass: 1` where a spring drives it).
+  - *Default UI spring (no bounce):* Web `{ type: 'spring', duration: 0.35, bounce: 0 }` / Expo `{ duration: 400, dampingRatio: 1 }`.
   - *Sheet / Drawer Reveal (interruptible, velocity handoff):* 1:1 tracking while finger is down (`transition: none`, rubber-band `dragElastic: 0.2`); dismiss on `offset > 45%` OR `velocity > 500px/s`; release `{ duration: 300, dampingRatio: 0.8, velocity, overshootClamping: true }`.
   - *Slide-to-Complete Track:* 1:1 horizontal `Gesture.Pan()`, commits past `≥82%` track width (zero bounce lock), snaps back `{ duration: 300, dampingRatio: 0.85 }` if released short.
 - **Haptics (`expo-haptics`, fired same frame via `scheduleOnRN`, never the only feedback):** `selectionAsync()` (`Pass/Fail`, segment switches), `impactAsync(Light)` (interlock expand, sheet snap, AI confirm), `impactAsync(Medium)` (`82%` Slide-to-Complete commit / destructive confirm), `notificationAsync(Success | Warning | Error)` (save committed / meter flag / validation error).
 - **Code arrives after upload (#68, phones only):** when a record added with no signal uploads, its real code replaces `No code yet` / `Code given when it uploads` with a `150ms` opacity fade in mono (no movement, no highlight; reduced motion: instant), and the `Queued` pill leaves with the same fade (`52-26`). The web has no such moment: it never holds a record without a code (Foundation rule 6).
 - **Copy link confirmation (#51):** on web, `Copy invite link` / `Copy password reset link` swap label and icon to `Copied` + check with a `150ms` ease-out opacity crossfade (no movement) and revert after `~2s`. Announce `Copied` to screen readers. The swap is the same when the copy button is the secondary in the mail-on variant (*People & roles › Account emails, mail-on variant*). Phones open the system Share sheet instead (#66), which brings its own motion and confirmation, so the phone button never swaps to `Copied`. Unlock (#191): the lock card leaves with a `150ms` opacity fade (no height animation; the content below moves up at once), then the toast/Snackbar enters with its platform motion. Role checkboxes and chips change instantly (no animation).
-- **Reduced Motion & Transparency:** Under `prefers-reduced-motion: reduce` / `useReducedMotion()` (`ReduceMotion.System`), retain 1:1 direct drag tracking and `150ms` opacity/color fades, drop translations/springs/overshoot, and set native stacks to `animation: 'fade'`. Under `prefers-reduced-transparency: reduce`, solidify translucent bars to opaque surface fills + `1px` hairline.
+- **Reduced Motion & Transparency:** Under `prefers-reduced-motion: reduce` / `useReducedMotion()` (`ReduceMotion.System`, which follows iOS Reduce Motion and Android Remove animations), retain 1:1 direct drag tracking and `150ms` opacity/color fades, drop translations/springs/overshoot, and set native stacks to `animation: 'fade'`. Every moving transition swaps its movement for an opacity crossfade between the same two states, so nothing is skipped and nothing new appears; fewer and gentler, not none. The durations stay at `150ms` (`200ms` for sheets) rather than the shorter `120ms` once proposed, because a crossfade shorter than that reads as a flash. Under `prefers-reduced-transparency: reduce`, solidify translucent bars to opaque surface fills + `1px` hairline.
 
-**The Interruptibility Rule.** Every sheet, drawer, toast, and swipeable control must retarget seamlessly from its live presentation value if grabbed or clicked mid-flight.
+**The Interruptibility Rule.** Every transition, including every sheet, drawer, popover, toast and swipeable control, must retarget seamlessly from its live presentation value if grabbed, clicked or reversed mid-flight (#818).
 
 ### Interaction and motion rules carried from the redraw (Emil review)
 
@@ -642,15 +662,15 @@ These hold on every platform and win over older wording below.
 
 | Moment | Rule | Why |
 |---|---|---|
-| Sheet enter | Render closed, then slide in on `--ease-drawer` (`cubic-bezier(0.32, 0.72, 0, 1)`), `300ms`; scrim fades `200ms` | A sheet comes from where it lives, never appears at full height |
-| Sheet exit, Cancel, Back | `225ms` (75% of the entrance), scrim `150ms`; the content re-render waits for the exit to finish | Matched enter and exit; no clipped animation |
+| Sheet enter | Render closed, then slide in on `--ease-drawer` (`cubic-bezier(0.32, 0.72, 0, 1)`), `320ms` (`--duration-drawer`); scrim fades `200ms` | A sheet comes from where it lives, never appears at full height |
+| Sheet exit, Cancel, Back | `240ms` (75% of the entrance), scrim `150ms`; the content re-render waits for the exit to finish | Matched enter and exit; no clipped animation |
 | Pinned action that changes meaning (`Resume work` → `Start timer`) | The pinned action ignores taps for `500ms` after a state change (`760ms` after `Put on hold`); its label crossfades `150ms` | A double tap must not start a timer: timers stay stopped until each person starts their own |
 | State change on a record | Scroll position stays; focus moves to the new pinned action (or the status block when there is none); a polite live region announces the outcome (`Resumed. In progress. Timers stay stopped until each person starts their own.`, `On hold. Your timer stopped.`, `Your timer is running.`, `Complete. Waiting for review.`) | Screen-reader and keyboard users get the outcome |
 | Slide to complete | Commits at `82%`; `Space`, `→` and `End` also commit from the keyboard (`Enter` already did); a released or cancelled drag springs back over `300ms`; Medium haptic at commit; `Complete with a button` stays under it | Keyboard parity and gloves |
-| New activity row (`Hold ended`, `Complete · waiting for review`) | `200ms` fade + `8px` rise on `--ease-out`; reduced motion: `200ms` fade only | Says what just changed without moving the list |
+| New activity row (`Hold ended`, `Complete · waiting for review`) | `200ms` (`--duration-morph`) fade + `8px` rise on `--ease-out`; reduced motion: `200ms` fade only | Says what just changed without moving the list |
 | Content under a pinned bar | Scrolls under a `36px` fade into the canvas, not a hard rule | The bar floats over the work |
 | Status, the hold panel, counts, timers | Change at `0ms`; timers tick with tabular figures | Status never animates |
-| Press | `scale(0.97)`, `120ms`; dropped under Reduced Motion | Detent feel |
+| Press | `scale(0.97)`, `120ms` (`--duration-press`); dropped under Reduced Motion | Detent feel |
 | Reduced Motion | Sheets: `200ms` opacity only, no translate; new rows: fade only; press scale off | DESIGN.md Reduced Motion |
 | Never | Box-shadow or ring pulses, `transition: all`, looping attention, ungated hover on touch | Non-GPU properties and noise |
 
@@ -884,6 +904,7 @@ Feature sections below were written for Quiet Flow and touched by #299. Read the
 - “Geist Mono” anywhere → JetBrains Mono. Hum uses one mono face (*Tabular Telemetry Rule*).
 - “Signed-out shell: the `56px` obsidian dock, empty except the mark” (#49) → the labelled sidebar with only the Hum mark: no items, site code or avatar.
 - “Primary buttons in #151 and #152: obsidian / cobalt-600”, and any other filled primary written as obsidian (dark: cobalt) → the Hum accents primary (Marigold light, Porcelain dark, `#1A1033` label), like every other filled primary.
+- A motion duration in a feature section → the Settle token for that move (*Settle motion tokens*, #818): press `120ms`; popovers and menus `160ms` in, `120ms` out; dialogs, new rows and blocks that change shape `200ms` in, `150ms` out; sheets and edge drawers `320ms` in, `240ms` out. A `0ms` change stays `0ms`, opacity-only label and status crossfades keep `150ms`, and Reduced Motion fades keep the duration written there.
 - “Destructive” → `#D92D20` fill with a white label in light and dark; hover `#C4251A`, press `#B42318`.
 - A cobalt text button, link-style action or iOS inset action row (`Edit flag` / `Withdraw flag`, the iOS `Unlock now` and `Restore to In storage` rows, `Copy what you entered`, `Show <N> more from this run`) → an ink text button (`--text-primary`, `600`). Cobalt stays on functional signals and on the native alert and Android dialog accent (token table).
 - A `2px #1D4ED8` outline as a focus state → the focus ring in *Cobalt is limited to functional signals* (ink `#17161B` with a Porcelain gap on light, `#60A5FA` on dark).
