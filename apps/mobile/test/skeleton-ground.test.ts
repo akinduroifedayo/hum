@@ -39,29 +39,35 @@ function barColour(scheme: Scheme, platform: World["platform"]): string {
 
 /**
  * Every screen that draws SkeletonBars, with the ground the bars sit on in
- * each scheme and platform, and the source line that sets that ground.
+ * each scheme and platform. `proof` is the line that sets that ground, in
+ * `groundAt` (the page that draws it; the host itself when unset). `chain`
+ * shows how a section host reaches that page.
  */
+const pageGround =
+  /ios \|\| scheme === "dark" \? colors\.canvas : colors\.surfaceElevated/;
+const androidLightElevated = (s: Scheme, p: World["platform"]): ThemeKey[] =>
+  p === "ios" || s === "dark" ? ["canvas"] : ["surfaceElevated"];
+const workOrderPage = /styles\.fill, \{ backgroundColor: colors\.canvas \}/;
+
 const screens: {
   file: string;
   name: string;
+  groundAt?: string;
   proof: RegExp;
+  chain?: [file: string, uses: RegExp][];
   ground: (scheme: Scheme, platform: World["platform"]) => ThemeKey[];
 }[] = [
   {
     file: "labour/LabourSettingsScreen.tsx",
     name: "Labour and cost",
-    proof:
-      /ios \|\| scheme === "dark" \? colors\.canvas : colors\.surfaceElevated/,
-    ground: (s, p) =>
-      p === "ios" || s === "dark" ? ["canvas"] : ["surfaceElevated"],
+    proof: pageGround,
+    ground: androidLightElevated,
   },
   {
     file: "ai/AiSettingsScreen.tsx",
     name: "AI settings",
-    proof:
-      /ios \|\| scheme === "dark" \? colors\.canvas : colors\.surfaceElevated/,
-    ground: (s, p) =>
-      p === "ios" || s === "dark" ? ["canvas"] : ["surfaceElevated"],
+    proof: pageGround,
+    ground: androidLightElevated,
   },
   {
     file: "inbox/NotificationSettingsScreen.tsx",
@@ -81,19 +87,38 @@ const screens: {
     proof: /backgroundColor: colors\.canvas/,
     ground: () => ["canvas"],
   },
-  // Cost and Time entries draw inside the work order and asset pages, on the
-  // page ground or on a sheet: both must show the bars.
   {
     file: "cost/CostReadout.tsx",
-    name: "Cost",
-    proof: /<SkeletonBars/,
-    ground: () => ["canvas", "surface"],
+    name: "Cost on a work order",
+    groundAt: "work-orders/WorkOrdersScreen.tsx",
+    proof: workOrderPage,
+    chain: [
+      ["cost/CostPanel.tsx", /<CostReadout\b/],
+      ["SignedIn.tsx", /costOf: \(id, revision\) => \(\s*<CostPanel\b/],
+      ["work-orders/WorkOrdersScreen.tsx", /costOf\?\.\(/],
+    ],
+    ground: () => ["canvas"],
+  },
+  {
+    file: "cost/CostReadout.tsx",
+    name: "Cost on an asset",
+    groundAt: "shell/PhoneShell.tsx",
+    proof:
+      /const pageColor = ios \|\| dark \? colors\.canvas : colors\.surfaceElevated;/,
+    chain: [
+      ["cost/AssetCostRollup.tsx", /<CostReadout\b/],
+      ["SignedIn.tsx", /<AssetCostRollup\b/],
+      ["assets/AssetDetails.tsx", /\{cost \?\? null\}/],
+    ],
+    ground: androidLightElevated,
   },
   {
     file: "cost/TimeEntries.tsx",
     name: "Time entries",
-    proof: /<SkeletonBars/,
-    ground: () => ["canvas", "surface"],
+    groundAt: "work-orders/WorkOrdersScreen.tsx",
+    proof: workOrderPage,
+    chain: [["work-orders/WorkOrdersScreen.tsx", /<TimeEntries\b/]],
+    ground: () => ["canvas"],
   },
 ];
 
@@ -118,12 +143,14 @@ describe("Skeleton bars show against the ground (#661, #730)", () => {
       .filter((f) => f !== "shell/states.tsx")
       .filter((f) => /<SkeletonBars\b/.test(read(f)))
       .sort();
-    assert.deepEqual(users, screens.map((s) => s.file).sort());
+    assert.deepEqual(users, [...new Set(screens.map((s) => s.file))].sort());
   });
 
   for (const screen of screens) {
     it(`${screen.name}: the ground in the test is the one the screen draws`, () => {
-      assert.match(read(screen.file), screen.proof);
+      assert.match(read(screen.groundAt ?? screen.file), screen.proof);
+      for (const [file, uses] of screen.chain ?? [])
+        assert.match(read(file), uses, `${screen.name}: ${file}`);
     });
 
     for (const scheme of ["light", "dark"] as const)
