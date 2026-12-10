@@ -20,12 +20,12 @@ import {
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { TypeIconSvg } from "../assets/picture";
 import { Note } from "../auth/ui";
-import { buttonLook, segmentedLook } from "../primitives.ts";
+import { buttonLook, segmentedLook, segmentsStack } from "../primitives.ts";
 import { useBack } from "../shell/back-handler.ts";
 import { Screen, useBottomInset, useTopInset } from "../shell/frame";
 import { Icon, type IconName } from "../shell/icons";
 import { largeTextScale, touchTarget } from "../shell/layout.ts";
-import { HumText, Press, useShell } from "../shell/ui";
+import { HumText, Press, useSegmentStack, useShell } from "../shell/ui";
 import { SheetDismiss } from "../sites/ui";
 import { fieldForm, saveError, typePage, typesScreen } from "./copy.ts";
 
@@ -492,11 +492,27 @@ export function Segments<T extends string>({
   const { colors, platform, scheme, fontScale } = useShell();
   const seg = segmentedLook(colors, scheme, platform);
   const ios = platform === "ios";
-  const stacked = stackLarge && fontScale >= largeTextScale;
+  const fit = useSegmentStack({
+    labels: choices.map((choice) => choice.label),
+    type: "body",
+    style: styles.strong,
+    stacks: (track, widest) =>
+      segmentsStack({
+        track,
+        widest,
+        count: choices.length,
+        look: seg,
+        padX: spacing.sm,
+        mark: 16 + spacing.unit,
+      }),
+  });
+  // #803: a word that can't fit its segment stacks the list, never splits.
+  const stacked = (stackLarge && fontScale >= largeTextScale) || fit.stacked;
   return (
     <View
       accessibilityRole={ios ? "tablist" : "radiogroup"}
       accessibilityLabel={spokenText(label)}
+      onLayout={fit.onTrackLayout}
       style={[
         styles.track,
         stacked && styles.trackStacked,
@@ -551,6 +567,7 @@ export function Segments<T extends string>({
           </Press>
         );
       })}
+      {fit.measure}
     </View>
   );
 }

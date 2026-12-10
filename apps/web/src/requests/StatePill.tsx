@@ -3,7 +3,7 @@ import { iconSize } from "@hum/tokens";
 import { Icon } from "../shell/Icon.tsx";
 import type { IconId } from "../shell-model.ts";
 
-const STATE_ICON: Record<RequestState, IconId> = {
+export const STATE_ICON: Record<RequestState, IconId> = {
   sent: "status-requested",
   approved: "status-approved",
   merged: "link",

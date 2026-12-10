@@ -1,0 +1,340 @@
+/* Core primitives on @hum/tokens (DESIGN.md "Components: Core Primitives"). */
+
+body {
+  margin: 0;
+  background: var(--bg-ground);
+  color: var(--text-primary);
+  font-family: var(--type-body-family);
+  font-size: var(--type-body-size);
+  font-weight: var(--type-body-weight);
+  line-height: var(--type-body-line-height);
+  letter-spacing: var(--type-body-tracking);
+}
+
+.hum-type-title-page,
+.hum-type-title-section,
+.hum-type-row-title,
+.hum-type-body,
+.hum-type-meta,
+.hum-type-pill,
+.hum-type-telemetry {
+  margin: 0;
+}
+.hum-type-title-page {
+  font:
+    var(--type-title-page-weight) var(--type-title-page-size) /
+    var(--type-title-page-line-height) var(--type-title-page-family);
+  letter-spacing: var(--type-title-page-tracking);
+}
+.hum-type-title-section {
+  font:
+    var(--type-title-section-weight) var(--type-title-section-size) /
+    var(--type-title-section-line-height) var(--type-title-section-family);
+  letter-spacing: var(--type-title-section-tracking);
+}
+.hum-type-row-title {
+  font:
+    var(--type-row-title-weight) var(--type-row-title-size) /
+    var(--type-row-title-line-height) var(--type-row-title-family);
+  letter-spacing: var(--type-row-title-tracking);
+}
+.hum-type-body {
+  font:
+    var(--type-body-weight) var(--type-body-size) / var(--type-body-line-height)
+    var(--type-body-family);
+  letter-spacing: var(--type-body-tracking);
+}
+.hum-type-meta {
+  font:
+    var(--type-meta-weight) var(--type-meta-size) / var(--type-meta-line-height)
+    var(--type-meta-family);
+  letter-spacing: var(--type-meta-tracking);
+  color: var(--text-muted);
+}
+.hum-type-pill {
+  font:
+    var(--type-pill-weight) var(--type-pill-size) / var(--type-pill-line-height)
+    var(--type-pill-family);
+  letter-spacing: var(--type-pill-tracking);
+}
+.hum-type-telemetry {
+  font:
+    var(--type-telemetry-weight) var(--type-telemetry-size) /
+    var(--type-telemetry-line-height) var(--type-telemetry-family);
+  letter-spacing: var(--type-telemetry-tracking);
+  font-feature-settings: var(--type-telemetry-features);
+  font-variant-numeric: tabular-nums;
+}
+
+.hum-tag-id {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-unit);
+  min-height: 22px;
+  box-sizing: border-box;
+  padding-inline: 6px;
+  border-radius: var(--radius-tag);
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 500;
+  font-feature-settings: var(--type-telemetry-features);
+  white-space: nowrap;
+}
+.hum-tag-id::before {
+  content: "";
+  flex: none;
+  width: 5px;
+  height: 5px;
+  border-radius: var(--radius-pill);
+  background: var(--text-muted);
+}
+/* A tag chip that opens its record: the same chip, with a button reset. */
+button.hum-tag-id {
+  padding-block: 0;
+  margin: 0;
+  border: 0;
+  background: none;
+  line-height: inherit;
+  cursor: pointer;
+}
+button.hum-tag-id:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+/* Buttons: default, hover (fine pointer only), focus-visible, active, disabled, loading. */
+.hum-btn {
+  --btn-bg: var(--btn-primary-bg);
+  --btn-fg: var(--btn-primary-fg);
+  --btn-border: transparent;
+  --btn-hover-overlay: var(--btn-primary-hover-overlay);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-sm);
+  box-sizing: border-box;
+  height: var(--height-btn-primary);
+  padding: 0 var(--space-md);
+  border: 1px solid var(--btn-border);
+  border-radius: var(--radius-md);
+  background-color: var(--btn-bg);
+  color: var(--btn-fg);
+  font: inherit;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transform: scale(1);
+  transition:
+    transform var(--duration-press) var(--ease-out),
+    box-shadow var(--duration-fade) linear,
+    opacity var(--duration-fade) linear;
+}
+.hum-btn--secondary {
+  --btn-bg: var(--bg-sheet);
+  --btn-fg: var(--text-primary);
+  --btn-border: var(--border-strong);
+  --btn-hover-overlay: var(--border-hairline);
+  height: var(--height-btn-secondary);
+}
+[data-theme="dark"] .hum-btn--secondary {
+  --btn-bg: var(--bg-elevated);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .hum-btn--secondary {
+    --btn-bg: var(--bg-elevated);
+  }
+}
+.hum-btn:disabled {
+  opacity: var(--opacity-disabled);
+  cursor: not-allowed;
+}
+.hum-btn[aria-busy="true"] {
+  cursor: progress;
+}
+.hum-btn.is-hover {
+  box-shadow: inset 0 0 0 999px var(--btn-hover-overlay);
+}
+@media (hover: hover) and (pointer: fine) {
+  .hum-btn:hover:not(:disabled, [aria-busy="true"]) {
+    box-shadow: inset 0 0 0 999px var(--btn-hover-overlay);
+  }
+}
+.hum-btn:focus-visible,
+.hum-btn.is-focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--focus-ring-gap);
+}
+.hum-btn:active:not(:disabled, [aria-busy="true"]),
+.hum-btn.is-active {
+  transform: scale(var(--press-scale));
+}
+
+/* Destructive fill: #D92D20 with a white label in light and dark; hover
+   #C4251A, press #B42318 (DESIGN.md › Hum accents, Dialogs (web) footer). */
+.hum-btn.is-destructive {
+  --btn-bg: var(--hum-crimson-600);
+  --btn-fg: var(--hum-white);
+  --btn-border: transparent;
+  --btn-hover-overlay: transparent;
+}
+.hum-btn.is-destructive.is-hover {
+  --btn-bg: #c4251a;
+}
+@media (hover: hover) and (pointer: fine) {
+  .hum-btn.is-destructive:hover:not(:disabled, [aria-busy="true"]) {
+    --btn-bg: #c4251a;
+  }
+}
+.hum-btn.is-destructive:active:not(:disabled, [aria-busy="true"]),
+.hum-btn.is-destructive.is-active {
+  --btn-bg: var(--hum-crimson-700);
+}
+
+.hum-spinner {
+  width: 12px;
+  height: 12px;
+  box-sizing: border-box;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: var(--radius-pill);
+  animation: hum-spin 700ms linear infinite;
+}
+@keyframes hum-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hum-spinner {
+    animation: none;
+  }
+}
+
+/* Label, control, error, help: a 6px stack (DESIGN.md › Field labels (web)). */
+.hum-field {
+  display: grid;
+  gap: 6px;
+}
+.hum-input {
+  box-sizing: border-box;
+  height: var(--height-input);
+  padding: 0 var(--space-md);
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-md);
+  background: var(--bg-sheet);
+  color: var(--text-primary);
+  font: inherit;
+}
+.hum-input::placeholder {
+  color: var(--text-muted);
+}
+@media (hover: hover) and (pointer: fine) {
+  .hum-input:hover:not(:disabled, [readonly], [aria-invalid="true"]) {
+    border-color: var(--text-secondary);
+  }
+}
+.hum-input:focus-visible,
+.hum-input.is-focus-visible {
+  border-color: var(--text-primary);
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--focus-ring-gap);
+}
+.hum-input[readonly] {
+  border-color: var(--border-hairline);
+  background: var(--bg-elevated);
+  color: var(--text-secondary);
+}
+.hum-input[aria-invalid="true"] {
+  border-color: var(--signal-redline);
+}
+.hum-input:disabled {
+  opacity: var(--opacity-disabled);
+  cursor: not-allowed;
+}
+/* Field error under its control (DESIGN.md › Field labels (web)). */
+.hum-field-error {
+  color: var(--signal-redline);
+  font-size: 12px;
+  line-height: 17px;
+}
+/* One field label for every form: the Row title role (DESIGN.md › Type). */
+.hum-label {
+  padding: 0;
+  color: var(--text-primary);
+  font-family: var(--type-row-title-family);
+  font-size: var(--type-row-title-size);
+  font-weight: var(--type-row-title-weight);
+  line-height: var(--type-row-title-line-height);
+  letter-spacing: var(--type-row-title-tracking);
+  overflow-wrap: anywhere;
+}
+/* Field help: 12px / 17px, muted (DESIGN.md › Field labels (web) L572). The
+   shared helper token is 16px for other helper text, so the field line sets 17. */
+.hum-field-help {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--helper-size);
+  line-height: 17px;
+}
+
+/* Segmented control: recessed tray track, elevated thumb. */
+.hum-segmented {
+  display: inline-flex;
+  justify-self: start;
+  margin: 0;
+  min-width: 0;
+  padding: 2px;
+  gap: 2px;
+  border-radius: var(--radius-md);
+  background: var(--bg-tray);
+  border: 1px solid var(--border-hairline);
+}
+.hum-segmented button,
+.hum-segmented label {
+  position: relative;
+  padding: var(--space-unit) var(--space-md);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color var(--duration-segment) var(--ease-in-out);
+}
+.hum-segmented button[aria-pressed="true"],
+.hum-segmented label:has(:checked) {
+  background: var(--bg-sheet);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-sheet);
+}
+.hum-segmented button:focus-visible,
+.hum-segmented label:has(:focus-visible) {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+/* Dark: the sheet colour would hide the thumb on a dark sheet, so it takes
+   the elevated fill; the dark sheet shadow is its hairline. */
+[data-theme="dark"] .hum-segmented button[aria-pressed="true"],
+[data-theme="dark"] .hum-segmented label:has(:checked) {
+  background: var(--bg-elevated);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .hum-segmented button[aria-pressed="true"],
+  :root:not([data-theme="light"]) .hum-segmented label:has(:checked) {
+    background: var(--bg-elevated);
+  }
+}
+/* A radio segment: a native radio, unseen, covers its label, so arrow keys
+   move the choice as in any radio group. */
+.hum-segmented label input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}

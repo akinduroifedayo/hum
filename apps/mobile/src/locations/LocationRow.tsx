@@ -28,23 +28,38 @@ export function RowPill({
   icon,
   onPress,
   style,
+  fit,
 }: {
   pill: Pill;
   icon?: IconName;
   onPress?: () => void;
   style?: StyleProp<ViewStyle>;
+  /** Keep to the width it's given, wrapping its words between words,
+   * rather than run past it: for the largest text sizes (#802). */
+  fit?: boolean;
 }) {
   const { colors } = useShell();
   const c = toneColors(colors, pill.tone);
   const name = icon ?? rowPillIcons[pill.tone];
   const label = (
-    <View style={[styles.rowPill, { backgroundColor: c.bg }, style]}>
+    <View
+      style={[
+        styles.rowPill,
+        { backgroundColor: c.bg },
+        fit && styles.fit,
+        style,
+      ]}
+    >
       {name ? (
         <Icon name={name} size={14} color={c.text} />
       ) : (
         <View style={[styles.rowPillDot, { backgroundColor: c.dot }]} />
       )}
-      <HumText type="meta" color={c.text} style={styles.strong}>
+      <HumText
+        type="meta"
+        color={c.text}
+        style={fit ? [styles.strong, styles.shrink] : styles.strong}
+      >
         {pill.label}
       </HumText>
     </View>
@@ -56,6 +71,7 @@ export function RowPill({
       hint={locations.reasonHint}
       onPress={onPress}
       hitSlop={spacing.sm}
+      style={fit ? styles.fit : undefined}
     >
       {label}
     </Press>
@@ -218,6 +234,7 @@ const styles = StyleSheet.create({
     columnGap: spacing.sm,
     rowGap: spacing.unit,
   },
+  fit: { maxWidth: "100%" },
   rowPill: {
     flexDirection: "row",
     alignItems: "center",

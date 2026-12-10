@@ -247,11 +247,12 @@ In a simulator the app calls `http://127.0.0.1:4000` on iOS and `http://10.0.2.2
 ## Checks
 
 ```sh
-pnpm lint         # Biome lint and format check
+pnpm check        # lint, typecheck, build and test, in that order
+pnpm lint         # Biome lint and format check, plus the text, CSS-variable and hex checks
 pnpm format       # apply Biome fixes
 pnpm typecheck    # tsc across apps/server, apps/web, apps/mobile
 pnpm build        # server to apps/server/dist, web to apps/web/dist
 pnpm test         # app tests, then the four proofs under proofs/
 ```
 
-CI runs the same commands on every pull request.
+CI runs `pnpm check` on every push to `main`. It doesn't run on pull requests, so run `pnpm check` yourself before you merge.

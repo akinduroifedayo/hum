@@ -264,14 +264,14 @@
 
 .doc-row--skeleton .doc-icon {
   border-radius: var(--radius-xs);
-  background: var(--bg-tray);
+  background: var(--bg-skeleton);
 }
 
 .doc-bar {
   display: block;
   height: 12px;
   border-radius: var(--radius-sm);
-  background: var(--bg-tray);
+  background: var(--bg-skeleton);
 }
 
 .doc-bar--title {
@@ -497,7 +497,7 @@
   position: absolute;
   inset: var(--space-lg);
   border-radius: var(--radius-md);
-  background: var(--border-hairline);
+  background: var(--bg-skeleton);
 }
 
 .doc-side {

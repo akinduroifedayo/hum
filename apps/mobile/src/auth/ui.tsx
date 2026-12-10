@@ -35,7 +35,7 @@ import {
   View,
   type ViewInstance,
 } from "react-native";
-import { buttonLook, segmentedLook } from "../primitives.ts";
+import { buttonLook, segmentedLook, segmentsStack } from "../primitives.ts";
 import { header as shellCopy } from "../shell/copy.ts";
 import { Screen } from "../shell/frame";
 import { Icon, type IconName } from "../shell/icons";
@@ -48,7 +48,7 @@ import {
 } from "../shell/pinned-bar";
 import { pinnedBar } from "../shell/pinned-bar-surface.ts";
 import { TextScaleOverride } from "../shell/textScale.ts";
-import { HumText, Press, useShell } from "../shell/ui";
+import { HumText, Press, useSegmentStack, useShell } from "../shell/ui";
 import { firstRun, server as serverCopy, signIn } from "./copy.ts";
 import {
   fieldWraps,
@@ -967,6 +967,22 @@ export function SegmentedField<T extends string>({
   const seg = segmentedLook(colors, scheme, platform);
   const ios = platform === "ios";
   const form = useFormLook();
+  const fit = useSegmentStack({
+    labels: choices.map((choice) => choice.label),
+    type: "body-large",
+    style: styles.strong,
+    stacks: (track, widest) =>
+      segmentsStack({
+        track,
+        widest,
+        count: choices.length,
+        look: seg,
+        padX: spacing.md,
+        mark: 18 + spacing.sm,
+      }),
+  });
+  // #803: a word that can't fit its segment stacks the list, never splits.
+  const stacked = fit.stacked;
   return (
     <View style={[styles.segmentedField, { opacity: form.opacity }]}>
       <HumText
@@ -979,12 +995,15 @@ export function SegmentedField<T extends string>({
       <View
         accessibilityRole="radiogroup"
         accessibilityLabel={spokenText(label)}
+        onLayout={fit.onTrackLayout}
         style={[
           styles.track,
+          stacked && styles.trackStacked,
           {
             minHeight: seg.minHeight,
             padding: seg.padding,
-            borderRadius: seg.borderRadius,
+            borderRadius:
+              stacked && seg.material ? radius.md : seg.borderRadius,
             borderWidth: seg.borderWidth,
             borderColor: seg.borderColor,
             backgroundColor: seg.trackColor,
@@ -1004,13 +1023,19 @@ export function SegmentedField<T extends string>({
               }
               style={[
                 styles.segment,
+                stacked && [
+                  styles.segmentStacked,
+                  { minHeight: seg.minHeight },
+                ],
                 {
                   borderRadius: seg.segmentRadius,
                   backgroundColor: chosen ? seg.chosenColor : undefined,
                   boxShadow: chosen ? seg.chosenShadow : undefined,
                 },
                 seg.material && i > 0
-                  ? { borderLeftWidth: 1, borderLeftColor: seg.borderColor }
+                  ? stacked
+                    ? { borderTopWidth: 1, borderTopColor: seg.borderColor }
+                    : { borderLeftWidth: 1, borderLeftColor: seg.borderColor }
                   : null,
               ]}
             >
@@ -1022,6 +1047,7 @@ export function SegmentedField<T extends string>({
                 color={chosen ? colors.textPrimary : colors.textSecondary}
                 style={[
                   styles.segmentText,
+                  stacked && styles.segmentTextStacked,
                   ios && chosen ? styles.strong : styles.medium,
                 ]}
               >
@@ -1030,6 +1056,7 @@ export function SegmentedField<T extends string>({
             </Press>
           );
         })}
+        {fit.measure}
       </View>
       <View style={ios ? styles.groupFoot : styles.androidMessage}>
         <Message error={error} help={help} />
@@ -1229,6 +1256,13 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.unit,
   },
   segmentText: { flexShrink: 1, textAlign: "center" },
+  trackStacked: { flexDirection: "column" },
+  segmentStacked: {
+    flex: 0,
+    justifyContent: "flex-start",
+    paddingHorizontal: spacing.md,
+  },
+  segmentTextStacked: { textAlign: "auto" },
   tonalRow: {
     flexDirection: "row",
     alignItems: "center",

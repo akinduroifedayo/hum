@@ -105,6 +105,8 @@ export function parseAuditEntry(
   const role = o.actorRole;
   const email = o.actorEmail;
   const ai = o.ai == null ? null : object(o.ai, `${path}.ai`);
+  const request =
+    o.request == null ? null : object(o.request, `${path}.request`);
   return {
     id: str(o, "id", path),
     table: str(o, "table", path),
@@ -137,6 +139,20 @@ export function parseAuditEntry(
           ai: {
             line: str(ai, "line", `${path}.ai`),
             summary: str(ai, "summary", `${path}.ai`),
+          },
+        }
+      : {}),
+    // A decided request on its asset's Activity (#764): plain text on phones.
+    ...(request
+      ? {
+          request: {
+            id: str(request, "id", `${path}.request`),
+            state: oneOf(
+              ["approved", "merged", "rejected"] as const,
+              request.state,
+              `${path}.request.state`,
+            ),
+            sentAt: str(request, "sentAt", `${path}.request`),
           },
         }
       : {}),

@@ -155,6 +155,16 @@ export function parseAuditEntry(value: unknown): AuditEntryView {
     if (typeof ai.line === "string" && typeof ai.summary === "string")
       entry.ai = { line: ai.line, summary: ai.summary };
   }
+  if (typeof e.request === "object" && e.request !== null) {
+    const r = e.request as Record<string, unknown>;
+    const state = r.state;
+    if (
+      typeof r.id === "string" &&
+      typeof r.sentAt === "string" &&
+      (state === "approved" || state === "merged" || state === "rejected")
+    )
+      entry.request = { id: r.id, state, sentAt: r.sentAt };
+  }
   return entry;
 }
 

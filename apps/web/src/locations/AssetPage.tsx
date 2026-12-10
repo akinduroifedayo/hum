@@ -633,7 +633,7 @@ export function AssetRail({
             <OpenClashes table="asset" id={asset.id} />
           ) : null}
           {assets.railTab === "activity" && record ? (
-            <RecordActivity activity={record} />
+            <RecordActivity activity={record} requestSource={asset.name} />
           ) : assets.railTab === "activity" ? (
             <ActivityList
               activity={assets.activity}

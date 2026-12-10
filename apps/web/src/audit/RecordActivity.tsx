@@ -1,6 +1,8 @@
 import { t } from "@hum/i18n/web";
 import {
   auditActivityName,
+  auditEntryTitle,
+  type CommentActivityItem,
   type CommentRecordRef,
   commentActivity,
   type Session,
@@ -41,6 +43,11 @@ import {
   useCommentThread,
   type WebThread,
 } from "../comments/Thread.tsx";
+import {
+  type RequestWayIn,
+  type WayInLink,
+  wayInNames,
+} from "../request-ways-in-model.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { ActivityEntry } from "./AuditEntry.tsx";
 
@@ -56,6 +63,8 @@ export interface AuditContextValue {
   onSignedOut: () => void;
   /** Opens `Manage › Audit trail` on this record; only for Manager and Admin. */
   onOpenTrail?: (record: RecordRef) => void;
+  /** Opens a decided request's read-only view from a work order or an asset (#764). */
+  onOpenRequest?: (way: RequestWayIn) => void;
 }
 
 export const AuditContext = createContext<AuditContextValue | null>(null);
@@ -76,6 +85,8 @@ export interface RecordActivityState {
   loadMore: () => void;
   retry: () => void;
   onOpenTrail?: () => void;
+  /** Opens a request from this record's Activity, naming it by `source` (#764). */
+  onOpenRequest?: (requestId: string, source: string) => void;
 }
 
 /**
@@ -193,7 +204,7 @@ export function useRecordActivity(
       : kind === null && state.key === key && state.status === "loaded"
         ? state.total
         : null;
-  const { onOpenTrail } = context;
+  const { onOpenTrail, onOpenRequest } = context;
   return {
     thread,
     table,
@@ -218,7 +229,82 @@ export function useRecordActivity(
     onOpenTrail: onOpenTrail
       ? () => onOpenTrail({ id: recordId, table, label })
       : undefined,
+    onOpenRequest:
+      onOpenRequest && (table === "work_order" || table === "asset")
+        ? (requestId, source) =>
+            onOpenRequest({
+              requestId,
+              source: { table, recordId, label: source },
+            })
+        : undefined,
   };
+}
+
+type ActivityLine = CommentActivityItem<AuditEntryView>;
+
+/** The links among these lines (#764), keyed by line, with their screen-reader names. */
+function wayInLinks(
+  lines: readonly ActivityLine[],
+  timeZone: string,
+): Map<ActivityLine, string> {
+  const linked: { line: ActivityLine; link: WayInLink }[] = [];
+  for (const line of lines) {
+    if (line.kind === "carried")
+      linked.push({
+        line,
+        link: {
+          requestId: line.from.request_id,
+          sentAt: line.from.sent_at,
+          words: line.from.place,
+          kind: "carried",
+        },
+      });
+    else if (line.kind === "entry" && line.entry.request)
+      linked.push({
+        line,
+        link: {
+          requestId: line.entry.request.id,
+          sentAt: line.entry.request.sentAt,
+          words: auditEntryTitle(line.entry),
+          kind: "decision",
+        },
+      });
+  }
+  const names = wayInNames(
+    linked.map((l) => l.link),
+    timeZone,
+  );
+  return new Map(linked.map((l, i) => [l.line, names[i] ?? ""]));
+}
+
+/** `From request · <place>` over a run of carried comments; a link to that request (#764). */
+function CarriedLabel({
+  label,
+  name,
+  onOpen,
+}: {
+  label: string;
+  name: string | undefined;
+  onOpen: (() => void) | undefined;
+}) {
+  return (
+    <p className="comment-carried">
+      {onOpen && name ? (
+        // biome-ignore lint/a11y/useSemanticElements: the request view opens in the app and has no URL; #764 names it a link.
+        <button
+          type="button"
+          role="link"
+          className="request-way-in"
+          aria-label={name}
+          onClick={onOpen}
+        >
+          {label}
+        </button>
+      ) : (
+        label
+      )}
+    </p>
+  );
 }
 
 function KindMenu({ activity }: { activity: RecordActivityState }) {
@@ -285,8 +371,11 @@ export function RecordActivity({
   helper,
   landing = null,
   onDraftChange,
+  requestSource,
 }: {
   activity: RecordActivityState;
+  /** The request view's crumb word for this record: its code or its name (#764). */
+  requestSource?: string;
   /** A muted line the record adds under an entry, such as `Hum gave Priority 2`. */
   noteOf?: (entry: AuditEntryView) => string | null;
   /** `Open in audit trail` ends with a chevron (the Sites rail, B7). */
@@ -321,6 +410,21 @@ export function RecordActivity({
     kind === "Comments" ? [] : state.entries,
     showComments ? thread.comments : [],
     shownTime,
+  );
+  const openRequest =
+    activity.onOpenRequest && requestSource
+      ? (requestId: string) => () =>
+          activity.onOpenRequest?.(requestId, requestSource)
+      : null;
+  const names = openRequest
+    ? wayInLinks(combined, activity.timeZone)
+    : new Map<ActivityLine, string>();
+  const carriedLabel = (line: Extract<ActivityLine, { kind: "carried" }>) => (
+    <CarriedLabel
+      label={line.label}
+      name={names.get(line)}
+      onOpen={openRequest?.(line.from.request_id)}
+    />
   );
   const commentRow = (comment: WebThread["comments"][number]) => (
     <CommentRow
@@ -363,7 +467,7 @@ export function RecordActivity({
             commentRow(line.comment)
           ) : line.kind === "carried" ? (
             <div key={line.comments[0]?.id}>
-              <p className="comment-carried">{line.label}</p>
+              {carriedLabel(line)}
               {line.comments.map(commentRow)}
             </div>
           ) : null,
@@ -445,11 +549,12 @@ export function RecordActivity({
           if (line.kind === "carried")
             return (
               <li key={line.comments[0]?.id}>
-                <p className="comment-carried">{line.label}</p>
+                {carriedLabel(line)}
                 {line.comments.map(commentRow)}
               </li>
             );
           const entry = line.entry;
+          const name = names.get(line);
           return (
             <ActivityEntry
               key={entry.id}
@@ -457,6 +562,11 @@ export function RecordActivity({
               timeZone={activity.timeZone}
               now={now}
               note={noteOf?.(entry) ?? null}
+              link={
+                entry.request && openRequest && name
+                  ? { name, onOpen: openRequest(entry.request.id) }
+                  : null
+              }
             />
           );
         })}

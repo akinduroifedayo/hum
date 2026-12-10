@@ -2,12 +2,15 @@ import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import type pg from "pg";
 import { migrate } from "../src/migrate.ts";
-import { checkSchemaContract } from "../src/schema-contract.ts";
+import {
+  checkSchemaContract,
+  formatViolations,
+} from "../src/schema-contract.ts";
 import { freshDatabase } from "../src/testing.ts";
 
-// This file is the pull-request check for "every table carries site, sync and
-// audit fields": CI runs it on every PR through `pnpm test`, against the
-// real migrations, so a migration that adds a table without them turns CI red.
+// This file is the check for "every table carries site, sync and audit
+// fields": `pnpm check` runs it through `pnpm test`, against the real
+// migrations, so a migration that adds a table without them fails it.
 
 describe("schema contract", () => {
   let pool: pg.Pool;
@@ -143,15 +146,17 @@ describe("schema contract", () => {
       try {
         await client.query("BEGIN");
         await client.query(ddl);
-        const problems = (await checkSchemaContract(client))
-          .filter((v) => v.table === "contract_probe")
-          .map((v) => v.problem);
+        const violations = (await checkSchemaContract(client)).filter(
+          (v) => v.table === "contract_probe",
+        );
+        const problems = violations.map((v) => v.problem);
         assert.ok(problems.length > 0, "expected the check to fail");
         for (const re of expected)
           assert.ok(
             problems.some((p) => re.test(p)),
             `expected a problem matching ${re}, got:\n${problems.join("\n")}`,
           );
+        return formatViolations(violations);
       } finally {
         await client.query("ROLLBACK");
         client.release();
@@ -188,7 +193,7 @@ describe("schema contract", () => {
     });
 
     it("fails when it has the fields but skips the audit triggers", async () => {
-      await fails(
+      const message = await fails(
         `CREATE TABLE contract_probe (
            id uuid PRIMARY KEY, site_id uuid NOT NULL REFERENCES site (id),
            version integer NOT NULL, field_versions jsonb NOT NULL,
@@ -200,10 +205,16 @@ describe("schema contract", () => {
           /missing trigger hum_record_audit/,
         ],
       );
+      assert.ok(
+        message.endsWith(
+          "copy `site_member` in `0002_sync.sql` and end the migration with `SELECT hum_attach_record_table('<table>')`.",
+        ),
+        message,
+      );
     });
 
     it("fails when it is add-only but takes created_by from the insert", async () => {
-      await fails(
+      const message = await fails(
         `CREATE TABLE contract_probe (
            id uuid PRIMARY KEY, site_id uuid NOT NULL REFERENCES site (id),
            sync_seq bigint NOT NULL, sync_txid xid8 NOT NULL,
@@ -213,6 +224,10 @@ describe("schema contract", () => {
          CREATE TRIGGER hum_add_only_no_truncate BEFORE TRUNCATE ON contract_probe
            FOR EACH STATEMENT EXECUTE FUNCTION hum_add_only_no_change();`,
         [/missing trigger hum_add_only_stamp/],
+      );
+      assert.ok(
+        message.endsWith("copy `sync_change` in `0002_sync.sql`."),
+        message,
       );
     });
 

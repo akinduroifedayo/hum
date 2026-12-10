@@ -539,6 +539,7 @@ describe("record Activity", () => {
       "Field edits",
       "State and moves",
       "Flags",
+      "Work",
       "Documents",
       "Conflicts",
     ]);

@@ -42,7 +42,7 @@ Prerequisites: Node 22.18+, pnpm matching `packageManager` in `package.json`, Po
 
 ## 1. Launch
 
-Every bot shares this Mac ([machine load limits](</Users/ifedayoakinduro/OpenBot/Shared/Agent Operations/MACHINE-LOAD.md>)). The launcher runs an install and a dev server, so run it as medium work: put `SLOT_WHAT="verify-hum <PR> launch" /Users/ifedayoakinduro/OpenBot/Shared/tools/slot run medium --` in front of the `node` command below. Headless captures are medium too. Every iPhone or Pixel session is heavy (below).
+Every bot shares this Mac ([machine load limits](</Users/ifedayoakinduro/OpenBot/Shared/Agent Operations/MACHINE-LOAD.md>)). The launcher runs an install and a dev server, so run it as medium work: put `SLOT_WHAT="verify-hum <PR> launch" /Users/ifedayoakinduro/OpenBot/Shared/tools/slot run medium --` in front of the `node` command below. Headless captures are medium too. Every iPhone or Pixel session is heavy work that also holds the device slot (below).
 
 Pick three ports nobody else uses and an evidence directory that doesn't exist yet, outside the checkout:
 
@@ -76,18 +76,13 @@ One surface at a time, and one phone at a time. Act through what a person sees: 
 
 **Phones.** Run the phone steps only when the brief asks for them: the final PR of a major feature (a ticket that changes what people do on the phone) or a milestone pass. Otherwise verify on web and the server API. [references/ios.md](references/ios.md) (iPhone 17 Simulator through `simctl` and an AX command-line driver) and [references/android.md](references/android.md) (Pixel 7 Emulator through `adb` and `uiautomator`). Both run headless, in device sets and SDK homes the run owns, against this run's server.
 
-Phones are shared across every task on this Mac, so a phone run holds the repo's device lock from before you create or boot the device until its cleanup is done. Run the lock from the source checkout (`$REPO`), which has `scripts/hum-lock.mjs` even when the revision under test predates it:
+Phones are shared across every task on this Mac, and each phone session is heavy work. Run the whole session (create, boot, drive and clean up one phone) as one script inside one heavy slot:
 
 ```sh
-HOLDER="verify-hum <PR or ticket> $(basename "$ROOT")"
-node "$REPO/scripts/hum-lock.mjs" wait device "$HOLDER"      # waits its turn, then holds
-# ... create, boot, drive and clean up one phone (platform reference) ...
-node "$REPO/scripts/hum-lock.mjs" release device "$HOLDER"
+SLOT_WHAT="verify-hum <PR> iPhone" /Users/ifedayoakinduro/OpenBot/Shared/tools/slot run heavy --device -- <script>   # or Pixel
 ```
 
-Each phone session is heavy work: run it as one script through `SLOT_WHAT="verify-hum <PR> iPhone" /Users/ifedayoakinduro/OpenBot/Shared/tools/slot run heavy -- <script>` (or `Pixel`), so the slot covers device lock, create, drive, cleanup and release. To drive step by step, the script can boot the device, wait until a stop file appears, then clean up. The iPhone Simulator and the Pixel emulator never run together: finish and shut down one before the other's session starts.
-
-`node "$REPO/scripts/hum-lock.mjs" status` shows who holds it. Running `acquire device "$HOLDER"` again refreshes the time on a long run, so the lock never looks stale (60 minutes with its holder process gone) while you still use it. Release it after each phone, so another task can take the next turn.
+The slot waits its turn and holds it until the script ends, cleanup included. To drive step by step, the script can boot the device, wait until a stop file appears, then clean up. The iPhone Simulator and the Pixel emulator never run together: `--device` holds the one machine-wide device slot, so a second phone session waits until the first ends.
 
 **Shared example.** Follow [Assets](features/assets.md) for the same seeded asset on web, iPhone and Pixel. Use the record IDs and codes Hum actually returns.
 
@@ -133,7 +128,7 @@ SQL
 
 Press Ctrl+C in the launcher terminal. In an agent harness, deliver SIGINT or SIGTERM to the original live launcher job. The launcher cancels any active install or seed command it spawned, signals its dev child and waits for the repo to stop the API, Vite and PostgreSQL. Read `cleanup.txt` and `run.json` for the result. A failed teardown records remaining resources and any listener checks it could not verify. If the launcher was forcibly terminated, inspect the run's logs and process ownership before taking action.
 
-Shut down and delete only the device and Metro resources you started, following the platform reference. Then release the device lock if you still hold it. Keep the evidence directory. Check the three chosen ports and confirm the receipt and cleanup log still exist.
+Shut down and delete only the device and Metro resources you started, following the platform reference. Keep the evidence directory. Check the three chosen ports and confirm the receipt and cleanup log still exist.
 
 ```sh
 for port in 5867 4867 54867; do

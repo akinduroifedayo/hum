@@ -309,7 +309,7 @@ Dark status tints are opaque (`#0E2A20`, `#33240A`, `#3A1518`, `#172554`) so a p
   --hum-cobalt-950: #172554; --hum-cobalt-700: #1D4ED8; --hum-cobalt-600: #2563EB; --hum-cobalt-400: #60A5FA; --hum-cobalt-50: #EFF6FF;
   --hum-emerald-950: #0E2A20; --hum-emerald-700: #0B6E4B; --hum-emerald-600: #0F8A5F; --hum-emerald-400: #34D399; --hum-emerald-50: #ECFDF5;
   --hum-amber-950: #33240A; --hum-amber-700: #9A5600; --hum-amber-600: #C26D00; --hum-amber-400: #FBBF24; --hum-amber-50: #FEF7EC;
-  --hum-crimson-950: #3A1518; --hum-crimson-900: #4A1A1D; --hum-crimson-700: #B42318; --hum-crimson-600: #D92D20; --hum-crimson-400: #F87171;
+  --hum-crimson-950: #3A1518; --hum-crimson-900: #4A1A1D; --hum-crimson-700: #B42318; --hum-crimson-650: #C4251A; --hum-crimson-600: #D92D20; --hum-crimson-400: #F87171;
   --hum-crimson-200: #FBD5D0; --hum-crimson-100: #FDECEA; --hum-crimson-50: #FEF2F2;
 
   /* Semantic (Light Daylight) */
@@ -1679,7 +1679,7 @@ A technician's list for the shift and closing a job at the machine in under 30 s
     - **States:** loading the audio shows the bars at `45%` with the saved duration and the button disabled (no spinner). Playing shows the pause glyph and the time counting up. When it ends, it goes back to the start and the time shows `0:40` again. A play failure shows `Couldn’t play this recording.` + `Try again`, inline under the row (13/400 `--text-secondary`). On a phone, a recording that is still `Saved on device`, `Queued` or `Uploading` plays from the phone.
     - **May not play** (AI rule 9): no waveform and no button, only `Recording 0:40` and the existing line. Peaks aren’t sent to that person.
     - **Motion:** no animation on mount, and the played fill follows the audio clock. Reduce Motion changes nothing (there’s no decorative motion).
-    - **200% text and AX sizes:** the button and time stay on the first line, and the waveform takes the full width under them. Below `160px` of track, use 24 bars, each the max of a pair.
+    - **200% text and AX sizes:** the button and time stay alone on the first line, and the waveform takes the full width under them. Under the waveform, left-aligned with the track, the label (`Voice note`) wraps only between words, and the state pill sits beside it when both fit, otherwise on its own line under it. The pill is never truncated (`Synced`, `Queued`, `Uploading`, `Needs review` always read in full). Below `160px` of track, use 24 bars, each the max of a pair.
     - **Not changed:** the live waveform while recording (`145-07`) and the static waveform in the drafting and transcribing loading states.
     - **Captures:** a phone row (iOS and Android) and a web row, light and dark, idle, mid-play and with no peaks; the 200% layout; a person who may not play.
   - **Delete (Admin, web):** secondary `Delete recording…` opens `Delete this recording?` / `Hum removes the recording for everyone. The delete stays in the audit trail. It can't be undone.` with `Keep recording` + redline `Delete recording`, then the toast `Recording deleted.`

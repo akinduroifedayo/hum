@@ -43,7 +43,19 @@
   width: 16px;
   height: 10px;
   border-radius: var(--radius-xs);
-  background: var(--border-hairline);
+  background: var(--bg-skeleton);
+}
+/* A selected entry is --bg-elevated in dark, where the bar would vanish
+   (1.00:1): in dark it sits on a --bg-sheet halo (#796). */
+[data-theme="dark"] .flg-entry.is-selected .flg-count.is-skeleton {
+  box-shadow: 0 0 0 var(--space-unit) var(--bg-sheet);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"])
+    .flg-entry.is-selected
+    .flg-count.is-skeleton {
+    box-shadow: 0 0 0 var(--space-unit) var(--bg-sheet);
+  }
 }
 
 .flg-pill {
@@ -195,7 +207,7 @@
 .flg-skeleton {
   height: 160px;
   border-radius: var(--radius-md);
-  background: var(--bg-tray);
+  background: var(--bg-skeleton);
 }
 
 .flg-rail-body {
@@ -408,6 +420,15 @@
   .flg-entry,
   .flg-row-name {
     transition: background var(--duration-press) var(--ease-out);
+  }
+  /* Deselecting fades the dark --bg-elevated ground out over the same
+     duration: the count keeps its sheet halo until the fade ends (#796).
+     Selecting shows the halo at once. */
+  .flg-count.is-skeleton {
+    transition: box-shadow 0s linear var(--duration-press);
+  }
+  .flg-entry.is-selected .flg-count.is-skeleton {
+    transition-delay: 0s;
   }
 }
 .flg-form-fields {

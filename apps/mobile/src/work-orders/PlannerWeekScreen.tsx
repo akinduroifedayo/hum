@@ -1162,7 +1162,10 @@ export function PlannerWeekScreen({
                         }}
                       />
                       {canSchedule ? (
+                        // One primary per view (DESIGN.md): every card has
+                        // this, so it is the standard secondary (#801).
                         <PrimaryButton
+                          tone="secondary"
                           label={
                             card.needsPlanFirst
                               ? t(

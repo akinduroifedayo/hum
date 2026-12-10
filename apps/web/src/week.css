@@ -119,7 +119,7 @@
 .wk-skeleton {
   display: block;
   border-radius: var(--radius-sm);
-  background: var(--bg-tray);
+  background: var(--bg-skeleton);
 }
 .wk-skeleton-label {
   width: 120px;
@@ -513,6 +513,18 @@ summary.wk-section-title {
 
 /* Under 768px or at 200% zoom: phone rows, full-width sheets and dialogs. */
 @media (max-width: 767px) {
+  /* Week options wraps to any spot in the header here, so its list spans the
+     header's content width just below the trigger's row (#433). */
+  .pw-head {
+    position: relative;
+  }
+  .wk-options {
+    position: static;
+  }
+  .wk-options-list {
+    inset: calc(100% - var(--space-lg) + var(--space-unit)) var(--space-xl) auto;
+    min-width: 0;
+  }
   .wk-band {
     grid-template-columns: minmax(0, 1fr);
   }
