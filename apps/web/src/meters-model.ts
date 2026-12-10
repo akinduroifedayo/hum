@@ -32,7 +32,7 @@ export interface Point {
 
 export interface MeterSummary extends Meter {
   last_confirmed: Point | null;
-  /** Confirmed readings from the last 30 days at fetch, and always the last
+  /** Confirmed points from the 60 days before fetch, and always the last
    * one. Every forecast and flag on the web comes from `meterForecast` and
    * `meterFlag` over these and the current time, never a fetch-time result. */
   recent_confirmed: Point[];
@@ -216,13 +216,20 @@ export function usageBars(
   for (const reading of history.readings) {
     const at = Date.parse(reading.recorded_at);
     if (reading.status !== "flagged" || at < start || at > now) continue;
-    const before = previousPoint(history.confirmed, reading);
+    // #826: below the last confirmed point there's no usable rate until
+    // someone confirms it or records a rollover, so it draws no bar.
+    const last = previousPoint(history.confirmed, reading);
+    if (last && reading.value < last.value) continue;
+    // #840: like every bar, it starts at a reading the forecast measured,
+    // never at a reset, with the adjustment carried across.
+    const before = points.findLast((p) => Date.parse(p.at) < at);
     if (!before) continue;
     const days = elapsedDays(before.at, reading.recorded_at);
-    const use = reading.value - before.value;
-    // #826: below the last confirmed reading there's no usable rate until
-    // someone confirms it or records a rollover, so it draws no bar.
-    if (days > 0 && use > 0)
+    const use =
+      reading.value -
+      before.value -
+      ((last?.adjustment ?? 0) - before.adjustment);
+    if (days >= 1 && use > 0)
       bars.push(bar(reading.recorded_at, use / days, reading.id, true));
   }
   return bars;

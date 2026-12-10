@@ -448,3 +448,38 @@ it("a rollover is never a chart endpoint: no chart under a day of readings, and 
     [["b", 115]],
   );
 });
+
+it("a flagged bar starts at a reading the forecast measured, never at a reset, and needs a day (#840)", () => {
+  const day = (n: number) => `2026-12-0${n}T12:00:00.000Z`;
+  const flagged = (id: string, value: number, at: string): Reading => ({
+    ...reading,
+    id,
+    value,
+    recorded_at: at,
+    flag: "high_use",
+  });
+  const history: MeterHistory = {
+    meter,
+    pm_plans: [],
+    decisions: [],
+    last_confirmed: null,
+    confirmed: [
+      { id: "a", value: 100, at: day(1), adjustment: 0 },
+      { id: "b", value: 200, at: day(2), adjustment: 0 },
+      { id: "r", value: 0, at: day(3), adjustment: -210, reset: true },
+    ],
+    readings: [
+      flagged("spike", 400, day(4)),
+      flagged("soon", 900, "2026-12-02T12:30:00.000Z"),
+    ],
+  };
+  const bars = usageBars(history, Date.parse(day(5)), "America/Chicago");
+  // (400 - 200 + 210) over the 2 days since b, not 400 a day since the reset.
+  assert.deepEqual(
+    bars.map(({ id, rate, flagged }) => [id, rate, flagged]),
+    [
+      ["b", 100, false],
+      ["spike", 205, true],
+    ],
+  );
+});

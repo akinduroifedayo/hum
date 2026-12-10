@@ -353,13 +353,14 @@ it("never lets a rollover make the one-day span, and carries it across readings 
   assert.ok(Math.abs(h.average_per_day - 110 / 3) < 1e-9);
 });
 
-it("sends the confirmed readings from the last 30 days, and always the last one (#840)", () => {
+it("sends the confirmed points from the last 60 days, and always the last one (#840)", () => {
   const at = new Date("2026-12-10T12:00:00Z");
   const point = (day: string) => ({ at: new Date(`2026-${day}T12:00:00Z`) });
-  const old = [point("10-01"), point("10-20")];
+  const old = [point("09-01"), point("09-20")];
   assert.deepEqual(recentConfirmed(old, at), [old[1]]);
-  const both = [point("11-01"), point("11-10"), point("12-09")];
-  assert.deepEqual(recentConfirmed(both, at), both.slice(1));
+  // 60 days: a record dialog keeping its opening time still has its window.
+  const kept = [point("10-01"), point("10-20"), point("11-10"), point("12-09")];
+  assert.deepEqual(recentConfirmed(kept, at), kept.slice(1));
   assert.deepEqual(recentConfirmed([], at), []);
 });
 
