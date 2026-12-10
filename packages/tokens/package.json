@@ -8,7 +8,7 @@
     "./tokens.css": "./tokens.css"
   },
   "scripts": {
-    "generate": "node scripts/generate-css.ts",
+    "generate": "node scripts/generate-css.ts && node scripts/generate-design-md.ts",
     "typecheck": "tsc --noEmit",
     "test": "node --test --test-concurrency=4 test/*.test.ts"
   },

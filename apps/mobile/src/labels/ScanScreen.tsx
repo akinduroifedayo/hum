@@ -207,8 +207,8 @@ export function ScanScreen({
     step.kind !== "result" || step.outcome.outcome === "unknown"
       ? ink
       : step.outcome.outcome === "not_hum"
-        ? primitives["crimson-400"]
-        : primitives["amber-400"];
+        ? humTheme.dark.redline
+        : humTheme.dark.amber;
 
   return (
     <Modal

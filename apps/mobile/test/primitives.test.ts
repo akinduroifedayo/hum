@@ -36,7 +36,7 @@ describe("phone core buttons", () => {
       "default",
       normal,
     );
-    assert.equal(sec.backgroundColor, "#1C222D");
+    assert.equal(sec.backgroundColor, "#1B1E24");
     assert.equal(sec.borderColor, "rgba(255, 255, 255, 0.16)");
   });
 
@@ -88,10 +88,10 @@ describe("phone core buttons", () => {
 describe("phone inputs", () => {
   it("covers every input state with an inline redline error", () => {
     for (const s of controlStates.input) inputLook(humTheme.light, s);
-    assert.equal(inputLook(humTheme.light, "error").errorColor, "#D92D20");
-    assert.equal(inputLook(humTheme.dark, "error").borderColor, "#F87171");
+    assert.equal(inputLook(humTheme.light, "error").errorColor, "#D73431");
+    assert.equal(inputLook(humTheme.dark, "error").borderColor, "#FEA69C");
     assert.equal(inputLook(humTheme.light, "default").minHeight, 44);
-    assert.equal(inputLook(humTheme.light, "default").borderColor, "#857D90");
+    assert.equal(inputLook(humTheme.light, "default").borderColor, "#7C8089");
   });
 });
 

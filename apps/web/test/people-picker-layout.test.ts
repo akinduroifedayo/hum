@@ -143,7 +143,7 @@ test("the long-wait loader is a plate with its own ground, tall enough for tag a
 });
 
 test("in dark the long-wait loader shows the still tag only, until the dark Plate art is re-exported (#795)", () => {
-  // The -dark machines carry the old Enamel seam (#252044), not the #151921
+  // The -dark machines carry the old Enamel seam (#252044), not the #14161C
   // sheet's; DESIGN.md says they must be re-exported before they ship. Same
   // stopgap as the dark empty state: no machine in dark, either way of asking.
   const css = source("states.css");

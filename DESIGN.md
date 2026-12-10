@@ -2,27 +2,27 @@
 name: Hum Signature System v4 (Quiet Flow + Hum accents)
 description: Hardware-grade precision workbench for industrial CMMS work across web, iOS and Android. Obsidian chrome, Alabaster trays and white Ceramic sheets with hairline rows; status in its own colours; Hum only in the tag chip, Barlow page titles, equipment icons, one Marigold or Porcelain action and violet on the mark and selected nav.
 colors:
-  obsidian-chrome: "#111317"
-  alabaster-tray: "#F2F3F6"
+  obsidian-chrome: "#14161C"
+  alabaster-tray: "#ECEEF2"
   ceramic-sheet: "#FFFFFF"
-  elevated: "#F8F9FB"
-  ios-ground: "#F2F2F7"
+  elevated: "#F9FAFC"
+  ios-ground: "#F3F4F8"
   porcelain-hold: "#F4F2ED"
-  ink-primary: "#111317"
-  ink-secondary: "#4B5563"
-  ink-muted: "#5B626D"
+  ink-primary: "#14161C"
+  ink-secondary: "#4C5059"
+  ink-muted: "#656972"
   ink-focus: "#17161B"
-  control-line: "#857D90"
-  hairline-light: "rgba(17, 19, 23, 0.08)"
-  strong-line-light: "rgba(17, 19, 23, 0.16)"
-  sidebar-label: "#A3AAB5"
-  dark-ground: "#0B0D11"
-  dark-sheet: "#151921"
-  dark-elevated: "#1C222D"
-  ink-dark-primary: "#F3F4F6"
-  ink-dark-secondary: "#D1D5DB"
-  ink-dark-muted: "#9CA3AF"
-  control-line-dark: "#7E7790"
+  control-line: "#7C8089"
+  hairline-light: "rgba(20, 22, 28, 0.08)"
+  strong-line-light: "rgba(20, 22, 28, 0.16)"
+  sidebar-label: "#C1C4CB"
+  dark-ground: "#090B0F"
+  dark-sheet: "#14161C"
+  dark-elevated: "#1B1E24"
+  ink-dark-primary: "#F3F4F8"
+  ink-dark-secondary: "#D2D4DA"
+  ink-dark-muted: "#B4B7BF"
+  control-line-dark: "#7C8089"
   hairline-dark: "rgba(255, 255, 255, 0.08)"
   strong-line-dark: "rgba(255, 255, 255, 0.16)"
   violet-night: "#1A1033"
@@ -32,26 +32,26 @@ colors:
   hum-violet-dark: "#4A30AE"
   hum-violet-dark-label: "#C9B8FF"
   white: "#FFFFFF"
-  cobalt-signal: "#1D4ED8"
+  cobalt-signal: "#1F4FCC"
   cobalt-dark: "#2563EB"
-  cobalt-dark-ink: "#60A5FA"
-  cobalt-tint: "#EFF6FF"
-  cobalt-dark-tint: "#172554"
-  interlock-clear: "#0F8A5F"
-  interlock-clear-ink: "#0B6E4B"
-  interlock-clear-dark-ink: "#34D399"
-  interlock-clear-tint: "#ECFDF5"
-  interlock-clear-dark-tint: "#0E2A20"
-  safety-amber: "#C26D00"
-  safety-amber-ink: "#9A5600"
-  safety-amber-dark-ink: "#FBBF24"
-  safety-amber-tint: "#FEF7EC"
-  safety-amber-dark-tint: "#33240A"
-  thermal-redline: "#D92D20"
-  thermal-redline-ink: "#B42318"
-  thermal-redline-dark-ink: "#F87171"
-  thermal-redline-tint: "#FEF2F2"
-  thermal-redline-dark-tint: "#3A1518"
+  cobalt-dark-ink: "#A2C1FE"
+  cobalt-tint: "#EEF4FF"
+  cobalt-dark-tint: "#152341"
+  interlock-clear: "#067D51"
+  interlock-clear-ink: "#03734A"
+  interlock-clear-dark-ink: "#5ED99E"
+  interlock-clear-tint: "#E6F9EE"
+  interlock-clear-dark-tint: "#0D2B1C"
+  safety-amber: "#985704"
+  safety-amber-ink: "#985704"
+  safety-amber-dark-ink: "#FEB674"
+  safety-amber-tint: "#FEF3E9"
+  safety-amber-dark-tint: "#36210D"
+  thermal-redline: "#D73431"
+  thermal-redline-ink: "#B32322"
+  thermal-redline-dark-ink: "#FEA69C"
+  thermal-redline-tint: "#FFEDEB"
+  thermal-redline-dark-tint: "#391A17"
 typography:
   title-page:
     fontFamily: "'Barlow Semi Condensed', Geist, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif"
@@ -259,37 +259,38 @@ The YAML front matter, the verified contrast matrix and the CSS and Expo definit
 
 Ratios are WCAG 2.x, computed from the token values below; `packages/tokens/test/contrast.test.ts` checks every one. Text pairs meet AA (4.5:1); non-text pairs (lines, rings, status graphics) meet 3:1.
 
-Each ratio is followed by its APCA Lc (APCA 0.0.98G-4g, text over ground; negative means light text on a dark ground). WCAG AA stays the accessibility bar. Lc is the readability bar added by Pass 2 (#816): body ink ≥ 90, secondary text ≥ 75, muted text, nav labels and signal text ≥ 60, lines, rings and status graphics ≥ 30, skeletons none. The values in this table are today's tokens, and these dark pairs miss their Lc floor: `--text-muted` on sheet, tray and elevated; `--border-control` on elevated (`#7E7790` on `#1C222D`, not a row today, Lc −29.8); `--signal-redline` text on sheet (not a row today, Lc −47.9) and on its tint; `--signal-focus` text on sheet and on its tint; `--nav-fg` on the dock. The *Pass 2 token set* below fixes all of them, and the token PR swaps it into this table.
+Each ratio is followed by its APCA Lc (APCA 0.0.98G-4g, text over ground; negative means light text on a dark ground). WCAG AA stays the accessibility bar. Lc is the readability bar added by Pass 2 (#816): body ink ≥ 90, secondary text ≥ 75, muted text, nav labels and signal text ≥ 60, lines, rings and status graphics ≥ 30, skeletons none. Every pair meets both floors in both themes. The *Pass 2 token set* below keeps the values these replaced.
 
 | Semantic CSS Var | Expo `theme` Key | Light Value (Contrast) | Dark Value (Contrast) | Role |
 |---|---|---|---|---|
-| `--bg-ground` | `canvas` | `#F2F2F7` (`16.66:1` · Lc +97.6 w/ ink) | `#0B0D11` (`17.67:1` · Lc −100.3 w/ ink) | Phone grouped canvas and the web page behind the shell |
-| `--bg-dock` | `dock` | `#111317` (`18.59:1` · Lc −107.2 w/ white) | `#0B0D11` (`19.45:1` · Lc −107.6 w/ white) | Obsidian chrome: the `76px` sidebar, the `30px` status bar, toasts, tooltips |
-| `--bg-tray` | `surfaceSubtle` | `#F2F3F6` (`16.76:1` · Lc +98.0 w/ ink) | `#0B0D11` (`17.67:1` · Lc −100.3 w/ ink) | Alabaster queue tray, inputs' recess, chips, segmented tracks |
-| `--bg-sheet` | `surface` | `#FFFFFF` (`18.59:1` · Lc +105.2 w/ ink) | `#151921` (`16.00:1` · Lc −99.4 w/ ink) | Ceramic work sheet and phone inset groups: every record, list and form |
-| `--bg-skeleton` | `skeleton` | `#E5E7EB` (`1.11:1` · Lc 0 on ground; `1.24:1` · Lc +11.8 on sheet) | `#1C222D` (`1.22:1` · Lc 0 on ground; `1.10:1` · Lc 0 on sheet) | Skeleton bars and placeholder tiles on first online load. Decorative; the label speaks the state. In dark, never place skeletons directly on `--bg-elevated` (1.00:1). Every host ground must pass ≥ 1.10:1 in both themes. |
-| `--bg-elevated` | `surfaceElevated` | `#F8F9FB` (`17.65:1` · Lc +101.5 w/ ink) | `#1C222D` (`14.50:1` · Lc −98.2 w/ ink) | Equipment icon tiles, the status block, the AI diff panel, segmented thumb (dark), secondary button (dark) |
-| `--hold-panel-bg` | `holdPanelBg` | `#F4F2ED` (`16.62:1` · Lc +97.5 w/ ink) | `#1C222D` (`14.50:1` · Lc −98.2 w/ ink) | The hold panel only. Its amber reason icon is checked in the `--signal-amber` row |
-| `--text-primary` | `textPrimary` | `#111317` | `#F3F4F6` | Titles, body, telemetry, the tag chip |
-| `--text-secondary` | `textSecondary` | `#4B5563` (`7.56:1` · Lc +86.3 on sheet; `6.81:1` · Lc +79.1 on tray) | `#D1D5DB` (`11.95:1` · Lc −79.6 on sheet; `13.20:1` · Lc −80.6 on tray) | Phone meta and second lines, sub-lines, equipment icons |
-| `--text-muted` | `textMuted` | `#5B626D` (`6.15:1` · Lc +80.7 on sheet; `5.55:1` · Lc +73.6 on tray; `5.84:1` · Lc +77.1 on elevated) | `#9CA3AF` (`6.93:1` · Lc −51.0 on sheet; `7.66:1` · Lc −51.9 on tray; `6.28:1` · Lc −49.8 on elevated) | Compact meta, timestamps, helper text (AA at `11px`) |
+| `--bg-ground` | `canvas` | `#F3F4F8` (`16.45:1` · Lc +98.3 w/ ink) | `#090B0F` (`17.92:1` · Lc −100.5 w/ ink) | Phone grouped canvas and the web page behind the shell |
+| `--bg-dock` | `dock` | `#14161C` (`18.08:1` · Lc −107.0 w/ white) | `#090B0F` (`19.69:1` · Lc −107.7 w/ white) | Obsidian chrome: the `76px` sidebar, the `30px` status bar, toasts, tooltips |
+| `--bg-tray` | `surfaceSubtle` | `#ECEEF2` (`15.57:1` · Lc +94.6 w/ ink) | `#0F1117` (`17.17:1` · Lc −100.2 w/ ink) | Alabaster queue tray, inputs' recess, chips, segmented tracks |
+| `--bg-sheet` | `surface` | `#FFFFFF` (`18.08:1` · Lc +104.8 w/ ink) | `#14161C` (`16.45:1` · Lc −99.8 w/ ink) | Ceramic work sheet and phone inset groups: every record, list and form |
+| `--bg-skeleton` | `skeleton` | `#DDDFE5` (`1.21:1` · Lc +9.9 on ground; `1.33:1` · Lc +16.4 on sheet; `1.28:1` · Lc +13.4 on elevated) | `#2B2E35` (`1.45:1` · Lc 0 on ground; `1.33:1` · Lc 0 on sheet; `1.23:1` · Lc 0 on elevated) | Skeleton bars and placeholder tiles on first online load. Decorative; the label speaks the state. Every host ground must pass ≥ 1.10:1 in both themes. |
+| `--bg-elevated` | `surfaceElevated` | `#F9FAFC` (`17.32:1` · Lc +101.8 w/ ink) | `#1B1E24` (`15.19:1` · Lc −98.9 w/ ink) | Equipment icon tiles, the status block, the AI diff panel, segmented thumb (dark), secondary button (dark) |
+| `--hold-panel-bg` | `holdPanelBg` | `#F4F2ED` (`16.16:1` · Lc +97.1 w/ ink) | `#1B1E24` (`15.19:1` · Lc −98.9 w/ ink) | The hold panel only. Its amber reason icon is checked in the `--signal-amber` row |
+| `--text-primary` | `textPrimary` | `#14161C` | `#F3F4F8` | Titles, body, telemetry, the tag chip |
+| `--text-secondary` | `textSecondary` | `#4C5059` (`8.08:1` · Lc +88.0 on sheet; `6.96:1` · Lc +77.8 on tray) | `#D2D4DA` (`12.20:1` · Lc −79.6 on sheet; `12.73:1` · Lc −80.0 on tray) | Phone meta and second lines, sub-lines, equipment icons |
+| `--text-muted` | `textMuted` | `#656972` (`5.50:1` · Lc +77.5 on sheet; `4.74:1` · Lc +67.3 on tray; `5.27:1` · Lc +74.5 on elevated) | `#B4B7BF` (`9.01:1` · Lc −62.5 on sheet; `9.40:1` · Lc −62.9 on tray; `8.32:1` · Lc −61.6 on elevated) | Compact meta, timestamps, helper text (AA at `11px`) |
 | `--text-on-fill` | `textOnFill` | `#FFFFFF` | `#FFFFFF` | Labels on a filled colour: the selected sidebar item, dock toasts, badges |
-| `--border-hairline` | `hairline` | `rgba(17,19,23,0.08)` | `rgba(255,255,255,0.08)` | Row dividers. Decorative, never a control edge |
-| `--border-strong` | `hairlineStrong` | `rgba(17,19,23,0.16)` | `rgba(255,255,255,0.16)` | Secondary button and chip outlines, the tag chip inset, neutral pills |
-| `--border-control` (R9 carry-over) | `controlLine` | `#857D90` (`3.94:1` · Lc +66.8 on sheet; `3.55:1` · Lc +59.6 on tray) | `#7E7790` (`4.13:1` · Lc −31.0 on sheet; `4.56:1` · Lc −31.9 on tray) | Input, checkbox, detent and tile boundaries (WCAG 1.4.11) |
-| `--focus-ring` / `--focus-ring-gap` | `focusRing` | Ink `#17161B` (`17.99:1` · Lc +104.7 on sheet; `16.08:1` · Lc +97.0 on its Porcelain gap) | `#60A5FA` (`6.92:1` · Lc −51.1 on sheet); gap `var(--bg-sheet)` | Keyboard focus on work surfaces. Never a status |
-| `--focus-ring-on-dock` | — | `#60A5FA` (`7.31:1` · Lc −51.7 on dock) | `#60A5FA` (`7.65:1` · Lc −52.1 on dock) | Focus on the dark sidebar and status bar, both themes |
+| `--border-hairline` | `hairline` | `rgba(20,22,28,0.08)` | `rgba(255,255,255,0.08)` | Row dividers. Decorative, never a control edge |
+| `--border-strong` | `hairlineStrong` | `rgba(20,22,28,0.16)` | `rgba(255,255,255,0.16)` | Secondary button and chip outlines, the tag chip inset, neutral pills |
+| `--border-control` | `controlLine` | `#7C8089` (`3.96:1` · Lc +67.0 on sheet; `3.41:1` · Lc +56.8 on tray; `3.79:1` · Lc +63.9 on elevated) | `#7C8089` (`4.57:1` · Lc −33.8 on sheet; `4.77:1` · Lc −34.2 on tray; `4.22:1` · Lc −32.9 on elevated) | Input, checkbox, detent and tile boundaries (WCAG 1.4.11) |
+| `--focus-ring` / `--focus-ring-gap` | `focusRing` | Ink `#17161B` (`17.99:1` · Lc +104.7 on sheet; `16.08:1` · Lc +97.0 on its Porcelain gap) | `#60A5FA` (`7.11:1` · Lc −51.4 on sheet); gap `var(--bg-sheet)` | Keyboard focus on work surfaces. Never a status |
+| `--focus-ring-on-dock` | — | `#60A5FA` (`7.11:1` · Lc −51.4 on dock) | `#60A5FA` (`7.75:1` · Lc −52.2 on dock) | Focus on the dark sidebar and status bar, both themes |
 | `--brand-violet` | `brandViolet` | `#3D2594` | `#4A30AE` | The Hum mark tile and the selected sidebar item. Nothing else |
-| `--nav-fg` | — | `#A3AAB5` (`7.95:1` · Lc −55.3 on dock) | `#A3AAB5` (`8.31:1` · Lc −55.6 on dock) | Unselected sidebar icon and label |
+| `--nav-fg` | — | `#C1C4CB` (`10.36:1` · Lc −70.0 on dock) | `#C1C4CB` (`11.28:1` · Lc −70.7 on dock) | Unselected sidebar icon and label |
 | `--nav-current-bg` / `-fg` | — | `var(--brand-violet)` / white (`11.11:1` · Lc −98.8) | `var(--brand-violet)` / white (`9.03:1` · Lc −94.5) | Selected sidebar item; also white `600` and `aria-current`, never colour alone |
-| `--tab-current-bg` / `-fg` | `tabCurrentBg` / `tabCurrentFg` | Violet `12%` / `#3D2594` (`8.05:1` · Lc +73.8 over the canvas) | Lilac `12%` / `#C9B8FF` (`8.86:1` · Lc −67.2 over the canvas) | Selected phone tab |
-| `--signal-focus` | `focus` | `#1D4ED8` (`6.70:1` · Lc +82.2 on sheet) | `#60A5FA` (`6.92:1` · Lc −51.1 on sheet; `5.78:1` · Lc −48.7 on its tint) | Functional cobalt only (`Uploading`, `Early`, the Android dialog accent). Never the focus ring, never a routine work order status |
+| `--tab-current-bg` / `-fg` | `tabCurrentBg` / `tabCurrentFg` | Violet `12%` / `#3D2594` (`8.17:1` · Lc +74.8 over the canvas) | Lilac `12%` / `#C9B8FF` (`9.05:1` · Lc −67.5 over the canvas) | Selected phone tab |
+| `--signal-focus` | `focus` / `focusBg` | `#1F4FCC` (`6.89:1` · Lc +83.0 on sheet; `6.24:1` · Lc +76.2 on `#EEF4FF`) | `#A2C1FE` (`9.99:1` · Lc −68.0 on sheet; `8.60:1` · Lc −66.1 on `#152341`) | Functional cobalt only (`Uploading`, `Early`, the Android dialog accent). Never the focus ring, never a routine work order status |
 | `--btn-primary-bg` / `-fg` | `ctaPrimaryBg` / `ctaPrimaryFg` | Marigold `#F5BD54` / `#1A1033` (`10.54:1` · Lc +71.9) | Porcelain `#F7F3EC` / `#1A1033` (`16.29:1` · Lc +97.7) | The one primary action per view |
-| `--signal-clear` | `clear` / `clearText` / `clearBg` | `#0F8A5F` UI (`4.36:1` · Lc +69.7 on sheet) / `#0B6E4B` on `#ECFDF5` (`5.96:1` · Lc +77.2) | `#34D399` on `#0E2A20` (`7.97:1` · Lc −63.2) | `Ready`, `Met`, `Pass`, `Synced`, `On time`, `Normal` |
-| `--signal-amber` | `amber` / `amberText` / `amberBg` | `#C26D00` UI (`3.83:1` · Lc +65.3 on sheet; `3.42:1` · Lc +57.6 on hold panel) / `#9A5600` on `#FEF7EC` (`5.32:1` · Lc +73.6) | `#FBBF24` on `#33240A` (`9.00:1` · Lc −70.4; `9.56:1` · Lc −71.3 on hold panel) | `Not ready`, `Saved on device`, `Queued`, `On hold`, `Shortage`, `No cost`, `Late entry`, `Late`, `Warning` |
-| `--signal-redline` | `redline` / `redlineText` / `redlineBg` | `#D92D20` UI (`4.83:1` · Lc +71.8 on sheet) / `#B42318` on `#FEF2F2` (`6.01:1` · Lc +74.7) | `#F87171` on `#3A1518` (`5.84:1` · Lc −46.6) | `Stopped`, `Break-in work`, `Fail`, `Overdue`, `>100%`, `Needs review`, `Load failed` |
+| `--signal-clear` | `clear` / `clearText` / `clearBg` | `#067D51` UI (`5.17:1` · Lc +75.1 on sheet) / `#03734A` text (`5.91:1` · Lc +79.0 on sheet; `5.39:1` · Lc +72.6 on `#E6F9EE`) | `#5ED99E` (`10.24:1` · Lc −69.7 on sheet; `8.62:1` · Lc −67.5 on `#0D2B1C`) | `Ready`, `Met`, `Pass`, `Synced`, `On time`, `Normal` |
+| `--signal-amber` | `amber` / `amberText` / `amberBg` | `#985704` UI (`5.68:1` · Lc +78.0 on sheet; `5.07:1` · Lc +70.3 on hold panel) and text (`5.68:1` · Lc +78.0 on sheet; `5.19:1` · Lc +71.8 on `#FEF3E9`) | `#FEB674` (`9.67:1` · Lc −69.8 on hold panel; `10.47:1` · Lc −70.7 on sheet; `8.81:1` · Lc −68.6 on `#36210D`) | `Not ready`, `Saved on device`, `Queued`, `On hold`, `Shortage`, `No cost`, `Late entry`, `Late`, `Warning` |
+| `--signal-redline` | `redline` / `redlineText` / `redlineBg` | `#D73431` UI (`4.75:1` · Lc +71.4 on sheet) / `#B32322` text (`6.60:1` · Lc +81.0 on sheet; `5.84:1` · Lc +72.6 on `#FFEDEB`) | `#FEA69C` (`9.60:1` · Lc −66.0 on sheet; `8.36:1` · Lc −64.2 on `#391A17`) | `Stopped`, `Break-in work`, `Fail`, `Overdue`, `>100%`, `Needs review`, `Load failed` |
+| `--hum-redline-fill` | — | `#D73431` / white (`4.75:1` · Lc −76.9) | `#D73431` / white (`4.75:1` · Lc −76.9) | *Destructive* buttons, both themes. The fill is 3.81 on the dark sheet, so the white label carries it |
 
-Dark status tints are opaque (`#0E2A20`, `#33240A`, `#3A1518`, `#172554`) so a pill reads the same on the sheet, on the elevated status block and on a raised menu.
+Dark status tints are opaque (`#0D2B1C`, `#36210D`, `#391A17`, `#152341`) so a pill reads the same on the sheet, on the elevated status block and on a raised menu.
 
 ### Three-Layer Token Implementation (Web CSS + Expo React Native)
 
@@ -300,59 +301,73 @@ Dark status tints are opaque (`#0E2A20`, `#33240A`, `#3A1518`, `#172554`) so a p
   --hum-violet-950: #1A1033; --hum-marigold-300: #F5BD54; --hum-porcelain-50: #F7F3EC;
   /* Hum violet: the mark tile and selected navigation only */
   --hum-violet-700: #3D2594; --hum-violet-600: #4A30AE; --hum-violet-300: #C9B8FF; --hum-white: #FFFFFF;
-  /* Quiet Flow neutrals */
-  --hum-obsidian-950: #0B0D11; --hum-obsidian-900: #111317; --hum-obsidian-850: #151921; --hum-obsidian-800: #1C222D;
-  --hum-alabaster-200: #E5E7EB; --hum-alabaster-100: #F2F3F6; --hum-alabaster-50: #F8F9FB; --hum-ios-gray-100: #F2F2F7; --hum-porcelain-100: #F4F2ED;
-  --hum-ink-900: #17161B; --hum-slate-700: #4B5563; --hum-slate-600: #5B626D; --hum-slate-400: #9CA3AF; --hum-slate-300: #A3AAB5;
-  --hum-gray-300: #D1D5DB; --hum-gray-100: #F3F4F6;
-  /* Form control edges (R9 carry-over) */
-  --hum-mist-500: #857D90; --hum-night-500: #7E7790;
-  /* Status */
-  --hum-cobalt-950: #172554; --hum-cobalt-700: #1D4ED8; --hum-cobalt-600: #2563EB; --hum-cobalt-400: #60A5FA; --hum-cobalt-50: #EFF6FF;
-  --hum-emerald-950: #0E2A20; --hum-emerald-700: #0B6E4B; --hum-emerald-600: #0F8A5F; --hum-emerald-400: #34D399; --hum-emerald-50: #ECFDF5;
-  --hum-amber-950: #33240A; --hum-amber-700: #9A5600; --hum-amber-600: #C26D00; --hum-amber-400: #FBBF24; --hum-amber-50: #FEF7EC;
-  --hum-crimson-950: #3A1518; --hum-crimson-900: #4A1A1D; --hum-crimson-700: #B42318; --hum-crimson-650: #C4251A; --hum-crimson-600: #D92D20; --hum-crimson-400: #F87171;
-  --hum-crimson-200: #FBD5D0; --hum-crimson-100: #FDECEA; --hum-crimson-50: #FEF2F2;
+  /* Graphite neutrals (OKLCH hue 268) */
+  --hum-graphite-0: #FFFFFF; --hum-graphite-25: #F9FAFC; --hum-graphite-50: #F3F4F8; --hum-graphite-100: #ECEEF2;
+  --hum-graphite-200: #DDDFE5; --hum-graphite-250: #D2D4DA; --hum-graphite-300: #C1C4CB; --hum-graphite-350: #B4B7BF;
+  --hum-graphite-400: #9B9EA6; --hum-graphite-500: #7C8089; --hum-graphite-600: #656972; --hum-graphite-700: #4C5059;
+  --hum-graphite-800: #2B2E35; --hum-graphite-850: #1B1E24; --hum-graphite-900: #14161C; --hum-graphite-925: #0F1117;
+  --hum-graphite-950: #090B0F; --hum-graphite-975: #050609;
+  /* Brand neutrals: the hold panel and the light focus ring */
+  --hum-porcelain-100: #F4F2ED; --hum-ink-900: #17161B;
+  /* Signals: fill, text and tint per theme */
+  --hum-clear-fill: #067D51; --hum-clear-text: #03734A; --hum-clear-text-dark: #5ED99E; --hum-clear-tint: #E6F9EE;
+  --hum-clear-tint-dark: #0D2B1C; --hum-amber-fill: #FEA247; --hum-amber-text: #985704; --hum-amber-text-dark: #FEB674;
+  --hum-amber-tint: #FEF3E9; --hum-amber-tint-dark: #36210D; --hum-redline-fill: #D73431;
+  --hum-redline-fill-hover: #C52C2A; --hum-redline-text: #B32322; --hum-redline-text-dark: #FEA69C;
+  --hum-redline-tint: #FFEDEB; --hum-redline-tint-dark: #391A17; --hum-focus-fill: #2154D8; --hum-focus-text: #1F4FCC;
+  --hum-focus-text-dark: #A2C1FE; --hum-focus-tint: #EEF4FF; --hum-focus-tint-dark: #152341;
+  /* The dark focus ring and the ring on the dock; the dark scale picker */
+  --hum-cobalt-600: #2563EB; --hum-cobalt-400: #60A5FA;
+  /* Capacity hatching (pattern fills, not state colour) */
+  --hum-crimson-950: #3A1518; --hum-crimson-900: #4A1A1D; --hum-crimson-200: #FBD5D0; --hum-crimson-100: #FDECEA;
 
   /* Semantic (Light Daylight) */
-  --bg-ground: var(--hum-ios-gray-100); --bg-dock: var(--hum-obsidian-900); --bg-tray: var(--hum-alabaster-100);
-  --bg-sheet: var(--hum-white); --bg-elevated: var(--hum-alabaster-50); --bg-skeleton: var(--hum-alabaster-200);
-  --text-primary: var(--hum-obsidian-900); --text-secondary: var(--hum-slate-700); --text-muted: var(--hum-slate-600);
-  --text-on-fill: var(--hum-white);
-  --border-hairline: rgba(17, 19, 23, 0.08); --border-strong: rgba(17, 19, 23, 0.16); --border-control: var(--hum-mist-500);
-  --focus-ring: var(--hum-ink-900); --focus-ring-gap: var(--hum-porcelain-100); --focus-ring-on-dock: var(--hum-cobalt-400);
+  --bg-ground: var(--hum-graphite-50); --bg-dock: var(--hum-graphite-900); --bg-tray: var(--hum-graphite-100);
+  --bg-sheet: var(--hum-graphite-0); --bg-elevated: var(--hum-graphite-25); --bg-skeleton: var(--hum-graphite-200);
+  --text-primary: var(--hum-graphite-900); --text-secondary: var(--hum-graphite-700);
+  --text-muted: var(--hum-graphite-600); --text-on-fill: var(--hum-white);
+  --border-hairline: rgba(20, 22, 28, 0.08); --border-strong: rgba(20, 22, 28, 0.16);
+  --border-control: var(--hum-graphite-500);
+  --focus-ring: var(--hum-ink-900); --focus-ring-gap: var(--hum-porcelain-100);
+  --focus-ring-on-dock: var(--hum-cobalt-400);
   --brand-violet: var(--hum-violet-700);
-  --signal-focus: var(--hum-cobalt-700); --signal-focus-bg: var(--hum-cobalt-50);
-  --signal-clear: var(--hum-emerald-600); --signal-clear-text: var(--hum-emerald-700); --signal-clear-bg: var(--hum-emerald-50);
-  --signal-amber: var(--hum-amber-600); --signal-amber-text: var(--hum-amber-700); --signal-amber-bg: var(--hum-amber-50);
-  --signal-redline: var(--hum-crimson-600); --signal-redline-text: var(--hum-crimson-700); --signal-redline-bg: var(--hum-crimson-50);
+  --signal-focus: var(--hum-focus-text); --signal-focus-bg: var(--hum-focus-tint);
+  --signal-clear: var(--hum-clear-fill); --signal-clear-text: var(--hum-clear-text);
+  --signal-clear-bg: var(--hum-clear-tint);
+  --signal-amber: var(--hum-amber-text); --signal-amber-text: var(--hum-amber-text);
+  --signal-amber-bg: var(--hum-amber-tint);
+  --signal-redline: var(--hum-redline-fill); --signal-redline-text: var(--hum-redline-text);
+  --signal-redline-bg: var(--hum-redline-tint);
 
   /* Component */
   --btn-primary-bg: var(--hum-marigold-300); --btn-primary-fg: var(--hum-violet-950);
   --btn-primary-hover-overlay: rgba(26, 16, 51, 0.06);
-  --nav-fg: var(--hum-slate-300); --nav-current-bg: var(--brand-violet); --nav-current-fg: var(--text-on-fill);
+  --nav-fg: var(--hum-graphite-300); --nav-current-bg: var(--brand-violet); --nav-current-fg: var(--text-on-fill);
   --tab-current-bg: rgba(61, 37, 148, 0.12); --tab-current-fg: var(--hum-violet-700);
   --hold-panel-bg: var(--hum-porcelain-100);
-  --interlock-blocked-bg: var(--signal-amber-bg); --interlock-blocked-border: rgba(194, 109, 0, 0.35);
+  --interlock-blocked-bg: var(--signal-amber-bg); --interlock-blocked-border: rgba(152, 87, 4, 0.35);
   --capacity-over-a: var(--hum-crimson-200); --capacity-over-b: var(--hum-crimson-100);
 }
 
 [data-theme="dark"] {
-  --bg-ground: var(--hum-obsidian-950); --bg-dock: var(--hum-obsidian-950); --bg-tray: var(--hum-obsidian-950);
-  --bg-sheet: var(--hum-obsidian-850); --bg-elevated: var(--hum-obsidian-800); --bg-skeleton: var(--hum-obsidian-800);
-  --text-primary: var(--hum-gray-100); --text-secondary: var(--hum-gray-300); --text-muted: var(--hum-slate-400);
-  --border-hairline: rgba(255, 255, 255, 0.08); --border-strong: rgba(255, 255, 255, 0.16); --border-control: var(--hum-night-500);
+  --bg-ground: var(--hum-graphite-950); --bg-dock: var(--hum-graphite-950); --bg-tray: var(--hum-graphite-925);
+  --bg-sheet: var(--hum-graphite-900); --bg-elevated: var(--hum-graphite-850); --bg-skeleton: var(--hum-graphite-800);
+  --text-primary: var(--hum-graphite-50); --text-secondary: var(--hum-graphite-250);
+  --text-muted: var(--hum-graphite-350);
+  --border-hairline: rgba(255, 255, 255, 0.08); --border-strong: rgba(255, 255, 255, 0.16);
   --focus-ring: var(--hum-cobalt-400); --focus-ring-gap: var(--bg-sheet);
   --brand-violet: var(--hum-violet-600);
-  --signal-focus: var(--hum-cobalt-400); --signal-focus-bg: var(--hum-cobalt-950);
-  --signal-clear: var(--hum-emerald-400); --signal-clear-text: var(--hum-emerald-400); --signal-clear-bg: var(--hum-emerald-950);
-  --signal-amber: var(--hum-amber-400); --signal-amber-text: var(--hum-amber-400); --signal-amber-bg: var(--hum-amber-950);
-  --signal-redline: var(--hum-crimson-400); --signal-redline-text: var(--hum-crimson-400); --signal-redline-bg: var(--hum-crimson-950);
-  --btn-primary-bg: var(--hum-porcelain-50);
-  --btn-primary-hover-overlay: rgba(255, 255, 255, 0.08);
+  --signal-focus: var(--hum-focus-text-dark); --signal-focus-bg: var(--hum-focus-tint-dark);
+  --signal-clear: var(--hum-clear-text-dark); --signal-clear-text: var(--hum-clear-text-dark);
+  --signal-clear-bg: var(--hum-clear-tint-dark);
+  --signal-amber: var(--hum-amber-text-dark); --signal-amber-text: var(--hum-amber-text-dark);
+  --signal-amber-bg: var(--hum-amber-tint-dark);
+  --signal-redline: var(--hum-redline-text-dark); --signal-redline-text: var(--hum-redline-text-dark);
+  --signal-redline-bg: var(--hum-redline-tint-dark);
+  --btn-primary-bg: var(--hum-porcelain-50); --btn-primary-hover-overlay: rgba(255, 255, 255, 0.08);
   --tab-current-bg: rgba(201, 184, 255, 0.12); --tab-current-fg: var(--hum-violet-300);
-  --hold-panel-bg: var(--hum-obsidian-800);
-  --interlock-blocked-border: rgba(251, 191, 36, 0.42);
+  --hold-panel-bg: var(--hum-graphite-850);
+  --interlock-blocked-border: rgba(254, 182, 116, 0.42);
   --capacity-over-a: var(--hum-crimson-900); --capacity-over-b: var(--hum-crimson-950);
 }
 ```
@@ -361,20 +376,20 @@ Dark status tints are opaque (`#0E2A20`, `#33240A`, `#3A1518`, `#172554`) so a p
 // theme.ts — Expo / React Native 1:1 token map
 export const humTheme = {
   light: {
-    canvas: '#F2F2F7', surface: '#FFFFFF', surfaceSubtle: '#F2F3F6', surfaceElevated: '#F8F9FB', dock: '#111317',
-    textPrimary: '#111317', textSecondary: '#4B5563', textMuted: '#5B626D', hairline: 'rgba(17, 19, 23, 0.08)',
-    ctaPrimaryBg: '#F5BD54', ctaPrimaryFg: '#1A1033', focus: '#1D4ED8', focusBg: '#EFF6FF',
-    clear: '#0F8A5F', clearText: '#0B6E4B', clearBg: '#ECFDF5',
-    amber: '#C26D00', amberText: '#9A5600', amberBg: '#FEF7EC',
-    redline: '#D92D20', redlineText: '#B42318', redlineBg: '#FEF2F2',
+    canvas: '#F3F4F8', surface: '#FFFFFF', surfaceSubtle: '#ECEEF2', surfaceElevated: '#F9FAFC', dock: '#14161C',
+    textPrimary: '#14161C', textSecondary: '#4C5059', textMuted: '#656972', hairline: 'rgba(20, 22, 28, 0.08)',
+    ctaPrimaryBg: '#F5BD54', ctaPrimaryFg: '#1A1033', focus: '#1F4FCC', focusBg: '#EEF4FF',
+    clear: '#067D51', clearText: '#03734A', clearBg: '#E6F9EE',
+    amber: '#985704', amberText: '#985704', amberBg: '#FEF3E9',
+    redline: '#D73431', redlineText: '#B32322', redlineBg: '#FFEDEB',
   },
   dark: {
-    canvas: '#0B0D11', surface: '#151921', surfaceSubtle: '#0B0D11', surfaceElevated: '#1C222D', dock: '#0B0D11',
-    textPrimary: '#F3F4F6', textSecondary: '#D1D5DB', textMuted: '#9CA3AF', hairline: 'rgba(255, 255, 255, 0.08)',
-    ctaPrimaryBg: '#F7F3EC', ctaPrimaryFg: '#1A1033', focus: '#60A5FA', focusBg: '#172554',
-    clear: '#34D399', clearText: '#34D399', clearBg: '#0E2A20',
-    amber: '#FBBF24', amberText: '#FBBF24', amberBg: '#33240A',
-    redline: '#F87171', redlineText: '#F87171', redlineBg: '#3A1518',
+    canvas: '#090B0F', surface: '#14161C', surfaceSubtle: '#0F1117', surfaceElevated: '#1B1E24', dock: '#090B0F',
+    textPrimary: '#F3F4F8', textSecondary: '#D2D4DA', textMuted: '#B4B7BF', hairline: 'rgba(255, 255, 255, 0.08)',
+    ctaPrimaryBg: '#F7F3EC', ctaPrimaryFg: '#1A1033', focus: '#A2C1FE', focusBg: '#152341',
+    clear: '#5ED99E', clearText: '#5ED99E', clearBg: '#0D2B1C',
+    amber: '#FEB674', amberText: '#FEB674', amberBg: '#36210D',
+    redline: '#FEA69C', redlineText: '#FEA69C', redlineBg: '#391A17',
   },
 } as const;
 ```
@@ -390,7 +405,7 @@ New theme keys after the 22 listed (map them in `themeKeyToCssToken`): `textOnFi
 
 ### Pass 2 token set: graphite and signals (#816)
 
-Adopted on 2026-12-10 (#505 Pass 2, direction B, [gate post](https://github.com/akinduroifedayo/hum/issues/505#issuecomment-7580138652)). **This set replaces the neutral and signal values above, but the swap happens in one token PR**, because the front matter, the matrix and the CSS and Expo blocks above are generated by `packages/tokens` and its tests fail on drift. Until that PR merges, the blocks above are what ships. Screens use semantic tokens, so no screen changes its spec for the swap. Paper: [Hum — Foundation sharpen](https://app.paper.design/file/01M9FGHQDDW6R6WJGB127FM15X), board `00 · Brief and shared foundation`.
+Adopted on 2026-12-10 (#505 Pass 2, direction B, [gate post](https://github.com/akinduroifedayo/hum/issues/505#issuecomment-7580138652)). **This set replaced the earlier neutral and signal values in one token PR** (#816, #817, #818), because the front matter, the matrix and the CSS and Expo blocks above are generated by `packages/tokens` and its tests fail on drift. The swap has shipped: the blocks above are this set, and the *before* values in this section are history. Screens use semantic tokens, so no screen changes its spec for the swap. Paper: [Hum — Foundation sharpen](https://app.paper.design/file/01M9FGHQDDW6R6WJGB127FM15X), board `00 · Brief and shared foundation`.
 
 **Graphite ramp.** One cool neutral ramp, OKLCH hue 268, replaces seven families (obsidian, alabaster, ios-gray, slate, gray, mist, night). Chroma rises to 0.016 in the middle and falls toward white and black, so the ends never look tinted. Ink `#17161B` (the light focus ring), Porcelain, Violet and Marigold are brand values and stay as they are.
 

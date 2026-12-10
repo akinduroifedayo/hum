@@ -172,25 +172,25 @@ button.hum-tag-id:focus-visible {
   transform: scale(var(--press-scale));
 }
 
-/* Destructive fill: #D92D20 with a white label in light and dark; hover
-   #C4251A, press #B42318 (DESIGN.md › Hum accents, Dialogs (web) footer). */
+/* Destructive fill: #D73431 with a white label in light and dark; hover
+   #C52C2A, press #B32322 (DESIGN.md › Hum accents, Dialogs (web) footer). */
 .hum-btn.is-destructive {
-  --btn-bg: var(--hum-crimson-600);
+  --btn-bg: var(--hum-redline-fill);
   --btn-fg: var(--hum-white);
   --btn-border: transparent;
   --btn-hover-overlay: transparent;
 }
 .hum-btn.is-destructive.is-hover {
-  --btn-bg: var(--hum-crimson-650);
+  --btn-bg: var(--hum-redline-fill-hover);
 }
 @media (hover: hover) and (pointer: fine) {
   .hum-btn.is-destructive:hover:not(:disabled, [aria-busy="true"]) {
-    --btn-bg: var(--hum-crimson-650);
+    --btn-bg: var(--hum-redline-fill-hover);
   }
 }
 .hum-btn.is-destructive:active:not(:disabled, [aria-busy="true"]),
 .hum-btn.is-destructive.is-active {
-  --btn-bg: var(--hum-crimson-700);
+  --btn-bg: var(--hum-redline-text);
 }
 
 .hum-spinner {

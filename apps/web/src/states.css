@@ -73,7 +73,7 @@
   display: block;
 }
 /* Dark shows the still tag only until the -dark Plate art is re-exported for
-   the #151921 sheet: its seam is the old Enamel plate's (#795, DESIGN.md). */
+   the #14161C sheet: its seam is the old Enamel plate's (#795, DESIGN.md). */
 .state-machine .is-dark {
   display: none;
 }

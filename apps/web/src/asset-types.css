@@ -966,8 +966,8 @@ button.at-crumb {
   visibility: hidden;
 }
 .at-scale label.is-chosen {
-  border-color: var(--at-scale-selected-bg, var(--hum-obsidian-900));
-  background: var(--at-scale-selected-bg, var(--hum-obsidian-900));
+  border-color: var(--at-scale-selected-bg, var(--hum-graphite-900));
+  background: var(--at-scale-selected-bg, var(--hum-graphite-900));
   color: var(--text-on-fill);
 }
 .at-kind-options input,
