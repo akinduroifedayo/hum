@@ -37,6 +37,8 @@ describe("Error: pill, title, body and Try again with the sync icon (#662, #664,
     "work-orders/WorkOrdersPage.tsx",
     "asset-types/AssetTypesPage.tsx",
     "labour/LabourSettingsPage.tsx",
+    "people/PeoplePage.tsx",
+    "audit/AuditTrailPage.tsx",
   ]) {
     it(`${page} shows its load error through LoadFailed`, () => {
       const source = read(page);
@@ -57,6 +59,35 @@ describe("Error: pill, title, body and Try again with the sync icon (#662, #664,
       assert.doesNotMatch(source, retryButton);
     });
   }
+
+  it("asset details, a section of the open asset, fail through SectionLoadFailed (#664)", () => {
+    const source = read("locations/AssetPage.tsx");
+    assert.match(source, /<SectionLoadFailed\b/);
+    assert.match(source, /offline=\{!assets\.online\}/);
+    assert.match(source, /onRetry=\{assets\.reloadDetail\}/);
+    // A record that's gone isn't a load failure: it keeps its own words,
+    // with the shared Try again rather than a hand-rolled button.
+    assert.match(
+      source,
+      /words\.assetGone\}<\/p>\s*<TryAgain onClick=\{assets\.reloadDetail\}/,
+    );
+  });
+
+  it("People and Audit pick the body by connection, online meaning the server (#664)", () => {
+    assert.match(read("people/PeoplePage.tsx"), /statesCopy\.serverBody/);
+    // The failure is the People body's one heading: the page has no other h1.
+    assert.match(
+      read("people/PeoplePage.tsx"),
+      /<LoadFailed\s+className="sites-failed"\s+level=\{1\}/,
+    );
+    assert.match(read("audit/AuditTrailPage.tsx"), /offline=\{!online\}/);
+    // Audit's centred empty-state class would centre the block around the
+    // shared state's left-aligned pill, title and Try again (Ink, #815).
+    assert.doesNotMatch(
+      read("audit/AuditTrailPage.tsx"),
+      /<LoadFailed\s+className="audit-state"/,
+    );
+  });
 
   it("AI and Priority no longer say a save failed, or show the offline icon online", () => {
     for (const page of [
@@ -195,6 +226,18 @@ describe("copy (#664, #677, #668)", () => {
     assert.equal(
       t("web.labour.loadFailedTitle"),
       "Couldn’t load labour and cost",
+    );
+    assert.equal(
+      t("web.people-copy.peopleCopy.loadFailedTitle"),
+      "Couldn’t load people",
+    );
+    assert.equal(
+      t("web.assets-copy.assetsCopy.detailFailedTitle"),
+      "Couldn’t load asset details",
+    );
+    assert.equal(
+      t("web.audit-copy.auditCopy.failedLoadTitle"),
+      "Couldn’t load the audit trail",
     );
     assert.equal(t("web.states.loadFailed"), "Load failed");
   });

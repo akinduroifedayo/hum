@@ -240,6 +240,7 @@ export const peopleCopy = {
   ] as const,
 
   offlineTitle: t("web.people-copy.peopleCopy.offlineTitle"),
+  loadFailedTitle: t("web.people-copy.peopleCopy.loadFailedTitle"),
   offlineSaved: (time: string) =>
     t("web.people-copy.peopleCopy.offlineSaved", { time }),
   offlineChange: t("web.people-copy.peopleCopy.offlineChange"),
