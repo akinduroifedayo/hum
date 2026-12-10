@@ -1,0 +1,371 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { createLabourApi, type PeriodAnswer } from "../src/labour-api.ts";
+import {
+  type AnswerState,
+  answerFor,
+  everyoneLabel,
+  exportState,
+  fieldSummary,
+  knownNames,
+  matchesSpoken,
+  menuState,
+  pickedEntries,
+  pickerFooter,
+  pickerRows,
+  periodKey,
+  RECOUNT_DELAY_MS,
+  rowLabel,
+  toggleEveryone,
+  togglePerson,
+} from "../src/time-sheet-people-model.ts";
+
+const signal = new AbortController().signal;
+const site = "Dallas Plant 02";
+const marco = "00000000-0000-4000-8000-000000000001";
+const dana = "00000000-0000-4000-8000-000000000002";
+const sam = "00000000-0000-4000-8000-000000000003";
+const kai = "00000000-0000-4000-8000-000000000004";
+const lee = "00000000-0000-4000-8000-000000000005";
+const gone = "00000000-0000-4000-8000-000000000006";
+
+const answer: PeriodAnswer = {
+  people: [
+    {
+      person_id: dana,
+      name: "Dana Reyes",
+      guest: false,
+      roles: ["Technician"],
+      access_ended: false,
+      entries: 0,
+      email: "dana@example.test",
+    },
+    {
+      person_id: kai,
+      name: "Kai Brandt",
+      guest: true,
+      roles: [],
+      access_ended: false,
+      entries: 4,
+      email: "kai@northside.example",
+    },
+    {
+      person_id: lee,
+      name: "Lee Ortiz",
+      guest: false,
+      roles: [],
+      access_ended: true,
+      entries: 2,
+    },
+    {
+      person_id: marco,
+      name: "Marco Vélez",
+      guest: false,
+      roles: ["Technician"],
+      access_ended: false,
+      entries: 38,
+    },
+    {
+      person_id: sam,
+      name: "Sam Kim",
+      guest: false,
+      roles: ["Supervisor", "Planner"],
+      access_ended: false,
+      entries: 170,
+    },
+  ],
+  total: 214,
+  any_entries: true,
+};
+const held: AnswerState = { kind: "held", answer };
+const names = knownNames(new Map([[gone, "Ola Gone"]]), answer.people);
+
+test("the Period answer reads people, counts, total and any_entries from the site route, never money", async () => {
+  const calls: string[] = [];
+  const bodies: unknown[] = [
+    answer,
+    { ...answer, total: -1 },
+    { ...answer, people: [{ ...answer.people[0], entries: 1.5 }] },
+    { people: [], total: 0, any_entries: "no" },
+  ];
+  const api = createLabourApi(async (url, init) => {
+    calls.push(String(url));
+    assert.equal(init?.method, "GET");
+    assert.equal(init?.signal, signal);
+    return Response.json(bodies.shift());
+  });
+  const period = { from: "2026-12-01", to: "2026-12-08" };
+  const read = await api.timeSheetPeople("site a", period, signal);
+  assert.ok(read.ok);
+  assert.deepEqual(read.value, answer);
+  assert.equal(read.value.people[2]?.email, undefined);
+  for (let left = 3; left > 0; left -= 1)
+    assert.equal((await api.timeSheetPeople("site a", period, signal)).ok, false);
+  assert.deepEqual(calls, [
+    "/api/sites/site%20a/time-sheet/people?from=2026-12-01&to=2026-12-08",
+    "/api/sites/site%20a/time-sheet/people?from=2026-12-01&to=2026-12-08",
+    "/api/sites/site%20a/time-sheet/people?from=2026-12-01&to=2026-12-08",
+    "/api/sites/site%20a/time-sheet/people?from=2026-12-01&to=2026-12-08",
+  ]);
+  assert.equal(
+    "timeSheetCount" in api,
+    false,
+    "the old count client is gone with its endpoint",
+  );
+});
+
+test("Everyone and named people are never on together, and nothing falls back to Everyone", () => {
+  assert.deepEqual(togglePerson("everyone", marco), [marco]);
+  assert.deepEqual(togglePerson([marco], dana), [marco, dana]);
+  assert.deepEqual(togglePerson([marco, dana], marco), [dana]);
+  assert.deepEqual(togglePerson([dana], dana), []);
+  assert.equal(toggleEveryone([marco, dana]), "everyone");
+  assert.equal(toggleEveryone([]), "everyone");
+  assert.deepEqual(toggleEveryone("everyone"), []);
+});
+
+test("N is the site total with Everyone, else the sum of the picked people's rows, from the answer already held", () => {
+  assert.equal(pickedEntries("everyone", answer), 214);
+  assert.equal(pickedEntries([marco, sam], answer), 208);
+  assert.equal(pickedEntries([marco, gone], answer), 38);
+  assert.equal(pickedEntries([], answer), 0);
+  assert.equal(pickedEntries([marco], null), null);
+  assert.equal(pickedEntries("everyone", null), null);
+});
+
+test("a count is never shown for a Period other than the current one; the recount waits 300ms", () => {
+  assert.equal(RECOUNT_DELAY_MS, 300);
+  const now = periodKey({ from: "2026-12-01", to: "2026-12-08" });
+  const older = periodKey({ from: "2026-11-01", to: "2026-12-08" });
+  assert.notEqual(now, older);
+  assert.deepEqual(answerFor(null, now), { kind: "pending" });
+  assert.deepEqual(answerFor({ key: older, state: held }, now), {
+    kind: "pending",
+  });
+  assert.deepEqual(answerFor({ key: now, state: held }, now), held);
+  assert.deepEqual(answerFor({ key: now, state: { kind: "failed" } }, now), {
+    kind: "failed",
+  });
+});
+
+test("rows are A–Z with role, Guest or Access ended, picked former workers stay, and the Everyone row hides while searching", () => {
+  const all = pickerRows({ answer, picks: [gone], names, query: "", admin: false });
+  assert.equal(all.everyone, true);
+  assert.deepEqual(
+    all.rows.map((row) => [row.name, row.detail, row.guest, row.entries, row.picked]),
+    [
+      ["Dana Reyes", "Technician", false, 0, false],
+      ["Kai Brandt", "", true, 4, false],
+      ["Lee Ortiz", "Access ended", false, 2, false],
+      ["Marco Vélez", "Technician", false, 38, false],
+      ["Ola Gone", "Access ended", false, 0, true],
+      ["Sam Kim", "Planner, Supervisor", false, 170, false],
+    ],
+  );
+  assert.equal(rowLabel(all.rows[3]!), "Marco Vélez, Technician, 38 entries");
+  assert.equal(rowLabel(all.rows[1]!), "Kai Brandt, Guest, 4 entries");
+  assert.equal(rowLabel(all.rows[2]!), "Lee Ortiz, Access ended, 2 entries");
+  assert.equal(everyoneLabel(site, 214), "Everyone at Dallas Plant 02, 214 entries");
+  assert.equal(
+    everyoneLabel(site, null),
+    "Everyone at Dallas Plant 02, entry count unavailable",
+  );
+
+  const search = (query: string, admin = false, picks: string[] = []) =>
+    pickerRows({ answer, picks, names, query, admin });
+  assert.equal(search("mar").everyone, false);
+  assert.deepEqual(search("MARCO").rows.map((row) => row.name), ["Marco Vélez"]);
+  assert.deepEqual(search("velez").rows.map((row) => row.name), ["Marco Vélez"]);
+  assert.deepEqual(search("planner").rows.map((row) => row.name), ["Sam Kim"]);
+  assert.deepEqual(search("northside").rows, [], "a Manager never matches email");
+  assert.deepEqual(search("northside", true).rows.map((row) => row.name), [
+    "Kai Brandt",
+  ]);
+  const hidden = search("dana", false, [marco]);
+  assert.deepEqual(hidden.rows.map((row) => row.name), ["Dana Reyes"]);
+  assert.equal(matchesSpoken(4), "4 people match");
+  assert.equal(matchesSpoken(1), "1 person matches");
+});
+
+test("with no answer held, only the picked rows show, A–Z, with count unavailable, and search filters them", () => {
+  const none = pickerRows({
+    answer: null,
+    picks: [sam, marco],
+    names,
+    query: "",
+    admin: false,
+  });
+  assert.deepEqual(
+    none.rows.map((row) => [row.name, row.entries, row.picked]),
+    [
+      ["Marco Vélez", null, true],
+      ["Sam Kim", null, true],
+    ],
+  );
+  assert.equal(rowLabel(none.rows[0]!), "Marco Vélez, Technician, entry count unavailable");
+  assert.deepEqual(
+    pickerRows({ answer: null, picks: [sam, marco], names, query: "sam", admin: false })
+      .rows.map((row) => row.name),
+    ["Sam Kim"],
+  );
+  assert.deepEqual(
+    pickerRows({ answer: null, picks: "everyone", names, query: "", admin: false }).rows,
+    [],
+  );
+});
+
+test("the field summary drops to a count or the short Everyone before clipping, and its name carries the full state", () => {
+  assert.deepEqual(fieldSummary({ picks: "everyone", answer, names, site }), {
+    options: ["Everyone at Dallas Plant 02 (5)", "Everyone (5)"],
+    muted: false,
+    label: "People, Everyone at Dallas Plant 02, 5 people",
+  });
+  assert.deepEqual(fieldSummary({ picks: "everyone", answer: null, names, site }), {
+    options: ["Everyone at Dallas Plant 02", "Everyone"],
+    muted: false,
+    label: "People, Everyone at Dallas Plant 02",
+  });
+  assert.deepEqual(fieldSummary({ picks: [marco], answer, names, site }), {
+    options: ["Marco Vélez", "1 person"],
+    muted: false,
+    label: "People, 1 picked: Marco Vélez",
+  });
+  assert.deepEqual(fieldSummary({ picks: [marco, dana], answer: null, names, site }), {
+    options: ["Marco Vélez, Dana Reyes", "2 people"],
+    muted: false,
+    label: "People, 2 picked: Marco Vélez, Dana Reyes",
+  });
+  assert.deepEqual(fieldSummary({ picks: [marco, dana, sam], answer, names, site }), {
+    options: ["3 people"],
+    muted: false,
+    label: "People, 3 picked: Marco Vélez, Dana Reyes, Sam Kim",
+  });
+  assert.deepEqual(fieldSummary({ picks: [], answer, names, site }), {
+    options: ["Nobody picked"],
+    muted: true,
+    label: "People, nobody picked",
+  });
+});
+
+test("the footer reads N picked with Clear, or Everyone with Clear hidden", () => {
+  assert.deepEqual(pickerFooter("everyone"), { text: "Everyone", count: null, clear: false });
+  assert.deepEqual(pickerFooter([marco, dana, sam]), { text: "3 picked", count: 3, clear: true });
+  assert.deepEqual(pickerFooter([]), { text: "0 picked", count: 0, clear: true });
+});
+
+test("the first table row that applies wins the primary and the one export message", () => {
+  const state = (overrides: Partial<Parameters<typeof exportState>[0]>) =>
+    exportState({
+      online: true,
+      periodValid: true,
+      picks: "everyone",
+      answer: held,
+      site,
+      locale: "en-US",
+      ...overrides,
+    });
+  const brief = (s: ReturnType<typeof exportState>) => [
+    s.row,
+    s.primary.hidden ? null : s.primary.label,
+    s.primary.disabled,
+    s.message?.text ?? null,
+    s.message?.where ?? null,
+  ];
+
+  assert.deepEqual(brief(state({ online: false, picks: [] })), [
+    2,
+    null,
+    true,
+    "Exporting time sheets needs a connection.",
+    "fields",
+  ]);
+  assert.equal(state({ online: false }).message?.offline, true);
+  assert.deepEqual(brief(state({ picks: [], answer: { kind: "pending" } })), [
+    3,
+    "Export 0 entries",
+    true,
+    "Pick at least one person, or Everyone.",
+    "people",
+  ]);
+  assert.deepEqual(brief(state({ answer: { kind: "pending" } })), [
+    4,
+    "Export – entries",
+    true,
+    "Counting entries…",
+    "primary",
+  ]);
+  assert.equal(state({ answer: { kind: "pending" } }).message?.muted, true);
+  const failed = state({ picks: [marco], answer: { kind: "failed" } });
+  assert.deepEqual(brief(failed), [
+    5,
+    "Export – entries",
+    true,
+    "Couldn’t count entries.",
+    "primary",
+  ]);
+  assert.equal(failed.message?.retry, true);
+  const empty: AnswerState = {
+    kind: "held",
+    answer: { people: [], total: 0, any_entries: false },
+  };
+  assert.deepEqual(brief(state({ answer: empty })), [
+    6,
+    "Export 0 entries",
+    true,
+    "No time logged at Dallas Plant 02 yet.",
+    "period",
+  ]);
+  assert.deepEqual(brief(state({ picks: [dana] })), [
+    7,
+    "Export 0 entries",
+    true,
+    "No time logged by these people in this period.",
+    "period",
+  ]);
+  const quiet: AnswerState = {
+    kind: "held",
+    answer: { ...answer, total: 0, people: [] },
+  };
+  assert.deepEqual(brief(state({ answer: quiet })), [
+    7,
+    "Export 0 entries",
+    true,
+    "No time logged at Dallas Plant 02 in this period.",
+    "period",
+  ]);
+  const ready = state({});
+  assert.deepEqual(brief(ready), [8, "Export 214 entries", false, null, null]);
+  assert.equal(ready.primary.entries, "214");
+  assert.equal(ready.spoken, "214 entries");
+  assert.deepEqual(brief(state({ picks: [lee, gone] })), [
+    8,
+    "Export 2 entries",
+    false,
+    null,
+    null,
+  ]);
+  const big: AnswerState = { kind: "held", answer: { ...answer, total: 12_480 } };
+  assert.deepEqual(brief(state({ answer: big })), [
+    8,
+    "Prepare 12,480 entries",
+    false,
+    null,
+    null,
+  ]);
+  assert.equal(state({ answer: big }).primary.prepare, true);
+  assert.equal(state({ answer: { ...big, answer: { ...answer, total: 5000 } } }).primary.prepare, false);
+  const one: AnswerState = { kind: "held", answer: { ...answer, total: 1 } };
+  assert.equal(state({ answer: one }).primary.label, "Export 1 entry");
+  assert.equal(state({ answer: one }).spoken, "1 entry");
+  assert.equal(failed.spoken, "Couldn’t count entries.");
+});
+
+test("menu states: loading, failed, offline with or without an answer, and no match only after the list loaded", () => {
+  assert.equal(menuState({ online: true, answer: { kind: "pending" }, query: "", shown: 0 }), "loading");
+  assert.equal(menuState({ online: true, answer: { kind: "failed" }, query: "", shown: 0 }), "failed");
+  assert.equal(menuState({ online: false, answer: held, query: "", shown: 5 }), "offline-held");
+  assert.equal(menuState({ online: false, answer: { kind: "failed" }, query: "", shown: 1 }), "offline-none");
+  assert.equal(menuState({ online: true, answer: held, query: "", shown: 5 }), "ready");
+  assert.equal(menuState({ online: true, answer: held, query: "kowal", shown: 0 }), "no-match");
+  assert.equal(menuState({ online: true, answer: { kind: "pending" }, query: "kowal", shown: 0 }), "loading");
+});

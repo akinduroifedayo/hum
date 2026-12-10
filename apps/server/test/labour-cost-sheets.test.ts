@@ -343,45 +343,6 @@ describe("labour cost sheets (#416)", () => {
     assert.ok([403, 404].includes((await timeSheet("Guest")).status));
   });
 
-  it("counts the time sheet's entries exactly as the CSV holds them (rule 9)", async () => {
-    const count = async (who: string, query: Record<string, string> = {}) => {
-      const res = await request(
-        who,
-        "GET",
-        `/api/sites/${site}/time-sheet/count?${new URLSearchParams({
-          from: shift(today(), -1),
-          to: shift(today(), 1),
-          ...query,
-        })}`,
-      );
-      return { status: res.status, body: (await res.json()) as Answer };
-    };
-    const scopes: Record<string, string>[] = [
-      {},
-      { person: id("Technician") },
-      { person: id("Guest") },
-      { from: "2026-01-01", to: "2026-01-31" },
-    ];
-    const seen: number[] = [];
-    for (const who of ["Manager", "Admin"])
-      for (const query of scopes) {
-        const counted = await count(who, query);
-        assert.equal(counted.status, 200, JSON.stringify(counted.body));
-        const rows = rowsOf((await timeSheet(who, query)).text).length - 1;
-        assert.deepEqual(
-          counted.body,
-          { entries: rows },
-          JSON.stringify(query),
-        );
-        seen.push(rows);
-      }
-    assert.deepEqual(seen, [2, 1, 1, 0, 2, 1, 1, 0]);
-    assert.equal((await count("Admin", { person: "dana" })).status, 400);
-    for (const who of [...closedTo, "Planner"])
-      assert.equal((await count(who)).status, 403, who);
-    assert.ok([403, 404].includes((await count("Guest")).status));
-  });
-
   it("lists each person's roles at the site in the spec's order, none for a guest", async () => {
     const setSamRoles = (roles: Role[]) =>
       withActor(h.pool, h.admin, (tx) =>
@@ -511,5 +472,178 @@ describe("labour cost sheets (#416)", () => {
     }
     // Parts cost books stay untouched (rule 10): labour writes nothing else.
     assert.equal((await cost("Admin")).body.parts.amount, "0.00");
+  });
+
+  // Last: it ends a worker's access. DESIGN.md "Export time sheets: People
+  // picker (#416)", The Period answer.
+  it("answers the export's People picker for a Period: who, their entry counts as the CSV holds them, the site total and whether any time exists (rule 9)", async () => {
+    const lee = await h.person("Lee Ortiz");
+    ids.set("Lee", lee);
+    tokens.set("Lee", (await h.signIn(lee)).token);
+    await withActor(h.pool, h.admin, (tx) =>
+      createRecord(tx, "site_member", {
+        site_id: site,
+        person_id: lee,
+        roles: ["Technician"],
+      }),
+    );
+    const planned = await call("Planner", "PATCH", `/api/work-orders/${wo}`, {
+      assignee_ids: [id("Guest"), lee],
+    });
+    assert.equal(planned.status, 200, JSON.stringify(planned.body));
+    for (const minutes of [9, 6]) {
+      const added = await call("Lee", "POST", `/api/work-orders/${wo}/time`, {
+        kind: "manual",
+        started_at: minutesAgo(minutes),
+        ended_at: minutesAgo(minutes - 2),
+      });
+      assert.equal(added.status, 201, JSON.stringify(added.body));
+    }
+    const ended = await call("Admin", "POST", `/api/people/${lee}/end-access`, {});
+    assert.equal(ended.status, 200, JSON.stringify(ended.body));
+
+    const answer = async (who: string, query: Record<string, string> = {}) =>
+      call(
+        who,
+        "GET",
+        `/api/sites/${site}/time-sheet/people?${new URLSearchParams({
+          from: shift(today(), -1),
+          to: shift(today(), 1),
+          ...query,
+        })}`,
+      );
+    const csvRows = async (who: string, query: Record<string, string> = {}) =>
+      rowsOf((await timeSheet(who, query)).text).length - 1;
+
+    const idOf = new Map([
+      ...Object.entries(staff).map(([who, [name]]) => [name, id(who)] as const),
+      ["Kai Brandt", id("Guest")],
+      ["Lee Ortiz", lee],
+    ]);
+    for (const who of ["Manager", "Admin"]) {
+      const seen = await answer(who);
+      assert.equal(seen.status, 200, JSON.stringify(seen.body));
+      const people = seen.body.people as Answer[];
+      // A–Z by name: current access plus Lee, whose access ended but who
+      // logged time in the period. Counts only, never money (rule 7).
+      assert.deepEqual(
+        people.map((p) => [p.name, p.guest, p.roles, p.access_ended, p.entries]),
+        [
+          ["Ana Admin", false, ["Admin"], false, 0],
+          ["Dana Reyes", false, ["Technician"], false, 1],
+          ["Kai Brandt", true, [], false, 1],
+          ["Lee Ortiz", false, [], true, 2],
+          ["Mo Manager", false, ["Manager"], false, 0],
+          ["Priya Nair", false, ["Planner"], false, 0],
+          ["Sam Kim", false, ["Supervisor"], false, 0],
+          ["Vic Viewer", false, ["Viewer"], false, 0],
+        ],
+        who,
+      );
+      assert.equal(seen.body.total, 4, who);
+      assert.equal(seen.body.any_entries, true, who);
+      for (const p of people) {
+        assert.equal(p.person_id, idOf.get(p.name), `${who} ${p.name}`);
+        for (const key of ["rate", "cost", "amount"])
+          assert.equal(key in p, false, `${who} ${key}`);
+        // N matches the rows the CSV writes; a corrected entry counts once.
+        assert.equal(
+          p.entries,
+          await csvRows(who, { person: p.person_id }),
+          `${who} ${p.name}`,
+        );
+      }
+      assert.equal(seen.body.total, await csvRows(who), who);
+      assert.equal(
+        seen.body.total,
+        people.reduce((sum, p) => sum + p.entries, 0),
+        who,
+      );
+    }
+    // Search matches email for an Admin only, so only an Admin gets them.
+    const admin = (await answer("Admin")).body.people as Answer[];
+    const manager = (await answer("Manager")).body.people as Answer[];
+    assert.equal(
+      admin.find((p) => p.name === "Kai Brandt")?.email,
+      "kai.brandt@northside.example",
+    );
+    assert.equal(
+      admin.find((p) => p.name === "Dana Reyes")?.email,
+      "dana.reyes@example.test",
+    );
+    assert.equal(
+      manager.some((p) => "email" in p),
+      false,
+    );
+
+    // A period with no time: current access only, every count 0, and the
+    // site still has time entries.
+    const quiet = await answer("Manager", {
+      from: "2026-01-01",
+      to: "2026-01-31",
+    });
+    assert.equal(quiet.status, 200);
+    assert.equal(
+      (quiet.body.people as Answer[]).some((p) => p.name === "Lee Ortiz"),
+      false,
+    );
+    assert.equal(
+      (quiet.body.people as Answer[]).every((p) => p.entries === 0),
+      true,
+    );
+    assert.equal(quiet.body.total, 0);
+    assert.equal(quiet.body.any_entries, true);
+
+    // A site with no time at all says so.
+    const empty = await h.createSite("Quiet Yard", [], undefined, zone);
+    await withActor(h.pool, h.admin, (tx) =>
+      createRecord(tx, "site_member", {
+        site_id: empty.id,
+        person_id: id("Manager"),
+        roles: ["Manager"],
+      }),
+    );
+    const none = await call(
+      "Manager",
+      "GET",
+      `/api/sites/${empty.id}/time-sheet/people?from=${today()}&to=${today()}`,
+    );
+    assert.equal(none.status, 200, JSON.stringify(none.body));
+    assert.deepEqual(none.body, {
+      people: [
+        {
+          person_id: id("Manager"),
+          name: "Mo Manager",
+          guest: false,
+          roles: ["Manager"],
+          access_ended: false,
+          entries: 0,
+        },
+      ],
+      total: 0,
+      any_entries: false,
+    });
+
+    // Rule 9's gate, as the export's.
+    for (const query of [
+      { from: "2026-02-01", to: "2026-01-01" },
+      { from: "yesterday" },
+      { from: "2024-01-01", to: "2026-01-01" },
+    ])
+      assert.equal(
+        (await answer("Admin", query)).status,
+        400,
+        JSON.stringify(query),
+      );
+    for (const who of [...closedTo, "Planner"])
+      assert.equal((await answer(who)).status, 403, who);
+    assert.ok([403, 404].includes((await answer("Guest")).status));
+    // The single count it replaces is gone.
+    const old = await request(
+      "Admin",
+      "GET",
+      `/api/sites/${site}/time-sheet/count?from=${today()}&to=${today()}`,
+    );
+    assert.equal(old.status, 404);
   });
 });
