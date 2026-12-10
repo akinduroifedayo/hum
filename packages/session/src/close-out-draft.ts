@@ -343,7 +343,7 @@ const same = (a: unknown, b: unknown) =>
  * What confirming a draft writes (AI rules 4 and 6): Hum's value, or the
  * person's edit, into each offered field, and a ledger entry per offered
  * field saying whether it was confirmed unchanged, edited or left out
- * (an edit of null). A follow-up kept or edited comes back to be made. An
+ * (an edit of null; Parts used left out saves "No parts used"). A follow-up kept or edited comes back to be made. An
  * edit on a field Hum didn't offer is refused: a person types those as a
  * normal close-out edit.
  */
@@ -395,6 +395,10 @@ export function draftConfirmation(
         saved_value: values[field] ?? null,
       });
     } else if (edits[field] === null) {
+      // Parts used left out is an answer: no parts used (#837). It fills a
+      // required Parts used, so the confirmed close-out can close. A pick
+      // left out stays empty.
+      if (field === "parts_used") values.parts_used = [];
       ledger.push({
         field,
         decision: "dismissed",
