@@ -1,18 +1,20 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { nativeType, spacing } from "@hum/tokens";
 import { largeTextScale } from "../src/shell/layout.ts";
 import type { SyncState } from "../src/shell/sync.ts";
 import { workOrderCopy } from "../src/work-orders/copy.ts";
 import { playbackText } from "../src/work-orders/media.ts";
 import { type Drawn, h, mount } from "./render-bar.ts";
-import { frame } from "./yoga-style.ts";
+import { advance, frame } from "./yoga-style.ts";
 
 // #802: a voice note's row in Photos and recordings, rendered as shipped
 // and laid out by Yoga with Attachments' own stylesheet. DESIGN.md
 // Recording waveform (#282) › 200% text and AX sizes: the button and time
-// stay on the first line, the waveform takes the full width under them,
-// and a state pill that no longer fits on the first line moves to its own
-// line under the waveform, left-aligned with the track, never truncated.
+// stay alone on the first line, and the waveform takes the full width
+// under them. Under the waveform, left-aligned with the track, the label
+// wraps only between words, and the state pill sits beside it when both
+// fit, otherwise on its own line under it. The pill is never truncated.
 
 const SYNCED: SyncState = { kind: "synced" } as SyncState;
 // Every state word a recording shows. Queued and Uploading draw the bar
@@ -86,6 +88,21 @@ const named = (d: Drawn, name: string) => {
   return frame((found[0] as Drawn["parts"][number]).node);
 };
 
+const LABEL = "Voice note";
+const label = (d: Drawn) => {
+  const found = d.parts.filter(
+    (p) => p.type === "HumText" && p.props.children === LABEL,
+  );
+  assert.equal(found.length, 1, "one label");
+  return frame((found[0] as Drawn["parts"][number]).node);
+};
+
+/** A run of glyphs' width on one line in the label's type at `scale`. */
+const wide = (said: string, scale: number) =>
+  [...said].reduce((sum, g) => sum + advance(g), 0) *
+  nativeType.ios["body-large"].size *
+  scale;
+
 // An iPhone SE, an iPhone 17 and a Pro Max, less the card's 16pt margins.
 const WIDTHS = [375 - 32, 402 - 32, 440 - 32];
 // 200% text, the second accessibility size and the largest (body at
@@ -94,56 +111,62 @@ const LARGE = [largeTextScale, 2, 3.1];
 // The row's own side padding (spacing.md).
 const PAD = 12;
 
-describe("recording row state pill at large text (#802)", () => {
-  it("never cuts the pill off at 200% and AX sizes", () => {
+describe("recording row at large text (#802)", () => {
+  const each = (check: (d: Drawn, at: string, scale: number, width: number) => void) => {
     for (const scale of LARGE)
       for (const width of WIDTHS)
-        for (const p of PILLS) {
-          const d = draw(width, scale, p);
-          const pill = named(d, "RowPill");
-          assert.ok(
-            pill.x >= PAD - 0.5 && pill.x + pill.width <= width - PAD + 0.5,
-            `${p.label} at ${scale}x, ${width}pt: pill spans ${pill.x}..${pill.x + pill.width}`,
-          );
-        }
+        for (const p of PILLS)
+          check(draw(width, scale, p), `${p.label} at ${scale}x, ${width}pt`, scale, width);
+  };
+
+  it("keeps the first line to the button and time", () => {
+    each((d, at) => {
+      const track = named(d, "Waveform");
+      const bottom = track.y + track.height - 0.5;
+      assert.ok(named(d, "RowPill").y >= bottom, `${at}: pill under the track`);
+      assert.ok(label(d).y >= bottom, `${at}: label under the track`);
+    });
   });
 
-  it("puts a pill that doesn't fit under the waveform, at the track's left edge", () => {
-    let moved = 0;
-    for (const scale of LARGE)
-      for (const width of WIDTHS)
-        for (const p of PILLS) {
-          const d = draw(width, scale, p);
-          const pill = named(d, "RowPill");
-          const track = named(d, "Waveform");
-          if (pill.y < track.y) continue;
-          moved++;
-          assert.ok(
-            pill.y >= track.y + track.height - 0.5,
-            `${p.label} at ${scale}x, ${width}pt: under the track`,
-          );
-          assert.ok(
-            Math.abs(pill.x - track.x) < 0.5,
-            `${p.label} at ${scale}x, ${width}pt: pill at ${pill.x}, track at ${track.x}`,
-          );
-        }
-    assert.ok(moved > 0, "the AX sizes move some pills");
+  it("puts the label under the track, at its left edge, broken only between words", () => {
+    each((d, at, scale, width) => {
+      const track = named(d, "Waveform");
+      const words = label(d);
+      assert.ok(Math.abs(words.x - track.x) < 0.5, `${at}: label at ${words.x}, track at ${track.x}`);
+      const longest = Math.max(...LABEL.split(" ").map((w) => wide(w, scale)));
+      assert.ok(words.width >= longest - 0.5, `${at}: label ${words.width}pt, a word needs ${longest}`);
+      assert.ok(words.x + words.width <= width - PAD + 0.5, `${at}: label inside the row`);
+    });
   });
 
-  it("keeps the pill on the first line when it fits", () => {
-    for (const width of WIDTHS) {
-      // Standard text: nothing changes.
+  it("never cuts the pill off, beside the label when both fit, else under it", () => {
+    each((d, at, scale, width) => {
+      const pill = named(d, "RowPill");
+      const track = named(d, "Waveform");
+      const words = label(d);
+      assert.ok(
+        pill.x >= PAD - 0.5 && pill.x + pill.width <= width - PAD + 0.5,
+        `${at}: pill spans ${pill.x}..${pill.x + pill.width}`,
+      );
+      const fits = wide(LABEL, scale) + spacing.sm + pill.width <= track.width + 0.5;
+      if (fits) {
+        assert.ok(pill.x >= words.x + words.width - 0.5, `${at}: pill beside the label`);
+        assert.ok(pill.y < words.y + words.height, `${at}: pill on the label's line`);
+      } else {
+        assert.ok(pill.y >= words.y + words.height - 0.5, `${at}: pill under the label`);
+        assert.ok(Math.abs(pill.x - track.x) < 0.5, `${at}: pill at the track's edge`);
+      }
+    });
+  });
+
+  it("leaves standard text as it was", () => {
+    for (const width of WIDTHS)
       for (const p of PILLS) {
         const d = draw(width, 1, p);
         const pill = named(d, "RowPill");
         const track = named(d, "Waveform");
-        assert.ok(pill.x > track.x + track.width, `${p.label} at 1x beside`);
+        assert.ok(pill.x > track.x + track.width, `${p.label} at 1x: pill beside`);
+        assert.ok(label(d).y + label(d).height <= track.y + 0.5, `${p.label} at 1x: label over the track`);
       }
-      // 200%: Synced still fits beside the time.
-      const d = draw(width, largeTextScale, PILLS[0]);
-      const pill = named(d, "RowPill");
-      const track = named(d, "Waveform");
-      assert.ok(pill.y + pill.height <= track.y + 0.5, `Synced at 200%, ${width}pt`);
-    }
   });
 });
