@@ -172,4 +172,60 @@ describe("the work check demo", () => {
       1,
     );
   });
+
+  it("finishes the upload and Keep on phones when a run stopped after adding the document", async () => {
+    // A run that stopped right after POST /api/documents: the row and its
+    // version exist, nothing uploaded, not kept on phones.
+    const old = await db.pool.query<{
+      byte_size: number;
+      part_size: number;
+      digest: string;
+    }>(
+      `SELECT v.byte_size, v.part_size, v.digest FROM document d
+       JOIN document_version v ON v.document_id = d.id
+       WHERE d.asset_id = $1 AND d.title = 'M-304 bearing replacement'`,
+      [motor],
+    );
+    const file = old.rows[0];
+    assert.ok(file);
+    await db.pool.query(
+      "UPDATE document SET archived_at = now() WHERE asset_id = $1 AND title = 'M-304 bearing replacement'",
+      [motor],
+    );
+    const priya = await signIn("priya.nair@example.test");
+    const made = await fetch(`${url}/api/documents`, {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${priya}`,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({
+        owner: { kind: "asset", id: motor },
+        title: "M-304 bearing replacement",
+        file: {
+          version_id: crypto.randomUUID(),
+          file_name: "m-304-bearing-replacement.pdf",
+          mime_type: "application/pdf",
+          byte_size: Number(file.byte_size),
+          part_size: Number(file.part_size),
+          part_count: 1,
+          digest: file.digest,
+        },
+      }),
+    });
+    assert.equal(made.status, 201);
+
+    await fixture();
+    const doc = await db.pool.query<{
+      keep_on_phones: boolean;
+      verified: boolean;
+    }>(
+      `SELECT d.keep_on_phones, v.verified_at IS NOT NULL AS verified
+       FROM document d JOIN document_version v ON v.document_id = d.id
+       WHERE d.asset_id = $1 AND d.title = 'M-304 bearing replacement'
+         AND d.archived_at IS NULL`,
+      [motor],
+    );
+    assert.deepEqual(doc.rows, [{ keep_on_phones: true, verified: true }]);
+  });
 });
