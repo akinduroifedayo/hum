@@ -14,7 +14,7 @@ import { useShell } from "./ui";
 // Offline"). Offline is NoConnectionBanner in sites/ui.
 
 /**
- * A static skeleton for a first load online: `--bg-tray` bars shaped like
+ * A static skeleton for a first load online: `--bg-skeleton` bars shaped like
  * what is coming, never a spinner on a blank page. It reads as one busy
  * element named by `label`.
  */
@@ -41,7 +41,7 @@ export function SkeletonBars({
             styles.bar,
             {
               width: width as `${number}%`,
-              backgroundColor: colors.surfaceSubtle,
+              backgroundColor: colors.skeleton,
             },
           ]}
         />

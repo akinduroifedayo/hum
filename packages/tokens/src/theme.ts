@@ -46,6 +46,7 @@ export const themeKeyToCssToken = {
   tabCurrentFg: "tab-current-fg",
   holdPanelBg: "hold-panel-bg",
   interlockBlockedBorder: "interlock-blocked-border",
+  skeleton: "bg-skeleton",
 } as const satisfies Record<string, ColorTokenName>;
 
 export type ThemeKey = keyof typeof themeKeyToCssToken;
