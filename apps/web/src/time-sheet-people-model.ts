@@ -170,13 +170,10 @@ export function pickerRows({
     const known = names.get(id);
     if (!known) continue;
     if (known.email) emails.set(id, known.email);
+    // In an answer that doesn't list them, their access has ended.
     rows.push(
       answer
-        ? {
-            ...personRow(known, 0, picked),
-            ended: true,
-            detail: detailOf(known, true),
-          }
+        ? personRow({ ...known, access_ended: true }, 0, picked)
         : personRow(known, null, picked),
     );
   }
