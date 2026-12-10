@@ -223,6 +223,14 @@ const handDrawn: {
     ground: androidLightElevated,
   },
   {
+    // A comment photo still downloading: a placeholder tile in the thread,
+    // on the work order page (canvas) or a sheet.
+    file: "comments/Thread.tsx",
+    name: "Pending comment photo tile",
+    fill: /styles\.photo, \{ backgroundColor: ([^}]+?) \}/,
+    ground: () => ["canvas", "surface"],
+  },
+  {
     // Inbox feed, on the PhoneShell page ground.
     file: "inbox/NotificationFeed.tsx",
     name: "Notification feed skeleton",
