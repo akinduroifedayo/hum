@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { t } from "@hum/i18n/mobile";
 import * as session from "@hum/session";
+import * as typesCopy from "../src/asset-types/copy.ts";
+import * as typesPage from "../src/asset-types/page.ts";
 import * as model from "../src/documents/model.ts";
 import { workOrderDocumentsCopy } from "../src/documents/work-order-documents.ts";
 import type { SyncState } from "../src/shell/sync.ts";
@@ -1114,5 +1116,368 @@ describe("Planner week: one focus per arrival, none otherwise (#754)", () => {
     p.world.fontScale = 2;
     await p.settle();
     assert.equal(p.since(), 0);
+  });
+});
+
+// --- Schedule changes (ScheduleChangesScreen) --------------------------------
+
+function scheduleChanges({ failed = false, baseline = true as boolean } = {}) {
+  const props = {
+    view: {
+      state: {
+        kind: "locked",
+        week: {},
+        baseline: baseline ? {} : null,
+        number: 1,
+      },
+      report: null,
+      breakIn: new Set(),
+      baselines: [],
+      changes: [],
+      earlier: [{ number: 0, rows: [] }],
+      changeCount: 0,
+    } as Record<string, unknown>,
+    weekStart: "2026-12-07",
+    siteName: "Dallas Plant 02",
+    timeZone: "America/Chicago",
+    onBack: () => {},
+    failed,
+    onRetry: () => {},
+  };
+  const s = screen(
+    "work-orders/ScheduleChangesScreen.tsx",
+    "ScheduleChangesScreen",
+    {
+      t,
+      ...weekLock,
+      isoWeekNumber: () => 50,
+      useBottomInset: () => 0,
+      toneColors: () => ({}),
+      ...stubs("ScrollView", "DialogFailure", "RecordTag", "BreakInPill"),
+    },
+    () => props,
+  );
+  return Object.assign(s, { props });
+}
+
+describe("Schedule changes: one focus per opening, none otherwise (#754)", () => {
+  it("arrival with the baselines on the phone: one request, on the heading", async () => {
+    const c = scheduleChanges();
+    await c.settle();
+    assert.equal(c.since(), 1);
+    assert.match(c.last(), /HumText/);
+  });
+
+  it("arrival while the baselines load: none until they land, then one", async () => {
+    const c = scheduleChanges({ baseline: false });
+    await c.settle();
+    assert.equal(c.since(), 0, "the skeleton is not the arrival");
+    (c.props.view.state as { baseline: unknown }).baseline = {};
+    await c.settle();
+    assert.equal(c.since(), 1);
+  });
+
+  it("arrival on a failed load: one request, on the heading", async () => {
+    const c = scheduleChanges({ failed: true, baseline: false });
+    await c.settle();
+    assert.equal(c.since(), 1);
+  });
+
+  it("baselines landing after about 2 s: no request", async () => {
+    const c = scheduleChanges({ baseline: false });
+    await c.settle();
+    (c.props.view.state as { baseline: unknown }).baseline = {};
+    await later(2500, () => c.settle());
+    assert.equal(c.since(), 0);
+  });
+
+  it("not arrival, folding an earlier baseline and resize: no request", async () => {
+    const c = scheduleChanges();
+    await c.settle();
+    c.since();
+    (c.part("Press").onPress as () => void)();
+    await c.settle();
+    c.world.width = 360;
+    c.world.fontScale = 2;
+    await c.settle();
+    assert.equal(c.since(), 0);
+  });
+});
+
+// --- Asset type (TypeScreen) --------------------------------------------------
+
+const assetType = (name: string) => ({
+  id: "t1",
+  version: 1,
+  name,
+  starter: false,
+  drawing: null,
+  archivedAt: null,
+  updatedAt: "2026-12-01T00:00:00Z",
+  siteCount: 0,
+  totalCount: 0,
+  fields: [],
+  removedFields: [],
+  defaults: null,
+});
+
+function typeScreen({
+  from = assetType("Pump") as ReturnType<typeof assetType> | null,
+  saved = null as ReturnType<typeof assetType> | null,
+} = {}) {
+  const page = gate();
+  page.closed = true;
+  let answer: unknown = { kind: "unreachable" };
+  const props = {
+    id: "t1",
+    from,
+    all: [],
+    api: {
+      detail: async () => {
+        await page.pass();
+        return answer;
+      },
+      change: async () => ({ kind: "unreachable" }),
+    },
+    cache: {
+      detail: () =>
+        saved
+          ? { value: { type: saved, mayEdit: false, activity: [] }, savedAt: 0 }
+          : null,
+      saveDetail: () => {},
+    },
+    view: { organisation: { name: "Hum" } },
+    site: { name: "Dallas Plant 02", time_zone: "America/Chicago" },
+    mayEdit: false,
+    connected: true,
+    onChanged: () => {},
+    onGone: () => {},
+    onUnreachable: () => {},
+    onLost: () => {},
+    onBack: () => {},
+    audit: null,
+  };
+  const s = screen(
+    "asset-types/TypeScreen.tsx",
+    "TypeScreen",
+    {
+      t,
+      ...session,
+      ...typesCopy,
+      ...typesPage,
+      Alert: { alert: () => {} },
+      useBack: () => {},
+      useBottomInset: () => 0,
+      useRecordActivity: () => null,
+      activityTabLabel: () => "Activity",
+      showMenu: () => true,
+      PinnedBarScope: (p: { children: (n: number) => unknown }) =>
+        h("View", { children: p.children(0) }),
+      ...stubs(
+        "ScrollView",
+        "Note",
+        "SkeletonRows",
+        "Banner",
+        "MoreControl",
+        "ActivityPanel",
+        "DocumentsEntry",
+        "PinnedActionBar",
+        "CriticalitySheet",
+        "FieldSheet",
+        "NewTypeSheet",
+        "RemoveFieldSheet",
+        "CritChip",
+        "Fab",
+        "InfoRow",
+        "OptionSheet",
+        "Section",
+        "Tabs",
+        "Tag",
+        "TextAction",
+        "TypeTile",
+        "WideButton",
+      ),
+    },
+    () => props,
+  );
+  return Object.assign(s, {
+    props,
+    /** The page answers: `kind` ok with `type`, or unreachable. */
+    answer(type: ReturnType<typeof assetType> | null) {
+      answer = type
+        ? {
+            kind: "ok",
+            value: { type, mayEdit: false, activity: [] },
+          }
+        : { kind: "unreachable" };
+      page.open();
+    },
+  });
+}
+
+describe("Asset type: one focus per opening, none otherwise (#754)", () => {
+  it("arrival from the list, type in hand: one request on its name, before the page answers", async () => {
+    const s = typeScreen();
+    await s.settle();
+    assert.equal(s.since(), 1);
+    assert.match(s.last(), /HumText/);
+    s.answer(assetType("Pump (renamed)"));
+    await s.settle();
+    assert.equal(s.since(), 0, "the answer is not a second arrival");
+  });
+
+  it("arrival with no type in hand: none for the skeleton, one when the page answers", async () => {
+    const s = typeScreen({ from: null });
+    await s.settle();
+    assert.equal(s.since(), 0);
+    s.answer(assetType("Pump"));
+    await s.settle();
+    assert.equal(s.since(), 1);
+    assert.match(s.last(), /HumText/);
+  });
+
+  it("arrival with the type saved on the phone: one request at once", async () => {
+    const s = typeScreen({ from: null, saved: assetType("Pump") });
+    await s.settle();
+    assert.equal(s.since(), 1);
+  });
+
+  it("no type in hand, the page answering after about 2 s: no request", async () => {
+    const s = typeScreen({ from: null });
+    await s.settle();
+    s.answer(assetType("Pump"));
+    await later(2500, () => s.settle());
+    assert.equal(s.since(), 0);
+  });
+
+  it("no type in hand and offline: no request for the offline note", async () => {
+    const s = typeScreen({ from: null });
+    await s.settle();
+    s.answer(null);
+    await s.settle();
+    assert.equal(s.since(), 0);
+  });
+
+  it("not arrival, resize and text size: no request", async () => {
+    const s = typeScreen();
+    await s.settle();
+    s.since();
+    s.world.width = 360;
+    s.world.fontScale = 2;
+    await s.settle();
+    assert.equal(s.since(), 0);
+  });
+});
+
+// --- Asset and location records (AssetsTab), work order record --------------
+// The screens' own arrival hooks, drawn with one heading each
+// (arrival-probe.tsx).
+
+function probe(
+  name: "LevelProbe" | "RecordProbe",
+  props: Record<string, unknown>,
+) {
+  const world = android();
+  const mounted = mount(world, "../test/arrival-probe.tsx", name, {}, [
+    "work-orders/WorkOrdersScreen.tsx",
+  ]);
+  const p = {
+    world,
+    props,
+    async show() {
+      mounted.show(() => props);
+      await flush();
+      mounted.show(() => props);
+    },
+    focused: 0,
+    since() {
+      const n = world.focus.length - p.focused;
+      p.focused = world.focus.length;
+      return n;
+    },
+  };
+  return p;
+}
+
+describe("Asset and location records: one focus per push, none otherwise (#754)", () => {
+  it("the level showing when the tab opens: no request", async () => {
+    const p = probe("LevelProbe", { placeRef: { kind: "asset", id: "p101" } });
+    await p.show();
+    assert.equal(p.since(), 0);
+  });
+
+  it("an asset or location pushed from the tree: one request each", async () => {
+    const p = probe("LevelProbe", { placeRef: null });
+    await p.show();
+    assert.equal(p.since(), 0, "the site level has no record title");
+    p.props.placeRef = { kind: "location", id: "hall-a" };
+    await p.show();
+    assert.equal(p.since(), 1);
+    p.props.placeRef = { kind: "asset", id: "p101" };
+    await p.show();
+    assert.equal(p.since(), 1);
+  });
+
+  it("back to a level shown before: a new visit, one request", async () => {
+    const p = probe("LevelProbe", { placeRef: { kind: "asset", id: "p101" } });
+    await p.show();
+    p.props.placeRef = { kind: "location", id: "hall-a" };
+    await p.show();
+    p.since();
+    p.props.placeRef = { kind: "asset", id: "p101" };
+    await p.show();
+    assert.equal(p.since(), 1);
+  });
+
+  it("not arrival, the same record drawn again and resized: no request", async () => {
+    const p = probe("LevelProbe", { placeRef: null });
+    await p.show();
+    p.props.placeRef = { kind: "asset", id: "p101" };
+    await p.show();
+    p.since();
+    p.props.placeRef = { kind: "asset", id: "p101" };
+    p.world.width = 360;
+    p.world.fontScale = 2;
+    await p.show();
+    assert.equal(p.since(), 0);
+  });
+});
+
+describe("Work order record: one focus per opening, none otherwise (#754)", () => {
+  it("arrival: one request", async () => {
+    const p = probe("RecordProbe", { orderId: "wo1", step: { kind: "page" } });
+    await p.show();
+    assert.equal(p.since(), 1);
+  });
+
+  it("not arrival, sheets, edits and status changes: no request", async () => {
+    const p = probe("RecordProbe", { orderId: "wo1", step: { kind: "page" } });
+    await p.show();
+    p.since();
+    for (const kind of ["sheet", "edit", "more", "hold", "page", "reason"]) {
+      p.props.step = { kind };
+      await p.show();
+    }
+    assert.equal(p.since(), 0);
+  });
+
+  it("back from Activity: a new visit, one request", async () => {
+    const p = probe("RecordProbe", { orderId: "wo1", step: { kind: "page" } });
+    await p.show();
+    p.since();
+    p.props.step = { kind: "activity" };
+    await p.show();
+    p.props.step = { kind: "page" };
+    await p.show();
+    assert.equal(p.since(), 1);
+  });
+
+  it("another order opened in its place: one request", async () => {
+    const p = probe("RecordProbe", { orderId: "wo1", step: { kind: "page" } });
+    await p.show();
+    p.since();
+    p.props.orderId = "wo2";
+    await p.show();
+    assert.equal(p.since(), 1);
   });
 });

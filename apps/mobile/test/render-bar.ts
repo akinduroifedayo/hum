@@ -176,8 +176,15 @@ class Tree {
       this.current = was;
     };
   }
-  /** Unmounts every instance this render didn't draw. */
+  /** Host refs set by this render, and by the one before. */
+  refs = new Set<{ current: unknown }>();
+  wasRefs = new Set<{ current: unknown }>();
+  /** Unmounts every instance this render didn't draw, and, as React does,
+   * empties the refs of host elements it no longer draws. */
   sweep() {
+    for (const ref of this.wasRefs) if (!this.refs.has(ref)) ref.current = null;
+    this.wasRefs = this.refs;
+    this.refs = new Set();
     for (const [path, hooks] of this.instances)
       if (!this.seen.has(path)) {
         for (const cleanup of hooks.cleanups) cleanup?.();
@@ -428,8 +435,10 @@ function draw(
   } else assert.fail(`render-bar: no drawing for ${String(type)}`);
   // A host element's ref: the drawn element stands in for its native view.
   const ref = props.ref as { current: unknown } | undefined;
-  if (typeof type !== "function" && ref && typeof ref === "object")
+  if (typeof type !== "function" && ref && typeof ref === "object") {
     ref.current = { host: path };
+    drawing?.refs.add(ref);
+  }
   parts.push({ type, props, node, kids: inside, path });
   return [node];
 }
