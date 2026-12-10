@@ -33,7 +33,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Section } from "../asset-types/ui";
 import { SkeletonBars } from "../shell/states";
 import { HumText, useShell } from "../shell/ui";
-import { PageTitle, ScreenBar } from "../sites/ui";
+import { PageTitle, ScreenBar, useArrivalFocus } from "../sites/ui";
 import { documentsApi } from "./api.ts";
 import { DocumentNoteForm, UploadDocumentForm } from "./DocumentForms";
 import { DocumentViewer } from "./DocumentViewer";
@@ -146,10 +146,15 @@ function RecordDocuments({
   const [document, setDocument] = useState<DocumentDetail | null>(null);
   const [documentError, setDocumentError] = useState(false);
   const [busy, setBusy] = useState(false);
+  // The route visit whose document load last settled, tagged when the load
+  // started (#754).
+  const [settledFor, setSettledFor] = useState<Route | null>(null);
   const listRequest = useRef(0);
   const documentRequest = useRef(0);
   const listScroll = useRef(0);
   const route = routes.at(-1);
+  const routeNow = useRef(route);
+  routeNow.current = route;
   const documentId = route && "id" in route ? route.id : null;
   const current = document?.id === documentId ? document : null;
   const localPowers = documentPowersIn(session, owner.kind);
@@ -180,6 +185,13 @@ function RecordDocuments({
     if (!busy) setRoutes((old) => old.slice(0, -1));
   };
   const push = (next: Route) => setRoutes((old) => [...old, next]);
+  // TalkBack's focus on the title once per route visit (#754): at once when
+  // the heading is final, or once this record's own load settles.
+  const arrival = useArrivalFocus(
+    route,
+    route?.kind === "document" && current === null && online,
+    settledFor,
+  );
 
   const refresh = useCallback(async () => {
     if (!online) return;
@@ -201,13 +213,19 @@ function RecordDocuments({
 
   const load = useCallback(
     async (id: string) => {
-      if (!online) return;
+      // The visit this load is for: the route on top as it starts.
+      const visit = routeNow.current ?? null;
+      if (!online) {
+        setSettledFor(visit);
+        return;
+      }
       const sequence = ++documentRequest.current;
       setDocumentError(false);
       const answer = await api.detail(id);
       if (sequence !== documentRequest.current) return;
       if (answer.kind === "ok") setDocument(answer.value);
       else setDocumentError(true);
+      setSettledFor(visit);
     },
     [api, online],
   );
@@ -285,7 +303,14 @@ function RecordDocuments({
       case "note":
         return copy.needsUpdate;
       case "document":
-        return current?.title ?? copy.technical;
+        return (
+          current?.title ??
+          // The visit's state title once its load settled without a record,
+          // or offline with nothing loaded; the fallback while it waits.
+          (at !== route || (arrival.pending && online)
+            ? copy.technical
+            : copy.loadFailed)
+        );
       default:
         return owner.kind === "asset" ? copy.documents : copy.technical;
     }
@@ -480,6 +505,9 @@ function RecordDocuments({
             onBack={back}
             onSaved={(answer) => {
               setDocument(answer);
+              // The route goes back under the alert: TalkBack's focus stays
+              // in the alert (#754).
+              arrival.skip();
               setRoutes((old) => old.slice(0, -1));
               void refresh();
               Alert.alert(
@@ -636,7 +664,9 @@ function RecordDocuments({
                 ) : undefined
               }
             >
-              <PageTitle maxScale={2}>{titleOf(route)}</PageTitle>
+              <PageTitle maxScale={2} ref={arrival.title}>
+                {titleOf(route)}
+              </PageTitle>
               {content()}
             </ScrollView>
           </SafeAreaView>

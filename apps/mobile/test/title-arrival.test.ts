@@ -494,6 +494,21 @@ describe("Documents: one focus per arrival, none otherwise (#754)", () => {
     assert.equal(d.since(), 0, "the title arriving later is not a visit");
   });
 
+  it("loading when the signal drops: one request, on `Couldn’t load document`", async () => {
+    const d = await documentsList();
+    d.slow.closed = true;
+    d.tap("DocumentRow", "Wiring diagram");
+    await d.settle();
+    assert.equal(d.since(), 0);
+    d.access.online = false;
+    await d.settle();
+    assert.equal(d.title(), model.documentCopy.loadFailed);
+    assert.equal(d.since(), 1);
+    d.slow.open();
+    await d.settle();
+    assert.equal(d.since(), 0);
+  });
+
   it("a load that answers after 2 s: no request, then or after", async () => {
     const d = await documentsList();
     d.slow.closed = true;
@@ -538,12 +553,15 @@ function workOrderDocuments() {
     instructions: [],
     groups: [{ source: "work_order", rows: rows.map((r) => ({ ...r })) }],
   });
+  type List = ReturnType<typeof answer>;
+  type Answer = { kind: "ok"; value: List } | { kind: "failed" };
   const access = {
     online: true,
     session: {},
-    api: { workOrder: async () => ({ kind: "ok", value: answer() }) },
+    api: {
+      workOrder: async (): Promise<Answer> => ({ kind: "ok", value: answer() }),
+    },
   };
-  type List = ReturnType<typeof answer>;
   const slow = gate();
   let fails = false;
   access.api.workOrder = async () => {
@@ -562,12 +580,9 @@ function workOrderDocuments() {
       documentPowersIn: () => ({ keep_on_phones: true }),
       useDocumentsAccess: () => access,
       useSavedDocuments: () => null,
-      // The list as the server answers it; its rows are what the screen reads.
-      listToRead: (source: {
-        online: boolean;
-        failed: boolean;
-        answer: List | null;
-      }) => (source.online && !source.failed ? source.answer : null),
+      // The list as Hum last answered it, kept offline and after a failed
+      // refresh as listToRead keeps it; its rows are what the screen reads.
+      listToRead: (source: { answer: List | null }) => source.answer,
       findRow: (list: List, id: string) =>
         list.groups.flatMap((g) => g.rows).find((r) => r.id === id) ?? null,
       mayAddInstruction: () => true,
@@ -684,12 +699,12 @@ describe("Work order documents: one focus per arrival, none otherwise (#754)", (
     assert.equal(w.since(), 1);
   });
 
-  it("not arrival, archive's alert open and the signal lost: the title falls back, no request", async () => {
+  it("not arrival, archive's alert open and the signal lost: no request", async () => {
     const w = await workOrderRow();
     w.a.Alert.alert("Archive?", "", [{ text: "Cancel", style: "cancel" }]);
     w.access.online = false;
     await w.settle();
-    assert.equal(w.title(), workOrderDocumentsCopy.entry, "the fallback");
+    assert.equal(w.title(), "Lockout steps", "the saved list keeps it");
     assert.equal(w.since(), 0, "nothing behind the alert");
     w.a.press(() => true);
     w.access.online = true;
@@ -768,15 +783,36 @@ describe("Work order documents: one focus per arrival, none otherwise (#754)", (
     assert.equal(w.since(), 1, "the document again");
   });
 
-  it("offline with nothing loaded: a document with no row gets one request at once, on `Couldn’t load document`", async () => {
+  it("offline, the row saved: one request at once, on its title", async () => {
     const w = await workOrderList();
     w.access.online = false;
     await w.settle();
     w.since();
     w.call("ReadingListScreen", "onOpen", "lockout");
     w.show();
+    assert.equal(w.title(), "Lockout steps");
+    assert.equal(w.since(), 1);
+  });
+
+  it("add saved and the signal lost before the list answers: one request, on `Couldn’t load document`", async () => {
+    const w = await workOrderList();
+    w.call("ReadingListScreen", "onAdd");
+    await w.settle();
+    w.since();
+    w.slow.closed = true;
+    w.rows.push(reading("wiring", "Wiring diagram"));
+    w.call("UploadDocumentForm", "onSaved", "wiring");
+    await w.settle();
+    assert.equal(w.since(), 0, "waiting for the row");
+    w.access.online = false;
+    await w.settle();
     assert.equal(w.title(), model.documentCopy.loadFailed);
     assert.equal(w.since(), 1);
+    w.slow.open();
+    w.access.online = true;
+    await w.settle();
+    assert.equal(w.title(), "Wiring diagram");
+    assert.equal(w.since(), 0, "the title arriving later is not a visit");
   });
 });
 

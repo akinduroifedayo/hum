@@ -31,6 +31,11 @@ import { type Drawn, h, mount, type World } from "./render-bar.ts";
 // screen-wide signals must be shown wrong where round 11 failed. Each
 // screen renders as shipped (render-bar.ts); its API answers when the test
 // lets it, and every request is logged with the frame it started in.
+//
+// Run first on main 807ec0dd with no fix (da2cf0c3: 11 of 11 held, #754
+// issuecomment-7573556857). Three claims there read "the heading is the
+// fallback in a state"; the fix heads those states with their title, so
+// they now say so.
 
 const flush = () => new Promise((done) => setImmediate(done));
 
@@ -78,8 +83,11 @@ function requests() {
     hold: false,
     show: 0,
     /** Wraps an answer so its call is logged and can be held. */
-    wrap(what: (...a: unknown[]) => string, answer: (...a: unknown[]) => any) {
-      return (...a: unknown[]) => {
+    wrap<T extends { kind: string }>(
+      what: (...a: unknown[]) => string,
+      answer: (...a: unknown[]) => T,
+    ): (...a: unknown[]) => Promise<T> {
+      return (...a: unknown[]): Promise<T> => {
         const call: Call = { what: what(...a), show: log.show };
         calls.push(call);
         const out = () => {
@@ -88,14 +96,14 @@ function requests() {
           return value;
         };
         if (!log.hold) return Promise.resolve().then(out);
-        return new Promise((done) => held.push(() => done(out())));
+        return new Promise<T>((done) => held.push(() => done(out())));
       };
     },
     release() {
       for (const go of held.splice(0)) go();
     },
     /** Calls started in show `n`: the arrival's own effects. */
-    during(n: number) {
+    during(n: number): Call[] {
       return calls.filter((c) => c.show === n);
     },
   };
@@ -115,37 +123,40 @@ function screen(
   const s = {
     world,
     /** The first commit of the last show, before its effects ran. */
-    get first() {
+    get first(): Drawn {
       return frames[0] as Drawn;
     },
-    get frame() {
+    get frame(): Drawn {
       return frames.at(-1) as Drawn;
     },
-    show() {
+    show(): number {
       log.show++;
       frames = mounted.show(props);
       return log.show;
     },
-    async settle() {
+    async settle(): Promise<void> {
       for (let i = 0; i < 4; i++) {
         await flush();
         s.show();
       }
     },
-    parts(type: string, frame: Drawn = s.frame) {
+    parts(type: string, frame: Drawn = frames.at(-1) as Drawn): Drawn["parts"] {
       return frame.parts.filter((p) => nameOf(p.type) === type);
     },
-    part(type: string, match: (p: Record<string, unknown>) => boolean) {
+    part(
+      type: string,
+      match: (p: Record<string, unknown>) => boolean,
+    ): Record<string, unknown> {
       const found = s.parts(type).find((p) => match(p.props));
       assert.ok(found, `no ${type} drawn`);
       return found.props;
     },
-    title(frame: Drawn = s.frame) {
+    title(frame: Drawn = frames.at(-1) as Drawn): string | null {
       const found = s.parts("PageTitle", frame);
       return found.length ? said(found[0]?.props.children) : null;
     },
     /** What the content says without a record: an error, offline or nothing. */
-    problem(frame: Drawn = s.frame) {
+    problem(frame: Drawn = frames.at(-1) as Drawn): string | null {
       const p = s.parts("DocumentProblem", frame)[0]?.props;
       if (!p) return null;
       return p.offline ? "offline" : p.retry ? "error" : "problem";
@@ -354,12 +365,12 @@ describe("#754 premise on main: Documents", () => {
     assert.equal(v.contentAtArrival, "offline");
     assert.equal(
       v.atArrival,
-      model.documentCopy.technical,
-      "main's heading is the fallback, not a state title: P754 needs `Couldn’t load document` as the heading here",
+      model.documentCopy.loadFailed,
+      "the state's title heads it (main had the fallback here)",
     );
   });
 
-  it("an error: the arrival's own request settles failed; main's heading stays the fallback", async () => {
+  it("an error: the arrival's own request settles failed, and the state's title heads it", async () => {
     const d = await documentsList();
     const v = await visit(d, "Seal kit");
     assert.deepEqual(
@@ -369,8 +380,8 @@ describe("#754 premise on main: Documents", () => {
     assert.equal(v.contentSettled, "error");
     assert.equal(
       v.settled,
-      model.documentCopy.technical,
-      "P754 needs the state title as the heading",
+      model.documentCopy.loadFailed,
+      "main had the fallback here",
     );
   });
 
@@ -547,7 +558,11 @@ describe("#754 premise on main: Work order documents", () => {
     const show = w.show();
     assert.deepEqual(w.log.during(show), []);
     assert.equal(w.problem(w.first), "offline");
-    assert.equal(w.title(w.first), workOrderDocumentsCopy.entry);
+    assert.equal(
+      w.title(w.first),
+      model.documentCopy.loadFailed,
+      "the state's title heads it (main had the fallback here)",
+    );
   });
 });
 

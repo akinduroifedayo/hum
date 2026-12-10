@@ -1313,6 +1313,7 @@ export const mobile = {
   "mobile.documents.model.documentCopy.add": "Add technical document",
   "mobile.documents.model.documentCopy.empty": "No technical documents yet",
   "mobile.documents.model.documentCopy.connection": "Connection needed",
+  "mobile.documents.model.documentCopy.loadFailed": "Couldn’t load document",
   "mobile.documents.model.documentCopy.onlineOnly": "Online only",
   "mobile.documents.model.documentCopy.retry": "Try again",
   "mobile.documents.model.documentCopy.needsUpdate": "Needs update",
