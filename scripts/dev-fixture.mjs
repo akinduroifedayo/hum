@@ -83,13 +83,44 @@ if (emptyCompany) {
   // The first run writes the company, site, Admin and starter asset types to
   // the add-only audit_entry. This throwaway database drops them, so the
   // trail starts with nothing, company-wide entries included.
+  // HUM_URL and DATABASE_URL are set apart, so the API saying "new" doesn't
+  // prove this database is the one that just had its first run. Before
+  // anything is deleted, the database itself must hold that first run and
+  // nothing else: one company with this run's name, only its Admin, no work.
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
+    // ALTER TABLE locks audit_entry; take it first so no entry lands between
+    // the check and the delete.
     await client.query(
       "ALTER TABLE audit_entry DISABLE TRIGGER hum_add_only_no_change",
     );
-    const gone = await client.query("DELETE FROM audit_entry");
+    const { rows } = await client.query(
+      `SELECT (SELECT count(*) FROM organisation)::int AS companies,
+              (SELECT id FROM organisation WHERE name = 'Northfield Foods') AS company,
+              (SELECT count(*) FROM person)::int AS people,
+              (SELECT count(*) FROM login WHERE email = 'ada.admin@example.test')::int AS admins,
+              (SELECT count(*) FROM work_order)::int AS orders,
+              (SELECT count(*) FROM audit_entry
+                WHERE organisation_id IS DISTINCT FROM
+                  (SELECT id FROM organisation WHERE name = 'Northfield Foods'))::int AS foreign_entries`,
+    );
+    const db = rows[0];
+    if (
+      db.companies !== 1 ||
+      !db.company ||
+      db.people !== 1 ||
+      db.admins !== 1 ||
+      db.orders !== 0 ||
+      db.foreign_entries !== 0
+    )
+      throw new Error(
+        `--empty-company: DATABASE_URL isn't the database that just had its first run (${JSON.stringify(db)}); nothing was deleted`,
+      );
+    const gone = await client.query(
+      "DELETE FROM audit_entry WHERE organisation_id = $1",
+      [db.company],
+    );
     await client.query(
       "ALTER TABLE audit_entry ENABLE TRIGGER hum_add_only_no_change",
     );
