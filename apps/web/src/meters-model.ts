@@ -136,6 +136,17 @@ export function forecastAt(
   return meterForecast(points, new Date(at));
 }
 
+/** The forecast a reading's flag was checked against: the confirmed readings
+ * strictly before it, at its time, so a reading confirmed later never changes
+ * the explanation. */
+export function flagForecast(points: readonly Point[], reading: Reading) {
+  const at = Date.parse(reading.recorded_at);
+  return forecastAt(
+    points.filter((p) => Date.parse(p.at) < at),
+    reading.recorded_at,
+  );
+}
+
 export function flagPreview(
   meter: Pick<MeterSummary, "kind" | "flag_multiple" | "recent_confirmed">,
   value: number,

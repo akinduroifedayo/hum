@@ -9,6 +9,7 @@ import {
 } from "../src/meters-copy.ts";
 import {
   filteredReadings,
+  flagForecast,
   flagPreview,
   forecastAt,
   type MeterHistory,
@@ -388,4 +389,24 @@ it("every web surface reads the forecast from the readings it holds and now, not
   });
   const summary = { ...meter, recent_confirmed: held };
   assert.equal(flagPreview(summary, 9999, "2026-12-08T15:42:00.000Z"), null);
+});
+
+it("explains a past flag against the readings before it, not one confirmed later at the same time (#840)", () => {
+  const day = (n: number) => `2026-12-0${n}T12:00:00.000Z`;
+  const flagged = {
+    ...reading,
+    value: 501,
+    recorded_at: day(3),
+    flag: "high_use" as const,
+  };
+  const points: Point[] = [
+    { id: "d1", value: 0, at: day(1), adjustment: 0 },
+    { id: "d2", value: 100, at: day(2), adjustment: 0 },
+  ];
+  assert.equal(flagForecast(points, flagged).average, 100);
+  const later = [
+    ...points,
+    { id: "same", value: 400, at: day(3), adjustment: 0 },
+  ];
+  assert.equal(flagForecast(later, flagged).average, 100);
 });

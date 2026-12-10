@@ -90,6 +90,8 @@ describe("meterFlag (#840)", () => {
 
   it("skips the 3× check while readings span less than a day", () => {
     assert.equal(meterFlag(counter, minuteApart, 28412, tomorrow), null);
+    // Over 3 × the old minute-pair rate of 449,280 a day: flagged before #840.
+    assert.equal(meterFlag(counter, minuteApart, 1_408_412, tomorrow), null);
   });
 
   it("flags over 3 × the average once readings are a day apart", () => {

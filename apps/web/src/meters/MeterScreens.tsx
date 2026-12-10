@@ -30,6 +30,7 @@ import {
 } from "../meters-copy.ts";
 import {
   filteredReadings,
+  flagForecast,
   forecastAt,
   type Meter,
   type MeterForecast,
@@ -134,15 +135,15 @@ function LoadingState({
   );
 }
 
-/** The current time, a minute at a time, so an open or cached meter loses its
- * forecast as its confirmed readings age out of the 30 days (#840). */
-function useMinute() {
-  const [now, setNow] = useState(Date.now);
+/** Renders again each minute, so an open or cached meter loses its forecast as
+ * its confirmed readings age out of the 30 days (#840). Read the time with
+ * `Date.now()` on each render, so a reload never works from an older tick. */
+function useMinuteTick() {
+  const [, setTick] = useState(0);
   useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 60_000);
+    const timer = setInterval(() => setTick((tick) => tick + 1), 60_000);
     return () => clearInterval(timer);
   }, []);
-  return now;
 }
 
 function Forecast({
@@ -194,7 +195,8 @@ function AddMeter({ meters }: { meters: Meters }) {
 export function AssetMeters({ meters, timeZone }: PageProps) {
   const { list, online, actions } = meters;
   const rows = list.saved?.value;
-  const now = useMinute();
+  useMinuteTick();
+  const now = Date.now();
   return (
     <section className="asset-section meter-section">
       <div className="asset-section-title meter-section-head">
@@ -681,7 +683,7 @@ function HistoryRow({
                 reading.flag,
                 history.meter,
                 previousPoint(history.confirmed, reading),
-                forecastAt(history.confirmed, reading.recorded_at).average,
+                flagForecast(history.confirmed, reading).average,
                 reading.value,
                 reading.recorded_at,
               )}
@@ -890,7 +892,8 @@ function Readings({
 
 export function MeterPage({ asset, meters, timeZone }: PageProps) {
   const { selected, detail, online } = meters;
-  const now = useMinute();
+  useMinuteTick();
+  const now = Date.now();
   if (!selected) return null;
   const history = detail.saved?.value;
   const meter = history?.meter ?? selected;
