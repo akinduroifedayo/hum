@@ -658,4 +658,47 @@ describe("labour cost sheets (#416)", () => {
     );
     assert.equal(old.status, 404);
   });
+
+  it("lists people whose current access to the site comes from a company role, as the export's gate counts them", async () => {
+    const cora = await h.person("Cora Company", "Manager");
+    tokens.set("Cora", (await h.signIn(cora)).token);
+    const yard = await h.createSite("North Yard", [], undefined, zone);
+    const period = `from=${today()}&to=${today()}`;
+    // A company Manager may export here with no site role...
+    const csv = await request(
+      "Cora",
+      "GET",
+      `/api/sites/${yard.id}/time-sheet?${period}`,
+    );
+    assert.equal(csv.status, 200);
+    // ...so the picker lists them, and the company Admin, with their role.
+    const seen = await call(
+      "Cora",
+      "GET",
+      `/api/sites/${yard.id}/time-sheet/people?${period}`,
+    );
+    assert.equal(seen.status, 200, JSON.stringify(seen.body));
+    assert.deepEqual(seen.body, {
+      people: [
+        {
+          person_id: h.admin,
+          name: "Ada Admin",
+          guest: false,
+          roles: ["Admin"],
+          access_ended: false,
+          entries: 0,
+        },
+        {
+          person_id: cora,
+          name: "Cora Company",
+          guest: false,
+          roles: ["Manager"],
+          access_ended: false,
+          entries: 0,
+        },
+      ],
+      total: 0,
+      any_entries: false,
+    });
+  });
 });
