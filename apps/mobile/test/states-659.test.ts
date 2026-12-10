@@ -100,7 +100,8 @@ describe("phone states at their call sites", () => {
     assert.match(source, /export function SkeletonBars/);
     assert.match(source, /export function LoadFailedNote/);
     assert.match(source, /busy: true/);
-    assert.match(source, /colors\.surfaceSubtle/);
+    // `--bg-skeleton`, not `--bg-tray`: the tray is the ground in dark (#661).
+    assert.match(source, /colors\.skeleton/);
     assert.match(source, /<Snackbar/);
     assert.match(source, /icon="alert"/);
   });

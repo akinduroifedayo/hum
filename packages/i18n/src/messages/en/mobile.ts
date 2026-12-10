@@ -1313,6 +1313,8 @@ export const mobile = {
   "mobile.documents.model.documentCopy.add": "Add technical document",
   "mobile.documents.model.documentCopy.empty": "No technical documents yet",
   "mobile.documents.model.documentCopy.connection": "Connection needed",
+  "mobile.documents.model.documentCopy.loadFailed": "Couldn’t load document",
+  "mobile.documents.model.documentCopy.listFailed": "Couldn’t load documents",
   "mobile.documents.model.documentCopy.onlineOnly": "Online only",
   "mobile.documents.model.documentCopy.retry": "Try again",
   "mobile.documents.model.documentCopy.needsUpdate": "Needs update",
@@ -3603,6 +3605,8 @@ export const mobile = {
   "mobile.work-orders.week-lock.weekCopy.lockWeek": "Lock week…",
   "mobile.work-orders.week-lock.weekCopy.unlockWeek": "Unlock week…",
   "mobile.work-orders.week-lock.weekCopy.changes": "Schedule changes",
+  "mobile.work-orders.week-lock.weekCopy.changesFailed":
+    "Couldn’t load schedule changes",
   "mobile.work-orders.week-lock.weekCopy.needsConnection":
     "Locking and Draft week need a connection",
   "mobile.work-orders.week-lock.weekCopy.compliance": "Schedule compliance",

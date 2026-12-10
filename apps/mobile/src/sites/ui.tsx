@@ -6,8 +6,11 @@ import {
   shadows,
   spacing,
 } from "@hum/tokens";
-import { useState } from "react";
+import { type Ref, useEffect, useRef, useState } from "react";
 import {
+  AccessibilityInfo,
+  findNodeHandle,
+  type HostInstance,
   type LayoutChangeEvent,
   type StyleProp,
   StyleSheet,
@@ -529,18 +532,21 @@ export function BarIcon({
  * A pushed screen's page title in its content (#717): the screen's heading,
  * on both platforms. On an Android pushed screen with a sync pill (Planner
  * week, both Documents flows) the bar holds no title, so this heading names
- * the screen.
+ * the screen. Its screen moves TalkBack's focus here with `useArrivalFocus`.
  */
 export function PageTitle({
   children,
   maxScale,
+  ref,
 }: {
   children: string;
   maxScale?: number;
+  ref?: Ref<HostInstance>;
 }) {
   const { colors } = useShell();
   return (
     <HumText
+      ref={ref}
       type="title-page"
       color={colors.textPrimary}
       maxScale={maxScale}
@@ -549,6 +555,81 @@ export function PageTitle({
       {children}
     </HumText>
   );
+}
+
+/**
+ * TalkBack's focus on a pushed screen's PageTitle, once per route visit
+ * (#754). React Native has no pane-title prop, so the screen moves focus to
+ * its heading when the person arrives and the heading is ready.
+ *
+ * `visit` is the route on top, by identity: a push, a back or a replace
+ * makes a new visit, and nothing else does. `waiting` is read only at the
+ * visit's first commit: false when the heading is already final there (a
+ * constant title, a form, the record in hand, offline with nothing loaded),
+ * true when it waits for its record. `settledFor` is the visit whose load
+ * last settled (with the record, a failure or no connection), as the screen
+ * tagged it when the load started. A waiting visit is ready only on an
+ * outcome tagged with itself, so the last record's error, a load from an
+ * earlier visit of the same record, or anything screen-wide never counts.
+ * An outcome more than 2 s after arrival moves no focus, so it never jumps
+ * late. Kept on the screen, outside any keyed subtree, so a remount can't
+ * reset it.
+ *
+ * Returns the title's ref; `pending`, true while the visit still waits for
+ * its own outcome (the screen shows its fallback heading then, and its state
+ * title once it settled without a record); and `skip()`, which marks the
+ * next visit arrived without moving focus, for a route that changes under
+ * an open alert.
+ */
+export function useArrivalFocus(
+  visit: unknown,
+  waiting: boolean,
+  settledFor: unknown,
+) {
+  const { platform } = useShell();
+  const title = useRef<HostInstance>(null);
+  const seen = useRef({
+    visit: undefined as unknown,
+    since: 0,
+    waiting: false,
+    done: true,
+  });
+  const skipNext = useRef(false);
+  useEffect(() => {
+    let now = seen.current;
+    if (now.visit !== visit) {
+      now = seen.current = {
+        visit,
+        since: Date.now(),
+        waiting,
+        done: skipNext.current || visit === undefined,
+      };
+      skipNext.current = false;
+    }
+    if (now.done) return;
+    if (now.waiting) {
+      if (settledFor !== visit) return;
+      now.waiting = false;
+    }
+    // Never late: nothing moves focus more than 2 s after arrival, however
+    // the visit got ready.
+    if (Date.now() - now.since > 2000) now.done = true;
+    if (now.done || platform !== "android") return;
+    const node = findNodeHandle(title.current);
+    // No heading drawn yet: try again on the next commit.
+    if (!node) return;
+    now.done = true;
+    AccessibilityInfo.setAccessibilityFocus(node);
+  });
+  const now = seen.current;
+  return {
+    title,
+    pending:
+      (now.visit === visit ? now.waiting : waiting) && settledFor !== visit,
+    skip: () => {
+      skipNext.current = true;
+    },
+  };
 }
 
 /**
@@ -769,8 +850,10 @@ export function SheetHeader({
 
 /**
  * A neutral note: full width under the bar, or `inset` as a rounded card in an
- * iOS list, under its large title. `action` is a text button at its end.
- * `stacked` puts the lead on its own line above the body.
+ * iOS list, under its large title. `action` is a text button at its end, or
+ * from the large-text threshold on its own line under the text, lined up with
+ * it, so the words keep the note's width (#734.1). `stacked` puts the lead on
+ * its own line above the body.
  */
 export function Banner({
   icon,
@@ -787,7 +870,8 @@ export function Banner({
   stacked?: boolean;
   action?: { label: string; onPress: () => void };
 }) {
-  const { colors, scheme, platform } = useShell();
+  const { colors, scheme, platform, fontScale } = useShell();
+  const below = action !== undefined && fontScale >= largeTextScale;
   const leadText = `${lead} `;
   const text = stacked ? (
     <View style={styles.fill}>
@@ -812,6 +896,7 @@ export function Banner({
     <View
       style={[
         styles.banner,
+        below && styles.bannerStacked,
         inset ? styles.insetBanner : styles.fullBanner,
         {
           backgroundColor:
@@ -823,7 +908,11 @@ export function Banner({
       <View
         accessible
         accessibilityLiveRegion="polite"
-        style={[styles.row, styles.fill, stacked && styles.top]}
+        style={[
+          styles.row,
+          below ? styles.stretch : styles.fill,
+          stacked && styles.top,
+        ]}
       >
         <Icon
           name={icon}
@@ -842,6 +931,7 @@ export function Banner({
           onPress={action.onPress}
           style={[
             styles.bannerAction,
+            below && styles.bannerActionBelow,
             { minHeight: touchTarget[platform].size },
           ]}
         >
@@ -1039,4 +1129,12 @@ const styles = StyleSheet.create({
   },
   snackbarTold: { paddingVertical: spacing.md, paddingRight: spacing.lg },
   bannerAction: { justifyContent: "center", paddingHorizontal: spacing.unit },
+  bannerStacked: { flexDirection: "column", alignItems: "stretch", gap: 0 },
+  // Under the text, its words starting where the message does: past the
+  // 18pt icon and the row's gap, less the button's own padding.
+  bannerActionBelow: {
+    alignSelf: "flex-start",
+    marginLeft: 18 + spacing.md - spacing.unit,
+  },
+  stretch: { alignSelf: "stretch" },
 });

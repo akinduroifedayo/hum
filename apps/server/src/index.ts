@@ -96,7 +96,7 @@ try {
   process.exit(1);
 }
 
-// `HUM_DEV_FAKE_AI=1 pnpm dev` reads nameplates and drafts close-outs with
+// `HUM_DEV_FAKE_AI=1 pnpm dev` reads nameplates, drafts close-outs and weeks with
 // an in-process fake. It loads only from source: a build (dist/) never has it.
 const devAi =
   process.env.HUM_DEV_FAKE_AI === "1" &&
@@ -115,7 +115,7 @@ const devAi =
     : null;
 if (devAi)
   console.log(
-    "AI: nameplates and close-out drafts answered by the development fake",
+    "AI: nameplates, close-out drafts and draft weeks answered by the development fake",
   );
 
 const checkDatabase = databaseUrl
@@ -233,7 +233,10 @@ const services = databaseUrl
       timeSheetExports: createTimeSheetExports({ pool }),
       weekDrafts: createWeekDrafts({
         pool,
-        gateway: createAiGateway({ pool, config: aiConfig }),
+        gateway: createAiGateway({
+          pool,
+          ...(devAi ?? { config: aiConfig }),
+        }),
       }),
       nameplate: createNameplateService({
         pool,

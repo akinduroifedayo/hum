@@ -12,6 +12,13 @@ const server = process.env.HUM_URL ?? "http://localhost:4000";
 const databaseUrl =
   process.env.DATABASE_URL ?? "postgres://hum@127.0.0.1:54329/hum_dev";
 const password = "sample dev password 155";
+// `--empty-company`: a first run and nothing else, with its Audit trail left
+// empty, for the empty Audit trail and Flags states. Needs a new database.
+// `--add-checklist`: also gives the PZ-1 guards order its checklist, after
+// a phone has synced it without one, for the not-yet-synced checklist states.
+const flags = new Set(process.argv.slice(2));
+const emptyCompany = flags.has("--empty-company");
+const addChecklist = flags.has("--add-checklist");
 
 const people = [
   ["Priya Nair", "priya.nair@example.test", ["Planner"]],
@@ -42,6 +49,13 @@ const subTypes = [
 ];
 
 const setup = await fetch(`${server}/api/setup`).then((r) => r.json());
+if (emptyCompany && setup.state !== "new")
+  throw new Error(
+    "--empty-company needs a new database, and this one has had its first run",
+  );
+// This run's own device id: the first run stores it on the Admin's session, so
+// it ties the database to this run's POST.
+const deviceId = randomUUID();
 if (setup.state === "new") {
   const res = await fetch(`${server}/api/setup`, {
     method: "POST",
@@ -60,7 +74,7 @@ if (setup.state === "new") {
         currency: "USD",
       },
       client: "phone",
-      device_id: randomUUID(),
+      device_id: deviceId,
     }),
   });
   if (!res.ok) throw new Error(`first run failed: ${await res.text()}`);
@@ -68,6 +82,77 @@ if (setup.state === "new") {
 }
 
 const pool = new pg.Pool({ connectionString: databaseUrl });
+if (emptyCompany) {
+  // The first run writes the company, site, Admin and starter asset types to
+  // the add-only audit_entry. This throwaway database drops them, so the
+  // trail starts with nothing, company-wide entries included.
+  // HUM_URL and DATABASE_URL are set apart, so neither the API saying "new" nor
+  // a database that looks like a first run proves DATABASE_URL is the database
+  // this run's POST wrote to. Only this run's device id does: the first run
+  // stores it on the Admin's session. Before anything is deleted, DATABASE_URL
+  // must hold exactly one session with it, and that company must hold the
+  // first run and nothing else: only its Admin, no work.
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    // ALTER TABLE locks audit_entry; take it first so no entry lands between
+    // the check and the delete.
+    await client.query(
+      "ALTER TABLE audit_entry DISABLE TRIGGER hum_add_only_no_change",
+    );
+    const { rows } = await client.query(
+      `WITH mine AS (
+         SELECT organisation_id FROM auth_session WHERE device_id = $1
+       )
+       SELECT (SELECT count(*) FROM mine)::int AS sessions,
+              (SELECT organisation_id FROM mine LIMIT 1) AS company,
+              (SELECT count(*) FROM organisation)::int AS companies,
+              (SELECT count(*) FROM organisation
+                WHERE id IN (SELECT organisation_id FROM mine)
+                  AND name = 'Northfield Foods')::int AS named,
+              (SELECT count(*) FROM person)::int AS people,
+              (SELECT count(*) FROM login WHERE email = 'ada.admin@example.test')::int AS admins,
+              (SELECT count(*) FROM work_order)::int AS orders,
+              (SELECT count(*) FROM audit_entry
+                WHERE organisation_id IS DISTINCT FROM
+                  (SELECT organisation_id FROM mine LIMIT 1))::int AS foreign_entries`,
+      [deviceId],
+    );
+    const db = rows[0];
+    if (
+      db.sessions !== 1 ||
+      !db.company ||
+      db.named !== 1 ||
+      db.companies !== 1 ||
+      db.people !== 1 ||
+      db.admins !== 1 ||
+      db.orders !== 0 ||
+      db.foreign_entries !== 0
+    )
+      throw new Error(
+        `--empty-company: DATABASE_URL isn't the database that just had its first run (${JSON.stringify(db)}); nothing was deleted`,
+      );
+    const gone = await client.query(
+      "DELETE FROM audit_entry WHERE organisation_id = $1",
+      [db.company],
+    );
+    await client.query(
+      "ALTER TABLE audit_entry ENABLE TRIGGER hum_add_only_no_change",
+    );
+    await client.query("COMMIT");
+    console.log(
+      `Empty Audit trail: removed ${gone.rowCount} first-run entries.`,
+    );
+    console.log(`Sign in as ada.admin@example.test, password "${password}".`);
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+    await pool.end();
+  }
+  process.exit(0);
+}
 try {
   const found = await pool.query(
     `SELECT p.id AS admin, p.organisation_id, s.id AS site
@@ -141,7 +226,7 @@ try {
     };
     const motor = await asset("Drive Motor M-304", line, null);
     await asset("Cooling Fan F-304", line, motor);
-    await asset("Palletizer PZ-1", line, null);
+    const palletizer = await asset("Palletizer PZ-1", line, null);
     await asset("Dock Leveller DL-1", dock, null);
 
     for (const [workType, name] of subTypes) {
@@ -212,18 +297,16 @@ try {
     const crewA = await crew("Crew A", dayShift, [dana, marco]);
     await crew("Crew B", nightShift, [ahmed]);
 
-    const work = async (title, plan) => {
-      if (
-        await exists(
-          "SELECT 1 FROM work_order WHERE site_id = $1 AND title = $2",
-          [site, title],
-        )
-      )
-        return;
+    const work = async (title, plan, assetId = motor) => {
+      const found = await tx.client.query(
+        "SELECT id FROM work_order WHERE site_id = $1 AND title = $2",
+        [site, title],
+      );
+      if (found.rowCount > 0) return found.rows[0].id;
       const now = new Date();
       const made = await createRecord(tx, "work_order", {
         site_id: site,
-        asset_id: motor,
+        asset_id: assetId,
         location_id: line,
         title,
         work_type: "corrective",
@@ -240,6 +323,7 @@ try {
       if (plan.scheduled_day)
         await updateRecord(tx, "work_order", made.id, { status: "scheduled" });
       console.log(`${plan.scheduled_day ? "Scheduled" : "Planned"} ${title}`);
+      return made.id;
     };
     await work("Replace bearing on M-304", {
       lead_id: dana,
@@ -249,8 +333,53 @@ try {
       scheduled_shift_id: dayShift,
     });
     await work("Check cooling fan F-304 vibration", { lead_id: marco });
+
+    // Dana's order with no checklist until `--add-checklist`: sync a phone,
+    // add the checklist, then have the phone's next pull refused or failed.
+    const guards = await work(
+      "Inspect palletizer PZ-1 guards",
+      { lead_id: dana },
+      palletizer,
+    );
+    if (
+      addChecklist &&
+      !(await exists("SELECT 1 FROM checklist_step WHERE work_order_id = $1", [
+        guards,
+      ]))
+    ) {
+      const steps = [
+        { kind: "pass_fail", title: "Guard panels fitted and undamaged" },
+        { kind: "pass_fail", title: "Light curtain stops the infeed" },
+        {
+          kind: "reading",
+          title: "Interlock stop time",
+          reading_min: 0,
+          reading_max: 0.5,
+          reading_unit: "s",
+        },
+      ];
+      for (const [i, step] of steps.entries())
+        await createRecord(tx, "checklist_step", {
+          site_id: site,
+          work_order_id: guards,
+          position: i + 1,
+          required: true,
+          ...step,
+        });
+      console.log("Added the checklist to Inspect palletizer PZ-1 guards");
+    }
   });
   console.log(`Sample people sign in with the password "${password}".`);
 } finally {
   await pool.end();
+}
+
+// HUM_FIXTURE=batch or empty-audit: the Batch 10b device check seeds
+// (scripts/dev-fixture-batch.mjs) straight after the base fixture.
+const extra = process.env.HUM_FIXTURE;
+if (extra !== undefined) {
+  const step = { batch: "seed", "empty-audit": "empty-audit" }[extra];
+  if (!step) throw new Error(`HUM_FIXTURE=${extra}: use batch or empty-audit`);
+  const { runStep } = await import("./dev-fixture-batch.mjs");
+  await runStep(step);
 }

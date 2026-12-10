@@ -507,7 +507,7 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
                                  'work_order_other_cost')
             OR (e.site_id = ${site}::uuid AND e.table_name = 'request' AND e.action = 'update'
                 AND e.before_value ->> 'state' IS DISTINCT FROM e.after_value ->> 'state')
-            -- An AI draft shows only when a person dismisses it (#165): its
+            -- An AI draft shows only when a person dismisses it (issue 165): its
             -- confirm is the ledger's entries, and Hum's drafting isn't a decision.
             OR (e.site_id = ${site}::uuid AND e.table_name = 'closeout_draft' AND e.action = 'update'
                 AND e.after_value ->> 'state' = 'dismissed'

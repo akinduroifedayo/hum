@@ -74,7 +74,7 @@ const masterData = {
 const holdMove = {
   kind: "anyOf",
   actions: ["planWorkOrders", "startAndCompleteWork"],
-  why: "from Approved or Planned the planner's row, from Scheduled or In progress the Start/Complete row with WO rule 8 (#158)",
+  why: "from Approved or Planned the planner's row, from Scheduled or In progress the Start/Complete row with WO rule 8 (issue 158)",
 } as const;
 
 const buildChecklists = { kind: "action", action: "buildChecklists" } as const;
@@ -164,7 +164,7 @@ export const ROUTE_RULES = {
   "POST /api/sites/:siteId/guests": inviteGuest,
   "GET /api/guest/work-orders": {
     kind: "identity",
-    why: "a guest's own assigned work orders at their one site (#176)",
+    why: "a guest's own assigned work orders at their one site (issue 176)",
   },
   "GET /api/links/:token": link,
   "POST /api/links/:token": link,
@@ -232,7 +232,7 @@ export const ROUTE_RULES = {
   "POST /api/sites/:siteId/work-orders": {
     kind: "anyOf",
     actions: ["planWorkOrders", "startAndCompleteWork"],
-    why: "a Planner raises any; someone on the work raises a follow-up from a checklist step (WO rule 22, #171, `workOrderCreateAction`)",
+    why: "a Planner raises any; someone on the work raises a follow-up from a checklist step (WO rule 22, issue 171, `workOrderCreateAction`)",
   },
   // Any reader asks; only a Planner at a site with week drafts on hears yes (#175).
   "GET /api/sites/:siteId/weeks/:weekStart/draft": read,
@@ -251,14 +251,14 @@ export const ROUTE_RULES = {
   "POST /api/asset-downtime/:id/command": {
     kind: "anyOf",
     actions: ["recordAssetDowntime", "correctAssetDowntime"],
-    why: "an assigned Technician records the restart, and a Supervisor corrects the times with a reason (WO rule 14, #170)",
+    why: "an assigned Technician records the restart, and a Supervisor corrects the times with a reason (WO rule 14, issue 170)",
   },
   "GET /api/work-orders/:id": readAssigned,
   "GET /api/work-orders/:id/close-out-settings": readAssigned,
   "PATCH /api/work-orders/:id": {
     kind: "anyOf",
     actions: ["editWorkOrders", "planWorkOrders"],
-    why: "its fields need editWorkOrders; its lead, others, crew, day and shift need planWorkOrders (#157)",
+    why: "its fields need editWorkOrders; its lead, others, crew, day and shift need planWorkOrders (issue 157)",
   },
   "POST /api/work-orders/:id/plan": {
     kind: "action",
@@ -362,7 +362,7 @@ export const ROUTE_RULES = {
     kind: "action",
     action: "seeLabourCost",
   },
-  "GET /api/sites/:siteId/time-sheet/count": {
+  "GET /api/sites/:siteId/time-sheet/people": {
     kind: "action",
     action: "seeLabourCost",
   },
@@ -408,7 +408,7 @@ export const ROUTE_RULES = {
   "POST /api/work-orders/:id/readiness/:check/mark": {
     kind: "anyOf",
     actions: MARK_READINESS_ACTIONS,
-    why: "#159: the check's own row decides (Parts kitted, Machine available or Tools or contractor booked, Permit or lockout)",
+    why: "issue 159: the check's own row decides (Parts kitted, Machine available or Tools or contractor booked, Permit or lockout)",
   },
   "GET /api/sites/:siteId/priority-setting": {
     kind: "action",
@@ -460,7 +460,7 @@ export const ROUTE_RULES = {
     actions: ATTACH_MEDIA_ACTIONS,
     guest: "assignedWorkOrder",
     requestOwner: true,
-    why: "only the author of a file on permitted work or their own request (#160, #176, #304)",
+    why: "only the author of a file on permitted work or their own request (issues 160, 176, 304)",
   },
   "GET /api/media/:id/content": { ...readAssigned, requestOwner: true },
   "GET /api/media/:id/peaks": { ...readAssigned, requestOwner: true },
@@ -508,7 +508,7 @@ export const ROUTE_RULES = {
   },
   "GET /api/public/requests/:token/refusals": {
     kind: "identity",
-    why: "the signed-in sender's own refused changes on their own request (#304); the link alone shows none",
+    why: "the signed-in sender's own refused changes on their own request (issue 304); the link alone shows none",
   },
   "GET /api/requester/labels/:token": {
     kind: "identity",
@@ -517,7 +517,7 @@ export const ROUTE_RULES = {
   "POST /api/requester/requests": {
     kind: "roles",
     roles: ["Requester"],
-    why: "only a current Requester at the label's sign-in site can send from the app (#287)",
+    why: "only a current Requester at the label's sign-in site can send from the app (issue 287)",
   },
   "POST /api/sync/pull": {
     kind: "identity",

@@ -24,6 +24,11 @@ export const documentCopy = {
   add: t("mobile.documents.model.documentCopy.add"),
   empty: t("mobile.documents.model.documentCopy.empty"),
   connection: t("mobile.documents.model.documentCopy.connection"),
+  /** A document visit's heading when its load failed, or nothing loaded
+   * offline (#754, DESIGN.md Error and #722). */
+  loadFailed: t("mobile.documents.model.documentCopy.loadFailed"),
+  /** A list visit's heading when nothing loaded: offline or failed (#754). */
+  listFailed: t("mobile.documents.model.documentCopy.listFailed"),
   onlineOnly: t("mobile.documents.model.documentCopy.onlineOnly"),
   retry: t("mobile.documents.model.documentCopy.retry"),
   needsUpdate: t("mobile.documents.model.documentCopy.needsUpdate"),

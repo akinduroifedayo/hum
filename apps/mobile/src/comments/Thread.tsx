@@ -390,7 +390,10 @@ export function PhoneCommentRow({
                   ) : (
                     <View
                       key={photo.id}
-                      style={[styles.photo, { backgroundColor: colors.canvas }]}
+                      style={[
+                        styles.photo,
+                        { backgroundColor: colors.skeleton },
+                      ]}
                     />
                   );
                 })}

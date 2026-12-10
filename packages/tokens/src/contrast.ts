@@ -75,6 +75,15 @@ export function contrastRatio(
   return (Math.max(fg, b) + 0.05) / (Math.min(fg, b) + 0.05);
 }
 
-/** Minimum ratios: AAA and AA for normal text, AA-UI for non-text UI (WCAG 1.4.11). */
-export const contrastThreshold = { AAA: 7, AA: 4.5, "AA-UI": 3 } as const;
+/**
+ * Minimum ratios: AAA and AA for normal text, AA-UI for non-text UI (WCAG
+ * 1.4.11). `skeleton` is the floor for decorative loading bars against the
+ * ground or sheet they sit on (design ruling on #661): seen, never read.
+ */
+export const contrastThreshold = {
+  AAA: 7,
+  AA: 4.5,
+  "AA-UI": 3,
+  skeleton: 1.1,
+} as const;
 export type ContrastLevel = keyof typeof contrastThreshold;

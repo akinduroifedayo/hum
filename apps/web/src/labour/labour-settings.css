@@ -237,3 +237,302 @@
     grid-column: 1 / -1;
   }
 }
+
+/* Export time sheets: the People picker (#416; DESIGN.md › Export time
+   sheets: People picker). The menu reuses the Audit trail Source filter's
+   chrome (.audit-menu); it hangs from the field, so the dialog lets it out. */
+.tsp-dialog:not(.is-sheet),
+.tsp-dialog:not(.is-sheet) .tsp-body {
+  overflow: visible;
+}
+.tsp-field-wrap {
+  position: relative;
+}
+.tsp-field {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  width: 100%;
+  text-align: start;
+  cursor: pointer;
+}
+.tsp-field > .shell-icon {
+  flex: none;
+  margin-inline-start: auto;
+  color: var(--text-secondary);
+}
+.tsp-field-text {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.tsp-ruler {
+  position: absolute;
+  inset-inline-start: 0;
+  visibility: hidden;
+  white-space: nowrap;
+}
+.is-quiet,
+.tsp-quiet {
+  color: var(--text-secondary);
+}
+.tsp-menu {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-width: 280px;
+  max-height: none;
+  overflow: visible;
+  transform-origin: top left;
+  animation: tsp-menu-in 150ms var(--ease-out);
+}
+.tsp-menu.is-closing {
+  animation: tsp-menu-out 100ms var(--ease-out) forwards;
+}
+@keyframes tsp-menu-in {
+  from {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+}
+@keyframes tsp-menu-out {
+  to {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+}
+@keyframes tsp-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes tsp-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+.tsp-search {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  padding-inline-start: var(--space-sm);
+  color: var(--text-secondary);
+}
+.tsp-search .hum-input {
+  flex: 1;
+  min-width: 0;
+}
+.tsp-scroll {
+  max-height: 320px;
+  margin-top: var(--space-unit);
+  overflow-y: auto;
+}
+.tsp-rows {
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.tsp-row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-sm);
+  min-height: 32px;
+  box-sizing: border-box;
+  padding: 6px var(--space-sm);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+.tsp-row:hover {
+  background: var(--bg-tray);
+}
+/* A checked row: an ink border and check, never Marigold or Porcelain
+   (Rollout kit picker rule, #296). */
+.tsp-row:has(input:checked) {
+  box-shadow: inset 0 0 0 1px var(--text-primary);
+}
+/* Outranks `.labour-field :is(input, select)`, which would stretch the box
+   to the row's width and squeeze the name to nothing. */
+.tsp-row input[type="checkbox"] {
+  flex: none;
+  width: auto;
+  margin: 2px 0 0;
+  accent-color: var(--text-primary);
+}
+.tsp-row-text {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--space-sm);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.tsp-row-role {
+  color: var(--text-secondary);
+}
+.tsp-count {
+  flex-shrink: 0;
+  min-width: 48px;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+.tsp-state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+  margin: 0;
+  padding: var(--space-sm);
+  color: var(--text-secondary);
+}
+.tsp-state .shell-icon {
+  flex: none;
+}
+.tsp-no-match {
+  display: grid;
+  justify-items: start;
+  color: var(--text-primary);
+}
+.tsp-no-match p {
+  margin: 0;
+}
+.tsp-loading {
+  position: relative;
+}
+.tsp-scroll .state-skeleton {
+  display: grid;
+  gap: 20px;
+  padding: 10px var(--space-sm);
+}
+.tsp-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+  margin-top: var(--space-unit);
+  padding: var(--space-sm) var(--space-sm) 2px;
+  border-top: 1px solid var(--border-hairline);
+}
+.tsp-picked {
+  margin-inline-end: auto;
+  color: var(--text-secondary);
+}
+.tsp-message {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.tsp-message .shell-icon {
+  flex: none;
+}
+.tsp-foot-actions {
+  flex-wrap: wrap;
+}
+.tsp-foot-actions .tsp-message {
+  flex-basis: 100%;
+  justify-content: flex-end;
+  font-size: 12px;
+}
+
+/* Narrow web (below 768px) and 200% text: a full-screen sheet with a pinned
+   footer, and a People view pushed inside it. */
+.tsp-dialog.is-sheet {
+  width: 100vw;
+  max-width: 100vw;
+  height: 100dvh;
+  max-height: 100dvh;
+  margin: 0;
+  border-radius: 0;
+}
+.tsp-dialog.is-sheet form {
+  height: 100%;
+}
+.tsp-dialog.is-sheet .at-dialog-body {
+  flex: 1;
+  padding-inline: var(--space-lg);
+}
+.tsp-dialog.is-sheet :is(.at-dialog-head, .at-dialog-foot) {
+  padding-inline: var(--space-lg);
+  border-radius: 0;
+}
+.tsp-dialog.is-sheet .at-dialog-foot {
+  padding-bottom: max(14px, env(safe-area-inset-bottom));
+}
+.tsp-dialog .at-dialog-foot .hum-btn {
+  white-space: normal;
+}
+.tsp-view {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-sheet);
+  animation: tsp-push var(--duration-drawer-float) var(--ease-out);
+}
+@keyframes tsp-push {
+  from {
+    transform: translateX(100%);
+  }
+}
+.tsp-view-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  padding: var(--space-md) var(--space-lg);
+  border-bottom: 1px solid var(--border-hairline);
+}
+.tsp-view-head h2 {
+  margin: 0;
+}
+.tsp-back .shell-icon {
+  transform: rotate(180deg);
+}
+.tsp-view .tsp-search {
+  padding: var(--space-md) var(--space-lg) 0;
+}
+.tsp-view .tsp-state {
+  padding-inline: var(--space-lg);
+}
+.tsp-view .tsp-scroll {
+  flex: 1;
+  max-height: none;
+  padding-inline: var(--space-md);
+}
+.tsp-dialog .tsp-view .tsp-row {
+  min-height: 44px;
+  padding-block: var(--space-md);
+}
+.tsp-view .tsp-foot {
+  padding: var(--space-md) var(--space-lg)
+    max(var(--space-md), env(safe-area-inset-bottom));
+  background: var(--bg-elevated);
+}
+.tsp-view .tsp-done {
+  height: var(--height-btn-primary);
+}
+
+@media (max-width: 767px) {
+  .tsp-dialog .at-dialog-foot .hum-btn,
+  .tsp-view .tsp-foot .hum-btn {
+    flex: 1 1 auto;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tsp-menu {
+    animation-name: tsp-fade-in;
+  }
+  .tsp-menu.is-closing {
+    animation-name: tsp-fade-out;
+  }
+  .tsp-view {
+    animation: tsp-fade-in var(--duration-fade) linear;
+  }
+}

@@ -40,6 +40,26 @@ export interface SiteLabour {
   may_edit: boolean;
 }
 
+/** One person in the export's People picker (#416). Counts only, never money. */
+export interface PeriodPerson {
+  person_id: string;
+  name: string;
+  guest: boolean;
+  roles: Role[];
+  access_ended: boolean;
+  /** The CSV's rows for this person in the period. */
+  entries: number;
+  /** Sent to an Admin only. */
+  email?: string;
+}
+
+/** The People picker's Period answer: one request feeds the whole dialog. */
+export interface PeriodAnswer {
+  people: PeriodPerson[];
+  total: number;
+  any_entries: boolean;
+}
+
 export interface TimeSheetScope {
   from: string;
   to: string;
@@ -171,15 +191,50 @@ function timeSheetQuery({ from, to, person }: TimeSheetScope) {
   return query;
 }
 
-function readCount(value: unknown): number {
+function count(value: unknown): value is number {
+  return typeof value === "number" && Number.isInteger(value) && value >= 0;
+}
+
+function readPeriodPerson(value: unknown): PeriodPerson {
   if (
     !object(value) ||
-    typeof value.entries !== "number" ||
-    !Number.isInteger(value.entries) ||
-    value.entries < 0
+    typeof value.person_id !== "string" ||
+    typeof value.name !== "string" ||
+    typeof value.guest !== "boolean" ||
+    typeof value.access_ended !== "boolean" ||
+    !Array.isArray(value.roles) ||
+    !count(value.entries) ||
+    (value.email !== undefined &&
+      value.email !== null &&
+      typeof value.email !== "string")
   )
     throw new Error();
-  return value.entries;
+  return {
+    person_id: value.person_id,
+    name: value.name,
+    guest: value.guest,
+    roles: value.roles.filter(
+      (role): role is Role => typeof role === "string" && isRole(role),
+    ),
+    access_ended: value.access_ended,
+    entries: value.entries,
+    ...(typeof value.email === "string" ? { email: value.email } : {}),
+  };
+}
+
+function readPeriodAnswer(value: unknown): PeriodAnswer {
+  if (
+    !object(value) ||
+    !Array.isArray(value.people) ||
+    !count(value.total) ||
+    typeof value.any_entries !== "boolean"
+  )
+    throw new Error();
+  return {
+    people: value.people.map(readPeriodPerson),
+    total: value.total,
+    any_entries: value.any_entries,
+  };
 }
 
 export function createLabourApi(fetchImpl: Fetch = humFetch) {
@@ -225,12 +280,17 @@ export function createLabourApi(fetchImpl: Fetch = humFetch) {
         readOther,
       );
     },
-    /** How many entries the time sheet for this scope holds (rule 9). */
-    timeSheetCount(site: string, scope: TimeSheetScope, signal: AbortSignal) {
+    /** The export's People picker for a period, keyed by the period alone (#416). */
+    timeSheetPeople(
+      site: string,
+      period: { from: string; to: string },
+      signal: AbortSignal,
+    ) {
+      const query = new URLSearchParams({ from: period.from, to: period.to });
       return call(
-        `/api/sites/${encodeURIComponent(site)}/time-sheet/count?${timeSheetQuery(scope)}`,
+        `/api/sites/${encodeURIComponent(site)}/time-sheet/people?${query}`,
         { method: "GET", signal },
-        readCount,
+        readPeriodAnswer,
       );
     },
     async timeSheet(

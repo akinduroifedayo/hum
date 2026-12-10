@@ -123,6 +123,7 @@ export const weekCopy = {
   lockWeek: t("mobile.work-orders.week-lock.weekCopy.lockWeek"),
   unlockWeek: t("mobile.work-orders.week-lock.weekCopy.unlockWeek"),
   changes: t("mobile.work-orders.week-lock.weekCopy.changes"),
+  changesFailed: t("mobile.work-orders.week-lock.weekCopy.changesFailed"),
   needsConnection: t("mobile.work-orders.week-lock.weekCopy.needsConnection"),
   compliance: t("mobile.work-orders.week-lock.weekCopy.compliance"),
   breakIn: t("mobile.work-orders.week-lock.weekCopy.breakIn"),

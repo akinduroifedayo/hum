@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import { roles } from "@hum/session";
 import {
@@ -16,6 +17,7 @@ import {
   railSlot,
   roleFromSearch,
   type SyncState,
+  sheetFor,
   syncPill,
 } from "../src/shell-model.ts";
 import { assertNoBannedTerms, designMd } from "./glossary.ts";
@@ -169,6 +171,25 @@ describe("navigation", () => {
     assert.equal(navFor(768), "sidebar");
     assert.equal(navFor(767), "bar");
     assert.equal(navFor(390), "bar");
+  });
+
+  it("opens the time sheet export as the full-screen sheet below 768px and at 200% text, whatever the width", () => {
+    assert.equal(sheetFor(1440, 16), false);
+    assert.equal(sheetFor(768, 16), false);
+    assert.equal(sheetFor(767, 16), true);
+    // 200% text-only zoom: the viewport stays wide, the text doubles.
+    assert.equal(sheetFor(1440, 32), true);
+    assert.equal(sheetFor(768, 40), true);
+    assert.equal(sheetFor(1440, 24), false);
+    // The labour page reads it, not the width alone.
+    const shell = readFileSync(
+      new URL("../src/shell/Shell.tsx", import.meta.url),
+      "utf8",
+    );
+    const labour = /<LabourSettingsPage[\s\S]*?\/>/.exec(shell)?.[0] ?? "";
+    assert.ok(labour, "the labour page");
+    assert.doesNotMatch(labour, /narrow=\{nav === "bar"\}/);
+    assert.match(labour, /narrow=\{sheet\}/);
   });
 
   it("puts Work orders, PMs and Assets on the bar and the rest in More, in the sidebar's order", () => {

@@ -33,6 +33,82 @@
   background: var(--bg-tray);
 }
 
+/* Long wait (over 2s): fades in 200ms over the still skeleton, then one
+   Plate machine at a time, crossfading 200ms every 1.2s, under the still
+   Hum tag. Reduce Motion: one machine, still. */
+.state-long-wait {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  place-items: center;
+  gap: 8px;
+  pointer-events: none;
+  animation: state-long-wait-in 200ms var(--ease-out) both;
+}
+.state-long-wait .hum-mark {
+  grid-area: 1 / 1;
+  color: var(--brand-violet);
+}
+.state-machine {
+  grid-area: 2 / 1;
+  opacity: 0;
+  animation: state-machine 4800ms infinite both;
+}
+.state-machine:nth-child(2) {
+  animation-delay: 1200ms;
+}
+.state-machine:nth-child(3) {
+  animation-delay: 2400ms;
+}
+.state-machine:nth-child(4) {
+  animation-delay: 3600ms;
+}
+.state-machine img {
+  display: block;
+}
+.state-machine .is-dark,
+[data-theme="dark"] .state-machine .is-light {
+  display: none;
+}
+[data-theme="dark"] .state-machine .is-dark {
+  display: block;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .state-machine .is-light {
+    display: none;
+  }
+  :root:not([data-theme="light"]) .state-machine .is-dark {
+    display: block;
+  }
+}
+@keyframes state-long-wait-in {
+  from {
+    opacity: 0;
+  }
+}
+/* Each machine holds for its 1.2s quarter of the cycle, fading 200ms each way. */
+@keyframes state-machine {
+  0%,
+  29.2%,
+  100% {
+    opacity: 0;
+  }
+  4.2%,
+  25% {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .state-machine {
+    animation: none;
+  }
+  /* The first machine, not the first child: the tag comes before it. */
+  .state-machine:not(.state-machine ~ .state-machine) {
+    opacity: 1;
+  }
+}
+
 /* Empty: the Plate scene shows in light only; dark is text only. */
 .state-empty {
   margin-inline: auto;
