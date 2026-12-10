@@ -10,6 +10,7 @@ import { costCopy as words } from "../cost-copy.ts";
 import {
   activeKind,
   costReadout,
+  costWaitsOnDetail,
   heldRefreshKey,
   ledgerLines,
   ledgerView,
@@ -54,8 +55,9 @@ export function CostSection({
     | undefined;
   onReceiptSaved: () => void;
   /** The work order's own read failed, so no refresh key comes until it is
-   * read again. `tried` names that failure; `retry` reads the detail. */
-  detailFailed: { tried: string; retry: () => void } | null;
+   * read again. `attempt` is that failure (a new object each time); `retry`
+   * reads the detail. */
+  detailFailed: { attempt: object; retry: () => void } | null;
 }) {
   const headingId = useId();
   const [state, setState] = useState<
@@ -72,7 +74,7 @@ export function CostSection({
   const [operation, setOperation] = useState<OtherCostOperation | null>(null);
   const refresh = () => setTries((n) => n + 1);
   const [selected, setSelected] = useState<CostKindId | null>(null);
-  const [asked, setAsked] = useState<string | null>(null);
+  const [asked, setAsked] = useState<object | null>(null);
   const [key, setKey] = useState(refreshKey);
   const nextKey = heldRefreshKey(key, refreshKey);
   if (nextKey !== key) setKey(nextKey);
@@ -104,11 +106,12 @@ export function CostSection({
   // has failed and Cost hasn't asked for it again. Fail to the note, which
   // reads again on reconnect or Try again, not skeleton bars that never
   // fill (#767).
-  const detailStuck =
-    key === null &&
-    detailFailed !== null &&
-    online &&
-    asked !== detailFailed.tried;
+  const detailStuck = !costWaitsOnDetail({
+    key,
+    attempt: detailFailed?.attempt ?? null,
+    online,
+    asked,
+  });
   if (state.kind === "loading" && (!online || detailStuck))
     setState({ kind: "failed", previous: null });
   const view = state.kind === "loaded" ? state.view : null;
@@ -172,7 +175,7 @@ export function CostSection({
           offline={!online}
           onRetry={() => {
             if (key === null && detailFailed) {
-              setAsked(detailFailed.tried);
+              setAsked(detailFailed.attempt);
               detailFailed.retry();
             } else refresh();
             setState({ kind: "loading" });

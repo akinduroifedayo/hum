@@ -1496,7 +1496,7 @@ export function WorkOrdersPage({
                   detailFailed={
                     state?.kind === "failed"
                       ? {
-                          tried: state.tried,
+                          attempt: state,
                           retry: () => loadDetail(order.id),
                         }
                       : null
