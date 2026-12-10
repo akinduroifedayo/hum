@@ -283,6 +283,7 @@
   align-content: start;
   justify-items: start;
   gap: var(--space-xl);
+  box-sizing: border-box;
   width: 100%;
   max-width: 560px;
   padding: var(--space-2xl);

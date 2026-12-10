@@ -30,6 +30,7 @@ import type {
   NotificationsApi,
   NotificationView,
 } from "../notifications-api.ts";
+import { SKELETON_DELAY_MS } from "../notifications-model.ts";
 import { requestViewCopy as words } from "../request-view-copy.ts";
 import {
   carryOver,
@@ -298,14 +299,7 @@ function Sheet({
                   {words.notifications}
                 </button>
               </li>
-              <li aria-current="page">
-                {crumb ?? (
-                  <span
-                    className="hum-skeleton rv-skel-crumb"
-                    aria-hidden="true"
-                  />
-                )}
-              </li>
+              <li aria-current="page">{crumb ?? <CrumbSkeleton />}</li>
             </ol>
           </nav>
           <div className="rv-head-end">
@@ -327,20 +321,47 @@ function Sheet({
   );
 }
 
+/**
+ * S1 takes #147's skeleton timing: no bars before SKELETON_DELAY_MS. The
+ * frame, the back link and the hidden `Loading request` h1 are there at once.
+ */
+function useSkeletonDue(): boolean {
+  const [due, setDue] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setDue(true), SKELETON_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, []);
+  return due;
+}
+
+function CrumbSkeleton() {
+  const due = useSkeletonDue();
+  return due ? (
+    <span className="hum-skeleton rv-skel-crumb" aria-hidden="true" />
+  ) : null;
+}
+
 /** S1: static bars for the head, title, meta and a photo tile; no picture placeholder. */
 function SheetSkeleton() {
+  const due = useSkeletonDue();
   return (
     <div className="wo-page" role="status" aria-busy="true">
       <h1 className="sr-only">{words.loading}</h1>
-      <span className="hum-skeleton wo-skel-meta" aria-hidden="true" />
-      <span className="hum-skeleton wo-skel-title" aria-hidden="true" />
-      <span className="hum-skeleton wo-skel-meta" aria-hidden="true" />
-      <span className="hum-skeleton rv-skel-photo" aria-hidden="true" />
+      {due ? (
+        <>
+          <span className="hum-skeleton wo-skel-meta" aria-hidden="true" />
+          <span className="hum-skeleton wo-skel-title" aria-hidden="true" />
+          <span className="hum-skeleton wo-skel-meta" aria-hidden="true" />
+          <span className="hum-skeleton rv-skel-photo" aria-hidden="true" />
+        </>
+      ) : null}
     </div>
   );
 }
 
 function RailSkeleton() {
+  const due = useSkeletonDue();
+  if (!due) return null;
   return (
     <div className="rv-rail-skeleton" aria-hidden="true">
       <span className="hum-skeleton wo-skel-meta" />

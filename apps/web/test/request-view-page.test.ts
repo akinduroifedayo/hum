@@ -111,6 +111,34 @@ describe("states", () => {
     assert.match(skeleton, /<h1 className="sr-only">\{words\.loading\}<\/h1>/);
   });
 
+  it("S1 takes #147's timing: no skeleton bar before 300ms, the h1 and back link at once", () => {
+    const due = fn(page, "function useSkeletonDue(");
+    assert.match(due, /useState\(false\)/);
+    assert.match(
+      due,
+      /setTimeout\(\(\) => setDue\(true\), SKELETON_DELAY_MS\)/,
+    );
+    assert.match(due, /clearTimeout/);
+    // Every skeleton bar on the page sits behind the delay.
+    for (const name of ["CrumbSkeleton", "SheetSkeleton", "RailSkeleton"]) {
+      const body = fn(page, `function ${name}(`);
+      assert.match(body, /const due = useSkeletonDue\(\);/, name);
+      assert.ok(
+        body.indexOf("due") < body.indexOf("hum-skeleton"),
+        `${name} draws a bar before the delay`,
+      );
+    }
+    const bars = page.match(/className="hum-skeleton/g) ?? [];
+    assert.equal(
+      bars.length,
+      1 + 4 + 3,
+      "a skeleton bar outside the delayed parts",
+    );
+    // The hidden h1 is outside the delay.
+    const sheet = fn(page, "function SheetSkeleton(");
+    assert.ok(sheet.indexOf("words.loading") < sheet.indexOf("due ?"));
+  });
+
   it("S2 and S3's nothing-loaded state are the shared error block with the page's h1", () => {
     const blocks = page.match(/<LoadFailed\b[\s\S]*?\/>/g) ?? [];
     assert.equal(blocks.length, 2);
@@ -143,6 +171,13 @@ describe("states", () => {
     assert.ok(!shown.includes('role="alert"'), "an error banner over old data");
     assert.ok(!shown.includes("words.failedTitle"));
     assert.match(css, /\.rv-kept \{\s*display: contents;/);
+  });
+
+  it("S5's card counts its padding inside its width, so it fits at 375", () => {
+    const body = css.slice(css.indexOf(".rv-refused-body {"));
+    const rule = body.slice(0, body.indexOf("}"));
+    assert.match(rule, /width: 100%;/);
+    assert.match(rule, /box-sizing: border-box;/);
   });
 
   it("S3 with the request shown keeps it with the offline note and its draft line", () => {
