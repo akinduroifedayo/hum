@@ -28,6 +28,8 @@ export interface Point {
   adjustment: number;
   /** A rollover or replacement, not a reading (#840). */
   reset?: boolean;
+  /** The server's insertion order, for points at the same device time. */
+  sync_seq?: string;
 }
 
 export interface MeterSummary extends Meter {
@@ -51,6 +53,8 @@ export interface Reading {
   flag: Flag | null;
   status: "confirmed" | "flagged" | "held" | "void";
   late_reason: LateReason | null;
+  /** The server's insertion order, for readings at the same device time. */
+  sync_seq?: string;
 }
 
 export interface Decision {
@@ -117,6 +121,14 @@ export function filteredReadings(
 
 const DAY = 86_400_000;
 export const forecastWindow = 30 * DAY;
+
+// The server orders points by device time, then insertion order (#840).
+// Without a sync_seq (older cached data) a point at the same time counts.
+function comesBefore(point: Point, at: number, seq?: string) {
+  const t = Date.parse(point.at);
+  if (t !== at) return t < at;
+  return !seq || !point.sync_seq || BigInt(point.sync_seq) < BigInt(seq);
+}
 
 export function elapsedDays(from: string, to: string) {
   return (Date.parse(to) - Date.parse(from)) / DAY;
@@ -209,9 +221,11 @@ export function usageBars(
     const at = Date.parse(reading.recorded_at);
     if (reading.status !== "flagged" || at < start || at > now) continue;
     // #826: below the last confirmed point there's no usable rate until
-    // someone confirms it or records a rollover, so it draws no bar. A
-    // confirmed point at the same time counts, as it does on the server.
-    const last = history.confirmed.findLast((p) => Date.parse(p.at) <= at);
+    // someone confirms it or records a rollover, so it draws no bar. At the
+    // same time a point counts only if it came first, in the server's order.
+    const last = history.confirmed.findLast((p) =>
+      comesBefore(p, at, reading.sync_seq),
+    );
     if (last && reading.value < last.value) continue;
     // #840: like every bar, it starts at a reading the forecast measured,
     // never at a reset, with the adjustment carried across.

@@ -501,25 +501,59 @@ it("a stored flag names its check without numbers until its basis is stored (#84
   );
 });
 
-it("a lower reading at the same time as a confirmed one after a rollover draws no hatched bar (#840)", () => {
+it("at the same time, only a confirmed reading that came first can hide a hatched bar (#840)", () => {
   const day = (n: number) => `2026-12-0${n}T12:00:00.000Z`;
-  const history: MeterHistory = {
-    meter,
-    pm_plans: [],
-    decisions: [],
-    last_confirmed: null,
-    confirmed: [
-      { id: "a", value: 100, at: day(1), adjustment: 0 },
-      { id: "b", value: 200, at: day(2), adjustment: 0 },
-      { id: "r", value: 0, at: day(3), adjustment: -210, reset: true },
-      { id: "c", value: 20, at: day(4), adjustment: -210 },
-    ],
-    readings: [{ ...reading, id: "low", value: 0, recorded_at: day(4) }],
-  };
-  assert.deepEqual(
+  const confirmed = (later: Point) => [
+    { id: "a", value: 100, at: day(1), adjustment: 0, sync_seq: "1" },
+    { id: "b", value: 200, at: day(2), adjustment: 0, sync_seq: "2" },
+    {
+      id: "r",
+      value: 0,
+      at: day(3),
+      adjustment: -210,
+      reset: true,
+      sync_seq: "3",
+    },
+    later,
+  ];
+  const flagged = (history: MeterHistory) =>
     usageBars(history, Date.parse(day(5)), "America/Chicago")
       .filter((bar) => bar.flagged)
-      .map(({ id }) => id),
+      .map(({ id, rate }) => [id, rate]);
+  const base = { meter, pm_plans: [], decisions: [], last_confirmed: null };
+  // Confirmed 20 first, then a lower 0 at the same time: no bar.
+  assert.deepEqual(
+    flagged({
+      ...base,
+      confirmed: confirmed({
+        id: "c",
+        value: 20,
+        at: day(4),
+        adjustment: -210,
+        sync_seq: "4",
+      }),
+      readings: [
+        { ...reading, id: "low", value: 0, recorded_at: day(4), sync_seq: "5" },
+      ],
+    }),
     [],
+  );
+  // Flagged 400 first, then 500 at the same time confirmed later: the 400
+  // bar stays, (400 - 200 + 210) over 2 days from the day 2 reading.
+  assert.deepEqual(
+    flagged({
+      ...base,
+      confirmed: confirmed({
+        id: "c",
+        value: 500,
+        at: day(4),
+        adjustment: -210,
+        sync_seq: "5",
+      }),
+      readings: [
+        { ...reading, id: "f", value: 400, recorded_at: day(4), sync_seq: "4" },
+      ],
+    }),
+    [["f", 205]],
   );
 });
