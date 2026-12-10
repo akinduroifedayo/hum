@@ -28,8 +28,12 @@ import {
   modules,
   moduleTooltip,
   moreModules,
+  narrowTitleIsOwn,
+  type OwnTitlePage,
+  pageSection,
   type ShellModule,
   type ShellNav,
+  type ShellPage,
   type Tooltip,
 } from "../shell-model.ts";
 import { managesSites } from "../sites-model.ts";
@@ -380,26 +384,7 @@ export function GuestDock({
   );
 }
 
-export type ShellPage =
-  | "work-orders"
-  | "assets"
-  | "sites"
-  | "people"
-  | "asset-types"
-  | "labour"
-  | "audit"
-  | "ai"
-  | "priority"
-  | "hold-reasons"
-  | "close-out"
-  | "request-links"
-  | "crews"
-  | "mail-service"
-  | "conflicts"
-  | "notifications"
-  | "notification-settings"
-  | "notification-defaults"
-  | "delivery-log";
+export type { ShellPage };
 
 /** The sidebar's `Notifications` item (#413): every signed-in person except a Requester. */
 export interface DockBell {
@@ -447,12 +432,7 @@ export function Dock({
   const site = currentSite(session);
   const role = currentRole(session);
   const admin = managesSites(session);
-  const managing =
-    page !== "assets" &&
-    page !== "work-orders" &&
-    page !== "conflicts" &&
-    page !== "notifications" &&
-    page !== "notification-settings";
+  const section = pageSection[page];
   const [tip, setTip] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [switcherOpen, setSwitcherOpen] = useState(false);
@@ -487,7 +467,7 @@ export function Dock({
     key: m.id,
     label: m.label,
     icon: m.icon,
-    current: m.built && page === m.id,
+    current: m.built && section === m.id,
     unbuilt: !m.built,
     tooltip: moduleTooltip(m),
     go: () => {
@@ -501,7 +481,7 @@ export function Dock({
         key: "conflicts",
         label: copy.conflictInbox,
         icon: "inbox",
-        current: page === "conflicts",
+        current: section === "conflicts",
         unbuilt: false,
         tooltip: { title: copy.conflictInbox },
         go: () => onPage("conflicts"),
@@ -514,7 +494,7 @@ export function Dock({
           key: "manage",
           label: manageLabel,
           icon: "manage",
-          current: managing,
+          current: section === "manage",
           unbuilt: false,
           tooltip: { title: manageLabel },
           go: () =>
@@ -572,13 +552,15 @@ export function Dock({
 
   if (nav === "bar") {
     const more = [...moreModules.map(moduleAt), ...below];
-    const title =
-      page === "delivery-log"
-        ? t("web.deliveryLog.title")
-        : page === "notifications" || page === "notification-settings"
-          ? notificationsCopy.title
-          : ([...modules.map(moduleAt), ...below].find((d) => d.current)
-              ?.label ?? manageLabel);
+    const ownTitles: Record<OwnTitlePage, string> = {
+      "delivery-log": t("web.deliveryLog.title"),
+      notifications: notificationsCopy.title,
+      "notification-settings": notificationsCopy.title,
+    };
+    const title = narrowTitleIsOwn(page)
+      ? ownTitles[page]
+      : ([...modules.map(moduleAt), ...below].find((d) => d.current)?.label ??
+        manageLabel);
     return (
       <>
         <header className="shell-narrow-head" data-theme="dark">
@@ -591,13 +573,13 @@ export function Dock({
             <button
               ref={bell.buttonRef}
               type="button"
-              className={`notif-head-bell${page === "notifications" ? " is-active" : ""}`}
+              className={`notif-head-bell${section === "notifications" ? " is-active" : ""}`}
               aria-label={
                 bell.badge
                   ? notificationsCopy.bellLabel(bell.badge)
                   : notificationsCopy.title
               }
-              aria-current={page === "notifications" ? "page" : undefined}
+              aria-current={section === "notifications" ? "page" : undefined}
               onClick={bell.onPress}
             >
               <Icon id="notifications" size={20} stroke={NAV_STROKE} />
@@ -735,8 +717,8 @@ export function Dock({
               label={
                 bell.badge ? notificationsCopy.bellLabel(bell.badge) : undefined
               }
-              className={`dock-tile${page === "notifications" ? " is-active" : ""}`}
-              current={page === "notifications"}
+              className={`dock-tile${section === "notifications" ? " is-active" : ""}`}
+              current={section === "notifications"}
               order={modules.length + 1}
               navItem
               buttonRef={bell.buttonRef}
