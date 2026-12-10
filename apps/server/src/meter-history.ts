@@ -1,3 +1,4 @@
+import { type MeterFlag, meterForecast } from "@hum/session";
 import type { PoolClient } from "pg";
 
 export interface Meter {
@@ -10,7 +11,7 @@ export interface Meter {
   flag_multiple: number;
   created_at: Date;
 }
-export type Flag = "lower" | "hours_per_day" | "high_use";
+export type Flag = MeterFlag;
 export type ReadingStatus = "held" | "flagged" | "confirmed" | "void";
 interface Reading {
   sync_seq: string;
@@ -47,48 +48,11 @@ interface Point {
   adjustment: number;
 }
 
-const DAY = 86_400_000;
-export type NoForecast = "few_readings" | "short_span";
-/** PM rule 10: average daily use over the confirmed readings in the last 30 days. */
-export function forecast(
-  points: Point[],
-  at: Date,
-): { average: number } | { none: NoForecast } {
-  const end = at.getTime();
-  const window = points.filter((p) => +p.at >= end - 30 * DAY && +p.at <= end);
-  const first = window[0];
-  const last = window.at(-1);
-  if (!first || !last || first === last) return { none: "few_readings" };
-  const span = +last.at - +first.at;
-  if (span < DAY) return { none: "short_span" };
-  return {
-    average:
-      ((last.value - first.value - (last.adjustment - first.adjustment)) *
-        DAY) /
-      span,
-  };
-}
-
-export function averageUse(points: Point[], at: Date) {
-  const f = forecast(points, at);
-  return "average" in f ? f.average : null;
-}
-
-export function flagReading(
-  meter: Meter,
-  points: Point[],
-  value: number,
-  at: Date,
-): Flag | null {
-  const last = points.at(-1);
-  if (value < 0 || (last && value < last.value)) return "lower";
-  if (!last || +at <= +last.at) return null;
-  const rate = ((value - last.value) * DAY) / (+at - +last.at);
-  if (meter.kind === "hours" && rate > 24) return "hours_per_day";
-  const average = averageUse(points, at);
-  return average !== null && average > 0 && rate > meter.flag_multiple * average
-    ? "high_use"
-    : null;
+/** The confirmed readings a meter summary carries for `meterForecast` and
+ * `meterFlag`: the last 30 days, and always the last one. */
+export function recentConfirmed<P extends { at: Date }>(points: P[], at: Date) {
+  const from = at.getTime() - 30 * 86_400_000;
+  return points.filter((p, i) => +p.at >= from || i === points.length - 1);
 }
 
 /** Called with a shared or write lock on the meter. The two reads see one history. */
@@ -153,15 +117,15 @@ export async function readMeterHistory(db: PoolClient, meter: Meter, at: Date) {
     adjustment += p.adjustment;
     p.adjustment = adjustment;
   }
-  const rate = forecast(points, at);
+  const forecast = meterForecast(points, at);
   return {
     meter,
     readings,
     decisions,
     confirmed: points,
     last_confirmed: points.at(-1) ?? null,
-    average_per_day: "average" in rate ? rate.average : null,
-    no_forecast: "none" in rate ? rate.none : null,
+    average_per_day: forecast.average,
+    no_forecast: forecast.none,
     rollover_adjustment: adjustment,
   };
 }

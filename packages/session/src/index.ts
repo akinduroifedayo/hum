@@ -27,6 +27,7 @@ export * from "./labour-cost.ts";
 export * from "./locations.ts";
 export * from "./manage.ts";
 export * from "./media.ts";
+export * from "./meter-forecast.ts";
 export * from "./nameplate.ts";
 export * from "./nameplate-draft.ts";
 export * from "./notification-settings.ts";

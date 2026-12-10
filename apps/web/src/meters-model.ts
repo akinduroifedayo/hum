@@ -1,9 +1,15 @@
 import {
   type LateReason,
+  type MeterFlag,
+  type MeterForecast,
   mayHere,
+  meterFlag,
+  meterForecast,
   type Session,
   siteToday,
 } from "@hum/session";
+
+export type { MeterForecast, NoForecast } from "@hum/session";
 
 export interface Meter {
   id: string;
@@ -22,17 +28,16 @@ export interface Point {
   adjustment: number;
 }
 
-/** Why there's no forecast (PM rule 10); null when `average_per_day` is set. */
-export type NoForecast = "few_readings" | "short_span";
-
 export interface MeterSummary extends Meter {
   last_confirmed: Point | null;
-  average_per_day: number | null;
-  no_forecast: NoForecast | null;
+  /** Confirmed readings from the last 30 days at fetch, and always the last
+   * one. Every forecast and flag on the web comes from `meterForecast` and
+   * `meterFlag` over these and the current time, never a fetch-time result. */
+  recent_confirmed: Point[];
   flagged: number;
 }
 
-export type Flag = "lower" | "hours_per_day" | "high_use";
+export type Flag = MeterFlag;
 export type ReadingSource = "typed" | "scanned" | "route_checkpoint" | "sensor";
 
 export interface Reading {
@@ -65,8 +70,6 @@ export interface MeterHistory {
   decisions: Decision[];
   confirmed: Point[];
   last_confirmed: Point | null;
-  average_per_day: number | null;
-  no_forecast: NoForecast | null;
 }
 
 export function meterActions(
@@ -125,25 +128,20 @@ export function numberInput(text: string): number | null {
   return Number.isFinite(value) ? value : null;
 }
 
+/** PM rule 10 for the confirmed readings a surface holds, at `at` (#840). */
+export function forecastAt(
+  points: readonly Point[],
+  at: number | string,
+): MeterForecast {
+  return meterForecast(points, new Date(at));
+}
+
 export function flagPreview(
-  meter: Pick<
-    MeterSummary,
-    "kind" | "flag_multiple" | "average_per_day" | "last_confirmed"
-  >,
+  meter: Pick<MeterSummary, "kind" | "flag_multiple" | "recent_confirmed">,
   value: number,
   at: string,
 ): Flag | null {
-  const last = meter.last_confirmed;
-  if (value < 0 || (last && value < last.value)) return "lower";
-  if (!last) return null;
-  const days = elapsedDays(last.at, at);
-  if (days <= 0) return null;
-  const rate = (value - last.value) / days;
-  if (meter.kind === "hours" && rate > 24) return "hours_per_day";
-  const average = meter.average_per_day;
-  return average !== null && average > 0 && rate > meter.flag_multiple * average
-    ? "high_use"
-    : null;
+  return meterFlag(meter, meter.recent_confirmed, value, at);
 }
 
 export function forecastValue(average: number | null) {
@@ -172,21 +170,17 @@ export function useForReading(points: readonly Point[], reading: Reading) {
   return point ? useBetween(before, point) : reading.value - before.value;
 }
 
-/** Confirmed readings in the chart's window, or null when PM rule 10 gives
- * no forecast for them: no rate from the server, fewer than two, or under a
- * day apart now (cached history can age past the window's start). */
+/** Confirmed readings in the chart's window, or null when `forecastAt` gives
+ * no forecast for them now. */
 function chartPoints(history: MeterHistory, now: number) {
+  if (forecastAt(history.confirmed, now).average === null) return null;
   const start = now - forecastWindow;
-  const points = history.confirmed.filter(
+  return history.confirmed.filter(
     (p, index) =>
       Date.parse(p.at) >= start &&
       Date.parse(p.at) <= now &&
       p.at !== history.confirmed[index + 1]?.at,
   );
-  const first = points[0];
-  const last = points.at(-1);
-  if (history.average_per_day === null || !first || !last) return null;
-  return elapsedDays(first.at, last.at) >= 1 ? points : null;
 }
 
 export function usageBars(
@@ -237,8 +231,8 @@ export function usageChart(
   now: number,
   timeZone: string,
 ) {
-  const average = history.average_per_day;
-  if (average === null || !chartPoints(history, now)) return null;
+  const { average } = forecastAt(history.confirmed, now);
+  if (average === null) return null;
   return { bars: usageBars(history, now, timeZone), average };
 }
 

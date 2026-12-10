@@ -26,6 +26,7 @@ import {
 } from "../meters-copy.ts";
 import {
   flagPreview,
+  forecastAt,
   type Meter,
   type MeterHistory,
   type MeterSummary,
@@ -331,7 +332,7 @@ function RecordInput({
                   flag,
                   meter,
                   last,
-                  meter.average_per_day,
+                  forecastAt(meter.recent_confirmed, at).average,
                   previewValue,
                   at,
                 )}
@@ -798,7 +799,8 @@ export function ReadingDecisionDialog({
                       reading.flag,
                       meter,
                       previousPoint(history.confirmed, reading),
-                      history.average_per_day,
+                      forecastAt(history.confirmed, reading.recorded_at)
+                        .average,
                       reading.value,
                       reading.recorded_at,
                     )}

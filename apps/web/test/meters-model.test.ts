@@ -10,6 +10,7 @@ import {
 import {
   filteredReadings,
   flagPreview,
+  forecastAt,
   type MeterHistory,
   type MeterSummary,
   meterActions,
@@ -27,6 +28,12 @@ import {
 const before = "2026-12-07T15:41:00.000Z";
 const now = "2026-12-08T15:41:00.000Z";
 const last: Point = { id: "last", value: 8412, at: before, adjustment: 0 };
+const tenDaysBefore = "2026-11-27T15:41:00.000Z";
+/** Confirmed readings 10 days apart, ending at `last`, at `perDay` a day. */
+const daily = (perDay: number): Point[] => [
+  { id: "old", value: 8412 - perDay * 10, at: tenDaysBefore, adjustment: 0 },
+  last,
+];
 const meter: MeterSummary = {
   id: "dial",
   asset_id: "press",
@@ -35,9 +42,8 @@ const meter: MeterSummary = {
   unit: "cycles",
   created_at: before,
   flag_multiple: 3,
-  average_per_day: 41,
-  no_forecast: null,
   last_confirmed: last,
+  recent_confirmed: daily(41),
   flagged: 0,
 };
 const reading: Reading = {
@@ -75,7 +81,7 @@ it("previews all three reasons using the confirmed point, elapsed days and confi
     ...meter,
     kind: "hours" as const,
     unit: "hr",
-    average_per_day: 2,
+    recent_confirmed: daily(2),
   };
   assert.equal(flagPreview(hours, 8442, now), "hours_per_day");
   assert.equal(
@@ -83,14 +89,14 @@ it("previews all three reasons using the confirmed point, elapsed days and confi
     "30 hr in 1 day. An hour meter can’t run more than 24 hours a day",
   );
   assert.equal(
-    flagPreview({ ...hours, average_per_day: null }, 8436, now),
+    flagPreview({ ...hours, recent_confirmed: [last] }, 8436, now),
     null,
   );
   assert.equal(flagPreview({ ...meter, flag_multiple: 12 }, 8824, now), null);
   assert.equal(flagPreview(meter, last.value + 123, now), null);
   assert.equal(flagPreview(meter, 99_999, before), null);
   assert.equal(
-    flagPreview({ ...meter, last_confirmed: null }, -1, now),
+    flagPreview({ ...meter, recent_confirmed: [] }, -1, now),
     "lower",
   );
 });
@@ -114,8 +120,8 @@ it("shows zero use as a forecast and skips only the multiple check when there is
   assert.equal(forecastText(null, "hr"), "No forecast");
   assert.equal(forecastText(0, "hr"), "0 hr a day");
   assert.equal(forecastText(18.64, "hr"), "18.6 hr a day");
-  for (const average_per_day of [null, 0]) {
-    const withoutRate = { ...meter, average_per_day };
+  for (const recent_confirmed of [[last], daily(0)]) {
+    const withoutRate = { ...meter, recent_confirmed };
     assert.equal(flagPreview(withoutRate, 99_999, now), null);
     assert.equal(flagPreview(withoutRate, 140, now), "lower");
     assert.equal(
@@ -221,8 +227,6 @@ it("charts adjusted confirmed use and keeps calculable flagged intervals separat
     readings: [reading, { ...reading, id: "void", status: "void" }],
     decisions: [],
     last_confirmed: last,
-    average_per_day: 50,
-    no_forecast: null,
     confirmed: [
       { id: "old", value: 8360, at: "2026-12-06T15:41:00.000Z", adjustment: 0 },
       { ...last, value: 10, adjustment: -8400 },
@@ -239,7 +243,7 @@ it("charts adjusted confirmed use and keeps calculable flagged intervals separat
   );
   assert.deepEqual(
     usageBars(
-      { ...history, average_per_day: null },
+      { ...history, confirmed: [last] },
       Date.parse(now),
       "America/Chicago",
     ),
@@ -254,8 +258,6 @@ it("draws no bar for a confirmed interval under a day inside a longer series (#8
     readings: [],
     decisions: [],
     last_confirmed: null,
-    average_per_day: 156,
-    no_forecast: null,
     confirmed: [
       {
         id: "dec6",
@@ -292,8 +294,6 @@ it("keeps the chart and its average with a forecast even when every interval is 
     readings: [],
     decisions: [],
     last_confirmed: null,
-    average_per_day: 24,
-    no_forecast: null,
     confirmed: [
       { id: "h0", value: 0, at: "2026-12-07T09:00:00.000Z", adjustment: 0 },
       { id: "h12", value: 12, at: "2026-12-07T21:00:00.000Z", adjustment: 0 },
@@ -306,14 +306,20 @@ it("keeps the chart and its average with a forecast even when every interval is 
   });
   assert.equal(
     usageChart(
-      { ...history, average_per_day: null, no_forecast: "short_span" },
+      {
+        ...history,
+        confirmed: [
+          { id: "m0", value: 0, at: "2026-12-08T15:00:00.000Z", adjustment: 0 },
+          { id: "m1", value: 1, at: "2026-12-08T15:01:00.000Z", adjustment: 0 },
+        ],
+      },
       Date.parse(now),
       "America/Chicago",
     ),
     null,
   );
-  // Cached history: the oldest reading has left the 30-day window since the
-  // server worked out the average, and the rest are a minute apart.
+  // Cached history: the oldest reading has left the 30-day window since it
+  // was fetched, and the rest are a minute apart.
   const aged: MeterHistory = {
     ...history,
     confirmed: [
@@ -336,8 +342,6 @@ it("#826: a flagged reading below the last confirmed one draws no bar and leaves
     ],
     decisions: [],
     last_confirmed: last,
-    average_per_day: 39,
-    no_forecast: null,
     confirmed: [
       { id: "old", value: 8250, at: "2026-12-06T15:41:00.000Z", adjustment: 0 },
       last,
@@ -363,4 +367,25 @@ it("#826: a flagged reading below the last confirmed one draws no bar and leaves
   );
   assert.equal(usageScale(lowerOnly, 39), 162);
   assert.equal(usageScale([], -5), 1);
+});
+
+it("every web surface reads the forecast from the readings it holds and now, not a fetched rate (#840)", () => {
+  // An asset-row summary or cached history: a day apart when fetched...
+  const held: Point[] = [
+    { id: "a", value: 100, at: "2026-11-08T15:41:00.000Z", adjustment: 0 },
+    { id: "b", value: 140, at: "2026-11-09T15:41:00.000Z", adjustment: 0 },
+    { id: "c", value: 141, at: "2026-11-09T15:42:00.000Z", adjustment: 0 },
+  ];
+  assert.equal(
+    forecastAt(held, "2026-12-08T15:40:00.000Z").average,
+    (41 * 86_400_000) / 86_460_000,
+  );
+  // ...then "a" ages out of the 30 days and the rest are a minute apart.
+  assert.deepEqual(forecastAt(held, "2026-12-08T15:42:00.000Z"), {
+    average: null,
+    none: "short_span",
+    flagCheck: false,
+  });
+  const summary = { ...meter, recent_confirmed: held };
+  assert.equal(flagPreview(summary, 9999, "2026-12-08T15:42:00.000Z"), null);
 });

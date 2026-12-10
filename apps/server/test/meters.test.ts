@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { after, before, it } from "node:test";
 import { createRecord, withActor } from "@hum/db";
 import { parseAssetsView, type Role } from "@hum/session";
+import { recentConfirmed } from "../src/meter-history.ts";
 import { type SyncHarness, startSyncHarness } from "./sync-harness.ts";
 
 let h: SyncHarness, site: string, asset: string;
@@ -296,6 +297,11 @@ it("gives no forecast and skips the multiple while confirmed readings span less 
     [(await row()).average_per_day, (await row()).no_forecast],
     [null, "short_span"],
   );
+  // The web works the forecast out again from these and the current time.
+  assert.deepEqual(
+    (await row()).recent_confirmed.map((p: { value: number }) => p.value),
+    [0, 1],
+  );
   // 5,000 in a day would be over 3 × a 1,440-a-day rate from the minute pair.
   await take(m, 5001, 1);
   h = await api("Viewer", "GET", path(m));
@@ -303,6 +309,16 @@ it("gives no forecast and skips the multiple while confirmed readings span less 
   assert.equal(h.average_per_day, 5001);
   assert.equal(h.no_forecast, null);
   assert.equal((await row()).no_forecast, null);
+});
+
+it("sends the confirmed readings from the last 30 days, and always the last one (#840)", () => {
+  const at = new Date("2026-12-10T12:00:00Z");
+  const point = (day: string) => ({ at: new Date(`2026-${day}T12:00:00Z`) });
+  const old = [point("10-01"), point("10-20")];
+  assert.deepEqual(recentConfirmed(old, at), [old[1]]);
+  const both = [point("11-01"), point("11-10"), point("12-09")];
+  assert.deepEqual(recentConfirmed(both, at), both.slice(1));
+  assert.deepEqual(recentConfirmed([], at), []);
 });
 
 it("serializes retries, refuses another author and makes only recording sync-writable", async () => {

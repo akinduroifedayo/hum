@@ -30,10 +30,11 @@ import {
 } from "../meters-copy.ts";
 import {
   filteredReadings,
+  forecastAt,
   type Meter,
+  type MeterForecast,
   type MeterHistory,
   type MeterSummary,
-  type NoForecast,
   previousPoint,
   type Reading,
   type ReadingFilter,
@@ -133,13 +134,22 @@ function LoadingState({
   );
 }
 
+/** The current time, a minute at a time, so an open or cached meter loses its
+ * forecast as its confirmed readings age out of the 30 days (#840). */
+function useMinute() {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 60_000);
+    return () => clearInterval(timer);
+  }, []);
+  return now;
+}
+
 function Forecast({
-  average,
-  reason,
+  forecast: { average, none: reason },
   unit,
 }: {
-  average: number | null;
-  reason: NoForecast | null;
+  forecast: MeterForecast;
   unit: string;
 }) {
   return (
@@ -184,6 +194,7 @@ function AddMeter({ meters }: { meters: Meters }) {
 export function AssetMeters({ meters, timeZone }: PageProps) {
   const { list, online, actions } = meters;
   const rows = list.saved?.value;
+  const now = useMinute();
   return (
     <section className="asset-section meter-section">
       <div className="asset-section-title meter-section-head">
@@ -265,8 +276,7 @@ export function AssetMeters({ meters, timeZone }: PageProps) {
                 </td>
                 <td className="meter-cell-forecast">
                   <Forecast
-                    average={meter.average_per_day}
-                    reason={meter.no_forecast}
+                    forecast={forecastAt(meter.recent_confirmed, now)}
                     unit={meter.unit}
                   />
                 </td>
@@ -457,14 +467,16 @@ export function MeterHeaderActions({ meters }: { meters: Meters }) {
 
 function DailyUse({
   history,
+  now,
   timeZone,
 }: {
   history: MeterHistory;
+  now: number;
   timeZone: string;
 }) {
   const pattern = useId();
   const label = useId();
-  const chart = usageChart(history, Date.now(), timeZone);
+  const chart = usageChart(history, now, timeZone);
   if (!chart) return null;
   const { bars, average } = chart;
   const max = usageScale(bars, average);
@@ -669,7 +681,7 @@ function HistoryRow({
                 reading.flag,
                 history.meter,
                 previousPoint(history.confirmed, reading),
-                history.average_per_day,
+                forecastAt(history.confirmed, reading.recorded_at).average,
                 reading.value,
                 reading.recorded_at,
               )}
@@ -878,10 +890,16 @@ function Readings({
 
 export function MeterPage({ asset, meters, timeZone }: PageProps) {
   const { selected, detail, online } = meters;
+  const now = useMinute();
   if (!selected) return null;
   const history = detail.saved?.value;
   const meter = history?.meter ?? selected;
-  const { average_per_day: average, no_forecast: reason } = history ?? selected;
+  // #840: live, cached or list row, the forecast comes from the confirmed
+  // readings held and now, never from a rate decided at fetch.
+  const forecast = forecastAt(
+    history ? history.confirmed : selected.recent_confirmed,
+    now,
+  );
   const last = history ? history.last_confirmed : selected.last_confirmed;
   return (
     <div className="asset-page meter-page">
@@ -906,11 +924,11 @@ export function MeterPage({ asset, meters, timeZone }: PageProps) {
         <div>
           <dt>{t("web.meters.forecast")}</dt>
           <dd>
-            <Forecast average={average} reason={reason} unit={meter.unit} />
+            <Forecast forecast={forecast} unit={meter.unit} />
           </dd>
           <dd className="meter-meta">
-            {average === null
-              ? noForecastHint(reason)
+            {forecast.average === null
+              ? noForecastHint(forecast.none)
               : t("web.meters.averageLabel")}
           </dd>
           {history?.pm_plans.length === 0 ? (
@@ -938,7 +956,7 @@ export function MeterPage({ asset, meters, timeZone }: PageProps) {
       {history ? (
         <>
           <CheckNote history={history} meters={meters} timeZone={timeZone} />
-          <DailyUse history={history} timeZone={timeZone} />
+          <DailyUse history={history} now={now} timeZone={timeZone} />
           <Readings history={history} meters={meters} timeZone={timeZone} />
         </>
       ) : null}
@@ -1120,8 +1138,7 @@ export function MeterTasks(props: PageProps) {
           {
             ...history.meter,
             last_confirmed: history.last_confirmed,
-            average_per_day: history.average_per_day,
-            no_forecast: history.no_forecast,
+            recent_confirmed: history.confirmed,
             flagged: readingCounts(history.readings).flagged,
           },
         ]
