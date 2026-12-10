@@ -398,7 +398,7 @@ function ReadingListScreen({
               key={key}
               style={[
                 styles.skeleton,
-                { backgroundColor: colors.surfaceSubtle },
+                { backgroundColor: colors.skeleton },
               ]}
             />
           ))}
