@@ -42,6 +42,7 @@ Hum is an open-source CMMS (maintenance management) for plant maintenance teams,
 - An exception to a lint or test goes on the offending line with a reason, an expiry date and Ife's approval.
 - What blocks a PR or joins M2 (Ife, 2026-12-10): it breaks an acceptance check; it's a functional bug, crash, data loss or regression; it fails accessibility. Look-and-feel findings go to milestone "After M2" for the #505 Pass 2 rollout. During M2 a ticket closes when its code is merged with an independent PASS and it passes a web check; iPhone and Android are checked once, in #179.
 - Scripts, test data, fixtures and docs that never ship to users get one independent review round; it fails only if the tool could give a wrong answer about the product (Ife, 2026-12-10).
+- Docs-only and test-data PRs run lint and typecheck before merging, not the full test suite (Ife, 2026-12-10).
 
 ## Merge authority
 
