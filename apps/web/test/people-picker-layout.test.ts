@@ -12,8 +12,9 @@ test("a picker row's checkbox keeps its own size inside the People field", () =>
   const css = source("labour/labour-settings.css");
   const rule = /\.tsp-row input\[type="checkbox"\]\s*\{([^}]*)\}/.exec(css);
   assert.ok(rule, "checkbox rule with (0,2,1) specificity");
-  assert.match(rule[1], /width:\s*auto/);
-  assert.match(rule[1], /flex:\s*none/);
+  const body = rule[1] ?? "";
+  assert.match(body, /width:\s*auto/);
+  assert.match(body, /flex:\s*none/);
 });
 
 test("Export N entries stays one run of words inside the flex button", () => {
