@@ -70,19 +70,6 @@ export function crumbLabel(
   );
 }
 
-/** `Request, Drive Motor M-304, 07:38`: the crumb as a screen reader says it. */
-export function crumbSpoken(
-  request: SiteRequest,
-  assets: ReadonlyMap<string, TriageAsset>,
-  places: ReadonlyMap<string, TriagePlace>,
-  timeZone: string,
-): string {
-  return words.crumbSpoken(
-    subjectName(request, assets, places),
-    siteClock(request.created_at, timeZone),
-  );
-}
-
 /** An anonymous sender is `request:<id>` in Hum and null on the wire. */
 const signedIn = (createdBy: string | null): boolean =>
   createdBy !== null && !createdBy.startsWith("request:");

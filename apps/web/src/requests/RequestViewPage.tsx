@@ -38,7 +38,6 @@ import {
   carryOver,
   crewsWith,
   crumbLabel,
-  crumbSpoken,
   decidedLine,
   emailOpenState,
   headNote,
@@ -272,7 +271,6 @@ function StillFailing({
 /** The sheet's frame: the crumb, the head note, the body and, at ≥1280, the rail. */
 function Sheet({
   crumb,
-  spoken,
   note,
   onNotifications,
   focusCrumb,
@@ -283,8 +281,6 @@ function Sheet({
 }: {
   /** The crumb after `Notifications /`; null is S1's skeleton bar. */
   crumb: string | null;
-  /** The crumb as a screen reader says it, when it reads differently. */
-  spoken?: string;
   note: string;
   onNotifications: () => void;
   /** Focus starts on the back link, except when landing on a mention. */
@@ -318,16 +314,7 @@ function Sheet({
                 </button>
               </li>
               <li aria-current="page">
-                {crumb === null ? (
-                  <CrumbSkeleton />
-                ) : spoken ? (
-                  <>
-                    <span aria-hidden="true">{crumb}</span>
-                    <span className="sr-only">{spoken}</span>
-                  </>
-                ) : (
-                  crumb
-                )}
+                {crumb === null ? <CrumbSkeleton /> : crumb}
               </li>
             </ol>
           </nav>
@@ -770,7 +757,6 @@ function ShownRequest({
   return (
     <Sheet
       crumb={crumbLabel(request, assetById, placeById, timeZone)}
-      spoken={crumbSpoken(request, assetById, placeById, timeZone)}
       note={headNote(session)}
       onNotifications={onNotifications}
       focusCrumb={!commentId}

@@ -4,7 +4,6 @@ import { join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { parseAuditEntry } from "../src/audit-api.ts";
-import { crumbSpoken } from "../src/request-view-model.ts";
 import { type WayInLink, wayInNames } from "../src/request-ways-in-model.ts";
 import { narrowTitleIsOwn, pageSection } from "../src/shell-model.ts";
 
@@ -82,20 +81,6 @@ describe("screen-reader names", () => {
         "From request, Drive Motor M-304, sent Thu 3 Dec, 09:00",
       ],
     );
-  });
-
-  it("the request view's crumb reads with commas", () => {
-    const spoken = crumbSpoken(
-      {
-        asset_id: "a1",
-        location_id: "l1",
-        created_at: SENT,
-      } as Parameters<typeof crumbSpoken>[0],
-      new Map([["a1", { name: "Drive Motor M-304" }]]) as never,
-      new Map(),
-      ZONE,
-    );
-    assert.equal(spoken, "Request, Drive Motor M-304, 07:38");
   });
 });
 
@@ -216,13 +201,6 @@ describe("opening", () => {
       /source\?\.table === "work_order"\)\s+openWorkOrder\(source\.recordId\)/,
     );
     assert.match(shell, /source\?\.table === "asset"\) setPage\("assets"\)/);
-  });
-
-  it("the crumb is read with commas", () => {
-    assert.match(
-      view,
-      /<span aria-hidden="true">\{crumb\}<\/span>\s+<span className="sr-only">\{spoken\}<\/span>/,
-    );
   });
 });
 

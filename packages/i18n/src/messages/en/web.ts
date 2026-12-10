@@ -5527,7 +5527,6 @@ export const web = {
   "web.requestView.notifications": "Notifications",
   "web.requestView.request": "Request",
   "web.requestView.crumb": "Request · {name} · {time}",
-  "web.requestView.crumbSpoken": "Request, {name}, {time}",
   "web.requestWaysIn.carriedName": "From request, {place}, sent {time}",
   "web.requestWaysIn.decisionName": "{title}, request sent {time}",
   "web.requestWaysIn.nth": "{name}, {index} of {count}",

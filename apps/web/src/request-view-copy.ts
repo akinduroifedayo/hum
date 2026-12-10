@@ -6,9 +6,6 @@ export const requestViewCopy = {
   request: t("web.requestView.request"),
   crumb: (name: string, time: string) =>
     t("web.requestView.crumb", { name, time }),
-  /** The crumb read aloud: no `·` in screen-reader text (#502, #764). */
-  crumbSpoken: (name: string, time: string) =>
-    t("web.requestView.crumbSpoken", { name, time }),
   readAndComment: t("web.requestView.readAndComment"),
   readOnly: t("web.requestView.readOnly"),
   fromLabelNoAccount: (place: string) =>
