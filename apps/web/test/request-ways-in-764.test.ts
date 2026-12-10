@@ -5,7 +5,7 @@ import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { parseAuditEntry } from "../src/audit-api.ts";
 import { type WayInLink, wayInNames } from "../src/request-ways-in-model.ts";
-import { narrowTitleIsOwn, pageSection } from "../src/shell-model.ts";
+import { narrowTitleIsOwn, pageSection, sheetFor } from "../src/shell-model.ts";
 
 // DESIGN.md › "Ways into a request from a work order or an asset (#764)".
 // The names are tested on the model; the wiring reads the source, since
@@ -177,19 +177,24 @@ describe("the links", () => {
       css,
       /\.request-way-in:focus-visible \{\s+outline: var\(--focus-width\) solid var\(--focus-ring\);/,
     );
-    assert.match(
-      css,
-      /\.shell\.is-narrow \.request-way-in \{[^}]*min-height: var\(--action-tile\);/,
-    );
   });
 
-  it("are 44px tall at 200% text on a wide window, not only under the narrow nav", () => {
-    // Text-only zoom keeps the window 1280 CSS px wide, so the 768px nav switch
-    // never fires; 48em at a 32px default font is 1536px, so the em query does.
+  it("are 44px tall at 200% text at any window width, not by a width rule", () => {
+    // Premise note on #788: a width rule always has a cutoff that a wide enough
+    // window passes. 200% text is the root font size, which the shell already
+    // reads for its sheet (sheetFor), so the 44px rule hangs off that.
+    for (const width of [1280, 1600, 1920, 2560]) {
+      assert.equal(sheetFor(width, 32), true, `${width}px at 32px`);
+    }
+    assert.equal(sheetFor(1600, 16), false);
+    assert.match(shell, /\$\{sheet \? " has-touch-targets" : ""\}/);
     assert.match(
       css,
-      /@media \(max-width: 47\.99em\) \{\s+\.request-way-in \{[^}]*min-height: var\(--action-tile\);/,
+      /\.shell\.has-touch-targets \.request-way-in \{[^}]*min-height: var\(--action-tile\);/,
     );
+    const rules = css.slice(css.indexOf(".request-way-in {"));
+    assert.doesNotMatch(rules, /@media \(max-width: [^)]*em\)/);
+    assert.doesNotMatch(css, /\.shell\.is-narrow \.request-way-in/);
   });
 });
 
