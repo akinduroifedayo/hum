@@ -10,9 +10,11 @@ import {
   workOrderStatusLabels,
 } from "@hum/session";
 import {
+  createContext,
   type ReactNode,
   type RefObject,
   useCallback,
+  useContext,
   useEffect,
   useId,
   useMemo,
@@ -36,6 +38,7 @@ import {
   carryOver,
   crewsWith,
   crumbLabel,
+  crumbSpoken,
   decidedLine,
   emailOpenState,
   headNote,
@@ -101,6 +104,11 @@ export interface RequestViewPageProps {
   places: readonly WorkPlace[];
   /** The crumb's `Notifications`: the full list. */
   onNotifications: () => void;
+  /**
+   * Opened from a work order or an asset (#764): the crumb's first word is
+   * its code or name, in place of `Notifications`, and goes `Back`.
+   */
+  source?: string;
   /** S5's `Back`: the page the request was opened from. */
   onBack: () => void;
   onOpenMySite: () => void;
@@ -108,7 +116,7 @@ export interface RequestViewPageProps {
 }
 
 export function RequestViewPage(props: RequestViewPageProps) {
-  const { open, session } = props;
+  const { open, session, source } = props;
   if (open.kind === "email")
     return <EmailOpen {...props} notificationId={open.notificationId} />;
   // The site check on open: every link checks again, email links included.
@@ -117,13 +125,19 @@ export function RequestViewPage(props: RequestViewPageProps) {
       <RequestRefused onBack={props.onBack} onOpenMySite={props.onOpenMySite} />
     );
   return (
-    <RequestView
-      {...props}
-      requestId={open.requestId}
-      commentId={open.commentId}
-    />
+    <CrumbSource.Provider value={source ?? null}>
+      <RequestView
+        {...props}
+        {...(source ? { onNotifications: props.onBack } : {})}
+        requestId={open.requestId}
+        commentId={open.commentId}
+      />
+    </CrumbSource.Provider>
   );
 }
+
+/** The crumb's first word when a work order or an asset opened the view (#764). */
+const CrumbSource = createContext<string | null>(null);
 
 /**
  * S5, Foundation rule 3: #146's privacy refusal word for word and a plain
@@ -258,6 +272,7 @@ function StillFailing({
 /** The sheet's frame: the crumb, the head note, the body and, at ≥1280, the rail. */
 function Sheet({
   crumb,
+  spoken,
   note,
   onNotifications,
   focusCrumb,
@@ -268,6 +283,8 @@ function Sheet({
 }: {
   /** The crumb after `Notifications /`; null is S1's skeleton bar. */
   crumb: string | null;
+  /** The crumb as a screen reader says it, when it reads differently. */
+  spoken?: string;
   note: string;
   onNotifications: () => void;
   /** Focus starts on the back link, except when landing on a mention. */
@@ -279,6 +296,7 @@ function Sheet({
 }) {
   const own = useRef<HTMLButtonElement>(null);
   const ref = crumbRef ?? own;
+  const source = useContext(CrumbSource);
   const focusFirst = useRef(focusCrumb);
   useEffect(() => {
     if (focusFirst.current) ref.current?.focus();
@@ -296,10 +314,21 @@ function Sheet({
                   className="rv-crumb"
                   onClick={onNotifications}
                 >
-                  {words.notifications}
+                  {source ?? words.notifications}
                 </button>
               </li>
-              <li aria-current="page">{crumb ?? <CrumbSkeleton />}</li>
+              <li aria-current="page">
+                {crumb === null ? (
+                  <CrumbSkeleton />
+                ) : spoken ? (
+                  <>
+                    <span aria-hidden="true">{crumb}</span>
+                    <span className="sr-only">{spoken}</span>
+                  </>
+                ) : (
+                  crumb
+                )}
+              </li>
             </ol>
           </nav>
           <div className="rv-head-end">
@@ -741,6 +770,7 @@ function ShownRequest({
   return (
     <Sheet
       crumb={crumbLabel(request, assetById, placeById, timeZone)}
+      spoken={crumbSpoken(request, assetById, placeById, timeZone)}
       note={headNote(session)}
       onNotifications={onNotifications}
       focusCrumb={!commentId}

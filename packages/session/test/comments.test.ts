@@ -376,7 +376,11 @@ test("mentionSegments cuts the body at valid mentions only", () => {
 
 test("commentActivity merges by device time and groups carried runs", () => {
   type Entry = { id: string; at: string };
-  const carried = { request_id: REQ, place: "Drive Motor M-304" };
+  const carried = {
+    request_id: REQ,
+    place: "Drive Motor M-304",
+    sent_at: "2026-12-03T07:38:00.000Z",
+  };
   const onRequest = (made: number) =>
     comment({
       record: { table: "request", id: REQ },

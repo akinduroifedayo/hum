@@ -311,6 +311,13 @@ export function WasNow({
   );
 }
 
+/** A decided request on its asset (#764): the #706 change-entry icons. */
+const requestIcons = {
+  approved: "status-approved",
+  merged: "link",
+  rejected: "close",
+} as const satisfies Record<string, IconName>;
+
 const activityIcons: Record<string, IconName> = {
   "Field edits": "pencil",
   Fields: "pencil",
@@ -360,9 +367,11 @@ function KindTile({
       <Icon
         name={
           activity
-            ? entry.created
-              ? "plus"
-              : (activityIcons[entry.activityKind] ?? "history")
+            ? entry.request
+              ? requestIcons[entry.request.state]
+              : entry.created
+                ? "plus"
+                : (activityIcons[entry.activityKind] ?? "history")
             : (recordIcons[entry.table] ?? "history")
         }
         size={16}

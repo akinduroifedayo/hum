@@ -131,6 +131,7 @@ import {
 import { createRequestLinksApi } from "../request-links-api.ts";
 import { requestLinksCopy } from "../request-links-copy.ts";
 import { requestRoute } from "../request-view-model.ts";
+import type { RequestSource, RequestWayIn } from "../request-ways-in-model.ts";
 import { RequestLinksPage } from "../requests/RequestLinksPage.tsx";
 import {
   type RequestViewOpen,
@@ -298,6 +299,8 @@ export function Shell({
     key: number;
     open: RequestViewOpen;
     from: ShellPage | "email";
+    /** A way in from a work order or an asset (#764): the crumb names it and back returns to it. */
+    source?: RequestSource;
   } | null>(null);
   const requestFromRef = useRef<ShellPage | "email" | null>(null);
   const locations = useLocations({
@@ -1127,6 +1130,9 @@ export function Shell({
     onSignedOut: sites.onSitesChanged,
     onRefused: sites.onSitesChanged,
   });
+  const hasRequestView = !!workOrders?.triage;
+  const pageNow = useRef(page);
+  pageNow.current = page;
   const auditContext = useMemo<AuditContextValue | null>(
     () =>
       auditApi
@@ -1139,9 +1145,25 @@ export function Shell({
             online: sites.online,
             onSignedOut: sites.onSitesChanged,
             onOpenTrail: mayTrail ? openTrail : undefined,
+            // Always the read-only view, Planners included: every way in is
+            // a decided request, and Triage is for waiting ones (#764).
+            onOpenRequest: hasRequestView
+              ? (way: RequestWayIn) =>
+                  setRequestView({
+                    key: Date.now(),
+                    open: {
+                      kind: "request",
+                      requestId: way.requestId,
+                      commentId: null,
+                    },
+                    from: pageNow.current,
+                    source: way.source,
+                  })
+              : undefined,
           }
         : null,
     [
+      hasRequestView,
       auditApi,
       session,
       auditScope,
@@ -1427,7 +1449,7 @@ export function Shell({
             session={session}
             organisation={sites.organisation}
             email={email}
-            page={page}
+            page={requestView ? "request" : page}
             nav={nav}
             notify={notify}
             onPage={(next) => {
@@ -1497,13 +1519,16 @@ export function Shell({
                   setNotificationsBack(from);
                 setPage("notifications");
               }}
-              onBack={() =>
-                setPage(
-                  requestView.from === "email"
-                    ? "notifications"
-                    : requestView.from,
-                )
-              }
+              {...(requestView.source
+                ? { source: requestView.source.label }
+                : {})}
+              onBack={() => {
+                const { source, from } = requestView;
+                if (source?.table === "work_order")
+                  openWorkOrder(source.recordId);
+                else if (source?.table === "asset") setPage("assets");
+                else setPage(from === "email" ? "notifications" : from);
+              }}
               onOpenMySite={() => setPage("assets")}
               onOpenOrder={openWorkOrder}
             />

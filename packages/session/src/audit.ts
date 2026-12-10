@@ -163,6 +163,15 @@ export interface AuditEntryView {
    * confirmed 8`.
    */
   ai?: { line: string; summary: string };
+  /**
+   * A request's decision on its asset's Activity (#764): the request the
+   * title opens, its decision and when it was sent.
+   */
+  request?: {
+    id: string;
+    state: "approved" | "merged" | "rejected";
+    sentAt: string;
+  };
 }
 
 export const auditDisplayWords = {

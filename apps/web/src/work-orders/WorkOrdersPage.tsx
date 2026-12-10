@@ -2915,6 +2915,7 @@ function WorkOrderRail({
           <RecordActivity
             activity={record}
             noteOf={(entry) => activityNote(entry.action, given)}
+            requestSource={codeOf(order)}
           />
         ) : null}
       </>
