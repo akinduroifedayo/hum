@@ -116,6 +116,49 @@ test("the long-wait loader shows its machine under the still Hum tag; Reduce Mot
   );
 });
 
+test("the long-wait loader is a plate with its own ground, tall enough for tag and machine (#795)", () => {
+  // Motion spec L71/L170: the loader plate fades in *over* the still skeleton.
+  // A plate has its own ground, so no bar shows through or beside it, and the
+  // box holds tag + gap + machine (24 + 8 + 52) with --space-md above and below.
+  const css = source("states.css");
+  const plate = /\.state-long-wait\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
+  assert.match(plate, /position:\s*absolute/);
+  assert.match(plate, /inset:\s*0/);
+  // Both hosts (the wide-web menu `.audit-menu` and the phone view
+  // `.tsp-view`) paint --bg-sheet; the plate must match its host.
+  assert.match(plate, /background:\s*var\(--bg-sheet\)/);
+  assert.match(
+    source("audit.css"),
+    /\.audit-menu\s*\{[^}]*background:\s*var\(--bg-sheet\)/,
+  );
+  const labour = source("labour/labour-settings.css");
+  assert.match(labour, /\.tsp-view\s*\{[^}]*background:\s*var\(--bg-sheet\)/);
+  const minHeight = String.raw`min-height:\s*calc\(24px \+ 8px \+ 52px \+ 2 \* var\(--space-md\)\)`;
+  assert.match(plate, new RegExp(minHeight));
+  assert.match(plate, /padding-block:\s*var\(--space-md\)/);
+  // The host grows to hold the plate, so it can't spill under the footer.
+  const host = /\.tsp-loading\s*\{([^}]*)\}/.exec(labour)?.[1] ?? "";
+  assert.match(host, /position:\s*relative/);
+  assert.match(host, new RegExp(minHeight));
+});
+
+test("in dark the long-wait loader shows the still tag only, until the dark Plate art is re-exported (#795)", () => {
+  // The -dark machines carry the old Enamel seam (#252044), not the #151921
+  // sheet's; DESIGN.md says they must be re-exported before they ship. Same
+  // stopgap as the dark empty state: no machine in dark, either way of asking.
+  const css = source("states.css");
+  assert.match(css, /\[data-theme="dark"\] \.state-machine\s*\{\s*display: none;/);
+  const scheme =
+    /@media \(prefers-color-scheme: dark\)\s*\{([\s\S]*?)\n\}/.exec(css)?.[1] ??
+    "";
+  assert.match(
+    scheme,
+    /:root:not\(\[data-theme="light"\]\) \.state-machine\s*\{\s*display: none;/,
+  );
+  // No rule ever shows a dark machine image.
+  assert.doesNotMatch(css, /\.is-dark\s*\{\s*display: block/);
+});
+
 test("the export live region speaks the first Counting entries… when the dialog opens", () => {
   // The region starts empty, so its first row must be compared with nothing
   // said yet, not with the row it is about to say.

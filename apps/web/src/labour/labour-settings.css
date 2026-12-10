@@ -402,6 +402,7 @@
 }
 .tsp-loading {
   position: relative;
+  min-height: calc(24px + 8px + 52px + 2 * var(--space-md));
 }
 .tsp-scroll .state-skeleton {
   display: grid;
