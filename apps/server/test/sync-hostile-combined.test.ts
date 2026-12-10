@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -10,6 +11,8 @@ import {
   can,
   moveFrom,
   nextStatus,
+  parseConflictRow,
+  parseReviewRow,
   type Role,
   type WorkOrderMoveKind,
   type WorkOrderStatus,
@@ -17,6 +20,10 @@ import {
 import { mediaDigest, sha256 } from "@hum/sync";
 import { FaultInjectingTransport } from "@hum/sync/testing";
 import { assetsOf } from "../../mobile/src/assets/store.ts";
+import {
+  checklistOf,
+  recordResult,
+} from "../../mobile/src/work-orders/checklist.ts";
 import {
   createWorkOrder,
   editWorkOrder,
@@ -59,7 +66,7 @@ type ActionKind =
 /** What each kind needs of a role, and how often it is picked. */
 const KINDS: Record<ActionKind, { needs: Action; weight: number }> = {
   wo_create: { needs: "planWorkOrders", weight: 4 },
-  wo_edit: { needs: "editWorkOrders", weight: 26 },
+  wo_edit: { needs: "editWorkOrders", weight: 40 },
   wo_plan: { needs: "planWorkOrders", weight: 8 },
   wo_move: { needs: "startAndCompleteWork", weight: 36 },
   time: { needs: "startAndCompleteWork", weight: 10 },
@@ -134,6 +141,7 @@ interface Entry {
   table: string;
   record_id: string;
   work_order_id: string;
+  fields: Record<string, unknown>;
 }
 
 interface Step {
@@ -304,7 +312,14 @@ test("#179 three phones offline on work orders, time, checklists, photos and rec
     for (const order of entryOrders) {
       const list: Step[] = [];
       for (const [position, kind] of (
-        ["pass_fail", "reading", "note"] as const
+        [
+          "pass_fail",
+          "reading",
+          "note",
+          "pass_fail",
+          "reading",
+          "note",
+        ] as const
       ).entries())
         list.push({
           id: (
@@ -337,31 +352,26 @@ test("#179 three phones offline on work orders, time, checklists, photos and rec
         ? { reading: Math.round(random() * 150) / 10 }
         : { note: `${p.name} looked` };
 
-  // The signed-off work order's checklist is done before the phones lose
-  // signal: whatever they record for it after reaches Hum late.
+  // Planner A records the required steps of one checklist while the phones
+  // have signal; it is signed off on the web once they've lost it, so the
+  // optional steps they still record on it reach Hum late.
+  await a.device.engine.pull();
   const onTime: string[] = [];
+  const signedOnA = shown(a).find((w) => w.id === signedOrder);
+  assert.ok(signedOnA);
   for (const step of steps.get(signedOrder) ?? [])
-    onTime.push(
-      a.device.store.create("checklist_result", site.id, {
-        work_order_id: signedOrder,
-        step_id: step.id,
-        ...resultFields(a, step),
-        recorded_at: new Date().toISOString(),
-      }).record_id,
-    );
-  a.device.store.create("checklist_signoff", site.id, {
-    work_order_id: signedOrder,
-    signed_at: new Date().toISOString(),
-  });
+    if (step.kind !== "note") {
+      const made = recordResult(
+        a.device.store,
+        signedOnA,
+        step,
+        resultFields(a, step),
+        new Date().toISOString(),
+      );
+      assert.ok(made.ok);
+      onTime.push(made.id);
+    }
   await a.device.engine.syncUntilDrained();
-  assert.equal(
-    await count(
-      h.pool,
-      "SELECT count(*) AS n FROM checklist_signoff WHERE work_order_id = $1",
-      [signedOrder],
-    ),
-    1,
-  );
   for (const p of phones) await p.device.engine.pull();
   const seeded_ = [...statusPool, ...editPool, ...entryOrders];
   for (const p of phones) {
@@ -394,6 +404,18 @@ test("#179 three phones offline on work orders, time, checklists, photos and rec
     { from: "approved", reason: "Duplicate of another job" },
   );
   assert.equal(cancelled.status, 200, await cancelled.text());
+  const signOff = await h.app.request(
+    `http://hum.test/api/work-orders/${signedOrder}/checklist/sign-off`,
+    {
+      method: "POST",
+      headers: {
+        ...h.bearer((await h.signIn(plannerA)).token),
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({ id: randomUUID() }),
+    },
+  );
+  assert.equal(signOff.status, 201, await signOff.text());
 
   // The ledger: every queued change, whose it is and what it touched.
   const ledger = new Map<string, Entry>();
@@ -420,6 +442,7 @@ test("#179 three phones offline on work orders, time, checklists, photos and rec
       table: TABLE_OF[kind],
       record_id: recordId,
       work_order_id: workOrderId,
+      fields: structuredClone(last.fields),
     });
     return id;
   };
@@ -530,17 +553,33 @@ test("#179 three phones offline on work orders, time, checklists, photos and rec
         return queued(p, kind, made.id, id);
       }
       case "checklist": {
-        const id = target ?? pick(entryOrders);
-        assert.ok(id);
-        const step = pick(steps.get(id) ?? []);
-        assert.ok(step);
-        const made = p.device.store.create("checklist_result", site.id, {
-          work_order_id: id,
-          step_id: step.id,
-          ...resultFields(p, step),
-          recorded_at: new Date().toISOString(),
-        });
-        return queued(p, kind, made.record_id, id);
+        // A step the phone shows without a result: recording one again would
+        // take back the earlier unsent result instead of adding one.
+        const open = (id: string) => {
+          const order = orderOf(p, id);
+          if (!order) return [];
+          const rows = checklistOf(
+            p.device.store,
+            order,
+          ).state.sections.flatMap((section) => section.steps);
+          return (steps.get(id) ?? []).filter((step) =>
+            rows.some((row) => row.step.id === step.id && !row.counted),
+          );
+        };
+        const id = target ?? pick(entryOrders.filter((w) => open(w).length));
+        if (!id) return null;
+        const order = orderOf(p, id);
+        const step = pick(open(id));
+        assert.ok(order && step);
+        const made = recordResult(
+          p.device.store,
+          order,
+          step,
+          resultFields(p, step),
+          new Date().toISOString(),
+        );
+        assert.ok(made.ok, `${p.name} records on ${id}`);
+        return queued(p, kind, made.id, id);
       }
       case "photo":
       case "recording": {
@@ -585,10 +624,15 @@ test("#179 three phones offline on work orders, time, checklists, photos and rec
   // every phone logs time, a result and a file on the cancelled work order
   // and records a result on the signed-off one.
   const [pa, pb, ps] = phones as [Phone, Phone, Phone];
+  const forcedEdits: Array<{ change: string; record: string; field: string }> =
+    [];
   for (const id of webEdited)
     for (const p of [pa, pb])
-      for (const field of ["title", "estimated_hours"] as const)
-        assert.ok(perform("wo_edit", p, id, { field, tag: "forced" }));
+      for (const field of ["title", "estimated_hours"] as const) {
+        const change = perform("wo_edit", p, id, { field, tag: "forced" });
+        assert.ok(change);
+        forcedEdits.push({ change, record: id, field });
+      }
   const forced: Array<[ActionKind, Phone, string]> = [];
   for (const p of phones)
     forced.push(
@@ -701,8 +745,11 @@ test("#179 three phones offline on work orders, time, checklists, photos and rec
     table_name: string;
     record_id: string;
     person_id: string;
+    fields: Record<string, unknown>;
+    sync_seq: string;
   }>(
-    `SELECT change_id, outcome, table_name, record_id, person_id
+    `SELECT change_id, outcome, table_name, record_id, person_id,
+            payload->'fields' AS fields, sync_seq
      FROM sync_change WHERE change_id = ANY($1)`,
     [ids],
   );
@@ -715,6 +762,7 @@ test("#179 three phones offline on work orders, time, checklists, photos and rec
     assert.equal(row.table_name, e.table, row.change_id);
     assert.equal(row.record_id, e.record_id, row.change_id);
     assert.equal(row.person_id, e.phone.person, row.change_id);
+    assert.deepEqual(row.fields, e.fields, `${row.change_id} as sent`);
   }
   const outcomes: Record<string, number> = {};
   for (const id of ids) {
@@ -777,6 +825,62 @@ test("#179 three phones offline on work orders, time, checklists, photos and rec
       placed[where] = (placed[where] ?? 0) + 1;
     }
   }
+  // What Hum filed holds the values the phone sent.
+  const same = (held: unknown, sent: unknown) =>
+    held instanceof Date
+      ? held.getTime() === new Date(String(sent)).getTime()
+      : typeof sent === "number"
+        ? Number(held) === sent
+        : JSON.stringify(held) === JSON.stringify(sent);
+  for (const kind of CREATES) {
+    const filed = byKind([kind]).filter(([id]) =>
+      ["applied", "merged"].includes(outcomeOf.get(id) ?? ""),
+    );
+    const rows = new Map(
+      (
+        await h.pool.query<Record<string, unknown> & { id: string }>(
+          `SELECT * FROM ${TABLE_OF[kind]} WHERE id = ANY($1)`,
+          [filed.map(([, e]) => e.record_id)],
+        )
+      ).rows.map((row) => [row.id, row]),
+    );
+    for (const [id, e] of filed)
+      for (const [field, value] of Object.entries(e.fields))
+        if (field in (rows.get(e.record_id) ?? {}))
+          assert.ok(
+            same(rows.get(e.record_id)?.[field], value),
+            `${kind} ${id} keeps ${field}`,
+          );
+  }
+  // A field edit Hum applied is the value it holds, unless a later applied
+  // edit of the same field replaced it.
+  const lastEdit = new Map<
+    string,
+    { id: string; field: string; value: unknown }
+  >();
+  for (const row of [...stored.rows].sort(
+    (x, y) => Number(x.sync_seq) - Number(y.sync_seq),
+  )) {
+    const e = ledger.get(row.change_id);
+    if (e?.kind !== "wo_edit" || !["applied", "merged"].includes(row.outcome))
+      continue;
+    for (const [field, value] of Object.entries(e.fields))
+      lastEdit.set(`${e.record_id} ${field}`, {
+        id: e.record_id,
+        field,
+        value,
+      });
+  }
+  assert.ok(lastEdit.size > 0, "edits were applied");
+  for (const { id, field, value } of lastEdit.values()) {
+    assert.ok(["title", "estimated_hours"].includes(field), field);
+    const held = await h.pool.query<{ v: unknown }>(
+      `SELECT ${field} AS v FROM work_order WHERE id = $1`,
+      [id],
+    );
+    assert.ok(same(held.rows[0]?.v, value), `${id} ${field} is the last edit`);
+  }
+
   // Nothing more than was sent: no row Hum made up or wrote twice.
   const filedOf = (kind: ActionKind) =>
     byKind([kind]).filter(([id]) => outcomeOf.get(id) === "applied").length;
@@ -870,6 +974,15 @@ test("#179 three phones offline on work orders, time, checklists, photos and rec
       clashes.rows.some((r) => r.record_id === id && r.field === "title"),
       `two phones' titles for ${id} clashed`,
     );
+    // Both Planners' hours were stale against the web's; of their two
+    // titles, the first Hum takes applies and the second clashes.
+    const forcedHere = (field: string) =>
+      forcedEdits
+        .filter((f) => f.record === id && f.field === field)
+        .map((f) => outcomeOf.get(f.change))
+        .sort();
+    assert.deepEqual(forcedHere("estimated_hours"), ["conflict", "conflict"]);
+    assert.deepEqual(forcedHere("title"), ["applied", "conflict"]);
   }
   const supervisorToken = (await h.signIn(supervisor)).token;
   const inboxRes = await h.app.request(
@@ -878,15 +991,21 @@ test("#179 three phones offline on work orders, time, checklists, photos and rec
   );
   assert.equal(inboxRes.status, 200);
   const inbox = (await inboxRes.json()) as {
-    open: Array<{ row: { id: string; detail: boolean } }>;
-    review: Array<{ row: { id: string; detail: boolean } }>;
+    open: Array<{ row: unknown }>;
+    review: Array<{ row: unknown }>;
+    sees_all: boolean;
   };
+  // Read the way the apps read them: a row they can't parse never shows.
+  const openShown = inbox.open.map((c) => parseConflictRow(c.row));
+  assert.ok(
+    openShown.every((c) => c?.detail === true && c.status === "open"),
+    "every clash shows with its values",
+  );
   assert.deepEqual(
-    new Set(inbox.open.map((c) => c.row.id)),
-    new Set(clashes.rows.map((r) => r.id)),
+    new Map(openShown.map((c) => [c?.id, c?.field])),
+    new Map(clashes.rows.map((r) => [r.id, r.field])),
     "every clash is open in the Conflict Inbox",
   );
-  assert.ok(inbox.open.every((c) => c.row.detail === true));
   const phoneOf = (person: string) => phones.find((p) => p.person === person);
   for (const row of clashes.rows) {
     const author = phoneOf(row.client_person_id);
@@ -934,8 +1053,12 @@ test("#179 three phones offline on work orders, time, checklists, photos and rec
       `${e.phone.name} holds its late entry ${row.id}`,
     );
   }
+  assert.equal(inbox.sees_all, true, "the Supervisor sees the review queue");
+  const reviewShown = inbox.review
+    .map((r) => parseReviewRow(r.row))
+    .filter((e) => e?.detail === true && e.status === "open");
   assert.deepEqual(
-    new Set(inbox.review.map((r) => r.row.id)),
+    new Set(reviewShown.map((e) => e?.id)),
     new Set(reviewRows.rows.map((r) => r.id)),
     "every late entry is in the review queue",
   );
@@ -959,9 +1082,12 @@ test("#179 three phones offline on work orders, time, checklists, photos and rec
     id: string;
     status: WorkOrderStatus;
     version: number;
-  }>("SELECT id, status, version FROM work_order WHERE site_id = $1", [
-    site.id,
-  ]);
+    title: string;
+    estimated_hours: string | null;
+  }>(
+    "SELECT id, status, version, title, estimated_hours FROM work_order WHERE site_id = $1",
+    [site.id],
+  );
   const events = await h.pool.query<{
     work_order_id: string;
     kind: string;
@@ -1011,6 +1137,13 @@ test("#179 three phones offline on work orders, time, checklists, photos and rec
       const local = p.device.store.record("work_order", r.id);
       assert.equal(local?.version, r.version, `${p.name} holds ${r.id}`);
       assert.equal(local?.data.status, r.status);
+      assert.equal(local?.data.title, r.title);
+      assert.equal(
+        local?.data.estimated_hours == null
+          ? null
+          : Number(local.data.estimated_hours),
+        r.estimated_hours === null ? null : Number(r.estimated_hours),
+      );
     }
 
   // 5. The faults happened.
