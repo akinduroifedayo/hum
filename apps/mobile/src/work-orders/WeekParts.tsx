@@ -79,7 +79,8 @@ export function ProposalMarker() {
 /**
  * The locked band as one inset group at the top of the agenda: three rows,
  * label left and mono value right, the value below its label at large
- * text. Break-in work and Baseline open Schedule changes. A filter never
+ * text or whenever the two don't fit on one line. A label never shrinks
+ * below its own width, so no word splits (#800). Break-in work and Baseline open Schedule changes. A filter never
  * changes it, and it never animates.
  */
 export function WeekBandGroup({
@@ -151,7 +152,11 @@ export function WeekBandGroup({
     >
       <View style={styles.bandLabel}>
         {icon}
-        <HumText type="body" color={colors.textSecondary}>
+        <HumText
+          type="body"
+          color={colors.textSecondary}
+          style={styles.bandLabelText}
+        >
           {label}
         </HumText>
       </View>
@@ -564,27 +569,38 @@ const styles = StyleSheet.create({
     borderRadius: radius.lg,
     overflow: "hidden",
   },
+  // The label keeps its own width (#800: never split mid-word); a value
+  // that doesn't fit beside it wraps to its own line below.
   bandRow: {
     flexDirection: "row",
+    flexWrap: "wrap",
     alignItems: "center",
     justifyContent: "space-between",
-    gap: spacing.md,
+    columnGap: spacing.md,
+    rowGap: spacing.unit,
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
     minHeight: 48,
   },
   bandRowLarge: {
     flexDirection: "column",
+    flexWrap: "nowrap",
     alignItems: "flex-start",
-    gap: spacing.unit,
   },
   bandLabel: {
     flexDirection: "row",
     alignItems: "center",
     gap: spacing.sm,
-    flexShrink: 1,
+    flexShrink: 0,
+    maxWidth: "100%",
   },
-  bandValue: { alignItems: "flex-end", flexShrink: 1 },
+  bandLabelText: { flexShrink: 1 },
+  bandValue: {
+    alignItems: "flex-end",
+    flexGrow: 1,
+    flexShrink: 0,
+    maxWidth: "100%",
+  },
   skeleton: { height: 14, borderRadius: radius.xs },
   proposalRow: {
     borderTopWidth: StyleSheet.hairlineWidth,
