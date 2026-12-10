@@ -34,12 +34,12 @@ describe("#767 in-record sections offline", () => {
     const page = read("work-orders/AssetWork.tsx");
     assert.match(
       page,
-      /<SectionLoadFailed\s+title=\{words\.workLoadFailed\}\s+body=\{statesCopy\.serverBody\}\s+offlineBody=\{t\("web\.work-orders\.AssetWork\.offlineBody"\)\}\s+offline=\{!online\}\s+onRetry=\{/,
+      /<SectionLoadFailed\s+title=\{words\.workLoadFailedTitle\}\s+body=\{statesCopy\.serverBody\}\s+offlineBody=\{t\("web\.work-orders\.AssetWork\.offlineBody"\)\}\s+offline=\{!online\}\s+onRetry=\{/,
     );
     assert.doesNotMatch(page, /loc-failed/);
     assert.doesNotMatch(page, retryButton);
     assert.equal(
-      t("web.work-orders-copy.workOrdersCopy.workLoadFailed"),
+      t("web.work-orders-copy.workOrdersCopy.workLoadFailedTitle"),
       "Couldn’t load work",
     );
     assert.equal(
@@ -55,11 +55,14 @@ describe("#767 in-record sections offline", () => {
     );
     assert.match(
       entries,
-      /<SectionLoadFailed\s+title=\{words\.timeEntriesFailed\}\s+body=\{statesCopy\.serverBody\}\s+offlineBody=\{words\.timeEntriesOfflineBody\}\s+offline=\{!online\}\s+onRetry=\{refresh\}/,
+      /<SectionLoadFailed\s+title=\{words\.timeEntriesLoadFailedTitle\}\s+body=\{statesCopy\.serverBody\}\s+offlineBody=\{words\.timeEntriesOfflineBody\}\s+offline=\{!online\}\s+onRetry=\{refresh\}/,
     );
     assert.doesNotMatch(entries, /cost-failed/);
     assert.doesNotMatch(entries, retryButton);
-    assert.equal(t("web.cost.timeEntriesFailed"), "Couldn’t load time entries");
+    assert.equal(
+      t("web.cost.timeEntriesLoadFailedTitle"),
+      "Couldn’t load time entries",
+    );
     assert.equal(
       t("web.cost.timeEntriesOfflineBody"),
       "Connect to Hum to load time entries.",
@@ -74,20 +77,33 @@ describe("#767 in-record sections offline", () => {
     const cost = read("cost/CostSection.tsx");
     assert.match(
       cost,
-      /if \(state\.kind === "loading" && !online\)\s*setState\(\{ kind: "failed", previous: null \}\);/,
-    );
-    assert.match(
-      cost,
-      /\{state\.kind === "failed" \? \(\s*<SectionLoadFailed\b[\s\S]*?offline=\{!online\}\s+onRetry=\{\(\) => \{\s*setState\(\{ kind: "loading" \}\);\s*refresh\(\);/,
+      /if \(state\.kind === "loading" && \(!online \|\| detailStuck\)\)\s*setState\(\{ kind: "failed", previous: null \}\);/,
     );
   });
 
-  it("a work order opened offline reads its detail again when the connection comes back", () => {
+  it("WO Cost: a failed work order read gives Cost a Try again that reads the detail, not a skeleton forever", () => {
+    const cost = read("cost/CostSection.tsx");
+    // No refresh key comes while the detail is failed. Cost fails to its
+    // note until it has asked for this failure's retry, and asks again
+    // when that retry fails too.
+    assert.match(
+      cost,
+      /const detailStuck =\s*key === null &&\s*detailFailed !== null &&\s*online &&\s*asked !== detailFailed\.tried;/,
+    );
+    assert.match(
+      cost,
+      /onRetry=\{\(\) => \{\s*if \(key === null && detailFailed\) \{\s*setAsked\(detailFailed\.tried\);\s*detailFailed\.retry\(\);\s*\} else refresh\(\);\s*setState\(\{ kind: "loading" \}\);/,
+    );
+  });
+
+  it("a work order shown from its row reads its detail once on reconnect, through Cost", () => {
     const page = read("work-orders/WorkOrdersPage.tsx");
     assert.match(
       page,
-      /const detailFailed = state\?\.kind === "failed";\s*useEffect\(\(\) => \{\s*if \(online && detailFailed && selected !== null\) loadDetail\(selected\);\s*\}, \[online, detailFailed, selected, loadDetail\]\);/,
+      /<CostSection[\s\S]*?detailFailed=\{\s*state\?\.kind === "failed"\s*\? \{ tried: state\.tried, retry: \(\) => loadDetail\(order\.id\) \}\s*: null\s*\}/,
     );
+    // A second reader on the page would race OpenFailed's and Cost's.
+    assert.doesNotMatch(page, /detailFailed && selected !== null\) loadDetail/);
   });
 
   it("QR codes: the whole-view block, since the codes are all there is under the page title", () => {
