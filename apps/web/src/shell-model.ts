@@ -261,6 +261,17 @@ export function navFor(width: number): ShellNav {
   return width >= 768 ? "sidebar" : "bar";
 }
 
+/** The browser's default text size; 200% text doubles it. */
+const DEFAULT_TEXT_PX = 16;
+
+/**
+ * Below 768px, and at 200% text whatever the width, dialogs that have one
+ * open as their full-screen sheet (DESIGN.md › Narrow web and 200%).
+ */
+export function sheetFor(width: number, rootFontPx: number): boolean {
+  return navFor(width) === "bar" || rootFontPx >= 2 * DEFAULT_TEXT_PX;
+}
+
 export type ShellPage =
   | "work-orders"
   | "assets"

@@ -133,25 +133,6 @@ export function validPeriod({
   return distance >= 0 && distance <= 366 * 86_400_000;
 }
 
-/** The export's entry count: a number, still counting, or unknown (failed). */
-export type ExportCount = number | "counting" | null;
-
-/**
- * The export button's words and whether there is anything to export. An
- * unknown count says plain Export and still exports; none keeps the scope.
- */
-export function exportAction(count: ExportCount) {
-  return {
-    label:
-      count === null
-        ? t("web.labour.exportPlain")
-        : count === "counting"
-          ? t("web.labour.exportCounting")
-          : t("web.labour.exportEntries", { count }),
-    empty: count === 0,
-  };
-}
-
 export function calendarWeekEnding(today: string): string {
   return new Date(dayTime(today) - 6 * 86_400_000).toISOString().slice(0, 10);
 }
@@ -172,4 +153,22 @@ export function draftChanged(opened: unknown, current: unknown): boolean {
   const keys = new Set([...Object.keys(was), ...Object.keys(now)]);
   for (const key of keys) if (draftChanged(was[key], now[key])) return true;
   return false;
+}
+
+/** Whether a refusal means the person may no longer do this here (#411 rule). */
+export function announcesLostAccess(error: string) {
+  return (
+    error === "signed_out" ||
+    error === "session_ended" ||
+    error === "role_refused" ||
+    error === "labour_rate_role_refused" ||
+    error === "not_found" ||
+    error === "401" ||
+    error === "403" ||
+    error === "404"
+  );
+}
+
+export function errorCode(error: { error: string; status?: number }): string {
+  return error.error === "server_error" ? String(error.status) : error.error;
 }

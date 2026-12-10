@@ -362,7 +362,7 @@ export const ROUTE_RULES = {
     kind: "action",
     action: "seeLabourCost",
   },
-  "GET /api/sites/:siteId/time-sheet/count": {
+  "GET /api/sites/:siteId/time-sheet/people": {
     kind: "action",
     action: "seeLabourCost",
   },

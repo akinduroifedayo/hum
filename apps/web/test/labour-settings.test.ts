@@ -17,7 +17,6 @@ import {
 import {
   calendarWeekEnding,
   draftChanged,
-  exportAction,
   labourInput,
   labourPermissions,
   personRates,
@@ -245,41 +244,6 @@ test("the roster reads each person's site roles, and an older server's people wi
   assert.equal(supervisor && rosterRole(supervisor), "Planner, Supervisor");
   assert.equal(contractor && rosterRole(contractor), "Guest");
   assert.equal(noRoles && rosterRole(noRoles), "");
-});
-
-test("the export button counts the scope's entries, and still exports when the count is unknown", async () => {
-  const scope = { from: "2026-12-01", to: "2026-12-08", person };
-  const calls: string[] = [];
-  const counts = [{ entries: 3 }, { entries: -1 }];
-  const api = createLabourApi(async (url, init) => {
-    calls.push(String(url));
-    assert.equal(init?.method, "GET");
-    assert.equal(init?.signal, signal);
-    return Response.json(counts.shift());
-  });
-  assert.deepEqual(await api.timeSheetCount("site-a", scope, signal), {
-    ok: true,
-    value: 3,
-  });
-  assert.equal(
-    (await api.timeSheetCount("site-a", { ...scope, person: null }, signal)).ok,
-    false,
-  );
-  assert.deepEqual(calls, [
-    `/api/sites/site-a/time-sheet/count?from=2026-12-01&to=2026-12-08&person=${person}`,
-    "/api/sites/site-a/time-sheet/count?from=2026-12-01&to=2026-12-08",
-  ]);
-  assert.deepEqual(exportAction(3), {
-    label: "Export 3 entries",
-    empty: false,
-  });
-  assert.deepEqual(exportAction(1), { label: "Export 1 entry", empty: false });
-  assert.deepEqual(exportAction("counting"), {
-    label: "Export — entries",
-    empty: false,
-  });
-  assert.deepEqual(exportAction(0), { label: "Export 0 entries", empty: true });
-  assert.deepEqual(exportAction(null), { label: "Export", empty: false });
 });
 
 test("rate dates use the site's day, the closest future date and the latest row on that date", () => {

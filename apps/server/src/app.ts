@@ -3019,12 +3019,12 @@ export function createApp({
       return c.body(result, 200);
     });
 
-    app.get("/api/sites/:siteId/time-sheet/count", async (c) => {
+    app.get("/api/sites/:siteId/time-sheet/people", async (c) => {
       const req = await labourRequest(c, "siteId");
       if ("answer" in req) return req.answer;
-      const query = parseTimeSheetQuery(c.req.query());
-      if (!query) return c.json({ error: "bad_request" }, 400);
-      const result = await labour.timeSheetCount(req.personId, req.id, query);
+      const period = parseCostPeriod(c.req.query());
+      if (!period) return c.json({ error: "bad_request" }, 400);
+      const result = await labour.timeSheetPeople(req.personId, req.id, period);
       return "error" in result ? labourError(c, result) : c.json(result);
     });
 
