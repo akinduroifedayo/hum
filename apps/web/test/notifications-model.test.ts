@@ -21,6 +21,7 @@ import {
   groupByDay,
   hasInbox,
   initialFeed,
+  itemOpen,
   kindIcon,
   pendingAssetStep,
   recordTarget,
@@ -360,6 +361,44 @@ describe("opening the record", () => {
         id: "r1",
         commentId: "c0ffee00-0000-4000-8000-000000000001",
       },
+    );
+  });
+
+  it("a grouped row's mention opens on its own comment, not the group's newest", () => {
+    const older = "c0ffee00-0000-4000-8000-000000000001";
+    const newer = "c0ffee00-0000-4000-8000-000000000002";
+    const mention = (comment_id: string | null, at: string) => ({
+      what: { kind: "mentioned" as const, key: "mentionedYou", params: {} },
+      actor: { name: "Priya Nair", role: "Planner" },
+      at,
+      comment_id,
+    });
+    const grouped = row({
+      record_table: "request",
+      record_id: "r1",
+      kind: "mentioned",
+      update_count: 3,
+      comment_id: newer,
+      items: [
+        mention(newer, "2026-12-08T15:42:00Z"),
+        mention(older, "2026-12-08T15:41:00Z"),
+        mention(null, "2026-12-08T15:40:00Z"),
+      ],
+    });
+    const [first, second, other] = grouped.items;
+    assert.ok(first && second && other);
+    const opened = itemOpen(grouped, second);
+    assert.ok(opened);
+    assert.deepEqual(recordTarget(opened), {
+      kind: "request",
+      id: "r1",
+      commentId: older,
+    });
+    assert.equal(opened.id, grouped.id);
+    assert.equal(itemOpen(grouped, other), null);
+    assert.equal(
+      recordTarget(itemOpen(grouped, first) ?? grouped).kind,
+      "request",
     );
   });
 

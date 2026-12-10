@@ -12,6 +12,7 @@ import {
 import {
   type ReactNode,
   type RefObject,
+  useCallback,
   useEffect,
   useId,
   useMemo,
@@ -51,7 +52,7 @@ import {
 } from "../request-view-model.ts";
 import { requestsCopy } from "../requests-copy.ts";
 import { Icon } from "../shell/Icon.tsx";
-import { LoadFailed, TryAgain } from "../shell/States.tsx";
+import { LoadFailed } from "../shell/States.tsx";
 import { type Layout, copy as shellCopy } from "../shell-model.ts";
 import type { TriageApi } from "../triage-api.ts";
 import { triageCopy } from "../triage-copy.ts";
@@ -111,7 +112,9 @@ export function RequestViewPage(props: RequestViewPageProps) {
     return <EmailOpen {...props} notificationId={open.notificationId} />;
   // The site check on open: every link checks again, email links included.
   if (requestRoute(session, false) === "refused")
-    return <Refused onBack={props.onBack} onOpenMySite={props.onOpenMySite} />;
+    return (
+      <RequestRefused onBack={props.onBack} onOpenMySite={props.onOpenMySite} />
+    );
   return (
     <RequestView
       {...props}
@@ -126,7 +129,7 @@ export function RequestViewPage(props: RequestViewPageProps) {
  * `Back`, which is the first focus stop. It names no site, asset, place or
  * request, so a link can't be probed.
  */
-function Refused({
+export function RequestRefused({
   onBack,
   onOpenMySite,
 }: {
@@ -215,7 +218,7 @@ function EmailOpen({
   }, [notificationsApi, notificationId, attempt]);
 
   if (failed?.state === "refused")
-    return <Refused onBack={onBack} onOpenMySite={onOpenMySite} />;
+    return <RequestRefused onBack={onBack} onOpenMySite={onOpenMySite} />;
   return (
     <Sheet
       crumb={failed ? words.request : null}
@@ -398,7 +401,16 @@ function RequestView({
     if (refused) setStopped(true);
   }, [refused]);
 
-  const shown = view.kind === "shown" ? view.request : null;
+  // The composer's draft outlives S2: the request it belongs to stays mounted,
+  // out of sight, and the S2 body says the draft is kept.
+  const [draft, setDraft] = useState(false);
+  const kept =
+    view.kind === "shown"
+      ? { request: view.request, at: view.at, stale: view.stale }
+      : view.kind === "failed" && view.kept
+        ? { ...view.kept, stale: false }
+        : null;
+  const shown = kept?.request ?? null;
   const [orders, setOrders] = useState<OrdersState>({ kind: "loading" });
   const decision = shown ? `${shown.state}:${shown.work_order_id ?? ""}` : null;
   useEffect(() => {
@@ -428,7 +440,8 @@ function RequestView({
   const crumbRef = useRef<HTMLButtonElement>(null);
   const note = headNote(session);
 
-  if (refused) return <Refused onBack={onBack} onOpenMySite={onOpenMySite} />;
+  if (refused)
+    return <RequestRefused onBack={onBack} onOpenMySite={onOpenMySite} />;
   if (view.kind === "loading")
     return (
       <Sheet
@@ -442,14 +455,14 @@ function RequestView({
         <SheetSkeleton />
       </Sheet>
     );
-  if (view.kind === "offline" || view.kind === "failed")
-    return (
+  const errorSheet =
+    view.kind === "offline" || view.kind === "failed" ? (
       <Sheet
         crumb={words.request}
         note={note}
         onNotifications={onNotifications}
-        focusCrumb={!commentId}
-        crumbRef={crumbRef}
+        focusCrumb
+        crumbRef={kept ? undefined : crumbRef}
       >
         <LoadFailed
           level={1}
@@ -457,19 +470,23 @@ function RequestView({
           body={view.kind === "offline" ? words.connect : words.failedBody}
           offline={view.kind === "offline"}
           onRetry={reload}
-          detail={<StillFailing failures={failures} narrow={narrow} />}
+          detail={
+            <>
+              {draft && kept ? <p>{words.draftKept}</p> : null}
+              <StillFailing failures={failures} narrow={narrow} />
+            </>
+          }
         />
       </Sheet>
-    );
-  return (
+    ) : null;
+  if (!kept) return errorSheet;
+  const shownRequest = (
     <ShownRequest
-      key={view.request.id}
-      request={view.request}
-      at={view.at}
-      stale={view.stale}
-      failed={list.kind === "failed"}
-      failures={failures}
-      reload={reload}
+      key={kept.request.id}
+      request={kept.request}
+      at={kept.at}
+      stale={kept.stale}
+      onDraft={setDraft}
       orders={orders}
       session={session}
       personId={personId}
@@ -486,15 +503,25 @@ function RequestView({
       onOpenOrder={onOpenOrder}
     />
   );
+  // One tree either way, so the request (and its draft) never remounts.
+  return (
+    <>
+      {errorSheet}
+      <div
+        hidden={errorSheet !== null}
+        className={errorSheet ? undefined : "rv-kept"}
+      >
+        {shownRequest}
+      </div>
+    </>
+  );
 }
 
 function ShownRequest({
   request,
   at,
   stale,
-  failed,
-  failures,
-  reload,
+  onDraft,
   orders,
   session,
   personId,
@@ -513,9 +540,8 @@ function ShownRequest({
   request: SiteRequest;
   at: string;
   stale: boolean;
-  failed: boolean;
-  failures: number;
-  reload: () => void;
+  /** Whether words are typed, so S2 can say the draft is kept. */
+  onDraft: (typed: boolean) => void;
   orders: OrdersState;
   session: Session;
   personId: string;
@@ -536,7 +562,14 @@ function ShownRequest({
   const activity = useRecordActivity("request", request.id, subject);
   const [tab, setTab] = useState<"detail" | "activity">("activity");
   const [sideOpen, setSideOpen] = useState(false);
-  const [draft, setDraft] = useState(false);
+  const [draft, setDraftHere] = useState(false);
+  const setDraft = useCallback(
+    (typed: boolean) => {
+      setDraftHere(typed);
+      onDraft(typed);
+    },
+    [onDraft],
+  );
   const [landing, setLanding] = useState<{
     id: string;
     tinted: boolean;
@@ -721,24 +754,13 @@ function ShownRequest({
       <p className="sr-only" aria-live="polite">
         {heard}
       </p>
-      {stale && !online ? (
+      {stale ? (
         <div className="auth-note tone-neutral state-offline rv-offline">
           <Icon id="wifi-off" size={16} />
           <div role="status">
             <p>{words.offlineShowing(siteClock(at, timeZone))}</p>
             {draft ? <p>{words.offlineDraft}</p> : null}
           </div>
-        </div>
-      ) : failed ? (
-        <div className="wo-note" role="alert">
-          <Icon id="alert" size={16} />
-          <div>
-            <p className="wo-note-title">{words.failedTitle}</p>
-            <p>{triageCopy.lastUpdated(siteClock(at, timeZone))}</p>
-            {draft ? <p>{words.draftKept}</p> : null}
-            <StillFailing failures={failures} narrow={narrow} />
-          </div>
-          <TryAgain onClick={reload} />
         </div>
       ) : null}
       <RequestSheet

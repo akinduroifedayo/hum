@@ -10,6 +10,7 @@ import { notificationsCopy as words } from "../notifications-copy.ts";
 import {
   badgeText,
   groupByDay,
+  itemOpen,
   kindIcon,
   rowText,
   type WaitingView,
@@ -112,8 +113,8 @@ function Row({
               {row.items.map((item, i) => {
                 const when = whenText(item.at, now, timeZone);
                 const who = whoText(item.actor);
-                return (
-                  <li key={i} className="notif-item">
+                const parts = (
+                  <>
                     <span className="notif-kind">
                       <Icon
                         id={kindIcon(item.what.kind, item.what.params)}
@@ -129,6 +130,23 @@ function Row({
                     >
                       {when.text}
                     </span>
+                  </>
+                );
+                // A mention opens on its own comment (#706, Notifications rule 6).
+                const opens = itemOpen(row, item);
+                return (
+                  <li key={i} className="notif-item">
+                    {opens ? (
+                      <button
+                        type="button"
+                        className="notif-item-open"
+                        onClick={() => onOpen(opens)}
+                      >
+                        {parts}
+                      </button>
+                    ) : (
+                      parts
+                    )}
                   </li>
                 );
               })}

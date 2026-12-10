@@ -13,6 +13,7 @@ import { workOrderStatusIcon } from "@hum/tokens";
 import { clockText, dayLabel } from "./audit-model.ts";
 import type {
   NotificationActor,
+  NotificationEntry,
   NotificationPage,
   NotificationsError,
   NotificationView,
@@ -307,6 +308,18 @@ const RECORD_TARGETS: {
   pm: () => ({ kind: "notifications" }),
   meter_reading: () => ({ kind: "notifications" }),
 };
+
+/**
+ * What one update in a grouped row opens: a mention opens the row on its own
+ * comment (DESIGN.md "Read-only request view (#706)" › Landing on a mention,
+ * Notifications rule 6); any other update has nothing of its own to open.
+ */
+export function itemOpen(
+  row: NotificationView,
+  item: NotificationEntry,
+): NotificationView | null {
+  return item.comment_id ? { ...row, comment_id: item.comment_id } : null;
+}
 
 function isNotificationRecord(table: string): table is NotificationRecord {
   return Object.hasOwn(RECORD_TARGETS, table);

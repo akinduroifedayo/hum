@@ -9,6 +9,16 @@
   min-height: 0;
   background: var(--bg-sheet);
 }
+/* The shown request's wrapper adds no box; while S2 shows it is `hidden`
+   (this class is off then) so the typed draft is kept out of sight. */
+.rv-kept {
+  display: contents;
+}
+/* A Guest's request link shows S5 in the guest shell's single column. */
+.guest-main .rv-page {
+  grid-column: auto;
+  grid-row: auto;
+}
 .shell.is-narrow .rv-page {
   grid-column: 1;
   grid-row: 2;

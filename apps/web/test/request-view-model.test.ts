@@ -447,7 +447,19 @@ describe("which state the page shows", () => {
         online: true,
         requestId: "r1",
       }),
-      { kind: "failed" },
+      { kind: "failed", kept: null },
+    );
+  });
+
+  it("a failed refresh online shows only the load error; the request is kept for its draft", () => {
+    assert.deepEqual(
+      requestViewState({
+        list: { requests: [shown], at: "t" },
+        failure: { error: "server_error", status: 500 },
+        online: true,
+        requestId: "r1",
+      }),
+      { kind: "failed", kept: { request: shown, at: "t" } },
     );
   });
 });

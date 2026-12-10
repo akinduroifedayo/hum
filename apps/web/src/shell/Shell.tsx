@@ -1468,7 +1468,7 @@ export function Shell({
                   openNotification(
                     {
                       ...row,
-                      comment_id: emailCommentRef.current ?? row.comment_id,
+                      comment_id: emailCommentRef.current,
                     },
                     "email",
                   );

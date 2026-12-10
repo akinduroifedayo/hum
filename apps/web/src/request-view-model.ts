@@ -288,9 +288,12 @@ export type RequestViewState =
   | { kind: "refused" }
   /** S3 with nothing loaded: no `Try again`, loads by itself on reconnect. */
   | { kind: "offline" }
-  /** S2. */
-  | { kind: "failed" }
-  /** `stale` while the last load failed: the S3 note and `Last updated`. */
+  /**
+   * S2: only the error shows ("Nothing old is shown in its place"). `kept` is
+   * the request that was on screen, kept out of sight so a typed draft stays.
+   */
+  | { kind: "failed"; kept: { request: SiteRequest; at: string } | null }
+  /** `stale` with no connection: the S3 note and `Last updated`. */
   | { kind: "shown"; request: SiteRequest; at: string; stale: boolean };
 
 export function requestViewState({
@@ -309,21 +312,17 @@ export function requestViewState({
     (failure.error === "not_found" || failure.error === "role_refused")
   )
     return { kind: "refused" };
+  const offline = !online || failure?.error === "no_connection";
   if (list) {
     const request = requestId
       ? list.requests.find((r) => r.id === requestId)
       : undefined;
     if (!request) return { kind: "refused" };
-    return {
-      kind: "shown",
-      request,
-      at: list.at,
-      stale: failure !== null || !online,
-    };
+    if (failure && !offline)
+      return { kind: "failed", kept: { request, at: list.at } };
+    return { kind: "shown", request, at: list.at, stale: offline };
   }
   if (failure)
-    return !online || failure.error === "no_connection"
-      ? { kind: "offline" }
-      : { kind: "failed" };
+    return offline ? { kind: "offline" } : { kind: "failed", kept: null };
   return { kind: "loading" };
 }

@@ -13,6 +13,7 @@ const read = (path: string) => readFileSync(join(src, path), "utf8");
 const page = read("requests/RequestViewPage.tsx");
 const shell = read("shell/Shell.tsx");
 const css = read("request-view.css");
+const guestShell = read("guest/GuestShell.tsx");
 
 /** The text from `start` up to the next top-level function. */
 function fn(source: string, start: string): string {
@@ -45,7 +46,24 @@ describe("who reaches the page", () => {
 
   it("a request missing from the open site's list is the refusal (S5)", () => {
     const view = fn(page, "function RequestView(");
-    assert.match(view, /if \(refused\) return <Refused/);
+    assert.match(view, /if \(refused\)\s+return \(?\s*<RequestRefused/);
+  });
+});
+
+describe("a Guest's request link", () => {
+  it("shows S5, never looks the request up, and Back opens Today", () => {
+    // Roles rule 8: a Guest reads only their own work orders. The guest shell
+    // used to ignore the link and land on Today with no refusal.
+    assert.match(
+      guestShell,
+      /link\?\.kind === "notification" && link\.request !== undefined/,
+    );
+    assert.match(
+      guestShell,
+      /requestLink \? \(\s*<RequestRefused\s+onBack=\{\(\) => setRequestLink\(false\)\}/,
+    );
+    assert.ok(!guestShell.includes("notificationsApi"));
+    assert.match(css, /\.guest-main \.rv-page \{\s*grid-column: auto;/);
   });
 });
 
@@ -66,7 +84,7 @@ describe("what a reader never sees", () => {
   });
 
   it("S5 names no site, asset, place or request and starts focus on Back", () => {
-    const refused = fn(page, "function Refused(");
+    const refused = fn(page, "export function RequestRefused(");
     for (const name of [
       "request.",
       "asset",
@@ -114,6 +132,19 @@ describe("states", () => {
     );
   });
 
+  it("S2 online replaces a shown request: only the error shows, the draft is kept out of sight", () => {
+    const view = fn(page, "function RequestView(");
+    assert.match(
+      view,
+      /\{errorSheet\}\s*<div\s+hidden=\{errorSheet !== null\}/,
+    );
+    assert.match(view, /draft && kept \? <p>\{words\.draftKept\}<\/p> : null/);
+    const shown = fn(page, "function ShownRequest(");
+    assert.ok(!shown.includes('role="alert"'), "an error banner over old data");
+    assert.ok(!shown.includes("words.failedTitle"));
+    assert.match(css, /\.rv-kept \{\s*display: contents;/);
+  });
+
   it("S3 with the request shown keeps it with the offline note and its draft line", () => {
     const shown = fn(page, "function ShownRequest(");
     assert.match(shown, /words\.offlineShowing\(/);
@@ -124,7 +155,7 @@ describe("states", () => {
     const email = fn(page, "function EmailOpen(");
     assert.match(email, /emailOpenState\(result\.error\)/);
     assert.match(email, /setAttempt\(\(n\) => n \+ 1\)/);
-    assert.match(email, /<Refused/);
+    assert.match(email, /<RequestRefused/);
   });
 });
 
@@ -173,10 +204,10 @@ describe("shell wiring", () => {
   it("an email link to a request opens the page, which looks the notification up", () => {
     assert.match(shell, /if \(link\.request && notificationsApi\)/);
     assert.match(shell, /open: \{ kind: "email", notificationId: link\.id \}/);
-    assert.match(
-      shell,
-      /comment_id: emailCommentRef\.current \?\? row\.comment_id/,
-    );
+    // An email lands only on its own comment: a malformed `comment=` is no
+    // target, never the notification's latest mention.
+    assert.match(shell, /comment_id: emailCommentRef\.current,/);
+    assert.ok(!shell.includes("emailCommentRef.current ?? row.comment_id"));
   });
 
   it("a site switch closes the page before a pending record opens", () => {
