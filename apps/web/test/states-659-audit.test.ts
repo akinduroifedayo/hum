@@ -11,7 +11,9 @@ const page = readFileSync(
   new URL("../src/audit/AuditTrailPage.tsx", import.meta.url),
   "utf8",
 );
-const start = page.indexOf('state.status === "loaded" && state.entries.length === 0');
+const start = page.indexOf(
+  'state.status === "loaded" && state.entries.length === 0',
+);
 const emptyBlock = page.slice(start, page.indexOf(") : phone ? (", start));
 
 describe("Audit trail empty (whole view) (#659)", () => {
@@ -20,7 +22,10 @@ describe("Audit trail empty (whole view) (#659)", () => {
   });
 
   it("a site with no entries, or filters that match none, shows the Plate scene", () => {
-    assert.match(page, /import \{[^}]*\bEmptyView\b[^}]*\} from "\.\.\/shell\/States\.tsx"/);
+    assert.match(
+      page,
+      /import \{[^}]*\bEmptyView\b[^}]*\} from "\.\.\/shell\/States\.tsx"/,
+    );
     assert.match(emptyBlock, /<EmptyView\s+art="plate"/);
     assert.match(emptyBlock, /title=\{empty\.title\}/);
     assert.match(emptyBlock, /body=\{empty\.body\}/);
@@ -29,7 +34,9 @@ describe("Audit trail empty (whole view) (#659)", () => {
   });
 
   it("a search with no match stays text only, with Clear search", () => {
-    const search = emptyBlock.slice(emptyBlock.indexOf('empty.kind === "search"'));
+    const search = emptyBlock.slice(
+      emptyBlock.indexOf('empty.kind === "search"'),
+    );
     const textOnly = search.slice(0, search.indexOf("<EmptyView"));
     assert.match(textOnly, /audit-state-title/);
     assert.match(textOnly, /words\.clearSearch/);
