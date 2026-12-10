@@ -17,9 +17,14 @@ import { AssetPicture } from "../assets/picture";
 import { PrimaryButton, TextButton } from "../auth/ui";
 import { RowPill } from "../locations/LocationRow";
 import { Icon } from "../shell/icons";
-import { largeTextScale, touchTarget } from "../shell/layout.ts";
+import {
+  largeTextScale,
+  rootTitleMaxScale,
+  touchTarget,
+} from "../shell/layout.ts";
 import {
   HumText,
+  LargeTitle,
   Press,
   RecordTag,
   useShell,
@@ -141,13 +146,10 @@ export function TodayScreen({
   return (
     <View style={styles.stack}>
       <View style={styles.title}>
-        <HumText
-          type="large-title"
-          color={colors.textPrimary}
-          accessibilityRole="header"
-        >
-          {t("mobile.work-orders.TodayScreen.TodayScreen")}
-        </HumText>
+        <LargeTitle
+          text={t("mobile.work-orders.TodayScreen.TodayScreen")}
+          maxScale={rootTitleMaxScale}
+        />
         <MetaLine parts={summary} type="body" color={colors.textSecondary} />
       </View>
       {offline || status.syncError ? (
