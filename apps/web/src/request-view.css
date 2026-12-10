@@ -1,0 +1,296 @@
+/* The read-only request page (#706, DESIGN.md "Read-only request view (#706)").
+   Triage's parts (meta row, photo tiles, rail lists) with no tray and no actions. */
+
+.rv-page {
+  grid-column: 2 / -1;
+  grid-row: 1;
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  background: var(--bg-sheet);
+}
+/* The shown request's wrapper adds no box; while S2 shows it is `hidden`
+   (this class is off then) so the typed draft is kept out of sight. */
+.rv-kept {
+  display: contents;
+}
+/* A Guest's request link shows S5 in the guest shell's single column. */
+.guest-main .rv-page {
+  grid-column: auto;
+  grid-row: auto;
+}
+.shell.is-narrow .rv-page {
+  grid-column: 1;
+  grid-row: 2;
+  flex-direction: column;
+  overflow-y: auto;
+}
+
+.rv-sheet {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+}
+.shell.is-wide .rv-sheet {
+  min-width: 540px;
+}
+.shell.is-narrow .rv-sheet {
+  overflow-y: visible;
+}
+.rv-rail {
+  width: 260px;
+  flex-shrink: 0;
+  min-height: 0;
+}
+
+.sheet-head.rv-head {
+  height: auto;
+  min-height: var(--sheet-head-height);
+  flex-shrink: 0;
+  gap: var(--space-sm) var(--space-lg);
+}
+.rv-crumbs {
+  flex-wrap: wrap;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.rv-crumbs [aria-current="page"] {
+  overflow-wrap: anywhere;
+}
+.rv-crumb {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.rv-crumb:hover {
+  color: var(--text-primary);
+}
+.rv-crumb:focus-visible {
+  outline: var(--focus-width) solid var(--focus-ring);
+  outline-offset: 2px;
+  border-radius: var(--radius-xs);
+}
+.rv-head-end {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-md);
+  margin-left: auto;
+}
+.rv-note {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-sm);
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--helper-size);
+}
+.rv-skel-crumb {
+  display: inline-block;
+  width: 160px;
+  height: 12px;
+  vertical-align: middle;
+}
+.rv-skel-photo {
+  display: block;
+  width: 88px;
+  height: 88px;
+}
+.rv-rail-skeleton {
+  display: grid;
+  gap: var(--space-md);
+  padding: var(--space-xl) var(--space-lg);
+}
+
+.rv-body {
+  align-content: start;
+}
+.rv-title {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.rv-asset-name {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+.rv-photos {
+  display: grid;
+  gap: var(--space-sm);
+}
+.rv-muted {
+  color: var(--text-muted);
+}
+
+.rv-card {
+  display: grid;
+  gap: var(--space-md);
+  padding-top: var(--space-lg);
+  border-top: 1px solid var(--border-hairline);
+}
+.rv-card h2 {
+  margin: 0;
+}
+.rv-card-rows {
+  display: grid;
+  gap: var(--space-lg);
+  margin: 0;
+}
+.rv-card-rows dt {
+  color: var(--text-muted);
+  font-size: var(--helper-size);
+}
+.rv-card-rows dd {
+  margin: var(--space-unit) 0 0;
+}
+.rv-went {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm) var(--space-md);
+}
+.rv-carried {
+  margin: 0;
+  color: var(--text-secondary);
+}
+
+.rv-activity {
+  display: grid;
+  gap: var(--space-md);
+  padding-top: var(--space-lg);
+  border-top: 1px solid var(--border-hairline);
+}
+.rv-activity h2 {
+  margin: 0;
+}
+
+/* 768–1279: the rail as a right side sheet from `Activity · N`. */
+.rv-side {
+  position: fixed;
+  inset: 0 0 0 auto;
+  width: var(--confirm-width);
+  max-width: 100vw;
+  height: 100dvh;
+  max-height: none;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-left: 1px solid var(--border-hairline);
+  background: var(--bg-sheet);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-sheet);
+  overflow-wrap: anywhere;
+}
+.rv-side[open] {
+  display: flex;
+  flex-direction: column;
+  animation: rv-slide-in var(--duration-drawer-float) var(--ease-out);
+}
+.rv-side::backdrop {
+  background: var(--scrim);
+}
+.rv-side :focus-visible {
+  outline: var(--focus-width) solid var(--focus-ring);
+  outline-offset: var(--focus-width);
+}
+@keyframes rv-slide-in {
+  from {
+    transform: translateX(100%);
+  }
+}
+@keyframes rv-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rv-side[open] {
+    animation: rv-fade-in var(--duration-fade) linear;
+  }
+}
+.rv-side-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-md);
+  min-height: var(--sheet-head-height);
+  padding: 0 var(--space-lg) 0 var(--space-xl);
+  border-bottom: 1px solid var(--border-hairline);
+}
+.rv-side-head h2 {
+  margin: 0;
+}
+.rv-side-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--space-lg) var(--space-xl) 0;
+}
+
+/* The composer and its helper stay at the foot of the thread. */
+.rv-rail .comment-foot,
+.rv-side .comment-foot {
+  position: sticky;
+  bottom: 0;
+  background: var(--bg-sheet);
+}
+
+/* A mention's landing tint: it fades out unless motion is reduced. */
+:root {
+  --rv-landed-bg: var(--bg-tray);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --rv-landed-bg: var(--bg-elevated);
+  }
+}
+[data-theme="dark"] {
+  --rv-landed-bg: var(--bg-elevated);
+}
+.rv-page .comment-row,
+.rv-side .comment-row {
+  transition: background-color var(--duration-fade) linear;
+}
+.comment-row.is-landed {
+  background: var(--rv-landed-bg);
+}
+@media (prefers-reduced-motion: reduce) {
+  .rv-page .comment-row,
+  .rv-side .comment-row {
+    transition: none;
+  }
+}
+
+/* S5: the privacy refusal, Back first. */
+.rv-refused {
+  overflow-y: auto;
+}
+.rv-refused-body {
+  display: grid;
+  align-content: start;
+  justify-items: start;
+  gap: var(--space-xl);
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 560px;
+  padding: var(--space-2xl);
+}
+
+/* Below 768 and at 200%: 44px targets. */
+.shell.is-narrow .rv-page button,
+.shell.is-narrow .rv-page a {
+  min-height: var(--action-tile);
+}

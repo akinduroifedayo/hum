@@ -117,6 +117,7 @@ const paint = new Set([
   "color",
   "fontWeight",
   "opacity",
+  "pointerEvents",
   "textAlign",
 ]);
 
@@ -142,7 +143,10 @@ function apply(node: Node, style: Style) {
     else if (key === "position")
       node.setPositionType(pick(position, value, key));
     else if (key === "flexWrap") node.setFlexWrap(pick(wrap, value, key));
-    else {
+    else if (key === "maxWidth" && typeof value === "string") {
+      assert.match(value, /^\d+%$/, `yoga-style: maxWidth: ${value}`);
+      node.setMaxWidth(value as `${number}%`);
+    } else {
       assert.equal(
         typeof value,
         "number",

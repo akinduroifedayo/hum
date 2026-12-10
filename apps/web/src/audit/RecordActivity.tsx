@@ -282,12 +282,20 @@ export function RecordActivity({
   activity,
   noteOf,
   trailChevron = false,
+  helper,
+  landing = null,
+  onDraftChange,
 }: {
   activity: RecordActivityState;
   /** A muted line the record adds under an entry, such as `Hum gave Priority 2`. */
   noteOf?: (entry: AuditEntryView) => string | null;
   /** `Open in audit trail` ends with a chevron (the Sites rail, B7). */
   trailChevron?: boolean;
+  /** A line under the composer, shown only with it: who sees a comment (#706). */
+  helper?: string;
+  /** The comment a mention opened the record on, and whether it is still tinted (#706). */
+  landing?: { id: string; tinted: boolean } | null;
+  onDraftChange?: (typed: boolean) => void;
 }) {
   const { state, kind, label } = activity;
   const now = new Date();
@@ -321,17 +329,30 @@ export function RecordActivity({
       key={comment.id}
       edit={controls.edit(comment)}
       withdraw={controls.withdraw(comment)}
+      landed={comment.id === landing?.id}
+      tinted={comment.id === landing?.id && landing.tinted}
     />
   );
-  const composer = thread ? (
+  const composerBox = thread ? (
     <CommentComposer
       key={`${thread.key}:${controls.editing?.id ?? "new"}:${controls.revision}`}
       thread={thread}
       label={label}
       edit={controls.editing}
       closeEdit={controls.clear}
+      onDraftChange={onDraftChange}
     />
   ) : null;
+  // The helper sits under the composer, and the two pin together (#706).
+  const composer =
+    thread && helper && thread.rows?.viewer.may_comment ? (
+      <div className="comment-foot">
+        {composerBox}
+        <p className="comment-meta comment-helper">{helper}</p>
+      </div>
+    ) : (
+      composerBox
+    );
   if (kind === "Comments")
     return (
       <>

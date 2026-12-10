@@ -105,10 +105,13 @@ export function LoadFailed({
   detail,
   actions,
   className,
+  level = 2,
 }: {
   title: string;
   body: string;
   offline?: boolean;
+  /** `1` where the state's title is the page's one heading (#706). */
+  level?: 1 | 2;
   /** A line under the body, such as when Hum last tried. */
   detail?: ReactNode;
   /** Ways out that stay offline too, before Try again. */
@@ -130,7 +133,11 @@ export function LoadFailed({
       role="alert"
     >
       {offline ? <Icon id="wifi-off" size={20} /> : <LoadFailedPill />}
-      <h2 className="hum-type-title-section">{title}</h2>
+      {level === 1 ? (
+        <h1 className="hum-type-title-section">{title}</h1>
+      ) : (
+        <h2 className="hum-type-title-section">{title}</h2>
+      )}
       <p className="hum-type-body">{body}</p>
       {detail}
       {actions || (onRetry && !offline) ? (

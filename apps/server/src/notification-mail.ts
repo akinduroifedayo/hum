@@ -95,7 +95,7 @@ export function notificationMessage(
       summary: "",
       whatLine: wake.body,
       reason: reasonFor(view, place.site_name),
-      recordUrl: webUrl(publicUrl, { notification: view.id }),
+      recordUrl: recordUrl(publicUrl, view),
       settingsUrl: webUrl(publicUrl, { page: "notification-settings" }),
     });
   const what = notificationWhat(view.what.kind, view.what.params);
@@ -122,7 +122,7 @@ export function notificationMessage(
     summary: wake.body,
     whatLine,
     reason: reasonFor(view, place.site_name),
-    recordUrl: webUrl(publicUrl, { notification: view.id }),
+    recordUrl: recordUrl(publicUrl, view),
     settingsUrl: webUrl(publicUrl, { page: "notification-settings" }),
   });
 }
@@ -169,6 +169,21 @@ export function webAddress(raw: string | undefined): string | null {
   url.search = "";
   url.hash = "";
   return url.href.replace(/\/+$/, "");
+}
+
+/**
+ * The button's link. A request's says so (`record=request`), so web can
+ * show the request's own failure screens before the lookup answers, and a
+ * mention's names its comment (`comment=`) for the page to land on (#706).
+ */
+function recordUrl(publicUrl: string, view: NotificationView): string {
+  if (view.record_table !== "request")
+    return webUrl(publicUrl, { notification: view.id });
+  return webUrl(publicUrl, {
+    notification: view.id,
+    record: "request",
+    ...(view.comment_id ? { comment: view.comment_id } : {}),
+  });
 }
 
 /**

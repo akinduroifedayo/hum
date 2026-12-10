@@ -323,15 +323,25 @@ export function CommentRow({
   zone,
   edit,
   withdraw,
+  landed = false,
+  tinted = false,
 }: {
   comment: CommentView;
   zone: string;
   edit?: () => void;
   withdraw?: () => void;
+  /** The comment a mention opened the record on (#706): focus lands on it. */
+  landed?: boolean;
+  /** Its tint, until the person scrolls or 10 s pass. */
+  tinted?: boolean;
 }) {
   const when = (at: string) => siteClock(at, zone);
   return (
-    <article className="comment-row" id={`comment-${comment.id}`}>
+    <article
+      className={`comment-row${tinted ? " is-landed" : ""}`}
+      id={`comment-${comment.id}`}
+      tabIndex={landed ? -1 : undefined}
+    >
       <div className="comment-avatar" aria-hidden="true">
         {comment.author.name
           .split(/\s+/)
@@ -452,13 +462,20 @@ export function CommentComposer({
   label,
   edit,
   closeEdit,
+  onDraftChange,
 }: {
   thread: WebThread;
   label: string;
   edit: CommentView | null;
   closeEdit: () => void;
+  /** Whether words are typed, for a page that says the draft is kept (#706). */
+  onDraftChange?: (typed: boolean) => void;
 }) {
   const [body, setBody] = useState(edit?.body ?? "");
+  const typed = body.trim() !== "";
+  useEffect(() => {
+    onDraftChange?.(typed);
+  }, [typed, onDraftChange]);
   const [mentions, setMentions] = useState(edit?.mentions ?? []);
   const [toRequester, setToRequester] = useState(false);
   const [caret, setCaret] = useState(body.length);
@@ -798,7 +815,9 @@ export function CommentThreadState({ thread }: { thread: WebThread }) {
     return (
       <div className="comment-state">
         <p>{t("web.comments.empty")}</p>
-        <p className="comment-meta">{t("web.comments.emptyPrompt")}</p>
+        {thread.rows.viewer.may_comment ? (
+          <p className="comment-meta">{t("web.comments.emptyPrompt")}</p>
+        ) : null}
         <p className="comment-meta">
           {t(
             thread.ref.table === "request"

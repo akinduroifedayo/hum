@@ -32,10 +32,15 @@ import type { AuditAccess } from "../audit/ui";
 import { useBack } from "../shell/back-handler.ts";
 import { useBottomInset } from "../shell/frame";
 import { Icon } from "../shell/icons";
-import { fabSize, largeTextScale } from "../shell/layout.ts";
+import {
+  barShowsTitle,
+  fabSize,
+  largeTextScale,
+  rootTitleMaxScale,
+} from "../shell/layout.ts";
 import { PinnedBarScope } from "../shell/pinned-bar";
 import type { Connection } from "../shell/sync.ts";
-import { HumText, Press, useShell } from "../shell/ui";
+import { HumText, LargeTitle, Press, useShell } from "../shell/ui";
 import { refused } from "../sites/copy.ts";
 import { RETRY_MS, type Reach, sitesStatus } from "../sites/list.ts";
 import { Banner, BarIcon, Snackbar } from "../sites/ui";
@@ -277,17 +282,15 @@ export function PeopleScreen({
               },
             ]}
           >
-            {ios ? (
-              <View style={styles.titleBlock}>
-                <HumText
-                  type="large-title"
-                  color={colors.textPrimary}
-                  accessibilityRole="header"
-                  maxScale={peopleStyle.native.largeTitleMaxScale}
-                >
-                  {peopleScreen.title}
-                </HumText>
-                {large ? null : (
+            {ios || !barShowsTitle(platform, fontScale) ? (
+              // Android's bar drops its title from 1.5×; the page carries it.
+              <View style={ios ? styles.titleBlock : styles.inset}>
+                <LargeTitle
+                  text={peopleScreen.title}
+                  maxScale={rootTitleMaxScale}
+                  margin={ios ? spacing.lg + spacing.unit : spacing.lg}
+                />
+                {large || !ios ? null : (
                   <HumText type="body" color={colors.textSecondary}>
                     {site.name}
                   </HumText>

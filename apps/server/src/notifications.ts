@@ -205,9 +205,8 @@ function tableOf(table: string): string {
 
 /**
  * Whether the record opens for the person on web, where an email's link
- * lands (rule 8). Reading a record is not always enough: web shows requests
- * only to people who triage them (#147), so other readers get no email
- * about one until web can show it to them.
+ * lands (rule 8). A request opens for anyone who may read its site: Triage
+ * for those who triage it, the read-only request page for the rest (#706).
  */
 export async function opensOnWeb(
   db: Db,
@@ -218,7 +217,7 @@ export async function opensOnWeb(
 ): Promise<boolean> {
   if (recordTable !== "request") return true;
   const person = roles ?? (await rolesOf(db, [personId])).get(personId);
-  return !!person && mayDo(heldAt(person, siteId), "triageRequests");
+  return !!person && mayDo(heldAt(person, siteId), "readSiteRecords");
 }
 
 /**

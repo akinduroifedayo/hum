@@ -44,9 +44,15 @@ export function linkUrl(origin: string, link: IssuedLink): string {
  * Where an email's link asks the signed-in web app to go (#413, rule 8):
  * `?notification=<id>` opens that notification's record the way its inbox
  * row does, and `?page=notification-settings` opens the person's settings.
+ * A request's link adds `record=request` and, for a mention, `comment=<id>`
+ * (#706), so the read-only request page opens and lands on that comment.
  */
 export type EmailLink =
-  | { kind: "notification"; id: string }
+  | {
+      kind: "notification";
+      id: string;
+      request?: { commentId: string | null };
+    }
   | { kind: "notification-settings" };
 
 const NOTIFICATION_ID =
@@ -55,8 +61,16 @@ const NOTIFICATION_ID =
 export function emailLink(search: string): EmailLink | null {
   const query = new URLSearchParams(search);
   const id = query.get("notification");
-  if (id !== null)
-    return NOTIFICATION_ID.test(id) ? { kind: "notification", id } : null;
+  if (id !== null) {
+    if (!NOTIFICATION_ID.test(id)) return null;
+    if (query.get("record") !== "request") return { kind: "notification", id };
+    const comment = query.get("comment");
+    const commentId =
+      comment !== null && NOTIFICATION_ID.test(comment)
+        ? comment.toLowerCase()
+        : null;
+    return { kind: "notification", id, request: { commentId } };
+  }
   return query.get("page") === "notification-settings"
     ? { kind: "notification-settings" }
     : null;
