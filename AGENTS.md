@@ -7,6 +7,7 @@ Hum is an open-source CMMS (maintenance management) for plant maintenance teams,
 - Product spec: `specs/hum-v1.md`. Design system: `DESIGN.md`. Terms: `GLOSSARY.md`. Product framing: `PRODUCT.md`.
 - `proofs/` holds four throwaway proofs that back spec rules. They run in CI.
 - Use invented sample data only. No real employer, plant or person names anywhere.
+  - Exception (Ife, 2026-12-09, `specs/hum-cloud.md`): companies in the Hum Cloud pilot may enter their own real data into their own hosted copy, under the pilot agreement. Repo code, tests, fixtures, docs and staging still use invented data only.
 
 ## Conventions
 
@@ -123,6 +124,7 @@ Hum is an open-source CMMS (maintenance management) for plant maintenance teams,
 ## Boundaries
 
 - CI is the only pipeline. Do not add deployment, macOS runners, cloud mobile builds or paid services.
+  - Exceptions (Ife, 2026-12-09, `specs/hum-cloud.md`): Hum Cloud may have deployment, as a standing rule. CI builds, tests and publishes the release image, and the Hum Cloud control service rolls it out (staging first, then one copy at a time). The paid hosting and services that `specs/hum-cloud.md` names are allowed for the pilot, within its budget cap; each account is opened only at the ticket that needs it. Nothing else changes: still no macOS runners or cloud mobile builds.
 - Don't change test assertions or logic under `proofs/`.
 - Don't add a LICENSE file yet. That waits for the pre-launch gate.
 - Expo dependency versions follow SDK 58. Move them only as a deliberate SDK upgrade, never one package at a time (steps in `README.md`, "On your own phone, with a development build"). `pnpm-workspace.yaml` publicly hoists `@types/react` because React Native libraries import `react` in their type definitions without declaring it; keep it.
