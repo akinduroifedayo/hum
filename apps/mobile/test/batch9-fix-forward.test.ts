@@ -33,7 +33,8 @@ describe("iPhone batch 9 fix-forward (#505)", () => {
     const src = read("../src/work-orders/Attachments.tsx");
     const row = src.slice(src.indexOf("function RecordingRow"));
     const fill = row.indexOf("<View style={styles.fill}>");
-    const beside = row.indexOf("{wave && large ? (");
+    // #802: `banded` is `wave !== null && large`.
+    const beside = row.indexOf("{banded ? (");
     assert.ok(beside > 0 && beside < fill, "time sits before the label column");
     assert.match(row, /style=\{styles\.timeBeside\}/);
     assert.match(row, /\{row\.playRestricted \|\| wave \? null : \(/);

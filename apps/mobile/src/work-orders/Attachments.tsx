@@ -649,7 +649,10 @@ type PlayerStatus = {
  * the 44pt play button, its waveform and mono time, and its state pill. A
  * person who may not play sees no button and no waveform; its peaks are
  * never asked for. At large text sizes the waveform takes the full width
- * under the row.
+ * under the row, and the label and state pill go under the waveform,
+ * left-aligned with the track: the pill beside the label when both fit,
+ * else under it, never cut off (#802). A row with no waveform keeps its
+ * layout, the pill wrapping under the label the same way.
  */
 function RecordingRow({
   row,
@@ -719,6 +722,33 @@ function RecordingRow({
     />
   ) : null;
   const failure = waveformFailure();
+  // #802: at 200% and AX sizes the row reflows into three bands, with
+  // nothing measured: the button and time, the waveform at full width, then
+  // the label and pill under it, the pill wrapping under the label when
+  // both don't fit.
+  const banded = wave !== null && large;
+  const pill = (
+    <RowPill
+      pill={row.pill}
+      icon={row.pill.tone === "slate" ? "mic-off" : undefined}
+      onPress={showReason}
+      fit={large}
+    />
+  );
+  const labelText = (
+    <View accessible accessibilityLabel={spokenText(row.label)}>
+      <HumText type="body-large" color={colors.textPrimary}>
+        {row.playRestricted
+          ? words.restrictedRecording(row.length ?? "")
+          : words.voiceNote}
+      </HumText>
+      {row.playRestricted || wave ? null : (
+        <HumText type="meta" mono color={colors.textSecondary}>
+          {time}
+        </HumText>
+      )}
+    </View>
+  );
   return (
     <View
       style={[
@@ -754,8 +784,9 @@ function RecordingRow({
             />
           </View>
         )}
-        {wave && large ? (
-          // 200% text and AX sizes: the time stays on the button's line (#282).
+        {banded ? (
+          // 200% text and AX sizes: the time stays on the button's line (#282),
+          // taking the rest of it and wrapping between words, never past the card.
           <HumText
             type="meta"
             mono
@@ -767,47 +798,54 @@ function RecordingRow({
             {time}
           </HumText>
         ) : null}
-        <View style={styles.fill}>
-          <View accessible accessibilityLabel={spokenText(row.label)}>
-            <HumText type="body-large" color={colors.textPrimary}>
-              {row.playRestricted
-                ? words.restrictedRecording(row.length ?? "")
-                : words.voiceNote}
-            </HumText>
-            {row.playRestricted || wave ? null : (
-              <HumText type="meta" mono color={colors.textSecondary}>
-                {time}
-              </HumText>
+        {banded ? null : (
+          <View style={styles.fill}>
+            {large ? (
+              // Large text with no waveform (#811 verdict): the pill wraps
+              // under the label when both don't fit, never squeezing it.
+              <View style={styles.meta}>
+                {labelText}
+                {pill}
+              </View>
+            ) : (
+              labelText
             )}
-          </View>
-          {row.playRestricted ? (
-            <HumText type="meta" color={colors.textSecondary}>
-              {words.recordingPermission}
-            </HumText>
-          ) : null}
-          {wave && !large ? (
-            <View style={styles.waveLine}>
-              {wave}
-              <HumText
-                type="meta"
-                mono
-                color={colors.textSecondary}
-                importantForAccessibility="no"
-                accessibilityElementsHidden
-              >
-                {time}
+            {row.playRestricted ? (
+              <HumText type="meta" color={colors.textSecondary}>
+                {words.recordingPermission}
               </HumText>
-            </View>
-          ) : null}
-          <MissingLines row={row} />
-        </View>
-        <RowPill
-          pill={row.pill}
-          icon={row.pill.tone === "slate" ? "mic-off" : undefined}
-          onPress={showReason}
-        />
+            ) : null}
+            {wave && !large ? (
+              <View style={styles.waveLine}>
+                {wave}
+                <HumText
+                  type="meta"
+                  mono
+                  color={colors.textSecondary}
+                  importantForAccessibility="no"
+                  accessibilityElementsHidden
+                >
+                  {time}
+                </HumText>
+              </View>
+            ) : null}
+            <MissingLines row={row} />
+          </View>
+        )}
+        {large ? null : pill}
       </View>
-      {wave && large ? <View style={styles.waveFull}>{wave}</View> : null}
+      {banded ? (
+        <>
+          <View style={styles.waveFull}>{wave}</View>
+          <View style={styles.under}>
+            <View style={styles.meta}>
+              {labelText}
+              {pill}
+            </View>
+            <MissingLines row={row} />
+          </View>
+        </>
+      ) : null}
       {failed ? (
         <View style={styles.failure}>
           <HumText type="meta" color={colors.textSecondary}>
@@ -1035,7 +1073,23 @@ const styles = StyleSheet.create({
   recording: { paddingBottom: spacing.unit },
   waveLine: { flexDirection: "row", alignItems: "center", gap: spacing.md },
   waveFull: { paddingHorizontal: spacing.md },
-  timeBeside: { flexShrink: 0 },
+  timeBeside: { flex: 1 },
+  // Under the waveform, at the track's left edge: the label, then the
+  // pill beside it or, when both don't fit, on the line under it (#802);
+  // then who marked the file Missing and why (WO rule 20).
+  under: {
+    gap: spacing.unit,
+    paddingHorizontal: spacing.md,
+    paddingTop: spacing.unit,
+    paddingBottom: spacing.sm,
+  },
+  meta: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    columnGap: spacing.sm,
+    rowGap: spacing.unit,
+  },
   failure: {
     paddingHorizontal: spacing.md,
     flexDirection: "row",
