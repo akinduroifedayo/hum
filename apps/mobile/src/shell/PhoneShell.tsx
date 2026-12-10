@@ -532,13 +532,13 @@ function ExtendedFab({
   useEffect(() => {
     const run = Animated.timing(open, {
       toValue: extended ? 1 : 0,
-      duration: motion.segmentDuration,
+      duration: motion.settle.morph.enter,
       easing: easeOut,
       useNativeDriver: false,
     });
     run.start();
     return () => run.stop();
-  }, [extended, motion.segmentDuration, open]);
+  }, [extended, motion.settle.morph.enter, open]);
   const full =
     textWidth === null
       ? fabSize
@@ -616,7 +616,7 @@ function FlagTip({
       : colors.surfaceSubtle;
   const shown = useRef(new Animated.Value(0)).current;
   const fade = motion.fadeDuration;
-  const popover = motion.popoverDuration;
+  const popover = motion.settle.popover.enter;
   useEffect(() => {
     const run = Animated.timing(shown, {
       toValue: 1,

@@ -1,4 +1,5 @@
 import { roleShownAt, type Session } from "@hum/session";
+import { settle } from "@hum/tokens";
 import {
   type KeyboardEvent,
   type RefObject,
@@ -13,7 +14,8 @@ import { sitesCopy } from "../sites-copy.ts";
 import { filterSites, stepRow, switcherHeading } from "../sites-model.ts";
 import { Icon } from "./Icon.tsx";
 
-const exitMs = 100;
+/** The switcher's exit animation (`--duration-popover-exit`). */
+const exitMs = settle.popover.exit;
 
 export function SiteSwitcher({
   id,

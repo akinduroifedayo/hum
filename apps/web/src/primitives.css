@@ -304,7 +304,7 @@ button.hum-tag-id:focus-visible {
   font: inherit;
   font-weight: 600;
   cursor: pointer;
-  transition: background-color var(--duration-segment) var(--ease-in-out);
+  transition: background-color var(--duration-morph) var(--ease-in-out);
 }
 .hum-segmented button[aria-pressed="true"],
 .hum-segmented label:has(:checked) {

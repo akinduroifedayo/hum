@@ -212,13 +212,15 @@
   --shadow-modal: 0 20px 48px rgba(20, 22, 28, 0.22);
   --scrim: rgba(20, 22, 28, 0.36);
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
-  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
   --duration-press: 120ms;
-  --duration-popover: 200ms;
-  --duration-segment: 220ms;
-  --duration-drawer-edge: 350ms;
-  --duration-drawer-float: 200ms;
+  --duration-popover: 160ms;
+  --duration-popover-exit: 120ms;
+  --duration-morph: 200ms;
+  --duration-morph-exit: 150ms;
+  --duration-drawer: 320ms;
+  --duration-drawer-exit: 240ms;
   --duration-fade: 200ms;
   --asset-picture-fade: 150ms;
   --asset-picture-compact-size: 72px;
@@ -333,8 +335,10 @@
     --press-scale: 1;
     --duration-press: 0ms;
     --duration-popover: 0ms;
-    --duration-segment: 0ms;
-    --duration-drawer-edge: 0ms;
-    --duration-drawer-float: 0ms;
+    --duration-popover-exit: 0ms;
+    --duration-morph: 0ms;
+    --duration-morph-exit: 0ms;
+    --duration-drawer: 0ms;
+    --duration-drawer-exit: 0ms;
   }
 }

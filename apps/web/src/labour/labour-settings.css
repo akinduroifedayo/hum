@@ -286,10 +286,10 @@
   max-height: none;
   overflow: visible;
   transform-origin: top left;
-  animation: tsp-menu-in 150ms var(--ease-out);
+  animation: tsp-menu-in var(--duration-popover) var(--ease-out);
 }
 .tsp-menu.is-closing {
-  animation: tsp-menu-out 100ms var(--ease-out) forwards;
+  animation: tsp-menu-out var(--duration-popover-exit) var(--ease-out) forwards;
 }
 @keyframes tsp-menu-in {
   from {
@@ -475,7 +475,7 @@
   display: flex;
   flex-direction: column;
   background: var(--bg-sheet);
-  animation: tsp-push var(--duration-drawer-float) var(--ease-out);
+  animation: tsp-push var(--duration-morph) var(--ease-out);
 }
 @keyframes tsp-push {
   from {
@@ -529,9 +529,11 @@
 @media (prefers-reduced-motion: reduce) {
   .tsp-menu {
     animation-name: tsp-fade-in;
+    animation-duration: 150ms;
   }
   .tsp-menu.is-closing {
     animation-name: tsp-fade-out;
+    animation-duration: 100ms;
   }
   .tsp-view {
     animation: tsp-fade-in var(--duration-fade) linear;

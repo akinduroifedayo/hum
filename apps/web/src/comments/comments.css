@@ -4,7 +4,7 @@
   gap: var(--space-sm);
   padding: var(--space-md) 0;
   border-bottom: 1px solid var(--border-hairline);
-  animation: comment-arrive 160ms ease-out;
+  animation: comment-arrive var(--duration-morph) var(--ease-out);
 }
 .comment-avatar {
   width: 28px;
@@ -203,6 +203,7 @@
 @media (prefers-reduced-motion: reduce) {
   .comment-row {
     animation-name: comment-fade;
+    animation-duration: 160ms;
   }
 }
 @keyframes comment-fade {

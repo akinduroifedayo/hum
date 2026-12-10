@@ -595,10 +595,41 @@ const springs = {
   },
 } as const;
 
+/** One Settle move: its entrance and, if it leaves, its exit. Durations in ms. */
+interface SettleMove {
+  readonly enter: number;
+  readonly exit?: number;
+}
+
+const withExit = (enter: number) =>
+  ({ enter, exit: Math.round(enter * tempo.exitRatio) }) as const;
+
+/**
+ * DESIGN.md "Settle motion tokens" (#818): every UI transition is one of
+ * these four moves. Each becomes `--duration-<name>` and, with an exit,
+ * `--duration-<name>-exit`. Press has no exit: release returns on the same
+ * token.
+ */
+export const settle = {
+  press: { enter: 120 },
+  popover: withExit(160),
+  morph: withExit(200),
+  drawer: withExit(320),
+} as const satisfies Record<string, SettleMove>;
+
+export type SettleName = keyof typeof settle;
+
+/** The Settle table with plain numbers, so Reduce Motion can zero it. */
+export type SettleDurations = {
+  readonly [K in SettleName]: {
+    readonly [P in keyof (typeof settle)[K]]: number;
+  };
+};
+
 /** DESIGN.md "Motion: plates have mass; facts don't move". Durations in ms. */
 export const motion = {
   easeOut: "cubic-bezier(0.23, 1, 0.32, 1)",
-  easeInOut: "cubic-bezier(0.65, 0, 0.35, 1)",
+  easeInOut: "cubic-bezier(0.77, 0, 0.175, 1)",
   easeDrawer: "cubic-bezier(0.32, 0.72, 0, 1)",
   tempo,
   springs,
@@ -617,12 +648,8 @@ export const motion = {
     swipeBackCommit: 0.4,
   },
   toast: { in: 200, out: 150, holdMs: 4000, replaceDelay: 80 },
-  pressDuration: tempo.press,
+  settle,
   pressScale: 0.97,
-  popoverDuration: tempo.quick,
-  segmentDuration: 220,
-  drawerEdgeDuration: 350,
-  drawerFloatDuration: 200,
   /** Under Reduce Motion everything that moves becomes one opacity fade. */
   reducedFadeDuration: tempo.quick,
   nativeSettle: springs.settle,
@@ -630,9 +657,8 @@ export const motion = {
 
 export interface MotionSettings {
   readonly pressScale: number;
-  readonly pressDuration: number;
-  readonly popoverDuration: number;
-  readonly segmentDuration: number;
+  /** Settle durations; all zero under Reduce Motion. */
+  readonly settle: SettleDurations;
   /** Duration of opacity/colour fades. */
   readonly fadeDuration: number;
   /** Native stack animation. */
@@ -652,9 +678,12 @@ export function motionFor(reduceMotion: boolean): MotionSettings {
   if (reduceMotion) {
     return {
       pressScale: 1,
-      pressDuration: 0,
-      popoverDuration: 0,
-      segmentDuration: 0,
+      settle: {
+        press: { enter: 0 },
+        popover: { enter: 0, exit: 0 },
+        morph: { enter: 0, exit: 0 },
+        drawer: { enter: 0, exit: 0 },
+      },
       fadeDuration: motion.reducedFadeDuration,
       stackAnimation: "fade",
       dragTracks1to1: true,
@@ -663,9 +692,7 @@ export function motionFor(reduceMotion: boolean): MotionSettings {
   }
   return {
     pressScale: motion.pressScale,
-    pressDuration: motion.pressDuration,
-    popoverDuration: motion.popoverDuration,
-    segmentDuration: motion.segmentDuration,
+    settle,
     fadeDuration: motion.reducedFadeDuration,
     stackAnimation: "default",
     dragTracks1to1: true,

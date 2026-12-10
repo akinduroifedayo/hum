@@ -478,7 +478,7 @@ export function Press({
   const to = (value: number) =>
     Animated.timing(scale, {
       toValue: value,
-      duration: motion.pressDuration,
+      duration: motion.settle.press.enter,
       useNativeDriver: true,
     }).start();
   return (

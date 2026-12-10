@@ -197,7 +197,7 @@
 .rv-side[open] {
   display: flex;
   flex-direction: column;
-  animation: rv-slide-in var(--duration-drawer-float) var(--ease-out);
+  animation: rv-slide-in var(--duration-morph) var(--ease-out);
 }
 .rv-side::backdrop {
   background: var(--scrim);

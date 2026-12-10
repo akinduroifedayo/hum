@@ -118,7 +118,7 @@ function SampleButton({
   const press = (to: number) =>
     Animated.timing(scale, {
       toValue: to,
-      duration: a.motion.pressDuration,
+      duration: a.motion.settle.press.enter,
       useNativeDriver: true,
     }).start();
   const inert = state === "disabled" || state === "loading";

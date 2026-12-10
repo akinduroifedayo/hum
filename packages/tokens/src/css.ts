@@ -12,6 +12,7 @@ import {
   peopleStyle,
   primitives,
   radius,
+  settle,
   shadows,
   spacing,
   type TokenValue,
@@ -54,6 +55,18 @@ function darkLines(): string[] {
 }
 
 const typeRoles = Object.keys(webType) as TypeRole[];
+
+/** `--duration-<name>` and `--duration-<name>-exit`, in ms, from the Settle table. */
+const settleDurations: [name: string, ms: number][] = Object.entries(
+  settle,
+).flatMap(([name, move]): [string, number][] =>
+  "exit" in move
+    ? [
+        [name, move.enter],
+        [`${name}-exit`, move.exit],
+      ]
+    : [[name, move.enter]],
+);
 
 /**
  * Generates `tokens.css`: primitives, semantic and component colours for Light
@@ -122,11 +135,9 @@ export function generateCss(): string {
   root.push(`--ease-out: ${motion.easeOut};`);
   root.push(`--ease-in-out: ${motion.easeInOut};`);
   root.push(`--ease-drawer: ${motion.easeDrawer};`);
-  root.push(`--duration-press: ${motion.pressDuration}ms;`);
-  root.push(`--duration-popover: ${motion.popoverDuration}ms;`);
-  root.push(`--duration-segment: ${motion.segmentDuration}ms;`);
-  root.push(`--duration-drawer-edge: ${motion.drawerEdgeDuration}ms;`);
-  root.push(`--duration-drawer-float: ${motion.drawerFloatDuration}ms;`);
+  for (const [name, ms] of settleDurations) {
+    root.push(`--duration-${name}: ${ms}ms;`);
+  }
   root.push(`--duration-fade: ${motion.reducedFadeDuration}ms;`);
   root.push(`--asset-picture-fade: ${assetPicture.fadeDuration}ms;`);
   root.push(
@@ -140,11 +151,7 @@ export function generateCss(): string {
 
   const reduced = [
     "--press-scale: 1;",
-    "--duration-press: 0ms;",
-    "--duration-popover: 0ms;",
-    "--duration-segment: 0ms;",
-    "--duration-drawer-edge: 0ms;",
-    "--duration-drawer-float: 0ms;",
+    ...settleDurations.map(([name]) => `--duration-${name}: 0ms;`),
   ];
 
   return `${[
