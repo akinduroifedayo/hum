@@ -458,6 +458,7 @@ test("#179 three phones offline on work orders, time, checklists, photos and rec
     kind: ActionKind,
     recordId: string,
     workOrderId: string,
+    intended: Record<string, unknown>,
     changeId?: string,
   ): string => {
     const last = p.device.store.outbox().at(-1)?.change;
@@ -467,6 +468,12 @@ test("#179 three phones offline on work orders, time, checklists, photos and rec
     const id = changeId ?? last.change_id;
     assert.equal(id, last.change_id);
     assert.equal(ledger.has(id), false, "each change is queued once");
+    // What the script asked for, not what the phone made of it: the phone
+    // must queue every value as entered.
+    for (const [field, value] of Object.entries(intended))
+      assert.deepEqual(last.fields[field], value, `${kind} ${id} ${field}`);
+    if (kind === "wo_edit" || kind === "wo_plan")
+      assert.deepEqual(Object.keys(last.fields), Object.keys(intended));
     ledger.set(id, {
       phone: p,
       kind,
@@ -491,7 +498,7 @@ test("#179 three phones offline on work orders, time, checklists, photos and rec
       case "wo_create": {
         const asset = pick(assets);
         assert.ok(asset);
-        const made = createWorkOrder(p.device.store, site.id, {
+        const input = {
           asset_id: asset.id,
           location_id: asset.location_id,
           title: `${p.name} offline work ${n}`,
@@ -500,9 +507,16 @@ test("#179 three phones offline on work orders, time, checklists, photos and rec
           description: null,
           estimated_hours: null,
           urgency: "high",
-        });
+        } as const;
+        const made = createWorkOrder(p.device.store, site.id, input);
         assert.ok(made.ok);
-        return queued(p, kind, made.id, made.id);
+        return queued(p, kind, made.id, made.id, {
+          asset_id: input.asset_id,
+          location_id: input.location_id,
+          title: input.title,
+          work_type: input.work_type,
+          urgency: input.urgency,
+        });
       }
       case "wo_edit": {
         const id = target ?? pick([...editPool, ...workPool]);
@@ -514,26 +528,25 @@ test("#179 three phones offline on work orders, time, checklists, photos and rec
         const tag = value?.tag ?? `${n}`;
         // Each phone writes from its own range, never the seed's 2 or the
         // web's 9, so two authors never send the same value (checked below).
-        const made = editWorkOrder(
-          p.device.store,
-          id,
+        const edit =
           field === "title"
             ? { title: `${order.title.split(" ·")[0]} · ${p.name} ${tag}` }
-            : { estimated_hours: 11 + phones.indexOf(p) * 10 + (n % 5) },
-        );
+            : { estimated_hours: 11 + phones.indexOf(p) * 10 + (n % 5) };
+        const made = editWorkOrder(p.device.store, id, edit);
         assert.ok(made.ok);
-        return queued(p, kind, id, id);
+        return queued(p, kind, id, id, edit);
       }
       case "wo_plan": {
         const id = pick(editPool);
         assert.ok(id);
-        const made = planWorkOrder(p.device.store, id, {
+        const plan = {
           scheduled_day: day(
             1 + phones.indexOf(p) * 10 + Math.floor(random() * 10),
           ),
-        });
+        };
+        const made = planWorkOrder(p.device.store, id, plan);
         if (!made.ok) return null;
-        return queued(p, kind, id, id);
+        return queued(p, kind, id, id, plan);
       }
       case "wo_move": {
         // Cancelled is the end of the line, so a cancel is picked rarely or
@@ -554,35 +567,36 @@ test("#179 three phones offline on work orders, time, checklists, photos and rec
           onward.length > 0 && random() >= 0.03 ? pick(onward) : pick(moves);
         if (!move) return null;
         const before = p.device.store.pendingCount();
-        const made = moveWorkOrder(
-          p.device.store,
-          id,
-          moveFrom(order.status, move.kind, `${p.name} step ${n}`),
+        const command = moveFrom(
+          order.status,
+          move.kind,
+          `${p.name} step ${n}`,
         );
+        const made = moveWorkOrder(p.device.store, id, command);
         if (!made.ok) {
           assert.equal(p.device.store.pendingCount(), before);
           return null;
         }
-        return queued(p, kind, id, id);
+        return queued(p, kind, id, id, { ...command });
       }
       case "time": {
         const id = target ?? pick(entryOrders);
         assert.ok(id);
         const start = Date.now() - (2 * 3_600_000 + n * 60_000);
+        const span = {
+          started_at: new Date(start).toISOString(),
+          ended_at: new Date(
+            start + (10 + Math.floor(random() * 50)) * 60_000,
+          ).toISOString(),
+        };
         const made = logTime(
           p.device.store,
           { id, site_id: site.id },
           p.person,
-          {
-            kind: "manual",
-            started_at: new Date(start).toISOString(),
-            ended_at: new Date(
-              start + (10 + Math.floor(random() * 50)) * 60_000,
-            ).toISOString(),
-          },
+          { kind: "manual", ...span },
         );
         assert.ok(made.ok);
-        return queued(p, kind, made.id, id);
+        return queued(p, kind, made.id, id, span);
       }
       case "checklist": {
         // A step the phone shows without a result: recording one again would
@@ -603,15 +617,16 @@ test("#179 three phones offline on work orders, time, checklists, photos and rec
         const order = orderOf(p, id);
         const step = pick(open(id));
         assert.ok(order && step);
+        const result = resultFields(p, step);
         const made = recordResult(
           p.device.store,
           order,
           step,
-          resultFields(p, step),
+          result,
           new Date().toISOString(),
         );
         assert.ok(made.ok, `${p.name} records on ${id}`);
-        return queued(p, kind, made.id, id);
+        return queued(p, kind, made.id, id, result);
       }
       case "photo":
       case "recording": {
@@ -627,26 +642,25 @@ test("#179 three phones offline on work orders, time, checklists, photos and rec
         const hashes: Uint8Array[] = [];
         for (let at = 0; at < size; at += PART)
           hashes.push(sha256(content.subarray(at, at + PART)));
+        const sent = {
+          kind: recording ? ("recording" as const) : ("photo" as const),
+          mime_type: recording ? "audio/mp4" : "image/jpeg",
+          byte_size: size,
+          part_size: PART,
+          part_count: hashes.length,
+          duration_ms: recording ? 1000 + Math.floor(random() * 60_000) : null,
+          digest: mediaDigest(hashes),
+        };
         const made = p.device.store.attachMedia({
           siteId: site.id,
           recordTable: "work_order",
           recordId: id,
           path: file,
-          fields: {
-            kind: recording ? "recording" : "photo",
-            mime_type: recording ? "audio/mp4" : "image/jpeg",
-            byte_size: size,
-            part_size: PART,
-            part_count: hashes.length,
-            duration_ms: recording
-              ? 1000 + Math.floor(random() * 60_000)
-              : null,
-            digest: mediaDigest(hashes),
-          },
+          fields: sent,
         });
         bytes += size;
         parts += hashes.length;
-        return queued(p, kind, made.media_id, id, made.change_id);
+        return queued(p, kind, made.media_id, id, sent, made.change_id);
       }
     }
   };
@@ -808,10 +822,12 @@ test("#179 three phones offline on work orders, time, checklists, photos and rec
     fields: Record<string, unknown>;
     sync_seq: string;
     made_offline: boolean | null;
+    reason: string | null;
   }>(
     `SELECT change_id, outcome, table_name, record_id, person_id,
             payload->'fields' AS fields, sync_seq,
-            (payload->>'made_offline')::boolean AS made_offline
+            (payload->>'made_offline')::boolean AS made_offline,
+            concat_ws(' ', response->>'reason', response->>'detail') AS reason
      FROM sync_change WHERE change_id = ANY($1)`,
     [ids],
   );
@@ -838,8 +854,9 @@ test("#179 three phones offline on work orders, time, checklists, photos and rec
   //   wrote that field since the phones pulled, else applies. A phone's own
   //   earlier write doesn't count: its later edits carry the new version.
   // - A move whose from-status is no longer the work order's is refused.
-  //   One whose from-status still holds is the only call left to Hum's
-  //   other rules (a needed schedule, the close-out), applied or refused.
+  //   So is a move to Scheduled once Scheduled -> Planned has taken its
+  //   day and shift off (WO rule 7, #144): the status pool is never
+  //   planned again. Every other move applies.
   const lateBy = (e: Entry) =>
     (ENTRY_KINDS.includes(e.kind) && e.work_order_id === cancelledOrder) ||
     (e.kind === "checklist" && e.work_order_id === signedOrder);
@@ -860,6 +877,7 @@ test("#179 three phones offline on work orders, time, checklists, photos and rec
   for (const id of webEdited)
     held_.set(`${id} estimated_hours`, { value: 9, by: "web" });
   const statusOf = new Map([...pulled].map(([id, r]) => [id, r.status]));
+  const dayOf = new Map([...pulled].map(([id, r]) => [id, r.scheduled_day]));
   const outcomeOf = new Map<string, string>();
   const wrong: string[] = [];
   for (const row of [...stored.rows].sort(
@@ -890,14 +908,20 @@ test("#179 three phones offline on work orders, time, checklists, photos and rec
       const to = nextStatus(from, kind)?.to;
       assert.ok(to, `${row.change_id} is a move`);
       if (statusOf.get(e.record_id) !== from) expected = "refused";
+      else if (to === "scheduled" && dayOf.get(e.record_id) === null)
+        expected = "refused";
       else {
-        expected = row.outcome === "refused" ? "refused" : "applied";
-        if (expected === "applied") statusOf.set(e.record_id, to);
+        expected = "applied";
+        statusOf.set(e.record_id, to);
+        if (from === "scheduled" && to === "planned")
+          dayOf.set(e.record_id, null);
       }
     }
     outcomeOf.set(row.change_id, expected);
     if (row.outcome !== expected)
-      wrong.push(`${e.kind} ${row.change_id}: ${row.outcome}, not ${expected}`);
+      wrong.push(
+        `${e.kind} ${row.change_id} ${JSON.stringify(e.fields)}: ${row.outcome} ${row.reason ?? ""}, not ${expected}`,
+      );
   }
   assert.deepEqual(wrong, [], "Hum answered every change as the script says");
   const outcomes: Record<string, number> = {};
@@ -1008,6 +1032,13 @@ test("#179 three phones offline on work orders, time, checklists, photos and rec
       )
     ).rows[0]?.status;
     assert.equal(status, statusOf.get(id), `${id} status`);
+    const held = (
+      await h.pool.query<{ v: string | null }>(
+        "SELECT scheduled_day::text AS v FROM work_order WHERE id = $1",
+        [id],
+      )
+    ).rows[0]?.v;
+    assert.equal(asText(held), asText(dayOf.get(id)), `${id} day`);
   }
 
   // Every move Hum applied is a step in its work order's history, in the
@@ -1287,8 +1318,9 @@ test("#179 three phones offline on work orders, time, checklists, photos and rec
     version: number;
     title: string;
     estimated_hours: string | null;
+    scheduled_day: string | null;
   }>(
-    "SELECT id, status, version, title, estimated_hours FROM work_order WHERE site_id = $1",
+    "SELECT id, status, version, title, estimated_hours, scheduled_day::text FROM work_order WHERE site_id = $1",
     [site.id],
   );
   const events = await h.pool.query<{
@@ -1346,6 +1378,11 @@ test("#179 three phones offline on work orders, time, checklists, photos and rec
           ? null
           : Number(local.data.estimated_hours),
         r.estimated_hours === null ? null : Number(r.estimated_hours),
+      );
+      assert.equal(
+        asText(local?.data.scheduled_day),
+        asText(r.scheduled_day),
+        `${p.name} holds ${r.id}'s day`,
       );
     }
 
