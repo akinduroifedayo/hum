@@ -10,6 +10,7 @@ import Yoga, {
   Justify,
   MeasureMode,
   type Node,
+  Overflow,
   PositionType,
   Wrap,
 } from "yoga-layout";
@@ -100,6 +101,10 @@ const position: Record<string, PositionType> = {
   relative: PositionType.Relative,
 };
 const wrap: Record<string, Wrap> = { wrap: Wrap.Wrap, nowrap: Wrap.NoWrap };
+const overflow: Record<string, Overflow> = {
+  visible: Overflow.Visible,
+  hidden: Overflow.Hidden,
+};
 const edges: Record<string, Edge> = {
   Left: Edge.Left,
   Right: Edge.Right,
@@ -114,6 +119,7 @@ const paint = new Set([
   "backgroundColor",
   "borderColor",
   "borderRadius",
+  "boxShadow",
   "color",
   "fontWeight",
   "opacity",
@@ -143,6 +149,7 @@ function apply(node: Node, style: Style) {
     else if (key === "position")
       node.setPositionType(pick(position, value, key));
     else if (key === "flexWrap") node.setFlexWrap(pick(wrap, value, key));
+    else if (key === "overflow") node.setOverflow(pick(overflow, value, key));
     else if (key === "maxWidth" && typeof value === "string") {
       assert.match(value, /^\d+%$/, `yoga-style: maxWidth: ${value}`);
       node.setMaxWidth(value as `${number}%`);

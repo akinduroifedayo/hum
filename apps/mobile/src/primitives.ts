@@ -113,6 +113,40 @@ export interface SegmentedLook {
   material: boolean;
 }
 
+/** A segment label's words: where its lines may break (#676). */
+export const labelWords = (label: string) => label.match(/\S+/g) ?? [];
+
+/**
+ * Whether a row of `count` segments would split a word (#803). `track` is
+ * the control's measured width and `widest` the widest label word measured
+ * on one line. Each segment gets an equal share inside the track's padding
+ * and border, less its own side padding `padX`, the line between segments
+ * (Material) and the check before the chosen label (`mark`, Material). When
+ * the widest word is wider than that, the segments stack into a list.
+ */
+export function segmentsStack({
+  track,
+  widest,
+  count,
+  look,
+  padX,
+  mark,
+}: {
+  track: number;
+  widest: number;
+  count: number;
+  look: SegmentedLook;
+  padX: number;
+  mark: number;
+}) {
+  if (track <= 0 || widest <= 0 || count < 2) return false;
+  const inner = track - 2 * (look.padding + look.borderWidth);
+  const lines = look.material ? count - 1 : 0;
+  const share = (inner - lines) / count;
+  const room = share - 2 * padX - (look.material ? mark : 0);
+  return widest > room;
+}
+
 /**
  * A segmented control (DESIGN.md first run step 1). iOS: a filled track with
  * the chosen segment raised, as the native control draws it. Android: a
