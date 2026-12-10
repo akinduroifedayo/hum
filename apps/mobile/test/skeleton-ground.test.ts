@@ -181,3 +181,75 @@ describe("Skeleton bars show against the ground (#661, #730)", () => {
         });
   }
 });
+
+/**
+ * Skeletons drawn by hand instead of SkeletonBars (Compass on #790). `fill`
+ * captures the colour expression each one paints; `ground` lists every
+ * surface it can sit on (the page, and any card in it). Translucent fills are
+ * composited over the ground before the ratio is taken.
+ */
+const handDrawn: {
+  file: string;
+  name: string;
+  fill: RegExp;
+  ground: (scheme: Scheme, platform: World["platform"]) => ThemeKey[];
+}[] = [
+  {
+    // Inside the documents page, painted canvas (DocumentsEntry.tsx:602).
+    file: "documents/DocumentsEntry.tsx",
+    name: "Record documents loading blocks",
+    fill: /styles\.skeleton,\s*\{ backgroundColor: ([^}]+?) \}/,
+    ground: () => ["canvas"],
+  },
+  {
+    // Inbox feed, on the PhoneShell page ground.
+    file: "inbox/NotificationFeed.tsx",
+    name: "Notification feed skeleton",
+    fill: /function FeedSkeleton[\s\S]*?const fill = ([^;]+);/,
+    ground: androidLightElevated,
+  },
+  {
+    // Checklist section on the work order page (canvas) or a card (sheet).
+    file: "work-orders/ChecklistSection.tsx",
+    name: "Checklist loading rows",
+    fill: /styles\.skeleton, \{ backgroundColor: ([^}]+?) \}/,
+    ground: () => ["canvas", "surface"],
+  },
+  {
+    // AI drafting lines in the close-out sheet (canvas) or a card (sheet).
+    file: "work-orders/CloseOutSheet.tsx",
+    name: "Close-out AI drafting lines",
+    fill: /styles\.aiSkeleton, \{ backgroundColor: ([^}]+?) \}/,
+    ground: () => ["canvas", "surface"],
+  },
+  {
+    // P6 field skeletons sit in their own box painted colors.surface.
+    file: "work-orders/CloseOutSheet.tsx",
+    name: "Close-out field skeletons",
+    fill: /function Skeleton\(\)[\s\S]*?styles\.bar,\s*\{ width: [^,]+, backgroundColor: ([^}]+?) \}/,
+    ground: () => ["surface"],
+  },
+];
+
+describe("Hand-drawn skeletons show against their ground (#661, #790)", () => {
+  for (const site of handDrawn)
+    for (const scheme of ["light", "dark"] as const)
+      for (const platform of ["ios", "android"] as const)
+        it(`${site.name} (${platform}, ${scheme})`, () => {
+          const expr = read(site.file).match(site.fill)?.[1];
+          assert.ok(expr, `${site.name}: fill found in ${site.file}`);
+          const colors = humTheme[scheme];
+          const fill = new Function("colors", "scheme", `return (${expr});`)(
+            colors,
+            scheme,
+          ) as string;
+          assert.equal(typeof fill, "string", `${expr} resolves`);
+          for (const key of site.ground(scheme, platform)) {
+            const ratio = contrastRatio(fill, colors[key]);
+            assert.ok(
+              ratio >= 1.1,
+              `${site.name}: ${expr} on ${key} is ${ratio}:1`,
+            );
+          }
+        });
+});
