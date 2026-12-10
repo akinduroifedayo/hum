@@ -57,9 +57,13 @@ describe("nativeTextStyle", () => {
       for (const [role, [fontSize, fontWeight, fontFamily]] of Object.entries(
         expected[platform],
       )) {
+        const s = nativeTextStyle(
+          platform,
+          role as keyof (typeof expected)["ios"],
+        );
         assert.deepEqual(
-          nativeTextStyle(platform, role as keyof (typeof expected)["ios"]),
-          { fontSize, fontWeight, fontFamily },
+          [s.fontSize, s.fontWeight, s.fontFamily],
+          [fontSize, fontWeight, fontFamily],
           `${platform} ${role}`,
         );
       }
@@ -81,5 +85,27 @@ describe("nativeTextStyle", () => {
       nativeTextStyle("android", "telemetry").fontFamily,
       "monospace",
     );
+  });
+
+  it("gives pills tabular figures and keeps titles, body and meta proportional (#817)", () => {
+    for (const platform of ["ios", "android"] as const) {
+      assert.deepEqual(nativeTextStyle(platform, "pill").fontVariant, [
+        "tabular-nums",
+      ]);
+      for (const role of [
+        "large-title",
+        "title-page",
+        "title-section",
+        "row-title",
+        "body",
+        "body-large",
+        "meta",
+      ] as const)
+        assert.equal(
+          nativeTextStyle(platform, role).fontVariant,
+          undefined,
+          `${platform} ${role}`,
+        );
+    }
   });
 });

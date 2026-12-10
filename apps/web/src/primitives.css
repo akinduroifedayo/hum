@@ -57,6 +57,15 @@ body {
     var(--type-pill-family);
   letter-spacing: var(--type-pill-tracking);
 }
+
+/* Tabular Figures Rule (#817): numbers read or compared (pills, counts in
+   segments, table cells) line up in their own face. Body text keeps
+   proportional figures. */
+.hum-type-pill,
+.hum-segmented :is(button, label),
+:is(td, th) {
+  font-variant-numeric: tabular-nums;
+}
 .hum-type-telemetry {
   font:
     var(--type-telemetry-weight) var(--type-telemetry-size) /
