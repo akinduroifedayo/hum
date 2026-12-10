@@ -6,8 +6,8 @@
 // apps/*/src/**/*.css outside comments, so a hex quoted in a comment (or an
 // issue number like #175) never counts, nor does a URL fragment (`/#abc`).
 // In code strings a three-digit, all-decimal `#158` is read as a ticket
-// number unless its digits repeat (`#000` is a colour); six digits, or any
-// letter, always count. The bundled
+// number, unless its digits repeat (`#000`), it is the whole string, or it
+// follows a colon; six digits, or any letter, always count. The bundled
 // PDF viewer (apps/mobile/src/documents/pdf-viewer.html) is not app code and,
 // being HTML, is not scanned.
 //
@@ -25,22 +25,32 @@ export const ROOT = path.resolve(
 
 const HEX = /(?<![\w&#/])#(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{3})(?![\w-])/g;
 
-/** "#158" in a string is Hum's ticket number, not a colour; "#000" is a colour. */
-const issueNumber = (hex) => /^#(\d)(?!\1\1)\d{2}$/.test(hex);
+/**
+ * "(#158)" in a string is Hum's ticket number, not a colour. It's a colour
+ * when its digits repeat ("#000"), when it is the whole string ("#123"), or
+ * when it follows a colon ("color: #123").
+ */
+function issueNumber(text, index, hex) {
+  return (
+    /^#(\d)(?!\1\1)\d{2}$/.test(hex) &&
+    text.trim() !== hex &&
+    !/:\s*$/.test(text.slice(0, index))
+  );
+}
 
 function matches(text, lineOf, { issues = false } = {}) {
   const found = [];
   for (const match of text.matchAll(HEX)) {
-    if (issues && issueNumber(match[0])) continue;
+    if (issues && issueNumber(text, match.index, match[0])) continue;
     found.push({ line: lineOf(match.index), hex: match[0] });
   }
   return found;
 }
 
-/**
- * The stylesheet with each comment's characters (newlines kept) turned to
- * spaces. Walks quoted strings, so a "/*" inside `content: "..."` isn't one.
- */
+// The stylesheet with each comment's characters (newlines kept) turned to
+// spaces, and the inside of each unquoted url() too. Steps over quoted strings and unquoted `url(...)` as the CSS
+// tokenizer does, so the "/*" in `content: "/*"` or `url(/a/*/b.svg)` isn't
+// a comment.
 function blankCssComments(css) {
   let out = "";
   let i = 0;
@@ -50,6 +60,20 @@ function blankCssComments(css) {
       const close = css.indexOf("*/", i + 2);
       const end = close === -1 ? css.length : close + 2;
       out += css.slice(i, end).replace(/[^\n]/g, " ");
+      i = end;
+    } else if (
+      (char === "u" || char === "U") &&
+      !/[\w-]/.test(css[i - 1] ?? "") &&
+      /^url\(\s*[^\s"')]/i.test(css.slice(i, i + 64))
+    ) {
+      // An unquoted url() is an address, not a colour: blank its inside too.
+      const open = css.indexOf("(", i) + 1;
+      let end = open;
+      while (end < css.length && css[end] !== ")") {
+        end += css[end] === "\\" ? 2 : 1;
+      }
+      end = Math.min(end, css.length);
+      out += css.slice(i, open) + css.slice(open, end).replace(/[^\n]/g, " ");
       i = end;
     } else if (char === '"' || char === "'") {
       let end = i + 1;
@@ -98,12 +122,14 @@ export function tsHexLiterals(source, file = "x.tsx") {
   const found = [];
   const visit = (node) => {
     if (TEXT_KINDS.has(node.kind)) {
+      // The value, not the source: "\t#abc" holds a tab before the colour.
       const start = node.getStart(sf);
-      const text = source.slice(start, node.getEnd());
+      const text = node.text ?? source.slice(start, node.getEnd());
+      const first = sf.getLineAndCharacterOfPosition(start).line + 1;
       found.push(
         ...matches(
           text,
-          (offset) => sf.getLineAndCharacterOfPosition(start + offset).line + 1,
+          (offset) => first + (text.slice(0, offset).match(/\n/g)?.length ?? 0),
           { issues: true },
         ),
       );

@@ -62,10 +62,14 @@ test("a ticket number in a code string isn't a colour, but #000 is", () => {
     'const why = "the Start/Complete row with WO rule 8 (#158)";',
     'const ink = "#000";',
     'const grey = "#333333";',
+    'const style = { color: "#123" };',
+    'const css = "border-color: #456";',
   ].join("\n");
   assert.deepEqual(tsHexLiterals(source, "x.ts"), [
     { line: 2, hex: "#000" },
     { line: 3, hex: "#333333" },
+    { line: 4, hex: "#123" },
+    { line: 5, hex: "#456" },
   ]);
 });
 
@@ -85,5 +89,27 @@ test("a URL fragment isn't a colour", () => {
   assert.deepEqual(
     tsHexLiterals('const a = "https://example.test/#abc";', "a.ts"),
     [],
+  );
+});
+
+test("a comment marker inside an unquoted url() doesn't hide a colour", () => {
+  assert.deepEqual(
+    cssHexLiterals(".a{background-image:url(/images/*/logo.svg);color:#abc}"),
+    [{ line: 1, hex: "#abc" }],
+  );
+  assert.deepEqual(
+    cssHexLiterals('.a{mask:url( "x/*" );color:#abc} /* #def */'),
+    [{ line: 1, hex: "#abc" }],
+  );
+  assert.deepEqual(cssHexLiterals(".a{fill:url(#def)}"), []);
+});
+
+test("a string's escapes are read as their characters", () => {
+  assert.deepEqual(tsHexLiterals('const css = "color:\\t#abc";', "a.ts"), [
+    { line: 1, hex: "#abc" },
+  ]);
+  assert.deepEqual(
+    tsHexLiterals("const t = `a\n$" + "{x}\tb:\\t#fed`;", "a.ts"),
+    [{ line: 2, hex: "#fed" }],
   );
 });
