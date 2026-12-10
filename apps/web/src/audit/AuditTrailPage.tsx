@@ -787,7 +787,6 @@ export function AuditTrailPage({
 
           {state.status === "failed" ? (
             <LoadFailed
-              className="audit-state"
               title={online ? words.failedLoadTitle : words.offlineTitle}
               body={online ? words.failedLoadBody : words.offlineNothing}
               offline={!online}

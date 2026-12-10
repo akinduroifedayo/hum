@@ -81,6 +81,12 @@ describe("Error: pill, title, body and Try again with the sync icon (#662, #664,
       /<LoadFailed\s+className="sites-failed"\s+level=\{1\}/,
     );
     assert.match(read("audit/AuditTrailPage.tsx"), /offline=\{!online\}/);
+    // Audit's centred empty-state class would centre the block around the
+    // shared state's left-aligned pill, title and Try again (Ink, #815).
+    assert.doesNotMatch(
+      read("audit/AuditTrailPage.tsx"),
+      /<LoadFailed\s+className="audit-state"/,
+    );
   });
 
   it("AI and Priority no longer say a save failed, or show the offline icon online", () => {
