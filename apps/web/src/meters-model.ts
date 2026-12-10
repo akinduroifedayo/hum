@@ -203,28 +203,18 @@ export function usageBars(
     const before = previousPoint(history.confirmed, reading);
     if (!before) continue;
     const days = elapsedDays(before.at, reading.recorded_at);
-    if (days > 0)
-      bars.push(
-        bar(
-          reading.recorded_at,
-          (reading.value - before.value) / days,
-          reading.id,
-          true,
-        ),
-      );
+    const use = reading.value - before.value;
+    // #826: below the last confirmed reading there's no usable rate until
+    // someone confirms it or records a rollover, so it draws no bar.
+    if (days > 0 && use > 0)
+      bars.push(bar(reading.recorded_at, use / days, reading.id, true));
   }
   return bars;
 }
 
-export function usageScale(
-  bars: readonly { rate: number }[],
-  average: number,
-) {
-  return Math.max(
-    1,
-    Math.abs(average),
-    ...bars.map((bar) => Math.abs(bar.rate)),
-  );
+export function usageScale(bars: readonly { rate: number }[], average: number) {
+  // Use never goes below 0 on this chart.
+  return Math.max(1, average, ...bars.map((bar) => bar.rate));
 }
 
 export function shiftedDuePoint(
