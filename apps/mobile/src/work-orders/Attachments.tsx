@@ -651,7 +651,8 @@ type PlayerStatus = {
  * never asked for. At large text sizes the waveform takes the full width
  * under the row, and the label and state pill go under the waveform,
  * left-aligned with the track: the pill beside the label when both fit,
- * else under it, never cut off (#802).
+ * else under it, never cut off (#802). A row with no waveform keeps its
+ * layout, the pill wrapping under the label the same way.
  */
 function RecordingRow({
   row,
@@ -799,7 +800,16 @@ function RecordingRow({
         ) : null}
         {banded ? null : (
           <View style={styles.fill}>
-            {labelText}
+            {large ? (
+              // Large text with no waveform (#811 verdict): the pill wraps
+              // under the label when both don't fit, never squeezing it.
+              <View style={styles.meta}>
+                {labelText}
+                {pill}
+              </View>
+            ) : (
+              labelText
+            )}
             {row.playRestricted ? (
               <HumText type="meta" color={colors.textSecondary}>
                 {words.recordingPermission}
@@ -822,7 +832,7 @@ function RecordingRow({
             <MissingLines row={row} />
           </View>
         )}
-        {banded ? null : pill}
+        {large ? null : pill}
       </View>
       {banded ? (
         <>
