@@ -20,6 +20,7 @@ import {
   rolloverPreview,
   shiftedDuePoint,
   usageBars,
+  usageChart,
   usageScale,
 } from "../src/meters-model.ts";
 
@@ -281,6 +282,35 @@ it("draws no bar for a confirmed interval under a day inside a longer series (#8
       ({ id, rate }) => [id, rate],
     ),
     [["0917", 150]],
+  );
+});
+
+it("keeps the chart and its average with a forecast even when every interval is under a day (#840)", () => {
+  const history: MeterHistory = {
+    meter,
+    pm_plans: [],
+    readings: [],
+    decisions: [],
+    last_confirmed: null,
+    average_per_day: 24,
+    no_forecast: null,
+    confirmed: [
+      { id: "h0", value: 0, at: "2026-12-07T09:00:00.000Z", adjustment: 0 },
+      { id: "h12", value: 12, at: "2026-12-07T21:00:00.000Z", adjustment: 0 },
+      { id: "h24", value: 24, at: "2026-12-08T09:00:00.000Z", adjustment: 0 },
+    ],
+  };
+  assert.deepEqual(usageChart(history, Date.parse(now), "America/Chicago"), {
+    bars: [],
+    average: 24,
+  });
+  assert.equal(
+    usageChart(
+      { ...history, average_per_day: null, no_forecast: "short_span" },
+      Date.parse(now),
+      "America/Chicago",
+    ),
+    null,
   );
 });
 

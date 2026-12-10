@@ -218,6 +218,18 @@ export function usageBars(
   return bars;
 }
 
+/** DESIGN Use per day: the chart shows whenever there is a forecast, even with
+ * no usable bar, so the average line stays; with no forecast there is none. */
+export function usageChart(
+  history: MeterHistory,
+  now: number,
+  timeZone: string,
+) {
+  const average = history.average_per_day;
+  if (average === null) return null;
+  return { bars: usageBars(history, now, timeZone), average };
+}
+
 export function usageScale(bars: readonly { rate: number }[], average: number) {
   // Use never goes below 0 on this chart.
   return Math.max(1, average, ...bars.map((bar) => bar.rate));

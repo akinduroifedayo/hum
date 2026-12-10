@@ -38,7 +38,7 @@ import {
   type Reading,
   type ReadingFilter,
   readingCounts,
-  usageBars,
+  usageChart,
   usageScale,
   useForReading,
 } from "../meters-model.ts";
@@ -464,9 +464,9 @@ function DailyUse({
 }) {
   const pattern = useId();
   const label = useId();
-  const bars = usageBars(history, Date.now(), timeZone);
-  const average = history.average_per_day;
-  if (bars.length === 0 || average === null) return null;
+  const chart = usageChart(history, Date.now(), timeZone);
+  if (!chart) return null;
+  const { bars, average } = chart;
   const max = usageScale(bars, average);
   const baseline = 100;
   const scale = (rate: number) => (Math.max(0, rate) * 96) / max;
