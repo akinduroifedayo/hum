@@ -21,6 +21,7 @@
 | 11 | Dec 6: the cloud is free at launch. Pricing comes once people use it, and will be cheaper than every competitor. Replaced by 13. | His words |
 | 12 | Dec 7: at least everything Atlas CMMS does, then better. Notifications, comments, labour and other cost, and automation rules join Launch 1. Interface languages, custom fields beyond asset types, work order links, extra scan codes, Zapier and n8n apps, and LDAP sign-in join Launch 2. Billing customers, floor plans, white-labelling and drawn signatures stay out. Billing for our own hosted cloud is in, by 13. | His yes ("Yes let's map out the spec") to the product lead's Atlas comparison |
 | 13 | Dec 9: the hosted cloud launches with a 30-day free trial, then Standard at $59 per site per month for up to 10 working users, as a pilot price. Free means self-hosting; there is no permanent free cloud plan. A basic view across paid sites is in Standard. Day-30 rules, the 11th user and the price goal are in "Free and paid". | His approval in Hum Marketing ("Ok let's go with that", then "Yes" to the product lead's five terms) |
+| 14 | Dec 9: Hum Cloud runs one copy of Hum per customer at `<company>.humcmms.com`, with Hum-run email by default, the same push relay as self-host, read-only with full export before deletion, best effort during the pilot, and everything in the United States. Self-host packaging and the cloud are built straight after PM, ahead of parts, as step 4b. See `specs/hum-cloud.md`. | His picks on the product lead's Hum Cloud spec ("Build it earlier") and his answers to its 25 questions |
 
 ## Problem Statement
 
@@ -371,7 +372,7 @@ Settled on 2026-12-02 while writing the foundation tickets. Items marked "Ife's 
    - **Signing out with changes queued:** the changes stay on the device, tied to the person who made them, and upload the next time that person signs in on that device. Another person who signs in on the same device does not see them and cannot send or discard them. Nothing is discarded by signing out.
    - **Self-host server address:** an invite link carries the server's address and opens the phone app with it filled in. A person without a link types the address once on the first sign-in screen; the cloud address is the default.
    - **First run** (create the organisation, the first admin and the first site) works on web and on the phone.
-   - **Organisation name on the sign-in screen:** shown when the person arrives from an invite link or the device has signed in before. It is never looked up from a typed email.
+   - **Organisation name on the sign-in screen:** shown when the person arrives from an invite link or the device has signed in before. It is never looked up from a typed email. A Hum Cloud front-door link (`specs/hum-cloud.md` scope item 7) is not an invite link, so on a fresh device the title stays generic (`DESIGN.md`, Organisation name in the title).
 9. **Flag equipment that is not in Hum.** (Ife's pick, 2026-12-02: "add the flag".) A Technician or Team lead cannot add assets, so they, and every role above them, can flag equipment they find that has no record. A Requester and a Viewer cannot.
    - **What a flag holds:** a name in the person's own words and the location it is in (both required), plus a photo, a note and the asset it was found on or near (optional; filled in when the flag is raised from an asset's page). When the flag is added as an asset, that asset is offered as its parent. It works with no signal.
    - **A flag is not an asset.** It has no code, no QR label and no history, and work orders, PMs and parts cannot be put on it.
@@ -410,7 +411,7 @@ Settled on 2026-12-02 while writing the foundation tickets. Items marked "Ife's 
    - **Removing a field** never deletes saved values: assets keep them read-only, in exports and in the audit trail. The field's type (text, number, date, choice, yes or no) cannot change once any asset has a value.
    - **A custom type with no assets** can be archived: it leaves the lists and pickers, stays in the audit trail and can be brought back. A type with assets cannot be archived. Starter types cannot be archived or deleted; their fields and defaults can be changed.
 13. **Audit trail in the foundation.** (Product lead's calls, from the design lead's audit trail screens.)
-   - **Nobody edits or deletes an entry**, Admin included; a correction is a new change with its own entry. Entries are kept for good.
+   - **Nobody edits or deletes an entry**, Admin included; a correction is a new change with its own entry. Entries are kept for good while the workspace exists; deleting a hosted workspace removes them with it (Ife, 2026-12-09, `specs/hum-cloud.md`).
    - **Who and when:** an entry shows the person and the role they held when they made the change ("company" when it was a company-level role), even after their roles change or their access ends. Times show in the site's time zone; the export adds UTC.
    - **Offline changes** show and sort by the time they were made on the device, marked "made offline", with the time Hum received them in the entry detail and the export. If a device's time is later than the time Hum received the change, Hum uses the received time and says so. A queued change is shown only on the device that made it until Hum accepts it.
    - **One trail per site.** Company-wide changes (asset types, organisation settings) appear in every site's trail, marked "Company-wide". A cross-site trail comes with cross-site reports in milestone 5.
@@ -674,8 +675,8 @@ Decided with Ife on 2026-12-02 (map ticket on AI behaviours and approval rules).
 - **Trial.** 30 days, no card. The price shows before sign-up. The 30 days start when the workspace is ready, not at sign-up.
 - **Standard pilot price.** $59 per site per month for up to 10 working users (rule 7 says who counts). One band; the band sizes in rule 7 are set after the pilot.
 - **An 11th working user.** During the pilot, the site talks to us and we agree terms case by case. No automatic block, no automatic charge.
-- **Day 30 without payment.** The workspace turns read-only for 14 days. Everyone can still read it and export everything. After the 14 days, the workspace and its data are deleted, only after a written warning to the owner. Paying at any point before deletion restores the same workspace as it was.
-- **Phone work at expiry.** During the 14 read-only days, Hum still accepts changes that phones made before the trial ended and had not yet synced, so no closeout is lost. Nobody can start new work.
+- **Day 30 without payment.** The workspace turns read-only for 14 days. Everyone can still read it and export what they could before (site access and the labour-cost rule still apply). After the 14 days, the workspace and its data are deleted, only after a written warning to the owner. Paying at any point before deletion restores the same workspace as it was.
+- **Phone work at expiry.** During the 14 read-only days, Hum still accepts changes that phones made before the trial ended and had not yet synced, so no closeout is lost: changes to existing work, and work orders or requests the phone created before expiry by its own clock. Anything a phone creates after expiry is refused with a clear message. Nobody can start new work (Ife, 2026-12-09, `specs/hum-cloud.md` scope item 13).
 - **Basic view across paid sites.** A Standard account with two or more paid sites sees open and overdue work by site on one screen. Roll-up reports, site groups, scheduled reports and comparisons across sites stay in Enterprise, or in a later add-on if the pilot shows people will pay for them alone.
 
 **Acceptance criteria for the hosted pilot.** Each is checked by the product lead before any site enrolls.
@@ -684,7 +685,7 @@ Decided with Ife on 2026-12-02 (map ticket on AI behaviours and approval rules).
 2. One customer's records can never be read, changed or exported by another customer, through any screen, report, export, the API, AI or agents.
 3. A hosted workspace can be backed up and restored to how it was, and the restore has been run once for real.
 4. On day 30 an unpaid workspace turns read-only; paying restores it as it was; deletion happens only after 14 days and a written warning.
-5. During the read-only days, a phone that closed a work order offline before expiry syncs it, and the closeout appears on the web.
+5. During the read-only days, a phone that closed a work order offline before expiry syncs it, and the closeout appears on the web, also when the phone created that work order offline before expiry. A work order a phone created after expiry, by its own clock, is refused with a clear message.
 6. An owner can export the whole workspace and restore it on a self-hosted Hum.
 7. A Standard account with two paid sites sees open and overdue work for both on one screen; it does not get Enterprise roll-up reports or site groups.
 
@@ -725,10 +726,11 @@ Product lead's calls, logged here:
 2. **Foundation:** sites, people, roles, asset hierarchy, QR, audit trail.
 3. **Work:** requests, work orders, field app close-out, checklists; notifications (inbox and push), comments, labour and other cost (Atlas gaps). From 2026-12-07 all new user-facing text goes in translation files; one ticket moves existing text into them before Launch 1.
 4. **PM:** calendar and meter schedules, compliance.
+4b. **Self-host packaging and Hum Cloud** (`specs/hum-cloud.md`; Ife, 2026-12-09): the production install package, with the Self-host acceptance row (a clean install from the docs in under 30 minutes, with backup, upgrade and restore), and the cloud around it for the hosted pilot. Public opening waits for Launch 1 and the pre-launch gates.
 5. **Parts and purchasing.**
 6. **Reports, custom reports, AI questions.**
 7. **Imports, export and restore, API, webhooks, automation rules, MCP, Slack and Teams.**
-8. **Approvals and self-host packaging (Launch 1); single sign-on, ERP connector and sensor feed, plus the Launch 2 additions: languages, custom fields, work order links, extra scan codes, Zapier and n8n apps, and LDAP (Launch 2).**
+8. **Approvals (Launch 1; self-host packaging moved to step 4b); single sign-on, ERP connector and sensor feed, plus the Launch 2 additions: languages, custom fields, work order links, extra scan codes, Zapier and n8n apps, and LDAP (Launch 2).**
 
 AI and design run through every step, not as a step of their own.
 
@@ -766,16 +768,16 @@ Commercial targets are deferred with distribution.
 - Desktop apps.
 - Billing customers for service work, floor-plan maps of locations, white-labelling, drawn signatures, and right-to-left interface languages. Atlas has some of these; plant maintenance teams don't need them for V1, and sign-off by name and time covers the signature (WO rule 22). (Decided 2026-12-07.)
 - Outreach, interviews, or anything posted publicly by the team. The one planned exception is Ife's own posts of Launch 1 (see "Launch 1 and Launch 2").
-- Any real employer's systems, data and vendors, entirely.
+- Any real employer's systems, data and vendors, entirely. The one exception: Hum Cloud pilot companies' own data in their own hosted copy (`specs/hum-cloud.md` Exceptions, `AGENTS.md`), never in the repo, tests or staging.
 
 ## Pre-launch gates
 
-Nothing below blocks private development. Each must be cleared before anything goes public: a public repo, an app store listing, a domain, or a launch.
+Nothing below blocks private development. Each must be cleared before anything goes public: a public repo, an app store listing, or a launch. The Hum Cloud domain (`humcmms.com`) may be public and indexed during the hosted pilot before these clear (Ife, 2026-12-09). Invite-only TestFlight external testing and Google Play closed testing for the hosted pilot are not an app store listing (Ife, 2026-12-09, `specs/hum-cloud.md`).
 
 1. **Trademark attorney's clearance and coexistence review of the name Hum.** The name screen of 2026-12-02 rated it high risk. Main conflicts: Hum Industrial (predictive-maintenance software for rail) and the live HUM trademark, registration 5147228 (vehicle diagnostics and maintenance records). Set by Ife on 2026-12-02.
 2. **Licence review** of the AGPL licence and the contributor agreement.
 3. **The owner's own pre-public checks**, tracked outside this repo.
-4. **Privacy review** of keeping people's names and actions in the audit trail for good (Foundation rule 13) against deletion and access requests under data laws in the markets Hum is sold in, before the first customer outside private testing.
+4. **Privacy review** of keeping people's names and actions in the audit trail for good (Foundation rule 13) against deletion and access requests under data laws in the markets Hum is sold in, finished before the first hosted pilot site joins (Ife, 2026-12-09). It also covers Hum Cloud's email fingerprints, workspace deletion and erasure from backups (`specs/hum-cloud.md`).
 
 ## Open Questions
 
