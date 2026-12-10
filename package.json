@@ -22,7 +22,7 @@
     "passwords:update": "node scripts/leaked-passwords.mjs",
     "test:proofs": "node scripts/run-proofs.mjs",
     "gate": "node scripts/gate.mjs",
-    "test:scripts": "node --test scripts/hum-lock.test.mjs scripts/postgres.test.mjs scripts/gate.test.mjs scripts/i18n-text.test.mjs scripts/css-vars.test.mjs",
+    "test:scripts": "node --test scripts/hum-lock.test.mjs scripts/main-gate.test.mjs scripts/merge.test.mjs scripts/postgres.test.mjs scripts/gate.test.mjs scripts/i18n-text.test.mjs scripts/css-vars.test.mjs",
     "test": "pnpm test:apps && pnpm test:scripts && pnpm test:proofs"
   },
   "devDependencies": {

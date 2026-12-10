@@ -9,10 +9,9 @@ import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
   gateKind,
-  isPremiseNote,
   markdownTests,
-  PREMISE_FIX,
   parseVerdict,
+  ROUND_CAP,
   startProblem,
 } from "./gate-rules.mjs";
 
@@ -138,18 +137,6 @@ describe("reading verdicts", () => {
       assert.equal(parseVerdict(body), null, body);
     }
   });
-
-  test("a premise note names the premise, its direct test and the next seat", () => {
-    assert.ok(
-      isPremiseNote(
-        "Premise: the viewer's UI state shows the file rendered\nTest: ...\nSeat: claude claude-opus-5-5 xhigh",
-      ),
-    );
-    assert.ok(
-      !isPremiseNote("**made_offline case matrix and interrogate pass**"),
-    );
-    assert.ok(!isPremiseNote("Premise: x\nSeat: y"));
-  });
 });
 
 describe("when a gate may start", () => {
@@ -160,68 +147,77 @@ describe("when a gate may start", () => {
     assert.match(problem, /No independent PASS or PASS\+NOTES names b953b0e/);
   });
 
-  test("#397 after its second FAIL, at 36fbc33 (the superseded gate): refused until a premise note", () => {
+  test("#397 after its second FAIL, at 36fbc33 (the superseded gate): refused, a third round isn't allowed", () => {
     const pr = prAt(397, "2026-12-07T15:05:00Z");
     assert.ok(pr.head.startsWith("36fbc33"));
     assert.equal(
       startProblem({ kind: "full", head: pr.head, pr }),
-      PREMISE_FIX,
+      ROUND_CAP,
     );
+    assert.match(ROUND_CAP, /third verifier round isn't allowed/);
+    assert.match(ROUND_CAP, /product lead/);
   });
 
-  test("#430 after its third FAIL, with no premise written: refused", () => {
+  test("#430 after its third FAIL: refused for docs and full gates alike", () => {
     const pr = prAt(430, "2026-12-07T16:22:00Z");
     assert.equal(
       startProblem({ kind: "full", head: pr.head, pr }),
-      PREMISE_FIX,
+      ROUND_CAP,
     );
     assert.equal(
       startProblem({ kind: "docs", head: pr.head, pr }),
-      PREMISE_FIX,
+      ROUND_CAP,
     );
   });
 
-  test("a premise note after the latest FAIL lets the round go on, until the next FAIL", () => {
+  test("a premise note no longer reopens a capped PR", () => {
     const pr = prAt(430, "2026-12-07T16:22:00Z");
     const note = {
       createdAt: "2026-12-07T16:23:00Z",
       body: "Premise: the client can tell from viewer state that vN's file was seen\nTest: aborted the content request; Approve stayed\nSeat: claude claude-opus-5-5 xhigh",
     };
     const noted = { ...pr, comments: [...pr.comments, note] };
-    assert.match(
-      startProblem({ kind: "full", head: pr.head, pr: noted }),
-      /No independent PASS/,
-    );
-    const failed = {
-      ...noted,
-      comments: [
-        ...noted.comments,
-        {
-          createdAt: "2026-12-07T16:30:00Z",
-          body: `FAIL · ${pr.head.slice(0, 7)}`,
-        },
-      ],
-    };
     assert.equal(
-      startProblem({ kind: "full", head: pr.head, pr: failed }),
-      PREMISE_FIX,
+      startProblem({ kind: "full", head: pr.head, pr: noted }),
+      ROUND_CAP,
     );
   });
 
-  test("#431 at d93c6db after its PASS starts; #434 at bc6bd68 needs its premise note first (two FAILs)", () => {
+  test("#434 passed only in its third round: under the cap it goes to the product lead instead; #431 at d93c6db starts", () => {
     const p434 = prAt(434, "2026-12-07T16:41:00Z");
     assert.ok(p434.head.startsWith("bc6bd68"));
-    // #434 had two FAILs; its fixes didn't share a premise, so the lead
-    // would have posted the note. Without one it is refused like any other.
     assert.equal(
       startProblem({ kind: "full", head: p434.head, pr: p434 }),
-      PREMISE_FIX,
+      ROUND_CAP,
     );
     const p431 = prAt(431, "2026-12-07T16:30:00Z");
     assert.ok(p431.head.startsWith("d93c6db"));
     assert.equal(
       startProblem({ kind: "full", head: p431.head, pr: p431 }),
       null,
+    );
+  });
+
+  test("one FAIL then a PASS at the fixed head starts; a FAIL posted twice for one head counts as one round", () => {
+    const fixed = "b".repeat(40);
+    const comments = [
+      { createdAt: "2026-12-09T10:00:00Z", body: "FAIL · aaaaaaa · gpt-6.2-sol medium" },
+      { createdAt: "2026-12-09T10:01:00Z", body: "FAIL · aaaaaaa · gpt-6.2-sol medium (reposted)" },
+      { createdAt: "2026-12-09T11:00:00Z", body: `PASS · ${fixed.slice(0, 7)} · gpt-6.2-sol medium` },
+    ];
+    const pr = { head: fixed, comments };
+    assert.equal(startProblem({ kind: "full", head: fixed, pr }), null);
+    const second = {
+      head: fixed,
+      comments: [
+        ...comments.slice(0, 1),
+        { createdAt: "2026-12-09T10:30:00Z", body: "FAIL · ccccccc · gpt-6.2-sol medium" },
+        comments[2],
+      ],
+    };
+    assert.equal(
+      startProblem({ kind: "full", head: fixed, pr: second }),
+      ROUND_CAP,
     );
   });
 
