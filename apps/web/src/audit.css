@@ -1047,6 +1047,25 @@ dl.audit-export-summary > div {
   color: var(--text-muted);
   font-size: 12px;
 }
+/* A decided request on its own Activity (#410, #827): one quiet line. */
+.audit-change-entry {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-secondary);
+}
+.audit-change-icon {
+  display: inline-flex;
+  flex-shrink: 0;
+}
+.audit-change-line {
+  margin: 0;
+  min-width: 0;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
 .audit-activity-meta {
   display: flex;
   flex-wrap: wrap;

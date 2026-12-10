@@ -49,7 +49,7 @@ import {
   wayInNames,
 } from "../request-ways-in-model.ts";
 import { Icon } from "../shell/Icon.tsx";
-import { ActivityEntry } from "./AuditEntry.tsx";
+import { ActivityEntry, ChangeEntry } from "./AuditEntry.tsx";
 
 /** What a record's Activity needs from the shell; absent, rails keep their own lists. */
 export interface AuditContextValue {
@@ -555,6 +555,15 @@ export function RecordActivity({
             );
           const entry = line.entry;
           const name = names.get(line);
+          if (activity.table === "request" && entry.request)
+            return (
+              <ChangeEntry
+                key={entry.id}
+                entry={entry}
+                state={entry.request.state}
+                timeZone={activity.timeZone}
+              />
+            );
           return (
             <ActivityEntry
               key={entry.id}

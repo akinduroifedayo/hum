@@ -2245,28 +2245,45 @@ function actorName(row: Row): string {
 }
 
 /**
- * A request's decision on its asset's Activity (#764): the title names the
- * work order, since `this work order` means nothing there; a rejection's
- * reason shows in quotes; `request` is what the title links to.
+ * A request's decision away from the work order, whose `this work order`
+ * means nothing there. On its asset's Activity (#764) the title names the
+ * work order, a rejection's reason shows in quotes, and `request` is what
+ * the title links to. On the request's own Activity (#827, #706 Decided
+ * requests) it is #410's change entry, `Priya Nair merged it into WO-1042`;
+ * the reason has its own card there.
  */
-function assetDecision(view: AuditEntryView, row: Row): AuditEntryView {
+function requestDecision(
+  view: AuditEntryView,
+  row: Row,
+  on: "asset" | "request",
+): AuditEntryView {
   const after = row.after_value;
   const state = after.state;
   const sentAt = after.created_at;
   if (state !== "approved" && state !== "merged" && state !== "rejected")
     return view;
   const code = row.code ?? "";
-  return {
-    ...view,
-    action:
-      state === "approved"
+  const name = view.actorName;
+  const action =
+    on === "request"
+      ? state === "approved"
+        ? t("server.audit.actionOf.requestApprovedIt", { name, code })
+        : state === "merged"
+          ? t("server.audit.actionOf.requestMergedIt", { name, code })
+          : t("server.audit.actionOf.requestRejectedIt", { name })
+      : state === "approved"
         ? t("server.audit.actionOf.requestApprovedInto", { code })
         : state === "merged"
           ? t("server.audit.actionOf.requestMergedInto", { code })
-          : t("server.audit.actionOf.14"),
+          : t("server.audit.actionOf.14");
+  return {
+    ...view,
+    action,
     fields: [],
     reason:
-      state === "rejected" && typeof after.reject_reason === "string"
+      on === "asset" &&
+      state === "rejected" &&
+      typeof after.reject_reason === "string"
         ? after.reject_reason
         : null,
     request: {
@@ -2287,8 +2304,8 @@ function toView(
   forDisplay = false,
   on?: AuditFilter["table"],
 ): AuditEntryView {
-  if (on === "asset" && row.table_name === "request")
-    return assetDecision(toView(row, viewer, names, forDisplay), row);
+  if ((on === "asset" || on === "request") && row.table_name === "request")
+    return requestDecision(toView(row, viewer, names, forDisplay), row, on);
   const received = row.created_at;
   const made = row.made_at;
   const clockAhead = made !== null && made.getTime() > received.getTime();
