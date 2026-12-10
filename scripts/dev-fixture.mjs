@@ -254,3 +254,13 @@ try {
 } finally {
   await pool.end();
 }
+
+// HUM_FIXTURE=batch or empty-audit: the Batch 10b device check seeds
+// (scripts/dev-fixture-batch.mjs) straight after the base fixture.
+const extra = process.env.HUM_FIXTURE;
+if (extra) {
+  const step = { batch: "seed", "empty-audit": "empty-audit" }[extra];
+  if (!step) throw new Error(`HUM_FIXTURE=${extra}: use batch or empty-audit`);
+  const { runStep } = await import("./dev-fixture-batch.mjs");
+  await runStep(step);
+}

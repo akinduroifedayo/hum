@@ -27,3 +27,4 @@ Start each journey on the named site and check the role before acting. On a phon
 | [Audit trail](audit-trail.md) | Trace an edit from record Activity to the ledger and CSV |
 | [AI settings](ai-settings.md) | Inspect site controls and the persisted provider mode |
 | [Work orders](work-orders.md) | Create work on the motor and advance its status |
+| [Batch seeds](batch-seeds.md) | Extra records for device check batches: a checklist that arrives late, an empty Audit trail, a locked person, all four asset states, long names, locked and draft weeks |
