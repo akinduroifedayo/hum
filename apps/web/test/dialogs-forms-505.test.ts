@@ -133,9 +133,17 @@ describe("confirmations follow Dialogs (web) (#654)", () => {
     assert.ok(rule, "primitives.css has no .hum-btn.is-destructive rule");
     assert.match(rule[0], /--btn-bg: var\(--hum-crimson-600\)/);
     assert.match(rule[0], /--btn-fg: var\(--hum-white\)/);
+    // Hover is #C4251A (DESIGN.md › Hum accents), through @hum/tokens.
     assert.match(
       primitives,
-      /is-destructive:hover[^{]*\{\s*--btn-bg: #c4251a/i,
+      /is-destructive:hover[^{]*\{\s*--btn-bg: var\(--hum-crimson-650\)/,
+    );
+    assert.match(
+      readFileSync(
+        new URL("../../../packages/tokens/tokens.css", import.meta.url),
+        "utf8",
+      ),
+      /--hum-crimson-650: #C4251A;/i,
     );
     assert.match(
       primitives,
