@@ -18,7 +18,13 @@ import type { AuditAccess } from "../audit/ui";
 import { useBack } from "../shell/back-handler.ts";
 import { useBottomInset } from "../shell/frame";
 import { Icon } from "../shell/icons";
-import { barShowsTitle, largeTextScale, touchTarget } from "../shell/layout.ts";
+import {
+  barShowsTitle,
+  fabFade,
+  fabListBottom,
+  largeTextScale,
+  touchTarget,
+} from "../shell/layout.ts";
 import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
 import type { Connection } from "../shell/sync.ts";
 import { HumText, Press, useShell } from "../shell/ui";
@@ -421,7 +427,9 @@ function ListFrame({
               {
                 paddingBottom:
                   clearance ??
-                  bottomInset + spacing["3xl"] + (showNew ? fabHeight : 0),
+                  (showNew
+                    ? fabListBottom(bottomInset, fabHeight)
+                    : bottomInset + spacing["3xl"]),
               },
             ]}
           >
@@ -816,7 +824,7 @@ const styles = StyleSheet.create({
     right: 0,
     bottom: 0,
     left: 0,
-    height: spacing["3xl"] * 4,
+    height: fabFade,
   },
   fabSlot: { position: "absolute", right: spacing.lg },
 });

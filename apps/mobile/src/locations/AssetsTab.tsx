@@ -806,7 +806,7 @@ export function AssetsTab({
                     />
                   )}
                   {maySeeActivity ? (
-                    <Tabs
+                    <AssetPageTabs
                       tabs={[
                         { value: "details", label: lifecycleCopy.details },
                         {
@@ -1699,6 +1699,23 @@ function Skeleton() {
           </View>
         ))}
       </RowGroup>
+    </View>
+  );
+}
+
+/**
+ * The asset page's `Details / Activity · N` control: inside the 16pt page
+ * margins on iOS like the rest of the page; Android's tabs run edge to edge.
+ */
+function AssetPageTabs<T extends string>(props: {
+  tabs: readonly { value: T; label: string }[];
+  value: T;
+  onChange: (value: T) => void;
+}) {
+  const { platform } = useShell();
+  return (
+    <View style={platform === "ios" ? styles.inset : null}>
+      <Tabs {...props} />
     </View>
   );
 }

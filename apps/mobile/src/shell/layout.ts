@@ -26,6 +26,16 @@ export const touchTarget: Readonly<
 
 export const fabSize = 56;
 
+/** The Android fade drawn behind a list's floating action button. */
+export const fabFade = spacing["3xl"] * 4;
+
+/**
+ * An Android list's bottom padding under its FAB: the last row scrolls to
+ * 16dp above the button and never stops inside the fade behind it (#505).
+ */
+export const fabListBottom = (bottomInset: number, fabHeight: number) =>
+  Math.max(bottomInset + spacing.lg + fabHeight + spacing.lg, fabFade);
+
 export const largeTextScale = 1.5;
 
 /**
