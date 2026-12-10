@@ -99,13 +99,17 @@ function BandRow({
   const { colors, fontScale } = useShell();
   const large = fontScale >= largeTextScale;
   // Where the label's words start (past the icon), and whether the value
-  // wrapped for this row width and these words. Measured, so the value
-  // lines up with the label whatever the text size.
+  // wrapped for these words, this text size and this row width. Measured,
+  // so the value lines up with the label whatever the text size.
   const [indent, setIndent] = useState(0);
   const [labelEnd, setLabelEnd] = useState(0);
   const [measured, setMeasured] = useState<{ key: string; x: number }>();
   const [rowWidth, setRowWidth] = useState(0);
-  const key = `${label}|${value.words}|${qualifier ?? ""}`;
+  const key = `${label}|${value.words}|${qualifier ?? ""}|${fontScale}|${rowWidth}`;
+  // Any change to the key remounts the value, so it lays out beside the
+  // label again and reports a fresh onLayout even when its box is the same
+  // (#806 verdict). Until then it stays hidden, never flashing at the right.
+  const ready = large || measured?.key === key;
   // Beside the label, the value starts past the label's end; a value that
   // starts before it has wrapped onto its own line.
   const below =
@@ -113,12 +117,8 @@ function BandRow({
   const align = below ? undefined : styles.end;
   return (
     <View
-      onLayout={(e) => {
-        // A new row width (rotation, split view) measures afresh.
-        const width = e.nativeEvent.layout.width;
-        if (rowWidth && width !== rowWidth) setMeasured(undefined);
-        setRowWidth(width);
-      }}
+      // A new row width (rotation, split view) is a new key: measured afresh.
+      onLayout={(e) => setRowWidth(e.nativeEvent.layout.width)}
       style={[
         styles.bandRow,
         !first && {
@@ -144,11 +144,13 @@ function BandRow({
         </HumText>
       </View>
       <View
-        style={
+        key={key}
+        style={[
           below
             ? [styles.bandValueBelow, { paddingLeft: indent }]
-            : styles.bandValue
-        }
+            : styles.bandValue,
+          !ready && styles.unmeasured,
+        ]}
         onLayout={(e) => {
           if (!below) setMeasured({ key, x: e.nativeEvent.layout.x });
         }}
@@ -573,6 +575,7 @@ export function WeekOptionsSheet({
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   end: { textAlign: "right" },
+  unmeasured: { opacity: 0 },
   pill: {
     alignSelf: "flex-start",
     flexDirection: "row",

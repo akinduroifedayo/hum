@@ -35,6 +35,8 @@ const LONG_BREAK_IN =
   "done outside the baseline, across Crew A, Crew B and the night shift";
 const LONG = "Baseline 2 · Locked Wed 9 Dec 22:32 by Priya Nair";
 const SHORT = "Baseline 2";
+/** Beside its label at 100% on an iPhone 17, under it at 135%. */
+const MID = "Baseline 2 · Locked Wed 9 Dec";
 
 function draw(
   width: number,
@@ -53,7 +55,43 @@ function draw(
   return drawn.at(-1) as Drawn;
 }
 
+/** One band kept on screen while the text size or its words change. */
+function kept(width: number, fontScale: number) {
+  const world = { platform: "ios" as const, fontScale, width, sync: SYNCED };
+  const m = mount(world, "work-orders/WeekParts.tsx", "WeekBandGroup", {
+    weekCopy: COPY,
+    t: (key: string) => key,
+  });
+  return (baseline: string, scale = world.fontScale): Drawn[] => {
+    world.fontScale = scale;
+    return m.show(() => ({
+      band: band(baseline),
+      onOpenChanges: () => {},
+    }));
+  };
+}
+
 const said = (p: Drawn["parts"][number]) => [p.props.children].flat().join("");
+const alignOf = (p: Drawn["parts"][number]) =>
+  flat(...([p.props.style].flat() as Style[])).textAlign ?? "auto";
+/** Whether `words` show in `d`: false while their box is see-through. */
+const shown = (d: Drawn, words: string) => {
+  const node = textOf(d, words).node;
+  const box = d.parts.find((p) => p.kids.includes(node));
+  return (flat(...([box?.props.style].flat() as Style[])).opacity ?? 1) > 0;
+};
+/** Where `words` sit against the Baseline label in `d`. */
+const placed = (d: Drawn, words: string) => {
+  const l = frame(textOf(d, COPY.baseline).node);
+  const part = textOf(d, words);
+  const v = frame(part.node);
+  return {
+    below: v.y >= l.y + l.height - 0.5,
+    atLabel: Math.abs(v.x - l.x) < 0.5,
+    align: alignOf(part),
+  };
+};
+
 const textOf = (d: Drawn, words: string) => {
   const found = d.parts.filter(
     (p) => p.type === "HumText" && said(p) === words,
@@ -145,6 +183,66 @@ describe("the locked band's labels on phones (#800)", () => {
       const value = frame(textOf(d, SHORT).node);
       assert.ok(value.y < label.y + label.height, `${width}pt: same line`);
       assert.ok(value.x > label.x + label.width, `${width}pt: right of label`);
+    }
+  });
+
+  // #806 verdict: a row on screen measures afresh when the text size changes,
+  // both ways, and lands where a fresh draw at that size does.
+  it("measures again when the text size changes on screen", () => {
+    const show = kept(370, 1.35);
+    assert.equal(placed(show(MID).at(-1) as Drawn, MID).below, true);
+    const back = show(MID, 1).at(-1) as Drawn;
+    assert.deepEqual(
+      placed(back, MID),
+      placed(draw(370, 1, MID), MID),
+      "back at 100%",
+    );
+    assert.equal(placed(back, MID).below, false, "beside again at 100%");
+    const up = show(MID, 1.35).at(-1) as Drawn;
+    assert.deepEqual(placed(up, MID), {
+      below: true,
+      atLabel: true,
+      align: "auto",
+    });
+  });
+
+  // #806 verdict: new words in a wrapped value whose box doesn't change
+  // (22:32 to 22:33) still read left-aligned at the label's edge.
+  it("keeps a wrapped value left-aligned when its words change", () => {
+    for (const [scale, from, to] of [
+      [1, LONG, LONG.replace("22:32", "22:33")],
+      [1.35, MID, MID.replace("Baseline 2", "Baseline 3")],
+    ] as const) {
+      const show = kept(370, scale);
+      show(from);
+      const d = show(to).at(-1) as Drawn;
+      assert.deepEqual(
+        placed(d, to),
+        { below: true, atLabel: true, align: "auto" },
+        `"${to}" ×${scale}`,
+      );
+    }
+  });
+
+  // #806 verdict: a wrapped value never shows at the right edge, not even
+  // in the frame before it's measured.
+  it("never shows a wrapped value at the right edge, even before measuring", () => {
+    for (const width of WIDTHS) {
+      const show = kept(width, 1);
+      const frames = [...show(LONG), ...show(LONG.replace("22:32", "22:33"))];
+      frames.forEach((d, i) => {
+        const words = said(
+          d.parts.find(
+            (p) => p.type === "HumText" && said(p).startsWith("Baseline 2 ·"),
+          ) as Drawn["parts"][number],
+        );
+        if (!shown(d, words)) return;
+        assert.notEqual(
+          placed(d, words).align,
+          "right",
+          `${width}pt frame ${i}: right-aligned while shown`,
+        );
+      });
     }
   });
 
