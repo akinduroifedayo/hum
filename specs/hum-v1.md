@@ -18,8 +18,9 @@
 | 8 | V1 also includes multiple sites, purchasing, single sign-on and approvals, and ERP and sensor connections. | His pick |
 | 9 | AI works out of the box on our cloud, inside the subscription; bring-your-own key or agent is an option everywhere, and the way AI runs on self-host. An exception to his bring-your-own rule, for this product only. We build no models. | His pick |
 | 10 | Dec 6: V1 ships in two launches. Launch 1 is nearly all of V1; Launch 2 adds single sign-on, custom roles, company-wide policies, ERP and sensors. See "Launch 1 and Launch 2". | His picks on the product lead's split |
-| 11 | Dec 6: the cloud is free at launch. Pricing comes once people use it, and will be cheaper than every competitor. | His words |
-| 12 | Dec 7: at least everything Atlas CMMS does, then better. Notifications, comments, labour and other cost, and automation rules join Launch 1. Interface languages, custom fields beyond asset types, work order links, extra scan codes, Zapier and n8n apps, and LDAP sign-in join Launch 2. Billing customers, floor plans, white-labelling and drawn signatures stay out. | His yes ("Yes let's map out the spec") to the product lead's Atlas comparison |
+| 11 | Dec 6: the cloud is free at launch. Pricing comes once people use it, and will be cheaper than every competitor. Replaced by 13. | His words |
+| 12 | Dec 7: at least everything Atlas CMMS does, then better. Notifications, comments, labour and other cost, and automation rules join Launch 1. Interface languages, custom fields beyond asset types, work order links, extra scan codes, Zapier and n8n apps, and LDAP sign-in join Launch 2. Billing customers, floor plans, white-labelling and drawn signatures stay out. Billing for our own hosted cloud is in, by 13. | His yes ("Yes let's map out the spec") to the product lead's Atlas comparison |
+| 13 | Dec 9: the hosted cloud launches with a 30-day free trial, then Standard at $59 per site per month for up to 10 working users, as a pilot price. Free means self-hosting; there is no permanent free cloud plan. A basic view across paid sites is in Standard. Day-30 rules, the 11th user and the price goal are in "Free and paid". | His approval in Hum Marketing ("Ok let's go with that", then "Yes" to the product lead's five terms) |
 
 ## Problem Statement
 
@@ -37,7 +38,7 @@ A complete CMMS, open source and free to self-host, with a paid cloud version. I
 
 1. **Craft across every role.** Each screen for technician, planner, manager, requester and admin is designed, not just functional. Measured side by side against MaintainX, UpKeep, Limble and Atlas, screen by screen.
 2. **It never loses a record.** Works with no signal, shows sync state plainly, and resolves conflicts without silent overwrites.
-3. **Nothing is locked away.** Every feature is open source and free to self-host. On our cloud, the Standard plan includes meter-based PM, parts, purchasing, offline, API and agent access; only four large-company items sit in the Enterprise plan (see "Free and paid").
+3. **Nothing is locked away.** Every feature is open source and free to self-host. On our cloud, the Standard plan includes meter-based PM, parts, purchasing, offline, API and agent access; only four large-company items sit in the Enterprise plan, and a basic view across paid sites is in Standard (see "Free and paid").
 4. **AI built into the workflows**, with a visible source and a human sign-off for anything that changes a schedule, a stock level or an order. The one exception is an outside agent that an admin has granted direct writes.
 5. **You own it.** Self-host it, export everything, restore it elsewhere.
 
@@ -174,7 +175,7 @@ V1 is everything below, delivered in two launches (see "Launch 1 and Launch 2" r
 | Automation rules | Atlas gap. Behaves as set out in "Automation rules". An admin builds a rule from an event, conditions and actions and sees how often it would have matched in the last 30 days (or since the event list began, if shorter) before switching it on. Every action a rule takes shows the rule and its author in the audit trail. No rule can change stock, place or approve an order, move a status, or overwrite a value a person set. A rule that runs more than 100 times in an hour pauses itself and tells its author. |
 | Ready for translation | Atlas gap. Every piece of user-facing text on web and phone, and in notifications, emails, labels and PDFs, comes from translation files. A check in the gate fails when new screen text bypasses them; text the server builds (emails, PDFs, labels) is checked by a test that renders each one with a test language and finds no untranslated words. The languages themselves come in Launch 2. |
 | Reports | Backlog, PM compliance, downtime, MTTR, MTBF, cost (split into labour, parts, services and other) and parts dashboards. A saved custom report. CSV and PDF export. Definitions of each metric shown on the screen. |
-| Sites and access | Several sites in one account with separate assets, stock and teams and cross-site reporting. Roles and permissions, single sign-on, audit trail of every change. All of it is built in V1 and free on self-host; on the cloud, single sign-on, custom roles, site groups and cross-site roll-up reports are in the Enterprise plan. |
+| Sites and access | Several sites in one account with separate assets, stock and teams and cross-site reporting. Roles and permissions, single sign-on, audit trail of every change. All of it is built in V1 and free on self-host; on the cloud, single sign-on, custom roles, site groups and cross-site roll-up reports are in the Enterprise plan; the basic view across paid sites is in Standard. |
 | Import and export | Behaves as set out in "Import, export and restore rules". CSV plus MaintainX and UpKeep imports with preview, error report and undo. Counts reconcile to the source file, record by record: imported plus skipped plus errored equals the records in the file. Full export restores into a clean install where every record matches the original by identity, field values and links (each work order, part movement and history entry still belongs to the same asset), not only by counts. |
 | Integrations | Documented API, webhooks and MCP server, free on self-host and in the Standard cloud plan. Slack and Teams alerts. One ERP connector (ERPNext) and one sensor or meter feed working end to end, with the framework for more. SAP is not part of V1 acceptance. |
 | AI | On by default on cloud; own key, own agent or off on any install. Voice to structured close-out, plain-language questions with linked sources, triage suggestions, manual-cited PM drafts. Behaves as set out in "AI rules": every AI change is a proposal a person confirms; the only exception is an outside agent an admin has granted direct writes. Every feature works fully with AI off. |
@@ -346,7 +347,7 @@ Decided with Ife on 2026-12-02 (map ticket on assets, roles, permissions and mul
 
 10. **One organisation, many sites.** Each site has its own assets, storerooms, crews, shifts, time zone and currency. Vendors, the part catalogue, asset types, work types and roles can be shared across sites or kept local. One login covers every site a person belongs to.
 11. **Roles are given per site.** A person can be a Planner at one site and a Viewer at another. Company-level roles see every site and get roll-up reports.
-12. **Site groups** are optional named sets of sites, used for reports and for giving a person several sites at once. There is no deeper hierarchy in V1. On the cloud, site groups and company-level roll-up reports are in the Enterprise plan.
+12. **Site groups** are optional named sets of sites, used for reports and for giving a person several sites at once. There is no deeper hierarchy in V1. On the cloud, site groups and company-level roll-up reports are in the Enterprise plan. A Standard account with more than one paid site gets the basic view across them (see "Free and paid").
 
 ## Foundation rules
 
@@ -664,20 +665,41 @@ Decided with Ife on 2026-12-02 (map ticket on AI behaviours and approval rules).
 
 ## Free and paid
 
-**At launch the cloud is free** (Ife, 2026-12-06). The plans and price shape below apply once charging starts. Prices will undercut every competitor.
+**The hosted cloud launches with a free trial that leads to a paid plan** (Ife, 2026-12-09, decision 13). This replaces "at launch the cloud is free" (2026-12-06). There is no permanent free cloud plan: free means self-hosting.
 
-Decided with Ife on 2026-12-02 (map ticket on the free and paid split). This replaces the earlier idea of an open core with separately licensed enterprise files.
+**Price goal.** Hum is priced below the cheapest plan that does the crew's full job: the whole request-to-close workflow, offline and on the phone, with preventive maintenance and parts. It does not promise to undercut every competitor's cheapest plan. A work-order-only free plan or a flat $39 workspace can cost less.
+
+**Hosted trial and pilot price** (Ife, 2026-12-09). These hold for the hosted pilot of 8–10 sites; public pricing is set from its results.
+
+- **Trial.** 30 days, no card. The price shows before sign-up. The 30 days start when the workspace is ready, not at sign-up.
+- **Standard pilot price.** $59 per site per month for up to 10 working users (rule 7 says who counts). One band; the band sizes in rule 7 are set after the pilot.
+- **An 11th working user.** During the pilot, the site talks to us and we agree terms case by case. No automatic block, no automatic charge.
+- **Day 30 without payment.** The workspace turns read-only for 14 days. Everyone can still read it and export everything. After the 14 days, the workspace and its data are deleted, only after a written warning to the owner. Paying at any point before deletion restores the same workspace as it was.
+- **Phone work at expiry.** During the 14 read-only days, Hum still accepts changes that phones made before the trial ended and had not yet synced, so no closeout is lost. Nobody can start new work.
+- **Basic view across paid sites.** A Standard account with two or more paid sites sees open and overdue work by site on one screen. Roll-up reports, site groups, scheduled reports and comparisons across sites stay in Enterprise, or in a later add-on if the pilot shows people will pay for them alone.
+
+**Acceptance criteria for the hosted pilot.** Each is checked by the product lead before any site enrolls.
+
+1. A new owner can sign up, see the $59 price first, and get a ready workspace without help from us; the trial clock starts only then.
+2. One customer's records can never be read, changed or exported by another customer, through any screen, report, export, the API, AI or agents.
+3. A hosted workspace can be backed up and restored to how it was, and the restore has been run once for real.
+4. On day 30 an unpaid workspace turns read-only; paying restores it as it was; deletion happens only after 14 days and a written warning.
+5. During the read-only days, a phone that closed a work order offline before expiry syncs it, and the closeout appears on the web.
+6. An owner can export the whole workspace and restore it on a self-hosted Hum.
+7. A Standard account with two paid sites sees open and overdue work for both on one screen; it does not get Enterprise roll-up reports or site groups.
+
+**Plans.** The free and paid split was decided with Ife on 2026-12-02 (map ticket on the free and paid split). It replaces the earlier idea of an open core with separately licensed enterprise files.
 
 1. **Every feature is free to self-host.** All code is open source. Nothing is held back from a self-hosted install, at any number of users or sites.
 2. **One licence: AGPL for all code.** There are no separately licensed enterprise files.
 3. **Contributor agreement.** Outside contributors sign an agreement that lets the company relicense their contribution, so a later licence change or paid edition stays possible.
 4. **We charge for the hosted cloud.** Two plans only: Standard and Enterprise.
 5. **Standard** is the whole product apart from the four Enterprise items.
-6. **Enterprise** adds, on the cloud: single sign-on and user provisioning; SAP and other big-ERP connectors, which are built after V1 and join the plan as they ship; company-wide control (roll-up reports across sites, site groups, multi-step approval chains, policies pushed to every site); and custom roles. A Standard site still has its own reports, simple approval rules, the nine built-in roles, ERPNext, the sensor feed, the API, webhooks and agent access. Three of these items are defined here (review fix):
+6. **Enterprise** adds, on the cloud: single sign-on and user provisioning; SAP and other big-ERP connectors, which are built after V1 and join the plan as they ship; company-wide control (roll-up reports across sites, site groups, multi-step approval chains, policies pushed to every site); and custom roles. A Standard account still gets the basic view across its paid sites (above). A Standard site still has its own reports, simple approval rules, the nine built-in roles, ERPNext, the sensor feed, the API, webhooks and agent access. Three of these items are defined here (review fix):
    - **User provisioning:** people and their site roles are created, changed and removed automatically from the company's identity system (the SCIM standard). Removing a person there ends their Hum access.
    - **Multi-step approval chains:** an approval rule with two or more approvers in order, each with their own limit. Standard has single-step approval rules.
    - **Policies pushed to every site:** settings a company-level admin sets once and locks so a site cannot change them: required close-out fields, hold reasons, approval rules, the priority table, AI settings and how long recordings are kept.
-7. **Cloud price is per site, in bands by headcount.** The band counts people who do the work at that site: technicians, team leads, planners and storekeepers. Requesters, viewers, guests, supervisors, managers and admins never count. A person on a custom role counts if the role it was copied from counts, or if the role may log time, schedule work or issue parts. A person with a counted role and an uncounted one counts once; a person with a counted role at two sites counts at each. (Review fix.) It is not a per-seat price. Band sizes and amounts are not set yet.
+7. **Cloud price is per site, in bands by headcount.** The band counts people who do the work at that site: technicians, team leads, planners and storekeepers. Requesters, viewers, guests, supervisors, managers and admins never count. A person on a custom role counts if the role it was copied from counts, or if the role may log time, schedule work or issue parts. A person with a counted role and an uncounted one counts once; a person with a counted role at two sites counts at each. (Review fix.) It is not a per-seat price. The pilot price is one band, $59 for up to 10 (above). Band sizes and amounts beyond the pilot are not set yet.
 8. **Cloud AI** is included in both plans with a generous fair-use allowance. Beyond it, AI keeps working on the customer's own key or a top-up.
 9. **Paid support for self-hosters comes later.** At launch they get documentation and community help.
 
