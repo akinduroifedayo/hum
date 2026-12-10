@@ -12,6 +12,7 @@ import {
   partCountOf,
 } from "@hum/session";
 import { words } from "./documents-copy.ts";
+import { reconnectWatch } from "./shell/reconnect.ts";
 
 /**
  * Technical documents on the web (#172): the pure parts of picking,
@@ -225,6 +226,46 @@ export function nextListState<T>(
         last: state.kind === "ready" ? state.value : null,
       };
   }
+}
+
+/**
+ * A section's documents reads (#776), where the latest one wins. Reads can
+ * overlap (StrictMode mounts twice, Try again while busy), so an older read's
+ * answer is dropped and never reads again. A read that fails after the
+ * connection came back while it was pending failed only because it started
+ * offline; SectionLoadFailed mounts after that failure already online and
+ * can't see the reconnect, so it reads again, once per reconnect.
+ */
+export function latestRead(initialOnline: boolean) {
+  const back = reconnectWatch(!initialOnline);
+  let online = initialOnline;
+  let reconnected = false;
+  let latest = 0;
+  return {
+    online(next: boolean) {
+      if (back(!next)) reconnected = true;
+      online = next;
+    },
+    /** A newer answer (Use, Approve) is shown: drop the read under way. */
+    supersede() {
+      latest += 1;
+    },
+    async refresh<T>(
+      load: () => Promise<{ ok: true; value: T } | { ok: false }>,
+      dispatch: (event: ListEvent<T>) => void,
+    ) {
+      for (;;) {
+        latest += 1;
+        const id = latest;
+        reconnected = false;
+        dispatch({ kind: "refresh" });
+        const result = await load();
+        if (id !== latest) return;
+        if (result.ok) return dispatch({ kind: "loaded", value: result.value });
+        if (!(reconnected && online)) return dispatch({ kind: "failed" });
+      }
+    },
+  };
 }
 
 /** The list a state shows, if any: the last one stays through a failed refresh. */
