@@ -3,6 +3,7 @@ packages:
   - "packages/*"
   - "proofs/offline-sync"
   - "proofs/pm-scheduling"
+# React Native libraries import react in their type definitions without declaring it.
 publicHoistPattern:
   - "@types/react"
 patchedDependencies:
