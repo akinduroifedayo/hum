@@ -33,8 +33,18 @@ export const largeTextScale = 1.5;
  * it the title splits words. Body, ordinary meta and controls keep scaling.
  */
 export const recordTextMaxScale = 2;
+/**
+ * A root screen's large title (Today, Assets, People, AI settings) stops
+ * growing at 1.5×, under the record title's 2× (Ink on #783, #676).
+ */
+export const rootTitleMaxScale = 1.5;
 /** A word in a record title shrinks to this before it may wrap mid-word. */
 export const titleWordMinScale = 0.7;
+/** The size a title word is measured at: its cap shrunk that far, never below 1×. */
+export const titleWordFloor = (
+  fontScale: number,
+  maxScale: number = recordTextMaxScale,
+) => Math.max(1, Math.min(fontScale, maxScale) * titleWordMinScale);
 /** The pinned bar's one action at large text sizes: 56pt, one line to 1.6×. */
 export const pinnedAction = { height: 56, maxScale: 1.6 };
 

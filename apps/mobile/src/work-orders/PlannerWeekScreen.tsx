@@ -41,6 +41,7 @@ import {
   DialogFailure,
   ProposalRow,
   WeekBandGroup,
+  type WeekOptionsMenuProps,
   WeekOptionsSheet,
 } from "./WeekParts";
 import type { PhoneWorkOrders } from "./WorkOrdersScreen";
@@ -52,6 +53,7 @@ import {
   unlockTitle,
   weekCopy,
 } from "./week-lock.ts";
+import { WeekOptionsMenu } from "./week-options";
 
 /**
  * The week's bar on a pushed screen (#717): Back to Work orders, the sync
@@ -61,9 +63,12 @@ import {
 export function WeekBar({
   onClose,
   onOptions,
+  menu,
 }: {
   onClose: () => void;
   onOptions: (() => void) | null;
+  /** The options for iOS's pull-down; Android's More opens the sheet instead. */
+  menu?: Omit<WeekOptionsMenuProps, "label">;
 }) {
   return (
     <ScreenBar
@@ -77,7 +82,11 @@ export function WeekBar({
       }}
       trailing={
         onOptions ? (
-          <MoreControl label={weekCopy.options} onPress={onOptions} />
+          WeekOptionsMenu && menu ? (
+            <WeekOptionsMenu label={weekCopy.options} {...menu} />
+          ) : (
+            <MoreControl label={weekCopy.options} onPress={onOptions} />
+          )
         ) : undefined
       }
     />
@@ -438,6 +447,7 @@ export function PlannerWeekScreen({
         // More only with an action to pick: the offline note alone isn't
         // one (design lead, #717 issuecomment-7561665155).
         onOptions={options.length > 0 ? openOptions : null}
+        menu={{ options, note: optionsNote, onPick: pickOption }}
       />
 
       <ScrollView

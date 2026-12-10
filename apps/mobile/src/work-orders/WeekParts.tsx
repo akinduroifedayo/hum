@@ -451,7 +451,15 @@ export interface WeekOption {
   disabled?: boolean;
 }
 
-/** Android's week options: a Material bottom sheet (iOS shows its native sheet). */
+/** The week options as a menu on its trigger: iOS's pull-down (#175, #433). */
+export interface WeekOptionsMenuProps {
+  label: string;
+  options: readonly WeekOption[];
+  note: string | null;
+  onPick: (id: WeekOption["id"]) => void;
+}
+
+/** Android's week options: a Material bottom sheet (iOS shows its pull-down). */
 export function WeekOptionsSheet({
   options,
   note,
