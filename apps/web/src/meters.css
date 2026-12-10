@@ -311,11 +311,11 @@
   gap: var(--space-md);
   height: 34px;
 }
-.meter-skeleton .skeleton {
+.meter-skeleton .hum-skeleton {
   display: block;
   height: 12px;
 }
-.meter-skeleton .skeleton:first-child {
+.meter-skeleton .hum-skeleton:first-child {
   width: 24px;
   height: 24px;
 }

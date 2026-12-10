@@ -261,6 +261,78 @@ export function navFor(width: number): ShellNav {
   return width >= 768 ? "sidebar" : "bar";
 }
 
+export type ShellPage =
+  | "work-orders"
+  | "assets"
+  | "sites"
+  | "people"
+  | "asset-types"
+  | "labour"
+  | "audit"
+  | "ai"
+  | "priority"
+  | "hold-reasons"
+  | "close-out"
+  | "request-links"
+  | "crews"
+  | "mail-service"
+  | "conflicts"
+  | "notifications"
+  | "notification-settings"
+  | "notification-defaults"
+  | "delivery-log";
+
+/** The nav item a page keeps selected. */
+export type NavSection =
+  | "work-orders"
+  | "assets"
+  | "conflicts"
+  | "notifications"
+  | "manage";
+
+/**
+ * Pages that belong to no section (#753, DESIGN.md › Layout): selection
+ * follows the page's section, never the way the person got there. `null`
+ * highlights no sidebar item or bottom tab, `Manage` and `More` included, and
+ * the narrow header shows the page's own title. Every new page must pick one.
+ */
+export const pageSection: Record<ShellPage, NavSection | null> = {
+  "work-orders": "work-orders",
+  assets: "assets",
+  conflicts: "conflicts",
+  notifications: "notifications",
+  "notification-settings": null,
+  sites: "manage",
+  people: "manage",
+  "asset-types": "manage",
+  labour: "manage",
+  audit: "manage",
+  ai: "manage",
+  priority: "manage",
+  "hold-reasons": "manage",
+  "close-out": "manage",
+  "request-links": "manage",
+  crews: "manage",
+  "mail-service": "manage",
+  "notification-defaults": "manage",
+  "delivery-log": "manage",
+};
+
+/**
+ * Pages whose narrow header shows their own title, not their section's.
+ * Every page with no section must be here (the Dock needs a title for each).
+ */
+export const ownTitlePages = [
+  "notifications",
+  "notification-settings",
+  "delivery-log",
+] as const satisfies readonly ShellPage[];
+export type OwnTitlePage = (typeof ownTitlePages)[number];
+
+export function narrowTitleIsOwn(page: ShellPage): page is OwnTitlePage {
+  return (ownTitlePages as readonly ShellPage[]).includes(page);
+}
+
 /**
  * Where the rail goes: beside the sheet when wide; inside whichever sheet is
  * open when compact (the work sheet or a flag list), under its rows.

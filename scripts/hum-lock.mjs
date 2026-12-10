@@ -1,7 +1,7 @@
 // Shared locks that keep merges and phone-device runs one at a time across tasks.
 //
-//   node scripts/hum-lock.mjs acquire <merge|device> <holder> [--pid N] [--main-gated SHA]
-//   node scripts/hum-lock.mjs wait    <merge|device> <holder> [--pid N] [--timeout-min M] [--main-gated SHA]
+//   node scripts/hum-lock.mjs acquire <merge|device> <holder> [--pid N] [--main-gated SHA | --fix-red SHA --pr N]
+//   node scripts/hum-lock.mjs wait    <merge|device> <holder> [--pid N] [--timeout-min M] [--main-gated SHA | --fix-red SHA --pr N]
 //   node scripts/hum-lock.mjs release <merge|device> <holder>
 //   node scripts/hum-lock.mjs status  [--json]
 //
@@ -14,7 +14,16 @@
 // - Holding a lock is owning the directory <root>/<name>, taken with a
 //   non-recursive mkdir. A directory with no holder file is held by an unknown
 //   holder (a bare `mkdir <root>/merge`); its age is the directory's mtime.
-// - <root>/<name>/holder.json is { holder, pid, host, acquiredAt (ISO 8601) }.
+// - <root>/<name>/holder.json is { holder, pid, host, acquiredAt (ISO 8601) },
+//   plus fixRed: { failedSha, pr, head } for a fix-for-red merge, head being
+//   the PR head that holds the PASSes (merge with --match-head-commit it).
+// - The merge lock is granted on a gated main: origin/main has a Post-merge
+//   main gate PASS receipt (or --main-gated names it). With --fix-red <sha>
+//   --pr <N> it is granted on a red main instead: <sha> is origin/main with a
+//   FAIL receipt and PR <N> has a Gate PASS and an independent PASS on its
+//   head. Either way this script's own checkout must be origin/main.
+// - One fix-for-red merge per failed SHA needs no record: <sha> must be
+//   origin/main, the lock has one holder, and the merge moves main off <sha>.
 // - A lock is stale as soon as its holder pid is gone (checked only on this
 //   host), at any age, or when it has no holder file and is older than staleMin.
 //   A live pid, or a holder on another host, keeps the lock at any age.
@@ -23,6 +32,8 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { parseVerdict } from "./gate-rules.mjs";
 
 const LOCKS = {
   merge: { staleMin: Number(process.env.HUM_LOCK_STALE_MERGE_MIN ?? 90) },
@@ -34,13 +45,14 @@ const pollMs = Number(process.env.HUM_LOCK_POLL_MS ?? 2000);
 const pollMaxMs = Number(process.env.HUM_LOCK_POLL_MAX_MS ?? 60000);
 const guardStaleMs = 60_000;
 const host = os.hostname();
+const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const slotCommand =
   process.env.HUM_SLOT_COMMAND ??
   path.join(os.homedir(), "OpenBot", "Shared", "tools", "slot");
 
 const USAGE = `usage:
-  node scripts/hum-lock.mjs acquire <merge|device> <holder> [--pid N] [--main-gated SHA]
-  node scripts/hum-lock.mjs wait    <merge|device> <holder> [--pid N] [--timeout-min M] [--main-gated SHA]
+  node scripts/hum-lock.mjs acquire <merge|device> <holder> [--pid N] [--main-gated SHA | --fix-red SHA --pr N]
+  node scripts/hum-lock.mjs wait    <merge|device> <holder> [--pid N] [--timeout-min M] [--main-gated SHA | --fix-red SHA --pr N]
   node scripts/hum-lock.mjs release <merge|device> <holder>
   node scripts/hum-lock.mjs status  [--json]`;
 
@@ -81,6 +93,7 @@ function inspect(name) {
     ageMin: Math.round(ageMin * 10) / 10,
     staleMin,
   };
+  if (file?.fixRed) info.fixRed = file.fixRed;
   info.stale = holderGone(info) || (file === null && ageMin > staleMin);
   return info;
 }
@@ -99,16 +112,22 @@ function heldBy(info) {
   const who = info.holder ?? "unknown holder";
   const where = info.pid ? ` (pid ${info.pid} on ${info.host})` : "";
   const stale = info.stale ? ", stale: breakable" : "";
-  return `held by ${who}${where} since ${info.acquiredAt}, ${Math.floor(info.ageMin)}m, stale after ${info.staleMin}m${stale}`;
+  return `held by ${who}${where}${fixRedNote(info.fixRed)} since ${info.acquiredAt}, ${Math.floor(info.ageMin)}m, stale after ${info.staleMin}m${stale}`;
 }
+
+const fixRedNote = (fixRed) =>
+  fixRed
+    ? ` (fix-for-red of ${fixRed.failedSha.slice(0, 7)}, PR #${fixRed.pr} at ${fixRed.head.slice(0, 7)})`
+    : "";
 
 const describe = (info) =>
   `${info.name}: ${info.state === "free" ? "free" : heldBy(info)}`;
 
-function writeHolder(name, holder, pid) {
+function writeHolder(name, holder, pid, fixRed) {
   const dir = lockDir(name);
   const temp = path.join(dir, `.holder-${process.pid}-${Date.now()}.tmp`);
   const record = { holder, pid, host, acquiredAt: new Date().toISOString() };
+  if (fixRed) record.fixRed = fixRed;
   fs.writeFileSync(temp, `${JSON.stringify(record, null, 2)}\n`);
   fs.renameSync(temp, path.join(dir, "holder.json"));
 }
@@ -191,22 +210,41 @@ function remoteMain() {
   return sha;
 }
 
-function githubPages(endpoint) {
+function github(endpoint, pages = true) {
   const { stdout, status, error } = lookup("gh", [
     "api",
     `repos/{owner}/{repo}/${endpoint}`,
-    "--paginate",
-    "--slurp",
+    ...(pages ? ["--paginate", "--slurp"] : []),
   ]);
   if (error || status !== 0)
     throw new Error(`could not read main gate evidence from ${endpoint}`);
-  const pages = JSON.parse(stdout);
+  return JSON.parse(stdout);
+}
+
+function githubPages(endpoint) {
+  const pages = github(endpoint);
   if (!Array.isArray(pages))
     throw new Error(`invalid response for ${endpoint}`);
   return pages.flat();
 }
 
-function hasMainGateReceipt(sha) {
+// A first line `**<title>** · `<sha>``, bold and backticks optional, naming sha.
+function namesSha(body, title, sha) {
+  const receipt = body?.match(
+    new RegExp(
+      `^(?:\\*\\*${title}\\*\\*|${title})[ \\t]+(?:·[ \\t]+)?(\`?)([a-f0-9]{40})\\1(?=\\s|$)`,
+    ),
+  );
+  return receipt?.[2] === sha;
+}
+
+// verdict is PASS or FAIL: the post-merge main gate's receipt for sha, posted
+// on the PR that merged as sha.
+function hasMainGateReceipt(sha, verdict = "PASS") {
+  const title =
+    verdict === "PASS"
+      ? "Post-merge main gate PASS"
+      : "Post-merge main gate FAIL(?:ED)?";
   return githubPages(`commits/${sha}/pulls`).some((pr) => {
     if (
       !pr?.merged_at ||
@@ -215,40 +253,118 @@ function hasMainGateReceipt(sha) {
       !Number.isInteger(pr.number)
     )
       return false;
-    return githubPages(`issues/${pr.number}/comments`).some(({ body }) => {
-      const receipt = body?.match(
-        /^(?:\*\*Post-merge main gate PASS\*\*|Post-merge main gate PASS)[ \t]+(?:·[ \t]+)?(`?)([a-f0-9]{40})\1(?=\s|$)/,
-      );
-      return receipt?.[2] === sha;
-    });
+    return githubPages(`issues/${pr.number}/comments`).some(({ body }) =>
+      namesSha(body, title, sha),
+    );
   });
 }
 
-function verifyMainGate(mainGated) {
+// The head of PR pr, which must be open against main.
+function openHead(pr) {
+  const { state, base, head } = github(`pulls/${pr}`, false);
+  if (state !== "open" || base?.ref !== "main")
+    throw new Error(`PR #${pr} is not open against main`);
+  const sha = head?.sha;
+  if (!/^[a-f0-9]{40}$/.test(sha ?? ""))
+    throw new Error(`could not read PR #${pr}'s head`);
+  return sha;
+}
+
+// The PR that fixes a red main: open against main, and on its head the latest
+// Gate verdict is PASS and the latest independent verdict is PASS. Returns
+// that head.
+function checkFixReady(pr) {
+  const sha = openHead(pr);
+  const comments = githubPages(`issues/${pr}/comments`);
+  const gate = comments
+    .map(({ body }) =>
+      namesSha(body, "Gate PASS", sha)
+        ? "PASS"
+        : namesSha(body, "Gate FAIL", sha)
+          ? "FAIL"
+          : null,
+    )
+    .filter(Boolean)
+    .at(-1);
+  if (gate !== "PASS")
+    throw new Error(
+      `no Gate PASS for PR #${pr}'s head ${sha}${gate ? " (its latest Gate verdict is FAIL)" : ""}`,
+    );
+  const latest = comments
+    .map(({ body }) => parseVerdict(body ?? ""))
+    .filter((parsed) => parsed && sha.startsWith(parsed.sha))
+    .at(-1);
+  if (latest?.verdict !== "PASS")
+    throw new Error(
+      `no independent PASS for PR #${pr}'s head ${sha}${latest ? " (its latest verdict is FAIL)" : ""}`,
+    );
+  return sha;
+}
+
+function checkCheckout(main) {
+  const { stdout, status, error } = lookup("git", [
+    "-C",
+    scriptDir,
+    "rev-parse",
+    "HEAD",
+  ]);
+  const head = stdout?.trim();
+  if (error || status !== 0 || !head)
+    throw new Error("could not read this checkout's HEAD");
+  if (head !== main)
+    throw new Error(
+      `this checkout is ${head.slice(0, 12)}, not origin/main ${main.slice(0, 12)}: run hum-lock from a dedicated checkout of current main (git fetch -q origin && git checkout -q --detach origin/main)`,
+    );
+}
+
+// permit is { mainGated } (a gated main) or { fixRed: { failedSha, pr } }.
+// Only verifies; for fix-red returns the PR head that holds the PASSes.
+function verifyMainGate({ mainGated, fixRed }) {
   checkGateSlots();
   const sha = remoteMain();
-  if (mainGated !== sha && !hasMainGateReceipt(sha)) {
+  checkCheckout(sha);
+  let head;
+  if (fixRed) {
+    if (fixRed.failedSha !== sha)
+      throw new Error(
+        `--fix-red ${fixRed.failedSha} is not origin/main ${sha}`,
+      );
+    if (!hasMainGateReceipt(sha, "FAIL"))
+      throw new Error(
+        `no Post-merge main gate FAIL receipt for origin/main ${sha}`,
+      );
+    head = checkFixReady(fixRed.pr);
+  } else if (mainGated !== sha && !hasMainGateReceipt(sha)) {
     throw new Error(
       `no Post-merge main gate PASS receipt for origin/main ${sha}`,
     );
   }
   checkGateSlots();
-  // Re-read the head after the slot lookup, which can race an outside merge.
+  // Re-read what the checks above read, since a push to or close of the PR,
+  // an outside merge or a checkout switch can land meanwhile. Each read comes
+  // after the slower ones it could race: the PR, then main, the checkout last.
+  // A window to the merge itself remains; `gh pr merge --match-head-commit
+  // <head>` and the post-merge gate cover it.
+  if (fixRed && openHead(fixRed.pr) !== head)
+    throw new Error(`PR #${fixRed.pr}'s head changed during verification`);
   if (remoteMain() !== sha)
     throw new Error("origin/main changed during verification");
+  checkCheckout(sha);
+  return head;
 }
 
 // One attempt. Returns true when this holder now holds the lock.
-function acquire(name, holder, pid, mainGated, quiet = false) {
+function acquire(name, holder, pid, permit, quiet = false) {
   for (let attempt = 0; attempt < 2; attempt++) {
     const reserved = tryMkdir(lockDir(name));
     const info = reserved ? null : inspect(name);
     if (reserved || info.holder === holder) {
+      let fixRed;
       try {
         if (name === "merge") {
           // Protect the reservation from stale cleanup while verifying.
           if (reserved) writeHolder(name, null, process.pid);
-          verifyMainGate(mainGated);
+          const head = verifyMainGate(permit);
           if (!reserved) {
             const current = inspect(name);
             if (
@@ -257,17 +373,19 @@ function acquire(name, holder, pid, mainGated, quiet = false) {
             )
               throw new Error("lock changed during verification");
           }
+          if (permit.fixRed) fixRed = { ...permit.fixRed, head };
         }
-        writeHolder(name, holder, pid);
+        writeHolder(name, holder, pid, fixRed);
       } catch (error) {
         if (reserved)
           fs.rmSync(lockDir(name), { recursive: true, force: true });
         throw error;
       }
+      const note = fixRedNote(fixRed);
       console.log(
         reserved
-          ? `${name}: acquired by ${holder}`
-          : `${name}: already held by ${holder}, refreshed`,
+          ? `${name}: acquired by ${holder}${note}`
+          : `${name}: already held by ${holder}${note}, refreshed`,
       );
       return true;
     }
@@ -285,12 +403,12 @@ function acquire(name, holder, pid, mainGated, quiet = false) {
   return false;
 }
 
-async function wait(name, holder, pid, timeoutMin, mainGated) {
+async function wait(name, holder, pid, timeoutMin, permit) {
   const deadline =
     timeoutMin === undefined ? Infinity : Date.now() + timeoutMin * 60_000;
   let delay = pollMs;
   let announced = false;
-  while (!acquire(name, holder, pid, mainGated, announced)) {
+  while (!acquire(name, holder, pid, permit, announced)) {
     if (!announced) {
       console.log(`${name}: waiting for the lock as ${holder}`);
       announced = true;
@@ -331,7 +449,9 @@ function parse(argv) {
     else if (
       arg === "--pid" ||
       arg === "--timeout-min" ||
-      arg === "--main-gated"
+      arg === "--main-gated" ||
+      arg === "--fix-red" ||
+      arg === "--pr"
     ) {
       if (i + 1 >= argv.length) usage(`${arg} needs a value`);
       flags[arg.slice(2)] = argv[++i];
@@ -350,7 +470,9 @@ if (command === "status") {
     positional.length ||
     flags.pid ||
     flags["timeout-min"] ||
-    flags["main-gated"] !== undefined
+    flags["main-gated"] !== undefined ||
+    flags["fix-red"] !== undefined ||
+    flags.pr !== undefined
   )
     usage();
   const infos = Object.keys(LOCKS).map(inspect);
@@ -368,8 +490,25 @@ if (!holder.trim() || /[\r\n]/.test(holder))
 if (flags.json || (command === "release" && flags.pid)) usage();
 if (command !== "wait" && flags["timeout-min"]) usage();
 const mainGated = flags["main-gated"];
-if (mainGated !== undefined && (name !== "merge" || command === "release"))
+const failedSha = flags["fix-red"];
+const fixPr = flags.pr;
+const merging = name === "merge" && command !== "release";
+if (mainGated !== undefined && !merging)
   usage("--main-gated is only for acquiring or waiting for merge");
+if (failedSha !== undefined || fixPr !== undefined) {
+  if (!merging) usage("--fix-red is only for acquiring or waiting for merge");
+  if (failedSha === undefined || fixPr === undefined)
+    usage("--fix-red and --pr go together");
+  if (mainGated !== undefined)
+    usage("--fix-red and --main-gated can't be used together");
+  if (!/^[a-f0-9]{40}$/.test(failedSha))
+    usage("--fix-red needs the failed main's full 40-character SHA");
+  if (!/^[1-9]\d*$/.test(fixPr)) usage("--pr must be a PR number");
+}
+const permit =
+  failedSha === undefined
+    ? { mainGated }
+    : { fixRed: { failedSha, pr: Number(fixPr) } };
 
 const pid = flags.pid === undefined ? process.ppid : Number(flags.pid);
 if (!Number.isInteger(pid) || pid <= 0) usage("--pid must be a process id");
@@ -380,8 +519,8 @@ if (timeoutMin !== undefined && !(timeoutMin >= 0))
 
 try {
   if (command === "acquire")
-    process.exit(acquire(name, holder, pid, mainGated) ? 0 : 1);
-  if (command === "wait") await wait(name, holder, pid, timeoutMin, mainGated);
+    process.exit(acquire(name, holder, pid, permit) ? 0 : 1);
+  if (command === "wait") await wait(name, holder, pid, timeoutMin, permit);
   else process.exit(release(name, holder));
 } catch (error) {
   console.error(

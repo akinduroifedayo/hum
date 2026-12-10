@@ -70,9 +70,9 @@ export const costCopy = {
   timeCategory: (name: string, multiplier: string) =>
     t("web.cost.timeCategory", { name, multiplier }),
   loading: t("web.cost.loading"),
-  loadFailed: t("web.cost.loadFailed"),
   loadFailedTitle: t("web.cost.loadFailedTitle"),
   loadOfflineBody: t("web.cost.loadOfflineBody"),
+  refreshFailed: t("web.cost.refreshFailed"),
   tryAgain: t("web.cost.tryAgain"),
   periods: {
     "30d": t("web.cost.period.30d"),
@@ -93,7 +93,8 @@ export const costCopy = {
   noAssetLines: (asset: string) => t("web.cost.noAssetLines", { asset }),
   openWorkOrder: (code: string) => t("web.cost.openWorkOrder", { code }),
   timeEntries: t("web.cost.timeEntries"),
-  timeEntriesFailed: t("web.cost.timeEntriesFailed"),
+  timeEntriesLoadFailedTitle: t("web.cost.timeEntriesLoadFailedTitle"),
+  timeEntriesOfflineBody: t("web.cost.timeEntriesOfflineBody"),
   correctCategory: t("web.cost.correctCategory"),
   correctCategoryFor: (name: string, duration: string) =>
     t("web.cost.correctCategoryFor", { name, duration }),

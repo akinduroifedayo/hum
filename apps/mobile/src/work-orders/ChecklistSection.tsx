@@ -21,7 +21,9 @@ import { TextButton } from "../auth/ui";
 import { rowPill } from "../locations/copy.ts";
 import { Icon, type IconName } from "../shell/icons";
 import { largeTextScale } from "../shell/layout.ts";
+import { LoadFailedNote } from "../shell/states";
 import { HumText, Press, useShell } from "../shell/ui";
+import { NoConnectionBanner } from "../sites/ui";
 import {
   type ChecklistOnPhone,
   type ChecklistOrder,
@@ -148,22 +150,17 @@ export function ChecklistSection({
             />
           ))}
         </View>
-      ) : load === "error" || load === "unavailable" ? (
-        <View style={styles.stack}>
-          <HumText type="body" color={colors.textPrimary}>
-            {load === "error" ? words.errorTitle : words.unavailableTitle}
-          </HumText>
-          <HumText type="meta" color={colors.textSecondary}>
-            {load === "error" ? words.errorBody : words.unavailableBody}
-          </HumText>
-          {load === "error" ? (
-            <TextButton
-              label={words.tryAgain}
-              align="start"
-              onPress={data.retry}
-            />
-          ) : null}
-        </View>
+      ) : load === "error" ? (
+        <LoadFailedNote
+          title={words.errorTitle}
+          body={words.errorBody}
+          action={{
+            label: words.tryAgain,
+            onPress: data.retry,
+          }}
+        />
+      ) : load === "unavailable" ? (
+        <NoConnectionBanner inset body={words.unavailableBody} />
       ) : state.total === 0 ? (
         <HumText type="body" color={colors.textSecondary}>
           {words.none}

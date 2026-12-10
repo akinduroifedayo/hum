@@ -6,6 +6,7 @@ import {
   inClockRange,
   localClock,
   NOTIFICATION_SETTING_KINDS,
+  notificationEventLabel,
   parseNotificationChoices,
   parseQuietHours,
   parseSiteNotificationDefaults,
@@ -39,6 +40,43 @@ describe("notification settings (#413, Notifications rules 4 and 5)", () => {
     assert.ok(NOTIFICATION_SETTING_KINDS.includes("equipment_flagged"));
     assert.ok(!NOTIFICATION_SETTING_KINDS.includes("request_waiting"));
     assert.ok(!NOTIFICATION_SETTING_KINDS.includes("request_decided"));
+  });
+
+  it("lists due work as its own setting: inbox and push on, email off (#748 ruling)", () => {
+    assert.ok(NOTIFICATION_SETTING_KINDS.includes("work_due"));
+    assert.equal(
+      notificationEventLabel("work_due"),
+      "My work is due today or overdue",
+    );
+    assert.deepEqual(siteChannels("work_due", {}), {
+      push: true,
+      email: false,
+    });
+    assert.deepEqual(effectiveChannels("work_due", {}, {}, true), {
+      push: true,
+      email: false,
+    });
+  });
+
+  it("emails due work only when the person turned Email on themselves, never from the site default (#748 ruling)", () => {
+    const siteOn = { work_due: { push: true, email: true } };
+    assert.equal(effectiveChannels("work_due", {}, siteOn, true).email, false);
+    assert.equal(
+      effectiveChannels("work_due", { work_due: { push: false } }, siteOn, true)
+        .email,
+      false,
+    );
+    assert.equal(
+      effectiveChannels("work_due", { work_due: { email: true } }, {}, true)
+        .email,
+      true,
+    );
+    assert.equal(
+      effectiveChannels("work_due", { work_due: { email: true } }, {}, false)
+        .email,
+      false,
+      "no mail service, no email",
+    );
   });
 
   it("follows a person's choice, else the site default, else rule 3", () => {

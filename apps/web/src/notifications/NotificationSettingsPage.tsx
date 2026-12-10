@@ -338,7 +338,7 @@ export function NotificationSettingsPage({
         {online && !editor && !problem ? (
           <SkeletonLines label={words.loadingLabel} />
         ) : null}
-        {problem ? (
+        {problem && !(problem === "load" && !online) ? (
           <div role="alert">
             <p>
               {
@@ -351,9 +351,8 @@ export function NotificationSettingsPage({
                 }[problem]
               }
             </p>
-            {problem === "load" || problem === "changed" ? (
+            {online && (problem === "load" || problem === "changed") ? (
               <TryAgain
-                disabled={!online}
                 onClick={() => {
                   setEditor(null);
                   setReload((value) => value + 1);

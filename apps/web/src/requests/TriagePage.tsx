@@ -36,6 +36,7 @@ import { Row } from "../asset-types/TypeDialogs.tsx";
 import { RecordActivity, useRecordActivity } from "../audit/RecordActivity.tsx";
 import { AssetPicture } from "../locations/AssetPicture.tsx";
 import { Icon } from "../shell/Icon.tsx";
+import { EmptyView, LoadFailed, TryAgain } from "../shell/States.tsx";
 import type { Layout } from "../shell-model.ts";
 import type { TriageApi, TriageResult } from "../triage-api.ts";
 import { triageCopy as words } from "../triage-copy.ts";
@@ -177,6 +178,9 @@ export function TriagePage({
     active: true,
   });
   const requests = list.kind === "loading" ? null : list.requests;
+  // A first load that failed has nothing to show but the error (DESIGN.md
+  // "Empty, Loading, Error and Offline").
+  const nothingLoaded = list.kind === "failed" && list.requests === null;
   const now = new Date();
   const queue = triageQueue(requests ?? [], now, timeZone);
   const suggestions = useSuggestions(api, siteId, queue.waiting, online);
@@ -514,30 +518,27 @@ export function TriagePage({
           ) : null}
         </header>
         <div className="wo-body triage-body">
-          {!online ? (
+          {!online && !nothingLoaded ? (
             <div className="wo-note" role="status">
               <Icon id="wifi-off" size={16} />
               <p>{words.noConnection}</p>
             </div>
           ) : null}
-          {list.kind === "failed" ? (
+          {nothingLoaded ? (
+            <LoadFailed
+              title={words.loadFailedTitle}
+              body={online ? words.loadFailedBody : words.loadOfflineBody}
+              offline={!online}
+              onRetry={reload}
+            />
+          ) : list.kind === "failed" && list.at ? (
             <div className="wo-note" role="alert">
               <Icon id="alert" size={16} />
               <div>
                 <p className="wo-note-title">{words.loadFailedTitle}</p>
-                <p>
-                  {list.at
-                    ? words.lastUpdated(siteDayTime(list.at, timeZone))
-                    : words.loadFailedBody}
-                </p>
+                <p>{words.lastUpdated(siteDayTime(list.at, timeZone))}</p>
               </div>
-              <button
-                type="button"
-                className="hum-btn hum-btn--secondary"
-                onClick={reload}
-              >
-                {words.tryAgain}
-              </button>
+              {online ? <TryAgain onClick={reload} /> : null}
             </div>
           ) : null}
           {first ? (
@@ -575,9 +576,9 @@ export function TriagePage({
           {list.kind === "loading" ? (
             <div className="wo-page" role="status" aria-busy="true">
               <span className="sr-only">{words.loading}</span>
-              <span className="skeleton wo-skel-meta" />
-              <span className="skeleton wo-skel-title" />
-              <span className="skeleton wo-skel-block" />
+              <span className="hum-skeleton wo-skel-meta" />
+              <span className="hum-skeleton wo-skel-title" />
+              <span className="hum-skeleton wo-skel-block" />
             </div>
           ) : current && !first ? (
             <RequestSheet
@@ -611,19 +612,21 @@ export function TriagePage({
               onPanel={showPanel}
               onDecide={(d) => void send(d)}
             />
-          ) : first ? null : (
-            <div className="wo-empty">
-              <Icon id="check-circle" size={24} />
-              <h2 className="hum-type-title-section">{words.emptyTitle}</h2>
-              <p className="hum-type-body">{words.emptyBody}</p>
-              <p className="wo-mono">
-                {words.decidedLine(
-                  queue.decidedToday.approved,
-                  queue.decidedToday.merged,
-                  queue.decidedToday.rejected,
-                )}
-              </p>
-            </div>
+          ) : first || nothingLoaded ? null : (
+            <EmptyView
+              art={{ icon: "check-circle", tone: "clear" }}
+              title={words.emptyTitle}
+              body={words.emptyBody}
+              detail={
+                <p className="wo-mono">
+                  {words.decidedLine(
+                    queue.decidedToday.approved,
+                    queue.decidedToday.merged,
+                    queue.decidedToday.rejected,
+                  )}
+                </p>
+              }
+            />
           )}
           {compact ? rail : null}
         </div>

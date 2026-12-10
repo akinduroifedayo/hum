@@ -544,7 +544,6 @@ export function AssetsTab({
       empty = (
         <View style={styles.inset}>
           <EmptyState
-            icon="search-x"
             title={searchCopy.noResults(query.trim())}
             body={searchCopy.help}
             action={{
@@ -571,7 +570,7 @@ export function AssetsTab({
     empty = (
       <View style={[styles.centred, styles.inset]}>
         <EmptyState
-          icon="pin"
+          art="plate"
           title={emptySite.title}
           body={
             mayEdit

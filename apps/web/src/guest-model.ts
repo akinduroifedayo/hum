@@ -1,9 +1,32 @@
 import {
+  type GuestInvited,
   type GuestWorkRow,
   timeSheet,
   type WorkOrderDetail,
   type WorkOrderMove,
 } from "@hum/session";
+import { workOrdersCopy } from "./work-orders-copy.ts";
+
+/**
+ * Inviting a contractor guest with the site's mail on (#413): the line
+ * under the form, above the link, saying Hum is emailing the invite. None
+ * with mail off.
+ */
+export function guestEmailingLine(invited: GuestInvited): string | null {
+  return invited.emailing
+    ? workOrdersCopy.guestEmailing(invited.emailing.to)
+    : null;
+}
+
+/**
+ * The note after a contractor guest is invited (#413): with the site's mail
+ * on Hum emails the link, so the note doesn't ask the admin to send it.
+ */
+export function guestInvitedNote(invited: GuestInvited): string {
+  return invited.emailing
+    ? workOrdersCopy.guestInvitedMailOn(invited.guest.name)
+    : workOrdersCopy.guestInvited(invited.guest.name);
+}
 
 /**
  * A contractor guest's web (#176): Today is the work orders assigned to

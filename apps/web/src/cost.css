@@ -150,11 +150,11 @@ button.cost-tile:focus-visible {
   font-size: 12px;
   color: var(--text-secondary);
 }
-.skeleton.cost-skel-amount {
+.hum-skeleton.cost-skel-amount {
   width: 72px;
   height: 18px;
 }
-.skeleton.cost-skel-detail {
+.hum-skeleton.cost-skel-detail {
   width: 48px;
   height: 12px;
 }
@@ -288,21 +288,9 @@ button.cost-tile:focus-visible {
   font-weight: 600;
   color: var(--signal-amber-text);
 }
-.skeleton.cost-skel-row {
+.hum-skeleton.cost-skel-row {
   grid-column: 1 / -1;
   height: 20px;
-}
-
-.cost-failed {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--space-md);
-}
-.cost-failed p {
-  margin: 0;
-  font-size: 13px;
-  color: var(--text-primary);
 }
 
 @container cost (width < 34rem) {

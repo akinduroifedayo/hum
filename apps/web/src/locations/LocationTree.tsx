@@ -333,7 +333,7 @@ function TreeSkeleton({ siteName }: { siteName: string }) {
           className="loc-row is-skeleton"
           style={{ "--depth": 1 } as CSSProperties}
         >
-          <span className="skeleton" style={{ width: w }} />
+          <span className="hum-skeleton" style={{ width: w }} />
         </div>
       ))}
     </div>

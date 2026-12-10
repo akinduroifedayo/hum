@@ -41,7 +41,8 @@ export const web = {
   "web.comments.save": "Save edit",
   "web.comments.send": "Send to requester",
   "web.comments.comment": "Comment",
-  "web.comments.loadErrorTitle": "Comments didn’t load",
+  "web.comments.loadFailedTitle": "Couldn’t load comments",
+  "web.comments.loadOfflineBody": "Connect to Hum to load comments.",
   "web.comments.draftKept": "Your draft is kept.",
   "web.comments.loading": "Loading comments",
   "web.comments.empty": "No comments yet",
@@ -1408,9 +1409,10 @@ export const web = {
     "Code given when it uploads",
   "web.checklist-copy.checklistCopy.loading": "Getting the checklist…",
   "web.checklist-copy.checklistCopy.failed": "Couldn’t get the checklist.",
-  "web.checklist-copy.checklistCopy.offlineNever":
-    "Connect to load the checklist.",
-  "web.checklist-copy.checklistCopy.tryAgain": "Try again",
+  "web.checklist-copy.checklistCopy.loadFailedTitle":
+    "Couldn’t load the checklist",
+  "web.checklist-copy.checklistCopy.loadOfflineBody":
+    "Connect to Hum to load the checklist.",
   "web.checklist-copy.checklistCopy.blockTitle":
     "1 required step left on the checklist",
   "web.checklist-copy.checklistCopy.blockTitle.2":
@@ -1534,10 +1536,8 @@ export const web = {
   "web.close-out-copy.closeOutCopy.noteLong": "Use 2,000 characters or fewer.",
   "web.close-out-copy.closeOutCopy.offlineBody":
     "You can read this work order. Completing needs a connection; the web keeps nothing on this computer. Your phone can complete with no signal.",
-  "web.close-out-copy.closeOutCopy.offlineTitle": "No connection.",
   "web.close-out-copy.closeOutCopy.needsConnection":
     "Needs a connection. Your phone can complete with no signal.",
-  "web.close-out-copy.closeOutCopy.tryAgain": "Try again",
   "web.close-out-copy.closeOutCopy.waitingFor": "Waiting for {name} to confirm",
   "web.close-out-copy.closeOutCopy.waitingForSomeone":
     "Waiting for the technician to confirm",
@@ -1677,8 +1677,6 @@ export const web = {
     "Close-out settings saved for {siteName}.",
   "web.close-out-settings-copy.closeOutSettingsCopy.loadFailedTitle":
     "Couldn’t load close-out settings",
-  "web.close-out-settings-copy.closeOutSettingsCopy.loadFailedBody":
-    "Hum didn’t answer. Try loading them again.",
   "web.close-out-settings-copy.closeOutSettingsCopy.loadingLabel":
     "Loading close-out settings",
   "web.close-out-settings-copy.closeOutSettingsCopy.loadOfflineBody":
@@ -1821,6 +1819,8 @@ export const web = {
     "Couldn’t load the Conflict Inbox",
   "web.conflicts-copy.conflictsCopy.loadFailedBody":
     "Your choices so far are saved. Nothing was lost.",
+  "web.conflicts-copy.conflictsCopy.loadOfflineBody":
+    "Connect to Hum to load the Conflict Inbox.",
   "web.conflicts-copy.conflictsCopy.offline":
     "No connection. Showing the inbox as of {at}. Reconnect to choose; phones keep working offline.",
   "web.conflicts-copy.conflictsCopy.none": "None",
@@ -2087,7 +2087,8 @@ export const web = {
   "web.flags-copy.flagsCopy.emptyBody":
     "When someone finds equipment with no record in Hum, their flag shows up here so you can add it as an asset or dismiss it.",
   "web.flags-copy.flagsCopy.emptyYours": "You haven’t flagged anything yet.",
-  "web.flags-copy.flagsCopy.loadFailed": "Flags didn’t load.",
+  "web.flags-copy.flagsCopy.loadFailedTitle": "Couldn’t load flags",
+  "web.flags-copy.flagsCopy.loadOfflineBody": "Connect to Hum to load flags.",
   "web.flags-copy.flagsCopy.tryAgain": "Try again",
   "web.flags-copy.flagsCopy.formTitle": "Flag equipment",
   "web.flags-copy.flagsCopy.editTitle": "Edit flag",
@@ -2268,8 +2269,6 @@ export const web = {
     "Hold reasons saved for {siteName}.",
   "web.hold-reasons-copy.holdReasonsCopy.loadFailedTitle":
     "Couldn’t load hold reasons",
-  "web.hold-reasons-copy.holdReasonsCopy.loadFailedBody":
-    "Hum didn’t answer. Try loading the list again.",
   "web.hold-reasons-copy.holdReasonsCopy.loadingLabel": "Loading hold reasons",
   "web.hold-reasons-copy.holdReasonsCopy.loadOfflineBody":
     "Connect to Hum to load hold reasons.",
@@ -2784,7 +2783,7 @@ export const web = {
   "web.people-copy.peopleCopy.forgottenPassword": "Forgotten password",
   "web.people-copy.peopleCopy.forgottenHelp":
     "Copy a reset link and send it to {first} yourself.",
-  "web.people-copy.peopleCopy.copyResetLink": "Copy reset link",
+  "web.people-copy.peopleCopy.copyResetLink": "Copy password reset link",
   "web.people-copy.peopleCopy.endAccess": "End access",
   "web.people-copy.peopleCopy.endActiveHelp":
     "Signs {first} out on every device. Work and history stay.",
@@ -2852,8 +2851,19 @@ export const web = {
   "web.people-copy.peopleCopy.restoreAccess": "Restore access",
   "web.people-copy.peopleCopy.restoreHelp":
     "{first} sets a new password from a reset link you copy next",
+  "web.people-copy.peopleCopy.restoreHelpMailOn":
+    "{first} sets a new password from a reset link Hum emails next",
+  "web.people-copy.peopleCopy.addHelper":
+    "You copy an invite link for {first} next",
+  "web.people-copy.peopleCopy.addHelper.2": "You copy an invite link next",
+  "web.people-copy.peopleCopy.addHelperMailOn":
+    "Hum emails {first} an invite link next",
+  "web.people-copy.peopleCopy.addHelperMailOn.2":
+    "Hum emails an invite link next",
   "web.people-copy.peopleCopy.addIntro":
     "You’ll get an invite link to copy and send. They set their own password.",
+  "web.people-copy.peopleCopy.addIntroMailOn":
+    "Hum emails them an invite link. They set their own password.",
   "web.people-copy.peopleCopy.fullName": "Full name",
   "web.people-copy.peopleCopy.email": "Email",
   "web.people-copy.peopleCopy.site": "Site",
@@ -2898,6 +2908,15 @@ export const web = {
     "Send it yourself by message or email. {first} opens it, sets a new password and signs in.",
   "web.people-copy.peopleCopy.resetHelp": "The link works once, for 24 hours.",
   "web.people-copy.peopleCopy.addAnother": "Add another person",
+  "web.people-copy.peopleCopy.emailingInvite":
+    "Hum is emailing the invite to {email}.",
+  "web.people-copy.peopleCopy.emailingReset":
+    "Hum is emailing a reset link to {email}.",
+  "web.people-copy.peopleCopy.inviteHelpMailOn":
+    "The link works once, for 7 days.",
+  "web.people-copy.peopleCopy.copyPasswordResetLink":
+    "Copy password reset link",
+  "web.people-copy.peopleCopy.done": "Done",
   "web.people-copy.peopleCopy.onlyYouTitle": "Only you are here so far",
   "web.people-copy.peopleCopy.onlyYouBody":
     "Add the people who work at {site}. You give each person a role at each site, then copy an invite link for them. They open it and set a password.",
@@ -2999,8 +3018,8 @@ export const web = {
   "web.planner-week-copy.plannerWeekCopy.tryAgain": "Try again",
   "web.planner-week-copy.plannerWeekCopy.loadFailedTitle":
     "Couldn’t load the planner’s week",
-  "web.planner-week-copy.plannerWeekCopy.loadFailedBody":
-    "Check your connection and try again.",
+  "web.planner-week-copy.plannerWeekCopy.loadOfflineBody":
+    "Connect to Hum to load the planner’s week.",
   "web.planner-week-copy.plannerWeekCopy.roleChanged": "Your roles changed.",
   "web.planner-week-copy.plannerWeekCopy.placementTitle": "Schedule {code}",
   "web.planner-week-copy.plannerWeekCopy.placementPlanTitle":
@@ -3251,8 +3270,12 @@ export const web = {
   "web.request-links-copy.requestLinksCopy.loading": "Loading request links",
   "web.request-links-copy.requestLinksCopy.loadFailed":
     "Couldn’t load request links",
-  "web.request-links-copy.requestLinksCopy.tryAgain": "Try again",
-  "web.request-links-copy.requestLinksCopy.noConnection": "No connection",
+  "web.request-links-copy.requestLinksCopy.loadOfflineBody":
+    "Connect to Hum to load request links.",
+  "web.request-links-copy.requestLinksCopy.codesFailedTitle":
+    "Couldn’t load QR codes",
+  "web.request-links-copy.requestLinksCopy.codesOfflineBody":
+    "Connect to Hum to load QR codes.",
   "web.request-links-copy.requestLinksCopy.offlineBody":
     "Connect to change request links. You can still read them here.",
   "web.request-links-copy.requestLinksCopy.serverError":
@@ -3541,10 +3564,8 @@ export const web = {
     "Hum couldn’t save this. Try again.",
   "web.schedule-copy.scheduleCopy.loading": "Loading crews and shifts",
   "web.schedule-copy.scheduleCopy.loadFailed": "Couldn’t load crews and shifts",
-  "web.schedule-copy.scheduleCopy.loadFailedBody":
-    "Hum couldn’t load crews and shifts. Try again.",
-  "web.schedule-copy.scheduleCopy.tryAgain": "Try again",
-  "web.schedule-copy.scheduleCopy.noConnection": "No connection",
+  "web.schedule-copy.scheduleCopy.loadOfflineBody":
+    "Connect to Hum to load crews and shifts.",
   "web.schedule-copy.scheduleCopy.offlineBody":
     "Connect to change crews and shifts. You can still read them here.",
   "web.shell-model.modules.label": "Work orders",
@@ -3705,9 +3726,10 @@ export const web = {
   "web.triage-copy.triageCopy.loadFailedTitleV2": "Couldn’t load requests",
   "web.triage-copy.triageCopy.loadFailedBody":
     "Hum couldn’t reach the request list. Your filters are kept.",
+  "web.triage-copy.triageCopy.loadOfflineBody":
+    "Connect to Hum to load requests.",
   "web.triage-copy.triageCopy.stillFailing":
     "Still not loading. Check the status bar, or tell your admin.",
-  "web.triage-copy.triageCopy.tryAgain": "Try again",
   "web.triage-copy.triageCopy.lastUpdated": "Last updated {at}",
   "web.triage-copy.triageCopy.states.sent": "Sent",
   "web.triage-copy.triageCopy.states.approved": "Approved",
@@ -4197,8 +4219,12 @@ export const web = {
   "web.work-orders-copy.workOrdersCopy.sendGuestInvite": "Invite guest",
   "web.work-orders-copy.workOrdersCopy.cancelGuestInvite": "Cancel",
   "web.work-orders-copy.workOrdersCopy.copyInviteLink": "Copy invite link",
+  "web.work-orders-copy.workOrdersCopy.guestEmailing":
+    "Hum is emailing the invite to {email}.",
   "web.work-orders-copy.workOrdersCopy.guestInvited":
     "{name} is invited and ticked below. Send them the link to set a password.",
+  "web.work-orders-copy.workOrdersCopy.guestInvitedMailOn":
+    "{name} is invited and ticked below.",
   "web.work-orders-copy.workOrdersCopy.guestAlready":
     "{name} is already a guest here and is now ticked below.",
   "web.work-orders-copy.workOrdersCopy.guestEmailTaken":
@@ -4279,6 +4305,12 @@ export const web = {
   "web.work-orders-copy.workOrdersCopy.openFailedTitle": "Couldn’t open {code}",
   "web.work-orders-copy.workOrdersCopy.openFailedBody":
     "Hum didn’t answer, and this computer has nothing saved for {code} yet. Work orders you’ve opened before still open.",
+  "web.work-orders-copy.workOrdersCopy.openOfflineBody":
+    "Connect to Hum to load {code}.",
+  "web.work-orders-copy.workOrdersCopy.listOfflineBody":
+    "This is the list as Hum last sent it. It updates when you reconnect.",
+  "web.work-orders-copy.workOrdersCopy.listOfflineBodyAt":
+    "This is the list as Hum last sent it at {at}. It updates when you reconnect.",
   "web.work-orders-copy.workOrdersCopy.lastTried": "Last tried {time}",
   "web.work-orders-copy.workOrdersCopy.thisWorkOrder": "this work order",
   "web.work-orders-copy.workOrdersCopy.noConnectionBanner":
@@ -4461,8 +4493,8 @@ export const web = {
     "No open work on this asset.",
   "web.work-orders-copy.workOrdersCopy.noWorkHistory":
     "No closed or cancelled work yet.",
-  "web.work-orders-copy.workOrdersCopy.workLoadFailed":
-    "Couldn’t load the work on this asset.",
+  "web.work-orders-copy.workOrdersCopy.workLoadFailedTitle":
+    "Couldn’t load work",
   "web.work-orders-copy.workOrdersCopy.openWorkOrder": "Open {code}",
   "web.work-orders-model.statusLabel.requested": "Requested",
   "web.work-orders-model.statusLabel.approved": "Approved",
@@ -4515,6 +4547,7 @@ export const web = {
   "web.work-orders.AssetDowntime.DowntimeDialog.actions": "Cancel",
   "web.work-orders.AssetDowntime.DowntimeDialog.actions.2": "Saving…",
   "web.work-orders.AssetDowntime.DowntimeDialog.actions.3": "Save downtime",
+  "web.work-orders.AssetWork.offlineBody": "Connect to Hum to load work.",
   "web.work-orders.AssetWork.AssetWork": "Downtime now",
   "web.work-orders.AssetWork.AssetWork.2": "Asset downtime",
   "web.work-orders.AssetWork.AssetWork.3":
@@ -4781,9 +4814,9 @@ export const web = {
   "web.cost.notCosted": "Not costed yet",
   "web.cost.timeCategory": "{name} × {multiplier}",
   "web.cost.loading": "Loading cost",
-  "web.cost.loadFailed": "Cost didn’t load",
   "web.cost.loadFailedTitle": "Couldn’t load cost",
   "web.cost.loadOfflineBody": "Connect to Hum to load cost.",
+  "web.cost.refreshFailed": "Couldn’t load cost.",
   "web.cost.tryAgain": "Try again",
   "web.cost.period.30d": "30 days",
   "web.cost.period.year": "This year",
@@ -4804,7 +4837,8 @@ export const web = {
   "web.cost.noAssetLines": "No cost lines for {asset}",
   "web.cost.openWorkOrder": "Open {code}",
   "web.cost.timeEntries": "Time entries",
-  "web.cost.timeEntriesFailed": "Time entries didn’t load.",
+  "web.cost.timeEntriesLoadFailedTitle": "Couldn’t load time entries",
+  "web.cost.timeEntriesOfflineBody": "Connect to Hum to load time entries.",
   "web.cost.correctCategory": "Correct category",
   "web.cost.correctCategoryFor": "Correct category for {name}, {duration}",
   "web.cost.correctCategoryIntro":
@@ -4955,6 +4989,7 @@ export const web = {
   "web.labour.working": "Working…",
   "web.labour.peopleCount": { one: "{count} person", other: "{count} people" },
   "web.notifications.title": "Notifications",
+  "web.notifications.hum": "Hum",
   "web.notifications.bellLabel": "Notifications, {unread} unread",
   "web.notifications.close": "Close",
   "web.notifications.markAllRead": "Mark all read",
@@ -5180,11 +5215,10 @@ export const web = {
   "web.meters.noReadings": "No readings yet",
   "web.meters.loading": "Loading readings",
   "web.meters.noConnection": "No connection",
-  "web.meters.offlineTitle": "Couldn’t load readings",
   "web.meters.offlineBody": "Connect to Hum to load readings.",
+  "web.meters.loadFailedTitle": "Couldn’t load readings",
   "web.meters.offlineSaved": "Saved {when}",
   "web.meters.tryAgain": "Try again",
-  "web.meters.loadFailed": "Couldn’t load readings.",
   "web.meters.refreshFailed":
     "Couldn’t refresh. Showing the last readings this device saved.",
   "web.meters.noFlagged": "No readings to check",

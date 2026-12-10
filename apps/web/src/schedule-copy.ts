@@ -95,8 +95,6 @@ export const scheduleCopy = {
 
   loading: t("web.schedule-copy.scheduleCopy.loading"),
   loadFailed: t("web.schedule-copy.scheduleCopy.loadFailed"),
-  loadFailedBody: t("web.schedule-copy.scheduleCopy.loadFailedBody"),
-  tryAgain: t("web.schedule-copy.scheduleCopy.tryAgain"),
-  noConnection: t("web.schedule-copy.scheduleCopy.noConnection"),
+  loadOfflineBody: t("web.schedule-copy.scheduleCopy.loadOfflineBody"),
   offlineBody: t("web.schedule-copy.scheduleCopy.offlineBody"),
 } as const;
