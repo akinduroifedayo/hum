@@ -76,7 +76,7 @@ type Host = {
   grounds: Ground[];
 };
 
-const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 /** A 4px --bg-sheet halo under a placeholder, on both dark paths only. */
 const HALOED = [
   ["flags.css", ".flg-entry.is-selected .flg-count.is-skeleton"],
@@ -87,7 +87,7 @@ const HALOED = [
 ] as const;
 const HALO = "box-shadow:\\s*0 0 0 var\\(--space-unit\\) var\\(--bg-sheet\\)";
 function darkHalo(file: string, selector: string): [string, RegExp][] {
-  const sel = escape(selector).replace(/ /g, "\\s+");
+  const sel = escapeRe(selector).replace(/ /g, "\\s+");
   return [
     [file, new RegExp(`\\[data-theme="dark"\\]\\s+${sel}\\s*\\{[^}]*?${HALO}`)],
     [
