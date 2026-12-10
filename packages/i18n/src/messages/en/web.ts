@@ -5100,6 +5100,8 @@ export const web = {
   "web.meters.noForecastHint": "Needs two confirmed readings in 30 days",
   "web.meters.noForecastHelp":
     "A forecast needs two confirmed readings in the last 30 days.",
+  "web.meters.noForecastShortSpan":
+    "A forecast needs readings at least a day apart in the last 30 days.",
   "web.meters.noPM": "No PM uses this meter yet",
   "web.meters.needsCheck": {
     one: "1 reading to check",

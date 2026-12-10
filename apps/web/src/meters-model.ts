@@ -1,9 +1,15 @@
 import {
   type LateReason,
+  type MeterFlag,
+  type MeterForecast,
   mayHere,
+  meterFlag,
+  meterForecast,
   type Session,
   siteToday,
 } from "@hum/session";
+
+export type { MeterForecast, NoForecast } from "@hum/session";
 
 export interface Meter {
   id: string;
@@ -20,15 +26,22 @@ export interface Point {
   value: number;
   at: string;
   adjustment: number;
+  /** A rollover or replacement, not a reading (#840). */
+  reset?: boolean;
+  /** The server's insertion order, for points at the same device time. */
+  sync_seq?: string;
 }
 
 export interface MeterSummary extends Meter {
   last_confirmed: Point | null;
-  average_per_day: number | null;
+  /** Confirmed points from the 60 days before fetch, and always the last
+   * one. Every forecast and flag on the web comes from `meterForecast` and
+   * `meterFlag` over these and the current time, never a fetch-time result. */
+  recent_confirmed: Point[];
   flagged: number;
 }
 
-export type Flag = "lower" | "hours_per_day" | "high_use";
+export type Flag = MeterFlag;
 export type ReadingSource = "typed" | "scanned" | "route_checkpoint" | "sensor";
 
 export interface Reading {
@@ -40,6 +53,8 @@ export interface Reading {
   flag: Flag | null;
   status: "confirmed" | "flagged" | "held" | "void";
   late_reason: LateReason | null;
+  /** The server's insertion order, for readings at the same device time. */
+  sync_seq?: string;
 }
 
 export interface Decision {
@@ -52,6 +67,8 @@ export interface Decision {
   effective_at: string;
   old_final: number | null;
   new_start: number | null;
+  /** The server's one global order (#840). */
+  sync_seq?: string;
 }
 
 export interface MeterHistory {
@@ -61,7 +78,6 @@ export interface MeterHistory {
   decisions: Decision[];
   confirmed: Point[];
   last_confirmed: Point | null;
-  average_per_day: number | null;
 }
 
 export function meterActions(
@@ -108,6 +124,45 @@ export function filteredReadings(
 const DAY = 86_400_000;
 export const forecastWindow = 30 * DAY;
 
+// At the same device time, a confirmed point counts against a flag only if
+// the server confirmed it before it judged the flag, in its one global
+// order (#840). A reading is judged when saved, or again when released; a
+// reading becomes confirmed when saved, confirmed, released or named by a
+// rollover. A reset counts from its own decision. Without a sync_seq (older
+// cached data) a point at the same time counts.
+function decidedSeq(
+  decisions: readonly Decision[],
+  id: string,
+  kinds: readonly Decision["kind"][],
+  fallback?: string,
+) {
+  return (
+    decisions.findLast((d) => d.reading_id === id && kinds.includes(d.kind))
+      ?.sync_seq ?? fallback
+  );
+}
+
+function countsAgainst(history: MeterHistory, point: Point, reading: Reading) {
+  const t = Date.parse(point.at);
+  const at = Date.parse(reading.recorded_at);
+  if (t !== at) return t < at;
+  const judged = decidedSeq(
+    history.decisions,
+    reading.id,
+    ["release"],
+    reading.sync_seq,
+  );
+  const confirmed = point.reset
+    ? point.sync_seq
+    : decidedSeq(
+        history.decisions,
+        point.id,
+        ["confirm", "release", "rollover", "replacement"],
+        point.sync_seq,
+      );
+  return !judged || !confirmed || BigInt(confirmed) < BigInt(judged);
+}
+
 export function elapsedDays(from: string, to: string) {
   return (Date.parse(to) - Date.parse(from)) / DAY;
 }
@@ -120,25 +175,20 @@ export function numberInput(text: string): number | null {
   return Number.isFinite(value) ? value : null;
 }
 
+/** PM rule 10 for the confirmed readings a surface holds, at `at` (#840). */
+export function forecastAt(
+  points: readonly Point[],
+  at: number | string,
+): MeterForecast<Point> {
+  return meterForecast(points, new Date(at));
+}
+
 export function flagPreview(
-  meter: Pick<
-    MeterSummary,
-    "kind" | "flag_multiple" | "average_per_day" | "last_confirmed"
-  >,
+  meter: Pick<MeterSummary, "kind" | "flag_multiple" | "recent_confirmed">,
   value: number,
   at: string,
 ): Flag | null {
-  const last = meter.last_confirmed;
-  if (value < 0 || (last && value < last.value)) return "lower";
-  if (!last) return null;
-  const days = elapsedDays(last.at, at);
-  if (days <= 0) return null;
-  const rate = (value - last.value) / days;
-  if (meter.kind === "hours" && rate > 24) return "hours_per_day";
-  const average = meter.average_per_day;
-  return average !== null && average > 0 && rate > meter.flag_multiple * average
-    ? "high_use"
-    : null;
+  return meterFlag(meter, meter.recent_confirmed, value, at);
 }
 
 export function forecastValue(average: number | null) {
@@ -167,6 +217,16 @@ export function useForReading(points: readonly Point[], reading: Reading) {
   return point ? useBetween(before, point) : reading.value - before.value;
 }
 
+/** The readings the forecast measured, or null with no forecast. Readings
+ * at the same time count as the last of them, as on main: a same-time step
+ * draws no bar of its own, and the day before it ends at the last value. */
+function chartPoints(history: MeterHistory, now: number) {
+  const forecast = forecastAt(history.confirmed, now);
+  if (forecast.average === null) return null;
+  const readings = forecast.readings;
+  return readings.filter((p, i) => p.at !== readings[i + 1]?.at);
+}
+
 export function usageBars(
   history: MeterHistory,
   now: number,
@@ -181,18 +241,14 @@ export function usageBars(
     return { id, at, rate, flagged, day };
   }
   const bars = [];
-  const points = history.confirmed.filter(
-    (p, index) =>
-      Date.parse(p.at) >= start &&
-      Date.parse(p.at) <= now &&
-      p.at !== history.confirmed[index + 1]?.at,
-  );
-  if (points.length < 2 || history.average_per_day === null) return [];
+  const points = chartPoints(history, now);
+  if (!points) return [];
   for (const [i, point] of points.entries()) {
     const before = points[i - 1];
     if (!before) continue;
     const days = elapsedDays(before.at, point.at);
-    if (days > 0)
+    // #840: confirmed readings under a day apart give no usable rate.
+    if (days >= 1)
       bars.push(
         bar(point.at, useBetween(before, point) / days, point.id, false),
       );
@@ -200,16 +256,38 @@ export function usageBars(
   for (const reading of history.readings) {
     const at = Date.parse(reading.recorded_at);
     if (reading.status !== "flagged" || at < start || at > now) continue;
-    const before = previousPoint(history.confirmed, reading);
+    // #826: below the last confirmed point there's no usable rate until
+    // someone confirms it or records a rollover, so it draws no bar. At the
+    // same time it counts only if the server confirmed it first.
+    const last = history.confirmed.findLast((p) =>
+      countsAgainst(history, p, reading),
+    );
+    if (last && reading.value < last.value) continue;
+    // #840: like every bar, it starts at a reading the forecast measured,
+    // never at a reset, with the adjustment carried across.
+    const before = points.findLast((p) => Date.parse(p.at) < at);
     if (!before) continue;
     const days = elapsedDays(before.at, reading.recorded_at);
-    const use = reading.value - before.value;
-    // #826: below the last confirmed reading there's no usable rate until
-    // someone confirms it or records a rollover, so it draws no bar.
-    if (days > 0 && use > 0)
+    const use =
+      reading.value -
+      before.value -
+      ((last?.adjustment ?? 0) - before.adjustment);
+    if (days >= 1 && use > 0)
       bars.push(bar(reading.recorded_at, use / days, reading.id, true));
   }
   return bars;
+}
+
+/** DESIGN Use per day: the chart shows whenever there is a forecast, even with
+ * no usable bar, so the average line stays; with no forecast there is none. */
+export function usageChart(
+  history: MeterHistory,
+  now: number,
+  timeZone: string,
+) {
+  const { average } = forecastAt(history.confirmed, now);
+  if (average === null) return null;
+  return { bars: usageBars(history, now, timeZone), average };
 }
 
 export function usageScale(bars: readonly { rate: number }[], average: number) {

@@ -1,3 +1,4 @@
+import { type MeterFlag, meterForecast } from "@hum/session";
 import type { PoolClient } from "pg";
 
 export interface Meter {
@@ -10,7 +11,7 @@ export interface Meter {
   flag_multiple: number;
   created_at: Date;
 }
-export type Flag = "lower" | "hours_per_day" | "high_use";
+export type Flag = MeterFlag;
 export type ReadingStatus = "held" | "flagged" | "confirmed" | "void";
 interface Reading {
   sync_seq: string;
@@ -45,36 +46,17 @@ interface Point {
   at: Date;
   // Due points shift by new_start - old_final. Usage removes that shift.
   adjustment: number;
+  // A rollover or replacement, not a reading: never a forecast endpoint (#840).
+  reset: boolean;
 }
 
-const DAY = 86_400_000;
-export function averageUse(points: Point[], at: Date) {
-  const end = at.getTime();
-  const window = points.filter((p) => +p.at >= end - 30 * DAY && +p.at <= end);
-  const first = window[0];
-  const last = window.at(-1);
-  if (!first || !last || +last.at === +first.at) return null;
-  return (
-    ((last.value - first.value - (last.adjustment - first.adjustment)) * DAY) /
-    (+last.at - +first.at)
-  );
-}
-
-export function flagReading(
-  meter: Meter,
-  points: Point[],
-  value: number,
-  at: Date,
-): Flag | null {
-  const last = points.at(-1);
-  if (value < 0 || (last && value < last.value)) return "lower";
-  if (!last || +at <= +last.at) return null;
-  const rate = ((value - last.value) * DAY) / (+at - +last.at);
-  if (meter.kind === "hours" && rate > 24) return "hours_per_day";
-  const average = averageUse(points, at);
-  return average !== null && average > 0 && rate > meter.flag_multiple * average
-    ? "high_use"
-    : null;
+/** The confirmed points a meter summary carries for `meterForecast` and
+ * `meterFlag`: always the last one, and 60 days, so a record dialog that keeps
+ * its opening time still has its whole 30-day window after the list refreshes
+ * (#840). `meterForecast` trims to the window itself. */
+export function recentConfirmed<P extends { at: Date }>(points: P[], at: Date) {
+  const from = at.getTime() - 60 * 86_400_000;
+  return points.filter((p, i) => +p.at >= from || i === points.length - 1);
 }
 
 /** Called with a shared or write lock on the meter. The two reads see one history. */
@@ -115,6 +97,7 @@ export async function readMeterHistory(db: PoolClient, meter: Meter, at: Date) {
         at: d.effective_at,
         value: d.new_start,
         adjustment: d.new_start - d.old_final,
+        reset: true,
       });
       if (reading && +reading.recorded_at === +d.effective_at)
         afterReset.set(reading.id, d.sync_seq);
@@ -128,6 +111,7 @@ export async function readMeterHistory(db: PoolClient, meter: Meter, at: Date) {
         at: r.recorded_at,
         value: r.value,
         adjustment: 0,
+        reset: false,
       });
   }
   // At equal device times use insertion order, with the checked new-dial reading just after its reset.
@@ -139,13 +123,15 @@ export async function readMeterHistory(db: PoolClient, meter: Meter, at: Date) {
     adjustment += p.adjustment;
     p.adjustment = adjustment;
   }
+  const forecast = meterForecast(points, at);
   return {
     meter,
     readings,
     decisions,
     confirmed: points,
     last_confirmed: points.at(-1) ?? null,
-    average_per_day: averageUse(points, at),
+    average_per_day: forecast.average,
+    no_forecast: forecast.none,
     rollover_adjustment: adjustment,
   };
 }

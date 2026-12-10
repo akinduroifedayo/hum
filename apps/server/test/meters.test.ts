@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { after, before, it } from "node:test";
 import { createRecord, withActor } from "@hum/db";
 import { parseAssetsView, type Role } from "@hum/session";
+import { recentConfirmed } from "../src/meter-history.ts";
 import { type SyncHarness, startSyncHarness } from "./sync-harness.ts";
 
 let h: SyncHarness, site: string, asset: string;
@@ -275,6 +276,86 @@ it("skips the multiple for zero use or a sparse 30-day window, and applies the c
   const h = await api("Viewer", "GET", path(m));
   assert.equal(h.last_confirmed.value, 200);
   assert.equal(h.readings.at(-1).flag, "high_use");
+});
+
+it("gives no forecast and skips the multiple while confirmed readings span less than a day (#840)", async () => {
+  const minute = 1 / 1440;
+  const m = await add("counter");
+  const row = async () =>
+    (await api("Viewer", "GET", list())).meters.find(
+      (r: { id: string }) => r.id === m,
+    );
+  await take(m, 0, 0);
+  const one = await api("Viewer", "GET", path(m));
+  await take(m, 1, minute);
+  let h = await api("Viewer", "GET", path(m));
+  assert.equal(h.average_per_day, null);
+  assert.equal(h.no_forecast, "short_span");
+  assert.equal(one.average_per_day, null);
+  assert.equal(one.no_forecast, "few_readings");
+  assert.deepEqual(
+    [(await row()).average_per_day, (await row()).no_forecast],
+    [null, "short_span"],
+  );
+  // The web works the forecast out again from these and the current time.
+  assert.deepEqual(
+    (await row()).recent_confirmed.map((p: { value: number }) => p.value),
+    [0, 1],
+  );
+  // 5,000 in a day would be over 3 × a 1,440-a-day rate from the minute pair.
+  await take(m, 5001, 1);
+  h = await api("Viewer", "GET", path(m));
+  assert.equal(h.readings.at(-1).flag, null);
+  assert.equal(h.average_per_day, 5001);
+  assert.equal(h.no_forecast, null);
+  assert.equal((await row()).no_forecast, null);
+});
+
+it("sends no replayed basis for a stored flag: its copy names the check without numbers (#840, #842)", async () => {
+  const m = await add("counter");
+  await take(m, 0, 0);
+  await take(m, 100, 1);
+  const spike = await take(m, 501, 2);
+  const h = await api("Viewer", "GET", path(m));
+  const flagged = h.readings.find((r: { id: string }) => r.id === spike);
+  assert.equal(flagged.flag, "high_use");
+  assert.equal("flag_basis" in flagged, false);
+});
+
+it("never lets a rollover make the one-day span, and carries it across readings a day apart (#840)", async () => {
+  const minute = 1 / 1440;
+  const m = await add("counter");
+  await take(m, 100, 0);
+  await take(m, 101, minute);
+  await decide(m, {
+    kind: "rollover",
+    old_final: 110,
+    new_start: 0,
+    effective_at: day(2),
+  });
+  let h = await api("Viewer", "GET", path(m));
+  assert.equal(h.average_per_day, null);
+  assert.equal(h.no_forecast, "short_span");
+  // Before the fix this forecast 5 a day and ran the 3× check on it.
+  const after = await take(m, 100, 3);
+  h = await api("Viewer", "GET", path(m));
+  assert.equal(
+    h.readings.find((r: { id: string }) => r.id === after).flag,
+    null,
+  );
+  // Now readings span 3 days: (100 - 100 + 110) over 3 days, across the rollover.
+  assert.ok(Math.abs(h.average_per_day - 110 / 3) < 1e-9);
+});
+
+it("sends the confirmed points from the last 60 days, and always the last one (#840)", () => {
+  const at = new Date("2026-12-10T12:00:00Z");
+  const point = (day: string) => ({ at: new Date(`2026-${day}T12:00:00Z`) });
+  const old = [point("09-01"), point("09-20")];
+  assert.deepEqual(recentConfirmed(old, at), [old[1]]);
+  // 60 days: a record dialog keeping its opening time still has its window.
+  const kept = [point("10-01"), point("10-20"), point("11-10"), point("12-09")];
+  assert.deepEqual(recentConfirmed(kept, at), kept.slice(1));
+  assert.deepEqual(recentConfirmed([], at), []);
 });
 
 it("serializes retries, refuses another author and makes only recording sync-writable", async () => {

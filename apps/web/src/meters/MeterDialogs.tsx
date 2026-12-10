@@ -23,9 +23,11 @@ import {
   numberText,
   readingText,
   sourceText,
+  storedFlagText,
 } from "../meters-copy.ts";
 import {
   flagPreview,
+  forecastAt,
   type Meter,
   type MeterHistory,
   type MeterSummary,
@@ -331,7 +333,7 @@ function RecordInput({
                   flag,
                   meter,
                   last,
-                  meter.average_per_day,
+                  forecastAt(meter.recent_confirmed, at).average,
                   previewValue,
                   at,
                 )}
@@ -793,16 +795,7 @@ export function ReadingDecisionDialog({
               {reading.flag ? (
                 <p className="meter-signal">
                   <Icon id="warning" size={14} />
-                  <span>
-                    {flagText(
-                      reading.flag,
-                      meter,
-                      previousPoint(history.confirmed, reading),
-                      history.average_per_day,
-                      reading.value,
-                      reading.recorded_at,
-                    )}
-                  </span>
+                  <span>{storedFlagText(reading.flag, meter)}</span>
                 </p>
               ) : null}
               <p>

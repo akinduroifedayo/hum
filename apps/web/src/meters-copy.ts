@@ -3,6 +3,7 @@ import type { LateReason } from "@hum/session";
 import type {
   Flag,
   Meter,
+  NoForecast,
   Point,
   Reading,
   ReadingSource,
@@ -32,6 +33,20 @@ export function forecastText(average: number | null, unit: string) {
           unit,
         }),
       });
+}
+
+/** The sub line under `No forecast` on the meter page. */
+export function noForecastHint(reason: NoForecast | null) {
+  return reason === "short_span"
+    ? t("web.meters.noForecastShortSpan")
+    : t("web.meters.noForecastHint");
+}
+
+/** The full reason, as a tooltip on `No forecast`. */
+export function noForecastHelp(reason: NoForecast | null) {
+  return reason === "short_span"
+    ? t("web.meters.noForecastShortSpan")
+    : t("web.meters.noForecastHelp");
 }
 
 export function readingText(value: number, unit: string) {
@@ -130,15 +145,20 @@ export function flagText(
     : t("web.meters.hoursLimit", interval);
 }
 
-export function flagSentence(
-  reading: Reading,
-  meter: Meter,
-  last: Point | undefined,
-) {
-  if (reading.flag === "lower")
-    return last
-      ? t("web.meters.lowerBody", { last: numberText(last.value) })
-      : t("web.meters.lowerBodyShort");
+/** A stored flag names its check without numbers: what it was checked
+ * against isn't stored per flag yet (#842). */
+export function storedFlagText(flag: Flag, meter: Meter) {
+  if (flag === "lower") return t("web.meters.lowerShort");
+  return flag === "high_use"
+    ? t("web.meters.highUseShort", {
+        multiple: numberText(meter.flag_multiple),
+      })
+    : t("web.meters.hoursLimitShort");
+}
+
+/** The needs-check sentence for a stored flag, without numbers (#842). */
+export function flagSentence(reading: Reading, meter: Meter) {
+  if (reading.flag === "lower") return t("web.meters.lowerBodyShort");
   return reading.flag === "high_use"
     ? t("web.meters.highUseBody", { multiple: numberText(meter.flag_multiple) })
     : t("web.meters.hoursLimitBody");

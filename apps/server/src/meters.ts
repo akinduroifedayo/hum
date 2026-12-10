@@ -1,14 +1,14 @@
 import { randomUUID } from "node:crypto";
 import { type ActorTx, createRecord, updateRecord, withActor } from "@hum/db";
-import type { Action, LateReason } from "@hum/session";
+import { type Action, type LateReason, meterFlag } from "@hum/session";
 import type { Pool } from "pg";
 import { actAs, heldList, mayDo, rolesAt, rolesOnWorkOrder } from "./access.ts";
 import { emitEvent } from "./events.ts";
 import {
   type Flag,
-  flagReading,
   type Meter,
   readMeterHistory,
+  recentConfirmed,
 } from "./meter-history.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -215,7 +215,7 @@ export async function recordMeterReading(
   }
   const flag = heldForReview
     ? null
-    : flagReading(meter, history.confirmed, input.value, input.recorded_at);
+    : meterFlag(meter, history.confirmed, input.value, input.recorded_at);
   const result = await tx.client.query(
     `INSERT INTO meter_reading(id,site_id,meter_id,work_order_id,value,source,recorded_at,flag,held)
      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT(id) DO NOTHING`,
@@ -307,7 +307,7 @@ export async function settleLateReading(
     await appendDecision(tx, meter, {
       kind: "release",
       reading_id: r.id,
-      flag: flagReading(meter, h.confirmed, r.value, r.recorded_at),
+      flag: meterFlag(meter, h.confirmed, r.value, r.recorded_at),
     });
   }
   return true;
@@ -340,11 +340,14 @@ export function createMetersService(pool: Pool) {
         );
         const meters = [];
         for (const meter of rows) {
-          const h = await readMeterHistory(tx.client, meter, new Date());
+          const at = new Date();
+          const h = await readMeterHistory(tx.client, meter, at);
           meters.push({
             ...meter,
             last_confirmed: h.last_confirmed,
+            recent_confirmed: recentConfirmed(h.confirmed, at),
             average_per_day: h.average_per_day,
+            no_forecast: h.no_forecast,
             flagged: h.readings.filter((r) => r.status === "flagged").length,
           });
         }

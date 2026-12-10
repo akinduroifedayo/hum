@@ -1,10 +1,19 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { sampleSession, withRole } from "@hum/session";
-import { flagText, forecastText } from "../src/meters-copy.ts";
 import {
+  flagSentence,
+  flagText,
+  forecastText,
+  noForecastHelp,
+  noForecastHint,
+  storedFlagText,
+} from "../src/meters-copy.ts";
+import {
+  type Decision,
   filteredReadings,
   flagPreview,
+  forecastAt,
   type MeterHistory,
   type MeterSummary,
   meterActions,
@@ -15,12 +24,19 @@ import {
   rolloverPreview,
   shiftedDuePoint,
   usageBars,
+  usageChart,
   usageScale,
 } from "../src/meters-model.ts";
 
 const before = "2026-12-07T15:41:00.000Z";
 const now = "2026-12-08T15:41:00.000Z";
 const last: Point = { id: "last", value: 8412, at: before, adjustment: 0 };
+const tenDaysBefore = "2026-11-27T15:41:00.000Z";
+/** Confirmed readings 10 days apart, ending at `last`, at `perDay` a day. */
+const daily = (perDay: number): Point[] => [
+  { id: "old", value: 8412 - perDay * 10, at: tenDaysBefore, adjustment: 0 },
+  last,
+];
 const meter: MeterSummary = {
   id: "dial",
   asset_id: "press",
@@ -29,8 +45,8 @@ const meter: MeterSummary = {
   unit: "cycles",
   created_at: before,
   flag_multiple: 3,
-  average_per_day: 41,
   last_confirmed: last,
+  recent_confirmed: daily(41),
   flagged: 0,
 };
 const reading: Reading = {
@@ -68,7 +84,7 @@ it("previews all three reasons using the confirmed point, elapsed days and confi
     ...meter,
     kind: "hours" as const,
     unit: "hr",
-    average_per_day: 2,
+    recent_confirmed: daily(2),
   };
   assert.equal(flagPreview(hours, 8442, now), "hours_per_day");
   assert.equal(
@@ -76,15 +92,30 @@ it("previews all three reasons using the confirmed point, elapsed days and confi
     "30 hr in 1 day. An hour meter can’t run more than 24 hours a day",
   );
   assert.equal(
-    flagPreview({ ...hours, average_per_day: null }, 8436, now),
+    flagPreview({ ...hours, recent_confirmed: [last] }, 8436, now),
     null,
   );
   assert.equal(flagPreview({ ...meter, flag_multiple: 12 }, 8824, now), null);
   assert.equal(flagPreview(meter, last.value + 123, now), null);
   assert.equal(flagPreview(meter, 99_999, before), null);
   assert.equal(
-    flagPreview({ ...meter, last_confirmed: null }, -1, now),
+    flagPreview({ ...meter, recent_confirmed: [] }, -1, now),
     "lower",
+  );
+});
+
+it("explains no forecast by its reason, with the day-apart line for a short span (#840)", () => {
+  const dayApart =
+    "A forecast needs readings at least a day apart in the last 30 days.";
+  assert.equal(noForecastHint("short_span"), dayApart);
+  assert.equal(noForecastHelp("short_span"), dayApart);
+  assert.equal(
+    noForecastHint("few_readings"),
+    "Needs two confirmed readings in 30 days",
+  );
+  assert.equal(
+    noForecastHelp("few_readings"),
+    "A forecast needs two confirmed readings in the last 30 days.",
   );
 });
 
@@ -92,8 +123,8 @@ it("shows zero use as a forecast and skips only the multiple check when there is
   assert.equal(forecastText(null, "hr"), "No forecast");
   assert.equal(forecastText(0, "hr"), "0 hr a day");
   assert.equal(forecastText(18.64, "hr"), "18.6 hr a day");
-  for (const average_per_day of [null, 0]) {
-    const withoutRate = { ...meter, average_per_day };
+  for (const recent_confirmed of [[last], daily(0)]) {
+    const withoutRate = { ...meter, recent_confirmed };
     assert.equal(flagPreview(withoutRate, 99_999, now), null);
     assert.equal(flagPreview(withoutRate, 140, now), "lower");
     assert.equal(
@@ -199,7 +230,6 @@ it("charts adjusted confirmed use and keeps calculable flagged intervals separat
     readings: [reading, { ...reading, id: "void", status: "void" }],
     decisions: [],
     last_confirmed: last,
-    average_per_day: 50,
     confirmed: [
       { id: "old", value: 8360, at: "2026-12-06T15:41:00.000Z", adjustment: 0 },
       { ...last, value: 10, adjustment: -8400 },
@@ -216,12 +246,92 @@ it("charts adjusted confirmed use and keeps calculable flagged intervals separat
   );
   assert.deepEqual(
     usageBars(
-      { ...history, average_per_day: null },
+      { ...history, confirmed: [last] },
       Date.parse(now),
       "America/Chicago",
     ),
     [],
   );
+});
+
+it("draws no bar for a confirmed interval under a day inside a longer series (#840)", () => {
+  const history: MeterHistory = {
+    meter,
+    pm_plans: [],
+    readings: [],
+    decisions: [],
+    last_confirmed: null,
+    confirmed: [
+      {
+        id: "dec6",
+        value: 7800,
+        at: "2026-12-06T15:17:00.000Z",
+        adjustment: 0,
+      },
+      {
+        id: "0917",
+        value: 8100,
+        at: "2026-12-08T15:17:00.000Z",
+        adjustment: 0,
+      },
+      {
+        id: "0918",
+        value: 8412,
+        at: "2026-12-08T15:18:00.000Z",
+        adjustment: 0,
+      },
+    ],
+  };
+  assert.deepEqual(
+    usageBars(history, Date.parse(now), "America/Chicago").map(
+      ({ id, rate }) => [id, rate],
+    ),
+    [["0917", 150]],
+  );
+});
+
+it("keeps the chart and its average with a forecast even when every interval is under a day (#840)", () => {
+  const history: MeterHistory = {
+    meter,
+    pm_plans: [],
+    readings: [],
+    decisions: [],
+    last_confirmed: null,
+    confirmed: [
+      { id: "h0", value: 0, at: "2026-12-07T09:00:00.000Z", adjustment: 0 },
+      { id: "h12", value: 12, at: "2026-12-07T21:00:00.000Z", adjustment: 0 },
+      { id: "h24", value: 24, at: "2026-12-08T09:00:00.000Z", adjustment: 0 },
+    ],
+  };
+  assert.deepEqual(usageChart(history, Date.parse(now), "America/Chicago"), {
+    bars: [],
+    average: 24,
+  });
+  assert.equal(
+    usageChart(
+      {
+        ...history,
+        confirmed: [
+          { id: "m0", value: 0, at: "2026-12-08T15:00:00.000Z", adjustment: 0 },
+          { id: "m1", value: 1, at: "2026-12-08T15:01:00.000Z", adjustment: 0 },
+        ],
+      },
+      Date.parse(now),
+      "America/Chicago",
+    ),
+    null,
+  );
+  // Cached history: the oldest reading has left the 30-day window since it
+  // was fetched, and the rest are a minute apart.
+  const aged: MeterHistory = {
+    ...history,
+    confirmed: [
+      { id: "old", value: 0, at: "2026-11-01T09:00:00.000Z", adjustment: 0 },
+      { id: "m0", value: 30, at: "2026-12-08T15:00:00.000Z", adjustment: 0 },
+      { id: "m1", value: 31, at: "2026-12-08T15:01:00.000Z", adjustment: 0 },
+    ],
+  };
+  assert.equal(usageChart(aged, Date.parse(now), "America/Chicago"), null);
 });
 
 it("#826: a flagged reading below the last confirmed one draws no bar and leaves the scale to real use", () => {
@@ -235,7 +345,6 @@ it("#826: a flagged reading below the last confirmed one draws no bar and leaves
     ],
     decisions: [],
     last_confirmed: last,
-    average_per_day: 39,
     confirmed: [
       { id: "old", value: 8250, at: "2026-12-06T15:41:00.000Z", adjustment: 0 },
       last,
@@ -261,4 +370,252 @@ it("#826: a flagged reading below the last confirmed one draws no bar and leaves
   );
   assert.equal(usageScale(lowerOnly, 39), 162);
   assert.equal(usageScale([], -5), 1);
+});
+
+it("every web surface reads the forecast from the readings it holds and now, not a fetched rate (#840)", () => {
+  // An asset-row summary or cached history: a day apart when fetched...
+  const held: Point[] = [
+    { id: "a", value: 100, at: "2026-11-08T15:41:00.000Z", adjustment: 0 },
+    { id: "b", value: 140, at: "2026-11-09T15:41:00.000Z", adjustment: 0 },
+    { id: "c", value: 141, at: "2026-11-09T15:42:00.000Z", adjustment: 0 },
+  ];
+  assert.equal(
+    forecastAt(held, "2026-12-08T15:40:00.000Z").average,
+    (41 * 86_400_000) / 86_460_000,
+  );
+  // ...then "a" ages out of the 30 days and the rest are a minute apart.
+  assert.deepEqual(forecastAt(held, "2026-12-08T15:42:00.000Z"), {
+    average: null,
+    none: "short_span",
+    flagCheck: false,
+    readings: [],
+  });
+  const summary = { ...meter, recent_confirmed: held };
+  assert.equal(flagPreview(summary, 9999, "2026-12-08T15:42:00.000Z"), null);
+});
+
+it("a same-time confirmed step draws no bar of its own, and the day before it ends at the last value (#840)", () => {
+  const day = (n: number) => `2026-12-0${n}T12:00:00.000Z`;
+  const history: MeterHistory = {
+    meter,
+    pm_plans: [],
+    readings: [],
+    decisions: [],
+    last_confirmed: null,
+    confirmed: [
+      { id: "d1", value: 0, at: day(1), adjustment: 0 },
+      { id: "d2", value: 100, at: day(2), adjustment: 0 },
+      { id: "d2b", value: 200, at: day(2), adjustment: 0 },
+    ],
+  };
+  assert.deepEqual(
+    usageBars(history, Date.parse(day(3)), "America/Chicago").map(
+      ({ id, rate }) => [id, rate],
+    ),
+    [["d2b", 200]],
+  );
+});
+
+it("a rollover is never a chart endpoint: no chart under a day of readings, and use carries across it (#840)", () => {
+  const day = (n: number) => `2026-12-0${n}T12:00:00.000Z`;
+  const base = {
+    meter,
+    pm_plans: [],
+    readings: [],
+    decisions: [],
+    last_confirmed: null,
+  };
+  const minuteThenRollover: MeterHistory = {
+    ...base,
+    confirmed: [
+      { id: "a", value: 100, at: "2026-12-01T12:00:00.000Z", adjustment: 0 },
+      { id: "b", value: 101, at: "2026-12-01T12:01:00.000Z", adjustment: 0 },
+      { id: "r", value: 0, at: day(3), adjustment: -110, reset: true },
+    ],
+  };
+  const now = Date.parse(day(4));
+  assert.equal(usageChart(minuteThenRollover, now, "America/Chicago"), null);
+  assert.deepEqual(usageBars(minuteThenRollover, now, "America/Chicago"), []);
+  const across: MeterHistory = {
+    ...base,
+    confirmed: [
+      { id: "a", value: 1000, at: day(1), adjustment: 0 },
+      { id: "r", value: 0, at: day(2), adjustment: -1200, reset: true },
+      { id: "b", value: 30, at: day(3), adjustment: -1200 },
+    ],
+  };
+  const chart = usageChart(across, now, "America/Chicago");
+  assert.equal(chart?.average, 115);
+  assert.deepEqual(
+    chart?.bars.map(({ id, rate }) => [id, rate]),
+    [["b", 115]],
+  );
+});
+
+it("a flagged bar starts at a reading the forecast measured, never at a reset, and needs a day (#840)", () => {
+  const day = (n: number) => `2026-12-0${n}T12:00:00.000Z`;
+  const flagged = (id: string, value: number, at: string): Reading => ({
+    ...reading,
+    id,
+    value,
+    recorded_at: at,
+    flag: "high_use",
+  });
+  const history: MeterHistory = {
+    meter,
+    pm_plans: [],
+    decisions: [],
+    last_confirmed: null,
+    confirmed: [
+      { id: "a", value: 100, at: day(1), adjustment: 0 },
+      { id: "b", value: 200, at: day(2), adjustment: 0 },
+      { id: "r", value: 0, at: day(3), adjustment: -210, reset: true },
+    ],
+    readings: [
+      flagged("spike", 400, day(4)),
+      flagged("soon", 900, "2026-12-02T12:30:00.000Z"),
+    ],
+  };
+  const bars = usageBars(history, Date.parse(day(5)), "America/Chicago");
+  // (400 - 200 + 210) over the 2 days since b, not 400 a day since the reset.
+  assert.deepEqual(
+    bars.map(({ id, rate, flagged }) => [id, rate, flagged]),
+    [
+      ["b", 100, false],
+      ["spike", 205, true],
+    ],
+  );
+});
+
+it("a stored flag names its check without numbers until its basis is stored (#840, #842)", () => {
+  assert.equal(
+    storedFlagText("high_use", meter),
+    "More than 3 × the usual use per day",
+  );
+  assert.equal(
+    storedFlagText("lower", meter),
+    "Lower than the last confirmed reading",
+  );
+  assert.equal(
+    flagSentence(reading, meter),
+    "is lower than the last confirmed reading",
+  );
+});
+
+it("at the same time, only a point the server confirmed before it judged the flag can hide a hatched bar (#840)", () => {
+  const day = (n: number) => `2026-12-0${n}T12:00:00.000Z`;
+  const a = { id: "a", value: 100, at: day(1), adjustment: 0, sync_seq: "1" };
+  const b = { id: "b", value: 200, at: day(2), adjustment: 0, sync_seq: "2" };
+  const r = {
+    id: "r",
+    value: 0,
+    at: day(3),
+    adjustment: -210,
+    reset: true,
+    sync_seq: "3",
+  };
+  const decision = (
+    kind: Decision["kind"],
+    id: string,
+    seq: string,
+  ): Decision => ({
+    id: `d${seq}`,
+    kind,
+    reading_id: id,
+    reason: null,
+    actor_name: "Ana",
+    created_at: day(3),
+    effective_at: day(3),
+    old_final: null,
+    new_start: null,
+    sync_seq: seq,
+  });
+  const flagged = (
+    confirmed: Point[],
+    readings: Reading[],
+    decisions: Decision[] = [],
+  ) =>
+    usageBars(
+      {
+        meter,
+        pm_plans: [],
+        last_confirmed: null,
+        confirmed,
+        readings,
+        decisions,
+      },
+      Date.parse(day(5)),
+      "America/Chicago",
+    )
+      .filter((bar) => bar.flagged)
+      .map(({ id, rate }) => [id, rate]);
+  const at = (n: number, id: string, value: number, seq: string): Reading => ({
+    ...reading,
+    id,
+    value,
+    recorded_at: day(n),
+    sync_seq: seq,
+  });
+  // Confirmed 20 saved first, then a lower 0 at the same time: no bar.
+  assert.deepEqual(
+    flagged(
+      [
+        a,
+        b,
+        r,
+        { id: "c", value: 20, at: day(4), adjustment: -210, sync_seq: "4" },
+      ],
+      [at(4, "low", 0, "5")],
+    ),
+    [],
+  );
+  // Flagged 400 saved first, then 500 at the same time: the 400 bar stays,
+  // (400 - 200 + 210) over 2 days from the day 2 reading.
+  assert.deepEqual(
+    flagged(
+      [
+        a,
+        b,
+        r,
+        { id: "c", value: 500, at: day(4), adjustment: -210, sync_seq: "5" },
+      ],
+      [at(4, "f", 400, "4")],
+    ),
+    [["f", 205]],
+  );
+  // 600 then 550 at the same time, both flagged against 200; 600 confirmed
+  // afterwards. 550 was judged before 600 was confirmed, so its bar stays.
+  assert.deepEqual(
+    flagged(
+      [
+        a,
+        b,
+        { id: "six", value: 600, at: day(3), adjustment: 0, sync_seq: "3" },
+      ],
+      [at(3, "five", 550, "4")],
+      [decision("confirm", "six", "5")],
+    ),
+    [["five", 350]],
+  );
+  // After a rollover, a held 150, then a confirmed 300 at the same time,
+  // then 150 released as lower against 300: no bar.
+  assert.deepEqual(
+    flagged(
+      [
+        a,
+        b,
+        r,
+        {
+          id: "three",
+          value: 300,
+          at: day(3),
+          adjustment: -210,
+          sync_seq: "5",
+        },
+      ],
+      [at(3, "held", 150, "4")],
+      [decision("release", "held", "6")],
+    ),
+    [],
+  );
 });
