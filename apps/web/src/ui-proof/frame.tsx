@@ -155,7 +155,7 @@ export function PickPair({
       </div>
       <div data-proposal>
         <h5 className="proof-side proof-proposal">
-          {t("web-ui.picks.proposal")}
+          {t("web-ui.picks.proposalLabel")}
         </h5>
         <StockLook.Provider value={true}>{stock}</StockLook.Provider>
       </div>

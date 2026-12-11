@@ -248,7 +248,7 @@ export const webUi = {
   "web-ui.picks.onGround": "On the page ground",
   "web-ui.picks.onSheet": "On a sheet",
   "web-ui.picks.default": "Hum's look, the default",
-  "web-ui.picks.proposal": "Stock look · proposal, needs Ife's yes",
+  "web-ui.picks.proposalLabel": "Proposal · needs Ife's yes",
   "web-ui.picks.bare": "Bare",
   "web-ui.picks.wrapped": "Inside a Hum screen",
   "web-ui.picks.queue": "Queue",

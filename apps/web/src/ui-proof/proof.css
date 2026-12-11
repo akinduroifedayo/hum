@@ -85,7 +85,8 @@
   min-width: 0;
 }
 /* Which side of a pair is which. A proposal's side is drawn so it can't be
-   taken for Hum's default: a dashed redline frame and its label. */
+   taken for Hum's default: a dashed ink frame and its label. Not red, which
+   is Hum's error colour and would lean against the proposal. */
 .proof-side {
   margin: 0;
   color: var(--text-muted);
@@ -93,11 +94,11 @@
   font-weight: 600;
 }
 .proof-proposal {
-  color: var(--signal-redline-text);
+  color: var(--text-primary);
 }
 [data-proposal] {
   padding: var(--space-sm);
-  border: 1px dashed var(--signal-redline-text);
+  border: 1px dashed var(--text-primary);
   border-radius: var(--radius-lg);
 }
 .proof-stage {
