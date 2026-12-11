@@ -60,6 +60,34 @@ describe("the asset page's title block: ID, title, facts (#821)", () => {
   });
 });
 
+describe("work order and request title facts (#821)", () => {
+  it("shows the work order ID and priority above the title and scheduling facts below", () => {
+    const page = read("work-orders/WorkOrdersPage.tsx");
+    const start = page.indexOf('<div className="wo-title-block">');
+    const end = page.indexOf("{assetPlate}", start);
+    const block = page.slice(start, end);
+    const title = block.indexOf('<h1 className="wo-title">');
+    const id = block.indexOf("{codeOf(order)}");
+    const priority = block.indexOf("{header.chip}");
+    assert.ok(id >= 0 && priority > id && title > priority, block);
+    assert.ok(block.indexOf("{workTypeLine(order, subTypes)}") > title, block);
+    assert.ok(block.indexOf("{header.finish}") > title, block);
+  });
+
+  it("uses the page title role for Requests until a selected request has the title", () => {
+    const page = read("requests/TriagePage.tsx");
+    assert.match(
+      page,
+      /\{showingRequest \? \(\s*<span className="hum-type-title-section">\{words\.requests\}<\/span>\s*\) : \(\s*<h1 className="hum-type-title-page">\{words\.requests\}<\/h1>/,
+    );
+    assert.match(page, /:\s*showingRequest \? \(\s*<RequestSheet/);
+    assert.match(
+      page,
+      /<h1 className="wo-title">\{asset\?\.name \?\? place\}<\/h1>[\s\S]*?<p className="hum-type-meta at-help">\s*\{\[[\s\S]*?words\.waitingSince\(/,
+    );
+  });
+});
+
 describe("Sites and Audit Trail counts are facts below their headings (#821)", () => {
   it("keeps the Sites count out of the heading's accessible name", () => {
     const page = read("sites/SitesPage.tsx");
