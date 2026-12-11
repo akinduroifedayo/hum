@@ -463,6 +463,28 @@ const hosts: Record<string, Host[]> = {
   "sites/SitesPage.tsx": [
     own("Sites", [RAIL_PAINT, SHEET_PAINT], ["bg-sheet"]),
   ],
+  // #881: the copied Skeleton paints `bg-skeleton`, which theme.css maps to
+  // --bg-skeleton (the `.hum-skeleton` fill). It shows only on the proof page,
+  // bare on the page ground and inside a sheet.
+  "ui/skeleton.tsx": [
+    own(
+      "Skeleton part on the proof page",
+      [
+        ["ui/theme.css", /--color-skeleton:\s*var\(--bg-skeleton\)/],
+        ["ui/skeleton.tsx", /"block bg-skeleton"/],
+        cssPaint("ui-proof/proof.css", ".proof", "bg-ground"),
+        cssPaint("ui-proof/proof.css", ".proof-part", "bg-sheet"),
+      ],
+      ["bg-ground", "bg-sheet"],
+    ),
+  ],
+  "ui-proof/gallery/status.tsx": [
+    own(
+      "Proof gallery cell",
+      [cssPaint("ui-proof/proof.css", ".proof-part", "bg-sheet")],
+      ["bg-sheet"],
+    ),
+  ],
   "work-orders/AssetWork.tsx": [
     sheet("Asset work", ["work-orders/AssetWork.tsx", /wo-skel-row/]),
   ],
@@ -612,8 +634,10 @@ describe("Web skeleton fills read --bg-skeleton (#796)", () => {
   });
 });
 
+// `bg-skeleton` is the copied part's utility, `ui/skeleton.tsx` any file that
+// places it (#881).
 const DRAWS_PLACEHOLDER =
-  /SkeletonLines|hum-skeleton|is-skeleton|doc-bar|flg-skeleton|wk-skeleton|pw-skeleton|inbox-skel|doc-viewer-skeleton|comment-photo-placeholder|doc-row--skeleton/;
+  /SkeletonLines|hum-skeleton|is-skeleton|doc-bar|flg-skeleton|wk-skeleton|pw-skeleton|inbox-skel|doc-viewer-skeleton|comment-photo-placeholder|doc-row--skeleton|bg-skeleton|ui\/skeleton\.tsx/;
 
 describe("Every web skeleton host is in the table (#796)", () => {
   it("lists every file that draws a placeholder", () => {
