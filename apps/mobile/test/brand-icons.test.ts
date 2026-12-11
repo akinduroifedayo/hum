@@ -39,13 +39,12 @@ describe("brand icons on the phone", () => {
     it(`${name} matches brand/icons/${name}.svg`, () => {
       const drawn = {
         strokeWidth: glyph.strokeWidth,
-        shapes: glyph.shapes.map(
-          (s): Drawn =>
-            "d" in s
-              ? { d: s.d }
-              : "rect" in s
-                ? { rect: [...s.rect] }
-                : { circle: [...s.circle] },
+        shapes: glyph.shapes.map((s): Drawn =>
+          "d" in s
+            ? { d: s.d }
+            : "rect" in s
+              ? { rect: [...s.rect] }
+              : { circle: [...s.circle] },
         ),
       };
       assert.deepEqual(drawn, fileShapes(name));
@@ -65,6 +64,7 @@ describe("phone tab bar icons (#678)", () => {
       "request",
       "inbox",
       "asset",
+      "more",
     ])
       assert.ok(name in brandGlyphs, name);
     assert.match(shell, /home: "today",/);
@@ -73,10 +73,7 @@ describe("phone tab bar icons (#678)", () => {
     assert.match(shell, /requests: "request",/);
     assert.match(shell, /inbox: "inbox",/);
     assert.match(shell, /assets: "asset",/);
-  });
-  it("More draws three dots until its brand file is drawn (#857)", () => {
-    assert.ok(!("more" in brandGlyphs));
-    assert.match(shell, /#857[^\n]*\n\s*more: "more-horizontal",/);
+    assert.match(shell, /more: "more",/);
   });
   it("every tab icon draws at the 1.75 nav stroke", () => {
     assert.match(shell, /const navStroke = 1\.75;/);

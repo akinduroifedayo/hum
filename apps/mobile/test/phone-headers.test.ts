@@ -172,7 +172,6 @@ describe("one pushed-screen header on iPhone and Android (#672, #673)", () => {
       {
         "work-orders/TodayScreen.tsx": 1, // a card's More, not a bar's
         "asset-types/ui.tsx": 1, // a field row's menu, not a bar's
-        "shell/PhoneShell.tsx": 1, // the More tab's icon (#857), not a bar's
       },
       "use MoreControl from src/sites/ui.tsx",
     );

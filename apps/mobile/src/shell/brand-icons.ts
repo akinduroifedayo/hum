@@ -107,6 +107,14 @@ export const brandGlyphs = {
     strokeWidth: 1.75,
     shapes: [{ d: "M3.5 20.5h17M7 17v-5M12 17V6.5M17 17v-7.5" }],
   },
+  more: {
+    strokeWidth: 1.75,
+    shapes: [
+      { circle: [5, 12, 0.9] },
+      { circle: [12, 12, 0.9] },
+      { circle: [19, 12, 0.9] },
+    ],
+  },
   request: {
     strokeWidth: 1.75,
     shapes: [{ d: "M5.5 21V3.5" }, { d: "M5.5 4h12l-2.5 4.5 2.5 4.5h-12" }],

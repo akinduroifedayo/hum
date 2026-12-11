@@ -145,8 +145,7 @@ const tabIcons: Record<TabId, IconName> = {
   inbox: "inbox",
   reports: "reports",
   assets: "asset",
-  // #857: no brand file for More yet; three dots until it is drawn.
-  more: "more-horizontal",
+  more: "more",
 };
 
 /** Every tab icon draws at the brand nav stroke (#678; web's NAV_STROKE). */
