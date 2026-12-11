@@ -268,7 +268,8 @@ function RecordInput({
 
   const value = numberInput(draft);
   const previewValue = numberInput(previewDraft);
-  const last = meter.last_confirmed;
+  // The point in effect at the reading's time, not a later reset (#844).
+  const last = previewPoint(meter, at);
   const flag =
     previewValue === null ? null : flagPreview(meter, previewValue, at);
   return (
@@ -334,7 +335,7 @@ function RecordInput({
                 {flagText(
                   flag,
                   meter,
-                  previewPoint(meter, at),
+                  last,
                   forecastAt(meter.recent_confirmed, at).average,
                   previewValue,
                   at,
