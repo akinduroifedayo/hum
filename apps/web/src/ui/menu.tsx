@@ -7,6 +7,7 @@ import {
   type ReactElement,
   type ReactNode,
   useContext,
+  useLayoutEffect,
 } from "react";
 import type {
   MenuItemProps as AriaMenuItemProps,
@@ -28,6 +29,7 @@ import {
   Text as AriaText,
   Pressable,
   RootMenuTriggerStateContext,
+  setInteractionModality,
   useSlottedContext,
 } from "react-aria-components";
 import { CheckboxGlyph } from "./checkbox-glyph.tsx";
@@ -179,6 +181,14 @@ export function MenuList<T extends object>({
   className,
   ...props
 }: AriaMenuProps<T>) {
+  // Enter or Space on a plain button reaches React Aria as a click it counts
+  // as virtual, and it then focuses the list, not the first row. A key open
+  // highlights the first row (DESIGN.md › Menus and action pop-ups (web) ›
+  // Keys and focus). A layout effect runs before React Aria's own.
+  const autoFocus = props.autoFocus;
+  useLayoutEffect(() => {
+    if (autoFocus && openedByKeyboard()) setInteractionModality("keyboard");
+  }, [autoFocus]);
   return (
     <AriaMenu
       {...props}
@@ -221,12 +231,16 @@ export function MenuItem<T extends object>({
       onAction={
         onAction &&
         (() => {
-          // Focus goes back before the row runs, not after the menu shuts:
-          // a dialog the row opens then returns focus to the trigger, not to
-          // this row, which is gone by the time the dialog closes.
+          // The row runs once the menu has shut and the page is no longer
+          // inert, with focus back on the trigger: a dialog the row opens
+          // then returns focus to the trigger, not to this row, which is
+          // gone by the time the dialog closes.
           const back = returnTo();
-          if (back instanceof HTMLElement) back.focus({ preventScroll: true });
-          onAction();
+          if (!(back instanceof HTMLElement)) return onAction();
+          requestAnimationFrame(() => {
+            back.focus({ preventScroll: true });
+            onAction();
+          });
         })
       }
       textValue={
