@@ -521,7 +521,13 @@ export function TriagePage({
               onClick={drawer.onOpen}
             >
               <Icon id="doc" size={14} />
-              {words.queueButton(queue.waiting.length)}
+              {requests === null ? (
+                <>
+                  {words.requests} <span aria-hidden="true">–</span>
+                </>
+              ) : (
+                words.queueButton(queue.waiting.length)
+              )}
             </button>
           ) : null}
           {showingRequest ? (

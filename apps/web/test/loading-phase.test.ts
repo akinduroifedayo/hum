@@ -103,6 +103,13 @@ describe("Request Triage loading (#813)", () => {
     );
   });
 
+  it("shows a silent – on the narrow-width queue button until the list loads", () => {
+    assert.match(
+      page,
+      /\{requests === null \? \(\s*<>\s*\{words\.requests\} <span aria-hidden="true">–<\/span>\s*<\/>\s*\) : \(\s*words\.queueButton\(queue\.waiting\.length\)\s*\)\}/,
+    );
+  });
+
   it("shows no Requests board count or footer count until the list loads", () => {
     assert.match(
       page,
