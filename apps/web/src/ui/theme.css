@@ -95,6 +95,8 @@
   --color-segmented-control-background: var(--bg-tray);
   --color-segmented-control-selected-background: var(--ui-raised);
   --color-control-indicator-background: var(--text-primary);
+  /* The tab underline: a named Violet Rule exception (DESIGN.md, Pass 2). */
+  --color-tab-current: var(--tab-current-fg);
   --color-border-button-default: var(--border-strong);
   --color-border-button-hover: var(--text-secondary);
   --color-border-checkbox-default: var(--border-control);

@@ -17,14 +17,16 @@ import { Glyph, type GlyphId } from "./glyph.tsx";
 
 /**
  * Tabs, in Hum's look (design lead's #881 target, board 01): a row of words
- * on a hairline, the open one in ink with a 2px ink underline.
+ * on a hairline, the open one in ink with a 2px violet underline.
  *   tab    Geist 13px / 600, `--text-secondary`; open `--text-primary`;
  *          20px apart, no fill
+ *   underline  2px `--tab-current-fg`, the tab underline the Violet Rule
+ *          names (DESIGN.md, Pass 2 look); the label stays ink
  *   icon   optional 16px leading Hum glyph, takes the label colour
  *   count  optional trailing count in mono, `--text-muted`
  *   disabled  the 0.45 fade
  *
- * BoardUI's underline stays, in ink: never violet or a blue accent. Its
+ * BoardUI's underline stays, in Hum's violet, never a blue accent. Its
  * tinted count pill and colour fades are out. The underline is React Aria's
  * SelectionIndicator, moving by `translate` on `motion-thumb` timing; it
  * takes the new tab's width at once.
@@ -49,7 +51,7 @@ const styles = {
 
   // Sits on the list's hairline, so the open tab's line replaces it.
   underline:
-    "pointer-events-none absolute inset-x-0 -bottom-px h-0.5 bg-text-primary motion-thumb",
+    "pointer-events-none absolute inset-x-0 -bottom-px h-0.5 bg-tab-current motion-thumb",
 
   label: "min-w-0 truncate",
 
