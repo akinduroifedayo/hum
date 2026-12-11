@@ -1,70 +1,88 @@
 # Empty and calm states (#822)
 
-One idiom for empty and calm screens on web and phone, per DESIGN.md *Pass 2 look* › *Quiet and empty states* and *Empty, Loading, Error and Offline* › *Empty (whole view)*.
+Every empty or calm state on web and phone is one of the four cases in DESIGN.md › *Pass 2 look* › *Quiet and empty states*, drawn with the anatomy in *Empty, Loading, Error and Offline* › *Empty*.
 
-## The idiom
+The mapping is the design lead's inventory, `EMPTY-STATE-INVENTORY-822.md` (Pass 2 visual review, 2026-12-11). It numbers each state W1–W30 (web) and P1–P15 (phone) and names its case. This page records what the code does for each one now. Where the two disagree, the inventory wins.
 
-- **Calm screen:** one flat quiet line on the wash, the green check and one sentence (`Nothing needs you right now`). No card, no button. Phone: `QuietLine` in `apps/mobile/src/shell/parts.tsx`.
-- **Whole-view empty:** web `EmptyView` (`apps/web/src/shell/States.tsx`), phone `EmptyState` (`apps/mobile/src/shell/parts.tsx`). The Plate scene, or a named variant's feature icon. The phone Inbox feed draws its tray (`art="inbox-tray"`). Then a title, a body and the standard secondary.
-- **Search with no hits:** text only, no panel or art. Then a secondary `Reset search` (or the screen's named reset). Phone: `SearchEmpty` in `apps/mobile/src/asset-types/ui.tsx`.
-- **Next place:** a plain list row, `Label · N open ›`, never a text link. Phone Today uses `Section` with `InfoRow`.
-- **Standard secondary:** web `hum-btn hum-btn--secondary`. Phone `SecondaryAction` (`apps/mobile/src/asset-types/ui.tsx`), or `EmptyState`'s own tonal button inside its panel.
+## The pieces
 
-## Inventory
+- **All done:** `QuietLine`. The green check and the state's own title as one flat line: no card, tile, Plate, body, counts or button. Web `apps/web/src/shell/States.tsx`, phone `apps/mobile/src/shell/parts.tsx`. The header keeps its own actions.
+- **A way onwards from all done:** `NextPlaceRow` under the line, a plain list row with a chevron, never a text link. Same two files.
+- **First use and permission-limited:** web `EmptyView`, phone `EmptyState` (or the screen's text anatomy). At most one action, the standard secondary, never a primary. Permission-limited has no action at all, never a disabled button.
+- **Filtered to nothing:** text only, no art. The reset is the standard secondary; an offer such as `Flag “<query>”` is a second secondary under it.
+- **Inside a section:** one `--text-secondary` line, no button.
+- **Standard secondary:** web `hum-btn hum-btn--secondary`. Phone `SecondaryAction` (`apps/mobile/src/asset-types/ui.tsx`), and `EmptyState`'s action, which draws the same `buttonLook(…, "secondary")`.
 
-Idiom key: **Calm** quiet line, **Whole** whole-view empty, **Search** text-only search empty, **Line** a one-line list empty inside a populated screen, **Next** next-place row.
+## Web
 
-### Web
+| State | Case | What the code does now |
+|---|---|---|
+| W1 Work orders `All caught up` | All done | `QuietLine`. Body and `New work order` gone from the state; the header keeps `New work order`. Decided in `workOrdersEmptyOf` (`work-orders-model.ts`) |
+| W1b `Nothing closed or cancelled yet` | First use | `EmptyView`, check-circle, title and body, no action. Unchanged |
+| W1c Work orders search or filters | Filtered | Text only; `Clear search` or `Clear filters` secondary. `New work order` gone from the state |
+| W2 `No work orders to show` | Permission | `doc` icon, title, body, no action. Unchanged |
+| W3 Queue rail | Inside a section | One line; search's `Clear search` is the secondary |
+| W4 Requests `No requests waiting` | All done | `QuietLine`. Tile, body and the `Approved · Merged · Rejected` line gone |
+| W5 Requests queue list | Inside a section | One line; a search adds the secondary `Reset search` |
+| W6 `Nothing to review` | All done | `QuietLine` |
+| W7 `Nothing in the review queue` | All done | `QuietLine` |
+| W8 Notifications | Named exception | Unchanged |
+| W9 Flags `No flags waiting` | All done | `QuietLine`. Plate, body and button gone. On the waiting filter, `Show added and dismissed flags` is a `NextPlaceRow` under the line |
+| W10 Your flags | First use | Text line. Unchanged |
+| W11 Locations and assets | First use / permission | Plate, title, body, one secondary: `Add location` for editors, else `New asset` for those who may add assets, else none |
+| W12 Location contents | Inside a section | Unchanged |
+| W13 Location tray search | Filtered | Text; secondary `Reset search`, then the flag offer as a secondary (the tonal style is gone) |
+| W14 Tray assets | Inside a section | Unchanged |
+| W15 Child assets | Inside a section | Unchanged |
+| W16 Asset open work and history | Inside a section | Unchanged |
+| W17 Audit trail | First use / filtered | Plate on a new ledger only; filtered is text with the secondary `Clear filters` |
+| W18 Audit trail search | Filtered | Text; secondary `Clear search`. Unchanged |
+| W19 Record activity by kind | Filtered | Filter tile gone; text and the secondary `Show all activity` |
+| W20 Record activity, none | Inside a section | Unchanged |
+| W21 Asset types, no custom types | First use | One secondary: `New asset type` for editors, else `Browse starter types`. No primary |
+| W22 Asset types search | Filtered | Text; secondary `Reset search`, secondary `New type “q”`. Unchanged |
+| W23 Type fields | Inside a section | Unchanged |
+| W24 Planner week, no crews or shifts | First use | `Crews and shifts` is the real `hum-btn--secondary` (was the unstyled `hum-btn-secondary`) |
+| W25 Planner backlog | All done / filtered | `Backlog is clear` is a `QuietLine`, body gone. Filtered: text and the real secondary `Reset search` |
+| W26 Draft week `Nothing to draft` | Result panel | Text; `Dismiss` is the secondary. Unchanged |
+| W27 Crews and shifts | First use | Dashed panel gone (`.sch-empty`); plain text anatomy, the Add button stays in the section head |
+| W28 Delivery log | First use / filtered | Unchanged; filtered has the secondary `Clear filters` |
+| W29 Meters on an asset | First use / permission | `Add meter` is the secondary in the empty; readers get the line and no control |
+| W30 Meter readings | First use / filtered | Unchanged; filtered has the secondary `Show all readings` |
+| Smaller text empties | Inside a section | Unchanged. Site switcher, Move and asset dialogs and People searches gained the secondary `Reset search`; People shows `Clear filters` only when a filter is set |
 
-| File | Case | Idiom now | #822 change |
-|---|---|---|---|
-| `work-orders/WorkOrdersPage.tsx` | List, no rows in a view | Whole, check-circle icon (#144 named variant) | Now `EmptyView`; `+ New work order` secondary on Open when allowed |
-| `work-orders/WorkOrdersPage.tsx` | List, filters left no rows | Whole, text only | `Clear filters` secondary first, then `+ New work order` |
-| `work-orders/WorkOrdersPage.tsx` | List, search left no rows | Search | `Clear search` secondary |
-| `work-orders/WorkOrdersPage.tsx` | Queue rail, search left no rows | Search | `.audit-link` became a secondary `Clear search` |
-| `planner/PlannerWeekPage.tsx` | Week and rail empties | Whole and Line | `hum-btn-secondary` (no CSS rule, drew the primary fill) became `hum-btn--secondary` |
-| `labour/TimeSheetExportDialog.tsx` | Search left no people | Search | `.audit-link` became a secondary `Reset search` |
-| `meters/MeterScreens.tsx` | Asset with no meters | Whole | `Add meter` ghost became secondary in the empty only |
-| `people/PeoplePage.tsx` | Search left no people | Search | Scope line `Searching people at {site}.` and a secondary `Reset search` |
-| `people/PeoplePage.tsx` | Filters left no people | Whole, text only | Secondary `Clear filters` |
-| `asset-types/AssetTypesPage.tsx` | Custom filter, no custom types | Whole | `Browse starter types` secondary first, then `+ New asset type` secondary (was primary) |
-| `requests/TriagePage.tsx` | Search left no requests | Search | Secondary `Reset search` |
-| `requests/TriagePage.tsx` | Nothing to triage | Whole, check-circle (#147) | None |
-| `shell/SiteSwitcher.tsx` | Search left no sites | Search | Secondary `Reset search`; focus stays in the search |
-| `locations/MoveDialog.tsx` | Move target search, no hits | Search | Secondary `Reset search` (the field has no clear button) |
-| `locations/AssetDialogs.tsx` | Asset move search, no hits | Search | Secondary `Reset search` when there is a query (the field has no clear button) |
-| `flags/FlagsUI.tsx` | No flags | Whole, Plate | None |
-| `shell/WorkSheet.tsx` | Site with no assets | Whole, Plate | None |
-| `audit/AuditTrailPage.tsx` | No trail entries | Whole, Plate | None |
-| `conflicts/ConflictInboxPage.tsx` | Nothing to review | Whole, check-circle | None |
-| `notifications/NotificationList.tsx` | No notifications | Whole, bell icon | None |
+## Phone (iOS and Android)
 
-### Phone (iOS and Android)
+| State | Case | What the code does now |
+|---|---|---|
+| P1 Work orders `All caught up` | All done | `QuietLine`. Closed view keeps `NoWorkOrders` with the check, title and body |
+| P1b Work orders search | Filtered | Text only; `Clear search` is the `SecondaryAction` (was a text link) |
+| P2 Today `Nothing on your list today` | Named exception until #820 | Unchanged |
+| P3 Inbox conflicts | All done | `QuietLine` `Nothing to review`. Card and tile gone |
+| P3b Inbox requests | All done | `QuietLine` with its own title `No requests waiting` |
+| P4 Inbox feed | Named exception | Centered tray drawing (`art="inbox-tray"`); its button keeps the tonal look |
+| P5 Flags `No flags waiting` | All done | `QuietLine`. Card and Plate gone; on the waiting view, `Show added and dismissed flags` is a `NextPlaceRow` under the line |
+| P6 Your flags | First use | Unchanged |
+| P7 Assets tab | First use / permission | Plate; `Add location` for editors draws the standard secondary; read-only has none |
+| P8 Assets search | Filtered | Text only (`SearchEmpty`); `Reset search`, then `Flag “q”` as a second `SecondaryAction` |
+| P9 Location level, child assets | Inside a section | Unchanged |
+| P10 Audit trail | First use | Plate, no action. Unchanged |
+| P10b Audit trail filters or search | Filtered | Text; `Clear filters` or `Clear search` is the centered `SecondaryAction` |
+| P11 Asset types | First use / filtered | First use: one `SecondaryAction`, `New type` where allowed, else `Browse starter types`. Search: text only, `Reset search` and `New type “q”` as `SecondaryAction` |
+| P12 Asset work | Inside a section | Unchanged |
+| P13 Planner backlog | All done | `QuietLine` `Backlog is clear.` |
+| P14 Draft week row | Result panel | `Dismiss` is the `SecondaryAction` (was a text link) |
+| P15 My requests | First use | Unchanged |
+| Smaller text empties | Inside a section | Unchanged. People search has the scope line and the secondary `Reset search`; Cost's `All` under an empty kind filter is the `SecondaryAction` |
 
-| File | Case | Idiom now | #822 change |
-|---|---|---|---|
-| `work-orders/TodayScreen.tsx` | All done | Calm, then Next | `Nothing needs you right now`, then `All work orders · N open ›` |
-| `work-orders/TodayScreen.tsx` | Nothing assigned | Whole, then Next | `Start a Breakdown now` is `SecondaryAction`; `All work orders` text button became the next-place row |
-| `work-orders/WorkOrdersScreen.tsx` | List, no rows in a view | Whole, flat check icon (#144 named variant) | `NoWorkOrders` draws its action as a centered `SecondaryAction` |
-| `work-orders/WorkOrdersScreen.tsx` | List, search left no rows | Search | Secondary `Clear search` |
-| `shell/PhoneShell.tsx` | Today tab with no read access | Whole, flat today icon (`NoWorkOrders`) | Inherits the secondary |
-| `inbox/NotificationFeed.tsx` | No notifications | Whole, Inbox tray | Bell icon became the tray, 128×79pt, 88×55pt at large text |
-| `inbox/InboxTab.tsx` | Requests list empty | Whole, check icon | Own copy (`No requests waiting`), no longer the conflicts body |
-| `inbox/InboxTab.tsx` | Conflicts list empty | Whole, check icon | None |
-| `flags/FlagsScreen.tsx` | No flags waiting or handled | Whole, Plate | `Show handled` / `Show waiting` is the empty's action; the loose text button is gone |
-| `asset-types/AssetTypesScreen.tsx` | Search left no types | Search | Tile dropped; `Reset search` and `New “q”` are `SecondaryAction` |
-| `asset-types/AssetTypesScreen.tsx` | Custom, archived, load failed | Whole, type tile | Actions are `SecondaryAction` |
-| `locations/AssetsTab.tsx` | Search left no assets | Search | Panel became `SearchEmpty`; `Flag “q”` is `SecondaryAction` |
-| `locations/AssetsTab.tsx` | Site with no assets | Whole, Plate | None |
-| `people/PeopleScreen.tsx` | Search left no people | Search | Scope line `Searching people at {site}.` and a secondary `Reset search` |
-| `cost/CostReadout.tsx` | Kind filter left no lines | Line | `All` sits under the empty line as `SecondaryAction`; with lines it stays in the chip row |
-| `cost/AssetCostRollup.tsx` | Kind filter left no lines | Line | `All` under the empty line as `SecondaryAction` |
-| `audit/AuditTrailScreen.tsx` | No trail entries | Whole, Plate | None |
-| `documents/DocumentsEntry.tsx` | Record with no documents | Line, title only | None: DESIGN.md gives only the title (*Needs design*) |
+## Left as gaps (each its own ticket)
+
+- Phone comments thread draws nothing when empty; `mobile.comments.empty` is unused.
+- Phone planner week has no "no crews or shifts" state.
+- Web People says `No one matches these filters.` when an empty site has no filter set. Clear filters now shows only when a filter is set.
+- Notifications empty ignores the selected filter on web and phone.
 
 ## Needs design
 
-- **Phone work order list, open view empty.** The Empty row asks for the Plate and a pointer to `+`. DESIGN.md #144 names the muted check variant instead, and `+` means a new work order or a Breakdown depending on role. There are no words for the pointer.
-- **Phone documents empty.** DESIGN.md gives `No technical documents yet` with no body.
-- **Asset types action order.** The *Asset types* section (Empty, `54-13`) lists `+ New asset type` before `Browse starter types`. The Empty row leads with the reset. Web follows the Empty row; phone keeps its order.
-- **Phone Requests empty card.** #147 also shows a `Decided today` summary under the empty. The phone has no such card.
+- **Requests `Decided today` row.** #147 shows decided-today counts under the empty. Neither app has a decided-today view for a `NextPlaceRow` to open, so all done is the quiet line alone.
+- **Web Flags with a location filter.** An empty list still reads as all done (`No flags waiting`), though other locations may have flags; the way back is the header's location picker. The inventory has no filtered row for Flags, so no new words were invented.
