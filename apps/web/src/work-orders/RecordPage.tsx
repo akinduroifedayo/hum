@@ -15,9 +15,6 @@ import {
 } from "../record-page-model.ts";
 import { Icon } from "../shell/Icon.tsx";
 
-// The open work order as a full page (#819, DESIGN.md "Web record page").
-
-/** The step-down floors in `recordWidthOf`, as media queries. */
 const TIER_QUERIES = [600, 768, 1024, 1280].map((px) => `(width >= ${px}px)`);
 
 function subscribeWidth(onChange: () => void) {
@@ -28,14 +25,12 @@ function subscribeWidth(onChange: () => void) {
   };
 }
 
-/** The record page's width tier, read from the window in CSS px. */
 export function useRecordWidth(): RecordWidth {
   return useSyncExternalStore(subscribeWidth, () =>
     recordWidthOf(window.innerWidth),
   );
 }
 
-/** `Previous` and `Next` in the list's current order, as the Conflict Inbox pager. */
 export function RecordPager({
   pager,
   onOpen,
@@ -68,11 +63,6 @@ export function RecordPager({
   );
 }
 
-/**
- * The lead's one primary: `Start work` (the Change status move, its start
- * warning and Permit or lockout block) or `Start timer`. The guard after
- * Resume keeps `Start timer` focusable, so focus can land on it.
- */
 export function LeadAction({
   button,
   buttonRef,
@@ -124,16 +114,11 @@ export function LeadAction({
   );
 }
 
-/**
- * `Next step`: a plain inset group with its eyebrow, the sentence and the
- * lead's one action; the page's one lifted card while your own timer runs.
- */
 export function NextStepBlock({
   block,
   action,
 }: {
   block: LeadBlock;
-  /** `LeadAction` for the block's button; null when it shows none. */
   action: (describedBy: string | undefined) => ReactNode;
 }) {
   const headingId = useId();
@@ -161,10 +146,6 @@ export function NextStepBlock({
   );
 }
 
-/**
- * Says the new step politely when it changes while the record is open, and
- * moves focus once a resumed work order's page shows (`focusAfterResume`).
- */
 export function RecordWatch({
   recordId,
   sentence,

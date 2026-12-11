@@ -1248,7 +1248,6 @@ export function Shell({
 
   const compact = layout === "compact";
   const inSheet = railSlot(layout) === "in-sheet";
-  // The open asset is a full page at every width; its tree is the drawer (#819).
   const assetRecord =
     settings === "assets" &&
     !flagList &&

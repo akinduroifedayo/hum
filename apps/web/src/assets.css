@@ -788,8 +788,6 @@
   }
 }
 
-/* The open asset as a full page (#819, DESIGN.md "Web record page"): no tree
-   or rail beside it, on the plain ground, with the work order's geometry. */
 .shell:not(.is-compact):has(> .asset-record-sheet) {
   grid-template-columns: var(--dock-width) minmax(0, 1fr);
 }

@@ -72,8 +72,6 @@ const pagesOf = (answer: AssetCostLines) => ({
  * order's lines grouped by kind. Read-only; labour money shows only where
  * the server sends it (rule 7). Hum groups, filters and pages the lines
  * (#568): a filter or period reads the first page again, `Show more` the next.
- * `children` places the parts (the period control is in `heading`); without
- * it they stack as `CostStack`.
  */
 export function AssetCostSection({
   costApi,
@@ -93,7 +91,6 @@ export function AssetCostSection({
   timeZone: string;
   online: boolean;
   onOpenWorkOrder: (id: string) => void;
-  /** The record page's cap on strip columns (`recordLayoutOf`). */
   stripMax?: 4 | 2;
   children?: (parts: CostParts) => ReactNode;
 }) {

@@ -324,11 +324,8 @@ export function WorkOrdersPage({
   const [query, setQuery] = useState("");
   const [chosen, setChosen] = useState<Priority[]>([]);
   const [selected, setSelected] = useState<string | null>(opening);
-  /** How the open work order was reached: the list gives the pager (#819). */
   const [openedFrom, setOpenedFrom] = useState<OpenedFrom>("elsewhere");
-  /** The queue drawer at `>=1280px`; Shell's drawer state is compact-only. */
   const [wideQueue, setWideQueue] = useState(false);
-  /** Focus moves once the resumed work order's page shows (#819). */
   const [resumeFocusFor, setResumeFocusFor] = useState<string | null>(null);
   const checklist = useChecklist(api, reads ? selected : null, online);
   const checklistState =
@@ -545,7 +542,7 @@ export function WorkOrdersPage({
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [wideRecord, filterRef]);
-  const open =(id: string, from: OpenedFrom = "elsewhere") => {
+  const open = (id: string, from: OpenedFrom = "elsewhere") => {
     setOpenedFrom(from);
     setSelected(id);
     if (queueOpen) closeQueue();
@@ -1245,10 +1242,7 @@ export function WorkOrdersPage({
           closing: closing || panelOpen,
         });
   const startOption = options.find((option) => option.kind === "start");
-  const leadAction = (
-    button: LeadButton,
-    describedBy?: string,
-  ) => (
+  const leadAction = (button: LeadButton, describedBy?: string) => (
     <LeadAction
       button={button}
       buttonRef={leadButtonRef}
@@ -1555,8 +1549,6 @@ export function WorkOrdersPage({
                   : undefined
               }
               onReceiptSaved={() => loadDetail(order.id)}
-              // Shown from its row, a work order whose read failed has
-              // no cost key. Cost owns reading it again (#767).
               detailFailed={
                 state?.kind === "failed"
                   ? {
@@ -2436,15 +2428,10 @@ function WorkOrderSheet({
   closing,
   closeOut,
 }: {
-  /** The record page's step-down (#819). */
   layout: RecordLayout;
-  /** The `Next step` slot beside or under the nameplate; null gives the nameplate the full width. */
   lead: ReactNode;
-  /** The cost readout strip, full width under the status block. */
   strip: ReactNode;
-  /** The cost ledger, in the left column. */
   ledger: ReactNode;
-  /** `Details | Activity · N`: the right column, or after Checklist in one column. */
   rail: ReactNode;
   /** Close-out and its checklist stay in the sheet while the other sections tuck away. */
   closing: boolean;
@@ -3136,7 +3123,6 @@ function WorkOrderRail({
   timeZone: string;
   placeText: string;
   assetRetired: boolean;
-  /** In the record page's right column, else under Checklist in one column. */
   inColumn: boolean;
   onTab: (tab: "details" | "activity") => void;
 }) {

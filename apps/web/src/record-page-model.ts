@@ -12,14 +12,10 @@ import { spacing } from "@hum/tokens";
 import { recordPageCopy as words } from "./record-page-copy.ts";
 import type { MoveOption, WorkOrderView } from "./work-orders-model.ts";
 
-// The open work order and the open asset as a full page (#819, DESIGN.md
-// "Record page anatomy" › "Web record page").
-
 type RecordKind = "workOrder" | "asset";
 
 export type RecordWidth = "wide" | "mid" | "single" | "narrow" | "phone";
 
-/** Lower bound of each tier in CSS px, widest first. */
 const WIDTH_FLOORS: readonly [RecordWidth, number][] = [
   ["wide", 1280],
   ["mid", 1024],
@@ -34,15 +30,11 @@ export function recordWidthOf(px: number): RecordWidth {
 
 export interface RecordLayout {
   columns: 1 | 2;
-  /** The lead slot sits beside the nameplate, else under it. */
   leadBeside: boolean;
-  /** `Details | Activity · N` in the right column, or underline tabs in the one column. */
   tabs: "column" | "underline";
   stripMax: 4 | 2;
-  /** Record actions at the end of the breadcrumb row, or their own row under the title (#320). */
   actionsRow: "crumbs" | "own";
   pager: boolean;
-  /** Below 600px the lead action is the pinned bar's primary. */
   leadButton: "block" | "bar";
   picture: { px: 88 | 72; side: "leading" | "trailing" };
   padding: 32 | 24 | 16;
@@ -74,7 +66,6 @@ const NARROW = {
   padding: 16,
 } as const satisfies RecordLayout;
 
-/** DESIGN.md "Web record page" › Step-down. */
 const RECORD_LAYOUTS: Record<RecordWidth, RecordLayout> = {
   wide: { ...TWO_COLUMNS, padding: 32 },
   mid: TWO_COLUMNS,
@@ -94,12 +85,6 @@ export function recordLayoutOf(width: RecordWidth): RecordLayout {
 
 type OverflowAction = "followUp" | "printLabels" | "edit";
 
-/**
- * Record actions moved into `⋯`, in menu order. At 1024-1279 the design
- * lead's fit call; below 1024 what the build does today (compact moves
- * Follow-up; the pinned bar also moves Edit). `Change status`, `Resume work`,
- * `+ Add child asset`, `Flag equipment` and the pager never move.
- */
 const OVERFLOW: Record<
   RecordKind,
   Record<RecordWidth, readonly OverflowAction[]>
@@ -148,11 +133,8 @@ interface MyTimer {
 export interface LeadInput {
   status: WorkOrderStatus;
   readiness: Readiness;
-  /** `moveOptions(...)` for this person. */
   moves: readonly Pick<MoveOption, "kind">[];
-  /** The person may put it on hold (a move in `Change status ▾`). */
   canHold: boolean;
-  /** `timeStrip.myTimer`; null before the time strip is known. */
   myTimer: MyTimer | null;
   checklist: Pick<ChecklistState, "sections" | "total"> | null;
 }
@@ -169,11 +151,6 @@ function nextChecklistStep(
     : null;
 }
 
-/**
- * First match wins (DESIGN.md "Work order lead slot"). "Not started" is a
- * work order this person may move to In progress: the rule that offers
- * `Start work`. In progress counts for a person who may act on it.
- */
 export function leadStateOf(input: LeadInput): LeadState {
   if (input.status === "on_hold") return { kind: "onHold" };
   const kinds = input.moves.map((move) => move.kind);
@@ -218,13 +195,10 @@ export type LeadButton = "start" | "startBlocked" | "startTimer";
 export interface LeadBlock {
   sentence: string;
   button: LeadButton | null;
-  /** Under a disabled `Start work`: why it can't start. */
   blockedReason: string | null;
-  /** The page's one lifted card: only while your own timer runs here. */
   lifted: boolean;
 }
 
-/** The button the lead state offers, wherever it is drawn. */
 function leadButtonOf(
   lead: LeadState,
   timer: MyTimer | null,
@@ -239,12 +213,6 @@ function leadButtonOf(
   }
 }
 
-/**
- * The `Next step` block, or null for no block (the nameplate takes the full
- * width). While the close-out form or its confirm panel is open the block
- * keeps its sentence and hides its button; below 600px the button is the
- * pinned bar's (`barPrimaryOf`).
- */
 export function leadBlockOf(
   lead: LeadState,
   {
@@ -278,11 +246,6 @@ export function blockedReasonOf(lead: LeadState): string | null {
 
 type BarPrimary = "resume" | LeadButton;
 
-/**
- * Below 600px the pinned bar's primary, as the phone's `recordBarOf`:
- * `Resume work` on hold for who may resume, else the lead's button. The bar
- * hides its actions while the close-out is open, as built.
- */
 export function barPrimaryOf(
   lead: LeadState,
   {
@@ -298,10 +261,6 @@ export function barPrimaryOf(
 
 export type Weight = "primary" | "secondary";
 
-/**
- * The Checklist's `Add its steps` is a secondary whenever the lead (block or
- * pinned bar) shows a button, so the page keeps one Marigold.
- */
 export function templateWeight(
   block: LeadBlock | null,
   barPrimary: BarPrimary | null = null,
@@ -309,10 +268,6 @@ export function templateWeight(
   return block?.button || barPrimary ? "secondary" : "primary";
 }
 
-/**
- * After `Resume work`: the block's button when it can take focus, otherwise
- * `Change status ▾` (DESIGN.md "Web record page" › Keyboard).
- */
 export function focusAfterResume(
   button: LeadButton | null,
 ): "leadButton" | "changeStatus" {
@@ -323,12 +278,10 @@ export function focusAfterResume(
 
 interface RecordHeader {
   lead: "shown" | "none" | "skeleton";
-  /** The lead button; offline disables it with the standard offline note. */
   buttonDisabled: boolean;
   changeStatus: "shown" | "disabled" | "none";
 }
 
-/** DESIGN.md "Web record page" › States (web). */
 export function headerOf({
   block,
   mayAct,
@@ -336,10 +289,8 @@ export function headerOf({
   loading,
 }: {
   block: LeadBlock | null;
-  /** The person has a status move, Reopen or Resume. False: may only read. */
   mayAct: boolean;
   online: boolean;
-  /** The first online load, once its skeleton shows. */
   loading: boolean;
 }): RecordHeader {
   if (loading)
@@ -355,15 +306,11 @@ export function headerOf({
   };
 }
 
-/** The amount's size in a strip cell, in px (cost.css `.cost-tile-amount`). */
 const STRIP_AMOUNT_PX = 15;
 const STRIP_CELL_PADDING = spacing.md;
 const HAIRLINE = 1;
-// Mono tabular figures run close to 0.6 em. Kept on the wide side so an
-// amount near the edge steps down rather than clipping.
-const MONO_DIGIT_EM = 0.6;
+const MONO_DIGIT_EM_ROUNDED_UP = 0.6;
 
-/** Amounts never truncate: four cells, then 2 × 2, then one column. */
 export function stripColumnsOf({
   widthPx,
   amounts,
@@ -375,7 +322,7 @@ export function stripColumnsOf({
 }): 4 | 2 | 1 {
   const widest =
     Math.max(0, ...amounts.map((a) => a.length)) *
-    MONO_DIGIT_EM *
+    MONO_DIGIT_EM_ROUNDED_UP *
     STRIP_AMOUNT_PX;
   const fits = (n: number) =>
     (widthPx - (n - 1) * HAIRLINE) / n - STRIP_CELL_PADDING * 2 >= widest;
@@ -384,11 +331,6 @@ export function stripColumnsOf({
 
 export type OpenedFrom = "list" | "elsewhere";
 
-/**
- * The middle crumb. From the list, the view the person came from; from
- * anywhere else, the view that holds it by status. The build has no
- * `On hold` view, so a held work order is in `Open`.
- */
 export function crumbOf({
   from,
   view,
@@ -408,7 +350,6 @@ export function crumbOf({
   };
 }
 
-/** Previous and Next in the list's current order; none when not opened from the list. */
 export function pagerOf(
   rows: readonly { id: string }[],
   id: string,

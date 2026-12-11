@@ -107,7 +107,6 @@ export function ChecklistSection({
   mayRaise: boolean;
   maySaveTemplate: boolean;
   notify: (message: string, done?: boolean) => void;
-  /** `Add its steps` is a secondary while the record page's lead shows a button (#819). */
   templateWeight?: Weight;
 }) {
   const base = useId();

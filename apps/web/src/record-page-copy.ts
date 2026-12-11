@@ -1,4 +1,3 @@
-// Every word the web record page adds (#819, DESIGN.md "Record page anatomy").
 import { t } from "@hum/i18n/web";
 import { readinessCopy } from "./readiness-copy.ts";
 import { holdCopy } from "./work-order-hold-copy.ts";
@@ -16,7 +15,6 @@ export const recordPageCopy = {
   checkCloseOut: t("web.record-page.checkCloseOut"),
   startWork: t("web.record-page.startWork"),
   startTimer: holdCopy.startTimer,
-  /** The reason under a held `Start work`: the start dialog's own words. */
   startHeld: readinessCopy.startHeld,
   views: {
     open: workOrdersCopy.open,

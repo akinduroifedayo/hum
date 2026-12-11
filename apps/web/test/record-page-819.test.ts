@@ -48,7 +48,6 @@ function check(name: ReadinessCheck["check"], met = false): ReadinessCheck {
   };
 }
 
-/** A checklist with `done` of its steps recorded, the rest open. */
 function checklist(
   titles: string[],
   done: number,

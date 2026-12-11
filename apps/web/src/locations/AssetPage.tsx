@@ -229,18 +229,11 @@ export function AssetColumns({
   );
 }
 
-/** Where the record page puts the asset's cost parts (#819). */
 export interface AssetCostPlace {
   stripMax: 4 | 2;
   children: (parts: CostParts) => ReactNode;
 }
 
-/**
- * The open asset as a full page (#819, DESIGN.md "Web record page"): the
- * nameplate, the cost strip, then `Open work` and the rest on the left and
- * `<Type> fields` with the rail's switcher on the right; one column below
- * 1024px.
- */
 export function AssetPage({
   asset,
   assets,
@@ -263,9 +256,7 @@ export function AssetPage({
   meters?: ReactNode;
   mainPhoto?: MainPhotoAccess;
   layout: RecordLayout;
-  /** The record actions when they take their own row under the title. */
   actions?: ReactNode;
-  /** `AssetRail`'s `Details | Activity · N`, drawn in the page. */
   rail?: ReactNode;
 }) {
   const [page, setPage] = useState(0);
@@ -575,7 +566,6 @@ export function AssetPage({
     : record(null);
 }
 
-/** The detail's bars after 300ms on the first load, the long-wait loader after 2s. */
 function AssetDetailSkeleton() {
   const phase = useLoadingPhase();
   return (

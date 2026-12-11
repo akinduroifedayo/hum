@@ -2,7 +2,6 @@ import type { RecordLayout } from "../record-page-model.ts";
 import { LongWaitLoader } from "../shell/States.tsx";
 import { useLoadingPhase } from "../shell/useLoadingPhase.ts";
 
-/** Static bars with the page's geometry, first online load only (DESIGN.md "Web record page" › States). */
 export function RecordSkeleton({
   layout,
   label,

@@ -16,11 +16,9 @@ export const COST_KIND_ICONS: Record<CostKindId, IconId> = {
 const isZero = (amount: string) => !/[1-9]/.test(amount);
 
 /**
- * The readout strip (DESIGN.md "Record page anatomy", Readout strip): total
- * first, a decorative share bar, then a toggle cell per kind in one
- * hairline-divided row. `readout` null keeps the geometry with static
- * skeletons and a dash for the pending total. Amounts never truncate: the
- * cells go 2 × 2, then one column, capped at `max`.
+ * Total first, a decorative share bar, and a toggle tile per kind (DESIGN.md
+ * "Labour and other cost", Readout). `readout` null keeps the geometry with
+ * static skeletons and a dash for the pending total.
  */
 export function CostReadout({
   readout,

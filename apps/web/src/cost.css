@@ -7,8 +7,6 @@
   flex-direction: column;
   gap: var(--space-md);
 }
-/* The ledger carries its own container, so it reads the same wherever the
-   record page places it apart from the strip (#819). */
 .cost-ledger-part {
   container: cost / inline-size;
   /* A ledger row's kind-icon column: the 16px icon with room to centre. */
@@ -77,8 +75,6 @@
   background: color-mix(in srgb, var(--text-primary) 25%, transparent);
 }
 
-/* The strip's cells: one group divided by hairlines, no card, border, shadow
-   or fill per cell (#819). `data-columns` comes from stripColumnsOf. */
 .cost-tiles {
   min-inline-size: 0;
   margin: 0;

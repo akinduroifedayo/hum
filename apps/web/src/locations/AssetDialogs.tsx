@@ -667,7 +667,6 @@ export function AssetActions({
   asset: AssetRow;
   assets: Assets;
   onEditCode?: () => void;
-  /** Record actions that don't fit the row, first in the menu (#819). */
   moved?: readonly { label: string; icon: IconId; run: () => void }[];
 }) {
   const [open, setOpen] = useState(false);

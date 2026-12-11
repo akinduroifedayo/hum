@@ -146,7 +146,6 @@ const cssPaint = (
   ),
 ];
 
-// The open work order's full page (#819) sits on the plain ground.
 const RECORD_PAGE_PAINT = cssPaint(
   "work-orders.css",
   ".shell-sheet.wo-record-sheet",
@@ -154,7 +153,6 @@ const RECORD_PAGE_PAINT = cssPaint(
 );
 const recordPage = (name: string): Host =>
   own(name, [RECORD_PAGE_PAINT], ["bg-ground"]);
-// The open asset's full page (#819) too.
 const ASSET_RECORD_PAINT = cssPaint(
   "assets.css",
   ".shell-sheet.asset-record-sheet",
@@ -264,8 +262,6 @@ const hosts: Record<string, Host[]> = {
     assetRecordPage("Cost ledger on the asset's record page"),
   ],
   "cost/CostReadout.tsx": [
-    // The strip's cells have no fill (#819): the skeleton sits on the sheet
-    // today and on the record page's plain ground once the strip moves up.
     own(
       "Cost strip",
       [

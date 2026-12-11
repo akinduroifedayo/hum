@@ -23,11 +23,6 @@ import { CostLedger } from "./CostLedger.tsx";
 import { CostReadout } from "./CostReadout.tsx";
 import { OtherCostDialog } from "./OtherCostDialog.tsx";
 
-/**
- * A Cost section's parts, sharing one state, for a page that places the
- * strip apart from the ledger (#819). `strip` is the failed plate when cost
- * didn't load; `ledger` is then null.
- */
 export interface CostParts {
   heading: ReactNode;
   strip: ReactNode;
@@ -36,7 +31,6 @@ export interface CostParts {
   busy: boolean;
 }
 
-/** The parts in today's order, in one section. */
 export function CostStack({
   parts,
   className = "cost-section",
@@ -80,8 +74,7 @@ export function CostStrip({
  * A work order's Cost section (#416): readout, ledger and other cost entry. Labour
  * money shows only where the server sends it (rule 7). A new `refreshKey`
  * (the work order or its time changed) reads again; null waits for the
- * detail, and the same key again reads nothing. `children` places the parts;
- * without it they stack as `CostStack`.
+ * detail, and the same key again reads nothing.
  */
 export function CostSection({
   api,
@@ -114,7 +107,6 @@ export function CostSection({
    * read again. `attempt` is that failure (a new object each time); `retry`
    * reads the detail. */
   detailFailed: { attempt: object; retry: () => void } | null;
-  /** The record page's cap on strip columns (`recordLayoutOf`). */
   stripMax?: 4 | 2;
   children?: (parts: CostParts) => ReactNode;
 }) {

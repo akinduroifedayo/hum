@@ -414,8 +414,6 @@
     text-decoration: underline;
   }
 }
-/* The breadcrumb row stays whole on the record page; the view crumb gives
-   way first (DESIGN.md "Web record page" › Step-down). */
 @media (max-width: 640px) {
   .sheet-crumbs.at-crumbs.wo-crumbs li:not(:last-child) {
     display: flex;
@@ -485,7 +483,6 @@
   padding: var(--space-2xl);
   overflow: auto;
 }
-/* The open work order as a full page (#819, DESIGN.md "Web record page"). */
 .shell-sheet.wo-record-sheet {
   background: var(--bg-ground);
 }
@@ -2666,13 +2663,10 @@ td.wo-muted {
   gap: var(--space-sm);
 }
 
-/* After every .shell-icon and .rail-* rule above, so these win. */
-.wo-pager-step.is-back .shell-icon {
+.hum-btn.wo-pager-step.is-back .shell-icon {
   transform: rotate(180deg);
 }
 
-/* The rail's switcher and content as the right column, scrolling with the
-   page: nothing in it is pinned. */
 .wo-record-right .wo-rail-in-page .rail-head {
   height: auto;
   padding: 0;

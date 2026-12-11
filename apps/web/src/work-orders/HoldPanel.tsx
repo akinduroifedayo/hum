@@ -105,7 +105,6 @@ export function TimeWorkedStrip({
   onAddTime: () => void;
   /** Each entry's category and its correction (#416, rule 8). */
   entries?: ReactNode;
-  /** The record page's lead already offers `Start timer` (#819), so the group doesn't repeat it. */
   startTimerInLead?: boolean;
 }) {
   const headingId = useId();
