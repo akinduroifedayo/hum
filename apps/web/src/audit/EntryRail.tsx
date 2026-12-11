@@ -53,7 +53,7 @@ export function EntryRail({
   const openLabel = words.open(entry.name);
   return (
     <aside
-      className={`shell-rail audit-rail${overlay ? " is-overlay" : ""}`}
+      className={`shell-rail audit-rail${overlay ? " is-overlay" : " lift"}`}
       aria-label={words.entry}
       onKeyDown={(e) => {
         if (e.key === "Escape") {

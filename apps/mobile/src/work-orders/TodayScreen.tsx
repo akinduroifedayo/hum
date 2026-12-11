@@ -22,6 +22,7 @@ import {
   rootTitleMaxScale,
   touchTarget,
 } from "../shell/layout.ts";
+import { liftStyle } from "../shell/lift.ts";
 import {
   HumText,
   LargeTitle,
@@ -210,6 +211,7 @@ export function TodayScreen({
       {featuredActive ? (
         <TodayGroup
           title={t("mobile.work-orders.TodayScreen.TodayScreen.title")}
+          lifted={featuredActive.timer.state === "running"}
         >
           <TodayCard
             row={featuredActive}
@@ -360,14 +362,17 @@ export function TodayScreen({
   );
 }
 
+/** A titled group; `lifted` while a job in it is running (one per screen). */
 function TodayGroup({
   title,
+  lifted = false,
   children,
 }: {
   title: string;
+  lifted?: boolean;
   children: ReactNode;
 }) {
-  const { colors } = useShell();
+  const { colors, platform, scheme } = useShell();
   return (
     <View style={styles.section}>
       <HumText
@@ -382,6 +387,7 @@ function TodayGroup({
         style={[
           styles.group,
           { backgroundColor: colors.surface, borderColor: colors.hairline },
+          lifted ? liftStyle(platform, scheme) : null,
         ]}
       >
         {children}

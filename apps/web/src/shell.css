@@ -681,6 +681,17 @@
   border-left: 0;
   border-top: 1px solid var(--border-hairline);
 }
+
+/* DESIGN.md "Pass 2 look › Lift": one card per screen, only when live or
+   selected. Positioned so its shadow paints over the sheet's sticky heads. */
+.lift {
+  position: relative;
+  background: var(--lift-bg);
+  box-shadow: var(--lift-shadow);
+}
+.shell-rail.lift {
+  border-left-color: transparent;
+}
 .is-compact .rail-head {
   height: auto;
   padding: var(--space-lg) var(--space-2xl) 0;
