@@ -860,7 +860,7 @@ Before/after captures of web and both phones, light and dark, go to the design l
 | Rare | First run, a finished milestone | Room for delight, designed under #824 |
 | Never | Status, the hold panel, counts, timers, sync state, readings | `0ms`; the value changes in place |
 
-- **Web CSS (`transform` & `opacity` only; never `ease-in`, `scale(0)`, or `transition: all`):** name the properties in every transition. Use CSS transitions (or the Web Animations API) rather than keyframes for anything a person can interrupt, so a reversed menu turns around from where it is. The Motion library is approved for the web, but only for uses marked Approved in *Component sources › Motion (the library)* (none is yet); everything else stays CSS. Leave CSS and WAAPI motion on the compositor while the page is busy loading data. Add `will-change` only to an element that has been seen to shift or flicker, and remove it after. Budget `8ms` a frame so 120Hz screens stay smooth; check new motion on a mid-range Android phone, not only a fast laptop.
+- **Web CSS (`transform` & `opacity` only; never `ease-in`, `scale(0)`, or `transition: all`):** name the properties in every transition. Use CSS transitions (or the Web Animations API) rather than keyframes for anything a person can interrupt, so a reversed menu turns around from where it is. The Motion library is approved for the web, but on shipped screens only for uses marked Approved in *Component sources › Motion (the library)* (none is yet); everything else stays CSS. Leave CSS and WAAPI motion on the compositor while the page is busy loading data. Add `will-change` only to an element that has been seen to shift or flicker, and remove it after. Budget `8ms` a frame so 120Hz screens stay smooth; check new motion on a mid-range Android phone, not only a fast laptop.
 - **Touch (mobile web and phones):** press feedback starts on pointer-down (`:active`, `onPressIn`), never on click; buttons and rows set `touch-action: manipulation`; hover styles stay behind `@media (hover: hover) and (pointer: fine)`; inputs are at least `16px` so iOS does not zoom on focus; zoom is never disabled.
   - Entrances start from `scale(0.95) + opacity: 0` with `transform-origin` at trigger (modals exempt); hover animations strictly gated behind `@media (hover: hover) and (pointer: fine)`.
 - **Concrete Springs & UI-Thread Mobile Gestures (`react-native-reanimated` 4 + `Gesture.Pan()`, `.get()`/`.set()`, never `setState` in `onUpdate`, never `@keyframes` on gesture targets):**
@@ -974,7 +974,7 @@ Hum's web components are built from [BoardUI](https://github.com/BoardUI/boardui
 | Tailwind CSS 4 with its Vite plug-in (`tailwindcss`, `@tailwindcss/vite`) | Approved (Ife, 2026-12-11) | Design lead's limit: only for copied library parts and the theme map, set up without its global reset (Preflight) |
 | `tailwind-merge` | Approved (Ife, 2026-12-11) | The class helper the copied parts use |
 | `react-aria-components` | Approved (Ife, 2026-12-11) | Behaviour for every copied part: menus, popovers, tooltips, selects, fields, the command menu; dialogs only after the proof in the fit table |
-| `motion` | Approved (Ife, 2026-12-11) | Only for uses marked Approved under *Motion (the library)* below; none is yet |
+| `motion` | Approved (Ife, 2026-12-11) | On shipped screens, only for uses marked Approved under *Motion (the library)* below; none is yet |
 | `@tanstack/react-table` 8 | Approved for its step (Ife, 2026-12-11) | Added with the first table rebuild, not before |
 | `recharts` 3 | Approved for its step (Ife, 2026-12-11) | Added with Reports and Home charts, not before |
 | Base UI (`@base-ui/react`), `cmdk` | **Withdrawn** (Ife, 2026-12-11). Neither was ever installed | — |
@@ -999,7 +999,7 @@ Merging this section installs nothing. Each package is added in the PR for the f
 | Blue accent ramp | Ink (`--text-primary`) for selected and on states; violet only where the Violet budget already lists it | Violet budget; *Shapes* (switches) |
 | Primary button: gradient fill and shadow | `--btn-primary-bg`, flat | One Marigold per page |
 | Control heights and radii | `34px` control, *Shapes* radii | Shapes |
-| Cards with a `24px` radius | Hum card radius; lift only when something is live | One lift |
+| Cards with a `24px` radius | Hum card radius; lift only when something is live or needs attention | One lift |
 | Inter type and BoardUI type steps | Geist, `13px` body, Barlow titles, mono for IDs and times | Type |
 | Page ground | `--bg-ground`; the lavender wash on top-level pages only | Lavender wash |
 | Press: scale `0.98`, `420ms` return | `scale(0.97)`, `--duration-press` | Settle tokens |
@@ -1055,7 +1055,7 @@ Merging this section installs nothing. Each package is added in the PR for the f
 
 | Use | Where | Reduced motion | Status |
 |---|---|---|---|
-| Drag to dismiss: 1:1 tracking, release on `--duration-drawer` and `--ease-drawer` | Narrow-web bottom sheets, side drawer | Drag still tracks; release is a `200ms` opacity fade, no slide | Proposed, not approved to build. Needs a *Dialogs (web)* change (today's closes are `Esc`, `×` and the dismiss button, and none while busy) |
+| Drag to dismiss: 1:1 tracking, release on `--duration-drawer-exit` and `--ease-drawer` | Narrow-web bottom sheets, side drawer | Drag still tracks; release is a `200ms` opacity fade, no slide | Proposed, not approved to build. Needs a *Dialogs (web)* change (today's closes are `Esc`, `×` and the dismiss button, and none while busy) |
 | Swipe away and stack reflow | Toasts | `150ms` fade; the stack moves at once | Proposed, not approved to build |
 
 Loops, count-ups and rolling numbers stay off; one would be a separate case for Ife. Copying Animate UI code is not approved: its licence (MIT with a Commons Clause) needs a plain-words read first.
