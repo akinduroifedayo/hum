@@ -1,6 +1,13 @@
 // Copyright (c) 2026 Mertcan Dundar Esmergul (BoardUI)
 // MIT License, see https://github.com/BoardUI/boardui/blob/c87984b/LICENSE
-import { createContext, type ReactNode, useContext } from "react";
+import {
+  Children,
+  createContext,
+  isValidElement,
+  type ReactElement,
+  type ReactNode,
+  useContext,
+} from "react";
 import type {
   MenuItemProps as AriaMenuItemProps,
   MenuProps as AriaMenuProps,
@@ -19,6 +26,7 @@ import {
   PopoverContext as AriaPopoverContext,
   Separator as AriaSeparator,
   Text as AriaText,
+  Pressable,
   RootMenuTriggerStateContext,
   useSlottedContext,
 } from "react-aria-components";
@@ -92,8 +100,24 @@ export const MenuReturnContext = createContext<
   () => Element | null | undefined
 >(() => undefined);
 
-export function MenuTrigger(props: AriaMenuTriggerProps) {
-  return <AriaMenuTrigger {...props} />;
+/**
+ * The trigger, then the Menu. React Aria opens a menu only from its own
+ * pressables, so a plain `<button>` first child is wrapped in one: screens
+ * keep their `hum-btn` buttons, and Hum's Button and IconButton parts open
+ * it as they are.
+ */
+export function MenuTrigger({ children, ...props }: AriaMenuTriggerProps) {
+  const [trigger, ...rest] = Children.toArray(children);
+  return (
+    <AriaMenuTrigger {...props}>
+      {isValidElement(trigger) && typeof trigger.type === "string" ? (
+        <Pressable>{trigger as ReactElement<object, string>}</Pressable>
+      ) : (
+        trigger
+      )}
+      {rest}
+    </AriaMenuTrigger>
+  );
 }
 
 export interface MenuProps<T>
