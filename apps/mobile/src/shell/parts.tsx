@@ -1,5 +1,6 @@
 import { brandIllustrations, plateScenes, spokenText } from "@hum/session";
 import { type HumColors, radius, shadows, spacing } from "@hum/tokens";
+import type { ReactNode } from "react";
 import {
   Pressable,
   type StyleProp,
@@ -8,6 +9,7 @@ import {
   View,
 } from "react-native";
 import { SvgXml } from "react-native-svg";
+import { buttonLook } from "../primitives.ts";
 import { showFullLabel } from "./full-label";
 import { Icon, type IconName } from "./icons";
 import {
@@ -145,9 +147,18 @@ export function EmptyState({
   art?: "plate" | "inbox-tray";
   title: string;
   body: string;
-  action: { label: string; icon?: IconName; onPress: () => void } | null;
+  /**
+   * One action, the standard secondary (#822). `tonal` keeps the Inbox
+   * feed's own button, a named exception.
+   */
+  action: {
+    label: string;
+    icon?: IconName;
+    onPress: () => void;
+    look?: "secondary" | "tonal";
+  } | null;
 }) {
-  const { colors, scheme, platform, fontScale } = useShell();
+  const { colors, scheme, platform, fontScale, motion } = useShell();
   const dark = scheme === "dark";
   const ios = platform === "ios";
   const tray = inboxTrayBox(fontScale);
@@ -223,7 +234,32 @@ export function EmptyState({
       <HumText type="body" color={colors.textSecondary} style={styles.center}>
         {body}
       </HumText>
-      {action ? (
+      {action && action.look !== "tonal" ? (
+        <Press
+          label={action.label}
+          onPress={action.onPress}
+          style={[
+            styles.secondary,
+            {
+              minHeight: touchTarget[platform].size,
+              ...secondaryFill(
+                buttonLook(colors, scheme, "secondary", "default", motion),
+              ),
+            },
+          ]}
+        >
+          {action.icon ? (
+            <Icon name={action.icon} size={20} color={colors.textPrimary} />
+          ) : null}
+          <HumText
+            type="body"
+            color={colors.textPrimary}
+            style={styles.tonalText}
+          >
+            {action.label}
+          </HumText>
+        </Press>
+      ) : action ? (
         <Press
           label={action.label}
           onPress={action.onPress}
@@ -258,9 +294,9 @@ export function EmptyState({
  * A calm screen's one flat line on the wash (DESIGN.md Pass 2 look › Quiet
  * and empty states): the green check and one sentence, no card, no button.
  */
-export function QuietLine({ text }: { text: string }) {
+export function QuietLine({ text, next }: { text: string; next?: ReactNode }) {
   const { colors } = useShell();
-  return (
+  const line = (
     <View style={styles.quiet}>
       <Icon name="check" size={18} color={colors.clearText} />
       <HumText type="body" color={colors.textPrimary} style={styles.quietText}>
@@ -268,12 +304,79 @@ export function QuietLine({ text }: { text: string }) {
       </HumText>
     </View>
   );
+  if (!next) return line;
+  return (
+    <View style={styles.quietGroup}>
+      {line}
+      {next}
+    </View>
+  );
+}
+
+/**
+ * The next place from an empty state (#822): a plain list row,
+ * `Decided today · 11 ›`, never a link or a button look.
+ */
+export function NextPlaceRow({
+  label,
+  count,
+  onPress,
+}: {
+  label: string;
+  /** Shown after the label only where the screen already holds it. */
+  count?: number;
+  onPress: () => void;
+}) {
+  const { colors, platform } = useShell();
+  const text = count === undefined ? label : `${label} · ${count}`;
+  return (
+    <Press
+      label={text}
+      onPress={onPress}
+      style={[
+        styles.nextRow,
+        {
+          minHeight: touchTarget[platform].size,
+          borderColor: colors.hairline,
+        },
+      ]}
+    >
+      <HumText
+        type="body-large"
+        color={colors.textPrimary}
+        style={styles.quietText}
+      >
+        {text}
+      </HumText>
+      <Icon name="chevron-right" size={14} color={colors.textSecondary} />
+    </Press>
+  );
+}
+
+/** The standard secondary's fill and edge from its button look. */
+function secondaryFill(look: ReturnType<typeof buttonLook>) {
+  return {
+    backgroundColor: look.backgroundColor,
+    borderColor: look.borderColor,
+    borderWidth: look.borderWidth,
+    borderRadius: look.borderRadius,
+  };
 }
 
 const styles = StyleSheet.create({
   center: { textAlign: "center" },
   quiet: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
   quietText: { flexShrink: 1 },
+  quietGroup: { gap: spacing.md },
+  nextRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: spacing.sm,
+    paddingVertical: spacing.sm,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
   pill: {
     flexDirection: "row",
     alignItems: "center",
@@ -311,4 +414,13 @@ const styles = StyleSheet.create({
     marginTop: spacing.sm,
   },
   tonalText: { fontWeight: "600", textAlign: "center" },
+  secondary: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: spacing.sm,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.sm,
+    marginTop: spacing.sm,
+  },
 });

@@ -283,6 +283,7 @@ function Feed({
               ? {
                   label: notificationSettingsCopy.choose,
                   onPress: feed.openSettings,
+                  look: "tonal",
                 }
               : null
           }
@@ -518,7 +519,7 @@ export function FetchingRecord({
       icon="sync"
       title={copy.fetchingTitle(code)}
       body={copy.fetchingBody}
-      action={{ label: copy.backToInbox, onPress: onBack }}
+      action={{ label: copy.backToInbox, onPress: onBack, look: "tonal" }}
     />
   );
 }
