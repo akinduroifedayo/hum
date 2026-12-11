@@ -293,6 +293,10 @@ Evidence (OpenBot shared folder, not in the repo): `hum/design/pass2-exploration
 
 **Named exception to "no tinted panels or washes".** The page wash above, and only it: main tabs only, `9%` at most, page background only, no muted grey text in its top `150px`. Tinted panels behind groups stay removed (*What this supersedes from #299*).
 
+### Reports and chart colour: pending Ife
+
+Not locked. Ife asked for more colour on Reports (web) and the Manager dashboard (web and phone), relayed by the product lead on 2026-12-10. Three options are being shown to him: data colour in chart marks only, metric-family colour on cards, or a violet KPI band. Until he picks, Reports and dashboards follow the rules above: charts in graphite, status colours for status only, no new violet use. The rules for the option he picks will replace this section.
+
 ### Web rail and footer (replaces the Obsidian sidebar and status bar)
 
 - **Rail:** `#F6F5FB` with a `1px` violet `10%` hairline on its inner edge; same `76px` width, items, order, labels, sizes and keyboard rules as *Layout › Left sidebar*. Unselected icon and label `--text-secondary` (`#4C5059`); selected item a solid `--brand-violet` tile with a white icon and label (`11.11:1`), `600`, `aria-current="page"`. Hover `rgba(61,37,148,0.06)`, press `rgba(61,37,148,0.10)`. Focus uses the light work-surface ring (ink `#17161B` with the Porcelain gap), not `#60A5FA`.
