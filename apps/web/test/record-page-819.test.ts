@@ -11,6 +11,7 @@ import {
 import {
   barPrimaryOf,
   crumbOf,
+  flagWeight,
   focusAfterResume,
   headerOf,
   type LeadInput,
@@ -260,6 +261,11 @@ describe("record actions that move into ⋯ (#819)", () => {
       for (const kind of ["workOrder", "asset"] as const)
         for (const action of overflowActions(kind, tier))
           assert.ok(["followUp", "printLabels", "edit"].includes(action));
+  });
+
+  it("Flag equipment is a secondary on the open asset, the primary on a selected location", () => {
+    assert.equal(flagWeight("asset"), "secondary");
+    assert.equal(flagWeight("location"), "primary");
   });
 });
 

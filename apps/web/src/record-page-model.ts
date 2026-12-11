@@ -171,6 +171,15 @@ export function overflowActions(
   return OVERFLOW[kind][width];
 }
 
+/**
+ * `Flag equipment` is a secondary on the open asset at every width, so the
+ * asset page holds no Marigold of its own; it stays the primary on a
+ * selected location. `+ Add child asset` is always a secondary.
+ */
+export function flagWeight(on: "asset" | "location"): Weight {
+  return on === "asset" ? "secondary" : "primary";
+}
+
 interface NextChecklistStep {
   number: number;
   total: number;
