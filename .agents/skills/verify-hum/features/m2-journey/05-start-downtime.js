@@ -1,6 +1,6 @@
 // Milestone 2 journey, see ../m2-journey.md. Synthetic data only.
 const WEB = "http://127.0.0.1:5392"; // set the web port from run.json
-const PASSWORD = "sample dev password 155"; // as printed by the fixture
+const PASSWORD = "sample dev password 155"; // scripts/dev-fixture.mjs (the launcher redacts it from the log)
 const TITLE = "M-304 squealing, hot housing";
 const GUEST_JOB = "M-304 coupling guard refit"; // seeded by the demo fixture
 const PROBLEM = "Drive motor M-304 is squealing and the housing is hot (synthetic demo)";
@@ -48,9 +48,11 @@ await signIn("dana.reyes@example.test");
 await openOrder(TITLE);
 await status("Work starts now.");
 await waitFor("In progress since");
+// The work order's `Technical documents · 1` subheading (an h3 in WorkOrderDocuments.tsx).
 const doc = await evaluate(() => {
   const t = document.body.innerText;
-  return t.includes("M-304 bearing replacement") && t.includes("Keep on phones");
+  const heading = [...document.querySelectorAll(".wo-docs h3")].some((h) => h.textContent.trim() === "Technical documents · 1");
+  return heading && t.includes("M-304 bearing replacement") && t.includes("Keep on phones");
 });
 await click(role("button", "Record downtime"));
 await sleep(500);
