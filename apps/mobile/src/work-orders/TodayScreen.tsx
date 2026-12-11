@@ -15,6 +15,7 @@ import { AppState, StyleSheet, View } from "react-native";
 import { StoppedSignal } from "../assets/DowntimePanel";
 import { AssetPicture } from "../assets/picture";
 import { PrimaryButton, TextButton } from "../auth/ui";
+import { type FrozenOrder, homeOf } from "../home/home.ts";
 import { RowPill } from "../locations/LocationRow";
 import { Icon } from "../shell/icons";
 import {
@@ -69,74 +70,36 @@ export function TodayScreen({
 }) {
   const { colors } = useShell();
   const status = useShellStatus();
-  const [now, setNow] = useState(() => new Date());
-  useEffect(() => {
-    const update = () => setNow(new Date());
-    const timer = setInterval(update, 15_000);
-    const sub = AppState.addEventListener("change", (state) => {
-      if (state === "active") update();
-    });
-    return () => {
-      clearInterval(timer);
-      sub.remove();
-    };
-  }, []);
-
-  const { sections, today, shift } = useMemo(
-    () => source.read(now),
-    [source, now],
+  const { list, home, refresh } = useHome(source, refreshCount, status);
+  const { sections, today, shift } = list;
+  const byId = new Map(
+    Object.values(sections)
+      .flat()
+      .map((row) => [row.order.id, row]),
   );
-  const toDo = sections.up_next.filter((row) => row.order.status !== "on_hold");
-  const heldRows = [
-    ...sections.up_next.filter((row) => row.order.status === "on_hold"),
-    ...sections.carried_over,
-  ];
-  const shiftKey = shift ? `${shift.day}/${shift.shift.id}` : today;
-  const snapshotKey = `${shiftKey}/${refreshCount}/${source.lastSyncedAt !== null}`;
-  const takeSnapshot = () => ({
-    key: snapshotKey,
-    ids: [...toDo, ...heldRows, ...sections.active].map((row) => row.order.id),
-  });
-  const [snapshot, setSnapshot] = useState(takeSnapshot);
-  const order = snapshot.key === snapshotKey ? snapshot : takeSnapshot();
-  if (snapshot !== order) setSnapshot(order);
-
-  const byId = new Map(toDo.map((row) => [row.order.id, row]));
-  const ordered = order.ids.flatMap((id) => {
-    const row = byId.get(id);
-    return row ? [row] : [];
-  });
-  const visible = new Set(order.ids);
-  const held = heldRows.filter((row) => visible.has(row.order.id));
+  const rows = (ids: readonly string[]) =>
+    ids.flatMap((id) => {
+      const row = byId.get(id);
+      return row ? [row] : [];
+    });
+  const [featuredActive, ...otherActive] = rows(home.groups.inProgress);
+  const [next] = rows(home.groups.next);
+  const held = rows(home.groups.onHold);
+  const upcoming = rows(home.groups.upNext);
+  const done = rows(home.groups.done);
   const [startError, setStartError] = useState(false);
   const start = (id: string) => {
     promptTodayStart(source, id, data.timeZone, status.connection, (result) => {
       setStartError(!result.ok);
-      if (result.ok) setNow(new Date());
+      if (result.ok) refresh();
     });
   };
-  const next = sections.active.length === 0 ? ordered[0] : undefined;
-  const upcoming = next ? ordered.slice(1) : ordered;
-  const count = sections.active.length + ordered.length + held.length;
-  const loading =
-    count === 0 &&
-    sections.done.length === 0 &&
-    source.lastSyncedAt === null &&
-    status.connection === "online" &&
-    !status.syncError;
-  const featuredActive =
-    sections.active.find((row) => row.timer.state === "running") ??
-    sections.active[0];
-  const hours = [...sections.active, ...ordered, ...held].reduce(
-    (sum, row) => sum + (row.order.estimated_hours ?? 0),
-    0,
-  );
   const summary = todaySummaryParts({
     day: shift?.day ?? today,
     shift: shift?.shift.name,
     crew: shift?.crew.name,
-    count,
-    hours,
+    count: home.count,
+    hours: home.hours,
   });
   const offline = status.connection === "offline";
   const savedAt =
@@ -180,7 +143,7 @@ export function TodayScreen({
           />
         </View>
       ) : null}
-      {source.onTheSpot && showOnSpotLink && count > 0 ? (
+      {source.onTheSpot && showOnSpotLink && home.state === "busy" ? (
         <TextButton
           label={t("mobile.onTheSpot.titleBreakdown")}
           align="start"
@@ -218,16 +181,14 @@ export function TodayScreen({
             onOpen={onOpen}
             onStart={start}
           />
-          {sections.active
-            .filter((row) => row !== featuredActive)
-            .map((row) => (
-              <TodayCard
-                key={row.order.id}
-                row={row}
-                data={data}
-                onOpen={onOpen}
-              />
-            ))}
+          {otherActive.map((row) => (
+            <TodayCard
+              key={row.order.id}
+              row={row}
+              data={data}
+              onOpen={onOpen}
+            />
+          ))}
         </TodayGroup>
       ) : null}
       {next ? (
@@ -283,13 +244,13 @@ export function TodayScreen({
           ))}
         </TodayGroup>
       ) : null}
-      {sections.done.length > 0 ? (
+      {done.length > 0 ? (
         <TodayGroup
           title={t("mobile.work-orders.TodayScreen.TodayScreen.title.6", {
-            length: sections.done.length,
+            length: done.length,
           })}
         >
-          {sections.done.map((row) => (
+          {done.map((row) => (
             <TodayCard
               key={row.order.id}
               row={row}
@@ -299,7 +260,7 @@ export function TodayScreen({
           ))}
         </TodayGroup>
       ) : null}
-      {loading ? (
+      {home.state === "loading" ? (
         <View
           accessible
           accessibilityLabel={spokenText(
@@ -322,7 +283,7 @@ export function TodayScreen({
             />
           ))}
         </View>
-      ) : count === 0 && sections.done.length === 0 ? (
+      ) : home.state === "empty" ? (
         <View style={styles.title}>
           <HumText
             type="body-large"
@@ -358,6 +319,39 @@ export function TodayScreen({
       ) : null}
     </View>
   );
+}
+
+// The site clock, Today's list and the frozen to-do order behind it.
+function useHome(
+  source: NonNullable<PhoneWorkOrders["today"]>,
+  refreshCount: number,
+  status: ReturnType<typeof useShellStatus>,
+) {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const update = () => setNow(new Date());
+    const timer = setInterval(update, 15_000);
+    const sub = AppState.addEventListener("change", (state) => {
+      if (state === "active") update();
+    });
+    return () => {
+      clearInterval(timer);
+      sub.remove();
+    };
+  }, []);
+
+  const list = useMemo(() => source.read(now), [source, now]);
+  const [frozen, setFrozen] = useState<FrozenOrder | null>(null);
+  const home = homeOf({
+    today: list,
+    refreshCount,
+    online: status.connection === "online",
+    syncError: status.syncError !== null,
+    syncedOnce: source.lastSyncedAt !== null,
+    frozen,
+  });
+  if (home.frozen !== frozen) setFrozen(home.frozen);
+  return { list, home, refresh: () => setNow(new Date()) };
 }
 
 function TodayGroup({
