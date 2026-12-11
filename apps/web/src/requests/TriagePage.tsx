@@ -321,7 +321,7 @@ export function TriagePage({
     <>
       <div className="tray-head">
         <h2 className="tray-title">
-          <span>
+          <span className="hum-type-title-section">
             {words.requests}
             {requests === null ? (
               <span className="tray-count" aria-hidden="true">
