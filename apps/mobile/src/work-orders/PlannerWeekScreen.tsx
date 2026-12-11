@@ -1153,8 +1153,6 @@ export function PlannerWeekScreen({
                     ) : null}
                     {canSchedule ? (
                       <View style={styles.modalActions}>
-                        {/* One primary per view (DESIGN.md): every card has
-                            this, so it is the standard secondary (#801). */}
                         <PrimaryButton
                           tone="secondary"
                           label={
@@ -1170,7 +1168,6 @@ export function PlannerWeekScreen({
                         />
                       </View>
                     ) : null}
-                    {/* The quieter way in: a plain row, not a second button (#823). */}
                     <BacklogOpenRow
                       label={t(
                         "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.label.12",
@@ -1472,11 +1469,6 @@ const styles = StyleSheet.create({
   },
 });
 
-/**
- * A Backlog card's way into the work order (#823): a plain ink row with a
- * chevron, never a violet link. When the label wraps at large text sizes the
- * chevron stays beside its first line.
- */
 function BacklogOpenRow({
   label,
   onPress,

@@ -2,24 +2,17 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 
-// #823: the Backlog sheet on phones. Each card has one clear action (Choose
-// shift, or Plan work order in the same slot) and a quieter plain row to open
-// the work order: left-aligned body text with a trailing chevron, no violet
-// text link, no Marigold, nothing centred.
-
 const screen = readFileSync(
   new URL("../src/work-orders/PlannerWeekScreen.tsx", import.meta.url),
   "utf8",
 );
 
-/** The Backlog card: from the sheet's card map to the end of the sheet. */
 function backlogCard(): string {
   const start = screen.indexOf("week.backlogAll.map((card)");
   assert.ok(start > 0, "Backlog card map not found");
   return screen.slice(start, screen.indexOf("</Modal>", start));
 }
 
-/** The row component the card uses for Open work order. */
 function openRowComponent(): string {
   const start = screen.indexOf("function BacklogOpenRow(");
   assert.ok(start > 0, "BacklogOpenRow not found");
