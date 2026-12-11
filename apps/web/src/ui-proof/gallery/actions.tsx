@@ -1,7 +1,5 @@
 import { t } from "@hum/i18n/web-ui";
-import { useState } from "react";
 import { Button } from "../../ui/button.tsx";
-import { ButtonGroup, ButtonGroupItem } from "../../ui/button-group.tsx";
 import { IconButton } from "../../ui/icon-button.tsx";
 import type { GalleryGroup, StateName } from "../parts.ts";
 
@@ -22,38 +20,7 @@ function stateProps(state: StateName) {
   };
 }
 
-type Align = "start" | "center" | "end";
-
-/** A toolbar of three toggles, one on, as a filter row uses it. */
-function AlignGroup({ state }: { state: StateName }) {
-  const [align, setAlign] = useState<Align>("start");
-  const items = [
-    ["start", t("web-ui.gallery.alignStart")],
-    ["center", t("web-ui.gallery.alignCenter")],
-    [
-      "end",
-      state === "long"
-        ? t("web-ui.gallery.alignEndLong")
-        : t("web-ui.gallery.alignEnd"),
-    ],
-  ] as const;
-  return (
-    <ButtonGroup aria-label={t("web-ui.gallery.align")}>
-      {items.map(([value, label]) => (
-        <ButtonGroupItem
-          key={value}
-          isSelected={align === value}
-          onChange={() => setAlign(value)}
-          isDisabled={state === "disabled"}
-        >
-          {label}
-        </ButtonGroupItem>
-      ))}
-    </ButtonGroup>
-  );
-}
-
-export const actions: GalleryGroup<"Button" | "IconButton" | "ButtonGroup"> = {
+export const actions: GalleryGroup<"Button" | "IconButton"> = {
   Button: {
     states: BUTTON_STATES,
     render: (state) => (
@@ -100,28 +67,6 @@ export const actions: GalleryGroup<"Button" | "IconButton" | "ButtonGroup"> = {
           aria-label={t("web-ui.gallery.close")}
           {...stateProps(state)}
         />
-      </div>
-    ),
-  },
-  ButtonGroup: {
-    states: ["rest", "hover", "focus", "pressed", "disabled", "long"],
-    render: (state) => (
-      <div className="proof-row">
-        <AlignGroup state={state} />
-        <ButtonGroup aria-label={t("web-ui.gallery.history")}>
-          <ButtonGroupItem
-            iconOnly
-            leadingIcon="chevron-left"
-            aria-label={t("web-ui.gallery.previous")}
-            isDisabled={state === "disabled"}
-          />
-          <ButtonGroupItem
-            iconOnly
-            leadingIcon="chevron-right"
-            aria-label={t("web-ui.gallery.next")}
-            isDisabled={state === "disabled"}
-          />
-        </ButtonGroup>
       </div>
     ),
   },
