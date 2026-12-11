@@ -21,6 +21,7 @@ import {
 
 const TSCONFIG = {
   web: "apps/web/tsconfig.json",
+  "web-ui": "apps/web/tsconfig.json",
   mobile: "apps/mobile/tsconfig.json",
   server: "apps/server/tsconfig.json",
   session: "packages/session/tsconfig.json",

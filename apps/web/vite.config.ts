@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite";
 import {
@@ -71,14 +72,33 @@ function approvalPdfAssets(): Plugin {
   };
 }
 
+// The copied-parts proof page (#881) is a development-only entry: the dev
+// server serves `ui-proof.html` itself, and a production build takes it as an
+// input only with HUM_UI_PROOF=1, so shipped builds keep `index.html` alone.
+const page = (name: string) =>
+  fileURLToPath(new URL(`./${name}.html`, import.meta.url));
+
 export default defineConfig({
   // Hum's JSX runtime gives every ·-joined line its screen-reader text (#547).
-  plugins: [react({ jsxImportSource: "@hum/web-jsx" }), approvalPdfAssets()],
+  plugins: [
+    react({ jsxImportSource: "@hum/web-jsx" }),
+    tailwindcss(),
+    approvalPdfAssets(),
+  ],
   resolve: {
     alias: {
       "@hum/web-jsx": fileURLToPath(new URL("./src/jsx", import.meta.url)),
+      "@/": fileURLToPath(new URL("./src/ui/", import.meta.url)),
     },
   },
+  build:
+    process.env.HUM_UI_PROOF === "1"
+      ? {
+          rolldownOptions: {
+            input: { index: page("index"), "ui-proof": page("ui-proof") },
+          },
+        }
+      : {},
   worker: { format: "es" },
   server: {
     host: "127.0.0.1",

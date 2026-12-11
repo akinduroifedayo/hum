@@ -1,0 +1,89 @@
+/* The proof page's own layout (#881). Plain CSS on Hum tokens: Tailwind scans
+   only src/ui, so the page frame stays out of the parts' utilities. */
+
+/* The page's reduced-motion switch does what tokens.css does under
+   `prefers-reduced-motion: reduce`, inside the switched subtree only. */
+[data-motion="reduce"] {
+  --press-scale: 1;
+  --duration-press: 0ms;
+  --duration-popover: 0ms;
+  --duration-morph: 0ms;
+  --duration-drawer: 0ms;
+}
+
+.proof {
+  box-sizing: border-box;
+  min-height: 100vh;
+  padding: var(--space-lg) var(--space-xl);
+  background: var(--bg-ground);
+  color: var(--text-primary);
+}
+.proof-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-md);
+  margin-block-end: var(--space-lg);
+}
+.proof-bar h1 {
+  margin: 0;
+  margin-inline-end: auto;
+}
+.proof-section {
+  display: grid;
+  gap: var(--space-md);
+  margin-block-end: var(--space-xl);
+}
+.proof-section > h2 {
+  margin: 0;
+}
+.proof-note {
+  margin: 0;
+  color: var(--text-muted);
+}
+.proof-part {
+  display: grid;
+  gap: var(--space-sm);
+  padding: var(--space-md);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-lg);
+  background: var(--bg-sheet);
+}
+.proof-part > h3 {
+  margin: 0;
+}
+.proof-states {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: var(--space-md);
+  align-items: start;
+}
+.proof-state {
+  display: grid;
+  gap: var(--space-unit);
+  min-width: 0;
+}
+.proof-state > span {
+  color: var(--text-muted);
+  font-size: var(--helper-size);
+}
+.proof-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: var(--space-lg);
+  align-items: start;
+}
+.proof-pair > div {
+  display: grid;
+  gap: var(--space-sm);
+  min-width: 0;
+}
+.proof-stage {
+  position: relative;
+  min-height: 240px;
+  padding: var(--space-md);
+  overflow: hidden;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-lg);
+  background: var(--bg-ground);
+}

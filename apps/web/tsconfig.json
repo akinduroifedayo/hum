@@ -6,7 +6,7 @@
     "moduleResolution": "Bundler",
     "jsx": "react-jsx",
     "jsxImportSource": "@hum/web-jsx",
-    "paths": { "@hum/web-jsx/*": ["./src/jsx/*"] },
+    "paths": { "@hum/web-jsx/*": ["./src/jsx/*"], "@/*": ["./src/ui/*"] },
     "types": ["node", "vite/client"]
   },
   "include": ["src/**/*.ts", "src/**/*.tsx", "test/**/*.ts", "vite.config.ts"]

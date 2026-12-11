@@ -6,6 +6,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./web": "./src/web.ts",
+    "./web-ui": "./src/web-ui.ts",
     "./mobile": "./src/mobile.ts",
     "./session": "./src/session.ts",
     "./server": "./src/server.ts"
