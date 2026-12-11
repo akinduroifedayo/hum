@@ -151,53 +151,27 @@
   color: var(--signal-clear-text);
 }
 
-/* All done: the green check and one line, flat on the ground (#822). */
+/* All done (#822, DESIGN.md "The quiet line, measured"): the check at 20px,
+   a 10px gap, the sentence in Section title type. It sits where the first
+   row would start, 18px under what is above it, on the section headers'
+   left edge, with nothing drawn around it. A screen whose own padding or gap
+   already stands above it takes that off the 18px beside its container. */
 .state-quiet {
-  display: grid;
-  justify-items: center;
-  gap: var(--space-md);
-  width: min(100%, 380px);
-  margin: var(--space-3xl) auto;
-}
-.state-quiet-line {
   display: flex;
-  align-items: center;
-  gap: var(--space-sm);
-  margin: 0;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 18px 0 0;
   color: var(--text-primary);
   text-align: start;
 }
-.state-quiet-line .shell-icon {
+.state-quiet > span {
+  min-width: 0;
+}
+/* Level with the first line when the sentence wraps. */
+.state-quiet .shell-icon {
   flex: none;
+  margin-block: calc((1lh - 20px) / 2);
   color: var(--signal-clear-text);
-}
-/* The next place, a plain list row under the quiet line. */
-.state-next-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-sm);
-  width: 100%;
-  min-height: 44px;
-  padding: 0 var(--space-sm);
-  border: 0;
-  border-block: 1px solid var(--border-hairline);
-  background: none;
-  color: var(--text-primary);
-  font: inherit;
-  text-align: start;
-  cursor: pointer;
-}
-.state-next-row:hover {
-  background: var(--bg-tray);
-}
-.state-next-row:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: -2px;
-}
-.state-next-row .shell-icon {
-  flex: none;
-  color: var(--text-secondary);
 }
 
 /* Error: pill or glyph, title, body, then Try again. */

@@ -193,17 +193,46 @@ describe("Empty (whole view) (#659)", () => {
     assert.match(inbox, /<QuietLine text=\{copy\.reviewEmptyTitle\} \/>/);
   });
 
-  it("the quiet line is the green check and one line, with no card or button (#822)", () => {
+  it("the quiet line is the 20px check and the sentence in Section title type, nothing around it (#822)", () => {
     const states = read("shell/States.tsx");
     const quiet = states.slice(
       states.indexOf("export function QuietLine"),
-      states.indexOf("export function NextPlaceRow"),
+      states.indexOf("export function LoadFailedPill"),
     );
-    assert.match(quiet, /<Icon id="check-circle"/);
-    assert.doesNotMatch(quiet, /hum-btn|state-tile|state-plate/);
     assert.match(
-      read("states.css"),
-      /\.state-quiet-line \.shell-icon \{[^}]*color: var\(--signal-clear-text\)/,
+      quiet,
+      /<p className="hum-type-title-section state-quiet">\s*<Icon id="check" size=\{20\} \/>/,
+    );
+    assert.doesNotMatch(quiet, /hum-btn|state-tile|state-plate|next/);
+    assert.doesNotMatch(states, /NextPlaceRow|state-next-row/);
+    const css = read("states.css");
+    const rule = (selector: string) =>
+      css.slice(css.indexOf(`${selector} {`)).split("}")[0] ?? "";
+    assert.match(rule(".state-quiet"), /align-items: flex-start;/);
+    assert.match(rule(".state-quiet"), /gap: 10px;/);
+    assert.match(rule(".state-quiet"), /margin: 18px 0 0;/);
+    assert.match(rule(".state-quiet"), /color: var\(--text-primary\)/);
+    assert.doesNotMatch(rule(".state-quiet"), /border|background|center/);
+    assert.match(
+      rule(".state-quiet .shell-icon"),
+      /color: var\(--signal-clear-text\)/,
+    );
+    assert.match(
+      rule(".state-quiet .shell-icon"),
+      /margin-block: calc\(\(1lh - 20px\) \/ 2\)/,
+    );
+  });
+
+  it("the quiet line reads as plain text: the check hidden, no status role or heading (#822)", () => {
+    const states = read("shell/States.tsx");
+    const quiet = states.slice(
+      states.indexOf("export function QuietLine"),
+      states.indexOf("export function LoadFailedPill"),
+    );
+    assert.doesNotMatch(quiet, /role=|aria-live|<h[1-6]/);
+    assert.match(
+      read("shell/Icon.tsx"),
+      /className="shell-icon"[\s\S]{0,400}aria-hidden="true"/,
     );
   });
 

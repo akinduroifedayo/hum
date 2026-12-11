@@ -247,6 +247,14 @@
 .inbox-work {
   padding: var(--space-xl) var(--space-2xl);
 }
+/* All done (#822): 18px under what is above, where the padding leaves 20px
+   (16px on a pushed detail). */
+.inbox-work > .state-quiet {
+  margin-top: calc(18px - var(--space-xl));
+}
+.inbox-sheet.is-detail .inbox-work > .state-quiet {
+  margin-top: calc(18px - var(--space-lg));
+}
 .inbox-sheet-body {
   display: grid;
   gap: var(--space-md);

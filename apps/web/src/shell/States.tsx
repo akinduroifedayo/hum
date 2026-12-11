@@ -58,52 +58,18 @@ export function EmptyView({
 }
 
 /**
- * An all-done state (DESIGN.md Quiet and empty states, #822): the green
- * check and the state's title as one flat line, no card, tile or button. A
- * way onwards goes under it as a NextPlaceRow.
+ * An all-done state (DESIGN.md Quiet and empty states, "The quiet line,
+ * measured", #822): the green check and the state's title in Section title
+ * type, flat where the screen's first row would start. No card, tile or
+ * button; a way onwards is the screen's own list row under it. The check is
+ * decoration and the sentence plain text: no heading, no live region.
  */
-export function QuietLine({
-  text,
-  next,
-  className,
-}: {
-  text: string;
-  next?: ReactNode;
-  className?: string;
-}) {
+export function QuietLine({ text }: { text: string }) {
   return (
-    <div className={`state-quiet${className ? ` ${className}` : ""}`}>
-      <p className="hum-type-body state-quiet-line" role="status">
-        <Icon id="check-circle" size={20} />
-        {text}
-      </p>
-      {next}
-    </div>
-  );
-}
-
-/**
- * The next place from an empty state, as a plain list row
- * (`Decided today · 11 ›`), never a link or a button look.
- */
-export function NextPlaceRow({
-  label,
-  count,
-  onOpen,
-}: {
-  label: string;
-  /** Shown after the label only where the screen already holds it. */
-  count?: number;
-  onOpen: () => void;
-}) {
-  return (
-    <button type="button" className="state-next-row" onClick={onOpen}>
-      <span>
-        {label}
-        {count === undefined ? null : ` · ${count}`}
-      </span>
-      <Icon id="chevron-right" size={14} />
-    </button>
+    <p className="hum-type-title-section state-quiet">
+      <Icon id="check" size={20} />
+      <span>{text}</span>
+    </p>
   );
 }
 
