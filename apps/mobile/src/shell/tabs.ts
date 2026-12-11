@@ -147,9 +147,10 @@ export const addActions = (who: Who): readonly AddAction[] =>
   addOrder.filter((action) => adds[action](who));
 
 /**
- * What `+` (iOS) or the FAB (Android) is: nothing without an add action; the
- * `+ Request` pill (extended FAB `Request`) when that is the only one; the
- * one action itself; or the add sheet.
+ * What `+` (iOS) or the FAB (Android) is: nothing without an add action;
+ * `Request` when that is the only one (the round `+` named `Request` on iOS,
+ * the extended FAB `Request` on Android); the one action itself; or the add
+ * sheet.
  */
 export type AddButton =
   | { kind: "none" }

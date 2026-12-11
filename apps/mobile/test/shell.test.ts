@@ -154,7 +154,7 @@ describe("the add sheet (#857)", () => {
     ]);
   });
 
-  it("shows no + without an add action, and the Request pill when Request is the only one", () => {
+  it("shows no + without an add action, and Request itself when it is the only one", () => {
     assert.deepEqual(addButton(sheet(staff("Viewer"))), { kind: "none" });
     assert.deepEqual(addButton(sheet(guest)), { kind: "none" });
     assert.deepEqual(addButton(sheet(staff("Requester"))), { kind: "request" });

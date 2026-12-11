@@ -497,10 +497,13 @@ function TabItems({
 
 function Fab({
   label,
+  largeContentTitle,
   onPress,
   icon = "plus",
 }: {
   label: string;
+  /** iOS: the Large Content Viewer's title, when the icon stands for one action. */
+  largeContentTitle?: string | undefined;
   onPress: () => void;
   icon?: IconName;
 }) {
@@ -510,6 +513,7 @@ function Fab({
   return (
     <Press
       label={label}
+      largeContentTitle={largeContentTitle}
       onPress={onPress}
       style={[
         styles.fab,
@@ -530,35 +534,75 @@ function Fab({
   );
 }
 
-/** iOS `+ Request`: the round `+` grown into a pill when Request is the one add action (#857). */
-function RequestPill({ onPress }: { onPress: () => void }) {
+/**
+ * iOS: the floating tab bar and, 12pt beside it, the detached round `+`
+ * (#857). `+` is the same 56pt circle for every role; when `Request` is the
+ * one add action it opens the request form and is named `Request`. With no
+ * add action the bar centres.
+ */
+function IosBottom({
+  items,
+  active,
+  badges,
+  onSelect,
+  add,
+  bottom,
+  onHeight,
+}: {
+  items: readonly TabId[];
+  active: TabId;
+  badges: Partial<Record<TabId, TabBadge>>;
+  onSelect: (tab: TabId) => void;
+  add: {
+    label: string;
+    onPress: () => void;
+    icon: IconName;
+    request: boolean;
+  } | null;
+  bottom: number;
+  onHeight: (height: number) => void;
+}) {
   const { colors, scheme } = useShell();
-  const fill = fabFill(colors);
+  const dark = scheme === "dark";
   return (
-    <Press
-      label={addSheet.request}
-      largeContentTitle={addSheet.request}
-      onPress={onPress}
-      style={[
-        styles.requestPill,
-        {
-          backgroundColor: fill.bg,
-          boxShadow: scheme === "dark" ? undefined : shadows.light.float,
-        },
-      ]}
+    <View
+      style={[styles.iosBottom, { bottom }]}
+      onLayout={(e) => onHeight(e.nativeEvent.layout.height)}
+      pointerEvents="box-none"
     >
-      <Icon name="plus" size={24} strokeWidth={2} color={fill.fg} />
-      <HumText
-        type="body"
-        color={fill.fg}
-        // The pill sizes itself to its one-line label beside the tab bar.
-        lines={{ normal: 1, large: 1 }}
-        maxScale={tabLabelMaxScale.ios}
-        style={styles.fabText}
-      >
-        {addSheet.request}
-      </HumText>
-    </Press>
+      {items.length > 0 ? (
+        <View
+          style={[
+            styles.iosBar,
+            !add && styles.iosBarCentred,
+            {
+              backgroundColor: colors.surface,
+              borderColor: dark ? colors.hairlineStrong : colors.hairline,
+              boxShadow: dark ? undefined : shadows.light.float,
+            },
+          ]}
+        >
+          <TabItems
+            items={items}
+            active={active}
+            badges={badges}
+            onSelect={onSelect}
+          />
+        </View>
+      ) : (
+        <View style={styles.fill} />
+      )}
+      {add ? (
+        <View style={styles.fabSlot}>
+          <Fab
+            label={add.label}
+            largeContentTitle={add.request ? add.label : undefined}
+            onPress={add.onPress}
+            icon={add.icon}
+          />
+        </View>
+      ) : null}
+    </View>
   );
 }
 
@@ -1233,7 +1277,6 @@ function Frame({
                   icon: "plus" as const,
                   request: false,
                 };
-  const centreBar = !add;
   const ios = platform === "ios";
   const dark = scheme === "dark";
   const { width } = useWindowDimensions();
@@ -1922,47 +1965,15 @@ function Frame({
         ) : null}
 
         {ios ? (
-          <View
-            style={[styles.iosBottom, { bottom: bottomInset }]}
-            onLayout={(e) => setBarHeight(e.nativeEvent.layout.height)}
-            pointerEvents="box-none"
-          >
-            {layout.bar.length > 0 ? (
-              <View
-                style={[
-                  styles.iosBar,
-                  centreBar && styles.iosBarCentred,
-                  {
-                    backgroundColor: colors.surface,
-                    borderColor: dark ? colors.hairlineStrong : colors.hairline,
-                    boxShadow: dark ? undefined : shadows.light.float,
-                  },
-                ]}
-              >
-                <TabItems
-                  items={layout.bar}
-                  active={barSelection(tab, layout)}
-                  badges={badges}
-                  onSelect={selectTab}
-                />
-              </View>
-            ) : (
-              <View style={styles.fill} />
-            )}
-            {add?.request ? (
-              <RequestPill onPress={add.onPress} />
-            ) : centreBar ? null : (
-              <View style={styles.fabSlot}>
-                {add ? (
-                  <Fab
-                    label={add.label}
-                    onPress={add.onPress}
-                    icon={add.icon}
-                  />
-                ) : null}
-              </View>
-            )}
-          </View>
+          <IosBottom
+            items={layout.bar}
+            active={barSelection(tab, layout)}
+            badges={badges}
+            onSelect={selectTab}
+            add={add}
+            bottom={bottomInset}
+            onHeight={setBarHeight}
+          />
         ) : (
           <>
             {add ? (
@@ -2309,15 +2320,6 @@ const styles = StyleSheet.create({
   railItems: { gap: spacing.md, alignItems: "stretch" },
   railTab: { flex: 0 },
   moreFlat: { marginHorizontal: -screenMargin },
-  requestPill: {
-    height: fabSize,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.sm,
-    paddingLeft: spacing.lg,
-    paddingRight: spacing.xl,
-    borderRadius: radius.pill,
-  },
   messages: {
     position: "absolute",
     left: screenMargin,
