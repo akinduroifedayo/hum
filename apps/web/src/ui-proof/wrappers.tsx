@@ -9,7 +9,8 @@ import { statesCopy } from "../states-copy.ts";
 import { Button } from "../ui/button.tsx";
 import { StatusPill } from "../work-orders/WorkOrderStatusPill.tsx";
 import { workOrdersCopy } from "../work-orders-copy.ts";
-import { ScreenFrame, useScreenLayout } from "./frame.tsx";
+import { HumLook, ScreenFrame, useScreenLayout } from "./frame.tsx";
+import { Segmented } from "./segments.tsx";
 
 /**
  * Shipped screens' own shells with sample data (#881, the design lead's
@@ -72,7 +73,10 @@ export function AuditTrailScreen({
   );
 }
 
-/** People & roles › Add person (`people/PeoplePage.tsx`), no rail. */
+/**
+ * People & roles › Add person (`people/PeoplePage.tsx`), no rail. The form
+ * brings its own `add-person` block, title and intro, as today's does.
+ */
 export function AddPersonScreen({ children }: { children: ReactNode }) {
   const { wide } = useScreenLayout();
   return (
@@ -98,17 +102,7 @@ export function AddPersonScreen({ children }: { children: ReactNode }) {
             </ol>
           </nav>
         </header>
-        <div className="people-body">
-          <div className="add-person">
-            <header className="add-head">
-              <h1 className="hum-type-title-page">{peopleCopy.addPerson}</h1>
-              <p className="hum-type-body add-intro">
-                {peopleCopy.addIntro(false)}
-              </p>
-            </header>
-            {children}
-          </div>
-        </div>
+        <div className="people-body">{children}</div>
       </main>
     </ScreenFrame>
   );
@@ -370,9 +364,13 @@ export function WorkOrderScreen({
 const reports = modules.find((m) => m.id === "reports")?.label ?? "";
 
 /**
- * Reports has no shipped page yet (its dock tile is unbuilt), so the cards
- * sit in the shared washed sheet with the sheet head every page uses. It
- * borrows `wo-list-sheet` for the shipped dock-and-sheet grid.
+ * Reports has no shipped page yet (its dock tile is unbuilt), so this
+ * stand-in says so in its head and follows section B of the Reports
+ * hierarchy picture (`pass2-visual-review/reports-option-a-hierarchy-
+ * current-vs-proposed.png`): the title, the period line, the range and
+ * Export, then the rows the caller lays out (lead, number strip, trends,
+ * breakdowns). It borrows `wo-list-sheet` for the shipped dock-and-sheet
+ * grid. The head is Hum's look on both sides of a pair.
  */
 export function ReportsScreen({ children }: { children: ReactNode }) {
   return (
@@ -384,12 +382,48 @@ export function ReportsScreen({ children }: { children: ReactNode }) {
               <li aria-current="page">{reports}</li>
             </ol>
           </nav>
+          <p className="hum-type-meta proof-stand-in">
+            {t("web-ui.reports.standIn")}
+          </p>
         </header>
         <div className="proof-reports">
-          <h1 className="hum-type-title-page">{reports}</h1>
+          <HumLook>
+            <div className="proof-reports-head">
+              <div>
+                <h1 className="hum-type-title-page">{reports}</h1>
+                <p className="hum-type-meta">
+                  {t("web-ui.reports.period", { site: siteName })}
+                </p>
+              </div>
+              <div className="proof-reports-tools">
+                <Segmented
+                  label={t("web-ui.picks.range")}
+                  items={[
+                    ["7d", t("web-ui.reports.days7")],
+                    ["30d", t("web-ui.reports.days30")],
+                    ["12w", t("web-ui.reports.weeks12")],
+                    ["quarter", t("web-ui.reports.quarter")],
+                  ]}
+                  selected="12w"
+                />
+                <Button variant="secondary">
+                  {t("web-ui.reports.export")}
+                </Button>
+              </div>
+            </div>
+          </HumLook>
           {children}
         </div>
       </main>
     </ScreenFrame>
+  );
+}
+
+/** A Reports card the pair isn't judging: its title in an empty card. */
+export function ReportsStandIn({ title }: { title: string }) {
+  return (
+    <section className="proof-card proof-stand-in-card">
+      <h3 className="hum-type-row-title">{title}</h3>
+    </section>
   );
 }

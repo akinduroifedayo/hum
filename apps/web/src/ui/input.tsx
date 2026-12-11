@@ -8,7 +8,6 @@ import {
   useId,
 } from "react";
 import {
-  FieldError as AriaFieldError,
   type FieldErrorProps as AriaFieldErrorProps,
   Group as AriaGroup,
   Input as AriaInput,
@@ -19,7 +18,7 @@ import {
 } from "react-aria-components";
 import { cx } from "./cx.ts";
 import { Glyph, type GlyphId } from "./glyph.tsx";
-import { hintTextClassName } from "./hint-text.tsx";
+import { FieldErrorText, hintTextClassName } from "./hint-text.tsx";
 import { Label } from "./label.tsx";
 
 /**
@@ -110,20 +109,15 @@ export function FieldHelp({
 }
 
 /**
- * The error line: React Aria's FieldError, shown only while the field is
- * invalid. With no message it shows the browser's own validation message,
- * so an error is never tooltip-only; with nothing to say it takes no room.
+ * The error line: React Aria's FieldError with the `alert` icon
+ * (FieldErrorText), shown only while the field is invalid.
  */
 export function FieldErrorLine({
   children,
 }: {
   children?: AriaFieldErrorProps["children"];
 }) {
-  return (
-    <AriaFieldError className={hintTextClassName(true, "empty:hidden")}>
-      {children}
-    </AriaFieldError>
-  );
+  return <FieldErrorText>{children}</FieldErrorText>;
 }
 
 /* -------------------------------------------------------------------------- */

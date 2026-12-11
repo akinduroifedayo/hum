@@ -29,8 +29,9 @@ import { Glyph } from "./glyph.tsx";
  *
  * Hum's skin keeps the shell toast's look and words (`shell/Toast.tsx`): a
  * dark-scoped `--bg-dock` card with a hairline, `--radius-lg` and
- * `--shadow-float`, a check for something done, one cobalt action, and a
- * Dismiss button that becomes a `×` named Dismiss once there is an action.
+ * `--shadow-float`, a check for something done, one action drawn as an
+ * outlined button like Dismiss (the design lead's #881 review), and a Dismiss
+ * button that becomes a `×` named Dismiss once there is an action.
  * One toast at a time: a new one replaces the last. It shows for 4 seconds,
  * or 10 with an action (long enough to reach it, as with Undo); a problem
  * (`problem: true`, a red alert icon) stays until it is dismissed, the design
@@ -55,7 +56,7 @@ export interface ToastContent {
   done?: boolean;
   /** Something went wrong: shows the alert and never times out. */
   problem?: boolean;
-  /** A cobalt action; the dismiss becomes `×`. */
+  /** One outlined action; the dismiss becomes `×`. */
   action?: ToastAction;
 }
 
@@ -116,8 +117,8 @@ const styles = {
     "rounded-sm bg-transparent font-sans text-body leading-none font-semibold whitespace-nowrap",
     "outline-none button-press-motion ui-focus:ui-focus-ring",
   ].join(" "),
-  action: "border-0 p-0 text-signal-focus",
-  dismiss:
+  // The action and Dismiss: one outlined button.
+  outlined:
     "border border-solid border-strong px-2.5 text-text-primary ui-hover:bg-hairline",
   close: "w-7 p-0",
 } as const;
@@ -183,7 +184,7 @@ function ToastBody({
       {action ? (
         <>
           <AriaButton
-            className={cx(styles.button, styles.action)}
+            className={cx(styles.button, styles.outlined)}
             onPress={() => {
               action.onAction();
               onClose?.();
@@ -193,7 +194,7 @@ function ToastBody({
           </AriaButton>
           <AriaButton
             aria-label={t("web-ui.toast.dismiss")}
-            className={cx(styles.button, styles.dismiss, styles.close)}
+            className={cx(styles.button, styles.outlined, styles.close)}
             onPress={onClose}
           >
             {/* The shell toast's compact 14px ×. */}
@@ -202,7 +203,7 @@ function ToastBody({
         </>
       ) : (
         <AriaButton
-          className={cx(styles.button, styles.dismiss)}
+          className={cx(styles.button, styles.outlined)}
           onPress={onClose}
         >
           {t("web-ui.toast.dismiss")}

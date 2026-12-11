@@ -525,7 +525,10 @@ const hosts: Record<string, Host[]> = {
       [
         cssPaint("ui-proof/proof.css", ".proof-ground", "bg-ground"),
         cssPaint("ui-proof/proof.css", ".proof-sheet", "bg-sheet"),
-        ["ui-proof/choices.tsx", /<Grounds>[\s\S]*<TitleBlockLoading \/>/],
+        [
+          "ui-proof/choices.tsx",
+          /<Grounds>[\s\S]*<TitleBlockLoading\b[^>]*\/>/,
+        ],
       ],
       ["bg-ground", "bg-sheet"],
     ),

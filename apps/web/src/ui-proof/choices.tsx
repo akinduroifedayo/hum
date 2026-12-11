@@ -94,8 +94,12 @@ function TitleBlock({
   );
 }
 
-/** A while the record loads: flat bars in the same three lines. */
-function TitleBlockLoading() {
+/**
+ * The title block while the record loads: flat bars in its own lines. A's
+ * pill bar sits on the ID line; B's takes a fourth line under the facts.
+ */
+function TitleBlockLoading({ variant }: { variant: Variant }) {
+  const pill = <Skeleton shape="text" style={{ width: 88, height: 22 }} />;
   return (
     <div
       className="proof-header-loading"
@@ -105,10 +109,11 @@ function TitleBlockLoading() {
     >
       <span className="proof-row">
         <Skeleton shape="text" style={{ width: 64, height: 12 }} />
-        <Skeleton shape="text" style={{ width: 88, height: 22 }} />
+        {variant === "A" ? pill : null}
       </span>
       <Skeleton shape="text" style={{ width: "70%", height: 22 }} />
       <Skeleton shape="text" style={{ width: "50%", height: 12 }} />
+      {variant === "B" ? pill : null}
     </div>
   );
 }
@@ -130,7 +135,7 @@ function RecordHeader() {
     <Grounds>
       <TitleBlock variant={variant} header={SHORT} />
       <TitleBlock variant={variant} header={LONG} />
-      {variant === "A" ? <TitleBlockLoading /> : null}
+      <TitleBlockLoading variant={variant} />
     </Grounds>
   );
   const screen = (variant: Variant) => (
@@ -184,10 +189,14 @@ function ViewChips({ state = "some" }: { state?: ChipState }) {
       selectedKeys={picked}
       onSelectionChange={(keys) => setPicked([...keys].map(String))}
     >
-      <Chip id="open" count={counts ? (state === "empty" ? 0 : 4) : undefined}>
+      <Chip
+        id="open"
+        shape="round"
+        count={counts ? (state === "empty" ? 0 : 4) : undefined}
+      >
         {workOrdersCopy.open}
       </Chip>
-      <Chip id="closed" count={counts ? 0 : undefined}>
+      <Chip id="closed" shape="round" count={counts ? 0 : undefined}>
         {workOrdersCopy.closedAndCancelled}
       </Chip>
     </ChipGroup>
@@ -217,7 +226,7 @@ function ManyChips() {
       onSelectionChange={(keys) => setPicked([...keys].map(String))}
     >
       {STATUSES.map((s, i) => (
-        <Chip key={s} id={s} count={(i * 7 + 3) % 40}>
+        <Chip key={s} id={s} shape="round" count={(i * 7 + 3) % 40}>
           {workOrderStatusLabels[s]}
         </Chip>
       ))}
@@ -279,7 +288,7 @@ function FilterTest() {
               </Grounds>,
               true,
             ],
-            [t("web-ui.choices.chipsB"), bare],
+            [t("web-ui.choices.roundChipsB"), bare],
           ]}
         />
       }
@@ -288,7 +297,7 @@ function FilterTest() {
           stacked
           sides={[
             [t("web-ui.choices.trayA"), tray, true],
-            [t("web-ui.choices.chipsB"), chips("some")],
+            [t("web-ui.choices.roundChipsB"), chips("some")],
             [t("web-ui.choices.chipsLoading"), chips("loading")],
             [t("web-ui.choices.chipsEmpty"), chips("empty")],
             [t("web-ui.choices.chipsFailed"), chips("failed")],
