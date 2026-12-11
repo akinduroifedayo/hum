@@ -525,6 +525,7 @@
 }
 .wo-title {
   margin: 0;
+  font-family: var(--type-title-page-family);
   font-size: var(--type-title-page-size);
   font-weight: var(--type-title-page-weight);
   line-height: var(--type-title-page-line-height);

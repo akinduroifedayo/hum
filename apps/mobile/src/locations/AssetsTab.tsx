@@ -893,6 +893,7 @@ export function AssetsTab({
                       )}
                       path={level.path}
                       pill={pill}
+                      onWash
                       onMessage={onMessage}
                     />
                   ) : null}
@@ -1284,8 +1285,9 @@ function LevelBar({
 }
 
 /**
- * A level's large title, meta line, No connection on its own line (so a
- * longer state word never moves it) and deep path; it scrolls with the rows.
+ * A level's title block (#821): the ID line (code, meta and an exception
+ * pill) above the title, then the deep path under it; it scrolls with the
+ * rows. On Android the parent's name is the eyebrow over both.
  */
 function LevelTitle({
   title,
@@ -1295,6 +1297,7 @@ function LevelTitle({
   path,
   pill,
   picture,
+  onWash = false,
   onMessage,
   titleRef,
 }: {
@@ -1306,6 +1309,8 @@ function LevelTitle({
   path: { short: string; full: string } | null;
   pill: Pill | null;
   picture?: Omit<Parameters<typeof AssetPicture>[0], "slot" | "name">;
+  /** The level sits on the page wash: no muted text in its top band. */
+  onWash?: boolean;
   onMessage: (text: string) => void;
 }) {
   const { colors, platform, fontScale } = useShell();
@@ -1316,8 +1321,33 @@ function LevelTitle({
     <LargeTitle
       ref={titleRef}
       text={title}
+      kind="record"
       style={picture ? styles.shrink : undefined}
     />
+  );
+  const idLine = (
+    <View style={styles.metaRow}>
+      <HumText type="meta" color={colors.textSecondary}>
+        <HumText
+          type="meta"
+          mono={code !== null}
+          color={
+            code === null && !onWash ? colors.textMuted : colors.textSecondary
+          }
+        >
+          {code ?? locations.codeLater}
+        </HumText>
+        {meta ? ` · ${meta}` : ""}
+      </HumText>
+      {pill ? (
+        <RowPill
+          pill={pill}
+          onPress={
+            pill.reason ? () => onMessage(pill.reason as string) : undefined
+          }
+        />
+      ) : null}
+    </View>
   );
   return (
     <View style={[styles.header, styles.titleBlock]}>
@@ -1326,6 +1356,7 @@ function LevelTitle({
           {back}
         </HumText>
       )}
+      {idLine}
       {picture ? (
         <View
           style={
@@ -1363,26 +1394,6 @@ function LevelTitle({
           </HumText>
         </Press>
       ) : null}
-      <View style={styles.metaRow}>
-        <HumText type="meta" color={colors.textSecondary}>
-          <HumText
-            type="meta"
-            mono={code !== null}
-            color={code === null ? colors.textMuted : colors.textSecondary}
-          >
-            {code ?? locations.codeLater}
-          </HumText>
-          {meta ? ` · ${meta}` : ""}
-        </HumText>
-        {pill ? (
-          <RowPill
-            pill={pill}
-            onPress={
-              pill.reason ? () => onMessage(pill.reason as string) : undefined
-            }
-          />
-        ) : null}
-      </View>
       {path ? (
         <Press
           label={full ? path.full : path.short}

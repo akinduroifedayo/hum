@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
+import { nativeType } from "@hum/tokens";
 import {
   largeTextScale,
   recordTextMaxScale,
@@ -15,6 +16,8 @@ import { type Drawn, render, type World } from "./render-bar.ts";
 // from 1.5× each word is its own unit that shrinks to fit before it may wrap
 // mid-word, so `AI settings` never breaks inside `settings`. Each title role
 // keeps its cap (Ink on #783): root large titles 1.5×, record titles 2×.
+// #821: a main tab's root title is the `large-title` role (38pt / 36sp); a
+// pushed page or record's is `title-page` (28pt / 26sp).
 //
 // What node can't see, left for the batched iPhone run: real glyph widths,
 // iOS's shrink-to-fit itself, and the onTextLayout line count that picks the
@@ -33,6 +36,7 @@ const world = (fontScale: number): World => ({
 const title = (fontScale: number, text: string, more = {}) =>
   render(world(fontScale), "shell/ui.tsx", "LargeTitle", () => ({
     text,
+    kind: "record",
     ...more,
   })).at(-1) as Drawn;
 
@@ -109,6 +113,39 @@ describe("LargeTitle (#676)", () => {
   });
 });
 
+describe("LargeTitle's kind sets its size (#821)", () => {
+  const types = (d: Drawn) => [...new Set(texts(d).map((p) => p.props.type))];
+  it("draws a root title in the large-title role and a pushed one in title-page", () => {
+    for (const scale of [1, largeTextScale, 3.1]) {
+      assert.deepEqual(types(title(scale, "Assets", { kind: "root" })), [
+        "large-title",
+      ]);
+      assert.deepEqual(types(title(scale, "Main Pump Bay")), ["title-page"]);
+    }
+  });
+
+  it("is 38pt / 36sp at a root and 28pt / 26sp on a pushed page", () => {
+    for (const [platform, root, record] of [
+      ["ios", 38, 28],
+      ["android", 36, 26],
+    ] as const) {
+      const size = (kind: string) => {
+        const d = render(
+          { ...world(1), platform },
+          "shell/ui.tsx",
+          "LargeTitle",
+          () => ({ text: "Work orders", kind }),
+        ).at(-1) as Drawn;
+        const type = (texts(d)[0] as Drawn["parts"][number]).props
+          .type as keyof (typeof nativeType)["ios"];
+        return nativeType[platform][type].size;
+      };
+      assert.equal(size("root"), root);
+      assert.equal(size("record"), record);
+    }
+  });
+});
+
 describe("titleWordFloor (#676)", () => {
   it("shrinks the capped size to titleWordMinScale, never below 1×", () => {
     assert.equal(titleWordFloor(3.1), recordTextMaxScale * titleWordMinScale);
@@ -122,7 +159,7 @@ describe("titleWordFloor (#676)", () => {
 
 // Each page title, the words it shows, as the screen passes them, and its role.
 const PAGE_TITLES: Record<string, { text: RegExp; role: "root" | "record" }> = {
-  "ai/AiSettingsScreen.tsx": { text: /text=\{aiCopy\.title\}/, role: "root" },
+  "ai/AiSettingsScreen.tsx": { text: /text=\{aiCopy\.title\}/, role: "record" },
   "work-orders/TodayScreen.tsx": {
     text: /text=\{t\("mobile\.work-orders\.TodayScreen\.TodayScreen"\)\}/,
     role: "root",
@@ -130,7 +167,7 @@ const PAGE_TITLES: Record<string, { text: RegExp; role: "root" | "record" }> = {
   "shell/PhoneShell.tsx": { text: /text=\{title\}/, role: "root" },
   "people/PeopleScreen.tsx": {
     text: /text=\{peopleScreen\.title\}/,
-    role: "root",
+    role: "record",
   },
   "locations/AssetsTab.tsx": { text: /text=\{title\}/, role: "record" },
   "work-orders/WorkOrdersScreen.tsx": {
@@ -157,9 +194,13 @@ describe("page titles go through LargeTitle (#676)", () => {
         `${file}: <LargeTitle ${text} />`,
       );
       for (const use of uses)
-        if (role === "root")
+        if (role === "root") {
+          assert.match(use, /kind="root"/);
           assert.match(use, /maxScale=\{rootTitleMaxScale\}/);
-        else assert.doesNotMatch(use, /maxScale/);
+        } else {
+          assert.match(use, /kind="record"/);
+          assert.doesNotMatch(use, /maxScale/);
+        }
     });
 
   it("Android People draws its large title once the bar drops its own (1.5×)", () => {

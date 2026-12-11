@@ -1,0 +1,61 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { describe, it } from "node:test";
+
+// #821 (X1): a web title block is the eyebrow or ID above, the one Barlow
+// title (26px; the planner's 24px), then the facts under it.
+
+const read = (path: string) =>
+  readFileSync(new URL(`../src/${path}`, import.meta.url), "utf8");
+const rule = (css: string, selector: string) => {
+  const at = css.indexOf(`${selector} {`);
+  assert.ok(at >= 0, `${selector} has a rule`);
+  return css.slice(at, css.indexOf("}", at));
+};
+
+describe("web titles in Barlow at their sizes (#821)", () => {
+  it("the work order record title is Barlow, not Geist", () => {
+    const title = rule(read("work-orders.css"), ".wo-title");
+    assert.match(title, /font-family: var\(--type-title-page-family\);/);
+    assert.match(title, /font-size: var\(--type-title-page-size\);/);
+  });
+
+  it("the planner's title is 24px, capped like every title, on all three states", () => {
+    const title = rule(
+      read("planner-week.css"),
+      ".hum-type-title-page.pw-title",
+    );
+    assert.match(title, /font-size: min\(1\.5rem, 40px\);/);
+    const page = read("planner/PlannerWeekPage.tsx");
+    assert.equal(
+      [...page.matchAll(/<h1 className="hum-type-title-page pw-title">/g)]
+        .length,
+      3,
+    );
+  });
+});
+
+describe("the asset page's title block: ID, title, facts (#821)", () => {
+  const page = read("locations/AssetPage.tsx");
+  const block = page.slice(
+    page.indexOf('<p className="loc-eyebrow">'),
+    page.indexOf("asset-photo-failed"),
+  );
+
+  it("puts the code and its mark above the title, the facts under it", () => {
+    const code = block.indexOf("{row.code}");
+    const codeMark = block.indexOf('mark("code")');
+    const title = block.indexOf(
+      '<h1 className="hum-type-title-page loc-name">',
+    );
+    const facts = block.indexOf('<p className="asset-meta">');
+    assert.ok(code >= 0 && codeMark > code && title > codeMark, block);
+    assert.ok(facts > title, block);
+    assert.match(block, /\{facts\.join\(" · "\)\}/);
+  });
+
+  it("leaves the facts line out when there are none, with no leading ·", () => {
+    assert.match(page, /\{facts\.length > 0 \? \(/);
+    assert.doesNotMatch(block, /<> · \{type\.name\}<\/>/);
+  });
+});

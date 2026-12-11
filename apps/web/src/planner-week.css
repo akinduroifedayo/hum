@@ -36,6 +36,11 @@
   min-width: 0;
 }
 
+/* The planner's page title is 24px, Barlow's one other page size (DESIGN.md
+   Typography), capped at 40px like every title (#817). */
+.hum-type-title-page.pw-title {
+  font-size: min(1.5rem, 40px);
+}
 .pw-head-top {
   display: flex;
   flex-wrap: wrap;

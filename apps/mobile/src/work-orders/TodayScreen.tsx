@@ -46,6 +46,7 @@ import { type TodayRow, todaySummaryParts } from "./today.ts";
 import { type PhoneWorkOrders, UnplannedPill } from "./WorkOrdersScreen";
 
 export function TodayScreen({
+  underTitle,
   data,
   source,
   onOpen,
@@ -57,6 +58,8 @@ export function TodayScreen({
   onCloseOnSpot,
   showOnSpotLink,
 }: {
+  /** The shell's entry that sits under the title and its facts (#821). */
+  underTitle?: ReactNode;
   data: PhoneWorkOrders;
   source: NonNullable<PhoneWorkOrders["today"]>;
   onOpen: (id: string, action?: "hold") => void;
@@ -111,10 +114,12 @@ export function TodayScreen({
       <View style={styles.title}>
         <LargeTitle
           text={t("mobile.work-orders.TodayScreen.TodayScreen")}
+          kind="root"
           maxScale={rootTitleMaxScale}
         />
         <MetaLine parts={summary} type="body" color={colors.textSecondary} />
       </View>
+      {underTitle}
       {offline || status.syncError ? (
         <View style={[styles.offline, { borderColor: colors.hairline }]}>
           <View style={styles.notice}>

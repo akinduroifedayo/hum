@@ -1467,6 +1467,7 @@ function WorkOrderPage({
                       <LargeTitle
                         ref={arrival.title}
                         text={unbroken(order.title)}
+                        kind="record"
                       />
                       <WorkAssetPlate data={data} assetId={order.asset_id}>
                         <HumText

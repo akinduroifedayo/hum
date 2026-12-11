@@ -586,7 +586,7 @@ export function PlannerWeekPage({
           <div className="pw-head-left">
             <div className="pw-head-top">
               {boardSwitch}
-              <h1 className="hum-type-title-page">{words.title}</h1>
+              <h1 className="hum-type-title-page pw-title">{words.title}</h1>
             </div>
             <p className="hum-type-meta">
               {words.siteTime(siteName, zoneName)}
@@ -609,7 +609,7 @@ export function PlannerWeekPage({
           <div className="pw-head-left">
             <div className="pw-head-top">
               {boardSwitch}
-              <h1 className="hum-type-title-page">{words.title}</h1>
+              <h1 className="hum-type-title-page pw-title">{words.title}</h1>
             </div>
           </div>
         </header>
@@ -816,7 +816,7 @@ export function PlannerWeekPage({
         <div className="pw-head-left">
           <div className="pw-head-top">
             {boardSwitch}
-            <h1 className="hum-type-title-page">{words.title}</h1>
+            <h1 className="hum-type-title-page pw-title">{words.title}</h1>
           </div>
           <p className="hum-type-meta">{words.siteTime(siteName, zoneName)}</p>
         </div>

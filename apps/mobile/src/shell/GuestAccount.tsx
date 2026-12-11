@@ -19,8 +19,9 @@ export function GuestAccount({
   const { colors } = useShell();
   return (
     <View style={styles.stack}>
+      {/* A section under the tab's own title (#821): one display title per screen. */}
       <HumText
-        type="large-title"
+        type="title-section"
         color={colors.textPrimary}
         accessibilityRole="header"
       >

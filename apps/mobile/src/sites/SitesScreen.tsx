@@ -148,7 +148,7 @@ export function SitesScreen({
         >
           {ios || !barShowsTitle(platform, fontScale) ? (
             <HumText
-              type="large-title"
+              type="title-page"
               color={colors.textPrimary}
               accessibilityRole="header"
               style={ios ? styles.largeTitle : styles.androidTitle}

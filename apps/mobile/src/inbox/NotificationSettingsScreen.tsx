@@ -54,7 +54,7 @@ export function NotificationSettingsMenu({
       <View style={styles.menu}>
         {!barShowsTitle(platform, fontScale) ? (
           <HumText
-            type="large-title"
+            type="title-page"
             accessibilityRole="header"
             color={colors.textPrimary}
           >
@@ -261,7 +261,7 @@ export function NotificationSettingsScreen({
       >
         {!barShowsTitle(platform, fontScale) ? (
           <HumText
-            type="large-title"
+            type="title-page"
             color={colors.textPrimary}
             accessibilityRole="header"
             style={styles.heading}

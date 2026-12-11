@@ -403,7 +403,7 @@ export function TypeScreen({
           </View>
           <HumText
             ref={arrival.title}
-            type="large-title"
+            type="title-page"
             color={archived ? colors.textSecondary : colors.textPrimary}
             accessibilityRole="header"
           >
@@ -426,7 +426,7 @@ export function TypeScreen({
             <View style={styles.nameLine}>
               <HumText
                 ref={arrival.title}
-                type={ios ? "large-title" : "title-page"}
+                type="title-page"
                 color={archived ? colors.textSecondary : colors.textPrimary}
                 accessibilityRole="header"
                 style={[styles.shrink, ios ? null : styles.bold]}

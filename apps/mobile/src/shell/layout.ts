@@ -44,10 +44,18 @@ export const largeTextScale = 1.5;
  */
 export const recordTextMaxScale = 2;
 /**
- * A root screen's large title (Today, Assets, People, AI settings) stops
- * growing at 1.5×, under the record title's 2× (Ink on #783, #676).
+ * A main tab's root title (Today, Assets, Inbox) stops growing at 1.5×,
+ * under the record title's 2× (Ink on #783, #676).
  */
 export const rootTitleMaxScale = 1.5;
+/**
+ * A page title's kind (#821): `root` on a main tab's root over the wash
+ * (`38pt` / `36sp`), `record` on a pushed page or record (`28pt` / `26sp`).
+ */
+export type TitleKind = "root" | "record";
+export function titleType(kind: TitleKind) {
+  return kind === "root" ? ("large-title" as const) : ("title-page" as const);
+}
 /** A word in a record title shrinks to this before it may wrap mid-word. */
 export const titleWordMinScale = 0.7;
 /** The size a title word is measured at: its cap shrunk that far, never below 1×. */

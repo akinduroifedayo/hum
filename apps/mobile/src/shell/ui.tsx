@@ -42,6 +42,8 @@ import {
   linesAt,
   recordTextMaxScale,
   screenMargin,
+  type TitleKind,
+  titleType,
   titleWordFloor,
   titleWordMinScale,
 } from "./layout.ts";
@@ -193,10 +195,12 @@ export function HumText({
 
 function TitleWord({
   word,
+  type,
   width,
   maxScale,
 }: {
   word: string;
+  type: ReturnType<typeof titleType>;
   width: number;
   maxScale: number;
 }) {
@@ -207,7 +211,7 @@ function TitleWord({
   return (
     <View style={styles.titleWord}>
       <HumText
-        type="large-title"
+        type={type}
         color={colors.textPrimary}
         maxScale={floor}
         accessible={false}
@@ -221,7 +225,7 @@ function TitleWord({
       </HumText>
       {needsWrap ? (
         <HumText
-          type="large-title"
+          type={type}
           color={colors.textPrimary}
           maxScale={floor}
           style={{ width }}
@@ -230,7 +234,7 @@ function TitleWord({
         </HumText>
       ) : (
         <HumText
-          type="large-title"
+          type={type}
           color={colors.textPrimary}
           maxScale={maxScale}
           lines={oneLine}
@@ -245,19 +249,23 @@ function TitleWord({
 }
 
 /**
- * A page's large title (#676). Below `largeTextScale` it is one header text;
- * from it each word is its own unit that shrinks to fit (to
- * `titleWordMinScale`) and wraps mid-word only when even that overflows.
- * `margin` is the title's inset from each screen edge.
+ * A page's display title (#676, #821): its one header. `kind` sets its size:
+ * `root` on a main tab's root over the wash, `record` on a pushed page or
+ * record. Below `largeTextScale` it is one header text; from it each word is
+ * its own unit that shrinks to fit (to `titleWordMinScale`) and wraps
+ * mid-word only when even that overflows. `margin` is the title's inset from
+ * each screen edge.
  */
 export function LargeTitle({
   text,
+  kind,
   maxScale = recordTextMaxScale,
   margin = screenMargin,
   style,
   ref,
 }: {
   text: string;
+  kind: TitleKind;
   maxScale?: number;
   margin?: number;
   style?: StyleProp<TextStyle>;
@@ -266,11 +274,12 @@ export function LargeTitle({
 }) {
   const { colors, fontScale } = useShell();
   const width = useSafeWidth() - margin * 2;
+  const type = titleType(kind);
   if (fontScale < largeTextScale)
     return (
       <HumText
         ref={ref}
-        type="large-title"
+        type={type}
         color={colors.textPrimary}
         accessibilityRole="header"
         maxScale={maxScale}
@@ -288,7 +297,13 @@ export function LargeTitle({
       style={[styles.titleWords, style]}
     >
       {[...text.matchAll(/\S+/g)].map(({ 0: word, index }) => (
-        <TitleWord key={index} word={word} width={width} maxScale={maxScale} />
+        <TitleWord
+          key={index}
+          word={word}
+          type={type}
+          width={width}
+          maxScale={maxScale}
+        />
       ))}
     </View>
   );

@@ -338,7 +338,7 @@ function HeaderTitle({
   const subtitle = `${site.name} · ${shortName(session.person.name)}`;
   return (
     <View style={styles.headerTitle}>
-      <LargeTitle text={title} maxScale={rootTitleMaxScale} />
+      <LargeTitle text={title} kind="root" maxScale={rootTitleMaxScale} />
       <HumText type="body" color={colors.textSecondary}>
         {subtitle}
       </HumText>
@@ -1373,6 +1373,12 @@ function Frame({
     onScan: guest ? undefined : locations.labels?.scan,
   };
   const header = <Header {...headerProps} />;
+  const myRequests = ownRequests ? (
+    <MyRequestsEntry
+      unread={ownRequests.siteId !== null && ownRequests.unread.size > 0}
+      onOpen={() => setMyRequestsSite(site.id)}
+    />
+  ) : null;
   const rootHidden = weekOpen || visibleMyRequests !== null;
   const scanFromRequests =
     !ios &&
@@ -1555,18 +1561,13 @@ function Frame({
                   <HeaderTitle {...headerProps} />
                 </View>
               )}
-              {tab === "today" && ownRequests ? (
-                <MyRequestsEntry
-                  unread={
-                    ownRequests.siteId !== null && ownRequests.unread.size > 0
-                  }
-                  onOpen={() => setMyRequestsSite(site.id)}
-                />
-              ) : null}
+              {/* Today draws its own title, and this under it (#821). */}
+              {tab === "today" && !todaySource ? myRequests : null}
               {tab === "today" ? (
                 workOrders ? (
                   todaySource ? (
                     <TodayScreen
+                      underTitle={myRequests}
                       data={workOrders}
                       source={todaySource}
                       starting={startingAtSite === site.id}
