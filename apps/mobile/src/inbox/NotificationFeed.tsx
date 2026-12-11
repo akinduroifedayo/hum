@@ -337,9 +337,7 @@ function Feed({
                 now={now}
                 timeZone={timeZone}
                 onOpen={() => open(row)}
-                onRead={
-                  swipeRead ? (text) => swipeRead.mark(row.id, text) : undefined
-                }
+                onRead={swipeRead ? () => swipeRead.mark(row.id) : undefined}
               />
             ))}
           </Section>
@@ -432,8 +430,8 @@ function FeedRow({
   now: Date;
   timeZone: string;
   onOpen: () => void;
-  /** Marks the row read with Undo; `text` is what the Undo says. */
-  onRead?: ((text: string) => void) | undefined;
+  /** Marks the row read with Undo. */
+  onRead?: (() => void) | undefined;
 }) {
   const { colors, platform } = useShell();
   const [expanded, setExpanded] = useState(false);
@@ -443,9 +441,9 @@ function FeedRow({
   const margin = platform === "ios" ? spacing.lg : screenMargin;
   const pad = { paddingHorizontal: margin };
   // #824 G2: only an unread row swipes, and its ⋯ menu and long-press are
-  // the button backups. Undo says the row's title (Needs design).
+  // the button backups.
   const readable = row.unread && onRead !== undefined;
-  const markRead = () => onRead?.(text.title);
+  const markRead = () => onRead?.();
   const readActions = [{ id: "read", label: copy.markRead }];
   const openMenu = () => {
     if (!showMenu(text.title, readActions, inboxCopy.cancel, markRead))
@@ -513,7 +511,7 @@ function FeedRow({
         </Press>
         {readable ? (
           <Press
-            label={copy.rowMenu}
+            label={copy.rowMenu(text.title)}
             onPress={openMenu}
             style={[styles.rowMenu, { marginRight: margin - spacing.md }]}
           >
@@ -648,7 +646,7 @@ function SwipeToRead({
       if (!touch) return;
       fromX.set(touch.absoluteX);
       fromY.set(touch.absoluteY);
-      if (inBackEdge(touch.absoluteX, screen, platform))
+      if (inBackEdge(touch.absoluteX, screen))
         GestureStateManager.fail(e.handlerTag);
     },
     onTouchesMove: (e) => {

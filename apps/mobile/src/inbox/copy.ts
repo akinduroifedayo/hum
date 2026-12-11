@@ -5,9 +5,8 @@ import {
   type LateReason,
 } from "@hum/session";
 import type { RefusedChange } from "@hum/sync/device";
-import { typePage } from "../asset-types/copy.ts";
 import { assetRefusal } from "../assets/copy.ts";
-import { refusalText } from "../locations/copy.ts";
+import { locations, refusalText } from "../locations/copy.ts";
 import { draftRefusal } from "../work-orders/close-out-draft-model.ts";
 import { checklistCopy, workOrderCopy } from "../work-orders/copy.ts";
 
@@ -416,8 +415,10 @@ export const notificationCopy = {
   markAllRead: t("mobile.inbox.notifications.markAllRead"),
   /** Swipe to mark read's action and its button backup (#824 G2). */
   markRead: t("mobile.inbox.notifications.markRead"),
-  /** A feed row's `⋯` menu button: the words other rows' menus use. */
-  rowMenu: typePage.more,
+  /** The toast or Snackbar after a swipe; it doesn't repeat the title (#824 G2). */
+  markedRead: t("mobile.inbox.notifications.markedRead"),
+  /** A feed row's `⋯` menu button: the phone's row-menu name, as on location rows. */
+  rowMenu: (title: string) => locations.actions(title),
   updatesLatest: (count: number, what: string) =>
     t("mobile.inbox.notifications.updatesLatest", { count, what }),
   updatesWithin: (count: number, minutes: number) =>

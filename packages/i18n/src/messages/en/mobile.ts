@@ -3985,6 +3985,7 @@ export const mobile = {
   "mobile.inbox.notifications.filterLabel": "Show notifications",
   "mobile.inbox.notifications.markAllRead": "Mark all read",
   "mobile.inbox.notifications.markRead": "Mark read",
+  "mobile.inbox.notifications.markedRead": "Marked read.",
   "mobile.inbox.notifications.updatesLatest":
     "{count} updates · latest: {what}",
   "mobile.inbox.notifications.updatesWithin": "{count} updates within {span}",

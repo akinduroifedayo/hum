@@ -5,6 +5,7 @@ import {
   flagsScope,
   humMarkTiles,
   type Session,
+  UNDO_MS,
 } from "@hum/session";
 import {
   humTheme,
@@ -843,6 +844,8 @@ interface Later {
   text: string;
   offlineBody?: string | null;
   action?: { label: string; onPress: () => void };
+  /** How long it shows, if not `messageDuration`. */
+  ms?: number;
 }
 
 type Message =
@@ -1295,7 +1298,7 @@ function Frame({
     AccessibilityInfo.announceForAccessibility(
       laterBody ? `${later.text}. ${laterBody}` : later.text,
     );
-    const timer = setTimeout(() => setLater(null), messageDuration);
+    const timer = setTimeout(() => setLater(null), later.ms ?? messageDuration);
     return () => clearTimeout(timer);
   }, [later, laterBody]);
 
@@ -1414,14 +1417,17 @@ function Frame({
     selectTab("assets");
   };
   const feed = inbox.feed;
-  // #824 G2: a swiped row reads at once; Hum hears of it when `Undo` goes.
-  const readHeld = useReadUndo(feed?.markRead, messageDuration);
+  // #824 G2: a swiped row reads at once; Hum hears of it when `Undo` goes,
+  // after Hum's 10-second Undo window. A second swipe replaces the toast and
+  // sends the first row's mark.
+  const readHeld = useReadUndo(feed?.markRead, UNDO_MS);
   const swipeRead: SwipeRead = {
     held: readHeld.held(),
-    mark: (id, text) => {
+    mark: (id) => {
       readHeld.mark(id);
       setLater({
-        text,
+        text: notificationCopy.markedRead,
+        ms: UNDO_MS,
         action: {
           label: inboxCopy.undo,
           onPress: () => {

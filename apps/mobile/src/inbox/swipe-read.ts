@@ -11,19 +11,15 @@ export const SWIPE_LOCK = spacing.md;
 export const SWIPE_COMMIT = 0.6;
 
 /**
- * The system back gesture's edge: iOS takes the leading edge, Android both.
- * 24pt covers Android's default gesture inset and iOS's edge swipe.
+ * The system back gesture's edge: a swipe that starts this close to either
+ * side of the screen never moves the row, on both platforms (*Build values*).
  */
 export const BACK_EDGE = spacing["2xl"];
 
 /** Whether a touch at `x` on a `screen` wide window starts in the back edge. */
-export function inBackEdge(
-  x: number,
-  screen: number,
-  platform: "ios" | "android",
-): boolean {
+export function inBackEdge(x: number, screen: number): boolean {
   "worklet";
-  return x < BACK_EDGE || (platform === "android" && x > screen - BACK_EDGE);
+  return x < BACK_EDGE || x > screen - BACK_EDGE;
 }
 
 /**
@@ -79,8 +75,7 @@ export interface ReadUndo {
 /** What the feed's rows need: the held marks and how to mark one with Undo. */
 export interface SwipeRead {
   held: ReadonlySet<string>;
-  /** `text` is what the Undo toast or Snackbar says. */
-  mark: (id: string, text: string) => void;
+  mark: (id: string) => void;
 }
 
 export interface Timers {

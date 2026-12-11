@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
+import { UNDO_MS } from "@hum/session";
+import { spacing } from "@hum/tokens";
 import { notificationCopy } from "../src/inbox/copy.ts";
 import { withRead } from "../src/inbox/notifications.ts";
 import {
@@ -52,22 +54,27 @@ describe("swipe to mark read locks sideways (#824 G2)", () => {
     assert.equal(swipeIntentOf(30, 0), "other");
   });
 
-  it("never starts in the system back-edge zone", () => {
+  it("never starts within 24pt of either side edge, on both platforms", () => {
     assert.equal(BACK_EDGE, 24);
-    assert.equal(inBackEdge(10, 390, "ios"), true);
-    assert.equal(inBackEdge(30, 390, "ios"), false);
-    // iOS has no back edge on the trailing side; Android does.
-    assert.equal(inBackEdge(380, 390, "ios"), false);
-    assert.equal(inBackEdge(380, 390, "android"), true);
-    assert.equal(inBackEdge(10, 390, "android"), true);
-    assert.equal(inBackEdge(200, 390, "android"), false);
+    assert.equal(BACK_EDGE, spacing["2xl"]);
+    assert.match(
+      read("../src/inbox/swipe-read.ts"),
+      /BACK_EDGE = spacing\["2xl"\]/,
+    );
+    assert.equal(inBackEdge(10, 390), true);
+    assert.equal(inBackEdge(23, 390), true);
+    assert.equal(inBackEdge(24, 390), false);
+    assert.equal(inBackEdge(200, 390), false);
+    assert.equal(inBackEdge(366, 390), false);
+    assert.equal(inBackEdge(367, 390), true);
+    assert.equal(inBackEdge(385, 390), true);
   });
 
   it("starts by hand and fails from the edge or a scroll", () => {
     assert.match(swipe, /manualActivation: true/);
     assert.match(
       swipe,
-      /if \(inBackEdge\(touch\.absoluteX, screen, platform\)\)\s+GestureStateManager\.fail\(e\.handlerTag\)/,
+      /if \(inBackEdge\(touch\.absoluteX, screen\)\)\s+GestureStateManager\.fail\(e\.handlerTag\)/,
     );
     assert.match(
       swipe,
@@ -136,7 +143,10 @@ describe("swipe to mark read on the feed (#824 G2)", () => {
     assert.match(row, /const readable = row\.unread && onRead !== undefined;/);
     assert.match(row, /<SwipeToRead enabled=\{readable\} onRead=\{markRead\}>/);
     assert.match(row, /onLongPress=\{readable \? openMenu : undefined\}/);
-    assert.match(row, /label=\{copy\.rowMenu\}\s+onPress=\{openMenu\}/);
+    assert.match(
+      row,
+      /label=\{copy\.rowMenu\(text\.title\)\}\s+onPress=\{openMenu\}/,
+    );
     assert.match(row, /name="more-horizontal"/);
     assert.match(row, /\{ id: "read", label: copy\.markRead \}/);
     // iOS's action sheet, else the Android bottom sheet.
@@ -176,11 +186,32 @@ describe("swipe to mark read on the feed (#824 G2)", () => {
     );
   });
 
-  it("shows Undo as the platform toast or Snackbar for as long as the mark is held", () => {
+  it("names the ⋯ button Actions for <title>, as location rows do", () => {
+    assert.equal(
+      notificationCopy.rowMenu("Pump P-101 tripped"),
+      "Actions for Pump P-101 tripped",
+    );
+  });
+
+  it("says Marked read. with Undo for 10 seconds, not the row's title", () => {
+    assert.equal(notificationCopy.markedRead, "Marked read.");
+    assert.equal(UNDO_MS, 10_000);
     assert.match(
       shell,
-      /const readHeld = useReadUndo\(feed\?\.markRead, messageDuration\);/,
+      /const readHeld = useReadUndo\(feed\?\.markRead, UNDO_MS\);/,
     );
+    assert.match(
+      shell,
+      /mark: \(id\) => \{\s+readHeld\.mark\(id\);\s+setLater\(\{\s+text: notificationCopy\.markedRead,\s+ms: UNDO_MS,/,
+    );
+    assert.match(
+      shell,
+      /setTimeout\(\(\) => setLater\(null\), later\.ms \?\? messageDuration\)/,
+    );
+    assert.doesNotMatch(row, /onRead\?\.\(text\.title\)/);
+  });
+
+  it("shows Undo as the platform toast or Snackbar for as long as the mark is held", () => {
     assert.match(
       shell,
       /label: inboxCopy\.undo,\s+onPress: \(\) => \{\s+setLater\(null\);\s+readHeld\.undo\(id\);/,
@@ -218,7 +249,7 @@ describe("Undo holds the read mark (#824 G2)", () => {
     const clock = handTimers();
     const held = readUndo({
       markRead: (ids) => sent.push([...ids]),
-      windowMs: 4000,
+      windowMs: UNDO_MS,
       onChange: () => {},
       timers: clock.timers,
     });
@@ -251,8 +282,26 @@ describe("Undo holds the read mark (#824 G2)", () => {
     held.mark("n2");
     assert.deepEqual(sent, [["n1"]]);
     assert.deepEqual([...held.held()], ["n2"]);
+    // The replaced toast's Undo is gone; the new one covers the newest row only.
     held.undo("n1");
     assert.deepEqual([...held.held()], ["n2"]);
+    held.undo("n2");
+    assert.deepEqual([...held.held()], []);
+    assert.deepEqual(sent, [["n1"]]);
+  });
+
+  it("Undo brings the dot back at once, in the same change", () => {
+    const sent: string[][] = [];
+    const seen: string[][] = [];
+    const held = readUndo({
+      markRead: (ids) => sent.push([...ids]),
+      windowMs: UNDO_MS,
+      onChange: () => seen.push([...held.held()]),
+      timers: handTimers().timers,
+    });
+    held.mark("n1");
+    held.undo("n1");
+    assert.deepEqual(seen, [["n1"], []]);
   });
 
   it("sends what is held when the feed goes away", () => {
