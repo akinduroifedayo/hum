@@ -2301,7 +2301,7 @@ function Queue({
     <>
       <div className="tray-head">
         <h2 className="tray-title">
-          <span>
+          <span className="hum-type-title-section">
             {words.workOrders}
             <span className="tray-count">{counts.open}</span>
           </span>
