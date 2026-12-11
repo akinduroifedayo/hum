@@ -197,3 +197,22 @@ test("on shift means start <= now < end by instants, across midnight, overlaps a
       }
     }
 });
+
+test("a run that starts tomorrow inside today's run extends the stretch now, not only after midnight (#769)", () => {
+  const zone = "Europe/Berlin";
+  const night = shift("22:00", "06:00");
+  const early = shift("05:00", "10:00");
+  // Monday 7 Dec 2026, 22:00 Berlin = 21:00Z.
+  const at = stretchAt([night, early], new Date("2026-12-07T21:00:00Z"), zone);
+  assert.equal(at?.on, true);
+  assert.equal(at?.stretch.start, "2026-12-07 22:00");
+  assert.equal(iso(at?.stretch.to), "2026-12-08T09:00:00.000Z");
+  // The same stretch after midnight: same start, same end.
+  const later = stretchAt(
+    [night, early],
+    new Date("2026-12-08T05:30:00Z"),
+    zone,
+  );
+  assert.equal(later?.stretch.start, "2026-12-07 22:00");
+  assert.equal(iso(later?.stretch.to), "2026-12-08T09:00:00.000Z");
+});

@@ -20,6 +20,7 @@ import { createNotificationSettingsService } from "../src/notification-settings.
 import {
   dispatchEvents,
   type NotificationMailer,
+  pruneNotifications,
 } from "../src/notifications.ts";
 import { wakeText } from "../src/push.ts";
 import { createSmtpSender, createSmtpTestSender } from "../src/smtp-test.ts";
@@ -1211,4 +1212,166 @@ test("a night shift crossing midnight: with no sweep since 21:59, Tuesday's work
   assert.equal(row?.record_id, tuesdays);
   assert.equal(s.reads(row as NotificationView), "Due today");
   assert.equal(row?.at, berlin(TUESDAY, "00:01").toISOString());
+});
+
+// #769: rare shift-timing cases moved out of #748.
+
+const crewOn = async (
+  s: Awaited<ReturnType<typeof setUp>>,
+  who: Who,
+  shifts: Array<[name: string, start: string, end: string]>,
+) =>
+  withActor(s.h.pool, s.h.admin, async (tx) => {
+    for (const [name, start, end] of shifts) {
+      const shift = await createRecord(tx, "site_shift", {
+        site_id: s.site.id,
+        name,
+        start_time: start,
+        end_time: end,
+        rotation_kind: "weekly",
+        days_of_week: [1, 2, 3, 4, 5, 6, 7],
+        effective_on: "2026-01-01",
+      });
+      await createRecord(tx, "site_crew", {
+        site_id: s.site.id,
+        name: `Crew ${name}`,
+        shift_id: shift.id,
+        member_ids: JSON.stringify([s.id(who)]),
+      });
+    }
+  });
+
+test("DST fold: a start push found at the second 02:10, after the first 02:30 began the shift, goes now and isn't held as off shift (#769)", async (t) => {
+  const s = await setUp();
+  t.after(() => s.h.close());
+  await crewOn(s, "marco", [["Early shift", "02:30", "10:30"]]);
+  await s.order("marco", "2026-10-25");
+  // 25 Oct 2026: Berlin reads 02:00–03:00 twice. The last sweep ran at the
+  // first 02:29; Hum is back at the second 02:10, 40 minutes into the shift.
+  await s.sweep(new Date("2026-10-25T00:29:00Z"));
+  const second0210 = new Date("2026-10-25T01:10:00Z");
+  await s.sweep(second0210);
+  assert.deepEqual(await s.dispatch(second0210), ["marco"]);
+  const [row] = await s.rows("marco");
+  assert.equal(row?.push_held_at, null, "not held as off shift");
+});
+
+test("overlapping shifts: a 22:00–06:00 run running into a 05:00–10:00 run is one stretch to 10:00 from its start, so a backlog dispatched at 06:30 still pushes (#769)", async (t) => {
+  const s = await setUp();
+  t.after(() => s.h.close());
+  await crewOn(s, "marco", [
+    ["Night shift", "22:00", "06:00"],
+    ["Early shift", "05:00", "10:00"],
+  ]);
+  await s.order("marco", MONDAY);
+  await s.sweep(berlin(MONDAY, "22:00"));
+  const end = await s.h.pool.query<{ shift_end: string }>(
+    "SELECT payload->>'shift_end' AS shift_end FROM hum_event WHERE kind = 'work_due'",
+  );
+  assert.deepEqual(
+    end.rows.map((r) => r.shift_end),
+    [berlin(TUESDAY, "10:00").toISOString()],
+  );
+  // The dispatcher is behind: it reaches the start batch at 06:30, with the
+  // lead still on the stretch.
+  assert.deepEqual(await s.dispatch(berlin(TUESDAY, "06:30")), ["marco"]);
+});
+
+test("two servers: a sweep that read the last-sweep mark before another server's empty start sweep finished doesn't push later work as the start batch (#769)", async (t) => {
+  const s = await setUp();
+  t.after(() => s.h.close());
+  await crewOn(s, "marco", [["Late shift", "14:00", "22:00"]]);
+  // Server B's 14:00 sweep found nothing due and finished.
+  await s.sweep(berlin(MONDAY, "13:59"));
+  await s.sweep(berlin(MONDAY, "14:00"));
+  const order = await s.order("marco", MONDAY);
+  // Server A started its 14:01 sweep before B's mark landed. Simulate that:
+  // put the mark back to 13:59, hold A at the lead's lock, then let B's
+  // mark land before A goes on.
+  await s.h.pool.query(
+    "UPDATE hum_event SET created_at = $1 WHERE kind = 'work_due_sweep'",
+    [berlin(MONDAY, "13:59")],
+  );
+  const hold = await s.h.pool.connect();
+  await hold.query("BEGIN");
+  const marco = s.id("marco");
+  await hold.query(
+    "SELECT pg_advisory_xact_lock(hashtextextended('work_due:' || $1 || ':' || $2, 0))",
+    [s.site.id, marco],
+  );
+  const a = s.sweep(berlin(MONDAY, "14:01"));
+  // Wait until A is waiting on the lock.
+  for (let i = 0; i < 100; i++) {
+    const waiting = await s.h.pool.query(
+      "SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND NOT granted",
+    );
+    if ((waiting.rowCount ?? 0) > 0) break;
+    await new Promise((r) => setTimeout(r, 20));
+  }
+  await s.h.pool.query(
+    "UPDATE hum_event SET created_at = $1 WHERE kind = 'work_due_sweep'",
+    [berlin(MONDAY, "14:00")],
+  );
+  await hold.query("COMMIT");
+  hold.release();
+  await a;
+  assert.deepEqual(
+    await s.dispatch(berlin(MONDAY, "14:01")),
+    [],
+    "work found after an empty start batch is inbox only",
+  );
+  const [row] = await s.list("marco");
+  assert.equal(row?.record_id, order);
+});
+
+test("a delayed start whose dispatch is retried after the same stretch's Overdue event made the row still pushes once (#769)", async (t) => {
+  const s = await setUp();
+  t.after(() => s.h.close());
+  await crewOn(s, "marco", [["Night shift", "22:00", "06:00"]]);
+  await s.order("marco", MONDAY);
+  // Hum is down from 21:59 to 23:59: the start batch is written late, and
+  // its first dispatch fails, so it is retried after the next event.
+  await s.sweep(berlin(MONDAY, "21:59"));
+  await s.sweep(berlin(MONDAY, "23:59"));
+  await s.h.pool.query(
+    "UPDATE hum_event SET dispatch_after = now() + interval '1 hour' WHERE kind = 'work_due'",
+  );
+  // 00:01: Monday's work turns overdue in the same stretch.
+  await s.sweep(berlin(TUESDAY, "00:01"));
+  assert.deepEqual(await s.dispatch(berlin(TUESDAY, "00:01")), []);
+  await s.h.pool.query(
+    "UPDATE hum_event SET dispatch_after = now() - interval '1 second' WHERE dispatched_at IS NULL",
+  );
+  assert.deepEqual(
+    await s.dispatch(berlin(TUESDAY, "00:02")),
+    ["marco"],
+    "the start's push still goes, the shift being on",
+  );
+  const all = await s.list("marco");
+  assert.equal(all.length, 1, "one row");
+  assert.equal(s.reads(all[0] as NotificationView), "Overdue");
+});
+
+test("prune keeps each site's last-sweep mark and doesn't count it, however old (#769)", async (t) => {
+  const s = await setUp();
+  t.after(() => s.h.close());
+  await s.sweep(berlin(MONDAY, "06:00"));
+  await s.h.pool.query(
+    "UPDATE hum_event SET created_at = now() - interval '91 days' WHERE kind = 'work_due_sweep'",
+  );
+  const marks = async () =>
+    Number(
+      (
+        await s.h.pool.query<{ n: string }>(
+          "SELECT count(*) AS n FROM hum_event WHERE kind = 'work_due_sweep'",
+        )
+      ).rows[0]?.n,
+    );
+  const before = await marks();
+  assert.ok(before > 0);
+  assert.deepEqual(await pruneNotifications(s.h.appPool), {
+    notifications: 0,
+    events: 0,
+  });
+  assert.equal(await marks(), before);
 });
