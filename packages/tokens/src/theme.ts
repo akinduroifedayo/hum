@@ -53,6 +53,7 @@ export const themeKeyToCssToken = {
   interlockBlockedBorder: "interlock-blocked-border",
   skeleton: "bg-skeleton",
   inverseBg: "bg-inverse",
+  navHairline: "nav-hairline",
 } as const satisfies Record<string, ColorTokenName>;
 
 export type ThemeKey = keyof typeof themeKeyToCssToken;
