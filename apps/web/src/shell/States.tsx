@@ -12,7 +12,10 @@ import { reconnectWatch } from "./reconnect.ts";
 
 const plateSrc = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(plateScenes.emptyLight)}`;
 
-/** A whole view with nothing in it yet. The Plate scene shows in light only. */
+/**
+ * A whole view with nothing in it yet. The Plate scene shows in light only.
+ * With no `art` it is text only, as a search with no match is.
+ */
 export function EmptyView({
   art,
   title,
@@ -21,7 +24,7 @@ export function EmptyView({
   actions,
   className,
 }: {
-  art: "plate" | { icon: IconId; tone?: "clear" };
+  art?: "plate" | { icon: IconId; tone?: "clear" };
   title: string;
   body?: string;
   /** A line under the body, such as what was decided today. */
@@ -41,11 +44,11 @@ export function EmptyView({
           width={200}
           height={133}
         />
-      ) : (
+      ) : art ? (
         <span className={`state-tile${art.tone ? ` is-${art.tone}` : ""}`}>
           <Icon id={art.icon} size={24} />
         </span>
-      )}
+      ) : null}
       <h2 className="hum-type-title-section">{title}</h2>
       {body ? <p className="hum-type-body sheet-empty-body">{body}</p> : null}
       {detail}

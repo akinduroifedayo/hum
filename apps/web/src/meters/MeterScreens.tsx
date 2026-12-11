@@ -178,11 +178,16 @@ function MeterName({ meter }: { meter: Meter }) {
   );
 }
 
-function AddMeter({ meters }: { meters: Meters }) {
+/** The section head's ghost button, or the standard secondary in the empty state. */
+function AddMeter({ meters, empty }: { meters: Meters; empty?: boolean }) {
   return (
     <button
       type="button"
-      className="hum-btn hum-btn--ghost meter-ghost"
+      className={
+        empty
+          ? "hum-btn hum-btn--secondary"
+          : "hum-btn hum-btn--ghost meter-ghost"
+      }
       onClick={() => meters.showTask({ kind: "add" })}
     >
       <Icon id="plus" size={14} />
@@ -308,7 +313,7 @@ export function AssetMeters({ meters, timeZone }: PageProps) {
                 : "web.meters.noMetersReader",
             )}
           </p>
-          {actions.edit ? <AddMeter meters={meters} /> : null}
+          {actions.edit ? <AddMeter meters={meters} empty /> : null}
         </div>
       ) : null}
     </section>

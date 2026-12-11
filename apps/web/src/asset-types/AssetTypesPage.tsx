@@ -510,16 +510,6 @@ export function AssetTypesPage({
                 {words.noCustomBody(starters)}
               </p>
               <div className="sheet-actions">
-                {editable ? (
-                  <button
-                    type="button"
-                    className="hum-btn hum-btn--primary"
-                    onClick={() => openDialog({ kind: "new" })}
-                  >
-                    <Icon id="plus" size={14} />
-                    {words.newAssetType}
-                  </button>
-                ) : null}
                 <button
                   type="button"
                   className="hum-btn hum-btn--secondary"
@@ -527,6 +517,16 @@ export function AssetTypesPage({
                 >
                   {words.browseStarter(starters)}
                 </button>
+                {editable ? (
+                  <button
+                    type="button"
+                    className="hum-btn hum-btn--secondary"
+                    onClick={() => openDialog({ kind: "new" })}
+                  >
+                    <Icon id="plus" size={14} />
+                    {words.newAssetType}
+                  </button>
+                ) : null}
               </div>
             </div>
           ) : type ? (

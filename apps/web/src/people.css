@@ -88,10 +88,20 @@
   list-style: none;
 }
 .people-empty {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-sm);
   margin: var(--space-lg) var(--space-sm);
   color: var(--text-muted);
   font-size: var(--helper-size);
   overflow-wrap: anywhere;
+}
+.people-empty p {
+  margin: 0;
+}
+.people-empty-title {
+  color: var(--text-primary);
+  font-weight: 600;
 }
 .person-row {
   display: flex;

@@ -417,9 +417,25 @@ export function TriagePage({
           );
         })}
         {shown.length === 0 && requests !== null ? (
-          <li className="tray-empty-hint">
-            {query.trim() ? words.noMatches(query.trim()) : words.emptyTitle}
-          </li>
+          query.trim() ? (
+            <li className="tray-empty" role="status">
+              <p className="tray-empty-title">
+                {words.noMatches(query.trim())}
+              </p>
+              <button
+                type="button"
+                className="hum-btn hum-btn--secondary"
+                onClick={() => {
+                  setQuery("");
+                  searchRef.current?.focus();
+                }}
+              >
+                {words.resetSearch}
+              </button>
+            </li>
+          ) : (
+            <li className="tray-empty-hint">{words.emptyTitle}</li>
+          )
         ) : null}
       </ul>
       {requests === null ? null : (

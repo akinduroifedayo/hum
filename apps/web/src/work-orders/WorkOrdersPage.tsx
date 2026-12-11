@@ -101,7 +101,12 @@ import {
   TriagePage,
 } from "../requests/TriagePage.tsx";
 import { Icon } from "../shell/Icon.tsx";
-import { LoadFailed, OfflineNote, TryAgain } from "../shell/States.tsx";
+import {
+  EmptyView,
+  LoadFailed,
+  OfflineNote,
+  TryAgain,
+} from "../shell/States.tsx";
 import type { ToastAction } from "../shell/Toast.tsx";
 import type { Layout } from "../shell-model.ts";
 import { statesCopy } from "../states-copy.ts";
@@ -149,6 +154,7 @@ import {
   togglePriority,
   type WorkOrderDialog,
   type WorkOrderView,
+  workOrdersEmptyOf,
 } from "../work-orders-model.ts";
 import { AssetDowntimePanel, StoppedSignal } from "./AssetDowntime.tsx";
 import { ChecklistSection } from "./ChecklistSection.tsx";
@@ -1823,6 +1829,10 @@ function WorkOrderList({
 }) {
   const searched = query.trim() !== "";
   const filtered = searched || chosen.length > 0;
+  const empty =
+    rows.length === 0
+      ? workOrdersEmptyOf({ query, chosen, view: shown, mayCreate })
+      : null;
   const clear = () => {
     onQuery("");
     onChoose([]);
@@ -1911,37 +1921,41 @@ function WorkOrderList({
             <span key={i} className="hum-skeleton" />
           ))}
         </div>
-      ) : rows.length === 0 ? (
-        <div className="wo-empty">
-          {filtered ? null : <Icon id="check-circle" size={24} />}
-          <h2 className="hum-type-title-section">
-            {searched
+      ) : empty ? (
+        <EmptyView
+          className="wo-empty"
+          art={empty.kind === "view" ? { icon: "check-circle" } : undefined}
+          title={
+            searched
               ? words.noMatches(query.trim())
-              : filtered
+              : empty.kind === "filtered"
                 ? words.noFilterMatches
                 : shown === "open"
                   ? words.emptyOpenTitle
-                  : words.emptyClosedTitle}
-          </h2>
-          {filtered ? (
-            <button
-              type="button"
-              className="hum-btn hum-btn--secondary"
-              onClick={clear}
-            >
-              {chosen.length > 0 ? words.clearFilters : words.clearSearch}
-            </button>
-          ) : (
+                  : words.emptyClosedTitle
+          }
+          body={
+            empty.kind !== "view"
+              ? undefined
+              : shown === "open"
+                ? words.emptyOpenBody(siteName)
+                : words.emptyClosedBody
+          }
+          actions={
             <>
-              <p className="hum-type-body">
-                {shown === "open"
-                  ? words.emptyOpenBody(siteName)
-                  : words.emptyClosedBody}
-              </p>
-              {mayCreate && shown === "open" ? (
+              {empty.kind === "view" ? null : (
                 <button
                   type="button"
-                  className="hum-btn hum-btn--primary"
+                  className="hum-btn hum-btn--secondary"
+                  onClick={clear}
+                >
+                  {words[empty.reset]}
+                </button>
+              )}
+              {empty.kind !== "search" && empty.create ? (
+                <button
+                  type="button"
+                  className="hum-btn hum-btn--secondary"
                   disabled={!online}
                   onClick={onNew}
                 >
@@ -1950,8 +1964,8 @@ function WorkOrderList({
                 </button>
               ) : null}
             </>
-          )}
-        </div>
+          }
+        />
       ) : (
         <div className="wo-table-wrap wash-card">
           {list.kind === "failed" && !online ? (
@@ -2183,22 +2197,22 @@ function Queue({
           </li>
         ))}
         {rows.length === 0 ? (
-          <li className="tray-empty-hint">
-            {query.trim() ? (
-              <>
-                {words.noMatches(query.trim())}{" "}
-                <button
-                  type="button"
-                  className="audit-link"
-                  onClick={() => onQuery("")}
-                >
-                  {words.clearSearch}
-                </button>
-              </>
-            ) : (
-              words.emptyOpenTitle
-            )}
-          </li>
+          query.trim() ? (
+            <li className="tray-empty" role="status">
+              <p className="tray-empty-title">
+                {words.noMatches(query.trim())}
+              </p>
+              <button
+                type="button"
+                className="hum-btn hum-btn--secondary"
+                onClick={() => onQuery("")}
+              >
+                {words.clearSearch}
+              </button>
+            </li>
+          ) : (
+            <li className="tray-empty-hint">{words.emptyOpenTitle}</li>
+          )
         ) : null}
       </ul>
       <p className="wo-queue-foot">{words.openCount(counts.open)}</p>

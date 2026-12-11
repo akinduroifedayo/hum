@@ -724,7 +724,7 @@ export function PlannerWeekPage({
             <p className="hum-type-meta">{words.noFilteredBacklogBody}</p>
             <button
               type="button"
-              className="hum-btn hum-btn-secondary"
+              className="hum-btn hum-btn--secondary"
               onClick={() => {
                 setReadinessFilter("all");
                 setBacklogQuery("");
@@ -949,7 +949,7 @@ export function PlannerWeekPage({
                   <button
                     key={s.id}
                     type="button"
-                    className="hum-btn hum-btn-secondary"
+                    className="hum-btn hum-btn--secondary"
                     onClick={() => {
                       const o = orders.find((x) => x.id === dropNotice.orderId);
                       if (!o) return;
@@ -970,7 +970,7 @@ export function PlannerWeekPage({
             ) : null}
             <button
               type="button"
-              className="hum-btn hum-btn-secondary"
+              className="hum-btn hum-btn--secondary"
               onClick={() => setDropNotice(null)}
             >
               {words.dismiss}
@@ -1055,7 +1055,7 @@ export function PlannerWeekPage({
           {onCrews ? (
             <button
               type="button"
-              className="hum-btn hum-btn-secondary"
+              className="hum-btn hum-btn--secondary"
               onClick={onCrews}
             >
               {words.openCrewsAndShifts}
@@ -1678,7 +1678,7 @@ export function PlannerWeekPage({
               <footer className="hum-dialog-foot">
                 <button
                   type="button"
-                  className="hum-btn hum-btn-secondary"
+                  className="hum-btn hum-btn--secondary"
                   onClick={closePlacement}
                   disabled={saving}
                 >
@@ -1793,7 +1793,7 @@ export function PlannerWeekPage({
             <footer className="hum-dialog-foot">
               <button
                 type="button"
-                className="hum-btn hum-btn-secondary"
+                className="hum-btn hum-btn--secondary"
                 onClick={() => setGroupedModal(null)}
               >
                 {words.dismiss}

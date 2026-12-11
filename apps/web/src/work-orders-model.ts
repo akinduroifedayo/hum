@@ -82,6 +82,35 @@ export function noReadOf(
   };
 }
 
+/**
+ * The work order list with no rows (DESIGN.md Empty, Loading, Error and
+ * Offline; #822). A search alone is text only with its reset. Filters lead
+ * with their reset, then `+ New work order` where the person may create in
+ * the open view. With nothing filtered it is the whole-view empty.
+ */
+export type WorkOrdersEmpty =
+  | { kind: "search"; reset: "clearSearch" }
+  | { kind: "filtered"; reset: "clearFilters"; create: boolean }
+  | { kind: "view"; view: WorkOrderView; create: boolean };
+
+export function workOrdersEmptyOf({
+  query,
+  chosen,
+  view,
+  mayCreate,
+}: {
+  query: string;
+  chosen: readonly Priority[];
+  view: WorkOrderView;
+  mayCreate: boolean;
+}): WorkOrdersEmpty {
+  const create = mayCreate && view === "open";
+  if (chosen.length > 0)
+    return { kind: "filtered", reset: "clearFilters", create };
+  if (query.trim() !== "") return { kind: "search", reset: "clearSearch" };
+  return { kind: "view", view, create };
+}
+
 /** A view's rows by search and the chosen priorities (none chosen shows every priority). */
 export function queueOf<W extends WorkOrder>(
   orders: readonly W[],

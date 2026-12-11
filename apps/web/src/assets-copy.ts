@@ -155,6 +155,7 @@ export const lifecycleCopy = {
   findPlace: t("web.assets-copy.lifecycleCopy.findPlace"),
   hereNow: t("web.assets-copy.lifecycleCopy.hereNow"),
   noPlaces: t("web.assets-copy.lifecycleCopy.noPlaces"),
+  resetSearch: t("web.assets-copy.lifecycleCopy.resetSearch"),
   from: t("web.assets-copy.lifecycleCopy.from"),
   to: t("web.assets-copy.lifecycleCopy.to"),
   moveHistory: (name: string, from: string, to: string) =>

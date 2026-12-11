@@ -189,10 +189,15 @@
   line-height: 16px;
 }
 .switcher-empty {
-  margin: 0;
+  display: grid;
+  justify-items: start;
+  gap: var(--space-sm);
   padding: var(--space-sm) 14px var(--space-md);
   color: var(--text-muted);
   font-size: 12px;
+}
+.switcher-empty p {
+  margin: 0;
 }
 .switcher-foot {
   padding: 6px;

@@ -238,6 +238,7 @@ function MoveAssetDialog(props: DialogProps) {
   const { asset, assets } = props;
   const { busy, problem, send } = useSend(props);
   const [query, setQuery] = useState("");
+  const findRef = useRef<HTMLInputElement>(null);
   const [choice, setChoice] = useState<AssetMoveTarget | null>(null);
   const targets = useMemo(
     () => moveTargets(assets.tree, asset, query),
@@ -272,6 +273,7 @@ function MoveAssetDialog(props: DialogProps) {
           <div className="tray-filter loc-move-find">
             <Icon id="search" size={14} />
             <input
+              ref={findRef}
               type="search"
               className="hum-input"
               aria-label={words.findPlace}
@@ -283,7 +285,21 @@ function MoveAssetDialog(props: DialogProps) {
           <fieldset className="asset-move-list" disabled={busy}>
             <legend className="sr-only">{words.to}</legend>
             {targets.length === 0 ? (
-              <p className="loc-move-none">{words.noPlaces}</p>
+              <div className="loc-move-none">
+                <p>{words.noPlaces}</p>
+                {query.trim() !== "" ? (
+                  <button
+                    type="button"
+                    className="hum-btn hum-btn--secondary"
+                    onClick={() => {
+                      setQuery("");
+                      findRef.current?.focus();
+                    }}
+                  >
+                    {words.resetSearch}
+                  </button>
+                ) : null}
+              </div>
             ) : (
               targets.map((target) => (
                 <label

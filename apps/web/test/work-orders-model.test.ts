@@ -59,6 +59,7 @@ import {
   statusTone,
   togglePriority,
   withLead,
+  workOrdersEmptyOf,
 } from "../src/work-orders-model.ts";
 import { assertNoBannedTerms } from "./glossary.ts";
 
@@ -1169,5 +1170,70 @@ describe("assignment and scheduling (#157; WO rules 7 and 8, #144 Plan block)", 
         "WO-1042 needs a day and a shift to be Scheduled. Pick both, then try again. Nothing was changed.",
       );
     });
+  });
+});
+
+describe("the work order list with no rows (#822)", () => {
+  it("a search alone is text only with Clear search and no create", () => {
+    assert.deepEqual(
+      workOrdersEmptyOf({
+        query: " pump ",
+        chosen: [],
+        view: "open",
+        mayCreate: true,
+      }),
+      { kind: "search", reset: "clearSearch" },
+    );
+  });
+
+  it("filters lead with Clear filters, then create only in the open view for a creator", () => {
+    assert.deepEqual(
+      workOrdersEmptyOf({
+        query: "pump",
+        chosen: [1],
+        view: "open",
+        mayCreate: true,
+      }),
+      { kind: "filtered", reset: "clearFilters", create: true },
+    );
+    assert.deepEqual(
+      workOrdersEmptyOf({
+        query: "",
+        chosen: [2],
+        view: "closed",
+        mayCreate: true,
+      }),
+      { kind: "filtered", reset: "clearFilters", create: false },
+    );
+    assert.deepEqual(
+      workOrdersEmptyOf({
+        query: "",
+        chosen: [2],
+        view: "open",
+        mayCreate: false,
+      }),
+      { kind: "filtered", reset: "clearFilters", create: false },
+    );
+  });
+
+  it("with nothing filtered it is the whole view, offering create only where allowed", () => {
+    assert.deepEqual(
+      workOrdersEmptyOf({
+        query: "  ",
+        chosen: [],
+        view: "open",
+        mayCreate: true,
+      }),
+      { kind: "view", view: "open", create: true },
+    );
+    assert.deepEqual(
+      workOrdersEmptyOf({
+        query: "",
+        chosen: [],
+        view: "closed",
+        mayCreate: true,
+      }),
+      { kind: "view", view: "closed", create: false },
+    );
   });
 });

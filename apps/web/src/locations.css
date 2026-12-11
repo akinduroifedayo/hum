@@ -634,8 +634,14 @@ button.loc-crumb {
   padding: var(--space-sm);
 }
 .loc-move-none {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-sm);
   margin: var(--space-md);
   color: var(--text-muted);
+}
+.loc-move-none p {
+  margin: 0;
 }
 .loc-move-row {
   display: flex;

@@ -319,11 +319,36 @@ function PeopleTray({
                 ))}
               </ul>
             ) : view && rows.length === 0 ? (
-              <p className="people-empty">
-                {filter.query.trim()
-                  ? peopleCopy.noMatches(filter.query.trim())
-                  : peopleCopy.noFilterMatches}
-              </p>
+              <div className="people-empty" role="status">
+                {filter.query.trim() ? (
+                  <>
+                    <p className="people-empty-title">
+                      {peopleCopy.noMatches(filter.query.trim())}
+                    </p>
+                    <p>{peopleCopy.searchScope(siteName)}</p>
+                    <button
+                      type="button"
+                      className="hum-btn hum-btn--secondary"
+                      onClick={() => onFilter({ ...filter, query: "" })}
+                    >
+                      {peopleCopy.resetSearch}
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <p className="people-empty-title">
+                      {peopleCopy.noFilterMatches}
+                    </p>
+                    <button
+                      type="button"
+                      className="hum-btn hum-btn--secondary"
+                      onClick={() => onFilter(NO_FILTER)}
+                    >
+                      {peopleCopy.clearFilters}
+                    </button>
+                  </>
+                )}
+              </div>
             ) : (
               <ul aria-label={peopleCopy.peopleAt(siteName)}>
                 {rows.map((row) => (

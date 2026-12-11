@@ -192,14 +192,19 @@ describe("Empty (whole view) (#659)", () => {
     assert.match(inbox, /art=\{\{ icon: "check-circle", tone: "clear" \}\}/);
   });
 
-  it("a work order search with no match is text only, with Clear search", () => {
+  it("a work order search with no match is text only, with Clear search as the secondary (#822)", () => {
     const page = read("work-orders/WorkOrdersPage.tsx");
-    const tray = page.slice(page.indexOf('className="tray-empty-hint"'));
-    assert.match(tray.slice(0, 600), /words\.clearSearch/);
-    const list = page.slice(page.indexOf("rows.length === 0 ? ("));
+    const tray = page.slice(
+      page.indexOf('<li className="tray-empty" role="status">'),
+    );
+    assert.match(
+      tray.slice(0, 600),
+      /className="hum-btn hum-btn--secondary"[\s\S]*words\.clearSearch/,
+    );
+    const list = page.slice(page.indexOf(") : empty ? ("));
     assert.match(
       list.slice(0, 300),
-      /filtered \? null : \(?\s*<Icon id="check-circle"/,
+      /<EmptyView[\s\S]*art=\{empty\.kind === "view" \? \{ icon: "check-circle" \} : undefined\}/,
     );
   });
 });
