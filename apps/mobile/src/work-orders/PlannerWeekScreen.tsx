@@ -27,7 +27,7 @@ import { PrimaryButton, TextButton } from "../auth/ui";
 import { useBack } from "../shell/back-handler.ts";
 import { useBottomInset } from "../shell/frame";
 import { Icon } from "../shell/icons";
-import { largeTextScale } from "../shell/layout.ts";
+import { largeTextScale, touchTarget } from "../shell/layout.ts";
 import { HumText, Press, useShell } from "../shell/ui";
 import {
   MoreControl,
@@ -1171,7 +1171,7 @@ export function PlannerWeekScreen({
                       </View>
                     ) : null}
                     {/* The quieter way in: a plain row, not a second button (#823). */}
-                    <Press
+                    <BacklogOpenRow
                       label={t(
                         "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.label.12",
                       )}
@@ -1179,26 +1179,7 @@ export function PlannerWeekScreen({
                         setBacklogOpen(false);
                         onOpenOrder(card.order.id);
                       }}
-                      style={[
-                        styles.openRow,
-                        { borderTopColor: colors.hairline },
-                      ]}
-                    >
-                      <HumText
-                        type="body"
-                        color={colors.textPrimary}
-                        style={styles.fill}
-                      >
-                        {t(
-                          "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.label.12",
-                        )}
-                      </HumText>
-                      <Icon
-                        name="chevron-right"
-                        size={16}
-                        color={colors.textMuted}
-                      />
-                    </Press>
+                    />
                   </View>
                 ))
               )}
@@ -1472,9 +1453,8 @@ const styles = StyleSheet.create({
   },
   openRow: {
     flexDirection: "row",
-    alignItems: "center",
+    alignItems: "flex-start",
     gap: spacing.sm,
-    minHeight: 44,
     borderTopWidth: 1,
   },
   choiceWrap: {
@@ -1491,6 +1471,60 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
 });
+
+/**
+ * A Backlog card's way into the work order (#823): a plain ink row with a
+ * chevron, never a violet link. When the label wraps at large text sizes the
+ * chevron stays beside its first line.
+ */
+function BacklogOpenRow({
+  label,
+  onPress,
+}: {
+  label: string;
+  onPress: () => void;
+}) {
+  const { colors, platform } = useShell();
+  const [firstLineHeight, setFirstLineHeight] = useState(22);
+  const target = touchTarget[platform].size;
+  return (
+    <Press
+      label={label}
+      onPress={onPress}
+      style={[
+        styles.openRow,
+        {
+          borderTopColor: colors.hairline,
+          minHeight: target,
+          paddingVertical: Math.max(0, (target - firstLineHeight) / 2),
+        },
+      ]}
+    >
+      <HumText
+        type="body"
+        color={colors.textPrimary}
+        style={styles.fill}
+        onTextLayout={({ nativeEvent }) => {
+          const [first] = nativeEvent.lines;
+          if (first) setFirstLineHeight(first.height);
+        }}
+      >
+        {label}
+      </HumText>
+      <View
+        style={{
+          marginTop: Math.max(0, (firstLineHeight - iconSize.compact) / 2),
+        }}
+      >
+        <Icon
+          name="chevron-right"
+          size={iconSize.compact}
+          color={colors.textMuted}
+        />
+      </View>
+    </Press>
+  );
+}
 
 /**
  * The amber not-ready line: the Hum warning icon, then the unmet checks.
