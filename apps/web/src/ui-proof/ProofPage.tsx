@@ -1,15 +1,11 @@
 import { t } from "@hum/i18n/web-ui";
 import { useEffect, useState } from "react";
+import { OpenChoices } from "./choices.tsx";
 import { gallery } from "./gallery.ts";
 import { MotionClips } from "./motion-clips.tsx";
 import { FORCED } from "./parts.ts";
-import {
-  DialogChecks,
-  ProofSection,
-  RecordHeader,
-  SideBySide,
-  StockLooks,
-} from "./sections.tsx";
+import { StockPairs } from "./picks.tsx";
+import { DialogChecks, ProofSection, SideBySide } from "./sections.tsx";
 
 type Theme = "light" | "dark";
 
@@ -97,8 +93,8 @@ export function ProofPage() {
 
       <SideBySide />
       <DialogChecks />
-      <RecordHeader />
-      <StockLooks />
+      <StockPairs />
+      <OpenChoices />
       <ProofSection
         id="proof-motion"
         title={t("web-ui.ProofPage.motionProposals")}

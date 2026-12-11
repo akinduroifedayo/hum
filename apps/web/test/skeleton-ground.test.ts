@@ -478,6 +478,40 @@ const hosts: Record<string, Host[]> = {
       ["bg-ground", "bg-sheet"],
     ),
   ],
+  "ui-proof/choices.tsx": [
+    own(
+      "Record header loading, bare on the proof page",
+      [
+        cssPaint("ui-proof/proof.css", ".proof-ground", "bg-ground"),
+        cssPaint("ui-proof/proof.css", ".proof-sheet", "bg-sheet"),
+        ["ui-proof/choices.tsx", /<Grounds>[\s\S]*<TitleBlockLoading \/>/],
+      ],
+      ["bg-ground", "bg-sheet"],
+    ),
+  ],
+  "ui-proof/rebuilds/AddPersonRebuild.tsx": [
+    own(
+      "Rebuilt Add person, loading, on a proof stage",
+      [
+        cssPaint("ui-proof/proof.css", ".proof-stage", "bg-ground"),
+        [
+          "ui-proof/sections.tsx",
+          /"proof-stage">\s*<AddPersonRebuild\s+loading/,
+        ],
+      ],
+      ["bg-ground"],
+    ),
+  ],
+  "ui-proof/wrappers.tsx": [
+    own(
+      "Work orders list card in the proof's screen frame",
+      [
+        cssPaint("shell.css", ".wash-card", "bg-sheet"),
+        ["ui-proof/wrappers.tsx", /wo-table-skeleton wash-card/],
+      ],
+      ["bg-sheet"],
+    ),
+  ],
   "ui-proof/gallery/status.tsx": [
     own(
       "Proof gallery cell",
