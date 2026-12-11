@@ -21,6 +21,7 @@ import {
   inboxTrayBox,
   type PillFit,
   pill,
+  quietLine,
   touchTarget,
 } from "./layout.ts";
 import type { SyncPill, Tone } from "./sync.ts";
@@ -289,9 +290,6 @@ export function EmptyState({
     </View>
   );
 }
-
-/** The quiet line, measured (DESIGN.md › Quiet and empty states, #822). */
-const quietLine = { icon: 20, gap: 10, space: 18 } as const;
 
 /**
  * A calm screen's one flat line on the wash (DESIGN.md Pass 2 look › Quiet

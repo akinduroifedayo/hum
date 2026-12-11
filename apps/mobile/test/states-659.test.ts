@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import { mobile } from "../../../packages/i18n/src/messages/en/mobile.ts";
+import { quietLine } from "../src/shell/layout.ts";
 
 // The phone half of the states bundle (#659 #661 #663 #664 #667): static
 // skeletons on a first online load, `Couldn’t load X` errors, the one
@@ -291,10 +292,10 @@ describe("whole-view empties (#659)", () => {
   it("the quiet line is the 20pt check and a Section title sentence; an empty's one action is the standard secondary (#822)", () => {
     const parts = read("../src/shell/parts.tsx");
     const quiet = parts.slice(
-      parts.indexOf("const quietLine"),
+      parts.indexOf("export function QuietLine"),
       parts.indexOf("/** The standard secondary's fill"),
     );
-    assert.match(quiet, /const quietLine = \{ icon: 20, gap: 10, space: 18 \}/);
+    assert.deepEqual(quietLine, { icon: 20, gap: 10, space: 18 });
     assert.match(
       quiet,
       /<Icon name="check" size=\{quietLine\.icon\} color=\{colors\.clearText\}/,

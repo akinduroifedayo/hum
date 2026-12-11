@@ -171,6 +171,8 @@ export const pill = {
   padX: 12,
   shrink: 0,
 };
+/** The quiet line, measured (DESIGN.md › Quiet and empty states, #822). */
+export const quietLine = { icon: 20, gap: 10, space: 18 } as const;
 export const screenMargin = 16;
 export const headerGap = 8;
 export const scanHeaderGap = spacing.md;
