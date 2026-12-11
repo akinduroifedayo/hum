@@ -586,7 +586,10 @@
   min-width: 0;
 }
 
-/* The rail's switcher and content as the right column, scrolling wirder-radius: var(--radius-lg);
+.hum-skeleton.wo-skel-lead {
+  display: block;
+  height: 120px;
+  border-radius: var(--radius-lg);
 }
 .wo-skel-strip {
   display: grid;
