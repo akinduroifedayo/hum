@@ -23,7 +23,7 @@ import {
   type KeyValue,
   tipFileName,
 } from "../src/flags/tip.ts";
-import { hasPrimarySlot, primaryAction } from "../src/shell/tabs.ts";
+import { addActions, primaryAction } from "../src/shell/tabs.ts";
 import { assertNoBannedTerms, designMd } from "./glossary.ts";
 
 const SITE = "6f1c2a52-0d0e-4b65-9a57-1f0d7c3b9a01";
@@ -90,8 +90,12 @@ describe("the phone's primary slot (rule 9)", () => {
       Admin: "add",
     });
     assert.equal(primaryAction("inbox", ["Technician"]), null);
-    assert.equal(hasPrimarySlot(["Technician"]), true);
-    assert.equal(hasPrimarySlot(["Viewer"]), false);
+    // #857: the floating slot is the add button wherever the person has one.
+    assert.deepEqual(addActions({ held: ["Technician"], guest: false }), [
+      "work-order",
+      "flag",
+    ]);
+    assert.deepEqual(addActions({ held: ["Viewer"], guest: false }), []);
   });
 });
 

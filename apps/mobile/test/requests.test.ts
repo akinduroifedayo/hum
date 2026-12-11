@@ -23,7 +23,7 @@ import {
   requestsOf,
   type TriageOrder,
 } from "../src/requests/model.ts";
-import { tabsFor } from "../src/shell/tabs.ts";
+import { reaches, tabLayout } from "../src/shell/tabs.ts";
 import { assertNoBannedTerms } from "./glossary.ts";
 
 const SITE = "6f1c2a52-0d0e-4b65-9a57-1f0d7c3b9a01";
@@ -135,8 +135,10 @@ describe("the phone's Requests section (#168)", () => {
       assert.equal(requestsOf(store, SITE, [role], NOW, TZ), null, role);
     }
     // PR #310: the Inbox tab stays; a Planner always has it.
-    assert.ok(tabsFor(["Planner"]).some((t) => t.id === "inbox"));
-    assert.ok(!tabsFor(["Requester"]).some((t) => t.id === "inbox"));
+    const inboxFor = (role: "Planner" | "Requester") =>
+      reaches(tabLayout({ held: [role], guest: false }), "inbox");
+    assert.ok(inboxFor("Planner"));
+    assert.ok(!inboxFor("Requester"));
   });
 
   it("lists waiting requests oldest first, with their photos", () => {

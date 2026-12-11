@@ -86,6 +86,9 @@ const words = {
   },
 };
 
+/** The Requests tab's title for a Requester (#857). */
+export const myRequestsTitle = words.title;
+
 export function ownRequests(
   store: DeviceStore,
   siteId: string,
@@ -160,19 +163,39 @@ export function MyRequestsEntry({
   );
 }
 
+/** My requests as the Requests tab's root (#857), not a page over Home. */
+export interface RequestsRoot {
+  /** The shell's pinned bar, drawn while the list shows. */
+  bar: ReactNode;
+  /** The tab's root title, at the top of the list. */
+  title: ReactNode;
+  /** Room the tab bar and messages take at the bottom. */
+  bottom: number;
+  /** The request open on the tab, kept by the shell (it drops the wash). */
+  opened: string | null;
+  onOpened: (id: string | null) => void;
+  /** Whether the list has left its top (the extended `Request` FAB condenses). */
+  onScrolled?: (scrolled: boolean) => void;
+}
+
 export function MyRequests({
   data,
   onClose,
   scanFab,
+  root,
 }: {
   data: PhoneMyRequests;
-  onClose: () => void;
+  /** Leaves the page; a tab root has nothing to leave to. */
+  onClose?: () => void;
   scanFab?: ReactNode;
+  root?: RequestsRoot;
 }) {
   const { colors, platform, fontScale } = useShell();
   const bottom = useBottomInset();
   const { store, queued, siteId } = data;
-  const [opened, setOpened] = useState<string | null>(null);
+  const [ownOpened, setOwnOpened] = useState<string | null>(null);
+  const opened = root ? root.opened : ownOpened;
+  const setOpened = root ? root.onOpened : setOwnOpened;
   const labels = siteId === null ? null : requestLabels(store, siteId);
   const rows = [
     ...(data.siteId === null || !labels
@@ -196,40 +219,54 @@ export function MyRequests({
   ].sort((a, b) => b.time.localeCompare(a.time));
   const active = rows.find(({ request }) => request.id === opened);
   const titleInBody = platform === "ios" || !barShowsTitle(platform, fontScale);
-  const back = () => (active ? setOpened(null) : onClose());
-  useBack(back);
+  const back = () => (active ? setOpened(null) : onClose?.());
+  useBack(back, !root || active !== undefined);
 
   return (
-    <View style={[styles.fill, { backgroundColor: colors.canvas }]}>
-      <ScreenBar
-        kind="screen"
-        title={
-          titleInBody
-            ? null
-            : active
-              ? (active.place?.name ?? words.thisLabel)
-              : words.title
-        }
-        back={{
-          label: active
-            ? words.title
-            : siteId === null
-              ? noSite.title
-              : tabLabels.today,
-          onPress: back,
-        }}
-      />
+    <View style={[styles.fill, !root && { backgroundColor: colors.canvas }]}>
+      {root && !active ? (
+        root.bar
+      ) : (
+        <ScreenBar
+          kind="screen"
+          title={
+            titleInBody
+              ? null
+              : active
+                ? (active.place?.name ?? words.thisLabel)
+                : words.title
+          }
+          back={{
+            label: active
+              ? words.title
+              : siteId === null
+                ? noSite.title
+                : tabLabels.home,
+            onPress: back,
+          }}
+        />
+      )}
       <ScrollView
         style={active ? styles.hidden : styles.fill}
+        onScroll={
+          root?.onScrolled
+            ? (e) => root.onScrolled?.(e.nativeEvent.contentOffset.y > 0)
+            : undefined
+        }
+        scrollEventThrottle={16}
         contentContainerStyle={[
           styles.body,
+          root && styles.rootBody,
           {
-            paddingBottom:
-              bottom + (scanFab ? fabSize + 2 * spacing.lg : spacing["3xl"]),
+            paddingBottom: root
+              ? root.bottom + spacing["3xl"]
+              : bottom + (scanFab ? fabSize + 2 * spacing.lg : spacing["3xl"]),
           },
         ]}
       >
-        {titleInBody ? (
+        {root ? (
+          root.title
+        ) : titleInBody ? (
           <HumText
             type="title-page"
             color={colors.textPrimary}
@@ -274,7 +311,7 @@ export function MyRequests({
           contentContainerStyle={[
             styles.body,
             styles.list,
-            { paddingBottom: bottom + spacing["3xl"] },
+            { paddingBottom: (root ? root.bottom : bottom) + spacing["3xl"] },
           ]}
           keyboardShouldPersistTaps="handled"
         >
@@ -841,6 +878,7 @@ const styles = StyleSheet.create({
   hidden: { display: "none" },
   body: { paddingHorizontal: screenMargin, paddingTop: spacing.lg },
   listTitle: { marginBottom: spacing.md },
+  rootBody: { paddingTop: 0 },
   row: {
     alignItems: "center",
     borderBottomWidth: StyleSheet.hairlineWidth,

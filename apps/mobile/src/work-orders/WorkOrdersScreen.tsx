@@ -1829,7 +1829,7 @@ function WorkOrderPage({
             step.kind === "activity"
               ? { label: unbroken(barCodeOf(order)), onPress: back }
               : {
-                  label: fromToday ? tabLabels.today : words.back,
+                  label: fromToday ? tabLabels.home : words.back,
                   onPress: onClose,
                 }
           }

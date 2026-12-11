@@ -8,6 +8,8 @@ export interface WashScreen {
   assetDetailOpen: boolean;
   /** The Inbox shows a pushed list, an item or a record it is fetching. */
   inboxPushed: boolean;
+  /** One of My requests is open on the Requests tab. */
+  requestPushed: boolean;
 }
 
 /**
@@ -18,7 +20,9 @@ export interface WashScreen {
 export function tabRootWashed(screen: WashScreen): boolean {
   if (screen.tab === "assets") return !screen.assetDetailOpen;
   if (screen.tab === "inbox") return !screen.inboxPushed;
-  return true;
+  if (screen.tab === "requests") return !screen.requestPushed;
+  // The camera is never a washed root.
+  return screen.tab !== "scan";
 }
 
 /** The wash's stops as `react-native-svg` gradient offsets (0 to 1) and opacities. */

@@ -36,7 +36,7 @@ import {
   parseNotificationPage,
 } from "../src/inbox/notifications-api.ts";
 import type { RequestsInbox } from "../src/requests/model.ts";
-import { tabsFor } from "../src/shell/tabs.ts";
+import { reaches, tabLayout } from "../src/shell/tabs.ts";
 
 const UTC = "UTC";
 const NOW = Date.parse("2026-12-08T12:00:00Z");
@@ -804,11 +804,11 @@ describe("Requesters", () => {
   it("have no Inbox tab", () => {
     assert.equal(hasInbox(["Requester"]), false);
     assert.equal(
-      tabsFor(["Requester"]).some((tab) => tab.id === "inbox"),
+      reaches(tabLayout({ held: ["Requester"], guest: false }), "inbox"),
       false,
     );
     assert.equal(
-      tabsFor(["Technician"]).some((tab) => tab.id === "inbox"),
+      reaches(tabLayout({ held: ["Technician"], guest: false }), "inbox"),
       true,
     );
     assert.deepEqual(

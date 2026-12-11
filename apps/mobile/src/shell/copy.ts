@@ -1,6 +1,5 @@
 import { t } from "@hum/i18n/mobile";
 export const comingLater = {
-  parts: t("mobile.shell.copy.comingLater.parts"),
   account: t("mobile.shell.copy.comingLater.account"),
 };
 
@@ -11,12 +10,33 @@ export const sheetLinks = {
   },
 };
 
+/** Each tab's one-word label, which is also its accessible name (#857). */
 export const tabLabels = {
-  today: t("mobile.shell.copy.tabLabels.today"),
-  assets: t("mobile.shell.copy.tabLabels.assets"),
-  parts: t("mobile.shell.copy.tabLabels.parts"),
+  home: t("mobile.shell.copy.tabLabels.home"),
+  work: t("mobile.shell.copy.tabLabels.work"),
+  scan: t("mobile.shell.copy.tabLabels.scan"),
+  stock: t("mobile.shell.copy.tabLabels.stock"),
+  requests: t("mobile.shell.copy.tabLabels.requests"),
   inbox: t("mobile.shell.copy.tabLabels.inbox"),
-  account: t("mobile.shell.copy.tabLabels.account"),
+  reports: t("mobile.shell.copy.tabLabels.reports"),
+  assets: t("mobile.shell.copy.tabLabels.assets"),
+  more: t("mobile.shell.copy.tabLabels.more"),
+};
+
+/** `More`'s name while it carries the Inbox badge (#857). */
+export const moreBadge = {
+  needReview: (count: number) =>
+    t("mobile.shell.copy.moreBadge.needReview", { count }),
+  unread: (count: number) => t("mobile.shell.copy.moreBadge.unread", { count }),
+};
+
+/** The add sheet (#857): `+` on iOS, the FAB on Android. */
+export const addSheet = {
+  title: t("mobile.shell.copy.addSheet.title"),
+  "work-order": t("mobile.shell.copy.addSheet.workOrder"),
+  request: t("mobile.shell.copy.addSheet.request"),
+  flag: t("mobile.shell.copy.addSheet.flag"),
+  asset: t("mobile.shell.copy.addSheet.asset"),
 };
 
 /** A guest's own account (#176): who they are, where, and until when. */

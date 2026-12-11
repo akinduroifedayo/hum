@@ -57,19 +57,32 @@ describe("phone tab bar icons (#678)", () => {
     new URL("../src/shell/PhoneShell.tsx", import.meta.url),
     "utf8",
   );
-  it("Today, Assets, Parts and Inbox draw their brand icons", () => {
-    for (const name of ["today", "asset", "part", "inbox"])
+  it("each built tab draws its brand icon (#857)", () => {
+    for (const name of [
+      "today",
+      "work-order",
+      "scan-qr",
+      "request",
+      "inbox",
+      "asset",
+    ])
       assert.ok(name in brandGlyphs, name);
-    assert.match(shell, /today: "today",/);
-    assert.match(shell, /assets: "asset",/);
-    assert.match(shell, /parts: "part",/);
+    assert.match(shell, /home: "today",/);
+    assert.match(shell, /work: "work-order",/);
+    assert.match(shell, /scan: "scan-qr",/);
+    assert.match(shell, /requests: "request",/);
     assert.match(shell, /inbox: "inbox",/);
+    assert.match(shell, /assets: "asset",/);
+  });
+  it("More draws three dots until its brand file is drawn (#857)", () => {
+    assert.ok(!("more" in brandGlyphs));
+    assert.match(shell, /#857[^\n]*\n\s*more: "more-horizontal",/);
   });
   it("every tab icon draws at the 1.75 nav stroke", () => {
     assert.match(shell, /const navStroke = 1\.75;/);
     assert.match(
       shell,
-      /<Icon\s+name=\{tabIcons\[tab\.id\]\}\s+color=\{color\}\s+strokeWidth=\{navStroke\}\s*\/>/,
+      /<Icon\s+name=\{tabIcons\[id\]\}\s+color=\{color\}\s+strokeWidth=\{navStroke\}\s*\/>/,
     );
   });
 });
