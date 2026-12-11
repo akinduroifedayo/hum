@@ -556,6 +556,7 @@
 }
 .wo-lead.lift {
   border-color: transparent;
+  background: var(--lift-bg);
 }
 .wo-lead-eyebrow {
   margin: 0;
