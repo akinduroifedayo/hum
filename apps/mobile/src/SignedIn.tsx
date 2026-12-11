@@ -122,6 +122,7 @@ import {
   raiseFlag,
 } from "./flags/store.ts";
 import { phoneFlagTip } from "./flags/tip-storage.ts";
+import { hasPersonalList } from "./home/home.ts";
 import {
   clashesOf,
   decisionFields,
@@ -1581,48 +1582,38 @@ export function SignedIn({
   const workOrders: PhoneWorkOrders | undefined =
     opened && mayReadRecords
       ? {
-          today:
-            guest ||
-            (workRoles.some(
-              (role) => role === "Technician" || role === "Team lead",
-            ) &&
-              mayHere(shown, "startAndCompleteWork"))
-              ? {
-                  ...(workRoles.includes("Technician") && {
-                    onTheSpot: {
-                      siteId: currentSite(shown).id,
-                      start: (work) =>
-                        written(
-                          createAndStartFromToday(
-                            opened,
-                            todayInput(new Date()),
-                            work,
-                          ),
+          today: hasPersonalList({ guest, shown })
+            ? {
+                ...(workRoles.includes("Technician") && {
+                  onTheSpot: {
+                    siteId: currentSite(shown).id,
+                    start: (work) =>
+                      written(
+                        createAndStartFromToday(
+                          opened,
+                          todayInput(new Date()),
+                          work,
                         ),
-                      scan: (text) =>
-                        scanOnPhone({
-                          text,
-                          server,
-                          session: shown,
-                          store: opened,
-                          openSiteId: currentSite(shown).id,
-                          online: false,
-                        }),
-                    },
-                  }),
-                  read: (now) => todayOf(opened, todayInput(now)),
-                  start: (id, checks) =>
-                    written(
-                      startFromToday(
-                        opened,
-                        todayInput(new Date()),
-                        id,
-                        checks,
                       ),
-                    ),
-                  lastSyncedAt: profile.syncedAt,
-                }
-              : null,
+                    scan: (text) =>
+                      scanOnPhone({
+                        text,
+                        server,
+                        session: shown,
+                        store: opened,
+                        openSiteId: currentSite(shown).id,
+                        online: false,
+                      }),
+                  },
+                }),
+                read: (now) => todayOf(opened, todayInput(now)),
+                start: (id, checks) =>
+                  written(
+                    startFromToday(opened, todayInput(new Date()), id, checks),
+                  ),
+                lastSyncedAt: profile.syncedAt,
+              }
+            : null,
           orders: workOrderData.orders,
           subTypes,
           eventsOf: (id) => eventsOf(opened, id, workOrderData.pending),
