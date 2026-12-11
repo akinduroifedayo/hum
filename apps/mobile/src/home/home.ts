@@ -4,7 +4,8 @@ import {
   type Session,
   type TodaySection,
 } from "@hum/session";
-import type { TodayRow } from "../work-orders/today.ts";
+import { formatPhoneDuration } from "../work-orders/hold-model.ts";
+import type { StartOffer, TodayRow } from "../work-orders/today.ts";
 
 // What's yours now on the phone's Today (#864): one place takes the shared
 // classifier's sections (`todayOf`) and decides the featured job, the
@@ -136,6 +137,157 @@ export function homeOf({
     frozen: snapshot,
   };
 }
+
+// The Now plate and Later today (#820, DESIGN.md *Now plate and Later
+// today*): what the restyle draws, read from the model above. No new data
+// and no new decisions: the featured job, the order and the states are
+// `homeOf`'s; the start offer and who may hold are the shipped ones.
+
+/** The quiet line `Home` shows instead of a list, if any. */
+export type HomeQuietLine = "nothingOnList" | "nothingNeedsYou";
+
+/**
+ * No jobs today: `Nothing on your list today`. All done: `Nothing needs you
+ * right now`, with `Done today · N` under it. A day with only held jobs has
+ * no plate and no quiet line; loading has neither.
+ */
+export function quietLineOf(state: HomeState): HomeQuietLine | null {
+  return state === "empty"
+    ? "nothingOnList"
+    : state === "allDone"
+      ? "nothingNeedsYou"
+      : null;
+}
+
+/**
+ * `Later today`: every open job but the plate's, in #161's order: other jobs
+ * in progress, jobs on hold, then the jobs not started.
+ */
+export function laterTodayOf(
+  home: Pick<Home, "featured" | "groups">,
+): string[] {
+  const { inProgress, next, onHold, upNext } = home.groups;
+  return [...inProgress, ...onHold, ...next, ...upNext].filter(
+    (id) => id !== home.featured?.id,
+  );
+}
+
+/**
+ * The plate's card and buttons, by the featured job (DESIGN.md's three-row
+ * table). Lifted only while the job is in progress. The primary is the
+ * shipped start offer: `Start work`, `Start my timer`, or none while the
+ * person's timer runs. The secondary is `Put on hold…` on a job in progress
+ * for someone who may hold it, otherwise `More`.
+ */
+export interface PlateActions {
+  lifted: boolean;
+  primary: StartOffer;
+  secondary: "hold" | "more";
+}
+
+export function plateActionsOf({
+  inProgress,
+  start,
+  mayHold,
+}: {
+  inProgress: boolean;
+  start: StartOffer;
+  mayHold: boolean;
+}): PlateActions {
+  return {
+    lifted: inProgress,
+    primary: start,
+    secondary: inProgress && mayHold ? "hold" : "more",
+  };
+}
+
+/** The meta row's pill: `In progress`, else `Not ready` when a check is unmet. */
+export function platePillOf({
+  inProgress,
+  unmet,
+}: {
+  inProgress: boolean;
+  unmet: boolean;
+}): "inProgress" | "notReady" | null {
+  return inProgress ? "inProgress" : unmet ? "notReady" : null;
+}
+
+export type ReadoutKind = "myTime" | "steps" | "priority" | "estimate";
+
+export interface ReadoutCell {
+  kind: ReadoutKind;
+  value: string;
+}
+
+/**
+ * The plate's readout strip, left to right: `my time` while the job is in
+ * progress, otherwise `steps` done over total when it has a checklist; then
+ * `priority` and `estimate`. A cell with no data is left out.
+ */
+export function plateReadoutOf({
+  inProgress,
+  myTimeMs,
+  steps,
+  priority,
+  estimatedHours,
+}: {
+  inProgress: boolean;
+  myTimeMs: number;
+  /** The checklist's counts, or null when the phone holds none. */
+  steps: { done: number; total: number } | null;
+  priority: number | null;
+  estimatedHours: number | null;
+}): ReadoutCell[] {
+  const first: ReadoutCell | null = inProgress
+    ? { kind: "myTime", value: formatPhoneDuration(myTimeMs) }
+    : steps && steps.total > 0
+      ? { kind: "steps", value: `${steps.done}/${steps.total}` }
+      : null;
+  return [
+    first,
+    priority === null ? null : { kind: "priority", value: String(priority) },
+    estimatedHours === null
+      ? null
+      : { kind: "estimate", value: hoursText(estimatedHours) },
+  ].filter((cell): cell is ReadoutCell => cell !== null);
+}
+
+/**
+ * A `Later today` row's time column: the start time, else the planned
+ * duration, else nothing.
+ */
+export function laterTimeOf({
+  startTime,
+  estimatedHours,
+}: {
+  startTime: string | null;
+  estimatedHours: number | null;
+}): string | null {
+  return (
+    startTime ?? (estimatedHours === null ? null : hoursText(estimatedHours))
+  );
+}
+
+/**
+ * `Start a Breakdown now ›` as a plain list row (#820, point 6): only where
+ * `+ › Work order` doesn't start on-the-spot work. For someone who also
+ * plans, that action opens the planner's new work order instead, so the row
+ * stays for them; for a Technician the add sheet replaces it.
+ */
+export function onSpotRowShows({
+  onTheSpot,
+  plans,
+  state,
+}: {
+  onTheSpot: boolean;
+  plans: boolean;
+  state: HomeState;
+}): boolean {
+  return onTheSpot && plans && state !== "loading";
+}
+
+/** A planned duration as Today shows it: `1.5 h`. */
+const hoursText = (hours: number) => `${hours} h`;
 
 /**
  * Whether the person gets Today's personal list: a guest, or a Technician or
