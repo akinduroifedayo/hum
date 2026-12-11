@@ -1,14 +1,21 @@
 import { t } from "@hum/i18n/mobile";
-import { spokenParts } from "@hum/session";
-import { spacing } from "@hum/tokens";
-import { useCallback, useEffect, useState } from "react";
-import { View } from "react-native";
+import { spokenParts, spokenText } from "@hum/session";
+import { radius, spacing } from "@hum/tokens";
+import {
+  Fragment,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useState,
+} from "react";
+import { StyleSheet, useWindowDimensions, View } from "react-native";
 import { Section } from "../asset-types/ui";
 import { Chip } from "../audit/ui";
 import { TextButton } from "../auth/ui";
 import { Icon, type IconName } from "../shell/icons";
 import { largeTextScale } from "../shell/layout.ts";
-import { LoadFailedNote, SkeletonBars } from "../shell/states";
+import { LoadFailedNote } from "../shell/states";
+import { skeletonBar } from "../shell/states-model.ts";
 import { HumText, Press, useShell } from "../shell/ui";
 import { NoConnectionBanner } from "../sites/ui";
 import type { CostApi } from "./api.ts";
@@ -21,15 +28,20 @@ import {
   costDays,
   scopeKey,
   settle,
-  tileFilters,
   toggleKind,
 } from "./model.ts";
+import {
+  STRIP_CELL_PADDING,
+  STRIP_KINDS,
+  STRIP_SKELETON_DELAY_MS,
+  type StripCell,
+  stripCellsOf,
+  stripColumnsOf,
+  stripLoadingLook,
+} from "./strip.ts";
 
-// The one Cost readout for work order and asset detail (DESIGN.md #411): the
-// currency and total first, a decorative share bar, and four kind tiles in a
-// 2x2 grid that wrap to one column at large text sizes. On a work order the
-// visible tiles filter the ledger of cost lines below them; an asset has no
-// ledger yet, so its tiles are static.
+// On a work order the visible cells filter the ledger of cost lines below
+// them; an asset has no ledger yet, so its cells are static.
 
 /**
  * Reads the scope's cost while it stays on screen. A new record, site or
@@ -48,6 +60,10 @@ export function useCostReadout(
     attempt: number;
     answer: CostState;
   } | null>(null);
+  const [kept, setKept] = useState<{
+    api: CostApi;
+    answer: Extract<CostState, { status: "ready" }>;
+  } | null>(null);
   const [attempt, setAttempt] = useState(0);
   const retry = useCallback(() => setAttempt((n) => n + 1), []);
   useEffect(() => {
@@ -56,7 +72,10 @@ export function useCostReadout(
     let live = true;
     const loading: CostState = { status: "loading", key };
     void api.read(scope).then((answer) => {
-      if (live) setSnapshot({ api, attempt, answer: settle(loading, answer) });
+      if (!live) return;
+      const next = settle(loading, answer);
+      setSnapshot({ api, attempt, answer: next });
+      if (next.status === "ready") setKept({ api, answer: next });
     });
     return () => {
       live = false;
@@ -72,6 +91,16 @@ export function useCostReadout(
           snapshot.answer.key === key
         ? snapshot.answer
         : { status: "loading", key };
+    if (
+      state.status === "loading" &&
+      kept &&
+      stripLoadingLook({
+        online,
+        elapsedMs: 0,
+        hasEarlierAnswer: kept.api === api && kept.answer.key === key,
+      }) === "earlier"
+    )
+      state = kept.answer;
   }
   return { state, retry };
 }
@@ -296,6 +325,53 @@ function Ledger({
   );
 }
 
+/** Static: skeletons never pulse. */
+function SkeletonBar({ width }: { width: `${number}%` }) {
+  const { colors } = useShell();
+  return (
+    <View
+      style={[styles.skeletonBar, { width, backgroundColor: colors.skeleton }]}
+    />
+  );
+}
+
+/** No cell has its own border, shadow or fill. */
+function StripGroup({
+  columns,
+  cells,
+}: {
+  columns: 1 | 2;
+  cells: readonly ReactNode[];
+}) {
+  const { colors } = useShell();
+  const rows: ReactNode[][] = [];
+  for (let i = 0; i < cells.length; i += columns)
+    rows.push(cells.slice(i, i + columns));
+  const line = { backgroundColor: colors.hairline };
+  return (
+    <View
+      style={[
+        styles.group,
+        { backgroundColor: colors.surface, borderColor: colors.hairline },
+      ]}
+    >
+      {rows.map((row, r) => (
+        <Fragment key={r}>
+          {r > 0 ? <View style={[styles.rowLine, line]} /> : null}
+          <View style={styles.row}>
+            {row.map((cell, c) => (
+              <Fragment key={c}>
+                {c > 0 ? <View style={[styles.cellLine, line]} /> : null}
+                {cell}
+              </Fragment>
+            ))}
+          </View>
+        </Fragment>
+      ))}
+    </View>
+  );
+}
+
 export function CostReadout({
   state,
   online,
@@ -312,22 +388,63 @@ export function CostReadout({
   /** Set only when this reader may correct other lines, online (rule 5). */
   onCorrect?: (line: CostLine) => void;
 }) {
-  const { colors, fontScale } = useShell();
-  const largeText = fontScale >= largeTextScale;
+  const { colors, fontScale, platform } = useShell();
+  const { width: windowWidth } = useWindowDimensions();
   const [selected, setSelected] = useState<CostKindName | null>(null);
   const key = state?.key;
   useEffect(() => setSelected(null), [key]);
+  // The skeleton waits on a first load, so a quick answer never flashes one.
+  const loading = state?.status === "loading";
+  const [late, setLate] = useState(false);
+  useEffect(() => {
+    setLate(false);
+    if (!loading) return;
+    const timer = setTimeout(() => setLate(true), STRIP_SKELETON_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [loading, key]);
   if (!state) return null;
-  if (state.status === "loading")
+  if (state.status === "loading") {
+    const look = stripLoadingLook({
+      online,
+      elapsedMs: late ? STRIP_SKELETON_DELAY_MS : 0,
+      // useCostReadout already swaps in the earlier answer for a refresh.
+      hasEarlierAnswer: false,
+    });
+    if (look !== "skeleton")
+      return (
+        <View style={{ paddingVertical: 12 }}>
+          <CostTitle />
+        </View>
+      );
     return (
-      <View style={{ paddingVertical: 12, gap: 8 }}>
+      <View style={{ gap: 12, paddingVertical: 12 }}>
         <CostTitle />
-        <SkeletonBars
-          shape="cost"
-          label={t("mobile.cost.CostReadout.loading")}
-        />
+        <View
+          accessible
+          accessibilityLabel={spokenText(t("mobile.cost.CostReadout.loading"))}
+          accessibilityLiveRegion="polite"
+          accessibilityState={{ busy: true }}
+          style={{ gap: 12 }}
+        >
+          <HumText type="readout-total" mono color={colors.textSecondary}>
+            —
+          </HumText>
+          <View
+            style={[styles.shareBar, { backgroundColor: colors.surfaceSubtle }]}
+          />
+          <StripGroup
+            columns={fontScale >= largeTextScale ? 1 : 2}
+            cells={STRIP_KINDS.map((kind) => (
+              <View key={kind} style={styles.cell}>
+                <SkeletonBar width="50%" />
+                <SkeletonBar width="80%" />
+              </View>
+            ))}
+          />
+        </View>
       </View>
     );
+  }
   if (state.status === "failed")
     return (
       <View style={{ paddingVertical: 12, gap: 8 }}>
@@ -356,18 +473,27 @@ export function CostReadout({
     );
   const { readout, lines } = state;
   const visible = readout.shares.filter((s) => s.share > 0);
-  // A kind whose tile no longer filters (labour after access changed) clears,
+  const cells = stripCellsOf(readout, lines !== null);
+  // A kind whose cell no longer filters (labour after access changed) clears,
   // so no hidden line can show.
-  const active = readout.tiles.some(
-    (tile) => tile.kind === selected && tileFilters(tile, lines !== null),
-  )
+  const active = cells.some((cell) => cell.kind === selected && cell.filters)
     ? selected
     : null;
+  const amountOf = (cell: StripCell) =>
+    cell.hidden
+      ? t("mobile.cost.CostReadout.notShown")
+      : `${readout.currency} ${cell.tile.amount}`;
+  const columns = stripColumnsOf({
+    fontScale,
+    windowWidth,
+    amounts: cells.map(amountOf),
+    platform,
+  });
   return (
     <View style={{ gap: 12, paddingVertical: 12 }}>
       <CostTitle />
       <View>
-        <HumText type="large-title" mono color={colors.textPrimary}>
+        <HumText type="readout-total" mono color={colors.textPrimary}>
           {`${readout.currency} ${readout.total}`}
         </HumText>
         {readout.excludes_labour ? (
@@ -379,13 +505,7 @@ export function CostReadout({
       <View
         accessibilityElementsHidden
         importantForAccessibility="no-hide-descendants"
-        style={{
-          flexDirection: "row",
-          height: 6,
-          borderRadius: 3,
-          overflow: "hidden",
-          backgroundColor: colors.surfaceSubtle,
-        }}
+        style={[styles.shareBar, { backgroundColor: colors.surfaceSubtle }]}
       >
         {visible.map((s, i) => (
           <View
@@ -398,38 +518,31 @@ export function CostReadout({
           />
         ))}
       </View>
-      <View
-        style={{
-          flexDirection: largeText ? "column" : "row",
-          flexWrap: "wrap",
-          gap: 8,
-        }}
-      >
-        {readout.tiles.map((tile) => {
-          const hidden = tile.amount === undefined;
-          const filters = tileFilters(tile, lines !== null);
-          const on = active === tile.kind;
-          const name = KIND_NAME[tile.kind]();
-          const amount = hidden
-            ? t("mobile.cost.CostReadout.notShown")
-            : `${readout.currency} ${tile.amount}`;
+      <StripGroup
+        columns={columns}
+        cells={cells.map((cell) => {
+          const on = active === cell.kind;
+          const name = KIND_NAME[cell.kind]();
+          const amount = amountOf(cell);
+          const detail = tileDetail(cell.tile);
           const body = (
-            <View
-              style={{
-                padding: 12,
-                gap: 2,
-                borderRadius: 8,
-                borderWidth: on ? 2 : 1,
-                borderColor: on ? colors.textPrimary : colors.hairline,
-                backgroundColor: on ? colors.surfaceElevated : colors.surface,
-              }}
-            >
+            <>
+              {on ? (
+                <View
+                  pointerEvents="none"
+                  style={[styles.ring, { borderColor: colors.textPrimary }]}
+                />
+              ) : null}
               <View
                 style={{ flexDirection: "row", alignItems: "center", gap: 6 }}
               >
                 <Icon
                   name={
-                    hidden ? "eye-off" : on ? "check" : KIND_ICON[tile.kind]
+                    cell.hidden
+                      ? "eye-off"
+                      : on
+                        ? "check"
+                        : KIND_ICON[cell.kind]
                   }
                   size={16}
                   color={on ? colors.textPrimary : colors.textSecondary}
@@ -438,42 +551,43 @@ export function CostReadout({
                   {name}
                 </HumText>
               </View>
-              <HumText type="body-large" mono color={colors.textPrimary}>
+              <HumText
+                type="body-large"
+                mono
+                color={cell.zero ? colors.textSecondary : colors.textPrimary}
+              >
                 {amount}
               </HumText>
-              <HumText type="meta" color={colors.textMuted}>
-                {tileDetail(tile)}
+              <HumText type="meta" color={colors.textSecondary}>
+                {detail}
               </HumText>
-            </View>
+            </>
           );
-          const cell = largeText
-            ? { width: "100%" as const }
-            : { width: "48%" as const, flexGrow: 1 };
-          return !filters ? (
+          return !cell.filters ? (
             <View
-              key={tile.kind}
+              key={cell.kind}
               accessible
-              accessibilityLabel={spokenParts([name, amount, tileDetail(tile)])}
-              style={cell}
+              accessibilityLabel={spokenParts([name, amount, detail])}
+              style={styles.cell}
             >
               {body}
             </View>
           ) : (
             <Press
-              key={tile.kind}
-              label={`${name}, ${amount}, ${tileDetail(tile)}`}
+              key={cell.kind}
+              label={`${name}, ${amount}, ${detail}`}
               role="button"
               state={{ selected: on }}
               onPress={() =>
-                setSelected((now) => toggleKind(now, tile.kind, readout))
+                setSelected((now) => toggleKind(now, cell.kind, readout))
               }
-              style={cell}
+              style={styles.cell}
             >
               {body}
             </Press>
           );
         })}
-      </View>
+      />
       {lines ? (
         <Ledger
           lines={lines}
@@ -486,3 +600,41 @@ export function CostReadout({
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  shareBar: {
+    flexDirection: "row",
+    height: 6,
+    borderRadius: 3,
+    overflow: "hidden",
+  },
+  // Matches the inset group of Section in asset-types/ui.
+  group: {
+    borderRadius: radius.sheet,
+    borderWidth: StyleSheet.hairlineWidth,
+    overflow: "hidden",
+  },
+  row: { flexDirection: "row" },
+  rowLine: { height: StyleSheet.hairlineWidth },
+  cellLine: { width: StyleSheet.hairlineWidth },
+  cell: {
+    flex: 1,
+    minHeight: 48,
+    padding: STRIP_CELL_PADDING,
+    gap: 2,
+  },
+  ring: {
+    position: "absolute",
+    top: spacing.unit,
+    left: spacing.unit,
+    right: spacing.unit,
+    bottom: spacing.unit,
+    borderWidth: 2,
+    borderRadius: radius.action,
+  },
+  skeletonBar: {
+    height: skeletonBar.height,
+    borderRadius: skeletonBar.radius,
+    marginVertical: 2,
+  },
+});

@@ -67,7 +67,9 @@ import {
   workTypes,
 } from "@hum/session";
 import {
+  disabledOpacity,
   iconSize,
+  nativeLift,
   radius,
   shadows,
   spacing,
@@ -76,6 +78,7 @@ import {
 import {
   Children,
   type ComponentRef,
+  Fragment,
   isValidElement,
   type ReactNode,
   type RefObject,
@@ -120,8 +123,10 @@ import { WorkOrderDocumentsEntry } from "../documents/WorkOrderDocuments";
 import { type LateOnRecord, ReviewBanner } from "../inbox/ReviewBanner";
 import type { PhoneScan } from "../labels/lookup.ts";
 import { RowPill } from "../locations/LocationRow";
+import { assetWorkLook } from "../locations/record-page";
 import { GuestEndDate } from "../people/GuestEndDate";
 import { OutlineButton } from "../people/ui";
+import { buttonLook } from "../primitives";
 import { useBack } from "../shell/back-handler.ts";
 import { tabLabels } from "../shell/copy.ts";
 import { useBottomInset, useTopInset } from "../shell/frame";
@@ -168,7 +173,12 @@ import {
   standInNeedsFollowUpOmission,
 } from "./close-out-draft-model.ts";
 import type { WaitingFor } from "./close-out-model.ts";
-import { checklistCopy, closeOutCopy, workOrderCopy as words } from "./copy.ts";
+import {
+  checklistCopy,
+  closeOutCopy,
+  recordPageCopy as recordCopy,
+  workOrderCopy as words,
+} from "./copy.ts";
 import { type GuestInviteOutcome, guestFormProblem } from "./guest-invite.ts";
 import {
   ManualTimeSheet,
@@ -245,6 +255,16 @@ import {
   readinessRowsOf,
   startAlertOf,
 } from "./readiness.ts";
+import {
+  type BarPrimary as BarPrimaryKind,
+  type BarSecondary,
+  leadStateOf,
+  nextStepSentence,
+  pinnedAt,
+  recordBarOf,
+  WORK_ORDER_PAGE,
+  type WorkOrderPagePart,
+} from "./record-page.ts";
 import { StatusChip } from "./StatusChip";
 import type {
   DraftIdentity,
@@ -1253,21 +1273,92 @@ function WorkOrderPage({
     }
     queue(moveFrom(order.status, row.kind), words.moved(code, row.to));
   };
-  const pinned = holdPanel?.canResume
-    ? "resume"
-    : reopenable
-      ? "reopen"
-      : fromToday && todayRow?.start === "start_work"
-        ? "start"
-        : rows.length > 0 || closeNote || canHold
-          ? "status"
-          : null;
-  const barHidden = step.kind === "activity" || (large && pinned === null);
   const showActivity =
     activity.thread !== null || (data.audit !== null && order.version > 0);
+  const hasStatusMoves = rows.length > 0 || closeNote !== null || canHold;
+  const lead = leadStateOf({
+    status: order.status,
+    readiness: order.readiness,
+    moveKinds: availableRows.map((row) => row.kind),
+    mayClose:
+      availableRows.some((row) => row.kind === "close") || closeNote !== null,
+    myTimer: timeStrip.myTimer,
+    hasStatusMoves,
+    checklist: checklist?.state ?? null,
+  });
+  const nextStep = nextStepSentence(lead);
+  const recordBar = recordBarOf(lead, {
+    myTimer: timeStrip.myTimer,
+    hasStatusMoves,
+    reopenable,
+    mayResume: holdPanel?.canResume === true,
+    showActivity,
+  });
+  const pinnedLayout = pinnedAt(recordBar, large);
+  const startNote =
+    recordBar.primary === "start" &&
+    fromToday &&
+    todayRow?.start === "start_work"
+      ? words.startWorkNote(code)
+      : null;
+  const underBar =
+    recordBar.primary === "startBlocked" ? recordCopy.startBlocked : startNote;
   const openActivity = () => setStep({ kind: "activity" });
-  const openReopen = () =>
-    setStep({ kind: "reason", move: "reopen", to: "in_progress" });
+  // WO rule 24: a held start shows why.
+  const showStartHeld = () => {
+    const alert = startAlertOf(order, code);
+    if (alert)
+      Alert.alert(alert.title, alert.body, [
+        { text: words.ok, style: "cancel" },
+      ]);
+  };
+  const startWork = () => {
+    const startRow = rows.find((row) => row.kind === "start");
+    if (startRow) pick(startRow);
+  };
+  const primaryOf = (
+    kind: BarPrimaryKind,
+  ): {
+    label: string;
+    spoken: string;
+    dimmed?: boolean;
+    onPress: (() => void) | undefined;
+  } =>
+    kind === "resume"
+      ? {
+          label: words.resumeWork,
+          spoken: `${words.resumeWork}. ${holdPanel?.resumeConsequence ?? ""}`,
+          onPress: handleResume,
+        }
+      : kind === "startTimer"
+        ? {
+            label: recordCopy.startTimer,
+            spoken: recordCopy.startTimer,
+            onPress: startGuarded ? undefined : handleStartTimer,
+          }
+        : kind === "startBlocked"
+          ? {
+              label: words.startWork,
+              spoken: `${words.startWork}. ${recordCopy.startBlocked}`,
+              dimmed: true,
+              onPress: showStartHeld,
+            }
+          : {
+              label: words.startWork,
+              spoken: words.startWork,
+              onPress: startWork,
+            };
+  const secondaryOf = (kind: BarSecondary) =>
+    kind === "reopen"
+      ? {
+          label: words.reopenAction,
+          onPress: () =>
+            setStep({ kind: "reason", move: "reopen", to: "in_progress" }),
+        }
+      : {
+          label: words.changeStatus,
+          onPress: () => setStep({ kind: "sheet" }),
+        };
   const markMet = (check: ReadinessCheckName) => {
     const result = data.readiness(order.id, {
       kind: "readiness_mark",
@@ -1278,93 +1369,437 @@ function WorkOrderPage({
     if (result.ok) onMessage(words.markedMet(readinessCheckLabels[check]));
   };
 
-  const bar = barHidden ? null : large ? (
-    // Large text keeps one full-width action pinned; Activity and the
-    // consequence lines sit in the scroll by what they explain.
-    <PinnedActionBar style={styles.footerStacked}>
-      {pinned === "resume" && holdPanel ? (
-        <PinnedAction
-          label={words.resumeWork}
-          accessibilityLabel={spokenText(
-            `${words.resumeWork}. ${holdPanel.resumeConsequence}`,
-          )}
-          onPress={handleResume}
-        />
-      ) : pinned === "reopen" ? (
-        <PinnedAction label={words.reopenAction} onPress={openReopen} />
-      ) : pinned === "start" ? (
-        <PinnedAction label={words.startWork} onPress={handleTodayStart} />
-      ) : (
-        <PinnedAction
-          label={words.changeStatus}
-          onPress={() => setStep({ kind: "sheet" })}
-        />
-      )}
-    </PinnedActionBar>
-  ) : (
-    <PinnedActionBar style={styles.footer}>
-      {showActivity ? (
-        <ActivityLink
-          label={activityTabLabel(activity)}
-          iconOnly={platform === "android"}
-          onPress={openActivity}
-        />
-      ) : null}
-      {pinned === "resume" && holdPanel ? (
-        <View style={styles.fill}>
-          <Press
-            label={`${words.resumeWork}. ${holdPanel.resumeConsequence}`}
-            onPress={handleResume}
-            style={{
-              minHeight: 56,
-              borderRadius: 12,
-              backgroundColor: colors.ctaPrimaryBg,
-              alignItems: "center",
-              justifyContent: "center",
-              paddingHorizontal: spacing.md,
-            }}
-          >
-            <HumText
-              type="body-large"
-              color={colors.ctaPrimaryFg}
-              style={styles.strong}
-            >
-              {words.resumeWork}
-            </HumText>
-          </Press>
+  const pinnedOne =
+    pinnedLayout.kind === "one" ? pinnedLayout.action : undefined;
+  const bar =
+    step.kind === "activity" ||
+    pinnedLayout.kind === "none" ? null : pinnedOne ? (
+      <PinnedActionBar style={styles.footerStacked}>
+        {pinnedOne === "changeStatus" || pinnedOne === "reopen" ? (
+          <PinnedAction tone="secondary" {...secondaryOf(pinnedOne)} />
+        ) : (
+          (() => {
+            const primary = primaryOf(pinnedOne);
+            return (
+              <PinnedAction
+                label={primary.label}
+                accessibilityLabel={spokenText(primary.spoken)}
+                dimmed={primary.dimmed}
+                onPress={primary.onPress}
+              />
+            );
+          })()
+        )}
+      </PinnedActionBar>
+    ) : (
+      <PinnedActionBar style={styles.footerStacked}>
+        <View style={styles.footer}>
+          {recordBar.activity ? (
+            <ActivityLink
+              label={activityTabLabel(activity)}
+              iconOnly={platform === "android"}
+              onPress={openActivity}
+            />
+          ) : null}
+          {recordBar.secondary ? (
+            <View style={recordBar.primary ? null : styles.fill}>
+              <PrimaryButton
+                tone="secondary"
+                {...secondaryOf(recordBar.secondary)}
+              />
+            </View>
+          ) : null}
+          {recordBar.primary ? (
+            <View style={styles.fill}>
+              <BarPrimary {...primaryOf(recordBar.primary)} />
+              {recordBar.primary === "resume" && holdPanel ? (
+                <HumText
+                  type="meta"
+                  color={colors.textSecondary}
+                  style={{ marginTop: 4, textAlign: "center" }}
+                >
+                  {holdPanel.resumeConsequence}
+                </HumText>
+              ) : null}
+            </View>
+          ) : null}
+        </View>
+        {underBar ? (
           <HumText
             type="meta"
             color={colors.textSecondary}
-            style={{ marginTop: 4, textAlign: "center" }}
+            style={styles.centred}
           >
-            {holdPanel.resumeConsequence}
+            {underBar}
           </HumText>
-        </View>
-      ) : pinned === "reopen" ? (
-        <View style={styles.fill}>
-          <PrimaryButton label={words.reopenAction} onPress={openReopen} />
-        </View>
-      ) : pinned === "start" ? (
-        <View style={styles.fill}>
-          <PrimaryButton label={words.startWork} onPress={handleTodayStart} />
-          <HumText type="meta" color={colors.textSecondary}>
-            {words.startWorkNote(code)}
+        ) : null}
+      </PinnedActionBar>
+    );
+  const parts: Record<WorkOrderPagePart, ReactNode> = {
+    nameplate: (
+      <View style={styles.titleBlock}>
+        <View style={styles.metaRow}>
+          {order.code === null ? (
+            <HumText type="meta" color={colors.textMuted}>
+              {unbroken(code)}
+            </HumText>
+          ) : (
+            <RecordTag code={unbroken(code)} />
+          )}
+          <HumText
+            type="meta"
+            color={colors.textSecondary}
+            style={styles.shrink}
+          >
+            {typeLine}
           </HumText>
+          {order.unplanned ? <UnplannedPill /> : null}
+          {data.week?.breakIn?.has(order.id) ? <BreakInPill /> : null}
+          <SyncTag order={order} />
+        </View>
+        <LargeTitle
+          ref={arrival.title}
+          text={unbroken(order.title)}
+          kind="record"
+        />
+        <WorkAssetPlate data={data} assetId={order.asset_id}>
+          <HumText
+            type="meta"
+            color={colors.textSecondary}
+            style={styles.shrink}
+          >
+            {unbroken(
+              metaLine(
+                [
+                  ...placeParts(order, data.assets, data.places),
+                  ...priorityParts(order, data.timeZone),
+                ],
+                large,
+              ),
+            )}
+          </HumText>
+        </WorkAssetPlate>
+        {source ? (
           <TextButton
-            label={words.changeStatus}
-            onPress={() => setStep({ kind: "sheet" })}
+            align="start"
+            label={`${words.followUpOf(codeOf(source), source.title)} · ${workOrderStatusLabels[source.status]}`}
+            onPress={() => onOpen({ kind: "page", id: source.id })}
           />
-        </View>
-      ) : pinned === "status" ? (
-        <View style={styles.fill}>
+        ) : null}
+      </View>
+    ),
+    exceptions: (
+      <>
+        {order.sync === "saved_on_device" ? (
+          <HumText type="body" color={colors.amberText}>
+            {words.noSignal}
+          </HumText>
+        ) : null}
+        {refused.card ? (
+          <RefusedCard
+            card={refused.card}
+            onDiscard={() => data.discard(order)}
+            onSettle={onSettle}
+          />
+        ) : null}
+        <ReviewBanner
+          table="work_order"
+          review={refused.banner}
+          late={data.late("work_order", order.id)}
+          onSettle={onSettle}
+          timeZone={data.timeZone}
+        />
+        {undoBanner ? (
+          <PhoneHoldUndoBar
+            text={undoBanner.text}
+            onUndo={handleUndoHold}
+            onDismiss={() => setUndoBanner(null)}
+          />
+        ) : null}
+        {startError ? <FieldError>{startError}</FieldError> : null}
+      </>
+    ),
+    lead: (
+      <>
+        {holdPanel ? (
+          <>
+            <PhoneHoldPanel panel={holdPanel} />
+            {large && pinnedOne === "resume" ? (
+              <HumText type="body" color={colors.textSecondary}>
+                {holdPanel.resumeConsequence}
+              </HumText>
+            ) : null}
+          </>
+        ) : nextStep ? (
+          <NextStepGroup
+            sentence={nextStep}
+            lifted={timeStrip.myTimer.running}
+          />
+        ) : null}
+      </>
+    ),
+    status: (
+      <StatusCard order={order} events={events} timeZone={data.timeZone} />
+    ),
+    strip: (
+      <>{order.version > 0 ? data.costOf?.(order.id, costRevision) : null}</>
+    ),
+    checklist: (
+      <>
+        {data.checklist && checklist ? (
+          <ChecklistSection
+            checklist={checklist}
+            data={data.checklist}
+            order={order}
+            orders={data.orders}
+            assetCode={asset?.code ?? null}
+            canRecord={canRunChecklist && !isLocked(order.status)}
+            assigned={isAssignedTo(order, data.personId, data.schedule.crews)}
+            canFollowUp={canRunChecklist && order.status !== "cancelled"}
+            showMissing={showMissingSteps}
+            connection={status.connection}
+            timeZone={data.timeZone}
+            personName={data.personName}
+            onLayout={(y) => {
+              checklistY.current = y;
+            }}
+            onStepLayout={(id, y) => {
+              stepY.current.set(id, y);
+            }}
+            onGroupLayout={(name, y) => {
+              groupY.current.set(name, y);
+            }}
+            onGoToStep={goToChecklist}
+            onFollowUp={(checklistFollowUp) =>
+              onOpen({
+                kind: "new",
+                source: order,
+                checklistFollowUp,
+              })
+            }
+            onOpenOrder={(id) => onOpen({ kind: "page", id })}
+            onOpenInbox={onSettle}
+            onCloseOut={
+              closing && canCloseOut
+                ? () => setStep({ kind: "closeOut" })
+                : undefined
+            }
+          />
+        ) : null}
+      </>
+    ),
+    history: (
+      <Group title={words.history}>
+        <StatusHistory
+          key="history"
+          order={order}
+          events={events}
+          timeZone={data.timeZone}
+        />
+      </Group>
+    ),
+    rest: (
+      <>
+        {order.version > 0 ? (
+          <WorkOrderDocumentsEntry
+            workOrderId={order.id}
+            code={code}
+            status={order.status}
+          />
+        ) : null}
+        {data.closeOut && closing ? (
+          <CloseOutBlock
+            closeOut={data.closeOut}
+            order={order}
+            {...closing}
+            events={events}
+            timeZone={data.timeZone}
+            onContinue={() => setStep({ kind: "closeOut" })}
+            draftOpen={closing.view.state.draftOpen}
+            onConfirmFor={(who) => setStep({ kind: "confirmFor", who })}
+          />
+        ) : null}
+        {data.closeOut &&
+        aiDraft &&
+        aiActive &&
+        order.status !== "cancelled" &&
+        order.status !== "closed" &&
+        (order.status === "complete" || draftDecision.kind !== "own") ? (
+          <CloseOutAiProposal
+            key={`${aiDraft.source_digest}:${aiDraft.attempts}`}
+            closeOut={data.closeOut}
+            order={order}
+            draft={aiDraft}
+            values={closing?.shown ?? null}
+            source={draftSource}
+            siteName={data.siteName}
+            timeZone={data.timeZone}
+            online={status.connection === "online"}
+            mayDecide={draftDecision.kind === "own"}
+            onConfirmFor={openDraftStandIn}
+            onDraftChanged={() => onMessage(closeOutCopy.ai.refusalChanged)}
+            mayKeepFollowUp={mayPlan}
+            waitingFor={
+              draftDecision.kind === "standIn" ? draftDecision.who : undefined
+            }
+          />
+        ) : null}
+        {reviewCloseOut ? (
           <PrimaryButton
-            label={words.changeStatus}
-            onPress={() => setStep({ kind: "sheet" })}
+            label={closeOutCopy.ai.review}
+            tone="secondary"
+            onPress={() => setStep({ kind: "closeOut" })}
           />
-        </View>
-      ) : null}
-    </PinnedActionBar>
-  );
+        ) : null}
+        {refusal && closeOutData ? (
+          <DraftRefusedCard
+            reason={refusal.reason}
+            onDiscard={() => closeOutData.discardDraftRefusal(refusal.id)}
+            onInbox={() => onSettle(refusal.id)}
+          />
+        ) : null}
+        {large &&
+        pinnedOne !== undefined &&
+        (underBar || (recordBar.primary && recordBar.secondary)) ? (
+          <View>
+            {underBar ? (
+              <HumText type="body" color={colors.textSecondary}>
+                {underBar}
+              </HumText>
+            ) : null}
+            {recordBar.primary && recordBar.secondary ? (
+              <TextButton align="start" {...secondaryOf(recordBar.secondary)} />
+            ) : null}
+          </View>
+        ) : null}
+        {large && showActivity ? (
+          <ActivityLink
+            row
+            label={activityTabLabel(activity)}
+            onPress={openActivity}
+          />
+        ) : null}
+        <PhoneTimeStrip
+          strip={timeStrip}
+          startGuarded={startGuarded}
+          startInBar={recordBar.primary === "startTimer"}
+          onStartTimer={handleStartTimer}
+          onStopTimer={() => {
+            if (runningSince)
+              setStep({
+                kind: "stopTimer",
+                startedAt: runningSince,
+              });
+          }}
+          onAddTime={() => setStep({ kind: "manualTime" })}
+        />
+        {order.version > 0 ? (
+          <TimeEntries
+            api={data.time ?? null}
+            workOrderId={order.id}
+            refreshKey={JSON.stringify(
+              sheet.people.flatMap(({ intervals }) =>
+                intervals.filter(({ ended_at }) => ended_at !== null),
+              ),
+            )}
+            mayCorrect={data.may("correctTimeCategory")}
+            online={status.connection === "online"}
+            locked={isLocked(order.status)}
+            categories={data.timeCategories}
+            timeZone={data.timeZone}
+            onCorrected={() => setCostRevision((value) => value + 1)}
+          />
+        ) : null}
+        {mayAddCost ? (
+          <TextButton
+            align="start"
+            label={t("mobile.work-orders.otherCost.open")}
+            onPress={() => setStep({ kind: "otherCost" })}
+          />
+        ) : null}
+        <ReadinessGroup
+          data={data}
+          order={order}
+          onMarkMet={markMet}
+          onSetBack={(check) => setStep({ kind: "setBack", check })}
+          onChoose={() => setStep({ kind: "checks" })}
+        />
+        <Group title={words.followUps}>
+          {followUps.length ? (
+            followUps.map((other) => (
+              <TextButton
+                key={other.id}
+                align="start"
+                label={`${codeOf(other)} · ${other.title} · ${workOrderStatusLabels[other.status]}`}
+                onPress={() => onOpen({ kind: "page", id: other.id })}
+              />
+            ))
+          ) : (
+            <HumText type="body" color={colors.textSecondary}>
+              {words.noFollowUps}
+            </HumText>
+          )}
+          {mayPlan && order.status !== "cancelled" ? (
+            <TextButton
+              align="start"
+              label={words.raiseFollowUp}
+              onPress={() => onOpen({ kind: "new", source: order })}
+            />
+          ) : null}
+        </Group>
+        {asset ? (
+          <PhoneWorkOrderDowntime
+            data={data}
+            asset={asset}
+            order={order}
+            onOpenOrder={(id) => onOpen({ kind: "page", id })}
+          />
+        ) : null}
+        <Group title={words.plan} note={plan.plannerNote}>
+          <Fact
+            key="day"
+            label={words.dayAndShift}
+            value={plan.dayShift}
+            parts={plan.dayShiftParts}
+            spoken={plan.daySpoken}
+            sub={plan.hours}
+            warn={plan.needsDayAndShift}
+          />
+          <Fact
+            key="duration"
+            label={words.estimatedDuration}
+            value={plan.duration}
+          />
+          <Fact key="lead" label={words.lead} value={plan.lead} />
+          <Fact
+            key="with"
+            label={words.with}
+            value={plan.with}
+            sub={plan.ownTime}
+          />
+          <Fact
+            key="place"
+            label={order.asset_id ? words.asset : words.location}
+            value={placeIn(data, order)}
+          />
+          <Fact
+            key="problem"
+            label={words.problem}
+            value={order.description ?? words.none}
+          />
+        </Group>
+        {data.media ? (
+          <View
+            onLayout={(e) => {
+              view.current.attachments = e.nativeEvent.layout.y;
+            }}
+          >
+            <Attachments media={data.media} order={order} onReveal={reveal} />
+          </View>
+        ) : null}
+      </>
+    ),
+  };
   const showingActivity =
     step.kind === "activity" && (data.audit || activity.thread);
   return (
@@ -1389,9 +1824,9 @@ function WorkOrderPage({
       >
         <ScreenBar
           kind="screen"
-          title={ios ? null : unbroken(barCodeOf(order))}
-          titleIsLabel={!showingActivity}
-          placeholder={order.code === null ? code : undefined}
+          // The ID shows once, on the content's ID line, and the content
+          // title is the screen's heading.
+          title={null}
           back={
             step.kind === "activity"
               ? { label: unbroken(barCodeOf(order)), onPress: back }
@@ -1444,362 +1879,9 @@ function WorkOrderPage({
                     }
                   />
                 ) : (
-                  <>
-                    <View style={styles.titleBlock}>
-                      <View style={styles.metaRow}>
-                        {order.code === null ? (
-                          <HumText type="meta" color={colors.textMuted}>
-                            {unbroken(code)}
-                          </HumText>
-                        ) : (
-                          <RecordTag code={unbroken(code)} />
-                        )}
-                        <HumText
-                          type="meta"
-                          color={colors.textSecondary}
-                          style={styles.shrink}
-                        >
-                          {typeLine}
-                        </HumText>
-                        {order.unplanned ? <UnplannedPill /> : null}
-                        {data.week?.breakIn?.has(order.id) ? (
-                          <BreakInPill />
-                        ) : null}
-                        <SyncTag order={order} />
-                      </View>
-                      <LargeTitle
-                        ref={arrival.title}
-                        text={unbroken(order.title)}
-                        kind="record"
-                      />
-                      <WorkAssetPlate data={data} assetId={order.asset_id}>
-                        <HumText
-                          type="meta"
-                          color={colors.textSecondary}
-                          style={styles.shrink}
-                        >
-                          {unbroken(
-                            metaLine(
-                              [
-                                ...placeParts(order, data.assets, data.places),
-                                ...priorityParts(order, data.timeZone),
-                              ],
-                              large,
-                            ),
-                          )}
-                        </HumText>
-                      </WorkAssetPlate>
-                      {source ? (
-                        <TextButton
-                          align="start"
-                          label={`${words.followUpOf(codeOf(source), source.title)} · ${workOrderStatusLabels[source.status]}`}
-                          onPress={() =>
-                            onOpen({ kind: "page", id: source.id })
-                          }
-                        />
-                      ) : null}
-                    </View>
-                    {order.sync === "saved_on_device" ? (
-                      <HumText type="body" color={colors.amberText}>
-                        {words.noSignal}
-                      </HumText>
-                    ) : null}
-                    {refused.card ? (
-                      <RefusedCard
-                        card={refused.card}
-                        onDiscard={() => data.discard(order)}
-                        onSettle={onSettle}
-                      />
-                    ) : null}
-                    <ReviewBanner
-                      table="work_order"
-                      review={refused.banner}
-                      late={data.late("work_order", order.id)}
-                      onSettle={onSettle}
-                      timeZone={data.timeZone}
-                    />
-                    {undoBanner ? (
-                      <PhoneHoldUndoBar
-                        text={undoBanner.text}
-                        onUndo={handleUndoHold}
-                        onDismiss={() => setUndoBanner(null)}
-                      />
-                    ) : null}
-                    {startError ? <FieldError>{startError}</FieldError> : null}
-                    {holdPanel ? <PhoneHoldPanel panel={holdPanel} /> : null}
-                    {large && pinned === "resume" && holdPanel ? (
-                      <HumText type="body" color={colors.textSecondary}>
-                        {holdPanel.resumeConsequence}
-                      </HumText>
-                    ) : null}
-                    <StatusCard
-                      order={order}
-                      events={events}
-                      timeZone={data.timeZone}
-                    />
-                    {order.version > 0
-                      ? data.costOf?.(order.id, costRevision)
-                      : null}
-                    {order.version > 0 ? (
-                      <WorkOrderDocumentsEntry
-                        workOrderId={order.id}
-                        code={code}
-                        status={order.status}
-                      />
-                    ) : null}
-                    {data.checklist && checklist ? (
-                      <ChecklistSection
-                        checklist={checklist}
-                        data={data.checklist}
-                        order={order}
-                        orders={data.orders}
-                        assetCode={asset?.code ?? null}
-                        canRecord={canRunChecklist && !isLocked(order.status)}
-                        assigned={isAssignedTo(
-                          order,
-                          data.personId,
-                          data.schedule.crews,
-                        )}
-                        canFollowUp={
-                          canRunChecklist && order.status !== "cancelled"
-                        }
-                        showMissing={showMissingSteps}
-                        connection={status.connection}
-                        timeZone={data.timeZone}
-                        personName={data.personName}
-                        onLayout={(y) => {
-                          checklistY.current = y;
-                        }}
-                        onStepLayout={(id, y) => {
-                          stepY.current.set(id, y);
-                        }}
-                        onGroupLayout={(name, y) => {
-                          groupY.current.set(name, y);
-                        }}
-                        onGoToStep={goToChecklist}
-                        onFollowUp={(checklistFollowUp) =>
-                          onOpen({
-                            kind: "new",
-                            source: order,
-                            checklistFollowUp,
-                          })
-                        }
-                        onOpenOrder={(id) => onOpen({ kind: "page", id })}
-                        onOpenInbox={onSettle}
-                        onCloseOut={
-                          closing && canCloseOut
-                            ? () => setStep({ kind: "closeOut" })
-                            : undefined
-                        }
-                      />
-                    ) : null}
-                    {data.closeOut && closing ? (
-                      <CloseOutBlock
-                        closeOut={data.closeOut}
-                        order={order}
-                        {...closing}
-                        events={events}
-                        timeZone={data.timeZone}
-                        onContinue={() => setStep({ kind: "closeOut" })}
-                        draftOpen={closing.view.state.draftOpen}
-                        onConfirmFor={(who) =>
-                          setStep({ kind: "confirmFor", who })
-                        }
-                      />
-                    ) : null}
-                    {data.closeOut &&
-                    aiDraft &&
-                    aiActive &&
-                    order.status !== "cancelled" &&
-                    order.status !== "closed" &&
-                    (order.status === "complete" ||
-                      draftDecision.kind !== "own") ? (
-                      <CloseOutAiProposal
-                        key={`${aiDraft.source_digest}:${aiDraft.attempts}`}
-                        closeOut={data.closeOut}
-                        order={order}
-                        draft={aiDraft}
-                        values={closing?.shown ?? null}
-                        source={draftSource}
-                        siteName={data.siteName}
-                        timeZone={data.timeZone}
-                        online={status.connection === "online"}
-                        mayDecide={draftDecision.kind === "own"}
-                        onConfirmFor={openDraftStandIn}
-                        onDraftChanged={() =>
-                          onMessage(closeOutCopy.ai.refusalChanged)
-                        }
-                        mayKeepFollowUp={mayPlan}
-                        waitingFor={
-                          draftDecision.kind === "standIn"
-                            ? draftDecision.who
-                            : undefined
-                        }
-                      />
-                    ) : null}
-                    {reviewCloseOut ? (
-                      <PrimaryButton
-                        label={closeOutCopy.ai.review}
-                        tone="secondary"
-                        onPress={() => setStep({ kind: "closeOut" })}
-                      />
-                    ) : null}
-                    {refusal && closeOutData ? (
-                      <DraftRefusedCard
-                        reason={refusal.reason}
-                        onDiscard={() =>
-                          closeOutData.discardDraftRefusal(refusal.id)
-                        }
-                        onInbox={() => onSettle(refusal.id)}
-                      />
-                    ) : null}
-                    {large && pinned === "start" ? (
-                      <View>
-                        <HumText type="body" color={colors.textSecondary}>
-                          {words.startWorkNote(code)}
-                        </HumText>
-                        <TextButton
-                          align="start"
-                          label={words.changeStatus}
-                          onPress={() => setStep({ kind: "sheet" })}
-                        />
-                      </View>
-                    ) : null}
-                    {large && showActivity ? (
-                      <ActivityLink
-                        row
-                        label={activityTabLabel(activity)}
-                        onPress={openActivity}
-                      />
-                    ) : null}
-                    <PhoneTimeStrip
-                      strip={timeStrip}
-                      startGuarded={startGuarded}
-                      onStartTimer={handleStartTimer}
-                      onStopTimer={() => {
-                        if (runningSince)
-                          setStep({
-                            kind: "stopTimer",
-                            startedAt: runningSince,
-                          });
-                      }}
-                      onAddTime={() => setStep({ kind: "manualTime" })}
-                    />
-                    {order.version > 0 ? (
-                      <TimeEntries
-                        api={data.time ?? null}
-                        workOrderId={order.id}
-                        refreshKey={JSON.stringify(
-                          sheet.people.flatMap(({ intervals }) =>
-                            intervals.filter(
-                              ({ ended_at }) => ended_at !== null,
-                            ),
-                          ),
-                        )}
-                        mayCorrect={data.may("correctTimeCategory")}
-                        online={status.connection === "online"}
-                        locked={isLocked(order.status)}
-                        categories={data.timeCategories}
-                        timeZone={data.timeZone}
-                        onCorrected={() =>
-                          setCostRevision((value) => value + 1)
-                        }
-                      />
-                    ) : null}
-                    {mayAddCost ? (
-                      <TextButton
-                        align="start"
-                        label={t("mobile.work-orders.otherCost.open")}
-                        onPress={() => setStep({ kind: "otherCost" })}
-                      />
-                    ) : null}
-                    <ReadinessGroup
-                      data={data}
-                      order={order}
-                      onMarkMet={markMet}
-                      onSetBack={(check) => setStep({ kind: "setBack", check })}
-                      onChoose={() => setStep({ kind: "checks" })}
-                    />
-                    <Group title={words.followUps}>
-                      {followUps.length ? (
-                        followUps.map((other) => (
-                          <TextButton
-                            key={other.id}
-                            align="start"
-                            label={`${codeOf(other)} · ${other.title} · ${workOrderStatusLabels[other.status]}`}
-                            onPress={() =>
-                              onOpen({ kind: "page", id: other.id })
-                            }
-                          />
-                        ))
-                      ) : (
-                        <HumText type="body" color={colors.textSecondary}>
-                          {words.noFollowUps}
-                        </HumText>
-                      )}
-                      {mayPlan && order.status !== "cancelled" ? (
-                        <TextButton
-                          align="start"
-                          label={words.raiseFollowUp}
-                          onPress={() => onOpen({ kind: "new", source: order })}
-                        />
-                      ) : null}
-                    </Group>
-                    {asset ? (
-                      <PhoneWorkOrderDowntime
-                        data={data}
-                        asset={asset}
-                        order={order}
-                        onOpenOrder={(id) => onOpen({ kind: "page", id })}
-                      />
-                    ) : null}
-                    <Group title={words.plan} note={plan.plannerNote}>
-                      <Fact
-                        key="day"
-                        label={words.dayAndShift}
-                        value={plan.dayShift}
-                        parts={plan.dayShiftParts}
-                        spoken={plan.daySpoken}
-                        sub={plan.hours}
-                        warn={plan.needsDayAndShift}
-                      />
-                      <Fact
-                        key="duration"
-                        label={words.estimatedDuration}
-                        value={plan.duration}
-                      />
-                      <Fact key="lead" label={words.lead} value={plan.lead} />
-                      <Fact
-                        key="with"
-                        label={words.with}
-                        value={plan.with}
-                        sub={plan.ownTime}
-                      />
-                      <Fact
-                        key="place"
-                        label={order.asset_id ? words.asset : words.location}
-                        value={placeIn(data, order)}
-                      />
-                      <Fact
-                        key="problem"
-                        label={words.problem}
-                        value={order.description ?? words.none}
-                      />
-                    </Group>
-                    {data.media ? (
-                      <View
-                        onLayout={(e) => {
-                          view.current.attachments = e.nativeEvent.layout.y;
-                        }}
-                      >
-                        <Attachments
-                          media={data.media}
-                          order={order}
-                          onReveal={reveal}
-                        />
-                      </View>
-                    ) : null}
-                  </>
+                  WORK_ORDER_PAGE.map((part) => (
+                    <Fragment key={part}>{parts[part]}</Fragment>
+                  ))
                 )}
               </ScrollView>
             );
@@ -2121,34 +2203,50 @@ function ActivityLink({
   );
 }
 
-/** The pinned bar's one action at large text sizes (#257). */
+/** The pinned bar's one action at large text sizes. */
 function PinnedAction({
   label,
   accessibilityLabel,
+  tone = "primary",
+  dimmed = false,
   onPress,
 }: {
   label: string;
   accessibilityLabel?: string;
-  onPress: () => void;
+  tone?: "primary" | "secondary";
+  /** A held Start work: drawn disabled but still opens why. */
+  dimmed?: boolean;
+  onPress: (() => void) | undefined;
 }) {
-  const { colors, platform } = useShell();
+  const { colors, platform, scheme, motion } = useShell();
+  const secondary = buttonLook(colors, scheme, "secondary", "default", motion);
+  const look =
+    tone === "secondary"
+      ? {
+          backgroundColor: secondary.backgroundColor,
+          borderColor: secondary.borderColor,
+          borderWidth: secondary.borderWidth,
+        }
+      : { backgroundColor: colors.ctaPrimaryBg };
   return (
     <Press
       label={accessibilityLabel ?? label}
       largeContentTitle={label}
+      state={dimmed || !onPress ? { disabled: true } : undefined}
       onPress={onPress}
       style={[
         styles.pinnedAction,
+        look,
         {
-          backgroundColor: colors.ctaPrimaryBg,
           borderRadius: platform === "ios" ? radius.lg : radius.pill,
+          opacity: dimmed || !onPress ? disabledOpacity : 1,
         },
       ]}
     >
       {/* A bar action keeps one line at its 1.6× cap; a long press shows it whole. */}
       <HumText
         type="body-large"
-        color={colors.ctaPrimaryFg}
+        color={tone === "secondary" ? secondary.color : colors.ctaPrimaryFg}
         maxScale={pinnedAction.maxScale}
         lines={{ normal: 1, large: 1 }}
         style={styles.pinnedLabel}
@@ -2156,6 +2254,87 @@ function PinnedAction({
         {label}
       </HumText>
     </Press>
+  );
+}
+
+function BarPrimary({
+  label,
+  spoken,
+  dimmed = false,
+  onPress,
+}: {
+  label: string;
+  spoken: string;
+  dimmed?: boolean;
+  onPress: (() => void) | undefined;
+}) {
+  const { colors } = useShell();
+  const off = dimmed || !onPress;
+  return (
+    <Press
+      label={spoken}
+      state={off ? { disabled: true } : undefined}
+      onPress={onPress}
+      style={[
+        styles.barPrimary,
+        {
+          backgroundColor: colors.ctaPrimaryBg,
+          opacity: off ? disabledOpacity : 1,
+        },
+      ]}
+    >
+      <HumText
+        type="body-large"
+        color={colors.ctaPrimaryFg}
+        style={styles.strong}
+      >
+        {label}
+      </HumText>
+    </Press>
+  );
+}
+
+/** No button: its action is the bar's primary. */
+function NextStepGroup({
+  sentence,
+  lifted,
+}: {
+  sentence: string;
+  lifted: boolean;
+}) {
+  const { colors, platform, scheme } = useShell();
+  const said = useRef(sentence);
+  useEffect(() => {
+    if (said.current === sentence) return;
+    said.current = sentence;
+    // Android's live region below says it; iOS has none.
+    if (platform === "ios")
+      AccessibilityInfo.announceForAccessibility(spokenText(sentence));
+  }, [sentence, platform]);
+  return (
+    <View
+      style={[
+        styles.card,
+        lifted
+          ? [nativeLift(platform, scheme), styles.lifted]
+          : { backgroundColor: colors.surface, borderColor: colors.hairline },
+      ]}
+    >
+      <HumText
+        type="meta"
+        color={colors.textSecondary}
+        accessibilityRole="header"
+      >
+        {recordCopy.nextStep}
+      </HumText>
+      <HumText
+        type="body"
+        color={colors.textPrimary}
+        accessibilityLiveRegion="polite"
+      >
+        {sentence}
+      </HumText>
+    </View>
   );
 }
 
@@ -2308,79 +2487,88 @@ function StatusCard({
         </HumText>
       ) : null}
       {cancelled ? (
-        <>
-          <HumText type="body" color={colors.textSecondary}>
-            {words.cancelledNote}
-          </HumText>
-          <HumText
-            type="meta"
-            mono
-            color={colors.textMuted}
-            maxScale={recordTextMaxScale}
-          >
-            {historyLine(events, timeZone)}
-          </HumText>
-        </>
-      ) : (
-        <View
-          accessibilityLabel={spokenText(words.history)}
-          style={styles.history}
-        >
-          {stepRows(order.status, events, timeZone).map((s) => {
-            const dot = stepDots[s.state];
-            const future = s.state === "future";
-            return (
-              <View key={s.status} style={styles.historyRow}>
-                <View style={styles.dotSlot}>
-                  <View
-                    style={{
-                      width: dot.size,
-                      height: dot.size,
-                      borderRadius: radius.pill,
-                      borderWidth: dot.ring,
-                      borderColor:
-                        s.state === "current"
-                          ? colors.textPrimary
-                          : colors.hairlineStrong,
-                      backgroundColor: dot.filled
-                        ? colors.textPrimary
-                        : undefined,
-                    }}
-                  />
-                </View>
+        <HumText type="body" color={colors.textSecondary}>
+          {words.cancelledNote}
+        </HumText>
+      ) : null}
+    </View>
+  );
+}
+
+function StatusHistory({
+  order,
+  events,
+  timeZone,
+}: {
+  order: WorkOrderNode;
+  events: readonly WorkOrderEvent[];
+  timeZone: string;
+}) {
+  const { colors } = useShell();
+  return order.status === "cancelled" ? (
+    <View style={styles.historyBox}>
+      <HumText
+        type="meta"
+        mono
+        color={colors.textMuted}
+        maxScale={recordTextMaxScale}
+      >
+        {historyLine(events, timeZone)}
+      </HumText>
+    </View>
+  ) : (
+    <View style={[styles.history, styles.historyBox]}>
+      {stepRows(order.status, events, timeZone).map((s) => {
+        const dot = stepDots[s.state];
+        const future = s.state === "future";
+        return (
+          <View key={s.status} style={styles.historyRow}>
+            <View style={styles.dotSlot}>
+              <View
+                style={{
+                  width: dot.size,
+                  height: dot.size,
+                  borderRadius: radius.pill,
+                  borderWidth: dot.ring,
+                  borderColor:
+                    s.state === "current"
+                      ? colors.textPrimary
+                      : colors.hairlineStrong,
+                  backgroundColor: dot.filled ? colors.textPrimary : undefined,
+                }}
+              />
+            </View>
+            <HumText
+              type="body"
+              color={future ? colors.textMuted : colors.textPrimary}
+              lines={{ normal: stepName.lines, large: "wrap" }}
+              style={[styles.shrink, !future && styles.strong]}
+            >
+              {s.label}
+            </HumText>
+            <View style={styles.stepDetail}>
+              {s.offline ? (
                 <HumText
-                  type="body"
-                  color={future ? colors.textMuted : colors.textPrimary}
-                  lines={{ normal: stepName.lines, large: "wrap" }}
-                  style={[styles.shrink, !future && styles.strong]}
+                  type="meta"
+                  mono
+                  color={colors.textMuted}
+                  maxScale={recordTextMaxScale}
                 >
-                  {s.label}
+                  {words.madeOffline}
                 </HumText>
-                <View style={styles.stepDetail}>
-                  {s.offline ? (
-                    <HumText
-                      type="meta"
-                      mono
-                      color={colors.textMuted}
-                      maxScale={recordTextMaxScale}
-                    >
-                      {words.madeOffline}
-                    </HumText>
-                  ) : null}
-                  <HumText
-                    type="meta"
-                    mono
-                    color={colors.textSecondary}
-                    maxScale={recordTextMaxScale}
-                  >
-                    {s.date}
-                  </HumText>
-                </View>
-              </View>
-            );
-          })}
-        </View>
-      )}
+              ) : null}
+              <HumText
+                type="meta"
+                mono
+                color={colors.textSecondary}
+                maxScale={recordTextMaxScale}
+              >
+                {s.date}
+              </HumText>
+            </View>
+          </View>
+        );
+      })}
     </View>
   );
 }
@@ -3849,16 +4037,31 @@ export function AssetWorkSection({
         </Press>
       );
     });
+  const look = assetWorkLook({ open, history });
+  if (look.kind === "empty")
+    return (
+      <View style={[styles.assetWork, platform === "ios" && styles.inset]}>
+        <Empty text={words.noAssetWork} />
+      </View>
+    );
   const note =
     childAssets > 0 ? words.includesChildren(childAssets) : undefined;
   return (
     <View style={[styles.assetWork, platform === "ios" && styles.inset]}>
-      <Section title={words.openWork} count={open.length} foot={note}>
-        {open.length > 0 ? rows(open) : <Empty text={words.noOpenWork} />}
+      <Section title={words.openWork} count={look.open.length} foot={note}>
+        {look.open.length > 0 ? (
+          rows(look.open)
+        ) : (
+          <Empty text={words.noOpenWork} />
+        )}
       </Section>
-      <Section title={words.workHistory} count={history.length} foot={note}>
-        {history.length > 0 ? (
-          rows(history)
+      <Section
+        title={words.workHistory}
+        count={look.history.length}
+        foot={note}
+      >
+        {look.history.length > 0 ? (
+          rows(look.history)
         ) : (
           <Empty text={words.noWorkHistory} />
         )}
@@ -4480,7 +4683,17 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: spacing.sm,
   },
-  history: { gap: spacing.sm, marginTop: spacing.unit },
+  history: { gap: spacing.sm },
+  historyBox: { padding: spacing.md },
+  barPrimary: {
+    minHeight: pinnedAction.height,
+    borderRadius: 12,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: spacing.md,
+  },
+  // The lift draws its own ring (`--lift-shadow`), so no hairline.
+  lifted: { borderWidth: 0 },
   historyRow: {
     flexDirection: "row",
     flexWrap: "wrap",

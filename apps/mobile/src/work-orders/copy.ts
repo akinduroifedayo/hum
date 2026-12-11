@@ -485,6 +485,7 @@ export const workOrderCopy = {
     }),
   noOpenWork: t("mobile.work-orders.copy.workOrderCopy.noOpenWork"),
   noWorkHistory: t("mobile.work-orders.copy.workOrderCopy.noWorkHistory"),
+  noAssetWork: t("mobile.work-orders.copy.workOrderCopy.noAssetWork"),
 
   // Photos and recordings (#160, DESIGN.md #145).
   photosAndRecordings: t(
@@ -554,6 +555,21 @@ export const workOrderCopy = {
   missing: t("mobile.work-orders.copy.workOrderCopy.missing"),
   markedBy: (name: string, role: string, time: string) =>
     t("mobile.work-orders.copy.workOrderCopy.markedBy", { name, role, time }),
+} as const;
+
+export const recordPageCopy = {
+  nextStep: t("mobile.work-orders.record-page.nextStep"),
+  startBlocked: t("mobile.work-orders.record-page.startBlocked"),
+  notReadyOne: (check: string) =>
+    t("mobile.work-orders.record-page.notReadyOne", { check }),
+  notReadyMany: (n: number) =>
+    t("mobile.work-orders.record-page.notReadyMany", { n }),
+  readyToStart: t("mobile.work-orders.record-page.readyToStart"),
+  step: (number: number, total: number, text: string) =>
+    t("mobile.work-orders.record-page.step", { number, total, text }),
+  completeWhenDone: t("mobile.work-orders.record-page.completeWhenDone"),
+  checkCloseOut: t("mobile.work-orders.record-page.checkCloseOut"),
+  startTimer: t("mobile.work-orders.record-page.startTimer"),
 } as const;
 
 /** Close-out by hand on the phone (#162; DESIGN.md v4 boards P1 to P13). */

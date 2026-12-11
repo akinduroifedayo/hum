@@ -1448,33 +1448,33 @@ function Frame({
               setInboxDetail(itemId);
               selectTab("inbox");
             }}
+            assetWork={
+              workOrders
+                ? (assetId) => (
+                    <AssetWorkSection
+                      {...assetWorkOf(
+                        workOrders.orders,
+                        assetId,
+                        workOrders.assets,
+                      )}
+                      reasonOf={(id) => cancelReasonOf(workOrders.eventsOf(id))}
+                      onOpen={(id) => setWorkOrderOpen({ kind: "page", id })}
+                    />
+                  )
+                : undefined
+            }
             assetFlags={
               keptPhotos || flags || workOrders
                 ? (assetId) => (
                     <>
                       {workOrders ? (
-                        <>
-                          <PhoneAssetDowntime
-                            data={workOrders}
-                            assetId={assetId}
-                            onOpenOrder={(id) =>
-                              setWorkOrderOpen({ kind: "page", id })
-                            }
-                          />
-                          <AssetWorkSection
-                            {...assetWorkOf(
-                              workOrders.orders,
-                              assetId,
-                              workOrders.assets,
-                            )}
-                            reasonOf={(id) =>
-                              cancelReasonOf(workOrders.eventsOf(id))
-                            }
-                            onOpen={(id) =>
-                              setWorkOrderOpen({ kind: "page", id })
-                            }
-                          />
-                        </>
+                        <PhoneAssetDowntime
+                          data={workOrders}
+                          assetId={assetId}
+                          onOpenOrder={(id) =>
+                            setWorkOrderOpen({ kind: "page", id })
+                          }
+                        />
                       ) : null}
                       <AssetFlags
                         assetId={assetId}

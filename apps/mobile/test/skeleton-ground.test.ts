@@ -92,37 +92,6 @@ const screens: {
     ground: () => ["canvas"],
   },
   {
-    file: "cost/CostReadout.tsx",
-    name: "Cost on a work order",
-    groundAt: "work-orders/WorkOrdersScreen.tsx",
-    proof: workOrderPage,
-    chain: [
-      ["cost/CostPanel.tsx", /<CostReadout\b/],
-      ["SignedIn.tsx", /costOf: \(id, revision\) => \(\s*<CostPanel\b/],
-      ["work-orders/WorkOrdersScreen.tsx", /costOf\?\.\(/],
-    ],
-    ground: () => ["canvas"],
-  },
-  {
-    file: "cost/CostReadout.tsx",
-    name: "Cost on an asset",
-    groundAt: "shell/PhoneShell.tsx",
-    proof:
-      // The shell declares pageColor, paints it on its root, and draws
-      // AssetsTab (with the asset cost slot) inside that root.
-      /const pageColor = ios \|\| dark \? colors\.canvas : colors\.surfaceElevated;[\s\S]*styles\.fill,\s*\{\s*backgroundColor: pageColor,\s*\},?\s*\][\s\S]*?<AssetsTab\b[\s\S]*?assetCost=\{\s*assetCost\b/,
-    chain: [
-      ["cost/AssetCostRollup.tsx", /<CostReadout\b/],
-      ["SignedIn.tsx", /assetCost=\{[\s\S]*?<AssetCostRollup\b/],
-      [
-        "locations/AssetsTab.tsx",
-        /<AssetDetails\b[\s\S]*?cost=\{assetCost\?\.\(asset\.id\)\}/,
-      ],
-      ["assets/AssetDetails.tsx", /\{cost \?\? null\}/],
-    ],
-    ground: androidLightElevated,
-  },
-  {
     file: "cost/TimeEntries.tsx",
     name: "Time entries",
     groundAt: "work-orders/WorkOrdersScreen.tsx",
@@ -250,6 +219,14 @@ const handDrawn: {
     name: "Close-out AI drafting lines",
     fill: /styles\.aiSkeleton, \{ backgroundColor: ([^}]+?) \}/,
     ground: () => ["surfaceElevated"],
+  },
+  {
+    // The cost strip's skeleton bars sit in its inset group (StripGroup),
+    // painted colors.surface.
+    file: "cost/CostReadout.tsx",
+    name: "Cost strip loading cells",
+    fill: /styles\.skeletonBar,\s*\{ width, backgroundColor: ([^}]+?) \}/,
+    ground: () => ["surface"],
   },
   {
     // P6 field skeletons sit in their own box painted colors.surface.

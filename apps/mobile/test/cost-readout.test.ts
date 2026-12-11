@@ -381,9 +381,13 @@ test("the asset roll-up ledger is one shared section, not a card in a card (#649
     new URL("../src/assets/AssetDetails.tsx", import.meta.url),
     "utf8",
   );
-  // The details screen no longer wraps the roll-up (and its tiles) in a card.
-  assert.doesNotMatch(details, /<Section bare>\{cost\}<\/Section>/);
-  assert.match(details, /\{cost \?\? null\}/);
+  // The roll-up is the record's strip, never inside Details.
+  assert.doesNotMatch(details, /\bcost\b/);
+  const tab = readFileSync(
+    new URL("../src/locations/AssetsTab.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(tab, /strip: assetCost\?\.\(asset\.id\) \?\? null,/);
   // The groups sit in one Section titled with the newest-first count.
   assert.match(
     rollup,
