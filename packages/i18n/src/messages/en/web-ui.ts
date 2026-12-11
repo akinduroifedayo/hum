@@ -6,4 +6,5 @@ import type { Catalog } from "../../index.ts";
 // part. Keys never change meaning: give changed words a new key.
 export const webUi = {
   "web-ui.ProofPage.title": "Parts proof",
+  "web-ui.spinner.loading": "Loading",
 } as const satisfies Catalog;

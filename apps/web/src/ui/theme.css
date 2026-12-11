@@ -29,6 +29,9 @@
   --animate-*: initial;
   --perspective-*: initial;
 
+  /* Steps of Hum's 4px unit: p-3 is 12px. */
+  --spacing: var(--space-unit);
+
   --color-transparent: transparent;
   --color-current: currentColor;
 
@@ -172,7 +175,7 @@
 /* React Aria's state attributes, plus `data-force` so the proof page can hold
    a part in one state for a still capture. */
 @custom-variant ui-hover (&:is([data-hovered], [data-force~="hover"] *));
-@custom-variant ui-press (&:is([data-pressed], [data-force~="press"] *));
+@custom-variant ui-press (&:is([data-pressed], [data-force~="pressed"] *));
 @custom-variant ui-focus (&:is([data-focus-visible], [data-force~="focus"] *));
 @custom-variant ui-reduce {
   @media (prefers-reduced-motion: reduce) {
@@ -206,18 +209,198 @@
   &:is([data-hovered], [data-force~="hover"] *) {
     background-color: var(--hum-redline-fill-hover);
   }
-  &:is(:active, [data-pressed], [data-force~="press"] *) {
+  &:is(:active, [data-pressed], [data-force~="pressed"] *) {
     background-color: var(--hum-redline-text);
   }
 }
 @utility button-press-motion {
   transform: scale(1);
   transition: transform var(--duration-press) var(--ease-out);
-  &:is(:active, [data-pressed], [data-force~="press"] *):not(
+  &:is(:active, [data-pressed], [data-force~="pressed"] *):not(
       :disabled,
       [aria-disabled="true"],
       [data-pending]
     ) {
     transform: scale(var(--press-scale));
+  }
+}
+
+/* Disabled: Hum's one disabled look, faded, no pointer (DESIGN.md › Buttons). */
+@utility ui-disabled {
+  &:is([data-disabled], :disabled, [aria-disabled="true"]):not([data-pending]) {
+    opacity: var(--opacity-disabled);
+    cursor: not-allowed;
+  }
+}
+
+/*
+ * Settle motion (DESIGN.md › Component sources, Motion limits). Transform and
+ * opacity only, on React Aria's `data-entering` / `data-exiting`, as CSS
+ * transitions so an open reversed halfway turns around where it is. Under
+ * reduced motion tokens.css sets the durations to 0ms; these keep a plain
+ * opacity crossfade instead, 150ms (200ms for sheets), with no transform.
+ * `[data-motion="reduce"]` is the proof page's switch for the same thing.
+ */
+
+/* Menu, popover, tooltip, select and combobox lists: scale(0.95) + opacity
+   from the trigger, --duration-popover in, its exit token out. */
+@utility motion-pop {
+  transform-origin: var(--trigger-anchor-point, center top);
+  transition-property: transform, opacity;
+  transition-duration: var(--duration-popover);
+  transition-timing-function: var(--ease-out);
+  &:is([data-entering], [data-exiting]) {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+  &[data-exiting] {
+    transition-duration: var(--duration-popover-exit);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    &,
+    &[data-exiting] {
+      transition-property: opacity;
+      transition-duration: 150ms;
+    }
+    &:is([data-entering], [data-exiting]) {
+      transform: none;
+    }
+  }
+  &:where([data-motion="reduce"] *):is(*, [data-exiting]) {
+    transition-property: opacity;
+    transition-duration: 150ms;
+  }
+  &:where([data-motion="reduce"] *):is([data-entering], [data-exiting]) {
+    transform: none;
+  }
+}
+
+/* A dialog: scale(0.95) + opacity in place, no travel, --duration-morph. */
+@utility motion-morph {
+  transition-property: transform, opacity;
+  transition-duration: var(--duration-morph);
+  transition-timing-function: var(--ease-out);
+  &:is([data-entering], [data-exiting]) {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+  &[data-exiting] {
+    transition-duration: var(--duration-morph-exit);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    &,
+    &[data-exiting] {
+      transition-property: opacity;
+      transition-duration: 150ms;
+    }
+    &:is([data-entering], [data-exiting]) {
+      transform: none;
+    }
+  }
+  &:where([data-motion="reduce"] *):is(*, [data-exiting]) {
+    transition-property: opacity;
+    transition-duration: 150ms;
+  }
+  &:where([data-motion="reduce"] *):is([data-entering], [data-exiting]) {
+    transform: none;
+  }
+}
+
+/* A side sheet from the inline end (flipped in right-to-left), or a bottom
+   sheet with `motion-sheet-up`: the drawer tokens and curve. */
+@utility motion-sheet {
+  --ui-sheet-from: translateX(100%);
+  transition-property: transform, opacity;
+  transition-duration: var(--duration-drawer);
+  transition-timing-function: var(--ease-drawer);
+  &:where([dir="rtl"] *) {
+    --ui-sheet-from: translateX(-100%);
+  }
+  &:is([data-entering], [data-exiting]) {
+    transform: var(--ui-sheet-from);
+  }
+  &[data-exiting] {
+    transition-duration: var(--duration-drawer-exit);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    &,
+    &[data-exiting] {
+      transition-property: opacity;
+      transition-duration: 200ms;
+    }
+    &:is([data-entering], [data-exiting]) {
+      opacity: 0;
+      transform: none;
+    }
+  }
+  &:where([data-motion="reduce"] *):is(*, [data-exiting]) {
+    transition-property: opacity;
+    transition-duration: 200ms;
+  }
+  &:where([data-motion="reduce"] *):is([data-entering], [data-exiting]) {
+    opacity: 0;
+    transform: none;
+  }
+}
+@utility motion-sheet-up {
+  --ui-sheet-from: translateY(100%);
+  &:where([dir="rtl"] *) {
+    --ui-sheet-from: translateY(100%);
+  }
+}
+
+/* The scrim behind a dialog or sheet: opacity only, on the fade token,
+   which reduced motion keeps. */
+@utility motion-scrim {
+  transition-property: opacity;
+  transition-duration: var(--duration-fade);
+  transition-timing-function: var(--ease-out);
+  &:is([data-entering], [data-exiting]) {
+    opacity: 0;
+  }
+}
+
+/* A toast: up 8px + opacity on --duration-morph, --ease-out, no bounce
+   (Hum's shell toast rises 8px today). */
+@utility motion-toast {
+  transition-property: transform, opacity;
+  transition-duration: var(--duration-morph);
+  transition-timing-function: var(--ease-out);
+  &:is([data-entering], [data-exiting]) {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  &[data-exiting] {
+    transition-duration: var(--duration-morph-exit);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    &,
+    &[data-exiting] {
+      transition-property: opacity;
+      transition-duration: 150ms;
+    }
+    &:is([data-entering], [data-exiting]) {
+      transform: none;
+    }
+  }
+  &:where([data-motion="reduce"] *):is(*, [data-exiting]) {
+    transition-property: opacity;
+    transition-duration: 150ms;
+  }
+  &:where([data-motion="reduce"] *):is([data-entering], [data-exiting]) {
+    transform: none;
+  }
+}
+
+/* A tab or segment thumb sliding to its new place: --duration-morph,
+   --ease-in-out, transform only (`translate` is the transform React Aria's
+   SelectionIndicator and Tailwind's translate-* set). Reduced motion moves
+   it at once. */
+@utility motion-thumb {
+  transition-property: transform, translate;
+  transition-duration: var(--duration-morph);
+  transition-timing-function: var(--ease-in-out);
+  &:where([data-motion="reduce"] *) {
+    transition-duration: 0ms;
   }
 }

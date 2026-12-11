@@ -3,9 +3,11 @@
 import { extendTailwindMerge } from "tailwind-merge";
 
 /**
- * Hum's type steps from `theme.css` (`text-body`, `text-pill`, …). Listed so
- * tailwind-merge, which cannot see the theme, keeps them beside a text colour
- * instead of dropping one as a conflict.
+ * Hum's theme names from `theme.css` that tailwind-merge cannot see:
+ * type steps (`text-body`), radii and shadows that are not t-shirt sizes
+ * (`rounded-sheet`, `shadow-modal`) and the drawer curve. Listed so a later
+ * class of the same kind replaces an earlier one, and a type step beside a
+ * text colour is not dropped as a conflict.
  */
 const TEXT_STEPS = [
   "body",
@@ -19,8 +21,11 @@ const TEXT_STEPS = [
 /** Merges class names; the last of two conflicting utilities wins. */
 export const cx = extendTailwindMerge({
   extend: {
-    classGroups: {
-      "font-size": [{ text: [...TEXT_STEPS] }],
+    theme: {
+      text: [...TEXT_STEPS],
+      radius: ["tag", "status", "action", "sheet"],
+      shadow: ["sheet", "float", "modal"],
+      ease: ["drawer"],
     },
   },
 });
