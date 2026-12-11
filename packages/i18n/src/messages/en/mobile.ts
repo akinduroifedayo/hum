@@ -2698,21 +2698,10 @@ export const mobile = {
   "mobile.work-orders.TodayScreen.TodayScreen.4":
     "Couldn’t refresh. Showing what this phone saved.",
   "mobile.work-orders.TodayScreen.TodayScreen.label": "Try again",
-  "mobile.work-orders.TodayScreen.TodayScreen.title": "In progress",
-  "mobile.work-orders.TodayScreen.TodayScreen.title.2": "Next",
-  "mobile.work-orders.TodayScreen.TodayScreen.title.3": "Priority {priority}",
-  "mobile.work-orders.TodayScreen.TodayScreen.title.4": "On hold · {length}",
-  "mobile.work-orders.TodayScreen.TodayScreen.title.5":
-    "Up next · {length} · by priority",
   "mobile.work-orders.TodayScreen.TodayScreen.title.6": "Done today · {length}",
   "mobile.work-orders.TodayScreen.TodayScreen.accessibilityLabel":
     "Loading today’s work",
   "mobile.work-orders.TodayScreen.TodayScreen.5": "Nothing on your list today",
-  "mobile.work-orders.TodayScreen.TodayScreen.6":
-    "Work assigned to you, or to {name} on {name2} ({shiftHoursLabel}), shows here.",
-  "mobile.work-orders.TodayScreen.TodayScreen.7":
-    "Work assigned to you shows here.",
-  "mobile.work-orders.TodayScreen.TodayScreen.label.2": "All work orders",
   "mobile.work-orders.TodayScreen.TodayScreen.later": "Later today",
   "mobile.work-orders.TodayScreen.TodayScreen.nothingNeedsYou":
     "Nothing needs you right now",

@@ -1803,7 +1803,6 @@ function Frame({
                           ...(action ? { action } : {}),
                         })
                       }
-                      onAll={() => selectTab("work")}
                       onRetrySync={refreshToday}
                       refreshCount={todayRefreshCount}
                     />
