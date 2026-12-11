@@ -2,7 +2,7 @@
 name: Hum Signature System v4 (Quiet Flow + Hum accents)
 description: Hardware-grade precision workbench for industrial CMMS work across web, iOS and Android. Obsidian chrome, Alabaster trays and white Ceramic sheets with hairline rows; status in its own colours; Hum only in the tag chip, Barlow page titles, equipment icons, one Marigold or Porcelain action and violet on the mark and selected nav.
 colors:
-  obsidian-chrome: "#14161C"
+  rail-chrome: "#F6F5FB"
   alabaster-tray: "#ECEEF2"
   ceramic-sheet: "#FFFFFF"
   elevated: "#F9FAFC"
@@ -15,7 +15,7 @@ colors:
   control-line: "#7C8089"
   hairline-light: "rgba(20, 22, 28, 0.08)"
   strong-line-light: "rgba(20, 22, 28, 0.16)"
-  sidebar-label: "#C1C4CB"
+  sidebar-label: "#4C5059"
   dark-ground: "#090B0F"
   dark-sheet: "#14161C"
   dark-elevated: "#1B1E24"
@@ -176,7 +176,7 @@ components:
     padding: "0 12px"
     height: "34px"
   sidebar:
-    backgroundColor: "{colors.obsidian-chrome}"
+    backgroundColor: "{colors.rail-chrome}"
     textColor: "{colors.sidebar-label}"
     width: "76px"
   sidebar-item-selected:
@@ -317,7 +317,7 @@ Evidence (OpenBot shared folder, not in the repo): `hum/design/pass2-exploration
 - **Footer** (the `30px` status bar's place and job): `#F6F5FB` with the same hairline on top. It carries sync, site, people on shift and who is signed in. One link only: the crimson `N need review` pill, kept from the status bar, which opens Conflict Inbox (*Conflict Inbox (#57)*). No other actions in the footer; `⌘K Command menu` stays as a keycap hint.
 - **Dark:** rail and footer graphite-925 with a violet-300 `10%` hairline; the selected item `#4A30AE`; focus `#60A5FA`.
 - **Table pages:** table left, lifted preview panel right. The preview holds the page's one Marigold only when the selected record has a real next step; a `Closed` or `Cancelled` record (or one the person can't act on) shows no Marigold.
-- **Tokens:** `--bg-dock`, `--nav-fg` and `--focus-ring-on-dock` change value, and the wash and lift values become tokens, in #858. The token tables and generated blocks above stay as shipped until that PR, because `packages/tokens` tests them.
+- **Tokens (#858):** `--bg-dock` (`#F6F5FB`, dark graphite-925), `--nav-fg` (`--text-secondary`) and `--focus-ring-on-dock` (`--focus-ring`: ink in light, `#60A5FA` in dark) changed value. `--nav-hairline`, `--nav-hover-bg` and `--nav-press-bg` hold the rail's hairline and fills (dark hover and press keep white `8%` and `12%`). The wash is `--wash-page` and the lift is `--lift-bg` plus `--lift-shadow`; phones read the same values through `nativeWash` and `nativeLift` in `packages/tokens/src/theme.ts`.
 
 ### iOS
 
@@ -406,7 +406,7 @@ Machined neutrals occupy >90% of every viewport so functional signals (`Cobalt`,
 
 ### Approved work-order reference colours
 
-On light web work surfaces, use a `2px` ink `#17161B` focus ring (`--focus-ring`) with a `2px` Porcelain `#F4F2ED` gap (`--focus-ring-gap`). Use a `2px` `#60A5FA` ring on dark surfaces (`--focus-ring` in dark) and on the dark web sidebar in both themes (`--focus-ring-on-dock`). The hold panel (`--hold-panel-bg`) uses `#F4F2ED` Porcelain on the white light canvas and `#1B1E24` graphite on the dark work-order canvas.
+On light web work surfaces, use a `2px` ink `#17161B` focus ring (`--focus-ring`) with a `2px` Porcelain `#F4F2ED` gap (`--focus-ring-gap`). Use a `2px` `#60A5FA` ring on dark surfaces (`--focus-ring` in dark). The web rail and footer take the same ring as the work surface (`--focus-ring-on-dock`, Pass 2). The hold panel (`--hold-panel-bg`) uses `#F4F2ED` Porcelain on the white light canvas and `#1B1E24` graphite on the dark work-order canvas.
 
 The YAML front matter, the verified contrast matrix and the CSS and Expo definitions below are the generated tokens in `packages/tokens` (token phase of [#296](https://github.com/akinduroifedayo/hum/issues/296)); `packages/tokens/test` fails on any drift.
 
@@ -419,7 +419,8 @@ Each ratio is followed by its APCA Lc (APCA 0.0.98G-4g, text over ground; negati
 | Semantic CSS Var | Expo `theme` Key | Light Value (Contrast) | Dark Value (Contrast) | Role |
 |---|---|---|---|---|
 | `--bg-ground` | `canvas` | `#F3F4F8` (`16.45:1` · Lc +98.3 w/ ink) | `#090B0F` (`17.92:1` · Lc −100.5 w/ ink) | Phone grouped canvas and the web page behind the shell |
-| `--bg-dock` | `dock` | `#14161C` (`18.08:1` · Lc −107.0 w/ white) | `#090B0F` (`19.69:1` · Lc −107.7 w/ white) | Obsidian chrome: the `76px` sidebar, the `30px` status bar, toasts, tooltips |
+| `--bg-dock` | `dock` | `#F6F5FB` (`16.68:1` · Lc +99.2 w/ ink) | `#0F1117` (`17.17:1` · Lc −100.2 w/ ink) | The web rail and footer (*Pass 2 look › Web rail and footer*); dark-scoped toasts and tooltips paint its dark value |
+| `--bg-inverse` | `inverseBg` | `#14161C` (`18.08:1` · Lc −107.0 w/ white) | `#090B0F` (`19.69:1` · Lc −107.7 w/ white) | The obsidian fill the dock held before Pass 2, off the rail: the current site's code tile, the label selection bar, the nameplate reading scrim, phone inverse fills (#858) |
 | `--bg-tray` | `surfaceSubtle` | `#ECEEF2` (`15.57:1` · Lc +94.6 w/ ink) | `#0F1117` (`17.17:1` · Lc −100.2 w/ ink) | Alabaster queue tray, inputs' recess, chips, segmented tracks |
 | `--bg-sheet` | `surface` | `#FFFFFF` (`18.08:1` · Lc +104.8 w/ ink) | `#14161C` (`16.45:1` · Lc −99.8 w/ ink) | Ceramic work sheet and phone inset groups: every record, list and form |
 | `--bg-skeleton` | `skeleton` | `#DDDFE5` (`1.21:1` · Lc +9.9 on ground; `1.33:1` · Lc +16.4 on sheet; `1.28:1` · Lc +13.4 on elevated) | `#2B2E35` (`1.45:1` · Lc 0 on ground; `1.33:1` · Lc 0 on sheet; `1.23:1` · Lc 0 on elevated) | Skeleton bars and placeholder tiles on first online load. Decorative; the label speaks the state. Every host ground must pass ≥ 1.10:1 in both themes. |
@@ -433,9 +434,9 @@ Each ratio is followed by its APCA Lc (APCA 0.0.98G-4g, text over ground; negati
 | `--border-strong` | `hairlineStrong` | `rgba(20,22,28,0.16)` | `rgba(255,255,255,0.16)` | Secondary button and chip outlines, the tag chip inset, neutral pills |
 | `--border-control` | `controlLine` | `#7C8089` (`3.96:1` · Lc +67.0 on sheet; `3.41:1` · Lc +56.8 on tray; `3.79:1` · Lc +63.9 on elevated) | `#7C8089` (`4.57:1` · Lc −33.8 on sheet; `4.77:1` · Lc −34.2 on tray; `4.22:1` · Lc −32.9 on elevated) | Input, checkbox, detent and tile boundaries (WCAG 1.4.11) |
 | `--focus-ring` / `--focus-ring-gap` | `focusRing` | Ink `#17161B` (`17.99:1` · Lc +104.7 on sheet; `16.08:1` · Lc +97.0 on its Porcelain gap) | `#60A5FA` (`7.11:1` · Lc −51.4 on sheet); gap `var(--bg-sheet)` | Keyboard focus on work surfaces. Never a status |
-| `--focus-ring-on-dock` | — | `#60A5FA` (`7.11:1` · Lc −51.4 on dock) | `#60A5FA` (`7.75:1` · Lc −52.2 on dock) | Focus on the dark sidebar and status bar, both themes |
+| `--focus-ring-on-dock` | — | `var(--focus-ring)`: ink `#17161B` (`16.60:1` · Lc +99.2 on dock) | `#60A5FA` (`7.42:1` · Lc −51.9 on dock) | Focus on the rail and footer: the light work-surface ring, `#60A5FA` in dark |
 | `--brand-violet` | `brandViolet` | `#3D2594` | `#4A30AE` | The Hum mark tile and the selected sidebar item; with Pass 2, also the named exceptions in *Pass 2 look* (wash, `+` / FAB, breadcrumb and back links, tab underline, selected row, lift ring and edge, rail and bottom-nav hairlines, rail hover and press). Nothing else |
-| `--nav-fg` | — | `#C1C4CB` (`10.36:1` · Lc −70.0 on dock) | `#C1C4CB` (`11.28:1` · Lc −70.7 on dock) | Unselected sidebar icon and label |
+| `--nav-fg` | — | `var(--text-secondary)` `#4C5059` (`7.45:1` · Lc +82.4 on dock) | `#D2D4DA` (`12.73:1` · Lc −80.0 on dock) | Unselected rail icon and label |
 | `--nav-current-bg` / `-fg` | — | `var(--brand-violet)` / white (`11.11:1` · Lc −98.8) | `var(--brand-violet)` / white (`9.03:1` · Lc −94.5) | Selected sidebar item; also white `600` and `aria-current`, never colour alone |
 | `--tab-current-bg` / `-fg` | `tabCurrentBg` / `tabCurrentFg` | Violet `12%` / `#3D2594` (`8.17:1` · Lc +74.8 over the canvas) | Lilac `12%` / `#C9B8FF` (`9.05:1` · Lc −67.5 over the canvas) | Selected phone tab |
 | `--signal-focus` | `focus` / `focusBg` | `#1F4FCC` (`6.89:1` · Lc +83.0 on sheet; `6.24:1` · Lc +76.2 on `#EEF4FF`) | `#A2C1FE` (`9.99:1` · Lc −68.0 on sheet; `8.60:1` · Lc −66.1 on `#152341`) | Functional cobalt only (`Uploading`, `Early`, the Android dialog accent). Never the focus ring, never a routine work order status |
@@ -454,8 +455,9 @@ Dark status tints are opaque (`#0D2B1C`, `#36210D`, `#391A17`, `#152341`) so a p
 :root {
   /* Brand (BRAND.md, locked): the one primary action and its ink label */
   --hum-violet-950: #1A1033; --hum-marigold-300: #F5BD54; --hum-porcelain-50: #F7F3EC;
-  /* Hum violet: the mark tile and selected navigation only */
-  --hum-violet-700: #3D2594; --hum-violet-600: #4A30AE; --hum-violet-300: #C9B8FF; --hum-white: #FFFFFF;
+  /* Hum violet: the mark tile, selected navigation and the web rail */
+  --hum-violet-700: #3D2594; --hum-violet-600: #4A30AE; --hum-violet-300: #C9B8FF; --hum-violet-25: #F6F5FB;
+  --hum-white: #FFFFFF;
   /* Graphite neutrals (OKLCH hue 268) */
   --hum-graphite-0: #FFFFFF; --hum-graphite-25: #F9FAFC; --hum-graphite-50: #F3F4F8; --hum-graphite-100: #ECEEF2;
   --hum-graphite-200: #DDDFE5; --hum-graphite-250: #D2D4DA; --hum-graphite-300: #C1C4CB; --hum-graphite-350: #B4B7BF;
@@ -477,14 +479,14 @@ Dark status tints are opaque (`#0D2B1C`, `#36210D`, `#391A17`, `#152341`) so a p
   --hum-crimson-950: #3A1518; --hum-crimson-900: #4A1A1D; --hum-crimson-200: #FBD5D0; --hum-crimson-100: #FDECEA;
 
   /* Semantic (Light Daylight) */
-  --bg-ground: var(--hum-graphite-50); --bg-dock: var(--hum-graphite-900); --bg-tray: var(--hum-graphite-100);
+  --bg-ground: var(--hum-graphite-50); --bg-dock: var(--hum-violet-25); --bg-tray: var(--hum-graphite-100);
   --bg-sheet: var(--hum-graphite-0); --bg-elevated: var(--hum-graphite-25); --bg-skeleton: var(--hum-graphite-200);
+  --bg-inverse: var(--hum-graphite-900);
   --text-primary: var(--hum-graphite-900); --text-secondary: var(--hum-graphite-700);
   --text-muted: var(--hum-graphite-600); --text-on-fill: var(--hum-white);
   --border-hairline: rgba(20, 22, 28, 0.08); --border-strong: rgba(20, 22, 28, 0.16);
   --border-control: var(--hum-graphite-500);
-  --focus-ring: var(--hum-ink-900); --focus-ring-gap: var(--hum-porcelain-100);
-  --focus-ring-on-dock: var(--hum-cobalt-400);
+  --focus-ring: var(--hum-ink-900); --focus-ring-gap: var(--hum-porcelain-100); --focus-ring-on-dock: var(--focus-ring);
   --brand-violet: var(--hum-violet-700);
   --signal-focus: var(--hum-focus-text); --signal-focus-bg: var(--hum-focus-tint);
   --signal-clear: var(--hum-clear-fill); --signal-clear-text: var(--hum-clear-text);
@@ -497,16 +499,24 @@ Dark status tints are opaque (`#0D2B1C`, `#36210D`, `#391A17`, `#152341`) so a p
   /* Component */
   --btn-primary-bg: var(--hum-marigold-300); --btn-primary-fg: var(--hum-violet-950);
   --btn-primary-hover-overlay: rgba(26, 16, 51, 0.06);
-  --nav-fg: var(--hum-graphite-300); --nav-current-bg: var(--brand-violet); --nav-current-fg: var(--text-on-fill);
+  --nav-fg: var(--text-secondary); --nav-current-bg: var(--brand-violet); --nav-current-fg: var(--text-on-fill);
+  --nav-hairline: rgba(61, 37, 148, 0.1); --nav-hover-bg: rgba(61, 37, 148, 0.06);
+  --nav-press-bg: rgba(61, 37, 148, 0.1);
   --tab-current-bg: rgba(61, 37, 148, 0.12); --tab-current-fg: var(--hum-violet-700);
   --hold-panel-bg: var(--hum-porcelain-100);
   --interlock-blocked-bg: var(--signal-amber-bg); --interlock-blocked-border: rgba(152, 87, 4, 0.35);
   --capacity-over-a: var(--hum-crimson-200); --capacity-over-b: var(--hum-crimson-100);
+
+  /* Wash and lift (Pass 2 look) */
+  --wash-page: linear-gradient(180deg, rgba(61, 37, 148, 0.09) 0px, rgba(61, 37, 148, 0.054) 150px, rgba(61, 37, 148, 0) 320px);
+  --lift-bg: var(--bg-sheet);
+  --lift-shadow: 0 0 0 1px rgba(61, 37, 148, 0.08), 0 1px 2px rgba(20, 22, 28, 0.05), 0 10px 28px rgba(61, 37, 148, 0.08);
 }
 
 [data-theme="dark"] {
-  --bg-ground: var(--hum-graphite-950); --bg-dock: var(--hum-graphite-950); --bg-tray: var(--hum-graphite-925);
+  --bg-ground: var(--hum-graphite-950); --bg-dock: var(--hum-graphite-925); --bg-tray: var(--hum-graphite-925);
   --bg-sheet: var(--hum-graphite-900); --bg-elevated: var(--hum-graphite-850); --bg-skeleton: var(--hum-graphite-800);
+  --bg-inverse: var(--hum-graphite-950);
   --text-primary: var(--hum-graphite-50); --text-secondary: var(--hum-graphite-250);
   --text-muted: var(--hum-graphite-350);
   --border-hairline: rgba(255, 255, 255, 0.08); --border-strong: rgba(255, 255, 255, 0.16);
@@ -520,10 +530,15 @@ Dark status tints are opaque (`#0D2B1C`, `#36210D`, `#391A17`, `#152341`) so a p
   --signal-redline: var(--hum-redline-text-dark); --signal-redline-text: var(--hum-redline-text-dark);
   --signal-redline-bg: var(--hum-redline-tint-dark);
   --btn-primary-bg: var(--hum-porcelain-50); --btn-primary-hover-overlay: rgba(255, 255, 255, 0.08);
+  --nav-hairline: rgba(201, 184, 255, 0.1); --nav-hover-bg: rgba(255, 255, 255, 0.08);
+  --nav-press-bg: rgba(255, 255, 255, 0.12);
   --tab-current-bg: rgba(201, 184, 255, 0.12); --tab-current-fg: var(--hum-violet-300);
   --hold-panel-bg: var(--hum-graphite-850);
   --interlock-blocked-border: rgba(254, 182, 116, 0.42);
   --capacity-over-a: var(--hum-crimson-900); --capacity-over-b: var(--hum-crimson-950);
+  --wash-page: linear-gradient(180deg, rgba(74, 48, 174, 0.22) 0px, rgba(74, 48, 174, 0.12) 150px, rgba(74, 48, 174, 0) 340px);
+  --lift-bg: var(--bg-elevated);
+  --lift-shadow: inset 0 1px 0 #C9B8FF, 0 0 0 1px rgba(255, 255, 255, 0.1);
 }
 ```
 
@@ -531,7 +546,7 @@ Dark status tints are opaque (`#0D2B1C`, `#36210D`, `#391A17`, `#152341`) so a p
 // theme.ts — Expo / React Native 1:1 token map
 export const humTheme = {
   light: {
-    canvas: '#F3F4F8', surface: '#FFFFFF', surfaceSubtle: '#ECEEF2', surfaceElevated: '#F9FAFC', dock: '#14161C',
+    canvas: '#F3F4F8', surface: '#FFFFFF', surfaceSubtle: '#ECEEF2', surfaceElevated: '#F9FAFC', dock: '#F6F5FB',
     textPrimary: '#14161C', textSecondary: '#4C5059', textMuted: '#656972', hairline: 'rgba(20, 22, 28, 0.08)',
     ctaPrimaryBg: '#F5BD54', ctaPrimaryFg: '#1A1033', focus: '#1F4FCC', focusBg: '#EEF4FF',
     clear: '#067D51', clearText: '#03734A', clearBg: '#E6F9EE',
@@ -539,7 +554,7 @@ export const humTheme = {
     redline: '#D73431', redlineText: '#B32322', redlineBg: '#FFEDEB',
   },
   dark: {
-    canvas: '#090B0F', surface: '#14161C', surfaceSubtle: '#0F1117', surfaceElevated: '#1B1E24', dock: '#090B0F',
+    canvas: '#090B0F', surface: '#14161C', surfaceSubtle: '#0F1117', surfaceElevated: '#1B1E24', dock: '#0F1117',
     textPrimary: '#F3F4F8', textSecondary: '#D2D4DA', textMuted: '#B4B7BF', hairline: 'rgba(255, 255, 255, 0.08)',
     ctaPrimaryBg: '#F7F3EC', ctaPrimaryFg: '#1A1033', focus: '#A2C1FE', focusBg: '#152341',
     clear: '#5ED99E', clearText: '#5ED99E', clearBg: '#0D2B1C',
@@ -549,7 +564,7 @@ export const humTheme = {
 } as const;
 ```
 
-New theme keys after the 22 listed (map them in `themeKeyToCssToken`): `textOnFill` → `text-on-fill`, `controlLine` → `border-control`, `hairlineStrong` → `border-strong`, `focusRing` → `focus-ring`, `brandViolet` → `brand-violet`, `tabCurrentBg` / `tabCurrentFg`, `holdPanelBg` → `hold-panel-bg`, `interlockBlockedBorder` and `skeleton` → `bg-skeleton`. The phone has no sidebar, so `--nav-*` and `--focus-ring-on-dock` stay web-only.
+New theme keys after the 22 listed (map them in `themeKeyToCssToken`): `textOnFill` → `text-on-fill`, `controlLine` → `border-control`, `hairlineStrong` → `border-strong`, `focusRing` → `focus-ring`, `brandViolet` → `brand-violet`, `tabCurrentBg` / `tabCurrentFg`, `holdPanelBg` → `hold-panel-bg`, `interlockBlockedBorder`, `skeleton` → `bg-skeleton` and `inverseBg` → `bg-inverse`. The phone has no sidebar, so `--nav-*` and `--focus-ring-on-dock` stay web-only.
 
 **The Functional Signal Rule.** Cobalt, emerald, amber and crimson mean state and nothing else. Violet, Marigold and Porcelain never mean state, and the ink focus ring is not cobalt: `--focus-ring` marks keyboard focus, `--signal-focus` marks a functional state, and neither stands in for the other.
 **The Violet Rule.** `--brand-violet` fills the Hum mark tile and the selected sidebar item; `--tab-current-*` marks the selected phone tab. Pass 2 adds the named exceptions in *Pass 2 look* (wash, `+` / FAB, breadcrumb and back links, tab underline, selected row, lift ring and edge, rail and bottom-nav hairlines, rail hover and press). No violet plates, headers, IDs, lanes, chips, other links or illustrations.

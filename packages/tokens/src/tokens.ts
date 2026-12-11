@@ -11,6 +11,8 @@ export const primitives = {
   "violet-700": "#3D2594",
   "violet-600": "#4A30AE",
   "violet-300": "#C9B8FF",
+  // The light web rail and footer (DESIGN.md "Web rail and footer")
+  "violet-25": "#F6F5FB",
   white: "#FFFFFF",
   // Graphite: one cool neutral ramp, OKLCH hue 268 (DESIGN.md "Pass 2 token set")
   "graphite-0": "#FFFFFF",
@@ -80,11 +82,12 @@ const t = (token: string) => ({ token }) as const;
 const light = {
   // Semantic
   "bg-ground": p("graphite-50"),
-  "bg-dock": p("graphite-900"),
+  "bg-dock": p("violet-25"),
   "bg-tray": p("graphite-100"),
   "bg-sheet": p("graphite-0"),
   "bg-elevated": p("graphite-25"),
   "bg-skeleton": p("graphite-200"),
+  "bg-inverse": p("graphite-900"),
   "text-primary": p("graphite-900"),
   "text-secondary": p("graphite-700"),
   "text-muted": p("graphite-600"),
@@ -94,7 +97,7 @@ const light = {
   "border-control": p("graphite-500"),
   "focus-ring": p("ink-900"),
   "focus-ring-gap": p("porcelain-100"),
-  "focus-ring-on-dock": p("cobalt-400"),
+  "focus-ring-on-dock": t("focus-ring"),
   "brand-violet": p("violet-700"),
   "signal-focus": p("focus-text"),
   "signal-focus-bg": p("focus-tint"),
@@ -111,9 +114,12 @@ const light = {
   "btn-primary-bg": p("marigold-300"),
   "btn-primary-fg": p("violet-950"),
   "btn-primary-hover-overlay": "rgba(26, 16, 51, 0.06)",
-  "nav-fg": p("graphite-300"),
+  "nav-fg": t("text-secondary"),
   "nav-current-bg": t("brand-violet"),
   "nav-current-fg": t("text-on-fill"),
+  "nav-hairline": "rgba(61, 37, 148, 0.1)",
+  "nav-hover-bg": "rgba(61, 37, 148, 0.06)",
+  "nav-press-bg": "rgba(61, 37, 148, 0.1)",
   "tab-current-bg": "rgba(61, 37, 148, 0.12)",
   "tab-current-fg": p("violet-700"),
   "hold-panel-bg": p("porcelain-100"),
@@ -127,11 +133,12 @@ export type ColorTokenName = keyof typeof light;
 
 const darkOverrides = {
   "bg-ground": p("graphite-950"),
-  "bg-dock": p("graphite-950"),
+  "bg-dock": p("graphite-925"),
   "bg-tray": p("graphite-925"),
   "bg-sheet": p("graphite-900"),
   "bg-elevated": p("graphite-850"),
   "bg-skeleton": p("graphite-800"),
+  "bg-inverse": p("graphite-950"),
   "text-primary": p("graphite-50"),
   "text-secondary": p("graphite-250"),
   "text-muted": p("graphite-350"),
@@ -153,6 +160,9 @@ const darkOverrides = {
   "signal-redline-bg": p("redline-tint-dark"),
   "btn-primary-bg": p("porcelain-50"),
   "btn-primary-hover-overlay": "rgba(255, 255, 255, 0.08)",
+  "nav-hairline": "rgba(201, 184, 255, 0.1)",
+  "nav-hover-bg": "rgba(255, 255, 255, 0.08)",
+  "nav-press-bg": "rgba(255, 255, 255, 0.12)",
   "tab-current-bg": "rgba(201, 184, 255, 0.12)",
   "tab-current-fg": p("violet-300"),
   "hold-panel-bg": p("graphite-850"),
@@ -571,6 +581,110 @@ export const shadows = {
   },
   scrim: "rgba(20, 22, 28, 0.36)",
 } as const;
+
+/** One wash stop: the tint's opacity at a distance from the page top (px, pt or dp). */
+export interface WashStop {
+  readonly at: number;
+  readonly alpha: number;
+}
+
+/** The violet page wash on main tabs (DESIGN.md "Pass 2 look › Wash"). */
+export interface Wash {
+  readonly color: PrimitiveName;
+  readonly stops: readonly WashStop[];
+}
+
+/** The one lifted card on a screen (DESIGN.md "Pass 2 look › Lift"). */
+export interface Lift {
+  readonly surface: ColorTokenName;
+  /** The `1px` ring round the card. */
+  readonly ring: string;
+  /** The `1px` top edge, or null for none. */
+  readonly edge: PrimitiveName | null;
+  /** The shadow outside the ring, by platform; null for none. */
+  readonly shadow: Readonly<Record<"web" | "ios" | "android", string | null>>;
+}
+
+/**
+ * Wash and lift per scheme: the one source for the web CSS
+ * (`--wash-page`, `--lift-bg`, `--lift-shadow`) and the phone theme.
+ */
+export const depth: Readonly<
+  Record<Scheme, { readonly wash: Wash; readonly lift: Lift }>
+> = {
+  light: {
+    wash: {
+      color: "violet-700",
+      stops: [
+        { at: 0, alpha: 0.09 },
+        { at: 150, alpha: 0.054 },
+        { at: 320, alpha: 0 },
+      ],
+    },
+    lift: {
+      surface: "bg-sheet",
+      ring: "rgba(61, 37, 148, 0.08)",
+      edge: null,
+      shadow: {
+        web: "0 1px 2px rgba(20, 22, 28, 0.05), 0 10px 28px rgba(61, 37, 148, 0.08)",
+        ios: "0 1px 2px rgba(20, 22, 28, 0.05), 0 10px 28px rgba(61, 37, 148, 0.08)",
+        // Material level 2, violet-tinted, never animated.
+        android:
+          "0 1px 2px rgba(20, 22, 28, 0.1), 0 2px 6px 2px rgba(61, 37, 148, 0.07)",
+      },
+    },
+  },
+  dark: {
+    wash: {
+      color: "violet-600",
+      stops: [
+        { at: 0, alpha: 0.22 },
+        { at: 150, alpha: 0.12 },
+        { at: 340, alpha: 0 },
+      ],
+    },
+    lift: {
+      surface: "bg-elevated",
+      ring: "rgba(255, 255, 255, 0.1)",
+      edge: "violet-300",
+      shadow: { web: null, ios: null, android: null },
+    },
+  },
+};
+
+/** Android draws the lifted card at this radius (dp); web and iOS keep the card's own. */
+export const liftAndroidRadius = 16;
+
+/** A primitive at an opacity, as `rgba(r, g, b, a)`. */
+export function primitiveRgba(name: PrimitiveName, alpha: number): string {
+  const hex = primitives[name].slice(1);
+  const [r, g, b] = [0, 2, 4].map((i) =>
+    Number.parseInt(hex.slice(i, i + 2), 16),
+  );
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}
+
+/** The wash as a top-down CSS gradient, stops in px. */
+export function washGradient(scheme: Scheme): string {
+  const { color, stops } = depth[scheme].wash;
+  const list = stops.map((s) => `${primitiveRgba(color, s.alpha)} ${s.at}px`);
+  return `linear-gradient(180deg, ${list.join(", ")})`;
+}
+
+/** The lift's whole box shadow (top edge, ring, shadow) for one platform. */
+export function liftShadow(
+  scheme: Scheme,
+  platform: "web" | "ios" | "android",
+): string {
+  const { ring, edge, shadow } = depth[scheme].lift;
+  return [
+    edge ? `inset 0 1px 0 ${primitives[edge]}` : null,
+    `0 0 0 1px ${ring}`,
+    shadow[platform],
+  ]
+    .filter((part): part is string => part !== null)
+    .join(", ");
+}
 
 /** DESIGN.md tempo (from BRAND.md). Durations in ms. */
 const tempo = {

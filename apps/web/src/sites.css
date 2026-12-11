@@ -35,8 +35,8 @@
 .site-tile.is-strong,
 .switcher-row.is-current .site-tile,
 .choose-row.is-last .site-tile {
-  background: var(--bg-dock);
-  border-color: var(--bg-dock);
+  background: var(--bg-inverse);
+  border-color: var(--bg-inverse);
   color: var(--text-on-fill);
 }
 [data-theme="dark"]

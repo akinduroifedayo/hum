@@ -202,7 +202,7 @@ export function ScanScreen({
     );
 
   const ink = primitives.white;
-  const background = humTheme.dark.dock;
+  const background = humTheme.dark.inverseBg;
   const reticle =
     step.kind !== "result" || step.outcome.outcome === "unknown"
       ? ink
@@ -332,7 +332,7 @@ function ScannerBar({
         styles.top,
         {
           paddingTop: topInset + spacing.sm,
-          backgroundColor: humTheme.dark.dock,
+          backgroundColor: humTheme.dark.inverseBg,
         },
       ]}
     >

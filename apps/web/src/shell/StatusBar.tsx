@@ -1,8 +1,11 @@
-import type { RefObject } from "react";
+import type { ScheduleSetup } from "@hum/session";
+import { type RefObject, useEffect, useState } from "react";
+import type { ScheduleApi } from "../schedule-api.ts";
 import {
   copy,
   type Layout,
   laterVersionMessage,
+  peopleOnShift,
   type SyncState,
   syncPill,
 } from "../shell-model.ts";
@@ -12,6 +15,9 @@ export function StatusBar({
   sync,
   online,
   siteName,
+  siteId,
+  personName,
+  schedule,
   layout,
   narrow,
   commandRef,
@@ -24,6 +30,11 @@ export function StatusBar({
   sync: SyncState;
   online: boolean;
   siteName: string;
+  siteId: string;
+  /** Who is signed in, named in the footer. */
+  personName: string;
+  /** The site's crews and shifts, for the footer's people on shift. */
+  schedule?: ScheduleApi;
   layout: Layout;
   narrow: boolean;
   commandRef: RefObject<HTMLButtonElement | null>;
@@ -66,44 +77,71 @@ export function StatusBar({
       )}
     </span>
   );
-  const command = !showCommand ? null : (
-    <button
-      ref={commandRef}
-      type="button"
-      className="status-command"
-      aria-label={narrow ? copy.searchAndCommands : undefined}
-      title={narrow ? copy.searchAndCommands : copy.commandMenu}
-      onClick={() => notify(laterVersionMessage("commandMenu"))}
-    >
-      {narrow ? (
-        <Icon id="search" size={20} />
-      ) : (
-        <>
-          <span className="status-key" aria-hidden="true">
-            {copy.commandKey}
-          </span>
-          {copy.commandMenu}
-        </>
-      )}
-    </button>
-  );
-
   if (narrow) {
+    // The narrow head keeps its search button; the footer is wide and compact only.
     return (
       <div className="narrow-status">
-        {command}
+        {showCommand ? (
+          <button
+            ref={commandRef}
+            type="button"
+            className="status-command"
+            aria-label={copy.searchAndCommands}
+            title={copy.searchAndCommands}
+            onClick={() => notify(laterVersionMessage("commandMenu"))}
+          >
+            <Icon id="search" size={20} />
+          </button>
+        ) : null}
         {status}
       </div>
     );
   }
 
+  // One link only, the review pill; the rest is read-only (DESIGN.md "Pass 2
+  // look › Web rail and footer"). ⌘K opens the command menu from the shell.
   return (
-    <footer className="shell-status" data-theme="dark">
-      {command}
+    <footer className="shell-status">
+      {status}
       {layout === "wide" ? (
         <span className="status-site">{siteName}</span>
       ) : null}
-      {status}
+      {schedule ? <OnShift api={schedule} siteId={siteId} /> : null}
+      <span className="status-person">{copy.signedInAs(personName)}</span>
+      {showCommand ? (
+        <span className="status-hint">
+          <kbd className="status-key">{copy.commandKey}</kbd>
+          {copy.commandMenu}
+        </span>
+      ) : null}
     </footer>
+  );
+}
+
+const MINUTE = 60_000;
+
+/** People on shift now; re-read with the site, re-counted each minute. */
+function OnShift({ api, siteId }: { api: ScheduleApi; siteId: string }) {
+  const [setup, setSetup] = useState<ScheduleSetup | null>(null);
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    let live = true;
+    setSetup(null);
+    void api.setup(siteId).then((result) => {
+      if (live && result.ok) setSetup(result.value);
+    });
+    return () => {
+      live = false;
+    };
+  }, [api, siteId]);
+  useEffect(() => {
+    const tick = setInterval(() => setNow(new Date()), MINUTE);
+    return () => clearInterval(tick);
+  }, []);
+  if (!setup) return null;
+  return (
+    <span className="status-shift">
+      {copy.onShift(peopleOnShift(setup, now))}
+    </span>
   );
 }

@@ -116,6 +116,8 @@ export function GuestShell({
       sync={{ kind: "synced" }}
       online={online}
       siteName={site.name}
+      siteId={site.id}
+      personName={session.person.name}
       layout={layout}
       narrow={nav === "bar"}
       commandRef={commandRef}

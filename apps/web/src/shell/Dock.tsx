@@ -165,6 +165,7 @@ function DockButton({
       <span
         ref={tipRef}
         className={`dock-tip${tipOpen ? " is-open" : ""}`}
+        data-theme="dark"
         role="tooltip"
         id={tipId}
       >
@@ -311,7 +312,7 @@ export function GuestDock({
   if (nav === "bar")
     return (
       <>
-        <header className="shell-narrow-head" data-theme="dark">
+        <header className="shell-narrow-head">
           <div className="dock-brand" role="img" aria-label={copy.hum}>
             <HumMark height={20} />
           </div>
@@ -345,7 +346,6 @@ export function GuestDock({
   return (
     <nav
       className="shell-dock"
-      data-theme="dark"
       aria-label={copy.modulesNav}
       onKeyDown={moveBetween}
     >
@@ -564,7 +564,7 @@ export function Dock({
         manageLabel);
     return (
       <>
-        <header className="shell-narrow-head" data-theme="dark">
+        <header className="shell-narrow-head">
           <div className="dock-brand" role="img" aria-label={copy.hum}>
             <HumMark height={20} />
           </div>
@@ -685,7 +685,6 @@ export function Dock({
     <>
       <nav
         className="shell-dock"
-        data-theme="dark"
         aria-label={copy.modulesNav}
         onKeyDown={moveBetween}
       >

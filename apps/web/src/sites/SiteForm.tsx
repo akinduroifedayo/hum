@@ -188,7 +188,7 @@ export function SiteForm({
                   onChange={(e) => edit("code")(e.target.value.toUpperCase())}
                 />
                 {isNew && previewCode ? (
-                  <span className="site-code-preview" data-theme="dark">
+                  <span className="site-code-preview">
                     <span className="sr-only">
                       {sitesCopy.codePreview(previewCode)}
                     </span>

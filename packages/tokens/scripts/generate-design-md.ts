@@ -3,6 +3,7 @@
 // the blocks drift.
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { depthLines } from "../src/css.ts";
 import { humTheme } from "../src/theme.ts";
 import {
   type ColorTokenName,
@@ -24,7 +25,7 @@ const families: readonly [comment: string, test: RegExp][] = [
     /^(violet-950|marigold-300|porcelain-50)$/,
   ],
   [
-    "Hum violet: the mark tile and selected navigation only",
+    "Hum violet: the mark tile, selected navigation and the web rail",
     /^(violet-|white$)/,
   ],
   ["Graphite neutrals (OKLCH hue 268)", /^graphite-/],
@@ -108,6 +109,8 @@ function cssBlock(): string {
   lines.push(...tokenLines(light.filter(([n]) => !component.test(n))));
   lines.push("", "  /* Component */");
   lines.push(...tokenLines(light.filter(([n]) => component.test(n))));
+  lines.push("", "  /* Wash and lift (Pass 2 look) */");
+  lines.push(...depthLines("light").map((l) => `  ${l}`));
   lines.push("}", "", '[data-theme="dark"] {');
   lines.push(
     ...tokenLines(
@@ -117,6 +120,7 @@ function cssBlock(): string {
       ][],
     ),
   );
+  lines.push(...depthLines("dark").map((l) => `  ${l}`));
   lines.push("}");
   return lines.join("\n");
 }
@@ -149,7 +153,7 @@ function themeBlock(): string {
 const frontMatterColours: Readonly<
   Record<string, readonly [Scheme, ColorTokenName] | PrimitiveName>
 > = {
-  "obsidian-chrome": ["light", "bg-dock"],
+  "rail-chrome": ["light", "bg-dock"],
   "alabaster-tray": ["light", "bg-tray"],
   "ceramic-sheet": ["light", "bg-sheet"],
   elevated: ["light", "bg-elevated"],

@@ -138,7 +138,7 @@
   max-width: calc(100% - 24px);
   padding: var(--space-sm) var(--space-md);
   border-radius: var(--radius-sheet);
-  background: var(--bg-dock);
+  background: var(--bg-inverse);
   color: var(--hum-white);
   box-shadow: var(--shadow-float);
   transform: translateX(-50%);

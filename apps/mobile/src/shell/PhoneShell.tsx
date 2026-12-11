@@ -77,6 +77,7 @@ import {
 } from "../work-orders/WorkOrdersScreen";
 import { useBack } from "./back-handler.ts";
 import { header, syncError, toast } from "./copy.ts";
+import { flagFabFill } from "./fab.ts";
 import { useBottomInset, useTopInset } from "./frame";
 import { showFullLabel } from "./full-label";
 import { GuestAccount } from "./GuestAccount";
@@ -101,6 +102,7 @@ import { SiteSheet } from "./SiteSheet";
 import { shortName } from "./session.ts";
 import type { ManageOverlay } from "./sheet.ts";
 import { type SyncPill, shownSyncError, syncPill } from "./sync.ts";
+import { TabWash } from "./TabWash";
 import {
   defaultTab,
   guestTabs,
@@ -122,6 +124,7 @@ import {
   useShell,
   useShellStatus,
 } from "./ui";
+import { tabRootWashed } from "./wash.ts";
 
 const tabIcons: Record<TabId, IconName> = {
   today: "today",
@@ -480,7 +483,7 @@ function Fab({
   icon?: IconName;
 }) {
   const { colors, scheme, platform } = useShell();
-  const fill = inverse(colors, scheme);
+  const fill = icon === "flag" ? flagFabFill(colors) : inverse(colors, scheme);
   const dark = scheme === "dark";
   return (
     <Press
@@ -525,7 +528,7 @@ function ExtendedFab({
   onPress: () => void;
 }) {
   const { colors, scheme, motion } = useShell();
-  const fill = inverse(colors, scheme);
+  const fill = icon === "flag" ? flagFabFill(colors) : inverse(colors, scheme);
   const dark = scheme === "dark";
   const [textWidth, setTextWidth] = useState<number | null>(null);
   const open = useRef(new Animated.Value(extended ? 1 : 0)).current;
@@ -1408,6 +1411,9 @@ function Frame({
         accessibilityElementsHidden={rootHidden}
         importantForAccessibility={rootHidden ? "no-hide-descendants" : "auto"}
       >
+        {tabRootWashed({ tab, assetOpen: onAssetPage, inboxPushed }) ? (
+          <TabWash />
+        ) : null}
         {tab === "assets" ? (
           <AssetsTab
             assets={assets}

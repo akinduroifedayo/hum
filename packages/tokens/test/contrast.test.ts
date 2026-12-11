@@ -53,7 +53,8 @@ const both = (
 // Every ratio in the matrix, built from token names so a value change is caught.
 const pairs: Pair[] = [
   ...both("--bg-ground w/ ink", "text-primary", "bg-ground", "16.45", "17.92"),
-  ...both("--bg-dock w/ white", "white", "bg-dock", "18.08", "19.69"),
+  ...both("--bg-dock w/ ink", "text-primary", "bg-dock", "16.68", "17.17"),
+  ...both("--bg-inverse w/ white", "white", "bg-inverse", "18.08", "19.69"),
   ...both("--bg-tray w/ ink", "text-primary", "bg-tray", "15.57", "17.17"),
   ...both("--bg-sheet w/ ink", "text-primary", "bg-sheet", "18.08", "16.45"),
   ...both(
@@ -161,11 +162,11 @@ const pairs: Pair[] = [
     "--focus-ring-on-dock",
     "focus-ring-on-dock",
     "bg-dock",
-    "7.11",
-    "7.75",
+    "16.60",
+    "7.42",
     "AA-UI",
   ),
-  ...both("--nav-fg on dock", "nav-fg", "bg-dock", "10.36", "11.28"),
+  ...both("--nav-fg on dock", "nav-fg", "bg-dock", "7.45", "12.73"),
   ...both(
     "--nav-current fg on bg",
     "nav-current-fg",
@@ -299,7 +300,7 @@ describe("DESIGN.md contrast matrix", () => {
     const statedInDoc = [...matrix.matchAll(/`(\d+\.\d\d):1/g)].map(
       (m) => m[1],
     );
-    assert.equal(statedInDoc.length, 70);
+    assert.equal(statedInDoc.length, 72);
     assert.deepEqual(
       [...statedInDoc].sort(),
       pairs.map((p) => p.stated).sort(),

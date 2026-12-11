@@ -50,6 +50,12 @@
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
+/* The rail, narrow head and footer take the work-surface ring with its
+   Porcelain gap (DESIGN.md "Pass 2 look › Web rail and footer"). */
+:is(.shell-dock, .shell-narrow-head, .shell-status) :focus-visible {
+  outline-color: var(--focus-ring-on-dock);
+  box-shadow: 0 0 0 2px var(--focus-ring-gap);
+}
 
 .shell-dock {
   position: relative;
@@ -60,7 +66,7 @@
   gap: var(--space-unit);
   padding: var(--space-md) 0 10px;
   background: var(--shell-chrome-bg);
-  border-right: 1px solid var(--border-hairline);
+  border-right: 1px solid var(--nav-hairline);
   color: var(--nav-fg);
 }
 .dock-brand {
@@ -144,14 +150,14 @@
   font-weight: 600;
 }
 .dock-tile:active:not(.is-active) {
-  background: color-mix(in srgb, var(--text-on-fill) 12%, transparent);
-  color: var(--text-on-fill);
+  background: var(--nav-press-bg);
+  color: var(--text-primary);
   transition-duration: 0ms;
 }
 @media (hover: hover) and (pointer: fine) {
   .dock-tile:hover:not(.is-active, :active) {
-    background: color-mix(in srgb, var(--text-on-fill) 8%, transparent);
-    color: var(--text-on-fill);
+    background: var(--nav-hover-bg);
+    color: var(--text-primary);
   }
 }
 .dock-tile.is-unbuilt > :is(.shell-icon, .dock-label) {
@@ -180,7 +186,7 @@
   height: 30px;
   margin-top: 6px;
   padding: 0;
-  border: 0;
+  border: 1px solid var(--border-strong);
   border-radius: var(--radius-pill);
   background: var(--bg-elevated);
   color: var(--text-primary);
@@ -198,6 +204,7 @@
   box-sizing: border-box;
   padding: 0 var(--space-md);
   background: var(--shell-chrome-bg);
+  border-bottom: 1px solid var(--nav-hairline);
   color: var(--text-primary);
 }
 .narrow-title {
@@ -262,7 +269,7 @@
   box-sizing: border-box;
   padding: var(--space-md) 14px;
   border-radius: var(--radius-lg);
-  background: var(--bg-dock);
+  background: var(--bg-inverse);
   border: 1px solid var(--border-hairline);
   box-shadow: var(--shadow-float);
   color: var(--text-primary);
@@ -489,6 +496,24 @@
   min-height: 0;
   background: var(--bg-sheet);
 }
+/* The page wash (DESIGN.md "Pass 2 look › Wash"): a main tab's or top-level
+   list's page ground, on --bg-ground only. It is fixed to the window, so a
+   sticky bar that paints it too lines up whether it is stuck or not. Rows sit
+   in a .wash-card; the wash never fills a card, row, panel or tray. */
+.shell-sheet.is-washed,
+.is-washed .wash-ground {
+  background:
+    var(--wash-page) fixed,
+    var(--bg-ground);
+}
+.wash-card {
+  background: var(--bg-sheet);
+  border-radius: var(--radius-sheet);
+  box-shadow:
+    0 0 0 1px var(--border-hairline),
+    var(--shadow-sheet);
+  overflow: clip;
+}
 .sheet-head {
   display: flex;
   align-items: center;
@@ -656,6 +681,17 @@
   border-left: 0;
   border-top: 1px solid var(--border-hairline);
 }
+
+/* DESIGN.md "Pass 2 look › Lift": one card per screen, only when live or
+   selected. Positioned so its shadow paints over the sheet's sticky heads. */
+.lift {
+  position: relative;
+  background: var(--lift-bg);
+  box-shadow: var(--lift-shadow);
+}
+.shell-rail.lift {
+  border-left-color: transparent;
+}
 .is-compact .rail-head {
   height: auto;
   padding: var(--space-lg) var(--space-2xl) 0;
@@ -686,14 +722,15 @@
   z-index: 4;
   display: flex;
   align-items: center;
-  gap: var(--space-sm);
-  padding: 0 14px;
+  gap: var(--space-lg);
+  padding: 0 var(--space-xl);
   background: var(--shell-chrome-bg);
-  border-top: 1px solid var(--border-hairline);
-  color: var(--text-muted);
+  border-top: 1px solid var(--nav-hairline);
+  color: var(--text-secondary);
   font-size: var(--type-meta-size);
   font-weight: 500;
   letter-spacing: var(--type-meta-tracking);
+  white-space: nowrap;
 }
 .status-command {
   display: inline-flex;
@@ -704,7 +741,7 @@
   border: 0;
   border-radius: var(--radius-sm);
   background: transparent;
-  color: var(--text-muted);
+  color: var(--nav-fg);
   cursor: pointer;
 }
 .narrow-status {
@@ -717,9 +754,6 @@
   justify-content: center;
   width: 44px;
   height: 44px;
-}
-.narrow-status :focus-visible {
-  outline-color: var(--focus-ring-on-dock);
 }
 .status-pill-count {
   display: none;
@@ -747,17 +781,35 @@
   line-height: 12px;
   letter-spacing: 0;
 }
-.status-site {
-  padding-left: 10px;
-  letter-spacing: 0;
-  border-left: 1px solid var(--border-hairline);
-  line-height: 12px;
-}
 .status-sync {
+  flex: none;
+}
+.status-site,
+.status-shift {
+  letter-spacing: 0;
+}
+.status-shift {
+  font-variant-numeric: tabular-nums;
+}
+/* A long name gives way first; sync and the review pill never do. */
+.status-person {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.status-hint {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
   margin-left: auto;
 }
+/* The pill's words and ground are the signal's text-on-tint pair, which
+   hold 4.5:1 on the light footer as well as the dark one. */
 .sync-pill {
   --tone: var(--signal-clear);
+  --tone-bg: var(--signal-clear-bg);
+  --tone-text: var(--signal-clear-text);
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -766,8 +818,8 @@
   box-sizing: border-box;
   border-radius: var(--radius-pill);
   border: 1px solid color-mix(in srgb, var(--tone) 40%, transparent);
-  background: color-mix(in srgb, var(--tone) 14%, transparent);
-  color: var(--tone);
+  background: var(--tone-bg);
+  color: var(--tone-text);
   font-family: var(--font-mono);
   font-size: var(--type-meta-size);
   font-weight: 500;
@@ -781,12 +833,18 @@
 }
 .sync-pill.tone-amber {
   --tone: var(--signal-amber);
+  --tone-bg: var(--signal-amber-bg);
+  --tone-text: var(--signal-amber-text);
 }
 .sync-pill.tone-focus {
   --tone: var(--signal-focus);
+  --tone-bg: var(--signal-focus-bg);
+  --tone-text: var(--signal-focus);
 }
 .sync-pill.tone-redline {
   --tone: var(--signal-redline);
+  --tone-bg: var(--signal-redline-bg);
+  --tone-text: var(--signal-redline-text);
 }
 button.sync-pill {
   cursor: pointer;
@@ -844,7 +902,7 @@ button.sync-pill {
   box-sizing: border-box;
   padding: 10px 10px 10px 14px;
   border-radius: var(--radius-lg);
-  background: var(--shell-chrome-bg);
+  background: var(--bg-inverse);
   border: 1px solid var(--border-hairline);
   box-shadow: var(--shadow-float);
   color: var(--text-primary);

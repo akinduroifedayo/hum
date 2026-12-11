@@ -24,13 +24,13 @@ export function AuthFrame({
       inert={leaving}
       aria-hidden={leaving || undefined}
     >
-      <div className="shell-dock" data-theme="dark">
+      <div className="shell-dock">
         <div className="dock-brand" role="img" aria-label={authCopy.hum}>
           <HumMark height={20} />
         </div>
       </div>
       <main className="auth-canvas">{children}</main>
-      <footer className="shell-status" data-theme="dark">
+      <footer className="shell-status">
         <span>{authCopy.hum}</span>
         <span className="status-sync" role="status">
           {status}

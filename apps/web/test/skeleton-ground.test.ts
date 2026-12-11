@@ -264,9 +264,9 @@ const hosts: Record<string, Host[]> = {
       "Document viewer lane (always dark)",
       [
         ["documents/DocumentDialog.tsx", /doc-viewer-lane" data-theme="dark"/],
-        cssPaint("documents.css", ".doc-viewer-lane", "bg-dock"),
+        cssPaint("documents.css", ".doc-viewer-lane", "bg-inverse"),
       ],
-      ["bg-dock"],
+      ["bg-inverse"],
       [fill("documents.css", ".doc-viewer-skeleton", "dark")],
     ),
   ],
@@ -494,6 +494,15 @@ const hosts: Record<string, Host[]> = {
   ],
   "work-orders/WorkOrdersPage.tsx": [
     sheet("Work orders", ["work-orders/WorkOrdersPage.tsx", /shell-sheet/]),
+    // The washed list (#858) loads in its white card, never on the wash.
+    own(
+      "Work orders list card",
+      [
+        cssPaint("shell.css", ".wash-card", "bg-sheet"),
+        ["work-orders/WorkOrdersPage.tsx", /wo-table-skeleton wash-card/],
+      ],
+      ["bg-sheet"],
+    ),
   ],
 };
 
@@ -603,16 +612,27 @@ describe("Web skeleton fills read --bg-skeleton (#796)", () => {
   });
 });
 
+const DRAWS_PLACEHOLDER =
+  /SkeletonLines|hum-skeleton|is-skeleton|doc-bar|flg-skeleton|wk-skeleton|pw-skeleton|inbox-skel|doc-viewer-skeleton|comment-photo-placeholder|doc-row--skeleton/;
+
 describe("Every web skeleton host is in the table (#796)", () => {
   it("lists every file that draws a placeholder", () => {
     const used = listFiles(src, ".tsx")
-      .filter((f) =>
-        /SkeletonLines|hum-skeleton|is-skeleton|doc-bar|flg-skeleton|wk-skeleton|pw-skeleton|inbox-skel|doc-viewer-skeleton|comment-photo-placeholder|doc-row--skeleton/.test(
-          read(f),
-        ),
-      )
+      .filter((f) => DRAWS_PLACEHOLDER.test(read(f)))
       .sort();
     assert.deepEqual(used, Object.keys(hosts).sort());
+  });
+
+  // #858: a dark lift is --bg-elevated, so a lifted card holds no placeholder.
+  it("no file that lifts a card draws a placeholder", () => {
+    const lifted = listFiles(src, ".tsx").filter((f) =>
+      /className=[{"`][^>]*\blift\b/.test(read(f)),
+    );
+    assert.ok(lifted.length > 0, "the lift is applied somewhere");
+    assert.deepEqual(
+      lifted.filter((f) => DRAWS_PLACEHOLDER.test(read(f))),
+      [],
+    );
   });
 });
 

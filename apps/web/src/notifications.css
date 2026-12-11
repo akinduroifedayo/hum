@@ -15,8 +15,8 @@
 }
 
 /* The neutral sidebar badge: #F3F4F8 with ink mono 10px; dark --bg-elevated
-   with --text-primary. The sidebar is always dark-themed, so the light pair
-   uses the primitives and the dark pair resolves inside the sidebar. */
+   with --text-primary. On the light rail (#858) the strong hairline gives it
+   an edge against #F6F5FB. */
 .notif-badge {
   position: absolute;
   top: 4px;
@@ -27,6 +27,7 @@
   padding: 0 var(--space-unit);
   border-radius: var(--radius-pill);
   background: var(--notif-badge-bg);
+  box-shadow: inset 0 0 0 1px var(--border-strong);
   color: var(--notif-badge-fg);
   font-family: var(--font-mono);
   font-size: 10px;
