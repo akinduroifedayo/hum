@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import {
   assetDetailsOrder,
+  assetLeadOf,
   assetPageOrder,
   assetWorkLook,
   levelHeaderOf,
@@ -74,10 +75,10 @@ describe("a level's title block (#886 item 3)", () => {
 });
 
 describe("the asset record's order (#819)", () => {
-  it("puts the strip right after the exception notes, with no lead slot", () => {
+  it("puts the lead slot after the exception notes and before the strip", () => {
     assert.deepEqual(
       [...assetPageOrder],
-      ["nameplate", "exceptions", "strip", "tabs", "body"],
+      ["nameplate", "exceptions", "lead", "strip", "tabs", "body"],
     );
   });
 
@@ -95,8 +96,6 @@ describe("the asset record's order (#819)", () => {
     assert.match(tab, /strip: assetCost\?\.\(asset\.id\) \?\? null,/);
     assert.match(tab, /work: assetWork\?\.\(asset\.id\),/);
     assert.match(tab, /flags: assetFlags\?\.\(asset\.id\),/);
-    // Not built: Report a problem waits on the product lead.
-    assert.doesNotMatch(tab, /reportProblem|Report a problem/);
   });
 
   it("PhoneShell fills the work lists apart from downtime and flags", () => {
@@ -173,6 +172,66 @@ describe("Details: criticality is a row, not a leading note (#819, X9)", () => {
     assert.match(
       details,
       /<\/Section>\s*\{unscored && onScore \?[\s\S]*?<SecondaryAction\s+label=\{criticalityCopy\.scoreCriticality\}/,
+    );
+  });
+});
+
+describe("the asset lead slot: Report a problem (#819, product lead ruling 2)", () => {
+  const lead = (rolesAtAssetSite: string[], guest = false, retired = false) =>
+    assetLeadOf({ guest, rolesAtAssetSite, retired });
+
+  it("shows for a Requester at the asset's site", () => {
+    assert.equal(lead(["Requester"]), "reportProblem");
+  });
+
+  it("hides for a person without the request role there", () => {
+    assert.equal(lead([]), null);
+    for (const role of ["Viewer", "Technician", "Planner", "Admin"])
+      assert.equal(lead([role]), null, role);
+  });
+
+  it("hides for a guest, whatever the roles say", () => {
+    assert.equal(lead(["Requester"], true), null);
+  });
+
+  it("hides for a Requester only at another site", () => {
+    const rolesAt: Record<string, string[]> = {
+      "SITE-A": ["Requester"],
+      "SITE-B": ["Technician"],
+    };
+    assert.equal(lead(rolesAt["SITE-B"] ?? []), null);
+  });
+
+  it("hides on a retired asset, which takes no request", () => {
+    assert.equal(lead(["Requester"], false, true), null);
+  });
+
+  it("the screen draws one primary from the existing title key, only when the rule says so", () => {
+    const tab = source("locations/AssetsTab.tsx");
+    const part = tab.slice(
+      tab.indexOf("lead:"),
+      tab.indexOf("strip: assetCost"),
+    );
+    assert.match(part, /assetLeadOf\(/);
+    assert.match(part, /retired: asset\.state === "retired"/);
+    assert.match(
+      part,
+      /<PrimaryButton\s+label=\{t\("mobile\.requests\.report\.title"\)\}\s+onPress=\{\(\) => reportProblem\.open\(asset\.id\)\}/,
+    );
+    assert.equal(part.match(/<PrimaryButton\b/g)?.length, 1);
+  });
+
+  it("PhoneShell passes the site's roles and SignedIn opens the report sheet for the asset's own site", () => {
+    const shell = source("shell/PhoneShell.tsx");
+    assert.match(
+      shell,
+      /guest: guest !== undefined,\s+rolesAtAssetSite: held,\s+open: onReportProblem,/,
+    );
+    const signedIn = source("SignedIn.tsx");
+    const open = signedIn.slice(signedIn.indexOf("onReportProblem={"));
+    assert.match(
+      open,
+      /reportFromPhone\(\{ kind: "asset", id \}\)[\s\S]*?report\?\.siteId === currentSite\(session\)\.id[\s\S]*?setLabelScreen\(\{ kind: "report", id: newDeviceId\(\), report \}\)/,
     );
   });
 });
