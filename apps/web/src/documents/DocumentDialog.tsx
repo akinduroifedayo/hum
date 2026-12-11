@@ -16,6 +16,7 @@ import {
   useState,
 } from "react";
 import { Badge } from "@/badge.tsx";
+import { Menu, MenuItem, MenuTrigger } from "@/menu.tsx";
 import { humFetch } from "../api-call.ts";
 import type { DocumentsApi, DocumentsFailure } from "../documents-api.ts";
 import { words } from "../documents-copy.ts";
@@ -146,16 +147,10 @@ export function DocumentDialog({
     setDetail(next);
   };
 
-  const more = useRef<HTMLDetailsElement>(null);
+  const [moreOpen, setMoreOpen] = useState(false);
   const panelBody = useRef<HTMLElement>(null);
-  const closeMore = () => {
-    if (more.current?.open) {
-      more.current.open = false;
-      more.current.querySelector("summary")?.focus();
-    }
-  };
   const openPanel = (next: typeof panel) => {
-    closeMore();
+    setMoreOpen(false);
     setPanel(next);
   };
 
@@ -193,10 +188,7 @@ export function DocumentDialog({
         <button
           type="button"
           className="hum-btn hum-btn--secondary"
-          onClick={() => {
-            closeMore();
-            setUploading(true);
-          }}
+          onClick={() => setUploading(true)}
         >
           <Icon id="plus" size={16} />
           {words.uploadNewVersion}
@@ -212,7 +204,9 @@ export function DocumentDialog({
       aria-labelledby={titleId}
       onCancel={(e) => {
         e.preventDefault();
-        if (more.current?.open) closeMore();
+        // The Menu part closes More on Escape first; this covers any other
+        // close request that reaches the dialog while More is open.
+        if (moreOpen) setMoreOpen(false);
         else if (panel) setPanel(null);
         else close();
       }}
@@ -250,27 +244,15 @@ export function DocumentDialog({
           ) : null}
           <div className="doc-actions-wide">{documentActions}</div>
           {detail ? (
-            <details className="doc-more" ref={more}>
-              <summary
-                className="hum-btn hum-btn--secondary"
-                aria-label={words.moreActions}
-              >
-                <Icon id="more" size={16} />
-              </summary>
-              <div className="doc-more-actions">
-                {documentActions}
-                {online && powers?.edit && !archived ? (
-                  <button
-                    type="button"
-                    className="hum-btn hum-btn--secondary"
-                    onClick={() => openPanel("archive")}
-                  >
-                    <Icon id="archive" size={16} />
-                    {words.archive}
-                  </button>
-                ) : null}
-              </div>
-            </details>
+            <DocumentMoreActions
+              isOpen={moreOpen}
+              onOpenChange={setMoreOpen}
+              panel={panel}
+              canNote={Boolean(powers?.note && !archived && newest)}
+              canEdit={Boolean(online && powers?.edit && !archived)}
+              onPanel={openPanel}
+              onUpload={() => setUploading(true)}
+            />
           ) : null}
           <button
             type="button"
@@ -420,6 +402,73 @@ export function DocumentDialog({
         />
       ) : null}
     </dialog>
+  );
+}
+
+/**
+ * The document page's More actions (#870), below 768px where the header's
+ * actions fold into one ⋯: the same actions as the wide header, in its
+ * order, then Archive (the side column's action, hidden there).
+ */
+function DocumentMoreActions({
+  isOpen,
+  onOpenChange,
+  panel,
+  canNote,
+  canEdit,
+  onPanel,
+  onUpload,
+}: {
+  isOpen: boolean;
+  onOpenChange: (open: boolean) => void;
+  panel: Panel;
+  canNote: boolean;
+  canEdit: boolean;
+  onPanel: (next: Panel) => void;
+  onUpload: () => void;
+}) {
+  return (
+    <MenuTrigger isOpen={isOpen} onOpenChange={onOpenChange}>
+      <button
+        type="button"
+        className="hum-btn hum-btn--secondary doc-more"
+        aria-label={words.moreActions}
+      >
+        <Icon id="more" size={16} />
+      </button>
+      <Menu placement="bottom end" aria-label={words.moreActions}>
+        <MenuItem
+          id="history"
+          icon="history"
+          onAction={() => onPanel(panel === "history" ? null : "history")}
+        >
+          {words.versionHistory}
+        </MenuItem>
+        {canNote ? (
+          <MenuItem
+            id="note"
+            icon="flag"
+            onAction={() => onPanel(panel === "note" ? null : "note")}
+          >
+            {words.markNeedsUpdate}
+          </MenuItem>
+        ) : null}
+        {canEdit ? (
+          <MenuItem id="upload" icon="plus" onAction={onUpload}>
+            {words.uploadNewVersion}
+          </MenuItem>
+        ) : null}
+        {canEdit ? (
+          <MenuItem
+            id="archive"
+            icon="archive"
+            onAction={() => onPanel("archive")}
+          >
+            {words.archive}
+          </MenuItem>
+        ) : null}
+      </Menu>
+    </MenuTrigger>
   );
 }
 

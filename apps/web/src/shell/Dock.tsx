@@ -19,6 +19,13 @@ import {
   useRef,
   useState,
 } from "react";
+import {
+  Menu,
+  MenuItem,
+  MenuSection,
+  MenuSeparator,
+  MenuTrigger,
+} from "@/menu.tsx";
 import { notificationsCopy } from "../notifications-copy.ts";
 import {
   barModules,
@@ -43,7 +50,6 @@ import { SiteSwitcher } from "./SiteSwitcher.tsx";
 
 const tipGap = 18;
 const tipLift = 8;
-const menuGap = 8;
 
 /** The signed-in moment staggers dock items by this index (shell.css). */
 const staggerAt = (order: number) => ({ "--i": order }) as CSSProperties;
@@ -98,6 +104,7 @@ function DockButton({
   tipOpen,
   onTip,
   onPress,
+  menu,
   buttonRef: outerRef,
   children,
 }: {
@@ -111,7 +118,13 @@ function DockButton({
   controls?: string;
   tipOpen: boolean;
   onTip: (show: boolean) => void;
-  onPress: () => void;
+  onPress?: () => void;
+  /** A menu the button opens, which names the button's state and keys. */
+  menu?: {
+    isOpen: boolean;
+    onOpenChange: (open: boolean) => void;
+    content: ReactNode;
+  };
   buttonRef?: RefObject<HTMLButtonElement | null>;
   children: ReactNode;
 }) {
@@ -142,26 +155,37 @@ function DockButton({
     };
   }, [tipOpen, buttonRef]);
 
+  const button = (
+    <button
+      ref={buttonRef}
+      type="button"
+      className={className}
+      data-nav-item={navItem ? "" : undefined}
+      aria-label={label}
+      aria-current={current ? "page" : undefined}
+      aria-expanded={expanded}
+      aria-controls={controls}
+      aria-describedby={tooltip.body ? tipId : undefined}
+      onClick={onPress}
+      onPointerEnter={() => onTip(true)}
+      onPointerLeave={() => onTip(false)}
+      onFocus={() => onTip(true)}
+      onBlur={() => onTip(false)}
+    >
+      {children}
+    </button>
+  );
+
   return (
     <div className="dock-item" style={staggerAt(order)}>
-      <button
-        ref={buttonRef}
-        type="button"
-        className={className}
-        data-nav-item={navItem ? "" : undefined}
-        aria-label={label}
-        aria-current={current ? "page" : undefined}
-        aria-expanded={expanded}
-        aria-controls={controls}
-        aria-describedby={tooltip.body ? tipId : undefined}
-        onClick={onPress}
-        onPointerEnter={() => onTip(true)}
-        onPointerLeave={() => onTip(false)}
-        onFocus={() => onTip(true)}
-        onBlur={() => onTip(false)}
-      >
-        {children}
-      </button>
+      {menu ? (
+        <MenuTrigger isOpen={menu.isOpen} onOpenChange={menu.onOpenChange}>
+          {button}
+          {menu.content}
+        </MenuTrigger>
+      ) : (
+        button
+      )}
       <span
         ref={tipRef}
         className={`dock-tip${tipOpen ? " is-open" : ""}`}
@@ -183,99 +207,96 @@ function DockButton({
   );
 }
 
-const within = (
-  node: EventTarget | null,
-  ...boxes: Array<HTMLElement | null>
-) => node instanceof Node && boxes.some((box) => box?.contains(node));
-
+/**
+ * The account menu (DESIGN.md › Menus and action pop-ups (web) (#870)):
+ * beside the dock avatar, or above the narrow bar's More with the bar's other
+ * destinations first. Render it after its trigger in a MenuTrigger; the part
+ * places it, keys it, closes it and gives focus back to the trigger.
+ */
 function AccountMenu({
-  id,
-  anchor,
   label,
   placement,
   name,
   email,
   line,
-  children,
+  destinations = [],
   onSignOut,
   onNotificationSettings,
-  onClose,
 }: {
-  id: string;
-  anchor: RefObject<HTMLElement | null>;
   label: string;
   placement: "beside" | "above";
   name: string;
   email?: string;
   line: string;
-  children?: ReactNode;
+  /** The narrow bar's More: the destinations the bar has no room for. */
+  destinations?: Destination[];
   onSignOut: () => void;
   onNotificationSettings?: () => void;
-  onClose: (refocus: boolean) => void;
 }) {
-  const ref = useRef<HTMLDivElement>(null);
-
-  useLayoutEffect(() => {
-    const menu = ref.current;
-    const at = anchor.current;
-    if (!menu || !at) return;
-    const place = () => {
-      const box = at.getBoundingClientRect();
-      menu.style.bottom = `${window.innerHeight - (placement === "above" ? box.top - menuGap : box.bottom)}px`;
-    };
-    place();
-    window.addEventListener("resize", place);
-    return () => window.removeEventListener("resize", place);
-  }, [anchor, placement]);
-
-  useEffect(() => {
-    ref.current?.querySelector("button")?.focus();
-    const onKey = (e: globalThis.KeyboardEvent) => {
-      if (e.key === "Escape") onClose(true);
-    };
-    const onPointer = (e: PointerEvent) => {
-      if (!within(e.target, ref.current, anchor.current)) onClose(false);
-    };
-    document.addEventListener("keydown", onKey);
-    document.addEventListener("pointerdown", onPointer);
-    return () => {
-      document.removeEventListener("keydown", onKey);
-      document.removeEventListener("pointerdown", onPointer);
-    };
-  }, [anchor, onClose]);
-
   return (
-    <div
-      ref={ref}
-      id={id}
-      className={`account-menu is-${placement}`}
-      role="dialog"
+    <Menu
       aria-label={label}
-      onKeyDown={moveBetween}
-      onBlur={(e) => {
-        if (!within(e.relatedTarget, ref.current, anchor.current))
-          onClose(false);
-      }}
+      // i18n-ignore: React Aria placement, not words
+      placement={placement === "above" ? "top end" : "end bottom"}
+      popoverClassName="account-menu"
     >
-      {children}
-      <p className="account-name">{name}</p>
-      {email ? <p className="account-email">{email}</p> : null}
-      <p className="account-line">{line}</p>
-      {onNotificationSettings ? (
-        <button
-          type="button"
-          className="account-notifications"
-          onClick={onNotificationSettings}
+      {destinations.map((d) => (
+        <MenuItem
+          key={d.key}
+          id={d.key}
+          textValue={d.label}
+          className={`account-item${d.current ? " is-current" : ""}${d.unbuilt ? " is-unbuilt" : ""}`}
+          onAction={d.go}
         >
-          <Icon id="notifications" size={16} />
-          {notificationSettingsCopy.title}
-        </button>
-      ) : null}
-      <button type="button" className="account-sign-out" onClick={onSignOut}>
-        <Icon id="sign-out" size={16} />
-        {copy.signOut}
-      </button>
-    </div>
+          <span className="account-row">
+            <Icon id={d.icon} size={16} stroke={NAV_STROKE} />
+            <span className="account-item-label">{d.label}</span>
+            {d.tooltip.badge ? (
+              <span className="account-item-note">{d.tooltip.badge}</span>
+            ) : null}
+          </span>
+        </MenuItem>
+      ))}
+      {destinations.length > 0 ? <MenuSeparator /> : null}
+      <MenuSection
+        title={
+          <>
+            <p className="account-name">{name}</p>
+            {email ? <p className="account-email">{email}</p> : null}
+            <p className="account-line">{line}</p>
+          </>
+        }
+      >
+        {onNotificationSettings ? (
+          <>
+            <MenuSeparator />
+            <MenuItem
+              id="notification-settings"
+              textValue={notificationSettingsCopy.title}
+              className="account-action"
+              onAction={onNotificationSettings}
+            >
+              <span className="account-row">
+                <Icon id="notifications" size={16} />
+                {notificationSettingsCopy.title}
+              </span>
+            </MenuItem>
+          </>
+        ) : null}
+        <MenuSeparator />
+        <MenuItem
+          id="sign-out"
+          textValue={copy.signOut}
+          className="account-action"
+          onAction={onSignOut}
+        >
+          <span className="account-row">
+            <Icon id="sign-out" size={16} />
+            {copy.signOut}
+          </span>
+        </MenuItem>
+      </MenuSection>
+    </Menu>
   );
 }
 
@@ -442,12 +463,6 @@ export function Dock({
     setSwitcherOpen(false);
     if (refocus) badgeRef.current?.focus();
   }, []);
-  const menuId = useId();
-  const menuAnchorRef = useRef<HTMLDivElement>(null);
-  const closeMenu = useCallback((refocus: boolean) => {
-    setMenuOpen(false);
-    if (refocus) menuAnchorRef.current?.querySelector("button")?.focus();
-  }, []);
   const tipFor = (key: string) => ({
     tipOpen: tip === key,
     onTip: (show: boolean) =>
@@ -520,35 +535,21 @@ export function Dock({
       onClose={closeSwitcher}
     />
   ) : null;
-  const account = (placement: "beside" | "above", children?: ReactNode) =>
-    menuOpen ? (
-      <AccountMenu
-        id={menuId}
-        anchor={menuAnchorRef}
-        label={
-          placement === "above" ? copy.more : copy.accountLabel(person.name)
-        }
-        placement={placement}
-        name={person.name}
-        email={email}
-        line={copy.roleAtSite(roleName(role), site.name)}
-        onSignOut={() => {
-          setMenuOpen(false);
-          onSignOut();
-        }}
-        onNotificationSettings={
-          onNotificationSettings
-            ? () => {
-                setMenuOpen(false);
-                onNotificationSettings();
-              }
-            : undefined
-        }
-        onClose={closeMenu}
-      >
-        {children}
-      </AccountMenu>
-    ) : null;
+  const account = (
+    placement: "beside" | "above",
+    destinations?: Destination[],
+  ) => (
+    <AccountMenu
+      label={placement === "above" ? copy.more : copy.accountLabel(person.name)}
+      placement={placement}
+      name={person.name}
+      email={email}
+      line={copy.roleAtSite(roleName(role), site.name)}
+      destinations={destinations}
+      onSignOut={onSignOut}
+      onNotificationSettings={onNotificationSettings}
+    />
+  );
 
   if (nav === "bar") {
     const more = [...moreModules.map(moduleAt), ...below];
@@ -621,46 +622,21 @@ export function Dock({
               <span>{d.label}</span>
             </button>
           ))}
-          <div ref={menuAnchorRef} className="bar-more">
-            <button
-              type="button"
-              data-nav-item=""
-              className={`bar-tab${more.some((d) => d.current) ? " is-active" : ""}`}
-              aria-haspopup="dialog"
-              aria-expanded={menuOpen}
-              aria-controls={menuOpen ? menuId : undefined}
-              onClick={() => setMenuOpen((open) => !open)}
-            >
-              <Icon id="more" size={20} stroke={NAV_STROKE} />
-              <span>{copy.more}</span>
-            </button>
+          <div className="bar-more">
+            <MenuTrigger isOpen={menuOpen} onOpenChange={setMenuOpen}>
+              <button
+                type="button"
+                data-nav-item=""
+                className={`bar-tab${more.some((d) => d.current) ? " is-active" : ""}`}
+              >
+                <Icon id="more" size={20} stroke={NAV_STROKE} />
+                <span>{copy.more}</span>
+              </button>
+              {account("above", more)}
+            </MenuTrigger>
           </div>
         </nav>
         {switcher}
-        {account(
-          "above",
-          <div className="account-items">
-            {more.map((d) => (
-              <button
-                key={d.key}
-                type="button"
-                data-nav-item=""
-                className={`account-item${d.unbuilt ? " is-unbuilt" : ""}`}
-                aria-current={d.current ? "page" : undefined}
-                onClick={() => {
-                  closeMenu(true);
-                  d.go();
-                }}
-              >
-                <Icon id={d.icon} size={16} stroke={NAV_STROKE} />
-                <span className="account-item-label">{d.label}</span>
-                {d.tooltip.badge ? (
-                  <span className="account-item-note">{d.tooltip.badge}</span>
-                ) : null}
-              </button>
-            ))}
-          </div>,
-        )}
       </>
     );
   }
@@ -740,17 +716,19 @@ export function Dock({
           {below.map((d, i) =>
             tile(d, modules.length + 1 + (bell ? 1 : 0) + i),
           )}
-          <div ref={menuAnchorRef} className="dock-account">
+          <div className="dock-account">
             <DockButton
               tooltip={{ title: person.name }}
               label={copy.accountLabel(person.name)}
               className="dock-avatar"
               order={modules.length + 1 + (bell ? 1 : 0) + below.length}
-              expanded={menuOpen}
-              controls={menuOpen ? menuId : undefined}
+              menu={{
+                isOpen: menuOpen,
+                onOpenChange: setMenuOpen,
+                content: account("beside"),
+              }}
               {...tipFor("account")}
               tipOpen={tip === "account" && !menuOpen}
-              onPress={() => setMenuOpen((open) => !open)}
             >
               <span aria-hidden="true">{person.initials}</span>
             </DockButton>
@@ -758,7 +736,6 @@ export function Dock({
         </div>
       </nav>
       {switcher}
-      {account("beside")}
     </>
   );
 }

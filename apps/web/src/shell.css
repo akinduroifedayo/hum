@@ -983,75 +983,20 @@ button.sync-pill {
   }
 }
 
+/* The account menu (#870): the Menu part draws the shell, places it and
+   sizes its rows; this keeps its named width, the identity heading and the
+   narrow More's destinations with their 16px nav icons. */
 .account-menu {
-  position: fixed;
-  z-index: 20;
-  left: calc(var(--dock-width) + var(--space-sm));
-  display: grid;
-  gap: 2px;
   width: 272px;
-  box-sizing: border-box;
-  padding: var(--space-md) var(--space-unit) var(--space-unit);
-  border-radius: var(--radius-lg);
-  background: var(--bg-sheet);
-  border: 1px solid var(--border-hairline);
-  box-shadow: var(--shadow-float);
-  color: var(--text-primary);
   overflow-wrap: anywhere;
-  transform-origin: left bottom;
-  animation: account-menu-in var(--duration-fade) var(--ease-out);
-}
-.account-menu.is-above {
-  left: auto;
-  right: var(--space-md);
-  max-width: calc(100vw - 2 * var(--space-md));
-  max-height: calc(100dvh - var(--status-height) - var(--sheet-head-height));
-  overflow-y: auto;
-  transform-origin: right bottom;
-}
-.account-items {
-  display: grid;
-  margin-bottom: var(--space-sm);
-  padding-bottom: var(--space-unit);
-  border-bottom: 1px solid var(--border-hairline);
-}
-.account-item {
-  display: flex;
-  align-items: center;
-  gap: var(--space-sm);
-  min-height: 44px;
-  padding: 0 var(--space-md);
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--text-primary);
-  text-align: left;
-  cursor: pointer;
-}
-.account-item[aria-current="page"] {
-  background: var(--tab-current-bg);
-  color: var(--tab-current-fg);
-  font-weight: 600;
-}
-.account-item.is-unbuilt > :is(.shell-icon, .account-item-label) {
-  opacity: 0.55;
-}
-.account-item-label {
-  flex: 1;
-  min-width: 0;
-}
-.account-item-note {
-  color: var(--text-muted);
-  font-size: var(--type-meta-size);
-}
-@media (hover: hover) and (pointer: fine) {
-  .account-item:hover:not([aria-current="page"]) {
-    background: var(--bg-tray);
-  }
 }
 .account-menu p {
   margin: 0;
-  padding: 0 var(--space-md);
+}
+.account-menu header {
+  color: var(--text-primary);
+  font-size: var(--type-body-size);
+  line-height: var(--type-body-line-height);
 }
 .account-name {
   font-weight: 600;
@@ -1062,43 +1007,30 @@ button.sync-pill {
   font-size: 12px;
   line-height: 17px;
 }
-.account-notifications,
-.account-sign-out {
+.account-row {
   display: flex;
   align-items: center;
   gap: var(--space-sm);
-  height: 32px;
-  margin-top: var(--space-sm);
-  padding: 0 var(--space-md);
-  border: 0;
-  border-top: 1px solid var(--border-hairline);
-  border-radius: 0 0 var(--radius-sm) var(--radius-sm);
-  background: transparent;
-  color: var(--text-primary);
-  text-align: left;
-  cursor: pointer;
+  min-width: 0;
 }
-.account-notifications {
-  border-radius: 0;
+.account-item.is-current {
+  background: var(--tab-current-bg);
+  color: var(--tab-current-fg);
+  font-weight: 600;
 }
-.account-notifications + .account-sign-out {
-  margin-top: 0;
+.account-item.is-unbuilt :is(.shell-icon, .account-item-label) {
+  opacity: 0.55;
 }
-@media (hover: hover) and (pointer: fine) {
-  .account-notifications:hover,
-  .account-sign-out:hover {
-    background: var(--bg-tray);
-  }
+.account-item-label {
+  flex: 1;
+  min-width: 0;
 }
-.account-notifications .shell-icon,
-.account-sign-out .shell-icon {
+.account-item-note {
   color: var(--text-muted);
+  font-size: var(--type-meta-size);
 }
-@keyframes account-menu-in {
-  from {
-    opacity: 0;
-    transform: scale(0.95);
-  }
+.account-action .shell-icon {
+  color: var(--text-secondary);
 }
 
 /* The signed-in moment: after the auth sheet fades out, the dock icons
@@ -1129,9 +1061,6 @@ button.sync-pill {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .account-menu {
-    animation-name: shell-fade-in;
-  }
   /* One 150ms opacity cross-fade with the auth sheet. */
   .shell.is-entering .shell-dock .dock-item,
   .shell.is-entering

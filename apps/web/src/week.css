@@ -431,43 +431,6 @@ summary.wk-section-title {
   color: var(--text-muted);
 }
 
-/* 768–1279px: Week options beside Backlog. */
-.wk-options {
-  position: relative;
-}
-.wk-options-list {
-  position: absolute;
-  inset: calc(100% + var(--space-unit)) 0 auto auto;
-  z-index: 5;
-  display: grid;
-  min-width: 220px;
-  margin: 0;
-  padding: var(--space-unit);
-  border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-md);
-  background: var(--bg-elevated);
-  box-shadow: var(--shadow-float);
-  list-style: none;
-}
-.wk-options-item {
-  display: flex;
-  align-items: center;
-  gap: var(--space-sm);
-  width: 100%;
-  min-height: 36px;
-  padding: 0 var(--space-md);
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: none;
-  color: var(--text-primary);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-.wk-options-item:hover {
-  background: var(--bg-tray);
-}
-
 .wk-flag.is-breakin {
   align-items: center;
 }
@@ -485,18 +448,6 @@ summary.wk-section-title {
 
 /* Under 768px or at 200% zoom: phone rows, full-width sheets and dialogs. */
 @media (max-width: 767px) {
-  /* Week options wraps to any spot in the header here, so its list spans the
-     header's content width just below the trigger's row (#433). */
-  .pw-head {
-    position: relative;
-  }
-  .wk-options {
-    position: static;
-  }
-  .wk-options-list {
-    inset: calc(100% - var(--space-lg) + var(--space-unit)) var(--space-xl) auto;
-    min-width: 0;
-  }
   .wk-band {
     grid-template-columns: minmax(0, 1fr);
   }

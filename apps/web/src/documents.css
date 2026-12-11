@@ -337,7 +337,9 @@
   flex-wrap: wrap;
   gap: var(--space-sm);
 }
-.doc-more {
+/* More actions (#870): the ⋯ that holds the header's actions below 768px.
+   The Menu part draws its list. */
+.hum-btn.doc-more {
   display: none;
 }
 
@@ -701,36 +703,8 @@
   .doc-side:not(:has(> :not(.doc-archive))) {
     display: none;
   }
-  .doc-more {
-    position: relative;
-    display: block;
-  }
-  .doc-more > summary {
-    list-style: none;
-    cursor: pointer;
-  }
-  .doc-more > summary::-webkit-details-marker {
-    display: none;
-  }
-  .doc-more-actions {
-    position: absolute;
-    z-index: 2;
-    inset-block-start: calc(100% + var(--space-sm));
-    inset-inline-start: 0;
-    display: grid;
-    width: max-content;
-    max-width: min(216px, calc(100vw - 152px));
-    gap: var(--space-unit);
-    padding: var(--space-sm);
-    border: 1px solid var(--border-strong);
-    border-radius: var(--radius-lg);
-    background: var(--bg-sheet);
-    box-shadow: var(--shadow-modal);
-  }
-  .doc-more-actions .hum-btn {
-    justify-content: flex-start;
-    white-space: normal;
-    text-align: start;
+  .hum-btn.doc-more {
+    display: inline-flex;
   }
 }
 

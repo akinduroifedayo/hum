@@ -38,6 +38,7 @@ import {
   useState,
 } from "react";
 import { Badge } from "@/badge.tsx";
+import { Menu, MenuItem, MenuTrigger } from "@/menu.tsx";
 import {
   SegmentedControl,
   SegmentedControlItem,
@@ -190,7 +191,6 @@ export function PlannerWeekPage({
   const [reasonMissing, setReasonMissing] = useState(false);
   const [lockDialog, setLockDialog] = useState<"lock" | "unlock" | null>(null);
   const [changesOpen, setChangesOpen] = useState(false);
-  const [optionsOpen, setOptionsOpen] = useState(false);
 
   const [narrow, setNarrow] = useState<boolean>(() =>
     typeof window !== "undefined" ? window.innerWidth < 768 : false,
@@ -652,11 +652,10 @@ export function PlannerWeekPage({
         : item === "unlock"
           ? weekCopy.unlockWeek
           : weekCopy.scheduleChanges(scheduleChangesCount(weekView));
-  /** The same icon in the wide header and in Week options; Draft week has none. */
-  const weekActionIcon = (item: keyof typeof weekActions) =>
-    item === "draft" ? null : (
-      <Icon id={item === "changes" ? "history" : "lock"} size={16} />
-    );
+  const weekActionIcon = (item: keyof typeof weekActions) => {
+    const icon = weekActionIconId(item);
+    return icon ? <Icon id={icon} size={16} /> : null;
+  };
   const optionItems = headerItems.filter(
     (item): item is keyof typeof weekActions => item in weekActions,
   );
@@ -881,41 +880,14 @@ export function PlannerWeekPage({
             );
           })}
           {layout === "compact" && optionItems.length > 0 ? (
-            <div className="wk-options">
-              <button
-                type="button"
-                className="hum-btn hum-btn--secondary"
-                aria-expanded={optionsOpen}
-                aria-controls="wk-options-list"
-                onClick={() => setOptionsOpen((v) => !v)}
-              >
-                {weekCopy.weekOptions}
-                <Icon id="chevron-down" size={16} />
-              </button>
-              {optionsOpen ? (
-                <ul id="wk-options-list" className="wk-options-list">
-                  {optionItems.map((item) => (
-                    <li key={item}>
-                      <button
-                        type="button"
-                        className="wk-options-item"
-                        disabled={
-                          item === "draft" && draft.state.kind === "preparing"
-                        }
-                        onClick={() => {
-                          setOptionsOpen(false);
-                          weekActions[item]();
-                        }}
-                      >
-                        {weekActionIcon(item)}
-                        {weekActionLabel(item)}
-                        {item === "draft" ? <ProposalMark /> : null}
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              ) : null}
-            </div>
+            <WeekOptions
+              items={optionItems}
+              label={weekActionLabel}
+              isDisabled={(item) =>
+                item === "draft" && draft.state.kind === "preparing"
+              }
+              onAction={(item) => weekActions[item]()}
+            />
           ) : null}
         </div>
       </header>
@@ -1801,5 +1773,54 @@ export function PlannerWeekPage({
         </div>
       ) : null}
     </main>
+  );
+}
+
+type WeekAction = "draft" | "lock" | "unlock" | "changes";
+
+/** The same icon in the wide header and in Week options; Draft week has none. */
+function weekActionIconId(item: WeekAction) {
+  if (item === "draft") return undefined;
+  return item === "changes" ? "history" : "lock";
+}
+
+/**
+ * Week options (#870): at 768–1279px and on a phone the header's week
+ * actions sit in this menu, in the header's order. The Menu part places it
+ * under its labelled button and keeps it inside the window (the #433 fix).
+ */
+function WeekOptions({
+  items,
+  label,
+  isDisabled,
+  onAction,
+}: {
+  items: readonly WeekAction[];
+  label: (item: WeekAction) => string;
+  isDisabled: (item: WeekAction) => boolean;
+  onAction: (item: WeekAction) => void;
+}) {
+  return (
+    <MenuTrigger>
+      <button type="button" className="hum-btn hum-btn--secondary">
+        {weekCopy.weekOptions}
+        <Icon id="chevron-down" size={16} />
+      </button>
+      <Menu aria-label={weekCopy.weekOptions}>
+        {items.map((item) => (
+          <MenuItem
+            key={item}
+            id={item}
+            icon={weekActionIconId(item)}
+            textValue={label(item)}
+            isDisabled={isDisabled(item)}
+            onAction={() => onAction(item)}
+          >
+            {label(item)}
+            {item === "draft" ? <ProposalMark /> : null}
+          </MenuItem>
+        ))}
+      </Menu>
+    </MenuTrigger>
   );
 }
