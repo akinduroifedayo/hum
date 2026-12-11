@@ -509,14 +509,9 @@ export function AssetTypesPage({
               <p className="hum-type-body at-empty-body">
                 {words.noCustomBody(starters)}
               </p>
+              {/* One action (#822): an editor starts a type; anyone else
+                  browses the starter types. */}
               <div className="sheet-actions">
-                <button
-                  type="button"
-                  className="hum-btn hum-btn--secondary"
-                  onClick={() => setFilter("starter")}
-                >
-                  {words.browseStarter(starters)}
-                </button>
                 {editable ? (
                   <button
                     type="button"
@@ -526,7 +521,15 @@ export function AssetTypesPage({
                     <Icon id="plus" size={14} />
                     {words.newAssetType}
                   </button>
-                ) : null}
+                ) : (
+                  <button
+                    type="button"
+                    className="hum-btn hum-btn--secondary"
+                    onClick={() => setFilter("starter")}
+                  >
+                    {words.browseStarter(starters)}
+                  </button>
+                )}
               </div>
             </div>
           ) : type ? (

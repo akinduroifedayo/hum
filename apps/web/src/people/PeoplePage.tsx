@@ -33,6 +33,7 @@ import {
   failureEffect,
   filterPeople,
   filterRoles,
+  filtersSet,
   NO_FILTER,
   onlyYou,
   type PeopleFilter,
@@ -339,13 +340,15 @@ function PeopleTray({
                     <p className="people-empty-title">
                       {peopleCopy.noFilterMatches}
                     </p>
-                    <button
-                      type="button"
-                      className="hum-btn hum-btn--secondary"
-                      onClick={() => onFilter(NO_FILTER)}
-                    >
-                      {peopleCopy.clearFilters}
-                    </button>
+                    {filtersSet(filter) ? (
+                      <button
+                        type="button"
+                        className="hum-btn hum-btn--secondary"
+                        onClick={() => onFilter(NO_FILTER)}
+                      >
+                        {peopleCopy.clearFilters}
+                      </button>
+                    ) : null}
                   </>
                 )}
               </div>

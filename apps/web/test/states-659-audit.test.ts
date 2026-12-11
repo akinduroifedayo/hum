@@ -21,12 +21,15 @@ describe("Audit trail empty (whole view) (#659)", () => {
     assert.ok(start > 0 && emptyBlock.length > 0);
   });
 
-  it("a site with no entries, or filters that match none, shows the Plate scene", () => {
+  it("a site with no entries shows the Plate scene; filters that match none are text only (#822)", () => {
     assert.match(
       page,
       /import \{[^}]*\bEmptyView\b[^}]*\} from "\.\.\/shell\/States\.tsx"/,
     );
-    assert.match(emptyBlock, /<EmptyView\s+art="plate"/);
+    assert.match(
+      emptyBlock,
+      /<EmptyView\s+art=\{empty\.kind === "new" \? "plate" : undefined\}/,
+    );
     assert.match(emptyBlock, /title=\{empty\.title\}/);
     assert.match(emptyBlock, /body=\{empty\.body\}/);
     // Filters lead with their reset; a brand-new ledger has no action.

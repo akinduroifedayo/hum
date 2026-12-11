@@ -515,9 +515,6 @@ export function RecordActivity({
         {head}
         {kind ? (
           <div className="audit-empty-kind">
-            <span className="audit-empty-icon" aria-hidden="true">
-              <Icon id="filter" size={16} />
-            </span>
             <p className="audit-empty-title">{words.emptyKindTitle}</p>
             <p className="audit-empty-body">{words.emptyKind(kind, label)}</p>
             <button

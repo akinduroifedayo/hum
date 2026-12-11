@@ -20,6 +20,7 @@ import {
   failureEffect,
   filterPeople,
   filterRoles,
+  filtersSet,
   mayManagePeople,
   mayStart,
   NO_FILTER,
@@ -124,6 +125,13 @@ describe("who opens People & roles", () => {
 
 describe("people list", () => {
   const people = [lena, owen, priya, ruth];
+
+  it("offers Clear filters only when a role or access filter is set (#822)", () => {
+    assert.equal(filtersSet(NO_FILTER), false);
+    assert.equal(filtersSet({ ...NO_FILTER, query: "lena" }), false);
+    assert.equal(filtersSet({ ...NO_FILTER, role: "Planner" }), true);
+    assert.equal(filtersSet({ ...NO_FILTER, access: "invited" }), true);
+  });
 
   it("filters by name or email, ignoring case and spaces", () => {
     assert.deepEqual(
