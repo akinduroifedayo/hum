@@ -232,6 +232,13 @@
 .flg-empty p {
   margin: 0;
 }
+/* Filtered to nothing (#822): text only, like the work order list's. */
+.flg-filtered {
+  margin-block: var(--space-3xl);
+}
+.flg-filtered h2 {
+  margin: 0;
+}
 .flg-skeleton {
   height: 160px;
   border-radius: var(--radius-md);

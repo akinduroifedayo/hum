@@ -132,8 +132,11 @@ describe("Error: every listed site shows its load error through LoadFailed (#726
   it("Flags: LoadFailed, and all done is the quiet line with Show handled as a plain row (#822)", () => {
     const page = read("flags/FlagsUI.tsx");
     assert.match(page, /offline=\{!site\.online\}/);
-    assert.doesNotMatch(page, /loc-failed|flg-empty-title|<EmptyView/);
-    assert.match(page, /<QuietLine text=\{words\.emptyTitle\} \/>/);
+    assert.doesNotMatch(page, /loc-failed|flg-empty-title/);
+    assert.match(
+      page,
+      /flagsEmptyOf\(state\.filter\) === "allDone" \? \(\s*<>\s*<QuietLine text=\{words\.emptyTitle\} \/>/,
+    );
     // The way onwards is the table's own row: Row title name, chevron, the
     // whole row one button.
     const next = page.slice(page.indexOf('className="flg-table flg-next"'));
@@ -142,6 +145,24 @@ describe("Error: every listed site shows its load error through LoadFailed (#726
       /<button\s+type="button"\s+className="flg-row-name"[\s\S]*<span className="hum-type-row-title">\s*\{words\.showHandled\}\s*<\/span>\s*<Icon id="chevron-right"/,
     );
     assert.doesNotMatch(page, /NextPlaceRow/);
+  });
+
+  it("Flags: a changed filter with nothing shown is filtered to nothing, text only, with Clear filters (#822)", () => {
+    const page = read("flags/FlagsUI.tsx");
+    const blocks = page.match(/<EmptyView\b[\s\S]*?\n\s{14}\/>/g) ?? [];
+    assert.equal(blocks.length, 1);
+    const [filtered] = blocks as [string];
+    // No scene or tile: the part's text-only form.
+    assert.doesNotMatch(filtered, /\bart=/);
+    assert.match(filtered, /title=\{words\.noFilterMatches\}/);
+    assert.match(
+      filtered,
+      /body=\{words\.filterHint\(\s*state\.filter\.status,/,
+    );
+    assert.match(
+      filtered,
+      /className="hum-btn hum-btn--secondary"[\s\S]*filter: OPENING_FLAG_FILTER[\s\S]*\{words\.clearFilters\}/,
+    );
   });
 
   it("Asset cost takes the connection from its caller (#727)", () => {

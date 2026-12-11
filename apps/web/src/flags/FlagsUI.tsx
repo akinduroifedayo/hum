@@ -19,6 +19,7 @@ import {
   mayHandleFlag,
   type NameplateKey,
   nameplateFields,
+  OPENING_FLAG_FILTER,
   suggestedParent,
 } from "@hum/session";
 import {
@@ -42,6 +43,7 @@ import { flagPhotoUrl, type RaiseFlag } from "../flags-api.ts";
 import { flagErrorText, flagsCopy as words } from "../flags-copy.ts";
 import {
   type FlagStart,
+  flagsEmptyOf,
   parentFits,
   photoFromDataUrl,
   photoScale,
@@ -62,7 +64,7 @@ import {
   readValueText,
 } from "../nameplate-model.ts";
 import { Icon } from "../shell/Icon.tsx";
-import { LoadFailed, QuietLine } from "../shell/States.tsx";
+import { EmptyView, LoadFailed, QuietLine } from "../shell/States.tsx";
 import type { IconId } from "../shell-model.ts";
 import { statesCopy } from "../states-copy.ts";
 import type { Flags } from "./useFlags.ts";
@@ -339,11 +341,11 @@ export function FlagsSheet({
           />
         ) : "flat" in shown ? (
           shown.flat.length === 0 ? (
-            <>
-              <QuietLine text={words.emptyTitle} />
-              {/* The way onwards (#822) is this table's own row, the whole
-                  row one target, never a link or a button look. */}
-              {state.filter.status === "waiting" ? (
+            flagsEmptyOf(state.filter) === "allDone" ? (
+              <>
+                <QuietLine text={words.emptyTitle} />
+                {/* The way onwards (#822) is this table's own row, the whole
+                    row one target, never a link or a button look. */}
                 <table className="flg-table flg-next" role="presentation">
                   <tbody>
                     <tr>
@@ -367,8 +369,30 @@ export function FlagsSheet({
                     </tr>
                   </tbody>
                 </table>
-              ) : null}
-            </>
+              </>
+            ) : (
+              // Filtered to nothing (#822): the chips stay as set; the hint
+              // repeats their words and Clear filters puts back the opening ones.
+              <EmptyView
+                className="flg-filtered"
+                title={words.noFilterMatches}
+                body={words.filterHint(
+                  state.filter.status,
+                  placeOf(site, state.filter.location)?.name ?? null,
+                )}
+                actions={
+                  <button
+                    type="button"
+                    className="hum-btn hum-btn--secondary"
+                    onClick={() =>
+                      dispatch({ type: "filter", filter: OPENING_FLAG_FILTER })
+                    }
+                  >
+                    {words.clearFilters}
+                  </button>
+                }
+              />
+            )
           ) : (
             table(shown.flat)
           )

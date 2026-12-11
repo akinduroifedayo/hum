@@ -5640,4 +5640,5 @@ export const web = {
   "web.requestView.closeActivity": "Close Activity",
   "web.requestView.mentionLanded": "Comment by {author}, mentions you",
   "web.requestView.back": "Back",
+  "web.flags-copy.flagsCopy.noFilterMatches": "No flags match these filters",
 } as const satisfies Catalog;
