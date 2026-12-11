@@ -515,7 +515,7 @@ export function ConflictInboxPage({
   const tray = (
     <div className="inbox-tray">
       <div className="tray-head inbox-tray-head">
-        <h1 className="inbox-title" tabIndex={-1}>
+        <h1 className="hum-type-title-page inbox-title" tabIndex={-1}>
           {copy.title}
         </h1>
         <p className="inbox-intro">

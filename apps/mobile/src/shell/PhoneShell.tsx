@@ -1418,7 +1418,11 @@ function Frame({
         accessibilityElementsHidden={rootHidden}
         importantForAccessibility={rootHidden ? "no-hide-descendants" : "auto"}
       >
-        {tabRootWashed({ tab, assetOpen: onAssetPage, inboxPushed }) ? (
+        {tabRootWashed({
+          tab,
+          assetDetailOpen: onAssetPage || assets.level !== null,
+          inboxPushed,
+        }) ? (
           <TabWash />
         ) : null}
         {tab === "assets" ? (

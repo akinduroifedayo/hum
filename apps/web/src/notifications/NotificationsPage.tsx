@@ -41,7 +41,11 @@ export function NotificationsPage({
           {words.back}
         </button>
         <header className="notif-panel-head notif-page-head">
-          <h1 ref={headingRef} className="notif-title-text" tabIndex={-1}>
+          <h1
+            ref={headingRef}
+            className="hum-type-title-page notif-title-text"
+            tabIndex={-1}
+          >
             {words.title}
           </h1>
           {notifications.feed.load === "failed" ? null : (

@@ -243,14 +243,15 @@ export interface SyncStatusView {
 
 /**
  * What the shell's sync status shows (#821): null when everything is in
- * sync, which shows nothing; otherwise `No connection` while offline, else
- * the attention state's pill. A review count of 0 is in sync.
+ * sync. An outstanding review takes priority over a lost connection.
  */
 export function syncStatusView(
   sync: SyncState,
   online: boolean,
 ): SyncStatusView | null {
-  if (!online)
+  const review =
+    sync.kind === "needs_review" && sync.count > 0 ? sync.count : null;
+  if (!online && review === null)
     return {
       text: copy.noConnection,
       tone: "clear",
@@ -264,7 +265,7 @@ export function syncStatusView(
     text: pill.text,
     tone: pill.tone,
     offline: false,
-    review: sync.kind === "needs_review" ? sync.count : null,
+    review,
   };
 }
 

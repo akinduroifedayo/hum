@@ -992,10 +992,12 @@ function RequestSheet({
             state={request.state}
             label={triageCopy.states[request.state]}
           />
-          <span>{stateLine}</span>
         </p>
-        <p className="at-help">{sourceLine(request, assetById, placeById)}</p>
-        <h1 className="rv-title">{request.description}</h1>
+        <h1 className="hum-type-title-page rv-title">{request.description}</h1>
+        <p className="hum-type-meta at-help">
+          {sourceLine(request, assetById, placeById)}
+        </p>
+        <p className="hum-type-meta at-help">{stateLine}</p>
       </div>
       {asset ? (
         <div className="triage-title-row rv-asset">

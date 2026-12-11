@@ -4,8 +4,8 @@ import type { TabId } from "./tabs.ts";
 /** What the shell is showing, as far as the page wash cares. */
 export interface WashScreen {
   tab: TabId;
-  /** An asset's own page is open on the Assets tab. */
-  assetOpen: boolean;
+  /** An asset or location is open on the Assets tab. */
+  assetDetailOpen: boolean;
   /** The Inbox shows a pushed list, an item or a record it is fetching. */
   inboxPushed: boolean;
 }
@@ -16,7 +16,7 @@ export interface WashScreen {
  * and the Scan camera keep the plain ground.
  */
 export function tabRootWashed(screen: WashScreen): boolean {
-  if (screen.tab === "assets") return !screen.assetOpen;
+  if (screen.tab === "assets") return !screen.assetDetailOpen;
   if (screen.tab === "inbox") return !screen.inboxPushed;
   return true;
 }

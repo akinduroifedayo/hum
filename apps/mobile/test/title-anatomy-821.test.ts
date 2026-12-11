@@ -80,18 +80,11 @@ describe("a level's title block: ID, title, then facts and path (#821)", () => {
       assert.equal(headers[0]?.props.type, "title-page");
     });
 
-  it("draws a code not given yet in secondary on the wash, muted off it", () => {
-    const placeholder = (onWash: boolean) =>
-      lines(levelTitle("ios", { code: null, onWash })).find(
-        (line) => line.text === "Code given when it uploads",
-      )?.part.props;
-    assert.equal(placeholder(true)?.color, "secondary");
-    assert.equal(placeholder(false)?.color, "muted");
-    // Only the location level, which tabRootWashed washes, passes onWash.
-    assert.equal(
-      [...source("locations/AssetsTab.tsx").matchAll(/onWash\n/g)].length,
-      1,
-    );
+  it("draws a code not given yet in muted text on the plain record ground", () => {
+    const placeholder = lines(levelTitle("ios", { code: null })).find(
+      (line) => line.text === "Code given when it uploads",
+    )?.part.props;
+    assert.equal(placeholder?.color, "muted");
   });
 });
 

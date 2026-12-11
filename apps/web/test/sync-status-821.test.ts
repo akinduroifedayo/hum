@@ -11,7 +11,7 @@ import {
 // #821 (X6): the web shell's sync status, in the wide footer and the narrow
 // head, shows only while sync needs attention. The footer's site, people on
 // shift, who is signed in and ⌘K hint stay; so do the narrow head's search,
-// the offline override and the review pill's link to Conflict Inbox.
+// the offline status and the review pill's link to Conflict Inbox.
 
 const read = (path: string) =>
   readFileSync(new URL(path, import.meta.url), "utf8");
@@ -44,14 +44,23 @@ describe("syncStatusView (#821)", () => {
     }
   });
 
-  it("says No connection offline, whatever else, with no review link", () => {
-    for (const sync of [{ kind: "synced" } as const, ...ATTENTION])
+  it("says No connection offline when no work needs review", () => {
+    for (const sync of [
+      { kind: "synced" } as const,
+      { kind: "needs_review", count: 0 } as const,
+      ...ATTENTION.filter((state) => state.kind !== "needs_review"),
+    ])
       assert.deepEqual(syncStatusView(sync, false), {
         text: copy.noConnection,
         tone: "clear",
         offline: true,
         review: null,
       });
+  });
+
+  it("keeps the higher-priority review even when the connection drops", () => {
+    const sync = { kind: "needs_review", count: 2 } as const;
+    assert.deepEqual(syncStatusView(sync, false), syncStatusView(sync, true));
   });
 });
 
