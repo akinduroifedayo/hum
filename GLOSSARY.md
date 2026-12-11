@@ -186,7 +186,7 @@ An asset state that pauses its PMs until the asset returns to In service. In sto
 ### Reports and targets
 
 **Target**:
-One value an Admin sets for one report number at one site, such as "PM compliance at least 95%". Hum fixes the direction, at least or at most. A downtime or cost target is entered as a rate, hours a week or an amount a month. A target belongs to the whole site's number, so a number filtered to one line or one asset shows none. Say "metric target" where it could be mistaken for a priority's target finish time.
+One value an Admin sets for one report number at one site, such as "PM compliance at least 95%". Hum fixes the direction, at least or at most. A downtime or cost target is entered as a rate, hours a week or an amount a month. A target belongs to the whole site's number, so a number for part of the site, such as one line or one asset, shows none. Say "metric target" where it could be mistaken for a priority's target finish time.
 _Avoid_: Goal, KPI, threshold, benchmark
 
 **Scaled target**:
@@ -196,7 +196,7 @@ A downtime or cost target worked out for the date range on screen: one seventh o
 The state of a number that has a target and meets it. A number that has a target and fails it is Off target, which a screen may word as "Below target" or "Over target".
 
 **No target set**:
-The state of a number that could take a target when no Admin has set one. Hum never marks such a number good or bad.
+The state of a whole-site number that could take a target when no Admin has set one. Hum never marks such a number good or bad.
 
 **Time to repair**:
 The name on screen for mean time to repair (MTTR): the average time an asset stays stopped, from its downtime records. The exact calculation is settled with Reports in milestone 5.
