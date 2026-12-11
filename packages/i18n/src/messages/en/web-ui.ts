@@ -7,4 +7,5 @@ import type { Catalog } from "../../index.ts";
 export const webUi = {
   "web-ui.ProofPage.title": "Parts proof",
   "web-ui.spinner.loading": "Loading",
+  "web-ui.label.optional": "(optional)",
 } as const satisfies Catalog;
