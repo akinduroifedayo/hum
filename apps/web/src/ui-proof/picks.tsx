@@ -1,5 +1,5 @@
 import { t } from "@hum/i18n/web-ui";
-import { roleName, sampleSession } from "@hum/session";
+import { type Role, roleName, sampleSession } from "@hum/session";
 import type { ReactElement } from "react";
 import { auditCopy } from "../audit-copy.ts";
 import { auditZoneLabel, exportsInBackground } from "../audit-model.ts";
@@ -251,6 +251,9 @@ function Controls() {
   );
 }
 
+// i18n-ignore: a role key, not words
+const TICKED: readonly Role[] = ["Technician"];
+
 function AddPersonPick({ stock = false }: { stock?: boolean }) {
   if (!home) return null;
   return (
@@ -260,6 +263,8 @@ function AddPersonPick({ stock = false }: { stock?: boolean }) {
         sites={sites}
         signInSites={signInSites}
         companyOpen
+        ticked={TICKED}
+        withSwitch
         choiceClassName={stock ? "stock-p2" : undefined}
       />
     </AddPersonScreen>
@@ -395,7 +400,13 @@ function P4() {
   );
   const roomy = home ? (
     <AddPersonScreen>
-      <AddPersonRebuild site={home} sites={sites} signInSites={signInSites} />
+      <AddPersonRebuild
+        site={home}
+        sites={sites}
+        signInSites={signInSites}
+        ticked={TICKED}
+        withSwitch
+      />
     </AddPersonScreen>
   ) : null;
   return (
