@@ -43,6 +43,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { Alert, AppState, Linking, StyleSheet, View } from "react-native";
+import { actorOf } from "./actor.ts";
 import { AiSettingsScreen } from "./ai/AiSettingsScreen";
 import { AssetTypesScreen } from "./asset-types/AssetTypesScreen";
 import { assetTypesApi } from "./asset-types/api.ts";
@@ -664,7 +665,7 @@ export function SignedIn({
         })
       : [];
   }, [ready, mayReadRecords, siteId, revision, types, me.id, me.name]);
-  const actorRole = session ? currentRole(session) : null;
+  const actorRole = session ? actorOf(session, me).role : null;
   const flagActor = useMemo(
     () => ({ id: me.id, name: me.name, role: actorRole }),
     [me.id, me.name, actorRole],
@@ -1570,7 +1571,7 @@ export function SignedIn({
   ];
   const todayInput = (now: Date): TodayInput => ({
     siteId: currentSite(shown).id,
-    actor: { ...flagActor, role: currentRole(shown) },
+    actor: actorOf(shown, flagActor),
     roles: workRoles,
     guest,
     assets: assetNodes,

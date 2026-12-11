@@ -12,7 +12,7 @@ import {
 } from "@hum/session";
 import { editsTypes } from "../asset-types/list.ts";
 import { hasInbox } from "../inbox/model.ts";
-import { sheet, sheetLinks } from "./copy.ts";
+import { guestAccount, sheet, sheetLinks } from "./copy.ts";
 
 export type LinkId = keyof typeof sheetLinks;
 
@@ -67,9 +67,13 @@ const manageRows: Record<ManageItem, SheetRow> = {
 };
 
 export function accountLine(session: Session): string {
-  return session.companyRole
-    ? `${roleName(session.companyRole)} · ${sheet.allSites}`
-    : `${roleName(currentRole(session))} · ${currentSite(session).name}`;
+  if (session.companyRole)
+    return `${roleName(session.companyRole)} · ${sheet.allSites}`;
+  // A guest holds no role at their one site (#176, #867).
+  const who = session.guest
+    ? guestAccount.badge
+    : roleName(currentRole(session));
+  return `${who} · ${currentSite(session).name}`;
 }
 
 export function siteDetail(
