@@ -175,7 +175,10 @@ export const webUi = {
   "web-ui.gallery.overlays.openWo1048": "Open WO-1048",
   "web-ui.gallery.overlays.putOnHold2": "Put on hold…",
   "web-ui.gallery.overlays.copyLink": "Copy link",
-  "web-ui.gallery.overlays.cancelWorkOrder": "Cancel work order",
+  "web-ui.gallery.overlays.cancelWorkOrderAsks": "Cancel work order…",
+  "web-ui.gallery.overlays.startWork": "Start work",
+  "web-ui.gallery.overlays.startWorkBlocked":
+    "Permit or lockout must be met before work can start",
   "web-ui.gallery.overlays.priority": "Priority",
   "web-ui.gallery.overlays.dueDate": "Due date",
   "web-ui.gallery.overlays.putWo1048OnCase":
@@ -215,8 +218,8 @@ export const webUi = {
     "Put WO-1048 on Case Packer CP-04 on hold",
   "web-ui.gallery.overlays.exportTheAuditTrailFor":
     "Export the audit trail for every work order on this asset",
-  "web-ui.gallery.overlays.cancelWorkOrderAndTell":
-    "Cancel work order and tell Dana Reyes",
+  "web-ui.gallery.overlays.cancelWorkOrderAndTellAsks":
+    "Cancel work order and tell Dana Reyes…",
   "web-ui.gallery.overlays.sort": "Sort",
   "web-ui.gallery.overlays.sortWorkOrders": "Sort work orders",
   "web-ui.ProofPage.dialogChecks": "Dialog checks",

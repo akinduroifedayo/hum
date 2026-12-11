@@ -192,6 +192,11 @@
   outline-offset: 2px;
   box-shadow: 0 0 0 2px var(--focus-ring-gap);
 }
+/* The same ring drawn inside the edge, for menu rows (#870). */
+@utility ui-focus-ring-inset {
+  outline: var(--focus-width) solid var(--focus-ring);
+  outline-offset: calc(-1 * var(--focus-width));
+}
 
 /* BoardUI's three button utilities in Hum's terms. Press: scale(0.97) on
    --duration-press on pointer-down, nothing from the keyboard; the token is 1

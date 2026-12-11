@@ -19,17 +19,18 @@ import {
   Separator as AriaSeparator,
   Text as AriaText,
 } from "react-aria-components";
+import { CheckboxGlyph } from "./checkbox-glyph.tsx";
 import { cx } from "./cx.ts";
 import { useDirection } from "./direction.tsx";
 import type { GlyphId } from "./glyph.tsx";
 import { Glyph } from "./glyph.tsx";
 import {
+  ACTION_MENU_ITEM,
+  ACTION_MENU_WIDTH,
   MENU_DIVIDER,
   MENU_ITEM,
-  MENU_ITEM_INTERACTIVE,
   MENU_ITEMS_CONTAINER,
   MENU_POPOVER_SURFACE,
-  MENU_POPOVER_WIDTH,
   MENU_SECTION_HEADER,
 } from "./menu-styles.ts";
 
@@ -48,10 +49,11 @@ import {
  *     </Menu>
  *   </MenuTrigger>
  *
- * Rows take an optional leading Glyph; a row in a selectable menu or section
- * shows the `check` glyph when it is selected; a destructive row is in the
- * error text colour. Inside a Modal the panel sits above it (z-110), and Esc
- * closes the menu before the dialog.
+ * Shell and rows follow DESIGN.md › Menus and action pop-ups (web) (#870).
+ * The leading slot holds a 14px icon, the check of a single choice or the
+ * checkbox of a multiple choice. A destructive row is in the redline text
+ * colour. Inside a Modal the panel sits above it (z-110), and Esc closes the
+ * menu before the dialog.
  */
 
 export function MenuTrigger(props: AriaMenuTriggerProps) {
@@ -81,8 +83,9 @@ export function Menu<T extends object>({
       placement={placement}
       offset={offset}
       crossOffset={crossOffset}
+      containerPadding={8}
       // Keyboard-opened menus still pop: React Aria exposes no open modality.
-      className={cx(MENU_POPOVER_SURFACE, MENU_POPOVER_WIDTH, popoverClassName)}
+      className={cx(MENU_POPOVER_SURFACE, ACTION_MENU_WIDTH, popoverClassName)}
     >
       <MenuList {...props} />
     </AriaPopover>
@@ -100,6 +103,7 @@ export function MenuList<T extends object>({
       className={(state) =>
         cx(
           MENU_ITEMS_CONTAINER,
+          "group/menu",
           typeof className === "function" ? className(state) : className,
         )
       }
@@ -111,7 +115,7 @@ export interface MenuItemProps<T = object>
   extends Omit<AriaMenuItemProps<T>, "children"> {
   /** A leading glyph. */
   icon?: GlyphId;
-  /** A second line in help type under the label. */
+  /** The effect line: what the row does, or why it can't run now. */
   description?: ReactNode;
   /** Ends, removes or cancels something: the row is in the error colour. */
   isDestructive?: boolean;
@@ -136,38 +140,89 @@ export function MenuItem<T extends object>({
       className={(state) =>
         cx(
           MENU_ITEM,
-          MENU_ITEM_INTERACTIVE,
-          isDestructive && "text-text-error-primary",
+          ACTION_MENU_ITEM,
+          isDestructive && "text-signal-redline-text",
           typeof className === "function" ? className(state) : className,
         )
       }
     >
       {({ isSelected, selectionMode }) => (
         <>
-          {icon ? <Glyph id={icon} size={16} /> : null}
+          <Lead
+            icon={icon}
+            isSelected={isSelected}
+            selectionMode={selectionMode}
+            isDestructive={isDestructive}
+          />
           <span className="flex min-w-0 flex-1 flex-col">
-            <AriaText slot="label" className="wrap-anywhere">
+            <AriaText
+              slot="label"
+              className={cx(description && "font-semibold")}
+            >
               {children}
             </AriaText>
             {description ? (
               <AriaText
                 slot="description"
-                className="font-sans text-help text-text-secondary wrap-anywhere"
+                className="font-sans text-help text-text-secondary"
               >
                 {description}
               </AriaText>
             ) : null}
           </span>
-          {selectionMode !== "none" ? (
-            <Glyph
-              id="check"
-              size={16}
-              className={cx(!isSelected && "invisible")}
-            />
-          ) : null}
         </>
       )}
     </AriaMenuItem>
+  );
+}
+
+// i18n-ignore: Tailwind classes, not words
+const LEAD = "flex size-3.5 shrink-0 items-center justify-center";
+
+/**
+ * The leading slot. A row with nothing to put there still keeps an empty
+ * slot when another row in the menu has one, so the labels line up.
+ */
+function Lead({
+  icon,
+  isSelected,
+  selectionMode,
+  isDestructive,
+}: {
+  icon?: GlyphId;
+  isSelected: boolean;
+  selectionMode: "none" | "single" | "multiple";
+  isDestructive: boolean;
+}) {
+  if (selectionMode === "multiple")
+    return (
+      <span data-lead className={LEAD}>
+        <CheckboxGlyph
+          state={{ isSelected, isIndeterminate: false }}
+          className="size-3.5 [&_svg]:size-2.5"
+        />
+      </span>
+    );
+  if (selectionMode === "single")
+    return (
+      <span data-lead className={cx(LEAD, "text-text-primary")}>
+        {isSelected ? <Glyph id="check" size={14} /> : null}
+      </span>
+    );
+  if (icon)
+    return (
+      <span
+        data-lead
+        className={cx(LEAD, !isDestructive && "text-text-secondary")}
+      >
+        <Glyph id={icon} size={14} />
+      </span>
+    );
+  return (
+    <span
+      aria-hidden="true"
+      className={cx(LEAD, "hidden group-has-[[data-lead]]/menu:flex")}
+    />
   );
 }
 
@@ -211,7 +266,8 @@ export function MenuStill<T extends object>({
     <div
       className={cx(
         MENU_POPOVER_SURFACE,
-        "w-60 min-w-0 max-w-full",
+        ACTION_MENU_WIDTH,
+        "max-w-[min(320px,100%)]",
         panelClassName,
       )}
     >

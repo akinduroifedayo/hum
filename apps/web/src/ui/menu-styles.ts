@@ -38,8 +38,20 @@ export const MENU_ITEM_ACTIVE = "bg-dropdown-item-hover-background";
 export const MENU_ITEM_INTERACTIVE =
   "ui-hover:bg-dropdown-item-hover-background data-focused:bg-dropdown-item-hover-background";
 
-/** A hairline between groups of rows, bleeding through the panel padding. */
-export const MENU_DIVIDER = "-mx-1 my-1 h-px border-0 bg-separator-border";
+/**
+ * Action menus only (DESIGN.md › Menus and action pop-ups (web) (#870)):
+ * 220px wide, growing with the labels to 320px; rows 44px tall below 768px;
+ * the highlighted row on the tray fill, keyboard focus adding Hum's ring
+ * inset. Select and Combobox lists keep the rows above until their ticket.
+ */
+export const ACTION_MENU_WIDTH =
+  "w-max min-w-55 max-w-[min(320px,calc(100vw-16px))]";
+
+export const ACTION_MENU_ITEM =
+  "max-md:min-h-11 ui-hover:bg-tray data-focused:bg-tray data-focus-visible:ui-focus-ring-inset";
+
+/** A hairline between groups of rows, across the panel's inner width. */
+export const MENU_DIVIDER = "my-1 h-px border-0 bg-separator-border";
 
 export const MENU_SECTION_HEADER =
   "px-2 pt-1.5 pb-1 font-sans text-meta text-text-tertiary";

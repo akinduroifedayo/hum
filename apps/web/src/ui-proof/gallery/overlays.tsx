@@ -270,7 +270,7 @@ function WorkOrderItems() {
       </MenuItem>
       <MenuSeparator />
       <MenuItem id="cancel" icon="close" isDestructive>
-        {t("web-ui.gallery.overlays.cancelWorkOrder")}
+        {t("web-ui.gallery.overlays.cancelWorkOrderAsks")}
       </MenuItem>
     </>
   );
@@ -525,9 +525,21 @@ export const overlays: GalleryGroup<
             />
             <MenuStill
               aria-label={t("web-ui.gallery.overlays.workOrderActions")}
-              disabledKeys={["hold", "cancel"]}
+              disabledKeys={["start"]}
             >
-              <WorkOrderItems />
+              <MenuItem
+                id="start"
+                icon="play"
+                description={t("web-ui.gallery.overlays.startWorkBlocked")}
+              >
+                {t("web-ui.gallery.overlays.startWork")}
+              </MenuItem>
+              <MenuItem id="hold" icon="hold">
+                {t("web-ui.gallery.overlays.putOnHold2")}
+              </MenuItem>
+              <MenuItem id="copy" icon="copy">
+                {t("web-ui.gallery.overlays.copyLink")}
+              </MenuItem>
             </MenuStill>
           </div>
         );
@@ -546,7 +558,7 @@ export const overlays: GalleryGroup<
             </MenuItem>
             <MenuSeparator />
             <MenuItem id="cancel" icon="close" isDestructive>
-              {t("web-ui.gallery.overlays.cancelWorkOrderAndTell")}
+              {t("web-ui.gallery.overlays.cancelWorkOrderAndTellAsks")}
             </MenuItem>
           </MenuStill>
         );
