@@ -123,7 +123,7 @@ import {
   TryAgain,
 } from "../shell/States.tsx";
 import type { ToastAction } from "../shell/Toast.tsx";
-import type { Layout } from "../shell-model.ts";
+import { isFilterShortcut, type Layout } from "../shell-model.ts";
 import { statesCopy } from "../states-copy.ts";
 import { loadFailureBody } from "../states-model.ts";
 import type { TriageApi } from "../triage-api.ts";
@@ -523,7 +523,28 @@ export function WorkOrdersPage({
   };
 
   const queueOpen = compact ? drawer.open : wideQueue;
-  const open = (id: string, from: OpenedFrom = "elsewhere") => {
+  const wideRecord =
+    !compact &&
+    reads &&
+    selected !== null &&
+    board !== "week" &&
+    !(triages && board === "requests");
+  useEffect(() => {
+    if (!wideRecord) return;
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey) {
+        if (e.key.toLowerCase() === "k") setWideQueue(false);
+        return;
+      }
+      const target = e.target instanceof HTMLElement ? e.target : null;
+      if (!isFilterShortcut(e.key, target)) return;
+      setWideQueue(true);
+      requestAnimationFrame(() => filterRef.current?.focus());
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [wideRecord, filterRef]);
+  const open =(id: string, from: OpenedFrom = "elsewhere") => {
     setOpenedFrom(from);
     setSelected(id);
     if (queueOpen) closeQueue();
@@ -3166,7 +3187,11 @@ function WorkOrderRail({
       </dl>
     );
   return (
-    <div id={id} className={inColumn ? "wo-rail-in-page" : "wo-rail-in-sheet"}>
+    <section
+      id={id}
+      className={inColumn ? "wo-rail-in-page" : "wo-rail-in-sheet"}
+      aria-label={words.railLabel(codeOf(order))}
+    >
       <div className="rail-head">
         <fieldset className="hum-segmented rail-tabs">
           <legend className="sr-only">{words.railTabs}</legend>
@@ -3185,7 +3210,7 @@ function WorkOrderRail({
         </fieldset>
       </div>
       <div className="rail-body">{body}</div>
-    </div>
+    </section>
   );
 }
 
