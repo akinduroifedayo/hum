@@ -42,3 +42,26 @@ export function landingOf(
   // No bounce on either: a sheet never overshoots, the thumb never passes 0.
   return { kind: "spring", duration, dampingRatio, overshootClamping: true };
 }
+
+/** A Settle curve token (`cubic-bezier(x1, y1, x2, y2)`) as its four numbers. */
+export function bezierOf(curve: string): [number, number, number, number] {
+  const found = /^cubic-bezier\(([^)]*)\)$/.exec(curve);
+  const points = (found?.[1] ?? "").split(",").map(Number);
+  if (points.length !== 4 || points.some(Number.isNaN))
+    throw new Error(`not a cubic-bezier: ${curve}`);
+  return points as [number, number, number, number];
+}
+
+/**
+ * A cross-fade between two states (#824 A1): `--duration-morph` on
+ * `--ease-out`, or `150ms` under Reduce Motion. Opacity only.
+ */
+export function crossFadeOf(reduceMotion: boolean): {
+  duration: number;
+  easing: [number, number, number, number];
+} {
+  return {
+    duration: reduceMotion ? motion.tempo.label : motion.settle.morph.enter,
+    easing: bezierOf(motion.easeOut),
+  };
+}
