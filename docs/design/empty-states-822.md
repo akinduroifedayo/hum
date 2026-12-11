@@ -6,8 +6,8 @@ The mapping is the design lead's inventory, `EMPTY-STATE-INVENTORY-822.md` (Pass
 
 ## The pieces
 
-- **All done:** `QuietLine`. The green check and the state's own title as one flat line: no card, tile, Plate, body, counts or button. Web `apps/web/src/shell/States.tsx`, phone `apps/mobile/src/shell/parts.tsx`. The header keeps its own actions.
-- **A way onwards from all done:** `NextPlaceRow` under the line, a plain list row with a chevron, never a text link. Same two files.
+- **All done:** `QuietLine`, drawn as DESIGN.md's *The quiet line, measured*: the `check` at `20px` (`20pt`) in `--signal-clear-text`, a `10px` gap, the state's own title in Section title type, left on the section headers' edge and `18px` under what is above it. No card, tile, Plate, body, counts or button, no status role. Web `apps/web/src/shell/States.tsx` (each screen's CSS takes its own padding off the `18px`), phone `apps/mobile/src/shell/parts.tsx` (`spaceAbove`). The header keeps its own actions.
+- **A way onwards from all done:** the screen's own list row under the line (Row title type, trailing chevron, the whole row one target), never a new part or a text link.
 - **First use and permission-limited:** web `EmptyView`, phone `EmptyState` (or the screen's text anatomy). At most one action, the standard secondary, never a primary. Permission-limited has no action at all, never a disabled button.
 - **Filtered to nothing:** text only, no art. The reset is the standard secondary; an offer such as `Flag “<query>”` is a second secondary under it.
 - **Inside a section:** one `--text-secondary` line, no button.
@@ -27,7 +27,7 @@ The mapping is the design lead's inventory, `EMPTY-STATE-INVENTORY-822.md` (Pass
 | W6 `Nothing to review` | All done | `QuietLine` |
 | W7 `Nothing in the review queue` | All done | `QuietLine` |
 | W8 Notifications | Named exception | Unchanged |
-| W9 Flags `No flags waiting` | All done | `QuietLine`. Plate, body and button gone. On the waiting filter, `Show added and dismissed flags` is a `NextPlaceRow` under the line |
+| W9 Flags `No flags waiting` | All done | `QuietLine`. Plate, body and button gone. On the waiting filter, `Show added and dismissed flags` is a row of the sheet's flag table under the line |
 | W10 Your flags | First use | Text line. Unchanged |
 | W11 Locations and assets | First use / permission | Plate, title, body, one secondary: `Add location` for editors, else `New asset` for those who may add assets, else none |
 | W12 Location contents | Inside a section | Unchanged |
@@ -61,7 +61,7 @@ The mapping is the design lead's inventory, `EMPTY-STATE-INVENTORY-822.md` (Pass
 | P3 Inbox conflicts | All done | `QuietLine` `Nothing to review`. Card and tile gone |
 | P3b Inbox requests | All done | `QuietLine` with its own title `No requests waiting` |
 | P4 Inbox feed | Named exception | Centered tray drawing (`art="inbox-tray"`); its button keeps the tonal look |
-| P5 Flags `No flags waiting` | All done | `QuietLine`. Card and Plate gone; on the waiting view, `Show added and dismissed flags` is a `NextPlaceRow` under the line |
+| P5 Flags `No flags waiting` | All done | `QuietLine`. Card and Plate gone; on the waiting view, `Show added and dismissed flags` is the screen's own row in an inset group under the line |
 | P6 Your flags | First use | Unchanged |
 | P7 Assets tab | First use / permission | Plate; `Add location` for editors draws the standard secondary; read-only has none |
 | P8 Assets search | Filtered | Text only (`SearchEmpty`); `Reset search`, then `Flag “q”` as a second `SecondaryAction` |
@@ -84,5 +84,5 @@ The mapping is the design lead's inventory, `EMPTY-STATE-INVENTORY-822.md` (Pass
 
 ## Needs design
 
-- **Requests `Decided today` row.** #147 shows decided-today counts under the empty. Neither app has a decided-today view for a `NextPlaceRow` to open, so all done is the quiet line alone.
+- **Requests `Decided today` row.** #147 shows decided-today counts under the empty. Neither app has a decided-today view for a row to open, so all done is the quiet line alone.
 - **Web Flags with a location filter.** An empty list still reads as all done (`No flags waiting`), though other locations may have flags; the way back is the header's location picker. The inventory has no filtered row for Flags, so no new words were invented.
