@@ -7,6 +7,7 @@
   --hum-violet-700: #3D2594;
   --hum-violet-600: #4A30AE;
   --hum-violet-300: #C9B8FF;
+  --hum-violet-25: #F6F5FB;
   --hum-white: #FFFFFF;
   --hum-graphite-0: #FFFFFF;
   --hum-graphite-25: #F9FAFC;
@@ -56,11 +57,12 @@
   --hum-crimson-200: #FBD5D0;
   --hum-crimson-100: #FDECEA;
   --bg-ground: var(--hum-graphite-50);
-  --bg-dock: var(--hum-graphite-900);
+  --bg-dock: var(--hum-violet-25);
   --bg-tray: var(--hum-graphite-100);
   --bg-sheet: var(--hum-graphite-0);
   --bg-elevated: var(--hum-graphite-25);
   --bg-skeleton: var(--hum-graphite-200);
+  --bg-inverse: var(--hum-graphite-900);
   --text-primary: var(--hum-graphite-900);
   --text-secondary: var(--hum-graphite-700);
   --text-muted: var(--hum-graphite-600);
@@ -70,7 +72,7 @@
   --border-control: var(--hum-graphite-500);
   --focus-ring: var(--hum-ink-900);
   --focus-ring-gap: var(--hum-porcelain-100);
-  --focus-ring-on-dock: var(--hum-cobalt-400);
+  --focus-ring-on-dock: var(--focus-ring);
   --brand-violet: var(--hum-violet-700);
   --signal-focus: var(--hum-focus-text);
   --signal-focus-bg: var(--hum-focus-tint);
@@ -86,9 +88,12 @@
   --btn-primary-bg: var(--hum-marigold-300);
   --btn-primary-fg: var(--hum-violet-950);
   --btn-primary-hover-overlay: rgba(26, 16, 51, 0.06);
-  --nav-fg: var(--hum-graphite-300);
+  --nav-fg: var(--text-secondary);
   --nav-current-bg: var(--brand-violet);
   --nav-current-fg: var(--text-on-fill);
+  --nav-hairline: rgba(61, 37, 148, 0.1);
+  --nav-hover-bg: rgba(61, 37, 148, 0.06);
+  --nav-press-bg: rgba(61, 37, 148, 0.1);
   --tab-current-bg: rgba(61, 37, 148, 0.12);
   --tab-current-fg: var(--hum-violet-700);
   --hold-panel-bg: var(--hum-porcelain-100);
@@ -211,6 +216,9 @@
   --shadow-float: 0 8px 24px rgba(20, 22, 28, 0.12), 0 1px 3px rgba(20, 22, 28, 0.08);
   --shadow-modal: 0 20px 48px rgba(20, 22, 28, 0.22);
   --scrim: rgba(20, 22, 28, 0.36);
+  --wash-page: linear-gradient(180deg, rgba(61, 37, 148, 0.09) 0px, rgba(61, 37, 148, 0.054) 150px, rgba(61, 37, 148, 0) 320px);
+  --lift-bg: var(--bg-sheet);
+  --lift-shadow: 0 0 0 1px rgba(61, 37, 148, 0.08), 0 1px 2px rgba(20, 22, 28, 0.05), 0 10px 28px rgba(61, 37, 148, 0.08);
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
@@ -232,11 +240,12 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --bg-ground: var(--hum-graphite-950);
-    --bg-dock: var(--hum-graphite-950);
+    --bg-dock: var(--hum-graphite-925);
     --bg-tray: var(--hum-graphite-925);
     --bg-sheet: var(--hum-graphite-900);
     --bg-elevated: var(--hum-graphite-850);
     --bg-skeleton: var(--hum-graphite-800);
+    --bg-inverse: var(--hum-graphite-950);
     --text-primary: var(--hum-graphite-50);
     --text-secondary: var(--hum-graphite-250);
     --text-muted: var(--hum-graphite-350);
@@ -258,6 +267,9 @@
     --signal-redline-bg: var(--hum-redline-tint-dark);
     --btn-primary-bg: var(--hum-porcelain-50);
     --btn-primary-hover-overlay: rgba(255, 255, 255, 0.08);
+    --nav-hairline: rgba(201, 184, 255, 0.1);
+    --nav-hover-bg: rgba(255, 255, 255, 0.08);
+    --nav-press-bg: rgba(255, 255, 255, 0.12);
     --tab-current-bg: rgba(201, 184, 255, 0.12);
     --tab-current-fg: var(--hum-violet-300);
     --hold-panel-bg: var(--hum-graphite-850);
@@ -268,17 +280,21 @@
     --shadow-float: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 8px 24px rgba(0, 0, 0, 0.5);
     --shadow-modal: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 20px 48px rgba(0, 0, 0, 0.56);
     --scrim: rgba(0, 0, 0, 0.56);
+    --wash-page: linear-gradient(180deg, rgba(74, 48, 174, 0.22) 0px, rgba(74, 48, 174, 0.12) 150px, rgba(74, 48, 174, 0) 340px);
+    --lift-bg: var(--bg-elevated);
+    --lift-shadow: inset 0 1px 0 #C9B8FF, 0 0 0 1px rgba(255, 255, 255, 0.1);
     color-scheme: dark;
   }
 }
 
 [data-theme="dark"] {
   --bg-ground: var(--hum-graphite-950);
-  --bg-dock: var(--hum-graphite-950);
+  --bg-dock: var(--hum-graphite-925);
   --bg-tray: var(--hum-graphite-925);
   --bg-sheet: var(--hum-graphite-900);
   --bg-elevated: var(--hum-graphite-850);
   --bg-skeleton: var(--hum-graphite-800);
+  --bg-inverse: var(--hum-graphite-950);
   --text-primary: var(--hum-graphite-50);
   --text-secondary: var(--hum-graphite-250);
   --text-muted: var(--hum-graphite-350);
@@ -300,6 +316,9 @@
   --signal-redline-bg: var(--hum-redline-tint-dark);
   --btn-primary-bg: var(--hum-porcelain-50);
   --btn-primary-hover-overlay: rgba(255, 255, 255, 0.08);
+  --nav-hairline: rgba(201, 184, 255, 0.1);
+  --nav-hover-bg: rgba(255, 255, 255, 0.08);
+  --nav-press-bg: rgba(255, 255, 255, 0.12);
   --tab-current-bg: rgba(201, 184, 255, 0.12);
   --tab-current-fg: var(--hum-violet-300);
   --hold-panel-bg: var(--hum-graphite-850);
@@ -310,6 +329,9 @@
   --shadow-float: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 8px 24px rgba(0, 0, 0, 0.5);
   --shadow-modal: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 20px 48px rgba(0, 0, 0, 0.56);
   --scrim: rgba(0, 0, 0, 0.56);
+  --wash-page: linear-gradient(180deg, rgba(74, 48, 174, 0.22) 0px, rgba(74, 48, 174, 0.12) 150px, rgba(74, 48, 174, 0) 340px);
+  --lift-bg: var(--bg-elevated);
+  --lift-shadow: inset 0 1px 0 #C9B8FF, 0 0 0 1px rgba(255, 255, 255, 0.1);
   color-scheme: dark;
 }
 

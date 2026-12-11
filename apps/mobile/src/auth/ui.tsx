@@ -129,7 +129,7 @@ export function PrimaryButton({
       : !destructive
         ? colors.ctaPrimaryFg
         : scheme === "dark"
-          ? colors.dock
+          ? colors.inverseBg
           : colors.textOnFill;
   return (
     <Press

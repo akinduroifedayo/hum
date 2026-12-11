@@ -1051,7 +1051,7 @@ function EndAccessBody({
         >
           <HumText
             type="body-large"
-            color={scheme === "dark" ? colors.dock : colors.textOnFill}
+            color={scheme === "dark" ? colors.inverseBg : colors.textOnFill}
             style={styles.sheetButtonLabel}
           >
             {endAccess.confirm}

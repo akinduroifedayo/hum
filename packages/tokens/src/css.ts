@@ -4,11 +4,13 @@ import {
   colorTokenNames,
   colorTokens,
   controlHeight,
+  depth,
   disabledOpacity,
   displayTitleCap,
   enamelLayout,
   fontFamilies,
   iconSize,
+  liftShadow,
   motion,
   peopleStyle,
   primitives,
@@ -19,6 +21,7 @@ import {
   type TokenValue,
   type TypeRole,
   type WebTypeStyle,
+  washGradient,
   webDimensions,
   webRootFontSize,
   webType,
@@ -48,11 +51,21 @@ function shadowLines(scheme: "light" | "dark"): string[] {
   ];
 }
 
+/** The page wash and the lifted card (DESIGN.md "Pass 2 look"). */
+export function depthLines(scheme: "light" | "dark"): string[] {
+  return [
+    `--wash-page: ${washGradient(scheme)};`,
+    `--lift-bg: var(--${depth[scheme].lift.surface});`,
+    `--lift-shadow: ${liftShadow(scheme, "web")};`,
+  ];
+}
+
 function darkLines(): string[] {
   const lines = (
     Object.entries(colorTokens.darkOverrides) as [ColorTokenName, TokenValue][]
   ).map(([name, value]) => `--${name}: ${cssValue(value)};`);
   lines.push(...shadowLines("dark"));
+  lines.push(...depthLines("dark"));
   lines.push("color-scheme: dark;");
   return lines;
 }
@@ -144,6 +157,7 @@ export function generateCss(): string {
   root.push(`--height-input: ${controlHeight.web.input}px;`);
   root.push(`--opacity-disabled: ${disabledOpacity};`);
   root.push(...shadowLines("light"));
+  root.push(...depthLines("light"));
   root.push(`--ease-out: ${motion.easeOut};`);
   root.push(`--ease-in-out: ${motion.easeInOut};`);
   root.push(`--ease-drawer: ${motion.easeDrawer};`);

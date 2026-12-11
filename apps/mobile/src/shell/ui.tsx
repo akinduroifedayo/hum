@@ -110,7 +110,7 @@ export function useShellStatus(): ShellStatus {
 export function inverse(colors: HumColors, scheme: Scheme) {
   return scheme === "dark"
     ? { bg: colors.textPrimary, fg: colors.canvas }
-    : { bg: colors.dock, fg: colors.textOnFill };
+    : { bg: colors.inverseBg, fg: colors.textOnFill };
 }
 
 /**
@@ -124,8 +124,8 @@ export function codeTile(colors: HumColors, scheme: Scheme, inverted: boolean) {
   if (inverted)
     return {
       style: {
-        backgroundColor: colors.dock,
-        borderColor: dark ? colors.hairlineStrong : colors.dock,
+        backgroundColor: colors.inverseBg,
+        borderColor: dark ? colors.hairlineStrong : colors.inverseBg,
         borderWidth: StyleSheet.hairlineWidth,
       },
       fg: colors.textOnFill,

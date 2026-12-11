@@ -927,7 +927,7 @@ export function PhoneHoldUndoBar({
       style={[
         styles.undoBar,
         {
-          backgroundColor: colors.dock,
+          backgroundColor: colors.inverseBg,
           borderColor: colors.hairline,
         },
       ]}
