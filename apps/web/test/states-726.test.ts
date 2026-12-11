@@ -133,8 +133,15 @@ describe("Error: every listed site shows its load error through LoadFailed (#726
     const page = read("flags/FlagsUI.tsx");
     assert.match(page, /offline=\{!site\.online\}/);
     assert.doesNotMatch(page, /loc-failed|flg-empty-title|<EmptyView/);
-    assert.match(page, /<QuietLine\s+text=\{words\.emptyTitle\}/);
-    assert.match(page, /<NextPlaceRow\s+label=\{words\.showHandled\}/);
+    assert.match(page, /<QuietLine text=\{words\.emptyTitle\} \/>/);
+    // The way onwards is the table's own row: Row title name, chevron, the
+    // whole row one button.
+    const next = page.slice(page.indexOf('className="flg-table flg-next"'));
+    assert.match(
+      next.slice(0, 900),
+      /<button\s+type="button"\s+className="flg-row-name"[\s\S]*<span className="hum-type-row-title">\s*\{words\.showHandled\}\s*<\/span>\s*<Icon id="chevron-right"/,
+    );
+    assert.doesNotMatch(page, /NextPlaceRow/);
   });
 
   it("Asset cost takes the connection from its caller (#727)", () => {

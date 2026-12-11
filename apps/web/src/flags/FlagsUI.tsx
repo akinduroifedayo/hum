@@ -62,7 +62,7 @@ import {
   readValueText,
 } from "../nameplate-model.ts";
 import { Icon } from "../shell/Icon.tsx";
-import { LoadFailed, NextPlaceRow, QuietLine } from "../shell/States.tsx";
+import { LoadFailed, QuietLine } from "../shell/States.tsx";
 import type { IconId } from "../shell-model.ts";
 import { statesCopy } from "../states-copy.ts";
 import type { Flags } from "./useFlags.ts";
@@ -339,19 +339,36 @@ export function FlagsSheet({
           />
         ) : "flat" in shown ? (
           shown.flat.length === 0 ? (
-            <QuietLine
-              text={words.emptyTitle}
-              next={
-                state.filter.status === "waiting" ? (
-                  <NextPlaceRow
-                    label={words.showHandled}
-                    onOpen={() =>
-                      dispatch({ type: "filter", filter: { status: "all" } })
-                    }
-                  />
-                ) : undefined
-              }
-            />
+            <>
+              <QuietLine text={words.emptyTitle} />
+              {/* The way onwards (#822) is this table's own row, the whole
+                  row one target, never a link or a button look. */}
+              {state.filter.status === "waiting" ? (
+                <table className="flg-table flg-next" role="presentation">
+                  <tbody>
+                    <tr>
+                      <td>
+                        <button
+                          type="button"
+                          className="flg-row-name"
+                          onClick={() =>
+                            dispatch({
+                              type: "filter",
+                              filter: { status: "all" },
+                            })
+                          }
+                        >
+                          <span className="hum-type-row-title">
+                            {words.showHandled}
+                          </span>
+                          <Icon id="chevron-right" size={14} />
+                        </button>
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              ) : null}
+            </>
           ) : (
             table(shown.flat)
           )
