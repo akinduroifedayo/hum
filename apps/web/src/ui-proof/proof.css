@@ -7,8 +7,11 @@
   --press-scale: 1;
   --duration-press: 0ms;
   --duration-popover: 0ms;
+  --duration-popover-exit: 0ms;
   --duration-morph: 0ms;
+  --duration-morph-exit: 0ms;
   --duration-drawer: 0ms;
+  --duration-drawer-exit: 0ms;
 }
 
 .proof {
@@ -86,4 +89,24 @@
   border: 1px dashed var(--border-strong);
   border-radius: var(--radius-lg);
   background: var(--bg-ground);
+}
+.proof-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+  min-width: 0;
+}
+.proof-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-sm);
+}
+.proof-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
