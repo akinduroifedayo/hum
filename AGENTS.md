@@ -48,6 +48,6 @@ Hum is an open-source CMMS (maintenance management) for plant maintenance teams,
 
 ## Merge authority
 
-Merge authority: the builder may merge PRs to `main` after an independent PASS (Ife, 2026-12-02).
+Merge authority: whoever ships a change follows the pstack Shipping playbook (`poteto-mode`, `playbooks/shipping.md`), including its independent verification, and merges their own PR to `main` when it passes (Ife, 2026-12-11).
 
 While GitHub Actions is off, run `pnpm check` on each PR head before merging. PRs that passed review may merge as a batch, followed by one `pnpm check` on `main`; if `main` is red, find the PR that broke it and fix `main` before the next merge. Remove this line once CI runs again (Ife, 2026-12-09; batching Ife, 2026-12-10).
