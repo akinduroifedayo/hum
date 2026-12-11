@@ -12,7 +12,6 @@ import {
   moveFrom,
   nextStatus,
   parseConflictRow,
-  parseReviewRow,
   type Role,
   type WorkOrderMoveKind,
   type WorkOrderStatus,
@@ -35,6 +34,8 @@ import {
   timeEntriesOf,
   workOrdersOf,
 } from "../../mobile/src/work-orders/store.ts";
+import { parseConflictsView } from "../../web/src/conflicts-view.ts";
+import { reviewQueueOf } from "../../web/src/review-model.ts";
 import {
   count,
   type Device,
@@ -1598,29 +1599,31 @@ test("#179 three phones offline on work orders, time, checklists, photos and rec
       );
   }
   assert.equal(inbox.sees_all, true, "the Supervisor sees the review queue");
-  const reviewShown = inbox.review
-    .map((r) => parseReviewRow(r.row))
-    .filter((e) => e?.detail === true && e.status === "open");
+  // Read through the web's own decoder and queue, so a row it repeats or drops counts (#845).
+  const webQueue = reviewQueueOf(parseConflictsView(inbox));
+  const reviewShown = webQueue.items.map(({ entry }) => entry);
+  assert.equal(
+    webQueue.total,
+    reviewRows.rows.length,
+    "the queue counts each late entry once",
+  );
   assert.equal(
     reviewShown.length,
     reviewRows.rows.length,
     "each late entry is in the review queue once",
   );
   assert.deepEqual(
-    new Map(reviewShown.map((e) => [e?.id, e?.detail ? e.change_id : null])),
+    new Map(reviewShown.map((e) => [e.id, e.change_id])),
     new Map(reviewRows.rows.map((r) => [r.id, r.change_id])),
     "every late entry is in the review queue, each for its own change",
   );
   // Each with what its author sent, for the person deciding it.
   for (const entry of reviewShown) {
-    assert.ok(entry?.detail);
     const e = ledger.get(entry.change_id);
     assert.ok(e, `${entry.id} names its change`);
     assert.equal(entry.table_name, e.table, `${entry.id} kind`);
     assert.equal(entry.record_id, e.record_id, `${entry.id} record`);
-    const on = inbox.review.find(
-      (r) => parseReviewRow(r.row)?.id === entry.id,
-    )?.record;
+    const on = webQueue.items.find((i) => i.entry.id === entry.id)?.record;
     const order = orderNames.get(e.work_order_id);
     assert.ok(on && order, `${entry.id} shows with its work order`);
     assert.equal(on.work_order_id, e.work_order_id, `${entry.id} work order`);
