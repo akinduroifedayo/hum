@@ -1,6 +1,6 @@
 // Milestone 2 journey, see ../m2-journey.md. Synthetic data only.
 const WEB = "http://127.0.0.1:5392"; // set the web port from run.json
-const PASSWORD = "sample dev password 155"; // as printed by the fixture
+const PASSWORD = "sample dev password 155"; // scripts/dev-fixture.mjs (the launcher redacts it from the log)
 const TITLE = "M-304 squealing, hot housing";
 const GUEST_JOB = "M-304 coupling guard refit"; // seeded by the demo fixture
 const PROBLEM = "Drive motor M-304 is squealing and the housing is hot (synthetic demo)";
@@ -48,7 +48,13 @@ await signIn("dana.reyes@example.test");
 await openOrder(TITLE);
 await click({ kind: "role", role: "button", name: "Pass", exact: true });
 await sleep(800);
-await type({ kind: "role", role: "textbox", name: "Reading, °C", exact: true }, "64"); // label text is "Reading · °C"; the browser reports the name as "Reading, °C" (dry run 2026-12-10)
+// The label reads `Reading · °C`; tools compute its accessible name differently, so find the input by its label's text.
+const reading = await evaluate(() => {
+  const label = [...document.querySelectorAll("label")].find((l) => l.textContent.trim().startsWith("Reading"));
+  return label?.htmlFor ? `#${CSS.escape(label.htmlFor)}` : null;
+});
+if (!reading) return { stage: 7, reading, pass: false };
+await type({ kind: "css", selector: reading }, "64");
 await click({ kind: "role", role: "button", name: "Record result", exact: true, nth: 0 });
 await sleep(800);
 await type({ kind: "role", role: "textbox", name: "Note", exact: true }, "Slight scoring on the outer race, replaced bearing (synthetic demo)");

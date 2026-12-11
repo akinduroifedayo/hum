@@ -1,6 +1,6 @@
 // Milestone 2 journey, see ../m2-journey.md. Synthetic data only.
 const WEB = "http://127.0.0.1:5392"; // set the web port from run.json
-const PASSWORD = "sample dev password 155"; // as printed by the fixture
+const PASSWORD = "sample dev password 155"; // scripts/dev-fixture.mjs (the launcher redacts it from the log)
 const TITLE = "M-304 squealing, hot housing";
 const GUEST_JOB = "M-304 coupling guard refit"; // seeded by the demo fixture
 const PROBLEM = "Drive motor M-304 is squealing and the housing is hot (synthetic demo)";
@@ -57,6 +57,17 @@ await click(role("button", "Save as Planned"));
 await waitFor("Confirm schedule");
 await click(role("button", "Confirm schedule"));
 await waitFor("Scheduled WO-");
+// The toast reads `Scheduled WO-0005 for Thu 10 Dec · Day.`: today at D02 (America/Chicago, scripts/dev-fixture.mjs), Day shift.
+const scheduled = await evaluate(() => {
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat("en-GB", { timeZone: "America/Chicago", weekday: "short", day: "numeric", month: "short" })
+      .formatToParts(new Date())
+      .map((p) => [p.type, p.value]),
+  );
+  const today = `${parts.weekday} ${parts.day} ${parts.month}`;
+  const toast = document.body.innerText.match(/Scheduled WO-\d+ for [^\n]*/)?.[0] ?? "";
+  return { toast, today, ok: toast.endsWith(` for ${today} · Day.`) };
+});
 await openOrder(TITLE);
 await click(role("button", "Use a template"));
 await sleep(500);
@@ -88,4 +99,4 @@ await waitFor("is invited and ticked below");
 const invite = await evaluate(() => document.body.innerText.match(/https?:\/\/\S+\/invite\/\S+/)?.[0] || null);
 await click(role("button", "Save changes"));
 await waitFor("With Kofi Mensah");
-return { stage: 4, scheduled: true, checklistSteps: 3, guestJob: GUEST_JOB, invite, pass: !!invite };
+return { stage: 4, scheduled, checklistSteps: 3, guestJob: GUEST_JOB, invite, pass: scheduled.ok && !!invite };

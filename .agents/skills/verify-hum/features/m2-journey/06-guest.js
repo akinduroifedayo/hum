@@ -1,6 +1,6 @@
 // Milestone 2 journey, see ../m2-journey.md. Synthetic data only.
 const WEB = "http://127.0.0.1:5392"; // set the web port from run.json
-const PASSWORD = "sample dev password 155"; // as printed by the fixture
+const PASSWORD = "sample dev password 155"; // scripts/dev-fixture.mjs (the launcher redacts it from the log)
 const TITLE = "M-304 squealing, hot housing";
 const GUEST_JOB = "M-304 coupling guard refit"; // seeded by the demo fixture
 const PROBLEM = "Drive motor M-304 is squealing and the housing is hot (synthetic demo)";
@@ -54,6 +54,12 @@ await waitFor("Set password and join");
 await type({ kind: "css", selector: "input[type=password]" }, "sample guest password 179 demo");
 await click(role("button", "Set password and join"));
 await waitFor("Guest access");
+// `Guest access` also shows over the loading skeleton (GuestShell.tsx): wait for a real row or the empty note.
+const loaded = await until(
+  () => !document.querySelector(".guest-list[aria-busy=true]") && !!document.querySelector(".guest-row:not(.is-skeleton), .guest-note"),
+  10000,
+);
+if (!loaded) return { stage: 6, loaded, pass: false };
 const list = await evaluate(() => {
   const t = document.body.innerText;
   return { codes: [...new Set(t.match(/WO-\d{4}/g) || [])], title: t.includes("M-304 coupling guard refit"), other: t.includes("M-304 squealing") };
