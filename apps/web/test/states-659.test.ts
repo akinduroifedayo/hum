@@ -262,6 +262,23 @@ describe("Empty (whole view) (#659)", () => {
     );
     assert.doesNotMatch(page, /words\.emptyOpenBody/);
   });
+
+  it("People filtered to nothing: the first-use title type, the scope hint as secondary body (#822)", () => {
+    const page = read("people/PeoplePage.tsx");
+    assert.match(
+      page,
+      /<p className="hum-type-title-section people-empty-title">\s*\{peopleCopy\.noMatches\(filter\.query\.trim\(\)\)\}/,
+    );
+    assert.match(
+      page,
+      /<p className="hum-type-body">\s*\{peopleCopy\.searchScope\(siteName\)\}/,
+    );
+    const css = read("people.css");
+    assert.match(
+      css.slice(css.indexOf(".people-empty {")).split("}")[0] ?? "",
+      /color: var\(--text-secondary\)/,
+    );
+  });
 });
 
 describe("copy (#664, #677, #668)", () => {

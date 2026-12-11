@@ -92,16 +92,17 @@
   justify-items: start;
   gap: var(--space-sm);
   margin: var(--space-lg) var(--space-sm);
-  color: var(--text-muted);
+  color: var(--text-secondary);
   font-size: var(--helper-size);
   overflow-wrap: anywhere;
 }
 .people-empty p {
   margin: 0;
 }
+/* Filtered to nothing (#822): the title in the first-use title type, the
+   scope hint as body in text-secondary. */
 .people-empty-title {
   color: var(--text-primary);
-  font-weight: 600;
 }
 .person-row {
   display: flex;

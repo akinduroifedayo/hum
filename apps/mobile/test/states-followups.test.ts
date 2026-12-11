@@ -78,6 +78,22 @@ describe("Phone empties: Plate on whole views only (#733)", () => {
     assert.doesNotMatch(search, /<EmptyState|\bicon=|art="plate"/);
     assert.match(search, /<SecondaryAction[\s\S]*?flagCopy\.flagQuery/);
   });
+
+  it("titles a search with no hits in the first-use title type, the scope hint in secondary body (#822)", () => {
+    const ui = read("../src/asset-types/ui.tsx");
+    const empty = ui.slice(
+      ui.indexOf("export function SearchEmpty"),
+      ui.indexOf("export function InfoRow"),
+    );
+    assert.match(
+      empty,
+      /<HumText type="title-section" color=\{colors\.textPrimary\}>\s*\{title\}/,
+    );
+    assert.match(
+      empty,
+      /<HumText type="body" color=\{colors\.textSecondary\}>\s*\{body\}/,
+    );
+  });
 });
 
 describe("Phone Time entries load error (#734)", () => {

@@ -324,7 +324,8 @@ export function SecondaryAction({
 }
 
 /**
- * A search with no hits (#822): text only on the wash, no panel or tile,
+ * A search with no hits (#822): text only on the wash, no panel or tile; the
+ * title in the first-use title type, the scope hint as body in secondary,
  * then its reset as the standard secondary.
  */
 export function SearchEmpty({
@@ -342,7 +343,7 @@ export function SearchEmpty({
   const { colors } = useShell();
   return (
     <View style={styles.searchEmpty}>
-      <HumText type="body-large" color={colors.textPrimary}>
+      <HumText type="title-section" color={colors.textPrimary}>
         {title}
       </HumText>
       {body ? (

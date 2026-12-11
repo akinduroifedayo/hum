@@ -323,10 +323,12 @@ function PeopleTray({
               <div className="people-empty" role="status">
                 {filter.query.trim() ? (
                   <>
-                    <p className="people-empty-title">
+                    <p className="hum-type-title-section people-empty-title">
                       {peopleCopy.noMatches(filter.query.trim())}
                     </p>
-                    <p>{peopleCopy.searchScope(siteName)}</p>
+                    <p className="hum-type-body">
+                      {peopleCopy.searchScope(siteName)}
+                    </p>
                     <button
                       type="button"
                       className="hum-btn hum-btn--secondary"
@@ -337,7 +339,7 @@ function PeopleTray({
                   </>
                 ) : (
                   <>
-                    <p className="people-empty-title">
+                    <p className="hum-type-title-section people-empty-title">
                       {peopleCopy.noFilterMatches}
                     </p>
                     {filtersSet(filter) ? (
