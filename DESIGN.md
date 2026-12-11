@@ -1161,7 +1161,7 @@ Hum's web components are built from [BoardUI](https://github.com/BoardUI/boardui
 | `react-aria-components` | Approved (Ife, 2026-12-11) | Behaviour for every copied part: menus, popovers, tooltips, selects, fields, the command menu; dialogs only after the proof in the fit table |
 | `motion` | Approved (Ife, 2026-12-11) | On shipped screens, only for uses marked Approved under *Motion (the library)* below; none is yet |
 | `@tanstack/react-table` 8 | Approved for its step (Ife, 2026-12-11) | Added with the first table rebuild, not before |
-| `recharts` 3 | Approved for its step (Ife, 2026-12-11) | Added with Reports and Home charts, not before |
+| `recharts` 3 | Approved for its step (Ife, 2026-12-11) | Added with Reports and Home charts, not before; loaded only with a screen that draws a chart, never in the app's first bundle |
 | Base UI (`@base-ui/react`), `cmdk` | **Withdrawn** (Ife, 2026-12-11). Neither was ever installed | — |
 | Remix Icon, Next | **Refused** (Ife, 2026-12-11) | Copied parts use icons from `brand/icons/` and plain images |
 | Radix, Lucide, Sonner, `@animate-ui/react`, any other package | Not approved | Each needs its own yes |
@@ -1173,9 +1173,10 @@ Merging this section installs nothing. Each package is added in the PR for the f
 **How a component gets built.**
 1. Copy the BoardUI source for the part at the pinned commit (`c87984b` until this line is changed), keeping its MIT notice in the file. BoardUI's repo is generated and takes no pull requests, so Hum owns the copy from then on.
 2. Remove what Hum does not take: Remix icons (use `brand/icons/`), Next parts, loops and count-ups (see the motion limits), stock copy.
-3. Give it Hum's look through the theme map below. No hex values and no second palette.
+3. Give it Hum's look through the theme map below. No colour written as a literal in any form (hex, `rgb()`, `oklch()`) and no second palette.
 4. Time it with the Settle tokens through React Aria's state attributes (`data-entering`, `data-exiting`, `data-pressed`, `data-focus-visible`) and CSS transitions, so it stays interruptible.
 5. Show it on the proof page in every state, light and dark, at 200% zoom and at narrow width, before any shipped screen uses it.
+6. Check it again on each shipped screen that takes it, in light and dark. Hum's screen CSS is not in a cascade layer and Tailwind's utility classes are, so a screen rule (for example `.asset-view-switch button`) outranks a copied part's classes, and the proof page alone can't show that. The PR for the part lists each such override it found and how it was removed.
 
 **Theme map.** One file maps BoardUI's variable names onto Hum tokens (`@theme inline`). It must pass `css-vars` and `no-hex`.
 
@@ -1210,6 +1211,7 @@ Merging this section installs nothing. Each package is added in the PR for the f
 | Checkbox, radio, switch | Forms, checklists, `AiSwitch` | `Checkbox`, `Radio`, `Switch` | **Rebuild planned**; no drawn tick animation (100+ a day) |
 | Select, combobox | Asset, people and reason pickers | `Select`, `Combobox` | **Rebuild planned** the pickers this file already wanted custom. Native `<select>` elements are not swept |
 | Menu, popover, tooltip | The 9 `role="menu"` menus, site switcher, filters, sidebar labels (#870) | React Aria `Menu`, `Popover`, `Tooltip` with BoardUI styles | **Rebuild planned**; shell and rows per *Menus and action pop-ups (web) (#870)*. BoardUI's own Dropdown is not a keyboard menu and is not used |
+| Right-click menu | The menus a row already opens by right-click, the ContextMenu key or `Shift+F10`: location rows (tree and Work Sheet), and the asset-type field by right-click only (#870) | `ContextMenu`, with the row styles it shares with the menus (`menu-styles`) | **Rebuild planned**, Hum's look; rules under *Menus and action pop-ups (web) (#870)* › Right-click. No new package: it is React Aria `Menu` in a React Aria `Popover` |
 | Command menu | #871 | `CommandPalette` | **Rebuild planned** to the approved design; its DESIGN.md section (#873) lands before the build |
 | Skeleton, inline alert | First load, form errors | `Skeleton`, alert | **Rebuild planned**, still block, no sheen |
 | Dialog, side sheet | Shared `Modal`, `440px` side sheets | `Modal`, `Drawer` | **Proof first.** The native `<dialog>` and *Dialogs (web)* stay until the proof page shows the #654, #656 and #679 checks pass on the new parts |
@@ -1332,6 +1334,15 @@ One shell and one row anatomy for every web action menu and action pop-up: the `
 | Separator | `1px` `--border-hairline` across the menu’s inner width, `4px` above and below. Use it between groups of a different kind, and above a destructive row |
 
 **Keys and focus.** `Enter`, `Space` or `↓` on the trigger opens the menu with the first row highlighted. `↑` `↓` move, `Home` and `End` jump, typing a letter moves to the next row that starts with it. `Enter` or `Space` runs the row. `Esc` or a click outside closes it and returns focus to the trigger; when a row opens a dialog, focus goes to the dialog and returns to the trigger when the dialog closes. The filter chip menu keeps its own contents rules: a single choice closes on pick, a multiple choice stays open, `Clear` works as today, and the Delivery log Person search keeps its typing and its first-`Esc`-clears-the-query rule.
+
+**Right-click.** Where a row already opens its menu by right-click, the ContextMenu key or `Shift+F10` (today the location rows in the tree and the Work Sheet by all three; the asset-type field by right-click only, and this adds no key opening there), that opening is served by the copied BoardUI `ContextMenu` (*Component sources* › Fit table). It shows the same rows as that row’s `⋯` menu, in this shell and row anatomy, and opens where *Shell* says.
+
+- It adds right-click to no other surface. A new right-click menu is a new pattern and is proposed first.
+- Taken out of the copy: the `2px` blur on open and close, the blur fade at the top of a scrolling menu, its own `14px` panel radius, the accent-coloured check, and opening by a long touch press. On a touch screen the `⋯` button is the way in.
+- Submenus are not used; no Hum menu has one.
+- A pointer open grows from the pointer with the *Motion* values below; a keyboard open moves nothing.
+- It closes on `Esc` or a press outside, and focus returns to the row. Because it is fixed at the point where it opened, it also closes when the page scrolls.
+- Its stock screen-reader name (`Actions`) is replaced by the menu’s own Hum label, through the i18n text check.
 
 **Motion.** *Component sources* › Motion limits: a pointer open uses `--duration-popover` in and `--duration-popover-exit` out on `--ease-out`, `scale(0.95)` plus opacity from the trigger; a keyboard open moves nothing; reduced motion is a `150ms` opacity-only change. These values replace the older per-screen menu timings.
 
