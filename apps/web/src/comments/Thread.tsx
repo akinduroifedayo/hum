@@ -25,6 +25,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { Menu, MenuItem, MenuTrigger } from "@/menu.tsx";
 import { createCaller, humFetch, writeSignal } from "../api-call.ts";
 import { preparePhoto } from "../requests/photo.ts";
 import { type DraftPhoto, partOf, sha256Hex } from "../requests-model.ts";
@@ -187,134 +188,30 @@ function CommentActions({
   edit?: () => void;
   withdraw?: () => void;
 }) {
-  const id = useId();
-  const anchor = useRef<HTMLButtonElement>(null);
-  const menu = useRef<HTMLDivElement>(null);
-  const [open, setOpen] = useState(false);
-  useEffect(() => {
-    if (!open) return;
-    const dismiss = (event: Event) => {
-      const panel = menu.current;
-      if (panel?.matches(":popover-open") && event.target !== panel)
-        panel.hidePopover();
-    };
-    window.addEventListener("scroll", dismiss, true);
-    window.addEventListener("resize", dismiss);
-    return () => {
-      window.removeEventListener("scroll", dismiss, true);
-      window.removeEventListener("resize", dismiss);
-    };
-  }, [open]);
-  const close = () => {
-    menu.current?.hidePopover();
-    anchor.current?.focus({ preventScroll: true });
-  };
+  // The menu part places, keys and dismisses it, and hands focus back to
+  // the `⋯` before a row runs.
   return (
-    <>
+    <MenuTrigger>
       <button
-        ref={anchor}
         type="button"
         className="hum-btn hum-btn--secondary comment-actions-trigger"
         aria-label={t("web.comments.actions")}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        popoverTarget={id}
       >
         <Icon id="more" size={16} />
       </button>
-      <div
-        ref={menu}
-        id={id}
-        popover="auto"
-        className="wo-popover wo-more-menu comment-actions-menu"
-        role="menu"
-        aria-label={t("web.comments.actions")}
-        onBeforeToggle={(event) => {
-          if (event.newState !== "open" || !anchor.current) return;
-          const { top, right, bottom } = anchor.current.getBoundingClientRect();
-          const panel = event.currentTarget;
-          const below = window.innerHeight - bottom;
-          const above = below < 120 && top > below;
-          panel.style.top = above
-            ? "auto"
-            : `calc(${bottom}px + var(--space-unit))`;
-          panel.style.bottom = above
-            ? `calc(${window.innerHeight - top}px + var(--space-unit))`
-            : "auto";
-          panel.style.right = `max(var(--space-sm), ${window.innerWidth - right}px)`;
-          panel.style.maxHeight = `calc(${above ? top : below}px - var(--space-sm))`;
-        }}
-        onToggle={(event) => {
-          const showing = event.newState === "open";
-          setOpen(showing);
-          if (showing)
-            event.currentTarget
-              .querySelector("button")
-              ?.focus({ preventScroll: true });
-        }}
-        onKeyDown={(event) => {
-          if (event.key === "Tab") {
-            close();
-            return;
-          }
-          const items = Array.from(
-            event.currentTarget.querySelectorAll("button"),
-          );
-          if (!(event.target instanceof HTMLButtonElement)) return;
-          const index = items.indexOf(event.target);
-          let next: number;
-          switch (event.key) {
-            case "ArrowDown":
-              next = (index + 1) % items.length;
-              break;
-            case "ArrowUp":
-              next = (index - 1 + items.length) % items.length;
-              break;
-            case "Home":
-              next = 0;
-              break;
-            case "End":
-              next = items.length - 1;
-              break;
-            default:
-              return;
-          }
-          event.preventDefault();
-          items[next]?.focus();
-        }}
-      >
+      <Menu placement="bottom end" aria-label={t("web.comments.actions")}>
         {edit ? (
-          <button
-            type="button"
-            role="menuitem"
-            tabIndex={-1}
-            className="wo-popover-item"
-            onClick={() => {
-              close();
-              edit();
-            }}
-          >
-            <span className="wo-popover-label">{t("web.comments.edit")}</span>
-          </button>
+          <MenuItem id="edit" onAction={edit}>
+            {t("web.comments.edit")}
+          </MenuItem>
         ) : null}
         {withdraw ? (
-          <button
-            type="button"
-            role="menuitem"
-            tabIndex={-1}
-            className="wo-popover-item"
-            onClick={() => {
-              close();
-              withdraw();
-            }}
-          >
-            <span className="wo-popover-label">
-              {t("web.comments.withdraw")}
-            </span>
-          </button>
+          <MenuItem id="withdraw" onAction={withdraw}>
+            {t("web.comments.withdraw")}
+          </MenuItem>
         ) : null}
-      </div>
-    </>
+      </Menu>
+    </MenuTrigger>
   );
 }
 

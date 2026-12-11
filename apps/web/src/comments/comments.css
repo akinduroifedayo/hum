@@ -72,16 +72,6 @@
   min-height: 44px;
   padding: 0;
 }
-.wo-popover.comment-actions-menu {
-  position: fixed;
-  inset: auto;
-  margin: 0;
-  overflow-y: auto;
-}
-.comment-actions-menu .wo-popover-item {
-  min-height: 44px;
-  align-content: center;
-}
 .comment-mode button,
 .comment-picks button {
   border: 1px solid var(--border-hairline);

@@ -43,6 +43,15 @@ import {
 } from "react";
 import { Checkbox } from "@/checkbox.tsx";
 import {
+  Menu,
+  MenuItem,
+  MenuList,
+  MenuReturnContext,
+  MenuSection,
+  MenuSeparator,
+  MenuTrigger,
+} from "@/menu.tsx";
+import {
   SegmentedControl,
   SegmentedControlItem,
 } from "@/segmented-control.tsx";
@@ -1344,104 +1353,60 @@ function MarkMissingDialog({
   );
 }
 
-/** Focuses the first item; a click outside or Escape closes it. */
-function usePopover(
-  anchor: RefObject<HTMLElement | null>,
-  onClose: () => void,
-) {
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    ref.current
-      ?.querySelector<HTMLButtonElement>("button:not([disabled])")
-      ?.focus();
-    const onDown = (e: PointerEvent) => {
-      const target = e.target as Node;
-      if (!ref.current?.contains(target) && !anchor.current?.contains(target))
-        onClose();
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      onClose();
-      anchor.current?.focus();
-    };
-    document.addEventListener("pointerdown", onDown);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("pointerdown", onDown);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [anchor, onClose]);
-  return ref;
-}
-
-/** The header's `⋯`: actions that don't need a visible button. */
+/**
+ * The header's `⋯`: actions that don't need a visible button. The menu
+ * part places it under the trailing edge, keys it and hands focus back to
+ * the `⋯` before a row runs, so a dialog a row opens returns there.
+ */
 export function MoreMenu({
-  anchor,
+  isOpen,
+  onOpenChange,
   onEdit,
   editDisabled,
   onAssign,
   onFollowUp,
   onChangePriority,
-  onClose,
 }: {
-  anchor: RefObject<HTMLElement | null>;
+  isOpen: boolean;
+  onOpenChange: (open: boolean) => void;
   onEdit?: () => void;
   editDisabled: boolean;
   onAssign?: () => void;
   onFollowUp?: () => void;
   onChangePriority?: () => void;
-  onClose: () => void;
 }) {
-  const ref = usePopover(anchor, onClose);
   return (
-    <div
-      ref={ref}
-      className="wo-popover wo-more-menu"
-      role="menu"
-      aria-label={words.moreActions}
-    >
-      {onEdit ? (
-        <button
-          type="button"
-          role="menuitem"
-          className="wo-popover-item"
-          disabled={editDisabled}
-          onClick={onEdit}
-        >
-          <span className="wo-popover-label">{words.edit}</span>
-        </button>
-      ) : null}
-      {onAssign ? (
-        <button
-          type="button"
-          role="menuitem"
-          className="wo-popover-item"
-          onClick={onAssign}
-        >
-          <span className="wo-popover-label">{words.assignAction}</span>
-        </button>
-      ) : null}
-      {onFollowUp ? (
-        <button
-          type="button"
-          role="menuitem"
-          className="wo-popover-item"
-          onClick={onFollowUp}
-        >
-          <span className="wo-popover-label">{words.followUpAction}</span>
-        </button>
-      ) : null}
-      {onChangePriority ? (
-        <button
-          type="button"
-          role="menuitem"
-          className="wo-popover-item"
-          onClick={onChangePriority}
-        >
-          <span className="wo-popover-label">{words.changePriorityAction}</span>
-        </button>
-      ) : null}
-    </div>
+    <MenuTrigger isOpen={isOpen} onOpenChange={onOpenChange}>
+      <button
+        type="button"
+        className="hum-btn hum-btn--secondary"
+        aria-label={words.moreActions}
+      >
+        <Icon id="more" size={14} />
+      </button>
+      <Menu placement="bottom end" aria-label={words.moreActions}>
+        {onEdit ? (
+          <MenuItem id="edit" isDisabled={editDisabled} onAction={onEdit}>
+            {words.edit}
+          </MenuItem>
+        ) : null}
+        {onAssign ? (
+          <MenuItem id="assign" onAction={onAssign}>
+            {words.assignAction}
+          </MenuItem>
+        ) : null}
+        {onFollowUp ? (
+          <MenuItem id="follow-up" onAction={onFollowUp}>
+            {words.followUpAction}
+          </MenuItem>
+        ) : null}
+        {onChangePriority ? (
+          <MenuItem id="priority" onAction={onChangePriority}>
+            {words.changePriorityAction}
+          </MenuItem>
+        ) : null}
+      </Menu>
+    </MenuTrigger>
   );
 }
 
@@ -1802,72 +1767,164 @@ function PlanDialog({
   );
 }
 
+/**
+ * Change status (DESIGN.md › Menus and action pop-ups (web)): a 360px menu
+ * under the status button, each row with its effect line, `Cancel work
+ * order…` last below a hairline. In the phone layout's pinned bar it is the
+ * bottom sheet over the scrim instead, with the same rows: the menu part's
+ * rows give it its keys and roles, and Escape or the scrim closes it.
+ */
 export function StatusPopover({
   order,
   options,
   anchor,
   busy,
+  disabled,
+  sheet,
+  isOpen,
+  onOpenChange,
   onPick,
   onPutOnHold,
-  onClose,
 }: {
   order: WorkOrder;
   options: readonly MoveOption[];
-  anchor: RefObject<HTMLElement | null>;
+  anchor: RefObject<HTMLButtonElement | null>;
   busy: boolean;
+  /** No connection: the status button can't be pressed. */
+  disabled: boolean;
+  /** The pinned bar's bottom sheet, below 600px of record width. */
+  sheet: boolean;
+  isOpen: boolean;
+  onOpenChange: (open: boolean) => void;
   onPick: (option: MoveOption) => void;
   onPutOnHold?: () => void;
-  onClose: () => void;
 }) {
-  const ref = usePopover(anchor, onClose);
-  return (
-    <div
-      ref={ref}
-      className="wo-popover"
-      role="menu"
-      aria-label={words.moveHeader(codeOf(order), order.status)}
-    >
-      <p className="wo-popover-head">
-        {words.moveHeader(codeOf(order), order.status)}
-      </p>
-      {options.map((option) => (
-        <button
-          key={option.kind}
-          type="button"
-          role="menuitem"
-          className={`wo-popover-item${option.kind === "cancel" ? " is-cancel" : ""}`}
-          disabled={busy || option.disabled}
-          onClick={() => onPick(option)}
-        >
-          <span className="wo-popover-label">
-            {option.kind === "close" || option.kind === "cancel" ? null : (
-              <Icon
-                id={option.kind === "back" ? "arrow-up" : "chevron-right"}
-                size={14}
-              />
-            )}
+  const head = words.moveHeader(codeOf(order), order.status);
+  const sheetOpen = sheet && isOpen;
+  useEffect(() => {
+    if (!sheetOpen) return;
+    // The sheet's rows have no popover to close them on Escape.
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      onOpenChange(false);
+      anchor.current?.focus();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [sheetOpen, onOpenChange, anchor]);
+  const cancel = options.find((option) => option.kind === "cancel");
+  // The sheet's 48px rows.
+  const row = sheet ? "wo-status-row" : undefined;
+  const rows = [
+    <MenuSection key="moves" title={head}>
+      {options
+        .filter((option) => option !== cancel)
+        .map((option) => (
+          <MenuItem
+            key={option.kind}
+            id={option.kind}
+            icon={
+              option.kind === "close"
+                ? undefined
+                : option.kind === "back"
+                  ? "arrow-up"
+                  : "chevron-right"
+            }
+            description={option.effect}
+            isDisabled={busy || option.disabled}
+            className={row}
+            onAction={() => onPick(option)}
+          >
             {option.label}
-          </span>
-          <span className="wo-popover-effect">{option.effect}</span>
-        </button>
-      ))}
+          </MenuItem>
+        ))}
       {onPutOnHold ? (
-        <button
-          type="button"
-          role="menuitem"
-          className="wo-popover-item"
-          disabled={busy}
-          onClick={onPutOnHold}
+        <MenuItem
+          id="hold"
+          icon="hold"
+          description={t("web.work-orders.WorkOrderDialogs.StatusPopover.2")}
+          isDisabled={busy}
+          className={row}
+          onAction={onPutOnHold}
         >
-          <span className="wo-popover-label">
-            <Icon id="hold" size={14} />
-            {t("web.work-orders.WorkOrderDialogs.StatusPopover")}
-          </span>
-          <span className="wo-popover-effect">
-            {t("web.work-orders.WorkOrderDialogs.StatusPopover.2")}
-          </span>
-        </button>
+          {t("web.work-orders.WorkOrderDialogs.StatusPopover")}
+        </MenuItem>
       ) : null}
-    </div>
+    </MenuSection>,
+    ...(cancel
+      ? [
+          <MenuSeparator key="before-cancel" />,
+          <MenuItem
+            key="cancel"
+            id="cancel"
+            isDestructive
+            description={cancel.effect}
+            isDisabled={busy || cancel.disabled}
+            className={row}
+            onAction={() => onPick(cancel)}
+          >
+            {cancel.label}
+          </MenuItem>,
+        ]
+      : []),
+  ];
+  const label = (
+    <>
+      {words.changeStatus}
+      <Icon id="chevron-down" size={14} />
+    </>
+  );
+
+  if (!sheet)
+    return (
+      <MenuTrigger isOpen={isOpen} onOpenChange={onOpenChange}>
+        <button
+          ref={anchor}
+          type="button"
+          className="hum-btn hum-btn--secondary"
+          aria-busy={busy ? true : undefined}
+          disabled={disabled}
+        >
+          {label}
+        </button>
+        <Menu
+          placement="bottom start"
+          popoverClassName="wo-status-menu"
+          aria-label={head}
+        >
+          {rows}
+        </Menu>
+      </MenuTrigger>
+    );
+
+  return (
+    <>
+      <button
+        ref={anchor}
+        type="button"
+        className="hum-btn hum-btn--secondary"
+        aria-haspopup="menu"
+        aria-expanded={isOpen}
+        aria-busy={busy ? true : undefined}
+        disabled={disabled}
+        onClick={() => onOpenChange(!isOpen)}
+      >
+        {label}
+      </button>
+      {isOpen ? (
+        <div className="wo-status-sheet">
+          {/* A row hands focus back to the status button before it runs. */}
+          <MenuReturnContext.Provider value={() => anchor.current}>
+            <MenuList
+              aria-label={head}
+              autoFocus="first"
+              onClose={() => onOpenChange(false)}
+            >
+              {rows}
+            </MenuList>
+          </MenuReturnContext.Provider>
+        </div>
+      ) : null}
+    </>
   );
 }

@@ -273,7 +273,6 @@
   color: var(--text-muted);
 }
 .meter-overflow {
-  position: relative;
   width: max-content;
   margin-inline-start: auto;
 }
@@ -281,20 +280,6 @@
   width: 28px;
   height: 28px;
   padding: 0;
-}
-.meter-popover {
-  position: fixed;
-  z-index: 2;
-  left: 0;
-  top: 0;
-  width: max-content;
-  padding: var(--space-unit);
-  border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-md);
-  background: var(--bg-sheet);
-  box-shadow: var(--shadow-float);
-  transform-origin: top right;
-  animation: meter-enter var(--duration-popover) var(--ease-out);
 }
 .meter-facts dd {
   overflow-wrap: anywhere;
@@ -652,8 +637,5 @@
   }
   .meter-dialog.meter-closing {
     animation-duration: 150ms;
-  }
-  .meter-popover {
-    animation: none;
   }
 }
