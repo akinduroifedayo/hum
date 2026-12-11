@@ -62,7 +62,7 @@ interface DueRow {
   shift_id: string | null;
 }
 
-/** How many days back overlapping shifts are followed to find a stretch's start. */
+/** How many days back and ahead overlapping shifts are followed to find a stretch's start and end. */
 const STRETCH_DAYS = 15;
 const MINUTE = 60_000;
 
@@ -117,9 +117,9 @@ function runsOf(
   timeZone: string,
 ): Stretch[] {
   const runs: Stretch[] = [];
-  // Through tomorrow: a run starting tomorrow can overlap one that started
-  // today, and then the stretch already ends with it (#769).
-  for (let back = STRETCH_DAYS; back >= -1; back--) {
+  // Ahead as far as back: runs on later days can chain onto today's, and
+  // then the stretch already ends with the last of them (#769).
+  for (let back = STRETCH_DAYS; back >= -STRETCH_DAYS; back--) {
     const day = addDays(today, -back);
     for (const shift of shifts) {
       if (!isShiftWorkingOn(shift, day)) continue;
