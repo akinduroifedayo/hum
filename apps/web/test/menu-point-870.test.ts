@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
-import { rowStart, trailingEdge } from "../src/locations/menu-point.ts";
+import type { KeyboardEvent } from "react";
+import {
+  arrowDownOpens,
+  rowStart,
+  trailingEdge,
+} from "../src/locations/menu-point.ts";
+import type { MenuPoint } from "../src/ui/context-menu.tsx";
 
 // #870: the location row menu, the asset-type field menu and the asset `⋯`
 // open on ContextMenu at a point the screen gives it. Under a `⋯` the menu
@@ -88,5 +94,31 @@ describe("#870 where the row menus open", () => {
       read("locations/AssetDialogs.tsx"),
       /<Menu placement="bottom end"/,
     );
+  });
+
+  it("opens a ⋯ on ↓ as on Enter and Space, and leaves other keys", () => {
+    globalThis.getComputedStyle = (() => ({
+      direction: "ltr",
+    })) as unknown as typeof getComputedStyle;
+    const opened: MenuPoint[] = [];
+    let prevented = 0;
+    const press = (key: string) =>
+      arrowDownOpens((at) => opened.push(at))({
+        key,
+        currentTarget: { getBoundingClientRect: () => button },
+        preventDefault: () => prevented++,
+        stopPropagation: () => {},
+      } as unknown as KeyboardEvent<Element>);
+    press("ArrowUp");
+    press("Tab");
+    assert.deepEqual(opened, []);
+    press("ArrowDown");
+    assert.deepEqual(opened, [{ x: 322, y: 122, align: "end" }]);
+    assert.equal(prevented, 1);
+    for (const path of [
+      "shell/WorkSheet.tsx",
+      "asset-types/AssetTypesPage.tsx",
+    ])
+      assert.match(read(path), /onKeyDown=\{arrowDownOpens\(/, path);
   });
 });

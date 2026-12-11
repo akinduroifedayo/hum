@@ -109,6 +109,33 @@ describe("#870 menus run on the shared React Aria parts", () => {
       });
   }
 
+  it("opens the narrow Change status sheet on ↓, as on Enter and Space", () => {
+    const status = component(
+      parse("work-orders/WorkOrderDialogs.tsx"),
+      "StatusPopover",
+    );
+    assert.match(
+      status?.getText() ?? "",
+      /if \(e\.key !== "ArrowDown" \|\| isOpen\) return;/,
+    );
+  });
+
+  it("lands a key open on the first row, and runs a row after the menu shuts", () => {
+    const menu = readFileSync(join(src, "ui/menu.tsx"), "utf8");
+    // React Aria counts a key's click on a plain button as virtual, and then
+    // focuses the list instead of its first row.
+    assert.match(
+      menu,
+      /if \(autoFocus && openedByKeyboard\(\)\) setInteractionModality\("keyboard"\);/,
+    );
+    // The trigger is inert while the menu is open: focus goes back to it,
+    // and a dialog the row opens returns there, only once the menu has shut.
+    assert.match(
+      menu,
+      /requestAnimationFrame\(\(\) => \{\s*back\.focus\(\{ preventScroll: true \}\);\s*onAction\(\);/,
+    );
+  });
+
   it('draws no role="menu" outside the shared parts', () => {
     const files = readdirSync(src, { recursive: true, encoding: "utf8" })
       .filter((path) => /\.tsx?$/.test(path))

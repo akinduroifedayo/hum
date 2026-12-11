@@ -1,3 +1,4 @@
+import type { KeyboardEvent } from "react";
 import type { MenuPoint } from "@/context-menu.tsx";
 
 /** The parts of a `DOMRect` a menu point needs. */
@@ -42,3 +43,15 @@ export const underMore = (button: Element) =>
 /** Where a key opening on `row` puts its menu. */
 export const atRow = (row: Element) =>
   rowStart(row.getBoundingClientRect(), isRtl(row));
+
+/**
+ * `↓` on a `⋯` button opens its menu, as Enter and Space do (DESIGN.md ›
+ * Menus and action pop-ups (web) › Keys and focus).
+ */
+export const arrowDownOpens =
+  (open: (at: MenuPoint) => void) => (event: KeyboardEvent<Element>) => {
+    if (event.key !== "ArrowDown") return;
+    event.preventDefault();
+    event.stopPropagation();
+    open(underMore(event.currentTarget));
+  };

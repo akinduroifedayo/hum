@@ -1908,6 +1908,11 @@ export function StatusPopover({
         aria-busy={busy ? true : undefined}
         disabled={disabled}
         onClick={() => onOpenChange(!isOpen)}
+        onKeyDown={(e) => {
+          if (e.key !== "ArrowDown" || isOpen) return;
+          e.preventDefault();
+          onOpenChange(true);
+        }}
       >
         {label}
       </button>

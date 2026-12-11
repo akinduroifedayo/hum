@@ -42,7 +42,7 @@ import {
   usedOnText,
 } from "../asset-types-model.ts";
 import type { KeyValueStore } from "../device.ts";
-import { underMore } from "../locations/menu-point.ts";
+import { arrowDownOpens, underMore } from "../locations/menu-point.ts";
 import { onChoice } from "../segments.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { LoadFailed, TryAgain } from "../shell/States.tsx";
@@ -1082,6 +1082,7 @@ function TypePage({
                           onClick={(e) =>
                             onMenu(f.id, underMore(e.currentTarget))
                           }
+                          onKeyDown={arrowDownOpens((at) => onMenu(f.id, at))}
                         >
                           <Icon id="more" size={14} />
                         </button>

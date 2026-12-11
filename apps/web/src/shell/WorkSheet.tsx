@@ -35,7 +35,7 @@ import {
 } from "../locations/AssetPage.tsx";
 import { DraftForm } from "../locations/DraftForm.tsx";
 import type { MainPhotoAccess } from "../locations/MainPhotoDialog.tsx";
-import { underMore } from "../locations/menu-point.ts";
+import { arrowDownOpens, underMore } from "../locations/menu-point.ts";
 import type { Assets } from "../locations/useAssets.ts";
 import type { Locations } from "../locations/useLocations.ts";
 import { locationsCopy as words } from "../locations-copy.ts";
@@ -1005,6 +1005,7 @@ function ContentRow({
               e.stopPropagation();
               onMenu(underMore(e.currentTarget));
             }}
+            onKeyDown={arrowDownOpens(onMenu)}
           >
             <Icon id="more" size={14} />
           </button>
