@@ -288,8 +288,43 @@
   gap: var(--space-lg);
   padding: var(--space-2xl);
 }
-.proof-reports > h1 {
+/* Reports stand-in, section B: head, lead, strip, trends, breakdowns. */
+.proof-stand-in {
+  margin: 0 0 0 auto;
+  color: var(--text-secondary);
+}
+.proof-reports-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: var(--space-md);
+}
+.proof-reports-head h1,
+.proof-reports-head p {
   margin: 0;
+}
+.proof-reports-head p {
+  color: var(--text-secondary);
+}
+.proof-reports-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+}
+.proof-reports-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  gap: var(--space-lg);
+  align-items: start;
+}
+.proof-reports-row.is-two {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+}
+.proof-stand-in-card {
+  min-height: 160px;
+  align-content: start;
 }
 .proof-cards {
   display: grid;
@@ -566,6 +601,23 @@
 }
 .proof-stat-value.is-empty {
   color: var(--text-muted);
+}
+.proof-card-rows .is-mono {
+  white-space: nowrap;
+}
+.proof-stat {
+  display: grid;
+  gap: var(--space-unit);
+}
+/* The target line and P6's foot line: 12px secondary, on both sides. */
+.proof-stat-target,
+.proof-card-foot {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+.stock-card-tile > .proof-card-foot {
+  margin-block-start: var(--space-md);
 }
 
 /* P6 stock: a grey card holding a white tile, each padded 16px. */

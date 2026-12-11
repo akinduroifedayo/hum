@@ -1,6 +1,6 @@
 import { t } from "@hum/i18n/web-ui";
 import { type Role, roleName, sampleSession } from "@hum/session";
-import type { ReactElement } from "react";
+import type { ReactElement, ReactNode } from "react";
 import { auditCopy } from "../audit-copy.ts";
 import { auditZoneLabel, exportsInBackground } from "../audit-model.ts";
 import { Button } from "../ui/button.tsx";
@@ -31,6 +31,7 @@ import {
   AddPersonScreen,
   AuditTrailScreen,
   ReportsScreen,
+  ReportsStandIn,
   ShippedViews,
   siteName,
   WorkOrdersScreen,
@@ -539,60 +540,182 @@ function P5() {
 
 /* ---------------------------------------------------------- P6 card padding */
 
-const TEAMS_SHORT = [
-  [t("web-ui.picks.teamMechanical"), 21],
-  [t("web-ui.picks.teamElectrical"), 14],
-  [t("web-ui.picks.teamHeating"), 9],
-  [t("web-ui.picks.teamFabric"), 4],
+const hours = (n: string) => t("web-ui.reports.hours", { n });
+const LINES_SHORT = [
+  [t("web-ui.reports.line3"), hours("2.6")],
+  [t("web-ui.reports.line1"), hours("1.9")],
+  [t("web-ui.reports.line2"), hours("1.4")],
+  [t("web-ui.reports.utilities"), hours("0.6")],
 ] as const;
-const TEAMS_LONG = [
-  ...TEAMS_SHORT,
-  [t("web-ui.picks.teamControls"), 3],
-  [t("web-ui.picks.teamContractors"), 2],
+const LINES_LONG = [
+  ...LINES_SHORT,
+  [t("web-ui.reports.packagingHall"), hours("0.4")],
+  [t("web-ui.reports.boilerHouse"), hours("0.2")],
 ] as const;
 
-function TeamCard({
-  teams,
+function LineCard({
+  lines,
 }: {
-  teams: readonly (readonly [string, number])[];
+  lines: readonly (readonly [string, string])[];
 }) {
   const stock = useStockLook();
   const title = (
-    <h3 className="hum-type-row-title">{t("web-ui.picks.byTeam")}</h3>
+    <h3 className="hum-type-row-title">{t("web-ui.reports.downtimeByLine")}</h3>
   );
   const rows = (
     <ul className="proof-card-rows">
-      {teams.map(([team, n]) => (
-        <li key={team}>
-          <span>{team}</span>
-          <span className="is-mono">{n}</span>
+      {lines.map(([line, h]) => (
+        <li key={line}>
+          <span>{line}</span>
+          <span className="is-mono">{h}</span>
         </li>
       ))}
     </ul>
+  );
+  const foot = (
+    <p className="proof-card-foot">{t("web-ui.reports.targetsWholeSite")}</p>
   );
   if (stock)
     return (
       <section className="stock-card">
         {title}
-        <div className="stock-card-tile">{rows}</div>
+        <div className="stock-card-tile">
+          {rows}
+          {foot}
+        </div>
       </section>
     );
   return (
     <section className="proof-card">
       {title}
       {rows}
+      {foot}
     </section>
+  );
+}
+
+function LineCards() {
+  return (
+    <>
+      <LineCard lines={LINES_SHORT} />
+      <LineCard lines={LINES_LONG} />
+    </>
+  );
+}
+
+/* ------------------------------------------------ P7 stat card second line */
+
+interface Stat {
+  label: string;
+  value: string;
+  /** The target line, on both sides (Metric target rules). */
+  target: string;
+  /** The stock second line, in words, with no colour. */
+  trend: string;
+  empty?: boolean;
+}
+
+// The design lead's words (#881 review, ruling 4); no arrow or dash.
+const STATS: readonly Stat[] = [
+  {
+    label: t("web-ui.reports.pmCompliance"),
+    value: t("web-ui.reports.pmComplianceValue"),
+    target: t("web-ui.reports.pmComplianceTarget"),
+    trend: t("web-ui.reports.upFourPoints"),
+  },
+  {
+    label: t("web-ui.reports.backlog"),
+    value: t("web-ui.reports.backlogValue"),
+    target: t("web-ui.reports.backlogTarget"),
+    trend: t("web-ui.reports.upWeeks"),
+  },
+  {
+    label: t("web-ui.reports.timeToRepair"),
+    value: hours("1.6"),
+    target: t("web-ui.reports.timeToRepairTarget"),
+    trend: t("web-ui.reports.noChange"),
+  },
+  {
+    label: t("web-ui.reports.timeBetweenStops"),
+    value: t("web-ui.reports.noData"),
+    target: t("web-ui.reports.noTargetSet"),
+    trend: t("web-ui.picks.trendNone"),
+    empty: true,
+  },
+];
+
+function StatCard({ stat }: { stat: Stat }) {
+  const stock = useStockLook();
+  return (
+    <section className="proof-card">
+      <h3 className="hum-type-meta">{stat.label}</h3>
+      <div className="proof-stat">
+        <p className={`proof-stat-value${stat.empty ? " is-empty" : ""}`}>
+          {stat.value}
+        </p>
+        <p className="proof-stat-target">{stat.target}</p>
+      </div>
+      {stock ? <p className="stock-stat-line">{stat.trend}</p> : null}
+    </section>
+  );
+}
+
+function StatCards() {
+  return (
+    <>
+      {STATS.map((stat) => (
+        <StatCard key={stat.label} stat={stat} />
+      ))}
+    </>
+  );
+}
+
+/**
+ * The Reports stand-in in section B's order: the lead metric, the number
+ * strip, two trends, three breakdowns. The pick being judged (`judged`)
+ * takes its side's look; the rest stays Hum's on both sides.
+ */
+function ReportsPage({ judged }: { judged: "p6" | "p7" }) {
+  const look = (pick: "p6" | "p7", node: ReactNode) =>
+    pick === judged ? node : <HumLook>{node}</HumLook>;
+  const [lead, ...strip] = STATS;
+  return (
+    <ReportsScreen>
+      {lead
+        ? look(
+            "p7",
+            <div className="proof-reports-lead">
+              <StatCard stat={lead} />
+            </div>,
+          )
+        : null}
+      {look(
+        "p7",
+        <div className="proof-reports-row">
+          {strip.map((stat) => (
+            <StatCard key={stat.label} stat={stat} />
+          ))}
+        </div>,
+      )}
+      <div className="proof-reports-row is-two">
+        <ReportsStandIn title={t("web-ui.reports.workInOut")} />
+        <ReportsStandIn title={t("web-ui.reports.workClosedByType")} />
+      </div>
+      <div className="proof-reports-row">
+        {look("p6", <LineCards />)}
+        <ReportsStandIn title={t("web-ui.reports.backlogByAge")} />
+      </div>
+    </ReportsScreen>
   );
 }
 
 function P6() {
   const cards = (
     <div className="proof-cards">
-      <TeamCard teams={TEAMS_SHORT} />
-      <TeamCard teams={TEAMS_LONG} />
+      <LineCards />
     </div>
   );
-  const screen = <ReportsScreen>{cards}</ReportsScreen>;
+  const screen = <ReportsPage judged="p6" />;
   return (
     <Pick
       id="pick-p6"
@@ -609,62 +732,13 @@ function P6() {
   );
 }
 
-/* ------------------------------------------------ P7 stat card second line */
-
-interface Stat {
-  label: string;
-  value: string;
-  /** The stock second line, in words, with no colour. */
-  trend: string;
-  empty?: boolean;
-}
-
-const STATS: readonly Stat[] = [
-  {
-    label: t("web-ui.picks.statOnTime"),
-    value: t("web-ui.picks.statOnTimeValue"),
-    trend: t("web-ui.picks.trendBetter"),
-  },
-  {
-    label: t("web-ui.picks.statOpen"),
-    value: t("web-ui.picks.statOpenValue"),
-    trend: t("web-ui.picks.trendWorse"),
-  },
-  {
-    label: t("web-ui.picks.statRepair"),
-    value: t("web-ui.picks.statRepairValue"),
-    trend: t("web-ui.picks.trendSame"),
-  },
-  {
-    label: t("web-ui.picks.statFirstFix"),
-    value: t("web-ui.picks.statNoData"),
-    trend: t("web-ui.picks.trendNone"),
-    empty: true,
-  },
-];
-
-function StatCard({ stat }: { stat: Stat }) {
-  const stock = useStockLook();
-  return (
-    <section className="proof-card">
-      <h3 className="hum-type-meta">{stat.label}</h3>
-      <p className={`proof-stat-value${stat.empty ? " is-empty" : ""}`}>
-        {stat.value}
-      </p>
-      {stock ? <p className="stock-stat-line">{stat.trend}</p> : null}
-    </section>
-  );
-}
-
 function P7() {
   const cards = (
     <div className="proof-cards">
-      {STATS.map((stat) => (
-        <StatCard key={stat.label} stat={stat} />
-      ))}
+      <StatCards />
     </div>
   );
-  const screen = <ReportsScreen>{cards}</ReportsScreen>;
+  const screen = <ReportsPage judged="p7" />;
   return (
     <Pick
       id="pick-p7"
