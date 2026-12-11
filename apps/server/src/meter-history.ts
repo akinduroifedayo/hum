@@ -56,12 +56,15 @@ interface Point {
 }
 
 /** The confirmed points a meter summary carries for `meterForecast` and
- * `meterFlag`: always the last one, and 60 days, so a record dialog that keeps
- * its opening time still has its whole 30-day window after the list refreshes
- * (#840). `meterForecast` trims to the window itself. */
+ * `meterFlag`: 60 days, so a record dialog that keeps its opening time still
+ * has its whole 30-day window after the list refreshes (#840), plus the point
+ * in effect when those 60 days start, so a reading anywhere in them has the
+ * point it is compared with even before a later reset (#844). That also keeps
+ * the last point. `meterForecast` trims to the window itself. */
 export function recentConfirmed<P extends { at: Date }>(points: P[], at: Date) {
   const from = at.getTime() - 60 * 86_400_000;
-  return points.filter((p, i) => +p.at >= from || i === points.length - 1);
+  const start = points.findLastIndex((p) => +p.at <= from);
+  return points.slice(Math.max(start, 0));
 }
 
 /** A flag stored before 0071 has no multiple. Read the one the meter had when
