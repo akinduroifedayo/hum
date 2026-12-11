@@ -93,6 +93,13 @@ export const dialogAround = (trigger: Element | null | undefined) =>
   trigger?.closest("dialog") ?? undefined;
 
 /**
+ * A trigger in a region drawn in the other theme (the document page's dark
+ * header) keeps its panel in that theme, wherever the panel is portalled.
+ */
+export const themeAround = (trigger: Element | null | undefined) =>
+  trigger?.closest<HTMLElement>("[data-theme]")?.dataset.theme;
+
+/**
  * Where focus goes back to when the menu closes: its trigger, or for a
  * context menu what had focus when it opened.
  */
@@ -150,6 +157,7 @@ export function Menu<T extends object>({
       UNSTABLE_portalContainer={
         isOpen ? dialogAround(trigger?.current) : undefined
       }
+      data-theme={isOpen ? themeAround(trigger?.current) : undefined}
       className={() =>
         cx(
           MENU_POPOVER_SURFACE,

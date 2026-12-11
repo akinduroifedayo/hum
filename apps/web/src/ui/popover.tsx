@@ -14,7 +14,7 @@ import {
 } from "react-aria-components";
 import { cx } from "./cx.ts";
 import { useDirection } from "./direction.tsx";
-import { dialogAround, popMotion } from "./menu.tsx";
+import { dialogAround, popMotion, themeAround } from "./menu.tsx";
 import {
   useDismissOnOutsidePress,
   useTriggerToggle,
@@ -164,6 +164,9 @@ export function Popover({
       offset={offset}
       UNSTABLE_portalContainer={
         context?.isOpen ? dialogAround(context.triggerRef.current) : undefined
+      }
+      data-theme={
+        context?.isOpen ? themeAround(context.triggerRef.current) : undefined
       }
       className={() => cx(styles.surface, popMotion(), className)}
     >
