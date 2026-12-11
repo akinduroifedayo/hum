@@ -1,4 +1,5 @@
-.shell:not(.is-compact):has(> .wo-list-sheet) {
+.shell:not(.is-compact):has(> .wo-list-sheet),
+.shell:not(.is-compact):has(> .wo-record-sheet) {
   grid-template-columns: var(--dock-width) minmax(0, 1fr);
 }
 
@@ -398,27 +399,37 @@
   max-width: 48ch;
   white-space: nowrap;
 }
-.wo-crumb-path {
+.wo-crumbs li {
+  flex-shrink: 0;
+}
+.sheet-crumbs.at-crumbs.wo-crumbs li.wo-crumb-view {
+  flex-shrink: 1;
+}
+.wo-crumb-link {
+  color: var(--tab-current-fg);
+}
+@media (hover: hover) and (pointer: fine) {
+  button.at-crumb.wo-crumb-link:hover {
+    color: var(--tab-current-fg);
+    text-decoration: underline;
+  }
+}
+@media (max-width: 640px) {
+  .sheet-crumbs.at-crumbs.wo-crumbs li:not(:last-child) {
+    display: flex;
+  }
+  .sheet-crumbs.at-crumbs.wo-crumbs li:last-child::before {
+    display: inline;
+  }
+}
+.wo-pager {
   display: flex;
-  min-width: 0;
-  align-items: baseline;
-  gap: 4px;
-  font-size: var(--type-meta-size);
+  flex-shrink: 0;
+  gap: var(--space-unit);
 }
-
-.wo-crumb-ancestors {
-  min-width: 0;
-  overflow: hidden;
-  direction: rtl;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.wo-crumb-name {
-  min-width: 0;
-  flex: 0 0 auto;
-  max-width: 100%;
-  overflow-wrap: anywhere;
+.hum-btn.wo-pager-step {
+  width: var(--height-btn-secondary);
+  padding: 0;
 }
 
 .wo-actions {
@@ -472,6 +483,127 @@
   padding: var(--space-2xl);
   overflow: auto;
 }
+.shell-sheet.wo-record-sheet {
+  background: var(--bg-ground);
+}
+.wo-record-sheet .state-long-wait {
+  background: var(--bg-ground);
+}
+.wo-record-sheet > .wo-head {
+  padding-inline: var(--space-3xl);
+}
+.wo-record-sheet > .wo-body {
+  padding: var(--space-3xl);
+}
+@media (width < 1280px) {
+  .wo-record-sheet > .wo-head {
+    padding-inline: var(--space-2xl);
+  }
+  .wo-record-sheet > .wo-body {
+    padding: var(--space-2xl);
+  }
+}
+@media (width < 768px) {
+  .wo-record-sheet > .wo-head {
+    padding-inline: var(--space-lg);
+  }
+  .wo-record-sheet > .wo-body {
+    padding: var(--space-lg);
+  }
+}
+.wo-record {
+  display: grid;
+  gap: var(--space-2xl);
+  min-width: 0;
+}
+.wo-record-head {
+  display: grid;
+  gap: var(--space-2xl);
+  align-items: start;
+  min-width: 0;
+}
+.wo-record.is-two > .wo-record-head:not(.is-full) {
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+}
+.wo-record-body {
+  display: grid;
+  gap: var(--space-2xl);
+  align-items: start;
+  min-width: 0;
+}
+.wo-record.is-two > .wo-record-body {
+  grid-template-columns: minmax(0, 3fr) minmax(340px, 2fr);
+}
+.wo-record-left,
+.wo-record-right {
+  display: grid;
+  align-content: start;
+  gap: var(--space-xl);
+  min-width: 0;
+}
+
+.wo-lead {
+  display: grid;
+  gap: var(--space-sm);
+  min-width: 0;
+  padding: var(--space-lg);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-lg);
+  background: var(--bg-sheet);
+}
+.wo-lead.lift {
+  border-color: transparent;
+  background: var(--lift-bg);
+}
+.wo-lead-eyebrow {
+  margin: 0;
+  color: var(--text-secondary);
+}
+.wo-lead-sentence {
+  margin: 0;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+.wo-lead-action {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-sm);
+  margin-top: var(--space-sm);
+}
+.wo-lead-reason {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--type-meta-size);
+}
+.wo-bar-lead {
+  display: grid;
+  gap: var(--space-unit);
+}
+
+.wo-record-strip {
+  min-width: 0;
+}
+
+.hum-skeleton.wo-skel-lead {
+  display: block;
+  height: 120px;
+  border-radius: var(--radius-lg);
+}
+.wo-skel-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-lg);
+}
+.hum-skeleton.wo-skel-cell {
+  display: block;
+  height: 56px;
+}
+@media (width < 768px) {
+  .wo-skel-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 .wo-note {
   display: flex;
   align-items: flex-start;
@@ -2529,4 +2661,24 @@ td.wo-muted {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-sm);
+}
+
+.hum-btn.wo-pager-step.is-back .shell-icon {
+  transform: rotate(180deg);
+}
+
+.wo-record-right .wo-rail-in-page .rail-head {
+  height: auto;
+  padding: 0;
+  border-bottom: 0;
+}
+.wo-record-right .wo-rail-in-page .rail-tabs {
+  width: 100%;
+}
+.wo-record-right .wo-rail-in-page .rail-body {
+  padding: var(--space-lg) 0 0;
+  overflow: visible;
+}
+.wo-record-right .wo-rail-in-page .comment-compose {
+  position: static;
 }

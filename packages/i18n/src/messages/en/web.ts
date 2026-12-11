@@ -5641,4 +5641,18 @@ export const web = {
   "web.requestView.mentionLanded": "Comment by {author}, mentions you",
   "web.requestView.back": "Back",
   "web.flags-copy.flagsCopy.noFilterMatches": "No flags match these filters",
+  "web.record-page.nextStep": "Next step",
+  "web.record-page.startBlocked":
+    "Permit or lockout must be met before work can start.",
+  "web.record-page.notReadyOne": "Not ready: {check}. You can still start.",
+  "web.record-page.notReadyMany": "Not ready: {n} checks. You can still start.",
+  "web.record-page.readyToStart": "Ready to start.",
+  "web.record-page.step": "Step {number} of {total}: {text}",
+  "web.record-page.completeWhenDone":
+    "Complete the work order when the job is done.",
+  "web.record-page.checkCloseOut": "Check the close-out, then close it.",
+  "web.record-page.startWork": "Start work",
+  "web.record-page.crumbView": "{view} · {n}",
+  "web.record-page.previous": "Previous work order",
+  "web.record-page.next": "Next work order",
 } as const satisfies Catalog;

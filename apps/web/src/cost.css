@@ -1,11 +1,16 @@
 /* The Cost section (#416, DESIGN.md "Labour and other cost"): readout,
    kind filter and ledger. Reused by the asset roll-up. */
 .cost-section {
+  border-top: 1px solid var(--border-hairline);
+  padding-top: var(--space-lg);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+}
+.cost-ledger-part {
   container: cost / inline-size;
   /* A ledger row's kind-icon column: the 16px icon with room to centre. */
   --cost-icon-column: 20px;
-  border-top: 1px solid var(--border-hairline);
-  padding-top: var(--space-lg);
   display: flex;
   flex-direction: column;
   gap: var(--space-md);
@@ -75,9 +80,15 @@
   margin: 0;
   padding: 0;
   border: 0;
+  border-block: 1px solid var(--border-hairline);
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: var(--space-sm);
+}
+.cost-readout[data-columns="2"] .cost-tiles {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.cost-readout[data-columns="1"] .cost-tiles {
+  grid-template-columns: minmax(0, 1fr);
 }
 .cost-tile {
   display: flex;
@@ -85,21 +96,30 @@
   align-items: flex-start;
   gap: var(--space-unit);
   min-width: 0;
+  min-height: 48px;
   box-sizing: border-box;
   padding: var(--space-sm) var(--space-md);
-  border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-md);
-  background: var(--bg-sheet);
+  border: 0;
+  border-radius: 0;
+  background: none;
   color: var(--text-primary);
   font: inherit;
   text-align: start;
+}
+.cost-readout[data-columns="4"] .cost-tile + .cost-tile,
+.cost-readout[data-columns="2"] .cost-tile:nth-child(even of .cost-tile) {
+  border-inline-start: 1px solid var(--border-hairline);
+}
+.cost-readout[data-columns="2"] .cost-tile:nth-child(n + 3 of .cost-tile),
+.cost-readout[data-columns="1"] .cost-tile + .cost-tile {
+  border-top: 1px solid var(--border-hairline);
 }
 button.cost-tile {
   cursor: pointer;
 }
 @media (hover: hover) and (pointer: fine) {
-  button.cost-tile:hover {
-    border-color: var(--border-strong);
+  button.cost-tile:hover .cost-tile-name {
+    color: var(--text-primary);
   }
 }
 button.cost-tile:focus-visible {
@@ -107,20 +127,7 @@ button.cost-tile:focus-visible {
   outline-offset: 2px;
 }
 .cost-tile[aria-pressed="true"] {
-  border-color: transparent;
-  background: var(--bg-elevated);
   box-shadow: inset 0 0 0 2px var(--text-primary);
-}
-/* Unselected tiles soften while one kind filters: a 55% border on the tray
-   fill. Their words and focus ring keep full contrast. */
-.cost-readout.is-filtered button.cost-tile:not([aria-pressed="true"]) {
-  border-color: color-mix(in srgb, var(--border-hairline) 55%, transparent);
-  background: var(--bg-tray);
-}
-.cost-readout.is-filtered
-  button.cost-tile:not([aria-pressed="true"])
-  .shell-icon {
-  opacity: 0.55;
 }
 .cost-tile-name {
   display: flex;
@@ -141,6 +148,9 @@ button.cost-tile:focus-visible {
   font-size: 15px;
   font-weight: 600;
   overflow-wrap: anywhere;
+}
+.cost-tile-amount.is-zero {
+  color: var(--text-secondary);
 }
 .cost-tile.is-hidden .cost-tile-amount {
   font-size: 13px;
@@ -294,16 +304,8 @@ button.cost-tile:focus-visible {
 }
 
 @container cost (width < 34rem) {
-  .cost-tiles {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
   .cost-row {
     grid-template-columns: var(--cost-icon-column) minmax(0, 1fr) auto;
-  }
-}
-@container cost (width < 16rem) {
-  .cost-tiles {
-    grid-template-columns: minmax(0, 1fr);
   }
 }
 

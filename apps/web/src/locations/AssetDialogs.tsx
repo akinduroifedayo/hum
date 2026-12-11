@@ -662,10 +662,12 @@ export function AssetActions({
   asset,
   assets,
   onEditCode,
+  moved = [],
 }: {
   asset: AssetRow;
   assets: Assets;
   onEditCode?: () => void;
+  moved?: readonly { label: string; icon: IconId; run: () => void }[];
 }) {
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
@@ -684,7 +686,7 @@ export function AssetActions({
     });
   if (assets.mayRetire && asset.state !== "retired")
     items.push({ label: words.retire, icon: "archive", kind: "retire" });
-  if (items.length === 0 && !onEditCode) return null;
+  if (items.length === 0 && !onEditCode && moved.length === 0) return null;
   const close = () => {
     setOpen(false);
     button.current?.focus();
@@ -731,6 +733,22 @@ export function AssetActions({
             }
           }}
         >
+          {moved.map((item) => (
+            <button
+              key={item.label}
+              type="button"
+              role="menuitem"
+              tabIndex={-1}
+              className="loc-menu-item"
+              onClick={() => {
+                setOpen(false);
+                item.run();
+              }}
+            >
+              <Icon id={item.icon} size={14} />
+              <span>{item.label}</span>
+            </button>
+          ))}
           {onEditCode ? (
             <button
               type="button"

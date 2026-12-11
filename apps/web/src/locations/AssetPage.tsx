@@ -23,6 +23,7 @@ import { anyPicture, photoSrc } from "../assets-model.ts";
 import { RecordActivity, useRecordActivity } from "../audit/RecordActivity.tsx";
 import { FieldMark, OpenClashes } from "../conflicts/FieldReview.tsx";
 import { ReviewBadge, ReviewBanner } from "../conflicts/ReviewBanner.tsx";
+import { type CostParts, CostStrip } from "../cost/CostSection.tsx";
 import { critChip, setsLevelText, sourcesText } from "../criticality-model.ts";
 import {
   LabelChoice,
@@ -30,11 +31,15 @@ import {
   SelectAllLabels,
 } from "../labels/LabelChoice.tsx";
 import { locationsCopy } from "../locations-copy.ts";
-import { MeterTabs } from "../meters/MeterScreens.tsx";
-import type { Meters } from "../meters/useMeters.ts";
+import type { RecordLayout } from "../record-page-model.ts";
 import { Icon } from "../shell/Icon.tsx";
-import { SectionLoadFailed, TryAgain } from "../shell/States.tsx";
+import {
+  LongWaitLoader,
+  SectionLoadFailed,
+  TryAgain,
+} from "../shell/States.tsx";
 import { Toast, type ToastMessage } from "../shell/Toast.tsx";
+import { useLoadingPhase } from "../shell/useLoadingPhase.ts";
 import { statesCopy } from "../states-copy.ts";
 import { StoppedSignal } from "../work-orders/AssetDowntime.tsx";
 import {
@@ -224,6 +229,11 @@ export function AssetColumns({
   );
 }
 
+export interface AssetCostPlace {
+  stripMax: 4 | 2;
+  children: (parts: CostParts) => ReactNode;
+}
+
 export function AssetPage({
   asset,
   assets,
@@ -233,15 +243,21 @@ export function AssetPage({
   cost,
   meters,
   mainPhoto,
+  layout,
+  actions,
+  rail,
 }: {
   asset: AssetRow;
   assets: Assets;
   labelSelection?: LabelSelection;
   documents?: ReactNode;
   work?: ReactNode;
-  cost?: ReactNode;
+  cost?: (place: AssetCostPlace) => ReactNode;
   meters?: ReactNode;
   mainPhoto?: MainPhotoAccess;
+  layout: RecordLayout;
+  actions?: ReactNode;
+  rail?: ReactNode;
 }) {
   const [page, setPage] = useState(0);
   const [picking, setPicking] = useState(false);
@@ -276,11 +292,9 @@ export function AssetPage({
     type?.name,
     childTotal > 0 ? words.childCount(childTotal) : undefined,
   ].filter((fact) => fact !== undefined);
-  return (
-    <div className="asset-page">
-      {row.state === "retired" ? (
-        <RetiredBanner asset={row} assets={assets} />
-      ) : null}
+  const two = layout.columns === 2;
+  const nameplate = (
+    <div className="wo-record-head is-full">
       <div
         className={`asset-title${row.state === "retired" ? " is-retired" : ""}`}
       >
@@ -332,6 +346,7 @@ export function AssetPage({
             ) : null}
           </div>
         </div>
+        {actions}
         {picking && mainPhoto ? (
           <MainPhotoDialog
             asset={row}
@@ -366,172 +381,206 @@ export function AssetPage({
           {setsLevel ? <li className="at-chip-note">{setsLevel}</li> : null}
         </ul>
       </div>
-      <ReviewBanner table="asset" id={row.id} />
-      {row.state !== "retired" ? (
-        <ArrivalNote asset={row} assets={assets} />
+    </div>
+  );
+  const specification = !detail ? (
+    <AssetDetailSkeleton />
+  ) : detail.ok ? (
+    <section className="asset-section">
+      <div className="asset-section-title">
+        <h2 className="hum-type-title-section">
+          {type ? words.typeFields(type.name) : words.nameplate}
+        </h2>
+        {type ? <p>{words.fromType(type.name)}</p> : null}
+        {mark("field_values")}
+      </div>
+      {assets.catalogFailed && row.asset_type_id ? (
+        <div className="loc-failed" role="alert">
+          <p>{words.typeUnavailable}</p>
+          <button
+            type="button"
+            className="hum-btn hum-btn--secondary"
+            onClick={assets.reload}
+          >
+            {words.retry}
+          </button>
+        </div>
       ) : null}
-      {row.state !== "retired" && row.criticality === null ? (
-        <div className="at-impact is-amber asset-unscored">
-          <Icon id="alert" size={16} />
-          <div>
-            <p className="at-impact-title">{criticalityCopy.unscoredTitle}</p>
-            <p>{criticalityCopy.unscoredBody(row.name)}</p>
-            {assets.mayScore ? (
-              <button
-                type="button"
-                className="hum-btn hum-btn--secondary"
-                onClick={() => assets.openDialog("score")}
-              >
-                {criticalityCopy.scoreCriticality}
-              </button>
+      <dl className="asset-values">
+        {nameplateFields.map((field) => {
+          const value = detail.value[field];
+          return (
+            <Value
+              key={field}
+              label={nameplateLabels[field]}
+              mono={field === "serial_number"}
+              mark={mark(field)}
+            >
+              {value && field === "installed_on"
+                ? dateText(value)
+                : (value ?? "—")}
+            </Value>
+          );
+        })}
+        {fields?.live.map(({ field, value }) => (
+          <Value
+            key={field.id}
+            label={field.name}
+            mono={field.kind === "number"}
+          >
+            {value === undefined ? "—" : formatAssetValue(field, value)}
+            {field.options?.some(
+              (option) => option.removed && option.id === value,
+            ) ? (
+              <small>{words.removedChoice}</small>
             ) : null}
-          </div>
-        </div>
-      ) : null}
-      {!detail ? (
-        <div
-          className="asset-section asset-detail-skeleton"
-          role="status"
-          aria-busy="true"
-          aria-label={words.loadDetail}
-        >
-          {[85, 110, 76, 92].map((width) => (
-            <span key={width} className="hum-skeleton" style={{ width }} />
-          ))}
-        </div>
-      ) : detail.ok ? (
-        <section className="asset-section">
-          <div className="asset-section-title">
-            <h2 className="hum-type-title-section">
-              {type ? words.typeFields(type.name) : words.nameplate}
-            </h2>
-            {type ? <p>{words.fromType(type.name)}</p> : null}
-            {mark("field_values")}
-          </div>
-          {assets.catalogFailed && row.asset_type_id ? (
-            <div className="loc-failed" role="alert">
-              <p>{words.typeUnavailable}</p>
-              <button
-                type="button"
-                className="hum-btn hum-btn--secondary"
-                onClick={assets.reload}
-              >
-                {words.retry}
-              </button>
-            </div>
-          ) : null}
+          </Value>
+        ))}
+      </dl>
+      {fields?.removed.length ? (
+        <section className="asset-removed">
+          <h3 className="hum-type-title-section">{words.removedFields}</h3>
           <dl className="asset-values">
-            {nameplateFields.map((field) => {
-              const value = detail.value[field];
-              return (
-                <Value
-                  key={field}
-                  label={nameplateLabels[field]}
-                  mono={field === "serial_number"}
-                  mark={mark(field)}
-                >
-                  {value && field === "installed_on"
-                    ? dateText(value)
-                    : (value ?? "—")}
-                </Value>
-              );
-            })}
-            {fields?.live.map(({ field, value }) => (
+            {fields.removed.map(({ field, text }) => (
               <Value
                 key={field.id}
                 label={field.name}
                 mono={field.kind === "number"}
               >
-                {value === undefined ? "—" : formatAssetValue(field, value)}
-                {field.options?.some(
-                  (option) => option.removed && option.id === value,
-                ) ? (
-                  <small>{words.removedChoice}</small>
-                ) : null}
+                {text}
+                <small>
+                  {words.removed} · {dateText(field.removedAt)} ·{" "}
+                  {field.removedBy}
+                </small>
               </Value>
             ))}
           </dl>
-          {fields?.removed.length ? (
-            <section className="asset-removed">
-              <h3 className="hum-type-title-section">{words.removedFields}</h3>
-              <dl className="asset-values">
-                {fields.removed.map(({ field, text }) => (
-                  <Value
-                    key={field.id}
-                    label={field.name}
-                    mono={field.kind === "number"}
-                  >
-                    {text}
-                    <small>
-                      {words.removed} · {dateText(field.removedAt)} ·{" "}
-                      {field.removedBy}
-                    </small>
-                  </Value>
-                ))}
-              </dl>
+        </section>
+      ) : null}
+    </section>
+  ) : detail.error.error === "not_found" ? (
+    <div className="loc-failed" role="alert">
+      <p>{words.assetGone}</p>
+      <TryAgain onClick={assets.reloadDetail} label={words.retry} />
+    </div>
+  ) : (
+    <SectionLoadFailed
+      title={words.detailFailedTitle}
+      body={statesCopy.serverBody}
+      offlineBody={words.detailOfflineBody}
+      offline={!assets.online}
+      onRetry={assets.reloadDetail}
+    />
+  );
+  const switcher = rail ? (
+    <div className={two ? "wo-rail-in-page" : "wo-rail-in-sheet"}>{rail}</div>
+  ) : null;
+  const childAssets = (
+    <section className="asset-section asset-children">
+      <div className="asset-section-title">
+        <h2 className="hum-type-title-section">{words.childAssets}</h2>
+        <p>{locationsCopy.number(children.length)}</p>
+      </div>
+      {children.length > 0 ? (
+        <>
+          <table className="loc-table asset-table asset-children-table">
+            <thead>
+              <AssetColumns
+                labelSelection={labelSelection}
+                labelRecords={children.map((child) => ({
+                  kind: "asset",
+                  id: child.id,
+                }))}
+              />
+            </thead>
+            <tbody>
+              {children.slice(start, start + tablePageSize).map((child) => (
+                <AssetRowView
+                  key={child.id}
+                  row={child}
+                  lane={childLane}
+                  labelSelection={labelSelection}
+                  type={assets.assetTypes.get(child.asset_type_id ?? "")}
+                  childrenBelow={assets.tree.children(child.id).length}
+                  onOpen={() => assets.openAsset(child)}
+                />
+              ))}
+            </tbody>
+          </table>
+          <TablePager
+            page={currentPage}
+            count={children.length}
+            onPage={setPage}
+          />
+        </>
+      ) : (
+        <p className="asset-empty">{words.noChildAssets}</p>
+      )}
+    </section>
+  );
+  const record = (parts: CostParts | null) => (
+    <article className={`asset-page wo-record${two ? " is-two" : ""}`}>
+      {row.state === "retired" ? (
+        <RetiredBanner asset={row} assets={assets} />
+      ) : null}
+      {nameplate}
+      <ReviewBanner table="asset" id={row.id} />
+      {row.state !== "retired" ? (
+        <ArrivalNote asset={row} assets={assets} />
+      ) : null}
+      {parts ? (
+        <CostStrip
+          parts={parts}
+          className="cost-section wo-record-strip asset-record-strip"
+        />
+      ) : null}
+      <div className="wo-record-body">
+        <div className="wo-record-left">
+          {work}
+          {childAssets}
+          {meters}
+          {documents}
+          {parts?.ledger ? (
+            <section
+              className="asset-section asset-record-ledger"
+              aria-labelledby={parts.headingId}
+            >
+              {parts.ledger}
             </section>
           ) : null}
-        </section>
-      ) : detail.error.error === "not_found" ? (
-        <div className="loc-failed" role="alert">
-          <p>{words.assetGone}</p>
-          <TryAgain onClick={assets.reloadDetail} label={words.retry} />
+          <MovedOut place={{ kind: "asset", id: row.id }} assets={assets} />
+          {two ? null : specification}
+          {two ? null : switcher}
         </div>
-      ) : (
-        <SectionLoadFailed
-          title={words.detailFailedTitle}
-          body={statesCopy.serverBody}
-          offlineBody={words.detailOfflineBody}
-          offline={!assets.online}
-          onRetry={assets.reloadDetail}
-        />
-      )}
-      <section className="asset-section asset-children">
-        <div className="asset-section-title">
-          <h2 className="hum-type-title-section">{words.childAssets}</h2>
-          <p>{locationsCopy.number(children.length)}</p>
-        </div>
-        {children.length > 0 ? (
-          <>
-            <table className="loc-table asset-table asset-children-table">
-              <thead>
-                <AssetColumns
-                  labelSelection={labelSelection}
-                  labelRecords={children.map((child) => ({
-                    kind: "asset",
-                    id: child.id,
-                  }))}
-                />
-              </thead>
-              <tbody>
-                {children.slice(start, start + tablePageSize).map((child) => (
-                  <AssetRowView
-                    key={child.id}
-                    row={child}
-                    lane={childLane}
-                    labelSelection={labelSelection}
-                    type={assets.assetTypes.get(child.asset_type_id ?? "")}
-                    childrenBelow={assets.tree.children(child.id).length}
-                    onOpen={() => assets.openAsset(child)}
-                  />
-                ))}
-              </tbody>
-            </table>
-            <TablePager
-              page={currentPage}
-              count={children.length}
-              onPage={setPage}
-            />
-          </>
-        ) : (
-          <p className="asset-empty">{words.noChildAssets}</p>
-        )}
-      </section>
-      {meters}
-      {documents}
-      {work}
-      {cost}
-      <MovedOut place={{ kind: "asset", id: row.id }} assets={assets} />
+        {two ? (
+          <div className="wo-record-right">
+            {specification}
+            {switcher}
+          </div>
+        ) : null}
+      </div>
+    </article>
+  );
+  return cost
+    ? cost({ stripMax: layout.stripMax, children: record })
+    : record(null);
+}
+
+function AssetDetailSkeleton() {
+  const phase = useLoadingPhase();
+  return (
+    <div
+      className="asset-section asset-detail-skeleton state-loading"
+      role="status"
+      aria-busy="true"
+      aria-label={words.loadDetail}
+    >
+      {phase === "frame"
+        ? null
+        : [85, 110, 76, 92].map((width) => (
+            <span key={width} className="hum-skeleton" style={{ width }} />
+          ))}
+      {phase === "long-wait" ? <LongWaitLoader /> : null}
     </div>
   );
 }
@@ -582,7 +631,6 @@ export function AssetRail({
   qrCard,
   flags,
   meters,
-  compactView,
 }: {
   siteName: string;
   asset: AssetRow;
@@ -591,9 +639,10 @@ export function AssetRail({
   /** The flags added as or attached to this asset (#98), below the QR card. */
   flags?: ReactNode;
   meters?: ReactNode;
-  compactView?: { tab: Meters["tab"]; setTab: Meters["setTab"] };
 }) {
   const detail = assets.activeDetail?.ok ? assets.activeDetail.value : null;
+  const current = detail ?? asset;
+  const unscored = current.state !== "retired" && current.criticality === null;
   const parents = assets.tree.parents(asset.id);
   const path = assets.tree.locationPath(asset.id);
   const type = assets.assetTypes.get(asset.asset_type_id ?? "");
@@ -617,150 +666,164 @@ export function AssetRail({
     `${asset.code} ${asset.name}`,
   );
   return (
-    <aside className="shell-rail asset-rail" aria-label={words.detailsLabel}>
+    <section className="asset-rail" aria-label={words.detailsLabel}>
       <div className="rail-head">
-        {compactView ? (
-          <MeterTabs {...compactView} count={record?.total ?? null} compact />
-        ) : (
-          <RailTabs
-            assets={assets}
-            count={
-              record
-                ? record.total
-                : assets.activity?.ok
-                  ? assets.activity.value.events.length
-                  : null
-            }
-          />
-        )}
+        <RailTabs
+          assets={assets}
+          count={
+            record
+              ? record.total
+              : assets.activity?.ok
+                ? assets.activity.value.events.length
+                : null
+          }
+        />
       </div>
-      {compactView?.tab !== "overview" ? (
-        <div className="rail-body">
-          {assets.railTab === "activity" ? (
-            <OpenClashes table="asset" id={asset.id} />
-          ) : null}
-          {assets.railTab === "activity" && record ? (
-            <RecordActivity activity={record} requestSource={asset.name} />
-          ) : assets.railTab === "activity" ? (
-            <ActivityList
-              activity={assets.activity}
-              place={{ kind: "asset", id: asset.id }}
-              timeZone={assets.timeZone}
-              onRetry={assets.reloadActivity}
-            />
-          ) : (
-            <dl className="asset-rail-items">
-              <Value
-                label={words.state}
-                action={
-                  assets.mayMove
-                    ? {
-                        label: lifecycleCopy.change,
-                        run: () => assets.openDialog("state"),
-                      }
-                    : undefined
-                }
-              >
-                <AssetStatePill state={detail?.state ?? asset.state} />
-              </Value>
-              <Value
-                label={criticalityCopy.criticality}
-                action={
-                  assets.mayScore
-                    ? {
-                        label: criticalityCopy.score,
-                        run: () => assets.openDialog("score"),
-                      }
-                    : undefined
-                }
-                sub={
-                  detail
-                    ? (sourcesText(detail, assets.timeZone) ?? undefined)
-                    : undefined
-                }
-              >
-                <span className="asset-rail-criticality">
-                  <CritChip answers={answers} />
-                  {setBy ? <span>{setBy}</span> : null}
-                </span>
-              </Value>
-              <Value
-                label={words.type}
-                mark={
-                  <FieldMark
-                    table="asset"
-                    id={asset.id}
-                    field="asset_type_id"
-                    onOpen={() => assets.setRailTab("activity")}
-                  />
-                }
-              >
-                {type?.name ?? (asset.asset_type_id ? "—" : words.noType)}
-              </Value>
-              <Value
-                label={words.locationPath}
-                action={
-                  assets.mayMove
-                    ? {
-                        label: lifecycleCopy.move,
-                        run: () => assets.openDialog("move"),
-                      }
-                    : undefined
-                }
-                sub={arrival}
-              >
-                <ol className="asset-rail-path">
-                  <li>
+      <div className="rail-body">
+        {assets.railTab === "activity" ? (
+          <OpenClashes table="asset" id={asset.id} />
+        ) : null}
+        {assets.railTab === "activity" && record ? (
+          <RecordActivity activity={record} requestSource={asset.name} />
+        ) : assets.railTab === "activity" ? (
+          <ActivityList
+            activity={assets.activity}
+            place={{ kind: "asset", id: asset.id }}
+            timeZone={assets.timeZone}
+            onRetry={assets.reloadActivity}
+          />
+        ) : (
+          <dl className="asset-rail-items">
+            <Value
+              label={words.state}
+              action={
+                assets.mayMove
+                  ? {
+                      label: lifecycleCopy.change,
+                      run: () => assets.openDialog("state"),
+                    }
+                  : undefined
+              }
+            >
+              <AssetStatePill state={current.state} />
+            </Value>
+            <Value
+              label={criticalityCopy.criticality}
+              action={
+                assets.mayScore && !unscored
+                  ? {
+                      label: criticalityCopy.score,
+                      run: () => assets.openDialog("score"),
+                    }
+                  : undefined
+              }
+              sub={
+                detail
+                  ? (sourcesText(detail, assets.timeZone) ?? undefined)
+                  : undefined
+              }
+            >
+              <span className="asset-rail-criticality">
+                <CritChip answers={answers} />
+                {setBy ? <span>{setBy}</span> : null}
+              </span>
+              {unscored ? (
+                <div className="asset-unscored">
+                  <p>
+                    <span className="asset-unscored-title">
+                      {criticalityCopy.unscoredTitle}
+                    </span>
+                    {" · "}
+                    {criticalityCopy.unscoredBody(current.name)}
+                  </p>
+                  {assets.mayScore ? (
+                    <button
+                      type="button"
+                      className="hum-btn hum-btn--secondary"
+                      onClick={() => assets.openDialog("score")}
+                    >
+                      {criticalityCopy.scoreCriticality}
+                    </button>
+                  ) : null}
+                </div>
+              ) : null}
+            </Value>
+            <Value
+              label={words.type}
+              mark={
+                <FieldMark
+                  table="asset"
+                  id={asset.id}
+                  field="asset_type_id"
+                  onOpen={() => assets.setRailTab("activity")}
+                />
+              }
+            >
+              {type?.name ?? (asset.asset_type_id ? "—" : words.noType)}
+            </Value>
+            <Value
+              label={words.locationPath}
+              action={
+                assets.mayMove
+                  ? {
+                      label: lifecycleCopy.move,
+                      run: () => assets.openDialog("move"),
+                    }
+                  : undefined
+              }
+              sub={arrival}
+            >
+              <ol className="asset-rail-path">
+                <li>
+                  <button
+                    type="button"
+                    className="loc-crumb"
+                    onClick={() => assets.openLocation(null)}
+                  >
+                    {siteName}
+                  </button>
+                </li>
+                {path.map((location) => (
+                  <li key={location.id}>
                     <button
                       type="button"
                       className="loc-crumb"
-                      onClick={() => assets.openLocation(null)}
+                      onClick={() => assets.openLocation(location.id)}
                     >
-                      {siteName}
+                      {location.name}
                     </button>
                   </li>
-                  {path.map((location) => (
-                    <li key={location.id}>
-                      <button
-                        type="button"
-                        className="loc-crumb"
-                        onClick={() => assets.openLocation(location.id)}
-                      >
-                        {location.name}
-                      </button>
-                    </li>
-                  ))}
-                </ol>
+                ))}
+              </ol>
+            </Value>
+            <Value label={words.assetPath}>
+              <ol className="asset-rail-path">
+                {parents.map((parent) => (
+                  <li key={parent.id}>
+                    <button
+                      type="button"
+                      className="loc-crumb"
+                      onClick={() => assets.openAsset(parent)}
+                    >
+                      {parent.name}
+                    </button>
+                  </li>
+                ))}
+                <li aria-current="page">{asset.name}</li>
+              </ol>
+            </Value>
+            {detail ? (
+              <Value label={words.added}>
+                {dateText(detail.created_at, assets.timeZone)} ·{" "}
+                {detail.created_by}
               </Value>
-              <Value label={words.assetPath}>
-                <ol className="asset-rail-path">
-                  {parents.map((parent) => (
-                    <li key={parent.id}>
-                      <button
-                        type="button"
-                        className="loc-crumb"
-                        onClick={() => assets.openAsset(parent)}
-                      >
-                        {parent.name}
-                      </button>
-                    </li>
-                  ))}
-                  <li aria-current="page">{asset.name}</li>
-                </ol>
-              </Value>
-              {detail ? (
-                <Value label={words.added}>
-                  {dateText(detail.created_at, assets.timeZone)} ·{" "}
-                  {detail.created_by}
-                </Value>
-              ) : null}
-            </dl>
-          )}
-          {assets.railTab === "activity" ? null : meters}
-          {assets.railTab === "activity" ? null : qrCard}
-          {assets.railTab === "activity" ? null : flags}
-        </div>
-      ) : null}
-    </aside>
+            ) : null}
+          </dl>
+        )}
+        {assets.railTab === "activity" ? null : meters}
+        {assets.railTab === "activity" ? null : qrCard}
+        {assets.railTab === "activity" ? null : flags}
+      </div>
+    </section>
   );
 }

@@ -93,6 +93,7 @@ export function TimeWorkedStrip({
   onStopTimer,
   onAddTime,
   entries,
+  startTimerInLead = false,
 }: {
   strip: TimeStripView;
   online: boolean;
@@ -104,6 +105,7 @@ export function TimeWorkedStrip({
   onAddTime: () => void;
   /** Each entry's category and its correction (#416, rule 8). */
   entries?: ReactNode;
+  startTimerInLead?: boolean;
 }) {
   const headingId = useId();
   return (
@@ -129,16 +131,18 @@ export function TimeWorkedStrip({
         {strip.myTimer.canLog ? (
           <div className="wo-time-actions">
             {strip.myTimer.canStart ? (
-              <button
-                ref={startButtonRef}
-                type="button"
-                className="hum-btn hum-btn--secondary"
-                disabled={!online || busy || Boolean(startGuarded)}
-                onClick={onStartTimer}
-              >
-                <Icon id="timer" size={15} />
-                {words.startTimer}
-              </button>
+              startTimerInLead ? null : (
+                <button
+                  ref={startButtonRef}
+                  type="button"
+                  className="hum-btn hum-btn--secondary"
+                  disabled={!online || busy || Boolean(startGuarded)}
+                  onClick={onStartTimer}
+                >
+                  <Icon id="timer" size={15} />
+                  {words.startTimer}
+                </button>
+              )
             ) : strip.myTimer.canStop ? (
               <button
                 type="button"

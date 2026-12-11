@@ -46,6 +46,7 @@ import {
   stepAnchor,
   stepChanges,
 } from "../checklist-model.ts";
+import type { Weight } from "../record-page-model.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { SectionLoadFailed, TryAgain } from "../shell/States.tsx";
 import { statesCopy } from "../states-copy.ts";
@@ -86,6 +87,7 @@ export function ChecklistSection({
   mayRaise,
   maySaveTemplate,
   notify,
+  templateWeight = "primary",
 }: {
   order: WorkOrder;
   api: WorkOrdersApi;
@@ -105,6 +107,7 @@ export function ChecklistSection({
   mayRaise: boolean;
   maySaveTemplate: boolean;
   notify: (message: string, done?: boolean) => void;
+  templateWeight?: Weight;
 }) {
   const base = useId();
   const { load } = checklist;
@@ -407,6 +410,7 @@ export function ChecklistSection({
           siteId={siteId}
           siteName={siteName}
           online={canManage}
+          weight={templateWeight}
           onApplied={(result, template) => {
             checklist.settle(result);
             if (result.ok) {
@@ -1152,6 +1156,7 @@ function UseTemplate({
   siteId,
   siteName,
   online,
+  weight,
   onApplied,
   onCancel,
 }: {
@@ -1160,6 +1165,7 @@ function UseTemplate({
   siteId: string;
   siteName: string;
   online: boolean;
+  weight: Weight;
   onApplied: (
     result: WorkOrdersResult<ChecklistRecord>,
     template: ChecklistTemplate,
@@ -1252,7 +1258,7 @@ function UseTemplate({
         {templates.length > 0 ? (
           <button
             type="submit"
-            className="hum-btn hum-btn--primary"
+            className={`hum-btn hum-btn--${weight}`}
             disabled={!online || busy || !template}
             aria-busy={busy ? true : undefined}
           >

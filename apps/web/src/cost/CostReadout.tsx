@@ -1,6 +1,8 @@
 import { COST_KINDS, type CostKindId } from "@hum/session";
+import { useEffect, useRef, useState } from "react";
 import { costCopy as words } from "../cost-copy.ts";
 import type { CostTile, CostReadout as Readout } from "../cost-model.ts";
+import { stripColumnsOf } from "../record-page-model.ts";
 import { Icon } from "../shell/Icon.tsx";
 import type { IconId } from "../shell-model.ts";
 
@@ -11,6 +13,8 @@ export const COST_KIND_ICONS: Record<CostKindId, IconId> = {
   other: "receipt",
 };
 
+const isZero = (amount: string) => !/[1-9]/.test(amount);
+
 /**
  * Total first, a decorative share bar, and a toggle tile per kind (DESIGN.md
  * "Labour and other cost", Readout). `readout` null keeps the geometry with
@@ -20,13 +24,35 @@ export function CostReadout({
   readout,
   selected,
   onSelect,
+  max = 4,
 }: {
   readout: Readout | null;
   selected: CostKindId | null;
   onSelect: (kind: CostKindId) => void;
+  max?: 4 | 2;
 }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState<number | null>(null);
+  useEffect(() => {
+    const strip = ref.current;
+    if (!strip) return;
+    const watch = new ResizeObserver(([entry]) => {
+      if (entry) setWidth(entry.contentRect.width);
+    });
+    watch.observe(strip);
+    return () => watch.disconnect();
+  }, []);
+  const columns =
+    width === null
+      ? max
+      : stripColumnsOf({
+          widthPx: width,
+          amounts: readout?.tiles.flatMap((tile) => tile.amount ?? []) ?? [],
+          max,
+        });
+
   return (
-    <div className={selected ? "cost-readout is-filtered" : "cost-readout"}>
+    <div ref={ref} className="cost-readout" data-columns={columns}>
       <p className="cost-total">
         <span className="cost-total-figure wo-mono-reading">
           {readout ? (
@@ -75,7 +101,13 @@ export function CostReadout({
                       </span>
                     ) : null}
                   </span>
-                  <span className="cost-tile-amount wo-mono-reading">
+                  <span
+                    className={
+                      tile.amount !== null && isZero(tile.amount)
+                        ? "cost-tile-amount wo-mono-reading is-zero"
+                        : "cost-tile-amount wo-mono-reading"
+                    }
+                  >
                     {tile.amount}
                   </span>
                   <TileDetail tile={tile} />

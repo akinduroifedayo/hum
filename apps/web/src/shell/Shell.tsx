@@ -698,7 +698,6 @@ export function Shell({
     onSignedOut: sites.onSitesChanged,
     onSaved: assets.reload,
   });
-  const [detailsAsset, setDetailsAsset] = useState<string | null>(null);
   const mayFlag = flagsProp !== undefined && mayHere(session, "flagEquipment");
   const mayHandleFlags =
     flagsProp !== undefined && mayHere(session, "handleEquipmentFlag");
@@ -1249,7 +1248,14 @@ export function Shell({
 
   const compact = layout === "compact";
   const inSheet = railSlot(layout) === "in-sheet";
-  const drawerOpen = compact && trayOpen;
+  const assetRecord =
+    settings === "assets" &&
+    !flagList &&
+    !!assets.activeAsset &&
+    !meters.selected &&
+    !assets.form;
+  const treeDrawer = compact || assetRecord;
+  const drawerOpen = treeDrawer && trayOpen;
 
   const closeTray = useCallback(() => {
     setTrayOpen(false);
@@ -1273,7 +1279,8 @@ export function Shell({
       const target = e.target instanceof HTMLElement ? e.target : null;
       if (!e.metaKey && !e.ctrlKey && isFilterShortcut(e.key, target)) {
         e.preventDefault();
-        if (layoutFor(window.innerWidth) === "compact") setTrayOpen(true);
+        if (layoutFor(window.innerWidth) === "compact" || drawerRef.current)
+          setTrayOpen(true);
         filterRef.current?.focus();
       }
     };
@@ -1308,11 +1315,10 @@ export function Shell({
       assets={assets}
       filterRef={filterRef}
       siteName={site.name}
-      onClose={compact ? closeTray : undefined}
+      onClose={treeDrawer ? closeTray : undefined}
       onOpened={() => {
         meters.closeMeter();
-        setDetailsAsset(null);
-        if (compact) closeTray();
+        if (treeDrawer) closeTray();
       }}
       labelSelection={labelActions.selection}
       top={
@@ -1348,25 +1354,6 @@ export function Shell({
       }
     />
   );
-  const compactAssetView =
-    inSheet &&
-    meters.actions.read &&
-    meterAsset &&
-    !meters.selected &&
-    !assets.form
-      ? {
-          tab:
-            assets.railTab === "activity"
-              ? ("activity" as const)
-              : detailsAsset === meterAsset.id
-                ? ("details" as const)
-                : ("overview" as const),
-          setTab: (tab: typeof meters.tab) => {
-            setDetailsAsset(tab === "details" ? meterAsset.id : null);
-            assets.setRailTab(tab === "activity" ? "activity" : "details");
-          },
-        }
-      : undefined;
   const rail = flagList ? (
     <FlagRail flags={flags} site={flagSite} />
   ) : railless ? null : meters.selected && meterAsset ? (
@@ -1382,7 +1369,6 @@ export function Shell({
       asset={assets.activeAsset}
       assets={assets}
       siteName={site.name}
-      compactView={compactAssetView}
       meters={
         meters.list.saved ? (
           <MeterSummaryLine rows={meters.list.saved.value} />
@@ -2078,7 +2064,7 @@ export function Shell({
                       : undefined
               }
             />
-          ) : compact ? (
+          ) : treeDrawer ? (
             <>
               <div
                 className={`tray-scrim${drawerOpen ? " is-open" : ""}`}
@@ -2121,7 +2107,7 @@ export function Shell({
               assets={assets}
               notify={notify}
               drawer={
-                compact
+                treeDrawer
                   ? {
                       open: drawerOpen,
                       controls: drawerId,
@@ -2130,7 +2116,7 @@ export function Shell({
                     }
                   : undefined
               }
-              rail={inSheet ? rail : null}
+              rail={inSheet || assetRecord ? rail : null}
               labels={{
                 print: labelActions.print,
                 editCode: labelActions.editCode,
@@ -2157,7 +2143,7 @@ export function Shell({
               }
               assetCost={
                 workOrders
-                  ? (asset) => (
+                  ? (asset, place) => (
                       <AssetCostSection
                         key={`cost:${asset.id}`}
                         costApi={costApi}
@@ -2166,6 +2152,7 @@ export function Shell({
                         timeZone={site.time_zone}
                         online={sites.online}
                         onOpenWorkOrder={openWorkOrder}
+                        {...place}
                       />
                     )
                   : undefined
@@ -2187,7 +2174,6 @@ export function Shell({
               }
               mainPhoto={mainPhoto}
               meters={meters}
-              compactAssetView={compactAssetView?.tab}
               locationDocuments={
                 documents
                   ? (locationId) => (
@@ -2218,7 +2204,7 @@ export function Shell({
               }
             />
           )}
-          {settings !== "assets" || inSheet ? null : rail}
+          {settings !== "assets" || inSheet || assetRecord ? null : rail}
           {nav === "sidebar" ? statusBar : null}
           {notifications.inbox && nav === "sidebar" ? (
             <NotificationsPanel
@@ -2248,7 +2234,7 @@ export function Shell({
                 locations={locations}
                 assets={assets}
                 siteName={site.name}
-                onAssetForm={compact ? closeTray : undefined}
+                onAssetForm={treeDrawer ? closeTray : undefined}
                 onEditCode={labelActions.editCode}
                 onPrint={
                   labelActions.print
