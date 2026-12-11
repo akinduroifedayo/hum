@@ -3207,6 +3207,8 @@ export const mobile = {
     "No open work on this asset.",
   "mobile.work-orders.copy.workOrderCopy.noWorkHistory":
     "No closed or cancelled work yet.",
+  "mobile.work-orders.copy.workOrderCopy.noAssetWork":
+    "No work on this asset yet",
   "mobile.work-orders.copy.workOrderCopy.photosAndRecordings":
     "Photos and recordings",
   "mobile.work-orders.copy.workOrderCopy.photo": "Photo",

@@ -311,13 +311,22 @@ export interface NativeTypeStyle {
   readonly weight: 400 | 500 | 600 | 700;
 }
 
-export type NativeTypeRole = TypeRole | "body-large" | "large-title";
+/**
+ * `readout-total`: the readout strip's total, `30pt` / `30sp` (DESIGN.md
+ * *Record page anatomy (#819)*, *Readout strip*); drawn mono, tabular.
+ */
+export type NativeTypeRole =
+  | TypeRole
+  | "body-large"
+  | "large-title"
+  | "readout-total";
 
 export const nativeType: Readonly<
   Record<"ios" | "android", Readonly<Record<NativeTypeRole, NativeTypeStyle>>>
 > = {
   ios: {
     "large-title": { size: 38, weight: 700 },
+    "readout-total": { size: 30, weight: 700 },
     "title-page": { size: 28, weight: 700 },
     "title-section": { size: 17, weight: 600 },
     "row-title": { size: 16, weight: 600 },
@@ -329,6 +338,7 @@ export const nativeType: Readonly<
   },
   android: {
     "large-title": { size: 36, weight: 700 },
+    "readout-total": { size: 30, weight: 700 },
     "title-page": { size: 26, weight: 700 },
     "title-section": { size: 16, weight: 600 },
     "row-title": { size: 16, weight: 600 },

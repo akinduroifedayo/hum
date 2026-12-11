@@ -4,6 +4,7 @@ import { describe, it } from "node:test";
 import {
   assetDetailsOrder,
   assetPageOrder,
+  assetWorkLook,
   levelHeaderOf,
 } from "../src/locations/record-page.ts";
 
@@ -114,6 +115,45 @@ describe("the asset record's order (#819)", () => {
     assert.match(flags.slice(0, end), /<PhoneAssetDowntime\b/);
     assert.match(flags.slice(0, end), /<AssetFlags\b/);
     assert.doesNotMatch(flags.slice(0, end), /<AssetWorkSection\b/);
+  });
+});
+
+describe("the asset's work lists when empty (#819 States table)", () => {
+  it("neither open work nor history: one empty line", () => {
+    assert.deepEqual(assetWorkLook({ open: [], history: [] }), {
+      kind: "empty",
+    });
+  });
+  it("open work only: both lists", () => {
+    assert.deepEqual(assetWorkLook({ open: ["WO-1"], history: [] }), {
+      kind: "lists",
+      open: ["WO-1"],
+      history: [],
+    });
+  });
+  it("history only: both lists", () => {
+    assert.deepEqual(assetWorkLook({ open: [], history: ["WO-2"] }), {
+      kind: "lists",
+      open: [],
+      history: ["WO-2"],
+    });
+  });
+  it("AssetWorkSection draws the one line in place of both lists", () => {
+    const screen = source("work-orders/WorkOrdersScreen.tsx");
+    const section = screen.slice(
+      screen.indexOf("export function AssetWorkSection("),
+      screen.indexOf("function Empty("),
+    );
+    assert.match(
+      section,
+      /if \(look\.kind === "empty"\)\s*return \(\s*<View[^>]*>\s*<Empty text=\{words\.noAssetWork\} \/>\s*<\/View>/,
+    );
+    assert.match(section, /<Empty text=\{words\.noOpenWork\} \/>/);
+    assert.match(section, /<Empty text=\{words\.noWorkHistory\} \/>/);
+  });
+  it("says `No work on this asset yet`", async () => {
+    const { workOrderCopy } = await import("../src/work-orders/copy.ts");
+    assert.equal(workOrderCopy.noAssetWork, "No work on this asset yet");
   });
 });
 

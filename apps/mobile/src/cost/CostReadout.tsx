@@ -440,7 +440,7 @@ export function CostReadout({
           accessibilityState={{ busy: true }}
           style={{ gap: 12 }}
         >
-          <HumText type="large-title" mono color={colors.textSecondary}>
+          <HumText type="readout-total" mono color={colors.textSecondary}>
             —
           </HumText>
           <View
@@ -508,7 +508,7 @@ export function CostReadout({
     <View style={{ gap: 12, paddingVertical: 12 }}>
       <CostTitle />
       <View>
-        <HumText type="large-title" mono color={colors.textPrimary}>
+        <HumText type="readout-total" mono color={colors.textPrimary}>
           {`${readout.currency} ${readout.total}`}
         </HumText>
         {readout.excludes_labour ? (

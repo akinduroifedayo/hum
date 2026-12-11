@@ -71,3 +71,22 @@ export const assetDetailsOrder = [
   "labels",
 ] as const;
 export type AssetDetailsPart = (typeof assetDetailsOrder)[number];
+
+/**
+ * The asset's work lists, or one empty line (#819 States table, Empty): an
+ * asset with neither open work nor work history shows `No work on this
+ * asset yet` in place of both lists. Otherwise both lists draw, each with
+ * its own empty line.
+ */
+export type AssetWorkLook<W> =
+  | { kind: "empty" }
+  | { kind: "lists"; open: readonly W[]; history: readonly W[] };
+
+export function assetWorkLook<W>(work: {
+  open: readonly W[];
+  history: readonly W[];
+}): AssetWorkLook<W> {
+  return work.open.length === 0 && work.history.length === 0
+    ? { kind: "empty" }
+    : { kind: "lists", open: work.open, history: work.history };
+}

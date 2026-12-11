@@ -485,6 +485,8 @@ export const workOrderCopy = {
     }),
   noOpenWork: t("mobile.work-orders.copy.workOrderCopy.noOpenWork"),
   noWorkHistory: t("mobile.work-orders.copy.workOrderCopy.noWorkHistory"),
+  // #819 States table: neither list has work.
+  noAssetWork: t("mobile.work-orders.copy.workOrderCopy.noAssetWork"),
 
   // Photos and recordings (#160, DESIGN.md #145).
   photosAndRecordings: t(

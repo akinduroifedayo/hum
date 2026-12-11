@@ -123,6 +123,7 @@ import { WorkOrderDocumentsEntry } from "../documents/WorkOrderDocuments";
 import { type LateOnRecord, ReviewBanner } from "../inbox/ReviewBanner";
 import type { PhoneScan } from "../labels/lookup.ts";
 import { RowPill } from "../locations/LocationRow";
+import { assetWorkLook } from "../locations/record-page";
 import { GuestEndDate } from "../people/GuestEndDate";
 import { OutlineButton } from "../people/ui";
 import { buttonLook } from "../primitives";
@@ -4057,16 +4058,31 @@ export function AssetWorkSection({
         </Press>
       );
     });
+  const look = assetWorkLook({ open, history });
+  if (look.kind === "empty")
+    return (
+      <View style={[styles.assetWork, platform === "ios" && styles.inset]}>
+        <Empty text={words.noAssetWork} />
+      </View>
+    );
   const note =
     childAssets > 0 ? words.includesChildren(childAssets) : undefined;
   return (
     <View style={[styles.assetWork, platform === "ios" && styles.inset]}>
-      <Section title={words.openWork} count={open.length} foot={note}>
-        {open.length > 0 ? rows(open) : <Empty text={words.noOpenWork} />}
+      <Section title={words.openWork} count={look.open.length} foot={note}>
+        {look.open.length > 0 ? (
+          rows(look.open)
+        ) : (
+          <Empty text={words.noOpenWork} />
+        )}
       </Section>
-      <Section title={words.workHistory} count={history.length} foot={note}>
-        {history.length > 0 ? (
-          rows(history)
+      <Section
+        title={words.workHistory}
+        count={look.history.length}
+        foot={note}
+      >
+        {look.history.length > 0 ? (
+          rows(look.history)
         ) : (
           <Empty text={words.noWorkHistory} />
         )}

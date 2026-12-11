@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
+import {
+  displayTitleCap,
+  nativeTextStyle,
+  nativeTitleMaxScale,
+  nativeType,
+} from "@hum/tokens";
 import { costReadout } from "../src/cost/model.ts";
 import {
   STRIP_SKELETON_DELAY_MS,
@@ -145,6 +151,33 @@ describe("strip view (#819)", () => {
     new URL("../src/cost/CostReadout.tsx", import.meta.url),
     "utf8",
   );
+  it("sizes the total 30pt iOS / 30sp Android, mono and capped at 40", () => {
+    for (const platform of ["ios", "android"] as const) {
+      assert.equal(nativeType[platform]["readout-total"].size, 30, platform);
+      assert.equal(
+        nativeTextStyle(platform, "readout-total").fontSize,
+        30,
+        platform,
+      );
+      // The same large-text rule as before: it grows, then holds at 40.
+      assert.equal(
+        nativeTitleMaxScale(platform, "readout-total"),
+        displayTitleCap / 30,
+        platform,
+      );
+    }
+  });
+  it("draws the total and its loading dash in the readout-total role", () => {
+    const totals = [
+      ...source.matchAll(/<HumText type="readout-total" mono color=/g),
+    ];
+    assert.equal(totals.length, 2);
+    assert.match(
+      source,
+      /<HumText type="readout-total" mono color=\{colors\.textPrimary\}>\s*\{`\$\{readout\.currency\} \$\{readout\.total\}`\}/,
+    );
+    assert.doesNotMatch(source, /type="large-title"/);
+  });
   it("draws one inset group with hairlines, not bordered tiles", () => {
     assert.match(source, /<StripGroup\b/);
     assert.doesNotMatch(source, /width: "48%"/);
