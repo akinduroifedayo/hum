@@ -895,6 +895,67 @@ Concentric corner nesting (`innerRadius = max(4px, outerRadius - padding)`):
     - **Exception 1, inside a dialog or side sheet:** the confirmation replaces its body or footer, and no dialog opens over another (Archive document in the document dialog, `Discard your edits to this draft?` in the Proposal side sheet). It keeps the dialog's parts: a Section title, the body, and the buttons in *Button order*. It is a `role="alertdialog"` labelled by its title; focus moves to its first control when it opens, `Esc` cancels it, and focus returns to the control that opened it.
     - **Exception 2, a named inline panel:** where a screen section names an inline panel, it stays inline and follows that section (Approve in *Request Triage*, `Set up` in *Work & AI Settings*). These are forms, not confirmations, so they take no `role="alertdialog"`.
 
+### Component sources: shadcn/ui and Animate UI
+
+[shadcn/ui](https://ui.shadcn.com/) and [Animate UI](https://animate-ui.com/) are where we look first when building a web component: its parts, keyboard and screen-reader behaviour, and states. They are not where Hum gets its look. Ife asked for both: "Let's actively start using these for components etc" (2026-12-10). This section is the design lead's proposal for how. It goes to the product lead before anything is built, and every new runtime dependency below still needs a yes first (repo `AGENTS.md`).
+
+**Web only.** The phone apps (Expo, React Native, `@expo/ui`, Reanimated) keep their platform sheets, menus and pickers. Neither library runs there. Only ideas about parts and accessibility carry over.
+
+**How a component gets built.**
+1. Read the shadcn component (and its Animate UI version, if there is one) for its parts, keyboard map, ARIA and states.
+2. Where that component wraps a headless primitive Hum lacks, build on the primitive itself, not on shadcn's copied file: Base UI (`@base-ui/react`, shadcn's default base), `cmdk` for the command menu, `sonner` for toasts. Each one is added only after the dependency is approved.
+3. Style it in the feature's plain CSS file with Hum token variables. It must pass `css-vars` and `no-hex`. It follows *Shapes*, *Hum accents* (focus ring), *Field labels (web)* and *Dialogs (web)*, and uses icons from `brand/icons/`.
+4. Animate it with the Settle tokens only (motion limits below). Use the primitive's state attributes (`data-open`, `data-starting-style`, `data-ending-style`) with CSS transitions so it stays interruptible.
+
+**Fit table (web).**
+
+| Need | Where in Hum | Source | Fit | Why |
+|---|---|---|---|---|
+| Menu | The 9 `role="menu"` menus (row `More`, Change status, the People menu) | shadcn Dropdown Menu → Base UI Menu | **Restyle to Hum tokens** (first pick) | Every hand-rolled menu repeats arrow keys, typeahead, focus return and edge flipping |
+| Popover | Site switcher, cost ledger, thread, meter and audit filters | Popover → Base UI Popover | **Restyle** | Same reason; gives `transform-origin` at the trigger for free |
+| Select, combobox | Asset, people and reason pickers (today 1 combobox, 2 listboxes) | Select, Combobox → Base UI | **Restyle** | Listbox ARIA and typeahead are easy to get wrong; `34px` control, `8px` radius |
+| Tooltip | Sidebar labels, unbuilt modules, header info icons | Tooltip → Base UI | **Restyle** | Hover delay, focus trigger and touch gating built in; `--bg-dock` surface |
+| Command menu | `⌘K` / `Ctrl+K` from the shell and status bar | Command → `cmdk` | **Restyle** | Fuzzy filter and list keyboard handling |
+| Toast | `shell/Toast.tsx` | Sonner | **Restyle** (later) | Stacking, swipe away and pause on hover; keeps today's timings, `role="status"` and `--bg-dock` |
+| Dialog, alert dialog | Shared `Modal`, `.at-confirm-sheet` | Dialog, Alert Dialog | **Skip** (reference only) | The native `<dialog>` frame already meets #654/#656/#679; swapping only adds churn |
+| Sheet, drawer | `440px` side sheets, narrow confirm sheet | Sheet, Drawer | **Skip for now** | No drag on web today; revisit Base UI Drawer if swipe to dismiss is ever wanted |
+| Tabs, segmented control | `Details \| Activity`, `US \| Metric` | Tabs, Toggle Group; Animate UI highlight | **Reference only** | Tray and thumb spec exists; the thumb glides on `--duration-morph` + `--ease-in-out` in CSS |
+| Switch, checkbox, radio | `AiSwitch`, forms, checklists | Switch, Checkbox, Radio Group | **Skip** | Built to spec or native; checkboxes are 100+ a day, so no drawn tick animation |
+| Input, field, label | Every form | Field, Input, Label | **Reference only** | *Field labels (web)* already decides layout and ARIA |
+| Table | The 17 web tables | Table, Data Table | **Reference only** | Plain `<table>` in Hum type; TanStack only if sorting or virtual scrolling needs it, as its own dependency call |
+| Badge, card, sidebar, skeleton | Status chips, cards, web rail, first load | Badge, Card, Sidebar, Skeleton | **Skip** | Hum specs exist; stock versions bring the generic look (and card top strips) |
+| Chart | Reports | Chart (Recharts) | **Reference only** | Colours come from *Reports and chart colour* (option A); a chart library is its own dependency call |
+| Calendar, date picker | Planner, date fields | Calendar, Date Picker | **Reference**, restyle if adopted | Accessible date grids are hard; designed in DESIGN.md before use |
+| Animate UI effects | — | Counting and sliding numbers, typing text, animated icons, backgrounds, cursors | **Skip** | Counts and readings change at `0ms`; looping or decorative motion is banned |
+| Animate UI primitive motion | Menus, popovers, dialogs | Animate UI Base UI and Radix primitives | **Reference only**, retuned to Settle | Its springs, start scales and timings break the motion limits below |
+
+**Restyle rules.**
+- Hum token variables only. No Tailwind, no utility classes, no shadcn theme variables (`--background`, `--primary`, `--radius`), no aliases that map them onto Hum's.
+- Surfaces: menus, popovers, selects and the command menu use `--bg-elevated` with the hairline and shadow from *Elevation & Depth*; tooltips and toasts use `--bg-dock`. A radius not named in *Shapes* gets named there before it ships.
+- Sizes and type follow Hum (`34px` controls, `13px` body, `Geist`), not shadcn's `h-9` or `text-sm`.
+- Copy follows Hum wording and goes through the i18n text check. No stock placeholder text.
+
+**Motion limits.** These follow *Motion, Spring Physics & Haptics* and win over any library default.
+
+| Moment | Hum value | Library default to remove |
+|---|---|---|
+| Menu, popover, tooltip, select, command menu opened by pointer | `--duration-popover` (`160ms` in, `120ms` out), `--ease-out`, `scale(0.95)` + opacity from the trigger | Springs, start scale `0.7`–`0.9`, blur |
+| `⌘K` and other 100+ a day keyboard actions | No movement | The same pop as a click |
+| Dialog | `--duration-morph`, `scale(0.95)` + opacity, no travel | Slide or zoom from the centre |
+| Tab or segment thumb | `--duration-morph`, `--ease-in-out`, transform only | `500ms` colour transitions, layout springs |
+| Toast | Retuned to `--duration-morph` + `--ease-out`, no bounce (exact spec goes in its ticket) | Sonner's own curve |
+| Status, counts, timers, readings | `0ms` | Number rolls and count-ups |
+| Reduced motion | Settle durations go to `0ms` (`tokens.css`); the component adds a `150ms` opacity crossfade (`200ms` for sheets) with no transform | Skipping the change or keeping the move |
+
+- Only `transform` and `opacity`. No `filter: blur`, height, `clip-path` reveals or `transition: all`. Never `ease-in`, never bounce or overshoot.
+- Motion (the library) is not added. If a gesture or layout case comes up that CSS can't do, it's a separate dependency call.
+
+**Do.** Read the shadcn and Animate UI versions before designing a web component. Build on the approved headless primitive. Restyle every part to Hum tokens. Retune every transition to Settle. Name new radii, surfaces or sizes in DESIGN.md first.
+
+**Don't.** Run `shadcn add` or `animate-ui` codemods into `apps/web`. Add Tailwind, Radix and Base UI side by side, Lucide, Motion or `@animate-ui/react`. Ship the stock shadcn look (grey neutrals, `--radius`, default focus ring). Use Animate UI timings, springs or decorative effects. Use either library on the phone apps.
+
+**Tools.** The design lead and builder can browse both registries through the `shadcn` MCP server, using the reference folder `OpenBot/Shared/hum/component-sources/`. That folder is for reading only; nothing in it ships.
+
 ### Hold panel (work order on hold)
 
 One panel carries the current hold. Use a hairline and `12px` radius on web, with Porcelain (`#F4F2ED`) in light and elevated graphite (`#1B1E24`) in dark. On phone use the inset group from the approved reference.
