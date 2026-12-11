@@ -72,7 +72,7 @@ Doctor reads the receipt, Git and process state, then checks the same readiness 
 
 One surface at a time, and one phone at a time. Act through what a person sees: accessible names, roles and visible text from the app's copy files, never coordinates or internal setters. Mapped journeys, their routes and end states live in [./features/README.md](./features/README.md); a proof is incomplete if it drives one convenient entry point when the map lists others.
 
-**Web.** Use the host's browser tool (in OpenBot, the embedded browser only; never drive a desktop app). An independent verifier seat with no embedded browser drives a headless Chromium its lane started for this run, through `agent-browser connect <port>`. Open the receipt's `endpoints.web`. Sign-in: fields `Email` and `Password`, button `Sign in`. Read the accessibility snapshot, not pixels, to find controls.
+**Web.** Use the host's browser tool (in OpenBot, the embedded browser only; never drive a desktop app). Open the receipt's `endpoints.web`. Sign-in: fields `Email` and `Password`, button `Sign in`. Read the accessibility snapshot, not pixels, to find controls.
 
 **Phones.** Run the phone steps only when the brief asks for them: the final PR of a major feature (a ticket that changes what people do on the phone) or a milestone pass. Otherwise verify on web and the server API. [references/ios.md](references/ios.md) (iPhone 17 Simulator through `simctl` and an AX command-line driver) and [references/android.md](references/android.md) (Pixel 7 Emulator through `adb` and `uiautomator`). Both run headless, in device sets and SDK homes the run owns, against this run's server.
 
