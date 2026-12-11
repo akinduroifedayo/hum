@@ -899,7 +899,7 @@ Concentric corner nesting (`innerRadius = max(4px, outerRadius - padding)`):
 
 [shadcn/ui](https://ui.shadcn.com/) and [Animate UI](https://animate-ui.com/) are where we look first when building a web component: its parts, keyboard and screen-reader behaviour, and states. They are not where Hum gets its look. Ife asked for both: "Let's actively start using these for components etc" (2026-12-10). This section is the design lead's plan for how; the product lead approved the direction (2026-12-10).
 
-**Dependencies (repo `AGENTS.md`).** Approved by Ife, 2026-12-11, for `apps/web`: Base UI (`@base-ui/react`) and `cmdk`, nothing else. Sonner and every other runtime dependency named below (TanStack, Recharts, Motion) still need their own yes before they're added.
+**Dependencies (repo `AGENTS.md`).** Ife approved Base UI (`@base-ui/react`) and `cmdk` for `apps/web` only on 2026-12-11. This includes the Radix Dialog dependency used internally by `cmdk`. Hum must not add Radix as a direct dependency or import it directly. Sonner and every other runtime dependency named below (TanStack, Recharts, Motion) still need separate approval.
 
 **Web only.** The phone apps (Expo, React Native, `@expo/ui`, Reanimated) keep their platform sheets, menus and pickers. Neither library runs there. Only ideas about parts and accessibility carry over.
 
@@ -954,7 +954,7 @@ Concentric corner nesting (`innerRadius = max(4px, outerRadius - padding)`):
 
 **Do.** Read the shadcn and Animate UI versions before designing a web component. Build on the approved headless primitive. Restyle every part to Hum tokens. Retune every transition to Settle. Name new radii, surfaces or sizes in DESIGN.md first.
 
-**Don't.** Run `shadcn add` or `animate-ui` codemods into `apps/web`. Add Tailwind, Radix and Base UI side by side, Lucide, Motion or `@animate-ui/react`. Ship the stock shadcn look (grey neutrals, `--radius`, default focus ring). Use Animate UI timings, springs or decorative effects. Use either library on the phone apps.
+**Don't.** Run `shadcn add` or `animate-ui` codemods into `apps/web`. Add Tailwind, a direct Radix dependency or import, Lucide, Motion or `@animate-ui/react`. Ship the stock shadcn look (grey neutrals, `--radius`, default focus ring). Use Animate UI timings, springs or decorative effects. Use either library on the phone apps.
 
 **Tools.** The design lead and builder can browse both registries through the `shadcn` MCP server, using the reference folder `OpenBot/Shared/hum/component-sources/`. That folder is for reading only; nothing in it ships.
 
