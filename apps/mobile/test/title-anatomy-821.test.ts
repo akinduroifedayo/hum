@@ -93,12 +93,12 @@ describe("a level's title block: ID, title, then facts and path (#821)", () => {
   });
 });
 
-describe("Today: My requests under the title and its facts (#821)", () => {
+describe("Home: My requests under the title and its facts (#821)", () => {
   it("passes the entry into TodayScreen, which draws it after the title block", () => {
     const shell = source("shell/PhoneShell.tsx");
     assert.match(
       shell,
-      /\{tab === "today" && !todaySource \? myRequests : null\}/,
+      /\{tab === "home" && !todaySource \? myRequests : null\}/,
     );
     assert.match(shell, /<TodayScreen\s+underTitle=\{myRequests\}/);
     const today = source("work-orders/TodayScreen.tsx");

@@ -2271,18 +2271,30 @@ export const mobile = {
   "mobile.requests.copy.requestsCopy.takeBack": "Take back",
   "mobile.requests.copy.requestsCopy.offlineNote":
     "Saved on this phone and sent when it syncs. If someone decides first, theirs stands and yours shows in Needs review.",
-  "mobile.shell.PhoneShell.Frame.label": "Back to Today",
-  "mobile.shell.copy.comingLater.parts": "Parts are coming in a later version.",
   "mobile.shell.copy.comingLater.account":
     "Your account is coming in a later version.",
   "mobile.shell.copy.sheetLinks.settings.label": "Settings",
   "mobile.shell.copy.sheetLinks.settings.message":
     "Settings are coming in a later version.",
-  "mobile.shell.copy.tabLabels.today": "Today",
-  "mobile.shell.copy.tabLabels.assets": "Assets",
-  "mobile.shell.copy.tabLabels.parts": "Parts",
+  "mobile.shell.copy.tabLabels.home": "Home",
+  "mobile.shell.copy.tabLabels.work": "Work",
+  "mobile.shell.copy.tabLabels.scan": "Scan",
+  "mobile.shell.copy.tabLabels.stock": "Stock",
+  "mobile.shell.copy.tabLabels.requests": "Requests",
   "mobile.shell.copy.tabLabels.inbox": "Inbox",
-  "mobile.shell.copy.tabLabels.account": "Your account",
+  "mobile.shell.copy.tabLabels.reports": "Reports",
+  "mobile.shell.copy.tabLabels.assets": "Assets",
+  "mobile.shell.copy.tabLabels.more": "More",
+  "mobile.shell.copy.moreBadge.needReview": {
+    one: "More, Inbox, {count} needs review",
+    other: "More, Inbox, {count} need review",
+  },
+  "mobile.shell.copy.moreBadge.unread": "More, Inbox, {count} new",
+  "mobile.shell.copy.addSheet.title": "Add",
+  "mobile.shell.copy.addSheet.workOrder": "Work order",
+  "mobile.shell.copy.addSheet.request": "Request",
+  "mobile.shell.copy.addSheet.flag": "Flag equipment",
+  "mobile.shell.copy.addSheet.asset": "Asset",
   "mobile.shell.copy.guestAccount.title": "Your account",
   "mobile.shell.copy.guestAccount.badge": "Guest",
   "mobile.shell.copy.guestAccount.site": "Contractor at {site}",
@@ -2686,21 +2698,17 @@ export const mobile = {
   "mobile.work-orders.TodayScreen.TodayScreen.4":
     "Couldn’t refresh. Showing what this phone saved.",
   "mobile.work-orders.TodayScreen.TodayScreen.label": "Try again",
-  "mobile.work-orders.TodayScreen.TodayScreen.title": "In progress",
-  "mobile.work-orders.TodayScreen.TodayScreen.title.2": "Next",
-  "mobile.work-orders.TodayScreen.TodayScreen.title.3": "Priority {priority}",
-  "mobile.work-orders.TodayScreen.TodayScreen.title.4": "On hold · {length}",
-  "mobile.work-orders.TodayScreen.TodayScreen.title.5":
-    "Up next · {length} · by priority",
   "mobile.work-orders.TodayScreen.TodayScreen.title.6": "Done today · {length}",
   "mobile.work-orders.TodayScreen.TodayScreen.accessibilityLabel":
     "Loading today’s work",
   "mobile.work-orders.TodayScreen.TodayScreen.5": "Nothing on your list today",
-  "mobile.work-orders.TodayScreen.TodayScreen.6":
-    "Work assigned to you, or to {name} on {name2} ({shiftHoursLabel}), shows here.",
-  "mobile.work-orders.TodayScreen.TodayScreen.7":
-    "Work assigned to you shows here.",
-  "mobile.work-orders.TodayScreen.TodayScreen.label.2": "All work orders",
+  "mobile.work-orders.TodayScreen.TodayScreen.later": "Later today",
+  "mobile.work-orders.TodayScreen.TodayScreen.nothingNeedsYou":
+    "Nothing needs you right now",
+  "mobile.work-orders.TodayScreen.Readout.myTime": "my time",
+  "mobile.work-orders.TodayScreen.Readout.steps": "steps",
+  "mobile.work-orders.TodayScreen.Readout.priority": "priority",
+  "mobile.work-orders.TodayScreen.Readout.estimate": "estimate",
   "mobile.work-orders.TodayScreen.TodayCard.unmet":
     "Not ready · {readinessCheckLabels}",
   "mobile.work-orders.TodayScreen.TodayCard.carried": "Scheduled {dayLabel}",

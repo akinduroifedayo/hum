@@ -4,6 +4,7 @@ import { iconSize, radius, spacing, workOrderStatusIcon } from "@hum/tokens";
 import { StyleSheet, View } from "react-native";
 import { Icon, type IconName } from "../shell/icons";
 import { HumText, useShell } from "../shell/ui";
+import { workOrderCopy } from "./copy.ts";
 
 /** The status chip's shape: a 14px icon before the word, 6pt radius. */
 function Chip({
@@ -52,6 +53,19 @@ export function StatusChip({ status }: { status: WorkOrderStatus }) {
       label={workOrderStatusLabels[status]}
       color={color}
       amber={amber}
+    />
+  );
+}
+
+/** An unmet readiness check, beside the status (DESIGN.md *Readiness (#159)* › Pill). */
+export function NotReadyChip() {
+  const { colors } = useShell();
+  return (
+    <Chip
+      icon="warning"
+      label={workOrderCopy.notReady}
+      color={colors.amberText}
+      amber
     />
   );
 }

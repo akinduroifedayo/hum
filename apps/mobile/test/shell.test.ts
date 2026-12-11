@@ -12,78 +12,169 @@ import {
 import { previewAs, shortName } from "../src/shell/session.ts";
 import { accountLine, sheetGroups, siteDetail } from "../src/shell/sheet.ts";
 import {
+  type AddAction,
+  addActions,
+  addButton,
+  barSelection,
   defaultTab,
-  guestTabs,
-  hasAddButton,
   mayAdd,
-  tabById,
-  tabs,
-  tabsFor,
+  tabAfterChange,
+  tabBadges,
+  tabLayout,
+  tabName,
+  type Who,
 } from "../src/shell/tabs.ts";
 
-describe("tabs", () => {
-  it("keeps Today, Assets, Parts and Inbox in place and opens on Assets", () => {
+const staff = (...held: Role[]): Who => ({ held, guest: false });
+const guest: Who = { held: [], guest: true };
+
+describe("phone tabs by permission (#857)", () => {
+  const bars = (who: Who) => {
+    const { bar, more } = tabLayout(who);
+    return { bar: bar.join(" · "), more: more.join(", ") };
+  };
+
+  it("opens on Home", () => {
+    assert.equal(defaultTab, "home");
+  });
+
+  it("gives every launch preset its DESIGN.md launch bar and More rows", () => {
+    const staffBar = {
+      bar: "home · work · scan · inbox · more",
+      more: "assets",
+    };
     assert.deepEqual(
-      tabs.map((t) => [t.label, t.built]),
-      [
-        ["Today", true],
-        ["Assets", true],
-        ["Parts", false],
-        ["Inbox", true],
-      ],
+      Object.fromEntries(roles.map((role) => [role, bars(staff(role))])),
+      {
+        Requester: { bar: "home · scan · requests · more", more: "" },
+        Viewer: { bar: "home · work · inbox · assets · more", more: "" },
+        Technician: staffBar,
+        "Team lead": staffBar,
+        Planner: staffBar,
+        Storekeeper: staffBar,
+        Supervisor: staffBar,
+        Manager: staffBar,
+        Admin: staffBar,
+      },
     );
-    assert.equal(defaultTab, "assets");
+    assert.deepEqual(bars(guest), { bar: "home · work · more", more: "" });
   });
 
-  it("gives a guest only Today and Your account (#176)", () => {
+  it("combines roles by permission, with no pecking order", () => {
+    // Scan and Requests push Inbox into More, where it is the first row.
+    assert.deepEqual(bars(staff("Viewer", "Requester")), {
+      bar: "home · work · scan · requests · more",
+      more: "inbox, assets",
+    });
     assert.deepEqual(
-      guestTabs.map((t) => [t.id, t.label]),
-      [
-        ["today", "Today"],
-        ["account", "Your account"],
-      ],
-    );
-    assert.equal(tabById("account").label, "Your account");
-    assert.ok(!tabsFor(["Admin"]).some((t) => t.id === "account"));
-  });
-
-  it("gives a Requester no Inbox tab; a Viewer and settlers keep it (#259)", () => {
-    const ids = (held: Role[]) => tabsFor(held).map((t) => t.id);
-    assert.deepEqual(ids(["Requester"]), ["today", "assets", "parts"]);
-    assert.deepEqual(
-      roles.filter((r) => !ids([r]).includes("inbox")),
-      ["Requester"],
-    );
-    assert.ok(ids(["Requester", "Viewer"]).includes("inbox"));
-    assert.ok(ids(["Requester", "Technician"]).includes("inbox"));
-  });
-
-  it("says when unbuilt tabs are coming", () => {
-    const messages = tabs.flatMap((t) => (t.built ? [] : [t.message]));
-    assert.deepEqual(messages, ["Parts are coming in a later version."]);
-  });
-
-  it("shows + on Today only to a Planner, who makes work orders (#155)", () => {
-    assert.deepEqual(
-      roles.filter((r) => mayAdd("today", [r])),
-      ["Planner"],
+      bars(staff("Storekeeper", "Technician")),
+      bars(staff("Technician")),
     );
   });
 
-  it("shows + on Assets only to roles that may add assets and locations", () => {
-    const withAdd = roles.filter((r) => mayAdd("assets", [r]));
-    assert.deepEqual(withAdd, [
-      "Planner",
-      "Storekeeper",
-      "Supervisor",
-      "Manager",
-      "Admin",
+  it("draws no bar when only Home and More are permitted", () => {
+    // A custom role with none of the tabs' permissions (roles rule 6).
+    assert.deepEqual(tabLayout(staff()), { bar: [], more: [] });
+  });
+
+  it("leaves unbuilt modules off every bar and More (Stock, Reports, triage)", () => {
+    for (const who of [...roles.map((r) => staff(r)), guest]) {
+      const { bar, more } = tabLayout(who);
+      for (const unbuilt of ["stock", "reports"] as const)
+        assert.ok(![...bar, ...more].includes(unbuilt));
+    }
+    // A Planner triages requests, but the triage list isn't on the phone yet.
+    assert.ok(!tabLayout(staff("Planner")).more.includes("requests"));
+  });
+
+  it("goes Home when a site switch takes the current tab away", () => {
+    const planner = tabLayout(staff("Planner"));
+    const requester = tabLayout(staff("Requester"));
+    assert.equal(tabAfterChange("inbox", requester), "home");
+    assert.equal(tabAfterChange("assets", requester), "home");
+    assert.equal(tabAfterChange("work", requester), "home");
+    assert.equal(tabAfterChange("scan", requester), "scan");
+    assert.equal(tabAfterChange("assets", planner), "assets");
+    assert.equal(tabAfterChange("more", tabLayout(staff())), "home");
+  });
+
+  it("lights More while a tab opened from More is showing", () => {
+    const planner = tabLayout(staff("Planner"));
+    assert.equal(barSelection("assets", planner), "more");
+    assert.equal(barSelection("work", planner), "work");
+    assert.equal(barSelection("home", planner), "home");
+  });
+
+  it("puts the Inbox badge on More, with its name, while Inbox is in More", () => {
+    const review = { count: 3, tone: "crimson" as const };
+    const unread = { count: 1, tone: "neutral" as const };
+    const both = tabLayout(staff("Viewer", "Requester"));
+    assert.deepEqual(tabBadges(both, review), { more: review });
+    assert.deepEqual(tabBadges(tabLayout(staff("Planner")), review), {
+      inbox: review,
+    });
+    assert.deepEqual(tabBadges(tabLayout(staff("Requester")), review), {});
+    assert.deepEqual(tabBadges(tabLayout(guest), review), {});
+    assert.equal(tabName("more", review), "More, Inbox, 3 need review");
+    assert.equal(
+      tabName("more", { count: 1, tone: "crimson" }),
+      "More, Inbox, 1 needs review",
+    );
+    assert.equal(tabName("more", unread), "More, Inbox, 1 new");
+    assert.equal(tabName("more", undefined), "More");
+    assert.equal(tabName("inbox", review), "Inbox");
+  });
+});
+
+describe("the add sheet (#857)", () => {
+  const sheet = (who: Who): readonly AddAction[] => addActions(who);
+
+  it("lists each role's permitted add actions in the fixed order", () => {
+    assert.deepEqual(
+      Object.fromEntries(roles.map((role) => [role, sheet(staff(role))])),
+      {
+        Requester: ["request"],
+        Viewer: [],
+        Technician: ["work-order", "flag"],
+        "Team lead": ["flag"],
+        Planner: ["work-order", "flag", "asset"],
+        Storekeeper: ["flag", "asset"],
+        Supervisor: ["flag", "asset"],
+        Manager: ["flag", "asset"],
+        Admin: ["flag", "asset"],
+      },
+    );
+    assert.deepEqual(sheet(guest), []);
+    assert.deepEqual(sheet(staff("Viewer", "Requester")), ["request"]);
+    assert.deepEqual(sheet(staff("Requester", "Planner")), [
+      "work-order",
+      "request",
+      "flag",
+      "asset",
     ]);
+  });
+
+  it("shows no + without an add action, and Request itself when it is the only one", () => {
+    assert.deepEqual(addButton(sheet(staff("Viewer"))), { kind: "none" });
+    assert.deepEqual(addButton(sheet(guest)), { kind: "none" });
+    assert.deepEqual(addButton(sheet(staff("Requester"))), { kind: "request" });
+    assert.deepEqual(addButton(sheet(staff("Team lead"))), {
+      kind: "one",
+      action: "flag",
+    });
+    assert.deepEqual(addButton(sheet(staff("Technician"))), {
+      kind: "sheet",
+      actions: ["work-order", "flag"],
+    });
+  });
+
+  it("keeps Assets' own + for those who may add assets and locations", () => {
+    assert.deepEqual(
+      roles.filter((r) => mayAdd("assets", [r])),
+      ["Planner", "Storekeeper", "Supervisor", "Manager", "Admin"],
+    );
     assert.equal(mayAdd("inbox", ["Admin"]), false);
-    assert.equal(hasAddButton(["Admin"]), true);
-    assert.equal(hasAddButton(["Technician"]), false);
-    assert.equal(hasAddButton(["Viewer"]), false);
-    assert.equal(hasAddButton(["Viewer", "Planner"]), true, "roles combine");
+    assert.equal(mayAdd("home", ["Planner"]), false);
   });
 });
 

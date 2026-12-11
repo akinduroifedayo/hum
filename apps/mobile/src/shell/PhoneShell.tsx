@@ -1,12 +1,12 @@
 import { t } from "@hum/i18n/mobile";
 import {
+  can,
   currentSite,
   flagsScope,
   humMarkTiles,
   type Session,
 } from "@hum/session";
 import {
-  disabledOpacity,
   humTheme,
   motion as motionTokens,
   type NativePlatform,
@@ -27,8 +27,8 @@ import {
   View,
 } from "react-native";
 import Svg, { Defs, LinearGradient, Path, Rect, Stop } from "react-native-svg";
+import { OptionSheet } from "../asset-types/ui";
 import type { RecordPick } from "../audit/model.ts";
-import { TextButton } from "../auth/ui";
 import { AssetFlags, type AssetFlagsSource } from "../flags/AssetFlags";
 import { flagCopy } from "../flags/copy.ts";
 import {
@@ -40,7 +40,7 @@ import {
 import { flagTipShows } from "../flags/tip.ts";
 import { inboxCopy, notificationCopy } from "../inbox/copy.ts";
 import { type InboxActions, InboxTab } from "../inbox/InboxTab";
-import { hasInbox, type Inbox, type RecordRef } from "../inbox/model.ts";
+import type { Inbox, RecordRef } from "../inbox/model.ts";
 import {
   FetchingRecord,
   type InboxList,
@@ -58,6 +58,7 @@ import { tapPlan } from "../push/tap.ts";
 import {
   MyRequests,
   MyRequestsEntry,
+  myRequestsTitle,
   type PhoneMyRequests,
 } from "../requests/MyRequests";
 import { type PhoneRequests, requestItemId } from "../requests/RequestsSection";
@@ -76,8 +77,8 @@ import {
   WorkOrdersList,
 } from "../work-orders/WorkOrdersScreen";
 import { useBack } from "./back-handler.ts";
-import { header, syncError, toast } from "./copy.ts";
-import { flagFabFill } from "./fab.ts";
+import { addSheet, header, syncError, tabLabels, toast } from "./copy.ts";
+import { fabFill } from "./fab.ts";
 import { useBottomInset, useTopInset } from "./frame";
 import { showFullLabel } from "./full-label";
 import { GuestAccount } from "./GuestAccount";
@@ -98,26 +99,35 @@ import {
 } from "./layout.ts";
 import { HumMarkTile } from "./mark";
 import { BarPill, BarText } from "./parts";
-import { SiteSheet } from "./SiteSheet";
+import {
+  IconTile,
+  SheetButton,
+  SheetRows,
+  SheetSection,
+  SiteSheet,
+} from "./SiteSheet";
 import { shortName } from "./session.ts";
-import type { ManageOverlay } from "./sheet.ts";
+import type { ManageOverlay, ScreenId } from "./sheet.ts";
 import { type SyncPill, shellSyncPill, shownSyncError } from "./sync.ts";
 import { TabWash } from "./TabWash";
 import {
+  type AddAction,
+  addActions,
+  addButton,
+  barSelection,
   defaultTab,
-  guestTabs,
-  hasAddButton,
-  hasPrimarySlot,
   mayAdd,
   primaryAction,
-  type Tab,
+  reaches,
+  type TabBadge,
   type TabId,
-  tabById,
-  tabsFor,
+  tabAfterChange,
+  tabBadges,
+  tabLayout,
+  tabName,
 } from "./tabs.ts";
 import {
   HumText,
-  inverse,
   LargeTitle,
   Press,
   ShellProvider,
@@ -127,11 +137,15 @@ import {
 import { tabRootWashed } from "./wash.ts";
 
 const tabIcons: Record<TabId, IconName> = {
-  today: "today",
-  assets: "asset",
-  parts: "part",
+  home: "today",
+  work: "work-order",
+  scan: "scan-qr",
+  stock: "part",
+  requests: "request",
   inbox: "inbox",
-  account: "people",
+  reports: "reports",
+  assets: "asset",
+  more: "more",
 };
 
 /** Every tab icon draws at the brand nav stroke (#678; web's NAV_STROKE). */
@@ -166,6 +180,12 @@ const fabLabelRoom = 320;
 
 /** The Material 3 active indicator behind the selected tab's icon. */
 const androidIndicator = { width: 64, height: 32 };
+
+/** Android's bottom nav: 80dp tall plus the gesture inset (DESIGN.md "Pass 2 look › Android"). */
+const androidNavHeight = 80;
+/** The Navigation Rail takes over from the bottom nav at this width. */
+const railFrom = 600;
+const railWidth = 80;
 
 /** An Inbox item's bar: back to the list, its title and the sync pill when it has one. */
 function InboxBar({
@@ -346,17 +366,15 @@ function HeaderTitle({
   );
 }
 
-export interface TabBadge {
-  count: number;
-  tone: "crimson" | "neutral";
-}
-
 function TabBadgeView({
   badge,
   maxScale,
+  inline = false,
 }: {
   badge: TabBadge;
   maxScale: number;
+  /** In a row (More's Inbox row), not over a tab's icon. */
+  inline?: boolean;
 }) {
   const { colors } = useShell();
   const crimson = badge.tone === "crimson";
@@ -364,6 +382,7 @@ function TabBadgeView({
     <View
       style={[
         styles.badge,
+        inline && styles.inlineBadge,
         { backgroundColor: crimson ? colors.redline : colors.textPrimary },
       ]}
     >
@@ -384,19 +403,22 @@ function TabItems({
   items,
   active,
   badges,
+  rail = false,
   onSelect,
-  onMessage,
 }: {
-  /** The tabs this person sees (`tabsFor`). */
-  items: readonly Tab[];
+  /** The bar's items in order (`tabLayout`). */
+  items: readonly TabId[];
+  /** The item drawn as current (`barSelection`). */
   active: TabId;
   /**
-   * A tab's one badge (#409): crimson for the Inbox's items to review,
-   * otherwise neutral (ink fill, sheet-coloured mono 11).
+   * The Inbox's one badge (#409), on `Inbox` or on `More` while Inbox is in
+   * it: crimson for items to review, otherwise neutral (ink fill,
+   * sheet-coloured mono 11).
    */
-  badges: Partial<Record<TabId, TabBadge | null>>;
+  badges: Partial<Record<TabId, TabBadge>>;
+  /** Android's Navigation Rail at 600dp and up: the same items, stacked. */
+  rail?: boolean;
   onSelect: (tab: TabId) => void;
-  onMessage: (message: string) => void;
 }) {
   const { colors, platform } = useShell();
   const ios = platform === "ios";
@@ -404,28 +426,27 @@ function TabItems({
   return (
     <View
       accessibilityRole="tablist"
-      style={[styles.tabItems, ios && styles.fill]}
+      style={[rail ? styles.railItems : styles.tabItems, ios && styles.fill]}
     >
-      {items.map((tab) => {
-        const selected = tab.id === active;
+      {items.map((id) => {
+        const selected = id === active;
         const color = selected ? colors.tabCurrentFg : colors.textSecondary;
         const labelColor = selected && !ios ? colors.textPrimary : color;
+        const badge = badges[id];
         return (
           <Press
-            key={tab.id}
+            key={id}
             role="tab"
-            label={tab.label}
-            hint={tab.built ? undefined : tab.message}
+            // The label, and More's Inbox badge, whole at every text size.
+            label={tabName(id, badge)}
             state={{ selected }}
-            largeContentTitle={ios ? tab.label : undefined}
-            onPress={() =>
-              tab.built ? onSelect(tab.id) : onMessage(tab.message)
-            }
+            largeContentTitle={ios ? tabLabels[id] : undefined}
+            onPress={() => onSelect(id)}
             style={[
               ios ? styles.iosTab : styles.androidTab,
+              rail && styles.railTab,
               { minHeight: touchTarget[platform].size },
               ios && selected && { backgroundColor: indicator },
-              !tab.built && { opacity: disabledOpacity },
             ]}
           >
             <View style={!ios && styles.androidIndicator}>
@@ -447,14 +468,10 @@ function TabItems({
                   />
                 </Svg>
               ) : null}
-              <Icon
-                name={tabIcons[tab.id]}
-                color={color}
-                strokeWidth={navStroke}
-              />
-              {badges[tab.id] ? (
+              <Icon name={tabIcons[id]} color={color} strokeWidth={navStroke} />
+              {badge ? (
                 <TabBadgeView
-                  badge={badges[tab.id] as TabBadge}
+                  badge={badge}
                   maxScale={tabLabelMaxScale[platform]}
                 />
               ) : null}
@@ -463,9 +480,12 @@ function TabItems({
               type="meta"
               color={labelColor}
               maxScale={tabLabelMaxScale[platform]}
+              // A bar item keeps one line so five fit at 360dp and 375pt; only
+              // the largest text sizes cut it short, its name kept whole.
+              lines={{ normal: 1, large: 1 }}
               style={[styles.center, selected && styles.selectedLabel]}
             >
-              {tab.label}
+              {tabLabels[id]}
             </HumText>
           </Press>
         );
@@ -476,19 +496,23 @@ function TabItems({
 
 function Fab({
   label,
+  largeContentTitle,
   onPress,
   icon = "plus",
 }: {
   label: string;
+  /** iOS: the Large Content Viewer's title, when the icon stands for one action. */
+  largeContentTitle?: string | undefined;
   onPress: () => void;
   icon?: IconName;
 }) {
   const { colors, scheme, platform } = useShell();
-  const fill = icon === "flag" ? flagFabFill(colors) : inverse(colors, scheme);
+  const fill = fabFill(colors);
   const dark = scheme === "dark";
   return (
     <Press
       label={label}
+      largeContentTitle={largeContentTitle}
       onPress={onPress}
       style={[
         styles.fab,
@@ -506,6 +530,78 @@ function Fab({
         color={fill.fg}
       />
     </Press>
+  );
+}
+
+/**
+ * iOS: the floating tab bar and, 12pt beside it, the detached round `+`
+ * (#857). `+` is the same 56pt circle for every role; when `Request` is the
+ * one add action it opens the request form and is named `Request`. With no
+ * add action the bar centres.
+ */
+function IosBottom({
+  items,
+  active,
+  badges,
+  onSelect,
+  add,
+  bottom,
+  onHeight,
+}: {
+  items: readonly TabId[];
+  active: TabId;
+  badges: Partial<Record<TabId, TabBadge>>;
+  onSelect: (tab: TabId) => void;
+  add: {
+    label: string;
+    onPress: () => void;
+    icon: IconName;
+    request: boolean;
+  } | null;
+  bottom: number;
+  onHeight: (height: number) => void;
+}) {
+  const { colors, scheme } = useShell();
+  const dark = scheme === "dark";
+  return (
+    <View
+      style={[styles.iosBottom, { bottom }]}
+      onLayout={(e) => onHeight(e.nativeEvent.layout.height)}
+      pointerEvents="box-none"
+    >
+      {items.length > 0 ? (
+        <View
+          style={[
+            styles.iosBar,
+            !add && styles.iosBarCentred,
+            {
+              backgroundColor: colors.surface,
+              borderColor: dark ? colors.hairlineStrong : colors.hairline,
+              boxShadow: dark ? undefined : shadows.light.float,
+            },
+          ]}
+        >
+          <TabItems
+            items={items}
+            active={active}
+            badges={badges}
+            onSelect={onSelect}
+          />
+        </View>
+      ) : (
+        <View style={styles.fill} />
+      )}
+      {add ? (
+        <View style={styles.fabSlot}>
+          <Fab
+            label={add.label}
+            largeContentTitle={add.request ? add.label : undefined}
+            onPress={add.onPress}
+            icon={add.icon}
+          />
+        </View>
+      ) : null}
+    </View>
   );
 }
 
@@ -529,7 +625,7 @@ function ExtendedFab({
   onPress: () => void;
 }) {
   const { colors, scheme, motion } = useShell();
-  const fill = icon === "flag" ? flagFabFill(colors) : inverse(colors, scheme);
+  const fill = fabFill(colors);
   const dark = scheme === "dark";
   const [textWidth, setTextWidth] = useState<number | null>(null);
   const open = useRef(new Animated.Value(extended ? 1 : 0)).current;
@@ -937,10 +1033,11 @@ function Frame({
   const status = useShellStatus();
   const topInset = useTopInset();
   const safeBottom = useBottomInset();
-  // A guest opens on their assigned work and has only it and their account (#176).
+  // A guest has only their assigned work and their account (#176).
   const guest = session.guest;
-  const [tab, setTab] = useState<TabId>(guest ? "today" : defaultTab);
-  const [allWorkSite, setAllWorkSite] = useState<string | null>(null);
+  const [chosen, setTab] = useState<TabId>(defaultTab);
+  const [requestOpen, setRequestOpen] = useState<string | null>(null);
+  const [addOpen, setAddOpen] = useState(false);
   const [todayRefreshCount, setTodayRefreshCount] = useState(0);
   const [refreshingSince, setRefreshingSince] = useState<number | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -948,7 +1045,7 @@ function Frame({
     openingMessage ? { text: openingMessage } : null,
   );
   const [dismissedError, setDismissedError] = useState<number | null>(null);
-  const [barHeight, setBarHeight] = useState(0);
+  const [measuredBar, setBarHeight] = useState(0);
   const [inboxNav, setInboxNav] = useState<{
     siteId: string;
     detailId?: string | null;
@@ -988,7 +1085,20 @@ function Frame({
 
   const site = currentSite(session);
   const held = session.rolesAt[session.currentSiteCode] ?? [];
-  const inboxShown = hasInbox(held);
+  const who = { held, guest: Boolean(guest) };
+  const layout = tabLayout(who);
+  // A site switch or role change that drops the open tab goes Home.
+  const tab = tabAfterChange(chosen, layout);
+  useEffect(() => {
+    if (tab !== chosen) setTab(tab);
+  }, [tab, chosen]);
+  const inboxShown = reaches(layout, "inbox");
+  const hasRequestsTab = reaches(layout, "requests");
+  // A request open on the Requests tab is the open site's.
+  useEffect(() => {
+    setRequestOpen(null);
+  }, [site.id]);
+  const plans = held.some((r) => can(r, "planWorkOrders"));
   // Session refresh can change the site before the cleanup effect runs.
   const activeInboxNav =
     inboxShown && inboxNav?.siteId === site.id ? inboxNav : null;
@@ -1014,7 +1124,10 @@ function Frame({
     setInboxNav((was) => (inboxShown && was?.siteId === site.id ? was : null));
   }, [inboxShown, site.id]);
   const visibleMyRequests =
-    tab === "today" && myRequestsSite === site.id && ownRequests
+    tab === "home" &&
+    !hasRequestsTab &&
+    myRequestsSite === site.id &&
+    ownRequests
       ? ownRequests
       : null;
   const maySeeMyRequests = ownRequests != null;
@@ -1023,8 +1136,7 @@ function Frame({
       maySeeMyRequests && was === site.id ? was : null,
     );
   }, [maySeeMyRequests, site.id]);
-  const todaySource =
-    tab === "today" && allWorkSite !== site.id ? workOrders?.today : null;
+  const todaySource = tab === "home" ? workOrders?.today : null;
   const refreshing =
     refreshingSince !== null &&
     status.connection === "online" &&
@@ -1069,55 +1181,108 @@ function Frame({
     setTab("assets");
     onAuditPlaceOpened?.();
   }, [auditPlace, assets, onAuditPlaceOpened]);
-  const shownTabs = guest ? guestTabs : tabsFor(held);
   const mayEdit = mayAdd("assets", held) && locations.edit !== null;
+  // A label opens site records a guest doesn't reach (#176).
+  const scan = guest ? undefined : locations.labels?.scan;
+  /** The add actions that can open now, of those the person may take. */
+  const ready: Record<AddAction, boolean> = {
+    "work-order":
+      workOrders !== undefined && (plans || !!workOrders.today?.onTheSpot),
+    request: scan !== undefined,
+    flag: !!flags?.mayFlag,
+    asset: mayEdit,
+  };
+  const adding = addButton(addActions(who).filter((action) => ready[action]));
+  const runAdd = (action: AddAction) => {
+    setAddOpen(false);
+    if (action === "work-order") {
+      if (plans) setWorkOrderOpen({ kind: "new" });
+      else {
+        // On-the-spot work starts from Home's list (WO rule 4).
+        selectTab("home");
+        setStartingAtSite(site.id);
+      }
+    } else if (action === "request") scan?.();
+    else if (action === "flag")
+      setFlagsOpen({
+        kind: "raise",
+        start: { location_id: null, near_asset_id: null, name: "" },
+      });
+    else {
+      // An asset needs a place: Assets opens where it was, adding there.
+      selectTab("assets");
+      if (assets.level !== null || assets.asset) assets.add();
+    }
+  };
+  // Roots only: not on an Inbox item or list, nor an open request.
+  const rootAdd =
+    tab !== "assets" &&
+    !(
+      tab === "inbox" &&
+      (inboxId !== null || fetching !== null || inboxList !== null)
+    ) &&
+    !(tab === "requests" && requestOpen !== null);
   const add =
-    tab === "today" && workOrders && mayAdd("today", held)
+    tab === "assets" &&
+    mayEdit &&
+    assets.query === null &&
+    assets.asset?.state !== "retired" &&
+    (!assets.asset || assets.level !== null)
       ? {
-          label: workOrderCopy.newWorkOrder,
-          onPress: () => setWorkOrderOpen({ kind: "new" }),
+          label: assets.addLabel,
+          onPress: assets.add,
           icon: "plus" as const,
+          request: false,
         }
-      : tab === "today" && todaySource?.onTheSpot
+      : tab === "assets" &&
+          flags?.mayFlag &&
+          primaryAction("assets", held) === "flag" &&
+          assets.query === null
         ? {
-            label: t("mobile.onTheSpot.titleBreakdown"),
-            onPress: () => setStartingAtSite(site.id),
-            icon: "plus" as const,
+            label: assets.asset
+              ? flagCopy.flagNotInHum
+              : flagCopy.flagEquipment,
+            onPress: () =>
+              setFlagsOpen({
+                kind: "raise",
+                start: {
+                  location_id: assets.asset?.location_id ?? assets.level,
+                  near_asset_id: assets.asset?.id ?? null,
+                  name: "",
+                },
+              }),
+            icon: "flag" as const,
+            request: false,
           }
-        : tab === "assets" &&
-            mayEdit &&
-            assets.query === null &&
-            assets.asset?.state !== "retired" &&
-            (!assets.asset || assets.level !== null)
-          ? {
-              label: assets.addLabel,
-              onPress: assets.add,
-              icon: "plus" as const,
-            }
-          : tab === "assets" &&
-              flags?.mayFlag &&
-              primaryAction("assets", held) === "flag" &&
-              assets.query === null
+        : !rootAdd || adding.kind === "none"
+          ? null
+          : adding.kind === "sheet"
             ? {
-                label: assets.asset
-                  ? flagCopy.flagNotInHum
-                  : flagCopy.flagEquipment,
-                onPress: () =>
-                  setFlagsOpen({
-                    kind: "raise",
-                    start: {
-                      location_id: assets.asset?.location_id ?? assets.level,
-                      near_asset_id: assets.asset?.id ?? null,
-                      name: "",
-                    },
-                  }),
-                icon: "flag" as const,
+                label: addSheet.title,
+                onPress: () => setAddOpen(true),
+                icon: "plus" as const,
+                request: false,
               }
-            : null;
-  const centreBar =
-    !add && (flags ? !hasPrimarySlot(held) : !hasAddButton(held));
+            : adding.kind === "request"
+              ? {
+                  label: addSheet.request,
+                  onPress: () => runAdd("request"),
+                  icon: "plus" as const,
+                  request: true,
+                }
+              : {
+                  label: addSheet[adding.action],
+                  onPress: () => runAdd(adding.action),
+                  icon: "plus" as const,
+                  request: false,
+                };
   const ios = platform === "ios";
   const dark = scheme === "dark";
+  const { width } = useWindowDimensions();
+  // Android's Navigation Rail at 600dp and up, with the same items (#857).
+  const rail = !ios && width >= railFrom && layout.bar.length > 0;
+  /** Room the bottom bar takes: none with no bar, or with the rail. */
+  const barHeight = ios || (layout.bar.length > 0 && !rail) ? measuredBar : 0;
   const pageColor = ios || dark ? colors.canvas : colors.surfaceElevated;
 
   const laterBody =
@@ -1185,18 +1350,22 @@ function Frame({
   }, [tip, tipAnchored, tipMemory, onAssetPage, slotIsFlag, covered]);
   useEffect(() => onAssetsVisible(tab === "assets"), [onAssetsVisible, tab]);
   const selectTab = (id: TabId) => {
-    if (id === "inbox" && !inboxShown) return;
-    // Another tab, or the Inbox tab again, returns the Inbox to its first screen.
+    // `Scan` is the scanner, opened over the shell (#55).
+    if (id === "scan") {
+      scan?.();
+      return;
+    }
+    if (id !== "more" && !reaches(layout, id)) return;
+    // Another tab, or the Inbox tab again, returns the Inbox to its first
+    // screen; Requests likewise returns to its list.
     if (id !== "inbox" || tab === "inbox") setInboxNav(null);
+    if (id !== "requests" || tab === "requests") setRequestOpen(null);
     setTab(id);
+    setListScrolled(false);
     setLater(null);
   };
-  // Losing the Inbox while on it (becoming a Requester) leaves for Assets.
-  useEffect(() => {
-    if (tab === "inbox" && !inboxShown) {
-      setTab(defaultTab);
-    }
-  }, [tab, inboxShown]);
+  // A tab opened from `More` goes back to it.
+  useBack(() => selectTab("more"), layout.more.includes(tab));
 
   const inboxDetail =
     tab === "inbox" &&
@@ -1217,7 +1386,7 @@ function Frame({
         ? notificationCopy.requests
         : inboxList === "conflicts"
           ? notificationCopy.conflicts
-          : tabById("inbox").label;
+          : tabLabels.inbox;
   const inboxFetching = tab === "inbox" && fetching !== null;
   const inboxPushed =
     inboxDetail || inboxFetching || (tab === "inbox" && inboxList !== null);
@@ -1342,7 +1511,10 @@ function Frame({
   const bottomInset = ios
     ? Math.max(safeBottom - spacing.sm, spacing.lg)
     : safeBottom;
-  const fabBottom = ios ? bottomInset : barHeight + spacing.lg;
+  // 16dp above the bottom nav, or above the gesture inset without one.
+  const fabBottom = ios
+    ? bottomInset
+    : (barHeight > 0 ? barHeight : safeBottom) + spacing.lg;
   const messagesBottom = ios
     ? barHeight + bottomInset + spacing.md
     : fabBottom + (add ? fabSize + spacing.lg : 0);
@@ -1367,25 +1539,80 @@ function Frame({
   const noRead = noWorkOrdersOf(session);
   const headerProps: HeaderProps = {
     session,
-    title: tab === "today" ? workOrderCopy.workOrders : tabById(tab).label,
+    title:
+      tab === "work"
+        ? workOrderCopy.workOrders
+        : tab === "requests"
+          ? myRequestsTitle
+          : tabLabels[tab],
     onOpenSheet: () => setSheetOpen(true),
-    // A label opens site records a guest doesn't reach (#176).
-    onScan: guest ? undefined : locations.labels?.scan,
+    // The header keeps Scan for people without a `Scan` tab (#857).
+    onScan: reaches(layout, "scan") ? undefined : scan,
   };
   const header = <Header {...headerProps} />;
   const myRequests = ownRequests ? (
     <MyRequestsEntry
       unread={ownRequests.siteId !== null && ownRequests.unread.size > 0}
-      onOpen={() => setMyRequestsSite(site.id)}
+      onOpen={() =>
+        hasRequestsTab ? selectTab("requests") : setMyRequestsSite(site.id)
+      }
     />
   ) : null;
+  const workList = workOrders ? (
+    <WorkOrdersList
+      data={workOrders}
+      onOpen={(id) => setWorkOrderOpen({ kind: "page", id })}
+      onOpenWeek={() => setWorkOrderOpen({ kind: "week" })}
+    />
+  ) : null;
+  const badges = tabBadges(layout, tabBadge);
+  const openScreen = (id: ScreenId) => {
+    if (id === "locations") {
+      setSheetOpen(false);
+      assets.open(null);
+      selectTab("assets");
+    } else {
+      onOpenScreen(id);
+    }
+  };
+  // `More`: the tabs that overflowed the bar, `Inbox` first (#857).
+  const moreRows =
+    layout.more.length > 0 ? (
+      <SheetSection title={null} first>
+        {layout.more.map((id) => {
+          const badge = id === "inbox" && tabBadge ? tabBadge : null;
+          return (
+            <SheetButton
+              key={id}
+              label={tabLabels[id]}
+              spokenLabel={
+                badge
+                  ? `${tabLabels[id]}, ${badge.count.toLocaleString("en-US")}`
+                  : tabLabels[id]
+              }
+              icon={<IconTile name={tabIcons[id]} />}
+              trailing={
+                badge ? (
+                  <TabBadgeView
+                    badge={badge}
+                    maxScale={tabLabelMaxScale[platform]}
+                    inline
+                  />
+                ) : null
+              }
+              onPress={() => selectTab(id)}
+            />
+          );
+        })}
+      </SheetSection>
+    ) : null;
   const rootHidden = weekOpen || visibleMyRequests !== null;
   const scanFromRequests =
     !ios &&
     visibleMyRequests &&
     visibleMyRequests.siteId !== null &&
     visibleMyRequests.canEdit
-      ? headerProps.onScan
+      ? scan
       : undefined;
   const flagEntries =
     tab === "assets" && flags && (flags.mayFlag || flags.mayHandle) ? (
@@ -1414,7 +1641,11 @@ function Frame({
       ]}
     >
       <View
-        style={[styles.fill, rootHidden && styles.hidden]}
+        style={[
+          styles.fill,
+          rail && { marginLeft: railWidth },
+          rootHidden && styles.hidden,
+        ]}
         accessibilityElementsHidden={rootHidden}
         importantForAccessibility={rootHidden ? "no-hide-descendants" : "auto"}
       >
@@ -1422,6 +1653,7 @@ function Frame({
           tab,
           assetDetailOpen: onAssetPage || assets.level !== null,
           inboxPushed,
+          requestPushed: requestOpen !== null,
         }) ? (
           <TabWash />
         ) : null}
@@ -1515,6 +1747,29 @@ function Frame({
                 : undefined
             }
           />
+        ) : tab === "requests" && ownRequests ? (
+          <MyRequests
+            key={site.id}
+            data={ownRequests}
+            root={{
+              bar: (
+                <View
+                  style={[styles.header, { paddingTop: topInset + spacing.sm }]}
+                >
+                  <HeaderBar {...headerProps} />
+                </View>
+              ),
+              title: (
+                <View style={styles.scrolledTitle}>
+                  <HeaderTitle {...headerProps} />
+                </View>
+              ),
+              bottom: messagesBottom - scrollEndInset,
+              opened: requestOpen,
+              onOpened: setRequestOpen,
+              onScrolled: setListScrolled,
+            }}
+          />
         ) : (
           <>
             <View style={{ paddingTop: topInset + spacing.sm }}>
@@ -1550,6 +1805,10 @@ function Frame({
                   />
                 ) : undefined
               }
+              onScroll={(e) =>
+                setListScrolled(e.nativeEvent.contentOffset.y > 0)
+              }
+              scrollEventThrottle={16}
               style={[styles.fill, { marginBottom: scrollEndInset }]}
               contentContainerStyle={[
                 styles.body,
@@ -1565,9 +1824,9 @@ function Frame({
                   <HeaderTitle {...headerProps} />
                 </View>
               )}
-              {/* Today draws its own title, and this under it (#821). */}
-              {tab === "today" && !todaySource ? myRequests : null}
-              {tab === "today" ? (
+              {/* Home draws its own title, and this under it (#821). */}
+              {tab === "home" && !todaySource ? myRequests : null}
+              {tab === "home" ? (
                 workOrders ? (
                   todaySource ? (
                     <TodayScreen
@@ -1577,7 +1836,7 @@ function Frame({
                       starting={startingAtSite === site.id}
                       onStartOnSpot={() => setStartingAtSite(site.id)}
                       onCloseOnSpot={() => setStartingAtSite(null)}
-                      showOnSpotLink={mayAdd("today", held)}
+                      showOnSpotLink={plans}
                       onOpen={(id, action) =>
                         setWorkOrderOpen({
                           kind: "page",
@@ -1586,34 +1845,40 @@ function Frame({
                           ...(action ? { action } : {}),
                         })
                       }
-                      onAll={() => setAllWorkSite(site.id)}
                       onRetrySync={refreshToday}
                       refreshCount={todayRefreshCount}
                     />
                   ) : (
-                    <>
-                      {workOrders.today ? (
-                        <TextButton
-                          label={t("mobile.shell.PhoneShell.Frame.label")}
-                          align="start"
-                          onPress={() => setAllWorkSite(null)}
-                        />
-                      ) : null}
-                      <WorkOrdersList
-                        data={workOrders}
-                        onOpen={(id) => setWorkOrderOpen({ kind: "page", id })}
-                        onOpenWeek={() => setWorkOrderOpen({ kind: "week" })}
-                      />
-                    </>
+                    workList
                   )
                 ) : noRead && !ownRequests ? (
                   <NoWorkOrders icon="today" {...noRead} />
                 ) : null
-              ) : tab === "account" && guest ? (
-                <GuestAccount
-                  session={{ ...session, guest }}
-                  onSignOut={onSignOut}
-                />
+              ) : tab === "work" ? (
+                workOrders ? (
+                  workList
+                ) : noRead ? (
+                  <NoWorkOrders icon="work-order" {...noRead} />
+                ) : null
+              ) : tab === "more" ? (
+                guest ? (
+                  <GuestAccount
+                    session={{ ...session, guest }}
+                    onSignOut={onSignOut}
+                  />
+                ) : (
+                  <View style={!ios && styles.moreFlat}>
+                    <SheetRows
+                      session={session}
+                      typesCount={typesCount}
+                      lead={moreRows}
+                      onSelectSite={onSiteChange}
+                      onOpenScreen={openScreen}
+                      onMessage={showMessage}
+                      onSignOut={onSignOut}
+                    />
+                  </View>
+                )
               ) : inboxFetching && fetching ? (
                 <FetchingRecord
                   code={fetching.code ?? fetching.name}
@@ -1699,49 +1964,25 @@ function Frame({
         ) : null}
 
         {ios ? (
-          <View
-            style={[styles.iosBottom, { bottom: bottomInset }]}
-            onLayout={(e) => setBarHeight(e.nativeEvent.layout.height)}
-          >
-            <View
-              style={[
-                styles.iosBar,
-                centreBar && styles.iosBarCentred,
-                {
-                  backgroundColor: colors.surface,
-                  borderColor: dark ? colors.hairlineStrong : colors.hairline,
-                  boxShadow: dark ? undefined : shadows.light.float,
-                },
-              ]}
-            >
-              <TabItems
-                items={shownTabs}
-                active={tab}
-                badges={{ inbox: tabBadge }}
-                onSelect={selectTab}
-                onMessage={showMessage}
-              />
-            </View>
-            {centreBar ? null : (
-              <View style={styles.fabSlot}>
-                {add ? (
-                  <Fab
-                    label={add.label}
-                    onPress={add.onPress}
-                    icon={add.icon}
-                  />
-                ) : null}
-              </View>
-            )}
-          </View>
+          <IosBottom
+            items={layout.bar}
+            active={barSelection(tab, layout)}
+            badges={badges}
+            onSelect={selectTab}
+            add={add}
+            bottom={bottomInset}
+            onHeight={setBarHeight}
+          />
         ) : (
           <>
             {add ? (
               <View style={[styles.androidFab, { bottom: fabBottom }]}>
-                {add.icon === "flag" ? (
+                {add.icon === "flag" || add.request ? (
                   <ExtendedFab
                     label={add.label}
-                    text={flagCopy.flagEquipment}
+                    text={
+                      add.request ? addSheet.request : flagCopy.flagEquipment
+                    }
                     icon={add.icon}
                     extended={!listScrolled}
                     onPress={add.onPress}
@@ -1755,28 +1996,61 @@ function Frame({
                 )}
               </View>
             ) : null}
-            <View
-              style={[
-                styles.androidBar,
-                {
-                  paddingBottom: safeBottom + spacing.md,
-                  backgroundColor: dark ? colors.surface : colors.surfaceSubtle,
-                },
-              ]}
-              onLayout={(e) => setBarHeight(e.nativeEvent.layout.height)}
-            >
-              <TabItems
-                items={shownTabs}
-                active={tab}
-                badges={{ inbox: tabBadge }}
-                onSelect={selectTab}
-                onMessage={showMessage}
-              />
-            </View>
+            {layout.bar.length > 0 && !rail ? (
+              <View
+                style={[
+                  styles.androidBar,
+                  {
+                    minHeight: androidNavHeight + safeBottom,
+                    paddingBottom: safeBottom,
+                    backgroundColor: dark ? colors.surface : colors.dock,
+                    borderTopColor: colors.navHairline,
+                  },
+                ]}
+                onLayout={(e) => setBarHeight(e.nativeEvent.layout.height)}
+              >
+                <TabItems
+                  items={layout.bar}
+                  active={barSelection(tab, layout)}
+                  badges={badges}
+                  onSelect={selectTab}
+                />
+              </View>
+            ) : null}
           </>
         )}
       </View>
-
+      {rail && !rootHidden ? (
+        <View
+          style={[
+            styles.rail,
+            {
+              paddingTop: topInset + spacing.lg,
+              backgroundColor: dark ? colors.surface : colors.dock,
+              borderRightColor: colors.navHairline,
+            },
+          ]}
+        >
+          <TabItems
+            items={layout.bar}
+            active={barSelection(tab, layout)}
+            badges={badges}
+            rail
+            onSelect={selectTab}
+          />
+        </View>
+      ) : null}
+      {addOpen && adding.kind === "sheet" ? (
+        <OptionSheet
+          title={addSheet.title}
+          options={adding.actions.map((action) => ({
+            id: action,
+            label: addSheet[action],
+          }))}
+          onPick={(id) => runAdd(id as AddAction)}
+          onClose={() => setAddOpen(false)}
+        />
+      ) : null}
       {visibleMyRequests ? (
         <MyRequests
           key={site.id}
@@ -1857,15 +2131,7 @@ function Frame({
         onSelectSite={(code) => {
           if (onSiteChange(code)) setSheetOpen(false);
         }}
-        onOpenScreen={(id) => {
-          if (id === "locations") {
-            setSheetOpen(false);
-            assets.open(null);
-            selectTab("assets");
-          } else {
-            onOpenScreen(id);
-          }
-        }}
+        onOpenScreen={openScreen}
         typesCount={typesCount}
         onMessage={showMessage}
         onSignOut={onSignOut}
@@ -1933,8 +2199,12 @@ const styles = StyleSheet.create({
     paddingTop: spacing.lg,
   },
   tabItems: { flexDirection: "row" },
+  // Each cell is its label's width plus an equal share of the spare room, so
+  // `Requests` stays whole where equal cells would cut it (#857).
   iosTab: {
-    flex: 1,
+    flexGrow: 1,
+    flexShrink: 1,
+    minWidth: touchTarget.ios.size,
     alignItems: "center",
     justifyContent: "center",
     gap: 2,
@@ -1961,6 +2231,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.pill,
     alignItems: "center",
   },
+  inlineBadge: { position: "relative", top: 0, right: 0 },
   neutralBadgeText: { fontSize: 11 },
   selectedLabel: { fontWeight: "600" },
   regular: { fontWeight: "400" },
@@ -2036,7 +2307,22 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   tipCaret: { marginRight: (fabSize - tipCaret.width) / 2, marginTop: -1 },
-  androidBar: { paddingTop: spacing.md, paddingHorizontal: spacing.sm },
+  androidBar: {
+    paddingTop: spacing.md,
+    paddingHorizontal: spacing.sm,
+    borderTopWidth: 1,
+  },
+  rail: {
+    position: "absolute",
+    top: 0,
+    bottom: 0,
+    left: 0,
+    width: railWidth,
+    borderRightWidth: 1,
+  },
+  railItems: { gap: spacing.md, alignItems: "stretch" },
+  railTab: { flex: 0 },
+  moreFlat: { marginHorizontal: -screenMargin },
   messages: {
     position: "absolute",
     left: screenMargin,

@@ -92,4 +92,31 @@ export const brandGlyphs = {
       },
     ],
   },
+  "scan-qr": {
+    strokeWidth: 1.75,
+    shapes: [
+      {
+        d: "M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3",
+      },
+      {
+        d: "M9 9h2.2v2.2H9zM12.8 9H15v2.2h-2.2zM9 12.8h2.2V15H9zM12.8 12.8H15V15h-2.2z",
+      },
+    ],
+  },
+  reports: {
+    strokeWidth: 1.75,
+    shapes: [{ d: "M3.5 20.5h17M7 17v-5M12 17V6.5M17 17v-7.5" }],
+  },
+  more: {
+    strokeWidth: 1.75,
+    shapes: [
+      { circle: [5, 12, 0.9] },
+      { circle: [12, 12, 0.9] },
+      { circle: [19, 12, 0.9] },
+    ],
+  },
+  request: {
+    strokeWidth: 1.75,
+    shapes: [{ d: "M5.5 21V3.5" }, { d: "M5.5 4h12l-2.5 4.5 2.5 4.5h-12" }],
+  },
 } as const;
