@@ -114,3 +114,22 @@ export function voicePreference(
       ),
   };
 }
+
+/**
+ * A recorder that would not start (#847). The person sees "The voice note
+ * didn't save"; the app's log gets why, so the next failure can be read
+ * from it rather than the phone's system log. Only the error's code and
+ * message go out, never other fields it carries, the work order or the
+ * person.
+ */
+export function logRecorderStartFailure(
+  err: unknown,
+  log: (...args: unknown[]) => void = console.error,
+) {
+  let reason: string;
+  if (err instanceof Error) {
+    const code = (err as { code?: unknown }).code;
+    reason = typeof code === "string" ? `${code}: ${err.message}` : err.message;
+  } else reason = String(err);
+  log("voice note recorder failed to start:", reason);
+}

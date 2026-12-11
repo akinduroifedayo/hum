@@ -52,6 +52,7 @@ import {
 import { phoneLang, phoneRecognizer } from "./speech.ts";
 import type { WorkOrderNode } from "./store.ts";
 import {
+  logRecorderStartFailure,
   type VoiceEvent,
   type VoiceMode,
   type VoicePhase,
@@ -257,7 +258,8 @@ export function Attachments({
       AccessibilityInfo.announceForAccessibility(words.recordingNow);
       // The live words start only once the recording has (#408).
       if (voice) void liveWords().begin();
-    } catch {
+    } catch (err) {
+      logRecorderStartFailure(err);
       if (active.mounted) say(words.notSaved(words.aVoiceNote));
     } finally {
       if (active.phase === "starting") {
