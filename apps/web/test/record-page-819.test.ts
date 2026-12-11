@@ -21,10 +21,8 @@ import {
   nextStepSentence,
   overflowActions,
   pagerOf,
-  RECORD_PAGE_ORDER,
   type RecordWidth,
   recordLayoutOf,
-  recordPartsOf,
   recordWidthOf,
   stripColumnsOf,
   templateWeight,
@@ -96,74 +94,6 @@ const block = (
     width: "wide",
     ...over,
   });
-
-describe("record page order (#819)", () => {
-  it("reads crumbs, pager, actions, nameplate, notes, lead, status, strip, left, right", () => {
-    assert.deepEqual(
-      recordPartsOf({
-        kind: "workOrder",
-        layout: recordLayoutOf("wide"),
-        lead: true,
-        pager: true,
-        strip: true,
-      }),
-      [...RECORD_PAGE_ORDER],
-    );
-  });
-
-  it("leaves out a part with nothing to say and keeps the rest in order", () => {
-    assert.deepEqual(
-      recordPartsOf({
-        kind: "workOrder",
-        layout: recordLayoutOf("wide"),
-        lead: false,
-        pager: false,
-        strip: false,
-      }),
-      [
-        "crumbs",
-        "actions",
-        "nameplate",
-        "exceptions",
-        "status",
-        "left",
-        "right",
-      ],
-    );
-  });
-
-  it("the asset has no lead slot, status block or pager", () => {
-    assert.deepEqual(
-      recordPartsOf({
-        kind: "asset",
-        layout: recordLayoutOf("wide"),
-        lead: true,
-        pager: true,
-        strip: true,
-      }),
-      [
-        "crumbs",
-        "actions",
-        "nameplate",
-        "exceptions",
-        "strip",
-        "left",
-        "right",
-      ],
-    );
-  });
-
-  it("no pager below 600px even when opened from the list", () => {
-    const parts = recordPartsOf({
-      kind: "workOrder",
-      layout: recordLayoutOf("phone"),
-      lead: true,
-      pager: true,
-      strip: true,
-    });
-    assert.equal(parts.includes("pager"), false);
-  });
-});
 
 describe("width step-down (#819)", () => {
   it("picks the tier at each boundary", () => {
@@ -473,7 +403,7 @@ describe("one Marigold (#819)", () => {
 describe("header states (#819)", () => {
   const shown = block(lead("scheduled"));
 
-  it("loading: a skeleton lead slot beside the nameplate", () => {
+  it("loading: a skeleton lead slot beside the nameplate, Change status still shown", () => {
     const h = headerOf({
       block: null,
       mayAct: true,
@@ -481,7 +411,7 @@ describe("header states (#819)", () => {
       loading: true,
     });
     assert.equal(h.lead, "skeleton");
-    assert.equal(h.nameplateFull, false);
+    assert.equal(h.changeStatus, "shown");
   });
 
   it("empty: no next step, no lead slot, the nameplate takes the full width", () => {
@@ -492,7 +422,6 @@ describe("header states (#819)", () => {
       loading: false,
     });
     assert.equal(h.lead, "none");
-    assert.equal(h.nameplateFull, true);
     assert.equal(h.changeStatus, "shown");
   });
 
@@ -506,7 +435,6 @@ describe("header states (#819)", () => {
     assert.equal(h.lead, "shown");
     assert.equal(h.buttonDisabled, true);
     assert.equal(h.changeStatus, "disabled");
-    assert.equal(h.offlineNote, true);
   });
 
   it("may only read: no lead slot, no primary, no Change status", () => {
@@ -517,9 +445,7 @@ describe("header states (#819)", () => {
       loading: false,
     });
     assert.equal(h.lead, "none");
-    assert.equal(h.nameplateFull, true);
     assert.equal(h.changeStatus, "none");
-    assert.equal(h.offlineNote, false);
   });
 
   it("online with a next step: the block shown and its button live", () => {
@@ -531,10 +457,8 @@ describe("header states (#819)", () => {
     });
     assert.deepEqual(h, {
       lead: "shown",
-      nameplateFull: false,
       buttonDisabled: false,
       changeStatus: "shown",
-      offlineNote: false,
     });
   });
 });

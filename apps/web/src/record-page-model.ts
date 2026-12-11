@@ -16,51 +16,6 @@ import type { MoveOption, WorkOrderView } from "./work-orders-model.ts";
 
 export type RecordKind = "workOrder" | "asset";
 
-/** Reading and tab order; a part with nothing to say is left out. */
-export const RECORD_PAGE_ORDER = [
-  "crumbs",
-  "pager",
-  "actions",
-  "nameplate",
-  "exceptions",
-  "lead",
-  "status",
-  "strip",
-  "left",
-  "right",
-] as const;
-
-export type RecordPagePart = (typeof RECORD_PAGE_ORDER)[number];
-
-export function recordPartsOf({
-  kind,
-  layout,
-  lead,
-  pager,
-  strip,
-}: {
-  kind: RecordKind;
-  layout: RecordLayout;
-  lead: boolean;
-  /** `pagerOf` gave a pager: opened from the list. */
-  pager: boolean;
-  strip: boolean;
-}): RecordPagePart[] {
-  const shown: Record<RecordPagePart, boolean> = {
-    crumbs: true,
-    pager: kind === "workOrder" && pager && layout.pager,
-    actions: true,
-    nameplate: true,
-    exceptions: true,
-    lead: kind === "workOrder" && lead,
-    status: kind === "workOrder",
-    strip,
-    left: true,
-    right: true,
-  };
-  return RECORD_PAGE_ORDER.filter((part) => shown[part]);
-}
-
 export type RecordWidth = "wide" | "mid" | "single" | "narrow" | "phone";
 
 /** Lower bound of each tier in CSS px, widest first. */
@@ -378,11 +333,9 @@ export function focusAfterResume(
 
 export interface RecordHeader {
   lead: "shown" | "none" | "skeleton";
-  nameplateFull: boolean;
   /** The lead button; offline disables it with the standard offline note. */
   buttonDisabled: boolean;
   changeStatus: "shown" | "disabled" | "none";
-  offlineNote: boolean;
 }
 
 /** DESIGN.md "Web record page" › States (web). */
@@ -402,18 +355,13 @@ export function headerOf({
   if (loading)
     return {
       lead: "skeleton",
-      nameplateFull: false,
       buttonDisabled: true,
-      changeStatus: "none",
-      offlineNote: false,
+      changeStatus: "shown",
     };
-  const lead = mayAct && block ? "shown" : "none";
   return {
-    lead,
-    nameplateFull: lead === "none",
+    lead: mayAct && block ? "shown" : "none",
     buttonDisabled: !online,
     changeStatus: !mayAct ? "none" : online ? "shown" : "disabled",
-    offlineNote: !online && mayAct,
   };
 }
 
