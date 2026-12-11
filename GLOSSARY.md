@@ -186,7 +186,7 @@ An asset state that pauses its PMs until the asset returns to In service. In sto
 ### Sync
 
 **Sync state**:
-Where a record stands between the device and the server. Always visible. One of the five below.
+Where a record stands between the device and the server. One of the five below. The states that need attention are always visible: Saved on device, Queued, Uploading and Needs review. Synced needs no indicator.
 
 **Saved on device**:
 The entry is safely stored on the phone or browser and has not been sent yet.
