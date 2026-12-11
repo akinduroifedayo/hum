@@ -84,6 +84,22 @@
   gap: var(--space-sm);
   min-width: 0;
 }
+/* Which side of a pair is which. A proposal's side is drawn so it can't be
+   taken for Hum's default: a dashed redline frame and its label. */
+.proof-side {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--helper-size);
+  font-weight: 600;
+}
+.proof-proposal {
+  color: var(--signal-redline-text);
+}
+[data-proposal] {
+  padding: var(--space-sm);
+  border: 1px dashed var(--signal-redline-text);
+  border-radius: var(--radius-lg);
+}
 .proof-stage {
   position: relative;
   min-height: 240px;

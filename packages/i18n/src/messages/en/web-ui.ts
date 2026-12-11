@@ -228,9 +228,9 @@ export const webUi = {
     "#656, one title size: every title is in Section title type, Geist 15px, weight 600.",
   "web-ui.ProofPage.check679":
     "#679, focus return: Esc, × or the dismiss button closes the dialog and focus goes back to the button that opened it. While the form dialog is busy, Esc and × do nothing.",
-  "web-ui.ProofPage.motionClips": "Motion clips",
-  "web-ui.ProofPage.motionClipsNote":
-    "The two proposed Motion uses, each beside a CSS version. Proposed only: no shipped screen uses them.",
+  "web-ui.ProofPage.motionProposals": "Motion clips: proposals, not approved",
+  "web-ui.ProofPage.motionProposalsNote":
+    "The two Motion uses are proposed, not approved (DESIGN.md, motion limits). Each clip sits beside the CSS version Hum uses today. No shipped screen uses them.",
   "web-ui.motion.dragDown": "Drag the sheet down to dismiss it.",
   "web-ui.motion.dragTitle": "Drag to dismiss",
   "web-ui.motion.reset": "Show the toasts again",
@@ -240,8 +240,8 @@ export const webUi = {
   "web-ui.motion.toastExport": "Audit trail export is ready",
   "web-ui.motion.toastHold": "WO-1048 is on hold",
   "web-ui.motion.toastReading": "Reading saved for Drive Motor M-304",
-  "web-ui.motion.withCss": "CSS",
-  "web-ui.motion.withMotion": "Motion",
+  "web-ui.motion.cssVersion": "CSS version, as today",
+  "web-ui.motion.motionProposal": "Motion · proposal, needs Ife's yes",
   "web-ui.rebuild.removeSite": "Remove site",
   "web-ui.rebuild.site": "Site",
   "web-ui.sections.activity": "Activity",

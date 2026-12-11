@@ -427,7 +427,10 @@ function CssToasts() {
   );
 }
 
-/** One clip pair: the Motion version, then the CSS version. */
+/**
+ * One clip pair: the CSS version Hum uses today, then the Motion version,
+ * marked as a proposal (the design lead's #881 targets, section 3).
+ */
 function ClipPair({
   title,
   motion,
@@ -442,12 +445,14 @@ function ClipPair({
       <h3 className="hum-type-row-title">{title}</h3>
       <div className="proof-pair">
         <div>
-          <span className="proof-note">{t("web-ui.motion.withMotion")}</span>
-          {motion}
-        </div>
-        <div>
-          <span className="proof-note">{t("web-ui.motion.withCss")}</span>
+          <span className="proof-side">{t("web-ui.motion.cssVersion")}</span>
           {css}
+        </div>
+        <div data-proposal>
+          <span className="proof-side proof-proposal">
+            {t("web-ui.motion.motionProposal")}
+          </span>
+          {motion}
         </div>
       </div>
     </>

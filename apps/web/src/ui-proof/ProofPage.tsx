@@ -101,8 +101,8 @@ export function ProofPage() {
       <StockLooks />
       <ProofSection
         id="proof-motion"
-        title={t("web-ui.ProofPage.motionClips")}
-        note={t("web-ui.ProofPage.motionClipsNote")}
+        title={t("web-ui.ProofPage.motionProposals")}
+        note={t("web-ui.ProofPage.motionProposalsNote")}
       >
         <MotionClips />
       </ProofSection>
