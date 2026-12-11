@@ -32,9 +32,11 @@ import { Glyph } from "./glyph.tsx";
  * `--shadow-float`, a check for something done, one cobalt action, and a
  * Dismiss button that becomes a `×` named Dismiss once there is an action.
  * One toast at a time: a new one replaces the last. It shows for 4 seconds,
- * or 10 with an action (long enough to reach it, as with Undo); React Aria
- * pauses the countdown while the pointer or focus is in the region. It rises
- * 8px as it enters (`motion-toast`) and leaves at once, as today.
+ * or 10 with an action (long enough to reach it, as with Undo); a problem
+ * (`problem: true`, a red alert icon) stays until it is dismissed, the design
+ * lead's #881 target. React Aria pauses the countdown while the pointer or
+ * focus is in the region. It rises 8px as it enters (`motion-toast`) and
+ * leaves at once, as today.
  *
  * BoardUI's version draws its Notification card with status icons, a
  * countdown bar, a stack and an exit spring; Hum does not take that part, so
@@ -51,12 +53,17 @@ export interface ToastContent {
   text: ReactNode;
   /** Something finished: shows the check. */
   done?: boolean;
+  /** Something went wrong: shows the alert and never times out. */
+  problem?: boolean;
   /** A cobalt action; the dismiss becomes `×`. */
   action?: ToastAction;
 }
 
 export interface ToastOptions extends Omit<ToastContent, "text"> {
-  /** Milliseconds on screen. Defaults to 4000, or 10000 with an action. */
+  /**
+   * Milliseconds on screen. Defaults to 4000, or 10000 with an action; a
+   * problem stays until dismissed.
+   */
   timeout?: number;
   onClose?: () => void;
 }
@@ -73,7 +80,12 @@ export function toast(text: ReactNode, options: ToastOptions = {}): string {
   queue.clear();
   return queue.add(
     { text, ...content },
-    { timeout: timeout ?? (content.action ? ACTION_MS : VISIBLE_MS), onClose },
+    {
+      timeout:
+        timeout ??
+        (content.problem ? undefined : content.action ? ACTION_MS : VISIBLE_MS),
+      onClose,
+    },
   );
 }
 
@@ -97,6 +109,7 @@ const styles = {
   ].join(" "),
   content: "flex min-w-0 flex-1 items-center gap-3 max-md:items-start",
   done: "text-signal-clear",
+  problem: "text-signal-redline",
   text: "min-w-0 flex-1 wrap-anywhere",
   button: [
     "m-0 box-border inline-flex h-7 shrink-0 cursor-pointer items-center justify-center",
@@ -153,12 +166,14 @@ function ToastBody({
   content: ToastContent;
   onClose?: () => void;
 }) {
-  const { text, done, action } = content;
+  const { text, done, problem, action } = content;
   return (
     <>
       {/* role="status" over React Aria's "alert": a toast is a polite notice. */}
       <AriaToastContent role="status" className={styles.content}>
-        {done ? (
+        {problem ? (
+          <Glyph id="alert" size={16} className={styles.problem} />
+        ) : done ? (
           <Glyph id="check-circle" size={16} className={styles.done} />
         ) : null}
         <AriaText slot="title" className={styles.text}>

@@ -205,6 +205,10 @@ export const webUi = {
   "web-ui.gallery.overlays.showExportToast": "Show export toast",
   "web-ui.gallery.overlays.casePackerCp04Set": "Case Packer CP-04 set up",
   "web-ui.gallery.overlays.showDoneToast": "Show done toast",
+  "web-ui.gallery.overlays.exportProblem":
+    "The audit trail export for Tulsa Plant 01 did not finish because the connection dropped before the file was ready. Nothing was lost.",
+  "web-ui.gallery.overlays.tryAgain": "Try again",
+  "web-ui.gallery.overlays.showProblemToast": "Show problem toast",
   "web-ui.gallery.overlays.casePackerCp04": "Case Packer CP-04",
   "web-ui.gallery.overlays.casePackerCp04Is2":
     "Case Packer CP-04 is due for lubrication by Marco Vélez on Thursday",

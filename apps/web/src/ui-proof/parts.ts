@@ -46,6 +46,7 @@ const STATES = [
   "disabled",
   "busy",
   "error",
+  "problem",
   "long",
 ] as const;
 export type StateName = (typeof STATES)[number];

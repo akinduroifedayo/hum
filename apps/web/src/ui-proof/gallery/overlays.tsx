@@ -364,8 +364,19 @@ export const overlays: GalleryGroup<
       ),
   },
   Toast: {
-    states: ["rest", "open", "long"],
+    states: ["rest", "open", "long", "problem"],
     render: (state) => {
+      if (state === "problem")
+        return (
+          <ToastStill
+            problem
+            text={t("web-ui.gallery.overlays.exportProblem")}
+            action={{
+              label: t("web-ui.gallery.overlays.tryAgain"),
+              onAction: () => {},
+            }}
+          />
+        );
       if (state === "open")
         return (
           <ToastStill
@@ -412,6 +423,20 @@ export const overlays: GalleryGroup<
             }
           >
             {t("web-ui.gallery.overlays.showDoneToast")}
+          </Button>
+          <Button
+            variant="secondary"
+            onPress={() =>
+              toast(t("web-ui.gallery.overlays.exportProblem"), {
+                problem: true,
+                action: {
+                  label: t("web-ui.gallery.overlays.tryAgain"),
+                  onAction: () => {},
+                },
+              })
+            }
+          >
+            {t("web-ui.gallery.overlays.showProblemToast")}
           </Button>
           <Toaster />
         </div>
