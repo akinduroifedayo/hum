@@ -1158,7 +1158,7 @@ Ife chose phone strip C and approved the refined web comparison on 2026-12-06, a
 Scope: [#161](https://github.com/akinduroifedayo/hum/issues/161), spec story 10 and story 12, Scope row *Field reliability*. The flows and copy of *Technician's Day & Close-out (#145)* still apply; this section gives them the v4 look and wins where they differ. Prototype: `screen=today` (`state=offline`, `state=empty`), web with `w=wide`; captures `today-161-*-qfhum.jpg`.
 
 - **Order is priority, then start time.** `Priority 1` first; within a priority, the earlier start time first; no start time sorts after the timed ones. The list never reorders by itself while open: a new or re-prioritised job shows on the next refresh, and pull-to-refresh is the only reshuffle. Priority is meta text (`Priority 2`), never a colour.
-- **Phone sections** (Pass 2: the layout is now *Now plate and Later today (phone `Home`, #820)*; the content and order below stand)**:**
+- **Phone sections** (Pass 2: the layout and the buttons are now *Now plate and Later today (phone `Home`, #820)*; the jobs and their order below stand; `Close out` is on the work order, not on `Home`, as shipped):
   1. `In progress` (only if the person's timer runs or they are on an In progress job): one group with tag ID, Barlow-free `20pt / 600` title, asset, `My time worked` mono clock, and the pinned pair `Put on hold…` + `Close out` (#145).
   2. `Next · Priority N · <start>`: the first job not started, with `More` + the Marigold / Porcelain `Start work`. When something is in progress, `Next` loses the primary (one primary per view) and shows as the first `Up next` row.
   3. `On hold · N`: the held row (icon, tag ID, `On hold`, title, reason icon + reason + who + when), tap opens the work order.
@@ -1181,7 +1181,7 @@ Scope: [#161](https://github.com/akinduroifedayo/hum/issues/161), spec story 10 
 
 The technician’s `Home` in the Pass 2 look. It restyles what *Technician's list for today (#161)* shows; it adds no data and no new logic. Which job is featured, the groups, the order and the states come from the shipped Today model (#864). Start offers, the start warning, the Permit or lockout block, offline behaviour and sync come from #161 and *Readiness (#159)*, unchanged. This section wins over #161’s phone layout (its *Phone sections*, *Empty* and *Motion* lines) where they differ. People who see the work order list on `Home` today keep it; role Homes are #861. Boards: Paper, *Hum — Foundation sharpen*, `B · Today · phone` light and dark and the capture-data board. On those boards the tab bar, the ink `+`, the violet status pill, the violet timeline dot and the violet `All work orders` link are older colour and are replaced by the rules here.
 
-**Order on the screen.** Top bar as shipped (site chip left, Scan right and hidden for a Guest, the sync pill only when it needs attention). Large title `Today` (Barlow `38pt`) with the summary line under it (`Tue 8 Dec · 3 jobs · 4.5 h planned`, `--text-secondary`; no greeting). Then the Now plate, `Later today`, `Done today · N`, and room to clear the tab bar. `Home` is a main tab, so the page has the wash; nothing in its top `150px` uses `--text-muted` or bare amber text (*Wash*).
+**Order on the screen.** Top bar as shipped (site chip left, Scan right and hidden for a Guest, the sync pill only when it needs attention). Large title `Today` (Barlow `38pt`) with the shipped summary line under it, words unchanged (day, shift, crew, then `3 jobs, 4.5 h`; `--text-secondary`; no greeting). The board’s `4.5 h planned` wording is not new copy. Then the Now plate, `Later today`, `Done today · N`, and room to clear the tab bar. `Home` is a main tab, so the page has the wash; nothing in its top `150px` uses `--text-muted` or bare amber text (*Wash*).
 
 **Which job.** The model’s featured job: the job the person’s timer runs on, else their first job in progress, else the first job not started in list order. A day with only held jobs has no plate. The plate never reorders while the screen is open (#161).
 
@@ -1200,7 +1200,7 @@ The technician’s `Home` in the Pass 2 look. It restyles what *Technician's lis
 | In progress, the person’s timer stopped | Lifted (*Lift*) | `Start my timer`, the one Marigold | `Put on hold…` |
 | In progress, the person’s timer running | Lifted | None. `my time` shows the running time | `Put on hold…`, full width |
 
-Tapping the plate anywhere outside its buttons opens the work order. The lift never animates (*Lift*; on Android the static level-2 shadow and `16dp` radius).
+`More` is the `…` icon button that opens the work order, as shipped. A person who can’t put a job on hold gets `More` in place of `Put on hold…`. Tapping the plate anywhere outside its buttons opens the work order. The lift never animates (*Lift*; on Android the static level-2 shadow and `16dp` radius).
 
 **Next job that can’t start cleanly.** `Start work` stays and opens the start warning (`Start <code> while not ready?`, `Don’t start` / `Start anyway`). With Permit or lockout unmet it is disabled at `45%` with the reason under it, as *Readiness (#159)* sets. A held job never takes the plate; its reason, who held it and when show on its row in `Later today`.
 
