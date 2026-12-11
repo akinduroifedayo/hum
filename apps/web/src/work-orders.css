@@ -388,6 +388,8 @@
   row-gap: 8px;
 }
 .wo-crumbs .at-crumb {
+  /* Keep the spoken label inside the breadcrumb's ellipsis clipping box. */
+  position: relative;
   max-width: 48ch;
   white-space: nowrap;
 }
