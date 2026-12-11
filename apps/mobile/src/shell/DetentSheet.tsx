@@ -118,7 +118,7 @@ export function DetentSheet({
   onClose: () => void;
   children: ReactNode;
 }) {
-  const { colors, fontScale, reduceMotion } = useShell();
+  const { colors, fontScale, platform, reduceMotion, scheme } = useShell();
   const { height } = useWindowDimensions();
   const topInset = useTopInset();
   const tops = detentTopsOf(height, topInset);
@@ -279,7 +279,7 @@ export function DetentSheet({
         <Reanimated.View style={[StyleSheet.absoluteFill, scrim]}>
           <Pressable
             accessible={false}
-            style={[styles.fill, { backgroundColor: shadows.scrim }]}
+            style={[styles.fill, { backgroundColor: shadows[scheme].scrim }]}
             onPress={() => go("close")}
           />
         </Reanimated.View>
@@ -288,6 +288,8 @@ export function DetentSheet({
             accessibilityViewIsModal
             style={[
               styles.sheet,
+              // Android: the planner's WeekOptionsSheet's top corners (*Build values*, G1 Android).
+              platform === "android" && styles.androidCorners,
               { backgroundColor: background ?? colors.canvas },
               sheet,
             ]}
@@ -336,6 +338,10 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: radius.sheet + spacing.sm,
     borderTopRightRadius: radius.sheet + spacing.sm,
     overflow: "hidden",
+  },
+  androidCorners: {
+    borderTopLeftRadius: radius.sheet,
+    borderTopRightRadius: radius.sheet,
   },
   grabberButton: {
     alignSelf: "center",

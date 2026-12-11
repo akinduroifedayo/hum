@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
-import { motion } from "@hum/tokens";
+import { motion, spacing } from "@hum/tokens";
 import { detentSheet } from "../src/shell/copy.ts";
 import {
   DRAG_LOCK,
@@ -21,6 +21,7 @@ import { landingOf } from "../src/shell/gestures.ts";
 const read = (path: string) =>
   readFileSync(new URL(path, import.meta.url), "utf8");
 const sheet = read("../src/shell/DetentSheet.tsx");
+const week = read("../src/work-orders/WeekParts.tsx");
 const closeOut = read("../src/work-orders/CloseOutSheet.tsx");
 const report = read("../src/requests/ReportProblemSheet.tsx");
 const thread = read("../src/comments/Thread.tsx");
@@ -40,8 +41,11 @@ describe("detent sheet detents (#824 G1)", () => {
     );
   });
 
-  it("stops full under the status bar and half at the window's middle", () => {
+  it("stops full under the status bar and half at 50% of the window", () => {
     assert.deepEqual(tops, { full: 55, half: 422, closed: 844 });
+    // Half shows the lower 50% of the window.
+    assert.equal(tops.closed - tops.half, 844 / 2);
+    assert.equal(detentTopsOf(915, 24).half, 458);
     // A short window never puts half above full.
     assert.equal(detentTopsOf(60, 47).half, 55);
   });
@@ -72,8 +76,13 @@ describe("detent sheet drags only from the top of its content (#824 G1)", () => 
     atTop: boolean,
   ) => sheetDragOf({ dx, dy, detent, atTop });
 
-  it("waits until the drag is past 12pt", () => {
+  it("waits until the drag is past 12pt (spacing.md)", () => {
     assert.equal(DRAG_LOCK, 12);
+    assert.equal(DRAG_LOCK, spacing.md);
+    assert.match(
+      read("../src/shell/detent-sheet.ts"),
+      /export const DRAG_LOCK = spacing\.md;/,
+    );
     assert.equal(drag(0, 12, "half", true), "wait");
     assert.equal(drag(0, 13, "half", true), "sheet");
   });
@@ -189,6 +198,33 @@ describe("detent sheet buttons and keyboard (#824 G1)", () => {
     assert.match(sheet, /onRequestClose=\{\(\) => go\("close"\)\}/);
     assert.match(sheet, /onPress=\{\(\) => go\("close"\)\}/);
     assert.match(sheet, /<GestureHandlerRootView style=\{styles\.fill\}>/);
+  });
+
+  it("on Android, has the planner's WeekOptionsSheet scrim and top corners", () => {
+    // The scrim: the scheme's own, as WeekOptionsSheet's backdrop.
+    assert.match(week, /backgroundColor: shadows\[scheme\]\.scrim/);
+    assert.match(
+      sheet,
+      /style=\{\[styles\.fill, \{ backgroundColor: shadows\[scheme\]\.scrim \}\]\}/,
+    );
+    // The top corners: radius.sheet, as WeekOptionsSheet's card.
+    assert.match(
+      week,
+      /card: \{\s+borderTopLeftRadius: radius\.sheet,\s+borderTopRightRadius: radius\.sheet,/,
+    );
+    assert.match(
+      sheet,
+      /androidCorners: \{\s+borderTopLeftRadius: radius\.sheet,\s+borderTopRightRadius: radius\.sheet,/,
+    );
+    assert.match(sheet, /platform === "android" && styles\.androidCorners/);
+    // An app-drawn Modal, no new dependency.
+    assert.match(sheet, /<Modal\s+visible\s+transparent/);
+    assert.doesNotMatch(sheet, /@expo\/ui/);
+  });
+
+  it("keeps the draft on every close: Back, the scrim, a drag and Cancel all end in onClose", () => {
+    assert.match(sheet, /const finish = \(\) => onClose\(\);/);
+    assert.match(sheet, /land\(tops\.closed, finish\);/);
   });
 
   it("asks before it leaves and stays when told no", () => {
