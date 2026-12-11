@@ -209,7 +209,7 @@ _Avoid_: MTBF in user-facing text, except inside the number's on-screen definiti
 ### Sync
 
 **Sync state**:
-Where a record stands between the device and the server. Always visible. One of the five below.
+Where a record stands between the device and the server. One of the five below. The states that need attention are always visible: Saved on device, Queued, Uploading and Needs review. Synced never shows as an indicator in a header. Having no connection is always visible too; it is the state of the device, not a sync state.
 
 **Saved on device**:
 The entry is safely stored on the phone or browser and has not been sent yet.
