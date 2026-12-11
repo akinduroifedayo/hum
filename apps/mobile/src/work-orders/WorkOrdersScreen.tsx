@@ -541,7 +541,7 @@ export function WorkOrdersList({
         />
       ) : rows.length === 0 && view === "open" ? (
         // All done (#822): the quiet line; the + keeps New work order.
-        <QuietLine text={words.noOpenTitle} />
+        <QuietLine text={words.noOpenTitle} spaceAbove={spacing.md} />
       ) : rows.length === 0 ? (
         <NoWorkOrders
           icon="check"

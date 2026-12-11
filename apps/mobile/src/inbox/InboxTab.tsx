@@ -256,7 +256,9 @@ export function InboxTab({
     );
 
   // All done (#822): the quiet line on the wash, no card or tile.
-  const nothing = <QuietLine text={copy.listEmpty[list]} />;
+  const nothing = (
+    <QuietLine text={copy.listEmpty[list]} spaceAbove={spacing.lg} />
+  );
 
   if (list === "requests")
     return (

@@ -1116,6 +1116,7 @@ export function PlannerWeekScreen({
                   text={t(
                     "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.14",
                   )}
+                  spaceAbove={spacing.md}
                 />
               ) : (
                 week.backlogAll.map((card) => (

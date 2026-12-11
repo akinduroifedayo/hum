@@ -245,8 +245,20 @@ describe("whole-view empties (#659)", () => {
     );
     const flags = read("../src/flags/FlagsScreen.tsx");
     assert.doesNotMatch(flags, /<EmptyState|art="plate"/);
-    assert.match(flags, /<QuietLine\s+text=\{words\.emptyTitle\}/);
-    assert.match(flags, /<NextPlaceRow label=\{words\.showHandled\}/);
+    assert.match(
+      flags,
+      /<QuietLine text=\{words\.emptyTitle\} spaceAbove=\{screenMargin\} \/>/,
+    );
+    // The way onwards is the screen's own row in an inset group: Row title
+    // name, chevron, the whole row one target.
+    const next = flags.slice(
+      flags.indexOf("<QuietLine text={words.emptyTitle}"),
+    );
+    assert.match(
+      next.slice(0, 900),
+      /<Group>\s*<Press\s+label=\{words\.showHandled\}\s+onPress=\{onToggleAll\}\s+style=\{styles\.row\}\s*>\s*<HumText\s+type="row-title"[\s\S]*name="chevron-right"/,
+    );
+    assert.doesNotMatch(flags, /NextPlaceRow/);
   });
 
   it("All caught up and the Inbox lists are the quiet line, the feed keeps its tray, search empties text only (#822)", () => {
@@ -260,30 +272,67 @@ describe("whole-view empties (#659)", () => {
     const orders = read("../src/work-orders/WorkOrdersScreen.tsx");
     assert.match(orders, /mobile\.work-orders\.WorkOrdersScreen\.clearSearch/);
     assert.match(orders, /setQuery\(""\)/);
-    assert.match(orders, /<QuietLine text=\{words\.noOpenTitle\} \/>/);
+    assert.match(
+      orders,
+      /<QuietLine text=\{words\.noOpenTitle\} spaceAbove=\{spacing\.md\} \/>/,
+    );
     assert.doesNotMatch(orders, /words\.noOpenBody/);
     const inbox = read("../src/inbox/InboxTab.tsx");
-    assert.match(inbox, /<QuietLine text=\{copy\.listEmpty\[list\]\} \/>/);
+    assert.match(
+      inbox,
+      /<QuietLine text=\{copy\.listEmpty\[list\]\} spaceAbove=\{spacing\.lg\} \/>/,
+    );
     assert.doesNotMatch(inbox, /<EmptyState/);
     const feed = read("../src/inbox/NotificationFeed.tsx");
     assert.match(feed, /art="inbox-tray"/);
     assert.match(feed, /look: "tonal"/);
   });
 
-  it("the quiet line is the green check and one line; an empty's one action is the standard secondary (#822)", () => {
+  it("the quiet line is the 20pt check and a Section title sentence; an empty's one action is the standard secondary (#822)", () => {
     const parts = read("../src/shell/parts.tsx");
     const quiet = parts.slice(
-      parts.indexOf("export function QuietLine"),
-      parts.indexOf("export function NextPlaceRow"),
+      parts.indexOf("const quietLine"),
+      parts.indexOf("/** The standard secondary's fill"),
+    );
+    assert.match(quiet, /const quietLine = \{ icon: 20, gap: 10, space: 18 \}/);
+    assert.match(
+      quiet,
+      /<Icon name="check" size=\{quietLine\.icon\} color=\{colors\.clearText\}/,
     );
     assert.match(
       quiet,
-      /<Icon name="check" size=\{18\} color=\{colors\.clearText\}/,
+      /<HumText\s+type="title-section"\s+color=\{colors\.textPrimary\}/,
     );
-    assert.doesNotMatch(quiet, /<Press|surface/);
+    assert.match(quiet, /marginTop: quietLine\.space - spaceAbove/);
+    // Wraps at every size, the check centred on the first line's height.
+    assert.doesNotMatch(quiet, /lines=|numberOfLines/);
+    assert.match(quiet, /nativeEvent\.lines\[0\]\?\.height/);
+    assert.match(
+      parts,
+      /quiet: \{\s*flexDirection: "row",\s*alignItems: "flex-start",\s*gap: quietLine\.gap,/,
+    );
+    assert.doesNotMatch(quiet, /<Press|surface|NextPlaceRow/);
+    assert.doesNotMatch(parts, /NextPlaceRow|nextRow/);
     assert.match(
       parts,
       /buttonLook\(colors, scheme, "secondary", "default", motion\)/,
+    );
+  });
+
+  it("the quiet line reads as plain text: the check hidden, no header role or live region (#822)", () => {
+    const parts = read("../src/shell/parts.tsx");
+    const quiet = parts.slice(
+      parts.indexOf("export function QuietLine"),
+      parts.indexOf("/** The standard secondary's fill"),
+    );
+    assert.doesNotMatch(
+      quiet,
+      /accessibilityRole|accessibilityLiveRegion|role=|aria-live/,
+    );
+    const icons = read("../src/shell/icons.tsx");
+    assert.match(
+      icons,
+      /accessible=\{false\}\s+accessibilityElementsHidden\s+importantForAccessibility="no-hide-descendants"/,
     );
   });
 });

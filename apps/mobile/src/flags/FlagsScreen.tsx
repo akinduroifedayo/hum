@@ -66,7 +66,7 @@ import {
 } from "../shell/frame";
 import { Icon, type IconName } from "../shell/icons";
 import { screenMargin, touchTarget } from "../shell/layout.ts";
-import { NextPlaceRow, QuietLine } from "../shell/parts";
+import { QuietLine } from "../shell/parts";
 import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
 import { HumText, Press, useShell } from "../shell/ui";
 import { ScreenBar } from "../sites/ui";
@@ -459,14 +459,16 @@ function SyncNote({ flag }: { flag: FlagNode }) {
   );
 }
 
-function Group({ title, children }: { title: string; children: ReactNode }) {
+function Group({ title, children }: { title?: string; children: ReactNode }) {
   const { colors } = useShell();
   const rows = Children.toArray(children);
   return (
     <View style={styles.group}>
-      <HumText type="body" color={colors.textSecondary}>
-        {title}
-      </HumText>
+      {title === undefined ? null : (
+        <HumText type="body" color={colors.textSecondary}>
+          {title}
+        </HumText>
+      )}
       {rows.length > 0 ? (
         <View
           style={[
@@ -587,18 +589,36 @@ function FlagList({
     ? ordered.filter((flag) => flag.status !== "waiting")
     : [];
   const toggle = all ? words.showWaiting : words.showHandled;
-  // All done (#822): the quiet line; Show added and dismissed flags is a
-  // plain row under it, never a card, button or text link.
+  // All done (#822): the quiet line under the bar; Show added and dismissed
+  // flags is this screen's own row in an inset group under it, never a
+  // card, button or text link.
   if (waiting.length + handled.length === 0)
     return (
-      <QuietLine
-        text={words.emptyTitle}
-        next={
-          all ? undefined : (
-            <NextPlaceRow label={words.showHandled} onPress={onToggleAll} />
-          )
-        }
-      />
+      <>
+        <QuietLine text={words.emptyTitle} spaceAbove={screenMargin} />
+        {all ? null : (
+          <Group>
+            <Press
+              label={words.showHandled}
+              onPress={onToggleAll}
+              style={styles.row}
+            >
+              <HumText
+                type="row-title"
+                color={colors.textPrimary}
+                style={styles.fill}
+              >
+                {words.showHandled}
+              </HumText>
+              <Icon
+                name="chevron-right"
+                size={14}
+                color={colors.textSecondary}
+              />
+            </Press>
+          </Group>
+        )}
+      </>
     );
   return (
     <>

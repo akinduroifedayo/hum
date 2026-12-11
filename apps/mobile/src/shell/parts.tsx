@@ -1,6 +1,6 @@
 import { brandIllustrations, plateScenes, spokenText } from "@hum/session";
 import { type HumColors, radius, shadows, spacing } from "@hum/tokens";
-import type { ReactNode } from "react";
+import { useState } from "react";
 import {
   Pressable,
   type StyleProp,
@@ -290,66 +290,48 @@ export function EmptyState({
   );
 }
 
-/**
- * A calm screen's one flat line on the wash (DESIGN.md Pass 2 look › Quiet
- * and empty states): the green check and one sentence, no card, no button.
- */
-export function QuietLine({ text, next }: { text: string; next?: ReactNode }) {
-  const { colors } = useShell();
-  const line = (
-    <View style={styles.quiet}>
-      <Icon name="check" size={18} color={colors.clearText} />
-      <HumText type="body" color={colors.textPrimary} style={styles.quietText}>
-        {text}
-      </HumText>
-    </View>
-  );
-  if (!next) return line;
-  return (
-    <View style={styles.quietGroup}>
-      {line}
-      {next}
-    </View>
-  );
-}
+/** The quiet line, measured (DESIGN.md › Quiet and empty states, #822). */
+const quietLine = { icon: 20, gap: 10, space: 18 } as const;
 
 /**
- * The next place from an empty state (#822): a plain list row,
- * `Decided today · 11 ›`, never a link or a button look.
+ * A calm screen's one flat line on the wash (DESIGN.md Pass 2 look › Quiet
+ * and empty states): the green check and one sentence in Section title type,
+ * no card, no button, where the screen's first row would start. The sentence
+ * wraps at every text size and the check stays level with its first line.
+ * The check is decoration; the sentence is plain text, not a header or a
+ * live region. A way onwards is the screen's own list row under it.
  */
-export function NextPlaceRow({
-  label,
-  count,
-  onPress,
+export function QuietLine({
+  text,
+  spaceAbove,
 }: {
-  label: string;
-  /** Shown after the label only where the screen already holds it. */
-  count?: number;
-  onPress: () => void;
+  text: string;
+  /** The padding or gap the screen already leaves above, taken off the 18pt. */
+  spaceAbove: number;
 }) {
-  const { colors, platform } = useShell();
-  const text = count === undefined ? label : `${label} · ${count}`;
+  const { colors } = useShell();
+  const [firstLine, setFirstLine] = useState<number | null>(null);
   return (
-    <Press
-      label={text}
-      onPress={onPress}
-      style={[
-        styles.nextRow,
-        {
-          minHeight: touchTarget[platform].size,
-          borderColor: colors.hairline,
-        },
-      ]}
-    >
+    <View style={[styles.quiet, { marginTop: quietLine.space - spaceAbove }]}>
+      <View
+        style={[
+          styles.quietIcon,
+          firstLine === null ? null : { height: firstLine },
+        ]}
+      >
+        <Icon name="check" size={quietLine.icon} color={colors.clearText} />
+      </View>
       <HumText
-        type="body-large"
+        type="title-section"
         color={colors.textPrimary}
         style={styles.quietText}
+        onTextLayout={({ nativeEvent }) =>
+          setFirstLine(nativeEvent.lines[0]?.height ?? null)
+        }
       >
         {text}
       </HumText>
-      <Icon name="chevron-right" size={14} color={colors.textSecondary} />
-    </Press>
+    </View>
   );
 }
 
@@ -365,18 +347,13 @@ function secondaryFill(look: ReturnType<typeof buttonLook>) {
 
 const styles = StyleSheet.create({
   center: { textAlign: "center" },
-  quiet: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
-  quietText: { flexShrink: 1 },
-  quietGroup: { gap: spacing.md },
-  nextRow: {
+  quiet: {
     flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: spacing.sm,
-    paddingVertical: spacing.sm,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderBottomWidth: StyleSheet.hairlineWidth,
+    alignItems: "flex-start",
+    gap: quietLine.gap,
   },
+  quietIcon: { justifyContent: "center" },
+  quietText: { flexShrink: 1 },
   pill: {
     flexDirection: "row",
     alignItems: "center",
