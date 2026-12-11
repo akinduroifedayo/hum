@@ -18,7 +18,6 @@ import {
   Section,
   Tag,
 } from "../asset-types/ui";
-import { Note } from "../auth/ui";
 import { DocumentsEntry } from "../documents/DocumentsEntry";
 import { inboxCopy } from "../inbox/copy.ts";
 import { withLabelNote } from "../labels/refused.ts";
@@ -167,11 +166,8 @@ export function AssetDetails({
   onState,
   onScore,
   mark,
-  cost,
 }: {
   asset: AssetNode;
-  /** The asset's Cost readout for its period (#416). */
-  cost?: ReactNode;
   type?: AssetType;
   mark?: (field: string) => ReactNode;
   location?: { path: string; onOpen: () => void };
@@ -183,27 +179,17 @@ export function AssetDetails({
   const { platform } = useShell();
   const extra = type ? assetFieldsOf(type, asset.field_values) : null;
   const unscored = asset.criticality === null && asset.state !== "retired";
-  const critDetail = [setsLevelText(asset.criticality), sourcesText(asset)]
+  // Unscored reads as the criticality row's second line, not a note leading
+  // the page (#819, X9); the row's chip says `Not scored` in amber.
+  const critDetail = [
+    unscored ? criticalityCopy.unscoredBody(asset.name) : null,
+    setsLevelText(asset.criticality),
+    sourcesText(asset),
+  ]
     .filter(Boolean)
     .join("\n");
   return (
     <View style={[styles.detail, platform === "ios" && styles.inset]}>
-      {unscored ? (
-        <Note
-          tone="amber"
-          icon="alert"
-          title={criticalityCopy.unscoredTitle}
-          body={criticalityCopy.unscoredBody(asset.name)}
-          action={
-            onScore ? (
-              <SecondaryAction
-                label={criticalityCopy.scoreCriticality}
-                onPress={onScore}
-              />
-            ) : undefined
-          }
-        />
-      ) : null}
       <Section bare>
         <DocumentsEntry
           owner={{ kind: "asset", id: asset.id, name: asset.name }}
@@ -228,6 +214,15 @@ export function AssetDetails({
           trailing={<CritChip level={criticalityLevel(asset.criticality)} />}
         />
       </Section>
+      {unscored && onScore ? (
+        // Android's sections run full width; the button keeps the margin.
+        <View style={platform === "ios" ? null : styles.inset}>
+          <SecondaryAction
+            label={criticalityCopy.scoreCriticality}
+            onPress={onScore}
+          />
+        </View>
+      ) : null}
       <Section
         title={type ? copy.typeFields(type.name) : copy.nameplate}
         foot={!type && asset.asset_type_id ? copy.typeUnavailable : undefined}
@@ -274,8 +269,6 @@ export function AssetDetails({
           ))}
         </Section>
       ) : null}
-      {/* The roll-up draws its own section; no card around its tiles. */}
-      {cost ?? null}
       <Section title={copy.place}>
         <InfoRow
           label={copy.location}

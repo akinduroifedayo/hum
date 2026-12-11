@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
+import { levelHeaderOf } from "../src/locations/record-page.ts";
 import { type Drawn, mount, type World } from "./render-bar.ts";
 
 // #821 (X1): a title block is the eyebrow or ID line above, the one display
@@ -35,10 +36,12 @@ const levelTitle = (
       showPath: "Show path",
     },
     assetCopy: {},
+    levelHeaderOf,
   })
     .show(() => ({
       title: "Packaging Hall",
-      back: "Dunmore Works",
+      kind: "location",
+      parent: "Dunmore Works",
       code: "PKG",
       meta: "12 assets",
       path: { short: "Dunmore Works", full: "Dunmore Works" },
@@ -64,15 +67,17 @@ describe("a level's title block: ID, title, then facts and path (#821)", () => {
     it(`${platform}: the code sits above the title, the facts and path below`, () => {
       const d = levelTitle(platform, {});
       const all = lines(d).map((l) => l.text);
+      // Android starts a location's facts with its parent (#886 item 3).
+      const factsText =
+        platform === "android" ? "Dunmore Works · 12 assets" : "12 assets";
       const id = all.indexOf("PKG");
       const title = all.indexOf("Packaging Hall");
-      const facts = all.indexOf("12 assets");
+      const facts = all.indexOf(factsText);
       const path = all.lastIndexOf("Dunmore Works");
       assert.ok(id >= 0 && title > id, all.join(" | "));
       assert.ok(facts > title && path > facts, all.join(" | "));
       assert.equal(lines(d)[facts]?.part.props.type, "meta");
-      if (platform === "android")
-        assert.equal(all[0], "Dunmore Works", "the parent's name eyebrow");
+      assert.equal(all[0], "PKG", "nothing above the ID line (#819)");
       const headers = d.parts.filter(
         (p) => p.props.accessibilityRole === "header",
       );

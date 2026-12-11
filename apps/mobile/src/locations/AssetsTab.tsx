@@ -101,6 +101,13 @@ import { LocationForm, RenameDialog } from "./LocationForm";
 import { LocationRow, RowPill } from "./LocationRow";
 import { MovePicker } from "./MovePicker";
 import { RowMenu } from "./RowMenu";
+import {
+  type AssetDetailsPart,
+  type AssetPagePart,
+  assetDetailsOrder,
+  assetPageOrder,
+  levelHeaderOf,
+} from "./record-page.ts";
 import type { EditResult, LocationEdit, LocationNode } from "./store.ts";
 import {
   addLabel,
@@ -295,6 +302,7 @@ export function AssetsTab({
   onSettle,
   onFlagQuery,
   assetFlags,
+  assetWork,
   assetCost,
 }: {
   assets: Assets;
@@ -312,8 +320,10 @@ export function AssetsTab({
   onMessage: (text: string) => void;
   /** The flag offer under a search that found nothing (#98). */
   onFlagQuery?: { offer: string; flag: (query: string) => void };
-  /** An asset's `From flags` section (#98): kept photos and the flags behind it. */
+  /** An asset's downtime panel and `From flags` section (#98): kept photos and the flags behind it. */
   assetFlags?: (assetId: string) => ReactNode;
+  /** An asset's `Open work` and `Work history`, first in Details (#819). */
+  assetWork?: (assetId: string) => ReactNode;
   /** The asset's Cost readout (#416). */
   assetCost?: (assetId: string) => ReactNode;
 }) {
@@ -664,6 +674,172 @@ export function AssetsTab({
     : level.location
       ? pillFor(level.location)
       : null;
+  // The asset's Details tab, in assetDetailsOrder (#819).
+  const assetDetails: Record<AssetDetailsPart, ReactNode> | null = asset
+    ? {
+        work: assetWork?.(asset.id),
+        specification: (
+          <AssetDetails
+            asset={asset}
+            type={type}
+            mark={mark}
+            onState={
+              canMove ? () => assets.show({ kind: "asset-state" }) : undefined
+            }
+            onScore={
+              canScore ? () => assets.show({ kind: "asset-score" }) : undefined
+            }
+            location={
+              place
+                ? {
+                    path: locationPath.map((l) => l.name).join(SEPARATOR),
+                    onOpen: () => assets.open(place.id),
+                  }
+                : undefined
+            }
+            parent={
+              parent
+                ? {
+                    path: parents.map((p) => p.name).join(SEPARATOR),
+                    onOpen: () => assets.openAsset(parent.id),
+                  }
+                : undefined
+            }
+          />
+        ),
+        flags: assetFlags?.(asset.id),
+        labels: (
+          <LabelActions
+            labels={data.labels}
+            mayEditCode={canEditAsset}
+            scan={false}
+            records={[
+              {
+                kind: "asset",
+                id: asset.id,
+                name: asset.name,
+                code: asset.code,
+              },
+            ]}
+          />
+        ),
+      }
+    : null;
+  // The asset record, top to bottom (#819): the screen maps assetPageOrder.
+  const assetPage: Record<AssetPagePart, ReactNode> | null = asset
+    ? {
+        nameplate: (
+          <>
+            <LevelTitle
+              key={asset.id}
+              titleRef={arrival.title}
+              title={asset.name}
+              kind="asset"
+              parent={null}
+              picture={{
+                assetId: asset.id,
+                mainPhoto: asset.main_photo,
+                type: type ?? null,
+                muted: asset.state === "retired",
+              }}
+              code={asset.code}
+              meta={
+                type?.name ?? (asset.asset_type_id ? assetCopy.unknownType : "")
+              }
+              path={assetPath}
+              pill={pill}
+              onMessage={onMessage}
+            />
+            {canEditAsset ? (
+              <Press
+                label={
+                  asset.main_photo
+                    ? assetCopy.changeMainPhoto
+                    : assetCopy.chooseMainPhoto
+                }
+                onPress={() => assets.show({ kind: "main-photo" })}
+                style={[
+                  styles.photoPick,
+                  { minHeight: touchTarget[platform].size },
+                ]}
+              >
+                <Icon name="image" size={16} color={colors.textPrimary} />
+                <HumText
+                  type="body"
+                  color={colors.textPrimary}
+                  style={styles.strong}
+                >
+                  {asset.main_photo
+                    ? assetCopy.changeMainPhoto
+                    : assetCopy.chooseMainPhoto}
+                </HumText>
+              </Press>
+            ) : null}
+          </>
+        ),
+        exceptions: (
+          <>
+            <OpenedLabel labels={data.labels} kind="asset" id={asset.id} />
+            <ReviewBanner
+              table="asset"
+              review={data.review("asset", asset.id)}
+              late={data.late?.("asset", asset.id) ?? null}
+              onSettle={onSettle}
+            />
+            {titleMarks(["name", "code", "asset_type_id", "field_values"])}
+            {asset.state === "retired" ? (
+              <RetiredBanner
+                asset={asset}
+                events={data.events}
+                nameOf={data.nameOf}
+                timeZone={data.timeZone}
+                onRestore={
+                  canRestore
+                    ? () => assets.show({ kind: "asset-restore" })
+                    : undefined
+                }
+              />
+            ) : (
+              <ArrivalNote
+                asset={asset}
+                events={data.events}
+                tree={assetTree}
+                timeZone={data.timeZone}
+              />
+            )}
+          </>
+        ),
+        // On both tabs: the strip sits above the tab control.
+        strip: assetCost?.(asset.id) ?? null,
+        tabs: maySeeActivity ? (
+          <AssetPageTabs
+            tabs={[
+              { value: "details", label: lifecycleCopy.details },
+              { value: "activity", label: activityTabLabel(activity) },
+            ]}
+            value={showActivity ? "activity" : "details"}
+            onChange={(value) => setTab({ id: asset.id, tab: value })}
+          />
+        ) : null,
+        body: (
+          <>
+            {showActivity || !maySeeActivity ? pinned : null}
+            {showActivity && data.audit ? (
+              <ActivityPanel
+                activity={activity}
+                access={data.audit}
+                name={asset.name}
+                code={asset.code}
+              />
+            ) : (
+              assetDetailsOrder.map((part) => (
+                <Fragment key={part}>{assetDetails?.[part]}</Fragment>
+              ))
+            )}
+          </>
+        ),
+      }
+    : null;
 
   return (
     <>
@@ -721,164 +897,10 @@ export function AssetsTab({
             <Searching site={site.name} />
           ) : siteEmpty ? undefined : (
             <View style={styles.contentHeader}>
-              {asset ? (
-                <>
-                  <LevelTitle
-                    key={asset.id}
-                    titleRef={arrival.title}
-                    title={asset.name}
-                    back={back}
-                    picture={{
-                      assetId: asset.id,
-                      mainPhoto: asset.main_photo,
-                      type: type ?? null,
-                      muted: asset.state === "retired",
-                    }}
-                    code={asset.code}
-                    meta={
-                      type?.name ??
-                      (asset.asset_type_id ? assetCopy.unknownType : "")
-                    }
-                    path={assetPath}
-                    pill={pill}
-                    onMessage={onMessage}
-                  />
-                  {canEditAsset ? (
-                    <Press
-                      label={
-                        asset.main_photo
-                          ? assetCopy.changeMainPhoto
-                          : assetCopy.chooseMainPhoto
-                      }
-                      onPress={() => assets.show({ kind: "main-photo" })}
-                      style={[
-                        styles.photoPick,
-                        { minHeight: touchTarget[platform].size },
-                      ]}
-                    >
-                      <Icon name="image" size={16} color={colors.textPrimary} />
-                      <HumText
-                        type="body"
-                        color={colors.textPrimary}
-                        style={styles.strong}
-                      >
-                        {asset.main_photo
-                          ? assetCopy.changeMainPhoto
-                          : assetCopy.chooseMainPhoto}
-                      </HumText>
-                    </Press>
-                  ) : null}
-                  <OpenedLabel
-                    labels={data.labels}
-                    kind="asset"
-                    id={asset.id}
-                  />
-                  <ReviewBanner
-                    table="asset"
-                    review={data.review("asset", asset.id)}
-                    late={data.late?.("asset", asset.id) ?? null}
-                    onSettle={onSettle}
-                  />
-                  {titleMarks([
-                    "name",
-                    "code",
-                    "asset_type_id",
-                    "field_values",
-                  ])}
-                  {asset.state === "retired" ? (
-                    <RetiredBanner
-                      asset={asset}
-                      events={data.events}
-                      nameOf={data.nameOf}
-                      timeZone={data.timeZone}
-                      onRestore={
-                        canRestore
-                          ? () => assets.show({ kind: "asset-restore" })
-                          : undefined
-                      }
-                    />
-                  ) : (
-                    <ArrivalNote
-                      asset={asset}
-                      events={data.events}
-                      tree={assetTree}
-                      timeZone={data.timeZone}
-                    />
-                  )}
-                  {maySeeActivity ? (
-                    <AssetPageTabs
-                      tabs={[
-                        { value: "details", label: lifecycleCopy.details },
-                        {
-                          value: "activity",
-                          label: activityTabLabel(activity),
-                        },
-                      ]}
-                      value={showActivity ? "activity" : "details"}
-                      onChange={(value) => setTab({ id: asset.id, tab: value })}
-                    />
-                  ) : null}
-                  {showActivity || !maySeeActivity ? pinned : null}
-                  {showActivity && data.audit ? (
-                    <ActivityPanel
-                      activity={activity}
-                      access={data.audit}
-                      name={asset.name}
-                      code={asset.code}
-                    />
-                  ) : (
-                    <AssetDetails
-                      asset={asset}
-                      cost={assetCost?.(asset.id)}
-                      type={type}
-                      mark={mark}
-                      onState={
-                        canMove
-                          ? () => assets.show({ kind: "asset-state" })
-                          : undefined
-                      }
-                      onScore={
-                        canScore
-                          ? () => assets.show({ kind: "asset-score" })
-                          : undefined
-                      }
-                      location={
-                        place
-                          ? {
-                              path: locationPath
-                                .map((l) => l.name)
-                                .join(SEPARATOR),
-                              onOpen: () => assets.open(place.id),
-                            }
-                          : undefined
-                      }
-                      parent={
-                        parent
-                          ? {
-                              path: parents.map((p) => p.name).join(SEPARATOR),
-                              onOpen: () => assets.openAsset(parent.id),
-                            }
-                          : undefined
-                      }
-                    />
-                  )}
-                  {showActivity ? null : assetFlags?.(asset.id)}
-                  {showActivity ? null : (
-                    <LabelActions
-                      labels={data.labels}
-                      mayEditCode={canEditAsset}
-                      scan={false}
-                      records={[
-                        {
-                          kind: "asset",
-                          id: asset.id,
-                          name: asset.name,
-                          code: asset.code,
-                        },
-                      ]}
-                    />
-                  )}
-                </>
+              {assetPage ? (
+                assetPageOrder.map((part) => (
+                  <Fragment key={part}>{assetPage[part]}</Fragment>
+                ))
               ) : (
                 <>
                   {level.location ? (
@@ -886,7 +908,8 @@ export function AssetsTab({
                       key={level.location.id}
                       titleRef={arrival.title}
                       title={level.location.name}
-                      back={level.back}
+                      kind="location"
+                      parent={level.back}
                       code={level.location.code}
                       meta={assetCopy.assetCount(
                         assetTree.countIn(level.location.id),
@@ -1289,7 +1312,8 @@ function LevelBar({
  */
 function LevelTitle({
   title,
-  back,
+  kind,
+  parent,
   code,
   meta,
   path,
@@ -1300,7 +1324,9 @@ function LevelTitle({
 }: {
   title: string;
   titleRef?: Ref<HostInstance>;
-  back: string;
+  kind: "asset" | "location";
+  /** A location's parent location or site; Android starts its facts with it. */
+  parent: string | null;
   code: string | null;
   meta: string;
   path: { short: string; full: string } | null;
@@ -1312,6 +1338,13 @@ function LevelTitle({
   const [full, setFull] = useState(false);
   const [photo, setPhoto] = useState<PhotoStatus>("loading");
   const [attempt, setAttempt] = useState(0);
+  const header = levelHeaderOf({
+    platform,
+    kind,
+    parentName: parent,
+    code,
+    meta,
+  });
   const heading = (
     <LargeTitle
       ref={titleRef}
@@ -1324,10 +1357,10 @@ function LevelTitle({
     <View style={styles.metaRow}>
       <HumText
         type="meta"
-        mono={code !== null}
-        color={code === null ? colors.textMuted : colors.textSecondary}
+        mono={header.idLine !== null}
+        color={header.idLine === null ? colors.textMuted : colors.textSecondary}
       >
-        {code ?? locations.codeLater}
+        {header.idLine ?? locations.codeLater}
       </HumText>
       {pill ? (
         <RowPill
@@ -1341,11 +1374,6 @@ function LevelTitle({
   );
   return (
     <View style={[styles.header, styles.titleBlock]}>
-      {platform === "ios" ? null : (
-        <HumText type="body" color={colors.textSecondary}>
-          {back}
-        </HumText>
-      )}
       {idLine}
       {picture ? (
         <View
@@ -1366,9 +1394,9 @@ function LevelTitle({
       ) : (
         heading
       )}
-      {meta ? (
+      {header.facts ? (
         <HumText type="meta" color={colors.textSecondary}>
-          {meta}
+          {header.facts}
         </HumText>
       ) : null}
       {picture?.mainPhoto && photo === "failed" ? (
