@@ -10,7 +10,7 @@ import {
   TextInput,
   View,
 } from "react-native";
-import { OptionSheet } from "../asset-types/ui";
+import { OptionSheet, SecondaryAction } from "../asset-types/ui";
 import { timeZoneLabel } from "../auth/first-run.ts";
 import { useBack } from "../shell/back-handler.ts";
 import { useBottomInset } from "../shell/frame";
@@ -689,15 +689,11 @@ function Empty({
         {body}
       </HumText>
       {action ? (
-        <Press
+        <SecondaryAction
           label={action.label}
           onPress={action.onPress}
-          style={[styles.secondary, { borderColor: colors.hairlineStrong }]}
-        >
-          <HumText type="body" color={colors.textPrimary} style={styles.strong}>
-            {action.label}
-          </HumText>
-        </Press>
+          align="center"
+        />
       ) : null}
     </View>
   );
@@ -1021,14 +1017,6 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
     paddingHorizontal: spacing["2xl"],
     paddingVertical: spacing["3xl"],
-  },
-  secondary: {
-    minHeight: 44,
-    justifyContent: "center",
-    paddingHorizontal: spacing.md,
-    marginTop: spacing.sm,
-    borderRadius: radius.md,
-    borderWidth: 1,
   },
   strip: {
     marginHorizontal: spacing.lg,

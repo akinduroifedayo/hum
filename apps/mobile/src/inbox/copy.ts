@@ -20,16 +20,13 @@ export const inboxCopy = {
   settledFirstPill: t("mobile.inbox.copy.inboxCopy.settledFirstPill"),
   openRecord: (noun: string) =>
     t("mobile.inbox.copy.inboxCopy.openRecord", { noun }),
-  /** Each Waiting for you list's own empty (#822; Requests from #147 › States › Empty). */
+  /**
+   * Each Waiting for you list's all-done line (#822; Requests from #147 ›
+   * States › Empty): the title alone, as the quiet line.
+   */
   listEmpty: {
-    requests: {
-      title: t("mobile.inbox.copy.inboxCopy.requestsEmptyTitle"),
-      body: t("mobile.inbox.copy.inboxCopy.requestsEmptyBody"),
-    },
-    conflicts: {
-      title: t("mobile.inbox.copy.inboxCopy.emptyTitle"),
-      body: t("mobile.inbox.copy.inboxCopy.emptyBody"),
-    },
+    requests: t("mobile.inbox.copy.inboxCopy.requestsEmptyTitle"),
+    conflicts: t("mobile.inbox.copy.inboxCopy.emptyTitle"),
   },
   device: t("mobile.inbox.copy.inboxCopy.device"),
   server: t("mobile.inbox.copy.inboxCopy.server"),

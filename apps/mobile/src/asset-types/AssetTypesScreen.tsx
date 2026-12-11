@@ -387,14 +387,15 @@ function ListFrame({
       <TypesEmpty
         title={emptyTypes.customTitle}
         body={emptyTypes.customBody}
+        // One action (#822): an editor starts a type; anyone else
+        // browses the starter types.
         actions={[
-          ...(showNew
-            ? [{ label: typesScreen.newType, onPress: () => onNew("") }]
-            : []),
-          {
-            label: emptyTypes.browseStarter(list.counts.starter),
-            onPress: () => onFilter("starter"),
-          },
+          showNew
+            ? { label: typesScreen.newType, onPress: () => onNew("") }
+            : {
+                label: emptyTypes.browseStarter(list.counts.starter),
+                onPress: () => onFilter("starter"),
+              },
         ]}
       />
     );

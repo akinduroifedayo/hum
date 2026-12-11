@@ -278,21 +278,13 @@ describe("the Inbox tray (#822)", () => {
 
 describe("copy", () => {
   it("uses the agreed empty-state wording", () => {
-    // DESIGN.md "Conflict Inbox (#57)", Empty.
-    assert.equal(inboxCopy.listEmpty.conflicts.title, "Nothing to review");
-    assert.equal(
-      inboxCopy.listEmpty.conflicts.body,
-      "When two values clash, or Hum can’t apply a change, it shows here. Nothing changes until someone chooses.",
-    );
+    // DESIGN.md "Conflict Inbox (#57)", Empty: the title is the quiet line.
+    assert.equal(inboxCopy.listEmpty.conflicts, "Nothing to review");
   });
 
   it("gives the Inbox Requests list its own empty, not the conflicts one (#822)", () => {
     // DESIGN.md "Request Triage (#147)", States › Empty.
-    assert.equal(inboxCopy.listEmpty.requests.title, "No requests waiting");
-    assert.equal(
-      inboxCopy.listEmpty.requests.body,
-      "New ones show up here within seconds of being sent.",
-    );
+    assert.equal(inboxCopy.listEmpty.requests, "No requests waiting");
   });
 
   it("says the sync error plainly, with what stays queued on the phone", () => {

@@ -28,6 +28,7 @@ import { useBack } from "../shell/back-handler.ts";
 import { useBottomInset } from "../shell/frame";
 import { Icon } from "../shell/icons";
 import { largeTextScale, touchTarget } from "../shell/layout.ts";
+import { QuietLine } from "../shell/parts";
 import { HumText, Press, useShell } from "../shell/ui";
 import {
   MoreControl,
@@ -1110,11 +1111,12 @@ export function PlannerWeekScreen({
               ]}
             >
               {week.backlogAll.length === 0 ? (
-                <HumText type="body" color={colors.textSecondary}>
-                  {t(
+                // All done (#822): the quiet line, the green check added.
+                <QuietLine
+                  text={t(
                     "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.14",
                   )}
-                </HumText>
+                />
               ) : (
                 week.backlogAll.map((card) => (
                   <View

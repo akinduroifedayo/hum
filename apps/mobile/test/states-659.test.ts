@@ -237,20 +237,19 @@ describe("whole-view empties (#659)", () => {
     );
   });
 
-  it("puts the Plate on the Audit trail and Flags empties", () => {
+  it("puts the Plate on the Audit trail; Flags all done is the quiet line (#822)", () => {
     const audit = read("../src/audit/AuditTrailScreen.tsx");
     assert.match(
       audit,
       /<EmptyState[\s\S]{0,80}art="plate"[\s\S]{0,120}words\.emptyTitle/,
     );
     const flags = read("../src/flags/FlagsScreen.tsx");
-    assert.match(
-      flags,
-      /<EmptyState[\s\S]{0,80}art="plate"[\s\S]{0,120}words\.emptyTitle/,
-    );
+    assert.doesNotMatch(flags, /<EmptyState|art="plate"/);
+    assert.match(flags, /<QuietLine\s+text=\{words\.emptyTitle\}/);
+    assert.match(flags, /<NextPlaceRow label=\{words\.showHandled\}/);
   });
 
-  it("keeps the icon on All caught up and Notifications, and search empties text only", () => {
+  it("All caught up and the Inbox lists are the quiet line, the feed keeps its tray, search empties text only (#822)", () => {
     for (const file of [
       "../src/work-orders/WorkOrdersScreen.tsx",
       "../src/inbox/NotificationFeed.tsx",
@@ -261,6 +260,30 @@ describe("whole-view empties (#659)", () => {
     const orders = read("../src/work-orders/WorkOrdersScreen.tsx");
     assert.match(orders, /mobile\.work-orders\.WorkOrdersScreen\.clearSearch/);
     assert.match(orders, /setQuery\(""\)/);
-    assert.match(orders, /icon=\{query\.trim\(\) \? undefined : "check"\}/);
+    assert.match(orders, /<QuietLine text=\{words\.noOpenTitle\} \/>/);
+    assert.doesNotMatch(orders, /words\.noOpenBody/);
+    const inbox = read("../src/inbox/InboxTab.tsx");
+    assert.match(inbox, /<QuietLine text=\{copy\.listEmpty\[list\]\} \/>/);
+    assert.doesNotMatch(inbox, /<EmptyState/);
+    const feed = read("../src/inbox/NotificationFeed.tsx");
+    assert.match(feed, /art="inbox-tray"/);
+    assert.match(feed, /look: "tonal"/);
+  });
+
+  it("the quiet line is the green check and one line; an empty's one action is the standard secondary (#822)", () => {
+    const parts = read("../src/shell/parts.tsx");
+    const quiet = parts.slice(
+      parts.indexOf("export function QuietLine"),
+      parts.indexOf("export function NextPlaceRow"),
+    );
+    assert.match(
+      quiet,
+      /<Icon name="check" size=\{18\} color=\{colors\.clearText\}/,
+    );
+    assert.doesNotMatch(quiet, /<Press|surface/);
+    assert.match(
+      parts,
+      /buttonLook\(colors, scheme, "secondary", "default", motion\)/,
+    );
   });
 });

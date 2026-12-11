@@ -11,6 +11,7 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
+import { SecondaryAction } from "../asset-types/ui";
 import { PrimaryButton, TextButton } from "../auth/ui";
 import { useBottomInset, useTopInset } from "../shell/frame";
 import { Icon, type IconName } from "../shell/icons";
@@ -339,11 +340,8 @@ export function ProposalRow({
             {draftCopy.nothing}
           </HumText>
           <View style={styles.actions}>
-            <TextButton
-              label={draftCopy.dismiss}
-              onPress={onDismiss}
-              align="start"
-            />
+            {/* The result panel's close, the standard secondary (#822). */}
+            <SecondaryAction label={draftCopy.dismiss} onPress={onDismiss} />
           </View>
         </>
       ) : (

@@ -143,6 +143,7 @@ import {
   screenMargin,
   sheetLayout,
 } from "../shell/layout.ts";
+import { QuietLine } from "../shell/parts";
 import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
 import {
   HumText,
@@ -529,31 +530,23 @@ export function WorkOrdersList({
           </Press>
         ) : null}
       </View>
-      {rows.length === 0 ? (
+      {rows.length === 0 && query.trim() ? (
         <NoWorkOrders
-          icon={query.trim() ? undefined : "check"}
-          title={
-            query.trim()
-              ? words.noMatches(query.trim())
-              : view === "open"
-                ? words.noOpenTitle
-                : words.noClosedTitle
-          }
-          body={
-            query.trim()
-              ? null
-              : view === "open"
-                ? words.noOpenBody(data.siteName)
-                : words.noClosedBody
-          }
-          action={
-            query.trim()
-              ? {
-                  label: t("mobile.work-orders.WorkOrdersScreen.clearSearch"),
-                  onPress: () => setQuery(""),
-                }
-              : undefined
-          }
+          title={words.noMatches(query.trim())}
+          body={null}
+          action={{
+            label: t("mobile.work-orders.WorkOrdersScreen.clearSearch"),
+            onPress: () => setQuery(""),
+          }}
+        />
+      ) : rows.length === 0 && view === "open" ? (
+        // All done (#822): the quiet line; the + keeps New work order.
+        <QuietLine text={words.noOpenTitle} />
+      ) : rows.length === 0 ? (
+        <NoWorkOrders
+          icon="check"
+          title={words.noClosedTitle}
+          body={words.noClosedBody}
         />
       ) : (
         <Group>
