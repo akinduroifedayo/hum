@@ -6,13 +6,12 @@ import { t } from "@hum/i18n/web";
 import { inRoleOrder, type Role, roleName } from "@hum/session";
 import { exportsInBackground } from "./audit-model.ts";
 import type { PeriodAnswer, PeriodPerson } from "./labour-api.ts";
+import { LONG_WAIT_MS } from "./loading-phase-model.ts";
 
 /** Hum asks for the Period answer this long after the last change. */
 export const RECOUNT_DELAY_MS = 300;
 /** A search has settled, and its matches are spoken, this long after the last key. */
 export const SEARCH_SETTLE_MS = 250;
-/** A first load longer than this hands the skeleton over to the long-wait loader. */
-export const LONG_WAIT_MS = 2000;
 
 /**
  * How long the skeleton still has before the long-wait loader, for a count

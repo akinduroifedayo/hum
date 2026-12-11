@@ -112,19 +112,13 @@ describe("states", () => {
   });
 
   it("S1 takes #147's timing: no skeleton bar before 300ms, the h1 and back link at once", () => {
-    const due = fn(page, "function useSkeletonDue(");
-    assert.match(due, /useState\(false\)/);
-    assert.match(
-      due,
-      /setTimeout\(\(\) => setDue\(true\), SKELETON_DELAY_MS\)/,
-    );
-    assert.match(due, /clearTimeout/);
+    // The timing itself is tested in loading-phase.test.ts.
     // Every skeleton bar on the page sits behind the delay.
     for (const name of ["CrumbSkeleton", "SheetSkeleton", "RailSkeleton"]) {
       const body = fn(page, `function ${name}(`);
-      assert.match(body, /const due = useSkeletonDue\(\);/, name);
+      assert.match(body, /const phase = useLoadingPhase\(\);/, name);
       assert.ok(
-        body.indexOf("due") < body.indexOf("hum-skeleton"),
+        body.indexOf('"frame"') < body.indexOf("hum-skeleton"),
         `${name} draws a bar before the delay`,
       );
     }
@@ -136,7 +130,9 @@ describe("states", () => {
     );
     // The hidden h1 is outside the delay.
     const sheet = fn(page, "function SheetSkeleton(");
-    assert.ok(sheet.indexOf("words.loading") < sheet.indexOf("due ?"));
+    assert.ok(
+      sheet.indexOf("words.loading") < sheet.indexOf('phase !== "frame"'),
+    );
   });
 
   it("S2 and S3's nothing-loaded state are the shared error block with the page's h1", () => {

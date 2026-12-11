@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { createLabourApi, type PeriodAnswer } from "../src/labour-api.ts";
+import { LONG_WAIT_MS } from "../src/loading-phase-model.ts";
 import {
   type AnswerState,
   answerFor,
@@ -10,7 +11,6 @@ import {
   exportState,
   fieldSummary,
   knownNames,
-  LONG_WAIT_MS,
   longWaitLeft,
   longWaitShown,
   matchesSpoken,
