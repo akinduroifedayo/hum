@@ -904,10 +904,10 @@ These hold on every platform and win over older wording below.
 Concentric corner nesting (`innerRadius = max(4px, outerRadius - padding)`):
 - **`14px` (`--radius-sheet`):** Ceramic Work Sheet, mobile Active Work Order card, grouped inset sections.
 - **`12px` (`--radius-action`):** phone `56pt` pinned primary and secondary, the slide-to-complete track (thumb `9px`).
-- **`10px` (`--radius-lg`):** sidebar items, Mobile `50pt` gloved `Pass / Fail` detent pads inside `14px` cards.
+- **`10px` (`--radius-lg`):** web menu and action pop-up shells (#870), sidebar items, Mobile `50pt` gloved `Pass / Fail` detent pads inside `14px` cards.
 - **`8px` (`--radius-md`):** Primary/secondary buttons, `38px`/`34px` Interlock Bar, Planner shift cards, AI diff panel, text inputs.
 - **`5px` (`--radius-tag`):** the Asset-tag ID chip.
-- **`6px` (`--radius-sm`):** Inline chips (`Clear →`, `NOW`, `⌘K` keycaps).
+- **`6px` (`--radius-sm`):** Inline chips (`Clear →`, `NOW`, `⌘K` keycaps), web menu rows.
 - **`6px` (`--radius-status`):** Status chips, `22px` tall at default text size.
 - **`9999px` (`--radius-pill`):** `Queued · N` pill, mobile floating tab bar, `56×56pt` `+` FAB, `5px` readiness pips.
 - **`1px` Hairlines:** Separate procedure steps, close-out PCR fields, and right-rail sections with `1px solid var(--border-hairline)`—never boxed cards inside bordered cards.
@@ -1026,7 +1026,7 @@ Merging this section installs nothing. Each package is added in the PR for the f
 | Fields | Every form | `Input`, `Textarea`, `NumberField` | **Rebuild planned**; *Field labels (web)* still decides layout and ARIA |
 | Checkbox, radio, switch | Forms, checklists, `AiSwitch` | `Checkbox`, `Radio`, `Switch` | **Rebuild planned**; no drawn tick animation (100+ a day) |
 | Select, combobox | Asset, people and reason pickers | `Select`, `Combobox` | **Rebuild planned** the pickers this file already wanted custom. Native `<select>` elements are not swept |
-| Menu, popover, tooltip | The 9 `role="menu"` menus, site switcher, filters, sidebar labels (#870) | React Aria `Menu`, `Popover`, `Tooltip` with BoardUI styles | **Rebuild planned**. BoardUI's own Dropdown is not a keyboard menu and is not used |
+| Menu, popover, tooltip | The 9 `role="menu"` menus, site switcher, filters, sidebar labels (#870) | React Aria `Menu`, `Popover`, `Tooltip` with BoardUI styles | **Rebuild planned**; shell and rows per *Menus and action pop-ups (web) (#870)*. BoardUI's own Dropdown is not a keyboard menu and is not used |
 | Command menu | #871 | `CommandPalette` | **Rebuild planned** to the approved design; its DESIGN.md section (#873) lands before the build |
 | Skeleton, inline alert | First load, form errors | `Skeleton`, alert | **Rebuild planned**, still block, no sheen |
 | Dialog, side sheet | Shared `Modal`, `440px` side sheets | `Modal`, `Drawer` | **Proof first.** The native `<dialog>` and *Dialogs (web)* stay until the proof page shows the #654, #656 and #679 checks pass on the new parts |
@@ -1120,6 +1120,51 @@ These six commands open pages. Exclude record search, site switching, sign-out, 
 | Long label or site name | Wrap the whole label. The active outline spans the row's full height. Keep the input, Close and active result reachable with the keyboard and at 200% text. |
 
 A single polite live status announces the settled result count, loading, empty and no match messages. Let the menu's virtual focus announce the active command on arrow movement, with focus still in the search field. Read the access error in the same status region.
+
+### Menus and action pop-ups (web) (#870)
+
+One shell and one row anatomy for every web action menu and action pop-up: the `⋯` menus (location row, asset, asset-type field, work order, cost correction, comment, meter), `Change status`, the filter chip menu, the account menu with the narrow `More`, Planner `Week options` and the document viewer’s `More actions`. Parts and packages: *Component sources* (React Aria `Menu` and `Popover`). Each surface keeps its items, their order and what each one does. Pickers and fields (site switcher, People picker, native selects, `@` mentions) are not menus and keep their own sections until the Select and Combobox ticket. Phones keep their platform menus and sheets.
+
+**Shell.**
+
+- `--bg-elevated`, `1px solid var(--border-hairline)`, `--shadow-float`, in both themes (*Component sources* › Surfaces and copy). Light menus move from the shipped `--bg-sheet` white to `--bg-elevated` on purpose.
+- Radius `10px` (`--radius-lg`), padding `4px`, so the `6px` rows nest by the *Shapes* rule. The filter chip menu and the meter pop-up move from `8px` to this radius.
+- Width: `220px` minimum, growing with the labels to `320px`. Named widths stay: `Change status` `360px`, the filter chip menu `248px`, the account menu `272px`.
+- Place it `4px` from its trigger: under a `⋯`, aligned to the trigger’s trailing edge; under a labelled button or chip, aligned to its leading edge. With no room below it flips above; near a side edge it shifts to stay `8px` inside the window. A menu opened by right-click opens at the pointer; opened by the ContextMenu key or `Shift+F10` it opens at the focused row.
+- Height: never taller than the room between the trigger and the window edge, less `8px`; the rows scroll inside the shell. The filter chip menu keeps its `320px` cap.
+
+**Rows.**
+
+| Part | Rule |
+|---|---|
+| Row | `32px` minimum height, `13px` Geist, radius `6px` (`--radius-sm`), `8px` side padding, `8px` gap. `44px` minimum below `768px` |
+| Icon | Hum icon (`brand/icons/`) at `14px`, `--text-secondary`, in a fixed leading slot. When any row in a menu has an icon or a check, every row keeps the slot so labels line up. The account menu’s destinations keep their `16px` nav icons |
+| Label | Says the action in the screen’s own words. Wraps at word boundaries and the row grows; never truncated. Record codes stay together |
+| Effect line | Where a row explains what it does (`Change status`): label `13px / 600`, then one `12px` `--text-secondary` line under it |
+| Trailing | The filter chip menu’s mono count. Nothing else sits there |
+| Highlighted | Fine-pointer hover or keyboard focus: `--bg-tray` fill, as the command menu’s active row. Keyboard focus adds the Hum focus ring, inset. One highlighted row at a time. Rows never scale on press |
+| Checked | Single choice: a `14px` check in the leading slot (`menuitemradio`). Multiple choice: the `14px` checkbox in the leading slot (`menuitemcheckbox`). Ink, never violet, and never by fill alone |
+| Disabled | Hum shows only the actions a person may take, so a missing permission removes the row. A row stays, at `45%`, only when the action exists but can’t run now, and it carries the reason as its effect line (`Permit or lockout must be met before work can start`). It can’t be run |
+| Destructive | `--signal-redline-text` label and icon, last in the menu, with a hairline above it. The highlight stays `--bg-tray`, never a red fill. An action that asks first ends its label with `…` and opens its dialog. Today this is `Cancel work order…` in `Change status`; another row takes this anatomy only when its own section calls it destructive |
+| Separator | `1px` `--border-hairline` across the menu’s inner width, `4px` above and below. Use it between groups of a different kind, and above a destructive row |
+
+**Keys and focus.** `Enter`, `Space` or `↓` on the trigger opens the menu with the first row highlighted. `↑` `↓` move, `Home` and `End` jump, typing a letter moves to the next row that starts with it. `Enter` or `Space` runs the row. `Esc` or a click outside closes it and returns focus to the trigger; when a row opens a dialog, focus goes to the dialog and returns to the trigger when the dialog closes. The filter chip menu keeps its own contents rules: a single choice closes on pick, a multiple choice stays open, `Clear` works as today, and the Delivery log Person search keeps its typing and its first-`Esc`-clears-the-query rule.
+
+**Motion.** *Component sources* › Motion limits: a pointer open uses `--duration-popover` in and `--duration-popover-exit` out on `--ease-out`, `scale(0.95)` plus opacity from the trigger; a keyboard open moves nothing; reduced motion is a `150ms` opacity-only change. These values replace the older per-screen menu timings.
+
+**Narrow web and large text.**
+
+- Below `600px`, `Change status` is a bottom sheet over the scrim, as shipped: `48px` rows, at most `80dvh`, the sheet timing from *Motion* and a `200ms` opacity-only change under reduced motion. It keeps this row anatomy.
+- Every other menu stays an anchored pop-up at every width, with `44px` rows below `768px` and the same flip and shift rules. The account menu opens from the narrow bottom bar’s `More`; the document viewer’s `More actions` shows only in the narrow layout.
+- At `200%` text, rows grow, labels wrap, the shell keeps to the window with its rows scrolling inside, and no row is cut off.
+
+**States.**
+
+- **Nothing to show:** a trigger whose menu would hold no row for this person is not shown (`Week options` shows only when options are available).
+- **Loading:** menus hold local actions and never show a loader. The Delivery log Person search keeps its own loading and no-match lines.
+- **Error:** a row whose action fails reports where that action reports today (its dialog, toast or inline error); the menu itself has no error state.
+- **No connection:** rows for actions that need a connection follow *Actions that need a connection*; the menu still opens.
+- **Dark:** the same tokens; the hairline carries the edge.
 
 ### Hold panel (work order on hold)
 
@@ -1612,7 +1657,7 @@ PM rule 10, WO rule 18, slice #517 (its acceptance checks, screens included, are
 - **Sunlight contrast (checked):** amber flag text `#985704` is 5.2:1 on `--amber-bg` and 5.7:1 on white (dark 8.8:1 / 10.5:1); muted void rows `--mute` are 5.5:1 on white (dark 9.0:1). All pass AA at `12/600`, and a flag is never colour alone (icon + words). Raising amber text towards 7:1 for outdoor use would be a token change for every screen, so it is not made here.
 - **Copy:** when the screens are built, put every string in the web and phone catalogs.
 - **Roles (#517):** record a reading: Technician, Team lead, Planner, Supervisor; a guest only on PM work assigned to them. Confirm a flagged reading and record a rollover or replacement: Team lead, Planner, Supervisor. Add and edit meters: Planner, Storekeeper, Supervisor, Manager, Admin. Set `Flag at`: Admin. Void a reading (required reason): Team lead, Planner, Supervisor. Manager, Admin, Storekeeper and Viewer see meters and readings without `Record readings`; Viewers are read-only (Roles rule 6); Requesters see no meters. Apply the same role checks at every breakpoint and on both phones. Omit actions a role can't use. Retired assets expose meter readings as read-only.
-- **Motion:** web dialogs (`Record readings`, `Check this reading`, rollover, `Void reading`) use the shared entrance, `scale(0.95)` + opacity `150ms` on `--ease-out`, centred; exit `120ms` opacity only. The row `⋯` menu opens from its trigger (`transform-origin: top right`), `scale(0.95)` + opacity `120ms` `--ease-out`, and closes at `0ms`. Phone sheets `300ms` `--ease-drawer` in, `225ms` out, swipe-down follows the finger and retargets mid-flight (DESIGN.md interruptibility rule). The flag line appears at `0ms` after the typing pause (status doesn't animate) and reserves no space, so it pushes the fields below once, not per keystroke; on phones it fires `notificationAsync(Warning)` once per field. Announce the resulting flag reason once per change to screen readers without moving focus. The `+18 hr since` text, the `Void ·` row and the hidden offline actions change at `0ms`. Press `scale(0.97)` `120ms` `--ease-out`, rows fill at `0ms`; hover only under `(hover: hover) and (pointer: fine)`. Reduced motion: dialogs and sheets `150ms` opacity only, press scale off. Never `transition: all`.
+- **Motion:** web dialogs (`Record readings`, `Check this reading`, rollover, `Void reading`) use the shared entrance, `scale(0.95)` + opacity `150ms` on `--ease-out`, centred; exit `120ms` opacity only. The row `⋯` menu opens from its trigger (`transform-origin: top right`) per *Menus and action pop-ups (web) (#870)* › Motion, which replaces the older `120ms` in and `0ms` out. Phone sheets `300ms` `--ease-drawer` in, `225ms` out, swipe-down follows the finger and retargets mid-flight (DESIGN.md interruptibility rule). The flag line appears at `0ms` after the typing pause (status doesn't animate) and reserves no space, so it pushes the fields below once, not per keystroke; on phones it fires `notificationAsync(Warning)` once per field. Announce the resulting flag reason once per change to screen readers without moving focus. The `+18 hr since` text, the `Void ·` row and the hidden offline actions change at `0ms`. Press `scale(0.97)` `120ms` `--ease-out`, rows fill at `0ms`; hover only under `(hover: hover) and (pointer: fine)`. Reduced motion: dialogs and sheets `150ms` opacity only, press scale off. Never `transition: all`.
 - **Product lead's calls (Compass, 2026-12-08, #517 comment 7516943986):** a signed-in scan opens the asset page, a scan with no account the request form; Viewers see meters read-only, Requesters none; `Flag at` is set on the meter form, Admin only (PM rule 10); a Team lead, Planner or Supervisor voids a reading with a required reason, shown struck through as `Void · <name>: <reason>`, in Activity and the audit trail, never deleted (WO rule 18), counting for nothing (new readings compare with the last confirmed reading that isn't void; forecast and due points are worked out again; a work order already raised stays; a finished cycle isn't scored again); kind and unit lock after the first reading, the name stays editable; on phones only recording works offline, while confirm, rollover or replacement and void need a connection and are hidden; the phone's flag is provisional and the server's check after upload wins.
 - **Names:** `Record reading` (meter page, one meter) and `Record readings` (asset page, every meter) differ on purpose. The 3× setting is `Flag at` everywhere (`Flags` is the equipment flags feature).
 - **Comparison (`530-08`):** MaintainX's Meters list and Limble's asset card, `Record hours run` and history screens (public help and blog screenshots, credited on the board) next to ours at the same size, with what we kept and changed. No public MaintainX record-reading dialog was found.
@@ -1903,7 +1948,7 @@ Every change to a work order, asset, part, PM, role or setting records who, when
 - **Source filter (`56-22`, `56-24`):**
   - Boards `56-22` and `56-24` were drawn before Hum became a source and show four options. Add `Hum` as the fifth row with the same anatomy; the text here wins over those boards.
   - A `Source: All` chip right after `Change`, same chip as the others.
-  - Web menu: 248px popover, 6px padding, 8px radius, inset 1px strong border + `--shadow-float` (popovers). Rows are 32px: checkbox, 14px glyph, label, and a mono count on the right that respects the other filters. `All sources` sits on top, then a hairline, then `Person`, `Import`, `Sensor feed`, `Agent`, `Hum` (Hum after Agent).
+  - Web menu: 248px popover in the shared menu shell (*Menus and action pop-ups (web) (#870)*, which replaces the older `6px` padding, `8px` radius and inset strong border here). Rows are 32px: checkbox, 14px glyph, label, and a mono count on the right that respects the other filters. `All sources` sits on top, then a hairline, then `Person`, `Import`, `Sensor feed`, `Agent`, `Hum` (Hum after Agent).
   - Several sources can be picked. The chip reads `Source: Import`, `Source: Import, Sensor feed`, or `Source: 3 sources`. An active chip uses the selection ring + `×`, like the others.
   - All five options are always listed, including those with a `0` count. Picking an empty one shows the filtered empty state with a source sentence, for example `No sensor feed has sent readings to Dallas Plant 02 in the last 30 days.`
   - Phones: the `Source` chip opens the platform bottom sheet with the same rows (44pt/48dp tall). An active Source chip moves to the front of the chip row and shows its glyph, label and `×` (`56-24`).
@@ -2141,7 +2186,7 @@ One page per work order: where it is in its life, whether it is ready, who does 
   - **200% text (`144-25` iOS, `144-32` Android 2.0×):** title, meta and history wrap (non-breaking hyphens keep `M‑304`, `WO‑1048` whole), pills stack vertically, the bottom bar stacks its buttons, nothing truncates.
   - **Sync (one per screen):** `Synced` (most boards), `Saved on device` (`144-23`, no signal note `No signal. Saved on this phone. It uploads when you’re back online.`), `Queued` (phones only: `144-29`), `No connection` on the web (`144-19`: the web keeps nothing on the device in M1, so it never shows `Saved on device` or `Queued`; the status bar reads `No connection since 09:44` with a grey dot, the sheet banner says `No connection. You can read this work order. Changing its status needs a connection; the web keeps nothing on this computer.`, `Change status` is disabled, and nothing in the drawer carries a `Queued` tag), `Uploading` (`144-09`, `144-27`, `144-32`), `Needs review` (`144-17`, `144-30`).
   - **Dark (`144-08`, `144-15`, `144-16`, `144-19`, `144-23`, `144-26`, `144-29`, `144-30`):** canvas `#090B0F`, sheet `#14161C`, elevated `#1B1E24`, hairlines `rgba(255,255,255,0.08)`, primary button `#2563EB`, links `#A2C1FE`, emerald `#5ED99E`, amber `#FEB674`, red `#FEA69C`.
-- **Motion:** status popover and filter popovers `150ms` `--ease-out` from `scale(0.95)` + opacity at the trigger; dialogs fade + `scale(0.95)` in `200ms` (`--duration-morph`); the compact queue drawer `350ms` `--ease-drawer`; a new status pill and stepper dot crossfade `150ms` (no travel along the line). `Mark met` swaps the row to `Met` with a `150ms` tint fade. `J/K` queue moves and tab switches are `0ms`. Reduce Motion: fades only.
+- **Motion:** status popover and filter popovers per *Menus and action pop-ups (web) (#870)* › Motion (`--duration-popover` from `scale(0.95)` + opacity at the trigger; this replaces the older `150ms`); dialogs fade + `scale(0.95)` in `200ms` (`--duration-morph`); the compact queue drawer `350ms` `--ease-drawer`; a new status pill and stepper dot crossfade `150ms` (no travel along the line). `Mark met` swaps the row to `Met` with a `150ms` tint fade. `J/K` queue moves and tab switches are `0ms`. Reduce Motion: fades only.
 - **First build (#155, PR #261), approved interim choices:** the web header shows secondary `Edit` (Planner only) where `⋯` would sit, until there are more actions to hold; `Cancel work order…` is the last row of the `Change status` popover, in red with its one-line effect, split from the forward and back moves by a hairline; `Copy link` stays hidden until work orders have deep links; the tray and list are flat, sorted by status then newest, until day, shift and priority exist (the list footer names the sort); readiness and priority are left out entirely until they are built, never shown as dashes, so the status block holds Status and the stepper only. Counts read in words with the right plural (`1 open work order`, `2 closed and cancelled`). The rail `Details` tab holds only what the sheet doesn’t show (`Created`, who created it); at `768–1279px` `Details` | `Activity · N` are underline tabs, as above.
 - **Change priority on an existing work order (#156, design lead's interim call; no board):** Planner only (WO rule 6), on any open work order; Closed and Cancelled show nothing.
   - **Web entry:** the header gains `⋯` (the trigger the #155 interim waited for). `⋯` holds `Change priority…`, and `Edit` stays the visible secondary beside it, so the header stays `Edit` · `⋯` · primary `Change status ▾`. No third visible button.
@@ -3220,7 +3265,7 @@ There are no new tokens. It covers the web export drawn on board `411-03` only. 
   - With `Everyone` on, the field drops the site name (`Everyone (12)`) before the site name would be clipped. This fallback applies only to `Everyone`.
 - **Menu (web).** Clicking the field, or `Enter`, `Space` or `↓` on it, opens a popover under it.
   - Size: the field’s width, `280px` minimum. This adapts the Source filter’s fixed `248px` to the field it hangs from.
-  - Chrome, as the Source filter: `6px` padding, `8px` radius, inset `1px` `--border-strong` line, `--shadow-float`.
+  - Chrome: `6px` padding, `8px` radius, inset `1px` `--border-strong` line, `--shadow-float` on `--bg-sheet`. This picker is not a menu and keeps this chrome when the filter menus move to the shared shell (#870).
   - Top: search field `Search people`, focused on open.
   - Then the `Everyone at Dallas Plant 02` row, a hairline, and one row per person, A–Z by name.
   - The list scrolls inside the menu at `320px` max height. The search field and footer stay put.
