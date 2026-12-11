@@ -1,7 +1,15 @@
 import { t } from "@hum/i18n/web-ui";
 import { useEffect, useState } from "react";
 import { gallery } from "./gallery.ts";
+import { MotionClips } from "./motion-clips.tsx";
 import { FORCED } from "./parts.ts";
+import {
+  DialogChecks,
+  ProofSection,
+  RecordHeader,
+  SideBySide,
+  StockLooks,
+} from "./sections.tsx";
 
 type Theme = "light" | "dark";
 
@@ -86,6 +94,18 @@ export function ProofPage() {
           </article>
         ))}
       </section>
+
+      <SideBySide />
+      <DialogChecks />
+      <RecordHeader />
+      <StockLooks />
+      <ProofSection
+        id="proof-motion"
+        title={t("web-ui.ProofPage.motionClips")}
+        note={t("web-ui.ProofPage.motionClipsNote")}
+      >
+        <MotionClips />
+      </ProofSection>
     </main>
   );
 }

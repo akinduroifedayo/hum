@@ -37,8 +37,12 @@ import { Toaster, ToastStill, toast } from "../../ui/toast.tsx";
 import { Tooltip, TooltipStill, TooltipTrigger } from "../../ui/tooltip.tsx";
 import type { GalleryGroup } from "../parts.ts";
 
-/** A still surface's frame inside a ~180px cell. */
-const stillFrame = { display: "grid", minWidth: 0 } as const;
+/** A still surface's frame: one column no wider than its gallery cell. */
+const stillFrame = {
+  display: "grid",
+  gridTemplateColumns: "minmax(0, 1fr)",
+  minWidth: 0,
+} as const;
 
 /* -------------------------------------------------------------------- modal */
 
@@ -58,7 +62,7 @@ function ReasonField({ id }: { id: string }) {
 }
 
 /** The live dialog: the primary stays busy for two seconds, then closes. */
-function HoldDialog() {
+export function HoldDialog() {
   const [isBusy, setBusy] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
@@ -102,7 +106,7 @@ function HoldDialog() {
 }
 
 /** A confirmation with no input: a bottom sheet below 768px. */
-function LeaveDialog() {
+export function LeaveDialog() {
   return (
     <ModalTrigger>
       <Button variant="secondary">
@@ -217,7 +221,7 @@ function ScheduleChanges() {
   );
 }
 
-function ScheduleDrawer({ placement }: { placement: "end" | "bottom" }) {
+export function ScheduleDrawer({ placement }: { placement: "end" | "bottom" }) {
   return (
     <DrawerTrigger>
       <Button variant={placement === "end" ? "primary" : "secondary"}>

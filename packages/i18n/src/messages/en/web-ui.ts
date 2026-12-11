@@ -228,4 +228,67 @@ export const webUi = {
     "Cancel work order and tell Dana Reyes",
   "web-ui.gallery.overlays.sort": "Sort",
   "web-ui.gallery.overlays.sortWorkOrders": "Sort work orders",
+  "web-ui.ProofPage.dialogChecks": "Dialog checks",
+  "web-ui.ProofPage.dialogChecksNote":
+    "The checks from #654, #656 and #679, run against the copied Modal and Drawer. Open each with the keyboard, then follow the steps.",
+  "web-ui.ProofPage.check654":
+    "#654, one frame: the form dialog, the confirmation and the side sheet share one header, body and footer, with the dismiss button first and the primary last.",
+  "web-ui.ProofPage.check656":
+    "#656, one title size: every title is in Section title type, Geist 15px, weight 600.",
+  "web-ui.ProofPage.check679":
+    "#679, focus return: Esc, × or the dismiss button closes the dialog and focus goes back to the button that opened it. While the form dialog is busy, Esc and × do nothing.",
+  "web-ui.ProofPage.motionClips": "Motion clips",
+  "web-ui.ProofPage.motionClipsNote":
+    "The two proposed Motion uses, each beside a CSS version. Proposed only: no shipped screen uses them.",
+  "web-ui.motion.dragDown": "Drag the sheet down to dismiss it.",
+  "web-ui.motion.dragTitle": "Drag to dismiss",
+  "web-ui.motion.reset": "Show the toasts again",
+  "web-ui.motion.sheetTitle": "Schedule changes",
+  "web-ui.motion.showAgain": "Show the sheet again",
+  "web-ui.motion.swipeTitle": "Swipe away and stack reflow",
+  "web-ui.motion.toastExport": "Audit trail export is ready",
+  "web-ui.motion.toastHold": "WO-1048 is on hold",
+  "web-ui.motion.toastReading": "Reading saved for Drive Motor M-304",
+  "web-ui.motion.withCss": "CSS",
+  "web-ui.motion.withMotion": "Motion",
+  "web-ui.rebuild.removeSite": "Remove site",
+  "web-ui.rebuild.site": "Site",
+  "web-ui.sections.activity": "Activity",
+  "web-ui.sections.addPerson": "Add person",
+  "web-ui.sections.allShifts": "All shifts",
+  "web-ui.sections.boardsPending": "Boards pending from the design lead.",
+  "web-ui.sections.details": "Details",
+  "web-ui.sections.export": "Export",
+  "web-ui.sections.exportAudit": "Export audit trail",
+  "web-ui.sections.exportFilters": "Work orders · Last 30 days",
+  "web-ui.sections.humLook": "{what}: Hum's look",
+  "web-ui.sections.openRebuilt": "Open the rebuilt dialog",
+  "web-ui.sections.openToday": "Open today's dialog",
+  "web-ui.sections.organisation": "Northfield Foods",
+  "web-ui.sections.pillOnEyebrow": "Status pill on the eyebrow line",
+  "web-ui.sections.pillOnFacts": "Status pill on the facts line",
+  "web-ui.sections.rebuilt": "Rebuilt on the parts",
+  "web-ui.sections.recordHeader": "Record header",
+  "web-ui.sections.recordHeaderNote":
+    "The #821 title block with a status pill on and off the eyebrow line, then the Details and Activity switch. Where the pill goes is still open with the product lead.",
+  "web-ui.sections.sideBySide": "Side by side",
+  "web-ui.sections.sideBySideNote":
+    "Today's screen on the left with stub data, the rebuild on the copied parts on the right. The originals are unchanged.",
+  "web-ui.sections.stockControlHeight": "Control height",
+  "web-ui.sections.stockDrawnCheckbox": "Drawn checkbox",
+  "web-ui.sections.stockFooterBand": "Dialog footer band",
+  "web-ui.sections.stockFooterBandBody":
+    "Every change on this site, oldest first.",
+  "web-ui.sections.stockLook": "{what}: stock look",
+  "web-ui.sections.stockLooks": "Stock looks",
+  "web-ui.sections.stockLooksNote":
+    "Before and after pairs for the stock library looks DESIGN.md lists as look changes. Each goes to Ife on its own.",
+  "web-ui.sections.today": "Today",
+  "web-ui.sections.view": "View",
+  "web-ui.sections.waitingForParts": "Waiting for parts",
+  "web-ui.sections.workOrderFacts":
+    "Reported by Dana Reyes · 08:12 · Updated 6 min ago",
+  "web-ui.sections.workOrderId": "WO-1048",
+  "web-ui.sections.workOrderTitle":
+    "Replace the drive belt on Case Packer CP-04",
 } as const satisfies Catalog;
