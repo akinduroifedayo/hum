@@ -549,8 +549,6 @@ export function AssetPage({
       ) : null}
       <div className="wo-record-body">
         <div className="wo-record-left">
-          {two ? null : specification}
-          {two ? null : switcher}
           {work}
           {childAssets}
           {meters}
@@ -564,6 +562,8 @@ export function AssetPage({
             </section>
           ) : null}
           <MovedOut place={{ kind: "asset", id: row.id }} assets={assets} />
+          {two ? null : specification}
+          {two ? null : switcher}
         </div>
         {two ? (
           <div className="wo-record-right">
@@ -742,23 +742,23 @@ export function AssetRail({
                 {setBy ? <span>{setBy}</span> : null}
               </span>
               {unscored ? (
-                <div className="at-impact is-amber asset-unscored">
-                  <Icon id="alert" size={16} />
-                  <div>
-                    <p className="at-impact-title">
+                <div className="asset-unscored">
+                  <p>
+                    <span className="asset-unscored-title">
                       {criticalityCopy.unscoredTitle}
-                    </p>
-                    <p>{criticalityCopy.unscoredBody(current.name)}</p>
-                    {assets.mayScore ? (
-                      <button
-                        type="button"
-                        className="hum-btn hum-btn--secondary"
-                        onClick={() => assets.openDialog("score")}
-                      >
-                        {criticalityCopy.scoreCriticality}
-                      </button>
-                    ) : null}
-                  </div>
+                    </span>
+                    {" · "}
+                    {criticalityCopy.unscoredBody(current.name)}
+                  </p>
+                  {assets.mayScore ? (
+                    <button
+                      type="button"
+                      className="hum-btn hum-btn--secondary"
+                      onClick={() => assets.openDialog("score")}
+                    >
+                      {criticalityCopy.scoreCriticality}
+                    </button>
+                  ) : null}
                 </div>
               ) : null}
             </Value>

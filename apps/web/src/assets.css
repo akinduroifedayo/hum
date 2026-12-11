@@ -539,11 +539,19 @@
   color: var(--text-secondary);
 }
 .asset-unscored {
-  margin-bottom: var(--space-lg);
+  display: grid;
+  justify-items: start;
+  gap: var(--space-sm);
+  margin-top: var(--space-unit);
+  color: var(--text-secondary);
+  font-size: var(--type-meta-size);
 }
-.asset-unscored .hum-btn {
-  justify-self: start;
-  margin-top: var(--space-sm);
+.asset-unscored p {
+  margin: 0;
+}
+.asset-unscored-title {
+  color: var(--signal-amber-text);
+  font-weight: 600;
 }
 .asset-banner p,
 .asset-note p {
@@ -827,7 +835,4 @@
   flex-wrap: wrap;
   flex-shrink: 1;
   margin: 0 0 var(--space-md);
-}
-.asset-rail-items .asset-unscored {
-  margin: var(--space-sm) 0 0;
 }
