@@ -420,7 +420,7 @@ export function TriagePage({
 
   const rail = current ? (
     <RequestRail
-      key={current.id}
+      key={`rail-${current.id}`}
       request={current}
       waiting={queue.waiting}
       orders={orders}

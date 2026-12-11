@@ -86,6 +86,12 @@ describe("work order and request title facts (#821)", () => {
       /<h1 className="wo-title">\{asset\?\.name \?\? place\}<\/h1>[\s\S]*?<p className="hum-type-meta at-help">\s*\{\[[\s\S]*?words\.waitingSince\(/,
     );
   });
+
+  it("keeps the request detail and compact rail keys distinct", () => {
+    const page = read("requests/TriagePage.tsx");
+    assert.match(page, /<RequestRail\s+key=\{\x60rail-\$\{current\.id\}\x60\}/);
+    assert.match(page, /<RequestSheet\s+key=\{current\.id\}/);
+  });
 });
 
 describe("Sites and Audit Trail counts are facts below their headings (#821)", () => {
