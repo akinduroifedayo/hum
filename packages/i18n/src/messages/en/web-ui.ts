@@ -8,4 +8,5 @@ export const webUi = {
   "web-ui.ProofPage.title": "Parts proof",
   "web-ui.spinner.loading": "Loading",
   "web-ui.label.optional": "(optional)",
+  "web-ui.combobox.noResults": "No results",
 } as const satisfies Catalog;
