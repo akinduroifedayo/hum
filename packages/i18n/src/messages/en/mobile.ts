@@ -2713,6 +2713,13 @@ export const mobile = {
   "mobile.work-orders.TodayScreen.TodayScreen.7":
     "Work assigned to you shows here.",
   "mobile.work-orders.TodayScreen.TodayScreen.label.2": "All work orders",
+  "mobile.work-orders.TodayScreen.TodayScreen.later": "Later today",
+  "mobile.work-orders.TodayScreen.TodayScreen.nothingNeedsYou":
+    "Nothing needs you right now",
+  "mobile.work-orders.TodayScreen.Readout.myTime": "my time",
+  "mobile.work-orders.TodayScreen.Readout.steps": "steps",
+  "mobile.work-orders.TodayScreen.Readout.priority": "priority",
+  "mobile.work-orders.TodayScreen.Readout.estimate": "estimate",
   "mobile.work-orders.TodayScreen.TodayCard.unmet":
     "Not ready · {readinessCheckLabels}",
   "mobile.work-orders.TodayScreen.TodayCard.carried": "Scheduled {dayLabel}",
