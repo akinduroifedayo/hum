@@ -402,6 +402,9 @@
 }
 .inbox-sheet-title {
   margin: 0;
+  overflow-wrap: anywhere;
+}
+h2.inbox-sheet-title {
   font-size: 20px;
   font-weight: 600;
 }

@@ -35,6 +35,28 @@ describe("web titles in Barlow at their sizes (#821)", () => {
   });
 });
 
+describe("the Conflict Inbox title follows the visible screen (#821)", () => {
+  it("uses a display heading on a pushed record and a section heading beside the inbox tray", () => {
+    const sheet = read("conflicts/SheetParts.tsx");
+    assert.match(
+      sheet,
+      /return pushed \? \(\s*<h1 id=\{id\} className="inbox-sheet-title hum-type-title-page">[\s\S]*?\) : \(\s*<h2 id=\{id\} className="inbox-sheet-title">/,
+    );
+    assert.match(
+      read("conflicts/RefusalSheet.tsx"),
+      /<SheetTitle pushed=\{headless\}>/,
+    );
+    assert.match(
+      read("conflicts/ReviewQueue.tsx"),
+      /<SheetTitle id=\{[^\n]+\} pushed=\{headless\}>/,
+    );
+    const page = read("conflicts/ConflictInboxPage.tsx");
+    assert.match(page, /<SheetTitle id=\{[^\n]+\} pushed=\{headless\}>/);
+    assert.match(page, /<LateSheet[\s\S]*?pushed=\{compact\}/);
+    assert.match(page, /<SheetTitle pushed=\{pushed\}>/);
+  });
+});
+
 describe("the asset page's title block: ID, title, facts (#821)", () => {
   const page = read("locations/AssetPage.tsx");
   const block = page.slice(

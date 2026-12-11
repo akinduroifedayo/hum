@@ -64,7 +64,12 @@ import { EmptyView, LoadFailed } from "../shell/States.tsx";
 import type { Layout } from "../shell-model.ts";
 import { RefusalSheet } from "./RefusalSheet.tsx";
 import { ReviewRows, ReviewSheet, ReviewTimeline } from "./ReviewQueue.tsx";
-import { NeedsReviewPill, NoCode, SheetHead } from "./SheetParts.tsx";
+import {
+  NeedsReviewPill,
+  NoCode,
+  SheetHead,
+  SheetTitle,
+} from "./SheetParts.tsx";
 import type { Conflicts } from "./useConflicts.ts";
 import { useDecisionUndo } from "./useDecisionUndo.ts";
 
@@ -727,6 +732,7 @@ export function ConflictInboxPage({
         key={item.id}
         item={item}
         timeZone={timeZone}
+        pushed={compact}
         show={show}
         onOk={() => void ok(item)}
         onOpenRecord={onOpenRecord}
@@ -1120,9 +1126,9 @@ function ClashSheet({
         </span>
       </div>
       <NeedsReviewPill />
-      <h2 id={`clash-${c.id}`} className="inbox-sheet-title">
+      <SheetTitle id={`clash-${c.id}`} pushed={headless}>
         {copy.changedInTwo(field)}
-      </h2>
+      </SheetTitle>
       <p className="inbox-who-line">
         {t("web.conflicts.ConflictInboxPage.ClashSheet.2", {
           value: c.client_name ?? copy.someone,
@@ -1335,12 +1341,14 @@ function SheetSkeleton() {
 function LateSheet({
   item,
   timeZone,
+  pushed,
   show,
   onOk,
   onOpenRecord,
 }: {
   item: Late;
   timeZone: string;
+  pushed: boolean;
   show: (v: unknown) => string;
   onOk: () => void;
   onOpenRecord: (table: string, id: string) => void;
@@ -1366,7 +1374,7 @@ function LateSheet({
         <Icon id="info" size={14} />
         {copy.settledFirstPill}
       </span>
-      <h2 className="inbox-sheet-title">{copy.settledFirstTitle(name)}</h2>
+      <SheetTitle pushed={pushed}>{copy.settledFirstTitle(name)}</SheetTitle>
       <p className="inbox-who-line">
         {copy.settledFirstBody(choice, name, value)}
       </p>

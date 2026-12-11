@@ -19,7 +19,7 @@ import {
 } from "../review-model.ts";
 import { Icon } from "../shell/Icon.tsx";
 import type { IconId } from "../shell-model.ts";
-import { LateChip, NoCode, SheetHead } from "./SheetParts.tsx";
+import { LateChip, NoCode, SheetHead, SheetTitle } from "./SheetParts.tsx";
 
 function clock(iso: string | null, timeZone: string): string {
   const time = new Date(iso ?? "");
@@ -409,7 +409,7 @@ export function ReviewSheet({
         </span>
       </div>
       <LateChip />
-      <h2 id={`late-${entry.id}`} className="inbox-sheet-title">
+      <SheetTitle id={`late-${entry.id}`} pushed={headless}>
         {entry.late_reason === "retired"
           ? WORK_ORDER_ENTRY_TABLES.includes(entry.table_name)
             ? copy.lateTitleAssetRetired
@@ -421,7 +421,7 @@ export function ReviewSheet({
               : entry.late_reason === "completed"
                 ? copy.lateTitleCompleted(name)
                 : copy.lateTitleAccess(name)}
-      </h2>
+      </SheetTitle>
       <p className="inbox-who-line">
         {picked
           ? copy.lateChoiceBody(
