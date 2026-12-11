@@ -26,10 +26,11 @@ import { Glyph, type GlyphId } from "./glyph.tsx";
  * a single-select ChipGroup).
  *
  * Hum's look (DESIGN.md › Filters are one control everywhere; the shipped
- * `triage-chip` and `inbox-chip`): 36px tall, a full pill, `--bg-sheet`
- * fill with a `--border-strong` line, 11px / 600 ink, an optional 14px
- * icon before the word and a mono `--text-muted` count after it. Selected is
- * an ink fill with sheet-coloured text, never Marigold or violet. Hover lays
+ * `triage-chip` and `inbox-chip`; the design lead's #881 target, board 01):
+ * 36px tall, a full pill, `--bg-sheet` fill with the control border,
+ * 11px / 600 ink, an optional 14px icon before the word and a mono
+ * `--text-muted` count after it. Selected is an ink fill with sheet-coloured
+ * text and a tick in the icon's place, never Marigold or violet. Hover lays
  * the hairline overlay over the fill, as Button does; press is Hum's
  * `scale(0.97)`; colour changes are instant. BoardUI's bold / subtle /
  * caption sizes and its ten colours are out: Hum has one filter chip, and
@@ -51,7 +52,7 @@ export interface ChipProps
 const styles = {
   base: [
     "group relative m-0 box-border inline-flex h-9 max-w-full min-w-0 shrink-0 items-center gap-1.5 px-3",
-    "rounded-full border border-solid border-strong bg-sheet",
+    "rounded-full border border-solid border-control bg-sheet",
     "font-sans text-meta font-semibold whitespace-nowrap text-text-primary",
     "cursor-pointer select-none outline-none",
     "not-data-selected:ui-hover:shadow-[inset_0_0_0_999px_var(--border-hairline)]",
@@ -76,11 +77,19 @@ export function Chip({
       {...props}
       className={cx(styles.base, className)}
     >
-      {icon ? <Glyph id={icon} size={14} /> : null}
-      <span className={styles.label}>{children}</span>
-      {count !== undefined ? (
-        <Counter className={styles.count}>{count}</Counter>
-      ) : null}
+      {({ isSelected }) => (
+        <>
+          {isSelected ? (
+            <Glyph id="check" size={14} />
+          ) : icon ? (
+            <Glyph id={icon} size={14} />
+          ) : null}
+          <span className={styles.label}>{children}</span>
+          {count !== undefined ? (
+            <Counter className={styles.count}>{count}</Counter>
+          ) : null}
+        </>
+      )}
     </AriaToggleButton>
   );
 }

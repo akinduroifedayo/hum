@@ -39,7 +39,7 @@ import {
  * useDismissOnOutsidePress, and pressing the trigger again closes it.
  *
  * Surface: Hum's floating surface, `--bg-elevated`, a hairline,
- * `--shadow-float` on `--radius-md` (DESIGN.md › Component sources), 320px
+ * `--shadow-float` on `--radius-lg` (DESIGN.md › Component sources), 320px
  * wide by default. It pops from the trigger with `motion-pop`.
  */
 
@@ -48,7 +48,7 @@ const styles = {
   surface: [
     // Over a modal (z-100), level with menus.
     "z-110 box-border w-80 max-w-[calc(100vw-32px)]",
-    "rounded-md border border-solid border-hairline bg-elevated shadow-float",
+    "rounded-lg border border-solid border-hairline bg-elevated shadow-float",
     "font-sans text-body text-text-primary outline-none motion-pop",
   ].join(" "),
   dialog: "box-border flex flex-col gap-3 p-4 outline-none",

@@ -15,7 +15,7 @@ import { cx } from "./cx.ts";
  * `Unlocked | Locked`), in Hum's look (DESIGN.md › Inputs & Segmented
  * Controls; `.hum-segmented` in primitives.css):
  *   track    recessed tray fill, 1px hairline, 2px padding, 2px gap,
- *            `--radius-md`, 34px tall
+ *            `--radius-md`, 30px tall overall (design lead's #881 target)
  *   segment  12px across, `--radius-sm`, Geist 13px / 600
  *     selected    raised thumb (sheet in light, elevated fill with its
  *                 hairline in dark), `--shadow-sheet`, `--text-primary`
@@ -35,7 +35,7 @@ import { cx } from "./cx.ts";
 // i18n-ignore: Tailwind classes, not words
 const styles = {
   track: [
-    "relative m-0 box-border inline-flex h-(--height-input) max-w-full min-w-0 items-stretch gap-0.5 p-0.5",
+    "relative m-0 box-border inline-flex h-7.5 max-w-full min-w-0 items-stretch gap-0.5 p-0.5",
     "rounded-md border border-solid border-hairline bg-segmented-control-background",
     "data-disabled:cursor-not-allowed",
   ].join(" "),
@@ -111,6 +111,3 @@ export function SegmentedControlItem({
     </AriaToggleButton>
   );
 }
-
-/** Style maps, exported so Tabs draws the same tray and thumb. */
-export const segmentedControlStyles = styles;

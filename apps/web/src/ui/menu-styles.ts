@@ -7,15 +7,15 @@
  * share the panel, motion and rows from here.
  *
  * Hum's skin (DESIGN.md › Component sources, Surfaces and copy):
- * `--bg-elevated`, the hairline and `--shadow-float` on `--radius-md`, rows
- * at `--radius-xs` so they sit concentric 4px inside. BoardUI's blur and
+ * `--bg-elevated`, the hairline and `--shadow-float` on `--radius-lg`, rows
+ * at `--radius-sm` so they sit concentric 4px inside. BoardUI's blur and
  * colour fades are out; the panel pops with `motion-pop` (scale 0.95 and
  * opacity from the trigger on `--duration-popover`).
  */
 export const MENU_POPOVER_SURFACE = [
   // Above a Modal or Drawer, so a menu opened inside one renders over it.
   "z-110 box-border max-w-[calc(100vw-32px)] overflow-y-auto",
-  "rounded-md border border-solid border-hairline bg-elevated p-1 shadow-float",
+  "rounded-lg border border-solid border-hairline bg-elevated p-1 shadow-float",
   "outline-none motion-pop",
 ].join(" ");
 
@@ -27,7 +27,7 @@ export const MENU_ITEMS_CONTAINER =
   "m-0 flex w-full list-none flex-col gap-0.5 p-0 outline-none";
 
 export const MENU_ITEM = [
-  "box-border flex min-h-8 w-full cursor-pointer items-center gap-2 rounded-xs px-2 py-1.5 text-start",
+  "box-border flex min-h-8 w-full cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 text-start",
   "font-sans text-body text-text-primary no-underline outline-none",
   "ui-disabled",
 ].join(" ");

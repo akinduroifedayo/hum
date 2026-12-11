@@ -14,39 +14,46 @@ import {
 } from "react-aria-components";
 import { cx } from "./cx.ts";
 import { Glyph, type GlyphId } from "./glyph.tsx";
-import { segmentedControlStyles } from "./segmented-control.tsx";
 
 /**
- * Tabs, in Hum's look: Hum's web tabs are segmented tabs (the close-out
- * settings tabs, view switchers; DESIGN.md › Inputs & Segmented Controls), so
- * the tab list is the SegmentedControl's tray and the selected tab sits on
- * its raised thumb.
- *   tab    12px across, `--radius-sm`, Geist 13px / 600, `--text-secondary`;
- *          selected `--text-primary` on the thumb
+ * Tabs, in Hum's look (design lead's #881 target, board 01): a row of words
+ * on a hairline, the open one in ink with a 2px ink underline.
+ *   tab    Geist 13px / 600, `--text-secondary`; open `--text-primary`;
+ *          20px apart, no fill
  *   icon   optional 16px leading Hum glyph, takes the label colour
  *   count  optional trailing count in mono, `--text-muted`
+ *   disabled  the 0.45 fade
  *
- * BoardUI's blue underline is out (selected is Ink, never a blue accent, and
- * Hum names no underline tab), as are its tinted count pill and colour fades.
- * The thumb is React Aria's SelectionIndicator, moving by `translate` on
- * `motion-thumb` timing; it takes the new tab's size at once.
+ * BoardUI's underline stays, in ink: never violet or a blue accent. Its
+ * tinted count pill and colour fades are out. The underline is React Aria's
+ * SelectionIndicator, moving by `translate` on `motion-thumb` timing; it
+ * takes the new tab's width at once.
  *
  * Built on React Aria Tabs: roving-tabindex arrow-key navigation, automatic
  * activation, and TabList/TabPanel association.
  */
 
+// i18n-ignore: Tailwind classes, not words
 const styles = {
-  tabs: "flex w-full flex-col gap-4 data-[orientation=vertical]:flex-row",
+  tabs: "flex w-full flex-col gap-4",
 
-  list: cx(
-    segmentedControlStyles.track,
-    "self-start data-[orientation=vertical]:h-auto data-[orientation=vertical]:flex-col",
-    "data-[orientation=vertical]:*:h-(--height-btn-secondary)",
-  ),
+  list: "relative flex max-w-full min-w-0 items-stretch gap-5 border-0 border-b border-solid border-hairline",
 
-  tab: cx(segmentedControlStyles.segment, "gap-1.5"),
+  tab: [
+    "relative m-0 box-border inline-flex h-9 min-w-0 shrink-0 items-center gap-1.5 px-0",
+    "font-sans text-body font-semibold whitespace-nowrap text-text-secondary",
+    "cursor-pointer select-none outline-none",
+    "ui-hover:text-text-primary data-selected:text-text-primary",
+    "rounded-xs ui-focus:ui-focus-ring ui-disabled",
+  ].join(" "),
 
-  count: "relative shrink-0 font-mono text-meta text-text-tertiary",
+  // Sits on the list's hairline, so the open tab's line replaces it.
+  underline:
+    "pointer-events-none absolute inset-x-0 -bottom-px h-0.5 bg-text-primary motion-thumb",
+
+  label: "min-w-0 truncate",
+
+  count: "shrink-0 font-mono text-meta text-text-tertiary",
 
   panel: "rounded-sm outline-none ui-focus:ui-focus-ring",
 } as const;
@@ -98,9 +105,9 @@ export function Tab({
 }: TabProps) {
   return (
     <AriaTab ref={ref} {...props} className={cx(styles.tab, className)}>
-      <SelectionIndicator className={segmentedControlStyles.thumb} />
-      {icon ? <Glyph id={icon} size={16} className="relative" /> : null}
-      <span className={segmentedControlStyles.label}>{children}</span>
+      <SelectionIndicator className={styles.underline} />
+      {icon ? <Glyph id={icon} size={16} /> : null}
+      <span className={styles.label}>{children}</span>
       {count !== undefined && count !== null ? (
         <span className={styles.count}>{count}</span>
       ) : null}

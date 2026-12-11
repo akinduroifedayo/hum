@@ -62,10 +62,10 @@ import { useDirection } from "./direction.tsx";
  *   ("confirmation" turns into a bottom sheet below 768px), `role`
  *   ("alertdialog" for an in-dialog confirmation, Exception 1).
  *
- * Surface and motion: `--radius-sheet`, `--bg-sheet`, a hairline and
- * `--shadow-modal` over the scrim; the dialog morphs in (`motion-morph`), the
- * scrim fades (`motion-scrim`), and a confirmation sheet slides up
- * (`motion-sheet motion-sheet-up`).
+ * Surface and motion: `20px` padding, `--radius-sheet`, `--bg-sheet`, a
+ * hairline and `--shadow-modal` over the scrim; the dialog morphs in
+ * (`motion-morph`), the scrim fades (`motion-scrim`), and a confirmation
+ * sheet slides up (`motion-sheet motion-sheet-up`).
  */
 
 /** Hum's dialog widths: 480 by default, the others when a section names them. */
@@ -132,13 +132,13 @@ const styles = {
     },
   },
   header:
-    "flex shrink-0 items-start gap-4 border-b border-hairline px-6 pt-5 pb-4",
+    "flex shrink-0 items-start gap-4 border-b border-hairline px-5 pt-5 pb-4",
   title: "m-0 font-sans text-title-section text-text-primary",
   description: "m-0 mt-1 font-sans text-body text-text-secondary",
   close: "-mt-1 -me-1 shrink-0",
-  body: "box-border grid min-h-0 flex-1 content-start gap-4 overflow-y-auto overscroll-contain px-6 py-5 text-body",
+  body: "box-border grid min-h-0 flex-1 content-start gap-4 overflow-y-auto overscroll-contain px-5 py-5 text-body",
   footer: [
-    "box-border flex shrink-0 items-center gap-2 border-t border-hairline bg-elevated px-6 py-3.5",
+    "box-border flex shrink-0 items-center gap-2 border-t border-hairline bg-elevated px-5 py-3.5",
     // Straight from the header to the footer: the header's hairline is enough.
     "[[data-modal-header]+&]:border-t-0",
   ].join(" "),
