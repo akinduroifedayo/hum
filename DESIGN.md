@@ -897,13 +897,15 @@ Concentric corner nesting (`innerRadius = max(4px, outerRadius - padding)`):
 
 ### Component sources: shadcn/ui and Animate UI
 
-[shadcn/ui](https://ui.shadcn.com/) and [Animate UI](https://animate-ui.com/) are where we look first when building a web component: its parts, keyboard and screen-reader behaviour, and states. They are not where Hum gets its look. Ife asked for both: "Let's actively start using these for components etc" (2026-12-10). This section is the design lead's proposal for how. It goes to the product lead before anything is built, and every new runtime dependency below still needs a yes first (repo `AGENTS.md`).
+[shadcn/ui](https://ui.shadcn.com/) and [Animate UI](https://animate-ui.com/) are where we look first when building a web component: its parts, keyboard and screen-reader behaviour, and states. They are not where Hum gets its look. Ife asked for both: "Let's actively start using these for components etc" (2026-12-10). This section is the design lead's plan for how; the product lead approved the direction (2026-12-10).
+
+**Dependencies (repo `AGENTS.md`).** Approved by Ife, 2026-12-11, for `apps/web`: Base UI (`@base-ui/react`) and `cmdk`, nothing else. Sonner and every other runtime dependency named below (TanStack, Recharts, Motion) still need their own yes before they're added.
 
 **Web only.** The phone apps (Expo, React Native, `@expo/ui`, Reanimated) keep their platform sheets, menus and pickers. Neither library runs there. Only ideas about parts and accessibility carry over.
 
 **How a component gets built.**
 1. Read the shadcn component (and its Animate UI version, if there is one) for its parts, keyboard map, ARIA and states.
-2. Where that component wraps a headless primitive Hum lacks, build on the primitive itself, not on shadcn's copied file: Base UI (`@base-ui/react`, shadcn's default base), `cmdk` for the command menu, `sonner` for toasts. Each one is added only after the dependency is approved.
+2. Where that component wraps a headless primitive Hum lacks, build on the primitive itself, not on shadcn's copied file: Base UI (`@base-ui/react`, shadcn's default base), `cmdk` for the command menu, `sonner` for toasts. Base UI and `cmdk` are approved; `sonner` is added only after its own yes.
 3. Style it in the feature's plain CSS file with Hum token variables. It must pass `css-vars` and `no-hex`. It follows *Shapes*, *Hum accents* (focus ring), *Field labels (web)* and *Dialogs (web)*, and uses icons from `brand/icons/`.
 4. Animate it with the Settle tokens only (motion limits below). Use the primitive's state attributes (`data-open`, `data-starting-style`, `data-ending-style`) with CSS transitions so it stays interruptible.
 
