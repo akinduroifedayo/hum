@@ -12,7 +12,6 @@ import {
   moveFrom,
   nextStatus,
   parseConflictRow,
-  parseReviewRow,
   type Role,
   type WorkOrderMoveKind,
   type WorkOrderStatus,
@@ -35,6 +34,8 @@ import {
   timeEntriesOf,
   workOrdersOf,
 } from "../../mobile/src/work-orders/store.ts";
+import { parseConflictsView } from "../../web/src/conflicts-view.ts";
+import { reviewQueueOf } from "../../web/src/review-model.ts";
 import {
   count,
   type Device,
@@ -1363,15 +1364,32 @@ test("#179 three phones offline on work orders, time, checklists, photos and rec
   assert.equal(inboxRes.status, 200);
   const inbox = (await inboxRes.json()) as {
     open: Array<{ row: unknown; record: unknown }>;
-    review: Array<{ row: unknown }>;
+    review: Array<{
+      row: unknown;
+      record: {
+        code: string | null;
+        name: string | null;
+        work_order_id: string | null;
+      } | null;
+    }>;
     sees_all: boolean;
   };
+  // Each work order's code and title as Hum holds them, for what the inbox names.
+  const orderNames = new Map(
+    (
+      await h.pool.query<{ id: string; code: string; title: string }>(
+        "SELECT id, code, title FROM work_order WHERE site_id = $1",
+        [site.id],
+      )
+    ).rows.map((r) => [r.id, r]),
+  );
   // Read the way the apps read them: a row they can't parse never shows.
   const openShown = inbox.open.map((c) => parseConflictRow(c.row));
   assert.ok(
     openShown.every((c) => c?.detail === true && c.status === "open"),
     "every clash shows with its values",
   );
+  assert.equal(openShown.length, clashes.rows.length, "each clash shows once");
   assert.deepEqual(
     new Map(openShown.map((c) => [c?.id, c?.field])),
     new Map(clashes.rows.map((r) => [r.id, r.field])),
@@ -1412,8 +1430,25 @@ test("#179 three phones offline on work orders, time, checklists, photos and rec
       `${c.id} shows Hum's competing ${c.field}`,
     );
     // What a choice compares against: the field as Hum holds it now.
-    const record = item.record as { value: unknown; field_version: number };
+    const record = item.record as {
+      code: string | null;
+      name: string | null;
+      value: unknown;
+      field_version: number;
+    };
     assert.ok(record.field_version > 0, `${c.id} field version`);
+    const named = orderNames.get(e.record_id);
+    assert.ok(named, `${c.id} is on a work order`);
+    assert.equal(
+      record.code,
+      named.code,
+      `${c.id} shows its work order's code`,
+    );
+    assert.equal(
+      record.name,
+      named.title,
+      `${c.id} shows its work order's name`,
+    );
     assert.equal(
       asText(record.value),
       asText(held_.get(`${e.record_id} ${c.field}`)?.value),
@@ -1443,6 +1478,11 @@ test("#179 three phones offline on work orders, time, checklists, photos and rec
       `${e.phone.name} sees the ${row.field} Hum holds now for ${row.id}`,
     );
     assert.equal(item.conflict.field, row.field);
+    assert.equal(
+      asText(item.conflict.base_value),
+      asText(pulled.get(e.record_id)?.[row.field as "title"]),
+      `${e.phone.name} sees what it last pulled as Was for ${row.id}`,
+    );
     assert.ok(same(item.conflict.client_value, e.fields[row.field]));
     assert.equal(
       asText(item.conflict.server_value),
@@ -1507,6 +1547,8 @@ test("#179 three phones offline on work orders, time, checklists, photos and rec
     const shownEntry = mine[0]?.entry;
     assert.ok(shownEntry);
     assert.equal(shownEntry.change_id, id);
+    assert.equal(shownEntry.table_name, e.table, `${row.id} kind`);
+    assert.equal(shownEntry.record_id, e.record_id, `${row.id} record`);
     assert.equal(shownEntry.op, "create", `${row.id} op`);
     assert.deepEqual(
       Object.keys(shownEntry.fields).sort(),
@@ -1524,6 +1566,11 @@ test("#179 three phones offline on work orders, time, checklists, photos and rec
   );
   const supervisorPhone = phones.find((p) => p.role === "Supervisor");
   assert.ok(supervisorPhone);
+  assert.equal(
+    phoneInbox(supervisorPhone).review.length,
+    reviewRows.rows.length,
+    "the Supervisor's phone shows each late entry once",
+  );
   assert.deepEqual(
     new Map(
       phoneInbox(supervisorPhone).review.map((i) => [i.id, i.entry.change_id]),
@@ -1536,6 +1583,7 @@ test("#179 three phones offline on work orders, time, checklists, photos and rec
     assert.ok(e, i.id);
     assert.equal(i.entry.op, "create", `${i.id} op on the Supervisor's phone`);
     assert.equal(i.entry.record_id, e.record_id, `${i.id} record`);
+    assert.equal(i.entry.table_name, e.table, `${i.id} kind`);
     assert.equal(
       i.entry.late_reason,
       e.work_order_id === cancelledOrder ? "cancelled" : "signed_off",
@@ -1551,19 +1599,36 @@ test("#179 three phones offline on work orders, time, checklists, photos and rec
       );
   }
   assert.equal(inbox.sees_all, true, "the Supervisor sees the review queue");
-  const reviewShown = inbox.review
-    .map((r) => parseReviewRow(r.row))
-    .filter((e) => e?.detail === true && e.status === "open");
+  // Read through the web's own decoder and queue, so a row it repeats or drops counts (#845).
+  const webQueue = reviewQueueOf(parseConflictsView(inbox));
+  const reviewShown = webQueue.items.map(({ entry }) => entry);
+  assert.equal(
+    webQueue.total,
+    reviewRows.rows.length,
+    "the queue counts each late entry once",
+  );
+  assert.equal(
+    reviewShown.length,
+    reviewRows.rows.length,
+    "each late entry is in the review queue once",
+  );
   assert.deepEqual(
-    new Map(reviewShown.map((e) => [e?.id, e?.detail ? e.change_id : null])),
+    new Map(reviewShown.map((e) => [e.id, e.change_id])),
     new Map(reviewRows.rows.map((r) => [r.id, r.change_id])),
     "every late entry is in the review queue, each for its own change",
   );
   // Each with what its author sent, for the person deciding it.
   for (const entry of reviewShown) {
-    assert.ok(entry?.detail);
     const e = ledger.get(entry.change_id);
     assert.ok(e, `${entry.id} names its change`);
+    assert.equal(entry.table_name, e.table, `${entry.id} kind`);
+    assert.equal(entry.record_id, e.record_id, `${entry.id} record`);
+    const on = webQueue.items.find((i) => i.entry.id === entry.id)?.record;
+    const order = orderNames.get(e.work_order_id);
+    assert.ok(on && order, `${entry.id} shows with its work order`);
+    assert.equal(on.work_order_id, e.work_order_id, `${entry.id} work order`);
+    assert.equal(on.code, order.code, `${entry.id} work order code`);
+    assert.equal(on.name, order.title, `${entry.id} work order name`);
     assert.equal(entry.op, "create", `${entry.id} op`);
     assert.equal(
       entry.late_reason,
@@ -1710,6 +1775,17 @@ test("#179 three phones offline on work orders, time, checklists, photos and rec
   // verified file, and every step of every work order's history.
   for (const p of phones) {
     const orders_ = shown(p);
+    for (const r of orders.rows) {
+      const w = orders_.find((o) => o.id === r.id);
+      assert.ok(w, `${p.name} shows work order ${r.id}`);
+      assert.equal(w.status, r.status, `${p.name} ${r.id} status`);
+      assert.equal(w.title, r.title, `${p.name} ${r.id} title`);
+      assert.equal(
+        w.estimated_hours,
+        r.estimated_hours === null ? null : Number(r.estimated_hours),
+        `${p.name} ${r.id} estimate`,
+      );
+    }
     for (const [, e] of filedEntries) {
       const where = `${p.name} shows ${e.kind} ${e.record_id}`;
       if (e.kind === "wo_create")
@@ -1742,11 +1818,22 @@ test("#179 three phones offline on work orders, time, checklists, photos and rec
         );
     }
     for (const order of orders.rows) {
-      const onPhone = new Set(
-        eventsOf(p.device.store, order.id, []).map((ev) => ev.id),
+      const onPhone = new Map(
+        eventsOf(p.device.store, order.id, []).map((ev) => [ev.id, ev]),
       );
-      for (const ev of events.rows.filter((x) => x.work_order_id === order.id))
-        assert.ok(onPhone.has(ev.id), `${p.name} shows event ${ev.id}`);
+      for (const ev of events.rows.filter(
+        (x) => x.work_order_id === order.id,
+      )) {
+        const mine = onPhone.get(ev.id);
+        assert.ok(mine, `${p.name} shows event ${ev.id}`);
+        assert.equal(mine.kind, ev.kind, `${p.name} event ${ev.id} kind`);
+        assert.equal(
+          mine.to_status,
+          ev.to_status,
+          `${p.name} event ${ev.id} to`,
+        );
+        assert.equal(mine.reason, ev.reason, `${p.name} event ${ev.id} reason`);
+      }
     }
   }
 

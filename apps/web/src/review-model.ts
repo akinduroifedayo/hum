@@ -8,12 +8,12 @@ import {
   WORK_ORDER_ENTRY_TABLES,
   wasNowOf,
 } from "@hum/session";
+import { conflictsCopy as copy } from "./conflicts-copy.ts";
 import type {
   ConflictsView,
   InboxChange,
   ReviewEntry,
-} from "./conflicts-api.ts";
-import { conflictsCopy as copy } from "./conflicts-copy.ts";
+} from "./conflicts-view.ts";
 
 export interface ReviewItem {
   entry: ReviewDetail;
