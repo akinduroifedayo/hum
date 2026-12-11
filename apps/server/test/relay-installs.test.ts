@@ -91,6 +91,32 @@ describe("rate limiter", () => {
     assert.throws(() => createRateLimiter({ perMinute: 0, burst: 5 }));
   });
 
+  it("refuses a rate too small to ever refill (#791)", () => {
+    // 1e-320 / 60_000 underflows to 0 tokens per ms.
+    assert.throws(
+      () => createRateLimiter({ perMinute: 1e-320, burst: 1 }),
+      RangeError,
+    );
+    assert.throws(
+      () => createRateLimiter({ perMinute: Infinity, burst: 1 }),
+      RangeError,
+    );
+  });
+
+  it("names a finite wait at the slowest rate it accepts", () => {
+    let clock = 0;
+    const limiter = createRateLimiter({
+      perMinute: 1 / 1440,
+      burst: 1,
+      now: () => clock,
+    });
+    assert.deepEqual(limiter.take("a"), { ok: true });
+    const refused = limiter.take("a");
+    assert.deepEqual(refused, { ok: false, retryAfterSeconds: 86_400 });
+    clock += 86_400_000;
+    assert.deepEqual(limiter.take("a"), { ok: true });
+  });
+
   it("never lengthens a wait when the clock steps back", () => {
     let clock = 10 * 60 * 60_000;
     const limiter = createRateLimiter({

@@ -87,10 +87,13 @@ export function createRateLimiter({
   burst: number;
   now?: () => number;
 }): RateLimiter {
-  // A bucket that can't hold one token would refuse forever.
-  if (!(burst >= 1) || !(perMinute > 0))
-    throw new RangeError("A rate limit needs burst >= 1 and perMinute > 0.");
+  // A bucket that can't hold one token, or a rate that rounds to no refill
+  // (#791), would refuse forever.
   const perMs = perMinute / 60_000;
+  if (!(burst >= 1) || !(perMs > 0) || !Number.isFinite(perMs))
+    throw new RangeError(
+      "A rate limit needs burst >= 1 and a finite perMinute that refills.",
+    );
   const refillMs = burst / perMs;
   const buckets = new Map<string, { tokens: number; at: number }>();
   let swept = now();
