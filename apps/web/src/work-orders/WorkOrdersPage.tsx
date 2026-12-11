@@ -71,7 +71,7 @@ import { draftConfirmation, draftOpen } from "../close-out-draft-model.ts";
 import { closeOutTimeRows } from "../close-out-model.ts";
 import { FieldMark, OpenClashes } from "../conflicts/FieldReview.tsx";
 import { ReviewBadge, ReviewBanner } from "../conflicts/ReviewBanner.tsx";
-import { CostSection } from "../cost/CostSection.tsx";
+import { CostSection, CostStrip } from "../cost/CostSection.tsx";
 import { createCostApi } from "../cost-api.ts";
 import { WorkOrderDocuments } from "../documents/WorkOrderDocuments.tsx";
 import type { DocumentsApi } from "../documents-api.ts";
@@ -96,10 +96,11 @@ import {
 } from "../readiness-model.ts";
 import {
   barPrimaryOf,
+  blockedReasonOf,
   crumbOf,
   focusAfterResume,
   headerOf,
-  type LeadBlock,
+  type LeadButton,
   leadBlockOf,
   leadStateOf,
   type OpenedFrom,
@@ -1218,6 +1219,7 @@ export function WorkOrdersPage({
           checklist: checklistState,
         })
       : { kind: "none" as const };
+  const loading = state === undefined || state.kind === "loading";
   const block = leadBlockOf(lead, {
     myTimer,
     closing: closing || panelOpen,
@@ -1231,7 +1233,7 @@ export function WorkOrdersPage({
       reopenable ||
       holdPanel?.canResume === true,
     online,
-    loading: state === undefined || state.kind === "loading",
+    loading,
   });
   const shownBlock = header.lead === "shown" ? block : null;
   const barPrimary =
@@ -1244,7 +1246,7 @@ export function WorkOrdersPage({
         });
   const startOption = options.find((option) => option.kind === "start");
   const leadAction = (
-    button: NonNullable<LeadBlock["button"]>,
+    button: LeadButton,
     describedBy?: string,
   ) => (
     <LeadAction
@@ -1272,13 +1274,10 @@ export function WorkOrdersPage({
   const pinnedButton =
     barPrimary && barPrimary !== "resume" ? barPrimary : null;
   const pinnedReason =
-    pinnedButton === "startBlocked"
-      ? leadBlockOf(lead, { myTimer, closing: false, width: "wide" })
-          ?.blockedReason
-      : null;
+    pinnedButton === "startBlocked" ? blockedReasonOf(lead) : null;
   const resumeTarget =
     focusAfterResume(
-      pinned && block ? { ...block, button: pinnedButton } : shownBlock,
+      pinned && block ? pinnedButton : (shownBlock?.button ?? null),
     ) === "leadButton"
       ? leadButtonRef
       : statusRef;
@@ -1574,14 +1573,10 @@ export function WorkOrdersPage({
                   layout={recordLayout}
                   lead={leadSlot}
                   strip={
-                    <section
+                    <CostStrip
+                      parts={cost}
                       className="cost-section wo-record-strip"
-                      aria-labelledby={cost.headingId}
-                      aria-busy={cost.busy}
-                    >
-                      {cost.heading}
-                      {cost.strip}
-                    </section>
+                    />
                   }
                   ledger={cost.ledger}
                   rail={rail}
@@ -1669,7 +1664,7 @@ export function WorkOrdersPage({
                       />
                     ) : null
                   }
-                  loading={state === undefined || state.kind === "loading"}
+                  loading={loading}
                   closing={closing}
                   closeOut={closeOut}
                   subTypes={subTypes}

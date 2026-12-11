@@ -1,5 +1,6 @@
 import {
   type ChecklistState,
+  checkList,
   isLocked,
   type Readiness,
   readinessCheckLabels,
@@ -14,7 +15,7 @@ import type { MoveOption, WorkOrderView } from "./work-orders-model.ts";
 // The open work order and the open asset as a full page (#819, DESIGN.md
 // "Record page anatomy" › "Web record page").
 
-export type RecordKind = "workOrder" | "asset";
+type RecordKind = "workOrder" | "asset";
 
 export type RecordWidth = "wide" | "mid" | "single" | "narrow" | "phone";
 
@@ -74,7 +75,7 @@ const NARROW = {
 } as const satisfies RecordLayout;
 
 /** DESIGN.md "Web record page" › Step-down. */
-export const RECORD_LAYOUTS: Record<RecordWidth, RecordLayout> = {
+const RECORD_LAYOUTS: Record<RecordWidth, RecordLayout> = {
   wide: { ...TWO_COLUMNS, padding: 32 },
   mid: TWO_COLUMNS,
   single: ONE_COLUMN,
@@ -91,7 +92,7 @@ export function recordLayoutOf(width: RecordWidth): RecordLayout {
   return RECORD_LAYOUTS[width];
 }
 
-export type OverflowAction = "followUp" | "printLabels" | "edit";
+type OverflowAction = "followUp" | "printLabels" | "edit";
 
 /**
  * Record actions moved into `⋯`, in menu order. At 1024-1279 the design
@@ -124,15 +125,6 @@ export function overflowActions(
   width: RecordWidth,
 ): readonly OverflowAction[] {
   return OVERFLOW[kind][width];
-}
-
-/**
- * `Flag equipment` is a secondary on the open asset at every width, so the
- * asset page holds no Marigold of its own; it stays the primary on a
- * selected location. `+ Add child asset` is always a secondary.
- */
-export function flagWeight(on: "asset" | "location"): Weight {
-  return on === "asset" ? "secondary" : "primary";
 }
 
 interface NextChecklistStep {
@@ -267,26 +259,24 @@ export function leadBlockOf(
     closing || recordLayoutOf(width).leadButton === "bar"
       ? null
       : leadButtonOf(lead, myTimer);
-  const others =
-    lead.kind === "notStarted" && lead.readiness.kind === "blocked"
-      ? lead.readiness.unmet.filter((check) => check !== "permit_or_lockout")
-      : [];
   return {
     sentence,
     button,
-    blockedReason:
-      button === "startBlocked"
-        ? words.startHeld(
-            others.length
-              ? others.map((check) => readinessCheckLabels[check]).join(", ")
-              : null,
-          )
-        : null,
+    blockedReason: button === "startBlocked" ? blockedReasonOf(lead) : null,
     lifted: lead.kind === "inProgress" && myTimer?.running === true,
   };
 }
 
-export type BarPrimary = "resume" | LeadButton;
+export function blockedReasonOf(lead: LeadState): string | null {
+  if (lead.kind !== "notStarted" || lead.readiness.kind !== "blocked")
+    return null;
+  const others = lead.readiness.unmet.filter(
+    (check) => check !== "permit_or_lockout",
+  );
+  return words.startHeld(others.length ? checkList(others) : null);
+}
+
+type BarPrimary = "resume" | LeadButton;
 
 /**
  * Below 600px the pinned bar's primary, as the phone's `recordBarOf`:
@@ -324,14 +314,14 @@ export function templateWeight(
  * `Change status ▾` (DESIGN.md "Web record page" › Keyboard).
  */
 export function focusAfterResume(
-  block: LeadBlock | null,
+  button: LeadButton | null,
 ): "leadButton" | "changeStatus" {
-  return block?.button === "start" || block?.button === "startTimer"
+  return button === "start" || button === "startTimer"
     ? "leadButton"
     : "changeStatus";
 }
 
-export interface RecordHeader {
+interface RecordHeader {
   lead: "shown" | "none" | "skeleton";
   /** The lead button; offline disables it with the standard offline note. */
   buttonDisabled: boolean;
@@ -366,8 +356,8 @@ export function headerOf({
 }
 
 /** The amount's size in a strip cell, in px (cost.css `.cost-tile-amount`). */
-export const STRIP_AMOUNT_PX = 15;
-export const STRIP_CELL_PADDING = spacing.md;
+const STRIP_AMOUNT_PX = 15;
+const STRIP_CELL_PADDING = spacing.md;
 const HAIRLINE = 1;
 // Mono tabular figures run close to 0.6 em. Kept on the wide side so an
 // amount near the edge steps down rather than clipping.

@@ -37,7 +37,7 @@ export function CostReadout({
   const [width, setWidth] = useState<number | null>(null);
   useEffect(() => {
     const strip = ref.current;
-    if (!strip || typeof ResizeObserver === "undefined") return;
+    if (!strip) return;
     const watch = new ResizeObserver(([entry]) => {
       if (entry) setWidth(entry.contentRect.width);
     });

@@ -23,7 +23,7 @@ import { anyPicture, photoSrc } from "../assets-model.ts";
 import { RecordActivity, useRecordActivity } from "../audit/RecordActivity.tsx";
 import { FieldMark, OpenClashes } from "../conflicts/FieldReview.tsx";
 import { ReviewBadge, ReviewBanner } from "../conflicts/ReviewBanner.tsx";
-import type { CostParts } from "../cost/CostSection.tsx";
+import { type CostParts, CostStrip } from "../cost/CostSection.tsx";
 import { critChip, setsLevelText, sourcesText } from "../criticality-model.ts";
 import {
   LabelChoice,
@@ -538,14 +538,10 @@ export function AssetPage({
         <ArrivalNote asset={row} assets={assets} />
       ) : null}
       {parts ? (
-        <section
+        <CostStrip
+          parts={parts}
           className="cost-section wo-record-strip asset-record-strip"
-          aria-labelledby={parts.headingId}
-          aria-busy={parts.busy}
-        >
-          {parts.heading}
-          {parts.strip}
-        </section>
+        />
       ) : null}
       <div className="wo-record-body">
         <div className="wo-record-left">
@@ -719,7 +715,7 @@ export function AssetRail({
                   : undefined
               }
             >
-              <AssetStatePill state={detail?.state ?? asset.state} />
+              <AssetStatePill state={current.state} />
             </Value>
             <Value
               label={criticalityCopy.criticality}

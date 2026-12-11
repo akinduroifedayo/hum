@@ -11,7 +11,6 @@ import {
 import {
   barPrimaryOf,
   crumbOf,
-  flagWeight,
   focusAfterResume,
   headerOf,
   type LeadInput,
@@ -191,11 +190,6 @@ describe("record actions that move into ⋯ (#819)", () => {
       for (const kind of ["workOrder", "asset"] as const)
         for (const action of overflowActions(kind, tier))
           assert.ok(["followUp", "printLabels", "edit"].includes(action));
-  });
-
-  it("Flag equipment is a secondary on the open asset, the primary on a selected location", () => {
-    assert.equal(flagWeight("asset"), "secondary");
-    assert.equal(flagWeight("location"), "primary");
   });
 });
 
@@ -381,18 +375,22 @@ describe("one Marigold (#819)", () => {
 
   it("after Resume work, focus goes to the block's button, else Change status", () => {
     assert.equal(
-      focusAfterResume(block(lead("in_progress", { myTimer: stopped }))),
+      focusAfterResume(
+        block(lead("in_progress", { myTimer: stopped }))?.button ?? null,
+      ),
       "leadButton",
     );
     assert.equal(
       focusAfterResume(
-        block(lead("in_progress", { myTimer: running }), { myTimer: running }),
+        block(lead("in_progress", { myTimer: running }), { myTimer: running })
+          ?.button ?? null,
       ),
       "changeStatus",
     );
     assert.equal(
       focusAfterResume(
-        block(lead("scheduled", { readiness: [check("permit_or_lockout")] })),
+        block(lead("scheduled", { readiness: [check("permit_or_lockout")] }))
+          ?.button ?? null,
       ),
       "changeStatus",
     );

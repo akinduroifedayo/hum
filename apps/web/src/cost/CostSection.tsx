@@ -57,6 +57,25 @@ export function CostStack({
   );
 }
 
+export function CostStrip({
+  parts,
+  className,
+}: {
+  parts: CostParts;
+  className: string;
+}) {
+  return (
+    <section
+      className={className}
+      aria-labelledby={parts.headingId}
+      aria-busy={parts.busy}
+    >
+      {parts.heading}
+      {parts.strip}
+    </section>
+  );
+}
+
 /**
  * A work order's Cost section (#416): readout, ledger and other cost entry. Labour
  * money shows only where the server sends it (rule 7). A new `refreshKey`

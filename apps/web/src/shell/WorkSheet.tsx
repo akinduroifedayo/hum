@@ -43,7 +43,6 @@ import {
 import type { Meters } from "../meters/useMeters.ts";
 import { nameplateCopy as plateWords } from "../nameplate-copy.ts";
 import {
-  flagWeight,
   overflowActions,
   recordLayoutOf,
   type Weight,
@@ -282,7 +281,7 @@ export function WorkSheet({
           location_id: asset.location_id,
           near_asset_id: asset.id,
         },
-        flagWeight("asset"),
+        "secondary",
       )}
       {asset.state === "retired" && assets.mayRetire ? (
         <button
@@ -469,7 +468,7 @@ export function WorkSheet({
             {printButton}
             {flagButton(
               { location_id: selected, near_asset_id: null },
-              flagWeight("location"),
+              "primary",
             )}
             {editable ? (
               <button
