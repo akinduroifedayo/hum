@@ -1151,19 +1151,10 @@ export function PlannerWeekScreen({
                     {!card.ready ? (
                       <NotReadyLine labels={card.unmetLabels} />
                     ) : null}
-                    <View style={styles.modalActions}>
-                      <TextButton
-                        label={t(
-                          "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.label.12",
-                        )}
-                        onPress={() => {
-                          setBacklogOpen(false);
-                          onOpenOrder(card.order.id);
-                        }}
-                      />
-                      {canSchedule ? (
-                        // One primary per view (DESIGN.md): every card has
-                        // this, so it is the standard secondary (#801).
+                    {canSchedule ? (
+                      <View style={styles.modalActions}>
+                        {/* One primary per view (DESIGN.md): every card has
+                            this, so it is the standard secondary (#801). */}
                         <PrimaryButton
                           tone="secondary"
                           label={
@@ -1177,8 +1168,37 @@ export function PlannerWeekScreen({
                           }
                           onPress={() => openPlace(card.order.id)}
                         />
-                      ) : null}
-                    </View>
+                      </View>
+                    ) : null}
+                    {/* The quieter way in: a plain row, not a second button (#823). */}
+                    <Press
+                      label={t(
+                        "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.label.12",
+                      )}
+                      onPress={() => {
+                        setBacklogOpen(false);
+                        onOpenOrder(card.order.id);
+                      }}
+                      style={[
+                        styles.openRow,
+                        { borderTopColor: colors.hairline },
+                      ]}
+                    >
+                      <HumText
+                        type="body"
+                        color={colors.textPrimary}
+                        style={styles.fill}
+                      >
+                        {t(
+                          "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.label.12",
+                        )}
+                      </HumText>
+                      <Icon
+                        name="chevron-right"
+                        size={16}
+                        color={colors.textMuted}
+                      />
+                    </Press>
                   </View>
                 ))
               )}
@@ -1449,6 +1469,13 @@ const styles = StyleSheet.create({
   modalActions: {
     gap: spacing.sm,
     marginTop: spacing.unit,
+  },
+  openRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+    minHeight: 44,
+    borderTopWidth: 1,
   },
   choiceWrap: {
     flexDirection: "row",
