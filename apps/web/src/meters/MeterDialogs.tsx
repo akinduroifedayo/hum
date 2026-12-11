@@ -34,6 +34,7 @@ import {
   type MeterSummary,
   numberInput,
   type Point,
+  previewPoint,
   previousPoint,
   type Reading,
   rolloverPreview,
@@ -267,7 +268,8 @@ function RecordInput({
 
   const value = numberInput(draft);
   const previewValue = numberInput(previewDraft);
-  const last = meter.last_confirmed;
+  // The point in effect at the reading's time, not a later reset (#844).
+  const last = previewPoint(meter, at);
   const flag =
     previewValue === null ? null : flagPreview(meter, previewValue, at);
   return (
@@ -796,7 +798,7 @@ export function ReadingDecisionDialog({
               {reading.flag ? (
                 <p className="meter-signal">
                   <Icon id="warning" size={14} />
-                  <span>{storedFlagText(reading.flag, meter)}</span>
+                  <span>{storedFlagText(reading, meter)}</span>
                 </p>
               ) : null}
               <p>

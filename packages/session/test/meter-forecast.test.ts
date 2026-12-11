@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   type ForecastPoint,
+  meterCheck,
   meterFlag,
   meterForecast,
 } from "../src/meter-forecast.ts";
@@ -145,6 +146,17 @@ describe("meterFlag (#840)", () => {
     assert.equal(meterFlag(counter, daily, 200 + 300, tomorrow), null);
   });
 
+  it("gives the rate a flag was checked at, and none for lower (#842)", () => {
+    assert.deepEqual(meterCheck(counter, daily, 200 + 301, tomorrow), {
+      flag: "high_use",
+      rate: 301,
+    });
+    assert.deepEqual(meterCheck(counter, daily, 100, tomorrow), {
+      flag: "lower",
+      rate: null,
+    });
+  });
+
   it("keeps the lower and 24-hours checks with or without a forecast", () => {
     assert.equal(meterFlag(counter, minuteApart, 8000, tomorrow), "lower");
     assert.equal(
@@ -155,5 +167,25 @@ describe("meterFlag (#840)", () => {
 
   it("gives nothing for a reading at or before the last confirmed time", () => {
     assert.equal(meterFlag(counter, daily, 9999, at), null);
+  });
+
+  // #844: a rollover or replacement effective after the reading isn't its
+  // comparison point yet.
+  describe("before a future-effective reset (#844)", () => {
+    const before = [
+      point("2026-12-07T15:18:00.000Z", 0),
+      point("2026-12-08T15:18:00.000Z", 100),
+      reset("2026-12-10T15:18:00.000Z", 0, -150),
+    ];
+    const between = "2026-12-09T15:18:00.000Z";
+
+    it("checks lower against the last reading before it", () => {
+      assert.equal(meterFlag(counter, before, 50, between), "lower");
+    });
+
+    it("runs the 3× check against the points before it", () => {
+      assert.equal(meterFlag(counter, before, 100 + 301, between), "high_use");
+      assert.equal(meterFlag(counter, before, 100 + 300, between), null);
+    });
   });
 });

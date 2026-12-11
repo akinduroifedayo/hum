@@ -1,4 +1,5 @@
 import {
+  comparisonPoint,
   type LateReason,
   type MeterFlag,
   type MeterForecast,
@@ -51,6 +52,10 @@ export interface Reading {
   recorded_at: string;
   actor_name: string;
   flag: Flag | null;
+  /** What the flag was checked against (#842); null or absent on a flag
+   * raised before it was stored. */
+  flag_multiple?: number | null;
+  flag_rate?: number | null;
   status: "confirmed" | "flagged" | "held" | "void";
   late_reason: LateReason | null;
   /** The server's insertion order, for readings at the same device time. */
@@ -191,6 +196,14 @@ export function flagPreview(
   return meterFlag(meter, meter.recent_confirmed, value, at);
 }
 
+/** The confirmed point the preview checks and explains against (#844). */
+export function previewPoint(
+  meter: Pick<MeterSummary, "recent_confirmed">,
+  at: string,
+) {
+  return comparisonPoint(meter.recent_confirmed, at) ?? null;
+}
+
 export function forecastValue(average: number | null) {
   return average === null
     ? { kind: "none" as const }
@@ -256,6 +269,15 @@ export function usageBars(
   for (const reading of history.readings) {
     const at = Date.parse(reading.recorded_at);
     if (reading.status !== "flagged" || at < start || at > now) continue;
+    // #842: the rate the flag was checked at, whatever was confirmed since.
+    // A lower flag has no rate, so it never draws.
+    if (reading.flag === "lower" || reading.flag_rate != null) {
+      if (reading.flag_rate != null && reading.flag_rate > 0)
+        bars.push(
+          bar(reading.recorded_at, reading.flag_rate, reading.id, true),
+        );
+      continue;
+    }
     // #826: below the last confirmed point there's no usable rate until
     // someone confirms it or records a rollover, so it draws no bar. At the
     // same time it counts only if the server confirmed it first.

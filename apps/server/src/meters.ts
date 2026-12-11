@@ -1,11 +1,15 @@
 import { randomUUID } from "node:crypto";
 import { type ActorTx, createRecord, updateRecord, withActor } from "@hum/db";
-import { type Action, type LateReason, meterFlag } from "@hum/session";
+import {
+  type Action,
+  type LateReason,
+  type MeterCheck,
+  meterCheck,
+} from "@hum/session";
 import type { Pool } from "pg";
 import { actAs, heldList, mayDo, rolesAt, rolesOnWorkOrder } from "./access.ts";
 import { emitEvent } from "./events.ts";
 import {
-  type Flag,
   type Meter,
   readMeterHistory,
   recentConfirmed,
@@ -213,12 +217,13 @@ export async function recordMeterReading(
       return { error: "id_taken" } as const;
     return { id: input.id, created: false } as const;
   }
-  const flag = heldForReview
+  const check = heldForReview
     ? null
-    : meterFlag(meter, history.confirmed, input.value, input.recorded_at);
+    : meterCheck(meter, history.confirmed, input.value, input.recorded_at);
+  const flag = check?.flag ?? null;
   const result = await tx.client.query(
-    `INSERT INTO meter_reading(id,site_id,meter_id,work_order_id,value,source,recorded_at,flag,held)
-     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT(id) DO NOTHING`,
+    `INSERT INTO meter_reading(id,site_id,meter_id,work_order_id,value,source,recorded_at,flag,held,flag_multiple,flag_rate)
+     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) ON CONFLICT(id) DO NOTHING`,
     [
       input.id,
       site,
@@ -229,6 +234,7 @@ export async function recordMeterReading(
       input.recorded_at,
       flag,
       heldForReview,
+      ...flagBasis(meter, check),
     ],
   );
   if (!result.rowCount) return { error: "id_taken" } as const;
@@ -246,15 +252,22 @@ export async function recordMeterReading(
   return { id: input.id, created: true } as const;
 }
 
+function flagBasis(meter: Meter, check: MeterCheck | null) {
+  return check ? [meter.flag_multiple, check.rate] : [null, null];
+}
+
 async function appendDecision(
   tx: ActorTx,
   meter: Meter,
-  d: Decision | { kind: "release"; reading_id: string; flag: Flag | null },
+  d:
+    | Decision
+    | { kind: "release"; reading_id: string; check: MeterCheck | null },
 ) {
   const reset = "old_final" in d;
+  const check = d.kind === "release" ? d.check : null;
   await tx.client.query(
-    `INSERT INTO meter_decision(site_id,meter_id,kind,reading_id,reason,effective_at,old_final,new_start,flag)
-     VALUES($1,$2,$3,$4,$5,coalesce($6::timestamptz,clock_timestamp()),$7,$8,$9)`,
+    `INSERT INTO meter_decision(site_id,meter_id,kind,reading_id,reason,effective_at,old_final,new_start,flag,flag_multiple,flag_rate)
+     VALUES($1,$2,$3,$4,$5,coalesce($6::timestamptz,clock_timestamp()),$7,$8,$9,$10,$11)`,
     [
       meter.site_id,
       meter.id,
@@ -264,7 +277,8 @@ async function appendDecision(
       reset ? d.effective_at : null,
       reset ? d.old_final : null,
       reset ? d.new_start : null,
-      d.kind === "release" ? d.flag : null,
+      check?.flag ?? null,
+      ...flagBasis(meter, check),
     ],
   );
   if (d.reading_id)
@@ -274,7 +288,7 @@ async function appendDecision(
       kind:
         d.kind === "void"
           ? "meter_reading_voided"
-          : d.kind === "release" && d.flag
+          : check
             ? "meter_reading_flagged"
             : "meter_reading_confirmed",
     });
@@ -307,7 +321,7 @@ export async function settleLateReading(
     await appendDecision(tx, meter, {
       kind: "release",
       reading_id: r.id,
-      flag: meterFlag(meter, h.confirmed, r.value, r.recorded_at),
+      check: meterCheck(meter, h.confirmed, r.value, r.recorded_at),
     });
   }
   return true;

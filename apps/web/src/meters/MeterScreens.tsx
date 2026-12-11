@@ -672,7 +672,7 @@ function HistoryRow({
         {reading.status === "flagged" && reading.flag ? (
           <span className="meter-signal">
             <Icon id="warning" size={13} />
-            <span>{storedFlagText(reading.flag, history.meter)}</span>
+            <span>{storedFlagText(reading, history.meter)}</span>
           </span>
         ) : null}
         {reading.status === "confirmed" && reading.flag && decision ? (

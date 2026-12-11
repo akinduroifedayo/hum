@@ -1516,6 +1516,8 @@ export const AUDIT_COLUMNS = perLanguage(
           "sync_txid",
           "created_at",
           "created_by",
+          "flag_multiple",
+          "flag_rate",
           "held",
         ),
         meter_id: reference(t("server.meter.name")),
@@ -1542,6 +1544,8 @@ export const AUDIT_COLUMNS = perLanguage(
           "sync_txid",
           "created_at",
           "created_by",
+          "flag_multiple",
+          "flag_rate",
         ),
         flag: oneOf(t("server.meter.flag"), {
           lower: t("server.meter.lower"),

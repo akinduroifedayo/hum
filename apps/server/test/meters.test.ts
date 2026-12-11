@@ -311,15 +311,62 @@ it("gives no forecast and skips the multiple while confirmed readings span less 
   assert.equal((await row()).no_forecast, null);
 });
 
-it("sends no replayed basis for a stored flag: its copy names the check without numbers (#840, #842)", async () => {
+it("keeps the multiple and rate a flag was checked against through later edits (#842)", async () => {
   const m = await add("counter");
   await take(m, 0, 0);
   await take(m, 100, 1);
   const spike = await take(m, 501, 2);
+  await api("Admin", "PATCH", path(m), { flag_multiple: 5 });
+  const between = await take(m, 400, 1.5);
+  await decide(m, { kind: "confirm", reading_id: between });
   const h = await api("Viewer", "GET", path(m));
   const flagged = h.readings.find((r: { id: string }) => r.id === spike);
-  assert.equal(flagged.flag, "high_use");
-  assert.equal("flag_basis" in flagged, false);
+  assert.deepEqual(
+    [flagged.flag, flagged.flag_multiple, flagged.flag_rate],
+    ["high_use", 3, 401],
+  );
+  const confirmed = h.readings.find((r: { id: string }) => r.id === between);
+  assert.deepEqual(
+    [confirmed.flag, confirmed.flag_multiple, confirmed.flag_rate],
+    ["high_use", 5, 600],
+  );
+});
+
+it("reads a flag stored before its basis column with the multiple the meter had then (#842)", async () => {
+  const m = await add("counter");
+  await take(m, 0, 0);
+  await take(m, 100, 1);
+  const spike = await take(m, 501, 2);
+  // Make the spike look like a flag written before migration 0071.
+  const db = await h.pool.connect();
+  try {
+    await db.query("BEGIN");
+    await db.query(
+      "ALTER TABLE meter_reading DISABLE TRIGGER hum_add_only_no_change",
+    );
+    await db.query(
+      "UPDATE meter_reading SET flag_multiple=NULL, flag_rate=NULL WHERE id=$1",
+      [spike],
+    );
+    await db.query(
+      "ALTER TABLE meter_reading ENABLE TRIGGER hum_add_only_no_change",
+    );
+    await db.query("COMMIT");
+  } finally {
+    db.release();
+  }
+  await api("Admin", "PATCH", path(m), { flag_multiple: 6 });
+  const later = await take(m, 2000, 3);
+  const h2 = await api("Viewer", "GET", path(m));
+  const legacy = h2.readings.find((r: { id: string }) => r.id === spike);
+  assert.deepEqual(
+    [legacy.flag, legacy.flag_multiple, legacy.flag_rate],
+    ["high_use", 3, null],
+  );
+  assert.equal(
+    h2.readings.find((r: { id: string }) => r.id === later).flag_multiple,
+    6,
+  );
 });
 
 it("never lets a rollover make the one-day span, and carries it across readings a day apart (#840)", async () => {
@@ -347,14 +394,25 @@ it("never lets a rollover make the one-day span, and carries it across readings 
   assert.ok(Math.abs(h.average_per_day - 110 / 3) < 1e-9);
 });
 
-it("sends the confirmed points from the last 60 days, and always the last one (#840)", () => {
+it("sends the confirmed points from the last 60 days and the one in effect when they start (#840, #844)", () => {
   const at = new Date("2026-12-10T12:00:00Z");
   const point = (day: string) => ({ at: new Date(`2026-${day}T12:00:00Z`) });
   const old = [point("09-01"), point("09-20")];
   assert.deepEqual(recentConfirmed(old, at), [old[1]]);
-  // 60 days: a record dialog keeping its opening time still has its window.
-  const kept = [point("10-01"), point("10-20"), point("11-10"), point("12-09")];
+  // 60 days: a record dialog keeping its opening time still has its window,
+  // and 10-01 is what a reading on 10-15 is compared with.
+  const kept = [
+    point("09-01"),
+    point("10-01"),
+    point("10-20"),
+    point("11-10"),
+    point("12-09"),
+  ];
   assert.deepEqual(recentConfirmed(kept, at), kept.slice(1));
+  // A 61-day-old reading followed by a reset effective tomorrow: the summary
+  // still has the 125 a reading today is compared with.
+  const ahead = [point("10-09"), point("12-11")];
+  assert.deepEqual(recentConfirmed(ahead, at), ahead);
   assert.deepEqual(recentConfirmed([], at), []);
 });
 
