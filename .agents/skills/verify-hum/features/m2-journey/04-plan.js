@@ -57,16 +57,18 @@ await click(role("button", "Save as Planned"));
 await waitFor("Confirm schedule");
 await click(role("button", "Confirm schedule"));
 await waitFor("Scheduled WO-");
-// The toast reads `Scheduled WO-0005 for Thu 10 Dec · Day.`: today at D02 (America/Chicago, scripts/dev-fixture.mjs), Day shift.
+// The toast reads `Scheduled WO-0005 for Thu 10 Dec · Day shift.`: today at D02 (America/Chicago) on
+// Crew A's "Day shift" (scripts/dev-fixture.mjs). Month names are the app's MONTH_SHORT ("Sep", not en-GB "Sept").
 const scheduled = await evaluate(() => {
+  const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   const parts = Object.fromEntries(
-    new Intl.DateTimeFormat("en-GB", { timeZone: "America/Chicago", weekday: "short", day: "numeric", month: "short" })
+    new Intl.DateTimeFormat("en-GB", { timeZone: "America/Chicago", weekday: "short", day: "numeric", month: "numeric" })
       .formatToParts(new Date())
       .map((p) => [p.type, p.value]),
   );
-  const today = `${parts.weekday} ${parts.day} ${parts.month}`;
+  const today = `${parts.weekday} ${parts.day} ${months[Number(parts.month) - 1]}`;
   const toast = document.body.innerText.match(/Scheduled WO-\d+ for [^\n]*/)?.[0] ?? "";
-  return { toast, today, ok: toast.endsWith(` for ${today} · Day.`) };
+  return { toast, today, ok: toast.endsWith(` for ${today} · Day shift.`) };
 });
 await openOrder(TITLE);
 await click(role("button", "Use a template"));
