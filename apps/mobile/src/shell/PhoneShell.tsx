@@ -2200,8 +2200,12 @@ const styles = StyleSheet.create({
     paddingTop: spacing.lg,
   },
   tabItems: { flexDirection: "row" },
+  // Each cell is its label's width plus an equal share of the spare room, so
+  // `Requests` stays whole where equal cells would cut it (#857).
   iosTab: {
-    flex: 1,
+    flexGrow: 1,
+    flexShrink: 1,
+    minWidth: touchTarget.ios.size,
     alignItems: "center",
     justifyContent: "center",
     gap: 2,
