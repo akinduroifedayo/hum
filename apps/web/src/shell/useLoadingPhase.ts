@@ -6,7 +6,6 @@ import {
 } from "../loading-phase-model.ts";
 import { SKELETON_DELAY_MS } from "../notifications-model.ts";
 
-/** The first-load phase, counted from when the loading view mounts. */
 export function useLoadingPhase(): LoadingPhase {
   const [phase, setPhase] = useState<LoadingPhase>("frame");
   useEffect(() => {

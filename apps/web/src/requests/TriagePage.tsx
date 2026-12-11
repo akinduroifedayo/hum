@@ -672,11 +672,6 @@ export function TriagePage({
   );
 }
 
-/**
- * The sheet's first load (Request Triage (#147) › States › Loading):
- * `Loading requests` is spoken once from the first frame, the bars wait
- * 300ms, and the long-wait loader covers the still bars from 2s.
- */
 function TriageLoading() {
   const phase = useLoadingPhase();
   return (

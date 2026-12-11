@@ -34,7 +34,7 @@
   background: var(--bg-skeleton);
 }
 
-/* A sheet's first-load box: the long-wait plate's host, as tall as it (#813). */
+/* A sheet's first-load box: the long-wait plate's host, as tall as it. */
 .state-loading {
   position: relative;
   min-height: calc(24px + 8px + 52px + 2 * var(--space-md));

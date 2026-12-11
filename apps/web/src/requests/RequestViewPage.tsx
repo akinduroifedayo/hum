@@ -337,11 +337,6 @@ function Sheet({
   );
 }
 
-/**
- * S1 takes #147's skeleton timing (useLoadingPhase): no bars before 300ms,
- * the long-wait loader over the still sheet skeleton from 2s. The frame, the
- * back link and the hidden `Loading request` h1 are there at once.
- */
 function CrumbSkeleton() {
   const phase = useLoadingPhase();
   return phase !== "frame" ? (
