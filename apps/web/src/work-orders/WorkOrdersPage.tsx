@@ -854,7 +854,7 @@ export function WorkOrdersPage({
 
   if (noRead)
     return (
-      <main className="shell-sheet wo-list-sheet">
+      <main className="shell-sheet wo-list-sheet is-washed">
         <header className="wo-list-head">
           <h1 className="hum-type-title-page">{words.workOrders}</h1>
         </header>
@@ -1828,7 +1828,7 @@ function WorkOrderList({
     onChoose([]);
   };
   return (
-    <main className="shell-sheet wo-list-sheet">
+    <main className="shell-sheet wo-list-sheet is-washed">
       <header className="wo-list-head">
         <div>
           <h1 className="hum-type-title-page">{words.workOrders}</h1>
@@ -1855,7 +1855,7 @@ function WorkOrderList({
         ) : null}
       </header>
       {boardSwitch}
-      <div className="wo-list-tools">
+      <div className="wo-list-tools wash-ground">
         <Views counts={counts} shown={shown} onShow={onShow} />
         <Search query={query} filterRef={filterRef} onQuery={onQuery} />
         <ChipMenu
@@ -1901,7 +1901,11 @@ function WorkOrderList({
           onRetry={onRetry}
         />
       ) : list.kind === "loading" ? (
-        <div className="wo-table-skeleton" role="status" aria-busy="true">
+        <div
+          className="wo-table-skeleton wash-card"
+          role="status"
+          aria-busy="true"
+        >
           <span className="sr-only">{words.loading}</span>
           {[0, 1, 2, 3, 4, 5].map((i) => (
             <span key={i} className="hum-skeleton" />
@@ -1949,7 +1953,7 @@ function WorkOrderList({
           )}
         </div>
       ) : (
-        <div className="wo-table-wrap">
+        <div className="wo-table-wrap wash-card">
           {list.kind === "failed" && !online ? (
             <OfflineNote
               body={

@@ -496,6 +496,24 @@
   min-height: 0;
   background: var(--bg-sheet);
 }
+/* The page wash (DESIGN.md "Pass 2 look › Wash"): a main tab's or top-level
+   list's page ground, on --bg-ground only. It is fixed to the window, so a
+   sticky bar that paints it too lines up whether it is stuck or not. Rows sit
+   in a .wash-card; the wash never fills a card, row, panel or tray. */
+.shell-sheet.is-washed,
+.is-washed .wash-ground {
+  background:
+    var(--wash-page) fixed,
+    var(--bg-ground);
+}
+.wash-card {
+  background: var(--bg-sheet);
+  border-radius: var(--radius-sheet);
+  box-shadow:
+    0 0 0 1px var(--border-hairline),
+    var(--shadow-sheet);
+  overflow: clip;
+}
 .sheet-head {
   display: flex;
   align-items: center;

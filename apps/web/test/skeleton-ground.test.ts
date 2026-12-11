@@ -494,6 +494,15 @@ const hosts: Record<string, Host[]> = {
   ],
   "work-orders/WorkOrdersPage.tsx": [
     sheet("Work orders", ["work-orders/WorkOrdersPage.tsx", /shell-sheet/]),
+    // The washed list (#858) loads in its white card, never on the wash.
+    own(
+      "Work orders list card",
+      [
+        cssPaint("shell.css", ".wash-card", "bg-sheet"),
+        ["work-orders/WorkOrdersPage.tsx", /wo-table-skeleton wash-card/],
+      ],
+      ["bg-sheet"],
+    ),
   ],
 };
 
