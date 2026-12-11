@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
-import { roles } from "@hum/session";
+import { roles, type ScheduleSetup, type SiteShift } from "@hum/session";
 import {
   barModules,
   copy,
@@ -14,6 +14,7 @@ import {
   moduleTooltip,
   moreModules,
   navFor,
+  peopleOnShift,
   railSlot,
   roleFromSearch,
   type SyncState,
@@ -232,5 +233,92 @@ describe("filter shortcut", () => {
     assert.equal(isFilterShortcut("/", el("INPUT")), false);
     assert.equal(isFilterShortcut("/", el("DIV", true)), false);
     assert.equal(isFilterShortcut("k", el("BODY")), false);
+  });
+});
+
+describe("people on shift (#858 footer)", () => {
+  const shift = (id: string, start: string, end: string): SiteShift => ({
+    id,
+    site_id: "site-1",
+    name: id,
+    start_time: start,
+    end_time: end,
+    rotation_kind: "weekly",
+    days_of_week: [1, 2, 3, 4, 5],
+    cycle_pattern: null,
+    effective_on: "2026-01-01",
+    archived_at: null,
+    version: 1,
+  });
+  const crew = (id: string, shiftId: string | null, members: string[]) => ({
+    id,
+    site_id: "site-1",
+    name: id,
+    shift_id: shiftId,
+    member_ids: members,
+    archived_at: null,
+    version: 1,
+  });
+  const person = (id: string, active = true) => ({
+    id,
+    name: id,
+    roles: ["Technician" as const],
+    active,
+  });
+  const setup: ScheduleSetup = {
+    time_zone: "America/Chicago",
+    shifts: [
+      shift("days", "06:00", "14:00"),
+      shift("nights", "22:00", "06:00"),
+    ],
+    crews: [
+      crew("A", "days", ["p1", "p2", "p3"]),
+      crew("B", "days", ["p2", "p4"]),
+      crew("C", "nights", ["p5"]),
+      crew("D", null, ["p6"]),
+    ],
+    people: ["p1", "p2", "p3", "p5", "p6"]
+      .map((id) => person(id))
+      .concat(person("p4", false)),
+  };
+  // Wednesday 9 December 2026, by the site's clock (UTC-6).
+  const at = (clock: string) => new Date(`2026-12-09T${clock}:00-06:00`);
+
+  it("counts each active person on a crew whose shift is on, once", () => {
+    assert.equal(peopleOnShift(setup, at("09:00")), 3);
+  });
+
+  it("follows the site's clock and a night shift past midnight", () => {
+    assert.equal(peopleOnShift(setup, at("14:00")), 0);
+    assert.equal(peopleOnShift(setup, at("23:30")), 1);
+    assert.equal(peopleOnShift(setup, at("05:59")), 1);
+  });
+
+  it("leaves out archived crews and shifts", () => {
+    const archived = "2026-12-01T00:00:00Z";
+    assert.equal(
+      peopleOnShift(
+        {
+          ...setup,
+          crews: setup.crews.map((c) =>
+            c.id === "A" ? { ...c, archived_at: archived } : c,
+          ),
+        },
+        at("09:00"),
+      ),
+      1,
+    );
+    assert.equal(
+      peopleOnShift(
+        {
+          ...setup,
+          shifts: setup.shifts.map((s) =>
+            s.id === "days" ? { ...s, archived_at: archived } : s,
+          ),
+        },
+        at("09:00"),
+      ),
+      0,
+    );
   });
 });

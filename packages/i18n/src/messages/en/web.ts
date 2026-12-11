@@ -3610,6 +3610,8 @@ export const web = {
   "web.shell-model.copy.noConnection": "No connection",
   "web.shell-model.copy.conflictInbox": "Conflict Inbox",
   "web.shell-model.copy.more": "More",
+  "web.shell-model.copy.onShift": "{count} on shift",
+  "web.shell-model.copy.signedInAs": "Signed in as {name}",
   "web.site-fields.timeZoneOptions.options.detail": "UTC",
   "web.sites-copy.sites": "site",
   "web.sites-copy.sites.2": "sites",

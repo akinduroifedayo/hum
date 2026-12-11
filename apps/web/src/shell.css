@@ -693,14 +693,15 @@
   z-index: 4;
   display: flex;
   align-items: center;
-  gap: var(--space-sm);
-  padding: 0 14px;
+  gap: var(--space-lg);
+  padding: 0 var(--space-xl);
   background: var(--shell-chrome-bg);
-  border-top: 1px solid var(--border-hairline);
-  color: var(--text-muted);
+  border-top: 1px solid var(--nav-hairline);
+  color: var(--text-secondary);
   font-size: var(--type-meta-size);
   font-weight: 500;
   letter-spacing: var(--type-meta-tracking);
+  white-space: nowrap;
 }
 .status-command {
   display: inline-flex;
@@ -711,7 +712,7 @@
   border: 0;
   border-radius: var(--radius-sm);
   background: transparent;
-  color: var(--text-muted);
+  color: var(--nav-fg);
   cursor: pointer;
 }
 .narrow-status {
@@ -751,17 +752,35 @@
   line-height: 12px;
   letter-spacing: 0;
 }
-.status-site {
-  padding-left: 10px;
-  letter-spacing: 0;
-  border-left: 1px solid var(--border-hairline);
-  line-height: 12px;
-}
 .status-sync {
+  flex: none;
+}
+.status-site,
+.status-shift {
+  letter-spacing: 0;
+}
+.status-shift {
+  font-variant-numeric: tabular-nums;
+}
+/* A long name gives way first; sync and the review pill never do. */
+.status-person {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.status-hint {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
   margin-left: auto;
 }
+/* The pill's words and ground are the signal's text-on-tint pair, which
+   hold 4.5:1 on the light footer as well as the dark one. */
 .sync-pill {
   --tone: var(--signal-clear);
+  --tone-bg: var(--signal-clear-bg);
+  --tone-text: var(--signal-clear-text);
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -770,8 +789,8 @@
   box-sizing: border-box;
   border-radius: var(--radius-pill);
   border: 1px solid color-mix(in srgb, var(--tone) 40%, transparent);
-  background: color-mix(in srgb, var(--tone) 14%, transparent);
-  color: var(--tone);
+  background: var(--tone-bg);
+  color: var(--tone-text);
   font-family: var(--font-mono);
   font-size: var(--type-meta-size);
   font-weight: 500;
@@ -785,12 +804,18 @@
 }
 .sync-pill.tone-amber {
   --tone: var(--signal-amber);
+  --tone-bg: var(--signal-amber-bg);
+  --tone-text: var(--signal-amber-text);
 }
 .sync-pill.tone-focus {
   --tone: var(--signal-focus);
+  --tone-bg: var(--signal-focus-bg);
+  --tone-text: var(--signal-focus);
 }
 .sync-pill.tone-redline {
   --tone: var(--signal-redline);
+  --tone-bg: var(--signal-redline-bg);
+  --tone-text: var(--signal-redline-text);
 }
 button.sync-pill {
   cursor: pointer;

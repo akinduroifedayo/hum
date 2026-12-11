@@ -1,5 +1,13 @@
 import { t } from "@hum/i18n/web";
-import { isRole, type Role } from "@hum/session";
+import {
+  isRole,
+  liveCrews,
+  liveShifts,
+  localClock,
+  type Role,
+  type ScheduleSetup,
+  shiftOnAt,
+} from "@hum/session";
 
 export type IconId =
   | "status-requested"
@@ -247,6 +255,8 @@ export const copy = {
   noConnection: t("web.shell-model.copy.noConnection"),
   conflictInbox: t("web.shell-model.copy.conflictInbox"),
   more: t("web.shell-model.copy.more"),
+  onShift: (count: number) => t("web.shell-model.copy.onShift", { count }),
+  signedInAs: (name: string) => t("web.shell-model.copy.signedInAs", { name }),
 } as const;
 
 export type Layout = "wide" | "compact";
@@ -259,6 +269,26 @@ export type ShellNav = "sidebar" | "bar";
 
 export function navFor(width: number): ShellNav {
   return width >= 768 ? "sidebar" : "bar";
+}
+
+/**
+ * The footer's people on shift (#858): active people in a live crew whose
+ * shift is on at `now`, by the site's clock. Someone in two crews counts once.
+ */
+export function peopleOnShift(setup: ScheduleSetup, now: Date): number {
+  const { day, clock } = localClock(now, setup.time_zone);
+  const on = new Set(
+    liveShifts(setup.shifts)
+      .filter((s) => shiftOnAt(s, day, clock))
+      .map((s) => s.id),
+  );
+  const active = new Set(setup.people.filter((p) => p.active).map((p) => p.id));
+  return new Set(
+    liveCrews(setup.crews)
+      .filter((c) => c.shift_id !== null && on.has(c.shift_id))
+      .flatMap((c) => c.member_ids)
+      .filter((id) => active.has(id)),
+  ).size;
 }
 
 /** The browser's default text size; 200% text doubles it. */

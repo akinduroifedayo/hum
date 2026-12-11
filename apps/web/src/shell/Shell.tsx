@@ -144,6 +144,7 @@ import { crewsAccess } from "../schedule-model.ts";
 import {
   isFilterShortcut,
   type Layout,
+  laterVersionMessage,
   layoutFor,
   navFor,
   railSlot,
@@ -1264,7 +1265,9 @@ export function Shell({
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setTrayOpen(false);
-        commandRef.current?.focus();
+        // Narrow has a search button to land on; wide and compact show ⌘K as a hint.
+        if (commandRef.current) commandRef.current.focus();
+        else notify(laterVersionMessage("commandMenu"));
         return;
       }
       const target = e.target instanceof HTMLElement ? e.target : null;
@@ -1276,7 +1279,7 @@ export function Shell({
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, []);
+  }, [notify]);
 
   const onDrawerKey = (e: KeyboardEvent<HTMLElement>) => {
     if (e.key === "Escape") {
@@ -1450,6 +1453,9 @@ export function Shell({
       }
       online={sites.online}
       siteName={site.name}
+      siteId={site.id}
+      personName={session.person.name}
+      schedule={mayCrews ? scheduleApi : undefined}
       layout={layout}
       narrow={nav === "bar"}
       commandRef={commandRef}
