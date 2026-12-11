@@ -297,7 +297,7 @@ Evidence (OpenBot shared folder, not in the repo): `hum/design/pass2-exploration
 
 **Decision.** Option A, data colour only inside charts (Ife, 2026-12-10, relayed by the product lead, [#859 comment 7609458449](https://github.com/akinduroifedayo/hum/pull/859#issuecomment-7609458449)). He asked for more colour on Reports and dashboards ("Reports and dashboard cannot be flat") and turned down option B, metric-family colour on cards, for "the ai looking box corners". Option C (violet KPI band) is not used. Exploration: `Shared/hum/design/pass2-exploration/round5b/language/colour/`.
 
-- **Scope:** Reports (web), dashboards and KPI tiles, on web and phone. Work, Stock and other task screens stay as locked above.
+- **Scope:** Reports (web), dashboards and KPI tiles, on web and phone. On web, charts are drawn with Recharts 3 (approved for this step, *Component sources*); the library's own colours and entry animation are not used. Work, Stock and other task screens stay as locked above.
 - **Where colour lives:** inside chart marks only (lines, bars, segments, dots). Cards stay white (`--bg-elevated`) with the normal hairline: no family colour, no top rule, no tinted icon tile, no tinted card or band.
 - **Data palette (data only, never status):**
 
@@ -826,7 +826,7 @@ Before/after captures of web and both phones, light and dark, go to the design l
 | Rare | First run, a finished milestone | Room for delight, designed under #824 |
 | Never | Status, the hold panel, counts, timers, sync state, readings | `0ms`; the value changes in place |
 
-- **Web CSS (`transform` & `opacity` only; never `ease-in`, `scale(0)`, or `transition: all`):** name the properties in every transition. Use CSS transitions (or the Web Animations API) rather than keyframes for anything a person can interrupt, so a reversed menu turns around from where it is. Leave CSS and WAAPI motion on the compositor while the page is busy loading data. Add `will-change` only to an element that has been seen to shift or flicker, and remove it after. Budget `8ms` a frame so 120Hz screens stay smooth; check new motion on a mid-range Android phone, not only a fast laptop.
+- **Web CSS (`transform` & `opacity` only; never `ease-in`, `scale(0)`, or `transition: all`):** name the properties in every transition. Use CSS transitions (or the Web Animations API) rather than keyframes for anything a person can interrupt, so a reversed menu turns around from where it is. The Motion library is approved for the web but only for the uses named in *Component sources › Motion (the library)*; everything else stays CSS. Leave CSS and WAAPI motion on the compositor while the page is busy loading data. Add `will-change` only to an element that has been seen to shift or flicker, and remove it after. Budget `8ms` a frame so 120Hz screens stay smooth; check new motion on a mid-range Android phone, not only a fast laptop.
 - **Touch (mobile web and phones):** press feedback starts on pointer-down (`:active`, `onPressIn`), never on click; buttons and rows set `touch-action: manipulation`; hover styles stay behind `@media (hover: hover) and (pointer: fine)`; inputs are at least `16px` so iOS does not zoom on focus; zoom is never disabled.
   - Entrances start from `scale(0.95) + opacity: 0` with `transform-origin` at trigger (modals exempt); hover animations strictly gated behind `@media (hover: hover) and (pointer: fine)`.
 - **Concrete Springs & UI-Thread Mobile Gestures (`react-native-reanimated` 4 + `Gesture.Pan()`, `.get()`/`.set()`, never `setState` in `onUpdate`, never `@keyframes` on gesture targets):**
@@ -910,68 +910,124 @@ Concentric corner nesting (`innerRadius = max(4px, outerRadius - padding)`):
     - **Exception 1, inside a dialog or side sheet:** the confirmation replaces its body or footer, and no dialog opens over another (Archive document in the document dialog, `Discard your edits to this draft?` in the Proposal side sheet). It keeps the dialog's parts: a Section title, the body, and the buttons in *Button order*. It is a `role="alertdialog"` labelled by its title; focus moves to its first control when it opens, `Esc` cancels it, and focus returns to the control that opened it.
     - **Exception 2, a named inline panel:** where a screen section names an inline panel, it stays inline and follows that section (Approve in *Request Triage*, `Set up` in *Work & AI Settings*). These are forms, not confirmations, so they take no `role="alertdialog"`.
 
-### Component sources: shadcn/ui and Animate UI
+### Review open-source options for new and existing components
 
-[shadcn/ui](https://ui.shadcn.com/) and [Animate UI](https://animate-ui.com/) are where we look first when building a web component: its parts, keyboard and screen-reader behaviour, and states. They are not where Hum gets its look. Ife asked for both: "Let's actively start using these for components etc" (2026-12-10). This section is the design lead's plan for how; the product lead approved the direction (2026-12-10).
+When designing a new component or reviewing an existing hand-built component, compare Hum, the platform’s built-in controls, and the strongest relevant open-source implementation or recipe. Include a full replacement as an option where it could improve the experience. Record the current Hum behavior and the candidate in the same task with the same representative content. Choose to keep, refine, adapt source or behavior, or replace. State the visible or interaction gain, reach and migration cost, and any platform-specific outcome. Record the source, version or revision, license and required attribution. Check keyboard or screen reader, touch, long text and 200% text or browser zoom, narrow layout, reduced motion, and the loading, empty, error and offline states that apply. Keep the decision in DESIGN.md or link it from there where it applies across screens. A new pattern or look goes through the established design approval. A new runtime dependency or any expansion of its approved scope needs Ife’s approval. The web approvals in force are listed under *Component sources* below. Phone reviews can compare with platform controls and compatible open-source implementations under the same approval rule.
 
-**Dependencies (repo `AGENTS.md`).** Ife approved Base UI (`@base-ui/react`) and `cmdk` for `apps/web` only on 2026-12-11. This includes the Radix packages used internally by `cmdk`, such as Radix Dialog. Hum must not add Radix as a direct dependency or import it directly. Sonner and every other runtime dependency named below (TanStack, Recharts, Motion) still need separate approval.
+### Component sources: BoardUI and React Aria (web)
 
-**Web only.** The phone apps (Expo, React Native, `@expo/ui`, Reanimated) keep their platform sheets, menus and pickers. Neither library runs there. Only ideas about parts and accessibility carry over.
+Hum's web components are built from [BoardUI](https://github.com/BoardUI/boardui)'s source on [React Aria](https://react-spectrum.adobe.com/react-aria/) (`react-aria-components`), wearing Hum's look. [shadcn/ui](https://ui.shadcn.com/) and [Animate UI](https://animate-ui.com/) are references to read, not sources to install. This replaces the earlier plan in this section (shadcn anatomy on Base UI and `cmdk`, plain CSS only).
+
+**What Ife decided.**
+
+- 2026-12-10: "Let's actively start using these for components etc" (shadcn/ui and Animate UI).
+- 2026-12-11, main chat: "Hey fyi, I’m fine if board ui, animate ui, shadcn replace what’s existing is it bring more premium ui/ux. I’m fine with rebuilding. Conforming to fit beside existing hum components is not a hard criteria for me"
+- 2026-12-11, the product lead's question card. His picks, with the option text he chose:
+  1. **Look:** "Case by case" = "Hum's look is the default, but Ink may propose a stock library look for a part where it is clearly more premium, with before and after pictures for your yes each time."
+  2. **Packages:** "Approve, plus Motion" = "Same list, and also allow the Motion animation library so Animate UI style effects can be used. Loosens the current motion restraint; Ink would propose where." The list he saw: now Tailwind 4 with its Vite plug-in, tailwind-merge, react-aria-components; later, at their step, TanStack Table 8 and Recharts 3; refused Remix Icon and Next. Scope: Hum web only.
+  3. **Menus:** "Move to React Aria (Recommended)" = withdraw Base UI and cmdk; the approved command menu design is unchanged.
+
+**How the two 2026-12-11 answers fit (the product lead's reading).** The rebuild note covers how a part is built: a hand-built Hum part may be replaced by the library's. Decision 1 covers how it looks: it arrives in Hum's look. A stock library look for any part is a separate proposal to Ife, one part at a time, with before and after pictures, through the product lead.
+
+**Dependencies (repo `AGENTS.md`).** All for `apps/web` only.
+
+| Package | Status | Scope |
+|---|---|---|
+| Tailwind CSS 4 with its Vite plug-in (`tailwindcss`, `@tailwindcss/vite`) | Approved (Ife, 2026-12-11) | Only for copied BoardUI parts and the theme map. Set up without its global reset (Preflight) |
+| `tailwind-merge` | Approved (Ife, 2026-12-11) | The class helper the copied parts use |
+| `react-aria-components` | Approved (Ife, 2026-12-11) | Behaviour for every copied part: menus, popovers, tooltips, selects, fields, dialogs, the command menu |
+| `motion` | Approved (Ife, 2026-12-11) | Only for the uses named under *Motion (the library)* below |
+| `@tanstack/react-table` 8 | Approved for its step (Ife, 2026-12-11) | Added with the first table rebuild, not before |
+| `recharts` 3 | Approved for its step (Ife, 2026-12-11) | Added with Reports and Home charts, not before |
+| Base UI (`@base-ui/react`), `cmdk` | **Withdrawn** (Ife, 2026-12-11). Neither was ever installed | — |
+| Remix Icon, Next | **Refused** (Ife, 2026-12-11) | Copied parts use icons from `brand/icons/` and plain images |
+| Radix, Lucide, Sonner, `@animate-ui/react`, any other package | Not approved | Each needs its own yes |
+
+Nothing is installed before the PR that adds this section merges. Anything a copied part imports beyond this table (for example a direct `@internationalized/date` import in BoardUI's date picker) is a new dependency call.
+
+**Web only.** The phone apps (Expo, React Native, `@expo/ui`, Reanimated) keep their platform sheets, menus and pickers, and phone motion stays on Reanimated (#824). None of these libraries runs there. Phones stay matched through shared tokens and the platform-neutral rules in this file (pill anatomy, one Marigold, title anatomy, the empty idiom).
 
 **How a component gets built.**
-1. Read the shadcn component (and its Animate UI version, if there is one) for its parts, keyboard map, ARIA and states.
-2. Where that component wraps a headless primitive Hum lacks, build on the primitive itself, not on shadcn's copied file: Base UI (`@base-ui/react`, shadcn's default base), `cmdk` for the command menu, `sonner` for toasts. Base UI and `cmdk` are approved; `sonner` is added only after its own yes.
-3. Style it in the feature's plain CSS file with Hum token variables. It must pass `css-vars` and `no-hex`. It follows *Shapes*, *Hum accents* (focus ring), *Field labels (web)* and *Dialogs (web)*, and uses icons from `brand/icons/`.
-4. Animate it with the Settle tokens only (motion limits below). Use the primitive's state attributes (`data-open`, `data-starting-style`, `data-ending-style`) with CSS transitions so it stays interruptible.
+1. Copy the BoardUI source for the part at the pinned commit (`c87984b` until this line is changed), keeping its MIT notice in the file. BoardUI's repo is generated and takes no pull requests, so Hum owns the copy from then on.
+2. Remove what Hum does not take: Remix icons (use `brand/icons/`), Next parts, loops and count-ups (see the motion limits), stock copy.
+3. Give it Hum's look through the theme map below. No hex values and no second palette.
+4. Time it with the Settle tokens through React Aria's state attributes (`data-entering`, `data-exiting`, `data-pressed`, `data-focus-visible`) and CSS transitions, so it stays interruptible.
+5. Show it on the proof page in every state, light and dark, at 200% zoom and at narrow width, before any shipped screen uses it.
+
+**Theme map.** One file maps BoardUI's variable names onto Hum tokens (`@theme inline`). It must pass `css-vars` and `no-hex`.
+
+| BoardUI default | Hum value it becomes | Locked rule it protects |
+|---|---|---|
+| Blue accent ramp | `--brand-violet` family | Brand colour |
+| Primary button: gradient fill and shadow | Flat Marigold | One Marigold per page |
+| Control heights and radii | `34px` control, *Shapes* radii | Shapes |
+| Cards with a `24px` radius | Hum card radius; lift only when something is live | One lift |
+| Inter type and BoardUI type steps | Geist, `13px` body, Barlow titles, mono for IDs and times | Type |
+| Page ground | `--bg-ground`; the lavender wash on top-level pages only | Lavender wash |
+| Press: scale `0.98`, `420ms` return | `scale(0.97)`, `--duration-press` | Settle tokens |
+| Skeleton sheen | Hum's still `--bg-skeleton` block | No looping motion |
+| Stat cards: gradient icon tile, tinted change pill, count-up | No icon tile, change in words, number at `0ms` | *Reports and chart colour*; counts never animate |
+| Chart colours `chart-1` to `chart-5`, animated | The option A data palette; entry animation off | *Reports and chart colour* |
+| Focus ring | Hum's focus ring tokens | *Hum accents* |
+
+**Where Tailwind is allowed.** Utility classes appear only inside the copied parts and the theme map. Feature and screen CSS stays plain CSS with Hum token variables. No shadcn theme variables (`--background`, `--primary`, `--radius`).
+
+**Looks: Hum's by default, a stock look case by case.** Sizes, proportions and layout that differ from this file (other control heights, a framed table with a toolbar, a dialog footer band, roomier card padding, drawn checkboxes) are look changes. None is settled here. Each is shown as a before and after pair and goes to Ife through the product lead; this file is updated only after his yes for that part.
 
 **Fit table (web).**
 
-| Need | Where in Hum | Source | Fit | Why |
-|---|---|---|---|---|
-| Menu | The 9 `role="menu"` menus (row `More`, Change status, the People menu) | shadcn Dropdown Menu → Base UI Menu | **Restyle to Hum tokens** (first pick) | Every hand-rolled menu repeats arrow keys, typeahead, focus return and edge flipping |
-| Popover | Site switcher, cost ledger, thread, meter and audit filters | Popover → Base UI Popover | **Restyle** | Same reason; gives `transform-origin` at the trigger for free |
-| Select, combobox | Asset, people and reason pickers (today 1 combobox, 2 listboxes) | Select, Combobox → Base UI | **Restyle** | Listbox ARIA and typeahead are easy to get wrong; `34px` control, `8px` radius |
-| Tooltip | Sidebar labels, unbuilt modules, header info icons | Tooltip → Base UI | **Restyle** | Hover delay, focus trigger and touch gating built in; `--bg-dock` surface |
-| Command menu | Web command menu (#871, design approval pending) | Command → `cmdk` | **Restyle** | Fuzzy filter and list keyboard handling |
-| Toast | `shell/Toast.tsx` | Sonner | **Restyle** (later) | Stacking, swipe away and pause on hover; keeps today's timings, `role="status"` and `--bg-dock` |
-| Dialog, alert dialog | Shared `Modal`, `.at-confirm-sheet` | Dialog, Alert Dialog | **Skip** (reference only) | The native `<dialog>` frame already meets #654/#656/#679; swapping only adds churn |
-| Sheet, drawer | `440px` side sheets, narrow confirm sheet | Sheet, Drawer | **Skip for now** | No drag on web today; revisit Base UI Drawer if swipe to dismiss is ever wanted |
-| Tabs, segmented control | `Details \| Activity`, `US \| Metric` | Tabs, Toggle Group; Animate UI highlight | **Reference only** | Tray and thumb spec exists; the thumb glides on `--duration-morph` + `--ease-in-out` in CSS |
-| Switch, checkbox, radio | `AiSwitch`, forms, checklists | Switch, Checkbox, Radio Group | **Skip** | Built to spec or native; checkboxes are 100+ a day, so no drawn tick animation |
-| Input, field, label | Every form | Field, Input, Label | **Reference only** | *Field labels (web)* already decides layout and ARIA |
-| Table | The 17 web tables | Table, Data Table | **Reference only** | Plain `<table>` in Hum type; TanStack only if sorting or virtual scrolling needs it, as its own dependency call |
-| Badge, card, sidebar, skeleton | Status chips, cards, web rail, first load | Badge, Card, Sidebar, Skeleton | **Skip** | Hum specs exist; stock versions bring the generic look (and card top strips) |
-| Chart | Reports | Chart (Recharts) | **Reference only** | Colours come from *Reports and chart colour* (option A); a chart library is its own dependency call |
-| Calendar, date picker | Planner, date fields | Calendar, Date Picker | **Reference**, restyle if adopted | Accessible date grids are hard; designed in DESIGN.md before use |
-| Animate UI effects | — | Counting and sliding numbers, typing text, animated icons, backgrounds, cursors | **Skip** | Counts and readings change at `0ms`; looping or decorative motion is banned |
-| Animate UI primitive motion | Menus, popovers, dialogs | Animate UI Base UI and Radix primitives | **Reference only**, retuned to Settle | Its springs, start scales and timings break the motion limits below |
-
-**Restyle rules.**
-- Hum token variables only. No Tailwind, no utility classes, no shadcn theme variables (`--background`, `--primary`, `--radius`), no aliases that map them onto Hum's.
-- Surfaces: menus, popovers, selects and the command menu use `--bg-elevated` with the hairline and shadow from *Elevation & Depth*; tooltips and toasts use `--bg-dock`. A radius not named in *Shapes* gets named there before it ships.
-- Sizes and type follow Hum (`34px` controls, `13px` body, `Geist`), not shadcn's `h-9` or `text-sm`.
-- Copy follows Hum wording and goes through the i18n text check. No stock placeholder text.
+| Need | Where in Hum | BoardUI source | Status |
+|---|---|---|---|
+| Buttons | Every action | `Button`, `IconButton`, `ButtonGroup` | **Rebuild**, Hum's look |
+| Status pills, chips, tags | Status chips, filter chips | `Badge`, `Chip`, `StatusDot`, `TagGroup` | **Rebuild**, Hum's look. Pill anatomy (icon and word) stays |
+| Segmented control, tabs | `Details \| Activity`, `US \| Metric`, view switchers | `SegmentedControl`, `Tabs` | **Rebuild**, Hum's look; thumb timing below |
+| Fields | Every form | `Input`, `Textarea`, `NumberField` | **Rebuild**; *Field labels (web)* still decides layout and ARIA |
+| Checkbox, radio, switch | Forms, checklists, `AiSwitch` | `Checkbox`, `Radio`, `Switch` | **Rebuild**; no drawn tick animation (100+ a day) |
+| Select, combobox | Asset, people and reason pickers | `Select`, `Combobox` | **Rebuild** the pickers this file already wanted custom. Native `<select>` elements are not swept |
+| Menu, popover, tooltip | The 9 `role="menu"` menus, site switcher, filters, sidebar labels (#870) | React Aria `Menu`, `Popover`, `Tooltip` with BoardUI styles | **Rebuild**. BoardUI's own Dropdown is not a keyboard menu and is not used |
+| Command menu | #871 | `CommandPalette` | **Rebuild** to the approved design |
+| Skeleton, inline alert | First load, form errors | `Skeleton`, alert | **Rebuild**, still block, no sheen |
+| Dialog, side sheet | Shared `Modal`, `440px` side sheets | `Modal`, `Drawer` | **Proof first.** The native `<dialog>` and *Dialogs (web)* stay until the proof page shows the #654, #656 and #679 checks pass on the new parts |
+| Toast | `shell/Toast.tsx` | `Toast` | **Proof first**, same condition; keeps today's timings, `role="status"` and `--bg-dock` |
+| Table | The 17 web tables | `DataTable` with TanStack Table 8 | **At its step.** Delivery log first. Keeps `<table>` semantics, `aria-sort`, mono times and counts, the stacked list under `768px` |
+| Charts, stat readouts | Reports, Home, the meter chart | Stat and chart cards with Recharts 3 | **At its step.** *Reports and chart colour* governs colour |
+| Date picker, tree view | Date fields, asset tree | `DatePicker`, `TreeView` | **Held.** Need a package or an animation this section does not allow yet |
+| Rail, footer, title anatomy, empty states, planner week grid, media and PDF | Shell and Hum-only screens | — | **Hum's own.** Approved work; no library part replaces it |
 
 **Motion limits.** These follow *Motion, Spring Physics & Haptics* and win over any library default.
 
 | Moment | Hum value | Library default to remove |
 |---|---|---|
-| Menu, popover, tooltip, select, command menu opened by pointer | `--duration-popover` (`160ms` in, `120ms` out), `--ease-out`, `scale(0.95)` + opacity from the trigger | Springs, start scale `0.7`–`0.9`, blur |
+| Menu, popover, tooltip, select, command menu opened by pointer | `--duration-popover` (`160ms` in, `120ms` out), `--ease-out`, `scale(0.95)` + opacity from the trigger | Springs, other start scales, blur |
 | `⌘K` and other 100+ a day keyboard actions | No movement | The same pop as a click |
 | Dialog | `--duration-morph`, `scale(0.95)` + opacity, no travel | Slide or zoom from the centre |
-| Tab or segment thumb | `--duration-morph`, `--ease-in-out`, transform only | `500ms` colour transitions, layout springs |
-| Toast | Retuned to `--duration-morph` + `--ease-out`, no bounce (exact spec goes in its ticket) | Sonner's own curve |
+| Tab or segment thumb | `--duration-morph`, `--ease-in-out`, transform only | Colour transitions, layout springs |
+| Toast | `--duration-morph` + `--ease-out`, no bounce | The library's own curve |
+| Button press | `scale(0.97)`, `--duration-press` | `0.98` with a `420ms` return |
+| Skeleton, badges, progress | Still | Sheen, shimmer, sweep |
 | Status, counts, timers, readings | `0ms` | Number rolls and count-ups |
+| Chart entry | Off | Animated by default |
 | Reduced motion | Settle durations go to `0ms` (`tokens.css`); the component adds a `150ms` opacity crossfade (`200ms` for sheets) with no transform | Skipping the change or keeping the move |
 
 - Only `transform` and `opacity`. No `filter: blur`, height, `clip-path` reveals or `transition: all`. Never `ease-in`, never bounce or overshoot.
-- Motion (the library) is not added. If a gesture or layout case comes up that CSS can't do, it's a separate dependency call.
 
-**Do.** Read the shadcn and Animate UI versions before designing a web component. Build on the approved headless primitive. Restyle every part to Hum tokens. Retune every transition to Settle. Name new radii, surfaces or sizes in DESIGN.md first.
+**Motion (the library).** Approved for `apps/web` (Ife, 2026-12-11). CSS stays the default. Motion is used only where CSS cannot do the job: a move that follows a finger, or items that reflow when one leaves. Every use keeps the Settle durations and the limits above, and is interruptible. Each use is named in this table before it is built; a new use is proposed to the product lead first.
 
-**Don't.** Run `shadcn add` or `animate-ui` codemods into `apps/web`. Add Tailwind, a direct Radix dependency or import, Lucide, Motion or `@animate-ui/react`. Ship the stock shadcn look (grey neutrals, `--radius`, default focus ring). Use Animate UI timings, springs or decorative effects. Use either library on the phone apps.
+| Use | Where | Reduced motion | Status |
+|---|---|---|---|
+| Drag to dismiss, following *Sheet / Drawer Reveal* | Narrow-web bottom sheets, side drawer | Drag still tracks; release is a `200ms` opacity fade, no slide | Proposed; proof page first |
+| Swipe away and stack reflow | Toasts | `150ms` fade; the stack moves at once | Proposed; proof page first |
+| Month change | Date picker | `150ms` crossfade | Proposed; the part is held |
 
-**Tools.** The design lead and builder can browse both registries through the `shadcn` MCP server, using the reference folder `OpenBot/Shared/hum/component-sources/`. That folder is for reading only; nothing in it ships.
+Loops, count-ups and rolling numbers stay off; one would be a separate case for Ife. Copying Animate UI code is not approved: its licence (MIT with a Commons Clause) needs a plain-words read first.
+
+**Licences.** BoardUI is MIT: keep its notice in each copied file. Hum has no LICENSE or third-party notices file yet (repo `AGENTS.md`: that waits for the pre-launch gate); BoardUI is listed there when it is added. `react-aria-components` is Apache-2.0.
+
+**Do.** Run the review above before designing a web component. Copy the BoardUI part and give it Hum's look. Retune every transition to Settle. Name new radii, surfaces or sizes in DESIGN.md first.
+
+**Don't.** Run `shadcn add` or `animate-ui` codemods into `apps/web`. Add a package this section does not approve. Use Tailwind classes in feature CSS. Ship a stock library look (blue accent, gradient buttons, stock radii or focus ring) without Ife's yes for that part. Use decorative effects. Use any of these libraries on the phone apps.
+
+**Tools.** The design lead and builder can browse the shadcn and Animate UI registries through the `shadcn` MCP server, using the reference folder `OpenBot/Shared/hum/component-sources/`. That folder is for reading only; nothing in it ships.
 
 ### Hold panel (work order on hold)
 
