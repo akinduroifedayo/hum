@@ -84,6 +84,7 @@ const align: Record<string, Align> = {
   "flex-start": Align.FlexStart,
   "flex-end": Align.FlexEnd,
   stretch: Align.Stretch,
+  baseline: Align.Baseline,
 };
 const justify: Record<string, Justify> = {
   center: Justify.Center,
@@ -93,6 +94,7 @@ const justify: Record<string, Justify> = {
 };
 const direction: Record<string, FlexDirection> = {
   row: FlexDirection.Row,
+  "row-reverse": FlexDirection.RowReverse,
   column: FlexDirection.Column,
   "column-reverse": FlexDirection.ColumnReverse,
 };
