@@ -133,6 +133,7 @@ Checked by the researcher on Nov 29 and Dec 2 unless marked otherwise.
 **Reports**
 27. As a manager, I want backlog, PM compliance, downtime, MTTR, MTBF, cost and parts dashboards, so that I can run the department.
 28. As a manager, I want to build and save my own report and export it, so that I am not limited to presets.
+59. As an admin, I want to set a target for each of our headline numbers, so that Home and Reports say whether a number is good or bad.
 
 **Sites, people and access**
 29. As an admin, I want several sites in one account with their own assets, stock and teams, so that one company runs on one system.
@@ -175,7 +176,7 @@ V1 is everything below, delivered in two launches (see "Launch 1 and Launch 2" r
 | Labour and other cost | Atlas gap. Behaves as set out in "Labour and other cost rules". Every work order shows labour, parts, services and other cost (labour only to those who may see it; others see totals excluding labour). Changing a rate never changes a cost already recorded. An asset's cost equals its work orders' costs plus direct charges to it, plus its children's (Labour and other cost rule 6). Labour rates and labour cost never reach a role that may not see them, on any surface. |
 | Automation rules | Atlas gap. Behaves as set out in "Automation rules". An admin builds a rule from an event, conditions and actions and sees how often it would have matched in the last 30 days (or since the event list began, if shorter) before switching it on. Every action a rule takes shows the rule and its author in the audit trail. No rule can change stock, place or approve an order, move a status, or overwrite a value a person set. A rule that runs more than 100 times in an hour pauses itself and tells its author. |
 | Ready for translation | Atlas gap. Every piece of user-facing text on web and phone, and in notifications, emails, labels and PDFs, comes from translation files. A check in the gate fails when new screen text bypasses them; text the server builds (emails, PDFs, labels) is checked by a test that renders each one with a test language and finds no untranslated words. The languages themselves come in Launch 2. |
-| Reports | Backlog, PM compliance, downtime, MTTR, MTBF, cost (split into labour, parts, services and other) and parts dashboards. A saved custom report. CSV and PDF export. Definitions of each metric shown on the screen. |
+| Reports | Backlog, PM compliance, downtime, MTTR, MTBF, cost (split into labour, parts, services and other) and parts dashboards. A saved custom report. CSV and PDF export. Definitions of each metric shown on the screen. Targets behave as set out in "Metric target rules": an Admin sets a target per site for PM compliance, time to repair, time between stops, backlog, downtime and cost. Wherever Reports, or a Home that shows report numbers, shows one of those numbers as a headline, it shows the number's target and its state (On target, Off target, No target set or No data), the same on web and phone. A number with no target shows "No target set" and is never marked good or bad. A new site has no targets. |
 | Sites and access | Several sites in one account with separate assets, stock and teams and cross-site reporting. Roles and permissions, single sign-on, audit trail of every change. All of it is built in V1 and free on self-host; on the cloud, single sign-on, custom roles, site groups and cross-site roll-up reports are in the Enterprise plan; the basic view across paid sites is in Standard. |
 | Import and export | Behaves as set out in "Import, export and restore rules". CSV plus MaintainX and UpKeep imports with preview, error report and undo. Counts reconcile to the source file, record by record: imported plus skipped plus errored equals the records in the file. Full export restores into a clean install where every record matches the original by identity, field values and links (each work order, part movement and history entry still belongs to the same asset), not only by counts. |
 | Integrations | Documented API, webhooks and MCP server, free on self-host and in the Standard cloud plan. Slack and Teams alerts. One ERP connector (ERPNext) and one sensor or meter feed working end to end, with the framework for more. SAP is not part of V1 acceptance. |
@@ -494,6 +495,7 @@ A PM's checklist steps follow the PM build row. Build checklists and save checkl
 The four work order rows are Ife's picks of 2026-12-03 (Q8: "Planner owns it"; close-out: "Also Planner"). The work order rows from editing to cancelling are the product lead's call of 2026-12-05 (comment on #155): creating and planning a work order also covers Approved to Planned to Scheduled, and until assignment exists any Technician, Team lead, Planner or Supervisor at the site can start and complete work; the assignment ticket narrows that to assignees and leads. Manager and Admin get no other work order actions. Overriding priority is the planner of WO rule 6, as the #144 role and status rules draw it (#156). Inviting a contractor guest is Ife's pick of 2026-12-03 ("Also Planner", beside Supervisor, Manager and Admin). The readiness rows are the product lead's calls of 2026-12-06 (#159): a person marks a check, never AI or an agent (AI rule 5); a Planner or Supervisor picks which checks a work order needs while it is Requested, Approved, Planned or Scheduled, and none apply until they do; the roles that mark a check can also set it back to Not met with an optional note; and Parts kitted is marked by hand until kitting replaces it. Any Technician at the site could mark Permit or lockout until assignment existed; with assignment (#157) a Technician marks it on assigned work only as its lead, another technician on it or a member of its crew, the same people who may start it, while Team leads, Planners and Supervisors keep the row. Other work order rows (downtime, locking the week) and the PM, parts and purchasing rows come with their tickets. 
 **Rows to add with their tickets (Atlas gaps, product lead's calls of 2026-12-07; Ife can overturn any of them).** Each row joins the table above in the same PR as the code that adds its action, as the table is checked against the code. Roles are listed by who gets "yes"; everyone else gets "no".
 - Build, switch on and pause automation rules (Automation rule 5): Planner, Manager, Admin.
+- Set, change and clear the site's metric targets (Metric target rule 9; added 2026-12-11): Admin.
 
 ## Documents and work instructions rules
 
@@ -601,6 +603,43 @@ Added on 2026-12-07 (Atlas gap, decision 12). The defaults are the product lead'
 9. **Safety valve.** A rule that runs more than 100 times in an hour pauses itself and tells its author and the site's Admins.
 10. **Visible.** Every action shows on the record ("Crew B assigned by rule 'Line 3 breakdowns'") and in the audit trail with the source "automation rule". A person can change anything a rule set; the rule doesn't put it back.
 11. **AI drafts rules; rules are not AI.** Anyone who may build rules can describe one in plain words, and AI drafts it as a proposal with its 30-day preview; nothing is saved until they confirm it. A rule does exactly what it says, and rules work fully with AI off.
+
+## Metric target rules
+
+Added on 2026-12-11. Home and Reports call a number good or bad, for example "PM compliance 91%, target 95%, Below target". Until now Hum stored no target for any report number, so it could not say so. Ife chose "Add simple targets" on 2026-12-11: "An admin sets a target per number. Numbers without one show 'No target set'." The rest of this section is the product lead's proposal, and Ife can change any of it. This section changes no build order: Reports stays in step 6 and the role Homes stay where they are.
+
+1. **What a target is.** A target is one value that an Admin sets for one number at one site. Hum uses it to say whether that number is on target. A target has no warning band, no end date and no owner.
+2. **Which numbers take a target.** The list is fixed. Hum also fixes each number's direction, so the Admin enters only the value.
+
+   | Number | Direction | The Admin enters |
+   |---|---|---|
+   | PM compliance | at least | a percentage |
+   | Time to repair (MTTR) | at most | hours |
+   | Time between stops (MTBF) | at least | hours |
+   | Backlog | at most | a value in the unit the backlog number is shown in, which is settled with its definition in milestone 5 |
+   | Downtime | at most | hours a week |
+   | Cost | at most | an amount a month, in the site's currency |
+
+   Parts numbers take no target. A part's minimum and maximum already do that job (parts rule 6). Schedule compliance and the numbers in a saved custom report take no target in V1.
+3. **Totals are judged on the week or month so far.** Downtime and cost add up over time, so their targets name a period: the site's week for downtime, the calendar month for cost. Hum judges this week's downtime so far, and this month's cost so far, against the target. The range a screen shows does not change that state. Over a longer range, the screen also says how many finished weeks or months in the range went over the target. Hum does not average a total across a range and does not scale a target to a part of a week or month. The other four numbers are judged over the range the screen shows.
+4. **The test.** "At least" is met when the number is equal to or above the target. "At most" is met when the number is equal to or below the target. Each number has one display precision, the same on web and phone, settled with its definition in milestone 5. The Admin enters the target at that precision, and Hum compares the number as the screen shows it. A screen never shows "95%, target at least 95%" as off target.
+5. **Four states.** A number that takes a target is in exactly one state. Hum checks them in this order and stops at the first that fits.
+   - **No target set:** no Admin has set a target. This state wins even when there is also no data.
+   - **No data:** a target is set, and Hum cannot work the number out, for example no PM cycle fell due in the range. The screen shows the target and no judgement.
+   - **On target:** the number meets the rule 4 test.
+   - **Off target:** the number fails the rule 4 test. The screen may word this by direction: "Below target" for an "at least" number, "Over target" for an "at most" number.
+6. **No defaults.** A new site has no targets. Hum never fills in, suggests or ships a starting value. What a good value is differs by plant, and Hum has no evidence for one.
+7. **No target, no judgement.** A number with no target is never marked good or bad. It shows "No target set", it never turns amber or green, it is never lifted, and it never leads Home or Reports.
+8. **Which number leads.** When several numbers are off target, the one that leads Home or Reports is the one with the largest gap as a share of its own target. Hum works the gap out from the number and the target as the screen shows them (rule 4). A tie goes to the number higher in the rule 2 table. `DESIGN.md` settles how the lead looks.
+9. **Who sets a target.** An Admin sets, changes and clears each target, per site, in the site's settings. Clearing one returns the number to "No target set". Every change is in the audit trail with who, when, and the value before and after (assets rule 9).
+10. **Allowed values.** A percentage target is from 1 to 100. Every other target is above zero. Hum refuses any other value and says why.
+11. **A change applies to every period shown.** Hum keeps one current target for each number. From the moment a new target is saved, Hum judges every number against it, counts past weeks and months against it, and draws a chart's target line at the current value. The audit trail holds what the target was before. Judging each past period against the target of its day is not in V1.
+12. **Who sees a target.** Everyone who can see a number sees its target and its state. Cost is the exception. The cost target is judged against cost with labour in it, so only people who may see labour cost see the cost target and its state (Labour and other cost rule 7). Everyone else sees cost "excluding labour" with no target and no state, so the state never reveals labour cost.
+13. **Where a target shows.** Wherever a Reports dashboard or Home shows one of the rule 2 numbers as a headline, the target sits beside it in words with its direction, for example "target at least 95%". The on-screen definition of the number states the target too. The CSV and PDF exports of those dashboards carry the target and the state. Web and phone show the same target and the same state for the same number. A saved custom report shows no target, even for a rule 2 number. Today's Home shows no report numbers (`DESIGN.md`, "Home is a restyle only"), so this rule reaches Home only when a Home that shows them is approved.
+14. **Several sites.** Each site has its own targets. A roll-up across sites shows each site against its own target. A number added up across sites has no target.
+15. **Names on screen.** MTTR shows as "Time to repair" and MTBF as "Time between stops". The on-screen definition of each gives the abbreviation. (Product lead's call, 2026-12-11.)
+16. **Plans.** Targets come with Home and Reports in every plan and on self-host. Nothing in this section is Enterprise-only.
+17. **Not in V1:** company-wide targets; targets for one asset, line, crew or work type; warning bands; targets that change by date or season; notifications or automation rules that fire when a number goes off target; targets that AI or an industry benchmark suggests.
 
 ## Launch 2 additions
 

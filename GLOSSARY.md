@@ -183,6 +183,26 @@ The share of due PM cycles completed inside their tolerance window. Early, late,
 **Out of service**:
 An asset state that pauses its PMs until the asset returns to In service. In storage pauses them too.
 
+### Reports and targets
+
+**Target**:
+One value an Admin sets for one report number at one site, such as "PM compliance at least 95%". Hum fixes the direction, at least or at most. Say "metric target" where it could be mistaken for a priority's target finish time.
+_Avoid_: Goal, KPI, threshold, benchmark
+
+**On target**:
+The state of a number that has a target and meets it. A number that has a target and fails it is Off target, which a screen may word as "Below target" or "Over target".
+
+**No target set**:
+The state of a number that could take a target when no Admin has set one. Hum never marks such a number good or bad.
+
+**Time to repair**:
+The name on screen for mean time to repair (MTTR): the average time an asset stays stopped, from its downtime records. The exact calculation is settled with Reports in milestone 5.
+_Avoid_: MTTR in user-facing text, except inside the number's on-screen definition
+
+**Time between stops**:
+The name on screen for mean time between failures (MTBF): the average time an asset runs between one stop and the next, from its downtime records. The exact calculation is settled with Reports in milestone 5.
+_Avoid_: MTBF in user-facing text, except inside the number's on-screen definition; uptime
+
 ### Sync
 
 **Sync state**:
