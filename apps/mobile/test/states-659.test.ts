@@ -136,10 +136,15 @@ describe("phone states at their call sites", () => {
     for (const file of [
       "../src/labour/LabourSettingsScreen.tsx",
       "../src/inbox/NotificationSettingsScreen.tsx",
-      "../src/cost/CostReadout.tsx",
       "../src/cost/TimeEntries.tsx",
     ])
       assert.match(read(file), /<SkeletonBars/, file);
+    // Cost draws its skeleton in the strip's shape (#819): a dash for the
+    // total and four cells, after 300ms on a first online load.
+    const cost = read("../src/cost/CostReadout.tsx");
+    assert.match(cost, /<SkeletonBar width=/);
+    assert.match(cost, /accessibilityState=\{\{ busy: true \}\}/);
+    assert.match(cost, /STRIP_SKELETON_DELAY_MS/);
     assert.doesNotMatch(
       read("../src/labour/LabourSettingsScreen.tsx"),
       />\s*\{t\("mobile\.labour\.loading"\)\}\s*</,
