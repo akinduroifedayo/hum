@@ -418,19 +418,19 @@
 /* A shade at the edge that has more rows to scroll to, drawn even where
    the system hides scrollbars until you scroll. */
 .stock-p1-scroll {
-  --scroll-shade: color-mix(in srgb, var(--text-primary) 22%, transparent);
+  --scroll-shade: var(--border-strong);
   overflow-x: auto;
   border-end-start-radius: var(--radius-lg);
   border-end-end-radius: var(--radius-lg);
   background:
-    linear-gradient(to right, var(--bg-sheet) 40%, transparent) left / 32px
-      100% no-repeat local,
-    linear-gradient(to left, var(--bg-sheet) 40%, transparent) right / 32px
-      100% no-repeat local,
+    linear-gradient(to right, var(--bg-sheet) 40%, transparent) left / 32px 100%
+    no-repeat local,
+    linear-gradient(to left, var(--bg-sheet) 40%, transparent) right / 32px 100%
+    no-repeat local,
     radial-gradient(farthest-side at 0 50%, var(--scroll-shade), transparent)
-      left / 12px 100% no-repeat scroll,
+    left / 12px 100% no-repeat scroll,
     radial-gradient(farthest-side at 100% 50%, var(--scroll-shade), transparent)
-      right / 12px 100% no-repeat scroll;
+    right / 12px 100% no-repeat scroll;
 }
 .stock-p1 table {
   width: 100%;
