@@ -82,7 +82,7 @@ import {
   touchTarget,
 } from "../shell/layout.ts";
 import { BarPill, EmptyState } from "../shell/parts";
-import { syncPill } from "../shell/sync.ts";
+import { shellSyncPill } from "../shell/sync.ts";
 import {
   HumText,
   LargeTitle,
@@ -1235,7 +1235,7 @@ export function AssetsTab({
   );
 }
 
-/** A level's pinned bar: back to the parent, and the sync pill. */
+/** A level's pinned bar: back to the parent, and the sync pill when it has one. */
 function LevelBar({
   back,
   onBack,
@@ -1248,13 +1248,13 @@ function LevelBar({
   const { platform, fontScale } = useShell();
   const status = useShellStatus();
   const { width } = useWindowDimensions();
-  const sync = syncPill(status.sync);
+  const sync = shellSyncPill(status.sync);
   const layout = iconBarLayout({
     platform,
     fontScale,
     windowWidth: width,
     actions: onActions !== undefined,
-    pillLabel: sync.label,
+    pillLabel: sync?.label ?? null,
   });
   const more = onActions ? (
     <MoreControl label={assetCopy.actions} onPress={onActions} />
@@ -1274,7 +1274,7 @@ function LevelBar({
         <BackControl label={back} step={fit.step} onPress={onBack} />
         <View style={styles.topRowFill} />
         <View style={styles.topRowEnd}>
-          <BarPill fit={fit.pill ?? layout.pill} />
+          {sync ? <BarPill fit={fit.pill ?? layout.pill} pill={sync} /> : null}
           {more}
         </View>
         {fit.measure}

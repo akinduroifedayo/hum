@@ -122,6 +122,15 @@ export function syncPill(state: SyncState): SyncPill {
   }
 }
 
+/**
+ * The shell's pill in a bar or header (#821): `syncPill` when sync needs
+ * attention, null when everything is in sync, which shows nothing there.
+ * A bar resolves it once and uses it for both its fit and what it draws.
+ */
+export function shellSyncPill(state: SyncState): SyncPill | null {
+  return state.kind === "synced" ? null : syncPill(state);
+}
+
 export type Connection = "online" | "offline";
 
 export interface ShellStatus {

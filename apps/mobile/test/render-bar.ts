@@ -4,7 +4,12 @@ import * as tokens from "@hum/tokens";
 import ts from "typescript";
 import type { Node } from "yoga-layout";
 import * as layout from "../src/shell/layout.ts";
-import { type SyncPill, type SyncState, syncPill } from "../src/shell/sync.ts";
+import {
+  type SyncPill,
+  type SyncState,
+  shellSyncPill,
+  syncPill,
+} from "../src/shell/sync.ts";
 import * as backStep from "../src/sites/back-step.ts";
 import { bar } from "../src/sites/copy.ts";
 import { box, flat, type Style, stylesOf, text } from "./yoga-style.ts";
@@ -243,6 +248,7 @@ function compiler(
     ...backStep,
     bar,
     syncPill: (state: SyncState) => world.pill ?? syncPill(state),
+    shellSyncPill: (state: SyncState) => world.pill ?? shellSyncPill(state),
     showFullLabel: undefined,
     spokenText: (s: unknown) => s,
     findNodeHandle: (host: unknown) => host ?? null,

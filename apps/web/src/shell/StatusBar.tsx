@@ -7,7 +7,7 @@ import {
   laterVersionMessage,
   peopleOnShift,
   type SyncState,
-  syncPill,
+  syncStatusView,
 } from "../shell-model.ts";
 import { Icon } from "./Icon.tsx";
 
@@ -42,39 +42,43 @@ export function StatusBar({
   /** Opens the Conflict Inbox; without it the count is not a control. */
   onReview?: () => void;
 }) {
-  const review = online && sync.kind === "needs_review" && sync.count > 0;
-  const pill = syncPill(
-    sync.kind === "needs_review" && !review ? { kind: "synced" } : sync,
-  );
-  const label = online ? pill.text : copy.noConnection;
-  const tone = online ? pill.tone : "clear";
-  const pillClass = `sync-pill tone-${tone}${online ? "" : " is-offline"}`;
-  const statusText = (
+  // In sync, neither the footer nor the narrow head shows a status (#821).
+  const view = syncStatusView(sync, online);
+  const pillClass = view
+    ? `sync-pill tone-${view.tone}${view.offline ? " is-offline" : ""}`
+    : "";
+  const statusText = view ? (
     <>
       <span className="sync-dot" aria-hidden="true" />
-      <span className="status-pill-text">{label}</span>
-      {narrow && review && sync.kind === "needs_review" ? (
+      <span className="status-pill-text">{view.text}</span>
+      {narrow && view.review !== null ? (
         <span className="status-pill-count" aria-hidden="true">
-          {sync.count}
+          {view.review}
         </span>
       ) : null}
     </>
-  );
+  ) : null;
+  // The live region stays mounted, empty in sync, so the next attention
+  // state is announced; empty, it draws no box (shell.css).
   const status = (
     <span className="status-sync" role="status">
-      <span className="sr-only">{copy.syncLabel}</span>
-      {review && onReview ? (
-        <button
-          type="button"
-          className={pillClass}
-          aria-label={label}
-          onClick={onReview}
-        >
-          {statusText}
-        </button>
-      ) : (
-        <span className={pillClass}>{statusText}</span>
-      )}
+      {view ? (
+        <>
+          <span className="sr-only">{copy.syncLabel}</span>
+          {view.review !== null && onReview ? (
+            <button
+              type="button"
+              className={pillClass}
+              aria-label={view.text}
+              onClick={onReview}
+            >
+              {statusText}
+            </button>
+          ) : (
+            <span className={pillClass}>{statusText}</span>
+          )}
+        </>
+      ) : null}
     </span>
   );
   if (narrow) {

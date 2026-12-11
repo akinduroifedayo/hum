@@ -196,12 +196,13 @@ describe("the sync pill at every text size (#263)", () => {
 });
 
 /**
- * Every full screen shows the pill in its bar (#241, #263). The shell owns
- * it: `<ScreenBar kind="screen">` draws it from the shell's status, and only
- * the shell's own bars place `BarPill` themselves.
+ * Every full screen has the pill's place in its bar (#241, #263), filled
+ * while sync needs attention (#821). The shell owns it: `<ScreenBar
+ * kind="screen">` draws it from the shell's status, and only the shell's own
+ * bars place `BarPill` themselves.
  */
 describe("every full screen shows the sync pill in its bar (#241, #263)", () => {
-  const FIX = `use <ScreenBar kind="screen"> from src/sites/ui.tsx, which always shows the pill`;
+  const FIX = `use <ScreenBar kind="screen"> from src/sites/ui.tsx, which shows the pill whenever sync needs attention`;
   /** The bars that place `BarPill` themselves, by file and component. */
   const SHELL_BARS: Record<string, string[]> = {
     "sites/ui.tsx": ["Bar"],

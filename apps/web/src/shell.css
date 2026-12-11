@@ -784,6 +784,10 @@
 .status-sync {
   flex: none;
 }
+/* In sync there is no status (#821): no box, so no gap is held for it. */
+.status-sync:empty {
+  display: contents;
+}
 .status-site,
 .status-shift {
   letter-spacing: 0;

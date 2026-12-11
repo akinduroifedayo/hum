@@ -36,7 +36,7 @@ import {
 } from "../shell/layout.ts";
 import { BarPill, BarText } from "../shell/parts";
 import { offlineGlyph } from "../shell/states-model.ts";
-import { syncPill } from "../shell/sync.ts";
+import { shellSyncPill } from "../shell/sync.ts";
 import { HumText, Inert, Press, useShell, useShellStatus } from "../shell/ui";
 import { type BackStep, backBarFit, backFace } from "./back-step.ts";
 import { bar, noConnection } from "./copy.ts";
@@ -633,14 +633,15 @@ export function useArrivalFocus(
 }
 
 /**
- * The bar of a screen or a sheet. A `screen` (anything full screen) always
- * shows the sync pill beside its end action; a `sheet` never does.
+ * The bar of a screen or a sheet. A `screen` (anything full screen) shows the
+ * sync pill beside its end action whenever sync needs attention, and keeps
+ * its screen layout when there is none (#821); a `sheet` never shows it.
  */
 export function ScreenBar(props: ScreenBarProps) {
   return props.kind === "screen" ? (
     <PillBar {...props} />
   ) : (
-    <Bar {...props} layout={null} />
+    <Bar {...props} layout={null} pill={null} />
   );
 }
 
@@ -670,19 +671,19 @@ function PillBar(props: ScreenBarProps) {
   const { platform, fontScale } = useShell();
   const status = useShellStatus();
   const safeWidth = useSafeWidth();
-  const pill = syncPill(status.sync);
+  const pill = shellSyncPill(status.sync);
   const layout = screenBarPillLayout({
     platform,
     fontScale,
     windowWidth: safeWidth,
     action: props.action?.label ?? "",
     trailing: props.trailing !== undefined,
-    pillLabel: pill.label,
-    pillWord: pill.word,
+    pillLabel: pill?.label ?? null,
+    pillWord: pill?.word ?? null,
     back: props.back?.label,
     title: props.title,
   });
-  return <Bar {...props} layout={layout} />;
+  return <Bar {...props} layout={layout} pill={pill} />;
 }
 
 function Bar({
@@ -695,17 +696,18 @@ function Bar({
   trailing,
   action,
   layout,
+  pill: sync,
 }: ScreenBarProps & {
   layout: ReturnType<typeof screenBarPillLayout> | null;
+  /** The screen's pill, as `layout` was fitted for it; null for none. */
+  pill: ReturnType<typeof shellSyncPill>;
 }) {
   const { colors, platform } = useShell();
-  const status = useShellStatus();
   const topInset = useTopInset();
   const ios = platform === "ios";
   const shown = title && (!layout || layout.title) ? title : null;
   // The sync pill's suffix gives way first, then the back pill steps down,
   // and the title last (#717).
-  const sync = layout ? syncPill(status.sync) : null;
   const end = action ? (
     <View style={[styles.actionSlot, layout && { minWidth: layout.action }]}>
       <BarButton {...action} />
@@ -777,8 +779,8 @@ function Bar({
           layout && styles.inlineStatus,
         ]}
       >
-        {layout ? (
-          <BarPill fit={fit.pill ?? android.pill ?? layout.pill} />
+        {layout && sync ? (
+          <BarPill fit={fit.pill ?? android.pill ?? layout.pill} pill={sync} />
         ) : null}
         {end}
       </View>

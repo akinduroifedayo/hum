@@ -29,7 +29,7 @@ import {
   touchTarget,
 } from "../shell/layout.ts";
 import { BarPill, BarText } from "../shell/parts";
-import { syncPill } from "../shell/sync.ts";
+import { shellSyncPill } from "../shell/sync.ts";
 import { HumText, Press, useShell, useShellStatus } from "../shell/ui";
 import { labelCopy as words } from "./copy.ts";
 import type { LabelVia, PhoneLabelOutcome } from "./lookup.ts";
@@ -319,12 +319,13 @@ function ScannerBar({
   const ios = platform === "ios";
   const target = touchTarget[platform].size;
   const title = `${words.scan} · ${siteName}`;
+  const sync = shellSyncPill(status.sync);
   const bar = scanBarLayout({
     platform,
     fontScale,
     windowWidth: safeWidth,
     title: words.scan,
-    pillLabel: syncPill(status.sync).label,
+    pillLabel: sync?.label ?? null,
   });
   return (
     <View
@@ -359,7 +360,7 @@ function ScannerBar({
           {siteName}
         </BarText>
       </Pressable>
-      <BarPill fit={bar.pill} />
+      {sync ? <BarPill fit={bar.pill} pill={sync} /> : null}
     </View>
   );
 }
