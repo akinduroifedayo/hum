@@ -188,6 +188,22 @@ function positive(
   return value;
 }
 
+/**
+ * A refill rate per minute. Slower than one request a day gives a
+ * Retry-After no client will wait out, and a small enough value underflows
+ * to no refill at all (#791).
+ */
+function refillRate(env: Env, name: string, fallback: number): number {
+  const value = positive(env, name, fallback);
+  if (value < 1 / MINUTES_PER_DAY)
+    throw new Error(
+      `${name} must refill at least one request a day (1/${MINUTES_PER_DAY} per minute).`,
+    );
+  return value;
+}
+
+const MINUTES_PER_DAY = 24 * 60;
+
 function httpsUrl(name: string, value: string): string {
   let url: URL;
   try {
@@ -269,7 +285,7 @@ export function loadRelayConfig(
     issuing: env.HUM_RELAY_ISSUE !== "off",
     ...(adminKey !== undefined && { adminKey }),
     rate: {
-      perMinute: positive(env, "HUM_RELAY_RATE_PER_MINUTE", 60),
+      perMinute: refillRate(env, "HUM_RELAY_RATE_PER_MINUTE", 60),
       burst: positive(env, "HUM_RELAY_RATE_BURST", 120, 1),
     },
     issueRate: { perMinute: issuePerHour / 60, burst: issuePerHour },
