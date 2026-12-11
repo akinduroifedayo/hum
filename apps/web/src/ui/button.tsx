@@ -38,6 +38,8 @@ interface ButtonLook {
   leadingIcon?: GlyphId;
   trailingIcon?: GlyphId;
   children?: ReactNode;
+  /** The label while `isPending` (`Adding…`); the width stays the resting one. */
+  pendingLabel?: ReactNode;
   className?: string;
 }
 
@@ -48,7 +50,7 @@ export interface ButtonProps
 }
 
 export interface ButtonLinkProps
-  extends ButtonLook,
+  extends Omit<ButtonLook, "pendingLabel">,
     Omit<AriaLinkProps, "children" | "className"> {
   ref?: Ref<HTMLAnchorElement>;
 }
@@ -76,6 +78,9 @@ const styles = {
 
   icon: { medium: 16, small: 14 },
 
+  // The busy layer's side inset, the same as the button's.
+  pendingInset: { medium: "px-3", small: "px-2.5" },
+
   variant: {
     primary: "bg-button-primary",
     danger: "bg-button-danger",
@@ -99,21 +104,43 @@ function content(
     leadingIcon,
     trailingIcon,
     children,
+    pendingLabel,
   }: ButtonLook,
   isPending = false,
 ) {
   const px = styles.icon[size];
+  const label = !iconOnly && children !== undefined && children !== null;
+  const rest = (
+    <>
+      {leadingIcon ? <Glyph id={leadingIcon} size={px} /> : null}
+      {label ? <span className="min-w-0 truncate">{children}</span> : null}
+      {!iconOnly && trailingIcon ? <Glyph id={trailingIcon} size={px} /> : null}
+    </>
+  );
+  if (!isPending) return rest;
+  // Busy holds the resting width (DESIGN.md › Dialogs (web), Offline and
+  // busy; board 01, busy): the resting content stays in place, unseen, and
+  // the spinner and busy label lie over it. A label that doesn't fit beside
+  // the spinner wraps to a second line out of view, so the spinner shows
+  // alone and the label is still the button's name.
   return (
     <>
-      {isPending ? (
-        <SpinnerGlyph size={size === "small" ? "sm" : "md"} />
-      ) : leadingIcon ? (
-        <Glyph id={leadingIcon} size={px} />
-      ) : null}
-      {!iconOnly && children !== undefined && children !== null ? (
-        <span className="min-w-0 truncate">{children}</span>
-      ) : null}
-      {!iconOnly && trailingIcon ? <Glyph id={trailingIcon} size={px} /> : null}
+      <span className="invisible contents">{rest}</span>
+      <span
+        className={cx(
+          "absolute inset-0 flex flex-wrap content-start justify-center gap-x-2 overflow-hidden",
+          iconOnly ? "px-0" : styles.pendingInset[size],
+        )}
+      >
+        <span className="flex h-full items-center">
+          <SpinnerGlyph size={size === "small" ? "sm" : "md"} />
+        </span>
+        {label ? (
+          <span className="flex h-full items-center">
+            {pendingLabel ?? children}
+          </span>
+        ) : null}
+      </span>
     </>
   );
 }
@@ -141,6 +168,7 @@ export function Button(props: ButtonProps) {
     leadingIcon,
     trailingIcon,
     children,
+    pendingLabel,
     className,
     ref,
     ...rest
@@ -152,6 +180,7 @@ export function Button(props: ButtonProps) {
     leadingIcon,
     trailingIcon,
     children,
+    pendingLabel,
     className,
   };
   return (

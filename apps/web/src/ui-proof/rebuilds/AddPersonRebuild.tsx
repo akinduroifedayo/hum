@@ -255,7 +255,11 @@ function AddPersonForm({
 
       <div className="proof-form-foot">
         <Size as="primary">
-          <Button type="submit" isPending={busy}>
+          <Button
+            type="submit"
+            isPending={busy}
+            pendingLabel={peopleCopy.adding}
+          >
             {peopleCopy.addPerson}
           </Button>
         </Size>

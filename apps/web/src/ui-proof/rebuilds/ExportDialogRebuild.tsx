@@ -76,12 +76,12 @@ export function ExportDialogRebuild({
               <Button variant="secondary" isDisabled={sending} onPress={close}>
                 {words.cancel}
               </Button>
-              <Button isPending={sending} onPress={() => setSending(true)}>
-                {sending
-                  ? words.exporting
-                  : background
-                    ? words.prepare(count)
-                    : words.exportNow(count)}
+              <Button
+                isPending={sending}
+                pendingLabel={words.exporting}
+                onPress={() => setSending(true)}
+              >
+                {background ? words.prepare(count) : words.exportNow(count)}
               </Button>
             </ModalFooter>
           </ExportBody>
