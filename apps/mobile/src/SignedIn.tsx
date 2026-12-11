@@ -2125,6 +2125,12 @@ export function SignedIn({
                   )
                 : undefined
             }
+            onReportProblem={(id) => {
+              const report = reportFromPhone({ kind: "asset", id });
+              // The fallback seed is for the site in use; an asset elsewhere opens nothing.
+              if (report?.siteId === currentSite(session).id)
+                setLabelScreen({ kind: "report", id: newDeviceId(), report });
+            }}
             flags={flags}
             workOrders={workOrders}
             ownRequests={

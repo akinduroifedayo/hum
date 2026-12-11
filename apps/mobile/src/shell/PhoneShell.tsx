@@ -880,6 +880,8 @@ export interface PhoneShellProps {
   assetCost?:
     | ((id: string, openOrder: (id: string) => void) => ReactNode)
     | undefined;
+  /** Opens the report sheet on an asset; the asset record decides who sees it. */
+  onReportProblem?: (assetId: string) => void;
   /** The Conflict Inbox on this phone (#76). */
   inbox: {
     data: Inbox;
@@ -926,6 +928,7 @@ function Frame({
   locations,
   onAssetsVisible,
   assetCost,
+  onReportProblem,
   inbox,
   sheetFooter,
   flags,
@@ -1435,6 +1438,15 @@ function Frame({
                     assetCost(id, (id) =>
                       setWorkOrderOpen({ kind: "page", id }),
                     )
+                : undefined
+            }
+            reportProblem={
+              onReportProblem
+                ? {
+                    guest: guest !== undefined,
+                    rolesAtAssetSite: held,
+                    open: onReportProblem,
+                  }
                 : undefined
             }
             mayEdit={mayEdit}

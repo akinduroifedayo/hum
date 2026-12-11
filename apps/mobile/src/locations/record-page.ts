@@ -35,18 +35,35 @@ export function levelHeaderOf({
   };
 }
 
-/**
- * No lead slot: `Report a problem` waits on the product lead, so the readout
- * strip follows the exception notes.
- */
 export const assetPageOrder = [
   "nameplate",
   "exceptions",
+  "lead",
   "strip",
   "tabs",
   "body",
 ] as const;
 export type AssetPagePart = (typeof assetPageOrder)[number];
+
+export type AssetLead = "reportProblem";
+
+/**
+ * The same test the phone's report sheet sends under: a Requester at the
+ * asset's own site, never a guest. The server takes no request for a
+ * retired asset.
+ */
+export function assetLeadOf({
+  guest,
+  rolesAtAssetSite,
+  retired,
+}: {
+  guest: boolean;
+  rolesAtAssetSite: readonly string[];
+  retired: boolean;
+}): AssetLead | null {
+  if (guest || retired) return null;
+  return rolesAtAssetSite.includes("Requester") ? "reportProblem" : null;
+}
 
 export const assetDetailsOrder = [
   "work",
