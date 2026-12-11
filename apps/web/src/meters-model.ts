@@ -312,9 +312,27 @@ export function usageChart(
   return { bars: usageBars(history, now, timeZone), average };
 }
 
-export function usageScale(bars: readonly { rate: number }[], average: number) {
-  // Use never goes below 0 on this chart.
-  return Math.max(1, average, ...bars.map((bar) => bar.rate));
+/**
+ * The scale follows the confirmed bars and the average, so a high flagged
+ * reading can't shrink them. Use never goes below 0 on this chart.
+ */
+export function usageScale(
+  bars: readonly { rate: number; flagged: boolean }[],
+  average: number,
+) {
+  return Math.max(
+    1,
+    average,
+    ...bars.filter((bar) => !bar.flagged).map((bar) => bar.rate),
+  );
+}
+
+/** A bar's height in a plot `plot` tall; a taller flagged bar is capped. */
+export function usageBarHeight(rate: number, scale: number, plot: number) {
+  const height = (Math.max(0, rate) * plot) / scale;
+  return height > plot
+    ? { height: plot, capped: true }
+    : { height: Math.max(1, height), capped: false };
 }
 
 export function shiftedDuePoint(

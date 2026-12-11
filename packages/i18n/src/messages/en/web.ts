@@ -5112,6 +5112,8 @@ export const web = {
   "web.meters.reset": "Record rollover or replacement",
   "web.meters.needsCheckBody":
     "{reading} on {when} {reason}. It’s saved. Hum leaves it out of the forecast and due points until someone confirms it or records a rollover or replacement.",
+  "web.meters.needsCheckBodyHigh":
+    "{reading} on {when} {reason}. It’s saved. Hum leaves it out of the forecast and due points until someone confirms it or corrects it.",
   "web.meters.checkRoles": "A Team lead, Planner or Supervisor can confirm it.",
   "web.meters.checkOffline": "Checking a reading needs a connection.",
   "web.meters.useChart": "Use per day · Last 30 days",

@@ -77,6 +77,25 @@ export function Marks({ entry }: { entry: AuditEntryView }) {
   );
 }
 
+/** Text whose record codes (`WO-0004`) never break across lines. */
+function Codes({ text }: { text: string }) {
+  const parts: ReactNode[] = [];
+  let end = 0;
+  for (const { 0: code, index } of text.matchAll(
+    /(?<![\p{L}\p{N}_-])[A-Z]+-\d+(?![\p{L}\p{N}_-])/gu,
+  )) {
+    parts.push(
+      text.slice(end, index),
+      <span className="audit-value-code" key={index}>
+        {code}
+      </span>,
+    );
+    end = index + code.length;
+  }
+  parts.push(text.slice(end));
+  return <>{parts}</>;
+}
+
 function Value({
   name,
   value,
@@ -90,26 +109,12 @@ function Value({
   const shown = valueText(value);
   if (shown.empty) return <span className="audit-empty">{words.empty}</span>;
   const long = isLongValue(shown.text);
-  const parts: ReactNode[] = [];
-  let end = 0;
-  for (const { 0: code, index } of shown.text.matchAll(
-    /(?<![\p{L}\p{N}_-])[A-Z]+-\d+(?![\p{L}\p{N}_-])/gu,
-  )) {
-    parts.push(
-      shown.text.slice(end, index),
-      <span className="audit-value-code" key={index}>
-        {code}
-      </span>,
-    );
-    end = index + code.length;
-  }
-  parts.push(shown.text.slice(end));
   return (
     <>
       <span
         className={`audit-value${auditMonoValue(name, shown.text) ? " is-mono" : ""}${strong ? " is-now" : ""}${long && !full ? " is-clamped" : ""}`}
       >
-        {parts}
+        <Codes text={shown.text} />
       </span>
       {long && !full ? (
         <button
@@ -404,10 +409,13 @@ export function ActivityEntry({
               aria-label={link.name}
               onClick={link.onOpen}
             >
-              {title}
+              {/* One span: the 44px inline-flex link keeps the words together. */}
+              <span>
+                <Codes text={title} />
+              </span>
             </button>
           ) : (
-            title
+            <Codes text={title} />
           )}
         </p>
         <Marks entry={entry} />

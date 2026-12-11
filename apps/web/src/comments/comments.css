@@ -26,9 +26,17 @@
   flex-wrap: wrap;
   gap: var(--space-sm);
 }
+/* The 44px ⋯ stays on the author line; the name and role wrap first. */
 .comment-title {
+  flex-wrap: nowrap;
   justify-content: space-between;
   font-weight: 600;
+}
+.comment-title > span {
+  min-width: 0;
+}
+.comment-title > :not(span) {
+  flex: none;
 }
 .comment-title span,
 .comment-text {

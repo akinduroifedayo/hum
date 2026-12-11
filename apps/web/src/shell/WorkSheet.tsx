@@ -267,7 +267,7 @@ export function WorkSheet({
 
   return (
     <main ref={sheet} className="shell-sheet loc-sheet">
-      <header className="sheet-head">
+      <header className={`sheet-head${asset && !meter ? " asset-head" : ""}`}>
         {drawer ? (
           <button
             ref={drawer.triggerRef}

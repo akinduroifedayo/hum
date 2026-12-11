@@ -539,20 +539,22 @@ export function EditMeterDialog({
             )}
           </Row>
           <fieldset
-            className="hum-segmented meter-segmented"
+            className="wo-fieldset meter-kind-field"
             disabled={locked || write.busy || write.checkFirst}
           >
-            <legend>{t("web.meters.kind")}</legend>
-            {(["hours", "counter"] as const).map((k) => (
-              <button
-                type="button"
-                key={k}
-                aria-pressed={(locked ? meter?.kind : kind) === k}
-                onClick={() => setKind(k)}
-              >
-                {kindText(k)}
-              </button>
-            ))}
+            <legend className="hum-label">{t("web.meters.kind")}</legend>
+            <div className="hum-segmented">
+              {(["hours", "counter"] as const).map((k) => (
+                <button
+                  type="button"
+                  key={k}
+                  aria-pressed={(locked ? meter?.kind : kind) === k}
+                  onClick={() => setKind(k)}
+                >
+                  {kindText(k)}
+                </button>
+              ))}
+            </div>
           </fieldset>
           <Row
             label={t("web.meters.unit")}

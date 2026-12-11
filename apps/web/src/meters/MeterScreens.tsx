@@ -38,6 +38,7 @@ import {
   type Reading,
   type ReadingFilter,
   readingCounts,
+  usageBarHeight,
   usageChart,
   usageScale,
   useForReading,
@@ -480,12 +481,13 @@ function DailyUse({
   if (!chart) return null;
   const { bars, average } = chart;
   const max = usageScale(bars, average);
-  const baseline = 100;
-  const scale = (rate: number) => (Math.max(0, rate) * 96) / max;
+  const plotTop = 20;
+  const plot = 96;
+  const baseline = plotTop + plot;
   const averageText = t("web.meters.chartAverage", {
     value: rateText(average),
   });
-  const averageY = baseline - scale(average);
+  const averageY = baseline - (Math.max(0, average) * plot) / max;
   return (
     <section className="asset-section meter-chart">
       <h2 className="hum-type-title-section">{t("web.meters.useChart")}</h2>
@@ -513,26 +515,34 @@ function DailyUse({
             className="meter-chart-baseline"
           />
           {bars.map((bar) => {
-            const height = scale(bar.rate);
+            const { height, capped } = usageBarHeight(bar.rate, max, plot);
+            const x = bar.day * 15 + 2;
             return (
-              <rect
-                key={bar.id}
-                x={bar.day * 15 + 2}
-                y={baseline - Math.max(1, height)}
-                width="11"
-                height={Math.max(1, height)}
-                className={
-                  bar.flagged ? "meter-bar-flagged" : "meter-bar-confirmed"
-                }
-                fill={bar.flagged ? `url(#${pattern})` : undefined}
-              >
-                <title>
-                  {meterDate(bar.at, timeZone, false)} ·{" "}
-                  {t("web.meters.rate", {
-                    reading: readingText(bar.rate, history.meter.unit),
-                  })}
-                </title>
-              </rect>
+              <g key={bar.id}>
+                <rect
+                  x={x}
+                  y={baseline - height}
+                  width="11"
+                  height={height}
+                  className={
+                    bar.flagged ? "meter-bar-flagged" : "meter-bar-confirmed"
+                  }
+                  fill={bar.flagged ? `url(#${pattern})` : undefined}
+                >
+                  <title>
+                    {meterDate(bar.at, timeZone, false)} ·{" "}
+                    {t("web.meters.rate", {
+                      reading: readingText(bar.rate, history.meter.unit),
+                    })}
+                  </title>
+                </rect>
+                {capped ? (
+                  <path
+                    d={`M${x - 2} ${plotTop + 9}l15 -4v3l-15 4z`}
+                    className="meter-bar-break"
+                  />
+                ) : null}
+              </g>
             );
           })}
           <line
@@ -542,12 +552,7 @@ function DailyUse({
             y2={averageY}
             className="meter-average"
           />
-          <text
-            x="465"
-            y={Math.max(12, averageY - 4)}
-            textAnchor="end"
-            className="meter-average-label"
-          >
+          <text x="465" y="12" textAnchor="end" className="meter-average-label">
             {averageText}
           </text>
         </svg>
@@ -581,11 +586,17 @@ function CheckNote({
       {flags.map((reading) => (
         <div key={reading.id}>
           <p>
-            {t("web.meters.needsCheckBody", {
-              reading: readingText(reading.value, history.meter.unit),
-              when: meterDate(reading.recorded_at, timeZone),
-              reason: flagSentence(reading, history.meter),
-            })}
+            {/* A rollover or replacement only explains a lower reading. */}
+            {t(
+              reading.flag === "lower"
+                ? "web.meters.needsCheckBody"
+                : "web.meters.needsCheckBodyHigh",
+              {
+                reading: readingText(reading.value, history.meter.unit),
+                when: meterDate(reading.recorded_at, timeZone),
+                reason: flagSentence(reading, history.meter),
+              },
+            )}
           </p>
           {meters.actions.manage ? (
             <div className="meter-actions">

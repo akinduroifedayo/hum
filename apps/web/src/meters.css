@@ -232,6 +232,11 @@
 .meter-hatch {
   opacity: 0.65;
 }
+.meter-bar-break {
+  fill: var(--bg-sheet);
+  stroke: var(--signal-amber-text);
+  stroke-width: 1;
+}
 .meter-average {
   stroke: var(--text-muted);
   stroke-dasharray: 4 3;
@@ -242,6 +247,14 @@
 }
 .meter-history-table :is(th, td):is(.meter-log-value, .meter-log-use) {
   text-align: right;
+}
+/* A reading keeps its number and unit on one line, and headers stay
+   on one line. The narrow layout stacks rows instead. */
+@media (min-width: 768px) {
+  .meter-history-table th,
+  .meter-history-table .meter-log-value {
+    white-space: nowrap;
+  }
 }
 .meter-history-table .meter-log-by,
 .meter-history-table .meter-log-status {
@@ -417,6 +430,14 @@
   flex-shrink: 0;
   white-space: nowrap;
 }
+@media (min-width: 768px) {
+  .meter-dial-input {
+    gap: var(--space-sm);
+  }
+  .meter-input-line {
+    column-gap: var(--space-md);
+  }
+}
 .meter-preview,
 .meter-reset-preview {
   display: grid;
@@ -431,8 +452,9 @@
 .meter-dialog-pairs {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
-.meter-segmented legend {
-  font-weight: 600;
+/* A rendered legend is not a grid item, so the fieldset gap never reaches it. */
+.meter-kind-field > legend {
+  margin: 0 0 6px;
 }
 .meter-tabs button,
 .meter-page .hum-segmented button,
