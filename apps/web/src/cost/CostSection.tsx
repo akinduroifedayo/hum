@@ -1,5 +1,5 @@
 import { type CostKindId, isLiveMedia, type Media } from "@hum/session";
-import { useEffect, useId, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useId, useMemo, useState } from "react";
 import {
   type CostApi,
   loadWorkOrderCost,
@@ -24,10 +24,45 @@ import { CostReadout } from "./CostReadout.tsx";
 import { OtherCostDialog } from "./OtherCostDialog.tsx";
 
 /**
+ * A Cost section's parts, sharing one state, for a page that places the
+ * strip apart from the ledger (#819). `strip` is the failed plate when cost
+ * didn't load; `ledger` is then null.
+ */
+export interface CostParts {
+  heading: ReactNode;
+  strip: ReactNode;
+  ledger: ReactNode;
+  headingId: string;
+  busy: boolean;
+}
+
+/** The parts in today's order, in one section. */
+export function CostStack({
+  parts,
+  className = "cost-section",
+}: {
+  parts: CostParts;
+  className?: string;
+}) {
+  return (
+    <section
+      className={className}
+      aria-labelledby={parts.headingId}
+      aria-busy={parts.busy}
+    >
+      {parts.heading}
+      {parts.strip}
+      {parts.ledger}
+    </section>
+  );
+}
+
+/**
  * A work order's Cost section (#416): readout, ledger and other cost entry. Labour
  * money shows only where the server sends it (rule 7). A new `refreshKey`
  * (the work order or its time changed) reads again; null waits for the
- * detail, and the same key again reads nothing.
+ * detail, and the same key again reads nothing. `children` places the parts;
+ * without it they stack as `CostStack`.
  */
 export function CostSection({
   api,
@@ -40,6 +75,8 @@ export function CostSection({
   uploadReceipt,
   onReceiptSaved,
   detailFailed,
+  stripMax,
+  children = (parts) => <CostStack parts={parts} />,
 }: {
   api: CostApi;
   workOrderId: string;
@@ -58,6 +95,9 @@ export function CostSection({
    * read again. `attempt` is that failure (a new object each time); `retry`
    * reads the detail. */
   detailFailed: { attempt: object; retry: () => void } | null;
+  /** The record page's cap on strip columns (`recordLayoutOf`). */
+  stripMax?: 4 | 2;
+  children?: (parts: CostParts) => ReactNode;
 }) {
   const headingId = useId();
   const [state, setState] = useState<
@@ -158,16 +198,16 @@ export function CostSection({
     [lines, kind, timeZone],
   );
 
-  return (
-    <section
-      className="cost-section"
-      aria-labelledby={headingId}
-      aria-busy={state.kind === "loading"}
-    >
+  const parts: CostParts = {
+    headingId,
+    busy: state.kind === "loading",
+    heading: (
       <h2 id={headingId} className="hum-type-title-section">
         {words.title}
       </h2>
-      {state.kind === "failed" ? (
+    ),
+    strip:
+      state.kind === "failed" ? (
         <SectionLoadFailed
           title={words.loadFailedTitle}
           body={statesCopy.serverBody}
@@ -192,7 +232,13 @@ export function CostSection({
             readout={readout}
             selected={kind}
             onSelect={(next) => setSelected(toggledKind(kind, next))}
+            max={stripMax}
           />
+        </>
+      ),
+    ledger:
+      state.kind === "failed" ? null : (
+        <div className="cost-ledger-part">
           <CostLedger
             view={ledger}
             otherById={otherById}
@@ -210,8 +256,13 @@ export function CostSection({
             }
             onClearFilter={() => setSelected(null)}
           />
-        </>
-      )}
+        </div>
+      ),
+  };
+
+  return (
+    <>
+      {children(parts)}
       {operation ? (
         <OtherCostDialog
           operation={operation}
@@ -240,6 +291,6 @@ export function CostSection({
           }}
         />
       ) : null}
-    </section>
+    </>
   );
 }

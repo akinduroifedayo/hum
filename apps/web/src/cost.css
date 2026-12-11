@@ -1,11 +1,18 @@
 /* The Cost section (#416, DESIGN.md "Labour and other cost"): readout,
    kind filter and ledger. Reused by the asset roll-up. */
 .cost-section {
+  border-top: 1px solid var(--border-hairline);
+  padding-top: var(--space-lg);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+}
+/* The ledger carries its own container, so it reads the same wherever the
+   record page places it apart from the strip (#819). */
+.cost-ledger-part {
   container: cost / inline-size;
   /* A ledger row's kind-icon column: the 16px icon with room to centre. */
   --cost-icon-column: 20px;
-  border-top: 1px solid var(--border-hairline);
-  padding-top: var(--space-lg);
   display: flex;
   flex-direction: column;
   gap: var(--space-md);

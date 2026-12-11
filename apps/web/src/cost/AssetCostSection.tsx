@@ -4,7 +4,14 @@ import type {
   CostKindId,
   PeriodCost,
 } from "@hum/session";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import {
+  type ReactNode,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   anyCostLines,
   COST_PERIODS,
@@ -38,6 +45,7 @@ import {
   TimeCategoryChip,
 } from "./CostLedger.tsx";
 import { COST_KIND_ICONS, CostReadout } from "./CostReadout.tsx";
+import { type CostParts, CostStack } from "./CostSection.tsx";
 
 /** The pages read so far for one filter. */
 interface LedgerPages {
@@ -64,6 +72,8 @@ const pagesOf = (answer: AssetCostLines) => ({
  * order's lines grouped by kind. Read-only; labour money shows only where
  * the server sends it (rule 7). Hum groups, filters and pages the lines
  * (#568): a filter or period reads the first page again, `Show more` the next.
+ * `children` places the parts (the period control is in `heading`); without
+ * it they stack as `CostStack`.
  */
 export function AssetCostSection({
   costApi,
@@ -72,6 +82,10 @@ export function AssetCostSection({
   timeZone,
   online,
   onOpenWorkOrder,
+  stripMax,
+  children: place = (parts) => (
+    <CostStack parts={parts} className="cost-section asset-cost" />
+  ),
 }: {
   costApi: CostApi;
   asset: AssetRow;
@@ -79,6 +93,9 @@ export function AssetCostSection({
   timeZone: string;
   online: boolean;
   onOpenWorkOrder: (id: string) => void;
+  /** The record page's cap on strip columns (`recordLayoutOf`). */
+  stripMax?: 4 | 2;
+  children?: (parts: CostParts) => ReactNode;
 }) {
   const headingId = useId();
   const { id: assetId, version } = asset;
@@ -242,12 +259,10 @@ export function AssetCostSection({
       return next;
     });
 
-  return (
-    <section
-      className="cost-section asset-cost"
-      aria-labelledby={headingId}
-      aria-busy={loading || pages?.reading === true}
-    >
+  const parts: CostParts = {
+    headingId,
+    busy: loading || pages?.reading === true,
+    heading: (
       <div className="asset-cost-head">
         <div className="asset-cost-heading">
           <h2 id={headingId} className="hum-type-title-section">
@@ -273,115 +288,122 @@ export function AssetCostSection({
           ))}
         </fieldset>
       </div>
-      {failed ? (
-        <SectionLoadFailed
-          title={words.loadFailedTitle}
-          body={statesCopy.serverBody}
-          offlineBody={words.loadOfflineBody}
-          offline={!online}
-          onRetry={() => {
-            setCost({ kind: "loading" });
-            setLedger({ kind: "loading" });
-            setTries((n) => n + 1);
-          }}
+    ),
+    strip: failed ? (
+      <SectionLoadFailed
+        title={words.loadFailedTitle}
+        body={statesCopy.serverBody}
+        offlineBody={words.loadOfflineBody}
+        offline={!online}
+        onRetry={() => {
+          setCost({ kind: "loading" });
+          setLedger({ kind: "loading" });
+          setTries((n) => n + 1);
+        }}
+      />
+    ) : (
+      <>
+        {loading ? (
+          <p className="sr-only" role="status">
+            {words.loading}
+          </p>
+        ) : null}
+        <CostReadout
+          readout={readout}
+          selected={readout ? kind : null}
+          onSelect={(next) => chooseKind(toggledKind(kind, next))}
+          max={stripMax}
         />
-      ) : (
-        <>
-          {loading ? (
-            <p className="sr-only" role="status">
-              {words.loading}
-            </p>
-          ) : null}
-          <CostReadout
-            readout={readout}
-            selected={readout ? kind : null}
-            onSelect={(next) => chooseKind(toggledKind(kind, next))}
-          />
-          {children.length > 0 ? (
-            <fieldset className="asset-cost-scopes">
-              <legend className="sr-only">{words.filterByAsset}</legend>
-              <ScopeChip
-                name={words.allAssets}
-                drawing={null}
-                total={readout?.total ?? null}
-                excluding={excluding}
-                pressed={scope === null}
-                onPress={() => chooseScope(null)}
-              />
-              {scopes.map((id) => {
-                const row = assets.tree.get(id);
-                return (
-                  <ScopeChip
-                    key={id}
-                    name={nameOf(id)}
-                    drawing={
-                      assets.assetTypes.get(row?.asset_type_id ?? "")
-                        ?.drawing ?? null
-                    }
-                    total={
-                      totals === null
-                        ? null
-                        : (totals.get(id) ?? formatMoney("0"))
-                    }
-                    excluding={excluding}
-                    pressed={scope === id}
-                    onPress={() => chooseScope(scope === id ? null : id)}
-                  />
-                );
-              })}
-            </fieldset>
-          ) : null}
-          {view ? (
-            <div className="cost-ledger">
-              {view.chip ? (
-                <CostFilter chip={view.chip} onClear={clearKind} />
-              ) : null}
-              {view.empty ? (
-                <p className="cost-empty">{view.empty}</p>
-              ) : (
-                <>
-                  <h3 className="asset-cost-ledger-head">
-                    {words.ledgerNewestFirst(view.lines)}
-                  </h3>
-                  <ul className="cost-days" aria-label={words.ledger}>
-                    {view.months.map((month) => (
-                      <li key={month.month} className="cost-day">
-                        <h4 className="cost-day-head">{month.label}</h4>
-                        <ul className="cost-rows">
-                          {month.groups.map((group) => (
-                            <GroupRow
-                              key={group.key}
-                              group={group}
-                              assetName={nameOf(group.assetId)}
-                              open={open.has(group.key)}
-                              onToggle={() => toggleGroup(group.key)}
-                              onOpenWorkOrder={onOpenWorkOrder}
-                            />
-                          ))}
-                        </ul>
-                      </li>
-                    ))}
-                  </ul>
-                  {view.more > 0 ? (
-                    <button
-                      type="button"
-                      className="hum-btn hum-btn--secondary asset-cost-more"
-                      disabled={pages?.reading === true}
-                      onClick={showMore}
-                    >
-                      {words.showMore}
-                    </button>
-                  ) : null}
-                </>
-              )}
-            </div>
-          ) : (
-            <CostLedgerSkeleton />
-          )}
-        </>
-      )}
-    </section>
-  );
+      </>
+    ),
+    ledger: failed ? null : (
+      <div className="cost-ledger-part">
+        {children.length > 0 ? (
+          <fieldset className="asset-cost-scopes">
+            <legend className="sr-only">{words.filterByAsset}</legend>
+            <ScopeChip
+              name={words.allAssets}
+              drawing={null}
+              total={readout?.total ?? null}
+              excluding={excluding}
+              pressed={scope === null}
+              onPress={() => chooseScope(null)}
+            />
+            {scopes.map((id) => {
+              const row = assets.tree.get(id);
+              return (
+                <ScopeChip
+                  key={id}
+                  name={nameOf(id)}
+                  drawing={
+                    assets.assetTypes.get(row?.asset_type_id ?? "")?.drawing ??
+                    null
+                  }
+                  total={
+                    totals === null
+                      ? null
+                      : (totals.get(id) ?? formatMoney("0"))
+                  }
+                  excluding={excluding}
+                  pressed={scope === id}
+                  onPress={() => chooseScope(scope === id ? null : id)}
+                />
+              );
+            })}
+          </fieldset>
+        ) : null}
+        {view ? (
+          <div className="cost-ledger">
+            {view.chip ? (
+              <CostFilter chip={view.chip} onClear={clearKind} />
+            ) : null}
+            {view.empty ? (
+              <p className="cost-empty">{view.empty}</p>
+            ) : (
+              <>
+                <h3 className="asset-cost-ledger-head">
+                  {words.ledgerNewestFirst(view.lines)}
+                </h3>
+                <ul className="cost-days" aria-label={words.ledger}>
+                  {view.months.map((month) => (
+                    <li key={month.month} className="cost-day">
+                      <h4 className="cost-day-head">{month.label}</h4>
+                      <ul className="cost-rows">
+                        {month.groups.map((group) => (
+                          <GroupRow
+                            key={group.key}
+                            group={group}
+                            assetName={nameOf(group.assetId)}
+                            open={open.has(group.key)}
+                            onToggle={() => toggleGroup(group.key)}
+                            onOpenWorkOrder={onOpenWorkOrder}
+                          />
+                        ))}
+                      </ul>
+                    </li>
+                  ))}
+                </ul>
+                {view.more > 0 ? (
+                  <button
+                    type="button"
+                    className="hum-btn hum-btn--secondary asset-cost-more"
+                    disabled={pages?.reading === true}
+                    onClick={showMore}
+                  >
+                    {words.showMore}
+                  </button>
+                ) : null}
+              </>
+            )}
+          </div>
+        ) : (
+          <CostLedgerSkeleton />
+        )}
+      </div>
+    ),
+  };
+
+  return place(parts);
 }
 
 function ScopeChip({
