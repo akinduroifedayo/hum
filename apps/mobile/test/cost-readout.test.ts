@@ -381,8 +381,7 @@ test("the asset roll-up ledger is one shared section, not a card in a card (#649
     new URL("../src/assets/AssetDetails.tsx", import.meta.url),
     "utf8",
   );
-  // The roll-up is the record's strip, drawn bare above the tab control
-  // (#819), never inside Details and never wrapped in a card.
+  // The roll-up is the record's strip, never inside Details.
   assert.doesNotMatch(details, /\bcost\b/);
   const tab = readFileSync(
     new URL("../src/locations/AssetsTab.tsx", import.meta.url),

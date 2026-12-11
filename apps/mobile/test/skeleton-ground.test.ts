@@ -221,9 +221,8 @@ const handDrawn: {
     ground: () => ["surfaceElevated"],
   },
   {
-    // The cost strip's skeleton (#819): bars inside the strip's cells, in
-    // the one inset group painted colors.surface (StripGroup), on a work
-    // order or an asset record.
+    // The cost strip's skeleton bars sit in its inset group (StripGroup),
+    // painted colors.surface.
     file: "cost/CostReadout.tsx",
     name: "Cost strip loading cells",
     fill: /styles\.skeletonBar,\s*\{ width, backgroundColor: ([^}]+?) \}/,

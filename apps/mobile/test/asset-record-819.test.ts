@@ -8,10 +8,6 @@ import {
   levelHeaderOf,
 } from "../src/locations/record-page.ts";
 
-// #819: the phone asset record reads nameplate, exception notes, the cost
-// strip, the Details | Activity control, then the body; Details leads with
-// the work lists. #886 item 3: no parent line above the ID on Android.
-
 const source = (file: string) =>
   readFileSync(new URL(`../src/${file}`, import.meta.url), "utf8");
 

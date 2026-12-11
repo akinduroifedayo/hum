@@ -485,7 +485,6 @@ export const workOrderCopy = {
     }),
   noOpenWork: t("mobile.work-orders.copy.workOrderCopy.noOpenWork"),
   noWorkHistory: t("mobile.work-orders.copy.workOrderCopy.noWorkHistory"),
-  // #819 States table: neither list has work.
   noAssetWork: t("mobile.work-orders.copy.workOrderCopy.noAssetWork"),
 
   // Photos and recordings (#160, DESIGN.md #145).
@@ -558,7 +557,6 @@ export const workOrderCopy = {
     t("mobile.work-orders.copy.workOrderCopy.markedBy", { name, role, time }),
 } as const;
 
-/** The work order record's `Next step` and pinned bar (DESIGN.md #819). */
 export const recordPageCopy = {
   nextStep: t("mobile.work-orders.record-page.nextStep"),
   startBlocked: t("mobile.work-orders.record-page.startBlocked"),

@@ -320,9 +320,8 @@ export function AssetsTab({
   onMessage: (text: string) => void;
   /** The flag offer under a search that found nothing (#98). */
   onFlagQuery?: { offer: string; flag: (query: string) => void };
-  /** An asset's downtime panel and `From flags` section (#98): kept photos and the flags behind it. */
+  /** An asset's downtime panel and `From flags` section: kept photos and the flags behind it. */
   assetFlags?: (assetId: string) => ReactNode;
-  /** An asset's `Open work` and `Work history`, first in Details (#819). */
   assetWork?: (assetId: string) => ReactNode;
   /** The asset's Cost readout (#416). */
   assetCost?: (assetId: string) => ReactNode;
@@ -674,7 +673,6 @@ export function AssetsTab({
     : level.location
       ? pillFor(level.location)
       : null;
-  // The asset's Details tab, in assetDetailsOrder (#819).
   const assetDetails: Record<AssetDetailsPart, ReactNode> | null = asset
     ? {
         work: assetWork?.(asset.id),
@@ -725,7 +723,6 @@ export function AssetsTab({
         ),
       }
     : null;
-  // The asset record, top to bottom (#819): the screen maps assetPageOrder.
   const assetPage: Record<AssetPagePart, ReactNode> | null = asset
     ? {
         nameplate: (
@@ -809,7 +806,6 @@ export function AssetsTab({
             )}
           </>
         ),
-        // On both tabs: the strip sits above the tab control.
         strip: assetCost?.(asset.id) ?? null,
         tabs: maySeeActivity ? (
           <AssetPageTabs
@@ -1325,7 +1321,6 @@ function LevelTitle({
   title: string;
   titleRef?: Ref<HostInstance>;
   kind: "asset" | "location";
-  /** A location's parent location or site; Android starts its facts with it. */
   parent: string | null;
   code: string | null;
   meta: string;

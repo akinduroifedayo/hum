@@ -35,7 +35,7 @@ describe("phone states helpers (#659 #661 #664 #667)", () => {
   it("draws skeleton bars 12pt high with a 6pt radius", async () => {
     const { skeletonBar, skeletonRows } = await states();
     assert.deepEqual(skeletonBar, { height: 12, radius: 6 });
-    for (const shape of ["document", "cost", "lines", "settings"]) {
+    for (const shape of ["document", "lines", "settings"]) {
       const rows = skeletonRows(shape);
       assert.ok(rows.length >= 3, shape);
       for (const width of rows) assert.match(width, /^\d{1,3}%$/, shape);
@@ -139,8 +139,7 @@ describe("phone states at their call sites", () => {
       "../src/cost/TimeEntries.tsx",
     ])
       assert.match(read(file), /<SkeletonBars/, file);
-    // Cost draws its skeleton in the strip's shape (#819): a dash for the
-    // total and four cells, after 300ms on a first online load.
+    // Cost draws its own skeleton in the strip's cells, not SkeletonBars.
     const cost = read("../src/cost/CostReadout.tsx");
     assert.match(cost, /<SkeletonBar width=/);
     assert.match(cost, /accessibilityState=\{\{ busy: true \}\}/);

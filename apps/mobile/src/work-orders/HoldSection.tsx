@@ -140,10 +140,7 @@ export function PhoneTimeStrip({
 }: {
   strip: PhoneTimeStripView;
   startGuarded: boolean;
-  /**
-   * `Start timer` is the pinned bar's primary (#819), so the strip doesn't
-   * repeat it; `Stop timer` and `Add time` stay here.
-   */
+  /** `Start timer` is the pinned bar's primary, so the strip doesn't repeat it. */
   startInBar?: boolean;
   onStartTimer: () => void;
   onStopTimer: () => void;

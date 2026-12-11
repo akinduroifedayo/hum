@@ -11,13 +11,11 @@ export const skeletonBar = {
 } as const;
 
 /** The layout a skeleton stands in for. */
-export type SkeletonShape = "document" | "cost" | "lines" | "settings";
+export type SkeletonShape = "document" | "lines" | "settings";
 
 const shapes: Record<SkeletonShape, readonly `${number}%`[]> = {
   // A title, two meta lines and the start of the preview.
   document: ["60%", "40%", "30%", "100%"],
-  // The total, the share bar and two tile lines.
-  cost: ["35%", "100%", "80%", "60%"],
   lines: ["90%", "70%", "80%"],
   // A section heading, then rows.
   settings: ["40%", "100%", "100%", "70%", "100%"],

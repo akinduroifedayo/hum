@@ -16,9 +16,6 @@ import {
 } from "../src/cost/strip.ts";
 import { largeTextScale } from "../src/shell/layout.ts";
 
-// The readout strip (DESIGN.md "Record page anatomy (#819)", *Readout strip*
-// and the States table): the #411 readout redrawn as one inset group.
-
 const kind = (amount: string, lines: number) => ({ amount, lines });
 const cost = {
   currency: "GBP",
@@ -159,7 +156,6 @@ describe("strip view (#819)", () => {
         30,
         platform,
       );
-      // The same large-text rule as before: it grows, then holds at 40.
       assert.equal(
         nativeTitleMaxScale(platform, "readout-total"),
         displayTitleCap / 30,

@@ -21,9 +21,6 @@ import {
   WORK_ORDER_PAGE,
 } from "../src/work-orders/record-page.ts";
 
-// DESIGN.md *Record page anatomy (#819)*: the phone work order record's
-// order, its `Next step` lead slot and its pinned bar per state.
-
 const SITE = "6f1c2a52-0d0e-4b65-9a57-1f0d7c3b9a01";
 const ORDER = "4e5f6071-8293-4a41-b5c6-d7e8f9012345";
 

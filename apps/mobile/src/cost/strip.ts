@@ -7,12 +7,6 @@ import {
   tileFilters,
 } from "./model.ts";
 
-// The readout strip (DESIGN.md "Record page anatomy (#819)", *Readout strip*):
-// the #411 Cost readout redrawn as one inset group of four kind cells. These
-// are its plain rules, kept apart from the view so they test without React
-// Native.
-
-/** The kinds in the strip, in the order the cells always draw. */
 export const STRIP_KINDS: readonly CostKindName[] = [
   "labour",
   "parts",
@@ -25,21 +19,17 @@ export interface StripCell {
   tile: CostTile;
   /** Rule 7 hides labour money from this reader: the `Not shown` cell. */
   hidden: boolean;
-  /** A kind at zero keeps its cell; its amount is drawn in secondary ink. */
   zero: boolean;
-  /** Whether the cell is a toggle that filters the ledger below it. */
   filters: boolean;
 }
 
-/** An amount string with no digit above zero (`0.00`, `0`) is zero. */
-export function isZeroAmount(amount: string): boolean {
+function isZeroAmount(amount: string): boolean {
   return !/[1-9]/.test(amount);
 }
 
 /**
- * The four cells in fixed order, labour, parts, services, other, so the grid
- * never changes shape. A kind the readout has no tile for still gets a cell at
- * zero. `hasLedger` is false on the asset roll-up, whose cells are static.
+ * Always four cells in fixed order, so the grid never changes shape.
+ * `hasLedger` is false on the asset roll-up, whose cells are static.
  */
 export function stripCellsOf(
   readout: CostReadoutModel,
@@ -63,27 +53,13 @@ export function stripCellsOf(
   });
 }
 
-/** The page's side insets around the strip (the record page margin). */
-export const STRIP_PAGE_INSET = spacing.lg;
-/** A cell's own side padding. */
+const STRIP_PAGE_INSET = spacing.lg;
 export const STRIP_CELL_PADDING = spacing.md;
-/**
- * The width of one mono digit as a share of the type size. Tabular figures in
- * the mono face run close to 0.6 em; this is an estimate, kept on the wide
- * side so a value near the edge goes to one column rather than clipping.
- */
-export const MONO_DIGIT_EM = 0.6;
+// Mono tabular figures run close to 0.6 em. Kept on the wide side so an
+// amount near the edge goes to one column rather than clipping.
+const MONO_DIGIT_EM = 0.6;
 
-/**
- * How many columns the strip's cells take: `2` (a `2 × 2` grid) normally,
- * `1` when the text size or the widest amount needs it. Amounts never
- * truncate, so the strip goes to one column first.
- *
- * The width check is an estimate: each character of the widest amount
- * (`USD 12,345.67`) is `MONO_DIGIT_EM` × the body-large size × `fontScale`
- * wide, against half of `windowWidth` less the page insets, less the cell's
- * padding on both sides.
- */
+/** Amounts never truncate, so the strip goes to one column first. */
 export function stripColumnsOf({
   fontScale,
   windowWidth,
@@ -104,17 +80,14 @@ export function stripColumnsOf({
   return widest > cell ? 1 : 2;
 }
 
-/** The strip's skeleton waits this long before it shows (States table). */
 export const STRIP_SKELETON_DELAY_MS = 300;
 
-export type StripLoadingLook = "offline" | "earlier" | "nothing" | "skeleton";
+type StripLoadingLook = "offline" | "earlier" | "nothing" | "skeleton";
 
 /**
- * What the strip shows while its cost is loading. Offline always wins, so an
- * old total never shows without a connection. A re-read of the same scope
- * (a refresh) keeps the earlier answer for that scope instead of flashing a
- * skeleton. A first online load shows nothing for `300ms`, then the static
- * skeleton. The phone has no long-wait loader yet, so the skeleton stays.
+ * Offline wins, so an old total never shows without a connection. A refresh
+ * keeps the earlier answer rather than flashing a skeleton. The phone has no
+ * long-wait loader yet, so the skeleton stays.
  */
 export function stripLoadingLook({
   online,

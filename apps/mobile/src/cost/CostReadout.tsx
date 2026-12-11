@@ -40,13 +40,8 @@ import {
   stripLoadingLook,
 } from "./strip.ts";
 
-// The one Cost readout for work order and asset detail (DESIGN.md #411),
-// drawn as the readout strip (#819): the currency and total first, a
-// decorative share bar, then the four kinds as cells of one inset group
-// divided by hairlines, `2 × 2` or one column when the text size or an
-// amount's width needs it (strip.ts). On a work order the visible cells filter
-// the ledger of cost lines below them; an asset has no ledger yet, so its
-// cells are static.
+// On a work order the visible cells filter the ledger of cost lines below
+// them; an asset has no ledger yet, so its cells are static.
 
 /**
  * Reads the scope's cost while it stays on screen. A new record, site or
@@ -65,7 +60,6 @@ export function useCostReadout(
     attempt: number;
     answer: CostState;
   } | null>(null);
-  // The last ready answer, kept across a re-read of the same scope (#819).
   const [kept, setKept] = useState<{
     api: CostApi;
     answer: Extract<CostState, { status: "ready" }>;
@@ -97,8 +91,6 @@ export function useCostReadout(
           snapshot.answer.key === key
         ? snapshot.answer
         : { status: "loading", key };
-    // A refresh of the same scope keeps its earlier answer, never a skeleton
-    // flash; offline wins, so an old total never shows without a connection.
     if (
       state.status === "loading" &&
       kept &&
@@ -333,7 +325,7 @@ function Ledger({
   );
 }
 
-/** A static skeleton bar inside a strip cell (DESIGN.md: never pulse). */
+/** Static: skeletons never pulse. */
 function SkeletonBar({ width }: { width: `${number}%` }) {
   const { colors } = useShell();
   return (
@@ -343,11 +335,7 @@ function SkeletonBar({ width }: { width: `${number}%` }) {
   );
 }
 
-/**
- * The strip's four cells in one inset group: one surface fill, one outer
- * hairline, hairlines between cells, `2 × 2` or one column. No cell has its
- * own border, shadow or fill.
- */
+/** No cell has its own border, shadow or fill. */
 function StripGroup({
   columns,
   cells,
@@ -405,8 +393,7 @@ export function CostReadout({
   const [selected, setSelected] = useState<CostKindName | null>(null);
   const key = state?.key;
   useEffect(() => setSelected(null), [key]);
-  // The skeleton waits `300ms` on a first load, so a quick answer never
-  // flashes one (#819 States table).
+  // The skeleton waits on a first load, so a quick answer never flashes one.
   const loading = state?.status === "loading";
   const [late, setLate] = useState(false);
   useEffect(() => {
@@ -429,7 +416,6 @@ export function CostReadout({
           <CostTitle />
         </View>
       );
-    // The strip's shape: a dash for the total, the bar's track, four cells.
     return (
       <View style={{ gap: 12, paddingVertical: 12 }}>
         <CostTitle />
@@ -497,7 +483,6 @@ export function CostReadout({
     cell.hidden
       ? t("mobile.cost.CostReadout.notShown")
       : `${readout.currency} ${cell.tile.amount}`;
-  // Amounts never truncate: the strip goes to one column first.
   const columns = stripColumnsOf({
     fontScale,
     windowWidth,
@@ -542,7 +527,6 @@ export function CostReadout({
           const detail = tileDetail(cell.tile);
           const body = (
             <>
-              {/* Selected: a 2px ink ring inset in the cell, and the check. */}
               {on ? (
                 <View
                   pointerEvents="none"
@@ -624,7 +608,7 @@ const styles = StyleSheet.create({
     borderRadius: 3,
     overflow: "hidden",
   },
-  // The inset group's shape, as the shared Section group (asset-types/ui).
+  // Matches the inset group of Section in asset-types/ui.
   group: {
     borderRadius: radius.sheet,
     borderWidth: StyleSheet.hairlineWidth,

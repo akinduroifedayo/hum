@@ -1275,8 +1275,6 @@ function WorkOrderPage({
   };
   const showActivity =
     activity.thread !== null || (data.audit !== null && order.version > 0);
-  // DESIGN.md *Record page anatomy (#819)*: the lead slot and the pinned
-  // bar per state, first match wins.
   const hasStatusMoves = rows.length > 0 || closeNote !== null || canHold;
   const lead = leadStateOf({
     status: order.status,
@@ -1297,21 +1295,16 @@ function WorkOrderPage({
     showActivity,
   });
   const pinnedLayout = pinnedAt(recordBar, large);
-  const startRow = rows.find((row) => row.kind === "start");
   const startNote =
     recordBar.primary === "start" &&
     fromToday &&
     todayRow?.start === "start_work"
       ? words.startWorkNote(code)
       : null;
-  // The line under the bar: the Permit or lockout reason, or the Today note.
   const underBar =
     recordBar.primary === "startBlocked" ? recordCopy.startBlocked : startNote;
   const openActivity = () => setStep({ kind: "activity" });
-  const openReopen = () =>
-    setStep({ kind: "reason", move: "reopen", to: "in_progress" });
-  const openSheet = () => setStep({ kind: "sheet" });
-  // WO rule 24: the held start shows why, as built.
+  // WO rule 24: a held start shows why.
   const showStartHeld = () => {
     const alert = startAlertOf(order, code);
     if (alert)
@@ -1320,6 +1313,7 @@ function WorkOrderPage({
       ]);
   };
   const startWork = () => {
+    const startRow = rows.find((row) => row.kind === "start");
     if (startRow) pick(startRow);
   };
   const primaryOf = (
@@ -1356,8 +1350,15 @@ function WorkOrderPage({
             };
   const secondaryOf = (kind: BarSecondary) =>
     kind === "reopen"
-      ? { label: words.reopenAction, onPress: openReopen }
-      : { label: words.changeStatus, onPress: openSheet };
+      ? {
+          label: words.reopenAction,
+          onPress: () =>
+            setStep({ kind: "reason", move: "reopen", to: "in_progress" }),
+        }
+      : {
+          label: words.changeStatus,
+          onPress: () => setStep({ kind: "sheet" }),
+        };
   const markMet = (check: ReadinessCheckName) => {
     const result = data.readiness(order.id, {
       kind: "readiness_mark",
@@ -1373,8 +1374,6 @@ function WorkOrderPage({
   const bar =
     step.kind === "activity" ||
     pinnedLayout.kind === "none" ? null : pinnedOne ? (
-      // Large text keeps one full-width action pinned; the rest of the bar
-      // sits in the scroll by what it explains.
       <PinnedActionBar style={styles.footerStacked}>
         {pinnedOne === "changeStatus" || pinnedOne === "reopen" ? (
           <PinnedAction tone="secondary" {...secondaryOf(pinnedOne)} />
@@ -1436,7 +1435,6 @@ function WorkOrderPage({
         ) : null}
       </PinnedActionBar>
     );
-  // The page's parts in DESIGN.md's one order (WORK_ORDER_PAGE, #819).
   const parts: Record<WorkOrderPagePart, ReactNode> = {
     nameplate: (
       <View style={styles.titleBlock}>
@@ -1826,9 +1824,8 @@ function WorkOrderPage({
       >
         <ScreenBar
           kind="screen"
-          // #819: no ID and no title in the bar on either phone; the ID
-          // shows once, on the content's ID line, and the content title is
-          // the screen's heading.
+          // The ID shows once, on the content's ID line, and the content
+          // title is the screen's heading.
           title={null}
           back={
             step.kind === "activity"
@@ -2206,11 +2203,7 @@ function ActivityLink({
   );
 }
 
-/**
- * The pinned bar's one action at large text sizes (#257). Marigold only for
- * a primary; `Change status` and `Reopen…` keep the standard secondary at
- * the same height and cap (#819).
- */
+/** The pinned bar's one action at large text sizes. */
 function PinnedAction({
   label,
   accessibilityLabel,
@@ -2221,7 +2214,7 @@ function PinnedAction({
   label: string;
   accessibilityLabel?: string;
   tone?: "primary" | "secondary";
-  /** Start work held by Permit or lockout: drawn disabled, opens why. */
+  /** A held Start work: drawn disabled but still opens why. */
   dimmed?: boolean;
   onPress: (() => void) | undefined;
 }) {
@@ -2264,11 +2257,6 @@ function PinnedAction({
   );
 }
 
-/**
- * The bar's one Marigold (#819): `Resume work`, `Start work` or `Start
- * timer`, filling the bar after the Activity link and the secondary. A held
- * start is drawn disabled and opens why.
- */
 function BarPrimary({
   label,
   spoken,
@@ -2306,12 +2294,7 @@ function BarPrimary({
   );
 }
 
-/**
- * The work order's lead slot (#819): the eyebrow `Next step` and one
- * sentence, no button (its action is the bar's primary). Lifted only while
- * the viewer's own timer runs here. Read once on arrival; a change while
- * open is announced politely.
- */
+/** No button: its action is the bar's primary. */
 function NextStepGroup({
   sentence,
   lifted,
@@ -2512,10 +2495,6 @@ function StatusCard({
   );
 }
 
-/**
- * The status card's dated history (#819): its own group after `Checklist`,
- * under `Status history`. A cancelled work order keeps its one line.
- */
 function StatusHistory({
   order,
   events,

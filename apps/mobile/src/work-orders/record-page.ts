@@ -10,12 +10,7 @@ import type { NativePlatform } from "@hum/tokens";
 import { look } from "../auth/look.ts";
 import { recordPageCopy as words } from "./copy.ts";
 
-/**
- * The phone work order record's anatomy (DESIGN.md *Record page anatomy
- * (#819)*): the fixed order of its parts, the `Next step` lead slot and the
- * pinned bar per state. The page renders its parts by mapping over
- * `WORK_ORDER_PAGE`, so this table is the screen's order.
- */
+/** The page maps over this table, so it is the screen's order. */
 export const WORK_ORDER_PAGE = [
   "nameplate",
   "exceptions",
@@ -29,14 +24,12 @@ export const WORK_ORDER_PAGE = [
 
 export type WorkOrderPagePart = (typeof WORK_ORDER_PAGE)[number];
 
-/** The checklist step the lead slot names: the first with no counted result. */
-export interface NextChecklistStep {
+interface NextChecklistStep {
   number: number;
   total: number;
   text: string;
 }
 
-/** What leads the page under the nameplate (first match wins). */
 export type LeadState =
   | { kind: "onHold" }
   | { kind: "notStarted"; readiness: StartReadiness }
@@ -47,19 +40,17 @@ export type LeadState =
 export interface LeadInput {
   status: WorkOrderStatus;
   readiness: Readiness;
-  /** The person's status move kinds (`moveRows`, WO rule 8 applied). */
+  /** From `moveRows`, with WO rule 8 applied. */
   moveKinds: readonly string[];
   /** The person may close it: an offered `close` move, or the close-waits note. */
   mayClose: boolean;
-  /** The person's own timer on this work order. */
   myTimer: { canStart: boolean; running: boolean };
   /** Any status move, the close-waits note, or Put on hold. */
   hasStatusMoves: boolean;
   checklist: Pick<ChecklistState, "sections" | "total"> | null;
 }
 
-/** The first checklist step with no counted result, or null when none is left. */
-export function nextChecklistStep(
+function nextChecklistStep(
   checklist: LeadInput["checklist"],
 ): NextChecklistStep | null {
   if (!checklist) return null;
@@ -72,9 +63,8 @@ export function nextChecklistStep(
 }
 
 /**
- * The lead slot's state, per the table in *Work order lead slot*. "Not
- * started" is a work order this person may move to In progress: the same
- * rule that offers `Start work`.
+ * "Not started" is a work order this person may move to In progress: the
+ * same rule that offers `Start work`.
  */
 export function leadStateOf(input: LeadInput): LeadState {
   if (input.status === "on_hold") return { kind: "onHold" };
@@ -90,7 +80,6 @@ export function leadStateOf(input: LeadInput): LeadState {
   return { kind: "none" };
 }
 
-/** The `Next step` sentence, or null for no group (on hold, or nothing next). */
 export function nextStepSentence(lead: LeadState): string | null {
   switch (lead.kind) {
     case "notStarted": {
@@ -119,7 +108,6 @@ export type BarSecondary = "changeStatus" | "reopen";
 export interface RecordBar {
   primary: BarPrimary | null;
   secondary: BarSecondary | null;
-  /** The `Activity · N` link at the bar's leading end. */
   activity: boolean;
 }
 
@@ -132,8 +120,8 @@ export interface BarInput {
 }
 
 /**
- * The pinned bar per lead state. `Change status` and `Reopen…` are the
- * standard secondary, never the Marigold; the primary is the one Marigold.
+ * `Change status` and `Reopen…` are the standard secondary, never the
+ * Marigold; the primary is the one Marigold.
  */
 export function recordBarOf(lead: LeadState, input: BarInput): RecordBar {
   const status: BarSecondary | null = input.hasStatusMoves
@@ -163,17 +151,15 @@ export function recordBarOf(lead: LeadState, input: BarInput): RecordBar {
   }
 }
 
-/** How the bar draws: its row of controls, one full-width action, or none. */
-export type PinnedLayout =
+type PinnedLayout =
   | { kind: "row"; bar: RecordBar }
   | { kind: "one"; action: BarPrimary | BarSecondary }
   | { kind: "none" };
 
 /**
- * At large text the bar pins one full-width action: the primary, else the
- * secondary. The rest (a secondary beside a primary, Activity, the lines
- * under the bar) move into the scrolling content. A read-only record has no
- * bar at large text, and no bar at all when it has no activity either.
+ * At large text only one full-width action stays pinned. The rest (a
+ * secondary beside a primary, Activity, the lines under the bar) move into
+ * the scrolling content.
  */
 export function pinnedAt(bar: RecordBar, large: boolean): PinnedLayout {
   if (large) {
@@ -185,7 +171,7 @@ export function pinnedAt(bar: RecordBar, large: boolean): PinnedLayout {
     : { kind: "none" };
 }
 
-/** The bar's secondary height: `48dp` on Android, the bar's own on iOS. */
+/** The secondary matches the primary's height. */
 export function barSecondaryHeight(platform: NativePlatform): number {
   return look[platform].primary;
 }

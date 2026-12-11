@@ -179,8 +179,7 @@ export function AssetDetails({
   const { platform } = useShell();
   const extra = type ? assetFieldsOf(type, asset.field_values) : null;
   const unscored = asset.criticality === null && asset.state !== "retired";
-  // Unscored reads as the criticality row's second line, not a note leading
-  // the page (#819, X9); the row's chip says `Not scored` in amber.
+  // The row's chip already says `Not scored` in amber, so only the body shows.
   const critDetail = [
     unscored ? criticalityCopy.unscoredBody(asset.name) : null,
     setsLevelText(asset.criticality),

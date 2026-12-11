@@ -67,7 +67,7 @@ describe("a level's title block: ID, title, then facts and path (#821)", () => {
     it(`${platform}: the code sits above the title, the facts and path below`, () => {
       const d = levelTitle(platform, {});
       const all = lines(d).map((l) => l.text);
-      // Android starts a location's facts with its parent (#886 item 3).
+      // Android starts a location's facts with its parent.
       const factsText =
         platform === "android" ? "Dunmore Works · 12 assets" : "12 assets";
       const id = all.indexOf("PKG");

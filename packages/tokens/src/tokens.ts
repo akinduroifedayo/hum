@@ -311,10 +311,7 @@ export interface NativeTypeStyle {
   readonly weight: 400 | 500 | 600 | 700;
 }
 
-/**
- * `readout-total`: the readout strip's total, `30pt` / `30sp` (DESIGN.md
- * *Record page anatomy (#819)*, *Readout strip*); drawn mono, tabular.
- */
+/** `readout-total` is drawn mono, with tabular figures. */
 export type NativeTypeRole =
   | TypeRole
   | "body-large"
