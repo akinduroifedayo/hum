@@ -8,6 +8,7 @@ import {
   useContext,
   useEffect,
   useImperativeHandle,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -37,6 +38,10 @@ import Reanimated, {
   withTiming,
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
+import {
+  followKeyboardTop,
+  formSheetKeyboardInset,
+} from "../work-orders/close-out-draft-model.ts";
 import { detentSheet as copy } from "./copy.ts";
 import {
   type Detent,
@@ -135,6 +140,7 @@ export function DetentSheet({
   const fromX = useSharedValue(0);
   const fromY = useSharedValue(0);
   const keyboard = useKeyboardShown();
+  const keyboardInset = useSheetKeyboardInset(platform === "ios", height);
 
   const finish = () => onClose();
   /** Moves the top edge to `y`; `done` runs once it is there. */
@@ -319,7 +325,9 @@ export function DetentSheet({
               />
             </Pressable>
             <SheetScroll.Provider value={scroll}>
-              <View style={styles.fill}>{children}</View>
+              <View style={[styles.fill, { paddingBottom: keyboardInset }]}>
+                {children}
+              </View>
             </SheetScroll.Provider>
           </Reanimated.View>
         </GestureDetector>
@@ -353,3 +361,20 @@ const styles = StyleSheet.create({
     borderRadius: radius.pill,
   },
 });
+
+/**
+ * iOS: how far the keyboard reaches into the sheet. The sheet ends at the
+ * window's bottom, so this is the keyboard's height over the window, and the
+ * sheet pads its own content by it (G1: the pinned action sits above the
+ * keyboard). A KeyboardAvoidingView inside the sheet measures from the sheet's
+ * top, not the screen's, and under-pads, so the sheets use this instead.
+ * Android's Modal window resizes for the keyboard.
+ */
+function useSheetKeyboardInset(ios: boolean, height: number): number {
+  const [keyboardTop, setKeyboardTop] = useState<number | null>(null);
+  useLayoutEffect(() => {
+    if (!ios) return;
+    return followKeyboardTop(Keyboard, (top) => setKeyboardTop(top));
+  }, [ios]);
+  return ios ? formSheetKeyboardInset(height, keyboardTop) : 0;
+}

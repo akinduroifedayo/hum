@@ -7,13 +7,7 @@ import {
 } from "@hum/session";
 import { radius, spacing } from "@hum/tokens";
 import { useEffect, useRef, useState } from "react";
-import {
-  Image,
-  KeyboardAvoidingView,
-  StyleSheet,
-  TextInput,
-  View,
-} from "react-native";
+import { Image, StyleSheet, TextInput, View } from "react-native";
 import { Note, PrimaryButton, TextButton } from "../auth/ui";
 import { flagCopy } from "../flags/copy.ts";
 import {
@@ -56,7 +50,7 @@ export function ReportProblemSheet({
     photos: readonly string[],
   ) => Promise<ReportNotice | null>;
 }) {
-  const { colors, platform, fontScale } = useShell();
+  const { colors, fontScale } = useShell();
   const draftKey = `${siteName ?? ""} ${place?.code ?? ""}`;
   const [description, setDescription] = useState(
     () => reportDrafts.get(draftKey) ?? "",
@@ -70,7 +64,6 @@ export function ReportProblemSheet({
   const hasRoom = photos.length < photoLimit;
   const title = t("mobile.requests.report.title");
   const prompt = t("mobile.requests.mine.description");
-  const ios = platform === "ios";
   const limit = error?.tone === "amber" ? error : null;
   useEffect(() => {
     if (!limit) return;
@@ -297,12 +290,8 @@ export function ReportProblemSheet({
   return (
     <DetentSheet ref={sheet} mayClose={() => !busy.current} onClose={keepDraft}>
       <SheetInsets top={0}>
-        <KeyboardAvoidingView
-          behavior={ios ? "padding" : undefined}
-          style={styles.fill}
-        >
-          {contents}
-        </KeyboardAvoidingView>
+        {/* The DetentSheet keeps its content above the keyboard. */}
+        <View style={styles.fill}>{contents}</View>
       </SheetInsets>
     </DetentSheet>
   );

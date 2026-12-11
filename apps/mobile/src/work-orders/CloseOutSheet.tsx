@@ -488,10 +488,8 @@ export function CloseOutSheet({
   };
 
   const body = (
-    <KeyboardAvoidingView
-      behavior={ios ? "padding" : undefined}
-      style={[styles.fill, { backgroundColor: colors.canvas }]}
-    >
+    // The DetentSheet keeps its content above the keyboard (#824 G1).
+    <View style={[styles.fill, { backgroundColor: colors.canvas }]}>
       <View
         style={styles.fill}
         importantForAccessibility={
@@ -957,7 +955,7 @@ export function CloseOutSheet({
           onBack={() => setPicking(null)}
         />
       ) : null}
-    </KeyboardAvoidingView>
+    </View>
   );
 
   // #824 G1: half and full detents on both platforms; Back is Android's

@@ -293,3 +293,30 @@ describe("sheet drafts (#824 G1)", () => {
     assert.equal(drafts.get("b"), "Belt squeal");
   });
 });
+
+describe("a detent sheet keeps its pinned action above the keyboard (#824 G1)", () => {
+  it("pads its own content by the keyboard's height on iOS", () => {
+    assert.match(
+      sheet,
+      /const keyboardInset = useSheetKeyboardInset\(platform === "ios", height\)/,
+    );
+    assert.match(sheet, /paddingBottom: keyboardInset/);
+    assert.match(sheet, /followKeyboardTop\(Keyboard,/);
+    assert.match(sheet, /formSheetKeyboardInset\(height, keyboardTop\)/);
+  });
+
+  it("wraps no sheet in a KeyboardAvoidingView, which measures from the sheet's top", () => {
+    // Inside the sheet it under-pads by the sheet's offset and the
+    // keyboard covers Slide to complete (verifier FAIL on #919).
+    for (const [name, file] of [
+      ["Close-out", closeOut.slice(closeOut.indexOf("const body = ("))],
+      ["Report a problem", report.slice(report.indexOf("<DetentSheet"))],
+      ["Comments", thread.slice(thread.indexOf("<DetentSheet ref={sheet}"))],
+    ] as const)
+      assert.doesNotMatch(
+        file.slice(0, file.indexOf("</DetentSheet>") + 1 || undefined),
+        /<KeyboardAvoidingView/,
+        name,
+      );
+  });
+});

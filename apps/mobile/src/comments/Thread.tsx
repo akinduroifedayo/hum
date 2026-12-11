@@ -29,14 +29,7 @@ import {
 import type { DeviceStore, MediaItem } from "@hum/sync/device";
 import { nativeTextStyle, radius, spacing } from "@hum/tokens";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
-import {
-  Alert,
-  Image,
-  KeyboardAvoidingView,
-  StyleSheet,
-  TextInput,
-  View,
-} from "react-native";
+import { Alert, Image, StyleSheet, TextInput, View } from "react-native";
 import { TextButton } from "../auth/ui";
 import {
   DetentSheet,
@@ -691,10 +684,8 @@ function ComposerSheet({
           }}
         />
       ) : (
-        <KeyboardAvoidingView
-          behavior={platform === "ios" ? "padding" : undefined}
-          style={styles.modal}
-        >
+        // The DetentSheet keeps its content above the keyboard.
+        <View style={styles.modal}>
           <SheetScrollView
             keyboardShouldPersistTaps="handled"
             style={{ backgroundColor: colors.surface }}
@@ -829,7 +820,7 @@ function ComposerSheet({
               ) : null}
             </View>
           </SheetScrollView>
-        </KeyboardAvoidingView>
+        </View>
       )}
     </DetentSheet>
   );
