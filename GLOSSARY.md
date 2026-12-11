@@ -186,7 +186,7 @@ An asset state that pauses its PMs until the asset returns to In service. In sto
 ### Reports and targets
 
 **Target**:
-One value an Admin sets for one report number at one site, such as "PM compliance at least 95%". Hum fixes the direction, at least or at most. A downtime or cost target is entered as a rate, hours a week or an amount a month. Say "metric target" where it could be mistaken for a priority's target finish time.
+One value an Admin sets for one report number at one site, such as "PM compliance at least 95%". Hum fixes the direction, at least or at most. A downtime or cost target is entered as a rate, hours a week or an amount a month. A target belongs to the whole site's number, so a number filtered to one line or one asset shows none. Say "metric target" where it could be mistaken for a priority's target finish time.
 _Avoid_: Goal, KPI, threshold, benchmark
 
 **Scaled target**:
