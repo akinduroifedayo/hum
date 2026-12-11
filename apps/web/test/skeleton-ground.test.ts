@@ -146,6 +146,15 @@ const cssPaint = (
   ),
 ];
 
+// The open work order's full page (#819) sits on the plain ground.
+const RECORD_PAGE_PAINT = cssPaint(
+  "work-orders.css",
+  ".shell-sheet.wo-record-sheet",
+  "bg-ground",
+);
+const recordPage = (name: string): Host =>
+  own(name, [RECORD_PAGE_PAINT], ["bg-ground"]);
+
 /**
  * Every web file that draws a placeholder, with each host it sits on and the
  * ground token that host paints (`proofs` are the lines that paint it, so a
@@ -182,6 +191,7 @@ const hosts: Record<string, Host[]> = {
   ],
   "audit/RecordActivity.tsx": [
     rails("Record activity", ["audit/RecordActivity.tsx", /RecordActivity/]),
+    recordPage("Record activity in the record page's right column"),
   ],
   "close-out/CloseOutSettingsPage.tsx": [
     sheet("Close-out settings", [
@@ -191,14 +201,14 @@ const hosts: Record<string, Host[]> = {
   ],
   "comments/Thread.tsx": [
     {
-      name: "Comment thread (sheet or tray)",
+      name: "Comment thread (sheet, tray or record page)",
       fills: [
         HUM,
         fill("comments/comments.css", ".comment-skeleton .comment-avatar"),
         fill("comments/comments.css", ".comment-photo-placeholder"),
       ],
-      proofs: [SHEET_PAINT, TRAY_PAINT],
-      grounds: ["bg-sheet", "bg-tray"],
+      proofs: [SHEET_PAINT, TRAY_PAINT, RECORD_PAGE_PAINT],
+      grounds: ["bg-sheet", "bg-tray", "bg-ground"],
     },
     {
       name: "Photo placeholder on a landed mention (elevated in dark)",
@@ -241,6 +251,7 @@ const hosts: Record<string, Host[]> = {
   ],
   "cost/CostLedger.tsx": [
     sheet("Cost ledger", ["cost/CostLedger.tsx", /CostLedgerSkeleton/]),
+    recordPage("Cost ledger on the record page"),
   ],
   "cost/CostReadout.tsx": [
     // The strip's cells have no fill (#819): the skeleton sits on the sheet
@@ -474,6 +485,7 @@ const hosts: Record<string, Host[]> = {
   ],
   "work-orders/ChecklistSection.tsx": [
     sheet("Checklist", ["work-orders/ChecklistSection.tsx", /cl-skeleton/]),
+    recordPage("Checklist on the record page"),
   ],
   "work-orders/CloseOutProposal.tsx": [
     own(
@@ -490,6 +502,7 @@ const hosts: Record<string, Host[]> = {
       "work-orders/CloseOutSection.tsx",
       /co-skeleton/,
     ]),
+    recordPage("Close-out section on the record page"),
   ],
   "work-orders/HoldPanel.tsx": [
     own(
@@ -498,8 +511,29 @@ const hosts: Record<string, Host[]> = {
       ["bg-sheet"],
     ),
   ],
+  "work-orders/RecordSkeleton.tsx": [
+    own(
+      "Record page",
+      [
+        RECORD_PAGE_PAINT,
+        [
+          "work-orders/WorkOrdersPage.tsx",
+          /shell-sheet wo-sheet wo-record-sheet/,
+        ],
+      ],
+      ["bg-ground"],
+    ),
+  ],
   "work-orders/WorkOrdersPage.tsx": [
     sheet("Work orders", ["work-orders/WorkOrdersPage.tsx", /shell-sheet/]),
+    own(
+      "Next step slot on the record page",
+      [
+        RECORD_PAGE_PAINT,
+        ["work-orders/WorkOrdersPage.tsx", /hum-skeleton wo-skel-lead/],
+      ],
+      ["bg-ground"],
+    ),
     // The washed list (#858) loads in its white card, never on the wash.
     own(
       "Work orders list card",
