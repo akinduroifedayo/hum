@@ -899,7 +899,7 @@ Concentric corner nesting (`innerRadius = max(4px, outerRadius - padding)`):
 
 [shadcn/ui](https://ui.shadcn.com/) and [Animate UI](https://animate-ui.com/) are where we look first when building a web component: its parts, keyboard and screen-reader behaviour, and states. They are not where Hum gets its look. Ife asked for both: "Let's actively start using these for components etc" (2026-12-10). This section is the design lead's plan for how; the product lead approved the direction (2026-12-10).
 
-**Dependencies (repo `AGENTS.md`).** Ife approved Base UI (`@base-ui/react`) and `cmdk` for `apps/web` only on 2026-12-11. This includes the Radix Dialog dependency used internally by `cmdk`. Hum must not add Radix as a direct dependency or import it directly. Sonner and every other runtime dependency named below (TanStack, Recharts, Motion) still need separate approval.
+**Dependencies (repo `AGENTS.md`).** Ife approved Base UI (`@base-ui/react`) and `cmdk` for `apps/web` only on 2026-12-11. This includes the Radix packages used internally by `cmdk`, such as Radix Dialog. Hum must not add Radix as a direct dependency or import it directly. Sonner and every other runtime dependency named below (TanStack, Recharts, Motion) still need separate approval.
 
 **Web only.** The phone apps (Expo, React Native, `@expo/ui`, Reanimated) keep their platform sheets, menus and pickers. Neither library runs there. Only ideas about parts and accessibility carry over.
 
