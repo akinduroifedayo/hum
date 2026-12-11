@@ -1285,9 +1285,8 @@ function LevelBar({
 }
 
 /**
- * A level's title block (#821): the ID line (code, meta and an exception
- * pill) above the title, then the deep path under it; it scrolls with the
- * rows. On Android the parent's name is the eyebrow over both.
+ * A level's title block (#821): the code and any exception pill above
+ * the title, then the facts and deep path. It scrolls with the rows.
  */
 function LevelTitle({
   title,
@@ -1327,17 +1326,14 @@ function LevelTitle({
   );
   const idLine = (
     <View style={styles.metaRow}>
-      <HumText type="meta" color={colors.textSecondary}>
-        <HumText
-          type="meta"
-          mono={code !== null}
-          color={
-            code === null && !onWash ? colors.textMuted : colors.textSecondary
-          }
-        >
-          {code ?? locations.codeLater}
-        </HumText>
-        {meta ? ` · ${meta}` : ""}
+      <HumText
+        type="meta"
+        mono={code !== null}
+        color={
+          code === null && !onWash ? colors.textMuted : colors.textSecondary
+        }
+      >
+        {code ?? locations.codeLater}
       </HumText>
       {pill ? (
         <RowPill
@@ -1376,6 +1372,11 @@ function LevelTitle({
       ) : (
         heading
       )}
+      {meta ? (
+        <HumText type="meta" color={colors.textSecondary}>
+          {meta}
+        </HumText>
+      ) : null}
       {picture?.mainPhoto && photo === "failed" ? (
         <Press
           label={`${assetCopy.photoFailed}. ${assetCopy.photoRetry}`}

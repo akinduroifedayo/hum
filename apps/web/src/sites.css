@@ -340,12 +340,7 @@
   gap: var(--space-unit);
   padding: var(--space-2xl) var(--space-3xl) var(--space-lg);
 }
-.sites-count {
-  margin-left: 6px;
-  color: var(--text-muted);
-  font-size: 13px;
-  font-weight: 400;
-}
+.sites-count,
 .sites-intro {
   color: var(--text-secondary);
 }

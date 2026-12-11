@@ -27,25 +27,13 @@
   overflow: visible;
   padding: var(--space-lg);
 }
-.audit-title {
-  display: flex;
-  align-items: baseline;
-  gap: var(--space-md);
-}
-.audit-title h1 {
-  margin: 0;
-}
-.audit-count {
-  color: var(--text-muted);
-  font-size: 13px;
-  white-space: nowrap;
-}
 .audit-subtitle {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--space-md);
   max-width: 720px;
   margin: var(--space-unit) 0 var(--space-lg);
   color: var(--text-secondary);
-  font-size: 13px;
-  line-height: 19px;
 }
 .audit-export-button,
 .audit-preparing {

@@ -59,16 +59,18 @@ const lines = (d: Drawn) =>
     .filter((p) => p.type === "HumText" && p.props.accessible !== false)
     .map((p) => ({ part: p, y: p.node.getComputedTop(), text: said(p) }));
 
-describe("a level's title block: ID line, title, then the path (#821)", () => {
+describe("a level's title block: ID, title, then facts and path (#821)", () => {
   for (const platform of ["ios", "android"] as const)
-    it(`${platform}: the code line sits above the title, the path under it`, () => {
+    it(`${platform}: the code sits above the title, the facts and path below`, () => {
       const d = levelTitle(platform, {});
       const all = lines(d).map((l) => l.text);
-      const id = all.findIndex((t) => t.endsWith(" · 12 assets"));
+      const id = all.indexOf("PKG");
       const title = all.indexOf("Packaging Hall");
+      const facts = all.indexOf("12 assets");
       const path = all.lastIndexOf("Dunmore Works");
-      assert.ok(id >= 0 && title > id, `${all.join(" | ")}`);
-      assert.ok(path > title, `${all.join(" | ")}`);
+      assert.ok(id >= 0 && title > id, all.join(" | "));
+      assert.ok(facts > title && path > facts, all.join(" | "));
+      assert.equal(lines(d)[facts]?.part.props.type, "meta");
       if (platform === "android")
         assert.equal(all[0], "Dunmore Works", "the parent's name eyebrow");
       const headers = d.parts.filter(
@@ -79,21 +81,12 @@ describe("a level's title block: ID line, title, then the path (#821)", () => {
     });
 
   it("draws a code not given yet in secondary on the wash, muted off it", () => {
-    // The code is a run nested in the ID line's text.
     const placeholder = (onWash: boolean) =>
-      levelTitle("ios", { code: null, onWash })
-        .parts.filter((p) => p.type === "HumText")
-        .flatMap((p) => [p.props.children].flat(3))
-        .find(
-          (c): c is { props: { color: string; children: unknown } } =>
-            typeof c === "object" &&
-            c !== null &&
-            "props" in c &&
-            (c as { props: { children: unknown } }).props.children ===
-              "Code given when it uploads",
-        );
-    assert.equal(placeholder(true)?.props.color, "secondary");
-    assert.equal(placeholder(false)?.props.color, "muted");
+      lines(levelTitle("ios", { code: null, onWash })).find(
+        (line) => line.text === "Code given when it uploads",
+      )?.part.props;
+    assert.equal(placeholder(true)?.color, "secondary");
+    assert.equal(placeholder(false)?.color, "muted");
     // Only the location level, which tabRootWashed washes, passes onWash.
     assert.equal(
       [...source("locations/AssetsTab.tsx").matchAll(/onWash\n/g)].length,
@@ -113,7 +106,7 @@ describe("Today: My requests under the title and its facts (#821)", () => {
     const today = source("work-orders/TodayScreen.tsx");
     assert.match(
       today,
-      /<MetaLine parts=\{summary\}[^>]*\/>\s*<\/View>\s*\{underTitle\}/,
+      /<MetaLine parts=\{summary\} type="meta"[^>]*\/>\s*<\/View>\s*\{underTitle\}/,
     );
   });
 
@@ -155,4 +148,32 @@ describe("pushed pages use the title-page role, roots large-title (#821)", () =>
     assert.doesNotMatch(guest, /"large-title"|"title-page"|LargeTitle/);
     assert.match(guest, /type="title-section"/);
   });
+});
+
+describe("the navigation bar's label has a separate display heading (#821)", () => {
+  for (const platform of ["ios", "android"] as const)
+    it(`${platform}: keeps the bar label visible and skips its header role`, () => {
+      const world: World = {
+        platform,
+        fontScale: 1,
+        width: 390,
+        sync: { kind: "synced", ago: "just-now" },
+      };
+      const barLabel = (titleIsLabel: boolean) =>
+        mount(world, "sites/ui.tsx", "ScreenBar")
+          .show(() => ({
+            kind: "screen",
+            title: "WO-2048",
+            titleIsLabel,
+            back: { label: "Work orders", onPress: () => {} },
+          }))
+          .at(-1)
+          ?.parts.find(
+            (part) => part.type === "HumText" && said(part) === "WO-2048",
+          );
+      const label = barLabel(true);
+      assert.ok(label);
+      assert.equal(label.props.accessibilityRole, undefined);
+      assert.equal(barLabel(false)?.props.accessibilityRole, "header");
+    });
 });

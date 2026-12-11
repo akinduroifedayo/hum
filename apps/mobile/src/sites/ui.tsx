@@ -648,6 +648,8 @@ export function ScreenBar(props: ScreenBarProps) {
 type ScreenBarProps = {
   kind: "screen" | "sheet";
   title: string | null;
+  /** Keep the navigation label visible when the content already has a heading. */
+  titleIsLabel?: boolean;
   placeholder?: string;
   trailing?: React.ReactNode;
   action?: Parameters<typeof BarButton>[0];
@@ -689,6 +691,7 @@ function PillBar(props: ScreenBarProps) {
 function Bar({
   kind,
   title,
+  titleIsLabel,
   placeholder,
   leading,
   back,
@@ -755,7 +758,7 @@ function Bar({
         <HumText
           type={ios || sheet ? "title-section" : "title-page"}
           color={placeholder ? colors.textMuted : colors.textPrimary}
-          accessibilityRole="header"
+          accessibilityRole={titleIsLabel ? undefined : "header"}
           accessibilityLabel={spokenText(placeholder)}
           lines={{ normal: 1, large: 1 }}
           maxScale={ios ? 1 : undefined}

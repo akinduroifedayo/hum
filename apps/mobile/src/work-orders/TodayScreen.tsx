@@ -117,7 +117,7 @@ export function TodayScreen({
           kind="root"
           maxScale={rootTitleMaxScale}
         />
-        <MetaLine parts={summary} type="body" color={colors.textSecondary} />
+        <MetaLine parts={summary} type="meta" color={colors.textSecondary} />
       </View>
       {underTitle}
       {offline || status.syncError ? (

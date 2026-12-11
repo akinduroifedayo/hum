@@ -55,6 +55,7 @@ export function ScheduleChangesScreen({
       <ScreenBar
         kind="screen"
         title={`${weekCopy.changes} · ${view.changeCount}`}
+        titleIsLabel
         back={{
           label: t(
             "mobile.work-orders.ScheduleChangesScreen.ScheduleChangesScreen.back.label",

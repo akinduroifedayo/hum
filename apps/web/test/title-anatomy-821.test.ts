@@ -59,3 +59,21 @@ describe("the asset page's title block: ID, title, facts (#821)", () => {
     assert.doesNotMatch(block, /<> · \{type\.name\}<\/>/);
   });
 });
+
+describe("Sites and Audit Trail counts are facts below their headings (#821)", () => {
+  it("keeps the Sites count out of the heading's accessible name", () => {
+    const page = read("sites/SitesPage.tsx");
+    assert.match(
+      page,
+      /<h1 className="hum-type-title-page">\{sitesCopy\.sites\}<\/h1>\s*\{count === null \? null : \(\s*<p className="hum-type-meta sites-count">\{count\}<\/p>/,
+    );
+  });
+
+  it("keeps the Audit Trail count in the subtitle", () => {
+    const page = read("audit/AuditTrailPage.tsx");
+    assert.match(
+      page,
+      /<h1 className="hum-type-title-page">\{words\.auditTrail\}<\/h1>\s*<p className="hum-type-meta audit-subtitle">[\s\S]*?\{countText\(state, applied, asOf\)\}[\s\S]*?<\/p>/,
+    );
+  });
+});
