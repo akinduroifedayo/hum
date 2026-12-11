@@ -44,10 +44,18 @@ export const largeTextScale = 1.5;
  */
 export const recordTextMaxScale = 2;
 /**
- * A root screen's large title (Today, Assets, People, AI settings) stops
- * growing at 1.5×, under the record title's 2× (Ink on #783, #676).
+ * A main tab's root title (Today, Assets, Inbox) stops growing at 1.5×,
+ * under the record title's 2× (Ink on #783, #676).
  */
 export const rootTitleMaxScale = 1.5;
+/**
+ * A page title's kind (#821): `root` on a main tab's root over the wash
+ * (`38pt` / `36sp`), `record` on a pushed page or record (`28pt` / `26sp`).
+ */
+export type TitleKind = "root" | "record";
+export function titleType(kind: TitleKind) {
+  return kind === "root" ? ("large-title" as const) : ("title-page" as const);
+}
 /** A word in a record title shrinks to this before it may wrap mid-word. */
 export const titleWordMinScale = 0.7;
 /** The size a title word is measured at: its cap shrunk that far, never below 1×. */
@@ -255,13 +263,16 @@ export function titleFirstPill({
   return lead + androidScreenBar.gap * 2 + title + end <= row ? "full" : "word";
 }
 
+/** A bar with no pill (null: sync needs no attention, #821) has nothing to fit. */
 function pillFit(
   platform: NativePlatform,
   fontScale: number,
-  label: string,
+  label: string | null,
   room: number,
 ): PillFit {
-  return syncPillWidth(platform, fontScale, label) > room ? "word" : "full";
+  return label !== null && syncPillWidth(platform, fontScale, label) > room
+    ? "word"
+    : "full";
 }
 
 export function headerLayout(input: {
@@ -269,7 +280,7 @@ export function headerLayout(input: {
   fontScale: number;
   windowWidth: number;
   siteCode: string;
-  pillLabel: string;
+  pillLabel: string | null;
 }): { pill: PillFit } {
   const type = nativeType[input.platform];
   const chipWidth =
@@ -305,7 +316,7 @@ export function iconBarLayout(input: {
   fontScale: number;
   windowWidth: number;
   actions: boolean;
-  pillLabel: string;
+  pillLabel: string | null;
 }): { pill: PillFit } {
   const target = touchTarget[input.platform].size;
   const room =
@@ -336,7 +347,7 @@ export function scanBarLayout({
   fontScale: number;
   windowWidth: number;
   title: string;
-  pillLabel: string;
+  pillLabel: string | null;
 }): { pill: PillFit } {
   const titleWidth = Math.ceil(
     textWidth(
@@ -428,7 +439,8 @@ export function frostedBackWidth(label: string) {
  * action, and the title gets only `titleRoom`. On iOS the pill also drops its
  * suffix before it would make the back pill step down from the parent's name
  * beside a `title` (#717), so the bar gives way in one order as it narrows:
- * the pill's suffix, the back label, then the title.
+ * the pill's suffix, the back label, then the title. A null `pillLabel`
+ * (nothing needs attention, #821) takes no room.
  */
 export function screenBarPillLayout({
   platform,
@@ -446,8 +458,8 @@ export function screenBarPillLayout({
   windowWidth: number;
   action: string;
   trailing: boolean;
-  pillLabel: string;
-  pillWord?: string;
+  pillLabel: string | null;
+  pillWord?: string | null;
   /** The frosted back pill's label, which keeps its room on iOS below AX1. */
   back?: string;
   /** The bar's title, which keeps its room on iOS beside the back label. */
@@ -494,7 +506,13 @@ export function screenBarPillLayout({
     action: actionWidth,
     titleRoom:
       room -
-      syncPillWidth(platform, fontScale, fit === "full" ? pillLabel : pillWord),
+      (pillLabel === null
+        ? 0
+        : syncPillWidth(
+            platform,
+            fontScale,
+            fit === "full" ? pillLabel : (pillWord ?? pillLabel),
+          )),
   };
 }
 

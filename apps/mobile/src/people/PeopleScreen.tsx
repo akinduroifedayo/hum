@@ -32,12 +32,7 @@ import type { AuditAccess } from "../audit/ui";
 import { useBack } from "../shell/back-handler.ts";
 import { useBottomInset } from "../shell/frame";
 import { Icon } from "../shell/icons";
-import {
-  barShowsTitle,
-  fabSize,
-  largeTextScale,
-  rootTitleMaxScale,
-} from "../shell/layout.ts";
+import { barShowsTitle, fabSize, largeTextScale } from "../shell/layout.ts";
 import { PinnedBarScope } from "../shell/pinned-bar";
 import type { Connection } from "../shell/sync.ts";
 import { HumText, LargeTitle, Press, useShell } from "../shell/ui";
@@ -287,7 +282,7 @@ export function PeopleScreen({
               <View style={ios ? styles.titleBlock : styles.inset}>
                 <LargeTitle
                   text={peopleScreen.title}
-                  maxScale={rootTitleMaxScale}
+                  kind="record"
                   margin={ios ? spacing.lg + spacing.unit : spacing.lg}
                 />
                 {large || !ios ? null : (

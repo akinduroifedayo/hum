@@ -1,4 +1,4 @@
-import type { Ref } from "react";
+import type { ReactNode, Ref } from "react";
 import { conflictsCopy as copy } from "../conflicts-copy.ts";
 import { Icon } from "../shell/Icon.tsx";
 
@@ -67,6 +67,26 @@ export function SheetHead({
         </>
       ) : null}
     </header>
+  );
+}
+
+export function SheetTitle({
+  id,
+  pushed,
+  children,
+}: {
+  id?: string;
+  pushed: boolean;
+  children: ReactNode;
+}) {
+  return pushed ? (
+    <h1 id={id} className="inbox-sheet-title hum-type-title-page">
+      {children}
+    </h1>
+  ) : (
+    <h2 id={id} className="inbox-sheet-title">
+      {children}
+    </h2>
   );
 }
 

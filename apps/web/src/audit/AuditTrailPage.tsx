@@ -509,15 +509,18 @@ export function AuditTrailPage({
           ) : null}
         </header>
         <div className="audit-body">
-          <div className="audit-title">
-            <h1 className="hum-type-title-page">{words.auditTrail}</h1>
+          <h1 className="hum-type-title-page">{words.auditTrail}</h1>
+          <p className="hum-type-meta audit-subtitle">
+            <span>{words.subtitle(site.name)}</span>
             {state.status === "loaded" ? (
-              <span className="audit-count">
-                {countText(state, applied, asOf)}
-              </span>
+              <>
+                {" "}
+                <span className="audit-count">
+                  {countText(state, applied, asOf)}
+                </span>
+              </>
             ) : null}
-          </div>
-          <p className="audit-subtitle">{words.subtitle(site.name)}</p>
+          </p>
           {mayExport && strip.kind !== "none" ? (
             <div
               className={`audit-strip is-${strip.kind}`}

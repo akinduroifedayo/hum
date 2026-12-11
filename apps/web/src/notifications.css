@@ -126,6 +126,8 @@
   flex: 1;
   min-width: 0;
   margin: 0;
+}
+.notif-title-text:not(.hum-type-title-page) {
   font-size: var(--type-title-section-size);
   font-weight: 600;
   line-height: var(--type-title-section-line-height);

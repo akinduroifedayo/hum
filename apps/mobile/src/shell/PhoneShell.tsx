@@ -101,7 +101,7 @@ import { BarPill, BarText } from "./parts";
 import { SiteSheet } from "./SiteSheet";
 import { shortName } from "./session.ts";
 import type { ManageOverlay } from "./sheet.ts";
-import { type SyncPill, shownSyncError, syncPill } from "./sync.ts";
+import { type SyncPill, shellSyncPill, shownSyncError } from "./sync.ts";
 import { TabWash } from "./TabWash";
 import {
   defaultTab,
@@ -167,7 +167,7 @@ const fabLabelRoom = 320;
 /** The Material 3 active indicator behind the selected tab's icon. */
 const androidIndicator = { width: 64, height: 32 };
 
-/** An Inbox item's bar: back to the list, its title and the sync pill. */
+/** An Inbox item's bar: back to the list, its title and the sync pill when it has one. */
 function InboxBar({
   back,
   background,
@@ -183,13 +183,13 @@ function InboxBar({
   const { colors, platform, fontScale } = useShell();
   const status = useShellStatus();
   const { width } = useWindowDimensions();
-  const sync = pill ?? syncPill(status.sync);
+  const sync = pill ?? shellSyncPill(status.sync);
   const layout = iconBarLayout({
     platform,
     fontScale,
     windowWidth: width,
     actions: false,
-    pillLabel: sync.label,
+    pillLabel: sync?.label ?? null,
   });
   // iOS: the sync pill's suffix gives way first, then the back pill steps
   // down, so neither crowds the bar (#717).
@@ -220,7 +220,7 @@ function InboxBar({
           {back}
         </HumText>
       )}
-      <BarPill fit={fit.pill ?? layout.pill} pill={pill} />
+      {sync ? <BarPill fit={fit.pill ?? layout.pill} pill={sync} /> : null}
       {fit.measure}
     </View>
   );
@@ -242,7 +242,7 @@ function Header(props: HeaderProps) {
   );
 }
 
-/** The Hum mark, the site chip, the sync pill and Scan: the row that stays pinned. */
+/** The Hum mark, the site chip, the sync pill when it has one and Scan: the row that stays pinned. */
 function HeaderBar({
   session,
   onOpenSheet,
@@ -252,12 +252,13 @@ function HeaderBar({
   const status = useShellStatus();
   const { width } = useWindowDimensions();
   const site = currentSite(session);
+  const sync = shellSyncPill(status.sync);
   const layout = headerLayout({
     platform,
     fontScale,
     windowWidth: width,
     siteCode: site.code,
-    pillLabel: syncPill(status.sync).label,
+    pillLabel: sync?.label ?? null,
   });
   const target = touchTarget[platform];
   const dark = scheme === "dark";
@@ -304,7 +305,7 @@ function HeaderBar({
         />
       </Press>
       <View style={styles.topRowEnd}>
-        <BarPill fit={layout.pill} />
+        {sync ? <BarPill fit={layout.pill} pill={sync} /> : null}
         {onScan ? (
           <Press
             label={header.scan}
@@ -337,7 +338,7 @@ function HeaderTitle({
   const subtitle = `${site.name} · ${shortName(session.person.name)}`;
   return (
     <View style={styles.headerTitle}>
-      <LargeTitle text={title} maxScale={rootTitleMaxScale} />
+      <LargeTitle text={title} kind="root" maxScale={rootTitleMaxScale} />
       <HumText type="body" color={colors.textSecondary}>
         {subtitle}
       </HumText>
@@ -1372,6 +1373,12 @@ function Frame({
     onScan: guest ? undefined : locations.labels?.scan,
   };
   const header = <Header {...headerProps} />;
+  const myRequests = ownRequests ? (
+    <MyRequestsEntry
+      unread={ownRequests.siteId !== null && ownRequests.unread.size > 0}
+      onOpen={() => setMyRequestsSite(site.id)}
+    />
+  ) : null;
   const rootHidden = weekOpen || visibleMyRequests !== null;
   const scanFromRequests =
     !ios &&
@@ -1411,7 +1418,11 @@ function Frame({
         accessibilityElementsHidden={rootHidden}
         importantForAccessibility={rootHidden ? "no-hide-descendants" : "auto"}
       >
-        {tabRootWashed({ tab, assetOpen: onAssetPage, inboxPushed }) ? (
+        {tabRootWashed({
+          tab,
+          assetDetailOpen: onAssetPage || assets.level !== null,
+          inboxPushed,
+        }) ? (
           <TabWash />
         ) : null}
         {tab === "assets" ? (
@@ -1554,18 +1565,13 @@ function Frame({
                   <HeaderTitle {...headerProps} />
                 </View>
               )}
-              {tab === "today" && ownRequests ? (
-                <MyRequestsEntry
-                  unread={
-                    ownRequests.siteId !== null && ownRequests.unread.size > 0
-                  }
-                  onOpen={() => setMyRequestsSite(site.id)}
-                />
-              ) : null}
+              {/* Today draws its own title, and this under it (#821). */}
+              {tab === "today" && !todaySource ? myRequests : null}
               {tab === "today" ? (
                 workOrders ? (
                   todaySource ? (
                     <TodayScreen
+                      underTitle={myRequests}
                       data={workOrders}
                       source={todaySource}
                       starting={startingAtSite === site.id}

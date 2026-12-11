@@ -20,8 +20,8 @@ import {
   pill,
   touchTarget,
 } from "./layout.ts";
-import { type SyncPill, syncPill, type Tone } from "./sync.ts";
-import { HumText, Press, useShell, useShellStatus } from "./ui";
+import type { SyncPill, Tone } from "./sync.ts";
+import { HumText, Press, useShell } from "./ui";
 
 export function toneColors(colors: HumColors, tone: Tone) {
   switch (tone) {
@@ -75,24 +75,24 @@ export function BarText({
 }
 
 /**
- * The sync pill in a full-screen bar, showing the shell's status. Only bars
- * place it: `<ScreenBar kind="screen">` in `sites/ui.tsx`, the shell header,
- * the inbox item bar, the record bar and the scan bar. `fit` comes from the
- * bar's layout rule in `layout.ts`. A long press shows the full label: the
- * Large Content Viewer on iOS, a toast on Android.
+ * The sync pill in a full-screen bar. Only bars place it:
+ * `<ScreenBar kind="screen">` in `sites/ui.tsx`, the shell header, the inbox
+ * item bar, the record bar and the scan bar. Each resolves `pill` once
+ * (`shellSyncPill`, or a screen's own state) and draws this only when it is
+ * not null (#821); `fit` comes from the bar's layout rule in `layout.ts` for
+ * that same pill. A long press shows the full label: the Large Content
+ * Viewer on iOS, a toast on Android.
  */
 export function BarPill({
   fit,
-  pill: shown,
+  pill: p,
 }: {
   fit: PillFit;
-  /** A screen's own state in the pill's place, such as `Fetching · WO-1042` (#409 rule 9). */
-  pill?: SyncPill | undefined;
+  /** The shell's pill, or a screen's own state in its place, such as `Fetching · WO-1042` (#409 rule 9). */
+  pill: SyncPill;
 }) {
   const { colors, platform, fontScale } = useShell();
-  const status = useShellStatus();
   const ios = platform === "ios";
-  const p = shown ?? syncPill(status.sync);
   const c = toneColors(colors, p.tone);
   const borderRadius = ios ? radius.pill : radius.md;
   const scale = barScale(platform, "pill", fontScale);

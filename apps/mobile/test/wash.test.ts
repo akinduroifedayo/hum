@@ -4,16 +4,16 @@ import { nativeWash } from "@hum/tokens";
 import { tabRootWashed, washSvgStops } from "../src/shell/wash.ts";
 
 describe("page wash on phones (#858)", () => {
-  const root = { assetOpen: false, inboxPushed: false };
+  const root = { assetDetailOpen: false, inboxPushed: false };
 
   it("washes every main tab's root", () => {
     for (const tab of ["today", "assets", "parts", "inbox", "account"] as const)
       assert.equal(tabRootWashed({ tab, ...root }), true, tab);
   });
 
-  it("keeps an opened asset and a pushed Inbox screen on the plain ground", () => {
+  it("keeps assets, locations and Inbox details on the plain ground", () => {
     assert.equal(
-      tabRootWashed({ tab: "assets", ...root, assetOpen: true }),
+      tabRootWashed({ tab: "assets", ...root, assetDetailOpen: true }),
       false,
     );
     assert.equal(

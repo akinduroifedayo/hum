@@ -1365,6 +1365,8 @@ function WorkOrderPage({
       ) : null}
     </PinnedActionBar>
   );
+  const showingActivity =
+    step.kind === "activity" && (data.audit || activity.thread);
   return (
     <Modal
       animationType="slide"
@@ -1388,6 +1390,7 @@ function WorkOrderPage({
         <ScreenBar
           kind="screen"
           title={ios ? null : unbroken(barCodeOf(order))}
+          titleIsLabel={!showingActivity}
           placeholder={order.code === null ? code : undefined}
           back={
             step.kind === "activity"
@@ -1430,7 +1433,7 @@ function WorkOrderPage({
                   view.current.offset = e.nativeEvent.contentOffset.y;
                 }}
               >
-                {step.kind === "activity" && (data.audit || activity.thread) ? (
+                {showingActivity ? (
                   <ActivityPanel
                     activity={activity}
                     access={data.audit}
@@ -1467,10 +1470,11 @@ function WorkOrderPage({
                       <LargeTitle
                         ref={arrival.title}
                         text={unbroken(order.title)}
+                        kind="record"
                       />
                       <WorkAssetPlate data={data} assetId={order.asset_id}>
                         <HumText
-                          type="body"
+                          type="meta"
                           color={colors.textSecondary}
                           style={styles.shrink}
                         >

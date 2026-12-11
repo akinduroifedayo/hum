@@ -420,7 +420,7 @@ export function TriagePage({
 
   const rail = current ? (
     <RequestRail
-      key={current.id}
+      key={`rail-${current.id}`}
       request={current}
       waiting={queue.waiting}
       orders={orders}
@@ -438,6 +438,7 @@ export function TriagePage({
     setProblem(null);
   };
   const pending = current?.state === "sent" && !first;
+  const showingRequest = list.kind !== "loading" && current !== null && !first;
   const rejectAction = (
     <button
       type="button"
@@ -509,7 +510,11 @@ export function TriagePage({
               {words.queueButton(queue.waiting.length)}
             </button>
           ) : null}
-          <h1 className="hum-type-title-section">{words.requests}</h1>
+          {showingRequest ? (
+            <span className="hum-type-title-section">{words.requests}</span>
+          ) : (
+            <h1 className="hum-type-title-page">{words.requests}</h1>
+          )}
           {!compact && pending ? (
             <div className="sheet-actions triage-header-actions">
               {rejectAction}
@@ -580,7 +585,7 @@ export function TriagePage({
               <span className="hum-skeleton wo-skel-title" />
               <span className="hum-skeleton wo-skel-block" />
             </div>
-          ) : current && !first ? (
+          ) : showingRequest ? (
             <RequestSheet
               key={current.id}
               request={current}
@@ -888,12 +893,6 @@ function RequestSheet({
             state={request.state}
             label={words.states[request.state]}
           />
-          <span>
-            {words.waitingSince(
-              siteDayTime(request.created_at, timeZone),
-              ago(request.created_at, now),
-            )}
-          </span>
         </p>
         <div className="triage-title-row">
           {asset ? (
@@ -913,8 +912,14 @@ function RequestSheet({
             {asset ? <RequestAssetMeta asset={asset} place={place} /> : null}
           </div>
         </div>
-        <p className="at-help">
-          {request.created_by ? words.fromPerson : words.fromLabel}
+        <p className="hum-type-meta at-help">
+          {[
+            request.created_by ? words.fromPerson : words.fromLabel,
+            words.waitingSince(
+              siteDayTime(request.created_at, timeZone),
+              ago(request.created_at, now),
+            ),
+          ].join(" · ")}
         </p>
       </div>
       <section className="wo-plan">

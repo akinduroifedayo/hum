@@ -272,6 +272,10 @@ export function AssetPage({
   const mark = (field: string) => (
     <FieldMark table="asset" id={row.id} field={field} onOpen={openActivity} />
   );
+  const facts = [
+    type?.name,
+    childTotal > 0 ? words.childCount(childTotal) : undefined,
+  ].filter((fact) => fact !== undefined);
   return (
     <div className="asset-page">
       {row.state === "retired" ? (
@@ -291,14 +295,17 @@ export function AssetPage({
             onStatus={setPhoto}
           />
           <div>
-            <h1 className="hum-type-title-page loc-name">{row.name}</h1>
-            {mark("name")}
-            <p className="asset-meta">
+            {/* The ID above the title, the facts under it (#821), as the
+                location sheet's title block. */}
+            <p className="loc-eyebrow">
               <span className="loc-code">{row.code}</span>
               {mark("code")}
-              {type ? <> · {type.name}</> : null}
-              {childTotal > 0 ? <> · {words.childCount(childTotal)}</> : null}
             </p>
+            <h1 className="hum-type-title-page loc-name">{row.name}</h1>
+            {mark("name")}
+            {facts.length > 0 ? (
+              <p className="asset-meta">{facts.join(" · ")}</p>
+            ) : null}
             {row.main_photo && photo === "failed" ? (
               <p className="asset-meta asset-photo-failed" role="status">
                 <Icon id="image" size={14} />

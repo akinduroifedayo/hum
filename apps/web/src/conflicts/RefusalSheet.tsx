@@ -16,7 +16,7 @@ import {
   TOP_LEVEL,
 } from "../conflicts-model.ts";
 import { Icon } from "../shell/Icon.tsx";
-import { NeedsReviewPill, SheetHead } from "./SheetParts.tsx";
+import { NeedsReviewPill, SheetHead, SheetTitle } from "./SheetParts.tsx";
 
 export function RefusalSheet({
   refusal,
@@ -141,11 +141,11 @@ export function RefusalSheet({
         </span>
       </div>
       <NeedsReviewPill />
-      <h2 className="inbox-sheet-title">
+      <SheetTitle pushed={headless}>
         {op === "create"
           ? copy.wasntAdded(copy.noun(table_name))
           : copy.wasntChanged}
-      </h2>
+      </SheetTitle>
       <p className="inbox-who-line">{refusalReason(refusal)}</p>
       <section className="inbox-entered">
         <h3 className="inbox-section-title">{copy.whatYouEntered}</h3>

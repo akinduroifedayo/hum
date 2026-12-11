@@ -2308,19 +2308,21 @@ function WorkOrderSheet({
       <div className="wo-title-block">
         <p className="wo-meta">
           <span className="hum-tag-id">{codeOf(order)}</span>
-          <span>{workTypeLine(order, subTypes)}</span>
           {order.unplanned ? (
             <span className="wo-unplanned">
               {t("web.workOrders.unplanned")}
             </span>
           ) : null}
           {breakIn ? <BreakInPill /> : null}
-          {mark("work_type")}
-          {mark("sub_type_id")}
           <span className="wo-priority-chip">{header.chip}</span>
-          <span>{header.finish}</span>
         </p>
         <h1 className="wo-title">{order.title}</h1>
+        <p className="hum-type-meta wo-meta">
+          <span>{workTypeLine(order, subTypes)}</span>
+          {mark("work_type")}
+          {mark("sub_type_id")}
+          <span>{header.finish}</span>
+        </p>
         {creator ? (
           <p className="wo-row-meta">
             {t("web.workOrders.startedBy", {

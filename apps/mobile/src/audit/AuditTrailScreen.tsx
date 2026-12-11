@@ -298,7 +298,7 @@ export function AuditTrailScreen({
     <View style={styles.header}>
       {ios || !barShowsTitle(platform, fontScale) ? (
         <HumText
-          type="large-title"
+          type="title-page"
           color={colors.textPrimary}
           accessibilityRole="header"
           style={styles.margin}

@@ -655,12 +655,10 @@ export function SitesPage({
             </div>
           ) : null}
           <div className="sites-title">
-            <h1 className="hum-type-title-page">
-              {sitesCopy.sites}
-              {count === null ? null : (
-                <span className="sites-count">{count}</span>
-              )}
-            </h1>
+            <h1 className="hum-type-title-page">{sitesCopy.sites}</h1>
+            {count === null ? null : (
+              <p className="hum-type-meta sites-count">{count}</p>
+            )}
             {compact ? null : (
               <p className="hum-type-body sites-intro">
                 {sitesCopy.sitesIntro}

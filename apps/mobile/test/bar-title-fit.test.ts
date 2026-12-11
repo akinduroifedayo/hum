@@ -24,7 +24,8 @@ import { frame } from "./yoga-style.ts";
 // 1/1.3/1.5× × 360/412dp × 4 sync states, 54 title/scale/width cases. Each
 // screen's own bar component renders as shipped (render-bar.ts), beside the
 // screen's content title. What the bar shows (title, More, Back) is read from
-// that render, not from the screen's source text.
+// that render, not from the screen's source text. In sync the bar shows no
+// pill (#821) and keeps the same layout: still no bar title.
 
 const states: Record<string, SyncState> = {
   "Saved on device": { kind: "saved-on-device" },
@@ -280,8 +281,15 @@ function wrongs(c: Case, bar: Drawn, content: Drawn, spies: Spies) {
       if (f.x < 3.5 || f.x + f.width > c.width - 3.5)
         wrong.push(`${named(p.type)} at x=${f.x}..${f.x + f.width}`);
     }
-  if (!bar.parts.some((p) => !measuring(p) && named(p.type) === "BarPill"))
-    wrong.push("no sync pill");
+  // The pill only while sync needs attention (#821); in sync, the bar keeps
+  // its screen layout with no pill.
+  const pills = bar.parts.filter(
+    (p) => !measuring(p) && named(p.type) === "BarPill",
+  ).length;
+  if (c.state === "Synced" ? pills !== 0 : pills !== 1)
+    wrong.push(
+      c.state === "Synced" ? "a sync pill while in sync" : "no sync pill",
+    );
   // Back names the parent and takes the screen back.
   const back = pressOf(bar, "BackControl");
   if (back?.props.label !== `Back to ${c.screen.back}`)

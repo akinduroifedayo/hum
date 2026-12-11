@@ -232,6 +232,43 @@ export function syncPill(state: SyncState): { text: string; tone: SyncTone } {
   }
 }
 
+/** The shell's sync status where it shows: the footer and the narrow head. */
+export interface SyncStatusView {
+  text: string;
+  tone: SyncTone;
+  offline: boolean;
+  /** Records that need review: the pill opens Conflict Inbox when allowed. */
+  review: number | null;
+}
+
+/**
+ * What the shell's sync status shows (#821): null when everything is in
+ * sync. An outstanding review takes priority over a lost connection.
+ */
+export function syncStatusView(
+  sync: SyncState,
+  online: boolean,
+): SyncStatusView | null {
+  const review =
+    sync.kind === "needs_review" && sync.count > 0 ? sync.count : null;
+  if (!online && review === null)
+    return {
+      text: copy.noConnection,
+      tone: "clear",
+      offline: true,
+      review: null,
+    };
+  if (sync.kind === "synced") return null;
+  if (sync.kind === "needs_review" && sync.count <= 0) return null;
+  const pill = syncPill(sync);
+  return {
+    text: pill.text,
+    tone: pill.tone,
+    offline: false,
+    review,
+  };
+}
+
 export const copy = {
   modulesNav: t("web.shell-model.copy.modulesNav"),
   hum: t("web.shell-model.copy.hum"),

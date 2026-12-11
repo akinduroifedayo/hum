@@ -176,8 +176,6 @@
 }
 .meter-title-row h1 {
   overflow-wrap: anywhere;
-  font-size: 20px;
-  font-weight: 600;
 }
 .meter-pairs {
   display: grid;

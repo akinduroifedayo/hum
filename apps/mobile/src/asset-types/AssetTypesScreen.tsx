@@ -436,7 +436,7 @@ function ListFrame({
             {ios || !barShowsTitle(platform, fontScale) ? (
               <View style={[styles.titleBlock, ios ? null : styles.margin]}>
                 <HumText
-                  type="large-title"
+                  type="title-page"
                   color={colors.textPrimary}
                   accessibilityRole="header"
                 >
