@@ -119,6 +119,11 @@ export function useStockLook() {
   return useContext(StockLook);
 }
 
+/** Hum's look again inside a stock side, for what the pair isn't judging. */
+export function HumLook({ children }: { children: ReactNode }) {
+  return <StockLook.Provider value={false}>{children}</StockLook.Provider>;
+}
+
 /** What a control is, for the stock heights: 36, 32 or 24px (board 06, P4). */
 type SizeRole = "primary" | "secondary" | "field" | "row";
 const STOCK_HEIGHT: Record<SizeRole, string> = {

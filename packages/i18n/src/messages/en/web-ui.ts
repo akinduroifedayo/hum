@@ -283,10 +283,7 @@ export const webUi = {
   "web-ui.picks.everyone": "Everyone",
   "web-ui.picks.searchEntries": "Search entries",
   "web-ui.picks.open": "Open",
-  "web-ui.picks.totalResults": "Total results",
   "web-ui.picks.entries": "{n} entries",
-  "web-ui.picks.previous": "Previous",
-  "web-ui.picks.next": "Next",
   "web-ui.picks.p1": "P1 · Table frame and toolbar",
   "web-ui.picks.p1Advice":
     "Design lead: undecided. A tidier frame, but three rows take the room of four and a half. A still until the tables step.",

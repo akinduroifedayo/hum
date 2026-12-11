@@ -16,7 +16,14 @@ import { Radio, RadioGroup } from "../ui/radio.tsx";
 import { Select, SelectItem } from "../ui/select.tsx";
 import { Switch } from "../ui/switch.tsx";
 import { workOrdersCopy } from "../work-orders-copy.ts";
-import { Grounds, Pick, PickPair, Size, useStockLook } from "./frame.tsx";
+import {
+  Grounds,
+  HumLook,
+  Pick,
+  PickPair,
+  Size,
+  useStockLook,
+} from "./frame.tsx";
 import { AddPersonRebuild } from "./rebuilds/AddPersonRebuild.tsx";
 import { ProofSection } from "./sections.tsx";
 import { BoardSegments, counted, Segmented } from "./segments.tsx";
@@ -85,9 +92,19 @@ function SearchField() {
   );
 }
 
-/** The entries table, Hum's or the stock frame. `open` adds a row button (P4). */
-function EntriesTable({ open = false }: { open?: boolean }) {
-  const stock = useStockLook();
+/**
+ * The entries table, Hum's or the stock frame. `open` adds a row button and
+ * `humFrame` keeps Hum's frame on a stock side, so only the control heights
+ * differ (P4).
+ */
+function EntriesTable({
+  open = false,
+  humFrame = false,
+}: {
+  open?: boolean;
+  humFrame?: boolean;
+}) {
+  const stock = useStockLook() && !humFrame;
   const columns = auditCopy.columns;
   const table = (
     <table>
@@ -128,44 +145,27 @@ function EntriesTable({ open = false }: { open?: boolean }) {
       <Button variant="secondary">{auditCopy.exportCsv}</Button>
     </Size>
   );
+  const count = (
+    <p className="hum-type-meta">
+      {t("web-ui.picks.entries", { n: TOTAL.toLocaleString("en-US") })}
+    </p>
+  );
   if (stock)
     return (
       <div className="stock-p1">
         <div className="stock-p1-head">
-          <p className="stock-p1-total">
-            <span>{t("web-ui.picks.totalResults")}</span>
-            <strong>
-              {t("web-ui.picks.entries", {
-                n: TOTAL.toLocaleString("en-US"),
-              })}
-            </strong>
-          </p>
+          {count}
           <WhoFilter />
           <SearchField />
           {open ? exportButton : null}
         </div>
-        {table}
-        <div className="stock-p1-foot">
-          <Size as="secondary">
-            <Button variant="secondary">{t("web-ui.picks.previous")}</Button>
-          </Size>
-          <span className="stock-p1-pages">
-            <span aria-current="page">1</span>
-            <span>2</span>
-            <span>3</span>
-          </span>
-          <Size as="secondary">
-            <Button variant="secondary">{t("web-ui.picks.next")}</Button>
-          </Size>
-        </div>
+        <div className="stock-p1-scroll">{table}</div>
       </div>
     );
   return (
     <div className="proof-p1">
       <div className="proof-p1-tools">
-        <p className="hum-type-meta">
-          {t("web-ui.picks.entries", { n: TOTAL.toLocaleString("en-US") })}
-        </p>
+        {count}
         <WhoFilter />
         <SearchField />
         {open ? exportButton : null}
@@ -390,7 +390,7 @@ function Heights() {
 function P4() {
   const dense = (
     <AuditTrailScreen>
-      <EntriesTable open />
+      <EntriesTable open humFrame />
     </AuditTrailScreen>
   );
   const roomy = home ? (
@@ -465,7 +465,7 @@ function ExportStill({ count }: { count: number }) {
           closeLabel={t("web-ui.picks.close")}
         />
         <ModalBody>
-          <div className="audit-export proof-still-body">
+          <div className="proof-still-body">
             {summary}
             <p className="audit-export-label">{auditCopy.rowHas}</p>
             <p className="audit-export-fields">{auditCopy.rowFields(true)}</p>
@@ -510,7 +510,9 @@ function P5() {
   );
   const over = (
     <AuditTrailScreen overlay={<ExportStill count={SHORT_EXPORT} />}>
-      <EntriesTable />
+      <HumLook>
+        <EntriesTable />
+      </HumLook>
     </AuditTrailScreen>
   );
   return (

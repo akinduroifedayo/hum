@@ -251,18 +251,20 @@
   background: var(--bg-sheet);
 }
 
-/* A shipped screen, framed at the size of a proof cell. The shell keeps its
-   own grid; only its height and the narrow bar's fixed position change. */
+/* A shipped screen, framed in a proof cell. The shell keeps its own grid;
+   only its height and the narrow bar's fixed position change. The frame
+   grows with what it holds, so both sides of a pair show every row. */
 .proof-screen {
   position: relative;
-  height: 560px;
+  min-height: 560px;
   overflow: hidden;
   border: 1px dashed var(--border-strong);
   border-radius: var(--radius-lg);
 }
 .proof-screen > .shell {
   position: relative;
-  height: 100%;
+  height: auto;
+  min-height: 560px;
 }
 .proof-screen > .shell.is-narrow {
   position: relative;
@@ -391,11 +393,12 @@
   text-align: end;
 }
 
-/* P1 stock: one outlined frame, the count inside it, a grey header band,
-   56px rows at 14px, pagination at the foot. No shadow. */
+/* P1 stock: one outlined frame with the toolbar inside it, a grey header
+   band, 56px rows at 14px. No shadow. The same count, filters and rows as
+   Hum's side. Where the rows don't fit (390 wide), names and changes wrap
+   and the table scrolls sideways. */
 .stock-p1 {
   min-width: 0;
-  overflow-x: auto;
   border: 1px solid var(--border-hairline);
   border-radius: var(--radius-lg);
   background: var(--bg-sheet);
@@ -407,17 +410,27 @@
   gap: var(--space-sm);
   padding: var(--space-lg);
 }
-.stock-p1-total {
-  display: grid;
+.stock-p1-head > .hum-type-meta {
+  margin: 0;
   margin-inline-end: auto;
   align-self: center;
 }
-.stock-p1-total > span {
-  color: var(--text-muted);
-  font-size: 12px;
-}
-.stock-p1-total > strong {
-  font-size: 15px;
+/* A shade at the edge that has more rows to scroll to, drawn even where
+   the system hides scrollbars until you scroll. */
+.stock-p1-scroll {
+  --scroll-shade: color-mix(in srgb, var(--text-primary) 22%, transparent);
+  overflow-x: auto;
+  border-end-start-radius: var(--radius-lg);
+  border-end-end-radius: var(--radius-lg);
+  background:
+    linear-gradient(to right, var(--bg-sheet) 40%, transparent) left / 32px
+      100% no-repeat local,
+    linear-gradient(to left, var(--bg-sheet) 40%, transparent) right / 32px
+      100% no-repeat local,
+    radial-gradient(farthest-side at 0 50%, var(--scroll-shade), transparent)
+      left / 12px 100% no-repeat scroll,
+    radial-gradient(farthest-side at 100% 50%, var(--scroll-shade), transparent)
+      right / 12px 100% no-repeat scroll;
 }
 .stock-p1 table {
   width: 100%;
@@ -438,32 +451,9 @@
   height: 56px;
   padding: 0 var(--space-lg);
   border-block-start: 1px solid var(--border-hairline);
+}
+.stock-p1 td.is-mono {
   white-space: nowrap;
-}
-.stock-p1-foot {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-sm);
-  padding: var(--space-md) var(--space-lg);
-  border-block-start: 1px solid var(--border-hairline);
-}
-.stock-p1-pages {
-  display: flex;
-  gap: var(--space-unit);
-  font-family: var(--font-mono);
-}
-.stock-p1-pages > span {
-  display: grid;
-  place-items: center;
-  min-width: 32px;
-  height: 32px;
-  border-radius: var(--radius-md);
-}
-.stock-p1-pages > [aria-current] {
-  background: var(--bg-tray);
-  font-weight: 600;
 }
 
 /* P2: the stock look's controls. 16px boxes, a faint border, 14px / 500
@@ -526,9 +516,21 @@
   justify-items: start;
 }
 
-/* P5: the dialog alone. Hum's is the shipped export dialog's own classes. */
+/* P5: the dialog alone. Hum's is the shipped export dialog's own classes.
+   The stock body takes the same words straight into the Modal's body, with
+   no second card inside it, so both sides keep the same right inset. */
 .proof-still {
   max-width: 100%;
+}
+.proof-still-body {
+  min-width: 0;
+}
+.proof-still-body > :first-child {
+  margin-block-start: 0;
+}
+.proof-still-body .is-mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
 }
 
 /* P6 and P7: cards. Hum: a white card with a hairline, 16px padding. */
