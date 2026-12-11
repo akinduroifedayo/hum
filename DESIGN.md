@@ -859,7 +859,7 @@ Before/after captures of web and both phones, light and dark, go to the design l
 
 - **Curves:** `--ease-out: cubic-bezier(0.23, 1, 0.32, 1)`; `--ease-in-out: cubic-bezier(0.77, 0, 0.175, 1)`; `--ease-drawer: cubic-bezier(0.32, 0.72, 0, 1)`. Never `ease-in` for UI (it starts slow, so it feels late).
 - **Labels and status words** keep their `150ms` opacity crossfade (no movement). These are colour and opacity changes, not one of the four moves above.
-- **Springs and gestures** (sheet drag release, slide-to-complete snap-back, the bounce-free default spring) stay as listed below until #824 retunes them.
+- **Springs and gestures** (sheet drag release, slide-to-complete snap-back, the bounce-free default spring) stay as listed below; where they apply is *Phone gestures (#824)*.
 
 **Frequency budget (#818).** How often a person does something decides how much it moves. This replaces the old *0ms Frequency Gate*.
 
@@ -896,7 +896,7 @@ These hold on every platform and win over older wording below.
 | Sheet exit, Cancel, Back | `240ms` (75% of the entrance), scrim `150ms`; the content re-render waits for the exit to finish | Matched enter and exit; no clipped animation |
 | Pinned action that changes meaning (`Resume work` → `Start timer`) | The pinned action ignores taps for `500ms` after a state change (`760ms` after `Put on hold`); its label crossfades `150ms` | A double tap must not start a timer: timers stay stopped until each person starts their own |
 | State change on a record | Scroll position stays; focus moves to the new pinned action (or the status block when there is none); a polite live region announces the outcome (`Resumed. In progress. Timers stay stopped until each person starts their own.`, `On hold. Your timer stopped.`, `Your timer is running.`, `Complete. Waiting for review.`) | Screen-reader and keyboard users get the outcome |
-| Slide to complete | Commits at `82%`; `Space`, `→` and `End` also commit from the keyboard (`Enter` already did); a released or cancelled drag springs back over `300ms`; Medium haptic at commit; `Complete with a button` stays under it | Keyboard parity and gloves |
+| Slide to complete | Commits at `82%`; `Space`, `→` and `End` also commit from the keyboard (`Enter` already did); the drag starts on the thumb (*Phone gestures (#824)*); a released or cancelled drag springs back over `300ms`; Medium haptic at commit; `Complete with a button` stays under it | Keyboard parity and gloves |
 | New activity row (`Hold ended`, `Complete · waiting for review`) | `200ms` (`--duration-morph`) fade + `8px` rise on `--ease-out`; reduced motion: `200ms` fade only | Says what just changed without moving the list |
 | Content under a pinned bar | Scrolls under a `36px` fade into the canvas, not a hard rule | The bar floats over the work |
 | Status, the hold panel, counts, timers | Change at `0ms`; timers tick with tabular figures | Status never animates |
@@ -907,6 +907,35 @@ These hold on every platform and win over older wording below.
 
 
 ---
+
+### Phone gestures (#824)
+
+Ife approved these four spots and the left-out list as drawn on 2026-12-10 (“Approve as drawn”, relayed by the product lead). Board: Paper, *Hum — Foundation sharpen*, `02 · Gesture spots (D5 yes)`. Phones only; they run on Reanimated 4 and React Native Gesture Handler. This section wins over older per-screen gesture lines; those lines are marked where they sit.
+
+**The rule.** A gesture goes only where the action happens 5 to 50 times a day and a drag beats a reach. Every gesture has a plain button that does the same thing, and works from a screen reader. Actions done 100+ times a day stay taps with press scale only (*Frequency budget*). Status and timers never animate. Every gesture follows *The Interruptibility Rule*.
+
+| Spot | Where | How it behaves | Button backup | Reduce Motion |
+|---|---|---|---|---|
+| **G1 Sheet detents** (half and full) | Close-out, Report a problem, Comments | The sheet opens at half (Close-out shows its capture row and the slide bar there) and drags to full. It drags only while its content is scrolled to the top. The finger moves it 1:1; release lands on the nearest detent with the sheet spring (*Concrete Springs*, no overshoot). It closes past `45%` travel or `500px/s`. Focusing a field opens it to full. Typed text is kept as a draft when it closes. Light haptic on a detent change. Android: the system modal bottom sheet and predictive back | The grabber is a button (`Show all fields`, then `Show fewer fields`); `Cancel` closes; screen readers get expand and collapse actions | Drag still tracks 1:1; release lands with no spring; open and detent change are a `200ms` cross-fade |
+| **G2 Swipe to mark read** | Notification rows in the phone Inbox feed only, wherever the Inbox opens (the `Inbox` tab or the `Inbox` row in `More`) | A swipe left. The row follows the finger 1:1 once the drag is sideways (more than twice as wide as tall, past `12pt`). It never starts in the system back-edge zone. Releasing past about `60%` of the row width marks it read and shows `Undo`; a shorter swipe returns. Nothing is deleted | Long-press or the row’s `⋯` menu: `Mark read`; the header’s `Mark all read`; opening a row marks it read | Row still tracks 1:1; the reveal and the state change are a `150ms` fade |
+| **G3 Slide to complete** (kept, never spread) | The Close-out pinned bar only, as shipped in #145 | The drag must start on the thumb (a change from the shipped track-wide drag). Horizontal only. Commits at `82%` with one Medium haptic; a shorter release springs back over `300ms` with no bounce. Locked while required fields are missing or the keyboard is up. Taps are ignored for `500ms` after a state change | `Complete with a button` always sits under it; screen readers get one button `Complete <code>` | Thumb still tracks 1:1; snap-back and commit are a `150ms` fade |
+| **A1 Now plate hand-off** (an animation, not a control) | Phone `Home`, after a job is completed (*Now plate and Later today (phone `Home`, #820)*) | The finished plate leaves for `Done today` and the next job’s plate takes the Now slot over `--duration-morph` (`200ms`, `--ease-out`). The lift moves with the cross-fade only: the ring and shadow never animate, and Android elevation stays static. After the last job it lands on the flat quiet line with no lift. It can be interrupted | Not a control: the next plate’s secondary works at once; its primary ignores taps for `500ms` | `150ms` cross-fade |
+
+**States.**
+
+- **G1:** at half the sheet shows its title, the first fields and its pinned action; at full, everything. With the keyboard up it is at full and the pinned action sits above the keyboard. Long text wraps and the sheet scrolls inside; a drag from scrolled content scrolls, it doesn’t move the sheet. At the largest text sizes the sheet opens at full and the grabber button stays. Closing returns focus to the control that opened it.
+- **G2:** resting; dragging (the `Mark read` action shows behind the row’s trailing edge, ink on `--bg-tray`; the board’s violet fill is older colour and is not used); committed (the unread dot goes at `0ms`, `Undo` shows as the platform toast or Snackbar); already-read rows don’t swipe. Offline the mark is kept on the phone and syncs later, as the feed does today.
+- **G3:** locked (thumb at `45%`, with the reason line the Close-out sheet already shows); resting; dragging; committed; busy (the track ignores drags while the app saves). At 200% text the label `Slide to complete` wraps inside a taller track and is never clipped; the thumb and the button under it stay reachable.
+- **A1:** next job (plate to plate), last job (plate to the quiet line), and interrupted (a tap on a `Later today` row during the fade opens that job).
+
+**Left out on purpose. Don’t add:**
+
+- A slide on `Start work` or `Start my timer`: the most frequent action, and a slide slows every one.
+- A swipe on `Home` or `Later today` rows: it fights scroll, gloves and the back edge.
+- A swipe for `Pass` / `Fail`: 100+ a day; two pads are faster.
+- Drag to reorder `Home`: the order belongs to the planner and priority.
+- Any web gesture: web stays keyboard and click.
+- Unchanged: the iOS edge swipe back and Android predictive back.
 
 ## Shapes
 
@@ -2173,7 +2202,7 @@ A technician's list for the shift and closing a job at the machine in under 30 s
 - **Pick: Close-out A, capture-first sheet (`145-04`).** A sheet over the work order: `Close out WO-1048` + `Breakdown · CP-04 · Restarted 10:40` + `Cancel`. Capture row first: `80pt` `Photo` tile and `Hold to talk` (`56pt` mic, `Problem, cause, fix, parts. Any language.`), thumbnails + the recording with play and length. Then the AI proposal block, then `My time worked` (mono) and `Downtime` (mono `06:02 → 10:40`), and pinned at the bottom `Slide to complete` + `Or tap to complete…`; while the proposal is open the time rows scroll under the pinned slide. Not picked: B, form-first page with a mic per field (`145-05`: familiar, but 5 separate dictations and the slide falls below the fold); C, step-by-step wizard (`145-06`: one decision per screen suits gloves, but 5+ screens break the 30-second budget and hide what's already filled).
 - **Under 30 seconds (`145-08`):** `Close out` 0 s → photo 2–5 s → `Hold to talk` 5–20 s → `Confirm all` 20–24 s → `Slide to complete` 24–27 s, ending with `Saved on device` in the sync pill. Offline the confirm step moves to after sync, so the path at the machine is shorter. The target is a design budget; the real number waits on the close-out timing prototype (issue #1, "Not yet specified").
 - **Gloved targets:** `Close out`, `On hold…`, `Confirm all`, `Dismiss and type instead` `50pt` high; photo tile `80pt`, mic `56pt`; slide track `56pt` with a `48pt` thumb; `Or tap to complete…` `44pt`; at least `8pt` between targets.
-- **Slide to complete (WCAG 2.5.7):** emerald track (`#067D51`, `28px` radius), white thumb with an arrow. The thumb follows the finger 1:1; release under `82%` springs back (`220ms` ease-out); past `82%` the track fills and one success haptic fires. `Or tap to complete…` always sits under it and opens a confirm (iOS alert; Android Material 3 dialog `145-29`, signal-focus `#1F4FCC` focus ring). VoiceOver/TalkBack expose the slide as one button `Complete WO-1048`.
+- **Slide to complete (WCAG 2.5.7):** emerald track (`#067D51`, `28px` radius), white thumb with an arrow. The thumb follows the finger 1:1; release under `82%` springs back (`220ms` ease-out); past `82%` the track fills and one success haptic fires. (*Phone gestures (#824)* replaces these: `300ms` spring-back, a Medium haptic, a drag that starts on the thumb, and the label `Complete with a button`.) `Or tap to complete…` always sits under it and opens a confirm (iOS alert; Android Material 3 dialog `145-29`, signal-focus `#1F4FCC` focus ring). VoiceOver/TalkBack expose the slide as one button `Complete WO-1048`.
 - **Voice capture (`145-07`):** hold to talk; a tap-to-toggle setting for people who can't hold. While held: red recording dot, mono timer, live waveform, live transcript above the time rows, button label `Release to stop` / `● 0:23`. `Complete` waits until release. Assistive tech hears `Recording` and `Stopped, 42 seconds`. The original-language transcript is kept (AI rule 9).
   - **Live transcript (#408):** a preview only. It's never saved and never sent, and the transcript Hum keeps is still the one drafted from the uploaded recording (AI rule 9). It shows in a recessed area above the time rows: `15/400` `--text-primary`, newest words on the bottom line, at most 3 lines at standard text and 5 at accessibility sizes. Older lines scroll off the top under a `16px` fade, and with Reduce Motion they swap without scrolling. A meta line under it reads `Live preview · not saved` (`--text-secondary`). It isn't editable or selectable while recording. On release the area clears, and the recording row (`▶ 0:42`) and, later, the AI proposal take its place.
   - **Assistive tech:** the live words are not announced as they arrive. They would talk over the person. Announcements stay `Recording` and `Stopped, 42 seconds`, and VoiceOver or TalkBack reads the current words when the area is focused.
@@ -2239,7 +2268,7 @@ A technician's list for the shift and closing a job at the machine in under 30 s
   - **200% iOS (`145-23`, `145-24`) and 2.0× Android (`145-30`):** list rows stack, titles wrap by word (non-breaking hyphen in `WO‑1048`), capture tiles stack, labels sit over values, slide and tap stay pinned, and the tab bar follows its platform cap (*200% text / AX sizes*).
   - **Sync (one per screen):** `Saved on device` (`145-09`), `Queued · 2` (`145-22`, `145-28`), `Uploading` (`145-10` row), `Synced` (most boards), `Needs review` (`145-17`); web: `Synced` or `No connection` only.
   - **Dark:** iOS OLED `#000` canvas (`145-09`, `145-21`, `145-22`), Android dark (`145-27`, `145-28`), web dark (`145-36`): sheet `#14161C`, elevated `#1B1E24`, cobalt `#2563EB` / `#A2C1FE`, emerald `#5ED99E`, hairlines `rgba(255,255,255,0.08)`.
-- **Motion:** close-out sheet opens `280ms` ease-out from the bottom, closes `200ms` (exit faster than enter); slide spring-back `220ms`; recording dot pulses (static under Reduce Motion); Reduce Motion: no spring, no fill sweep, `150ms` crossfade to Complete.
+- **Motion** (the sheet and slide timings here are replaced by the *Motion* tokens, `320ms` in and `240ms` out, and *Phone gestures (#824)*, `300ms` spring-back)**:** close-out sheet opens `280ms` ease-out from the bottom, closes `200ms` (exit faster than enter); slide spring-back `220ms`; recording dot pulses (static under Reduce Motion); Reduce Motion: no spring, no fill sweep, `150ms` crossfade to Complete.
 - **Settled close-out rules:**
   - **Q11, parts used before the catalogue (WO rule 11):** type each part and its quantity. Suggest parts typed earlier at this site. Keep the entry as typed, including when a suggestion was offered. Keep an explicit `No parts used` choice.
   - **Q12, Problem, Cause and Remedy (WO rule 23):** pick from the three site-editable lists. Each list ends with `Other`, which asks for a short description. A site Admin edits the lists in Settings › Close-out (#373).
