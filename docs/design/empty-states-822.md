@@ -27,7 +27,8 @@ The mapping is the design lead's inventory, `EMPTY-STATE-INVENTORY-822.md` (Pass
 | W6 `Nothing to review` | All done | `QuietLine` |
 | W7 `Nothing in the review queue` | All done | `QuietLine` |
 | W8 Notifications | Named exception | Unchanged |
-| W9 Flags `No flags waiting` | All done | `QuietLine`. Plate, body and button gone. On the waiting filter, `Show added and dismissed flags` is a row of the sheet's flag table under the line |
+| W9 Flags `No flags waiting` | All done | `QuietLine`, only on the opening filters (`Status: Waiting`, `Location: All`). Plate, body and button gone. `Show added and dismissed flags` is a row of the sheet's flag table under the line. Decided in `flagsEmptyOf` (`flags-model.ts`) |
+| W9b Flags with a place set or `Status: All` | Filtered | Text-only `EmptyView`: `No flags match these filters`, the chips' own words as the hint (`Status: Waiting · Location: Line 2`), secondary `Clear filters`, which puts both chips back. The chips stay as set until then |
 | W10 Your flags | First use | Text line. Unchanged |
 | W11 Locations and assets | First use / permission | Plate, title, body, one secondary: `Add location` for editors, else `New asset` for those who may add assets, else none |
 | W12 Location contents | Inside a section | Unchanged |
@@ -85,4 +86,3 @@ The mapping is the design lead's inventory, `EMPTY-STATE-INVENTORY-822.md` (Pass
 ## Needs design
 
 - **Requests `Decided today` row.** #147 shows decided-today counts under the empty. Neither app has a decided-today view for a row to open, so all done is the quiet line alone.
-- **Web Flags with a location filter.** An empty list still reads as all done (`No flags waiting`), though other locations may have flags; the way back is the header's location picker. The inventory has no filtered row for Flags, so no new words were invented.
