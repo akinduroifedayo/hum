@@ -374,7 +374,7 @@ Every screen's title block has the same three parts in the same order, on web, i
 - **Long ID, narrow width, large text.** The ID is never cut or broken. When the line is full, the items after the ID wrap onto a second row in the same order with the same `8px` gap. The pill is never clipped, shrunk or cut down to its icon. The rule is the same at `390px` and at `200%` text.
 - **Long title.** Unchanged: the title wraps under the ID line (*The Display Title Cap*, *Long text*). It never moves the pill, so the status stays in the first line of the block however long the title is.
 - **More than one item.** The status pill comes first after the ID. The proof's long sample (`PM-NGVI-2026-000418` with `On hold` and a red `Overdue 2 d` badge) is there to show two items wrapping; that badge is sample content, not a new badge.
-- **Loading.** The ID line's still bars are a `64 × 12px` bar for the ID and an `88 × 22px` bar for the pill beside it, then the title and facts bars. They sit in the title block's own lines with its gaps (`8px` between the two bars, `6px` between lines), so nothing jumps when the record arrives.
+- **Loading.** The ID line's still bars are a `64 × 12px` bar for the ID and an `88 × 22px` bar for the pill beside it, then the title and facts bars. The design lead's call: they sit in the title block's own lines with its gaps (`8px` between the two bars, `6px` between lines), so nothing jumps when the record arrives. The proof page's loading sample spaces its lines `8px` apart; the shipped title block's `6px` is the one to build.
 - **Not covered by the pick.** The proof page is web only and drew a work order's header. Phones, the asset's chip row and the status block's own pill were not shown: *Record page anatomy (#819)* › Nameplate lists them as open.
 
 ### Sync status placement (#821, X6)
@@ -1259,7 +1259,7 @@ Merging this section installs nothing. Each package is added in the PR for the f
 | Motion use 1: drag to dismiss a sheet | "**Use Motion**" | *Motion (the library)* below, use 1 |
 | Motion use 2: toast swipe away and stack reflow | "**Use Motion**" | *Motion (the library)* below, use 2 |
 
-- **A "Keep Hum's" row is a decision.** P2, P3, P4, P6 and P7 are written here at the product lead's request (2026-12-11) so that they are not proposed again. P1 is the one row whose own words bring it back: "ask again at the tables step".
+- **A "Keep Hum's" row is a decision.** P2, P3, P4, P6 and P7 are written here so that they are not proposed again; that reason is the product lead's brief for this change (2026-12-11), not a line in either comment. P1 is the one row whose own words bring it back: "ask again at the tables step".
 - **Button and Fields: "Only when touched".** Ife's words in the scope comment are "Only when touched"; the rest of it is the product lead's note on what that means. The comment in full: "**Button and Fields migration scope, Ife 2026-12-11 (via product lead):** "Only when touched". Do not run the whole-app Button (~442 callers) or Fields (~162) migrations as their own PRs. Move a button or field onto the copied part only when its screen is rebuilt in a later step. The rest of the part order (pills, segmented, checkbox, #870, #871) stands. This drops the two largest migration PRs from the refresh." So there is no whole-app Button PR and no whole-app Fields PR. A button or field moves onto the copied part when its screen is rebuilt, and until then it keeps its `hum-btn` or `hum-input` class. The design lead's check, not part of the pick: both wear Hum's look, so a rebuilt screen should not read as a second design beside an old one, and the design review of that screen's captures looks for it.
 - **Part order.** Pills, segmented control, checkbox, menus (#870), command menu (#871). Fields and buttons are no longer steps of their own.
 - **Not said in the two comments, so not decided here:** whether dialogs, side sheets and the toast move all at once or screen by screen (*Dialogs (web)* › *P5 layout (#881)*, Existing dialogs). Open with the product lead.
@@ -1315,7 +1315,7 @@ The build values below are the design lead's, read from the clips' code on main 
 
 **Use 1: drag to dismiss a sheet.**
 
-- **Where.** A web sheet anchored to the bottom edge, at the widths where it is one: the confirmation sheet below `768px` (*Dialogs (web)*), `Change status` below `600px` (*Menus and action pop-ups (web) (#870)*), and the copied `Drawer` at its `bottom` placement wherever a section uses it. Not a centred dialog, not a full-screen sheet, not a menu or popover.
+- **Where.** The design lead's reading of "a sheet", which the product lead may narrow: a web sheet anchored to the bottom edge, at the widths where it is one: the confirmation sheet below `768px` (*Dialogs (web)*), `Change status` below `600px` (*Menus and action pop-ups (web) (#870)*), and the copied `Drawer` at its `bottom` placement wherever a section uses it. Not a centred dialog, not a full-screen sheet, not a menu or popover.
 - **The `440px` side sheet is not written here.** The proposal named it, but the judged clip showed only a bottom sheet dragged down, and the pick's words are "drag to dismiss a sheet". Whether the pick covers a sideways drag on the side sheet is open with the product lead; it has no build values until that is answered.
 - **Grabber.** `36 × 4px`, `2px` radius, `--border-strong`, centred, `8px` (`--space-sm`) below the sheet's top edge, above the header. It is decoration: hidden from assistive technology, not focusable, not a button. A sheet shows it only where it can be dragged.
 - **Drag area.** The grabber and the header (the design lead's fit call: the clip's sheet had no scrolling body and dragged from anywhere). The body keeps its own scroll; buttons and fields keep their presses. Mouse, pen and touch all drag.
@@ -1330,7 +1330,7 @@ The build values below are the design lead's, read from the clips' code on main 
 
 **Use 2: toast swipe away and stack reflow.**
 
-- **Where.** The web toast, at every width, the lower-left work-area toast included. A toast's own pause on hover or focus is unchanged, and the countdown does not run while a pointer holds the toast.
+- **Where.** The design lead's call: the web toast at every width, the lower-left work-area toast included. A toast's own pause on hover or focus stays as built. New with the swipe: the countdown does not run while a pointer holds the toast.
 - **Swipe.** Sideways, either direction, 1:1 with the pointer, no glide after release. A vertical touch still scrolls the page (`touch-action: pan-y`).
 - **Release.** The toast is dismissed when it has moved more than one third of its own width, or when the release is faster than `500px/s`, either way. Otherwise it returns to rest over `--duration-morph` (`200ms`), `--ease-out`.
 - **Dismiss.** It carries on the way it was swiped, by its own width, fading to nothing, over `--duration-morph-exit` (`150ms`), `--ease-out`.
