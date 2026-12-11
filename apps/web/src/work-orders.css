@@ -195,6 +195,10 @@
   color: var(--text-muted);
   font-size: 12px;
 }
+/* Inside the white card the caption takes the cells' inset. */
+.wo-table-wrap > .wo-list-foot {
+  margin: var(--space-md) var(--space-md) var(--space-md);
+}
 .wo-narrow-rows {
   display: none;
   margin: 0;
