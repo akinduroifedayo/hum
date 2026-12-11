@@ -198,3 +198,23 @@ describe("strip view (#819)", () => {
     );
   });
 });
+
+describe("a failed cost refresh hides stale money", () => {
+  const source = readFileSync(
+    new URL("../src/cost/CostReadout.tsx", import.meta.url),
+    "utf8",
+  );
+  const failed = source.slice(
+    source.indexOf('if (state.status === "failed")'),
+    source.indexOf("const { readout, lines } = state;"),
+  );
+
+  it("draws the error in the strip's place, with no total and no cells", () => {
+    assert.match(failed, /LoadFailedNote/);
+    assert.doesNotMatch(failed, /readout-total|StripGroup|shareBar/);
+  });
+
+  it("never swaps a kept earlier answer in for a failure", () => {
+    assert.match(source, /state\.status === "loading" &&\s*kept &&/);
+  });
+});
