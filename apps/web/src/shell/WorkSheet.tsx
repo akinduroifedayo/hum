@@ -21,6 +21,7 @@ import { AssetActions, AssetDialogs } from "../locations/AssetDialogs.tsx";
 import { AssetForm, formId } from "../locations/AssetForm.tsx";
 import {
   AssetColumns,
+  type AssetCostPlace,
   AssetPage,
   AssetRowView,
   TablePager,
@@ -41,8 +42,15 @@ import {
 } from "../meters/MeterScreens.tsx";
 import type { Meters } from "../meters/useMeters.ts";
 import { nameplateCopy as plateWords } from "../nameplate-copy.ts";
+import {
+  flagWeight,
+  overflowActions,
+  recordLayoutOf,
+  type Weight,
+} from "../record-page-model.ts";
 import { statesCopy } from "../states-copy.ts";
 import { loadFailureBody } from "../states-model.ts";
+import { useRecordWidth } from "../work-orders/RecordPage.tsx";
 import { Icon } from "./Icon.tsx";
 import { EmptyView, LoadFailed, OfflineNote, TryAgain } from "./States.tsx";
 
@@ -127,7 +135,6 @@ export function WorkSheet({
   locationDocuments,
   mainPhoto,
   meters,
-  compactAssetView,
 }: {
   siteName: string;
   siteCode: string;
@@ -158,12 +165,11 @@ export function WorkSheet({
     near_asset_id: string | null;
   }) => void;
   assetWork?: (asset: AssetRow) => ReactNode;
-  assetCost?: (asset: AssetRow) => ReactNode;
+  assetCost?: (asset: AssetRow, place?: AssetCostPlace) => ReactNode;
   assetDocuments?: (asset: AssetRow) => ReactNode;
   locationDocuments?: (locationId: string) => ReactNode;
   mainPhoto?: MainPhotoAccess;
   meters: Meters;
-  compactAssetView?: Meters["tab"];
 }) {
   const { state, dispatch, editable, startAdd } = locations;
   const { load, selected, edit, notice } = state;
@@ -174,7 +180,10 @@ export function WorkSheet({
   const meterProps = asset
     ? { asset, meters, timeZone: assets.timeZone }
     : null;
-  const compactView = !meter && !form && asset ? compactAssetView : undefined;
+  const assetRecord = !!asset && !meter && !form;
+  const recordWidth = useRecordWidth();
+  const recordLayout = recordLayoutOf(recordWidth);
+  const inMenu = overflowActions("asset", recordWidth);
   const crumbs = crumbsFor(tree, siteName, selected, assets);
   const [savingTarget, setSavingTarget] = useState(form);
   const [aiMarks, setAiMarks] = useState<{
@@ -196,7 +205,7 @@ export function WorkSheet({
     sheet.current?.scrollTo(0, 0);
     body.current?.scrollTo(0, 0);
   }, [recordId]);
-  const compactTab = rail ? (meter ? meters.tab : compactView) : undefined;
+  const compactTab = rail && meter ? meters.tab : undefined;
   useLayoutEffect(() => {
     if (compactTab) sheet.current?.scrollTo(0, 0);
   }, [compactTab]);
@@ -240,14 +249,17 @@ export function WorkSheet({
       }
     />
   ) : null;
-  const flagButton = (place: {
-    location_id: string | null;
-    near_asset_id: string | null;
-  }) =>
+  const flagButton = (
+    place: {
+      location_id: string | null;
+      near_asset_id: string | null;
+    },
+    weight: Weight,
+  ) =>
     onFlag ? (
       <button
         type="button"
-        className="hum-btn hum-btn--primary loc-compact-action"
+        className={`hum-btn hum-btn--${weight} loc-compact-action`}
         aria-label={
           place.near_asset_id ? flagWords.flagNotInHum : flagWords.flagEquipment
         }
@@ -258,6 +270,87 @@ export function WorkSheet({
         <span className="loc-compact-label">{flagWords.flagEquipment}</span>
       </button>
     ) : null;
+  const actionsOwnRow = assetRecord && recordLayout.actionsRow === "own";
+  const assetActions = asset ? (
+    <div
+      key="asset-actions"
+      className={`loc-actions asset-header-actions${actionsOwnRow ? " asset-record-actions" : ""}`}
+    >
+      {inMenu.includes("printLabels") ? null : printButton}
+      {flagButton(
+        {
+          location_id: asset.location_id,
+          near_asset_id: asset.id,
+        },
+        flagWeight("asset"),
+      )}
+      {asset.state === "retired" && assets.mayRetire ? (
+        <button
+          type="button"
+          className="hum-btn hum-btn--secondary"
+          onClick={() => assets.openDialog("restore")}
+        >
+          <Icon id="history" size={14} />
+          {lifecycleWords.restore}
+        </button>
+      ) : null}
+      {mayEditAsset && !inMenu.includes("edit") ? (
+        <button
+          type="button"
+          className="hum-btn hum-btn--secondary loc-compact-action"
+          aria-label={assetWords.edit}
+          title={assetWords.edit}
+          onClick={assets.startEdit}
+        >
+          <Icon id="pencil" size={14} />
+          <span className="loc-compact-label">{assetWords.edit}</span>
+        </button>
+      ) : null}
+      <AssetActions
+        asset={asset}
+        assets={assets}
+        onEditCode={
+          editCode && mayEditAsset && record
+            ? () => editCode(record)
+            : undefined
+        }
+        moved={[
+          ...(printLabels && record && inMenu.includes("printLabels")
+            ? [
+                {
+                  label: labelWords.printOne,
+                  icon: "printer" as const,
+                  run: () => printLabels([record], "single"),
+                },
+              ]
+            : []),
+          ...(mayEditAsset && inMenu.includes("edit")
+            ? [
+                {
+                  label: assetWords.edit,
+                  icon: "pencil" as const,
+                  run: assets.startEdit,
+                },
+              ]
+            : []),
+        ]}
+      />
+      {assets.editable &&
+      asset.state !== "retired" &&
+      (!assets.activeDetail || mayEditAsset) ? (
+        <button
+          type="button"
+          className="hum-btn hum-btn--secondary loc-compact-action"
+          aria-label={assetWords.addChild}
+          title={assetWords.addChild}
+          onClick={() => assets.startCreate(asset.location_id, asset)}
+        >
+          <Icon id="plus" size={14} />
+          <span className="loc-compact-label">{assetWords.addChild}</span>
+        </button>
+      ) : null}
+    </div>
+  ) : null;
   const addLocation = () => {
     assets.openLocation(selected);
     startAdd(selected);
@@ -266,7 +359,10 @@ export function WorkSheet({
     load.kind === "loaded" && load.rows.length === 0 && edit.kind !== "adding";
 
   return (
-    <main ref={sheet} className="shell-sheet loc-sheet">
+    <main
+      ref={sheet}
+      className={`shell-sheet loc-sheet${assetRecord ? " asset-record-sheet" : ""}`}
+    >
       <header className={`sheet-head${asset && !meter ? " asset-head" : ""}`}>
         {drawer ? (
           <button
@@ -361,58 +457,9 @@ export function WorkSheet({
         ) : meter ? (
           <MeterHeaderActions meters={meters} />
         ) : asset ? (
-          <div key="asset-actions" className="loc-actions asset-header-actions">
-            {printButton}
-            {flagButton({
-              location_id: asset.location_id,
-              near_asset_id: asset.id,
-            })}
-            {asset.state === "retired" && assets.mayRetire ? (
-              <button
-                type="button"
-                className="hum-btn hum-btn--secondary"
-                onClick={() => assets.openDialog("restore")}
-              >
-                <Icon id="history" size={14} />
-                {lifecycleWords.restore}
-              </button>
-            ) : null}
-            {mayEditAsset ? (
-              <button
-                type="button"
-                className="hum-btn hum-btn--secondary loc-compact-action"
-                aria-label={assetWords.edit}
-                title={assetWords.edit}
-                onClick={assets.startEdit}
-              >
-                <Icon id="pencil" size={14} />
-                <span className="loc-compact-label">{assetWords.edit}</span>
-              </button>
-            ) : null}
-            <AssetActions
-              asset={asset}
-              assets={assets}
-              onEditCode={
-                editCode && mayEditAsset && record
-                  ? () => editCode(record)
-                  : undefined
-              }
-            />
-            {assets.editable &&
-            asset.state !== "retired" &&
-            (!assets.activeDetail || mayEditAsset) ? (
-              <button
-                type="button"
-                className="hum-btn hum-btn--primary loc-compact-action"
-                aria-label={assetWords.addChild}
-                title={assetWords.addChild}
-                onClick={() => assets.startCreate(asset.location_id, asset)}
-              >
-                <Icon id="plus" size={14} />
-                <span className="loc-compact-label">{assetWords.addChild}</span>
-              </button>
-            ) : null}
-          </div>
+          actionsOwnRow ? null : (
+            assetActions
+          )
         ) : !emptySite &&
           (editable || assets.editable || printButton || onFlag) ? (
           <div
@@ -420,7 +467,10 @@ export function WorkSheet({
             className={`loc-actions asset-header-actions${edit.kind === "adding" ? " is-quiet" : ""}`}
           >
             {printButton}
-            {flagButton({ location_id: selected, near_asset_id: null })}
+            {flagButton(
+              { location_id: selected, near_asset_id: null },
+              flagWeight("location"),
+            )}
             {editable ? (
               <button
                 type="button"
@@ -450,15 +500,12 @@ export function WorkSheet({
           </div>
         ) : null}
       </header>
-      {(meter || compactView) && rail ? rail : null}
+      {meter && rail ? rail : null}
       <div
         className="loc-body"
         ref={body}
         key={recordId}
-        hidden={
-          !!(meter && rail && meters.tab !== "overview") ||
-          !!(compactView && compactView !== "overview")
-        }
+        hidden={!!(meter && rail && meters.tab !== "overview")}
       >
         {notice ? (
           <div className="sites-banner loc-banner" role="alert">
@@ -548,13 +595,16 @@ export function WorkSheet({
             labelSelection={labels?.selection}
             documents={assetDocuments?.(asset)}
             work={assetWork?.(asset)}
-            cost={assetCost?.(asset)}
+            cost={assetCost ? (place) => assetCost(asset, place) : undefined}
             meters={
               meters.actions.read && meterProps ? (
                 <AssetMeters {...meterProps} />
               ) : null
             }
             mainPhoto={mainPhoto}
+            layout={recordLayout}
+            actions={actionsOwnRow ? assetActions : null}
+            rail={rail}
           />
         ) : load.kind === "loading" ? (
           <SheetSkeleton />
@@ -621,7 +671,7 @@ export function WorkSheet({
           />
         ) : null}
       </div>
-      {!meter && !compactView ? rail : null}
+      {!meter && !assetRecord ? rail : null}
       {meterProps ? <MeterTasks {...meterProps} /> : null}
       <AssetDialogs assets={assets} notify={notify} />
     </main>

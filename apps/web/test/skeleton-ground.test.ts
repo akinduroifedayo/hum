@@ -154,6 +154,14 @@ const RECORD_PAGE_PAINT = cssPaint(
 );
 const recordPage = (name: string): Host =>
   own(name, [RECORD_PAGE_PAINT], ["bg-ground"]);
+// The open asset's full page (#819) too.
+const ASSET_RECORD_PAINT = cssPaint(
+  "assets.css",
+  ".shell-sheet.asset-record-sheet",
+  "bg-ground",
+);
+const assetRecordPage = (name: string): Host =>
+  own(name, [ASSET_RECORD_PAINT], ["bg-ground"]);
 
 /**
  * Every web file that draws a placeholder, with each host it sits on and the
@@ -192,6 +200,7 @@ const hosts: Record<string, Host[]> = {
   "audit/RecordActivity.tsx": [
     rails("Record activity", ["audit/RecordActivity.tsx", /RecordActivity/]),
     recordPage("Record activity in the record page's right column"),
+    assetRecordPage("Record activity on the asset's record page"),
   ],
   "close-out/CloseOutSettingsPage.tsx": [
     sheet("Close-out settings", [
@@ -252,6 +261,7 @@ const hosts: Record<string, Host[]> = {
   "cost/CostLedger.tsx": [
     sheet("Cost ledger", ["cost/CostLedger.tsx", /CostLedgerSkeleton/]),
     recordPage("Cost ledger on the record page"),
+    assetRecordPage("Cost ledger on the asset's record page"),
   ],
   "cost/CostReadout.tsx": [
     // The strip's cells have no fill (#819): the skeleton sits on the sheet
@@ -292,6 +302,15 @@ const hosts: Record<string, Host[]> = {
       "Documents rows",
       [cssPaint("documents.css", ".doc-dialog", "bg-sheet"), SHEET_PAINT],
       ["bg-sheet"],
+      [
+        fill("documents.css", ".doc-bar"),
+        fill("documents.css", ".doc-row--skeleton .doc-icon"),
+      ],
+    ),
+    own(
+      "Documents rows on the asset's record page",
+      [ASSET_RECORD_PAINT],
+      ["bg-ground"],
       [
         fill("documents.css", ".doc-bar"),
         fill("documents.css", ".doc-row--skeleton .doc-icon"),
@@ -347,9 +366,17 @@ const hosts: Record<string, Host[]> = {
       "locations/AssetActivity.tsx",
       /loc-rail-skeleton/,
     ]),
+    assetRecordPage("Asset activity on the asset's record page"),
   ],
   "locations/AssetPage.tsx": [
-    sheet("Asset page", ["locations/AssetPage.tsx", /asset-detail-skeleton/]),
+    own(
+      "Asset page",
+      [
+        ASSET_RECORD_PAINT,
+        ["locations/AssetPage.tsx", /asset-detail-skeleton/],
+      ],
+      ["bg-ground"],
+    ),
   ],
   "locations/LocationTree.tsx": [
     tray("Location tree", [
@@ -362,6 +389,7 @@ const hosts: Record<string, Host[]> = {
   ],
   "meters/MeterScreens.tsx": [
     sheet("Meters", ["meters/MeterScreens.tsx", /meter-skeleton/]),
+    assetRecordPage("Meters N on the asset's record page"),
   ],
   "notifications/NotificationList.tsx": [
     own(
@@ -482,6 +510,7 @@ const hosts: Record<string, Host[]> = {
   ],
   "work-orders/AssetWork.tsx": [
     sheet("Asset work", ["work-orders/AssetWork.tsx", /wo-skel-row/]),
+    assetRecordPage("Asset work on the asset's record page"),
   ],
   "work-orders/ChecklistSection.tsx": [
     sheet("Checklist", ["work-orders/ChecklistSection.tsx", /cl-skeleton/]),
