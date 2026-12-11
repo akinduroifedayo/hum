@@ -257,6 +257,13 @@
   border: 1px dashed var(--border-strong);
   border-radius: var(--radius-lg);
 }
+/* The shell's unlayered `button { font: inherit }` beats the copied parts'
+   layered type, so inside a frame a copied button (every one carries
+   `font-sans`) takes its own size and weight back, as in the gallery. */
+.proof-screen button.font-sans {
+  font: revert-layer;
+  letter-spacing: revert-layer;
+}
 .proof-screen > .shell {
   position: relative;
   height: auto;
