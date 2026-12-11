@@ -31,7 +31,7 @@ describe("Backlog cards have no Marigold primary (#801)", () => {
   });
 
   it("uses no Marigold or Porcelain fill on the cards", () => {
-    const start = screen.indexOf("PlannerWeekScreen.label.12");
+    const start = screen.indexOf("week.backlogAll.map((card)");
     const card = screen.slice(start, screen.indexOf("</Modal>", start));
     assert.doesNotMatch(card, /ctaPrimaryBg|ctaPrimaryFg|porcelain/i);
     // Only the secondary-toned PrimaryButton draws in the card.

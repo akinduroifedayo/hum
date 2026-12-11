@@ -27,7 +27,7 @@ import { PrimaryButton, TextButton } from "../auth/ui";
 import { useBack } from "../shell/back-handler.ts";
 import { useBottomInset } from "../shell/frame";
 import { Icon } from "../shell/icons";
-import { largeTextScale } from "../shell/layout.ts";
+import { largeTextScale, touchTarget } from "../shell/layout.ts";
 import { HumText, Press, useShell } from "../shell/ui";
 import {
   MoreControl,
@@ -1151,19 +1151,8 @@ export function PlannerWeekScreen({
                     {!card.ready ? (
                       <NotReadyLine labels={card.unmetLabels} />
                     ) : null}
-                    <View style={styles.modalActions}>
-                      <TextButton
-                        label={t(
-                          "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.label.12",
-                        )}
-                        onPress={() => {
-                          setBacklogOpen(false);
-                          onOpenOrder(card.order.id);
-                        }}
-                      />
-                      {canSchedule ? (
-                        // One primary per view (DESIGN.md): every card has
-                        // this, so it is the standard secondary (#801).
+                    {canSchedule ? (
+                      <View style={styles.modalActions}>
                         <PrimaryButton
                           tone="secondary"
                           label={
@@ -1177,8 +1166,17 @@ export function PlannerWeekScreen({
                           }
                           onPress={() => openPlace(card.order.id)}
                         />
-                      ) : null}
-                    </View>
+                      </View>
+                    ) : null}
+                    <BacklogOpenRow
+                      label={t(
+                        "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.label.12",
+                      )}
+                      onPress={() => {
+                        setBacklogOpen(false);
+                        onOpenOrder(card.order.id);
+                      }}
+                    />
                   </View>
                 ))
               )}
@@ -1450,6 +1448,12 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
     marginTop: spacing.unit,
   },
+  openRow: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: spacing.sm,
+    borderTopWidth: 1,
+  },
   choiceWrap: {
     flexDirection: "row",
     flexWrap: "wrap",
@@ -1464,6 +1468,55 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
 });
+
+function BacklogOpenRow({
+  label,
+  onPress,
+}: {
+  label: string;
+  onPress: () => void;
+}) {
+  const { colors, platform } = useShell();
+  const [firstLineHeight, setFirstLineHeight] = useState(22);
+  const target = touchTarget[platform].size;
+  return (
+    <Press
+      label={label}
+      onPress={onPress}
+      style={[
+        styles.openRow,
+        {
+          borderTopColor: colors.hairline,
+          minHeight: target,
+          paddingVertical: Math.max(0, (target - firstLineHeight) / 2),
+        },
+      ]}
+    >
+      <HumText
+        type="body"
+        color={colors.textPrimary}
+        style={styles.fill}
+        onTextLayout={({ nativeEvent }) => {
+          const [first] = nativeEvent.lines;
+          if (first) setFirstLineHeight(first.height);
+        }}
+      >
+        {label}
+      </HumText>
+      <View
+        style={{
+          marginTop: Math.max(0, (firstLineHeight - iconSize.compact) / 2),
+        }}
+      >
+        <Icon
+          name="chevron-right"
+          size={iconSize.compact}
+          color={colors.textMuted}
+        />
+      </View>
+    </Press>
+  );
+}
 
 /**
  * The amber not-ready line: the Hum warning icon, then the unmet checks.
