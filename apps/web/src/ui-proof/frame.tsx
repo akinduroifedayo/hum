@@ -191,6 +191,9 @@ export function ChoicePair({
         ) : (
           <div key={label} data-proposal>
             <h5 className="proof-side proof-proposal">{label}</h5>
+            <p className="proof-side proof-proposal">
+              {t("web-ui.picks.proposalLabel")}
+            </p>
             {node}
           </div>
         ),

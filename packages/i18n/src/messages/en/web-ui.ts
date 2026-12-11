@@ -389,7 +389,7 @@ export const webUi = {
   "web-ui.choices.filterAdvice":
     "The view switcher above is the adopted segmented control. The filter as chips (B) is a test on this page only; shipped screens keep the second tray (A).",
   "web-ui.choices.trayA": "A · Second tray, as built",
-  "web-ui.choices.chipsB": "B · Chips",
+  "web-ui.choices.roundChipsB": "B · Round chips",
   "web-ui.choices.chipsLoading": "B · Loading: chips without counts",
   "web-ui.choices.chipsEmpty": "B · Nothing closed or cancelled yet",
   "web-ui.choices.chipsFailed": "B · Load failed: chips kept, counts dropped",
