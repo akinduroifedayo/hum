@@ -385,8 +385,6 @@ export const webUi = {
     "Board 04 does not draw the empty or loading export yet, so the rebuild keeps the shipped behaviour: while the count is loading, or when the filters match no entries, the Audit trail page shows no Export CSV button, so the dialog cannot open.",
   "web-ui.ProofPage.drawerNote":
     "The Drawer has no board yet. It is built to the written rule: a 440px side sheet.",
-  "web-ui.rebuild.removeSite": "Remove site",
-  "web-ui.rebuild.site": "Site",
   "web-ui.sections.addPerson": "Add person",
   "web-ui.sections.exportAudit": "Export audit trail",
   "web-ui.sections.exportFilters": "Work orders · Last 30 days",

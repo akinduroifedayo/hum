@@ -72,7 +72,10 @@ export function AuditTrailScreen({
   );
 }
 
-/** People & roles › Add person (`people/PeoplePage.tsx`), no rail. */
+/**
+ * People & roles › Add person (`people/PeoplePage.tsx`), no rail. The form
+ * brings its own `add-person` block, title and intro, as today's does.
+ */
 export function AddPersonScreen({ children }: { children: ReactNode }) {
   const { wide } = useScreenLayout();
   return (
@@ -98,17 +101,7 @@ export function AddPersonScreen({ children }: { children: ReactNode }) {
             </ol>
           </nav>
         </header>
-        <div className="people-body">
-          <div className="add-person">
-            <header className="add-head">
-              <h1 className="hum-type-title-page">{peopleCopy.addPerson}</h1>
-              <p className="hum-type-body add-intro">
-                {peopleCopy.addIntro(false)}
-              </p>
-            </header>
-            {children}
-          </div>
-        </div>
+        <div className="people-body">{children}</div>
       </main>
     </ScreenFrame>
   );
