@@ -6,6 +6,7 @@ import { landingOf, TAP_GUARD_MS, tapsAllowed } from "../src/shell/gestures.ts";
 import {
   type CloseOutGap,
   slideOnThumb,
+  slideProgressOf,
   slideReasonOf,
   slideReleaseOf,
   slideSizeOf,
@@ -85,6 +86,18 @@ describe("slide to complete lands (#824 G3)", () => {
     });
   });
 
+  it("clamps any overshoot at the track start", () => {
+    // The drag is clamped to the track, and the spring back never passes 0.
+    assert.equal(slideProgressOf(-40, width, size), 0);
+    assert.equal(slideProgressOf(-travel * 3, width, size), 0);
+    assert.match(
+      source,
+      /slideProgressOf\(start\.get\(\) \+ e\.translationX, width, size\) \* travel/,
+    );
+    assert.match(source, /overshootClamping: landing\.overshootClamping/);
+    assert.match(source, /if \(!onComplete\(\)\) land\(0\)/);
+  });
+
   it("fades over 150ms under Reduce Motion", () => {
     assert.deepEqual(landingOf("snapBack", true), {
       kind: "fade",
@@ -131,9 +144,20 @@ describe("slide to complete states (#824 G3)", () => {
     assert.equal(disabledOpacity, 0.45);
   });
 
+  it("means 45% opacity when locked, not 45% of the travel", () => {
+    assert.doesNotMatch(source, /0\.45\s*\*|\*\s*0\.45/);
+    assert.doesNotMatch(source, /opacity: 0\.4\b/);
+    assert.match(source, /disabled: \{ opacity: disabledOpacity \}/);
+  });
+
   it("keeps Complete with a button under the track in every state", () => {
     assert.equal(closeOutCopy.completeButton, "Complete with a button");
     assert.match(source, /label=\{words\.completeButton\}/);
+  });
+
+  it("has no older Or tap to complete line left", () => {
+    for (const text of [source, sheet, JSON.stringify(closeOutCopy)])
+      assert.doesNotMatch(text, /tap to complete/i);
   });
 });
 

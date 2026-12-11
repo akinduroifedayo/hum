@@ -598,7 +598,8 @@ export const slideCompletes = (progress: number) => {
 
 /**
  * The slide's state (#824 G3). Busy (the app is saving) ignores drags as
- * shipped. Locked, with the thumb at `45%`, while a required field or step
+ * shipped. Locked, with the thumb dimmed to `45%` opacity (it stays at the
+ * track start), while a required field or step
  * is missing or the keyboard is up; `Complete with a button` still says
  * what's missing.
  */

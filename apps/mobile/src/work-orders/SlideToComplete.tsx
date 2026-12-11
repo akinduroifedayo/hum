@@ -312,5 +312,5 @@ const styles = StyleSheet.create({
   },
   underline: { textDecorationLine: "underline", fontWeight: "500" },
   strong: { fontWeight: "600", textAlign: "center" },
-  disabled: { opacity: 0.4 },
+  disabled: { opacity: disabledOpacity },
 });
