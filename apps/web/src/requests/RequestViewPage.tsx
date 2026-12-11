@@ -32,7 +32,6 @@ import type {
   NotificationsApi,
   NotificationView,
 } from "../notifications-api.ts";
-import { SKELETON_DELAY_MS } from "../notifications-model.ts";
 import { requestViewCopy as words } from "../request-view-copy.ts";
 import {
   carryOver,
@@ -55,7 +54,8 @@ import {
 } from "../request-view-model.ts";
 import { requestsCopy } from "../requests-copy.ts";
 import { Icon } from "../shell/Icon.tsx";
-import { LoadFailed } from "../shell/States.tsx";
+import { LoadFailed, LongWaitLoader } from "../shell/States.tsx";
+import { useLoadingPhase } from "../shell/useLoadingPhase.ts";
 import { type Layout, copy as shellCopy } from "../shell-model.ts";
 import type { TriageApi } from "../triage-api.ts";
 import { triageCopy } from "../triage-copy.ts";
@@ -338,32 +338,24 @@ function Sheet({
 }
 
 /**
- * S1 takes #147's skeleton timing: no bars before SKELETON_DELAY_MS. The
- * frame, the back link and the hidden `Loading request` h1 are there at once.
+ * S1 takes #147's skeleton timing (useLoadingPhase): no bars before 300ms,
+ * the long-wait loader over the still sheet skeleton from 2s. The frame, the
+ * back link and the hidden `Loading request` h1 are there at once.
  */
-function useSkeletonDue(): boolean {
-  const [due, setDue] = useState(false);
-  useEffect(() => {
-    const timer = setTimeout(() => setDue(true), SKELETON_DELAY_MS);
-    return () => clearTimeout(timer);
-  }, []);
-  return due;
-}
-
 function CrumbSkeleton() {
-  const due = useSkeletonDue();
-  return due ? (
+  const phase = useLoadingPhase();
+  return phase !== "frame" ? (
     <span className="hum-skeleton rv-skel-crumb" aria-hidden="true" />
   ) : null;
 }
 
 /** S1: static bars for the head, title, meta and a photo tile; no picture placeholder. */
 function SheetSkeleton() {
-  const due = useSkeletonDue();
+  const phase = useLoadingPhase();
   return (
-    <div className="wo-page" role="status" aria-busy="true">
+    <div className="state-loading wo-page" role="status" aria-busy="true">
       <h1 className="sr-only">{words.loading}</h1>
-      {due ? (
+      {phase !== "frame" ? (
         <>
           <span className="hum-skeleton wo-skel-meta" aria-hidden="true" />
           <span className="hum-skeleton wo-skel-title" aria-hidden="true" />
@@ -371,13 +363,14 @@ function SheetSkeleton() {
           <span className="hum-skeleton rv-skel-photo" aria-hidden="true" />
         </>
       ) : null}
+      {phase === "long-wait" ? <LongWaitLoader /> : null}
     </div>
   );
 }
 
 function RailSkeleton() {
-  const due = useSkeletonDue();
-  if (!due) return null;
+  const phase = useLoadingPhase();
+  if (phase === "frame") return null;
   return (
     <div className="rv-rail-skeleton" aria-hidden="true">
       <span className="hum-skeleton wo-skel-meta" />

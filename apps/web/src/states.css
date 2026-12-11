@@ -34,6 +34,11 @@
   background: var(--bg-skeleton);
 }
 
+/* A sheet's first-load box: the long-wait plate's host, as tall as it (#813). */
+.state-loading {
+  position: relative;
+  min-height: calc(24px + 8px + 52px + 2 * var(--space-md));
+}
 /* Long wait (over 2s): fades in 200ms over the still skeleton, then one
    Plate machine at a time, crossfading 200ms every 1.2s, under the still
    Hum tag. Reduce Motion: one machine, still. The plate has its host's

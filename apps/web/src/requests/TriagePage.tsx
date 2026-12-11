@@ -36,7 +36,13 @@ import { Row } from "../asset-types/TypeDialogs.tsx";
 import { RecordActivity, useRecordActivity } from "../audit/RecordActivity.tsx";
 import { AssetPicture } from "../locations/AssetPicture.tsx";
 import { Icon } from "../shell/Icon.tsx";
-import { EmptyView, LoadFailed, TryAgain } from "../shell/States.tsx";
+import {
+  EmptyView,
+  LoadFailed,
+  LongWaitLoader,
+  TryAgain,
+} from "../shell/States.tsx";
+import { useLoadingPhase } from "../shell/useLoadingPhase.ts";
 import type { Layout } from "../shell-model.ts";
 import type { TriageApi, TriageResult } from "../triage-api.ts";
 import { triageCopy as words } from "../triage-copy.ts";
@@ -316,7 +322,9 @@ export function TriagePage({
         <h2 className="tray-title">
           <span>
             {words.requests}
-            <span className="tray-count">{queue.waiting.length}</span>
+            <span className="tray-count">
+              {requests === null ? "–" : queue.waiting.length}
+            </span>
           </span>
           {compact ? (
             <button
@@ -579,12 +587,7 @@ export function TriagePage({
             </div>
           ) : null}
           {list.kind === "loading" ? (
-            <div className="wo-page" role="status" aria-busy="true">
-              <span className="sr-only">{words.loading}</span>
-              <span className="hum-skeleton wo-skel-meta" />
-              <span className="hum-skeleton wo-skel-title" />
-              <span className="hum-skeleton wo-skel-block" />
-            </div>
+            <TriageLoading />
           ) : showingRequest ? (
             <RequestSheet
               key={current.id}
@@ -660,6 +663,28 @@ export function TriagePage({
         </aside>
       )}
     </>
+  );
+}
+
+/**
+ * The sheet's first load (Request Triage (#147) › States › Loading):
+ * `Loading requests` is spoken once from the first frame, the bars wait
+ * 300ms, and the long-wait loader covers the still bars from 2s.
+ */
+function TriageLoading() {
+  const phase = useLoadingPhase();
+  return (
+    <div className="state-loading wo-page" role="status" aria-busy="true">
+      <span className="sr-only">{words.loading}</span>
+      {phase !== "frame" ? (
+        <>
+          <span className="hum-skeleton wo-skel-meta" />
+          <span className="hum-skeleton wo-skel-title" />
+          <span className="hum-skeleton wo-skel-block" />
+        </>
+      ) : null}
+      {phase === "long-wait" ? <LongWaitLoader /> : null}
+    </div>
   );
 }
 
