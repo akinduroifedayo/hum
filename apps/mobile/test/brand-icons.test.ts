@@ -39,12 +39,13 @@ describe("brand icons on the phone", () => {
     it(`${name} matches brand/icons/${name}.svg`, () => {
       const drawn = {
         strokeWidth: glyph.strokeWidth,
-        shapes: glyph.shapes.map((s): Drawn =>
-          "d" in s
-            ? { d: s.d }
-            : "rect" in s
-              ? { rect: [...s.rect] }
-              : { circle: [...s.circle] },
+        shapes: glyph.shapes.map(
+          (s): Drawn =>
+            "d" in s
+              ? { d: s.d }
+              : "rect" in s
+                ? { rect: [...s.rect] }
+                : { circle: [...s.circle] },
         ),
       };
       assert.deepEqual(drawn, fileShapes(name));
