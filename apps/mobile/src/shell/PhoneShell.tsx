@@ -50,7 +50,10 @@ import {
   inboxBadge,
   type RowTarget,
   unreadCount,
+  withRead,
 } from "../inbox/notifications.ts";
+import type { SwipeRead } from "../inbox/swipe-read.ts";
+import { useReadUndo } from "../inbox/use-read-undo.ts";
 import { type AssetsData, AssetsTab, useAssets } from "../locations/AssetsTab";
 import { buttonLook } from "../primitives.ts";
 import type { TapTarget } from "../push/receive.ts";
@@ -1411,6 +1414,24 @@ function Frame({
     selectTab("assets");
   };
   const feed = inbox.feed;
+  // #824 G2: a swiped row reads at once; Hum hears of it when `Undo` goes.
+  const readHeld = useReadUndo(feed?.markRead, messageDuration);
+  const swipeRead: SwipeRead = {
+    held: readHeld.held(),
+    mark: (id, text) => {
+      readHeld.mark(id);
+      setLater({
+        text,
+        action: {
+          label: inboxCopy.undo,
+          onPress: () => {
+            setLater(null);
+            readHeld.undo(id);
+          },
+        },
+      });
+    },
+  };
   const openTarget = (target: RowTarget) => {
     if (target.kind === "none") return;
     const { kind: _kind, ...record } = target;
@@ -1487,7 +1508,9 @@ function Frame({
   const tabBadge = inboxBadge({
     needsReview: inbox.data.needsReview,
     // The feed is the open site's (and rows with no site), as Hum sent it.
-    unread: unreadCount(feed?.state.saved?.rows ?? []),
+    unread: unreadCount(
+      withRead(feed?.state.saved?.rows ?? [], swipeRead.held),
+    ),
     requestsWaiting: inbox.requests?.data.toDecide ?? 0,
   });
   // Android says a failed refresh in a Snackbar, with Try again (#409 states).
@@ -1899,6 +1922,7 @@ function Frame({
                   list={inboxList}
                   onList={setInboxList}
                   feed={feed}
+                  swipeRead={swipeRead}
                   onTarget={openTarget}
                   actions={{ ...inbox.actions, openRecord: openInboxRecord }}
                 />

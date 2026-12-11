@@ -28,7 +28,7 @@ export type Landing =
   | { kind: "fade"; duration: number };
 
 export function landingOf(
-  spring: "sheet" | "snapBack",
+  spring: "sheet" | "snapBack" | "settle",
   reduceMotion: boolean,
 ): Landing {
   "worklet";
@@ -39,7 +39,8 @@ export function landingOf(
         spring === "sheet" ? motion.reducedFadeDuration : motion.tempo.label,
     };
   const { duration, dampingRatio } = motion.springs[spring];
-  // No bounce on either: a sheet never overshoots, the thumb never passes 0.
+  // No bounce on any: a sheet never overshoots, the thumb never passes 0, a
+  // swiped row comes to rest at its edge.
   return { kind: "spring", duration, dampingRatio, overshootClamping: true };
 }
 
