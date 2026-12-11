@@ -1088,15 +1088,6 @@ dl.audit-export-summary > div {
   padding: var(--space-lg) 0;
   text-align: center;
 }
-.audit-empty-icon {
-  display: grid;
-  place-items: center;
-  width: 40px;
-  height: 40px;
-  border-radius: 50%;
-  background: var(--bg-tray);
-  color: var(--text-secondary);
-}
 .audit-empty-title {
   margin: 0;
   font-size: 13px;

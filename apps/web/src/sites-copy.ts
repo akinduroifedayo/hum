@@ -13,6 +13,7 @@ export const sitesCopy = {
   yourSites: (n: number) => t("web.sites-copy.sitesCopy.yourSites", { n }),
   noSiteMatches: (query: string) =>
     t("web.sites-copy.sitesCopy.noSiteMatches", { query }),
+  resetSearch: t("web.sites-copy.sitesCopy.resetSearch"),
   manageSites: t("web.sites-copy.sitesCopy.manageSites"),
 
   settings: t("web.sites-copy.sitesCopy.settings"),

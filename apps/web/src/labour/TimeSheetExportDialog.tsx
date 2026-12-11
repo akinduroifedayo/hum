@@ -345,7 +345,7 @@ function PeopleList({
             <p className="tsp-quiet">{t("web.labour.pickerScope", { site })}</p>
             <button
               type="button"
-              className="audit-link"
+              className="hum-btn hum-btn--secondary"
               onClick={() => {
                 setQuery("");
                 searchRef.current?.focus();

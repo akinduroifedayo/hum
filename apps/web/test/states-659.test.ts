@@ -186,20 +186,97 @@ describe("Empty (whole view) (#659)", () => {
     assert.match(read("shell/States.tsx"), /plateScenes\.emptyLight/);
   });
 
-  it("the Conflict Inbox empty is the emerald check tile, with no 0 chip", () => {
+  it("the Conflict Inbox empty is the flat quiet line, with no tile or 0 chip (#822)", () => {
     const inbox = read("conflicts/ConflictInboxPage.tsx");
-    assert.doesNotMatch(inbox, /inbox-zero/);
-    assert.match(inbox, /art=\{\{ icon: "check-circle", tone: "clear" \}\}/);
+    assert.doesNotMatch(inbox, /inbox-zero|<EmptyView/);
+    assert.match(inbox, /<QuietLine text=\{copy\.emptyTitle\} \/>/);
+    assert.match(inbox, /<QuietLine text=\{copy\.reviewEmptyTitle\} \/>/);
   });
 
-  it("a work order search with no match is text only, with Clear search", () => {
-    const page = read("work-orders/WorkOrdersPage.tsx");
-    const tray = page.slice(page.indexOf('className="tray-empty-hint"'));
-    assert.match(tray.slice(0, 600), /words\.clearSearch/);
-    const list = page.slice(page.indexOf("rows.length === 0 ? ("));
+  it("the quiet line is the 20px check and the sentence in Section title type, nothing around it (#822)", () => {
+    const states = read("shell/States.tsx");
+    const quiet = states.slice(
+      states.indexOf("export function QuietLine"),
+      states.indexOf("export function LoadFailedPill"),
+    );
     assert.match(
-      list.slice(0, 300),
-      /filtered \? null : \(?\s*<Icon id="check-circle"/,
+      quiet,
+      /<p className="hum-type-title-section state-quiet">\s*<Icon id="check" size=\{20\} \/>/,
+    );
+    assert.doesNotMatch(quiet, /hum-btn|state-tile|state-plate|next/);
+    assert.doesNotMatch(states, /NextPlaceRow|state-next-row/);
+    const css = read("states.css");
+    const rule = (selector: string) =>
+      css.slice(css.indexOf(`${selector} {`)).split("}")[0] ?? "";
+    assert.match(rule(".state-quiet"), /align-items: flex-start;/);
+    assert.match(rule(".state-quiet"), /gap: 10px;/);
+    assert.match(rule(".state-quiet"), /margin: 18px 0 0;/);
+    assert.match(rule(".state-quiet"), /color: var\(--text-primary\)/);
+    assert.doesNotMatch(rule(".state-quiet"), /border|background|center/);
+    assert.match(
+      rule(".state-quiet .shell-icon"),
+      /color: var\(--signal-clear-text\)/,
+    );
+    assert.match(
+      rule(".state-quiet .shell-icon"),
+      /margin-block: calc\(\(1lh - 20px\) \/ 2\)/,
+    );
+  });
+
+  it("the quiet line reads as plain text: the check hidden, no status role or heading (#822)", () => {
+    const states = read("shell/States.tsx");
+    const quiet = states.slice(
+      states.indexOf("export function QuietLine"),
+      states.indexOf("export function LoadFailedPill"),
+    );
+    assert.doesNotMatch(quiet, /role=|aria-live|<h[1-6]/);
+    assert.match(
+      read("shell/Icon.tsx"),
+      /className="shell-icon"[\s\S]{0,400}aria-hidden="true"/,
+    );
+  });
+
+  it("a work order search with no match is text only, with Clear search as the secondary (#822)", () => {
+    const page = read("work-orders/WorkOrdersPage.tsx");
+    const tray = page.slice(
+      page.indexOf('<li className="tray-empty" role="status">'),
+    );
+    assert.match(
+      tray.slice(0, 600),
+      /className="hum-btn hum-btn--secondary"[\s\S]*words\.clearSearch/,
+    );
+    const list = page.slice(page.indexOf(") : empty ? ("));
+    assert.match(
+      list.slice(0, 120),
+      /<EmptyView\s+className="wo-empty"\s+title=/,
+    );
+    assert.match(list.slice(0, 600), /\{words\[empty\.reset\]\}/);
+    assert.doesNotMatch(list.slice(0, 600), /art=|onNew/);
+  });
+
+  it("the open list with nothing filtered is the quiet line; the header keeps New work order (#822)", () => {
+    const page = read("work-orders/WorkOrdersPage.tsx");
+    assert.match(
+      page,
+      /empty\?\.kind === "allDone" \? \(\s*<QuietLine text=\{words\.emptyOpenTitle\} \/>/,
+    );
+    assert.doesNotMatch(page, /words\.emptyOpenBody/);
+  });
+
+  it("People filtered to nothing: the first-use title type, the scope hint as secondary body (#822)", () => {
+    const page = read("people/PeoplePage.tsx");
+    assert.match(
+      page,
+      /<p className="hum-type-title-section people-empty-title">\s*\{peopleCopy\.noMatches\(filter\.query\.trim\(\)\)\}/,
+    );
+    assert.match(
+      page,
+      /<p className="hum-type-body">\s*\{peopleCopy\.searchScope\(siteName\)\}/,
+    );
+    const css = read("people.css");
+    assert.match(
+      css.slice(css.indexOf(".people-empty {")).split("}")[0] ?? "",
+      /color: var\(--text-secondary\)/,
     );
   });
 });

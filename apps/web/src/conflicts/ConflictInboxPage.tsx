@@ -60,7 +60,7 @@ import {
 } from "../review-model.ts";
 import { decidedText, startDecided } from "../review-undo.ts";
 import { Icon } from "../shell/Icon.tsx";
-import { EmptyView, LoadFailed } from "../shell/States.tsx";
+import { LoadFailed, QuietLine } from "../shell/States.tsx";
 import type { Layout } from "../shell-model.ts";
 import { RefusalSheet } from "./RefusalSheet.tsx";
 import { ReviewRows, ReviewSheet, ReviewTimeline } from "./ReviewQueue.tsx";
@@ -678,22 +678,12 @@ export function ConflictInboxPage({
           onOpenRecord={onOpenRecord}
         />
       ) : load.kind === "loaded" ? (
-        <EmptyView
-          className="inbox-empty-state"
-          art={{ icon: "check-circle", tone: "clear" }}
-          title={copy.reviewEmptyTitle}
-          body={copy.reviewEmptyBody}
-        />
+        <QuietLine text={copy.reviewEmptyTitle} />
       ) : (
         <SheetSkeleton />
       )
     ) : load.kind === "loaded" && items.length === 0 ? (
-      <EmptyView
-        className="inbox-empty-state"
-        art={{ icon: "check-circle", tone: "clear" }}
-        title={copy.emptyTitle}
-        body={copy.emptyBody}
-      />
+      <QuietLine text={copy.emptyTitle} />
     ) : load.kind === "loading" ? (
       <SheetSkeleton />
     ) : item?.kind === "clash" ? (

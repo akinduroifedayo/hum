@@ -579,29 +579,27 @@ export function WorkSheet({
                 ? assetWords.emptyBody
                 : words.emptyBodyReadOnly(siteName)
             }
+            // One start action, the standard secondary (#822): the body
+            // says to add a location, so that leads; New asset stands in
+            // only for a role that adds assets but not locations.
             actions={
-              editable || assets.editable ? (
-                <>
-                  {editable ? (
-                    <button
-                      type="button"
-                      className="hum-btn hum-btn--secondary"
-                      onClick={addLocation}
-                    >
-                      {words.addLocation}
-                    </button>
-                  ) : null}
-                  {assets.editable ? (
-                    <button
-                      type="button"
-                      className="hum-btn hum-btn--primary"
-                      onClick={() => assets.startCreate(null)}
-                    >
-                      <Icon id="plus" size={14} />
-                      {assetWords.newAsset}
-                    </button>
-                  ) : null}
-                </>
+              editable ? (
+                <button
+                  type="button"
+                  className="hum-btn hum-btn--secondary"
+                  onClick={addLocation}
+                >
+                  {words.addLocation}
+                </button>
+              ) : assets.editable ? (
+                <button
+                  type="button"
+                  className="hum-btn hum-btn--secondary"
+                  onClick={() => assets.startCreate(null)}
+                >
+                  <Icon id="plus" size={14} />
+                  {assetWords.newAsset}
+                </button>
               ) : undefined
             }
           />

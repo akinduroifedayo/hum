@@ -3,7 +3,12 @@ import { describe, it } from "node:test";
 import { type Role, roles, sampleSession } from "@hum/session";
 import { inboxCopy } from "../src/inbox/copy.ts";
 import { storeLine, syncError } from "../src/shell/copy.ts";
-import { fabSize, messageLayout, touchTarget } from "../src/shell/layout.ts";
+import {
+  fabSize,
+  inboxTrayBox,
+  messageLayout,
+  touchTarget,
+} from "../src/shell/layout.ts";
 import { previewAs, shortName } from "../src/shell/session.ts";
 import { accountLine, sheetGroups, siteDetail } from "../src/shell/sheet.ts";
 import {
@@ -262,14 +267,24 @@ describe("touch targets", () => {
   });
 });
 
+describe("the Inbox tray (#822)", () => {
+  it("draws 128 × 79pt, and 88 × 55pt from 1.5× text up, never scaling with text", () => {
+    assert.deepEqual(inboxTrayBox(1), { width: 128, height: 79 });
+    assert.deepEqual(inboxTrayBox(1.49), { width: 128, height: 79 });
+    assert.deepEqual(inboxTrayBox(1.5), { width: 88, height: 55 });
+    assert.deepEqual(inboxTrayBox(3.1), { width: 88, height: 55 });
+  });
+});
+
 describe("copy", () => {
   it("uses the agreed empty-state wording", () => {
-    // DESIGN.md "Conflict Inbox (#57)", Empty.
-    assert.equal(inboxCopy.emptyTitle, "Nothing to review");
-    assert.equal(
-      inboxCopy.emptyBody,
-      "When two values clash, or Hum can’t apply a change, it shows here. Nothing changes until someone chooses.",
-    );
+    // DESIGN.md "Conflict Inbox (#57)", Empty: the title is the quiet line.
+    assert.equal(inboxCopy.listEmpty.conflicts, "Nothing to review");
+  });
+
+  it("gives the Inbox Requests list its own empty, not the conflicts one (#822)", () => {
+    // DESIGN.md "Request Triage (#147)", States › Empty.
+    assert.equal(inboxCopy.listEmpty.requests, "No requests waiting");
   });
 
   it("says the sync error plainly, with what stays queued on the phone", () => {

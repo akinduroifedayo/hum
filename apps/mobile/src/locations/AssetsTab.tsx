@@ -33,7 +33,12 @@ import {
   View,
   type ViewInstance,
 } from "react-native";
-import { OptionSheet, Tabs } from "../asset-types/ui";
+import {
+  OptionSheet,
+  SearchEmpty,
+  SecondaryAction,
+  Tabs,
+} from "../asset-types/ui";
 import { AssetDetails, AssetRow, assetPill } from "../assets/AssetDetails";
 import { AssetForm } from "../assets/AssetForm";
 import { assetCopy, criticalityCopy, lifecycleCopy } from "../assets/copy.ts";
@@ -62,7 +67,6 @@ import {
   activityTabLabel,
   useRecordActivity,
 } from "../audit/ui";
-import { TextButton } from "../auth/ui";
 import { DocumentsEntry } from "../documents/DocumentsEntry";
 import { flagCopy } from "../flags/copy.ts";
 import { FieldMark, OpenClashes } from "../inbox/FieldReview";
@@ -572,25 +576,26 @@ export function AssetsTab({
     if (query.trim() !== "")
       empty = (
         <View style={styles.inset}>
-          <EmptyState
+          <SearchEmpty
             title={searchCopy.noResults(query.trim())}
             body={searchCopy.help}
-            action={{
+            reset={{
               label: searchCopy.reset,
               onPress: () => assets.search(""),
             }}
-          />
-          {onFlagQuery ? (
-            <View style={styles.flagOffer}>
-              <HumText type="body" color={colors.textSecondary}>
-                {onFlagQuery.offer}
-              </HumText>
-              <TextButton
-                label={flagCopy.flagQuery(query.trim())}
-                onPress={() => onFlagQuery.flag(query.trim())}
-              />
-            </View>
-          ) : null}
+          >
+            {onFlagQuery ? (
+              <View style={styles.flagOffer}>
+                <HumText type="body" color={colors.textSecondary}>
+                  {onFlagQuery.offer}
+                </HumText>
+                <SecondaryAction
+                  label={flagCopy.flagQuery(query.trim())}
+                  onPress={() => onFlagQuery.flag(query.trim())}
+                />
+              </View>
+            ) : null}
+          </SearchEmpty>
         </View>
       );
   } else if (data.loading) {

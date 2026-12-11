@@ -207,9 +207,21 @@ export function SiteSwitcher({
         })}
       </div>
       {rows.length === 0 ? (
-        <p className="switcher-empty" role="status">
-          {sitesCopy.noSiteMatches(query.trim())}
-        </p>
+        <div className="switcher-empty" role="status">
+          <p>{sitesCopy.noSiteMatches(query.trim())}</p>
+          <button
+            type="button"
+            className="hum-btn hum-btn--secondary"
+            // Keeps focus in the search, which the switcher's keys go through.
+            onPointerDown={(e) => e.preventDefault()}
+            onClick={() => {
+              setQuery("");
+              setActive(0);
+            }}
+          >
+            {sitesCopy.resetSearch}
+          </button>
+        </div>
       ) : null}
       {manage ? (
         <div className="switcher-foot">

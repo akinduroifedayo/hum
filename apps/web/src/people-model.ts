@@ -48,6 +48,11 @@ export const NO_FILTER: PeopleFilter = {
   access: "all",
 };
 
+/** A role or access filter is set, so `Clear filters` has something to clear. */
+export function filtersSet(filter: PeopleFilter): boolean {
+  return filter.role !== NO_FILTER.role || filter.access !== NO_FILTER.access;
+}
+
 export function filterPeople(
   people: readonly PersonRow[],
   filter: PeopleFilter,

@@ -12,7 +12,10 @@ import { reconnectWatch } from "./reconnect.ts";
 
 const plateSrc = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(plateScenes.emptyLight)}`;
 
-/** A whole view with nothing in it yet. The Plate scene shows in light only. */
+/**
+ * A whole view with nothing in it yet. The Plate scene shows in light only.
+ * With no `art` it is text only, as a search with no match is.
+ */
 export function EmptyView({
   art,
   title,
@@ -21,7 +24,7 @@ export function EmptyView({
   actions,
   className,
 }: {
-  art: "plate" | { icon: IconId; tone?: "clear" };
+  art?: "plate" | { icon: IconId; tone?: "clear" };
   title: string;
   body?: string;
   /** A line under the body, such as what was decided today. */
@@ -41,16 +44,32 @@ export function EmptyView({
           width={200}
           height={133}
         />
-      ) : (
+      ) : art ? (
         <span className={`state-tile${art.tone ? ` is-${art.tone}` : ""}`}>
           <Icon id={art.icon} size={24} />
         </span>
-      )}
+      ) : null}
       <h2 className="hum-type-title-section">{title}</h2>
       {body ? <p className="hum-type-body sheet-empty-body">{body}</p> : null}
       {detail}
       {actions ? <div className="sheet-actions">{actions}</div> : null}
     </div>
+  );
+}
+
+/**
+ * An all-done state (DESIGN.md Quiet and empty states, "The quiet line,
+ * measured", #822): the green check and the state's title in Section title
+ * type, flat where the screen's first row would start. No card, tile or
+ * button; a way onwards is the screen's own list row under it. The check is
+ * decoration and the sentence plain text: no heading, no live region.
+ */
+export function QuietLine({ text }: { text: string }) {
+  return (
+    <p className="hum-type-title-section state-quiet">
+      <Icon id="check" size={20} />
+      <span>{text}</span>
+    </p>
   );
 }
 

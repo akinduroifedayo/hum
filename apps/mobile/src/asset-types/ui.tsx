@@ -292,9 +292,12 @@ export function TextAction({
 export function SecondaryAction({
   label,
   onPress,
+  align = "start",
 }: {
   label: string;
   onPress: () => void;
+  /** Centered under a centered empty state (#822). */
+  align?: "start" | "center";
 }) {
   const { colors, platform, scheme, motion } = useShell();
   const look = buttonLook(colors, scheme, "secondary", "default", motion);
@@ -305,6 +308,7 @@ export function SecondaryAction({
       style={[
         styles.secondaryAction,
         {
+          alignSelf: align === "center" ? "center" : "flex-start",
           minHeight: touchTarget[platform].size,
           backgroundColor: look.backgroundColor,
           borderColor: look.borderColor,
@@ -316,6 +320,40 @@ export function SecondaryAction({
         {label}
       </HumText>
     </Press>
+  );
+}
+
+/**
+ * A search with no hits (#822): text only on the wash, no panel or tile; the
+ * title in the first-use title type, the scope hint as body in secondary,
+ * then its reset as the standard secondary.
+ */
+export function SearchEmpty({
+  title,
+  body,
+  reset,
+  children,
+}: {
+  title: string;
+  body: string | null;
+  reset: { label: string; onPress: () => void };
+  /** A further offer under the reset, such as flagging the words. */
+  children?: ReactNode;
+}) {
+  const { colors } = useShell();
+  return (
+    <View style={styles.searchEmpty}>
+      <HumText type="title-section" color={colors.textPrimary}>
+        {title}
+      </HumText>
+      {body ? (
+        <HumText type="body" color={colors.textSecondary}>
+          {body}
+        </HumText>
+      ) : null}
+      <SecondaryAction label={reset.label} onPress={reset.onPress} />
+      {children}
+    </View>
   );
 }
 
@@ -1210,8 +1248,8 @@ const styles = StyleSheet.create({
     gap: spacing.unit,
     paddingHorizontal: spacing.sm,
   },
+  searchEmpty: { gap: spacing.unit },
   secondaryAction: {
-    alignSelf: "flex-start",
     alignItems: "center",
     justifyContent: "center",
     paddingHorizontal: spacing.md,

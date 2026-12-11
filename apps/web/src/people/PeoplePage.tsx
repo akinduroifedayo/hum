@@ -33,6 +33,7 @@ import {
   failureEffect,
   filterPeople,
   filterRoles,
+  filtersSet,
   NO_FILTER,
   onlyYou,
   type PeopleFilter,
@@ -319,11 +320,40 @@ function PeopleTray({
                 ))}
               </ul>
             ) : view && rows.length === 0 ? (
-              <p className="people-empty">
-                {filter.query.trim()
-                  ? peopleCopy.noMatches(filter.query.trim())
-                  : peopleCopy.noFilterMatches}
-              </p>
+              <div className="people-empty" role="status">
+                {filter.query.trim() ? (
+                  <>
+                    <p className="hum-type-title-section people-empty-title">
+                      {peopleCopy.noMatches(filter.query.trim())}
+                    </p>
+                    <p className="hum-type-body">
+                      {peopleCopy.searchScope(siteName)}
+                    </p>
+                    <button
+                      type="button"
+                      className="hum-btn hum-btn--secondary"
+                      onClick={() => onFilter({ ...filter, query: "" })}
+                    >
+                      {peopleCopy.resetSearch}
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <p className="hum-type-title-section people-empty-title">
+                      {peopleCopy.noFilterMatches}
+                    </p>
+                    {filtersSet(filter) ? (
+                      <button
+                        type="button"
+                        className="hum-btn hum-btn--secondary"
+                        onClick={() => onFilter(NO_FILTER)}
+                      >
+                        {peopleCopy.clearFilters}
+                      </button>
+                    ) : null}
+                  </>
+                )}
+              </div>
             ) : (
               <ul aria-label={peopleCopy.peopleAt(siteName)}>
                 {rows.map((row) => (

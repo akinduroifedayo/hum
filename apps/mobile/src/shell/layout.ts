@@ -39,6 +39,21 @@ export const fabListBottom = (bottomInset: number, fabHeight: number) =>
 export const largeTextScale = 1.5;
 
 /**
+ * The phone Inbox tray's box (DESIGN.md Notifications (#409) › States ›
+ * Empty): `128 × 79pt`, and `88 × 55pt` from `largeTextScale` up so the
+ * heading keeps the room. The drawing fits inside at its own proportions and
+ * never scales with text.
+ */
+export function inboxTrayBox(fontScale: number): {
+  width: number;
+  height: number;
+} {
+  return fontScale >= largeTextScale
+    ? { width: 88, height: 55 }
+    : { width: 128, height: 79 };
+}
+
+/**
  * A record's title, tag chip and mono meta stop growing at 2× (#257): past
  * it the title splits words. Body, ordinary meta and controls keep scaling.
  */
@@ -156,6 +171,8 @@ export const pill = {
   padX: 12,
   shrink: 0,
 };
+/** The quiet line, measured (DESIGN.md › Quiet and empty states, #822). */
+export const quietLine = { icon: 20, gap: 10, space: 18 } as const;
 export const screenMargin = 16;
 export const headerGap = 8;
 export const scanHeaderGap = spacing.md;

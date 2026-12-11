@@ -59,6 +59,7 @@ import {
   statusTone,
   togglePriority,
   withLead,
+  workOrdersEmptyOf,
 } from "../src/work-orders-model.ts";
 import { assertNoBannedTerms } from "./glossary.ts";
 
@@ -1169,5 +1170,36 @@ describe("assignment and scheduling (#157; WO rules 7 and 8, #144 Plan block)", 
         "WO-1042 needs a day and a shift to be Scheduled. Pick both, then try again. Nothing was changed.",
       );
     });
+  });
+});
+
+describe("the work order list with no rows (#822)", () => {
+  it("a search alone is text only with Clear search", () => {
+    assert.deepEqual(
+      workOrdersEmptyOf({ query: " pump ", chosen: [], view: "open" }),
+      { kind: "search", reset: "clearSearch" },
+    );
+  });
+
+  it("any priority chosen is filtered to nothing, reset by Clear filters", () => {
+    assert.deepEqual(
+      workOrdersEmptyOf({ query: "pump", chosen: [1], view: "open" }),
+      { kind: "filtered", reset: "clearFilters" },
+    );
+    assert.deepEqual(
+      workOrdersEmptyOf({ query: "", chosen: [2], view: "closed" }),
+      { kind: "filtered", reset: "clearFilters" },
+    );
+  });
+
+  it("the open view with nothing filtered is all done; the closed view is first use", () => {
+    assert.deepEqual(
+      workOrdersEmptyOf({ query: "  ", chosen: [], view: "open" }),
+      { kind: "allDone" },
+    );
+    assert.deepEqual(
+      workOrdersEmptyOf({ query: "", chosen: [], view: "closed" }),
+      { kind: "closed" },
+    );
   });
 });

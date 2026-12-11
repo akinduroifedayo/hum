@@ -248,6 +248,12 @@
   flex-direction: column;
   gap: var(--space-sm);
 }
+/* Backlog clear (#822): 18px under the search, whose wrap and this list
+   already leave 16px; on the backlog title's left edge. */
+.pw-backlog-list > .state-quiet {
+  margin: calc(18px - 2 * var(--space-sm)) 0 0
+    calc(var(--space-lg) - var(--space-md));
+}
 
 .pw-backlog-card {
   display: flex;

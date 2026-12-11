@@ -1596,6 +1596,7 @@ export const mobile = {
   "mobile.inbox.copy.inboxCopy.emptyTitle": "Nothing to review",
   "mobile.inbox.copy.inboxCopy.emptyBody":
     "When two values clash, or Hum can’t apply a change, it shows here. Nothing changes until someone chooses.",
+  "mobile.inbox.copy.inboxCopy.requestsEmptyTitle": "No requests waiting",
   "mobile.inbox.copy.inboxCopy.device": "Device",
   "mobile.inbox.copy.inboxCopy.server": "Server",
   "mobile.inbox.copy.inboxCopy.alreadyInHum": "Already in Hum",
@@ -2018,6 +2019,8 @@ export const mobile = {
   "mobile.people.copy.peopleScreen.accessEnded": "Access ended",
   "mobile.people.copy.peopleScreen.linkExpired": "Link expired",
   "mobile.people.copy.peopleScreen.noMatch": "No one matches “{query}”.",
+  "mobile.people.copy.peopleScreen.searchScope": "Searching people at {site}.",
+  "mobile.people.copy.peopleScreen.resetSearch": "Reset search",
   "mobile.people.copy.noConnection.title": "No connection",
   "mobile.people.copy.noConnection.body":
     "People and roles change only with a connection.",

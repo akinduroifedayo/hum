@@ -108,6 +108,11 @@
   font-family: var(--font-mono);
   font-size: 11px;
 }
+/* All done (#822): 18px under the search and chips, whose bar already
+   leaves 12px; on the header's left edge. */
+.wo-list-sheet > .state-quiet {
+  margin: calc(18px - var(--space-md)) var(--space-2xl) 0;
+}
 .wo-list-tools .wo-search {
   flex: 1;
   min-width: 200px;
@@ -1494,6 +1499,14 @@
 .triage-body,
 .triage-panel {
   grid-template-columns: minmax(0, 1fr);
+}
+/* All done (#822): 18px under the header or a note, where the body's own
+   padding or gap would leave more. */
+.triage-body > .state-quiet {
+  margin-top: calc(18px - var(--space-xl));
+}
+.triage-body > .state-quiet:first-child {
+  margin-top: calc(18px - var(--space-2xl));
 }
 @media (max-width: 767px) {
   .triage-body > .wo-rail-inner > .rail-body {

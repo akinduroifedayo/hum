@@ -3,7 +3,7 @@ import { spokenParts } from "@hum/session";
 import { spacing } from "@hum/tokens";
 import { useEffect, useMemo, useState } from "react";
 import { View } from "react-native";
-import { Section, Tabs } from "../asset-types/ui";
+import { SecondaryAction, Section, Tabs } from "../asset-types/ui";
 import { Chip } from "../audit/ui";
 import { TextButton } from "../auth/ui";
 import { Icon } from "../shell/icons";
@@ -267,19 +267,28 @@ export function AssetCostRollup({
               )}
           </View>
           {view.empty ? (
-            <HumText type="body" color={colors.textSecondary}>
-              {view.empty === "kind" && kind
-                ? t("mobile.cost.CostReadout.emptyKind", {
-                    kind: t(
-                      `mobile.cost.CostReadout.${kind}`,
-                    ).toLocaleLowerCase(),
-                  })
-                : view.empty === "asset"
-                  ? t("mobile.cost.rollup.noAssetLines", {
-                      name: tree.name(f.scope ?? ""),
+            <View>
+              <HumText type="body" color={colors.textSecondary}>
+                {view.empty === "kind" && kind
+                  ? t("mobile.cost.CostReadout.emptyKind", {
+                      kind: t(
+                        `mobile.cost.CostReadout.${kind}`,
+                      ).toLocaleLowerCase(),
                     })
-                  : t("mobile.cost.CostReadout.empty")}
-            </HumText>
+                  : view.empty === "asset"
+                    ? t("mobile.cost.rollup.noAssetLines", {
+                        name: tree.name(f.scope ?? ""),
+                      })
+                    : t("mobile.cost.CostReadout.empty")}
+              </HumText>
+              {/* An empty kind leads with its reset, `All` (#822). */}
+              {view.empty === "kind" && kind ? (
+                <SecondaryAction
+                  label={t("mobile.cost.CostReadout.all")}
+                  onPress={() => set({ kind: null, shown: ROLLUP_PAGE })}
+                />
+              ) : null}
+            </View>
           ) : (
             <>
               {/* One shared inset section: the roll-up has no days. */}

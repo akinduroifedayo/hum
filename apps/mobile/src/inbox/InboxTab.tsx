@@ -34,7 +34,7 @@ import {
 } from "../requests/RequestsSection";
 import { Icon } from "../shell/icons";
 import { largeTextScale, screenMargin, touchTarget } from "../shell/layout.ts";
-import { EmptyState } from "../shell/parts";
+import { QuietLine } from "../shell/parts";
 import { HumText, Press, RecordTag, useShell } from "../shell/ui";
 import {
   clashTitle,
@@ -255,13 +255,9 @@ export function InboxTab({
       </>
     );
 
+  // All done (#822): the quiet line on the wash, no card or tile.
   const nothing = (
-    <EmptyState
-      icon="check"
-      title={copy.emptyTitle}
-      body={copy.emptyBody}
-      action={null}
-    />
+    <QuietLine text={copy.listEmpty[list]} spaceAbove={spacing.lg} />
   );
 
   if (list === "requests")

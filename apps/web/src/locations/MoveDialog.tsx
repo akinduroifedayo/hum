@@ -23,6 +23,7 @@ export function MoveDialog({
   const { edit, load } = state;
   const dialogRef = useRef<HTMLDialogElement>(null);
   const returnTo = useRef<HTMLElement | null>(null);
+  const findRef = useRef<HTMLInputElement>(null);
   const titleId = useId();
   const moving = edit.kind === "moving" ? edit : null;
   const tree = load.kind === "loaded" ? load.tree : null;
@@ -107,6 +108,7 @@ export function MoveDialog({
             <div className="tray-filter loc-move-find">
               <Icon id="search" size={14} />
               <input
+                ref={findRef}
                 type="search"
                 className="hum-input"
                 aria-label={words.findMoveTarget}
@@ -124,9 +126,19 @@ export function MoveDialog({
           <fieldset className="loc-move-list">
             <legend className="sr-only">{words.moveTargets}</legend>
             {rows.length === 0 ? (
-              <p className="loc-move-none">
-                {words.noMoveMatches(query.trim())}
-              </p>
+              <div className="loc-move-none">
+                <p>{words.noMoveMatches(query.trim())}</p>
+                <button
+                  type="button"
+                  className="hum-btn hum-btn--secondary"
+                  onClick={() => {
+                    dispatch({ type: "move_query_changed", query: "" });
+                    findRef.current?.focus();
+                  }}
+                >
+                  {words.resetSearch}
+                </button>
+              </div>
             ) : null}
             {rows.map((row) => {
               const chosen = row.parent === choice;

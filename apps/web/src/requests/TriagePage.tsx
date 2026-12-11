@@ -40,6 +40,7 @@ import {
   EmptyView,
   LoadFailed,
   LongWaitLoader,
+  QuietLine,
   TryAgain,
 } from "../shell/States.tsx";
 import { useLoadingPhase } from "../shell/useLoadingPhase.ts";
@@ -417,9 +418,25 @@ export function TriagePage({
           );
         })}
         {shown.length === 0 && requests !== null ? (
-          <li className="tray-empty-hint">
-            {query.trim() ? words.noMatches(query.trim()) : words.emptyTitle}
-          </li>
+          query.trim() ? (
+            <li className="tray-empty" role="status">
+              <p className="tray-empty-title">
+                {words.noMatches(query.trim())}
+              </p>
+              <button
+                type="button"
+                className="hum-btn hum-btn--secondary"
+                onClick={() => {
+                  setQuery("");
+                  searchRef.current?.focus();
+                }}
+              >
+                {words.resetSearch}
+              </button>
+            </li>
+          ) : (
+            <li className="tray-empty-hint">{words.emptyTitle}</li>
+          )
         ) : null}
       </ul>
       {requests === null ? null : (
@@ -633,20 +650,7 @@ export function TriagePage({
               onDecide={(d) => void send(d)}
             />
           ) : first || nothingLoaded ? null : (
-            <EmptyView
-              art={{ icon: "check-circle", tone: "clear" }}
-              title={words.emptyTitle}
-              body={words.emptyBody}
-              detail={
-                <p className="wo-mono">
-                  {words.decidedLine(
-                    queue.decidedToday.approved,
-                    queue.decidedToday.merged,
-                    queue.decidedToday.rejected,
-                  )}
-                </p>
-              }
-            />
+            <QuietLine text={words.emptyTitle} />
           )}
           {compact ? rail : null}
         </div>

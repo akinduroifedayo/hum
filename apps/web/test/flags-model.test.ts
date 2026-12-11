@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import type { Flag, FlagsView } from "@hum/session";
+import { type Flag, type FlagsView, OPENING_FLAG_FILTER } from "@hum/session";
 import { createFlagsApi, parseFlagError } from "../src/flags-api.ts";
 import { flagErrorText, flagsCopy } from "../src/flags-copy.ts";
 import {
   assetFlagsFor,
   flagListFor,
+  flagsEmptyOf,
   flagsReducer,
   flagsScope,
   openFlags,
@@ -391,6 +392,39 @@ describe("the flags panel", () => {
     );
   });
 
+  it("reads an empty list as all done only on the opening filters (#822)", () => {
+    const empty = flagsReducer(initialFlags, {
+      type: "loaded",
+      key: KEY,
+      view: view([], true),
+    });
+    const filterTo = (filter: Parameters<typeof flagsEmptyOf>[0]) =>
+      flagsReducer(empty, { type: "filter", filter });
+    // Status: Waiting, Location: All, nothing waiting.
+    assert.deepEqual(shownFlags(empty, ME), { flat: [] });
+    assert.equal(flagsEmptyOf(empty.filter), "allDone");
+    // A place set: other places may still have flags.
+    assert.equal(
+      flagsEmptyOf(filterTo({ status: "waiting", location: LINE }).filter),
+      "filtered",
+    );
+    assert.equal(
+      flagsEmptyOf(filterTo({ status: "all", location: LINE }).filter),
+      "filtered",
+    );
+    // Status: All, even with Location: All and no flags at all.
+    const everything = filterTo({ status: "all", location: null });
+    assert.deepEqual(shownFlags(everything, ME), { flat: [] });
+    assert.equal(flagsEmptyOf(everything.filter), "filtered");
+    // Clear filters puts both chips back, and the list is all done again.
+    const cleared = flagsReducer(filterTo({ status: "all", location: LINE }), {
+      type: "filter",
+      filter: OPENING_FLAG_FILTER,
+    });
+    assert.deepEqual(cleared.filter, { status: "waiting", location: null });
+    assert.equal(flagsEmptyOf(cleared.filter), "allDone");
+  });
+
   it("shrinks photos and sends only base64 JPEG", () => {
     assert.equal(photoScale(4000, 3000), 0.4);
     assert.equal(photoScale(800, 600), 1);
@@ -456,6 +490,19 @@ describe("flags copy", () => {
         `"${line}" is not in DESIGN.md`,
       );
     assertNoBannedTerms(all.filter((line) => !/equipment/i.test(line)));
+  });
+
+  it("names filtered to nothing in the ruling's words, the hint from the chips' own (#822)", () => {
+    assert.equal(flagsCopy.noFilterMatches, "No flags match these filters");
+    assert.equal(flagsCopy.clearFilters, "Clear filters");
+    assert.equal(
+      flagsCopy.filterHint("waiting", "Line 2"),
+      "Status: Waiting · Location: Line 2",
+    );
+    assert.equal(
+      flagsCopy.filterHint("all", null),
+      "Status: All · Location: All",
+    );
   });
 
   it("uses the glossary's flag words and typographic quotes", () => {

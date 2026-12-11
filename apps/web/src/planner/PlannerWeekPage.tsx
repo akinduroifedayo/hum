@@ -39,7 +39,7 @@ import {
 } from "react";
 import { plannerWeekCopy as words } from "../planner-week-copy.ts";
 import { Icon } from "../shell/Icon.tsx";
-import { LoadFailed, TryAgain } from "../shell/States.tsx";
+import { LoadFailed, QuietLine, TryAgain } from "../shell/States.tsx";
 import type { ToastAction } from "../shell/Toast.tsx";
 import type { Layout } from "../shell-model.ts";
 import { siteTimeZoneName } from "../site-fields.ts";
@@ -714,17 +714,14 @@ export function PlannerWeekPage({
       </div>
       <div className="pw-backlog-list">
         {week.backlogAll.length === 0 ? (
-          <div className="wo-empty">
-            <p className="hum-type-body">{words.noBacklogTitle}</p>
-            <p className="hum-type-meta">{words.noBacklogBody}</p>
-          </div>
+          <QuietLine text={words.noBacklogTitle} />
         ) : week.backlog.length === 0 ? (
           <div className="wo-empty">
             <p className="hum-type-body">{words.noFilteredBacklogTitle}</p>
             <p className="hum-type-meta">{words.noFilteredBacklogBody}</p>
             <button
               type="button"
-              className="hum-btn hum-btn-secondary"
+              className="hum-btn hum-btn--secondary"
               onClick={() => {
                 setReadinessFilter("all");
                 setBacklogQuery("");
@@ -949,7 +946,7 @@ export function PlannerWeekPage({
                   <button
                     key={s.id}
                     type="button"
-                    className="hum-btn hum-btn-secondary"
+                    className="hum-btn hum-btn--secondary"
                     onClick={() => {
                       const o = orders.find((x) => x.id === dropNotice.orderId);
                       if (!o) return;
@@ -970,7 +967,7 @@ export function PlannerWeekPage({
             ) : null}
             <button
               type="button"
-              className="hum-btn hum-btn-secondary"
+              className="hum-btn hum-btn--secondary"
               onClick={() => setDropNotice(null)}
             >
               {words.dismiss}
@@ -1055,7 +1052,7 @@ export function PlannerWeekPage({
           {onCrews ? (
             <button
               type="button"
-              className="hum-btn hum-btn-secondary"
+              className="hum-btn hum-btn--secondary"
               onClick={onCrews}
             >
               {words.openCrewsAndShifts}
@@ -1678,7 +1675,7 @@ export function PlannerWeekPage({
               <footer className="hum-dialog-foot">
                 <button
                   type="button"
-                  className="hum-btn hum-btn-secondary"
+                  className="hum-btn hum-btn--secondary"
                   onClick={closePlacement}
                   disabled={saving}
                 >
@@ -1793,7 +1790,7 @@ export function PlannerWeekPage({
             <footer className="hum-dialog-foot">
               <button
                 type="button"
-                className="hum-btn hum-btn-secondary"
+                className="hum-btn hum-btn--secondary"
                 onClick={() => setGroupedModal(null)}
               >
                 {words.dismiss}

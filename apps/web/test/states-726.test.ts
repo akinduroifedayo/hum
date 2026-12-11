@@ -86,15 +86,14 @@ describe("Error: every listed site shows its load error through LoadFailed (#726
     assert.match(page, /<SkeletonLines\b/);
   });
 
-  it("Triage: the error only when nothing loaded, the shared Try again on a refresh, the check tile empty", () => {
+  it("Triage: the error only when nothing loaded, the shared Try again on a refresh, the quiet line empty", () => {
     const page = read("requests/TriagePage.tsx");
     assert.match(page, /title=\{words\.loadFailedTitle\}/);
     assert.match(page, /<TryAgain onClick=\{reload\} \/>/);
     assert.doesNotMatch(page, /words\.tryAgain/);
-    assert.match(
-      page,
-      /<EmptyView\s+art=\{\{ icon: "check-circle", tone: "clear" \}\}/,
-    );
+    // All done (#822): the title alone, no tile, body or counts line.
+    assert.match(page, /<QuietLine text=\{words\.emptyTitle\} \/>/);
+    assert.doesNotMatch(page, /<EmptyView|words\.decidedLine/);
     assert.doesNotMatch(page, /<div className="wo-empty">/);
   });
 
@@ -130,13 +129,39 @@ describe("Error: every listed site shows its load error through LoadFailed (#726
     assert.doesNotMatch(thread, /audit-link|loadErrorTitle/);
   });
 
-  it("Flags: LoadFailed and the whole-view empty", () => {
+  it("Flags: LoadFailed, and all done is the quiet line with Show handled as a plain row (#822)", () => {
     const page = read("flags/FlagsUI.tsx");
     assert.match(page, /offline=\{!site\.online\}/);
     assert.doesNotMatch(page, /loc-failed|flg-empty-title/);
     assert.match(
       page,
-      /<EmptyView\s+art="plate"\s+title=\{words\.emptyTitle\}/,
+      /flagsEmptyOf\(state\.filter\) === "allDone" \? \(\s*<>\s*<QuietLine text=\{words\.emptyTitle\} \/>/,
+    );
+    // The way onwards is the table's own row: Row title name, chevron, the
+    // whole row one button.
+    const next = page.slice(page.indexOf('className="flg-table flg-next"'));
+    assert.match(
+      next.slice(0, 900),
+      /<button\s+type="button"\s+className="flg-row-name"[\s\S]*<span className="hum-type-row-title">\s*\{words\.showHandled\}\s*<\/span>\s*<Icon id="chevron-right"/,
+    );
+    assert.doesNotMatch(page, /NextPlaceRow/);
+  });
+
+  it("Flags: a changed filter with nothing shown is filtered to nothing, text only, with Clear filters (#822)", () => {
+    const page = read("flags/FlagsUI.tsx");
+    const blocks = page.match(/<EmptyView\b[\s\S]*?\n\s{14}\/>/g) ?? [];
+    assert.equal(blocks.length, 1);
+    const [filtered] = blocks as [string];
+    // No scene or tile: the part's text-only form.
+    assert.doesNotMatch(filtered, /\bart=/);
+    assert.match(filtered, /title=\{words\.noFilterMatches\}/);
+    assert.match(
+      filtered,
+      /body=\{words\.filterHint\(\s*state\.filter\.status,/,
+    );
+    assert.match(
+      filtered,
+      /className="hum-btn hum-btn--secondary"[\s\S]*filter: OPENING_FLAG_FILTER[\s\S]*\{words\.clearFilters\}/,
     );
   });
 

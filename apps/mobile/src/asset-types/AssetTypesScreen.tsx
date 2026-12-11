@@ -48,10 +48,10 @@ import {
   CritChip,
   Fab,
   fabHeight,
+  SecondaryAction,
   Section,
   Segments,
   SkeletonRows,
-  TextAction,
   TypeTile,
   WideButton,
 } from "./ui";
@@ -368,6 +368,7 @@ function ListFrame({
       <TypesEmpty
         title={emptyTypes.noMatchTitle(query.trim())}
         body={emptyTypes.noMatchBody}
+        textOnly
         actions={[
           { label: emptyTypes.resetSearch, onPress: () => onQuery("") },
           ...(showNew
@@ -386,14 +387,15 @@ function ListFrame({
       <TypesEmpty
         title={emptyTypes.customTitle}
         body={emptyTypes.customBody}
+        // One action (#822): an editor starts a type; anyone else
+        // browses the starter types.
         actions={[
-          ...(showNew
-            ? [{ label: typesScreen.newType, onPress: () => onNew("") }]
-            : []),
-          {
-            label: emptyTypes.browseStarter(list.counts.starter),
-            onPress: () => onFilter("starter"),
-          },
+          showNew
+            ? { label: typesScreen.newType, onPress: () => onNew("") }
+            : {
+                label: emptyTypes.browseStarter(list.counts.starter),
+                onPress: () => onFilter("starter"),
+              },
         ]}
       />
     );
@@ -746,15 +748,18 @@ function TypesEmpty({
   title,
   body,
   actions,
+  textOnly = false,
 }: {
   title: string;
   body: string;
   actions: { label: string; onPress: () => void }[];
+  /** A search with no hits is text only, without the tile (#822). */
+  textOnly?: boolean;
 }) {
   const { colors, platform } = useShell();
   return (
     <View style={[styles.empty, platform === "ios" ? null : styles.margin]}>
-      <TypeTile drawing={null} size={48} />
+      {textOnly ? null : <TypeTile drawing={null} size={48} />}
       <HumText
         type="title-section"
         color={colors.textPrimary}
@@ -767,7 +772,12 @@ function TypesEmpty({
         {body}
       </HumText>
       {actions.map((a) => (
-        <TextAction key={a.label} label={a.label} onPress={a.onPress} />
+        <SecondaryAction
+          key={a.label}
+          label={a.label}
+          onPress={a.onPress}
+          align="center"
+        />
       ))}
     </View>
   );

@@ -810,9 +810,10 @@ export function AuditTrailPage({
                 </button>
               </div>
             ) : (
-              // The whole ledger is empty: the Plate scene in light (#659).
+              // A new ledger takes the Plate scene in light (#659); filters
+              // that match nothing are text only (#822).
               <EmptyView
-                art="plate"
+                art={empty.kind === "new" ? "plate" : undefined}
                 className="audit-state"
                 title={empty.title}
                 body={empty.body}

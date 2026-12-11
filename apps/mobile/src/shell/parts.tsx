@@ -1,5 +1,6 @@
-import { plateScenes, spokenText } from "@hum/session";
+import { brandIllustrations, plateScenes, spokenText } from "@hum/session";
 import { type HumColors, radius, shadows, spacing } from "@hum/tokens";
+import { useState } from "react";
 import {
   Pressable,
   type StyleProp,
@@ -8,6 +9,7 @@ import {
   View,
 } from "react-native";
 import { SvgXml } from "react-native-svg";
+import { buttonLook } from "../primitives.ts";
 import { showFullLabel } from "./full-label";
 import { Icon, type IconName } from "./icons";
 import {
@@ -16,8 +18,10 @@ import {
   barLabels,
   barMaxScale,
   barScale,
+  inboxTrayBox,
   type PillFit,
   pill,
+  quietLine,
   touchTarget,
 } from "./layout.ts";
 import type { SyncPill, Tone } from "./sync.ts";
@@ -138,16 +142,27 @@ export function EmptyState({
   icon?: IconName;
   /**
    * A whole-view empty draws the Plate scene, light only: the scene's white
-   * seam only matches the light sheet, so dark is text only.
+   * seam only matches the light sheet, so dark is text only. The phone Inbox
+   * draws its tray, which has a file for each sheet (#822).
    */
-  art?: "plate";
+  art?: "plate" | "inbox-tray";
   title: string;
   body: string;
-  action: { label: string; icon?: IconName; onPress: () => void } | null;
+  /**
+   * One action, the standard secondary (#822). `tonal` keeps the Inbox
+   * feed's own button, a named exception.
+   */
+  action: {
+    label: string;
+    icon?: IconName;
+    onPress: () => void;
+    look?: "secondary" | "tonal";
+  } | null;
 }) {
-  const { colors, scheme, platform } = useShell();
+  const { colors, scheme, platform, fontScale, motion } = useShell();
   const dark = scheme === "dark";
   const ios = platform === "ios";
+  const tray = inboxTrayBox(fontScale);
   return (
     <View
       style={[
@@ -168,6 +183,23 @@ export function EmptyState({
             xml={plateScenes.emptyLight}
             width={plateWidth}
             height={(plateWidth * 2) / 3}
+          />
+        </View>
+      ) : null}
+      {art === "inbox-tray" ? (
+        <View
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+          style={styles.tray}
+        >
+          <SvgXml
+            xml={
+              dark
+                ? brandIllustrations.inboxTrayDark
+                : brandIllustrations.inboxTrayLight
+            }
+            width={tray.width}
+            height={tray.height}
           />
         </View>
       ) : null}
@@ -203,7 +235,32 @@ export function EmptyState({
       <HumText type="body" color={colors.textSecondary} style={styles.center}>
         {body}
       </HumText>
-      {action ? (
+      {action && action.look !== "tonal" ? (
+        <Press
+          label={action.label}
+          onPress={action.onPress}
+          style={[
+            styles.secondary,
+            {
+              minHeight: touchTarget[platform].size,
+              ...secondaryFill(
+                buttonLook(colors, scheme, "secondary", "default", motion),
+              ),
+            },
+          ]}
+        >
+          {action.icon ? (
+            <Icon name={action.icon} size={20} color={colors.textPrimary} />
+          ) : null}
+          <HumText
+            type="body"
+            color={colors.textPrimary}
+            style={styles.tonalText}
+          >
+            {action.label}
+          </HumText>
+        </Press>
+      ) : action ? (
         <Press
           label={action.label}
           onPress={action.onPress}
@@ -234,8 +291,67 @@ export function EmptyState({
   );
 }
 
+/**
+ * A calm screen's one flat line on the wash (DESIGN.md Pass 2 look › Quiet
+ * and empty states): the green check and one sentence in Section title type,
+ * no card, no button, where the screen's first row would start. The sentence
+ * wraps at every text size and the check stays level with its first line.
+ * The check is decoration; the sentence is plain text, not a header or a
+ * live region. A way onwards is the screen's own list row under it.
+ */
+export function QuietLine({
+  text,
+  spaceAbove,
+}: {
+  text: string;
+  /** The padding or gap the screen already leaves above, taken off the 18pt. */
+  spaceAbove: number;
+}) {
+  const { colors } = useShell();
+  const [firstLine, setFirstLine] = useState<number | null>(null);
+  return (
+    <View style={[styles.quiet, { marginTop: quietLine.space - spaceAbove }]}>
+      <View
+        style={[
+          styles.quietIcon,
+          firstLine === null ? null : { height: firstLine },
+        ]}
+      >
+        <Icon name="check" size={quietLine.icon} color={colors.clearText} />
+      </View>
+      <HumText
+        type="title-section"
+        color={colors.textPrimary}
+        style={styles.quietText}
+        onTextLayout={({ nativeEvent }) =>
+          setFirstLine(nativeEvent.lines[0]?.height ?? null)
+        }
+      >
+        {text}
+      </HumText>
+    </View>
+  );
+}
+
+/** The standard secondary's fill and edge from its button look. */
+function secondaryFill(look: ReturnType<typeof buttonLook>) {
+  return {
+    backgroundColor: look.backgroundColor,
+    borderColor: look.borderColor,
+    borderWidth: look.borderWidth,
+    borderRadius: look.borderRadius,
+  };
+}
+
 const styles = StyleSheet.create({
   center: { textAlign: "center" },
+  quiet: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: quietLine.gap,
+  },
+  quietIcon: { justifyContent: "center" },
+  quietText: { flexShrink: 1 },
   pill: {
     flexDirection: "row",
     alignItems: "center",
@@ -253,6 +369,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.sheet,
     borderWidth: StyleSheet.hairlineWidth,
   },
+  tray: { marginBottom: spacing.sm },
   emptyTile: {
     width: 60,
     height: 60,
@@ -272,4 +389,13 @@ const styles = StyleSheet.create({
     marginTop: spacing.sm,
   },
   tonalText: { fontWeight: "600", textAlign: "center" },
+  secondary: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: spacing.sm,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.sm,
+    marginTop: spacing.sm,
+  },
 });

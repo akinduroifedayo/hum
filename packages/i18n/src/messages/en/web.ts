@@ -748,6 +748,7 @@ export const web = {
   "web.assets-copy.lifecycleCopy.findPlace": "Find a location or asset",
   "web.assets-copy.lifecycleCopy.hereNow": "Here now",
   "web.assets-copy.lifecycleCopy.noPlaces": "No locations or assets match.",
+  "web.assets-copy.lifecycleCopy.resetSearch": "Reset search",
   "web.assets-copy.lifecycleCopy.from": "From",
   "web.assets-copy.lifecycleCopy.to": "To",
   "web.assets-copy.lifecycleCopy.moveHistory":
@@ -2752,6 +2753,9 @@ export const web = {
   "web.people-copy.peopleCopy.peopleAt": "People at {site}",
   "web.people-copy.peopleCopy.noMatches": "No results for “{query}”",
   "web.people-copy.peopleCopy.noFilterMatches": "No one matches these filters.",
+  "web.people-copy.peopleCopy.searchScope": "Searching people at {site}.",
+  "web.people-copy.peopleCopy.resetSearch": "Reset search",
+  "web.people-copy.peopleCopy.clearFilters": "Clear filters",
   "web.people-copy.peopleCopy.openPeopleTray": "Open people",
   "web.people-copy.peopleCopy.closePeopleTray": "Close people",
   "web.people-copy.peopleCopy.loading": "Loading people",
@@ -3619,6 +3623,7 @@ export const web = {
   "web.sites-copy.sitesCopy.findSite": "Find a site",
   "web.sites-copy.sitesCopy.yourSites": "Your sites · {n}",
   "web.sites-copy.sitesCopy.noSiteMatches": "No results for “{query}”",
+  "web.sites-copy.sitesCopy.resetSearch": "Reset search",
   "web.sites-copy.sitesCopy.manageSites": "Manage sites",
   "web.sites-copy.sitesCopy.settings": "Settings",
   "web.sites-copy.sitesCopy.settingsNav": "Settings",
@@ -3730,6 +3735,7 @@ export const web = {
   "web.triage-copy.triageCopy.decidedLine":
     "Approved {a} · Merged {m} · Rejected {r}",
   "web.triage-copy.triageCopy.noMatches": "No waiting requests match “{q}”.",
+  "web.triage-copy.triageCopy.resetSearch": "Reset search",
   "web.triage-copy.triageCopy.loading": "Loading requests",
   "web.triage-copy.triageCopy.loadFailedTitleV2": "Couldn’t load requests",
   "web.triage-copy.triageCopy.loadFailedBody":
@@ -5634,4 +5640,5 @@ export const web = {
   "web.requestView.closeActivity": "Close Activity",
   "web.requestView.mentionLanded": "Comment by {author}, mentions you",
   "web.requestView.back": "Back",
+  "web.flags-copy.flagsCopy.noFilterMatches": "No flags match these filters",
 } as const satisfies Catalog;

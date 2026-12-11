@@ -82,6 +82,32 @@ export function noReadOf(
   };
 }
 
+/**
+ * The work order list with no rows (DESIGN.md Quiet and empty states, #822).
+ * A search or filter that matches nothing is text only with its reset. The
+ * open view with nothing filtered is all done, the flat quiet line; the
+ * closed view with nothing in it is the first-use empty.
+ */
+export type WorkOrdersEmpty =
+  | { kind: "search"; reset: "clearSearch" }
+  | { kind: "filtered"; reset: "clearFilters" }
+  | { kind: "allDone" }
+  | { kind: "closed" };
+
+export function workOrdersEmptyOf({
+  query,
+  chosen,
+  view,
+}: {
+  query: string;
+  chosen: readonly Priority[];
+  view: WorkOrderView;
+}): WorkOrdersEmpty {
+  if (chosen.length > 0) return { kind: "filtered", reset: "clearFilters" };
+  if (query.trim() !== "") return { kind: "search", reset: "clearSearch" };
+  return view === "open" ? { kind: "allDone" } : { kind: "closed" };
+}
+
 /** A view's rows by search and the chosen priorities (none chosen shows every priority). */
 export function queueOf<W extends WorkOrder>(
   orders: readonly W[],

@@ -358,7 +358,10 @@ test("groups each ledger day in the shared inset section (#649)", () => {
     new URL("../src/cost/CostReadout.tsx", import.meta.url),
     "utf8",
   );
-  assert.match(source, /import \{ Section \} from "\.\.\/asset-types\/ui";/);
+  assert.match(
+    source,
+    /import \{[^}]*\bSection\b[^}]*\} from "\.\.\/asset-types\/ui";/,
+  );
   assert.match(
     source,
     /<Section key=\{day\.day \|\| "all"\} title=\{day\.label \|\| undefined\}>\s*\{day\.lines\.map\(\(line\) => \(\s*<LineRow/,

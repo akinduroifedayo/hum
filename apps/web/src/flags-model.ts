@@ -226,6 +226,18 @@ export function shownFlags(
 }
 
 /**
+ * Flags to handle with no rows (DESIGN.md Quiet and empty states, #822). It
+ * is all done only on the filters the list opens on; once Status or Location
+ * is changed, nothing shown means only that nothing matches.
+ */
+export function flagsEmptyOf(filter: FlagListFilter): "allDone" | "filtered" {
+  return filter.status === OPENING_FLAG_FILTER.status &&
+    filter.location === OPENING_FLAG_FILTER.location
+    ? "allDone"
+    : "filtered";
+}
+
+/**
  * An asset page's flags card: the flags behind it only while this person
  * holds them (raiser or handler at the open site), the kept photos for every
  * reader of the asset.
