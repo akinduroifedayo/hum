@@ -225,7 +225,7 @@ export function SheetButton({
   );
 }
 
-function IconTile({ name }: { name: IconName }) {
+export function IconTile({ name }: { name: IconName }) {
   const { colors, platform, scheme } = useShell();
   if (platform === "android")
     return <Icon name={name} size={20} color={colors.textPrimary} />;
@@ -347,57 +347,36 @@ function Row({
   );
 }
 
-export function SiteSheet({
-  visible,
+/**
+ * The #48 sheet's rows: the person, then the site, manage and account groups.
+ * The sheet draws them, and so does `More` (#857), after its tab rows (`lead`).
+ */
+export function SheetRows({
   session,
-  onClose,
+  typesCount,
+  lead,
   onSelectSite,
   onOpenScreen,
-  typesCount,
   onMessage,
   onSignOut,
-  footer,
 }: {
-  visible: boolean;
   session: Session;
-  onClose: () => void;
+  typesCount: number | null;
+  /** Sections drawn above the person's row. */
+  lead?: ReactNode;
   onSelectSite: (siteCode: string) => void;
   onOpenScreen: (id: ScreenId) => void;
-  typesCount: number | null;
   onMessage: (message: string) => void;
   onSignOut: () => void;
-  footer?: ReactNode;
 }) {
-  const shell = useShell();
-  const { colors, platform, scheme } = shell;
-  const topInset = useTopInset();
-  const bottomInset = useBottomInset();
-  const site = currentSite(session);
-  const ios = platform === "ios";
+  const { colors, platform, scheme } = useShell();
   const avatar = inverse(colors, scheme);
   const groups = sheetGroups(session, typesCount);
   const choosing = (groups.find((g) => g.id === "site")?.rows.length ?? 0) > 1;
-
-  const scrollY = useRef(0);
-  const returnOffset = useRef({ x: 0, y: 0 });
-  const close = () => {
-    returnOffset.current = { x: 0, y: 0 };
-    onClose();
-  };
-
-  const content = (
-    <ScrollView
-      contentOffset={returnOffset.current}
-      onScroll={(event) => {
-        scrollY.current = event.nativeEvent.contentOffset.y;
-      }}
-      scrollEventThrottle={16}
-      contentContainerStyle={[
-        ios ? styles.content : styles.flatContent,
-        { paddingBottom: bottomInset + spacing["2xl"] },
-      ]}
-    >
-      <SheetSection title={null} first>
+  return (
+    <View style={platform === "ios" ? styles.rows : undefined}>
+      {lead}
+      <SheetSection title={null} first={!lead}>
         <SheetButton
           label={session.person.name}
           detail={accountLine(session)}
@@ -432,19 +411,78 @@ export function SiteSheet({
               row={row}
               choosing={choosing}
               onSelectSite={onSelectSite}
-              onOpenScreen={(id) => {
-                returnOffset.current = {
-                  x: 0,
-                  y: id === "locations" ? 0 : scrollY.current,
-                };
-                onOpenScreen(id);
-              }}
+              onOpenScreen={onOpenScreen}
               onMessage={onMessage}
               onSignOut={onSignOut}
             />
           ))}
         </SheetSection>
       ))}
+    </View>
+  );
+}
+
+export function SiteSheet({
+  visible,
+  session,
+  onClose,
+  onSelectSite,
+  onOpenScreen,
+  typesCount,
+  onMessage,
+  onSignOut,
+  footer,
+}: {
+  visible: boolean;
+  session: Session;
+  onClose: () => void;
+  onSelectSite: (siteCode: string) => void;
+  onOpenScreen: (id: ScreenId) => void;
+  typesCount: number | null;
+  onMessage: (message: string) => void;
+  onSignOut: () => void;
+  footer?: ReactNode;
+}) {
+  const shell = useShell();
+  const { colors, platform, scheme } = shell;
+  const topInset = useTopInset();
+  const bottomInset = useBottomInset();
+  const site = currentSite(session);
+  const ios = platform === "ios";
+
+  const scrollY = useRef(0);
+  const returnOffset = useRef({ x: 0, y: 0 });
+  const close = () => {
+    returnOffset.current = { x: 0, y: 0 };
+    onClose();
+  };
+
+  const content = (
+    <ScrollView
+      contentOffset={returnOffset.current}
+      onScroll={(event) => {
+        scrollY.current = event.nativeEvent.contentOffset.y;
+      }}
+      scrollEventThrottle={16}
+      contentContainerStyle={[
+        ios ? styles.content : styles.flatContent,
+        { paddingBottom: bottomInset + spacing["2xl"] },
+      ]}
+    >
+      <SheetRows
+        session={session}
+        typesCount={typesCount}
+        onSelectSite={onSelectSite}
+        onOpenScreen={(id) => {
+          returnOffset.current = {
+            x: 0,
+            y: id === "locations" ? 0 : scrollY.current,
+          };
+          onOpenScreen(id);
+        }}
+        onMessage={onMessage}
+        onSignOut={onSignOut}
+      />
       {footer}
     </ScrollView>
   );
@@ -563,6 +601,7 @@ export function SiteSheet({
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   content: { paddingHorizontal: spacing.lg, gap: spacing["2xl"] },
+  rows: { gap: spacing["2xl"] },
   flatContent: {},
   section: { gap: spacing.sm },
   flatSection: { paddingVertical: spacing.sm },
