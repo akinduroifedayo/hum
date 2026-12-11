@@ -66,7 +66,7 @@ const scheduled = await evaluate(() => {
       .formatToParts(new Date())
       .map((p) => [p.type, p.value]),
   );
-  const today = `${parts.weekday} ${parts.day} ${months[Number(parts.month) - 1]}`;
+  const today = `${parts.weekday} ${Number(parts.day)} ${months[Number(parts.month) - 1]}`;
   const toast = document.body.innerText.match(/Scheduled WO-\d+ for [^\n]*/)?.[0] ?? "";
   return { toast, today, ok: toast.endsWith(` for ${today} · Day shift.`) };
 });
