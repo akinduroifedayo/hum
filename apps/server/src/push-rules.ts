@@ -195,7 +195,8 @@ export type PushDecision = "push" | "held" | "off";
 /**
  * For each person newly told of one event at one site: push it now, hold
  * it in the inbox (off shift or quiet hours), or not push at all (their
- * choice, else the site default, else rule 3).
+ * choice, else the site default, else rule 3). `onShift`: the event's
+ * sender already knows they are on shift, so only their own hours hold it.
  */
 export async function pushDecisions(
   db: Db,
@@ -203,13 +204,15 @@ export async function pushDecisions(
   siteId: string | null,
   personIds: readonly string[],
   now: Date,
+  onShift = false,
 ): Promise<Map<string, PushDecision>> {
   const out = new Map<string, PushDecision>();
   if (personIds.length === 0) return out;
   // One after another: inside the dispatcher's transaction they share a client.
   const settings = await personSettings(db, personIds);
   const site = await siteDefaults(db, siteId);
-  const crews = siteId ? await crewsAt(db, siteId, personIds) : null;
+  const crews =
+    siteId && !onShift ? await crewsAt(db, siteId, personIds) : null;
   for (const person of personIds) {
     const setting = settings.get(person) ?? NO_SETTING;
     const channels = effectiveChannels(

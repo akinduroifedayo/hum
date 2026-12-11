@@ -197,3 +197,44 @@ test("on shift means start <= now < end by instants, across midnight, overlaps a
       }
     }
 });
+
+test("a run that starts tomorrow inside today's run extends the stretch now, not only after midnight (#769)", () => {
+  const zone = "Europe/Berlin";
+  const night = shift("22:00", "06:00");
+  const early = shift("05:00", "10:00");
+  // Monday 7 Dec 2026, 22:00 Berlin = 21:00Z.
+  const at = stretchAt([night, early], new Date("2026-12-07T21:00:00Z"), zone);
+  assert.equal(at?.on, true);
+  assert.equal(at?.stretch.start, "2026-12-07 22:00");
+  assert.equal(iso(at?.stretch.to), "2026-12-08T09:00:00.000Z");
+  // The same stretch after midnight: same start, same end.
+  const later = stretchAt(
+    [night, early],
+    new Date("2026-12-08T05:30:00Z"),
+    zone,
+  );
+  assert.equal(later?.stretch.start, "2026-12-07 22:00");
+  assert.equal(iso(later?.stretch.to), "2026-12-08T09:00:00.000Z");
+});
+
+test("a stretch chained across two midnights ends with its last run, seen from its first night (#769)", () => {
+  const zone = "Europe/Berlin";
+  const on = (start: string, end: string, days: number[]): CrewShift => ({
+    ...shift(start, end),
+    days_of_week: days,
+  });
+  // Mon and Tue nights 22–06, Tue 05–14 and 14–22, Wed 05–10: one stretch
+  // from Mon 22:00 to Wed 10:00 Berlin (Wed 9 Dec 09:00Z).
+  const shifts = [
+    on("22:00", "06:00", [1, 2]),
+    on("05:00", "14:00", [2]),
+    on("14:00", "22:00", [2]),
+    on("05:00", "10:00", [3]),
+  ];
+  for (const now of ["2026-12-07T21:00:00Z", "2026-12-08T12:00:00Z"]) {
+    const at = stretchAt(shifts, new Date(now), zone);
+    assert.equal(at?.on, true, now);
+    assert.equal(at?.stretch.start, "2026-12-07 22:00", now);
+    assert.equal(iso(at?.stretch.to), "2026-12-09T09:00:00.000Z", now);
+  }
+});
