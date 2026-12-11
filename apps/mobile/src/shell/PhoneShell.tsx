@@ -77,6 +77,7 @@ import {
 } from "../work-orders/WorkOrdersScreen";
 import { useBack } from "./back-handler.ts";
 import { header, syncError, toast } from "./copy.ts";
+import { flagFabFill } from "./fab.ts";
 import { useBottomInset, useTopInset } from "./frame";
 import { showFullLabel } from "./full-label";
 import { GuestAccount } from "./GuestAccount";
@@ -482,7 +483,7 @@ function Fab({
   icon?: IconName;
 }) {
   const { colors, scheme, platform } = useShell();
-  const fill = inverse(colors, scheme);
+  const fill = icon === "flag" ? flagFabFill(colors) : inverse(colors, scheme);
   const dark = scheme === "dark";
   return (
     <Press
@@ -527,7 +528,7 @@ function ExtendedFab({
   onPress: () => void;
 }) {
   const { colors, scheme, motion } = useShell();
-  const fill = inverse(colors, scheme);
+  const fill = icon === "flag" ? flagFabFill(colors) : inverse(colors, scheme);
   const dark = scheme === "dark";
   const [textWidth, setTextWidth] = useState<number | null>(null);
   const open = useRef(new Animated.Value(extended ? 1 : 0)).current;
