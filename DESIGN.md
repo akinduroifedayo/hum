@@ -1068,6 +1068,57 @@ Loops, count-ups and rolling numbers stay off; one would be a separate case for 
 
 **Tools.** The design lead and builder can browse the shadcn and Animate UI registries through the `shadcn` MCP server, using the reference folder `OpenBot/Shared/hum/component-sources/`. That folder is for reading only; nothing in it ships.
 
+### Command menu
+
+The command menu takes signed-in web users to six existing Hum destinations in the active site. Open it with ⌘K on Mac or Ctrl+K elsewhere, or with the 44px **Search and commands** button in the narrow header below 768px. From 768px up the Pass 2 footer displays the platform keycap and **Command menu** as static text. Contractor guests and the public request flow have no trigger, shortcut or catalog. The native apps keep their current navigation.
+
+#### Initial catalog
+
+Display **Go to**, then **Settings**. Keep the table order within each visible group, including after filtering. Use the shell labels for the four navigation destinations. **Request triage** names the Planner's **Requests** view specifically. **Notification settings** distinguishes the account setting, which is titled **Notifications** in its destination. Search the label and space-separated query terms against localized aliases and labels. Treat accents and case alike, accept fuzzy subsequence matches within one word, and require every query term to match within the same row. Trim whitespace. An empty query shows all eligible commands. Keep empty group headings out of the list.
+
+| Group | Command | Hum icon | English search words | Existing destination and exact visibility rule |
+| --- | --- | --- | --- | --- |
+| Go to | Work orders | `work-order` | work, jobs, orders, wo | Open the Work orders view. If the workbench is in Week or Requests, use its existing board switch to return to Work orders. Keep the normal navigation leave guard. Requires the work orders module and full `mayHere(session, "readSiteRecords")`. |
+| Go to | Request triage | `doc` | requests, triage, intake | The **Requests** view inside Work orders, using the existing requests-opening path. Requires the triage module and `mayHere(session, "triageRequests")`. Planner at this site. |
+| Go to | Assets | `asset` | assets, equipment, locations | The normal Assets entry. Requires full `mayHere(session, "readSiteRecords")`. |
+| Go to | Notifications | `notifications` | notifications, alerts, mentions | The existing full Notifications page via `openNotificationsPage`. Requires `notifications.inbox` from the shell. Keep the existing account-wide inbox eligibility and server refusal, and open its current-site view. |
+| Go to | Conflict Inbox | `inbox` | conflict, clashes, sync, review, refusals | Open Conflict Inbox via the footer's existing guarded entry path. Requires `mayInbox`. Preserve the existing exception for a Viewer with one of their own unapplied changes to review. |
+| Settings | Notification settings | `manage` | notifications, alerts, settings, preferences, email | The existing personal Notification settings page. Requires the shell's `mayNotificationSettings` gate. The command opens the settings page with the same back target as the account menu. |
+
+Use the shell's effective permissions. Company and current-site permissions combine as they already do in Hum. A role held only at a different site gives no access to a site-scoped command. Account-wide Notifications eligibility stays with its existing inbox gate. A Requester with only Requester roles sees the empty state. A Requester who has a member role elsewhere may see the two notification entries if the existing shell exposes them, but site-record permissions still come from the active site. Check permission again when the person chooses a row. If the site changes or the session ends, close and clear the dialog. If permissions change within the same site, recalculate the list before the next activation. Render eligible rows only. Keep the server's existing access checks.
+
+These six commands open pages. Exclude record search, site switching, sign-out, create or other changes, and placeholder modules such as PMs, Parts and Reports. The scope line reads **Commands at {siteName}**. Personal notification preferences keep their existing meaning. Search titles, group names, messages, accessible labels, and aliases use `@hum/i18n`.
+
+#### Frame and layout
+
+- **Wide and compact web, 768px and up.** Center the dialog horizontally. Align its upper edge 12% down the visible viewport, with at least 16px above it. The panel is 520px wide, at most the visible viewport minus 32px wide and 24px below its bottom edge. Cap the list at 384px and let the list scroll. Keep the input and hints outside that scroll area. The whole frame has `--bg-elevated`, a 1px `--border-hairline`, `--radius-sheet` and `--shadow-float` over `--scrim`. The scrim fills the viewport in both themes.
+- **Narrow web and 200% text.** Use a full-width top-aligned dialog over the same scrim. Keep the search field, site line and Close within the top safe area and the results above the on-screen keyboard. Size it against the visible viewport, with the list as the only scroll area when space allows. Allow the complete dialog to scroll if enlarged header controls leave too little list room. Use 16px side padding, 44px minimum row and Close targets, 16px input text, and the bottom safe-area inset. Drop the visual key hints in this layout. Use 320px and 200% text as the fit checks.
+- **Header.** Existing search glyph, search input, 44px Close target with existing 16px close glyph. Accessible dialog name **Command menu**, field label **Search commands**, visible placeholder **Find a command…**. Use the scope line under the field, 12px body meta in `--text-secondary`. Wrap the site name and long localizations at word boundaries, then at any character if a token alone is wider than its column.
+- **Results.** Use 8px inset rows, 40px minimum height on wide web, 16px existing Hum icons in a fixed 24px slot, and Geist body type. Use 13/600 for the command and 12/600 `--text-secondary` for group headings. The active row uses `--bg-tray`, a visible inset work-surface focus outline, and a small `↵` key hint at the trailing edge on wide web. Let rows grow when labels wrap and expose the full name. Give the label the flexible column so fixed icon and Close targets are never squeezed. The wide panel's bottom hint line uses a hairline and three text hints **↑ ↓ Move**, **↵ Open**, **Esc Close**. Hints have no tab stops.
+
+#### Input, focus and motion
+
+- Use Hum's shared native modal behavior with React Aria (`react-aria-components`, through the copied BoardUI Command Palette part) for the input and list. The command layout has its own header and no submit form. Keep one modal and one focus trap. The copied part is React Aria's `Autocomplete` around a `SearchField` and a `Menu`, so the list is a named menu, its rows are menu items and its groups are menu sections with their headings; nothing here is a listbox, an option or a combobox. Focus stays in the search field while the arrow keys move the menu's virtual focus, and the active command is announced from there. The dimmed shell is inert. Within the dialog, Tab and Shift+Tab visit the input, Close, and a retry control when present. Result rows use the arrow keys.
+- ⌘K or Ctrl+K opens with a blank input and the first eligible row active. Ignore repeats and input composition. If already open, the shortcut returns focus to the input without clearing it. Keep the active command visible. Typing selects the first match. Up and Down move one row, across groups, and stop at the ends. Enter opens the active result. During text composition or with zero results, Enter leaves the dialog in place.
+- Click or tap opens the selected row. Only fine-pointer hover changes the active row without activation. Escape, Close, or a click on the wide scrim dismisses the menu and restores the pre-open control. A click, tap or keyboard activation of the narrow header button restores that button. If that target is detached, hidden or disabled, use the page heading through `focus-return.ts`. Keep the underlying tray and draft intact on dismissal. If an existing dialog or a blocking workflow already holds focus, keep that workflow in charge of the shortcut.
+- After selection, close the menu and run the existing guarded entry. The destination decides focus first. If it supplies none, focus its heading after it renders. If the unsaved-changes dialog appears, it owns focus and its usual cancel behavior returns focus to the pre-menu control, falling back to the current page heading. Selecting the destination already showing leaves that page in place and follows its heading fallback when there is no provided focus target.
+- A keyboard open or close changes directly with no movement. A pointer open uses opacity plus scale 0.95 to 1, with the transform origin on the edge nearest the narrow search trigger. Pointer close reverses it. Use `--duration-popover` in, `--duration-popover-exit` out, and `--ease-out`. Escape is instant at the default motion setting. Reduced motion uses a fixed 150ms opacity-only change, with input and focus available immediately. Result filtering and selection move no container or row.
+
+#### States
+
+| State | Menu behavior and copy |
+| --- | --- |
+| Ready | Render the permitted catalog immediately from live shell state. Filtering is local. Start with all eligible groups. |
+| Checking access | If active-site access is still resolving, render the input and Close, two static placeholder rows and **Checking available commands…**. Keep the query. Do not activate any row until access is known. |
+| No available commands | **No commands available.** Use when an active-site session resolved with zero permitted commands. Keep Close and the input. |
+| No matches | **No matching commands.** Then **Try another word.** Use only when a query has excluded a nonempty permitted catalog. Keep the query and input focused. |
+| Access check failed | **Couldn't load commands.** Offer **Try again** using the shell's existing session refresh where available. If recovery is already owned by the shell, show only the error and Close. Retain the query and show no stale rows. |
+| Authorization changed during selection | Keep the dialog open, preserve the query, and refresh eligible commands. Announce **That command is no longer available here.** If the existing destination rejects access after navigation, let its existing refusal UI handle the message and focus. |
+| Offline with known permissions | Keep the local catalog and search available. The destination uses its existing connection, cached-content or first-load offline state. For unknown permissions use the shell's existing reconnect path and **No connection** in the menu. |
+| Long label or site name | Wrap the whole label. The active outline spans the row's full height. Keep the input, Close and active result reachable with the keyboard and at 200% text. |
+
+A single polite live status announces the settled result count, loading, empty and no match messages. Let the menu's virtual focus announce the active command on arrow movement, with focus still in the search field. Read the access error in the same status region.
+
 ### Hold panel (work order on hold)
 
 One panel carries the current hold. Use a hairline and `12px` radius on web, with Porcelain (`#F4F2ED`) in light and elevated graphite (`#1B1E24`) in dark. On phone use the inset group from the approved reference.
