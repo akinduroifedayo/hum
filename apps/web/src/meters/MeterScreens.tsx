@@ -492,7 +492,10 @@ function DailyUse({
     <section className="asset-section meter-chart">
       <h2 className="hum-type-title-section">{t("web.meters.useChart")}</h2>
       <figure>
-        <svg viewBox="0 -20 467 160" role="img" aria-labelledby={label}>
+        <p className="meter-average-label" aria-hidden="true">
+          {averageText}
+        </p>
+        <svg viewBox="0 0 467 160" role="img" aria-labelledby={label}>
           <title id={label}>
             {t("web.meters.useChart")} · {averageText}
           </title>
@@ -552,9 +555,6 @@ function DailyUse({
             y2={averageY}
             className="meter-average"
           />
-          <text x="465" y="-8" textAnchor="end" className="meter-average-label">
-            {averageText}
-          </text>
         </svg>
         {bars.some((bar) => bar.flagged) ? (
           <figcaption>{t("web.meters.chartFlagged")}</figcaption>

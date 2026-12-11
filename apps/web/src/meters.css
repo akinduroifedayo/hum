@@ -241,9 +241,13 @@
   stroke: var(--text-muted);
   stroke-dasharray: 4 3;
 }
+/* Above the plot, right-aligned to the chart drawn inside the svg's 210px cap. */
 .meter-average-label {
-  fill: var(--text-secondary);
+  max-width: calc(210px * 467 / 160);
+  margin: 0 auto var(--space-unit);
+  color: var(--text-secondary);
   font: 12px var(--font-mono);
+  text-align: right;
 }
 .meter-history-table :is(th, td):is(.meter-log-value, .meter-log-use) {
   text-align: right;
