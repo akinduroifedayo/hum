@@ -410,7 +410,7 @@
     box-sizing: border-box;
     padding: 0 var(--space-md);
     border-right: 0;
-    border-bottom: var(--hairline-width) solid var(--border-hairline);
+    border-bottom: var(--hairline-width) solid var(--nav-hairline);
   }
   /* Unseen, not removed: its role="status" still announces No connection
      before a sheet has tried the server. */

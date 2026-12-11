@@ -264,9 +264,9 @@ const hosts: Record<string, Host[]> = {
       "Document viewer lane (always dark)",
       [
         ["documents/DocumentDialog.tsx", /doc-viewer-lane" data-theme="dark"/],
-        cssPaint("documents.css", ".doc-viewer-lane", "bg-dock"),
+        cssPaint("documents.css", ".doc-viewer-lane", "bg-inverse"),
       ],
-      ["bg-dock"],
+      ["bg-inverse"],
       [fill("documents.css", ".doc-viewer-skeleton", "dark")],
     ),
   ],

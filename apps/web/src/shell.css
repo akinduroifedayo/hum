@@ -50,6 +50,12 @@
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
+/* The rail, narrow head and footer take the work-surface ring with its
+   Porcelain gap (DESIGN.md "Pass 2 look › Web rail and footer"). */
+:is(.shell-dock, .shell-narrow-head, .shell-status) :focus-visible {
+  outline-color: var(--focus-ring-on-dock);
+  box-shadow: 0 0 0 2px var(--focus-ring-gap);
+}
 
 .shell-dock {
   position: relative;
@@ -60,7 +66,7 @@
   gap: var(--space-unit);
   padding: var(--space-md) 0 10px;
   background: var(--shell-chrome-bg);
-  border-right: 1px solid var(--border-hairline);
+  border-right: 1px solid var(--nav-hairline);
   color: var(--nav-fg);
 }
 .dock-brand {
@@ -144,14 +150,14 @@
   font-weight: 600;
 }
 .dock-tile:active:not(.is-active) {
-  background: color-mix(in srgb, var(--text-on-fill) 12%, transparent);
-  color: var(--text-on-fill);
+  background: var(--nav-press-bg);
+  color: var(--text-primary);
   transition-duration: 0ms;
 }
 @media (hover: hover) and (pointer: fine) {
   .dock-tile:hover:not(.is-active, :active) {
-    background: color-mix(in srgb, var(--text-on-fill) 8%, transparent);
-    color: var(--text-on-fill);
+    background: var(--nav-hover-bg);
+    color: var(--text-primary);
   }
 }
 .dock-tile.is-unbuilt > :is(.shell-icon, .dock-label) {
@@ -180,7 +186,7 @@
   height: 30px;
   margin-top: 6px;
   padding: 0;
-  border: 0;
+  border: 1px solid var(--border-strong);
   border-radius: var(--radius-pill);
   background: var(--bg-elevated);
   color: var(--text-primary);
@@ -198,6 +204,7 @@
   box-sizing: border-box;
   padding: 0 var(--space-md);
   background: var(--shell-chrome-bg);
+  border-bottom: 1px solid var(--nav-hairline);
   color: var(--text-primary);
 }
 .narrow-title {
@@ -262,7 +269,7 @@
   box-sizing: border-box;
   padding: var(--space-md) 14px;
   border-radius: var(--radius-lg);
-  background: var(--bg-dock);
+  background: var(--bg-inverse);
   border: 1px solid var(--border-hairline);
   box-shadow: var(--shadow-float);
   color: var(--text-primary);
@@ -718,9 +725,6 @@
   width: 44px;
   height: 44px;
 }
-.narrow-status :focus-visible {
-  outline-color: var(--focus-ring-on-dock);
-}
 .status-pill-count {
   display: none;
 }
@@ -844,7 +848,7 @@ button.sync-pill {
   box-sizing: border-box;
   padding: 10px 10px 10px 14px;
   border-radius: var(--radius-lg);
-  background: var(--shell-chrome-bg);
+  background: var(--bg-inverse);
   border: 1px solid var(--border-hairline);
   box-shadow: var(--shadow-float);
   color: var(--text-primary);

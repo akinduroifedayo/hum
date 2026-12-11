@@ -179,7 +179,7 @@
   place-content: center;
   justify-items: center;
   gap: var(--space-md);
-  background: color-mix(in srgb, var(--bg-dock) 93%, transparent);
+  background: color-mix(in srgb, var(--bg-inverse) 93%, transparent);
   animation: plate-fade var(--duration-fade) var(--ease-out);
 }
 .plate-scan {
