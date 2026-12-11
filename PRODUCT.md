@@ -71,7 +71,7 @@ Commercial & licensing model (`specs/hum-v1.md`, "Free and paid"): all code is A
 
 ## Product Principles
 
-- **State honesty over cosmetic polish:** Sync state, offline queues, late entries, zero-stock and no-cost flags, parts shortages, and readiness reasons must always be visible and accurate.
+- **State honesty over cosmetic polish:** Sync states that need attention, offline queues, late entries, zero-stock and no-cost flags, parts shortages, and readiness reasons must always be visible and accurate.
 - **Readiness is separate from status:** Lifecycle progress never hides missing parts, permit or lockout, machine access, or tools/contractor checks.
 - **Floor-first mobile ergonomics:** Every field flow must work reliably one-handed, with gloves, under glare or low light, and without network access.
 - **Human-confirmed AI by default:** AI accelerates capture and planning inline via proposals; people confirm every change (the sole exception is an outside agent with an explicit admin direct-write grant, never touching safety content or permit or lockout checks).
