@@ -9,7 +9,7 @@ import {
   useState,
 } from "react";
 import { StyleSheet, useWindowDimensions, View } from "react-native";
-import { Section } from "../asset-types/ui";
+import { SecondaryAction, Section } from "../asset-types/ui";
 import { Chip } from "../audit/ui";
 import { TextButton } from "../auth/ui";
 import { Icon, type IconName } from "../shell/icons";
@@ -296,21 +296,32 @@ function Ledger({
           }}
         >
           <Chip label={chip} chosen onPress={onClear} onClear={onClear} />
-          <TextButton
-            label={t("mobile.cost.CostReadout.all")}
-            onPress={onClear}
-            align="start"
-          />
+          {/* An empty kind shows `All` under its line instead (#822). */}
+          {shown.length > 0 ? (
+            <TextButton
+              label={t("mobile.cost.CostReadout.all")}
+              onPress={onClear}
+              align="start"
+            />
+          ) : null}
         </View>
       ) : null}
       {shown.length === 0 ? (
-        <HumText type="body" color={colors.textSecondary}>
-          {kind
-            ? t("mobile.cost.CostReadout.emptyKind", {
-                kind: name.toLocaleLowerCase(),
-              })
-            : t("mobile.cost.CostReadout.empty")}
-        </HumText>
+        <View>
+          <HumText type="body" color={colors.textSecondary}>
+            {kind
+              ? t("mobile.cost.CostReadout.emptyKind", {
+                  kind: name.toLocaleLowerCase(),
+                })
+              : t("mobile.cost.CostReadout.empty")}
+          </HumText>
+          {kind ? (
+            <SecondaryAction
+              label={t("mobile.cost.CostReadout.all")}
+              onPress={onClear}
+            />
+          ) : null}
+        </View>
       ) : (
         // Each day is the shared inset section: its header, then its lines.
         days.map((day) => (

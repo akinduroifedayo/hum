@@ -69,14 +69,14 @@ describe("Phone empties: Plate on whole views only (#733)", () => {
     assert.doesNotMatch(parts, /plateScenes\.emptyDark/);
   });
 
-  it("keeps the asset search empty text only, with no icon tile", () => {
+  it("keeps the asset search empty text only, with no panel or tile (#822)", () => {
     const search =
       assets.match(
-        /<EmptyState[^>]*?title=\{searchCopy\.noResults[\s\S]*?\/>/,
+        /<SearchEmpty[^>]*?title=\{searchCopy\.noResults[\s\S]*?<\/SearchEmpty>/,
       )?.[0] ?? "";
     assert.ok(search, "AssetsTab has a search empty");
-    assert.doesNotMatch(search, /\bicon=/);
-    assert.doesNotMatch(search, /art="plate"/);
+    assert.doesNotMatch(search, /<EmptyState|\bicon=|art="plate"/);
+    assert.match(search, /<SecondaryAction[\s\S]*?flagCopy\.flagQuery/);
   });
 });
 

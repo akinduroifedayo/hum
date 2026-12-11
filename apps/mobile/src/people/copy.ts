@@ -34,6 +34,9 @@ export const peopleScreen = {
   linkExpired: t("mobile.people.copy.peopleScreen.linkExpired"),
   noMatch: (query: string) =>
     t("mobile.people.copy.peopleScreen.noMatch", { query }),
+  searchScope: (site: string) =>
+    t("mobile.people.copy.peopleScreen.searchScope", { site }),
+  resetSearch: t("mobile.people.copy.peopleScreen.resetSearch"),
 };
 
 export const noConnection = {

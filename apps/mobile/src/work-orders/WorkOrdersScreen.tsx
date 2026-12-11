@@ -103,7 +103,12 @@ import {
 } from "react-native";
 import { showMenu } from "../asset-types/menu";
 import { LevelBanner } from "../asset-types/TypeScreen";
-import { OptionSheet, Section, Segments } from "../asset-types/ui";
+import {
+  OptionSheet,
+  SecondaryAction,
+  Section,
+  Segments,
+} from "../asset-types/ui";
 import {
   AssetDowntimePanel,
   type DowntimeActions,
@@ -648,10 +653,10 @@ export function NoWorkOrders({
         </HumText>
       ) : null}
       {action ? (
-        <TextButton
+        <SecondaryAction
           label={action.label}
           onPress={action.onPress}
-          align="start"
+          align="center"
         />
       ) : null}
     </View>

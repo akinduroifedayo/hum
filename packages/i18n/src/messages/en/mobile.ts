@@ -2021,6 +2021,8 @@ export const mobile = {
   "mobile.people.copy.peopleScreen.accessEnded": "Access ended",
   "mobile.people.copy.peopleScreen.linkExpired": "Link expired",
   "mobile.people.copy.peopleScreen.noMatch": "No one matches “{query}”.",
+  "mobile.people.copy.peopleScreen.searchScope": "Searching people at {site}.",
+  "mobile.people.copy.peopleScreen.resetSearch": "Reset search",
   "mobile.people.copy.noConnection.title": "No connection",
   "mobile.people.copy.noConnection.body":
     "People and roles change only with a connection.",

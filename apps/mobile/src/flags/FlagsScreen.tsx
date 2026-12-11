@@ -586,32 +586,28 @@ function FlagList({
   const handled = all
     ? ordered.filter((flag) => flag.status !== "waiting")
     : [];
+  const toggle = all ? words.showWaiting : words.showHandled;
+  // An empty list offers the toggle as its one secondary, never a text link (#822).
+  if (waiting.length + handled.length === 0)
+    return (
+      <EmptyState
+        art="plate"
+        title={words.emptyTitle}
+        body={words.emptyBody}
+        action={{ label: toggle, onPress: onToggleAll }}
+      />
+    );
   return (
     <>
-      {waiting.length + handled.length === 0 ? (
-        <EmptyState
-          art="plate"
-          title={words.emptyTitle}
-          body={words.emptyBody}
-          action={null}
-        />
-      ) : (
-        <>
-          <Group title={words.waitingGroup(waiting.length)}>
-            {waiting.map(row)}
-          </Group>
-          {all ? (
-            <Group title={words.handledGroup(handled.length)}>
-              {handled.map(row)}
-            </Group>
-          ) : null}
-        </>
-      )}
-      <TextButton
-        label={all ? words.showWaiting : words.showHandled}
-        onPress={onToggleAll}
-        align="start"
-      />
+      <Group title={words.waitingGroup(waiting.length)}>
+        {waiting.map(row)}
+      </Group>
+      {all ? (
+        <Group title={words.handledGroup(handled.length)}>
+          {handled.map(row)}
+        </Group>
+      ) : null}
+      <TextButton label={toggle} onPress={onToggleAll} align="start" />
     </>
   );
 }

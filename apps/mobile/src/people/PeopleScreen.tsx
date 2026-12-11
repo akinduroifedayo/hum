@@ -27,7 +27,7 @@ import {
   useState,
 } from "react";
 import { Alert, ScrollView, StyleSheet, TextInput, View } from "react-native";
-import { Segments } from "../asset-types/ui";
+import { SearchEmpty, Segments } from "../asset-types/ui";
 import type { AuditAccess } from "../audit/ui";
 import { useBack } from "../shell/back-handler.ts";
 import { useBottomInset } from "../shell/frame";
@@ -374,13 +374,16 @@ export function PeopleScreen({
                       ))}
                     </View>
                   ) : (
-                    <HumText
-                      type="body"
-                      color={colors.textSecondary}
-                      style={styles.inset}
-                    >
-                      {peopleScreen.noMatch(query.trim())}
-                    </HumText>
+                    <View style={styles.inset}>
+                      <SearchEmpty
+                        title={peopleScreen.noMatch(query.trim())}
+                        body={peopleScreen.searchScope(site.name)}
+                        reset={{
+                          label: peopleScreen.resetSearch,
+                          onPress: () => setQuery(""),
+                        }}
+                      />
+                    </View>
                   )
                 ) : reach === "asking" ? (
                   <Skeleton />
