@@ -20,8 +20,17 @@ export const inboxCopy = {
   settledFirstPill: t("mobile.inbox.copy.inboxCopy.settledFirstPill"),
   openRecord: (noun: string) =>
     t("mobile.inbox.copy.inboxCopy.openRecord", { noun }),
-  emptyTitle: t("mobile.inbox.copy.inboxCopy.emptyTitle"),
-  emptyBody: t("mobile.inbox.copy.inboxCopy.emptyBody"),
+  /** Each Waiting for you list's own empty (#822; Requests from #147 › States › Empty). */
+  listEmpty: {
+    requests: {
+      title: t("mobile.inbox.copy.inboxCopy.requestsEmptyTitle"),
+      body: t("mobile.inbox.copy.inboxCopy.requestsEmptyBody"),
+    },
+    conflicts: {
+      title: t("mobile.inbox.copy.inboxCopy.emptyTitle"),
+      body: t("mobile.inbox.copy.inboxCopy.emptyBody"),
+    },
+  },
   device: t("mobile.inbox.copy.inboxCopy.device"),
   server: t("mobile.inbox.copy.inboxCopy.server"),
   alreadyInHum: t("mobile.inbox.copy.inboxCopy.alreadyInHum"),

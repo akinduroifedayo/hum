@@ -275,7 +275,7 @@ function Feed({
         <FeedSkeleton />
       ) : empty ? (
         <EmptyState
-          icon="bell"
+          art="inbox-tray"
           title={copy.emptyTitle}
           body={copy.emptyBody}
           action={

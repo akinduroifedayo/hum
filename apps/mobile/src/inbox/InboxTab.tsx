@@ -258,8 +258,8 @@ export function InboxTab({
   const nothing = (
     <EmptyState
       icon="check"
-      title={copy.emptyTitle}
-      body={copy.emptyBody}
+      title={copy.listEmpty[list].title}
+      body={copy.listEmpty[list].body}
       action={null}
     />
   );

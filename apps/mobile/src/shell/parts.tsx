@@ -1,4 +1,4 @@
-import { plateScenes, spokenText } from "@hum/session";
+import { brandIllustrations, plateScenes, spokenText } from "@hum/session";
 import { type HumColors, radius, shadows, spacing } from "@hum/tokens";
 import {
   Pressable,
@@ -16,6 +16,7 @@ import {
   barLabels,
   barMaxScale,
   barScale,
+  inboxTrayBox,
   type PillFit,
   pill,
   touchTarget,
@@ -138,16 +139,18 @@ export function EmptyState({
   icon?: IconName;
   /**
    * A whole-view empty draws the Plate scene, light only: the scene's white
-   * seam only matches the light sheet, so dark is text only.
+   * seam only matches the light sheet, so dark is text only. The phone Inbox
+   * draws its tray, which has a file for each sheet (#822).
    */
-  art?: "plate";
+  art?: "plate" | "inbox-tray";
   title: string;
   body: string;
   action: { label: string; icon?: IconName; onPress: () => void } | null;
 }) {
-  const { colors, scheme, platform } = useShell();
+  const { colors, scheme, platform, fontScale } = useShell();
   const dark = scheme === "dark";
   const ios = platform === "ios";
+  const tray = inboxTrayBox(fontScale);
   return (
     <View
       style={[
@@ -168,6 +171,23 @@ export function EmptyState({
             xml={plateScenes.emptyLight}
             width={plateWidth}
             height={(plateWidth * 2) / 3}
+          />
+        </View>
+      ) : null}
+      {art === "inbox-tray" ? (
+        <View
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+          style={styles.tray}
+        >
+          <SvgXml
+            xml={
+              dark
+                ? brandIllustrations.inboxTrayDark
+                : brandIllustrations.inboxTrayLight
+            }
+            width={tray.width}
+            height={tray.height}
           />
         </View>
       ) : null}
@@ -234,8 +254,26 @@ export function EmptyState({
   );
 }
 
+/**
+ * A calm screen's one flat line on the wash (DESIGN.md Pass 2 look › Quiet
+ * and empty states): the green check and one sentence, no card, no button.
+ */
+export function QuietLine({ text }: { text: string }) {
+  const { colors } = useShell();
+  return (
+    <View style={styles.quiet}>
+      <Icon name="check" size={18} color={colors.clearText} />
+      <HumText type="body" color={colors.textPrimary} style={styles.quietText}>
+        {text}
+      </HumText>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   center: { textAlign: "center" },
+  quiet: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
+  quietText: { flexShrink: 1 },
   pill: {
     flexDirection: "row",
     alignItems: "center",
@@ -253,6 +291,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.sheet,
     borderWidth: StyleSheet.hairlineWidth,
   },
+  tray: { marginBottom: spacing.sm },
   emptyTile: {
     width: 60,
     height: 60,

@@ -1596,6 +1596,9 @@ export const mobile = {
   "mobile.inbox.copy.inboxCopy.emptyTitle": "Nothing to review",
   "mobile.inbox.copy.inboxCopy.emptyBody":
     "When two values clash, or Hum can’t apply a change, it shows here. Nothing changes until someone chooses.",
+  "mobile.inbox.copy.inboxCopy.requestsEmptyTitle": "No requests waiting",
+  "mobile.inbox.copy.inboxCopy.requestsEmptyBody":
+    "New ones show up here within seconds of being sent.",
   "mobile.inbox.copy.inboxCopy.device": "Device",
   "mobile.inbox.copy.inboxCopy.server": "Server",
   "mobile.inbox.copy.inboxCopy.alreadyInHum": "Already in Hum",
