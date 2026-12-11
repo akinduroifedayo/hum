@@ -917,7 +917,7 @@ Concentric corner nesting (`innerRadius = max(4px, outerRadius - padding)`):
 | Popover | Site switcher, cost ledger, thread, meter and audit filters | Popover → Base UI Popover | **Restyle** | Same reason; gives `transform-origin` at the trigger for free |
 | Select, combobox | Asset, people and reason pickers (today 1 combobox, 2 listboxes) | Select, Combobox → Base UI | **Restyle** | Listbox ARIA and typeahead are easy to get wrong; `34px` control, `8px` radius |
 | Tooltip | Sidebar labels, unbuilt modules, header info icons | Tooltip → Base UI | **Restyle** | Hover delay, focus trigger and touch gating built in; `--bg-dock` surface |
-| Command menu | `⌘K` / `Ctrl+K` from the shell and status bar | Command → `cmdk` | **Restyle** | Fuzzy filter and list keyboard handling |
+| Command menu | Web command menu (#871, design approval pending) | Command → `cmdk` | **Restyle** | Fuzzy filter and list keyboard handling |
 | Toast | `shell/Toast.tsx` | Sonner | **Restyle** (later) | Stacking, swipe away and pause on hover; keeps today's timings, `role="status"` and `--bg-dock` |
 | Dialog, alert dialog | Shared `Modal`, `.at-confirm-sheet` | Dialog, Alert Dialog | **Skip** (reference only) | The native `<dialog>` frame already meets #654/#656/#679; swapping only adds churn |
 | Sheet, drawer | `440px` side sheets, narrow confirm sheet | Sheet, Drawer | **Skip for now** | No drag on web today; revisit Base UI Drawer if swipe to dismiss is ever wanted |
