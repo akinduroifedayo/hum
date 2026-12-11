@@ -1,0 +1,32 @@
+import type { NativeWash } from "@hum/tokens";
+import type { TabId } from "./tabs.ts";
+
+/** What the shell is showing, as far as the page wash cares. */
+export interface WashScreen {
+  tab: TabId;
+  /** An asset's own page is open on the Assets tab. */
+  assetOpen: boolean;
+  /** The Inbox shows a pushed list, an item or a record it is fetching. */
+  inboxPushed: boolean;
+}
+
+/**
+ * Whether the screen is a main tab's root, which wears the page wash
+ * (DESIGN.md "Pass 2 look › Wash"). A record you open, a pushed list, a sheet
+ * and the Scan camera keep the plain ground.
+ */
+export function tabRootWashed(screen: WashScreen): boolean {
+  if (screen.tab === "assets") return !screen.assetOpen;
+  if (screen.tab === "inbox") return !screen.inboxPushed;
+  return true;
+}
+
+/** The wash's stops as `react-native-svg` gradient offsets (0 to 1) and opacities. */
+export function washSvgStops(
+  wash: NativeWash,
+): { offset: number; opacity: number }[] {
+  return wash.stops.map((s) => ({
+    offset: wash.height > 0 ? s.at / wash.height : 0,
+    opacity: s.alpha,
+  }));
+}

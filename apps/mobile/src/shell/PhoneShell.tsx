@@ -101,6 +101,7 @@ import { SiteSheet } from "./SiteSheet";
 import { shortName } from "./session.ts";
 import type { ManageOverlay } from "./sheet.ts";
 import { type SyncPill, shownSyncError, syncPill } from "./sync.ts";
+import { TabWash } from "./TabWash";
 import {
   defaultTab,
   guestTabs,
@@ -122,6 +123,7 @@ import {
   useShell,
   useShellStatus,
 } from "./ui";
+import { tabRootWashed } from "./wash.ts";
 
 const tabIcons: Record<TabId, IconName> = {
   today: "today",
@@ -1408,6 +1410,9 @@ function Frame({
         accessibilityElementsHidden={rootHidden}
         importantForAccessibility={rootHidden ? "no-hide-descendants" : "auto"}
       >
+        {tabRootWashed({ tab, assetOpen: onAssetPage, inboxPushed }) ? (
+          <TabWash />
+        ) : null}
         {tab === "assets" ? (
           <AssetsTab
             assets={assets}

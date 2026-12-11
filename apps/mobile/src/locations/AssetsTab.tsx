@@ -1568,8 +1568,10 @@ function SectionHeader({
       >
         {title}
       </HumText>
+      {/* Secondary, not muted: the root's first section can sit in the
+          wash's top 150pt (DESIGN.md "Pass 2 look › Wash"). */}
       {count === undefined ? null : (
-        <HumText type="meta" mono color={colors.textMuted}>
+        <HumText type="meta" mono color={colors.textSecondary}>
           {count.toLocaleString("en-US")}
         </HumText>
       )}
