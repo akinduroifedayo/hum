@@ -327,12 +327,20 @@ export function usageScale(
   );
 }
 
-/** A bar's height in a plot `plot` tall; a taller flagged bar is capped. */
-export function usageBarHeight(rate: number, scale: number, plot: number) {
-  const height = (Math.max(0, rate) * plot) / scale;
-  return height > plot
-    ? { height: plot, capped: true }
-    : { height: Math.max(1, height), capped: false };
+/**
+ * A bar's height in a plot `plot` tall. Only a flagged bar can pass the
+ * scale, so only a flagged bar is capped and marked.
+ */
+export function usageBarHeight(
+  bar: { rate: number; flagged: boolean },
+  scale: number,
+  plot: number,
+) {
+  const height = (Math.max(0, bar.rate) * plot) / scale;
+  return {
+    height: Math.min(plot, Math.max(1, height)),
+    capped: bar.flagged && bar.rate > scale,
+  };
 }
 
 export function shiftedDuePoint(

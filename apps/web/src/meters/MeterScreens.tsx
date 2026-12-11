@@ -481,7 +481,7 @@ function DailyUse({
   if (!chart) return null;
   const { bars, average } = chart;
   const max = usageScale(bars, average);
-  const plotTop = 20;
+  const plotTop = 4;
   const plot = 96;
   const baseline = plotTop + plot;
   const averageText = t("web.meters.chartAverage", {
@@ -492,7 +492,7 @@ function DailyUse({
     <section className="asset-section meter-chart">
       <h2 className="hum-type-title-section">{t("web.meters.useChart")}</h2>
       <figure>
-        <svg viewBox="0 0 467 160" role="img" aria-labelledby={label}>
+        <svg viewBox="0 -20 467 160" role="img" aria-labelledby={label}>
           <title id={label}>
             {t("web.meters.useChart")} · {averageText}
           </title>
@@ -515,7 +515,7 @@ function DailyUse({
             className="meter-chart-baseline"
           />
           {bars.map((bar) => {
-            const { height, capped } = usageBarHeight(bar.rate, max, plot);
+            const { height, capped } = usageBarHeight(bar, max, plot);
             const x = bar.day * 15 + 2;
             return (
               <g key={bar.id}>
@@ -552,7 +552,7 @@ function DailyUse({
             y2={averageY}
             className="meter-average"
           />
-          <text x="465" y="12" textAnchor="end" className="meter-average-label">
+          <text x="465" y="-8" textAnchor="end" className="meter-average-label">
             {averageText}
           </text>
         </svg>

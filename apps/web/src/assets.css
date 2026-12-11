@@ -431,8 +431,9 @@
     container-type: inline-size;
   }
   .asset-head .loc-crumbs-nav {
+    flex: 1 1 min-content;
+    max-width: 100%;
     container-type: normal;
-    min-width: min-content;
   }
   .asset-head .loc-crumbs li:not([aria-current]) {
     flex: 1 1 0;
@@ -449,7 +450,7 @@
   }
   /* Only a name too long for a row of its own still shortens. */
   .asset-head .loc-crumbs [aria-current="page"] .loc-crumb {
-    max-width: calc(100cqi - 2 * var(--space-2xl) - 280px);
+    max-width: none;
   }
   .asset-head .asset-header-actions {
     margin-inline-start: auto;

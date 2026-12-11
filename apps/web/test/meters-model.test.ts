@@ -379,31 +379,38 @@ it("#826: a flagged reading below the last confirmed one draws no bar and leaves
 });
 
 it("#830 h: a high flagged reading caps at the top of the plot and leaves the scale to confirmed use and the average", () => {
-  const bars = [
-    { rate: 150, flagged: false },
-    { rate: 162, flagged: false },
-    { rate: 588, flagged: true },
-  ];
+  const confirmed = (rate: number) => ({ rate, flagged: false });
+  const flagged = (rate: number) => ({ rate, flagged: true });
+  const bars = [confirmed(150), confirmed(162), flagged(588)];
   const scale = usageScale(bars, 156);
   assert.equal(scale, 162);
-  assert.deepEqual(usageBarHeight(162, scale, 96), {
+  assert.deepEqual(usageBarHeight(confirmed(162), scale, 96), {
     height: 96,
     capped: false,
   });
-  assert.deepEqual(usageBarHeight(588, scale, 96), {
+  assert.deepEqual(usageBarHeight(flagged(588), scale, 96), {
     height: 96,
     capped: true,
   });
-  assert.equal(usageBarHeight(150, scale, 96).capped, false);
-  assert.ok(usageBarHeight(150, scale, 96).height > 80);
+  assert.equal(usageBarHeight(confirmed(150), scale, 96).capped, false);
+  assert.ok(usageBarHeight(confirmed(150), scale, 96).height > 80);
   // A flagged bar under the scale draws at its own height.
-  assert.deepEqual(usageBarHeight(81, scale, 96), {
+  assert.deepEqual(usageBarHeight(flagged(81), scale, 96), {
     height: 48,
     capped: false,
   });
+  // A confirmed bar that sets the scale fills the plot and is never marked,
+  // even when the division rounds past it.
+  assert.deepEqual(usageBarHeight(confirmed(1.35), 1.35, 96), {
+    height: 96,
+    capped: false,
+  });
   // The average alone can set the scale.
-  assert.equal(usageScale([{ rate: 40, flagged: false }], 60), 60);
-  assert.deepEqual(usageBarHeight(0, scale, 96), { height: 1, capped: false });
+  assert.equal(usageScale([confirmed(40)], 60), 60);
+  assert.deepEqual(usageBarHeight(confirmed(0), scale, 96), {
+    height: 1,
+    capped: false,
+  });
 });
 
 it("every web surface reads the forecast from the readings it holds and now, not a fetched rate (#840)", () => {
