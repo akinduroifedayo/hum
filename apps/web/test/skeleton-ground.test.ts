@@ -243,10 +243,16 @@ const hosts: Record<string, Host[]> = {
     sheet("Cost ledger", ["cost/CostLedger.tsx", /CostLedgerSkeleton/]),
   ],
   "cost/CostReadout.tsx": [
+    // The strip's cells have no fill (#819): the skeleton sits on the sheet
+    // today and on the record page's plain ground once the strip moves up.
     own(
-      "Cost tile",
-      [cssPaint("cost.css", ".cost-tile", "bg-sheet")],
-      ["bg-sheet"],
+      "Cost strip",
+      [
+        SHEET_PAINT,
+        ["cost.css", /\.cost-tile\s*\{[^}]*?background:\s*none/],
+        ["cost/CostReadout.tsx", /className="cost-readout"/],
+      ],
+      ["bg-sheet", "bg-ground"],
     ),
   ],
   "delivery-log/DeliveryLogPage.tsx": [
