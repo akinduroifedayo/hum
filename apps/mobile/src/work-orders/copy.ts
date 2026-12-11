@@ -556,6 +556,22 @@ export const workOrderCopy = {
     t("mobile.work-orders.copy.workOrderCopy.markedBy", { name, role, time }),
 } as const;
 
+/** The work order record's `Next step` and pinned bar (DESIGN.md #819). */
+export const recordPageCopy = {
+  nextStep: t("mobile.work-orders.record-page.nextStep"),
+  startBlocked: t("mobile.work-orders.record-page.startBlocked"),
+  notReadyOne: (check: string) =>
+    t("mobile.work-orders.record-page.notReadyOne", { check }),
+  notReadyMany: (n: number) =>
+    t("mobile.work-orders.record-page.notReadyMany", { n }),
+  readyToStart: t("mobile.work-orders.record-page.readyToStart"),
+  step: (number: number, total: number, text: string) =>
+    t("mobile.work-orders.record-page.step", { number, total, text }),
+  completeWhenDone: t("mobile.work-orders.record-page.completeWhenDone"),
+  checkCloseOut: t("mobile.work-orders.record-page.checkCloseOut"),
+  startTimer: t("mobile.work-orders.record-page.startTimer"),
+} as const;
+
 /** Close-out by hand on the phone (#162; DESIGN.md v4 boards P1 to P13). */
 export const closeOutCopy = {
   title: t("mobile.work-orders.copy.closeOutCopy.title"),

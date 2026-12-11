@@ -2819,6 +2819,20 @@ export const mobile = {
   "mobile.work-orders.copy.workOrderCopy.since": "since {when}",
   "mobile.work-orders.copy.workOrderCopy.locked": "locked",
   "mobile.work-orders.copy.workOrderCopy.history": "Status history",
+  "mobile.work-orders.record-page.nextStep": "Next step",
+  "mobile.work-orders.record-page.startBlocked":
+    "Permit or lockout must be met before work can start",
+  "mobile.work-orders.record-page.notReadyOne":
+    "Not ready: {check}. You can still start.",
+  "mobile.work-orders.record-page.notReadyMany":
+    "Not ready: {n} checks. You can still start.",
+  "mobile.work-orders.record-page.readyToStart": "Ready to start.",
+  "mobile.work-orders.record-page.step": "Step {number} of {total}: {text}",
+  "mobile.work-orders.record-page.completeWhenDone":
+    "Complete the work order when the job is done.",
+  "mobile.work-orders.record-page.checkCloseOut":
+    "Check the close-out, then close it.",
+  "mobile.work-orders.record-page.startTimer": "Start timer",
   "mobile.work-orders.copy.workOrderCopy.plan": "Plan",
   "mobile.work-orders.copy.workOrderCopy.asset": "Asset",
   "mobile.work-orders.copy.workOrderCopy.location": "Location",

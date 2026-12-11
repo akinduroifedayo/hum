@@ -133,12 +133,18 @@ export function PhoneHoldPanel({ panel }: { panel: PhoneHoldPanelView }) {
 export function PhoneTimeStrip({
   strip,
   startGuarded,
+  startInBar = false,
   onStartTimer,
   onStopTimer,
   onAddTime,
 }: {
   strip: PhoneTimeStripView;
   startGuarded: boolean;
+  /**
+   * `Start timer` is the pinned bar's primary (#819), so the strip doesn't
+   * repeat it; `Stop timer` and `Add time` stay here.
+   */
+  startInBar?: boolean;
   onStartTimer: () => void;
   onStopTimer: () => void;
   onAddTime: () => void;
@@ -266,24 +272,30 @@ export function PhoneTimeStrip({
       {strip.myTimer.canLog ? (
         <View style={[styles.timeActions, { borderTopColor: colors.hairline }]}>
           {strip.myTimer.canStart ? (
-            <Press
-              label={t("mobile.work-orders.HoldSection.PhoneTimeStrip.label")}
-              onPress={startGuarded ? undefined : onStartTimer}
-              style={[
-                styles.actionBtn,
-                {
-                  backgroundColor: secondary.backgroundColor,
-                  borderColor: secondary.borderColor,
-                  borderWidth: secondary.borderWidth,
-                  opacity: startGuarded ? 0.5 : 1,
-                },
-              ]}
-            >
-              <Icon name="timer" size={16} color={secondary.color} />
-              <HumText type="body" color={secondary.color} style={styles.bold}>
-                {t("mobile.work-orders.HoldSection.PhoneTimeStrip.10")}
-              </HumText>
-            </Press>
+            startInBar ? null : (
+              <Press
+                label={t("mobile.work-orders.HoldSection.PhoneTimeStrip.label")}
+                onPress={startGuarded ? undefined : onStartTimer}
+                style={[
+                  styles.actionBtn,
+                  {
+                    backgroundColor: secondary.backgroundColor,
+                    borderColor: secondary.borderColor,
+                    borderWidth: secondary.borderWidth,
+                    opacity: startGuarded ? 0.5 : 1,
+                  },
+                ]}
+              >
+                <Icon name="timer" size={16} color={secondary.color} />
+                <HumText
+                  type="body"
+                  color={secondary.color}
+                  style={styles.bold}
+                >
+                  {t("mobile.work-orders.HoldSection.PhoneTimeStrip.10")}
+                </HumText>
+              </Press>
+            )
           ) : strip.myTimer.canStop ? (
             <Press
               label={t("mobile.work-orders.HoldSection.PhoneTimeStrip.label.2")}
