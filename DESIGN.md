@@ -268,7 +268,7 @@ Evidence (OpenBot shared folder, not in the repo): `hum/design/pass2-exploration
 - **Light:** `1px` violet `8%` ring plus a soft violet-tinted shadow. **Android:** radius `16dp`, static level-2 shadow, never animated. **Dark:** `--bg-elevated` (graphite-850) surface, white `10%` ring, `1px` violet-300 top edge, no shadow.
 - **Marigold is a separate decision.** The lifted card holds the screen's one Marigold only when there is a real next step on it (`Start my timer`, `Raise PO`). A lift without Marigold means "live, you can open it" (a running job on `Work`).
 - **Read surfaces** (web `Reports`, phone `Reports`): a lifted number off target carries a secondary drill-in button (`See the 15 late PMs`), not Marigold. Without it, the lift reads as information, not a task (round 2: 0/3 without, 2/3 with).
-- On phone `Home` the lifted card is the #820 Now plate.
+- On phone `Home` the lifted card is the Now plate, lifted only while its job is in progress (*Now plate and Later today (phone `Home`, #820)*).
 
 ### Quiet and empty states
 
@@ -1158,7 +1158,7 @@ Ife chose phone strip C and approved the refined web comparison on 2026-12-06, a
 Scope: [#161](https://github.com/akinduroifedayo/hum/issues/161), spec story 10 and story 12, Scope row *Field reliability*. The flows and copy of *Technician's Day & Close-out (#145)* still apply; this section gives them the v4 look and wins where they differ. Prototype: `screen=today` (`state=offline`, `state=empty`), web with `w=wide`; captures `today-161-*-qfhum.jpg`.
 
 - **Order is priority, then start time.** `Priority 1` first; within a priority, the earlier start time first; no start time sorts after the timed ones. The list never reorders by itself while open: a new or re-prioritised job shows on the next refresh, and pull-to-refresh is the only reshuffle. Priority is meta text (`Priority 2`), never a colour.
-- **Phone sections:**
+- **Phone sections** (Pass 2: the layout is now *Now plate and Later today (phone `Home`, #820)*; the content and order below stand)**:**
   1. `In progress` (only if the person's timer runs or they are on an In progress job): one group with tag ID, Barlow-free `20pt / 600` title, asset, `My time worked` mono clock, and the pinned pair `Put on hold…` + `Close out` (#145).
   2. `Next · Priority N · <start>`: the first job not started, with `More` + the Marigold / Porcelain `Start work`. When something is in progress, `Next` loses the primary (one primary per view) and shows as the first `Up next` row.
   3. `On hold · N`: the held row (icon, tag ID, `On hold`, title, reason icon + reason + who + when), tap opens the work order.
@@ -1176,6 +1176,55 @@ Scope: [#161](https://github.com/akinduroifedayo/hum/issues/161), spec story 10 
 - **Dark:** the same structure on `#090B0F` / `#14161C`; the Porcelain primary; the offline note's icon in `--text-secondary`, never amber, as for every dark offline note (*Empty, Loading, Error and Offline › Offline*).
 - **Motion:** status and order change at `0ms`; a job that moves to `Done` leaves its place with a `200ms` fade and the `Done` row rises in (`200ms`, `8px`); reduced motion: fade only.
 - **First glance (acceptance, 390pt and 1440px, light and dark):** without scrolling, the next job's title, priority, start time and `Start work`, the held job with reason and who, and the sync state when it needs attention (*Sync status placement*).
+
+### Now plate and Later today (phone `Home`, #820)
+
+The technician’s `Home` in the Pass 2 look. It restyles what *Technician's list for today (#161)* shows; it adds no data and no new logic. Which job is featured, the groups, the order and the states come from the shipped Today model (#864). Start offers, the start warning, the Permit or lockout block, offline behaviour and sync come from #161 and *Readiness (#159)*, unchanged. This section wins over #161’s phone layout (its *Phone sections*, *Empty* and *Motion* lines) where they differ. People who see the work order list on `Home` today keep it; role Homes are #861. Boards: Paper, *Hum — Foundation sharpen*, `B · Today · phone` light and dark and the capture-data board. On those boards the tab bar, the ink `+`, the violet status pill, the violet timeline dot and the violet `All work orders` link are older colour and are replaced by the rules here.
+
+**Order on the screen.** Top bar as shipped (site chip left, Scan right and hidden for a Guest, the sync pill only when it needs attention). Large title `Today` (Barlow `38pt`) with the summary line under it (`Tue 8 Dec · 3 jobs · 4.5 h planned`, `--text-secondary`; no greeting). Then the Now plate, `Later today`, `Done today · N`, and room to clear the tab bar. `Home` is a main tab, so the page has the wash; nothing in its top `150px` uses `--text-muted` or bare amber text (*Wash*).
+
+**Which job.** The model’s featured job: the job the person’s timer runs on, else their first job in progress, else the first job not started in list order. A day with only held jobs has no plate. The plate never reorders while the screen is open (#161).
+
+**Plate anatomy,** top to bottom, in one group with `20pt` side margins and `--radius-sheet`:
+
+1. **Meta row:** clock icon, the tag ID in mono, then `·` and the start time in mono when the job has one. At the trailing edge, the `In progress` pill (neutral, icon and word) when the job is in progress, or the amber `Not ready` pill when a readiness check is unmet; otherwise nothing.
+2. **Title:** Barlow `22pt / 600`. Wraps in full, never truncated.
+3. **Place:** equipment icon, then asset and location in `--text-secondary`. Wraps.
+4. **Readout strip,** between two hairlines: up to three cells, each a mono value over a `12pt` `--text-secondary` label, split by hairlines. Left to right: `my time` when the job is in progress (the person’s time on this job; it ticks at `0ms`, never animated), otherwise `steps` as done over total (`0/6`) when the job has a checklist; `priority`; `estimate`. A cell with no data is left out and the others share the width; with no cells the strip and its hairlines go. These are plain values, not *Readings*: no bar.
+5. **Not-ready line** when a check is unmet: amber icon and `Not ready · <check>`, above the buttons.
+6. **Buttons:** the primary takes the free width, the secondary sits beside it; both `50pt` tall, `--radius-action`.
+
+| Featured job | Card | Primary | Secondary |
+|---|---|---|---|
+| Next job, not started | Plain group (sheet surface, normal sheet shadow), not lifted | `Start work`, the screen’s one Marigold (Porcelain in dark) | `More` |
+| In progress, the person’s timer stopped | Lifted (*Lift*) | `Start my timer`, the one Marigold | `Put on hold…` |
+| In progress, the person’s timer running | Lifted | None. `my time` shows the running time | `Put on hold…`, full width |
+
+Tapping the plate anywhere outside its buttons opens the work order. The lift never animates (*Lift*; on Android the static level-2 shadow and `16dp` radius).
+
+**Next job that can’t start cleanly.** `Start work` stays and opens the start warning (`Start <code> while not ready?`, `Don’t start` / `Start anyway`). With Permit or lockout unmet it is disabled at `45%` with the reason under it, as *Readiness (#159)* sets. A held job never takes the plate; its reason, who held it and when show on its row in `Later today`.
+
+**Later today.** Heading `Later today`, then one list in the model’s order: other jobs in progress, the jobs not started (priority, then start time), then jobs on hold. No buttons in the rows.
+
+- **Row:** a mono time column (the start time; the planned duration when there is none), a thin rail with a dot (a hollow ring; filled ink for a job in progress; never violet and never a status colour), the title (wraps to two lines), and a `--text-secondary` meta line: place, `Priority N`, and the status in words with its icon when it is not plain (`In progress`; amber `On hold` with reason, who and when; amber `Not ready · <check>`; the red overrun flag). The row is at least `60pt` tall and opens the work order.
+- **`Done today · N`** follows as its own group: one quiet row per job with that row’s sync state at the trailing edge, as #161.
+- **`All work orders ›`** is a plain list row at the end of the list, shown only while the person’s tab bar has no `Work` tab; once #857 puts `Work` on the bar the row goes. Never a text link.
+
+**States.**
+
+- **No jobs today:** the flat quiet line on the wash: green check and `Nothing on your list today`. No card, no button, no lift (*Quiet and empty states*). Starting on-the-spot work is `+` › `Work order` (*Phone tabs by permission* › Add, WO rule 4); the old `Start a Breakdown now` button goes.
+- **All done:** the same quiet line reading `Nothing needs you right now`, with `Done today · N` kept under it.
+- **Only held jobs:** no plate and no quiet line; `Later today` lists the held rows.
+- **Loading:** first online load only: a still plate-sized block and three row blocks (`--bg-skeleton`), no shimmer.
+- **Offline and failed refresh:** #161’s hairline note under the summary line, with its words and `Try again` unchanged; its text is `--text-secondary` and only its icon is amber (light). The saved day shows at once, and `Start work` and `Start my timer` work offline as #161 sets.
+- **Long text:** the plate title and place wrap in full; row titles wrap to two lines; tag IDs and times never wrap.
+- **Largest text (200%, AX sizes):** the buttons stack full width with the primary on top; the readout becomes one cell per line, label then value; the meta row’s pill drops to its own line; in rows the time moves above the title.
+- **Dark:** the dark wash, the Porcelain primary, the dark lift (*Lift*).
+- **Android:** the same order and words with Material buttons (`48dp` minimum) and the `64dp` top app bar.
+
+**Motion.** Press scale only (`scale(0.97)`, `--duration-press`). Status, order, counts and the timer change at `0ms`. When the featured job changes, the plate swaps at `0ms` until the hand-off in #824 (A1) is built.
+
+**Not built until decided** (product lead): the board’s `Directions` button, which has no defined behaviour in Hum; a `parts ready` cell, which waits for the Parts module; who set a readiness check and a recovery action on the plate, which Today has no data for.
 
 ### Readiness (#159): pill, check list, start warning, Permit or lockout block
 
