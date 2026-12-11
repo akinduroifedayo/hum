@@ -117,7 +117,9 @@ function runsOf(
   timeZone: string,
 ): Stretch[] {
   const runs: Stretch[] = [];
-  for (let back = STRETCH_DAYS; back >= 0; back--) {
+  // Through tomorrow: a run starting tomorrow can overlap one that started
+  // today, and then the stretch already ends with it (#769).
+  for (let back = STRETCH_DAYS; back >= -1; back--) {
     const day = addDays(today, -back);
     for (const shift of shifts) {
       if (!isShiftWorkingOn(shift, day)) continue;
@@ -200,16 +202,13 @@ async function leadShifts(
 }
 
 /**
- * Tells one lead at one site of their due work for `stretch`. `seenAt` is
- * when the site's last completed sweep ran: one at or after the stretch's
- * start means its start batch has been written (empty or not).
+ * Tells one lead at one site of their due work for `stretch`.
  */
 async function tellLead(
   pool: Pool,
   rows: readonly DueRow[],
   { stretch, on }: { stretch: Stretch; on: boolean },
   now: Date,
-  seenAt: Date | null,
 ): Promise<number> {
   const first = rows[0] as DueRow;
   const startDay = stretch.start.slice(0, 10);
@@ -225,6 +224,16 @@ async function tellLead(
       "SELECT pg_advisory_xact_lock(hashtextextended('work_due:' || $1 || ':' || $2, 0))",
       [first.site_id, first.lead_id],
     );
+    // When the site's last completed sweep ran: one at or after the
+    // stretch's start means its start batch has been written (empty or
+    // not). Read under the lock, so a sweep another server finished while
+    // this one waited counts (#769).
+    const seen = await tx.client.query<{ at: Date | null }>(
+      `SELECT max(created_at) AS at FROM hum_event
+       WHERE kind = 'work_due_sweep' AND record_id = $1`,
+      [first.site_id],
+    );
+    const seenAt = seen.rows[0]?.at ?? null;
     const told = await tx.client.query<{ record_id: string; due: string }>(
       `SELECT record_id, payload->>'due' AS due FROM hum_event
        WHERE kind = 'work_due' AND site_id = $1
@@ -287,19 +296,10 @@ async function tellLead(
   });
 }
 
-/** When each site's last completed sweep ran, by its `now`. */
-async function lastSweeps(pool: Pool): Promise<Map<string, Date>> {
-  const res = await pool.query<{ site_id: string; at: Date }>(
-    `SELECT record_id AS site_id, max(created_at) AS at FROM hum_event
-     WHERE kind = 'work_due_sweep' GROUP BY record_id`,
-  );
-  return new Map(res.rows.map((r) => [r.site_id, r.at]));
-}
-
 /**
  * Marks each live site's sweep done at `now`, never moving it back: one
  * `work_due_sweep` row per site, born dispatched so the dispatcher never
- * claims it, and kept fresh so the 90-day prune never takes it.
+ * claims it, and never pruned (migration 0072).
  */
 async function markSwept(pool: Pool, now: Date): Promise<void> {
   await withActor(pool, SYSTEM_DUE_WORK, async (tx) => {
@@ -328,7 +328,6 @@ async function markSwept(pool: Pool, now: Date): Promise<void> {
  * their current or last shift stretch. Returns how many it wrote.
  */
 export async function sweepDueWork(pool: Pool, now: Date): Promise<number> {
-  const seen = await lastSweeps(pool);
   // Most overdue first, then priority: the pushed row is the most pressing.
   const res = await pool.query<DueRow>(
     `SELECT w.id, w.site_id, s.time_zone, w.lead_id::text AS lead_id,
@@ -356,13 +355,7 @@ export async function sweepDueWork(pool: Pool, now: Date): Promise<number> {
     const shifts = await leadShifts(pool, first.site_id, first.lead_id, rows);
     const at = stretchAt(shifts, now, first.time_zone);
     if (!at) continue;
-    written += await tellLead(
-      pool,
-      rows,
-      at,
-      now,
-      seen.get(first.site_id) ?? null,
-    );
+    written += await tellLead(pool, rows, at, now);
   }
   await markSwept(pool, now);
   return written;

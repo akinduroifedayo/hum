@@ -349,7 +349,9 @@ async function deliver(
          VALUES ($1, $2, $3) ON CONFLICT (event_id, person_id) DO NOTHING`,
         [row.id, event.id, personId],
       );
-      return { id: row.id, created: false };
+      // The stretch's start event, dispatched after the row was made (a
+      // retried dispatch, #769), still carries its one push and email.
+      return { id: row.id, created: event.payload.push === true };
     }
   }
   // A reminder neither joins another row nor takes others in: it keeps its
@@ -466,12 +468,17 @@ async function dispatchOne(
     event.payload.push === false ||
     (typeof event.payload.shift_end === "string" &&
       now.getTime() >= Date.parse(event.payload.shift_end));
+  // The sweep found the lead on shift by instants, and `shift_end` bounds
+  // it; a wall-clock check would call the fall-back fold off shift (#769).
+  const onShift =
+    kind === "work_due" && typeof event.payload.shift_end === "string";
   const decisions = await pushDecisions(
     client,
     kind,
     event.site_id,
     inboxOnly ? [] : created,
     now,
+    onShift,
   );
   const candidates: PushCandidate[] = [];
   const held: string[] = [];
