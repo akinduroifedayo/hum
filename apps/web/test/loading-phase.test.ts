@@ -96,10 +96,21 @@ describe("Request Triage loading (#813)", () => {
     assert.equal(page.match(/<LongWaitLoader/g)?.length, 1);
   });
 
-  it("reads – for the tray count until the list loads", () => {
+  it("shows a silent – for the tray count until the list loads", () => {
     assert.match(
       page,
-      /<span className="tray-count">\s*\{requests === null \? "–" : queue\.waiting\.length\}\s*<\/span>/,
+      /<span className="tray-count" aria-hidden="true">\s*–\s*<\/span>/,
+    );
+  });
+
+  it("shows no Requests board count or footer count until the list loads", () => {
+    assert.match(
+      page,
+      /boardSwitch\(requests === null \? null : queue\.waiting\.length\)/,
+    );
+    assert.match(
+      page,
+      /\{requests === null \? null : \(\s*<p className="wo-queue-foot">/,
     );
   });
 });

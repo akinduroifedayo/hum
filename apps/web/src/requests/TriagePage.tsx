@@ -322,9 +322,13 @@ export function TriagePage({
         <h2 className="tray-title">
           <span>
             {words.requests}
-            <span className="tray-count">
-              {requests === null ? "–" : queue.waiting.length}
-            </span>
+            {requests === null ? (
+              <span className="tray-count" aria-hidden="true">
+                –
+              </span>
+            ) : (
+              <span className="tray-count">{queue.waiting.length}</span>
+            )}
           </span>
           {compact ? (
             <button
@@ -337,7 +341,7 @@ export function TriagePage({
             </button>
           ) : null}
         </h2>
-        {boardSwitch(queue.waiting.length)}
+        {boardSwitch(requests === null ? null : queue.waiting.length)}
         <label className="tray-filter wo-search">
           <Icon id="search" size={14} />
           <span className="sr-only">{words.searchLabel}</span>
@@ -418,11 +422,13 @@ export function TriagePage({
           </li>
         ) : null}
       </ul>
-      <p className="wo-queue-foot">
-        {hasUrgency
-          ? words.suggestedFooter(queue.waiting.length)
-          : words.footer(queue.waiting.length)}
-      </p>
+      {requests === null ? null : (
+        <p className="wo-queue-foot">
+          {hasUrgency
+            ? words.suggestedFooter(queue.waiting.length)
+            : words.footer(queue.waiting.length)}
+        </p>
+      )}
     </>
   );
 
