@@ -110,6 +110,7 @@ import {
   recordedLineOf,
   requiredCountOf,
   type SummaryRow,
+  slideReasonOf,
   stepPart,
   timeRowsOf,
   toggleNoParts,
@@ -448,6 +449,28 @@ export function CloseOutSheet({
     else setError(words.completeFailed);
     return false;
   };
+  // #824 G3: what locks the slide, in the words of the summary `attempt`
+  // brings up; with something missing, `attempt` only brings it up.
+  const slideReason = slideReasonOf({
+    checklist: noChecklist
+      ? [needsChecklist]
+      : checklistUnknown
+        ? [checklistCopy.unavailableTitle]
+        : requiredSteps > 0
+          ? [
+              checklistCopy.stepsLeft(requiredSteps),
+              ...(onGoToChecklist
+                ? [
+                    firstStep
+                      ? checklistCopy.goToStep(firstStep.number)
+                      : checklistCopy.title,
+                  ]
+                : []),
+            ]
+          : null,
+    gaps: local,
+    workType: order.work_type,
+  });
   const button = () => {
     if (voiceBusy.current) return;
     if (local.length > 0) {
@@ -518,13 +541,9 @@ export function CloseOutSheet({
                   voiceBusy.current ||
                   (lists === "loading" && view.state.draftPending === false)
                 }
-                missing={
-                  noChecklist ||
-                  checklistUnknown ||
-                  requiredSteps > 0 ||
-                  local.length > 0
-                }
+                missing={slideReason}
                 onComplete={attempt}
+                onMissing={() => void attempt()}
                 onButton={button}
               />
             )

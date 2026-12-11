@@ -617,6 +617,28 @@ export function slideStateOf({
 }
 
 /**
+ * Why the slide is locked for something missing (#824 G3): the words of the
+ * summary the sheet already brings up, which are also the slide's
+ * screen-reader hint. A checklist line comes first, as `attempt` checks it
+ * first; else the fields summary, `2 fields needed to complete. Go to …`.
+ * Null when nothing is missing: a keyboard-only lock gives no reason.
+ */
+export function slideReasonOf({
+  checklist,
+  gaps,
+  workType,
+}: {
+  /** The checklist summary's words, when it stops the slide. */
+  checklist: readonly string[] | null;
+  gaps: readonly CloseOutGap[];
+  workType: string;
+}): string | null {
+  if (checklist) return checklist.join(". ");
+  const summary = gapSummaryOf(gaps, workType);
+  return summary ? `${summary.title}. ${summary.goTo}` : null;
+}
+
+/**
  * Whether a touch at `touchX` (from the track's left edge) is on the thumb,
  * which sits `thumbX` along its travel.
  */

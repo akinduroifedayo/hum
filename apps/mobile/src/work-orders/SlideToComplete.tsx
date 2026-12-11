@@ -3,7 +3,12 @@ import { disabledOpacity, radius, spacing } from "@hum/tokens";
 import { ImpactFeedbackStyle, impactAsync } from "expo-haptics";
 import { useEffect, useState } from "react";
 import { Keyboard, StyleSheet, View } from "react-native";
-import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
+import {
+  GestureDetector,
+  useCompetingGestures,
+  usePanGesture,
+  useTapGesture,
+} from "react-native-gesture-handler";
 import Animated, {
   useAnimatedStyle,
   useSharedValue,
@@ -31,25 +36,32 @@ import { closeOutCopy as words } from "./copy.ts";
  * The close-out sheet's pinned bar: slide to complete with `Complete with a
  * button` always under it (WCAG 2.5.7). `onComplete` answers whether it
  * completed; when it didn't, the thumb goes back. `missing` locks the slide
- * while a required field or step is missing; the button still runs and says
- * what's missing.
+ * while a required field or step is missing: it is the summary's words, and
+ * `onMissing` brings that summary up. The button still runs and says what's
+ * missing.
  */
 export function CompleteBar({
   code,
   disabled,
   missing,
   onComplete,
+  onMissing,
   onButton,
 }: {
   code: string;
   disabled: boolean;
-  missing: boolean;
+  missing: string | null;
   onComplete: () => boolean;
+  onMissing: () => void;
   onButton: () => void;
 }) {
   const { colors } = useShell();
   const keyboardUp = useKeyboardUp();
-  const state = slideStateOf({ busy: disabled, missing, keyboardUp });
+  const state = slideStateOf({
+    busy: disabled,
+    missing: missing !== null,
+    keyboardUp,
+  });
   // #824 G3: taps are ignored for 500ms after the slide's state changes.
   const guarded = useTapGuard(state);
   return (
@@ -58,7 +70,9 @@ export function CompleteBar({
         code={code}
         state={state}
         guarded={guarded}
+        missing={missing}
         onComplete={onComplete}
+        onMissing={onMissing}
       />
       <Press
         label={words.completeButton}
@@ -96,24 +110,31 @@ function useKeyboardUp(): boolean {
  * #824 G3 (DESIGN.md › Phone gestures): the drag starts on the thumb and
  * moves only sideways, 1:1. Released past 82% it commits with one Medium
  * haptic; shorter, it springs back over 300ms with no bounce. Under Reduce
- * Motion the thumb still tracks 1:1 and both land with a 150ms fade.
+ * Motion the thumb still tracks 1:1 and both land with a 150ms fade. Locked
+ * for something missing, a drag on the thumb or a tap on the track brings
+ * the summary up and moves nothing; locked by the keyboard alone, nothing.
  */
 function SlideTrack({
   code,
   state,
   guarded,
+  missing,
   onComplete,
+  onMissing,
 }: {
   code: string;
   state: SlideState;
   guarded: boolean;
+  missing: string | null;
   onComplete: () => boolean;
+  onMissing: () => void;
 }) {
   const { colors, fontScale, reduceMotion } = useShell();
   const size = slideSizeOf(fontScale >= largeTextScale);
   const [width, setWidth] = useState(0);
   const travel = Math.max(0, width - size.thumbWidth - 2 * size.inset);
   const ready = state === "ready" && !guarded;
+  const explain = state === "locked" && missing !== null && !guarded;
   const x = useSharedValue(0);
   const shown = useSharedValue(1);
   const start = useSharedValue(0);
@@ -141,7 +162,7 @@ function SlideTrack({
   };
 
   const pan = usePanGesture({
-    enabled: ready,
+    enabled: ready || explain,
     // Sideways only: a vertical drag fails it and the sheet scrolls.
     activeOffsetX: [-spacing.sm, spacing.sm],
     failOffsetY: [-spacing.sm, spacing.sm],
@@ -149,14 +170,17 @@ function SlideTrack({
       start.set(x.get());
       onThumb.set(slideOnThumb(e.x, x.get(), size));
     },
+    onActivate: () => {
+      if (explain && onThumb.get()) scheduleOnRN(onMissing);
+    },
     onUpdate: (e) => {
-      if (!onThumb.get()) return;
+      if (explain || !onThumb.get()) return;
       x.set(
         slideProgressOf(start.get() + e.translationX, width, size) * travel,
       );
     },
     onDeactivate: (e) => {
-      if (!onThumb.get()) return;
+      if (explain || !onThumb.get()) return;
       onThumb.set(false);
       const release = e.canceled
         ? "back"
@@ -172,18 +196,28 @@ function SlideTrack({
       } else land(0);
     },
   });
+  const tap = useTapGesture({
+    enabled: explain,
+    onActivate: () => {
+      scheduleOnRN(onMissing);
+    },
+  });
+  const gesture = useCompetingGestures(pan, tap);
   const thumb = useAnimatedStyle(() => ({
     opacity: shown.get(),
     transform: [{ translateX: x.get() }],
   }));
 
   return (
-    <GestureDetector gesture={pan}>
+    <GestureDetector gesture={gesture}>
       <View
         accessible
         accessibilityRole="button"
         accessibilityLabel={spokenText(words.completeA11y(code))}
-        accessibilityHint={words.slideHint}
+        // Locked for something missing, the hint is the summary's words.
+        accessibilityHint={
+          state === "locked" && missing !== null ? missing : words.slideHint
+        }
         accessibilityState={{ disabled: state !== "ready" }}
         accessibilityActions={[{ name: "activate" }]}
         onAccessibilityAction={(e) => {

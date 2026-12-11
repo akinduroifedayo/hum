@@ -4,12 +4,14 @@ import { describe, it } from "node:test";
 import { disabledOpacity } from "@hum/tokens";
 import { landingOf, TAP_GUARD_MS, tapsAllowed } from "../src/shell/gestures.ts";
 import {
+  type CloseOutGap,
   slideOnThumb,
+  slideReasonOf,
   slideReleaseOf,
   slideSizeOf,
   slideStateOf,
 } from "../src/work-orders/close-out-model.ts";
-import { closeOutCopy } from "../src/work-orders/copy.ts";
+import { checklistCopy, closeOutCopy } from "../src/work-orders/copy.ts";
 import { type Drawn, mount } from "./render-bar.ts";
 import { frame } from "./yoga-style.ts";
 
@@ -20,6 +22,10 @@ import { frame } from "./yoga-style.ts";
 
 const source = readFileSync(
   new URL("../src/work-orders/SlideToComplete.tsx", import.meta.url),
+  "utf8",
+);
+const sheet = readFileSync(
+  new URL("../src/work-orders/CloseOutSheet.tsx", import.meta.url),
   "utf8",
 );
 const size = slideSizeOf(false);
@@ -131,6 +137,86 @@ describe("slide to complete states (#824 G3)", () => {
   });
 });
 
+describe("slide to complete's locked reason (#824 G3, Build values)", () => {
+  const gaps = (...fields: CloseOutGap["field"][]): CloseOutGap[] =>
+    fields.map((field) => ({ field, reason: "empty" }));
+  const reason = (g: CloseOutGap[], checklist: string[] | null = null) =>
+    slideReasonOf({ checklist, gaps: g, workType: "corrective" });
+
+  it("is the summary the sheet already has: N fields needed, Go to <field>", () => {
+    assert.equal(
+      reason(gaps("problem", "cause")),
+      "2 fields needed to complete. Go to Problem",
+    );
+    assert.equal(
+      reason(gaps("remedy")),
+      "1 field needed to complete. Go to Remedy",
+    );
+  });
+
+  it("is the checklist line when the checklist stops it, as attempt checks it first", () => {
+    assert.equal(
+      reason(gaps("problem"), [
+        checklistCopy.stepsLeft(2),
+        checklistCopy.goToStep(3),
+      ]),
+      `${checklistCopy.stepsLeft(2)}. ${checklistCopy.goToStep(3)}`,
+    );
+  });
+
+  it("gives no reason when nothing is missing (a keyboard-only lock)", () => {
+    assert.equal(reason([]), null);
+    assert.equal(
+      slideStateOf({ busy: false, missing: false, keyboardUp: true }),
+      "locked",
+    );
+  });
+
+  it("adds no new line: the sheet passes the summary's words and attempt", () => {
+    assert.match(sheet, /const slideReason = slideReasonOf\(\{/);
+    assert.match(sheet, /gaps: local,\s+workType: order\.work_type,/);
+    assert.match(
+      sheet,
+      /missing=\{slideReason\}\s+onComplete=\{attempt\}\s+onMissing=\{\(\) => void attempt\(\)\}/,
+    );
+    assert.match(source, /missing: missing !== null,/);
+  });
+
+  it("a drag on the locked thumb or a tap on the track brings it up and moves nothing", () => {
+    assert.match(
+      source,
+      /const explain = state === "locked" && missing !== null && !guarded;/,
+    );
+    assert.match(source, /enabled: ready \|\| explain,/);
+    assert.match(
+      source,
+      /onActivate: \(\) => \{\s+if \(explain && onThumb\.get\(\)\) scheduleOnRN\(onMissing\);/,
+    );
+    // Locked, the thumb never moves and never commits.
+    assert.match(
+      source,
+      /onUpdate: \(e\) => \{\s+if \(explain \|\| !onThumb\.get\(\)\) return;/,
+    );
+    assert.match(
+      source,
+      /onDeactivate: \(e\) => \{\s+if \(explain \|\| !onThumb\.get\(\)\) return;/,
+    );
+    assert.match(
+      source,
+      /useTapGesture\(\{\s+enabled: explain,\s+onActivate: \(\) => \{\s+scheduleOnRN\(onMissing\);/,
+    );
+    assert.match(source, /const gesture = useCompetingGestures\(pan, tap\);/);
+    assert.match(source, /<GestureDetector gesture=\{gesture\}>/);
+  });
+
+  it("is the slide's screen-reader hint while locked for something missing", () => {
+    assert.match(
+      source,
+      /accessibilityHint=\{\s+state === "locked" && missing !== null \? missing : words\.slideHint\s+\}/,
+    );
+  });
+});
+
 /** The track as shipped, in Yoga, at `fontScale` on a `width` wide screen. */
 function drawTrack(width: number, fontScale: number): Drawn {
   const world = {
@@ -145,13 +231,17 @@ function drawTrack(width: number, fontScale: number): Drawn {
     useSharedValue: (value: unknown) => ({ get: () => value, set: () => {} }),
     useAnimatedStyle: () => ({}),
     usePanGesture: () => ({}),
+    useTapGesture: () => ({}),
+    useCompetingGestures: () => ({}),
     GestureDetector: ({ children }: { children: unknown }) => children,
     Animated: { View: "View" },
   }).show(() => ({
     code: "WO-1048",
     state: "ready",
     guarded: false,
+    missing: null,
     onComplete: () => true,
+    onMissing: () => {},
   }));
   return frames.at(-1) as Drawn;
 }
