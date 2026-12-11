@@ -39,7 +39,7 @@ Hum is an open-source CMMS (maintenance management) for plant maintenance teams,
 - Ask before adding a runtime dependency to an app. Approved with limits: `sharp` in `apps/server` for asset-picture renditions only (#349); `pdfjs-dist` in `apps/web`, loaded lazily, only for a safety procedure's approval view, at the phone's version (#173); in `apps/web` only (Ife, 2026-12-11), within the scopes the design lead sets in `DESIGN.md`, *Component sources*: `tailwindcss` 4 with `@tailwindcss/vite`; `tailwind-merge`; `react-aria-components`; `motion` (on shipped screens, only uses marked Approved in `DESIGN.md`); then `@tanstack/react-table` 8 with the first table rebuild and `recharts` 3 with Reports and Home charts, not before. Base UI and `cmdk` are withdrawn; Remix Icon and Next are refused. Any other use needs its own approval.
 - A screen follows its merged `DESIGN.md` section. A new screen, pattern or look that `DESIGN.md` doesn't settle needs Ife's approval before it's built.
 - Exception (Ife, 2026-12-10): a fix that only makes an existing screen fit or stay readable, with no new look, is the design lead's call, listed for Ife afterwards.
-- Design review happens once per milestone, before its work check, not on each PR (Ife, 2026-12-10).
+- Design review happens once per milestone, before its work check, not on each PR. A new screen or pattern still needs its DESIGN.md section first (Ife, 2026-12-10).
 - An exception to a lint or test goes on the offending line with a reason, an expiry date and Ife's approval.
 - After a FAIL, the next verification round checks the fix only. Two FAILs of the same kind stop the rounds for `principle-attack-the-premise` (Ife, 2026-12-10).
 
@@ -47,4 +47,4 @@ Hum is an open-source CMMS (maintenance management) for plant maintenance teams,
 
 Merge authority: any agent that ships its own PR by the pstack Shipping playbook (`poteto-mode`, `playbooks/shipping.md`) may merge it to `main` after an independent Shipping PASS (Ife, 2026-12-11).
 
-While GitHub Actions is off, run `pnpm check` on each PR head before merging; a docs-only or test-data PR runs `pnpm lint` and `pnpm typecheck` instead. PRs that passed review may merge as a batch, followed by one `pnpm check` on `main`; if `main` is red, find the PR that broke it and fix `main` before the next merge. Remove this line once CI runs again (Ife, 2026-12-09; batching Ife, 2026-12-10).
+While GitHub Actions is off, run `pnpm check` on each PR head before merging; a docs-only or test-data PR runs `pnpm lint` and `pnpm typecheck` instead. PRs that passed review may merge as a batch, followed by one `pnpm check` on `main`; if `main` is red, find the PR that broke it and fix `main` before the next merge. Remove this line once CI runs again (Ife, 2026-12-09; batching and docs-only Ife, 2026-12-10).
