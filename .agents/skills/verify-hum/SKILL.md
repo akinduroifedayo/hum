@@ -74,7 +74,7 @@ One surface at a time, and one phone at a time. Act through what a person sees: 
 
 **Web.** Use the host's browser tool. If a check needs native browser controls, use an approved desktop browser with this run's local fixture. For a 200% zoom check, set page zoom to 200% in the browser's own controls. Open the receipt's `endpoints.web`. Enter the fixture credentials in **Email** and **Password**, then select **Sign in**. Use the accessibility snapshot to find controls when one is available.
 
-**Phones.** Run the phone steps only when the brief asks for them: a milestone's work check (phones are checked once per milestone, with its design review in `AGENTS.md`), or a PR whose change shows only on the phone. Otherwise verify on web and the server API. [references/ios.md](references/ios.md) (iPhone 17 Simulator through `simctl` and an AX command-line driver) and [references/android.md](references/android.md) (Pixel 7 Emulator through `adb` and `uiautomator`). Both run headless, in device sets and SDK homes the run owns, against this run's server.
+**Phones.** Run the phone steps only when the brief asks for them: a milestone's work check, or a PR whose change shows only on the phone. Otherwise verify on web and the server API. [references/ios.md](references/ios.md) (iPhone 17 Simulator through `simctl` and an AX command-line driver) and [references/android.md](references/android.md) (Pixel 7 Emulator through `adb` and `uiautomator`). Both run headless, in device sets and SDK homes the run owns, against this run's server.
 
 Phones are shared across every task on this Mac, and each phone session is heavy work. Run the whole session (create, boot, drive and clean up one phone) as one script inside one heavy slot:
 
