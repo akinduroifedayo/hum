@@ -1,0 +1,613 @@
+/* The proof page's own layout (#881). Plain CSS on Hum tokens: Tailwind scans
+   only src/ui, so the page frame stays out of the parts' utilities. */
+
+/* The page's reduced-motion switch does what tokens.css does under
+   `prefers-reduced-motion: reduce`, inside the switched subtree only. */
+[data-motion="reduce"] {
+  --press-scale: 1;
+  --duration-press: 0ms;
+  --duration-popover: 0ms;
+  --duration-popover-exit: 0ms;
+  --duration-morph: 0ms;
+  --duration-morph-exit: 0ms;
+  --duration-drawer: 0ms;
+  --duration-drawer-exit: 0ms;
+}
+
+.proof {
+  box-sizing: border-box;
+  min-height: 100vh;
+  padding: var(--space-lg) var(--space-xl);
+  background: var(--bg-ground);
+  color: var(--text-primary);
+}
+.proof-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-md);
+  margin-block-end: var(--space-lg);
+}
+.proof-bar h1 {
+  margin: 0;
+  margin-inline-end: auto;
+}
+.proof-section {
+  display: grid;
+  gap: var(--space-md);
+  margin-block-end: var(--space-xl);
+}
+.proof-section > h2 {
+  margin: 0;
+}
+.proof-note {
+  margin: 0;
+  color: var(--text-muted);
+}
+.proof-part {
+  display: grid;
+  gap: var(--space-sm);
+  padding: var(--space-md);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-lg);
+  background: var(--bg-sheet);
+}
+.proof-part > h3 {
+  margin: 0;
+}
+/* Cells are as wide as the widest part state (Tabs with long labels, an
+   open Popover), so no state spills into the next cell. */
+.proof-states {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 344px), 1fr));
+  gap: var(--space-md);
+  align-items: start;
+}
+.proof-state {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-unit);
+  min-width: 0;
+}
+.proof-state > span {
+  color: var(--text-muted);
+  font-size: var(--helper-size);
+}
+.proof-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: var(--space-lg);
+  align-items: start;
+}
+.proof-pair > div {
+  display: grid;
+  gap: var(--space-sm);
+  min-width: 0;
+}
+/* Which side of a pair is which. A proposal's side is drawn so it can't be
+   taken for Hum's default: a dashed redline frame and its label. */
+.proof-side {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--helper-size);
+  font-weight: 600;
+}
+.proof-proposal {
+  color: var(--signal-redline-text);
+}
+[data-proposal] {
+  padding: var(--space-sm);
+  border: 1px dashed var(--signal-redline-text);
+  border-radius: var(--radius-lg);
+}
+.proof-stage {
+  position: relative;
+  min-height: 240px;
+  padding: var(--space-md);
+  overflow: hidden;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-lg);
+  background: var(--bg-ground);
+}
+.proof-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+  min-width: 0;
+}
+.proof-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-sm);
+}
+.proof-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Side by side: the rebuilt Add person form. */
+.proof-form {
+  display: grid;
+  gap: var(--space-md);
+  max-width: 560px;
+}
+.proof-form-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: var(--space-md);
+}
+.proof-form-site {
+  display: grid;
+  gap: var(--space-sm);
+  padding-block-start: var(--space-md);
+  border-block-start: 1px solid var(--border-hairline);
+}
+.proof-form-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+/* Dialog checks. */
+.proof-checks {
+  display: grid;
+  gap: var(--space-sm);
+  margin: 0;
+  padding-inline-start: var(--space-lg);
+}
+
+/* Motion clips. */
+.proof-clip {
+  display: grid;
+  align-content: start;
+  justify-items: start;
+  gap: var(--space-sm);
+  height: 280px;
+}
+.proof-clip-sheet {
+  position: absolute;
+  inset-inline: 0;
+  inset-block-end: 0;
+  display: grid;
+  gap: var(--space-unit);
+  padding: var(--space-sm) var(--space-md) var(--space-lg);
+  border-block-start: 1px solid var(--border-hairline);
+  border-start-start-radius: var(--radius-sheet);
+  border-start-end-radius: var(--radius-sheet);
+  background: var(--bg-sheet);
+  box-shadow: var(--shadow-sheet);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.proof-clip-sheet[hidden] {
+  display: none;
+}
+.proof-clip-sheet p {
+  margin: 0;
+}
+.proof-clip-handle {
+  justify-self: center;
+  width: 36px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--border-strong);
+}
+.proof-clip-toasts {
+  display: grid;
+  gap: var(--space-sm);
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.proof-clip-toast {
+  cursor: grab;
+  touch-action: pan-y;
+  user-select: none;
+}
+
+/* Picks (#881, the design lead's targets, section 7): each part bare on the
+   page ground and on a sheet, then inside a shipped screen's shell. */
+.proof-pick {
+  display: grid;
+  gap: var(--space-md);
+  padding-block: var(--space-lg);
+  border-block-start: 1px solid var(--border-hairline);
+}
+.proof-pick > h3,
+.proof-pick > h4 {
+  margin: 0;
+}
+.proof-pair.is-stacked {
+  grid-template-columns: minmax(0, 1fr);
+}
+.proof-grounds {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  gap: var(--space-sm);
+}
+.proof-ground,
+.proof-sheet {
+  display: grid;
+  align-content: start;
+  gap: var(--space-md);
+  min-width: 0;
+  padding: var(--space-lg);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-lg);
+}
+.proof-ground {
+  background: var(--bg-ground);
+}
+.proof-sheet {
+  background: var(--bg-sheet);
+}
+
+/* A shipped screen, framed at the size of a proof cell. The shell keeps its
+   own grid; only its height and the narrow bar's fixed position change. */
+.proof-screen {
+  position: relative;
+  height: 560px;
+  overflow: hidden;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-lg);
+}
+.proof-screen > .shell {
+  position: relative;
+  height: 100%;
+}
+.proof-screen > .shell.is-narrow {
+  position: relative;
+  grid-template-rows: minmax(0, 1fr);
+}
+.proof-screen .shell-sheet {
+  overflow: auto;
+}
+.proof-overlay {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: var(--space-lg);
+  overflow: auto;
+  background: var(--scrim);
+}
+.proof-board {
+  padding: 0 var(--space-2xl);
+  margin-block-end: var(--space-md);
+}
+.proof-reports {
+  display: grid;
+  align-content: start;
+  gap: var(--space-lg);
+  padding: var(--space-2xl);
+}
+.proof-reports > h1 {
+  margin: 0;
+}
+.proof-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+  gap: var(--space-lg);
+  align-items: start;
+}
+
+/* A stock look's sizes, set on the tokens the parts read. `display:
+   contents` so the scope adds no box; the values still inherit. */
+.stock-size {
+  display: contents;
+}
+.stock-h36 {
+  --height-btn-primary: 36px;
+  --height-input: 36px;
+}
+.stock-h32 {
+  --height-btn-primary: 32px;
+}
+.stock-h24 {
+  --height-btn-primary: 24px;
+}
+.proof-heights {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(120px, max-content));
+  gap: var(--space-md);
+  align-items: end;
+}
+.proof-height {
+  display: grid;
+  gap: var(--space-unit);
+  justify-items: start;
+}
+.proof-height > code {
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: var(--helper-size);
+}
+
+/* P1: the table frame and its toolbar. Hum: toolbar on the ground, rows on a
+   sheet with a soft shadow, 40px rows. */
+.proof-p1 {
+  display: grid;
+  gap: var(--space-md);
+  min-width: 0;
+}
+.proof-p1-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--space-sm);
+}
+.proof-p1-tools > .hum-type-meta {
+  margin-inline-end: auto;
+  align-self: center;
+}
+.proof-p1-sheet {
+  overflow-x: auto;
+  border-radius: var(--radius-lg);
+  background: var(--bg-sheet);
+  box-shadow:
+    0 0 0 1px var(--border-hairline),
+    var(--shadow-sheet);
+}
+.proof-p1 table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.proof-p1 th {
+  height: 32px;
+  padding: 0 var(--space-md);
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 600;
+  text-align: start;
+  white-space: nowrap;
+}
+.proof-p1 td {
+  height: 40px;
+  padding: 0 var(--space-md);
+  border-block-start: 1px solid var(--border-hairline);
+  white-space: nowrap;
+}
+.proof-p1 .is-mono,
+.stock-p1 .is-mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+.proof-p1 .is-change,
+.stock-p1 .is-change {
+  white-space: normal;
+}
+.proof-p1 .is-action,
+.stock-p1 .is-action {
+  text-align: end;
+}
+
+/* P1 stock: one outlined frame, the count inside it, a grey header band,
+   56px rows at 14px, pagination at the foot. No shadow. */
+.stock-p1 {
+  min-width: 0;
+  overflow-x: auto;
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-lg);
+  background: var(--bg-sheet);
+}
+.stock-p1-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--space-sm);
+  padding: var(--space-lg);
+}
+.stock-p1-total {
+  display: grid;
+  margin-inline-end: auto;
+  align-self: center;
+}
+.stock-p1-total > span {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.stock-p1-total > strong {
+  font-size: 15px;
+}
+.stock-p1 table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+.stock-p1 th {
+  height: 40px;
+  padding: 0 var(--space-lg);
+  background: var(--bg-tray);
+  color: var(--text-secondary);
+  font-size: 14px;
+  font-weight: 500;
+  text-align: start;
+  white-space: nowrap;
+}
+.stock-p1 td {
+  height: 56px;
+  padding: 0 var(--space-lg);
+  border-block-start: 1px solid var(--border-hairline);
+  white-space: nowrap;
+}
+.stock-p1-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+  padding: var(--space-md) var(--space-lg);
+  border-block-start: 1px solid var(--border-hairline);
+}
+.stock-p1-pages {
+  display: flex;
+  gap: var(--space-unit);
+  font-family: var(--font-mono);
+}
+.stock-p1-pages > span {
+  display: grid;
+  place-items: center;
+  min-width: 32px;
+  height: 32px;
+  border-radius: var(--radius-md);
+}
+.stock-p1-pages > [aria-current] {
+  background: var(--bg-tray);
+  font-weight: 600;
+}
+
+/* P2: the stock look's controls. 16px boxes, a faint border, 14px / 500
+   labels, set on the tokens and theme variables the parts read. */
+.proof-p2 {
+  display: grid;
+  gap: var(--space-md);
+}
+.stock-p2 {
+  --checkbox-size: 16px;
+  --color-border-checkbox-default: var(--border-hairline);
+  --text-body: 14px;
+  --text-body--font-weight: 500;
+}
+
+/* P3: the stock segmented control. A filled track with no outline, a 4px
+   inset, 36px tall; unpicked labels regular and lighter. */
+.stock-seg {
+  display: inline-flex;
+  max-width: 100%;
+  height: 36px;
+  box-sizing: border-box;
+  padding: 4px;
+  gap: 2px;
+  border-radius: var(--radius-md);
+  background: var(--bg-tray);
+}
+.stock-seg > button {
+  min-width: 0;
+  padding: 0 var(--space-md);
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.stock-seg > button[data-selected] {
+  background: var(--bg-sheet);
+  color: var(--text-primary);
+  font-weight: 600;
+  box-shadow: var(--shadow-sheet);
+}
+.stock-seg > button[data-disabled] {
+  opacity: var(--opacity-disabled);
+  cursor: default;
+}
+.stock-seg > button[data-focus-visible] {
+  outline: var(--focus-width) solid var(--focus-ring);
+  outline-offset: var(--focus-ring-gap);
+}
+.proof-segs {
+  display: grid;
+  gap: var(--space-md);
+  justify-items: start;
+}
+
+/* P5: the dialog alone. Hum's is the shipped export dialog's own classes. */
+.proof-still {
+  max-width: 100%;
+}
+
+/* P6 and P7: cards. Hum: a white card with a hairline, 16px padding. */
+.proof-card {
+  display: grid;
+  gap: var(--space-md);
+  padding: var(--space-lg);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-lg);
+  background: var(--bg-sheet);
+}
+.proof-card h3,
+.proof-card p {
+  margin: 0;
+}
+.proof-card-rows {
+  display: grid;
+  gap: var(--space-sm);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.proof-card-rows > li {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-md);
+}
+.proof-card-rows .is-mono,
+.proof-stat-value {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+.proof-stat-value {
+  font-size: 28px;
+  font-weight: 600;
+  line-height: 1.1;
+}
+.proof-stat-value.is-empty {
+  color: var(--text-muted);
+}
+
+/* P6 stock: a grey card holding a white tile, each padded 16px. */
+.stock-card {
+  display: grid;
+  gap: var(--space-md);
+  padding: var(--space-lg);
+  border-radius: var(--radius-lg);
+  background: var(--bg-tray);
+}
+.stock-card > h3 {
+  margin: 0;
+}
+.stock-card-tile {
+  padding: var(--space-lg);
+  border-radius: var(--radius-md);
+  background: var(--bg-sheet);
+}
+
+/* P7 stock: a divider, then a second line in words. No colour. */
+.stock-stat-line {
+  margin: 0;
+  padding-block-start: var(--space-md);
+  border-block-start: 1px solid var(--border-hairline);
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+/* Record header choices and the filter test. */
+.proof-chip-rows {
+  display: grid;
+  gap: var(--space-md);
+}
+.proof-chip-rows > .is-narrow {
+  max-width: 320px;
+}
+.proof-header-loading {
+  display: grid;
+  gap: var(--space-sm);
+}
+.proof-field-bars {
+  display: grid;
+  gap: 6px;
+}

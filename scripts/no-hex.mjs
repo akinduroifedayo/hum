@@ -13,6 +13,11 @@
 //   TypeScript emits it), then read by the same CSS tokenizer. Every `#rgb`
 //   or `#rrggbb` hash token there counts, except inside a CSS comment or
 //   url(). Write ticket numbers as "issue 158", not "#158".
+// In the copied web parts and their proof page (apps/web/src/ui and
+// apps/web/src/ui-proof, #881) a colour function (rgb(), hsl(), oklch(),
+// color-mix() and kin) fails too: in a stylesheet's declaration values, and
+// anywhere in a code string, so a Tailwind class like `bg-[rgb(0_0_0)]` or
+// `shadow-[0_1px_rgba(0,0,0,.1)]` counts.
 // The bundled PDF viewer (apps/mobile/src/documents/pdf-viewer.html) is not
 // app code and, being HTML, is not scanned.
 //
@@ -33,6 +38,19 @@ const HEX_VALUE = /^(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{3})$/;
 
 const isHex = (token) =>
   token[0] === TokenType.Hash && HEX_VALUE.test(token[4].value);
+
+const COLOUR_FUNCTIONS =
+  "rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|color-mix|light-dark";
+const COLOUR_FUNCTION = new RegExp(`^(?:${COLOUR_FUNCTIONS})$`, "i");
+// In a class string a function follows `[`, `_`, `,`, `(`, `:` or a space,
+// never a letter, digit or hyphen of a longer name.
+const COLOUR_CALL = new RegExp(
+  `(?<![A-Za-z0-9-])(${COLOUR_FUNCTIONS})\\(`,
+  "gi",
+);
+
+/** Folders where a colour function is as hard-coded as a hex (#881). */
+export const COLOUR_SCOPE = ["apps/web/src/ui/", "apps/web/src/ui-proof/"];
 
 /** Turns an offset into a 1-based line number. */
 function lines(text) {
@@ -68,6 +86,22 @@ const SKIP = new Set([TokenType.Whitespace, TokenType.Comment]);
  * like `a:hover #abc { }`). Anything else is an at-rule or a rule.
  */
 export function cssHexLiterals(css) {
+  return cssLiterals(css, (token) => (isHex(token) ? token[1] : null)).map(
+    ({ line, text }) => ({ line, hex: text }),
+  );
+}
+
+/** Colour functions in a stylesheet's declaration values, as { line, fn }. */
+export function cssColourFunctions(css) {
+  return cssLiterals(css, (token) =>
+    token[0] === TokenType.Function && COLOUR_FUNCTION.test(token[4].value)
+      ? token[1]
+      : null,
+  ).map(({ line, text }) => ({ line, fn: text }));
+}
+
+/** Tokens `pick` names in declaration values, as { line, text }. */
+function cssLiterals(css, pick) {
   const lineOf = lines(css);
   const tokens = tokenize({ css });
   const found = [];
@@ -115,7 +149,7 @@ export function cssHexLiterals(css) {
   // a top-level `{}` makes a non-custom one a rule.
   const declaration = (start, colon) => {
     const custom = tokens[start][4].value.startsWith("--");
-    const hashes = [];
+    const hits = [];
     let j = colon + 1;
     while (j < tokens.length) {
       const type = tokens[j][0];
@@ -124,16 +158,16 @@ export function cssHexLiterals(css) {
       if (OPENS.has(type)) {
         const end = skipBlock(j);
         for (let k = j; k < end; k += 1) {
-          if (isHex(tokens[k])) hashes.push(tokens[k]);
+          if (pick(tokens[k]) !== null) hits.push(tokens[k]);
         }
         j = end;
         continue;
       }
-      if (isHex(tokens[j])) hashes.push(tokens[j]);
+      if (pick(tokens[j]) !== null) hits.push(tokens[j]);
       j += 1;
     }
-    for (const [, raw, offset] of hashes) {
-      found.push({ line: lineOf(offset), hex: raw });
+    for (const token of hits) {
+      found.push({ line: lineOf(token[2]), text: pick(token) });
     }
     i = j;
     return true;
@@ -172,7 +206,7 @@ function stringHexes(text, base = 0) {
   const out = [];
   for (const token of tokenize({ css: text })) {
     const [type, raw, start] = token;
-    if (isHex(token)) out.push({ offset: base + start, hex: raw });
+    if (isHex(token)) out.push({ offset: base + start, text: raw });
     else if (type === TokenType.String || type === TokenType.BadString) {
       out.push(...stringHexes(raw.slice(1), base + start + 1));
     }
@@ -213,6 +247,30 @@ const TEXT_KINDS = new Set([
  * Parsed, not pattern-matched, so comments and regex literals never count.
  */
 export function tsHexLiterals(source, file = "x.tsx") {
+  return tsLiterals(source, file, stringHexes).map(({ line, text }) => ({
+    line,
+    hex: text,
+  }));
+}
+
+/**
+ * Colour functions in TypeScript strings, templates and JSX text, as
+ * { line, fn }: class strings like `bg-[oklch(0.5_0.1_20)]` included (#881).
+ */
+export function tsColourFunctions(source, file = "x.tsx") {
+  const calls = (text) =>
+    [...text.matchAll(COLOUR_CALL)].map((m) => ({
+      offset: m.index,
+      text: `${m[1]}(`,
+    }));
+  return tsLiterals(source, file, calls).map(({ line, text }) => ({
+    line,
+    fn: text,
+  }));
+}
+
+/** What `find` reports in each string's value, as { line, text }. */
+function tsLiterals(source, file, find) {
   const sf = ts.createSourceFile(
     file,
     source,
@@ -232,9 +290,12 @@ export function tsHexLiterals(source, file = "x.tsx") {
       const first = sf.getLineAndCharacterOfPosition(start).line + 1;
       const last = sf.getLineAndCharacterOfPosition(node.getEnd()).line + 1;
       const lineOf = lines(text);
-      for (const { offset, hex } of stringHexes(text)) {
+      for (const { offset, text: hit } of find(text)) {
         // A "\n" escape adds a line to the value, not the source.
-        found.push({ line: Math.min(first + lineOf(offset) - 1, last), hex });
+        found.push({
+          line: Math.min(first + lineOf(offset) - 1, last),
+          text: hit,
+        });
       }
     }
     ts.forEachChild(node, visit);
@@ -243,22 +304,32 @@ export function tsHexLiterals(source, file = "x.tsx") {
   return found;
 }
 
-/** Each hard-coded hex, as "file:line #hex". */
+/**
+ * Each hard-coded hex, as "file:line #hex", and in COLOUR_SCOPE each colour
+ * function, as "file:line rgb(".
+ */
 export function violations(files) {
   const problems = [];
   for (const { file, source } of files) {
-    const found = file.endsWith(".css")
-      ? cssHexLiterals(source)
-      : tsHexLiterals(source, file);
-    for (const { line, hex } of found) {
-      problems.push(`${file}:${line} ${hex}`);
+    const css = file.endsWith(".css");
+    const found = (
+      css ? cssHexLiterals(source) : tsHexLiterals(source, file)
+    ).map(({ line, hex }) => ({ line, text: hex }));
+    if (COLOUR_SCOPE.some((dir) => file.startsWith(dir))) {
+      const calls = css
+        ? cssColourFunctions(source)
+        : tsColourFunctions(source, file);
+      for (const { line, fn } of calls) found.push({ line, text: fn });
     }
+    found.sort((a, b) => a.line - b.line);
+    for (const { line, text } of found)
+      problems.push(`${file}:${line} ${text}`);
   }
   return problems;
 }
 
 export const FIX =
-  "Take colours from @hum/tokens: `var(--…)` on web, `useHumAppearance()` on the phone. A colour DESIGN.md names but tokens lack goes into packages/tokens/src/tokens.ts first.";
+  "Take colours from @hum/tokens: `var(--…)` on web, `useHumAppearance()` on the phone. A colour DESIGN.md names but tokens lack goes into packages/tokens/src/tokens.ts first. In apps/web/src/ui a colour function (rgb(), oklch(), color-mix()) is a hard-coded colour too: point a theme.css name at a token, and take shadows from the elevation tokens.";
 
 function filesUnder(dir, test) {
   const out = [];
@@ -283,7 +354,7 @@ function main() {
   const problems = violations(files);
   if (problems.length) {
     console.error(
-      `App code hard-codes hex colours:\n${problems.map((p) => `  ${p}`).join("\n")}\n${FIX}`,
+      `App code hard-codes colours:\n${problems.map((p) => `  ${p}`).join("\n")}\n${FIX}`,
     );
     process.exit(1);
   }

@@ -18,6 +18,8 @@ Hum is an open-source CMMS (maintenance management) for plant maintenance teams,
 - Catalog keys stored beside Hum-authored text (reasons, starter names) stay on rollback: removing them loses rename history.
 - To sync a record table, add its entry to `SYNC_REGISTRY` in `packages/sync/src/registry.ts`; a site-scoped synced table also needs an index on `(site_id, sync_seq)`.
 - Server sync tests go through `apps/server/test/sync-harness.ts` (`readyToSchedule()`, `noCloseOutRequired()`, `WRITABLE_SITES`).
+- `apps/web/src/ui/` holds BoardUI parts copied by hand (pinned at c87984b), each starting with its MIT header. Never run the BoardUI CLI, `shadcn` or `animate-ui` in the repo. Tailwind (no Preflight) scans only this folder, so classes elsewhere do nothing. Import a part as `@/<file>`: the alias points at `src/ui/` only.
+- No shipped screen imports a part, `src/ui-proof/` or a part-only package yet (`apps/web/test/ui-boundary-881.test.ts`). The parts show on the dev-only proof page: `ui-proof.html`, with `src/ui-proof/` behind it, served by the dev server at `/ui-proof.html`. `HUM_UI_PROOF=1 pnpm --filter @hum/web build` adds it to a build. A plain build ships `index.html` alone.
 
 ## Data safety and security
 

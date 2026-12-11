@@ -22,6 +22,9 @@ const BASELINE = path.join(ROOT, "scripts/i18n-text-baseline.json");
 
 // Where people's words come from, and the translator each one imports.
 export const SURFACES = [
+  // The copied parts and their proof page keep their own catalog (#881).
+  { dir: "apps/web/src/ui", surface: "web-ui" },
+  { dir: "apps/web/src/ui-proof", surface: "web-ui" },
   { dir: "apps/web/src", surface: "web" },
   { dir: "apps/mobile/src", surface: "mobile" },
   { dir: "apps/server/src", surface: "server" },
@@ -594,7 +597,9 @@ export function sourceFiles() {
         files.push(rel);
     }
   };
-  for (const { dir } of SURFACES) walk(dir);
+  // A surface inside another (apps/web/src/ui in apps/web/src) is walked once.
+  for (const { dir } of SURFACES)
+    if (!SURFACES.some((s) => dir.startsWith(`${s.dir}/`))) walk(dir);
   return files.sort();
 }
 

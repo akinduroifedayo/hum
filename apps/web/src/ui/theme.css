@@ -1,0 +1,411 @@
+/*
+ * Theme map for the copied BoardUI parts (#881; DESIGN.md › Component sources:
+ * BoardUI and React Aria (web)). Tailwind without its reset: only its theme
+ * and utilities, utilities scanned from this folder alone. Every name below
+ * points at a Hum token, so light and dark keep switching in
+ * @hum/tokens/tokens.css; the stock palette, radii, shadows, type, curves and
+ * animations are cleared so a stock class generates nothing.
+ *
+ * `inline reference`: utilities print the Hum token itself, and no theme
+ * variable is written to :root, so a name shared with a Hum token
+ * (`--radius-md`, `--shadow-float`, `--font-sans`) never refers to itself.
+ */
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities) source(none);
+@source "./";
+
+@theme inline reference {
+  --color-*: initial;
+  --radius-*: initial;
+  --shadow-*: initial;
+  --inset-shadow-*: initial;
+  --drop-shadow-*: initial;
+  --text-shadow-*: initial;
+  --blur-*: initial;
+  --font-*: initial;
+  --text-*: initial;
+  --ease-*: initial;
+  --animate-*: initial;
+  --perspective-*: initial;
+
+  /* Steps of Hum's 4px unit: p-3 is 12px. */
+  --spacing: var(--space-unit);
+
+  --color-transparent: transparent;
+  --color-current: currentColor;
+
+  /* Surfaces */
+  --color-ground: var(--bg-ground);
+  --color-sheet: var(--bg-sheet);
+  --color-elevated: var(--bg-elevated);
+  --color-tray: var(--bg-tray);
+  --color-dock: var(--bg-dock);
+  --color-skeleton: var(--bg-skeleton);
+  --color-inverse: var(--bg-inverse);
+  --color-scrim: var(--scrim);
+  --color-hairline: var(--border-hairline);
+  --color-strong: var(--border-strong);
+  --color-control: var(--border-control);
+  --color-focus-ring: var(--focus-ring);
+  --color-focus-ring-gap: var(--focus-ring-gap);
+  --color-btn-primary: var(--btn-primary-bg);
+  --color-btn-primary-fg: var(--btn-primary-fg);
+  --color-on-fill: var(--text-on-fill);
+  --color-raised: var(--ui-raised);
+
+  /* Signals (status tones) */
+  --color-signal-clear: var(--signal-clear);
+  --color-signal-clear-bg: var(--signal-clear-bg);
+  --color-signal-clear-text: var(--signal-clear-text);
+  --color-signal-amber: var(--signal-amber);
+  --color-signal-amber-bg: var(--signal-amber-bg);
+  --color-signal-amber-text: var(--signal-amber-text);
+  --color-signal-redline: var(--signal-redline);
+  --color-signal-redline-bg: var(--signal-redline-bg);
+  --color-signal-redline-text: var(--signal-redline-text);
+  --color-signal-focus: var(--signal-focus);
+  --color-signal-focus-bg: var(--signal-focus-bg);
+
+  /* BoardUI's names, on Hum tokens. Selected and on states are Ink
+     (`--text-primary`), not a blue accent (DESIGN.md theme map). */
+  --color-text-primary: var(--text-primary);
+  --color-text-secondary: var(--text-secondary);
+  --color-text-tertiary: var(--text-muted);
+  --color-text-disabled: var(--text-muted);
+  --color-text-placeholder: var(--text-muted);
+  --color-text-error-primary: var(--signal-redline);
+  --color-text-white: var(--text-on-fill);
+  --color-foreground-icon-primary: var(--text-primary);
+  --color-foreground-icon-secondary: var(--text-secondary);
+  --color-foreground-icon-tertiary: var(--text-muted);
+  --color-foreground-icon-error: var(--signal-redline);
+  --color-background-full: var(--bg-sheet);
+  --color-background-primary-default: var(--bg-sheet);
+  --color-background-primary-hover: var(--border-hairline);
+  --color-background-primary-active: var(--border-strong);
+  --color-background-secondary-default: var(--bg-elevated);
+  --color-background-tertiary-default: var(--bg-tray);
+  --color-background-tertiary-error: var(--signal-redline-bg);
+  --color-input-disabled-background: var(--bg-elevated);
+  --color-button-ghost-hover: var(--border-hairline);
+  --color-button-ghost-active: var(--border-strong);
+  --color-dropdown-item-hover-background: var(--nav-hover-bg);
+  --color-badge-neutral-background: var(--bg-tray);
+  --color-segmented-control-background: var(--bg-tray);
+  --color-segmented-control-selected-background: var(--ui-raised);
+  --color-control-indicator-background: var(--text-primary);
+  --color-border-button-default: var(--border-strong);
+  --color-border-button-hover: var(--text-secondary);
+  --color-border-checkbox-default: var(--border-control);
+  --color-border-checkbox-hover: var(--text-secondary);
+  --color-border-input: var(--border-control);
+  --color-border-error-default: var(--signal-redline);
+  --color-separator-border: var(--border-hairline);
+  --color-border-focus-ring: var(--focus-ring);
+
+  /* Shapes (DESIGN.md › Shapes); no radius Shapes does not name. */
+  --radius-xs: var(--radius-xs);
+  --radius-tag: var(--radius-tag);
+  --radius-sm: var(--radius-sm);
+  --radius-status: var(--radius-status);
+  --radius-md: var(--radius-md);
+  --radius-lg: var(--radius-lg);
+  --radius-action: var(--radius-action);
+  --radius-sheet: var(--radius-sheet);
+  --radius-full: var(--radius-pill);
+
+  /* Elevation & Depth: BoardUI's drop shadows become Hum's three. */
+  --shadow-sheet: var(--shadow-sheet);
+  --shadow-float: var(--shadow-float);
+  --shadow-modal: var(--shadow-modal);
+
+  /* Type: Geist body, Barlow titles, mono for IDs and times. */
+  --font-sans: var(--font-sans);
+  --font-display: var(--font-display);
+  --font-mono: var(--font-mono);
+  --text-body: var(--type-body-size);
+  --text-body--line-height: var(--type-body-line-height);
+  --text-body--font-weight: var(--type-body-weight);
+  --text-row-title: var(--type-row-title-size);
+  --text-row-title--line-height: var(--type-row-title-line-height);
+  --text-row-title--font-weight: var(--type-row-title-weight);
+  --text-title-section: var(--type-title-section-size);
+  --text-title-section--line-height: var(--type-title-section-line-height);
+  --text-title-section--letter-spacing: var(--type-title-section-tracking);
+  --text-title-section--font-weight: var(--type-title-section-weight);
+  --text-meta: var(--type-meta-size);
+  --text-meta--line-height: var(--type-meta-line-height);
+  --text-meta--letter-spacing: var(--type-meta-tracking);
+  --text-meta--font-weight: var(--type-meta-weight);
+  --text-pill: var(--type-pill-size);
+  --text-pill--line-height: var(--type-pill-line-height);
+  --text-pill--font-weight: var(--type-pill-weight);
+  --text-help: var(--helper-size);
+  --text-help--line-height: 17px;
+
+  /* Settle curves; no ease-in (DESIGN.md › Motion). */
+  --ease-out: var(--ease-out);
+  --ease-in-out: var(--ease-in-out);
+  --ease-drawer: var(--ease-drawer);
+
+  --animate-spin: ui-spin 700ms linear infinite;
+  @keyframes ui-spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+}
+
+/* The raised fill a thumb or secondary button sits on: the sheet in light,
+   the elevated fill in dark, where the sheet colour would hide it
+   (DESIGN.md › Inputs & Segmented Controls). */
+:root {
+  --ui-raised: var(--bg-sheet);
+}
+[data-theme="dark"] {
+  --ui-raised: var(--bg-elevated);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --ui-raised: var(--bg-elevated);
+  }
+}
+
+/* React Aria's state attributes, plus `data-force` so the proof page can hold
+   a part in one state for a still capture. */
+@custom-variant ui-hover (&:is([data-hovered], [data-force~="hover"] *));
+@custom-variant ui-press (&:is([data-pressed], [data-force~="pressed"] *));
+@custom-variant ui-focus (&:is([data-focus-visible], [data-force~="focus"] *));
+@custom-variant ui-reduce {
+  @media (prefers-reduced-motion: reduce) {
+    @slot;
+  }
+  &:where([data-motion="reduce"] *) {
+    @slot;
+  }
+}
+
+/* Hum's focus ring: 2px ring, 2px gap (DESIGN.md › Hum accents). */
+@utility ui-focus-ring {
+  outline: var(--focus-width) solid var(--focus-ring);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--focus-ring-gap);
+}
+/* The same ring drawn inside the edge, for menu rows (#870). */
+@utility ui-focus-ring-inset {
+  outline: var(--focus-width) solid var(--focus-ring);
+  outline-offset: calc(-1 * var(--focus-width));
+}
+
+/* BoardUI's three button utilities in Hum's terms. Press: scale(0.97) on
+   --duration-press on pointer-down, nothing from the keyboard; the token is 1
+   under reduced motion. Fills are flat: one Marigold, no gradient. */
+@utility bg-button-primary {
+  background-color: var(--btn-primary-bg);
+  color: var(--btn-primary-fg);
+  &:is([data-hovered], [data-force~="hover"] *) {
+    box-shadow: inset 0 0 0 999px var(--btn-primary-hover-overlay);
+  }
+}
+@utility bg-button-danger {
+  background-color: var(--hum-redline-fill);
+  color: var(--hum-white);
+  &:is([data-hovered], [data-force~="hover"] *) {
+    background-color: var(--hum-redline-fill-hover);
+  }
+  &:is(:active, [data-pressed], [data-force~="pressed"] *) {
+    background-color: var(--hum-redline-text);
+  }
+}
+@utility button-press-motion {
+  transform: scale(1);
+  transition: transform var(--duration-press) var(--ease-out);
+  &:is(:active, [data-pressed], [data-force~="pressed"] *):not(
+      :disabled,
+      [aria-disabled="true"],
+      [data-pending]
+    ) {
+    transform: scale(var(--press-scale));
+  }
+}
+
+/* Disabled: Hum's one disabled look, faded, no pointer (DESIGN.md › Buttons). */
+@utility ui-disabled {
+  &:is([data-disabled], :disabled, [aria-disabled="true"]):not([data-pending]) {
+    opacity: var(--opacity-disabled);
+    cursor: not-allowed;
+  }
+}
+
+/*
+ * Settle motion (DESIGN.md › Component sources, Motion limits). Transform and
+ * opacity only, on React Aria's `data-entering` / `data-exiting`, as CSS
+ * transitions so an open reversed halfway turns around where it is. Under
+ * reduced motion tokens.css sets the durations to 0ms; these keep a plain
+ * opacity crossfade instead, 150ms (200ms for sheets), with no transform.
+ * `[data-motion="reduce"]` is the proof page's switch for the same thing.
+ */
+
+/* Menu, popover, tooltip, select and combobox lists: scale(0.95) + opacity
+   from the trigger, --duration-popover in, its exit token out. */
+@utility motion-pop {
+  transform-origin: var(--trigger-anchor-point, center top);
+  transition-property: transform, opacity;
+  transition-duration: var(--duration-popover);
+  transition-timing-function: var(--ease-out);
+  &:is([data-entering], [data-exiting]) {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+  &[data-exiting] {
+    transition-duration: var(--duration-popover-exit);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    &,
+    &[data-exiting] {
+      transition-property: opacity;
+      transition-duration: 150ms;
+    }
+    &:is([data-entering], [data-exiting]) {
+      transform: none;
+    }
+  }
+  &:where([data-motion="reduce"] *):is(*, [data-exiting]) {
+    transition-property: opacity;
+    transition-duration: 150ms;
+  }
+  &:where([data-motion="reduce"] *):is([data-entering], [data-exiting]) {
+    transform: none;
+  }
+}
+
+/* A dialog: scale(0.95) + opacity in place, no travel, --duration-morph. */
+@utility motion-morph {
+  transition-property: transform, opacity;
+  transition-duration: var(--duration-morph);
+  transition-timing-function: var(--ease-out);
+  &:is([data-entering], [data-exiting]) {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+  &[data-exiting] {
+    transition-duration: var(--duration-morph-exit);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    &,
+    &[data-exiting] {
+      transition-property: opacity;
+      transition-duration: 150ms;
+    }
+    &:is([data-entering], [data-exiting]) {
+      transform: none;
+    }
+  }
+  &:where([data-motion="reduce"] *):is(*, [data-exiting]) {
+    transition-property: opacity;
+    transition-duration: 150ms;
+  }
+  &:where([data-motion="reduce"] *):is([data-entering], [data-exiting]) {
+    transform: none;
+  }
+}
+
+/* A side sheet from the inline end (flipped in right-to-left), or a bottom
+   sheet with `motion-sheet-up`: the drawer tokens and curve. */
+@utility motion-sheet {
+  --ui-sheet-from: translateX(100%);
+  transition-property: transform, opacity;
+  transition-duration: var(--duration-drawer);
+  transition-timing-function: var(--ease-drawer);
+  &:where([dir="rtl"] *) {
+    --ui-sheet-from: translateX(-100%);
+  }
+  &:is([data-entering], [data-exiting]) {
+    transform: var(--ui-sheet-from);
+  }
+  &[data-exiting] {
+    transition-duration: var(--duration-drawer-exit);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    &,
+    &[data-exiting] {
+      transition-property: opacity;
+      transition-duration: 200ms;
+    }
+    &:is([data-entering], [data-exiting]) {
+      opacity: 0;
+      transform: none;
+    }
+  }
+  &:where([data-motion="reduce"] *):is(*, [data-exiting]) {
+    transition-property: opacity;
+    transition-duration: 200ms;
+  }
+  &:where([data-motion="reduce"] *):is([data-entering], [data-exiting]) {
+    opacity: 0;
+    transform: none;
+  }
+}
+@utility motion-sheet-up {
+  --ui-sheet-from: translateY(100%);
+  &:where([dir="rtl"] *) {
+    --ui-sheet-from: translateY(100%);
+  }
+}
+
+/* The scrim behind a dialog or sheet: opacity only, on the fade token,
+   which reduced motion keeps. */
+@utility motion-scrim {
+  transition-property: opacity;
+  transition-duration: var(--duration-fade);
+  transition-timing-function: var(--ease-out);
+  &:is([data-entering], [data-exiting]) {
+    opacity: 0;
+  }
+}
+
+/* A toast: up 8px + opacity on --duration-morph, --ease-out, no bounce
+   (Hum's shell toast rises 8px today). */
+@utility motion-toast {
+  transition-property: transform, opacity;
+  transition-duration: var(--duration-morph);
+  transition-timing-function: var(--ease-out);
+  &:is([data-entering], [data-exiting]) {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  &[data-exiting] {
+    transition-duration: var(--duration-morph-exit);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    &,
+    &[data-exiting] {
+      transition-property: opacity;
+      transition-duration: 150ms;
+    }
+    &:is([data-entering], [data-exiting]) {
+      transform: none;
+    }
+  }
+  &:where([data-motion="reduce"] *):is(*, [data-exiting]) {
+    transition-property: opacity;
+    transition-duration: 150ms;
+  }
+  &:where([data-motion="reduce"] *):is([data-entering], [data-exiting]) {
+    transform: none;
+  }
+}
+
+/* A tab or segment thumb sliding to its new place: --duration-morph,
+   --ease-in-out, transform only (`translate` is the transform React Aria's
+   SelectionIndicator and Tailwind's translate-* set). Reduced motion moves
+   it at once. */
+@utility motion-thumb {
+  transition-property: transform, translate;
+  transition-duration: var(--duration-morph);
+  transition-timing-function: var(--ease-in-out);
+  &:where([data-motion="reduce"] *) {
+    transition-duration: 0ms;
+  }
+}
