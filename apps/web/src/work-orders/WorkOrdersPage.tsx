@@ -105,6 +105,7 @@ import {
   EmptyView,
   LoadFailed,
   OfflineNote,
+  QuietLine,
   TryAgain,
 } from "../shell/States.tsx";
 import type { ToastAction } from "../shell/Toast.tsx";
@@ -955,7 +956,6 @@ export function WorkOrdersPage({
       <>
         <WorkOrderList
           boardSwitch={boardSwitch(null)}
-          siteName={site.name}
           timeZone={site.time_zone}
           list={list}
           rows={listed.rows}
@@ -1773,7 +1773,6 @@ function ListSentAt({ at }: { at: string }) {
 
 function WorkOrderList({
   boardSwitch,
-  siteName,
   timeZone,
   list,
   rows,
@@ -1797,7 +1796,6 @@ function WorkOrderList({
   onNew,
   onRetry,
 }: {
-  siteName: string;
   timeZone: string;
   list: ReturnType<typeof useWorkOrders>["list"];
   rows: readonly WorkOrder[];
@@ -1831,7 +1829,7 @@ function WorkOrderList({
   const filtered = searched || chosen.length > 0;
   const empty =
     rows.length === 0
-      ? workOrdersEmptyOf({ query, chosen, view: shown, mayCreate })
+      ? workOrdersEmptyOf({ query, chosen, view: shown })
       : null;
   const clear = () => {
     onQuery("");
@@ -1921,49 +1919,31 @@ function WorkOrderList({
             <span key={i} className="hum-skeleton" />
           ))}
         </div>
+      ) : empty?.kind === "allDone" ? (
+        <QuietLine text={words.emptyOpenTitle} />
+      ) : empty?.kind === "closed" ? (
+        <EmptyView
+          className="wo-empty"
+          art={{ icon: "check-circle" }}
+          title={words.emptyClosedTitle}
+          body={words.emptyClosedBody}
+        />
       ) : empty ? (
         <EmptyView
           className="wo-empty"
-          art={empty.kind === "view" ? { icon: "check-circle" } : undefined}
           title={
-            searched
+            empty.kind === "search"
               ? words.noMatches(query.trim())
-              : empty.kind === "filtered"
-                ? words.noFilterMatches
-                : shown === "open"
-                  ? words.emptyOpenTitle
-                  : words.emptyClosedTitle
-          }
-          body={
-            empty.kind !== "view"
-              ? undefined
-              : shown === "open"
-                ? words.emptyOpenBody(siteName)
-                : words.emptyClosedBody
+              : words.noFilterMatches
           }
           actions={
-            <>
-              {empty.kind === "view" ? null : (
-                <button
-                  type="button"
-                  className="hum-btn hum-btn--secondary"
-                  onClick={clear}
-                >
-                  {words[empty.reset]}
-                </button>
-              )}
-              {empty.kind !== "search" && empty.create ? (
-                <button
-                  type="button"
-                  className="hum-btn hum-btn--secondary"
-                  disabled={!online}
-                  onClick={onNew}
-                >
-                  <Icon id="plus" size={14} />
-                  {words.newWorkOrder}
-                </button>
-              ) : null}
-            </>
+            <button
+              type="button"
+              className="hum-btn hum-btn--secondary"
+              onClick={clear}
+            >
+              {words[empty.reset]}
+            </button>
           }
         />
       ) : (

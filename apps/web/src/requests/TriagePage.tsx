@@ -40,6 +40,7 @@ import {
   EmptyView,
   LoadFailed,
   LongWaitLoader,
+  QuietLine,
   TryAgain,
 } from "../shell/States.tsx";
 import { useLoadingPhase } from "../shell/useLoadingPhase.ts";
@@ -649,20 +650,7 @@ export function TriagePage({
               onDecide={(d) => void send(d)}
             />
           ) : first || nothingLoaded ? null : (
-            <EmptyView
-              art={{ icon: "check-circle", tone: "clear" }}
-              title={words.emptyTitle}
-              body={words.emptyBody}
-              detail={
-                <p className="wo-mono">
-                  {words.decidedLine(
-                    queue.decidedToday.approved,
-                    queue.decidedToday.merged,
-                    queue.decidedToday.rejected,
-                  )}
-                </p>
-              }
-            />
+            <QuietLine text={words.emptyTitle} />
           )}
           {compact ? rail : null}
         </div>

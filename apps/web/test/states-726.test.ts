@@ -86,15 +86,14 @@ describe("Error: every listed site shows its load error through LoadFailed (#726
     assert.match(page, /<SkeletonLines\b/);
   });
 
-  it("Triage: the error only when nothing loaded, the shared Try again on a refresh, the check tile empty", () => {
+  it("Triage: the error only when nothing loaded, the shared Try again on a refresh, the quiet line empty", () => {
     const page = read("requests/TriagePage.tsx");
     assert.match(page, /title=\{words\.loadFailedTitle\}/);
     assert.match(page, /<TryAgain onClick=\{reload\} \/>/);
     assert.doesNotMatch(page, /words\.tryAgain/);
-    assert.match(
-      page,
-      /<EmptyView\s+art=\{\{ icon: "check-circle", tone: "clear" \}\}/,
-    );
+    // All done (#822): the title alone, no tile, body or counts line.
+    assert.match(page, /<QuietLine text=\{words\.emptyTitle\} \/>/);
+    assert.doesNotMatch(page, /<EmptyView|words\.decidedLine/);
     assert.doesNotMatch(page, /<div className="wo-empty">/);
   });
 
@@ -130,14 +129,12 @@ describe("Error: every listed site shows its load error through LoadFailed (#726
     assert.doesNotMatch(thread, /audit-link|loadErrorTitle/);
   });
 
-  it("Flags: LoadFailed and the whole-view empty", () => {
+  it("Flags: LoadFailed, and all done is the quiet line with Show handled as a plain row (#822)", () => {
     const page = read("flags/FlagsUI.tsx");
     assert.match(page, /offline=\{!site\.online\}/);
-    assert.doesNotMatch(page, /loc-failed|flg-empty-title/);
-    assert.match(
-      page,
-      /<EmptyView\s+art="plate"\s+title=\{words\.emptyTitle\}/,
-    );
+    assert.doesNotMatch(page, /loc-failed|flg-empty-title|<EmptyView/);
+    assert.match(page, /<QuietLine\s+text=\{words\.emptyTitle\}/);
+    assert.match(page, /<NextPlaceRow\s+label=\{words\.showHandled\}/);
   });
 
   it("Asset cost takes the connection from its caller (#727)", () => {

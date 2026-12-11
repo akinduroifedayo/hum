@@ -1174,66 +1174,32 @@ describe("assignment and scheduling (#157; WO rules 7 and 8, #144 Plan block)", 
 });
 
 describe("the work order list with no rows (#822)", () => {
-  it("a search alone is text only with Clear search and no create", () => {
+  it("a search alone is text only with Clear search", () => {
     assert.deepEqual(
-      workOrdersEmptyOf({
-        query: " pump ",
-        chosen: [],
-        view: "open",
-        mayCreate: true,
-      }),
+      workOrdersEmptyOf({ query: " pump ", chosen: [], view: "open" }),
       { kind: "search", reset: "clearSearch" },
     );
   });
 
-  it("filters lead with Clear filters, then create only in the open view for a creator", () => {
+  it("any priority chosen is filtered to nothing, reset by Clear filters", () => {
     assert.deepEqual(
-      workOrdersEmptyOf({
-        query: "pump",
-        chosen: [1],
-        view: "open",
-        mayCreate: true,
-      }),
-      { kind: "filtered", reset: "clearFilters", create: true },
+      workOrdersEmptyOf({ query: "pump", chosen: [1], view: "open" }),
+      { kind: "filtered", reset: "clearFilters" },
     );
     assert.deepEqual(
-      workOrdersEmptyOf({
-        query: "",
-        chosen: [2],
-        view: "closed",
-        mayCreate: true,
-      }),
-      { kind: "filtered", reset: "clearFilters", create: false },
-    );
-    assert.deepEqual(
-      workOrdersEmptyOf({
-        query: "",
-        chosen: [2],
-        view: "open",
-        mayCreate: false,
-      }),
-      { kind: "filtered", reset: "clearFilters", create: false },
+      workOrdersEmptyOf({ query: "", chosen: [2], view: "closed" }),
+      { kind: "filtered", reset: "clearFilters" },
     );
   });
 
-  it("with nothing filtered it is the whole view, offering create only where allowed", () => {
+  it("the open view with nothing filtered is all done; the closed view is first use", () => {
     assert.deepEqual(
-      workOrdersEmptyOf({
-        query: "  ",
-        chosen: [],
-        view: "open",
-        mayCreate: true,
-      }),
-      { kind: "view", view: "open", create: true },
+      workOrdersEmptyOf({ query: "  ", chosen: [], view: "open" }),
+      { kind: "allDone" },
     );
     assert.deepEqual(
-      workOrdersEmptyOf({
-        query: "",
-        chosen: [],
-        view: "closed",
-        mayCreate: true,
-      }),
-      { kind: "view", view: "closed", create: false },
+      workOrdersEmptyOf({ query: "", chosen: [], view: "closed" }),
+      { kind: "closed" },
     );
   });
 });

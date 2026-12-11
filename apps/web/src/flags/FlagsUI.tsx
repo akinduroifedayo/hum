@@ -62,7 +62,7 @@ import {
   readValueText,
 } from "../nameplate-model.ts";
 import { Icon } from "../shell/Icon.tsx";
-import { EmptyView, LoadFailed } from "../shell/States.tsx";
+import { LoadFailed, NextPlaceRow, QuietLine } from "../shell/States.tsx";
 import type { IconId } from "../shell-model.ts";
 import { statesCopy } from "../states-copy.ts";
 import type { Flags } from "./useFlags.ts";
@@ -339,21 +339,16 @@ export function FlagsSheet({
           />
         ) : "flat" in shown ? (
           shown.flat.length === 0 ? (
-            <EmptyView
-              art="plate"
-              title={words.emptyTitle}
-              body={words.emptyBody}
-              actions={
+            <QuietLine
+              text={words.emptyTitle}
+              next={
                 state.filter.status === "waiting" ? (
-                  <button
-                    type="button"
-                    className="hum-btn hum-btn--secondary"
-                    onClick={() =>
+                  <NextPlaceRow
+                    label={words.showHandled}
+                    onOpen={() =>
                       dispatch({ type: "filter", filter: { status: "all" } })
                     }
-                  >
-                    {words.showHandled}
-                  </button>
+                  />
                 ) : undefined
               }
             />

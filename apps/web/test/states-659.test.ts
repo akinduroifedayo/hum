@@ -186,10 +186,25 @@ describe("Empty (whole view) (#659)", () => {
     assert.match(read("shell/States.tsx"), /plateScenes\.emptyLight/);
   });
 
-  it("the Conflict Inbox empty is the emerald check tile, with no 0 chip", () => {
+  it("the Conflict Inbox empty is the flat quiet line, with no tile or 0 chip (#822)", () => {
     const inbox = read("conflicts/ConflictInboxPage.tsx");
-    assert.doesNotMatch(inbox, /inbox-zero/);
-    assert.match(inbox, /art=\{\{ icon: "check-circle", tone: "clear" \}\}/);
+    assert.doesNotMatch(inbox, /inbox-zero|<EmptyView/);
+    assert.match(inbox, /<QuietLine text=\{copy\.emptyTitle\} \/>/);
+    assert.match(inbox, /<QuietLine text=\{copy\.reviewEmptyTitle\} \/>/);
+  });
+
+  it("the quiet line is the green check and one line, with no card or button (#822)", () => {
+    const states = read("shell/States.tsx");
+    const quiet = states.slice(
+      states.indexOf("export function QuietLine"),
+      states.indexOf("export function NextPlaceRow"),
+    );
+    assert.match(quiet, /<Icon id="check-circle"/);
+    assert.doesNotMatch(quiet, /hum-btn|state-tile|state-plate/);
+    assert.match(
+      read("states.css"),
+      /\.state-quiet-line \.shell-icon \{[^}]*color: var\(--signal-clear-text\)/,
+    );
   });
 
   it("a work order search with no match is text only, with Clear search as the secondary (#822)", () => {
@@ -203,9 +218,20 @@ describe("Empty (whole view) (#659)", () => {
     );
     const list = page.slice(page.indexOf(") : empty ? ("));
     assert.match(
-      list.slice(0, 300),
-      /<EmptyView[\s\S]*art=\{empty\.kind === "view" \? \{ icon: "check-circle" \} : undefined\}/,
+      list.slice(0, 120),
+      /<EmptyView\s+className="wo-empty"\s+title=/,
     );
+    assert.match(list.slice(0, 600), /\{words\[empty\.reset\]\}/);
+    assert.doesNotMatch(list.slice(0, 600), /art=|onNew/);
+  });
+
+  it("the open list with nothing filtered is the quiet line; the header keeps New work order (#822)", () => {
+    const page = read("work-orders/WorkOrdersPage.tsx");
+    assert.match(
+      page,
+      /empty\?\.kind === "allDone" \? \(\s*<QuietLine text=\{words\.emptyOpenTitle\} \/>/,
+    );
+    assert.doesNotMatch(page, /words\.emptyOpenBody/);
   });
 });
 

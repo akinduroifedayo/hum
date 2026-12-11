@@ -83,32 +83,29 @@ export function noReadOf(
 }
 
 /**
- * The work order list with no rows (DESIGN.md Empty, Loading, Error and
- * Offline; #822). A search alone is text only with its reset. Filters lead
- * with their reset, then `+ New work order` where the person may create in
- * the open view. With nothing filtered it is the whole-view empty.
+ * The work order list with no rows (DESIGN.md Quiet and empty states, #822).
+ * A search or filter that matches nothing is text only with its reset. The
+ * open view with nothing filtered is all done, the flat quiet line; the
+ * closed view with nothing in it is the first-use empty.
  */
 export type WorkOrdersEmpty =
   | { kind: "search"; reset: "clearSearch" }
-  | { kind: "filtered"; reset: "clearFilters"; create: boolean }
-  | { kind: "view"; view: WorkOrderView; create: boolean };
+  | { kind: "filtered"; reset: "clearFilters" }
+  | { kind: "allDone" }
+  | { kind: "closed" };
 
 export function workOrdersEmptyOf({
   query,
   chosen,
   view,
-  mayCreate,
 }: {
   query: string;
   chosen: readonly Priority[];
   view: WorkOrderView;
-  mayCreate: boolean;
 }): WorkOrdersEmpty {
-  const create = mayCreate && view === "open";
-  if (chosen.length > 0)
-    return { kind: "filtered", reset: "clearFilters", create };
+  if (chosen.length > 0) return { kind: "filtered", reset: "clearFilters" };
   if (query.trim() !== "") return { kind: "search", reset: "clearSearch" };
-  return { kind: "view", view, create };
+  return view === "open" ? { kind: "allDone" } : { kind: "closed" };
 }
 
 /** A view's rows by search and the chosen priorities (none chosen shows every priority). */
