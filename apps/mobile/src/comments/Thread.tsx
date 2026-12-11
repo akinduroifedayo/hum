@@ -1,5 +1,6 @@
 import { t } from "@hum/i18n/mobile";
 import {
+  type CommentMention,
   type CommentRecordRef,
   type CommentRow,
   type CommentTarget,
@@ -27,18 +28,22 @@ import {
 } from "@hum/session";
 import type { DeviceStore, MediaItem } from "@hum/sync/device";
 import { nativeTextStyle, radius, spacing } from "@hum/tokens";
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
 import {
   Alert,
   Image,
   KeyboardAvoidingView,
-  Modal,
-  ScrollView,
   StyleSheet,
   TextInput,
   View,
 } from "react-native";
 import { TextButton } from "../auth/ui";
+import {
+  DetentSheet,
+  type DetentSheetHandle,
+  SheetScrollView,
+} from "../shell/DetentSheet";
+import { sheetDrafts } from "../shell/detent-sheet.ts";
 import { Icon } from "../shell/icons";
 import { HumText, Press, useShell } from "../shell/ui";
 import { PhotoCamera } from "../work-orders/Attachments";
@@ -574,6 +579,12 @@ export function PhoneCommentComposer({
   );
 }
 
+/** What was typed into a comment that closed unsent, by record and comment (#824 G1). */
+const commentDrafts = sheetDrafts<{
+  body: string;
+  mentions: CommentMention[];
+}>();
+
 function ComposerSheet({
   thread,
   active,
@@ -587,8 +598,12 @@ function ComposerSheet({
 }) {
   const { colors, platform } = useShell();
   const edit = active.comment;
-  const [body, setBody] = useState(edit?.body ?? "");
-  const [mentions, setMentions] = useState(edit?.mentions ?? []);
+  const draftKey = `${thread.ref.table} ${thread.ref.id} ${edit?.id ?? "new"}`;
+  const [kept] = useState(() => commentDrafts.get(draftKey));
+  const [body, setBody] = useState(kept?.body ?? edit?.body ?? "");
+  const [mentions, setMentions] = useState(
+    kept?.mentions ?? edit?.mentions ?? [],
+  );
   const [caret, setCaret] = useState(body.length);
   const [message, setMessage] = useState(false);
   const [camera, setCamera] = useState(false);
@@ -615,6 +630,19 @@ function ComposerSheet({
     to_requester: message,
   };
   const valid = !commentProblem("comment", fields);
+  // #824 G1: Cancel and Back let the sheet leave; what was typed is kept.
+  const sheet = useRef<DetentSheetHandle>(null);
+  const leave = () => sheet.current?.dismiss();
+  const keepDraft = () => {
+    if (!saved && body !== (edit?.body ?? ""))
+      commentDrafts.keep(draftKey, { body, mentions });
+    else commentDrafts.drop(draftKey);
+    close();
+  };
+  const sent = () => {
+    commentDrafts.drop(draftKey);
+    close();
+  };
   const send = async () => {
     if ((!valid && !saved) || busy) return;
     setBusy(true);
@@ -628,7 +656,7 @@ function ComposerSheet({
           mentions: fields.mentions,
         });
         thread.write();
-        close();
+        sent();
         return;
       }
       const id =
@@ -644,21 +672,16 @@ function ComposerSheet({
           return;
         }
       }
-      close();
+      sent();
     } catch {
       setProblem(t("mobile.comments.writeFailed"));
     } finally {
       setBusy(false);
     }
   };
+  // #824 G1: half and full detents; Back is Android's predictive back.
   return (
-    <Modal
-      visible
-      transparent={platform === "android"}
-      presentationStyle={platform === "ios" ? "formSheet" : "overFullScreen"}
-      onRequestClose={close}
-      animationType="slide"
-    >
+    <DetentSheet ref={sheet} background={colors.surface} onClose={keepDraft}>
       {camera ? (
         <PhotoCamera
           onClose={() => setCamera(false)}
@@ -672,12 +695,12 @@ function ComposerSheet({
           behavior={platform === "ios" ? "padding" : undefined}
           style={styles.modal}
         >
-          <ScrollView
+          <SheetScrollView
             keyboardShouldPersistTaps="handled"
             style={{ backgroundColor: colors.surface }}
             contentContainerStyle={styles.sheet}
           >
-            <TextButton label={t("mobile.comments.cancel")} onPress={close} />
+            <TextButton label={t("mobile.comments.cancel")} onPress={leave} />
             {thread.mayMessage && !edit && !saved ? (
               <View style={styles.photos}>
                 <TextButton
@@ -805,10 +828,10 @@ function ComposerSheet({
                 />
               ) : null}
             </View>
-          </ScrollView>
+          </SheetScrollView>
         </KeyboardAvoidingView>
       )}
-    </Modal>
+    </DetentSheet>
   );
 }
 

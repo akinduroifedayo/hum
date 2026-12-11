@@ -2290,6 +2290,8 @@ export const mobile = {
     other: "More, Inbox, {count} need review",
   },
   "mobile.shell.copy.moreBadge.unread": "More, Inbox, {count} new",
+  "mobile.shell.copy.detentSheet.showAll": "Show all fields",
+  "mobile.shell.copy.detentSheet.showFewer": "Show fewer fields",
   "mobile.shell.copy.addSheet.title": "Add",
   "mobile.shell.copy.addSheet.workOrder": "Work order",
   "mobile.shell.copy.addSheet.request": "Request",
