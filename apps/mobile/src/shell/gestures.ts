@@ -1,0 +1,44 @@
+import { motion } from "@hum/tokens";
+
+// The phone's four approved gestures (#824, DESIGN.md › Phone gestures): what
+// they share. A function a gesture calls on the UI thread starts with the
+// "worklet" directive; it is plain code anywhere else.
+
+/** Taps are ignored this long after a state change (G3, A1). */
+export const TAP_GUARD_MS = motion.tempo.slow;
+
+/** Whether a tap at `now` counts, `changedAt` being the last state change. */
+export function tapsAllowed(now: number, changedAt: number | null): boolean {
+  "worklet";
+  return changedAt === null || now - changedAt >= TAP_GUARD_MS;
+}
+
+/**
+ * How a released drag lands. Reduce Motion keeps the drag 1:1 but swaps
+ * every spring for a fade between the same two states: `150ms`, `200ms` for
+ * sheets (*Reduced Motion & Transparency*).
+ */
+export type Landing =
+  | {
+      kind: "spring";
+      duration: number;
+      dampingRatio: number;
+      overshootClamping: true;
+    }
+  | { kind: "fade"; duration: number };
+
+export function landingOf(
+  spring: "sheet" | "snapBack",
+  reduceMotion: boolean,
+): Landing {
+  "worklet";
+  if (reduceMotion)
+    return {
+      kind: "fade",
+      duration:
+        spring === "sheet" ? motion.reducedFadeDuration : motion.tempo.label,
+    };
+  const { duration, dampingRatio } = motion.springs[spring];
+  // No bounce on either: a sheet never overshoots, the thumb never passes 0.
+  return { kind: "spring", duration, dampingRatio, overshootClamping: true };
+}

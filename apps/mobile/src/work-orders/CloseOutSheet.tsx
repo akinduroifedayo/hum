@@ -512,6 +512,12 @@ export function CloseOutSheet({
                   voiceBusy.current ||
                   (lists === "loading" && view.state.draftPending === false)
                 }
+                missing={
+                  noChecklist ||
+                  checklistUnknown ||
+                  requiredSteps > 0 ||
+                  local.length > 0
+                }
                 onComplete={attempt}
                 onButton={button}
               />

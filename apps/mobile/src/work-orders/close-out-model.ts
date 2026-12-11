@@ -584,10 +584,70 @@ export function slideProgressOf(
   trackWidth: number,
   size: { thumbWidth: number; inset: number },
 ): number {
+  "worklet";
   const travel = trackWidth - size.thumbWidth - 2 * size.inset;
   if (travel <= 0) return 0;
   return Math.max(0, Math.min(1, dx / travel));
 }
 
 /** Released past 82% completes; anything less springs back. */
-export const slideCompletes = (progress: number) => progress >= SLIDE_THRESHOLD;
+export const slideCompletes = (progress: number) => {
+  "worklet";
+  return progress >= SLIDE_THRESHOLD;
+};
+
+/**
+ * The slide's state (#824 G3). Busy (the app is saving) ignores drags as
+ * shipped. Locked, with the thumb at `45%`, while a required field or step
+ * is missing or the keyboard is up; `Complete with a button` still says
+ * what's missing.
+ */
+export type SlideState = "busy" | "locked" | "ready";
+
+export function slideStateOf({
+  busy,
+  missing,
+  keyboardUp,
+}: {
+  busy: boolean;
+  missing: boolean;
+  keyboardUp: boolean;
+}): SlideState {
+  return busy ? "busy" : missing || keyboardUp ? "locked" : "ready";
+}
+
+/**
+ * Whether a touch at `touchX` (from the track's left edge) is on the thumb,
+ * which sits `thumbX` along its travel.
+ */
+export function slideOnThumb(
+  touchX: number,
+  thumbX: number,
+  size: { thumbWidth: number; inset: number },
+): boolean {
+  "worklet";
+  const left = size.inset + thumbX;
+  return touchX >= left && touchX <= left + size.thumbWidth;
+}
+
+/**
+ * What a released drag does. The drag starts on the thumb (#824, a change
+ * from #145's track-wide drag), so a drag that began elsewhere on the track
+ * never commits, however far it went.
+ */
+export function slideReleaseOf({
+  onThumb,
+  dx,
+  trackWidth,
+  size,
+}: {
+  onThumb: boolean;
+  dx: number;
+  trackWidth: number;
+  size: { thumbWidth: number; inset: number };
+}): "commit" | "back" {
+  "worklet";
+  return onThumb && slideCompletes(slideProgressOf(dx, trackWidth, size))
+    ? "commit"
+    : "back";
+}

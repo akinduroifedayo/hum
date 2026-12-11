@@ -1,45 +1,69 @@
 import { spokenText } from "@hum/session";
-import { radius, spacing } from "@hum/tokens";
-import { NotificationFeedbackType, notificationAsync } from "expo-haptics";
-import { useRef, useState } from "react";
-import { Animated, Easing, PanResponder, StyleSheet, View } from "react-native";
+import { disabledOpacity, radius, spacing } from "@hum/tokens";
+import { ImpactFeedbackStyle, impactAsync } from "expo-haptics";
+import { useEffect, useState } from "react";
+import { Keyboard, StyleSheet, View } from "react-native";
+import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
+import Animated, {
+  useAnimatedStyle,
+  useSharedValue,
+  withSpring,
+  withTiming,
+} from "react-native-reanimated";
+import { scheduleOnRN } from "react-native-worklets";
+import { landingOf } from "../shell/gestures.ts";
 import { Icon } from "../shell/icons";
 import { largeTextScale } from "../shell/layout.ts";
 import { PinnedActionBar } from "../shell/pinned-bar";
 import { HumText, Press, useShell } from "../shell/ui";
+import { useTapGuard } from "../shell/use-tap-guard.ts";
 import {
-  slideCompletes,
+  type SlideState,
+  slideOnThumb,
   slideProgressOf,
+  slideReleaseOf,
   slideSizeOf,
+  slideStateOf,
 } from "./close-out-model.ts";
 import { closeOutCopy as words } from "./copy.ts";
-
-const SPRING_BACK_MS = 220;
 
 /**
  * The close-out sheet's pinned bar: slide to complete with `Complete with a
  * button` always under it (WCAG 2.5.7). `onComplete` answers whether it
- * completed; when it didn't, the thumb goes back.
+ * completed; when it didn't, the thumb goes back. `missing` locks the slide
+ * while a required field or step is missing; the button still runs and says
+ * what's missing.
  */
 export function CompleteBar({
   code,
   disabled,
+  missing,
   onComplete,
   onButton,
 }: {
   code: string;
   disabled: boolean;
+  missing: boolean;
   onComplete: () => boolean;
   onButton: () => void;
 }) {
   const { colors } = useShell();
+  const keyboardUp = useKeyboardUp();
+  const state = slideStateOf({ busy: disabled, missing, keyboardUp });
+  // #824 G3: taps are ignored for 500ms after the slide's state changes.
+  const guarded = useTapGuard(state);
   return (
     <PinnedActionBar style={styles.bar}>
-      <SlideTrack code={code} disabled={disabled} onComplete={onComplete} />
+      <SlideTrack
+        code={code}
+        state={state}
+        guarded={guarded}
+        onComplete={onComplete}
+      />
       <Press
         label={words.completeButton}
         hint={words.completeA11y(code)}
-        onPress={disabled ? undefined : onButton}
+        onPress={disabled || guarded ? undefined : onButton}
         state={{ disabled }}
         style={[styles.button, disabled && styles.disabled]}
       >
@@ -55,126 +79,167 @@ export function CompleteBar({
   );
 }
 
+function useKeyboardUp(): boolean {
+  const [up, setUp] = useState(() => Keyboard.isVisible());
+  useEffect(() => {
+    const shown = Keyboard.addListener("keyboardDidShow", () => setUp(true));
+    const hidden = Keyboard.addListener("keyboardDidHide", () => setUp(false));
+    return () => {
+      shown.remove();
+      hidden.remove();
+    };
+  }, []);
+  return up;
+}
+
+/**
+ * #824 G3 (DESIGN.md › Phone gestures): the drag starts on the thumb and
+ * moves only sideways, 1:1. Released past 82% it commits with one Medium
+ * haptic; shorter, it springs back over 300ms with no bounce. Under Reduce
+ * Motion the thumb still tracks 1:1 and both land with a 150ms fade.
+ */
 function SlideTrack({
   code,
-  disabled,
+  state,
+  guarded,
   onComplete,
 }: {
   code: string;
-  disabled: boolean;
+  state: SlideState;
+  guarded: boolean;
   onComplete: () => boolean;
 }) {
   const { colors, fontScale, reduceMotion } = useShell();
   const size = slideSizeOf(fontScale >= largeTextScale);
   const [width, setWidth] = useState(0);
-  const x = useRef(new Animated.Value(0)).current;
-  // The responder is made once; these keep what it reads current.
-  const live = useRef({ width, size, disabled, reduceMotion, onComplete });
-  live.current = { width, size, disabled, reduceMotion, onComplete };
-
-  const back = () => {
-    if (live.current.reduceMotion) x.setValue(0);
-    else
-      Animated.timing(x, {
-        toValue: 0,
-        duration: SPRING_BACK_MS,
-        easing: Easing.out(Easing.cubic),
-        useNativeDriver: true,
-      }).start();
-  };
-  const finish = () => {
-    if (live.current.onComplete())
-      void notificationAsync(NotificationFeedbackType.Success).catch(() => {});
-    else back();
-  };
   const travel = Math.max(0, width - size.thumbWidth - 2 * size.inset);
+  const ready = state === "ready" && !guarded;
+  const x = useSharedValue(0);
+  const shown = useSharedValue(1);
+  const start = useSharedValue(0);
+  const onThumb = useSharedValue(false);
 
-  const pan = useRef(
-    PanResponder.create({
-      onStartShouldSetPanResponder: () => !live.current.disabled,
-      onMoveShouldSetPanResponder: (_, g) =>
-        !live.current.disabled && Math.abs(g.dx) > Math.abs(g.dy),
-      onPanResponderTerminationRequest: () => false,
-      onPanResponderMove: (_, g) => {
-        const { width: w, size: s } = live.current;
-        x.setValue(
-          slideProgressOf(g.dx, w, s) * (w - s.thumbWidth - 2 * s.inset),
-        );
-      },
-      onPanResponderRelease: (_, g) => {
-        const { width: w, size: s } = live.current;
-        const progress = slideProgressOf(g.dx, w, s);
-        if (slideCompletes(progress)) {
-          x.setValue(w - s.thumbWidth - 2 * s.inset);
-          finish();
-        } else back();
-      },
-      onPanResponderTerminate: () => back(),
-    }),
-  ).current;
+  const land = (to: number) => {
+    "worklet";
+    const landing = landingOf("snapBack", reduceMotion);
+    if (landing.kind === "fade") {
+      x.set(to);
+      shown.set(0);
+      shown.set(withTiming(1, { duration: landing.duration }));
+    } else
+      x.set(
+        withSpring(to, {
+          duration: landing.duration,
+          dampingRatio: landing.dampingRatio,
+          overshootClamping: landing.overshootClamping,
+        }),
+      );
+  };
+  const commit = () => {
+    void impactAsync(ImpactFeedbackStyle.Medium).catch(() => {});
+    if (!onComplete()) land(0);
+  };
+
+  const pan = usePanGesture({
+    enabled: ready,
+    // Sideways only: a vertical drag fails it and the sheet scrolls.
+    activeOffsetX: [-spacing.sm, spacing.sm],
+    failOffsetY: [-spacing.sm, spacing.sm],
+    onBegin: (e) => {
+      start.set(x.get());
+      onThumb.set(slideOnThumb(e.x, x.get(), size));
+    },
+    onUpdate: (e) => {
+      if (!onThumb.get()) return;
+      x.set(
+        slideProgressOf(start.get() + e.translationX, width, size) * travel,
+      );
+    },
+    onDeactivate: (e) => {
+      if (!onThumb.get()) return;
+      onThumb.set(false);
+      const release = e.canceled
+        ? "back"
+        : slideReleaseOf({
+            onThumb: true,
+            dx: start.get() + e.translationX,
+            trackWidth: width,
+            size,
+          });
+      if (release === "commit") {
+        land(travel);
+        scheduleOnRN(commit);
+      } else land(0);
+    },
+  });
+  const thumb = useAnimatedStyle(() => ({
+    opacity: shown.get(),
+    transform: [{ translateX: x.get() }],
+  }));
 
   return (
-    <View
-      accessible
-      accessibilityRole="button"
-      accessibilityLabel={spokenText(words.completeA11y(code))}
-      accessibilityHint={words.slideHint}
-      accessibilityState={{ disabled }}
-      accessibilityActions={[{ name: "activate" }]}
-      onAccessibilityAction={(e) => {
-        if (e.nativeEvent.actionName === "activate" && !disabled) finish();
-      }}
-      onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
-      style={[
-        styles.track,
-        {
-          height: size.height,
-          backgroundColor: colors.surfaceElevated,
-          borderColor: colors.hairlineStrong,
-        },
-        disabled && styles.disabled,
-      ]}
-      {...pan.panHandlers}
-    >
+    <GestureDetector gesture={pan}>
       <View
-        style={[styles.label, { paddingLeft: size.thumbWidth + spacing.lg }]}
-        pointerEvents="none"
-      >
-        <HumText
-          type="body-large"
-          color={colors.textSecondary}
-          style={styles.strong}
-        >
-          {words.slide}
-        </HumText>
-      </View>
-      <Animated.View
-        pointerEvents="none"
+        accessible
+        accessibilityRole="button"
+        accessibilityLabel={spokenText(words.completeA11y(code))}
+        accessibilityHint={words.slideHint}
+        accessibilityState={{ disabled: state !== "ready" }}
+        accessibilityActions={[{ name: "activate" }]}
+        onAccessibilityAction={(e) => {
+          if (e.nativeEvent.actionName === "activate" && ready) commit();
+        }}
+        onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
         style={[
-          styles.thumb,
+          styles.track,
           {
-            top: size.inset - 1,
-            left: size.inset - 1,
-            width: size.thumbWidth,
-            height: size.thumbHeight,
-            backgroundColor: colors.ctaPrimaryBg,
-            transform: [
-              {
-                translateX: x.interpolate({
-                  inputRange: [0, Math.max(1, travel)],
-                  outputRange: [0, Math.max(1, travel)],
-                  extrapolate: "clamp",
-                }),
-              },
-            ],
+            minHeight: size.height,
+            backgroundColor: colors.surfaceElevated,
+            borderColor: colors.hairlineStrong,
           },
+          state === "busy" && styles.disabled,
         ]}
       >
-        <View style={styles.arrow}>
-          <Icon name="arrow-left" size={22} color={colors.ctaPrimaryFg} />
+        {/* In the flow, so at 200% text the label wraps and the track grows
+            rather than clipping it (#824 G3). */}
+        <View
+          style={[styles.label, { paddingLeft: size.thumbWidth + spacing.lg }]}
+          pointerEvents="none"
+        >
+          <HumText
+            type="body-large"
+            color={colors.textSecondary}
+            style={styles.strong}
+          >
+            {words.slide}
+          </HumText>
         </View>
-      </Animated.View>
-    </View>
+        <View
+          pointerEvents="none"
+          style={[
+            styles.lane,
+            { left: size.inset - 1 },
+            state === "locked" && { opacity: disabledOpacity },
+          ]}
+        >
+          <Animated.View
+            style={[
+              styles.thumb,
+              {
+                width: size.thumbWidth,
+                height: size.thumbHeight,
+                backgroundColor: colors.ctaPrimaryBg,
+              },
+              thumb,
+            ]}
+          >
+            <View style={styles.arrow}>
+              <Icon name="arrow-left" size={22} color={colors.ctaPrimaryFg} />
+            </View>
+          </Animated.View>
+        </View>
+      </View>
+    </GestureDetector>
   );
 }
 
@@ -187,13 +252,19 @@ const styles = StyleSheet.create({
     overflow: "hidden",
   },
   label: {
-    ...StyleSheet.absoluteFill,
     alignItems: "center",
     justifyContent: "center",
     paddingRight: spacing.lg,
+    paddingVertical: spacing.sm,
+  },
+  // The thumb stays centred as the track grows with its label.
+  lane: {
+    position: "absolute",
+    top: 0,
+    bottom: 0,
+    justifyContent: "center",
   },
   thumb: {
-    position: "absolute",
     borderRadius: radius.md,
     alignItems: "center",
     justifyContent: "center",
@@ -206,6 +277,6 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   underline: { textDecorationLine: "underline", fontWeight: "500" },
-  strong: { fontWeight: "600" },
+  strong: { fontWeight: "600", textAlign: "center" },
   disabled: { opacity: 0.4 },
 });
