@@ -530,6 +530,24 @@ describe("relay settings", () => {
         ),
       /HUM_RELAY_FCM_/,
     );
+    // #791: a rate that rounds to no refill would answer Retry-After: Infinity.
+    for (const rate of ["1e-320", "1e-300", "0.0001"])
+      assert.throws(
+        () =>
+          loadRelayConfig(
+            { ...base, HUM_RELAY_RATE_PER_MINUTE: rate },
+            readFile,
+          ),
+        /HUM_RELAY_RATE_PER_MINUTE must refill at least one request a day/,
+        rate,
+      );
+    assert.equal(
+      loadRelayConfig(
+        { ...base, HUM_RELAY_RATE_PER_MINUTE: String(1 / 1440) },
+        readFile,
+      ).rate.perMinute,
+      1 / 1440,
+    );
     assert.throws(
       () => loadRelayConfig({ ...base, HUM_RELAY_RATE_BURST: "0" }, readFile),
       /HUM_RELAY_RATE_BURST/,
