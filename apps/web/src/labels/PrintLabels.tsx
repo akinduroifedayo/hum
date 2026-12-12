@@ -12,6 +12,7 @@ import {
 } from "@hum/session";
 import { useId, useMemo, useReducer, useRef, useState } from "react";
 import { Checkbox } from "@/checkbox.tsx";
+import { Switch } from "@/switch.tsx";
 import type { LabelsApi } from "../labels-api.ts";
 import { labelsCopy as words } from "../labels-copy.ts";
 import {
@@ -84,29 +85,6 @@ function CopiesStepper({
         +
       </button>
     </fieldset>
-  );
-}
-
-function Switch({
-  label,
-  checked,
-  onChange,
-}: {
-  label: string;
-  checked: boolean;
-  onChange: (on: boolean) => void;
-}) {
-  return (
-    <label className="lst-switch">
-      <span>{label}</span>
-      <input
-        type="checkbox"
-        role="switch"
-        aria-checked={checked}
-        checked={checked}
-        onChange={(e) => onChange(e.target.checked)}
-      />
-    </label>
   );
 }
 
@@ -461,10 +439,13 @@ export function PrintLabels({
           />
         </div>
         <Switch
-          label={words.includeChildren}
-          checked={state.includeChildren}
+          className="lst-switch"
+          labelPlacement="start"
+          isSelected={state.includeChildren}
           onChange={(on) => dispatch({ type: "include_children", on })}
-        />
+        >
+          {words.includeChildren}
+        </Switch>
         {rows.length === 0 && state.query ? (
           <div className="lst-empty">
             <p>{words.noResults(state.query)}</p>
@@ -645,12 +626,15 @@ export function PrintLabels({
             </SegmentedControl>
             <p className="lst-muted">{words.stockNote(units)}</p>
             <Switch
-              label={words.cutGuides}
-              checked={state.options.cut_guides}
+              className="lst-switch"
+              labelPlacement="start"
+              isSelected={state.options.cut_guides}
               onChange={(on) =>
                 dispatch({ type: "options", options: { cut_guides: on } })
               }
-            />
+            >
+              {words.cutGuides}
+            </Switch>
           </div>
         ) : null}
         <div className="lst-group">

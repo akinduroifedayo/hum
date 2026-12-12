@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 
 // #881: every shipped tick box is the copied Checkbox part (P2, "Keep Hum's"),
 // so no screen draws a native checkbox of its own and no screen rule styles
-// one. Switches (role="switch") are another slice and stay native here.
+// one. Switches are the Switch part (test/radio-switch-881.test.ts).
 
 const src = fileURLToPath(new URL("../src", import.meta.url));
 
@@ -47,7 +47,7 @@ const MOVED = [
 ];
 
 describe("tick boxes are the copied Checkbox part (#881)", () => {
-  it("leaves no native tick box on a screen except a switch", () => {
+  it("leaves no native tick box on a screen", () => {
     const left: string[] = [];
     for (const { name, text } of files) {
       if (!name.endsWith(".tsx")) continue;
@@ -56,8 +56,7 @@ describe("tick boxes are the copied Checkbox part (#881)", () => {
         if (!/type="checkbox"/.test(line)) return;
         const near = lines.slice(Math.max(0, i - 4), i + 5).join("\n");
         // RolePicker's `type="checkbox"` is a prop, not a native input.
-        if (!/role="switch"|<RolePicker/.test(near))
-          left.push(`${name}:${i + 1}`);
+        if (!/<RolePicker/.test(near)) left.push(`${name}:${i + 1}`);
       });
     }
     assert.deepEqual(left, []);
@@ -70,15 +69,6 @@ describe("tick boxes are the copied Checkbox part (#881)", () => {
         /from "@\/checkbox\.tsx"/,
         `${name} uses the part`,
       );
-  });
-
-  it("keeps the switches native (another slice)", () => {
-    for (const name of [
-      "requests/RequestLinksPage.tsx",
-      "ai/AiSettingsPage.tsx",
-      "documents/DocumentDialog.tsx",
-    ])
-      assert.match(read(name), /role="switch"/, name);
   });
 
   it("gives the roles one CheckboxGroup that keeps its form name", () => {

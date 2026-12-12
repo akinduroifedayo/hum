@@ -16,6 +16,7 @@ import {
   useState,
 } from "react";
 import { Badge } from "@/badge.tsx";
+import { Switch } from "@/switch.tsx";
 import { Modal } from "../asset-types/TypeDialogs.tsx";
 import { Field } from "../auth/Field.tsx";
 import type { RequestLinksApi } from "../request-links-api.ts";
@@ -419,6 +420,7 @@ export function RequestLinksPage({
               >
                 <div className="ai-row ai-switch-row">
                   <label
+                    id={`${drawerId}-sign-in-label`}
                     className="ai-row-text"
                     htmlFor={`${drawerId}-sign-in`}
                   >
@@ -429,19 +431,13 @@ export function RequestLinksPage({
                   </label>
                   <div className="ai-lane">
                     {draft ? (
-                      <input
+                      <Switch
                         id={`${drawerId}-sign-in`}
-                        type="checkbox"
-                        role="switch"
-                        className="ai-switch"
-                        checked={draft.request_sign_in_required}
-                        aria-checked={draft.request_sign_in_required}
-                        disabled={saving}
-                        onChange={(event) =>
-                          setDraft({
-                            ...draft,
-                            request_sign_in_required: event.target.checked,
-                          })
+                        aria-labelledby={`${drawerId}-sign-in-label`}
+                        isSelected={draft.request_sign_in_required}
+                        isDisabled={saving}
+                        onChange={(on) =>
+                          setDraft({ ...draft, request_sign_in_required: on })
                         }
                       />
                     ) : (

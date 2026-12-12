@@ -25,6 +25,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { Switch } from "@/switch.tsx";
 import type { AiApi } from "../ai-api.ts";
 import { aiCopy } from "../ai-copy.ts";
 import {
@@ -469,19 +470,19 @@ export function AiSwitch({
   busy?: boolean;
   onChange: (on: boolean, trigger: HTMLInputElement) => void;
 }) {
+  const input = useRef<HTMLInputElement>(null);
   return (
-    <input
+    <Switch
       id={id}
-      type="checkbox"
-      role="switch"
-      className="ai-switch"
+      inputRef={input}
       aria-label={label}
-      aria-checked={checked}
       aria-describedby={describedBy}
-      aria-busy={busy}
-      checked={checked}
-      disabled={disabled}
-      onChange={(event) => onChange(event.target.checked, event.currentTarget)}
+      isBusy={busy}
+      isSelected={checked}
+      isDisabled={disabled}
+      onChange={(on) => {
+        if (input.current) onChange(on, input.current);
+      }}
     />
   );
 }

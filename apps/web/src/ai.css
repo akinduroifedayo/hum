@@ -171,62 +171,9 @@
   font-weight: 500;
 }
 
-.ai-switch {
-  appearance: none;
-  position: relative;
-  flex-shrink: 0;
-  width: var(--action-tile);
-  height: var(--action-tile);
-  margin: 0;
-  border-radius: var(--radius-pill);
-  cursor: pointer;
-}
-.ai-switch::before {
-  content: "";
-  position: absolute;
-  pointer-events: none;
-  inset: 12px 4px;
-  border-radius: var(--radius-pill);
-  background: var(--border-strong);
-  transition: background var(--duration-press) var(--ease-out);
-}
-.ai-switch::after {
-  content: "";
-  position: absolute;
-  pointer-events: none;
-  top: 14px;
-  left: 6px;
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  background: var(--text-on-fill);
-  box-shadow: var(--shadow-sheet);
-  transition: transform var(--duration-press) var(--ease-out);
-}
-.ai-switch:checked::before {
-  background: var(--text-primary);
-}
-.ai-switch:checked::after {
-  background: var(--bg-sheet);
-  transform: translateX(16px);
-}
-.ai-switch:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
-}
-.ai-switch:disabled {
-  opacity: var(--opacity-disabled);
-  cursor: not-allowed;
-}
 .hum-skeleton.is-switch {
   width: 36px;
   height: 20px;
-}
-@media (prefers-reduced-motion: reduce) {
-  .ai-switch::before,
-  .ai-switch::after {
-    transition: none;
-  }
 }
 
 .ai-failed {

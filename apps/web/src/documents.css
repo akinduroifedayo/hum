@@ -813,10 +813,3 @@
   display: grid;
   gap: var(--space-unit);
 }
-
-.doc-keep-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-md);
-}

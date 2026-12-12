@@ -37,6 +37,7 @@ const SHIPPED_PARTS = [
   "src/ui/menu.tsx",
   "src/ui/popover.tsx",
   "src/ui/segmented-control.tsx",
+  "src/ui/switch.tsx",
   "src/ui/theme.css",
   "src/ui/use-dismiss-on-outside-press.ts",
 ];
@@ -48,6 +49,7 @@ const SCREEN_PARTS = new Set([
   "@/menu.tsx",
   "@/popover.tsx",
   "@/segmented-control.tsx",
+  "@/switch.tsx",
 ]);
 const PART_PACKAGES =
   /^(react-aria-components|react-aria|@react-aria\/|react-stately|@react-stately\/|motion|framer-motion|tailwind-merge|tailwindcss|@tailwindcss\/)/;
