@@ -49,6 +49,7 @@ import {
   openDetentOf,
   scrimOf,
   sheetDragOf,
+  sheetKeyboardInsetOf,
   sheetReleaseOf,
   sheetTopOf,
 } from "./detent-sheet.ts";
@@ -262,6 +263,9 @@ export function DetentSheet({
     top: top.get(),
     opacity: shown.get(),
   }));
+  const padded = useAnimatedStyle(() => ({
+    paddingBottom: sheetKeyboardInsetOf(top.get(), tops, keyboardInset),
+  }));
   const scroll: SheetScrollProps = {
     // At half a drag moves the sheet, so the content waits for full.
     scrollEnabled: detent === "full",
@@ -325,9 +329,9 @@ export function DetentSheet({
               />
             </Pressable>
             <SheetScroll.Provider value={scroll}>
-              <View style={[styles.fill, { paddingBottom: keyboardInset }]}>
+              <Reanimated.View style={[styles.fill, padded]}>
                 {children}
-              </View>
+              </Reanimated.View>
             </SheetScroll.Provider>
           </Reanimated.View>
         </GestureDetector>
@@ -365,7 +369,8 @@ const styles = StyleSheet.create({
 /**
  * How far the keyboard reaches into the sheet. The sheet ends at the window's
  * bottom, so this is the keyboard's height over the window, and the sheet
- * pads its own content by it (G1: the pinned action sits above the keyboard).
+ * pads its own content by it as it rises to full (G1: the pinned action sits
+ * above the keyboard).
  * A KeyboardAvoidingView inside the sheet measures from the sheet's top, not
  * the screen's, and under-pads, so the sheets use this instead. Android's
  * edge-to-edge Modal window doesn't resize for the keyboard (#824).
