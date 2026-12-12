@@ -5,6 +5,7 @@ import { largeTextScale } from "../src/shell/layout.ts";
 import {
   asset,
   copy,
+  inputOf,
   type Platform,
   partsOf,
   phones,
@@ -210,6 +211,58 @@ describe("on-the-spot sheet with the keyboard up (#930)", () => {
           `${what} under the header`,
         );
       }
+    });
+});
+
+describe("on-the-spot sheet keeps the focused field above the bar (#930)", () => {
+  // The QA lead's iPhone at 2.643×: a person scrolls until What's wrong?
+  // shows above the docked bar and taps it. The keyboard and the bar coming
+  // into flow shrink the body; the field must end whole between the header
+  // and the bar, with Create and start above the keyboard.
+  const focusCases = [
+    ...[2.643, 2.143, 1].map((fontScale) => ({
+      platform: "ios" as const,
+      fontScale,
+    })),
+    { platform: "android" as const, fontScale: 2 },
+  ].flatMap((c) => forms.map((form) => ({ ...c, form })));
+  for (const c of focusCases)
+    it(`shows What's wrong? whole as the keyboard settles: ${name(c)}`, () => {
+      const s = scene(c.platform, c.fontScale, c.form);
+      let drawn = s.show();
+      const field = () => s.at(inputOf(drawn, copy.problem));
+      const docked = s.at(partsOf(drawn).bar);
+      const shown = field();
+      drawn = s.scrollTo(Math.max(0, shown.y + shown.height - docked.y));
+      const before = field();
+      assert.ok(
+        before.y + before.height <= s.at(partsOf(drawn).bar).y + 0.5,
+        `scrolled, the field ends at ${before.y + before.height}`,
+      );
+      s.focus(copy.problem);
+      drawn = s.keyboardUp();
+      const top = s.keyboardTop();
+      assert.ok(top !== null);
+      const m = measure(s, drawn);
+      const f = field();
+      assert.ok(
+        f.y >= m.frames.scroll.y - 0.5,
+        `the field starts at ${f.y}, the body at ${m.frames.scroll.y}`,
+      );
+      assert.ok(
+        f.y + f.height <= m.frames.bar.y + 0.5,
+        `the field ends at ${f.y + f.height}, the bar starts at ${m.frames.bar.y}`,
+      );
+      const barBottom = m.frames.bar.y + m.frames.bar.height;
+      assert.ok(
+        barBottom <= top + 0.5,
+        `the bar ends at ${barBottom}, the keyboard starts at ${top}`,
+      );
+      const button = s.at(m.button);
+      assert.ok(
+        button.y + button.height <= top + 0.5,
+        `Create and start ends at ${button.y + button.height}, the keyboard starts at ${top}`,
+      );
     });
 });
 

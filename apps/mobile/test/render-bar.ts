@@ -466,10 +466,13 @@ function draw(
         : {}),
     }).node;
   } else assert.fail(`render-bar: no drawing for ${String(type)}`);
-  // A host element's ref: the drawn element stands in for its native view.
+  // A host element's ref: the drawn element stands in for its native view,
+  // and carries its Yoga node, unlisted, so a stand-in can measure it.
   const ref = props.ref as { current: unknown } | undefined;
   if (typeof type !== "function" && ref && typeof ref === "object") {
-    ref.current = { host: path };
+    ref.current = Object.defineProperty({ host: path }, "node", {
+      value: node,
+    });
     drawing?.refs.add(ref);
   }
   parts.push({ type, props, node, kids: inside, path });
