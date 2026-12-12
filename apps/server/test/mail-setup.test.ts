@@ -624,11 +624,17 @@ async function slowClaimFixture(t: import("node:test").TestContext) {
   );
   smtp.holdData();
   const deadlines: { startedAt: number; end: () => void }[] = [];
+  // What the SMTP transport is told to stop on, per send.
+  const sendSignals: AbortSignal[] = [];
+  const sendSmtp = createSmtpSender(resolveTarget);
   const dispatcher = createMailDispatcher({
     pool: appPool,
     secretKey,
     maySend: async () => true,
-    send: createSmtpSender(resolveTarget),
+    send: (message) => {
+      sendSignals.push(message.signal);
+      return sendSmtp(message);
+    },
     startDeadline: () => {
       const deadline = new AbortController();
       deadlines.push({
@@ -690,7 +696,7 @@ async function slowClaimFixture(t: import("node:test").TestContext) {
         [id],
       )
     ).rows[0];
-  return { smtp, letGo, dispatching, deadlines, until, delivery };
+  return { smtp, letGo, dispatching, deadlines, sendSignals, until, delivery };
 }
 
 test("a claim that waits past the send deadline leaves the mail due and never reaches SMTP (#705, #937)", async (t) => {
@@ -710,14 +716,17 @@ test("a claim that waits past the send deadline leaves the mail due and never re
 });
 
 test("the send deadline counts from before the claim, so a slow claim can't stretch a send past its lease (#705, #937)", async (t) => {
-  const { smtp, letGo, dispatching, deadlines, until, delivery } =
+  const { smtp, letGo, dispatching, deadlines, sendSignals, until, delivery } =
     await slowClaimFixture(t);
   await letGo("COMMIT");
   // The claim went through and the server took the message and went quiet.
   await until(() => smtp.attempts.length === 1, "the send reaches SMTP");
-  // The deadline that started before the claim ends the send: no new one.
+  // The deadline that started before the claim ends the send: no new one,
+  // and no timeout of the send's own that SMTP would stop on instead (#943).
   assert.equal(deadlines.length, 1);
   deadlines[0]?.end();
+  assert.equal(sendSignals.length, 1);
+  assert.equal(sendSignals[0]?.aborted, true, "the send stops with it");
   await dispatching;
   await until(() => smtp.openSessions() === 0, "the session closes");
   const row = await delivery();
