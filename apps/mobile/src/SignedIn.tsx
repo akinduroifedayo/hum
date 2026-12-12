@@ -2,6 +2,7 @@ import { t } from "@hum/i18n/mobile";
 import { labelsPdf } from "@hum/labels/pdf";
 import {
   type AssetTypesView,
+  appRequestSender,
   assetCommandAction,
   buildAssetTree,
   CODE_MESSAGES,
@@ -23,6 +24,7 @@ import {
   type Role,
   readScannedLabel,
   roles,
+  type Session,
   type SessionLoss,
   sessionFromView,
   siteMediaOf,
@@ -162,6 +164,10 @@ import { newPeopleMemory } from "./people/model.ts";
 import { PeopleScreen } from "./people/PeopleScreen";
 import { shareLink } from "./people/ui";
 import { usePushRegistration, usePushTap } from "./push/phone";
+import {
+  assetReportOf,
+  requestSignInRequired,
+} from "./requests/asset-report.ts";
 import {
   MyRequests,
   MyRequestsEntry,
@@ -1155,10 +1161,17 @@ export function SignedIn({
     setLabelScreen(null);
   };
   const reportApi = requesterReportApi(server, token);
+  /** How this person may send a request at a site (Roles rule 7, #905). */
+  const senderAt = (who: Session, site: { id: string; code: string }) =>
+    appRequestSender(
+      who.rolesAt[site.code] ?? [],
+      requestSignInRequired(opened?.record("site", site.id)),
+    );
+  // A Requester's scan flows: staff scans open the record itself.
   const reportFromPhone = (ref: LabelRef): RequesterReportSeed | null => {
     if (!opened || session.guest) return null;
-    const sites = session.sites.filter(({ code }) =>
-      session.rolesAt[code]?.includes("Requester"),
+    const sites = session.sites.filter(
+      (site) => senderAt(session, site) === "requester",
     );
     for (const site of sites) {
       const labels = requestLabels(opened, site.id);
@@ -1268,7 +1281,7 @@ export function SignedIn({
     photos: readonly string[],
   ): Promise<ReportNotice | null> => {
     const site = session.sites.find(({ id }) => id === report.siteId);
-    if (!opened || !site || !session.rolesAt[site.code]?.includes("Requester"))
+    if (!opened || !site || senderAt(session, site) === null)
       return { tone: "redline", body: t("mobile.requests.mine.labelRefused") };
     if (photos.length > report.photoLimit)
       return {
@@ -2125,11 +2138,18 @@ export function SignedIn({
                   )
                 : undefined
             }
-            onReportProblem={(id) => {
-              const report = reportFromPhone({ kind: "asset", id });
-              // The fallback seed is for the site in use; an asset elsewhere opens nothing.
-              if (report?.siteId === currentSite(session).id)
-                setLabelScreen({ kind: "report", id: newDeviceId(), report });
+            reportProblem={{
+              sender: senderAt(shown, currentSite(shown)),
+              open: (id) => {
+                const site = currentSite(session);
+                // Only the asset's own site, the one in use, seeds the sheet.
+                const report =
+                  opened && senderAt(session, site) !== null
+                    ? assetReportOf(opened, site, id)
+                    : null;
+                if (report)
+                  setLabelScreen({ kind: "report", id: newDeviceId(), report });
+              },
             }}
             flags={flags}
             workOrders={workOrders}

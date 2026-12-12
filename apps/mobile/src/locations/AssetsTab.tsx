@@ -1,5 +1,6 @@
 import { t } from "@hum/i18n/mobile";
 import {
+  type AppRequestSender,
   type AssetCommand,
   type AssetEvent,
   type AssetType,
@@ -67,7 +68,7 @@ import {
   activityTabLabel,
   useRecordActivity,
 } from "../audit/ui";
-import { PrimaryButton, TextButton } from "../auth/ui";
+import { PrimaryButton } from "../auth/ui";
 import { DocumentsEntry } from "../documents/DocumentsEntry";
 import { flagCopy } from "../flags/copy.ts";
 import { FieldMark, OpenClashes } from "../inbox/FieldReview";
@@ -332,10 +333,10 @@ export function AssetsTab({
   assetWork?: (assetId: string) => ReactNode;
   /** The asset's Cost readout (#416). */
   assetCost?: (assetId: string) => ReactNode;
-  /** Who is looking, at the asset's site, and how to open the report sheet. */
+  /** How the person looking may send a request at the asset's site (#905), and how to open the report sheet. */
   reportProblem?: {
     guest: boolean;
-    rolesAtAssetSite: readonly string[];
+    sender: AppRequestSender | null;
     open: (assetId: string) => void;
   };
 }) {
@@ -824,7 +825,7 @@ export function AssetsTab({
           reportProblem &&
           assetLeadOf({
             guest: reportProblem.guest,
-            rolesAtAssetSite: reportProblem.rolesAtAssetSite,
+            sender: reportProblem.sender,
             retired: asset.state === "retired",
           }) === "reportProblem" ? (
             <View style={styles.inset}>

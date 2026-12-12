@@ -1,6 +1,8 @@
 // The screen maps over these tables, so a test of a table is a test of the
 // screen's order.
 
+import type { AppRequestSender } from "@hum/session";
+
 const SEPARATOR = " · ";
 
 interface LevelHeader {
@@ -48,21 +50,21 @@ export type AssetPagePart = (typeof assetPageOrder)[number];
 export type AssetLead = "reportProblem";
 
 /**
- * The same test the phone's report sheet sends under: a Requester at the
- * asset's own site, never a guest. The server takes no request for a
- * retired asset.
+ * Shown to anyone Roles rule 7 lets send a request at the asset's site
+ * (`appRequestSender` from @hum/session, the test the server sends under),
+ * never to a guest. The server takes no request for a retired asset.
  */
 export function assetLeadOf({
   guest,
-  rolesAtAssetSite,
+  sender,
   retired,
 }: {
   guest: boolean;
-  rolesAtAssetSite: readonly string[];
+  sender: AppRequestSender | null;
   retired: boolean;
 }): AssetLead | null {
-  if (guest || retired) return null;
-  return rolesAtAssetSite.includes("Requester") ? "reportProblem" : null;
+  if (guest || retired || sender === null) return null;
+  return "reportProblem";
 }
 
 export const assetDetailsOrder = [
