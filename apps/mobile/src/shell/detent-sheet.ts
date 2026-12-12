@@ -39,6 +39,12 @@ export function openDetentOf(large: boolean): Detent {
 export const HALF_SHOWS_FIRST_FIELD = true;
 
 /**
+ * How long a sheet waits out of sight for its first field to say where it
+ * ends. Past this it opens as though it had none, so it always opens.
+ */
+export const FIRST_FIELD_WAIT_MS = 300;
+
+/**
  * Where a sheet opens, decided before it shows. A kept draft opens it at
  * full. With a first field, `fieldBottom` is where the field ends below the
  * sheet's top edge and `barHeight` the docked pinned bar's height (0 with

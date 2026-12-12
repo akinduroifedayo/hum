@@ -99,6 +99,10 @@ export function PinnedBarScope({
   const [height, setHeight] = useState(0);
   const keyboard = useKeyboardShown();
   const shown = bar !== null && bar !== undefined && bar !== false;
+  // With no bar there's no layout to tell a sheet's first field the height.
+  useEffect(() => {
+    if (!shown) onBarHeight?.(0);
+  }, [shown, onBarHeight]);
   return (
     <View style={[styles.fill, style]}>
       <BlurTargetView ref={target} style={styles.fill}>
