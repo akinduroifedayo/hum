@@ -197,9 +197,6 @@
   display: flex;
   margin: var(--space-md) var(--space-xl) var(--space-unit);
 }
-.notif-filters button {
-  white-space: nowrap;
-}
 
 .notif-section {
   margin-top: var(--space-md);

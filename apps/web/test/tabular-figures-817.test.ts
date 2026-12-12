@@ -30,12 +30,16 @@ describe("tabular figures on the shared web primitives (#817)", () => {
   const primitives = tabular(css("primitives.css"));
 
   it("lines up pill text, segment counts and table cells", () => {
-    for (const selector of [
-      ".hum-type-pill",
-      ".hum-segmented :is(button, label)",
-      ":is(td, th)",
-    ])
+    for (const selector of [".hum-type-pill", ":is(td, th)"])
       assert.ok(primitives.includes(selector), selector);
+    // Segment counts: the SegmentedControl part sets them on each segment.
+    assert.match(
+      readFileSync(
+        new URL("../src/ui/segmented-control.tsx", import.meta.url),
+        "utf8",
+      ),
+      /segment: \[[^\]]*tabular-nums/,
+    );
   });
 
   it("never sets tabular figures on body text", () => {

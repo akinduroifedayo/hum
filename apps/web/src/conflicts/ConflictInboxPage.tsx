@@ -21,6 +21,10 @@ import {
   useState,
 } from "react";
 import { Badge } from "@/badge.tsx";
+import {
+  SegmentedControl,
+  SegmentedControlItem,
+} from "@/segmented-control.tsx";
 import type { InboxChange, InboxRefusal } from "../conflicts-api.ts";
 import { conflictsCopy as copy } from "../conflicts-copy.ts";
 import {
@@ -60,6 +64,7 @@ import {
   type WhyLateFilter,
 } from "../review-model.ts";
 import { decidedText, startDecided } from "../review-undo.ts";
+import { onChoice } from "../segments.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { LoadFailed, QuietLine } from "../shell/States.tsx";
 import type { Layout } from "../shell-model.ts";
@@ -528,29 +533,27 @@ export function ConflictInboxPage({
           {reviewing ? copy.reviewIntro : copy.intro}
         </p>
         {view?.sees_all ? (
-          <fieldset className="hum-segmented inbox-segments">
-            <legend className="sr-only">{copy.title}</legend>
+          <SegmentedControl
+            className="inbox-segments"
+            aria-label={copy.title}
+            selectedKeys={[mode]}
+            onSelectionChange={onChoice<typeof mode>(setMode)}
+          >
             {(["needs_review", "review_queue"] as const).map((m) => {
               const count =
                 m === "needs_review" ? (queue?.needsReview ?? 0) : review.total;
               return (
-                <button
-                  key={m}
-                  type="button"
-                  aria-pressed={mode === m}
-                  className="inbox-segment"
-                  onClick={() => setMode(m)}
-                >
+                <SegmentedControlItem key={m} id={m} className="inbox-segment">
                   {m === "needs_review" ? copy.needsReview : copy.reviewQueue}
                   <span
                     className={`inbox-count${m === "needs_review" && count > 0 ? " is-alert" : ""}`}
                   >
                     {count.toLocaleString("en-GB")}
                   </span>
-                </button>
+                </SegmentedControlItem>
               );
             })}
-          </fieldset>
+          </SegmentedControl>
         ) : null}
         {reviewing ? null : view?.sees_all ? (
           <fieldset className="inbox-chips">

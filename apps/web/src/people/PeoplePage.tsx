@@ -23,6 +23,10 @@ import {
   useState,
 } from "react";
 import { Badge } from "@/badge.tsx";
+import {
+  SegmentedControl,
+  SegmentedControlItem,
+} from "@/segmented-control.tsx";
 import { ActivityPanel } from "../audit/RecordActivity.tsx";
 import { SheetNote } from "../auth/Field.tsx";
 import { authCopy } from "../auth-copy.ts";
@@ -41,6 +45,7 @@ import {
   type PeopleList,
   rowMeta,
 } from "../people-model.ts";
+import { onChoice } from "../segments.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { LoadFailed } from "../shell/States.tsx";
 import { copy, type Layout } from "../shell-model.ts";
@@ -210,26 +215,20 @@ function PeopleTray({
           </button>
         ) : null}
       </div>
-      <fieldset
-        className="hum-segmented people-tabs"
+      <SegmentedControl
+        className="people-tabs"
         aria-label={peopleCopy.peopleAndRoles}
+        selectedKeys={[tab]}
+        onSelectionChange={onChoice<typeof tab>(onTab)}
       >
-        <button
-          type="button"
-          aria-pressed={tab === "people"}
-          onClick={() => onTab("people")}
-        >
+        <SegmentedControlItem id="people">
           {roleMatrixCopy.people}
           {view ? ` · ${view.people.length}` : ""}
-        </button>
-        <button
-          type="button"
-          aria-pressed={tab === "roles"}
-          onClick={() => onTab("roles")}
-        >
+        </SegmentedControlItem>
+        <SegmentedControlItem id="roles">
           {roleMatrixCopy.roles}
-        </button>
-      </fieldset>
+        </SegmentedControlItem>
+      </SegmentedControl>
       {tab === "roles" ? (
         <ul className="people-role-counts" aria-label={roleMatrixCopy.roles}>
           {roles.map((role) => (

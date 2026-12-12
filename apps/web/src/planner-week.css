@@ -204,7 +204,7 @@
   color: var(--text-secondary);
 }
 
-/* The shared segmented control (primitives.css) draws the track and thumb. */
+/* The SegmentedControl part draws the track and thumb. */
 .pw-backlog-tabs {
   align-self: flex-start;
   margin: 0 var(--space-lg) var(--space-sm);

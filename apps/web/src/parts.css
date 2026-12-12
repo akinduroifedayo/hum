@@ -1,5 +1,5 @@
 /*
- * The copied parts shipped screens use (#881 part PRs): Badge (status pills), on the
+ * The copied parts shipped screens use (#881 part PRs): Badge (status pills), SegmentedControl, on the
  * theme map. The theme map scans all of src/ui; shipped styles take only the
  * utilities these parts and what they import use, so a part no screen ships
  * adds nothing here. Keep this list beside SHIPPED_PARTS in
@@ -7,4 +7,4 @@
  */
 @import "./ui/theme.css";
 @source not "./ui/**";
-@source "./ui/{badge,counter,cx,glyph}.{ts,tsx}";
+@source "./ui/{badge,counter,cx,glyph,segmented-control}.{ts,tsx}";

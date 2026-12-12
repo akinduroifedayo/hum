@@ -13,9 +13,14 @@ import {
   retirement,
   whenParts,
 } from "@hum/session";
+import {
+  SegmentedControl,
+  SegmentedControlItem,
+} from "@/segmented-control.tsx";
 import { whenText } from "../asset-lifecycle-model.ts";
 import type { AssetsResult } from "../assets-api.ts";
 import { lifecycleCopy as words } from "../assets-copy.ts";
+import { onChoice } from "../segments.ts";
 import { Icon } from "../shell/Icon.tsx";
 import type { Assets } from "./useAssets.ts";
 
@@ -91,23 +96,22 @@ export function RailTabs({
   count: number | null;
 }) {
   return (
-    <fieldset className="hum-segmented rail-tabs">
-      <legend className="sr-only">{words.railTabs}</legend>
+    <SegmentedControl
+      className="rail-tabs"
+      aria-label={words.railTabs}
+      selectedKeys={[assets.railTab]}
+      onSelectionChange={onChoice<typeof assets.railTab>(assets.setRailTab)}
+    >
       {(["details", "activity"] as const).map((tab) => (
-        <button
-          key={tab}
-          type="button"
-          aria-pressed={assets.railTab === tab}
-          onClick={() => assets.setRailTab(tab)}
-        >
+        <SegmentedControlItem key={tab} id={tab}>
           {tab === "details"
             ? words.details
             : count === null
               ? words.activity
               : words.activityCount(count)}
-        </button>
+        </SegmentedControlItem>
       ))}
-    </fieldset>
+    </SegmentedControl>
   );
 }
 

@@ -335,7 +335,11 @@ button.cost-tile:focus-visible {
 }
 .asset-cost-periods {
   max-width: 100%;
+  height: auto;
   flex-wrap: wrap;
+}
+.asset-cost-periods > button {
+  min-height: 24px;
 }
 
 .asset-cost-scopes {

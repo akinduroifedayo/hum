@@ -251,17 +251,26 @@ export function ShippedViews({
   closed?: number;
 }) {
   return (
-    <fieldset className="hum-segmented wo-views">
-      <legend className="sr-only">{workOrdersCopy.views}</legend>
-      <button type="button" aria-pressed>
-        {workOrdersCopy.open}
-        <span className="wo-view-count">{open}</span>
-      </button>
-      <button type="button" aria-pressed={false}>
-        {workOrdersCopy.closedAndCancelled}
-        <span className="wo-view-count">{closed}</span>
-      </button>
-    </fieldset>
+    <Segmented
+      label={workOrdersCopy.views}
+      items={[
+        [
+          "open",
+          <>
+            {workOrdersCopy.open}
+            <span className="wo-view-count">{open}</span>
+          </>,
+        ],
+        [
+          "closed",
+          <>
+            {workOrdersCopy.closedAndCancelled}
+            <span className="wo-view-count">{closed}</span>
+          </>,
+        ],
+      ]}
+      selected="open"
+    />
   );
 }
 

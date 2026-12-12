@@ -58,11 +58,10 @@ body {
   letter-spacing: var(--type-pill-tracking);
 }
 
-/* Tabular Figures Rule (#817): numbers read or compared (pills, counts in
-   segments, table cells) line up in their own face. Body text keeps
-   proportional figures. */
+/* Tabular Figures Rule (#817): numbers read or compared (pills, table
+   cells) line up in their own face. Body text keeps proportional figures.
+   Segment counts take it from the SegmentedControl part itself. */
 .hum-type-pill,
-.hum-segmented :is(button, label),
 :is(td, th) {
   font-variant-numeric: tabular-nums;
 }
@@ -288,64 +287,6 @@ button.hum-tag-id:focus-visible {
   color: var(--text-muted);
   font-size: var(--helper-size);
   line-height: 17px;
-}
-
-/* Segmented control: recessed tray track, elevated thumb. */
-.hum-segmented {
-  display: inline-flex;
-  justify-self: start;
-  margin: 0;
-  min-width: 0;
-  padding: 2px;
-  gap: 2px;
-  border-radius: var(--radius-md);
-  background: var(--bg-tray);
-  border: 1px solid var(--border-hairline);
-}
-.hum-segmented button,
-.hum-segmented label {
-  position: relative;
-  padding: var(--space-unit) var(--space-md);
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--text-secondary);
-  font: inherit;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background-color var(--duration-morph) var(--ease-in-out);
-}
-.hum-segmented button[aria-pressed="true"],
-.hum-segmented label:has(:checked) {
-  background: var(--bg-sheet);
-  color: var(--text-primary);
-  box-shadow: var(--shadow-sheet);
-}
-.hum-segmented button:focus-visible,
-.hum-segmented label:has(:focus-visible) {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
-}
-/* Dark: the sheet colour would hide the thumb on a dark sheet, so it takes
-   the elevated fill; the dark sheet shadow is its hairline. */
-[data-theme="dark"] .hum-segmented button[aria-pressed="true"],
-[data-theme="dark"] .hum-segmented label:has(:checked) {
-  background: var(--bg-elevated);
-}
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .hum-segmented button[aria-pressed="true"],
-  :root:not([data-theme="light"]) .hum-segmented label:has(:checked) {
-    background: var(--bg-elevated);
-  }
-}
-/* A radio segment: a native radio, unseen, covers its label, so arrow keys
-   move the choice as in any radio group. */
-.hum-segmented label input {
-  position: absolute;
-  inset: 0;
-  margin: 0;
-  opacity: 0;
-  cursor: pointer;
 }
 
 /* Where a status pill (the Badge part) sits in a grid cell. Layout only: the

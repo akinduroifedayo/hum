@@ -1,6 +1,11 @@
 import { t } from "@hum/i18n/web";
 import type { ButtonState, ButtonVariant, InputState } from "@hum/tokens";
 import { useState } from "react";
+import {
+  SegmentedControl,
+  SegmentedControlItem,
+} from "@/segmented-control.tsx";
+import { onChoice } from "./segments.ts";
 import { buildSample, buttonLabels } from "./tokens-sample.ts";
 
 const sample = buildSample();
@@ -262,21 +267,17 @@ export function TokensSample() {
             <SampleInput key={s} state={s} />
           ))}
         </div>
-        <fieldset
-          className="hum-segmented"
+        <SegmentedControl
           aria-label={t("web.TokensSample.TokensSample.aria-label")}
+          selectedKeys={[tab]}
+          onSelectionChange={onChoice<typeof tab>(setTab)}
         >
           {tabs.map(({ id, label }) => (
-            <button
-              key={id}
-              type="button"
-              aria-pressed={tab === id}
-              onClick={() => setTab(id)}
-            >
+            <SegmentedControlItem key={id} id={id}>
               {label}
-            </button>
+            </SegmentedControlItem>
           ))}
-        </fieldset>
+        </SegmentedControl>
       </section>
     </main>
   );

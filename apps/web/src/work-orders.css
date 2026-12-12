@@ -52,10 +52,11 @@
   flex-wrap: wrap;
   padding: 0 var(--space-2xl) var(--space-md);
 }
-.wo-views button {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
+.wo-views {
+  justify-self: start;
+}
+.wo-views .wo-view-count {
+  margin-inline-start: 6px;
 }
 .wo-view-count {
   color: var(--text-muted);
@@ -256,11 +257,6 @@
 .wo-tray .wo-views {
   display: grid;
   grid-template-columns: auto 1fr;
-}
-.wo-tray .wo-views button {
-  justify-content: center;
-  font-size: 11px;
-  white-space: nowrap;
 }
 .wo-queue {
   flex: 1;
@@ -1382,15 +1378,8 @@
   display: inline-grid;
   grid-template-columns: repeat(4, 1fr);
 }
-.wo-priority-pick label {
-  display: grid;
-  place-items: center;
+.wo-priority-pick > button {
   min-width: 48px;
-  height: 32px;
-  box-sizing: border-box;
-  padding: 0;
-  text-align: center;
-  font-family: var(--font-mono);
 }
 .wo-override {
   display: flex;
@@ -1508,9 +1497,6 @@
 .wo-tray .triage-board > button {
   min-width: 0;
   gap: 0;
-  padding-inline: var(--space-sm);
-  white-space: nowrap;
-  font-size: 11px;
 }
 .wo-tray .triage-board .wo-view-count {
   margin-inline-start: var(--space-unit);
@@ -2257,21 +2243,27 @@ td.wo-muted {
   margin-bottom: var(--space-sm);
 }
 
-.wo-time-categories .hum-segmented {
+.wo-time-segments {
+  justify-self: start;
   flex-wrap: wrap;
+  height: auto;
 }
 
-.wo-time-categories .hum-segmented label,
+.wo-time-segments > button {
+  min-height: 24px;
+}
+
+.wo-time-segments > button > span {
+  white-space: normal;
+  text-overflow: clip;
+}
+
+.wo-time-option,
 .wo-time-extra-category {
   display: flex;
   align-items: center;
   gap: var(--space-sm);
   overflow-wrap: anywhere;
-}
-
-.wo-time-categories label:has(input:disabled),
-.wo-time-categories label input:disabled {
-  cursor: default;
 }
 
 .wo-time-current {

@@ -13,10 +13,10 @@ import { cx } from "./cx.ts";
 /**
  * Single-select segmented control (`Details | Activity`, `US | Metric`,
  * `Unlocked | Locked`), in Hum's look (DESIGN.md › Inputs & Segmented
- * Controls; `.hum-segmented` in primitives.css):
+ * Controls; it replaced `.hum-segmented`):
  *   track    recessed tray fill, 1px hairline, 2px padding, 2px gap,
  *            `--radius-md`, 30px tall overall (design lead's #881 target)
- *   segment  12px across, `--radius-sm`, Geist 13px / 600
+ *   segment  12px across, `--radius-sm`, Geist 13px / 600, tabular figures
  *     selected    raised thumb (sheet in light, elevated fill with its
  *                 hairline in dark), `--shadow-sheet`, `--text-primary`
  *     unselected  transparent, `--text-secondary`; hover lifts the text
@@ -42,7 +42,7 @@ const styles = {
 
   segment: [
     "relative m-0 box-border inline-flex min-w-0 items-center justify-center px-3 py-0 whitespace-nowrap",
-    "rounded-sm border-0 bg-transparent font-sans text-body font-semibold text-text-secondary",
+    "rounded-sm border-0 bg-transparent font-sans text-body font-semibold text-text-secondary tabular-nums",
     "cursor-pointer select-none outline-none",
     "ui-hover:text-text-primary data-selected:text-text-primary",
     "ui-press:shadow-[inset_0_0_0_999px_var(--border-hairline)]",

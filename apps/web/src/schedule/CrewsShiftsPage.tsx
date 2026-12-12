@@ -17,6 +17,10 @@ import {
   useRef,
   useState,
 } from "react";
+import {
+  SegmentedControl,
+  SegmentedControlItem,
+} from "@/segmented-control.tsx";
 import { Modal, Row } from "../asset-types/TypeDialogs.tsx";
 import type { ScheduleApi, ScheduleFailure } from "../schedule-api.ts";
 import { scheduleCopy as words } from "../schedule-copy.ts";
@@ -51,6 +55,7 @@ import {
   toggleDay,
   toggleMember,
 } from "../schedule-model.ts";
+import { onChoice } from "../segments.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { LoadFailed, OfflineNote } from "../shell/States.tsx";
 import { copy, type Layout } from "../shell-model.ts";
@@ -801,19 +806,22 @@ function ShiftDialog({
               )}
             </Row>
           </div>
-          <fieldset className="hum-segmented sch-kind">
+          <fieldset className="sch-kind">
             <legend className="hum-label">{words.rotation}</legend>
-            {(["weekly", "cycle"] as const).map((kind) => (
-              <button
-                key={kind}
-                type="button"
-                aria-pressed={draft.rotation_kind === kind}
-                disabled={busy}
-                onClick={() => setDraft({ ...draft, rotation_kind: kind })}
-              >
-                {kind === "weekly" ? words.weekly : words.cycle}
-              </button>
-            ))}
+            <SegmentedControl
+              aria-label={words.rotation}
+              isDisabled={busy}
+              selectedKeys={[draft.rotation_kind]}
+              onSelectionChange={onChoice<"weekly" | "cycle">((kind) =>
+                setDraft({ ...draft, rotation_kind: kind }),
+              )}
+            >
+              {(["weekly", "cycle"] as const).map((kind) => (
+                <SegmentedControlItem key={kind} id={kind}>
+                  {kind === "weekly" ? words.weekly : words.cycle}
+                </SegmentedControlItem>
+              ))}
+            </SegmentedControl>
           </fieldset>
           {draft.rotation_kind === "weekly" ? (
             <fieldset className="sch-days">

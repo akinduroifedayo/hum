@@ -206,6 +206,11 @@ const DRAFT_POLL_MS = 4000;
 
 import { t } from "@hum/i18n/web";
 import {
+  SegmentedControl,
+  SegmentedControlItem,
+} from "@/segmented-control.tsx";
+import { onChoice } from "../segments.ts";
+import {
   LeadAction,
   NextStepBlock,
   RecordPager,
@@ -1897,22 +1902,21 @@ function Views({
   onShow: (view: WorkOrderView) => void;
 }) {
   return (
-    <fieldset className="hum-segmented wo-views">
-      <legend className="sr-only">{words.views}</legend>
+    <SegmentedControl
+      className="wo-views"
+      aria-label={words.views}
+      selectedKeys={[shown]}
+      onSelectionChange={onChoice<WorkOrderView>(onShow)}
+    >
       {(["open", "closed"] as const).map((v) => (
-        <button
-          key={v}
-          type="button"
-          aria-pressed={shown === v}
-          onClick={() => onShow(v)}
-        >
+        <SegmentedControlItem key={v} id={v}>
           {v === "open" ? words.open : words.closedAndCancelled}
           <span className="wo-view-count">
             {v === "open" ? counts.open : counts.closed}
           </span>
-        </button>
+        </SegmentedControlItem>
       ))}
-    </fieldset>
+    </SegmentedControl>
   );
 }
 
@@ -3170,21 +3174,20 @@ function WorkOrderRail({
       aria-label={words.railLabel(codeOf(order))}
     >
       <div className="rail-head">
-        <fieldset className="hum-segmented rail-tabs">
-          <legend className="sr-only">{words.railTabs}</legend>
+        <SegmentedControl
+          className="rail-tabs"
+          aria-label={words.railTabs}
+          selectedKeys={[tab]}
+          onSelectionChange={onChoice<typeof tab>(onTab)}
+        >
           {(["details", "activity"] as const).map((t) => (
-            <button
-              key={t}
-              type="button"
-              aria-pressed={tab === t}
-              onClick={() => onTab(t)}
-            >
+            <SegmentedControlItem key={t} id={t}>
               {t === "details"
                 ? words.details
                 : words.activityCount(record ? record.total : null)}
-            </button>
+            </SegmentedControlItem>
           ))}
-        </fieldset>
+        </SegmentedControl>
       </div>
       <div className="rail-body">{body}</div>
     </section>

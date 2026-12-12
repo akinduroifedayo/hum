@@ -33,9 +33,14 @@ import {
   useState,
 } from "react";
 import { Badge } from "@/badge.tsx";
+import {
+  SegmentedControl,
+  SegmentedControlItem,
+} from "@/segmented-control.tsx";
 import { Row } from "../asset-types/TypeDialogs.tsx";
 import { RecordActivity, useRecordActivity } from "../audit/RecordActivity.tsx";
 import { AssetPicture } from "../locations/AssetPicture.tsx";
+import { onChoice } from "../segments.ts";
 import { Icon } from "../shell/Icon.tsx";
 import {
   EmptyView,
@@ -97,8 +102,12 @@ export function BoardSwitch({
     ? ["requests", "work_orders", "week"]
     : ["work_orders", "week"];
   return (
-    <fieldset className="hum-segmented triage-board">
-      <legend className="sr-only">{words.switchLabel}</legend>
+    <SegmentedControl
+      className="triage-board"
+      aria-label={words.switchLabel}
+      selectedKeys={[board]}
+      onSelectionChange={onChoice<Board>(onBoard)}
+    >
       {boards.map((b) => {
         const count =
           b === "requests" ? requests : b === "work_orders" ? workOrders : null;
@@ -109,16 +118,14 @@ export function BoardSwitch({
               ? words.workOrders
               : t("web.requests.TriagePage.BoardSwitch.label");
         return (
-          <button
+          <SegmentedControlItem
             key={b}
-            type="button"
+            id={b}
             aria-label={
               b === "week"
                 ? t("web.requests.TriagePage.BoardSwitch.aria-label")
                 : undefined
             }
-            aria-pressed={board === b}
-            onClick={() => onBoard(b)}
           >
             {label}
             {count === null ? null : (
@@ -127,10 +134,10 @@ export function BoardSwitch({
                 · {count.toLocaleString("en-US")}
               </span>
             )}
-          </button>
+          </SegmentedControlItem>
         );
       })}
-    </fieldset>
+    </SegmentedControl>
   );
 }
 

@@ -8,6 +8,10 @@ import {
   useRef,
   useState,
 } from "react";
+import {
+  SegmentedControl,
+  SegmentedControlItem,
+} from "@/segmented-control.tsx";
 import { Modal, Row } from "../asset-types/TypeDialogs.tsx";
 import type {
   MeterDecision,
@@ -39,6 +43,7 @@ import {
   type Reading,
   rolloverPreview,
 } from "../meters-model.ts";
+import { onChoice } from "../segments.ts";
 import { Icon } from "../shell/Icon.tsx";
 import type { Meters } from "./useMeters.ts";
 
@@ -543,18 +548,19 @@ export function EditMeterDialog({
             disabled={locked || write.busy || write.checkFirst}
           >
             <legend className="hum-label">{t("web.meters.kind")}</legend>
-            <div className="hum-segmented">
+            <SegmentedControl
+              className="meter-segments"
+              aria-label={t("web.meters.kind")}
+              isDisabled={locked || write.busy || write.checkFirst}
+              selectedKeys={[(locked ? meter?.kind : kind) ?? kind]}
+              onSelectionChange={onChoice<"hours" | "counter">(setKind)}
+            >
               {(["hours", "counter"] as const).map((k) => (
-                <button
-                  type="button"
-                  key={k}
-                  aria-pressed={(locked ? meter?.kind : kind) === k}
-                  onClick={() => setKind(k)}
-                >
+                <SegmentedControlItem key={k} id={k}>
                   {kindText(k)}
-                </button>
+                </SegmentedControlItem>
               ))}
-            </div>
+            </SegmentedControl>
           </fieldset>
           <Row
             label={t("web.meters.unit")}
@@ -913,23 +919,20 @@ export function ResetDialog({
       }}
       body={
         <>
-          <fieldset className="hum-segmented" disabled={editDisabled}>
-            <legend className="sr-only">{t("web.meters.reset")}</legend>
-            <button
-              type="button"
-              aria-pressed={kind === "rollover"}
-              onClick={() => setKind("rollover")}
-            >
+          <SegmentedControl
+            className="meter-segments"
+            aria-label={t("web.meters.reset")}
+            isDisabled={editDisabled}
+            selectedKeys={[kind]}
+            onSelectionChange={onChoice<"rollover" | "replacement">(setKind)}
+          >
+            <SegmentedControlItem id="rollover">
               {t("web.meters.rollover")}
-            </button>
-            <button
-              type="button"
-              aria-pressed={kind === "replacement"}
-              onClick={() => setKind("replacement")}
-            >
+            </SegmentedControlItem>
+            <SegmentedControlItem id="replacement">
               {t("web.meters.replacement")}
-            </button>
-          </fieldset>
+            </SegmentedControlItem>
+          </SegmentedControl>
           <p>
             {t(
               kind === "rollover"

@@ -19,6 +19,10 @@ import {
   useRef,
   useState,
 } from "react";
+import {
+  SegmentedControl,
+  SegmentedControlItem,
+} from "@/segmented-control.tsx";
 import { AiSwitch } from "../ai/AiSettingsPage.tsx";
 import { SheetNote } from "../auth/Field.tsx";
 import { closeOutSettingsCopy as words } from "../close-out-settings-copy.ts";
@@ -44,6 +48,7 @@ import {
   toggleRetired,
   toSettingInput,
 } from "../close-out-settings-model.ts";
+import { onChoice } from "../segments.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { LoadFailed, SkeletonLines } from "../shell/States.tsx";
 import { copy, type Layout } from "../shell-model.ts";
@@ -578,20 +583,21 @@ export function CloseOutSettingsPage({
               />
             ) : (
               <>
-                <fieldset className="hum-segmented cos-types">
-                  <legend className="sr-only">{words.workTypes}</legend>
+                <SegmentedControl
+                  className="cos-types"
+                  aria-label={words.workTypes}
+                  isDisabled={renaming !== null}
+                  selectedKeys={[type]}
+                  onSelectionChange={onChoice<(typeof workTypes)[number]>(
+                    setType,
+                  )}
+                >
                   {workTypes.map((t) => (
-                    <button
-                      key={t}
-                      type="button"
-                      aria-pressed={type === t}
-                      disabled={renaming !== null}
-                      onClick={() => setType(t)}
-                    >
+                    <SegmentedControlItem key={t} id={t}>
                       {workTypeLabels[t]}
-                    </button>
+                    </SegmentedControlItem>
                   ))}
-                </fieldset>
+                </SegmentedControl>
 
                 <section
                   className="cos-group"

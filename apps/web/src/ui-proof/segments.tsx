@@ -77,9 +77,10 @@ export function counted(word: ReactNode, count: number | null): ReactNode {
   );
 }
 
-type BoardButton = ReactElement<{
+type BoardItem = ReactElement<{
+  id: string;
   "aria-label"?: string;
-  children: [ReactNode, ReactElement<{ children: ReactNode[] }> | null];
+  children: [ReactNode, ReactElement | null];
 }>;
 
 /**
@@ -96,20 +97,20 @@ export function BoardSegments({
   showRequests?: boolean;
   workOrders?: number | null;
 }) {
-  const fieldset = BoardSwitch({
+  const control = BoardSwitch({
     board: "work_orders",
     requests: null,
     workOrders,
     showRequests,
     onBoard: () => {},
   });
-  const [, buttons] = fieldset.props.children as [ReactNode, BoardButton[]];
-  const items = buttons.map((button): Segment => {
-    const [word, count] = button.props.children;
+  const segments = control.props.children as BoardItem[];
+  const items = segments.map((segment): Segment => {
+    const [word, count] = segment.props.children;
     return [
-      String(button.key),
+      String(segment.props.id),
       count ? counted(word, workOrders) : word,
-      button.props["aria-label"],
+      segment.props["aria-label"],
     ];
   });
   return (
