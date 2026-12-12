@@ -937,6 +937,7 @@ export const mobile = {
   "mobile.audit.copy.activity.count": "Activity · {grouped}",
   "mobile.audit.copy.activity.all": "All",
   "mobile.audit.copy.activity.kinds": "Kind of change",
+  "mobile.audit.copy.activity.kindShort": "Kind: {kind}",
   "mobile.audit.copy.activity.onPhone": "On this phone, not sent yet",
   "mobile.audit.copy.activity.inHum": "In Hum · as of {time}",
   "mobile.audit.copy.activity.queuedNote":
