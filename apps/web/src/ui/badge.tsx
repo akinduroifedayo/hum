@@ -12,10 +12,10 @@ import { Glyph, type GlyphId } from "./glyph.tsx";
  * names instead ("Status pills, chips, tags: pill anatomy (icon and word)
  * stays"), and its count, where it has one, is a Counter after the word.
  *
- * Hum's look (DESIGN.md › Shapes; the `hum-pill` style): 22px tall at
- * default text size, `--radius-status` (6px), 6px start and 8px end
- * padding, 4px gap, 11px / 600 with tabular figures, 14px icon before the
- * word, one line.
+ * Hum's look (DESIGN.md › Shapes; the `status-pill` style): 22px tall at
+ * default text size, `--radius-status` (6px), 3px top and bottom, 6px start
+ * and 8px end padding, 4px gap, Pill type (12px / 600) with tabular
+ * figures, 14px icon before the word.
  *
  *   clear   → `--signal-clear-bg` / `-text`, check-circle by default
  *   amber   → `--signal-amber-bg` / `-text`, warning triangle by default
@@ -31,7 +31,9 @@ import { Glyph, type GlyphId } from "./glyph.tsx";
  *
  * `truncate` cuts the word with `…` and puts it in `title`; only list rows
  * do that (DESIGN.md › Long text). Elsewhere a pill keeps its whole word and
- * moves to its own line when it does not fit.
+ * moves to its own line when it does not fit; `wrap` lets a long label (a
+ * list of checks) wrap inside the pill once it fills that line, rather than
+ * being cut.
  *
  * `variant="agent"` is the `Agent` audit badge (DESIGN.md › Outside agents):
  * 20px, `--radius-tag` (5px), `--bg-elevated` fill, inset `--border-strong`
@@ -58,6 +60,8 @@ export interface BadgeProps
   count?: number;
   /** List rows only: cut the word with `…`, full text in `title`. */
   truncate?: boolean;
+  /** Long labels only: the words wrap inside the pill once it fills its line. */
+  wrap?: boolean;
   children: ReactNode;
   ref?: Ref<HTMLSpanElement>;
 }
@@ -73,7 +77,7 @@ const BADGE_ICONS: Partial<Record<BadgeColor, GlyphId>> = {
 const styles = {
   base: "box-border inline-flex max-w-full min-w-0 items-center align-middle whitespace-nowrap font-sans font-semibold tabular-nums",
   variant: {
-    status: "min-h-5.5 gap-1 rounded-status ps-1.5 pe-2 text-meta",
+    status: "min-h-5.5 gap-1 rounded-status py-0.75 ps-1.5 pe-2 text-pill",
     agent:
       "h-5 gap-1 rounded-tag bg-elevated px-1.5 text-meta text-text-primary shadow-[inset_0_0_0_1px_var(--border-strong)]",
   },
@@ -95,6 +99,7 @@ export function Badge({
   icon,
   count,
   truncate = false,
+  wrap = false,
   className,
   title,
   children,
@@ -121,7 +126,15 @@ export function Badge({
       {...props}
     >
       {glyph ? <Glyph id={glyph} size={14} /> : null}
-      <span className={truncate ? "min-w-0 truncate" : undefined}>
+      <span
+        className={
+          truncate
+            ? "min-w-0 truncate"
+            : wrap
+              ? "min-w-0 whitespace-normal"
+              : undefined
+        }
+      >
         {children}
       </span>
       {count !== undefined ? <Counter color="primary">{count}</Counter> : null}

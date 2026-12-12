@@ -278,7 +278,7 @@ function PlacementEditor({
             {preview.text}
           </span>
           {preview.notReady ? (
-            <Badge color="amber" truncate className="pill-start">
+            <Badge color="amber" wrap className="pill-start">
               {preview.notReady}
             </Badge>
           ) : null}
@@ -367,7 +367,7 @@ function PlacementRow({
       </div>
       <span className="wk-meta">{view.place}</span>
       {view.notReady ? (
-        <Badge color="amber" truncate className="pill-start">
+        <Badge color="amber" wrap className="pill-start">
           {view.notReady}
         </Badge>
       ) : null}
