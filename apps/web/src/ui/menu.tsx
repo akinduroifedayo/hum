@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Mertcan Dundar Esmergul (BoardUI)
 // MIT License, see https://github.com/BoardUI/boardui/blob/c87984b/LICENSE
-import type { ReactNode } from "react";
+import { createContext, type ReactNode, useContext } from "react";
 import type {
   MenuItemProps as AriaMenuItemProps,
   MenuProps as AriaMenuProps,
@@ -16,8 +16,11 @@ import {
   MenuSection as AriaMenuSection,
   MenuTrigger as AriaMenuTrigger,
   Popover as AriaPopover,
+  PopoverContext as AriaPopoverContext,
   Separator as AriaSeparator,
   Text as AriaText,
+  RootMenuTriggerStateContext,
+  useSlottedContext,
 } from "react-aria-components";
 import { CheckboxGlyph } from "./checkbox-glyph.tsx";
 import { cx } from "./cx.ts";
@@ -56,6 +59,39 @@ import {
  * menu before the dialog.
  */
 
+/**
+ * Whether the latest press was a key. A keyboard open or close moves nothing
+ * (DESIGN.md › Component sources › Motion limits); React Aria keeps its own
+ * record private, so this keeps one the same way, at the document.
+ */
+let byKeyboard = false;
+if (typeof document !== "undefined") {
+  document.addEventListener("keydown", () => (byKeyboard = true), true);
+  document.addEventListener("pointerdown", () => (byKeyboard = false), true);
+}
+
+export const openedByKeyboard = () => byKeyboard;
+
+/** For a panel's class: the pop on a pointer open or close, none by key. */
+// i18n-ignore: Tailwind classes, not words
+export const popMotion = () => (byKeyboard ? "transition-none!" : undefined);
+
+/**
+ * Hum's dialogs are native `<dialog>`s in the top layer, where a panel in
+ * `document.body` would sit underneath, inert. A trigger inside one portals
+ * its panel into the dialog instead.
+ */
+export const dialogAround = (trigger: Element | null | undefined) =>
+  trigger?.closest("dialog") ?? undefined;
+
+/**
+ * Where focus goes back to when the menu closes: its trigger, or for a
+ * context menu what had focus when it opened.
+ */
+export const MenuReturnContext = createContext<
+  () => Element | null | undefined
+>(() => undefined);
+
 export function MenuTrigger(props: AriaMenuTriggerProps) {
   return <AriaMenuTrigger {...props} />;
 }
@@ -77,6 +113,9 @@ export function Menu<T extends object>({
   ...props
 }: MenuProps<T>) {
   const direction = useDirection();
+  const trigger = useSlottedContext(AriaPopoverContext)?.triggerRef;
+  // Read on each open, once the trigger is in the page.
+  const isOpen = useContext(RootMenuTriggerStateContext)?.isOpen ?? false;
   return (
     <AriaPopover
       dir={direction}
@@ -84,10 +123,21 @@ export function Menu<T extends object>({
       offset={offset}
       crossOffset={crossOffset}
       containerPadding={8}
-      // Keyboard-opened menus still pop: React Aria exposes no open modality.
-      className={cx(MENU_POPOVER_SURFACE, ACTION_MENU_WIDTH, popoverClassName)}
+      UNSTABLE_portalContainer={
+        isOpen ? dialogAround(trigger?.current) : undefined
+      }
+      className={() =>
+        cx(
+          MENU_POPOVER_SURFACE,
+          ACTION_MENU_WIDTH,
+          popMotion(),
+          popoverClassName,
+        )
+      }
     >
-      <MenuList {...props} />
+      <MenuReturnContext.Provider value={() => trigger?.current}>
+        <MenuList {...props} />
+      </MenuReturnContext.Provider>
     </AriaPopover>
   );
 }
@@ -129,11 +179,24 @@ export function MenuItem<T extends object>({
   className,
   textValue,
   children,
+  onAction,
   ...props
 }: MenuItemProps<T>) {
+  const returnTo = useContext(MenuReturnContext);
   return (
     <AriaMenuItem
       {...props}
+      onAction={
+        onAction &&
+        (() => {
+          // Focus goes back before the row runs, not after the menu shuts:
+          // a dialog the row opens then returns focus to the trigger, not to
+          // this row, which is gone by the time the dialog closes.
+          const back = returnTo();
+          if (back instanceof HTMLElement) back.focus({ preventScroll: true });
+          onAction();
+        })
+      }
       textValue={
         textValue ?? (typeof children === "string" ? children : undefined)
       }

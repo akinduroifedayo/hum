@@ -14,6 +14,7 @@ import {
 } from "react-aria-components";
 import { cx } from "./cx.ts";
 import { useDirection } from "./direction.tsx";
+import { dialogAround, popMotion } from "./menu.tsx";
 import {
   useDismissOnOutsidePress,
   useTriggerToggle,
@@ -59,6 +60,8 @@ const styles = {
 } as const;
 
 interface PopoverContextValue {
+  isOpen: boolean;
+  triggerRef: RefObject<HTMLElement | null>;
   popoverRef: RefObject<HTMLElement | null>;
 }
 
@@ -99,7 +102,7 @@ export function PopoverTrigger({
 
   const [trigger, ...rest] = Children.toArray(children);
   return (
-    <PopoverContext.Provider value={{ popoverRef }}>
+    <PopoverContext.Provider value={{ isOpen, triggerRef, popoverRef }}>
       <AriaDialogTrigger
         isOpen={isOpen}
         onOpenChange={(next) => allowOpenChange(next) && setOpen(next)}
@@ -159,7 +162,10 @@ export function Popover({
       isNonModal={context != null}
       placement={placement}
       offset={offset}
-      className={cx(styles.surface, className)}
+      UNSTABLE_portalContainer={
+        context?.isOpen ? dialogAround(context.triggerRef.current) : undefined
+      }
+      className={() => cx(styles.surface, popMotion(), className)}
     >
       <AriaDialog
         aria-label={ariaLabel}
