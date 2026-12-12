@@ -2375,7 +2375,7 @@ Every change to a work order, asset, part, PM, role or setting records who, when
     - Asset and location: `Field edits`, `State and moves`, `Flags`, `Conflicts`. Shipped code is ahead of this list: asset and location Activity already offer the `Work` filter (`auditActivityKinds` in `packages/session/src/audit.ts`). Which records feed it is set in `apps/server/src/audit.ts`: work orders, PMs and downtime on an asset, work orders on a location. On assets, readers who can open requests also see request decisions under `Work` (*Ways into a request from a work order or an asset (#764)*).
     - Asset type: `Fields`, `Defaults and drawing`, `Archive`.
     - Person: `Roles and access`, `Details`.
-    - Later milestones add `Parts`. They add `Readings`, `Documents` and `Work` only where those filters are missing. Asset Activity already offers all three.
+    - Later milestones add `Parts`. They add `Readings`, `Documents` and `Work` only where those filters are missing. Asset Activity already offers `Work` and `Documents` on web and phones. Phones also offer `Readings`.
     - Records that take comments add `Comments` (Comments rule 11), shown as described in *Comments, mentions and messages to the requester (#410) › Filter*.
     - Every kind for the record type is always shown, with a mono count, including `0`.
   - **Phones:** a chip row under the segmented tab (iOS) or tab row (Android). It scrolls sideways and keeps the selected chip in view. Chips are 32pt/dp with an 8px radius, `All 86` first; the selected chip uses the selection ring.
