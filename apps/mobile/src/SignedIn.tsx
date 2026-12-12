@@ -2126,6 +2126,7 @@ export function SignedIn({
                 : undefined
             }
             flags={flags}
+            syncedAt={profile.syncedAt}
             workOrders={workOrders}
             ownRequests={
               opened &&
