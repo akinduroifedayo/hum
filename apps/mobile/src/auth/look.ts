@@ -90,6 +90,46 @@ export function revealDelta(
 }
 
 /**
+ * Where a scroll view scrolls so a focused field's group (its label above it
+ * and the field) shows whole in the `height` it shows, `margin` clear of each
+ * edge, or as much of `margin` as fits evenly. A group taller than that keeps
+ * the field whole with as much label as fits; a field taller than that keeps
+ * its top in view. All in the scroll content's coordinates. Null when the
+ * view is already there.
+ *
+ * The answer is an absolute offset that depends on `offset` only through a
+ * clamp: an offset still stale from a lagging onScroll, on the same side of
+ * where the group shows, gives the same answer, so calling it again while a
+ * scroll is on its way asks for the same place.
+ */
+export function revealOffset({
+  offset,
+  height,
+  group,
+  field,
+  margin,
+}: {
+  offset: number;
+  height: number;
+  group: { top: number; bottom: number };
+  field: { top: number; bottom: number };
+  margin: number;
+}): number | null {
+  const room = height - (group.bottom - group.top);
+  let target: number;
+  if (room >= 0) {
+    const m = Math.min(margin, room / 2);
+    const lo = group.bottom + m - height;
+    const hi = group.top - m;
+    target = Math.min(Math.max(offset, lo), hi);
+  } else
+    target =
+      field.bottom - field.top >= height ? field.top : field.bottom - height;
+  target = Math.max(target, 0);
+  return Math.abs(target - offset) < 0.5 ? null : target;
+}
+
+/**
  * The line height of a field's typed text: Material Body Large 16/24 when an
  * Android field wraps (49-45), so its lines sit 24dp apart; otherwise the
  * platform's own.

@@ -10,7 +10,7 @@ import {
   workTypeLabels,
 } from "@hum/session";
 import { radius, spacing } from "@hum/tokens";
-import { useLayoutEffect, useRef, useState } from "react";
+import { type ComponentRef, useLayoutEffect, useRef, useState } from "react";
 import {
   Keyboard,
   Modal,
@@ -23,7 +23,7 @@ import {
   View,
 } from "react-native";
 import { Segments } from "../asset-types/ui";
-import { revealDelta } from "../auth/look.ts";
+import { revealOffset } from "../auth/look.ts";
 import { PrimaryButton, TextButton } from "../auth/ui";
 import { ScanScreen } from "../labels/ScanScreen";
 import { useBack } from "../shell/back-handler.ts";
@@ -71,6 +71,7 @@ export function OnTheSpotSheet({
   const submitted = useRef(false);
   const scroll = useRef<ScrollViewInstance>(null);
   const offset = useRef(0);
+  const problem = useRef<ComponentRef<typeof View>>(null);
   useBack(onClose);
   const assets = data.assets.filter((a) => a.state !== "retired");
   const asset = assets.find((a) => a.id === assetId);
@@ -101,27 +102,44 @@ export function OnTheSpotSheet({
   };
   // iOS: when the keyboard and the bar coming into flow shrink the body after
   // a field takes focus, UIScrollView keeps its offset and leaves the field
-  // behind the bar, so the body scrolls it whole above the bar (`clear` is a
-  // docked bar's overlap). Android's ScrollView scrolls its focused child back
-  // on screen itself. While scanning, the focused field is the scan screen's.
-  const reveal = (clear: number) => {
+  // behind the bar, so the body scrolls it whole between the header and the
+  // bar, with What's wrong?'s label when it is the field (`height` is what
+  // the body shows above a docked bar). Android's ScrollView scrolls its
+  // focused child back on screen itself. While scanning, the focused field
+  // is the scan screen's.
+  //
+  // It scrolls to a place in the content, not by a distance from `offset`:
+  // the content shrinking pulls the native offset in within the same commit
+  // while onScroll says so only later, and an animated scroll leaves `offset`
+  // behind until it lands, so a distance added to `offset` overshoots (#930).
+  const reveal = (height: number) => {
     const input = TextInput.State.currentlyFocusedInput();
-    const body = scroll.current;
-    if (platform !== "ios" || scanning || !input || !body) return;
-    body.measureInWindow((_x, top, _w, height) =>
-      input.measureInWindow((_fx, y, _fw, h) => {
-        const delta = revealDelta(
-          { top, height: height - clear },
-          { top: y, height: h },
-          spacing.lg,
-        );
-        if (delta !== 0)
-          scroll.current?.scrollTo({
-            y: Math.max(0, offset.current + delta),
-            animated: !reduceMotion,
-          });
-      }),
-    );
+    const content = scroll.current?.getInnerViewRef();
+    if (platform !== "ios" || scanning || !input || !content) return;
+    input.measureLayout(content, (_x, top, _w, h) => {
+      const field = { top, bottom: top + h };
+      const go = (group: { top: number; bottom: number }) => {
+        const y = revealOffset({
+          offset: offset.current,
+          height,
+          group,
+          field,
+          margin: spacing.lg,
+        });
+        if (y !== null)
+          scroll.current?.scrollTo({ y, animated: !reduceMotion });
+      };
+      const wrap = problem.current;
+      if (!wrap) return go(field);
+      // The label goes with the field only when the field is What's wrong?.
+      wrap.measureLayout(content, (_wx, y, _ww, wh) =>
+        go(
+          field.top >= y - 0.5 && field.bottom <= y + wh + 0.5
+            ? { top: y, bottom: field.bottom }
+            : field,
+        ),
+      );
+    });
   };
   const help = (
     <HumText type="body" color={colors.textSecondary}>
@@ -201,7 +219,9 @@ export function OnTheSpotSheet({
               onScroll={(e) => {
                 offset.current = e.nativeEvent.contentOffset.y;
               }}
-              onLayout={() => reveal(clearance ?? 0)}
+              onLayout={(e) =>
+                reveal(e.nativeEvent.layout.height - (clearance ?? 0))
+              }
               contentContainerStyle={[
                 styles.body,
                 { paddingBottom: (clearance ?? 0) + spacing.lg },
@@ -252,17 +272,21 @@ export function OnTheSpotSheet({
                   <Icon name="scan" size={22} color={colors.textPrimary} />
                 </Press>
               </View>
-              <Input
-                label={t("mobile.onTheSpot.problem")}
-                multiline
-                value={title}
-                onChange={setTitle}
-                error={
-                  tried && titleProblem(title)
-                    ? t("mobile.onTheSpot.titleLength")
-                    : null
-                }
-              />
+              {/* Unstyled, so it lays out as the field it holds: the reveal
+                  measures the label's top from it. */}
+              <View ref={problem} collapsable={false}>
+                <Input
+                  label={t("mobile.onTheSpot.problem")}
+                  multiline
+                  value={title}
+                  onChange={setTitle}
+                  error={
+                    tried && titleProblem(title)
+                      ? t("mobile.onTheSpot.titleLength")
+                      : null
+                  }
+                />
+              </View>
               <View
                 style={[styles.toggle, { backgroundColor: colors.surface }]}
               >

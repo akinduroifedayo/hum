@@ -7,7 +7,7 @@ import {
   workTypeLabels,
 } from "@hum/session";
 import { Edge, type Node } from "yoga-layout";
-import { look, revealDelta } from "../src/auth/look.ts";
+import { look, revealOffset } from "../src/auth/look.ts";
 import * as primitives from "../src/primitives.ts";
 import {
   pinnedBar,
@@ -229,8 +229,8 @@ export function sheetScene({
     followSheetKeyboardTop,
     formSheetKeyboardInset,
     look,
-    // The focused field's reveal, as the sign-in form uses it.
-    revealDelta,
+    // The focused field's reveal (#930), as shipped.
+    revealOffset,
     pinnedBar,
     pinnedBarSurface,
     t,
