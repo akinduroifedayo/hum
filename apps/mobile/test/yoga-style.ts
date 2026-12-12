@@ -15,6 +15,7 @@ import Yoga, {
   Wrap,
 } from "yoga-layout";
 import * as layout from "../src/shell/layout.ts";
+import { pinnedBar } from "../src/shell/pinned-bar-surface.ts";
 
 // React Native styles through Yoga, the engine React Native lays out with.
 // `stylesOf` reads a component file's `StyleSheet.create` object as shipped,
@@ -67,6 +68,8 @@ export function stylesOf(file: string, name = "styles"): Record<string, Style> {
   const scope: Record<string, unknown> = {
     ...tokens,
     ...layout,
+    // The pinned bar's measures, which its stylesheet reads.
+    pinnedBar,
     StyleSheet: { hairlineWidth: 0.5, absoluteFill: {} },
   };
   const names = new Proxy(scope, {
@@ -130,6 +133,9 @@ const paint = new Set([
   "textAlign",
   // Drawn after layout: a moved or turned view keeps its layout box.
   "transform",
+  // Text styles: a View or a Press drawn with an input's style ignores them.
+  "fontSize",
+  "textAlignVertical",
 ]);
 
 function pick<T>(table: Record<string, T>, value: unknown, key: string): T {

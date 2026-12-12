@@ -10,13 +10,14 @@ import {
   workTypeLabels,
 } from "@hum/session";
 import { radius, spacing } from "@hum/tokens";
-import { useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import {
-  KeyboardAvoidingView,
+  Keyboard,
   Modal,
   ScrollView,
   StyleSheet,
   Switch,
+  useWindowDimensions,
   View,
 } from "react-native";
 import { Segments } from "../asset-types/ui";
@@ -25,8 +26,13 @@ import { ScanScreen } from "../labels/ScanScreen";
 import { useBack } from "../shell/back-handler.ts";
 import { useTopInset } from "../shell/frame";
 import { Icon } from "../shell/icons";
+import { largeTextScale } from "../shell/layout.ts";
 import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
 import { HumText, Press, useShell } from "../shell/ui";
+import {
+  followSheetKeyboardTop,
+  formSheetKeyboardInset,
+} from "./close-out-draft-model.ts";
 import { workOrderCopy as words } from "./copy.ts";
 import { Choice, Input, type PhoneWorkOrders } from "./WorkOrdersScreen";
 
@@ -43,8 +49,13 @@ export function OnTheSpotSheet({
   running: string[];
   onClose: () => void;
 }) {
-  const { colors, platform } = useShell();
+  const { colors, platform, fontScale } = useShell();
   const top = useTopInset();
+  const keyboardInset = useKeyboardInset(platform === "ios");
+  // From the threshold Cancel takes its own trailing row above the full-width
+  // title, and the help scrolls with the body so the keyboard leaves it room,
+  // as on the Hold sheet (DESIGN.md › Header at large text (#502)).
+  const large = fontScale >= largeTextScale;
   const [type, setType] = useState<OnTheSpotWork["work_type"]>("breakdown");
   const [assetId, setAsset] = useState<string | null>(null);
   const [title, setTitle] = useState("");
@@ -83,24 +94,35 @@ export function OnTheSpotSheet({
       setSaveFailed(true);
     }
   };
+  const help = (
+    <HumText type="body" color={colors.textSecondary}>
+      {t("mobile.onTheSpot.subtitle")}
+    </HumText>
+  );
   return (
     <Modal
       animationType="slide"
       presentationStyle={platform === "ios" ? "formSheet" : "fullScreen"}
       onRequestClose={onClose}
     >
-      <KeyboardAvoidingView
-        behavior={platform === "ios" ? "padding" : undefined}
+      <View
         style={[
           styles.fill,
           {
             backgroundColor: colors.canvas,
             paddingTop: platform === "ios" ? spacing.md : top,
+            paddingBottom: keyboardInset,
           },
         ]}
       >
-        <View style={[styles.header, { borderColor: colors.hairline }]}>
-          <View style={styles.fill}>
+        <View
+          style={[
+            styles.header,
+            { borderColor: colors.hairline },
+            large && styles.headerStacked,
+          ]}
+        >
+          <View style={large ? styles.headingStacked : styles.fill}>
             <HumText
               accessibilityRole="header"
               type="title-section"
@@ -110,11 +132,13 @@ export function OnTheSpotSheet({
                 ? t("mobile.onTheSpot.titleBreakdown")
                 : t("mobile.onTheSpot.titleSafety")}
             </HumText>
-            <HumText type="body" color={colors.textSecondary}>
-              {t("mobile.onTheSpot.subtitle")}
-            </HumText>
+            {large ? null : help}
           </View>
-          <TextButton label={words.cancel} onPress={onClose} />
+          <TextButton
+            label={words.cancel}
+            onPress={onClose}
+            align={large ? "end" : undefined}
+          />
         </View>
         <PinnedBarScope
           style={styles.fill}
@@ -148,6 +172,7 @@ export function OnTheSpotSheet({
                 { paddingBottom: (clearance ?? 0) + spacing.lg },
               ]}
             >
+              {large ? help : null}
               <Segments
                 stackLarge
                 label={words.workType}
@@ -264,7 +289,7 @@ export function OnTheSpotSheet({
             </ScrollView>
           )}
         </PinnedBarScope>
-      </KeyboardAvoidingView>
+      </View>
       {scanning ? (
         <ScanScreen
           siteName={data.siteName}
@@ -312,6 +337,23 @@ export function OnTheSpotSheet({
   );
 }
 
+/**
+ * How far the keyboard reaches into the sheet, in window coordinates. A
+ * KeyboardAvoidingView inside the iOS form sheet measures from the sheet's
+ * top and under-pads by the sheet's offset (#390), and Android's edge-to-edge
+ * Modal window doesn't resize for the keyboard (#824), so the sheet pads its
+ * own content by this instead.
+ */
+function useKeyboardInset(ios: boolean): number {
+  const { height } = useWindowDimensions();
+  const [keyboardTop, setKeyboardTop] = useState<number | null>(null);
+  useLayoutEffect(
+    () => followSheetKeyboardTop(Keyboard, ios, setKeyboardTop),
+    [ios],
+  );
+  return formSheetKeyboardInset(height, keyboardTop);
+}
+
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   body: { padding: spacing.lg, gap: spacing.lg },
@@ -322,6 +364,13 @@ const styles = StyleSheet.create({
     gap: spacing.md,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
+  headerStacked: {
+    flexDirection: "column-reverse",
+    alignItems: "flex-end",
+    gap: 0,
+  },
+  // Stacked, the title takes the full width under Cancel.
+  headingStacked: { alignSelf: "stretch" },
   row: { flexDirection: "row", alignItems: "flex-end", gap: spacing.sm },
   scan: {
     minWidth: 48,
