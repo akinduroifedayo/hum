@@ -23,6 +23,29 @@ export function restoreFocus(
   return true;
 }
 
+type Returnable = Focusable & {
+  disabled?: boolean;
+  getClientRects?: () => { length: number };
+};
+
+/**
+ * Where focus goes back to when a menu closes that the page stayed under
+ * (#871): `opener` while it is on the page, shown and enabled, else
+ * `fallback`, the page's main heading. A hidden button (the narrow search
+ * once the window widens) is still connected, so `restoreFocus` alone would
+ * leave focus on the body.
+ */
+export function returnTarget<T extends Returnable>(
+  opener: T | null,
+  fallback: () => T | null,
+): T | null {
+  const usable =
+    opener?.isConnected &&
+    !opener.disabled &&
+    (opener.getClientRects?.().length ?? 1) > 0;
+  return usable ? opener : fallback();
+}
+
 /** The page's main heading, made focusable by script only. */
 export function pageHeading(doc: Document = document): HTMLElement | null {
   const heading =

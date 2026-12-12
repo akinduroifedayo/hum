@@ -179,10 +179,9 @@ export function moduleMessage(module: ShellModule): string | null {
     : `${module.label} will be added in a later version.`;
 }
 
-export type LaterFeature = "commandMenu" | "manage";
+export type LaterFeature = "manage";
 
 const laterMessages: Record<LaterFeature, string> = {
-  commandMenu: t("web.shell-model.laterMessages.commandMenu"),
   manage: t("web.shell-model.laterMessages.manage"),
 };
 
@@ -283,7 +282,6 @@ export const copy = {
   dismiss: t("web.shell-model.copy.dismiss"),
   commandMenu: t("web.shell-model.copy.commandMenu"),
   searchAndCommands: t("web.shell-model.copy.searchAndCommands"),
-  commandKey: "⌘K",
   assets: t("web.shell-model.copy.assets"),
   clearFilter: t("web.shell-model.copy.clearFilter"),
   breadcrumb: t("web.shell-model.copy.breadcrumb"),

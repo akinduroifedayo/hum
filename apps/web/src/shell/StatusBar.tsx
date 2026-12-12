@@ -1,10 +1,10 @@
 import type { ScheduleSetup } from "@hum/session";
 import { type RefObject, useEffect, useState } from "react";
+import { commandKeycap } from "../command-menu-model.ts";
 import type { ScheduleApi } from "../schedule-api.ts";
 import {
   copy,
   type Layout,
-  laterVersionMessage,
   peopleOnShift,
   type SyncState,
   syncStatusView,
@@ -21,12 +21,14 @@ export function StatusBar({
   layout,
   narrow,
   commandRef,
-  notify,
+  onCommand,
   onReview,
-  command: showCommand = true,
 }: {
-  /** The command menu; a guest has none, as they have no search (#152). */
-  command?: boolean;
+  /**
+   * Opens the command menu (#871). A guest has none, as they have no search
+   * (#152): without it there is no button and no key hint.
+   */
+  onCommand?: () => void;
   sync: SyncState;
   online: boolean;
   siteName: string;
@@ -37,8 +39,7 @@ export function StatusBar({
   schedule?: ScheduleApi;
   layout: Layout;
   narrow: boolean;
-  commandRef: RefObject<HTMLButtonElement | null>;
-  notify: (message: string) => void;
+  commandRef?: RefObject<HTMLButtonElement | null>;
   /** Opens the Conflict Inbox; without it the count is not a control. */
   onReview?: () => void;
 }) {
@@ -85,14 +86,15 @@ export function StatusBar({
     // The narrow head keeps its search button; the footer is wide and compact only.
     return (
       <div className="narrow-status">
-        {showCommand ? (
+        {onCommand ? (
           <button
             ref={commandRef}
             type="button"
             className="status-command"
             aria-label={copy.searchAndCommands}
+            aria-haspopup="dialog"
             title={copy.searchAndCommands}
-            onClick={() => notify(laterVersionMessage("commandMenu"))}
+            onClick={onCommand}
           >
             <Icon id="search" size={20} />
           </button>
@@ -103,7 +105,8 @@ export function StatusBar({
   }
 
   // One link only, the review pill; the rest is read-only (DESIGN.md "Pass 2
-  // look › Web rail and footer"). ⌘K opens the command menu from the shell.
+  // look › Web rail and footer"). The key hint is a hint, not a control:
+  // ⌘K or Ctrl+K opens the command menu from the shell.
   return (
     <footer className="shell-status">
       {status}
@@ -112,9 +115,9 @@ export function StatusBar({
       ) : null}
       {schedule ? <OnShift api={schedule} siteId={siteId} /> : null}
       <span className="status-person">{copy.signedInAs(personName)}</span>
-      {showCommand ? (
+      {onCommand ? (
         <span className="status-hint">
-          <kbd className="status-key">{copy.commandKey}</kbd>
+          <kbd className="status-key">{commandKeycap(navigator.platform)}</kbd>
           {copy.commandMenu}
         </span>
       ) : null}

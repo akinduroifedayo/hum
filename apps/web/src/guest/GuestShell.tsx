@@ -104,7 +104,6 @@ export function GuestShell({
   const layout = useLayout();
   const nav = useNav();
   const online = useSyncExternalStore(subscribeOnline, () => navigator.onLine);
-  const commandRef = useRef<HTMLButtonElement>(null);
   const site = currentSite(session);
   const notify = useCallback((text: string, done?: boolean) => {
     toastId.current += 1;
@@ -121,9 +120,6 @@ export function GuestShell({
       personName={session.person.name}
       layout={layout}
       narrow={nav === "bar"}
-      commandRef={commandRef}
-      command={false}
-      notify={notify}
     />
   );
 

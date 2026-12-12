@@ -244,6 +244,9 @@ export interface WorkOrdersPageProps {
   /** Open the Requests board, or one request on it, once. */
   requestsOpening?: boolean | string;
   onRequestsOpened?: () => void;
+  /** Back to the Work orders board from Week or Requests, once (#871). */
+  workOrdersOpening?: boolean;
+  onWorkOrdersOpened?: () => void;
   onOpenAsset: (id: string) => void;
   onDowntimeChanged: () => void;
   /** Opens Settings › Crews & shifts, read-only for most roles (#157). */
@@ -270,6 +273,8 @@ export function WorkOrdersPage({
   onOpened,
   requestsOpening = false,
   onRequestsOpened,
+  workOrdersOpening = false,
+  onWorkOrdersOpened,
   onOpenAsset,
   onDowntimeChanged,
   onCrews,
@@ -420,6 +425,13 @@ export function WorkOrdersPage({
     setBoard("requests");
     onRequestsOpened?.();
   }, [requestsOpening, onRequestsOpened]);
+
+  useEffect(() => {
+    if (!workOrdersOpening) return;
+    setRequestOpening(null);
+    setBoard("work_orders");
+    onWorkOrdersOpened?.();
+  }, [workOrdersOpening, onWorkOrdersOpened]);
 
   useEffect(() => {
     setPopover(false);
