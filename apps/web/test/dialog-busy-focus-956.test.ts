@@ -60,15 +60,21 @@ class FakeElement {
   }
 }
 
-let sheet: ReturnType<typeof makeDialog>;
-function makeDialog() {
+let sheet: { dialog: FakeElement };
+function makeDialog(): {
+  doc: FakeDocument;
+  dialog: FakeElement;
+  close: FakeElement;
+  cancel: FakeElement;
+  save: FakeElement;
+} {
   const doc = new FakeDocument();
   const dialog = new FakeElement(doc);
   const close = dialog.add(new FakeElement(doc));
   const cancel = dialog.add(new FakeElement(doc));
   const save = dialog.add(new FakeElement(doc));
-  sheet = { doc, dialog, close, cancel, save };
-  return sheet;
+  sheet = { dialog };
+  return { doc, dialog, close, cancel, save };
 }
 
 /** The hold reacts after the browser's focusout settles. */
@@ -76,8 +82,11 @@ const settle = () => new Promise<void>((resolve) => queueMicrotask(resolve));
 
 const load = async () => {
   const { holdBusyFocus } = await import("../src/ui/dialog-busy.ts");
-  return (dialog: FakeElement) =>
-    holdBusyFocus(dialog as unknown as HTMLElement);
+  return (dialog: FakeElement, left: FakeElement) =>
+    holdBusyFocus(
+      dialog as unknown as HTMLElement,
+      left as unknown as HTMLElement,
+    );
 };
 
 describe("focus in a busy dialog (#956)", () => {
@@ -85,7 +94,7 @@ describe("focus in a busy dialog (#956)", () => {
     const hold = await load();
     const { doc, dialog, close, cancel, save } = makeDialog();
     close.focus();
-    hold(dialog);
+    hold(dialog, close);
     close.disable();
     cancel.disable();
     save.disable();
@@ -95,18 +104,23 @@ describe("focus in a busy dialog (#956)", () => {
 
   it("moves focus back in when it was already lost before the hold", async () => {
     const hold = await load();
-    const { doc, dialog, close } = makeDialog();
+    const { doc, dialog, close, cancel, save } = makeDialog();
     close.focus();
     close.disable();
-    hold(dialog);
+    cancel.disable();
+    save.disable();
+    const release = hold(dialog, close);
     assert.equal(doc.activeElement, dialog);
+    close.disabled = false;
+    release();
+    assert.equal(doc.activeElement, close, "a retry starts from the ×");
   });
 
   it("leaves focus on a control that stays usable", async () => {
     const hold = await load();
     const { doc, dialog, close, save } = makeDialog();
     save.focus();
-    hold(dialog);
+    hold(dialog, save);
     close.disable();
     await settle();
     assert.equal(doc.activeElement, save);
@@ -116,7 +130,7 @@ describe("focus in a busy dialog (#956)", () => {
     const hold = await load();
     const { doc, dialog, close } = makeDialog();
     close.focus();
-    const release = hold(dialog);
+    const release = hold(dialog, close);
     close.disable();
     await settle();
     close.disabled = false;
@@ -128,7 +142,7 @@ describe("focus in a busy dialog (#956)", () => {
     const hold = await load();
     const { doc, dialog, close, save } = makeDialog();
     close.focus();
-    const release = hold(dialog);
+    const release = hold(dialog, close);
     close.disable();
     await settle();
     save.focus();
@@ -141,7 +155,7 @@ describe("focus in a busy dialog (#956)", () => {
     const hold = await load();
     const { dialog, close } = makeDialog();
     close.focus();
-    const release = hold(dialog);
+    const release = hold(dialog, close);
     release();
     assert.equal(dialog.listeners.get("focusout")?.size ?? 0, 0);
   });
@@ -152,9 +166,14 @@ describe("focus in a busy dialog (#956)", () => {
       "utf8",
     );
     assert.match(modal, /<AriaDialog\s[^>]*ref=\{dialogRef\}/);
-    assert.match(
-      modal,
-      /if \(!isBusy \|\| !dialog\) return;\s*return holdBusyFocus\(dialog\);/,
+    assert.match(modal, /useBusyFocus\(dialogRef, isBusy\);/);
+    const hook = readFileSync(
+      new URL("../src/ui/dialog-busy.ts", import.meta.url),
+      "utf8",
     );
+    // The × is disabled in the same render as busy, so the control focus
+    // left is remembered from focusin, not read when the hold starts.
+    assert.match(hook, /addEventListener\("focusin"/);
+    assert.match(hook, /return holdBusyFocus\(dialog, last\.current\);/);
   });
 });
