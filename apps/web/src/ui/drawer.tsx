@@ -20,6 +20,7 @@ import {
   ModalTrigger,
   modalStyles,
 } from "./modal.tsx";
+import { SheetDrag } from "./sheet-drag.tsx";
 
 /**
  * Drawer: Hum's 440px side sheet with a scrim (Schedule changes, Proposal;
@@ -47,7 +48,8 @@ import {
  * hairline on its inner edge and `--shadow-sheet`, no radius; it slides in
  * with `motion-sheet`, from the left in RTL. `bottom` is a full-width sheet
  * with `--radius-sheet` top corners and the safe-area inset, sliding up with
- * `motion-sheet motion-sheet-up`. No drag to dismiss (not approved).
+ * `motion-sheet motion-sheet-up`, and it can be dragged down to close it
+ * (`SheetDrag`, Motion use 1). The side sheet has no drag.
  */
 
 /** BoardUI's `start` and `top` edges are dropped: Hum has no such sheet. */
@@ -103,6 +105,16 @@ export function Drawer({
 }: DrawerProps) {
   const direction = useDirection();
   const edge = styles.placement[placement];
+  const dialog = (
+    <ModalDialog
+      aria-label={ariaLabel}
+      isBusy={isBusy}
+      skin={edge.skin}
+      className={cx(edge.surface, className)}
+    >
+      {children}
+    </ModalDialog>
+  );
 
   return (
     <AriaModalOverlay
@@ -121,14 +133,11 @@ export function Drawer({
         <>
           <ModalScrim isEntering={isEntering} isExiting={isExiting} />
           <AriaModal className={cx(modalStyles.modal, edge.modal)}>
-            <ModalDialog
-              aria-label={ariaLabel}
-              isBusy={isBusy}
-              skin={edge.skin}
-              className={cx(edge.surface, className)}
-            >
-              {children}
-            </ModalDialog>
+            {placement === "bottom" ? (
+              <SheetDrag isBusy={isBusy}>{dialog}</SheetDrag>
+            ) : (
+              dialog
+            )}
           </AriaModal>
         </>
       )}
