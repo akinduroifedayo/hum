@@ -42,6 +42,12 @@ import type { AuditApi, AuditEntryView } from "../audit-api.ts";
 import { auditCopy } from "../audit-copy.ts";
 import { mayOpenTrail, type RecordRef, trailScope } from "../audit-model.ts";
 import { CloseOutSettingsPage } from "../close-out/CloseOutSettingsPage.tsx";
+import {
+  type CommandId,
+  commandsFor,
+  heldByWorkflow,
+  isCommandShortcut,
+} from "../command-menu-model.ts";
 import { ConflictInboxPage } from "../conflicts/ConflictInboxPage.tsx";
 import {
   ReviewContext,
@@ -73,6 +79,7 @@ import { useFlags } from "../flags/useFlags.ts";
 import type { FlagsApi } from "../flags-api.ts";
 import { flagsCopy } from "../flags-copy.ts";
 import { assetFlagsFor, flagListFor } from "../flags-model.ts";
+import { pageHeading, returnTarget } from "../focus-return.ts";
 import { HoldReasonsPage } from "../hold-reasons/HoldReasonsPage.tsx";
 import { QrCard } from "../labels/QrCard.tsx";
 import { type ShellLabels, useLabels } from "../labels/useLabels.tsx";
@@ -146,7 +153,6 @@ import { crewsAccess } from "../schedule-model.ts";
 import {
   isFilterShortcut,
   type Layout,
-  laterVersionMessage,
   layoutFor,
   navFor,
   railSlot,
@@ -160,6 +166,7 @@ import type { TriageApi } from "../triage-api.ts";
 import { AssetWork } from "../work-orders/AssetWork.tsx";
 import { WorkOrdersPage } from "../work-orders/WorkOrdersPage.tsx";
 import type { WorkOrdersApi } from "../work-orders-api.ts";
+import { CommandMenu } from "./CommandMenu.tsx";
 import { Dock, type ShellPage } from "./Dock.tsx";
 import { Rail } from "./Rail.tsx";
 import { StatusBar } from "./StatusBar.tsx";
@@ -361,6 +368,14 @@ export function Shell({
 
   const filterRef = useRef<HTMLInputElement>(null);
   const commandRef = useRef<HTMLButtonElement>(null);
+  // The command menu (#871), with what had focus and, from the narrow
+  // header, the button that opened it.
+  const [commandMenu, setCommandMenu] = useState<{
+    opener: HTMLElement | null;
+    trigger: HTMLElement | null;
+  } | null>(null);
+  /** Where focus stood when a command ran, until its page has landed. */
+  const [landing, setLanding] = useState<HTMLElement | null>(null);
   const requestLinksLeaveGuard = useRef<((leave: () => void) => void) | null>(
     null,
   );
@@ -447,6 +462,23 @@ export function Shell({
   });
   const mayNotificationSettings =
     notificationsProp !== undefined && notifications.inbox;
+  const commands = useMemo(
+    () =>
+      commandsFor(session, {
+        workOrders: workOrders !== undefined,
+        triage: workOrders?.triage !== undefined,
+        notifications: notifications.inbox,
+        conflictInbox: mayInbox,
+        notificationSettings: mayNotificationSettings,
+      }),
+    [
+      session,
+      workOrders,
+      notifications.inbox,
+      mayInbox,
+      mayNotificationSettings,
+    ],
+  );
   const mayNotificationDefaults =
     notificationsProp !== undefined &&
     mayHere(session, "setNotificationDefaults");
@@ -916,6 +948,71 @@ export function Shell({
       }),
     );
   };
+  const goTo = (next: ShellPage) => {
+    if (next !== page || requestView)
+      guard(() => leavePage(() => setPage(next)));
+  };
+  const [workOrdersOpening, setWorkOrdersOpening] = useState(false);
+  const clearWorkOrdersOpening = useCallback(
+    () => setWorkOrdersOpening(false),
+    [],
+  );
+  // Each command runs the entry it names in DESIGN.md › Command menu.
+  const commandRuns: Record<CommandId, () => void> = {
+    "work-orders": () =>
+      guard(() =>
+        leavePage(() => {
+          setWorkOrdersOpening(true);
+          if (page !== "work-orders" || requestView) setPage("work-orders");
+        }),
+      ),
+    "request-triage": () =>
+      guard(() =>
+        leavePage(() => {
+          setRequestsOpening(true);
+          setPage("work-orders");
+        }),
+      ),
+    assets: () => goTo("assets"),
+    notifications: openNotificationsPage,
+    "conflict-inbox": () => guard(() => leavePage(() => openInbox(null))),
+    "notification-settings": openNotificationSettings,
+  };
+  const closeCommandMenu = () => {
+    const opener = commandMenu?.opener ?? null;
+    setCommandMenu(null);
+    requestAnimationFrame(() => returnTarget(opener, pageHeading)?.focus());
+  };
+  // Focus goes back to what had it first, so an unsaved-changes dialog
+  // returns there on Stay; then the destination's own focus, or its heading.
+  const runCommand = (id: CommandId) => {
+    const opener = commandMenu?.opener ?? null;
+    const run = commandRuns[id];
+    setCommandMenu(null);
+    requestAnimationFrame(() => {
+      const back = returnTarget(opener, pageHeading);
+      back?.focus();
+      setLanding(back);
+      run();
+    });
+  };
+  useEffect(() => {
+    if (!landing || leaving) return;
+    const frame = requestAnimationFrame(() => {
+      const active = document.activeElement;
+      if (
+        !active ||
+        active === document.body ||
+        !active.isConnected ||
+        active === landing
+      )
+        pageHeading()?.focus();
+      setLanding(null);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [landing, leaving]);
+  // A menu opened at one site never runs at another.
+  useEffect(() => setCommandMenu(null), [site.id]);
   // An email's link (#413, rule 8) opens its notification or the settings
   // once, after sign-in; then the address is plain again.
   const emailLinkRef = useRef(emailLink(window.location.search));
@@ -1271,12 +1368,18 @@ export function Shell({
 
   useEffect(() => {
     const onKey = (e: globalThis.KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+      if (isCommandShortcut(e)) {
         e.preventDefault();
-        setTrayOpen(false);
-        // Narrow has a search button to land on; wide and compact show ⌘K as a hint.
-        if (commandRef.current) commandRef.current.focus();
-        else notify(laterVersionMessage("commandMenu"));
+        // A dialog or menu that holds focus keeps the shortcut.
+        if (heldByWorkflow(document)) return;
+        const opener = document.activeElement;
+        setCommandMenu({
+          opener:
+            opener instanceof HTMLElement && opener !== document.body
+              ? opener
+              : null,
+          trigger: null,
+        });
         return;
       }
       const target = e.target instanceof HTMLElement ? e.target : null;
@@ -1289,7 +1392,7 @@ export function Shell({
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [notify]);
+  }, []);
 
   const onDrawerKey = (e: KeyboardEvent<HTMLElement>) => {
     if (e.key === "Escape") {
@@ -1448,7 +1551,12 @@ export function Shell({
       layout={layout}
       narrow={nav === "bar"}
       commandRef={commandRef}
-      notify={notify}
+      onCommand={() =>
+        setCommandMenu({
+          opener: commandRef.current,
+          trigger: commandRef.current,
+        })
+      }
     />
   );
 
@@ -1476,10 +1584,7 @@ export function Shell({
             page={requestView ? "request" : page}
             nav={nav}
             notify={notify}
-            onPage={(next) => {
-              if (next !== page || requestView)
-                guard(() => leavePage(() => setPage(next)));
-            }}
+            onPage={goTo}
             onSwitchSite={(id) =>
               guard(() => leavePage(() => sites.onSwitchSite(id)))
             }
@@ -1580,6 +1685,8 @@ export function Shell({
               onOpened={clearWorkOrderOpening}
               requestsOpening={requestsOpening}
               onRequestsOpened={clearRequestsOpening}
+              workOrdersOpening={workOrdersOpening}
+              onWorkOrdersOpened={clearWorkOrdersOpening}
               onDowntimeChanged={assets.reload}
               onCrews={mayCrews ? () => setPage("crews") : undefined}
               {...(documents ? { documents: documents.api } : {})}
@@ -2263,11 +2370,24 @@ export function Shell({
           {leaving && isLeaveGuarded(page) ? (
             <LeaveDialog
               intro={leaveIntro(page, site.name)}
-              onStay={() => setLeaving(null)}
+              onStay={() => {
+                setLeaving(null);
+                setLanding(null);
+              }}
               onLeave={() => {
                 setLeaving(null);
                 leaving();
               }}
+            />
+          ) : null}
+          {commandMenu ? (
+            <CommandMenu
+              commands={commands}
+              siteName={site.name}
+              narrow={sheet}
+              trigger={commandMenu.trigger}
+              onRun={runCommand}
+              onClose={closeCommandMenu}
             />
           ) : null}
           <Toast message={toast} onDone={clearToast} />

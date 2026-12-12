@@ -3593,8 +3593,6 @@ export const web = {
   "web.shell-model.moduleTooltip.badge": "Coming later",
   "web.shell-model.moduleTooltip.body":
     "{label} will be added in a later version. Sites, locations, assets, and people are ready now.",
-  "web.shell-model.laterMessages.commandMenu":
-    "The command menu is coming in a later version.",
   "web.shell-model.laterMessages.manage":
     "The Manage menu is coming in a later version.",
   "web.shell-model.syncPill.text": "Saved on device",

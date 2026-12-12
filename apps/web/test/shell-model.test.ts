@@ -23,7 +23,7 @@ import {
 } from "../src/shell-model.ts";
 import { assertNoBannedTerms, designMd } from "./glossary.ts";
 
-const laterFeatures: LaterFeature[] = ["commandMenu", "manage"];
+const laterFeatures: LaterFeature[] = ["manage"];
 
 const syncStates: SyncState[] = [
   { kind: "saved_on_device" },
