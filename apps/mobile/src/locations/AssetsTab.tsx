@@ -71,6 +71,7 @@ import {
 import { Note, PrimaryButton } from "../auth/ui";
 import { DocumentsEntry } from "../documents/DocumentsEntry";
 import { flagCopy } from "../flags/copy.ts";
+import type { LeadReport } from "../flags/tip.ts";
 import { FieldMark, OpenClashes } from "../inbox/FieldReview";
 import { type LateOnRecord, ReviewBanner } from "../inbox/ReviewBanner";
 import {
@@ -344,13 +345,13 @@ export function AssetsTab({
   /** The first-run flag tip as a note in the page, at large text (#979). */
   flagTip?: FlagTipNoteProps | null;
   /** Where the primary action's bottom is on screen, null when the page has none (#979). */
-  onLeadFrame?: (frame: { bottom: number } | null) => void;
+  onLeadFrame?: (report: LeadReport) => void;
 }) {
   const { platform, colors, reduceMotion } = useShell();
   const leadRef = useRef<ViewInstance>(null);
   const measureLead = () =>
     leadRef.current?.measureInWindow((_x, y, _width, height) =>
-      onLeadFrame?.({ bottom: y + height }),
+      onLeadFrame?.({ page: leadPage, frame: { bottom: y + height } }),
     );
   const status = useShellStatus();
   const {
@@ -363,6 +364,8 @@ export function AssetsTab({
     query,
     overlay,
   } = assets;
+  /** The asset page the primary action's report belongs to (#979). */
+  const leadPage = asset?.id ?? null;
   const searching = query !== null;
   const level = useMemo(
     () => levelOf(tree, site.name, levelId),
@@ -887,9 +890,12 @@ export function AssetsTab({
       }
     : null;
   const hasLead = Boolean(assetPage?.lead);
+  // Each page reports again, so the shell never places the tip by another
+  // page's primary action.
   useEffect(() => {
-    if (!hasLead) onLeadFrame?.(null);
-  }, [hasLead, onLeadFrame]);
+    if (hasLead) measureLead();
+    else onLeadFrame?.({ page: leadPage, frame: null });
+  }, [leadPage, hasLead, onLeadFrame]);
 
   return (
     <>

@@ -96,3 +96,22 @@ export function flagTipLook(input: {
     return "note";
   return "bubble";
 }
+
+/** A page's report of its primary action: which asset page (null: none open) and its frame (null: the page has none). */
+export type LeadReport = {
+  page: string | null;
+  frame: { bottom: number } | null;
+};
+
+/**
+ * The primary action of the page now showing, or undefined until that page
+ * has reported, so another page's report never places the tip (#979).
+ */
+export function leadOn(
+  report: LeadReport | undefined,
+  page: string | null,
+): { bottom: number } | null | undefined {
+  return report !== undefined && report.page === page
+    ? report.frame
+    : undefined;
+}
