@@ -1,0 +1,91 @@
+import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
+import { join, relative } from "node:path";
+import { describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
+
+// #881 look sweep F-B: a control that turns the browser outline off must draw
+// Hum's focus ring instead (DESIGN.md line 242). The tag's Remove × did not.
+// Every outline-off rule in the web app is listed below with what draws focus
+// in its place, so a new one fails here until someone checks it.
+
+const src = fileURLToPath(new URL("../src/", import.meta.url));
+const read = (path: string) => readFileSync(join(src, path), "utf8");
+
+const OFF = /outline:\s*(?:none|0)\b|\boutline-none\b|\boutline-0\b/g;
+
+function filesUnder(dir: string): string[] {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const path = join(dir, entry.name);
+    if (entry.isDirectory()) return filesUnder(path);
+    return /\.(tsx?|css)$/.test(entry.name) ? [path] : [];
+  });
+}
+
+/**
+ * Outline-off rules per file, each checked by hand (#881 F-B audit):
+ * where the ring is drawn instead, or why the element never takes Tab focus.
+ */
+const AUDITED: Record<string, number> = {
+  // .audit-search input: the wrapper rings on :focus-within. .audit-phone-title:
+  // the ring moves to ::after.
+  "audit.css": 2,
+  // Headings focused from code only (tabindex=-1), not controls (#403, #723).
+  "close-out.css": 1,
+  "delivery-log.css": 1,
+  "notifications.css": 2,
+  // .loc-tree: the selected row draws the ring on :focus-visible.
+  "locations.css": 1,
+  // .req-photo-remove: the ring moves to ::before.
+  "requests.css": 1,
+  // Switcher search field: a 2px ring on its own edge so it never clips.
+  "sites.css": 1,
+  // Each has ui-focus:ui-focus-ring beside it.
+  "ui/button.tsx": 1,
+  "ui/chip.tsx": 1,
+  "ui/icon-button.tsx": 1,
+  "ui/segmented-control.tsx": 1,
+  "ui/select.tsx": 1,
+  "ui/tabs.tsx": 2,
+  "ui/toast.tsx": 3, // the region is a landmark; toast and close ring
+  // Inner inputs: the field frame rings on focus-within.
+  "ui/input.tsx": 1,
+  "ui/textarea.tsx": 1,
+  // React Aria keeps these buttons out of the Tab order
+  // (excludeFromTabOrder in useComboBox and useNumberField).
+  "ui/combobox.tsx": 1,
+  "ui/number-field.tsx": 1,
+  // Surfaces that hold focus while open (dialog, popover, menu, palette);
+  // rows ring with ui-focus-ring-inset or the highlight row (#870), the
+  // palette's search hands its ring to the active row, its close button rings.
+  "ui/command-palette.tsx": 6,
+  "ui/menu-styles.ts": 3,
+  "ui/modal.tsx": 2,
+  "ui/popover.tsx": 2,
+  // The grid hands focus to a tag; the tag and its Remove × each ring.
+  "ui/tag-group.tsx": 3,
+};
+
+describe("every control that turns the outline off draws a focus ring (#881 F-B)", () => {
+  it("gives the tag's Remove × Hum's focus ring", () => {
+    const text = read("ui/tag-group.tsx");
+    const remove = /remove:\s*\[([\s\S]*?)\]\.join/.exec(text);
+    assert.ok(remove, "tag-group.tsx has the remove button's styles");
+    const styles = remove[1] ?? "";
+    assert.match(styles, /outline-none/);
+    assert.match(
+      styles,
+      /data-focus-visible:ui-focus-ring-inset/,
+      "the Remove × rings when it holds keyboard focus",
+    );
+  });
+
+  it("has checked every outline-off rule in the web app", () => {
+    const found: Record<string, number> = {};
+    for (const file of filesUnder(src)) {
+      const count = readFileSync(file, "utf8").match(OFF)?.length ?? 0;
+      if (count) found[relative(src, file)] = count;
+    }
+    assert.deepEqual(found, AUDITED);
+  });
+});
