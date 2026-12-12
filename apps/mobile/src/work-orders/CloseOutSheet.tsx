@@ -62,6 +62,7 @@ import { useBack } from "../shell/back-handler.ts";
 import {
   DetentSheet,
   type DetentSheetHandle,
+  SheetFirstField,
   SheetScrollView,
 } from "../shell/DetentSheet";
 import { useBottomInset, useTopInset } from "../shell/frame";
@@ -289,6 +290,7 @@ export function CloseOutSheet({
   const [picking, setPicking] = useState<PickField | null>(null);
   const scroll = useRef<ScrollViewInstance>(null);
   const at = useRef<Record<string, number>>({});
+  const [barHeight, setBarHeight] = useState<number | null>(null);
 
   const code = codeOf(order);
   const layout = closeOutLayoutOf(view);
@@ -497,6 +499,7 @@ export function CloseOutSheet({
         }
       >
         <PinnedBarScope
+          onBarHeight={setBarHeight}
           bar={
             order.status === "complete" ? (
               <PinnedActionBar style={styles.footer}>
@@ -550,6 +553,7 @@ export function CloseOutSheet({
           {(clearance) => (
             <SheetScrollView
               ref={scroll}
+              obscured={clearance}
               style={styles.fill}
               contentContainerStyle={[
                 styles.content,
@@ -659,16 +663,20 @@ export function CloseOutSheet({
               ) : null}
 
               {media ? (
-                <Attachments
-                  media={media}
-                  order={order}
-                  heading={false}
-                  voice={
-                    closeOut.aiEnabled === true ? closeOut.voice : undefined
-                  }
-                  onVoiceBusy={voiceStatus}
-                  online={online}
-                />
+                // The capture row is the first field: the sheet opens at half
+                // only when half shows it whole above the bar (#824 G1).
+                <SheetFirstField bar={barHeight}>
+                  <Attachments
+                    media={media}
+                    order={order}
+                    heading={false}
+                    voice={
+                      closeOut.aiEnabled === true ? closeOut.voice : undefined
+                    }
+                    onVoiceBusy={voiceStatus}
+                    online={online}
+                  />
+                </SheetFirstField>
               ) : null}
 
               {closeOut.aiEnabled === true &&
@@ -965,6 +973,7 @@ export function CloseOutSheet({
       ref={sheetRef}
       full={picking !== null && !ios}
       onClose={cancel}
+      firstField={Boolean(media)}
     >
       {body}
     </DetentSheet>

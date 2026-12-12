@@ -85,17 +85,24 @@ function useReduceTransparency(): boolean {
 export function PinnedBarScope({
   bar,
   style,
+  onBarHeight,
   children,
 }: {
   /** A PinnedActionBar, or null when the screen has none right now. */
   bar: ReactNode;
   style?: StyleProp<ViewStyle>;
+  /** Told the bar's height as it lays out: a sheet's first field (#824 G1). */
+  onBarHeight?: (height: number) => void;
   children: (clearance: number | null) => ReactNode;
 }) {
   const target: Target = useRef<ComponentRef<typeof View>>(null);
   const [height, setHeight] = useState(0);
   const keyboard = useKeyboardShown();
   const shown = bar !== null && bar !== undefined && bar !== false;
+  // With no bar there's no layout to tell a sheet's first field the height.
+  useEffect(() => {
+    if (!shown) onBarHeight?.(0);
+  }, [shown, onBarHeight]);
   return (
     <View style={[styles.fill, style]}>
       <BlurTargetView ref={target} style={styles.fill}>
@@ -104,7 +111,10 @@ export function PinnedBarScope({
       {shown ? (
         <View
           style={keyboard ? undefined : styles.dock}
-          onLayout={(e) => setHeight(e.nativeEvent.layout.height)}
+          onLayout={(e) => {
+            setHeight(e.nativeEvent.layout.height);
+            onBarHeight?.(e.nativeEvent.layout.height);
+          }}
         >
           <BarScope.Provider value={{ target, keyboard }}>
             {bar}

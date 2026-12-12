@@ -4,6 +4,7 @@ import { describe, it } from "node:test";
 import {
   detentTopsOf,
   sheetKeyboardInsetOf,
+  sheetPaddingOf,
 } from "../src/shell/detent-sheet.ts";
 
 // #824: from half, the first tap on Report a problem's field brought the
@@ -46,8 +47,11 @@ describe("a detent sheet's keyboard padding follows its rise (#824)", () => {
   it("pads on the UI thread from where the sheet's top is", () => {
     assert.match(
       sheet,
-      /paddingBottom: sheetKeyboardInsetOf\(top\.get\(\), tops, keyboardInset\)/,
+      /paddingBottom: sheetPaddingOf\(top\.get\(\), tops, keyboardInset, held\.get\(\)\)/,
     );
+    // Without a held padding, it is the keyboard inset in step with the rise.
+    assert.equal(sheetPaddingOf(tops.half, tops, 300, 0), 0);
+    assert.equal(sheetPaddingOf(tops.full, tops, 300, 0), 300);
     assert.doesNotMatch(sheet, /\{ paddingBottom: keyboardInset \}/);
   });
 });
