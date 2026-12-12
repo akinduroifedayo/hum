@@ -28,9 +28,7 @@ const SHIPPED_PARTS = [
   "src/ui/theme.css",
 ];
 /** Screens reach the parts through `@/badge.tsx` and the like, not directly. */
-const SCREEN_PARTS = new Set([
-  "@/badge.tsx",
-]);
+const SCREEN_PARTS = new Set(["@/badge.tsx"]);
 const PART_PACKAGES =
   /^(react-aria-components|react-aria|@react-aria\/|react-stately|@react-stately\/|motion|framer-motion|tailwind-merge|tailwindcss|@tailwindcss\/)/;
 
