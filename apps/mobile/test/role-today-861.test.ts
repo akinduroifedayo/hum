@@ -9,9 +9,9 @@ import {
   type SiteRequest,
   type TimeSheet,
   type WorkOrder,
-  type WorkOrderStatus,
   weekRangeLabel,
 } from "@hum/session";
+import type { LocalRecord } from "@hum/sync/device";
 import {
   liftOf,
   pendingText,
@@ -21,6 +21,7 @@ import {
   weekAsChart,
   weekOf,
 } from "../src/home/role-today.ts";
+import { shownLinkedStatus } from "../src/requests/linked.ts";
 
 // Today by role (#861, DESIGN.md *Phone Today by role*): which groups a
 // person's Home shows, in what order and state, from data the phone holds.
@@ -30,6 +31,7 @@ const ASH = "a0000000-0000-4000-8000-000000000002";
 const BEA = "a0000000-0000-4000-8000-000000000003";
 const CAL = "a0000000-0000-4000-8000-000000000004";
 const TZ = "America/Chicago";
+const SITE = "5a1e0000-0000-4000-8000-0000000000f1";
 // Thursday 3 December 2026, midday at the site; the week runs Mon 30 Nov to Sun 6 Dec.
 const NOW = new Date("2026-12-03T18:00:00.000Z");
 const TODAY = "2026-12-03";
@@ -293,13 +295,31 @@ describe("scope changes", () => {
 });
 
 describe("Requester: My requests", () => {
-  const linked = (id: string | null) =>
-    (
-      ({ "wo-a": "scheduled", "wo-m": "closed" }) as Record<
-        string,
-        WorkOrderStatus
-      >
-    )[id ?? ""] ?? null;
+  // The restricted projection a Requester-only phone pulls, read through the
+  // same decision as the request's page.
+  const projected = { "wo-a": "scheduled", "wo-m": "closed" } as const;
+  const store = {
+    confirmedRecords: (table: string): LocalRecord[] =>
+      table === "request_work_order"
+        ? Object.entries(projected).map(([id, status]) => ({
+            table,
+            id,
+            site_id: SITE,
+            version: 1,
+            field_versions: {},
+            data: { id, status },
+          }))
+        : [],
+  };
+  const linked: NonNullable<RoleTodayInput["requests"]>["linked"] = (
+    request,
+    fresh,
+  ) =>
+    shownLinkedStatus(store, request, {
+      fresh,
+      readsSite: false,
+      siteId: SITE,
+    });
   const list = [
     request("s", "sent", "2026-12-03T15:00:00.000Z"),
     request("a", "approved", "2026-12-02T15:00:00.000Z", {
@@ -375,6 +395,10 @@ describe("Requester: My requests", () => {
       rows.find((r) => r.id === "r")?.extra,
       "The light is on a dimmer.",
     );
+    const failed = mine({
+      sync: { syncedAt: NOW.getTime(), online: true, syncError: true },
+    }).groups.flatMap((g) => g.rows);
+    assert.ok(failed.every((r) => !r.extra?.startsWith("Work order status")));
   });
 
   it("is quiet when none are Sent, keeping the decisions under it", () => {

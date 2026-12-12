@@ -41,14 +41,14 @@ import {
   screenMargin,
   touchTarget,
 } from "../shell/layout.ts";
-import { HumText, Press, useShell } from "../shell/ui";
+import { HumText, Press, useShell, useShellStatus } from "../shell/ui";
 import { ScreenBar } from "../sites/ui";
 import { PhotoCamera } from "../work-orders/Attachments";
 import { workOrderCopy } from "../work-orders/copy.ts";
 import { deleteFile } from "../work-orders/media-files.ts";
+import { shownLinkedStatus } from "./linked.ts";
 import { discardQueuedRequest, type QueuedRequest } from "./offline.ts";
 import {
-  linkedStatus,
   placeOf,
   type RequestPlace,
   requestLabels,
@@ -122,6 +122,8 @@ interface SiteRequests {
   onRead: (requestId: string) => void;
   server: string;
   canEdit: boolean;
+  /** May read site records here, for a linked status (`shownLinkedStatus`). */
+  readsSite: boolean;
   photoLimit: number | null;
   onPhoto: (requestId: string, uri: string) => Promise<string | null>;
 }
@@ -541,13 +543,22 @@ function RequestPage({
   request,
   server,
   canEdit,
+  readsSite,
+  siteId,
   photoLimit,
   onWrite,
   onPhoto,
   place,
 }: Pick<
   SiteRequests & PhoneMyRequests,
-  "store" | "server" | "canEdit" | "photoLimit" | "onWrite" | "onPhoto"
+  | "store"
+  | "server"
+  | "canEdit"
+  | "readsSite"
+  | "siteId"
+  | "photoLimit"
+  | "onWrite"
+  | "onPhoto"
 > & {
   request: SiteRequest;
   place: RequestPlace | null;
@@ -558,10 +569,13 @@ function RequestPage({
   const [camera, setCamera] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const mayEdit = canEdit && request.state === "sent";
-  const status =
-    request.state === "approved" || request.state === "merged"
-      ? linkedStatus(store, request.work_order_id)
-      : null;
+  const shell = useShellStatus();
+  // The same decision as the Today row: hidden offline or after a failed refresh.
+  const status = shownLinkedStatus(store, request, {
+    fresh: shell.connection === "online" && !shell.syncError,
+    readsSite,
+    siteId,
+  });
   const refused = store
     .notApplied()
     .filter((entry) => belongs(entry, request.id))

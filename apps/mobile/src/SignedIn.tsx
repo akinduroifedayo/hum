@@ -2144,6 +2144,7 @@ export function SignedIn({
                     },
                     server,
                     canEdit: requester,
+                    readsSite: mayHere(shown, "readSiteRecords"),
                     photoLimit:
                       typeof photoLimit === "number" ? photoLimit : null,
                     onWrite: onLocalWrite,

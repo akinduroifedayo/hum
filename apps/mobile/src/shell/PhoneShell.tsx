@@ -62,13 +62,13 @@ import { type AssetsData, AssetsTab, useAssets } from "../locations/AssetsTab";
 import { buttonLook } from "../primitives.ts";
 import type { TapTarget } from "../push/receive.ts";
 import { tapPlan } from "../push/tap.ts";
+import { shownLinkedStatus } from "../requests/linked.ts";
 import {
   MyRequests,
   MyRequestsEntry,
   myRequestsTitle,
   type PhoneMyRequests,
 } from "../requests/MyRequests";
-import { linkedStatus } from "../requests/place.ts";
 import { type PhoneRequests, requestItemId } from "../requests/RequestsSection";
 import { BackControl, useBackStep } from "../sites/ui";
 import { workOrderCopy } from "../work-orders/copy.ts";
@@ -1637,7 +1637,12 @@ function Frame({
             ownRequests && ownRequests.siteId !== null
               ? {
                   list: ownRequests.requests,
-                  linked: (id) => linkedStatus(ownRequests.store, id),
+                  linked: (request, fresh) =>
+                    shownLinkedStatus(ownRequests.store, request, {
+                      fresh,
+                      readsSite: ownRequests.readsSite,
+                      siteId: ownRequests.siteId,
+                    }),
                   // A row opens over Home on the My requests page.
                   opens: true,
                 }

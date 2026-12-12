@@ -211,7 +211,14 @@ export interface RoleTodayInput {
   } | null;
   requests: {
     list: readonly SiteRequest[];
-    linked: (workOrderId: string | null) => WorkOrderStatus | null;
+    /**
+     * The linked work order's status to show, decided once for the row and
+     * the request's page (`shownLinkedStatus`): `fresh` is this pull's.
+     */
+    linked: (
+      request: Pick<SiteRequest, "state" | "work_order_id">,
+      fresh: boolean,
+    ) => WorkOrderStatus | null;
     /** The request opens somewhere this person reaches. */
     opens: boolean;
   } | null;
@@ -653,10 +660,7 @@ function requestsOf(
     .sort((a, b) => b.created_at.localeCompare(a.created_at))
     .map((request) => {
       const day = siteToday(new Date(request.created_at), input.timeZone);
-      const linked =
-        fresh && (request.state === "approved" || request.state === "merged")
-          ? requests.linked(request.work_order_id)
-          : null;
+      const linked = requests.linked(request, fresh);
       const extra =
         request.state === "rejected"
           ? request.reject_reason?.trim() || null
