@@ -36,17 +36,27 @@ import { TimeCategoryControl } from "./TimeCategoryControl.tsx";
 /**
  * Approved Hold panel (DESIGN.md "Hold panel (work order on hold)" &
  * WEB REFINEMENT · WO-1039). Porcelain surface in light, elevated slate in dark.
+ * `pill={false}` leaves out the On hold pill where the page already shows it
+ * (the web record's ID line, #881); standalone panels keep it.
  */
-export function HoldPanel({ panel }: { panel: HoldPanelView }) {
+export function HoldPanel({
+  panel,
+  pill = true,
+}: {
+  panel: HoldPanelView;
+  pill?: boolean;
+}) {
   return (
     <section
       className="wo-hold-panel"
       aria-label={`${words.onHold}: ${panel.reason}`}
     >
       <div className="wo-hold-head">
-        <Badge color="amber" icon="hold">
-          {words.onHold}
-        </Badge>
+        {pill ? (
+          <Badge color="amber" icon="hold">
+            {words.onHold}
+          </Badge>
+        ) : null}
         <span className="wo-hold-duration">
           <span className="wo-hold-duration-label">
             {words.holdDurationLabel}
