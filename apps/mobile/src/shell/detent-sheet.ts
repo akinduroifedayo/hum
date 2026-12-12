@@ -96,6 +96,23 @@ export function scrimOf(top: number, tops: DetentTops): number {
 }
 
 /**
+ * How much of the keyboard's height the sheet pads its content by: none at
+ * half, all of it at full, in step as it rises (#824). Padding the half
+ * sheet by the whole keyboard shrank its scroll view to nothing, and
+ * Android took focus off the field the tap had just focused.
+ */
+export function sheetKeyboardInsetOf(
+  top: number,
+  tops: DetentTops,
+  inset: number,
+): number {
+  "worklet";
+  const span = tops.half - tops.full;
+  if (span <= 0) return inset;
+  return inset * Math.min(1, Math.max(0, (tops.half - top) / span));
+}
+
+/**
  * What a sheet's typed text is kept in when it closes (#824 G1): one entry
  * per place it was typed, for as long as the app runs. Sending drops it.
  */
