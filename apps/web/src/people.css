@@ -678,18 +678,11 @@
   border-bottom: var(--hairline-width) solid var(--border-hairline);
   cursor: pointer;
 }
-.add-role input[type="radio"] {
-  flex-shrink: 0;
-  width: var(--checkbox-size);
-  height: var(--checkbox-size);
-  margin: 0;
-  accent-color: var(--text-primary);
-}
-.add-role > span,
 .add-role-text {
   display: grid;
 }
-/* A tick box's own field fills the row, so the whole row takes the click. */
+/* A tick box's or radio's own field fills the row, so the whole row takes
+   the click. */
 .add-roles-group,
 .add-roles-group > div {
   gap: 0;

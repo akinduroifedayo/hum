@@ -145,6 +145,14 @@
   align-items: center;
   gap: var(--space-sm);
 }
+/* The add-more links: ghost Buttons drawn as today's plain links, so the row
+   and the footer under it keep today's offsets. */
+.proof-add-more > button {
+  height: auto;
+  padding-inline: 0;
+  gap: var(--compact-space);
+  border: 0;
+}
 
 /* Dialog checks. */
 .proof-checks {
@@ -219,6 +227,15 @@
 }
 .proof-pair.is-stacked {
   grid-template-columns: minmax(0, 1fr);
+}
+/* The shipped wash is fixed to the window, so only the side nearest the top
+   of the page showed it. Here each sample's sheet carries its own, and its
+   tool bar lets that one show through. */
+.proof-pair .shell-sheet.is-washed {
+  background-attachment: scroll;
+}
+.proof-pair .is-washed .wash-ground {
+  background: none;
 }
 .proof-grounds {
   display: grid;

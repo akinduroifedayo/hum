@@ -1,6 +1,17 @@
 // Copyright (c) 2026 Mertcan Dundar Esmergul (BoardUI)
 // MIT License, see https://github.com/BoardUI/boardui/blob/c87984b/LICENSE
-import type { ReactNode, Ref } from "react";
+import {
+  type CSSProperties,
+  createElement,
+  type JSX,
+  type KeyboardEvent,
+  type ReactNode,
+  type Ref,
+  type RefCallback,
+  useCallback,
+  useEffect,
+  useRef,
+} from "react";
 import {
   RadioButton as AriaRadioButton,
   RadioField as AriaRadioField,
@@ -25,10 +36,21 @@ import { Label } from "./label.tsx";
  * out (no drawn animation, 100+ a day; colour changes are instant).
  *
  * `RadioGroup` + `Radio` are built on React Aria 1.23's RadioGroup, RadioField
- * and RadioButton (its Radio is deprecated): arrow keys, form semantics,
- * label association. The bare `RadioDot` is exported for menu rows that
- * manage selection themselves, where a nested focusable radio would be
- * invalid.
+ * and RadioButton (its Radio is deprecated): one Tab stop per group, arrow
+ * keys among the enabled options, form semantics, label association. A text
+ * box or button inside the group takes `keepArrowKeys` as its `onKeyDown`, so
+ * its arrow keys stay with it. The bare `RadioDot` is exported for menu rows that manage
+ * selection themselves, where a nested focusable radio would be invalid.
+ *
+ * `RadioChoice` is the same radio drawn as a whole card (asset states, label
+ * sizes, push modes): no dot of its own, the screen's card class on the label
+ * element, and the card's content as children, or a function of
+ * `{ isSelected, isFocusVisible, isDisabled }` when the card draws its own
+ * tick or a `RadioDot`. The input stays inside the label, so a card's
+ * `:has(:focus-visible)` and `:has(:disabled)` rules keep working.
+ * `optionsClassName` on the group replaces the stacked list with the
+ * screen's own grid or row. React Aria keeps `aria-busy` off the group, so
+ * `isBusy` sets it there.
  */
 
 // i18n-ignore: Tailwind classes, not words
@@ -57,9 +79,28 @@ const styles = {
 
   text: "min-w-0 [overflow-wrap:anywhere]",
 
+  // As the Checkbox field: the row fills the option's width, so the whole
+  // line takes the click.
+  field: "flex min-w-0 flex-col",
+
   group: "flex min-w-0 flex-col gap-1.5",
   options: "flex flex-col gap-2 data-[orientation=horizontal]:flex-row",
+
+  // A card's field wrapper leaves no box, so cards sit in the screen's grid.
+  choiceField: "contents",
 } as const;
+
+// i18n-ignore: key names, not words
+const ARROWS = new Set(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"]);
+
+/**
+ * For a text box or button that sits inside a RadioGroup, as its
+ * `onKeyDown`. React Aria moves the selection on any arrow key inside the
+ * group; this keeps the four arrow keys with the control instead.
+ */
+export function keepArrowKeys(event: KeyboardEvent) {
+  if (ARROWS.has(event.key)) event.stopPropagation();
+}
 
 export interface RadioDotProps {
   selected?: boolean;
@@ -110,6 +151,11 @@ export interface RadioGroupProps
   /** Radio children. */
   children?: ReactNode;
   className?: string;
+  /** Replaces the stacked list around the options with the screen's own
+   *  grid or row; `""` leaves a plain block. */
+  optionsClassName?: string;
+  /** Marks the group `aria-busy` while a pick is saving. */
+  isBusy?: boolean;
   ref?: Ref<HTMLDivElement>;
 }
 
@@ -126,19 +172,37 @@ export function RadioGroup({
   hint,
   children,
   className,
+  optionsClassName,
+  isBusy = false,
   ref,
   ...props
 }: RadioGroupProps) {
+  const group = useRef<HTMLDivElement | null>(null);
+  const setGroup: RefCallback<HTMLDivElement> = useCallback(
+    (node) => {
+      group.current = node;
+      if (typeof ref === "function") ref(node);
+      else if (ref) ref.current = node;
+    },
+    [ref],
+  );
+  useEffect(() => {
+    if (isBusy) group.current?.setAttribute("aria-busy", "true");
+    else group.current?.removeAttribute("aria-busy");
+  }, [isBusy]);
   return (
     <AriaRadioGroup
-      ref={ref}
+      ref={setGroup}
       {...props}
       className={cx(styles.group, className)}
     >
       {({ orientation }) => (
         <>
           {label ? <Label isOptional={isOptional}>{label}</Label> : null}
-          <div data-orientation={orientation} className={styles.options}>
+          <div
+            data-orientation={orientation}
+            className={optionsClassName ?? styles.options}
+          >
             {children}
           </div>
           {errorMessage ? (
@@ -166,7 +230,7 @@ export function Radio({ className, children, ref, ...props }: RadioProps) {
     <AriaRadioField
       ref={ref}
       {...props}
-      className={cx("flex min-w-0", className)}
+      className={cx(styles.field, className)}
     >
       <AriaRadioButton className={styles.row}>
         {(state) => (
@@ -177,6 +241,58 @@ export function Radio({ className, children, ref, ...props }: RadioProps) {
             ) : null}
           </>
         )}
+      </AriaRadioButton>
+    </AriaRadioField>
+  );
+}
+
+/* ------------------------------------------------------------------ choice */
+
+export interface RadioChoiceState {
+  isSelected: boolean;
+  isFocusVisible: boolean;
+  isDisabled: boolean;
+}
+
+export interface RadioChoiceProps
+  extends Omit<AriaRadioFieldProps, "children" | "className" | "style"> {
+  /** The whole card: its content, or a function of the radio's state. */
+  children: ReactNode | ((state: RadioChoiceState) => ReactNode);
+  /** The screen's card class, on the label element. */
+  className?: string;
+  style?: CSSProperties;
+  /** A tooltip on the card, for cards that show only an icon. */
+  title?: string;
+  ref?: Ref<HTMLLabelElement>;
+}
+
+/** A radio drawn as a whole card, with no dot of its own. */
+export function RadioChoice({
+  className,
+  style,
+  title,
+  children,
+  ref,
+  ...props
+}: RadioChoiceProps) {
+  return (
+    <AriaRadioField {...props} className={styles.choiceField}>
+      <AriaRadioButton
+        ref={ref}
+        className={className}
+        style={style}
+        render={
+          title === undefined
+            ? undefined
+            : (attrs: JSX.IntrinsicElements["label"]) =>
+                createElement("label", { ...attrs, title })
+        }
+      >
+        {({ isSelected, isFocusVisible, isDisabled }) =>
+          typeof children === "function"
+            ? children({ isSelected, isFocusVisible, isDisabled })
+            : children
+        }
       </AriaRadioButton>
     </AriaRadioField>
   );

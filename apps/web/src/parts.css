@@ -9,4 +9,4 @@
  */
 @import "./ui/theme.css";
 @source not "./ui/**";
-@source "./ui/{badge,checkbox,checkbox-glyph,command-palette,context-menu,counter,cx,direction,glyph,hint-text,label,menu,menu-styles,popover,segmented-control,use-dismiss-on-outside-press}.{ts,tsx}";
+@source "./ui/{badge,checkbox,checkbox-glyph,command-palette,context-menu,counter,cx,direction,glyph,hint-text,label,menu,menu-styles,popover,radio,segmented-control,switch,use-dismiss-on-outside-press}.{ts,tsx}";

@@ -388,12 +388,10 @@
   border-radius: var(--radius-md);
   cursor: pointer;
 }
-.flg-attach-choice input {
-  position: absolute;
-  inset: 0;
-  margin: 0;
-  opacity: 0;
-  cursor: pointer;
+/* One radio group holds both lists; they keep the dialog body's spacing. */
+.flg-attach-lists {
+  display: grid;
+  gap: var(--space-lg);
 }
 .flg-attach-choice .flg-choice-name {
   flex: 1;

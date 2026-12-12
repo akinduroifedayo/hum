@@ -17,6 +17,7 @@ import {
 } from "@hum/session";
 import { type FormEvent, type ReactNode, useId, useRef, useState } from "react";
 import { Checkbox } from "@/checkbox.tsx";
+import { RadioChoice, RadioGroup } from "@/radio.tsx";
 import { assetTypesCopy as words } from "../asset-types-copy.ts";
 import {
   completeAnswers,
@@ -354,6 +355,9 @@ function useBusy() {
 
 // New asset type and Edit type share the name and the drawing picker.
 
+/** The radio value of "No drawing"; drawing ids are never empty. */
+const NO_DRAWING = "";
+
 function DrawingPicker({
   value,
   onChange,
@@ -365,48 +369,49 @@ function DrawingPicker({
 }) {
   const name = useId();
   return (
-    <fieldset className="at-drawings" disabled={disabled}>
-      <legend className="hum-label at-drawings-legend">
-        {words.drawing}
-        <span className="at-help">
-          {words.drawingsAvailable(assetTypeDrawings.length)}
-        </span>
-      </legend>
-      <label className={`at-drawing-none${value === null ? " is-chosen" : ""}`}>
-        <input
-          type="radio"
-          name={name}
-          checked={value === null}
-          onChange={() => onChange(null)}
-        />
-        <Drawing id={null} size={36} />
-        <span>
-          <span className="at-drawing-none-title">{words.noDrawing}</span>
-          <span className="at-help">{words.noDrawingHelp}</span>
-        </span>
-        {value === null ? <Icon id="check" size={16} /> : null}
-      </label>
-      <div className="at-drawing-grid">
-        {assetTypeDrawings.map((d) => (
-          <label
-            key={d.id}
-            className={`at-drawing${value === d.id ? " is-chosen" : ""}`}
-            title={drawingName(d.id) ?? d.name}
-          >
-            <input
-              type="radio"
-              name={name}
-              checked={value === d.id}
-              onChange={() => onChange(d.id)}
-            />
-            <Drawing id={d.id} size={24} />
-            <span className="at-drawing-name">
-              {drawingName(d.id) ?? d.name}
-            </span>
-          </label>
-        ))}
-      </div>
-    </fieldset>
+    <RadioGroup
+      aria-labelledby={`${name}-legend`}
+      name={name}
+      value={value ?? NO_DRAWING}
+      onChange={(id) => onChange(id === NO_DRAWING ? null : id)}
+      isDisabled={disabled}
+      optionsClassName=""
+    >
+      <fieldset role="presentation" className="at-drawings" disabled={disabled}>
+        <legend id={`${name}-legend`} className="hum-label at-drawings-legend">
+          {words.drawing}
+          <span className="at-help">
+            {words.drawingsAvailable(assetTypeDrawings.length)}
+          </span>
+        </legend>
+        <RadioChoice
+          className={`at-drawing-none${value === null ? " is-chosen" : ""}`}
+          value={NO_DRAWING}
+        >
+          <Drawing id={null} size={36} />
+          <span>
+            <span className="at-drawing-none-title">{words.noDrawing}</span>
+            <span className="at-help">{words.noDrawingHelp}</span>
+          </span>
+          {value === null ? <Icon id="check" size={16} /> : null}
+        </RadioChoice>
+        <div className="at-drawing-grid">
+          {assetTypeDrawings.map((d) => (
+            <RadioChoice
+              key={d.id}
+              className={`at-drawing${value === d.id ? " is-chosen" : ""}`}
+              title={drawingName(d.id) ?? d.name}
+              value={d.id}
+            >
+              <Drawing id={d.id} size={24} />
+              <span className="at-drawing-name">
+                {drawingName(d.id) ?? d.name}
+              </span>
+            </RadioChoice>
+          ))}
+        </div>
+      </fieldset>
+    </RadioGroup>
   );
 }
 
@@ -803,28 +808,32 @@ function FieldDialog({
               )}
             </Row>
           ) : (
-            <fieldset className="at-kinds" disabled={busy}>
-              <legend className="hum-label">{words.fieldType}</legend>
-              <div className="at-kind-options">
+            <fieldset role="presentation" className="at-kinds" disabled={busy}>
+              <legend id={`${kindName}-legend`} className="hum-label">
+                {words.fieldType}
+              </legend>
+              <RadioGroup
+                aria-labelledby={`${kindName}-legend`}
+                name={kindName}
+                value={draft.kind}
+                onChange={(kind) => edit({ kind: kind as FieldKind })}
+                isDisabled={busy}
+                optionsClassName="at-kind-options"
+              >
                 {fieldKinds.map((k) => (
-                  <label
+                  <RadioChoice
                     key={k}
                     className={draft.kind === k ? "is-chosen" : undefined}
+                    value={k}
                   >
-                    <input
-                      type="radio"
-                      name={kindName}
-                      checked={draft.kind === k}
-                      onChange={() => edit({ kind: k })}
-                    />
                     <Icon id={kindIcons[k]} size={14} />
                     {fieldKindLabels[k]}
                     <span className="at-kind-check">
                       <Icon id="check" size={14} />
                     </span>
-                  </label>
+                  </RadioChoice>
                 ))}
-              </div>
+              </RadioGroup>
             </fieldset>
           )}
           {draft.kind === "number" ? (
@@ -1085,8 +1094,13 @@ export function CriticalityInstrument({
   const question = (q: CriticalityQuestion) => {
     const from = origin?.(q) ?? null;
     return (
-      <fieldset key={q} className="at-question" disabled={busy}>
-        <legend className="at-question-legend">
+      <fieldset
+        key={q}
+        role="presentation"
+        className="at-question"
+        disabled={busy}
+      >
+        <legend id={`${base}-${q}-legend`} className="at-question-legend">
           <span className="hum-label">{criticalityLabels[q]}</span>
           {summary?.setBy === q ? (
             <span className="at-tag">{words.levelSetsTag}</span>
@@ -1094,23 +1108,25 @@ export function CriticalityInstrument({
           {from ? <span className="at-chip-note">{from}</span> : null}
         </legend>
         <p className="at-help">{words.questions[q]}</p>
-        <div className="at-scale">
+        <RadioGroup
+          aria-labelledby={`${base}-${q}-legend`}
+          name={`${base}-${q}`}
+          value={answers[q] === undefined ? null : String(answers[q])}
+          onChange={(n) => onAnswer(q, Number(n))}
+          isDisabled={busy}
+          optionsClassName="at-scale"
+        >
           {[1, 2, 3, 4, 5].map((n) => (
-            <label
+            <RadioChoice
               key={n}
               className={answers[q] === n ? "is-chosen" : undefined}
+              aria-label={words.answer(criticalityLabels[q], n)}
+              value={String(n)}
             >
-              <input
-                type="radio"
-                name={`${base}-${q}`}
-                checked={answers[q] === n}
-                aria-label={words.answer(criticalityLabels[q], n)}
-                onChange={() => onAnswer(q, n)}
-              />
               {n}
-            </label>
+            </RadioChoice>
           ))}
-        </div>
+        </RadioGroup>
         <p className="at-anchors">
           <span>1 · {criticalityAnchors[q][1]}</span>
           <span>5 · {criticalityAnchors[q][5]}</span>

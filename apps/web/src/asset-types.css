@@ -966,15 +966,6 @@ button.at-crumb {
   background: var(--at-scale-selected-bg, var(--hum-graphite-900));
   color: var(--text-on-fill);
 }
-.at-kind-options input,
-.at-scale input,
-.at-drawings input {
-  position: absolute;
-  inset: 0;
-  margin: 0;
-  opacity: 0;
-  cursor: pointer;
-}
 :is(.at-kind-options, .at-scale) label:has(:focus-visible),
 .at-drawings label:has(:focus-visible) {
   outline: 2px solid var(--focus-ring);

@@ -51,6 +51,7 @@ import {
   MenuSeparator,
   MenuTrigger,
 } from "@/menu.tsx";
+import { Radio, RadioGroup } from "@/radio.tsx";
 import {
   SegmentedControl,
   SegmentedControlItem,
@@ -552,28 +553,32 @@ function FormDialog({
             )}
           </Row>
           {editing ? null : (
-            <fieldset className="wo-fieldset">
-              <legend className="hum-label">{words.urgency}</legend>
-              <div className="wo-urgency">
+            <fieldset role="presentation" className="wo-fieldset">
+              <legend id={`${urgencyName}-legend`} className="hum-label">
+                {words.urgency}
+              </legend>
+              <RadioGroup
+                aria-labelledby={`${urgencyName}-legend`}
+                name={urgencyName}
+                value={form.urgency ?? null}
+                onChange={(u) =>
+                  set({ urgency: u as (typeof urgencies)[number] })
+                }
+                isDisabled={busy}
+                isInvalid={Boolean(problems.urgency)}
+                optionsClassName="wo-urgency"
+              >
                 {urgencies.map((u) => (
-                  <label key={u} className="wo-urgency-row">
-                    <input
-                      type="radio"
-                      name={urgencyName}
-                      checked={form.urgency === u}
-                      disabled={busy}
-                      aria-invalid={problems.urgency ? true : undefined}
-                      onChange={() => set({ urgency: u })}
-                    />
-                    <span>
+                  <Radio key={u} className="wo-urgency-row" value={u}>
+                    <span className="wo-urgency-text">
                       <span className="wo-urgency-name">
                         {urgencyLabels[u]}
                       </span>
                       <span className="at-help">{urgencyLines[u]}</span>
                     </span>
-                  </label>
+                  </Radio>
                 ))}
-              </div>
+              </RadioGroup>
               {problems.urgency ? (
                 <p className="hum-field-error at-error">{problems.urgency}</p>
               ) : null}

@@ -23,6 +23,7 @@ import {
 } from "@hum/session";
 import { useEffect, useId, useRef, useState } from "react";
 import { Checkbox } from "@/checkbox.tsx";
+import { Radio, RadioGroup } from "@/radio.tsx";
 import {
   checklistAnchor,
   closeOutChecklistLine,
@@ -1129,21 +1130,25 @@ export function CloseOutSummary({
               </div>
             </div>
           ) : null}
-          <fieldset className="co-reasons">
-            <legend className="hum-label">{words.why(first)}</legend>
-            {confirmReasons.map((r) => (
-              <label key={r} className="co-reason">
-                <input
-                  type="radio"
-                  name={`${base}-reason`}
-                  checked={reason === r}
-                  disabled={busy}
-                  onChange={() => setReason(r)}
-                />
-                {confirmReasonLabels[r]}
-              </label>
-            ))}
-          </fieldset>
+          <RadioGroup
+            aria-labelledby={`${base}-reason-legend`}
+            name={`${base}-reason`}
+            value={reason}
+            onChange={(r) => setReason(r as ConfirmReason)}
+            isDisabled={busy}
+            optionsClassName=""
+          >
+            <fieldset role="presentation" className="co-reasons">
+              <legend id={`${base}-reason-legend`} className="hum-label">
+                {words.why(first)}
+              </legend>
+              {confirmReasons.map((r) => (
+                <Radio key={r} className="co-reason" value={r}>
+                  {confirmReasonLabels[r]}
+                </Radio>
+              ))}
+            </fieldset>
+          </RadioGroup>
           <div className="co-field">
             <label htmlFor={`${base}-note`} className="hum-label">
               {reason === "other" ? (

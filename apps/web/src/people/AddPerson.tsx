@@ -352,7 +352,7 @@ export function AddPerson({
                 <RolePicker
                   title={peopleCopy.rolesAt(siteName(row.site_id))}
                   aside={peopleCopy.siteRolesAside(offeredAt(row.site_id))}
-                  type="checkbox"
+                  pick="many"
                   name={`roles-${index}`}
                   roles={offeredAt(row.site_id)}
                   picked={row.roles}
@@ -372,7 +372,7 @@ export function AddPerson({
               <RolePicker
                 title={peopleCopy.companyRole}
                 aside={peopleCopy.appliesEverywhere}
-                type="radio"
+                pick="one"
                 name="company-role"
                 roles={COMPANY_ROLES}
                 picked={values.companyRole ? [values.companyRole] : []}
