@@ -451,6 +451,16 @@ const hosts: Record<string, Host[]> = {
       /shell-sheet/,
     ]),
   ],
+  "requests/AssetReport.tsx": [
+    own(
+      "Report a problem on an asset page (#905)",
+      [
+        ASSET_RECORD_PAINT,
+        ["requests.css", /\.req-page\.req-in-sheet \{[^}]*background: none/],
+      ],
+      ["bg-ground"],
+    ),
+  ],
   "requests/PublicApp.tsx": [
     own(
       "Public request page",

@@ -695,6 +695,14 @@ export const web = {
     "Adding and editing assets need a connection. Nothing is saved on this computer.",
   "web.assets-copy.assetsCopy.offlineDraft":
     "Adding and editing assets need a connection. What you typed stays here. Check Wi-Fi or the network, then try again.",
+  "web.assets-copy.assetsCopy.reportProblem": "Report a problem",
+  "web.assets-copy.assetsCopy.reportOfflineBody":
+    "Reporting a problem needs a connection. Nothing is saved on this computer.",
+  "web.assets-copy.assetsCopy.reportLoading": "Getting the form ready…",
+  "web.assets-copy.assetsCopy.reportFailedTitle": "Couldn’t open the form",
+  "web.assets-copy.assetsCopy.reportNoAccessBody":
+    "Hum doesn’t take requests from you at this site.",
+  "web.assets-copy.assetsCopy.backToAsset": "Back to asset",
   "web.assets-copy.assetsCopy.writeFailed":
     "The asset couldn’t be saved. Try again.",
   "web.assets-copy.assetsCopy.writeRefused":

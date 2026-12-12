@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
 import {
   appRequestSender,
   type Role,
@@ -75,5 +78,30 @@ describe("Report a problem on a web asset page (#905)", () => {
       rolesAt: { D02: ["Viewer"], T01: ["Supervisor"] },
     });
     assert.equal(assetLeadOf(session, false), null);
+  });
+});
+
+// The pages are .tsx, which node:test can't import: read their wiring.
+const src = fileURLToPath(new URL("../src/", import.meta.url));
+const read = (path: string) => readFileSync(join(src, path), "utf8");
+
+describe("the asset page reads the shared rule and sends to triage (#905)", () => {
+  it("decides the lead slot from the person's session", () => {
+    assert.match(
+      read("shell/Shell.tsx"),
+      /leadOf: \(retired\) => assetLeadOf\(session, retired\)/,
+    );
+    const page = read("locations/AssetPage.tsx");
+    assert.match(page, /leadOf\?\.\(row\.state === "retired"\)/);
+    // The nameplate takes the full width only with no lead slot.
+    assert.match(page, /wo-record-head\$\{lead \? "" : " is-full"\}/);
+  });
+
+  it("opens the existing form, read and sent through the app routes", () => {
+    const report = read("requests/AssetReport.tsx");
+    assert.match(report, /labelToken\(\{ kind: "asset", id: assetId \}\)/);
+    assert.match(report, /api\.appLabel\(token\)/);
+    assert.match(report, /<ReportForm[^>]*via="app"/s);
+    assert.match(read("requests/RequestForm.tsx"), /via="link"/);
   });
 });
