@@ -1,5 +1,10 @@
 import { t } from "@hum/i18n/web-ui";
 import { useEffect, useState } from "react";
+import { onChoice } from "../segments.ts";
+import {
+  SegmentedControl,
+  SegmentedControlItem,
+} from "../ui/segmented-control.tsx";
 import { OpenChoices } from "./choices.tsx";
 import { gallery } from "./gallery.ts";
 import { MotionClips } from "./motion-clips.tsx";
@@ -34,23 +39,18 @@ export function ProofPage() {
     <main className="proof">
       <div className="proof-bar">
         <h1 className="hum-type-title-page">{t("web-ui.ProofPage.title")}</h1>
-        <fieldset className="hum-segmented">
-          <legend className="proof-sr">{t("web-ui.ProofPage.theme")}</legend>
-          {(["light", "dark"] as const).map((value) => (
-            <label key={value}>
-              <input
-                type="radio"
-                name="proof-theme"
-                value={value}
-                checked={theme === value}
-                onChange={() => setTheme(value)}
-              />
-              {value === "light"
-                ? t("web-ui.ProofPage.light")
-                : t("web-ui.ProofPage.dark")}
-            </label>
-          ))}
-        </fieldset>
+        <SegmentedControl
+          aria-label={t("web-ui.ProofPage.theme")}
+          selectedKeys={[theme]}
+          onSelectionChange={onChoice<Theme>(setTheme)}
+        >
+          <SegmentedControlItem id="light">
+            {t("web-ui.ProofPage.light")}
+          </SegmentedControlItem>
+          <SegmentedControlItem id="dark">
+            {t("web-ui.ProofPage.dark")}
+          </SegmentedControlItem>
+        </SegmentedControl>
         <label className="proof-toggle">
           <input
             type="checkbox"

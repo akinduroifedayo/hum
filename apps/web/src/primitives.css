@@ -58,12 +58,10 @@ body {
   letter-spacing: var(--type-pill-tracking);
 }
 
-/* Tabular Figures Rule (#817): numbers read or compared (pills, counts in
-   segments, table cells) line up in their own face. Body text keeps
-   proportional figures. A segment is a radio of a SegmentedControl; the part
-   has no figures rule of its own yet. */
+/* Tabular Figures Rule (#817): numbers read or compared (pills, table
+   cells) line up in their own face. Body text keeps proportional figures.
+   Segment counts take it from the SegmentedControl part itself. */
 .hum-type-pill,
-[role="radiogroup"] > [role="radio"],
 :is(td, th) {
   font-variant-numeric: tabular-nums;
 }
