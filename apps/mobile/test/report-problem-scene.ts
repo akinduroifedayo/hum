@@ -237,6 +237,9 @@ export function reportScene({
   reduceMotion = false,
   phone = phones[platform],
   firstFieldMeasures = true,
+  name = "ReportProblemSheet",
+  props: given,
+  more = {},
 }: {
   platform: Platform;
   fontScale: number;
@@ -251,6 +254,12 @@ export function reportScene({
    * a first field that never lays out, so the sheet's fallback opens it.
    */
   firstFieldMeasures?: boolean;
+  /** Another G1 sheet in `file` (Comments, Close-out), drawn the same way. */
+  name?: string;
+  /** Its props, in place of Report a problem's. */
+  props?: Record<string, unknown>;
+  /** Stand-ins its own file needs. */
+  more?: Record<string, unknown>;
 }): Scene {
   const keyboard = keyboardOf(platform, phone);
   const ios = platform === "ios";
@@ -369,6 +378,7 @@ export function reportScene({
     ...(firstFieldMeasures
       ? {}
       : { SheetFirstField: ({ children }: { children: unknown }) => children }),
+    ...more,
     useContext: (ctx: { current: unknown }) => ctx.current,
     useImperativeHandle: (ref: unknown, make: () => unknown) => {
       if (ref && typeof ref === "object")
@@ -660,14 +670,14 @@ export function reportScene({
     width: phone.width,
     sync: { kind: "saved-on-device" } as const,
   };
-  const sheet = mount(world, file, "ReportProblemSheet", extra, [
+  const sheet = mount(world, file, name, extra, [
     "auth/ui.tsx",
     "shell/DetentSheet.tsx",
     "shell/pinned-bar.tsx",
     "shell/frame.tsx",
     "shell/focus-reveal.ts",
   ]);
-  const props = {
+  const props = given ?? {
     siteName: SITE,
     place,
     photoLimit: 5,
