@@ -671,8 +671,10 @@ export function confirmedCrewTime(
     .filter((h): h is WorkOrderHold => h !== null);
   const running = new Map<string, string>();
   const crewOf = new Map<string, string[]>();
+  // Any status: Hum keeps a timer running when In progress moves back to
+  // Scheduled, so the timer, not the status, says who is working.
   for (const row of store.confirmedRecords(TABLE).filter(here)) {
-    if (row.data.status !== "in_progress" || row.data.deleted_at) continue;
+    if (row.data.deleted_at) continue;
     const sheet = timeSheet(
       times.filter((t) => t.work_order_id === row.id),
       holds.filter((h) => h.work_order_id === row.id),
