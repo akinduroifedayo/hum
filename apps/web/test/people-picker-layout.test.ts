@@ -5,16 +5,13 @@ import test from "node:test";
 const source = (file: string) =>
   readFileSync(new URL(`../src/${file}`, import.meta.url), "utf8");
 
-test("a picker row's checkbox keeps its own size inside the People field", () => {
-  // `.labour-field :is(input, select)` (0,1,1) sets width: 100%; the menu sits
-  // inside that field, so the checkbox rule must outrank it and reset the width,
-  // or the box fills the row and the name is squeezed to zero width.
+test("a picker row is the Checkbox part, stretched so the count sits at the end", () => {
+  // The part's label is a flex row of box and text; the row's own rules widen
+  // it and let the text span take the rest, or the count would hug the name.
   const css = source("labour/labour-settings.css");
-  const rule = /\.tsp-row input\[type="checkbox"\]\s*\{([^}]*)\}/.exec(css);
-  assert.ok(rule, "checkbox rule with (0,2,1) specificity");
-  const body = rule[1] ?? "";
-  assert.match(body, /width:\s*auto/);
-  assert.match(body, /flex:\s*none/);
+  assert.match(css, /\.tsp-row > label\s*\{[^}]*width:\s*100%/);
+  assert.match(css, /\.tsp-row > label > span:last-child\s*\{[^}]*flex:\s*1/);
+  assert.doesNotMatch(css, /\.tsp-row input\[type="checkbox"\]/);
 });
 
 test("Export N entries stays one run of words inside the flex button", () => {

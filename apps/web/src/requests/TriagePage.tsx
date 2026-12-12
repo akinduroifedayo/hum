@@ -33,6 +33,7 @@ import {
   useState,
 } from "react";
 import { Badge } from "@/badge.tsx";
+import { Checkbox } from "@/checkbox.tsx";
 import {
   SegmentedControl,
   SegmentedControlItem,
@@ -1254,17 +1255,13 @@ function RequestSheet({
             </p>
           ) : null}
           {related ? (
-            <label className="wo-urgency-row">
-              <input
-                type="checkbox"
-                checked={mergeRelated}
-                disabled={busy}
-                onChange={(e) => setMergeRelated(e.target.checked)}
-              />
-              <span>
-                {words.mergeRelated(siteDayTime(related.created_at, timeZone))}
-              </span>
-            </label>
+            <Checkbox
+              isSelected={mergeRelated}
+              isDisabled={busy}
+              onChange={setMergeRelated}
+            >
+              {words.mergeRelated(siteDayTime(related.created_at, timeZone))}
+            </Checkbox>
           ) : null}
           <div className="sheet-actions">
             {cancel}

@@ -1,4 +1,5 @@
 import { useId, useRef, useState } from "react";
+import { Checkbox } from "@/checkbox.tsx";
 import { nameplateCopy as words } from "../nameplate-copy.ts";
 import type { PanelView, PlateBox } from "../nameplate-model.ts";
 import { Icon } from "../shell/Icon.tsx";
@@ -168,15 +169,13 @@ export function NameplatePanel({
         ) : null}
       </figure>
       {keepPhoto ? (
-        <label className="plate-keep">
-          <input
-            type="checkbox"
-            checked={keepPhoto.checked}
-            disabled={keepPhoto.disabled}
-            onChange={(event) => keepPhoto.set(event.target.checked)}
-          />
+        <Checkbox
+          isSelected={keepPhoto.checked}
+          isDisabled={keepPhoto.disabled}
+          onChange={keepPhoto.set}
+        >
           {words.keepPhoto}
-        </label>
+        </Checkbox>
       ) : null}
       {view.kind === "reading" ? (
         <p className="plate-muted">{words.readingNote}</p>

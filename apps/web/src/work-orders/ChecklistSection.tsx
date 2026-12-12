@@ -22,6 +22,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { Checkbox } from "@/checkbox.tsx";
 import { checklistCopy as words } from "../checklist-copy.ts";
 import {
   type ChecklistRecord,
@@ -988,15 +989,13 @@ function StepEditor({
             )}
           </div>
         ) : null}
-        <label className="wo-check">
-          <input
-            type="checkbox"
-            checked={draft.required}
-            disabled={busy}
-            onChange={(e) => edit({ required: e.target.checked })}
-          />
+        <Checkbox
+          isSelected={draft.required}
+          isDisabled={busy}
+          onChange={(on) => edit({ required: on })}
+        >
           {words.requiredLabel}
-        </label>
+        </Checkbox>
         {field(
           "section",
           words.section,

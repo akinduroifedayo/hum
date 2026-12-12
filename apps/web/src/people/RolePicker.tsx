@@ -1,5 +1,7 @@
 import { ROLE_SUMMARIES, type Role, roleName, type Site } from "@hum/session";
 import { iconSize } from "@hum/tokens";
+import { useId } from "react";
+import { Checkbox, CheckboxGroup } from "@/checkbox.tsx";
 import { Field } from "../auth/Field.tsx";
 import { peopleCopy } from "../people-copy.ts";
 import { Icon } from "../shell/Icon.tsx";
@@ -68,38 +70,83 @@ export function RolePicker({
   onPick: (role: Role) => void;
   onRemove?: () => void;
 }) {
-  const choice = (role: Role) => (
-    <label key={role} className="add-role">
-      <input
-        type={type}
-        name={name}
-        checked={picked.includes(role)}
-        onChange={() => onPick(role)}
-      />
-      <span>
-        <span className="add-role-name">{roleName(role)}</span>
-        <span className="add-role-summary">{ROLE_SUMMARIES[role]}</span>
-      </span>
-    </label>
+  const headId = useId();
+  const text = (role: Role) => (
+    <span className="add-role-text">
+      <span className="add-role-name">{roleName(role)}</span>
+      <span className="add-role-summary">{ROLE_SUMMARIES[role]}</span>
+    </span>
   );
+  const choice = (role: Role) =>
+    type === "checkbox" ? (
+      <div key={role} className="add-role">
+        <Checkbox value={role}>{text(role)}</Checkbox>
+      </div>
+    ) : (
+      <label key={role} className="add-role">
+        <input
+          type="radio"
+          name={name}
+          checked={picked.includes(role)}
+          onChange={() => onPick(role)}
+        />
+        {text(role)}
+      </label>
+    );
   // Requester stands alone at its site, so it gets its own row above the
   // member roles (DESIGN.md › Requester in the role picker).
   const solo = type === "checkbox" && roles.includes(REQUESTER);
-  return (
-    <fieldset className="add-roles">
-      <legend className="add-roles-head">
-        <span className="add-roles-title">{title}</span>
-        <span className="add-roles-aside">{aside}</span>
-      </legend>
+  const rows = (
+    <>
       {solo ? <div className="add-roles-solo">{choice(REQUESTER)}</div> : null}
       <div className="add-roles-grid">
         {roles.filter((role) => !solo || role !== REQUESTER).map(choice)}
       </div>
-      {type === "checkbox" ? (
+    </>
+  );
+  const head = (
+    <>
+      <span id={`${headId}-title`} className="add-roles-title">
+        {title}
+      </span>
+      <span id={`${headId}-aside`} className="add-roles-aside">
+        {aside}
+      </span>
+    </>
+  );
+  if (type === "checkbox")
+    return (
+      <div className="add-roles">
+        <div className="add-roles-head">{head}</div>
+        <CheckboxGroup
+          className="add-roles-group"
+          aria-labelledby={`${headId}-title`}
+          aria-describedby={`${headId}-aside`}
+          name={name}
+          value={[...picked]}
+          onChange={(next) => {
+            const role =
+              next.find((r) => !picked.includes(r as Role)) ??
+              picked.find((r) => !next.includes(r));
+            if (role) onPick(role as Role);
+          }}
+        >
+          {rows}
+        </CheckboxGroup>
         <p className="add-roles-notice" role="status">
           {notice ?? ""}
         </p>
-      ) : null}
+        {onRemove ? (
+          <button type="button" className="add-remove" onClick={onRemove}>
+            {peopleCopy.remove}
+          </button>
+        ) : null}
+      </div>
+    );
+  return (
+    <fieldset className="add-roles">
+      <legend className="add-roles-head">{head}</legend>
+      {rows}
       {onRemove ? (
         <button type="button" className="add-remove" onClick={onRemove}>
           {peopleCopy.remove}

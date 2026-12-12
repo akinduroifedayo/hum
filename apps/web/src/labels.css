@@ -116,9 +116,9 @@
 }
 
 .lbl-choice {
+  display: inline-flex;
   flex: none;
   margin: 0;
-  accent-color: var(--text-primary);
 }
 .lbl-choice-cell {
   width: 32px;
@@ -205,7 +205,7 @@
   .lbl-choice:where(:not(.is-visible, .lbl-select-all)) {
     opacity: 0;
   }
-  .lbl-choice:focus-visible,
+  .lbl-choice:focus-within,
   .loc-row:hover .lbl-choice,
   .loc-row:focus-within .lbl-choice,
   .loc-content-row:hover .lbl-choice,

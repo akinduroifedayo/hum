@@ -22,14 +22,22 @@ const PART_DIRS = ["src/ui/", "src/ui-proof/"];
 /** The parts shipped screens use, and what those parts import. */
 const SHIPPED_PARTS = [
   "src/ui/badge.tsx",
+  "src/ui/checkbox-glyph.tsx",
+  "src/ui/checkbox.tsx",
   "src/ui/counter.tsx",
   "src/ui/cx.ts",
   "src/ui/glyph.tsx",
+  "src/ui/hint-text.tsx",
+  "src/ui/label.tsx",
   "src/ui/segmented-control.tsx",
   "src/ui/theme.css",
 ];
 /** Screens reach the parts through `@/badge.tsx` and the like, not directly. */
-const SCREEN_PARTS = new Set(["@/badge.tsx", "@/segmented-control.tsx"]);
+const SCREEN_PARTS = new Set([
+  "@/badge.tsx",
+  "@/checkbox.tsx",
+  "@/segmented-control.tsx",
+]);
 const PART_PACKAGES =
   /^(react-aria-components|react-aria|@react-aria\/|react-stately|@react-stately\/|motion|framer-motion|tailwind-merge|tailwindcss|@tailwindcss\/)/;
 
@@ -107,10 +115,13 @@ describe("shipped web modules leave the #881 parts alone", () => {
   it("styles the shipped parts from their own utilities alone", () => {
     const css = readFileSync(join(src, "parts.css"), "utf8");
     const [, list = ""] = /@source "\.\/ui\/\{([^}]+)\}/.exec(css) ?? [];
-    const scanned = list.split(",").map((part) => `src/ui/${part}`);
-    const shipped = SHIPPED_PARTS.filter((file) => /\.tsx?$/.test(file)).map(
-      (file) => file.replace(/\.tsx?$/, ""),
-    );
+    const scanned = list
+      .split(",")
+      .map((part) => `src/ui/${part}`)
+      .sort();
+    const shipped = SHIPPED_PARTS.filter((file) => /\.tsx?$/.test(file))
+      .map((file) => file.replace(/\.tsx?$/, ""))
+      .sort();
     assert.deepEqual(scanned, shipped);
   });
 

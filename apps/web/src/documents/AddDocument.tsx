@@ -4,6 +4,7 @@ import {
   titleFromFileName,
 } from "@hum/session";
 import { useId, useRef, useState } from "react";
+import { Checkbox } from "@/checkbox.tsx";
 import type { DocumentsFailure } from "../documents-api.ts";
 import { words } from "../documents-copy.ts";
 import {
@@ -215,16 +216,14 @@ export function AddDocument({
             ) : null}
             {instruction ? (
               <>
-                <label className="wo-check">
-                  <input
-                    type="checkbox"
-                    checked={safety}
-                    disabled={sending}
-                    aria-describedby={`${fieldId}-safety`}
-                    onChange={(e) => setSafety(e.target.checked)}
-                  />
+                <Checkbox
+                  isSelected={safety}
+                  isDisabled={sending}
+                  aria-describedby={`${fieldId}-safety`}
+                  onChange={setSafety}
+                >
                   {words.safetyProcedure}
-                </label>
+                </Checkbox>
                 <p id={`${fieldId}-safety`} className="doc-muted">
                   {words.safetyHelp}
                 </p>

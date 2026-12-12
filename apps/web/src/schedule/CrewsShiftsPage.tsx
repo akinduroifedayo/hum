@@ -17,6 +17,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { Checkbox } from "@/checkbox.tsx";
 import {
   SegmentedControl,
   SegmentedControlItem,
@@ -827,15 +828,15 @@ function ShiftDialog({
             <fieldset className="sch-days">
               <legend className="hum-label">{words.days}</legend>
               {WEEKDAY_SHORT.map((label, i) => (
-                <label key={label} className="sch-day">
-                  <input
-                    type="checkbox"
-                    checked={draft.days.includes(i + 1)}
-                    disabled={busy}
-                    onChange={() => setDraft(toggleDay(draft, i + 1))}
-                  />
+                <Checkbox
+                  key={label}
+                  className="sch-day"
+                  isSelected={draft.days.includes(i + 1)}
+                  isDisabled={busy}
+                  onChange={() => setDraft(toggleDay(draft, i + 1))}
+                >
                   {label}
-                </label>
+                </Checkbox>
               ))}
               {errors.days_of_week ? (
                 <p className="hum-field-error at-error">
@@ -848,17 +849,15 @@ function ShiftDialog({
               <legend className="hum-label">{words.cycleDays}</legend>
               <p className="at-help">{words.cycleHelp}</p>
               {draft.pattern.map((on, i) => (
-                <label key={words.cycleDay(i + 1)} className="sch-day">
-                  <input
-                    type="checkbox"
-                    checked={on}
-                    disabled={busy}
-                    onChange={(e) =>
-                      setDraft(setCycleDay(draft, i, e.target.checked))
-                    }
-                  />
+                <Checkbox
+                  key={words.cycleDay(i + 1)}
+                  className="sch-day"
+                  isSelected={on}
+                  isDisabled={busy}
+                  onChange={(next) => setDraft(setCycleDay(draft, i, next))}
+                >
                   {words.cycleDay(i + 1)}
-                </label>
+                </Checkbox>
               ))}
               <div className="sch-actions">
                 <button
@@ -1025,15 +1024,15 @@ function CrewDialog({
           <fieldset className="sch-people">
             <legend className="hum-label">{words.membersLabel}</legend>
             {choices.map((p) => (
-              <label key={p.id} className="sch-person">
-                <input
-                  type="checkbox"
-                  checked={draft.member_ids.includes(p.id)}
-                  disabled={busy}
-                  onChange={() => setDraft(toggleMember(draft, p.id))}
-                />
+              <Checkbox
+                key={p.id}
+                className="sch-person"
+                isSelected={draft.member_ids.includes(p.id)}
+                isDisabled={busy}
+                onChange={() => setDraft(toggleMember(draft, p.id))}
+              >
                 {p.name}
-              </label>
+              </Checkbox>
             ))}
             {errors.member_ids ? (
               <p className="hum-field-error at-error">{errors.member_ids}</p>

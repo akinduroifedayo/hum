@@ -117,11 +117,6 @@
   gap: var(--space-sm);
   min-width: 0;
 }
-.proof-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-sm);
-}
 .proof-sr {
   position: absolute;
   width: 1px;

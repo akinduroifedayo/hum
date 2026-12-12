@@ -792,12 +792,6 @@
   padding: 0;
   border: 0;
 }
-.wo-check {
-  display: flex;
-  align-items: center;
-  gap: var(--space-sm);
-}
-
 .wo-upload {
   display: grid;
   gap: var(--space-sm);
@@ -1688,11 +1682,8 @@ td.wo-muted {
   margin: 0;
 }
 .wo-plan-person {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-unit);
+  justify-content: center;
   min-height: 32px;
-  font-size: var(--type-body-size);
 }
 .wo-plan-clear {
   justify-self: start;

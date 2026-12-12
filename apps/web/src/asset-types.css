@@ -998,20 +998,7 @@ button.at-crumb {
 .at-add-choice {
   justify-self: start;
 }
-.at-check {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  cursor: pointer;
-}
-.at-check input {
-  width: 18px;
-  height: 18px;
-  margin: 1px 0 0;
-  accent-color: var(--btn-primary-bg);
-}
 .at-check-title {
-  display: block;
   font-weight: 500;
 }
 .at-samples {

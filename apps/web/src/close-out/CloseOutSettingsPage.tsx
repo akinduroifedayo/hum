@@ -19,6 +19,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { Checkbox } from "@/checkbox.tsx";
 import {
   SegmentedControl,
   SegmentedControlItem,
@@ -631,17 +632,17 @@ export function CloseOutSettingsPage({
                   <fieldset className="cos-checks">
                     <legend className="sr-only">{words.requiredHeading}</legend>
                     {requiredRows(typeDraft).map((r) => (
-                      <label key={r.field} className="cos-check">
-                        <input
-                          type="checkbox"
-                          checked={r.on}
-                          disabled={busy}
-                          onChange={() =>
-                            update(toggleRequired(loaded.draft, type, r.field))
-                          }
-                        />
+                      <Checkbox
+                        key={r.field}
+                        className="cos-check"
+                        isSelected={r.on}
+                        isDisabled={busy}
+                        onChange={() =>
+                          update(toggleRequired(loaded.draft, type, r.field))
+                        }
+                      >
                         {r.label}
-                      </label>
+                      </Checkbox>
                     ))}
                   </fieldset>
                   <div className="ai-row ai-switch-row">

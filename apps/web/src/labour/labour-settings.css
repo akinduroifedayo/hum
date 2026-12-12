@@ -113,7 +113,6 @@
   gap: var(--space-md);
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
 }
-.labour-check,
 .labour-note {
   display: flex;
   align-items: baseline;
@@ -336,9 +335,6 @@
   border: 0;
 }
 .tsp-row {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-sm);
   min-height: 32px;
   box-sizing: border-box;
   padding: 6px var(--space-sm);
@@ -353,13 +349,18 @@
 .tsp-row:has(input:checked) {
   box-shadow: inset 0 0 0 1px var(--text-primary);
 }
-/* Outranks `.labour-field :is(input, select)`, which would stretch the box
-   to the row's width and squeeze the name to nothing. */
-.tsp-row input[type="checkbox"] {
-  flex: none;
-  width: auto;
-  margin: 2px 0 0;
-  accent-color: var(--text-primary);
+/* The Checkbox part's label and its text span, stretched to the row so the
+   count sits at the far end (screen rules outrank the part's utilities). */
+.tsp-row > label {
+  width: 100%;
+}
+.tsp-row > label > span:last-child {
+  flex: 1;
+}
+.tsp-row-body {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-sm);
 }
 .tsp-row-text {
   display: flex;

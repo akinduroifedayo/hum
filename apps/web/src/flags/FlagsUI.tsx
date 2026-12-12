@@ -32,6 +32,7 @@ import {
   useState,
 } from "react";
 import { Badge } from "@/badge.tsx";
+import { Checkbox } from "@/checkbox.tsx";
 import { Modal, Row } from "../asset-types/TypeDialogs.tsx";
 import { assetsCopy } from "../assets-copy.ts";
 import {
@@ -1787,14 +1788,9 @@ function AddDialog({
               )}
             </Row>
             {flag.photo_id ? (
-              <label className="flg-check">
-                <input
-                  type="checkbox"
-                  checked={keepPhoto}
-                  onChange={(e) => setKeepPhoto(e.target.checked)}
-                />
+              <Checkbox isSelected={keepPhoto} onChange={setKeepPhoto}>
                 {words.keepPhoto}
-              </label>
+              </Checkbox>
             ) : null}
             <p className="flg-muted">{words.addNote}</p>
           </div>

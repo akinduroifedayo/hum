@@ -1,5 +1,6 @@
 import { t } from "@hum/i18n/web";
 import type { LabelRef } from "@hum/session";
+import { Checkbox } from "@/checkbox.tsx";
 import { labelsCopy as words } from "../labels-copy.ts";
 
 export interface LabelSelection {
@@ -7,6 +8,16 @@ export interface LabelSelection {
   has: (record: LabelRef) => boolean;
   toggle: (record: LabelRef) => void;
   setMany: (records: readonly LabelRef[], on: boolean) => void;
+}
+
+/**
+ * A click that began on a label box: the row behind the box opens its record,
+ * so a row's own click handler returns early for it.
+ */
+export function isChoiceClick(event: { target: EventTarget }): boolean {
+  return (
+    event.target instanceof Element && !!event.target.closest(".lbl-choice")
+  );
 }
 
 export function LabelChoice({
@@ -19,13 +30,11 @@ export function LabelChoice({
   inTree?: boolean;
 }) {
   return (
-    <input
-      type="checkbox"
+    <Checkbox
       className={selection.active ? "lbl-choice is-visible" : "lbl-choice"}
       aria-label={words.choose(record.name)}
-      tabIndex={inTree ? -1 : undefined}
-      checked={selection.has(record)}
-      onClick={(event) => event.stopPropagation()}
+      excludeFromTabOrder={inTree}
+      isSelected={selection.has(record)}
       onChange={() => selection.toggle(record)}
     />
   );
@@ -40,17 +49,13 @@ export function SelectAllLabels({
 }) {
   const selected = records.filter(selection.has).length;
   return (
-    <input
-      type="checkbox"
+    <Checkbox
       className="lbl-choice lbl-select-all"
       aria-label={t("web.labels.LabelChoice.SelectAllLabels.aria-label")}
-      checked={records.length > 0 && selected === records.length}
-      disabled={records.length === 0}
-      ref={(input) => {
-        if (input)
-          input.indeterminate = selected > 0 && selected !== records.length;
-      }}
-      onChange={(event) => selection.setMany(records, event.target.checked)}
+      isSelected={records.length > 0 && selected === records.length}
+      isIndeterminate={selected > 0 && selected !== records.length}
+      isDisabled={records.length === 0}
+      onChange={(on) => selection.setMany(records, on)}
     />
   );
 }

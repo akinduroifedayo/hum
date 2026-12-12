@@ -11,7 +11,11 @@ import {
 } from "react";
 import { assetsCopy as assetWords } from "../assets-copy.ts";
 import type { AssetTreeRow } from "../assets-model.ts";
-import { LabelChoice, type LabelSelection } from "../labels/LabelChoice.tsx";
+import {
+  isChoiceClick,
+  LabelChoice,
+  type LabelSelection,
+} from "../labels/LabelChoice.tsx";
 import { locationsCopy as words } from "../locations-copy.ts";
 import type { NodeId } from "../locations-model.ts";
 import { Icon } from "../shell/Icon.tsx";
@@ -235,7 +239,8 @@ export function LocationTree({
               } as CSSProperties
             }
             title={row.code ? `${row.code} · ${row.name}` : row.name}
-            onClick={() => {
+            onClick={(event) => {
+              if (isChoiceClick(event)) return;
               choose(row);
               onOpened?.();
             }}
