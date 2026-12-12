@@ -387,6 +387,32 @@ export function WorkSheet({
   const emptySite =
     load.kind === "loaded" && load.rows.length === 0 && edit.kind !== "adding";
 
+  if (assets.replayLoad)
+    return (
+      <main ref={sheet} className="shell-sheet loc-sheet">
+        <div className="loc-body" ref={body}>
+          {assets.replayLoad === "loading" ? (
+            <SheetSkeleton />
+          ) : (
+            <LoadFailed
+              title={
+                load.kind === "failed"
+                  ? words.loadFailedTitleV2
+                  : assetWords.listFailedTitle
+              }
+              body={
+                assets.online
+                  ? statesCopy.serverBody
+                  : assetWords.listOfflineBody
+              }
+              offline={!assets.online}
+              onRetry={() => assets.recheckPlace(selected)}
+            />
+          )}
+        </div>
+      </main>
+    );
+
   return (
     <main
       ref={sheet}
@@ -657,7 +683,7 @@ export function WorkSheet({
             leadOf={report?.leadOf}
             onReport={report ? () => setReportFor(asset.id) : undefined}
           />
-        ) : load.kind === "loading" || assets.rechecking ? (
+        ) : load.kind === "loading" ? (
           <SheetSkeleton />
         ) : load.kind === "failed" ? (
           <LoadFailed

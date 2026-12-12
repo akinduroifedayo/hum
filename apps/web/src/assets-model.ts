@@ -21,6 +21,7 @@ import {
 import type { AssetsFailure } from "./assets-api.ts";
 import { assetsCopy as words } from "./assets-copy.ts";
 import {
+  type Load,
   matches,
   type NodeId,
   type Search,
@@ -341,17 +342,16 @@ export function assetWrite(
   return { ok: true, kind: "edit", body: changedFields };
 }
 
-/**
- * A Back or Forward to Assets (#768) shows only Assets' loading state until
- * a fresh read has checked access: a return to an asset until it opens or
- * is not there, a place (the root included) until the list is in. Never
- * over the list's refusal, which shows as usual.
- */
-export function replayPending(read: {
+/** A place replay reveals its source only after both fresh reads succeed (#768). */
+export function replayLoad(read: {
   reopening: string | null;
   place: boolean;
   view: { ok: boolean } | null;
-}): boolean {
-  if (read.view?.ok === false) return false;
-  return read.reopening !== null || (read.place && read.view === null);
+  locations: Load["kind"];
+}): "loading" | "failed" | null {
+  if (read.place) {
+    if (read.view === null || read.locations === "loading") return "loading";
+    return read.view.ok && read.locations === "loaded" ? null : "failed";
+  }
+  return read.reopening !== null && read.view?.ok !== false ? "loading" : null;
 }

@@ -58,7 +58,11 @@ import {
   useState,
 } from "react";
 import { Badge } from "@/badge.tsx";
-import { type KeptChoices, keptChoices } from "../activity-return.ts";
+import {
+  type KeptChoices,
+  keptChoices,
+  restoreWorkOrderScroll,
+} from "../activity-return.ts";
 import {
   ChipMenu,
   ChipMenuRows,
@@ -237,14 +241,6 @@ export interface WorkOrderChoices {
   /** Activity's Kind. */
   kind: string | null;
   scroll: { list: number; queue: number };
-}
-
-/** Puts the list and the queue back where the person left them (#768). */
-function restoreScroll(to: { list: number; queue: number }) {
-  for (const box of document.querySelectorAll<HTMLElement>(".wo-list-sheet"))
-    box.scrollTop = to.list;
-  for (const box of document.querySelectorAll<HTMLElement>(".wo-queue"))
-    box.scrollTop = to.queue;
 }
 
 export interface WorkOrdersPageProps {
@@ -573,14 +569,19 @@ export function WorkOrdersPage({
     });
     return () => document.removeEventListener("scroll", onScroll, true);
   }, []);
-  // Once the fresh rows are in, before paint.
-  const listIn = view !== null;
-  const scrollRestored = useRef(false);
+  // Either scroller can mount first. Restore it before its fresh rows paint.
+  const pendingScroll = useRef<Partial<WorkOrderChoices["scroll"]>>({
+    ...restored?.scroll,
+  });
   useLayoutEffect(() => {
-    if (!restored || !listIn || scrollRestored.current) return;
-    scrollRestored.current = true;
-    restoreScroll(restored.scroll);
-  }, [restored, listIn]);
+    if (!view || noRead) return;
+    const pending = pendingScroll.current;
+    if (pending.list === undefined && pending.queue === undefined) return;
+    restoreWorkOrderScroll(pending, {
+      list: document.querySelector<HTMLElement>(".wo-list-sheet"),
+      queue: document.querySelector<HTMLElement>(".wo-queue"),
+    });
+  });
   useEffect(() => {
     kept.ref.current = {
       siteId: site.id,

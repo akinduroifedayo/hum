@@ -82,6 +82,8 @@ export function LocationTree({
       el.scrollTop = y + height - el.clientHeight + 12;
   }, [selectedAt, scrolling]);
 
+  if (assets.replayLoad === "loading") return <TreeSkeleton />;
+  if (assets.replayLoad === "failed") return null;
   if (state.load.kind === "loading")
     return <TreeSkeleton siteName={siteName} />;
 
@@ -329,7 +331,7 @@ export function LocationTree({
   );
 }
 
-function TreeSkeleton({ siteName }: { siteName: string }) {
+function TreeSkeleton({ siteName }: { siteName?: string }) {
   const widths = [120, 96, 138, 104];
   return (
     <div
@@ -338,14 +340,16 @@ function TreeSkeleton({ siteName }: { siteName: string }) {
       aria-busy="true"
       aria-label={words.loading}
     >
-      <div
-        className="loc-row is-site"
-        style={{ "--depth": 0 } as CSSProperties}
-      >
-        <span className="loc-chevron" aria-hidden="true" />
-        <Icon id="building" size={14} />
-        <span className="loc-row-name">{siteName}</span>
-      </div>
+      {siteName ? (
+        <div
+          className="loc-row is-site"
+          style={{ "--depth": 0 } as CSSProperties}
+        >
+          <span className="loc-chevron" aria-hidden="true" />
+          <Icon id="building" size={14} />
+          <span className="loc-row-name">{siteName}</span>
+        </div>
+      ) : null}
       {widths.map((w) => (
         <div
           key={w}

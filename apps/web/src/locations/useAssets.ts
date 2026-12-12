@@ -23,7 +23,7 @@ import {
 import { writeSignal } from "../api-call.ts";
 import type { AssetTypesApi } from "../asset-types-api.ts";
 import type { AssetsApi, AssetsResult } from "../assets-api.ts";
-import { type AssetFormTarget, replayPending } from "../assets-model.ts";
+import { type AssetFormTarget, replayLoad } from "../assets-model.ts";
 import type { NodeId } from "../locations-model.ts";
 import type { Locations } from "./useLocations.ts";
 
@@ -71,7 +71,7 @@ export function useAssets({
   const [selected, setSelected] = useState<string | null>(null);
   /** The asset a return reopens (#768), until it opens or is not there. */
   const [reopening, setReopening] = useState<string | null>(null);
-  /** A return reads a place again (#768), until the fresh list is in. */
+  /** The open place was reached by Back or Forward (#768). */
   const [placing, setPlacing] = useState(false);
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
   const [detail, setDetail] = useState<{
@@ -133,7 +133,6 @@ export function useAssets({
     api.list(siteId).then((result) => {
       if (!live || seq !== listSequence.current) return;
       if (!result.ok && signedOut(result.error)) onSessionChanged();
-      setPlacing(false);
       setView((previous) =>
         previous?.ok &&
         !result.ok &&
@@ -294,6 +293,7 @@ export function useAssets({
     );
     setSelected(asset.id);
     setReopening(null);
+    setPlacing(false);
   };
   const openAsset = (asset: AssetRow) => {
     setForm(null);
@@ -482,6 +482,12 @@ export function useAssets({
     return result;
   };
 
+  const replay = replayLoad({
+    reopening,
+    place: placing,
+    view,
+    locations: locations.state.load.kind,
+  });
   return {
     rows,
     locationRows,
@@ -509,8 +515,8 @@ export function useAssets({
     recheck,
     recheckPlace,
     reopened: () => setReopening(null),
-    /** A return is reading an asset or place again: Assets shows only its loading state, or the list's refusal. */
-    rechecking: replayPending({ reopening, place: placing, view }),
+    replayLoad: replay,
+    rechecking: replay === "loading",
     save,
     timeZone,
     recentMoves,

@@ -159,6 +159,7 @@ import { CrewsShiftsPage } from "../schedule/CrewsShiftsPage.tsx";
 import type { ScheduleApi } from "../schedule-api.ts";
 import { crewsAccess } from "../schedule-model.ts";
 import {
+  copy,
   isFilterShortcut,
   type Layout,
   layoutFor,
@@ -1288,7 +1289,8 @@ export function Shell({
   );
   const railless =
     flagList === null &&
-    (Boolean(assets.form) ||
+    (assets.replayLoad === "failed" ||
+      Boolean(assets.form) ||
       (load.kind === "loaded" && load.rows.length === 0));
   const labelActions = useLabels({
     labels,
@@ -1535,6 +1537,9 @@ export function Shell({
     }
   };
 
+  const treeLabel = assets.replayLoad
+    ? copy.assets
+    : assetsCopy.treeLabel(site.name);
   const tray = (
     <Tray
       locations={locations}
@@ -2315,7 +2320,7 @@ export function Shell({
                 className={`shell-tray is-drawer${drawerOpen ? " is-open" : ""}`}
                 role="dialog"
                 aria-modal="true"
-                aria-label={assetsCopy.treeLabel(site.name)}
+                aria-label={treeLabel}
                 inert={!drawerOpen}
                 onKeyDown={onDrawerKey}
               >
@@ -2323,10 +2328,7 @@ export function Shell({
               </aside>
             </>
           ) : (
-            <aside
-              className="shell-tray"
-              aria-label={assetsCopy.treeLabel(site.name)}
-            >
+            <aside className="shell-tray" aria-label={treeLabel}>
               {tray}
             </aside>
           )}

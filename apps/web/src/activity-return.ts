@@ -455,6 +455,20 @@ export const keptChoices = <C>(
     ? kept.choices
     : null;
 
+/** Apply each replay offset once its scroller is present with fresh rows (#768). */
+export function restoreWorkOrderScroll(
+  pending: Partial<Record<"list" | "queue", number>>,
+  boxes: Partial<Record<"list" | "queue", { scrollTop: number } | null>>,
+) {
+  for (const kind of ["list", "queue"] as const) {
+    const box = boxes[kind];
+    const offset = pending[kind];
+    if (!box || offset === undefined) continue;
+    box.scrollTop = offset;
+    delete pending[kind];
+  }
+}
+
 /** What an entry shows, as Shell names what is on screen: `work_order:<id>`, `asset:<id>`, `request:<id>`. */
 export const entryShows = (stamp: Stamp): string =>
   stamp.entry.at === "screen"

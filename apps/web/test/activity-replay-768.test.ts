@@ -186,7 +186,7 @@ function sourceWhilePending(table: "work_order" | "asset") {
     );
     assert.match(
       sheet,
-      /load\.kind === "loading" \|\| assets\.rechecking \? \(\s+<SheetSkeleton \/>/,
+      /assets\.replayLoad === "loading" \? \(\s+<SheetSkeleton \/>/,
     );
   }
 }

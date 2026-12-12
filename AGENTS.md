@@ -33,6 +33,10 @@ Hum is an open-source CMMS (maintenance management) for plant maintenance teams,
 - Prefer `node:test` with behavior assertions, in each app's `test/` folder.
 - Without `DATABASE_URL`, database tests start a throwaway cluster (needs `initdb` and `pg_ctl`; the test role needs `CREATEDB` and `CREATEROLE`). On macOS, if `initdb` fails with "could not create shared memory segment", stop leftover `postgres -D …/hum-pg-*/data` processes you started with `pg_ctl -D <dir> -m immediate stop`.
 
+| Browser history rule | Regression check |
+| --- | --- |
+| Discard honors the first destination when several moves land before the answer. Later landings count separately. | `apps/web/test/activity-return-768.test.ts` and a browser trace that checks both the final history index and visible heading on Priority and Request links. |
+
 ## Boundaries
 
 - CI is the only pipeline. No deployment, macOS runners, cloud mobile builds or paid services, except Hum Cloud's deployment and the paid services `specs/hum-cloud.md` names, within its budget cap, each opened at the ticket that needs it.

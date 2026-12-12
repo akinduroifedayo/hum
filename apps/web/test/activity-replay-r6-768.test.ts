@@ -25,6 +25,8 @@ const read = (path: string) => readFileSync(join(src, path), "utf8");
 const shell = read("shell/Shell.tsx");
 const assetHook = read("locations/useAssets.ts");
 const tree = read("locations/LocationTree.tsx");
+const sheet = read("shell/WorkSheet.tsx");
+const tray = read("shell/Tray.tsx");
 const orders = read("work-orders/WorkOrdersPage.tsx");
 
 const SITE = "site-a01";
@@ -77,38 +79,63 @@ describe("Back or Forward to a place on Assets", () => {
     assert.equal(fresh.selected, "loc-1");
   });
 
-  it("Assets shows only its loading state until the fresh assets read is in, as for an asset", () => {
-    const { replayPending } = assetsModel;
-    assert.equal(typeof replayPending, "function", "no rule for a replay");
-    // A place: until the list answers.
+  it("waits for both reads of a place, in either order", () => {
+    const read = {
+      reopening: null,
+      place: true,
+      view: null,
+      locations: "loading",
+    } as const;
+    const accepted = { ok: true };
+    assert.equal(assetsModel.replayLoad(read), "loading");
     assert.equal(
-      replayPending({ reopening: null, place: true, view: null }),
-      true,
+      assetsModel.replayLoad({ ...read, locations: "loaded" }),
+      "loading",
     );
     assert.equal(
-      replayPending({ reopening: null, place: true, view: { ok: true } }),
-      false,
-    );
-    // An asset: until it opens.
-    assert.equal(
-      replayPending({ reopening: "asset-1", place: false, view: null }),
-      true,
+      assetsModel.replayLoad({ ...read, view: accepted }),
+      "loading",
     );
     assert.equal(
-      replayPending({ reopening: "asset-1", place: false, view: { ok: true } }),
-      true,
+      assetsModel.replayLoad({ ...read, locations: "loaded", view: accepted }),
+      null,
     );
-    // Never over the fresh read's refusal.
-    for (const reopening of [null, "asset-1"])
-      assert.equal(
-        replayPending({ reopening, place: true, view: { ok: false } }),
-        false,
-      );
+  });
+
+  it("a place replay needs both reads to succeed before it shows the source", () => {
+    const read = {
+      reopening: null,
+      place: true,
+      view: { ok: true },
+      locations: "loaded",
+    } as const;
     assert.equal(
-      replayPending({ reopening: null, place: false, view: null }),
-      false,
-      "an ordinary open keeps today's loading",
+      assetsModel.replayLoad({ ...read, locations: "failed" }),
+      "failed",
     );
+    assert.equal(
+      assetsModel.replayLoad({ ...read, view: { ok: false } }),
+      "failed",
+    );
+  });
+
+  it("an asset replay waits for the record to open and yields to the list refusal", () => {
+    const read = {
+      reopening: "asset-1",
+      place: false,
+      view: null,
+      locations: "loaded",
+    } as const;
+    assert.equal(assetsModel.replayLoad(read), "loading");
+    assert.equal(
+      assetsModel.replayLoad({ ...read, view: { ok: true } }),
+      "loading",
+    );
+    assert.equal(
+      assetsModel.replayLoad({ ...read, view: { ok: false } }),
+      null,
+    );
+    assert.equal(assetsModel.replayLoad({ ...read, reopening: null }), null);
   });
 
   it("is wired: Shell's replay reads the place again, and nothing read before shows meanwhile", () => {
@@ -133,12 +160,17 @@ describe("Back or Forward to a place on Assets", () => {
     assert.match(body, /setPlacing\(true\);/);
     assert.match(body, /locations\.dispatch\(\{ type: "replayed", id \}\);/);
     assert.match(body, /reload\(\);/);
+    assert.match(assetHook, /locations: locations\.state\.load\.kind/);
     assert.match(
-      assetHook,
-      /rechecking: replayPending\(\{ reopening, place: placing, view \}\)/,
+      sheet,
+      /if \(assets\.replayLoad\)[\s\S]*?<SheetSkeleton \/>[\s\S]*?className="loc-crumbs-nav"/,
     );
-    // The tree, the sheet and the rail each wait on these.
-    assert.match(tree, /if \(state\.load\.kind === "loading"\)/);
+    assert.match(
+      tree,
+      /if \(assets\.replayLoad === "loading"\) return <TreeSkeleton \/>/,
+    );
+    assert.match(tray, /!hideSource && assets\.view\?\.ok/);
+    assert.match(tray, /!hideSource && load\.kind === "loaded"/);
     assert.match(shell, /loading=\{assets\.rechecking\}/);
   });
 });
@@ -204,7 +236,33 @@ describe("Back or Forward to Work orders keeps the person's own choices", () => 
       /choices: \{\s+board,\s+shown,\s+query,\s+chosen,\s+wideQueue,\s+railTab,\s+kind: record\?\.kind \?\? null,\s+scroll: scrolled\.current,\s+\}/,
     );
     assert.doesNotMatch(written, /list|details|view|orders|detail/);
-    // The scroll comes back once the fresh rows are in.
-    assert.match(orders, /restoreScroll\(restored\.scroll\)/);
+    assert.match(
+      orders,
+      /if \(!view \|\| noRead\) return;[\s\S]*?restoreWorkOrderScroll\(/,
+    );
   });
+
+  for (const first of ["list", "queue"] as const) {
+    it(`restores the ${first} first and keeps the other offset until its rows mount`, () => {
+      const pending = { list: 240, queue: 180 };
+      const second = first === "list" ? "queue" : "list";
+      const firstBox = { scrollTop: 0 };
+      const secondBox = { scrollTop: 0 };
+
+      going.restoreWorkOrderScroll(pending, {});
+      going.restoreWorkOrderScroll(pending, { [first]: firstBox });
+      assert.equal(firstBox.scrollTop, first === "list" ? 240 : 180);
+      firstBox.scrollTop = 42;
+      going.restoreWorkOrderScroll(pending, {
+        [first]: firstBox,
+        [second]: secondBox,
+      });
+      assert.equal(
+        firstBox.scrollTop,
+        42,
+        "later renders leave the user's new scroll alone",
+      );
+      assert.equal(secondBox.scrollTop, second === "list" ? 240 : 180);
+    });
+  }
 });

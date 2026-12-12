@@ -3,10 +3,9 @@ import type { Stamp } from "./activity-return.ts";
 // Browser Back and Forward between the entries Hum stamped (#768), behind
 // the page's leave checks. By the time `popstate` fires the browser has
 // already moved, and Hum can neither see a press before it lands nor cancel
-// one queued. So a guarded page asks where the tab has landed and shows
-// nothing of it. Discard shows the entry the tab is on then; a press that
-// lands after that is a move of its own, never undone. Keep editing takes
-// the tab back to the entry the reader was on, once.
+// one queued. A guarded page holds the first live destination while it asks.
+// Discard completes that move; a press that lands after the answer is a
+// move of its own. Keep editing takes the tab back to where it started.
 
 export interface Traversal {
   /** The entry Hum shows. */
@@ -25,9 +24,10 @@ export interface Traversal {
 export function createTraversal(io: {
   /**
    * Traverses to `to`'s entry, wherever the tab is when the browser runs it.
-   * `missed` runs if the browser never goes there.
+   * `missed` runs if the browser never goes there. With `current`, Hum's
+   * traversal runs only if another landing hasn't superseded it.
    */
-  traverse: (to: Stamp, missed: () => void) => void;
+  traverse: (to: Stamp, missed: () => void, current?: () => boolean) => void;
   /** Whether the page shown asks before it is left. */
   guarded: () => boolean;
   /**
@@ -41,10 +41,12 @@ export function createTraversal(io: {
   let here: Stamp | null = null;
   /** Where the tab is, as of the last `popstate`. */
   let at: Stamp | null = null;
-  /** The open leave check, and the entry the reader was on when it opened. */
-  let asking: { close: () => void; origin: Stamp } | null = null;
+  let asking: { close: () => void; origin: Stamp; destination: Stamp } | null =
+    null;
   /** Keep editing's way back, until it lands: presses queued before it are passed over. */
   let homing: Stamp | null = null;
+  /** Discard has approved the next landing while its own trip is pending. */
+  let discarding: { destination: Stamp } | null = null;
   /** The reader moved on from `here`, so landing on its entry shows it again. */
   let away = false;
   /** Entries past it are dead: Back and Forward there are the browser's own. */
@@ -69,6 +71,7 @@ export function createTraversal(io: {
       asking?.close();
       asking = null;
       homing = null;
+      discarding = null;
       here = next;
       at = next;
       away = false;
@@ -79,6 +82,7 @@ export function createTraversal(io: {
       asking?.close();
       asking = null;
       homing = null;
+      discarding = null;
       away = true;
       ceiling = here.idx;
     },
@@ -100,19 +104,33 @@ export function createTraversal(io: {
         if (to?.idx === homing.idx) homing = null;
         return;
       }
+      if (discarding !== null) {
+        discarding = null;
+        if (live(to)) showAt(to);
+        return;
+      }
       // Not Hum's, or a dead entry: the browser's own.
       if (!live(to)) return;
       if (to.idx === here.idx && !away) return;
       if (!io.guarded()) return showAt(to);
       const origin = live(was) ? was : here;
-      const question = { origin, close: () => {} };
+      const question = { origin, destination: to, close: () => {} };
       asking = question;
       question.close = io.ask(
         () => {
           if (asking !== question) return;
           asking = null;
-          // Wherever the tab is now; Hum never moves it after Discard.
-          if (live(at)) showAt(at);
+          const { destination } = question;
+          if (at?.idx === destination.idx) return showAt(destination);
+          discarding = question;
+          const current = () => discarding === question;
+          io.traverse(
+            destination,
+            () => {
+              if (current()) discarding = null;
+            },
+            current,
+          );
         },
         () => {
           if (asking !== question) return;
