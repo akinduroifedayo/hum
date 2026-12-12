@@ -187,7 +187,7 @@ export function SheetFieldGroup({
 
 /** What a sheet's first field tells it as it opens; null once it is open. */
 interface SheetOpeningProps {
-  /** The sheet's top edge, to measure from. */
+  /** The sheet's top edge, an ancestor of the field, to measure from. */
   from: RefObject<ViewRef | null>;
   /** Where the first field ends below the sheet's top, and the bar's height. */
   place: (fieldBottom: number, barHeight: number) => void;
@@ -292,7 +292,9 @@ export function DetentSheet({
   );
   const shown = useSharedValue(reduceMotion ? 0 : 1);
   const now = useSharedValue<Detent>(first.detent);
-  const grabber = useRef<ViewRef>(null);
+  // The sheet's own top edge, an ancestor of its first field: Fabric's
+  // measureLayout answers only from an ancestor (#824 G1).
+  const edge = useRef<ViewRef>(null);
   const atTop = useSharedValue(true);
   const start = useSharedValue(0);
   const fromX = useSharedValue(0);
@@ -490,40 +492,41 @@ export function DetentSheet({
               sheet,
             ]}
           >
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={spokenText(
-                detent === "half" ? copy.showAll : copy.showFewer,
-              )}
-              accessibilityState={{ expanded: detent === "full" }}
-              accessibilityActions={[
-                { name: "expand", label: copy.showAll },
-                { name: "collapse", label: copy.showFewer },
-              ]}
-              onAccessibilityAction={(e) =>
-                go(e.nativeEvent.actionName === "expand" ? "full" : "half")
-              }
-              onPress={toggle}
-              hitSlop={spacing.md}
-              style={styles.grabberButton}
-              ref={grabber}
-            >
-              <View
-                style={[
-                  styles.grabber,
-                  { backgroundColor: colors.hairlineStrong },
+            <View ref={edge} collapsable={false} style={styles.fill}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={spokenText(
+                  detent === "half" ? copy.showAll : copy.showFewer,
+                )}
+                accessibilityState={{ expanded: detent === "full" }}
+                accessibilityActions={[
+                  { name: "expand", label: copy.showAll },
+                  { name: "collapse", label: copy.showFewer },
                 ]}
-              />
-            </Pressable>
-            <SheetScroll.Provider value={scroll}>
-              <Reanimated.View style={[styles.fill, padded]}>
-                <SheetOpening.Provider
-                  value={waiting ? { from: grabber, place } : null}
-                >
-                  {children}
-                </SheetOpening.Provider>
-              </Reanimated.View>
-            </SheetScroll.Provider>
+                onAccessibilityAction={(e) =>
+                  go(e.nativeEvent.actionName === "expand" ? "full" : "half")
+                }
+                onPress={toggle}
+                hitSlop={spacing.md}
+                style={styles.grabberButton}
+              >
+                <View
+                  style={[
+                    styles.grabber,
+                    { backgroundColor: colors.hairlineStrong },
+                  ]}
+                />
+              </Pressable>
+              <SheetScroll.Provider value={scroll}>
+                <Reanimated.View style={[styles.fill, padded]}>
+                  <SheetOpening.Provider
+                    value={waiting ? { from: edge, place } : null}
+                  >
+                    {children}
+                  </SheetOpening.Provider>
+                </Reanimated.View>
+              </SheetScroll.Provider>
+            </View>
           </Reanimated.View>
         </GestureDetector>
       </GestureHandlerRootView>
