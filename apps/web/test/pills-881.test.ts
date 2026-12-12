@@ -188,3 +188,34 @@ describe("Record header A on the web work order page (#881)", () => {
     );
   });
 });
+
+describe("status pill size and whole labels (#881 C6)", () => {
+  const badge = read("ui/badge.tsx");
+
+  it("draws a status pill's word in Pill type, 12px / 600", () => {
+    assert.match(badge, /status: "[^"]*\btext-pill\b[^"]*"/);
+    assert.doesNotMatch(badge, /status: "[^"]*\btext-meta\b/);
+    assert.match(read("ui/theme.css"), /--text-pill: var\(--type-pill-size\);/);
+    const tokens = readFileSync(
+      new URL("../../../packages/tokens/tokens.css", import.meta.url),
+      "utf8",
+    );
+    assert.match(tokens, /--type-pill-size: 12px;/);
+    assert.match(tokens, /--type-pill-weight: 600;/);
+  });
+
+  it("wraps a long label inside its pill once the pill fills its line", () => {
+    assert.match(badge, /wrap\s*\?\s*"min-w-0 whitespace-normal"/);
+    // 3px above and below: a one-line pill stays 22px, a wrapped one clears its edges.
+    assert.match(badge, /status: "[^"]*\bpy-0\.75\b[^"]*"/);
+  });
+
+  it("keeps the planner's Not ready label whole, wrapping when it is long", () => {
+    const draft = read("planner/DraftWeek.tsx");
+    assert.doesNotMatch(draft, /<Badge[^>]*\btruncate\b/);
+    assert.equal(
+      draft.match(/<Badge color="amber" wrap className="pill-start">/g)?.length,
+      2,
+    );
+  });
+});
