@@ -70,8 +70,15 @@ export function holdBusyFocus(
   const hold = () => {
     if (focusLeftDialog(dialog)) dialog.focus({ preventScroll: true });
   };
+  // Only a control that was disabled or removed: on any other blur (a click
+  // outside, say) React Aria puts focus back on that control itself.
   const onFocusOut = (event: FocusEvent) => {
-    if (event.relatedTarget == null) queueMicrotask(hold);
+    const from = event.target as HTMLElement;
+    if (
+      event.relatedTarget == null &&
+      (!from.isConnected || from.matches(":disabled"))
+    )
+      queueMicrotask(hold);
   };
   hold();
   dialog.addEventListener("focusout", onFocusOut);

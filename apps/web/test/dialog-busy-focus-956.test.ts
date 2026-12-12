@@ -8,7 +8,7 @@ import { describe, it } from "node:test";
 // outside and Tab is no longer held in the dialog. Focus must stay inside,
 // even when no control is left enabled, and go back to the × for a retry.
 
-type Listener = (event: { relatedTarget: unknown }) => void;
+type Listener = (event: { target: unknown; relatedTarget: unknown }) => void;
 
 class FakeDocument {
   body = new FakeElement(this);
@@ -50,10 +50,14 @@ class FakeElement {
   /** What the browser does to a focused control when it is disabled. */
   disable() {
     this.disabled = true;
+    this.blur();
+  }
+  /** Focus drops to the page: a disabled control, or a click outside. */
+  blur() {
     if (this.ownerDocument.activeElement !== this) return;
     this.ownerDocument.activeElement = this.ownerDocument.body;
     for (const listener of this.dialog()?.listeners.get("focusout") ?? [])
-      listener({ relatedTarget: null });
+      listener({ target: this, relatedTarget: null });
   }
   dialog(): FakeElement | undefined {
     return sheet.dialog.contains(this) ? sheet.dialog : undefined;
@@ -124,6 +128,16 @@ describe("focus in a busy dialog (#956)", () => {
     close.disable();
     await settle();
     assert.equal(doc.activeElement, save);
+  });
+
+  it("leaves a click outside to React Aria, which refocuses Save", async () => {
+    const hold = await load();
+    const { doc, dialog, save } = makeDialog();
+    save.focus();
+    hold(dialog, save);
+    save.blur();
+    await settle();
+    assert.equal(doc.activeElement, doc.body, "not moved to the dialog");
   });
 
   it("gives focus back to the × after a failure, for a retry", async () => {
