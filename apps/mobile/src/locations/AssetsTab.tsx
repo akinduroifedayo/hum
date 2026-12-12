@@ -68,7 +68,7 @@ import {
   activityTabLabel,
   useRecordActivity,
 } from "../audit/ui";
-import { PrimaryButton } from "../auth/ui";
+import { Note, PrimaryButton } from "../auth/ui";
 import { DocumentsEntry } from "../documents/DocumentsEntry";
 import { flagCopy } from "../flags/copy.ts";
 import { FieldMark, OpenClashes } from "../inbox/FieldReview";
@@ -312,6 +312,8 @@ export function AssetsTab({
   assetWork,
   assetCost,
   reportProblem,
+  flagTip,
+  onLeadFrame,
 }: {
   assets: Assets;
   data: AssetsData;
@@ -339,8 +341,17 @@ export function AssetsTab({
     sender: AppRequestSender | null;
     open: (assetId: string) => void;
   };
+  /** The first-run flag tip as a note in the page, at large text (#979). */
+  flagTip?: FlagTipNoteProps | null;
+  /** Where the primary action's bottom is on screen, null when the page has none (#979). */
+  onLeadFrame?: (frame: { bottom: number } | null) => void;
 }) {
   const { platform, colors, reduceMotion } = useShell();
+  const leadRef = useRef<ViewInstance>(null);
+  const measureLead = () =>
+    leadRef.current?.measureInWindow((_x, y, _width, height) =>
+      onLeadFrame?.({ bottom: y + height }),
+    );
   const status = useShellStatus();
   const {
     tree,
@@ -828,7 +839,12 @@ export function AssetsTab({
             sender: reportProblem.sender,
             retired: asset.state === "retired",
           }) === "reportProblem" ? (
-            <View style={styles.inset}>
+            <View
+              ref={leadRef}
+              collapsable={false}
+              onLayout={measureLead}
+              style={styles.inset}
+            >
               <PrimaryButton
                 label={t("mobile.requests.report.title")}
                 onPress={() => reportProblem.open(asset.id)}
@@ -836,6 +852,11 @@ export function AssetsTab({
             </View>
           ) : null,
         strip: assetCost?.(asset.id) ?? null,
+        tip: flagTip ? (
+          <View style={styles.inset}>
+            <FlagTipNote {...flagTip} />
+          </View>
+        ) : null,
         tabs: maySeeActivity ? (
           <AssetPageTabs
             tabs={[
@@ -865,6 +886,10 @@ export function AssetsTab({
         ),
       }
     : null;
+  const hasLead = Boolean(assetPage?.lead);
+  useEffect(() => {
+    if (!hasLead) onLeadFrame?.(null);
+  }, [hasLead, onLeadFrame]);
 
   return (
     <>
@@ -1284,6 +1309,34 @@ export function AssetsTab({
 }
 
 /** A level's pinned bar: back to the parent, and the sync pill when it has one. */
+type FlagTipNoteProps = {
+  title: string;
+  body: string;
+  onClose: () => void;
+};
+
+/**
+ * The first-run flag tip from `200%` text, or wherever the bubble won't fit
+ * (DESIGN.md › The tip at large text, #979): the asset page's tray-fill note
+ * under the primary action, with the flag, the tip's title and sentence at
+ * the person's own size and a close at its top right. Closing it ends the
+ * tip, and the page moves up.
+ */
+export function FlagTipNote({ title, body, onClose }: FlagTipNoteProps) {
+  useEffect(() => {
+    AccessibilityInfo.announceForAccessibility(`${title}. ${body}`);
+  }, [title, body]);
+  return (
+    <Note
+      tone="neutral"
+      icon="flag"
+      title={title}
+      body={body}
+      close={{ label: flagCopy.close, onPress: onClose }}
+    />
+  );
+}
+
 function LevelBar({
   back,
   onBack,

@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
+import { noteBorder } from "../src/auth/look.ts";
 import { flagCopy } from "../src/flags/copy.ts";
 import { flagTipLook, flagTipNoteScale } from "../src/flags/tip.ts";
-import { noteBorder } from "../src/auth/look.ts";
 import { assetPageOrder } from "../src/locations/record-page.ts";
 import { touchTarget } from "../src/shell/layout.ts";
 import { type Drawn, mount, type World } from "./render-bar.ts";
@@ -42,7 +42,7 @@ const worldOf = (
   platform,
   fontScale,
   width,
-  sync: { kind: "idle" } as World["sync"],
+  sync: { kind: "synced", ago: "just-now" },
 });
 
 describe("where the flag tip goes (rules 1 to 3)", () => {
@@ -139,6 +139,14 @@ const bubbleExtra = (
 
 const named = (type: unknown) =>
   typeof type === "function" ? type.name : String(type);
+/** The bubble's own view: the one that reports its layout. */
+const bubbleOf = (d: Drawn) => {
+  const found = d.parts.find(
+    (p) => typeof p.type !== "function" && p.props.onLayout,
+  );
+  assert.ok(found, "the bubble's view");
+  return found;
+};
 
 describe("the bubble is drawn unseen until it is placed", () => {
   for (const { platform, width } of PHONES)
@@ -161,7 +169,7 @@ describe("the bubble is drawn unseen until it is placed", () => {
         onClose: () => {},
       });
       const measuring = m.show(props(false)).at(-1) as Drawn;
-      const root = measuring.parts.at(-1) as Drawn["parts"][number];
+      const root = bubbleOf(measuring);
       assert.equal(root.props.pointerEvents, "none");
       assert.equal(root.props.accessibilityElementsHidden, true);
       assert.equal(root.props.importantForAccessibility, "no-hide-descendants");
@@ -172,7 +180,7 @@ describe("the bubble is drawn unseen until it is placed", () => {
       assert.deepEqual(Object.keys(frames[0] as object), ["top"]);
 
       const placed = m.show(props(true)).at(-1) as Drawn;
-      const shown = placed.parts.at(-1) as Drawn["parts"][number];
+      const shown = bubbleOf(placed);
       assert.equal(shown.props.pointerEvents, "box-none");
       assert.notEqual(shown.props.accessibilityElementsHidden, true);
       assert.deepEqual(announced, [`${TITLE}. ${BODY}`]);
@@ -196,8 +204,7 @@ describe("the bubble is drawn unseen until it is placed", () => {
         onClose: () => {},
       }))
       .at(-1) as Drawn;
-    const height = (d.parts.at(-1) as Drawn["parts"][number]).node
-      .getComputedLayout().height;
+    const height = bubbleOf(d).node.getComputedLayout().height;
     // 874pt tall, 62 top inset, the bubble's bottom 96 above the screen edge.
     assert.ok(874 - 96 - height < 62 + 120, `${height}pt leaves no room`);
   });
@@ -271,12 +278,15 @@ describe("from 200% the tip is a note in the page", () => {
             box.height + 2 * slop >= touchTarget[platform].size,
           `close target ${box.width + 2 * slop}`,
         );
-        // Top right: the close sits in the note's padding corner, and its
-        // reach stays inside the note.
+        // Top right: the close sits in the note's padding corner (16, and
+        // the hairline border), and its reach stays inside the note.
         const n = note.node.getComputedLayout();
         const pad = 16;
-        assert.equal(box.top, pad, "at the top");
-        assert.equal(box.left + box.width, n.width - pad, "at the right");
+        assert.ok(Math.abs(box.top - pad) <= 1, `at the top: ${box.top}`);
+        assert.ok(
+          Math.abs(n.width - pad - (box.left + box.width)) <= 1,
+          `at the right: ${box.left + box.width} of ${n.width}`,
+        );
         assert.ok(slop <= pad, "its reach stays inside the note");
 
         (close.props.onPress as () => void)();
@@ -300,7 +310,10 @@ describe("the page order and the shell's wiring", () => {
 
   it("measures the primary action for the shell, or says there is none", () => {
     const tab = source("locations/AssetsTab.tsx");
-    const lead = tab.slice(tab.indexOf("lead:"), tab.indexOf("strip: assetCost"));
+    const lead = tab.slice(
+      tab.indexOf("lead:"),
+      tab.indexOf("strip: assetCost"),
+    );
     assert.match(lead, /onLayout=\{measureLead\}/);
     assert.match(
       tab,
@@ -317,7 +330,7 @@ describe("the page order and the shell's wiring", () => {
     );
     assert.match(
       shell,
-      /tipLook !== "note" \? \(\s*<FlagTip\s+shown=\{tipLook === "bubble"\}\s+onFrame=\{setBubbleFrame\}/,
+      /tipLook !== "note" \? \(\s*<FlagTip\s+shown=\{tipLook === "bubble"\}\s+onFrame=\{measureBubble\}/,
     );
     assert.match(shell, /flagTip=\{\s*tipShowing && tipLook === "note"/);
     assert.match(shell, /onLeadFrame=\{setLeadFrame\}/);
@@ -330,6 +343,11 @@ describe("the page order and the shell's wiring", () => {
       /\/\/ Seen once shown: it never shows again for this person\.\s+tipMemory\.markSeen\(\);\s+setTip\("showing"\);/,
     );
     // Both looks close the same way.
-    assert.equal(shell.match(/onClose: \(\) => setTip\("done"\)|onClose=\{\(\) => setTip\("done"\)\}/g)?.length, 2);
+    assert.equal(
+      shell.match(
+        /onClose: \(\) => setTip\("done"\)|onClose=\{\(\) => setTip\("done"\)\}/g,
+      )?.length,
+      2,
+    );
   });
 });
