@@ -15,12 +15,15 @@ import {
   Keyboard,
   Modal,
   ScrollView,
+  type ScrollViewInstance,
   StyleSheet,
   Switch,
+  TextInput,
   useWindowDimensions,
   View,
 } from "react-native";
 import { Segments } from "../asset-types/ui";
+import { revealDelta } from "../auth/look.ts";
 import { PrimaryButton, TextButton } from "../auth/ui";
 import { ScanScreen } from "../labels/ScanScreen";
 import { useBack } from "../shell/back-handler.ts";
@@ -49,7 +52,7 @@ export function OnTheSpotSheet({
   running: string[];
   onClose: () => void;
 }) {
-  const { colors, platform, fontScale } = useShell();
+  const { colors, platform, fontScale, reduceMotion } = useShell();
   const top = useTopInset();
   const keyboardInset = useKeyboardInset(platform === "ios");
   // From the threshold Cancel takes its own trailing row above the full-width
@@ -66,6 +69,8 @@ export function OnTheSpotSheet({
   const [saveFailed, setSaveFailed] = useState(false);
   const [tried, setTried] = useState(false);
   const submitted = useRef(false);
+  const scroll = useRef<ScrollViewInstance>(null);
+  const offset = useRef(0);
   useBack(onClose);
   const assets = data.assets.filter((a) => a.state !== "retired");
   const asset = assets.find((a) => a.id === assetId);
@@ -93,6 +98,30 @@ export function OnTheSpotSheet({
       submitted.current = false;
       setSaveFailed(true);
     }
+  };
+  // iOS: when the keyboard and the bar coming into flow shrink the body after
+  // a field takes focus, UIScrollView keeps its offset and leaves the field
+  // behind the bar, so the body scrolls it whole above the bar (`clear` is a
+  // docked bar's overlap). Android's ScrollView scrolls its focused child back
+  // on screen itself. While scanning, the focused field is the scan screen's.
+  const reveal = (clear: number) => {
+    const input = TextInput.State.currentlyFocusedInput();
+    const body = scroll.current;
+    if (platform !== "ios" || scanning || !input || !body) return;
+    body.measureInWindow((_x, top, _w, height) =>
+      input.measureInWindow((_fx, y, _fw, h) => {
+        const delta = revealDelta(
+          { top, height: height - clear },
+          { top: y, height: h },
+          spacing.lg,
+        );
+        if (delta !== 0)
+          scroll.current?.scrollTo({
+            y: Math.max(0, offset.current + delta),
+            animated: !reduceMotion,
+          });
+      }),
+    );
   };
   const help = (
     <HumText type="body" color={colors.textSecondary}>
@@ -166,7 +195,13 @@ export function OnTheSpotSheet({
         >
           {(clearance) => (
             <ScrollView
+              ref={scroll}
               keyboardShouldPersistTaps="handled"
+              scrollEventThrottle={16}
+              onScroll={(e) => {
+                offset.current = e.nativeEvent.contentOffset.y;
+              }}
+              onLayout={() => reveal(clearance ?? 0)}
               contentContainerStyle={[
                 styles.body,
                 { paddingBottom: (clearance ?? 0) + spacing.lg },
