@@ -71,9 +71,10 @@ describe("every control that turns the outline off draws a focus ring (#881 F-B)
     const text = read("ui/tag-group.tsx");
     const remove = /remove:\s*\[([\s\S]*?)\]\.join/.exec(text);
     assert.ok(remove, "tag-group.tsx has the remove button's styles");
-    assert.match(remove[1], /outline-none/);
+    const styles = remove[1] ?? "";
+    assert.match(styles, /outline-none/);
     assert.match(
-      remove[1],
+      styles,
       /data-focus-visible:ui-focus-ring-inset/,
       "the Remove × rings when it holds keyboard focus",
     );
