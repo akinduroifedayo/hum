@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import {
   type Action,
@@ -690,5 +691,40 @@ describe("one lift at most", () => {
       roleTodayOf(input(["Planner"], { plateInProgress: true })).lift,
       null,
     );
+  });
+});
+
+describe("a request row opens over Home", () => {
+  const source = (file: string) =>
+    readFileSync(new URL(`../src/${file}`, import.meta.url), "utf8");
+
+  it("pushes My requests on that request, Requests tab or not", () => {
+    const shell = source("shell/PhoneShell.tsx");
+    const open = shell.match(/onOpenRequest: \(id: string\) => \{[^}]*\}/);
+    assert.ok(open, "onOpenRequest");
+    assert.match(open[0], /setMyRequestFrom\(id\)/);
+    assert.match(open[0], /setMyRequestsSite\(site\.id\)/);
+    assert.doesNotMatch(open[0], /selectTab/);
+    assert.match(
+      shell,
+      /const visibleMyRequests =\s*tab === "home" && myRequestsSite === site\.id && ownRequests/,
+    );
+    assert.match(
+      shell,
+      /<MyRequests[^>]*initial=\{myRequestFrom \?\? undefined\}/,
+    );
+  });
+
+  it("goes back from that request to Home, not the list", () => {
+    const page = source("requests/MyRequests.tsx");
+    assert.match(
+      page,
+      /const leaves = active !== undefined && active\.request\.id === initial;/,
+    );
+    assert.match(
+      page,
+      /active && !leaves \? setOpened\(null\) : onClose\?\.\(\)/,
+    );
+    assert.match(page, /active && !leaves\s*\? words\.title/);
   });
 });

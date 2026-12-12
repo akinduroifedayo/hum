@@ -180,11 +180,14 @@ export interface RequestsRoot {
 
 export function MyRequests({
   data,
+  initial,
   onClose,
   scanFab,
   root,
 }: {
   data: PhoneMyRequests;
+  /** The request a Today row opened the page on (#861): Back from it leaves. */
+  initial?: string;
   /** Leaves the page; a tab root has nothing to leave to. */
   onClose?: () => void;
   scanFab?: ReactNode;
@@ -193,7 +196,7 @@ export function MyRequests({
   const { colors, platform, fontScale } = useShell();
   const bottom = useBottomInset();
   const { store, queued, siteId } = data;
-  const [ownOpened, setOwnOpened] = useState<string | null>(null);
+  const [ownOpened, setOwnOpened] = useState<string | null>(initial ?? null);
   const opened = root ? root.opened : ownOpened;
   const setOpened = root ? root.onOpened : setOwnOpened;
   const labels = siteId === null ? null : requestLabels(store, siteId);
@@ -219,7 +222,8 @@ export function MyRequests({
   ].sort((a, b) => b.time.localeCompare(a.time));
   const active = rows.find(({ request }) => request.id === opened);
   const titleInBody = platform === "ios" || !barShowsTitle(platform, fontScale);
-  const back = () => (active ? setOpened(null) : onClose?.());
+  const leaves = active !== undefined && active.request.id === initial;
+  const back = () => (active && !leaves ? setOpened(null) : onClose?.());
   useBack(back, !root || active !== undefined);
 
   return (
@@ -237,11 +241,12 @@ export function MyRequests({
                 : words.title
           }
           back={{
-            label: active
-              ? words.title
-              : siteId === null
-                ? noSite.title
-                : tabLabels.home,
+            label:
+              active && !leaves
+                ? words.title
+                : siteId === null
+                  ? noSite.title
+                  : tabLabels.home,
             onPress: back,
           }}
         />

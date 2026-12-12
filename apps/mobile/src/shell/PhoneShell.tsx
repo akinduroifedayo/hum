@@ -1066,6 +1066,8 @@ function Frame({
     fetching?: RecordRef | null;
   } | null>(null);
   const [myRequestsSite, setMyRequestsSite] = useState<string | null>(null);
+  // The request a Today row opened My requests on (#861); each opening sets it.
+  const [myRequestFrom, setMyRequestFrom] = useState<string | null>(null);
   // The flag screens belong to the flags scope they opened in: a site switch
   // or a role change closes them, history and all (#98).
   const flagsKey = flags
@@ -1137,10 +1139,7 @@ function Frame({
     setInboxNav((was) => (inboxShown && was?.siteId === site.id ? was : null));
   }, [inboxShown, site.id]);
   const visibleMyRequests =
-    tab === "home" &&
-    !hasRequestsTab &&
-    myRequestsSite === site.id &&
-    ownRequests
+    tab === "home" && myRequestsSite === site.id && ownRequests
       ? ownRequests
       : null;
   const maySeeMyRequests = ownRequests != null;
@@ -1589,9 +1588,13 @@ function Frame({
   const myRequests = ownRequests ? (
     <MyRequestsEntry
       unread={ownRequests.siteId !== null && ownRequests.unread.size > 0}
-      onOpen={() =>
-        hasRequestsTab ? selectTab("requests") : setMyRequestsSite(site.id)
-      }
+      onOpen={() => {
+        if (hasRequestsTab) selectTab("requests");
+        else {
+          setMyRequestFrom(null);
+          setMyRequestsSite(site.id);
+        }
+      }}
     />
   ) : null;
   const workList = workOrders ? (
@@ -1635,7 +1638,8 @@ function Frame({
               ? {
                   list: ownRequests.requests,
                   linked: (id) => linkedStatus(ownRequests.store, id),
-                  opens: hasRequestsTab,
+                  // A row opens over Home on the My requests page.
+                  opens: true,
                 }
               : null,
         })
@@ -1645,8 +1649,9 @@ function Frame({
     onOpenWorkOrder: (id: string) =>
       setWorkOrderOpen({ kind: "page", id, fromToday: true }),
     onOpenRequest: (id: string) => {
-      setRequestOpen(id);
-      selectTab("requests");
+      if (ownRequests?.siteId != null) ownRequests.onRead(id);
+      setMyRequestFrom(id);
+      setMyRequestsSite(site.id);
     },
     onRetry: refreshToday,
   };
@@ -2167,6 +2172,7 @@ function Frame({
         <MyRequests
           key={site.id}
           data={visibleMyRequests}
+          initial={myRequestFrom ?? undefined}
           onClose={() => setMyRequestsSite(null)}
           scanFab={
             scanFromRequests ? (
