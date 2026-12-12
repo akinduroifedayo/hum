@@ -59,3 +59,45 @@ export function openModal(
     opener.current = active;
   dialog.showModal();
 }
+
+type Field = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
+
+const NOT_FIELDS = new Set(["hidden", "button", "submit", "reset", "image"]);
+
+/**
+ * The field a dialog opens on when no control names itself (#881, DESIGN.md
+ * › Dialogs (web) › Focus): the first one that can take a value now. A radio
+ * stands for its group, so the group's chosen radio wins, as it does on Tab.
+ */
+export function firstField(fields: Iterable<Field>): Field | null {
+  const usable = [...fields].filter(
+    (f) =>
+      !NOT_FIELDS.has(f.type) &&
+      !f.matches(":disabled") &&
+      !("readOnly" in f && f.readOnly) &&
+      f.getClientRects().length > 0,
+  );
+  const first = usable[0] ?? null;
+  if (first?.type !== "radio") return first;
+  const group = usable.filter(
+    (f) => f.type === "radio" && f.name === first.name,
+  );
+  return group.find((f) => "checked" in f && f.checked) ?? first;
+}
+
+/**
+ * Moves focus to the body's first field unless a named target (an
+ * `autoFocus` control in the body) already has it. A dialog without a field
+ * keeps the focus `showModal()` gave its first control, the ×. The body has
+ * just opened at its top, so focus doesn't scroll it: a body wider than the
+ * dialog would otherwise shift sideways.
+ */
+export function focusFirstField(
+  body: HTMLElement | null,
+  doc: { activeElement: unknown } = document,
+): void {
+  if (!body || body.contains(doc.activeElement as Node | null)) return;
+  firstField(body.querySelectorAll<Field>("input, select, textarea"))?.focus({
+    preventScroll: true,
+  });
+}

@@ -219,3 +219,18 @@ describe("status pill size and whole labels (#881 C6)", () => {
     );
   });
 });
+
+describe("a held work order shows On hold once on the web record (#881 product call 3)", () => {
+  it("lets the hold panel leave its pill out, and keeps it by default", () => {
+    const panel = body("work-orders/HoldPanel.tsx", "HoldPanel");
+    assert.match(panel, /pill = true/);
+    assert.match(panel, /\{pill \? \(\s*<Badge color="amber" icon="hold">/);
+  });
+
+  it("leaves it out on the record, where the ID line already shows it", () => {
+    assert.match(
+      read("work-orders/WorkOrdersPage.tsx"),
+      /<HoldPanel panel=\{holdPanel\} pill=\{false\} \/>/,
+    );
+  });
+});

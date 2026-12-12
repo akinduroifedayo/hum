@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
-import { openModal } from "../src/modal-dialog.ts";
+import { firstField, focusFirstField, openModal } from "../src/modal-dialog.ts";
 
 // #881 QA F3: Manage › Sites › New site opened on the ×, not Name. React runs
 // `autoFocus` while committing, before effects; the dialog was opened in an
@@ -96,5 +96,117 @@ describe("dialog initial focus (#881 F3)", () => {
       hook,
       /if \(node\) openModal\(node\.closest\("dialog"\), opener\)/,
     );
+  });
+});
+
+// #881 follow-up B: Add meter, Move asset, Change state and Score criticality
+// opened on the × because none names a target. DESIGN.md › Dialogs (web) ›
+// Focus: the named target first, else the first field, else the first
+// control (the ×, where `showModal()` already puts it).
+
+type FakeField = {
+  name: string;
+  type: string;
+  checked?: boolean;
+  readOnly?: boolean;
+  disabled?: boolean;
+  hidden?: boolean;
+  focused: number;
+  scrolled: boolean;
+  matches: (selector: string) => boolean;
+  getClientRects: () => { length: number };
+  focus: (options?: FocusOptions) => void;
+};
+
+function field(
+  name: string,
+  type = "text",
+  more: Partial<FakeField> = {},
+): FakeField {
+  const f: FakeField = {
+    name,
+    type,
+    focused: 0,
+    scrolled: false,
+    ...more,
+    matches: (selector) => selector === ":disabled" && Boolean(f.disabled),
+    getClientRects: () => ({ length: f.hidden ? 0 : 1 }),
+    focus(options?: FocusOptions) {
+      f.focused += 1;
+      f.scrolled = !options?.preventScroll;
+    },
+  };
+  return f;
+}
+
+function fakeBody(fields: FakeField[], inside: unknown[] = fields) {
+  return {
+    contains: (node: unknown) => inside.includes(node),
+    querySelectorAll: () => fields,
+  };
+}
+
+const asFields = (fields: FakeField[]) =>
+  fields as unknown as Parameters<typeof firstField>[0];
+
+describe("a dialog with no named target opens on its first field (#881 B)", () => {
+  it("skips what can't take a value: hidden, disabled, read-only, buttons", () => {
+    const name = field("Name");
+    const fields = [
+      field("token", "hidden"),
+      field("Add", "button"),
+      field("Locked", "text", { disabled: true }),
+      field("Code", "text", { readOnly: true }),
+      field("Folded", "text", { hidden: true }),
+      name,
+    ];
+    assert.equal(firstField(asFields(fields)), name);
+  });
+
+  it("stands a radio for its group: the chosen one, else the first", () => {
+    const inService = field("asset-state", "radio");
+    const inStorage = field("asset-state", "radio", { checked: true });
+    assert.equal(firstField(asFields([inService, inStorage])), inStorage);
+    const safety1 = field("crit-safety", "radio");
+    const safety2 = field("crit-safety", "radio");
+    assert.equal(firstField(asFields([safety1, safety2])), safety1);
+  });
+
+  it("finds none in a dialog without fields", () => {
+    assert.equal(firstField(asFields([field("Go", "submit")])), null);
+  });
+
+  it("focuses that field when focus is still on the ×, without scrolling", () => {
+    const close = button("Close");
+    const name = field("Name");
+    focusFirstField(fakeBody([name]) as unknown as HTMLElement, {
+      activeElement: close,
+    });
+    assert.equal(name.focused, 1);
+    // A body wider than the dialog (Move's long paths) must not shift sideways.
+    assert.equal(name.scrolled, false);
+  });
+
+  it("leaves a named target that already took focus", () => {
+    const find = field("Find a location or asset");
+    const name = field("Name");
+    focusFirstField(fakeBody([name, find]) as unknown as HTMLElement, {
+      activeElement: find,
+    });
+    assert.equal(name.focused, 0);
+    assert.equal(find.focused, 0);
+  });
+
+  it("the shared Modal runs it on its body once it has opened", () => {
+    const source = read("asset-types/TypeDialogs.tsx");
+    const modal = source.slice(
+      source.indexOf("export function Modal("),
+      source.indexOf("\n}\n", source.indexOf("export function Modal(")),
+    );
+    assert.match(
+      modal,
+      /useLayoutEffect\(\(\) => \{\s*focusFirstField\(bodyRef\.current\);\s*\}, \[\]\);/,
+    );
+    assert.match(modal, /<div\s+ref=\{bodyRef\}/);
   });
 });

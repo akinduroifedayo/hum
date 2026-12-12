@@ -58,3 +58,14 @@ describe("Add person, side by side (#881 A2)", () => {
     );
   });
 });
+
+describe("P5 inside a Hum screen at narrow widths (#881 AC6)", () => {
+  const css = read("ui-proof/proof.css");
+
+  it("sizes the overlay's column to the overlay, so a dialog's max-width can shrink it", () => {
+    assert.match(
+      rule(css, ".proof-overlay"),
+      /grid-template-columns: minmax\(0, 1fr\);/,
+    );
+  });
+});
