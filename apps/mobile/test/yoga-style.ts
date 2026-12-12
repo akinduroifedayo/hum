@@ -134,7 +134,10 @@ const paint = new Set([
   // Drawn after layout: a moved or turned view keeps its layout box.
   "transform",
   // Text styles: a View or a Press drawn with an input's style ignores them.
+  "fontFamily",
   "fontSize",
+  "letterSpacing",
+  "lineHeight",
   "textAlignVertical",
 ]);
 
