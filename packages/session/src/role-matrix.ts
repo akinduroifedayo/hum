@@ -82,6 +82,7 @@ export const roleMatrixGroups = perLanguage(
           "markMachineOrToolsCheck",
           "markPermitOrLockoutCheck",
           "markPartsKittedCheck",
+          "sendAppRequest",
           "triageRequests",
           "buildChecklists",
           "confirmCloseOutForTechnician",
@@ -112,5 +113,7 @@ export function roleMatrixQualifier(action: Action): string | null {
     return t("session.role-matrix.roleMatrixQualifier");
   if (action === "editSites")
     return t("session.role-matrix.roleMatrixQualifier.2");
+  if (action === "sendAppRequest")
+    return t("session.role-matrix.roleMatrixQualifier.3");
   return null;
 }
