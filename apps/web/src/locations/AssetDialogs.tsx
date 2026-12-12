@@ -14,6 +14,7 @@ import {
   sameAnswers,
 } from "@hum/session";
 import { type FormEvent, useMemo, useRef, useState } from "react";
+import { Menu, MenuItem, MenuTrigger } from "@/menu.tsx";
 import { commandProblem } from "../asset-lifecycle-model.ts";
 import {
   CriticalityInstrument,
@@ -658,6 +659,12 @@ function ScoreDialog(props: DialogProps) {
   );
 }
 
+/**
+ * The asset's `⋯` actions: the header actions that moved in at this width,
+ * then Edit code, Move, Change state, Score criticality and Retire. It opens
+ * ending at the button's trailing edge; the Menu part places, keys and
+ * dismisses it, and returns focus to the button before a row runs.
+ */
 export function AssetActions({
   asset,
   assets,
@@ -669,8 +676,6 @@ export function AssetActions({
   onEditCode?: () => void;
   moved?: readonly { label: string; icon: IconId; run: () => void }[];
 }) {
-  const [open, setOpen] = useState(false);
-  const button = useRef<HTMLButtonElement>(null);
   const items: { label: string; icon: IconId; kind: AssetCommand["kind"] }[] =
     [];
   if (assets.mayMove)
@@ -687,101 +692,44 @@ export function AssetActions({
   if (assets.mayRetire && asset.state !== "retired")
     items.push({ label: words.retire, icon: "archive", kind: "retire" });
   if (items.length === 0 && !onEditCode && moved.length === 0) return null;
-  const close = () => {
-    setOpen(false);
-    button.current?.focus();
-  };
   return (
     <div className="asset-actions">
-      <button
-        ref={button}
-        type="button"
-        className="hum-btn hum-btn--secondary asset-more"
-        aria-label={words.more}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        onClick={() => setOpen((was) => !was)}
-      >
-        <Icon id="more" size={16} />
-      </button>
-      {open ? (
-        <div
-          className="loc-menu asset-menu"
-          role="menu"
+      <MenuTrigger>
+        <button
+          type="button"
+          className="hum-btn hum-btn--secondary asset-more"
           aria-label={words.more}
-          ref={(el) =>
-            el?.querySelector<HTMLElement>("[role=menuitem]")?.focus()
-          }
-          onBlur={(e) => {
-            if (!e.currentTarget.contains(e.relatedTarget as Node | null))
-              setOpen(false);
-          }}
-          onKeyDown={(e) => {
-            const all = [
-              ...e.currentTarget.querySelectorAll<HTMLElement>(
-                "[role=menuitem]",
-              ),
-            ];
-            const at = all.indexOf(document.activeElement as HTMLElement);
-            if (e.key === "Escape") {
-              e.preventDefault();
-              close();
-            } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-              e.preventDefault();
-              const step = e.key === "ArrowDown" ? 1 : -1;
-              all[(at + step + all.length) % all.length]?.focus();
-            }
-          }}
         >
+          <Icon id="more" size={16} />
+        </button>
+        <Menu placement="bottom end" aria-label={words.more}>
           {moved.map((item) => (
-            <button
-              key={item.label}
-              type="button"
-              role="menuitem"
-              tabIndex={-1}
-              className="loc-menu-item"
-              onClick={() => {
-                setOpen(false);
-                item.run();
-              }}
+            <MenuItem
+              key={`moved-${item.label}`}
+              id={`moved-${item.label}`}
+              icon={item.icon}
+              onAction={item.run}
             >
-              <Icon id={item.icon} size={14} />
-              <span>{item.label}</span>
-            </button>
+              {item.label}
+            </MenuItem>
           ))}
           {onEditCode ? (
-            <button
-              type="button"
-              role="menuitem"
-              tabIndex={-1}
-              className="loc-menu-item"
-              onClick={() => {
-                close();
-                onEditCode();
-              }}
-            >
-              <Icon id="pencil" size={14} />
-              <span>{labelWords.editCode}</span>
-            </button>
+            <MenuItem id="edit-code" icon="pencil" onAction={onEditCode}>
+              {labelWords.editCode}
+            </MenuItem>
           ) : null}
           {items.map((item) => (
-            <button
+            <MenuItem
               key={item.kind}
-              type="button"
-              role="menuitem"
-              tabIndex={-1}
-              className="loc-menu-item"
-              onClick={() => {
-                setOpen(false);
-                assets.openDialog(item.kind);
-              }}
+              id={item.kind}
+              icon={item.icon}
+              onAction={() => assets.openDialog(item.kind)}
             >
-              <Icon id={item.icon} size={14} />
-              <span>{item.label}</span>
-            </button>
+              {item.label}
+            </MenuItem>
           ))}
-        </div>
-      ) : null}
+        </Menu>
+      </MenuTrigger>
     </div>
   );
 }

@@ -532,22 +532,7 @@ button.loc-crumb {
   gap: var(--space-md);
 }
 
-/* Row menu */
-.loc-menu {
-  position: fixed;
-  z-index: 20;
-  top: 0;
-  left: 0;
-  min-width: 220px;
-  padding: var(--space-unit);
-  box-sizing: border-box;
-  border-radius: var(--radius-lg);
-  background: var(--sites-popover-bg, var(--bg-sheet));
-  border: 1px solid var(--border-hairline);
-  box-shadow: var(--shadow-float);
-  transform-origin: top left;
-  animation: loc-menu-in var(--duration-popover) var(--ease-out);
-}
+/* Meter menu rows (the row menu itself is ContextMenu, #870) */
 .loc-menu-item {
   display: flex;
   align-items: center;
@@ -571,19 +556,6 @@ button.loc-crumb {
 @media (hover: hover) and (pointer: fine) {
   .loc-menu-item:hover {
     background: var(--tree-hover);
-  }
-}
-.loc-menu-key {
-  margin-left: auto;
-  padding-left: var(--space-lg);
-  color: var(--text-muted);
-  font-family: var(--font-mono);
-  font-size: var(--type-meta-size);
-}
-@keyframes loc-menu-in {
-  from {
-    opacity: 0;
-    transform: scale(0.95);
   }
 }
 
@@ -734,9 +706,6 @@ button.loc-crumb {
   .loc-row.is-closing {
     animation-name: loc-fade-out;
     animation-duration: 80ms;
-  }
-  .loc-menu {
-    animation-name: loc-fade-in;
   }
 }
 

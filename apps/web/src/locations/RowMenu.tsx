@@ -1,22 +1,27 @@
 import type { LabelRecord } from "@hum/session";
-import { type KeyboardEvent, useEffect, useLayoutEffect, useRef } from "react";
+import { ContextMenu } from "@/context-menu.tsx";
+import { MenuItem } from "@/menu.tsx";
 import { assetsCopy } from "../assets-copy.ts";
 import { flagsCopy } from "../flags-copy.ts";
 import { labelsCopy } from "../labels-copy.ts";
 import { locationsCopy as words } from "../locations-copy.ts";
-import { Icon } from "../shell/Icon.tsx";
 import type { IconId } from "../shell-model.ts";
 import type { Assets } from "./useAssets.ts";
 import type { Locations } from "./useLocations.ts";
 
 interface Item {
+  id: string;
   label: string;
   icon: IconId;
-  shortcut?: string;
   run: () => void;
 }
 
-/** The row menu: right-click, `⋯` or Shift+F10 on a tree or table row. */
+/**
+ * The row menu: right-click, the ContextMenu key or Shift+F10 on a tree or
+ * Work Sheet row, or the row's `⋯`. The tree and the sheet report where it
+ * opens (`locations.menu`); ContextMenu places, keys and dismisses it, and
+ * returns focus to what had it when it opened before a row runs.
+ */
 export function RowMenu({
   locations,
   assets,
@@ -37,34 +42,6 @@ export function RowMenu({
 }) {
   const { menu, state, editable, closeMenu, startAdd, startRename, startMove } =
     locations;
-  const ref = useRef<HTMLDivElement>(null);
-  const returnTo = useRef<HTMLElement | null>(null);
-
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!menu || !el) return;
-    const { width, height } = el.getBoundingClientRect();
-    el.style.left = `${Math.max(8, Math.min(menu.at.x, window.innerWidth - width - 8))}px`;
-    el.style.top = `${Math.max(8, Math.min(menu.at.y, window.innerHeight - height - 38))}px`;
-    returnTo.current =
-      document.activeElement instanceof HTMLElement
-        ? document.activeElement
-        : null;
-    el.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
-  }, [menu]);
-
-  useEffect(() => {
-    if (!menu) return;
-    const onDown = (e: PointerEvent) => {
-      if (!ref.current?.contains(e.target as Node)) closeMenu();
-    };
-    document.addEventListener("pointerdown", onDown, true);
-    window.addEventListener("resize", closeMenu);
-    return () => {
-      document.removeEventListener("pointerdown", onDown, true);
-      window.removeEventListener("resize", closeMenu);
-    };
-  }, [menu, closeMenu]);
 
   if (!menu || state.load.kind !== "loaded") return null;
   const { target } = menu;
@@ -75,12 +52,14 @@ export function RowMenu({
   const items: Item[] = [];
   if (editable)
     items.push({
+      id: "add-inside",
       label: words.addInside(name),
       icon: "pin",
       run: () => startAdd(target),
     });
   if (editable && assets.editable)
     items.push({
+      id: "new-asset",
       label: assetsCopy.newAssetIn(name),
       icon: "plus",
       run: () => {
@@ -90,22 +69,27 @@ export function RowMenu({
     });
   if (row && onFlag)
     items.push({
+      id: "flag",
       label: flagsCopy.flagHere,
       icon: "flag",
-      run: () => {
-        close();
-        onFlag(row.id);
-      },
+      run: () => onFlag(row.id),
     });
+  // Rename's F2 hint is gone from the row: the trailing slot holds only a
+  // chip count (DESIGN.md › Menus and action pop-ups (web) › Rows).
   if (editable && row)
     items.push(
       {
+        id: "rename",
         label: words.rename,
         icon: "pencil",
-        shortcut: words.renameKey,
         run: () => startRename(row.id),
       },
-      { label: words.move, icon: "move", run: () => startMove(row.id) },
+      {
+        id: "move",
+        label: words.move,
+        icon: "move",
+        run: () => startMove(row.id),
+      },
     );
 
   const record = row
@@ -113,83 +97,37 @@ export function RowMenu({
     : null;
   if (record && onEditCode)
     items.push({
+      id: "edit-code",
       label: labelsCopy.editCode,
       icon: "pencil",
-      run: () => {
-        close();
-        onEditCode(record);
-      },
+      run: () => onEditCode(record),
     });
 
   if (record && onPrint)
     items.push({
+      id: "print",
       label: labelsCopy.printMany,
       icon: "printer",
-      run: () => {
-        close();
-        onPrint(record);
-      },
+      run: () => onPrint(record),
     });
   if (items.length === 0) return null;
 
-  const close = () => {
-    closeMenu();
-    returnTo.current?.focus();
-  };
-
-  const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
-    const all = [
-      ...(ref.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ??
-        []),
-    ];
-    const at = all.indexOf(document.activeElement as HTMLElement);
-    const go = (i: number) => all[(i + all.length) % all.length]?.focus();
-    if (e.key === "Escape" || e.key === "Tab") {
-      e.preventDefault();
-      close();
-    } else if (e.key === "ArrowDown") {
-      e.preventDefault();
-      go(at + 1);
-    } else if (e.key === "ArrowUp") {
-      e.preventDefault();
-      go(at - 1);
-    } else if (e.key === "Home") {
-      e.preventDefault();
-      go(0);
-    } else if (e.key === "End") {
-      e.preventDefault();
-      go(-1);
-    }
-  };
-
   return (
-    <div
-      ref={ref}
-      className="loc-menu"
-      role="menu"
+    <ContextMenu
+      at={menu.at}
+      onClose={closeMenu}
       aria-label={words.rowActions(name)}
-      tabIndex={-1}
-      onKeyDown={onKey}
     >
       {items.map((item) => (
-        <button
-          key={item.label}
-          type="button"
-          role="menuitem"
-          tabIndex={-1}
-          className="loc-menu-item"
-          aria-keyshortcuts={item.shortcut}
-          onClick={item.run}
+        <MenuItem
+          key={item.id}
+          id={item.id}
+          icon={item.icon}
+          onAction={item.run}
         >
-          <Icon id={item.icon} size={14} />
-          <span>{item.label}</span>
-          {item.shortcut ? (
-            <span className="loc-menu-key" aria-hidden="true">
-              {item.shortcut}
-            </span>
-          ) : null}
-        </button>
+          {item.label}
+        </MenuItem>
       ))}
-    </div>
+    </ContextMenu>
   );
 }

@@ -466,9 +466,6 @@
 }
 
 /* States, moves, retiring and restoring (#71, DESIGN.md #53) */
-.asset-actions {
-  position: relative;
-}
 .asset-header-actions .asset-more {
   flex: 0 0 36px;
   width: 36px;
@@ -478,12 +475,6 @@
 }
 .asset-title.is-retired .loc-name {
   color: var(--text-secondary);
-}
-.asset-menu {
-  position: absolute;
-  top: calc(100% + var(--space-unit));
-  right: 0;
-  left: auto;
 }
 .asset-inline-action {
   margin-left: var(--space-sm);
@@ -755,11 +746,6 @@
   margin: 0;
   padding: 0;
   list-style: none;
-}
-@media (prefers-reduced-motion: reduce) {
-  .asset-menu {
-    animation: none;
-  }
 }
 
 .shell:not(.is-compact):has(> .asset-record-sheet) {
