@@ -236,6 +236,7 @@ export function reportScene({
   file = "requests/ReportProblemSheet.tsx",
   reduceMotion = false,
   phone = phones[platform],
+  firstFieldMeasures = true,
 }: {
   platform: Platform;
   fontScale: number;
@@ -245,6 +246,11 @@ export function reportScene({
   reduceMotion?: boolean;
   /** The window, an iPhone 17 or a Pixel 7 unless set. */
   phone?: Phone;
+  /**
+   * False: What's wrong? is drawn but never tells the sheet where it ends, as
+   * a first field that never lays out, so the sheet's fallback opens it.
+   */
+  firstFieldMeasures?: boolean;
 }): Scene {
   const keyboard = keyboardOf(platform, phone);
   const ios = platform === "ios";
@@ -360,6 +366,9 @@ export function reportScene({
     BarScope,
     SheetOpening,
     FieldReveal,
+    ...(firstFieldMeasures
+      ? {}
+      : { SheetFirstField: ({ children }: { children: unknown }) => children }),
     useContext: (ctx: { current: unknown }) => ctx.current,
     useImperativeHandle: (ref: unknown, make: () => unknown) => {
       if (ref && typeof ref === "object")
