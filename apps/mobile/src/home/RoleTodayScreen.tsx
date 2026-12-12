@@ -1,0 +1,749 @@
+import { t } from "@hum/i18n/mobile";
+import { siteClock, spokenText } from "@hum/session";
+import { radius, spacing } from "@hum/tokens";
+import { Children, type ReactNode, useState } from "react";
+import { StyleSheet, View } from "react-native";
+import { TextButton } from "../auth/ui";
+import { RowPill } from "../locations/LocationRow";
+import { decisionIcon, decisionPill } from "../requests/MyRequests";
+import { Icon } from "../shell/icons";
+import {
+  largeTextScale,
+  rootTitleMaxScale,
+  touchTarget,
+} from "../shell/layout.ts";
+import { QuietLine } from "../shell/parts";
+import {
+  HumText,
+  LargeTitle,
+  Press,
+  RecordTag,
+  useShell,
+  useShellStatus,
+} from "../shell/ui";
+import { workOrderCopy } from "../work-orders/copy.ts";
+import { MetaLine } from "../work-orders/MetaLine";
+import { unbroken } from "../work-orders/model.ts";
+import {
+  type CrewStrip,
+  type RequestRow,
+  type RoleSection,
+  type RoleToday,
+  type SectionState,
+  type WeekView,
+  type WorkRow,
+  weekAsChart,
+} from "./role-today.ts";
+
+// Today by role (#861): the frame and each group of `roleTodayOf`, drawn
+// from its `kind`. A group draws only what the model hands it.
+
+export interface RoleTodayActions {
+  onOpenWorkOrder: (id: string) => void;
+  onOpenRequest: (id: string) => void;
+  onRetry: () => void;
+  /** Today's Home content, for a duty with no data on the phone yet. */
+  existing: ReactNode;
+}
+
+const words = {
+  title: t("mobile.work-orders.TodayScreen.TodayScreen"),
+  retry: t("mobile.work-orders.TodayScreen.TodayScreen.label"),
+  saved: (savedAt: string | null) =>
+    t("mobile.home.roleToday.saved", {
+      value: savedAt
+        ? t("mobile.work-orders.TodayScreen.TodayScreen.2", { savedAt })
+        : "",
+    }),
+  loadFailed: (what: string) => t("mobile.home.roleToday.loadFailed", { what }),
+  offlineNothing: (what: string) =>
+    t("mobile.home.roleToday.offlineNothing", { what }),
+  myRequests: t("mobile.requests.mine.title"),
+  workOrders: workOrderCopy.workOrders,
+};
+
+/** The Today frame for a duty with its own Home, and its groups. */
+export function RoleTodayScreen({
+  today,
+  syncedAt,
+  timeZone,
+  entry,
+  ...actions
+}: {
+  today: RoleToday;
+  syncedAt: number | null;
+  timeZone: string;
+  /** The My requests entry, under the title as on every Home (#821). */
+  entry: ReactNode;
+} & RoleTodayActions) {
+  const { colors, scheme } = useShell();
+  const status = useShellStatus();
+  const offline = status.connection === "offline";
+  const savedAt =
+    syncedAt === null ? null : siteClock(new Date(syncedAt), timeZone);
+  return (
+    <View style={styles.stack}>
+      <View style={styles.title}>
+        <LargeTitle
+          text={words.title}
+          kind="root"
+          maxScale={rootTitleMaxScale}
+        />
+        <MetaLine
+          parts={today.facts}
+          type="meta"
+          color={colors.textSecondary}
+        />
+      </View>
+      {today.entry ? entry : null}
+      {(offline || status.syncError) && syncedAt !== null ? (
+        <View style={[styles.notice, { borderColor: colors.hairline }]}>
+          <View style={styles.noticeLine}>
+            {/* Only the icon is amber, and only in light (#820, #161). */}
+            <Icon
+              name="no-connection"
+              color={
+                scheme === "dark" ? colors.textSecondary : colors.amberText
+              }
+              size={18}
+            />
+            <HumText
+              type="body"
+              color={colors.textSecondary}
+              style={styles.fill}
+              accessibilityLiveRegion="polite"
+            >
+              {words.saved(savedAt)}
+            </HumText>
+          </View>
+          {offline ? null : (
+            <TextButton
+              label={words.retry}
+              onPress={actions.onRetry}
+              align="start"
+            />
+          )}
+        </View>
+      ) : null}
+      <RoleSections sections={today.sections} {...actions} />
+    </View>
+  );
+}
+
+/** The groups alone, in order: under the #820 plate or under the frame. */
+export function RoleSections({
+  sections,
+  ...actions
+}: { sections: readonly RoleSection[] } & RoleTodayActions) {
+  return (
+    <View style={styles.stack}>
+      {sections.map((section) => (
+        <SectionView key={section.kind} section={section} {...actions} />
+      ))}
+    </View>
+  );
+}
+
+function SectionView({
+  section,
+  ...actions
+}: { section: RoleSection } & RoleTodayActions) {
+  switch (section.kind) {
+    case "crew":
+      return <CrewGroup section={section} actions={actions} />;
+    case "week":
+      return <WeekGroup section={section} actions={actions} />;
+    case "requests":
+      return <RequestsGroup section={section} actions={actions} />;
+    case "review":
+      return <ReviewGroup section={section} actions={actions} />;
+    case "existing":
+      return <>{actions.existing}</>;
+  }
+}
+
+type GroupProps<K extends RoleSection["kind"]> = {
+  section: Extract<RoleSection, { kind: K }>;
+  actions: RoleTodayActions;
+};
+
+/**
+ * What a group with no saved copy shows: still rows while the first pull
+ * runs (hidden from speech, no shimmer), what failed with Retry, or that it
+ * loads when the phone is back online. Null when the group has content.
+ */
+function Pending({
+  state,
+  what,
+  rows,
+  onRetry,
+}: {
+  state: SectionState;
+  what: string;
+  rows: number;
+  onRetry: () => void;
+}) {
+  const { colors } = useShell();
+  if (state === "loading")
+    return (
+      <View
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+        style={[
+          styles.group,
+          { backgroundColor: colors.surface, borderColor: colors.hairline },
+        ]}
+      >
+        {Array.from({ length: rows }, (_, i) => (
+          <View
+            key={i}
+            style={[styles.skeleton, { backgroundColor: colors.skeleton }]}
+          />
+        ))}
+      </View>
+    );
+  if (state === "error")
+    return (
+      <View style={styles.pending}>
+        <HumText type="body" color={colors.textPrimary}>
+          {words.loadFailed(what)}
+        </HumText>
+        <TextButton label={words.retry} onPress={onRetry} align="start" />
+      </View>
+    );
+  if (state === "unavailable")
+    return (
+      <HumText type="body" color={colors.textSecondary}>
+        {words.offlineNothing(what)}
+      </HumText>
+    );
+  return null;
+}
+
+const pending = (state: SectionState) =>
+  state === "loading" || state === "error" || state === "unavailable";
+
+function Heading({ text }: { text: string }) {
+  const { colors } = useShell();
+  return (
+    <HumText
+      type="meta"
+      color={colors.textSecondary}
+      accessibilityRole="header"
+      style={styles.heading}
+    >
+      {text}
+    </HumText>
+  );
+}
+
+function Group({ children }: { children: ReactNode }) {
+  const { colors } = useShell();
+  return (
+    <View
+      style={[
+        styles.group,
+        { backgroundColor: colors.surface, borderColor: colors.hairline },
+      ]}
+    >
+      {Children.toArray(children)}
+    </View>
+  );
+}
+
+function CrewGroup({ section, actions }: GroupProps<"crew">) {
+  return (
+    <>
+      {section.crews.map((crew) => (
+        <View key={crew.id} style={styles.section}>
+          <Heading text={crew.name} />
+          {pending(section.state) ? (
+            <Pending
+              state={section.state}
+              what={crew.name}
+              rows={1}
+              onRetry={actions.onRetry}
+            />
+          ) : (
+            <CrewMembers crew={crew} onOpen={actions.onOpenWorkOrder} />
+          )}
+        </View>
+      ))}
+    </>
+  );
+}
+
+/** Each member as a chip; they flow to further rows, one per line at large type. */
+function CrewMembers({
+  crew,
+  onOpen,
+}: {
+  crew: CrewStrip;
+  onOpen: (id: string) => void;
+}) {
+  const { colors, fontScale, platform } = useShell();
+  const large = fontScale >= largeTextScale;
+  return (
+    <View style={styles.members}>
+      {crew.members.map((member) => {
+        const { status } = member;
+        const body = (
+          <>
+            <View
+              style={[styles.avatar, { backgroundColor: colors.surfaceSubtle }]}
+            >
+              <HumText type="row-title" color={colors.textPrimary}>
+                {member.initial}
+              </HumText>
+            </View>
+            <View style={large ? styles.fill : styles.memberText}>
+              <HumText type="row-title" color={colors.textPrimary}>
+                {member.name}
+              </HumText>
+              <HumText
+                type="meta"
+                color={
+                  status.kind === "working"
+                    ? colors.textPrimary
+                    : colors.textSecondary
+                }
+                mono={status.kind === "working"}
+              >
+                {member.statusText}
+              </HumText>
+            </View>
+          </>
+        );
+        const look = [
+          styles.member,
+          large && styles.memberWide,
+          {
+            minHeight: touchTarget[platform].size,
+            backgroundColor: colors.surface,
+            borderColor: colors.hairline,
+          },
+        ];
+        // Only a running, readable work order opens; Free and unknown don't.
+        return status.kind === "working" ? (
+          <Press
+            key={member.id}
+            label={member.label}
+            onPress={() => onOpen(status.orderId)}
+            style={look}
+          >
+            {body}
+          </Press>
+        ) : (
+          <View
+            key={member.id}
+            accessible
+            accessibilityLabel={spokenText(member.label)}
+            style={look}
+          >
+            {body}
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
+function WeekGroup({ section, actions }: GroupProps<"week">) {
+  const { week } = section;
+  return (
+    <View style={styles.section}>
+      <Heading text={week ? week.totalLabel : words.workOrders} />
+      {week ? (
+        <WeekBody week={week} onOpen={actions.onOpenWorkOrder} />
+      ) : (
+        <Pending
+          state={section.state}
+          what={words.workOrders}
+          rows={3}
+          onRetry={actions.onRetry}
+        />
+      )}
+    </View>
+  );
+}
+
+function WeekBody({
+  week,
+  onOpen,
+}: {
+  week: WeekView;
+  onOpen: (id: string) => void;
+}) {
+  const { colors, fontScale } = useShell();
+  const [width, setWidth] = useState<number | null>(null);
+  const largest = Math.max(0, ...week.days.map((d) => d.count));
+  const chart = width !== null && weekAsChart({ width, fontScale, largest });
+  return (
+    <View style={styles.section}>
+      <View onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
+        {width === null ? null : chart ? (
+          <View
+            style={[
+              styles.group,
+              styles.chart,
+              { backgroundColor: colors.surface, borderColor: colors.hairline },
+            ]}
+          >
+            {week.days.map((day) => (
+              <View
+                key={day.day}
+                accessible
+                accessibilityLabel={spokenText(day.spoken)}
+                style={styles.column}
+              >
+                <HumText
+                  type="meta"
+                  color={colors.textPrimary}
+                  style={styles.tabular}
+                >
+                  {String(day.count)}
+                </HumText>
+                <View style={styles.barTrack}>
+                  <View
+                    style={[
+                      styles.bar,
+                      {
+                        height: `${largest === 0 ? 0 : (day.count / largest) * 100}%`,
+                        backgroundColor: day.today
+                          ? colors.textPrimary
+                          : colors.textSecondary,
+                      },
+                    ]}
+                  />
+                </View>
+                <HumText
+                  type="meta"
+                  color={day.today ? colors.textPrimary : colors.textSecondary}
+                  style={day.today && styles.strong}
+                >
+                  {day.short}
+                </HumText>
+              </View>
+            ))}
+          </View>
+        ) : (
+          // Seven labelled rows where the columns would collide.
+          <Group>
+            {week.days.map((day, i) => (
+              <View
+                key={day.day}
+                accessible
+                accessibilityLabel={spokenText(day.spoken)}
+                style={[
+                  styles.dayRow,
+                  i > 0 && styles.divided,
+                  { borderColor: colors.hairline },
+                ]}
+              >
+                <HumText
+                  type="body"
+                  color={colors.textPrimary}
+                  style={[styles.fill, day.today && styles.strong]}
+                >
+                  {day.label}
+                </HumText>
+                <HumText
+                  type="body"
+                  color={colors.textPrimary}
+                  style={styles.tabular}
+                >
+                  {String(day.count)}
+                </HumText>
+              </View>
+            ))}
+          </Group>
+        )}
+      </View>
+      {week.exceptions.map((text) => (
+        <HumText key={text} type="body" color={colors.textPrimary}>
+          {text}
+        </HumText>
+      ))}
+      {week.quiet ? (
+        <QuietLine text={week.quiet} spaceAbove={spacing.sm} />
+      ) : null}
+      {week.affected.length > 0 ? (
+        <Group>
+          {week.affected.map((row, i) => (
+            <WorkOrderRow
+              key={row.id}
+              row={row}
+              first={i === 0}
+              onOpen={onOpen}
+            />
+          ))}
+        </Group>
+      ) : null}
+      {week.later.map((day) => (
+        <View key={day.day} style={styles.section}>
+          <Heading text={day.label} />
+          <Group>
+            {day.rows.map((row, i) => (
+              <WorkOrderRow
+                key={row.id}
+                row={row}
+                first={i === 0}
+                onOpen={onOpen}
+              />
+            ))}
+          </Group>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+/** A work order's tag, title, then time and reason; the row opens it. */
+function WorkOrderRow({
+  row,
+  first,
+  onOpen,
+}: {
+  row: WorkRow;
+  first: boolean;
+  onOpen: (id: string) => void;
+}) {
+  const { colors } = useShell();
+  return (
+    <Press
+      label={row.label}
+      onPress={() => onOpen(row.id)}
+      style={[
+        styles.row,
+        !first && styles.divided,
+        { borderColor: colors.hairline },
+      ]}
+    >
+      <View style={styles.rowText}>
+        <RecordTag code={unbroken(row.code)} />
+        <HumText type="row-title" color={colors.textPrimary}>
+          {unbroken(row.title)}
+        </HumText>
+        {row.meta.length > 0 ? (
+          <MetaLine parts={row.meta} type="meta" color={colors.textSecondary} />
+        ) : null}
+      </View>
+      <Icon name="chevron-right" size={14} color={colors.textSecondary} />
+    </Press>
+  );
+}
+
+function RequestsGroup({ section, actions }: GroupProps<"requests">) {
+  const { colors } = useShell();
+  if (pending(section.state))
+    return (
+      <View style={styles.section}>
+        <Heading text={words.myRequests} />
+        <Pending
+          state={section.state}
+          what={words.myRequests}
+          rows={3}
+          onRetry={actions.onRetry}
+        />
+      </View>
+    );
+  return (
+    <View style={styles.section}>
+      {section.quiet ? (
+        <QuietLine text={section.quiet} spaceAbove={spacing.sm} />
+      ) : null}
+      {section.firstUse ? (
+        <HumText type="body" color={colors.textSecondary}>
+          {section.firstUse}
+        </HumText>
+      ) : null}
+      {section.groups.map((group) => (
+        <View key={group.id} style={styles.section}>
+          <Heading text={group.title} />
+          <Group>
+            {group.rows.map((row, i) => (
+              <RequestItem
+                key={row.id}
+                row={row}
+                first={i === 0}
+                onOpen={actions.onOpenRequest}
+              />
+            ))}
+          </Group>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+/**
+ * A request in its reading order: description, state with date, then the
+ * linked status or public reason. Every line wraps; the chevron sits
+ * outside the text column.
+ */
+function RequestItem({
+  row,
+  first,
+  onOpen,
+}: {
+  row: RequestRow;
+  first: boolean;
+  onOpen: (id: string) => void;
+}) {
+  const { colors } = useShell();
+  return (
+    <Press
+      label={row.label}
+      onPress={() => onOpen(row.id)}
+      style={[
+        styles.row,
+        !first && styles.divided,
+        { borderColor: colors.hairline },
+      ]}
+    >
+      <View style={styles.rowText}>
+        <HumText type="row-title" color={colors.textPrimary}>
+          {row.description}
+        </HumText>
+        <View style={styles.stateLine}>
+          <RowPill
+            pill={decisionPill(row.state)}
+            icon={decisionIcon(row.state)}
+          />
+          <HumText type="meta" color={colors.textSecondary}>
+            {row.date}
+          </HumText>
+        </View>
+        {row.extra ? (
+          <HumText type="body" color={colors.textSecondary}>
+            {row.extra}
+          </HumText>
+        ) : null}
+      </View>
+      <Icon name="chevron-right" size={14} color={colors.textSecondary} />
+    </Press>
+  );
+}
+
+function ReviewGroup({ section, actions }: GroupProps<"review">) {
+  if (pending(section.state))
+    return (
+      <View style={styles.section}>
+        <Pending
+          state={section.state}
+          what={workOrderCopy.workOrders}
+          rows={2}
+          onRetry={actions.onRetry}
+        />
+      </View>
+    );
+  if (section.quiet)
+    return <QuietLine text={section.quiet} spaceAbove={spacing.lg} />;
+  return (
+    <View style={styles.section}>
+      <Heading text={section.title} />
+      <Group>
+        {section.rows.map((row, i) => (
+          <WorkOrderRow
+            key={row.id}
+            row={{ ...row, meta: [row.reason] }}
+            first={i === 0}
+            onOpen={actions.onOpenWorkOrder}
+          />
+        ))}
+      </Group>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  // 16 between groups, 12 within (DESIGN.md *Fit and feedback*).
+  stack: { gap: spacing.lg },
+  section: { gap: spacing.md },
+  title: { gap: spacing.unit },
+  fill: { flex: 1 },
+  strong: { fontWeight: "600" },
+  tabular: { fontVariant: ["tabular-nums"] },
+  notice: {
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    paddingTop: spacing.md,
+  },
+  noticeLine: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: spacing.sm,
+  },
+  pending: { gap: spacing.sm },
+  heading: {
+    paddingHorizontal: spacing.unit,
+    fontWeight: "600",
+    textTransform: "uppercase",
+  },
+  group: {
+    borderRadius: radius.sheet,
+    borderWidth: StyleSheet.hairlineWidth,
+    overflow: "hidden",
+  },
+  skeleton: {
+    height: 44,
+    margin: spacing.md,
+    borderRadius: radius.md,
+  },
+  row: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.md,
+    minHeight: 60,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.md,
+  },
+  divided: { borderTopWidth: StyleSheet.hairlineWidth },
+  rowText: { flex: 1, gap: 2 },
+  stateLine: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    gap: spacing.sm,
+  },
+  members: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
+  member: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    borderRadius: radius.sheet,
+    borderWidth: StyleSheet.hairlineWidth,
+    maxWidth: "100%",
+  },
+  memberWide: { width: "100%" },
+  memberText: { flexShrink: 1 },
+  avatar: {
+    width: 32,
+    height: 32,
+    borderRadius: radius.pill,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  chart: {
+    flexDirection: "row",
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.md,
+  },
+  column: { flex: 1, alignItems: "center", gap: spacing.unit },
+  barTrack: {
+    height: 72,
+    width: "60%",
+    justifyContent: "flex-end",
+  },
+  bar: { width: "100%", borderRadius: radius.sm },
+  dayRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.md,
+    minHeight: 44,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+  },
+});

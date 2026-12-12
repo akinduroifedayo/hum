@@ -38,10 +38,15 @@ export type Duty =
   | "Supervisor";
 
 const duties: readonly Duty[] = [
+  // i18n-ignore: a role key, not words
   "Manager",
+  // i18n-ignore: a role key, not words
   "Planner",
+  // i18n-ignore: a role key, not words
   "Storekeeper",
+  // i18n-ignore: a role key, not words
   "Requester",
+  // i18n-ignore: a role key, not words
   "Supervisor",
 ];
 
@@ -151,11 +156,7 @@ export type RoleSection =
       rows: ReviewRow[];
       quiet: string | null;
     }
-  | {
-      kind: "existing";
-      /** False where My requests has its own group here. */
-      entry: boolean;
-    };
+  | { kind: "existing" };
 
 export type RoleSectionKind = RoleSection["kind"];
 
@@ -177,6 +178,8 @@ export interface RoleToday {
    */
   frame: "plate" | "role" | "existing";
   facts: string[];
+  /** The My requests entry stays under the title: no requests group here. */
+  entry: boolean;
   sections: RoleSection[];
   lift: LiftKind | null;
 }
@@ -287,6 +290,7 @@ export function roleTodayOf(input: RoleTodayInput): RoleToday {
       key,
       frame: plate ? "plate" : "existing",
       facts: [],
+      entry: true,
       sections: [],
       lift,
     };
@@ -342,7 +346,7 @@ export function roleTodayOf(input: RoleTodayInput): RoleToday {
   // Manager's measures and approvals and the Storekeeper's stores have no
   // data on the phone yet: their Home keeps what it showed (DESIGN.md).
   if (mine.includes("Manager") || mine.includes("Storekeeper"))
-    sections.push({ kind: "existing", entry: requests === null });
+    sections.push({ kind: "existing" });
 
   const facts = [
     input.siteName,
@@ -358,6 +362,7 @@ export function roleTodayOf(input: RoleTodayInput): RoleToday {
     key,
     frame: plate ? "plate" : "role",
     facts: [...new Set(facts)],
+    entry: requests === null,
     sections,
     lift,
   };

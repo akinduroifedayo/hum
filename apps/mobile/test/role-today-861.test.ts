@@ -219,8 +219,8 @@ describe("who gets which Today", () => {
       "existing",
     ]);
     assert.equal(new Set(kinds(today.sections)).size, today.sections.length);
-    // My requests has its own group, so the existing content drops its entry.
-    assert.equal(section(today.sections, "existing").entry, false);
+    // My requests has its own group, so the entry under the title goes.
+    assert.equal(today.entry, false);
   });
 
   it("puts a Technician-Supervisor's groups under the plate", () => {

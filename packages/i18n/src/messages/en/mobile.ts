@@ -4038,7 +4038,7 @@ export const mobile = {
   "mobile.home.roleToday.noReview": "No work orders to review",
   "mobile.home.roleToday.saved":
     "Couldn’t refresh. Showing what this phone saved{value}.",
-  "mobile.home.roleToday.loadFailed": "Couldn’t load {what}.",
+  "mobile.home.roleToday.loadFailed": "{what} couldn’t load.",
   "mobile.home.roleToday.offlineNothing":
     "{what} loads when you’re back online.",
 } as const satisfies Catalog;

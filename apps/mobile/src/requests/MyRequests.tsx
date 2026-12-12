@@ -346,11 +346,11 @@ export function MyRequests({
 }
 
 // Rejected is a neutral decision, so it names its own icon (Inbox's too).
-function decisionIcon(state: SiteRequest["state"] | null) {
+export function decisionIcon(state: SiteRequest["state"] | null) {
   return state === "rejected" ? ("ban" as const) : undefined;
 }
 
-function decisionPill(state: SiteRequest["state"]): Pill {
+export function decisionPill(state: SiteRequest["state"]): Pill {
   return {
     label: words.state[state],
     tone:
