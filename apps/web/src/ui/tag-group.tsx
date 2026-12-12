@@ -139,6 +139,9 @@ const styles = {
     "m-0 flex shrink-0 cursor-pointer items-center justify-center rounded-xs border-0 bg-transparent p-0",
     "text-current opacity-60 outline-none",
     "ui-hover:opacity-100 ui-hover:shadow-[inset_0_0_0_999px_var(--border-hairline)]",
+    // Hum's ring when the × holds keyboard focus (#881 F-B), drawn inside its
+    // edge: an outer ring and gap would crowd the 22px tag.
+    "data-focus-visible:opacity-100 data-focus-visible:ui-focus-ring-inset",
   ].join(" "),
   removeSize: { medium: "size-5", small: "size-4" },
   icon: { medium: 14, small: 12 },
