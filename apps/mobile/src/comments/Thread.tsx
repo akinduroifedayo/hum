@@ -674,7 +674,13 @@ function ComposerSheet({
   };
   // #824 G1: half and full detents; Back is Android's predictive back.
   return (
-    <DetentSheet ref={sheet} background={colors.surface} onClose={keepDraft}>
+    <DetentSheet
+      ref={sheet}
+      background={colors.surface}
+      onClose={keepDraft}
+      kept={Boolean(kept)}
+      startInPlace={Boolean(kept)}
+    >
       {camera ? (
         <PhotoCamera
           onClose={() => setCamera(false)}

@@ -261,6 +261,7 @@ export function DetentSheet({
   full = false,
   kept = false,
   firstField = false,
+  startInPlace = false,
   mayClose,
   onClose,
   children,
@@ -273,6 +274,8 @@ export function DetentSheet({
   kept?: boolean;
   /** It has a SheetFirstField to open around. Read as it opens. */
   firstField?: boolean;
+  /** Starts at the opening detent when it is known at mount. */
+  startInPlace?: boolean;
   mayClose?: () => boolean;
   onClose: () => void;
   children: ReactNode;
@@ -293,6 +296,7 @@ export function DetentSheet({
     }),
     // It waits for its first field only when that could make it full.
     waits: firstField && !kept && !large && HALF_SHOWS_FIRST_FIELD,
+    skipOpeningSpring: startInPlace && !reduceMotion,
   }));
   const [waiting, setWaiting] = useState(first.waits);
   const [detent, setDetent] = useState<Detent>(first.detent);
@@ -300,7 +304,9 @@ export function DetentSheet({
   const leaving = useRef(false);
   const [gone, setGone] = useState(false);
   const top = useSharedValue(
-    reduceMotion && !first.waits ? tops[first.detent] : tops.closed,
+    !first.waits && (reduceMotion || first.skipOpeningSpring)
+      ? tops[first.detent]
+      : tops.closed,
   );
   const shown = useSharedValue(reduceMotion ? 0 : 1);
   const now = useSharedValue<Detent>(first.detent);
@@ -438,11 +444,10 @@ export function DetentSheet({
     goNow.current = go;
   });
   const goLatest = (to: Detent | "close") => goNow.current(to);
-  // Opens from below, or fades in where it opens under Reduce Motion; a
-  // sheet waiting for its first field opens once that has measured.
+  // Animate in unless already placed or waiting for the first field.
   useEffect(() => {
-    if (!first.waits) goNow.current(at.current);
-  }, [first.waits]);
+    if (!first.waits && !first.skipOpeningSpring) goNow.current(at.current);
+  }, [first.waits, first.skipOpeningSpring]);
   // A first field that hasn't measured in time doesn't keep it waiting.
   const placeNow = useRef(place);
   useEffect(() => {
