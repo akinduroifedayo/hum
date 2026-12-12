@@ -22,6 +22,7 @@ import {
   type WorkOrderDetail,
 } from "@hum/session";
 import { useEffect, useId, useRef, useState } from "react";
+import { Checkbox } from "@/checkbox.tsx";
 import {
   checklistAnchor,
   closeOutChecklistLine,
@@ -1181,17 +1182,15 @@ export function CloseOutSummary({
           </p>
           {followUp ? (
             <div className="co-field">
-              <label className="co-reason">
-                <input
-                  type="checkbox"
-                  checked={leaveOutFollowUp}
-                  disabled={busy}
-                  onChange={(e) =>
-                    setOmittedFollowUp(e.target.checked ? followUp.title : null)
-                  }
-                />
+              <Checkbox
+                isSelected={leaveOutFollowUp}
+                isDisabled={busy}
+                onChange={(on) =>
+                  setOmittedFollowUp(on ? followUp.title : null)
+                }
+              >
                 {words.draft.leaveOutFollowUp}
-              </label>
+              </Checkbox>
               {mustLeaveOutFollowUp ? (
                 <p className="co-help">{words.draft.standInFollowUp}</p>
               ) : null}

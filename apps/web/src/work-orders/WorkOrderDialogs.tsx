@@ -41,6 +41,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { Checkbox } from "@/checkbox.tsx";
 import {
   SegmentedControl,
   SegmentedControlItem,
@@ -1094,17 +1095,14 @@ function ChooseChecksDialog({
             {readinessCopy.chooseLegend}
           </legend>
           {readinessChecks.map((check) => (
-            <label key={check} className="wo-check">
-              <input
-                type="checkbox"
-                checked={ticked[check]}
-                disabled={busy}
-                onChange={(e) =>
-                  setTicked((was) => ({ ...was, [check]: e.target.checked }))
-                }
-              />
+            <Checkbox
+              key={check}
+              isSelected={ticked[check]}
+              isDisabled={busy}
+              onChange={(on) => setTicked((was) => ({ ...was, [check]: on }))}
+            >
               {readinessCheckLabels[check]}
-            </label>
+            </Checkbox>
           ))}
         </fieldset>
       }
@@ -1598,21 +1596,19 @@ function PlanDialog({
               <p className="at-help">{words.noWorkers}</p>
             ) : (
               others.map((p) => (
-                <label key={p.id} className="wo-plan-person">
-                  <input
-                    type="checkbox"
-                    checked={plan.assignee_ids.includes(p.id)}
-                    disabled={busy}
-                    aria-invalid={
-                      "assignees" in shown && shown.assignees ? true : undefined
-                    }
-                    onChange={() => setPlan(toggleAssignee(plan, p.id))}
-                  />
+                <Checkbox
+                  key={p.id}
+                  className="wo-plan-person"
+                  isSelected={plan.assignee_ids.includes(p.id)}
+                  isDisabled={busy}
+                  isInvalid={"assignees" in shown && Boolean(shown.assignees)}
+                  onChange={() => setPlan(toggleAssignee(plan, p.id))}
+                >
                   {p.name}
                   {p.gone && p.name !== words.noLongerHere ? (
                     <span className="wo-plan-gone">{words.noLongerHere}</span>
                   ) : null}
-                </label>
+                </Checkbox>
               ))
             )}
             {"assignees" in shown && shown.assignees ? (
@@ -1628,19 +1624,19 @@ function PlanDialog({
               <p className="at-help">{words.noContractors}</p>
             ) : (
               contractors.map((p) => (
-                <label key={p.id} className="wo-plan-person">
-                  <input
-                    type="checkbox"
-                    checked={plan.assignee_ids.includes(p.id)}
-                    disabled={busy}
-                    onChange={() => setPlan(toggleAssignee(plan, p.id))}
-                  />
+                <Checkbox
+                  key={p.id}
+                  className="wo-plan-person"
+                  isSelected={plan.assignee_ids.includes(p.id)}
+                  isDisabled={busy}
+                  onChange={() => setPlan(toggleAssignee(plan, p.id))}
+                >
                   {p.name}
                   <span className="wo-plan-guest">{words.guestBadge}</span>
                   {p.gone ? (
                     <span className="wo-plan-gone">{words.noLongerHere}</span>
                   ) : null}
-                </label>
+                </Checkbox>
               ))
             )}
             {context.inviteGuest && context.today ? (

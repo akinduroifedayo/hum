@@ -92,21 +92,6 @@
   align-items: center;
   gap: var(--space-sm) var(--space-md);
 }
-.plate-keep {
-  display: flex;
-  align-items: center;
-  gap: var(--space-sm);
-  color: var(--text-primary);
-  font-size: var(--type-body-size);
-  line-height: var(--type-body-line-height);
-  cursor: pointer;
-}
-.plate-keep input {
-  width: 16px;
-  height: 16px;
-  margin: 0;
-  accent-color: var(--signal-focus);
-}
 .plate-note {
   color: var(--text-secondary);
 }

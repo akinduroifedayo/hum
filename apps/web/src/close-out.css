@@ -355,11 +355,8 @@
   border: 0;
 }
 .cos-check {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-sm);
+  justify-content: center;
   min-height: 36px;
-  font-size: 14px;
 }
 .cos-list-head {
   display: flex;

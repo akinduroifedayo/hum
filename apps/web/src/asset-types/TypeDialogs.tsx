@@ -16,6 +16,7 @@ import {
   fieldKinds,
 } from "@hum/session";
 import { type FormEvent, type ReactNode, useId, useRef, useState } from "react";
+import { Checkbox } from "@/checkbox.tsx";
 import { assetTypesCopy as words } from "../asset-types-copy.ts";
 import {
   completeAnswers,
@@ -922,18 +923,14 @@ function FieldDialog({
               )}
             </Row>
           ) : null}
-          <label className="at-check">
-            <input
-              type="checkbox"
-              checked={draft.required}
-              disabled={busy}
-              onChange={(e) => edit({ required: e.target.checked })}
-            />
-            <span>
-              <span className="at-check-title">{words.requiredLabel}</span>
-              <span className="at-help">{words.requiredHelp(type.name)}</span>
-            </span>
-          </label>
+          <Checkbox
+            isSelected={draft.required}
+            isDisabled={busy}
+            onChange={(on) => edit({ required: on })}
+            hint={words.requiredHelp(type.name)}
+          >
+            <span className="at-check-title">{words.requiredLabel}</span>
+          </Checkbox>
           <Impact title={words.impactTitle(type.name, type.totalCount)}>
             <p>
               {adding

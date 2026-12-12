@@ -204,11 +204,8 @@
 }
 .sch-day,
 .sch-person {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-unit);
+  justify-content: center;
   min-height: 32px;
-  font-size: var(--type-body-size);
 }
 .sch-days .at-help,
 .sch-days .at-error,

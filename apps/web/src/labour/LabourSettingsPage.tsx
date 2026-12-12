@@ -24,6 +24,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { Checkbox } from "@/checkbox.tsx";
 import { Modal } from "../asset-types/TypeDialogs.tsx";
 import { createLabourApi, type SiteLabour } from "../labour-api.ts";
 import {
@@ -1030,18 +1031,16 @@ function LabourDialog({
               />
             </Field>
           </div>
-          <label className="labour-check">
-            <input
-              type="checkbox"
-              checked={draft.clear}
-              onChange={(e) => setDraft({ ...draft, clear: e.target.checked })}
-            />
+          <Checkbox
+            isSelected={draft.clear}
+            onChange={(on) => setDraft({ ...draft, clear: on })}
+          >
             {t(
               draft.target.kind === "person"
                 ? "web.labour.useDefault"
                 : "web.labour.clearDefault",
             )}
-          </label>
+          </Checkbox>
           <p className="labour-note">
             <Icon id="lock" size={16} />
             {fixed()}
@@ -1093,14 +1092,12 @@ function LabourDialog({
           ) : null}
           {category.key &&
           (draft.kind === "other" || category.key !== NORMAL_CATEGORY) ? (
-            <label className="labour-check">
-              <input
-                type="checkbox"
-                checked={category.retired}
-                onChange={(e) => patch({ retired: e.target.checked })}
-              />
+            <Checkbox
+              isSelected={category.retired}
+              onChange={(on) => patch({ retired: on })}
+            >
               {t("web.labour.retire")}
-            </label>
+            </Checkbox>
           ) : null}
         </>
       );
@@ -1110,14 +1107,12 @@ function LabourDialog({
       heading = openTitle();
       body = (
         <>
-          <label className="labour-check">
-            <input
-              type="checkbox"
-              checked={draft.open}
-              onChange={(e) => setDraft({ ...draft, open: e.target.checked })}
-            />
+          <Checkbox
+            isSelected={draft.open}
+            onChange={(on) => setDraft({ ...draft, open: on })}
+          >
             {openLabel()}
-          </label>
+          </Checkbox>
           <p>
             {t(
               draft.open

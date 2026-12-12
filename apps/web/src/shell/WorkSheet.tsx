@@ -14,7 +14,11 @@ import { anyPicture } from "../assets-model.ts";
 import { FieldMark } from "../conflicts/FieldReview.tsx";
 import { ReviewBadge, ReviewBanner } from "../conflicts/ReviewBanner.tsx";
 import { flagsCopy as flagWords } from "../flags-copy.ts";
-import { LabelChoice, type LabelSelection } from "../labels/LabelChoice.tsx";
+import {
+  isChoiceClick,
+  LabelChoice,
+  type LabelSelection,
+} from "../labels/LabelChoice.tsx";
 import { labelsCopy as labelWords } from "../labels-copy.ts";
 import { MovedOut } from "../locations/AssetActivity.tsx";
 import { AssetActions, AssetDialogs } from "../locations/AssetDialogs.tsx";
@@ -886,7 +890,9 @@ function ContentRow({
   return (
     <tr
       className="loc-content-row"
-      onClick={onOpen}
+      onClick={(event) => {
+        if (!isChoiceClick(event)) onOpen();
+      }}
       onContextMenu={(e) => {
         if (!mayOpenMenu) return;
         e.preventDefault();

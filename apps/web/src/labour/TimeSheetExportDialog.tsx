@@ -17,6 +17,7 @@ import {
   useState,
 } from "react";
 import { Badge } from "@/badge.tsx";
+import { Checkbox } from "@/checkbox.tsx";
 import { assetTypesCopy } from "../asset-types-copy.ts";
 import { createLabourApi, type SiteLabour } from "../labour-api.ts";
 import {
@@ -148,13 +149,20 @@ function Count({ entries }: { entries: number | null }) {
 }
 
 /** `↑` and `↓` move between the checkboxes shown: a shortcut, never the only way. */
-function moveAmongChecks(event: KeyboardEvent<HTMLInputElement>) {
+function moveAmongChecks(event: {
+  key: string;
+  currentTarget: Element;
+  preventDefault: () => void;
+  continuePropagation: () => void;
+}) {
+  // The part stops a key it handles; Escape and Tab still travel up.
+  event.continuePropagation();
   if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
   const list = event.currentTarget.closest(".tsp-scroll");
   const boxes = [
     ...(list?.querySelectorAll<HTMLInputElement>("input[type=checkbox]") ?? []),
   ];
-  const at = boxes.indexOf(event.currentTarget);
+  const at = boxes.indexOf(event.currentTarget as HTMLInputElement);
   if (at < 0) return;
   event.preventDefault();
   boxes[
@@ -172,24 +180,25 @@ function PersonRow({
   onToggle: (id: string) => void;
 }) {
   return (
-    <label className="tsp-row">
-      <input
-        type="checkbox"
-        checked={row.picked}
-        aria-label={rowLabel(row)}
-        onChange={() => onToggle(row.id)}
-        onKeyDown={moveAmongChecks}
-      />
-      <span className="tsp-row-text">
-        <span className="tsp-row-name">{row.name}</span>
-        {row.guest ? (
-          <Badge>{t("web.labour.roleGuest")}</Badge>
-        ) : row.detail ? (
-          <span className="tsp-row-role">{row.detail}</span>
-        ) : null}
+    <Checkbox
+      className="tsp-row"
+      isSelected={row.picked}
+      aria-label={rowLabel(row)}
+      onChange={() => onToggle(row.id)}
+      onKeyDown={moveAmongChecks}
+    >
+      <span className="tsp-row-body">
+        <span className="tsp-row-text">
+          <span className="tsp-row-name">{row.name}</span>
+          {row.guest ? (
+            <Badge>{t("web.labour.roleGuest")}</Badge>
+          ) : row.detail ? (
+            <span className="tsp-row-role">{row.detail}</span>
+          ) : null}
+        </span>
+        <Count entries={row.entries} />
       </span>
-      <Count entries={row.entries} />
-    </label>
+    </Checkbox>
   );
 }
 
@@ -293,21 +302,22 @@ function PeopleList({
       <div className="tsp-scroll">
         {everyone ? (
           <>
-            <label className="tsp-row tsp-everyone">
-              <input
-                type="checkbox"
-                checked={picks === "everyone"}
-                aria-label={everyoneLabel(site, held?.total ?? null)}
-                onChange={() => onPicks(toggleEveryone(picks))}
-                onKeyDown={moveAmongChecks}
-              />
-              <span className="tsp-row-text">
-                <span className="tsp-row-name">
-                  {t("web.labour.pickerEveryoneAt", { site })}
+            <Checkbox
+              className="tsp-row tsp-everyone"
+              isSelected={picks === "everyone"}
+              aria-label={everyoneLabel(site, held?.total ?? null)}
+              onChange={() => onPicks(toggleEveryone(picks))}
+              onKeyDown={moveAmongChecks}
+            >
+              <span className="tsp-row-body">
+                <span className="tsp-row-text">
+                  <span className="tsp-row-name">
+                    {t("web.labour.pickerEveryoneAt", { site })}
+                  </span>
                 </span>
+                <Count entries={held?.total ?? null} />
               </span>
-              <Count entries={held?.total ?? null} />
-            </label>
+            </Checkbox>
             {rows.length > 0 || state === "loading" ? (
               <hr className="audit-menu-rule" />
             ) : null}

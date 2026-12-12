@@ -11,6 +11,7 @@ import {
   type Units,
 } from "@hum/session";
 import { useId, useMemo, useReducer, useRef, useState } from "react";
+import { Checkbox } from "@/checkbox.tsx";
 import type { LabelsApi } from "../labels-api.ts";
 import { labelsCopy as words } from "../labels-copy.ts";
 import {
@@ -486,13 +487,12 @@ export function PrintLabels({
                   key={key}
                   className={copies ? "lst-row is-chosen" : "lst-row"}
                 >
-                  <label className="lst-row-pick">
-                    <input
-                      type="checkbox"
-                      checked={copies !== undefined}
-                      aria-label={words.choose(r.name)}
-                      onChange={(e) => toggle(r, e.target.checked)}
-                    />
+                  <Checkbox
+                    className="lst-row-pick"
+                    isSelected={copies !== undefined}
+                    aria-label={words.choose(r.name)}
+                    onChange={(on) => toggle(r, on)}
+                  >
                     <span className="lst-row-text">
                       <span className="lst-row-name">
                         {r.kind === "location" ? (
@@ -504,7 +504,7 @@ export function PrintLabels({
                         <span className="lst-mono lst-muted">{r.code}</span>
                       ) : null}
                     </span>
-                  </label>
+                  </Checkbox>
                   {copies ? (
                     <CopiesStepper
                       record={r}

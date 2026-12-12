@@ -26,6 +26,7 @@ import { ReviewBadge, ReviewBanner } from "../conflicts/ReviewBanner.tsx";
 import { type CostParts, CostStrip } from "../cost/CostSection.tsx";
 import { critChip, setsLevelText, sourcesText } from "../criticality-model.ts";
 import {
+  isChoiceClick,
   LabelChoice,
   type LabelSelection,
   SelectAllLabels,
@@ -138,7 +139,9 @@ export function AssetRowView({
   return (
     <tr
       className={`loc-content-row${row.state !== "in_service" ? " asset-row-muted" : ""}`}
-      onClick={onOpen}
+      onClick={(event) => {
+        if (!isChoiceClick(event)) onOpen();
+      }}
     >
       {labelSelection ? (
         <td className="lbl-choice-cell">
