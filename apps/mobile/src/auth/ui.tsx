@@ -413,7 +413,8 @@ export function Note({
   action?: ReactNode;
   close?: { label: string; onPress: () => void };
 }) {
-  const { colors, scheme, platform } = useShell();
+  const { colors, scheme, platform, fontScale } = useShell();
+  const stack = close !== undefined && fontScale >= 2;
   const fill = {
     neutral: {
       bg: scheme === "dark" ? colors.surfaceElevated : colors.hairline,
@@ -431,16 +432,18 @@ export function Note({
       border: colors.interlockBlockedBorder,
     },
   }[tone];
+  const mark = icon ? <Icon name={icon} size={18} color={fill.title} /> : null;
   return (
     <View
       accessible={action === undefined && close === undefined}
       accessibilityLiveRegion="polite"
       style={[
         styles.note,
+        stack && styles.noteStack,
         { backgroundColor: fill.bg, borderColor: fill.border },
       ]}
     >
-      {icon ? <Icon name={icon} size={18} color={fill.title} /> : null}
+      {stack ? <View style={styles.noteTop}>{mark}</View> : mark}
       <View style={styles.noteText}>
         {chip ? (
           <HumText type="meta" mono color={fill.title} style={styles.strong}>
@@ -462,7 +465,7 @@ export function Note({
           label={close.label}
           onPress={close.onPress}
           hitSlop={(touchTarget[platform].size - tipClose) / 2}
-          style={styles.noteClose}
+          style={[styles.noteClose, stack && styles.noteCloseTop]}
         >
           <Icon name="close" size={16} color={colors.textSecondary} />
         </Press>
@@ -1206,11 +1209,18 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
   },
   noteText: { flex: 1, gap: spacing.unit },
+  noteStack: { flexDirection: "column", alignItems: "stretch" },
+  noteTop: { minHeight: tipClose },
   noteClose: {
     width: tipClose,
     height: tipClose,
     alignItems: "center",
     justifyContent: "center",
+  },
+  noteCloseTop: {
+    position: "absolute",
+    top: spacing.lg,
+    right: spacing.lg,
   },
   steps: { flexDirection: "row", alignItems: "center", gap: spacing.md },
   bars: { flex: 1, flexDirection: "row", gap: spacing.unit + 2 },
