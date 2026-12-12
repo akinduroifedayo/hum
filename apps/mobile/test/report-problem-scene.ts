@@ -1,4 +1,3 @@
-import { existsSync } from "node:fs";
 import { t } from "@hum/i18n/mobile";
 import {
   MAX_REQUEST_TEXT,
@@ -657,10 +656,7 @@ export function reportScene({
     "shell/DetentSheet.tsx",
     "shell/pinned-bar.tsx",
     "shell/frame.tsx",
-    // The focus reveal (#824 G1), once there is one.
-    ...(existsSync(new URL("../src/shell/focus-reveal.ts", import.meta.url))
-      ? ["shell/focus-reveal.ts"]
-      : []),
+    "shell/focus-reveal.ts",
   ]);
   const props = {
     siteName: SITE,

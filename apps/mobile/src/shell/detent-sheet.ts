@@ -31,6 +31,45 @@ export function openDetentOf(large: boolean): Detent {
 }
 
 /**
+ * #824 G1 design ruling (issue #824, comment 7653206868): with no kept
+ * draft, a sheet opens at half only when half shows its first field whole
+ * above the pinned action, and at full otherwise. False goes back to opening
+ * at half wherever the text size allows.
+ */
+export const HALF_SHOWS_FIRST_FIELD = true;
+
+/**
+ * Where a sheet opens, decided before it shows. A kept draft opens it at
+ * full. With a first field, `fieldBottom` is where the field ends below the
+ * sheet's top edge and `barHeight` the docked pinned bar's height (0 with
+ * none): half shows `tops.closed - tops.half`, and the field must end at or
+ * above the bar. With no first field (`fieldBottom` null) it opens as
+ * `openDetentOf` says.
+ */
+export function openingDetentOf(
+  {
+    large,
+    kept,
+    fieldBottom,
+    barHeight,
+    tops,
+  }: {
+    large: boolean;
+    kept: boolean;
+    fieldBottom: number | null;
+    barHeight: number;
+    tops: DetentTops;
+  },
+  halfShowsFirstField = HALF_SHOWS_FIRST_FIELD,
+): Detent {
+  if (kept) return "full";
+  const opening = openDetentOf(large);
+  if (opening === "full" || !halfShowsFirstField || fieldBottom === null)
+    return opening;
+  return fieldBottom <= tops.closed - tops.half - barHeight ? "half" : "full";
+}
+
+/**
  * What a drag `dx` across and `dy` down means so far: the sheet's (`sheet`),
  * the content's or a sideways control's (`other`), or too short to say.
  * At half the content doesn't scroll, so any upright drag moves the sheet;
