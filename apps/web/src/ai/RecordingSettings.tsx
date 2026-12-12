@@ -11,7 +11,7 @@ import {
   type SiteMediaSettings,
 } from "@hum/session";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { Radio, RadioGroup } from "@/radio.tsx";
+import { keepArrowKeys, Radio, RadioGroup } from "@/radio.tsx";
 import { aiCopy } from "../ai-copy.ts";
 import { recordingSettingsDirty } from "../ai-model.ts";
 import { Icon } from "../shell/Icon.tsx";
@@ -202,6 +202,7 @@ export function RecordingSettings({
                       aria-invalid={daysError ? true : undefined}
                       aria-describedby={`${daysId}-help`}
                       onChange={(e) => edit({ ...draft, days: e.target.value })}
+                      onKeyDown={keepArrowKeys}
                     />
                   </div>
                 ) : null}

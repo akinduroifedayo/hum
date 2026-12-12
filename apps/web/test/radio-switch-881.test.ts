@@ -135,6 +135,35 @@ describe("radios and switches are the copied parts (#881)", () => {
     assert.ok(checked >= 15, `${checked} fieldsets checked`);
   });
 
+  it("keeps arrow keys with controls in a group, without a lint exception", () => {
+    const part = readFileSync(join(src, "ui/radio.tsx"), "utf8");
+    assert.doesNotMatch(part, /biome-ignore/);
+    assert.doesNotMatch(part, /keepArrowsOffRadios/);
+    assert.match(part, /export function keepArrowKeys\(/);
+    // Every text box, list or button written inside a RadioGroup takes it.
+    let found = 0;
+    for (const { name, text } of files) {
+      if (!name.endsWith(".tsx")) continue;
+      let at = text.indexOf("<RadioGroup");
+      while (at !== -1) {
+        const end = text.indexOf("</RadioGroup>", at);
+        const body = text.slice(at, end);
+        for (const m of body.matchAll(/<(button|input|select|textarea)\b/g)) {
+          const tag = body.slice(m.index, body.indexOf("<", m.index + 1));
+          found += 1;
+          assert.match(tag, /onKeyDown=\{keepArrowKeys\}/, `${name}: <${m[1]}`);
+        }
+        at = text.indexOf("<RadioGroup", end);
+      }
+    }
+    assert.ok(found >= 4, `${found} controls checked`);
+    // AI Settings' setup fields sit in its group from their own function.
+    const setup =
+      read("ai/AiSettingsPage.tsx").split("function SetupFields(")[1] ?? "";
+    assert.equal(setup.match(/onKeyDown=\{keepArrowKeys\}/g)?.length, 3);
+    assert.match(setup, /onShowKeyDown=\{keepArrowKeys\}/);
+  });
+
   it("gives the company role one RadioGroup that keeps its form name", () => {
     const picker = read("people/RolePicker.tsx");
     assert.match(picker, /<RadioGroup[\s\S]*?name=\{name\}/);

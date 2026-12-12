@@ -15,7 +15,7 @@ import {
 } from "@hum/session";
 import { type FormEvent, useId, useMemo, useRef, useState } from "react";
 import { Menu, MenuItem, MenuTrigger } from "@/menu.tsx";
-import { RadioChoice, RadioGroup } from "@/radio.tsx";
+import { keepArrowKeys, RadioChoice, RadioGroup } from "@/radio.tsx";
 import { commandProblem } from "../asset-lifecycle-model.ts";
 import {
   CriticalityInstrument,
@@ -198,6 +198,7 @@ function StateDialog(props: DialogProps) {
                   type="button"
                   className="asset-choice is-retire"
                   onClick={() => assets.openDialog("retire")}
+                  onKeyDown={keepArrowKeys}
                 >
                   <Icon id={stateIcon.retired} size={16} />
                   <span>
@@ -321,6 +322,7 @@ function MoveAssetDialog(props: DialogProps) {
                         setQuery("");
                         findRef.current?.focus();
                       }}
+                      onKeyDown={keepArrowKeys}
                     >
                       {words.resetSearch}
                     </button>

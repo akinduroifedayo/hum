@@ -25,7 +25,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { Radio, RadioGroup } from "@/radio.tsx";
+import { keepArrowKeys, Radio, RadioGroup } from "@/radio.tsx";
 import { Switch } from "@/switch.tsx";
 import type { AiApi } from "../ai-api.ts";
 import { aiCopy } from "../ai-copy.ts";
@@ -916,6 +916,7 @@ function ProviderSetup({
                         className="ai-text-button ai-setup-action"
                         disabled={checking}
                         onClick={() => choose(setupMode)}
+                        onKeyDown={keepArrowKeys}
                       >
                         {aiCopy.setUp}
                       </button>
@@ -1041,6 +1042,7 @@ function SetupFields({
                   disabled={checking}
                   value={draft.profileId}
                   onChange={(e) => edit("profileId")(e.target.value)}
+                  onKeyDown={keepArrowKeys}
                 >
                   {draft.profileId === "" ? (
                     <option value="">{aiCopy.choose}</option>
@@ -1077,6 +1079,7 @@ function SetupFields({
                     className="ai-text-button"
                     disabled={checking}
                     onClick={() => dispatch({ type: "replace", mode })}
+                    onKeyDown={keepArrowKeys}
                   >
                     {aiCopy.replace}
                   </button>
@@ -1089,6 +1092,8 @@ function SetupFields({
                   disabled={checking}
                   value={draft.secret}
                   onChange={(e) => edit("secret")(e.target.value)}
+                  onKeyDown={keepArrowKeys}
+                  onShowKeyDown={keepArrowKeys}
                 />
               )
             }

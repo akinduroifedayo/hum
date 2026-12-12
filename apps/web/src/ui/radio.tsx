@@ -37,9 +37,9 @@ import { Label } from "./label.tsx";
  *
  * `RadioGroup` + `Radio` are built on React Aria 1.23's RadioGroup, RadioField
  * and RadioButton (its Radio is deprecated): one Tab stop per group, arrow
- * keys among the enabled options, form semantics, label association. Arrow
- * keys pressed in a text box or button inside the group stay with that
- * control. The bare `RadioDot` is exported for menu rows that manage
+ * keys among the enabled options, form semantics, label association. A text
+ * box or button inside the group takes `keepArrowKeys` as its `onKeyDown`, so
+ * its arrow keys stay with it. The bare `RadioDot` is exported for menu rows that manage
  * selection themselves, where a nested focusable radio would be invalid.
  *
  * `RadioChoice` is the same radio drawn as a whole card (asset states, label
@@ -94,17 +94,12 @@ const styles = {
 const ARROWS = new Set(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"]);
 
 /**
- * React Aria moves the selection on any arrow key inside the group. Only a
- * radio's own arrow keys should; one pressed in a text box or on a button
- * in the group is left to that control.
+ * For a text box or button that sits inside a RadioGroup, as its
+ * `onKeyDown`. React Aria moves the selection on any arrow key inside the
+ * group; this keeps the four arrow keys with the control instead.
  */
-function keepArrowsOffRadios(event: KeyboardEvent<HTMLDivElement>) {
-  const target = event.target as HTMLElement;
-  if (
-    ARROWS.has(event.key) &&
-    !(target instanceof HTMLInputElement && target.type === "radio")
-  )
-    event.stopPropagation();
+export function keepArrowKeys(event: KeyboardEvent) {
+  if (ARROWS.has(event.key)) event.stopPropagation();
 }
 
 export interface RadioDotProps {
@@ -204,11 +199,9 @@ export function RadioGroup({
       {({ orientation }) => (
         <>
           {label ? <Label isOptional={isOptional}>{label}</Label> : null}
-          {/* biome-ignore lint/a11y/noStaticElementInteractions: only stops arrow keys from a text box or button reaching the group */}
           <div
             data-orientation={orientation}
             className={optionsClassName ?? styles.options}
-            onKeyDown={keepArrowsOffRadios}
           >
             {children}
           </div>
