@@ -7,7 +7,8 @@ import {
   mainPhotoMimeTypes,
   titleFromFileName,
 } from "@hum/session";
-import { type FormEvent, useEffect, useRef, useState } from "react";
+import { type FormEvent, useEffect, useId, useRef, useState } from "react";
+import { RadioChoice, RadioGroup } from "@/radio.tsx";
 import { Modal } from "../asset-types/TypeDialogs.tsx";
 import type { AssetsResult } from "../assets-api.ts";
 import { mainPhotoCopy as words } from "../assets-copy.ts";
@@ -36,6 +37,9 @@ export interface MainPhotoAccess {
 
 const sameChoice = (a: MainPhoto | null, b: MainPhoto | null) =>
   a?.kind === b?.kind && a?.id === b?.id;
+
+/** A photo's radio value: its kind and id, unique across both kinds. */
+const keyOf = (photo: MainPhoto) => `${photo.kind}:${photo.id}`;
 
 const thumbOf = (photo: MainPhoto) =>
   photo.kind === "media"
@@ -72,6 +76,7 @@ export function MainPhotoDialog({
   const [busy, setBusy] = useState<false | "saving" | number>(false);
   const [problem, setProblem] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const legendId = useId();
 
   useEffect(() => {
     let live = true;
@@ -186,19 +191,34 @@ export function MainPhotoDialog({
         ) : (
           <>
             {photos.length > 0 ? (
-              <fieldset className="asset-choices" disabled={sending}>
-                <legend className="sr-only">{words.title}</legend>
-                {photos.map((choice) => (
-                  <PhotoChoice
-                    key={`${choice.photo.kind}:${choice.photo.id}`}
-                    choice={choice}
-                    timeZone={timeZone}
-                    current={sameChoice(choice.photo, current)}
-                    checked={sameChoice(choice.photo, picked)}
-                    onPick={() => setPicked(choice.photo)}
-                  />
-                ))}
-              </fieldset>
+              <RadioGroup
+                aria-labelledby={legendId}
+                name="asset-main-photo"
+                value={picked ? keyOf(picked) : null}
+                onChange={(key) =>
+                  setPicked(
+                    photos.find((choice) => keyOf(choice.photo) === key)
+                      ?.photo ?? null,
+                  )
+                }
+                isDisabled={sending}
+                optionsClassName=""
+              >
+                <fieldset className="asset-choices" disabled={sending}>
+                  <legend id={legendId} className="sr-only">
+                    {words.title}
+                  </legend>
+                  {photos.map((choice) => (
+                    <PhotoChoice
+                      key={keyOf(choice.photo)}
+                      choice={choice}
+                      timeZone={timeZone}
+                      current={sameChoice(choice.photo, current)}
+                      checked={sameChoice(choice.photo, picked)}
+                    />
+                  ))}
+                </fieldset>
+              </RadioGroup>
             ) : (
               <p className="at-help">{words.none}</p>
             )}
@@ -278,13 +298,11 @@ function PhotoChoice({
   timeZone,
   current,
   checked,
-  onPick,
 }: {
   choice: AssetPhotoChoice;
   timeZone: string;
   current: boolean;
   checked: boolean;
-  onPick: () => void;
 }) {
   // A work photo reads `WO-12 · Photo 2`, a document image `Version 3` (#298).
   const source =
@@ -294,15 +312,10 @@ function PhotoChoice({
         ? words.version(choice.number)
         : `${choice.code} · ${words.photo(choice.number)}`;
   return (
-    <label
+    <RadioChoice
       className={`asset-choice asset-photo-choice${checked ? " is-chosen" : ""}`}
+      value={keyOf(choice.photo)}
     >
-      <input
-        type="radio"
-        name="asset-main-photo"
-        checked={checked}
-        onChange={onPick}
-      />
       <img
         className="asset-photo-thumb"
         src={thumbOf(choice.photo)}
@@ -324,6 +337,6 @@ function PhotoChoice({
         </span>
       </span>
       {checked ? <Icon id="check" size={16} /> : null}
-    </label>
+    </RadioChoice>
   );
 }

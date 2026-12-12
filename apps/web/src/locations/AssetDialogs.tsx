@@ -13,8 +13,9 @@ import {
   retirePlan,
   sameAnswers,
 } from "@hum/session";
-import { type FormEvent, useMemo, useRef, useState } from "react";
+import { type FormEvent, useId, useMemo, useRef, useState } from "react";
 import { Menu, MenuItem, MenuTrigger } from "@/menu.tsx";
+import { RadioChoice, RadioGroup } from "@/radio.tsx";
 import { commandProblem } from "../asset-lifecycle-model.ts";
 import {
   CriticalityInstrument,
@@ -135,6 +136,7 @@ function StateDialog(props: DialogProps) {
   const [reason, setReason] = useState("");
   const [tried, setTried] = useState(false);
   const from = asset.state === "retired" ? null : asset.state;
+  const legendId = useId();
   const error = tried ? reasonError(reason, false) : null;
   const onSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -155,52 +157,62 @@ function StateDialog(props: DialogProps) {
       onSubmit={onSubmit}
       body={
         <>
-          <fieldset
-            className="asset-choices asset-state-choices"
-            disabled={busy}
+          <RadioGroup
+            aria-labelledby={`${legendId}-state`}
+            name="asset-state"
+            value={to ?? from}
+            onChange={(state) => setTo(state as LiveAssetState)}
+            isDisabled={busy}
+            optionsClassName=""
           >
-            <legend className="sr-only">{words.changeState}</legend>
-            {liveAssetStates.map((state) => (
-              <label
-                key={state}
-                className={`asset-choice${(to ?? from) === state ? " is-chosen" : ""}`}
-              >
-                <input
-                  type="radio"
-                  name="asset-state"
-                  checked={(to ?? from) === state}
-                  onChange={() => setTo(state)}
-                />
-                <Icon id={stateIcon[state]} size={16} />
-                <span>
-                  <span className="asset-choice-title">
-                    {assetStateLabels[state]}
-                    {state === from ? (
-                      <span className="at-tag">{words.now}</span>
-                    ) : null}
+            <fieldset
+              className="asset-choices asset-state-choices"
+              disabled={busy}
+            >
+              <legend id={`${legendId}-state`} className="sr-only">
+                {words.changeState}
+              </legend>
+              {liveAssetStates.map((state) => (
+                <RadioChoice
+                  key={state}
+                  className={`asset-choice${(to ?? from) === state ? " is-chosen" : ""}`}
+                  value={state}
+                >
+                  <Icon id={stateIcon[state]} size={16} />
+                  <span>
+                    <span className="asset-choice-title">
+                      {assetStateLabels[state]}
+                      {state === from ? (
+                        <span className="at-tag">{words.now}</span>
+                      ) : null}
+                    </span>
+                    <span className="at-help">{words.stateHelp[state]}</span>
                   </span>
-                  <span className="at-help">{words.stateHelp[state]}</span>
-                </span>
-                {(to ?? from) === state ? <Icon id="check" size={16} /> : null}
-              </label>
-            ))}
-            {assets.mayRetire ? (
-              <button
-                type="button"
-                className="asset-choice is-retire"
-                onClick={() => assets.openDialog("retire")}
-              >
-                <Icon id={stateIcon.retired} size={16} />
-                <span>
-                  <span className="asset-choice-title">{words.retireRow}</span>
-                  <span className="at-help">{words.retireRowHelp}</span>
-                </span>
-                <Icon id="chevron-right" size={14} />
-              </button>
-            ) : (
-              <p className="at-help">{words.retireOnlyManagers}</p>
-            )}
-          </fieldset>
+                  {(to ?? from) === state ? (
+                    <Icon id="check" size={16} />
+                  ) : null}
+                </RadioChoice>
+              ))}
+              {assets.mayRetire ? (
+                <button
+                  type="button"
+                  className="asset-choice is-retire"
+                  onClick={() => assets.openDialog("retire")}
+                >
+                  <Icon id={stateIcon.retired} size={16} />
+                  <span>
+                    <span className="asset-choice-title">
+                      {words.retireRow}
+                    </span>
+                    <span className="at-help">{words.retireRowHelp}</span>
+                  </span>
+                  <Icon id="chevron-right" size={14} />
+                </button>
+              ) : (
+                <p className="at-help">{words.retireOnlyManagers}</p>
+              )}
+            </fieldset>
+          </RadioGroup>
           <ReasonField
             value={reason}
             onChange={setReason}
@@ -241,6 +253,7 @@ function MoveAssetDialog(props: DialogProps) {
   const [query, setQuery] = useState("");
   const findRef = useRef<HTMLInputElement>(null);
   const [choice, setChoice] = useState<AssetMoveTarget | null>(null);
+  const legendId = useId();
   const targets = useMemo(
     () => moveTargets(assets.tree, asset, query),
     [assets.tree, asset, query],
@@ -283,51 +296,59 @@ function MoveAssetDialog(props: DialogProps) {
               onChange={(e) => setQuery(e.target.value)}
             />
           </div>
-          <fieldset className="asset-move-list" disabled={busy}>
-            <legend className="sr-only">{words.to}</legend>
-            {targets.length === 0 ? (
-              <div className="loc-move-none">
-                <p>{words.noPlaces}</p>
-                {query.trim() !== "" ? (
-                  <button
-                    type="button"
-                    className="hum-btn hum-btn--secondary"
-                    onClick={() => {
-                      setQuery("");
-                      findRef.current?.focus();
-                    }}
-                  >
-                    {words.resetSearch}
-                  </button>
-                ) : null}
-              </div>
-            ) : (
-              targets.map((target) => (
-                <label
-                  key={target.id}
-                  className={`asset-move-row${choice?.id === target.id ? " is-chosen" : ""}`}
-                  style={{ paddingInlineStart: 8 + target.depth * 16 }}
-                >
-                  <input
-                    type="radio"
-                    name="asset-move"
-                    checked={choice?.id === target.id}
-                    disabled={target.here}
-                    onChange={() => setChoice(target)}
-                  />
-                  <Icon
-                    id={target.kind === "location" ? "pin" : "cube"}
-                    size={14}
-                  />
-                  <span className="loc-code">{target.code}</span>
-                  <span className="asset-move-name">{target.name}</span>
-                  {target.here ? (
-                    <span className="at-tag">{words.hereNow}</span>
+          <RadioGroup
+            aria-labelledby={`${legendId}-to`}
+            name="asset-move"
+            value={choice?.id ?? null}
+            onChange={(id) =>
+              setChoice(targets.find((target) => target.id === id) ?? null)
+            }
+            isDisabled={busy}
+            optionsClassName=""
+          >
+            <fieldset className="asset-move-list" disabled={busy}>
+              <legend id={`${legendId}-to`} className="sr-only">
+                {words.to}
+              </legend>
+              {targets.length === 0 ? (
+                <div className="loc-move-none">
+                  <p>{words.noPlaces}</p>
+                  {query.trim() !== "" ? (
+                    <button
+                      type="button"
+                      className="hum-btn hum-btn--secondary"
+                      onClick={() => {
+                        setQuery("");
+                        findRef.current?.focus();
+                      }}
+                    >
+                      {words.resetSearch}
+                    </button>
                   ) : null}
-                </label>
-              ))
-            )}
-          </fieldset>
+                </div>
+              ) : (
+                targets.map((target) => (
+                  <RadioChoice
+                    key={target.id}
+                    className={`asset-move-row${choice?.id === target.id ? " is-chosen" : ""}`}
+                    style={{ paddingInlineStart: 8 + target.depth * 16 }}
+                    value={target.id}
+                    isDisabled={target.here}
+                  >
+                    <Icon
+                      id={target.kind === "location" ? "pin" : "cube"}
+                      size={14}
+                    />
+                    <span className="loc-code">{target.code}</span>
+                    <span className="asset-move-name">{target.name}</span>
+                    {target.here ? (
+                      <span className="at-tag">{words.hereNow}</span>
+                    ) : null}
+                  </RadioChoice>
+                ))
+              )}
+            </fieldset>
+          </RadioGroup>
           {choice && !choice.here ? (
             <dl className="asset-move-preview">
               <div>
@@ -373,6 +394,7 @@ function RetireDialog(props: DialogProps) {
   const { asset, assets } = props;
   const { busy, problem, send } = useSend(props);
   const [children, setChildren] = useState<"move_up" | "retire">("move_up");
+  const legendId = useId();
   const [reason, setReason] = useState("");
   const [tried, setTried] = useState(false);
   const plan = retirePlan(assets.tree.children, asset.id);
@@ -420,48 +442,49 @@ function RetireDialog(props: DialogProps) {
                   ))}
                 </ul>
               </section>
-              <fieldset className="asset-choices" disabled={busy}>
-                <legend className="hum-label">{words.childrenChoice}</legend>
-                <label
-                  className={`asset-choice${children === "move_up" ? " is-chosen" : ""}`}
-                >
-                  <input
-                    type="radio"
-                    name="retire-children"
-                    checked={children === "move_up"}
-                    onChange={() => setChildren("move_up")}
-                  />
-                  <span>
-                    <span className="asset-choice-title">
-                      {words.moveUp(place)}
-                      <span className="at-tag">{words.defaultTag}</span>
+              <RadioGroup
+                aria-labelledby={`${legendId}-children`}
+                name="retire-children"
+                value={children}
+                onChange={(next) => setChildren(next as "move_up" | "retire")}
+                isDisabled={busy}
+                optionsClassName=""
+              >
+                <fieldset className="asset-choices" disabled={busy}>
+                  <legend id={`${legendId}-children`} className="hum-label">
+                    {words.childrenChoice}
+                  </legend>
+                  <RadioChoice
+                    className={`asset-choice${children === "move_up" ? " is-chosen" : ""}`}
+                    value="move_up"
+                  >
+                    <span>
+                      <span className="asset-choice-title">
+                        {words.moveUp(place)}
+                        <span className="at-tag">{words.defaultTag}</span>
+                      </span>
+                      <span className="at-help">{words.moveUpHelp(place)}</span>
                     </span>
-                    <span className="at-help">{words.moveUpHelp(place)}</span>
-                  </span>
-                </label>
-                <label
-                  className={`asset-choice${children === "retire" ? " is-chosen" : ""}`}
-                >
-                  <input
-                    type="radio"
-                    name="retire-children"
-                    checked={children === "retire"}
-                    onChange={() => setChildren("retire")}
-                  />
-                  <span>
-                    <span className="asset-choice-title">
-                      {words.retireToo}
+                  </RadioChoice>
+                  <RadioChoice
+                    className={`asset-choice${children === "retire" ? " is-chosen" : ""}`}
+                    value="retire"
+                  >
+                    <span>
+                      <span className="asset-choice-title">
+                        {words.retireToo}
+                      </span>
+                      <span className="at-help">
+                        {words.retireTooHelp(
+                          asset.name,
+                          plan.children.length,
+                          plan.inUseBelow,
+                        )}
+                      </span>
                     </span>
-                    <span className="at-help">
-                      {words.retireTooHelp(
-                        asset.name,
-                        plan.children.length,
-                        plan.inUseBelow,
-                      )}
-                    </span>
-                  </span>
-                </label>
-              </fieldset>
+                  </RadioChoice>
+                </fieldset>
+              </RadioGroup>
             </>
           ) : null}
           <ReasonField

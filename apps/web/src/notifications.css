@@ -642,19 +642,8 @@
 .notif-push-card.is-chosen {
   border-color: var(--text-primary);
 }
-.notif-push-card:has(.notif-push-radio:disabled) {
+.notif-push-card:has(:disabled) {
   cursor: not-allowed;
-}
-.notif-push-radio {
-  flex-shrink: 0;
-  width: var(--checkbox-size);
-  height: var(--checkbox-size);
-  margin: 0;
-  accent-color: var(--text-primary);
-}
-.notif-push-radio:focus-visible {
-  outline: var(--focus-width) solid var(--focus-ring);
-  outline-offset: var(--focus-width);
 }
 .notif-push-card-text {
   display: grid;

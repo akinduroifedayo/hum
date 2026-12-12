@@ -36,6 +36,7 @@ const SHIPPED_PARTS = [
   "src/ui/menu-styles.ts",
   "src/ui/menu.tsx",
   "src/ui/popover.tsx",
+  "src/ui/radio.tsx",
   "src/ui/segmented-control.tsx",
   "src/ui/switch.tsx",
   "src/ui/theme.css",
@@ -48,6 +49,7 @@ const SCREEN_PARTS = new Set([
   "@/context-menu.tsx",
   "@/menu.tsx",
   "@/popover.tsx",
+  "@/radio.tsx",
   "@/segmented-control.tsx",
   "@/switch.tsx",
 ]);

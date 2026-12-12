@@ -23,6 +23,7 @@ import {
   useState,
 } from "react";
 import { Checkbox } from "@/checkbox.tsx";
+import { RadioChoice, RadioDot, RadioGroup } from "@/radio.tsx";
 import { checklistCopy as words } from "../checklist-copy.ts";
 import {
   type ChecklistRecord,
@@ -917,25 +918,38 @@ function StepEditor({
           />
         ))}
         <fieldset className="cl-kinds">
-          <legend className="hum-label">{words.type}</legend>
-          <div className="cl-kind-options">
+          <legend id={`${base}-kind-legend`} className="hum-label">
+            {words.type}
+          </legend>
+          <RadioGroup
+            aria-labelledby={`${base}-kind-legend`}
+            name={`${base}-kind`}
+            value={draft.kind}
+            onChange={(kind) =>
+              edit({ kind: kind as (typeof checklistStepKinds)[number] })
+            }
+            isDisabled={busy}
+            optionsClassName="cl-kind-options"
+          >
             {checklistStepKinds.map((kind) => (
-              <label
+              <RadioChoice
                 key={kind}
                 className={`cl-kind${draft.kind === kind ? " is-selected" : ""}`}
+                value={kind}
               >
-                <input
-                  type="radio"
-                  name={`${base}-kind`}
-                  checked={draft.kind === kind}
-                  disabled={busy}
-                  onChange={() => edit({ kind })}
-                />
-                <Icon id={kindIcons[kind]} size={20} />
-                {checklistStepKindLabels[kind]}
-              </label>
+                {({ isSelected, isFocusVisible }) => (
+                  <>
+                    <RadioDot
+                      selected={isSelected}
+                      focusVisible={isFocusVisible}
+                    />
+                    <Icon id={kindIcons[kind]} size={20} />
+                    {checklistStepKindLabels[kind]}
+                  </>
+                )}
+              </RadioChoice>
             ))}
-          </div>
+          </RadioGroup>
         </fieldset>
         {draft.kind === "reading" ? (
           <div className="cl-limits">

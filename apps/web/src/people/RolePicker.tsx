@@ -2,6 +2,7 @@ import { ROLE_SUMMARIES, type Role, roleName, type Site } from "@hum/session";
 import { iconSize } from "@hum/tokens";
 import { useId } from "react";
 import { Checkbox, CheckboxGroup } from "@/checkbox.tsx";
+import { Radio, RadioGroup } from "@/radio.tsx";
 import { Field } from "../auth/Field.tsx";
 import { peopleCopy } from "../people-copy.ts";
 import { Icon } from "../shell/Icon.tsx";
@@ -50,7 +51,7 @@ const REQUESTER: Role = "Requester";
 export function RolePicker({
   title,
   aside,
-  type,
+  pick,
   name,
   roles,
   picked,
@@ -60,7 +61,8 @@ export function RolePicker({
 }: {
   title: string;
   aside: string;
-  type: "checkbox" | "radio";
+  /** Tick boxes for a site's roles, or one radio choice for the company role. */
+  pick: "many" | "one";
   name: string;
   /** What this place offers: `rolesOfferedAt` for a site, `COMPANY_ROLES` for the company. */
   roles: readonly Role[];
@@ -77,25 +79,18 @@ export function RolePicker({
       <span className="add-role-summary">{ROLE_SUMMARIES[role]}</span>
     </span>
   );
-  const choice = (role: Role) =>
-    type === "checkbox" ? (
-      <div key={role} className="add-role">
+  const choice = (role: Role) => (
+    <div key={role} className="add-role">
+      {pick === "many" ? (
         <Checkbox value={role}>{text(role)}</Checkbox>
-      </div>
-    ) : (
-      <label key={role} className="add-role">
-        <input
-          type="radio"
-          name={name}
-          checked={picked.includes(role)}
-          onChange={() => onPick(role)}
-        />
-        {text(role)}
-      </label>
-    );
+      ) : (
+        <Radio value={role}>{text(role)}</Radio>
+      )}
+    </div>
+  );
   // Requester stands alone at its site, so it gets its own row above the
   // member roles (DESIGN.md › Requester in the role picker).
-  const solo = type === "checkbox" && roles.includes(REQUESTER);
+  const solo = pick === "many" && roles.includes(REQUESTER);
   const rows = (
     <>
       {solo ? <div className="add-roles-solo">{choice(REQUESTER)}</div> : null}
@@ -114,7 +109,12 @@ export function RolePicker({
       </span>
     </>
   );
-  if (type === "checkbox")
+  const remove = onRemove ? (
+    <button type="button" className="add-remove" onClick={onRemove}>
+      {peopleCopy.remove}
+    </button>
+  ) : null;
+  if (pick === "many")
     return (
       <div className="add-roles">
         <div className="add-roles-head">{head}</div>
@@ -136,22 +136,24 @@ export function RolePicker({
         <p className="add-roles-notice" role="status">
           {notice ?? ""}
         </p>
-        {onRemove ? (
-          <button type="button" className="add-remove" onClick={onRemove}>
-            {peopleCopy.remove}
-          </button>
-        ) : null}
+        {remove}
       </div>
     );
+  // The company role: one pick, named by the title and its aside together,
+  // as its legend named it.
   return (
-    <fieldset className="add-roles">
-      <legend className="add-roles-head">{head}</legend>
-      {rows}
-      {onRemove ? (
-        <button type="button" className="add-remove" onClick={onRemove}>
-          {peopleCopy.remove}
-        </button>
-      ) : null}
-    </fieldset>
+    <div className="add-roles">
+      <div className="add-roles-head">{head}</div>
+      <RadioGroup
+        className="add-roles-group"
+        aria-labelledby={`${headId}-title ${headId}-aside`}
+        name={name}
+        value={picked[0] ?? null}
+        onChange={(role) => onPick(role as Role)}
+      >
+        {rows}
+      </RadioGroup>
+      {remove}
+    </div>
   );
 }

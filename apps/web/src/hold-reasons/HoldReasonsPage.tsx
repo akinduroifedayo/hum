@@ -15,6 +15,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { RadioChoice, RadioGroup } from "@/radio.tsx";
 import { SheetNote } from "../auth/Field.tsx";
 import { holdReasonsCopy as words } from "../hold-reasons-copy.ts";
 import {
@@ -411,28 +412,32 @@ export function HoldReasonsPage({
                     className="wo-hold-add-icons"
                     disabled={phase === "saving"}
                   >
-                    <legend className="hum-label wo-field-label">
+                    <legend
+                      id={`${iconName}-legend`}
+                      className="hum-label wo-field-label"
+                    >
                       {words.iconLegend}
                     </legend>
-                    <div className="wo-hold-add-icon-row">
+                    <RadioGroup
+                      aria-labelledby={`${iconName}-legend`}
+                      name={iconName}
+                      value={newIcon}
+                      onChange={(icon) => setNewIcon(icon as HoldReasonIcon)}
+                      isDisabled={phase === "saving"}
+                      optionsClassName="wo-hold-add-icon-row"
+                    >
                       {holdReasonIconChoices().map(({ icon, label }) => (
-                        <label
+                        <RadioChoice
                           key={icon}
                           className={`wo-hold-add-icon${newIcon === icon ? " is-selected" : ""}`}
                           title={label}
+                          value={icon}
                         >
-                          <input
-                            type="radio"
-                            name={iconName}
-                            value={icon}
-                            checked={newIcon === icon}
-                            onChange={() => setNewIcon(icon)}
-                          />
                           <Icon id={icon} size={20} />
                           <span className="sr-only">{label}</span>
-                        </label>
+                        </RadioChoice>
                       ))}
-                    </div>
+                    </RadioGroup>
                     {/* Screen readers already hear the checked radio's name. */}
                     <p className="wo-hold-add-icon-name" aria-hidden="true">
                       {

@@ -74,6 +74,10 @@ const styles = {
 
   text: "min-w-0 [overflow-wrap:anywhere]",
 
+  // As the Checkbox field: the row fills the option's width, so the whole
+  // line takes the click.
+  field: "flex min-w-0 flex-col",
+
   group: "flex min-w-0 flex-col gap-1.5",
   options: "flex flex-col gap-2 data-[orientation=horizontal]:flex-row",
 
@@ -212,7 +216,7 @@ export function Radio({ className, children, ref, ...props }: RadioProps) {
     <AriaRadioField
       ref={ref}
       {...props}
-      className={cx("flex min-w-0", className)}
+      className={cx(styles.field, className)}
     >
       <AriaRadioButton className={styles.row}>
         {(state) => (

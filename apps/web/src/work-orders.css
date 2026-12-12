@@ -1236,16 +1236,9 @@
   gap: calc(var(--space-unit) / 2);
 }
 .wo-urgency-row {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-sm);
   padding: calc(var(--space-md) / 2) 0;
-  cursor: pointer;
 }
-.wo-urgency-row input {
-  margin: calc(var(--space-unit) / 2) 0 0;
-}
-.wo-urgency-row > span {
+.wo-urgency-text {
   display: grid;
   gap: calc(var(--space-unit) / 2);
 }
@@ -2285,22 +2278,9 @@ td.wo-muted {
   color: var(--text-primary);
 }
 
-.wo-hold-add-icon input {
-  position: absolute;
-  inset: 0;
-  margin: 0;
-  opacity: 0;
-  cursor: pointer;
-}
-
 /* While saving, the whole group is disabled at 50%. */
 .wo-hold-add-icons:disabled {
   opacity: 0.5;
-}
-
-/* The hidden input covers the whole square. */
-.wo-hold-add-icons:disabled input {
-  cursor: not-allowed;
 }
 
 /* The standard focus ring and gap, as on .hum-btn. */
@@ -2314,6 +2294,10 @@ td.wo-muted {
   box-shadow:
     inset 0 0 0 1px var(--text-primary),
     0 0 0 2px var(--focus-ring-gap);
+}
+
+.wo-hold-add-icons:disabled .wo-hold-add-icon {
+  cursor: not-allowed;
 }
 
 .wo-hold-add-icon-name {

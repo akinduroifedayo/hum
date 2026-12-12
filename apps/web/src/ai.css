@@ -180,20 +180,8 @@
   padding-top: var(--space-lg);
 }
 
-.ai-modes > .ai-mode:first-of-type {
+.ai-modes .ai-mode:first-of-type {
   border-top: 1px solid var(--border-hairline);
-}
-.ai-radio {
-  flex-shrink: 0;
-  width: var(--checkbox-size);
-  height: var(--checkbox-size);
-  margin: 0;
-  /* Neutral selection; Marigold only fills the one primary. */
-  accent-color: var(--text-primary);
-}
-.ai-radio:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
 }
 
 .ai-panel {
@@ -293,7 +281,7 @@
   padding: var(--space-sm) 0;
   border-bottom: 1px solid var(--border-hairline);
 }
-.ai-retention > .ai-mode > .ai-row {
+.ai-retention .ai-mode > .ai-row {
   padding-left: var(--space-lg);
 }
 .ai-retention .ai-mode > p {

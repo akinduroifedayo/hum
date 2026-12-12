@@ -33,6 +33,7 @@ import {
 } from "react";
 import { Badge } from "@/badge.tsx";
 import { Checkbox } from "@/checkbox.tsx";
+import { RadioChoice, RadioGroup } from "@/radio.tsx";
 import { Modal, Row } from "../asset-types/TypeDialogs.tsx";
 import { assetsCopy } from "../assets-copy.ts";
 import {
@@ -1153,6 +1154,7 @@ function AttachDialog({
   }
   const types = new Map(site.catalog?.map((type) => [type.id, type]));
   const lane = anyPicture([...here, ...elsewhere], types);
+  const showElsewhere = query.trim() !== "" && elsewhere.length > 0;
   const radio = (a: AssetRow, path?: string) => {
     const origin = origins.get(a.id);
     const type = types.get(a.asset_type_id ?? "");
@@ -1170,15 +1172,10 @@ function AttachDialog({
       .join(" · ");
     return (
       <li key={a.id}>
-        <label
+        <RadioChoice
           className={`flg-choice flg-attach-choice${chosen === a.id ? " is-chosen" : ""}`}
+          value={a.id}
         >
-          <input
-            type="radio"
-            name="flag-attach"
-            checked={chosen === a.id}
-            onChange={() => setChosen(a.id)}
-          />
           <AssetPicture
             src={photoSrc(a)}
             name={a.name}
@@ -1192,7 +1189,7 @@ function AttachDialog({
             {detail ? <span className="flg-muted">{detail}</span> : null}
           </span>
           {chosen === a.id ? <Icon id="check" size={18} /> : null}
-        </label>
+        </RadioChoice>
       </li>
     );
   };
@@ -1230,29 +1227,39 @@ function AttachDialog({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
-          {here.length > 0 ? (
-            <>
-              <h3 className="flg-group">
-                {words.attachHere(
-                  place?.name ?? "",
-                  flag.raised_by_name,
-                  here.length,
-                )}
-              </h3>
-              <ul className="flg-choices">{here.map((a) => radio(a))}</ul>
-            </>
-          ) : null}
-          {query.trim() !== "" && elsewhere.length > 0 ? (
-            <>
-              <h3 className="flg-group">
-                {words.attachElsewhere(site.siteName, elsewhere.length)}
-              </h3>
-              <ul className="flg-choices">
-                {elsewhere.map((a) =>
-                  radio(a, placeOf(site, a.location_id)?.name),
-                )}
-              </ul>
-            </>
+          {here.length > 0 || showElsewhere ? (
+            <RadioGroup
+              aria-label={words.attachTitle}
+              name="flag-attach"
+              value={chosen}
+              onChange={setChosen}
+              optionsClassName="flg-attach-lists"
+            >
+              {here.length > 0 ? (
+                <>
+                  <h3 className="flg-group">
+                    {words.attachHere(
+                      place?.name ?? "",
+                      flag.raised_by_name,
+                      here.length,
+                    )}
+                  </h3>
+                  <ul className="flg-choices">{here.map((a) => radio(a))}</ul>
+                </>
+              ) : null}
+              {showElsewhere ? (
+                <>
+                  <h3 className="flg-group">
+                    {words.attachElsewhere(site.siteName, elsewhere.length)}
+                  </h3>
+                  <ul className="flg-choices">
+                    {elsewhere.map((a) =>
+                      radio(a, placeOf(site, a.location_id)?.name),
+                    )}
+                  </ul>
+                </>
+              ) : null}
+            </RadioGroup>
           ) : null}
           {here.length + elsewhere.length === 0 ? (
             <p className="flg-muted">{words.attachNone}</p>

@@ -53,10 +53,7 @@ describe("tick boxes are the copied Checkbox part (#881)", () => {
       if (!name.endsWith(".tsx")) continue;
       const lines = text.split("\n");
       lines.forEach((line, i) => {
-        if (!/type="checkbox"/.test(line)) return;
-        const near = lines.slice(Math.max(0, i - 4), i + 5).join("\n");
-        // RolePicker's `type="checkbox"` is a prop, not a native input.
-        if (!/<RolePicker/.test(near)) left.push(`${name}:${i + 1}`);
+        if (/type="checkbox"/.test(line)) left.push(`${name}:${i + 1}`);
       });
     }
     assert.deepEqual(left, []);

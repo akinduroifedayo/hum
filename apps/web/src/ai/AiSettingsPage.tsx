@@ -25,6 +25,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { Radio, RadioGroup } from "@/radio.tsx";
 import { Switch } from "@/switch.tsx";
 import type { AiApi } from "../ai-api.ts";
 import { aiCopy } from "../ai-copy.ts";
@@ -856,73 +857,86 @@ function ProviderSetup({
         className="ai-section ai-modes"
         aria-describedby={`${groupId}-note`}
       >
-        <legend className="hum-type-title-section ai-section-title">
+        <legend
+          id={`${groupId}-modes`}
+          className="hum-type-title-section ai-section-title"
+        >
           {aiCopy.modes}
         </legend>
-        {rows.map((row) => {
-          const blocked =
-            row.trailing === "self_host_only" || row.trailing === "cloud_only";
-          const setupMode = isAiSetupMode(row.mode) ? row.mode : null;
-          const open = setupMode !== null && state.open === setupMode;
-          return (
-            <div key={row.mode} className={`ai-mode${open ? " is-open" : ""}`}>
-              <div className="ai-row">
-                <input
-                  id={`${groupId}-${row.mode}`}
-                  type="radio"
-                  name={`${groupId}-mode`}
-                  className="ai-radio"
-                  checked={state.chosen === row.mode}
-                  disabled={blocked || checking}
-                  onChange={() => choose(row.mode)}
-                />
-                <label
-                  className="ai-row-text"
-                  htmlFor={`${groupId}-${row.mode}`}
-                >
-                  <span className="ai-row-label">{row.label}</span>
-                  <span className="ai-row-detail">{row.detail}</span>
-                </label>
-                <div className="ai-lane">
-                  {row.trailing === "selected" ? (
-                    <span className="ai-selected">{aiCopy.selected}</span>
-                  ) : null}
-                  {blocked ? (
-                    <span className="ai-muted">
-                      {row.trailing === "self_host_only"
-                        ? aiCopy.selfHostOnly
-                        : aiCopy.cloudOnly}
-                    </span>
-                  ) : setupMode && !open ? (
-                    <button
-                      ref={(el) => {
-                        if (el) setUpRefs.current.set(setupMode, el);
-                        else setUpRefs.current.delete(setupMode);
-                      }}
-                      type="button"
-                      className="ai-text-button ai-setup-action"
-                      disabled={checking}
-                      onClick={() => choose(setupMode)}
-                    >
-                      {aiCopy.setUp}
-                    </button>
-                  ) : null}
+        <RadioGroup
+          aria-labelledby={`${groupId}-modes`}
+          name={`${groupId}-mode`}
+          value={state.chosen}
+          onChange={(mode) => choose(mode as AiMode)}
+          optionsClassName=""
+        >
+          {rows.map((row) => {
+            const blocked =
+              row.trailing === "self_host_only" ||
+              row.trailing === "cloud_only";
+            const setupMode = isAiSetupMode(row.mode) ? row.mode : null;
+            const open = setupMode !== null && state.open === setupMode;
+            return (
+              <div
+                key={row.mode}
+                className={`ai-mode${open ? " is-open" : ""}`}
+              >
+                <div className="ai-row">
+                  <Radio
+                    id={`${groupId}-${row.mode}`}
+                    aria-labelledby={`${groupId}-${row.mode}-label`}
+                    value={row.mode}
+                    isDisabled={blocked || checking}
+                  />
+                  <label
+                    id={`${groupId}-${row.mode}-label`}
+                    className="ai-row-text"
+                    htmlFor={`${groupId}-${row.mode}`}
+                  >
+                    <span className="ai-row-label">{row.label}</span>
+                    <span className="ai-row-detail">{row.detail}</span>
+                  </label>
+                  <div className="ai-lane">
+                    {row.trailing === "selected" ? (
+                      <span className="ai-selected">{aiCopy.selected}</span>
+                    ) : null}
+                    {blocked ? (
+                      <span className="ai-muted">
+                        {row.trailing === "self_host_only"
+                          ? aiCopy.selfHostOnly
+                          : aiCopy.cloudOnly}
+                      </span>
+                    ) : setupMode && !open ? (
+                      <button
+                        ref={(el) => {
+                          if (el) setUpRefs.current.set(setupMode, el);
+                          else setUpRefs.current.delete(setupMode);
+                        }}
+                        type="button"
+                        className="ai-text-button ai-setup-action"
+                        disabled={checking}
+                        onClick={() => choose(setupMode)}
+                      >
+                        {aiCopy.setUp}
+                      </button>
+                    ) : null}
+                  </div>
                 </div>
+                {open && setupMode ? (
+                  <SetupFields
+                    view={view}
+                    mode={setupMode}
+                    state={state}
+                    online={online}
+                    firstField={firstField}
+                    panel={panel}
+                    dispatch={dispatch}
+                  />
+                ) : null}
               </div>
-              {open && setupMode ? (
-                <SetupFields
-                  view={view}
-                  mode={setupMode}
-                  state={state}
-                  online={online}
-                  firstField={firstField}
-                  panel={panel}
-                  dispatch={dispatch}
-                />
-              ) : null}
-            </div>
-          );
-        })}
+            );
+          })}
+        </RadioGroup>
       </fieldset>
       <div className="ai-section ai-actions">
         <div className="ai-banner ai-data-note" id={`${groupId}-note`}>

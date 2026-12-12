@@ -11,6 +11,7 @@ import {
   type SiteMediaSettings,
 } from "@hum/session";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { Radio, RadioGroup } from "@/radio.tsx";
 import { aiCopy } from "../ai-copy.ts";
 import { recordingSettingsDirty } from "../ai-model.ts";
 import { Icon } from "../shell/Icon.tsx";
@@ -154,54 +155,68 @@ export function RecordingSettings({
         </div>
       ) : null}
       <fieldset className="ai-modes ai-retention">
-        <legend className="ai-row-text ai-retention-legend">
+        <legend
+          id={`${base}-retention`}
+          className="ai-row-text ai-retention-legend"
+        >
           <span className="ai-row-label">{aiCopy.retention}</span>
           <span className="ai-row-detail">{aiCopy.retentionDetail}</span>
         </legend>
-        {recordingKeeps.map((keep: RecordingKeep) => (
-          <div key={keep} className="ai-mode">
-            <div className="ai-row">
-              <input
-                id={`${base}-${keep}`}
-                type="radio"
-                name={`${base}-keep`}
-                className="ai-radio"
-                checked={draft?.keep === keep}
-                disabled={disabled}
-                onChange={() => draft && edit({ ...draft, keep })}
-              />
-              <label className="ai-row-text" htmlFor={`${base}-${keep}`}>
-                <span className="ai-row-label">{aiCopy.keep[keep]}</span>
-              </label>
+        <RadioGroup
+          aria-labelledby={`${base}-retention`}
+          name={`${base}-keep`}
+          value={draft?.keep ?? null}
+          onChange={(keep) =>
+            draft && edit({ ...draft, keep: keep as RecordingKeep })
+          }
+          isDisabled={disabled}
+          optionsClassName=""
+        >
+          {recordingKeeps.map((keep: RecordingKeep) => (
+            <div key={keep} className="ai-mode">
+              <div className="ai-row">
+                <Radio
+                  id={`${base}-${keep}`}
+                  aria-labelledby={`${base}-${keep}-label`}
+                  value={keep}
+                />
+                <label
+                  id={`${base}-${keep}-label`}
+                  className="ai-row-text"
+                  htmlFor={`${base}-${keep}`}
+                >
+                  <span className="ai-row-label">{aiCopy.keep[keep]}</span>
+                </label>
+                {keep === "days" && draft?.keep === "days" ? (
+                  <div className="ai-lane ai-days">
+                    <label htmlFor={daysId} className="ai-muted">
+                      {aiCopy.days}
+                    </label>
+                    <input
+                      id={daysId}
+                      type="text"
+                      inputMode="numeric"
+                      className="hum-input ai-days-input wo-mono"
+                      value={draft.days}
+                      disabled={disabled}
+                      aria-invalid={daysError ? true : undefined}
+                      aria-describedby={`${daysId}-help`}
+                      onChange={(e) => edit({ ...draft, days: e.target.value })}
+                    />
+                  </div>
+                ) : null}
+              </div>
               {keep === "days" && draft?.keep === "days" ? (
-                <div className="ai-lane ai-days">
-                  <label htmlFor={daysId} className="ai-muted">
-                    {aiCopy.days}
-                  </label>
-                  <input
-                    id={daysId}
-                    type="text"
-                    inputMode="numeric"
-                    className="hum-input ai-days-input wo-mono"
-                    value={draft.days}
-                    disabled={disabled}
-                    aria-invalid={daysError ? true : undefined}
-                    aria-describedby={`${daysId}-help`}
-                    onChange={(e) => edit({ ...draft, days: e.target.value })}
-                  />
-                </div>
+                <p
+                  id={`${daysId}-help`}
+                  className={daysError ? "hum-field-error" : "ai-muted"}
+                >
+                  {daysError ?? aiCopy.daysHelp(MAX_RECORDING_KEEP_DAYS)}
+                </p>
               ) : null}
             </div>
-            {keep === "days" && draft?.keep === "days" ? (
-              <p
-                id={`${daysId}-help`}
-                className={daysError ? "hum-field-error" : "ai-muted"}
-              >
-                {daysError ?? aiCopy.daysHelp(MAX_RECORDING_KEEP_DAYS)}
-              </p>
-            ) : null}
-          </div>
-        ))}
+          ))}
+        </RadioGroup>
       </fieldset>
       <div className="ai-row">
         <label className="ai-row-text" htmlFor={languageId}>
