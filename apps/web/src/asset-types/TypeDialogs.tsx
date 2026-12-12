@@ -146,7 +146,8 @@ export function Modal({
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const introId = useId();
-  useModalDialog(ref);
+  // On the header, which comes before every autoFocus control (#881).
+  const openFirst = useModalDialog(ref);
   return (
     <dialog
       ref={ref}
@@ -161,7 +162,7 @@ export function Modal({
       }}
     >
       <form onSubmit={onSubmit} noValidate>
-        <header className="at-dialog-head">
+        <header className="at-dialog-head" ref={openFirst}>
           <div>
             <h2 id={titleId} className="hum-type-title-section at-dialog-title">
               {title}
