@@ -57,24 +57,6 @@
     box-shadow: 0 0 0 var(--space-unit) var(--bg-sheet);
   }
 }
-
-.flg-pill {
-  display: inline-flex;
-  justify-self: start;
-  align-items: center;
-  gap: 4px;
-  border: var(--hairline-width) solid var(--border-hairline);
-  background: var(--bg-tray);
-  color: var(--text-primary);
-  white-space: nowrap;
-  min-height: 22px;
-  box-sizing: border-box;
-  padding: 0 var(--space-sm);
-  border-radius: var(--radius-status);
-  font-size: var(--type-meta-size);
-  font-weight: 600;
-}
-
 .flg-sheet .sheet-head {
   gap: var(--space-md);
 }

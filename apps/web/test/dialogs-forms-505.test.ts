@@ -187,22 +187,12 @@ describe("confirmations follow Dialogs (web) (#654)", () => {
 });
 
 describe("the Locked badge chip (DESIGN.md Locked badge)", () => {
-  it("draws a 14px lock and fills #1B1E24 with #B4B7BF text in dark", () => {
+  it("draws a lock icon and the word through the Badge part", () => {
     const page = read("people/PeoplePage.tsx");
     assert.match(
       page,
-      /className="access-pill lock-pill">\s*<Icon id="lock" size=\{iconSize\.compact\}/,
+      /<Badge icon="lock">\s*<span aria-hidden="true">\{peopleCopy\.lockedBadge\}<\/span>/,
     );
-    const sheet = read("people.css");
-    for (const scope of [
-      /\[data-theme="dark"\] \.lock-pill \{([^}]*)\}/,
-      /:root:not\(\[data-theme="light"\]\) \.lock-pill \{([^}]*)\}/,
-    ]) {
-      const rule = sheet.match(scope);
-      assert.ok(rule, `no dark rule ${scope.source}`);
-      assert.match(rule[1] ?? "", /background: var\(--bg-elevated\)/);
-      assert.match(rule[1] ?? "", /color: var\(--text-muted\)/);
-    }
   });
 });
 

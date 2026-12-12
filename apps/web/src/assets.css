@@ -182,25 +182,6 @@
 .asset-meta {
   margin-top: var(--space-unit);
 }
-.asset-state {
-  display: inline-flex;
-  align-items: center;
-  width: fit-content;
-  gap: var(--space-unit);
-  padding: 2px var(--space-sm);
-  border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-sm);
-  background: var(--bg-tray);
-  color: var(--text-primary);
-  font-size: 12px;
-  line-height: 16px;
-}
-.asset-state.is-retired {
-  color: var(--text-secondary);
-}
-.asset-state svg {
-  color: var(--text-muted);
-}
 .asset-section,
 .asset-form-section {
   padding-block: var(--space-lg);

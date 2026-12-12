@@ -33,18 +33,6 @@
   color: var(--text-secondary);
   overflow-wrap: anywhere;
 }
-.req-pill {
-  display: inline-flex;
-  align-items: center;
-  min-height: 22px;
-  box-sizing: border-box;
-  padding: 0 var(--space-sm);
-  border-radius: var(--radius-status);
-  box-shadow: inset 0 0 0 1px var(--border-strong);
-  color: var(--text-secondary);
-  font-size: var(--type-meta-size);
-  font-weight: 600;
-}
 .req-main {
   display: grid;
   gap: var(--space-lg);
@@ -501,33 +489,7 @@
   height: 112px;
 }
 
-/* Status: state pill, reason, work status, timeline. */
-.req-state {
-  justify-self: start;
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-unit);
-  min-height: 22px;
-  box-sizing: border-box;
-  padding: 0 var(--space-sm);
-  border-radius: var(--radius-status);
-  font-size: var(--type-meta-size);
-  font-weight: 600;
-  white-space: nowrap;
-}
-.req-state.is-sent,
-.req-state.is-merged {
-  background: var(--signal-focus-bg);
-  color: var(--signal-focus);
-}
-.req-state.is-approved {
-  background: var(--signal-clear-bg);
-  color: var(--signal-clear-text);
-}
-.req-state.is-rejected {
-  background: var(--bg-tray);
-  color: var(--text-secondary);
-}
+/* Status: reason, work status, timeline. */
 .req-reason {
   display: grid;
   gap: var(--space-sm);
@@ -573,8 +535,7 @@
   gap: var(--space-md);
   color: var(--text-secondary);
 }
-.req-refusal-meta time,
-.req-refusal-meta span:not(.req-refusal-pill) {
+.req-refusal-meta time {
   font-family: var(--font-mono);
 }
 .req-refusal-values {
@@ -626,19 +587,6 @@
   border: 1px solid var(--border-hairline);
   border-radius: var(--radius-md);
   background: var(--bg-sheet);
-}
-.req-refusal-pill {
-  gap: var(--space-unit);
-  align-items: center;
-  display: inline-flex;
-  background: var(--signal-redline-bg);
-  color: var(--signal-redline-text);
-  min-height: 22px;
-  box-sizing: border-box;
-  padding: 0 var(--space-sm);
-  border-radius: var(--radius-status);
-  font-size: var(--type-meta-size);
-  font-weight: 600;
 }
 .req-refusal form {
   display: grid;
@@ -709,11 +657,6 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-sm);
-}
-.req-pill.is-paused {
-  gap: var(--space-unit);
-  background: var(--bg-tray);
-  box-shadow: none;
 }
 .req-sign-in-off .hum-btn.is-destructive {
   position: relative;

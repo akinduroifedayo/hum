@@ -15,6 +15,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { Badge } from "@/badge.tsx";
 import { Modal } from "../asset-types/TypeDialogs.tsx";
 import { Field } from "../auth/Field.tsx";
 import type { RequestLinksApi } from "../request-links-api.ts";
@@ -645,12 +646,12 @@ function CodeList({
                   <span className="ai-row-label">{code.name}</span>
                   <span className="ai-row-detail req-code-line">
                     <span className="hum-tag-id">{code.code}</span>
-                    <span
-                      className={`req-pill${code.paused ? " is-paused" : ""}`}
+                    <Badge
+                      color={code.paused ? "neutral" : "outline"}
+                      icon={code.paused ? "pause" : undefined}
                     >
-                      {code.paused ? <Icon id="pause" size={14} /> : null}
                       {code.paused ? words.paused : words.active}
-                    </span>
+                    </Badge>
                   </span>
                 </span>
                 <span className="ai-lane">

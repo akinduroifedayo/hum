@@ -22,7 +22,7 @@ describe("Error: pill, title, body and Try again with the sync icon (#662, #664,
   it("draws the pill, the sync icon and the offline glyph in one place", () => {
     assert.match(states, /export function LoadFailed\(/);
     assert.match(states, /export function TryAgain\(/);
-    assert.match(states, /hum-pill is-redline/);
+    assert.match(states, /<Badge color="redline"/);
     assert.match(states, /<Icon id="refresh" size=\{14\} \/>/);
     // The no-connection glyph only when offline (#677).
     assert.match(states, /offline \? \(?\s*<Icon id="wifi-off"/);
@@ -491,7 +491,7 @@ describe("layout found in the before/after shots (#662, #677)", () => {
   it("a centred load error centres the Load failed pill too", () => {
     assert.match(
       read("states.css"),
-      /\.state-failed\.is-centred > \.hum-pill \{\s*justify-self: center;/,
+      /\.state-failed\.is-centred > \.state-failed-pill \{\s*justify-self: center;/,
     );
   });
 

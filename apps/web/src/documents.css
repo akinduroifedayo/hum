@@ -152,22 +152,6 @@
   margin-top: calc((var(--helper-line-height) - 16px) / 2);
 }
 
-.doc-badge {
-  flex: 0 0 auto;
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-unit);
-  min-height: 22px;
-  box-sizing: border-box;
-  padding: 0 var(--space-sm);
-  border-radius: var(--radius-status);
-  background: var(--signal-amber-bg);
-  color: var(--signal-amber-text);
-  font-size: var(--type-meta-size);
-  font-weight: 600;
-  white-space: nowrap;
-}
-
 .doc-tag {
   display: inline-flex;
   align-items: center;

@@ -143,17 +143,6 @@
 .mail-failed-title {
   font-weight: 600;
 }
-.mail-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-unit);
-  padding: 0 var(--space-sm);
-  border: 1px solid var(--interlock-blocked-border);
-  border-radius: var(--radius-pill);
-  background: var(--signal-amber-bg);
-  color: var(--signal-amber-text);
-  font-size: var(--helper-size);
-}
 
 /* Skeletons: field bars and help lines, shown only after 300ms. */
 .hum-skeleton.mail-skel.is-field {

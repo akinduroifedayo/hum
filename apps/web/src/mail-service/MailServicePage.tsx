@@ -9,6 +9,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { Badge } from "@/badge.tsx";
 import type { Failure } from "../api-call.ts";
 import { Modal } from "../asset-types/TypeDialogs.tsx";
 import { Field, PasswordInput, SheetNote } from "../auth/Field.tsx";
@@ -369,10 +370,9 @@ export function MailServicePage({
     </div>
   ) : state.load === "failed" ? (
     <div className="sites-failed mail-failed">
-      <span className="mail-pill" role="status">
-        <Icon id="alert" size={14} />
+      <Badge color="amber" icon="alert" role="status">
         {words.loadFailedPill()}
-      </span>
+      </Badge>
       <div>
         <p className="mail-failed-title">{failure.title}</p>
         <p>{failure.body}</p>

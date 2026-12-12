@@ -9,7 +9,6 @@ import {
   type TimeEntryInput,
   type WorkOrder,
 } from "@hum/session";
-import { iconSize } from "@hum/tokens";
 import {
   type FormEvent,
   type ReactNode,
@@ -19,6 +18,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { Badge } from "@/badge.tsx";
 import { Modal } from "../asset-types/TypeDialogs.tsx";
 import { Icon } from "../shell/Icon.tsx";
 import { holdCopy as words } from "../work-order-hold-copy.ts";
@@ -43,10 +43,9 @@ export function HoldPanel({ panel }: { panel: HoldPanelView }) {
       aria-label={`${words.onHold}: ${panel.reason}`}
     >
       <div className="wo-hold-head">
-        <span className="wo-pill is-amber">
-          <Icon id="hold" size={14} />
+        <Badge color="amber" icon="hold">
           {words.onHold}
-        </span>
+        </Badge>
         <span className="wo-hold-duration">
           <span className="wo-hold-duration-label">
             {words.holdDurationLabel}
@@ -194,10 +193,9 @@ export function TimeWorkedStrip({
                   ) : null}
                 </span>
                 {person.running ? (
-                  <span className="wo-pill is-active">
-                    <Icon id="timer" size={iconSize.compact} />
+                  <Badge color="outline" icon="timer">
                     {words.running}
-                  </span>
+                  </Badge>
                 ) : (
                   <span className="wo-time-state">{words.stopped}</span>
                 )}
@@ -224,10 +222,7 @@ export function TimeWorkedStrip({
             {strip.lateEntries.map((entry) => (
               <li key={entry.reviewId} className="wo-time-late-row">
                 <span>{words.lateTimeRow(entry.name, entry.detail)}</span>
-                <span className="wo-pill is-amber">
-                  <Icon id="warning" size={14} />
-                  {entry.statusText}
-                </span>
+                <Badge color="amber">{entry.statusText}</Badge>
               </li>
             ))}
           </ul>

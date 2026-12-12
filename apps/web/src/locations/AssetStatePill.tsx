@@ -1,5 +1,5 @@
 import { type AssetState, assetStateLabels } from "@hum/session";
-import { Icon } from "../shell/Icon.tsx";
+import { Badge } from "@/badge.tsx";
 import type { IconId } from "../shell-model.ts";
 
 export const stateIcon: Record<AssetState, IconId> = {
@@ -11,11 +11,8 @@ export const stateIcon: Record<AssetState, IconId> = {
 
 export function AssetStatePill({ state }: { state: AssetState }) {
   return (
-    <span
-      className={state === "retired" ? "asset-state is-retired" : "asset-state"}
-    >
-      <Icon id={stateIcon[state]} size={13} />
+    <Badge icon={stateIcon[state]} className="pill-start">
       {assetStateLabels[state]}
-    </span>
+    </Badge>
   );
 }

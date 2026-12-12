@@ -121,21 +121,6 @@
   color: var(--text-primary);
 }
 
-.pw-overload-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-unit);
-  background: var(--signal-redline-bg);
-  color: var(--signal-redline-text);
-  font-variant-numeric: tabular-nums;
-  min-height: 22px;
-  box-sizing: border-box;
-  padding: 0 var(--space-sm);
-  border-radius: var(--radius-status);
-  font-size: var(--type-meta-size);
-  font-weight: 600;
-}
-
 .pw-filters {
   display: flex;
   flex-wrap: wrap;

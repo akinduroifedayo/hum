@@ -56,6 +56,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { Badge } from "@/badge.tsx";
 import { ChipMenu } from "../audit/AuditTrailPage.tsx";
 import {
   RecordActivity,
@@ -2223,7 +2224,7 @@ function WorkOrderList({
                     onClick={() => onOpen(w.id)}
                   >
                     <span className="wo-narrow-title">{w.title}</span>
-                    <StatusPill status={w.status} />
+                    <StatusPill status={w.status} className="pill-end" />
                     <span className="wo-narrow-line">
                       <span className="wo-code">{rowCodes(w)}</span>
                       {w.unplanned ? (
@@ -2495,6 +2496,7 @@ function WorkOrderSheet({
         <div className="wo-title-block">
           <p className="wo-meta">
             <span className="hum-tag-id">{codeOf(order)}</span>
+            <StatusPill status={order.status} />
             {order.unplanned ? (
               <span className="wo-unplanned">
                 {t("web.workOrders.unplanned")}
@@ -2837,10 +2839,12 @@ export function Attachments({
 
 function MissingPill({ item }: { item: MediaItem }) {
   return item.missing ? (
-    <span className="wo-pill is-slate">
-      <Icon id={item.kind === "photo" ? "image-off" : "mic-off"} size={14} />
+    <Badge
+      icon={item.kind === "photo" ? "image-off" : "mic-off"}
+      className="pill-start"
+    >
       {mediaCopy.missing}
-    </span>
+    </Badge>
   ) : null;
 }
 
@@ -2925,7 +2929,6 @@ function StatusBlock({
     <section className="wo-status" aria-label={words.status}>
       <div className="wo-status-row">
         <span className="wo-status-label">{words.status}</span>
-        <StatusPill status={order.status} />
         <span className="wo-since">
           {words.since(siteDayTime(order.status_since, timeZone))}
           {order.status === "closed" ? ` · ${words.locked}` : null}
@@ -2937,10 +2940,7 @@ function StatusBlock({
               {ready ? (
                 <span className="wo-since">{readinessCopy.ready}</span>
               ) : (
-                <span className="wo-pill is-amber">
-                  <Icon id="warning" size={14} />
-                  {readinessCopy.notReady}
-                </span>
+                <Badge color="amber">{readinessCopy.notReady}</Badge>
               )}
               {count ? <span className="wo-since">{count}</span> : null}
               {ready ? null : (
@@ -3071,10 +3071,6 @@ function CancelledBlock({
   return (
     <section className="wo-cancelled" aria-label={words.status}>
       <div className="wo-status-row">
-        <span className="wo-pill is-lock">
-          <Icon id="lock" size={12} />
-          {workOrderStatusLabels.cancelled}
-        </span>
         {cancel ? (
           <span className="wo-since">
             {words.cancelledBy(siteDayTime(shownAt(cancel), timeZone), who)}

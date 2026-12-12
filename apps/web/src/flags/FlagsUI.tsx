@@ -31,6 +31,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { Badge } from "@/badge.tsx";
 import { Modal, Row } from "../asset-types/TypeDialogs.tsx";
 import { assetsCopy } from "../assets-copy.ts";
 import {
@@ -118,10 +119,9 @@ function assetOf(site: FlagSite, id: string | null): AssetRow | undefined {
 
 export function FlagStatusPill({ status }: { status: FlagStatus }) {
   return (
-    <span className={`flg-pill is-${status}`}>
-      <Icon id={STATUS_ICON[status]} size={14} />
+    <Badge icon={STATUS_ICON[status]} className="pill-start">
       {words.status[status]}
-    </span>
+    </Badge>
   );
 }
 

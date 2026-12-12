@@ -48,10 +48,10 @@ describe("one primary on the work order: Start timer (#638)", () => {
 describe("a running timer shows the timer icon (#645)", () => {
   const hold = read("work-orders/HoldPanel.tsx");
 
-  it("uses the status pill with the 14px timer icon before Running", () => {
+  it("uses the status pill with the timer icon before Running", () => {
     assert.match(
       hold,
-      /<span className="wo-pill is-active">\s*<Icon id="timer" size=\{iconSize\.compact\} \/>\s*\{words\.running\}\s*<\/span>/,
+      /<Badge color="outline" icon="timer">\s*\{words\.running\}\s*<\/Badge>/,
     );
   });
 
