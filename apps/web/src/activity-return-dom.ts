@@ -256,11 +256,15 @@ export function landRequest(arrival: RequestArrival, loaded: boolean) {
     }
   };
   put();
-  if (!focusMarked(page, focus)) focusHeading(page);
+  // A control whose words are still loading (a tab's count) takes focus
+  // once they match; the heading holds it until then.
+  let focused = focusMarked(page, focus);
+  if (!focused) focusHeading(page);
   const until = performance.now() + 1200;
   let frame = requestAnimationFrame(function tick() {
     if (performance.now() > until) return stop();
     put();
+    if (!focused) focused = focusMarked(page, focus);
     frame = requestAnimationFrame(tick);
   });
   const stop = () => {
