@@ -126,11 +126,19 @@ export function placeLink(link: HTMLElement, offset: number) {
   holdPlace(link, area, settled);
 }
 
-/** The entries of a record's Activity, after its head row, in reading order. */
+/**
+ * The entries of a record's Activity, after its head row, in reading order:
+ * one per line, a carried run whole. Under `Comments` the lines sit beside
+ * the head rather than in its list.
+ */
 function activityEntries(head: HTMLElement): HTMLElement[] {
   const box = head.parentElement;
   if (!box) return [];
-  return [...box.querySelectorAll<HTMLElement>(".audit-activity > li")].filter(
+  return [
+    ...box.querySelectorAll<HTMLElement>(
+      ".audit-activity > li, :scope > .comment-row, :scope > div:has(> .comment-carried)",
+    ),
+  ].filter(
     (entry) =>
       head.compareDocumentPosition(entry) & Node.DOCUMENT_POSITION_FOLLOWING,
   );

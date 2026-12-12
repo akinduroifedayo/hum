@@ -580,6 +580,11 @@ describe("wiring", () => {
       dialog,
       /\/\/ biome-ignore lint\/a11y\/noAutofocus: [^\n]+\s+autoFocus\s+className="hum-btn hum-btn--secondary"\s+onClick=\{onStay\}\s+>\s+\{words\.keepEditing\}/,
     );
+    // Request links asks with its own dialog; only that one opens on cancel.
+    const links = read("requests/RequestLinksPage.tsx");
+    assert.match(links, /cancel=\{words\.keepEditing\}\s+stayFirst\s/);
+    assert.equal(links.match(/^\s+stayFirst$/gm)?.length, 1);
+    assert.match(links, /noAutofocus: [^\n]+\s+autoFocus=\{stayFirst\}/);
     // The dialog opens before Keep editing's autoFocus runs (#881).
     assert.match(read("asset-types/TypeDialogs.tsx"), /ref=\{openFirst\}/);
   });
@@ -635,10 +640,18 @@ describe("wiring", () => {
 
   it("the fallback focuses the nearest entry, else the Activity tab or heading", () => {
     const dom = read("activity-return-dom.ts");
+    // One entry per line in both layouts: the list's items, and under
+    // Comments the rows and carried runs beside the head.
     assert.match(
       dom,
-      /querySelectorAll<HTMLElement>\("\.audit-activity > li"\)/,
+      /"\.audit-activity > li, :scope > \.comment-row, :scope > div:has\(> \.comment-carried\)"/,
     );
+    assert.match(
+      activity,
+      /kind === "Comments"\)[\s\S]+?commentRow\(line\.comment\)[\s\S]+?<div key=\{line\.comments\[0\]\?\.id\}>\s+\{carriedLabel\(line\)\}/,
+    );
+    assert.match(read("comments/Thread.tsx"), /className=\{`comment-row\$\{/);
+    assert.match(activity, /<p className="comment-carried">/);
     assert.match(
       dom,
       /focusOn\(entry\.querySelector<HTMLElement>\("\.request-way-in"\) \?\? entry\)/,

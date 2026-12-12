@@ -558,6 +558,7 @@ export function RequestLinksPage({
           body={words.leaveBody}
           confirm={words.discard}
           cancel={words.keepEditing}
+          stayFirst
           onConfirm={() => {
             setLeaving(null);
             leaveStay.current = null;
@@ -704,6 +705,7 @@ function Confirm({
   busy = false,
   destructive = false,
   error = null,
+  stayFirst = false,
   onConfirm,
   onCancel,
 }: {
@@ -716,6 +718,8 @@ function Confirm({
   destructive?: boolean;
   /** Why the last try failed; the dialog stays open. */
   error?: string | null;
+  /** Opens on the cancel button, as the leave dialog does (#768). */
+  stayFirst?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
 }) {
@@ -747,6 +751,8 @@ function Confirm({
         <>
           <button
             type="button"
+            // biome-ignore lint/a11y/noAutofocus: the safe answer comes first (#768).
+            autoFocus={stayFirst}
             className="hum-btn hum-btn--secondary"
             disabled={busy}
             onClick={onCancel}
