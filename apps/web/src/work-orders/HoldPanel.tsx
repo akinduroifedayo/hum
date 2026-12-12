@@ -38,6 +38,8 @@ import { TimeCategoryControl } from "./TimeCategoryControl.tsx";
  * WEB REFINEMENT · WO-1039). Porcelain surface in light, elevated slate in dark.
  * `pill={false}` leaves out the On hold pill where the page already shows it
  * (the web record's ID line, #881); standalone panels keep it.
+ * The reason leads; Time on hold is a right-aligned readout on its row, and
+ * drops under the note below 768 px (#978).
  */
 export function HoldPanel({
   panel,
@@ -51,19 +53,11 @@ export function HoldPanel({
       className="wo-hold-panel"
       aria-label={`${words.onHold}: ${panel.reason}`}
     >
-      <div className="wo-hold-head">
-        {pill ? (
-          <Badge color="amber" icon="hold">
-            {words.onHold}
-          </Badge>
-        ) : null}
-        <span className="wo-hold-duration">
-          <span className="wo-hold-duration-label">
-            {words.holdDurationLabel}
-          </span>
-          <span className="wo-mono-reading">{panel.duration}</span>
-        </span>
-      </div>
+      {pill ? (
+        <Badge color="amber" icon="hold">
+          {words.onHold}
+        </Badge>
+      ) : null}
       <div className="wo-hold-reason-row">
         <span className="wo-hold-reason-icon" aria-hidden="true">
           <Icon id={panel.icon} size={18} />
@@ -75,6 +69,12 @@ export function HoldPanel({
           </p>
           {panel.note ? <p className="wo-hold-note">{panel.note}</p> : null}
         </div>
+        <span className="wo-hold-duration">
+          <span className="wo-hold-duration-label">
+            {words.holdDurationLabel}
+          </span>
+          <span className="wo-mono-reading">{panel.duration}</span>
+        </span>
       </div>
       {panel.unmetSummary ? (
         <div className="wo-hold-readiness">

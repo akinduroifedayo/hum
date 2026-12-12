@@ -1758,15 +1758,20 @@ td.wo-muted {
   padding: 16px;
   display: flex;
   flex-direction: column;
+  align-items: flex-start;
   gap: 12px;
 }
 
-.wo-hold-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
+/* #978: the reason leads; Time on hold is a right-aligned readout on the
+   reason's row. Its value keeps a fixed width so growing from "28 min" to
+   "19 h 32 min" does not move the reason. */
+.wo-hold-reason-row {
+  align-self: stretch;
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) auto;
+  align-items: baseline;
+  column-gap: 10px;
+  row-gap: 8px;
 }
 
 .wo-hold-duration {
@@ -1781,10 +1786,22 @@ td.wo-muted {
   color: var(--text-secondary);
 }
 
-.wo-hold-reason-row {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
+.wo-hold-duration .wo-mono-reading {
+  min-inline-size: 11ch;
+  text-align: end;
+}
+
+@media (width < 768px) {
+  .wo-hold-reason-row {
+    grid-template-columns: 20px minmax(0, 1fr);
+  }
+
+  .wo-hold-duration {
+    grid-column: 2 / -1;
+    grid-row: 2;
+    display: flex;
+    justify-content: space-between;
+  }
 }
 
 .wo-hold-reason-icon {
@@ -1795,6 +1812,7 @@ td.wo-muted {
   justify-content: center;
   color: var(--signal-amber);
   margin-top: 2px;
+  align-self: start;
 }
 
 .wo-hold-reason-body {
@@ -1833,6 +1851,7 @@ td.wo-muted {
 }
 
 .wo-hold-readiness {
+  align-self: stretch;
   border-top: 1px solid var(--border-hairline);
   padding-top: 10px;
   display: flex;
