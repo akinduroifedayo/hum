@@ -376,13 +376,27 @@ const words = (children: unknown): string =>
 const typeName = (type: unknown) =>
   typeof type === "function" ? type.name : String(type);
 
-/** Fabric's measureLayout: a host's frame from another host's top left. */
+/**
+ * Fabric's measureLayout: a host's frame from an ancestor host's top left.
+ * Like LayoutableShadowNode::computeRelativeLayoutMetrics, a host that isn't
+ * an ancestor (a sibling, say) gets only `fail` (#824 G1).
+ */
 const measureLayoutOf =
   (node: Node) =>
   (
     relative: { node: Node },
     done: (x: number, y: number, width: number, height: number) => void,
+    fail?: () => void,
   ) => {
+    // getParent answers a new wrapper each time; isAliasOf compares nodes.
+    const same = (a: Node, b: Node) =>
+      (a as Node & { isAliasOf(other: Node): boolean }).isAliasOf(b);
+    let up: Node | null = node;
+    while (up && !same(up, relative.node)) up = up.getParent();
+    if (!up) {
+      fail?.();
+      return;
+    }
     const from = frame(relative.node);
     const own = frame(node);
     done(own.x - from.x, own.y - from.y, own.width, own.height);
