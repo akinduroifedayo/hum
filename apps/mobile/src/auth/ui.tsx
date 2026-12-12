@@ -39,7 +39,7 @@ import { buttonLook, segmentedLook, segmentsStack } from "../primitives.ts";
 import { header as shellCopy } from "../shell/copy.ts";
 import { Screen } from "../shell/frame";
 import { Icon, type IconName } from "../shell/icons";
-import { largeTextScale, touchTarget } from "../shell/layout.ts";
+import { largeTextScale, tipClose, touchTarget } from "../shell/layout.ts";
 import { HumMarkTile } from "../shell/mark";
 import {
   PinnedActionBar,
@@ -391,7 +391,11 @@ export function Footnote({ children }: { children: ReactNode }) {
 
 export type NoteTone = "neutral" | "redline" | "amber";
 
-/** A note above the fields: neutral for no connection, redline for paused, amber for queued. */
+/**
+ * A note above the fields: neutral for no connection, redline for paused,
+ * amber for queued. `close` puts a close at its top right, with a full touch
+ * target (the flag tip's note, #979).
+ */
 export function Note({
   tone,
   icon,
@@ -399,6 +403,7 @@ export function Note({
   chip,
   body,
   action,
+  close,
 }: {
   tone: NoteTone;
   icon?: IconName;
@@ -406,8 +411,9 @@ export function Note({
   chip?: string;
   body: string;
   action?: ReactNode;
+  close?: { label: string; onPress: () => void };
 }) {
-  const { colors, scheme } = useShell();
+  const { colors, scheme, platform } = useShell();
   const fill = {
     neutral: {
       bg: scheme === "dark" ? colors.surfaceElevated : colors.hairline,
@@ -427,7 +433,7 @@ export function Note({
   }[tone];
   return (
     <View
-      accessible={action === undefined}
+      accessible={action === undefined && close === undefined}
       accessibilityLiveRegion="polite"
       style={[
         styles.note,
@@ -451,6 +457,16 @@ export function Note({
         </HumText>
         {action}
       </View>
+      {close ? (
+        <Press
+          label={close.label}
+          onPress={close.onPress}
+          hitSlop={(touchTarget[platform].size - tipClose) / 2}
+          style={styles.noteClose}
+        >
+          <Icon name="close" size={16} color={colors.textSecondary} />
+        </Press>
+      ) : null}
     </View>
   );
 }
@@ -1190,6 +1206,12 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
   },
   noteText: { flex: 1, gap: spacing.unit },
+  noteClose: {
+    width: tipClose,
+    height: tipClose,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   steps: { flexDirection: "row", alignItems: "center", gap: spacing.md },
   bars: { flex: 1, flexDirection: "row", gap: spacing.unit + 2 },
   bar3: { flex: 1, borderRadius: radius.pill },

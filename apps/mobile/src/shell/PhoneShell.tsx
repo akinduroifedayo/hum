@@ -40,7 +40,7 @@ import {
   FlagsScreen,
   type PhoneFlags,
 } from "../flags/FlagsScreen";
-import { flagTipShows } from "../flags/tip.ts";
+import { flagTipLook, flagTipShows } from "../flags/tip.ts";
 import { RoleSections, RoleTodayScreen } from "../home/RoleTodayScreen";
 import { roleTodayOf } from "../home/role-today.ts";
 import { inboxCopy, notificationCopy } from "../inbox/copy.ts";
@@ -700,18 +700,24 @@ function ExtendedFab({
 /**
  * The one-time flag tip on an asset page (DESIGN.md `53-24`, `53-33`),
  * anchored above the flag FAB: an iOS popover with a caret pointing at the
- * FAB, an Android rich tooltip card. It fades in (and rises 8pt unless
+ * FAB, an Android rich tooltip card. It is drawn unseen first, so the shell
+ * can measure it (`onFrame`, its top in the shell) and keep it a bubble only
+ * where it fits (#979); once `shown`, it fades in (and rises 8pt unless
  * Reduce Motion is on).
  */
 function FlagTip({
   title,
   body,
   bottom,
+  shown: placed,
+  onFrame,
   onClose,
 }: {
   title: string;
   body: string;
   bottom: number;
+  shown: boolean;
+  onFrame: (frame: { top: number }) => void;
   onClose: () => void;
 }) {
   const { colors, scheme, platform, reduceMotion, motion } = useShell();
@@ -726,6 +732,7 @@ function FlagTip({
   const fade = motion.fadeDuration;
   const popover = motion.settle.popover.enter;
   useEffect(() => {
+    if (!placed) return;
     const run = Animated.timing(shown, {
       toValue: 1,
       duration: reduceMotion ? fade : popover,
@@ -735,10 +742,14 @@ function FlagTip({
     run.start();
     AccessibilityInfo.announceForAccessibility(`${title}. ${body}`);
     return () => run.stop();
-  }, [shown, reduceMotion, fade, popover, title, body]);
+  }, [placed, shown, reduceMotion, fade, popover, title, body]);
   return (
     <Animated.View
-      pointerEvents="box-none"
+      pointerEvents={placed ? "box-none" : "none"}
+      accessibilityElementsHidden={!placed}
+      importantForAccessibility={placed ? "auto" : "no-hide-descendants"}
+      // Its layout, not its rise: the transform isn't in it.
+      onLayout={(e) => onFrame({ top: e.nativeEvent.layout.y })}
       style={[
         styles.tip,
         {
@@ -1369,6 +1380,36 @@ function Frame({
       setTip("showing");
     }
   }, [tip, tipAnchored, tipMemory, onAssetPage, slotIsFlag, covered]);
+  // Where it goes (#979): the bubble, drawn unseen until it is placed, or
+  // the note in the page, under the primary action.
+  // Measured at one text size; a new size measures it again.
+  const [bubbleAt, setBubbleAt] = useState<{
+    top: number;
+    fontScale: number;
+  } | null>(null);
+  const bubbleFrame = bubbleAt?.fontScale === fontScale ? bubbleAt : null;
+  const measureBubble = (frame: { top: number }) =>
+    setBubbleAt({ top: frame.top, fontScale });
+  const [leadFrame, setLeadFrame] = useState<
+    { bottom: number } | null | undefined
+  >(undefined);
+  const tipShowing =
+    tip === "showing" && tipAnchored && assets.asset !== undefined;
+  const tipLook = flagTipLook({
+    fontScale,
+    bubble: bubbleFrame,
+    lead: leadFrame,
+    safeTop: topInset,
+  });
+  const tipCopy = assets.asset
+    ? {
+        title: flagCopy.flagNotInHum,
+        body: flagCopy.tipBody(
+          assets.asset.name,
+          locations.nameOf(assets.asset.location_id),
+        ),
+      }
+    : null;
   useEffect(() => onAssetsVisible(tab === "assets"), [onAssetsVisible, tab]);
   const selectTab = (id: TabId) => {
     // `Scan` is the scanner, opened over the shell (#55).
@@ -1779,6 +1820,12 @@ function Frame({
                 ...reportProblem,
               }
             }
+            flagTip={
+              tipShowing && tipLook === "note" && tipCopy
+                ? { ...tipCopy, onClose: () => setTip("done") }
+                : null
+            }
+            onLeadFrame={setLeadFrame}
             mayEdit={mayEdit}
             rootHeader={rootHeader}
             top={topInset + spacing.sm}
@@ -2084,13 +2131,11 @@ function Frame({
             </Svg>
           </View>
         ) : null}
-        {tip === "showing" && tipAnchored && assets.asset ? (
+        {tipShowing && tipCopy && tipLook !== "note" ? (
           <FlagTip
-            title={flagCopy.flagNotInHum}
-            body={flagCopy.tipBody(
-              assets.asset.name,
-              locations.nameOf(assets.asset.location_id),
-            )}
+            shown={tipLook === "bubble"}
+            onFrame={measureBubble}
+            {...tipCopy}
             bottom={
               ios
                 ? bottomInset + (barHeight + fabSize) / 2 + spacing.unit
