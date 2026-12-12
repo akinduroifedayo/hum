@@ -41,6 +41,8 @@ export const assetPageOrder = [
   "nameplate",
   "exceptions",
   "lead",
+  // The flag tip's note at large text, under the primary action (#979).
+  "tip",
   "strip",
   "tabs",
   "body",

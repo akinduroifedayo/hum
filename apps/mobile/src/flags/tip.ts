@@ -67,3 +67,51 @@ export function flagTipShows(input: {
 }): boolean {
   return input.onAssetPage && input.slotIsFlag && !input.covered && !input.seen;
 }
+
+/**
+ * From `200%` text (Android `2.0×`; iOS from AX2) the tip is a note in the
+ * page (DESIGN.md › The tip at large text, #979).
+ */
+export const flagTipNoteScale = 2;
+
+export type FlagTipLook = "measuring" | "bubble" | "note";
+
+/**
+ * Where the tip goes. From `flagTipNoteScale` it is the note. Below it the
+ * bubble is drawn unseen first ("measuring") and stays a bubble only where
+ * its top clears the safe area and the page's primary action (`lead`: null
+ * when the page has none, undefined until measured); else it is the note.
+ * Both frames are in the shell's space, from its top.
+ */
+export function flagTipLook(input: {
+  fontScale: number;
+  bubble: { top: number } | null;
+  lead: { bottom: number } | null | undefined;
+  safeTop: number;
+}): FlagTipLook {
+  if (input.fontScale >= flagTipNoteScale) return "note";
+  if (input.bubble === null || input.lead === undefined) return "measuring";
+  if (input.bubble.top < input.safeTop) return "note";
+  if (input.lead !== null && input.bubble.top < input.lead.bottom)
+    return "note";
+  return "bubble";
+}
+
+/** A page's report of its primary action: which asset page (null: none open) and its frame (null: the page has none). */
+export type LeadReport = {
+  page: string | null;
+  frame: { bottom: number } | null;
+};
+
+/**
+ * The primary action of the page now showing, or undefined until that page
+ * has reported, so another page's report never places the tip (#979).
+ */
+export function leadOn(
+  report: LeadReport | undefined,
+  page: string | null,
+): { bottom: number } | null | undefined {
+  return report !== undefined && report.page === page
+    ? report.frame
+    : undefined;
+}
