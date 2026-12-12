@@ -158,6 +158,50 @@ export function sheetKeyboardInsetOf(
 }
 
 /**
+ * Whether a sheet drag past the drag lock lets the keyboard go (#824, the
+ * design lead's ruling 7653433865): on iOS, while the keyboard is up. Android
+ * already lets it go on its own.
+ */
+export function dragLeavesKeyboard(ios: boolean, inset: number): boolean {
+  "worklet";
+  return ios && inset > 0;
+}
+
+/**
+ * While the keyboard leaves, the sheet holds its padding at the keyboard's
+ * height and lets it go with an ease-in over this many times the keyboard's
+ * own duration, so the padding never drops faster than the keyboard does.
+ */
+export const KEYBOARD_LEAVE_HOLD = 2;
+
+/** If no keyboard-will-hide arrives, the held padding goes after this. */
+export const KEYBOARD_GONE_MS = 500;
+
+/** The held padding, `elapsed` ms after a keyboard of `duration` ms leaves. */
+export function leavingInsetOf(
+  from: number,
+  elapsed: number,
+  duration: number,
+): number {
+  "worklet";
+  const span = duration * KEYBOARD_LEAVE_HOLD;
+  if (span <= 0) return 0;
+  const t = Math.min(1, Math.max(0, elapsed / span));
+  return from * (1 - t * t);
+}
+
+/** The sheet's bottom padding: its keyboard inset, or the held one if more. */
+export function sheetPaddingOf(
+  top: number,
+  tops: DetentTops,
+  inset: number,
+  held: number,
+): number {
+  "worklet";
+  return Math.max(sheetKeyboardInsetOf(top, tops, inset), held);
+}
+
+/**
  * What a sheet's typed text is kept in when it closes (#824 G1): one entry
  * per place it was typed, for as long as the app runs. Sending drops it.
  */
