@@ -512,12 +512,13 @@ export const ROUTE_RULES = {
   },
   "GET /api/requester/labels/:token": {
     kind: "identity",
-    why: "only a current Requester at the label's sign-in site sees its form; an open public label can redirect an outsider without site or record data",
+    why: "a person with a staff role at the label's site, or a current Requester at its sign-in site, sees its form (issue 905); an open public label can redirect an outsider without site or record data",
   },
+  // Staff at any site, a Requester only where the site requires sign-in
+  // (Roles rule 7, #905): `appRequestSender` reads the row with the setting.
   "POST /api/requester/requests": {
-    kind: "roles",
-    roles: ["Requester"],
-    why: "only a current Requester at the label's sign-in site can send from the app (issue 287)",
+    kind: "action",
+    action: "sendAppRequest",
   },
   "POST /api/sync/pull": {
     kind: "identity",

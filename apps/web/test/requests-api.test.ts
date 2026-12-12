@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { describe, it } from "node:test";
+import { labelToken } from "@hum/session";
 import { createRequestsApi, sendDraft } from "../src/requests-api.ts";
 import {
   type Draft,
@@ -37,6 +38,7 @@ interface Call {
   url: string;
   headers: Headers;
   length: number;
+  sent: unknown;
 }
 
 /** A pretend Hum: holds `held` parts already, answers each part, verifies on the last. */
@@ -57,8 +59,9 @@ function hum(options: {
       url,
       headers: new Headers(init?.headers),
       length: body instanceof Uint8Array ? body.length : 0,
+      sent: typeof body === "string" ? JSON.parse(body) : undefined,
     });
-    if (url === "/api/public/requests") {
+    if (url === "/api/public/requests" || url === "/api/requester/requests") {
       if (options.createStatus)
         return Response.json(options.createBody, {
           status: options.createStatus,
@@ -192,6 +195,67 @@ describe("sending a request", () => {
     });
     assert.equal(calls.length, 1);
     assert.deepEqual(seen, [{ kind: "creating" }]);
+  });
+});
+
+describe("reporting a problem from an asset page (#905)", () => {
+  const ASSET = "00000000-0000-4000-8000-0000000000a1";
+  const assetLabel = labelToken({ kind: "asset", id: ASSET });
+
+  it("reads the asset's form, its location filled in, through the signed-in route", async () => {
+    const asked: string[] = [];
+    const api = createRequestsApi(async (input) => {
+      asked.push(String(input));
+      return Response.json({
+        outcome: "requester_form",
+        site_id: "00000000-0000-4000-8000-000000000d02",
+        form: {
+          site: "Riverside Plant",
+          place: {
+            kind: "asset",
+            name: "Filler 2",
+            code: "FL-02",
+            path: ["Line 3"],
+          },
+          photo_limit: 5,
+        },
+      });
+    });
+    const found = await api.appLabel(assetLabel);
+    assert.deepEqual(asked, [`/api/requester/labels/${assetLabel}`]);
+    assert.ok(found.ok && found.value.outcome === "requester_form");
+    assert.equal(found.value.form.place.name, "Filler 2");
+    assert.deepEqual(found.value.form.place.path, ["Line 3"]);
+  });
+
+  it("reads a label the person can't send from as its outcome, with no form", async () => {
+    for (const outcome of ["no_access", "unknown", "public_form"] as const) {
+      const api = createRequestsApi(async () => Response.json({ outcome }));
+      assert.deepEqual(await api.appLabel(assetLabel), {
+        ok: true,
+        value: { outcome },
+      });
+    }
+  });
+
+  it("sends through the route the phone uses, the asset's label on it, and its photos to the request", async () => {
+    const draft = await draftWith(1000);
+    const { api, calls } = hum({ parts: 1 });
+    assert.deepEqual(await sendDraft(api, draft, assetLabel, () => {}, "app"), {
+      ok: true,
+      token: TOKEN,
+    });
+    assert.deepEqual(
+      calls.map((c) => `${c.method} ${c.url}`),
+      [
+        "POST /api/requester/requests",
+        `PUT /api/public/requests/${TOKEN}/photos/00000000-0000-4000-8000-000000000002/parts/0`,
+      ],
+    );
+    assert.deepEqual(calls[0]?.sent, {
+      ...(calls[0]?.sent as object),
+      label: assetLabel,
+    });
   });
 });
 

@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
+import { appRequestSender, can, type Role, roles } from "@hum/session";
 import {
   assetDetailsOrder,
+  assetLeadOf,
   assetPageOrder,
   assetWorkLook,
   levelHeaderOf,
@@ -74,10 +76,10 @@ describe("a level's title block (#886 item 3)", () => {
 });
 
 describe("the asset record's order (#819)", () => {
-  it("puts the strip right after the exception notes, with no lead slot", () => {
+  it("puts the lead slot after the exception notes and before the strip", () => {
     assert.deepEqual(
       [...assetPageOrder],
-      ["nameplate", "exceptions", "strip", "tabs", "body"],
+      ["nameplate", "exceptions", "lead", "strip", "tabs", "body"],
     );
   });
 
@@ -95,8 +97,6 @@ describe("the asset record's order (#819)", () => {
     assert.match(tab, /strip: assetCost\?\.\(asset\.id\) \?\? null,/);
     assert.match(tab, /work: assetWork\?\.\(asset\.id\),/);
     assert.match(tab, /flags: assetFlags\?\.\(asset\.id\),/);
-    // Not built: Report a problem waits on the product lead.
-    assert.doesNotMatch(tab, /reportProblem|Report a problem/);
   });
 
   it("PhoneShell fills the work lists apart from downtime and flags", () => {
@@ -173,6 +173,105 @@ describe("Details: criticality is a row, not a leading note (#819, X9)", () => {
     assert.match(
       details,
       /<\/Section>\s*\{unscored && onScore \?[\s\S]*?<SecondaryAction\s+label=\{criticalityCopy\.scoreCriticality\}/,
+    );
+  });
+});
+
+describe("the asset lead slot: Report a problem (#819, #905 Roles rule 7)", () => {
+  // `held` is every role at the asset's site, the company role folded in, as
+  // `session.rolesAt` gives it; the sender comes from the shared rule.
+  const lead = (
+    held: Role[],
+    { signIn = true, guest = false, retired = false } = {},
+  ) =>
+    assetLeadOf({
+      guest,
+      sender: appRequestSender(held, signIn),
+      retired,
+    });
+  const staff = roles.filter((r) => r !== "Requester" && r !== "Viewer");
+
+  it("shows for each staff role alone, on a sign-in site and an open one", () => {
+    assert.equal(staff.length, 7);
+    for (const role of staff)
+      for (const signIn of [true, false])
+        assert.equal(lead([role], { signIn }), "reportProblem", role);
+  });
+
+  it("hides for a Viewer alone, and with no role", () => {
+    for (const signIn of [true, false]) {
+      assert.equal(lead(["Viewer"], { signIn }), null);
+      assert.equal(lead([], { signIn }), null);
+    }
+  });
+
+  it("a Requester alone: the rule's yes only where sign-in is on, but no asset page to show it on", () => {
+    assert.equal(lead(["Requester"], { signIn: true }), "reportProblem");
+    assert.equal(lead(["Requester"], { signIn: false }), null);
+    // A sole Requester reads no site records, so their phone pulls no asset
+    // and never opens an asset page: in practice they never see the button.
+    assert.equal(can("Requester", "readSiteRecords"), false);
+    assert.match(
+      source("SignedIn.tsx"),
+      /const mayReadRecords =\s+session !== null && \(guest \|\| mayHere\(session, "readSiteRecords"\)\);/,
+    );
+  });
+
+  it("a company role folded into the site's roles counts", () => {
+    const rolesAt: Record<string, Role[]> = { "SITE-A": ["Manager"] };
+    assert.equal(
+      lead(rolesAt["SITE-A"] ?? [], { signIn: false }),
+      "reportProblem",
+    );
+  });
+
+  it("a Viewer who is also a Technician sees it", () => {
+    assert.equal(
+      lead(["Viewer", "Technician"], { signIn: false }),
+      "reportProblem",
+    );
+  });
+
+  it("hides for a guest, whatever the roles say", () => {
+    for (const role of roles) assert.equal(lead([role], { guest: true }), null);
+  });
+
+  it("hides on a retired asset, which takes no request", () => {
+    assert.equal(lead(["Technician"], { retired: true }), null);
+    assert.equal(lead(["Admin"], { retired: true }), null);
+  });
+
+  it("the screen draws one primary from the existing title key, only when the rule says so", () => {
+    const tab = source("locations/AssetsTab.tsx");
+    const part = tab.slice(
+      tab.indexOf("lead:"),
+      tab.indexOf("strip: assetCost"),
+    );
+    assert.match(part, /assetLeadOf\(/);
+    assert.match(part, /sender: reportProblem\.sender,/);
+    assert.match(part, /retired: asset\.state === "retired"/);
+    assert.match(
+      part,
+      /<PrimaryButton\s+label=\{t\("mobile\.requests\.report\.title"\)\}\s+onPress=\{\(\) => reportProblem\.open\(asset\.id\)\}/,
+    );
+    assert.equal(part.match(/<PrimaryButton\b/g)?.length, 1);
+  });
+
+  it("PhoneShell adds the guest flag; SignedIn takes the sender from the shared rule and seeds the sheet from the asset", () => {
+    const shell = source("shell/PhoneShell.tsx");
+    assert.match(
+      shell,
+      /reportProblem && \{\s+guest: guest !== undefined,\s+\.\.\.reportProblem,\s+\}/,
+    );
+    const signedIn = source("SignedIn.tsx");
+    const open = signedIn.slice(signedIn.indexOf("reportProblem={{"));
+    assert.match(
+      open,
+      /^reportProblem=\{\{\s+sender: senderAt\(shown, currentSite\(shown\)\),/,
+    );
+    assert.match(
+      open,
+      /senderAt\(session, site\) !== null\s+\? assetReportOf\(opened, site, id\)[\s\S]*?setLabelScreen\(\{ kind: "report", id: newDeviceId\(\), report \}\)/,
     );
   });
 });

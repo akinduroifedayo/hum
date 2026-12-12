@@ -84,6 +84,15 @@
   }
 }
 
+/* The form inside an asset's sheet (#905): the sheet's own ground and padding. */
+.req-page.req-in-sheet {
+  min-height: 0;
+  background: none;
+}
+.req-in-sheet .req-main {
+  padding: 0;
+}
+
 .req-card {
   display: grid;
   gap: var(--space-lg);

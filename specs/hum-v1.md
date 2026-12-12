@@ -477,6 +477,7 @@ Drafted by the product lead; Ife moved assets and locations to master data (not 
 | Mark the permit or lockout check met or not met (on assigned work a Technician only as its lead, another technician on it or a crew member, WO rule 8) | no | no | yes | yes | yes | no | yes | no | no |
 | Mark the parts kitted check met or not met (by hand until kitting ships, WO rule 2) | no | no | no | no | yes | yes | yes | no | no |
 | Triage requests and pick their urgency | no | no | no | no | yes | no | no | no | no |
+| Send a request from the app (a Requester only where the site requires sign-in) | yes | no | yes | yes | yes | yes | yes | yes | yes |
 | Build checklists and save checklist templates | no | no | no | no | yes | no | no | no | no |
 | Confirm a close-out for a technician who cannot (WO rule 11) | no | no | no | no | yes | no | yes | yes | yes |
 | See labour rates and labour cost; export time sheets (a site's Admin can open labour cost to all readers; Labour and other cost rule 7) | no | no | no | no | no | no | no | yes | yes |
@@ -497,7 +498,6 @@ The four work order rows are Ife's picks of 2026-12-03 (Q8: "Planner owns it"; c
 **Rows to add with their tickets (Atlas gaps, product lead's calls of 2026-12-07; Ife can overturn any of them).** Each row joins the table above in the same PR as the code that adds its action, as the table is checked against the code. Roles are listed by who gets "yes"; everyone else gets "no".
 - Build, switch on and pause automation rules (Automation rule 5): Planner, Manager, Admin.
 - Set, change and clear the site's metric targets (Metric target rule 9; added 2026-12-11): Admin.
-- Send a request from the app (Roles rule 7, *Staff send requests too*; #905; Ife's pick 2026-12-11): Technician, Team lead, Planner, Storekeeper, Supervisor, Manager, Admin, and a Requester only where the site requires sign-in. Viewer: no. Write the Requester condition as a note after the row label, so its cell is a plain `yes`.
 
 ## Documents and work instructions rules
 

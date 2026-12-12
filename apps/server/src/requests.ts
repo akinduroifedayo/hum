@@ -9,6 +9,8 @@ import {
 } from "@hum/db";
 import { recordText, t as sessionText } from "@hum/i18n/session";
 import {
+  type AppRequestSender,
+  appRequestSender,
   isMediaRefusal,
   type LabelKind,
   type LabelRef,
@@ -29,6 +31,7 @@ import {
   type RequestSent,
   type RequestState,
   type RequestStatus,
+  type Role,
   requestDescriptionProblem,
   type SiteRequest,
   type SiteRequestSettings,
@@ -38,6 +41,7 @@ import {
 import pg, { type Pool, type PoolClient } from "pg";
 import {
   actAs,
+  actingRole,
   type HeldRoles,
   heldList,
   mayDo,
@@ -347,32 +351,39 @@ async function standing(
     : { kind: "outsider" };
 }
 
-function isAppRequester(held: HeldRoles): boolean {
-  return (
-    held.company === null &&
-    held.site.length === 1 &&
-    held.site[0] === "Requester"
-  );
+/** How the actor may send from the app at a site, and the role they send in. */
+interface AppSender {
+  kind: AppRequestSender;
+  role: { role: Role; company: boolean };
 }
 
-/** The site lock keeps the sign-in requirement in force through creation. */
-async function maySendAppRequest(
+/**
+ * Who may send a request in Hum at the site (Roles rule 7): staff at any
+ * site, a Requester only where it requires sign-in. The site lock keeps the
+ * sign-in requirement in force through creation.
+ */
+async function appSender(
   tx: ActorTx,
   siteId: string,
-): Promise<boolean> {
-  const site = await tx.client.query(
-    `SELECT 1 FROM site s
-     WHERE s.id = $2 AND s.request_sign_in_required AND ${siteVisibleTo("$1")}
+): Promise<AppSender | null> {
+  const site = await tx.client.query<{ request_sign_in_required: boolean }>(
+    `SELECT s.request_sign_in_required FROM site s
+     WHERE s.id = $2 AND ${siteVisibleTo("$1")}
      FOR SHARE OF s`,
     [tx.actor, siteId],
   );
-  return (
-    site.rows.length > 0 &&
-    isAppRequester(await rolesAt(tx.client, tx.actor, siteId))
-  );
+  const found = site.rows[0];
+  if (!found) return null;
+  const held = await rolesAt(tx.client, tx.actor, siteId);
+  const kind = appRequestSender(heldList(held), found.request_sign_in_required);
+  const role = kind && actingRole(held, "sendAppRequest");
+  return kind && role ? { kind, role } : null;
 }
 
-/** Rows a label, device or address sent in the last hour, oldest first. */
+/**
+ * Rows a label, device or address sent in the last hour, oldest first.
+ * Staff requests never count against the open link limits (#905).
+ */
 async function sentInLastHour(
   db: Db,
   where: string,
@@ -380,7 +391,7 @@ async function sentInLastHour(
 ): Promise<Date[]> {
   const res = await db.query<{ created_at: Date }>(
     `SELECT created_at FROM request
-     WHERE ${where} AND created_at > now() - interval '1 hour'
+     WHERE ${where} AND NOT from_staff AND created_at > now() - interval '1 hour'
      ORDER BY created_at`,
     params,
   );
@@ -398,6 +409,54 @@ function labelWhere(ref: LabelRef): string {
   return ref.kind === "asset"
     ? "asset_id = $1::uuid"
     : "location_id = $1::uuid AND asset_id IS NULL";
+}
+
+/** The open request link limit a send would pass, read under its locks. */
+async function limitReached(
+  tx: ActorTx,
+  ref: LabelRef,
+  siteId: string,
+  device: string,
+  address: string,
+): Promise<RequestSendError | null> {
+  // Read again under the locks: an Admin may have just changed them.
+  const settings = await tx.client.query<SiteRequestSettings>(
+    `SELECT request_limit_per_code, request_limit_per_device
+     FROM site WHERE id = $1`,
+    [siteId],
+  );
+  const limits = settings.rows[0] as SiteRequestSettings;
+  const label = freeAt(
+    await sentInLastHour(tx.client, labelWhere(ref), [ref.id]),
+    limits.request_limit_per_code,
+  );
+  if (label)
+    return {
+      error: "label_limit",
+      limit: limits.request_limit_per_code,
+      free_at: label,
+    };
+  const phone = freeAt(
+    await sentInLastHour(tx.client, "site_id = $1::uuid AND device_hash = $2", [
+      siteId,
+      device,
+    ]),
+    limits.request_limit_per_device,
+  );
+  if (phone)
+    return {
+      error: "device_limit",
+      limit: limits.request_limit_per_device,
+      free_at: phone,
+    };
+  const network = freeAt(
+    await sentInLastHour(tx.client, "site_id = $1::uuid AND ip_hash = $2", [
+      siteId,
+      address,
+    ]),
+    REQUESTS_PER_ADDRESS,
+  );
+  return network ? { error: "network_limit", free_at: network } : null;
 }
 
 async function lock(tx: ActorTx, key: string): Promise<void> {
@@ -444,6 +503,7 @@ function insertRequest(
   place: Pick<LabelRow, "site_id" | "location_id">,
   ref: LabelRef,
   hashes: { token: string; device: string; address: string },
+  fromStaff: boolean,
 ): Promise<RecordFields> {
   return createRecord(tx, "request", {
     id: input.id,
@@ -454,6 +514,7 @@ function insertRequest(
     token_hash: sha256Hex(hashes.token),
     device_hash: hashes.device,
     ip_hash: hashes.address,
+    from_staff: fromStaff,
   });
 }
 
@@ -512,7 +573,8 @@ export async function sendOfflineRequest(
   id: string,
   fields: { description?: unknown; label_token?: unknown },
 ): Promise<OfflineRequestResult> {
-  if (!(await maySendAppRequest(tx, siteId))) return { error: "not_allowed" };
+  const sender = await appSender(tx, siteId);
+  if (!sender) return { error: "not_allowed" };
 
   const ref =
     typeof fields.label_token === "string"
@@ -540,16 +602,20 @@ export async function sendOfflineRequest(
   if (!place) return { error: "request_place_missing" };
   if (place.requests_paused) return { error: "request_paused" };
 
-  // These hashes count toward the hourly budgets. Queued reports bypass
-  // admission limits, and a session supplies no sender address for them.
+  // A Requester's hashes count toward the hourly budgets; staff reports
+  // never do (#905). Queued reports bypass admission limits, and a session
+  // supplies no sender address for them.
   const address = keyedHash(key, "offline-request-address", tx.actor);
-  await setAuditContext(tx, { role: { role: "Requester", company: false } });
+  await setAuditContext(tx, { role: sender.role });
   try {
-    const record = await insertRequest(tx, input, place, ref, {
-      token: tokenFor(key, id),
-      device,
-      address,
-    });
+    const record = await insertRequest(
+      tx,
+      input,
+      place,
+      ref,
+      { token: tokenFor(key, id), device, address },
+      sender.kind === "staff",
+    );
     await emitEvent(tx, { kind: "request_waiting", siteId, recordId: id });
     return { record };
   } catch (err) {
@@ -770,15 +836,18 @@ export function createRequestsService({
       pool,
       actor,
       async (tx) => {
+        let sender: AppSender | null = null;
         if (app) {
           // Role changes and ending access take the person's lock first.
           await tx.client.query(
             "SELECT 1 FROM person WHERE id = $1 FOR SHARE",
             [actor],
           );
-          if (!(await maySendAppRequest(tx, siteId)))
-            return { error: "no_access" };
+          sender = await appSender(tx, siteId);
+          if (!sender) return { error: "no_access" };
         }
+        // Staff are outside the open request link limits (Roles rule 7).
+        const staff = sender?.kind === "staff";
         const key = await installKey(tx.client);
         const device = app
           ? appDevice(key, actor)
@@ -811,56 +880,23 @@ export function createRequestsService({
           if (problem) return problem;
         }
 
-        // Read again under the locks: an Admin may have just changed them.
-        const settings = await tx.client.query<SiteRequestSettings>(
-          `SELECT request_limit_per_code, request_limit_per_device
-         FROM site WHERE id = $1`,
-          [siteId],
-        );
-        const limits = settings.rows[0] as SiteRequestSettings;
-        const label = freeAt(
-          await sentInLastHour(tx.client, labelWhere(ref), [ref.id]),
-          limits.request_limit_per_code,
-        );
-        if (label)
-          return {
-            error: "label_limit",
-            limit: limits.request_limit_per_code,
-            free_at: label,
-          } as const;
-        const phone = freeAt(
-          await sentInLastHour(
-            tx.client,
-            "site_id = $1::uuid AND device_hash = $2",
-            [siteId, device],
-          ),
-          limits.request_limit_per_device,
-        );
-        if (phone)
-          return {
-            error: "device_limit",
-            limit: limits.request_limit_per_device,
-            free_at: phone,
-          } as const;
-        const network = freeAt(
-          await sentInLastHour(
-            tx.client,
-            "site_id = $1::uuid AND ip_hash = $2",
-            [siteId, address],
-          ),
-          REQUESTS_PER_ADDRESS,
-        );
-        if (network)
-          return { error: "network_limit", free_at: network } as const;
+        const limited = staff
+          ? null
+          : await limitReached(tx, ref, siteId, device, address);
+        if (limited) return limited;
 
         const token = tokenFor(key, input.id);
-        if (app)
-          await setAuditContext(tx, {
-            role: { role: "Requester", company: false },
-          });
+        if (sender) await setAuditContext(tx, { role: sender.role });
         try {
           await tx.client.query("SAVEPOINT request_send");
-          await insertRequest(tx, input, row, ref, { token, device, address });
+          await insertRequest(
+            tx,
+            input,
+            row,
+            ref,
+            { token, device, address },
+            staff,
+          );
           for (const photo of input.photos)
             await createRecord(tx, "media", {
               id: photo.id,
@@ -932,12 +968,11 @@ export function createRequestsService({
         !row.requests_paused
       )
         return { outcome: "public_form" };
-      if (
-        who.kind !== "member" ||
-        !row.request_sign_in_required ||
-        !isAppRequester(who.held)
-      )
-        return { outcome: "no_access" };
+      // Staff at any site, a Requester only where it requires sign-in.
+      const sender =
+        who.kind !== "outsider" &&
+        appRequestSender(heldList(who.held), row.request_sign_in_required);
+      if (!sender) return { outcome: "no_access" };
       if (row.retired) return { outcome: "unknown" };
       return {
         outcome: row.requests_paused ? "requester_paused" : "requester_form",

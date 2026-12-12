@@ -487,6 +487,8 @@ export const session = {
   "session.role-matrix.roleMatrixQualifier": "Company level only",
   "session.role-matrix.roleMatrixQualifier.2":
     "Creating a site requires company-level Admin",
+  "session.role-matrix.roleMatrixQualifier.3":
+    "A Requester only where the site requires sign-in",
   "session.roles.permissions.readSiteRecords.specLabel":
     "Read the site’s records",
   "session.roles.permissions.editAssetsAndLocations.specLabel":
@@ -551,6 +553,8 @@ export const session = {
     "Mark the permit or lockout check met or not met",
   "session.roles.permissions.markPartsKittedCheck.specLabel":
     "Mark the parts kitted check met or not met",
+  "session.roles.permissions.sendAppRequest.specLabel":
+    "Send a request from the app",
   "session.roles.permissions.triageRequests.specLabel":
     "Triage requests and pick their urgency",
   "session.roles.permissions.buildChecklists.specLabel":

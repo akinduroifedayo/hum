@@ -453,8 +453,10 @@ export const SYNC_REGISTRY: readonly SyncedTable[] = [
     hidden: ["peaks"],
     needs: ATTACH_MEDIA_ACTIONS,
   },
-  // A request from a label (#167, #287). Sync creates are only for a
-  // Requester's offline report. Link and sender hashes stay on the server.
+  // A request from a label (#167, #287). Sync creates are only for an offline
+  // report from someone who may send from the app (Roles rule 7, #905). Link
+  // and sender hashes stay on the server, and so does `from_staff`, which only
+  // keeps staff off the open link limits.
   // A Planner's approve, merge or reject is a whole command (#168).
   {
     table: "request",
@@ -466,7 +468,7 @@ export const SYNC_REGISTRY: readonly SyncedTable[] = [
     createOnly: ["label_token"],
     needs: "triageRequests",
     commands: requestCommandAction,
-    hidden: ["token_hash", "device_hash", "ip_hash"],
+    hidden: ["token_hash", "device_hash", "ip_hash", "from_staff"],
   },
   {
     table: "pm",

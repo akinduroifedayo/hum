@@ -4,9 +4,16 @@ import {
   type RequestForm,
   requestLink,
 } from "@hum/session";
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react";
 import { CopyButton, copyText } from "../people/CopyLink.tsx";
-import { type RequestsApi, sendDraft } from "../requests-api.ts";
+import { type RequestsApi, type SendVia, sendDraft } from "../requests-api.ts";
 import { requestsCopy as words } from "../requests-copy.ts";
 import {
   blockedUntil,
@@ -34,11 +41,44 @@ const locale = () => navigator.language || "en-US";
 export function FormPage({
   api,
   token,
-  form: info,
+  form,
 }: {
   api: RequestsApi;
   token: string;
   form: RequestForm;
+}) {
+  return (
+    <ReportForm
+      api={api}
+      token={token}
+      form={form}
+      via="link"
+      frame={(wide, children) => (
+        <Frame site={form.site} wide={wide}>
+          {children}
+        </Frame>
+      )}
+    />
+  );
+}
+
+/**
+ * The same form and `Request sent`, inside whatever `frame` holds it: the
+ * public page's, or an asset page's for a signed-in sender (#905), who
+ * sends `via` the app route.
+ */
+export function ReportForm({
+  api,
+  token,
+  form: info,
+  via,
+  frame,
+}: {
+  api: RequestsApi;
+  token: string;
+  form: RequestForm;
+  via: SendVia;
+  frame: (wide: boolean, children: ReactNode) => ReactNode;
 }) {
   const [form, setForm] = useState<FormState>(() => initialForm(newId()));
   const [now, setNow] = useState(() => Date.now());
@@ -67,8 +107,12 @@ export function FormPage({
     if (next.kind !== "sending") return;
     formRef.current = next;
     setForm(next);
-    const outcome = await sendDraft(api, next.draft, token, (progress) =>
-      update({ type: "progress", progress }),
+    const outcome = await sendDraft(
+      api,
+      next.draft,
+      token,
+      (progress) => update({ type: "progress", progress }),
+      via,
     );
     update(
       outcome.ok
@@ -101,18 +145,18 @@ export function FormPage({
   };
 
   if (form.kind === "sent")
-    return (
-      <Frame site={info.site}>
-        <SentCard
-          site={info.site}
-          token={form.token}
-          onAnother={() => setForm(initialForm(newId()))}
-        />
-      </Frame>
+    return frame(
+      false,
+      <SentCard
+        site={info.site}
+        token={form.token}
+        onAnother={() => setForm(initialForm(newId()))}
+      />,
     );
 
-  return (
-    <Frame site={info.site} wide>
+  return frame(
+    true,
+    <>
       <aside className="req-context">
         {info.place.kind === "location" ? (
           <span className="req-drawing" aria-hidden="true">
@@ -135,7 +179,7 @@ export function FormPage({
         onRemove={(id) => update({ type: "photo_removed", id })}
         onSend={send}
       />
-    </Frame>
+    </>,
   );
 }
 

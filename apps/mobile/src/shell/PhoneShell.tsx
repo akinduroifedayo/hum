@@ -1,5 +1,6 @@
 import { t } from "@hum/i18n/mobile";
 import {
+  type AppRequestSender,
   can,
   currentSite,
   flagsScope,
@@ -982,6 +983,14 @@ export interface PhoneShellProps {
   assetCost?:
     | ((id: string, openOrder: (id: string) => void) => ReactNode)
     | undefined;
+  /**
+   * `Report a problem` on an asset page (#905): how the person may send a
+   * request at the site in use, and how to open the report sheet.
+   */
+  reportProblem?: {
+    sender: AppRequestSender | null;
+    open: (assetId: string) => void;
+  };
   /** The Conflict Inbox on this phone (#76). */
   inbox: {
     data: Inbox;
@@ -1028,6 +1037,7 @@ function Frame({
   locations,
   onAssetsVisible,
   assetCost,
+  reportProblem,
   inbox,
   sheetFooter,
   flags,
@@ -1697,6 +1707,12 @@ function Frame({
                       setWorkOrderOpen({ kind: "page", id }),
                     )
                 : undefined
+            }
+            reportProblem={
+              reportProblem && {
+                guest: guest !== undefined,
+                ...reportProblem,
+              }
             }
             mayEdit={mayEdit}
             rootHeader={rootHeader}

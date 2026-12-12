@@ -808,3 +808,14 @@
   flex-shrink: 1;
   margin: 0 0 var(--space-md);
 }
+/* The lead slot (#905): `Report a problem` at the top of the header's right
+   part; full width under the nameplate in one column. */
+.asset-lead {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-sm);
+  min-width: 0;
+}
+.asset-page:not(.is-two) .asset-lead {
+  justify-items: stretch;
+}

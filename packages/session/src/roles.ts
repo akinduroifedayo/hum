@@ -234,6 +234,13 @@ export const permissions = perLanguage(
         specRule: "WO rule 2",
         specNote: "by hand until kitting ships",
       },
+      // Roles rule 7, Staff send requests too (#905): Ife's pick of 2026-12-11.
+      // A Requester's yes holds only where the site requires sign-in.
+      sendAppRequest: {
+        specLabel: t("session.roles.permissions.sendAppRequest.specLabel"),
+        allowed: roles.filter((r) => r !== "Viewer"),
+        specNote: "a Requester only where the site requires sign-in",
+      },
       triageRequests: {
         specLabel: t("session.roles.permissions.triageRequests.specLabel"),
         allowed: ["Planner"],
@@ -331,6 +338,26 @@ export function level(action: Action): Level | undefined {
 /** True only for a full grant; "own requests only" is not enough. */
 export function can(role: Role, action: Action): boolean {
   return grant(role, action) === true;
+}
+
+/** How a person may send a request in Hum at one site (Roles rule 7). */
+export type AppRequestSender = "staff" | "requester";
+
+/**
+ * `held` is every role the person holds at the site, company-level role
+ * included. `"staff"`: a held role may send and fully read the site, so they
+ * send at any site, signed-in or open, outside the open link's limits.
+ * `"requester"`: only an own-requests sender, and only where the site requires
+ * sign-in; Requester rules and limits apply. Read from the table, never names.
+ */
+export function appRequestSender(
+  held: readonly Role[],
+  signInRequired: boolean,
+): AppRequestSender | null {
+  const senders = held.filter((r) => can(r, "sendAppRequest"));
+  if (senders.some((r) => can(r, "readSiteRecords"))) return "staff";
+  if (signInRequired && senders.length > 0) return "requester";
+  return null;
 }
 
 export function isRole(value: string): value is Role {

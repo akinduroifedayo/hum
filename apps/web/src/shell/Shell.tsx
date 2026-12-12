@@ -26,6 +26,7 @@ import {
 import { AiSettingsPage } from "../ai/AiSettingsPage.tsx";
 import type { AiApi } from "../ai-api.ts";
 import { aiCopy } from "../ai-copy.ts";
+import { assetLeadOf } from "../asset-report-model.ts";
 import { AssetTypesPage } from "../asset-types/AssetTypesPage.tsx";
 import type { AssetTypesApi } from "../asset-types-api.ts";
 import { type Identity, scopeKey } from "../asset-types-model.ts";
@@ -137,6 +138,7 @@ import {
   type RequestViewOpen,
   RequestViewPage,
 } from "../requests/RequestViewPage.tsx";
+import { createRequestsApi } from "../requests-api.ts";
 import { lateOf } from "../review-model.ts";
 import { CrewsShiftsPage } from "../schedule/CrewsShiftsPage.tsx";
 import type { ScheduleApi } from "../schedule-api.ts";
@@ -548,6 +550,7 @@ export function Shell({
   // Request links (#167) are an Admin's, like AI settings.
   const requestLinksApi = useMemo(() => createRequestLinksApi(), []);
   const costApi = useMemo(() => createCostApi(), []);
+  const requestsApi = useMemo(() => createRequestsApi(), []);
   const mayRequestLinks = mayHere(session, "editSites");
   const lostRequestLinks = page === "request-links" && !mayRequestLinks;
   const requestLinksSiteWas = useRef(site.id);
@@ -2174,6 +2177,10 @@ export function Shell({
               }
               mainPhoto={mainPhoto}
               meters={meters}
+              report={{
+                leadOf: (retired) => assetLeadOf(session, retired),
+                api: requestsApi,
+              }}
               locationDocuments={
                 documents
                   ? (locationId) => (

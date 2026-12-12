@@ -4,6 +4,8 @@ import { describe, it } from "node:test";
 import { roleMatrixGroups, roleMatrixQualifier } from "../src/role-matrix.ts";
 import {
   type Action,
+  type AppRequestSender,
+  appRequestSender,
   can,
   type Grant,
   grant,
@@ -159,5 +161,54 @@ describe("read-only Roles matrix (#51)", () => {
       "Creating a site requires company-level Admin",
     );
     assert.equal(roleMatrixQualifier("readSiteRecords"), null);
+    assert.equal(
+      roleMatrixQualifier("sendAppRequest"),
+      "A Requester only where the site requires sign-in",
+    );
+  });
+});
+
+describe("who may send a request from the app (Roles rule 7, #905)", () => {
+  const staff: AppRequestSender = "staff";
+  const expected: Record<
+    (typeof roles)[number],
+    { signIn: AppRequestSender | null; open: AppRequestSender | null }
+  > = {
+    Requester: { signIn: "requester", open: null },
+    Viewer: { signIn: null, open: null },
+    Technician: { signIn: staff, open: staff },
+    "Team lead": { signIn: staff, open: staff },
+    Planner: { signIn: staff, open: staff },
+    Storekeeper: { signIn: staff, open: staff },
+    Supervisor: { signIn: staff, open: staff },
+    Manager: { signIn: staff, open: staff },
+    Admin: { signIn: staff, open: staff },
+  };
+
+  for (const role of roles) {
+    it(`${role} alone: ${expected[role].signIn} on a sign-in site, ${expected[role].open} on an open site`, () => {
+      assert.equal(appRequestSender([role], true), expected[role].signIn);
+      assert.equal(appRequestSender([role], false), expected[role].open);
+    });
+  }
+
+  it("gives a Viewer-only person nothing, wherever they are", () => {
+    assert.equal(appRequestSender(["Viewer"], true), null);
+    assert.equal(appRequestSender(["Viewer"], false), null);
+  });
+
+  it("keeps a Requester who is also a Viewer on Requester rules", () => {
+    assert.equal(appRequestSender(["Requester", "Viewer"], true), "requester");
+    assert.equal(appRequestSender(["Viewer", "Requester"], false), null);
+  });
+
+  it("lets a Requester who is also a Technician send as staff", () => {
+    assert.equal(appRequestSender(["Requester", "Technician"], true), "staff");
+    assert.equal(appRequestSender(["Requester", "Technician"], false), "staff");
+  });
+
+  it("gives no role at the site (a contractor guest, an ended person) nothing", () => {
+    assert.equal(appRequestSender([], true), null);
+    assert.equal(appRequestSender([], false), null);
   });
 });

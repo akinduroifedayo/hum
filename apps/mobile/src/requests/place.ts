@@ -42,11 +42,24 @@ const text = (v: Json | undefined): string | null =>
   typeof v === "string" ? v : null;
 
 function labelOf(record: LocalRecord): RequestLabel | null {
+  const kind = record.data.kind;
+  return kind === "asset" || kind === "location"
+    ? recordLabel(record, kind)
+    : null;
+}
+
+/**
+ * A record read as a label: a `request_label` row, or a member's own `asset`
+ * or `location` record (#905), which carries no `kind` of its own.
+ */
+export function recordLabel(
+  record: LocalRecord,
+  kind: RequestLabel["kind"],
+): RequestLabel | null {
   const d = record.data;
-  const kind = d.kind === "asset" || d.kind === "location" ? d.kind : null;
   const name = text(d.name);
   const code = text(d.code);
-  if (!kind || name === null || code === null) return null;
+  if (name === null || code === null) return null;
   return {
     id: record.id,
     kind,

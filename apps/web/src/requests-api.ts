@@ -1,4 +1,5 @@
 import {
+  isRecordId,
   type MediaParts,
   type NewRequest,
   type PublicLabel,
@@ -7,6 +8,7 @@ import {
   parseRequestSendError,
   parseRequestSent,
   parseRequestStatus,
+  type RequestForm,
   type RequestSendError,
   type RequestSent,
   type RequestStatus,
@@ -72,9 +74,50 @@ export type RequestReceipt =
   | { change_id: string; outcome: "applied" | "merged" | "conflict" | "late" }
   | { change_id: string; outcome: "refused"; reason: string; detail?: string };
 
+/**
+ * A label's form for a signed-in sender (#905): `requester_form` at a site
+ * they may send at, `requester_paused` where requests are paused there.
+ */
+export type AppLabel =
+  | {
+      outcome: "requester_form" | "requester_paused";
+      site_id: string;
+      form: RequestForm;
+    }
+  | { outcome: "public_form" | "no_access" | "unknown" };
+
+export function parseAppLabel(body: unknown): AppLabel | null {
+  if (!isObject(body)) return null;
+  switch (body.outcome) {
+    case "public_form":
+    case "no_access":
+    case "unknown":
+      return { outcome: body.outcome };
+    case "requester_form":
+    case "requester_paused": {
+      if (!isRecordId(body.site_id)) return null;
+      const label = parsePublicLabel({ outcome: "form", form: body.form });
+      return label.outcome === "form"
+        ? { outcome: body.outcome, site_id: body.site_id, form: label.form }
+        : null;
+    }
+  }
+  return null;
+}
+
+/**
+ * Which route a request goes through: the open link's (`/api/public`), or a
+ * signed-in sender's (`/api/requester`, Roles rule 7, #905), the phone's.
+ */
+export type SendVia = "link" | "app";
+
 export interface RequestsApi {
   label(token: string): Promise<api.Result<PublicLabel, PublicError>>;
   send(body: NewRequest): Promise<api.Result<RequestSent, RequestSendError>>;
+  /** The label's form for the signed-in person (#905). */
+  appLabel(token: string): Promise<api.Result<AppLabel, PublicError>>;
+  /** A signed-in sender's request: straight to Request Triage (#905). */
+  sendApp(body: NewRequest): Promise<api.Result<RequestSent, RequestSendError>>;
   putPart(
     request: string,
     photo: string,
@@ -199,6 +242,16 @@ export function createRequestsApi(
         { method: "POST", body },
         parseRequestSent,
       ),
+    appLabel: (token) =>
+      call(`/api/requester/labels/${enc(token)}`, { method: "GET" }, (body) =>
+        required(parseAppLabel(body)),
+      ),
+    sendApp: (body) =>
+      sendCall(
+        "/api/requester/requests",
+        { method: "POST", body },
+        parseRequestSent,
+      ),
     status: (token) =>
       call(
         `/api/public/requests/${enc(token)}`,
@@ -270,15 +323,20 @@ export type SendOutcome =
  * Sends a draft: the create (the same id and body answer the same request,
  * so a retry applies once), then every photo part Hum doesn't hold yet.
  * Resumes from what Hum says it holds, so a retry costs at most one part.
+ * Photo parts go to the request's own routes either way.
  */
 export async function sendDraft(
   requests: RequestsApi,
   draft: Draft,
   label: string,
   onProgress: (progress: SendProgress) => void,
+  via: SendVia = "link",
 ): Promise<SendOutcome> {
   onProgress({ kind: "creating" });
-  const created = await requests.send(requestBody(draft, label));
+  const body = requestBody(draft, label);
+  const created = await (via === "app"
+    ? requests.sendApp(body)
+    : requests.send(body));
   if (!created.ok) return { ok: false, ...sendProblem(created.error) };
   const { token } = created.value;
   const held = new Map(created.value.photos.map((p) => [p.id, p]));

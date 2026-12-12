@@ -10,8 +10,9 @@ import {
   placeName,
   recentArrival,
 } from "@hum/session";
-import { type ReactNode, useCallback, useRef, useState } from "react";
+import { type ReactNode, useCallback, useId, useRef, useState } from "react";
 import { whenText } from "../asset-lifecycle-model.ts";
+import type { AssetLead } from "../asset-report-model.ts";
 import {
   criticalityCopy,
   lifecycleCopy,
@@ -35,6 +36,7 @@ import type { RecordLayout } from "../record-page-model.ts";
 import { Icon } from "../shell/Icon.tsx";
 import {
   LongWaitLoader,
+  OfflineNote,
   SectionLoadFailed,
   TryAgain,
 } from "../shell/States.tsx";
@@ -246,6 +248,8 @@ export function AssetPage({
   layout,
   actions,
   rail,
+  leadOf,
+  onReport,
 }: {
   asset: AssetRow;
   assets: Assets;
@@ -258,6 +262,9 @@ export function AssetPage({
   layout: RecordLayout;
   actions?: ReactNode;
   rail?: ReactNode;
+  /** The lead slot for this person (#905): `assetLeadOf` with their session. */
+  leadOf?: (retired: boolean) => AssetLead | null;
+  onReport?: () => void;
 }) {
   const [page, setPage] = useState(0);
   const [picking, setPicking] = useState(false);
@@ -293,8 +300,9 @@ export function AssetPage({
     childTotal > 0 ? words.childCount(childTotal) : undefined,
   ].filter((fact) => fact !== undefined);
   const two = layout.columns === 2;
+  const lead = onReport ? (leadOf?.(row.state === "retired") ?? null) : null;
   const nameplate = (
-    <div className="wo-record-head is-full">
+    <div className={`wo-record-head${lead ? "" : " is-full"}`}>
       <div
         className={`asset-title${row.state === "retired" ? " is-retired" : ""}`}
       >
@@ -381,6 +389,9 @@ export function AssetPage({
           {setsLevel ? <li className="at-chip-note">{setsLevel}</li> : null}
         </ul>
       </div>
+      {lead && onReport ? (
+        <AssetLeadSlot online={assets.online} onReport={onReport} />
+      ) : null}
     </div>
   );
   const specification = !detail ? (
@@ -564,6 +575,39 @@ export function AssetPage({
   return cost
     ? cost({ stripMax: layout.stripMax, children: record })
     : record(null);
+}
+
+/**
+ * The asset's lead slot (#905): `Report a problem`, the page's one primary,
+ * at the top of the header's right part, or under the nameplate in one
+ * column. Offline it is disabled with the standard offline note.
+ */
+function AssetLeadSlot({
+  online,
+  onReport,
+}: {
+  online: boolean;
+  onReport: () => void;
+}) {
+  const noteId = useId();
+  return (
+    <div className="asset-lead">
+      <button
+        type="button"
+        className="hum-btn hum-btn--primary asset-lead-button"
+        disabled={!online}
+        aria-describedby={online ? undefined : noteId}
+        onClick={onReport}
+      >
+        {words.reportProblem}
+      </button>
+      {online ? null : (
+        <div id={noteId}>
+          <OfflineNote body={words.reportOfflineBody} />
+        </div>
+      )}
+    </div>
+  );
 }
 
 function AssetDetailSkeleton() {

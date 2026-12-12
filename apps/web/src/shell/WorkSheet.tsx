@@ -6,6 +6,7 @@ import {
   useRef,
   useState,
 } from "react";
+import type { AssetLead } from "../asset-report-model.ts";
 import {
   assetsCopy as assetWords,
   lifecycleCopy as lifecycleWords,
@@ -47,6 +48,8 @@ import {
   recordLayoutOf,
   type Weight,
 } from "../record-page-model.ts";
+import { AssetReport } from "../requests/AssetReport.tsx";
+import type { RequestsApi } from "../requests-api.ts";
 import { statesCopy } from "../states-copy.ts";
 import { loadFailureBody } from "../states-model.ts";
 import { useRecordWidth } from "../work-orders/RecordPage.tsx";
@@ -65,6 +68,7 @@ function crumbsFor(
   siteName: string,
   selected: NodeId,
   assets: Assets,
+  reporting: boolean,
 ) {
   const all: Crumb[] = [{ id: null, name: siteName }];
   const asset = assets.activeDetail?.ok
@@ -88,6 +92,8 @@ function crumbsFor(
       id: "asset-form",
       name: assets.form.kind === "edit" ? assetWords.edit : assetWords.newAsset,
     });
+  if (reporting)
+    all.push({ id: "asset-report", name: assetWords.reportProblem });
   const full = words.fullPath(all.map((c) => c.name));
   if (all.length <= 3) return { shown: all, hidden: false, full };
   return {
@@ -134,6 +140,7 @@ export function WorkSheet({
   locationDocuments,
   mainPhoto,
   meters,
+  report,
 }: {
   siteName: string;
   siteCode: string;
@@ -169,6 +176,14 @@ export function WorkSheet({
   locationDocuments?: (locationId: string) => ReactNode;
   mainPhoto?: MainPhotoAccess;
   meters: Meters;
+  /**
+   * `Report a problem` on an open asset (#905): who has it (`assetLeadOf`
+   * with the person's session) and the routes its form goes through.
+   */
+  report?: {
+    leadOf: (retired: boolean) => AssetLead | null;
+    api: RequestsApi;
+  };
 }) {
   const { state, dispatch, editable, startAdd } = locations;
   const { load, selected, edit, notice } = state;
@@ -180,10 +195,17 @@ export function WorkSheet({
     ? { asset, meters, timeZone: assets.timeZone }
     : null;
   const assetRecord = !!asset && !meter && !form;
+  // The report form stands in for the asset page until the person leaves it
+  // or anything else opens in the sheet.
+  const [reportFor, setReportFor] = useState<string | null>(null);
+  const reportAsset =
+    report && assetRecord && asset.id === reportFor ? asset : null;
+  const reporting = reportAsset !== null;
+  if (reportFor !== null && !reporting) setReportFor(null);
   const recordWidth = useRecordWidth();
   const recordLayout = recordLayoutOf(recordWidth);
   const inMenu = overflowActions("asset", recordWidth);
-  const crumbs = crumbsFor(tree, siteName, selected, assets);
+  const crumbs = crumbsFor(tree, siteName, selected, assets, reporting);
   const [savingTarget, setSavingTarget] = useState(form);
   const [aiMarks, setAiMarks] = useState<{
     form: typeof form;
@@ -197,7 +219,7 @@ export function WorkSheet({
   const recordId = meter
     ? `meter:${meter.id}`
     : asset
-      ? `asset:${asset.id}`
+      ? `asset:${asset.id}${reporting ? ":report" : ""}`
       : `location:${selected ?? ""}`;
   useLayoutEffect(() => {
     void recordId;
@@ -213,11 +235,13 @@ export function WorkSheet({
     assets.activeDetail?.ok &&
     assets.activeDetail.value.may_edit;
   const openLocation = (id: NodeId) => {
+    setReportFor(null);
     meters.closeMeter();
     assets.openLocation(id);
     body.current?.scrollTo(0, 0);
   };
   const openAsset = (row: AssetRow) => {
+    setReportFor(null);
     meters.closeMeter();
     assets.openAsset(row);
     body.current?.scrollTo(0, 0);
@@ -455,6 +479,19 @@ export function WorkSheet({
           </div>
         ) : meter ? (
           <MeterHeaderActions meters={meters} />
+        ) : reporting ? (
+          <div
+            key="asset-report-actions"
+            className="loc-actions asset-header-actions"
+          >
+            <button
+              type="button"
+              className="hum-btn hum-btn--secondary"
+              onClick={() => setReportFor(null)}
+            >
+              {assetWords.backToAsset}
+            </button>
+          </div>
         ) : asset ? (
           actionsOwnRow ? null : (
             assetActions
@@ -532,6 +569,7 @@ export function WorkSheet({
           </div>
         ) : null}
         {!form &&
+        !reporting &&
         load.kind === "loaded" &&
         (load.mayEdit || assets.mayEdit) &&
         !locations.online &&
@@ -586,6 +624,12 @@ export function WorkSheet({
           />
         ) : meter && meterProps ? (
           <MeterPage {...meterProps} />
+        ) : reportAsset && report ? (
+          <AssetReport
+            key={reportAsset.id}
+            assetId={reportAsset.id}
+            api={report.api}
+          />
         ) : asset ? (
           <AssetPage
             key={asset.id}
@@ -604,6 +648,8 @@ export function WorkSheet({
             layout={recordLayout}
             actions={actionsOwnRow ? assetActions : null}
             rail={rail}
+            leadOf={report?.leadOf}
+            onReport={report ? () => setReportFor(asset.id) : undefined}
           />
         ) : load.kind === "loading" ? (
           <SheetSkeleton />

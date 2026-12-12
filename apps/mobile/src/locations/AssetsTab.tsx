@@ -1,5 +1,6 @@
 import { t } from "@hum/i18n/mobile";
 import {
+  type AppRequestSender,
   type AssetCommand,
   type AssetEvent,
   type AssetType,
@@ -67,6 +68,7 @@ import {
   activityTabLabel,
   useRecordActivity,
 } from "../audit/ui";
+import { PrimaryButton } from "../auth/ui";
 import { DocumentsEntry } from "../documents/DocumentsEntry";
 import { flagCopy } from "../flags/copy.ts";
 import { FieldMark, OpenClashes } from "../inbox/FieldReview";
@@ -109,6 +111,7 @@ import {
   type AssetDetailsPart,
   type AssetPagePart,
   assetDetailsOrder,
+  assetLeadOf,
   assetPageOrder,
   levelHeaderOf,
 } from "./record-page.ts";
@@ -308,6 +311,7 @@ export function AssetsTab({
   assetFlags,
   assetWork,
   assetCost,
+  reportProblem,
 }: {
   assets: Assets;
   data: AssetsData;
@@ -329,6 +333,12 @@ export function AssetsTab({
   assetWork?: (assetId: string) => ReactNode;
   /** The asset's Cost readout (#416). */
   assetCost?: (assetId: string) => ReactNode;
+  /** How the person looking may send a request at the asset's site (#905), and how to open the report sheet. */
+  reportProblem?: {
+    guest: boolean;
+    sender: AppRequestSender | null;
+    open: (assetId: string) => void;
+  };
 }) {
   const { platform, colors, reduceMotion } = useShell();
   const status = useShellStatus();
@@ -811,6 +821,20 @@ export function AssetsTab({
             )}
           </>
         ),
+        lead:
+          reportProblem &&
+          assetLeadOf({
+            guest: reportProblem.guest,
+            sender: reportProblem.sender,
+            retired: asset.state === "retired",
+          }) === "reportProblem" ? (
+            <View style={styles.inset}>
+              <PrimaryButton
+                label={t("mobile.requests.report.title")}
+                onPress={() => reportProblem.open(asset.id)}
+              />
+            </View>
+          ) : null,
         strip: assetCost?.(asset.id) ?? null,
         tabs: maySeeActivity ? (
           <AssetPageTabs
