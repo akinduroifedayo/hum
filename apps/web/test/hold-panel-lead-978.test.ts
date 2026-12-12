@@ -27,7 +27,7 @@ function rule(css: string, selector: string, from = 0): string {
     css.slice(from),
   );
   assert.ok(match, `CSS has a rule for ${selector}`);
-  return match[1];
+  return match[1] ?? "";
 }
 
 describe("the hold panel leads with the reason (#978)", () => {
