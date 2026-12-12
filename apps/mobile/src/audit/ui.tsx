@@ -672,11 +672,14 @@ export function KindFilter({
       scroller.current?.scrollTo({ x: Math.max(0, x - spacing.lg) });
   }, [value]);
   if (!selected) return null;
-  if (fontScale >= largeTextScale)
+  if (fontScale >= largeTextScale) {
+    const menu = activityCopy.kindMenu(selected.label);
     return (
       <View style={styles.chipRow}>
         <Chip
-          label={`${activityCopy.kinds}: ${selected.label}`}
+          label={menu.spoken}
+          shown={menu.shown}
+          wrap
           chosen={value !== null}
           onPress={() => setPicking(true)}
           menu
@@ -699,6 +702,7 @@ export function KindFilter({
         ) : null}
       </View>
     );
+  }
   return (
     <ScrollView
       ref={scroller}
@@ -733,6 +737,8 @@ export function KindFilter({
 /** A 32pt/dp filter chip; the chosen one wears the selection ring. */
 export function Chip({
   label,
+  shown,
+  wrap = false,
   name,
   count,
   chosen,
@@ -745,6 +751,10 @@ export function Chip({
   onPress,
 }: {
   label: string;
+  /** Words drawn in place of `label`, which stays the spoken name. */
+  shown?: string;
+  /** The words wrap between words from large text, and the chip keeps to its row (#931). */
+  wrap?: boolean;
   /** With `count` or `detail`: the name in body text, then the mono part. */
   name?: string;
   count?: number;
@@ -765,6 +775,7 @@ export function Chip({
     <View
       style={[
         styles.chip,
+        wrap && styles.shrink,
         {
           backgroundColor: chosen
             ? scheme === "dark"
@@ -781,7 +792,7 @@ export function Chip({
         state={radio ? { checked: chosen } : { selected: chosen }}
         onPress={onPress}
         hitSlop={spacing.sm}
-        style={styles.chipBody}
+        style={[styles.chipBody, wrap && styles.shrink]}
       >
         {icon ? (
           <Icon name={icon} size={14} color={colors.textPrimary} />
@@ -815,11 +826,15 @@ export function Chip({
           <HumText
             type="body"
             color={colors.textPrimary}
-            // Chips never wrap; at large text the kinds become one menu.
-            lines={{ normal: 1, large: 1 }}
-            style={chosen ? styles.strong : styles.medium}
+            // Chips keep one line; at large text the kinds become one menu,
+            // whose words wrap.
+            lines={{ normal: 1, large: wrap ? "wrap" : 1 }}
+            style={[
+              chosen ? styles.strong : styles.medium,
+              wrap && styles.shrink,
+            ]}
           >
-            {label}
+            {shown ?? label}
           </HumText>
         )}
         {menu && !onClear ? (

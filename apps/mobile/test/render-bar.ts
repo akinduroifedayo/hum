@@ -441,7 +441,13 @@ function draw(
       mono: Boolean(props.mono),
       size: tokens.nativeType[world.platform][role].size,
       scale: Math.min(world.fontScale, max),
-      ...(props.lines ? { lines: 1 as const } : {}),
+      // A clamp holds its line; `"wrap"` at this size wraps (`linesAt`).
+      ...(layout.linesAt(
+        props.lines as layout.Lines | undefined,
+        world.fontScale,
+      ) !== undefined
+        ? { lines: 1 as const }
+        : {}),
     }).node;
   } else assert.fail(`render-bar: no drawing for ${String(type)}`);
   // A host element's ref: the drawn element stands in for its native view.

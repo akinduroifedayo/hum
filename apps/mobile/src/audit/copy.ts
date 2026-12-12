@@ -165,6 +165,11 @@ export const activity = {
   all: t("mobile.audit.copy.activity.all"),
   chip: (label: string, n: number) => `${label} ${grouped(n)}`,
   kinds: t("mobile.audit.copy.activity.kinds"),
+  /** The large-text menu chip: `Kind: Comments` shown, the full name spoken (#931). */
+  kindMenu: (kind: string) => ({
+    shown: t("mobile.audit.copy.activity.kindShort", { kind }),
+    spoken: `${t("mobile.audit.copy.activity.kinds")}: ${kind}`,
+  }),
   onPhone: t("mobile.audit.copy.activity.onPhone"),
   inHum: (time: string) => t("mobile.audit.copy.activity.inHum", { time }),
   queuedNote: t("mobile.audit.copy.activity.queuedNote"),
