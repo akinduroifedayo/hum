@@ -66,7 +66,10 @@ export interface RequestLinksPageProps {
   online: boolean;
   layout: Layout;
   notify: (message: string, done?: boolean) => void;
-  leaveGuard: RefObject<((leave: () => void) => void) | null>;
+  /** `stay` hears a cancel, so a held browser move (#768) ends with it. */
+  leaveGuard: RefObject<
+    ((leave: () => void, stay?: () => void) => void) | null
+  >;
   nav: {
     onSites?: () => void;
     onPeople?: () => void;
@@ -159,8 +162,10 @@ export function RequestLinksPage({
   const saved = load.kind === "loaded" ? load.saved : null;
   const dirty = saved !== null && draft !== null && isDirty(draft, saved);
 
-  const askToLeave = useCallback((leave: () => void) => {
+  const leaveStay = useRef<(() => void) | null>(null);
+  const askToLeave = useCallback((leave: () => void, stay?: () => void) => {
     setDrawerOpen(false);
+    leaveStay.current = stay ?? null;
     setLeaving(() => leave);
   }, []);
   useLayoutEffect(() => {
@@ -555,9 +560,14 @@ export function RequestLinksPage({
           cancel={words.keepEditing}
           onConfirm={() => {
             setLeaving(null);
+            leaveStay.current = null;
             leaving();
           }}
-          onCancel={() => setLeaving(null)}
+          onCancel={() => {
+            setLeaving(null);
+            leaveStay.current?.();
+            leaveStay.current = null;
+          }}
         />
       ) : null}
     </>

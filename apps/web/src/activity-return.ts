@@ -137,30 +137,6 @@ export function openStamps(
   };
 }
 
-/**
- * What a `popstate` does. `here` is the entry Hum shows; `passing` the entry
- * a confirmed move is on its way to; `asking` whether the leave dialog is
- * open; `guarded` whether the page shown asks before it is left.
- *  - ignore: not Hum's entry, or the step back after a held move
- *  - apply: show the entry's page
- *  - hold: step back to `here`; the open dialog stays as it is
- *  - ask: step back to `here` and ask before going on
- */
-export function popStep(now: {
-  here: number | null;
-  to: Stamp | null;
-  passing: number | null;
-  asking: boolean;
-  guarded: boolean;
-}): "ignore" | "apply" | "hold" | "ask" {
-  const { here, to } = now;
-  if (to === null || here === null) return "ignore";
-  if (to.idx === here) return "ignore";
-  if (now.passing === to.idx) return "apply";
-  if (now.asking) return "hold";
-  return now.guarded ? "ask" : "apply";
-}
-
 /** A line of Activity as far as its link goes (`CommentActivityItem`). */
 export type AnchorLine =
   | {
@@ -287,19 +263,20 @@ export function clearOf(link: Band, cover: Band, gap = 8): number {
 }
 
 /**
- * The surviving link to focus when the original is gone: of those in view,
- * the one nearest where the original sat. -1 when none is in view.
+ * The surviving Activity entry (a comment, an event or a request link) to
+ * focus when the original link is gone: of those showing in the view, the one
+ * whose visible top is nearest where the link sat. -1 when none shows.
  */
-export function nearestLink(
-  links: readonly Band[],
+export function nearestEntry(
+  entries: readonly Band[],
   view: Band,
   offset: number,
 ): number {
   let best = -1;
   let distance = Number.POSITIVE_INFINITY;
-  links.forEach((link, i) => {
-    if (link.top < view.top || link.bottom > view.bottom) return;
-    const d = Math.abs(link.top - view.top - offset);
+  entries.forEach((entry, i) => {
+    if (entry.bottom <= view.top || entry.top >= view.bottom) return;
+    const d = Math.abs(Math.max(entry.top, view.top) - view.top - offset);
     if (d < distance) {
       best = i;
       distance = d;

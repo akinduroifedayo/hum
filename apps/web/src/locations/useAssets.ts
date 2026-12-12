@@ -375,6 +375,21 @@ export function useAssets({
     return result;
   };
 
+  /**
+   * Forgets the list, the open asset's page and its Activity and reads them
+   * again. A return to the asset (#768) shows nothing of it until a fresh
+   * read has checked access.
+   */
+  const recheck = () => {
+    listSequence.current++;
+    setView(null);
+    setDetail(null);
+    setActivity(null);
+    reload();
+    reloadDetail();
+    reloadActivity();
+  };
+
   const nameplateAvailability = useCallback(
     () => api.nameplateAvailability(siteId),
     [api, siteId],
@@ -459,6 +474,9 @@ export function useAssets({
     closeForm,
     reload,
     reloadDetail,
+    recheck,
+    /** An asset is open while its list is read again: nothing of it shows yet. */
+    rechecking: view === null && selected !== null,
     save,
     timeZone,
     recentMoves,

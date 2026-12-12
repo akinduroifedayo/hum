@@ -657,7 +657,7 @@ export function WorkSheet({
             leadOf={report?.leadOf}
             onReport={report ? () => setReportFor(asset.id) : undefined}
           />
-        ) : load.kind === "loading" ? (
+        ) : load.kind === "loading" || assets.rechecking ? (
           <SheetSkeleton />
         ) : load.kind === "failed" ? (
           <LoadFailed

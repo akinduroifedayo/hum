@@ -629,6 +629,8 @@ export function LeaveDialog({
         <>
           <button
             type="button"
+            // biome-ignore lint/a11y/noAutofocus: the safe answer comes first (#768).
+            autoFocus
             className="hum-btn hum-btn--secondary"
             onClick={onStay}
           >

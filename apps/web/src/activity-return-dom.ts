@@ -5,7 +5,7 @@ import {
   type FocusMark,
   findMark,
   focusMark,
-  nearestLink,
+  nearestEntry,
   type RequestArrival,
   type RequestPlace,
   scrollFor,
@@ -126,9 +126,25 @@ export function placeLink(link: HTMLElement, offset: number) {
   holdPlace(link, area, settled);
 }
 
+/** The entries of a record's Activity, after its head row, in reading order. */
+function activityEntries(head: HTMLElement): HTMLElement[] {
+  const box = head.parentElement;
+  if (!box) return [];
+  return [...box.querySelectorAll<HTMLElement>(".audit-activity > li")].filter(
+    (entry) =>
+      head.compareDocumentPosition(entry) & Node.DOCUMENT_POSITION_FOLLOWING,
+  );
+}
+
+const focusOn = (el: HTMLElement) => {
+  if (!el.matches("a[href], button, [tabindex]")) el.tabIndex = -1;
+  el.focus({ preventScroll: true });
+};
+
 /**
- * The link is gone: the old scroll, clamped, then focus on the nearest link
- * still in view, else the Activity tab (or heading) above the list.
+ * The link is gone: the old scroll, clamped, then focus on the nearest
+ * entry still in view (its request link, if it has one), else the Activity
+ * tab (or heading) above the list.
  */
 export function placeNearest(head: HTMLElement, place: ActivityPlace) {
   const area = scrollParent(head);
@@ -136,23 +152,26 @@ export function placeNearest(head: HTMLElement, place: ActivityPlace) {
     place.scrollTop,
     Math.max(0, area.scrollHeight - area.clientHeight),
   );
-  const links = activityLinks(head);
-  const view = viewOf(area);
-  const at = nearestLink(
-    links.map((l) => l.getBoundingClientRect()),
-    view,
-    place.offset,
-  );
+  const entries = activityEntries(head);
+  const entry =
+    entries[
+      nearestEntry(
+        entries.map((e) => e.getBoundingClientRect()),
+        viewOf(area),
+        place.offset,
+      )
+    ];
+  if (entry) {
+    focusOn(entry.querySelector<HTMLElement>(".request-way-in") ?? entry);
+    return;
+  }
   // i18n-ignore: a CSS selector
   const rail = head.closest("section, aside");
   const heading =
     rail?.querySelector<HTMLElement>(
       '.rail-tabs [role="radio"][aria-checked="true"]',
     ) ?? rail?.querySelector<HTMLElement>("h2");
-  const target = links[at] ?? heading;
-  if (target === heading && heading && !heading.matches("button, [tabindex]"))
-    heading.tabIndex = -1;
-  target?.focus({ preventScroll: true });
+  if (heading) focusOn(heading);
 }
 
 /**

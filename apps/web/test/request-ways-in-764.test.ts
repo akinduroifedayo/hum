@@ -214,7 +214,11 @@ describe("opening", () => {
       shell,
       /source\?\.table === "work_order"\)\s+openWorkOrder\(source\.recordId\)/,
     );
-    assert.match(shell, /source\?\.table === "asset"\) setPage\("assets"\)/);
+    // #768: the asset is read again (access rechecked) before it shows.
+    assert.match(
+      shell,
+      /source\?\.table === "asset"\) \{\s+assets\.recheck\(\);\s+setPage\("assets"\);/,
+    );
   });
 });
 

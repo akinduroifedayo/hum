@@ -380,11 +380,12 @@ export function Shell({
   } | null>(null);
   /** Where focus stood when a command ran, until its page has landed. */
   const [landing, setLanding] = useState<HTMLElement | null>(null);
-  const requestLinksLeaveGuard = useRef<((leave: () => void) => void) | null>(
-    null,
-  );
-  const leavePage = (leave: () => void) => {
-    if (requestLinksLeaveGuard.current) requestLinksLeaveGuard.current(leave);
+  const requestLinksLeaveGuard = useRef<
+    ((leave: () => void, stay?: () => void) => void) | null
+  >(null);
+  const leavePage = (leave: () => void, stay?: () => void) => {
+    if (requestLinksLeaveGuard.current)
+      requestLinksLeaveGuard.current(leave, stay);
     else leave();
   };
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -575,11 +576,15 @@ export function Shell({
     [],
   );
   const [leaving, setLeaving] = useState<(() => void) | null>(null);
+  /** What the open leave dialog's cancel tells a browser move (#768). */
+  const leaveStay = useRef<(() => void) | null>(null);
   /** A settings page with unsaved edits asks before anything leaves it (#669). */
   const guard = useCallback(
-    (go: () => void) => {
-      if (asksBeforeLeaving(page, dirtyPages)) setLeaving(() => go);
-      else go();
+    (go: () => void, stay?: () => void) => {
+      if (asksBeforeLeaving(page, dirtyPages)) {
+        leaveStay.current = stay ?? null;
+        setLeaving(() => go);
+      } else go();
     },
     [page, dirtyPages],
   );
@@ -850,11 +855,12 @@ export function Shell({
     guarded: () =>
       asksBeforeLeaving(page, dirtyPages) ||
       requestLinksLeaveGuard.current !== null,
-    asking: leaving !== null,
-    ask: (go) => guard(() => leavePage(go)),
+    ask: (go, stay) => guard(() => leavePage(go, stay), stay),
     showSource: (source) => {
       if (source.table === "work_order") openWorkOrder(source.recordId);
       else {
+        // Access is checked again before the asset or its Activity shows.
+        assets.recheck();
         openTarget({ kind: "asset", id: source.recordId });
         assets.setRailTab("activity");
       }
@@ -1696,8 +1702,10 @@ export function Shell({
                 const { source, from } = requestView;
                 if (source?.table === "work_order")
                   openWorkOrder(source.recordId);
-                else if (source?.table === "asset") setPage("assets");
-                else setPage(from === "email" ? "notifications" : from);
+                else if (source?.table === "asset") {
+                  assets.recheck();
+                  setPage("assets");
+                } else setPage(from === "email" ? "notifications" : from);
               }}
               onOpenMySite={() => setPage("assets")}
               onOpenOrder={openWorkOrder}
@@ -2414,9 +2422,12 @@ export function Shell({
               onStay={() => {
                 setLeaving(null);
                 setLanding(null);
+                leaveStay.current?.();
+                leaveStay.current = null;
               }}
               onLeave={() => {
                 setLeaving(null);
+                leaveStay.current = null;
                 leaving();
               }}
             />

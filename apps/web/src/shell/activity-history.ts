@@ -3,7 +3,6 @@ import {
   type ActivityPlace,
   type ActivityReturn,
   openStamps,
-  popStep,
   type RequestArrival,
   type RequestPlace,
   readStamp,
@@ -11,6 +10,7 @@ import {
   stampState,
 } from "../activity-return.ts";
 import { requestPlace, STOPS } from "../activity-return-dom.ts";
+import { createTraversal } from "../activity-traversal.ts";
 import type { RequestSource, RequestWayIn } from "../request-ways-in-model.ts";
 
 // Going back (web, #768): the tab's history for a request opened from work
@@ -30,10 +30,8 @@ export function useActivityHistory(shell: {
   siteId: string;
   /** Whether the page shown asks before it is left. */
   guarded: () => boolean;
-  /** Whether its leave dialog is open now. */
-  asking: boolean;
-  /** Runs a move through the page's leave checks. */
-  ask: (go: () => void) => void;
+  /** Runs a move through the page's leave checks; `stay` when the reader cancels. */
+  ask: (go: () => void, stay: () => void) => void;
   showSource: (source: RequestSource) => void;
   showRequest: (
     requestId: string,
@@ -47,22 +45,53 @@ export function useActivityHistory(shell: {
   latest.current = shell;
   // This sign-in at this site: a stamp from any other never reopens anything.
   const token = useRef(crypto.randomUUID());
-  const here = useRef<Stamp | null>(null);
-  const passing = useRef<number | null>(null);
   const visits = useRef(new Map<number, RequestPlace>());
   const [returning, setReturning] = useState<ActivityReturn | null>(null);
   const returns = useRef(0);
+
+  const show = (to: Stamp, from: Stamp) => {
+    const now = latest.current;
+    if (from.entry.at === "request" && now.onRequest()) {
+      const left = requestPlace();
+      if (left) visits.current.set(from.idx, left);
+    }
+    if (to.entry.at === "source") {
+      returns.current += 1;
+      setReturning({
+        ...to.entry.place,
+        id: returns.current,
+        table: to.entry.source.table,
+        recordId: to.entry.source.recordId,
+      });
+      now.showSource(to.entry.source);
+    } else {
+      setReturning(null);
+      const place = visits.current.get(to.idx);
+      now.showRequest(
+        to.entry.requestId,
+        to.entry.source,
+        place ? { kind: "revisit", place } : { kind: "heading" },
+      );
+    }
+  };
+  const [nav] = useState(() =>
+    createTraversal({
+      go: (delta) => history.go(delta),
+      guarded: () => latest.current.guarded(),
+      ask: (go, stay) => latest.current.ask(go, stay),
+      show,
+    }),
+  );
 
   const siteWas = useRef(shell.siteId);
   useEffect(() => {
     if (siteWas.current === shell.siteId) return;
     siteWas.current = shell.siteId;
     token.current = crypto.randomUUID();
-    here.current = null;
-    passing.current = null;
+    nav.moved(null);
     visits.current.clear();
     setReturning(null);
-  }, [shell.siteId]);
+  }, [nav, shell.siteId]);
 
   // Hum puts the place back itself; the browser's own restore would fight it.
   useEffect(() => {
@@ -74,56 +103,11 @@ export function useActivityHistory(shell: {
   }, []);
 
   useEffect(() => {
-    const onPop = (event: PopStateEvent) => {
-      const now = latest.current;
-      const at = here.current;
-      const to = readStamp(event.state, token.current, now.siteId);
-      const step = popStep({
-        here: at?.idx ?? null,
-        to,
-        passing: passing.current,
-        asking: now.asking,
-        guarded: now.guarded(),
-      });
-      if (step === "ignore" || !to || !at) return;
-      if (step === "hold" || step === "ask") {
-        // Back where the reader was; nothing of the destination shows.
-        history.go(at.idx - to.idx);
-        if (step === "ask")
-          now.ask(() => {
-            passing.current = to.idx;
-            history.go(to.idx - at.idx);
-          });
-        return;
-      }
-      passing.current = null;
-      if (at.entry.at === "request" && now.onRequest()) {
-        const left = requestPlace();
-        if (left) visits.current.set(at.idx, left);
-      }
-      here.current = to;
-      if (to.entry.at === "source") {
-        returns.current += 1;
-        setReturning({
-          ...to.entry.place,
-          id: returns.current,
-          table: to.entry.source.table,
-          recordId: to.entry.source.recordId,
-        });
-        now.showSource(to.entry.source);
-      } else {
-        setReturning(null);
-        const place = visits.current.get(to.idx);
-        now.showRequest(
-          to.entry.requestId,
-          to.entry.source,
-          place ? { kind: "revisit", place } : { kind: "heading" },
-        );
-      }
-    };
+    const onPop = (event: PopStateEvent) =>
+      nav.popped(readStamp(event.state, token.current, latest.current.siteId));
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
-  }, []);
+  }, [nav]);
 
   // A pending return ends when the reader scrolls, points, touches or types.
   const pending = returning !== null;
@@ -146,7 +130,7 @@ export function useActivityHistory(shell: {
     (way: RequestWayIn, place: ActivityPlace | undefined) => {
       if (!place) return;
       const stamps = openStamps(
-        here.current?.idx ?? null,
+        nav.here?.idx ?? null,
         token.current,
         latest.current.siteId,
         way.source,
@@ -155,21 +139,20 @@ export function useActivityHistory(shell: {
       );
       history.replaceState(stampState(stamps.source), "");
       history.pushState(stampState(stamps.request), "");
-      here.current = stamps.request;
-      passing.current = null;
+      nav.moved(stamps.request);
       for (const idx of visits.current.keys())
         if (idx >= stamps.request.idx) visits.current.delete(idx);
       setReturning(null);
     },
-    [],
+    [nav],
   );
 
   const back = useCallback(() => {
-    if (here.current?.entry.at !== "request" || !latest.current.onRequest())
+    if (nav.here?.entry.at !== "request" || !latest.current.onRequest())
       return false;
     history.back();
     return true;
-  }, []);
+  }, [nav]);
 
   return { returning, returned, opened, back };
 }
