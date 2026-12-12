@@ -535,6 +535,7 @@ export function mount(
     get(files.find((f) => functionsOf(f).has(n)) ?? file, n);
   const sent = new Map<string, string>();
   return {
+    unmount: () => hooks.sweep(),
     show(
       props: (component: (name: string) => unknown) => Record<string, unknown>,
     ): Drawn[] {

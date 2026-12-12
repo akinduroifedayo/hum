@@ -149,6 +149,7 @@ function keyboardOf(platform: Platform, phone: Phone) {
   return {
     isVisible: () => metrics !== null,
     metrics: () => metrics ?? undefined,
+    count: (event: string) => listeners.get(event)?.size ?? 0,
     dismiss: () => {},
     addListener(name: string, listener: Listener) {
       const set = listeners.get(name) ?? new Set();
@@ -185,6 +186,9 @@ export interface Scene {
   fontScale: number;
   /** Draws the sheet again, as React would after a state change. */
   show(): Drawn;
+  activatePan(): void;
+  unmount(): void;
+  listeners(event: string): number;
   /**
    * Shows the keyboard; `held` more passes run with any animated scroll it
    * starts still in flight, its onScroll not sent, before it lands.
@@ -261,6 +265,7 @@ export function reportScene({
   /** Stand-ins its own file needs. */
   more?: Record<string, unknown>;
 }): Scene {
+  let activatePan: () => void;
   const keyboard = keyboardOf(platform, phone);
   const ios = platform === "ios";
   let closes = 0;
@@ -387,8 +392,10 @@ export function reportScene({
     // expo-haptics.
     impactAsync: () => Promise.resolve(),
     ImpactFeedbackStyle: { Light: "light" },
-    // react-native-gesture-handler: the pan is never driven here.
-    usePanGesture: () => ({}),
+    usePanGesture: (pan: { onActivate(): void }) => {
+      activatePan = pan.onActivate;
+      return pan;
+    },
     GestureStateManager: { activate: () => {}, fail: () => {} },
     GestureDetector: passThrough("GestureDetector"),
     GestureHandlerRootView: function GestureHandlerRootView(props: {
@@ -719,6 +726,9 @@ export function reportScene({
     platform,
     fontScale,
     show: () => show(),
+    activatePan: () => activatePan(),
+    unmount: sheet.unmount,
+    listeners: keyboard.count,
     keyboardUp(held = 0) {
       current();
       keyboard.show();

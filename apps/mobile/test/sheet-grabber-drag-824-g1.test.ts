@@ -202,6 +202,30 @@ describe("landing at half shows the content's top (#824 G1, design ruling 765450
   });
 });
 
+for (const platform of ["ios", "android"] as const)
+  it(`removes the hide listener and cancels its timer on unmount before keyboard hide (${platform})`, (t) => {
+    const s = reportScene({ platform, fontScale: 1 });
+    s.show();
+    s.focus(fieldLabel);
+    s.keyboardUp();
+    const { event, goneMs } = keyboardLeaveOf(platform === "ios");
+    const before = s.listeners(event);
+    const start = t.mock.method(globalThis, "setTimeout");
+    const cancel = t.mock.method(globalThis, "clearTimeout");
+    s.activatePan();
+    assert.equal(s.listeners(event), before + 1);
+    const timer = start.mock.calls.find(
+      (c) => c.arguments[1] === goneMs,
+    )?.result;
+    assert.ok(timer);
+    const cancelled = () =>
+      cancel.mock.calls.some((c) => c.arguments[0] === timer);
+    assert.equal(cancelled(), false);
+    s.unmount();
+    assert.equal(s.listeners(event), 0);
+    assert.equal(cancelled(), true);
+  });
+
 describe("a keyboard-up grabber drag on the Pixel (#824 G1, rulings 7653433865 and 7654506274)", () => {
   const pixel = phones.android;
   const tops = detentTopsOf(pixel.height, pixel.topInset);
