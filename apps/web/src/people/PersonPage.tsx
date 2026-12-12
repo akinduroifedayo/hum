@@ -242,7 +242,7 @@ function RoleEditor({
         <RolePicker
           title={peopleCopy.companyRole}
           aside={peopleCopy.companyRoleAside}
-          type="radio"
+          pick="one"
           name={`company-role-${person.id}`}
           roles={COMPANY_ROLES}
           picked={edit.role ? [edit.role] : []}
@@ -285,7 +285,7 @@ function RoleEditor({
       <RolePicker
         title={peopleCopy.rolesAt(site.name)}
         aside={peopleCopy.siteRolesAside(offered)}
-        type="checkbox"
+        pick="many"
         name={`roles-${person.id}-${site.id}`}
         roles={offered}
         picked={edit.roles}

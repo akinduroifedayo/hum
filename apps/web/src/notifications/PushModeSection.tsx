@@ -1,5 +1,6 @@
 import { pushModes } from "@hum/session";
 import { useEffect, useReducer, useRef } from "react";
+import { RadioChoice, RadioDot, RadioGroup } from "@/radio.tsx";
 import {
   createPushModeApi,
   type PushMode,
@@ -97,42 +98,52 @@ export function PushModeSection({
   return (
     <section className="notif-push" aria-labelledby="notif-push-title">
       {heading}
-      <fieldset
-        className={`notif-push-cards${online ? "" : " is-offline"}`}
+      <RadioGroup
         aria-labelledby="notif-push-title"
+        name="push-from-server"
+        value={shown}
+        onChange={(mode) => dispatch({ kind: "pick", mode: mode as PushMode })}
         aria-describedby="notif-push-scope"
-        aria-busy={busy}
-        disabled={!online}
+        isBusy={busy}
+        isDisabled={!online}
+        optionsClassName=""
       >
-        {pushModes.map((mode) => (
-          <label
-            key={mode}
-            className={`notif-push-card${shown === mode ? " is-chosen" : ""}`}
-          >
-            <input
-              ref={(input) => {
+        <fieldset
+          role="presentation"
+          className={`notif-push-cards${online ? "" : " is-offline"}`}
+          disabled={!online}
+        >
+          {pushModes.map((mode) => (
+            <RadioChoice
+              key={mode}
+              inputRef={(input) => {
                 if (input) radios.current.set(mode, input);
                 else radios.current.delete(mode);
               }}
-              type="radio"
-              name="push-from-server"
-              className="notif-push-radio"
+              className={`notif-push-card${shown === mode ? " is-chosen" : ""}`}
               value={mode}
-              checked={shown === mode}
-              disabled={disabled && shown !== mode}
-              onChange={() => dispatch({ kind: "pick", mode })}
-            />
-            <span className="notif-push-card-text">
-              <span className="notif-push-card-title">
-                {words.modes[mode].title}
-              </span>
-              <span className="notif-push-card-body">
-                {words.modes[mode].body}
-              </span>
-            </span>
-          </label>
-        ))}
-      </fieldset>
+              isDisabled={disabled && shown !== mode}
+            >
+              {({ isSelected, isFocusVisible }) => (
+                <>
+                  <RadioDot
+                    selected={isSelected}
+                    focusVisible={isFocusVisible}
+                  />
+                  <span className="notif-push-card-text">
+                    <span className="notif-push-card-title">
+                      {words.modes[mode].title}
+                    </span>
+                    <span className="notif-push-card-body">
+                      {words.modes[mode].body}
+                    </span>
+                  </span>
+                </>
+              )}
+            </RadioChoice>
+          ))}
+        </fieldset>
+      </RadioGroup>
       <p id="notif-push-scope">{words.scope}</p>
       {!online ? (
         <p className="notif-push-offline" role="status">

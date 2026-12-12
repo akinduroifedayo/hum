@@ -19,6 +19,7 @@ import {
   useState,
 } from "react";
 import { Badge } from "@/badge.tsx";
+import { RadioChoice, RadioDot, RadioGroup } from "@/radio.tsx";
 import { Modal } from "../asset-types/TypeDialogs.tsx";
 import { Icon } from "../shell/Icon.tsx";
 import { holdCopy as words } from "../work-order-hold-copy.ts";
@@ -259,6 +260,7 @@ export function PutOnHoldDialog({
   onClose: () => void;
 }) {
   const [reasonKey, setReasonKey] = useState<string | null>(null);
+  const reasonsId = useId();
   const [note, setNote] = useState("");
   const [reasonError, setReasonError] = useState<string | null>(null);
   const [noteError, setNoteError] = useState<string | null>(null);
@@ -300,36 +302,41 @@ export function PutOnHoldDialog({
             </p>
           ) : null}
 
-          <fieldset className="wo-hold-reasons-fieldset">
-            <legend className="hum-label wo-field-label">
+          <fieldset role="presentation" className="wo-hold-reasons-fieldset">
+            <legend
+              id={`${reasonsId}-legend`}
+              className="hum-label wo-field-label"
+            >
               {words.reasonLegend}
             </legend>
-            <div className="wo-hold-reason-options" role="radiogroup">
-              {reasons.map((r) => {
-                const checked = reasonKey === r.key;
-                return (
-                  <label
-                    key={r.key}
-                    className={`wo-hold-reason-option${checked ? " is-selected" : ""}`}
-                  >
-                    <input
-                      type="radio"
-                      name="hold-reason"
-                      value={r.key}
-                      checked={checked}
-                      onChange={() => {
-                        setReasonKey(r.key);
-                        setReasonError(null);
-                      }}
-                    />
-                    <span className="wo-hold-option-icon" aria-hidden="true">
-                      <Icon id={holdReasonIconOf(r)} size={18} />
-                    </span>
-                    <span className="wo-hold-option-label">{r.name}</span>
-                  </label>
-                );
-              })}
-            </div>
+            <RadioGroup
+              aria-labelledby={`${reasonsId}-legend`}
+              name="hold-reason"
+              value={reasonKey}
+              onChange={(key) => {
+                setReasonKey(key);
+                setReasonError(null);
+              }}
+              optionsClassName="wo-hold-reason-options"
+            >
+              {reasons.map((r) => (
+                <RadioChoice
+                  key={r.key}
+                  className={`wo-hold-reason-option${reasonKey === r.key ? " is-selected" : ""}`}
+                  value={r.key}
+                >
+                  {({ isSelected }) => (
+                    <>
+                      <RadioDot selected={isSelected} />
+                      <span className="wo-hold-option-icon" aria-hidden="true">
+                        <Icon id={holdReasonIconOf(r)} size={18} />
+                      </span>
+                      <span className="wo-hold-option-label">{r.name}</span>
+                    </>
+                  )}
+                </RadioChoice>
+              ))}
+            </RadioGroup>
             {reasonError ? (
               <p className="hum-field-error" role="alert">
                 {reasonError}

@@ -17,6 +17,7 @@ import {
 } from "react";
 import { Badge } from "@/badge.tsx";
 import { Menu, MenuItem, MenuTrigger } from "@/menu.tsx";
+import { Switch } from "@/switch.tsx";
 import { humFetch } from "../api-call.ts";
 import type { DocumentsApi, DocumentsFailure } from "../documents-api.ts";
 import { words } from "../documents-copy.ts";
@@ -950,24 +951,20 @@ function KeepOnPhones({
   const [busy, setBusy] = useState(false);
   return (
     <div className="doc-keep">
-      <label className="doc-keep-row">
+      <Switch
+        labelPlacement="start"
+        aria-describedby={problem ? `${helpId}-error ${helpId}` : helpId}
+        isBusy={busy}
+        isSelected={keep}
+        isDisabled={busy}
+        onChange={async (on) => {
+          setBusy(true);
+          setProblem(await onChange(on));
+          setBusy(false);
+        }}
+      >
         <span className="doc-title">{words.keepOnPhones}</span>
-        <input
-          type="checkbox"
-          role="switch"
-          className="ai-switch"
-          aria-checked={keep}
-          aria-describedby={problem ? `${helpId}-error ${helpId}` : helpId}
-          aria-busy={busy}
-          checked={keep}
-          disabled={busy}
-          onChange={async (e) => {
-            setBusy(true);
-            setProblem(await onChange(e.target.checked));
-            setBusy(false);
-          }}
-        />
-      </label>
+      </Switch>
       {problem ? (
         <p id={`${helpId}-error`} className="hum-field-error">
           {problem}

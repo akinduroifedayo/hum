@@ -12,6 +12,8 @@ import {
 } from "@hum/session";
 import { useId, useMemo, useReducer, useRef, useState } from "react";
 import { Checkbox } from "@/checkbox.tsx";
+import { RadioChoice, RadioGroup } from "@/radio.tsx";
+import { Switch } from "@/switch.tsx";
 import type { LabelsApi } from "../labels-api.ts";
 import { labelsCopy as words } from "../labels-copy.ts";
 import {
@@ -84,29 +86,6 @@ function CopiesStepper({
         +
       </button>
     </fieldset>
-  );
-}
-
-function Switch({
-  label,
-  checked,
-  onChange,
-}: {
-  label: string;
-  checked: boolean;
-  onChange: (on: boolean) => void;
-}) {
-  return (
-    <label className="lst-switch">
-      <span>{label}</span>
-      <input
-        type="checkbox"
-        role="switch"
-        aria-checked={checked}
-        checked={checked}
-        onChange={(e) => onChange(e.target.checked)}
-      />
-    </label>
   );
 }
 
@@ -328,29 +307,29 @@ export function PrintLabels({
         <div className="lst-modal-body">
           <div className="lst-modal-preview">{preview}</div>
           <div className="lst-modal-settings">
-            <fieldset className="lst-size-rows">
-              <legend>{words.size}</legend>
-              {labelSizes.map((size) => (
-                <label key={size} className="lst-size-row">
-                  <input
-                    className="lst-sr"
-                    type="radio"
-                    value={size}
-                    name={`${titleId}-size`}
-                    checked={state.options.size === size}
-                    onChange={() => setSize(size)}
-                  />
-                  <span className="lst-size-name">
-                    {words.sizes[size].name}
-                  </span>
-                  <span className="lst-measure lst-row-measure">
-                    {size === "sheet"
-                      ? words.sheetRow(state.options.stock, record.copies)
-                      : words.rollMeasure[size].metric}
-                  </span>
-                </label>
-              ))}
-            </fieldset>
+            <RadioGroup
+              aria-labelledby={`${titleId}-size-legend`}
+              name={`${titleId}-size`}
+              value={state.options.size}
+              onChange={(size) => setSize(size as LabelSize)}
+              optionsClassName=""
+            >
+              <fieldset role="presentation" className="lst-size-rows">
+                <legend id={`${titleId}-size-legend`}>{words.size}</legend>
+                {labelSizes.map((size) => (
+                  <RadioChoice key={size} className="lst-size-row" value={size}>
+                    <span className="lst-size-name">
+                      {words.sizes[size].name}
+                    </span>
+                    <span className="lst-measure lst-row-measure">
+                      {size === "sheet"
+                        ? words.sheetRow(state.options.stock, record.copies)
+                        : words.rollMeasure[size].metric}
+                    </span>
+                  </RadioChoice>
+                ))}
+              </fieldset>
+            </RadioGroup>
             <div className="lst-copies-row">
               <span>{words.copiesLabel}</span>
               <CopiesStepper
@@ -461,10 +440,13 @@ export function PrintLabels({
           />
         </div>
         <Switch
-          label={words.includeChildren}
-          checked={state.includeChildren}
+          className="lst-switch"
+          labelPlacement="start"
+          isSelected={state.includeChildren}
           onChange={(on) => dispatch({ type: "include_children", on })}
-        />
+        >
+          {words.includeChildren}
+        </Switch>
         {rows.length === 0 && state.query ? (
           <div className="lst-empty">
             <p>{words.noResults(state.query)}</p>
@@ -598,34 +580,37 @@ export function PrintLabels({
       </section>
 
       <section className="lst-rail" aria-label={words.labelSize}>
-        <fieldset className="lst-sizes">
-          <legend className="lst-section">{words.labelSize}</legend>
-          {labelSizes.map((size) => {
-            const on = state.options.size === size;
-            return (
-              <label key={size} className="lst-size">
-                <input
-                  className="lst-sr"
-                  type="radio"
-                  value={size}
-                  name={`${titleId}-size`}
-                  checked={on}
-                  onChange={() => setSize(size)}
-                />
-                <span className="lst-size-name">
-                  {words.sizes[size].name}
-                  {on ? <Icon id="check" size={16} /> : null}
-                </span>
-                <span className="lst-mono lst-measure">
-                  {size === "sheet"
-                    ? words.sheetMeasure[state.options.stock]
-                    : words.rollMeasure[size].both}
-                </span>
-                <span className="lst-muted">{words.sizes[size].use}</span>
-              </label>
-            );
-          })}
-        </fieldset>
+        <RadioGroup
+          aria-labelledby={`${titleId}-sizes-legend`}
+          name={`${titleId}-size`}
+          value={state.options.size}
+          onChange={(size) => setSize(size as LabelSize)}
+          optionsClassName=""
+        >
+          <fieldset role="presentation" className="lst-sizes">
+            <legend id={`${titleId}-sizes-legend`} className="lst-section">
+              {words.labelSize}
+            </legend>
+            {labelSizes.map((size) => (
+              <RadioChoice key={size} className="lst-size" value={size}>
+                {({ isSelected }) => (
+                  <>
+                    <span className="lst-size-name">
+                      {words.sizes[size].name}
+                      {isSelected ? <Icon id="check" size={16} /> : null}
+                    </span>
+                    <span className="lst-mono lst-measure">
+                      {size === "sheet"
+                        ? words.sheetMeasure[state.options.stock]
+                        : words.rollMeasure[size].both}
+                    </span>
+                    <span className="lst-muted">{words.sizes[size].use}</span>
+                  </>
+                )}
+              </RadioChoice>
+            ))}
+          </fieldset>
+        </RadioGroup>
         {state.options.size === "sheet" ? (
           <div className="lst-group">
             <h3 className="lst-section">{words.paperGuides}</h3>
@@ -645,12 +630,15 @@ export function PrintLabels({
             </SegmentedControl>
             <p className="lst-muted">{words.stockNote(units)}</p>
             <Switch
-              label={words.cutGuides}
-              checked={state.options.cut_guides}
+              className="lst-switch"
+              labelPlacement="start"
+              isSelected={state.options.cut_guides}
               onChange={(on) =>
                 dispatch({ type: "options", options: { cut_guides: on } })
               }
-            />
+            >
+              {words.cutGuides}
+            </Switch>
           </div>
         ) : null}
         <div className="lst-group">

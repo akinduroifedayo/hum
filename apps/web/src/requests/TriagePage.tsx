@@ -34,6 +34,7 @@ import {
 } from "react";
 import { Badge } from "@/badge.tsx";
 import { Checkbox } from "@/checkbox.tsx";
+import { Radio, RadioGroup } from "@/radio.tsx";
 import {
   SegmentedControl,
   SegmentedControlItem,
@@ -1103,20 +1104,27 @@ function RequestSheet({
               </select>
             )}
           </Row>
-          <fieldset className="wo-fieldset">
-            <legend className="hum-label">{words.urgency}</legend>
-            <div className="wo-urgency">
+          <fieldset role="presentation" className="wo-fieldset">
+            <legend
+              id={`triage-urgency-${request.id}-legend`}
+              className="hum-label"
+            >
+              {words.urgency}
+            </legend>
+            <RadioGroup
+              aria-labelledby={`triage-urgency-${request.id}-legend`}
+              name={`triage-urgency-${request.id}`}
+              value={urgency}
+              onChange={(u) =>
+                setDraft({ ...draft, urgency: u as (typeof urgencies)[number] })
+              }
+              isDisabled={busy}
+              isInvalid={Boolean(approveProblems.urgency)}
+              optionsClassName="wo-urgency"
+            >
               {urgencies.map((u) => (
-                <label key={u} className="wo-urgency-row">
-                  <input
-                    type="radio"
-                    name={`triage-urgency-${request.id}`}
-                    checked={urgency === u}
-                    disabled={busy}
-                    aria-invalid={approveProblems.urgency ? true : undefined}
-                    onChange={() => setDraft({ ...draft, urgency: u })}
-                  />
-                  <span>
+                <Radio key={u} className="wo-urgency-row" value={u}>
+                  <span className="wo-urgency-text">
                     <span className="wo-urgency-name">
                       {urgencyLabels[u]}{" "}
                       {suggestedUrgency === u ? (
@@ -1127,9 +1135,9 @@ function RequestSheet({
                     </span>
                     <span className="at-help">{urgencyLines[u]}</span>
                   </span>
-                </label>
+                </Radio>
               ))}
-            </div>
+            </RadioGroup>
             {approveProblems.urgency ? (
               <p className="hum-field-error at-error">
                 {approveProblems.urgency}
@@ -1198,57 +1206,64 @@ function RequestSheet({
               onChange={(e) => setMergeQuery(e.target.value)}
             />
           </label>
-          <fieldset className="wo-fieldset">
-            <legend className="sr-only">{words.mergeTitle}</legend>
-            {(
-              [
-                [words.humsMatch, suggestedMatch ? [suggestedMatch] : []],
+          <RadioGroup
+            aria-labelledby={`triage-merge-${request.id}-legend`}
+            name={`triage-merge-${request.id}`}
+            value={mergeTarget ?? null}
+            onChange={setTarget}
+            isDisabled={busy}
+            optionsClassName=""
+          >
+            <fieldset role="presentation" className="wo-fieldset">
+              <legend
+                id={`triage-merge-${request.id}-legend`}
+                className="sr-only"
+              >
+                {words.mergeTitle}
+              </legend>
+              {(
                 [
-                  words.onThisAsset,
-                  targets.onAsset.filter((w) => w.id !== suggestedMatch?.id),
-                ],
-                [
-                  words.otherOpen,
-                  targets.others.filter((w) => w.id !== suggestedMatch?.id),
-                ],
-              ] as const
-            ).map(([label, rows]) =>
-              rows.length === 0 ? null : (
-                <div key={label} className="wo-urgency">
-                  <p className="hum-label">{label}</p>
-                  {rows.map((w) => (
-                    <label key={w.id} className="wo-urgency-row">
-                      <input
-                        type="radio"
-                        name={`triage-merge-${request.id}`}
-                        checked={mergeTarget === w.id}
-                        disabled={busy}
-                        onChange={() => setTarget(w.id)}
-                      />
-                      <span>
-                        <span className="wo-urgency-name">
-                          {`${codeOf(w)} · ${w.title}`}
+                  [words.humsMatch, suggestedMatch ? [suggestedMatch] : []],
+                  [
+                    words.onThisAsset,
+                    targets.onAsset.filter((w) => w.id !== suggestedMatch?.id),
+                  ],
+                  [
+                    words.otherOpen,
+                    targets.others.filter((w) => w.id !== suggestedMatch?.id),
+                  ],
+                ] as const
+              ).map(([label, rows]) =>
+                rows.length === 0 ? null : (
+                  <div key={label} className="wo-urgency">
+                    <p className="hum-label">{label}</p>
+                    {rows.map((w) => (
+                      <Radio key={w.id} className="wo-urgency-row" value={w.id}>
+                        <span className="wo-urgency-text">
+                          <span className="wo-urgency-name">
+                            {`${codeOf(w)} · ${w.title}`}
+                          </span>
+                          <span className="at-help">
+                            {t("web.requests.TriagePage.RequestSheet.2", {
+                              workOrderStatusLabels:
+                                workOrderStatusLabels[w.status],
+                              priority: w.priority,
+                            })}
+                          </span>
                         </span>
-                        <span className="at-help">
-                          {t("web.requests.TriagePage.RequestSheet.2", {
-                            workOrderStatusLabels:
-                              workOrderStatusLabels[w.status],
-                            priority: w.priority,
-                          })}
-                        </span>
-                      </span>
-                    </label>
-                  ))}
-                </div>
-              ),
-            )}
-            {targets.onAsset.length + targets.others.length === 0 ? (
-              <p className="at-help">{words.noOpenWork}</p>
-            ) : null}
-            {triedMerge && !picked ? (
-              <p className="hum-field-error at-error">{words.pickTarget}</p>
-            ) : null}
-          </fieldset>
+                      </Radio>
+                    ))}
+                  </div>
+                ),
+              )}
+              {targets.onAsset.length + targets.others.length === 0 ? (
+                <p className="at-help">{words.noOpenWork}</p>
+              ) : null}
+              {triedMerge && !picked ? (
+                <p className="hum-field-error at-error">{words.pickTarget}</p>
+              ) : null}
+            </fieldset>
+          </RadioGroup>
           {picked ? (
             <p className="at-help">
               {words.mergeNote(codeOf(picked), picked.priority)}

@@ -1,5 +1,6 @@
 import {
   type InputHTMLAttributes,
+  type KeyboardEventHandler,
   type ReactNode,
   type Ref,
   useId,
@@ -97,10 +98,13 @@ export function Chevron({ children }: { children: ReactNode }) {
 export function PasswordInput({
   inputRef,
   showLabel = authCopy.showPassword,
+  onShowKeyDown,
   ...input
 }: InputHTMLAttributes<HTMLInputElement> & {
   inputRef?: Ref<HTMLInputElement>;
   showLabel?: string;
+  /** Key handler for the show button, e.g. `keepArrowKeys` in a RadioGroup. */
+  onShowKeyDown?: KeyboardEventHandler<HTMLButtonElement>;
 }) {
   const [shown, setShown] = useState(false);
   return (
@@ -118,6 +122,7 @@ export function PasswordInput({
         aria-label={showLabel}
         aria-pressed={shown}
         onClick={() => setShown((s) => !s)}
+        onKeyDown={onShowKeyDown}
       >
         <Icon id="eye" size={16} />
       </button>
