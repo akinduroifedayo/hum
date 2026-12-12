@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
+import { nativeType } from "@hum/tokens";
 import { noteBorder } from "../src/auth/look.ts";
 import { flagCopy } from "../src/flags/copy.ts";
 import {
@@ -12,6 +13,7 @@ import {
 import { assetPageOrder } from "../src/locations/record-page.ts";
 import { touchTarget } from "../src/shell/layout.ts";
 import { type Drawn, mount, type World } from "./render-bar.ts";
+import { frame, stylesOf } from "./yoga-style.ts";
 
 // #979 (look sweep F-C): the first-run flag tip at large text. DESIGN.md ›
 // Asset Page & Asset Forms (#53) › The tip at large text:
@@ -268,13 +270,16 @@ const said = (children: unknown): string =>
       : "";
 
 describe("from 200% the tip is a note in the page", () => {
+  const pageInset = Number(
+    stylesOf("locations/AssetsTab.tsx").inset?.paddingHorizontal,
+  );
   for (const { platform, width } of PHONES)
     for (const fontScale of SCALES.filter((s) => s >= 2))
       it(`${platform} ${fontScale}×: flag, title, whole sentence and a close at the top right`, () => {
         announced.length = 0;
         let closed = 0;
         const d = mount(
-          worldOf(platform, width, fontScale),
+          worldOf(platform, width - 2 * pageInset, fontScale),
           "locations/AssetsTab.tsx",
           "FlagTipNote",
           noteExtra(platform, fontScale),
@@ -323,6 +328,30 @@ describe("from 200% the tip is a note in the page", () => {
           `at the right: ${box.left + box.width} of ${n.width}`,
         );
         assert.ok(slop <= pad, "its reach stays inside the note");
+
+        const [titleText, bodyText] = texts;
+        assert.ok(titleText && bodyText);
+        const heading = frame(titleText.node);
+        const body = frame(bodyText.node);
+        if (platform === "ios" && fontScale === 3.571) {
+          // Core Text measures "equipment" at 5125pt in the shipped
+          // Geist_600SemiBold.ttf at 1000pt, including kerning.
+          const wordWidth = 5.125 * nativeType.ios.body.size * fontScale;
+          assert.ok(
+            heading.width >= wordWidth,
+            `AX5 heading has ${heading.width}pt; equipment needs ${wordWidth.toFixed(2)}pt`,
+          );
+        }
+        const flag = icons[0];
+        assert.ok(flag);
+        const flagBox = frame(flag.node);
+        const closeBox = frame(close.node);
+        assert.ok(heading.y >= flagBox.y + flagBox.height);
+        assert.ok(heading.y >= closeBox.y + closeBox.height + slop);
+        assert.ok(Math.abs(heading.width - (n.width - 2 * pad)) <= 1);
+        assert.deepEqual([heading.x, heading.width], [body.x, body.width]);
+        assert.ok(d.parts.indexOf(bodyText) < d.parts.indexOf(close));
+        assert.ok(body.y + body.height <= frame(note.node).y + n.height);
 
         (close.props.onPress as () => void)();
         assert.equal(closed, 1);
