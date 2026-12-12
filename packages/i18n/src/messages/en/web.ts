@@ -2506,7 +2506,6 @@ export const web = {
   "web.locations-copy.locationsCopy.addLocation": "Add location",
   "web.locations-copy.locationsCopy.addInside": "Add location inside {name}",
   "web.locations-copy.locationsCopy.rename": "Rename",
-  "web.locations-copy.locationsCopy.renameKey": "F2",
   "web.locations-copy.locationsCopy.move": "Move to another location…",
   "web.locations-copy.locationsCopy.newLocationName": "New location name",
   "web.locations-copy.locationsCopy.addHelp":

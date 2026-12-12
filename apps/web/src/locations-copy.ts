@@ -65,7 +65,6 @@ export const locationsCopy = {
   addInside: (name: string) =>
     t("web.locations-copy.locationsCopy.addInside", { name }),
   rename: t("web.locations-copy.locationsCopy.rename"),
-  renameKey: t("web.locations-copy.locationsCopy.renameKey"),
   move: t("web.locations-copy.locationsCopy.move"),
 
   newLocationName: t("web.locations-copy.locationsCopy.newLocationName"),
