@@ -101,6 +101,19 @@ export function TagGroup<T extends object>({
               : undefined
           }
           className="flex max-w-full min-w-0 flex-wrap gap-1.5 outline-none"
+          render={(gridProps, { state }) => {
+            const allDisabled =
+              state.collection.size > 0 &&
+              [...state.collection].every(({ key }) =>
+                state.selectionManager.isDisabled(key),
+              );
+            return (
+              <div
+                {...gridProps}
+                tabIndex={allDisabled ? -1 : gridProps.tabIndex}
+              />
+            );
+          }}
         >
           {children}
         </AriaTagList>
