@@ -57,7 +57,11 @@ import {
   useState,
 } from "react";
 import { Badge } from "@/badge.tsx";
-import { ChipMenu } from "../audit/AuditTrailPage.tsx";
+import {
+  ChipMenu,
+  ChipMenuRows,
+  MenuOption,
+} from "../audit/AuditTrailPage.tsx";
 import {
   RecordActivity,
   type RecordActivityState,
@@ -376,7 +380,6 @@ export function WorkOrdersPage({
   const leadButtonRef = useRef<HTMLButtonElement>(null);
   const guardTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const statusRef = useRef<HTMLButtonElement>(null);
-  const moreRef = useRef<HTMLButtonElement>(null);
   const returnTo = useRef<HTMLElement | null>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const drawerRef = useRef<HTMLElement>(null);
@@ -554,12 +557,13 @@ export function WorkOrdersPage({
     if (queueOpen) closeQueue();
   };
   const openFromList = (id: string) => open(id, "list");
-  const openDialog = (next: WorkOrderDialog, trigger?: HTMLElement | null) => {
+  // A menu row hands focus back to its trigger before it runs (the menu
+  // part), so what has focus here is the button the dialog returns to.
+  const openDialog = (next: WorkOrderDialog) => {
     returnTo.current =
-      trigger ??
-      (document.activeElement instanceof HTMLElement
+      document.activeElement instanceof HTMLElement
         ? document.activeElement
-        : null);
+        : null;
     setPopover(false);
     setMore(false);
     setDialog(next);
@@ -1193,11 +1197,7 @@ export function WorkOrdersPage({
     : undefined;
   const editOrder =
     order && mayEdit(order, may)
-      ? () =>
-          openDialog(
-            { kind: "edit", id: order.id },
-            inMenu.includes("edit") ? moreRef.current : undefined,
-          )
+      ? () => openDialog({ kind: "edit", id: order.id })
       : undefined;
   const showActivity = () => {
     setRailTab("activity");
@@ -1322,30 +1322,18 @@ export function WorkOrdersPage({
       header.changeStatus !== "none" &&
       (options.length > 0 || canHold) ? (
       <div className="wo-status-anchor">
-        <button
-          ref={statusRef}
-          type="button"
-          className="hum-btn hum-btn--secondary"
-          aria-haspopup="menu"
-          aria-expanded={popover}
-          aria-busy={moving ? true : undefined}
+        <StatusPopover
+          order={order}
+          options={options}
+          anchor={statusRef}
+          busy={moving}
           disabled={!online}
-          onClick={() => setPopover((was) => !was)}
-        >
-          {words.changeStatus}
-          <Icon id="chevron-down" size={14} />
-        </button>
-        {popover ? (
-          <StatusPopover
-            order={order}
-            options={options}
-            anchor={statusRef}
-            busy={moving}
-            onPick={(o) => void pick(o)}
-            onPutOnHold={canHold ? openPutOnHold : undefined}
-            onClose={() => setPopover(false)}
-          />
-        ) : null}
+          sheet={pinned}
+          isOpen={popover}
+          onOpenChange={setPopover}
+          onPick={(o) => void pick(o)}
+          onPutOnHold={canHold ? openPutOnHold : undefined}
+        />
       </div>
     ) : null;
   const rail = order ? (
@@ -1474,38 +1462,23 @@ export function WorkOrdersPage({
               planning ||
               menuEdit ||
               menuFollowUp ? (
-                <div className="wo-status-anchor">
-                  <button
-                    ref={moreRef}
-                    type="button"
-                    className="hum-btn hum-btn--secondary"
-                    aria-label={words.moreActions}
-                    aria-haspopup="menu"
-                    aria-expanded={more}
-                    onClick={() => setMore((was) => !was)}
-                  >
-                    <Icon id="more" size={14} />
-                  </button>
-                  {more ? (
-                    <MoreMenu
-                      anchor={moreRef}
-                      onEdit={menuEdit}
-                      editDisabled={!online}
-                      onFollowUp={menuFollowUp}
-                      onAssign={
-                        planning
-                          ? () => openDialog({ kind: "plan", id: order.id })
-                          : undefined
-                      }
-                      onChangePriority={
-                        mayChangePriority(order, may)
-                          ? () => openDialog({ kind: "priority", id: order.id })
-                          : undefined
-                      }
-                      onClose={() => setMore(false)}
-                    />
-                  ) : null}
-                </div>
+                <MoreMenu
+                  isOpen={more}
+                  onOpenChange={setMore}
+                  onEdit={menuEdit}
+                  editDisabled={!online}
+                  onFollowUp={menuFollowUp}
+                  onAssign={
+                    planning
+                      ? () => openDialog({ kind: "plan", id: order.id })
+                      : undefined
+                  }
+                  onChangePriority={
+                    mayChangePriority(order, may)
+                      ? () => openDialog({ kind: "priority", id: order.id })
+                      : undefined
+                  }
+                />
               ) : null}
               {pinned ? null : resumeAction}
               {pinned ? null : statusAction}
@@ -1817,7 +1790,15 @@ export function WorkOrdersPage({
               {statusAction}
             </div>
             {popover ? (
-              <div className="wo-bar-scrim" aria-hidden="true" />
+              // A press on the scrim closes the Change status sheet.
+              <div
+                className="wo-bar-scrim"
+                aria-hidden="true"
+                onClick={() => {
+                  setPopover(false);
+                  statusRef.current?.focus();
+                }}
+              />
             ) : null}
           </div>
         ) : null}
@@ -2056,27 +2037,22 @@ function WorkOrderList({
         <Search query={query} filterRef={filterRef} onQuery={onQuery} />
         <ChipMenu
           label={priorityChipText(chosen)}
+          name={words.priorityChip}
           active={chosen.length > 0}
           onClear={() => onChoose([])}
+          choice="multiple"
         >
-          {() =>
-            priorities.map((p) => (
-              <button
+          <ChipMenuRows selected={chosen.map(String)}>
+            {priorities.map((p) => (
+              <MenuOption
                 key={p}
-                type="button"
-                role="menuitemcheckbox"
-                aria-checked={chosen.includes(p)}
-                className="audit-menu-row"
-                onClick={() => onChoose(togglePriority(chosen, p))}
-              >
-                <span className="audit-menu-box" aria-hidden="true">
-                  {chosen.includes(p) ? <Icon id="check" size={12} /> : null}
-                </span>
-                <span className="audit-menu-label">{words.priority(p)}</span>
-                <span className="audit-menu-count">{counts.byPriority[p]}</span>
-              </button>
-            ))
-          }
+                id={String(p)}
+                label={words.priority(p)}
+                count={counts.byPriority[p]}
+                onPick={() => onChoose(togglePriority(chosen, p))}
+              />
+            ))}
+          </ChipMenuRows>
         </ChipMenu>
         {chosen.length > 0 ? (
           <button type="button" className="audit-link" onClick={clear}>

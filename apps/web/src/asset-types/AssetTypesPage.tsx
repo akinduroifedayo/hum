@@ -18,6 +18,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { ContextMenuTrigger, type MenuPoint } from "@/context-menu.tsx";
 import {
   SegmentedControl,
   SegmentedControlItem,
@@ -41,6 +42,7 @@ import {
   usedOnText,
 } from "../asset-types-model.ts";
 import type { KeyValueStore } from "../device.ts";
+import { arrowDownOpens, underMore } from "../locations/menu-point.ts";
 import { onChoice } from "../segments.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { LoadFailed, TryAgain } from "../shell/States.tsx";
@@ -897,7 +899,7 @@ function TypePage({
   timeZone: string;
   onAddField: () => void;
   onDefaults: () => void;
-  onMenu: (fieldId: string, at: { x: number; y: number }) => void;
+  onMenu: (fieldId: string, at: MenuPoint) => void;
   documents?: ReactNode;
 }) {
   const archived = type.archivedAt !== null;
@@ -997,92 +999,100 @@ function TypePage({
         {type.fields.length === 0 ? (
           <p className="at-none">{words.noFields(type.name)}</p>
         ) : (
-          <table className="at-fields">
-            <thead>
-              <tr>
-                <th scope="col">{words.columns.name}</th>
-                <th scope="col" className="at-col-kind">
-                  {words.columns.kind}
-                </th>
-                <th scope="col" className="at-col-unit">
-                  {words.columns.unit}
-                </th>
-                <th scope="col" className="at-col-required">
-                  {words.columns.required}
-                </th>
-                <th scope="col" className="at-col-used">
-                  {words.columns.usedOn}
-                </th>
-                {canEdit ? (
-                  <th scope="col" className="at-col-menu">
-                    <span className="sr-only">
-                      {words.fieldActions(type.name)}
-                    </span>
+          <ContextMenuTrigger
+            isDisabled={!canEdit}
+            onOpen={(at, target, by) => {
+              // Right-click only: no key opening on a field row (DESIGN.md ›
+              // Menus and action pop-ups (web) › Right-click).
+              if (by === "keyboard") return false;
+              const id =
+                target.closest<HTMLElement>("tr[data-field-id]")?.dataset
+                  .fieldId;
+              if (!id) return false;
+              onMenu(id, at);
+              return true;
+            }}
+          >
+            <table className="at-fields">
+              <thead>
+                <tr>
+                  <th scope="col">{words.columns.name}</th>
+                  <th scope="col" className="at-col-kind">
+                    {words.columns.kind}
                   </th>
-                ) : null}
-              </tr>
-            </thead>
-            <tbody>
-              {type.fields.map((f) => (
-                <tr
-                  key={f.id}
-                  onContextMenu={(e) => {
-                    if (!canEdit) return;
-                    e.preventDefault();
-                    onMenu(f.id, { x: e.clientX, y: e.clientY });
-                  }}
-                >
-                  <th scope="row" className="at-col-name">
-                    <span className="at-field-name">{f.name}</span>
-                    {f.kind === "choice" && f.options ? (
-                      <span className="at-field-choices">
-                        {words.choicesList(
-                          f.options
-                            .filter((o) => !o.removed)
-                            .map((o) => o.label),
-                        )}
-                      </span>
-                    ) : null}
+                  <th scope="col" className="at-col-unit">
+                    {words.columns.unit}
                   </th>
-                  <td className="at-col-kind">
-                    <span className="at-kind">
-                      <Icon id={kindIcon[f.kind]} size={14} />
-                      {fieldKindLabels[f.kind]}
-                    </span>
-                  </td>
-                  <td className="at-col-unit">
-                    {f.kind === "number" && f.unit ? f.unit : "—"}
-                  </td>
-                  <td className="at-col-required">
-                    {f.required ? (
-                      <span className="at-tag">{words.required}</span>
-                    ) : (
-                      <span className="at-optional">{words.optional}</span>
-                    )}
-                  </td>
-                  <td className="at-col-used">
-                    {usedOnText(f.usedOn, type.totalCount)}
-                  </td>
+                  <th scope="col" className="at-col-required">
+                    {words.columns.required}
+                  </th>
+                  <th scope="col" className="at-col-used">
+                    {words.columns.usedOn}
+                  </th>
                   {canEdit ? (
-                    <td className="at-col-menu">
-                      <button
-                        type="button"
-                        className="loc-row-more at-more"
-                        aria-label={words.fieldActions(f.name)}
-                        aria-haspopup="menu"
-                        onClick={(e) => {
-                          const r = e.currentTarget.getBoundingClientRect();
-                          onMenu(f.id, { x: r.right - 200, y: r.bottom + 2 });
-                        }}
-                      >
-                        <Icon id="more" size={14} />
-                      </button>
-                    </td>
+                    <th scope="col" className="at-col-menu">
+                      <span className="sr-only">
+                        {words.fieldActions(type.name)}
+                      </span>
+                    </th>
                   ) : null}
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {type.fields.map((f) => (
+                  <tr key={f.id} data-field-id={f.id}>
+                    <th scope="row" className="at-col-name">
+                      <span className="at-field-name">{f.name}</span>
+                      {f.kind === "choice" && f.options ? (
+                        <span className="at-field-choices">
+                          {words.choicesList(
+                            f.options
+                              .filter((o) => !o.removed)
+                              .map((o) => o.label),
+                          )}
+                        </span>
+                      ) : null}
+                    </th>
+                    <td className="at-col-kind">
+                      <span className="at-kind">
+                        <Icon id={kindIcon[f.kind]} size={14} />
+                        {fieldKindLabels[f.kind]}
+                      </span>
+                    </td>
+                    <td className="at-col-unit">
+                      {f.kind === "number" && f.unit ? f.unit : "—"}
+                    </td>
+                    <td className="at-col-required">
+                      {f.required ? (
+                        <span className="at-tag">{words.required}</span>
+                      ) : (
+                        <span className="at-optional">{words.optional}</span>
+                      )}
+                    </td>
+                    <td className="at-col-used">
+                      {usedOnText(f.usedOn, type.totalCount)}
+                    </td>
+                    {canEdit ? (
+                      <td className="at-col-menu">
+                        <button
+                          type="button"
+                          className="loc-row-more at-more"
+                          aria-label={words.fieldActions(f.name)}
+                          aria-haspopup="menu"
+                          onClick={(e) =>
+                            onMenu(f.id, underMore(e.currentTarget))
+                          }
+                          onKeyDown={arrowDownOpens((at) => onMenu(f.id, at))}
+                        >
+                          <Icon id="more" size={14} />
+                        </button>
+                      </td>
+                    ) : null}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </ContextMenuTrigger>
         )}
       </section>
       {type.removedFields.length > 0 ? (

@@ -380,10 +380,6 @@
   gap: var(--space-sm);
   flex-shrink: 0;
 }
-.wo-status-anchor {
-  position: relative;
-}
-
 .wo-bar {
   position: sticky;
   bottom: 0;
@@ -1098,50 +1094,26 @@
   height: 44px;
 }
 
-.wo-popover {
-  position: absolute;
-  top: calc(100% + 6px);
-  right: 0;
-  z-index: 5;
+/* Change status: the menu part's panel at its named width. */
+.wo-status-menu {
   width: 360px;
-  max-width: calc(100vw - 32px);
-  padding: 6px;
-  box-sizing: border-box;
-  border-radius: var(--radius-lg);
-  border: 1px solid var(--border-hairline);
-  background: var(--bg-sheet);
-  box-shadow: var(--shadow-float);
-  transform-origin: top right;
-  animation: wo-pop var(--duration-fade) var(--ease-out);
+  max-width: calc(100vw - 16px);
 }
-@keyframes wo-pop {
-  from {
-    opacity: 0;
-    transform: scale(0.95);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .wo-popover {
-    animation-name: wo-fade;
-  }
-  @keyframes wo-fade {
-    from {
-      opacity: 0;
-    }
-  }
-}
-.wo-bar .wo-popover {
+/* Below 600px it is a bottom sheet over the scrim, with the menu's rows. */
+.wo-status-sheet {
   position: fixed;
   inset: auto 0 0;
-  width: auto;
-  max-width: none;
+  z-index: 5;
   max-height: 80dvh;
   overflow-y: auto;
   padding: var(--space-sm);
   padding-bottom: calc(var(--space-sm) + env(safe-area-inset-bottom));
+  box-sizing: border-box;
+  border: 1px solid var(--border-hairline);
   border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
-  transform-origin: bottom center;
-  animation-name: wo-sheet-up;
+  background: var(--bg-sheet);
+  box-shadow: var(--shadow-float);
+  animation: wo-sheet-up var(--duration-fade) var(--ease-out);
 }
 @keyframes wo-sheet-up {
   from {
@@ -1150,9 +1122,17 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .wo-bar .wo-popover {
-    animation-name: wo-fade;
+  .wo-status-sheet {
+    animation-name: wo-sheet-fade;
   }
+  @keyframes wo-sheet-fade {
+    from {
+      opacity: 0;
+    }
+  }
+}
+.wo-status-row {
+  min-height: 48px;
 }
 @media (600px <= width < 768px) {
   .wo-head {
@@ -1164,61 +1144,6 @@
     flex-basis: 100%;
     flex-wrap: wrap;
   }
-
-  .wo-head .wo-status-anchor {
-    position: static;
-  }
-
-  .wo-head .wo-popover {
-    right: var(--space-lg);
-  }
-}
-
-.wo-popover-head {
-  margin: 0;
-  padding: var(--space-sm) 10px;
-  color: var(--text-muted);
-  font-size: 12px;
-}
-.wo-popover-item {
-  display: grid;
-  gap: 2px;
-  width: 100%;
-  padding: var(--space-sm) 10px;
-  box-sizing: border-box;
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: none;
-  color: var(--text-primary);
-  text-align: left;
-  cursor: pointer;
-}
-.wo-bar .wo-popover-item {
-  min-height: 48px;
-}
-.wo-popover-item:hover,
-.wo-popover-item:focus-visible {
-  background: var(--bg-elevated);
-}
-.wo-popover-label {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-weight: 600;
-}
-.wo-popover-effect {
-  color: var(--text-muted);
-  font-size: 12px;
-}
-.wo-popover-item.is-cancel .wo-popover-label {
-  color: var(--signal-redline-text);
-}
-.wo-popover-item:disabled {
-  background: none;
-  cursor: default;
-}
-.wo-popover-item:disabled .wo-popover-label {
-  color: var(--text-muted);
 }
 
 .wo-fieldset {
@@ -1306,9 +1231,6 @@
   color: var(--text-muted);
 }
 
-.wo-more-menu {
-  width: 220px;
-}
 .wo-urgency {
   display: grid;
   gap: calc(var(--space-unit) / 2);

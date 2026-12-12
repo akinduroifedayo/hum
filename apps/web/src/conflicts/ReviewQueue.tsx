@@ -6,7 +6,11 @@ import {
 } from "@hum/session";
 import { type FormEvent, useLayoutEffect, useRef, useState } from "react";
 import { Modal, Row } from "../asset-types/TypeDialogs.tsx";
-import { ChipMenu, MenuOption } from "../audit/AuditTrailPage.tsx";
+import {
+  ChipMenu,
+  ChipMenuRows,
+  MenuOption,
+} from "../audit/AuditTrailPage.tsx";
 import { conflictsCopy as copy } from "../conflicts-copy.ts";
 import { AssetStatePill } from "../locations/AssetStatePill.tsx";
 import {
@@ -72,24 +76,18 @@ function FilterChip<T extends string>({
   return (
     <ChipMenu
       label={copy.filterChip(name, picked)}
+      name={name}
       active={picked !== null}
       onClear={() => {
         if (all !== undefined) onPick(all);
       }}
+      choice="single"
     >
-      {(close) =>
-        choices.map(([v, label]) => (
-          <MenuOption
-            key={v}
-            label={label}
-            checked={value === v}
-            onPick={() => {
-              onPick(v);
-              close();
-            }}
-          />
-        ))
-      }
+      <ChipMenuRows selected={[value]}>
+        {choices.map(([v, label]) => (
+          <MenuOption key={v} id={v} label={label} onPick={() => onPick(v)} />
+        ))}
+      </ChipMenuRows>
     </ChipMenu>
   );
 }

@@ -1,15 +1,7 @@
 import { t } from "@hum/i18n/web";
 import type { AssetRow } from "@hum/session";
-import {
-  type FocusEvent,
-  type KeyboardEvent,
-  type ReactNode,
-  useEffect,
-  useId,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from "react";
+import { type ReactNode, useEffect, useId, useState } from "react";
+import { Menu, MenuItem, MenuTrigger } from "@/menu.tsx";
 import {
   SegmentedControl,
   SegmentedControlItem,
@@ -340,94 +332,25 @@ export function MeterSummaryLine({ rows }: { rows: MeterSummary[] }) {
   );
 }
 
-function Overflow({
-  label,
-  children,
-}: {
-  label: string;
-  children: (close: () => void) => ReactNode;
-}) {
-  const [open, setOpen] = useState(false);
-  const trigger = useRef<HTMLButtonElement>(null);
-  const popover = useRef<HTMLDivElement>(null);
-  const panel = useId();
-  function close() {
-    setOpen(false);
-    trigger.current?.focus();
-  }
-  useLayoutEffect(() => {
-    if (!open || !trigger.current || !popover.current) return;
-    const anchor = trigger.current.getBoundingClientRect();
-    const menu = popover.current;
-    const { width, height } = menu.getBoundingClientRect();
-    menu.style.left = `${Math.max(8, anchor.right - width)}px`;
-    menu.style.top = `${Math.min(anchor.bottom, window.innerHeight - height - 8)}px`;
-    menu.querySelector("button")?.focus();
-  }, [open]);
-  useEffect(() => {
-    if (!open) return;
-    const dismiss = (event: PointerEvent) => {
-      const target = event.target;
-      if (
-        target instanceof Node &&
-        !popover.current?.contains(target) &&
-        !trigger.current?.contains(target)
-      )
-        setOpen(false);
-    };
-    document.addEventListener("pointerdown", dismiss);
-    return () => document.removeEventListener("pointerdown", dismiss);
-  }, [open]);
-
-  function onMenuKey(event: KeyboardEvent<HTMLDivElement>) {
-    if (event.key === "Escape") {
-      event.preventDefault();
-      event.stopPropagation();
-      close();
-      return;
-    }
-    if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
-    const items = [...(popover.current?.querySelectorAll("button") ?? [])];
-    const position = items.indexOf(document.activeElement as HTMLButtonElement);
-    const offset = event.key === "ArrowDown" ? 1 : -1;
-    event.preventDefault();
-    items[(position + offset + items.length) % items.length]?.focus();
-  }
-  function dismissOnBlur(event: FocusEvent) {
-    if (
-      !trigger.current?.contains(event.relatedTarget) &&
-      !popover.current?.contains(event.relatedTarget)
-    )
-      setOpen(false);
-  }
+/**
+ * A meter `⋯` menu: the menu part places it under the trailing edge, keys
+ * and dismisses it, and hands focus back to the `⋯` before a row runs.
+ */
+function Overflow({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="meter-overflow">
-      <button
-        ref={trigger}
-        type="button"
-        className="hum-btn hum-btn--ghost meter-ghost meter-overflow-button"
-        aria-label={label}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        aria-controls={open ? panel : undefined}
-        onBlur={dismissOnBlur}
-        onClick={() => setOpen((now) => !now)}
-      >
-        <Icon id="more" size={16} />
-      </button>
-      {open ? (
-        <div
-          ref={popover}
-          id={panel}
-          className="meter-popover"
-          role="menu"
+      <MenuTrigger>
+        <button
+          type="button"
+          className="hum-btn hum-btn--ghost meter-ghost meter-overflow-button"
           aria-label={label}
-          onBlur={dismissOnBlur}
-          onKeyDown={onMenuKey}
         >
-          {children(close)}
-        </div>
-      ) : null}
+          <Icon id="more" size={16} />
+        </button>
+        <Menu placement="bottom end" aria-label={label}>
+          {children}
+        </Menu>
+      </MenuTrigger>
     </div>
   );
 }
@@ -447,20 +370,12 @@ export function MeterHeaderActions({ meters }: { meters: Meters }) {
       ) : null}
       {actions.manage && detail.saved ? (
         <Overflow label={t("web.meters.actions")}>
-          {(close) => (
-            <button
-              type="button"
-              className="loc-menu-item"
-              role="menuitem"
-              tabIndex={-1}
-              onClick={() => {
-                close();
-                meters.showTask({ kind: "reset" });
-              }}
-            >
-              {t("web.meters.reset")}
-            </button>
-          )}
+          <MenuItem
+            id="reset"
+            onAction={() => meters.showTask({ kind: "reset" })}
+          >
+            {t("web.meters.reset")}
+          </MenuItem>
         </Overflow>
       ) : null}
       {actions.record && detail.saved ? (
@@ -711,37 +626,23 @@ function HistoryRow({
       <td className="meter-log-menu">
         {reading.status !== "void" ? (
           <Overflow label={t("web.meters.readingActions", { reading: value })}>
-            {(close) => (
-              <>
-                <button
-                  type="button"
-                  className="loc-menu-item"
-                  role="menuitem"
-                  tabIndex={-1}
-                  onClick={() => {
-                    close();
-                    meters.showReadingActivity(reading.id);
-                    meters.setTab("activity");
-                  }}
-                >
-                  {t("web.meters.showActivity")}
-                </button>
-                {meters.actions.manage && reading.status !== "held" ? (
-                  <button
-                    type="button"
-                    className="loc-menu-item"
-                    role="menuitem"
-                    tabIndex={-1}
-                    onClick={() => {
-                      close();
-                      meters.showTask({ kind: "void", reading });
-                    }}
-                  >
-                    {t("web.meters.voidReading")}
-                  </button>
-                ) : null}
-              </>
-            )}
+            <MenuItem
+              id="activity"
+              onAction={() => {
+                meters.showReadingActivity(reading.id);
+                meters.setTab("activity");
+              }}
+            >
+              {t("web.meters.showActivity")}
+            </MenuItem>
+            {meters.actions.manage && reading.status !== "held" ? (
+              <MenuItem
+                id="void"
+                onAction={() => meters.showTask({ kind: "void", reading })}
+              >
+                {t("web.meters.voidReading")}
+              </MenuItem>
+            ) : null}
           </Overflow>
         ) : null}
       </td>

@@ -6,6 +6,7 @@ import {
   useRef,
   useState,
 } from "react";
+import type { MenuPoint } from "@/context-menu.tsx";
 import type { LocationsApi, LocationsFailure } from "../locations-api.ts";
 import {
   type LocationsEvent,
@@ -18,8 +19,11 @@ import {
   writeRequest,
 } from "../locations-model.ts";
 
-/** Where a row menu opens: at the pointer, or under the control that opened it. */
-export type MenuAt = { x: number; y: number };
+/**
+ * Where a row menu opens: at the pointer, at the row a key opened it on, or
+ * ending at the trailing edge of the `⋯` that opened it.
+ */
+export type MenuAt = MenuPoint;
 
 export interface RowMenu {
   target: NodeId;

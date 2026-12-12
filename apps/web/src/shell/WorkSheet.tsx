@@ -6,6 +6,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { ContextMenuTrigger, type MenuPoint } from "@/context-menu.tsx";
 import type { AssetLead } from "../asset-report-model.ts";
 import {
   assetsCopy as assetWords,
@@ -34,6 +35,7 @@ import {
 } from "../locations/AssetPage.tsx";
 import { DraftForm } from "../locations/DraftForm.tsx";
 import type { MainPhotoAccess } from "../locations/MainPhotoDialog.tsx";
+import { arrowDownOpens, underMore } from "../locations/menu-point.ts";
 import type { Assets } from "../locations/useAssets.ts";
 import type { Locations } from "../locations/useLocations.ts";
 import { locationsCopy as words } from "../locations-copy.ts";
@@ -752,6 +754,24 @@ function Contents({
 }) {
   const { state, dispatch, editable, online, openMenu, submit } = locations;
   const { selected, edit } = state;
+  const mayOpenMenu = editable || Boolean(labelSelection);
+  /**
+   * A location row's menu: right-click anywhere on the row, or the
+   * ContextMenu key or Shift+F10 on its name button. Asset rows, draft rows
+   * and the header keep the browser's own menu.
+   */
+  const onOpenMenu = (
+    at: MenuPoint,
+    target: Element,
+    by: "pointer" | "keyboard",
+  ) => {
+    const id = target.closest<HTMLElement>("tr[data-location-id]")?.dataset
+      .locationId;
+    if (!mayOpenMenu || !id) return false;
+    if (by === "keyboard" && !target.closest(".loc-open")) return false;
+    openMenu(id, at);
+    return true;
+  };
   const self = selected === null ? null : (tree.get(selected) ?? null);
   const name = self?.name ?? siteName;
   const kids = tree.children(selected);
@@ -824,90 +844,95 @@ function Contents({
         ) : null}
       </div>
       {self ? <ReviewBanner table="location" id={self.id} /> : null}
-      <table className="loc-table asset-table">
-        <thead>
-          <AssetColumns
-            menu
-            labelSelection={labelSelection}
-            labelRecords={[
-              ...kids.map((row) => ({ kind: "location" as const, id: row.id })),
-              ...roots.map((row) => ({ kind: "asset" as const, id: row.id })),
-            ]}
-          />
-        </thead>
-        <tbody>
-          {edit.kind === "adding" ? (
-            <tr className="loc-draft-row">
-              {labelSelection ? <td /> : null}
-              <td className="loc-col-code" />
-              <td colSpan={5}>
-                <DraftForm
-                  {...draft}
-                  label={words.newLocationName}
-                  value={edit.name}
-                  help={words.addHelp(name)}
-                  keysHelp={words.keysHelpAdd}
-                  offlineText={words.addOffline}
-                  submitLabel={words.addLocation}
-                  savingLabel={words.adding}
-                />
-              </td>
-            </tr>
-          ) : null}
-          {kids.slice(start, end).map((row) => {
-            const draftRename = renaming(row.id);
-            return draftRename ? (
-              <tr key={row.id} className="loc-draft-row">
+      <ContextMenuTrigger onOpen={onOpenMenu}>
+        <table className="loc-table asset-table">
+          <thead>
+            <AssetColumns
+              menu
+              labelSelection={labelSelection}
+              labelRecords={[
+                ...kids.map((row) => ({
+                  kind: "location" as const,
+                  id: row.id,
+                })),
+                ...roots.map((row) => ({ kind: "asset" as const, id: row.id })),
+              ]}
+            />
+          </thead>
+          <tbody>
+            {edit.kind === "adding" ? (
+              <tr className="loc-draft-row">
                 {labelSelection ? <td /> : null}
-                <td className="loc-col-code loc-code">{row.code}</td>
+                <td className="loc-col-code" />
                 <td colSpan={5}>
                   <DraftForm
                     {...draft}
-                    label={words.locationName(row.code)}
-                    value={draftRename.name}
-                    help={words.renameHelp(row.code)}
-                    keysHelp={words.keysHelpRename}
-                    offlineText={words.renameOffline}
-                    submitLabel={words.saveName}
-                    savingLabel={words.saving}
+                    label={words.newLocationName}
+                    value={edit.name}
+                    help={words.addHelp(name)}
+                    keysHelp={words.keysHelpAdd}
+                    offlineText={words.addOffline}
+                    submitLabel={words.addLocation}
+                    savingLabel={words.adding}
                   />
                 </td>
               </tr>
-            ) : (
-              <ContentRow
-                key={row.id}
-                row={row}
-                inside={assets.tree.countIn(row.id)}
-                editable={editable}
-                onOpen={() => onOpenLocation(row.id)}
-                onMenu={(at) => openMenu(row.id, at)}
-                labelSelection={labelSelection}
-              />
-            );
-          })}
-          {roots
-            .slice(Math.max(0, start - direct), Math.max(0, end - direct))
-            .map((asset) => (
-              <AssetRowView
-                key={asset.id}
-                row={asset}
-                lane={assetLane}
-                type={assets.assetTypes.get(asset.asset_type_id ?? "")}
-                childrenBelow={assets.tree.children(asset.id).length}
-                onOpen={() => onOpenAsset(asset)}
-                menuCell
-                labelSelection={labelSelection}
-              />
-            ))}
-          {count === 0 && edit.kind !== "adding" ? (
-            <tr>
-              <td colSpan={labelSelection ? 7 : 6} className="loc-nothing">
-                {assetWords.noneInside(name)}
-              </td>
-            </tr>
-          ) : null}
-        </tbody>
-      </table>
+            ) : null}
+            {kids.slice(start, end).map((row) => {
+              const draftRename = renaming(row.id);
+              return draftRename ? (
+                <tr key={row.id} className="loc-draft-row">
+                  {labelSelection ? <td /> : null}
+                  <td className="loc-col-code loc-code">{row.code}</td>
+                  <td colSpan={5}>
+                    <DraftForm
+                      {...draft}
+                      label={words.locationName(row.code)}
+                      value={draftRename.name}
+                      help={words.renameHelp(row.code)}
+                      keysHelp={words.keysHelpRename}
+                      offlineText={words.renameOffline}
+                      submitLabel={words.saveName}
+                      savingLabel={words.saving}
+                    />
+                  </td>
+                </tr>
+              ) : (
+                <ContentRow
+                  key={row.id}
+                  row={row}
+                  inside={assets.tree.countIn(row.id)}
+                  mayOpenMenu={mayOpenMenu}
+                  onOpen={() => onOpenLocation(row.id)}
+                  onMenu={(at) => openMenu(row.id, at)}
+                  labelSelection={labelSelection}
+                />
+              );
+            })}
+            {roots
+              .slice(Math.max(0, start - direct), Math.max(0, end - direct))
+              .map((asset) => (
+                <AssetRowView
+                  key={asset.id}
+                  row={asset}
+                  lane={assetLane}
+                  type={assets.assetTypes.get(asset.asset_type_id ?? "")}
+                  childrenBelow={assets.tree.children(asset.id).length}
+                  onOpen={() => onOpenAsset(asset)}
+                  menuCell
+                  labelSelection={labelSelection}
+                />
+              ))}
+            {count === 0 && edit.kind !== "adding" ? (
+              <tr>
+                <td colSpan={labelSelection ? 7 : 6} className="loc-nothing">
+                  {assetWords.noneInside(name)}
+                </td>
+              </tr>
+            ) : null}
+          </tbody>
+        </table>
+      </ContextMenuTrigger>
       <TablePager page={currentPage} count={count} onPage={setPage} />
       {documents}
       {selected !== null ? (
@@ -917,32 +942,28 @@ function Contents({
   );
 }
 
+/** A location row. Its right-click and key openings are the table's. */
 function ContentRow({
   row,
   inside,
-  editable,
+  mayOpenMenu,
   onOpen,
   onMenu,
   labelSelection,
 }: {
   row: LocationRow;
   inside: number;
-  editable: boolean;
+  mayOpenMenu: boolean;
   onOpen: () => void;
-  onMenu: (at: { x: number; y: number }) => void;
+  onMenu: (at: MenuPoint) => void;
   labelSelection?: LabelSelection;
 }) {
-  const mayOpenMenu = editable || Boolean(labelSelection);
   return (
     <tr
       className="loc-content-row"
+      data-location-id={row.id}
       onClick={(event) => {
         if (!isChoiceClick(event)) onOpen();
-      }}
-      onContextMenu={(e) => {
-        if (!mayOpenMenu) return;
-        e.preventDefault();
-        onMenu({ x: e.clientX, y: e.clientY });
       }}
     >
       {labelSelection ? (
@@ -963,16 +984,6 @@ function ContentRow({
             e.stopPropagation();
             onOpen();
           }}
-          onKeyDown={(e) => {
-            if (
-              mayOpenMenu &&
-              (e.key === "ContextMenu" || (e.key === "F10" && e.shiftKey))
-            ) {
-              e.preventDefault();
-              const r = e.currentTarget.getBoundingClientRect();
-              onMenu({ x: r.left, y: r.bottom + 2 });
-            }
-          }}
         >
           <Icon id="pin" size={14} />
           <span>{row.name}</span>
@@ -992,9 +1003,9 @@ function ContentRow({
             aria-label={words.rowActions(row.name)}
             onClick={(e) => {
               e.stopPropagation();
-              const r = e.currentTarget.getBoundingClientRect();
-              onMenu({ x: r.right - 220, y: r.bottom + 2 });
+              onMenu(underMore(e.currentTarget));
             }}
+            onKeyDown={arrowDownOpens(onMenu)}
           >
             <Icon id="more" size={14} />
           </button>

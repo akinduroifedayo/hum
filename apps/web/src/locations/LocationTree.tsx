@@ -2,13 +2,13 @@ import { t } from "@hum/i18n/web";
 import {
   type CSSProperties,
   type KeyboardEvent,
-  type MouseEvent,
   type RefObject,
   useEffect,
   useId,
   useLayoutEffect,
   useState,
 } from "react";
+import { ContextMenuTrigger, type MenuPoint } from "@/context-menu.tsx";
 import { assetsCopy as assetWords } from "../assets-copy.ts";
 import type { AssetTreeRow } from "../assets-model.ts";
 import {
@@ -19,6 +19,7 @@ import {
 import { locationsCopy as words } from "../locations-copy.ts";
 import type { NodeId } from "../locations-model.ts";
 import { Icon } from "../shell/Icon.tsx";
+import { atRow, underMore } from "./menu-point.ts";
 import type { Assets } from "./useAssets.ts";
 import type { Locations } from "./useLocations.ts";
 
@@ -94,9 +95,41 @@ export function LocationTree({
     if (row.asset) assets.toggleAsset(row.asset.id);
     else dispatch({ type: "toggled", id: row.id });
   };
-  const menuAtRow = (id: NodeId) => {
-    const rect = document.getElementById(rowId(id))?.getBoundingClientRect();
-    if (rect) openMenu(id, { x: rect.left + 24, y: rect.bottom + 2 });
+  /**
+   * Choosing a row can scroll the Work Sheet back to its top, and a scroll
+   * closes ContextMenu: open it on the next frame, after that scroll's event.
+   */
+  const chooseThenOpen = (row: AssetTreeRow, at: () => MenuPoint) => {
+    choose(row);
+    requestAnimationFrame(() => openMenu(row.id, at()));
+  };
+
+  /** Location rows have a menu when the role edits, or labels are picked. */
+  const menuAllowed = (row: AssetTreeRow) =>
+    !row.asset && !list && (editable || (labelSelection && row.id !== null));
+
+  /**
+   * Right-click opens the menu of the row under the pointer; the ContextMenu
+   * key and Shift+F10 open the selected row's, at that row (focus stays on
+   * the tree box). Elsewhere the browser keeps its own menu.
+   */
+  const onOpenMenu = (
+    at: MenuPoint,
+    target: Element,
+    by: "pointer" | "keyboard",
+  ) => {
+    if (by === "keyboard") {
+      const current = rows[selectedAt];
+      if (!current || !menuAllowed(current)) return false;
+      const element = document.getElementById(rowId(current.id));
+      openMenu(current.id, element ? atRow(element) : at);
+      return true;
+    }
+    const element = target.closest(".loc-row");
+    const row = rows.find((each) => rowId(each.id) === element?.id);
+    if (!row || !menuAllowed(row)) return false;
+    chooseThenOpen(row, () => at);
+    return true;
   };
 
   const onKey = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -144,18 +177,6 @@ export function LocationTree({
           return;
         startRename(current.id);
         break;
-      case "ContextMenu":
-      case "F10":
-        if (
-          list ||
-          !current ||
-          current.asset ||
-          (!editable && (!labelSelection || current.id === null)) ||
-          (event.key === "F10" && !event.shiftKey)
-        )
-          return;
-        menuAtRow(current.id);
-        break;
       default:
         return;
     }
@@ -168,150 +189,143 @@ export function LocationTree({
   const showSelected = selectedAt >= first && selectedAt < last;
 
   return (
-    // biome-ignore lint/a11y/noStaticElementInteractions lint/a11y/useAriaPropsSupportedByRole: both runtime roles are interactive and support aria-label.
-    <div
-      className="loc-tree"
-      role={list ? "listbox" : "tree"}
-      tabIndex={0}
-      aria-label={assetWords.treeLabel(siteName)}
-      aria-activedescendant={showSelected ? rowId(selected) : undefined}
-      aria-keyshortcuts={
-        labelSelection
-          ? t("web.locations.LocationTree.LocationTree.aria-keyshortcuts")
-          : undefined
-      }
-      onKeyDown={onKey}
-    >
-      <div aria-hidden="true" style={{ height: first * height }} />
-      {rows.slice(first, last).map((row, offset) => {
-        const i = first + offset;
-        const isSelected = i === selectedAt;
-        const menuAllowed =
-          !row.asset &&
-          !list &&
-          (editable || (labelSelection && row.id !== null));
-        const label =
-          labelSelection && row.id
-            ? {
-                kind: row.asset ? ("asset" as const) : ("location" as const),
-                id: row.id,
-                name: row.name,
-              }
-            : null;
-        const onContext = (event: MouseEvent) => {
-          if (!menuAllowed) return;
-          event.preventDefault();
-          choose(row);
-          openMenu(row.id, { x: event.clientX, y: event.clientY });
-        };
-        const hotGuide =
-          row.parent === selected && i > selectedAt && !list && selectedAt >= 0
-            ? Math.min(selectedDepth, 10)
-            : -1;
-        const readingWarning = row.asset?.has_reading_to_check
-          ? t("web.meters.treeReadingWarning")
-          : null;
-        return (
-          // biome-ignore lint/a11y/useKeyWithClickEvents lint/a11y/noStaticElementInteractions lint/a11y/useAriaPropsSupportedByRole: both roles accept aria-label and use the parent keyboard controller.
-          <div
-            key={row.id ?? "site"}
-            id={rowId(row.id)}
-            role={list ? "option" : "treeitem"}
-            aria-label={[
-              row.name,
-              row.code,
-              row.count === undefined ? null : assetWords.count(row.count),
-              readingWarning,
-            ]
-              .filter(Boolean)
-              .join(", ")}
-            aria-level={list ? undefined : row.depth + 1}
-            aria-posinset={list ? i + 1 : undefined}
-            aria-setsize={list ? rows.length : undefined}
-            aria-selected={isSelected}
-            aria-checked={label ? labelSelection?.has(label) : undefined}
-            aria-expanded={!list && row.hasChildren ? row.open : undefined}
-            className={`loc-row${isSelected ? " is-selected" : ""}${row.id === null ? " is-site" : ""}${row.match ? " is-match" : ""}${hotGuide >= 0 ? " has-hot-guide" : ""}`}
-            style={
-              {
-                "--depth": Math.min(row.depth, 10),
-                "--hot-guide": hotGuide,
-              } as CSSProperties
-            }
-            title={row.code ? `${row.code} · ${row.name}` : row.name}
-            onClick={(event) => {
-              if (isChoiceClick(event)) return;
-              choose(row);
-              onOpened?.();
-            }}
-            onContextMenu={onContext}
-          >
-            {list ? null : row.hasChildren && !search ? (
-              <button
-                type="button"
-                tabIndex={-1}
-                className="loc-chevron"
-                aria-label={
-                  row.open ? words.collapse(row.name) : words.expand(row.name)
-                }
-                onClick={(event) => {
-                  event.stopPropagation();
-                  toggle(row);
-                }}
-              >
-                <Icon
-                  id={row.open ? "chevron-down" : "chevron-right"}
-                  size={14}
-                />
-              </button>
-            ) : (
-              <span className="loc-chevron" aria-hidden="true" />
-            )}
-            {label && labelSelection ? (
-              <LabelChoice record={label} selection={labelSelection} inTree />
-            ) : null}
-            <Icon
-              id={row.asset ? "cube" : row.id === null ? "building" : "pin"}
-              size={14}
-            />
-            <span className="loc-row-name">{row.name}</span>
-            {readingWarning ? (
-              <span className="loc-reading-warning" title={readingWarning}>
-                <Icon id="warning" size={13} />
-              </span>
-            ) : null}
-            {list && row.code ? (
-              <span className="loc-count">{row.code}</span>
-            ) : null}
-            {row.count !== undefined ? (
-              <span className="loc-count" aria-hidden="true">
-                {words.number(row.count)}
-              </span>
-            ) : null}
-            {menuAllowed ? (
-              <button
-                type="button"
-                tabIndex={-1}
-                className="loc-row-more"
-                aria-label={words.rowActions(row.name)}
-                onClick={(event) => {
-                  event.stopPropagation();
-                  choose(row);
-                  const rect = event.currentTarget.getBoundingClientRect();
-                  openMenu(row.id, { x: rect.left, y: rect.bottom + 2 });
-                }}
-              >
-                <Icon id="more" size={14} />
-              </button>
-            ) : null}
-          </div>
-        );
-      })}
+    <ContextMenuTrigger onOpen={onOpenMenu}>
+      {/* biome-ignore lint/a11y/noStaticElementInteractions lint/a11y/useAriaPropsSupportedByRole: both runtime roles are interactive and support aria-label. */}
       <div
-        aria-hidden="true"
-        style={{ height: (rows.length - last) * height }}
-      />
-    </div>
+        className="loc-tree"
+        role={list ? "listbox" : "tree"}
+        tabIndex={0}
+        aria-label={assetWords.treeLabel(siteName)}
+        aria-activedescendant={showSelected ? rowId(selected) : undefined}
+        aria-keyshortcuts={
+          labelSelection
+            ? t("web.locations.LocationTree.LocationTree.aria-keyshortcuts")
+            : undefined
+        }
+        onKeyDown={onKey}
+      >
+        <div aria-hidden="true" style={{ height: first * height }} />
+        {rows.slice(first, last).map((row, offset) => {
+          const i = first + offset;
+          const isSelected = i === selectedAt;
+          const label =
+            labelSelection && row.id
+              ? {
+                  kind: row.asset ? ("asset" as const) : ("location" as const),
+                  id: row.id,
+                  name: row.name,
+                }
+              : null;
+          const hotGuide =
+            row.parent === selected &&
+            i > selectedAt &&
+            !list &&
+            selectedAt >= 0
+              ? Math.min(selectedDepth, 10)
+              : -1;
+          const readingWarning = row.asset?.has_reading_to_check
+            ? t("web.meters.treeReadingWarning")
+            : null;
+          return (
+            // biome-ignore lint/a11y/useKeyWithClickEvents lint/a11y/noStaticElementInteractions lint/a11y/useAriaPropsSupportedByRole: both roles accept aria-label and use the parent keyboard controller.
+            <div
+              key={row.id ?? "site"}
+              id={rowId(row.id)}
+              role={list ? "option" : "treeitem"}
+              aria-label={[
+                row.name,
+                row.code,
+                row.count === undefined ? null : assetWords.count(row.count),
+                readingWarning,
+              ]
+                .filter(Boolean)
+                .join(", ")}
+              aria-level={list ? undefined : row.depth + 1}
+              aria-posinset={list ? i + 1 : undefined}
+              aria-setsize={list ? rows.length : undefined}
+              aria-selected={isSelected}
+              aria-checked={label ? labelSelection?.has(label) : undefined}
+              aria-expanded={!list && row.hasChildren ? row.open : undefined}
+              className={`loc-row${isSelected ? " is-selected" : ""}${row.id === null ? " is-site" : ""}${row.match ? " is-match" : ""}${hotGuide >= 0 ? " has-hot-guide" : ""}`}
+              style={
+                {
+                  "--depth": Math.min(row.depth, 10),
+                  "--hot-guide": hotGuide,
+                } as CSSProperties
+              }
+              title={row.code ? `${row.code} · ${row.name}` : row.name}
+              onClick={(event) => {
+                if (isChoiceClick(event)) return;
+                choose(row);
+                onOpened?.();
+              }}
+            >
+              {list ? null : row.hasChildren && !search ? (
+                <button
+                  type="button"
+                  tabIndex={-1}
+                  className="loc-chevron"
+                  aria-label={
+                    row.open ? words.collapse(row.name) : words.expand(row.name)
+                  }
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    toggle(row);
+                  }}
+                >
+                  <Icon
+                    id={row.open ? "chevron-down" : "chevron-right"}
+                    size={14}
+                  />
+                </button>
+              ) : (
+                <span className="loc-chevron" aria-hidden="true" />
+              )}
+              {label && labelSelection ? (
+                <LabelChoice record={label} selection={labelSelection} inTree />
+              ) : null}
+              <Icon
+                id={row.asset ? "cube" : row.id === null ? "building" : "pin"}
+                size={14}
+              />
+              <span className="loc-row-name">{row.name}</span>
+              {readingWarning ? (
+                <span className="loc-reading-warning" title={readingWarning}>
+                  <Icon id="warning" size={13} />
+                </span>
+              ) : null}
+              {list && row.code ? (
+                <span className="loc-count">{row.code}</span>
+              ) : null}
+              {row.count !== undefined ? (
+                <span className="loc-count" aria-hidden="true">
+                  {words.number(row.count)}
+                </span>
+              ) : null}
+              {menuAllowed(row) ? (
+                <button
+                  type="button"
+                  tabIndex={-1}
+                  className="loc-row-more"
+                  aria-label={words.rowActions(row.name)}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    const button = event.currentTarget;
+                    chooseThenOpen(row, () => underMore(button));
+                  }}
+                >
+                  <Icon id="more" size={14} />
+                </button>
+              ) : null}
+            </div>
+          );
+        })}
+        <div
+          aria-hidden="true"
+          style={{ height: (rows.length - last) * height }}
+        />
+      </div>
+    </ContextMenuTrigger>
   );
 }
 

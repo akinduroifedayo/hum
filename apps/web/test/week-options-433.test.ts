@@ -4,57 +4,48 @@ import { describe, it } from "node:test";
 
 // #433: under 768px the Week options trigger wraps to the left of the header,
 // so a list pinned to the trigger's right edge ran off the left of the screen
-// (Schedule changes and Unlock week started 69.7px offscreen at 390px). Under
-// 768px the list spans the header's content width instead, so it is on screen
-// wherever the trigger wraps.
+// (Schedule changes and Unlock week started 69.7px offscreen at 390px).
+// Since #870 the Menu part places the list: it flips and shifts to stay 8px
+// inside the window wherever the trigger wraps, so week.css must not place
+// it again, and the page must draw Week options through the part.
 
 const css = readFileSync(new URL("../src/week.css", import.meta.url), "utf8");
+const page = readFileSync(
+  new URL("../src/planner/PlannerWeekPage.tsx", import.meta.url),
+  "utf8",
+);
+const menuPart = readFileSync(
+  new URL("../src/ui/menu.tsx", import.meta.url),
+  "utf8",
+);
 
-/** Bodies of every `@media (max-width: 767px)` block. */
-function phoneBlocks(source: string): string {
-  const out: string[] = [];
-  const re = /@media \(max-width: 767px\) \{/g;
-  for (let m = re.exec(source); m; m = re.exec(source)) {
-    let depth = 1;
-    let i = m.index + m[0].length;
-    const start = i;
-    while (depth > 0 && i < source.length) {
-      if (source[i] === "{") depth++;
-      if (source[i] === "}") depth--;
-      i++;
-    }
-    out.push(source.slice(start, i - 1));
-  }
-  return out.join("\n");
+/** The body of the top-level `function WeekOptions`. */
+function weekOptions(source: string): string {
+  const start = source.indexOf("\nfunction WeekOptions(");
+  assert.ok(start >= 0, "PlannerWeekPage.tsx has a top-level WeekOptions");
+  const next = source.indexOf("\nfunction ", start + 1);
+  return source.slice(start, next < 0 ? undefined : next);
 }
 
-const rule = (block: string, selector: string) => {
-  const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return new RegExp(`(^|[\\s,}])${escaped}\\s*\\{([^}]*)\\}`).exec(block)?.[2];
-};
-
-describe("Week options list under 768px (#433)", () => {
-  const phone = phoneBlocks(css);
-
-  it("is placed against the header, not the trigger", () => {
-    assert.match(rule(phone, ".pw-head") ?? "", /position:\s*relative/);
-    assert.match(rule(phone, ".wk-options") ?? "", /position:\s*static/);
+describe("Week options list stays on screen (#433, #870)", () => {
+  it("is drawn by the Menu part, under its labelled button", () => {
+    assert.match(page, /from "@\/menu\.tsx"/);
+    const body = weekOptions(page);
+    assert.match(body, /<MenuTrigger>/);
+    assert.match(body, /<Menu aria-label=\{weekCopy\.weekOptions\}>/);
+    assert.match(body, /<MenuItem\b/);
+    // Under a labelled button the part's default, "bottom start", holds.
+    assert.doesNotMatch(body, /placement=/);
+    assert.match(page, /<WeekOptions\b/);
   });
 
-  it("spans the header's content width, inside its side padding", () => {
-    const list = rule(phone, ".wk-options-list") ?? "";
-    assert.match(
-      list,
-      /inset:\s*calc\(100% - var\(--space-lg\) \+ var\(--space-unit\)\)\s+var\(--space-xl\)\s+auto;/,
-    );
-    assert.match(list, /min-width:\s*0/);
+  it("keeps the part's 8px window margin", () => {
+    assert.match(menuPart, /containerPadding=\{8\}/);
   });
 
-  it("keeps the trigger-anchored list at 768px and wider", () => {
-    const wide = rule(css, ".wk-options-list") ?? "";
-    assert.match(
-      wide,
-      /inset:\s*calc\(100% \+ var\(--space-unit\)\) 0 auto auto/,
-    );
+  it("has no screen-drawn list or position of its own", () => {
+    assert.doesNotMatch(css, /\.wk-options/);
+    assert.doesNotMatch(page, /wk-options/);
+    assert.doesNotMatch(page, /optionsOpen/);
   });
 });

@@ -11,9 +11,11 @@ import ts from "typescript";
 // src/main.tsx, lazy imports and CSS @imports included.
 //
 // The #881 part PRs move screens onto the copied parts one part at a time
-// (Badge (status pills) so far): those parts ship, with the modules they import, and
-// react-aria-components with them. Every other part, the proof page and the
-// motion package stay out until their own screens.
+// (Badge, SegmentedControl and Checkbox so far), and #870 moves the web
+// menus and action pop-ups onto Menu, Popover and ContextMenu: those parts
+// ship, with the modules they import, and react-aria-components with them.
+// Every other part, the proof page and the motion package stay out until
+// their own screens.
 
 const web = fileURLToPath(new URL("..", import.meta.url));
 const src = join(web, "src");
@@ -24,18 +26,27 @@ const SHIPPED_PARTS = [
   "src/ui/badge.tsx",
   "src/ui/checkbox-glyph.tsx",
   "src/ui/checkbox.tsx",
+  "src/ui/context-menu.tsx",
   "src/ui/counter.tsx",
   "src/ui/cx.ts",
+  "src/ui/direction.tsx",
   "src/ui/glyph.tsx",
   "src/ui/hint-text.tsx",
   "src/ui/label.tsx",
+  "src/ui/menu-styles.ts",
+  "src/ui/menu.tsx",
+  "src/ui/popover.tsx",
   "src/ui/segmented-control.tsx",
   "src/ui/theme.css",
+  "src/ui/use-dismiss-on-outside-press.ts",
 ];
 /** Screens reach the parts through `@/badge.tsx` and the like, not directly. */
 const SCREEN_PARTS = new Set([
   "@/badge.tsx",
   "@/checkbox.tsx",
+  "@/context-menu.tsx",
+  "@/menu.tsx",
+  "@/popover.tsx",
   "@/segmented-control.tsx",
 ]);
 const PART_PACKAGES =

@@ -1,6 +1,14 @@
 // Copyright (c) 2026 Mertcan Dundar Esmergul (BoardUI)
 // MIT License, see https://github.com/BoardUI/boardui/blob/c87984b/LICENSE
-import type { ReactNode } from "react";
+import {
+  Children,
+  createContext,
+  isValidElement,
+  type ReactElement,
+  type ReactNode,
+  useContext,
+  useLayoutEffect,
+} from "react";
 import type {
   MenuItemProps as AriaMenuItemProps,
   MenuProps as AriaMenuProps,
@@ -16,8 +24,13 @@ import {
   MenuSection as AriaMenuSection,
   MenuTrigger as AriaMenuTrigger,
   Popover as AriaPopover,
+  PopoverContext as AriaPopoverContext,
   Separator as AriaSeparator,
   Text as AriaText,
+  Pressable,
+  RootMenuTriggerStateContext,
+  setInteractionModality,
+  useSlottedContext,
 } from "react-aria-components";
 import { CheckboxGlyph } from "./checkbox-glyph.tsx";
 import { cx } from "./cx.ts";
@@ -56,8 +69,64 @@ import {
  * menu before the dialog.
  */
 
-export function MenuTrigger(props: AriaMenuTriggerProps) {
-  return <AriaMenuTrigger {...props} />;
+/**
+ * Whether the latest press was a key. A keyboard open or close moves nothing
+ * (DESIGN.md › Component sources › Motion limits); React Aria keeps its own
+ * record private, so this keeps one the same way, at the document.
+ */
+let byKeyboard = false;
+if (typeof document !== "undefined") {
+  document.addEventListener("keydown", () => (byKeyboard = true), true);
+  document.addEventListener("pointerdown", () => (byKeyboard = false), true);
+}
+
+export const openedByKeyboard = () => byKeyboard;
+
+/** For a panel's class: the pop on a pointer open or close, none by key. */
+// i18n-ignore: Tailwind classes, not words
+export const popMotion = () => (byKeyboard ? "transition-none!" : undefined);
+
+/**
+ * Hum's dialogs are native `<dialog>`s in the top layer, where a panel in
+ * `document.body` would sit underneath, inert. A trigger inside one portals
+ * its panel into the dialog instead.
+ */
+export const dialogAround = (trigger: Element | null | undefined) =>
+  trigger?.closest("dialog") ?? undefined;
+
+/**
+ * A trigger in a region drawn in the other theme (the document page's dark
+ * header) keeps its panel in that theme, wherever the panel is portalled.
+ */
+export const themeAround = (trigger: Element | null | undefined) =>
+  trigger?.closest<HTMLElement>("[data-theme]")?.dataset.theme;
+
+/**
+ * Where focus goes back to when the menu closes: its trigger, or for a
+ * context menu what had focus when it opened.
+ */
+export const MenuReturnContext = createContext<
+  () => Element | null | undefined
+>(() => undefined);
+
+/**
+ * The trigger, then the Menu. React Aria opens a menu only from its own
+ * pressables, so a plain `<button>` first child is wrapped in one: screens
+ * keep their `hum-btn` buttons, and Hum's Button and IconButton parts open
+ * it as they are.
+ */
+export function MenuTrigger({ children, ...props }: AriaMenuTriggerProps) {
+  const [trigger, ...rest] = Children.toArray(children);
+  return (
+    <AriaMenuTrigger {...props}>
+      {isValidElement(trigger) && typeof trigger.type === "string" ? (
+        <Pressable>{trigger as ReactElement<object, string>}</Pressable>
+      ) : (
+        trigger
+      )}
+      {rest}
+    </AriaMenuTrigger>
+  );
 }
 
 export interface MenuProps<T>
@@ -77,6 +146,9 @@ export function Menu<T extends object>({
   ...props
 }: MenuProps<T>) {
   const direction = useDirection();
+  const trigger = useSlottedContext(AriaPopoverContext)?.triggerRef;
+  // Read on each open, once the trigger is in the page.
+  const isOpen = useContext(RootMenuTriggerStateContext)?.isOpen ?? false;
   return (
     <AriaPopover
       dir={direction}
@@ -84,10 +156,22 @@ export function Menu<T extends object>({
       offset={offset}
       crossOffset={crossOffset}
       containerPadding={8}
-      // Keyboard-opened menus still pop: React Aria exposes no open modality.
-      className={cx(MENU_POPOVER_SURFACE, ACTION_MENU_WIDTH, popoverClassName)}
+      UNSTABLE_portalContainer={
+        isOpen ? dialogAround(trigger?.current) : undefined
+      }
+      data-theme={isOpen ? themeAround(trigger?.current) : undefined}
+      className={() =>
+        cx(
+          MENU_POPOVER_SURFACE,
+          ACTION_MENU_WIDTH,
+          popMotion(),
+          popoverClassName,
+        )
+      }
     >
-      <MenuList {...props} />
+      <MenuReturnContext.Provider value={() => trigger?.current}>
+        <MenuList {...props} />
+      </MenuReturnContext.Provider>
     </AriaPopover>
   );
 }
@@ -97,6 +181,14 @@ export function MenuList<T extends object>({
   className,
   ...props
 }: AriaMenuProps<T>) {
+  // Enter or Space on a plain button reaches React Aria as a click it counts
+  // as virtual, and it then focuses the list, not the first row. A key open
+  // highlights the first row (DESIGN.md › Menus and action pop-ups (web) ›
+  // Keys and focus). A layout effect runs before React Aria's own.
+  const autoFocus = props.autoFocus;
+  useLayoutEffect(() => {
+    if (autoFocus && openedByKeyboard()) setInteractionModality("keyboard");
+  }, [autoFocus]);
   return (
     <AriaMenu
       {...props}
@@ -129,11 +221,28 @@ export function MenuItem<T extends object>({
   className,
   textValue,
   children,
+  onAction,
   ...props
 }: MenuItemProps<T>) {
+  const returnTo = useContext(MenuReturnContext);
   return (
     <AriaMenuItem
       {...props}
+      onAction={
+        onAction &&
+        (() => {
+          // The row runs once the menu has shut and the page is no longer
+          // inert, with focus back on the trigger: a dialog the row opens
+          // then returns focus to the trigger, not to this row, which is
+          // gone by the time the dialog closes.
+          const back = returnTo();
+          if (!(back instanceof HTMLElement)) return onAction();
+          requestAnimationFrame(() => {
+            back.focus({ preventScroll: true });
+            onAction();
+          });
+        })
+      }
       textValue={
         textValue ?? (typeof children === "string" ? children : undefined)
       }

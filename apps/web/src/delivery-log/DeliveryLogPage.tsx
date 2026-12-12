@@ -6,7 +6,14 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { ChipMenu, MenuOption } from "../audit/AuditTrailPage.tsx";
+import { MenuSeparator } from "@/menu.tsx";
+import {
+  ChipMenu,
+  ChipMenuGroup,
+  ChipMenuRows,
+  MenuOption,
+} from "../audit/AuditTrailPage.tsx";
+import { ANY, searchEscape } from "../audit/chip-menu.ts";
 import {
   createDeliveryLogApi,
   type DeliveryChannel,
@@ -366,84 +373,77 @@ function Filters({
     <ChipMenu
       key="outcome"
       label={outcomeChipLabel(filters.outcomes)}
+      name={words.filter.outcome()}
       active={filters.outcomes.length > 0}
       onClear={() => onSet({ outcomes: [] })}
+      choice="multiple"
     >
-      {() => (
-        <>
+      <ChipMenuRows>
+        <ChipMenuGroup
+          choice="single"
+          selected={filters.outcomes.length === 0 ? [ANY] : []}
+        >
           <MenuOption
+            id={ANY}
             label={words.filter.allOutcomes()}
-            checked={filters.outcomes.length === 0}
             onPick={() => onSet({ outcomes: [] })}
           />
-          <hr className="audit-menu-rule" />
-          {deliveryOutcomes.map((o) => {
-            const picked = filters.outcomes.includes(o);
-            return (
-              <button
-                key={o}
-                type="button"
-                role="menuitemcheckbox"
-                aria-checked={picked}
-                className="audit-menu-row"
-                onClick={() =>
-                  onSet({ outcomes: toggleOutcome(filters.outcomes, o) })
-                }
-              >
-                <span className="audit-menu-box" aria-hidden="true">
-                  {picked ? <Icon id="check" size={12} /> : null}
-                </span>
-                <span className={`dlog-dot is-${o}`} aria-hidden="true" />
-                <span className="audit-menu-label">{words.outcome[o]()}</span>
-              </button>
-            );
-          })}
-        </>
-      )}
+        </ChipMenuGroup>
+        <MenuSeparator />
+        <ChipMenuGroup choice="multiple" selected={filters.outcomes}>
+          {deliveryOutcomes.map((o) => (
+            <MenuOption
+              key={o}
+              id={o}
+              label={words.outcome[o]()}
+              icon={<span className={`dlog-dot is-${o}`} aria-hidden="true" />}
+              onPick={() =>
+                onSet({ outcomes: toggleOutcome(filters.outcomes, o) })
+              }
+            />
+          ))}
+        </ChipMenuGroup>
+      </ChipMenuRows>
     </ChipMenu>
   );
   const channel = showChannel ? (
     <ChipMenu
       key="channel"
       label={channelChipLabel(filters.channel)}
+      name={words.filter.channel()}
       active={filters.channel !== null}
       onClear={() => onSet({ channel: null })}
+      choice="single"
     >
-      {(close) =>
-        ([null, "push", "email"] as const).map((c) => (
+      <ChipMenuRows selected={[filters.channel ?? ANY]}>
+        {([null, "push", "email"] as const).map((c) => (
           <MenuOption
-            key={c ?? "all"}
+            key={c ?? ANY}
+            id={c ?? ANY}
             label={c ? channelText(c) : words.filter.all()}
             icon={c ? <Icon id={channelIcon(c)} size={14} /> : undefined}
-            checked={filters.channel === c}
-            onPick={() => {
-              onSet({ channel: c });
-              close();
-            }}
+            onPick={() => onSet({ channel: c })}
           />
-        ))
-      }
+        ))}
+      </ChipMenuRows>
     </ChipMenu>
   ) : null;
   const person = (
     <ChipMenu
       key="person"
       label={personChipLabel(filters.recipient)}
+      name={words.filter.person()}
       active={filters.recipient !== null}
       onClear={() => onSet({ recipient: null })}
+      choice="single"
     >
-      {(close) => (
-        <PersonMenu
-          api={api}
-          siteId={siteId}
-          online={online}
-          picked={filters.recipient}
-          onPick={(recipient) => {
-            onSet({ recipient });
-            close();
-          }}
-        />
-      )}
+      <PersonMenu
+        api={api}
+        siteId={siteId}
+        online={online}
+        picked={filters.recipient}
+        onPick={(recipient) => onSet({ recipient })}
+      />
     </ChipMenu>
   );
   const chips = [
@@ -512,6 +512,9 @@ function PersonMenu({
     found: [],
   });
   const [attempt, setAttempt] = useState(0);
+  // The menu opens on the search field (`focusOnOpen` in chip-menu.ts).
+  const field = useRef<HTMLInputElement>(null);
+  useEffect(() => field.current?.focus(), []);
   useEffect(() => {
     if (!online) return;
     const request = new AbortController();
@@ -542,12 +545,16 @@ function PersonMenu({
       : []),
     ...search.found,
   ];
+  // Outside addresses match without case, as `sameRecipient` does.
+  const key = (r: DeliveryRecipient) =>
+    r.kind === "person" ? r.id : `@${r.address.toLowerCase()}`;
   return (
     <>
       <label className="audit-search dlog-person-search">
         <Icon id="search" size={14} />
         <span className="sr-only">{words.filter.search()}</span>
         <input
+          ref={field}
           type="search"
           placeholder={words.filter.search()}
           value={query}
@@ -555,34 +562,36 @@ function PersonMenu({
           spellCheck={false}
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === "Escape" && query !== "") {
-              e.preventDefault();
-              e.stopPropagation();
-              setQuery("");
-            }
+            if (e.key !== "Escape" || searchEscape(query) !== "clear-query")
+              return;
+            e.preventDefault();
+            e.stopPropagation();
+            setQuery("");
           }}
         />
       </label>
-      <MenuOption
-        label={words.filter.anyone()}
-        icon={<Icon id="person" size={14} />}
-        checked={picked === null}
-        onPick={() => onPick(null)}
-      />
-      {choices.map((r) => (
+      <ChipMenuRows search selected={[picked ? key(picked) : ANY]}>
         <MenuOption
-          key={r.kind === "person" ? r.id : `@${r.address}`}
-          label={
-            r.kind === "person"
-              ? r.address
-                ? `${r.name} · ${r.address}`
-                : r.name
-              : `${words.outsideHum()} · ${r.address}`
-          }
-          checked={sameRecipient(r, picked)}
-          onPick={() => onPick(r)}
+          id={ANY}
+          label={words.filter.anyone()}
+          icon={<Icon id="person" size={14} />}
+          onPick={() => onPick(null)}
         />
-      ))}
+        {choices.map((r) => (
+          <MenuOption
+            key={key(r)}
+            id={key(r)}
+            label={
+              r.kind === "person"
+                ? r.address
+                  ? `${r.name} · ${r.address}`
+                  : r.name
+                : `${words.outsideHum()} · ${r.address}`
+            }
+            onPick={() => onPick(r)}
+          />
+        ))}
+      </ChipMenuRows>
       <p className="dlog-person-note" role="status">
         {search.status === "searching"
           ? words.filter.searching()

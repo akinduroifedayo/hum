@@ -469,12 +469,6 @@ button.cost-tile:focus-visible {
   padding-inline: var(--space-sm);
   align-self: start;
 }
-.cost-correct-menu {
-  position: fixed;
-  margin: 0;
-  left: auto;
-  min-width: max-content;
-}
 .cost-row-history {
   list-style: none;
   margin: 0;

@@ -4,7 +4,8 @@ import {
   type OtherCostLine,
   siteClock,
 } from "@hum/session";
-import { type ReactNode, useId, useRef } from "react";
+import type { ReactNode } from "react";
+import { Menu, MenuItem, MenuTrigger } from "@/menu.tsx";
 import { costCopy as words } from "../cost-copy.ts";
 import {
   correctedFrom,
@@ -348,62 +349,22 @@ function CorrectMenu({
   description: string;
   onCorrect: () => void;
 }) {
-  const id = useId();
-  const trigger = useRef<HTMLButtonElement>(null);
-  const firstAction = useRef<HTMLButtonElement>(null);
+  // The menu part places it under the `⋯` (above it near the window's
+  // bottom edge) and hands focus back to the `⋯` before the row runs.
   return (
-    <>
+    <MenuTrigger>
       <button
-        ref={trigger}
         type="button"
         className="hum-btn hum-btn--secondary cost-correct-trigger"
         aria-label={words.otherActions(description)}
-        aria-haspopup="menu"
-        popoverTarget={id}
       >
         <Icon id="more" size={16} />
       </button>
-      <div
-        id={id}
-        popover="auto"
-        className="wo-popover wo-more-menu cost-correct-menu"
-        role="menu"
-        aria-label={words.otherActions(description)}
-        onToggle={(event) => {
-          if (event.newState === "open")
-            firstAction.current?.focus({ preventScroll: true });
-        }}
-        onBeforeToggle={(event) => {
-          if (event.newState !== "open" || !trigger.current) return;
-          const { top, bottom, right } =
-            trigger.current.getBoundingClientRect();
-          const panel = event.currentTarget;
-          const above = window.innerHeight - bottom < 80 && top > 80;
-          panel.style.top = above
-            ? "auto"
-            : `calc(${bottom}px + var(--space-unit))`;
-          panel.style.bottom = above
-            ? `calc(${window.innerHeight - top}px + var(--space-unit))`
-            : "auto";
-          panel.style.right = `max(var(--space-sm), ${window.innerWidth - right}px)`;
-        }}
-      >
-        <button
-          type="button"
-          role="menuitem"
-          className="wo-popover-item"
-          ref={firstAction}
-          onClick={(event) => {
-            event.currentTarget
-              .closest<HTMLElement>("[popover]")
-              ?.hidePopover();
-            trigger.current?.focus({ preventScroll: true });
-            onCorrect();
-          }}
-        >
+      <Menu placement="bottom end" aria-label={words.otherActions(description)}>
+        <MenuItem id="correct" onAction={onCorrect}>
           {words.correct}
-        </button>
-      </div>
-    </>
+        </MenuItem>
+      </Menu>
+    </MenuTrigger>
   );
 }
