@@ -53,9 +53,11 @@ import {
   detentTopsOf,
   dragLeavesKeyboard,
   FIRST_FIELD_WAIT_MS,
+  type GrabberBox,
   HALF_SHOWS_FIRST_FIELD,
-  KEYBOARD_GONE_MS,
   KEYBOARD_LEAVE_HOLD,
+  keyboardLeaveOf,
+  onGrabberOf,
   openDetentOf,
   openingDetentOf,
   scrimOf,
@@ -130,6 +132,12 @@ export function SheetScrollView({
     reduceMotion,
     obscured: obscured ?? 0,
   });
+  // At half the content can't scroll: the sheet shows its top (G1 States;
+  // #824 G1, design ruling 7654506274), however far it was scrolled at full.
+  useEffect(() => {
+    if (sheet.scrollEnabled) return;
+    reveal.scroll.current?.scrollTo({ y: 0, animated: !reduceMotion });
+  }, [sheet.scrollEnabled, reduceMotion, reveal.scroll]);
   return (
     <FieldReveal.Provider value={reveal}>
       <ScrollView
@@ -303,11 +311,17 @@ export function DetentSheet({
   const start = useSharedValue(0);
   const fromX = useSharedValue(0);
   const fromY = useSharedValue(0);
+  // A drag that starts on the grabber always moves the sheet (#824 G1,
+  // design ruling 7654506274): where its button is, and whether it began there.
+  const grabberBox = useSharedValue<GrabberBox | null>(null);
+  const fromGrabber = useSharedValue(false);
+  // The grabber button's touch area past its frame; its drag zone too.
+  const GRABBER_SLOP = spacing.md;
   const keyboard = useKeyboardShown();
   const ios = platform === "ios";
   const keyboardInset = useSheetKeyboardInset(ios, height);
-  // #824 G1 (design ruling 7653433865): on iOS a drag that moves the sheet
-  // lets the keyboard go. Until it has, the content keeps the keyboard's
+  // #824 G1 (design rulings 7653433865, 7654506274): a drag that moves the
+  // sheet lets the keyboard go. Until it has, the content keeps the keyboard's
   // padding (`held`), so the pinned action and the typed line stay above it.
   const insetNow = useSharedValue(keyboardInset);
   useEffect(() => {
@@ -324,18 +338,24 @@ export function DetentSheet({
     [],
   );
   const leaveKeyboard = () => {
+    const leaving = keyboardLeaveOf(ios);
     hiding.current?.remove();
     clearTimeout(unheld.current);
-    // A keyboard that sends no will-hide (gone already) holds nothing.
+    // A keyboard that sends no hide (gone already) holds nothing.
     unheld.current = setTimeout(() => {
       hiding.current?.remove();
       hiding.current = null;
       held.set(0);
-    }, KEYBOARD_GONE_MS);
-    hiding.current = Keyboard.addListener("keyboardWillHide", (e) => {
+    }, leaving.goneMs);
+    hiding.current = Keyboard.addListener(leaving.event, (e) => {
       hiding.current?.remove();
       hiding.current = null;
       clearTimeout(unheld.current);
+      // Android's did-hide comes once the keyboard is gone: nothing to ease.
+      if (!ios) {
+        held.set(0);
+        return;
+      }
       held.set(
         withTiming(0, {
           duration: e.duration * KEYBOARD_LEAVE_HOLD,
@@ -458,6 +478,9 @@ export function DetentSheet({
       if (!touch) return;
       fromX.set(touch.absoluteX);
       fromY.set(touch.absoluteY);
+      fromGrabber.set(
+        onGrabberOf(touch.x, touch.y, grabberBox.get(), GRABBER_SLOP),
+      );
     },
     onTouchesMove: (e) => {
       const touch = e.allTouches[0];
@@ -467,13 +490,14 @@ export function DetentSheet({
         dy: touch.absoluteY - fromY.get(),
         detent: now.get(),
         atTop: atTop.get(),
+        grabber: fromGrabber.get(),
       });
       if (drag === "sheet") GestureStateManager.activate(e.handlerTag);
       else if (drag === "other") GestureStateManager.fail(e.handlerTag);
     },
     onActivate: () => {
       start.set(top.get());
-      if (dragLeavesKeyboard(ios, insetNow.get())) {
+      if (dragLeavesKeyboard(insetNow.get())) {
         held.set(insetNow.get());
         scheduleOnRN(leaveKeyboard);
       }
@@ -555,7 +579,8 @@ export function DetentSheet({
                   go(e.nativeEvent.actionName === "expand" ? "full" : "half")
                 }
                 onPress={toggle}
-                hitSlop={spacing.md}
+                onLayout={(e) => grabberBox.set(e.nativeEvent.layout)}
+                hitSlop={GRABBER_SLOP}
                 style={styles.grabberButton}
               >
                 <View
