@@ -28,14 +28,11 @@ import type { RequestWayIn } from "../request-ways-in-model.ts";
 // or page the reader opens after Back, and keeps the rest native.
 
 /** The Navigation API, which TypeScript's DOM types don't have yet. */
-interface TabNavigation extends EventTarget {
+interface TabNavigation {
   readonly currentEntry: { readonly index: number } | null;
   readonly canGoForward: boolean;
   entries(): { readonly key: string }[];
-  traverseTo(
-    key: string,
-    options?: { info: unknown },
-  ): {
+  traverseTo(key: string): {
     committed: Promise<unknown>;
     finished: Promise<unknown>;
   };
@@ -122,7 +119,7 @@ export function useActivityHistory(shell: {
       );
     }
   };
-  const traverse = (to: Stamp, missed: () => void, current?: () => boolean) => {
+  const traverse = (to: Stamp, missed: () => void) => {
     const tab = tabNavigation();
     const now = readStamp(history.state, token.current, latest.current.siteId);
     const entry =
@@ -131,17 +128,8 @@ export function useActivityHistory(shell: {
         : undefined;
     // Not an entry this sign-in stamped: the tab's history is the browser's.
     if (!tab || !entry) return nav.moved(null);
-    const onNavigate = (event: Event & { info?: unknown }) => {
-      // A newer landing won. Cancel only Hum's obsolete Discard traversal.
-      if (current && event.info === current && !current())
-        event.preventDefault();
-    };
-    if (current) tab.addEventListener("navigate", onNavigate);
-    const { committed, finished } = tab.traverseTo(entry.key, {
-      info: current,
-    });
-    const cleanup = () => tab.removeEventListener("navigate", onNavigate);
-    void finished.then(cleanup, cleanup);
+    const { committed, finished } = tab.traverseTo(entry.key);
+    finished.catch(() => {});
     committed.catch(missed);
   };
   const [nav] = useState(() =>

@@ -35,7 +35,7 @@ Hum is an open-source CMMS (maintenance management) for plant maintenance teams,
 
 | Browser history rule | Regression check |
 | --- | --- |
-| Discard honors the first destination when several moves land before the answer. Later landings count separately. | `apps/web/test/activity-return-768.test.ts` and a browser trace that checks both the final history index and visible heading on Priority and Request links. |
+| Discard shows the page for the entry the browser is on, and Hum moves nothing for it. Later landings count separately ([#768](https://github.com/akinduroifedayo/hum/issues/768#issuecomment-7659792798)). | `apps/web/test/activity-return-768.test.ts` and a browser trace that checks both the final history index and visible heading on Priority and Request links. |
 
 ## Boundaries
 
