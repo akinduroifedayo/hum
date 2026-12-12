@@ -25,10 +25,10 @@ import {
  * Drawer: Hum's 440px side sheet with a scrim (Schedule changes, Proposal;
  * DESIGN.md › Dialogs (web)). It is Modal's sibling on the same React Aria
  * ModalOverlay, so focus is trapped and returns to the trigger, the page
- * behind is inert, and Esc or a press on the scrim closes it (none of them
- * while `isBusy`). The header, body, footer and trigger are Modal's,
- * re-exported under Drawer names, so focus on open and the close follow the
- * dialog defaults.
+ * behind is inert, and Esc closes it (not while `isBusy`). A press on the
+ * scrim leaves it open (P5, #881). The header, body, footer and trigger are
+ * Modal's, re-exported under Drawer names, so focus on open and the close
+ * follow the dialog defaults.
  *
  *   <DrawerTrigger>
  *     <Button>Schedule changes</Button>
@@ -79,7 +79,7 @@ export interface DrawerProps
   > {
   /** The edge the sheet comes from. `end` follows the reading direction. */
   placement?: DrawerPlacement;
-  /** While a request runs: ×, Esc and the scrim do nothing. */
+  /** While a request runs: × and Esc do nothing. */
   isBusy?: boolean;
   /** Accessible name when the content has no DrawerHeader title. */
   "aria-label"?: string;
@@ -97,7 +97,7 @@ export function Drawer({
   "aria-label": ariaLabel,
   className,
   overlayClassName,
-  isDismissable = true,
+  isDismissable = false,
   children,
   ...props
 }: DrawerProps) {
