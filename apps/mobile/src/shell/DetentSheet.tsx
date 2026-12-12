@@ -36,6 +36,7 @@ import {
   usePanGesture,
 } from "react-native-gesture-handler";
 import Reanimated, {
+  Easing,
   useAnimatedStyle,
   useSharedValue,
   withSpring,
@@ -50,13 +51,16 @@ import { detentSheet as copy } from "./copy.ts";
 import {
   type Detent,
   detentTopsOf,
+  dragLeavesKeyboard,
   FIRST_FIELD_WAIT_MS,
   HALF_SHOWS_FIRST_FIELD,
+  KEYBOARD_GONE_MS,
+  KEYBOARD_LEAVE_HOLD,
   openDetentOf,
   openingDetentOf,
   scrimOf,
   sheetDragOf,
-  sheetKeyboardInsetOf,
+  sheetPaddingOf,
   sheetReleaseOf,
   sheetTopOf,
 } from "./detent-sheet.ts";
@@ -300,7 +304,47 @@ export function DetentSheet({
   const fromX = useSharedValue(0);
   const fromY = useSharedValue(0);
   const keyboard = useKeyboardShown();
-  const keyboardInset = useSheetKeyboardInset(platform === "ios", height);
+  const ios = platform === "ios";
+  const keyboardInset = useSheetKeyboardInset(ios, height);
+  // #824 G1 (design ruling 7653433865): on iOS a drag that moves the sheet
+  // lets the keyboard go. Until it has, the content keeps the keyboard's
+  // padding (`held`), so the pinned action and the typed line stay above it.
+  const insetNow = useSharedValue(keyboardInset);
+  useEffect(() => {
+    insetNow.set(keyboardInset);
+  }, [keyboardInset, insetNow]);
+  const held = useSharedValue(0);
+  const hiding = useRef<{ remove(): void } | null>(null);
+  const unheld = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(
+    () => () => {
+      hiding.current?.remove();
+      clearTimeout(unheld.current);
+    },
+    [],
+  );
+  const leaveKeyboard = () => {
+    hiding.current?.remove();
+    clearTimeout(unheld.current);
+    // A keyboard that sends no will-hide (gone already) holds nothing.
+    unheld.current = setTimeout(() => {
+      hiding.current?.remove();
+      hiding.current = null;
+      held.set(0);
+    }, KEYBOARD_GONE_MS);
+    hiding.current = Keyboard.addListener("keyboardWillHide", (e) => {
+      hiding.current?.remove();
+      hiding.current = null;
+      clearTimeout(unheld.current);
+      held.set(
+        withTiming(0, {
+          duration: e.duration * KEYBOARD_LEAVE_HOLD,
+          easing: Easing.in(Easing.quad),
+        }),
+      );
+    });
+    Keyboard.dismiss();
+  };
 
   const finish = () => onClose();
   /** Moves the top edge to `y`; `done` runs once it is there. */
@@ -429,6 +473,10 @@ export function DetentSheet({
     },
     onActivate: () => {
       start.set(top.get());
+      if (dragLeavesKeyboard(ios, insetNow.get())) {
+        held.set(insetNow.get());
+        scheduleOnRN(leaveKeyboard);
+      }
     },
     onUpdate: (e) => {
       top.set(sheetTopOf(start.get() + e.translationY, tops));
@@ -449,7 +497,7 @@ export function DetentSheet({
     opacity: shown.get(),
   }));
   const padded = useAnimatedStyle(() => ({
-    paddingBottom: sheetKeyboardInsetOf(top.get(), tops, keyboardInset),
+    paddingBottom: sheetPaddingOf(top.get(), tops, keyboardInset, held.get()),
   }));
   const scroll: SheetScrollProps = {
     // At half a drag moves the sheet, so the content waits for full.

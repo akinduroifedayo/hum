@@ -298,9 +298,10 @@ describe("a detent sheet keeps its pinned action above the keyboard (#824 G1)", 
   it("pads its own content by the keyboard's height", () => {
     assert.match(
       sheet,
-      /const keyboardInset = useSheetKeyboardInset\(platform === "ios", height\)/,
+      /const keyboardInset = useSheetKeyboardInset\(ios, height\)/,
     );
-    assert.match(sheet, /paddingBottom: sheetKeyboardInsetOf\(/);
+    assert.match(sheet, /const ios = platform === "ios"/);
+    assert.match(sheet, /paddingBottom: sheetPaddingOf\(/);
     assert.match(
       sheet,
       /followSheetKeyboardTop\(Keyboard, ios, setKeyboardTop\)/,
