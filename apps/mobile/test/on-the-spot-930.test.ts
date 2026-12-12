@@ -12,6 +12,7 @@ import {
   readsBefore,
   type Scene,
   scales,
+  scrollsAround,
   sheetScene,
   textOf,
 } from "./on-the-spot-scene.ts";
@@ -328,6 +329,32 @@ describe("on-the-spot sheet keeps the focused field above the bar (#930)", () =>
           `as much label as fits, the field on the bar: ${at}`,
         );
     });
+});
+
+describe("on-the-spot sheet's first tap with the keyboard up (#930)", () => {
+  // The iPhone 17, offline and online, at 2.643× and 1×, Breakdown and
+  // Safety: the first tap on Create and start only put the keyboard away,
+  // and a second tap started the work. The sheet's Modal sits in the shell's
+  // body scroll view in React's tree, and that scroll view took the tap.
+  it("finds the scroll views the sheet is drawn in", () => {
+    assert.equal(scrollsAround().length, 1, "PhoneShell's body");
+  });
+
+  for (const platform of ["ios", "android"] as const)
+    for (const fontScale of [1, Math.max(...scales[platform])])
+      for (const form of forms)
+        for (const offline of [true, false]) {
+          const at = `${form} on ${platform} at ${fontScale}×, ${offline ? "offline" : "online"}`;
+          it(`starts the work on the first tap: ${at}`, () => {
+            const s = scene(platform, fontScale, form, { offline });
+            fill(s);
+            s.focus(copy.problem);
+            s.keyboardUp();
+            s.tap(copy.start);
+            assert.equal(s.starts.length, 1, "one start from one tap");
+            assert.equal(s.closed(), 1, "the sheet closes");
+          });
+        }
 });
 
 describe("on-the-spot sheet with the keyboard down (#930)", () => {

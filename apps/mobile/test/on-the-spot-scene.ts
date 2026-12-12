@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { t } from "@hum/i18n/mobile";
 import {
   titleProblem,
@@ -6,6 +7,7 @@ import {
   urgencyLines,
   workTypeLabels,
 } from "@hum/session";
+import ts from "typescript";
 import { Edge, type Node } from "yoga-layout";
 import { look, revealOffset } from "../src/auth/look.ts";
 import * as primitives from "../src/primitives.ts";
@@ -148,6 +150,59 @@ function keyboardOf(platform: Platform) {
   };
 }
 
+/**
+ * The keyboardShouldPersistTaps of each scroll view the sheet is drawn in on
+ * the phone, outermost first: the JSX scroll views around TodayScreen in
+ * PhoneShell, then around OnTheSpotSheet in TodayScreen. React Native's
+ * responder walks React's tree, not the native views, so a Modal's parents
+ * still see the touches inside it (#930).
+ */
+export function scrollsAround(): (string | undefined)[] {
+  const around = (file: string, child: string) => {
+    const tree = ts.createSourceFile(
+      file,
+      readFileSync(new URL(`../src/${file}`, import.meta.url), "utf8"),
+      ts.ScriptTarget.Latest,
+      true,
+      ts.ScriptKind.TSX,
+    );
+    const tag = (n: ts.Node) =>
+      ts.isJsxElement(n)
+        ? n.openingElement.tagName.getText()
+        : ts.isJsxSelfClosingElement(n)
+          ? n.tagName.getText()
+          : null;
+    const found: ts.Node[] = [];
+    const walk = (n: ts.Node) => {
+      if (tag(n) === child) found.push(n);
+      n.forEachChild(walk);
+    };
+    walk(tree);
+    if (found.length !== 1)
+      throw new Error(`${child} in ${file}: ${found.length}`);
+    const scrolls: (string | undefined)[] = [];
+    for (let n = found[0]?.parent; n; n = n.parent) {
+      if (!ts.isJsxElement(n) || !/ScrollView$|List$/.test(tag(n) ?? ""))
+        continue;
+      const persist = n.openingElement.attributes.properties.find(
+        (a) =>
+          ts.isJsxAttribute(a) &&
+          a.name.getText() === "keyboardShouldPersistTaps",
+      );
+      const value =
+        persist && ts.isJsxAttribute(persist) ? persist.initializer : undefined;
+      scrolls.unshift(
+        value && ts.isStringLiteral(value) ? value.text : value?.getText(),
+      );
+    }
+    return scrolls;
+  };
+  return [
+    ...around("shell/PhoneShell.tsx", "TodayScreen"),
+    ...around("work-orders/TodayScreen.tsx", "OnTheSpotSheet"),
+  ];
+}
+
 export interface Scene {
   platform: Platform;
   fontScale: number;
@@ -157,6 +212,11 @@ export interface Scene {
   keyboardDown(): Drawn;
   /** Presses the element with this accessibility label. */
   press(label: string): Drawn;
+  /**
+   * A finger's tap on the element with this label, through React Native's
+   * responder: a scroll view it is drawn in may take it first.
+   */
+  tap(label: string): Drawn;
   /** Scrolls the body to `y`, as a person's drag does. */
   scrollTo(y: number): Drawn;
   /**
@@ -186,6 +246,7 @@ export function sheetScene({
   offline = false,
   running = [],
   start = () => ({ ok: true, id: "local" }),
+  around = scrollsAround(),
 }: {
   platform: Platform;
   fontScale: number;
@@ -193,6 +254,8 @@ export function sheetScene({
   offline?: boolean;
   running?: string[];
   start?: (work: unknown) => { ok: boolean };
+  /** The scroll views the sheet is drawn in (scrollsAround). */
+  around?: (string | undefined)[];
 }): Scene {
   const phone = phones[platform];
   const keyboard = keyboardOf(platform);
@@ -641,6 +704,32 @@ export function sheetScene({
     },
     press(label) {
       (labelled(label).props.onPress as () => void)();
+      return show();
+    },
+    tap(label) {
+      const part = labelled(label);
+      const inside = current()
+        .parts.filter(
+          (p) =>
+            typeof p.type === "function" &&
+            p.type.name === "ScrollView" &&
+            part.path.startsWith(`${p.path}>`),
+        )
+        .map((p) => p.props.keyboardShouldPersistTaps as string | undefined);
+      // React Native 0.88's ScrollView (_handleStartShouldSetResponderCapture,
+      // _handleResponderRelease): while a TextInput has focus and the keyboard
+      // is up, a scroll view whose keyboardShouldPersistTaps is unset or
+      // "never" takes a touch that starts off a TextInput before anything
+      // inside it can, and its release only blurs the input.
+      const taken = [...around, ...inside].some(
+        (persist) => persist === undefined || persist === "never",
+      );
+      if (taken && focused !== null && keyboard.isVisible()) {
+        focused = null;
+        keyboard.hide();
+        return show();
+      }
+      (part.props.onPress as () => void)();
       return show();
     },
     scrollTo(y) {
