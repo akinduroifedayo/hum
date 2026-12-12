@@ -1,0 +1,775 @@
+import { t } from "@hum/i18n/mobile";
+import {
+  MAX_REQUEST_TEXT,
+  requestDescriptionProblem,
+  spokenText,
+} from "@hum/session";
+import { Edge, type Node } from "yoga-layout";
+import { look, revealOffset } from "../src/auth/look.ts";
+import { flagCopy } from "../src/flags/copy.ts";
+import * as primitives from "../src/primitives.ts";
+import { detentSheet } from "../src/shell/copy.ts";
+import {
+  detentTopsOf,
+  openDetentOf,
+  type SheetDrafts,
+  scrimOf,
+  sheetDrafts,
+  sheetDragOf,
+  sheetReleaseOf,
+  sheetTopOf,
+} from "../src/shell/detent-sheet.ts";
+import { landingOf } from "../src/shell/gestures.ts";
+import {
+  pinnedBar,
+  pinnedBarSurface,
+} from "../src/shell/pinned-bar-surface.ts";
+import {
+  followSheetKeyboardTop,
+  formSheetKeyboardInset,
+} from "../src/work-orders/close-out-draft-model.ts";
+import { workOrderCopy } from "../src/work-orders/copy.ts";
+import { type Drawn, h, mount, standInHooks } from "./render-bar.ts";
+import { type Frame, frame } from "./yoga-style.ts";
+
+// Report a problem (#824 G1), drawn as shipped with render-bar.ts:
+// ReportProblemSheet, DetentSheet and SheetScrollView, ScreenBar, the auth
+// buttons and the pinned bar (PinnedBarScope, PinnedActionBar,
+// useKeyboardShown) are the files' own code. React Native's Modal,
+// ScrollView, TextInput, Keyboard, Image, the gesture handler, Reanimated,
+// safe-area context and the blur views are stand-ins, each said below. The
+// Keyboard and ScrollView stand-ins are on-the-spot-scene.ts's (#930),
+// copied because that scene keeps them inside `sheetScene`; the TextInput
+// here is multiline and grows a line per typed line. Frames come back in
+// window coordinates: the DetentSheet's Modal fills the window.
+
+export type Platform = "ios" | "android";
+
+/** The phones of the #824 G1 sweep: an iPhone 17 and a Pixel 7. */
+export const phones = {
+  ios: {
+    width: 402,
+    height: 874,
+    topInset: 62,
+    bottomInset: 34,
+    // Probe's iPhone 17 dump: the keyboard's top at 546pt.
+    keyboard: 328,
+  },
+  android: {
+    width: 412,
+    height: 915,
+    topInset: 24,
+    bottomInset: 24,
+    keyboard: 300,
+  },
+} as const;
+
+export type Scheme = "light" | "dark";
+
+export const copy = {
+  title: t("mobile.requests.report.title"),
+  prompt: t("mobile.requests.mine.description"),
+  cancel: workOrderCopy.cancel,
+  showAll: detentSheet.showAll,
+  showFewer: detentSheet.showFewer,
+};
+
+/** Where the field's label and the field read the same words. */
+export const fieldLabel = spokenText(copy.prompt);
+
+// Names as long as the sweep's, so at large text the body scrolls as far.
+const SITE = "Riverside Plant 07";
+export const place = {
+  id: "00000000-0000-4000-8000-000000000402",
+  name: "Conveyor Drive Motor M-307",
+  code: "AST-0307",
+  path: ["Packaging Hall", "Line 4", "Bay 2"],
+};
+
+/** Report a problem's kept drafts, shared by the scenes of one test. */
+export const draftsFor = (): SheetDrafts<string> => sheetDrafts<string>();
+export const draftKey = `${SITE} ${place.code}`;
+
+type Listener = (event: unknown) => void;
+type HostRef = {
+  current: {
+    node: Node;
+    measureLayout: (relative: unknown, done: Measured) => void;
+  } | null;
+};
+type Layout = { nativeEvent: { layout: { height: number } } };
+type Measured = (x: number, y: number, width: number, height: number) => void;
+
+/** A context: its Provider sets the value its subtree reads, as drawn. */
+function context<T>(fallback: T) {
+  const ctx = {
+    current: fallback,
+    reset() {
+      ctx.current = fallback;
+    },
+    Provider: function Provider(props: { value: T; children: unknown }) {
+      ctx.current = props.value;
+      return props.children;
+    },
+  };
+  return ctx;
+}
+
+/**
+ * React Native's Keyboard, as on-the-spot-scene.ts: iOS sends
+ * will-change-frame then will-show or will-hide; Android did-show and
+ * did-hide only.
+ */
+function keyboardOf(platform: Platform) {
+  const phone = phones[platform];
+  const listeners = new Map<string, Set<Listener>>();
+  let metrics: {
+    screenX: number;
+    screenY: number;
+    width: number;
+    height: number;
+  } | null = null;
+  const emit = (name: string, screenY: number, height: number) => {
+    const event = {
+      duration: platform === "ios" ? 250 : 0,
+      easing: "keyboard",
+      endCoordinates: { screenX: 0, screenY, width: phone.width, height },
+    };
+    for (const listener of listeners.get(name) ?? []) listener(event);
+  };
+  return {
+    isVisible: () => metrics !== null,
+    metrics: () => metrics ?? undefined,
+    dismiss: () => {},
+    addListener(name: string, listener: Listener) {
+      const set = listeners.get(name) ?? new Set();
+      set.add(listener);
+      listeners.set(name, set);
+      return { remove: () => set.delete(listener) };
+    },
+    show() {
+      const top = phone.height - phone.keyboard;
+      metrics = {
+        screenX: 0,
+        screenY: top,
+        width: phone.width,
+        height: phone.keyboard,
+      };
+      if (platform === "ios") {
+        emit("keyboardWillChangeFrame", top, phone.keyboard);
+        emit("keyboardWillShow", top, phone.keyboard);
+      } else emit("keyboardDidShow", top, phone.keyboard);
+    },
+    hide() {
+      metrics = null;
+      if (platform === "ios") {
+        emit("keyboardWillChangeFrame", phone.height, phone.keyboard);
+        emit("keyboardWillHide", phone.height, phone.keyboard);
+        emit("keyboardDidHide", phone.height, phone.keyboard);
+      } else emit("keyboardDidHide", phone.height, 0);
+    },
+  };
+}
+
+export interface Scene {
+  platform: Platform;
+  fontScale: number;
+  /** Draws the sheet again, as React would after a state change. */
+  show(): Drawn;
+  /**
+   * Shows the keyboard; `held` more passes run with any animated scroll it
+   * starts still in flight, its onScroll not sent, before it lands.
+   */
+  keyboardUp(held?: number): Drawn;
+  keyboardDown(): Drawn;
+  /** Taps the grabber, as a person does to take the sheet from half to full. */
+  grabber(): Drawn;
+  /** Presses the element with this label (`label` or accessibilityLabel). */
+  press(label: string): Drawn;
+  /** Scrolls the body to `y`, as a person's drag does; never at half. */
+  scrollTo(y: number): Drawn;
+  /**
+   * Focuses the input with this accessibility label, as a tap on its visible
+   * part does: Android's ScrollView scrolls it whole on screen, iOS's leaves
+   * it where it is.
+   */
+  focus(label: string): Drawn;
+  /** The focused input loses focus, as a tap outside it or Done does. */
+  blur(): Drawn;
+  /** Types `text` into the focused input as its whole value. */
+  type(text: string): Drawn;
+  /** The keyboard's top in window coordinates, or null when it is down. */
+  keyboardTop: () => number | null;
+  /** The detent the grabber says the sheet is at. */
+  detent: () => "half" | "full";
+  /** Whether the body's scroll view lets a person drag it. */
+  scrollEnabled: () => boolean;
+  closed: () => number;
+  /** A part's frame in window coordinates. */
+  at(part: Drawn["parts"][number]): Frame;
+}
+
+/**
+ * Mounts ReportProblemSheet (or another copy of it in `file`) on `platform`
+ * at `fontScale`. `drafts` is the kept-drafts store: pass the same one to a
+ * second scene to reopen with what the first kept.
+ */
+export function reportScene({
+  platform,
+  fontScale,
+  scheme = "light",
+  drafts = draftsFor(),
+  file = "requests/ReportProblemSheet.tsx",
+}: {
+  platform: Platform;
+  fontScale: number;
+  scheme?: Scheme;
+  drafts?: SheetDrafts<string>;
+  file?: string;
+}): Scene {
+  const phone = phones[platform];
+  const keyboard = keyboardOf(platform);
+  const ios = platform === "ios";
+  let closes = 0;
+  // The contexts drawn: each is back at its default as a pass starts.
+  const SheetScroll = context<unknown>(null);
+  const BarScope = context<unknown>({ target: null, keyboard: false });
+  const insets = {
+    top: phone.topInset,
+    bottom: phone.bottomInset,
+    left: 0,
+    right: 0,
+  };
+  const SafeAreaInsetsContext = context<typeof insets>(insets);
+  const contexts = [SheetScroll, BarScope, SafeAreaInsetsContext];
+  // The inputs drawn, by accessibility label; the focused one; the body's
+  // scroll view.
+  const inputs = new Map<
+    string,
+    {
+      host: HostRef;
+      props: { onFocus?: () => void; onChangeText?: (s: string) => void };
+    }
+  >();
+  let focused: string | null = null;
+  const focusedInput = () =>
+    focused === null ? undefined : inputs.get(focused);
+  let scroller: {
+    scrollTo: (to: { y: number; animated?: boolean }) => void;
+    measureInWindow: (done: Measured) => void;
+    getInnerViewRef: () => unknown;
+    land: () => boolean;
+    focused: () => void;
+    scrollEnabled: boolean;
+  } | null = null;
+  const measured = (host: HostRef, done: Measured) => {
+    if (!host.current) return;
+    const f = frame(host.current.node);
+    done(f.x, f.y, f.width, f.height);
+  };
+  // A Reanimated shared value, kept in the drawing component's hooks.
+  const useSharedValue = (init: unknown) => {
+    const ref = standInHooks.useRef(init) as { current: unknown };
+    return { get: () => ref.current, set: (v: unknown) => (ref.current = v) };
+  };
+  // An animation lands at once: what a test sees is where it settles.
+  const animate = (
+    to: unknown,
+    _config?: unknown,
+    done?: (finished: boolean) => void,
+  ) => {
+    done?.(true);
+    return to;
+  };
+  const passThrough = (name: string) =>
+    Object.defineProperty(
+      (props: { children: unknown }) => props.children,
+      "name",
+      { value: name },
+    );
+  const extra: Record<string, unknown> = {
+    ...primitives,
+    followSheetKeyboardTop,
+    formSheetKeyboardInset,
+    look,
+    revealOffset,
+    pinnedBar,
+    pinnedBarSurface,
+    t,
+    spokenText,
+    MAX_REQUEST_TEXT,
+    requestDescriptionProblem,
+    flagCopy,
+    workOrderCopy,
+    copy: detentSheet,
+    detentTopsOf,
+    openDetentOf,
+    scrimOf,
+    sheetDragOf,
+    sheetReleaseOf,
+    sheetTopOf,
+    landingOf,
+    reportDrafts: drafts,
+    useFormLook: () => ({ opacity: 1, pressable: true }),
+    useShell: () => ({
+      colors: new Proxy({}, { get: () => "#000" }),
+      platform,
+      fontScale,
+      scheme,
+      reduceMotion: false,
+      motion: { pressScale: 1 },
+    }),
+    useBack: () => {},
+    // frame.tsx's hooks, read from the safe-area context SheetInsets sets.
+    useSafeAreaInsets: () => SafeAreaInsetsContext.current,
+    SafeAreaInsetsContext,
+    useTopInset: () => SafeAreaInsetsContext.current.top,
+    useBottomInset: () => SafeAreaInsetsContext.current.bottom,
+    useWindowDimensions: () => ({ width: phone.width, height: phone.height }),
+    Keyboard: keyboard,
+    AccessibilityInfo: {
+      isReduceTransparencyEnabled: () => new Promise<boolean>(() => {}),
+      addEventListener: () => ({ remove: () => {} }),
+      setAccessibilityFocus: () => {},
+    },
+    SheetScroll,
+    BarScope,
+    useContext: (ctx: { current: unknown }) => ctx.current,
+    useImperativeHandle: (ref: unknown, make: () => unknown) => {
+      if (ref && typeof ref === "object")
+        (ref as { current: unknown }).current = make();
+    },
+    // expo-haptics.
+    impactAsync: () => Promise.resolve(),
+    ImpactFeedbackStyle: { Light: "light" },
+    // react-native-gesture-handler: the pan is never driven here.
+    usePanGesture: () => ({}),
+    GestureStateManager: { activate: () => {}, fail: () => {} },
+    GestureDetector: passThrough("GestureDetector"),
+    GestureHandlerRootView: function GestureHandlerRootView(props: {
+      style: unknown;
+      children: unknown;
+    }) {
+      return h("View", { style: props.style, children: props.children });
+    },
+    // Reanimated: an animated style is read as it is now.
+    Reanimated: {
+      View: function AnimatedView(props: Record<string, unknown>) {
+        return h("View", props);
+      },
+    },
+    useSharedValue,
+    useAnimatedStyle: (make: () => unknown) => make(),
+    withSpring: animate,
+    withTiming: animate,
+    scheduleOnRN: (run: (...a: unknown[]) => void, ...args: unknown[]) =>
+      run(...args),
+    BlurTargetView: function BlurTargetView(props: {
+      style: unknown;
+      children: unknown;
+    }) {
+      return h("View", { style: props.style, children: props.children });
+    },
+    BlurView: () => h("View", { style: { position: "absolute" } }),
+    Svg: () => h("View"),
+    Defs: () => h("View"),
+    LinearGradient: () => h("View"),
+    Stop: () => h("View"),
+    Rect: () => h("View"),
+    Image: (props: { style: unknown }) => h("View", { style: props.style }),
+    // The DetentSheet's transparent Modal fills the window.
+    Modal: function Modal(props: { children: unknown }) {
+      return h("View", {
+        style: { width: phone.width, height: phone.height },
+        children: props.children,
+      });
+    },
+    // on-the-spot-scene.ts's ScrollView (#930), as there: a vertical
+    // ScrollView around a content view drawn `offset` up; scrollTo clamps
+    // and sends onScroll; iOS keeps its offset when it shrinks, and pulls it
+    // in within the commit when the content shrinks under it (onScroll a
+    // pass later); an animated iOS scrollTo lands only after the passes.
+    // Android brings a focused child back on screen when it shrinks
+    // (onSizeChanged) and when it takes focus (requestChildFocus).
+    //
+    // Added here: Android keeps the focused EditText's caret line on screen
+    // as typed text grows it (bringPointIntoView, requestRectangleOnScreen);
+    // iOS doesn't (assumed from the focus evidence: no UIKit reveal under
+    // React Native's scroll view). `scrollEnabled: false` stops a drag only.
+    ScrollView: function ScrollView(props: {
+      contentContainerStyle: unknown;
+      children: unknown;
+      onScroll?: (e: unknown) => void;
+      scrollEnabled?: boolean;
+      ref?: unknown;
+    }) {
+      const [offset, setOffset] = standInHooks.useState(0) as [
+        number,
+        (n: number) => void,
+      ];
+      const host = standInHooks.useRef(null) as HostRef;
+      const content = standInHooks.useRef(null) as HostRef;
+      const was = standInHooks.useRef(null) as {
+        current: {
+          offset: number;
+          height: number | null;
+          content: number | null;
+          flight: number | null;
+          late: number | null;
+        } | null;
+      };
+      was.current ??= {
+        offset: 0,
+        height: null,
+        content: null,
+        flight: null,
+        late: null,
+      };
+      const seen = was.current;
+      seen.offset = offset;
+      const send = (y: number) =>
+        props.onScroll?.({ nativeEvent: { contentOffset: { x: 0, y } } });
+      const move = (y: number) => {
+        seen.offset = y;
+        setOffset(y);
+        const node = content.current?.node;
+        if (!node) return;
+        node.setPosition(Edge.Top, -y);
+        let root = node;
+        for (let up = root.getParent(); up; up = up.getParent()) root = up;
+        root.calculateLayout(phone.width, undefined);
+      };
+      const scrollTo = ({ y, animated }: { y: number; animated?: boolean }) => {
+        if (!host.current || !content.current) return;
+        const max = Math.max(
+          content.current.node.getComputedHeight() -
+            host.current.node.getComputedHeight(),
+          0,
+        );
+        const to = Math.min(Math.max(y, 0), max);
+        if (ios && animated !== false) {
+          seen.flight = to;
+          return;
+        }
+        seen.flight = null;
+        move(to);
+        send(to);
+      };
+      standInHooks.useEffect(() => {
+        if (seen.late === null) return;
+        const y = seen.late;
+        seen.late = null;
+        send(y);
+      });
+      const inContent = (node: Node) => {
+        if (!content.current) return null;
+        const top = frame(node).y - frame(content.current.node).y;
+        return { top, bottom: top + node.getComputedHeight() };
+      };
+      const child = () => {
+        const input = focusedInput()?.host.current;
+        return input ? inContent(input.node) : null;
+      };
+      // The focused field's last line: where Android's caret is.
+      const caret = () => {
+        const input = focusedInput()?.host.current;
+        const lines = input?.node.getChild(0);
+        const count = lines?.getChildCount() ?? 0;
+        return lines && count ? inContent(lines.getChild(count - 1)) : null;
+      };
+      const onScreen = (c: { top: number; bottom: number }, height: number) => {
+        const y = seen.offset;
+        const end = y + height;
+        const tall = c.bottom - c.top;
+        if (c.bottom > end && c.top > y)
+          return Math.min(
+            tall > height ? c.top - y : c.bottom - end,
+            (content.current?.node.getComputedHeight() ?? 0) - end,
+          );
+        if (c.top < y && c.bottom < end)
+          return Math.max(tall > height ? c.bottom - end : c.top - y, -y);
+        return 0;
+      };
+      scroller = {
+        scrollTo,
+        scrollEnabled: props.scrollEnabled !== false,
+        measureInWindow: (done) => measured(host, done),
+        getInnerViewRef: () => content.current,
+        land() {
+          if (seen.flight === null) return false;
+          const to = seen.flight;
+          seen.flight = null;
+          move(to);
+          send(to);
+          return true;
+        },
+        focused() {
+          const c = child();
+          if (ios || !c || seen.height === null) return;
+          const delta = onScreen(c, seen.height);
+          if (delta !== 0) scrollTo({ y: seen.offset + delta });
+        },
+      };
+      if (props.ref && typeof props.ref === "object")
+        (props.ref as { current: unknown }).current = scroller;
+      const resized = (e: Layout) => {
+        const old = seen.height;
+        const height = e.nativeEvent.layout.height;
+        seen.height = height;
+        const c = child();
+        if (ios || old === null || height >= old || !c) return;
+        if (c.bottom < seen.offset || c.top > seen.offset + old) return;
+        const delta = onScreen(c, height);
+        if (delta !== 0) scrollTo({ y: seen.offset + delta });
+      };
+      const contentResized = (e: Layout) => {
+        const old = seen.content;
+        const tall = e.nativeEvent.layout.height;
+        seen.content = tall;
+        if (old === null || seen.height === null) return;
+        if (!ios && tall > old) {
+          const c = caret();
+          if (!c) return;
+          const delta = onScreen(c, seen.height);
+          if (delta !== 0) scrollTo({ y: seen.offset + delta });
+          return;
+        }
+        if (!ios || tall >= old) return;
+        const most = Math.max(tall - seen.height, 0);
+        if (seen.offset <= most) return;
+        move(most);
+        seen.late = most;
+      };
+      return h("View", {
+        testID: "scroll",
+        ref: host,
+        onLayout: resized,
+        style: { flexGrow: 1, flexShrink: 1 },
+        children: h("View", {
+          testID: "content",
+          ref: content,
+          onLayout: contentResized,
+          style: [
+            props.contentContainerStyle,
+            offset ? { top: -offset } : null,
+          ],
+          children: props.children,
+        }),
+      });
+    },
+    // A multiline TextInput: its own box (the shipped style: minHeight,
+    // padding, border) around one 17pt line per typed line (at least one),
+    // each scaling with the text size, so it grows as lines are typed, as a
+    // multiline field with no height does. TextInput.State answers the
+    // focused one, as React Native's TextInputState does.
+    TextInput: Object.assign(
+      function TextInput(props: {
+        style: unknown;
+        accessibilityLabel?: string;
+        value?: string;
+        multiline?: boolean;
+        onFocus?: () => void;
+        onChangeText?: (s: string) => void;
+      }) {
+        const host = standInHooks.useRef(null) as HostRef;
+        if (props.accessibilityLabel)
+          inputs.set(props.accessibilityLabel, { host, props });
+        const lines = props.multiline
+          ? Math.max(1, (props.value ?? "").split("\n").length)
+          : 1;
+        return h("View", {
+          testID: "input",
+          ref: host,
+          accessibilityLabel: props.accessibilityLabel,
+          style: props.style,
+          children: h("View", {
+            children: Array.from({ length: lines }, (_, i) =>
+              h("HumText", {
+                key: i,
+                type: "body-large",
+                lines: 1,
+                children: "Ag",
+              }),
+            ),
+          }),
+        });
+      },
+      {
+        State: {
+          currentlyFocusedInput: () => {
+            const input = focusedInput();
+            return input
+              ? {
+                  measureInWindow: (done: Measured) =>
+                    measured(input.host, done),
+                  measureLayout: (relative: unknown, done: Measured) =>
+                    input.host.current?.measureLayout(relative, done),
+                }
+              : null;
+          },
+        },
+      },
+    ),
+  };
+  const world = {
+    platform,
+    fontScale,
+    width: phone.width,
+    sync: { kind: "saved-on-device" } as const,
+  };
+  const sheet = mount(world, file, "ReportProblemSheet", extra, [
+    "auth/ui.tsx",
+    "shell/DetentSheet.tsx",
+    "shell/pinned-bar.tsx",
+    "shell/frame.tsx",
+  ]);
+  const props = {
+    siteName: SITE,
+    place,
+    photoLimit: 5,
+    paused: false,
+    onClose: () => {
+      closes++;
+    },
+    onSend: async () => null,
+  };
+  let last: Drawn | null = null;
+  const pass = () => {
+    const frames = sheet.show(() => {
+      for (const c of contexts) c.reset();
+      return props;
+    });
+    last = frames[frames.length - 1] as Drawn;
+    return last;
+  };
+  const show = (held = 0) => {
+    for (let i = 0; i < held; i++) pass();
+    for (let flights = 0; flights < 8; flights++) {
+      pass();
+      if (!scroller?.land()) return last as Drawn;
+    }
+    throw new Error("the body's scroll never settled");
+  };
+  const current = () => last ?? show();
+  const grabberPart = () => {
+    const part = current().parts.find(
+      (p) =>
+        p.type === "Pressable" &&
+        (p.props.accessibilityLabel === spokenText(copy.showAll) ||
+          p.props.accessibilityLabel === spokenText(copy.showFewer)),
+    );
+    if (!part) throw new Error("no grabber");
+    return part;
+  };
+  return {
+    platform,
+    fontScale,
+    show: () => show(),
+    keyboardUp(held = 0) {
+      current();
+      keyboard.show();
+      return show(held);
+    },
+    keyboardDown() {
+      current();
+      keyboard.hide();
+      return show();
+    },
+    grabber() {
+      (grabberPart().props.onPress as () => void)();
+      return show();
+    },
+    press(label) {
+      const part = current().parts.find(
+        (p) =>
+          (p.props.label === label || p.props.accessibilityLabel === label) &&
+          typeof p.props.onPress === "function",
+      );
+      if (!part) throw new Error(`no press ${label}`);
+      (part.props.onPress as () => void)();
+      return show();
+    },
+    scrollTo(y) {
+      current();
+      if (!scroller?.scrollEnabled)
+        throw new Error("the body doesn't scroll at half");
+      scroller.scrollTo({ y, animated: false });
+      return show();
+    },
+    focus(label) {
+      current();
+      const input = inputs.get(label);
+      if (!input) throw new Error(`no input ${label}`);
+      focused = label;
+      scroller?.focused();
+      input.props.onFocus?.();
+      return show();
+    },
+    blur() {
+      current();
+      focused = null;
+      return show();
+    },
+    type(text) {
+      current();
+      const input = focusedInput();
+      if (!input) throw new Error("nothing focused");
+      input.props.onChangeText?.(text);
+      return show();
+    },
+    keyboardTop: () => keyboard.metrics()?.screenY ?? null,
+    detent: () =>
+      grabberPart().props.accessibilityLabel === spokenText(copy.showAll)
+        ? "half"
+        : "full",
+    scrollEnabled: () => {
+      current();
+      return scroller?.scrollEnabled ?? false;
+    },
+    closed: () => closes,
+    at: (part) => frame(part.node),
+  };
+}
+
+const said = (children: unknown): string =>
+  Array.isArray(children)
+    ? children.map(said).join("")
+    : typeof children === "string" || typeof children === "number"
+      ? String(children)
+      : "";
+
+/** The last typed line of What's wrong?, in window coordinates. */
+export function lastLineOf(drawn: Drawn): Frame {
+  const lines = partsOf(drawn).field.node.getChild(0);
+  return frame(lines.getChild(lines.getChildCount() - 1));
+}
+
+/** The parts #824 G1 measures. */
+export function partsOf(drawn: Drawn) {
+  const find = (test: (p: Drawn["parts"][number]) => boolean, what: string) => {
+    const part = drawn.parts.find(test);
+    if (!part) throw new Error(`no ${what}`);
+    return part;
+  };
+  const named = (name: string) => (p: Drawn["parts"][number]) =>
+    typeof p.type === "function" && p.type.name === name;
+  return {
+    header: find(named("ScreenBar"), "sheet header"),
+    bar: find(named("PinnedActionBar"), "pinned bar"),
+    button: find(
+      (p) => p.type === "Press" && p.props.label === copy.title,
+      "Report a problem button",
+    ),
+    scroll: find((p) => p.props.testID === "scroll", "scroll view"),
+    content: find((p) => p.props.testID === "content", "scroll content"),
+    field: find(
+      (p) =>
+        p.props.testID === "input" && p.props.accessibilityLabel === fieldLabel,
+      "What's wrong? field",
+    ),
+    label: find(
+      (p) => p.type === "HumText" && said(p.props.children) === copy.prompt,
+      "What's wrong? label",
+    ),
+  };
+}
