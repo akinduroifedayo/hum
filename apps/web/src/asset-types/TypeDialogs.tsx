@@ -43,6 +43,7 @@ import {
 import { focusFirstField, useModalDialog } from "../modal-dialog.ts";
 import { Icon } from "../shell/Icon.tsx";
 import type { IconId } from "../shell-model.ts";
+import { submitInPlace } from "../submit-in-place.ts";
 import { Drawing } from "./Drawing.tsx";
 import type { WriteOutcome } from "./useAssetTypes.ts";
 
@@ -176,7 +177,8 @@ export function Modal({
         if (!busy) onClose();
       }}
     >
-      <form onSubmit={onSubmit} noValidate>
+      {/* The browser never submits it itself; handlers need no stop (#969). */}
+      <form onSubmit={submitInPlace(onSubmit)} noValidate>
         <header className="at-dialog-head" ref={openFirst}>
           <div>
             <h2 id={titleId} className="hum-type-title-section at-dialog-title">
