@@ -1,12 +1,13 @@
 #!/usr/bin/env node
 
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import pg from "pg";
 
 const { createRecord, updateRecord, withActor } = await import(
   "../packages/db/src/index.ts"
 );
 const { hashPassword } = await import("../apps/server/src/passwords.ts");
+const { applyTriageDecision } = await import("../apps/server/src/triage.ts");
 
 const server = process.env.HUM_URL ?? "http://localhost:4000";
 const databaseUrl =
@@ -27,6 +28,9 @@ const people = [
   ["Marco Vélez", "marco.velez@example.test", ["Team lead"]],
   ["Ahmed Siddiqui", "ahmed.siddiqui@example.test", ["Technician"]],
   ["Luis Ortega", "luis.ortega@example.test", ["Storekeeper"]],
+  // Today by role (#861): a Manager and a Requester with requests of their own.
+  ["Mei Tanaka", "mei.tanaka@example.test", ["Manager"]],
+  ["Owen Clarke", "owen.clarke@example.test", ["Requester"]],
 ];
 
 /** The next Monday to Friday on or after `from`, as `YYYY-MM-DD`. */
@@ -294,7 +298,18 @@ try {
           member_ids: JSON.stringify(members),
         })
       ).id;
-    const crewA = await crew("Crew A", dayShift, [dana, marco]);
+    // Sam (Supervisor) works on Crew A, so their Today has a crew strip (#861).
+    const sam = await personId("sam.kim@example.test");
+    const crewA = await crew("Crew A", dayShift, [dana, marco, sam]);
+    const crewAMembers = (
+      await tx.client.query("SELECT member_ids FROM site_crew WHERE id = $1", [
+        crewA,
+      ])
+    ).rows[0].member_ids;
+    if (!crewAMembers.includes(sam))
+      await updateRecord(tx, "site_crew", crewA, {
+        member_ids: JSON.stringify([...crewAMembers, sam]),
+      });
     await crew("Crew B", nightShift, [ahmed]);
 
     const work = async (title, plan, assetId = motor) => {
@@ -369,6 +384,80 @@ try {
       console.log("Added the checklist to Inspect palletizer PZ-1 guards");
     }
   });
+
+  // Owen's requests (#861): one in each state, decided by Priya as triage
+  // decides them, so his Today shows Sent, Approved, Merged and Rejected.
+  const who = async (email) =>
+    (await pool.query("SELECT person_id FROM login WHERE email = $1", [email]))
+      .rows[0].person_id;
+  const owen = await who("owen.clarke@example.test");
+  const priya = await who("priya.nair@example.test");
+  const sent = await pool.query(
+    "SELECT 1 FROM request WHERE site_id = $1 AND created_by = $2",
+    [site, owen],
+  );
+  if (sent.rowCount === 0) {
+    const hash = () => createHash("sha256").update(randomUUID()).digest("hex");
+    const assetId = async (name) =>
+      (
+        await pool.query(
+          "SELECT id, location_id FROM asset WHERE site_id = $1 AND name = $2",
+          [site, name],
+        )
+      ).rows[0];
+    const ask = async (assetName, description) => {
+      const thing = await assetId(assetName);
+      return withActor(
+        pool,
+        owen,
+        async (tx) =>
+          (
+            await createRecord(tx, "request", {
+              id: randomUUID(),
+              site_id: site,
+              asset_id: thing.id,
+              location_id: thing.location_id,
+              description,
+              token_hash: hash(),
+              device_hash: hash(),
+              ip_hash: hash(),
+            })
+          ).id,
+      );
+    };
+    const decide = (requestId, decision) =>
+      withActor(pool, priya, async (tx) => {
+        const done = await applyTriageDecision(tx, priya, requestId, decision);
+        if ("error" in done)
+          throw new Error(`triage ${decision.kind}: ${done.error}`);
+      });
+    const bearing = (
+      await pool.query(
+        "SELECT id FROM work_order WHERE site_id = $1 AND title = $2",
+        [site, "Replace bearing on M-304"],
+      )
+    ).rows[0].id;
+    await ask("Dock Leveller DL-1", "Dock leveller stops halfway up");
+    await decide(
+      await ask("Cooling Fan F-304", "Fan guard rattles at full speed"),
+      {
+        kind: "approve",
+        work_order_id: randomUUID(),
+        title: "Secure fan guard on F-304",
+        work_type: "corrective",
+        urgency: "normal",
+      },
+    );
+    await decide(await ask("Drive Motor M-304", "Drive motor M-304 runs hot"), {
+      kind: "merge",
+      work_order_id: bearing,
+    });
+    await decide(
+      await ask("Palletizer PZ-1", "Palletizer light curtain beeps"),
+      { kind: "reject", reason: "The beep is the normal start warning." },
+    );
+    console.log("Added Owen's requests: Sent, Approved, Merged, Rejected");
+  }
   console.log(`Sample people sign in with the password "${password}".`);
 } finally {
   await pool.end();

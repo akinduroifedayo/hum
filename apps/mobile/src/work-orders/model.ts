@@ -815,6 +815,11 @@ const MONTH_LONG = [
   t("mobile.work-orders.model.MONTH_LONG.12"),
 ];
 
+/** `Thursday`, the day's full weekday name. */
+export function weekdayLong(day: string): string {
+  return WEEKDAY_LONG[(new Date(`${day}T00:00:00Z`).getUTCDay() + 6) % 7] ?? "";
+}
+
 /** `Thursday 3 December 2026`, the full day and date for a screen reader. */
 export function dayFull(day: string): string {
   const date = new Date(`${day}T00:00:00Z`);

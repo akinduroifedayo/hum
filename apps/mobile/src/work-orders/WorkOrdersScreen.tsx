@@ -273,6 +273,7 @@ import {
 } from "./record-page.ts";
 import { StatusChip } from "./StatusChip";
 import type {
+  CrewTime,
   DraftIdentity,
   HoldResult,
   MoveResult,
@@ -346,6 +347,8 @@ export interface PhoneWorkOrders {
   /** Time worked's live entries and category correction (#416 rule 8). */
   time?: TimeApi | null;
   timeSheetOf: (workOrderId: string, nowIso: string) => TimeSheet;
+  /** Crew availability from confirmed records only (#861, `confirmedCrewTime`). */
+  crewTime?: (nowIso: string) => CrewTime;
   putOnHold: (
     order: { id: string; site_id: string; status: string },
     reasonKey: string,

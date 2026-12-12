@@ -237,6 +237,7 @@ import {
   confirmCloseOut,
   confirmCloseOutDraft,
   confirmCloseOutFor,
+  confirmedCrewTime,
   createWorkOrder,
   crewsOf,
   discardRefusal,
@@ -1676,6 +1677,8 @@ export function SignedIn({
             .categories,
           timeSheetOf: (id, nowIso) =>
             timeSheetOf(opened, id, workOrderData.holds, nowIso),
+          crewTime: (nowIso) =>
+            confirmedCrewTime(opened, currentSite(session).id, nowIso),
           putOnHold: (order, reasonKey, note) =>
             written(putOnHold(opened, order, reasonKey, note)),
           resumeWork: (workOrderId, holdId) => {
@@ -2152,6 +2155,7 @@ export function SignedIn({
               },
             }}
             flags={flags}
+            syncedAt={profile.syncedAt}
             workOrders={workOrders}
             ownRequests={
               opened &&
@@ -2169,6 +2173,7 @@ export function SignedIn({
                     },
                     server,
                     canEdit: requester,
+                    readsSite: mayHere(shown, "readSiteRecords"),
                     photoLimit:
                       typeof photoLimit === "number" ? photoLimit : null,
                     onWrite: onLocalWrite,

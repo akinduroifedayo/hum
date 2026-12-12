@@ -631,6 +631,86 @@ export function timeSheetOf(
   );
 }
 
+export interface CrewTime {
+  /** Who has a timer running on Hum's copy, and on which work order. */
+  running: ReadonlyMap<string, string>;
+  /** People with a change Hum hasn't confirmed: neither Free nor working. */
+  unsettled: ReadonlySet<string>;
+}
+
+/**
+ * Crew availability from confirmed records only (#861): the pulled work
+ * orders, time and holds, never this phone's queued starts, stops, holds or
+ * Completes. Anyone a queued change touches is unsettled, so a Supervisor's
+ * Free never rests on a change Hum may refuse. Only the given site counts:
+ * Hum switches timers per site and person, so time elsewhere doesn't.
+ */
+export function confirmedCrewTime(
+  store: Pick<DeviceStore, "confirmedRecords" | "outbox">,
+  siteId: string,
+  now: string,
+): CrewTime {
+  const here = (r: { site_id: string | null }) => r.site_id === siteId;
+  const times = store
+    .confirmedRecords(TIME_TABLE)
+    .filter(here)
+    .map((r) =>
+      workOrderTimeOf({
+        ...r.data,
+        id: r.id,
+        site_id: r.site_id,
+        hold_id: r.data.hold_id ?? null,
+        created_by: r.data.created_by ?? r.data.person_id,
+      }),
+    )
+    .filter((t): t is WorkOrderTime => t !== null);
+  const holds = store
+    .confirmedRecords(HOLD_TABLE)
+    .filter(here)
+    .map((r) => workOrderHoldOf(r.data))
+    .filter((h): h is WorkOrderHold => h !== null);
+  const running = new Map<string, string>();
+  const crewOf = new Map<string, string[]>();
+  for (const row of store.confirmedRecords(TABLE).filter(here)) {
+    if (row.data.status !== "in_progress" || row.data.deleted_at) continue;
+    const sheet = timeSheet(
+      times.filter((t) => t.work_order_id === row.id),
+      holds.filter((h) => h.work_order_id === row.id),
+      now,
+      [],
+    );
+    const on = sheet.people.filter((p) => p.running).map((p) => p.person_id);
+    crewOf.set(row.id, on);
+    for (const id of on) if (!running.has(id)) running.set(id, row.id);
+  }
+  const timeOwner = new Map(times.map((t) => [t.id, t.person_id]));
+  const unsettled = new Set<string>();
+  for (const { change, state, awaitingCopy } of store.outbox()) {
+    if ((state === "sent" && !awaitingCopy) || !here(change)) continue;
+    const { fields } = change;
+    if (change.table === TIME_TABLE) {
+      const person =
+        typeof fields.person_id === "string"
+          ? fields.person_id
+          : timeOwner.get(change.record_id);
+      if (person) unsettled.add(person);
+    }
+    const orderId =
+      change.table === TABLE
+        ? change.record_id
+        : typeof fields.work_order_id === "string"
+          ? fields.work_order_id
+          : null;
+    if (change.table !== TIME_TABLE && orderId)
+      for (const id of crewOf.get(orderId) ?? []) unsettled.add(id);
+    if (change.on_the_spot) {
+      unsettled.add(change.on_the_spot.person_id);
+      for (const id of crewOf.get(change.record_id) ?? []) unsettled.add(id);
+    }
+  }
+  return { running, unsettled };
+}
+
 export type HoldResult =
   | { ok: true; hold_id: string; change_id: string }
   | { ok: false; field: "note"; problem: ReasonProblem }

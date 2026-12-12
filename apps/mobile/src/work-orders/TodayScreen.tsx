@@ -88,6 +88,7 @@ import type { PhoneWorkOrders } from "./WorkOrdersScreen";
 
 export function TodayScreen({
   underTitle,
+  underPlate,
   data,
   source,
   onOpen,
@@ -100,6 +101,8 @@ export function TodayScreen({
 }: {
   /** The shell's entry that sits under the title and its facts (#821). */
   underTitle?: ReactNode;
+  /** A duty's own groups, between the Now plate and Later today (#861). */
+  underPlate?: ReactNode;
   data: PhoneWorkOrders;
   source: NonNullable<PhoneWorkOrders["today"]>;
   onOpen: (id: string, action?: "hold") => void;
@@ -287,6 +290,7 @@ export function TodayScreen({
           ) : null}
         </View>
       ) : null}
+      {underPlate}
       {later.length > 0 ? (
         <Section title={t("mobile.work-orders.TodayScreen.TodayScreen.later")}>
           {later.map((row, i) => (

@@ -5,6 +5,7 @@ import {
   currentSite,
   flagsScope,
   humMarkTiles,
+  mayHere,
   type Session,
   UNDO_MS,
 } from "@hum/session";
@@ -40,6 +41,8 @@ import {
   type PhoneFlags,
 } from "../flags/FlagsScreen";
 import { flagTipShows } from "../flags/tip.ts";
+import { RoleSections, RoleTodayScreen } from "../home/RoleTodayScreen";
+import { roleTodayOf } from "../home/role-today.ts";
 import { inboxCopy, notificationCopy } from "../inbox/copy.ts";
 import { type InboxActions, InboxTab } from "../inbox/InboxTab";
 import type { Inbox, RecordRef } from "../inbox/model.ts";
@@ -60,6 +63,7 @@ import { type AssetsData, AssetsTab, useAssets } from "../locations/AssetsTab";
 import { buttonLook } from "../primitives.ts";
 import type { TapTarget } from "../push/receive.ts";
 import { tapPlan } from "../push/tap.ts";
+import { shownLinkedStatus } from "../requests/linked.ts";
 import {
   MyRequests,
   MyRequestsEntry,
@@ -1009,6 +1013,8 @@ export interface PhoneShellProps {
   keptPhotos?: Pick<AssetFlagsSource, "keptOf" | "remotePhoto" | "photoOf">;
   workOrders?: PhoneWorkOrders;
   ownRequests?: PhoneMyRequests | null;
+  /** When this phone last pulled, for Today's saved-copy note (#861). */
+  syncedAt?: number | null;
 }
 
 export function PhoneShell(props: PhoneShellProps) {
@@ -1044,6 +1050,7 @@ function Frame({
   keptPhotos,
   workOrders,
   ownRequests,
+  syncedAt = null,
 }: PhoneShellProps) {
   const { colors, scheme, platform, fontScale } = useShell();
   const status = useShellStatus();
@@ -1069,6 +1076,8 @@ function Frame({
     fetching?: RecordRef | null;
   } | null>(null);
   const [myRequestsSite, setMyRequestsSite] = useState<string | null>(null);
+  // The request a Today row opened My requests on (#861); each opening sets it.
+  const [myRequestFrom, setMyRequestFrom] = useState<string | null>(null);
   // The flag screens belong to the flags scope they opened in: a site switch
   // or a role change closes them, history and all (#98).
   const flagsKey = flags
@@ -1140,10 +1149,7 @@ function Frame({
     setInboxNav((was) => (inboxShown && was?.siteId === site.id ? was : null));
   }, [inboxShown, site.id]);
   const visibleMyRequests =
-    tab === "home" &&
-    !hasRequestsTab &&
-    myRequestsSite === site.id &&
-    ownRequests
+    tab === "home" && myRequestsSite === site.id && ownRequests
       ? ownRequests
       : null;
   const maySeeMyRequests = ownRequests != null;
@@ -1592,9 +1598,13 @@ function Frame({
   const myRequests = ownRequests ? (
     <MyRequestsEntry
       unread={ownRequests.siteId !== null && ownRequests.unread.size > 0}
-      onOpen={() =>
-        hasRequestsTab ? selectTab("requests") : setMyRequestsSite(site.id)
-      }
+      onOpen={() => {
+        if (hasRequestsTab) selectTab("requests");
+        else {
+          setMyRequestFrom(null);
+          setMyRequestsSite(site.id);
+        }
+      }}
     />
   ) : null;
   const workList = workOrders ? (
@@ -1604,6 +1614,62 @@ function Frame({
       onOpenWeek={() => setWorkOrderOpen({ kind: "week" })}
     />
   ) : null;
+  // Today by role (#861): each duty's groups, from what the phone holds.
+  const roleToday =
+    tab === "home"
+      ? roleTodayOf({
+          shown: session,
+          guest: Boolean(guest),
+          personId: workOrders?.personId ?? "",
+          siteName: site.name,
+          timeZone: site.time_zone,
+          now: new Date(),
+          may: workOrders?.may ?? ((action) => mayHere(session, action)),
+          sync: {
+            syncedAt,
+            online: status.connection === "online",
+            syncError: Boolean(status.syncError),
+          },
+          workOrders: workOrders
+            ? {
+                orders: workOrders.orders,
+                schedule: workOrders.schedule,
+                crewTime: workOrders.crewTime ?? null,
+                flagged: (id) =>
+                  workOrders.review("work_order", id)
+                    ? "review"
+                    : workOrders.late("work_order", id)
+                      ? "late"
+                      : null,
+              }
+            : null,
+          requests:
+            ownRequests && ownRequests.siteId !== null
+              ? {
+                  list: ownRequests.requests,
+                  linked: (request, fresh) =>
+                    shownLinkedStatus(ownRequests.store, request, {
+                      fresh,
+                      readsSite: ownRequests.readsSite,
+                      siteId: ownRequests.siteId,
+                    }),
+                  // A row opens over Home on the My requests page.
+                  opens: true,
+                }
+              : null,
+        })
+      : null;
+  const roleFrame = roleToday?.frame === "role" ? roleToday : null;
+  const roleActions = {
+    onOpenWorkOrder: (id: string) =>
+      setWorkOrderOpen({ kind: "page", id, fromToday: true }),
+    onOpenRequest: (id: string) => {
+      if (ownRequests?.siteId != null) ownRequests.onRead(id);
+      setMyRequestFrom(id);
+      setMyRequestsSite(site.id);
+    },
+    onRetry: refreshToday,
+  };
   const badges = tabBadges(layout, tabBadge);
   const openScreen = (id: ScreenId) => {
     if (id === "locations") {
@@ -1864,18 +1930,44 @@ function Frame({
                 },
               ]}
             >
-              {inboxPushed || todaySource ? null : (
+              {inboxPushed || todaySource || roleFrame ? null : (
                 <View style={styles.scrolledTitle}>
                   <HeaderTitle {...headerProps} />
                 </View>
               )}
               {/* Home draws its own title, and this under it (#821). */}
-              {tab === "home" && !todaySource ? myRequests : null}
-              {tab === "home" ? (
+              {tab === "home" && !todaySource && !roleFrame ? myRequests : null}
+              {roleFrame ? (
+                <RoleTodayScreen
+                  key={roleFrame.key}
+                  today={roleFrame}
+                  syncedAt={syncedAt}
+                  timeZone={site.time_zone}
+                  entry={myRequests}
+                  existing={
+                    workOrders ? (
+                      workList
+                    ) : noRead && !ownRequests ? (
+                      <NoWorkOrders icon="today" {...noRead} />
+                    ) : null
+                  }
+                  {...roleActions}
+                />
+              ) : tab === "home" ? (
                 workOrders ? (
                   todaySource ? (
                     <TodayScreen
                       underTitle={myRequests}
+                      underPlate={
+                        roleToday && roleToday.sections.length > 0 ? (
+                          <RoleSections
+                            key={roleToday.key}
+                            sections={roleToday.sections}
+                            existing={null}
+                            {...roleActions}
+                          />
+                        ) : null
+                      }
                       data={workOrders}
                       source={todaySource}
                       starting={startingAtSite === site.id}
@@ -2101,6 +2193,7 @@ function Frame({
         <MyRequests
           key={site.id}
           data={visibleMyRequests}
+          initial={myRequestFrom ?? undefined}
           onClose={() => setMyRequestsSite(null)}
           scanFab={
             scanFromRequests ? (
