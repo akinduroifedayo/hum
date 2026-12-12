@@ -100,6 +100,66 @@ describe("a drag that starts on the grabber (#824 G1, design ruling 7654506274)"
   });
 });
 
+describe("the strip under the grabber belongs to the grabber (#824 G1, verifier note 1 on #977)", () => {
+  // The grabber button's hitSlop reaches spacing.md below its frame, but the
+  // views after it (the header, or in Comments the scroll view itself) sit on
+  // top there, so a touch in that strip landed on them: a drag from it could
+  // scroll the content while the sheet moved. The product lead's ruling:
+  // keep the target's size and make the strip the grabber's. A view drawn
+  // over the content covers exactly that strip, takes the touch, and taps
+  // there toggle as the button does; screen readers keep the one button.
+  const grabberOf = (
+    drawn: ReturnType<ReturnType<typeof reportScene>["show"]>,
+  ) => {
+    const part = drawn.parts.find(
+      (p) => p.type === "Pressable" && p.props.hitSlop !== undefined,
+    );
+    assert.ok(part, "the grabber button");
+    return part;
+  };
+  for (const platform of ["ios", "android"] as const)
+    for (const fontScale of [1, 2.643])
+      it(`covers the old hit slop below the bar, drawn over the content: ${platform === "ios" ? "iPhone 17" : "Pixel 7"} at ${fontScale}×`, () => {
+        const s = reportScene({ platform, fontScale });
+        const drawn = s.show();
+        const button = grabberOf(drawn);
+        const slop = button.props.hitSlop as number;
+        assert.equal(slop, 12, "the button's own touch area is unchanged");
+        const box = s.at(button);
+        const at = drawn.parts.findIndex(
+          (p) => p.props.testID === "grabber-strip",
+        );
+        assert.ok(at >= 0, "a strip under the grabber");
+        const strip = drawn.parts[at];
+        // Exactly the strip the hit slop names: nothing gets bigger.
+        assert.deepEqual(s.at(strip), {
+          x: box.x - slop,
+          y: box.y + box.height,
+          width: box.width + 2 * slop,
+          height: slop,
+        });
+        // Drawn after the content, so it is on top and takes the touch.
+        const scroll = partsOf(drawn).scroll;
+        assert.ok(at > drawn.parts.indexOf(scroll), "over the scroll view");
+        assert.equal(strip.props.collapsable, false, "a real native view");
+        // One button for screen readers; the strip is not a second one.
+        assert.equal(strip.props.accessible, false);
+        assert.equal(strip.props.importantForAccessibility, "no");
+        // The pan counts it as the grabber.
+        const midX = box.x + box.width / 2;
+        for (const dy of [1, 6, 12])
+          assert.equal(
+            onGrabberOf(midX, box.y + box.height + dy, box, slop),
+            true,
+          );
+        // A tap there toggles, as on the button.
+        const before = s.detent();
+        (strip.props.onPress as () => void)();
+        s.show();
+        assert.notEqual(s.detent(), before);
+      });
+});
+
 describe("landing at half shows the content's top (#824 G1, design ruling 7654506274)", () => {
   // At standard text Report a problem's content fits; larger text scrolls.
   for (const platform of ["ios", "android"] as const)
