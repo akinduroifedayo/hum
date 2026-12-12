@@ -25,10 +25,11 @@ const SHIPPED_PARTS = [
   "src/ui/counter.tsx",
   "src/ui/cx.ts",
   "src/ui/glyph.tsx",
+  "src/ui/segmented-control.tsx",
   "src/ui/theme.css",
 ];
 /** Screens reach the parts through `@/badge.tsx` and the like, not directly. */
-const SCREEN_PARTS = new Set(["@/badge.tsx"]);
+const SCREEN_PARTS = new Set(["@/badge.tsx", "@/segmented-control.tsx"]);
 const PART_PACKAGES =
   /^(react-aria-components|react-aria|@react-aria\/|react-stately|@react-stately\/|motion|framer-motion|tailwind-merge|tailwindcss|@tailwindcss\/)/;
 

@@ -288,3 +288,12 @@ button.hum-tag-id:focus-visible {
   font-size: var(--helper-size);
   line-height: 17px;
 }
+
+/* Where a status pill (the Badge part) sits in a grid cell. Layout only: the
+   part draws the pill. */
+.pill-start {
+  justify-self: start;
+}
+.pill-end {
+  justify-self: end;
+}
