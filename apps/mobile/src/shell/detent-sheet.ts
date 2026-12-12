@@ -79,25 +79,59 @@ export function openingDetentOf(
  * What a drag `dx` across and `dy` down means so far: the sheet's (`sheet`),
  * the content's or a sideways control's (`other`), or too short to say.
  * At half the content doesn't scroll, so any upright drag moves the sheet;
- * at full only a drag down with the content at its top does.
+ * at full a drag down moves it when it started on the grabber, the sheet's
+ * handle, whatever the scroll (#824 G1, design ruling 7654506274), or on the
+ * content with the content at its top.
  */
 export function sheetDragOf({
   dx,
   dy,
   detent,
   atTop,
+  grabber = false,
 }: {
   dx: number;
   dy: number;
   detent: Detent;
   atTop: boolean;
+  /** The drag started on the grabber button's touch area. */
+  grabber?: boolean;
 }): "wait" | "sheet" | "other" {
   "worklet";
   const down = Math.abs(dy);
   if (Math.max(down, Math.abs(dx)) <= DRAG_LOCK) return "wait";
   if (down <= Math.abs(dx)) return "other";
   if (detent === "half") return "sheet";
-  return atTop && dy > 0 ? "sheet" : "other";
+  return (grabber || atTop) && dy > 0 ? "sheet" : "other";
+}
+
+/** The grabber button's frame in the sheet, from its layout. */
+export interface GrabberBox {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/**
+ * Whether a touch at `x`, `y` in the sheet is on the grabber button: its
+ * frame grown by its hit slop, the touch area it already has. Nothing is,
+ * before it has laid out.
+ */
+export function onGrabberOf(
+  x: number,
+  y: number,
+  box: GrabberBox | null,
+  slop: number,
+): boolean {
+  "worklet";
+  if (!box) return false;
+  return (
+    x >= box.x - slop &&
+    x <= box.x + box.width + slop &&
+    y >= box.y - slop &&
+    y <= box.y + box.height + slop
+  );
 }
 
 /** The finger moves the sheet 1:1, never above full. */
@@ -159,12 +193,12 @@ export function sheetKeyboardInsetOf(
 
 /**
  * Whether a sheet drag past the drag lock lets the keyboard go (#824, the
- * design lead's ruling 7653433865): on iOS, while the keyboard is up. Android
- * already lets it go on its own.
+ * design lead's rulings 7653433865 and 7654506274): while the keyboard is up,
+ * on iOS and Android alike.
  */
-export function dragLeavesKeyboard(ios: boolean, inset: number): boolean {
+export function dragLeavesKeyboard(inset: number): boolean {
   "worklet";
-  return ios && inset > 0;
+  return inset > 0;
 }
 
 /**
@@ -176,6 +210,20 @@ export const KEYBOARD_LEAVE_HOLD = 2;
 
 /** If no keyboard-will-hide arrives, the held padding goes after this. */
 export const KEYBOARD_GONE_MS = 500;
+
+/**
+ * What tells the sheet a dismissed keyboard is going: iOS sends will-hide as
+ * its motion starts; Android sends only did-hide, once it has gone, so it
+ * waits longer before giving up on it.
+ */
+export function keyboardLeaveOf(ios: boolean): {
+  event: "keyboardWillHide" | "keyboardDidHide";
+  goneMs: number;
+} {
+  return ios
+    ? { event: "keyboardWillHide", goneMs: KEYBOARD_GONE_MS }
+    : { event: "keyboardDidHide", goneMs: 2 * KEYBOARD_GONE_MS };
+}
 
 /** The held padding, `elapsed` ms after a keyboard of `duration` ms leaves. */
 export function leavingInsetOf(
@@ -222,24 +270,4 @@ export function sheetDrafts<T>(): SheetDrafts<T> {
       kept.delete(key);
     },
   };
-}
-
-// RED STUBS (replaced in the fix commit).
-export interface GrabberBox {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-}
-export function onGrabberOf(
-  _x: number,
-  _y: number,
-  _box: GrabberBox | null,
-  _slop: number,
-): boolean {
-  "worklet";
-  return false;
-}
-export function keyboardLeaveOf(_ios: boolean) {
-  return { event: "keyboardWillHide", goneMs: KEYBOARD_GONE_MS };
 }
