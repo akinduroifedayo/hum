@@ -7,14 +7,19 @@ import {
 } from "@hum/session";
 import { iconSize } from "@hum/tokens";
 import {
+  createContext,
+  type MouseEvent,
   type ReactNode,
   type RefObject,
+  useContext,
   useEffect,
   useId,
   useRef,
   useState,
   useSyncExternalStore,
 } from "react";
+import { MenuItem, MenuList, MenuSection, MenuSeparator } from "@/menu.tsx";
+import { Popover, PopoverTrigger } from "@/popover.tsx";
 import { assetTypesCopy } from "../asset-types-copy.ts";
 import {
   type AuditApi,
@@ -59,6 +64,14 @@ import {
   SourceGlyph,
   StackedChange,
 } from "./AuditEntry.tsx";
+import {
+  ANY,
+  type ChipChoice,
+  chipKey,
+  closesOnPick,
+  focusOnOpen,
+  openAfterPress,
+} from "./chip-menu.ts";
 import { EntryRail } from "./EntryRail.tsx";
 import { ExportDialog } from "./ExportDialog.tsx";
 import type { AuditExports } from "./useAuditExport.ts";
@@ -146,115 +159,184 @@ function ManageTray({
   );
 }
 
-/** A filter chip and its popover; an active chip shows the selection ring and `×`. */
+interface ChipMenuState {
+  name: string;
+  choice: ChipChoice;
+  menuId: string;
+  close: () => void;
+}
+
+const ChipMenuContext = createContext<ChipMenuState | null>(null);
+
+/**
+ * A filter chip and its pop-up; an active chip shows the selection ring and
+ * `×`. The shared Popover places it under the chip's leading edge, flips and
+ * shifts it, shuts it on Escape or a press outside and hands focus back to the
+ * chip; `chip-menu.ts` holds the chip's own rules. The pop-up holds
+ * `ChipMenuRows`, with the Person search's field and lines around them.
+ */
 export function ChipMenu({
   label,
+  name,
   active,
   onClear,
+  choice,
   children,
 }: {
   label: string;
+  /** The filter's name, which names the pop-up and its rows. */
+  name: string;
   active: boolean;
   onClear: () => void;
-  children: (close: () => void) => ReactNode;
+  choice: ChipChoice;
+  children: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
-  const id = useId();
-  const ref = useRef<HTMLDivElement>(null);
-  const buttonRef = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    ref.current
-      ?.querySelector<HTMLElement>("[role=menu] button, [role=menu] input")
-      ?.focus();
-    const onPointer = (e: PointerEvent) => {
-      if (!(e.target instanceof Node) || !ref.current?.contains(e.target))
-        setOpen(false);
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      e.stopPropagation();
-      setOpen(false);
-      buttonRef.current?.focus();
-    };
-    document.addEventListener("pointerdown", onPointer);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("pointerdown", onPointer);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [open]);
-  const close = () => {
-    setOpen(false);
-    buttonRef.current?.focus();
+  const menuId = useId();
+  const chipRef = useRef<HTMLButtonElement>(null);
+  const openAtPress = useRef<boolean | null>(null);
+  // A press on the chip or `×` while the menu is open leaves focus in the
+  // menu, so the menu doesn't shut on blur: `×` clears and keeps it open, as
+  // before, and the chip shuts it and gets focus back.
+  const keepFocus = (e: MouseEvent) => {
+    if (open) e.preventDefault();
   };
   return (
-    <div ref={ref} className={`audit-chip-wrap${active ? " is-active" : ""}`}>
-      <button
-        ref={buttonRef}
-        type="button"
-        className="audit-chip"
-        aria-expanded={open}
-        aria-controls={open ? id : undefined}
-        onClick={() => setOpen((was) => !was)}
-      >
-        <span className="audit-chip-text">{label}</span>
-        <span className="audit-chip-caret">
-          <Icon id="chevron-down" size={iconSize.compact} />
-        </span>
-      </button>
-      {active ? (
+    <PopoverTrigger isOpen={open} onOpenChange={setOpen}>
+      <div className={`audit-chip-wrap${active ? " is-active" : ""}`}>
         <button
+          ref={chipRef}
           type="button"
-          className="audit-chip-clear"
-          aria-label={words.clear(label)}
-          onClick={onClear}
+          className="audit-chip"
+          aria-haspopup="dialog"
+          aria-expanded={open}
+          aria-controls={open ? menuId : undefined}
+          onPointerDown={() => {
+            openAtPress.current = open;
+          }}
+          onMouseDown={keepFocus}
+          onClick={() => {
+            setOpen(openAfterPress(openAtPress.current, open));
+            openAtPress.current = null;
+          }}
+          onKeyDown={(e) => {
+            if (chipKey(e.key) !== "open" || open) return;
+            e.preventDefault();
+            setOpen(true);
+          }}
         >
-          <Icon id="close" size={12} />
+          <span className="audit-chip-text">{label}</span>
+          <span className="audit-chip-caret">
+            <Icon id="chevron-down" size={iconSize.compact} />
+          </span>
         </button>
-      ) : null}
-      {open ? (
-        <div id={id} className="audit-menu" role="menu">
-          {children(close)}
-        </div>
-      ) : null}
-    </div>
+        {active ? (
+          <button
+            type="button"
+            className="audit-chip-clear"
+            aria-label={words.clear(label)}
+            onMouseDown={keepFocus}
+            onClick={onClear}
+          >
+            <Icon id="close" size={12} />
+          </button>
+        ) : null}
+      </div>
+      <Popover
+        aria-label={name}
+        triggerRef={chipRef}
+        placement="bottom start"
+        offset={4}
+        className="chip-menu"
+        dialogClassName="chip-menu-body"
+      >
+        <ChipMenuContext.Provider
+          value={{ name, choice, menuId, close: () => setOpen(false) }}
+        >
+          {children}
+        </ChipMenuContext.Provider>
+      </Popover>
+    </PopoverTrigger>
   );
 }
 
+/**
+ * The chip menu's rows. With `selected`, every row is one choice of the
+ * chip's kind; without it, the rows sit in `ChipMenuGroup`s (an "All" row
+ * above a rule, then the checkboxes). A single-choice chip shuts on a pick.
+ */
+export function ChipMenuRows({
+  selected,
+  search = false,
+  children,
+}: {
+  selected?: Iterable<string>;
+  /** A search field above the rows takes focus on open instead. */
+  search?: boolean;
+  children: ReactNode;
+}) {
+  const menu = useContext(ChipMenuContext);
+  if (!menu) return null;
+  return (
+    <MenuList
+      id={menu.menuId}
+      aria-label={menu.name}
+      autoFocus={focusOnOpen(search) === "first-row" ? "first" : false}
+      selectionMode={selected ? menu.choice : undefined}
+      selectedKeys={selected}
+      onAction={() => {
+        if (closesOnPick(menu.choice)) menu.close();
+      }}
+    >
+      {children}
+    </MenuList>
+  );
+}
+
+/** Rows that share one kind of choice inside a chip menu. */
+export function ChipMenuGroup({
+  choice,
+  selected,
+  children,
+}: {
+  choice: ChipChoice;
+  selected: Iterable<string>;
+  children: ReactNode;
+}) {
+  return (
+    <MenuSection selectionMode={choice} selectedKeys={selected}>
+      {children}
+    </MenuSection>
+  );
+}
+
+/** One row: the part's check or checkbox, then an icon, the label and the count. */
 export function MenuOption({
+  id,
   label,
-  checked,
   onPick,
   icon,
   count,
 }: {
+  id: string;
   label: string;
-  checked: boolean;
   onPick: () => void;
   icon?: ReactNode;
   /** The server's count with every other filter applied, when it sent one. */
   count?: number;
 }) {
   return (
-    <button
-      type="button"
-      role="menuitemradio"
-      aria-checked={checked}
-      className="audit-menu-row"
-      onClick={onPick}
-    >
-      <span className="audit-menu-check" aria-hidden="true">
-        {checked ? <Icon id="check" size={14} /> : null}
+    <MenuItem id={id} textValue={label} onAction={onPick}>
+      <span className="chip-menu-row">
+        {icon}
+        <span className="chip-menu-label">{label}</span>
+        {count === undefined ? null : (
+          <span className="chip-menu-count">
+            {count.toLocaleString("en-US")}
+          </span>
+        )}
       </span>
-      {icon}
-      <span className="audit-menu-label">{label}</span>
-      {count === undefined ? null : (
-        <span className="audit-menu-count">
-          {count.toLocaleString("en-US")}
-        </span>
-      )}
-    </button>
+    </MenuItem>
   );
 }
 
@@ -612,22 +694,21 @@ export function AuditTrailPage({
                   ? words.date
                   : `${words.date}: ${words.dates[filters.date]}`
               }
+              name={words.date}
               active={filters.date !== "any"}
               onClear={() => set({ date: "any" })}
+              choice="single"
             >
-              {(close) =>
-                dateRanges.map((range) => (
+              <ChipMenuRows selected={[filters.date]}>
+                {dateRanges.map((range) => (
                   <MenuOption
                     key={range}
+                    id={range}
                     label={words.dates[range]}
-                    checked={filters.date === range}
-                    onPick={() => {
-                      set({ date: range });
-                      close();
-                    }}
+                    onPick={() => set({ date: range })}
                   />
-                ))
-              }
+                ))}
+              </ChipMenuRows>
             </ChipMenu>
             <ChipMenu
               label={
@@ -635,32 +716,26 @@ export function AuditTrailPage({
                   ? `${words.person}: ${personName(filters.actor) ?? words.person}`
                   : words.person
               }
+              name={words.person}
               active={filters.actor !== null}
               onClear={() => set({ actor: null })}
+              choice="single"
             >
-              {(close) => (
-                <>
+              <ChipMenuRows selected={[filters.actor ?? ANY]}>
+                <MenuOption
+                  id={ANY}
+                  label={words.anyone}
+                  onPick={() => set({ actor: null })}
+                />
+                {state.people.map((p) => (
                   <MenuOption
-                    label={words.anyone}
-                    checked={filters.actor === null}
-                    onPick={() => {
-                      set({ actor: null });
-                      close();
-                    }}
+                    key={p.id}
+                    id={p.id}
+                    label={p.name}
+                    onPick={() => set({ actor: p.id })}
                   />
-                  {state.people.map((p) => (
-                    <MenuOption
-                      key={p.id}
-                      label={p.name}
-                      checked={filters.actor === p.id}
-                      onPick={() => {
-                        set({ actor: p.id });
-                        close();
-                      }}
-                    />
-                  ))}
-                </>
-              )}
+                ))}
+              </ChipMenuRows>
             </ChipMenu>
             <ChipMenu
               label={
@@ -668,37 +743,31 @@ export function AuditTrailPage({
                   ? `${words.record}: ${filters.record.label}`
                   : words.record
               }
+              name={words.record}
               active={filters.record !== null}
               onClear={() => set({ record: null })}
+              choice="single"
             >
-              {(close) => (
-                <>
+              <ChipMenuRows selected={[filters.record?.id ?? ANY]}>
+                <MenuOption
+                  id={ANY}
+                  label={words.anyRecord}
+                  onPick={() => set({ record: null })}
+                />
+                {[
+                  ...(filters.record ? [filters.record] : []),
+                  ...recordChoices(state.entries).filter(
+                    (r) => r.id !== filters.record?.id,
+                  ),
+                ].map((r) => (
                   <MenuOption
-                    label={words.anyRecord}
-                    checked={filters.record === null}
-                    onPick={() => {
-                      set({ record: null });
-                      close();
-                    }}
+                    key={r.id}
+                    id={r.id}
+                    label={r.label}
+                    onPick={() => set({ record: r })}
                   />
-                  {[
-                    ...(filters.record ? [filters.record] : []),
-                    ...recordChoices(state.entries).filter(
-                      (r) => r.id !== filters.record?.id,
-                    ),
-                  ].map((r) => (
-                    <MenuOption
-                      key={r.id}
-                      label={r.label}
-                      checked={filters.record?.id === r.id}
-                      onPick={() => {
-                        set({ record: r });
-                        close();
-                      }}
-                    />
-                  ))}
-                </>
-              )}
+                ))}
+              </ChipMenuRows>
             </ChipMenu>
             <ChipMenu
               label={
@@ -706,76 +775,62 @@ export function AuditTrailPage({
                   ? `${words.change}: ${auditKindName(filters.kind)}`
                   : words.change
               }
+              name={words.change}
               active={filters.kind !== null}
               onClear={() => set({ kind: null })}
+              choice="single"
             >
-              {(close) => (
-                <>
+              <ChipMenuRows selected={[filters.kind ?? ANY]}>
+                <MenuOption
+                  id={ANY}
+                  label={words.anyChange}
+                  onPick={() => set({ kind: null })}
+                />
+                {auditKinds.map((kind) => (
                   <MenuOption
-                    label={words.anyChange}
-                    checked={filters.kind === null}
-                    onPick={() => {
-                      set({ kind: null });
-                      close();
-                    }}
+                    key={kind}
+                    id={kind}
+                    label={auditKindName(kind)}
+                    count={state.activityCounts[kind]}
+                    onPick={() => set({ kind })}
                   />
-                  {auditKinds.map((kind) => (
-                    <MenuOption
-                      key={kind}
-                      label={auditKindName(kind)}
-                      count={state.activityCounts[kind]}
-                      checked={filters.kind === kind}
-                      onPick={() => {
-                        set({ kind });
-                        close();
-                      }}
-                    />
-                  ))}
-                </>
-              )}
+                ))}
+              </ChipMenuRows>
             </ChipMenu>
             <ChipMenu
               label={words.sourceChip(filters.sources.map(auditSourceName))}
+              name={words.source}
               active={filters.sources.length > 0}
               onClear={() => set({ sources: [] })}
+              choice="multiple"
             >
-              {() => (
-                <>
+              <ChipMenuRows>
+                <ChipMenuGroup
+                  choice="single"
+                  selected={filters.sources.length === 0 ? [ANY] : []}
+                >
                   <MenuOption
+                    id={ANY}
                     label={words.allSources}
-                    checked={filters.sources.length === 0}
                     onPick={() => set({ sources: [] })}
                   />
-                  <hr className="audit-menu-rule" />
+                </ChipMenuGroup>
+                <MenuSeparator />
+                <ChipMenuGroup choice="multiple" selected={filters.sources}>
                   {auditSources.map((source) => (
-                    <button
+                    <MenuOption
                       key={source}
-                      type="button"
-                      role="menuitemcheckbox"
-                      aria-checked={filters.sources.includes(source)}
-                      className="audit-menu-row"
-                      onClick={() =>
+                      id={source}
+                      label={auditSourceName(source)}
+                      icon={<SourceGlyph source={source} />}
+                      count={state.activityCounts[source]}
+                      onPick={() =>
                         set({ sources: toggleSource(filters.sources, source) })
                       }
-                    >
-                      <span className="audit-menu-box" aria-hidden="true">
-                        {filters.sources.includes(source) ? (
-                          <Icon id="check" size={12} />
-                        ) : null}
-                      </span>
-                      <SourceGlyph source={source} />
-                      <span className="audit-menu-label">
-                        {auditSourceName(source)}
-                      </span>
-                      {state.activityCounts[source] === undefined ? null : (
-                        <span className="audit-menu-count">
-                          {state.activityCounts[source].toLocaleString("en-US")}
-                        </span>
-                      )}
-                    </button>
+                    />
                   ))}
-                </>
-              )}
+                </ChipMenuGroup>
+              </ChipMenuRows>
             </ChipMenu>
             {activeFilterCount(filters) > 0 || filters.query !== "" ? (
               <button

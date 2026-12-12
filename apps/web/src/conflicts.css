@@ -743,7 +743,7 @@ kbd {
 .inbox-count.is-alert {
   color: var(--signal-redline-text);
 }
-/* The audit trail's filter chips; on one line, so the last menu opens leftwards inside the tray. */
+/* The audit trail's filter chips, on one line; the shared Popover keeps each menu inside the window. */
 .review-filters {
   display: flex;
   gap: var(--space-sm);
@@ -757,10 +757,6 @@ kbd {
 .review-filters .audit-chip-text {
   min-width: 0;
   max-width: 100%;
-}
-.review-filters .audit-chip-wrap:last-child .audit-menu {
-  right: 0;
-  left: auto;
 }
 .review-wasnow {
   display: grid;

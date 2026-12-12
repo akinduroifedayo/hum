@@ -258,60 +258,44 @@
     inset 0 0 0 1px var(--border-strong),
     var(--shadow-float);
 }
-.audit-menu-row {
-  display: flex;
-  align-items: center;
-  gap: var(--space-sm);
-  width: 100%;
-  height: 32px;
-  padding: 0 var(--space-sm);
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--text-primary);
-  font-size: 13px;
-  text-align: left;
-  cursor: pointer;
-}
-.audit-menu-row:hover {
-  background: var(--bg-tray);
-}
-.audit-menu-check {
-  display: grid;
-  place-items: center;
-  width: 14px;
-}
-.audit-menu-box {
-  display: grid;
-  place-items: center;
-  width: 14px;
-  height: 14px;
-  box-sizing: border-box;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-xs);
-}
-.audit-menu-row[aria-checked="true"] .audit-menu-box {
-  border-color: var(--text-primary);
-  background: var(--text-primary);
-  color: var(--bg-sheet);
-}
-.audit-menu-label {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.audit-menu-count {
-  color: var(--text-muted);
-  font-family: var(--font-mono);
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-}
 .audit-menu-rule {
   margin: 4px 0;
   border: 0;
   border-top: 1px solid var(--border-hairline);
+}
+/* The filter chip menu (#870; DESIGN.md › Menus and action pop-ups (web)):
+   the shared Popover's shell at the chip menu's 248px, rows the part's own.
+   React Aria caps the shell to the room on screen; the 320px cap and the
+   scroll sit on the body inside it. */
+.chip-menu {
+  display: flex;
+  flex-direction: column;
+  width: 248px;
+}
+.chip-menu-body {
+  min-height: 0;
+  /* 320px with the shell's hairline. */
+  max-height: calc(320px - 2px);
+  overflow-y: auto;
+  gap: 0;
+  padding: 4px;
+}
+.chip-menu-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  min-width: 0;
+}
+.chip-menu-label {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+.chip-menu-count {
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
 }
 .audit-link {
   padding: 0;

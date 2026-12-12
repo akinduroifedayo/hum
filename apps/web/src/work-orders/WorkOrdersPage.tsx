@@ -57,7 +57,11 @@ import {
   useState,
 } from "react";
 import { Badge } from "@/badge.tsx";
-import { ChipMenu } from "../audit/AuditTrailPage.tsx";
+import {
+  ChipMenu,
+  ChipMenuRows,
+  MenuOption,
+} from "../audit/AuditTrailPage.tsx";
 import {
   RecordActivity,
   type RecordActivityState,
@@ -2033,27 +2037,22 @@ function WorkOrderList({
         <Search query={query} filterRef={filterRef} onQuery={onQuery} />
         <ChipMenu
           label={priorityChipText(chosen)}
+          name={words.priorityChip}
           active={chosen.length > 0}
           onClear={() => onChoose([])}
+          choice="multiple"
         >
-          {() =>
-            priorities.map((p) => (
-              <button
+          <ChipMenuRows selected={chosen.map(String)}>
+            {priorities.map((p) => (
+              <MenuOption
                 key={p}
-                type="button"
-                role="menuitemcheckbox"
-                aria-checked={chosen.includes(p)}
-                className="audit-menu-row"
-                onClick={() => onChoose(togglePriority(chosen, p))}
-              >
-                <span className="audit-menu-box" aria-hidden="true">
-                  {chosen.includes(p) ? <Icon id="check" size={12} /> : null}
-                </span>
-                <span className="audit-menu-label">{words.priority(p)}</span>
-                <span className="audit-menu-count">{counts.byPriority[p]}</span>
-              </button>
-            ))
-          }
+                id={String(p)}
+                label={words.priority(p)}
+                count={counts.byPriority[p]}
+                onPick={() => onChoose(togglePriority(chosen, p))}
+              />
+            ))}
+          </ChipMenuRows>
         </ChipMenu>
         {chosen.length > 0 ? (
           <button type="button" className="audit-link" onClick={clear}>

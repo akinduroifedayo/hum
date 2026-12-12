@@ -145,7 +145,7 @@
 .dlog-dot.is-not_sent {
   background: var(--text-muted);
 }
-.audit-menu-row .dlog-dot,
+.chip-menu-row .dlog-dot,
 .dlog-foot-failed .dlog-dot {
   margin-top: 0;
 }
@@ -392,7 +392,9 @@
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
-.dlog-filters.is-offline > * {
+/* A chip sits in its menu's trigger box, which has no box of its own. */
+.dlog-filters.is-offline > *,
+.dlog-filters.is-offline .audit-chip-wrap {
   opacity: var(--opacity-disabled);
 }
 
