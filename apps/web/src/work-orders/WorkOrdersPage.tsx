@@ -52,11 +52,17 @@ import {
   useCallback,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
 } from "react";
 import { Badge } from "@/badge.tsx";
+import {
+  type KeptChoices,
+  keptChoices,
+  restoreWorkOrderScroll,
+} from "../activity-return.ts";
 import {
   ChipMenu,
   ChipMenuRows,
@@ -224,6 +230,19 @@ import {
 import { RecordSkeleton } from "./RecordSkeleton.tsx";
 import { VoiceNote } from "./VoiceNote.tsx";
 import { StatusPill } from "./WorkOrderStatusPill.tsx";
+/** What the person chose here, kept for a Back or Forward's fresh mount (#768). */
+export interface WorkOrderChoices {
+  board: Board;
+  shown: WorkOrderView;
+  query: string;
+  chosen: Priority[];
+  wideQueue: boolean;
+  railTab: "details" | "activity";
+  /** Activity's Kind. */
+  kind: string | null;
+  scroll: { list: number; queue: number };
+}
+
 export interface WorkOrdersPageProps {
   session: Session;
   personId: string;
@@ -241,6 +260,13 @@ export interface WorkOrdersPageProps {
   onRefused: () => void;
   opening: string | null;
   onOpened: () => void;
+  /** The work order on screen, for Going back (#768). */
+  onSelected?: (id: string | null) => void;
+  /** The person's choices, kept across the mounts a Back or Forward counts (#768). */
+  kept: {
+    ref: RefObject<KeptChoices<WorkOrderChoices> | null>;
+    replays: number;
+  };
   /** Open the Requests board, or one request on it, once. */
   requestsOpening?: boolean | string;
   onRequestsOpened?: () => void;
@@ -271,6 +297,8 @@ export function WorkOrdersPage({
   onRefused,
   opening,
   onOpened,
+  onSelected,
+  kept,
   requestsOpening = false,
   onRequestsOpened,
   workOrdersOpening = false,
@@ -287,7 +315,10 @@ export function WorkOrdersPage({
   const pinned = recordLayout.leadButton === "bar";
   const noRead = noReadOf(session);
   const reads = noRead === null;
-  const [board, setBoard] = useState<Board>("work_orders");
+  const [restored] = useState(() =>
+    keptChoices(kept.ref.current, site.id, kept.replays),
+  );
+  const [board, setBoard] = useState<Board>(restored?.board ?? "work_orders");
   const [requestOpening, setRequestOpening] = useState<string | null>(null);
   const works = useWorkOrders({
     api,
@@ -333,14 +364,14 @@ export function WorkOrdersPage({
     [session],
   );
 
-  const [shown, setShown] = useState<WorkOrderView>("open");
+  const [shown, setShown] = useState<WorkOrderView>(restored?.shown ?? "open");
   // A category correction writes no time row, so it moves the cost key itself.
   const [categoryFixes, setCategoryFixes] = useState(0);
-  const [query, setQuery] = useState("");
-  const [chosen, setChosen] = useState<Priority[]>([]);
+  const [query, setQuery] = useState(restored?.query ?? "");
+  const [chosen, setChosen] = useState<Priority[]>(restored?.chosen ?? []);
   const [selected, setSelected] = useState<string | null>(opening);
   const [openedFrom, setOpenedFrom] = useState<OpenedFrom>("elsewhere");
-  const [wideQueue, setWideQueue] = useState(false);
+  const [wideQueue, setWideQueue] = useState(restored?.wideQueue ?? false);
   const [resumeFocusFor, setResumeFocusFor] = useState<string | null>(null);
   const checklist = useChecklist(api, reads ? selected : null, online);
   const checklistState =
@@ -355,7 +386,9 @@ export function WorkOrdersPage({
   const [more, setMore] = useState(false);
   const [moving, setMoving] = useState(false);
   const [moveProblem, setMoveProblem] = useState<string | null>(null);
-  const [railTab, setRailTab] = useState<"details" | "activity">("details");
+  const [railTab, setRailTab] = useState<"details" | "activity">(
+    restored?.railTab ?? "details",
+  );
   const [nowIso, setNowIso] = useState(() => new Date().toISOString());
   const [holdReasons, setHoldReasons] = useState<readonly HoldReason[]>(
     defaultHoldReasons.reasons,
@@ -416,6 +449,8 @@ export function WorkOrdersPage({
     setSelected(opening);
     onOpened();
   }, [opening, onOpened]);
+
+  useEffect(() => onSelected?.(selected), [selected, onSelected]);
 
   useEffect(() => {
     if (!requestsOpening) return;
@@ -511,7 +546,58 @@ export function WorkOrdersPage({
     order?.id ?? "",
     order ? `${codeOf(order)} ${order.title}` : "",
     order !== null,
+    restored?.kind ?? null,
   );
+
+  // Where the list and the queue are scrolled (#768), followed as it changes.
+  const scrolled = useRef({
+    list: restored?.scroll.list ?? 0,
+    queue: restored?.scroll.queue ?? 0,
+  });
+  useEffect(() => {
+    const onScroll = (event: Event) => {
+      const box = event.target;
+      if (!(box instanceof HTMLElement)) return;
+      if (box.classList.contains("wo-list-sheet"))
+        scrolled.current.list = box.scrollTop;
+      else if (box.classList.contains("wo-queue"))
+        scrolled.current.queue = box.scrollTop;
+    };
+    document.addEventListener("scroll", onScroll, {
+      capture: true,
+      passive: true,
+    });
+    return () => document.removeEventListener("scroll", onScroll, true);
+  }, []);
+  // Either scroller can mount first. Restore it before its fresh rows paint.
+  const pendingScroll = useRef<Partial<WorkOrderChoices["scroll"]>>({
+    ...restored?.scroll,
+  });
+  useLayoutEffect(() => {
+    if (!view || noRead) return;
+    const pending = pendingScroll.current;
+    if (pending.list === undefined && pending.queue === undefined) return;
+    restoreWorkOrderScroll(pending, {
+      list: document.querySelector<HTMLElement>(".wo-list-sheet"),
+      queue: document.querySelector<HTMLElement>(".wo-queue"),
+    });
+  });
+  useEffect(() => {
+    kept.ref.current = {
+      siteId: site.id,
+      replays: kept.replays,
+      choices: {
+        board,
+        shown,
+        query,
+        chosen,
+        wideQueue,
+        railTab,
+        kind: record?.kind ?? null,
+        scroll: scrolled.current,
+      },
+    };
+  });
 
   const assetById = useMemo(
     () => new Map(assets.map((a) => [a.id, a])),

@@ -21,6 +21,7 @@ import {
 import type { AssetsFailure } from "./assets-api.ts";
 import { assetsCopy as words } from "./assets-copy.ts";
 import {
+  type Load,
   matches,
   type NodeId,
   type Search,
@@ -339,4 +340,18 @@ export function assetWrite(
   if (typeChanged || Object.keys(draft.fields).length > 0)
     changedFields.field_values = fields.values;
   return { ok: true, kind: "edit", body: changedFields };
+}
+
+/** A place replay reveals its source only after both fresh reads succeed (#768). */
+export function replayLoad(read: {
+  reopening: string | null;
+  place: boolean;
+  view: { ok: boolean } | null;
+  locations: Load["kind"];
+}): "loading" | "failed" | null {
+  if (read.place) {
+    if (read.view === null || read.locations === "loading") return "loading";
+    return read.view.ok && read.locations === "loaded" ? null : "failed";
+  }
+  return read.reopening !== null && read.view?.ok !== false ? "loading" : null;
 }

@@ -66,7 +66,10 @@ export interface RequestLinksPageProps {
   online: boolean;
   layout: Layout;
   notify: (message: string, done?: boolean) => void;
-  leaveGuard: RefObject<((leave: () => void) => void) | null>;
+  /** `stay` hears a cancel, so a held browser move (#768) ends with it. */
+  leaveGuard: RefObject<
+    ((leave: () => void, stay?: () => void) => () => void) | null
+  >;
   nav: {
     onSites?: () => void;
     onPeople?: () => void;
@@ -159,9 +162,15 @@ export function RequestLinksPage({
   const saved = load.kind === "loaded" ? load.saved : null;
   const dirty = saved !== null && draft !== null && isDirty(draft, saved);
 
-  const askToLeave = useCallback((leave: () => void) => {
+  const leaveStay = useRef<(() => void) | null>(null);
+  const askToLeave = useCallback((leave: () => void, stay?: () => void) => {
     setDrawerOpen(false);
+    leaveStay.current = stay ?? null;
     setLeaving(() => leave);
+    return () => {
+      setLeaving(null);
+      leaveStay.current = null;
+    };
   }, []);
   useLayoutEffect(() => {
     if (!dirty) return;
@@ -553,11 +562,17 @@ export function RequestLinksPage({
           body={words.leaveBody}
           confirm={words.discard}
           cancel={words.keepEditing}
+          stayFirst
           onConfirm={() => {
             setLeaving(null);
+            leaveStay.current = null;
             leaving();
           }}
-          onCancel={() => setLeaving(null)}
+          onCancel={() => {
+            setLeaving(null);
+            leaveStay.current?.();
+            leaveStay.current = null;
+          }}
         />
       ) : null}
     </>
@@ -694,6 +709,7 @@ function Confirm({
   busy = false,
   destructive = false,
   error = null,
+  stayFirst = false,
   onConfirm,
   onCancel,
 }: {
@@ -706,6 +722,8 @@ function Confirm({
   destructive?: boolean;
   /** Why the last try failed; the dialog stays open. */
   error?: string | null;
+  /** Opens on the cancel button, as the leave dialog does (#768). */
+  stayFirst?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
 }) {
@@ -737,6 +755,8 @@ function Confirm({
         <>
           <button
             type="button"
+            // biome-ignore lint/a11y/noAutofocus: the safe answer comes first (#768).
+            autoFocus={stayFirst}
             className="hum-btn hum-btn--secondary"
             disabled={busy}
             onClick={onCancel}

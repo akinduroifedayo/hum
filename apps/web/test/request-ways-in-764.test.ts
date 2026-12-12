@@ -139,11 +139,11 @@ describe("the links", () => {
   });
 
   it("each run of carried comments links to its own request", () => {
-    assert.match(
-      activity,
-      /onOpen=\{openRequest\?\.\(line\.from\.request_id\)\}/,
-    );
-    assert.match(activity, /openRequest\(entry\.request\.id\)/);
+    // Each link passes its own line (#768 anchors a return to it); the
+    // line's request is `anchorFor`'s, tested in activity-return-768.
+    assert.match(activity, /onOpen=\{openRequest\?\.\(line\)\}/);
+    assert.match(activity, /onOpen: openRequest\(line\)/);
+    assert.match(activity, /onOpenRequest\?\.\(\s+anchor\.requestId,/);
   });
 
   it("decision entries take the #706 change-entry icons", () => {
@@ -214,7 +214,11 @@ describe("opening", () => {
       shell,
       /source\?\.table === "work_order"\)\s+openWorkOrder\(source\.recordId\)/,
     );
-    assert.match(shell, /source\?\.table === "asset"\) setPage\("assets"\)/);
+    // #768: the asset is read again (access rechecked) before it shows.
+    assert.match(
+      shell,
+      /source\?\.table === "asset"\)\s+reopenAsset\(source\.recordId\);/,
+    );
   });
 });
 

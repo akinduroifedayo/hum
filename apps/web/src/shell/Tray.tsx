@@ -47,6 +47,7 @@ export function Tray({
 }) {
   const { state, dispatch } = locations;
   const { query, search, load, expanded } = state;
+  const hideSource = assets.replayLoad !== null;
   const [list, setList] = useState(false);
   const scrolling = useRef<HTMLDivElement>(null);
   const assetSearch = useMemo(
@@ -96,7 +97,7 @@ export function Tray({
         <div className="tray-title asset-tray-title">
           <h2 className="hum-type-title-section">
             {copy.assets}
-            {assets.view?.ok ? (
+            {!hideSource && assets.view?.ok ? (
               <span className="tray-count">
                 {words.number(assets.rows.length)}
               </span>
@@ -147,7 +148,7 @@ export function Tray({
                 event.preventDefault();
                 event.stopPropagation();
                 reset();
-              } else if (event.key === "Enter" && search) {
+              } else if (event.key === "Enter" && search && !hideSource) {
                 const first = rows.find((row) => row.match);
                 if (!first) return;
                 event.preventDefault();
@@ -180,13 +181,13 @@ export function Tray({
             </button>
           )}
         </div>
-        {search ? (
+        {search && !hideSource ? (
           <p className="tray-scope">{words.searching(siteName)}</p>
         ) : null}
       </div>
       {top}
       <div className="tray-body loc-tray-body" ref={scrolling}>
-        {search && count === 0 ? (
+        {!hideSource && search && count === 0 ? (
           <div className="tray-empty" role="status">
             <p className="tray-empty-title">{words.noResults(search.query)}</p>
             <p className="hum-type-body tray-empty-hint">
@@ -201,7 +202,7 @@ export function Tray({
             </button>
             {noHits?.(search.query)}
           </div>
-        ) : list && rows.length === 0 && assets.view?.ok ? (
+        ) : !hideSource && list && rows.length === 0 && assets.view?.ok ? (
           <p className="tray-empty tray-empty-title">{assetWords.noAssets}</p>
         ) : (
           <LocationTree
@@ -217,8 +218,8 @@ export function Tray({
         )}
       </div>
       <div className="tray-foot">
-        <span>{siteName}</span>
-        {load.kind === "loaded" ? (
+        {hideSource ? null : <span>{siteName}</span>}
+        {!hideSource && load.kind === "loaded" ? (
           <span className="tray-foot-count">
             {search && count > matches
               ? words.moreMatches(matches, count)

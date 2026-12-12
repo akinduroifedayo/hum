@@ -23,6 +23,14 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import {
+  type ActivityPlace,
+  type KeptChoices,
+  type RequestArrival,
+  type SourceRef,
+  screenOf,
+  workOrdersKey,
+} from "../activity-return.ts";
 import { AiSettingsPage } from "../ai/AiSettingsPage.tsx";
 import type { AiApi } from "../ai-api.ts";
 import { aiCopy } from "../ai-copy.ts";
@@ -139,7 +147,7 @@ import {
 import { createRequestLinksApi } from "../request-links-api.ts";
 import { requestLinksCopy } from "../request-links-copy.ts";
 import { requestRoute } from "../request-view-model.ts";
-import type { RequestSource, RequestWayIn } from "../request-ways-in-model.ts";
+import type { RequestWayIn } from "../request-ways-in-model.ts";
 import { RequestLinksPage } from "../requests/RequestLinksPage.tsx";
 import {
   type RequestViewOpen,
@@ -151,10 +159,12 @@ import { CrewsShiftsPage } from "../schedule/CrewsShiftsPage.tsx";
 import type { ScheduleApi } from "../schedule-api.ts";
 import { crewsAccess } from "../schedule-model.ts";
 import {
+  copy,
   isFilterShortcut,
   type Layout,
   layoutFor,
   navFor,
+  pageSection,
   railSlot,
   type ShellNav,
   type SyncState,
@@ -164,8 +174,12 @@ import { SitesPage, type SitesPageProps } from "../sites/SitesPage.tsx";
 import { managesSites } from "../sites-model.ts";
 import type { TriageApi } from "../triage-api.ts";
 import { AssetWork } from "../work-orders/AssetWork.tsx";
-import { WorkOrdersPage } from "../work-orders/WorkOrdersPage.tsx";
+import {
+  type WorkOrderChoices,
+  WorkOrdersPage,
+} from "../work-orders/WorkOrdersPage.tsx";
 import type { WorkOrdersApi } from "../work-orders-api.ts";
+import { useActivityHistory } from "./activity-history.ts";
 import { CommandMenu } from "./CommandMenu.tsx";
 import { Dock, type ShellPage } from "./Dock.tsx";
 import { Rail } from "./Rail.tsx";
@@ -338,8 +352,14 @@ export function Shell({
     key: number;
     open: RequestViewOpen;
     from: ShellPage | "email";
-    /** A way in from a work order or an asset (#764): the crumb names it and back returns to it. */
-    source?: RequestSource;
+    /** A way in from a work order or an asset (#764): back returns to it. */
+    source?: SourceRef;
+    /** The crumb's first word, as the page just left showed it (#764). */
+    label?: string;
+    /** Opened from Activity (#768): where focus lands. */
+    arrival?: RequestArrival;
+    /** Opened again by Back or Forward (#768): no name, the source is named from what is read again. */
+    replay?: true;
   } | null>(null);
   const requestFromRef = useRef<ShellPage | "email" | null>(null);
   const locations = useLocations({
@@ -376,12 +396,14 @@ export function Shell({
   } | null>(null);
   /** Where focus stood when a command ran, until its page has landed. */
   const [landing, setLanding] = useState<HTMLElement | null>(null);
-  const requestLinksLeaveGuard = useRef<((leave: () => void) => void) | null>(
-    null,
-  );
-  const leavePage = (leave: () => void) => {
-    if (requestLinksLeaveGuard.current) requestLinksLeaveGuard.current(leave);
-    else leave();
+  const requestLinksLeaveGuard = useRef<
+    ((leave: () => void, stay?: () => void) => () => void) | null
+  >(null);
+  /** Returns what closes Request links' own dialog unanswered, if it asked. */
+  const leavePage = (leave: () => void, stay?: () => void) => {
+    if (requestLinksLeaveGuard.current)
+      return requestLinksLeaveGuard.current(leave, stay);
+    leave();
   };
   const triggerRef = useRef<HTMLButtonElement>(null);
   const drawerRef = useRef<HTMLElement>(null);
@@ -571,11 +593,15 @@ export function Shell({
     [],
   );
   const [leaving, setLeaving] = useState<(() => void) | null>(null);
+  /** What the open leave dialog's cancel tells a browser move (#768). */
+  const leaveStay = useRef<(() => void) | null>(null);
   /** A settings page with unsaved edits asks before anything leaves it (#669). */
   const guard = useCallback(
-    (go: () => void) => {
-      if (asksBeforeLeaving(page, dirtyPages)) setLeaving(() => go);
-      else go();
+    (go: () => void, stay?: () => void) => {
+      if (asksBeforeLeaving(page, dirtyPages)) {
+        leaveStay.current = stay ?? null;
+        setLeaving(() => go);
+      } else go();
     },
     [page, dirtyPages],
   );
@@ -618,10 +644,21 @@ export function Shell({
     },
     [setPage],
   );
+  // A Back or Forward to a work order mounts the page afresh (#768), so what
+  // it read before can't show while access is checked again.
+  const [workOrderReplays, setWorkOrderReplays] = useState(0);
+  // What the person chose there survives that mount; what it read doesn't.
+  const workOrderChoices = useRef<KeptChoices<WorkOrderChoices> | null>(null);
+  const replayWorkOrder = (id: string) => {
+    setWorkOrderReplays((n) => n + 1);
+    if (id) openWorkOrder(id);
+    else setPage("work-orders");
+  };
   const clearWorkOrderOpening = useCallback(
     () => setWorkOrderOpening(null),
     [],
   );
+  const [orderShown, setOrderShown] = useState<string | null>(null);
   const settings = requestView
     ? ("request" as const)
     : page === "work-orders" && !workOrders
@@ -839,9 +876,82 @@ export function Shell({
   };
   const openTargetRef = useRef(openTarget);
   openTargetRef.current = openTarget;
+  // Access is checked again before the asset or its Activity shows (#768).
+  const reopenAsset = (id: string) => {
+    assets.recheck(id);
+    openTarget({ kind: "asset", id });
+  };
   const [pendingAsset, setPendingAsset] = useState<PendingAsset | null>(null);
+  // Going back (#768): browser Back and Forward, the crumb and S5 `Back`
+  // between work order or asset Activity and a request opened from it.
+  const activityHistory = useActivityHistory({
+    siteId: site.id,
+    guarded: () =>
+      asksBeforeLeaving(page, dirtyPages) ||
+      requestLinksLeaveGuard.current !== null,
+    ask: (go, stay) => {
+      let closePage: (() => void) | undefined;
+      guard(() => {
+        closePage = leavePage(go, stay);
+      }, stay);
+      // The tab came back to the page: the draft stays, nothing is asked.
+      return () => {
+        setLeaving(null);
+        leaveStay.current = null;
+        closePage?.();
+      };
+    },
+    showSource: (source) => {
+      if (source.table === "work_order") replayWorkOrder(source.recordId);
+      else {
+        reopenAsset(source.recordId);
+        assets.setRailTab("activity");
+      }
+    },
+    showScreen: (shows) => {
+      const screen = screenOf(shows);
+      if (screen?.kind === "work_order") replayWorkOrder(screen.id);
+      else if (screen?.kind === "asset") reopenAsset(screen.id);
+      else if (screen?.kind === "location") {
+        setPage("assets");
+        assets.recheckPlace(screen.id || null);
+      } else if (screen?.kind === "request")
+        openTarget({ kind: "request", id: screen.id });
+      else if (
+        screen?.kind === "page" &&
+        screen.page !== "request" &&
+        Object.hasOwn(pageSection, screen.page)
+      )
+        setPage(screen.page as ShellPage);
+    },
+    showRequest: (requestId, source, arrival) =>
+      setRequestView({
+        key: Date.now(),
+        open: { kind: "request", requestId, commentId: null },
+        from: page,
+        source,
+        arrival,
+        replay: true,
+      }),
+    onRequest: () => requestView?.source !== undefined,
+    // A record or page the reader opens ends Forward into an older request.
+    shows: requestView
+      ? `request:${requestView.open.kind === "request" ? requestView.open.requestId : ""}`
+      : page === "work-orders"
+        ? `work_order:${orderShown ?? ""}`
+        : page === "assets"
+          ? assets.activeAsset
+            ? `asset:${assets.activeAsset.id}`
+            : `location:${locations.state.selected ?? ""}`
+          : page,
+    settling:
+      workOrderOpening !== null || pendingAsset !== null || assets.rechecking,
+  });
+  const { opened: openedFromActivity } = activityHistory;
   const openAssetRef = useRef(assets.openAsset);
   openAssetRef.current = assets.openAsset;
+  const reopenedRef = useRef(assets.reopened);
+  reopenedRef.current = assets.reopened;
   const assetsList =
     assets.view === null ? "loading" : assets.view.ok ? "loaded" : "failed";
   const locationsReady =
@@ -861,6 +971,8 @@ export function Shell({
     if (step.kind === "wait") return;
     setPendingAsset(null);
     if (step.kind === "open") openAssetRef.current(step.row);
+    // Not there or refused: Assets as it shows a missing record, nothing open.
+    else reopenedRef.current();
   }, [
     pendingAsset,
     site.id,
@@ -1177,7 +1289,8 @@ export function Shell({
   );
   const railless =
     flagList === null &&
-    (Boolean(assets.form) ||
+    (assets.replayLoad === "failed" ||
+      Boolean(assets.form) ||
       (load.kind === "loaded" && load.rows.length === 0));
   const labelActions = useLabels({
     labels,
@@ -1277,7 +1390,8 @@ export function Shell({
             // Always the read-only view, Planners included: every way in is
             // a decided request, and Triage is for waiting ones (#764).
             onOpenRequest: hasRequestView
-              ? (way: RequestWayIn) =>
+              ? (way: RequestWayIn, place?: ActivityPlace) => {
+                  openedFromActivity(way, place);
                   setRequestView({
                     key: Date.now(),
                     open: {
@@ -1287,11 +1401,19 @@ export function Shell({
                     },
                     from: pageNow.current,
                     source: way.source,
-                  })
+                    label: way.source.label,
+                    ...(place ? { arrival: { kind: "heading" } as const } : {}),
+                  });
+                }
               : undefined,
+            returning: activityHistory.returning,
+            onReturned: activityHistory.returned,
           }
         : null,
     [
+      openedFromActivity,
+      activityHistory.returning,
+      activityHistory.returned,
       hasRequestView,
       auditApi,
       session,
@@ -1415,6 +1537,9 @@ export function Shell({
     }
   };
 
+  const treeLabel = assets.replayLoad
+    ? copy.assets
+    : assetsCopy.treeLabel(site.name);
   const tray = (
     <Tray
       locations={locations}
@@ -1501,6 +1626,7 @@ export function Shell({
     <Rail
       assets={assets}
       state={locations.state}
+      loading={assets.rechecking}
       siteName={site.name}
       siteCode={site.code}
       assetCount={
@@ -1648,14 +1774,19 @@ export function Shell({
                   setNotificationsBack(from);
                 setPage("notifications");
               }}
-              {...(requestView.source
-                ? { source: requestView.source.label }
+              {...(requestView.label ? { source: requestView.label } : {})}
+              {...(requestView.arrival ? { arrival: requestView.arrival } : {})}
+              {...(requestView.replay && requestView.source
+                ? { replay: requestView.source }
                 : {})}
+              readAsset={assetsApi.detail}
               onBack={() => {
+                if (activityHistory.back()) return;
                 const { source, from } = requestView;
                 if (source?.table === "work_order")
                   openWorkOrder(source.recordId);
-                else if (source?.table === "asset") setPage("assets");
+                else if (source?.table === "asset")
+                  reopenAsset(source.recordId);
                 else setPage(from === "email" ? "notifications" : from);
               }}
               onOpenMySite={() => setPage("assets")}
@@ -1663,7 +1794,7 @@ export function Shell({
             />
           ) : settings === "work-orders" && workOrders ? (
             <WorkOrdersPage
-              key={site.id}
+              key={workOrdersKey(site.id, workOrderReplays)}
               session={session}
               personId={assetTypes.identity.personId}
               api={workOrders.api}
@@ -1683,6 +1814,8 @@ export function Shell({
               onRefused={sites.onSitesChanged}
               opening={workOrderOpening}
               onOpened={clearWorkOrderOpening}
+              onSelected={setOrderShown}
+              kept={{ ref: workOrderChoices, replays: workOrderReplays }}
               requestsOpening={requestsOpening}
               onRequestsOpened={clearRequestsOpening}
               workOrdersOpening={workOrdersOpening}
@@ -2187,7 +2320,7 @@ export function Shell({
                 className={`shell-tray is-drawer${drawerOpen ? " is-open" : ""}`}
                 role="dialog"
                 aria-modal="true"
-                aria-label={assetsCopy.treeLabel(site.name)}
+                aria-label={treeLabel}
                 inert={!drawerOpen}
                 onKeyDown={onDrawerKey}
               >
@@ -2195,10 +2328,7 @@ export function Shell({
               </aside>
             </>
           ) : (
-            <aside
-              className="shell-tray"
-              aria-label={assetsCopy.treeLabel(site.name)}
-            >
+            <aside className="shell-tray" aria-label={treeLabel}>
               {tray}
             </aside>
           )}
@@ -2373,9 +2503,12 @@ export function Shell({
               onStay={() => {
                 setLeaving(null);
                 setLanding(null);
+                leaveStay.current?.();
+                leaveStay.current = null;
               }}
               onLeave={() => {
                 setLeaving(null);
+                leaveStay.current = null;
                 leaving();
               }}
             />

@@ -23,6 +23,15 @@ import {
 } from "react";
 import { Badge } from "@/badge.tsx";
 import {
+  type CrumbFirst,
+  type RequestArrival,
+  replayAssets,
+  type SourceRef,
+  sourceCrumb,
+} from "../activity-return.ts";
+import { landRequest } from "../activity-return-dom.ts";
+import type { AssetsApi } from "../assets-api.ts";
+import {
   RecordActivity,
   type RecordActivityState,
   useRecordActivity,
@@ -109,6 +118,18 @@ export interface RequestViewPageProps {
    * its code or name, in place of `Notifications`, and goes `Back`.
    */
   source?: string;
+  /**
+   * Opened from work order or asset Activity (#768): focus lands on the
+   * heading, or where the reader left this request on a repeat visit.
+   */
+  arrival?: RequestArrival;
+  /**
+   * Opened again by Back or Forward (#768): the source by id, with no name.
+   * The crumb names it only from what is read again (`sourceCrumb`).
+   */
+  replay?: SourceRef;
+  /** A replay's own read of its asset source (#768), as Shell's rows were read before it. */
+  readAsset: AssetsApi["detail"];
   /** S5's `Back`: the page the request was opened from. */
   onBack: () => void;
   onOpenMySite: () => void;
@@ -116,7 +137,7 @@ export interface RequestViewPageProps {
 }
 
 export function RequestViewPage(props: RequestViewPageProps) {
-  const { open, session, source } = props;
+  const { open, session, source, replay } = props;
   if (open.kind === "email")
     return <EmailOpen {...props} notificationId={open.notificationId} />;
   // The site check on open: every link checks again, email links included.
@@ -125,19 +146,17 @@ export function RequestViewPage(props: RequestViewPageProps) {
       <RequestRefused onBack={props.onBack} onOpenMySite={props.onOpenMySite} />
     );
   return (
-    <CrumbSource.Provider value={source ?? null}>
-      <RequestView
-        {...props}
-        {...(source ? { onNotifications: props.onBack } : {})}
-        requestId={open.requestId}
-        commentId={open.commentId}
-      />
-    </CrumbSource.Provider>
+    <RequestView
+      {...props}
+      {...(replay || source ? { onNotifications: props.onBack } : {})}
+      requestId={open.requestId}
+      commentId={open.commentId}
+    />
   );
 }
 
-/** The crumb's first word when a work order or an asset opened the view (#764). */
-const CrumbSource = createContext<string | null>(null);
+/** The crumb's first item: the source when a work order or an asset opened the view (#764). */
+const CrumbSource = createContext<CrumbFirst>({ kind: "notifications" });
 
 /**
  * S5, Foundation rule 3: #146's privacy refusal word for word and a plain
@@ -293,7 +312,13 @@ function Sheet({
 }) {
   const own = useRef<HTMLButtonElement>(null);
   const ref = crumbRef ?? own;
-  const source = useContext(CrumbSource);
+  const first = useContext(CrumbSource);
+  const source =
+    first.kind === "name"
+      ? first.name
+      : first.kind === "back"
+        ? words.back
+        : null;
   const focusFirst = useRef(focusCrumb);
   useEffect(() => {
     if (focusFirst.current) ref.current?.focus();
@@ -305,14 +330,18 @@ function Sheet({
           <nav aria-label={shellCopy.breadcrumb}>
             <ol className="sheet-crumbs rv-crumbs">
               <li>
-                <button
-                  ref={ref}
-                  type="button"
-                  className="rv-crumb"
-                  onClick={onNotifications}
-                >
-                  {source ?? words.notifications}
-                </button>
+                {first.kind === "bar" ? (
+                  <CrumbSkeleton />
+                ) : (
+                  <button
+                    ref={ref}
+                    type="button"
+                    className="rv-crumb"
+                    onClick={onNotifications}
+                  >
+                    {source ?? words.notifications}
+                  </button>
+                )}
               </li>
               <li aria-current="page">
                 {crumb === null ? <CrumbSkeleton /> : crumb}
@@ -397,6 +426,10 @@ function RequestView({
   assetTypes,
   places,
   onNotifications,
+  arrival,
+  source,
+  replay,
+  readAsset,
   onBack,
   onOpenMySite,
   onOpenOrder,
@@ -455,31 +488,82 @@ function RequestView({
     };
   }, [workOrders, siteId, decision, online]);
 
+  // A replay reads its asset source again: Shell's rows outlive the Back or
+  // Forward, so they could name it before access is checked (#768).
+  const [freshAsset, setFreshAsset] = useState<WorkAsset | null>();
+  useEffect(() => {
+    if (replay?.table !== "asset") return;
+    let live = true;
+    void online;
+    void readAsset(replay.recordId).then((result) => {
+      if (live) setFreshAsset(result.ok ? result.value : null);
+    });
+    return () => {
+      live = false;
+    };
+  }, [readAsset, replay?.table, replay?.recordId, online]);
+  const replayed = useMemo(
+    () => replayAssets(assets, replay, freshAsset),
+    [assets, replay, freshAsset],
+  );
   const assetById = useMemo(
-    () => new Map(assets.map((a) => [a.id, a])),
-    [assets],
+    () => new Map(replayed.rows.map((a) => [a.id, a])),
+    [replayed.rows],
   );
   const placeById = useMemo(
     () => new Map(places.map((p) => [p.id, p])),
     [places],
   );
+  // A replay names its source only from what this view has read (#768).
+  const named = (): string | null | undefined => {
+    if (replay === undefined) return undefined;
+    if (replay.table === "asset") return replayed.name;
+    if (orders.kind === "loading") return undefined;
+    const order = orders.view?.work_orders.find(
+      (w) => w.id === replay.recordId,
+    );
+    return order ? codeOf(order) : null;
+  };
+  const first = sourceCrumb({
+    live: source ?? null,
+    replay: replay !== undefined,
+    shown: kept !== null,
+    loading: view.kind === "loading",
+    fresh: named(),
+  });
   const crumbRef = useRef<HTMLButtonElement>(null);
   const note = headNote(session);
+  // Opened from Activity (#768): S1's `Loading request`, then the request's
+  // own heading or its place on a repeat visit. S2 and S3 keep the crumb,
+  // S5 its `Back`.
+  const phase = !arrival
+    ? null
+    : view.kind === "loading"
+      ? "loading"
+      : view.kind === "shown"
+        ? "shown"
+        : null;
+  useEffect(() => {
+    if (!arrival || phase === null) return;
+    return landRequest(arrival, phase === "shown");
+  }, [arrival, phase]);
 
   if (refused)
     return <RequestRefused onBack={onBack} onOpenMySite={onOpenMySite} />;
   if (view.kind === "loading")
     return (
-      <Sheet
-        crumb={null}
-        note={note}
-        onNotifications={onNotifications}
-        focusCrumb={!commentId}
-        crumbRef={crumbRef}
-        rail={layout === "wide" ? <RailSkeleton /> : null}
-      >
-        <SheetSkeleton />
-      </Sheet>
+      <CrumbSource.Provider value={first}>
+        <Sheet
+          crumb={null}
+          note={note}
+          onNotifications={onNotifications}
+          focusCrumb={!commentId && !arrival}
+          crumbRef={crumbRef}
+          rail={layout === "wide" ? <RailSkeleton /> : null}
+        >
+          <SheetSkeleton />
+        </Sheet>
+      </CrumbSource.Provider>
     );
   const errorSheet =
     view.kind === "offline" || view.kind === "failed" ? (
@@ -505,7 +589,10 @@ function RequestView({
         />
       </Sheet>
     ) : null;
-  if (!kept) return errorSheet;
+  if (!kept)
+    return (
+      <CrumbSource.Provider value={first}>{errorSheet}</CrumbSource.Provider>
+    );
   const shownRequest = (
     <ShownRequest
       key={kept.request.id}
@@ -517,6 +604,7 @@ function RequestView({
       session={session}
       personId={personId}
       commentId={commentId}
+      focusCrumb={!commentId && !arrival}
       timeZone={timeZone}
       online={online}
       layout={layout}
@@ -531,7 +619,7 @@ function RequestView({
   );
   // One tree either way, so the request (and its draft) never remounts.
   return (
-    <>
+    <CrumbSource.Provider value={first}>
       {errorSheet}
       <div
         hidden={errorSheet !== null}
@@ -539,7 +627,7 @@ function RequestView({
       >
         {shownRequest}
       </div>
-    </>
+    </CrumbSource.Provider>
   );
 }
 
@@ -552,6 +640,7 @@ function ShownRequest({
   session,
   personId,
   commentId,
+  focusCrumb,
   timeZone,
   online,
   layout,
@@ -572,6 +661,8 @@ function ShownRequest({
   session: Session;
   personId: string;
   commentId: string | null;
+  /** Focus starts on the crumb: not for a mention or an open from Activity (#768). */
+  focusCrumb: boolean;
   timeZone: string;
   online: boolean;
   layout: Layout;
@@ -748,7 +839,7 @@ function ShownRequest({
       crumb={crumbLabel(request, assetById, placeById, timeZone)}
       note={headNote(session)}
       onNotifications={onNotifications}
-      focusCrumb={!commentId}
+      focusCrumb={focusCrumb}
       crumbRef={crumbRef}
       headAction={
         where === "sheet" && activity ? (

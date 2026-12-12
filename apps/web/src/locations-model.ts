@@ -96,6 +96,8 @@ export type LocationsEvent =
       roleMayEdit: boolean;
     }
   | { type: "reload" }
+  /** A Back or Forward to place `id` (#768): read again before any place shows. */
+  | { type: "replayed"; id: NodeId }
   | { type: "selected"; id: NodeId }
   | { type: "toggled"; id: NodeId }
   | { type: "revealed"; ids: readonly NodeId[] }
@@ -543,6 +545,16 @@ export function locationsReducer(
         ...state,
         loadCount: state.loadCount + 1,
         load: load.kind === "failed" ? { kind: "loading" } : load,
+      };
+    case "replayed":
+      return {
+        ...state,
+        loadCount: state.loadCount + 1,
+        load: { kind: "loading" },
+        selected: event.id,
+        expanded: state.expanded.has(null)
+          ? state.expanded
+          : new Set([...state.expanded, null]),
       };
     case "selected":
       return { ...state, selected: event.id };

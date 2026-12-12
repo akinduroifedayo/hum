@@ -13,11 +13,29 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useReducer,
   useRef,
   useState,
   useSyncExternalStore,
 } from "react";
+import {
+  type ActivityPlace,
+  type ActivityReturn,
+  anchorFor,
+  findAnchor,
+  linksTo,
+  restoreStep,
+  returnKind,
+} from "../activity-return.ts";
+import {
+  activityLinks,
+  placeHead,
+  placeLink,
+  placeNearest,
+  placeOfLink,
+  selectWorkOrderActivityTab,
+} from "../activity-return-dom.ts";
 import { writeSignal } from "../api-call.ts";
 import type { AuditApi, AuditEntryView, AuditTable } from "../audit-api.ts";
 import { auditCopy as words } from "../audit-copy.ts";
@@ -63,8 +81,14 @@ export interface AuditContextValue {
   onSignedOut: () => void;
   /** Opens `Manage › Audit trail` on this record; only for Manager and Admin. */
   onOpenTrail?: (record: RecordRef) => void;
-  /** Opens a decided request's read-only view from a work order or an asset (#764). */
-  onOpenRequest?: (way: RequestWayIn) => void;
+  /**
+   * Opens a decided request's read-only view from a work order or an asset
+   * (#764), with where its link sat for Going back (#768).
+   */
+  onOpenRequest?: (way: RequestWayIn, place?: ActivityPlace) => void;
+  /** The Activity a browser Back or the crumb is putting back (#768). */
+  returning?: ActivityReturn | null;
+  onReturned?: (id: number) => void;
 }
 
 export const AuditContext = createContext<AuditContextValue | null>(null);
@@ -86,7 +110,14 @@ export interface RecordActivityState {
   retry: () => void;
   onOpenTrail?: () => void;
   /** Opens a request from this record's Activity, naming it by `source` (#764). */
-  onOpenRequest?: (requestId: string, source: string) => void;
+  onOpenRequest?: (
+    requestId: string,
+    source: string,
+    place?: ActivityPlace,
+  ) => void;
+  /** Where to put this Activity back to, after Back from a request (#768). */
+  returning: ActivityReturn | null;
+  onReturned: (id: number) => void;
 }
 
 /**
@@ -106,6 +137,23 @@ export function useRecordActivity(
   const allowed =
     enabled && context !== null && maySeeActivity(context.session);
   const [kind, setKind] = useState<string | null>(initialKind);
+  // Going back (#768): this record's Activity opens on the Kind it was left on.
+  const returning =
+    context?.returning &&
+    recordId !== "" &&
+    context.returning.table === table &&
+    context.returning.recordId === recordId
+      ? context.returning
+      : null;
+  const [kindFor, setKindFor] = useState<number | null>(null);
+  if (returning && kindFor !== returning.id) {
+    setKindFor(returning.id);
+    setKind(returnKind(returning.kind, activityKinds(table)));
+  }
+  const toTab = returning !== null && table === "work_order";
+  useLayoutEffect(() => {
+    if (toTab) selectWorkOrderActivityTab();
+  });
   const [state, dispatch] = useReducer(trailReducer, EMPTY_TRAIL);
   const [allCount, setAllCount] = useState<{
     key: string;
@@ -204,7 +252,7 @@ export function useRecordActivity(
       : kind === null && state.key === key && state.status === "loaded"
         ? state.total
         : null;
-  const { onOpenTrail, onOpenRequest } = context;
+  const { onOpenTrail, onOpenRequest, onReturned } = context;
   return {
     thread,
     table,
@@ -231,12 +279,17 @@ export function useRecordActivity(
       : undefined,
     onOpenRequest:
       onOpenRequest && (table === "work_order" || table === "asset")
-        ? (requestId, source) =>
-            onOpenRequest({
-              requestId,
-              source: { table, recordId, label: source },
-            })
+        ? (requestId, source, place) =>
+            onOpenRequest(
+              {
+                requestId,
+                source: { table, recordId, label: source },
+              },
+              place,
+            )
         : undefined,
+    returning,
+    onReturned: (id) => onReturned?.(id),
   };
 }
 
@@ -389,8 +442,9 @@ export function RecordActivity({
   const { state, kind, label } = activity;
   const now = new Date();
   const controls = useCommentControls(activity.thread);
+  const headRef = useRef<HTMLDivElement>(null);
   const head = (
-    <div className="audit-activity-head">
+    <div ref={headRef} className="audit-activity-head">
       <KindMenu activity={activity} />
       {activity.onOpenTrail ? (
         <button
@@ -411,19 +465,74 @@ export function RecordActivity({
     showComments ? thread.comments : [],
     shownTime,
   );
+  // Each link opens its own line's request and keeps where it sat (#768):
+  // the line names the event or carried run, the link's place on screen its height.
+  const linked = combined.filter(linksTo);
   const openRequest =
     activity.onOpenRequest && requestSource
-      ? (requestId: string) => () =>
-          activity.onOpenRequest?.(requestId, requestSource)
+      ? (line: ActivityLine) => () => {
+          const anchor = anchorFor(line);
+          if (!anchor) return;
+          const head = headRef.current;
+          const link = head
+            ? activityLinks(head)[linked.indexOf(line)]
+            : undefined;
+          activity.onOpenRequest?.(
+            anchor.requestId,
+            requestSource,
+            link ? { kind, anchor, ...placeOfLink(link) } : undefined,
+          );
+        }
       : null;
   const names = openRequest
     ? wayInLinks(combined, activity.timeZone)
     : new Map<ActivityLine, string>();
+  // Going back (#768): once the list is in, the opened link returns to its
+  // height with focus on it, older pages loading until its event shows.
+  const target = activity.returning;
+  const threadShown = !!thread && (kind === null || kind === "Comments");
+  const entriesShown = kind !== "Comments";
+  const threadRows = thread?.rows ?? null;
+  // A failure the return waits on always shows, with its Try again online
+  // and loading again by itself on reconnect.
+  const entriesFailed = entriesShown && state.status === "failed";
+  const step = target
+    ? restoreStep({
+        found: findAnchor(combined, target.anchor) >= 0,
+        loading:
+          (threadShown && threadRows === null && !thread?.failed) ||
+          (entriesShown && state.status === "loading"),
+        failed:
+          (threadShown && threadRows === null && !!thread?.failed) ||
+          entriesFailed,
+        hasMore: entriesShown && state.nextCursor !== null,
+        more: state.more,
+      })
+    : null;
+  const failedAt = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    const head = headRef.current;
+    if (!target || !head || step === null || step === "wait") return;
+    if (step === "failed") {
+      // Once per return: a Try again that fails again keeps its focus.
+      if (failedAt.current !== target.id) placeHead(head);
+      failedAt.current = target.id;
+      return;
+    }
+    if (step === "more") return activity.loadMore();
+    const link =
+      step === "place"
+        ? activityLinks(head)[findAnchor(combined, target.anchor)]
+        : undefined;
+    if (link) placeLink(link, target.offset);
+    else placeNearest(head, target);
+    activity.onReturned(target.id);
+  });
   const carriedLabel = (line: Extract<ActivityLine, { kind: "carried" }>) => (
     <CarriedLabel
       label={line.label}
       name={names.get(line)}
-      onOpen={openRequest?.(line.from.request_id)}
+      onOpen={openRequest?.(line)}
     />
   );
   const commentRow = (comment: WebThread["comments"][number]) => (
@@ -491,22 +600,25 @@ export function RecordActivity({
         </div>
       </>
     );
-  if (state.status === "failed" && !thread)
+  const entriesFailure = entriesFailed ? (
+    <div className="at-rail-failed" role="alert">
+      <p>{words.activityFailed}</p>
+      {activity.online ? (
+        <button
+          type="button"
+          className="hum-btn hum-btn--secondary"
+          onClick={activity.retry}
+        >
+          {words.tryAgain}
+        </button>
+      ) : null}
+    </div>
+  ) : null;
+  if (entriesFailed && !thread)
     return (
       <>
         {head}
-        <div className="at-rail-failed" role="alert">
-          <p>{words.activityFailed}</p>
-          {activity.online ? (
-            <button
-              type="button"
-              className="hum-btn hum-btn--secondary"
-              onClick={activity.retry}
-            >
-              {words.tryAgain}
-            </button>
-          ) : null}
-        </div>
+        {entriesFailure}
       </>
     );
   if (state.entries.length === 0 && !thread)
@@ -534,6 +646,8 @@ export function RecordActivity({
     <>
       {head}
       {showComments ? <CommentThreadState thread={thread} /> : null}
+      {/* Beside a thread too, shown or hidden by the Kind (asset Work). */}
+      {entriesFailure}
       {controls.withdrawError ? (
         <p role="status" className="comment-meta">
           {t("web.comments.writeFailed")}
@@ -570,7 +684,7 @@ export function RecordActivity({
               note={noteOf?.(entry) ?? null}
               link={
                 entry.request && openRequest && name
-                  ? { name, onOpen: openRequest(entry.request.id) }
+                  ? { name, onOpen: openRequest(line) }
                   : null
               }
             />
