@@ -13,6 +13,7 @@ import {
 } from "@hum/session";
 import {
   liftOf,
+  pendingText,
   type RoleSection,
   type RoleTodayInput,
   roleTodayOf,
@@ -501,7 +502,7 @@ describe("Supervisor: crew and review", () => {
         ["WO-1", "Complete"],
       ],
     );
-    assert.equal(review.title, "Needs review · 2");
+    assert.equal(review.title, "Your turn");
     const clear = section(
       roleTodayOf(input(["Supervisor"])).sections,
       "review",
@@ -529,7 +530,11 @@ describe("Planner: the week", () => {
         ["Sun", 0],
       ],
     );
-    assert.equal(week.totalLabel, "Work orders · 2");
+    assert.equal(week.footer, "2 work orders · None late");
+    assert.equal(
+      weekOf([order("1", { scheduled_day: "2026-12-04" })], TODAY).footer,
+      "1 work order · None late",
+    );
     assert.equal(week.quiet, "All work orders are ready");
   });
 
@@ -571,6 +576,8 @@ describe("Planner: the week", () => {
       ],
     );
     assert.equal(week.quiet, null);
+    // `late` is still Scheduled on Monday: the footer drops `None late`.
+    assert.equal(week.footer, "6 work orders");
     assert.match(week.days[4]?.spoken ?? "", /Fri 4 Dec, 4, Friday · 2 of 4/);
   });
 
@@ -611,6 +618,36 @@ describe("states", () => {
       states({ syncedAt: null, online: false, syncError: false }),
       ["unavailable", "unavailable", "unavailable"],
     );
+  });
+
+  it("says what couldn't load, with Try again online or Connect offline", () => {
+    assert.deepEqual(pendingText("requests", "error"), {
+      title: "Couldn’t load requests",
+      body: null,
+      retry: true,
+    });
+    assert.deepEqual(pendingText("crew", "unavailable"), {
+      title: "Couldn’t load crew status",
+      body: "Connect to Hum to load crew status.",
+      retry: false,
+    });
+    for (const kind of ["week", "review"] as const) {
+      assert.equal(
+        pendingText(kind, "error")?.title,
+        "Couldn’t load work orders",
+      );
+      assert.equal(
+        pendingText(kind, "unavailable")?.body,
+        "Connect to Hum to load work orders.",
+      );
+    }
+    for (const state of [
+      "loading",
+      "ready",
+      "quiet",
+      "offline-cached",
+    ] as const)
+      assert.equal(pendingText("week", state), null);
   });
 
   it("draws no quiet line for a group that hasn't loaded", () => {

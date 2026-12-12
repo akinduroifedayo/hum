@@ -104,7 +104,8 @@ export interface WorkRow {
 export interface WeekView {
   rangeLabel: string;
   total: number;
-  totalLabel: string;
+  /** `6 work orders · None late`, under the chart; the late part only when true. */
+  footer: string;
   days: WeekDayBar[];
   /** `Friday · 2 of 6 not ready`, one per day that has any. */
   exceptions: string[];
@@ -232,7 +233,10 @@ const words = {
   noneWaiting: t("mobile.home.roleToday.noneWaiting"),
   allReady: t("mobile.home.roleToday.allReady"),
   emptyWeek: t("mobile.home.roleToday.emptyWeek"),
-  weekTotal: (count: number) => t("mobile.home.roleToday.weekTotal", { count }),
+  weekCount: (count: number, late: boolean) =>
+    late
+      ? t("mobile.home.roleToday.weekCount", { count })
+      : t("mobile.home.roleToday.weekCountNoneLate", { count }),
   notReadyOn: (day: string, count: number, total: number) =>
     t("mobile.home.roleToday.notReadyOn", { day, count, total }),
   late: (day: string) =>
@@ -243,8 +247,7 @@ const words = {
     }),
   free: t("mobile.home.roleToday.free"),
   unknown: t("mobile.home.roleToday.statusUnavailable"),
-  reviewTitle: (count: number) =>
-    t("mobile.home.roleToday.reviewTitle", { count }),
+  yourTurn: t("mobile.home.roleToday.yourTurn"),
   noReview: t("mobile.home.roleToday.noReview"),
   needsReview: t("mobile.inbox.copy.inboxCopy.needsReview"),
   lateEntry: t("mobile.inbox.copy.inboxCopy.lateEntry"),
@@ -338,7 +341,7 @@ export function roleTodayOf(input: RoleTodayInput): RoleToday {
     sections.push({
       kind: "review",
       state: state ?? (rows.length === 0 ? "quiet" : stale(input.sync)),
-      title: words.reviewTitle(rows.length),
+      title: words.yourTurn,
       rows: state ? [] : rows,
       quiet: !state && rows.length === 0 ? words.noReview : null,
     });
@@ -382,6 +385,52 @@ function stateOf(sync: RoleTodayInput["sync"]): SectionState | null {
   if (sync.syncedAt !== null) return null;
   if (!sync.online) return "unavailable";
   return sync.syncError ? "error" : "loading";
+}
+
+/** What a group with nothing to draw says, by what it loads (DESIGN.md *Error*, *Offline*). */
+const pendingWords = {
+  crew: {
+    failed: t("mobile.home.roleToday.crewFailed"),
+    offline: t("mobile.home.roleToday.crewOffline"),
+  },
+  requests: {
+    failed: t("mobile.home.roleToday.requestsFailed"),
+    offline: t("mobile.home.roleToday.requestsOffline"),
+  },
+  workOrders: {
+    failed: t("mobile.home.roleToday.workOrdersFailed"),
+    offline: t("mobile.home.roleToday.workOrdersOffline"),
+  },
+};
+
+export interface PendingText {
+  title: string;
+  /** Offline only: what brings it back. Reconnecting reloads it. */
+  body: string | null;
+  /** Online only: a failed load offers Try again. */
+  retry: boolean;
+}
+
+/**
+ * The words for a group that failed with no saved copy, `Couldn’t load
+ * {thing}` with Try again, or is offline with none, the same title and
+ * `Connect to Hum to load {thing}.` Null in any other state.
+ */
+export function pendingText(
+  kind: Exclude<RoleSectionKind, "existing">,
+  state: SectionState,
+): PendingText | null {
+  const thing =
+    kind === "crew"
+      ? pendingWords.crew
+      : kind === "requests"
+        ? pendingWords.requests
+        : pendingWords.workOrders;
+  if (state === "error")
+    return { title: thing.failed, body: null, retry: true };
+  if (state === "unavailable")
+    return { title: thing.failed, body: thing.offline, retry: false };
+  return null;
 }
 
 /** A saved copy drawn while the phone can't refresh is cached, else ready. */
@@ -517,7 +566,7 @@ export function weekOf(orders: readonly WorkOrder[], today: string): WeekView {
   return {
     rangeLabel: weekRangeLabel(weekStart),
     total,
-    totalLabel: words.weekTotal(total),
+    footer: words.weekCount(total, orders.some(late)),
     days: bars.map(({ exception: _, ...bar }) => bar),
     exceptions: bars.flatMap((bar) => (bar.exception ? [bar.exception] : [])),
     affected: affected.map((o) =>

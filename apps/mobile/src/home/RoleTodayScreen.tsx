@@ -4,8 +4,6 @@ import { radius, spacing } from "@hum/tokens";
 import { Children, type ReactNode, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { TextButton } from "../auth/ui";
-import { RowPill } from "../locations/LocationRow";
-import { decisionIcon, decisionPill } from "../requests/MyRequests";
 import { Icon } from "../shell/icons";
 import {
   largeTextScale,
@@ -21,11 +19,11 @@ import {
   useShell,
   useShellStatus,
 } from "../shell/ui";
-import { workOrderCopy } from "../work-orders/copy.ts";
 import { MetaLine } from "../work-orders/MetaLine";
 import { unbroken } from "../work-orders/model.ts";
 import {
   type CrewStrip,
+  pendingText,
   type RequestRow,
   type RoleSection,
   type RoleToday,
@@ -55,11 +53,8 @@ const words = {
         ? t("mobile.work-orders.TodayScreen.TodayScreen.2", { savedAt })
         : "",
     }),
-  loadFailed: (what: string) => t("mobile.home.roleToday.loadFailed", { what }),
-  offlineNothing: (what: string) =>
-    t("mobile.home.roleToday.offlineNothing", { what }),
   myRequests: t("mobile.requests.mine.title"),
-  workOrders: workOrderCopy.workOrders,
+  weekTitle: t("mobile.home.roleToday.weekTitle"),
 };
 
 /** The Today frame for a duty with its own Home, and its groups. */
@@ -169,17 +164,18 @@ type GroupProps<K extends RoleSection["kind"]> = {
 
 /**
  * What a group with no saved copy shows: still rows while the first pull
- * runs (hidden from speech, no shimmer), what failed with Retry, or that it
- * loads when the phone is back online. Null when the group has content.
+ * runs (hidden from speech, no shimmer), `Couldn’t load {thing}` with Try
+ * again, or offline the same title and how to load it. Null when the group
+ * has content.
  */
 function Pending({
+  kind,
   state,
-  what,
   rows,
   onRetry,
 }: {
+  kind: Exclude<RoleSection["kind"], "existing">;
   state: SectionState;
-  what: string;
   rows: number;
   onRetry: () => void;
 }) {
@@ -189,10 +185,7 @@ function Pending({
       <View
         accessibilityElementsHidden
         importantForAccessibility="no-hide-descendants"
-        style={[
-          styles.group,
-          { backgroundColor: colors.surface, borderColor: colors.hairline },
-        ]}
+        style={styles.pending}
       >
         {Array.from({ length: rows }, (_, i) => (
           <View
@@ -202,22 +195,23 @@ function Pending({
         ))}
       </View>
     );
-  if (state === "error")
-    return (
-      <View style={styles.pending}>
-        <HumText type="body" color={colors.textPrimary}>
-          {words.loadFailed(what)}
-        </HumText>
-        <TextButton label={words.retry} onPress={onRetry} align="start" />
-      </View>
-    );
-  if (state === "unavailable")
-    return (
-      <HumText type="body" color={colors.textSecondary}>
-        {words.offlineNothing(what)}
+  const text = pendingText(kind, state);
+  if (!text) return null;
+  return (
+    <View style={styles.pending}>
+      <HumText type="row-title" color={colors.textPrimary}>
+        {text.title}
       </HumText>
-    );
-  return null;
+      {text.body ? (
+        <HumText type="body" color={colors.textSecondary}>
+          {text.body}
+        </HumText>
+      ) : null}
+      {text.retry ? (
+        <TextButton label={words.retry} onPress={onRetry} align="start" />
+      ) : null}
+    </View>
+  );
 }
 
 const pending = (state: SectionState) =>
@@ -251,29 +245,52 @@ function Group({ children }: { children: ReactNode }) {
   );
 }
 
+/** One surface card around a group's own content rather than rows. */
+function Card({ children }: { children: ReactNode }) {
+  const { colors } = useShell();
+  return (
+    <View
+      style={[
+        styles.group,
+        styles.card,
+        { backgroundColor: colors.surface, borderColor: colors.hairline },
+      ]}
+    >
+      {children}
+    </View>
+  );
+}
+
 function CrewGroup({ section, actions }: GroupProps<"crew">) {
   return (
     <>
       {section.crews.map((crew) => (
         <View key={crew.id} style={styles.section}>
           <Heading text={crew.name} />
-          {pending(section.state) ? (
-            <Pending
-              state={section.state}
-              what={crew.name}
-              rows={1}
-              onRetry={actions.onRetry}
-            />
-          ) : (
-            <CrewMembers crew={crew} onOpen={actions.onOpenWorkOrder} />
-          )}
+          <Card>
+            {pending(section.state) ? (
+              <Pending
+                kind="crew"
+                state={section.state}
+                rows={1}
+                onRetry={actions.onRetry}
+              />
+            ) : (
+              <CrewMembers crew={crew} onOpen={actions.onOpenWorkOrder} />
+            )}
+          </Card>
         </View>
       ))}
     </>
   );
 }
 
-/** Each member as a chip; they flow to further rows, one per line at large type. */
+/**
+ * The crew in one card: each member a centred column of initial, name and
+ * then work order, Free or Status unavailable, flowing to further rows; at
+ * large type one full-width row each. Each member reads as one element, and
+ * only a working member's is a button.
+ */
 function CrewMembers({
   crew,
   onOpen,
@@ -283,31 +300,42 @@ function CrewMembers({
 }) {
   const { colors, fontScale, platform } = useShell();
   const large = fontScale >= largeTextScale;
+  const target = touchTarget[platform].size;
   return (
-    <View style={styles.members}>
-      {crew.members.map((member) => {
+    <View style={large ? undefined : styles.memberColumns}>
+      {crew.members.map((member, i) => {
         const { status } = member;
+        const working = status.kind === "working";
         const body = (
           <>
             <View
-              style={[styles.avatar, { backgroundColor: colors.surfaceSubtle }]}
+              style={[
+                styles.initial,
+                { backgroundColor: colors.surfaceSubtle },
+              ]}
             >
-              <HumText type="row-title" color={colors.textPrimary}>
+              {/* One letter in a fixed circle: it stops growing at large type to stay inside. */}
+              <HumText
+                type="row-title"
+                color={colors.textPrimary}
+                maxScale={largeTextScale}
+              >
                 {member.initial}
               </HumText>
             </View>
             <View style={large ? styles.fill : styles.memberText}>
-              <HumText type="row-title" color={colors.textPrimary}>
+              <HumText
+                type="row-title"
+                color={colors.textPrimary}
+                style={!large && styles.centred}
+              >
                 {member.name}
               </HumText>
               <HumText
                 type="meta"
-                color={
-                  status.kind === "working"
-                    ? colors.textPrimary
-                    : colors.textSecondary
-                }
-                mono={status.kind === "working"}
+                color={working ? colors.textPrimary : colors.textSecondary}
+                mono={working}
+                style={!large && styles.centred}
               >
                 {member.statusText}
               </HumText>
@@ -315,16 +343,12 @@ function CrewMembers({
           </>
         );
         const look = [
-          styles.member,
-          large && styles.memberWide,
-          {
-            minHeight: touchTarget[platform].size,
-            backgroundColor: colors.surface,
-            borderColor: colors.hairline,
-          },
+          large ? styles.memberRow : styles.memberColumn,
+          large && i > 0 && styles.divided,
+          { minHeight: target, minWidth: target, borderColor: colors.hairline },
         ];
         // Only a running, readable work order opens; Free and unknown don't.
-        return status.kind === "working" ? (
+        return working ? (
           <Press
             key={member.id}
             label={member.label}
@@ -349,24 +373,39 @@ function CrewMembers({
 }
 
 function WeekGroup({ section, actions }: GroupProps<"week">) {
-  const { week } = section;
+  if (section.week)
+    return <WeekBody week={section.week} onOpen={actions.onOpenWorkOrder} />;
   return (
-    <View style={styles.section}>
-      <Heading text={week ? week.totalLabel : words.workOrders} />
-      {week ? (
-        <WeekBody week={week} onOpen={actions.onOpenWorkOrder} />
-      ) : (
-        <Pending
-          state={section.state}
-          what={words.workOrders}
-          rows={3}
-          onRetry={actions.onRetry}
-        />
-      )}
-    </View>
+    <Card>
+      <WeekTitle />
+      <Pending
+        kind="week"
+        state={section.state}
+        rows={2}
+        onRetry={actions.onRetry}
+      />
+    </Card>
   );
 }
 
+function WeekTitle() {
+  const { colors } = useShell();
+  return (
+    <HumText
+      type="title-section"
+      color={colors.textPrimary}
+      accessibilityRole="header"
+    >
+      {words.weekTitle}
+    </HumText>
+  );
+}
+
+/**
+ * The week in one card: its title, seven bars with the count above and the
+ * day below (or seven labelled rows where they'd collide), and the total
+ * under them. Exceptions, affected rows and later work follow the card.
+ */
 function WeekBody({
   week,
   onOpen,
@@ -380,56 +419,53 @@ function WeekBody({
   const chart = width !== null && weekAsChart({ width, fontScale, largest });
   return (
     <View style={styles.section}>
-      <View onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
-        {width === null ? null : chart ? (
-          <View
-            style={[
-              styles.group,
-              styles.chart,
-              { backgroundColor: colors.surface, borderColor: colors.hairline },
-            ]}
-          >
-            {week.days.map((day) => (
-              <View
-                key={day.day}
-                accessible
-                accessibilityLabel={spokenText(day.spoken)}
-                style={styles.column}
-              >
-                <HumText
-                  type="meta"
-                  color={colors.textPrimary}
-                  style={styles.tabular}
+      <Card>
+        <WeekTitle />
+        <View onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
+          {width === null ? null : chart ? (
+            <View style={styles.chart}>
+              {week.days.map((day) => (
+                <View
+                  key={day.day}
+                  accessible
+                  accessibilityLabel={spokenText(day.spoken)}
+                  style={styles.column}
                 >
-                  {String(day.count)}
-                </HumText>
-                <View style={styles.barTrack}>
-                  <View
-                    style={[
-                      styles.bar,
-                      {
-                        height: `${largest === 0 ? 0 : (day.count / largest) * 100}%`,
-                        backgroundColor: day.today
-                          ? colors.textPrimary
-                          : colors.textSecondary,
-                      },
-                    ]}
-                  />
+                  <HumText
+                    type="meta"
+                    color={colors.textPrimary}
+                    style={styles.tabular}
+                  >
+                    {String(day.count)}
+                  </HumText>
+                  <View style={styles.barTrack}>
+                    <View
+                      style={[
+                        styles.bar,
+                        {
+                          height: `${largest === 0 ? 0 : (day.count / largest) * 100}%`,
+                          backgroundColor: day.today
+                            ? colors.textPrimary
+                            : colors.textSecondary,
+                        },
+                      ]}
+                    />
+                  </View>
+                  <HumText
+                    type="meta"
+                    color={
+                      day.today ? colors.textPrimary : colors.textSecondary
+                    }
+                    style={day.today && styles.strong}
+                  >
+                    {day.short}
+                  </HumText>
                 </View>
-                <HumText
-                  type="meta"
-                  color={day.today ? colors.textPrimary : colors.textSecondary}
-                  style={day.today && styles.strong}
-                >
-                  {day.short}
-                </HumText>
-              </View>
-            ))}
-          </View>
-        ) : (
-          // Seven labelled rows where the columns would collide.
-          <Group>
-            {week.days.map((day, i) => (
+              ))}
+            </View>
+          ) : (
+            // Seven labelled rows where the columns would collide.
+            week.days.map((day, i) => (
               <View
                 key={day.day}
                 accessible
@@ -455,10 +491,13 @@ function WeekBody({
                   {String(day.count)}
                 </HumText>
               </View>
-            ))}
-          </Group>
-        )}
-      </View>
+            ))
+          )}
+        </View>
+        <HumText type="meta" color={colors.textSecondary}>
+          {week.footer}
+        </HumText>
+      </Card>
       {week.exceptions.map((text) => (
         <HumText key={text} type="body" color={colors.textPrimary}>
           {text}
@@ -539,12 +578,14 @@ function RequestsGroup({ section, actions }: GroupProps<"requests">) {
     return (
       <View style={styles.section}>
         <Heading text={words.myRequests} />
-        <Pending
-          state={section.state}
-          what={words.myRequests}
-          rows={3}
-          onRetry={actions.onRetry}
-        />
+        <Card>
+          <Pending
+            kind="requests"
+            state={section.state}
+            rows={3}
+            onRetry={actions.onRetry}
+          />
+        </Card>
       </View>
     );
   return (
@@ -577,7 +618,8 @@ function RequestsGroup({ section, actions }: GroupProps<"requests">) {
 }
 
 /**
- * A request in its reading order: description, state with date, then the
+ * A request in its reading order: description, `Approved · Fri 11 Dec` as
+ * plain text, then the
  * linked status or public reason. Every line wraps; the chevron sits
  * outside the text column.
  */
@@ -605,15 +647,11 @@ function RequestItem({
         <HumText type="row-title" color={colors.textPrimary}>
           {row.description}
         </HumText>
-        <View style={styles.stateLine}>
-          <RowPill
-            pill={decisionPill(row.state)}
-            icon={decisionIcon(row.state)}
-          />
-          <HumText type="meta" color={colors.textSecondary}>
-            {row.date}
-          </HumText>
-        </View>
+        <MetaLine
+          parts={[row.stateText, row.date]}
+          type="meta"
+          color={colors.textSecondary}
+        />
         {row.extra ? (
           <HumText type="body" color={colors.textSecondary}>
             {row.extra}
@@ -629,12 +667,15 @@ function ReviewGroup({ section, actions }: GroupProps<"review">) {
   if (pending(section.state))
     return (
       <View style={styles.section}>
-        <Pending
-          state={section.state}
-          what={workOrderCopy.workOrders}
-          rows={2}
-          onRetry={actions.onRetry}
-        />
+        <Heading text={section.title} />
+        <Card>
+          <Pending
+            kind="review"
+            state={section.state}
+            rows={2}
+            onRetry={actions.onRetry}
+          />
+        </Card>
       </View>
     );
   if (section.quiet)
@@ -675,6 +716,7 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
   },
   pending: { gap: spacing.sm },
+  card: { gap: spacing.md, padding: spacing.md },
   heading: {
     paddingHorizontal: spacing.unit,
     fontWeight: "600",
@@ -685,11 +727,7 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     overflow: "hidden",
   },
-  skeleton: {
-    height: 44,
-    margin: spacing.md,
-    borderRadius: radius.md,
-  },
+  skeleton: { height: 44, borderRadius: radius.md },
   row: {
     flexDirection: "row",
     alignItems: "center",
@@ -700,37 +738,35 @@ const styles = StyleSheet.create({
   },
   divided: { borderTopWidth: StyleSheet.hairlineWidth },
   rowText: { flex: 1, gap: 2 },
-  stateLine: {
+  memberColumns: {
     flexDirection: "row",
     flexWrap: "wrap",
-    alignItems: "center",
-    gap: spacing.sm,
+    rowGap: spacing.md,
+    columnGap: spacing.sm,
   },
-  members: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
-  member: {
+  // Four 72-wide columns fit a 375pt phone's card; names wrap inside one.
+  memberColumn: {
+    width: 72,
+    alignItems: "center",
+    gap: spacing.unit,
+    borderRadius: radius.md,
+  },
+  memberRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: spacing.sm,
-    paddingHorizontal: spacing.md,
+    gap: spacing.md,
     paddingVertical: spacing.sm,
-    borderRadius: radius.sheet,
-    borderWidth: StyleSheet.hairlineWidth,
-    maxWidth: "100%",
   },
-  memberWide: { width: "100%" },
-  memberText: { flexShrink: 1 },
-  avatar: {
-    width: 32,
-    height: 32,
+  memberText: { alignSelf: "stretch", gap: 2 },
+  centred: { textAlign: "center" },
+  initial: {
+    width: 40,
+    height: 40,
     borderRadius: radius.pill,
     alignItems: "center",
     justifyContent: "center",
   },
-  chart: {
-    flexDirection: "row",
-    paddingHorizontal: spacing.sm,
-    paddingVertical: spacing.md,
-  },
+  chart: { flexDirection: "row" },
   column: { flex: 1, alignItems: "center", gap: spacing.unit },
   barTrack: {
     height: 72,
@@ -743,7 +779,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: spacing.md,
     minHeight: 44,
-    paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
   },
 });

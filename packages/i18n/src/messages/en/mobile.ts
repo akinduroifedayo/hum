@@ -3938,6 +3938,35 @@ export const mobile = {
     "A planner merged this request before your change arrived. A decided request can’t change.",
   "mobile.requests.mine.decidedRejected":
     "A planner rejected this request before your change arrived. A decided request can’t change.",
+  // Today by role (#861, DESIGN.md *Phone Today by role*).
+  "mobile.home.roleToday.lastThreeDays": "Last 3 days",
+  "mobile.home.roleToday.earlier": "Earlier",
+  "mobile.home.roleToday.noneWaiting": "No requests waiting for review",
+  "mobile.home.roleToday.allReady": "All work orders are ready",
+  "mobile.home.roleToday.emptyWeek": "No work orders scheduled this week",
+  "mobile.home.roleToday.weekTitle": "Work orders this week",
+  "mobile.home.roleToday.weekCount": {
+    one: "{count} work order",
+    other: "{count} work orders",
+  },
+  "mobile.home.roleToday.weekCountNoneLate": {
+    one: "{count} work order · None late",
+    other: "{count} work orders · None late",
+  },
+  "mobile.home.roleToday.notReadyOn": "{day} · {count} of {total} not ready",
+  "mobile.home.roleToday.free": "Free",
+  "mobile.home.roleToday.statusUnavailable": "Status unavailable",
+  "mobile.home.roleToday.yourTurn": "Your turn",
+  "mobile.home.roleToday.noReview": "No work orders to review",
+  "mobile.home.roleToday.saved":
+    "Couldn’t refresh. Showing what this phone saved{value}.",
+  "mobile.home.roleToday.requestsFailed": "Couldn’t load requests",
+  "mobile.home.roleToday.requestsOffline": "Connect to Hum to load requests.",
+  "mobile.home.roleToday.workOrdersFailed": "Couldn’t load work orders",
+  "mobile.home.roleToday.workOrdersOffline":
+    "Connect to Hum to load work orders.",
+  "mobile.home.roleToday.crewFailed": "Couldn’t load crew status",
+  "mobile.home.roleToday.crewOffline": "Connect to Hum to load crew status.",
   "mobile.work-orders.otherCost.open": "Add other cost",
   "mobile.work-orders.otherCost.title": "Other cost",
   "mobile.work-orders.otherCost.close": "Close",
@@ -4024,21 +4053,4 @@ export const mobile = {
   "mobile.inbox.notifications.backToInbox": "Back to Inbox",
   "mobile.inbox.notifications.inbox": "Inbox",
   "mobile.push.channel": "Notifications",
-  // Today by role (#861, DESIGN.md *Phone Today by role*).
-  "mobile.home.roleToday.lastThreeDays": "Last 3 days",
-  "mobile.home.roleToday.earlier": "Earlier",
-  "mobile.home.roleToday.noneWaiting": "No requests waiting for review",
-  "mobile.home.roleToday.allReady": "All work orders are ready",
-  "mobile.home.roleToday.emptyWeek": "No work orders scheduled this week",
-  "mobile.home.roleToday.weekTotal": "Work orders · {count}",
-  "mobile.home.roleToday.notReadyOn": "{day} · {count} of {total} not ready",
-  "mobile.home.roleToday.free": "Free",
-  "mobile.home.roleToday.statusUnavailable": "Status unavailable",
-  "mobile.home.roleToday.reviewTitle": "Needs review · {count}",
-  "mobile.home.roleToday.noReview": "No work orders to review",
-  "mobile.home.roleToday.saved":
-    "Couldn’t refresh. Showing what this phone saved{value}.",
-  "mobile.home.roleToday.loadFailed": "{what} couldn’t load.",
-  "mobile.home.roleToday.offlineNothing":
-    "{what} loads when you’re back online.",
 } as const satisfies Catalog;
