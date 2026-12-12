@@ -292,6 +292,9 @@
   position: absolute;
   inset: 0;
   display: grid;
+  /* One column as wide as the overlay, so a dialog's max-width: 100% fits it
+     at 390 instead of growing the column to the dialog's 480px (#881). */
+  grid-template-columns: minmax(0, 1fr);
   place-items: center;
   padding: var(--space-lg);
   overflow: auto;
