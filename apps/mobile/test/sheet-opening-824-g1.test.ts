@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { describe, it } from "node:test";
+import { describe, it, mock } from "node:test";
 import * as model from "../src/shell/detent-sheet.ts";
 import { detentTopsOf } from "../src/shell/detent-sheet.ts";
 import {
@@ -213,6 +213,43 @@ describe("Report a problem opens where What's wrong? shows (#824 G1)", () => {
     });
 });
 
+// A sheet never stays waiting: a first field that hasn't told it where it
+// ends within FIRST_FIELD_WAIT_MS opens it as though it had none.
+describe("a sheet whose first field never measures still opens (#824 G1)", () => {
+  const wait = (model as { FIRST_FIELD_WAIT_MS?: number }).FIRST_FIELD_WAIT_MS;
+  it("waits 300ms at most", () => {
+    assert.equal(wait, 300);
+  });
+  for (const reduceMotion of [false, true])
+    it(`opens at half on a Pixel 7 once the wait is up${reduceMotion ? ", under Reduce Motion" : ""}`, () => {
+      mock.timers.enable({ apis: ["setTimeout"] });
+      try {
+        const s = reportScene({
+          platform: "android",
+          fontScale: 1,
+          reduceMotion,
+          firstFieldMeasures: false,
+        });
+        const tops = detentTopsOf(
+          phones.android.height,
+          phones.android.topInset,
+        );
+        s.show();
+        const shown = () => s.placed().filter((p) => p.opacity > 0);
+        assert.ok(
+          shown().every((p) => p.top === tops.closed),
+          "it waits out of sight",
+        );
+        mock.timers.tick(300);
+        s.show();
+        assert.equal(s.detent(), "half");
+        assert.equal(shown().at(-1)?.top, tops.half, "it opened, at half");
+      } finally {
+        mock.timers.reset();
+      }
+    });
+});
+
 describe("the sheets that open where a first field shows (#824 G1)", () => {
   const read = (path: string) =>
     readFileSync(new URL(path, import.meta.url), "utf8");
@@ -225,10 +262,44 @@ describe("the sheets that open where a first field shows (#824 G1)", () => {
 
   // Close-out isn't drawn here (its scene would be the whole close-out); its
   // capture row is the first field it opens around.
-  it("Close-out: its capture row is its first field", () => {
+  // A saved close-out can't be told apart from one typed here and kept on
+  // Cancel (Cancel saves into the shared record), so Close-out keeps nothing
+  // and opens by its first field alone.
+  it("Close-out: its capture row is its first field, opened by that alone", () => {
     const closeOut = read("../src/work-orders/CloseOutSheet.tsx");
     assert.match(closeOut, /<SheetFirstField[^>]*>\s*<Attachments/);
-    assert.match(closeOut, /kept=\{/);
+    assert.doesNotMatch(closeOut, /kept=\{/);
+    // It waits for the capture row exactly when it draws one.
+    assert.match(
+      closeOut,
+      /\{media \? \([\s\S]{0,200}?<SheetFirstField/,
+      "the capture row is drawn when there's media",
+    );
+    assert.match(closeOut, /firstField=\{Boolean\(media\)\}/);
+    // Its reveal knows the docked bar covers the body's bottom.
+    assert.match(
+      closeOut,
+      /<SheetScrollView\s+ref=\{scroll\}\s+obscured=\{clearance\}/,
+    );
+  });
+
+  it("Report a problem waits for What's wrong? exactly when it draws it", () => {
+    const report = read("../src/requests/ReportProblemSheet.tsx");
+    assert.match(report, /firstField=\{!paused\}/);
+    assert.match(
+      report,
+      /\{paused \? \([\s\S]*?\) : \([\s\S]*?<SheetFirstField/,
+    );
+  });
+
+  // A sheet waiting for its first field still needs the bar's height when it
+  // has no bar: Close-out's bar comes and goes with the order's status.
+  it("a scope with no bar tells its sheet the bar is 0 tall", () => {
+    const bar = read("../src/shell/pinned-bar.tsx");
+    assert.match(
+      bar,
+      /useEffect\(\(\) => \{\s*if \(!shown\) onBarHeight\?\.\(0\);\s*\}, \[shown, onBarHeight\]\);/,
+    );
   });
 
   it("Comments has no first field and opens as it did", () => {
