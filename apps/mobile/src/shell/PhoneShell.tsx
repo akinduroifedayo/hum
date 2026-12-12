@@ -40,7 +40,12 @@ import {
   FlagsScreen,
   type PhoneFlags,
 } from "../flags/FlagsScreen";
-import { flagTipLook, flagTipShows } from "../flags/tip.ts";
+import {
+  flagTipLook,
+  flagTipShows,
+  type LeadReport,
+  leadOn,
+} from "../flags/tip.ts";
 import { RoleSections, RoleTodayScreen } from "../home/RoleTodayScreen";
 import { roleTodayOf } from "../home/role-today.ts";
 import { inboxCopy, notificationCopy } from "../inbox/copy.ts";
@@ -1390,9 +1395,10 @@ function Frame({
   const bubbleFrame = bubbleAt?.fontScale === fontScale ? bubbleAt : null;
   const measureBubble = (frame: { top: number }) =>
     setBubbleAt({ top: frame.top, fontScale });
-  const [leadFrame, setLeadFrame] = useState<
-    { bottom: number } | null | undefined
-  >(undefined);
+  // The primary action as the page now showing reported it; another page's
+  // report doesn't count.
+  const [leadReport, setLeadReport] = useState<LeadReport>();
+  const leadFrame = leadOn(leadReport, assets.asset?.id ?? null);
   const tipShowing =
     tip === "showing" && tipAnchored && assets.asset !== undefined;
   const tipLook = flagTipLook({
@@ -1825,7 +1831,7 @@ function Frame({
                 ? { ...tipCopy, onClose: () => setTip("done") }
                 : null
             }
-            onLeadFrame={setLeadFrame}
+            onLeadFrame={setLeadReport}
             mayEdit={mayEdit}
             rootHeader={rootHeader}
             top={topInset + spacing.sm}

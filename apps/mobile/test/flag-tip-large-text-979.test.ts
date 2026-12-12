@@ -6,8 +6,8 @@ import { flagCopy } from "../src/flags/copy.ts";
 import {
   flagTipLook,
   flagTipNoteScale,
-  leadOn,
   type LeadReport,
+  leadOn,
 } from "../src/flags/tip.ts";
 import { assetPageOrder } from "../src/locations/record-page.ts";
 import { touchTarget } from "../src/shell/layout.ts";
@@ -300,6 +300,9 @@ describe("from 200% the tip is a note in the page", () => {
           (p) => named(p.type) === "View" && p.props.accessibilityLiveRegion,
         );
         assert.ok(note, "the tray-fill note");
+        // With a close, the note isn't one merged element, or the screen
+        // reader couldn't reach the close.
+        assert.equal(note.props.accessible, false, "close reachable");
         const close = d.parts.find((p) => named(p.type) === "Press");
         assert.ok(close, "a close");
         assert.equal(close.props.label, flagCopy.close);
