@@ -456,6 +456,18 @@ describe("Supervisor: crew and review", () => {
     }
   });
 
+  it("never infers Free without the time entries behind it", () => {
+    // `work_order_time` syncs only to people who may start work.
+    const members =
+      crew({
+        may: (action) =>
+          action !== "startAndCompleteWork" && can("Supervisor", action),
+      }).crews[0]?.members ?? [];
+    assert.equal(members.length, 4);
+    assert.ok(members.every((m) => m.status.kind === "unknown"));
+    assert.ok(members.every((m) => m.statusText === "Status unavailable"));
+  });
+
   it("omits the strip for a person on no crew", () => {
     const today = roleTodayOf({ ...input(["Supervisor"]), personId: "nobody" });
     assert.deepEqual(kinds(today.sections), ["review"]);

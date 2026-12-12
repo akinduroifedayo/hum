@@ -399,9 +399,14 @@ function crewsOf(
     (crew) => !crew.archived_at && crew.member_ids.includes(input.personId),
   );
   if (crews.length === 0) return [];
+  // Free needs a fresh pull and the time entries behind it: `work_order_time`
+  // syncs only to people who may start work (`SYNC_REGISTRY`).
   const fresh =
     input.sync.syncedAt !== null && input.sync.online && !input.sync.syncError;
-  const running = fresh ? runningOf(work, input.now) : null;
+  const running =
+    fresh && input.may("startAndCompleteWork")
+      ? runningOf(work, input.now)
+      : null;
   const byId = new Map(orders.map((order) => [order.id, order]));
   return crews.map((crew) => ({
     id: crew.id,
