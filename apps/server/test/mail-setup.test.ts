@@ -588,7 +588,13 @@ async function slowClaimFixture(t: import("node:test").TestContext) {
   const smtp = await smtpStub();
   t.after(() => smtp.close());
   const { admin, appPool, pool, createSite, close } = await startSyncHarness();
-  t.after(close);
+  // The harness waits on its pools as it closes, so whatever still holds a
+  // client (the lock holder, the dispatch waiting on it) lets go first (#943).
+  let release = async () => {};
+  t.after(async () => {
+    await release();
+    await close();
+  });
   const site = await createSite("Sample Mail Plant", []);
   const secretKey = Buffer.alloc(32, 12);
   const host = "smtp.example.test";
@@ -667,10 +673,15 @@ async function slowClaimFixture(t: import("node:test").TestContext) {
       holder.release();
     }
   };
-  t.after(() => letGo("ROLLBACK").catch(() => {}));
+  release = () => letGo("ROLLBACK").catch(() => {});
   await holder.query("BEGIN");
   await lockSiteMail(holder, site.id);
   const dispatching = dispatcher.dispatch();
+  release = async () => {
+    for (const deadline of deadlines) deadline.end();
+    await letGo("ROLLBACK").catch(() => {});
+    await dispatching.catch(() => {});
+  };
   await until(
     async () =>
       (
