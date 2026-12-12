@@ -205,6 +205,37 @@ describe("confirmedCrewTime", () => {
     assert.ok(!there.running.has(ASH));
   });
 
+  it("a timer Hum keeps running after In progress moves back to Scheduled still counts", () => {
+    const before = confirmed.work_order;
+    confirmed.work_order = [
+      record("work_order", WO, { status: "scheduled" }),
+      ...(before ?? []).filter((r) => r.id !== WO),
+    ];
+    try {
+      const time = crewTime();
+      assert.equal(time.running.get(ASH), WO);
+      assert.ok(!time.unsettled.has(ASH));
+    } finally {
+      confirmed.work_order = before ?? [];
+    }
+  });
+
+  for (const status of ["cancelled", "complete", "closed"])
+    it(`a timer Hum leaves running on ${status} work is neither that work nor Free`, () => {
+      const before = confirmed.work_order;
+      confirmed.work_order = [
+        record("work_order", WO, { status }),
+        ...(before ?? []).filter((r) => r.id !== WO),
+      ];
+      try {
+        const time = crewTime();
+        assert.ok(!time.running.has(ASH));
+        assert.ok(time.unsettled.has(ASH));
+      } finally {
+        confirmed.work_order = before ?? [];
+      }
+    });
+
   it("a change Hum applied and pulled back counts as confirmed", () => {
     assert.equal(crewTime([{ ...stop, state: "sent" }]).unsettled.size, 0);
     assert.ok(
