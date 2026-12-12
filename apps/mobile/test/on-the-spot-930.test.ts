@@ -5,6 +5,7 @@ import { largeTextScale } from "../src/shell/layout.ts";
 import {
   asset,
   copy,
+  inputOf,
   type Platform,
   partsOf,
   phones,
@@ -210,6 +211,122 @@ describe("on-the-spot sheet with the keyboard up (#930)", () => {
           `${what} under the header`,
         );
       }
+    });
+});
+
+describe("on-the-spot sheet keeps the focused field above the bar (#930)", () => {
+  // The QA lead's iPhone at 2.643×: a person scrolls until What's wrong?
+  // shows above the docked bar and taps it. The keyboard and the bar coming
+  // into flow shrink the body; the field must end whole between the header
+  // and the bar, with Create and start above the keyboard.
+  const focusCases = [
+    ...[2.643, 2.143, 1].map((fontScale) => ({
+      platform: "ios" as const,
+      fontScale,
+    })),
+    { platform: "android" as const, fontScale: 2 },
+  ].flatMap((c) => forms.map((form) => ({ ...c, form })));
+  for (const c of focusCases)
+    it(`shows What's wrong? whole as the keyboard settles: ${name(c)}`, () => {
+      const s = scene(c.platform, c.fontScale, c.form);
+      let drawn = s.show();
+      const field = () => s.at(inputOf(drawn, copy.problem));
+      const docked = s.at(partsOf(drawn).bar);
+      const shown = field();
+      drawn = s.scrollTo(Math.max(0, shown.y + shown.height - docked.y));
+      const before = field();
+      assert.ok(
+        before.y + before.height <= s.at(partsOf(drawn).bar).y + 0.5,
+        `scrolled, the field ends at ${before.y + before.height}`,
+      );
+      s.focus(copy.problem);
+      drawn = s.keyboardUp();
+      const top = s.keyboardTop();
+      assert.ok(top !== null);
+      const m = measure(s, drawn);
+      const f = field();
+      assert.ok(
+        f.y >= m.frames.scroll.y - 0.5,
+        `the field starts at ${f.y}, the body at ${m.frames.scroll.y}`,
+      );
+      assert.ok(
+        f.y + f.height <= m.frames.bar.y + 0.5,
+        `the field ends at ${f.y + f.height}, the bar starts at ${m.frames.bar.y}`,
+      );
+      const barBottom = m.frames.bar.y + m.frames.bar.height;
+      assert.ok(
+        barBottom <= top + 0.5,
+        `the bar ends at ${barBottom}, the keyboard starts at ${top}`,
+      );
+      const button = s.at(m.button);
+      assert.ok(
+        button.y + button.height <= top + 0.5,
+        `Create and start ends at ${button.y + button.height}, the keyboard starts at ${top}`,
+      );
+    });
+
+  // The QA lead's second iPhone run (#930): What's wrong? scrolled partly
+  // under the header, tapped on its visible part. The content shrinking with
+  // the keyboard pulls the offset in while the body's onScroll lags, and the
+  // reveal's scroll animates over several layout passes. The field ends
+  // whole between the header and the bar, its label with it when both fit
+  // (16pt clear of each when that fits too), else as much label as fits.
+  for (const c of focusCases)
+    it(`shows What's wrong? and its label when tapped partly under the header: ${name(c)}`, () => {
+      const s = scene(c.platform, c.fontScale, c.form);
+      let drawn = s.show();
+      const field = () => s.at(inputOf(drawn, copy.problem));
+      const label = () => {
+        const part = textOf(drawn, copy.problem);
+        assert.ok(part, "What's wrong? label");
+        return s.at(part);
+      };
+      const body = s.at(partsOf(drawn).scroll);
+      drawn = s.scrollTo(field().y - body.y + 35);
+      const before = field();
+      const bodyTop = s.at(partsOf(drawn).scroll).y;
+      // Where the body scrolls that far: at smaller sizes it ends sooner.
+      if (c.platform === "ios" && c.fontScale === 2.643)
+        assert.ok(
+          before.y < bodyTop - 0.5 && before.y + before.height > bodyTop,
+          `the field at ${before.y}–${before.y + before.height}, partly above the body at ${bodyTop}`,
+        );
+      s.focus(copy.problem);
+      drawn = s.keyboardUp();
+      const top = s.keyboardTop();
+      assert.ok(top !== null);
+      const m = measure(s, drawn);
+      const headerBottom = m.frames.header.y + m.frames.header.height;
+      const upper = Math.max(m.frames.scroll.y, headerBottom);
+      const lower = upper + m.viewport;
+      const f = field();
+      const fieldBottom = f.y + f.height;
+      assert.ok(
+        f.y >= upper - 0.5 && fieldBottom <= lower + 0.5,
+        `the field at ${f.y}–${fieldBottom}, the body shows ${upper}–${lower}`,
+      );
+      const button = s.at(m.button);
+      assert.ok(
+        button.y + button.height <= top + 0.5,
+        `Create and start ends at ${button.y + button.height}, the keyboard starts at ${top}`,
+      );
+      if (c.platform === "android") return;
+      const l = label();
+      const group = fieldBottom - l.y;
+      const at = `the label from ${l.y}, the field to ${fieldBottom}, the body ${upper}–${lower}`;
+      if (group + 2 * spacing.lg <= m.viewport)
+        assert.ok(
+          l.y >= upper + spacing.lg - 0.5 &&
+            fieldBottom <= lower - spacing.lg + 0.5,
+          `16pt clear: ${at}`,
+        );
+      else if (group <= m.viewport)
+        assert.ok(l.y >= upper - 0.5, `label whole: ${at}`);
+      else
+        assert.ok(
+          near(fieldBottom, lower),
+          `as much label as fits, the field on the bar: ${at}`,
+        );
     });
 });
 
