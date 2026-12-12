@@ -599,6 +599,26 @@ export function DetentSheet({
                   </SheetOpening.Provider>
                 </Reanimated.View>
               </SheetScroll.Provider>
+              {/* The strip the grabber's hit slop names below the bar: drawn
+                  over the content so a touch there is the grabber's, not the
+                  content's (#824 G1, verifier note 1 on #977). Taps toggle as
+                  on the button; screen readers keep the one button. */}
+              <Pressable
+                testID="grabber-strip"
+                collapsable={false}
+                accessible={false}
+                importantForAccessibility="no"
+                onPress={toggle}
+                style={[
+                  styles.grabberStrip,
+                  {
+                    // Right under the button: the bar and its padding.
+                    top: styles.grabber.height + 2 * spacing.sm,
+                    height: GRABBER_SLOP,
+                    width: styles.grabber.width + 2 * GRABBER_SLOP,
+                  },
+                ]}
+              />
             </View>
           </Reanimated.View>
         </GestureDetector>
@@ -626,6 +646,7 @@ const styles = StyleSheet.create({
     alignSelf: "center",
     paddingVertical: spacing.sm,
   },
+  grabberStrip: { position: "absolute", alignSelf: "center" },
   grabber: {
     width: 36,
     height: 5,
