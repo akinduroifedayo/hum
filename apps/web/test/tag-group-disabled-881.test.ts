@@ -84,7 +84,10 @@ it("keeps fully disabled tags readable and removes the grid and rows from the ta
 it("leaves mixed and enabled groups in the tab order", () => {
   for (const disabledKeys of [["a"], []]) {
     const html = render(disabledKeys);
-    assert.match(html, /<div\b(?=[^>]* role="row")(?=[^>]* tabindex="0")[^>]*>/);
+    assert.match(
+      html,
+      /<div\b(?=[^>]* role="row")(?=[^>]* tabindex="0")[^>]*>/,
+    );
   }
 });
 
@@ -92,5 +95,8 @@ it("preserves the empty group's tab stop", () => {
   const html = renderToStaticMarkup(
     createElement(TagGroup, { "aria-label": "Crews", children: null }),
   );
-  assert.match(html, /<div\b(?=[^>]* role="group")(?=[^>]* tabindex="0")[^>]*>/);
+  assert.match(
+    html,
+    /<div\b(?=[^>]* role="group")(?=[^>]* tabindex="0")[^>]*>/,
+  );
 });
