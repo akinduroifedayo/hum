@@ -15,7 +15,14 @@ import {
   fieldKindLabels,
   fieldKinds,
 } from "@hum/session";
-import { type FormEvent, type ReactNode, useId, useRef, useState } from "react";
+import {
+  type FormEvent,
+  type ReactNode,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { Checkbox } from "@/checkbox.tsx";
 import { RadioChoice, RadioGroup } from "@/radio.tsx";
 import { assetTypesCopy as words } from "../asset-types-copy.ts";
@@ -33,7 +40,7 @@ import {
   serverDraftProblem,
   sortTypes,
 } from "../asset-types-model.ts";
-import { useModalDialog } from "../modal-dialog.ts";
+import { focusFirstField, useModalDialog } from "../modal-dialog.ts";
 import { Icon } from "../shell/Icon.tsx";
 import type { IconId } from "../shell-model.ts";
 import { Drawing } from "./Drawing.tsx";
@@ -148,6 +155,12 @@ export function Modal({
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const introId = useId();
+  const bodyRef = useRef<HTMLDivElement>(null);
+  // Runs after the header's ref (a child commits first) opened the dialog and
+  // any named target took focus.
+  useLayoutEffect(() => {
+    focusFirstField(bodyRef.current);
+  }, []);
   // On the header, which comes before every autoFocus control (#881).
   const openFirst = useModalDialog(ref);
   return (
@@ -185,7 +198,10 @@ export function Modal({
           {headerActions}
         </header>
         {body === null ? null : (
-          <div className={`at-dialog-body${busy ? " is-busy" : ""}`}>
+          <div
+            ref={bodyRef}
+            className={`at-dialog-body${busy ? " is-busy" : ""}`}
+          >
             {body}
           </div>
         )}
