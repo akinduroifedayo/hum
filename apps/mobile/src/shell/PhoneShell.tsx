@@ -1624,7 +1624,7 @@ function Frame({
             ? {
                 orders: workOrders.orders,
                 schedule: workOrders.schedule,
-                timeSheetOf: workOrders.timeSheetOf,
+                crewTime: workOrders.crewTime ?? null,
                 flagged: (id) =>
                   workOrders.review("work_order", id)
                     ? "review"

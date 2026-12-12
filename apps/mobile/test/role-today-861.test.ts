@@ -7,7 +7,6 @@ import {
   type Role,
   type Session,
   type SiteRequest,
-  type TimeSheet,
   type WorkOrder,
   weekRangeLabel,
 } from "@hum/session";
@@ -113,13 +112,6 @@ function request(
   };
 }
 
-const noTime: TimeSheet = {
-  people: [],
-  worked_ms: 0,
-  hold_ms: 0,
-  hold_count: 0,
-};
-
 function input(
   roles: Role[],
   over: Partial<RoleTodayInput> = {},
@@ -162,7 +154,7 @@ function input(
           { id: CAL, name: "Cal Ines", roles: ["Technician"], active: true },
         ],
       },
-      timeSheetOf: () => noTime,
+      crewTime: () => ({ running: new Map(), unsettled: new Set() }),
       flagged: () => null,
     },
     requests: null,
@@ -432,16 +424,6 @@ describe("Requester: My requests", () => {
 });
 
 describe("Supervisor: crew and review", () => {
-  const sheet = (running: string[]): TimeSheet => ({
-    ...noTime,
-    people: running.map((person_id) => ({
-      person_id,
-      intervals: [],
-      total_ms: 0,
-      running: "2026-12-03T17:00:00.000Z",
-      stopped: null,
-    })),
-  });
   const orders = [order("7", { status: "in_progress" })];
   const crew = (over: Partial<RoleTodayInput> = {}) =>
     section(
@@ -450,7 +432,10 @@ describe("Supervisor: crew and review", () => {
           workOrders: {
             ...work(),
             orders,
-            timeSheetOf: (id) => (id === "7" ? sheet([ASH]) : noTime),
+            crewTime: () => ({
+              running: new Map([[ASH, "7"]]),
+              unsettled: new Set(),
+            }),
           },
           ...over,
         }),
@@ -492,6 +477,31 @@ describe("Supervisor: crew and review", () => {
     assert.equal(members.length, 4);
     assert.ok(members.every((m) => m.status.kind === "unknown"));
     assert.ok(members.every((m) => m.statusText === "Status unavailable"));
+  });
+
+  it("withholds Free and the work order from anyone with a queued change", () => {
+    const members =
+      crew({
+        workOrders: {
+          ...work(),
+          orders,
+          crewTime: () => ({
+            running: new Map([[ASH, "7"]]),
+            unsettled: new Set([ASH, BEA]),
+          }),
+        },
+      }).crews[0]?.members ?? [];
+    const by = new Map(members.map((m) => [m.id, m.status.kind]));
+    assert.equal(by.get(ASH), "unknown");
+    assert.equal(by.get(BEA), "unknown");
+    assert.equal(by.get(CAL), "free");
+  });
+
+  it("never infers Free without confirmed crew time", () => {
+    const members =
+      crew({ workOrders: { ...work(), orders, crewTime: null } }).crews[0]
+        ?.members ?? [];
+    assert.ok(members.every((m) => m.status.kind === "unknown"));
   });
 
   it("omits the strip for a person on no crew", () => {

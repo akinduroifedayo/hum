@@ -8,7 +8,6 @@ import {
   type Session,
   type SiteRequest,
   siteToday,
-  type TimeSheet,
   unmetChecks,
   type WorkOrder,
   type WorkOrderStatus,
@@ -22,6 +21,7 @@ import {
   type PhoneSchedule,
   weekdayLong,
 } from "../work-orders/model.ts";
+import type { CrewTime } from "../work-orders/store.ts";
 import { hasPersonalList } from "./home.ts";
 
 // Today by role (#861, DESIGN.md *Phone Today by role*): one place decides
@@ -205,7 +205,11 @@ export interface RoleTodayInput {
   workOrders: {
     orders: readonly WorkOrder[];
     schedule: PhoneSchedule;
-    timeSheetOf: (workOrderId: string, nowIso: string) => TimeSheet;
+    /**
+     * Who runs a timer or has a queued change, from confirmed records only
+     * (`confirmedCrewTime`). Absent: no member shows Free or working.
+     */
+    crewTime: ((nowIso: string) => CrewTime) | null;
     /** Whether a work order carries a review marker or a late entry. */
     flagged: (workOrderId: string) => "review" | "late" | null;
   } | null;
@@ -459,10 +463,13 @@ function crewsOf(
   // syncs only to people who may start work (`SYNC_REGISTRY`).
   const fresh =
     input.sync.syncedAt !== null && input.sync.online && !input.sync.syncError;
-  const running =
+  const time =
     fresh && input.may("startAndCompleteWork")
-      ? runningOf(work, input.now)
+      ? (work.crewTime?.(input.now.toISOString()) ?? null)
       : null;
+  // Any change Hum hasn't confirmed for a member, a queued start or stop,
+  // hold or Complete, withholds both Free and the work order (#861).
+  const running = time?.running ?? null;
   const byId = new Map(orders.map((order) => [order.id, order]));
   return crews.map((crew) => ({
     id: crew.id,
@@ -470,11 +477,12 @@ function crewsOf(
     members: crew.member_ids.flatMap((id) => {
       const person = schedule.people.find((p) => p.id === id && p.active);
       if (!person) return [];
-      const orderId = running?.get(id);
+      const settled = running !== null && !time?.unsettled.has(id);
+      const orderId = settled ? running?.get(id) : undefined;
       const order = orderId ? byId.get(orderId) : undefined;
       const status: MemberStatus = order
         ? { kind: "working", orderId: order.id, code: codeOf(order) }
-        : running && !orderId
+        : settled && !orderId
           ? { kind: "free" }
           : { kind: "unknown" };
       const statusText =
@@ -495,22 +503,6 @@ function crewsOf(
       ];
     }),
   }));
-}
-
-/** Who has a timer running now, and on which work order. */
-function runningOf(
-  work: NonNullable<RoleTodayInput["workOrders"]>,
-  now: Date,
-): Map<string, string> {
-  const nowIso = now.toISOString();
-  const running = new Map<string, string>();
-  for (const order of work.orders) {
-    if (order.status !== "in_progress") continue;
-    for (const person of work.timeSheetOf(order.id, nowIso).people)
-      if (person.running && !running.has(person.person_id))
-        running.set(person.person_id, order.id);
-  }
-  return running;
 }
 
 function initialOf(name: string): string {

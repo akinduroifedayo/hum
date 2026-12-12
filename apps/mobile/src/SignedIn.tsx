@@ -231,6 +231,7 @@ import {
   confirmCloseOut,
   confirmCloseOutDraft,
   confirmCloseOutFor,
+  confirmedCrewTime,
   createWorkOrder,
   crewsOf,
   discardRefusal,
@@ -1663,6 +1664,7 @@ export function SignedIn({
             .categories,
           timeSheetOf: (id, nowIso) =>
             timeSheetOf(opened, id, workOrderData.holds, nowIso),
+          crewTime: (nowIso) => confirmedCrewTime(opened, nowIso),
           putOnHold: (order, reasonKey, note) =>
             written(putOnHold(opened, order, reasonKey, note)),
           resumeWork: (workOrderId, holdId) => {
