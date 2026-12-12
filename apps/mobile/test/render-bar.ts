@@ -12,7 +12,7 @@ import {
 } from "../src/shell/sync.ts";
 import * as backStep from "../src/sites/back-step.ts";
 import { bar } from "../src/sites/copy.ts";
-import { box, flat, type Style, stylesOf, text } from "./yoga-style.ts";
+import { box, flat, frame, type Style, stylesOf, text } from "./yoga-style.ts";
 
 // Renders a bar component as shipped, hooks and all, and lays the elements it
 // returns out in Yoga with the files' own stylesheets. Each component's
@@ -376,6 +376,18 @@ const words = (children: unknown): string =>
 const typeName = (type: unknown) =>
   typeof type === "function" ? type.name : String(type);
 
+/** Fabric's measureLayout: a host's frame from another host's top left. */
+const measureLayoutOf =
+  (node: Node) =>
+  (
+    relative: { node: Node },
+    done: (x: number, y: number, width: number, height: number) => void,
+  ) => {
+    const from = frame(relative.node);
+    const own = frame(node);
+    done(own.x - from.x, own.y - from.y, own.width, own.height);
+  };
+
 /** The mount being drawn, whose instances the components' hooks use. */
 let drawing: Tree | null = null;
 
@@ -467,12 +479,17 @@ function draw(
     }).node;
   } else assert.fail(`render-bar: no drawing for ${String(type)}`);
   // A host element's ref: the drawn element stands in for its native view,
-  // and carries its Yoga node, unlisted, so a stand-in can measure it.
+  // and carries its Yoga node, unlisted, so a stand-in can measure it. Its
+  // measureLayout answers its frame from another host's, as Fabric's does.
   const ref = props.ref as { current: unknown } | undefined;
   if (typeof type !== "function" && ref && typeof ref === "object") {
-    ref.current = Object.defineProperty({ host: path }, "node", {
-      value: node,
-    });
+    ref.current = Object.defineProperties(
+      { host: path },
+      {
+        node: { value: node },
+        measureLayout: { value: measureLayoutOf(node) },
+      },
+    );
     drawing?.refs.add(ref);
   }
   parts.push({ type, props, node, kids: inside, path });

@@ -6,7 +6,7 @@ import {
   urgencyLines,
   workTypeLabels,
 } from "@hum/session";
-import type { Node } from "yoga-layout";
+import { Edge, type Node } from "yoga-layout";
 import { look, revealDelta } from "../src/auth/look.ts";
 import * as primitives from "../src/primitives.ts";
 import {
@@ -83,7 +83,12 @@ export const copy = {
 export const asset = { id: ASSET, location_id: PLACE };
 
 type Listener = (event: unknown) => void;
-type HostRef = { current: { node: Node } | null };
+type HostRef = {
+  current: {
+    node: Node;
+    measureLayout: (relative: unknown, done: Measured) => void;
+  } | null;
+};
 type Layout = { nativeEvent: { layout: { height: number } } };
 type Measured = (x: number, y: number, width: number, height: number) => void;
 
@@ -155,9 +160,9 @@ export interface Scene {
   /** Scrolls the body to `y`, as a person's drag does. */
   scrollTo(y: number): Drawn;
   /**
-   * Focuses the input with this accessibility label. UIKit and Android scroll
-   * a field into view as it takes focus; a test focuses one already in view,
-   * so that is nothing here.
+   * Focuses the input with this accessibility label, as a tap on its visible
+   * part does: Android's ScrollView scrolls it whole on screen, iOS's leaves
+   * it where it is.
    */
   focus(label: string): Drawn;
   /** Calls a drawn component's prop, found by component name and label. */
@@ -205,8 +210,12 @@ export function sheetScene({
   const focusedInput = () =>
     focused === null ? undefined : inputs.get(focused);
   let scroller: {
-    scrollTo: (to: { y: number }) => void;
+    scrollTo: (to: { y: number; animated?: boolean }) => void;
     measureInWindow: (done: Measured) => void;
+    getInnerViewRef: () => unknown;
+    /** Lands an animated scroll in flight; false when there is none. */
+    land: () => boolean;
+    focused: () => void;
   } | null = null;
   /** A host's frame in window coordinates, as measureInWindow answers. */
   const measured = (host: HostRef, done: Measured) => {
@@ -348,11 +357,19 @@ export function sheetScene({
     // A vertical ScrollView: its base style (flexGrow and flexShrink 1)
     // around a content view as tall as its children, drawn `offset` up. Its
     // ref's scrollTo clamps to the content, as UIScrollView's and Android's
-    // do, and sends onScroll. When it shrinks, iOS's UIScrollView keeps its
-    // offset; Android's ScrollView brings a focused child that showed back
-    // on screen (AOSP ScrollView.onSizeChanged and
-    // computeScrollDeltaToGetChildRectOnScreen, React Native's fading edge 0),
-    // before its onLayout, which render-bar sends from the component's props.
+    // do, and sends onScroll; getInnerViewRef answers the content view.
+    // When it shrinks, iOS's UIScrollView keeps its offset; Android's
+    // ScrollView brings a focused child that showed back on screen (AOSP
+    // ScrollView.onSizeChanged and computeScrollDeltaToGetChildRectOnScreen,
+    // React Native's fading edge 0), before its onLayout, which render-bar
+    // sends from the component's props.
+    //
+    // iOS, as the iPhone 17 did at 2.643× (#930): when the content shrinks
+    // under an offset its old viewport can't keep, UIKit pulls the offset in
+    // within the same commit, so what measures in that commit's onLayout
+    // sees the new offset, but the onScroll saying so comes a pass later. An
+    // animated scrollTo moves nothing until it lands, after the passes, and
+    // sends no onScroll till then.
     ScrollView: function ScrollView(props: {
       contentContainerStyle: unknown;
       children: unknown;
@@ -366,27 +383,102 @@ export function sheetScene({
       const host = standInHooks.useRef(null) as HostRef;
       const content = standInHooks.useRef(null) as HostRef;
       const was = standInHooks.useRef(null) as {
-        current: { offset: number; height: number | null } | null;
+        current: {
+          offset: number;
+          height: number | null;
+          content: number | null;
+          /** Where an animated scroll in flight lands. */
+          flight: number | null;
+          /** An onScroll not sent yet. */
+          late: number | null;
+        } | null;
       };
-      was.current ??= { offset: 0, height: null };
+      was.current ??= {
+        offset: 0,
+        height: null,
+        content: null,
+        flight: null,
+        late: null,
+      };
       const seen = was.current;
       seen.offset = offset;
-      const scrollTo = ({ y }: { y: number }) => {
+      const send = (y: number) =>
+        props.onScroll?.({ nativeEvent: { contentOffset: { x: 0, y } } });
+      // The native offset, moved now: what measures next sees it.
+      const move = (y: number) => {
+        seen.offset = y;
+        setOffset(y);
+        const node = content.current?.node;
+        if (!node) return;
+        node.setPosition(Edge.Top, -y);
+        let root = node;
+        for (let up = root.getParent(); up; up = up.getParent()) root = up;
+        root.calculateLayout(phone.width, undefined);
+      };
+      const scrollTo = ({ y, animated }: { y: number; animated?: boolean }) => {
         if (!host.current || !content.current) return;
         const max = Math.max(
           content.current.node.getComputedHeight() -
             host.current.node.getComputedHeight(),
           0,
         );
-        seen.offset = Math.min(Math.max(y, 0), max);
-        setOffset(seen.offset);
-        props.onScroll?.({
-          nativeEvent: { contentOffset: { x: 0, y: seen.offset } },
-        });
+        const to = Math.min(Math.max(y, 0), max);
+        if (ios && animated !== false) {
+          seen.flight = to;
+          return;
+        }
+        seen.flight = null;
+        move(to);
+        send(to);
+      };
+      standInHooks.useEffect(() => {
+        if (seen.late === null) return;
+        const y = seen.late;
+        seen.late = null;
+        send(y);
+      });
+      // The focused input's top and bottom in the content, if any.
+      const child = () => {
+        const input = focusedInput()?.host.current;
+        if (!input || !content.current) return null;
+        const top = frame(input.node).y - frame(content.current.node).y;
+        return { top, bottom: top + input.node.getComputedHeight() };
+      };
+      // computeScrollDeltaToGetChildRectOnScreen, fading edge 0.
+      const onScreen = (c: { top: number; bottom: number }, height: number) => {
+        const y = seen.offset;
+        const end = y + height;
+        const tall = c.bottom - c.top;
+        if (c.bottom > end && c.top > y)
+          return Math.min(
+            tall > height ? c.top - y : c.bottom - end,
+            (content.current?.node.getComputedHeight() ?? 0) - end,
+          );
+        if (c.top < y && c.bottom < end)
+          return Math.max(tall > height ? c.bottom - end : c.top - y, -y);
+        return 0;
       };
       scroller = {
         scrollTo,
         measureInWindow: (done) => measured(host, done),
+        getInnerViewRef: () => content.current,
+        land() {
+          if (seen.flight === null) return false;
+          const to = seen.flight;
+          seen.flight = null;
+          move(to);
+          send(to);
+          return true;
+        },
+        // React Native's ReactScrollView.requestChildFocus: Android scrolls a
+        // focused child on screen (scrollToChild). iOS doesn't: tapping the
+        // field's visible part left it where it was on the iPhone 17 (#930).
+        focused() {
+          const c = child();
+          if (ios || !c || seen.height === null) return;
+          const delta = onScreen(c, seen.height);
+          if (delta !== 0) scrollTo({ y: seen.offset + delta });
+        },
       };
       if (props.ref && typeof props.ref === "object")
         (props.ref as { current: unknown }).current = scroller;
@@ -394,25 +486,21 @@ export function sheetScene({
         const old = seen.height;
         const height = e.nativeEvent.layout.height;
         seen.height = height;
-        const input = focusedInput()?.host.current;
-        if (!ios && old !== null && height < old && input && content.current) {
-          const y = seen.offset;
-          const top = frame(input.node).y - frame(content.current.node).y;
-          const tall = input.node.getComputedHeight();
-          const bottom = top + tall;
-          const end = y + height;
-          let delta = 0;
-          if (bottom >= y && top <= y + old) {
-            if (bottom > end && top > y)
-              delta = Math.min(
-                tall > height ? top - y : bottom - end,
-                content.current.node.getComputedHeight() - end,
-              );
-            else if (top < y && bottom < end)
-              delta = Math.max(tall > height ? bottom - end : top - y, -y);
-          }
-          if (delta !== 0) scrollTo({ y: y + delta });
-        }
+        const c = child();
+        if (ios || old === null || height >= old || !c) return;
+        if (c.bottom < seen.offset || c.top > seen.offset + old) return;
+        const delta = onScreen(c, height);
+        if (delta !== 0) scrollTo({ y: seen.offset + delta });
+      };
+      const contentResized = (e: Layout) => {
+        const old = seen.content;
+        const tall = e.nativeEvent.layout.height;
+        seen.content = tall;
+        if (!ios || old === null || tall >= old || seen.height === null) return;
+        const most = Math.max(tall - seen.height, 0);
+        if (seen.offset <= most) return;
+        move(most);
+        seen.late = most;
       };
       return h("View", {
         testID: "scroll",
@@ -422,6 +510,7 @@ export function sheetScene({
         children: h("View", {
           testID: "content",
           ref: content,
+          onLayout: contentResized,
           style: [
             props.contentContainerStyle,
             offset ? { top: -offset } : null,
@@ -467,6 +556,8 @@ export function sheetScene({
               ? {
                   measureInWindow: (done: Measured) =>
                     measured(input.host, done),
+                  measureLayout: (relative: unknown, done: Measured) =>
+                    input.host.current?.measureLayout(relative, done),
                 }
               : null;
           },
@@ -516,10 +607,15 @@ export function sheetScene({
     },
   };
   let last: Drawn | null = null;
+  // Draws until settled, then lands an animated scroll in flight and draws
+  // again, so every pass of a step runs with the scroll in the air.
   const show = () => {
-    const frames = sheet.show(() => props);
-    last = frames[frames.length - 1] as Drawn;
-    return last;
+    for (let flights = 0; flights < 8; flights++) {
+      const frames = sheet.show(() => props);
+      last = frames[frames.length - 1] as Drawn;
+      if (!scroller?.land()) return last;
+    }
+    throw new Error("the body's scroll never settled");
   };
   const current = () => last ?? show();
   const labelled = (label: string) => {
@@ -549,7 +645,7 @@ export function sheetScene({
     },
     scrollTo(y) {
       current();
-      scroller?.scrollTo({ y });
+      scroller?.scrollTo({ y, animated: false });
       return show();
     },
     focus(label) {
@@ -557,6 +653,7 @@ export function sheetScene({
       const input = inputs.get(label);
       if (!input) throw new Error(`no input ${label}`);
       focused = label;
+      scroller?.focused();
       input.props.onFocus?.();
       return show();
     },
