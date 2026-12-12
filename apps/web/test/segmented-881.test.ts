@@ -121,7 +121,7 @@ describe("screen CSS leaves the parts' type alone (#881)", () => {
           .replace(/@layer base \{(?:[^{}]|\{[^{}]*\})*\}/g, "");
         return [...outside.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
           .filter(
-            ([, selector, body]) =>
+            ([, selector = "", body = ""]) =>
               selector.replace(/:where\([^)]*\)/g, "").trim() === "button" &&
               /font:/.test(body),
           )
