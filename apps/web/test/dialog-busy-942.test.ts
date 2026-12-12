@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import { createElement } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
 import { Dialog } from "react-aria-components";
+import { renderToStaticMarkup } from "react-dom/server";
 
 // #942: a busy dialog tells screen readers it is busy, then stops when the
 // request ends. React Aria's Dialog keeps only a fixed list of attributes and
