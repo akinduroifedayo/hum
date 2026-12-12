@@ -26,6 +26,7 @@ import {
 import { CloseButton } from "./close-button.tsx";
 import { cx } from "./cx.ts";
 import { useDirection } from "./direction.tsx";
+import { SheetDrag, sheetDragStyles, useSheetDrag } from "./sheet-drag.tsx";
 
 /**
  * Modal: Hum's shared dialog frame (DESIGN.md › Dialogs (web)), built on
@@ -68,7 +69,8 @@ import { useDirection } from "./direction.tsx";
  * Surface and motion: `20px` padding, `--radius-sheet`, `--bg-sheet`, a
  * hairline and `--shadow-modal` over the scrim; the dialog morphs in
  * (`motion-morph`), the scrim fades (`motion-scrim`), and a confirmation
- * sheet slides up (`motion-sheet motion-sheet-up`).
+ * sheet slides up (`motion-sheet motion-sheet-up`). Below 768px that sheet
+ * can be dragged down to close it (`SheetDrag`, Motion use 1).
  */
 
 /** Hum's dialog widths: 480 by default, the others when a section names them. */
@@ -85,6 +87,9 @@ export type ModalSize =
   | 1010;
 
 export type ModalVariant = "default" | "confirmation";
+
+/** Below Tailwind's `md`: where a confirmation is a bottom sheet. */
+const NARROW = "(width < 48rem)";
 
 // i18n-ignore: Tailwind classes, not words
 const styles = {
@@ -219,6 +224,17 @@ export function Modal({
 }: ModalProps) {
   const direction = useDirection();
   const look = styles.variant[variant];
+  const dialog = (
+    <ModalDialog
+      role={role}
+      aria-label={ariaLabel}
+      isBusy={isBusy}
+      variant={variant}
+      className={cx(look.surface, className)}
+    >
+      {children}
+    </ModalDialog>
+  );
 
   return (
     <AriaModalOverlay
@@ -234,15 +250,13 @@ export function Modal({
           <AriaModal
             className={cx(styles.modal, styles.size[size], look.modal)}
           >
-            <ModalDialog
-              role={role}
-              aria-label={ariaLabel}
-              isBusy={isBusy}
-              variant={variant}
-              className={cx(look.surface, className)}
-            >
-              {children}
-            </ModalDialog>
+            {variant === "confirmation" ? (
+              <SheetDrag when={NARROW} isBusy={isBusy}>
+                {dialog}
+              </SheetDrag>
+            ) : (
+              dialog
+            )}
           </AriaModal>
         </>
       )}
@@ -296,6 +310,7 @@ export function ModalDialog({
 }: ModalDialogProps) {
   const descriptionId = useId();
   const [described, setDescribed] = useState(false);
+  const drag = useSheetDrag();
 
   return (
     <AriaDialog
@@ -310,6 +325,14 @@ export function ModalDialog({
           value={{ descriptionId, setDescribed, isBusy, variant }}
         >
           <FocusFirst />
+          {drag.enabled ? (
+            <span
+              aria-hidden="true"
+              data-sheet-grabber=""
+              className={sheetDragStyles.grabber}
+              onPointerDown={drag.grab}
+            />
+          ) : null}
           {typeof children === "function" ? children(renderProps) : children}
         </ModalContext.Provider>
       )}
@@ -371,6 +394,7 @@ export function ModalHeader({
 }: ModalHeaderProps) {
   const context = useContext(ModalContext);
   const close = useModalClose();
+  const drag = useSheetDrag();
   const setDescribed = context?.setDescribed;
   const hasDescription = description != null && description !== false;
 
@@ -381,7 +405,15 @@ export function ModalHeader({
   }, [hasDescription, setDescribed]);
 
   return (
-    <div data-modal-header="" className={cx(styles.header, className)}>
+    <div
+      data-modal-header=""
+      className={cx(
+        styles.header,
+        drag.enabled && sheetDragStyles.area,
+        className,
+      )}
+      onPointerDown={drag.grab}
+    >
       <div className="flex min-w-0 flex-1 flex-col">
         <AriaHeading slot="title" className={styles.title}>
           {title}
