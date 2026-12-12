@@ -107,3 +107,26 @@ describe("onChoice", () => {
     assert.deepEqual(seen, []);
   });
 });
+
+describe("screen CSS leaves the parts' type alone (#881)", () => {
+  it("keeps element-level button resets out of the unlayered cascade", () => {
+    // An unlayered bare `button { font: inherit }` (no class of its own) beats the parts' Tailwind
+    // utilities (they sit in a layer), so segments lost Geist 600 and
+    // tabular figures. Element resets go in `@layer base`.
+    const unlayered = files
+      .filter(({ name }) => name.endsWith(".css"))
+      .flatMap(({ name, text }) => {
+        const outside = text
+          .replace(/\/\*[\s\S]*?\*\//g, "")
+          .replace(/@layer base \{(?:[^{}]|\{[^{}]*\})*\}/g, "");
+        return [...outside.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+          .filter(
+            ([, selector, body]) =>
+              selector.replace(/:where\([^)]*\)/g, "").trim() === "button" &&
+              /font:/.test(body),
+          )
+          .map(() => name);
+      });
+    assert.deepEqual(unlayered, []);
+  });
+});

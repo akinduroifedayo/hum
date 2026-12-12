@@ -42,9 +42,14 @@
   overflow: clip;
 }
 
-:where(.shell) button {
-  font: inherit;
-  letter-spacing: inherit;
+/* In the `base` layer (#881): plain buttons take the shell's type, and the
+   copied parts' utilities (a later layer) still set their own. Unlayered,
+   this would beat every part's font classes. */
+@layer base {
+  :where(.shell) button {
+    font: inherit;
+    letter-spacing: inherit;
+  }
 }
 .shell :focus-visible {
   outline: 2px solid var(--focus-ring);
