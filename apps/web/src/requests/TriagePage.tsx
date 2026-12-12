@@ -32,6 +32,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { Badge } from "@/badge.tsx";
 import { Row } from "../asset-types/TypeDialogs.tsx";
 import { RecordActivity, useRecordActivity } from "../audit/RecordActivity.tsx";
 import { AssetPicture } from "../locations/AssetPicture.tsx";
@@ -721,11 +722,15 @@ function RequestAssetMeta({
     <span className="triage-asset-meta">
       {asset.code ? <span className="hum-tag-id">{asset.code}</span> : null}
       <span>{place}</span>
-      <span className={level ? "hum-tag-id" : "wo-pill is-amber"}>
-        {level
-          ? t("web.requests.TriagePage.RequestAssetMeta", { level })
-          : t("web.requests.TriagePage.RequestAssetMeta.2")}
-      </span>
+      {level ? (
+        <span className="hum-tag-id">
+          {t("web.requests.TriagePage.RequestAssetMeta", { level })}
+        </span>
+      ) : (
+        <Badge color="amber">
+          {t("web.requests.TriagePage.RequestAssetMeta.2")}
+        </Badge>
+      )}
     </span>
   );
 }

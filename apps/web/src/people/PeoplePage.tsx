@@ -22,6 +22,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { Badge } from "@/badge.tsx";
 import { ActivityPanel } from "../audit/RecordActivity.tsx";
 import { SheetNote } from "../auth/Field.tsx";
 import { authCopy } from "../auth-copy.ts";
@@ -110,20 +111,15 @@ function PersonListRow({
           </span>
           <span className="person-row-meta">{rowMeta(row)}</span>
         </span>
-        {row.login === "guest" ? (
-          <span className="access-pill guest-pill">
-            {peopleCopy.guestBadge}
-          </span>
-        ) : null}
+        {row.login === "guest" ? <Badge>{peopleCopy.guestBadge}</Badge> : null}
         {row.access === "invited" ? <AccessPill access="invited" /> : null}
         {lockedTime ? (
-          <span className="access-pill lock-pill">
-            <Icon id="lock" size={iconSize.compact} />
+          <Badge icon="lock">
             <span aria-hidden="true">{peopleCopy.lockedBadge}</span>
             <span className="sr-only">
               {peopleCopy.lockedUntil(lockedTime)}
             </span>
-          </span>
+          </Badge>
         ) : null}
       </button>
     </li>

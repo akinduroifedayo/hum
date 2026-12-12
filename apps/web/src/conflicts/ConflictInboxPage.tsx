@@ -20,6 +20,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { Badge } from "@/badge.tsx";
 import type { InboxChange, InboxRefusal } from "../conflicts-api.ts";
 import { conflictsCopy as copy } from "../conflicts-copy.ts";
 import {
@@ -1360,10 +1361,9 @@ function LateSheet({
         : show(c.server_value);
   return (
     <article className="inbox-sheet-body">
-      <span className="inbox-pill is-neutral">
-        <Icon id="info" size={14} />
+      <Badge icon="info" className="pill-start">
         {copy.settledFirstPill}
-      </span>
+      </Badge>
       <SheetTitle pushed={pushed}>{copy.settledFirstTitle(name)}</SheetTitle>
       <p className="inbox-who-line">
         {copy.settledFirstBody(choice, name, value)}

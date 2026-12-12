@@ -7,53 +7,6 @@
   width: 640px;
 }
 
-.wo-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-unit);
-  height: 22px;
-  padding: 0 var(--space-sm);
-  box-sizing: border-box;
-  border-radius: var(--radius-status);
-  border: 1px solid var(--border-strong);
-  color: var(--text-primary);
-  font-size: var(--type-meta-size);
-  font-weight: 600;
-  letter-spacing: var(--type-meta-tracking);
-  white-space: nowrap;
-  transition:
-    background-color var(--duration-fade) var(--ease-out),
-    color var(--duration-fade) var(--ease-out);
-}
-.wo-pill.is-clear {
-  border-color: transparent;
-  background: var(--signal-clear-bg);
-  color: var(--signal-clear-text);
-}
-.wo-pill.is-outline {
-  border-color: var(--border-hairline);
-  color: var(--text-secondary);
-}
-.wo-pill.is-active {
-  border-color: var(--border-hairline);
-  color: var(--text-primary);
-}
-.wo-pill.is-amber {
-  border-color: transparent;
-  background: var(--signal-amber-bg);
-  color: var(--signal-amber-text);
-}
-.wo-pill.is-slate {
-  border-color: transparent;
-  background: var(--bg-tray);
-  color: var(--text-secondary);
-}
-.wo-pill.is-lock {
-  border-color: var(--border-hairline);
-  background: var(--bg-tray);
-  color: var(--text-muted);
-}
-
 .wo-code {
   display: inline-flex;
   align-items: center;
@@ -162,10 +115,6 @@
   text-align: left;
   cursor: pointer;
 }
-.wo-row-open > .wk-pill,
-.wo-card > .wk-pill {
-  justify-self: start;
-}
 .wo-row-title {
   font-weight: 600;
 }
@@ -239,9 +188,6 @@
 }
 .wo-narrow-row:hover .wo-narrow-title {
   text-decoration: underline;
-}
-.wo-narrow-row > .wo-pill {
-  justify-self: end;
 }
 .wo-narrow-line,
 .wo-narrow-lead {
@@ -695,9 +641,6 @@
   border-inline-start: 1px solid var(--border-hairline);
   padding-inline-start: var(--space-sm);
 }
-.wo-readiness-summary .wo-pill {
-  transition: none;
-}
 .wo-status-label {
   color: var(--text-muted);
   font-size: var(--type-meta-size);
@@ -968,9 +911,6 @@
 .wo-recording-delete {
   margin-left: auto;
 }
-.wo-photo .wo-pill {
-  justify-self: start;
-}
 .wo-media-mark {
   justify-self: start;
   font-size: var(--type-meta-size);
@@ -1146,6 +1086,15 @@
 .hum-skeleton.wo-skel-meta {
   width: 180px;
   height: 14px;
+}
+/* The ID line while loading: the ID and its status pill, so nothing jumps. */
+.hum-skeleton.wo-skel-id {
+  width: 64px;
+  height: 12px;
+}
+.hum-skeleton.wo-skel-pill {
+  width: 88px;
+  height: 22px;
 }
 .hum-skeleton.wo-skel-title {
   width: 60%;

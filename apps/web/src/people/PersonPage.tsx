@@ -31,6 +31,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { Badge } from "@/badge.tsx";
 import { Modal } from "../asset-types/TypeDialogs.tsx";
 import { firstName } from "../device.ts";
 import { linkUrl } from "../links.ts";
@@ -76,17 +77,22 @@ export function Avatar({
   );
 }
 
-export function AccessPill({ access }: { access: PersonDetail["access"] }) {
+export function AccessPill({
+  access,
+  className,
+}: {
+  access: PersonDetail["access"];
+  className?: string;
+}) {
   const icon = {
     active: "check-circle",
     invited: "person-plus",
     ended: "lock",
   } as const;
   return (
-    <span className="access-pill">
-      <Icon id={icon[access]} size={iconSize.compact} />
+    <Badge icon={icon[access]} className={className}>
       {peopleCopy.accessStates[access]}
-    </span>
+    </Badge>
   );
 }
 
@@ -795,11 +801,9 @@ export function PersonPage({
           <p className="person-email">{person.email}</p>
         </div>
         {person.guest ? (
-          <span className="access-pill guest-pill">
-            {peopleCopy.guestBadge}
-          </span>
+          <Badge className="person-head-pill">{peopleCopy.guestBadge}</Badge>
         ) : null}
-        <AccessPill access={person.access} />
+        <AccessPill access={person.access} className="person-head-pill" />
       </header>
 
       {person.guest ? (

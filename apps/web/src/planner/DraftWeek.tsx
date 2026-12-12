@@ -6,6 +6,7 @@ import {
   weekDaysOf,
 } from "@hum/session";
 import { useEffect, useReducer, useRef } from "react";
+import { Badge } from "@/badge.tsx";
 import { plannerWeekCopy } from "../planner-week-copy.ts";
 import { Icon } from "../shell/Icon.tsx";
 import type { WeekApi } from "../week-api.ts";
@@ -159,10 +160,7 @@ export function DraftWeekRow({
   if (state.kind === "failed")
     return (
       <div className="wk-proposal-row" role="alert">
-        <span className="wk-pill is-redline">
-          <Icon id="alert" size={14} />
-          {words.draftFailed}
-        </span>
+        <Badge color="redline">{words.draftFailed}</Badge>
         <span className="wk-meta">{words.draftFailedBody}</span>
         <button
           type="button"
@@ -280,10 +278,9 @@ function PlacementEditor({
             {preview.text}
           </span>
           {preview.notReady ? (
-            <span className="wk-pill is-amber">
-              <Icon id="warning" size={14} />
+            <Badge color="amber" truncate className="pill-start">
               {preview.notReady}
-            </span>
+            </Badge>
           ) : null}
           {preview.problem ? (
             <span className="wk-flag">
@@ -370,10 +367,9 @@ function PlacementRow({
       </div>
       <span className="wk-meta">{view.place}</span>
       {view.notReady ? (
-        <span className="wk-pill is-amber">
-          <Icon id="warning" size={14} />
+        <Badge color="amber" truncate className="pill-start">
           {view.notReady}
-        </span>
+        </Badge>
       ) : null}
       {problem ? (
         <span className="wk-flag">

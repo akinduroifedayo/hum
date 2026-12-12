@@ -13,6 +13,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { Badge } from "@/badge.tsx";
 import type { DocumentsApi, DocumentsResult } from "../documents-api.ts";
 import { words } from "../documents-copy.ts";
 import {
@@ -88,12 +89,18 @@ export function ListError({
 
 /** Status chips; one without an icon is a neutral word chip. */
 export function Chips({ chips }: { chips: readonly RowChip[] }) {
-  return chips.map((chip) => (
-    <span key={chip.label} className={chip.attention ? "doc-badge" : "doc-tag"}>
-      {chip.icon ? <Icon id={chip.icon} size={14} /> : null}
-      {chip.label}
-    </span>
-  ));
+  return chips.map((chip) =>
+    chip.attention ? (
+      <Badge key={chip.label} color="amber" icon={chip.icon ?? undefined}>
+        {chip.label}
+      </Badge>
+    ) : (
+      <span key={chip.label} className="doc-tag">
+        {chip.icon ? <Icon id={chip.icon} size={14} /> : null}
+        {chip.label}
+      </span>
+    ),
+  );
 }
 
 /**

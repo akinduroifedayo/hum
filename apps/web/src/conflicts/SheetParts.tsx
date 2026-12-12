@@ -1,4 +1,5 @@
 import type { ReactNode, Ref } from "react";
+import { Badge } from "@/badge.tsx";
 import { conflictsCopy as copy } from "../conflicts-copy.ts";
 import { Icon } from "../shell/Icon.tsx";
 
@@ -92,19 +93,17 @@ export function SheetTitle({
 
 export function NeedsReviewPill({ className = "" }: { className?: string }) {
   return (
-    <span className={`inbox-pill ${className}`.trim()}>
-      <Icon id="alert" size={14} />
+    <Badge color="redline" className={`pill-start ${className}`.trim()}>
       {copy.needsReview}
-    </span>
+    </Badge>
   );
 }
 
 export function LateChip({ className = "" }: { className?: string }) {
   return (
-    <span className={`late-chip ${className}`.trim()}>
-      <Icon id="warning" size={14} />
+    <Badge color="amber" className={`pill-start ${className}`.trim()}>
       {copy.lateEntry}
-    </span>
+    </Badge>
   );
 }
 

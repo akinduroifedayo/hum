@@ -87,9 +87,6 @@
   font-weight: var(--type-row-title-weight);
   overflow-wrap: anywhere;
 }
-.guest-row > .wo-pill {
-  justify-self: start;
-}
 .guest-row-meta {
   display: flex;
   flex-wrap: wrap;
@@ -107,19 +104,6 @@
   font-size: var(--type-body-size);
   line-height: var(--type-body-line-height);
   overflow-wrap: anywhere;
-}
-.guest-badge {
-  gap: var(--space-unit);
-  align-items: center;
-  display: inline-flex;
-  border: var(--hairline-width) solid var(--border-strong);
-  color: var(--text-secondary);
-  min-height: 22px;
-  box-sizing: border-box;
-  padding: 0 var(--space-sm);
-  border-radius: var(--radius-status);
-  font-size: var(--type-meta-size);
-  font-weight: 600;
 }
 .guest-actions {
   display: flex;

@@ -15,6 +15,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { Badge } from "@/badge.tsx";
 import { draftOpen } from "../close-out-draft-model.ts";
 import { closeOutTimeRows } from "../close-out-model.ts";
 import { GuestCommentActivity } from "../comments/Thread.tsx";
@@ -641,7 +642,7 @@ function Account({
       <h1 className="guest-title">{guestCopy.account}</h1>
       <p className="guest-body">
         <span className="guest-row-title">{session.person.name}</span>{" "}
-        <span className="guest-badge">{guestCopy.badge}</span>
+        <Badge>{guestCopy.badge}</Badge>
       </p>
       <p className="guest-body">{guestCopy.site(currentSite(session).name)}</p>
       <p className="guest-body">

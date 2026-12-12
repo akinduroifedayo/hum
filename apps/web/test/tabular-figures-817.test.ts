@@ -38,10 +38,6 @@ describe("tabular figures on the shared web primitives (#817)", () => {
       assert.ok(primitives.includes(selector), selector);
   });
 
-  it("lines up the shared state pill", () => {
-    assert.ok(tabular(css("states.css")).includes(".hum-pill"));
-  });
-
   it("never sets tabular figures on body text", () => {
     for (const selector of [
       "body",

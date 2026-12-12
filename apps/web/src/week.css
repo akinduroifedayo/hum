@@ -1,33 +1,5 @@
 /* Draft week and locked week (#175): DESIGN.md build spec, tokens only. */
 
-.wk-pill {
-  display: inline-flex;
-  align-items: center;
-  align-self: flex-start;
-  gap: var(--space-unit);
-  min-height: 22px;
-  padding: 0 var(--space-sm);
-  box-sizing: border-box;
-  border-radius: var(--radius-status);
-  font-size: var(--type-meta-size);
-  font-weight: 600;
-  white-space: nowrap;
-}
-.wk-pill.is-redline {
-  background: var(--signal-redline-bg);
-  color: var(--signal-redline-text);
-}
-.wk-pill.is-amber {
-  background: var(--signal-amber-bg);
-  color: var(--signal-amber-text);
-  white-space: normal;
-}
-.wk-pill.is-neutral {
-  border: 1px solid var(--border-hairline);
-  color: var(--text-primary);
-  min-height: var(--height-btn-secondary);
-}
-
 .wk-proposal-mark {
   display: inline-flex;
   align-items: center;

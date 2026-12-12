@@ -1,5 +1,6 @@
 import type { RequestPlace } from "@hum/session";
 import type { ReactNode } from "react";
+import { Badge } from "@/badge.tsx";
 import { AssetPicture } from "../locations/AssetPicture.tsx";
 import { requestsCopy as words } from "../requests-copy.ts";
 import { shownPath } from "../requests-model.ts";
@@ -26,7 +27,7 @@ export function Frame({
         {site ? (
           <>
             <span className="req-site">{site}</span>
-            <span className="req-pill">{words.noAccount}</span>
+            <Badge color="outline">{words.noAccount}</Badge>
           </>
         ) : null}
       </header>

@@ -4,6 +4,7 @@
 // with the no-connection glyph). #659 #661 #662 #664 #668 #677.
 import { plateScenes } from "@hum/session";
 import { type ReactNode, useEffect, useRef } from "react";
+import { Badge } from "@/badge.tsx";
 import type { IconId } from "../shell-model.ts";
 import { statesCopy } from "../states-copy.ts";
 import { HumMark } from "./HumMark.tsx";
@@ -76,10 +77,9 @@ export function QuietLine({ text }: { text: string }) {
 /** The redline `Load failed` pill: the alert mark and the word. */
 export function LoadFailedPill() {
   return (
-    <span className="hum-pill is-redline">
-      <Icon id="alert" size={14} />
+    <Badge color="redline" className="state-failed-pill">
       {statesCopy.loadFailed}
-    </span>
+    </Badge>
   );
 }
 

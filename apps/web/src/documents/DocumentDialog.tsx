@@ -15,6 +15,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { Badge } from "@/badge.tsx";
 import { humFetch } from "../api-call.ts";
 import type { DocumentsApi, DocumentsFailure } from "../documents-api.ts";
 import { words } from "../documents-copy.ts";
@@ -637,10 +638,7 @@ function Notes({ detail }: { detail: DocumentDetail }) {
       aria-label={words.needsUpdate}
     >
       <p className="doc-note-head">
-        <span className="doc-badge">
-          <Icon id="warning" size={14} />
-          {words.needsUpdate}
-        </span>
+        <Badge color="amber">{words.needsUpdate}</Badge>
         <span>{words.notesTitle(detail.notes.length)}</span>
       </p>
       <ul className="doc-notes">

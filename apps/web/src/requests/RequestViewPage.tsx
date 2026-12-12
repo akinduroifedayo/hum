@@ -21,6 +21,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { Badge } from "@/badge.tsx";
 import {
   RecordActivity,
   type RecordActivityState,
@@ -1005,11 +1006,15 @@ function RequestSheet({
               <span className="hum-tag-id">{asset.code}</span>
             ) : null}
             <span>{placeLine(asset.location_id, placeById)}</span>
-            <span className={level ? "hum-tag-id" : "wo-pill is-amber"}>
-              {level
-                ? t("web.requests.TriagePage.RequestAssetMeta", { level })
-                : t("web.requests.TriagePage.RequestAssetMeta.2")}
-            </span>
+            {level ? (
+              <span className="hum-tag-id">
+                {t("web.requests.TriagePage.RequestAssetMeta", { level })}
+              </span>
+            ) : (
+              <Badge color="amber">
+                {t("web.requests.TriagePage.RequestAssetMeta.2")}
+              </Badge>
+            )}
             {asset.downtime?.restarted_at === null ? <StoppedSignal /> : null}
           </p>
         </div>

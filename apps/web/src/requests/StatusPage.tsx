@@ -7,6 +7,7 @@ import {
 } from "@hum/session";
 import { iconSize } from "@hum/tokens";
 import { useCallback, useEffect, useId, useState } from "react";
+import { Badge } from "@/badge.tsx";
 import { CopyButton, copyText } from "../people/CopyLink.tsx";
 import {
   photoUrl,
@@ -209,10 +210,7 @@ function RefusedChanges({
         return (
           <article key={refusal.change_id} className="req-refusal">
             <div className="req-refusal-meta">
-              <span className="req-refusal-pill">
-                <Icon id="alert" size={14} />
-                {words.needsReview}
-              </span>
+              <Badge color="redline">{words.needsReview}</Badge>
               <time dateTime={refusal.received_at}>
                 {words.notSavedAt(
                   stampText(refusal.received_at, status.site.time_zone),

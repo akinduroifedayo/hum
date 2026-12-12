@@ -1,6 +1,5 @@
 import type { RequestState } from "@hum/session";
-import { iconSize } from "@hum/tokens";
-import { Icon } from "../shell/Icon.tsx";
+import { Badge, type BadgeColor } from "@/badge.tsx";
 import type { IconId } from "../shell-model.ts";
 
 export const STATE_ICON: Record<RequestState, IconId> = {
@@ -8,6 +7,13 @@ export const STATE_ICON: Record<RequestState, IconId> = {
   approved: "status-approved",
   merged: "link",
   rejected: "close",
+};
+
+const STATE_COLOR: Record<RequestState, BadgeColor> = {
+  sent: "focus",
+  merged: "focus",
+  approved: "clear",
+  rejected: "neutral",
 };
 
 export function RequestStatePill({
@@ -18,9 +24,12 @@ export function RequestStatePill({
   label: string;
 }) {
   return (
-    <span className={`req-state is-${state}`}>
-      <Icon id={STATE_ICON[state]} size={iconSize.compact} />
+    <Badge
+      color={STATE_COLOR[state]}
+      icon={STATE_ICON[state]}
+      className="pill-start"
+    >
       {label}
-    </span>
+    </Badge>
   );
 }

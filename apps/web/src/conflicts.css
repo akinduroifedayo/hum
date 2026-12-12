@@ -385,25 +385,6 @@
     text-decoration: underline;
   }
 }
-.inbox-pill {
-  justify-self: start;
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-unit);
-  min-height: 22px;
-  box-sizing: border-box;
-  padding: 0 var(--space-sm) 0 6px;
-  border-radius: var(--radius-status);
-  background: var(--signal-redline-bg);
-  color: var(--signal-redline-text);
-  font-size: var(--type-meta-size);
-  font-weight: 600;
-  white-space: nowrap;
-}
-.inbox-pill.is-neutral {
-  background: var(--bg-tray);
-  color: var(--text-secondary);
-}
 .review-chip {
   margin-inline-start: var(--space-sm);
   vertical-align: middle;
@@ -763,22 +744,6 @@ kbd {
 }
 .inbox-count.is-alert {
   color: var(--signal-redline-text);
-}
-.late-chip {
-  justify-self: start;
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-unit);
-  width: fit-content;
-  background: var(--signal-amber-bg);
-  color: var(--signal-amber-text);
-  white-space: nowrap;
-  min-height: 22px;
-  box-sizing: border-box;
-  padding: 0 var(--space-sm) 0 6px;
-  border-radius: var(--radius-status);
-  font-size: var(--type-meta-size);
-  font-weight: 600;
 }
 /* The audit trail's filter chips; on one line, so the last menu opens leftwards inside the tray. */
 .review-filters {

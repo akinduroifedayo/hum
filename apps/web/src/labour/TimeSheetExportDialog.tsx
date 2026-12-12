@@ -16,6 +16,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { Badge } from "@/badge.tsx";
 import { assetTypesCopy } from "../asset-types-copy.ts";
 import { createLabourApi, type SiteLabour } from "../labour-api.ts";
 import {
@@ -182,9 +183,7 @@ function PersonRow({
       <span className="tsp-row-text">
         <span className="tsp-row-name">{row.name}</span>
         {row.guest ? (
-          <span className="access-pill guest-pill">
-            {t("web.labour.roleGuest")}
-          </span>
+          <Badge>{t("web.labour.roleGuest")}</Badge>
         ) : row.detail ? (
           <span className="tsp-row-role">{row.detail}</span>
         ) : null}

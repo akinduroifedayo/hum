@@ -1,3 +1,4 @@
+import { Badge } from "@/badge.tsx";
 import { Icon } from "../shell/Icon.tsx";
 import { weekCopy as words } from "../week-copy.ts";
 
@@ -14,10 +15,9 @@ export function BreakInMarker() {
 /** The list pill, the same shape as `Needs review`. Never the dashed `Unplanned` chip. */
 export function BreakInPill() {
   return (
-    <span className="wk-pill is-redline">
-      <Icon id="break-in" size={14} />
+    <Badge color="redline" icon="break-in" className="pill-start">
       {words.breakIn}
-    </span>
+    </Badge>
   );
 }
 

@@ -37,6 +37,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { Badge } from "@/badge.tsx";
 import { plannerWeekCopy as words } from "../planner-week-copy.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { LoadFailed, QuietLine, TryAgain } from "../shell/States.tsx";
@@ -855,10 +856,9 @@ export function PlannerWeekPage({
               );
             if (item === "locked")
               return (
-                <span key={item} className="wk-pill is-neutral">
-                  <Icon id="lock" size={14} />
+                <Badge key={item} icon="lock">
                   {weekCopy.locked}
-                </span>
+                </Badge>
               );
             // 768–1279px and narrower: the rest sit in Week options.
             if (layout === "compact") return null;
@@ -1000,17 +1000,14 @@ export function PlannerWeekPage({
           </div>
 
           {primaryOverload ? (
-            <div className="pw-overload-pill" role="status">
-              <Icon id="alert" size={14} />
-              <span>
-                {primaryOverload.shortWeekday} {primaryOverload.dayNumber} ·{" "}
-                {capacityRatioText(
-                  primaryOverload.plannedHours,
-                  primaryOverload.availableHours,
-                )}{" "}
-                · {overCapacityText(primaryOverload.excessHours)}
-              </span>
-            </div>
+            <Badge color="redline" role="status">
+              {primaryOverload.shortWeekday} {primaryOverload.dayNumber} ·{" "}
+              {capacityRatioText(
+                primaryOverload.plannedHours,
+                primaryOverload.availableHours,
+              )}{" "}
+              · {overCapacityText(primaryOverload.excessHours)}
+            </Badge>
           ) : null}
 
           <div className="pw-filters">

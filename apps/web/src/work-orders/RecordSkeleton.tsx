@@ -24,7 +24,10 @@ export function RecordSkeleton({
         >
           <div className="wo-record-head">
             <div className="wo-title-block">
-              <span className="hum-skeleton wo-skel-meta" />
+              <span className="wo-meta">
+                <span className="hum-skeleton wo-skel-id" />
+                <span className="hum-skeleton wo-skel-pill" />
+              </span>
               <span className="hum-skeleton wo-skel-title" />
               <span className="hum-skeleton wo-skel-meta" />
             </div>

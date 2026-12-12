@@ -1,25 +1,6 @@
 /* DESIGN.md Empty, Loading, Error and Offline: the shared blocks in
    shell/States.tsx (#659 #661 #662 #664 #668 #677). */
 
-.hum-pill {
-  justify-self: start;
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-unit);
-  min-height: 22px;
-  box-sizing: border-box;
-  padding: 0 var(--space-sm) 0 6px;
-  border-radius: var(--radius-status);
-  font-size: var(--type-meta-size);
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-.hum-pill.is-redline {
-  background: var(--signal-redline-bg);
-  color: var(--signal-redline-text);
-}
-
 /* Loading: static bars on the first online load only. */
 .state-skeleton {
   display: grid;
@@ -214,7 +195,7 @@
 .state-failed.is-centred > .state-failed-actions {
   justify-content: center;
 }
-.state-failed.is-centred > .hum-pill {
+.state-failed.is-centred > .state-failed-pill {
   justify-self: center;
 }
 /* A section's offline note inside an open record keeps space from the content under it. */
