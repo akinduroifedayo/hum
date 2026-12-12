@@ -3,7 +3,12 @@ import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import { noteBorder } from "../src/auth/look.ts";
 import { flagCopy } from "../src/flags/copy.ts";
-import { flagTipLook, flagTipNoteScale } from "../src/flags/tip.ts";
+import {
+  flagTipLook,
+  flagTipNoteScale,
+  leadOn,
+  type LeadReport,
+} from "../src/flags/tip.ts";
 import { assetPageOrder } from "../src/locations/record-page.ts";
 import { touchTarget } from "../src/shell/layout.ts";
 import { type Drawn, mount, type World } from "./render-bar.ts";
@@ -97,6 +102,33 @@ describe("where the flag tip goes (rules 1 to 3)", () => {
     assert.equal(at(299, 300), "note", "over the primary action");
     assert.equal(at(61, null), "note", "past the safe area");
     assert.equal(at(62, null), "bubble", "a page with no primary action");
+  });
+});
+
+describe("the primary action is measured for the page now showing", () => {
+  // Verifier finding (#984, 7655623075): the Assets list reports "no primary
+  // action"; opening an asset with Report a problem must not reuse it, or the
+  // bubble shows against the safe area alone and then flips to the note.
+  const list: LeadReport = { page: null, frame: null };
+  const reported: LeadReport = { page: "a-12", frame: { bottom: 300 } };
+  it("ignores another page's report until this page measures", () => {
+    assert.equal(leadOn(undefined, "a-12"), undefined);
+    assert.equal(leadOn(list, "a-12"), undefined);
+    assert.equal(leadOn(reported, "a-13"), undefined);
+    assert.deepEqual(leadOn(reported, "a-12"), { bottom: 300 });
+    assert.equal(leadOn({ page: "a-13", frame: null }, "a-13"), null);
+  });
+
+  it("so a bubble that would cover the primary action never shows, not even once", () => {
+    const look = (report: LeadReport) =>
+      flagTipLook({
+        fontScale: 1.786,
+        bubble: { top: 250 },
+        lead: leadOn(report, "a-12"),
+        safeTop: 62,
+      });
+    assert.equal(look(list), "measuring", "the list's report is stale here");
+    assert.equal(look(reported), "note");
   });
 });
 
@@ -317,9 +349,14 @@ describe("the page order and the shell's wiring", () => {
     assert.match(lead, /onLayout=\{measureLead\}/);
     assert.match(
       tab,
-      /measureInWindow\(\(_x, y, _width, height\) =>\s*onLeadFrame\?\.\(\{ bottom: y \+ height \}\)/,
+      /measureInWindow\(\(_x, y, _width, height\) =>\s*onLeadFrame\?\.\(\{ page: leadPage, frame: \{ bottom: y \+ height \} \}\)/,
     );
-    assert.match(tab, /if \(!hasLead\) onLeadFrame\?\.\(null\);/);
+    assert.match(tab, /const leadPage = asset\?\.id \?\? null;/);
+    // Each page reports again, with or without a primary action.
+    assert.match(
+      tab,
+      /if \(hasLead\) measureLead\(\);\s*else onLeadFrame\?\.\(\{ page: leadPage, frame: null \}\);\s*\}, \[leadPage, hasLead/,
+    );
   });
 
   it("draws the bubble only when it isn't the note, unseen until placed, and hands the note to the page", () => {
@@ -333,7 +370,11 @@ describe("the page order and the shell's wiring", () => {
       /tipLook !== "note" \? \(\s*<FlagTip\s+shown=\{tipLook === "bubble"\}\s+onFrame=\{measureBubble\}/,
     );
     assert.match(shell, /flagTip=\{\s*tipShowing && tipLook === "note"/);
-    assert.match(shell, /onLeadFrame=\{setLeadFrame\}/);
+    assert.match(shell, /onLeadFrame=\{setLeadReport\}/);
+    assert.match(
+      shell,
+      /const leadFrame = leadOn\(leadReport, assets\.asset\?\.id \?\? null\);/,
+    );
   });
 
   it("keeps the one-time rule: seen when it first shows, either look", () => {
