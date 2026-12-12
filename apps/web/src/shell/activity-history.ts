@@ -2,11 +2,14 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   type ActivityPlace,
   type ActivityReturn,
+  entryShows,
+  movedOn,
   openStamps,
   type RequestArrival,
   type RequestPlace,
   readStamp,
   returnInput,
+  type SourceRef,
   type Stamp,
   stampState,
 } from "../activity-return.ts";
@@ -16,7 +19,7 @@ import {
   STOPS,
 } from "../activity-return-dom.ts";
 import { createTraversal } from "../activity-traversal.ts";
-import type { RequestSource, RequestWayIn } from "../request-ways-in-model.ts";
+import type { RequestWayIn } from "../request-ways-in-model.ts";
 
 // Going back (web, #768): the tab's history for a request opened from work
 // order or asset Activity. Hum stamps two entries and keeps the rest native.
@@ -55,14 +58,19 @@ export function useActivityHistory(shell: {
   guarded: () => boolean;
   /** Runs a move through the page's leave checks; `stay` when the reader cancels. */
   ask: (go: () => void, stay: () => void) => void;
-  showSource: (source: RequestSource) => void;
+  /** A replayed open: by id only, read again before anything of it shows. */
+  showSource: (source: SourceRef) => void;
   showRequest: (
     requestId: string,
-    source: RequestSource,
+    source: SourceRef,
     arrival: RequestArrival,
   ) => void;
   /** Whether the request view shows a request opened from Activity. */
   onRequest: () => boolean;
+  /** The record or page on screen, named as `entryShows` names an entry's. */
+  shows: string;
+  /** A move of Hum's is still opening its record (a work order, an asset). */
+  settling: boolean;
 }): ActivityHistory {
   const latest = useRef(shell);
   latest.current = shell;
@@ -71,9 +79,11 @@ export function useActivityHistory(shell: {
   const visits = useRef(new Map<number, RequestPlace>());
   const [returning, setReturning] = useState<ActivityReturn | null>(null);
   const returns = useRef(0);
+  const armed = useRef(false);
 
   const show = (to: Stamp, from: Stamp) => {
     const now = latest.current;
+    armed.current = false;
     if (from.entry.at === "request" && now.onRequest()) {
       const left = requestPlace();
       if (left) visits.current.set(from.idx, left);
@@ -118,6 +128,8 @@ export function useActivityHistory(shell: {
       guarded: () => latest.current.guarded(),
       ask: (go, stay) => latest.current.ask(go, stay),
       show,
+      // Queued presses pop a few milliseconds apart; this outlasts them.
+      wait: (then) => setTimeout(then, 150),
     }),
   );
 
@@ -132,13 +144,27 @@ export function useActivityHistory(shell: {
   }, [nav, shell.siteId]);
 
   // Hum puts the place back itself; the browser's own restore would fight it.
+  // Without Going back the browser keeps its own.
   useEffect(() => {
+    if (!tabNavigation()) return;
     const was = history.scrollRestoration;
     history.scrollRestoration = "manual";
     return () => {
       history.scrollRestoration = was;
     };
   }, []);
+
+  const { shows, settling } = shell;
+  useEffect(() => {
+    const here = nav.here;
+    const next = movedOn(armed.current, {
+      shows,
+      expected: here ? entryShows(here) : null,
+      settling,
+    });
+    armed.current = next.armed;
+    if (next.left) nav.left();
+  }, [nav, shows, settling]);
 
   useEffect(() => {
     const onPop = (event: PopStateEvent) =>
@@ -181,8 +207,11 @@ export function useActivityHistory(shell: {
   const opened = useCallback(
     (way: RequestWayIn, place: ActivityPlace | undefined) => {
       if (!place || !tabNavigation()) return;
+      armed.current = false;
+      // From a dead entry too: the new ones go after it, never beside one.
+      const on = readStamp(history.state, token.current, latest.current.siteId);
       const stamps = openStamps(
-        nav.here?.idx ?? null,
+        on?.idx ?? nav.here?.idx ?? null,
         token.current,
         latest.current.siteId,
         way.source,

@@ -30,6 +30,7 @@ import {
 } from "../activity-return.ts";
 import {
   activityLinks,
+  placeHead,
   placeLink,
   placeNearest,
   placeOfLink,
@@ -492,6 +493,9 @@ export function RecordActivity({
   const threadShown = !!thread && (kind === null || kind === "Comments");
   const entriesShown = kind !== "Comments";
   const threadRows = thread?.rows ?? null;
+  // A failure the return waits on always shows, with its Try again online
+  // and loading again by itself on reconnect.
+  const entriesFailed = entriesShown && state.status === "failed";
   const step = target
     ? restoreStep({
         found: findAnchor(combined, target.anchor) >= 0,
@@ -500,14 +504,21 @@ export function RecordActivity({
           (entriesShown && state.status === "loading"),
         failed:
           (threadShown && threadRows === null && !!thread?.failed) ||
-          (entriesShown && state.status === "failed"),
+          entriesFailed,
         hasMore: entriesShown && state.nextCursor !== null,
         more: state.more,
       })
     : null;
+  const failedAt = useRef<number | null>(null);
   useLayoutEffect(() => {
     const head = headRef.current;
     if (!target || !head || step === null || step === "wait") return;
+    if (step === "failed") {
+      // Once per return: a Try again that fails again keeps its focus.
+      if (failedAt.current !== target.id) placeHead(head);
+      failedAt.current = target.id;
+      return;
+    }
     if (step === "more") return activity.loadMore();
     const link =
       step === "place"
@@ -589,22 +600,25 @@ export function RecordActivity({
         </div>
       </>
     );
-  if (state.status === "failed" && !thread)
+  const entriesFailure = entriesFailed ? (
+    <div className="at-rail-failed" role="alert">
+      <p>{words.activityFailed}</p>
+      {activity.online ? (
+        <button
+          type="button"
+          className="hum-btn hum-btn--secondary"
+          onClick={activity.retry}
+        >
+          {words.tryAgain}
+        </button>
+      ) : null}
+    </div>
+  ) : null;
+  if (entriesFailed && !thread)
     return (
       <>
         {head}
-        <div className="at-rail-failed" role="alert">
-          <p>{words.activityFailed}</p>
-          {activity.online ? (
-            <button
-              type="button"
-              className="hum-btn hum-btn--secondary"
-              onClick={activity.retry}
-            >
-              {words.tryAgain}
-            </button>
-          ) : null}
-        </div>
+        {entriesFailure}
       </>
     );
   if (state.entries.length === 0 && !thread)
@@ -632,6 +646,8 @@ export function RecordActivity({
     <>
       {head}
       {showComments ? <CommentThreadState thread={thread} /> : null}
+      {/* Beside a thread too, shown or hidden by the Kind (asset Work). */}
+      {entriesFailure}
       {controls.withdrawError ? (
         <p role="status" className="comment-meta">
           {t("web.comments.writeFailed")}

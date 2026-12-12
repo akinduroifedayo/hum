@@ -182,6 +182,11 @@ export function placeNearest(head: HTMLElement, place: ActivityPlace) {
     focusOn(entry.querySelector<HTMLElement>(".request-way-in") ?? entry);
     return;
   }
+  focusActivityHeading(head);
+}
+
+/** Focus on the Activity tab (or heading) above the list. */
+function focusActivityHeading(head: HTMLElement) {
   // i18n-ignore: a CSS selector
   const rail = head.closest("section, aside");
   const heading =
@@ -189,6 +194,18 @@ export function placeNearest(head: HTMLElement, place: ActivityPlace) {
       '.rail-tabs [role="radio"][aria-checked="true"]',
     ) ?? rail?.querySelector<HTMLElement>("h2");
   if (heading) focusOn(heading);
+}
+
+/**
+ * A return waiting on a failed load: Activity's head at the top of the view,
+ * its failure and `Try again` below it, and focus on the Activity tab (or
+ * heading). The return stays, so `Try again` or the connection resumes it.
+ */
+export function placeHead(head: HTMLElement) {
+  const area = scrollParent(head);
+  scrollLinkTo(head, area, 0);
+  clearSticky(head, area);
+  focusActivityHeading(head);
 }
 
 /**

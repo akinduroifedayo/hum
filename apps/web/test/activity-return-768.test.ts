@@ -8,10 +8,12 @@ import {
   type AnchorLine,
   anchorFor,
   clearOf,
+  entryShows,
   findAnchor,
   findMark,
   focusMark,
   linksTo,
+  movedOn,
   nearestEntry,
   openStamps,
   readStamp,
@@ -20,6 +22,7 @@ import {
   returnKind,
   type Stamp,
   scrollFor,
+  sourceCrumb,
   stampState,
 } from "../src/activity-return.ts";
 import { createTraversal } from "../src/activity-traversal.ts";
@@ -65,7 +68,7 @@ const PLACE: ActivityPlace = {
 };
 
 describe("history entries (one request entry per open)", () => {
-  it("an open stamps the source in place, then adds one request entry after it", () => {
+  it("an open stamps the source in place, by id, then adds one request entry after it", () => {
     const { source, request } = openStamps(
       null,
       "tok",
@@ -74,17 +77,18 @@ describe("history entries (one request entry per open)", () => {
       PLACE,
       "r2",
     );
+    const ref = { table: "work_order", recordId: "wo-1" };
     assert.deepEqual(source, {
       token: "tok",
       siteId: "site-a",
       idx: 0,
-      entry: { at: "source", source: ORDER, place: PLACE },
+      entry: { at: "source", source: ref, place: PLACE },
     });
     assert.equal(request.idx, 1);
     assert.deepEqual(request.entry, {
       at: "request",
       requestId: "r2",
-      source: ORDER,
+      source: ref,
     });
   });
 
@@ -171,6 +175,8 @@ describe("browser Back and Forward with the leave checks", () => {
     )[] = [];
     const upcoming = new Map<number, (() => void)[]>();
     const tasks: (() => void)[] = [];
+    // Runs once nothing is queued or due: the browser has gone quiet.
+    const rests: (() => void)[] = [];
     let mostQueued = 0;
     const shown: number[] = [];
     let dialogs = 0;
@@ -220,6 +226,7 @@ describe("browser Back and Forward with the leave checks", () => {
         };
       },
       show: (to) => shown.push(to.idx),
+      wait: (then) => rests.push(then),
     });
     nav.moved(entries[start] ?? null);
     const t = {
@@ -239,14 +246,28 @@ describe("browser Back and Forward with the leave checks", () => {
         assert.ok(next, "a task is due");
         next();
       },
+      /** The browser goes quiet: Hum's waits run. */
+      rest() {
+        assert.equal(queue.length + tasks.length, 0, "the browser is quiet");
+        for (const then of rests.splice(0)) then();
+      },
       settle() {
-        while (tasks.length || queue.length) {
+        while (tasks.length || queue.length || rests.length) {
           if (tasks.length) t.task();
-          else t.step();
+          else if (queue.length) t.step();
+          else t.rest();
         }
       },
       discard: () => answer?.discard(),
       stay: () => answer?.stay(),
+      /** The reader opens a record or page of their own. */
+      leave: () => nav.left(),
+      /** The reader opens a request from Activity on entry `idx`, adding `idx + 1`. */
+      openFrom(idx: number) {
+        entries.splice(idx + 1, entries.length, at(idx + 1));
+        index = idx + 1;
+        nav.moved(entries[idx + 1] ?? null);
+      },
       get index() {
         return index;
       },
@@ -255,6 +276,9 @@ describe("browser Back and Forward with the leave checks", () => {
       },
       get due() {
         return tasks.length;
+      },
+      get resting() {
+        return rests.length;
       },
       get here() {
         return nav.here?.idx;
@@ -435,6 +459,102 @@ describe("browser Back and Forward with the leave checks", () => {
     assert.deepEqual(t.shown, []);
   });
 
+  it("a record of the reader's own after Back ends Forward into the old request; Back still returns", () => {
+    const t = tab(stamped(2), 1, false);
+    t.back();
+    t.settle();
+    assert.deepEqual(t.shown, [0]);
+    t.leave(); // another work order
+    t.forward();
+    t.settle();
+    assert.equal(t.index, 1);
+    assert.deepEqual(t.shown, [0], "Forward reopens nothing");
+    t.back();
+    t.settle();
+    assert.deepEqual(t.shown, [0, 0], "Back is the source again");
+  });
+
+  it("a dirty page the reader opened after Back: Forward neither asks nor leaves it, Back asks", () => {
+    const t = tab(stamped(2), 1, false);
+    t.back();
+    t.settle();
+    t.leave(); // Notification settings
+    t.guard(true);
+    t.forward();
+    t.settle();
+    assert.equal(t.dialogs, 0, "Forward is the browser's own");
+    assert.deepEqual(t.shown, [0]);
+    t.back();
+    t.settle();
+    assert.equal(t.dialogs, 1);
+    t.discard();
+    t.settle();
+    assert.deepEqual(t.shown, [0, 0]);
+    assert.equal(t.index, 0);
+  });
+
+  it("Keep editing on a page opened after Back puts the tab back on the entry the reader was on", () => {
+    const t = tab(stamped(2), 1, false);
+    t.back();
+    t.settle();
+    t.leave(); // Notification settings
+    t.guard(true);
+    t.forward(); // the browser's own, onto the dead entry
+    t.settle();
+    t.back();
+    t.settle();
+    assert.equal(t.index, 1, "back where the reader was");
+    t.stay();
+    t.settle();
+    assert.equal(t.index, 1);
+    assert.deepEqual(t.shown, [0], "the draft stays");
+    t.back();
+    t.settle();
+    assert.equal(t.dialogs, 2, "the next press asks afresh");
+  });
+
+  it("on a dirty page opened after Back, a Forward while the dialog is open is undone and Discard still goes Back", () => {
+    const t = tab(stamped(3), 2, false);
+    t.back();
+    t.settle();
+    t.leave(); // Notification settings, on entry 1
+    t.guard(true);
+    t.back();
+    t.settle();
+    assert.equal(t.index, 1, "back where the reader was");
+    t.forward(); // onto the dead entry
+    t.settle();
+    assert.equal(t.index, 1, "the press is undone");
+    assert.equal(t.dialogs, 1);
+    t.discard();
+    t.settle();
+    assert.equal(t.index, 0);
+    assert.deepEqual(t.shown, [1, 0]);
+  });
+
+  it("an open after moving on makes the entries after it live again", () => {
+    const t = tab(stamped(3), 2, false);
+    t.back();
+    t.settle();
+    t.leave();
+    t.openFrom(1);
+    t.back();
+    t.settle();
+    t.forward();
+    t.settle();
+    assert.deepEqual(t.shown, [1, 1, 2]);
+  });
+
+  it("leaving from the request keeps both: Back to the source, then Forward to the request", () => {
+    const t = tab(stamped(2), 1, false);
+    t.leave();
+    t.back();
+    t.settle();
+    t.forward();
+    t.settle();
+    assert.deepEqual(t.shown, [0, 1]);
+  });
+
   it("an entry Hum didn't stamp stays native", () => {
     const t = tab([null, at(1), at(2)], 1);
     t.back();
@@ -444,7 +564,23 @@ describe("browser Back and Forward with the leave checks", () => {
     assert.deepEqual(t.shown, []);
   });
 
-  it("however presses, Hum's traversals and the answer interleave, it ends on the start or the confirmed move", () => {
+  it("two Backs queued at Discard: nothing but the move shows, once", () => {
+    const t = tab(stamped(4), 3);
+    t.back();
+    t.settle();
+    t.back();
+    t.back();
+    t.discard(); // Hum's move to 2 queues behind both
+    t.step(); // the first queued Back lands on 2
+    t.task(); // Hum's move is done early
+    t.step(); // the second goes on to 1
+    t.settle(); // Hum's own step, which the first press did, brings it back
+    assert.deepEqual(t.shown, [2], "no page of 1 between");
+    assert.equal(t.index, 2);
+    assert.equal(t.here, 2);
+  });
+
+  it("however presses, Hum's traversals and the answer interleave, only the confirmed move shows, once", () => {
     // A small seeded generator, so a failure names its run.
     let seed = 768;
     const next = () => {
@@ -461,7 +597,8 @@ describe("browser Back and Forward with the leave checks", () => {
       let presses = Math.floor(next() * 5);
       let answered = false;
       const trace: string[] = [first];
-      for (let n = 0; n < 200 && !(answered && t.waiting + t.due === 0); n++) {
+      const quiet = () => t.waiting + t.due + t.resting === 0;
+      for (let n = 0; n < 200 && !(answered && quiet()); n++) {
         const roll = next();
         if (!answered && presses > 0 && roll < 0.3) {
           const press = next() < 0.5 ? "back" : "forward";
@@ -478,6 +615,9 @@ describe("browser Back and Forward with the leave checks", () => {
         } else if (t.waiting) {
           t.step();
           trace.push("step");
+        } else if (t.resting) {
+          t.rest();
+          trace.push("rest");
         } else if (!answered && t.dialogs > 0) {
           answered = true;
           t[discard ? "discard" : "stay"]();
@@ -486,18 +626,15 @@ describe("browser Back and Forward with the leave checks", () => {
       }
       const why = `run ${run} from ${begin}: ${trace.join(" ")}`;
       assert.ok(answered, why);
-      assert.equal(t.waiting + t.due, 0, why);
+      assert.ok(quiet(), why);
       const end = discard ? held : begin;
       assert.equal(t.index, end, `the tab ends on ${end}, ${why}`);
       assert.equal(t.here, end, `Hum shows ${end}, ${why}`);
       assert.equal(t.mostOpen, 1, `never two dialogs at once, ${why}`);
       if (discard) {
         assert.equal(t.dialogs, 1, `one dialog, ${why}`);
-        // With two presses queued around Hum's own, one of Hum's can land
-        // after a press reached the same entry first, so another entry can
-        // show on the way; the move shows first and last.
-        assert.equal(t.shown[0], held, `the move shows first, ${why}`);
-        assert.equal(t.shown.at(-1), held, `and last, ${why}`);
+        // The start, then one change, to the move the reader confirmed.
+        assert.deepEqual(t.shown, [held], `only the move shows, ${why}`);
       } else {
         // A press still queued at Keep editing may ask again (see above).
         assert.deepEqual(t.shown, [], `the draft stays, ${why}`);
@@ -587,11 +724,34 @@ describe("restoring Activity", () => {
     );
   });
 
-  it("a failed load waits for Try again or the connection", () => {
-    assert.equal(restoreStep({ ...idle, failed: true }), "wait");
+  it("a failed load waits at Activity's head for Try again or the connection", () => {
+    assert.equal(restoreStep({ ...idle, failed: true }), "failed");
     assert.equal(
       restoreStep({ ...idle, hasMore: true, more: "failed" }),
-      "wait",
+      "failed",
+    );
+    // Try again loads again: the return waits, then goes on.
+    assert.equal(restoreStep({ ...idle, failed: true, loading: true }), "wait");
+  });
+
+  it("a return waiting on a failed load ends at the Activity heading, once, and stays for Try again", () => {
+    assert.match(
+      activity,
+      /if \(step === "failed"\) \{\s+\/\/[^\n]+\s+if \(failedAt\.current !== target\.id\) placeHead\(head\);\s+failedAt\.current = target\.id;\s+return;\s+\}/,
+    );
+    const dom = read("activity-return-dom.ts");
+    const place = dom.slice(dom.indexOf("export function placeHead"));
+    assert.match(
+      place.slice(0, place.indexOf("\n}")),
+      /scrollLinkTo\(head, area, 0\);\s+clearSticky\(head, area\);\s+focusActivityHeading\(head\);/,
+    );
+    // No `onReturned`: the return is still pending, so Try again resumes it.
+    assert.doesNotMatch(
+      activity.slice(
+        activity.indexOf('if (step === "failed")'),
+        activity.indexOf('if (step === "more")'),
+      ),
+      /onReturned/,
     );
   });
 
@@ -704,6 +864,188 @@ describe("the request on a repeat visit", () => {
     const mark = focusMark(controls, 2);
     assert.ok(mark);
     assert.equal(findMark(controls.slice(0, 2), mark), -1);
+  });
+});
+
+describe("Forward after the reader moves on", () => {
+  const S: Stamp = {
+    token: "tok",
+    siteId: "s",
+    idx: 0,
+    entry: { at: "source", source: ORDER, place: PLACE },
+  };
+  const R: Stamp = {
+    token: "tok",
+    siteId: "s",
+    idx: 1,
+    entry: { at: "request", requestId: "r1", source: ORDER },
+  };
+  const was = (armed: boolean, shows: string, settling = false) =>
+    movedOn(armed, { shows, expected: entryShows(S), settling });
+
+  it("names an entry as Shell names the screen", () => {
+    assert.equal(entryShows(S), `work_order:${ORDER.recordId}`);
+    assert.equal(entryShows(R), "request:r1");
+  });
+
+  it("another record or page the reader opens ends Forward, once", () => {
+    const on = `work_order:${ORDER.recordId}`;
+    assert.deepEqual(was(false, on), { armed: true, left: false });
+    assert.deepEqual(was(true, on), { armed: true, left: false });
+    assert.deepEqual(was(true, "work_order:wo-2"), {
+      armed: false,
+      left: true,
+    });
+    assert.deepEqual(was(true, "notification-settings"), {
+      armed: false,
+      left: true,
+    });
+    assert.deepEqual(was(true, "request:r9"), { armed: false, left: true });
+    assert.deepEqual(was(false, "work_order:wo-3"), {
+      armed: false,
+      left: false,
+    });
+  });
+
+  it("Hum's own move counts only once it settles", () => {
+    assert.deepEqual(was(false, "work_order:", true), {
+      armed: false,
+      left: false,
+    });
+    assert.deepEqual(was(true, "asset:", true), { armed: true, left: false });
+    // Still on its way: the screen shows the page it is leaving.
+    assert.deepEqual(was(false, "work_order:wo-2"), {
+      armed: false,
+      left: false,
+    });
+    // An asset gone or refused lands on no record at all.
+    assert.deepEqual(was(false, "location:"), { armed: true, left: false });
+  });
+
+  it("with nothing stamped there is nothing to end", () => {
+    assert.deepEqual(
+      movedOn(true, { shows: "settings", expected: null, settling: false }),
+      { armed: true, left: false },
+    );
+  });
+
+  it("Shell names the screen by record and page, never by filter or scroll", () => {
+    const named = shell.slice(shell.indexOf("    shows: requestView"));
+    assert.match(
+      named.slice(0, named.indexOf("  });")),
+      /shows: requestView\s+\? `request:\$\{[^`]+\}`\s+: page === "work-orders"\s+\? `work_order:\$\{orderShown \?\? ""\}`\s+: page === "assets"\s+\? assets\.activeAsset\s+\? `asset:\$\{assets\.activeAsset\.id\}`\s+: `location:\$\{locations\.state\.selected \?\? ""\}`\s+: page,\s+settling:\s+workOrderOpening !== null \|\| pendingAsset !== null \|\| assets\.rechecking,/,
+    );
+    assert.match(shell, /onSelected=\{setOrderShown\}/);
+    assert.match(
+      read("work-orders/WorkOrdersPage.tsx"),
+      /useEffect\(\(\) => onSelected\?\.\(selected\), \[selected, onSelected\]\);/,
+    );
+  });
+
+  it("a move of the reader's own ends the entries after it; a new open starts after the entry the tab is on", () => {
+    assert.match(history, /if \(next\.left\) nav\.left\(\);/);
+    const opened = history.slice(history.indexOf("const opened = useCallback"));
+    assert.match(
+      opened,
+      /openStamps\(\s+on\?\.idx \?\? nav\.here\?\.idx \?\? null,/,
+    );
+    // The open is `moved`, which lifts the ceiling (tested on the traversal).
+    assert.match(opened, /nav\.moved\(stamps\.request\);/);
+    // Hum's own moves re-arm only once they show their entry.
+    assert.match(
+      history,
+      /const show = \(to: Stamp, from: Stamp\) => \{\s+const now = latest\.current;\s+armed\.current = false;/,
+    );
+  });
+});
+
+describe("the crumb on a request Back or Forward reopens", () => {
+  const now = {
+    live: null,
+    replay: true,
+    shown: false,
+    loading: true,
+    fresh: undefined,
+  };
+
+  it("names the source only from what is read again, once the request may be seen", () => {
+    assert.deepEqual(sourceCrumb(now), { kind: "bar" }, "S1: the loading bar");
+    assert.deepEqual(
+      sourceCrumb({ ...now, loading: false }),
+      { kind: "back" },
+      "S2, S3",
+    );
+    assert.deepEqual(
+      sourceCrumb({ ...now, shown: true }),
+      { kind: "bar" },
+      "the request is in, the source's read isn't",
+    );
+    assert.deepEqual(sourceCrumb({ ...now, shown: true, fresh: "WO-1053" }), {
+      kind: "name",
+      name: "WO-1053",
+    });
+    assert.deepEqual(
+      sourceCrumb({ ...now, shown: true, loading: false, fresh: "WO-1053" }),
+      { kind: "name", name: "WO-1053" },
+      "S2 over a request already shown",
+    );
+    assert.deepEqual(
+      sourceCrumb({ ...now, shown: true, fresh: null }),
+      { kind: "back" },
+      "a source no longer there",
+    );
+  });
+
+  it("a first open from Activity names its source from the page just left", () => {
+    const first = { ...now, live: "WO-1053", replay: false };
+    const name = { kind: "name", name: "WO-1053" };
+    assert.deepEqual(sourceCrumb(first), name);
+    assert.deepEqual(sourceCrumb({ ...first, loading: false }), name);
+  });
+
+  it("a request opened from Notifications keeps Notifications", () => {
+    assert.deepEqual(sourceCrumb({ ...now, replay: false }), {
+      kind: "notifications",
+    });
+  });
+
+  it("the request view reads the source's name again: a work order's code, an asset's name", () => {
+    const named = view.slice(view.indexOf("const named = ()"));
+    const body = named.slice(0, named.indexOf("const first = "));
+    assert.match(body, /if \(replay === undefined\) return undefined;/);
+    assert.match(body, /assetById\.get\(replay\.recordId\)\?\.name \?\? null/);
+    assert.match(body, /orders\.kind === "loading"\) return undefined;/);
+    assert.match(body, /return order \? codeOf\(order\) : null;/);
+    assert.match(
+      view,
+      /live: source \?\? null,\s+replay: replay !== undefined,\s+shown: kept !== null,\s+loading: view\.kind === "loading",\s+fresh: named\(\),/,
+    );
+    // Every sheet the request view draws takes its crumb from the gate.
+    assert.equal(
+      view.match(/<CrumbSource\.Provider value=\{first\}>/g)?.length,
+      3,
+    );
+    assert.match(view, /const first = useContext\(CrumbSource\);/);
+  });
+
+  it("only Back and Forward mark the open as a replay, by id; S5 says only Back", () => {
+    const shows = shell.slice(shell.indexOf("showRequest: (requestId"));
+    assert.match(
+      shows.slice(0, shows.indexOf("onRequest:")),
+      /arrival,\s+replay: true,/,
+    );
+    assert.equal(shell.match(/replay: true/g)?.length, 1);
+    assert.match(
+      shell,
+      /\{\.\.\.\(requestView\.replay && requestView\.source\s+\? \{ replay: requestView\.source \}\s+: \{\}\)\}/,
+    );
+    // A first open's name is the page's own, kept apart from the source.
+    assert.match(shell, /label: way\.source\.label,/);
+    assert.match(
+      shell,
+      /\{\.\.\.\(requestView\.label \? \{ source: requestView\.label \} : \{\}\)\}/,
+    );
+    assert.match(view, /if \(refused\)\s+return <RequestRefused onBack/);
   });
 });
 
@@ -903,6 +1245,37 @@ describe("wiring", () => {
     );
   });
 
+  it("a failed Activity list shows its error and Try again beside a thread, Work's hidden one included", () => {
+    // Asset Activity has a thread even under Work, which hides comments: the
+    // list's failure still shows there, so a return never waits on one unseen.
+    assert.match(
+      activity,
+      /const entriesFailed = entriesShown && state\.status === "failed";/,
+    );
+    assert.match(
+      activity,
+      /const entriesFailure = entriesFailed \? \(\s+<div className="at-rail-failed" role="alert">\s+<p>\{words\.activityFailed\}<\/p>\s+\{activity\.online \? \(\s+<button[^>]+onClick=\{activity\.retry\}/,
+    );
+    assert.match(
+      activity,
+      /if \(entriesFailed && !thread\)\s+return \(\s+<>\s+\{head\}\s+\{entriesFailure\}/,
+    );
+    assert.match(
+      activity,
+      /\{showComments \? <CommentThreadState thread=\{thread\} \/> : null\}\s+\{\/\*[^*]+\*\/\}\s+\{entriesFailure\}\s+\{controls\.withdrawError/,
+    );
+    // The return waits on exactly that failure, which loads again by Try
+    // again or, offline, on reconnect.
+    assert.match(
+      activity,
+      /failed:\s+\(threadShown[^)]+\) \|\|\s+entriesFailed,/,
+    );
+    assert.match(
+      activity,
+      /if \(online && !wasOnline\.current\) setReloads\(\(n\) => n \+ 1\);/,
+    );
+  });
+
   it("the fallback focuses the nearest entry, else the Activity tab or heading", () => {
     const dom = read("activity-return-dom.ts");
     // One entry per line in both layouts: the list's items, and under
@@ -921,6 +1294,14 @@ describe("wiring", () => {
       dom,
       /focusOn\(entry\.querySelector<HTMLElement>\("\.request-way-in"\) \?\? entry\)/,
     );
+  });
+
+  it("scroll restoration is Hum's only while Going back runs, and handed back after", () => {
+    assert.match(
+      history,
+      /useEffect\(\(\) => \{\s+if \(!tabNavigation\(\)\) return;\s+const was = history\.scrollRestoration;\s+history\.scrollRestoration = "manual";\s+return \(\) => \{\s+history\.scrollRestoration = was;/,
+    );
+    assert.equal(history.match(/scrollRestoration = /g)?.length, 2);
   });
 
   it("navigation state is this sign-in's and this site's only", () => {

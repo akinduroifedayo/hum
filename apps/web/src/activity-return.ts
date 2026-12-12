@@ -6,6 +6,8 @@ import type { RequestSource } from "./request-ways-in-model.ts";
 // was and pushes one entry for the request. The URL never changes. Browser
 // Back, the source crumb and S5 `Back` all traverse to the stamped entry,
 // whose page is rebuilt (access checked again) and put back at the link.
+// A stamp holds ids only: a replayed open has nothing saved to show, so it
+// shows its loading state until its fresh read is in.
 
 /** The link that was opened: by event and carried run, never row or label. */
 export type ActivityAnchor =
@@ -30,9 +32,12 @@ export interface ActivityReturn extends ActivityPlace {
   recordId: string;
 }
 
+/** A source record by id: a stamp never keeps its name. */
+export type SourceRef = Pick<RequestSource, "table" | "recordId">;
+
 export type HumEntry =
-  | { at: "source"; source: RequestSource; place: ActivityPlace }
-  | { at: "request"; requestId: string; source: RequestSource };
+  | { at: "source"; source: SourceRef; place: ActivityPlace }
+  | { at: "request"; requestId: string; source: SourceRef };
 
 /** A history entry Hum stamped: this Shell's token, its site and its place in the tab. */
 export interface Stamp {
@@ -54,12 +59,12 @@ const isNumber = (v: unknown): v is number =>
 const isObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null;
 
-function sourceOf(v: unknown): RequestSource | null {
+function sourceOf(v: unknown): SourceRef | null {
   if (!isObject(v)) return null;
-  const { table, recordId, label } = v;
+  const { table, recordId } = v;
   if (table !== "work_order" && table !== "asset") return null;
-  if (!isText(recordId) || !isText(label)) return null;
-  return { table, recordId, label };
+  if (!isText(recordId)) return null;
+  return { table, recordId };
 }
 
 function anchorOf(v: unknown): ActivityAnchor | null {
@@ -116,16 +121,20 @@ export function readStamp(
   return null;
 }
 
-/** The two stamps an open from Activity writes: the source in place, then the request. */
+/**
+ * The two stamps an open from Activity writes: the source in place, then the
+ * request. The source goes in by id; its name stays on the page.
+ */
 export function openStamps(
   here: number | null,
   token: string,
   siteId: string,
-  source: RequestSource,
+  { table, recordId }: SourceRef,
   place: ActivityPlace,
   requestId: string,
 ): { source: Stamp; request: Stamp } {
   const idx = here ?? 0;
+  const source = { table, recordId };
   return {
     source: { token, siteId, idx, entry: { at: "source", source, place } },
     request: {
@@ -191,8 +200,9 @@ export function findAnchor(
 
 /**
  * The next step of a return once Activity shows: put the link back, wait for
- * the list (a failed load waits for `Try again` or the connection), load the
- * next older page, or fall back when the whole list is in and the link is gone.
+ * the list, load the next older page, or fall back when the whole list is in
+ * and the link is gone. A failed load waits at Activity's head (`failed`) for
+ * `Try again` or the connection.
  */
 export function restoreStep(now: {
   found: boolean;
@@ -200,11 +210,16 @@ export function restoreStep(now: {
   failed: boolean;
   hasMore: boolean;
   more: "idle" | "loading" | "failed";
-}): "place" | "wait" | "more" | "fallback" {
+}): "place" | "wait" | "failed" | "more" | "fallback" {
   if (now.loading) return "wait";
   if (now.found) return "place";
-  if (now.failed) return "wait";
-  if (now.hasMore) return now.more === "idle" ? "more" : "wait";
+  if (now.failed) return "failed";
+  if (now.hasMore)
+    return now.more === "idle"
+      ? "more"
+      : now.more === "failed"
+        ? "failed"
+        : "wait";
   return "fallback";
 }
 
@@ -350,3 +365,62 @@ export interface RequestPlace {
 export type RequestArrival =
   | { kind: "heading" }
   | { kind: "revisit"; place: RequestPlace };
+
+/** The crumb's first item: `Notifications`, the source's name, `Back` or S1's bar. */
+export type CrumbFirst =
+  | { kind: "notifications" }
+  | { kind: "name"; name: string }
+  | { kind: "back" }
+  | { kind: "bar" };
+
+/**
+ * The crumb's first item on the request view (#764). A first open from
+ * Activity names the source as the reader just saw it. A replay (Back or
+ * Forward) has the source by id only, so it names it from what is read
+ * again: S1's bar until the request is read and may be seen and the source
+ * is read too, then its name, or `Back` when it can't be named.
+ */
+export function sourceCrumb(now: {
+  /** The name a first open was given; null on a replay or with no source. */
+  live: string | null;
+  /** Opened again from a history entry. */
+  replay: boolean;
+  /** The request is read and may be seen. */
+  shown: boolean;
+  /** Nothing is read yet: S1. */
+  loading: boolean;
+  /** The source's name as read since: undefined while it loads, null when it isn't there. */
+  fresh: string | null | undefined;
+}): CrumbFirst {
+  if (!now.replay)
+    return now.live === null
+      ? { kind: "notifications" }
+      : { kind: "name", name: now.live };
+  if (!now.shown) return now.loading ? { kind: "bar" } : { kind: "back" };
+  if (now.fresh === undefined) return { kind: "bar" };
+  return now.fresh === null
+    ? { kind: "back" }
+    : { kind: "name", name: now.fresh };
+}
+
+/** What an entry shows, as Shell names what is on screen: `work_order:<id>`, `asset:<id>`, `request:<id>`. */
+export const entryShows = (stamp: Stamp): string =>
+  stamp.entry.at === "request"
+    ? `request:${stamp.entry.requestId}`
+    : `${stamp.entry.source.table}:${stamp.entry.source.recordId}`;
+
+/**
+ * Whether the reader has opened a record or page of their own since Hum last
+ * showed an entry, so the entries ahead of it are no longer Forward's (#768).
+ * Hum's own move counts once it settles on its entry, or on no record at all
+ * (an asset gone or refused); filtering and scrolling change nothing shown.
+ */
+export function movedOn(
+  armed: boolean,
+  now: { shows: string; expected: string | null; settling: boolean },
+): { armed: boolean; left: boolean } {
+  if (now.settling || now.expected === null) return { armed, left: false };
+  if (now.shows === now.expected) return { armed: true, left: false };
+  if (!armed) return { armed: now.shows.endsWith(":"), left: false };
+  return { armed: false, left: true };
+}

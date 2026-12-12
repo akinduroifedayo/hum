@@ -22,7 +22,12 @@ import {
   useState,
 } from "react";
 import { Badge } from "@/badge.tsx";
-import type { RequestArrival } from "../activity-return.ts";
+import {
+  type CrumbFirst,
+  type RequestArrival,
+  type SourceRef,
+  sourceCrumb,
+} from "../activity-return.ts";
 import { landRequest } from "../activity-return-dom.ts";
 import {
   RecordActivity,
@@ -116,6 +121,11 @@ export interface RequestViewPageProps {
    * heading, or where the reader left this request on a repeat visit.
    */
   arrival?: RequestArrival;
+  /**
+   * Opened again by Back or Forward (#768): the source by id, with no name.
+   * The crumb names it only from what is read again (`sourceCrumb`).
+   */
+  replay?: SourceRef;
   /** S5's `Back`: the page the request was opened from. */
   onBack: () => void;
   onOpenMySite: () => void;
@@ -123,7 +133,7 @@ export interface RequestViewPageProps {
 }
 
 export function RequestViewPage(props: RequestViewPageProps) {
-  const { open, session, source } = props;
+  const { open, session, source, replay } = props;
   if (open.kind === "email")
     return <EmailOpen {...props} notificationId={open.notificationId} />;
   // The site check on open: every link checks again, email links included.
@@ -132,19 +142,17 @@ export function RequestViewPage(props: RequestViewPageProps) {
       <RequestRefused onBack={props.onBack} onOpenMySite={props.onOpenMySite} />
     );
   return (
-    <CrumbSource.Provider value={source ?? null}>
-      <RequestView
-        {...props}
-        {...(source ? { onNotifications: props.onBack } : {})}
-        requestId={open.requestId}
-        commentId={open.commentId}
-      />
-    </CrumbSource.Provider>
+    <RequestView
+      {...props}
+      {...(replay || source ? { onNotifications: props.onBack } : {})}
+      requestId={open.requestId}
+      commentId={open.commentId}
+    />
   );
 }
 
-/** The crumb's first word when a work order or an asset opened the view (#764). */
-const CrumbSource = createContext<string | null>(null);
+/** The crumb's first item: the source when a work order or an asset opened the view (#764). */
+const CrumbSource = createContext<CrumbFirst>({ kind: "notifications" });
 
 /**
  * S5, Foundation rule 3: #146's privacy refusal word for word and a plain
@@ -300,7 +308,13 @@ function Sheet({
 }) {
   const own = useRef<HTMLButtonElement>(null);
   const ref = crumbRef ?? own;
-  const source = useContext(CrumbSource);
+  const first = useContext(CrumbSource);
+  const source =
+    first.kind === "name"
+      ? first.name
+      : first.kind === "back"
+        ? words.back
+        : null;
   const focusFirst = useRef(focusCrumb);
   useEffect(() => {
     if (focusFirst.current) ref.current?.focus();
@@ -312,14 +326,18 @@ function Sheet({
           <nav aria-label={shellCopy.breadcrumb}>
             <ol className="sheet-crumbs rv-crumbs">
               <li>
-                <button
-                  ref={ref}
-                  type="button"
-                  className="rv-crumb"
-                  onClick={onNotifications}
-                >
-                  {source ?? words.notifications}
-                </button>
+                {first.kind === "bar" ? (
+                  <CrumbSkeleton />
+                ) : (
+                  <button
+                    ref={ref}
+                    type="button"
+                    className="rv-crumb"
+                    onClick={onNotifications}
+                  >
+                    {source ?? words.notifications}
+                  </button>
+                )}
               </li>
               <li aria-current="page">
                 {crumb === null ? <CrumbSkeleton /> : crumb}
@@ -405,6 +423,8 @@ function RequestView({
   places,
   onNotifications,
   arrival,
+  source,
+  replay,
   onBack,
   onOpenMySite,
   onOpenOrder,
@@ -471,6 +491,24 @@ function RequestView({
     () => new Map(places.map((p) => [p.id, p])),
     [places],
   );
+  // A replay names its source only from what this view has read (#768).
+  const named = (): string | null | undefined => {
+    if (replay === undefined) return undefined;
+    if (replay.table === "asset")
+      return assetById.get(replay.recordId)?.name ?? null;
+    if (orders.kind === "loading") return undefined;
+    const order = orders.view?.work_orders.find(
+      (w) => w.id === replay.recordId,
+    );
+    return order ? codeOf(order) : null;
+  };
+  const first = sourceCrumb({
+    live: source ?? null,
+    replay: replay !== undefined,
+    shown: kept !== null,
+    loading: view.kind === "loading",
+    fresh: named(),
+  });
   const crumbRef = useRef<HTMLButtonElement>(null);
   const note = headNote(session);
   // Opened from Activity (#768): S1's `Loading request`, then the request's
@@ -492,16 +530,18 @@ function RequestView({
     return <RequestRefused onBack={onBack} onOpenMySite={onOpenMySite} />;
   if (view.kind === "loading")
     return (
-      <Sheet
-        crumb={null}
-        note={note}
-        onNotifications={onNotifications}
-        focusCrumb={!commentId && !arrival}
-        crumbRef={crumbRef}
-        rail={layout === "wide" ? <RailSkeleton /> : null}
-      >
-        <SheetSkeleton />
-      </Sheet>
+      <CrumbSource.Provider value={first}>
+        <Sheet
+          crumb={null}
+          note={note}
+          onNotifications={onNotifications}
+          focusCrumb={!commentId && !arrival}
+          crumbRef={crumbRef}
+          rail={layout === "wide" ? <RailSkeleton /> : null}
+        >
+          <SheetSkeleton />
+        </Sheet>
+      </CrumbSource.Provider>
     );
   const errorSheet =
     view.kind === "offline" || view.kind === "failed" ? (
@@ -527,7 +567,10 @@ function RequestView({
         />
       </Sheet>
     ) : null;
-  if (!kept) return errorSheet;
+  if (!kept)
+    return (
+      <CrumbSource.Provider value={first}>{errorSheet}</CrumbSource.Provider>
+    );
   const shownRequest = (
     <ShownRequest
       key={kept.request.id}
@@ -554,7 +597,7 @@ function RequestView({
   );
   // One tree either way, so the request (and its draft) never remounts.
   return (
-    <>
+    <CrumbSource.Provider value={first}>
       {errorSheet}
       <div
         hidden={errorSheet !== null}
@@ -562,7 +605,7 @@ function RequestView({
       >
         {shownRequest}
       </div>
-    </>
+    </CrumbSource.Provider>
   );
 }
 

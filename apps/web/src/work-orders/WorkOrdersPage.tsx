@@ -241,6 +241,8 @@ export interface WorkOrdersPageProps {
   onRefused: () => void;
   opening: string | null;
   onOpened: () => void;
+  /** The work order on screen, for Going back (#768). */
+  onSelected?: (id: string | null) => void;
   /** Open the Requests board, or one request on it, once. */
   requestsOpening?: boolean | string;
   onRequestsOpened?: () => void;
@@ -271,6 +273,7 @@ export function WorkOrdersPage({
   onRefused,
   opening,
   onOpened,
+  onSelected,
   requestsOpening = false,
   onRequestsOpened,
   workOrdersOpening = false,
@@ -416,6 +419,8 @@ export function WorkOrdersPage({
     setSelected(opening);
     onOpened();
   }, [opening, onOpened]);
+
+  useEffect(() => onSelected?.(selected), [selected, onSelected]);
 
   useEffect(() => {
     if (!requestsOpening) return;

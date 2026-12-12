@@ -23,7 +23,11 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import type { ActivityPlace, RequestArrival } from "../activity-return.ts";
+import type {
+  ActivityPlace,
+  RequestArrival,
+  SourceRef,
+} from "../activity-return.ts";
 import { AiSettingsPage } from "../ai/AiSettingsPage.tsx";
 import type { AiApi } from "../ai-api.ts";
 import { aiCopy } from "../ai-copy.ts";
@@ -140,7 +144,7 @@ import {
 import { createRequestLinksApi } from "../request-links-api.ts";
 import { requestLinksCopy } from "../request-links-copy.ts";
 import { requestRoute } from "../request-view-model.ts";
-import type { RequestSource, RequestWayIn } from "../request-ways-in-model.ts";
+import type { RequestWayIn } from "../request-ways-in-model.ts";
 import { RequestLinksPage } from "../requests/RequestLinksPage.tsx";
 import {
   type RequestViewOpen,
@@ -340,10 +344,14 @@ export function Shell({
     key: number;
     open: RequestViewOpen;
     from: ShellPage | "email";
-    /** A way in from a work order or an asset (#764): the crumb names it and back returns to it. */
-    source?: RequestSource;
+    /** A way in from a work order or an asset (#764): back returns to it. */
+    source?: SourceRef;
+    /** The crumb's first word, as the page just left showed it (#764). */
+    label?: string;
     /** Opened from Activity (#768): where focus lands. */
     arrival?: RequestArrival;
+    /** Opened again by Back or Forward (#768): no name, the source is named from what is read again. */
+    replay?: true;
   } | null>(null);
   const requestFromRef = useRef<ShellPage | "email" | null>(null);
   const locations = useLocations({
@@ -631,6 +639,7 @@ export function Shell({
     () => setWorkOrderOpening(null),
     [],
   );
+  const [orderShown, setOrderShown] = useState<string | null>(null);
   const settings = requestView
     ? ("request" as const)
     : page === "work-orders" && !workOrders
@@ -853,6 +862,7 @@ export function Shell({
     assets.recheck(id);
     openTarget({ kind: "asset", id });
   };
+  const [pendingAsset, setPendingAsset] = useState<PendingAsset | null>(null);
   // Going back (#768): browser Back and Forward, the crumb and S5 `Back`
   // between work order or asset Activity and a request opened from it.
   const activityHistory = useActivityHistory({
@@ -875,11 +885,23 @@ export function Shell({
         from: page,
         source,
         arrival,
+        replay: true,
       }),
     onRequest: () => requestView?.source !== undefined,
+    // A record or page the reader opens ends Forward into an older request.
+    shows: requestView
+      ? `request:${requestView.open.kind === "request" ? requestView.open.requestId : ""}`
+      : page === "work-orders"
+        ? `work_order:${orderShown ?? ""}`
+        : page === "assets"
+          ? assets.activeAsset
+            ? `asset:${assets.activeAsset.id}`
+            : `location:${locations.state.selected ?? ""}`
+          : page,
+    settling:
+      workOrderOpening !== null || pendingAsset !== null || assets.rechecking,
   });
   const { opened: openedFromActivity } = activityHistory;
-  const [pendingAsset, setPendingAsset] = useState<PendingAsset | null>(null);
   const openAssetRef = useRef(assets.openAsset);
   openAssetRef.current = assets.openAsset;
   const reopenedRef = useRef(assets.reopened);
@@ -1332,6 +1354,7 @@ export function Shell({
                     },
                     from: pageNow.current,
                     source: way.source,
+                    label: way.source.label,
                     ...(place ? { arrival: { kind: "heading" } as const } : {}),
                   });
                 }
@@ -1701,10 +1724,11 @@ export function Shell({
                   setNotificationsBack(from);
                 setPage("notifications");
               }}
-              {...(requestView.source
-                ? { source: requestView.source.label }
-                : {})}
+              {...(requestView.label ? { source: requestView.label } : {})}
               {...(requestView.arrival ? { arrival: requestView.arrival } : {})}
+              {...(requestView.replay && requestView.source
+                ? { replay: requestView.source }
+                : {})}
               onBack={() => {
                 if (activityHistory.back()) return;
                 const { source, from } = requestView;
@@ -1739,6 +1763,7 @@ export function Shell({
               onRefused={sites.onSitesChanged}
               opening={workOrderOpening}
               onOpened={clearWorkOrderOpening}
+              onSelected={setOrderShown}
               requestsOpening={requestsOpening}
               onRequestsOpened={clearRequestsOpening}
               workOrdersOpening={workOrdersOpening}
