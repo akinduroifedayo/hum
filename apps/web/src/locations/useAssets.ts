@@ -69,6 +69,8 @@ export function useAssets({
   const [catalog, setCatalog] = useState<readonly AssetType[] | null>(null);
   const [catalogFailed, setCatalogFailed] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
+  /** The asset a return reopens (#768), until it opens or is not there. */
+  const [reopening, setReopening] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
   const [detail, setDetail] = useState<{
     id: string;
@@ -108,6 +110,7 @@ export function useAssets({
     setCatalog(null);
     setCatalogFailed(false);
     setSelected(null);
+    setReopening(null);
     setExpanded(new Set());
     setDetail(null);
     setForm(null);
@@ -255,6 +258,7 @@ export function useAssets({
     if (id !== locations.state.selected)
       locations.dispatch({ type: "cancelled" });
     setSelected(null);
+    setReopening(null);
     setForm(null);
     locations.dispatch({ type: "selected", id });
     const path = id === null ? [] : tree.locations.path(id);
@@ -284,6 +288,7 @@ export function useAssets({
         : new Set([...previous, ...parents]),
     );
     setSelected(asset.id);
+    setReopening(null);
   };
   const openAsset = (asset: AssetRow) => {
     setForm(null);
@@ -376,12 +381,15 @@ export function useAssets({
   };
 
   /**
-   * Forgets the list, the open asset's page and its Activity and reads them
-   * again. A return to the asset (#768) shows nothing of it until a fresh
-   * read has checked access.
+   * Forgets the list, the open asset or place and its Activity, and reads
+   * them again for a return to asset `id` (#768). Assets shows only its
+   * loading state until a fresh read has checked access and `id` opens, or
+   * `reopened` says it is not there.
    */
-  const recheck = () => {
+  const recheck = (id: string) => {
     listSequence.current++;
+    openLocation(null);
+    setReopening(id);
     setView(null);
     setDetail(null);
     setActivity(null);
@@ -475,8 +483,9 @@ export function useAssets({
     reload,
     reloadDetail,
     recheck,
-    /** An asset is open while its list is read again: nothing of it shows yet. */
-    rechecking: view === null && selected !== null,
+    reopened: () => setReopening(null),
+    /** A return is reopening an asset: Assets shows only its loading state, or the list's refusal. */
+    rechecking: reopening !== null && view?.ok !== false,
     save,
     timeZone,
     recentMoves,

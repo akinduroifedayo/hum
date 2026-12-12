@@ -848,6 +848,11 @@ export function Shell({
   };
   const openTargetRef = useRef(openTarget);
   openTargetRef.current = openTarget;
+  // Access is checked again before the asset or its Activity shows (#768).
+  const reopenAsset = (id: string) => {
+    assets.recheck(id);
+    openTarget({ kind: "asset", id });
+  };
   // Going back (#768): browser Back and Forward, the crumb and S5 `Back`
   // between work order or asset Activity and a request opened from it.
   const activityHistory = useActivityHistory({
@@ -859,9 +864,7 @@ export function Shell({
     showSource: (source) => {
       if (source.table === "work_order") openWorkOrder(source.recordId);
       else {
-        // Access is checked again before the asset or its Activity shows.
-        assets.recheck();
-        openTarget({ kind: "asset", id: source.recordId });
+        reopenAsset(source.recordId);
         assets.setRailTab("activity");
       }
     },
@@ -879,6 +882,8 @@ export function Shell({
   const [pendingAsset, setPendingAsset] = useState<PendingAsset | null>(null);
   const openAssetRef = useRef(assets.openAsset);
   openAssetRef.current = assets.openAsset;
+  const reopenedRef = useRef(assets.reopened);
+  reopenedRef.current = assets.reopened;
   const assetsList =
     assets.view === null ? "loading" : assets.view.ok ? "loaded" : "failed";
   const locationsReady =
@@ -898,6 +903,8 @@ export function Shell({
     if (step.kind === "wait") return;
     setPendingAsset(null);
     if (step.kind === "open") openAssetRef.current(step.row);
+    // Not there or refused: Assets as it shows a missing record, nothing open.
+    else reopenedRef.current();
   }, [
     pendingAsset,
     site.id,
@@ -1546,6 +1553,7 @@ export function Shell({
     <Rail
       assets={assets}
       state={locations.state}
+      loading={assets.rechecking}
       siteName={site.name}
       siteCode={site.code}
       assetCount={
@@ -1702,10 +1710,9 @@ export function Shell({
                 const { source, from } = requestView;
                 if (source?.table === "work_order")
                   openWorkOrder(source.recordId);
-                else if (source?.table === "asset") {
-                  assets.recheck();
-                  setPage("assets");
-                } else setPage(from === "email" ? "notifications" : from);
+                else if (source?.table === "asset")
+                  reopenAsset(source.recordId);
+                else setPage(from === "email" ? "notifications" : from);
               }}
               onOpenMySite={() => setPage("assets")}
               onOpenOrder={openWorkOrder}

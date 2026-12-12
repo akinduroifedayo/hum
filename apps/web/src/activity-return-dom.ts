@@ -113,6 +113,15 @@ function holdPlace(link: HTMLElement, area: Element, offset: number) {
   frame = requestAnimationFrame(tick);
 }
 
+/** Whether `el` is in one of Activity's own failed states, beside its head. */
+export function inActivityRetry(el: EventTarget | null): boolean {
+  if (!(el instanceof Element)) return false;
+  const state = el.closest(
+    '.at-rail-failed, .audit-activity-more[role="alert"], .comment-state, .state-failed',
+  );
+  return !!state?.parentElement?.querySelector(":scope > .audit-activity-head");
+}
+
 /** What the reader does that ends a pending return or a held place. */
 export const STOPS = ["wheel", "touchstart", "pointerdown", "keydown"] as const;
 

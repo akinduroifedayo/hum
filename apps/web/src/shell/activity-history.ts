@@ -6,15 +6,38 @@ import {
   type RequestArrival,
   type RequestPlace,
   readStamp,
+  returnInput,
   type Stamp,
   stampState,
 } from "../activity-return.ts";
-import { requestPlace, STOPS } from "../activity-return-dom.ts";
+import {
+  inActivityRetry,
+  requestPlace,
+  STOPS,
+} from "../activity-return-dom.ts";
 import { createTraversal } from "../activity-traversal.ts";
 import type { RequestSource, RequestWayIn } from "../request-ways-in-model.ts";
 
 // Going back (web, #768): the tab's history for a request opened from work
 // order or asset Activity. Hum stamps two entries and keeps the rest native.
+
+/** The Navigation API, which TypeScript's DOM types don't have yet. */
+interface TabNavigation {
+  readonly currentEntry: { readonly index: number } | null;
+  entries(): { readonly key: string }[];
+  traverseTo(key: string): {
+    committed: Promise<unknown>;
+    finished: Promise<unknown>;
+  };
+}
+
+/**
+ * The tab's history, where Hum can traverse to one entry by its place
+ * rather than by a distance. Without it Hum stamps nothing and Back and
+ * Forward stay the browser's own.
+ */
+const tabNavigation = () =>
+  (window as Window & { navigation?: TabNavigation }).navigation ?? null;
 
 export interface ActivityHistory {
   /** The Activity a traversal is putting back, until it lands or the reader moves on. */
@@ -74,9 +97,24 @@ export function useActivityHistory(shell: {
       );
     }
   };
+  const traverse = (to: Stamp, done: () => void) => {
+    // Once the `popstate` it fired, in the same task, has run.
+    const after = () => setTimeout(done);
+    const tab = tabNavigation();
+    const now = readStamp(history.state, token.current, latest.current.siteId);
+    const entry =
+      tab?.currentEntry && now
+        ? tab.entries()[tab.currentEntry.index + to.idx - now.idx]
+        : undefined;
+    // Not an entry this sign-in stamped: the tab's history is the browser's.
+    if (!tab || !entry) return nav.moved(null);
+    const { committed, finished } = tab.traverseTo(entry.key);
+    finished.catch(() => {});
+    committed.then(after, after);
+  };
   const [nav] = useState(() =>
     createTraversal({
-      go: (delta) => history.go(delta),
+      traverse,
       guarded: () => latest.current.guarded(),
       ask: (go, stay) => latest.current.ask(go, stay),
       show,
@@ -109,11 +147,25 @@ export function useActivityHistory(shell: {
     return () => window.removeEventListener("popstate", onPop);
   }, [nav]);
 
-  // A pending return ends when the reader scrolls, points, touches or types.
-  const pending = returning !== null;
+  // A pending return ends when the reader scrolls, points, touches or types,
+  // except on Activity's own Try again, which resumes it.
+  const pending = returning?.id;
   useEffect(() => {
-    if (!pending) return;
-    const stop = () => setReturning(null);
+    if (pending === undefined) return;
+    const end = () => setReturning((was) => (was?.id === pending ? null : was));
+    const stop = (event: Event) => {
+      const input = returnInput({
+        type: event.type,
+        key: event instanceof KeyboardEvent ? event.key : undefined,
+        onRetry: inActivityRetry(event.target),
+      });
+      if (input === "end") end();
+      // After the browser has moved focus.
+      else if (input === "focus")
+        setTimeout(() => {
+          if (!inActivityRetry(document.activeElement)) end();
+        });
+    };
     for (const type of STOPS)
       window.addEventListener(type, stop, { capture: true, passive: true });
     return () => {
@@ -128,7 +180,7 @@ export function useActivityHistory(shell: {
 
   const opened = useCallback(
     (way: RequestWayIn, place: ActivityPlace | undefined) => {
-      if (!place) return;
+      if (!place || !tabNavigation()) return;
       const stamps = openStamps(
         nav.here?.idx ?? null,
         token.current,

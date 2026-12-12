@@ -16,6 +16,7 @@ import {
   openStamps,
   readStamp,
   restoreStep,
+  returnInput,
   returnKind,
   type Stamp,
   scrollFor,
@@ -156,20 +157,40 @@ describe("browser Back and Forward with the leave checks", () => {
   });
 
   /**
-   * A tab's session history as the browser runs it: each traversal (a
-   * press, or Hum's `history.go`) waits in one queue and runs in order,
-   * relative to where the tab is when it runs, then fires `popstate`.
+   * A tab's session history as the browser runs it: each traversal waits in
+   * one queue and runs in order. A press is relative to where the tab is
+   * when it runs; Hum's goes to one entry (Navigation API `traverseTo`), is
+   * skipped if the tab is already there, and is done early when a press
+   * lands there first. Each `done` is a task of its own, after `popstate`.
    */
   function tab(entries: (Stamp | null)[], start: number, guarded = true) {
     let index = start;
-    const queue: { delta: number; by: "reader" | "hum" }[] = [];
+    const queue: (
+      | { by: "reader"; delta: number }
+      | { by: "hum"; idx: number }
+    )[] = [];
+    const upcoming = new Map<number, (() => void)[]>();
+    const tasks: (() => void)[] = [];
     let mostQueued = 0;
     const shown: number[] = [];
     let dialogs = 0;
+    let open = 0;
+    let mostOpen = 0;
     let answer: { discard: () => void; stay: () => void } | null = null;
+    const land = (idx: number) => {
+      index = idx;
+      nav.popped(entries[idx] ?? null);
+      const due = upcoming.get(idx);
+      upcoming.delete(idx);
+      if (due) tasks.push(...due);
+    };
     const nav = createTraversal({
-      go: (delta) => {
-        queue.push({ delta, by: "hum" });
+      traverse: (to, done) => {
+        if (to.idx === index) return void tasks.push(done);
+        const due = upcoming.get(to.idx);
+        if (due) return void due.push(done);
+        upcoming.set(to.idx, [done]);
+        queue.push({ by: "hum", idx: to.idx });
         mostQueued = Math.max(
           mostQueued,
           queue.filter((q) => q.by === "hum").length,
@@ -178,25 +199,51 @@ describe("browser Back and Forward with the leave checks", () => {
       guarded: () => guarded,
       ask: (discard, stay) => {
         dialogs += 1;
-        answer = { discard, stay };
+        open += 1;
+        mostOpen = Math.max(mostOpen, open);
+        let showing = true;
+        const close = () => {
+          if (showing) open -= 1;
+          showing = false;
+        };
+        answer = {
+          discard: () => {
+            close();
+            // Discard drops the draft.
+            guarded = false;
+            discard();
+          },
+          stay: () => {
+            close();
+            stay();
+          },
+        };
       },
       show: (to) => shown.push(to.idx),
     });
     nav.moved(entries[start] ?? null);
     const t = {
-      back: () => queue.push({ delta: -1, by: "reader" }),
-      forward: () => queue.push({ delta: 1, by: "reader" }),
+      back: () => queue.push({ by: "reader", delta: -1 }),
+      forward: () => queue.push({ by: "reader", delta: 1 }),
       /** Runs the next waiting traversal. */
       step() {
         const next = queue.shift();
         assert.ok(next, "a traversal is waiting");
-        const to = index + next.delta;
-        if (to < 0 || to >= entries.length) return;
-        index = to;
-        nav.popped(entries[index] ?? null);
+        const to = next.by === "hum" ? next.idx : index + next.delta;
+        if (to < 0 || to >= entries.length || to === index) return;
+        land(to);
+      },
+      /** Runs Hum's next due `done`. */
+      task() {
+        const next = tasks.shift();
+        assert.ok(next, "a task is due");
+        next();
       },
       settle() {
-        while (queue.length) t.step();
+        while (tasks.length || queue.length) {
+          if (tasks.length) t.task();
+          else t.step();
+        }
       },
       discard: () => answer?.discard(),
       stay: () => answer?.stay(),
@@ -206,12 +253,21 @@ describe("browser Back and Forward with the leave checks", () => {
       get waiting() {
         return queue.length;
       },
+      get due() {
+        return tasks.length;
+      },
       get here() {
         return nav.here?.idx;
       },
       shown,
       get dialogs() {
         return dialogs;
+      },
+      get open() {
+        return open;
+      },
+      get mostOpen() {
+        return mostOpen;
       },
       get mostQueued() {
         return mostQueued;
@@ -223,6 +279,7 @@ describe("browser Back and Forward with the leave checks", () => {
     return t;
   }
   const three = () => [at(0), at(1), at(2)];
+  const stamped = (n: number) => Array.from({ length: n }, (_, i) => at(i));
 
   it("a clean page shows the destination", () => {
     const t = tab(three(), 1, false);
@@ -236,7 +293,7 @@ describe("browser Back and Forward with the leave checks", () => {
     assert.equal(t.dialogs, 0);
   });
 
-  it("a dirty guarded page steps back and asks, both directions", () => {
+  it("a dirty guarded page goes back and asks, both directions", () => {
     for (const press of ["back", "forward"] as const) {
       const t = tab(three(), 1);
       t[press]();
@@ -247,14 +304,13 @@ describe("browser Back and Forward with the leave checks", () => {
     }
   });
 
-  it("Back, the step back, Forward while the dialog is open, then Discard goes Back once", () => {
+  it("Back, the way back, Forward while the dialog is open, then Discard goes Back once", () => {
     const t = tab(three(), 1);
     t.back();
-    t.step(); // Back lands on 0; Hum steps back
-    t.step(); // the step back lands on 1
+    t.step(); // Back lands on 0; Hum goes back to 1
+    t.settle();
     t.forward();
-    t.step(); // Forward lands on 2; Hum steps back, the dialog stays
-    t.step();
+    t.settle(); // Forward lands on 2 and is undone; the dialog stays
     assert.equal(t.index, 1);
     assert.equal(t.dialogs, 1, "no second dialog");
     t.discard();
@@ -264,41 +320,86 @@ describe("browser Back and Forward with the leave checks", () => {
     assert.equal(t.here, 0);
   });
 
-  it("Discard before the step back has landed waits for it", () => {
+  it("Discard before the way back has landed waits for it", () => {
     const t = tab(three(), 1);
     t.back();
-    t.step(); // on 0; the step back is waiting
+    t.step(); // on 0; Hum's way back is waiting
     t.discard();
-    assert.equal(t.waiting, 1, "no replay queued behind the step back");
-    t.step(); // the step back lands on 1, then the replay is queued
+    assert.equal(t.waiting, 1, "nothing queued behind the way back");
+    t.step(); // the way back lands on 1
+    t.task(); // then the move is replayed
     assert.equal(t.waiting, 1);
-    t.step();
+    t.settle();
     assert.deepEqual(t.shown, [0]);
     assert.equal(t.index, 0);
   });
 
+  it("a Back queued before Discard lands on the move, and Hum goes no further", () => {
+    const t = tab(stamped(4), 2);
+    t.back();
+    t.settle();
+    t.back(); // pressed while the dialog is open, still in the browser's queue
+    t.discard(); // Hum's move to 1 queues behind it
+    t.settle();
+    assert.equal(t.index, 1, "the confirmed move, not one past it");
+    assert.equal(t.here, 1);
+    assert.deepEqual(t.shown, [1]);
+    assert.equal(t.waiting + t.due, 0);
+  });
+
+  it("the same Back pressed after Discard has landed is the reader's next move", () => {
+    const t = tab(stamped(4), 2);
+    t.back();
+    t.settle();
+    t.discard();
+    t.settle();
+    t.back();
+    t.settle();
+    assert.equal(t.index, 0);
+    assert.deepEqual(t.shown, [1, 0]);
+  });
+
+  it("a Back still in the browser's queue at Keep editing asks again when it lands; the reader stays", () => {
+    // Hum can't see a press before its `popstate`, and a traversal to the
+    // entry the tab is on never queues, so nothing of Hum's runs after it.
+    const t = tab(stamped(4), 2);
+    t.back();
+    t.settle();
+    t.back();
+    t.stay();
+    t.settle();
+    assert.equal(t.index, 2);
+    assert.deepEqual(t.shown, []);
+    assert.equal(t.dialogs, 2);
+    assert.equal(t.mostOpen, 1, "one after the other, never two at once");
+  });
+
   it("repeated presses while the dialog is open neither stack a dialog nor skip an entry", () => {
-    const t = tab([at(0), at(1), at(2), at(3)], 2);
+    const t = tab(stamped(4), 2);
     t.back();
     t.step();
-    t.back(); // queued behind Hum's step back
+    t.back(); // queued behind Hum's way back
     t.back();
     t.settle();
     t.forward();
     t.settle();
     assert.equal(t.dialogs, 1);
     assert.equal(t.index, 2, "still where the reader was");
-    assert.equal(t.mostQueued, 1, "one step back on its way at a time");
+    assert.equal(
+      t.mostQueued,
+      1,
+      "one traversal of Hum's on its way at a time",
+    );
     t.discard();
     t.settle();
     assert.deepEqual(t.shown, [1], "the first press's move");
   });
 
-  it("a press that slips in before the step back lands keeps the first move", () => {
+  it("a press that slips in before the way back lands keeps the first move", () => {
     const t = tab(three(), 1);
     t.back();
-    t.forward(); // pressed before Hum's step back was queued
-    t.step(); // Back lands on 0; Hum's step back queues behind Forward
+    t.forward(); // pressed before Hum's way back was queued
+    t.step(); // Back lands on 0; Hum's way back queues behind Forward
     t.settle();
     assert.equal(t.index, 1);
     assert.equal(t.dialogs, 1);
@@ -312,6 +413,7 @@ describe("browser Back and Forward with the leave checks", () => {
     t.back();
     t.settle();
     t.stay();
+    t.settle();
     assert.equal(t.index, 1);
     t.forward();
     t.settle();
@@ -328,7 +430,8 @@ describe("browser Back and Forward with the leave checks", () => {
     t.settle();
     t.stay();
     t.discard();
-    assert.equal(t.waiting, 0);
+    t.settle();
+    assert.equal(t.index, 1);
     assert.deepEqual(t.shown, []);
   });
 
@@ -339,6 +442,67 @@ describe("browser Back and Forward with the leave checks", () => {
     assert.equal(t.dialogs, 0);
     assert.equal(t.index, 0);
     assert.deepEqual(t.shown, []);
+  });
+
+  it("however presses, Hum's traversals and the answer interleave, it ends on the start or the confirmed move", () => {
+    // A small seeded generator, so a failure names its run.
+    let seed = 768;
+    const next = () => {
+      seed = (seed * 1103515245 + 12345) % 2147483648;
+      return seed / 2147483648;
+    };
+    for (let run = 0; run < 20000; run++) {
+      const begin = 2 + Math.floor(next() * 2);
+      const t = tab(stamped(6), begin);
+      const first = next() < 0.5 ? "back" : "forward";
+      const held = first === "back" ? begin - 1 : begin + 1;
+      t[first]();
+      const discard = next() < 0.5;
+      let presses = Math.floor(next() * 5);
+      let answered = false;
+      const trace: string[] = [first];
+      for (let n = 0; n < 200 && !(answered && t.waiting + t.due === 0); n++) {
+        const roll = next();
+        if (!answered && presses > 0 && roll < 0.3) {
+          const press = next() < 0.5 ? "back" : "forward";
+          t[press]();
+          presses -= 1;
+          trace.push(press);
+        } else if (!answered && t.dialogs > 0 && roll < 0.45) {
+          answered = true;
+          t[discard ? "discard" : "stay"]();
+          trace.push(discard ? "discard" : "stay");
+        } else if (t.due && (roll < 0.7 || !t.waiting)) {
+          t.task();
+          trace.push("task");
+        } else if (t.waiting) {
+          t.step();
+          trace.push("step");
+        } else if (!answered && t.dialogs > 0) {
+          answered = true;
+          t[discard ? "discard" : "stay"]();
+          trace.push(discard ? "discard" : "stay");
+        }
+      }
+      const why = `run ${run} from ${begin}: ${trace.join(" ")}`;
+      assert.ok(answered, why);
+      assert.equal(t.waiting + t.due, 0, why);
+      const end = discard ? held : begin;
+      assert.equal(t.index, end, `the tab ends on ${end}, ${why}`);
+      assert.equal(t.here, end, `Hum shows ${end}, ${why}`);
+      assert.equal(t.mostOpen, 1, `never two dialogs at once, ${why}`);
+      if (discard) {
+        assert.equal(t.dialogs, 1, `one dialog, ${why}`);
+        // With two presses queued around Hum's own, one of Hum's can land
+        // after a press reached the same entry first, so another entry can
+        // show on the way; the move shows first and last.
+        assert.equal(t.shown[0], held, `the move shows first, ${why}`);
+        assert.equal(t.shown.at(-1), held, `and last, ${why}`);
+      } else {
+        // A press still queued at Keep editing may ask again (see above).
+        assert.deepEqual(t.shown, [], `the draft stays, ${why}`);
+      }
+    }
   });
 });
 
@@ -429,6 +593,26 @@ describe("restoring Activity", () => {
       restoreStep({ ...idle, hasMore: true, more: "failed" }),
       "wait",
     );
+  });
+
+  it("pressing Activity's own Try again keeps the return; moving on ends it", () => {
+    const on = (type: string, key?: string) =>
+      returnInput({ type, key, onRetry: true });
+    const off = (type: string, key?: string) =>
+      returnInput({ type, key, onRetry: false });
+    for (const type of ["pointerdown", "touchstart"])
+      assert.equal(on(type), "keep", type);
+    assert.equal(on("keydown", "Enter"), "keep");
+    assert.equal(on("keydown", " "), "keep");
+    // Tab may be on its way to Try again: where focus lands decides.
+    assert.equal(off("keydown", "Tab"), "focus");
+    assert.equal(on("keydown", "Tab"), "focus");
+    // A scroll, an arrow key or a press anywhere else ends it.
+    assert.equal(on("wheel"), "end");
+    assert.equal(on("keydown", "ArrowDown"), "end");
+    for (const type of ["pointerdown", "touchstart", "wheel"])
+      assert.equal(off(type), "end", type);
+    assert.equal(off("keydown", "Enter"), "end");
   });
 
   it("falls back once the whole list is in and the link is gone", () => {
@@ -550,7 +734,7 @@ describe("wiring", () => {
       shell,
       /ask: \(go, stay\) => guard\(\(\) => leavePage\(go, stay\), stay\)/,
     );
-    assert.match(history, /go: \(delta\) => history\.go\(delta\)/);
+    assert.match(history, /traverseTo\(entry\.key\)/);
     assert.match(
       history,
       /nav\.popped\(readStamp\(event\.state, token\.current, latest\.current\.siteId\)\)/,
@@ -591,7 +775,9 @@ describe("wiring", () => {
 
   it("a return to an asset reads it again before it or its Activity shows", () => {
     const assets = read("locations/useAssets.ts");
-    const recheck = assets.slice(assets.indexOf("const recheck = () => {"));
+    const recheck = assets.slice(
+      assets.indexOf("const recheck = (id: string) => {"),
+    );
     const body = recheck.slice(0, recheck.indexOf("};"));
     for (const forget of [
       "setView(null)",
@@ -602,18 +788,65 @@ describe("wiring", () => {
       "reloadActivity()",
     ])
       assert.ok(body.includes(forget), forget);
-    assert.match(assets, /rechecking: view === null && selected !== null/);
     assert.match(
       shell,
-      /assets\.recheck\(\);\s+openTarget\(\{ kind: "asset", id: source\.recordId \}\)/,
+      /const reopenAsset = \(id: string\) => \{\s+assets\.recheck\(id\);\s+openTarget\(\{ kind: "asset", id \}\);/,
     );
+    assert.match(shell, /else \{\s+reopenAsset\(source\.recordId\);/);
     assert.match(
       shell,
-      /source\?\.table === "asset"\) \{\s+assets\.recheck\(\);\s+setPage\("assets"\);/,
+      /source\?\.table === "asset"\)\s+reopenAsset\(source\.recordId\);/,
     );
     assert.match(
       read("shell/WorkSheet.tsx"),
       /load\.kind === "loading" \|\| assets\.rechecking \? \(\s+<SheetSkeleton \/>/,
+    );
+  });
+
+  it("an asset selected before the return never shows: only the one returned to, or its refusal or absence", () => {
+    const assets = read("locations/useAssets.ts");
+    const recheck = assets.slice(
+      assets.indexOf("const recheck = (id: string) => {"),
+    );
+    const body = recheck.slice(0, recheck.indexOf("};"));
+    // The old asset and its place are let go, and the one returned to waits.
+    assert.match(body, /openLocation\(null\);\s+setReopening\(id\);/);
+    const openLocation = assets.slice(assets.indexOf("const openLocation"));
+    assert.match(
+      openLocation.slice(0, openLocation.indexOf("};")),
+      /setSelected\(null\);\s+setReopening\(null\);/,
+    );
+    assert.match(
+      assets,
+      /const activeAsset = selected === null \? undefined : tree\.get\(selected\);/,
+    );
+    // Until it opens, Assets shows its loading state; a refusal shows as usual.
+    assert.match(
+      assets,
+      /rechecking: reopening !== null && view\?\.ok !== false/,
+    );
+    const reveal = assets.slice(assets.indexOf("const revealAsset"));
+    assert.match(
+      reveal.slice(0, reveal.indexOf("};")),
+      /setSelected\(asset\.id\);\s+setReopening\(null\);/,
+    );
+    // Not on the fresh list: the open is dropped and nothing stays open.
+    assert.match(
+      shell,
+      /if \(step\.kind === "open"\) openAssetRef\.current\(step\.row\);\s+\/\/[^\n]*\n\s+else reopenedRef\.current\(\);/,
+    );
+    assert.match(assets, /reopened: \(\) => setReopening\(null\)/);
+    // The wide rail shows its own loading state, not a place's Details or Activity.
+    assert.match(
+      shell,
+      /<Rail\s+assets=\{assets\}\s+state=\{locations\.state\}\s+loading=\{assets\.rechecking\}/,
+    );
+    const rail = read("shell/Rail.tsx");
+    assert.match(rail, /const tabs = assets && selected !== null && !loading;/);
+    assert.match(rail, /load\.kind === "loaded" && !loading \? \(/);
+    assert.match(
+      rail,
+      /load\.kind === "loading" \|\| loading \? \(\s+<div className="loc-rail-skeleton"/,
     );
   });
 
@@ -635,6 +868,38 @@ describe("wiring", () => {
     assert.equal(
       pendingAssetStep(pending, { ...now, list: "loaded" }).kind,
       "open",
+    );
+  });
+
+  it("Try again in each of Activity's failed states is the one that keeps a return", () => {
+    const dom = read("activity-return-dom.ts");
+    const states = dom.match(/el\.closest\(\s*'([^']+)'/)?.[1]?.split(", ");
+    assert.deepEqual(states, [
+      ".at-rail-failed",
+      '.audit-activity-more[role="alert"]',
+      ".comment-state",
+      ".state-failed",
+    ]);
+    assert.match(dom, /querySelector\(":scope > \.audit-activity-head"\)/);
+    // Each sits beside Activity's head: the list, older entries, comments.
+    assert.match(activity, /className="at-rail-failed" role="alert"/);
+    assert.match(activity, /className="audit-activity-more" role="alert"/);
+    assert.equal(
+      activity.match(
+        /\{head\}\s*\{(thread|showComments) \? <CommentThreadState/g,
+      )?.length,
+      2,
+    );
+    const thread = read("comments/Thread.tsx");
+    assert.match(
+      thread,
+      /<div className="comment-state">\s*<div role="alert">/,
+    );
+    assert.match(read("shell/States.tsx"), /className=\{`state-failed\$/);
+    assert.match(history, /onRetry: inActivityRetry\(event\.target\)/);
+    assert.match(
+      history,
+      /else if \(input === "focus"\)\s*setTimeout\(\(\) => \{\s*if \(!inActivityRetry\(document\.activeElement\)\) end\(\);/,
     );
   });
 

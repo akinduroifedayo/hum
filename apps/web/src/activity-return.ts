@@ -208,6 +208,23 @@ export function restoreStep(now: {
   return "fallback";
 }
 
+/**
+ * What the reader's input does to a pending return (DESIGN.md › Going back
+ * › Changed data). Pressing Activity's own Try again, by pointer, touch,
+ * `Enter` or `Space`, resumes it; `Tab` waits to see where focus lands;
+ * anything else (a scroll, another control, a key) ends it.
+ */
+export function returnInput(input: {
+  type: string;
+  key?: string;
+  onRetry: boolean;
+}): "end" | "keep" | "focus" {
+  if (input.key === "Tab") return "focus";
+  if (!input.onRetry || input.type === "wheel") return "end";
+  if (input.type !== "keydown") return "keep";
+  return input.key === "Enter" || input.key === " " ? "keep" : "end";
+}
+
 /** The Kind to return to: the one picked, even at 0, or All when it no longer exists. */
 export function returnKind(
   kind: string | null,

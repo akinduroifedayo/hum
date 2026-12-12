@@ -2,15 +2,17 @@ import type { Stamp } from "./activity-return.ts";
 
 // Browser Back and Forward between the entries Hum stamped (#768), behind
 // the page's leave checks. By the time `popstate` fires the browser has
-// already moved, so a guarded page steps back to where the reader was and
+// already moved, so a guarded page goes back to where the reader was and
 // asks. The move the reader answers is the first one held: a later press
-// while the dialog is open is stepped back and never replaces it.
+// while the dialog is open is undone and never replaces it.
 //
-// The browser runs traversals (a press, or Hum's `history.go`) one at a
-// time, in order, each relative to where the tab is when it runs. Hum keeps
-// at most one step of its own on its way: a `popstate` that moved by that
-// step's distance is taken as it landing, and only then, from where the tab
-// really is, does Hum step again. Discard's replay waits the same way.
+// The browser runs traversals (a press, or Hum's own) one at a time, in
+// order. A press is relative to where the tab is when it runs; Hum's own
+// traversal goes to one entry, by its place in history, wherever the tab
+// is by then. So Hum never has to tell a press from its own landing: while
+// its traversal is on its way a `popstate` is only noted, and when it is
+// done Hum checks the tab is on that entry, going there again if a press
+// moved it off.
 
 export interface Traversal {
   /** The entry Hum shows. */
@@ -22,7 +24,12 @@ export interface Traversal {
 }
 
 export function createTraversal(io: {
-  go: (delta: number) => void;
+  /**
+   * Traverses to `to`'s entry, wherever the tab is when the browser runs it,
+   * and calls `done` once the tab has been there and every `popstate` up to
+   * then has fired. A press already queued that lands there does it instead.
+   */
+  traverse: (to: Stamp, done: () => void) => void;
   /** Whether the page shown asks before it is left. */
   guarded: () => boolean;
   /** Runs the page's leave check: `discard` goes on, `stay` cancels. */
@@ -32,25 +39,78 @@ export function createTraversal(io: {
 }): Traversal {
   let here: Stamp | null = null;
   /** Where the tab is, as of the last `popstate`. */
-  let at: number | null = null;
-  /** Hum's own step on its way, by its distance. */
-  let stepping: number | null = null;
+  let at: Stamp | null = null;
+  /** Where Hum's latest traversal is going, until it is done. */
+  let goal: Stamp | null = null;
+  let trips = 0;
   /** The move asked about, until Discard lands it or the reader stays. */
   let held: Stamp | null = null;
-  /** Discard came while Hum was still stepping back. */
+  /** Discard came while Hum was still going back. */
   let confirmed = false;
-  /** Where Discard's replay is going. */
-  let passing: Stamp | null = null;
 
-  const step = (delta: number) => {
-    stepping = delta;
-    io.go(delta);
+  const go = (to: Stamp) => {
+    goal = to;
+    trips += 1;
+    const trip = trips;
+    io.traverse(to, () => {
+      // Only the latest counts: it runs after every earlier one.
+      if (trip !== trips) return;
+      goal = null;
+      arrived(to);
+    });
   };
+
   const replay = () => {
-    if (held === null || here === null || at === null) return;
+    if (held === null) return;
     confirmed = false;
-    passing = held;
-    step(held.idx - at);
+    go(held);
+  };
+
+  const arrived = (to: Stamp) => {
+    if (here === null || at === null) return;
+    // A press got in after it: Hum's move isn't over until the tab is there.
+    if (at.idx !== to.idx) return go(to);
+    if (to.idx !== here.idx) {
+      // Discard's move landed.
+      const from = here;
+      here = to;
+      held = null;
+      io.show(to, from);
+    } else if (confirmed) replay();
+  };
+
+  /** A `popstate` Hum didn't cause: the reader moved to `to`. */
+  const pressed = (to: Stamp) => {
+    if (here === null) return;
+    if (held !== null) {
+      // The dialog is open: the press is undone, the held move kept.
+      go(here);
+      return;
+    }
+    if (!io.guarded()) {
+      const from = here;
+      here = to;
+      io.show(to, from);
+      return;
+    }
+    const move = to;
+    held = move;
+    io.ask(
+      () => {
+        if (held !== move) return;
+        if (goal === null) replay();
+        else confirmed = true;
+      },
+      () => {
+        if (held !== move) return;
+        held = null;
+        confirmed = false;
+        // Settles on where the reader stays, past any press still queued.
+        if (here) go(here);
+      },
+    );
+    // Back to where the reader was; nothing of the destination shows.
+    go(here);
   };
 
   return {
@@ -59,55 +119,17 @@ export function createTraversal(io: {
     },
     moved(next) {
       here = next;
-      at = next?.idx ?? null;
-      stepping = null;
+      at = next;
+      goal = null;
+      trips += 1;
       held = null;
       confirmed = false;
-      passing = null;
     },
     popped(to) {
-      if (to === null || here === null || at === null) return;
-      const ours = stepping !== null && to.idx - at === stepping;
-      if (ours) stepping = null;
-      at = to.idx;
-      if (passing !== null) {
-        if (at === passing.idx) {
-          const from = here;
-          here = to;
-          passing = null;
-          held = null;
-          io.show(to, from);
-        } else if (stepping === null) step(passing.idx - at);
-        return;
-      }
-      if (at === here.idx) {
-        if (stepping === null && confirmed) replay();
-        return;
-      }
-      if (!ours && held === null) {
-        if (!io.guarded()) {
-          const from = here;
-          here = to;
-          io.show(to, from);
-          return;
-        }
-        const move = to;
-        held = move;
-        io.ask(
-          () => {
-            if (held !== move) return;
-            if (stepping === null && at === here?.idx) replay();
-            else confirmed = true;
-          },
-          () => {
-            if (held !== move) return;
-            held = null;
-            confirmed = false;
-          },
-        );
-      }
-      // Back to where the reader was; nothing of the destination shows.
-      if (stepping === null) step(here.idx - at);
+      if (here === null) return;
+      at = to;
+      if (goal !== null || to === null || to.idx === here.idx) return;
+      pressed(to);
     },
   };
 }

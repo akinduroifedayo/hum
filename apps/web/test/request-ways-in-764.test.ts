@@ -217,7 +217,7 @@ describe("opening", () => {
     // #768: the asset is read again (access rechecked) before it shows.
     assert.match(
       shell,
-      /source\?\.table === "asset"\) \{\s+assets\.recheck\(\);\s+setPage\("assets"\);/,
+      /source\?\.table === "asset"\)\s+reopenAsset\(source\.recordId\);/,
     );
   });
 });

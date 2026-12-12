@@ -16,6 +16,7 @@ export function Rail({
   assetCount,
   assets,
   qrCard,
+  loading = false,
 }: {
   state: LocationsState;
   siteName: string;
@@ -24,9 +25,11 @@ export function Rail({
   /** A location's Activity: assets that moved in and out of it (#71). */
   assets?: Assets;
   qrCard?: ReactNode;
+  /** A return is reopening an asset (#768): the rail shows only loading. */
+  loading?: boolean;
 }) {
   const { load, selected } = state;
-  const tabs = assets && selected !== null;
+  const tabs = assets && selected !== null && !loading;
   const location =
     load.kind === "loaded" && selected !== null
       ? load.rows.find((r) => r.id === selected)
@@ -69,7 +72,7 @@ export function Rail({
             timeZone={assets.timeZone}
             onRetry={assets.reloadActivity}
           />
-        ) : load.kind === "loaded" ? (
+        ) : load.kind === "loaded" && !loading ? (
           <>
             <Details
               state={state}
@@ -80,7 +83,7 @@ export function Rail({
             />
             {qrCard}
           </>
-        ) : load.kind === "loading" ? (
+        ) : load.kind === "loading" || loading ? (
           <div className="loc-rail-skeleton" aria-hidden="true">
             {[60, 200, 180, 190, 170].map((w) => (
               <span key={w} className="hum-skeleton" style={{ width: w }} />
