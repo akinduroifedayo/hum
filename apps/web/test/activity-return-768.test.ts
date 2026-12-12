@@ -12,6 +12,7 @@ import {
   findAnchor,
   findMark,
   focusMark,
+  leaveStep,
   linksTo,
   movedOn,
   nearestEntry,
@@ -21,6 +22,8 @@ import {
   returnInput,
   returnKind,
   type Stamp,
+  screenOf,
+  screenStamp,
   scrollFor,
   sourceCrumb,
   stampState,
@@ -119,6 +122,63 @@ describe("history entries (one request entry per open)", () => {
         readStamp(structuredClone(stampState(stamp)), "tok", "site-a"),
         stamp,
       );
+  });
+
+  it("a record or page opened after Back is stamped by its screen name only", () => {
+    for (const shows of [
+      "work_order:wo-4",
+      "work_order:",
+      "asset:a-2",
+      "location:l-1",
+      "request:r9",
+      "notification-settings",
+    ]) {
+      const stamp = screenStamp(3, "tok", "site-a", shows);
+      assert.deepEqual(stamp.entry, { at: "screen", shows });
+      assert.deepEqual(
+        readStamp(structuredClone(stampState(stamp)), "tok", "site-a"),
+        stamp,
+      );
+      assert.equal(entryShows(stamp), shows);
+    }
+    const bad = (shows: unknown) =>
+      readStamp(
+        {
+          humReturn: {
+            token: "tok",
+            siteId: "site-a",
+            idx: 1,
+            entry: { at: "screen", shows },
+          },
+        },
+        "tok",
+        "site-a",
+      );
+    for (const shows of ["Drive Motor M-304", "label:x", 7, null])
+      assert.equal(bad(shows), null);
+    assert.equal(
+      readStamp(
+        stampState(screenStamp(1, "tok", "site-a", "priority")),
+        "tok",
+        "site-b",
+      ),
+      null,
+      "another site's never reopens",
+    );
+  });
+
+  it("reads a screen name back as a record by id or a page", () => {
+    assert.deepEqual(screenOf("work_order:wo-4"), {
+      kind: "work_order",
+      id: "wo-4",
+    });
+    assert.deepEqual(screenOf("work_order:"), { kind: "work_order", id: "" });
+    assert.deepEqual(screenOf("asset:a-2"), { kind: "asset", id: "a-2" });
+    assert.deepEqual(screenOf("location:"), { kind: "location", id: "" });
+    assert.deepEqual(screenOf("request:r9"), { kind: "request", id: "r9" });
+    assert.deepEqual(screenOf("priority"), { kind: "page", page: "priority" });
+    assert.equal(screenOf("person:p-1"), null);
+    assert.equal(screenOf("Priority"), null);
   });
 
   it("a stale entry never reopens anything: another sign-in, another site, or not Hum's", () => {
@@ -260,8 +320,33 @@ describe("browser Back and Forward with the leave checks", () => {
       },
       discard: () => answer?.discard(),
       stay: () => answer?.stay(),
-      /** The reader opens a record or page of their own. */
-      leave: () => nav.left(),
+      /**
+       * The reader opens a record or page of their own, as Going back's
+       * history writes it: one entry replaces the forward path, an entry
+       * added that way is renamed, else the entry is marked left.
+       */
+      leave(shows = "work_order:wo-9") {
+        const step = leaveStep({
+          on: entries[index] ?? null,
+          here: nav.here,
+          ahead: index < entries.length - 1,
+        });
+        if (step === "mark") return nav.left();
+        const idx = step === "push" ? index + 1 : index;
+        const stamp = screenStamp(idx, "tok", "s", shows);
+        entries.splice(idx, entries.length, stamp);
+        index = idx;
+        nav.moved(stamp);
+      },
+      /** What the tab's entry `idx` holds. */
+      entry: (idx: number) => entries[idx]?.entry,
+      /** Whether the tab has an entry ahead: the browser's `canGoForward`. */
+      get canGoForward() {
+        return index < entries.length - 1;
+      },
+      get length() {
+        return entries.length;
+      },
       /** The reader opens a request from Activity on entry `idx`, adding `idx + 1`. */
       openFrom(idx: number) {
         entries.splice(idx + 1, entries.length, at(idx + 1));
@@ -459,30 +544,60 @@ describe("browser Back and Forward with the leave checks", () => {
     assert.deepEqual(t.shown, []);
   });
 
-  it("a record of the reader's own after Back ends Forward into the old request; Back still returns", () => {
+  it("a record of the reader's own after Back replaces the forward path: Forward has nowhere to go, one Back returns", () => {
     const t = tab(stamped(2), 1, false);
     t.back();
     t.settle();
     assert.deepEqual(t.shown, [0]);
-    t.leave(); // another work order
+    t.leave("work_order:wo-4"); // another work order
+    assert.equal(t.index, 1);
+    assert.equal(t.length, 2, "one entry, in place of the old request's");
+    assert.deepEqual(t.entry(1), { at: "screen", shows: "work_order:wo-4" });
+    assert.equal(t.canGoForward, false, "no entry ahead");
     t.forward();
     t.settle();
-    assert.equal(t.index, 1);
-    assert.deepEqual(t.shown, [0], "Forward reopens nothing");
+    assert.equal(t.index, 1, "Forward is a no-op");
+    assert.deepEqual(t.shown, [0]);
     t.back();
     t.settle();
-    assert.deepEqual(t.shown, [0, 0], "Back is the source again");
+    assert.equal(t.index, 0);
+    assert.deepEqual(t.shown, [0, 0], "one Back is the source again");
+    t.forward();
+    t.settle();
+    assert.deepEqual(t.shown, [0, 0, 1], "Forward is that work order again");
+  });
+
+  it("each record or page after that renames the entry added for it; nothing more is added", () => {
+    const t = tab(stamped(2), 1, false);
+    t.back();
+    t.settle();
+    t.leave("work_order:wo-4");
+    t.leave("priority");
+    assert.equal(t.length, 2);
+    assert.equal(t.index, 1);
+    assert.deepEqual(t.entry(1), { at: "screen", shows: "priority" });
+    t.back();
+    t.settle();
+    assert.deepEqual(t.shown, [0, 0], "one Back is the source");
+  });
+
+  it("a record of the reader's own with nothing ahead adds nothing", () => {
+    const t = tab(stamped(2), 1, false);
+    t.leave();
+    assert.equal(t.length, 2);
+    assert.deepEqual(t.entry(1)?.at, "request");
   });
 
   it("a dirty page the reader opened after Back: Forward neither asks nor leaves it, Back asks", () => {
     const t = tab(stamped(2), 1, false);
     t.back();
     t.settle();
-    t.leave(); // Notification settings
+    t.leave("notification-settings");
     t.guard(true);
     t.forward();
     t.settle();
-    assert.equal(t.dialogs, 0, "Forward is the browser's own");
+    assert.equal(t.dialogs, 0, "Forward has nowhere to go");
+    assert.equal(t.index, 1);
     assert.deepEqual(t.shown, [0]);
     t.back();
     t.settle();
@@ -497,12 +612,11 @@ describe("browser Back and Forward with the leave checks", () => {
     const t = tab(stamped(2), 1, false);
     t.back();
     t.settle();
-    t.leave(); // Notification settings
+    t.leave("notification-settings");
     t.guard(true);
-    t.forward(); // the browser's own, onto the dead entry
-    t.settle();
     t.back();
     t.settle();
+    assert.equal(t.dialogs, 1);
     assert.equal(t.index, 1, "back where the reader was");
     t.stay();
     t.settle();
@@ -513,36 +627,38 @@ describe("browser Back and Forward with the leave checks", () => {
     assert.equal(t.dialogs, 2, "the next press asks afresh");
   });
 
-  it("on a dirty page opened after Back, a Forward while the dialog is open is undone and Discard still goes Back", () => {
+  it("on a dirty page opened after Back, a Forward while the dialog is open goes nowhere and Discard goes Back once", () => {
     const t = tab(stamped(3), 2, false);
     t.back();
     t.settle();
-    t.leave(); // Notification settings, on entry 1
+    t.leave("notification-settings"); // in place of entry 2
+    assert.equal(t.length, 3);
     t.guard(true);
     t.back();
     t.settle();
-    assert.equal(t.index, 1, "back where the reader was");
-    t.forward(); // onto the dead entry
+    assert.equal(t.index, 2, "back where the reader was");
+    t.forward();
     t.settle();
-    assert.equal(t.index, 1, "the press is undone");
+    assert.equal(t.index, 2);
     assert.equal(t.dialogs, 1);
     t.discard();
     t.settle();
-    assert.equal(t.index, 0);
-    assert.deepEqual(t.shown, [1, 0]);
+    assert.equal(t.index, 1);
+    assert.deepEqual(t.shown, [1, 1]);
   });
 
-  it("an open after moving on makes the entries after it live again", () => {
+  it("an open from the record opened after Back goes after its entry", () => {
     const t = tab(stamped(3), 2, false);
     t.back();
     t.settle();
     t.leave();
-    t.openFrom(1);
+    t.openFrom(2);
+    assert.equal(t.length, 4);
     t.back();
     t.settle();
     t.forward();
     t.settle();
-    assert.deepEqual(t.shown, [1, 1, 2]);
+    assert.deepEqual(t.shown, [1, 2, 3]);
   });
 
   it("leaving from the request keeps both: Back to the source, then Forward to the request", () => {
@@ -942,8 +1058,92 @@ describe("Forward after the reader moves on", () => {
     );
   });
 
-  it("a move of the reader's own ends the entries after it; a new open starts after the entry the tab is on", () => {
-    assert.match(history, /if \(next\.left\) nav\.left\(\);/);
+  it("a new navigation after Back adds one entry only with entries ahead, else renames its own or marks left", () => {
+    const S: Stamp = {
+      token: "tok",
+      siteId: "s",
+      idx: 0,
+      entry: { at: "source", source: ORDER, place: PLACE },
+    };
+    const R: Stamp = {
+      token: "tok",
+      siteId: "s",
+      idx: 1,
+      entry: { at: "request", requestId: "r1", source: ORDER },
+    };
+    const X = screenStamp(1, "tok", "s", "work_order:wo-4");
+    assert.equal(leaveStep({ on: S, here: S, ahead: true }), "push");
+    assert.equal(leaveStep({ on: X, here: X, ahead: true }), "push");
+    assert.equal(leaveStep({ on: X, here: X, ahead: false }), "rename");
+    assert.equal(leaveStep({ on: R, here: R, ahead: false }), "mark");
+    assert.equal(leaveStep({ on: S, here: S, ahead: false }), "mark");
+    // Not on the entry Hum shows, or not Hum's: the tab is left alone.
+    assert.equal(leaveStep({ on: R, here: S, ahead: true }), "mark");
+    assert.equal(leaveStep({ on: null, here: S, ahead: true }), "mark");
+    assert.equal(leaveStep({ on: S, here: null, ahead: true }), "mark");
+  });
+
+  it("only a record or page the reader opens writes history: filters and scroll never do", () => {
+    // Every history write in Going back: the open's two, and the one for a
+    // new navigation after Back, reached only through `movedOn`'s `left`,
+    // which a change of filter or scroll never gives (Shell's `shows`).
+    assert.equal(history.match(/history\.pushState\(/g)?.length, 2);
+    assert.equal(history.match(/history\.replaceState\(/g)?.length, 2);
+    const effect = history.slice(
+      history.indexOf("const next = movedOn("),
+      history.indexOf("}, [nav, shows, settling]);"),
+    );
+    assert.match(
+      effect,
+      /if \(!next\.left\) return;[\s\S]*const step = leaveStep\(\{\s+on,\s+here,\s+ahead: tabNavigation\(\)\?\.canGoForward \?\? false,\s+\}\);\s+if \(step === "mark" \|\| !on\) return nav\.left\(\);/,
+    );
+    assert.match(
+      effect,
+      /const idx = step === "push" \? on\.idx \+ 1 : on\.idx;\s+const stamp = screenStamp\(idx, token\.current, siteId, shows\);\s+if \(step === "push"\) history\.pushState\(stampState\(stamp\), ""\);\s+else history\.replaceState\(stampState\(stamp\), ""\);\s+nav\.moved\(stamp\);\s+armed\.current = true;/,
+    );
+    assert.equal(shell.match(/history\.pushState\(/g), null);
+    // Shell's one replace is the email link's address, cleared once on load.
+    assert.deepEqual(shell.match(/history\.replaceState\([^)]*\)/g), [
+      'history.replaceState(null, "", "/")',
+    ]);
+    assert.equal(
+      shell.match(/navigation\.navigate\(/g),
+      null,
+      "Shell writes no history of its own",
+    );
+  });
+
+  it("Forward to a record or page opened after Back opens it again by name, with its own checks", () => {
+    assert.match(
+      history,
+      /if \(to\.entry\.at === "screen"\) \{\s+setReturning\(null\);\s+now\.showScreen\(to\.entry\.shows\);/,
+    );
+    const replay = shell.slice(
+      shell.indexOf("showScreen: (shows) => {"),
+      shell.indexOf("showRequest:"),
+    );
+    assert.match(
+      replay,
+      /if \(screen\.id\) openWorkOrder\(screen\.id\);\s+else setPage\("work-orders"\);/,
+    );
+    // An asset is read again, access first, as a return to one is.
+    assert.match(
+      replay,
+      /screen\?\.kind === "asset"\) reopenAsset\(screen\.id\);/,
+    );
+    assert.match(
+      replay,
+      /setPage\("assets"\);\s+if \(screen\.id\) assets\.openLocation\(screen\.id\);/,
+    );
+    // A request goes through the usual route: Triage, the read-only view or S5.
+    assert.match(replay, /openTarget\(\{ kind: "request", id: screen\.id \}\)/);
+    assert.match(
+      replay,
+      /screen\.page !== "request" &&\s+Object\.hasOwn\(pageSection, screen\.page\)\s+\)\s+setPage\(screen\.page as ShellPage\);/,
+    );
+  });
+
+  it("a new open starts after the entry the tab is on", () => {
     const opened = history.slice(history.indexOf("const opened = useCallback"));
     assert.match(
       opened,

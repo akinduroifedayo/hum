@@ -23,10 +23,11 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import type {
-  ActivityPlace,
-  RequestArrival,
-  SourceRef,
+import {
+  type ActivityPlace,
+  type RequestArrival,
+  type SourceRef,
+  screenOf,
 } from "../activity-return.ts";
 import { AiSettingsPage } from "../ai/AiSettingsPage.tsx";
 import type { AiApi } from "../ai-api.ts";
@@ -160,6 +161,7 @@ import {
   type Layout,
   layoutFor,
   navFor,
+  pageSection,
   railSlot,
   type ShellNav,
   type SyncState,
@@ -877,6 +879,24 @@ export function Shell({
         reopenAsset(source.recordId);
         assets.setRailTab("activity");
       }
+    },
+    showScreen: (shows) => {
+      const screen = screenOf(shows);
+      if (screen?.kind === "work_order") {
+        if (screen.id) openWorkOrder(screen.id);
+        else setPage("work-orders");
+      } else if (screen?.kind === "asset") reopenAsset(screen.id);
+      else if (screen?.kind === "location") {
+        setPage("assets");
+        if (screen.id) assets.openLocation(screen.id);
+      } else if (screen?.kind === "request")
+        openTarget({ kind: "request", id: screen.id });
+      else if (
+        screen?.kind === "page" &&
+        screen.page !== "request" &&
+        Object.hasOwn(pageSection, screen.page)
+      )
+        setPage(screen.page as ShellPage);
     },
     showRequest: (requestId, source, arrival) =>
       setRequestView({

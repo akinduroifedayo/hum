@@ -3,6 +3,7 @@ import {
   type ActivityPlace,
   type ActivityReturn,
   entryShows,
+  leaveStep,
   movedOn,
   openStamps,
   type RequestArrival,
@@ -11,6 +12,7 @@ import {
   returnInput,
   type SourceRef,
   type Stamp,
+  screenStamp,
   stampState,
 } from "../activity-return.ts";
 import {
@@ -22,11 +24,13 @@ import { createTraversal } from "../activity-traversal.ts";
 import type { RequestWayIn } from "../request-ways-in-model.ts";
 
 // Going back (web, #768): the tab's history for a request opened from work
-// order or asset Activity. Hum stamps two entries and keeps the rest native.
+// order or asset Activity. Hum stamps two entries, and one more for a record
+// or page the reader opens after Back, and keeps the rest native.
 
 /** The Navigation API, which TypeScript's DOM types don't have yet. */
 interface TabNavigation {
   readonly currentEntry: { readonly index: number } | null;
+  readonly canGoForward: boolean;
   entries(): { readonly key: string }[];
   traverseTo(key: string): {
     committed: Promise<unknown>;
@@ -60,6 +64,8 @@ export function useActivityHistory(shell: {
   ask: (go: () => void, stay: () => void) => void;
   /** A replayed open: by id only, read again before anything of it shows. */
   showSource: (source: SourceRef) => void;
+  /** A record or page the reader opened after Back, opened again by its name. */
+  showScreen: (shows: string) => void;
   showRequest: (
     requestId: string,
     source: SourceRef,
@@ -88,7 +94,10 @@ export function useActivityHistory(shell: {
       const left = requestPlace();
       if (left) visits.current.set(from.idx, left);
     }
-    if (to.entry.at === "source") {
+    if (to.entry.at === "screen") {
+      setReturning(null);
+      now.showScreen(to.entry.shows);
+    } else if (to.entry.at === "source") {
       returns.current += 1;
       setReturning({
         ...to.entry.place,
@@ -163,7 +172,25 @@ export function useActivityHistory(shell: {
       settling,
     });
     armed.current = next.armed;
-    if (next.left) nav.left();
+    if (!next.left) return;
+    const siteId = latest.current.siteId;
+    const on = readStamp(history.state, token.current, siteId);
+    const step = leaveStep({
+      on,
+      here,
+      ahead: tabNavigation()?.canGoForward ?? false,
+    });
+    if (step === "mark" || !on) return nav.left();
+    // A new navigation after Back: one entry for it, so the browser drops
+    // the forward path as usual. Filtering and scrolling never get here.
+    const idx = step === "push" ? on.idx + 1 : on.idx;
+    const stamp = screenStamp(idx, token.current, siteId, shows);
+    if (step === "push") history.pushState(stampState(stamp), "");
+    else history.replaceState(stampState(stamp), "");
+    nav.moved(stamp);
+    armed.current = true;
+    for (const was of visits.current.keys())
+      if (was >= idx) visits.current.delete(was);
   }, [nav, shows, settling]);
 
   useEffect(() => {

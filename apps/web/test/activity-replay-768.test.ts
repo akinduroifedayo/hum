@@ -101,6 +101,8 @@ function holdsNoSavedText(
   );
   const to = tab.shown.at(-1);
   assert.ok(to, "the replay shows an entry");
+  assert.notEqual(to.entry.at, "screen", "the replay is a source or request");
+  if (to.entry.at === "screen") return;
   assert.deepEqual(
     to.entry.source,
     { table: source.table, recordId: source.recordId },

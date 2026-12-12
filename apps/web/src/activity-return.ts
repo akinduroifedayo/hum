@@ -37,7 +37,9 @@ export type SourceRef = Pick<RequestSource, "table" | "recordId">;
 
 export type HumEntry =
   | { at: "source"; source: SourceRef; place: ActivityPlace }
-  | { at: "request"; requestId: string; source: SourceRef };
+  | { at: "request"; requestId: string; source: SourceRef }
+  /** A record or page the reader opened after Back, as `entryShows` names it. */
+  | { at: "screen"; shows: string };
 
 /** A history entry Hum stamped: this Shell's token, its site and its place in the tab. */
 export interface Stamp {
@@ -106,9 +108,13 @@ export function readStamp(
   if (!isObject(raw) || raw.token !== token || raw.siteId !== siteId)
     return null;
   if (!isNumber(raw.idx) || !isObject(raw.entry)) return null;
+  const stamp = { token, siteId, idx: raw.idx };
+  if (raw.entry.at === "screen")
+    return isText(raw.entry.shows) && screenOf(raw.entry.shows)
+      ? { ...stamp, entry: { at: "screen", shows: raw.entry.shows } }
+      : null;
   const source = sourceOf(raw.entry.source);
   if (!source) return null;
-  const stamp = { token, siteId, idx: raw.idx };
   if (raw.entry.at === "source") {
     const place = placeOf(raw.entry.place);
     return place ? { ...stamp, entry: { at: "source", source, place } } : null;
@@ -405,9 +411,59 @@ export function sourceCrumb(now: {
 
 /** What an entry shows, as Shell names what is on screen: `work_order:<id>`, `asset:<id>`, `request:<id>`. */
 export const entryShows = (stamp: Stamp): string =>
-  stamp.entry.at === "request"
-    ? `request:${stamp.entry.requestId}`
-    : `${stamp.entry.source.table}:${stamp.entry.source.recordId}`;
+  stamp.entry.at === "screen"
+    ? stamp.entry.shows
+    : stamp.entry.at === "request"
+      ? `request:${stamp.entry.requestId}`
+      : `${stamp.entry.source.table}:${stamp.entry.source.recordId}`;
+
+/** A screen as Shell names it: a record by id (empty for none), or a page. */
+export type Screen =
+  | {
+      kind: "work_order" | "asset" | "location" | "request";
+      id: string;
+    }
+  | { kind: "page"; page: string };
+
+const RECORDS = ["work_order", "asset", "location", "request"] as const;
+
+/** Reads Shell's name for a screen back; anything else is not one. */
+export function screenOf(shows: string): Screen | null {
+  const cut = shows.indexOf(":");
+  if (cut < 0)
+    return /^[a-z-]+$/.test(shows) ? { kind: "page", page: shows } : null;
+  const kind = RECORDS.find((r) => r === shows.slice(0, cut));
+  return kind ? { kind, id: shows.slice(cut + 1) } : null;
+}
+
+/** The stamp for a record or page the reader opened after Back: its name only. */
+export function screenStamp(
+  idx: number,
+  token: string,
+  siteId: string,
+  shows: string,
+): Stamp {
+  return { token, siteId, idx, entry: { at: "screen", shows } };
+}
+
+/**
+ * What the reader opening a record or page of their own does to the tab
+ * (#768). With entries ahead, one entry is added for it, so the browser drops
+ * the forward path as it does for any new navigation. On an entry added that
+ * way, it is renamed in place. Otherwise the entry stays, marked left.
+ */
+export function leaveStep(now: {
+  /** The entry the tab is on. */
+  on: Stamp | null;
+  /** The entry Hum shows. */
+  here: Stamp | null;
+  /** The tab has entries after the one it is on. */
+  ahead: boolean;
+}): "push" | "rename" | "mark" {
+  if (!now.on || !now.here || now.on.idx !== now.here.idx) return "mark";
+  if (now.ahead) return "push";
+  return now.on.entry.at === "screen" ? "rename" : "mark";
+}
 
 /**
  * Whether the reader has opened a record or page of their own since Hum last
