@@ -384,6 +384,53 @@ describe("a staff request is any other request once sent (#905)", () => {
     );
   });
 
+  it("takes a web session's report from an asset page the same way", async () => {
+    // The web's asset page reads and sends with its session cookie.
+    const web = await h.auth.signIn({
+      email: "site.technician.sample@example.test",
+      password: PASSWORD,
+      client: "web",
+      device_id: randomUUID(),
+    });
+    assert.ok(web.ok);
+    const cookie = { cookie: `hum_session=${web.token}` };
+    const looked = await h.app.request(
+      `http://hum.test/api/requester/labels/${labelToken(open.asset)}`,
+      { headers: cookie },
+    );
+    const { outcome, form } = (await looked.json()) as {
+      outcome: string;
+      form: { place: { name: string; path: string[] } };
+    };
+    assert.equal(outcome, "requester_form");
+    assert.deepEqual(
+      [form.place.name, form.place.path],
+      ["Rotary Filler", ["Filling Line 2"]],
+    );
+    const input = report(open.asset);
+    await sent(
+      await h.app.request("http://hum.test/api/requester/requests", {
+        method: "POST",
+        headers: { ...cookie, "content-type": "application/json" },
+        body: JSON.stringify(input),
+      }),
+      201,
+    );
+    const listed = await h.app.request(
+      `http://hum.test/api/sites/${open.id}/requests`,
+      { headers: h.bearer((atSite.get("Planner") as SignedIn).token) },
+    );
+    const { requests } = (await listed.json()) as {
+      requests: { id: string; state: string; created_by: string | null }[];
+    };
+    const found = requests.find((r) => r.id === input.id);
+    assert.deepEqual(found && [found.state, found.created_by], [
+      "sent",
+      tech().person_id,
+    ]);
+    assert.equal(await fromStaff(input.id), true);
+  });
+
   it("takes a staff report queued offline and refuses a Viewer's", async () => {
     for (const [p, sender, role, company] of [
       [open, tech(), "Technician", false],
