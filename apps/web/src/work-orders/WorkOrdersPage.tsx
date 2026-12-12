@@ -2531,7 +2531,7 @@ function WorkOrderSheet({
       <ReviewBanner table="work_order" id={order.id} />
       {closing ? null : (
         <>
-          {holdPanel ? <HoldPanel panel={holdPanel} /> : null}
+          {holdPanel ? <HoldPanel panel={holdPanel} pill={false} /> : null}
           {order.status === "cancelled" ? (
             <CancelledBlock detail={detail} timeZone={timeZone} />
           ) : (
