@@ -40,6 +40,7 @@ export function createMailDispatcher({
   send,
   now = () => new Date(),
   sendDeadlineMs = MAIL_SEND_DEADLINE_MS,
+  startDeadline = () => AbortSignal.timeout(sendDeadlineMs),
 }: {
   pool: Pool;
   secretKey: Buffer;
@@ -48,6 +49,8 @@ export function createMailDispatcher({
   now?: () => Date;
   /** Tests shorten this; production keeps it well inside the lease. */
   sendDeadlineMs?: number;
+  /** Starts one send's deadline. Tests take it over to end it at a set point. */
+  startDeadline?: () => AbortSignal;
 }) {
   return {
     async dispatch(): Promise<void> {
@@ -94,7 +97,7 @@ export function createMailDispatcher({
       for (const row of rows) {
         // Started before the claim's transaction, whose start is the stamp
         // the lease counts from: lock waits and checks spend the deadline too.
-        const signal = AbortSignal.timeout(sendDeadlineMs);
+        const signal = startDeadline();
         const claim = await withActor(pool, "mail", async ({ client }) => {
           await lockSiteMail(client, row.site_id);
           if (await maySend(row, client, now())) {

@@ -579,7 +579,12 @@ test("a send that outlasts its deadline is cut off before the claim lease can ha
   });
 });
 
-test("the send deadline counts from before the claim, so a slow claim can't stretch a send past its lease (#705)", async (t) => {
+/**
+ * A queued invite for a fresh site whose mail goes to the stub, and a
+ * dispatcher whose send deadlines the test ends by hand, so no step races
+ * the clock (#937).
+ */
+async function slowClaimFixture(t: import("node:test").TestContext) {
   const smtp = await smtpStub();
   t.after(() => smtp.close());
   const { admin, appPool, pool, createSite, close } = await startSyncHarness();
@@ -617,42 +622,117 @@ test("the send deadline counts from before the claim, so a slow claim can't stre
     ),
     true,
   );
-
-  // The claim stamps its transaction's start, then waits on the site's mail
-  // lock. However long that wait, the send must end within its deadline of
-  // the stamp, or the lease measured from the stamp no longer covers it.
   smtp.holdData();
-  const deadlineMs = 600;
+  const deadlines: { startedAt: number; end: () => void }[] = [];
+  const dispatcher = createMailDispatcher({
+    pool: appPool,
+    secretKey,
+    maySend: async () => true,
+    send: createSmtpSender(resolveTarget),
+    startDeadline: () => {
+      const deadline = new AbortController();
+      deadlines.push({
+        startedAt: Date.now(),
+        end: () => deadline.abort(new DOMException("deadline", "TimeoutError")),
+      });
+      return deadline.signal;
+    },
+  });
+  const until = async (
+    done: () => Promise<boolean> | boolean,
+    what: string,
+  ) => {
+    for (let tries = 0; tries < 500; tries++) {
+      if (await done()) return;
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    assert.fail(`timed out waiting: ${what}`);
+  };
+  // The claim stamps its transaction's start, then waits on the site's mail
+  // lock, held here by another transaction.
   const holder = await pool.connect();
-  let ended = 0;
-  try {
-    await holder.query("BEGIN");
-    await lockSiteMail(holder, site.id);
-    const dispatcher = createMailDispatcher({
-      pool: appPool,
-      secretKey,
-      maySend: async () => true,
-      send: createSmtpSender(resolveTarget),
-      sendDeadlineMs: deadlineMs,
-    });
-    const dispatching = dispatcher.dispatch().then(() => Date.now());
-    await new Promise((resolve) => setTimeout(resolve, 500));
-    await holder.query("COMMIT");
-    ended = await dispatching;
-  } finally {
-    await holder.query("ROLLBACK").catch(() => {});
-    holder.release();
-  }
-  const { rows } = await pool.query<{ stamped: Date | null }>(
-    "SELECT last_attempt_at AS stamped FROM mail_delivery WHERE id = $1",
-    [id],
+  let held = true;
+  const letGo = async (end: "COMMIT" | "ROLLBACK") => {
+    if (!held) return;
+    held = false;
+    try {
+      await holder.query(end);
+    } finally {
+      holder.release();
+    }
+  };
+  t.after(() => letGo("ROLLBACK").catch(() => {}));
+  await holder.query("BEGIN");
+  await lockSiteMail(holder, site.id);
+  const dispatching = dispatcher.dispatch();
+  await until(
+    async () =>
+      (
+        await pool.query(
+          "SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND NOT granted",
+        )
+      ).rowCount !== 0,
+    "the claim waits on the site's mail lock",
   );
-  const stamped = rows[0]?.stamped;
-  assert.ok(stamped, "the claim was made");
-  assert.equal(smtp.attempts.length, 1);
-  const held = ended - stamped.getTime();
+  // The deadline is already running while the claim waits.
+  assert.equal(deadlines.length, 1);
+  const delivery = async () =>
+    (
+      await pool.query<{
+        stamped: Date | null;
+        outcome: string | null;
+        failure_reason: string | null;
+        waiting: boolean;
+      }>(
+        `SELECT d.last_attempt_at AS stamped, d.outcome, d.failure_reason,
+                q.next_attempt_at IS NOT NULL AS waiting
+         FROM mail_delivery d JOIN mail_queue q ON q.delivery_id = d.id WHERE d.id = $1`,
+        [id],
+      )
+    ).rows[0];
+  return { smtp, letGo, dispatching, deadlines, until, delivery };
+}
+
+test("a claim that waits past the send deadline leaves the mail due and never reaches SMTP (#705, #937)", async (t) => {
+  const { smtp, letGo, dispatching, deadlines, delivery } =
+    await slowClaimFixture(t);
+  // The whole deadline goes on the lock wait.
+  deadlines[0]?.end();
+  await letGo("COMMIT");
+  await dispatching;
+  assert.equal(smtp.attempts.length, 0);
+  assert.deepEqual(await delivery(), {
+    stamped: null,
+    outcome: null,
+    failure_reason: null,
+    waiting: true,
+  });
+});
+
+test("the send deadline counts from before the claim, so a slow claim can't stretch a send past its lease (#705, #937)", async (t) => {
+  const { smtp, letGo, dispatching, deadlines, until, delivery } =
+    await slowClaimFixture(t);
+  await letGo("COMMIT");
+  // The claim went through and the server took the message and went quiet.
+  await until(() => smtp.attempts.length === 1, "the send reaches SMTP");
+  // The deadline that started before the claim ends the send: no new one.
+  assert.equal(deadlines.length, 1);
+  deadlines[0]?.end();
+  await dispatching;
+  await until(() => smtp.openSessions() === 0, "the session closes");
+  const row = await delivery();
+  assert.ok(row?.stamped, "the claim was made");
+  // The lease counts from the stamp, which is never before the deadline's start.
   assert.ok(
-    held <= deadlineMs + 150,
-    `the send ended ${held}ms after its stamp`,
+    (deadlines[0]?.startedAt ?? Infinity) <= row.stamped.getTime() + 1,
+    "the deadline started before the claim's stamp",
+  );
+  assert.deepEqual(
+    {
+      outcome: row.outcome,
+      failure_reason: row.failure_reason,
+      waiting: row.waiting,
+    },
+    { outcome: "failed", failure_reason: "timeout", waiting: true },
   );
 });
