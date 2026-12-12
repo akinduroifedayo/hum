@@ -51,16 +51,19 @@ import { useDirection } from "./direction.tsx";
  *
  * The 654, 656 and 679 checks, by source:
  * - React Aria: focus is trapped (Tab and Shift+Tab stay inside), the page
- *   behind is inert and stops scrolling, Esc and a press on the scrim close
- *   it, a menu or popover inside closes first on Esc (it is the top layer),
- *   focus returns to the opener on close, the title labels the dialog.
+ *   behind is inert and stops scrolling, Esc closes it, a menu or popover
+ *   inside closes first on Esc (it is the top layer), focus returns to the
+ *   opener on close, the title labels the dialog. A press on the scrim
+ *   leaves it open (P5, #881): `isDismissable` is off unless a section
+ *   names it.
  * - This file: focus on open goes to the first field, else the ×, never the
  *   primary; an element with its own `autoFocus` (a section's named target)
  *   keeps it. The intro is wired as the description.
  * - Props: `size` (480px default, or a width a section names), `isBusy`
- *   (×, Esc and the scrim do nothing and the × is disabled), `variant`
- *   ("confirmation" turns into a bottom sheet below 768px), `role`
- *   ("alertdialog" for an in-dialog confirmation, Exception 1).
+ *   (× and Esc do nothing and the × is disabled; the caller disables its
+ *   dismiss button), `variant` ("confirmation" turns into a bottom sheet
+ *   below 768px), `role` ("alertdialog" for an in-dialog confirmation,
+ *   Exception 1).
  *
  * Surface and motion: `20px` padding, `--radius-sheet`, `--bg-sheet`, a
  * hairline and `--shadow-modal` over the scrim; the dialog morphs in
@@ -189,7 +192,7 @@ export interface ModalProps
   size?: ModalSize;
   /** "confirmation": a dialog with no input; a bottom sheet below 768px. */
   variant?: ModalVariant;
-  /** While a request runs: ×, Esc and the scrim do nothing. */
+  /** While a request runs: × and Esc do nothing. */
   isBusy?: boolean;
   /** "alertdialog" for a confirmation inside another task (Exception 1). */
   role?: "dialog" | "alertdialog";
@@ -210,7 +213,7 @@ export function Modal({
   "aria-label": ariaLabel,
   className,
   overlayClassName,
-  isDismissable = true,
+  isDismissable = false,
   children,
   ...props
 }: ModalProps) {
