@@ -1,6 +1,7 @@
 import { t } from "@hum/i18n/web-ui";
 import { useEffect, useState } from "react";
 import { onChoice } from "../segments.ts";
+import { Checkbox } from "../ui/checkbox.tsx";
 import {
   SegmentedControl,
   SegmentedControlItem,
@@ -51,14 +52,9 @@ export function ProofPage() {
             {t("web-ui.ProofPage.dark")}
           </SegmentedControlItem>
         </SegmentedControl>
-        <label className="proof-toggle">
-          <input
-            type="checkbox"
-            checked={reduce}
-            onChange={(e) => setReduce(e.currentTarget.checked)}
-          />
+        <Checkbox isSelected={reduce} onChange={setReduce}>
           {t("web-ui.ProofPage.reduceMotion")}
-        </label>
+        </Checkbox>
       </div>
 
       <section className="proof-section" aria-labelledby="proof-gallery">
