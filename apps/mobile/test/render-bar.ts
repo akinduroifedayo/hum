@@ -258,6 +258,8 @@ function compiler(
     useState: hooks.useState,
     useRef: hooks.useRef,
     useEffect: hooks.useEffect,
+    // Effects run as the render commits, so a layout effect is one too.
+    useLayoutEffect: hooks.useEffect,
     useCallback: hooks.useCallback,
     useMemo: hooks.useMemo,
     useReducer: <S, A>(reduce: (state: S, action: A) => S, init: S) => {
@@ -376,6 +378,20 @@ const typeName = (type: unknown) =>
 
 /** The mount being drawn, whose instances the components' hooks use. */
 let drawing: Tree | null = null;
+
+const drawn = () => {
+  assert.ok(drawing, "render-bar: a stand-in hook outside a mount");
+  return drawing;
+};
+
+/** Hooks for a stand-in component a test passes in `extra`: React's, kept
+ * on the mount being drawn like the shipped components' own. */
+export const standInHooks = {
+  useState: (init: unknown) => drawn().useState(init),
+  useEffect: (run: () => (() => void) | undefined, deps?: unknown[]) =>
+    drawn().useEffect(run, deps),
+  useRef: (init: unknown) => drawn().useRef(init),
+};
 
 function draw(
   world: World,

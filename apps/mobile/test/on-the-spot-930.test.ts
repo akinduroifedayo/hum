@@ -1,0 +1,290 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { spacing } from "@hum/tokens";
+import { largeTextScale } from "../src/shell/layout.ts";
+import {
+  asset,
+  copy,
+  type Platform,
+  partsOf,
+  phones,
+  readsBefore,
+  type Scene,
+  scales,
+  sheetScene,
+  textOf,
+} from "./on-the-spot-scene.ts";
+import type { Drawn } from "./render-bar.ts";
+import { frame } from "./yoga-style.ts";
+
+// #930 (Pass 2 sweep F1): the on-the-spot Breakdown and Safety sheet. From
+// the large-text threshold Cancel takes its own trailing row above the
+// full-width title, and the help leads the scrolling body, as on the Hold
+// sheet (DESIGN.md › Header at large text (#502)), and with the keyboard up
+// the pinned `Create and start`, the body's last field and its notes stay
+// above the keyboard on both platforms. Below the
+// threshold, and with the keyboard down, the sheet is as it was. The offline
+// start and the sync after it are covered where they run: today.test.ts
+// ("creates Breakdown and Safety offline, …") and the server's
+// sync-work-orders.test.ts ("on-the-spot Breakdown and Safety create and
+// start once; …").
+
+const forms = ["breakdown", "safety"] as const;
+type Form = (typeof forms)[number];
+const near = (a: number, b: number) => Math.abs(a - b) < 0.5;
+
+function scene(
+  platform: Platform,
+  fontScale: number,
+  form: Form,
+  more: Partial<Parameters<typeof sheetScene>[0]> = {},
+): Scene {
+  const s = sheetScene({ platform, fontScale, ...more });
+  s.show();
+  if (form === "safety") s.press(copy.safetyType);
+  return s;
+}
+
+const fill = (s: Scene) => {
+  s.call("Choice", copy.asset, "onChange", asset.id);
+  s.call("Input", copy.problem, "onChange", "Belt slipping on the drive");
+  return s.call("Choice", copy.urgency, "onChange", "high");
+};
+
+/** Window frames of the parts #930 measures. */
+function measure(s: Scene, drawn: Drawn) {
+  const p = partsOf(drawn);
+  const at = (part: Drawn["parts"][number]) => s.at(part);
+  const content = at(p.content);
+  const scroll = at(p.scroll);
+  const bar = at(p.bar);
+  const header = at(p.header);
+  // The content's last item where the scroll view's farthest scroll puts it.
+  const last = p.content.kids.at(-1);
+  assert.ok(last);
+  const offset = Math.max(content.height - scroll.height, 0);
+  const lastBottom =
+    content.y + frame(last).y - frame(p.content.node).y + frame(last).height;
+  return {
+    ...p,
+    frames: { header, bar, scroll, content, title: at(p.title) },
+    cancel: at(p.cancel),
+    help: at(p.help),
+    heading: at(p.heading),
+    lastAtEnd: lastBottom - offset,
+    /** The scroll view's height a person sees between the header and bar. */
+    viewport: Math.min(scroll.y + scroll.height, bar.y) - scroll.y,
+  };
+}
+
+const cases = (["ios", "android"] as const).flatMap((platform) =>
+  scales[platform].flatMap((fontScale) =>
+    forms.map((form) => ({ platform, fontScale, form })),
+  ),
+);
+const name = (c: (typeof cases)[number]) =>
+  `${c.form} on ${c.platform} at ${c.fontScale}×`;
+
+describe("on-the-spot header (#930)", () => {
+  for (const c of cases.filter((c) => c.fontScale >= largeTextScale))
+    it(`gives Cancel its own trailing row above the title: ${name(c)}`, () => {
+      const s = scene(c.platform, c.fontScale, c.form);
+      const drawn = s.show();
+      const m = measure(s, drawn);
+      const inner = {
+        x: m.frames.header.x + spacing.lg,
+        width: m.frames.header.width - 2 * spacing.lg,
+      };
+      assert.ok(
+        m.cancel.y + m.cancel.height <= m.frames.title.y + 0.5,
+        `Cancel ends at ${m.cancel.y + m.cancel.height}, the title starts at ${m.frames.title.y}`,
+      );
+      // Its label trails the inner edge; the press reaches past it by its own
+      // padding, as SheetHeader's Cancel does.
+      const label = textOf(drawn, copy.cancel);
+      assert.ok(label);
+      const ink = s.at(label);
+      assert.ok(
+        near(ink.x + ink.width, inner.x + inner.width),
+        `Cancel's label ends at ${ink.x + ink.width}, not ${inner.x + inner.width}`,
+      );
+      // The header holds the title alone; the help leads the body, so it
+      // scrolls clear of the header and the bar with the keyboard up.
+      const p = partsOf(drawn);
+      assert.deepEqual(p.heading.kids, [p.title.node], "the title alone");
+      assert.equal(p.content.kids[0], p.help.node, "the body's first item");
+      for (const [what, f] of [
+        ["title", m.frames.title],
+        ["help", m.help],
+      ] as const) {
+        assert.ok(near(f.x, inner.x), `${what} starts at ${f.x}`);
+        assert.ok(near(f.width, inner.width), `${what} is ${f.width} wide`);
+      }
+      assert.ok(
+        readsBefore(drawn, m.title, partsOf(drawn).cancel),
+        "a screen reader hears the title first",
+      );
+    });
+
+  for (const c of cases.filter((c) => c.fontScale < largeTextScale))
+    it(`keeps the one row below the threshold: ${name(c)}`, () => {
+      const s = scene(c.platform, c.fontScale, c.form);
+      const drawn = s.show();
+      const m = measure(s, drawn);
+      const centre = (f: { y: number; height: number }) => f.y + f.height / 2;
+      assert.ok(near(centre(m.cancel), centre(m.heading)), "Cancel beside");
+      assert.ok(m.cancel.x >= m.heading.x + m.heading.width, "after the title");
+      const p = partsOf(drawn);
+      assert.deepEqual(
+        p.heading.kids,
+        [p.title.node, p.help.node],
+        "the help under the title, in the header",
+      );
+      const button = drawn.parts.find(
+        (p) => typeof p.type === "function" && p.type.name === "TextButton",
+      );
+      assert.ok(button);
+      assert.equal(button.props.align, undefined, "TextButton's own align");
+    });
+});
+
+describe("on-the-spot sheet with the keyboard up (#930)", () => {
+  for (const c of cases)
+    it(`keeps Create and start and the body's end above it: ${name(c)}`, () => {
+      const s = scene(c.platform, c.fontScale, c.form, {
+        offline: true,
+        running: ["WO-0007"],
+      });
+      // Every note the body can show: required-field errors, the timer note
+      // and the offline note.
+      s.press(copy.start);
+      const drawn = s.keyboardUp();
+      const top = s.keyboardTop();
+      assert.ok(top !== null);
+      const m = measure(s, drawn);
+      const barBottom = m.frames.bar.y + m.frames.bar.height;
+      assert.ok(
+        barBottom <= top + 0.5,
+        `the bar ends at ${barBottom}, the keyboard starts at ${top}`,
+      );
+      assert.ok(m.viewport > 0, `viewport ${m.viewport}`);
+      assert.ok(
+        m.lastAtEnd <= m.frames.bar.y + 0.5,
+        `the last note ends at ${m.lastAtEnd}, the bar starts at ${m.frames.bar.y}`,
+      );
+      for (const words of [
+        copy.pickAsset,
+        copy.titleLength,
+        copy.urgencyRequired,
+        copy.offline,
+      ])
+        assert.ok(textOf(drawn, words), words);
+    });
+
+  for (const c of cases)
+    it(`keeps the save-failed text and the button above it: ${name(c)}`, () => {
+      const s = scene(c.platform, c.fontScale, c.form, {
+        start: () => ({ ok: false }),
+      });
+      fill(s);
+      s.keyboardUp();
+      const drawn = s.press(copy.start);
+      const top = s.keyboardTop();
+      assert.ok(top !== null);
+      const m = measure(s, drawn);
+      const failed = textOf(drawn, copy.saveFailed);
+      assert.ok(failed, "save failed shows");
+      assert.ok(m.viewport > 0, `viewport ${m.viewport}`);
+      const f = s.at(failed);
+      const button = s.at(m.button);
+      for (const [what, box] of [
+        ["save failed", f],
+        ["Create and start", button],
+      ] as const) {
+        assert.ok(
+          box.y + box.height <= top + 0.5,
+          `${what} under the keyboard`,
+        );
+        assert.ok(
+          box.y >= m.frames.header.y + m.frames.header.height - 0.5,
+          `${what} under the header`,
+        );
+      }
+    });
+});
+
+describe("on-the-spot sheet with the keyboard down (#930)", () => {
+  for (const c of cases)
+    it(`pins the bar over the safe area and the body clears it: ${name(c)}`, () => {
+      const s = scene(c.platform, c.fontScale, c.form, {
+        offline: true,
+        running: ["WO-0007"],
+      });
+      s.press(copy.start);
+      s.keyboardUp();
+      const drawn = s.keyboardDown();
+      const phone = phones[c.platform];
+      const m = measure(s, drawn);
+      assert.ok(near(m.frames.bar.y + m.frames.bar.height, phone.height));
+      const button = s.at(m.button);
+      assert.ok(
+        button.y + button.height <= phone.height - phone.bottomInset + 0.5,
+        "the button above the home indicator",
+      );
+      assert.ok(m.lastAtEnd <= m.frames.bar.y + 0.5, "the body clears the bar");
+    });
+});
+
+describe("on-the-spot sheet keeps its form rules (#930)", () => {
+  for (const platform of ["ios", "android"] as const)
+    for (const fontScale of [1, Math.max(...scales[platform])])
+      for (const form of forms) {
+        const at = `${form} on ${platform} at ${fontScale}×`;
+        it(`shows the inline required errors and starts nothing: ${at}`, () => {
+          const s = scene(platform, fontScale, form);
+          const drawn = s.press(copy.start);
+          for (const words of [
+            copy.pickAsset,
+            copy.titleLength,
+            copy.urgencyRequired,
+          ])
+            assert.ok(textOf(drawn, words), words);
+          assert.equal(s.starts.length, 0);
+          assert.equal(s.closed(), 0);
+        });
+
+        it(`shows the save error, stays open and starts again: ${at}`, () => {
+          const s = scene(platform, fontScale, form, {
+            start: () => ({ ok: false }),
+          });
+          fill(s);
+          const drawn = s.press(copy.start);
+          const failed = textOf(drawn, copy.saveFailed);
+          assert.ok(failed);
+          const bar = s.at(partsOf(drawn).bar);
+          const f = s.at(failed);
+          assert.ok(f.y >= bar.y && f.y + f.height <= bar.y + bar.height);
+          assert.equal(s.closed(), 0);
+          s.press(copy.start);
+          assert.equal(s.starts.length, 2);
+        });
+
+        it(`starts offline on this phone and closes: ${at}`, () => {
+          const s = scene(platform, fontScale, form, { offline: true });
+          assert.ok(textOf(s.show(), copy.offline));
+          fill(s);
+          s.press(copy.start);
+          assert.deepEqual(s.starts, [
+            {
+              asset_id: asset.id,
+              location_id: asset.location_id,
+              title: "Belt slipping on the drive",
+              urgency: "high",
+              work_type: form,
+              machine_stopped: false,
+            },
+          ]);
+          assert.equal(s.closed(), 1);
+        });
+      }
+});
