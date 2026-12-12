@@ -110,11 +110,25 @@ function content(
 ) {
   const px = styles.icon[size];
   const label = !iconOnly && children !== undefined && children !== null;
+  // While busy each resting part is hidden on its own (see below); Glyph is
+  // already aria-hidden.
+  const hide = isPending ? "invisible" : undefined;
   const rest = (
     <>
-      {leadingIcon ? <Glyph id={leadingIcon} size={px} /> : null}
-      {label ? <span className="min-w-0 truncate">{children}</span> : null}
-      {!iconOnly && trailingIcon ? <Glyph id={trailingIcon} size={px} /> : null}
+      {leadingIcon ? (
+        <Glyph id={leadingIcon} size={px} className={hide} />
+      ) : null}
+      {label ? (
+        <span
+          className={cx("min-w-0 truncate", hide)}
+          aria-hidden={isPending || undefined}
+        >
+          {children}
+        </span>
+      ) : null}
+      {!iconOnly && trailingIcon ? (
+        <Glyph id={trailingIcon} size={px} className={hide} />
+      ) : null}
     </>
   );
   if (!isPending) return rest;
@@ -122,10 +136,13 @@ function content(
   // busy; board 01, busy): the resting content stays in place, unseen, and
   // the spinner and busy label lie over it. A label that doesn't fit beside
   // the spinner wraps to a second line out of view, so the spinner shows
-  // alone and the label is still the button's name.
+  // alone and the label is still the button's name. The resting parts stay
+  // the button's own flex items with no `display: contents` wrapper: WebKit
+  // reads text under `contents` into the name even when it is hidden and
+  // aria-hidden, so Safari said the label twice (#942).
   return (
     <>
-      <span className="invisible contents">{rest}</span>
+      {rest}
       <span
         className={cx(
           "absolute inset-0 flex flex-wrap content-start justify-center gap-x-2 overflow-hidden",
