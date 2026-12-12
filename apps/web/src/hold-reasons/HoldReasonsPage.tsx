@@ -409,6 +409,7 @@ export function HoldReasonsPage({
                     />
                   </div>
                   <fieldset
+                    role="presentation"
                     className="wo-hold-add-icons"
                     disabled={phase === "saving"}
                   >

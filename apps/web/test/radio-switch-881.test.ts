@@ -96,6 +96,45 @@ describe("radios and switches are the copied parts (#881)", () => {
     }
   });
 
+  it("leaves one group name per radio group: its fieldset is presentation", () => {
+    // These fieldsets also group other controls (Set up, the days box, the
+    // Retire button, Reset search), so they stay groups of their own.
+    const keep = new Set([
+      "ai/AiSettingsPage.tsx ai-section ai-modes",
+      "ai/RecordingSettings.tsx ai-modes ai-retention",
+      "locations/AssetDialogs.tsx asset-choices asset-state-choices",
+      "locations/AssetDialogs.tsx asset-move-list",
+    ]);
+    const spans = (text: string, open: string, close: string) => {
+      const found: [number, number][] = [];
+      let at = text.indexOf(open);
+      while (at !== -1) {
+        found.push([at, text.indexOf(close, at)]);
+        at = text.indexOf(open, at + 1);
+      }
+      return found;
+    };
+    let checked = 0;
+    for (const { name, text } of files) {
+      if (!name.endsWith(".tsx")) continue;
+      const groups = spans(text, "<RadioGroup", "</RadioGroup>");
+      for (const [start, end] of spans(text, "<fieldset", "</fieldset>")) {
+        const withGroup = groups.some(
+          ([from, to]) =>
+            (from > start && from < end) || (start > from && start < to),
+        );
+        if (!withGroup) continue;
+        const tag = text.slice(start, text.indexOf(">", start));
+        const className = /className="([^"]+)"/.exec(tag)?.[1] ?? "";
+        if (keep.has(`${name} ${className}`)) continue;
+        checked += 1;
+        assert.match(tag, /role="presentation"/, `${name}: ${className}`);
+        assert.doesNotMatch(tag, /aria-/, `${name}: ${className}`);
+      }
+    }
+    assert.ok(checked >= 15, `${checked} fieldsets checked`);
+  });
+
   it("gives the company role one RadioGroup that keeps its form name", () => {
     const picker = read("people/RolePicker.tsx");
     assert.match(picker, /<RadioGroup[\s\S]*?name=\{name\}/);

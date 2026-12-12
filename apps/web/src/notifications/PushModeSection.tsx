@@ -103,14 +103,14 @@ export function PushModeSection({
         name="push-from-server"
         value={shown}
         onChange={(mode) => dispatch({ kind: "pick", mode: mode as PushMode })}
+        aria-describedby="notif-push-scope"
+        isBusy={busy}
         isDisabled={!online}
         optionsClassName=""
       >
         <fieldset
+          role="presentation"
           className={`notif-push-cards${online ? "" : " is-offline"}`}
-          aria-labelledby="notif-push-title"
-          aria-describedby="notif-push-scope"
-          aria-busy={busy}
           disabled={!online}
         >
           {pushModes.map((mode) => (

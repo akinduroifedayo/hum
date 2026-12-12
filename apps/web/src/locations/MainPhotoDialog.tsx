@@ -204,7 +204,11 @@ export function MainPhotoDialog({
                 isDisabled={sending}
                 optionsClassName=""
               >
-                <fieldset className="asset-choices" disabled={sending}>
+                <fieldset
+                  role="presentation"
+                  className="asset-choices"
+                  disabled={sending}
+                >
                   <legend id={legendId} className="sr-only">
                     {words.title}
                   </legend>

@@ -377,7 +377,7 @@ function DrawingPicker({
       isDisabled={disabled}
       optionsClassName=""
     >
-      <fieldset className="at-drawings" disabled={disabled}>
+      <fieldset role="presentation" className="at-drawings" disabled={disabled}>
         <legend id={`${name}-legend`} className="hum-label at-drawings-legend">
           {words.drawing}
           <span className="at-help">
@@ -808,7 +808,7 @@ function FieldDialog({
               )}
             </Row>
           ) : (
-            <fieldset className="at-kinds" disabled={busy}>
+            <fieldset role="presentation" className="at-kinds" disabled={busy}>
               <legend id={`${kindName}-legend`} className="hum-label">
                 {words.fieldType}
               </legend>
@@ -1094,7 +1094,12 @@ export function CriticalityInstrument({
   const question = (q: CriticalityQuestion) => {
     const from = origin?.(q) ?? null;
     return (
-      <fieldset key={q} className="at-question" disabled={busy}>
+      <fieldset
+        key={q}
+        role="presentation"
+        className="at-question"
+        disabled={busy}
+      >
         <legend id={`${base}-${q}-legend`} className="at-question-legend">
           <span className="hum-label">{criticalityLabels[q]}</span>
           {summary?.setBy === q ? (

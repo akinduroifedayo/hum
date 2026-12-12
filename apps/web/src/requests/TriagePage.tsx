@@ -1104,7 +1104,7 @@ function RequestSheet({
               </select>
             )}
           </Row>
-          <fieldset className="wo-fieldset">
+          <fieldset role="presentation" className="wo-fieldset">
             <legend
               id={`triage-urgency-${request.id}-legend`}
               className="hum-label"
@@ -1214,7 +1214,7 @@ function RequestSheet({
             isDisabled={busy}
             optionsClassName=""
           >
-            <fieldset className="wo-fieldset">
+            <fieldset role="presentation" className="wo-fieldset">
               <legend
                 id={`triage-merge-${request.id}-legend`}
                 className="sr-only"

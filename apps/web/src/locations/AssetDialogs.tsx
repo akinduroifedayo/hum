@@ -450,7 +450,11 @@ function RetireDialog(props: DialogProps) {
                 isDisabled={busy}
                 optionsClassName=""
               >
-                <fieldset className="asset-choices" disabled={busy}>
+                <fieldset
+                  role="presentation"
+                  className="asset-choices"
+                  disabled={busy}
+                >
                   <legend id={`${legendId}-children`} className="hum-label">
                     {words.childrenChoice}
                   </legend>

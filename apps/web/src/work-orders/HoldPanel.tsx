@@ -302,7 +302,7 @@ export function PutOnHoldDialog({
             </p>
           ) : null}
 
-          <fieldset className="wo-hold-reasons-fieldset">
+          <fieldset role="presentation" className="wo-hold-reasons-fieldset">
             <legend
               id={`${reasonsId}-legend`}
               className="hum-label wo-field-label"

@@ -917,7 +917,7 @@ function StepEditor({
             onChange={(e) => edit({ title: e.target.value })}
           />
         ))}
-        <fieldset className="cl-kinds">
+        <fieldset role="presentation" className="cl-kinds">
           <legend id={`${base}-kind-legend`} className="hum-label">
             {words.type}
           </legend>

@@ -7,6 +7,10 @@ import {
   type KeyboardEvent,
   type ReactNode,
   type Ref,
+  type RefCallback,
+  useCallback,
+  useEffect,
+  useRef,
 } from "react";
 import {
   RadioButton as AriaRadioButton,
@@ -45,7 +49,8 @@ import { Label } from "./label.tsx";
  * tick or a `RadioDot`. The input stays inside the label, so a card's
  * `:has(:focus-visible)` and `:has(:disabled)` rules keep working.
  * `optionsClassName` on the group replaces the stacked list with the
- * screen's own grid or row.
+ * screen's own grid or row. React Aria keeps `aria-busy` off the group, so
+ * `isBusy` sets it there.
  */
 
 // i18n-ignore: Tailwind classes, not words
@@ -154,6 +159,8 @@ export interface RadioGroupProps
   /** Replaces the stacked list around the options with the screen's own
    *  grid or row; `""` leaves a plain block. */
   optionsClassName?: string;
+  /** Marks the group `aria-busy` while a pick is saving. */
+  isBusy?: boolean;
   ref?: Ref<HTMLDivElement>;
 }
 
@@ -171,12 +178,26 @@ export function RadioGroup({
   children,
   className,
   optionsClassName,
+  isBusy = false,
   ref,
   ...props
 }: RadioGroupProps) {
+  const group = useRef<HTMLDivElement | null>(null);
+  const setGroup: RefCallback<HTMLDivElement> = useCallback(
+    (node) => {
+      group.current = node;
+      if (typeof ref === "function") ref(node);
+      else if (ref) ref.current = node;
+    },
+    [ref],
+  );
+  useEffect(() => {
+    if (isBusy) group.current?.setAttribute("aria-busy", "true");
+    else group.current?.removeAttribute("aria-busy");
+  }, [isBusy]);
   return (
     <AriaRadioGroup
-      ref={ref}
+      ref={setGroup}
       {...props}
       className={cx(styles.group, className)}
     >

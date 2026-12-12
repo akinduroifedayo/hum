@@ -1138,7 +1138,7 @@ export function CloseOutSummary({
             isDisabled={busy}
             optionsClassName=""
           >
-            <fieldset className="co-reasons">
+            <fieldset role="presentation" className="co-reasons">
               <legend id={`${base}-reason-legend`} className="hum-label">
                 {words.why(first)}
               </legend>

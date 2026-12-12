@@ -553,7 +553,7 @@ function FormDialog({
             )}
           </Row>
           {editing ? null : (
-            <fieldset className="wo-fieldset">
+            <fieldset role="presentation" className="wo-fieldset">
               <legend id={`${urgencyName}-legend`} className="hum-label">
                 {words.urgency}
               </legend>

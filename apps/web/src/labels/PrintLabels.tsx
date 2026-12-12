@@ -314,7 +314,7 @@ export function PrintLabels({
               onChange={(size) => setSize(size as LabelSize)}
               optionsClassName=""
             >
-              <fieldset className="lst-size-rows">
+              <fieldset role="presentation" className="lst-size-rows">
                 <legend id={`${titleId}-size-legend`}>{words.size}</legend>
                 {labelSizes.map((size) => (
                   <RadioChoice key={size} className="lst-size-row" value={size}>
@@ -587,7 +587,7 @@ export function PrintLabels({
           onChange={(size) => setSize(size as LabelSize)}
           optionsClassName=""
         >
-          <fieldset className="lst-sizes">
+          <fieldset role="presentation" className="lst-sizes">
             <legend id={`${titleId}-sizes-legend`} className="lst-section">
               {words.labelSize}
             </legend>
