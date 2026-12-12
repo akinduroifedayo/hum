@@ -10,6 +10,10 @@ import {
   useRef,
   useState,
 } from "react";
+import {
+  SegmentedControl,
+  SegmentedControlItem,
+} from "@/segmented-control.tsx";
 import { RecordActivity, useRecordActivity } from "../audit/RecordActivity.tsx";
 import {
   deltaText,
@@ -43,6 +47,7 @@ import {
   usageScale,
   useForReading,
 } from "../meters-model.ts";
+import { onChoice } from "../segments.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { SectionLoadFailed, TryAgain } from "../shell/States.tsx";
 import { statesCopy } from "../states-copy.ts";
@@ -786,8 +791,12 @@ function Readings({
         <h2 className="hum-type-title-section">
           {t("web.meters.readings", { count: counts.all })}
         </h2>
-        <fieldset className="hum-segmented">
-          <legend className="sr-only">{t("web.meters.filters")}</legend>
+        <SegmentedControl
+          className="meter-segments"
+          aria-label={t("web.meters.filters")}
+          selectedKeys={[filter]}
+          onSelectionChange={onChoice<typeof filter>(setFilter)}
+        >
           {(
             [
               ["all", t("web.meters.all")],
@@ -795,16 +804,11 @@ function Readings({
               ["void", t("web.meters.voidCount", { count: counts.void })],
             ] as const
           ).map(([key, label]) => (
-            <button
-              type="button"
-              key={key}
-              aria-pressed={filter === key}
-              onClick={() => setFilter(key)}
-            >
+            <SegmentedControlItem key={key} id={key}>
               {label}
-            </button>
+            </SegmentedControlItem>
           ))}
-        </fieldset>
+        </SegmentedControl>
       </div>
       {rows.length ? (
         <table className="loc-table meter-table meter-history-table">
@@ -980,34 +984,26 @@ export function MeterTabs({
   compact: boolean;
 }) {
   return (
-    <fieldset className="hum-segmented rail-tabs meter-tabs">
-      <legend className="sr-only">{t("web.meters.views")}</legend>
+    <SegmentedControl
+      className="rail-tabs meter-tabs"
+      aria-label={t("web.meters.views")}
+      selectedKeys={[!compact && tab === "overview" ? "details" : tab]}
+      onSelectionChange={onChoice<Meters["tab"]>(setTab)}
+    >
       {compact ? (
-        <button
-          type="button"
-          aria-pressed={tab === "overview"}
-          onClick={() => setTab("overview")}
-        >
+        <SegmentedControlItem id="overview">
           {t("web.meters.overview")}
-        </button>
+        </SegmentedControlItem>
       ) : null}
-      <button
-        type="button"
-        aria-pressed={tab === "details" || (!compact && tab === "overview")}
-        onClick={() => setTab("details")}
-      >
+      <SegmentedControlItem id="details">
         {t("web.meters.details")}
-      </button>
-      <button
-        type="button"
-        aria-pressed={tab === "activity"}
-        onClick={() => setTab("activity")}
-      >
+      </SegmentedControlItem>
+      <SegmentedControlItem id="activity">
         {count === null
           ? t("web.meters.activity")
           : t("web.meters.activityCount", { count })}
-      </button>
-    </fieldset>
+      </SegmentedControlItem>
+    </SegmentedControl>
   );
 }
 

@@ -13,6 +13,10 @@ import {
   useState,
 } from "react";
 import {
+  SegmentedControl,
+  SegmentedControlItem,
+} from "@/segmented-control.tsx";
+import {
   anyCostLines,
   COST_PERIODS,
   type CostPeriodId,
@@ -35,6 +39,7 @@ import {
   toggledKind,
 } from "../cost-model.ts";
 import type { Assets } from "../locations/useAssets.ts";
+import { onChoice } from "../segments.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { SectionLoadFailed } from "../shell/States.tsx";
 import { statesCopy } from "../states-copy.ts";
@@ -271,19 +276,20 @@ export function AssetCostSection({
               : periodName}
           </p>
         </div>
-        <fieldset className="hum-segmented asset-cost-periods">
-          <legend className="sr-only">{words.periodLabel}</legend>
+        <SegmentedControl
+          className="asset-cost-periods"
+          aria-label={words.periodLabel}
+          selectedKeys={[periodId]}
+          onSelectionChange={onChoice<(typeof COST_PERIODS)[number]>(
+            choosePeriod,
+          )}
+        >
           {COST_PERIODS.map((id) => (
-            <button
-              key={id}
-              type="button"
-              aria-pressed={periodId === id}
-              onClick={() => choosePeriod(id)}
-            >
+            <SegmentedControlItem key={id} id={id}>
               {words.periods[id]}
-            </button>
+            </SegmentedControlItem>
           ))}
-        </fieldset>
+        </SegmentedControl>
       </div>
     ),
     strip: failed ? (

@@ -335,7 +335,11 @@
 
 /* Settings › Close-out. */
 .cos-types {
+  height: auto;
   flex-wrap: wrap;
+}
+.cos-types > button {
+  min-height: 24px;
 }
 .cos-group {
   display: grid;

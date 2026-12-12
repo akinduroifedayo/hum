@@ -18,6 +18,10 @@ import {
   useRef,
   useState,
 } from "react";
+import {
+  SegmentedControl,
+  SegmentedControlItem,
+} from "@/segmented-control.tsx";
 import type { AssetTypesApi } from "../asset-types-api.ts";
 import { assetTypesCopy as words } from "../asset-types-copy.ts";
 import {
@@ -37,6 +41,7 @@ import {
   usedOnText,
 } from "../asset-types-model.ts";
 import type { KeyValueStore } from "../device.ts";
+import { onChoice } from "../segments.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { LoadFailed, TryAgain } from "../shell/States.tsx";
 import type { Layout } from "../shell-model.ts";
@@ -751,20 +756,18 @@ function TypesTray({
             </button>
           ) : null}
         </div>
-        <fieldset className="hum-segmented at-filter">
-          <legend className="sr-only">{words.filterLabel}</legend>
+        <SegmentedControl
+          className="at-filter"
+          aria-label={words.filterLabel}
+          selectedKeys={[filter]}
+          onSelectionChange={onChoice<(typeof typeFilters)[number]>(onFilter)}
+        >
           {typeFilters.map((f) => (
-            <label key={f}>
-              <input
-                type="radio"
-                name="at-filter"
-                checked={filter === f}
-                onChange={() => onFilter(f)}
-              />
+            <SegmentedControlItem key={f} id={f}>
               {label[f]}
-            </label>
+            </SegmentedControlItem>
           ))}
-        </fieldset>
+        </SegmentedControl>
         <div className="tray-filter">
           <Icon id="search" size={14} />
           <input

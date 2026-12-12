@@ -32,7 +32,7 @@ describe("tabular figures on the shared web primitives (#817)", () => {
   it("lines up pill text, segment counts and table cells", () => {
     for (const selector of [
       ".hum-type-pill",
-      ".hum-segmented :is(button, label)",
+      '[role="radiogroup"] > [role="radio"]',
       ":is(td, th)",
     ])
       assert.ok(primitives.includes(selector), selector);

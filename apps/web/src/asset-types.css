@@ -99,11 +99,7 @@
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   justify-self: stretch;
-  font-size: 12px;
   text-align: center;
-}
-.at-filter label {
-  padding: 5px var(--space-sm);
 }
 .at-tray-body {
   position: relative;

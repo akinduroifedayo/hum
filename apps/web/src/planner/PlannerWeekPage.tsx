@@ -38,7 +38,12 @@ import {
   useState,
 } from "react";
 import { Badge } from "@/badge.tsx";
+import {
+  SegmentedControl,
+  SegmentedControlItem,
+} from "@/segmented-control.tsx";
 import { plannerWeekCopy as words } from "../planner-week-copy.ts";
+import { onChoice } from "../segments.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { LoadFailed, QuietLine, TryAgain } from "../shell/States.tsx";
 import type { ToastAction } from "../shell/Toast.tsx";
@@ -682,10 +687,14 @@ export function PlannerWeekPage({
           </button>
         ) : null}
       </div>
-      <fieldset className="hum-segmented pw-backlog-tabs">
-        <legend className="sr-only">
-          {t("web.planner.PlannerWeekPage.PlannerWeekPage.backlogPanel.2")}
-        </legend>
+      <SegmentedControl
+        className="pw-backlog-tabs"
+        aria-label={t(
+          "web.planner.PlannerWeekPage.PlannerWeekPage.backlogPanel.2",
+        )}
+        selectedKeys={[readinessFilter]}
+        onSelectionChange={onChoice<typeof readinessFilter>(setReadinessFilter)}
+      >
         {(
           [
             ["all", words.backlogFilterAll],
@@ -693,16 +702,11 @@ export function PlannerWeekPage({
             ["not_ready", words.backlogFilterNotReady],
           ] as const
         ).map(([val, label]) => (
-          <button
-            key={val}
-            type="button"
-            aria-pressed={readinessFilter === val}
-            onClick={() => setReadinessFilter(val)}
-          >
+          <SegmentedControlItem key={val} id={val}>
             {label}
-          </button>
+          </SegmentedControlItem>
         ))}
-      </fieldset>
+      </SegmentedControl>
       <div className="pw-backlog-search-wrap">
         <input
           type="search"

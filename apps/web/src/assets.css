@@ -3,17 +3,10 @@
   align-items: baseline;
   white-space: nowrap;
 }
-.asset-tray-controls,
-.asset-view-switch {
+.asset-tray-controls {
   display: flex;
   align-items: center;
   gap: var(--space-unit);
-}
-.asset-view-switch {
-  font-size: var(--type-meta-size);
-}
-.asset-view-switch button {
-  padding: 2px var(--space-sm);
 }
 .asset-picture {
   position: relative;

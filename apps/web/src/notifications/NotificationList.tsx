@@ -5,6 +5,10 @@ import {
 } from "@hum/session";
 import { iconSize } from "@hum/tokens";
 import { useId, useState } from "react";
+import {
+  SegmentedControl,
+  SegmentedControlItem,
+} from "@/segmented-control.tsx";
 import type { NotificationView } from "../notifications-api.ts";
 import { notificationsCopy as words } from "../notifications-copy.ts";
 import {
@@ -19,6 +23,7 @@ import {
   whenText,
   whoText,
 } from "../notifications-model.ts";
+import { onChoice } from "../segments.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { EmptyView, LoadFailed, TryAgain } from "../shell/States.tsx";
 import { copy } from "../shell-model.ts";
@@ -276,19 +281,18 @@ export function NotificationList({
   const groups = groupByDay(feed.rows, now, timeZone);
   return (
     <>
-      <fieldset className="hum-segmented notif-filters">
-        <legend className="sr-only">{words.filterLabel}</legend>
+      <SegmentedControl
+        className="notif-filters"
+        aria-label={words.filterLabel}
+        selectedKeys={[feed.filter]}
+        onSelectionChange={onChoice<NotificationFilter>(n.setFilter)}
+      >
         {notificationFilters.map((filter) => (
-          <button
-            key={filter}
-            type="button"
-            aria-pressed={feed.filter === filter}
-            onClick={() => n.setFilter(filter)}
-          >
+          <SegmentedControlItem key={filter} id={filter}>
             {label(filter)}
-          </button>
+          </SegmentedControlItem>
         ))}
-      </fieldset>
+      </SegmentedControl>
       {feed.load === "loading" ? (
         <div
           className="notif-loading"

@@ -458,10 +458,8 @@
 .meter-kind-field > legend {
   margin: 0 0 6px;
 }
-.meter-tabs button,
-.meter-page .hum-segmented button,
-.meter-dialog .hum-segmented button {
-  transition-property: none;
+.meter-segments {
+  justify-self: start;
 }
 @media (min-width: 768px) and (max-width: 1040px) {
   .meter-history-table td {

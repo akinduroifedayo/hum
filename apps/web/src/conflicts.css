@@ -727,20 +727,18 @@ kbd {
   margin-top: var(--space-unit);
 }
 
-/* The shared segmented control (primitives.css) draws the track and thumb;
-   here the two segments share the tray's width and carry their counts. */
-.hum-segmented.inbox-segments {
+/* The SegmentedControl part draws the track and thumb; here the two segments
+   share the tray's width and carry their counts. */
+.inbox-segments {
   display: flex;
   justify-self: stretch;
   margin-top: var(--space-sm);
 }
 .inbox-segment {
   flex: 1;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-unit);
-  white-space: nowrap;
+}
+.inbox-segment .inbox-count {
+  margin-inline-start: var(--space-unit);
 }
 .inbox-count.is-alert {
   color: var(--signal-redline-text);

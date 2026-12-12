@@ -1,5 +1,9 @@
 import { type SetupField, UNITS, type Units } from "@hum/session";
 import { type FormEvent, useEffect, useId, useRef } from "react";
+import {
+  SegmentedControl,
+  SegmentedControlItem,
+} from "@/segmented-control.tsx";
 import { authCopy, setupProblemMessage } from "../auth-copy.ts";
 import {
   type AuthEvent,
@@ -8,6 +12,7 @@ import {
   type SetupTextField,
   setupWaitsForConnection,
 } from "../auth-model.ts";
+import { onChoice } from "../segments.ts";
 import type { SiteChoices } from "../site-fields.ts";
 import {
   Chevron,
@@ -19,7 +24,7 @@ import {
   TimeZoneInput,
 } from "./Field.tsx";
 
-/** `US | Metric` as native radios, so arrow keys move the choice. */
+/** `US | Metric` as a segmented control, so arrow keys move the choice. */
 function UnitsField({
   value,
   error,
@@ -40,25 +45,19 @@ function UnitsField({
           {authCopy.units}
         </span>
       </div>
-      <fieldset
-        className="hum-segmented auth-units"
+      <SegmentedControl
+        className="auth-units"
         aria-labelledby={`${id}-label`}
+        aria-describedby={describedBy}
+        selectedKeys={[value]}
+        onSelectionChange={onChoice<Units>(onPick)}
       >
         {UNITS.map((units) => (
-          <label key={units}>
-            <input
-              type="radio"
-              name={id}
-              value={units}
-              checked={value === units}
-              aria-invalid={error ? true : undefined}
-              aria-describedby={describedBy}
-              onChange={() => onPick(units)}
-            />
+          <SegmentedControlItem key={units} id={units}>
             {authCopy[units]}
-          </label>
+          </SegmentedControlItem>
         ))}
-      </fieldset>
+      </SegmentedControl>
       <FieldError id={`${id}-error`} text={error} />
       <p id={`${id}-help`} className="auth-help-text">
         {authCopy.unitsHelp}
@@ -91,10 +90,15 @@ export function FirstRunSheet({
     formRef.current?.querySelector<HTMLElement>("input, select")?.focus();
   }, []);
   useEffect(() => {
-    if (problem)
-      formRef.current
-        ?.querySelector<HTMLElement>('[aria-invalid="true"]')
-        ?.focus();
+    if (!problem) return;
+    // The units segments carry no `aria-invalid`: focus the picked segment.
+    formRef.current
+      ?.querySelector<HTMLElement>(
+        problem.field === "organisation.units"
+          ? '.auth-units [aria-checked="true"]'
+          : '[aria-invalid="true"]',
+      )
+      ?.focus();
   }, [problem]);
 
   const errorFor = (field: SetupField) =>

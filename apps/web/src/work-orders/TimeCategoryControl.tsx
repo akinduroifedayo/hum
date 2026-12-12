@@ -1,7 +1,12 @@
 import { t } from "@hum/i18n/web";
 import { NORMAL_CATEGORY, type TimeCategory } from "@hum/session";
 import { useId } from "react";
+import {
+  SegmentedControl,
+  SegmentedControlItem,
+} from "@/segmented-control.tsx";
 import { timeCategoryText } from "../cost-model.ts";
+import { onChoice } from "../segments.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { holdCopy as words } from "../work-order-hold-copy.ts";
 
@@ -32,7 +37,6 @@ export function TimeCategoryControl({
   error?: string | null;
   onChoose: (key: string) => void;
 }) {
-  const radioName = useId();
   const extraId = useId();
   const errorId = useId();
   const currentLabel = t("web.sites-copy.sitesCopy.current");
@@ -47,31 +51,35 @@ export function TimeCategoryControl({
       aria-invalid={Boolean(error) || undefined}
     >
       <legend>{words.timeCategory}</legend>
-      <div className="hum-segmented">
+      <SegmentedControl
+        className="wo-time-segments"
+        aria-label={words.timeCategory}
+        isDisabled={disabled}
+        selectedKeys={[selected]}
+        onSelectionChange={onChoice(onChoose)}
+      >
         {standardCategories.map(({ key, icon }) => {
           const category = categories.find((option) => option.key === key);
           if (!category) return null;
           return (
-            <label key={key}>
-              <input
-                type="radio"
-                name={radioName}
-                value={key}
-                checked={selected === key}
-                disabled={current === key}
-                onChange={() => onChoose(key)}
-              />
-              <Icon id={icon} size={16} />
-              <span>
-                {timeCategoryText(category)}
-                {current === key ? (
-                  <small className="wo-time-current">{currentLabel}</small>
-                ) : null}
+            <SegmentedControlItem
+              key={key}
+              id={key}
+              isDisabled={current === key}
+            >
+              <span className="wo-time-option">
+                <Icon id={icon} size={16} />
+                <span>
+                  {timeCategoryText(category)}
+                  {current === key ? (
+                    <small className="wo-time-current">{currentLabel}</small>
+                  ) : null}
+                </span>
               </span>
-            </label>
+            </SegmentedControlItem>
           );
         })}
-      </div>
+      </SegmentedControl>
       {extra.length ? (
         <div className="wo-time-field">
           <label htmlFor={extraId} className="hum-label">

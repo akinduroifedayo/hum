@@ -41,6 +41,10 @@ import {
   useRef,
   useState,
 } from "react";
+import {
+  SegmentedControl,
+  SegmentedControlItem,
+} from "@/segmented-control.tsx";
 import { Modal, Row } from "../asset-types/TypeDialogs.tsx";
 import { critChip } from "../criticality-model.ts";
 import { mediaCopy } from "../media-copy.ts";
@@ -52,6 +56,7 @@ import {
   noteError,
   startPrompt,
 } from "../readiness-model.ts";
+import { onChoice } from "../segments.ts";
 import { Icon } from "../shell/Icon.tsx";
 import type { WorkOrdersResult } from "../work-orders-api.ts";
 import { workOrdersCopy as words } from "../work-orders-copy.ts";
@@ -384,20 +389,21 @@ function FormDialog({
             <>
               <fieldset className="wo-fieldset">
                 <legend className="hum-label">{words.workIsOn}</legend>
-                <div className="hum-segmented wo-on">
+                <SegmentedControl
+                  className="wo-on"
+                  aria-label={words.workIsOn}
+                  isDisabled={busy}
+                  selectedKeys={[form.on]}
+                  onSelectionChange={onChoice<"asset" | "location">((on) =>
+                    set({ on }),
+                  )}
+                >
                   {(["asset", "location"] as const).map((on) => (
-                    <label key={on}>
-                      <input
-                        type="radio"
-                        name="wo-on"
-                        checked={form.on === on}
-                        disabled={busy}
-                        onChange={() => set({ on })}
-                      />
+                    <SegmentedControlItem key={on} id={on}>
                       {on === "asset" ? words.anAsset : words.aLocation}
-                    </label>
+                    </SegmentedControlItem>
                   ))}
-                </div>
+                </SegmentedControl>
                 {form.on === "location" ? (
                   <p className="at-help">{words.locationNote}</p>
                 ) : null}
@@ -675,29 +681,27 @@ function PriorityFields({
   onReason: (text: string) => void;
   children?: ReactNode;
 }) {
-  const name = useId();
   const line = overrideOf(from, picked, given);
   const useGiven = line?.useGiven ?? null;
   return (
     <div className="wo-priority">
       <PriorityTile card={card} />
       {picker ? (
-        <fieldset className="hum-segmented wo-priority-pick">
-          <legend className="sr-only">{words.priorityLevels}</legend>
+        <SegmentedControl
+          className="wo-priority-pick"
+          aria-label={words.priorityLevels}
+          isDisabled={busy}
+          selectedKeys={[picked]}
+          onSelectionChange={onChoice<string>((p) =>
+            onPick(Number(p) as Priority),
+          )}
+        >
           {priorities.map((p) => (
-            <label key={p}>
-              <input
-                type="radio"
-                name={name}
-                checked={picked === p}
-                disabled={busy}
-                aria-label={words.priority(p)}
-                onChange={() => onPick(p)}
-              />
+            <SegmentedControlItem key={p} id={p} aria-label={words.priority(p)}>
               {p}
-            </label>
+            </SegmentedControlItem>
           ))}
-        </fieldset>
+        </SegmentedControl>
       ) : null}
       {line ? (
         <>

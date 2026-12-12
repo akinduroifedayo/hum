@@ -5,6 +5,10 @@ import {
   useRef,
   useState,
 } from "react";
+import {
+  SegmentedControl,
+  SegmentedControlItem,
+} from "@/segmented-control.tsx";
 import { assetsCopy as assetWords } from "../assets-copy.ts";
 import { assetNavigation, searchAssets } from "../assets-model.ts";
 import type { LabelSelection } from "../labels/LabelChoice.tsx";
@@ -13,6 +17,7 @@ import type { Assets } from "../locations/useAssets.ts";
 import type { Locations } from "../locations/useLocations.ts";
 import { locationsCopy as words } from "../locations-copy.ts";
 import { MATCH_LIMIT } from "../locations-model.ts";
+import { onChoice } from "../segments.ts";
 import { copy } from "../shell-model.ts";
 import { Icon } from "./Icon.tsx";
 
@@ -98,24 +103,22 @@ export function Tray({
             ) : null}
           </h2>
           <div className="asset-tray-controls">
-            <fieldset
-              className="hum-segmented asset-view-switch"
+            <SegmentedControl
+              className="asset-view-switch"
               aria-label={assetWords.view}
+              selectedKeys={[list ? "list" : "tree"]}
+              onSelectionChange={onChoice<"list" | "tree">((view) => {
+                if (scrolling.current) scrolling.current.scrollTop = 0;
+                setList(view === "list");
+              })}
             >
-              {[false, true].map((mode) => (
-                <button
-                  key={mode ? "list" : "tree"}
-                  type="button"
-                  aria-pressed={list === mode}
-                  onClick={() => {
-                    if (scrolling.current) scrolling.current.scrollTop = 0;
-                    setList(mode);
-                  }}
-                >
-                  {mode ? assetWords.list : assetWords.tree}
-                </button>
-              ))}
-            </fieldset>
+              <SegmentedControlItem id="tree">
+                {assetWords.tree}
+              </SegmentedControlItem>
+              <SegmentedControlItem id="list">
+                {assetWords.list}
+              </SegmentedControlItem>
+            </SegmentedControl>
             {onClose ? (
               <button
                 type="button"

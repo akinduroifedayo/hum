@@ -1,5 +1,9 @@
 import type { AssetType } from "@hum/session";
 import { useId, useState } from "react";
+import {
+  SegmentedControl,
+  SegmentedControlItem,
+} from "@/segmented-control.tsx";
 import { assetTypesCopy as words } from "../asset-types-copy.ts";
 import {
   activityLine,
@@ -12,6 +16,7 @@ import {
   shownDetail,
 } from "../asset-types-model.ts";
 import { RecordActivity, useRecordActivity } from "../audit/RecordActivity.tsx";
+import { onChoice } from "../segments.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { Drawing } from "./Drawing.tsx";
 
@@ -221,22 +226,16 @@ export function TypeRail({
   return (
     <div className={`at-rail-inner${compact ? " is-inline" : ""}`}>
       <div className="rail-head at-rail-head">
-        <fieldset className="hum-segmented rail-tabs">
-          <legend className="sr-only">{words.railTabs}</legend>
-          <button
-            type="button"
-            aria-pressed={tab === "details"}
-            aria-controls={panelId}
-            onClick={() => setTab("details")}
-          >
+        <SegmentedControl
+          className="rail-tabs"
+          aria-label={words.railTabs}
+          selectedKeys={[tab]}
+          onSelectionChange={onChoice<typeof tab>(setTab)}
+        >
+          <SegmentedControlItem id="details" aria-controls={panelId}>
             {words.details}
-          </button>
-          <button
-            type="button"
-            aria-pressed={tab === "activity"}
-            aria-controls={panelId}
-            onClick={() => setTab("activity")}
-          >
+          </SegmentedControlItem>
+          <SegmentedControlItem id="activity" aria-controls={panelId}>
             {record
               ? record.total === null
                 ? words.activity
@@ -244,8 +243,8 @@ export function TypeRail({
               : activity
                 ? words.activityCount(activity.length)
                 : words.activity}
-          </button>
-        </fieldset>
+          </SegmentedControlItem>
+        </SegmentedControl>
       </div>
       <div id={panelId} className="rail-body at-rail-body">
         {body}
@@ -258,14 +257,18 @@ export function TypeRailSkeleton() {
   return (
     <div className="at-rail-inner" aria-hidden="true">
       <div className="rail-head at-rail-head">
-        <div className="hum-segmented rail-tabs">
-          <button type="button" tabIndex={-1} aria-pressed="true">
+        <SegmentedControl
+          className="rail-tabs"
+          aria-label={words.railTabs}
+          selectedKeys={["details"]}
+        >
+          <SegmentedControlItem id="details" excludeFromTabOrder>
             {words.details}
-          </button>
-          <button type="button" tabIndex={-1}>
+          </SegmentedControlItem>
+          <SegmentedControlItem id="activity" excludeFromTabOrder>
             {words.activity}
-          </button>
-        </div>
+          </SegmentedControlItem>
+        </SegmentedControl>
       </div>
       <div className="rail-body at-rail-skeleton">
         {[88, 166, 88, 166, 88, 166, 88, 166].map((w, i) => (

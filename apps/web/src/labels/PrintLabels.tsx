@@ -26,7 +26,12 @@ import {
 import { Icon } from "../shell/Icon.tsx";
 import { PagePreview } from "./LabelPreview.tsx";
 import "./labels-studio.css";
+import {
+  SegmentedControl,
+  SegmentedControlItem,
+} from "@/segmented-control.tsx";
 import { useModalDialog } from "../modal-dialog.ts";
+import { onChoice } from "../segments.ts";
 
 /** Hands the PDF to the browser's print dialog; never a sign the printer printed it. */
 function openPrintDialog(pdf: Blob): void {
@@ -429,21 +434,20 @@ export function PrintLabels({
           <h3 id={`${pickerId}-title`}>{words.pickerTitle}</h3>
           <span className="lst-mono">{words.labelCount(summary.labels)}</span>
         </div>
-        <fieldset
-          className="hum-segmented lst-segments"
+        <SegmentedControl
+          className="lst-segments"
           aria-label={words.filters.all}
+          selectedKeys={[state.filter]}
+          onSelectionChange={onChoice<LabelFilter>((filter) =>
+            dispatch({ type: "filter", filter }),
+          )}
         >
           {(Object.keys(words.filters) as LabelFilter[]).map((f) => (
-            <button
-              key={f}
-              type="button"
-              aria-pressed={state.filter === f}
-              onClick={() => dispatch({ type: "filter", filter: f })}
-            >
+            <SegmentedControlItem key={f} id={f}>
               {words.filters[f]}
-            </button>
+            </SegmentedControlItem>
           ))}
-        </fieldset>
+        </SegmentedControl>
         <div className="lst-search">
           <Icon id="search" size={16} />
           <input
@@ -625,23 +629,20 @@ export function PrintLabels({
         {state.options.size === "sheet" ? (
           <div className="lst-group">
             <h3 className="lst-section">{words.paperGuides}</h3>
-            <fieldset
-              className="hum-segmented lst-segments"
+            <SegmentedControl
+              className="lst-segments"
               aria-label={words.stockLabel}
+              selectedKeys={[state.options.stock]}
+              onSelectionChange={onChoice<(typeof labelStocks)[number]>(
+                (stock) => dispatch({ type: "options", options: { stock } }),
+              )}
             >
               {labelStocks.map((stock) => (
-                <button
-                  key={stock}
-                  type="button"
-                  aria-pressed={state.options.stock === stock}
-                  onClick={() =>
-                    dispatch({ type: "options", options: { stock } })
-                  }
-                >
+                <SegmentedControlItem key={stock} id={stock}>
                   {words.stocks[stock]}
-                </button>
+                </SegmentedControlItem>
               ))}
-            </fieldset>
+            </SegmentedControl>
             <p className="lst-muted">{words.stockNote(units)}</p>
             <Switch
               label={words.cutGuides}

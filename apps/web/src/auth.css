@@ -180,24 +180,17 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   justify-self: stretch;
   box-sizing: border-box;
+  height: auto;
   min-height: var(--height-input);
 }
-.auth-units label {
-  display: grid;
-  place-items: center;
-  border: 1px solid transparent;
+.auth-units > button {
+  min-height: 24px;
   text-align: center;
   overflow-wrap: anywhere;
 }
-/* The picked unit: the elevated fill and a hairline in either theme, never
-   the light sheet-and-shadow thumb. Every value is a token, so the system
-   dark setting needs no rule of its own. */
-.auth-units label:has(:checked) {
-  border-color: var(--border-hairline);
-  background: var(--bg-elevated);
-  box-shadow: none;
-  color: var(--text-primary);
-  font-weight: 600;
+.auth-units > button > span {
+  white-space: normal;
+  text-overflow: clip;
 }
 .auth-field.is-beside {
   grid-template-columns: 120px minmax(0, 1fr);

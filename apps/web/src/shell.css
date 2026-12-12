@@ -614,17 +614,6 @@
   grid-template-columns: 1fr 1fr;
   width: 100%;
   box-sizing: border-box;
-  border-color: transparent;
-  font-size: 12px;
-  line-height: 16px;
-}
-.rail-tabs button {
-  padding: 5px var(--space-md);
-  color: var(--text-muted);
-  font-weight: 500;
-}
-.rail-tabs button[aria-pressed="true"] {
-  font-weight: 600;
 }
 .rail-body {
   padding: var(--space-xl) var(--space-lg);
@@ -701,7 +690,6 @@
 }
 .is-compact .rail-tabs {
   width: 220px;
-  border-color: var(--border-hairline);
 }
 .is-compact .rail-body {
   padding: var(--space-lg) var(--space-2xl) var(--space-xl);
