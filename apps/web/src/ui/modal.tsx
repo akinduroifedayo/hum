@@ -25,7 +25,7 @@ import {
 } from "react-aria-components";
 import { CloseButton } from "./close-button.tsx";
 import { cx } from "./cx.ts";
-import { busyDialog } from "./dialog-busy.ts";
+import { busyDialog, useBusyFocus } from "./dialog-busy.ts";
 import { useDirection } from "./direction.tsx";
 import { SheetDrag, sheetDragStyles, useSheetDrag } from "./sheet-drag.tsx";
 
@@ -312,9 +312,13 @@ export function ModalDialog({
   const descriptionId = useId();
   const [described, setDescribed] = useState(false);
   const drag = useSheetDrag();
+  const dialogRef = useRef<HTMLElement>(null);
+
+  useBusyFocus(dialogRef, isBusy);
 
   return (
     <AriaDialog
+      ref={dialogRef}
       role={role}
       aria-label={ariaLabel}
       aria-describedby={described ? descriptionId : undefined}
