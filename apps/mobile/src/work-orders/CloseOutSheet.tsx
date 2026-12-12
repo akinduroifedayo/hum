@@ -40,7 +40,7 @@ import {
   type WorkOrderStatus,
   workTypeLabels,
 } from "@hum/session";
-import { radius, shadows, spacing } from "@hum/tokens";
+import { radius, spacing } from "@hum/tokens";
 import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import {
   AccessibilityInfo,
@@ -59,6 +59,11 @@ import {
 import { PrimaryButton, TextButton } from "../auth/ui";
 import { AiMark } from "../requests/AiMark";
 import { useBack } from "../shell/back-handler.ts";
+import {
+  DetentSheet,
+  type DetentSheetHandle,
+  SheetScrollView,
+} from "../shell/DetentSheet";
 import { useBottomInset, useTopInset } from "../shell/frame";
 import { Icon, type IconName } from "../shell/icons";
 import { largeTextScale } from "../shell/layout.ts";
@@ -105,6 +110,7 @@ import {
   recordedLineOf,
   requiredCountOf,
   type SummaryRow,
+  slideReasonOf,
   stepPart,
   timeRowsOf,
   toggleNoParts,
@@ -261,8 +267,6 @@ export function CloseOutSheet({
   onClose: () => void;
 }) {
   const { colors, platform, fontScale, reduceMotion } = useShell();
-  const topInset = useTopInset();
-  const { height } = useWindowDimensions();
   const ios = platform === "ios";
   const large = fontScale >= largeTextScale;
   const [base, setBase] = useState(shown);
@@ -357,7 +361,10 @@ export function CloseOutSheet({
     keepTyped();
     onClose();
   };
-  useBack(cancel);
+  // #824 G1: Cancel and Back let the sheet leave, then cancel.
+  const sheetRef = useRef<DetentSheetHandle>(null);
+  const leave = () => sheetRef.current?.dismiss();
+  useBack(leave);
 
   const toTop = (announce: string) => {
     scroll.current?.scrollTo({ y: 0, animated: !reduceMotion });
@@ -442,6 +449,28 @@ export function CloseOutSheet({
     else setError(words.completeFailed);
     return false;
   };
+  // #824 G3: what locks the slide, in the words of the summary `attempt`
+  // brings up; with something missing, `attempt` only brings it up.
+  const slideReason = slideReasonOf({
+    checklist: noChecklist
+      ? [needsChecklist]
+      : checklistUnknown
+        ? [checklistCopy.unavailableTitle]
+        : requiredSteps > 0
+          ? [
+              checklistCopy.stepsLeft(requiredSteps),
+              ...(onGoToChecklist
+                ? [
+                    firstStep
+                      ? checklistCopy.goToStep(firstStep.number)
+                      : checklistCopy.title,
+                  ]
+                : []),
+            ]
+          : null,
+    gaps: local,
+    workType: order.work_type,
+  });
   const button = () => {
     if (voiceBusy.current) return;
     if (local.length > 0) {
@@ -459,10 +488,8 @@ export function CloseOutSheet({
   };
 
   const body = (
-    <KeyboardAvoidingView
-      behavior={ios ? "padding" : undefined}
-      style={[styles.fill, { backgroundColor: colors.canvas }]}
-    >
+    // The DetentSheet keeps its content above the keyboard (#824 G1).
+    <View style={[styles.fill, { backgroundColor: colors.canvas }]}>
       <View
         style={styles.fill}
         importantForAccessibility={
@@ -512,14 +539,16 @@ export function CloseOutSheet({
                   voiceBusy.current ||
                   (lists === "loading" && view.state.draftPending === false)
                 }
+                missing={slideReason}
                 onComplete={attempt}
+                onMissing={() => void attempt()}
                 onButton={button}
               />
             )
           }
         >
           {(clearance) => (
-            <ScrollView
+            <SheetScrollView
               ref={scroll}
               style={styles.fill}
               contentContainerStyle={[
@@ -531,7 +560,7 @@ export function CloseOutSheet({
               <View style={styles.header}>
                 <Press
                   label={words.cancel}
-                  onPress={cancel}
+                  onPress={leave}
                   style={styles.cancel}
                 >
                   <HumText type="body-large" color={colors.textPrimary}>
@@ -904,7 +933,7 @@ export function CloseOutSheet({
               </View>
 
               {error ? <FieldError text={error} /> : null}
-            </ScrollView>
+            </SheetScrollView>
           )}
         </PinnedBarScope>
       </View>
@@ -926,47 +955,19 @@ export function CloseOutSheet({
           onBack={() => setPicking(null)}
         />
       ) : null}
-    </KeyboardAvoidingView>
+    </View>
   );
 
-  if (ios)
-    return (
-      <Modal
-        animationType="slide"
-        presentationStyle="formSheet"
-        onRequestClose={cancel}
-      >
-        <View style={[styles.fill, { backgroundColor: colors.canvas }]}>
-          <View
-            style={[styles.grabber, { backgroundColor: colors.hairlineStrong }]}
-          />
-          {body}
-        </View>
-      </Modal>
-    );
-  // Android: a Material 3 modal bottom sheet over a scrim (#145).
+  // #824 G1: half and full detents on both platforms; Back is Android's
+  // predictive back. A pick list drawn inside the sheet holds it full.
   return (
-    <Modal transparent animationType="slide" onRequestClose={cancel}>
-      <View style={styles.fill}>
-        <Press label={words.cancel} onPress={cancel} style={styles.scrim}>
-          <View />
-        </Press>
-        <View
-          style={[
-            styles.androidSheet,
-            {
-              height: height - topInset - spacing.sm,
-              backgroundColor: colors.canvas,
-            },
-          ]}
-        >
-          <View
-            style={[styles.grabber, { backgroundColor: colors.hairlineStrong }]}
-          />
-          {body}
-        </View>
-      </View>
-    </Modal>
+    <DetentSheet
+      ref={sheetRef}
+      full={picking !== null && !ios}
+      onClose={cancel}
+    >
+      {body}
+    </DetentSheet>
   );
 }
 
@@ -2591,19 +2592,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.lg,
     paddingBottom: spacing["3xl"],
     gap: spacing.xl,
-  },
-  grabber: {
-    alignSelf: "center",
-    width: 36,
-    height: 5,
-    borderRadius: radius.pill,
-    marginTop: spacing.sm,
-  },
-  scrim: { flex: 1, backgroundColor: shadows.scrim },
-  androidSheet: {
-    borderTopLeftRadius: radius.sheet + spacing.sm,
-    borderTopRightRadius: radius.sheet + spacing.sm,
-    overflow: "hidden",
   },
   header: { gap: spacing.sm, paddingTop: spacing.sm },
   cancel: {

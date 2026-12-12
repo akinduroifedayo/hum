@@ -5,6 +5,7 @@ import {
   flagsScope,
   humMarkTiles,
   type Session,
+  UNDO_MS,
 } from "@hum/session";
 import {
   humTheme,
@@ -50,7 +51,10 @@ import {
   inboxBadge,
   type RowTarget,
   unreadCount,
+  withRead,
 } from "../inbox/notifications.ts";
+import type { SwipeRead } from "../inbox/swipe-read.ts";
+import { useReadUndo } from "../inbox/use-read-undo.ts";
 import { type AssetsData, AssetsTab, useAssets } from "../locations/AssetsTab";
 import { buttonLook } from "../primitives.ts";
 import type { TapTarget } from "../push/receive.ts";
@@ -840,6 +844,8 @@ interface Later {
   text: string;
   offlineBody?: string | null;
   action?: { label: string; onPress: () => void };
+  /** How long it shows, if not `messageDuration`. */
+  ms?: number;
 }
 
 type Message =
@@ -1292,7 +1298,7 @@ function Frame({
     AccessibilityInfo.announceForAccessibility(
       laterBody ? `${later.text}. ${laterBody}` : later.text,
     );
-    const timer = setTimeout(() => setLater(null), messageDuration);
+    const timer = setTimeout(() => setLater(null), later.ms ?? messageDuration);
     return () => clearTimeout(timer);
   }, [later, laterBody]);
 
@@ -1411,6 +1417,27 @@ function Frame({
     selectTab("assets");
   };
   const feed = inbox.feed;
+  // #824 G2: a swiped row reads at once; Hum hears of it when `Undo` goes,
+  // after Hum's 10-second Undo window. A second swipe replaces the toast and
+  // sends the first row's mark.
+  const readHeld = useReadUndo(feed?.markRead, UNDO_MS);
+  const swipeRead: SwipeRead = {
+    held: readHeld.held(),
+    mark: (id) => {
+      readHeld.mark(id);
+      setLater({
+        text: notificationCopy.markedRead,
+        ms: UNDO_MS,
+        action: {
+          label: inboxCopy.undo,
+          onPress: () => {
+            setLater(null);
+            readHeld.undo(id);
+          },
+        },
+      });
+    },
+  };
   const openTarget = (target: RowTarget) => {
     if (target.kind === "none") return;
     const { kind: _kind, ...record } = target;
@@ -1487,7 +1514,9 @@ function Frame({
   const tabBadge = inboxBadge({
     needsReview: inbox.data.needsReview,
     // The feed is the open site's (and rows with no site), as Hum sent it.
-    unread: unreadCount(feed?.state.saved?.rows ?? []),
+    unread: unreadCount(
+      withRead(feed?.state.saved?.rows ?? [], swipeRead.held),
+    ),
     requestsWaiting: inbox.requests?.data.toDecide ?? 0,
   });
   // Android says a failed refresh in a Snackbar, with Try again (#409 states).
@@ -1899,6 +1928,7 @@ function Frame({
                   list={inboxList}
                   onList={setInboxList}
                   feed={feed}
+                  swipeRead={swipeRead}
                   onTarget={openTarget}
                   actions={{ ...inbox.actions, openRecord: openInboxRecord }}
                 />

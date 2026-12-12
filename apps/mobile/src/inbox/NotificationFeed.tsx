@@ -4,7 +4,7 @@ import {
   type Role,
   spokenText,
 } from "@hum/session";
-import { radius, spacing } from "@hum/tokens";
+import { motion, radius, spacing } from "@hum/tokens";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import {
   Animated,
@@ -13,14 +13,33 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
-import { SecondaryAction, Section, Segments } from "../asset-types/ui";
+import {
+  GestureDetector,
+  GestureStateManager,
+  usePanGesture,
+} from "react-native-gesture-handler";
+import Reanimated, {
+  useAnimatedStyle,
+  useSharedValue,
+  withSpring,
+  withTiming,
+} from "react-native-reanimated";
+import { scheduleOnRN } from "react-native-worklets";
+import { showMenu } from "../asset-types/menu";
+import {
+  OptionSheet,
+  SecondaryAction,
+  Section,
+  Segments,
+} from "../asset-types/ui";
 import { Chip } from "../audit/ui";
 import type { RequestsInbox } from "../requests/model.ts";
+import { landingOf } from "../shell/gestures.ts";
 import { Icon } from "../shell/icons";
 import { screenMargin } from "../shell/layout.ts";
 import { EmptyState } from "../shell/parts";
 import { HumText, Press, RecordTag, useShell } from "../shell/ui";
-import { notificationCopy as copy } from "./copy.ts";
+import { notificationCopy as copy, inboxCopy } from "./copy.ts";
 import type { Inbox } from "./model.ts";
 import type { FeedState } from "./notification-feed.ts";
 import {
@@ -37,8 +56,16 @@ import {
   updatesHeading,
   type WaitingRowView,
   waitingRows,
+  withRead,
 } from "./notifications.ts";
 import type { NotificationView } from "./notifications-api.ts";
+import {
+  inBackEdge,
+  type SwipeRead,
+  swipeIntentOf,
+  swipeOffsetOf,
+  swipeReleaseOf,
+} from "./swipe-read.ts";
 
 /** What the Inbox tab needs from the person's feed (`useNotifications`, SignedIn). */
 export interface PhoneNotifications {
@@ -69,6 +96,7 @@ export function InboxHome({
   requests,
   timeZone,
   feed,
+  swipeRead,
   onList,
   onTarget,
 }: {
@@ -77,6 +105,7 @@ export function InboxHome({
   requests: RequestsInbox | null | undefined;
   timeZone: string;
   feed: PhoneNotifications | undefined;
+  swipeRead?: SwipeRead | undefined;
   onList: (list: InboxList) => void;
   onTarget: (target: RowTarget) => void;
 }) {
@@ -92,7 +121,12 @@ export function InboxHome({
         </Section>
       ) : null}
       {feed ? (
-        <Feed feed={feed} timeZone={timeZone} onTarget={onTarget} />
+        <Feed
+          feed={feed}
+          swipeRead={swipeRead}
+          timeZone={timeZone}
+          onTarget={onTarget}
+        />
       ) : null}
     </>
   );
@@ -164,12 +198,16 @@ const filterChoices: readonly { value: NotificationFilter; label: string }[] = [
   { value: "mentions", label: copy.filters.mentions },
 ];
 
+const noneHeld: ReadonlySet<string> = new Set();
+
 function Feed({
   feed,
+  swipeRead,
   timeZone,
   onTarget,
 }: {
   feed: PhoneNotifications;
+  swipeRead: SwipeRead | undefined;
   timeZone: string;
   onTarget: (target: RowTarget) => void;
 }) {
@@ -177,8 +215,9 @@ function Feed({
   const ios = platform === "ios";
   const [filter, setFilter] = useState<NotificationFilter>("all");
   const { state } = feed;
-  // Hum sends only the open site's rows and rows with no site.
-  const here = state.saved?.rows ?? [];
+  // Hum sends only the open site's rows and rows with no site. A row swiped
+  // read shows read at once, while its Undo shows (#824 G2).
+  const here = withRead(state.saved?.rows ?? [], swipeRead?.held ?? noneHeld);
   const shown = filterRows(here, filter);
   const now = new Date();
   const sections = feedSections(shown, now, timeZone);
@@ -298,6 +337,7 @@ function Feed({
                 now={now}
                 timeZone={timeZone}
                 onOpen={() => open(row)}
+                onRead={swipeRead ? () => swipeRead.mark(row.id) : undefined}
               />
             ))}
           </Section>
@@ -384,77 +424,116 @@ function FeedRow({
   now,
   timeZone,
   onOpen,
+  onRead,
 }: {
   row: NotificationView;
   now: Date;
   timeZone: string;
   onOpen: () => void;
+  /** Marks the row read with Undo. */
+  onRead?: (() => void) | undefined;
 }) {
   const { colors, platform } = useShell();
   const [expanded, setExpanded] = useState(false);
+  const [menu, setMenu] = useState(false);
   const text = rowText(row, now, timeZone);
   const grouped = row.update_count > 1 && row.items.length > 0;
-  const pad = {
-    paddingHorizontal: platform === "ios" ? spacing.lg : screenMargin,
+  const margin = platform === "ios" ? spacing.lg : screenMargin;
+  const pad = { paddingHorizontal: margin };
+  // #824 G2: only an unread row swipes, and its ⋯ menu and long-press are
+  // the button backups.
+  const readable = row.unread && onRead !== undefined;
+  const markRead = () => onRead?.();
+  const readActions = [{ id: "read", label: copy.markRead }];
+  const openMenu = () => {
+    if (!showMenu(text.title, readActions, inboxCopy.cancel, markRead))
+      setMenu(true);
   };
   return (
     <View>
-      <Press
-        label={[
-          text.code,
-          text.title,
-          text.what,
-          `${text.who} · ${text.when}`,
-          row.unread ? copy.unread : null,
-        ]
-          .filter(Boolean)
-          .join(", ")}
-        onPress={onOpen}
-        style={[styles.feedRow, pad]}
-      >
-        <View style={styles.lane}>
-          <Icon name={text.icon} size={20} color={colors.textPrimary} />
-        </View>
-        <View style={styles.rowText}>
-          {text.code ? (
-            <View style={styles.tag}>
-              <RecordTag code={text.code} />
-            </View>
-          ) : null}
-          <HumText
-            type="body-large"
-            color={colors.textPrimary}
-            // Titles clamp to one line in rows and wrap in full on the record (#409).
-            lines={{ normal: 1, large: 1 }}
-          >
-            {text.title}
-          </HumText>
-          <HumText
-            type="body"
-            color={colors.textSecondary}
-            // Up to two lines; at large sizes the row reflows and the words wrap.
-            lines={{ normal: 2, large: "wrap" }}
-          >
-            {text.what}
-          </HumText>
-          <HumText type="meta" color={colors.textMuted}>
-            {`${text.who} · `}
-            <HumText type="meta" mono color={colors.textMuted}>
-              {text.when}
+      <SwipeToRead enabled={readable} onRead={markRead}>
+        <Press
+          label={[
+            text.code,
+            text.title,
+            text.what,
+            `${text.who} · ${text.when}`,
+            row.unread ? copy.unread : null,
+          ]
+            .filter(Boolean)
+            .join(", ")}
+          onPress={onOpen}
+          onLongPress={readable ? openMenu : undefined}
+          style={[styles.feedRow, pad, styles.fill, readable && styles.noEnd]}
+        >
+          <View style={styles.lane}>
+            <Icon name={text.icon} size={20} color={colors.textPrimary} />
+          </View>
+          <View style={styles.rowText}>
+            {text.code ? (
+              <View style={styles.tag}>
+                <RecordTag code={text.code} />
+              </View>
+            ) : null}
+            <HumText
+              type="body-large"
+              color={colors.textPrimary}
+              // Titles clamp to one line in rows and wrap in full on the record (#409).
+              lines={{ normal: 1, large: 1 }}
+            >
+              {text.title}
             </HumText>
-          </HumText>
-        </View>
-        <View style={styles.trailing}>
-          {row.unread ? (
-            <View
-              style={[
-                styles.unreadDot,
-                { backgroundColor: colors.textPrimary },
-              ]}
+            <HumText
+              type="body"
+              color={colors.textSecondary}
+              // Up to two lines; at large sizes the row reflows and the words wrap.
+              lines={{ normal: 2, large: "wrap" }}
+            >
+              {text.what}
+            </HumText>
+            <HumText type="meta" color={colors.textMuted}>
+              {`${text.who} · `}
+              <HumText type="meta" mono color={colors.textMuted}>
+                {text.when}
+              </HumText>
+            </HumText>
+          </View>
+          <View style={styles.trailing}>
+            {row.unread ? (
+              <View
+                style={[
+                  styles.unreadDot,
+                  { backgroundColor: colors.textPrimary },
+                ]}
+              />
+            ) : null}
+          </View>
+        </Press>
+        {readable ? (
+          <Press
+            label={copy.rowMenu(text.title)}
+            onPress={openMenu}
+            style={[styles.rowMenu, { marginRight: margin - spacing.md }]}
+          >
+            <Icon
+              name="more-horizontal"
+              size={20}
+              color={colors.textSecondary}
             />
-          ) : null}
-        </View>
-      </Press>
+          </Press>
+        ) : null}
+      </SwipeToRead>
+      {menu ? (
+        <OptionSheet
+          title={text.title}
+          options={readActions}
+          onPick={() => {
+            setMenu(false);
+            markRead();
+          }}
+          onClose={() => setMenu(false)}
+        />
+      ) : null}
       {grouped ? (
         <>
           <Press
@@ -499,6 +578,143 @@ function FeedRow({
             : null}
         </>
       ) : null}
+    </View>
+  );
+}
+
+/**
+ * #824 G2 (DESIGN.md › Phone gestures): swipe an unread row left to mark it
+ * read. The row follows the finger 1:1 once the drag is sideways (more than
+ * twice as wide as tall, past 12pt) and never from the back edge; `Mark
+ * read` shows behind its trailing edge. Released past 60% of its width it
+ * marks read and shows Undo; either way it comes to rest, as nothing is
+ * deleted. Under Reduce Motion it still tracks 1:1, and the reveal and the
+ * change are a 150ms fade.
+ */
+function SwipeToRead({
+  enabled,
+  onRead,
+  children,
+}: {
+  enabled: boolean;
+  onRead: () => void;
+  children: ReactNode;
+}) {
+  const { colors, platform, scheme, reduceMotion } = useShell();
+  const { width: screen } = useWindowDimensions();
+  const [width, setWidth] = useState(0);
+  const x = useSharedValue(0);
+  const start = useSharedValue(0);
+  const shown = useSharedValue(1);
+  const reveal = useSharedValue(reduceMotion ? 0 : 1);
+  const fromX = useSharedValue(0);
+  const fromY = useSharedValue(0);
+  const locked = useSharedValue(false);
+  // The row covers its reveal with the ground it sits on: the iOS grouped
+  // section, or the Android page.
+  const ground =
+    platform === "ios"
+      ? colors.surface
+      : scheme === "dark"
+        ? colors.canvas
+        : colors.surfaceElevated;
+
+  const land = () => {
+    "worklet";
+    const landing = landingOf("settle", reduceMotion);
+    if (landing.kind === "fade") {
+      x.set(0);
+      reveal.set(0);
+      shown.set(0);
+      shown.set(withTiming(1, { duration: landing.duration }));
+    } else
+      x.set(
+        withSpring(0, {
+          duration: landing.duration,
+          dampingRatio: landing.dampingRatio,
+          overshootClamping: landing.overshootClamping,
+        }),
+      );
+  };
+
+  const pan = usePanGesture({
+    enabled,
+    // Started by hand: sideways and clear of the back edge, or not at all.
+    manualActivation: true,
+    onTouchesDown: (e) => {
+      const touch = e.allTouches[0];
+      if (!touch) return;
+      fromX.set(touch.absoluteX);
+      fromY.set(touch.absoluteY);
+      if (inBackEdge(touch.absoluteX, screen))
+        GestureStateManager.fail(e.handlerTag);
+    },
+    onTouchesMove: (e) => {
+      const touch = e.allTouches[0];
+      if (!touch || locked.get()) return;
+      const intent = swipeIntentOf(
+        touch.absoluteX - fromX.get(),
+        touch.absoluteY - fromY.get(),
+      );
+      if (intent === "sideways") GestureStateManager.activate(e.handlerTag);
+      else if (intent === "other") GestureStateManager.fail(e.handlerTag);
+    },
+    onActivate: () => {
+      locked.set(true);
+      start.set(x.get());
+      if (reduceMotion)
+        reveal.set(withTiming(1, { duration: motion.tempo.label }));
+    },
+    onUpdate: (e) => {
+      if (!locked.get()) return;
+      x.set(swipeOffsetOf(start.get() + e.translationX, width));
+    },
+    onDeactivate: (e) => {
+      if (!locked.get()) return;
+      const release = swipeReleaseOf({
+        dx: start.get() + e.translationX,
+        width,
+        canceled: e.canceled,
+      });
+      land();
+      if (release === "read") scheduleOnRN(onRead);
+    },
+    onFinalize: () => {
+      locked.set(false);
+    },
+  });
+  const row = useAnimatedStyle(() => ({
+    opacity: shown.get(),
+    transform: [{ translateX: x.get() }],
+  }));
+  const behind = useAnimatedStyle(() => ({ opacity: reveal.get() }));
+
+  return (
+    <View onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
+      {enabled ? (
+        <Reanimated.View
+          pointerEvents="none"
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+          style={[
+            StyleSheet.absoluteFill,
+            styles.reveal,
+            { backgroundColor: colors.surfaceSubtle },
+            behind,
+          ]}
+        >
+          <HumText type="body" color={colors.textPrimary} style={styles.strong}>
+            {copy.markRead}
+          </HumText>
+        </Reanimated.View>
+      ) : null}
+      <GestureDetector gesture={pan}>
+        <Reanimated.View
+          style={[styles.swipeRow, { backgroundColor: ground }, row]}
+        >
+          {children}
+        </Reanimated.View>
+      </GestureDetector>
     </View>
   );
 }
@@ -609,6 +825,19 @@ const styles = StyleSheet.create({
   rowText: { flex: 1, gap: spacing.unit / 2 },
   tag: { flexDirection: "row", flexShrink: 0 },
   trailing: { width: 7, paddingTop: spacing.sm },
+  noEnd: { paddingRight: 0 },
+  rowMenu: {
+    width: 44,
+    minHeight: 44,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  swipeRow: { flexDirection: "row", alignItems: "flex-start" },
+  reveal: {
+    alignItems: "flex-end",
+    justifyContent: "center",
+    paddingHorizontal: spacing.lg,
+  },
   unreadDot: { width: 7, height: 7, borderRadius: 3.5 },
   toggle: {
     minHeight: 44,

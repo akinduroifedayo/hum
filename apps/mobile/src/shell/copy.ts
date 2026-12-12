@@ -112,3 +112,9 @@ export function storeLine(store: StoreStatus): string {
       return t("mobile.shell.copy.storeLine.5", { error: store.error });
   }
 }
+
+/** A detent sheet's grabber, which is a button (#824 G1). */
+export const detentSheet = {
+  showAll: t("mobile.shell.copy.detentSheet.showAll"),
+  showFewer: t("mobile.shell.copy.detentSheet.showFewer"),
+};

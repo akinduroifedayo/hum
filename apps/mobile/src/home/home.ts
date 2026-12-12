@@ -311,3 +311,21 @@ export function hasPersonalList({
       mayHere(shown, "startAndCompleteWork"))
   );
 }
+
+/**
+ * The Now plate's hand-off (#824 A1, DESIGN.md › Phone gestures): after the
+ * plate's job is completed it leaves for `Done today`, and the next job's
+ * plate (`next`) or, after the last job, the quiet line (`last`) takes the
+ * Now slot with a cross-fade. Any other change of plate (a hold, a refresh)
+ * swaps at once.
+ */
+export type HandOff = "next" | "last";
+
+export function handOffOf(
+  was: string | null,
+  home: Pick<Home, "featured" | "groups">,
+): HandOff | null {
+  if (was === null || home.featured?.id === was) return null;
+  if (!home.groups.done.includes(was)) return null;
+  return home.featured ? "next" : "last";
+}

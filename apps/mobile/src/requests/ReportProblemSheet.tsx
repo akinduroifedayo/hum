@@ -7,17 +7,16 @@ import {
 } from "@hum/session";
 import { radius, spacing } from "@hum/tokens";
 import { useEffect, useRef, useState } from "react";
-import {
-  Image,
-  Modal,
-  ScrollView,
-  StyleSheet,
-  TextInput,
-  View,
-} from "react-native";
+import { Image, StyleSheet, TextInput, View } from "react-native";
 import { Note, PrimaryButton, TextButton } from "../auth/ui";
 import { flagCopy } from "../flags/copy.ts";
-import { Screen, SheetInsets } from "../shell/frame";
+import {
+  DetentSheet,
+  type DetentSheetHandle,
+  SheetScrollView,
+} from "../shell/DetentSheet";
+import { sheetDrafts } from "../shell/detent-sheet.ts";
+import { SheetInsets } from "../shell/frame";
 import { Icon } from "../shell/icons";
 import { largeTextScale, screenMargin } from "../shell/layout.ts";
 import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
@@ -25,6 +24,9 @@ import { HumText, useShell } from "../shell/ui";
 import { ScreenBar } from "../sites/ui";
 import { PhotoCamera } from "../work-orders/Attachments";
 import { workOrderCopy } from "../work-orders/copy.ts";
+
+/** What was typed into a report that closed unsent, by site and label (#824 G1). */
+const reportDrafts = sheetDrafts<string>();
 
 export type ReportNotice =
   | { tone: "redline"; body: string }
@@ -48,8 +50,11 @@ export function ReportProblemSheet({
     photos: readonly string[],
   ) => Promise<ReportNotice | null>;
 }) {
-  const { colors, platform, fontScale } = useShell();
-  const [description, setDescription] = useState("");
+  const { colors, fontScale } = useShell();
+  const draftKey = `${siteName ?? ""} ${place?.code ?? ""}`;
+  const [description, setDescription] = useState(
+    () => reportDrafts.get(draftKey) ?? "",
+  );
   const [photos, setPhotos] = useState<string[]>([]);
   const [camera, setCamera] = useState(false);
   const [sending, setSending] = useState(false);
@@ -59,7 +64,6 @@ export function ReportProblemSheet({
   const hasRoom = photos.length < photoLimit;
   const title = t("mobile.requests.report.title");
   const prompt = t("mobile.requests.mine.description");
-  const ios = platform === "ios";
   const limit = error?.tone === "amber" ? error : null;
   useEffect(() => {
     if (!limit) return;
@@ -71,8 +75,13 @@ export function ReportProblemSheet({
     );
     return () => clearTimeout(timer);
   }, [limit]);
-  const close = () => {
-    if (!busy.current) onClose();
+  // #824 G1: Cancel and Back let the sheet leave; what was typed is kept.
+  const sheet = useRef<DetentSheetHandle>(null);
+  const close = () => sheet.current?.dismiss();
+  const keepDraft = () => {
+    if (description.trim()) reportDrafts.keep(draftKey, description);
+    else reportDrafts.drop(draftKey);
+    onClose();
   };
 
   const submit = async () => {
@@ -83,7 +92,10 @@ export function ReportProblemSheet({
     try {
       const problem = await onSend(description.trim(), photos);
       if (problem) setError(problem);
-      else onClose();
+      else {
+        reportDrafts.drop(draftKey);
+        onClose();
+      }
     } catch {
       setError({ tone: "redline", body: t("mobile.requests.report.failed") });
     } finally {
@@ -125,7 +137,7 @@ export function ReportProblemSheet({
         }
       >
         {(bottom) => (
-          <ScrollView
+          <SheetScrollView
             style={styles.fill}
             keyboardShouldPersistTaps="handled"
             contentContainerStyle={[
@@ -258,7 +270,7 @@ export function ReportProblemSheet({
                 ) : null}
               </>
             )}
-          </ScrollView>
+          </SheetScrollView>
         )}
       </PinnedBarScope>
       {camera ? (
@@ -274,18 +286,14 @@ export function ReportProblemSheet({
       ) : null}
     </View>
   );
+  // #824 G1: half and full detents; Back is Android's predictive back.
   return (
-    <Modal
-      animationType="slide"
-      presentationStyle={ios ? "pageSheet" : "fullScreen"}
-      onRequestClose={close}
-    >
-      {ios ? (
-        <SheetInsets top={spacing.sm}>{contents}</SheetInsets>
-      ) : (
-        <Screen style={styles.fill}>{contents}</Screen>
-      )}
-    </Modal>
+    <DetentSheet ref={sheet} mayClose={() => !busy.current} onClose={keepDraft}>
+      <SheetInsets top={0}>
+        {/* The DetentSheet keeps its content above the keyboard. */}
+        <View style={styles.fill}>{contents}</View>
+      </SheetInsets>
+    </DetentSheet>
   );
 }
 

@@ -15,13 +15,35 @@ import {
   spacing,
   workOrderStatusIcon,
 } from "@hum/tokens";
-import { Children, type ReactNode, useEffect, useMemo, useState } from "react";
-import { AppState, StyleSheet, View } from "react-native";
+import {
+  Children,
+  type ReactNode,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import {
+  AppState,
+  type StyleProp,
+  StyleSheet,
+  View,
+  type ViewStyle,
+} from "react-native";
+import Animated, {
+  Easing,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from "react-native-reanimated";
 import { look } from "../auth/look.ts";
 import { TextButton } from "../auth/ui";
 import {
   type FrozenOrder,
+  type HandOff,
+  type Home,
   type HomeQuietLine,
+  handOffOf,
   homeOf,
   laterTimeOf,
   laterTodayOf,
@@ -35,6 +57,7 @@ import {
 } from "../home/home.ts";
 import { RowPill } from "../locations/LocationRow";
 import { buttonLook } from "../primitives.ts";
+import { crossFadeOf, tapsAllowed } from "../shell/gestures.ts";
 import { Icon } from "../shell/icons";
 import { largeTextScale, rootTitleMaxScale } from "../shell/layout.ts";
 import { QuietLine } from "../shell/parts";
@@ -106,8 +129,15 @@ export function TodayScreen({
   const later = rows(laterTodayOf(home));
   const done = rows(home.groups.done);
   const quiet = quietLineOf(home.state);
+  const handOff = useHandOff(
+    featured,
+    home.featured?.inProgress ?? false,
+    home,
+  );
   const [startError, setStartError] = useState(false);
   const start = (id: string) => {
+    // #824 A1: the next plate's primary ignores taps for 500ms.
+    if (!tapsAllowed(Date.now(), handOff.at)) return;
     promptTodayStart(source, id, data.timeZone, status.connection, (result) => {
       setStartError(!result.ok);
       if (result.ok) refresh();
@@ -216,18 +246,46 @@ export function TodayScreen({
           ))}
         </View>
       ) : null}
-      {quiet ? (
-        <QuietLine text={quietWords[quiet]} spaceAbove={spacing.lg} />
-      ) : null}
-      {featured ? (
-        <NowPlate
-          key={featured.order.id}
-          row={featured}
-          data={data}
-          inProgress={home.featured?.inProgress ?? false}
-          onOpen={onOpen}
-          onStart={start}
-        />
+      {quiet || featured || handOff.leaving ? (
+        <View>
+          {quiet ? (
+            <Fade enter={handOff.leaving?.kind === "last"}>
+              <QuietLine text={quietWords[quiet]} spaceAbove={spacing.lg} />
+            </Fade>
+          ) : null}
+          {featured ? (
+            <Fade
+              key={featured.order.id}
+              enter={handOff.leaving?.kind === "next"}
+            >
+              <NowPlate
+                row={featured}
+                data={data}
+                inProgress={home.featured?.inProgress ?? false}
+                onOpen={onOpen}
+                onStart={start}
+              />
+            </Fade>
+          ) : null}
+          {handOff.leaving ? (
+            // The finished plate as it was, fading over its successor. It
+            // takes no touches, so a tap during the fade lands on what's
+            // under it, and a screen reader never finds it.
+            <Fade
+              key={`was:${handOff.leaving.row.order.id}`}
+              leave
+              style={styles.leaving}
+            >
+              <NowPlate
+                row={handOff.leaving.row}
+                data={data}
+                inProgress={handOff.leaving.inProgress}
+                onOpen={() => {}}
+                onStart={() => {}}
+              />
+            </Fade>
+          ) : null}
+        </View>
       ) : null}
       {later.length > 0 ? (
         <Section title={t("mobile.work-orders.TodayScreen.TodayScreen.later")}>
@@ -317,6 +375,90 @@ function useHome(
   });
   if (home.frozen !== frozen) setFrozen(home.frozen);
   return { list, home, refresh: () => setNow(new Date()) };
+}
+
+/**
+ * #824 A1 (DESIGN.md › Phone gestures): when the plate's job is completed,
+ * the plate it was stays as `leaving` for one cross-fade, and `at` is when
+ * the next one took the slot, for its primary's tap guard.
+ */
+function useHandOff(
+  featured: TodayRow | undefined,
+  inProgress: boolean,
+  home: Pick<Home, "featured" | "groups">,
+) {
+  const { reduceMotion } = useShell();
+  const id = featured?.order.id ?? null;
+  const [seen, setSeen] = useState(id);
+  const [leaving, setLeaving] = useState<{
+    row: TodayRow;
+    inProgress: boolean;
+    kind: HandOff;
+  } | null>(null);
+  const [at, setAt] = useState<number | null>(null);
+  // The plate as last drawn, so the one leaving looks as it did.
+  const drawn = useRef<{ row: TodayRow; inProgress: boolean } | null>(null);
+  if (seen !== id) {
+    setSeen(id);
+    const kind = handOffOf(seen, home);
+    const was = drawn.current;
+    setLeaving(kind && was ? { ...was, kind } : null);
+    setAt(kind ? Date.now() : null);
+  }
+  useEffect(() => {
+    drawn.current = featured ? { row: featured, inProgress } : null;
+  });
+  const { duration } = crossFadeOf(reduceMotion);
+  useEffect(() => {
+    if (!leaving) return;
+    const done = setTimeout(() => setLeaving(null), duration);
+    return () => clearTimeout(done);
+  }, [leaving, duration]);
+  return { leaving, at };
+}
+
+/**
+ * Fades its content in (`enter`) or out (`leave`) once, as it mounts; else
+ * still. Opacity only: the plate's ring, shadow and Android elevation are
+ * drawn inside it and never animate.
+ */
+function Fade({
+  enter = false,
+  leave = false,
+  style,
+  children,
+}: {
+  enter?: boolean;
+  leave?: boolean;
+  style?: StyleProp<ViewStyle>;
+  children: ReactNode;
+}) {
+  const { reduceMotion } = useShell();
+  const opacity = useSharedValue(enter ? 0 : 1);
+  // Read once: the fade runs as it mounts and isn't restarted.
+  const [fade] = useState(() =>
+    enter || leave ? crossFadeOf(reduceMotion) : null,
+  );
+  useEffect(() => {
+    if (!fade) return;
+    opacity.set(
+      withTiming(leave ? 0 : 1, {
+        duration: fade.duration,
+        easing: Easing.bezier(...fade.easing),
+      }),
+    );
+  }, [fade, leave, opacity]);
+  const look = useAnimatedStyle(() => ({ opacity: opacity.get() }));
+  return (
+    <Animated.View
+      style={[style, look]}
+      pointerEvents={leave ? "none" : "auto"}
+      accessibilityElementsHidden={leave}
+      importantForAccessibility={leave ? "no-hide-descendants" : "auto"}
+    >
+      {children}
+    </Animated.View>
+  );
 }
 
 /** The words shared by the plate and the rows for one work order. */
@@ -881,6 +1023,7 @@ function PlainRow({ label, onPress }: { label: string; onPress: () => void }) {
 
 const styles = StyleSheet.create({
   stack: { gap: spacing.lg },
+  leaving: { position: "absolute", top: 0, left: 0, right: 0 },
   title: { gap: spacing.unit },
   offline: {
     borderBottomWidth: StyleSheet.hairlineWidth,

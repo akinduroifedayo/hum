@@ -128,6 +128,8 @@ const paint = new Set([
   "overflow",
   "pointerEvents",
   "textAlign",
+  // Drawn after layout: a moved or turned view keeps its layout box.
+  "transform",
 ]);
 
 function pick<T>(table: Record<string, T>, value: unknown, key: string): T {

@@ -71,6 +71,7 @@ import {
   PushIn,
 } from "./NotificationFeed";
 import type { RowTarget } from "./notifications.ts";
+import type { SwipeRead } from "./swipe-read.ts";
 
 type Clash = Extract<InboxItem, { kind: "clash" }>;
 
@@ -107,6 +108,8 @@ interface Props {
   onList: (list: InboxList) => void;
   /** The person's notification feed; left out where they have none. */
   feed?: PhoneNotifications | undefined;
+  /** Swipe to mark read's held marks and Undo (#824 G2). */
+  swipeRead?: SwipeRead | undefined;
   /** A feed row was tapped: open its record, or wait for it to arrive. */
   onTarget: (target: RowTarget) => void;
 }
@@ -136,6 +139,7 @@ export function InboxTab({
   list,
   onList,
   feed,
+  swipeRead,
   onTarget,
 }: Props) {
   const now = useTicking(
@@ -249,6 +253,7 @@ export function InboxTab({
           requests={requests?.data}
           timeZone={timeZone}
           feed={feed}
+          swipeRead={swipeRead}
           onList={onList}
           onTarget={onTarget}
         />

@@ -14,6 +14,7 @@ import { useFonts } from "expo-font";
 import { StatusBar } from "expo-status-bar";
 import { useCallback, useEffect, useReducer, useState } from "react";
 import { Alert, AppState, Platform, View } from "react-native";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { useHumAppearance } from "./src/appearance";
 import { authApi, type PhoneSignIn } from "./src/auth/api.ts";
@@ -255,14 +256,18 @@ export function App() {
     }
   })();
 
+  // The phone's gestures (#824) need one root for the whole app; a sheet's
+  // own `Modal` adds its own.
   return (
-    <SafeAreaProvider>
-      <StatusBar style={scheme === "dark" ? "light" : "dark"} />
-      {state.kind === "signed-in" ? (
-        screen
-      ) : (
-        <ShellProvider platform={platform}>{screen}</ShellProvider>
-      )}
-    </SafeAreaProvider>
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <SafeAreaProvider>
+        <StatusBar style={scheme === "dark" ? "light" : "dark"} />
+        {state.kind === "signed-in" ? (
+          screen
+        ) : (
+          <ShellProvider platform={platform}>{screen}</ShellProvider>
+        )}
+      </SafeAreaProvider>
+    </GestureHandlerRootView>
   );
 }

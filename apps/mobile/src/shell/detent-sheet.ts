@@ -1,0 +1,119 @@
+import { motion, spacing } from "@hum/tokens";
+
+// #824 G1, DESIGN.md › Phone gestures: Close-out, Report a problem and
+// Comments open as a sheet with a half and a full detent. The functions a
+// gesture calls on the UI thread start with the "worklet" directive.
+
+export type Detent = "half" | "full";
+
+/** Where the sheet's top edge sits at each detent, and closed, from the window's top. */
+export interface DetentTops {
+  full: number;
+  half: number;
+  closed: number;
+}
+
+/** A drag decides between sheet and scroll past this. */
+export const DRAG_LOCK = spacing.md;
+
+/**
+ * Full stops just under the status bar, as the Android sheet did (#145);
+ * half shows the lower half of the window.
+ */
+export function detentTopsOf(height: number, topInset: number): DetentTops {
+  const full = topInset + spacing.sm;
+  return { full, half: Math.max(full, Math.round(height / 2)), closed: height };
+}
+
+/** The sheet opens at half; at the largest text sizes, at full. */
+export function openDetentOf(large: boolean): Detent {
+  return large ? "full" : "half";
+}
+
+/**
+ * What a drag `dx` across and `dy` down means so far: the sheet's (`sheet`),
+ * the content's or a sideways control's (`other`), or too short to say.
+ * At half the content doesn't scroll, so any upright drag moves the sheet;
+ * at full only a drag down with the content at its top does.
+ */
+export function sheetDragOf({
+  dx,
+  dy,
+  detent,
+  atTop,
+}: {
+  dx: number;
+  dy: number;
+  detent: Detent;
+  atTop: boolean;
+}): "wait" | "sheet" | "other" {
+  "worklet";
+  const down = Math.abs(dy);
+  if (Math.max(down, Math.abs(dx)) <= DRAG_LOCK) return "wait";
+  if (down <= Math.abs(dx)) return "other";
+  if (detent === "half") return "sheet";
+  return atTop && dy > 0 ? "sheet" : "other";
+}
+
+/** The finger moves the sheet 1:1, never above full. */
+export function sheetTopOf(top: number, tops: DetentTops): number {
+  "worklet";
+  return Math.min(tops.closed, Math.max(tops.full, top));
+}
+
+/**
+ * Where a released drag lands: it closes past `45%` of the sheet's travel
+ * below half or at `500px/s` down; otherwise a flick goes on to the detent
+ * it points at, and a slow release lands on the nearest one.
+ */
+export function sheetReleaseOf({
+  top,
+  velocityY,
+  tops,
+}: {
+  top: number;
+  velocityY: number;
+  tops: DetentTops;
+}): Detent | "close" {
+  "worklet";
+  const { dismissOffset, dismissVelocityPxPerS } = motion.springs.sheet;
+  if (top >= tops.half) {
+    const travel = (top - tops.half) / Math.max(1, tops.closed - tops.half);
+    if (travel >= dismissOffset || velocityY >= dismissVelocityPxPerS)
+      return "close";
+  }
+  if (velocityY >= dismissVelocityPxPerS) return "half";
+  if (velocityY <= -dismissVelocityPxPerS) return "full";
+  return top - tops.full < tops.half - top ? "full" : "half";
+}
+
+/** How far the scrim shows: none closed, all at half and above. */
+export function scrimOf(top: number, tops: DetentTops): number {
+  "worklet";
+  const span = tops.closed - tops.half;
+  if (span <= 0) return 1;
+  return Math.min(1, Math.max(0, (tops.closed - top) / span));
+}
+
+/**
+ * What a sheet's typed text is kept in when it closes (#824 G1): one entry
+ * per place it was typed, for as long as the app runs. Sending drops it.
+ */
+export interface SheetDrafts<T> {
+  get(key: string): T | undefined;
+  keep(key: string, draft: T): void;
+  drop(key: string): void;
+}
+
+export function sheetDrafts<T>(): SheetDrafts<T> {
+  const kept = new Map<string, T>();
+  return {
+    get: (key) => kept.get(key),
+    keep: (key, draft) => {
+      kept.set(key, draft);
+    },
+    drop: (key) => {
+      kept.delete(key);
+    },
+  };
+}
