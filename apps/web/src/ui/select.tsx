@@ -43,10 +43,10 @@ import {
  *
  * The trigger wears Input's field look: 34px, a 1px `--border-control` edge
  * on the sheet fill, `--radius-md`, 13px body type, a 16px `chevron-down`
- * in `--text-secondary`. Hover takes the `--text-secondary` edge, keyboard
- * focus and the open state the `--text-primary` edge (focus adds Hum's
- * ring), an invalid select the `--signal-redline` edge, and a disabled one
- * the 0.45 fade.
+ * in `--text-muted`, as today's field chevron is. Hover takes the
+ * `--text-secondary` edge, keyboard focus and the open state the
+ * `--text-primary` edge (focus adds Hum's ring), an invalid select the
+ * `--signal-redline` edge, and a disabled one the 0.45 fade.
  *
  * The open list shares Hum's menu recipe with Menu and ComboBox
  * (menu-styles.ts): the elevated panel with its hairline and float shadow,
@@ -109,7 +109,7 @@ const styles = {
   triggerInvalid: "border-border-error-default",
   value:
     "min-w-0 flex-1 truncate text-start data-placeholder:text-text-placeholder",
-  chevron: "text-foreground-icon-secondary",
+  chevron: "text-text-tertiary",
 } as const;
 
 /** The open list's panel, for a still picture of it (the proof page). */

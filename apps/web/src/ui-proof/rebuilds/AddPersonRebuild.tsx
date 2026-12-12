@@ -424,9 +424,10 @@ function AddPersonForm({
           <Switch defaultSelected>{t("web-ui.picks.emailCopy")}</Switch>
         ) : null}
 
-        <div className="add-more">
+        <div className="add-more proof-add-more">
           {nextSite ? (
             <Button
+              size="small"
               variant="ghost"
               leadingIcon="plus"
               onPress={() =>
@@ -438,6 +439,7 @@ function AddPersonForm({
           ) : null}
           {values.companyRole === undefined ? (
             <Button
+              size="small"
               variant="ghost"
               leadingIcon="plus"
               onPress={() => change({ type: "company_opened" })}
