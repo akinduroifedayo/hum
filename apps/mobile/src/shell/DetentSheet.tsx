@@ -363,12 +363,12 @@ const styles = StyleSheet.create({
 });
 
 /**
- * iOS: how far the keyboard reaches into the sheet. The sheet ends at the
- * window's bottom, so this is the keyboard's height over the window, and the
- * sheet pads its own content by it (G1: the pinned action sits above the
- * keyboard). A KeyboardAvoidingView inside the sheet measures from the sheet's
- * top, not the screen's, and under-pads, so the sheets use this instead.
- * Android's Modal window resizes for the keyboard.
+ * How far the keyboard reaches into the sheet. The sheet ends at the window's
+ * bottom, so this is the keyboard's height over the window, and the sheet
+ * pads its own content by it (G1: the pinned action sits above the keyboard).
+ * A KeyboardAvoidingView inside the sheet measures from the sheet's top, not
+ * the screen's, and under-pads, so the sheets use this instead. Android's
+ * edge-to-edge Modal window doesn't resize for the keyboard (#824).
  */
 function useSheetKeyboardInset(ios: boolean, height: number): number {
   const [keyboardTop, setKeyboardTop] = useState<number | null>(null);

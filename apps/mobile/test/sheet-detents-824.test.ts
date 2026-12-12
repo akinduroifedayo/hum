@@ -295,7 +295,7 @@ describe("sheet drafts (#824 G1)", () => {
 });
 
 describe("a detent sheet keeps its pinned action above the keyboard (#824 G1)", () => {
-  it("pads its own content by the keyboard's height on iOS", () => {
+  it("pads its own content by the keyboard's height", () => {
     assert.match(
       sheet,
       /const keyboardInset = useSheetKeyboardInset\(platform === "ios", height\)/,
