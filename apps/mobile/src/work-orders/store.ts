@@ -642,14 +642,18 @@ export interface CrewTime {
  * Crew availability from confirmed records only (#861): the pulled work
  * orders, time and holds, never this phone's queued starts, stops, holds or
  * Completes. Anyone a queued change touches is unsettled, so a Supervisor's
- * Free never rests on a change Hum may refuse.
+ * Free never rests on a change Hum may refuse. Only the given site counts:
+ * Hum switches timers per site and person, so time elsewhere doesn't.
  */
 export function confirmedCrewTime(
   store: Pick<DeviceStore, "confirmedRecords" | "outbox">,
+  siteId: string,
   now: string,
 ): CrewTime {
+  const here = (r: { site_id: string | null }) => r.site_id === siteId;
   const times = store
     .confirmedRecords(TIME_TABLE)
+    .filter(here)
     .map((r) =>
       workOrderTimeOf({
         ...r.data,
@@ -662,11 +666,12 @@ export function confirmedCrewTime(
     .filter((t): t is WorkOrderTime => t !== null);
   const holds = store
     .confirmedRecords(HOLD_TABLE)
+    .filter(here)
     .map((r) => workOrderHoldOf(r.data))
     .filter((h): h is WorkOrderHold => h !== null);
   const running = new Map<string, string>();
   const crewOf = new Map<string, string[]>();
-  for (const row of store.confirmedRecords(TABLE)) {
+  for (const row of store.confirmedRecords(TABLE).filter(here)) {
     if (row.data.status !== "in_progress" || row.data.deleted_at) continue;
     const sheet = timeSheet(
       times.filter((t) => t.work_order_id === row.id),
@@ -681,7 +686,7 @@ export function confirmedCrewTime(
   const timeOwner = new Map(times.map((t) => [t.id, t.person_id]));
   const unsettled = new Set<string>();
   for (const { change, state, awaitingCopy } of store.outbox()) {
-    if (state === "sent" && !awaitingCopy) continue;
+    if ((state === "sent" && !awaitingCopy) || !here(change)) continue;
     const { fields } = change;
     if (change.table === TIME_TABLE) {
       const person =

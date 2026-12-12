@@ -15,20 +15,25 @@ const BEA = "a0000000-0000-4000-8000-000000000003";
 const WO = "c0000000-0000-4000-8000-000000000007";
 const OTHER = "c0000000-0000-4000-8000-000000000008";
 const ASH_START = "d0000000-0000-4000-8000-000000000001";
+const SITE_B = "5a1e0000-0000-4000-8000-0000000000f2";
+const WO_B = "c0000000-0000-4000-8000-0000000000b1";
 const NOW = "2026-12-03T18:00:00.000Z";
 
 function record(
   table: string,
   id: string,
   data: Record<string, Json>,
+  site_id = SITE,
 ): LocalRecord {
-  return { table, id, site_id: SITE, version: 1, field_versions: {}, data };
+  return { table, id, site_id, version: 1, field_versions: {}, data };
 }
 
 const confirmed: Record<string, LocalRecord[]> = {
   work_order: [
     record("work_order", WO, { status: "in_progress" }),
     record("work_order", OTHER, { status: "scheduled" }),
+    // Bea also works at a second site, with a timer running there.
+    record("work_order", WO_B, { status: "in_progress" }, SITE_B),
   ],
   work_order_time: [
     record("work_order_time", ASH_START, {
@@ -39,6 +44,19 @@ const confirmed: Record<string, LocalRecord[]> = {
       created_at: "2026-12-03T17:00:00.000Z",
       created_by: ASH,
     }),
+    record(
+      "work_order_time",
+      "d0000000-0000-4000-8000-0000000000b1",
+      {
+        work_order_id: WO_B,
+        person_id: BEA,
+        kind: "start",
+        started_at: "2026-12-03T16:00:00.000Z",
+        created_at: "2026-12-03T16:00:00.000Z",
+        created_by: BEA,
+      },
+      SITE_B,
+    ),
   ],
   work_order_hold: [],
 };
@@ -67,12 +85,13 @@ function queued(
   };
 }
 
-function crewTime(outbox: OutboxEntry[] = []) {
+function crewTime(outbox: OutboxEntry[] = [], siteId = SITE) {
   return confirmedCrewTime(
     {
       confirmedRecords: (table: string) => confirmed[table] ?? [],
       outbox: () => outbox,
     },
+    siteId,
     NOW,
   );
 }
@@ -152,6 +171,40 @@ describe("confirmedCrewTime", () => {
     assert.ok(time.unsettled.has(BEA));
   });
 
+  it("a dual-site member's selected site ignores the other site's timer and queued change", () => {
+    const elsewhere = [
+      queued({
+        table: "work_order_time",
+        op: "create",
+        record_id: "d0000000-0000-4000-8000-0000000000b2",
+        site_id: SITE_B,
+        fields: {
+          work_order_id: WO_B,
+          person_id: BEA,
+          kind: "stop",
+          ended_at: "2026-12-03T17:55:00.000Z",
+          stop_reason: "stopped_by_me",
+        },
+      }),
+      queued({
+        table: "work_order",
+        op: "command",
+        record_id: WO_B,
+        site_id: SITE_B,
+        fields: { kind: "complete" },
+      }),
+    ];
+    const here = crewTime(elsewhere);
+    assert.ok(!here.running.has(BEA));
+    assert.ok(!here.unsettled.has(BEA));
+    assert.deepEqual([...here.running], [[ASH, WO]]);
+    // At the other site the same data does count.
+    const there = crewTime(elsewhere, SITE_B);
+    assert.equal(there.running.get(BEA), WO_B);
+    assert.ok(there.unsettled.has(BEA));
+    assert.ok(!there.running.has(ASH));
+  });
+
   it("a change Hum applied and pulled back counts as confirmed", () => {
     assert.equal(crewTime([{ ...stop, state: "sent" }]).unsettled.size, 0);
     assert.ok(
@@ -166,7 +219,7 @@ describe("confirmedCrewTime", () => {
       readFileSync(new URL(`../src/${file}`, import.meta.url), "utf8");
     assert.match(
       source("SignedIn.tsx"),
-      /crewTime: \(nowIso\) => confirmedCrewTime\(opened, nowIso\)/,
+      /crewTime: \(nowIso\) =>\s*confirmedCrewTime\(opened, currentSite\(session\)\.id, nowIso\)/,
     );
     assert.match(
       source("shell/PhoneShell.tsx"),
