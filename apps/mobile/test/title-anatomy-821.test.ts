@@ -98,9 +98,15 @@ describe("Home: My requests under the title and its facts (#821)", () => {
     const shell = source("shell/PhoneShell.tsx");
     assert.match(
       shell,
-      /\{tab === "home" && !todaySource \? myRequests : null\}/,
+      /\{tab === "home" && !todaySource && !roleFrame\s*\?\s*myRequests\s*:\s*null\}/,
     );
     assert.match(shell, /<TodayScreen\s+underTitle=\{myRequests\}/);
+    // A duty's Today (#861) draws the same entry after its own title block.
+    assert.match(shell, /<RoleTodayScreen[^>]*\sentry=\{myRequests\}/);
+    assert.match(
+      source("home/RoleTodayScreen.tsx"),
+      /<MetaLine\s+parts=\{today\.facts\}[^>]*\/>\s*<\/View>\s*\{today\.entry \? entry : null\}/,
+    );
     const today = source("work-orders/TodayScreen.tsx");
     assert.match(
       today,

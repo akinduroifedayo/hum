@@ -12,10 +12,11 @@ import ts from "typescript";
 //
 // The #881 part PRs move screens onto the copied parts one part at a time
 // (Badge, SegmentedControl and Checkbox so far), and #870 moves the web
-// menus and action pop-ups onto Menu, Popover and ContextMenu: those parts
-// ship, with the modules they import, and react-aria-components with them.
-// Every other part, the proof page and the motion package stay out until
-// their own screens.
+// menus and action pop-ups onto Menu, Popover and ContextMenu, and #871
+// builds the command menu on CommandPalette: those parts ship, with the
+// modules they import, and react-aria-components with them. Every other
+// part, the proof page and the motion package stay out until their own
+// screens.
 
 const web = fileURLToPath(new URL("..", import.meta.url));
 const src = join(web, "src");
@@ -26,6 +27,7 @@ const SHIPPED_PARTS = [
   "src/ui/badge.tsx",
   "src/ui/checkbox-glyph.tsx",
   "src/ui/checkbox.tsx",
+  "src/ui/command-palette.tsx",
   "src/ui/context-menu.tsx",
   "src/ui/counter.tsx",
   "src/ui/cx.ts",
@@ -46,6 +48,7 @@ const SHIPPED_PARTS = [
 const SCREEN_PARTS = new Set([
   "@/badge.tsx",
   "@/checkbox.tsx",
+  "@/command-palette.tsx",
   "@/context-menu.tsx",
   "@/menu.tsx",
   "@/popover.tsx",

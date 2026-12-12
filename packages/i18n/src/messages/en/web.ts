@@ -3593,8 +3593,6 @@ export const web = {
   "web.shell-model.moduleTooltip.badge": "Coming later",
   "web.shell-model.moduleTooltip.body":
     "{label} will be added in a later version. Sites, locations, assets, and people are ready now.",
-  "web.shell-model.laterMessages.commandMenu":
-    "The command menu is coming in a later version.",
   "web.shell-model.laterMessages.manage":
     "The Manage menu is coming in a later version.",
   "web.shell-model.syncPill.text": "Saved on device",
@@ -3623,6 +3621,28 @@ export const web = {
   "web.shell-model.copy.more": "More",
   "web.shell-model.copy.onShift": "{count} on shift",
   "web.shell-model.copy.signedInAs": "Signed in as {name}",
+  "web.command-menu-model.label.requestTriage": "Request triage",
+  "web.command-menu-model.label.notificationSettings": "Notification settings",
+  "web.command-menu-model.aliases.workOrders": "work jobs orders wo",
+  "web.command-menu-model.aliases.requestTriage": "requests triage intake",
+  "web.command-menu-model.aliases.assets": "assets equipment locations",
+  "web.command-menu-model.aliases.notifications":
+    "notifications alerts mentions",
+  "web.command-menu-model.aliases.conflictInbox":
+    "conflict clashes sync review refusals",
+  "web.command-menu-model.aliases.notificationSettings":
+    "notifications alerts settings preferences email",
+  "web.command-menu-model.group.goTo": "Go to",
+  "web.command-menu-model.group.settings": "Settings",
+  "web.command-menu-model.searchLabel": "Search commands",
+  "web.command-menu-model.placeholder": "Find a command…",
+  "web.command-menu-model.scope": "Commands at {siteName}",
+  "web.command-menu-model.empty": "No commands available.",
+  "web.command-menu-model.noMatches": "No matching commands.",
+  "web.command-menu-model.tryAnother": "Try another word.",
+  "web.command-menu-model.unavailable":
+    "That command is no longer available here.",
+  "web.command-menu-model.ctrlKey": "Ctrl+K",
   "web.site-fields.timeZoneOptions.options.detail": "UTC",
   "web.sites-copy.sites": "site",
   "web.sites-copy.sites.2": "sites",
