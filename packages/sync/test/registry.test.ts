@@ -158,7 +158,7 @@ describe("sync registry", () => {
     }
   });
 
-  it("allows an offline request, Planner triage, and sender edits while keeping private fields off pulls (#287, #168, #304)", () => {
+  it("allows an offline request, Planner triage, and sender edits while keeping private fields off pulls (#287, #168, #304, #905)", () => {
     const request = SYNC_REGISTRY.find((t) => t.table === "request");
     assert.ok(request && "needs" in request);
     assert.deepEqual(request.ops, ["create", "command", "update"]);
@@ -169,7 +169,12 @@ describe("sync registry", () => {
       merge: "triageRequests",
       reject: "triageRequests",
     });
-    assert.deepEqual(request.hidden, ["token_hash", "device_hash", "ip_hash"]);
+    assert.deepEqual(request.hidden, [
+      "token_hash",
+      "device_hash",
+      "ip_hash",
+      "from_staff",
+    ]);
   });
 
   it("a flag is raised as a create, and changes after only as whole commands (#98)", () => {

@@ -1830,6 +1830,7 @@ export const AUDIT_COLUMNS = perLanguage(
           "token_hash",
           "device_hash",
           "ip_hash",
+          "from_staff",
         ),
         description: literal(
           t("server.audit-columns.AUDIT_COLUMNS.request.description"),
