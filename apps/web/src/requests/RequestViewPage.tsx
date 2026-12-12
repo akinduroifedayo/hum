@@ -22,6 +22,8 @@ import {
   useState,
 } from "react";
 import { Badge } from "@/badge.tsx";
+import type { RequestArrival } from "../activity-return.ts";
+import { landRequest } from "../activity-return-dom.ts";
 import {
   RecordActivity,
   type RecordActivityState,
@@ -109,6 +111,11 @@ export interface RequestViewPageProps {
    * its code or name, in place of `Notifications`, and goes `Back`.
    */
   source?: string;
+  /**
+   * Opened from work order or asset Activity (#768): focus lands on the
+   * heading, or where the reader left this request on a repeat visit.
+   */
+  arrival?: RequestArrival;
   /** S5's `Back`: the page the request was opened from. */
   onBack: () => void;
   onOpenMySite: () => void;
@@ -397,6 +404,7 @@ function RequestView({
   assetTypes,
   places,
   onNotifications,
+  arrival,
   onBack,
   onOpenMySite,
   onOpenOrder,
@@ -465,6 +473,20 @@ function RequestView({
   );
   const crumbRef = useRef<HTMLButtonElement>(null);
   const note = headNote(session);
+  // Opened from Activity (#768): S1's `Loading request`, then the request's
+  // own heading or its place on a repeat visit. S2 and S3 keep the crumb,
+  // S5 its `Back`.
+  const phase = !arrival
+    ? null
+    : view.kind === "loading"
+      ? "loading"
+      : view.kind === "shown"
+        ? "shown"
+        : null;
+  useEffect(() => {
+    if (!arrival || phase === null) return;
+    return landRequest(arrival, phase === "shown");
+  }, [arrival, phase]);
 
   if (refused)
     return <RequestRefused onBack={onBack} onOpenMySite={onOpenMySite} />;
@@ -474,7 +496,7 @@ function RequestView({
         crumb={null}
         note={note}
         onNotifications={onNotifications}
-        focusCrumb={!commentId}
+        focusCrumb={!commentId && !arrival}
         crumbRef={crumbRef}
         rail={layout === "wide" ? <RailSkeleton /> : null}
       >
@@ -517,6 +539,7 @@ function RequestView({
       session={session}
       personId={personId}
       commentId={commentId}
+      focusCrumb={!commentId && !arrival}
       timeZone={timeZone}
       online={online}
       layout={layout}
@@ -552,6 +575,7 @@ function ShownRequest({
   session,
   personId,
   commentId,
+  focusCrumb,
   timeZone,
   online,
   layout,
@@ -572,6 +596,8 @@ function ShownRequest({
   session: Session;
   personId: string;
   commentId: string | null;
+  /** Focus starts on the crumb: not for a mention or an open from Activity (#768). */
+  focusCrumb: boolean;
   timeZone: string;
   online: boolean;
   layout: Layout;
@@ -748,7 +774,7 @@ function ShownRequest({
       crumb={crumbLabel(request, assetById, placeById, timeZone)}
       note={headNote(session)}
       onNotifications={onNotifications}
-      focusCrumb={!commentId}
+      focusCrumb={focusCrumb}
       crumbRef={crumbRef}
       headAction={
         where === "sheet" && activity ? (

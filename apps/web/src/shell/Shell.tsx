@@ -23,6 +23,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import type { ActivityPlace, RequestArrival } from "../activity-return.ts";
 import { AiSettingsPage } from "../ai/AiSettingsPage.tsx";
 import type { AiApi } from "../ai-api.ts";
 import { aiCopy } from "../ai-copy.ts";
@@ -166,6 +167,7 @@ import type { TriageApi } from "../triage-api.ts";
 import { AssetWork } from "../work-orders/AssetWork.tsx";
 import { WorkOrdersPage } from "../work-orders/WorkOrdersPage.tsx";
 import type { WorkOrdersApi } from "../work-orders-api.ts";
+import { useActivityHistory } from "./activity-history.ts";
 import { CommandMenu } from "./CommandMenu.tsx";
 import { Dock, type ShellPage } from "./Dock.tsx";
 import { Rail } from "./Rail.tsx";
@@ -340,6 +342,8 @@ export function Shell({
     from: ShellPage | "email";
     /** A way in from a work order or an asset (#764): the crumb names it and back returns to it. */
     source?: RequestSource;
+    /** Opened from Activity (#768): where focus lands. */
+    arrival?: RequestArrival;
   } | null>(null);
   const requestFromRef = useRef<ShellPage | "email" | null>(null);
   const locations = useLocations({
@@ -839,6 +843,33 @@ export function Shell({
   };
   const openTargetRef = useRef(openTarget);
   openTargetRef.current = openTarget;
+  // Going back (#768): browser Back and Forward, the crumb and S5 `Back`
+  // between work order or asset Activity and a request opened from it.
+  const activityHistory = useActivityHistory({
+    siteId: site.id,
+    guarded: () =>
+      asksBeforeLeaving(page, dirtyPages) ||
+      requestLinksLeaveGuard.current !== null,
+    asking: leaving !== null,
+    ask: (go) => guard(() => leavePage(go)),
+    showSource: (source) => {
+      if (source.table === "work_order") openWorkOrder(source.recordId);
+      else {
+        openTarget({ kind: "asset", id: source.recordId });
+        assets.setRailTab("activity");
+      }
+    },
+    showRequest: (requestId, source, arrival) =>
+      setRequestView({
+        key: Date.now(),
+        open: { kind: "request", requestId, commentId: null },
+        from: page,
+        source,
+        arrival,
+      }),
+    onRequest: () => requestView?.source !== undefined,
+  });
+  const { opened: openedFromActivity } = activityHistory;
   const [pendingAsset, setPendingAsset] = useState<PendingAsset | null>(null);
   const openAssetRef = useRef(assets.openAsset);
   openAssetRef.current = assets.openAsset;
@@ -1277,7 +1308,8 @@ export function Shell({
             // Always the read-only view, Planners included: every way in is
             // a decided request, and Triage is for waiting ones (#764).
             onOpenRequest: hasRequestView
-              ? (way: RequestWayIn) =>
+              ? (way: RequestWayIn, place?: ActivityPlace) => {
+                  openedFromActivity(way, place);
                   setRequestView({
                     key: Date.now(),
                     open: {
@@ -1287,11 +1319,18 @@ export function Shell({
                     },
                     from: pageNow.current,
                     source: way.source,
-                  })
+                    ...(place ? { arrival: { kind: "heading" } as const } : {}),
+                  });
+                }
               : undefined,
+            returning: activityHistory.returning,
+            onReturned: activityHistory.returned,
           }
         : null,
     [
+      openedFromActivity,
+      activityHistory.returning,
+      activityHistory.returned,
       hasRequestView,
       auditApi,
       session,
@@ -1651,7 +1690,9 @@ export function Shell({
               {...(requestView.source
                 ? { source: requestView.source.label }
                 : {})}
+              {...(requestView.arrival ? { arrival: requestView.arrival } : {})}
               onBack={() => {
+                if (activityHistory.back()) return;
                 const { source, from } = requestView;
                 if (source?.table === "work_order")
                   openWorkOrder(source.recordId);
