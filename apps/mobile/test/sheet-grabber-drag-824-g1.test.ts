@@ -131,6 +131,7 @@ describe("the strip under the grabber belongs to the grabber (#824 G1, verifier 
         );
         assert.ok(at >= 0, "a strip under the grabber");
         const strip = drawn.parts[at];
+        assert.ok(strip);
         // Exactly the strip the hit slop names: nothing gets bigger.
         assert.deepEqual(s.at(strip), {
           x: box.x - slop,
