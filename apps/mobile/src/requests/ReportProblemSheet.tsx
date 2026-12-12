@@ -13,6 +13,8 @@ import { flagCopy } from "../flags/copy.ts";
 import {
   DetentSheet,
   type DetentSheetHandle,
+  SheetFieldGroup,
+  SheetFirstField,
   SheetScrollView,
 } from "../shell/DetentSheet";
 import { sheetDrafts } from "../shell/detent-sheet.ts";
@@ -55,6 +57,10 @@ export function ReportProblemSheet({
   const [description, setDescription] = useState(
     () => reportDrafts.get(draftKey) ?? "",
   );
+  // #824 G1: a kept draft opens the sheet at full; with none it opens where
+  // What's wrong? shows whole above the docked bar, measured as it opens.
+  const [kept] = useState(() => description !== "");
+  const [bar, setBar] = useState<number | null>(null);
   const [photos, setPhotos] = useState<string[]>([]);
   const [camera, setCamera] = useState(false);
   const [sending, setSending] = useState(false);
@@ -118,6 +124,7 @@ export function ReportProblemSheet({
         }
       />
       <PinnedBarScope
+        onBarHeight={setBar}
         bar={
           paused ? null : (
             <PinnedActionBar>
@@ -139,6 +146,7 @@ export function ReportProblemSheet({
         {(bottom) => (
           <SheetScrollView
             style={styles.fill}
+            obscured={bottom}
             keyboardShouldPersistTaps="handled"
             contentContainerStyle={[
               styles.body,
@@ -210,21 +218,30 @@ export function ReportProblemSheet({
                 <HumText type="meta" color={colors.textSecondary}>
                   {t("mobile.requests.report.savedFirst")}
                 </HumText>
-                <HumText type="title-section" color={colors.textPrimary}>
-                  {prompt}
-                </HumText>
-                <TextInput
-                  accessibilityLabel={spokenText(prompt)}
-                  editable={!sending}
-                  maxLength={MAX_REQUEST_TEXT}
-                  multiline
-                  onChangeText={setDescription}
-                  style={[
-                    styles.input,
-                    { color: colors.textPrimary, borderColor: colors.hairline },
-                  ]}
-                  value={description}
-                />
+                {/* What's wrong? and its label: the first field, kept whole
+                    together above the keyboard's bar on iOS (#824 G1). */}
+                <SheetFirstField bar={bar}>
+                  <SheetFieldGroup style={styles.group}>
+                    <HumText type="title-section" color={colors.textPrimary}>
+                      {prompt}
+                    </HumText>
+                    <TextInput
+                      accessibilityLabel={spokenText(prompt)}
+                      editable={!sending}
+                      maxLength={MAX_REQUEST_TEXT}
+                      multiline
+                      onChangeText={setDescription}
+                      style={[
+                        styles.input,
+                        {
+                          color: colors.textPrimary,
+                          borderColor: colors.hairline,
+                        },
+                      ]}
+                      value={description}
+                    />
+                  </SheetFieldGroup>
+                </SheetFirstField>
                 {error ? (
                   <View accessibilityLiveRegion="polite">
                     <Note tone={error.tone} body={error.body} />
@@ -288,7 +305,13 @@ export function ReportProblemSheet({
   );
   // #824 G1: half and full detents; Back is Android's predictive back.
   return (
-    <DetentSheet ref={sheet} mayClose={() => !busy.current} onClose={keepDraft}>
+    <DetentSheet
+      ref={sheet}
+      kept={kept}
+      firstField={!paused}
+      mayClose={() => !busy.current}
+      onClose={keepDraft}
+    >
       <SheetInsets top={0}>
         {/* The DetentSheet keeps its content above the keyboard. */}
         <View style={styles.fill}>{contents}</View>
@@ -304,6 +327,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: screenMargin,
     paddingTop: spacing.md,
   },
+  group: { gap: spacing.md },
   place: {
     alignItems: "center",
     flexDirection: "row",

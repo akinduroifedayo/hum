@@ -148,7 +148,7 @@ const fieldShows = (s: Scene) => {
 };
 
 describe("Report a problem opens where What's wrong? shows (#824 G1)", () => {
-  // Pixel 7 at standard text: half's top at 458, What's wrong? ends 401pt
+  // Pixel 7 at standard text: half's top at 458, What's wrong? ends 413pt
   // below the sheet's top, under the 92pt bar that docks at 823.
   for (const reduceMotion of [false, true])
     it(`opens at full on a Pixel 7 at standard text, never at half first${reduceMotion ? ", under Reduce Motion" : ""}`, () => {
@@ -169,7 +169,7 @@ describe("Report a problem opens where What's wrong? shows (#824 G1)", () => {
       assert.equal(s.detent(), "full");
     });
 
-  // iPhone 17 at standard text: half's top at 437, What's wrong? ends 387pt
+  // iPhone 17 at standard text: half's top at 437, What's wrong? ends 399pt
   // below the sheet's top, under the 104pt bar that docks at 770, so it opens
   // at full too.
   it("opens at full on an iPhone 17 at standard text, never at half first", () => {
@@ -181,7 +181,7 @@ describe("Report a problem opens where What's wrong? shows (#824 G1)", () => {
   });
 
   // An iPad mini upright: half's top at 567 shows 566pt, so What's wrong?
-  // (ending 387pt below the sheet's top) shows whole above the 90pt bar.
+  // (ending 399pt below the sheet's top) shows whole above the 90pt bar.
   it("still opens at half where half shows What's wrong? whole", () => {
     const s = reportScene({ platform: "ios", fontScale: 1, phone: ipadMini });
     s.show();
