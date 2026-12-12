@@ -223,3 +223,23 @@ export function sheetDrafts<T>(): SheetDrafts<T> {
     },
   };
 }
+
+// RED STUBS (replaced in the fix commit).
+export interface GrabberBox {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+export function onGrabberOf(
+  _x: number,
+  _y: number,
+  _box: GrabberBox | null,
+  _slop: number,
+): boolean {
+  "worklet";
+  return false;
+}
+export function keyboardLeaveOf(_ios: boolean) {
+  return { event: "keyboardWillHide", goneMs: KEYBOARD_GONE_MS };
+}
