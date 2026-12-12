@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { t } from "@hum/i18n/mobile";
 import {
   MAX_REQUEST_TEXT,
@@ -9,16 +10,8 @@ import { look, revealOffset } from "../src/auth/look.ts";
 import { flagCopy } from "../src/flags/copy.ts";
 import * as primitives from "../src/primitives.ts";
 import { detentSheet } from "../src/shell/copy.ts";
-import {
-  detentTopsOf,
-  openDetentOf,
-  type SheetDrafts,
-  scrimOf,
-  sheetDrafts,
-  sheetDragOf,
-  sheetReleaseOf,
-  sheetTopOf,
-} from "../src/shell/detent-sheet.ts";
+import * as detentModel from "../src/shell/detent-sheet.ts";
+import { type SheetDrafts, sheetDrafts } from "../src/shell/detent-sheet.ts";
 import { landingOf } from "../src/shell/gestures.ts";
 import {
   pinnedBar,
@@ -45,6 +38,15 @@ import { type Frame, frame } from "./yoga-style.ts";
 
 export type Platform = "ios" | "android";
 
+/** A window: its size, safe-area insets and keyboard height, in points. */
+export interface Phone {
+  width: number;
+  height: number;
+  topInset: number;
+  bottomInset: number;
+  keyboard: number;
+}
+
 /** The phones of the #824 G1 sweep: an iPhone 17 and a Pixel 7. */
 export const phones = {
   ios: {
@@ -62,7 +64,16 @@ export const phones = {
     bottomInset: 24,
     keyboard: 300,
   },
-} as const;
+} satisfies Record<Platform, Phone>;
+
+/** An iPad mini held upright: a window tall enough that half shows more. */
+export const ipadMini: Phone = {
+  width: 744,
+  height: 1133,
+  topInset: 24,
+  bottomInset: 20,
+  keyboard: 400,
+};
 
 export type Scheme = "light" | "dark";
 
@@ -120,8 +131,7 @@ function context<T>(fallback: T) {
  * will-change-frame then will-show or will-hide; Android did-show and
  * did-hide only.
  */
-function keyboardOf(platform: Platform) {
-  const phone = phones[platform];
+function keyboardOf(platform: Platform, phone: Phone) {
   const listeners = new Map<string, Set<Listener>>();
   let metrics: {
     screenX: number;
@@ -207,6 +217,11 @@ export interface Scene {
   closed: () => number;
   /** A part's frame in window coordinates. */
   at(part: Drawn["parts"][number]): Frame;
+  /**
+   * Every place the sheet was drawn so far, in order: its top edge in window
+   * coordinates and its opacity (0 under Reduce Motion until it fades in).
+   */
+  placed: () => { top: number; opacity: number }[];
 }
 
 /**
@@ -220,15 +235,19 @@ export function reportScene({
   scheme = "light",
   drafts = draftsFor(),
   file = "requests/ReportProblemSheet.tsx",
+  reduceMotion = false,
+  phone = phones[platform],
 }: {
   platform: Platform;
   fontScale: number;
   scheme?: Scheme;
   drafts?: SheetDrafts<string>;
   file?: string;
+  reduceMotion?: boolean;
+  /** The window, an iPhone 17 or a Pixel 7 unless set. */
+  phone?: Phone;
 }): Scene {
-  const phone = phones[platform];
-  const keyboard = keyboardOf(platform);
+  const keyboard = keyboardOf(platform, phone);
   const ios = platform === "ios";
   let closes = 0;
   // The contexts drawn: each is back at its default as a pass starts.
@@ -241,7 +260,18 @@ export function reportScene({
     right: 0,
   };
   const SafeAreaInsetsContext = context<typeof insets>(insets);
-  const contexts = [SheetScroll, BarScope, SafeAreaInsetsContext];
+  // DetentSheet's opening (what its first field reports to) and its scroll
+  // view's focus reveal (what a field group registers with), #824 G1.
+  const SheetOpening = context<unknown>(null);
+  const FieldReveal = context<unknown>(null);
+  const contexts = [
+    SheetScroll,
+    BarScope,
+    SafeAreaInsetsContext,
+    SheetOpening,
+    FieldReveal,
+  ];
+  const placed: { top: number; opacity: number }[] = [];
   // The inputs drawn, by accessibility label; the focused one; the body's
   // scroll view.
   const inputs = new Map<
@@ -289,6 +319,7 @@ export function reportScene({
     );
   const extra: Record<string, unknown> = {
     ...primitives,
+    ...detentModel,
     followSheetKeyboardTop,
     formSheetKeyboardInset,
     look,
@@ -302,12 +333,6 @@ export function reportScene({
     flagCopy,
     workOrderCopy,
     copy: detentSheet,
-    detentTopsOf,
-    openDetentOf,
-    scrimOf,
-    sheetDragOf,
-    sheetReleaseOf,
-    sheetTopOf,
     landingOf,
     reportDrafts: drafts,
     useFormLook: () => ({ opacity: 1, pressable: true }),
@@ -316,7 +341,7 @@ export function reportScene({
       platform,
       fontScale,
       scheme,
-      reduceMotion: false,
+      reduceMotion,
       motion: { pressScale: 1 },
     }),
     useBack: () => {},
@@ -334,6 +359,8 @@ export function reportScene({
     },
     SheetScroll,
     BarScope,
+    SheetOpening,
+    FieldReveal,
     useContext: (ctx: { current: unknown }) => ctx.current,
     useImperativeHandle: (ref: unknown, make: () => unknown) => {
       if (ref && typeof ref === "object")
@@ -352,9 +379,16 @@ export function reportScene({
     }) {
       return h("View", { style: props.style, children: props.children });
     },
-    // Reanimated: an animated style is read as it is now.
+    // Reanimated: an animated style is read as it is now. The sheet's
+    // (the modal one, not the scrim) is kept, as drawn, in `placed`.
     Reanimated: {
       View: function AnimatedView(props: Record<string, unknown>) {
+        const style = flat(props.style);
+        if (props.accessibilityViewIsModal && typeof style.top === "number")
+          placed.push({
+            top: style.top,
+            opacity: typeof style.opacity === "number" ? style.opacity : 1,
+          });
         return h("View", props);
       },
     },
@@ -510,7 +544,8 @@ export function reportScene({
           if (delta !== 0) scrollTo({ y: seen.offset + delta });
         },
       };
-      if (props.ref && typeof props.ref === "object")
+      if (typeof props.ref === "function") props.ref(scroller);
+      else if (props.ref && typeof props.ref === "object")
         (props.ref as { current: unknown }).current = scroller;
       const resized = (e: Layout) => {
         const old = seen.height;
@@ -622,6 +657,10 @@ export function reportScene({
     "shell/DetentSheet.tsx",
     "shell/pinned-bar.tsx",
     "shell/frame.tsx",
+    // The focus reveal (#824 G1), once there is one.
+    ...(existsSync(new URL("../src/shell/focus-reveal.ts", import.meta.url))
+      ? ["shell/focus-reveal.ts"]
+      : []),
   ]);
   const props = {
     siteName: SITE,
@@ -728,8 +767,17 @@ export function reportScene({
     },
     closed: () => closes,
     at: (part) => frame(part.node),
+    placed: () => [...placed],
   };
 }
+
+/** A style prop, arrays and falsy entries flattened, as StyleSheet.flatten. */
+const flat = (style: unknown): Record<string, unknown> =>
+  Array.isArray(style)
+    ? Object.assign({}, ...style.map(flat))
+    : style && typeof style === "object"
+      ? (style as Record<string, unknown>)
+      : {};
 
 const said = (children: unknown): string =>
   Array.isArray(children)
