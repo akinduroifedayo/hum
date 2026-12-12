@@ -287,6 +287,7 @@ type KeyboardSource = {
       | "keyboardWillShow"
       | "keyboardWillChangeFrame"
       | "keyboardWillHide"
+      | "keyboardDidShow"
       | "keyboardDidHide",
     listener: (event: KeyboardEvent) => void,
   ): { remove(): void };
@@ -322,6 +323,30 @@ export function followKeyboardTop(
     keyboard.addListener("keyboardDidHide", (e) => {
       if (metricsOnly) move(null, e);
     }),
+  ];
+  return () => {
+    for (const subscription of subscriptions) subscription.remove();
+  };
+}
+
+/**
+ * The keyboard's top a detent sheet pads above (#824 G1): iOS follows the
+ * will-events, so the sheet moves with the keyboard. Android sends did-events
+ * only, and its edge-to-edge Modal window keeps its full height under the
+ * keyboard, so the sheet pads there too.
+ */
+export function followSheetKeyboardTop(
+  keyboard: KeyboardSource,
+  ios: boolean,
+  onMove: (top: number | null) => void,
+): () => void {
+  if (ios) return followKeyboardTop(keyboard, (top) => onMove(top));
+  onMove(keyboard.metrics()?.screenY ?? null);
+  const subscriptions = [
+    keyboard.addListener("keyboardDidShow", (e) =>
+      onMove(e.endCoordinates.screenY),
+    ),
+    keyboard.addListener("keyboardDidHide", () => onMove(null)),
   ];
   return () => {
     for (const subscription of subscriptions) subscription.remove();

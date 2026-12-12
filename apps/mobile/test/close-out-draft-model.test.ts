@@ -16,6 +16,7 @@ import {
   draftRefusal,
   draftWaitingLine,
   followKeyboardTop,
+  followSheetKeyboardTop,
   formSheetKeyboardInset,
   offeredEdits,
   offlineCaptureLine,
@@ -551,5 +552,59 @@ describe("proposal editor keyboard (#390)", () => {
     );
     assert.match(clear, /paddingBottom: inset/);
     assert.doesNotMatch(clear, /keyboardVerticalOffset|onLayout/);
+  });
+});
+
+// A Pixel 7 (Android 15) with the Close out sheet open: keyboardDidShow and
+// keyboardDidHide only, in window coordinates (#824 Android probe).
+const pixel = { window: 914.2857, keyboardTop: 571.0476 };
+
+describe("detent sheet keyboard (#824 G1)", () => {
+  const sheetNow = (
+    keyboard: ReturnType<typeof fakeKeyboard>,
+    ios: boolean,
+  ) => {
+    let top: number | null = null;
+    const stop = followSheetKeyboardTop(keyboard, ios, (next) => {
+      top = next;
+    });
+    return {
+      padding: (window: number) => formSheetKeyboardInset(window, top),
+      stop,
+    };
+  };
+
+  it("pads the Android sheet from the did-events its edge-to-edge Modal gets", () => {
+    // The Modal window keeps its full height under the keyboard, so the
+    // sheet clears the keyboard only by its own padding.
+    const keyboard = fakeKeyboard();
+    const sheet = sheetNow(keyboard, false);
+    keyboard.emit("keyboardDidShow", pixel.keyboardTop);
+    assert.equal(sheet.padding(pixel.window).toFixed(2), "343.24");
+    keyboard.emit("keyboardDidShow", 520);
+    assert.equal(sheet.padding(pixel.window).toFixed(2), "394.29", "taller");
+    keyboard.emit("keyboardDidHide", pixel.window);
+    assert.equal(sheet.padding(pixel.window), 0);
+    sheet.stop();
+    assert.equal(keyboard.listening(), 0);
+  });
+
+  it("starts from a keyboard already up", () => {
+    const keyboard = fakeKeyboard();
+    keyboard.emit("keyboardDidShow", pixel.keyboardTop);
+    const sheet = sheetNow(keyboard, false);
+    assert.equal(sheet.padding(pixel.window).toFixed(2), "343.24");
+    sheet.stop();
+  });
+
+  it("keeps iOS on the will-events", () => {
+    const keyboard = fakeKeyboard();
+    const sheet = sheetNow(keyboard, true);
+    keyboard.emit("keyboardWillShow", capture.keyboardTop);
+    assert.equal(sheet.padding(capture.window), 328);
+    keyboard.emit("keyboardWillHide", null);
+    assert.equal(sheet.padding(capture.window), 0);
+    sheet.stop();
+    assert.equal(keyboard.listening(), 0);
   });
 });
