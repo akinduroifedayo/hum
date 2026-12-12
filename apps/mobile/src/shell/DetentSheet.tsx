@@ -39,7 +39,7 @@ import Reanimated, {
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import {
-  followKeyboardTop,
+  followSheetKeyboardTop,
   formSheetKeyboardInset,
 } from "../work-orders/close-out-draft-model.ts";
 import { detentSheet as copy } from "./copy.ts";
@@ -372,9 +372,9 @@ const styles = StyleSheet.create({
  */
 function useSheetKeyboardInset(ios: boolean, height: number): number {
   const [keyboardTop, setKeyboardTop] = useState<number | null>(null);
-  useLayoutEffect(() => {
-    if (!ios) return;
-    return followKeyboardTop(Keyboard, (top) => setKeyboardTop(top));
-  }, [ios]);
-  return ios ? formSheetKeyboardInset(height, keyboardTop) : 0;
+  useLayoutEffect(
+    () => followSheetKeyboardTop(Keyboard, ios, setKeyboardTop),
+    [ios],
+  );
+  return formSheetKeyboardInset(height, keyboardTop);
 }

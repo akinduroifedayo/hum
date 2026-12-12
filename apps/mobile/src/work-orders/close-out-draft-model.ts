@@ -327,3 +327,17 @@ export function followKeyboardTop(
     for (const subscription of subscriptions) subscription.remove();
   };
 }
+
+/**
+ * The keyboard's top a detent sheet pads above (#824 G1): iOS follows the
+ * will-events, so the sheet moves with the keyboard.
+ */
+export function followSheetKeyboardTop(
+  keyboard: KeyboardSource,
+  ios: boolean,
+  onMove: (top: number | null) => void,
+): () => void {
+  if (ios) return followKeyboardTop(keyboard, (top) => onMove(top));
+  onMove(null);
+  return () => {};
+}
