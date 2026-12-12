@@ -77,9 +77,10 @@ describe("a level's title block (#886 item 3)", () => {
 
 describe("the asset record's order (#819)", () => {
   it("puts the lead slot after the exception notes and before the strip", () => {
+    // The flag tip's note at large text sits under the lead (#979).
     assert.deepEqual(
       [...assetPageOrder],
-      ["nameplate", "exceptions", "lead", "strip", "tabs", "body"],
+      ["nameplate", "exceptions", "lead", "tip", "strip", "tabs", "body"],
     );
   });
 
