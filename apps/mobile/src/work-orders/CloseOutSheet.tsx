@@ -553,6 +553,7 @@ export function CloseOutSheet({
           {(clearance) => (
             <SheetScrollView
               ref={scroll}
+              obscured={clearance}
               style={styles.fill}
               contentContainerStyle={[
                 styles.content,
@@ -972,8 +973,7 @@ export function CloseOutSheet({
       ref={sheetRef}
       full={picking !== null && !ios}
       onClose={cancel}
-      kept={shown !== null}
-      firstField={media !== undefined}
+      firstField={Boolean(media)}
     >
       {body}
     </DetentSheet>

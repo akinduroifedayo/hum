@@ -50,6 +50,7 @@ import { detentSheet as copy } from "./copy.ts";
 import {
   type Detent,
   detentTopsOf,
+  FIRST_FIELD_WAIT_MS,
   HALF_SHOWS_FIRST_FIELD,
   openDetentOf,
   openingDetentOf,
@@ -353,7 +354,8 @@ export function DetentSheet({
   };
   useImperativeHandle(ref, () => ({ dismiss: () => go("close") }));
   // Its first field has measured: it opens where that field shows, once.
-  const place = (fieldBottom: number, barHeight: number) => {
+  // Null: it never measured, and the sheet opens as though it had none.
+  const place = (fieldBottom: number | null, barHeight: number) => {
     if (!waiting || leaving.current) return;
     setWaiting(false);
     const to = openingDetentOf({ large, kept, fieldBottom, barHeight, tops });
@@ -374,6 +376,19 @@ export function DetentSheet({
   // sheet waiting for its first field opens once that has measured.
   useEffect(() => {
     if (!first.waits) goNow.current(at.current);
+  }, [first.waits]);
+  // A first field that hasn't measured in time doesn't keep it waiting.
+  const placeNow = useRef(place);
+  useEffect(() => {
+    placeNow.current = place;
+  });
+  useEffect(() => {
+    if (!first.waits) return;
+    const late = setTimeout(
+      () => placeNow.current(null, 0),
+      FIRST_FIELD_WAIT_MS,
+    );
+    return () => clearTimeout(late);
   }, [first.waits]);
   // A focused field (the keyboard) or a layer inside the sheet holds it full.
   useEffect(() => {
