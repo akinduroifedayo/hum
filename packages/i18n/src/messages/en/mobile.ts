@@ -4024,4 +4024,21 @@ export const mobile = {
   "mobile.inbox.notifications.backToInbox": "Back to Inbox",
   "mobile.inbox.notifications.inbox": "Inbox",
   "mobile.push.channel": "Notifications",
+  // Today by role (#861, DESIGN.md *Phone Today by role*).
+  "mobile.home.roleToday.lastThreeDays": "Last 3 days",
+  "mobile.home.roleToday.earlier": "Earlier",
+  "mobile.home.roleToday.noneWaiting": "No requests waiting for review",
+  "mobile.home.roleToday.allReady": "All work orders are ready",
+  "mobile.home.roleToday.emptyWeek": "No work orders scheduled this week",
+  "mobile.home.roleToday.weekTotal": "Work orders · {count}",
+  "mobile.home.roleToday.notReadyOn": "{day} · {count} of {total} not ready",
+  "mobile.home.roleToday.free": "Free",
+  "mobile.home.roleToday.statusUnavailable": "Status unavailable",
+  "mobile.home.roleToday.reviewTitle": "Needs review · {count}",
+  "mobile.home.roleToday.noReview": "No work orders to review",
+  "mobile.home.roleToday.saved":
+    "Couldn’t refresh. Showing what this phone saved{value}.",
+  "mobile.home.roleToday.loadFailed": "Couldn’t load {what}.",
+  "mobile.home.roleToday.offlineNothing":
+    "{what} loads when you’re back online.",
 } as const satisfies Catalog;
