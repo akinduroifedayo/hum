@@ -409,6 +409,31 @@ export function sourceCrumb(now: {
     : { kind: "name", name: now.fresh };
 }
 
+/**
+ * The assets a replayed request view may name (#768). Shell's rows were read
+ * before the Back or Forward, so an asset source comes only from the view's
+ * own read of it, `fresh`: undefined while it loads, null when refused. Until
+ * then its row is left out, and `name` is what `sourceCrumb` is given.
+ */
+export function replayAssets<A extends { id: string; name: string }>(
+  rows: readonly A[],
+  replay: SourceRef | undefined,
+  fresh: A | null | undefined,
+): { rows: readonly A[]; name: string | null | undefined } {
+  if (replay?.table !== "asset") return { rows, name: undefined };
+  const others = rows.filter((a) => a.id !== replay.recordId);
+  return fresh
+    ? { rows: [...others, fresh], name: fresh.name }
+    : { rows: others, name: fresh };
+}
+
+/**
+ * WorkOrdersPage's key (#768): each Back or Forward that opens a work order
+ * counts, so the page mounts afresh and nothing it read before shows.
+ */
+export const workOrdersKey = (siteId: string, replays: number): string =>
+  `${siteId}:${replays}`;
+
 /** What an entry shows, as Shell names what is on screen: `work_order:<id>`, `asset:<id>`, `request:<id>`. */
 export const entryShows = (stamp: Stamp): string =>
   stamp.entry.at === "screen"

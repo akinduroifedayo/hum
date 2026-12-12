@@ -1122,9 +1122,10 @@ describe("Forward after the reader moves on", () => {
       shell.indexOf("showScreen: (shows) => {"),
       shell.indexOf("showRequest:"),
     );
+    // A work order, or the list with none, mounts the page afresh.
     assert.match(
       replay,
-      /if \(screen\.id\) openWorkOrder\(screen\.id\);\s+else setPage\("work-orders"\);/,
+      /screen\?\.kind === "work_order"\) replayWorkOrder\(screen\.id\);/,
     );
     // An asset is read again, access first, as a return to one is.
     assert.match(
@@ -1133,7 +1134,7 @@ describe("Forward after the reader moves on", () => {
     );
     assert.match(
       replay,
-      /setPage\("assets"\);\s+if \(screen\.id\) assets\.openLocation\(screen\.id\);/,
+      /setPage\("assets"\);\s+assets\.openLocation\(screen\.id \|\| null\);/,
     );
     // A request goes through the usual route: Triage, the read-only view or S5.
     assert.match(replay, /openTarget\(\{ kind: "request", id: screen\.id \}\)/);
@@ -1213,7 +1214,11 @@ describe("the crumb on a request Back or Forward reopens", () => {
     const named = view.slice(view.indexOf("const named = ()"));
     const body = named.slice(0, named.indexOf("const first = "));
     assert.match(body, /if \(replay === undefined\) return undefined;/);
-    assert.match(body, /assetById\.get\(replay\.recordId\)\?\.name \?\? null/);
+    // An asset's name comes from the view's own read of it, not Shell's rows.
+    assert.match(
+      body,
+      /if \(replay\.table === "asset"\) return replayed\.name;/,
+    );
     assert.match(body, /orders\.kind === "loading"\) return undefined;/);
     assert.match(body, /return order \? codeOf\(order\) : null;/);
     assert.match(

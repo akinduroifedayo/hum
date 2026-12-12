@@ -28,6 +28,7 @@ import {
   type RequestArrival,
   type SourceRef,
   screenOf,
+  workOrdersKey,
 } from "../activity-return.ts";
 import { AiSettingsPage } from "../ai/AiSettingsPage.tsx";
 import type { AiApi } from "../ai-api.ts";
@@ -637,6 +638,14 @@ export function Shell({
     },
     [setPage],
   );
+  // A Back or Forward to a work order mounts the page afresh (#768), so what
+  // it read before can't show while access is checked again.
+  const [workOrderReplays, setWorkOrderReplays] = useState(0);
+  const replayWorkOrder = (id: string) => {
+    setWorkOrderReplays((n) => n + 1);
+    if (id) openWorkOrder(id);
+    else setPage("work-orders");
+  };
   const clearWorkOrderOpening = useCallback(
     () => setWorkOrderOpening(null),
     [],
@@ -874,7 +883,7 @@ export function Shell({
       requestLinksLeaveGuard.current !== null,
     ask: (go, stay) => guard(() => leavePage(go, stay), stay),
     showSource: (source) => {
-      if (source.table === "work_order") openWorkOrder(source.recordId);
+      if (source.table === "work_order") replayWorkOrder(source.recordId);
       else {
         reopenAsset(source.recordId);
         assets.setRailTab("activity");
@@ -882,13 +891,11 @@ export function Shell({
     },
     showScreen: (shows) => {
       const screen = screenOf(shows);
-      if (screen?.kind === "work_order") {
-        if (screen.id) openWorkOrder(screen.id);
-        else setPage("work-orders");
-      } else if (screen?.kind === "asset") reopenAsset(screen.id);
+      if (screen?.kind === "work_order") replayWorkOrder(screen.id);
+      else if (screen?.kind === "asset") reopenAsset(screen.id);
       else if (screen?.kind === "location") {
         setPage("assets");
-        if (screen.id) assets.openLocation(screen.id);
+        assets.openLocation(screen.id || null);
       } else if (screen?.kind === "request")
         openTarget({ kind: "request", id: screen.id });
       else if (
@@ -1749,6 +1756,7 @@ export function Shell({
               {...(requestView.replay && requestView.source
                 ? { replay: requestView.source }
                 : {})}
+              readAsset={assetsApi.detail}
               onBack={() => {
                 if (activityHistory.back()) return;
                 const { source, from } = requestView;
@@ -1763,7 +1771,7 @@ export function Shell({
             />
           ) : settings === "work-orders" && workOrders ? (
             <WorkOrdersPage
-              key={site.id}
+              key={workOrdersKey(site.id, workOrderReplays)}
               session={session}
               personId={assetTypes.identity.personId}
               api={workOrders.api}

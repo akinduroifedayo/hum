@@ -25,10 +25,12 @@ import { Badge } from "@/badge.tsx";
 import {
   type CrumbFirst,
   type RequestArrival,
+  replayAssets,
   type SourceRef,
   sourceCrumb,
 } from "../activity-return.ts";
 import { landRequest } from "../activity-return-dom.ts";
+import type { AssetsApi } from "../assets-api.ts";
 import {
   RecordActivity,
   type RecordActivityState,
@@ -126,6 +128,8 @@ export interface RequestViewPageProps {
    * The crumb names it only from what is read again (`sourceCrumb`).
    */
   replay?: SourceRef;
+  /** A replay's own read of its asset source (#768), as Shell's rows were read before it. */
+  readAsset: AssetsApi["detail"];
   /** S5's `Back`: the page the request was opened from. */
   onBack: () => void;
   onOpenMySite: () => void;
@@ -425,6 +429,7 @@ function RequestView({
   arrival,
   source,
   replay,
+  readAsset,
   onBack,
   onOpenMySite,
   onOpenOrder,
@@ -483,9 +488,27 @@ function RequestView({
     };
   }, [workOrders, siteId, decision, online]);
 
+  // A replay reads its asset source again: Shell's rows outlive the Back or
+  // Forward, so they could name it before access is checked (#768).
+  const [freshAsset, setFreshAsset] = useState<WorkAsset | null>();
+  useEffect(() => {
+    if (replay?.table !== "asset") return;
+    let live = true;
+    void online;
+    void readAsset(replay.recordId).then((result) => {
+      if (live) setFreshAsset(result.ok ? result.value : null);
+    });
+    return () => {
+      live = false;
+    };
+  }, [readAsset, replay?.table, replay?.recordId, online]);
+  const replayed = useMemo(
+    () => replayAssets(assets, replay, freshAsset),
+    [assets, replay, freshAsset],
+  );
   const assetById = useMemo(
-    () => new Map(assets.map((a) => [a.id, a])),
-    [assets],
+    () => new Map(replayed.rows.map((a) => [a.id, a])),
+    [replayed.rows],
   );
   const placeById = useMemo(
     () => new Map(places.map((p) => [p.id, p])),
@@ -494,8 +517,7 @@ function RequestView({
   // A replay names its source only from what this view has read (#768).
   const named = (): string | null | undefined => {
     if (replay === undefined) return undefined;
-    if (replay.table === "asset")
-      return assetById.get(replay.recordId)?.name ?? null;
+    if (replay.table === "asset") return replayed.name;
     if (orders.kind === "loading") return undefined;
     const order = orders.view?.work_orders.find(
       (w) => w.id === replay.recordId,
