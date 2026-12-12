@@ -1916,6 +1916,10 @@ function Frame({
                   />
                 ) : undefined
               }
+              // A sheet's Modal drawn in the body is still inside this scroll
+              // view for React Native's responder, so with "never" the first
+              // tap on the sheet only put the keyboard away (#930).
+              keyboardShouldPersistTaps="handled"
               onScroll={(e) =>
                 setListScrolled(e.nativeEvent.contentOffset.y > 0)
               }
