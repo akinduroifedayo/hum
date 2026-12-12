@@ -9,11 +9,28 @@ import ts from "typescript";
 // stay off every shipped screen until a screen is rebuilt on them, and so do
 // the packages only they use. This walks every module the app can load from
 // src/main.tsx, lazy imports and CSS @imports included.
+//
+// The #881 part PRs move screens onto the copied parts one part at a time
+// (Badge (status pills) so far): those parts ship, with the modules they import, and
+// react-aria-components with them. Every other part, the proof page and the
+// motion package stay out until their own screens.
 
 const web = fileURLToPath(new URL("..", import.meta.url));
 const src = join(web, "src");
 
 const PART_DIRS = ["src/ui/", "src/ui-proof/"];
+/** The parts shipped screens use, and what those parts import. */
+const SHIPPED_PARTS = [
+  "src/ui/badge.tsx",
+  "src/ui/counter.tsx",
+  "src/ui/cx.ts",
+  "src/ui/glyph.tsx",
+  "src/ui/theme.css",
+];
+/** Screens reach the parts through `@/badge.tsx` and the like, not directly. */
+const SCREEN_PARTS = new Set([
+  "@/badge.tsx",
+]);
 const PART_PACKAGES =
   /^(react-aria-components|react-aria|@react-aria\/|react-stately|@react-stately\/|motion|framer-motion|tailwind-merge|tailwindcss|@tailwindcss\/)/;
 
@@ -65,17 +82,43 @@ describe("shipped web modules leave the #881 parts alone", () => {
     );
   });
 
-  it("imports no copied part and no proof page module", () => {
+  it("imports the adopted parts alone, and no proof page module", () => {
     const reached = [...graph.keys()]
       .map(name)
-      .filter((file) => PART_DIRS.some((dir) => file.startsWith(dir)));
-    assert.deepEqual(reached, []);
+      .filter((file) => PART_DIRS.some((dir) => file.startsWith(dir)))
+      .sort();
+    assert.deepEqual(reached, SHIPPED_PARTS);
   });
 
-  it("imports none of the packages only the parts use", () => {
+  it("reaches the parts' packages only through the adopted parts", () => {
+    const found = [...graph]
+      .filter(([file]) => !name(file).startsWith("src/ui/"))
+      .flatMap(([file, specs]) =>
+        specs
+          .filter(
+            (spec) =>
+              (PART_PACKAGES.test(spec) || spec.startsWith("@/")) &&
+              !SCREEN_PARTS.has(spec),
+          )
+          .map((spec) => `${name(file)} imports ${spec}`),
+      );
+    assert.deepEqual(found, []);
+  });
+
+  it("styles the shipped parts from their own utilities alone", () => {
+    const css = readFileSync(join(src, "parts.css"), "utf8");
+    const [, list = ""] = /@source "\.\/ui\/\{([^}]+)\}/.exec(css) ?? [];
+    const scanned = list.split(",").map((part) => `src/ui/${part}`);
+    const shipped = SHIPPED_PARTS.filter((file) => /\.tsx?$/.test(file)).map(
+      (file) => file.replace(/\.tsx?$/, ""),
+    );
+    assert.deepEqual(scanned, shipped);
+  });
+
+  it("ships no motion package", () => {
     const found = [...graph].flatMap(([file, specs]) =>
       specs
-        .filter((spec) => PART_PACKAGES.test(spec) || spec.startsWith("@/"))
+        .filter((spec) => /^(motion|framer-motion)(\/|$)/.test(spec))
         .map((spec) => `${name(file)} imports ${spec}`),
     );
     assert.deepEqual(found, []);
