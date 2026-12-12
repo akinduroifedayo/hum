@@ -1036,7 +1036,7 @@ Before/after captures of web and both phones, light and dark, go to the design l
 | Rare | First run, a finished milestone | Room for delight, designed under #824 |
 | Never | Status, the hold panel, counts, timers, sync state, readings | `0ms`; the value changes in place |
 
-- **Web CSS (`transform` & `opacity` only; never `ease-in`, `scale(0)`, or `transition: all`):** name the properties in every transition. Use CSS transitions (or the Web Animations API) rather than keyframes for anything a person can interrupt, so a reversed menu turns around from where it is. The Motion library is approved for the web, but on shipped screens only for uses marked Approved in *Component sources › Motion (the library)* (none is yet); everything else stays CSS. Leave CSS and WAAPI motion on the compositor while the page is busy loading data. Add `will-change` only to an element that has been seen to shift or flicker, and remove it after. Budget `8ms` a frame so 120Hz screens stay smooth; check new motion on a mid-range Android phone, not only a fast laptop.
+- **Web CSS (`transform` & `opacity` only; never `ease-in`, `scale(0)`, or `transition: all`):** name the properties in every transition. Use CSS transitions (or the Web Animations API) rather than keyframes for anything a person can interrupt, so a reversed menu turns around from where it is. On shipped web screens, use Motion only for the two uses marked Approved in *Component sources › Motion (the library)*. Everything else stays CSS. Leave CSS and WAAPI motion on the compositor while the page is busy loading data. Add `will-change` only to an element that has been seen to shift or flicker, and remove it after. Budget `8ms` a frame so 120Hz screens stay smooth; check new motion on a mid-range Android phone, not only a fast laptop.
 - **Touch (mobile web and phones):** press feedback starts on pointer-down (`:active`, `onPressIn`), never on click; buttons and rows set `touch-action: manipulation`; hover styles stay behind `@media (hover: hover) and (pointer: fine)`; inputs are at least `16px` so iOS does not zoom on focus; zoom is never disabled.
   - Entrances start from `scale(0.95) + opacity: 0` with `transform-origin` at trigger (modals exempt); hover animations strictly gated behind `@media (hover: hover) and (pointer: fine)`.
 - **Concrete Springs & UI-Thread Mobile Gestures (`react-native-reanimated` 4 + `Gesture.Pan()`, `.get()`/`.set()`, never `setState` in `onUpdate`, never `@keyframes` on gesture targets):**
@@ -1307,6 +1307,8 @@ Merging this section installs nothing. Each package is added in the PR for the f
 |---|---|---|---|
 | 1. Drag to dismiss a sheet | Web bottom sheets (narrow web) | The drag still tracks; a dismiss is a `200ms` opacity fade, no slide | **Approved** (Ife, 2026-12-11). Build values below |
 | 2. Toast swipe away and stack reflow | Web toasts | The swipe still tracks; a dismiss is a `150ms` fade; reflow is immediate | **Approved** (Ife, 2026-12-11). Build values below |
+
+#939 added drag to dismiss to the confirmation sheet below `768px` and to `Drawer` in its `bottom` placement. It also added toast swipe away and stack reflow. Drag to dismiss on **Change status** below `600px` is approved and planned for after #920.
 
 The build values below are the design lead's, read from the clips' code on main (`apps/web/src/ui-proof/motion-clips.tsx`, `proof.css`), not Ife's words. Durations and curves are read from the Settle tokens when a release starts, as the clips do, so the reduced motion setting applies.
 
