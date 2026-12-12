@@ -674,7 +674,13 @@ function ComposerSheet({
   };
   // #824 G1: half and full detents; Back is Android's predictive back.
   return (
-    <DetentSheet ref={sheet} background={colors.surface} onClose={keepDraft}>
+    <DetentSheet
+      ref={sheet}
+      background={colors.surface}
+      onClose={keepDraft}
+      kept={Boolean(kept)}
+      startInPlace={Boolean(kept)}
+    >
       {camera ? (
         <PhotoCamera
           onClose={() => setCamera(false)}
@@ -896,7 +902,14 @@ const styles = StyleSheet.create({
   },
   photo: { width: 72, height: 72, borderRadius: radius.sm },
   modal: { flex: 1, justifyContent: "flex-end" },
-  sheet: { padding: spacing.lg, paddingBottom: spacing.xl, gap: spacing.sm },
+  sheet: {
+    padding: spacing.lg,
+    // #824 G1 (design ruling 7655449227): Cancel's frame starts where the
+    // grabber's 60 x 33 area ends, so the grabber never takes its target.
+    paddingTop: spacing["2xl"],
+    paddingBottom: spacing.xl,
+    gap: spacing.sm,
+  },
   input: {
     minHeight: 96,
     borderWidth: 1,

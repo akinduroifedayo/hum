@@ -98,10 +98,10 @@ function measures(s: Scene, drawn: Drawn) {
 }
 
 describe("a keyboard-up drag on a detent sheet (#824 G1, design ruling 7653433865)", () => {
-  it("lets the keyboard go on iOS as the sheet starts to move, not on Android or with none up", () => {
-    assert.equal(dragLeavesKeyboard(true, keyboard), true);
-    assert.equal(dragLeavesKeyboard(false, keyboard), false);
-    assert.equal(dragLeavesKeyboard(true, 0), false);
+  it("lets the keyboard go as the sheet starts to move, not with none up", () => {
+    // Both platforms since design ruling 7654506274 (the grabber drag).
+    assert.equal(dragLeavesKeyboard(keyboard), true);
+    assert.equal(dragLeavesKeyboard(0), false);
   });
 
   it("lets the held padding go with an ease-in over twice the keyboard's duration", () => {
@@ -185,7 +185,7 @@ describe("a keyboard-up drag on a detent sheet (#824 G1, design ruling 765343386
       /onActivate: \(\) => \{[\s\S]*?\n {4}\},/,
     )?.[0];
     assert.ok(activate, "the pan's onActivate");
-    assert.match(activate, /dragLeavesKeyboard\(ios, insetNow\.get\(\)\)/);
+    assert.match(activate, /dragLeavesKeyboard\(insetNow\.get\(\)\)/);
     assert.match(activate, /held\.set\(insetNow\.get\(\)\)/);
     assert.match(activate, /scheduleOnRN\(leaveKeyboard\)/);
     const touch = sheet.match(/onTouches(Down|Move): [\s\S]*?\n {4}\},/g) ?? [];
@@ -197,7 +197,9 @@ describe("a keyboard-up drag on a detent sheet (#824 G1, design ruling 765343386
       /const leaveKeyboard = \(\) => \{[\s\S]*?\n {2}\};/,
     )?.[0];
     assert.ok(leave, "leaveKeyboard");
-    assert.match(leave, /Keyboard\.addListener\("keyboardWillHide"/);
+    // iOS's will-hide; Android's did-hide (keyboardLeaveOf).
+    assert.match(leave, /const leaving = keyboardLeaveOf\(ios\);/);
+    assert.match(leave, /Keyboard\.addListener\(leaving\.event,/);
     assert.match(leave, /Keyboard\.dismiss\(\)/);
     assert.match(
       leave,

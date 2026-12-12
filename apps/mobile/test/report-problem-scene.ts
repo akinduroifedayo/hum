@@ -149,6 +149,7 @@ function keyboardOf(platform: Platform, phone: Phone) {
   return {
     isVisible: () => metrics !== null,
     metrics: () => metrics ?? undefined,
+    count: (event: string) => listeners.get(event)?.size ?? 0,
     dismiss: () => {},
     addListener(name: string, listener: Listener) {
       const set = listeners.get(name) ?? new Set();
@@ -185,6 +186,9 @@ export interface Scene {
   fontScale: number;
   /** Draws the sheet again, as React would after a state change. */
   show(): Drawn;
+  activatePan(): void;
+  unmount(): void;
+  listeners(event: string): number;
   /**
    * Shows the keyboard; `held` more passes run with any animated scroll it
    * starts still in flight, its onScroll not sent, before it lands.
@@ -237,6 +241,9 @@ export function reportScene({
   reduceMotion = false,
   phone = phones[platform],
   firstFieldMeasures = true,
+  name = "ReportProblemSheet",
+  props: given,
+  more = {},
 }: {
   platform: Platform;
   fontScale: number;
@@ -251,7 +258,14 @@ export function reportScene({
    * a first field that never lays out, so the sheet's fallback opens it.
    */
   firstFieldMeasures?: boolean;
+  /** Another G1 sheet in `file` (Comments, Close-out), drawn the same way. */
+  name?: string;
+  /** Its props, in place of Report a problem's. */
+  props?: Record<string, unknown>;
+  /** Stand-ins its own file needs. */
+  more?: Record<string, unknown>;
 }): Scene {
+  let activatePan: () => void;
   const keyboard = keyboardOf(platform, phone);
   const ios = platform === "ios";
   let closes = 0;
@@ -369,6 +383,7 @@ export function reportScene({
     ...(firstFieldMeasures
       ? {}
       : { SheetFirstField: ({ children }: { children: unknown }) => children }),
+    ...more,
     useContext: (ctx: { current: unknown }) => ctx.current,
     useImperativeHandle: (ref: unknown, make: () => unknown) => {
       if (ref && typeof ref === "object")
@@ -377,8 +392,10 @@ export function reportScene({
     // expo-haptics.
     impactAsync: () => Promise.resolve(),
     ImpactFeedbackStyle: { Light: "light" },
-    // react-native-gesture-handler: the pan is never driven here.
-    usePanGesture: () => ({}),
+    usePanGesture: (pan: { onActivate(): void }) => {
+      activatePan = pan.onActivate;
+      return pan;
+    },
     GestureStateManager: { activate: () => {}, fail: () => {} },
     GestureDetector: passThrough("GestureDetector"),
     GestureHandlerRootView: function GestureHandlerRootView(props: {
@@ -660,14 +677,14 @@ export function reportScene({
     width: phone.width,
     sync: { kind: "saved-on-device" } as const,
   };
-  const sheet = mount(world, file, "ReportProblemSheet", extra, [
+  const sheet = mount(world, file, name, extra, [
     "auth/ui.tsx",
     "shell/DetentSheet.tsx",
     "shell/pinned-bar.tsx",
     "shell/frame.tsx",
     "shell/focus-reveal.ts",
   ]);
-  const props = {
+  const props = given ?? {
     siteName: SITE,
     place,
     photoLimit: 5,
@@ -709,6 +726,9 @@ export function reportScene({
     platform,
     fontScale,
     show: () => show(),
+    activatePan: () => activatePan(),
+    unmount: sheet.unmount,
+    listeners: keyboard.count,
     keyboardUp(held = 0) {
       current();
       keyboard.show();
