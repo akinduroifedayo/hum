@@ -60,8 +60,11 @@ export function useActivityHistory(shell: {
   siteId: string;
   /** Whether the page shown asks before it is left. */
   guarded: () => boolean;
-  /** Runs a move through the page's leave checks; `stay` when the reader cancels. */
-  ask: (go: () => void, stay: () => void) => void;
+  /**
+   * Runs a move through the page's leave checks; `stay` when the reader
+   * cancels. Returns what closes the check unanswered.
+   */
+  ask: (go: () => void, stay: () => void) => () => void;
   /** A replayed open: by id only, read again before anything of it shows. */
   showSource: (source: SourceRef) => void;
   /** A record or page the reader opened after Back, opened again by its name. */
@@ -116,9 +119,7 @@ export function useActivityHistory(shell: {
       );
     }
   };
-  const traverse = (to: Stamp, done: () => void) => {
-    // Once the `popstate` it fired, in the same task, has run.
-    const after = () => setTimeout(done);
+  const traverse = (to: Stamp, missed: () => void) => {
     const tab = tabNavigation();
     const now = readStamp(history.state, token.current, latest.current.siteId);
     const entry =
@@ -129,7 +130,7 @@ export function useActivityHistory(shell: {
     if (!tab || !entry) return nav.moved(null);
     const { committed, finished } = tab.traverseTo(entry.key);
     finished.catch(() => {});
-    committed.then(after, after);
+    committed.catch(missed);
   };
   const [nav] = useState(() =>
     createTraversal({
@@ -137,8 +138,6 @@ export function useActivityHistory(shell: {
       guarded: () => latest.current.guarded(),
       ask: (go, stay) => latest.current.ask(go, stay),
       show,
-      // Queued presses pop a few milliseconds apart; this outlasts them.
-      wait: (then) => setTimeout(then, 150),
     }),
   );
 

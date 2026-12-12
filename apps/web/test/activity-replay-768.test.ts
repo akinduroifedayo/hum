@@ -67,15 +67,13 @@ function tabAfterOpen(source: typeof ORDER | typeof ASSET) {
   const at = (i: number) => going.readStamp(entries[i], TOKEN, SITE);
   const shown: going.Stamp[] = [];
   const nav = createTraversal({
-    traverse: (to, done) => {
+    traverse: (to) => {
       index = to.idx;
       nav.popped(at(index));
-      done();
     },
     guarded: () => false,
-    ask: () => {},
+    ask: () => () => {},
     show: (to) => shown.push(structuredClone(to)),
-    wait: (then) => then(),
   });
   nav.moved(at(1));
   return {

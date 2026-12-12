@@ -434,6 +434,27 @@ export function replayAssets<A extends { id: string; name: string }>(
 export const workOrdersKey = (siteId: string, replays: number): string =>
   `${siteId}:${replays}`;
 
+/** What a person chose on a page, as the page last kept it, by mount. */
+export interface KeptChoices<C> {
+  siteId: string;
+  replays: number;
+  choices: C;
+}
+
+/**
+ * The choices a mount starts from (#768): a Back or Forward's fresh mount
+ * keeps what the person chose (filters, Kind, scroll), never what was read.
+ * An ordinary open, or another site, starts afresh.
+ */
+export const keptChoices = <C>(
+  kept: KeptChoices<C> | null,
+  siteId: string,
+  replays: number,
+): C | null =>
+  kept !== null && kept.siteId === siteId && kept.replays !== replays
+    ? kept.choices
+    : null;
+
 /** What an entry shows, as Shell names what is on screen: `work_order:<id>`, `asset:<id>`, `request:<id>`. */
 export const entryShows = (stamp: Stamp): string =>
   stamp.entry.at === "screen"

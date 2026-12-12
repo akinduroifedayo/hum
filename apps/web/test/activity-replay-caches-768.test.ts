@@ -319,12 +319,12 @@ describe("a replay shows nothing read before it (#768, cause B)", () => {
       );
       assert.match(
         replays,
-        /screen\?\.kind === "location"\) \{\s+setPage\("assets"\);\s+assets\.openLocation\(screen\.id \|\| null\);\s+\}/,
+        /screen\?\.kind === "location"\) \{\s+setPage\("assets"\);\s+assets\.recheckPlace\(screen\.id \|\| null\);\s+\}/,
       );
-      assert.doesNotMatch(replays, /if \(screen\.id\) assets\.openLocation/);
-      // Opening a place, the root included, clears the asset.
+      assert.doesNotMatch(replays, /if \(screen\.id\) assets\./);
+      // Reading a place again, the root included, clears the asset.
       const open = assetHook.slice(
-        assetHook.indexOf("const openLocation = (id: NodeId) => {"),
+        assetHook.indexOf("const recheckPlace = (id: NodeId) => {"),
       );
       assert.match(open.slice(0, open.indexOf("};")), /setSelected\(null\);/);
     });

@@ -23,7 +23,7 @@ import {
 import { writeSignal } from "../api-call.ts";
 import type { AssetTypesApi } from "../asset-types-api.ts";
 import type { AssetsApi, AssetsResult } from "../assets-api.ts";
-import type { AssetFormTarget } from "../assets-model.ts";
+import { type AssetFormTarget, replayPending } from "../assets-model.ts";
 import type { NodeId } from "../locations-model.ts";
 import type { Locations } from "./useLocations.ts";
 
@@ -71,6 +71,8 @@ export function useAssets({
   const [selected, setSelected] = useState<string | null>(null);
   /** The asset a return reopens (#768), until it opens or is not there. */
   const [reopening, setReopening] = useState<string | null>(null);
+  /** A return reads a place again (#768), until the fresh list is in. */
+  const [placing, setPlacing] = useState(false);
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
   const [detail, setDetail] = useState<{
     id: string;
@@ -111,6 +113,7 @@ export function useAssets({
     setCatalogFailed(false);
     setSelected(null);
     setReopening(null);
+    setPlacing(false);
     setExpanded(new Set());
     setDetail(null);
     setForm(null);
@@ -130,6 +133,7 @@ export function useAssets({
     api.list(siteId).then((result) => {
       if (!live || seq !== listSequence.current) return;
       if (!result.ok && signedOut(result.error)) onSessionChanged();
+      setPlacing(false);
       setView((previous) =>
         previous?.ok &&
         !result.ok &&
@@ -259,6 +263,7 @@ export function useAssets({
       locations.dispatch({ type: "cancelled" });
     setSelected(null);
     setReopening(null);
+    setPlacing(false);
     setForm(null);
     locations.dispatch({ type: "selected", id });
     const path = id === null ? [] : tree.locations.path(id);
@@ -398,6 +403,25 @@ export function useAssets({
     reloadActivity();
   };
 
+  /**
+   * Forgets the places, the assets and anything open, and reads them again
+   * for a return to place `id` or the root (#768). Assets shows only its
+   * loading state until the fresh reads are in.
+   */
+  const recheckPlace = (id: NodeId) => {
+    listSequence.current++;
+    locations.dispatch({ type: "cancelled" });
+    setSelected(null);
+    setReopening(null);
+    setForm(null);
+    setView(null);
+    setDetail(null);
+    setActivity(null);
+    setPlacing(true);
+    locations.dispatch({ type: "replayed", id });
+    reload();
+  };
+
   const nameplateAvailability = useCallback(
     () => api.nameplateAvailability(siteId),
     [api, siteId],
@@ -483,9 +507,10 @@ export function useAssets({
     reload,
     reloadDetail,
     recheck,
+    recheckPlace,
     reopened: () => setReopening(null),
-    /** A return is reopening an asset: Assets shows only its loading state, or the list's refusal. */
-    rechecking: reopening !== null && view?.ok !== false,
+    /** A return is reading an asset or place again: Assets shows only its loading state, or the list's refusal. */
+    rechecking: replayPending({ reopening, place: placing, view }),
     save,
     timeZone,
     recentMoves,

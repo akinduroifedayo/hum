@@ -123,7 +123,7 @@ describe("Request links' own leave prompt", () => {
     );
     assert.match(
       between(shell, "const leavePage = ", "\n  };"),
-      /if \(requestLinksLeaveGuard\.current\)\s+requestLinksLeaveGuard\.current\(leave, stay\);\s+else leave\(\);/,
+      /if \(requestLinksLeaveGuard\.current\)\s+return requestLinksLeaveGuard\.current\(leave, stay\);\s+leave\(\);/,
     );
     assert.match(shell, /leaveGuard=\{requestLinksLeaveGuard\}/);
     assert.match(links, /setLeaving\(\(\) => leave\);/);

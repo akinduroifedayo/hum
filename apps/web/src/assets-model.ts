@@ -340,3 +340,18 @@ export function assetWrite(
     changedFields.field_values = fields.values;
   return { ok: true, kind: "edit", body: changedFields };
 }
+
+/**
+ * A Back or Forward to Assets (#768) shows only Assets' loading state until
+ * a fresh read has checked access: a return to an asset until it opens or
+ * is not there, a place (the root included) until the list is in. Never
+ * over the list's refusal, which shows as usual.
+ */
+export function replayPending(read: {
+  reopening: string | null;
+  place: boolean;
+  view: { ok: boolean } | null;
+}): boolean {
+  if (read.view?.ok === false) return false;
+  return read.reopening !== null || (read.place && read.view === null);
+}

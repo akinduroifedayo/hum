@@ -25,6 +25,7 @@ import {
 } from "react";
 import {
   type ActivityPlace,
+  type KeptChoices,
   type RequestArrival,
   type SourceRef,
   screenOf,
@@ -172,7 +173,10 @@ import { SitesPage, type SitesPageProps } from "../sites/SitesPage.tsx";
 import { managesSites } from "../sites-model.ts";
 import type { TriageApi } from "../triage-api.ts";
 import { AssetWork } from "../work-orders/AssetWork.tsx";
-import { WorkOrdersPage } from "../work-orders/WorkOrdersPage.tsx";
+import {
+  type WorkOrderChoices,
+  WorkOrdersPage,
+} from "../work-orders/WorkOrdersPage.tsx";
 import type { WorkOrdersApi } from "../work-orders-api.ts";
 import { useActivityHistory } from "./activity-history.ts";
 import { CommandMenu } from "./CommandMenu.tsx";
@@ -392,12 +396,13 @@ export function Shell({
   /** Where focus stood when a command ran, until its page has landed. */
   const [landing, setLanding] = useState<HTMLElement | null>(null);
   const requestLinksLeaveGuard = useRef<
-    ((leave: () => void, stay?: () => void) => void) | null
+    ((leave: () => void, stay?: () => void) => () => void) | null
   >(null);
+  /** Returns what closes Request links' own dialog unanswered, if it asked. */
   const leavePage = (leave: () => void, stay?: () => void) => {
     if (requestLinksLeaveGuard.current)
-      requestLinksLeaveGuard.current(leave, stay);
-    else leave();
+      return requestLinksLeaveGuard.current(leave, stay);
+    leave();
   };
   const triggerRef = useRef<HTMLButtonElement>(null);
   const drawerRef = useRef<HTMLElement>(null);
@@ -641,6 +646,8 @@ export function Shell({
   // A Back or Forward to a work order mounts the page afresh (#768), so what
   // it read before can't show while access is checked again.
   const [workOrderReplays, setWorkOrderReplays] = useState(0);
+  // What the person chose there survives that mount; what it read doesn't.
+  const workOrderChoices = useRef<KeptChoices<WorkOrderChoices> | null>(null);
   const replayWorkOrder = (id: string) => {
     setWorkOrderReplays((n) => n + 1);
     if (id) openWorkOrder(id);
@@ -881,7 +888,18 @@ export function Shell({
     guarded: () =>
       asksBeforeLeaving(page, dirtyPages) ||
       requestLinksLeaveGuard.current !== null,
-    ask: (go, stay) => guard(() => leavePage(go, stay), stay),
+    ask: (go, stay) => {
+      let closePage: (() => void) | undefined;
+      guard(() => {
+        closePage = leavePage(go, stay);
+      }, stay);
+      // The tab came back to the page: the draft stays, nothing is asked.
+      return () => {
+        setLeaving(null);
+        leaveStay.current = null;
+        closePage?.();
+      };
+    },
     showSource: (source) => {
       if (source.table === "work_order") replayWorkOrder(source.recordId);
       else {
@@ -895,7 +913,7 @@ export function Shell({
       else if (screen?.kind === "asset") reopenAsset(screen.id);
       else if (screen?.kind === "location") {
         setPage("assets");
-        assets.openLocation(screen.id || null);
+        assets.recheckPlace(screen.id || null);
       } else if (screen?.kind === "request")
         openTarget({ kind: "request", id: screen.id });
       else if (
@@ -1792,6 +1810,7 @@ export function Shell({
               opening={workOrderOpening}
               onOpened={clearWorkOrderOpening}
               onSelected={setOrderShown}
+              kept={{ ref: workOrderChoices, replays: workOrderReplays }}
               requestsOpening={requestsOpening}
               onRequestsOpened={clearRequestsOpening}
               workOrdersOpening={workOrdersOpening}

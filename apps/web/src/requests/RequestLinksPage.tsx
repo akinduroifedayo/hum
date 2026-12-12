@@ -68,7 +68,7 @@ export interface RequestLinksPageProps {
   notify: (message: string, done?: boolean) => void;
   /** `stay` hears a cancel, so a held browser move (#768) ends with it. */
   leaveGuard: RefObject<
-    ((leave: () => void, stay?: () => void) => void) | null
+    ((leave: () => void, stay?: () => void) => () => void) | null
   >;
   nav: {
     onSites?: () => void;
@@ -167,6 +167,10 @@ export function RequestLinksPage({
     setDrawerOpen(false);
     leaveStay.current = stay ?? null;
     setLeaving(() => leave);
+    return () => {
+      setLeaving(null);
+      leaveStay.current = null;
+    };
   }, []);
   useLayoutEffect(() => {
     if (!dirty) return;
