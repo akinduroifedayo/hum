@@ -3129,9 +3129,6 @@ function WorkOrderRail({
       </>
     ) : (
       <dl className="asset-rail-items">
-        <RailValue label={words.status}>
-          <StatusPill status={order.status} />
-        </RailValue>
         <RailValue label={words.workType}>
           {workTypeLine({ work_type: order.work_type, sub_type_id: null }, [])}
         </RailValue>

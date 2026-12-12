@@ -143,6 +143,12 @@ describe("Record header A on the web work order page (#881)", () => {
     );
   });
 
+  it("drops the rail's read-only Status row: the ID line already shows it", () => {
+    const rail = body("work-orders/WorkOrdersPage.tsx", "WorkOrderRail");
+    assert.doesNotMatch(rail, /StatusPill/);
+    assert.doesNotMatch(rail, /label=\{words\.status\}/);
+  });
+
   it("keeps the readiness pill in the status block", () => {
     assert.match(
       body("work-orders/WorkOrdersPage.tsx", "StatusBlock"),
