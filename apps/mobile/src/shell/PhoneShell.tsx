@@ -104,6 +104,9 @@ import {
   rootTitleMaxScale,
   screenMargin,
   tabLabelMaxScale,
+  tipCaret,
+  tipClose,
+  tipMaxWidth,
   touchTarget,
 } from "./layout.ts";
 import { HumMarkTile } from "./mark";
@@ -180,10 +183,6 @@ const extendedFab = { padStart: 16, icon: 24, gap: 12, padEnd: 20 };
 const extendedLabelStart =
   extendedFab.padStart + extendedFab.icon + extendedFab.gap;
 
-/** The flag tip's widest card and its caret (iOS popover only). */
-const tipMaxWidth = 320;
-const tipCaret = { width: 16, height: 8 };
-const tipClose = 24;
 /** Room the extended FAB's label measures itself in (it never wraps). */
 const fabLabelRoom = 320;
 

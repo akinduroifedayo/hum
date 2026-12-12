@@ -174,6 +174,10 @@ export const pill = {
 /** The quiet line, measured (DESIGN.md › Quiet and empty states, #822). */
 export const quietLine = { icon: 20, gap: 10, space: 18 } as const;
 export const screenMargin = 16;
+/** The flag tip's widest card, its caret (iOS popover only) and close. */
+export const tipMaxWidth = 320;
+export const tipCaret = { width: 16, height: 8 } as const;
+export const tipClose = 24;
 export const headerGap = 8;
 export const scanHeaderGap = spacing.md;
 
