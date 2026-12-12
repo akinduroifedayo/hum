@@ -1308,7 +1308,7 @@ Merging this section installs nothing. Each package is added in the PR for the f
 | 1. Drag to dismiss a sheet | Web bottom sheets (narrow web) | The drag still tracks; a dismiss is a `200ms` opacity fade, no slide | **Approved** (Ife, 2026-12-11). Build values below |
 | 2. Toast swipe away and stack reflow | Web toasts | The swipe still tracks; a dismiss is a `150ms` fade; reflow is immediate | **Approved** (Ife, 2026-12-11). Build values below |
 
-#939 added drag to dismiss to the confirmation sheet below `768px` and to `Drawer` in its `bottom` placement. It also added toast swipe away and stack reflow. Drag to dismiss on **Change status** below `600px` is approved and planned for after #920.
+#939 implemented both uses in the shared web components. The confirmation sheet below `768px` and `Drawer` in its `bottom` placement support drag to dismiss. Toasts support swipe away and stack reflow, though the queue shows one toast at a time. At #939, shipped screens still use CSS. Drag to dismiss on **Change status** below `600px` is approved and planned for after #920.
 
 The build values below are the design lead's, read from the clips' code on main (`apps/web/src/ui-proof/motion-clips.tsx`, `proof.css`), not Ife's words. Durations and curves are read from the Settle tokens when a release starts, as the clips do, so the reduced motion setting applies.
 
