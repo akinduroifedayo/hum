@@ -6020,4 +6020,116 @@ export const web = {
   "web.pms.siteToleranceFailed": "The site tolerance didn’t save. Try again.",
   "web.pms.siteToleranceLoadFailed": "The site tolerance didn’t load.",
   "web.pms.siteToleranceValue": "{percent}% each side",
+
+  "web.pm-contents.when": "{date}, {time}",
+  "web.pm-contents.stamp": "{name} · {when}",
+  "web.pm-contents.tooManySteps": "A PM checklist holds up to {max} steps.",
+  "web.pm-contents.stepRefused":
+    "Hum couldn’t save this step. Edit it and try again.",
+  "web.pm-contents.tooManyParts": "Up to {max} planned parts on one PM.",
+  "web.pm-contents.partRefused":
+    "Hum couldn’t save this part. Edit it and try again.",
+  "web.pm-contents.stepProblem": "Checklist step {n}: {text}",
+  "web.pm-contents.partProblem": "Planned part {n}: {text}",
+  "web.pm-contents.refusedStarted":
+    "Work started on {code} before the update. It keeps its version.",
+  "web.pm-contents.refusedOrderChanged":
+    "{code} is no longer this PM’s open work order. Nothing changed on it.",
+  "web.pm-contents.refusedPmChanged":
+    "The PM changed again after this save. Nothing changed on {code}.",
+  "web.pm-contents.refusedNotAllowed":
+    "You can no longer update work orders at this site.",
+  "web.pm-contents.refusedFailed":
+    "The update didn’t go through. Nothing changed on {code}.",
+  "web.pm-contents.contents": "PM contents",
+  "web.pm-contents.checklist": "Checklist",
+  "web.pm-contents.instructions": "Work instructions",
+  "web.pm-contents.parts": "Planned parts",
+  "web.pm-contents.editRow": "Edit {name}",
+  "web.pm-contents.edit": "Edit",
+  "web.pm-contents.close": "Close",
+  "web.pm-contents.moveSectionUp": "Move section {name} up",
+  "web.pm-contents.moveSectionDown": "Move section {name} down",
+  "web.pm-contents.templateTooBig":
+    "{name} doesn’t fit. A PM checklist holds up to {max} steps.",
+  "web.pm-contents.templateCopied":
+    "Steps from {name} added. Save PM to keep them.",
+  "web.pm-contents.templateAfterSave":
+    "Save PM first, then you can save these steps as a template.",
+  "web.pm-contents.addPart": "Add part",
+  "web.pm-contents.removePart": "Remove part {n}",
+  "web.pm-contents.noParts": "No planned parts yet.",
+  "web.pm-contents.instructionsOwn":
+    "Work instructions save on their own, not with Save PM. Each change makes a new PM version.",
+  "web.pm-contents.instructionsNewPm":
+    "Save this PM first, then add its work instructions.",
+  "web.pm-contents.instructionsUnapproved":
+    "A safety procedure goes out on work orders only once it is approved.",
+  "web.pm-contents.instructionsLoading": "Loading work instructions…",
+  "web.pm-contents.templateFailed": "Hum didn’t save the template. Try again.",
+  "web.pm-contents.currentVersion": "Current version · {number}",
+  "web.pm-contents.currentVersionBody": "Saving creates a new version.",
+  "web.pm-contents.currentVersionOpen":
+    "Saving creates a new version. The open order keeps its issued version.",
+  "web.pm-contents.offlineDraftBody":
+    "Your checklist and schedule changes are still in this draft.",
+  "web.pm-contents.versionRow": "Version {number}",
+  "web.pm-contents.versionCurrent": "Version {number} · Current",
+  "web.pm-contents.history": "Version history",
+  "web.pm-contents.historyLoading": "Loading versions…",
+  "web.pm-contents.historyFailedTitle": "History didn’t refresh",
+  "web.pm-contents.historySavedFrom": "Showing saved versions from {when}.",
+  "web.pm-contents.historyOfflineFrom":
+    "No connection. Showing saved versions from {when}.",
+  "web.pm-contents.historyLoadFailedTitle": "Version history didn’t load",
+  "web.pm-contents.historyOfflineTitle": "Version history needs a connection",
+  "web.pm-contents.historyOfflineBody":
+    "Hum hasn’t saved this PM’s versions on this device. Connect to see them.",
+  "web.pm-contents.historyEmpty": "No versions yet",
+  "web.pm-contents.historyEmptyBody":
+    "Hum records a version each time this PM changes.",
+  "web.pm-contents.versionFailedTitle": "Version didn’t refresh",
+  "web.pm-contents.versionSavedFrom":
+    "Showing this version as saved on {when}.",
+  "web.pm-contents.versionLoading": "Loading version…",
+  "web.pm-contents.versionLoadFailedTitle": "This version didn’t load",
+  "web.pm-contents.versionOfflineTitle": "This version needs a connection",
+  "web.pm-contents.versionOfflineBody":
+    "Hum hasn’t saved this version on this device. Connect to see it.",
+  "web.pm-contents.versionOfflineFrom":
+    "No connection. Showing this version as saved on {when}.",
+  "web.pm-contents.versionReadOnly":
+    "A version never changes. This is what the PM carried then.",
+  "web.pm-contents.backToOrder": "Back to {code}",
+  "web.pm-contents.scheduleAndDefaults": "Schedule and defaults",
+  "web.pm-contents.issuedInstructions": "Issued work instructions",
+  "web.pm-contents.noSteps": "No steps",
+  "web.pm-contents.noInstructions": "No work instructions",
+  "web.pm-contents.noPlannedParts": "No planned parts",
+  "web.pm-contents.quantity": "Quantity {quantity}",
+  "web.pm-contents.askTitle": "Update this work order?",
+  "web.pm-contents.askBody":
+    "PM saved as version {to}. Keep this order on version {from} or update it to version {to}.",
+  "web.pm-contents.askBodyNew":
+    "PM saved as version {to}. Keep this order as it is or update it to version {to}.",
+  "web.pm-contents.orderLine": "{code} · {status}",
+  "web.pm-contents.orderMove": "Version {from} → {to} · Due {date}",
+  "web.pm-contents.orderMoveNew": "Update to version {to} · Due {date}",
+  "web.pm-contents.keepVersion": "Keep current version",
+  "web.pm-contents.updateOrder": "Update work order",
+  "web.pm-contents.updating": "Updating…",
+  "web.pm-contents.applyOffline": "Connect to update this work order.",
+  "web.pm-contents.updated": "{code} now carries version {number}",
+  "web.pm-contents.keepsTitle": "Work order keeps its version",
+  "web.pm-contents.keepsStarted":
+    "It has already started. Its issued version and instructions stay in place.",
+  "web.pm-contents.keepsNotAllowed":
+    "PM saved. Only a Planner can update the open order, so it keeps its issued version.",
+  "web.pm-contents.keepsLine": "Keeps version {number} · Due {date}",
+  "web.pm-contents.keepsLineNone": "Keeps its issued contents · Due {date}",
+  "web.pm-contents.carriesNow": "{code} carries version {number}.",
+  "web.pm-contents.noOpenOrderNow": "This PM has no open work order now.",
+  "web.pm-contents.checking": "Checking the work order…",
+  "web.pm-contents.done": "Done",
+  "web.pm-contents.plannedParts": "Planned parts",
 } as const satisfies Catalog;

@@ -15,7 +15,15 @@ import type { IconId } from "./shell-model.ts";
 export type PmScreen =
   | { kind: "list" }
   | { kind: "page"; id: string }
-  | { kind: "setup"; id: string | null };
+  | { kind: "setup"; id: string | null }
+  | { kind: "versions"; id: string }
+  | {
+      kind: "version";
+      id: string;
+      number: number;
+      /** Opened from a work order's PM version: Back returns to it. */
+      from?: { workOrderId: string; code: string };
+    };
 
 const dayFormat = (withYear: boolean) =>
   new Intl.DateTimeFormat("en-GB", {
