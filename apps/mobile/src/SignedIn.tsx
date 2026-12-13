@@ -21,6 +21,7 @@ import {
   mayHere,
   notificationSettingsCopy,
   pickableAssetTypes,
+  pmCapabilities,
   type Role,
   readScannedLabel,
   roles,
@@ -29,6 +30,7 @@ import {
   sessionFromView,
   siteMediaOf,
   siteToday,
+  subTypesFor,
 } from "@hum/session";
 import {
   type DeviceStore,
@@ -167,6 +169,17 @@ import { meterLoad, type Scan, scanOf } from "./meters/view.ts";
 import { newPeopleMemory } from "./people/model.ts";
 import { PeopleScreen } from "./people/PeopleScreen";
 import { shareLink } from "./people/ui";
+import { pmsApi } from "./pms/api.ts";
+import { refusalText as pmRefusalText } from "./pms/model.ts";
+import type { PhonePms } from "./pms/PmsScreen";
+import {
+  discardSkip,
+  pmNodesOf,
+  pmOutcomesOf,
+  sitePmShare,
+  skipPmCycle,
+  withdrawSkip,
+} from "./pms/store.ts";
 import { usePushRegistration, usePushTap } from "./push/phone";
 import {
   assetReportOf,
@@ -723,6 +736,38 @@ export function SignedIn({
       ? workOrdersOf(store.current, siteId, flagActor, assetNodes)
       : { orders: [], pending: [], setting: defaultPrioritySetting, holds: [] };
   }, [ready, mayReadRecords, siteId, revision, flagActor, assetNodes]);
+  const pmRecords = useMemo(() => {
+    void revision;
+    return ready && mayReadRecords && siteId && store.current
+      ? {
+          held: siteId in store.current.cursors(),
+          nodes: pmNodesOf(store.current, siteId),
+          outcomes: pmOutcomesOf(store.current, siteId),
+          siteShare: sitePmShare(store.current, siteId),
+        }
+      : null;
+  }, [ready, mayReadRecords, siteId, revision]);
+  const pmFacts = useMemo(
+    () =>
+      pmRecords && {
+        nodes: pmRecords.nodes,
+        outcomes: pmRecords.outcomes,
+        siteShare: pmRecords.siteShare,
+        orders: workOrderData.orders,
+        assets: assetNodes.map((asset) => ({
+          id: asset.id,
+          name: asset.name,
+          code: asset.code,
+          location: placeNames.get(asset.location_id) ?? null,
+          state: asset.state,
+        })),
+      },
+    [pmRecords, workOrderData.orders, assetNodes, placeNames],
+  );
+  const pmApi = useMemo(
+    () => (siteId ? pmsApi(server, token, siteId) : null),
+    [server, token, siteId],
+  );
   const heldKey = held.join();
   const timeZone = session ? currentSite(session).time_zone : null;
   const requestsData = useMemo(() => {
@@ -918,7 +963,9 @@ export function SignedIn({
             refusal: (reason, detail) =>
               table === "location"
                 ? refusalText({ reason, detail })
-                : assetRefusal({ reason, detail }),
+                : table === "pm"
+                  ? pmRefusalText({ change_id: "", reason, detail })
+                  : assetRefusal({ reason, detail }),
           },
         );
       },
@@ -1608,6 +1655,37 @@ export function SignedIn({
     timeZone: currentSite(shown).time_zone,
     now,
   });
+  const pmMay = pmCapabilities(workRoles, guest);
+  const pms: PhonePms | undefined =
+    opened && pmRecords && pmFacts && pmApi && siteId && pmMay.read
+      ? {
+          siteId,
+          siteName: currentSite(shown).name,
+          today: siteToday(new Date(), currentSite(shown).time_zone),
+          held: pmRecords.held,
+          online: connection === "online" && !networkDown,
+          failed: syncStatus.failureId !== null,
+          facts: pmFacts,
+          may: pmMay,
+          crews: schedule.crews.filter((crew) => crew.archived_at === null),
+          subTypes: subTypesFor(subTypes, "preventive"),
+          api: pmApi,
+          audit: recordAudit,
+          skip: (pmId, target, reason, becausePaused) =>
+            written(skipPmCycle(opened, pmId, target, reason, becausePaused)),
+          withdraw: (changeId) => {
+            const withdrawn = withdrawSkip(opened, changeId);
+            if (withdrawn) onLocalWrite();
+            return withdrawn;
+          },
+          discard: (changeId) => {
+            discardSkip(opened, changeId);
+            onLocalWrite();
+          },
+          refresh: onLocalWrite,
+          onLost,
+        }
+      : undefined;
   const workOrders: PhoneWorkOrders | undefined =
     opened && mayReadRecords
       ? {
@@ -2214,6 +2292,7 @@ export function SignedIn({
             flags={flags}
             syncedAt={profile.syncedAt}
             workOrders={workOrders}
+            pms={pms}
             ownRequests={
               opened &&
               (requester || myRequests?.length || myQueuedRequests.length)

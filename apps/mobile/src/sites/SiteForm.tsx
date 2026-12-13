@@ -1,4 +1,4 @@
-import type { SiteDetails, SiteField } from "@hum/session";
+import { type SiteDetails, type SiteField, siteProblem } from "@hum/session";
 import { spacing } from "@hum/tokens";
 import {
   useCallback,
@@ -30,6 +30,9 @@ import {
   Note,
   useBackground,
 } from "../auth/ui";
+import type { PmsApi } from "../pms/api.ts";
+import { siteSaveSteps } from "../pms/model.ts";
+import { SiteTolerance, useSiteTolerance } from "../pms/SiteTolerance";
 import { useBack } from "../shell/back-handler.ts";
 import { useBottomInset } from "../shell/frame";
 import { useShell } from "../shell/ui";
@@ -54,6 +57,8 @@ export function SiteForm({
   onRefused,
   onLost,
   onClose,
+  tolerance,
+  onToleranceSaved,
 }: {
   start: SiteFormState;
   api: SitesApi;
@@ -65,6 +70,9 @@ export function SiteForm({
   onRefused: () => void;
   onLost: (error: "signed_out" | "session_ended") => void;
   onClose: () => void;
+  /** The site's PM tolerance, for an existing site. */
+  tolerance?: PmsApi;
+  onToleranceSaved?: () => void;
 }) {
   const { platform } = useShell();
   const bottomInset = useBottomInset();
@@ -75,7 +83,11 @@ export function SiteForm({
   const codeRef = useRef<TextInputInstance>(null);
   const isNew = state.id === null;
   const { values, status, problem } = state;
-  const saving = status.kind === "saving";
+  const siteTolerance = useSiteTolerance(
+    isNew ? undefined : tolerance,
+    connected,
+  );
+  const saving = status.kind === "saving" || siteTolerance.busy;
 
   const timeZones = useMemo(
     () => choices("timeZone", values.time_zone),
@@ -123,14 +135,31 @@ export function SiteForm({
 
   const action = closeAction(state);
   const discardMessage = discard.body(isNew ? null : state.initial.name);
+  const toleranceDirty = siteTolerance.dirty;
   const close = useCallback(() => {
-    if (action === "close") return onClose();
-    if (action !== "ask") return;
+    if (action === "wait" || saving) return;
+    if (action === "close" && !toleranceDirty) return onClose();
     Keyboard.dismiss();
     showDiscardSheet(discardMessage, onClose);
-  }, [action, discardMessage, onClose]);
+  }, [action, saving, toleranceDirty, discardMessage, onClose]);
   useBack(close);
-  const save = useCallback(() => dispatch({ type: "save" }), []);
+  const save = async () => {
+    if (saving) return;
+    const siteValid = siteProblem(values) === null;
+    const steps = siteSaveSteps(siteValid, siteTolerance.edit);
+    if (steps.kind === "invalid") {
+      siteTolerance.attempt();
+      if (!siteValid) dispatch({ type: "save" });
+      return;
+    }
+    if (steps.share !== null) {
+      const result = await siteTolerance.save(steps.share);
+      if (result === "failed") return;
+      if (result !== "saved") return onLost(result);
+      onToleranceSaved?.();
+    }
+    dispatch({ type: "save" });
+  };
   const set = (field: SiteField) => (value: string) =>
     dispatch({ type: "typed", field, value });
   const errorFor = (field: SiteField) =>
@@ -245,6 +274,7 @@ export function SiteForm({
               />
             </FieldGroup>
             {isNew ? <Footnote>{siteForm.adminNote}</Footnote> : null}
+            <SiteTolerance tolerance={siteTolerance} />
           </ScrollView>
         </BusyForm>
       </KeyboardAvoidingView>

@@ -1,0 +1,1645 @@
+import { t } from "@hum/i18n/web";
+import {
+  checkPmDraft,
+  newPmDraft,
+  PM_DEFAULT_SHARE,
+  type Pm,
+  type PmDraft,
+  type PmField,
+  type PmPreview,
+  type PmStateFilter,
+  type PmView,
+  pmDraftOf,
+  pmList,
+  pmPercent,
+  pmPreview,
+  pmSaveBody,
+  pmSkipTarget,
+  pmStateFilters,
+  siteClock,
+  siteToday,
+  urgencies,
+  urgencyLabels,
+} from "@hum/session";
+import {
+  type FormEvent,
+  type ReactNode,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import { Badge } from "@/badge.tsx";
+import { RadioChoice, RadioDot, RadioGroup } from "@/radio.tsx";
+import { Row } from "../asset-types/TypeDialogs.tsx";
+import { RecordActivity, useRecordActivity } from "../audit/RecordActivity.tsx";
+import type { PmDetail } from "../pms-api.ts";
+import {
+  countText,
+  daysText,
+  filterText,
+  happenedText,
+  hoursText,
+  intervalText,
+  nextText,
+  outcomeText,
+  pausedText,
+  problemText,
+  stateText,
+  toleranceText,
+} from "../pms-copy.ts";
+import {
+  outcomeChips,
+  type PmFailure,
+  pmDayText,
+  pmDetailView,
+  pmFailure,
+  pmHappened,
+  pmLateFloating,
+  pmListAsset,
+  pmRangeText,
+  pmRowView,
+  pmStateKind,
+  pmWeekRange,
+  stateChips,
+} from "../pms-model.ts";
+import { LeaveDialog } from "../priority/PrioritySettingsPage.tsx";
+import { Icon } from "../shell/Icon.tsx";
+import {
+  EmptyView,
+  LoadFailed,
+  OfflineNote,
+  SkeletonLines,
+  TryAgain,
+} from "../shell/States.tsx";
+import { SkipDialog } from "./PmDialogs.tsx";
+import type { Pms } from "./usePms.ts";
+import "../pms.css";
+
+interface PageProps {
+  pms: Pms;
+  siteName: string;
+  timeZone: string;
+  notify: (message: string) => void;
+  onOpenWorkOrder: (id: string) => void;
+  onOpenAsset: (id: string) => void;
+  onDirty: (dirty: boolean) => void;
+}
+
+export function PmsPage(props: PageProps) {
+  const { pms } = props;
+  if (!pms.may.read)
+    return (
+      <main className="shell-sheet pm-list-sheet is-washed">
+        <EmptyView
+          className="pm-empty"
+          title={t("web.pms.listAccessTitle")}
+          body={t("web.pms.listAccessBody")}
+        />
+      </main>
+    );
+  const screen = pms.screen;
+  if (screen.kind === "page")
+    return <PmRecord key={screen.id} id={screen.id} {...props} />;
+  if (screen.kind === "setup")
+    return <PmSetup key={screen.id ?? "new"} id={screen.id} {...props} />;
+  return <PmRegister {...props} />;
+}
+
+function useHeading<T extends HTMLElement>() {
+  const ref = useRef<T>(null);
+  useEffect(() => {
+    ref.current?.focus({ preventScroll: true });
+  }, []);
+  return ref;
+}
+
+function OutcomeBadge({ outcome }: { outcome: PmView["last"] }) {
+  if (!outcome)
+    return <span className="pm-muted">{t("web.pms.noOutcome")}</span>;
+  const chip = outcomeChips[outcome.outcome];
+  return (
+    <Badge color={chip.color} icon={chip.icon}>
+      {outcomeText(outcome.outcome)}
+    </Badge>
+  );
+}
+
+function StateBadge({ view }: { view: PmView }) {
+  const kind = pmStateKind(view);
+  const chip = stateChips[kind];
+  return (
+    <Badge color={chip.color} icon={chip.icon}>
+      {stateText(kind)}
+    </Badge>
+  );
+}
+
+function WithOrderLink({
+  text,
+  code,
+  id,
+  onOpen,
+}: {
+  text: string;
+  code: string | null;
+  id: string | null;
+  onOpen: (id: string) => void;
+}) {
+  const at = code && id ? text.indexOf(code) : -1;
+  if (!code || !id || at < 0) return text;
+  return (
+    <>
+      {text.slice(0, at)}
+      <button type="button" className="audit-link" onClick={() => onOpen(id)}>
+        {code}
+      </button>
+      {text.slice(at + code.length)}
+    </>
+  );
+}
+
+function PmRegister({ pms, siteName, timeZone }: PageProps) {
+  const heading = useHeading<HTMLHeadingElement>();
+  const sheet = useRef<HTMLElement>(null);
+  const today = siteToday(new Date(), timeZone);
+  const saved = pms.list.saved;
+  const views = saved?.value.map(pmRowView) ?? null;
+  const list = views
+    ? pmList(views, (pm) => pmListAsset(pm), {
+        query: pms.query,
+        state: pms.filter,
+      })
+    : null;
+  const mayCreate = pms.may.build && pms.online;
+
+  // Back restores the scroll the list was left at.
+  const restored = useRef(false);
+  const hasRows = list !== null;
+  useLayoutEffect(() => {
+    if (restored.current || !hasRows || !sheet.current) return;
+    restored.current = true;
+    sheet.current.scrollTop = pms.listScroll.current;
+  }, [hasRows, pms.listScroll]);
+
+  const reset = () => {
+    pms.setQuery("");
+    pms.setFilter("all");
+  };
+  const empty = list !== null && list.total === 0;
+
+  return (
+    <main
+      ref={sheet}
+      className="shell-sheet pm-list-sheet is-washed"
+      onScroll={(e) => {
+        pms.listScroll.current = e.currentTarget.scrollTop;
+      }}
+    >
+      <header className="pm-list-head">
+        <div>
+          <h1 className="hum-type-title-page" tabIndex={-1} ref={heading}>
+            {t("web.pms.title")}
+          </h1>
+          <p className="pm-list-site">{siteName}</p>
+        </div>
+        {mayCreate && !empty ? (
+          <button
+            type="button"
+            className="hum-btn hum-btn--primary"
+            onClick={() => pms.openSetup(null)}
+          >
+            <Icon id="plus" size={14} />
+            {t("web.pms.newPm")}
+          </button>
+        ) : null}
+      </header>
+      {empty ? null : (
+        <div className="pm-list-tools wash-ground">
+          <label className="tray-filter pm-search">
+            <Icon id="search" size={14} />
+            <span className="sr-only">{t("web.pms.search")}</span>
+            <input
+              type="search"
+              className="hum-input"
+              placeholder={t("web.pms.search")}
+              value={pms.query}
+              onChange={(e) => pms.setQuery(e.target.value)}
+            />
+          </label>
+          <label className="pm-filter">
+            <span className="sr-only">{t("web.pms.stateFilter")}</span>
+            <select
+              className="hum-input"
+              value={pms.filter}
+              onChange={(e) => pms.setFilter(e.target.value as PmStateFilter)}
+            >
+              {pmStateFilters.map((f) => (
+                <option key={f} value={f}>
+                  {filterText(f)}
+                </option>
+              ))}
+            </select>
+          </label>
+          {list ? (
+            <p className="pm-list-count">
+              {countText(list.shown === list.total ? list.total : list.shown)}
+            </p>
+          ) : null}
+        </div>
+      )}
+      {list === null ? (
+        !pms.online ? (
+          <LoadFailed
+            className="pm-empty"
+            offline
+            title={t("web.pms.offlineNoneTitle")}
+            body={t("web.pms.offlineNoneBody")}
+            onRetry={pms.list.reload}
+          />
+        ) : pms.list.failed ? (
+          <LoadFailed
+            className="pm-empty"
+            title={t("web.pms.loadFailedTitle")}
+            body={t("web.pms.loadFailedBody")}
+            onRetry={pms.list.reload}
+            busy={pms.list.busy}
+          />
+        ) : (
+          <div className="pm-table-wrap wash-card pm-skeleton">
+            <SkeletonLines
+              rows={6}
+              widths={["88%", "72%", "80%", "64%", "76%", "58%"]}
+              label={t("web.pms.loading")}
+            />
+          </div>
+        )
+      ) : empty ? (
+        <EmptyView
+          className="pm-empty"
+          art="plate"
+          title={t("web.pms.emptyTitle")}
+          body={
+            pms.may.build
+              ? t("web.pms.emptyBody")
+              : t("web.pms.emptyViewerBody")
+          }
+          actions={
+            mayCreate ? (
+              <button
+                type="button"
+                className="hum-btn hum-btn--secondary"
+                onClick={() => pms.openSetup(null)}
+              >
+                <Icon id="plus" size={14} />
+                {t("web.pms.newPm")}
+              </button>
+            ) : undefined
+          }
+        />
+      ) : list.shown === 0 ? (
+        <EmptyView
+          className="pm-empty"
+          title={
+            pms.query.trim()
+              ? t("web.pms.noMatchesTitle", { query: pms.query.trim() })
+              : t("web.pms.noFilterTitle")
+          }
+          body={pms.query.trim() ? t("web.pms.noMatchesBody") : undefined}
+          actions={
+            <button
+              type="button"
+              className="hum-btn hum-btn--secondary"
+              onClick={reset}
+            >
+              {t("web.pms.resetSearch")}
+            </button>
+          }
+        />
+      ) : (
+        <div className="pm-table-wrap wash-card">
+          {!pms.online ? (
+            <OfflineNote
+              className="pm-note"
+              body={
+                saved
+                  ? t("web.pms.offlineSavedAt", {
+                      time: siteClock(saved.at, timeZone),
+                    })
+                  : t("web.pms.offlineSaved")
+              }
+            />
+          ) : pms.list.failed ? (
+            <div className="wo-note pm-note" role="status">
+              <Icon id="alert" size={16} />
+              <p>
+                {t("web.pms.refreshFailed")}. {t("web.pms.refreshFailedBody")}
+              </p>
+              <TryAgain onClick={pms.list.reload} busy={pms.list.busy} />
+            </div>
+          ) : null}
+          <table className="pm-table">
+            <thead>
+              <tr>
+                <th scope="col">{t("web.pms.colPm")}</th>
+                <th scope="col">{t("web.pms.colInterval")}</th>
+                <th scope="col">{t("web.pms.colNextDue")}</th>
+                <th scope="col">{t("web.pms.colState")}</th>
+                <th scope="col">{t("web.pms.colLast")}</th>
+                <th scope="col" className="pm-chevron-col">
+                  <span className="sr-only">{t("web.pms.crumbRecord")}</span>
+                </th>
+              </tr>
+            </thead>
+            {list.groups.map((group) => (
+              <tbody key={group.asset.id}>
+                <tr className="pm-asset-row">
+                  <th scope="colgroup" colSpan={6}>
+                    <span className="pm-asset-head">
+                      <span className="pm-asset-icon" aria-hidden="true">
+                        <Icon id="cube" size={16} />
+                      </span>
+                      {group.asset.code ? (
+                        <span className="hum-tag-id">{group.asset.code}</span>
+                      ) : null}
+                      <span className="pm-asset-name">{group.asset.name}</span>
+                      {group.asset.location ? (
+                        <span className="pm-muted">{group.asset.location}</span>
+                      ) : null}
+                    </span>
+                  </th>
+                </tr>
+                {group.items.flatMap((item) =>
+                  item.kind === "row"
+                    ? [
+                        <PmRow
+                          key={item.row.pm.id}
+                          view={item.row}
+                          today={today}
+                          onOpen={pms.openPm}
+                        />,
+                      ]
+                    : [
+                        <tr
+                          key={`week:${item.week_start}`}
+                          className="pm-week-row"
+                        >
+                          <td colSpan={6}>
+                            <Icon id="calendar" size={14} />
+                            {t("web.pms.weekBand", {
+                              range: pmWeekRange(item.week_start),
+                            })}
+                          </td>
+                        </tr>,
+                        ...item.rows.map((view) => (
+                          <PmRow
+                            key={view.pm.id}
+                            view={view}
+                            today={today}
+                            onOpen={pms.openPm}
+                          />
+                        )),
+                      ],
+                )}
+              </tbody>
+            ))}
+          </table>
+        </div>
+      )}
+    </main>
+  );
+}
+
+function PmRow({
+  view,
+  today,
+  onOpen,
+}: {
+  view: PmView;
+  today: string;
+  onOpen: (id: string) => void;
+}) {
+  const { pm } = view;
+  return (
+    <tr className="pm-row">
+      <td className="pm-row-main">
+        <button
+          type="button"
+          className="pm-row-open"
+          onClick={() => onOpen(pm.id)}
+        >
+          <span className="pm-row-title">{pm.title}</span>
+          {pm.code ? <span className="hum-tag-id">{pm.code}</span> : null}
+        </button>
+      </td>
+      <td className="pm-row-interval wo-mono-reading">
+        {intervalText(pm.interval_days)}
+      </td>
+      <td
+        className={
+          view.next.kind === "date"
+            ? "pm-row-due wo-mono-reading"
+            : "pm-row-due pm-muted"
+        }
+      >
+        {nextText(view.next, today)}
+      </td>
+      <td className="pm-row-state">
+        <StateBadge view={view} />
+      </td>
+      <td className="pm-row-last">
+        <OutcomeBadge outcome={view.last} />
+      </td>
+      <td className="pm-chevron-col" aria-hidden="true">
+        <Icon id="chevron-right" size={16} />
+      </td>
+    </tr>
+  );
+}
+
+function Crumbs({
+  pms,
+  current,
+  onList,
+}: {
+  pms: Pms;
+  current: string;
+  onList?: () => void;
+}) {
+  return (
+    <header className="sheet-head pm-head">
+      <ol className="sheet-crumbs is-chevron at-crumbs pm-crumbs">
+        <li>
+          <button
+            type="button"
+            className="at-crumb"
+            onClick={onList ?? pms.openList}
+          >
+            {t("web.pms.title")}
+          </button>
+        </li>
+        <li aria-current="page">{current}</li>
+      </ol>
+    </header>
+  );
+}
+
+function DetailMissing({ pms, heading }: { pms: Pms; heading: string }) {
+  if (pms.detail.failed === "role_refused" || pms.detail.failed === "not_found")
+    return (
+      <EmptyView
+        className="pm-empty"
+        title={t("web.pms.accessTitle")}
+        body={t("web.pms.accessBody")}
+        actions={
+          <button
+            type="button"
+            className="hum-btn hum-btn--secondary"
+            onClick={pms.openList}
+          >
+            {t("web.pms.backToPms")}
+          </button>
+        }
+      />
+    );
+  if (!pms.online)
+    return (
+      <LoadFailed
+        className="pm-empty"
+        offline
+        title={t("web.pms.pmOfflineNoneTitle")}
+        body={t("web.pms.pmOfflineNoneBody")}
+        onRetry={pms.detail.reload}
+      />
+    );
+  if (pms.detail.failed)
+    return (
+      <LoadFailed
+        className="pm-empty"
+        title={t("web.pms.pmLoadFailedTitle")}
+        body={t("web.pms.loadFailedBody")}
+        onRetry={pms.detail.reload}
+        busy={pms.detail.busy}
+      />
+    );
+  return (
+    <div className="pm-skeleton-page">
+      <h1 className="sr-only">{heading}</h1>
+      <SkeletonLines
+        rows={5}
+        widths={["48%", "32%", "100%", "100%", "72%"]}
+        label={t("web.pms.loadingPm")}
+      />
+    </div>
+  );
+}
+
+function DetailNotes({ pms, timeZone }: { pms: Pms; timeZone: string }) {
+  const saved = pms.detail.saved;
+  if (!saved) return null;
+  if (!pms.online)
+    return (
+      <OfflineNote
+        className="pm-note"
+        body={`${t("web.pms.pmOfflineSaved")} ${siteClock(saved.at, timeZone)}`}
+      />
+    );
+  if (pms.detail.failed)
+    return (
+      <div className="wo-note pm-note" role="status">
+        <Icon id="alert" size={16} />
+        <p>{t("web.pms.pmRefreshFailed")}</p>
+        <TryAgain onClick={pms.detail.reload} busy={pms.detail.busy} />
+      </div>
+    );
+  return null;
+}
+
+function PmRecord({
+  id,
+  pms,
+  timeZone,
+  notify,
+  onOpenWorkOrder,
+  onOpenAsset,
+}: PageProps & { id: string }) {
+  const heading = useHeading<HTMLHeadingElement>();
+  const today = siteToday(new Date(), timeZone);
+  const detail = pms.detail.saved?.value ?? null;
+  const activity = useRecordActivity(
+    "pm",
+    id,
+    detail?.pm.title ?? "",
+    detail !== null,
+  );
+  const skipButton = useRef<HTMLButtonElement>(null);
+  if (!detail)
+    return (
+      <section className="shell-sheet pm-sheet">
+        <Crumbs pms={pms} current={t("web.pms.crumbRecord")} />
+        <div className="pm-body">
+          <DetailMissing pms={pms} heading={t("web.pms.crumbRecord")} />
+        </div>
+      </section>
+    );
+  const view = pmDetailView(detail);
+  const { pm } = view;
+  const target = pmSkipTarget(view);
+  const mayEdit = pms.may.build && pms.online && view.state !== "ended";
+  const maySkip = pms.may.skip && pms.online && target !== null;
+
+  return (
+    <section className="shell-sheet pm-sheet">
+      <Crumbs pms={pms} current={t("web.pms.crumbRecord")} />
+      <div className="pm-body">
+        <div className="pm-nameplate">
+          <div className="pm-nameplate-text">
+            <h1 className="pm-title" tabIndex={-1} ref={heading}>
+              {pm.title}
+            </h1>
+            {pm.asset_name ? (
+              <p className="pm-asset-line">
+                <button
+                  type="button"
+                  className="audit-link pm-asset-link"
+                  onClick={() => onOpenAsset(pm.asset_id)}
+                >
+                  {pm.asset_name}
+                </button>
+              </p>
+            ) : null}
+            <p className="pm-ids">
+              {pm.code ? <span className="hum-tag-id">{pm.code}</span> : null}
+              {pm.asset_code ? (
+                <span className="hum-tag-id">{pm.asset_code}</span>
+              ) : null}
+              {pm.location_name ? (
+                <span className="pm-muted">{pm.location_name}</span>
+              ) : null}
+            </p>
+          </div>
+          {mayEdit || maySkip ? (
+            <div className="pm-actions">
+              {mayEdit ? (
+                <button
+                  type="button"
+                  className="hum-btn hum-btn--secondary"
+                  onClick={() => pms.openSetup(pm.id)}
+                >
+                  <Icon id="gear" size={14} />
+                  {t("web.pms.editPm")}
+                </button>
+              ) : null}
+              {maySkip ? (
+                <button
+                  ref={skipButton}
+                  type="button"
+                  className="hum-btn pm-ghost"
+                  onClick={() => pms.setSkipping(true)}
+                >
+                  {t("web.pms.skipCycle")}
+                </button>
+              ) : null}
+            </div>
+          ) : null}
+        </div>
+        <DetailNotes pms={pms} timeZone={timeZone} />
+        <StateNote view={view} />
+        <div className="pm-readout">
+          <div className="pm-readout-cell">
+            <p className="pm-eyebrow">{t("web.pms.cardNext")}</p>
+            <p
+              className={
+                view.next.kind === "date"
+                  ? "pm-readout-value"
+                  : "pm-readout-words"
+              }
+            >
+              {nextText(view.next, today)}
+            </p>
+            <StateBadge view={view} />
+          </div>
+          <div className="pm-readout-cell">
+            <p className="pm-eyebrow">{t("web.pms.cardOpen")}</p>
+            {view.open ? (
+              <>
+                <p className="pm-open-line">
+                  {view.open.code ? (
+                    <span className="hum-tag-id">{view.open.code}</span>
+                  ) : null}
+                  <button
+                    type="button"
+                    className="audit-link"
+                    onClick={() => view.open && onOpenWorkOrder(view.open.id)}
+                  >
+                    {t("web.pms.openOrder")}
+                  </button>
+                </p>
+                <p className="pm-meta">
+                  {view.open.on_time_from && view.open.on_time_through
+                    ? t("web.pms.openDue", {
+                        date: pmDayText(view.open.due_on, today),
+                        range: pmRangeText(
+                          view.open.on_time_from,
+                          view.open.on_time_through,
+                        ),
+                      })
+                    : pmDayText(view.open.due_on, today)}
+                </p>
+              </>
+            ) : (
+              <p className="pm-muted">{t("web.pms.noOpenOrder")}</p>
+            )}
+          </div>
+          <div className="pm-readout-cell">
+            <p className="pm-eyebrow">{t("web.pms.cardLast")}</p>
+            <OutcomeBadge outcome={view.last} />
+            {view.last ? (
+              <p className="pm-meta">
+                {happenedText(pmHappened(view.last), today)}
+              </p>
+            ) : null}
+          </div>
+        </div>
+        <div className="pm-columns">
+          <div className="pm-main">
+            <section className="pm-section" aria-labelledby="pm-history">
+              <h2 id="pm-history" className="hum-type-title-section">
+                {t("web.pms.history")}
+              </h2>
+              {detail.outcomes.length === 0 ? (
+                <div className="pm-section-empty">
+                  <p>{t("web.pms.noHistoryTitle")}</p>
+                  <p className="pm-muted">{t("web.pms.noHistoryBody")}</p>
+                </div>
+              ) : (
+                <div className="pm-history">
+                  <table className="pm-history-table">
+                    <thead>
+                      <tr>
+                        <th scope="col">{t("web.pms.colDue")}</th>
+                        <th scope="col">{t("web.pms.colOutcome")}</th>
+                        <th scope="col">{t("web.pms.colHappened")}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {detail.outcomes.map((o) => (
+                        <tr key={o.id}>
+                          <td className="wo-mono-reading">
+                            {o.due_on
+                              ? pmDayText(o.due_on, today)
+                              : t("web.pms.notSet")}
+                          </td>
+                          <td>
+                            <OutcomeBadge outcome={o} />
+                          </td>
+                          <td>
+                            <WithOrderLink
+                              text={happenedText(pmHappened(o), today)}
+                              code={o.work_order_code}
+                              id={o.work_order_id}
+                              onOpen={onOpenWorkOrder}
+                            />
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
+            {activity ? (
+              <section className="pm-section" aria-labelledby="pm-activity">
+                <h2 id="pm-activity" className="hum-type-title-section">
+                  {t("web.pms.activity")}
+                </h2>
+                <RecordActivity activity={activity} />
+              </section>
+            ) : null}
+          </div>
+          <aside className="pm-side" aria-labelledby="pm-settings">
+            <h2 id="pm-settings" className="hum-type-title-section">
+              {t("web.pms.settings")}
+            </h2>
+            <SettingsReadout
+              pm={pm}
+              tolerance={toleranceText(view.tolerance)}
+              version={detail.version?.number ?? pm.version}
+              today={today}
+              pms={pms}
+            />
+          </aside>
+        </div>
+      </div>
+      {pms.skipping && target ? (
+        <SkipDialog
+          target={target}
+          today={today}
+          online={pms.online}
+          onClose={() => {
+            pms.setSkipping(false);
+            skipButton.current?.focus();
+          }}
+          onSkip={(body) => pms.api.skip(pms.siteId, pm.id, body)}
+          onSkipped={(next) => {
+            pms.detail.put(next);
+            pms.list.reload();
+            pms.setSkipping(false);
+            notify(t("web.pms.skipped"));
+            heading.current?.focus();
+          }}
+          onRefused={(failure) => {
+            pms.setSkipping(false);
+            if (failure === "signed_out") pms.onSignedOut();
+            else pms.detail.reload();
+          }}
+        />
+      ) : null}
+    </section>
+  );
+}
+
+function StateNote({ view }: { view: PmView }) {
+  const note: {
+    icon: "pause-bars" | "lock" | "archive" | "timer";
+    title: string | null;
+    body: string;
+  } | null =
+    view.state === "ended"
+      ? {
+          icon: "archive",
+          title: t("web.pms.retiredTitle"),
+          body: t("web.pms.retiredBody"),
+        }
+      : view.state === "switched_off"
+        ? {
+            icon: "lock",
+            title: t("web.pms.switchedOffTitle"),
+            body:
+              view.next.kind === "switched_off" && view.next.imported
+                ? t("web.pms.switchedOffImport")
+                : t("web.pms.switchedOffOther"),
+          }
+        : view.pausedBy
+          ? {
+              icon: "pause-bars",
+              title: t("web.pms.pausedTitle"),
+              body: pausedText(view.pausedBy),
+            }
+          : pmLateFloating(view)
+            ? { icon: "timer", title: null, body: t("web.pms.lateNote") }
+            : null;
+  if (!note) return null;
+  return (
+    <div className="pm-state-note" role="note">
+      <Icon id={note.icon} size={16} />
+      <p>
+        {note.title ? <strong>{note.title}. </strong> : null}
+        {note.body}
+      </p>
+    </div>
+  );
+}
+
+function SettingsReadout({
+  pm,
+  tolerance,
+  version,
+  today,
+  pms,
+}: {
+  pm: Pm;
+  tolerance: string;
+  version: number;
+  today: string;
+  pms: Pms;
+}) {
+  const subType = pm.sub_type_id
+    ? pms.lookups?.subTypes.find((s) => s.id === pm.sub_type_id)?.name
+    : null;
+  const crew = pm.default_crew_id
+    ? pms.lookups?.crews.find((c) => c.id === pm.default_crew_id)?.name
+    : null;
+  const rows: [string, ReactNode, boolean?][] = [
+    [t("web.pms.trigger"), t("web.pms.triggerTime")],
+    [t("web.pms.interval"), daysText(pm.interval_days), true],
+    [
+      t("web.pms.schedule"),
+      pm.mode === "fixed"
+        ? t("web.pms.mode.fixed")
+        : t("web.pms.mode.floating"),
+    ],
+    [t("web.pms.startDate"), pmDayText(pm.start_on, today, true), true],
+    [t("web.pms.leadTime"), daysText(pm.lead_days), true],
+    [t("web.pms.toleranceWindow"), tolerance],
+    [t("web.pms.urgency"), urgencyLabels[pm.urgency]],
+    [
+      t("web.pms.estimatedHours"),
+      pm.estimated_hours === null
+        ? t("web.pms.notSet")
+        : hoursText(pm.estimated_hours),
+      pm.estimated_hours !== null,
+    ],
+  ];
+  if (!pm.default_crew_id)
+    rows.push([t("web.pms.defaultCrew"), t("web.pms.notSet")]);
+  else if (crew) rows.push([t("web.pms.defaultCrew"), crew]);
+  rows.push([t("web.pms.workType"), t("web.pms.workTypePreventive")]);
+  if (subType) rows.push([t("web.pms.subType"), subType]);
+  rows.push([
+    t("web.pms.version"),
+    t("web.pms.versionNumber", { number: version }),
+  ]);
+  return (
+    <dl className="pm-settings">
+      {rows.map(([term, value, mono]) => (
+        <div key={term}>
+          <dt>{term}</dt>
+          <dd className={mono ? "wo-mono-reading" : undefined}>{value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+function PmSetup(props: PageProps & { id: string | null }) {
+  const { id, pms } = props;
+  const detail = id ? (pms.detail.saved?.value ?? null) : null;
+  if (id && !detail)
+    return (
+      <section className="shell-sheet pm-sheet">
+        <Crumbs pms={pms} current={t("web.pms.crumbSetup")} />
+        <div className="pm-body">
+          <DetailMissing pms={pms} heading={t("web.pms.setupEdit")} />
+        </div>
+      </section>
+    );
+  return <PmSetupForm {...props} base={detail} />;
+}
+
+const FIELD_ORDER: readonly PmField[] = [
+  "title",
+  "asset_id",
+  "interval_days",
+  "start_on",
+  "lead_days",
+  "tolerance_share",
+  "estimated_hours",
+];
+
+function PmSetupForm({
+  id,
+  pms,
+  siteName,
+  timeZone,
+  notify,
+  onDirty,
+  base: opened,
+}: PageProps & { id: string | null; base: PmDetail | null }) {
+  const heading = useHeading<HTMLHeadingElement>();
+  const today = siteToday(new Date(), timeZone);
+  /** The PM the draft is saved over: the one opened, or the current one after a refused save. */
+  const [base, setBase] = useState(opened);
+  const [start] = useState<PmDraft>(() =>
+    opened ? pmDraftOf(opened.pm) : newPmDraft(today),
+  );
+  const [draft, setDraft] = useState(start);
+  const [touched, setTouched] = useState<ReadonlySet<PmField>>(new Set());
+  const [tried, setTried] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState<{
+    kind: PmFailure;
+    field?: string;
+  } | null>(null);
+  const [current, setCurrent] = useState<PmDetail | null>(null);
+  const [currentBusy, setCurrentBusy] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+  const [previewTry, setPreviewTry] = useState(0);
+  const dirty = JSON.stringify(draft) !== JSON.stringify(start);
+
+  useEffect(() => {
+    onDirty(dirty);
+  }, [dirty, onDirty]);
+  useEffect(() => () => onDirty(false), [onDirty]);
+
+  const siteShare =
+    pms.siteShare ??
+    (base && base.pm.tolerance_share === null
+      ? base.pm.effective_tolerance_share
+      : undefined) ??
+    PM_DEFAULT_SHARE;
+  const check = checkPmDraft(draft, { today, siteShare });
+  const assets = (pms.lookups?.assets ?? []).filter(
+    (a) => a.state !== "retired" || a.id === draft.asset_id,
+  );
+  const asset = assets.find((a) => a.id === draft.asset_id);
+  let preview: PmPreview;
+  try {
+    void previewTry;
+    preview = pmPreview(draft, {
+      today,
+      siteShare,
+      assetState: asset?.state,
+      current: base?.pm,
+      open: base?.open ?? null,
+      lastDue: base?.outcomes[0]?.due_on ?? null,
+    });
+  } catch {
+    preview = { kind: "failed", code: "trigger_out_of_range" };
+  }
+
+  const set = <K extends keyof PmDraft>(key: K, value: PmDraft[K]) => {
+    setDraft((was) => ({ ...was, [key]: value }));
+    if (failure?.kind === "field" && failure.field === key) setFailure(null);
+  };
+  const touch = (field: PmField) =>
+    setTouched((was) => (was.has(field) ? was : new Set(was).add(field)));
+
+  const errorOf = (field: PmField): string | null => {
+    if (failure?.kind === "asset_retired" && field === "asset_id")
+      return t("web.pms.assetRetiredSave");
+    if (failure?.kind === "field" && failure.field === field) {
+      const problem = check.problems[field];
+      return problem
+        ? problemText(field, problem, check.leadMax)
+        : t("web.pms.problem.field");
+    }
+    const problem = check.problems[field];
+    if (!problem) return null;
+    // The lead limit shows as soon as it is broken; the rest after a try or a visit.
+    if (problem === "lead_not_shorter" || tried || touched.has(field))
+      return problemText(field, problem, check.leadMax);
+    return null;
+  };
+
+  async function save(event: FormEvent) {
+    event.preventDefault();
+    if (busy) return;
+    setTried(true);
+    if (!check.ok) {
+      const first = FIELD_ORDER.find((f) => check.problems[f]);
+      if (first) document.getElementById(`pm-${first}`)?.focus();
+      return;
+    }
+    if (!pms.online) return;
+    setBusy(true);
+    setFailure(null);
+    const result = await pms.api.save(
+      pms.siteId,
+      id,
+      pmSaveBody(draft, {
+        editTolerance: pms.may.editTolerance,
+        current: base?.pm,
+      }),
+    );
+    setBusy(false);
+    if (result.ok) {
+      onDirty(false);
+      pms.list.reload();
+      if (id) pms.detail.put(result.value);
+      notify(
+        id
+          ? t("web.pms.saved")
+          : t("web.pms.created", {
+              code: result.value.pm.code ?? result.value.pm.title,
+            }),
+      );
+      pms.openPm(result.value.pm.id);
+      return;
+    }
+    const kind = pmFailure(result.error);
+    if (kind === "signed_out") {
+      pms.onSignedOut();
+      return;
+    }
+    const field = "field" in result.error ? result.error.field : undefined;
+    setFailure({ kind, field });
+    if (kind === "field" && field)
+      document.getElementById(`pm-${field}`)?.focus();
+  }
+
+  async function openCurrent() {
+    if (!id || currentBusy) return;
+    setCurrentBusy(true);
+    const result = await pms.api.detail(pms.siteId, id);
+    setCurrentBusy(false);
+    if (result.ok) {
+      setCurrent(result.value);
+      setBase(result.value);
+      pms.detail.put(result.value);
+      setFailure(null);
+      return;
+    }
+    const kind = pmFailure(result.error);
+    if (kind === "signed_out") pms.onSignedOut();
+    else setFailure({ kind });
+  }
+
+  const cancel = () => (dirty ? setLeaving(true) : pms.closeSetup());
+  const lookups = pms.lookups;
+  const lookupsLoading = lookups === null && pms.online;
+
+  const note =
+    failure?.kind === "changed" ? (
+      <div className="pm-form-note is-alert" role="alert">
+        <Icon id="alert" size={16} />
+        <div>
+          <p className="pm-form-note-title">{t("web.pms.changedTitle")}</p>
+          <p>{t("web.pms.changedBody")}</p>
+        </div>
+        <button
+          type="button"
+          className="hum-btn hum-btn--secondary"
+          aria-busy={currentBusy || undefined}
+          disabled={currentBusy || !pms.online}
+          onClick={() => void openCurrent()}
+        >
+          {t("web.pms.openCurrent")}
+        </button>
+      </div>
+    ) : failure?.kind === "access" ? (
+      <div className="pm-form-note is-alert" role="alert">
+        <Icon id="lock" size={16} />
+        <div>
+          <p className="pm-form-note-title">{t("web.pms.accessTitle")}</p>
+          <p>{t("web.pms.accessBody")}</p>
+        </div>
+      </div>
+    ) : failure?.kind === "failed" || failure?.kind === "cycle_changed" ? (
+      <div className="pm-form-note is-alert" role="alert">
+        <Icon id="alert" size={16} />
+        <div>
+          <p className="pm-form-note-title">{t("web.pms.saveFailedTitle")}</p>
+          <p>{t("web.pms.saveFailedBody")}</p>
+        </div>
+      </div>
+    ) : !pms.online || failure?.kind === "offline" ? (
+      <OfflineNote
+        className="pm-form-offline"
+        body={`${t("web.pms.offlineSaveTitle")}. ${t("web.pms.offlineSaveBody")}`}
+      />
+    ) : current ? (
+      <div className="pm-form-note" role="status">
+        <Icon id="info" size={16} />
+        <p>{t("web.pms.currentShown")}</p>
+      </div>
+    ) : null;
+
+  const mayBuild = pms.may.build;
+  const leadHelp =
+    check.leadMax !== null
+      ? t("web.pms.fieldLeadMax", { count: check.leadMax })
+      : t("web.pms.fieldLeadHelp");
+
+  return (
+    <section className="shell-sheet pm-sheet">
+      <Crumbs
+        pms={pms}
+        current={t("web.pms.crumbSetup")}
+        onList={() => (dirty ? setLeaving(true) : pms.openList())}
+      />
+      <form
+        className="pm-body pm-setup"
+        noValidate
+        onSubmit={(e) => void save(e)}
+      >
+        <div className="pm-setup-head">
+          <h1 className="hum-type-title-page" tabIndex={-1} ref={heading}>
+            {id ? t("web.pms.setupEdit") : t("web.pms.setupNew")}
+          </h1>
+          <p className="pm-list-site">{base ? base.pm.title : siteName}</p>
+        </div>
+        <div className="pm-setup-main">
+          {note}
+          <fieldset className="pm-card" disabled={busy || !mayBuild}>
+            <legend className="hum-type-title-section">
+              {t("web.pms.details")}
+            </legend>
+            <div className="pm-grid">
+              <Row
+                id="pm-title"
+                label={t("web.pms.fieldTitle")}
+                error={errorOf("title")}
+              >
+                {(control) => (
+                  <input
+                    {...control}
+                    className="hum-input"
+                    value={draft.title}
+                    onChange={(e) => set("title", e.target.value)}
+                    onBlur={() => touch("title")}
+                  />
+                )}
+              </Row>
+              <Row
+                id="pm-asset_id"
+                label={t("web.pms.fieldAsset")}
+                help={
+                  lookups?.assetsFailed
+                    ? t("web.pms.assetsFailed")
+                    : t("web.pms.fieldAssetHelp")
+                }
+                error={errorOf("asset_id")}
+              >
+                {(control) => (
+                  <select
+                    {...control}
+                    className="hum-input"
+                    value={draft.asset_id}
+                    aria-busy={lookupsLoading || undefined}
+                    onChange={(e) => set("asset_id", e.target.value)}
+                    onBlur={() => touch("asset_id")}
+                  >
+                    <option value="">{t("web.pms.chooseAsset")}</option>
+                    {[...assets]
+                      .sort((a, b) => a.name.localeCompare(b.name))
+                      .map((a) => (
+                        <option key={a.id} value={a.id}>
+                          {t("web.pms.assetOption", {
+                            code: a.code,
+                            name: a.name,
+                          })}
+                        </option>
+                      ))}
+                  </select>
+                )}
+              </Row>
+            </div>
+            {lookups?.assetsFailed ? (
+              <TryAgain onClick={pms.reloadLookups} />
+            ) : null}
+          </fieldset>
+          <fieldset className="pm-card" disabled={busy || !mayBuild}>
+            <legend className="hum-type-title-section">
+              {t("web.pms.schedule")}
+            </legend>
+            <Row label={t("web.pms.fieldTrigger")}>
+              {(control) => (
+                <input
+                  {...control}
+                  className="hum-input pm-readonly"
+                  readOnly
+                  value={t("web.pms.triggerTime")}
+                />
+              )}
+            </Row>
+            <div className="pm-grid">
+              <Row
+                id="pm-interval_days"
+                label={t("web.pms.fieldInterval")}
+                help={t("web.pms.fieldIntervalHelp")}
+                error={errorOf("interval_days")}
+              >
+                {(control) => (
+                  <input
+                    {...control}
+                    className="hum-input"
+                    inputMode="numeric"
+                    value={draft.interval_days}
+                    onChange={(e) => set("interval_days", e.target.value)}
+                    onBlur={() => touch("interval_days")}
+                  />
+                )}
+              </Row>
+              <Row
+                id="pm-start_on"
+                label={t("web.pms.fieldStart")}
+                help={t("web.pms.fieldStartHelp")}
+                error={errorOf("start_on")}
+              >
+                {(control) => (
+                  <input
+                    {...control}
+                    type="date"
+                    className="hum-input"
+                    value={draft.start_on}
+                    onChange={(e) => set("start_on", e.target.value)}
+                    onBlur={() => touch("start_on")}
+                  />
+                )}
+              </Row>
+            </div>
+            <div className="pm-field">
+              <span id="pm-mode-label" className="hum-label">
+                {t("web.pms.fieldMode")}
+              </span>
+              <RadioGroup
+                aria-labelledby="pm-mode-label"
+                value={draft.mode}
+                onChange={(mode) =>
+                  set("mode", mode === "floating" ? "floating" : "fixed")
+                }
+                isDisabled={busy || !mayBuild}
+                orientation="horizontal"
+                optionsClassName="pm-mode-options"
+              >
+                {(["fixed", "floating"] as const).map((mode) => (
+                  <RadioChoice
+                    key={mode}
+                    value={mode}
+                    className={`pm-mode${draft.mode === mode ? " is-chosen" : ""}`}
+                  >
+                    {({ isSelected }) => (
+                      <>
+                        <RadioDot selected={isSelected} />
+                        <span>
+                          <span className="pm-mode-title">
+                            {mode === "fixed"
+                              ? t("web.pms.mode.fixed")
+                              : t("web.pms.mode.floating")}
+                          </span>
+                          <span className="at-help">
+                            {mode === "fixed"
+                              ? t("web.pms.fixedHelp")
+                              : t("web.pms.floatingHelp")}
+                          </span>
+                        </span>
+                      </>
+                    )}
+                  </RadioChoice>
+                ))}
+              </RadioGroup>
+            </div>
+            <Row
+              id="pm-lead_days"
+              label={t("web.pms.fieldLead")}
+              help={leadHelp}
+              error={errorOf("lead_days")}
+            >
+              {(control) => (
+                <input
+                  {...control}
+                  className="hum-input"
+                  inputMode="numeric"
+                  value={draft.lead_days}
+                  onChange={(e) => set("lead_days", e.target.value)}
+                  onBlur={() => touch("lead_days")}
+                />
+              )}
+            </Row>
+            {pms.may.editTolerance ? (
+              <div className="pm-grid">
+                <Row
+                  label={t("web.pms.fieldTolerance")}
+                  help={t("web.pms.fieldToleranceHelp")}
+                >
+                  {(control) => (
+                    <select
+                      {...control}
+                      className="hum-input"
+                      value={draft.tolerance}
+                      onChange={(e) =>
+                        set(
+                          "tolerance",
+                          e.target.value === "pm" ? "pm" : "site",
+                        )
+                      }
+                    >
+                      <option value="site">
+                        {t("web.pms.toleranceUseSite", {
+                          percent: pmPercent(siteShare),
+                        })}
+                      </option>
+                      <option value="pm">{t("web.pms.toleranceSetPm")}</option>
+                    </select>
+                  )}
+                </Row>
+                {draft.tolerance === "pm" ? (
+                  <Row
+                    id="pm-tolerance_share"
+                    label={t("web.pms.fieldTolerancePercent")}
+                    error={errorOf("tolerance_share")}
+                  >
+                    {(control) => (
+                      <input
+                        {...control}
+                        className="hum-input"
+                        inputMode="decimal"
+                        value={draft.tolerance_percent}
+                        onChange={(e) =>
+                          set("tolerance_percent", e.target.value)
+                        }
+                        onBlur={() => touch("tolerance_share")}
+                      />
+                    )}
+                  </Row>
+                ) : null}
+              </div>
+            ) : (
+              <div className="at-row-field">
+                <p className="hum-label">{t("web.pms.fieldTolerance")}</p>
+                <p className="pm-readout-line">
+                  {toleranceText({
+                    share:
+                      draft.tolerance === "pm" &&
+                      base?.pm.tolerance_share != null
+                        ? base.pm.tolerance_share
+                        : siteShare,
+                    source: draft.tolerance,
+                    days: 0,
+                  })}
+                </p>
+                <p className="at-help">{t("web.pms.toleranceReadoutHelp")}</p>
+              </div>
+            )}
+          </fieldset>
+        </div>
+        <div className="pm-setup-side">
+          <fieldset className="pm-card" disabled={busy || !mayBuild}>
+            <legend className="hum-type-title-section">
+              {t("web.pms.defaults")}
+            </legend>
+            {lookups?.workFailed ? (
+              <p className="pm-form-inline-note">
+                {t("web.pms.lookupsFailed")}{" "}
+                <button
+                  type="button"
+                  className="audit-link"
+                  onClick={pms.reloadLookups}
+                >
+                  {t("web.pms.previewRetry")}
+                </button>
+              </p>
+            ) : null}
+            <div className="pm-grid">
+              <Row label={t("web.pms.workType")}>
+                {(control) => (
+                  <input
+                    {...control}
+                    className="hum-input pm-readonly"
+                    readOnly
+                    value={t("web.pms.workTypePreventive")}
+                  />
+                )}
+              </Row>
+              <Row label={t("web.pms.fieldSubType")}>
+                {(control) => (
+                  <select
+                    {...control}
+                    className="hum-input"
+                    value={draft.sub_type_id}
+                    disabled={lookups?.workFailed}
+                    onChange={(e) => set("sub_type_id", e.target.value)}
+                  >
+                    <option value="">{t("web.pms.none")}</option>
+                    {(lookups?.subTypes ?? []).map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </Row>
+              <Row
+                id="pm-estimated_hours"
+                label={t("web.pms.fieldHours")}
+                error={errorOf("estimated_hours")}
+              >
+                {(control) => (
+                  <input
+                    {...control}
+                    className="hum-input"
+                    inputMode="decimal"
+                    value={draft.estimated_hours}
+                    onChange={(e) => set("estimated_hours", e.target.value)}
+                    onBlur={() => touch("estimated_hours")}
+                  />
+                )}
+              </Row>
+              <Row label={t("web.pms.fieldCrew")}>
+                {(control) => (
+                  <select
+                    {...control}
+                    className="hum-input"
+                    value={draft.default_crew_id}
+                    disabled={lookups?.workFailed}
+                    onChange={(e) => set("default_crew_id", e.target.value)}
+                  >
+                    <option value="">{t("web.pms.none")}</option>
+                    {(lookups?.crews ?? [])
+                      .filter(
+                        (c) =>
+                          c.archived_at === null ||
+                          c.id === draft.default_crew_id,
+                      )
+                      .map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name}
+                        </option>
+                      ))}
+                  </select>
+                )}
+              </Row>
+              <Row
+                label={t("web.pms.fieldUrgency")}
+                help={t("web.pms.fieldUrgencyHelp")}
+              >
+                {(control) => (
+                  <select
+                    {...control}
+                    className="hum-input"
+                    value={draft.urgency}
+                    onChange={(e) =>
+                      set(
+                        "urgency",
+                        urgencies.find((u) => u === e.target.value) ?? "normal",
+                      )
+                    }
+                  >
+                    {urgencies.map((u) => (
+                      <option key={u} value={u}>
+                        {urgencyLabels[u]}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </Row>
+            </div>
+          </fieldset>
+          <PreviewCard
+            preview={preview}
+            today={today}
+            onRetry={() => setPreviewTry((n) => n + 1)}
+          />
+          {current ? (
+            <section
+              className="pm-card pm-current"
+              aria-labelledby="pm-current"
+            >
+              <h2 id="pm-current" className="hum-type-title-section">
+                {t("web.pms.currentPm")}
+              </h2>
+              <SettingsReadout
+                pm={current.pm}
+                tolerance={toleranceText(pmDetailView(current).tolerance)}
+                version={current.version?.number ?? current.pm.version}
+                today={today}
+                pms={pms}
+              />
+            </section>
+          ) : null}
+        </div>
+        <div className="pm-setup-actions">
+          {mayBuild ? (
+            <button
+              type="submit"
+              className="hum-btn hum-btn--primary"
+              aria-busy={busy || undefined}
+              disabled={busy || !pms.online || failure?.kind === "access"}
+            >
+              {busy ? t("web.pms.saving") : t("web.pms.savePm")}
+            </button>
+          ) : null}
+          <button
+            type="button"
+            className="hum-btn pm-ghost"
+            disabled={busy}
+            onClick={cancel}
+          >
+            {t("web.pms.cancel")}
+          </button>
+        </div>
+      </form>
+      {leaving ? (
+        <LeaveDialog
+          intro={t("web.pms.leaveIntro")}
+          onStay={() => setLeaving(false)}
+          onLeave={() => {
+            setLeaving(false);
+            onDirty(false);
+            pms.closeSetup();
+          }}
+        />
+      ) : null}
+    </section>
+  );
+}
+
+function PreviewCard({
+  preview,
+  today,
+  onRetry,
+}: {
+  preview: PmPreview;
+  today: string;
+  onRetry: () => void;
+}) {
+  return (
+    <section className="pm-card pm-preview" aria-labelledby="pm-preview">
+      <h2 id="pm-preview" className="hum-type-title-section">
+        {t("web.pms.preview")}
+      </h2>
+      {preview.kind === "none" ? (
+        <p className="pm-muted">{t("web.pms.previewEmpty")}</p>
+      ) : preview.kind === "failed" ? (
+        <div className="pm-preview-failed" role="alert">
+          <p>{t("web.pms.previewFailed")}</p>
+          <TryAgain onClick={onRetry} label={t("web.pms.previewRetry")} />
+        </div>
+      ) : (
+        <>
+          <dl className="pm-settings">
+            <div>
+              <dt>{t("web.pms.previewFirstDue")}</dt>
+              <dd className="wo-mono-reading">
+                {pmDayText(preview.first.due_on, today, true)}
+              </dd>
+            </div>
+            <div>
+              <dt>{t("web.pms.previewOrder")}</dt>
+              <dd className="wo-mono-reading">
+                {preview.first.order_on
+                  ? pmDayText(preview.first.order_on, today)
+                  : t("web.pms.previewOrderNone")}
+              </dd>
+            </div>
+            <div>
+              <dt>{t("web.pms.previewWindow")}</dt>
+              <dd className="wo-mono-reading">
+                {pmRangeText(
+                  preview.first.on_time_from,
+                  preview.first.on_time_through,
+                )}
+              </dd>
+            </div>
+            <div>
+              <dt>{t("web.pms.previewFollowing")}</dt>
+              <dd
+                className={
+                  preview.following.kind === "date"
+                    ? "wo-mono-reading"
+                    : undefined
+                }
+              >
+                {preview.following.kind === "date"
+                  ? pmDayText(preview.following.due_on, today)
+                  : t("web.pms.next.after_completion")}
+              </dd>
+            </div>
+            {preview.current ? (
+              <div>
+                <dt>{t("web.pms.previewCurrent")}</dt>
+                <dd
+                  className={
+                    preview.current.kind === "date"
+                      ? "wo-mono-reading"
+                      : undefined
+                  }
+                >
+                  {preview.current.kind === "date"
+                    ? pmDayText(preview.current.due_on, today)
+                    : preview.current.kind === "after_open_order"
+                      ? t("web.pms.previewAfterOpenOrder", {
+                          date: pmDayText(preview.current.due_on, today),
+                        })
+                      : t("web.pms.next.after_completion")}
+                </dd>
+              </div>
+            ) : null}
+          </dl>
+          <p className="pm-preview-note">{t("web.pms.previewNote")}</p>
+        </>
+      )}
+    </section>
+  );
+}

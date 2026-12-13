@@ -577,6 +577,23 @@ describe("this phone's own changes in Activity", () => {
       ],
     );
   });
+
+  it("shows a PM's queued skip with its reason (#518)", () => {
+    const [skip] = localEditsFor(
+      [
+        out({
+          table: "pm",
+          record_id: "p1",
+          op: "command",
+          fields: { kind: "skip", cycle_index: 2, reason: "Line refit" },
+        }),
+      ],
+      { table: "pm", id: "p1", siteId: "s1" },
+      words,
+    );
+    assert.equal(skip?.title, local.skip);
+    assert.deepEqual(skip?.fields, [{ label: "Reason", now: "Line refit" }]);
+  });
 });
 
 describe("audit wire shapes", () => {

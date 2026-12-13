@@ -26,6 +26,7 @@ import {
   pmDay,
   pmGroupKey,
   pmIsoDay,
+  pmShownState,
   readPlannedParts,
   readPmChecklist,
   siteToday,
@@ -87,6 +88,7 @@ interface PmInputs {
 
 interface PmRow extends PmInputs {
   id: string;
+  code: string;
   checklist: ChecklistStepFields[];
   parts: PartUsed[];
   site_id: string;
@@ -99,6 +101,8 @@ interface PmRow extends PmInputs {
   cycle_index: number;
   schedule: PmState | null;
   asset_state: PmAssetState;
+  asset_name: string;
+  asset_code: string;
   location_id: string;
   time_zone: string;
   pm_tolerance_share: number;
@@ -140,6 +144,7 @@ interface Outcome {
   outcome: PmCycleOutcome;
   reason: string | null;
   work_order_id: string | null;
+  work_order_code: string | null;
 }
 
 export interface PmSkip {
@@ -268,7 +273,7 @@ export function parsePmSkip(raw: unknown): PmSkip | null {
 
 const PM_SELECT = `SELECT p.*, p.start_on::text, p.next_due_on::text,
     p.estimated_hours::float8, a.location_id, a.state AS asset_state,
-    s.time_zone, s.pm_tolerance_share
+    a.name AS asset_name, a.code AS asset_code, s.time_zone, s.pm_tolerance_share
   FROM pm p
   JOIN asset a ON a.id=p.asset_id AND a.site_id=p.site_id AND a.deleted_at IS NULL
   JOIN site s ON s.id=p.site_id AND s.deleted_at IS NULL`;
@@ -396,23 +401,18 @@ function dateOf(day: number | null) {
 function view(pm: PmRow) {
   const {
     schedule,
-    location_id: _,
-    time_zone: __,
-    next_check_on: ___,
+    time_zone: _,
+    next_check_on: __,
     pm_tolerance_share,
     ...row
   } = pm;
   return {
     ...row,
     effective_tolerance_share: pm.tolerance_share ?? pm_tolerance_share,
-    state:
-      pm.asset_state === "retired" || schedule?.ended
-        ? "ended"
-        : pm.asset_state !== "in_service"
-          ? "paused"
-          : pm.switched_off
-            ? "switched_off"
-            : "on",
+    state: pmShownState(pm.switched_off, pm.asset_state, schedule?.ended),
+    switched_off_reason: pm.switched_off
+      ? (schedule?.switched_off_reason ?? "import")
+      : null,
     group_key: row.next_due_on
       ? pmGroupKey(pm.asset_id, row.next_due_on)
       : null,
@@ -420,10 +420,13 @@ function view(pm: PmRow) {
   };
 }
 
+const OUTCOME_SELECT = `SELECT o.id, o.cycle_index, o.due_on::text, o.ended_on::text,
+    o.outcome, o.reason, o.work_order_id, w.code AS work_order_code
+  FROM pm_cycle_outcome o LEFT JOIN work_order w ON w.id=o.work_order_id`;
+
 async function history(db: Db, pmId: string) {
   const result = await db.query<Outcome>(
-    `SELECT id, cycle_index, due_on::text, ended_on::text, outcome, reason, work_order_id
-      FROM pm_cycle_outcome WHERE pm_id=$1 ORDER BY cycle_index DESC`,
+    `${OUTCOME_SELECT} WHERE o.pm_id=$1 ORDER BY o.cycle_index DESC`,
     [pmId],
   );
   return result.rows;
@@ -452,8 +455,17 @@ async function latestVersion(db: Db, pmId: string) {
 async function detail(db: Db, pm: PmRow) {
   const [outcomes, work, latest] = await Promise.all([
     history(db, pm.id),
-    db.query<{ id: string; pm_due_on: string; pm_version: number }>(
-      `SELECT id, pm_due_on::text, pm_version FROM work_order WHERE pm_id=$1 AND ${OPEN_ORDER}`,
+    db.query<{
+      id: string;
+      code: string;
+      status: WorkOrderStatus;
+      pm_cycle_index: number;
+      pm_due_on: string;
+      pm_version: number;
+      pm_tolerance_days: number;
+    }>(
+      `SELECT id, code, status, pm_cycle_index, pm_due_on::text, pm_version,
+        pm_tolerance_days FROM work_order WHERE pm_id=$1 AND ${OPEN_ORDER}`,
       [pm.id],
     ),
     latestVersion(db, pm.id),
@@ -903,8 +915,7 @@ export function createPmsService(pool: Pool, now = Date.now) {
         pms: await Promise.all(
           rows.rows.map(async (pm) => {
             const last = await pool.query<Outcome>(
-              `SELECT id, cycle_index, due_on::text, ended_on::text, outcome, reason, work_order_id
-           FROM pm_cycle_outcome WHERE pm_id=$1 ORDER BY cycle_index DESC LIMIT 1`,
+              `${OUTCOME_SELECT} WHERE o.pm_id=$1 ORDER BY o.cycle_index DESC LIMIT 1`,
               [pm.id],
             );
             return { ...view(pm), last_outcome: last.rows[0] ?? null };

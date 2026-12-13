@@ -89,9 +89,15 @@ export function dateBounds(
   return { from, to };
 }
 
+export type RecordTable = AuditTable | "pm";
+
+/** A PM's Activity is one kind (`Work`), so it shows no kind chips. */
+const activityKinds = (table: RecordTable): readonly string[] =>
+  table === "pm" ? [] : auditActivityKinds[table];
+
 export interface RecordPick {
   id: string;
-  table?: AuditTable;
+  table?: RecordTable;
   label: string;
 }
 
@@ -346,11 +352,11 @@ export interface KindChip {
 
 /** `All 86` first, then every kind for the record type, `0` included. */
 export function kindChips(
-  table: AuditTable,
+  table: RecordTable,
   counts: Record<string, number>,
   all: number,
 ): KindChip[] {
-  const kinds = auditActivityKinds[table];
+  const kinds = activityKinds(table);
   return [
     { value: null, label: t("mobile.audit.model.kindChips.label"), count: all },
     ...kinds.map((k) => ({
@@ -377,13 +383,10 @@ export function recordActivityTotal(
 
 /** A selected kind the record type doesn't have falls back to All. */
 export function validKind(
-  table: AuditTable,
+  table: RecordTable,
   kind: string | null,
 ): string | null {
-  return kind !== null &&
-    (auditActivityKinds[table] as readonly string[]).includes(kind)
-    ? kind
-    : null;
+  return kind !== null && activityKinds(table).includes(kind) ? kind : null;
 }
 
 /** HH:MM in the site's time zone, for `as of` and `loaded at`. */

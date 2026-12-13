@@ -512,6 +512,8 @@ type FieldProps = FieldMessages &
   Omit<TextInputProps, "style" | "ref"> & {
     ref?: Ref<TextInputInstance>;
     label: string;
+    /** The full name read aloud when `label` is a short one, as `Interval`. */
+    spoken?: string;
     /** iOS: a small secondary label above the value, as for `Organisation name`. */
     stacked?: boolean;
     /** Android: an icon before the value, as the globe on the server address. */
@@ -646,6 +648,7 @@ const inputText = (
 export function Field({
   ref,
   label,
+  spoken,
   error,
   invalid,
   help,
@@ -682,7 +685,7 @@ export function Field({
     submitBehavior: wrap
       ? (input.submitBehavior ?? "blurAndSubmit")
       : input.submitBehavior,
-    accessibilityLabel: spokenText(label),
+    accessibilityLabel: spokenText(spoken ?? label),
     placeholderTextColor: colors.textMuted,
     selectionColor: colors.focus,
     onFocus: (e: Parameters<NonNullable<TextInputProps["onFocus"]>>[0]) => {

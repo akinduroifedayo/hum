@@ -561,7 +561,7 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
     SELECT e.*, ${KIND_SQL} AS kind, ${ACTIVITY_SQL} AS activity, ${SOURCE_SQL} AS source_label,
       (e.table_name IN ('asset_type', 'organisation')
        OR (e.site_id IS NULL AND e.table_name IN ${DOCUMENT_TABLES_SQL})) AS company_wide,
-      coalesce(a.code, l.code, s.code, w.code) AS code,
+      coalesce(a.code, l.code, s.code, w.code, pm.code) AS code,
       CASE WHEN e.table_name = 'label_print' THEN 'QR labels'
         ELSE coalesce(a.name, hum_location_name(l,${sql.add(sessionText("session.records.unplacedAssets"))}), s.name, t.name, o.name, p.name, f.name, w.title, pm.title,
                       left(e.after_value ->> 'description', 80)) END AS label
@@ -869,7 +869,8 @@ async function readNames(
      UNION ALL SELECT id::text, NULL, name, NULL, NULL FROM work_sub_type WHERE id = ANY ($1::uuid[]) AND organisation_id = $3
      UNION ALL SELECT id::text, NULL, name, NULL, NULL FROM site_shift WHERE id = ANY ($1::uuid[]) AND site_id = $2
      UNION ALL SELECT id::text, NULL, name, NULL, NULL FROM site_crew WHERE id = ANY ($1::uuid[]) AND site_id = $2
-     UNION ALL SELECT id::text, NULL, title, NULL, NULL FROM pm WHERE id = ANY ($1::uuid[]) AND site_id = $2
+     UNION ALL SELECT id::text, code, title, NULL, NULL FROM pm WHERE id = ANY ($1::uuid[]) AND site_id = $2
+     UNION ALL SELECT id::text, code, title, NULL, NULL FROM work_order WHERE id = ANY ($1::uuid[]) AND site_id = $2
      UNION ALL SELECT id::text, NULL, name, NULL, NULL FROM meter WHERE id = ANY ($1::uuid[]) AND site_id = $2
      UNION ALL SELECT r.id::text, NULL, concat(r.value, ' ', m.unit), NULL, NULL
        FROM meter_reading r JOIN meter m ON m.site_id=r.site_id AND m.id=r.meter_id
@@ -1889,6 +1890,24 @@ function loginActionKey(row: Row) {
   return null;
 }
 
+const PM_SETTINGS = [
+  "asset_id",
+  "title",
+  "work_type",
+  "sub_type_id",
+  "mode",
+  "interval_days",
+  "start_on",
+  "lead_days",
+  "estimated_hours",
+  "default_crew_id",
+  "urgency",
+  "tolerance_share",
+  "switched_off",
+  "checklist",
+  "parts",
+];
+
 function actionOf(row: Row, viewer: Viewer): string {
   const after = row.after_value;
   const before = row.before_value ?? {};
@@ -2050,9 +2069,12 @@ function actionOf(row: Row, viewer: Viewer): string {
         ? t("server.audit.otherCost.corrected")
         : t("server.audit.otherCost.added");
     case "pm":
-      return row.action === "create"
-        ? t("server.pm.created")
-        : t("server.pm.changed");
+      if (row.action === "create") return t("server.pm.created");
+      if (PM_SETTINGS.some((column) => changed.has(column)))
+        return t("server.pm.changed");
+      return changed.has("next_due_on")
+        ? t("server.pm.next_due_changed")
+        : t("server.pm.schedule_updated");
     case "pm_cycle_outcome":
       return t("server.pm.outcome_recorded");
     case "meter":

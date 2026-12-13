@@ -1420,6 +1420,7 @@ export const AUDIT_COLUMNS = perLanguage(
           workTypeLabels,
         ),
         ...hidden("site_id", "schedule", "next_check_on", "cycle_index"),
+        code: literal(t("server.pm.code")),
         asset_id: reference(
           t("server.audit-columns.AUDIT_COLUMNS.work_order.asset_id"),
         ),

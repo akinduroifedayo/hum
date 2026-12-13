@@ -1,0 +1,616 @@
+import {
+  type AssetState,
+  addDays,
+  assetStateLabels,
+  dayLabel,
+  dayWithYear,
+  PM_DEFAULT_SHARE,
+  type Pm,
+  type PmCapabilities,
+  type PmCycleOutcome,
+  type PmDraft,
+  type PmDraftCheck,
+  type PmField,
+  type PmList,
+  type PmListAsset,
+  type PmNext,
+  type PmOpenOrder,
+  type PmOutcome,
+  type PmPreview,
+  type PmSkipTarget,
+  type PmStateFilter,
+  type PmTolerance,
+  type PmView,
+  pmHistory,
+  pmList,
+  pmOpenOrderOf,
+  pmPercent,
+  pmShareOf,
+  pmSkipTarget,
+  pmView,
+  urgencyLabels,
+  type WorkOrder,
+} from "@hum/session";
+import type { IconName } from "../shell/icons";
+import type { Tone } from "../shell/sync.ts";
+import { pmCopy } from "./copy.ts";
+import type { PmNode } from "./store.ts";
+
+export interface PmAsset extends PmListAsset {
+  state: AssetState;
+}
+
+export interface PmFacts {
+  nodes: readonly PmNode[];
+  outcomes: readonly PmOutcome[];
+  orders: readonly WorkOrder[];
+  assets: readonly PmAsset[];
+  /** The site's default share; null when the phone doesn't hold it yet. */
+  siteShare: number | null;
+}
+
+export interface PmEntry {
+  node: PmNode;
+  view: PmView;
+  asset: PmAsset;
+  /** Newest cycle first, as last synced. */
+  history: PmOutcome[];
+}
+
+function assetFor(pm: Pm, assets: ReadonlyMap<string, PmAsset>): PmAsset {
+  return (
+    assets.get(pm.asset_id) ?? {
+      id: pm.asset_id,
+      name: pm.asset_name ?? pmCopy.unknownAsset,
+      code: pm.asset_code ?? null,
+      location: pm.location_name ?? null,
+      state: pm.asset_state ?? "in_service",
+    }
+  );
+}
+
+/**
+ * Every PM at the site as last synced. A pending skip never changes these:
+ * the dates and outcome stay Hum's until the pull confirms the skip.
+ */
+export function pmEntries(facts: PmFacts): PmEntry[] {
+  const assets = new Map(facts.assets.map((a) => [a.id, a]));
+  const byPm = new Map<string, PmOutcome[]>();
+  for (const outcome of facts.outcomes) {
+    if (!outcome.pm_id) continue;
+    const list = byPm.get(outcome.pm_id) ?? [];
+    list.push(outcome);
+    byPm.set(outcome.pm_id, list);
+  }
+  const share = facts.siteShare ?? PM_DEFAULT_SHARE;
+  return facts.nodes.map((node) => {
+    const asset = assetFor(node.pm, assets);
+    const history = pmHistory(byPm.get(node.pm.id) ?? []);
+    return {
+      node,
+      asset,
+      history,
+      view: pmView(node.pm, {
+        assetState: asset.state,
+        siteShare: share,
+        open: pmOpenOrderOf(node.pm, facts.orders),
+        last: history[0] ?? null,
+      }),
+    };
+  });
+}
+
+type PmListScreen =
+  | { kind: "loading" }
+  | { kind: "failed" }
+  /** Offline with nothing saved: no `Try again`; it loads on reconnect. */
+  | { kind: "uncached" }
+  | { kind: "empty"; mayCreate: boolean }
+  | { kind: "no_matches"; query: string; state: PmStateFilter }
+  | { kind: "list"; list: PmList };
+
+interface PmListInput {
+  /** The phone holds the site's synced records. */
+  held: boolean;
+  online: boolean;
+  /** The last sync failed while online. */
+  failed: boolean;
+  entries: readonly PmEntry[];
+  filter: { query: string; state: PmStateFilter };
+  may: PmCapabilities;
+}
+
+export function pmListScreen(input: PmListInput): {
+  screen: PmListScreen;
+  notice: "offline" | "failed" | null;
+} {
+  if (!input.held)
+    return {
+      screen: !input.online
+        ? { kind: "uncached" }
+        : input.failed
+          ? { kind: "failed" }
+          : { kind: "loading" },
+      notice: null,
+    };
+  const notice = !input.online ? "offline" : input.failed ? "failed" : null;
+  if (input.entries.length === 0)
+    return {
+      screen: { kind: "empty", mayCreate: input.may.build && input.online },
+      notice,
+    };
+  const byPm = new Map(input.entries.map((e) => [e.view.pm.id, e.asset]));
+  const list = pmList(
+    input.entries.map((e) => e.view),
+    (pm) => byPm.get(pm.id) ?? assetFor(pm, new Map()),
+    input.filter,
+  );
+  if (list.shown === 0)
+    return {
+      screen: { kind: "no_matches", ...input.filter },
+      notice,
+    };
+  return { screen: { kind: "list", list }, notice };
+}
+
+export function nextText(next: PmNext): string {
+  switch (next.kind) {
+    case "date":
+      return pmCopy.due(dayLabel(next.due_on));
+    case "after_completion":
+      return pmCopy.afterCompletion;
+    case "switched_off":
+      return next.imported
+        ? pmCopy.switchedOffImported
+        : pmCopy.stateKinds.switched_off;
+    case "ended":
+      return pmCopy.endedRetired;
+    case "not_scheduled":
+      return pmCopy.notScheduled;
+  }
+}
+
+export type PmStateKind =
+  | "next_due"
+  | "awaiting_completion"
+  | "not_scheduled"
+  | "paused"
+  | "switched_off"
+  | "ended";
+
+export interface PmPill {
+  label: string;
+  tone: Tone;
+  icon: IconName;
+}
+
+const stateIcons: Record<PmStateKind, Pick<PmPill, "tone" | "icon">> = {
+  next_due: { tone: "slate", icon: "clock" },
+  awaiting_completion: { tone: "slate", icon: "timer" },
+  not_scheduled: { tone: "slate", icon: "clock" },
+  paused: { tone: "slate", icon: "pause" },
+  switched_off: { tone: "slate", icon: "lock" },
+  ended: { tone: "slate", icon: "archive" },
+};
+
+const outcomeIcons: Record<PmCycleOutcome, Pick<PmPill, "tone" | "icon">> = {
+  on_time: { tone: "clear", icon: "check" },
+  early: { tone: "focus", icon: "timer" },
+  late: { tone: "amber", icon: "timer" },
+  overdue: { tone: "redline", icon: "alert" },
+  skipped: { tone: "slate", icon: "ban" },
+  paused: { tone: "slate", icon: "pause" },
+  switched_off: { tone: "slate", icon: "lock" },
+};
+
+/** Web's state badge, in its words and icons (apps/web/src/pms-model.ts). */
+export function statePill(view: Pick<PmView, "state" | "next">): PmPill {
+  const kind: PmStateKind =
+    view.state !== "on"
+      ? view.state
+      : view.next.kind === "date"
+        ? "next_due"
+        : view.next.kind === "after_completion"
+          ? "awaiting_completion"
+          : "not_scheduled";
+  return { label: pmCopy.stateKinds[kind], ...stateIcons[kind] };
+}
+
+/** Web's outcome badge: the word and its icon, never the tone alone. */
+export function outcomePill(outcome: PmCycleOutcome): PmPill {
+  return { label: pmCopy.outcomes[outcome], ...outcomeIcons[outcome] };
+}
+
+const oneDecimal = (n: number) => Math.round(n * 10) / 10;
+
+/** Without an interval yet, the days each side mean nothing: percent only. */
+export function toleranceText(
+  tolerance: PmTolerance,
+  hasInterval = true,
+): string {
+  if (!hasInterval)
+    return pmCopy.tolerancePercentOnly(pmPercent(tolerance.share));
+  return pmCopy.toleranceValue(
+    pmPercent(tolerance.share),
+    pmCopy.days(oneDecimal(tolerance.days)),
+  );
+}
+
+export function toleranceSource(tolerance: PmTolerance): string {
+  return tolerance.source === "site" ? pmCopy.sourceSite : pmCopy.sourcePm;
+}
+
+/**
+ * The site default typed in `Site settings`, read as the PM form reads its
+ * own percent. A share stored with more decimals than the field shows is
+ * unchanged while the field still shows it.
+ */
+export function siteToleranceEdit(
+  typed: string,
+  saved: number,
+): { share: number | null; changed: boolean } {
+  const share = pmShareOf(typed);
+  return {
+    share,
+    changed: share === null || pmPercent(share) !== pmPercent(saved),
+  };
+}
+
+/**
+ * The site form's one Save (#518): nothing is sent until the site's details
+ * and the tolerance are both valid, and an unchanged tolerance isn't sent.
+ */
+export function siteSaveSteps(
+  siteValid: boolean,
+  tolerance: { share: number | null; changed: boolean } | null,
+): { kind: "invalid" } | { kind: "send"; share: number | null } {
+  const changed = tolerance?.changed ?? false;
+  if (!siteValid || (changed && tolerance?.share === null))
+    return { kind: "invalid" };
+  return { kind: "send", share: changed ? (tolerance?.share ?? null) : null };
+}
+
+const shortDay = (withMonth: boolean) =>
+  new Intl.DateTimeFormat("en-GB", {
+    day: "numeric",
+    ...(withMonth && { month: "short" }),
+    timeZone: "UTC",
+  });
+
+const at = (day: string) => new Date(`${day}T00:00:00Z`);
+
+/** Two site days as one range, as web writes it: `11–17 Dec`, `28 Nov–4 Dec`. */
+function rangeText(from: string, through: string): string {
+  const sameMonth = from.slice(0, 7) === through.slice(0, 7);
+  return `${shortDay(!sameMonth).format(at(from))}–${shortDay(true).format(at(through))}`;
+}
+
+/** The scheduler's week band: one asset's PMs due in the week from `start`. */
+export function weekBandText(start: string): string {
+  return pmCopy.weekBand(rangeText(start, addDays(start, 6)));
+}
+
+export function openOrderText(open: PmOpenOrder): string {
+  return open.on_time_from && open.on_time_through
+    ? pmCopy.openDue(
+        dayLabel(open.due_on),
+        rangeText(open.on_time_from, open.on_time_through),
+      )
+    : pmCopy.due(dayLabel(open.due_on));
+}
+
+export function happenedText(outcome: PmOutcome): string {
+  const code = outcome.work_order_code;
+  switch (outcome.outcome) {
+    case "on_time":
+    case "early":
+    case "late": {
+      const text = pmCopy.happenedCompleted(dayLabel(outcome.ended_on));
+      return code ? pmCopy.withOrder(text, code) : text;
+    }
+    case "skipped":
+    case "paused": {
+      const text =
+        outcome.reason ??
+        (outcome.outcome === "skipped"
+          ? pmCopy.happenedSkipped
+          : pmCopy.happenedPaused);
+      return code ? pmCopy.happenedCancelled(text, code) : text;
+    }
+    case "overdue":
+      return pmCopy.happenedOverdue;
+    case "switched_off":
+      return pmCopy.happenedSwitchedOff;
+  }
+}
+
+/** The latest recorded due point, from which an edited schedule restarts. */
+export function lastRecordedDue(history: readonly PmOutcome[]): string | null {
+  let last: string | null = null;
+  for (const { due_on } of history)
+    if (due_on && (!last || due_on > last)) last = due_on;
+  return last;
+}
+
+/** The note a PM's page leads with when it makes no new work. */
+export function stateNote(entry: PmEntry): string | null {
+  const { view, asset } = entry;
+  if (view.state === "ended") return pmCopy.endedNote(asset.name);
+  if (view.pausedBy)
+    return pmCopy.pausedNote(asset.name, assetStateLabels[view.pausedBy]);
+  if (view.next.kind === "switched_off")
+    return view.next.imported ? pmCopy.importedNote : pmCopy.switchedOffNote;
+  if (view.next.kind === "after_completion") return pmCopy.afterCompletionNote;
+  return null;
+}
+
+export function workTypeText(subType: string | null): string {
+  return subType ? pmCopy.preventiveSub(subType) : pmCopy.preventive;
+}
+
+export function urgencyText(pm: Pick<Pm, "urgency">): string {
+  return urgencyLabels[pm.urgency];
+}
+
+/**
+ * `Skip cycle` when the role may skip, the cycle allows it, and no skip of
+ * this person's is still on its way or waiting on review.
+ */
+export function skipOffer(
+  entry: PmEntry,
+  may: Pick<PmCapabilities, "skip">,
+): PmSkipTarget | null {
+  if (!may.skip || entry.node.skip) return null;
+  return pmSkipTarget(entry.view);
+}
+
+/** Setup needs a connection; a Retired asset's PM keeps read-only history. */
+export function mayEdit(
+  entry: PmEntry,
+  may: Pick<PmCapabilities, "build">,
+  online: boolean,
+): boolean {
+  return may.build && online && entry.view.state !== "ended";
+}
+
+interface SkipWords {
+  question: string;
+  order: string;
+}
+
+export function skipWords(target: PmSkipTarget): SkipWords {
+  return {
+    question: target.due_on
+      ? pmCopy.skipQuestion(dayWithYear(target.due_on))
+      : pmCopy.skipQuestionNoDay,
+    order: target.order
+      ? target.order.code
+        ? pmCopy.skipCancels(target.order.code)
+        : pmCopy.skipCancelsOpen
+      : pmCopy.skipNoOrder,
+  };
+}
+
+/** `Undo` holds only until the skip starts uploading. */
+export function skipUndoable(node: PmNode): boolean {
+  return (
+    node.skip !== null &&
+    node.refusal === null &&
+    (node.sync === "saved_on_device" || node.sync === "queued")
+  );
+}
+
+/**
+ * The PMs whose skip left the outbox since the last look without a refusal:
+ * Hum took them, so the page says `Synced` until the pull shows the outcome.
+ * `before` maps a PM to the skip it had; an undone skip is in `withdrawn`.
+ */
+export function settledSkips(
+  before: ReadonlyMap<string, string>,
+  nodes: readonly PmNode[],
+  withdrawn: ReadonlySet<string>,
+): { now: Map<string, string>; synced: string[] } {
+  const now = new Map<string, string>();
+  const present = new Set<string>();
+  for (const node of nodes) {
+    present.add(node.pm.id);
+    if (node.skip) now.set(node.pm.id, node.skip.change_id);
+  }
+  const synced = [...before].flatMap(([pmId, changeId]) =>
+    present.has(pmId) && now.get(pmId) !== changeId && !withdrawn.has(changeId)
+      ? [pmId]
+      : [],
+  );
+  return { now, synced };
+}
+
+export function refusalText(refusal: PmNode["refusal"]): string {
+  if (!refusal) return pmCopy.refused.other;
+  if (refusal.reason === "not_allowed") return pmCopy.refused.not_allowed;
+  if (refusal.reason === "unknown_record") return pmCopy.refused.unknown_record;
+  if (refusal.detail === "pm_cycle_changed")
+    return pmCopy.refused.pm_cycle_changed;
+  if (refusal.detail === "pm_asset_retired")
+    return pmCopy.refused.pm_asset_retired;
+  return pmCopy.refused.other;
+}
+
+/** A refusal from `POST`/`PATCH /pms` or the site tolerance. */
+export interface PmApiError {
+  error: string;
+  field?: string;
+  problem?: string;
+}
+
+export function parsePmApiError(body: unknown): PmApiError | null {
+  if (typeof body !== "object" || body === null) return null;
+  const { error, field, problem } = body as Record<string, unknown>;
+  if (typeof error !== "string") return null;
+  return {
+    error,
+    ...(typeof field === "string" && { field }),
+    ...(typeof problem === "string" && { problem }),
+  };
+}
+
+export type PmSaveFailure =
+  | { kind: "field"; field: PmField | null }
+  /** Someone saved first: show Hum's current PM beside the kept draft. */
+  | { kind: "changed" }
+  | { kind: "not_allowed" }
+  | { kind: "gone" }
+  | { kind: "retired" }
+  | { kind: "unreachable" }
+  | { kind: "signed_out" }
+  | { kind: "failed" };
+
+const FORM_FIELDS: readonly PmField[] = [
+  "asset_id",
+  "title",
+  "interval_days",
+  "start_on",
+  "lead_days",
+  "estimated_hours",
+  "tolerance_share",
+];
+
+export function pmSaveFailure(
+  answer: { kind: "refused"; error: PmApiError } | { kind: "unreachable" },
+): PmSaveFailure {
+  if (answer.kind === "unreachable") return { kind: "unreachable" };
+  const { error, field } = answer.error;
+  switch (error) {
+    case "bad_request":
+      return {
+        kind: "field",
+        field: (FORM_FIELDS as readonly string[]).includes(field ?? "")
+          ? (field as PmField)
+          : null,
+      };
+    case "pm_changed":
+      return { kind: "changed" };
+    case "role_refused":
+      return { kind: "not_allowed" };
+    case "not_found":
+      return { kind: "gone" };
+    case "pm_asset_retired":
+      return { kind: "retired" };
+    case "signed_out":
+    case "session_ended":
+      return { kind: "signed_out" };
+    default:
+      return { kind: "failed" };
+  }
+}
+
+export function saveFailureText(failure: PmSaveFailure): string {
+  switch (failure.kind) {
+    case "field":
+      return pmCopy.fieldRefused;
+    case "changed":
+      return pmCopy.changedBody;
+    case "not_allowed":
+      return pmCopy.notAllowed;
+    case "gone":
+      return pmCopy.gone;
+    case "retired":
+      return pmCopy.retired;
+    case "unreachable":
+      return pmCopy.unreachable;
+    case "signed_out":
+      return pmCopy.signedOut;
+    case "failed":
+      return pmCopy.saveFailed;
+  }
+}
+
+export function saveState(
+  check: PmDraftCheck,
+  online: boolean,
+  busy: boolean,
+): { enabled: boolean; offline: boolean } {
+  return { enabled: online && !busy && check.ok, offline: !online };
+}
+
+interface PreviewRow {
+  label: string;
+  value: string;
+}
+
+/** The preview's lines, every date from the engine in the site's calendar. */
+export function previewRows(preview: PmPreview): PreviewRow[] {
+  if (preview.kind !== "ready") return [];
+  const { first, following, current, tolerance } = preview;
+  return [
+    { label: pmCopy.previewFirstDue, value: dayWithYear(first.due_on) },
+    {
+      label: pmCopy.previewOrderOn,
+      value: first.order_on
+        ? dayWithYear(first.order_on)
+        : pmCopy.previewOrderNow,
+    },
+    {
+      label: pmCopy.previewWindow,
+      value: pmCopy.windowValue(
+        dayLabel(first.on_time_from),
+        dayLabel(first.on_time_through),
+      ),
+    },
+    { label: pmCopy.tolerance, value: toleranceText(tolerance) },
+    {
+      label: pmCopy.previewFollowing,
+      value:
+        following.kind === "date"
+          ? dayWithYear(following.due_on)
+          : pmCopy.afterCompletion,
+    },
+    ...(current
+      ? [
+          {
+            label: pmCopy.previewCurrent,
+            value:
+              current.kind === "date"
+                ? dayWithYear(current.due_on)
+                : current.kind === "after_open_order"
+                  ? pmCopy.previewAfterOpenOrder(dayWithYear(current.due_on))
+                  : pmCopy.afterCompletion,
+          },
+        ]
+      : []),
+  ];
+}
+
+/** Whether a draft differs from where it started, so Back asks first. */
+export function draftChanged(draft: PmDraft, start: PmDraft): boolean {
+  return (Object.keys(draft) as (keyof PmDraft)[]).some(
+    (key) => draft[key] !== start[key],
+  );
+}
+
+interface PmProvenance {
+  pmId: string;
+  name: string;
+  version: string;
+  due: string;
+  window: string;
+}
+
+/** A PM work order's PM line, from the version and window it was made with. */
+export function pmProvenance(order: WorkOrder): PmProvenance | null {
+  const pm = order.pm;
+  if (!pm) return null;
+  const name =
+    pm.code && pm.title
+      ? pmCopy.pmLine(pm.code, pm.title)
+      : (pm.code ?? pm.title ?? pmCopy.provenance);
+  return {
+    pmId: pm.id,
+    name,
+    version: pmCopy.version(pm.version),
+    due: dayWithYear(pm.due_on),
+    window: pmCopy.windowValue(
+      dayLabel(pm.on_time_from),
+      dayLabel(pm.on_time_through),
+    ),
+  };
+}

@@ -98,12 +98,14 @@ describe("radios and switches are the copied parts (#881)", () => {
 
   it("leaves one group name per radio group: its fieldset is presentation", () => {
     // These fieldsets also group other controls (Set up, the days box, the
-    // Retire button, Reset search), so they stay groups of their own.
+    // Retire button, Reset search, a PM's schedule), so they stay groups of
+    // their own.
     const keep = new Set([
       "ai/AiSettingsPage.tsx ai-section ai-modes",
       "ai/RecordingSettings.tsx ai-modes ai-retention",
       "locations/AssetDialogs.tsx asset-choices asset-state-choices",
       "locations/AssetDialogs.tsx asset-move-list",
+      "pms/PmScreens.tsx pm-card",
     ]);
     const spans = (text: string, open: string, close: string) => {
       const found: [number, number][] = [];

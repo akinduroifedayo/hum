@@ -669,7 +669,9 @@ export function recordCodeClass(entry: {
   codeTable?: string;
 }): "hum-tag-id" | "is-mono" {
   const owner = entry.codeTable ?? entry.table;
-  return owner === "work_order" || owner === "asset" ? "hum-tag-id" : "is-mono";
+  return owner === "work_order" || owner === "asset" || owner === "pm"
+    ? "hum-tag-id"
+    : "is-mono";
 }
 
 /** `AST-03 Drive Motor`, or the name alone. */
@@ -919,8 +921,10 @@ const recordKinds: Partial<Record<string, readonly string[]>> = {
   ],
 };
 
+export type ActivityTable = AuditTable | "pm";
+
 /** Every kind for the record type, always shown, even at 0. */
-export function activityKinds(table: AuditTable): readonly string[] {
+export function activityKinds(table: ActivityTable): readonly string[] {
   if (table === "work_order" || table === "request")
     return auditActivityKinds[table];
   return recordKinds[table] ?? [];
@@ -938,7 +942,7 @@ export function activityTotal(
 
 /** The record filter for one record's Activity: `table` and `record` together. */
 export function activityFilter(
-  table: AuditTable,
+  table: ActivityTable,
   recordId: string,
   kind: string | null,
 ): AuditFilter {
