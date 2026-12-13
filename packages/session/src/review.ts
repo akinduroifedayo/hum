@@ -41,6 +41,10 @@ const LATE_REASONS: readonly LateReason[] = [
   "signed_off",
 ];
 
+export function isLateReason(value: unknown): value is LateReason {
+  return LATE_REASONS.includes(value as LateReason);
+}
+
 export type ReviewResolution = "accepted" | "noted" | "rejected";
 
 /** A rejection's reason, which the author sees: 1 to 500 characters. */
