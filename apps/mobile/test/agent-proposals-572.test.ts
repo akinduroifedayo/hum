@@ -641,10 +641,13 @@ describe("Edit (#572)", () => {
       "Edited · Plant Copilot proposed 2.5 h",
     );
     assert.equal(editingLine(view(), hours, 2.5), null);
-    assert.equal(
-      rowViews(view({ rows: [row({ outcome: "edited" })] }))[0]?.edited,
-      "Edited · Plant Copilot proposed Thu 10 Dec",
+    const [kept] = rowViews(
+      view({
+        rows: [{ ...hours, outcome: "edited", saved: { value: 3, names: [] } }],
+      }),
     );
+    assert.equal(kept?.proposed, "3 h");
+    assert.equal(kept?.edited, "Edited · Plant Copilot proposed 2.5 h");
   });
 
   it("counts the reject reason from 450 characters", () => {

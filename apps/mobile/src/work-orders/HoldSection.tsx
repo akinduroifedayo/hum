@@ -923,10 +923,13 @@ export function StopTimerSheet({
 /** 10-second Undo banner shown on phone after putting a work order on hold. */
 export function PhoneHoldUndoBar({
   text,
+  undoLabel = t("mobile.work-orders.HoldSection.PhoneHoldUndoBar.label"),
   onUndo,
   onDismiss,
 }: {
   text: string;
+  /** What the button says aloud, when the bar undoes something else. */
+  undoLabel?: string;
   onUndo: () => void;
   onDismiss: () => void;
 }) {
@@ -945,11 +948,7 @@ export function PhoneHoldUndoBar({
       <HumText type="body" color={colors.textOnFill} style={styles.flex}>
         {text}
       </HumText>
-      <Press
-        label={t("mobile.work-orders.HoldSection.PhoneHoldUndoBar.label")}
-        onPress={onUndo}
-        style={styles.undoAction}
-      >
+      <Press label={undoLabel} onPress={onUndo} style={styles.undoAction}>
         <HumText type="body" color={colors.textOnFill} style={styles.bold}>
           {t("mobile.work-orders.HoldSection.PhoneHoldUndoBar")}
         </HumText>

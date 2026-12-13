@@ -155,14 +155,28 @@ export function ProposalBlock({
     setDrafts((was) => (was ? { ...was, [field]: typed } : was));
   const proposedCell = (row: AgentProposalRow) => {
     const typed = draftOf(row.field);
-    if (typed === undefined)
-      return (
+    const note = (
+      <span className="ap-small">
+        {copy.editedNote(view.agent.name, valueText(row.field, row.proposed))}
+      </span>
+    );
+    if (typed === undefined) {
+      const value = (
         <span
           className={`ap-proposed${isMonoField(row.field) ? " is-mono" : ""}`}
         >
-          {valueText(row.field, row.proposed)}
+          {valueText(row.field, row.saved ?? row.proposed)}
         </span>
       );
+      return row.outcome === "edited" ? (
+        <span className="ap-edit">
+          {value}
+          {note}
+        </span>
+      ) : (
+        value
+      );
+    }
     const edited =
       editsOf(view, { [row.field]: typed })[row.field] !== undefined;
     return (
@@ -175,14 +189,7 @@ export function ProposalBlock({
           busy={busy}
           onChange={(next) => setDraft(row.field, next)}
         />
-        {edited ? (
-          <span className="ap-small">
-            {copy.editedNote(
-              view.agent.name,
-              valueText(row.field, row.proposed),
-            )}
-          </span>
-        ) : null}
+        {edited ? note : null}
       </span>
     );
   };

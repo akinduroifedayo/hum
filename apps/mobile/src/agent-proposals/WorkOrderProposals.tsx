@@ -196,6 +196,7 @@ export function WorkOrderProposals({
       {undo ? (
         <PhoneHoldUndoBar
           text={undo.text}
+          undoLabel={decisionCopy.undo}
           onUndo={() => void undoNow(undo.id)}
           onDismiss={() => setUndo(null)}
         />

@@ -297,6 +297,7 @@ export interface RowView {
   label: string;
   /** Null for a create: `Field` / `Proposed` only. */
   now: string | null;
+  /** The agent's value, or what a person kept once they decided. */
   proposed: string;
   /** Stale blocks only: what the record held when the agent proposed. */
   base: string | null;
@@ -323,12 +324,13 @@ function rowView(
   const label = proposalFieldLabel(row.field);
   const now = row.now ? valueText(row.field, row.now) : null;
   const proposed = valueText(row.field, row.proposed);
+  const shown = row.saved ? valueText(row.field, row.saved) : proposed;
   const changed = row.changed_since !== null;
   return {
     field: row.field,
     label,
     now,
-    proposed,
+    proposed: shown,
     base: stale && row.base ? valueText(row.field, row.base) : null,
     changed,
     choice:
@@ -346,8 +348,8 @@ function rowView(
     mono: isMonoProposalField(row.field),
     spoken:
       now === null
-        ? `${label}, ${proposed}`
-        : blockCopy.spokenRow(label, now, proposed),
+        ? `${label}, ${shown}`
+        : blockCopy.spokenRow(label, now, shown),
   };
 }
 
