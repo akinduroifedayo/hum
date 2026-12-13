@@ -24,6 +24,7 @@ import {
   siteVisibleTo,
 } from "./access.ts";
 import type { AiGateway } from "./ai.ts";
+import type { PagesOf, PagesProblem } from "./document-pages.ts";
 import { manualPages, pagesToRead, siteHistory } from "./pm-ai-context.ts";
 import type { createPmsService, PmError } from "./pms.ts";
 
@@ -32,9 +33,6 @@ const SYSTEM_AI = "system:ai";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 type Db = Pool | PoolClient;
-
-/** The text of each page of a document version, or null when Hum can't read it. */
-export type PagesOf = (versionId: string) => Promise<PmDraftPage[] | null>;
 
 export type PmDraftError =
   | PmError
@@ -196,8 +194,7 @@ export function createPmDraftsService({
   pool: Pool;
   gateway: AiGateway;
   pms: ReturnType<typeof createPmsService>;
-  /** Without it, Hum can't draft from a document yet, only from typed words. */
-  pagesOf?: PagesOf;
+  pagesOf: PagesOf;
 }) {
   async function reader(db: Db, person: string, site: string) {
     const visible = await db.query(
@@ -278,7 +275,7 @@ export function createPmDraftsService({
         [site],
       );
       return {
-        from_documents: pagesOf !== undefined,
+        from_documents: true,
         available:
           mayDo(held, "buildPms") && (await gateway.ready(site, feature)),
         drafts: result.rows.map((row) => {
@@ -344,8 +341,7 @@ export function createPmDraftsService({
         reason:
           | "ai_off"
           | "unavailable"
-          | "documents_unavailable"
-          | "document_unreadable",
+          | `document_${Exclude<PagesProblem, "busy">}`,
       ) => ({
         draft: null,
         reason,
@@ -366,12 +362,15 @@ export function createPmDraftsService({
         );
         version = latest.rows[0]?.id ?? null;
         if (!version) return { error: "not_found" as const };
-        if (!pagesOf) return none("documents_unavailable");
-        const pages = await pagesOf(version);
-        const read = pagesToRead(pages ?? []);
-        if (!pages || read.length === 0) return none("document_unreadable");
-        total = pages.length;
-        evidence = { kind: "pages", pages: read };
+        const read = await pagesOf(version);
+        if ("problem" in read)
+          return none(
+            read.problem === "busy"
+              ? "unavailable"
+              : `document_${read.problem}`,
+          );
+        total = read.pages.length;
+        evidence = { kind: "pages", pages: pagesToRead(read.pages) };
       } else evidence = { kind: "description", text: input.description ?? "" };
 
       const answer = await gateway.send(site, feature, {
