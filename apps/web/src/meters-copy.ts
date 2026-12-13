@@ -1,14 +1,15 @@
 import { t } from "@hum/i18n/web";
-import type { LateReason } from "@hum/session";
-import type {
-  Flag,
-  Meter,
-  NoForecast,
-  Point,
-  Reading,
-  ReadingSource,
-} from "./meters-model.ts";
-import { elapsedDays, forecastValue } from "./meters-model.ts";
+import {
+  elapsedDays,
+  type MeterFlag as Flag,
+  forecastValue,
+  type LateReason,
+  type Meter,
+  type NoForecast,
+  type MeterPoint as Point,
+  type MeterReading as Reading,
+  type ReadingSource,
+} from "@hum/session";
 import type { IconId } from "./shell-model.ts";
 
 export function numberText(value: number) {

@@ -1,11 +1,12 @@
-import type { AssetRow, Session } from "@hum/session";
-import { useCallback, useEffect, useState } from "react";
-import { createMetersApi, type MeterResult } from "../meters-api.ts";
 import {
+  type AssetRow,
   type MeterSummary,
   meterActions,
-  type Reading,
-} from "../meters-model.ts";
+  type MeterReading as Reading,
+  type Session,
+} from "@hum/session";
+import { useCallback, useEffect, useState } from "react";
+import { createMetersApi, type MeterResult } from "../meters-api.ts";
 
 const api = createMetersApi();
 

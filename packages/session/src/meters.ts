@@ -1,16 +1,17 @@
+// Meters and readings (#517): the model the server, the web and the phones
+// share. The server folds what it reads from SQL, a phone folds the rows it
+// synced, and the web and phone screens draw from the same pure functions.
+
 import {
   comparisonPoint,
-  type LateReason,
   type MeterFlag,
   type MeterForecast,
-  mayHere,
   meterFlag,
   meterForecast,
-  type Session,
-  siteToday,
-} from "@hum/session";
-
-export type { MeterForecast, NoForecast } from "@hum/session";
+} from "./meter-forecast.ts";
+import type { LateReason } from "./review.ts";
+import { mayHere, type Session } from "./sample-session.ts";
+import { siteToday } from "./schedule.ts";
 
 export interface Meter {
   id: string;
@@ -22,7 +23,7 @@ export interface Meter {
   created_at: string;
 }
 
-export interface Point {
+export interface MeterPoint {
   id: string;
   value: number;
   at: string;
@@ -34,37 +35,44 @@ export interface Point {
 }
 
 export interface MeterSummary extends Meter {
-  last_confirmed: Point | null;
+  last_confirmed: MeterPoint | null;
   /** Confirmed points from the 60 days before fetch, and always the last
-   * one. Every forecast and flag on the web comes from `meterForecast` and
-   * `meterFlag` over these and the current time, never a fetch-time result. */
-  recent_confirmed: Point[];
+   * one. Every forecast and flag comes from `meterForecast` and `meterFlag`
+   * over these and the current time, never a fetch-time result. */
+  recent_confirmed: MeterPoint[];
   flagged: number;
 }
 
-export type Flag = MeterFlag;
 export type ReadingSource = "typed" | "scanned" | "route_checkpoint" | "sensor";
+export type ReadingStatus = "confirmed" | "flagged" | "held" | "void";
 
-export interface Reading {
+export interface MeterReading {
   id: string;
   value: number;
   source: ReadingSource;
   recorded_at: string;
   actor_name: string;
-  flag: Flag | null;
+  flag: MeterFlag | null;
   /** What the flag was checked against (#842); null or absent on a flag
    * raised before it was stored. */
   flag_multiple?: number | null;
   flag_rate?: number | null;
-  status: "confirmed" | "flagged" | "held" | "void";
+  status: ReadingStatus;
   late_reason: LateReason | null;
   /** The server's insertion order, for readings at the same device time. */
   sync_seq?: string;
 }
 
-export interface Decision {
+export type ReadingDecisionKind =
+  | "confirm"
+  | "release"
+  | "void"
+  | "rollover"
+  | "replacement";
+
+export interface ReadingDecision {
   id: string;
-  kind: "confirm" | "release" | "void" | "rollover" | "replacement";
+  kind: ReadingDecisionKind;
   reading_id: string | null;
   reason: string | null;
   actor_name: string;
@@ -79,10 +87,146 @@ export interface Decision {
 export interface MeterHistory {
   meter: Meter;
   pm_plans: readonly unknown[];
-  readings: Reading[];
-  decisions: Decision[];
-  confirmed: Point[];
-  last_confirmed: Point | null;
+  readings: MeterReading[];
+  decisions: ReadingDecision[];
+  confirmed: MeterPoint[];
+  last_confirmed: MeterPoint | null;
+}
+
+type When = string | Date;
+const time = (at: When) => new Date(at).getTime();
+
+/** A stored reading as the fold needs it, with its status from the row. */
+export interface FoldReading<T extends When = When> {
+  sync_seq: string;
+  id: string;
+  value: number;
+  recorded_at: T;
+  flag: MeterFlag | null;
+  flag_multiple: number | null;
+  flag_rate: number | null;
+  status: ReadingStatus;
+}
+
+export interface FoldDecision<T extends When = When> {
+  sync_seq: string;
+  id: string;
+  kind: ReadingDecisionKind;
+  reading_id: string | null;
+  effective_at: T;
+  old_final: number | null;
+  new_start: number | null;
+  flag: MeterFlag | null;
+  flag_multiple: number | null;
+  flag_rate: number | null;
+}
+
+export interface FoldPoint<T extends When = When> {
+  sync_seq: string;
+  id: string;
+  value: number;
+  at: T;
+  // Due points shift by new_start - old_final. Usage removes that shift.
+  adjustment: number;
+  // A rollover or replacement, not a reading: never a forecast endpoint (#840).
+  reset: boolean;
+}
+
+/** A stored reading's status before any decision: held, flagged or confirmed. */
+export function storedStatus(row: {
+  held: boolean;
+  flag: MeterFlag | null;
+}): ReadingStatus {
+  return row.held ? "held" : row.flag === null ? "confirmed" : "flagged";
+}
+
+/**
+ * One meter's history from its readings (ordered by recorded_at, sync_seq)
+ * and decisions (ordered by sync_seq): each reading's status and flag after
+ * the decisions on it, the confirmed points with the running rollover and
+ * replacement adjustment, and the forecast at `at`.
+ */
+export function foldMeterHistory<
+  T extends When,
+  R extends FoldReading<T>,
+  D extends FoldDecision<T>,
+>(readings: readonly R[], decisions: readonly D[], at: When) {
+  const folded = readings.map((r) => ({ ...r }));
+  const byId = new Map(folded.map((r) => [r.id, r]));
+  const points: FoldPoint<T>[] = [];
+  const afterReset = new Map<string, string>();
+  for (const d of decisions) {
+    const reading = d.reading_id ? byId.get(d.reading_id) : undefined;
+    if (reading) {
+      if (d.kind === "release")
+        Object.assign(reading, {
+          flag: d.flag,
+          flag_multiple: d.flag_multiple,
+          flag_rate: d.flag_rate,
+        });
+      reading.status =
+        d.kind === "void"
+          ? "void"
+          : d.kind === "release" && d.flag
+            ? "flagged"
+            : "confirmed";
+    }
+    if (d.new_start !== null && d.old_final !== null) {
+      points.push({
+        sync_seq: d.sync_seq,
+        id: d.id,
+        at: d.effective_at,
+        value: d.new_start,
+        adjustment: d.new_start - d.old_final,
+        reset: true,
+      });
+      if (reading && time(reading.recorded_at) === time(d.effective_at))
+        afterReset.set(reading.id, d.sync_seq);
+    }
+  }
+  for (const r of folded) {
+    if (r.status === "confirmed")
+      points.push({
+        sync_seq: afterReset.get(r.id) ?? r.sync_seq,
+        id: r.id,
+        at: r.recorded_at,
+        value: r.value,
+        adjustment: 0,
+        reset: false,
+      });
+  }
+  // At equal device times use insertion order, with the checked new-dial reading just after its reset.
+  points.sort(
+    (a, b) =>
+      time(a.at) - time(b.at) ||
+      Number(BigInt(a.sync_seq) - BigInt(b.sync_seq)),
+  );
+  let adjustment = 0;
+  for (const p of points) {
+    adjustment += p.adjustment;
+    p.adjustment = adjustment;
+  }
+  const forecast = meterForecast(points, at);
+  return {
+    readings: folded,
+    confirmed: points,
+    last_confirmed: points.at(-1) ?? null,
+    average_per_day: forecast.average,
+    no_forecast: forecast.none,
+    rollover_adjustment: adjustment,
+  };
+}
+
+/** The confirmed points a meter summary carries for `meterForecast` and
+ * `meterFlag`: 60 days, so a record form that keeps its opening time still
+ * has its whole 30-day window after the list refreshes (#840), plus the point
+ * in effect when those 60 days start, so a reading anywhere in them has the
+ * point it is compared with even before a later reset (#844). That also keeps
+ * the last point. `meterForecast` trims to the window itself. */
+export function recentConfirmed<P extends { at: When }>(points: P[], at: When) {
+  const from = time(at) - 60 * 86_400_000;
+  const start = points.findLastIndex((p) => time(p.at) <= from);
+  return points.slice(Math.max(start, 0));
 }
 
 export function meterActions(
@@ -109,7 +253,7 @@ export function meterActions(
 
 export type ReadingFilter = "all" | "flagged" | "void";
 
-export function readingCounts(readings: readonly Reading[]) {
+export function readingCounts(readings: readonly MeterReading[]) {
   return {
     all: readings.length,
     flagged: readings.filter((r) => r.status === "flagged").length,
@@ -117,8 +261,8 @@ export function readingCounts(readings: readonly Reading[]) {
   };
 }
 
-export function filteredReadings(
-  readings: readonly Reading[],
+export function filteredReadings<R extends MeterReading>(
+  readings: readonly R[],
   filter: ReadingFilter,
 ) {
   return filter === "all"
@@ -136,9 +280,9 @@ export const forecastWindow = 30 * DAY;
 // rollover. A reset counts from its own decision. Without a sync_seq (older
 // cached data) a point at the same time counts.
 function decidedSeq(
-  decisions: readonly Decision[],
+  decisions: readonly ReadingDecision[],
   id: string,
-  kinds: readonly Decision["kind"][],
+  kinds: readonly ReadingDecisionKind[],
   fallback?: string,
 ) {
   return (
@@ -147,7 +291,11 @@ function decidedSeq(
   );
 }
 
-function countsAgainst(history: MeterHistory, point: Point, reading: Reading) {
+function countsAgainst(
+  history: MeterHistory,
+  point: MeterPoint,
+  reading: MeterReading,
+) {
   const t = Date.parse(point.at);
   const at = Date.parse(reading.recorded_at);
   if (t !== at) return t < at;
@@ -182,9 +330,9 @@ export function numberInput(text: string): number | null {
 
 /** PM rule 10 for the confirmed readings a surface holds, at `at` (#840). */
 export function forecastAt(
-  points: readonly Point[],
+  points: readonly MeterPoint[],
   at: number | string,
-): MeterForecast<Point> {
+): MeterForecast<MeterPoint> {
   return meterForecast(points, new Date(at));
 }
 
@@ -192,7 +340,7 @@ export function flagPreview(
   meter: Pick<MeterSummary, "kind" | "flag_multiple" | "recent_confirmed">,
   value: number,
   at: string,
-): Flag | null {
+): MeterFlag | null {
   return meterFlag(meter, meter.recent_confirmed, value, at);
 }
 
@@ -210,7 +358,10 @@ export function forecastValue(average: number | null) {
     : { kind: "rate" as const, average };
 }
 
-export function previousPoint(points: readonly Point[], reading: Reading) {
+export function previousPoint(
+  points: readonly MeterPoint[],
+  reading: MeterReading,
+) {
   const index = points.findIndex((p) => p.id === reading.id);
   if (index !== -1) return index > 0 ? points[index - 1] : undefined;
   return points.findLast(
@@ -218,11 +369,14 @@ export function previousPoint(points: readonly Point[], reading: Reading) {
   );
 }
 
-export function useBetween(first: Point, last: Point) {
+export function useBetween(first: MeterPoint, last: MeterPoint) {
   return last.value - first.value - (last.adjustment - first.adjustment);
 }
 
-export function useForReading(points: readonly Point[], reading: Reading) {
+export function useForReading(
+  points: readonly MeterPoint[],
+  reading: MeterReading,
+) {
   const before = previousPoint(points, reading);
   const point = points.find((p) => p.id === reading.id);
   if (!before || reading.status === "held" || reading.status === "void")
@@ -352,11 +506,11 @@ export function shiftedDuePoint(
 }
 
 export function rolloverPreview(
-  last: Point | null,
+  last: MeterPoint | null,
   oldFinal: number,
   newStart: number,
   at: string,
-  reading: Reading | undefined,
+  reading: MeterReading | undefined,
 ) {
   const when = Date.parse(at);
   if (

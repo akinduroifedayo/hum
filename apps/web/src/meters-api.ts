@@ -1,5 +1,5 @@
+import type { Meter, MeterHistory, MeterSummary } from "@hum/session";
 import { createCaller, type Fetch, humFetch, type Result } from "./api-call.ts";
-import type { Meter, MeterHistory, MeterSummary } from "./meters-model.ts";
 
 export interface NewReading {
   id: string;

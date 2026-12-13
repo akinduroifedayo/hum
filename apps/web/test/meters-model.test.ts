@@ -1,6 +1,27 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { sampleSession, withRole } from "@hum/session";
+import {
+  type ReadingDecision as Decision,
+  filteredReadings,
+  flagPreview,
+  forecastAt,
+  type MeterHistory,
+  type MeterSummary,
+  meterActions,
+  numberInput,
+  type MeterPoint as Point,
+  previewPoint,
+  type MeterReading as Reading,
+  readingCounts,
+  rolloverPreview,
+  sampleSession,
+  shiftedDuePoint,
+  usageBarHeight,
+  usageBars,
+  usageChart,
+  usageScale,
+  withRole,
+} from "@hum/session";
 import {
   flagSentence,
   flagText,
@@ -9,26 +30,6 @@ import {
   noForecastHint,
   storedFlagText,
 } from "../src/meters-copy.ts";
-import {
-  type Decision,
-  filteredReadings,
-  flagPreview,
-  forecastAt,
-  type MeterHistory,
-  type MeterSummary,
-  meterActions,
-  numberInput,
-  type Point,
-  previewPoint,
-  type Reading,
-  readingCounts,
-  rolloverPreview,
-  shiftedDuePoint,
-  usageBarHeight,
-  usageBars,
-  usageChart,
-  usageScale,
-} from "../src/meters-model.ts";
 
 const before = "2026-12-07T15:41:00.000Z";
 const now = "2026-12-08T15:41:00.000Z";
