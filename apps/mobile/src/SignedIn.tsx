@@ -1079,7 +1079,11 @@ export function SignedIn({
     openRecord: openAuditRecord,
     onOpenTrail: mayOpenTrail
       ? (record) => {
-          if (screen === "people" || screen === "asset-types")
+          if (
+            screen === "people" ||
+            screen === "agents" ||
+            screen === "asset-types"
+          )
             setAuditRecord(record);
           setAuditFrom({ record, back: screen });
           setScreen("audit");
@@ -2452,8 +2456,11 @@ export function SignedIn({
               onClose={() => setScreen(null)}
             />
           ) : null}
-          {visibleManageScreen === "people" ? (
+          {visibleManageScreen === "people" ||
+          visibleManageScreen === "agents" ? (
             <PeopleScreen
+              key={visibleManageScreen}
+              initialKind={visibleManageScreen}
               view={profile.view}
               site={currentSite(session)}
               server={server}

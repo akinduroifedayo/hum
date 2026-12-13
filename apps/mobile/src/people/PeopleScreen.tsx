@@ -1,5 +1,6 @@
 import {
-  type PeopleView,
+  type AgentRow,
+  type PeopleAndAgentsView,
   type PersonDetail,
   type PersonRow,
   type PersonWithLink,
@@ -27,6 +28,10 @@ import {
   useState,
 } from "react";
 import { Alert, ScrollView, StyleSheet, TextInput, View } from "react-native";
+import { AgentScreen } from "../agents/AgentScreen";
+import { agentsApi } from "../agents/api.ts";
+import { filterAgents, type Kind, mayOpenAgent } from "../agents/model.ts";
+import { AgentRowView, AgentsEmpty, KindChips } from "../agents/ui";
 import { SearchEmpty, Segments } from "../asset-types/ui";
 import type { AuditAccess } from "../audit/ui";
 import { useBack } from "../shell/back-handler.ts";
@@ -65,6 +70,7 @@ import { Avatar, Badge, PeopleHeader, PinnedPrimary } from "./ui";
 /** What sits over the list, last on top. */
 type Layer =
   | { kind: "person"; id: string; row: PersonRow | null }
+  | { kind: "agent"; id: string; row: AgentRow | null }
   | { kind: "add" }
   | { kind: "link"; result: PersonWithLink; via: "added" | "restored" };
 
@@ -80,6 +86,7 @@ export function PeopleScreen({
   onClose,
   audit = null,
   initialPersonId,
+  initialKind = "people",
 }: {
   view: SessionView;
   /** The open site, whose people the list shows. */
@@ -95,18 +102,23 @@ export function PeopleScreen({
   /** Hum's audit trail at this site, for each person's Activity. */
   audit?: AuditAccess | null;
   initialPersonId?: string;
+  /** Manage › Agents opens the list with Kind set to Agents (#552). */
+  initialKind?: Kind;
 }) {
   const { colors, platform, scheme, fontScale } = useShell();
   const bottomInset = useBottomInset();
   const ios = platform === "ios";
   const large = fontScale >= largeTextScale;
   const api = useMemo(() => peopleApi(server, token), [server, token]);
-  const [list, setList] = useState<{ view: PeopleView; at: number } | null>(
-    () => memory.lists.get(site.id) ?? null,
-  );
+  const agents = useMemo(() => agentsApi(server, token), [server, token]);
+  const [list, setList] = useState<{
+    view: PeopleAndAgentsView;
+    at: number;
+  } | null>(() => memory.lists.get(site.id) ?? null);
   const [reach, setReach] = useState<Reach>("asking");
   const [query, setQuery] = useState("");
   const [tab, setTab] = useState<"people" | "roles">("people");
+  const [kind, setKind] = useState<Kind>(initialKind);
   const [layers, setLayers] = useState<Layer[]>(() =>
     initialPersonId ? [{ kind: "person", id: initialPersonId, row: null }] : [],
   );
@@ -124,7 +136,10 @@ export function PeopleScreen({
     (person: PersonDetail) => {
       const saved = memory.lists.get(siteId);
       if (!saved) return;
-      const next = { ...saved, view: withPerson(saved.view, person) };
+      const next = {
+        ...saved,
+        view: { ...saved.view, ...withPerson(saved.view, person) },
+      };
       memory.lists.set(siteId, next);
       setList(next);
     },
@@ -217,10 +232,12 @@ export function PeopleScreen({
   const unreachable = () => setReach("unreachable");
 
   const rows = list ? filterPeople(list.view.people, query) : [];
+  const agentRows = list ? filterAgents(list.view.agents, query) : [];
+  const showAgents = kind === "agents";
   const background =
     ios || scheme === "dark" ? colors.canvas : colors.surfaceElevated;
   const sites = manageableSites(view);
-  const mayAdd = tab === "people" && live && sites.length > 0;
+  const mayAdd = tab === "people" && !showAgents && live && sites.length > 0;
   const top = layers.at(-1);
 
   const banner =
@@ -318,8 +335,9 @@ export function PeopleScreen({
             ) : (
               <>
                 {list || (!notice && reach === "asking") ? (
-                  <View style={ios ? null : styles.inset}>
+                  <View style={[styles.filterGroup, !ios && styles.inset]}>
                     <Filter value={query} onChange={setQuery} />
+                    <KindChips value={kind} onChange={setKind} />
                   </View>
                 ) : null}
                 {ios || large ? null : (
@@ -332,7 +350,62 @@ export function PeopleScreen({
                     {site.name}
                   </HumText>
                 )}
-                {list ? (
+                {list && showAgents ? (
+                  agentRows.length > 0 ? (
+                    <View
+                      style={
+                        ios
+                          ? [
+                              styles.group,
+                              {
+                                backgroundColor: colors.surface,
+                                borderColor:
+                                  scheme === "dark"
+                                    ? colors.hairline
+                                    : "transparent",
+                              },
+                            ]
+                          : null
+                      }
+                    >
+                      {agentRows.map((row, i) => (
+                        <Fragment key={row.id}>
+                          {i > 0 && ios ? (
+                            <View
+                              style={[
+                                styles.divider,
+                                { backgroundColor: colors.hairline },
+                              ]}
+                            />
+                          ) : null}
+                          <AgentRowView
+                            row={row}
+                            onPress={
+                              mayOpenAgent(row.id, live, memory.agents)
+                                ? () => push({ kind: "agent", id: row.id, row })
+                                : undefined
+                            }
+                          />
+                        </Fragment>
+                      ))}
+                    </View>
+                  ) : list.view.agents.length === 0 ? (
+                    <View style={styles.inset}>
+                      <AgentsEmpty />
+                    </View>
+                  ) : (
+                    <View style={styles.inset}>
+                      <SearchEmpty
+                        title={peopleScreen.noMatch(query.trim())}
+                        body={null}
+                        reset={{
+                          label: peopleScreen.resetSearch,
+                          onPress: () => setQuery(""),
+                        }}
+                      />
+                    </View>
+                  )
+                ) : list ? (
                   rows.length > 0 ? (
                     <View
                       style={
@@ -426,6 +499,22 @@ export function PeopleScreen({
           onLost={onLost}
           onBack={pop}
           audit={audit}
+        />
+      ) : null}
+      {top?.kind === "agent" ? (
+        <AgentScreen
+          key={top.id}
+          id={top.id}
+          row={top.row}
+          site={site}
+          api={agents}
+          live={live}
+          saved={memory.agents}
+          onRefused={refuse}
+          onUnreachable={unreachable}
+          onChanged={load}
+          onLost={onLost}
+          onBack={pop}
         />
       ) : null}
       {top?.kind === "add" && list ? (

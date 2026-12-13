@@ -1,11 +1,11 @@
 import {
   type AddPersonRequest,
+  type PeopleAndAgentsView,
   type PeopleError,
-  type PeopleView,
   type PersonDetail,
   type PersonWithLink,
+  parsePeopleAndAgentsView,
   parsePeopleError,
-  parsePeopleView,
   parsePersonDetail,
   parsePersonWithLink,
   parseRoleChangeAnswer,
@@ -17,7 +17,8 @@ import { type Answer, type ApiOptions, apiCaller } from "../auth/api.ts";
 export type PeopleAnswer<T> = Answer<T, PeopleError>;
 
 export interface PeopleApi {
-  list(siteId: string): Promise<PeopleAnswer<PeopleView>>;
+  /** The people at the site, and the agents beside them (#552). */
+  list(siteId: string): Promise<PeopleAnswer<PeopleAndAgentsView>>;
   detail(id: string): Promise<PeopleAnswer<PersonDetail>>;
   /**
    * Adding, a new link and a restore name the site the Admin is acting in,
@@ -74,7 +75,7 @@ export function peopleApi(
       call(
         `/api/people?site=${encodeURIComponent(siteId)}`,
         { method: "GET", secret: true, token },
-        parsePeopleView,
+        parsePeopleAndAgentsView,
       ),
     detail: (id) =>
       call(person(id), { method: "GET", secret: true, token }, (body) =>
