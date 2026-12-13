@@ -207,8 +207,7 @@ export function readPm(row: unknown): Pm | null {
     pm.copied_from_type_id = id(row.copied_from_type_id);
   if ("copied_from_type_name" in row)
     pm.copied_from_type_name = text(row.copied_from_type_name);
-  if ("copied_position" in row)
-    pm.copied_position = whole(row.copied_position);
+  if ("copied_position" in row) pm.copied_position = whole(row.copied_position);
   if (typeof row.not_switched_on_yet === "boolean")
     pm.not_switched_on_yet = row.not_switched_on_yet;
   if (typeof row.start_on_chosen === "boolean")
