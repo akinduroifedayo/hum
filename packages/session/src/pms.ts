@@ -1296,7 +1296,7 @@ export function pmSkipTarget(view: PmView): PmSkipTarget | null {
 
 /** The body `POST …/skip` and the outbox `pm`/`skip` command take. */
 export function pmSkipBody(
-  target: PmSkipTarget,
+  target: Pick<PmSkipTarget, "cycle_index" | "pausedBy">,
   reason: string,
   becausePaused: boolean,
 ): { cycle_index: number; reason: string; because?: "asset_not_in_service" } {

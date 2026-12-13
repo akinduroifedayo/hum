@@ -1148,6 +1148,21 @@ export const session = {
     "Opens at a confirmed {reading} or on {date}, whichever comes first.",
   "session.pm-meter.opensAt.meter": "Opens at a confirmed {reading}.",
   "session.pm-meter.held": "No new work order while {order} is open.",
+  "session.pm-meter.cycle.points": "{reading} or {day}",
+  "session.pm-meter.cycle.skip": "Skip cycle due {due}?",
+  "session.pm-meter.cycle.endedAt": "{day} at {reading}",
+  "session.pm-meter.cycle.share": "{percent}% of {of}",
+  "session.pm-meter.cycle.meterGoverned": "Meter governed: {meter} vs {time}",
+  "session.pm-meter.cycle.timeGoverned": "Time governed: {time} vs {meter}",
+  "session.pm-meter.cycle.openCaption":
+    "Current values on {order}. The trigger that governs at completion sets the window and the outcome.",
+  "session.pm-meter.saved.title": "PM saved",
+  "session.pm-meter.saved.date":
+    "{order} stays open and keeps its due date, {due}.",
+  "session.pm-meter.saved.reading":
+    "{order} stays open and keeps its due reading, {due}.",
+  "session.pm-meter.saved.points":
+    "{order} stays open and keeps its due points, {due}.",
   "session.pm-meter.register.or": "or {point}",
   "session.pm-meter.register.zeroUse": "or {reading} · No forecast date",
   "session.pm-meter.register.sameDay": "or {reading} · about the same day",
