@@ -817,6 +817,8 @@ export type PmPreview =
       current:
         | { kind: "date"; due_on: string }
         | { kind: "after_completion" }
+        /** An edit with an open order: the new schedule follows that order. */
+        | { kind: "after_open_order"; due_on: string }
         | null;
       tolerance: PmTolerance;
     };
@@ -824,7 +826,10 @@ export type PmPreview =
 /**
  * The setup preview, from the engine in the site's calendar. `today` is the
  * site's day (`siteToday`). An edit whose schedule fields are unchanged
- * shows the PM's saved next due as current.
+ * shows the PM's saved next due as current. A changed schedule follows the
+ * server's save: an open order keeps its due point and the new schedule
+ * applies after it; otherwise it starts from today or the day after the
+ * last recorded due point (`lastDue`), whichever is later.
  */
 export function pmPreview(
   draft: PmDraft,
@@ -834,6 +839,7 @@ export function pmPreview(
     assetState?: PmAssetState;
     current?: Pm;
     open?: PmOpenOrder | null;
+    lastDue?: string | null;
   },
 ): PmPreview {
   const check = checkPmDraft(draft, at);
@@ -864,20 +870,23 @@ export function pmPreview(
         : ({ kind: "date", due_on: pmIsoDay(opened.next_grid) } as const);
     let current: Extract<PmPreview, { kind: "ready" }>["current"] = null;
     const saved = at.current;
-    if (saved && !pmScheduleChanged(draft, saved)) {
+    const openDue = at.open?.due_on ?? saved?.open_due_on ?? null;
+    if (saved?.switched_off) current = null;
+    else if (saved && !pmScheduleChanged(draft, saved)) {
       if (saved.next_due_on && saved.next_due_on !== pmIsoDay(due))
         current = { kind: "date", due_on: saved.next_due_on };
-      else if (
-        !saved.next_due_on &&
-        saved.mode === "floating" &&
-        (at.open || saved.open_due_on)
-      )
+      else if (!saved.next_due_on && saved.mode === "floating" && openDue)
         current = { kind: "after_completion" };
-    } else {
-      const today = pmDay(at.today);
-      if (today > time.start_day) {
+    } else if (saved && openDue)
+      current = { kind: "after_open_order", due_on: openDue };
+    else {
+      const from = Math.max(
+        pmDay(at.today),
+        at.lastDue ? pmDay(at.lastDue) + 1 : 0,
+      );
+      if (from > time.start_day) {
         const now = startPm(plan, {
-          day: today,
+          day: from,
           assets: { [asset]: at.assetState ?? "in_service" },
         });
         const next = now.state.time_due;

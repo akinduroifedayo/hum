@@ -5687,4 +5687,6 @@ export const web = {
   "web.record-page.crumbView": "{view} · {n}",
   "web.record-page.previous": "Previous work order",
   "web.record-page.next": "Next work order",
+  "web.pms.previewAfterOpenOrder":
+    "Applies after the open work order, due {date}",
 } as const satisfies Catalog;
