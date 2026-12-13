@@ -320,7 +320,13 @@ export function openRoleEdit(
 }
 
 /** Whether the person page offers this edit to the signed-in person. */
-export function mayMakeRoleEdit(person: PersonDetail, edit: RoleEdit): boolean {
+export function mayMakeRoleEdit(
+  person: Pick<
+    PersonDetail,
+    "access" | "may_edit_company_role" | "sites" | "addable_sites"
+  >,
+  edit: RoleEdit,
+): boolean {
   if (!mayEditRoles(person)) return false;
   if (edit.scope === "company") return person.may_edit_company_role;
   return edit.adding

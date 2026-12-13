@@ -993,3 +993,121 @@
   display: inline-grid;
   vertical-align: middle;
 }
+
+/* Outside agents (#571, DESIGN.md "Admin: agents live in People"). */
+.person-row .audit-source-tile {
+  width: var(--person-avatar-row);
+  height: var(--person-avatar-row);
+}
+.agent-row-name {
+  align-items: center;
+  gap: var(--space-sm);
+}
+/* Key endings are mono and never wrap. */
+.agent-row-key,
+.agent-mono {
+  font-family: var(--font-mono);
+  white-space: nowrap;
+}
+.agent-row-foot {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  min-width: 0;
+}
+.agent-row-roles {
+  flex: 1;
+  min-width: 0;
+}
+.agent-row-key {
+  flex-shrink: 0;
+  color: var(--text-secondary);
+  font-size: var(--helper-size);
+}
+.agent-head .audit-source-tile {
+  width: var(--person-avatar-detail);
+  height: var(--person-avatar-detail);
+}
+.agent-head-badge {
+  display: flex;
+}
+.agent-added {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--helper-size);
+}
+/* The company row has no chips: its name takes their column, so Change lines up. */
+.shell:not(.is-compact)
+  .agent-page
+  .site-role-name:has(+ .site-role-change) {
+  grid-column: span 2;
+}
+/* Shown once: an inline block with a 1.5px ink border, never a modal. */
+.agent-key-once {
+  border-color: transparent;
+  background: var(--bg-sheet);
+  box-shadow: inset 0 0 0 1.5px var(--text-primary);
+  animation: copy-fade var(--duration-fade) var(--ease-out);
+}
+.agent-key-once-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  overflow-wrap: anywhere;
+}
+.agent-key-once .link-field {
+  word-break: break-all;
+}
+@media (prefers-reduced-motion: reduce) {
+  .agent-key-once {
+    animation: none;
+  }
+}
+.agent-key-row {
+  justify-content: flex-start;
+  gap: var(--space-md);
+}
+.agent-key-row > .shell-icon {
+  flex-shrink: 0;
+  color: var(--text-secondary);
+}
+.agent-key-text {
+  display: grid;
+  gap: calc(var(--space-unit) / 2);
+  flex: 1;
+  min-width: 0;
+}
+.agent-key-actions {
+  display: flex;
+  padding-top: var(--space-sm);
+}
+.agent-keybox {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  margin: 0;
+}
+.agent-roles-label {
+  margin: 0;
+}
+.agent-activity {
+  display: grid;
+  gap: calc(var(--space-unit) / 2);
+  margin: 0;
+}
+.agent-activity dt {
+  color: var(--text-secondary);
+  font-size: var(--helper-size);
+}
+.agent-activity dd {
+  margin: 0;
+}
+.is-compact .agent-key-once .link-card-copy {
+  flex-wrap: wrap;
+}
+.is-compact .agent-key-once .link-field {
+  flex-basis: 100%;
+}
+.is-compact .agent-key-row {
+  flex-wrap: wrap;
+}

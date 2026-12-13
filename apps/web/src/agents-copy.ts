@@ -1,0 +1,75 @@
+import { t } from "@hum/i18n/web";
+
+/**
+ * Every word outside agents show in People (DESIGN.md "Outside agents:
+ * proposals and agent settings", #554), in their A1 form (#571): a key
+ * works for the API only, and nothing about proposals, grants or read-only.
+ */
+export const agentsCopy = {
+  agents: t("web.agents-copy.agentsCopy.agents"),
+  kind: t("web.agents-copy.agentsCopy.kind"),
+  kinds: {
+    people: t("web.agents-copy.agentsCopy.kinds.people"),
+    agents: t("web.agents-copy.agentsCopy.kinds.agents"),
+  },
+  badge: t("web.agents-copy.agentsCopy.badge"),
+  serviceAccount: t("web.agents-copy.agentsCopy.serviceAccount"),
+  actsFor: (name: string) => t("web.agents-copy.agentsCopy.actsFor", { name }),
+  keyRevoked: t("web.agents-copy.agentsCopy.keyRevoked"),
+  noKey: t("web.agents-copy.agentsCopy.noKey"),
+  ending: (last: string) => t("web.agents-copy.agentsCopy.ending", { last }),
+
+  emptyTitle: t("web.agents-copy.agentsCopy.emptyTitle"),
+  emptyBody: t("web.agents-copy.agentsCopy.emptyBody"),
+
+  addAgent: t("web.agents-copy.agentsCopy.addAgent"),
+  addAndIssue: t("web.agents-copy.agentsCopy.addAndIssue"),
+  name: t("web.agents-copy.agentsCopy.name"),
+  actsForLabel: t("web.agents-copy.agentsCopy.actsForLabel"),
+  nobody: t("web.agents-copy.agentsCopy.nobody"),
+  roles: t("web.agents-copy.agentsCopy.roles"),
+  nameBlank: t("web.agents-copy.agentsCopy.nameBlank"),
+  actsForInvalid: t("web.agents-copy.agentsCopy.actsForInvalid"),
+
+  addedBy: (name: string, day: string) =>
+    t("web.agents-copy.agentsCopy.addedBy", { name, day }),
+  addedOn: (day: string) => t("web.agents-copy.agentsCopy.addedOn", { day }),
+  key: t("web.agents-copy.agentsCopy.key"),
+  keyEndingIn: t("web.agents-copy.agentsCopy.keyEndingIn"),
+  issuedBy: (day: string, name: string) =>
+    t("web.agents-copy.agentsCopy.issuedBy", { day, name }),
+  issuedOn: (day: string) => t("web.agents-copy.agentsCopy.issuedOn", { day }),
+  noExpiry: t("web.agents-copy.agentsCopy.noExpiry"),
+  worksForApi: t("web.agents-copy.agentsCopy.worksForApi"),
+  lastUsed: (time: string) =>
+    t("web.agents-copy.agentsCopy.lastUsed", { time }),
+  notUsedYet: t("web.agents-copy.agentsCopy.notUsedYet"),
+  revokeKey: t("web.agents-copy.agentsCopy.revokeKey"),
+  issueNewKey: t("web.agents-copy.agentsCopy.issueNewKey"),
+  revokedBy: (name: string, time: string) =>
+    t("web.agents-copy.agentsCopy.revokedBy", { name, time }),
+  revokedAt: (time: string) =>
+    t("web.agents-copy.agentsCopy.revokedAt", { time }),
+
+  onceTitle: (name: string) =>
+    t("web.agents-copy.agentsCopy.onceTitle", { name }),
+  onceHelp: t("web.agents-copy.agentsCopy.onceHelp"),
+  copy: t("web.agents-copy.agentsCopy.copy"),
+
+  revokeTitle: (name: string) =>
+    t("web.agents-copy.agentsCopy.revokeTitle", { name }),
+  revokeBody: t("web.agents-copy.agentsCopy.revokeBody"),
+  keepKey: t("web.agents-copy.agentsCopy.keepKey"),
+
+  lastActivity: t("web.agents-copy.agentsCopy.lastActivity"),
+  keyLastUsed: t("web.agents-copy.agentsCopy.keyLastUsed"),
+
+  otherSites: (count: number) =>
+    t("web.agents-copy.agentsCopy.otherSites", { count }),
+  onlyAdminAt: (sites: string, name: string) =>
+    t("web.agents-copy.agentsCopy.onlyAdminAt", { sites, name }),
+  onlyCompanyAdmin: (name: string) =>
+    t("web.agents-copy.agentsCopy.onlyCompanyAdmin", { name }),
+  youreAdminAt: (sites: string) =>
+    t("web.agents-copy.agentsCopy.youreAdminAt", { sites }),
+} as const;

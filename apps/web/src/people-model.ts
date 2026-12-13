@@ -9,6 +9,7 @@ import {
   level,
   mayEditRoles,
   mayMakeRoleEdit,
+  type PeopleAndAgentsView,
   type PeopleView,
   type PersonAccess,
   type PersonDetail,
@@ -191,7 +192,7 @@ export function clockTime(date: Date, locale = "en-US"): string {
 
 export type PeopleList =
   | { kind: "loading" }
-  | { kind: "loaded"; view: PeopleView; at: Date }
+  | { kind: "loaded"; view: PeopleAndAgentsView; at: Date }
   | { kind: "failed"; failure: PeopleFailure };
 
 /**

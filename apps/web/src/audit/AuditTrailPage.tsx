@@ -53,6 +53,7 @@ import {
   toggleSource,
 } from "../audit-model.ts";
 import type { KeyValueStore } from "../device.ts";
+import { AgentsTrayRow } from "../people/AgentsTray.tsx";
 import { peopleCopy } from "../people-copy.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { EmptyView, LoadFailed } from "../shell/States.tsx";
@@ -149,6 +150,7 @@ function ManageTray({
         <p className="settings-group">{organisation}</p>
         {item(sitesCopy.sites, "building", nav.onSites)}
         {item(peopleCopy.peopleAndRoles, "person", nav.onPeople)}
+        {nav.onPeople ? <AgentsTrayRow /> : null}
         {item(assetTypesCopy.assetTypes, "cube", nav.onAssetTypes)}
         <span className="settings-item is-current" aria-current="page">
           <Icon id="history" size={iconSize.small} />
