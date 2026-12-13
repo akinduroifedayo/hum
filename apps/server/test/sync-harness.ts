@@ -137,7 +137,7 @@ export function services(
     }),
     sites: createSitesService({ pool }),
     locations: createLocationsService({ pool }),
-    meters: createMetersService(pool),
+    meters: createMetersService(pool, now),
     pms: createPmsService(pool, now),
     assets: createAssetsService({
       pool,

@@ -135,6 +135,18 @@ export interface PmState {
   meter_from_reading: boolean;
   /** On resume, the last completion is more than one interval old (PM rule 9). */
   needs_attention: boolean;
+  /**
+   * The last completed cycle, so a late confirmation of its reading can set
+   * the start point again from that completion (PM rule 10). Absent on states
+   * saved before #519.
+   */
+  completed?: PmCompletedCycle | null;
+}
+
+export interface PmCompletedCycle {
+  cycle: number;
+  due_reading: number | null;
+  governing: PmTrigger;
 }
 
 export interface PmCheckpointOutcome {
@@ -147,6 +159,12 @@ export interface PmCycleRecord {
   due_day: number | null;
   due_reading: number | null;
   governing: PmTrigger;
+  /** How far through its interval each trigger was when the cycle ended (PM rule 3); null without that trigger. */
+  time_share: number | null;
+  meter_share: number | null;
+  /** The intervals those shares are of. */
+  time_interval_days: number | null;
+  meter_interval: number | null;
   outcome: PmCycleOutcome;
   cause: PmCycleCause;
   /** The person's reason, for a skip or a skipped checkpoint. */
@@ -170,6 +188,16 @@ export type PmEffect =
     }
   | { type: "update_work_order"; work_order: PmOpenWorkOrder };
 
+/**
+ * The plan as edited while the cycle's work order was open. The order keeps
+ * the plan it was made under; this one applies from the cycle's end.
+ * `reading` is the meter's then, for a meter trigger the old plan didn't have.
+ */
+export interface PmNextPlan {
+  plan: PmPlan;
+  reading: number | null;
+}
+
 export interface PmCheckpointDecision {
   asset_id: string;
   status: "done" | "skipped";
@@ -184,6 +212,7 @@ export type PmEvent =
       day: number;
       reading?: number;
       checkpoints?: PmCheckpointDecision[];
+      next?: PmNextPlan;
     }
   /**
    * A person skips the cycle, or cancels its work order (WO rule 1). With
@@ -194,6 +223,7 @@ export type PmEvent =
       day: number;
       reason: string;
       because?: "person" | "asset_not_in_service";
+      next?: PmNextPlan;
     }
   | {
       type: "asset_state";
@@ -206,8 +236,19 @@ export type PmEvent =
   | { type: "raise_now"; day: number }
   /** A meter rollover or replacement: new start minus old final (PM rule 10). */
   | { type: "meter_shift"; delta: number }
-  /** A flagged reading the last cycle completed at is confirmed (PM rule 10). */
-  | { type: "completion_reading_confirmed"; reading: number };
+  /**
+   * The confirmed reading in force when the last cycle was completed changed:
+   * a flagged one was confirmed or a confirmed one voided (PM rule 10).
+   * `current` is the last confirmed reading now and `day` today, applied in
+   * the same step, so the work order is made against the corrected start
+   * point and a void can lower the reading.
+   */
+  | {
+      type: "completion_reading_confirmed";
+      reading: number;
+      current?: number;
+      day?: number;
+    };
 
 export interface PmStep {
   state: PmState;
@@ -328,6 +369,7 @@ export function startPm(
     last_completed_reading: null,
     meter_from_reading: false,
     needs_attention: false,
+    completed: null,
   };
   // PM rule 3, Never behind: a start point already passed (a PM set up from
   // its last service) is due at its next point not behind now. No backlog of
@@ -363,7 +405,7 @@ export function stepPm(state: PmState, event: PmEvent): PmStep {
       complete(out, event);
       break;
     case "skip":
-      skip(out, event.day, event.reason, event.because ?? "person");
+      skip(out, event);
       break;
     case "asset_state":
       assetState(out, event.day, event.asset_id, event.state);
@@ -381,7 +423,7 @@ export function stepPm(state: PmState, event: PmEvent): PmStep {
       meterShift(out, event.delta);
       break;
     case "completion_reading_confirmed":
-      completionReadingConfirmed(out, event.reading);
+      completionReadingConfirmed(out, event);
       break;
   }
   return out;
@@ -506,8 +548,28 @@ function routeOutcomes(
   }));
 }
 
-function record(out: PmStep, r: Omit<PmCycleRecord, "day" | "reading">) {
-  out.records.push({ ...r, day: out.state.day, reading: out.state.reading });
+type RecordFacts = Omit<
+  PmCycleRecord,
+  | "day"
+  | "reading"
+  | "time_share"
+  | "meter_share"
+  | "time_interval_days"
+  | "meter_interval"
+>;
+
+function record(out: PmStep, r: RecordFacts) {
+  const s = out.state;
+  const used = pmShares(s, s.day);
+  out.records.push({
+    ...r,
+    time_share: used.time,
+    meter_share: used.meter,
+    time_interval_days: s.plan.time?.interval_days ?? null,
+    meter_interval: s.plan.meter?.interval ?? null,
+    day: s.day,
+    reading: s.reading,
+  });
 }
 
 function advanceTo(out: PmStep, day: number, reading?: number) {
@@ -589,18 +651,14 @@ function evaluate(out: PmStep, day: number) {
       });
       s.missed_while_off = true;
       advanceAfterOff(s, gov, day);
-      if (s.plan.mode === "floating") break;
     }
     return;
   }
 
-  const timeLead =
-    time !== null && s.time_due !== null && day >= s.time_due - time.lead_days;
-  const meterLead =
-    meter !== null &&
-    s.meter_due !== null &&
-    r !== null &&
-    r >= s.meter_due - meter.lead_share * meter.interval;
+  const leadDay = pmTimeLeadDay(s);
+  const leadPoint = pmMeterLeadPoint(s);
+  const timeLead = leadDay !== null && day >= leadDay;
+  const meterLead = leadPoint !== null && r !== null && r >= leadPoint;
   if (timeLead || meterLead) createWorkOrder(out, day);
 }
 
@@ -636,16 +694,110 @@ function updateOpen(out: PmStep) {
     out.effects.push({ type: "update_work_order", work_order: clone(open) });
 }
 
+/** How far through its interval each trigger is at `day`, as a share; null without that trigger or start point (PM rule 3). */
+export function pmShares(
+  s: PmState,
+  day: number,
+): { time: number | null; meter: number | null } {
+  const { time, meter } = s.plan;
+  const reading = s.reading ?? s.meter_start;
+  return {
+    time:
+      time && s.time_start !== null
+        ? (day - s.time_start) / time.interval_days
+        : null,
+    meter:
+      meter && s.meter_start !== null && reading !== null
+        ? (reading - s.meter_start) / meter.interval
+        : null,
+  };
+}
+
 /** The trigger further through its interval now, as a share; a tie goes to time (PM rule 3). */
-function governing(s: PmState, day: number): PmTrigger {
+export function pmGoverning(s: PmState, day: number): PmTrigger {
   const { time, meter } = s.plan;
   if (!meter) return "time";
   if (!time) return "meter";
-  const timeShare = (day - (s.time_start ?? day)) / time.interval_days;
-  const reading = s.reading ?? s.meter_start ?? 0;
-  const meterShare = (reading - (s.meter_start ?? reading)) / meter.interval;
-  return meterShare > timeShare ? "meter" : "time";
+  const used = pmShares(s, day);
+  return (used.meter ?? 0) > (used.time ?? 0) ? "meter" : "time";
 }
+
+const governing = pmGoverning;
+
+/** The reading at which the next work order is made (PM rule 4), or null. */
+export function pmMeterLeadPoint(s: PmState): number | null {
+  const meter = s.plan.meter;
+  return meter && s.meter_due !== null
+    ? s.meter_due - meter.lead_share * meter.interval
+    : null;
+}
+
+/** The day on which the next work order is made (PM rule 4), or null. */
+export function pmTimeLeadDay(s: PmState): number | null {
+  const time = s.plan.time;
+  return time && s.time_due !== null ? s.time_due - time.lead_days : null;
+}
+
+export interface PmNextPoint {
+  start: number;
+  due: number;
+  /** Where the work order is made (PM rule 4). */
+  lead: number;
+}
+
+/**
+ * Each trigger's next due point. While a fixed PM's work order is open, the
+ * next point is the grid's (the time grid on a combined PM, so it has no
+ * meter point); a floating PM's next point waits for the completion.
+ */
+export function pmNextDue(s: PmState): {
+  time: PmNextPoint | null;
+  meter: PmNextPoint | null;
+} {
+  const { time, meter, mode } = s.plan;
+  if (s.ended) return { time: null, meter: null };
+  if (s.open) {
+    const g = s.open.next_grid;
+    if (mode !== "fixed" || g === null) return { time: null, meter: null };
+    if (time)
+      return {
+        time: {
+          start: g - time.interval_days,
+          due: g,
+          lead: g - time.lead_days,
+        },
+        meter: null,
+      };
+    if (meter)
+      return {
+        time: null,
+        meter: {
+          start: g - meter.interval,
+          due: g,
+          lead: g - meter.lead_share * meter.interval,
+        },
+      };
+    return { time: null, meter: null };
+  }
+  const timeLead = pmTimeLeadDay(s);
+  const meterLead = pmMeterLeadPoint(s);
+  return {
+    time:
+      s.time_start !== null && s.time_due !== null && timeLead !== null
+        ? { start: s.time_start, due: s.time_due, lead: timeLead }
+        : null,
+    meter:
+      s.meter_start !== null && s.meter_due !== null && meterLead !== null
+        ? { start: s.meter_start, due: s.meter_due, lead: meterLead }
+        : null,
+  };
+}
+
+/** How far each side of the due point counts as on time (PM rule 7): days, and reading. */
+export const pmTimeWindow = (time: PmTimeTrigger) =>
+  time.tolerance_share * time.interval_days;
+export const pmMeterWindow = (meter: PmMeterTrigger) =>
+  meter.tolerance_share * meter.interval;
 
 /** On time, early or late on the governing trigger's window (PM rule 7). */
 function score(
@@ -660,11 +812,11 @@ function score(
   if (gov === "time" && time && s.time_due !== null) {
     due = s.time_due;
     at = day;
-    window = time.tolerance_share * time.interval_days;
+    window = pmTimeWindow(time);
   } else if (meter && s.meter_due !== null) {
     due = s.meter_due;
     at = s.reading ?? due;
-    window = meter.tolerance_share * meter.interval;
+    window = pmMeterWindow(meter);
   } else return "on_time";
   if (at < due - window) return "early";
   if (at > due + window) return "late";
@@ -717,6 +869,55 @@ function setTime(s: PmState, start: number, interval: number) {
 function setMeter(s: PmState, start: number, interval: number) {
   s.meter_start = start;
   s.meter_due = start + interval;
+}
+
+/**
+ * Moves the ended cycle on by the next plan's intervals, so a fixed PM counts
+ * one new interval from that cycle's own due point. A trigger the next plan
+ * adds, or gives another start point, starts from there.
+ */
+function withNextPlan(
+  s: PmState,
+  next: PmNextPlan | undefined,
+  moveOn: () => void,
+) {
+  if (!next) return moveOn();
+  const error = pmPlanError(next.plan);
+  if (error) throw new PmScheduleError(error);
+  const was = s.plan;
+  const plan = clone(next.plan);
+  const { time, meter } = plan;
+  const endedDue = s.time_due;
+  s.plan = {
+    ...plan,
+    time: was.time && (time ?? was.time),
+    meter: was.meter && (meter ?? was.meter),
+  };
+  moveOn();
+  s.plan = plan;
+  if (!time) {
+    s.time_start = null;
+    s.time_due = null;
+  } else if (was.time?.start_day !== time.start_day) {
+    // The cycle that just ended never falls due a second time.
+    const after = endedDue === null ? s.day : Math.max(s.day, endedDue + 1);
+    const first = firstDue(time.start_day, time.interval_days, after);
+    s.time_start = first.start;
+    s.time_due = first.next;
+  }
+  if (meter && was.meter?.start_reading === meter.start_reading) return;
+  s.completed = null;
+  s.meter_from_reading = false;
+  if (!meter) {
+    s.reading = null;
+    s.meter_start = null;
+    s.meter_due = null;
+    return;
+  }
+  s.reading ??= next.reading ?? meter.start_reading;
+  const first = firstDue(meter.start_reading, meter.interval, s.reading);
+  s.meter_start = first.start;
+  s.meter_due = first.next;
 }
 
 /** PM rule 3: the start points after a completed cycle. */
@@ -802,44 +1003,30 @@ function advanceAfterSkip(s: PmState, gov: PmTrigger, day: number) {
   }
 }
 
-/** After a cycle recorded while paused or switched off (PM rule 9). */
+/**
+ * After a cycle recorded while paused or switched off (PM rule 9). The
+ * governing trigger moves on. A meter trigger keeps its due reading when the
+ * calendar ended the cycle; a time trigger restarts when the meter did.
+ * Floating: a trigger that moves is set on resume.
+ */
 function advanceAfterOff(s: PmState, gov: PmTrigger, day: number) {
   s.cycle += 1;
+  s.meter_from_reading = false;
   const { time, meter } = s.plan;
-  const r = s.reading;
-  const combined = time !== null && meter !== null;
-  if (s.plan.mode === "fixed") {
-    // One cycle covers both triggers (PM rule 3): the governing one moves on
-    // by one interval and the other restarts from where the cycle ended.
-    if (
-      time &&
-      s.time_due !== null &&
-      (combined ? gov === "time" : day >= s.time_due)
-    )
-      setTime(s, s.time_due, time.interval_days);
-    else if (time && combined) setTime(s, day, time.interval_days);
-    if (
-      meter &&
-      s.meter_due !== null &&
-      r !== null &&
-      (combined ? gov === "meter" : r >= s.meter_due)
-    )
-      setMeter(s, s.meter_due, meter.interval);
-    else if (meter && combined && r !== null) setMeter(s, r, meter.interval);
-    s.meter_from_reading = false;
+  if (s.plan.mode === "floating") {
+    s.time_start = null;
+    s.time_due = null;
+    if (gov === "meter") {
+      s.meter_start = null;
+      s.meter_due = null;
+    }
     return;
   }
-  // Floating: the next due point is set on resume, for both triggers of a
-  // combined PM, since one cycle covers both.
-  s.time_start = null;
-  s.time_due = null;
-  if (
-    meter &&
-    (combined || (s.meter_due !== null && r !== null && r >= s.meter_due))
-  ) {
-    s.meter_start = null;
-    s.meter_due = null;
-  }
+  if (gov === "meter") {
+    if (meter && s.meter_due !== null) setMeter(s, s.meter_due, meter.interval);
+    if (time) setTime(s, day, time.interval_days);
+  } else if (time && s.time_due !== null)
+    setTime(s, s.time_due, time.interval_days);
 }
 
 export function pmNeedsAttention(s: PmState, day: number): boolean {
@@ -956,23 +1143,23 @@ function complete(out: PmStep, event: Extract<PmEvent, { type: "complete" }>) {
   s.open = null;
   s.last_completed_day = day;
   s.last_completed_reading = s.reading;
+  s.completed = {
+    cycle: open.cycle,
+    due_reading: open.due_reading,
+    governing: gov,
+  };
   s.needs_attention = false;
-  advanceAfterCompletion(s, gov, day);
+  withNextPlan(s, event.next, () => advanceAfterCompletion(s, gov, day));
   evaluate(out, day);
 }
 
-function skip(
-  out: PmStep,
-  day: number,
-  reason: string,
-  because: "person" | "asset_not_in_service",
-) {
-  const why = reason.trim();
+function skip(out: PmStep, event: Extract<PmEvent, { type: "skip" }>) {
+  const why = event.reason.trim();
   if (!why) throw new PmScheduleError("reason_required");
-  advanceTo(out, day);
+  advanceTo(out, event.day);
   const s = out.state;
   if (s.ended) throw new PmScheduleError("pm_ended");
-  const paused = because === "asset_not_in_service" && assetsPaused(s);
+  const paused = event.because === "asset_not_in_service" && assetsPaused(s);
   const outcome: PmCycleOutcome = paused ? "paused" : "skipped";
   const cause: PmCycleCause = paused ? offCause(s, "paused") : "person";
   const open = s.open;
@@ -998,7 +1185,7 @@ function skip(
     checkpoints: routeOutcomes(s, outcome),
   });
   if (paused) s.missed_while_off = true;
-  advanceAfterSkip(s, gov, s.day);
+  withNextPlan(s, event.next, () => advanceAfterSkip(s, gov, s.day));
   evaluate(out, s.day);
 }
 
@@ -1160,6 +1347,7 @@ function meterShift(out: PmStep, delta: number) {
   s.meter_start = shift(s.meter_start);
   s.meter_due = shift(s.meter_due);
   s.last_completed_reading = shift(s.last_completed_reading);
+  if (s.completed) s.completed.due_reading = shift(s.completed.due_reading);
   if (s.open) {
     s.open.due_reading = shift(s.open.due_reading);
     if (!s.plan.time) s.open.next_grid = shift(s.open.next_grid);
@@ -1172,28 +1360,73 @@ function meterShift(out: PmStep, delta: number) {
  * PM rule 10, Confirmed late: a later confirmation corrects the start point
  * for the next cycle and does not re-score the finished one. An open work
  * order stays open and its due point is updated; Hum never cancels and
- * recreates it.
+ * recreates it. The start point is set again as the completion would have
+ * set it at the corrected reading, and is never behind the last confirmed
+ * reading.
  */
-function completionReadingConfirmed(out: PmStep, reading: number) {
+function completionReadingConfirmed(
+  out: PmStep,
+  event: Extract<PmEvent, { type: "completion_reading_confirmed" }>,
+) {
   const s = out.state;
   const meter = s.plan.meter;
+  const { reading } = event;
   if (!meter) throw new PmScheduleError("no_meter");
-  if (!Number.isFinite(reading)) throw new PmScheduleError("not_a_number");
+  if (
+    !Number.isFinite(reading) ||
+    (event.current !== undefined && !Number.isFinite(event.current))
+  )
+    throw new PmScheduleError("not_a_number");
+  if (event.day !== undefined) {
+    if (!Number.isInteger(event.day))
+      throw new PmScheduleError("not_whole_days");
+    if (event.day < s.day) throw new PmScheduleError("day_behind");
+  }
   if (s.ended) return;
-  if (s.reading === null || reading > s.reading) s.reading = reading;
-  // Only a start point taken from the completion reading is corrected; a
-  // fixed meter that moved on by its interval keeps its grid.
-  if (s.meter_from_reading) {
-    let start = reading;
-    // Never behind the last confirmed reading.
-    while (start + meter.interval <= (s.reading ?? reading))
-      start += meter.interval;
-    setMeter(s, start, meter.interval);
-    s.last_completed_reading = reading;
-    if (s.open) {
-      s.open.due_reading = s.meter_due;
-      updateOpen(out);
+  s.reading =
+    event.current ??
+    (s.reading === null || reading > s.reading ? reading : s.reading);
+  const now = s.reading;
+  const done = s.completed;
+  // A cycle ended since (a skip, or one recorded while off) set the start
+  // point itself; nothing from the completion is left to correct.
+  const current = done != null && (s.open?.cycle ?? s.cycle) === done.cycle + 1;
+  s.last_completed_reading = reading;
+  let start: number | null = null;
+  if (current && done) start = completionStart(s, done, reading);
+  else if (done == null && s.meter_from_reading) start = reading;
+  if (start !== null) {
+    while (start + meter.interval <= now) start += meter.interval;
+    if (start !== s.meter_start) {
+      setMeter(s, start, meter.interval);
+      if (s.open) {
+        s.open.due_reading = s.meter_due;
+        // A fixed meter-only PM's catch-up grid runs on from the moved due point.
+        if (!s.plan.time && s.open.next_grid !== null && s.meter_due !== null)
+          s.open.next_grid = s.meter_due + meter.interval;
+        updateOpen(out);
+      }
     }
   }
+  if (event.day !== undefined)
+    while (s.day < event.day) {
+      s.day += 1;
+      evaluate(out, s.day);
+    }
   evaluate(out, s.day);
+}
+
+/** The meter start point a completion at `reading` sets (PM rule 3). */
+function completionStart(
+  s: PmState,
+  done: PmCompletedCycle,
+  reading: number,
+): number {
+  const { time, meter } = s.plan;
+  if (!meter) return reading;
+  if (s.plan.mode === "floating") return reading;
+  const due = done.due_reading ?? reading;
+  if (done.governing === "time") return reading;
+  if (!time) return stepAhead(due, meter.interval, reading).start;
+  return due + meter.interval <= reading ? reading : due;
 }
