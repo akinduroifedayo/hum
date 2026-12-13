@@ -18,6 +18,9 @@ function designTable(): Map<string, string[]> {
     .map((l) => l.trim());
   const first = lines.findIndex((l) => l.startsWith("|"));
   const end = lines.findIndex((l, i) => i > first && !l.startsWith("|"));
+  // An item noted "(…, from #525)" ships with that ticket, so it isn't built yet.
+  const built = (cell: string) =>
+    cell.replace(/`[^`]+` \([^)]*\bfrom #\d+\)/g, "");
   const ticked = (cell: string) =>
     [...cell.matchAll(/`([^`]+)`/g)].map((m) => m[1] ?? "");
   const table = new Map<string, string[]>();
@@ -26,7 +29,9 @@ function designTable(): Map<string, string[]> {
       .split("|")
       .slice(1, -1)
       .map((c) => c.trim());
-    const items = shows.startsWith("No `Manage` group") ? [] : ticked(shows);
+    const items = shows.startsWith("No `Manage` group")
+      ? []
+      : ticked(built(shows));
     for (const role of ticked(who)) table.set(role, items);
   }
   return table;
