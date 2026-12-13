@@ -11,6 +11,7 @@ import { t } from "@hum/i18n/server";
 import { englishRecordText } from "@hum/i18n/session";
 import {
   type ChecklistStepFields,
+  editPmSchedule,
   isDay,
   isPmCarriesRefusal,
   isUrgency,
@@ -50,9 +51,10 @@ import {
   pmTriggers,
   readPlannedParts,
   readPmChecklist,
+  samePmTriggers,
   settlePmMeter,
   siteToday,
-  startPm,
+  startPmSchedule,
   stepPm,
   templateNameProblem,
   type Urgency,
@@ -460,67 +462,13 @@ function followedBy(step: PmStep, event: PmEvent): PmStep {
   return chain(step, (state) => stepPm(state, event));
 }
 
-interface StartFrom {
-  /** The running time start point; the saved start date when absent. */
-  time?: number;
-  /** The running meter start point; the saved start reading when absent. */
-  meter?: number;
-  /** The meter's last confirmed reading. */
-  reading?: number | null;
-}
-
-function startSchedule(
-  pm: PmRow,
-  day: number,
-  previous?: PmState,
-  from: StartFrom = {},
-): PmStep {
-  const step = startPm(planFor(pm, from.time, from.meter), {
+function startFacts(pm: PmRow, day: number, reading: number | null) {
+  return {
     day,
-    reading: from.reading ?? null,
+    reading,
     assets: { [pm.asset_id]: pm.asset_state },
-  });
-  const { time, meter } = step.state.plan;
-  if (time && pm.start_on !== null) time.start_day = pmDay(pm.start_on);
-  if (meter && pm.start_reading !== null)
-    meter.start_reading = pm.start_reading;
-  if (previous) {
-    step.state.last_completed_day = previous.last_completed_day;
-    const ended = previous.cycle - 1;
-    step.state.cycle += ended;
-    if (from.meter !== undefined) {
-      step.state.last_completed_reading = previous.last_completed_reading;
-      step.state.completed = previous.completed ?? null;
-      step.state.meter_from_reading = previous.meter_from_reading;
-    }
-    if (step.state.open) step.state.open.cycle += ended;
-    for (const record of step.records) record.cycle += ended;
-    for (const effect of step.effects)
-      if (effect.type === "create_work_order") effect.work_order.cycle += ended;
-  }
-  if (pm.switched_off_reason === null) return step;
-  return followedBy(
-    { ...step, state: { ...step.state, open: null }, effects: [] },
-    { type: "switch_off", day, reason: pm.switched_off_reason },
-  );
-}
-
-function planChanged(pm: PmRow, plan: PmPlan) {
-  const { time, meter } = plan;
-  if (plan.mode !== pm.mode) return true;
-  if ((time === null) !== (pm.interval_days === null)) return true;
-  if ((meter === null) !== (pm.meter_id === null)) return true;
-  return (
-    (time !== null &&
-      (time.interval_days !== pm.interval_days ||
-        time.lead_days !== pm.lead_days ||
-        pm.start_on === null ||
-        time.start_day !== pmDay(pm.start_on))) ||
-    (meter !== null &&
-      (meter.interval !== pm.meter_interval ||
-        meter.lead_share !== pm.meter_lead_percent / 100 ||
-        meter.start_reading !== pm.start_reading))
-  );
+    switched_off_reason: pm.switched_off_reason,
+  };
 }
 
 function activeCycle(state: PmState) {
@@ -1194,7 +1142,7 @@ function endCycle(
   const step = stepPm(state, {
     ...event,
     day: at,
-    ...(planChanged(pm, state.plan) && {
+    ...(!samePmTriggers(state.plan, planFor(pm)) && {
       next: { plan: planFor(pm), reading },
     }),
   });
@@ -1349,9 +1297,10 @@ function stepWithMeter(
   const first = state
     ? settleWith(pm, state, facts, day)
     : {
-        step: startSchedule(pm, day, undefined, {
-          reading: facts?.last ?? null,
-        }),
+        step: startPmSchedule(
+          planFor(pm),
+          startFacts(pm, day, facts?.last ?? null),
+        ),
         adjustment: facts?.history.rollover_adjustment ?? pm.meter_adjustment,
       };
   return {
@@ -1999,59 +1948,33 @@ export function createPmsService(pool: Pool, now = Date.now) {
         if (!pm) throw new Error("pm_missing_after_save");
         const old = pm.schedule;
         const facts = meter ? await meterFacts(tx.client, meter, clock) : null;
-        const sameTime =
-          current !== null &&
-          current.interval_days === pm.interval_days &&
-          current.lead_days === pm.lead_days &&
-          current.start_on === pm.start_on &&
-          current.mode === pm.mode;
-        const sameMeter =
-          current !== null &&
-          current.meter_id === pm.meter_id &&
-          current.meter_interval === pm.meter_interval &&
-          current.start_reading === pm.start_reading &&
-          current.meter_lead_percent === pm.meter_lead_percent &&
-          current.mode === pm.mode;
-        const adjustment =
-          facts && current?.meter_id !== pm.meter_id
-            ? { meter_adjustment: facts.history.rollover_adjustment }
-            : {};
+        const sameMeter = old !== null && current?.meter_id === pm.meter_id;
+        const rollover = facts?.history.rollover_adjustment ?? 0;
+        const plan = planFor(pm);
         if (
           (old || !pm.switched_off) &&
           !old?.open &&
-          (!old || !sameTime || !sameMeter)
+          (!old || !sameMeter || !samePmTriggers(old.plan, plan))
         ) {
+          const start = startFacts(pm, day, facts?.last ?? null);
           const last = await tx.client.query<{ due: string | null }>(
             "SELECT max(due_on)::text AS due FROM pm_cycle_outcome WHERE pm_id=$1",
             [pm.id],
           );
-          const priorDue = last.rows[0]?.due;
-          const rollover = facts?.history.rollover_adjustment ?? 0;
-          const runningMeter =
-            old?.plan.meter &&
-            old.meter_start !== null &&
-            current?.meter_id === pm.meter_id &&
-            current?.start_reading === pm.start_reading
-              ? old.meter_start + rollover - pm.meter_adjustment
-              : undefined;
-          const step = startSchedule(
-            pm,
-            Math.max(day, priorDue ? pmDay(priorDue) + 1 : day),
-            old ?? undefined,
-            {
-              time:
-                old?.plan.time && sameTime
-                  ? (old.time_start ?? undefined)
-                  : undefined,
-              meter: runningMeter,
-              reading: facts?.last ?? null,
-            },
-          );
+          const due = last.rows[0]?.due;
+          const step = old
+            ? editPmSchedule(old, plan, {
+                ...start,
+                last_due_day: due ? pmDay(due) : null,
+                same_meter: sameMeter,
+                meter_shift: rollover - pm.meter_adjustment,
+              })
+            : startPmSchedule(plan, start);
           await persist(tx, pm, step, null, {
             ...(facts && { meter_adjustment: rollover }),
           });
-        } else if (adjustment.meter_adjustment !== undefined) {
-          await updateRecord(tx, "pm", pm.id, adjustment);
+        } else if (facts && current?.meter_id !== pm.meter_id) {
+          await updateRecord(tx, "pm", pm.id, { meter_adjustment: rollover });
         }
         return show(tx.client, (await readPm(tx.client, site, pm.id)) ?? pm);
       };

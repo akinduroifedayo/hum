@@ -1672,3 +1672,27 @@ it("n. a copied default PM given a meter trigger has no schedule until its first
   for (const id of [combined, meterOnly])
     assert.equal((await openOrder(id))?.pm_due_reading, 200);
 });
+
+it("o. an interval edited after a rollover with no order open counts from the shifted start, once", async () => {
+  setDay("2028-02-01");
+  const asset = await makeAsset("Sample compressor C-9");
+  const meter = await makeMeter(asset, 0);
+  const pm = (await makePm(asset, meterTrigger(meter, 500, 0))).pm.id;
+  await read(meter, 300);
+  setDay("2028-02-02");
+  await decide(meter, {
+    kind: "rollover",
+    old_final: 300,
+    new_start: 0,
+    effective_at: clock.toISOString(),
+    reading_id: null,
+  });
+  assert.equal((await detail(pm)).pm.next_due_reading, 200);
+  await edit(pm, { meter_interval: 400 });
+  assert.equal((await detail(pm)).pm.next_due_reading, 100);
+  await edit(pm, { meter_interval: 600 });
+  assert.equal((await detail(pm)).pm.next_due_reading, 300);
+  assert.equal(await openOrder(pm), null);
+  await read(meter, 240);
+  assert.equal((await openOrder(pm))?.pm_due_reading, 300);
+});
