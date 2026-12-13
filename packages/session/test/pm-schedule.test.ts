@@ -10,9 +10,14 @@ import {
   type PmState,
   pmCompliance,
   pmDay,
+  pmGoverning,
   pmIsoDay,
+  pmMeterLeadPoint,
   pmNeedsAttention,
+  pmNextDue,
   pmPlanError,
+  pmShares,
+  pmTimeLeadDay,
   samePmWeek,
   startPm,
   stepPm,
@@ -1059,7 +1064,7 @@ describe("never behind and one cycle per due point (#516, verifier on #567)", ()
     assert.equal(p.pm("today").open?.cycle, 1);
   });
 
-  it("a combined PM paused past its time due point restarts the meter, so the meter doesn't end the cycle again", () => {
+  it("a combined PM paused past its time due point keeps the meter's due reading; the meter passing it too is a second paused cycle", () => {
     const p = new Plant();
     p.asset("compressor-1", 0);
     p.add("service", {
@@ -1076,13 +1081,17 @@ describe("never behind and one cycle per due point (#516, verifier on #567)", ()
     p.setAsset("compressor-1", "out_of_service", 1);
     p.read("compressor-1", 60, 450);
     p.tick(91);
-    p.read("compressor-1", 100, 600);
-    assert.deepEqual(
-      p.records.get("service")?.map((r) => [r.governing, r.outcome]),
-      [["time", "paused"]],
-    );
+    const ended = () =>
+      p.records.get("service")?.map((r) => [r.cycle, r.governing, r.outcome]);
+    assert.deepEqual(ended(), [[1, "time", "paused"]]);
     assert.equal(p.pm("service").time_due, 180);
-    assert.equal(p.pm("service").meter_due, 950);
+    assert.equal(p.pm("service").meter_due, 500);
+    p.read("compressor-1", 100, 600);
+    assert.deepEqual(ended(), [
+      [1, "time", "paused"],
+      [2, "meter", "paused"],
+    ]);
+    assert.equal(p.pm("service").meter_due, 1000);
   });
 
   it("a combined PM switched off past its meter due point restarts the time trigger", () => {
@@ -1110,7 +1119,7 @@ describe("never behind and one cycle per due point (#516, verifier on #567)", ()
     assert.equal(p.pm("service").time_due, 120);
   });
 
-  it("a floating combined PM switched off records one cycle and restarts both triggers on switch on", () => {
+  it("a floating combined PM switched off records each trigger that falls due once and restarts both on switch on", () => {
     const p = new Plant();
     p.asset("compressor-1", 0);
     p.add("service", {
@@ -1128,7 +1137,14 @@ describe("never behind and one cycle per due point (#516, verifier on #567)", ()
     p.step("service", { type: "switch_off", day: 1, reason: "Seasonal line" });
     p.tick(91);
     p.read("compressor-1", 100, 600);
-    assert.equal(p.records.get("service")?.length, 1);
+    p.tick(119);
+    assert.deepEqual(
+      p.records.get("service")?.map((r) => [r.cycle, r.governing]),
+      [
+        [1, "time"],
+        [2, "meter"],
+      ],
+    );
     p.step("service", { type: "switch_on", day: 120 });
     assert.equal(p.pm("service").time_due, 210);
     assert.equal(p.pm("service").meter_due, 1100);
@@ -1286,5 +1302,219 @@ describe("the engine's shape (#516)", () => {
     assert.equal(pmDay("1970-01-01"), 0);
     assert.equal(pmIsoDay(pmDay("2027-03-14")), "2027-03-14");
     assert.equal(pmDay("2028-03-01") - pmDay("2028-02-28"), 2);
+  });
+});
+
+describe("meter triggers on asset PMs (#519)", () => {
+  it("records both shares and both intervals on the cycle, so a screen can say which governed and by how much", () => {
+    const p = new Plant();
+    p.asset("compressor-1", 0);
+    p.add("service", {
+      kind: "asset",
+      time: {
+        interval_days: 90,
+        lead_days: 9,
+        start_day: 0,
+        tolerance_share: 0.1,
+      },
+      meter: meter(500, 0),
+      asset_ids: ["compressor-1"],
+    });
+    p.read("compressor-1", 60, 470);
+    p.step("service", { type: "complete", day: 60 });
+    const c = p.last("service");
+    assert.equal(c.governing, "meter");
+    assert.equal(c.meter_share, 0.94);
+    assert.equal(c.time_share, 60 / 90);
+    assert.equal(c.time_interval_days, 90);
+    assert.equal(c.meter_interval, 500);
+  });
+
+  it("exports the lead points and the governing trigger the server and screens show", () => {
+    const p = new Plant();
+    p.asset("pump-9", 14_280);
+    p.add("hours", {
+      kind: "asset",
+      time: null,
+      meter: meter(500, 13_400),
+      asset_ids: ["pump-9"],
+    });
+    const s = p.pm("hours");
+    assert.equal(s.meter_due, 14_400);
+    assert.equal(pmMeterLeadPoint(s), 14_350);
+    assert.equal(pmTimeLeadDay(s), null);
+    assert.equal(pmGoverning(s, 0), "meter");
+    assert.deepEqual(pmShares(s, 0), { time: null, meter: 380 / 500 });
+    assert.deepEqual(pmNextDue(s), {
+      time: null,
+      meter: { start: 13_900, due: 14_400, lead: 14_350 },
+    });
+  });
+
+  it("gives a combined fixed PM with its order open the next time-grid date and no meter point; a floating one gives none", () => {
+    const p = new Plant();
+    p.asset("press-2", 13_000);
+    for (const mode of ["fixed", "floating"] as const)
+      p.add(mode, {
+        kind: "asset",
+        mode,
+        time: {
+          interval_days: 90,
+          lead_days: 9,
+          start_day: 0,
+          tolerance_share: 0.1,
+        },
+        meter: meter(500, 13_000),
+        asset_ids: ["press-2"],
+      });
+    p.read("press-2", 20, 13_460);
+    assert.ok(p.pm("fixed").open);
+    assert.deepEqual(pmNextDue(p.pm("fixed")), {
+      time: { start: 90, due: 180, lead: 171 },
+      meter: null,
+    });
+    assert.deepEqual(pmNextDue(p.pm("floating")), { time: null, meter: null });
+  });
+
+  it("a fixed meter-only PM whose completion reading is confirmed late steps on from that reading, moving its open work order and catch-up grid", () => {
+    const p = new Plant();
+    p.asset("press-1", 14_020);
+    p.add("hours", {
+      kind: "asset",
+      time: null,
+      meter: meter(500, 14_020),
+      asset_ids: ["press-1"],
+    });
+    p.read("press-1", 10, 14_480);
+    // Completed while 15,120 was flagged: the confirmed reading then was 14,480.
+    p.step("hours", { type: "complete", day: 12 });
+    assert.equal(p.pm("hours").meter_due, 15_020);
+    p.read("press-1", 20, 14_990);
+    const open = p.pm("hours").open;
+    assert.equal(open?.due_reading, 15_020);
+    const step = p.step("hours", {
+      type: "completion_reading_confirmed",
+      reading: 15_120,
+      current: 15_150,
+      day: 21,
+    });
+    assert.equal(p.pm("hours").open?.cycle, open?.cycle);
+    assert.equal(p.pm("hours").open?.due_reading, 15_520);
+    assert.equal(p.pm("hours").open?.next_grid, 16_020);
+    assert.deepEqual(
+      step.effects.map((e) => e.type),
+      ["update_work_order"],
+    );
+    assert.deepEqual(step.records, []);
+    assert.equal(p.pm("hours").reading, 15_150);
+    assert.equal(p.pm("hours").day, 21);
+  });
+
+  it("a corrected start point is in place before the work order is made, and a void can lower the reading", () => {
+    const p = new Plant();
+    p.asset("motor-2", 0);
+    p.add("motor", {
+      kind: "asset",
+      mode: "floating",
+      time: null,
+      meter: meter(500, 0),
+      asset_ids: ["motor-2"],
+    });
+    p.read("motor-2", 20, 460);
+    p.step("motor", { type: "complete", day: 22 });
+    assert.equal(p.pm("motor").meter_due, 960);
+    // 900 is confirmed today, and the completion reading is now 700: one
+    // work order, for 1,200, made against the corrected start.
+    const up = p.step("motor", {
+      type: "completion_reading_confirmed",
+      reading: 700,
+      current: 1_150,
+      day: 30,
+    });
+    assert.deepEqual(
+      up.effects.map((e) => [
+        e.type,
+        "work_order" in e ? e.work_order.due_reading : null,
+      ]),
+      [["create_work_order", 1_200]],
+    );
+    // Voiding the 1,150 and the reading the cycle completed at: the reading
+    // drops back, the work order already raised stays.
+    const down = p.step("motor", {
+      type: "completion_reading_confirmed",
+      reading: 460,
+      current: 600,
+      day: 31,
+    });
+    assert.equal(p.pm("motor").reading, 600);
+    assert.equal(p.pm("motor").open?.cycle, 2);
+    assert.equal(p.pm("motor").open?.due_reading, 960);
+    assert.deepEqual(
+      down.effects.map((e) => e.type),
+      ["update_work_order"],
+    );
+    assert.equal(p.pm("motor").last_completed_reading, 460);
+  });
+
+  it("corrects nothing once a later cycle has set the start point, and changes nothing when sent twice", () => {
+    const p = new Plant();
+    p.asset("fan-1", 0);
+    p.add("fan", {
+      kind: "asset",
+      mode: "floating",
+      time: null,
+      meter: meter(500, 0),
+      asset_ids: ["fan-1"],
+    });
+    p.read("fan-1", 5, 460);
+    p.step("fan", { type: "complete", day: 6 });
+    p.step("fan", { type: "skip", day: 7, reason: "Done on a breakdown" });
+    const before = structuredClone(p.pm("fan"));
+    const step = p.step("fan", {
+      type: "completion_reading_confirmed",
+      reading: 480,
+      current: 460,
+      day: 7,
+    });
+    assert.deepEqual(step.effects, []);
+    assert.equal(p.pm("fan").meter_due, before.meter_due);
+    const again = p.step("fan", {
+      type: "completion_reading_confirmed",
+      reading: 480,
+      current: 460,
+      day: 7,
+    });
+    assert.deepEqual(again.effects, []);
+    assert.deepEqual(again.state, step.state);
+  });
+
+  it("refuses a correction with a reading or day that isn't usable", () => {
+    const p = new Plant();
+    p.asset("pump-4", 0);
+    p.add("hours", {
+      kind: "asset",
+      time: null,
+      meter: meter(500, 0),
+      asset_ids: ["pump-4"],
+    });
+    p.tick(5);
+    throwsCode(
+      () =>
+        p.step("hours", {
+          type: "completion_reading_confirmed",
+          reading: 10,
+          current: Number.NaN,
+        }),
+      "not_a_number",
+    );
+    throwsCode(
+      () =>
+        p.step("hours", {
+          type: "completion_reading_confirmed",
+          reading: 10,
+          day: 4,
+        }),
+      "day_behind",
+    );
   });
 });

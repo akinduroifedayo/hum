@@ -1,4 +1,12 @@
+import { numberInput } from "./meters.ts";
 import { isObject } from "./parse.ts";
+import {
+  type PmDueSortable,
+  type PmMeterInfo,
+  type PmOpensAt,
+  type PmTriggers,
+  pmDueOrder,
+} from "./pm-meter.ts";
 import {
   PM_DEFAULT_SHARE,
   type PmAssetState,
@@ -7,6 +15,7 @@ import {
   type PmPlan,
   PmScheduleError,
   type PmScheduleErrorCode,
+  type PmTrigger,
   pmDay,
   pmIsoDay,
   pmPlanError,
@@ -71,8 +80,11 @@ export function pmShownState(
   return switchedOff ? "switched_off" : "on";
 }
 
-/** A PM as both clients read it. The REST row adds the optional facts. */
-export interface Pm {
+/**
+ * A PM with a time trigger, a meter trigger or both (#519). The time fields
+ * are all set or all null, and so are the meter fields.
+ */
+export interface PmRow {
   id: string;
   site_id: string;
   /** `PM-0001`; null only on a row from before numbers. */
@@ -81,9 +93,18 @@ export interface Pm {
   title: string;
   sub_type_id: string | null;
   mode: PmMode;
-  interval_days: number;
-  start_on: string;
-  lead_days: number;
+  interval_days: number | null;
+  start_on: string | null;
+  lead_days: number | null;
+  meter_id?: string | null;
+  meter_interval?: number | null;
+  start_reading?: number | null;
+  /** Whole percent of the meter interval before the due reading; default 10. */
+  meter_lead_percent?: number;
+  next_due_reading?: number | null;
+  meter?: PmMeterInfo | null;
+  triggers?: PmTriggers | null;
+  opens_at?: PmOpensAt | null;
   estimated_hours: number | null;
   default_crew_id: string | null;
   urgency: Urgency;
@@ -119,6 +140,12 @@ export interface Pm {
   last_outcome?: PmOutcome | null;
 }
 
+export interface Pm extends PmRow {
+  interval_days: number;
+  start_on: string;
+  lead_days: number;
+}
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const id = (v: unknown): string | null =>
   typeof v === "string" && UUID.test(v) ? v.toLowerCase() : null;
@@ -139,7 +166,7 @@ const day = (v: unknown): string | null => {
   return isDay(head) ? head : null;
 };
 
-export function readPm(row: unknown): Pm | null {
+export function readPmRow(row: unknown): PmRow | null {
   if (!isObject(row)) return null;
   const pmId = id(row.id);
   const site = id(row.site_id);
@@ -148,17 +175,26 @@ export function readPm(row: unknown): Pm | null {
   const interval = whole(row.interval_days);
   const lead = whole(row.lead_days);
   const start = day(row.start_on);
+  const meterId = id(row.meter_id);
+  const meterInterval = number(row.meter_interval);
+  const startReading = number(row.start_reading);
   const cycle = whole(row.cycle_index);
   const version = whole(row.version);
+  const timed = interval !== null && lead !== null && start !== null;
+  const metered =
+    meterId !== null && meterInterval !== null && startReading !== null;
   if (
     !pmId ||
     !site ||
     !asset ||
     title === null ||
     (row.mode !== "fixed" && row.mode !== "floating") ||
-    interval === null ||
-    lead === null ||
-    !start ||
+    (!timed &&
+      (row.interval_days != null ||
+        row.lead_days != null ||
+        row.start_on != null)) ||
+    (!metered && row.meter_id != null) ||
+    (!timed && !metered) ||
     !isUrgency(row.urgency) ||
     cycle === null ||
     version === null
@@ -166,7 +202,7 @@ export function readPm(row: unknown): Pm | null {
     return null;
   const next = day(row.next_due_on);
   const code = text(row.code);
-  const pm: Pm = {
+  const pm: PmRow = {
     id: pmId,
     site_id: site,
     code: code ? code : null,
@@ -174,9 +210,9 @@ export function readPm(row: unknown): Pm | null {
     title,
     sub_type_id: id(row.sub_type_id),
     mode: row.mode,
-    interval_days: interval,
-    start_on: start,
-    lead_days: lead,
+    interval_days: timed ? interval : null,
+    start_on: timed ? start : null,
+    lead_days: timed ? lead : null,
     estimated_hours: number(row.estimated_hours),
     default_crew_id: id(row.default_crew_id),
     urgency: row.urgency,
@@ -187,6 +223,13 @@ export function readPm(row: unknown): Pm | null {
     version,
     group_key: next ? pmGroupKey(asset, next) : null,
   };
+  if (metered) {
+    pm.meter_id = meterId;
+    pm.meter_interval = meterInterval;
+    pm.start_reading = startReading;
+    pm.meter_lead_percent = whole(row.meter_lead_percent) ?? 10;
+    pm.next_due_reading = number(row.next_due_reading);
+  }
   if (isPmAssetState(row.asset_state)) pm.asset_state = row.asset_state;
   if (typeof row.asset_name === "string") pm.asset_name = row.asset_name;
   if ("asset_code" in row) pm.asset_code = text(row.asset_code) || null;
@@ -214,7 +257,25 @@ export function readPm(row: unknown): Pm | null {
   if ("last_outcome" in row)
     pm.last_outcome =
       row.last_outcome === null ? null : readPmOutcome(row.last_outcome);
+  if (isObject(row.meter)) pm.meter = row.meter as unknown as PmMeterInfo;
+  if (isObject(row.triggers))
+    pm.triggers = row.triggers as unknown as PmTriggers;
+  if ("opens_at" in row)
+    pm.opens_at = isObject(row.opens_at)
+      ? (row.opens_at as unknown as PmOpensAt)
+      : null;
   return pm;
+}
+
+export function readPm(row: unknown): Pm | null {
+  const pm = readPmRow(row);
+  return pm && pmHasTime(pm) ? pm : null;
+}
+
+export function pmHasTime(pm: PmRow): pm is Pm {
+  return (
+    pm.interval_days !== null && pm.start_on !== null && pm.lead_days !== null
+  );
 }
 
 export interface PmOutcome {
@@ -227,6 +288,15 @@ export interface PmOutcome {
   reason: string | null;
   work_order_id: string | null;
   work_order_code: string | null;
+  /** Meter and combined PMs (#519): the cycle's due reading and the reading it ended at. */
+  due_reading?: number | null;
+  ended_reading?: number | null;
+  /** The trigger that governed, and how far through its interval each trigger was. */
+  governing?: PmTrigger | null;
+  time_share?: number | null;
+  meter_share?: number | null;
+  time_interval_days?: number | null;
+  meter_interval?: number | null;
 }
 
 export function readPmOutcome(row: unknown): PmOutcome | null {
@@ -236,7 +306,7 @@ export function readPmOutcome(row: unknown): PmOutcome | null {
   const ended = day(row.ended_on);
   if (!outcomeId || cycle === null || !ended || !isPmCycleOutcome(row.outcome))
     return null;
-  return {
+  const outcome: PmOutcome = {
     id: outcomeId,
     pm_id: id(row.pm_id),
     cycle_index: cycle,
@@ -247,6 +317,16 @@ export function readPmOutcome(row: unknown): PmOutcome | null {
     work_order_id: id(row.work_order_id),
     work_order_code: text(row.work_order_code) || null,
   };
+  if (row.governing === "time" || row.governing === "meter") {
+    outcome.governing = row.governing;
+    outcome.due_reading = number(row.due_reading);
+    outcome.ended_reading = number(row.ended_reading);
+    outcome.time_share = number(row.time_share);
+    outcome.meter_share = number(row.meter_share);
+    outcome.time_interval_days = whole(row.time_interval_days);
+    outcome.meter_interval = number(row.meter_interval);
+  }
+  return outcome;
 }
 
 /** Newest cycle first, as the PM page lists them. */
@@ -290,7 +370,6 @@ const ENDED_STATUSES: readonly WorkOrderStatus[] = [
   "cancelled",
 ];
 
-/** The REST detail's `open_work_order`. */
 export function readPmOpenOrder(row: unknown): PmOpenOrder | null {
   if (!isObject(row)) return null;
   const orderId = id(row.id);
@@ -309,6 +388,41 @@ export function readPmOpenOrder(row: unknown): PmOpenOrder | null {
     on_time_from: window?.from ?? null,
     on_time_through: window?.through ?? null,
     group_key: text(row.group_key),
+  };
+}
+
+export interface PmRowOpenOrder extends Omit<PmOpenOrder, "due_on"> {
+  due_on: string | null;
+  due_reading: number | null;
+  tolerance_reading: number | null;
+  reading_from: number | null;
+  reading_through: number | null;
+}
+
+export function readPmRowOpenOrder(row: unknown): PmRowOpenOrder | null {
+  if (!isObject(row)) return null;
+  const reading = number(row.pm_due_reading);
+  const window = number(row.pm_tolerance_reading);
+  const dated = readPmOpenOrder(row);
+  const orderId = id(row.id);
+  if (!orderId || (!dated && reading === null)) return null;
+  return {
+    ...(dated ?? {
+      id: orderId,
+      code: text(row.code) || null,
+      status: isWorkOrderStatus(row.status) ? row.status : null,
+      cycle_index: whole(row.pm_cycle_index) ?? 0,
+      version: whole(row.pm_version),
+      on_time_from: null,
+      on_time_through: null,
+      group_key: null,
+    }),
+    due_on: dated?.due_on ?? null,
+    due_reading: reading,
+    tolerance_reading: reading === null ? null : window,
+    reading_from: reading !== null && window !== null ? reading - window : null,
+    reading_through:
+      reading !== null && window !== null ? reading + window : null,
   };
 }
 
@@ -370,19 +484,22 @@ export type PmPausedBy = "out_of_service" | "in_storage";
 export interface PmTolerance {
   share: number;
   source: "pm" | "site";
-  /** Days each side of the due point (share of the interval). */
+  /** Days each side of the due point (share of the interval); 0 without a time trigger. */
   days: number;
+  /** Reading each side of the due reading, on a meter or combined PM (#519). */
+  reading?: number;
 }
 
 export function pmTolerance(
-  pm: Pick<Pm, "tolerance_share" | "interval_days">,
+  pm: Pick<PmRow, "tolerance_share" | "interval_days" | "meter_interval">,
   siteShare: number,
 ): PmTolerance {
   const share = pm.tolerance_share ?? siteShare;
   return {
     share,
     source: pm.tolerance_share === null ? "site" : "pm",
-    days: share * pm.interval_days,
+    days: share * (pm.interval_days ?? 0),
+    ...(pm.meter_interval != null && { reading: share * pm.meter_interval }),
   };
 }
 
@@ -391,8 +508,8 @@ export function pmPercent(share: number): number {
   return Math.round(share * 10_000) / 100;
 }
 
-export interface PmView {
-  pm: Pm;
+export interface PmView<P extends PmRow = Pm> {
+  pm: P;
   state: PmShownState;
   pausedBy: PmPausedBy | null;
   next: PmNext;
@@ -401,15 +518,15 @@ export interface PmView {
   tolerance: PmTolerance;
 }
 
-export function pmView(
-  pm: Pm,
+export function pmView<P extends PmRow = Pm>(
+  pm: P,
   facts: {
     assetState: PmAssetState;
     siteShare: number;
     open: PmOpenOrder | null;
     last: PmOutcome | null;
   },
-): PmView {
+): PmView<P> {
   const state = pm.state ?? pmShownState(pm.switched_off, facts.assetState);
   const pausedBy =
     state === "paused" &&
@@ -481,18 +598,18 @@ export interface PmListAsset {
 }
 
 /** One asset and its PMs; rows due in one week sit in one band. */
-interface PmListGroup {
+interface PmListGroup<P extends PmRow = Pm> {
   asset: PmListAsset;
-  items: PmListItem[];
+  items: PmListItem<P>[];
 }
 
-export type PmListItem =
-  | { kind: "row"; row: PmView }
+export type PmListItem<P extends PmRow = Pm> =
+  | { kind: "row"; row: PmView<P> }
   /** Two or more of the asset's PMs due the same week (PM rule 6). */
-  | { kind: "week"; week_start: string; rows: PmView[] };
+  | { kind: "week"; week_start: string; rows: PmView<P>[] };
 
-export interface PmList {
-  groups: PmListGroup[];
+export interface PmList<P extends PmRow = Pm> {
+  groups: PmListGroup<P>[];
   /** PMs at the site. */
   total: number;
   /** PMs the search and filter keep. */
@@ -503,36 +620,51 @@ export interface PmList {
 const fold = (s: string) =>
   s.normalize("NFD").replace(/\p{M}/gu, "").toLocaleLowerCase();
 
-function matches(view: PmView, asset: PmListAsset, words: string): boolean {
+function matches<P extends PmRow>(
+  view: PmView<P>,
+  asset: PmListAsset,
+  words: string,
+): boolean {
   if (!words) return true;
   return [view.pm.title, view.pm.code, asset.name, asset.code].some(
     (field) => field != null && fold(field).includes(words),
   );
 }
 
-const byDue = (a: PmView, b: PmView) => {
-  const da = a.next.kind === "date" ? a.next.due_on : null;
-  const db = b.next.kind === "date" ? b.next.due_on : null;
-  if (da !== db) {
-    if (da === null) return 1;
-    if (db === null) return -1;
-    return da < db ? -1 : 1;
-  }
-  return a.pm.title.localeCompare(b.pm.title) || a.pm.id.localeCompare(b.pm.id);
-};
+export function pmSortable(
+  pm: Pick<PmRow, "id" | "title" | "next_due_on" | "triggers">,
+  live: boolean,
+): PmDueSortable {
+  const forecast = pm.triggers?.meter?.forecast;
+  return {
+    id: pm.id,
+    title: pm.title,
+    due_on: live ? pm.next_due_on : null,
+    forecast_on: live && forecast?.kind === "date" ? forecast.on : null,
+  };
+}
+
+const viewSortable = <P extends PmRow>(view: PmView<P>) =>
+  pmSortable(
+    view.pm,
+    view.next.kind !== "ended" && view.next.kind !== "switched_off",
+  );
+
+const byDue = <P extends PmRow>(a: PmView<P>, b: PmView<P>) =>
+  pmDueOrder(viewSortable(a), viewSortable(b));
 
 /**
  * The register: grouped by asset name and code, dated PMs first by due
  * point, undated ones after them with their asset. Search matches the PM's
  * title or number and the asset's name or code.
  */
-export function pmList(
-  views: readonly PmView[],
-  assetOf: (pm: Pm) => PmListAsset,
+export function pmList<P extends PmRow = Pm>(
+  views: readonly PmView<P>[],
+  assetOf: (pm: P) => PmListAsset,
   filter: { query: string; state: PmStateFilter },
-): PmList {
+): PmList<P> {
   const words = fold(filter.query.trim());
-  const byAsset = new Map<string, { asset: PmListAsset; views: PmView[] }>();
+  const byAsset = new Map<string, { asset: PmListAsset; views: PmView<P>[] }>();
   let shown = 0;
   for (const view of views) {
     const asset = assetOf(view.pm);
@@ -557,12 +689,12 @@ export function pmList(
   return { groups, total: views.length, shown };
 }
 
-function weekBands(rows: PmView[]): PmListItem[] {
+function weekBands<P extends PmRow>(rows: PmView<P>[]): PmListItem<P>[] {
   const counts = new Map<string, number>();
   for (const row of rows)
     if (row.next.kind === "date")
       counts.set(row.next.group_key, (counts.get(row.next.group_key) ?? 0) + 1);
-  const items: PmListItem[] = [];
+  const items: PmListItem<P>[] = [];
   for (const row of rows) {
     const key = row.next.kind === "date" ? row.next.group_key : null;
     const last = items.at(-1);
@@ -599,6 +731,20 @@ export interface PmDraft {
   /** Admin only: inherit the site's share, or set this PM's own. */
   tolerance: "site" | "pm";
   tolerance_percent: string;
+  /** #519: the triggers picked; absent reads as time. */
+  trigger?: PmTriggerChoice;
+  meter_id?: string;
+  meter_interval?: string;
+  start_reading?: string;
+  /** A whole percent, 0 to 99. */
+  meter_lead_percent?: string;
+}
+
+export type PmTriggerChoice = "time" | "meter" | "both";
+
+export function pmTriggerChoice(pm: PmRow): PmTriggerChoice {
+  if (!pm.meter_id) return "time";
+  return pmHasTime(pm) ? "both" : "meter";
 }
 
 /** A new PM: Fixed and Normal, starting today (DESIGN.md, PM setup). */
@@ -616,17 +762,23 @@ export function newPmDraft(today: string, assetId = ""): PmDraft {
     urgency: "normal",
     tolerance: "site",
     tolerance_percent: "",
+    trigger: "time",
+    meter_id: "",
+    meter_interval: "",
+    start_reading: "",
+    meter_lead_percent: "10",
   };
 }
 
-export function pmDraftOf(pm: Pm): PmDraft {
+export function pmDraftOf(pm: PmRow): PmDraft {
+  const text = (n: number | null | undefined) => (n == null ? "" : String(n));
   return {
     asset_id: pm.asset_id,
     title: pm.title,
     mode: pm.mode,
-    interval_days: String(pm.interval_days),
-    start_on: pm.start_on,
-    lead_days: String(pm.lead_days),
+    interval_days: text(pm.interval_days),
+    start_on: pm.start_on ?? "",
+    lead_days: text(pm.lead_days),
     sub_type_id: pm.sub_type_id ?? "",
     estimated_hours:
       pm.estimated_hours === null ? "" : String(pm.estimated_hours),
@@ -635,6 +787,11 @@ export function pmDraftOf(pm: Pm): PmDraft {
     tolerance: pm.tolerance_share === null ? "site" : "pm",
     tolerance_percent:
       pm.tolerance_share === null ? "" : String(pmPercent(pm.tolerance_share)),
+    trigger: pmTriggerChoice(pm),
+    meter_id: pm.meter_id ?? "",
+    meter_interval: text(pm.meter_interval),
+    start_reading: text(pm.start_reading),
+    meter_lead_percent: String(pm.meter_lead_percent ?? 10),
   };
 }
 
@@ -658,8 +815,23 @@ export type PmFieldProblem =
   | "not_hours"
   | "share_out_of_range";
 
+export type PmMeterField =
+  | "meter_id"
+  | "meter_interval"
+  | "start_reading"
+  | "meter_lead_percent";
+
+export type PmMeterFieldProblem =
+  | "blank"
+  | "not_a_number"
+  | "interval_not_positive"
+  | "reading_negative"
+  | "not_whole_percent"
+  | "not_on_asset";
+
 export interface PmDraftCheck {
   problems: Partial<Record<PmField, PmFieldProblem>>;
+  meterProblems: Partial<Record<PmMeterField, PmMeterFieldProblem>>;
   /** The longest lead the typed interval allows, once the interval is valid. */
   leadMax: number | null;
   /** The plan the engine checks, once the schedule fields read. */
@@ -690,62 +862,151 @@ function draftShare(draft: PmDraft, siteShare: number): number | null {
 }
 
 /**
+ * The meter block as typed (#519), checked as the server checks it: an
+ * interval above 0 and a start reading of 0 or more, decimals allowed, and
+ * a whole lead percent from 0 to 99. `meters` are the asset's meters, when
+ * the form has them.
+ */
+export function checkPmMeter(
+  draft: PmDraft,
+  meters?: readonly { id: string; asset_id: string }[],
+): {
+  problems: Partial<Record<PmMeterField, PmMeterFieldProblem>>;
+  meter: {
+    meter_id: string;
+    interval: number;
+    start_reading: number;
+    lead_percent: number;
+  } | null;
+} {
+  const problems: Partial<Record<PmMeterField, PmMeterFieldProblem>> = {};
+  const meterId = (draft.meter_id ?? "").trim().toLowerCase();
+  if (!UUID.test(meterId)) problems.meter_id = "blank";
+  else if (
+    meters &&
+    !meters.some((m) => m.id === meterId && m.asset_id === draft.asset_id)
+  )
+    problems.meter_id = "not_on_asset";
+  const typed = (value: string | undefined) => {
+    const trimmed = (value ?? "").trim();
+    return trimmed === ""
+      ? ("blank" as const)
+      : (numberInput(trimmed) ?? ("not_a_number" as const));
+  };
+  const interval = typed(draft.meter_interval);
+  if (typeof interval !== "number") problems.meter_interval = interval;
+  else if (interval <= 0) problems.meter_interval = "interval_not_positive";
+  const start = typed(draft.start_reading);
+  if (typeof start !== "number") problems.start_reading = start;
+  else if (start < 0) problems.start_reading = "reading_negative";
+  const leadText = (draft.meter_lead_percent ?? "").trim();
+  const lead = /^\d{1,2}$/.test(leadText) ? Number(leadText) : null;
+  if (leadText === "") problems.meter_lead_percent = "blank";
+  else if (lead === null) problems.meter_lead_percent = "not_whole_percent";
+  return {
+    problems,
+    meter:
+      Object.keys(problems).length === 0 &&
+      typeof interval === "number" &&
+      typeof start === "number" &&
+      lead !== null
+        ? {
+            meter_id: meterId,
+            interval,
+            start_reading: start,
+            lead_percent: lead,
+          }
+        : null,
+  };
+}
+
+/**
  * Checks the form the way the server will, with the engine's own plan check
  * (`pmPlanError`) for the schedule, so the lead limit shows before saving.
  */
 export function checkPmDraft(
   draft: PmDraft,
-  at: { today: string; siteShare: number },
+  at: {
+    today: string;
+    siteShare: number;
+    meters?: readonly { id: string; asset_id: string }[];
+  },
 ): PmDraftCheck {
+  const trigger = draft.trigger ?? "time";
   const problems: Partial<Record<PmField, PmFieldProblem>> = {};
   if (!UUID.test(draft.asset_id)) problems.asset_id = "blank";
   const title = titleProblem(draft.title);
   if (title === "blank" || title === "too_long") problems.title = title;
   const hours = estimateProblem(draft.estimated_hours);
   if (hours) problems.estimated_hours = "not_hours";
-  const start = draft.start_on.trim();
-  if (!isDay(start) || start < "0100-01-01") problems.start_on = "not_a_date";
-  const interval = wholeOf(draft.interval_days);
-  const lead = wholeOf(draft.lead_days);
-  if (typeof interval !== "number") problems.interval_days = interval;
-  if (typeof lead !== "number") problems.lead_days = lead;
   const share = draftShare(draft, at.siteShare);
   if (share === null) problems.tolerance_share = "share_out_of_range";
+  const metered = trigger === "time" ? null : checkPmMeter(draft, at.meters);
+  const meterProblems = metered?.problems ?? {};
+  const meter = metered?.meter
+    ? {
+        interval: metered.meter.interval,
+        lead_share: metered.meter.lead_percent / 100,
+        start_reading: metered.meter.start_reading,
+        tolerance_share: share ?? PM_DEFAULT_SHARE,
+      }
+    : null;
 
   let leadMax: number | null = null;
   let plan: PmPlan | null = null;
-  if (typeof interval === "number" && !problems.start_on) {
-    const from = Math.max(pmDay(at.today), pmDay(start));
-    if (interval > LAST_DAY - from) problems.interval_days = "too_far";
-    else {
+  if (trigger === "meter") {
+    if (meter)
       plan = {
         kind: "asset",
         mode: draft.mode,
-        meter: null,
+        meter,
         asset_ids: [draft.asset_id || "asset"],
-        time: {
-          start_day: pmDay(start),
-          interval_days: interval,
-          lead_days: typeof lead === "number" ? lead : 0,
-          tolerance_share: share ?? PM_DEFAULT_SHARE,
-        },
+        time: null,
       };
-      const error = pmPlanError(plan);
-      if (error === "interval_not_positive")
-        problems.interval_days = "interval_not_positive";
-      else if (interval > 0) leadMax = interval - 1;
-      if (error === "time_lead_not_shorter" && typeof lead === "number")
-        problems.lead_days = "lead_not_shorter";
-      if (error === "share_out_of_range")
-        problems.tolerance_share = "share_out_of_range";
-      if (typeof lead !== "number" || share === null || error) plan = null;
+  } else {
+    const start = draft.start_on.trim();
+    if (!isDay(start) || start < "0100-01-01") problems.start_on = "not_a_date";
+    const interval = wholeOf(draft.interval_days);
+    const lead = wholeOf(draft.lead_days);
+    if (typeof interval !== "number") problems.interval_days = interval;
+    if (typeof lead !== "number") problems.lead_days = lead;
+    if (typeof interval === "number" && !problems.start_on) {
+      const from = Math.max(pmDay(at.today), pmDay(start));
+      if (interval > LAST_DAY - from) problems.interval_days = "too_far";
+      else {
+        plan = {
+          kind: "asset",
+          mode: draft.mode,
+          meter: trigger === "both" ? meter : null,
+          asset_ids: [draft.asset_id || "asset"],
+          time: {
+            start_day: pmDay(start),
+            interval_days: interval,
+            lead_days: typeof lead === "number" ? lead : 0,
+            tolerance_share: share ?? PM_DEFAULT_SHARE,
+          },
+        };
+        const error = pmPlanError(plan);
+        if (error === "interval_not_positive")
+          problems.interval_days = "interval_not_positive";
+        else if (interval > 0) leadMax = interval - 1;
+        if (error === "time_lead_not_shorter" && typeof lead === "number")
+          problems.lead_days = "lead_not_shorter";
+        if (error === "share_out_of_range")
+          problems.tolerance_share = "share_out_of_range";
+        if (typeof lead !== "number" || share === null || error) plan = null;
+      }
     }
   }
+  const ok =
+    Object.keys(problems).length === 0 &&
+    Object.keys(meterProblems).length === 0;
   return {
     problems,
+    meterProblems,
     leadMax,
-    plan: Object.keys(problems).length === 0 ? plan : null,
-    ok: Object.keys(problems).length === 0,
+    plan: ok ? plan : null,
+    ok,
   };
 }
 
@@ -757,7 +1018,7 @@ export function checkPmDraft(
  */
 export function pmSaveBody(
   draft: PmDraft,
-  at: { editTolerance: boolean; current?: Pm },
+  at: { editTolerance: boolean; current?: PmRow },
 ): Record<string, unknown> {
   const body: Record<string, unknown> = {
     ...(at.current && { version: at.current.version }),
@@ -778,16 +1039,52 @@ export function pmSaveBody(
     const before = at.current ? at.current.tolerance_share : null;
     if (share !== before) body.tolerance_share = share;
   }
+  const trigger = draft.trigger ?? "time";
+  if (trigger === "meter")
+    Object.assign(body, {
+      interval_days: null,
+      start_on: null,
+      lead_days: null,
+    });
+  if (trigger === "time") {
+    if (at.current?.meter_id)
+      Object.assign(body, {
+        meter_id: null,
+        meter_interval: null,
+        start_reading: null,
+      });
+  } else
+    Object.assign(body, {
+      meter_id: (draft.meter_id ?? "").trim().toLowerCase(),
+      meter_interval: numberInput(draft.meter_interval ?? ""),
+      start_reading: numberInput(draft.start_reading ?? ""),
+      meter_lead_percent: Number((draft.meter_lead_percent ?? "").trim()),
+    });
   return body;
 }
 
 /** The schedule fields an edit changed, which make the server work it out again. */
-export function pmScheduleChanged(draft: PmDraft, pm: Pm): boolean {
+export function pmScheduleChanged(draft: PmDraft, pm: PmRow): boolean {
+  const trigger = draft.trigger ?? "time";
+  const meter = trigger !== "time";
+  const time = trigger !== "meter";
+  const same = (typed: string | undefined, saved: number | null | undefined) =>
+    saved == null
+      ? (typed ?? "").trim() === ""
+      : numberInput(typed ?? "") === saved;
   return (
     draft.mode !== pm.mode ||
-    draft.interval_days.trim() !== String(pm.interval_days) ||
-    draft.lead_days.trim() !== String(pm.lead_days) ||
-    draft.start_on.trim() !== pm.start_on
+    trigger !== pmTriggerChoice(pm) ||
+    (time &&
+      (draft.interval_days.trim() !== String(pm.interval_days) ||
+        draft.lead_days.trim() !== String(pm.lead_days) ||
+        draft.start_on.trim() !== pm.start_on)) ||
+    (meter &&
+      ((draft.meter_id ?? "").trim().toLowerCase() !== pm.meter_id ||
+        !same(draft.meter_interval, pm.meter_interval) ||
+        !same(draft.start_reading, pm.start_reading) ||
+        (draft.meter_lead_percent ?? "").trim() !==
+          String(pm.meter_lead_percent ?? 10)))
   );
 }
 

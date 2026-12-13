@@ -59,6 +59,7 @@ ALTER TABLE pm
     (kind = 'asset' AND asset_id IS NOT NULL AND location_id IS NULL
       AND checkpoints = '[]'::jsonb)
     OR (kind = 'route' AND asset_id IS NULL AND location_id IS NOT NULL
+      AND meter_id IS NULL
       AND checklist = '[]'::jsonb AND parts = '[]'::jsonb
       AND hum_pm_checkpoints_ok(checkpoints)));
 CREATE INDEX pm_route_checkpoints ON pm USING gin (checkpoints jsonb_path_ops)
@@ -83,7 +84,7 @@ $$;
 CREATE TRIGGER hum_a_pm_route_rules BEFORE INSERT OR UPDATE ON pm
   FOR EACH ROW EXECUTE FUNCTION hum_pm_route_rules();
 
--- 0079's snapshot. A route's version also holds its location and stops; an
+-- 0085's snapshot. A route's version also holds its location and stops; an
 -- asset PM's snapshot is unchanged, so no asset PM gets a new version.
 CREATE OR REPLACE FUNCTION hum_pm_snapshot(target uuid) RETURNS jsonb
 LANGUAGE sql STABLE AS $$
@@ -108,6 +109,9 @@ LANGUAGE sql STABLE AS $$
         ORDER BY x.number DESC LIMIT 1) v
       WHERE (d.pm_id = p.id OR hum_pm_links_procedure(p.id, d.id))
         AND d.archived_at IS NULL AND d.deleted_at IS NULL), '[]'::jsonb))
+    || CASE WHEN p.meter_id IS NULL THEN '{}'::jsonb ELSE jsonb_build_object(
+         'meter_id', p.meter_id, 'meter_interval', p.meter_interval,
+         'start_reading', p.start_reading, 'meter_lead_percent', p.meter_lead_percent) END
     || CASE WHEN p.kind = 'route' THEN jsonb_build_object(
          'kind', p.kind, 'location_id', p.location_id, 'checkpoints', p.checkpoints)
        ELSE '{}'::jsonb END
@@ -118,7 +122,7 @@ DROP TRIGGER hum_z_pm_version ON pm;
 CREATE TRIGGER hum_z_pm_version AFTER INSERT OR UPDATE OF
     asset_id, title, work_type, sub_type_id, mode, interval_days, start_on, lead_days,
     estimated_hours, default_crew_id, urgency, tolerance_share, checklist, parts,
-    location_id, checkpoints
+    meter_id, meter_interval, start_reading, meter_lead_percent, location_id, checkpoints
   ON pm FOR EACH ROW EXECUTE FUNCTION hum_pm_version_of_pm();
 
 -- A cycle's outcome per stop (`PmCycleRecord.checkpoints`), for routes.

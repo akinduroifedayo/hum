@@ -149,6 +149,15 @@ export interface WorkOrder extends WorkOrderPlan {
     title?: string;
     asset_paused?: true;
   };
+  pm_meter?: {
+    pm_id: string;
+    cycle_index: number;
+    due_reading: number;
+    tolerance_reading: number;
+    reading_from: number;
+    reading_through: number;
+    asset_paused?: true;
+  };
   pm_version_id?: string;
   planned_parts?: PartUsed[];
   follow_up_of?: string | null;
@@ -493,6 +502,25 @@ export function workOrderOf(row: unknown): WorkOrder | null {
   const pmTitle = text(nested ? nested.title : row.pm_title);
   const pmPaused =
     (nested ? nested.asset_paused : row.pm_asset_paused) === true;
+  const pmReading = hours(nested ? nested.due_reading : row.pm_due_reading);
+  const pmReadingWindow = hours(
+    nested ? nested.tolerance_reading : row.pm_tolerance_reading,
+  );
+  const pmMeter =
+    pmId &&
+    pmReading !== null &&
+    pmReadingWindow !== null &&
+    typeof pmCycle === "number"
+      ? {
+          pm_id: pmId,
+          cycle_index: pmCycle,
+          due_reading: pmReading,
+          tolerance_reading: pmReadingWindow,
+          reading_from: pmReading - pmReadingWindow,
+          reading_through: pmReading + pmReadingWindow,
+          ...(pmPaused && { asset_paused: true as const }),
+        }
+      : null;
   const window =
     isDay(pmDue) && typeof pmWindow === "number"
       ? pmOnTimeWindow(pmDue, pmWindow)
@@ -527,6 +555,7 @@ export function workOrderOf(row: unknown): WorkOrder | null {
     code: code === "" ? null : code,
     asset_id: asset,
     ...(pm && { pm }),
+    ...(pmMeter && { pm_meter: pmMeter }),
     ...(pmVersionId && { pm_version_id: pmVersionId }),
     ...(pmVersionId &&
       Array.isArray(plannedParts) && { planned_parts: plannedParts }),

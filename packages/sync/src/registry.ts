@@ -498,7 +498,12 @@ export const SYNC_REGISTRY: readonly SyncedTable[] = [
   {
     table: "pm",
     scope: "site_id",
-    hidden: ["schedule", "next_check_on"],
+    hidden: [
+      "schedule",
+      "next_check_on",
+      "meter_adjustment",
+      "last_completed_at",
+    ],
     ops: ["command"],
     writable: [],
     needs: "skipPmCycle",

@@ -108,7 +108,12 @@ function check(id: string, w: Watch, step: PmStep) {
       );
     w.due = {
       day: r.due_day,
-      reading: r.due_reading,
+      // The calendar ending a paused cycle leaves the meter's due point (rule 9).
+      reading:
+        r.governing === "time" &&
+        (r.outcome === "paused" || r.outcome === "switched_off")
+          ? null
+          : r.due_reading,
       endDay: r.day,
       endReading: r.reading,
     };

@@ -1,10 +1,14 @@
 import { createRecord, updateRecord, withActor } from "@hum/db";
 import {
+  editPmSchedule,
+  type PmStep,
   pmDay,
   type RouteStop,
   type RouteStopsRefusal,
   readRouteStops,
+  samePmTriggers,
   siteToday,
+  startPmSchedule,
 } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
 import { actAs, mayDo } from "./access.ts";
@@ -26,7 +30,8 @@ const {
   readInputs,
   readablePmSite,
   readPm,
-  startSchedule,
+  planFor,
+  startFacts,
   restopped,
   persist,
   detail,
@@ -154,7 +159,7 @@ export function createRoutesService(pool: Pool, now = Date.now) {
         return { error: "not_found" };
       const pm = await readPm(pool, site, id);
       return pm?.kind === "route"
-        ? detail(pool, pm, today(pm))
+        ? detail(pool, pm, new Date(now()))
         : { error: "not_found" };
     },
 
@@ -264,39 +269,29 @@ export function createRoutesService(pool: Pool, now = Date.now) {
         if (!pm) throw new Error("pm_missing_after_save");
         const old = pm.schedule;
         if ((old || !pm.switched_off) && !old?.open) {
-          if (
-            !old ||
-            !current ||
-            current.interval_days !== pm.interval_days ||
-            current.lead_days !== pm.lead_days ||
-            current.start_on !== pm.start_on ||
-            current.mode !== pm.mode
-          ) {
+          const plan = planFor(pm);
+          const start = startFacts(pm, day, null);
+          let step: PmStep;
+          if (!old) step = startPmSchedule(plan, start);
+          else if (samePmTriggers(old.plan, plan))
+            step = restopped(pm, { state: old, records: [], effects: [] }, day);
+          else {
             const last = await tx.client.query<{ due: string | null }>(
               "SELECT max(due_on)::text AS due FROM pm_cycle_outcome WHERE pm_id=$1",
               [pm.id],
             );
-            const priorDue = last.rows[0]?.due;
-            await persist(
-              tx,
-              pm,
-              startSchedule(
-                pm,
-                Math.max(day, priorDue ? pmDay(priorDue) + 1 : day),
-                old ?? undefined,
-              ),
-              null,
-            );
-          } else
-            await persist(
-              tx,
-              pm,
-              restopped(pm, { state: old, records: [], effects: [] }, day),
-              null,
-            );
+            const due = last.rows[0]?.due;
+            step = editPmSchedule(old, plan, {
+              ...start,
+              last_due_day: due ? pmDay(due) : null,
+              same_meter: true,
+              meter_shift: 0,
+            });
+          }
+          await persist(tx, pm, step, null);
         }
         const saved = (await readPm(tx.client, site, pm.id)) ?? pm;
-        return detail(tx.client, saved, today(saved));
+        return detail(tx.client, saved, new Date(now()));
       });
     },
   };

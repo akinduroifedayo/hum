@@ -143,6 +143,16 @@ const people = (name: string): Shown => {
   };
 };
 
+const sharePercent = (name: string): Shown => ({
+  name,
+  show: (value) =>
+    typeof value === "number"
+      ? t("server.pm.share_percent", {
+          value: Number((value * 100).toFixed(6)),
+        })
+      : UNSHOWN,
+});
+
 const toleranceShare = (): Shown => ({
   name: t("server.pm.tolerance"),
   show: (value) =>
@@ -1469,6 +1479,8 @@ export const AUDIT_COLUMNS = perLanguage(
           "copied_position",
           "not_switched_on_yet",
           "start_on_chosen",
+          "meter_adjustment",
+          "last_completed_at",
         ),
         code: literal(t("server.pm.code")),
         location_id: reference(
@@ -1520,6 +1532,17 @@ export const AUDIT_COLUMNS = perLanguage(
         },
         parts: plannedParts,
         next_due_on: calendarDay(t("server.pm.next_due")),
+        meter_id: reference(t("server.pm.meter")),
+        meter_interval: count(t("server.pm.meter_interval")),
+        start_reading: count(t("server.pm.start_reading")),
+        meter_lead_percent: {
+          name: t("server.pm.meter_lead_percent"),
+          show: (v) =>
+            typeof v === "number"
+              ? t("server.pm.share_percent", { value: v })
+              : UNSHOWN,
+        },
+        next_due_reading: count(t("server.pm.next_due_reading")),
       },
       // PMs drafted by Hum (#525): only a person's decisions show, worded by
       // `pmDraftFieldRows` in `audit.ts`.
@@ -1585,6 +1608,16 @@ export const AUDIT_COLUMNS = perLanguage(
         cycle_index: count(t("server.pm.cycle")),
         due_on: calendarDay(t("server.pm.due")),
         ended_on: calendarDay(t("server.pm.ended_on")),
+        due_reading: count(t("server.pm.due_reading")),
+        ended_reading: count(t("server.pm.ended_reading")),
+        governing: oneOf(t("server.pm.governing"), {
+          time: t("server.pm.governing_time"),
+          meter: t("server.pm.governing_meter"),
+        }),
+        time_share: sharePercent(t("server.pm.time_share")),
+        meter_share: sharePercent(t("server.pm.meter_share")),
+        time_interval_days: count(t("server.pm.interval_days")),
+        meter_interval: count(t("server.pm.meter_interval")),
         work_order_id: reference(t("server.pm.order")),
         outcome: oneOf(t("server.pm.outcome"), {
           on_time: t("server.pm.on_time"),
@@ -2038,11 +2071,17 @@ export const AUDIT_COLUMNS = perLanguage(
       },
       work_order: {
         ...RECORD,
-        ...hidden("pm_cycle_ended", "pm_tolerance_days", "pm_version_id"),
+        ...hidden(
+          "pm_cycle_ended",
+          "pm_tolerance_days",
+          "pm_tolerance_reading",
+          "pm_version_id",
+        ),
         planned_parts: plannedParts,
         pm_id: reference(t("server.pm.record")),
         pm_cycle_index: count(t("server.pm.cycle")),
         pm_due_on: calendarDay(t("server.pm.due")),
+        pm_due_reading: count(t("server.pm.due_reading")),
         pm_version: count(t("server.pm.version")),
         unplanned: yesNo(t("server.audit-columns.workOrder.unplanned")),
         follow_up_of: reference(
