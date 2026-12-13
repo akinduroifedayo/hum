@@ -129,7 +129,6 @@ for (const { revoke, ...request } of agents) {
     body: { ...request, company_role: null },
   });
   if (added.status !== 201) throw new Error(`agent: ${added.status}`);
-  // The answer's key is never printed or kept.
   const { agent } = added.json;
   if (revoke) {
     const keyId = agent.keys[0].id;

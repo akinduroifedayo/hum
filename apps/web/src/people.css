@@ -1003,7 +1003,6 @@
   align-items: center;
   gap: var(--space-sm);
 }
-/* Key endings are mono and never wrap. */
 .agent-row-key,
 .agent-mono {
   font-family: var(--font-mono);

@@ -44,7 +44,6 @@ const PERSON_ONLY_ROUTES: readonly RegExp[] = [
 const PERSON_ONLY_CALLS: readonly RegExp[] = [
   /^POST \/api\/people$/,
   /^POST \/api\/sites\/:siteId\/guests$/,
-  // Agents cannot manage agents.
   /^(?:POST|PATCH|PUT|DELETE) \/api\/agents(?:\/|$)/,
 ];
 
