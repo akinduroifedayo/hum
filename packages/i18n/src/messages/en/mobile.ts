@@ -165,10 +165,9 @@ export const mobile = {
     "New {type} assets with no parent asset start as Not scored and are treated as C for priority.",
   "mobile.asset-types.copy.typePage.editDefaults": "Edit defaults",
   "mobile.asset-types.copy.typePage.setDefaults": "Set defaults",
-  "mobile.asset-types.copy.typePage.laterGroup": "Added in a later version",
-  "mobile.asset-types.copy.typePage.defaultPms": "Default PMs",
   "mobile.asset-types.copy.typePage.spareParts": "Spare parts list",
-  "mobile.asset-types.copy.typePage.nothingYet": "Nothing yet",
+  "mobile.asset-types.copy.typePage.laterParts":
+    "Nothing yet · Added in a later version of Hum",
   "mobile.asset-types.copy.typePage.drawingGroup": "Icon",
   "mobile.asset-types.copy.typePage.noDrawing": "Generic icon",
   "mobile.asset-types.copy.typePage.chooseDrawing": "Choose icon",
@@ -206,8 +205,8 @@ export const mobile = {
     "{plural} keep saved values",
   "mobile.asset-types.copy.typePage.removedFoot":
     "Removed fields no longer show on {type} forms. Assets with a saved value keep it read-only, in exports and in the audit trail.",
-  "mobile.asset-types.copy.typePage.laterNote":
-    "Default PMs and spare parts lists are added in a later version of Hum.",
+  "mobile.asset-types.copy.typePage.laterPartsNote":
+    "Spare parts list · Nothing yet · Added in a later version of Hum",
   "mobile.asset-types.copy.typePage.about": "About this type",
   "mobile.asset-types.copy.typePage.moving": "Moving…",
   "mobile.asset-types.copy.criticality.title": "Default criticality",

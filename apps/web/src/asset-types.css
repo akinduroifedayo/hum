@@ -557,10 +557,7 @@ button.at-crumb {
   margin: 0;
 }
 
-/* Default PMs and spare parts list: a quiet later-version placeholder. */
-.at-later .hum-type-title-section {
-  margin-bottom: var(--space-sm);
-}
+/* Spare parts list: a quiet later-version placeholder. */
 .at-later-rows {
   margin: 0;
   padding: 0;
@@ -578,9 +575,6 @@ button.at-crumb {
   margin-left: auto;
   color: var(--text-muted);
   font-weight: 400;
-}
-.at-later .at-section-note {
-  margin-top: var(--space-sm);
 }
 
 /* Loading geometry */
