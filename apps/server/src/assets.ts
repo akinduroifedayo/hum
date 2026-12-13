@@ -78,7 +78,7 @@ import {
   type createNameplateProofs,
   processNameplateProofs,
 } from "./nameplate.ts";
-import { applyAssetStateToPms, lockAssetPms } from "./pms.ts";
+import { applyAssetStateToPms, lockPmsBeforeAssets } from "./pms.ts";
 
 /**
  * Assets in the trees (#70): every live asset of a site, one asset's page,
@@ -913,7 +913,7 @@ export async function applyAssetCommand(
     moved.push(id);
   if (command.kind === "retire" && command.children !== "move_up")
     moved.push(...(await liveBelow(tx.client, id)).map((a) => a.id));
-  if (moved.length > 0) await lockAssetPms(tx, site, moved);
+  if (moved.length > 0) await lockPmsBeforeAssets(tx, site, moved);
   const read = await tx.client.query<DbDetail>(
     `SELECT ${DETAIL_COLUMNS} FROM asset a
      LEFT JOIN person p ON p.id::text = a.created_by

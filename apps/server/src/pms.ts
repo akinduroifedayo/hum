@@ -335,7 +335,6 @@ function planFor(pm: PmRow, start = pmDay(pm.start_on)): PmPlan {
   };
 }
 
-/** `step`, then one more event. */
 function followedBy(step: PmStep, event: PmEvent): PmStep {
   const next = stepPm(step.state, event);
   return {
@@ -345,7 +344,6 @@ function followedBy(step: PmStep, event: PmEvent): PmStep {
   };
 }
 
-/** A switched-off PM starts switched off, with no work order. */
 function startSchedule(
   pm: PmRow,
   day: number,
@@ -784,11 +782,10 @@ function endCycle(
         record.cycle === scored.cycle ? scored : record,
       );
   }
-  return caughtUp(replan(pm, step, at), today);
+  return advancedTo(replan(pm, step, at), today);
 }
 
-/** A change made earlier on a phone still leaves the PM worked out to today. */
-function caughtUp(step: PmStep, today: number): PmStep {
+function advancedTo(step: PmStep, today: number): PmStep {
   return step.state.day >= today
     ? step
     : followedBy(step, { type: "advance", day: today });
@@ -827,11 +824,7 @@ export async function endPmWorkOrder(
   await persist(tx, pm, endCycle(pm, state, event, today), order);
 }
 
-/**
- * Locks the open work orders and PMs of assets about to change state, before
- * the assets themselves: the order a completion and a skip lock them in.
- */
-export async function lockAssetPms(
+export async function lockPmsBeforeAssets(
   tx: ActorTx,
   site: string,
   assetIds: string[],
@@ -848,11 +841,6 @@ export async function lockAssetPms(
   );
 }
 
-/**
- * Pauses, resumes or ends every PM on assets that just changed state, inside
- * the asset move's transaction (PM rule 9). A phone's move counts from the
- * day it was made there.
- */
 export async function applyAssetStateToPms(
   tx: ActorTx,
   site: string,
@@ -872,7 +860,7 @@ export async function applyAssetStateToPms(
     if (!pm || !state || state.ended) continue;
     const today = localDay(now, pm);
     const made = madeAt ? Math.min(today, localDay(madeAt, pm)) : today;
-    const step = caughtUp(
+    const step = advancedTo(
       stepPm(state, {
         type: "asset_state",
         day: Math.max(state.day, made),
@@ -992,14 +980,13 @@ export async function runPmSweep(pool: Pool, now: Date): Promise<number> {
         const schedule = { ...state };
         if (schedule.plan.time && !schedule.open)
           schedule.plan = planFor(pm, schedule.plan.time.start_day);
-        // The same as a plain advance unless the asset moved without its PM.
-        const step = stepPm(schedule, {
+        const caughtUpWithAsset = stepPm(schedule, {
           type: "asset_state",
           day,
           asset_id: pm.asset_id,
           state: pm.asset_state,
         });
-        await persist(tx, pm, step, null);
+        await persist(tx, pm, caughtUpWithAsset, null);
       }
       return true;
     });
@@ -1031,7 +1018,6 @@ export function createPmsService(pool: Pool, now = Date.now) {
   const today = (pm: PmRow) => localDay(new Date(now()), pm);
   const show = (db: Db, pm: PmRow) => detail(db, pm, today(pm));
 
-  /** One person's change to a PM's schedule, as the engine judges it. */
   async function change(
     person: string,
     site: string,
@@ -1247,7 +1233,6 @@ export function createPmsService(pool: Pool, now = Date.now) {
       });
     },
 
-    /** PM rule 9, Switched off: a person turns a PM off, with a reason. */
     async switchOff(person: string, site: string, id: string, raw: unknown) {
       if (!object(raw) || typeof raw.reason !== "string") return bad("reason");
       const reason = raw.reason.trim();
@@ -1267,7 +1252,6 @@ export function createPmsService(pool: Pool, now = Date.now) {
       }));
     },
 
-    /** Raises the work order of a PM that needs attention, before its lead time. */
     async raise(person: string, site: string, id: string) {
       return change(person, site, id, "planWorkOrders", (day) => ({
         type: "raise_now",

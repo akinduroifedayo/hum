@@ -233,11 +233,15 @@ export function pmHistory(outcomes: readonly PmOutcome[]): PmOutcome[] {
   return [...outcomes].sort((a, b) => b.cycle_index - a.cycle_index);
 }
 
-/** A switched-off PM with no reason was stored before reasons synced, when only an import switched one off. */
+const REASON_BEFORE_REASONS_SYNCED = "import";
+
 function isImportSwitchOff(
   pm: Pick<Pm, "switched_off" | "switched_off_reason">,
 ) {
-  return pm.switched_off && (pm.switched_off_reason ?? "import") === "import";
+  return (
+    pm.switched_off &&
+    (pm.switched_off_reason ?? REASON_BEFORE_REASONS_SYNCED) === "import"
+  );
 }
 
 export interface PmOpenOrder {

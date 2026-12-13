@@ -12,10 +12,6 @@ import {
   startSyncHarness,
 } from "./sync-harness.ts";
 
-// Pausing, resuming, retiring, raising now and Switched off (#520, PM rules
-// 5, 7 and 9). Every PM here runs every 10 days from 1 October with 4 days of
-// lead, so cycles fall due on days 10, 20, 30 and their orders on 6, 16, 26.
-
 let h: SyncHarness;
 let site: string;
 let clock: Date;
@@ -399,7 +395,6 @@ it("switches a PM off with a reason and on again, with who, when and why on its 
   assert.equal(synced?.switched_off_reason, why);
   assert.equal(synced?.switched_off_by_name, "Sample Planner");
 
-  // An edit while it is off keeps it off, and its cycles keep counting.
   const now = (await read(id)).pm;
   await api("Planner", "PATCH", pmPath(id), {
     version: now.version,
@@ -495,8 +490,7 @@ it("starts an imported PM switched off for review, and a person switches it on",
   await sweep(16);
   assert.deepEqual(await ordersOf(id), [{ status: "approved", due: on(20) }]);
 
-  // Switched on before the scheduler first reached it.
-  const other = await withActor(h.appPool, h.admin, async (tx) => {
+  const neverSwept = await withActor(h.appPool, h.admin, async (tx) => {
     await tx.client.query("SELECT set_config('hum.source', 'import', true)");
     return createRecord(tx, "pm", {
       site_id: site,
@@ -507,7 +501,11 @@ it("starts an imported PM switched off for review, and a person switches it on",
       lead_days: 4,
     });
   });
-  const first = await api("Planner", "POST", `${pmPath(other.id)}/switch-on`);
+  const first = await api(
+    "Planner",
+    "POST",
+    `${pmPath(neverSwept.id)}/switch-on`,
+  );
   assert.equal(first.pm.state, "on");
   assert.equal(first.open_work_order?.status, "approved");
 });

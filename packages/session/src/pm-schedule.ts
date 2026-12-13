@@ -203,7 +203,6 @@ export type PmEvent =
     }
   | { type: "switch_off"; day: number; reason: string }
   | { type: "switch_on"; day: number }
-  /** The planner raises the overdue PM's work order now, before its lead time (PM rule 9). */
   | { type: "raise_now"; day: number }
   /** A meter rollover or replacement: new start minus old final (PM rule 10). */
   | { type: "meter_shift"; delta: number }
@@ -843,7 +842,6 @@ function advanceAfterOff(s: PmState, gov: PmTrigger, day: number) {
   }
 }
 
-/** The last completion is more than one interval old (PM rule 9), worked out at `day`. */
 export function pmNeedsAttention(s: PmState, day: number): boolean {
   const { time, meter } = s.plan;
   if (s.ended) return false;
@@ -1148,8 +1146,8 @@ function raiseNow(out: PmStep, day: number) {
   if (s.switched_off) throw new PmScheduleError("pm_switched_off");
   if (!pmNeedsAttention(s, day))
     throw new PmScheduleError("not_overdue_for_completion");
-  // Reaching its lead point today already raised it.
-  if (!s.open) createWorkOrder(out, day);
+  const raisedAtLeadPoint = s.open !== null;
+  if (!raisedAtLeadPoint) createWorkOrder(out, day);
 }
 
 /** Every due point on the meter shifts by the difference, so what is left before each is unchanged. */

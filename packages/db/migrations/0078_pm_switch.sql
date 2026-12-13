@@ -1,6 +1,3 @@
--- Switched off, with who, when and why (#520; GLOSSARY "Switched off"). The
--- reason `import` marks a PM an import brought in (Import rule 5). The PM
--- syncs these, so a phone shows the true reason.
 ALTER TABLE pm
   ADD COLUMN switched_off_reason text,
   ADD COLUMN switched_off_by text,
@@ -33,7 +30,6 @@ BEGIN
 END;
 $$;
 
--- Who and when come from the actor and the clock, never from the writer.
 CREATE FUNCTION hum_pm_switch() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
   IF NOT NEW.switched_off THEN
@@ -55,7 +51,6 @@ $$;
 CREATE TRIGGER hum_b_pm_switch BEFORE INSERT OR UPDATE ON pm
   FOR EACH ROW EXECUTE FUNCTION hum_pm_switch();
 
--- A cycle recorded Switched off keeps who and when beside its reason.
 ALTER TABLE pm_cycle_outcome
   ADD COLUMN switched_off_by text,
   ADD COLUMN switched_off_by_name text,
@@ -73,8 +68,6 @@ CREATE TRIGGER hum_a_pm_outcome_switch BEFORE INSERT ON pm_cycle_outcome
   FOR EACH ROW WHEN (NEW.outcome = 'switched_off')
   EXECUTE FUNCTION hum_pm_outcome_switch();
 
--- Hum's own cancellation of a Retired asset's PM work order reads in each
--- person's language (as 0046 does for an automatic close).
 CREATE OR REPLACE FUNCTION hum_event_reason_key() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
   NEW.reason_message_key := CASE

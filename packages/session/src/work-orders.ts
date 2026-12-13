@@ -147,7 +147,6 @@ export interface WorkOrder extends WorkOrderPlan {
     /** The PM's number and title, when the reader has them. */
     code?: string;
     title?: string;
-    /** Open while its asset is out of service or in storage: a planner decides (PM rule 9). */
     asset_paused?: true;
   };
   pm_version_id?: string;
