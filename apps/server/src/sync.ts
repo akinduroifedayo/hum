@@ -25,6 +25,7 @@ import {
   parseAssetCommand,
   parseChecklistResultInput,
   parseChecklistSignoffInput,
+  parseCheckpointResultInput,
   parseCloseOutChanges,
   parseCloseOutCommand,
   parseConflictCommand,
@@ -130,6 +131,7 @@ import {
 import { applyOtherCost } from "./other-cost.ts";
 import { applyPmSkip, type PmError, parsePmSkip } from "./pms.ts";
 import { sendOfflineRequest } from "./requests.ts";
+import { applyCheckpointResult, routeEntryAsset } from "./route-checkpoints.ts";
 import { applyTriageDecision, type TriageCommandError } from "./triage.ts";
 import { REVIEW_UNDO_GRACE_MS, REVIEW_UNDO_TRIP_MS } from "./undo-time.ts";
 import { applyTimeEntry, switchTimersForStart } from "./work-order-time.ts";
@@ -714,7 +716,9 @@ async function guestWorkOrderOf(
         order = field("work_order_id");
       if (change.op !== "create" || !meter || !order) return null;
       const found = await tx.client.query(
-        `SELECT 1 FROM work_order w JOIN meter m ON m.asset_id=w.asset_id AND m.site_id=w.site_id
+        `SELECT 1 FROM work_order w JOIN meter m ON m.site_id=w.site_id AND (m.asset_id=w.asset_id
+           OR m.asset_id IN (SELECT c.asset_id FROM work_order_checkpoint c
+             WHERE c.work_order_id=w.id AND c.deleted_at IS NULL))
          WHERE w.id=$1 AND w.site_id=$2 AND m.id=$3 AND w.work_type='preventive' AND w.deleted_at IS NULL AND m.deleted_at IS NULL`,
         [order, change.site_id, meter],
       );
@@ -735,6 +739,7 @@ async function guestWorkOrderOf(
     case "comment":
     case "work_order_time":
     case "media":
+    case "checkpoint_result":
       return change.op === "create" ? field("work_order_id") : null;
     default:
       return null;
@@ -777,12 +782,16 @@ const PERSON_NAME = `(SELECT jsonb_build_object('person_name', p.name,
   FROM person p WHERE p.id::text = x.person_id::text)`;
 const GUEST_ASSIGNED = `(SELECT w.id FROM work_order w
   WHERE w.site_id = $1 AND w.assignee_ids ? $5::text)`;
+/** The stops' assets on the route work orders assigned to the guest (#522). */
+const GUEST_STOP_ASSETS = `(SELECT c.asset_id FROM work_order_checkpoint c
+  WHERE c.site_id = $1 AND c.deleted_at IS NULL AND c.work_order_id IN ${GUEST_ASSIGNED})`;
 const GUEST_PULL: Readonly<
   Record<string, { where: string; row?: string; base?: string }>
 > = {
   site: { where: "x.id = $1" },
   meter: {
-    where: `x.site_id=$1 AND EXISTS (SELECT 1 FROM work_order w WHERE w.site_id=$1 AND w.asset_id=x.asset_id AND w.work_type='preventive' AND w.assignee_ids ? $5::text)`,
+    where: `x.site_id=$1 AND (EXISTS (SELECT 1 FROM work_order w WHERE w.site_id=$1 AND w.asset_id=x.asset_id AND w.work_type='preventive' AND w.assignee_ids ? $5::text)
+      OR x.asset_id IN ${GUEST_STOP_ASSETS})`,
   },
   meter_decision: {
     where: `x.site_id=$1 AND EXISTS (SELECT 1 FROM meter_reading r WHERE r.site_id=x.site_id AND r.id=x.reading_id AND r.created_by=$5::text AND r.work_order_id IN ${GUEST_ASSIGNED})`,
@@ -802,13 +811,24 @@ const GUEST_PULL: Readonly<
             'assignee_ids', jsonb_build_array($5::text))`,
   },
   asset: {
-    where: `x.site_id = $1 AND x.id IN (SELECT w.asset_id FROM work_order w
-      WHERE w.site_id = $1 AND w.assignee_ids ? $5::text)`,
+    where: `x.site_id = $1 AND (x.id IN (SELECT w.asset_id FROM work_order w
+      WHERE w.site_id = $1 AND w.assignee_ids ? $5::text) OR x.id IN ${GUEST_STOP_ASSETS})`,
     row: "jsonb_build_object('criticality_by', '{}'::jsonb)",
   },
   location: {
-    where: `x.site_id = $1 AND x.id IN (SELECT w.location_id FROM work_order w
-      WHERE w.site_id = $1 AND w.assignee_ids ? $5::text)`,
+    where: `x.site_id = $1 AND (x.id IN (SELECT w.location_id FROM work_order w
+      WHERE w.site_id = $1 AND w.assignee_ids ? $5::text)
+      OR x.id IN (SELECT a.location_id FROM asset a WHERE a.site_id = $1
+        AND a.id IN ${GUEST_STOP_ASSETS}))`,
+  },
+  work_order_checkpoint: {
+    where: `x.site_id = $1 AND x.work_order_id IN ${GUEST_ASSIGNED}`,
+  },
+  checkpoint_result: {
+    where: `x.site_id = $1 AND x.work_order_id IN ${GUEST_ASSIGNED}`,
+    // Which stops are done shows; who did them, only for the guest's own.
+    row: `CASE WHEN x.created_by = $5::text THEN '{}'::jsonb
+      ELSE jsonb_build_object('created_by', '', 'recorded_by_name', '') END`,
   },
   media: { where: `x.site_id = $1 AND x.work_order_id IN ${GUEST_ASSIGNED}` },
   comment: { where: `x.site_id = $1 AND x.work_order_id IN ${GUEST_ASSIGNED}` },
@@ -1456,6 +1476,15 @@ export function createSyncService({
       if (!input || !UUID_TEXT.test(input.step_id))
         return refuse(change, "invalid", "bad_request");
       result = await applyChecklistResult(
+        tx,
+        who.person_id,
+        { ...input, id: change.record_id, work_order_id: workOrderId },
+        options,
+      );
+    } else if (entry.table === "checkpoint_result") {
+      const input = parseCheckpointResultInput(rest);
+      if (!input) return refuse(change, "invalid", "bad_request");
+      result = await applyCheckpointResult(
         tx,
         who.person_id,
         { ...input, id: change.record_id, work_order_id: workOrderId },
@@ -2212,15 +2241,25 @@ export function createSyncService({
       );
       const locked = order.rows[0];
       // Its asset Retired wins over Closed (#153): accepting attaches and
-      // never reopens. The asset's row is share-locked against a retire.
-      if (locked?.asset_id) {
+      // never reopens. The asset's row is share-locked against a retire. On
+      // a route it is the checkpoint's asset (#522).
+      const assetId =
+        locked &&
+        (locked.asset_id ??
+          (await routeEntryAsset(
+            tx.client,
+            entry.table,
+            change.fields,
+            change.site_id,
+          )));
+      if (assetId) {
         const asset = await tx.client.query<{ retired_at: Date | null }>(
           `SELECT CASE WHEN a.state = 'retired' THEN coalesce(
                     (SELECT max(e.created_at) FROM asset_event e
                      WHERE e.asset_id = a.id AND e.to_state = 'retired'),
                     a.updated_at) END AS retired_at
            FROM asset a WHERE a.id = $1 FOR SHARE`,
-          [locked.asset_id],
+          [assetId],
         );
         const retiredAt = asset.rows[0]?.retired_at;
         if (retiredAt) return { reason: "retired", at: retiredAt };
@@ -2478,10 +2517,19 @@ export function createSyncService({
       [orderId, sent.site_id],
     );
     const current = order.rows[0];
-    const asset = current?.asset_id
+    const assetId =
+      current &&
+      (current.asset_id ??
+        (await routeEntryAsset(
+          tx.client,
+          entry.table,
+          sent.fields,
+          sent.site_id,
+        )));
+    const asset = assetId
       ? await tx.client.query<{ state: string }>(
           "SELECT state FROM asset WHERE id = $1 AND site_id = $2 FOR SHARE",
-          [current.asset_id, sent.site_id],
+          [assetId, sent.site_id],
         )
       : null;
     return {

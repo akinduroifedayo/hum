@@ -45,6 +45,7 @@ import { createNotificationsService } from "../src/notification-inbox.ts";
 import { createNotificationSettingsService } from "../src/notification-settings.ts";
 import { hashPassword } from "../src/passwords.ts";
 import { createPeopleService } from "../src/people.ts";
+import { createRoutesService } from "../src/pm-routes.ts";
 import { createPmsService } from "../src/pms.ts";
 import { createPushService, type RelayClient } from "../src/push.ts";
 import type { RelayPacket } from "../src/push-relay.ts";
@@ -139,6 +140,7 @@ export function services(
     locations: createLocationsService({ pool }),
     meters: createMetersService(pool),
     pms: createPmsService(pool, now),
+    routes: createRoutesService(pool, now),
     assets: createAssetsService({
       pool,
       ...(now && { now: () => new Date(now()) }),

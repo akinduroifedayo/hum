@@ -54,6 +54,8 @@ export interface ChecklistStep extends ChecklistStepFields {
   /** The template it was copied from, if any (the copy is the work order's own). */
   from_template_id: string | null;
   version: number;
+  /** The route stop it belongs to (#522); absent on an asset's work order. */
+  checkpoint_id?: string;
 }
 
 export type ChecklistValue =
@@ -213,6 +215,9 @@ export function checklistStepOf(row: unknown): ChecklistStep | null {
     position,
     from_template_id: text(row.from_template_id),
     version: typeof row.version === "number" ? row.version : 0,
+    ...(typeof row.checkpoint_id === "string"
+      ? { checkpoint_id: row.checkpoint_id }
+      : {}),
     ...fields,
   };
 }

@@ -383,3 +383,28 @@ BEGIN
   RETURN NEW;
 END;
 $$;
+
+-- A follow-up raised from a step at a stop is for that stop's asset, which
+-- also gives it the asset's location.
+CREATE FUNCTION hum_work_order_route_follow_up() RETURNS trigger
+LANGUAGE plpgsql AS $$
+DECLARE
+  stop_asset uuid;
+BEGIN
+  SELECT c.asset_id INTO stop_asset
+  FROM checklist_step s JOIN work_order_checkpoint c ON c.id = s.checkpoint_id
+  WHERE s.id = NEW.follow_up_step_id;
+  IF stop_asset IS NULL THEN
+    RETURN NEW;
+  END IF;
+  IF NEW.asset_id IS NULL THEN
+    NEW.asset_id := stop_asset;
+  ELSIF NEW.asset_id <> stop_asset THEN
+    RAISE EXCEPTION 'work_order_checkpoint_invalid';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+CREATE TRIGGER hum_a_a_work_order_route_follow_up BEFORE INSERT ON work_order
+  FOR EACH ROW WHEN (NEW.follow_up_step_id IS NOT NULL)
+  EXECUTE FUNCTION hum_work_order_route_follow_up();

@@ -262,6 +262,8 @@ export const server = {
   "server.audit.actionOf.70": "Checklist step edited",
   "server.audit.actionOf.71": "Checklist result recorded",
   "server.audit.actionOf.72": "Checklist signed off",
+  "server.audit.checkpointAction.done": "Checkpoint done",
+  "server.audit.checkpointAction.skipped": "Checkpoint skipped",
   "server.audit.actionOf.73": "Checklist template saved",
   "server.audit.actionOf.74": "Checklist template retired",
   "server.audit.actionOf.75": "Checklist template brought back",
@@ -627,6 +629,22 @@ export const server = {
   "server.audit-columns.AUDIT_COLUMNS.checklist_result.reading": "Reading",
   "server.audit-columns.AUDIT_COLUMNS.checklist_result.note": "Note",
   "server.audit-columns.AUDIT_COLUMNS.checklist_result.recorded_at": "Recorded",
+  "server.audit-columns.AUDIT_COLUMNS.checkpoint_result.checkpoint_id":
+    "Checkpoint",
+  "server.audit-columns.AUDIT_COLUMNS.checkpoint_result.status":
+    "Checkpoint result",
+  "server.audit-columns.AUDIT_COLUMNS.checkpoint_result.status.done": "Done",
+  "server.audit-columns.AUDIT_COLUMNS.checkpoint_result.status.skipped":
+    "Skipped",
+  "server.audit-columns.AUDIT_COLUMNS.checkpoint_result.reason":
+    "Reason for skipping",
+  "server.audit-columns.AUDIT_COLUMNS.checkpoint_result.recorded_at":
+    "Recorded",
+  "server.audit-columns.AUDIT_COLUMNS.pm.checkpoints": "Checkpoints",
+  "server.audit-columns.AUDIT_COLUMNS.pm.checkpoints.count": {
+    one: "{count} checkpoint",
+    other: "{count} checkpoints",
+  },
   "server.audit-columns.AUDIT_COLUMNS.checklist_signoff.signed_at":
     "Signed off",
   "server.audit-columns.AUDIT_COLUMNS.checklist_template.name": "Template",

@@ -48,6 +48,7 @@ import { createNotificationSettingsService } from "./notification-settings.ts";
 import { dispatchEvents, pruneNotifications } from "./notifications.ts";
 import { createPeopleService } from "./people.ts";
 import { sweepPmSummaries } from "./pm-summary.ts";
+import { createRoutesService } from "./pm-routes.ts";
 import { createPmsService, runPmSweep } from "./pms.ts";
 import { createHttpRelayClient, createPushService } from "./push.ts";
 import { siteHasMail } from "./push-rules.ts";
@@ -229,6 +230,7 @@ const services = databaseUrl
       assetTypes: createAssetTypesService({ pool }),
       meters: createMetersService(pool),
       pms: createPmsService(pool),
+      routes: createRoutesService(pool),
       assets: createAssetsService({ pool, proofs: nameplateProofs }),
       audit: createAuditService({ pool }),
       conflicts: createConflictsService({ pool }),

@@ -295,6 +295,12 @@ export const WORK_ORDER_REFUSALS = [
   "checklist_template_kept",
   "checklist_template_retired",
   "checklist_template_name_taken",
+  // Routes (#522).
+  "work_order_checkpoints_undecided",
+  "work_order_checkpoint_invalid",
+  "checkpoint_result_invalid",
+  "checkpoint_incomplete",
+  "checkpoint_left_out",
   // Other cost (#416).
   "other_cost_invalid",
   "other_cost_category_invalid",

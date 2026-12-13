@@ -8,6 +8,8 @@ import {
 } from "@hum/db";
 import {
   type Action,
+  type CheckpointResult,
+  type CheckpointResultInput,
   type ChecklistResult,
   type ChecklistResultInput,
   type ChecklistSignoff,
@@ -34,9 +36,11 @@ import {
   resultValueFor,
   templateNameProblem,
   templateStepsFrom,
+  stepsHoldingComplete,
   templateStepsOf,
   trimmed,
   type WorkOrder,
+  type WorkOrderCheckpoint,
   type WorkOrderError,
   workOrderPlanOf,
 } from "@hum/session";
@@ -49,6 +53,11 @@ import {
   rolesAt,
   siteVisibleTo,
 } from "./access.ts";
+import {
+  applyCheckpointResult,
+  checkpointResultsOf,
+  checkpointsOf,
+} from "./route-checkpoints.ts";
 import { crewsOf } from "./schedule.ts";
 
 // Checklists on work orders (#171; WO rule 22, PM rule 11). The Planner
@@ -73,6 +82,9 @@ export interface ChecklistView {
   /** Results waiting in, or decided by, the review queue (WO rule 18). */
   late_results: LateChecklistResult[];
   state: ChecklistState;
+  /** A route's stops, in walking order, and every result for them (#522); empty otherwise. */
+  checkpoints: WorkOrderCheckpoint[];
+  checkpoint_results: CheckpointResult[];
   /** What the person asking may do here now. */
   may: { build: boolean; record: boolean; sign: boolean };
 }
@@ -191,13 +203,17 @@ export async function lateResultsOf(
     .filter((l): l is LateChecklistResult => l !== null);
 }
 
-/** The checklist's state as Hum holds it now. */
+/** The checklist's state as Hum holds it now. A skipped or left-out stop's steps hold nothing. */
 export async function checklistStateOf(
   db: Db,
   workOrderId: string,
 ): Promise<ChecklistState> {
   return checklistState({
-    steps: await stepsOf(db, workOrderId),
+    steps: stepsHoldingComplete(
+      await stepsOf(db, workOrderId),
+      await checkpointsOf(db, workOrderId),
+      await checkpointResultsOf(db, workOrderId),
+    ),
     results: await resultsOf(db, workOrderId),
     signoff: await signoffOf(db, workOrderId),
     late: await lateResultsOf(db, workOrderId),
@@ -215,7 +231,14 @@ async function view(
   const results = await resultsOf(tx.client, id);
   const signoff = await signoffOf(tx.client, id);
   const late = await lateResultsOf(tx.client, id);
-  const state = checklistState({ steps, results, signoff, late });
+  const checkpoints = await checkpointsOf(tx.client, id);
+  const checkpointResults = await checkpointResultsOf(tx.client, id);
+  const state = checklistState({
+    steps: stepsHoldingComplete(steps, checkpoints, checkpointResults),
+    results,
+    signoff,
+    late,
+  });
   const plan = workOrderPlanOf(order);
   const crews = await crewsOf(tx.client, order.site_id);
   const roles = heldList(held);
@@ -228,6 +251,8 @@ async function view(
     signoff,
     late_results: late,
     state,
+    checkpoints,
+    checkpoint_results: checkpointResults,
     may: {
       build: mayBuildChecklist(roles) && !isLocked(order.status),
       record: mayRecord,
@@ -770,7 +795,11 @@ function refusal(err: unknown): ChecklistError | null {
     return { error: err.message };
   if (err.constraint === "checklist_template_name_once")
     return { error: "checklist_template_name_taken" };
-  if (err.constraint === "checklist_result_pkey") return { error: "id_taken" };
+  if (
+    err.constraint === "checklist_result_pkey" ||
+    err.constraint === "checkpoint_result_pkey"
+  )
+    return { error: "id_taken" };
   return null;
 }
 
@@ -826,6 +855,12 @@ export interface ChecklistsService {
     id: string,
     input: { id: string; signed_at?: string },
   ): Promise<ChecklistView | ChecklistError>;
+  /** A route stop done or skipped with a reason (#522). */
+  recordCheckpoint(
+    personId: string,
+    id: string,
+    input: CheckpointResultInput & { id: string },
+  ): Promise<{ result: CheckpointResult } | ChecklistError>;
 }
 
 export function createChecklistsService({
@@ -922,6 +957,10 @@ export function createChecklistsService({
     signOff: (personId, id, input) =>
       thenView(personId, id, (tx) =>
         applyChecklistSignoff(tx, personId, { ...input, work_order_id: id }),
+      ),
+    recordCheckpoint: (personId, id, input) =>
+      write(personId, (tx) =>
+        applyCheckpointResult(tx, personId, { ...input, work_order_id: id }),
       ),
   };
 }

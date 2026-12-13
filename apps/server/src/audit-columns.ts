@@ -1417,7 +1417,13 @@ export const AUDIT_COLUMNS = perLanguage(
       // a phone adds, and the site's templates.
       checklist_step: {
         ...RECORD,
-        ...hidden("site_id", "work_order_id", "position", "from_pm_version_id"),
+        ...hidden(
+          "site_id",
+          "work_order_id",
+          "position",
+          "from_pm_version_id",
+          "checkpoint_id",
+        ),
         section: literal(
           t("server.audit-columns.AUDIT_COLUMNS.checklist_step.section"),
         ),
@@ -1452,8 +1458,20 @@ export const AUDIT_COLUMNS = perLanguage(
           t("server.audit-columns.AUDIT_COLUMNS.work_order.work_type"),
           workTypeLabels,
         ),
-        ...hidden("site_id", "schedule", "next_check_on", "cycle_index"),
+        ...hidden("site_id", "schedule", "next_check_on", "cycle_index", "kind"),
         code: literal(t("server.pm.code")),
+        location_id: reference(
+          t("server.audit-columns.AUDIT_COLUMNS.asset.location_id"),
+        ),
+        checkpoints: {
+          name: t("server.audit-columns.AUDIT_COLUMNS.pm.checkpoints"),
+          show: (v) =>
+            Array.isArray(v)
+              ? t("server.audit-columns.AUDIT_COLUMNS.pm.checkpoints.count", {
+                  count: v.length,
+                })
+              : UNSHOWN,
+        },
         asset_id: reference(
           t("server.audit-columns.AUDIT_COLUMNS.work_order.asset_id"),
         ),
@@ -1502,6 +1520,7 @@ export const AUDIT_COLUMNS = perLanguage(
           "created_at",
           "created_by",
           "switched_off_by_name",
+          "checkpoints",
         ),
         switched_off_by: person(t("server.pm.switched_off_by")),
         switched_off_at: siteTime(t("server.pm.switched_off_at")),
@@ -1634,6 +1653,40 @@ export const AUDIT_COLUMNS = perLanguage(
         ),
         recorded_at: siteTime(
           t("server.audit-columns.AUDIT_COLUMNS.checklist_result.recorded_at"),
+        ),
+      },
+      checkpoint_result: {
+        ...hidden(
+          "id",
+          "site_id",
+          "work_order_id",
+          "recorded_by_name",
+          "recorded_by_role",
+          "made_offline",
+          "sync_seq",
+          "sync_txid",
+          "created_at",
+          "created_by",
+        ),
+        checkpoint_id: reference(
+          t("server.audit-columns.AUDIT_COLUMNS.checkpoint_result.checkpoint_id"),
+        ),
+        status: oneOf(
+          t("server.audit-columns.AUDIT_COLUMNS.checkpoint_result.status"),
+          {
+            done: t(
+              "server.audit-columns.AUDIT_COLUMNS.checkpoint_result.status.done",
+            ),
+            skipped: t(
+              "server.audit-columns.AUDIT_COLUMNS.checkpoint_result.status.skipped",
+            ),
+          },
+        ),
+        reason: literal(
+          t("server.audit-columns.AUDIT_COLUMNS.checkpoint_result.reason"),
+        ),
+        recorded_at: siteTime(
+          t("server.audit-columns.AUDIT_COLUMNS.checkpoint_result.recorded_at"),
         ),
       },
       checklist_signoff: {

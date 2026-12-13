@@ -20,6 +20,7 @@ import {
   type PmCarriesRefusal,
   type PmCycleOutcome,
   type PmEvent,
+  type PmKind,
   type PmMode,
   type PmPlan,
   PmScheduleError,
@@ -33,6 +34,7 @@ import {
   pmShownState,
   readPlannedParts,
   readPmChecklist,
+  type RouteStop,
   siteToday,
   startPm,
   stepPm,
@@ -46,10 +48,18 @@ import { actAs, mayDo, rolesAt, siteVisibleTo } from "./access.ts";
 import { nameTaken, templateRow } from "./checklists.ts";
 import { asSystem } from "./close-out.ts";
 import { emitEvent } from "./events.ts";
+import {
+  createCheckpoints,
+  routeDecisions,
+  routeHolds,
+  routeView,
+  syncCheckpointStates,
+} from "./route-checkpoints.ts";
 import { cancelWorkOrder, insertWorkOrder } from "./work-orders.ts";
 
 const SYSTEM_PM = "system:pm";
 const ASSET_RETIRED = englishRecordText("session.records.assetRetired");
+const ROUTE_PAUSED = englishRecordText("session.records.routePaused");
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const OPEN_ORDER = `NOT pm_cycle_ended AND deleted_at IS NULL
   AND status NOT IN ('complete', 'closed', 'cancelled')`;
@@ -97,7 +107,13 @@ interface PmInputs {
   tolerance_share: number | null;
 }
 
-interface PmRow extends PmInputs {
+export interface PmRow extends Omit<PmInputs, "asset_id"> {
+  /** Null on a route (#522), which is on `location_id` and walks `checkpoints`. */
+  asset_id: string | null;
+  kind: PmKind;
+  checkpoints: RouteStop[];
+  /** A route's assets now, by id. */
+  assets: Record<string, PmAssetState> | null;
   id: string;
   code: string;
   checklist: ChecklistStepFields[];
@@ -117,8 +133,8 @@ interface PmRow extends PmInputs {
   cycle_index: number;
   schedule: PmState | null;
   asset_state: PmAssetState;
-  asset_name: string;
-  asset_code: string;
+  asset_name: string | null;
+  asset_code: string | null;
   location_id: string;
   time_zone: string;
   pm_tolerance_share: number;
@@ -142,6 +158,8 @@ interface PmSnapshot {
   checklist: ChecklistStepFields[];
   parts: PartUsed[];
   instructions: CarriedInstruction[];
+  /** A route's stops (#522). */
+  checkpoints?: RouteStop[];
 }
 
 interface PmVersion {
@@ -290,12 +308,24 @@ export function parsePmSkip(raw: unknown): PmSkip | null {
   };
 }
 
+// A route's state is its assets': in service while any is, Retired once all are.
 const PM_SELECT = `SELECT p.*, p.start_on::text, p.next_due_on::text,
-    p.estimated_hours::float8, a.location_id, a.state AS asset_state,
+    p.estimated_hours::float8, coalesce(p.location_id, a.location_id) AS location_id,
+    coalesce(a.state, r.state, 'retired') AS asset_state, r.assets,
     a.name AS asset_name, a.code AS asset_code, s.time_zone, s.pm_tolerance_share
   FROM pm p
-  JOIN asset a ON a.id=p.asset_id AND a.site_id=p.site_id AND a.deleted_at IS NULL
-  JOIN site s ON s.id=p.site_id AND s.deleted_at IS NULL`;
+  LEFT JOIN asset a ON a.id=p.asset_id AND a.site_id=p.site_id AND a.deleted_at IS NULL
+  LEFT JOIN LATERAL (
+    SELECT jsonb_object_agg(x.id, x.state) AS assets,
+      CASE WHEN bool_and(x.state = 'retired') THEN 'retired'
+        WHEN bool_or(x.state = 'in_service') THEN 'in_service'
+        ELSE min(x.state) FILTER (WHERE x.state <> 'retired') END AS state
+    FROM asset x WHERE p.kind = 'route' AND x.site_id = p.site_id AND x.deleted_at IS NULL
+      AND x.id IN (SELECT (c ->> 'asset_id')::uuid FROM jsonb_array_elements(p.checkpoints) c
+        UNION SELECT k::uuid FROM jsonb_object_keys(coalesce(p.schedule -> 'assets', '{}')) k)
+  ) r ON true
+  JOIN site s ON s.id=p.site_id AND s.deleted_at IS NULL
+    AND (p.kind = 'route' OR a.id IS NOT NULL)`;
 
 async function readablePmSite(db: Db, person: string, site: string) {
   const visible = await db.query(
@@ -307,14 +337,52 @@ async function readablePmSite(db: Db, person: string, site: string) {
   return mayDo(held, "readSiteRecords") ? held : null;
 }
 
-// i18n-ignore: SQL row locks
 async function readPm(db: Db, site: string, id: string, lock = false) {
+  if (lock) {
+    await db.query(
+      "SELECT 1 FROM pm WHERE site_id=$1 AND id=$2 FOR NO KEY UPDATE",
+      [site, id],
+    );
+    await db.query(
+      `SELECT 1 FROM asset WHERE id IN (
+         SELECT p.asset_id FROM pm p WHERE p.id=$1
+         UNION SELECT (c ->> 'asset_id')::uuid FROM pm p, jsonb_array_elements(p.checkpoints) c
+           WHERE p.id=$1
+         UNION SELECT k::uuid FROM pm p,
+           jsonb_object_keys(coalesce(p.schedule -> 'assets', '{}')) k WHERE p.id=$1)
+       ORDER BY id FOR SHARE`,
+      [id],
+    );
+  }
   const result = await db.query<PmRow>(
-    `${PM_SELECT} WHERE p.site_id=$1 AND p.id=$2 AND p.deleted_at IS NULL
-      ${lock ? "FOR NO KEY UPDATE OF p FOR SHARE OF a" : ""}`,
+    `${PM_SELECT} WHERE p.site_id=$1 AND p.id=$2 AND p.deleted_at IS NULL`,
     [site, id],
   );
   return result.rows[0] ?? null;
+}
+
+/** The asset, or the route's assets in walking order. */
+function stopIds(pm: PmRow): string[] {
+  return pm.kind === "route"
+    ? pm.checkpoints.map((stop) => stop.asset_id)
+    : [pm.asset_id ?? ""];
+}
+
+/** Each asset's state now; one the schedule holds Retired stays Retired. */
+function assetsNow(
+  pm: PmRow,
+  ids: readonly string[],
+  schedule?: PmState | null,
+): Record<string, PmAssetState> {
+  if (pm.kind === "asset") return { [pm.asset_id ?? ""]: pm.asset_state };
+  return Object.fromEntries(
+    ids.map((id) => [
+      id,
+      schedule?.assets[id] === "retired"
+        ? "retired"
+        : (pm.assets?.[id] ?? "retired"),
+    ]),
+  );
 }
 
 function effectiveShare(pm: PmRow) {
@@ -323,8 +391,8 @@ function effectiveShare(pm: PmRow) {
 
 function planFor(pm: PmRow, start = pmDay(pm.start_on)): PmPlan {
   return {
-    kind: "asset",
-    asset_ids: [pm.asset_id],
+    kind: pm.kind,
+    asset_ids: stopIds(pm),
     mode: pm.mode,
     meter: null,
     time: {
@@ -353,7 +421,7 @@ function startSchedule(
 ): PmStep {
   const step = startPm(planFor(pm, start), {
     day,
-    assets: { [pm.asset_id]: pm.asset_state },
+    assets: assetsNow(pm, stopIds(pm), previous),
   });
   if (previous) {
     step.state.last_completed_day = previous.last_completed_day;
@@ -408,6 +476,23 @@ function replan(pm: PmRow, step: PmStep, day: number): PmStep {
   return step;
 }
 
+/** A route edited while its work order was open takes its new stops once that order has ended. */
+function restopped(pm: PmRow, step: PmStep, day: number): PmStep {
+  const ids = stopIds(pm);
+  if (
+    pm.kind !== "route" ||
+    step.state.ended ||
+    ids.join() === step.state.plan.asset_ids.join()
+  )
+    return step;
+  return followedBy(step, {
+    type: "route_assets",
+    day: Math.max(day, step.state.day),
+    asset_ids: ids,
+    assets: assetsNow(pm, ids, step.state),
+  });
+}
+
 function activeCycle(state: PmState) {
   return state.open?.cycle ?? state.cycle;
 }
@@ -422,7 +507,7 @@ function nextCheck(state: PmState) {
   if (due === null) return null;
   return state.open ||
     state.switched_off ||
-    state.assets[state.plan.asset_ids[0] ?? ""] !== "in_service"
+    !state.plan.asset_ids.some((id) => state.assets[id] === "in_service")
     ? due
     : due - (state.plan.time?.lead_days ?? 0);
 }
@@ -436,15 +521,19 @@ function view(pm: PmRow, today: number) {
     schedule,
     time_zone: _,
     next_check_on: __,
+    assets: ___,
+    kind,
+    checkpoints,
     pm_tolerance_share,
     ...row
   } = pm;
   return {
     ...row,
+    ...(kind === "route" && { kind, checkpoints }),
     effective_tolerance_share: pm.tolerance_share ?? pm_tolerance_share,
     state: pmShownState(pm.switched_off, pm.asset_state, schedule?.ended),
     group_key: row.next_due_on
-      ? pmGroupKey(pm.asset_id, row.next_due_on)
+      ? pmGroupKey(pm.asset_id ?? pm.location_id, row.next_due_on)
       : null,
     open_due_on: schedule?.open ? dateOf(schedule.open.due_day) : null,
     open_asset_paused: schedule?.open?.asset_paused ?? false,
@@ -506,18 +595,22 @@ async function detail(db: Db, pm: PmRow, today: number) {
   ]);
   const open = work.rows[0];
   const { snapshot, ...version } = latest;
+  const route =
+    pm.kind === "route" ? await routeView(db, pm, open?.id ?? null) : null;
   return {
     pm: view(pm, today),
     version,
     instructions: snapshot.instructions,
-    outcomes,
+    outcomes: route?.outcomes ?? outcomes,
     open_work_order: open
       ? {
           ...open,
-          group_key: pmGroupKey(pm.asset_id, open.pm_due_on),
+          group_key: pmGroupKey(pm.asset_id ?? pm.location_id, open.pm_due_on),
           asset_paused: pm.schedule?.open?.asset_paused ?? false,
+          ...route?.open,
         }
       : null,
+    ...(route && { location: route.location, stops: route.stops }),
   };
 }
 
@@ -677,6 +770,7 @@ async function persist(
       work_order_id: order?.pm_cycle_index === record.cycle ? order.id : null,
       outcome: record.outcome,
       reason: record.reason,
+      checkpoints: JSON.stringify(record.checkpoints),
     });
     await emitEvent(tx, {
       kind: "pm_cycle_outcome_recorded",
@@ -734,6 +828,8 @@ async function persist(
           },
         );
         await copyCarried(system, pm.site_id, made.id, version);
+        if (pm.kind === "route")
+          await createCheckpoints(system, pm.site_id, made.id, state, version);
         return made;
       },
     );
@@ -745,6 +841,8 @@ async function persist(
       payload: { pm_id: pm.id },
     });
   }
+  if (pm.kind === "route" && order && state.open?.cycle === order.pm_cycle_index)
+    await syncCheckpointStates(tx, order.id, state);
 
   return updateRecord<RecordFields>(tx, "pm", pm.id, {
     schedule: JSON.stringify(state),
@@ -783,7 +881,7 @@ function endCycle(
         record.cycle === scored.cycle ? scored : record,
       );
   }
-  return advancedTo(replan(pm, step, at), today);
+  return advancedTo(restopped(pm, replan(pm, step, at), at), today);
 }
 
 function advancedTo(step: PmStep, today: number): PmStep {
@@ -818,9 +916,17 @@ export async function endPmWorkOrder(
     state.open.created_day,
     Math.min(today, madeAt ? localDay(madeAt, pm) : today),
   );
+  const decisions =
+    pm.kind === "route" && reason === null
+      ? {
+          checkpoints: await routeDecisions(tx.client, order.id, (at) =>
+            localDay(at, pm),
+          ),
+        }
+      : {};
   const event =
     reason === null
-      ? { type: "complete" as const, day }
+      ? { type: "complete" as const, day, ...decisions }
       : { type: "skip" as const, day, reason };
   await persist(tx, pm, endCycle(pm, state, event, today), order);
 }
@@ -831,15 +937,43 @@ export async function lockPmsBeforeAssets(
   assetIds: string[],
 ) {
   await tx.client.query(
-    `SELECT 1 FROM work_order WHERE site_id=$1 AND asset_id = ANY($2::uuid[])
-      AND pm_id IS NOT NULL AND ${OPEN_ORDER} ORDER BY id FOR NO KEY UPDATE`,
+    `SELECT 1 FROM work_order w WHERE site_id=$1 AND pm_id IS NOT NULL AND ${OPEN_ORDER}
+      AND (asset_id = ANY($2::uuid[]) OR EXISTS (SELECT 1 FROM pm p
+        WHERE p.id = w.pm_id AND ${routeHolds("p", "$2")}))
+      ORDER BY id FOR NO KEY UPDATE`,
     [site, assetIds],
   );
   await tx.client.query(
-    `SELECT 1 FROM pm WHERE site_id=$1 AND asset_id = ANY($2::uuid[])
-      AND deleted_at IS NULL ORDER BY id FOR NO KEY UPDATE`,
+    `SELECT 1 FROM pm p WHERE site_id=$1 AND deleted_at IS NULL
+      AND (asset_id = ANY($2::uuid[]) OR ${routeHolds("p", "$2")})
+      ORDER BY id FOR NO KEY UPDATE`,
     [site, assetIds],
   );
+}
+
+/** The engine's events for assets that changed state, each once; Retired never changes back. */
+function assetEvents(
+  pm: PmRow,
+  state: PmState,
+  assetIds: readonly string[],
+  day: number,
+): PmEvent[] {
+  if (pm.kind === "asset")
+    return [
+      {
+        type: "asset_state",
+        day,
+        asset_id: pm.asset_id ?? "",
+        state: pm.asset_state,
+      },
+    ];
+  const now = assetsNow(pm, Object.keys(state.assets), state);
+  return assetIds.flatMap((id): PmEvent[] => {
+    const to = now[id];
+    return to && state.assets[id] !== "retired"
+      ? [{ type: "asset_state", day, asset_id: id, state: to }]
+      : [];
+  });
 }
 
 export async function applyAssetStateToPms(
@@ -850,8 +984,8 @@ export async function applyAssetStateToPms(
   now: Date,
 ) {
   const pms = await tx.client.query<{ id: string }>(
-    `SELECT id FROM pm WHERE site_id=$1 AND asset_id = ANY($2::uuid[])
-      AND deleted_at IS NULL ORDER BY id`,
+    `SELECT id FROM pm p WHERE site_id=$1 AND deleted_at IS NULL
+      AND (asset_id = ANY($2::uuid[]) OR ${routeHolds("p", "$2")}) ORDER BY id`,
     [site, assetIds],
   );
   for (const { id } of pms.rows) {
@@ -861,13 +995,18 @@ export async function applyAssetStateToPms(
     if (!pm || !state || state.ended) continue;
     const today = localDay(now, pm);
     const made = madeAt ? Math.min(today, localDay(madeAt, pm)) : today;
+    const day = Math.max(state.day, made);
+    const changed = assetEvents(pm, state, assetIds, day).reduce(
+      followedBy,
+      { state, records: [], effects: [] } as PmStep,
+    );
+    const cancel = changed.effects.find(
+      (effect) =>
+        effect.type === "cancel_work_order" &&
+        effect.cycle === order?.pm_cycle_index,
+    );
     const step = advancedTo(
-      stepPm(state, {
-        type: "asset_state",
-        day: Math.max(state.day, made),
-        asset_id: pm.asset_id,
-        state: pm.asset_state,
-      }),
+      order && !cancel ? changed : restopped(pm, changed, day),
       today,
     );
     await asSystem(
@@ -875,19 +1014,23 @@ export async function applyAssetStateToPms(
       "pm_asset",
       [SYSTEM_PM, "", "", "hum"],
       async (system) => {
-        const cancelled = step.effects.some(
-          (effect) =>
-            effect.type === "cancel_work_order" &&
-            effect.cycle === order?.pm_cycle_index,
-        );
-        if (order && cancelled)
+        const paused =
+          cancel?.type === "cancel_work_order" && cancel.cause === "route_paused";
+        if (order && cancel) {
+          if (paused)
+            await tx.client.query(
+              "SELECT set_config('hum.pm_cancel', 'route_paused', true)",
+            );
           await cancelWorkOrder(
             system,
             site,
             order.id,
             order.status,
-            ASSET_RETIRED,
+            paused ? ROUTE_PAUSED : ASSET_RETIRED,
           );
+          if (paused)
+            await tx.client.query("SELECT set_config('hum.pm_cancel', '', true)");
+        }
         await persist(system, pm, step, order);
       },
     );
@@ -927,7 +1070,10 @@ export async function applyPmSkip(
   const day = madeAt ? Math.min(today, localDay(madeAt, pm)) : today;
   const at = Math.max(state.day, day);
   // An explicit skip for a paused asset uses the engine's paused verdict.
-  const source = { ...state, assets: { [pm.asset_id]: pm.asset_state } };
+  const source = {
+    ...state,
+    assets: assetsNow(pm, Object.keys(state.assets), state),
+  };
   const step = endCycle(
     pm,
     source,
@@ -958,8 +1104,8 @@ export async function runPmSweep(pool: Pool, now: Date): Promise<number> {
   const candidates = await pool.query<{ id: string; site_id: string }>(
     `SELECT p.id, p.site_id FROM pm p
       JOIN site s ON s.id=p.site_id AND s.deleted_at IS NULL
-      JOIN asset a ON a.id=p.asset_id AND a.site_id=p.site_id AND a.deleted_at IS NULL
-      WHERE p.deleted_at IS NULL AND a.state <> 'retired'
+      LEFT JOIN asset a ON a.id=p.asset_id AND a.site_id=p.site_id AND a.deleted_at IS NULL
+      WHERE p.deleted_at IS NULL AND (p.kind = 'route' OR a.state <> 'retired')
         AND (p.next_check_on <= ($1::timestamptz AT TIME ZONE s.time_zone)::date
           OR (p.schedule IS NULL AND p.switched_off))
       ORDER BY p.id`,
@@ -979,14 +1125,16 @@ export async function runPmSweep(pool: Pool, now: Date): Promise<number> {
       if (!state) await persist(tx, pm, startSchedule(pm, day), null);
       else {
         const schedule = { ...state };
-        if (schedule.plan.time && !schedule.open)
+        if (schedule.plan.time && !schedule.open && pm.kind === "asset")
           schedule.plan = planFor(pm, schedule.plan.time.start_day);
-        const caughtUpWithAsset = stepPm(schedule, {
-          type: "asset_state",
+        const caughtUpWithAsset = restopped(
+          pm,
+          assetEvents(pm, schedule, Object.keys(schedule.assets), day).reduce(
+            followedBy,
+            { state: schedule, records: [], effects: [] } as PmStep,
+          ),
           day,
-          asset_id: pm.asset_id,
-          state: pm.asset_state,
-        });
+        );
         await persist(tx, pm, caughtUpWithAsset, null);
       }
       return true;
@@ -994,6 +1142,36 @@ export async function runPmSweep(pool: Pool, now: Date): Promise<number> {
     if (changed) processed += 1;
   }
   return processed;
+}
+
+/** Applying a route's version moves its open order onto the new stops. */
+async function restopOpenOrder(
+  tx: ActorTx,
+  pm: PmRow,
+  open: CurrentOrder,
+  version: { id: string; snapshot: PmSnapshot },
+) {
+  const state = pm.schedule;
+  if (!state) throw new Error("pm_schedule_missing");
+  const ids = stopIds(pm);
+  const step = followedBy(
+    { state, records: [], effects: [] },
+    {
+      type: "route_assets",
+      day: state.day,
+      asset_ids: ids,
+      assets: assetsNow(pm, ids, state),
+    },
+  );
+  const old = await tx.client.query<{ id: string }>(
+    `SELECT id FROM work_order_checkpoint WHERE work_order_id=$1
+      AND deleted_at IS NULL ORDER BY position FOR NO KEY UPDATE`,
+    [open.id],
+  );
+  for (const checkpoint of old.rows)
+    await removeRecord(tx, "work_order_checkpoint", checkpoint.id);
+  await createCheckpoints(tx, pm.site_id, open.id, step.state, version);
+  await persist(tx, pm, step, open);
 }
 
 const SCHEDULE_REFUSALS: Partial<
@@ -1058,7 +1236,8 @@ export function createPmsService(pool: Pool, now = Date.now) {
         return { error: "not_found" };
       const rows = await pool.query<PmRow>(
         `${PM_SELECT}
-        WHERE p.site_id=$1 AND p.deleted_at IS NULL ORDER BY p.title,p.id`,
+        WHERE p.site_id=$1 AND p.deleted_at IS NULL AND p.kind = 'asset'
+        ORDER BY p.title,p.id`,
         [site],
       );
       return {
@@ -1120,6 +1299,7 @@ export function createPmsService(pool: Pool, now = Date.now) {
 
         const current = id ? await readPm(tx.client, site, id, true) : null;
         if (id && !current) return { error: "not_found" };
+        if (current?.kind === "route") return bad("kind");
         if (current && raw.version !== current.version)
           return { error: "pm_changed" };
         const assetId = "asset_id" in raw ? raw.asset_id : current?.asset_id;
@@ -1320,6 +1500,7 @@ export function createPmsService(pool: Pool, now = Date.now) {
           `SELECT hum_work_order_started($1) AS started,
             EXISTS (SELECT 1 FROM checklist_result WHERE work_order_id=$1)
               OR EXISTS (SELECT 1 FROM checklist_signoff WHERE work_order_id=$1)
+              OR EXISTS (SELECT 1 FROM checkpoint_result WHERE work_order_id=$1)
               AS results`,
           [open.id],
         );
@@ -1343,6 +1524,7 @@ export function createPmsService(pool: Pool, now = Date.now) {
         for (const step of steps.rows)
           await removeRecord(tx, "checklist_step", step.id);
         await copySteps(tx, site, open.id, latest);
+        if (pm.kind === "route") await restopOpenOrder(tx, pm, open, latest);
         await reconcileInstructions(
           tx,
           site,
@@ -1369,6 +1551,7 @@ export function createPmsService(pool: Pool, now = Date.now) {
         if (!mayDo(held, "buildPms")) return { error: "role_refused" };
         const pm = await readPm(tx.client, site, id, true);
         if (!pm) return { error: "not_found" };
+        if (pm.kind === "route") return bad("kind");
         if (pm.version !== version) return { error: "pm_changed" };
         if (pm.schedule?.ended) return { error: "pm_asset_retired" };
         const template = await templateRow(tx.client, template_id);
@@ -1452,3 +1635,21 @@ export function createPmsService(pool: Pool, now = Date.now) {
     },
   };
 }
+
+/** What routes (#522, `pm-routes.ts`) share with asset PMs. */
+export const pmShared = {
+  PM_SELECT,
+  OUTCOME_SELECT,
+  DEFAULTS,
+  bad,
+  refused,
+  readInputs,
+  readablePmSite,
+  readPm,
+  startSchedule,
+  restopped,
+  persist,
+  detail,
+  view,
+  localDay,
+};

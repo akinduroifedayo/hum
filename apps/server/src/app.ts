@@ -58,6 +58,7 @@ import {
   parseAuditFilter,
   parseCategoryCorrection,
   parseChecklistResultInput,
+  parseCheckpointResultInput,
   parseChecklistSignoffInput,
   parseChecklistStepChanges,
   parseCloseOutChanges,
@@ -194,6 +195,7 @@ import {
   type PictureSize,
   pictureSizeOf,
 } from "./picture-rendition.ts";
+import type { createRoutesService } from "./pm-routes.ts";
 import type { createPmsService } from "./pms.ts";
 import {
   isPushMode,
@@ -965,6 +967,8 @@ export function createApp({
     assets?: AssetsService;
     meters?: ReturnType<typeof createMetersService>;
     pms?: ReturnType<typeof createPmsService>;
+    /** Without it, the routes (#522) list and save don't exist; their cycles use the PM routes. */
+    routes?: ReturnType<typeof createRoutesService>;
     /** Without it, the audit trail routes don't exist. */
     audit?: AuditService;
     /** Without it, the QR label routes don't exist. */
@@ -1026,6 +1030,7 @@ export function createApp({
     assets,
     meters,
     pms,
+    routes,
     audit,
     labels,
     conflicts,
@@ -1749,6 +1754,20 @@ export function createApp({
       tolerance,
       pmRoute((person, site, _, body) => pms.saveTolerance(person, site, body)),
     );
+    if (routes) {
+      const routeList = "/api/sites/:siteId/routes";
+      const route = "/api/sites/:siteId/routes/:id";
+      app.get(routeList, pmRoute(routes.list));
+      app.post(
+        routeList,
+        pmRoute(
+          (person, site, _, body) => routes.save(person, site, null, body),
+          201,
+        ),
+      );
+      app.get(route, pmRoute(routes.detail));
+      app.patch(route, pmRoute(routes.save));
+    }
   }
 
   if (meters) {
@@ -2321,6 +2340,24 @@ export function createApp({
       return checklistAnswer(
         c,
         await workOrders.checklists.record(req.personId, req.id, {
+          ...input,
+          id: id.toLowerCase(),
+        }),
+        201,
+      );
+    });
+
+    app.post("/api/work-orders/:id/checkpoints/results", async (c) => {
+      const req = await workOrderRequest(c, "id");
+      if ("answer" in req) return req.answer;
+      const body = await readBody(c);
+      const { id, ...rest } = isObject(body) ? body : {};
+      const input = parseCheckpointResultInput(rest);
+      if (typeof id !== "string" || !UUID.test(id) || !input)
+        return workOrderError(c, { error: "bad_request" });
+      return checklistAnswer(
+        c,
+        await workOrders.checklists.recordCheckpoint(req.personId, req.id, {
           ...input,
           id: id.toLowerCase(),
         }),
