@@ -1798,12 +1798,13 @@ function WorkOrderPage({
               value={provenance.window}
             />
             {openPm ? (
-              <TextButton
-                key="open"
-                align="start"
-                label={pmCopy.openPm}
-                onPress={() => openPm(provenance.pmId)}
-              />
+              <View key="open" style={styles.row}>
+                <TextButton
+                  align="start"
+                  label={pmCopy.openPm}
+                  onPress={() => openPm(provenance.pmId)}
+                />
+              </View>
             ) : null}
           </Group>
         ) : null}
