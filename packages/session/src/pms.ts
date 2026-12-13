@@ -109,7 +109,6 @@ export interface Pm {
   switched_off_by_import?: boolean;
   /** The asset type whose default PM this copies; set once, at the asset's create (#527). */
   copied_from_type_id?: string | null;
-  /** The type's name when copied. */
   copied_from_type_name?: string | null;
   /** Its place in the type's list when copied, from 1. */
   copied_position?: number | null;
@@ -267,10 +266,6 @@ function isImportSwitchOff(
   );
 }
 
-/**
- * A copy of an asset type's default PM that nobody has switched on: Hum
- * switched it off, so no person is named, and it has no due cycles (#527).
- */
 export function pmNotSwitchedOnYet(
   pm: Pick<Pm, "switched_off" | "not_switched_on_yet">,
 ): boolean {

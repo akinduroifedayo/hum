@@ -210,7 +210,6 @@ describe("default PMs on asset types (#527): the API", () => {
       type.defaultPms.map((p) => p.id),
       [yearly.id, added.id],
     );
-    // Moving the last one further down changes nothing.
     const still = await change(type, {
       kind: "move-default-pm",
       defaultPmId: added.id,
@@ -258,7 +257,6 @@ describe("default PMs on asset types (#527): the API", () => {
     assert.equal(activity[4]?.before, null);
     assert.equal(detail.defaultPmsChanged?.by, "Mia Manager");
 
-    // Another change to the type leaves the list's last change as it was.
     const renamed = await change(
       type,
       { kind: "edit-type", name: "Parcel sorter 2", drawing: null },
@@ -317,13 +315,11 @@ describe("default PMs on asset types (#527): the API", () => {
         field,
         problem: code,
       });
-    // Title and lead both wrong: the title comes first.
     assert.deepEqual(await problem({ title: "", lead_days: 99 }), {
       error: "invalid",
       field: "pm.title",
       problem: "pm_title_blank",
     });
-    // Its own title is not taken when it is edited.
     const [own] = type.defaultPms;
     type = (
       await change(type, {

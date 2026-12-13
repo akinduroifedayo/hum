@@ -309,10 +309,6 @@ function fieldChange(
   return { action: "move-field", before: order(before), after: order(after) };
 }
 
-/**
- * What an update to `default_pms` did. A move swaps two neighbours; it reads
- * as the one that went up, which is true whichever button was pressed.
- */
 export function defaultPmChange(
   before: DefaultPm[],
   after: DefaultPm[],
@@ -435,12 +431,11 @@ async function readDetail(
     type,
     activity: await readActivity(db, id),
     mayEdit: mayEditAssetTypes(await rolesAt(db, personId, siteId)),
-    defaultPmsChanged: await readDefaultPmsChanged(db, id),
+    defaultPmsChanged: await readLastPersonEditOfDefaultPms(db, id),
   };
 }
 
-/** The last change a person, not Hum or a migration, made to the list. */
-async function readDefaultPmsChanged(
+async function readLastPersonEditOfDefaultPms(
   db: Db,
   id: string,
 ): Promise<AssetTypeDetail["defaultPmsChanged"]> {

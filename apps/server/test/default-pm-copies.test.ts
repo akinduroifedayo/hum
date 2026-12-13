@@ -275,7 +275,6 @@ describe("copies of an asset type's default PMs on a new asset (#527)", () => {
     assert.equal(on.pm.next_due_on, "2027-01-11");
     assert.deepEqual(on.outcomes, []);
 
-    // A planner sets a start date before switching the copy on.
     const read = await api(planner.token, "GET", pmPath(yearly.id));
     const edited = await api(planner.token, "PATCH", pmPath(yearly.id), {
       version: read.pm.version,
@@ -307,7 +306,6 @@ describe("copies of an asset type's default PMs on a new asset (#527)", () => {
     assert.equal(chosen.pm.next_due_on, plain.pm.next_due_on);
     assert.deepEqual(chosen.outcomes, []);
 
-    // Saying so, with the date unchanged, counts as chosen too.
     const other = newAsset("Second booster", pump);
     await createAsset(other);
     const [copy] = await copiesOf(other.id);

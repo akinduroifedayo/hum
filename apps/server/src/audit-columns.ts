@@ -552,7 +552,6 @@ export const AUDIT_COLUMNS = perLanguage(
       },
       asset_type: {
         ...RECORD,
-        // Default PM changes read as their own fields (`defaultPmFields`).
         ...hidden("organisation_id", "starter_key", "default_pms"),
         name: literal(t("server.audit-columns.AUDIT_COLUMNS.asset_type.name")),
         drawing,

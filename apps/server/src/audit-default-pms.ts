@@ -14,7 +14,6 @@ function change(row: TypeRow) {
   );
 }
 
-/** A type entry that changed its default PMs, as `Added default PM` and the rest. */
 export function defaultPmAction(row: TypeRow): string {
   switch (change(row).action) {
     case "add-default-pm":
@@ -59,7 +58,6 @@ const copies = (after: string): AuditField => ({
   after,
 });
 
-/** Was and now for one default PM, in the words of the type page's Activity. */
 export function defaultPmFields(row: TypeRow): AuditField[] {
   const { action, before, after } = change(row);
   const was = before as DefaultPm | null;
@@ -146,10 +144,6 @@ export function defaultPmFields(row: TypeRow): AuditField[] {
   return fields;
 }
 
-/**
- * A new asset's copies read on its own Activity as one entry by Hum, on the
- * first copy's create: `Copied 3 PMs from Pump defaults`.
- */
 export function copiedPmsEntry(
   after: Record<string, unknown>,
   count: number,

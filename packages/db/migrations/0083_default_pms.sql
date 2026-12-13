@@ -1,10 +1,5 @@
--- Default PMs on asset types (#527). A type's list lives in its row, in saved
--- order, as its fields do. Each new asset gets its own switched-off copies,
--- made by apps/server/src/default-pm-copies.ts.
 ALTER TABLE asset_type ADD COLUMN default_pms jsonb NOT NULL DEFAULT '[]';
 
--- { id, title, interval_days, lead_days, steps }: trimmed text, whole days,
--- the work order opening before the PM is due, titles unique in the type.
 CREATE FUNCTION hum_default_pms_ok(pms jsonb) RETURNS boolean
 LANGUAGE plpgsql IMMUTABLE AS $$
 DECLARE
@@ -47,7 +42,6 @@ BEGIN
 END;
 $$;
 
--- As 0009, with the default PM shape and the list read-only on an archived type.
 CREATE OR REPLACE FUNCTION hum_asset_type_rules() RETURNS trigger
 LANGUAGE plpgsql AS $$
 DECLARE
@@ -88,14 +82,12 @@ BEGIN
     RAISE EXCEPTION 'asset_type_fixed';
   END IF;
 
-  -- Archived: read-only until it is brought back.
   IF OLD.deleted_at IS NOT NULL AND NEW.deleted_at IS NOT NULL
      AND (NEW.name, NEW.drawing, NEW.defaults, NEW.fields, NEW.default_pms)
          IS DISTINCT FROM (OLD.name, OLD.drawing, OLD.defaults, OLD.fields, OLD.default_pms) THEN
     RAISE EXCEPTION 'asset_type_archived';
   END IF;
 
-  -- Only a custom type with no assets (in any state, at any site) archives.
   IF OLD.deleted_at IS NULL AND NEW.deleted_at IS NOT NULL THEN
     IF NEW.starter_key IS NOT NULL THEN
       RAISE EXCEPTION 'asset_type_starter';
@@ -112,14 +104,12 @@ BEGIN
     IF new_field IS NULL THEN
       RAISE EXCEPTION 'asset_type_field_dropped';
     END IF;
-    -- A removed field stays exactly as it was removed.
     IF old_field ->> 'removedAt' IS NOT NULL THEN
       IF new_field <> old_field THEN
         RAISE EXCEPTION 'asset_type_field_dropped';
       END IF;
       CONTINUE;
     END IF;
-    -- Any saved value locks the kind, false and 0 included.
     IF new_field ->> 'kind' <> old_field ->> 'kind'
        AND EXISTS (SELECT 1 FROM asset a WHERE a.asset_type_id = NEW.id
                    AND a.field_values ? (old_field ->> 'id')) THEN
@@ -140,10 +130,6 @@ BEGIN
 END;
 $$;
 
--- The 58 starter default PMs, as specs/starter-asset-types.md has them
--- (checked by packages/db/test/default-pms.test.ts), without the spec's †
--- marks. The work order opens 3 days before a 30-day PM is due and 7 days
--- before a longer one.
 CREATE FUNCTION hum_starter_default_pms()
 RETURNS TABLE (key text, place integer, title text, interval_days integer,
                lead_days integer, steps text[])
@@ -212,7 +198,6 @@ LANGUAGE sql IMMUTABLE AS $$
   ) AS library (key, place, title, interval_days, steps)
 $$;
 
--- A starter type's default PM list, with new ids.
 CREATE FUNCTION hum_starter_default_pm_list(starter text) RETURNS jsonb
 LANGUAGE sql VOLATILE AS $$
   SELECT coalesce(jsonb_agg(jsonb_build_object(
@@ -226,7 +211,6 @@ LANGUAGE sql VOLATILE AS $$
   WHERE d.key = starter
 $$;
 
--- As 0009, with each starter type's default PMs.
 CREATE OR REPLACE FUNCTION hum_provision_starter_asset_types(org uuid) RETURNS integer
 LANGUAGE plpgsql AS $$
 DECLARE
@@ -267,8 +251,6 @@ BEGIN
 END;
 $$;
 
--- Starter types already made get their list, renamed ones too. Only the
--- record stamp runs, so there is no audit entry for each type (as in 0075).
 SELECT set_config('hum.actor', 'system:migration', true);
 ALTER TABLE asset_type DISABLE TRIGGER USER;
 ALTER TABLE asset_type ENABLE TRIGGER hum_record_stamp;
@@ -276,8 +258,6 @@ UPDATE asset_type SET default_pms = hum_starter_default_pm_list(starter_key)
 WHERE starter_key IS NOT NULL;
 ALTER TABLE asset_type ENABLE TRIGGER USER;
 
--- A copy of a type's default PM on an asset. not_switched_on_yet holds until
--- the first switch-on; start_on holds a filler day until start_on_chosen.
 ALTER TABLE pm
   ADD COLUMN copied_from_type_id uuid REFERENCES asset_type (id),
   ADD COLUMN copied_from_type_name text,
@@ -293,7 +273,6 @@ ALTER TABLE pm ADD CONSTRAINT pm_not_switched_on_yet CHECK (
   OR (switched_off AND copied_from_type_id IS NOT NULL AND schedule IS NULL
       AND next_due_on IS NULL AND next_check_on IS NULL));
 
--- As 0078. A copy stays Hum's, even when made inside an import.
 CREATE OR REPLACE FUNCTION hum_pm_import_state() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
   IF current_setting('hum.source', true) = 'import' AND NEW.copied_from_type_id IS NULL THEN
@@ -307,8 +286,6 @@ BEGIN
 END;
 $$;
 
--- As 0078. Hum switched a new copy off, so no person's name is stored. What
--- it was copied from stays, and only the first switch-on ends "not yet".
 CREATE OR REPLACE FUNCTION hum_pm_switch() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
   IF TG_OP = 'UPDATE'

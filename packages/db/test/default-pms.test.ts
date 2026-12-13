@@ -17,7 +17,6 @@ import {
 } from "../src/records.ts";
 import { dropDatabase, freshDatabase } from "../src/testing.ts";
 
-// Invented sample data only.
 const MANAGER = "person:mo-manager";
 const MIGRATION = "0083_default_pms.sql";
 
@@ -42,7 +41,6 @@ interface Pm extends RecordFields {
   start_on_chosen: boolean;
 }
 
-/** specs/starter-asset-types.md, *Default PMs*, as data. */
 function readSpec() {
   const spec = fs.readFileSync(
     new URL("../../../specs/starter-asset-types.md", import.meta.url),
@@ -58,7 +56,6 @@ function readSpec() {
     type: type as string,
     title: title as string,
     interval_days: Number(days),
-    // 3 days before a 30-day PM, 7 before a longer one; † is for the spec's readers.
     lead_days: Number(days) === 30 ? 3 : 7,
     steps: (steps ?? "").split("; ").map((s) => s.replace(/ †$/, "")),
   }));

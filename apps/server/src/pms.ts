@@ -1045,7 +1045,6 @@ export function createPmsService(pool: Pool, now = Date.now) {
       if (pm.asset_state === "retired") return { error: "pm_asset_retired" };
       const day = Math.max(today(pm), pm.schedule?.day ?? 0);
       const event = eventOn(day);
-      // A copy's first switch-on starts its schedule, with no switched-off cycle.
       const first = pm.not_switched_on_yet && event.type === "switch_on";
       const start = pm.start_on_chosen ? pm.start_on : pmIsoDay(day);
       let step: PmStep;

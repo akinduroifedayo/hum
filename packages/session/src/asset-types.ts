@@ -220,11 +220,9 @@ export interface AssetType {
   defaults: CriticalityAnswers | null;
   /** Copied, switched off, to each new asset of the type, in this order. */
   defaultPms: DefaultPm[];
-  /** One of the five starter types that carry the frequent-check note. */
   frequentCheck: boolean;
 }
 
-/** What a company-level Manager or Admin sets on a default PM (#527). */
 export interface DefaultPmInput {
   title: string;
   interval_days: number;
@@ -394,14 +392,11 @@ export const MAX_FIELDS = 100;
 export const MAX_OPTIONS = 100;
 export const MAX_TEXT_VALUE_LENGTH = 1000;
 export const MAX_DEFAULT_PMS = 100;
-/** A PM's title and a checklist step's text (`pm`, `checklist_step`). */
 export const MAX_DEFAULT_PM_TITLE_LENGTH = 200;
 export const MAX_DEFAULT_PM_STEP_LENGTH = MAX_CHECKLIST_TITLE;
 export const MAX_DEFAULT_PM_STEPS = MAX_TEMPLATE_STEPS;
-/** A hundred years: a copy switched on far ahead still has a due point. */
-export const MAX_DEFAULT_PM_INTERVAL = 36_500;
+export const MAX_DEFAULT_PM_INTERVAL = 100 * 365;
 
-/** Starter types whose checks may be needed daily, per shift or weekly. */
 const FREQUENT_CHECK_KEYS: readonly string[] = ["05", "10", "27", "29", "30"];
 
 export function carriesFrequentCheck(starterKey: string | null): boolean {
@@ -484,10 +479,6 @@ export const assetTypeProblemMessages: Record<AssetTypeProblem, string> =
     ),
   }));
 
-/**
- * A default PM problem as the form shows it, naming the type or the
- * interval where DESIGN.md does (#527, States: Validation).
- */
 export function defaultPmProblemMessage(
   problem: AssetTypeProblem,
   at: { typeName: string; intervalDays: number },
@@ -617,7 +608,6 @@ export function fieldInputProblem(
   return null;
 }
 
-/** Trims the title and each step; a step left empty is dropped. */
 export function normaliseDefaultPmInput(input: DefaultPmInput): DefaultPmInput {
   return {
     title: input.title.trim(),
@@ -627,10 +617,6 @@ export function normaliseDefaultPmInput(input: DefaultPmInput): DefaultPmInput {
   };
 }
 
-/**
- * Every problem with a default PM as typed, at most one per field, in form
- * order. Titles are unique within the type as field names are.
- */
 export function defaultPmInputProblems(
   input: DefaultPmInput,
   others: readonly Pick<DefaultPm, "id" | "title">[],

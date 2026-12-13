@@ -408,8 +408,7 @@ interface Row {
   actor_email: string | null;
   company_wide: boolean;
   while_on_hold: boolean | null;
-  /** On the first default PM copy's create, how many the asset got. */
-  copies: number | null;
+  copied_pm_count: number | null;
 }
 
 /** SQL text with numbered parameters. */
@@ -672,7 +671,6 @@ function conditions(sql: Sql, viewer: Viewer, filter: AuditFilter): Conditions {
                    AND ${record} IN (e.after_value ->> 'asset_id', e.after_value ->> 'near_asset_id',
                                      e.before_value ->> 'asset_id'))
                OR (e.table_name IN ('work_order', 'pm') AND ${record} = e.after_value ->> 'asset_id'
-                   -- An asset's default PM copies read as one entry, on the first.
                    AND NOT (e.table_name = 'pm' AND e.action = 'create'
                             AND (e.after_value ->> 'copied_position')::int > 1))
                ${
@@ -747,7 +745,7 @@ const PAGE_COLUMNS = `e.id::text, e.table_name, e.record_id::text, e.action,
   CASE WHEN e.table_name = 'pm' AND e.action = 'create' AND e.after_value ->> 'copied_position' = '1'
     THEN (SELECT count(*)::int FROM pm c WHERE c.site_id = e.site_id
             AND c.asset_id = (e.after_value ->> 'asset_id')::uuid
-            AND c.copied_from_type_id IS NOT NULL) END AS copies`;
+            AND c.copied_from_type_id IS NOT NULL) END AS copied_pm_count`;
 
 const JOIN_WORK_ORDER_EVENT_OF_STATUS_CHANGE = `LEFT JOIN LATERAL (
        SELECT x.kind, x.reason, x.reason_message_key, x.role, x.company_role, x.actor_name FROM work_order_event x
@@ -1300,7 +1298,6 @@ function fieldsOf(row: Row, context: ShowContext, emails: boolean) {
       continue;
     }
     if (!emails && /email/i.test(key)) continue;
-    // A default PM copy's start date is a filler nobody chose.
     if (
       row.table_name === "pm" &&
       key === "start_on" &&
@@ -2531,11 +2528,11 @@ function toView(
 ): AuditEntryView {
   if ((on === "asset" || on === "request") && row.table_name === "request")
     return requestDecision(toView(row, viewer, names, forDisplay), row, on);
-  if (on === "asset" && row.copies !== null)
+  if (on === "asset" && row.copied_pm_count !== null)
     return {
       ...toView(row, viewer, names, forDisplay),
       created: false,
-      ...copiedPmsEntry(row.after_value, row.copies),
+      ...copiedPmsEntry(row.after_value, row.copied_pm_count),
     };
   const received = row.created_at;
   const made = row.made_at;
