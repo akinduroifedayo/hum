@@ -1037,9 +1037,7 @@
   font-size: var(--helper-size);
 }
 /* The company row has no chips: its name takes their column, so Change lines up. */
-.shell:not(.is-compact)
-  .agent-page
-  .site-role-name:has(+ .site-role-change) {
+.shell:not(.is-compact) .agent-page .site-role-name:has(+ .site-role-change) {
   grid-column: span 2;
 }
 /* Shown once: an inline block with a 1.5px ink border, never a modal. */
