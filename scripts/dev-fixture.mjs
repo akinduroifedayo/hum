@@ -466,7 +466,8 @@ try {
 // HUM_FIXTURE=batch or empty-audit: the Batch 10b device check seeds
 // (scripts/dev-fixture-batch.mjs); HUM_FIXTURE=demo: the #179 work check
 // demo (scripts/dev-fixture-demo.mjs); HUM_FIXTURE=pms: the #518 PMs
-// (scripts/dev-fixture-pms.mjs). Each runs after the base fixture.
+// (scripts/dev-fixture-pms.mjs); HUM_FIXTURE=meter-pms: the #519 meter PMs
+// (scripts/dev-fixture-meter-pms.mjs). Each runs after the base fixture.
 const extra = process.env.HUM_FIXTURE;
 if (extra === "demo") {
   const { runDemo } = await import("./dev-fixture-demo.mjs");
@@ -474,11 +475,14 @@ if (extra === "demo") {
 } else if (extra === "pms") {
   const { runPms } = await import("./dev-fixture-pms.mjs");
   await runPms();
+} else if (extra === "meter-pms") {
+  const { runMeterPms } = await import("./dev-fixture-meter-pms.mjs");
+  await runMeterPms();
 } else if (extra !== undefined) {
   const step = { batch: "seed", "empty-audit": "empty-audit" }[extra];
   if (!step)
     throw new Error(
-      `HUM_FIXTURE=${extra}: use batch, empty-audit, demo or pms`,
+      `HUM_FIXTURE=${extra}: use batch, empty-audit, demo, pms or meter-pms`,
     );
   const { runStep } = await import("./dev-fixture-batch.mjs");
   await runStep(step);

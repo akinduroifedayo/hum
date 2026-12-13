@@ -129,7 +129,12 @@ import {
   processNameplateProofs,
 } from "./nameplate.ts";
 import { applyOtherCost } from "./other-cost.ts";
-import { applyPmSkip, type PmError, parsePmSkip } from "./pms.ts";
+import {
+  applyPmSkip,
+  lockPmOrdersOnMeter,
+  type PmError,
+  parsePmSkip,
+} from "./pms.ts";
 import { sendOfflineRequest } from "./requests.ts";
 import { applyTriageDecision, type TriageCommandError } from "./triage.ts";
 import { REVIEW_UNDO_GRACE_MS, REVIEW_UNDO_TRIP_MS } from "./undo-time.ts";
@@ -666,7 +671,7 @@ const COMMAND_SHOWS: Record<string, readonly string[]> = {
   asset_downtime: ["stopped_at", "restarted_at"],
   request: ["state"],
   work_order: ["status", "priority", "readiness"],
-  pm: ["cycle_index", "next_due_on"],
+  pm: ["cycle_index", "next_due_on", "next_due_reading"],
   work_order_closeout: [
     "confirmed_at",
     "confirmed_for",
@@ -2158,6 +2163,14 @@ export function createSyncService({
   ): Promise<Lateness> {
     if (!LATE_TABLES.has(entry.table)) return null;
     if (entry.table === "meter_reading") {
+      // A counted reading can move a PM work order: those orders before any other lock.
+      const reading = change.fields.meter_id;
+      if (
+        change.op === "create" &&
+        typeof reading === "string" &&
+        UUID_TEXT.test(reading)
+      )
+        await lockPmOrdersOnMeter(tx, change.site_id, reading.toLowerCase());
       // An ended guest's fact stays held even when its asset has retired.
       if (
         (await rolesForChange(tx, who, change)).guest &&
@@ -2663,6 +2676,7 @@ export function createSyncService({
             conflict.site_id,
             conflict.record_id,
             conflict.resolution === "rejected" ? conflict.reject_reason : null,
+            new Date(now()),
           ))
         ) {
           await reopen(tx, conflict.id);
@@ -3345,7 +3359,14 @@ export function createSyncService({
       deviceTime(change.made_at),
     );
     if (!input) return refuse(change, "invalid", "meter_input_invalid");
-    const result = await recordMeterReading(tx, change.site_id, input, held);
+    const result = await recordMeterReading(
+      tx,
+      change.site_id,
+      input,
+      held,
+      undefined,
+      new Date(now()),
+    );
     if ("error" in result)
       return refuse(
         change,

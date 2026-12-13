@@ -7,6 +7,7 @@ import {
   updateRecord,
   withActor,
 } from "@hum/db";
+import { t } from "@hum/i18n/server";
 import { englishRecordText } from "@hum/i18n/session";
 import {
   type ChecklistStepFields,
@@ -19,7 +20,13 @@ import {
   type PmAssetState,
   type PmCarriesRefusal,
   type PmCycleOutcome,
+  type PmCycleRecord,
+  type PmEffect,
   type PmEvent,
+  type PmMeterHistory,
+  type PmMeterInfo,
+  type PmMeterNote,
+  type PmMeterSide,
   type PmMode,
   type PmPlan,
   PmScheduleError,
@@ -27,12 +34,23 @@ import {
   type PmState,
   type PmStep,
   pmDay,
+  pmDueOrder,
   pmGroupKey,
   pmIsoDay,
+  pmMeterChange,
+  pmMeterWindow,
   pmNeedsAttention,
+  pmNextDue,
+  pmNoForecast,
+  pmOpensAt,
+  pmReadingAt,
   pmShownState,
+  pmSortable,
+  pmTimeWindow,
+  pmTriggers,
   readPlannedParts,
   readPmChecklist,
+  settlePmMeter,
   siteToday,
   startPm,
   stepPm,
@@ -46,6 +64,7 @@ import { actAs, mayDo, rolesAt, siteVisibleTo } from "./access.ts";
 import { nameTaken, templateRow } from "./checklists.ts";
 import { asSystem } from "./close-out.ts";
 import { emitEvent } from "./events.ts";
+import { type Meter, readMeterHistory } from "./meter-history.ts";
 import { aiMarksOf, linkedProcedures } from "./pm-ai-marks.ts";
 import { cancelWorkOrder, insertWorkOrder } from "./work-orders.ts";
 
@@ -89,9 +108,13 @@ interface PmInputs {
   title: string;
   sub_type_id: string | null;
   mode: PmMode;
-  interval_days: number;
-  start_on: string;
-  lead_days: number;
+  interval_days: number | null;
+  start_on: string | null;
+  lead_days: number | null;
+  meter_id: string | null;
+  meter_interval: number | null;
+  start_reading: number | null;
+  meter_lead_percent: number;
   estimated_hours: number | null;
   default_crew_id: string | null;
   urgency: Urgency;
@@ -116,7 +139,11 @@ interface PmRow extends PmInputs {
   start_on_chosen: boolean;
   work_type: "preventive";
   next_due_on: string | null;
+  next_due_reading: number | null;
   next_check_on: string | null;
+  /** The meter's rollover adjustment the schedule's points already carry. */
+  meter_adjustment: number;
+  last_completed_at: Date | null;
   cycle_index: number;
   schedule: PmState | null;
   asset_state: PmAssetState;
@@ -158,7 +185,7 @@ interface PmVersion {
 interface Outcome {
   id: string;
   cycle_index: number;
-  due_on: string;
+  due_on: string | null;
   ended_on: string;
   outcome: PmCycleOutcome;
   reason: string | null;
@@ -212,38 +239,40 @@ function carriedOf(raw: Record<string, unknown>) {
 const DEFAULTS = {
   sub_type_id: null,
   mode: "fixed",
+  interval_days: null,
+  start_on: null,
+  lead_days: null,
+  meter_id: null,
+  meter_interval: null,
+  start_reading: null,
+  meter_lead_percent: 10,
   estimated_hours: null,
   default_crew_id: null,
   urgency: "normal",
   tolerance_share: null,
 } as const;
 
-function readInputs(
+const finite = (value: unknown): value is number =>
+  typeof value === "number" && Number.isFinite(value);
+const problem = (field: string, why: string): PmError => ({
+  error: "bad_request",
+  field,
+  problem: why,
+});
+
+type TimeInputs = Pick<PmInputs, "interval_days" | "start_on" | "lead_days">;
+type MeterInputs = Pick<
+  PmInputs,
+  "meter_id" | "meter_interval" | "start_reading" | "meter_lead_percent"
+>;
+
+function readTime(
   raw: Record<string, unknown>,
   today: number,
-): PmInputs | PmError {
-  const {
-    asset_id,
-    title,
-    sub_type_id,
-    mode,
-    interval_days,
-    start_on,
-    lead_days,
-    estimated_hours,
-    default_crew_id,
-    urgency,
-    tolerance_share,
-  } = raw;
-  if (!uuid(asset_id)) return bad("asset_id");
-  if (typeof title !== "string") return bad("title");
-  if (estimated_hours !== null && typeof estimated_hours !== "number")
-    return bad("estimated_hours");
-  const problem = workOrderFieldsProblem({ title, estimated_hours });
-  if (problem) return bad(problem.field);
-  if (!optionalId(sub_type_id)) return bad("sub_type_id");
-  if (!optionalId(default_crew_id)) return bad("default_crew_id");
-  if (mode !== "fixed" && mode !== "floating") return bad("mode");
+): TimeInputs | PmError {
+  const { interval_days, start_on, lead_days } = raw;
+  if (interval_days == null && start_on == null && lead_days == null)
+    return { interval_days: null, start_on: null, lead_days: null };
   if (!isDay(start_on) || start_on < "0100-01-01") return bad("start_on");
   if (
     !positiveInt(interval_days) ||
@@ -257,6 +286,68 @@ function readInputs(
     lead_days >= interval_days
   )
     return bad("lead_days");
+  return { interval_days, start_on, lead_days };
+}
+
+function readMeter(raw: Record<string, unknown>): MeterInputs | PmError {
+  const { meter_id, meter_interval, start_reading, meter_lead_percent } = raw;
+  if (
+    typeof meter_lead_percent !== "number" ||
+    !Number.isInteger(meter_lead_percent) ||
+    meter_lead_percent < 0 ||
+    meter_lead_percent > 99
+  )
+    return problem("meter_lead_percent", "not_whole_percent");
+  if (meter_id == null && meter_interval == null && start_reading == null)
+    return {
+      meter_id: null,
+      meter_interval: null,
+      start_reading: null,
+      meter_lead_percent,
+    };
+  if (!uuid(meter_id)) return bad("meter_id");
+  if (!finite(meter_interval)) return bad("meter_interval");
+  if (meter_interval <= 0)
+    return problem("meter_interval", "interval_not_positive");
+  if (!finite(start_reading)) return bad("start_reading");
+  if (start_reading < 0) return problem("start_reading", "reading_negative");
+  return {
+    meter_id: meter_id.toLowerCase(),
+    meter_interval,
+    start_reading,
+    meter_lead_percent,
+  };
+}
+
+function readInputs(
+  raw: Record<string, unknown>,
+  today: number,
+): PmInputs | PmError {
+  const {
+    asset_id,
+    title,
+    sub_type_id,
+    mode,
+    estimated_hours,
+    default_crew_id,
+    urgency,
+    tolerance_share,
+  } = raw;
+  if (!uuid(asset_id)) return bad("asset_id");
+  if (typeof title !== "string") return bad("title");
+  if (estimated_hours !== null && typeof estimated_hours !== "number")
+    return bad("estimated_hours");
+  const fields = workOrderFieldsProblem({ title, estimated_hours });
+  if (fields) return bad(fields.field);
+  if (!optionalId(sub_type_id)) return bad("sub_type_id");
+  if (!optionalId(default_crew_id)) return bad("default_crew_id");
+  if (mode !== "fixed" && mode !== "floating") return bad("mode");
+  const time = readTime(raw, today);
+  if ("error" in time) return time;
+  const meter = readMeter(raw);
+  if ("error" in meter) return meter;
+  if (time.interval_days === null && meter.meter_id === null)
+    return problem("trigger", "none");
   if (!isUrgency(urgency)) return bad("urgency");
   if (tolerance_share !== null && !share(tolerance_share))
     return bad("tolerance_share");
@@ -265,9 +356,8 @@ function readInputs(
     title: title.trim(),
     sub_type_id,
     mode,
-    interval_days,
-    start_on,
-    lead_days,
+    ...time,
+    ...meter,
     estimated_hours,
     default_crew_id,
     urgency,
@@ -324,44 +414,85 @@ function effectiveShare(pm: PmRow) {
   return pm.tolerance_share ?? pm.pm_tolerance_share;
 }
 
-function planFor(pm: PmRow, start = pmDay(pm.start_on)): PmPlan {
+function planFor(
+  pm: PmRow,
+  start = pm.start_on === null ? null : pmDay(pm.start_on),
+  startReading = pm.start_reading,
+): PmPlan {
+  const share = effectiveShare(pm);
   return {
     kind: "asset",
     asset_ids: [pm.asset_id],
     mode: pm.mode,
-    meter: null,
-    time: {
-      start_day: start,
-      interval_days: pm.interval_days,
-      lead_days: pm.lead_days,
-      tolerance_share: effectiveShare(pm),
-    },
+    meter:
+      pm.meter_id !== null &&
+      pm.meter_interval !== null &&
+      startReading !== null
+        ? {
+            interval: pm.meter_interval,
+            lead_share: pm.meter_lead_percent / 100,
+            start_reading: startReading,
+            tolerance_share: share,
+          }
+        : null,
+    time:
+      pm.interval_days !== null && pm.lead_days !== null && start !== null
+        ? {
+            start_day: start,
+            interval_days: pm.interval_days,
+            lead_days: pm.lead_days,
+            tolerance_share: share,
+          }
+        : null,
+  };
+}
+
+function chain(first: PmStep, then: (state: PmState) => PmStep): PmStep {
+  const second = then(first.state);
+  return {
+    state: second.state,
+    records: [...first.records, ...second.records],
+    effects: [...first.effects, ...second.effects],
   };
 }
 
 function followedBy(step: PmStep, event: PmEvent): PmStep {
-  const next = stepPm(step.state, event);
-  return {
-    state: next.state,
-    records: [...step.records, ...next.records],
-    effects: [...step.effects, ...next.effects],
-  };
+  return chain(step, (state) => stepPm(state, event));
+}
+
+interface StartFrom {
+  /** The running time start point; the saved start date when absent. */
+  time?: number;
+  /** The running meter start point; the saved start reading when absent. */
+  meter?: number;
+  /** The meter's last confirmed reading. */
+  reading?: number | null;
 }
 
 function startSchedule(
   pm: PmRow,
   day: number,
   previous?: PmState,
-  start?: number,
+  from: StartFrom = {},
 ): PmStep {
-  const step = startPm(planFor(pm, start), {
+  const step = startPm(planFor(pm, from.time, from.meter), {
     day,
+    reading: from.reading ?? null,
     assets: { [pm.asset_id]: pm.asset_state },
   });
+  const { time, meter } = step.state.plan;
+  if (time && pm.start_on !== null) time.start_day = pmDay(pm.start_on);
+  if (meter && pm.start_reading !== null)
+    meter.start_reading = pm.start_reading;
   if (previous) {
     step.state.last_completed_day = previous.last_completed_day;
     const ended = previous.cycle - 1;
     step.state.cycle += ended;
+    if (from.meter !== undefined) {
+      step.state.last_completed_reading = previous.last_completed_reading;
+      step.state.completed = previous.completed ?? null;
+      step.state.meter_from_reading = previous.meter_from_reading;
+    }
     if (step.state.open) step.state.open.cycle += ended;
     for (const record of step.records) record.cycle += ended;
     for (const effect of step.effects)
@@ -374,41 +505,22 @@ function startSchedule(
   );
 }
 
-/** The order's window stays with it. An updated plan applies to the next order. */
-function replan(pm: PmRow, step: PmStep, day: number): PmStep {
-  const state = step.state;
-  const time = state.plan.time;
-  if (
-    time &&
-    (state.plan.mode !== pm.mode ||
-      time.interval_days !== pm.interval_days ||
-      time.lead_days !== pm.lead_days ||
-      time.start_day !== pmDay(pm.start_on))
-  ) {
-    const lastDue = step.records.reduce(
-      (latest, record) => Math.max(latest, record.due_day ?? latest),
-      day - 1,
-    );
-    const next = startSchedule(
-      pm,
-      Math.max(day, lastDue + 1),
-      state,
-      time.start_day !== pmDay(pm.start_on)
-        ? undefined
-        : (state.time_start ?? undefined),
-    );
-    if (next.state.plan.time)
-      next.state.plan.time.start_day = pmDay(pm.start_on);
-    return {
-      state: next.state,
-      records: [...step.records, ...next.records],
-      effects: [
-        ...step.effects.filter((effect) => effect.type !== "create_work_order"),
-        ...next.effects,
-      ],
-    };
-  }
-  return step;
+function planChanged(pm: PmRow, plan: PmPlan) {
+  const { time, meter } = plan;
+  if (plan.mode !== pm.mode) return true;
+  if ((time === null) !== (pm.interval_days === null)) return true;
+  if ((meter === null) !== (pm.meter_id === null)) return true;
+  return (
+    (time !== null &&
+      (time.interval_days !== pm.interval_days ||
+        time.lead_days !== pm.lead_days ||
+        pm.start_on === null ||
+        time.start_day !== pmDay(pm.start_on))) ||
+    (meter !== null &&
+      (meter.interval !== pm.meter_interval ||
+        meter.lead_share !== pm.meter_lead_percent / 100 ||
+        meter.start_reading !== pm.start_reading))
+  );
 }
 
 function activeCycle(state: PmState) {
@@ -416,36 +528,49 @@ function activeCycle(state: PmState) {
 }
 
 function nextDue(state: PmState) {
-  return state.open ? state.open.next_grid : state.time_due;
+  return pmNextDue(state).time?.due ?? null;
 }
 
 function nextCheck(state: PmState) {
   if (state.ended) return null;
-  const due = nextDue(state);
-  if (due === null) return null;
+  const time = pmNextDue(state).time;
+  if (!time) return null;
   return state.open ||
     state.switched_off ||
     state.assets[state.plan.asset_ids[0] ?? ""] !== "in_service"
-    ? due
-    : due - (state.plan.time?.lead_days ?? 0);
+    ? time.due
+    : time.lead;
 }
 
 function dateOf(day: number | null) {
   return day === null ? null : pmIsoDay(day);
 }
 
-function view(pm: PmRow, today: number) {
+const sorted = (_key: string, value: unknown) =>
+  value && typeof value === "object" && !Array.isArray(value)
+    ? Object.fromEntries(
+        Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1)),
+      )
+    : value;
+
+const sameSchedule = (a: PmState, b: PmState) =>
+  JSON.stringify(a, sorted) === JSON.stringify(b, sorted);
+
+function view(pm: PmRow, today: number, meter: PmMeterInfo | null = null) {
   const {
     schedule,
     time_zone: _,
     next_check_on: __,
+    meter_adjustment: ___,
+    last_completed_at: ____,
     pm_tolerance_share,
     ...row
   } = pm;
+  const shown = pmShownState(pm.switched_off, pm.asset_state, schedule?.ended);
   return {
     ...row,
     effective_tolerance_share: pm.tolerance_share ?? pm_tolerance_share,
-    state: pmShownState(pm.switched_off, pm.asset_state, schedule?.ended),
+    state: shown,
     group_key: row.next_due_on
       ? pmGroupKey(pm.asset_id, row.next_due_on)
       : null,
@@ -453,20 +578,81 @@ function view(pm: PmRow, today: number) {
     open_asset_paused: schedule?.open?.asset_paused ?? false,
     last_completed_on: dateOf(schedule?.last_completed_day ?? null),
     needs_attention: schedule ? pmNeedsAttention(schedule, today) : false,
+    ...(pm.meter_id !== null && {
+      open_due_reading: schedule?.open?.due_reading ?? null,
+      meter,
+    }),
+    triggers: schedule ? pmTriggers(schedule, meter, today) : null,
+    opens_at: schedule ? pmOpensAt(schedule, shown) : null,
   };
+}
+
+// i18n-ignore: SQL row locks
+async function meterRow(db: Db, site: string, id: string, lock = "") {
+  const { rows } = await db.query<Meter>(
+    `SELECT id,site_id,asset_id,name,unit,kind,flag_multiple,created_at FROM meter
+      WHERE site_id=$1 AND id=$2 AND deleted_at IS NULL ${lock && `FOR ${lock}`}`,
+    [site, id],
+  );
+  return rows[0] ?? null;
+}
+
+async function meterFacts(db: Db, meter: Meter, at: Date) {
+  const h = await readMeterHistory(db, meter, at);
+  const last = h.last_confirmed;
+  const info: PmMeterInfo = {
+    id: meter.id,
+    name: meter.name,
+    unit: meter.unit,
+    kind: meter.kind,
+    last_confirmed: last
+      ? { value: last.value, at: new Date(last.at).toISOString() }
+      : null,
+    average_per_day: h.average_per_day,
+    no_forecast: pmNoForecast({
+      has_readings: h.readings.length > 0,
+      last_confirmed: last,
+      no_forecast: h.no_forecast,
+    }),
+    readings_to_check: h.readings.filter((r) => r.status === "flagged").length,
+  };
+  const history: PmMeterHistory = {
+    confirmed: h.confirmed,
+    rollover_adjustment: h.rollover_adjustment,
+  };
+  return { info, history, last: last?.value ?? null };
 }
 
 const OUTCOME_SELECT = `SELECT o.id, o.cycle_index, o.due_on::text, o.ended_on::text,
     o.outcome, o.reason, o.switched_off_by, o.switched_off_by_name,
-    o.switched_off_at, o.work_order_id, w.code AS work_order_code
+    o.switched_off_at, o.work_order_id, w.code AS work_order_code,
+    o.due_reading, o.ended_reading, o.governing, o.time_share, o.meter_share,
+    o.time_interval_days, o.meter_interval
   FROM pm_cycle_outcome o LEFT JOIN work_order w ON w.id=o.work_order_id`;
 
+const OUTCOME_METER = [
+  "due_reading",
+  "ended_reading",
+  "governing",
+  "time_share",
+  "meter_share",
+  "time_interval_days",
+  "meter_interval",
+] as const;
+
+function outcomeOf(row: Outcome & Record<string, unknown>): Outcome {
+  if (row.governing !== null) return row;
+  const plain: Record<string, unknown> = { ...row };
+  for (const key of OUTCOME_METER) delete plain[key];
+  return plain as unknown as Outcome;
+}
+
 async function history(db: Db, pmId: string) {
-  const result = await db.query<Outcome>(
+  const result = await db.query<Outcome & Record<string, unknown>>(
     `${OUTCOME_SELECT} WHERE o.pm_id=$1 ORDER BY o.cycle_index DESC`,
     [pmId],
   );
-  return result.rows;
+  return result.rows.map(outcomeOf);
 }
 
 async function lockOpenOrder(db: PoolClient, site: string, pmId: string) {
@@ -489,42 +675,169 @@ async function latestVersion(db: Db, pmId: string) {
   return latest;
 }
 
-async function detail(db: Db, pm: PmRow, today: number) {
-  const [outcomes, work, latest, aiDrafted, linked] = await Promise.all([
-    history(db, pm.id),
-    db.query<{
-      id: string;
-      code: string;
-      status: WorkOrderStatus;
-      pm_cycle_index: number;
-      pm_due_on: string;
-      pm_version: number;
-      pm_tolerance_days: number;
-    }>(
-      `SELECT id, code, status, pm_cycle_index, pm_due_on::text, pm_version,
-        pm_tolerance_days FROM work_order WHERE pm_id=$1 AND ${OPEN_ORDER}`,
-      [pm.id],
-    ),
-    latestVersion(db, pm.id),
-    aiMarksOf(db, pm),
-    linkedProcedures(db, pm.id),
-  ]);
-  const open = work.rows[0];
-  const { snapshot, ...version } = latest;
+async function meterInfoOf(db: Db, pm: PmRow, now: Date) {
+  if (pm.meter_id === null) return null;
+  const meter = await meterRow(db, pm.site_id, pm.meter_id);
+  return meter ? (await meterFacts(db, meter, now)).info : null;
+}
+
+type AuditedPm = PmMeterSide & {
+  next_due_reading: number | null;
+  sync_txid: string;
+};
+
+/**
+ * The note for the latest meter change of the PM, read back from its audit
+ * entry and the meter decision or late reading in the same transaction.
+ * Null when a cycle opened or ended since, or the change was a void.
+ */
+// i18n-ignore: SQL
+async function meterNote(db: Db, pm: PmRow): Promise<PmMeterNote | null> {
+  if (pm.meter_id === null) return null;
+  const entry = await db.query<{
+    before_value: AuditedPm;
+    after_value: AuditedPm;
+    created_at: Date;
+  }>(
+    `SELECT before_value, after_value, created_at FROM audit_entry
+      WHERE table_name='pm' AND record_id=$1 AND action='update'
+        AND (before_value -> 'meter_adjustment' IS DISTINCT FROM after_value -> 'meter_adjustment'
+          OR before_value #> '{schedule,open}' IS DISTINCT FROM after_value #> '{schedule,open}'
+          OR before_value #> '{schedule,last_completed_reading}'
+             IS DISTINCT FROM after_value #> '{schedule,last_completed_reading}')
+      ORDER BY id DESC LIMIT 1`,
+    [pm.id],
+  );
+  const found = entry.rows[0];
+  if (!found) return null;
+  const after = found.after_value;
+  const change = pmMeterChange(found.before_value, after);
+  if (!change) return null;
+  const decided = await db.query<{
+    kind: string;
+    effective_at: Date;
+    new_start: number | null;
+    created_at: Date;
+  }>(
+    `SELECT kind, effective_at, new_start, created_at FROM meter_decision
+      WHERE site_id=$1 AND meter_id=$2 AND sync_txid=$3::xid8
+      ORDER BY kind IN ('rollover','replacement') DESC, sync_seq DESC LIMIT 1`,
+    [pm.site_id, pm.meter_id, after.sync_txid],
+  );
+  const decision = decided.rows[0];
+  if (change.kind === "meter_reset") {
+    const reset = decision?.kind;
+    const due = after.schedule?.open?.due_reading ?? after.next_due_reading;
+    if (
+      (reset !== "rollover" && reset !== "replacement") ||
+      due === null ||
+      decision?.new_start == null
+    )
+      return null;
+    return {
+      kind: "meter_reset",
+      reset,
+      on: decision.effective_at.toISOString(),
+      due_reading: due,
+      use_left: due - decision.new_start,
+    };
+  }
+  if (decision?.kind === "void") return null;
+  let confirmed = decision?.created_at;
+  if (!confirmed) {
+    const late = await db.query<{ created_at: Date }>(
+      `SELECT created_at FROM meter_reading
+        WHERE site_id=$1 AND meter_id=$2 AND sync_txid=$3::xid8
+        ORDER BY sync_seq DESC LIMIT 1`,
+      [pm.site_id, pm.meter_id, after.sync_txid],
+    );
+    confirmed = late.rows[0]?.created_at ?? found.created_at;
+  }
+  if (change.kind === "due_point_updated") {
+    const order = await db.query<{ id: string; code: string }>(
+      `SELECT id, code FROM work_order
+        WHERE pm_id=$1 AND pm_cycle_index=$2 AND deleted_at IS NULL`,
+      [pm.id, change.cycle],
+    );
+    const work = order.rows[0];
+    return work
+      ? {
+          kind: "due_point_updated",
+          work_order: work,
+          from: change.from,
+          to: change.to,
+          confirmed_at: confirmed.toISOString(),
+        }
+      : null;
+  }
+  const done = await db.query<{ id: string; code: string; outcome: string }>(
+    `SELECT w.id, w.code, o.outcome FROM pm_cycle_outcome o
+      JOIN work_order w ON w.id=o.work_order_id
+      WHERE o.pm_id=$1 AND ($2::int IS NULL OR o.cycle_index=$2)
+        AND o.outcome IN ('early','on_time','late')
+      ORDER BY o.cycle_index DESC LIMIT 1`,
+    [pm.id, after.schedule?.completed?.cycle ?? null],
+  );
   return {
-    pm: view(pm, today),
+    kind: "start_corrected",
+    work_order: done.rows[0] ?? null,
+    reading: change.reading,
+    confirmed_at: confirmed.toISOString(),
+    next_due_reading: after.next_due_reading,
+  };
+}
+
+async function detail(db: Db, pm: PmRow, now: Date) {
+  const [outcomes, work, latest, aiDrafted, linked, meter, note] =
+    await Promise.all([
+      history(db, pm.id),
+      db.query<{
+        id: string;
+        code: string;
+        status: WorkOrderStatus;
+        pm_cycle_index: number;
+        pm_due_on: string | null;
+        pm_due_reading: number | null;
+        pm_version: number;
+        pm_tolerance_days: number | null;
+        pm_tolerance_reading: number | null;
+      }>(
+        `SELECT id, code, status, pm_cycle_index, pm_due_on::text, pm_due_reading,
+        pm_version, pm_tolerance_days, pm_tolerance_reading
+        FROM work_order WHERE pm_id=$1 AND ${OPEN_ORDER}`,
+        [pm.id],
+      ),
+      latestVersion(db, pm.id),
+      aiMarksOf(db, pm),
+      linkedProcedures(db, pm.id),
+      meterInfoOf(db, pm, now),
+      meterNote(db, pm),
+    ]);
+  const found = work.rows[0];
+  const { snapshot, ...version } = latest;
+  let open: Record<string, unknown> | null = null;
+  if (found) {
+    const { pm_due_reading, pm_tolerance_reading, ...dated } = found;
+    open = {
+      ...dated,
+      group_key: found.pm_due_on
+        ? pmGroupKey(pm.asset_id, found.pm_due_on)
+        : null,
+      ...(pm_due_reading !== null && { pm_due_reading, pm_tolerance_reading }),
+    };
+  }
+  return {
+    pm: view(pm, localDay(now, pm), meter),
     version,
     instructions: snapshot.instructions,
     linked_procedures: linked,
     ai_drafted: aiDrafted,
     outcomes,
-    open_work_order: open
-      ? {
-          ...open,
-          group_key: pmGroupKey(pm.asset_id, open.pm_due_on),
-          asset_paused: pm.schedule?.open?.asset_paused ?? false,
-        }
-      : null,
+    open_work_order: open && {
+      ...open,
+      asset_paused: pm.schedule?.open?.asset_paused ?? false,
+    },
+    ...(pm.meter_id !== null && { meter_note: note }),
   };
 }
 
@@ -667,14 +980,94 @@ async function reconcileInstructions(
     });
 }
 
+const SYSTEM_CONTEXT = [SYSTEM_PM, "", "", "hum"] as const;
+
+function outcomeColumns(record: PmCycleRecord) {
+  return {
+    due_reading: record.due_reading,
+    ended_reading: record.reading,
+    governing: record.governing,
+    time_share: record.time_share,
+    meter_share: record.meter_share,
+    time_interval_days: record.time_interval_days,
+    meter_interval: record.meter_interval,
+  };
+}
+
+// i18n-ignore: SQL row locks
+async function openOrderOn(tx: ActorTx, pm: PmRow, cycle: number) {
+  const result = await tx.client.query<{
+    id: string;
+    status: WorkOrderStatus;
+    pm_due_reading: number | null;
+  }>(
+    `SELECT id, status, pm_due_reading FROM work_order
+      WHERE site_id=$1 AND pm_id=$2 AND pm_cycle_index=$3 AND ${OPEN_ORDER}
+      FOR NO KEY UPDATE`,
+    [pm.site_id, pm.id, cycle],
+  );
+  return result.rows[0] ?? null;
+}
+
+/**
+ * A late confirmation, rollover or replacement moves the open order's due
+ * reading; Hum never cancels and recreates it. A cancellation the engine
+ * asks for applies only to an order still open.
+ */
+async function applyOrderEffects(
+  tx: ActorTx,
+  pm: PmRow,
+  effects: readonly PmEffect[],
+) {
+  const moves = new Map<number, number>();
+  for (const effect of effects)
+    if (
+      effect.type === "update_work_order" &&
+      effect.work_order.due_reading !== null
+    )
+      moves.set(effect.work_order.cycle, effect.work_order.due_reading);
+  for (const [cycle, due] of moves) {
+    const order = await openOrderOn(tx, pm, cycle);
+    if (!order || order.pm_due_reading === null || order.pm_due_reading === due)
+      continue;
+    await asSystem(tx, "pm_due_move", SYSTEM_CONTEXT, async (system) => {
+      await system.client.query(
+        "SELECT set_config('hum.pm_due_move', $1, true)",
+        [order.id],
+      );
+      await updateRecord(system, "work_order", order.id, {
+        pm_due_reading: due,
+      });
+      await system.client.query(
+        "SELECT set_config('hum.pm_due_move', '', true)",
+      );
+    });
+  }
+  for (const effect of effects) {
+    if (effect.type !== "cancel_work_order") continue;
+    const order = await openOrderOn(tx, pm, effect.cycle);
+    if (order)
+      await asSystem(tx, "pm_cancel", SYSTEM_CONTEXT, (system) =>
+        cancelWorkOrder(
+          system,
+          pm.site_id,
+          order.id,
+          order.status,
+          effect.reason ?? t("server.pm.paused"),
+        ),
+      );
+  }
+}
+
 async function persist(
   tx: ActorTx,
   pm: PmRow,
   step: PmStep,
   order: CurrentOrder | null,
-  extra: Record<string, unknown> = {},
+  columns: Record<string, unknown> = {},
 ) {
   const state = step.state;
+  const metered = state.plan.meter !== null || pm.meter_id !== null;
   for (const record of step.records) {
     const row = await createRecord(tx, "pm_cycle_outcome", {
       site_id: pm.site_id,
@@ -685,6 +1078,7 @@ async function persist(
       work_order_id: order?.pm_cycle_index === record.cycle ? order.id : null,
       outcome: record.outcome,
       reason: record.reason,
+      ...(metered && outcomeColumns(record)),
     });
     await emitEvent(tx, {
       kind: "pm_cycle_outcome_recorded",
@@ -694,20 +1088,25 @@ async function persist(
     });
   }
   for (const effect of step.effects) {
+    const open = state.open;
     if (
       effect.type !== "create_work_order" ||
-      effect.work_order.cycle !== state.open?.cycle ||
+      !open ||
+      effect.work_order.cycle !== open.cycle ||
       order?.pm_cycle_index === effect.work_order.cycle
     )
       continue;
-    const time = state.plan.time;
-    const due = effect.work_order.due_day;
-    if (!time || due === null) throw new Error("pm_time_due_missing");
-    time.tolerance_share = effectiveShare(pm);
+    const { time, meter } = state.plan;
+    const due = open.due_day;
+    const dueReading = meter ? open.due_reading : null;
+    if ((due === null || !time) && dueReading === null)
+      throw new Error("pm_due_missing");
+    if (time) time.tolerance_share = effectiveShare(pm);
+    if (meter) meter.tolerance_share = effectiveShare(pm);
     const made = await asSystem(
       tx,
       "pm_order",
-      [SYSTEM_PM, "", "", "hum"],
+      SYSTEM_CONTEXT,
       async (system) => {
         const crew = await tx.client.query<{ id: string }>(
           `SELECT id FROM site_crew WHERE id=$1 AND site_id=$2 AND archived_at IS NULL
@@ -733,10 +1132,15 @@ async function persist(
           {
             pm_id: pm.id,
             pm_cycle_index: effect.work_order.cycle,
-            pm_due_on: pmIsoDay(due),
+            pm_due_on: time && due !== null ? pmIsoDay(due) : null,
             pm_version: version.number,
             pm_version_id: version.id,
-            pm_tolerance_days: time.tolerance_share * time.interval_days,
+            pm_tolerance_days: time && due !== null ? pmTimeWindow(time) : null,
+            ...(meter &&
+              dueReading !== null && {
+                pm_due_reading: dueReading,
+                pm_tolerance_reading: pmMeterWindow(meter),
+              }),
             planned_parts: JSON.stringify(version.snapshot.parts),
             crew_id: crew.rows[0]?.id ?? null,
           },
@@ -753,15 +1157,17 @@ async function persist(
       payload: { pm_id: pm.id },
     });
   }
+  await applyOrderEffects(tx, pm, step.effects);
 
   return updateRecord<RecordFields>(tx, "pm", pm.id, {
     schedule: JSON.stringify(state),
     next_due_on: dateOf(nextDue(state)),
+    next_due_reading: pmNextDue(state).meter?.due ?? null,
     next_check_on: dateOf(nextCheck(state)),
     cycle_index: activeCycle(state),
     switched_off: state.switched_off,
     switched_off_reason: state.switched_off_reason,
-    ...extra,
+    ...columns,
   });
 }
 
@@ -780,9 +1186,18 @@ function endCycle(
   state: PmState,
   event: Extract<PmEvent, { type: "complete" | "skip" }>,
   today: number,
+  reading: number | null,
 ): PmStep {
   const at = Math.max(event.day, state.day);
-  const step = stepPm(state, { ...event, day: at });
+  // The order keeps its due point and window; an edit made meanwhile applies
+  // from the cycle's end.
+  const step = stepPm(state, {
+    ...event,
+    day: at,
+    ...(planChanged(pm, state.plan) && {
+      next: { plan: planFor(pm), reading },
+    }),
+  });
   if (event.type === "complete" && event.day < at && state.open) {
     const scored = stepPm({ ...state, day: event.day }, event).records.find(
       (record) => record.cycle === state.open?.cycle,
@@ -792,7 +1207,7 @@ function endCycle(
         record.cycle === scored.cycle ? scored : record,
       );
   }
-  return advancedTo(replan(pm, step, at), today);
+  return advancedTo(step, today);
 }
 
 function advancedTo(step: PmStep, today: number): PmStep {
@@ -809,6 +1224,205 @@ export async function checkPmCompletion(tx: ActorTx, assetId: string) {
   return asset.rows[0]?.state !== "retired";
 }
 
+/**
+ * Locks the open PM work orders `where` names, in id order, then takes
+ * `lock`, keeping the lock order work order, meter, PM. An order made
+ * between the two is locked on a fresh try: the savepoint gives `lock`
+ * back first.
+ */
+async function lockOrdersThen<T>(
+  tx: ActorTx,
+  where: string,
+  values: unknown[],
+  lock: () => Promise<T>,
+): Promise<T> {
+  const open = `SELECT id FROM work_order WHERE ${where} AND ${OPEN_ORDER}`;
+  for (;;) {
+    const orders = await tx.client.query<{ id: string }>(
+      `${open} ORDER BY id FOR NO KEY UPDATE`,
+      values,
+    );
+    const held = new Set(orders.rows.map((row) => row.id));
+    await tx.client.query("SAVEPOINT pm_orders_then");
+    const locked = await lock();
+    const now = await tx.client.query<{ id: string }>(open, values);
+    if (now.rows.every((row) => held.has(row.id))) {
+      await tx.client.query("RELEASE SAVEPOINT pm_orders_then");
+      return locked;
+    }
+    await tx.client.query("ROLLBACK TO SAVEPOINT pm_orders_then");
+  }
+}
+
+const ON_METER =
+  "site_id=$1 AND pm_id IN (SELECT id FROM pm WHERE site_id=$1 AND meter_id=$2)";
+
+/**
+ * Locks the open PM work orders on a meter. A reading, a meter decision or
+ * a late reading's release calls it before it locks the meter.
+ */
+export async function lockPmOrdersOnMeter(
+  tx: ActorTx,
+  site: string,
+  meterId: string,
+) {
+  await tx.client.query(
+    `SELECT 1 FROM work_order WHERE ${ON_METER} AND ${OPEN_ORDER}
+      ORDER BY id FOR NO KEY UPDATE`,
+    [site, meterId],
+  );
+}
+
+/** Takes the meter lock `lock` after the open PM orders on the meter. */
+export function lockMeterForPms<T>(
+  tx: ActorTx,
+  site: string,
+  meterId: string,
+  lock: () => Promise<T>,
+) {
+  return lockOrdersThen(tx, ON_METER, [site, meterId], lock);
+}
+
+/** Share-locks the PM's meter, before the PM itself. */
+async function lockMeterOfPm(tx: ActorTx, site: string, pmId: string) {
+  const found = await tx.client.query<{ meter_id: string | null }>(
+    "SELECT meter_id FROM pm WHERE site_id=$1 AND id=$2",
+    [site, pmId],
+  );
+  const meterId = found.rows[0]?.meter_id;
+  return meterId ? meterRow(tx.client, site, meterId, "SHARE") : null;
+}
+
+/** Locks a PM's open order, then share-locks its meter, before the PM. */
+async function lockOrderAndMeter(tx: ActorTx, site: string, pmId: string) {
+  const meter = await lockOrdersThen(
+    tx,
+    "site_id=$1 AND pm_id=$2",
+    [site, pmId],
+    () => lockMeterOfPm(tx, site, pmId),
+  );
+  return { order: await lockOpenOrder(tx.client, site, pmId), meter };
+}
+
+type MeterFacts = Awaited<ReturnType<typeof meterFacts>>;
+
+async function factsOf(db: Db, pm: PmRow, meter: Meter | null, now: Date) {
+  return meter && meter.id === pm.meter_id ? meterFacts(db, meter, now) : null;
+}
+
+/**
+ * Brings a meter PM up to date with its meter before another step: due
+ * points shifted by a rollover or replacement, a corrected completion
+ * reading, the last confirmed reading and today (PM rule 10).
+ */
+function settleWith(
+  pm: PmRow,
+  state: PmState,
+  facts: { history: PmMeterHistory } | null,
+  day: number,
+) {
+  if (!facts || !state.plan.meter)
+    return {
+      step: { state, records: [], effects: [] } as PmStep,
+      adjustment: pm.meter_adjustment,
+    };
+  const settled = settlePmMeter(state, {
+    applied: pm.meter_adjustment,
+    completed_at: pm.last_completed_at,
+    day,
+    history: facts.history,
+  });
+  return { step: settled as PmStep, adjustment: settled.adjustment };
+}
+
+/**
+ * Brings a PM up to date with its meter, then takes `then`'s step on it. A
+ * PM not started yet starts at the meter's last confirmed reading.
+ */
+function stepWithMeter(
+  pm: PmRow,
+  state: PmState | null,
+  facts: MeterFacts | null,
+  day: number,
+  then?: (state: PmState) => PmStep,
+) {
+  const first = state
+    ? settleWith(pm, state, facts, day)
+    : {
+        step: startSchedule(pm, day, undefined, {
+          reading: facts?.last ?? null,
+        }),
+        adjustment: facts?.history.rollover_adjustment ?? pm.meter_adjustment,
+      };
+  return {
+    step: then ? chain(first.step, then) : first.step,
+    columns: pm.meter_id === null ? {} : { meter_adjustment: first.adjustment },
+  };
+}
+
+/**
+ * Settles every live PM on a meter after its confirmed history changed: a
+ * reading recorded or released, a flagged one confirmed, a void, rollover
+ * or replacement. The caller holds the meter lock taken through
+ * `lockMeterForPms`. Each PM is locked in id order. Sent twice, the second
+ * changes nothing.
+ */
+export async function settleMeterPms(
+  tx: ActorTx,
+  site: string,
+  meterId: string,
+  now: Date,
+) {
+  const meter = await meterRow(tx.client, site, meterId);
+  if (!meter) return;
+  const facts = await meterFacts(tx.client, meter, now);
+  const pms = await tx.client.query<{ id: string }>(
+    "SELECT id FROM pm WHERE site_id=$1 AND meter_id=$2 AND deleted_at IS NULL ORDER BY id",
+    [site, meterId],
+  );
+  for (const { id } of pms.rows) {
+    const pm = await readPm(tx.client, site, id, true);
+    const state = pm?.schedule;
+    if (
+      !pm ||
+      !state ||
+      state.ended ||
+      !state.plan.meter ||
+      pm.asset_state === "retired"
+    )
+      continue;
+    const { step, adjustment } = settleWith(
+      pm,
+      state,
+      facts,
+      localDay(now, pm),
+    );
+    if (
+      step.records.length === 0 &&
+      step.effects.length === 0 &&
+      adjustment === pm.meter_adjustment &&
+      sameSchedule(step.state, state)
+    )
+      continue;
+    const order = state.open
+      ? await openOrderOn(tx, pm, state.open.cycle)
+      : null;
+    await asSystem(tx, "pm_settle", SYSTEM_CONTEXT, (system) =>
+      persist(
+        system,
+        pm,
+        step,
+        order && {
+          id: order.id,
+          status: order.status,
+          pm_cycle_index: state.open?.cycle ?? 0,
+        },
+        { meter_adjustment: adjustment },
+      ),
+    );
+  }
+}
+
 /** The work-order authority has already locked and moved the order. */
 export async function endPmWorkOrder(
   tx: ActorTx,
@@ -819,6 +1433,7 @@ export async function endPmWorkOrder(
   madeAt: Date | null,
   now: Date,
 ) {
+  const meter = await lockMeterOfPm(tx, site, pmId);
   const pm = await readPm(tx.client, site, pmId, true);
   const state = pm?.schedule;
   if (!pm || !state?.open || state.open.cycle !== order.pm_cycle_index) return;
@@ -827,22 +1442,65 @@ export async function endPmWorkOrder(
     state.open.created_day,
     Math.min(today, madeAt ? localDay(madeAt, pm) : today),
   );
+  const facts = await factsOf(tx.client, pm, meter, now);
+  // A late offline completion counts the reading in force at device time.
+  const at = madeAt && +madeAt < +now ? madeAt : now;
+  const reading = facts ? pmReadingAt(facts.history, at) : null;
   const event =
     reason === null
-      ? { type: "complete" as const, day }
+      ? {
+          type: "complete" as const,
+          day,
+          ...(reading !== null && state.plan.meter && { reading }),
+        }
       : { type: "skip" as const, day, reason };
-  await persist(tx, pm, endCycle(pm, state, event, today), order);
+  const settled = settleWith(pm, state, facts, day);
+  const ended = chain(settled.step, (current) =>
+    endCycle(pm, current, event, today, reading),
+  );
+  // A late offline completion ends the cycle at an earlier reading, so a lead
+  // point the meter has passed since opens the next order now.
+  const step = chain(
+    ended,
+    (current) =>
+      settleWith(
+        {
+          ...pm,
+          meter_adjustment: settled.adjustment,
+          ...(reason === null && { last_completed_at: at }),
+        },
+        current,
+        facts,
+        today,
+      ).step,
+  );
+  await persist(tx, pm, step, order, {
+    ...(pm.meter_id !== null && { meter_adjustment: settled.adjustment }),
+    ...(reason === null && { last_completed_at: at.toISOString() }),
+  });
 }
 
+/**
+ * Locks the assets' open PM orders, their PMs' meters, then the PMs: the
+ * order every PM step keeps.
+ */
+// i18n-ignore: SQL row locks
 export async function lockPmsBeforeAssets(
   tx: ActorTx,
   site: string,
   assetIds: string[],
 ) {
-  await tx.client.query(
-    `SELECT 1 FROM work_order WHERE site_id=$1 AND asset_id = ANY($2::uuid[])
-      AND pm_id IS NOT NULL AND ${OPEN_ORDER} ORDER BY id FOR NO KEY UPDATE`,
+  await lockOrdersThen(
+    tx,
+    "site_id=$1 AND asset_id = ANY($2::uuid[]) AND pm_id IS NOT NULL",
     [site, assetIds],
+    () =>
+      tx.client.query(
+        `SELECT 1 FROM meter WHERE site_id=$1 AND deleted_at IS NULL AND id IN (
+          SELECT meter_id FROM pm WHERE site_id=$1 AND asset_id = ANY($2::uuid[])
+            AND deleted_at IS NULL) ORDER BY id FOR SHARE`,
+        [site, assetIds],
+      ),
   );
   await tx.client.query(
     `SELECT 1 FROM pm WHERE site_id=$1 AND asset_id = ANY($2::uuid[])
@@ -864,20 +1522,24 @@ export async function applyAssetStateToPms(
     [site, assetIds],
   );
   for (const { id } of pms.rows) {
-    const order = await lockOpenOrder(tx.client, site, id);
+    const { order, meter } = await lockOrderAndMeter(tx, site, id);
     const pm = await readPm(tx.client, site, id, true);
     const state = pm?.schedule;
     if (!pm || !state || state.ended) continue;
     const today = localDay(now, pm);
     const made = madeAt ? Math.min(today, localDay(madeAt, pm)) : today;
-    const step = advancedTo(
-      stepPm(state, {
-        type: "asset_state",
-        day: Math.max(state.day, made),
-        asset_id: pm.asset_id,
-        state: pm.asset_state,
-      }),
-      today,
+    const facts = await factsOf(tx.client, pm, meter, now);
+    const day = Math.max(state.day, made);
+    const { step, columns } = stepWithMeter(pm, state, facts, day, (current) =>
+      advancedTo(
+        stepPm(current, {
+          type: "asset_state",
+          day: Math.max(day, current.day),
+          asset_id: pm.asset_id,
+          state: pm.asset_state,
+        }),
+        today,
+      ),
     );
     await asSystem(
       tx,
@@ -897,7 +1559,7 @@ export async function applyAssetStateToPms(
             order.status,
             ASSET_RETIRED,
           );
-        await persist(system, pm, step, order);
+        await persist(system, pm, step, order, columns);
       },
     );
   }
@@ -918,7 +1580,7 @@ export async function applyPmSkip(
   if (!held) return { error: "not_found" };
   if (!mayDo(held, "skipPmCycle")) return { error: "role_refused" };
   // Take a work-order lock first, in the same order as ordinary completion.
-  const order = await lockOpenOrder(tx.client, site, pmId);
+  const { order, meter } = await lockOrderAndMeter(tx, site, pmId);
   const pm = await readPm(tx.client, site, pmId, true);
   if (!pm) return { error: "not_found" };
   if (pm.asset_state === "retired" || pm.schedule?.ended)
@@ -932,21 +1594,45 @@ export async function applyPmSkip(
   )
     return { error: "pm_cycle_changed" };
 
-  const today = localDay(new Date(now()), pm);
-  const day = madeAt ? Math.min(today, localDay(madeAt, pm)) : today;
-  const at = Math.max(state.day, day);
+  const clock = new Date(now());
+  const today = localDay(clock, pm);
+  const facts = await factsOf(tx.client, pm, meter, clock);
   // An explicit skip for a paused asset uses the engine's paused verdict.
   const source = { ...state, assets: { [pm.asset_id]: pm.asset_state } };
-  const step = endCycle(
-    pm,
-    source,
-    {
-      type: "skip",
-      day: at,
-      reason: skip.reason,
-      ...(skip.because && { because: skip.because }),
-    },
-    today,
+  const day = madeAt ? Math.min(today, localDay(madeAt, pm)) : today;
+  const settled = settleWith(pm, source, facts, day);
+  const current = settled.step.state;
+  if (activeCycle(current) !== skip.cycle_index)
+    return { error: "pm_cycle_changed" };
+  const at = Math.max(current.day, day);
+  const ended = chain(settled.step, (settledState) =>
+    endCycle(
+      pm,
+      settledState,
+      {
+        type: "skip",
+        day: at,
+        reason: skip.reason,
+        ...(skip.because && { because: skip.because }),
+      },
+      today,
+      facts
+        ? pmReadingAt(
+            facts.history,
+            madeAt && +madeAt < +clock ? madeAt : clock,
+          )
+        : null,
+    ),
+  );
+  const step = chain(
+    ended,
+    (endedState) =>
+      settleWith(
+        { ...pm, meter_adjustment: settled.adjustment },
+        endedState,
+        facts,
+        today,
+      ).step,
   );
   if (
     !step.records.some(
@@ -959,13 +1645,21 @@ export async function applyPmSkip(
   await actAs(tx, held, "skipPmCycle", { siteId: site, madeAt });
   if (order)
     await cancelWorkOrder(tx, site, order.id, order.status, skip.reason);
-  return { row: await persist(tx, pm, step, order) };
+  return {
+    row: await persist(tx, pm, step, order, {
+      ...(pm.meter_id !== null && { meter_adjustment: settled.adjustment }),
+    }),
+  };
 }
 
 /** A scheduler tick, also run at startup. Each candidate is rechecked under its row lock. */
 export async function runPmSweep(pool: Pool, now: Date): Promise<number> {
-  const candidates = await pool.query<{ id: string; site_id: string }>(
-    `SELECT p.id, p.site_id FROM pm p
+  const candidates = await pool.query<{
+    id: string;
+    site_id: string;
+    meter_id: string | null;
+  }>(
+    `SELECT p.id, p.site_id, p.meter_id FROM pm p
       JOIN site s ON s.id=p.site_id AND s.deleted_at IS NULL
       JOIN asset a ON a.id=p.asset_id AND a.site_id=p.site_id AND a.deleted_at IS NULL
       WHERE p.deleted_at IS NULL AND a.state <> 'retired'
@@ -977,26 +1671,45 @@ export async function runPmSweep(pool: Pool, now: Date): Promise<number> {
   let processed = 0;
   for (const id of candidates.rows) {
     const changed = await withActor(pool, SYSTEM_PM, async (tx) => {
+      const { meter } = await lockOrderAndMeter(tx, id.site_id, id.id);
       const pm = await readPm(tx.client, id.site_id, id.id, true);
-      if (!pm || pm.asset_state === "retired") return false;
+      if (!pm || pm.asset_state === "retired" || pm.meter_id !== id.meter_id)
+        return false;
       const day = localDay(now, pm);
       const state = pm.schedule;
       const check = state && nextCheck(state);
       if (state && (check === null || check > day || day <= state.day))
         return false;
       await tx.client.query("SELECT set_config('hum.source', 'hum', true)");
-      if (!state) await persist(tx, pm, startSchedule(pm, day), null);
-      else {
+      const facts = await factsOf(tx.client, pm, meter, now);
+      if (!state) {
+        const { step, columns } = stepWithMeter(pm, null, facts, day);
+        await persist(tx, pm, step, null, columns);
+      } else {
         const schedule = { ...state };
-        if (schedule.plan.time && !schedule.open)
-          schedule.plan = planFor(pm, schedule.plan.time.start_day);
-        const caughtUpWithAsset = stepPm(schedule, {
-          type: "asset_state",
+        if (!schedule.open && (schedule.plan.time || schedule.plan.meter))
+          schedule.plan = planFor(
+            pm,
+            schedule.plan.time?.start_day ?? null,
+            schedule.plan.meter?.start_reading ?? null,
+          );
+        const { step, columns } = stepWithMeter(
+          pm,
+          schedule,
+          facts,
           day,
-          asset_id: pm.asset_id,
-          state: pm.asset_state,
-        });
-        await persist(tx, pm, caughtUpWithAsset, null);
+          (current) =>
+            stepPm(current, {
+              type: "asset_state",
+              day: Math.max(day, current.day),
+              asset_id: pm.asset_id,
+              state: pm.asset_state,
+            }),
+        );
+        const order = schedule.open
+          ? await lockOpenOrder(tx.client, pm.site_id, pm.id)
+          : null;
+        await persist(tx, pm, step, order, columns);
       }
       return true;
     });
@@ -1026,7 +1739,7 @@ function scheduleRefusal(err: unknown): PmError {
 
 export function createPmsService(pool: Pool, now = Date.now) {
   const today = (pm: PmRow) => localDay(new Date(now()), pm);
-  const show = (db: Db, pm: PmRow) => detail(db, pm, today(pm));
+  const show = (db: Db, pm: PmRow) => detail(db, pm, new Date(now()));
 
   async function change(
     person: string,
@@ -1039,38 +1752,40 @@ export function createPmsService(pool: Pool, now = Date.now) {
       const held = await readablePmSite(tx.client, person, site);
       if (!held) return { error: "not_found" };
       if (!mayDo(held, action)) return { error: "role_refused" };
-      const order = await lockOpenOrder(tx.client, site, id);
+      const { order, meter } = await lockOrderAndMeter(tx, site, id);
       const pm = await readPm(tx.client, site, id, true);
       if (!pm) return { error: "not_found" };
       if (pm.asset_state === "retired") return { error: "pm_asset_retired" };
-      const day = Math.max(today(pm), pm.schedule?.day ?? 0);
-      const event = eventOn(day);
-      const first = pm.not_switched_on_yet && event.type === "switch_on";
+      const clock = new Date(now());
+      const day = Math.max(localDay(clock, pm), pm.schedule?.day ?? 0);
+      const first = pm.not_switched_on_yet && eventOn(day).type === "switch_on";
       const start = pm.start_on_chosen ? pm.start_on : pmIsoDay(day);
-      let step: PmStep;
+      const facts = await factsOf(tx.client, pm, meter, clock);
+      let moved: ReturnType<typeof stepWithMeter>;
       try {
-        step = first
-          ? startSchedule(
+        moved = first
+          ? stepWithMeter(
               { ...pm, start_on: start, switched_off_reason: null },
+              null,
+              facts,
               day,
             )
-          : followedBy(
-              pm.schedule
-                ? { state: pm.schedule, records: [], effects: [] }
-                : startSchedule(pm, day),
-              event,
-            );
+          : stepWithMeter(pm, pm.schedule, facts, day, (current) => {
+              const event = eventOn(Math.max(day, current.day));
+              const opened =
+                event.type === "raise_now" && current.open !== null;
+              return opened && !pm.schedule?.open
+                ? { state: current, records: [], effects: [] }
+                : stepPm(current, event);
+            });
       } catch (err) {
         return scheduleRefusal(err);
       }
       await actAs(tx, held, action);
-      await persist(
-        tx,
-        pm,
-        step,
-        order,
-        first ? { start_on: start, start_on_chosen: true } : {},
-      );
+      await persist(tx, pm, moved.step, order, {
+        ...moved.columns,
+        ...(first && { start_on: start, start_on_chosen: true }),
+      });
       return show(tx.client, (await readPm(tx.client, site, id)) ?? pm);
     });
   }
@@ -1079,25 +1794,37 @@ export function createPmsService(pool: Pool, now = Date.now) {
     async list(person: string, site: string) {
       if (!(await readablePmSite(pool, person, site)))
         return { error: "not_found" };
+      const clock = new Date(now());
       const rows = await pool.query<PmRow>(
         `${PM_SELECT}
         WHERE p.site_id=$1 AND p.deleted_at IS NULL ORDER BY p.title,p.id`,
         [site],
       );
-      return {
-        pms: await Promise.all(
-          rows.rows.map(async (pm) => {
-            const last = await pool.query<Outcome>(
-              `${OUTCOME_SELECT} WHERE o.pm_id=$1 ORDER BY o.cycle_index DESC LIMIT 1`,
-              [pm.id],
-            );
-            return {
-              ...view(pm, today(pm)),
-              last_outcome: last.rows[0] ?? null,
-            };
-          }),
-        ),
-      };
+      const meters = new Map<string, PmMeterInfo | null>();
+      for (const pm of rows.rows)
+        if (pm.meter_id !== null && !meters.has(pm.meter_id))
+          meters.set(pm.meter_id, await meterInfoOf(pool, pm, clock));
+      const pms = await Promise.all(
+        rows.rows.map(async (pm) => {
+          const last = await pool.query<Outcome & Record<string, unknown>>(
+            `${OUTCOME_SELECT} WHERE o.pm_id=$1 ORDER BY o.cycle_index DESC LIMIT 1`,
+            [pm.id],
+          );
+          const meter =
+            pm.meter_id === null ? null : (meters.get(pm.meter_id) ?? null);
+          const row = last.rows[0];
+          return {
+            ...view(pm, today(pm), meter),
+            last_outcome: row ? outcomeOf(row) : null,
+          };
+        }),
+      );
+      const live = (pm: (typeof pms)[number]) =>
+        pm.state !== "ended" && pm.state !== "switched_off";
+      pms.sort((a, b) =>
+        pmDueOrder(pmSortable(a, live(a)), pmSortable(b, live(b))),
+      );
+      return { pms };
     },
 
     async detail(person: string, site: string, id: string) {
@@ -1133,6 +1860,10 @@ export function createPmsService(pool: Pool, now = Date.now) {
                 "interval_days",
                 "start_on",
                 "lead_days",
+                "meter_id",
+                "meter_interval",
+                "start_reading",
+                "meter_lead_percent",
                 "estimated_hours",
                 "default_crew_id",
                 "urgency",
@@ -1151,9 +1882,32 @@ export function createPmsService(pool: Pool, now = Date.now) {
         if ("tolerance_share" in raw && !mayDo(held, "editSites"))
           return { error: "role_refused" };
 
+        // Meters before the PM, in id order, as a reading locks them.
+        const saved = id
+          ? await tx.client.query<{ meter_id: string | null }>(
+              "SELECT meter_id FROM pm WHERE site_id=$1 AND id=$2 AND deleted_at IS NULL",
+              [site, id],
+            )
+          : null;
+        const meterIds = [
+          ...new Set(
+            [raw.meter_id, saved?.rows[0]?.meter_id]
+              .filter(uuid)
+              .map((meterId) => meterId.toLowerCase()),
+          ),
+        ].sort();
+        const meters = new Map<string, Meter>();
+        for (const meterId of meterIds) {
+          const meter = await meterRow(tx.client, site, meterId, "SHARE");
+          if (meter) meters.set(meterId, meter);
+        }
         const current = id ? await readPm(tx.client, site, id, true) : null;
         if (id && !current) return { error: "not_found" };
-        if (current && raw.version !== current.version)
+        if (
+          current &&
+          (raw.version !== current.version ||
+            (current.meter_id !== null && !meterIds.includes(current.meter_id)))
+        )
           return { error: "pm_changed" };
         const assetId = "asset_id" in raw ? raw.asset_id : current?.asset_id;
         if (
@@ -1176,12 +1930,26 @@ export function createPmsService(pool: Pool, now = Date.now) {
         if (!asset) return { error: "not_found" };
         if (asset.asset_state === "retired" || current?.schedule?.ended)
           return { error: "pm_asset_retired" };
-        const day = pmDay(siteToday(new Date(now()), asset.time_zone));
+        const clock = new Date(now());
+        const day = pmDay(siteToday(clock, asset.time_zone));
         const input = readInputs(
           { ...DEFAULTS, ...current, ...raw, asset_id: assetId },
           day,
         );
         if ("error" in input) return input;
+        const meter =
+          input.meter_id === null ? null : meters.get(input.meter_id);
+        if (meter === undefined) return bad("meter_id");
+        if (meter && meter.asset_id !== input.asset_id)
+          return problem("meter_id", "not_on_asset");
+        // An open order keeps its meter's due point; another meter has no frame for it.
+        if (
+          current?.schedule?.open &&
+          current.meter_id !== null &&
+          input.meter_id !== null &&
+          current.meter_id !== input.meter_id
+        )
+          return problem("meter_id", "order_open");
         const carried = carriedOf(raw);
         if (isPmCarriesRefusal(carried)) return refused(carried);
         const refs = await tx.client.query<{ subtype: boolean; crew: boolean }>(
@@ -1230,27 +1998,60 @@ export function createPmsService(pool: Pool, now = Date.now) {
         const pm = await readPm(tx.client, site, stored.id);
         if (!pm) throw new Error("pm_missing_after_save");
         const old = pm.schedule;
+        const facts = meter ? await meterFacts(tx.client, meter, clock) : null;
+        const sameTime =
+          current !== null &&
+          current.interval_days === pm.interval_days &&
+          current.lead_days === pm.lead_days &&
+          current.start_on === pm.start_on &&
+          current.mode === pm.mode;
+        const sameMeter =
+          current !== null &&
+          current.meter_id === pm.meter_id &&
+          current.meter_interval === pm.meter_interval &&
+          current.start_reading === pm.start_reading &&
+          current.meter_lead_percent === pm.meter_lead_percent &&
+          current.mode === pm.mode;
+        const adjustment =
+          facts && current?.meter_id !== pm.meter_id
+            ? { meter_adjustment: facts.history.rollover_adjustment }
+            : {};
         if (
           (old || !pm.switched_off) &&
           !old?.open &&
-          (!old ||
-            !current ||
-            current.interval_days !== pm.interval_days ||
-            current.lead_days !== pm.lead_days ||
-            current.start_on !== pm.start_on ||
-            current.mode !== pm.mode)
+          (!old || !sameTime || !sameMeter)
         ) {
           const last = await tx.client.query<{ due: string | null }>(
             "SELECT max(due_on)::text AS due FROM pm_cycle_outcome WHERE pm_id=$1",
             [pm.id],
           );
           const priorDue = last.rows[0]?.due;
+          const rollover = facts?.history.rollover_adjustment ?? 0;
+          const runningMeter =
+            old?.plan.meter &&
+            old.meter_start !== null &&
+            current?.meter_id === pm.meter_id &&
+            current?.start_reading === pm.start_reading
+              ? old.meter_start + rollover - pm.meter_adjustment
+              : undefined;
           const step = startSchedule(
             pm,
             Math.max(day, priorDue ? pmDay(priorDue) + 1 : day),
             old ?? undefined,
+            {
+              time:
+                old?.plan.time && sameTime
+                  ? (old.time_start ?? undefined)
+                  : undefined,
+              meter: runningMeter,
+              reading: facts?.last ?? null,
+            },
           );
-          await persist(tx, pm, step, null);
+          await persist(tx, pm, step, null, {
+            ...(facts && { meter_adjustment: rollover }),
+          });
+        } else if (adjustment.meter_adjustment !== undefined) {
+          await updateRecord(tx, "pm", pm.id, adjustment);
         }
         return show(tx.client, (await readPm(tx.client, site, pm.id)) ?? pm);
       };
