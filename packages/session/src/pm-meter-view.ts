@@ -66,7 +66,12 @@ const DAY = 86_400_000;
  * list row (DESIGN.md, Next due on the PM page, PM register, Meter states),
  * from the server's `triggers`, `meter`, `opens_at` and open due points.
  */
-export function pmDueView(pm: PmRow, now: string): PmDueView {
+export function pmDueView(
+  pm: PmRow,
+  now: string,
+  /** The site's calendar day. */
+  today: string,
+): PmDueView {
   const state = pm.state ?? (pm.switched_off ? "switched_off" : "on");
   const on = state === "on";
   const t = pm.triggers ?? null;
@@ -131,7 +136,7 @@ export function pmDueView(pm: PmRow, now: string): PmDueView {
   const held =
     open &&
     ((t?.meter && last !== null && last.value >= t.meter.lead) ||
-      (t?.time && now.slice(0, 10) >= t.time.lead_on));
+      (t?.time && today >= t.time.lead_on));
   return {
     next:
       rows.length > 0

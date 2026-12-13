@@ -758,7 +758,7 @@ const now = "2026-12-08T09:41:00.000Z";
 
 describe("pmDueView, the Next due rows and register cell", () => {
   it("orders by projected date with the likely first chip, and gives bar values", () => {
-    const view = pmDueView(pmRow({ triggers: triggers({}) }), now);
+    const view = pmDueView(pmRow({ triggers: triggers({}) }), now, today);
     assert.equal(view.next, "points");
     assert.deepEqual(view.rows, [
       {
@@ -802,6 +802,7 @@ describe("pmDueView, the Next due rows and register cell", () => {
         }),
       }),
       now,
+      today,
     );
     assert.deepEqual(
       view.rows.map((r) => [r.kind, "likely_first" in r && r.likely_first]),
@@ -825,6 +826,7 @@ describe("pmDueView, the Next due rows and register cell", () => {
         }),
       }),
       now,
+      today,
     );
     const [first, second] = view.rows;
     assert.ok(first?.kind === "time");
@@ -851,12 +853,14 @@ describe("pmDueView, the Next due rows and register cell", () => {
         }),
       }),
       now,
+      today,
     );
     assert.equal(zero.rows[0]?.kind, "time");
     assert.deepEqual(zero.outlook, { kind: "zero_use" });
     const same = pmDueView(
       pmRow({ triggers: triggers({ likely_first: null, same_day: true }) }),
       now,
+      today,
     );
     assert.equal(same.rows[0]?.kind, "time");
     assert.deepEqual(same.outlook, { kind: "same_day" });
@@ -883,6 +887,7 @@ describe("pmDueView, the Next due rows and register cell", () => {
         }),
       }),
       now,
+      today,
     );
     const [row] = view.rows;
     assert.ok(row?.kind === "meter");
@@ -916,6 +921,7 @@ describe("pmDueView, the Next due rows and register cell", () => {
           }),
         }),
         now,
+        today,
       );
       const [row] = view.rows;
       assert.ok(row?.kind === "meter");
@@ -932,6 +938,7 @@ describe("pmDueView, the Next due rows and register cell", () => {
         triggers: triggers({}),
       }),
       now,
+      today,
     );
     assert.equal(view.readings_to_check, 1);
   });
@@ -941,6 +948,7 @@ describe("pmDueView, the Next due rows and register cell", () => {
       const view = pmDueView(
         pmRow({ state, opens_at: null, triggers: triggers({}) }),
         now,
+        today,
       );
       assert.equal(view.state, state);
       assert.equal(view.opens_at, null);
@@ -961,6 +969,7 @@ describe("pmDueView, the Next due rows and register cell", () => {
         triggers: triggers({ time: null, meter: null, likely_first: null }),
       }),
       now,
+      today,
     );
     assert.equal(ended.next, "none");
     assert.deepEqual(ended.rows, []);
@@ -985,6 +994,7 @@ describe("pmDueView, the Next due rows and register cell", () => {
         }),
       }),
       now,
+      today,
     );
     assert.deepEqual(
       view.rows.map((r) => r.kind),
@@ -1022,6 +1032,7 @@ describe("pmDueView, the Next due rows and register cell", () => {
         }),
       }),
       now,
+      today,
     );
     assert.equal(view.rows[0]?.kind, "meter");
     assert.deepEqual(view.open_order, {
@@ -1042,6 +1053,7 @@ describe("pmDueView, the Next due rows and register cell", () => {
         triggers: triggers({ time: null, meter: null, likely_first: null }),
       }),
       now,
+      today,
     );
     assert.equal(view.next, "after_completion");
     assert.deepEqual(view.rows, []);
@@ -1051,6 +1063,7 @@ describe("pmDueView, the Next due rows and register cell", () => {
     const view = pmDueView(
       pmRow({ opens_at: undefined, triggers: triggers({}) }),
       now,
+      today,
     );
     assert.equal(view.opens_at, null);
   });
@@ -1066,6 +1079,7 @@ describe("pmDueView, the Next due rows and register cell", () => {
         triggers: triggers({ meter: null, likely_first: null }),
       }),
       now,
+      today,
     );
     assert.deepEqual(
       view.rows.map((r) => r.kind),

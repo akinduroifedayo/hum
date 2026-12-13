@@ -13,6 +13,7 @@ import {
   type PmTrigger,
   pmDay,
   pmIsoDay,
+  pmMeterWindow,
   startPm,
   stepPm,
 } from "./pm-schedule.ts";
@@ -145,7 +146,7 @@ export function pmTriggerPreview(
     assets: { [asset]: "in_service" },
   }).state;
   const meterDue = begun.meter_due as number;
-  const meterWindow = meterPlan.tolerance_share * meterPlan.interval;
+  const meterWindow = pmMeterWindow(meterPlan);
   const forecast: PmPreviewForecast =
     last !== null && meterDue <= last
       ? { kind: "behind" }
