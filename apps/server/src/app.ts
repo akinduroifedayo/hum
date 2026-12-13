@@ -1762,6 +1762,7 @@ export function createApp({
     );
     if (pmDrafts) {
       const drafts = "/api/sites/:siteId/pm-drafts";
+      const draft = "/api/sites/:siteId/pm-drafts/:id";
       app.get(drafts, pmRoute(pmDrafts.list));
       app.post(
         drafts,
@@ -1769,10 +1770,10 @@ export function createApp({
           pmDrafts.create(person, site, body, () => signal.aborted),
         ),
       );
-      app.get(`${drafts}/:id`, pmRoute(pmDrafts.detail));
-      app.post(`${drafts}/:id/fields`, pmRoute(pmDrafts.decide));
-      app.post(`${drafts}/:id/approve`, pmRoute(pmDrafts.approve));
-      app.post(`${drafts}/:id/reject`, pmRoute(pmDrafts.reject));
+      app.get(draft, pmRoute(pmDrafts.detail));
+      app.post(`${draft}/fields`, pmRoute(pmDrafts.decide));
+      app.post(`${draft}/approve`, pmRoute(pmDrafts.approve));
+      app.post(`${draft}/reject`, pmRoute(pmDrafts.reject));
       app.delete(
         `${detail}/procedures/:documentId`,
         pmRoute((person, site, id, _, param) =>
