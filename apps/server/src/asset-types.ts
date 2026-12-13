@@ -24,13 +24,19 @@ import {
   assetTypeNameProblem,
   type CreateAssetType,
   type CriticalityAnswers,
+  carriesFrequentCheck,
+  type DefaultPm,
+  type DefaultPmInput,
+  defaultPmInputProblems,
   type FieldKind,
   fieldInputProblem,
   formatAssetValue,
   isAssetTypeDrawingId,
   isCriticalityAnswers,
   isFieldKind,
+  MAX_DEFAULT_PMS,
   MAX_FIELDS,
+  normaliseDefaultPmInput,
   normaliseFieldInput,
   type RemovedAssetTypeField,
 } from "@hum/session";
@@ -101,6 +107,7 @@ interface StoredType extends RecordFields {
   drawing: string | null;
   defaults: CriticalityAnswers | null;
   fields: StoredField[];
+  default_pms: DefaultPm[];
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -259,11 +266,19 @@ async function readTypes(
         )
         .sort((a, b) => b.removedAt.localeCompare(a.removedAt)),
       defaults: t.defaults,
+      defaultPms: t.default_pms,
+      frequentCheck: carriesFrequentCheck(t.starter_key),
     };
   });
 }
 
-const ACTIVITY_COLUMNS = ["name", "drawing", "defaults", "fields"] as const;
+const ACTIVITY_COLUMNS = [
+  "name",
+  "drawing",
+  "defaults",
+  "fields",
+  "default_pms",
+] as const;
 
 function pick(row: Record<string, unknown>, keys: readonly string[]) {
   return Object.fromEntries(keys.map((k) => [k, row[k]]));
@@ -292,6 +307,44 @@ function fieldChange(
   const order = (fields: StoredField[]) =>
     fields.filter((f) => f.removedAt === null).map((f) => f.name);
   return { action: "move-field", before: order(before), after: order(after) };
+}
+
+/**
+ * What an update to `default_pms` did. A move swaps two neighbours; it reads
+ * as the one that went up, which is true whichever button was pressed.
+ */
+function defaultPmChange(
+  before: DefaultPm[],
+  after: DefaultPm[],
+): { action: AssetTypeActivityAction; before: unknown; after: unknown } {
+  const old = new Map(before.map((p) => [p.id, p]));
+  const added = after.find((p) => !old.has(p.id));
+  if (added) return { action: "add-default-pm", before: null, after: added };
+  const kept = new Set(after.map((p) => p.id));
+  const removed = before.find((p) => !kept.has(p.id));
+  if (removed)
+    return { action: "remove-default-pm", before: removed, after: null };
+  const edited = after.find((p) => !isDeepStrictEqual(p, old.get(p.id)));
+  if (edited)
+    return {
+      action: "edit-default-pm",
+      before: old.get(edited.id),
+      after: edited,
+    };
+  const at = Math.max(
+    0,
+    after.findIndex((p, i) => p.id !== before[i]?.id),
+  );
+  const moved = after[at] as DefaultPm;
+  const place = { id: moved.id, title: moved.title };
+  return {
+    action: "move-default-pm",
+    before: {
+      ...place,
+      position: before.findIndex((p) => p.id === moved.id) + 1,
+    },
+    after: { ...place, position: at + 1 },
+  };
 }
 
 async function readActivity(db: Db, id: string): Promise<AssetTypeActivity[]> {
@@ -337,6 +390,14 @@ async function readActivity(db: Db, id: string): Promise<AssetTypeActivity[]> {
     const changed = ACTIVITY_COLUMNS.filter(
       (k) => !isDeepStrictEqual(before[k], after[k]),
     );
+    if (changed.includes("default_pms"))
+      return {
+        ...base,
+        ...defaultPmChange(
+          (before.default_pms ?? []) as DefaultPm[],
+          after.default_pms as DefaultPm[],
+        ),
+      };
     if (changed.includes("fields"))
       return {
         ...base,
@@ -374,6 +435,29 @@ async function readDetail(
     type,
     activity: await readActivity(db, id),
     mayEdit: mayEditAssetTypes(await rolesAt(db, personId, siteId)),
+    defaultPmsChanged: await readDefaultPmsChanged(db, id),
+  };
+}
+
+/** The last change a person, not Hum or a migration, made to the list. */
+async function readDefaultPmsChanged(
+  db: Db,
+  id: string,
+): Promise<AssetTypeDetail["defaultPmsChanged"]> {
+  const res = await db.query<{ created_at: Date; created_by: string }>(
+    `SELECT created_at, created_by FROM audit_entry
+     WHERE table_name = 'asset_type' AND record_id = $1 AND action = 'update'
+       AND created_by ~* $2
+       AND before_value -> 'default_pms' IS DISTINCT FROM after_value -> 'default_pms'
+     ORDER BY id DESC LIMIT 1`,
+    [id, UUID.source],
+  );
+  const row = res.rows[0];
+  if (!row) return null;
+  const names = await actorNames(db, [row.created_by]);
+  return {
+    at: row.created_at.toISOString(),
+    by: names.get(row.created_by) ?? row.created_by,
   };
 }
 
@@ -550,6 +634,56 @@ async function apply(
         ),
       };
     }
+    case "add-default-pm": {
+      const input = normaliseDefaultPmInput(command.pm);
+      const [problem] = defaultPmInputProblems(input, current.default_pms);
+      if (problem) return { error: "invalid", ...problem };
+      if (current.default_pms.length >= MAX_DEFAULT_PMS)
+        return {
+          error: "invalid",
+          field: "pm.title",
+          problem: "too_many_default_pms",
+        };
+      return {
+        default_pms: [...current.default_pms, { id: randomUUID(), ...input }],
+      };
+    }
+    case "edit-default-pm": {
+      const pm = current.default_pms.find((p) => p.id === command.defaultPmId);
+      if (!pm) return { error: "default_pm_not_found" };
+      const input = normaliseDefaultPmInput(command.pm);
+      const [problem] = defaultPmInputProblems(
+        input,
+        current.default_pms,
+        pm.id,
+      );
+      if (problem) return { error: "invalid", ...problem };
+      return {
+        default_pms: current.default_pms.map((p) =>
+          p.id === pm.id ? { id: pm.id, ...input } : p,
+        ),
+      };
+    }
+    case "move-default-pm": {
+      const list = current.default_pms;
+      const at = list.findIndex((p) => p.id === command.defaultPmId);
+      if (at < 0) return { error: "default_pm_not_found" };
+      const to = command.direction === "up" ? at - 1 : at + 1;
+      const other = list[to];
+      if (!other) return {};
+      const moved = [...list];
+      moved[to] = list[at] as DefaultPm;
+      moved[at] = other;
+      return { default_pms: moved };
+    }
+    case "remove-default-pm":
+      if (!current.default_pms.some((p) => p.id === command.defaultPmId))
+        return { error: "default_pm_not_found" };
+      return {
+        default_pms: current.default_pms.filter(
+          (p) => p.id !== command.defaultPmId,
+        ),
+      };
     case "archive": {
       if (current.starter_key !== null) return { error: "starter_locked" };
       const assets = await assetsOf(tx.client, current.id);
@@ -736,7 +870,10 @@ export function createAssetTypesService({
                     // jsonb goes as JSON text; a null default stays SQL NULL.
                     changed.map(([k, v]) => [
                       k,
-                      (k === "fields" || k === "defaults") && v !== null
+                      (k === "fields" ||
+                        k === "defaults" ||
+                        k === "default_pms") &&
+                      v !== null
                         ? JSON.stringify(v)
                         : v,
                     ]),
@@ -794,6 +931,22 @@ function readFieldInput(
   };
 }
 
+function readDefaultPmInput(body: unknown): DefaultPmInput | null {
+  if (
+    !isObject(body) ||
+    !onlyKeys(body, ["title", "interval_days", "lead_days", "steps"])
+  )
+    return null;
+  const { title, interval_days, lead_days, steps } = body;
+  const isNumber = (n: unknown): n is number =>
+    typeof n === "number" && Number.isFinite(n);
+  if (!isText(title) || !isNumber(interval_days) || !isNumber(lead_days))
+    return null;
+  if (!Array.isArray(steps) || steps.length > 10_000 || !steps.every(isText))
+    return null;
+  return { title, interval_days, lead_days, steps };
+}
+
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -847,6 +1000,10 @@ export function readAssetTypePatch(
     typeof c.fieldId === "string" && UUID.test(c.fieldId)
       ? c.fieldId.toLowerCase()
       : null;
+  const defaultPmId = () =>
+    typeof c.defaultPmId === "string" && UUID.test(c.defaultPmId)
+      ? c.defaultPmId.toLowerCase()
+      : null;
   const v = version as number;
   switch (c.kind) {
     case "edit-type":
@@ -892,6 +1049,34 @@ export function readAssetTypePatch(
       if (!onlyKeys(c, ["kind", "fieldId"])) return bad;
       if (!id) return { error: "field_not_found" };
       return { version: v, command: { kind: c.kind, fieldId: id } };
+    }
+    case "add-default-pm": {
+      const pm = readDefaultPmInput(c.pm);
+      if (!onlyKeys(c, ["kind", "pm"]) || !pm) return bad;
+      return { version: v, command: { kind: c.kind, pm } };
+    }
+    case "edit-default-pm": {
+      const pm = readDefaultPmInput(c.pm);
+      const id = defaultPmId();
+      if (!onlyKeys(c, ["kind", "defaultPmId", "pm"]) || !pm) return bad;
+      if (!id) return { error: "default_pm_not_found" };
+      return { version: v, command: { kind: c.kind, defaultPmId: id, pm } };
+    }
+    case "move-default-pm": {
+      const id = defaultPmId();
+      if (!onlyKeys(c, ["kind", "defaultPmId", "direction"])) return bad;
+      if (c.direction !== "up" && c.direction !== "down") return bad;
+      if (!id) return { error: "default_pm_not_found" };
+      return {
+        version: v,
+        command: { kind: c.kind, defaultPmId: id, direction: c.direction },
+      };
+    }
+    case "remove-default-pm": {
+      const id = defaultPmId();
+      if (!onlyKeys(c, ["kind", "defaultPmId"])) return bad;
+      if (!id) return { error: "default_pm_not_found" };
+      return { version: v, command: { kind: c.kind, defaultPmId: id } };
     }
     case "archive":
     case "restore":

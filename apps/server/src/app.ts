@@ -371,6 +371,7 @@ const ASSET_TYPE_STATUS = {
   role_refused: 403,
   not_found: 404,
   field_not_found: 409,
+  default_pm_not_found: 409,
   version_conflict: 409,
   starter_locked: 409,
   type_in_use: 409,
