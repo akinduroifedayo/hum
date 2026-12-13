@@ -82,7 +82,7 @@ export function pendingState(
 export interface GroupRow {
   name: string;
   icon: IconName;
-  /** `14,280 hr`, or `No readings yet` when `empty`. */
+  /** `14,280 hr`, or `noneConfirmed` when `empty`. */
   reading: string;
   /** `13 Dec 00:45`, or `Just now` for a reading still on this phone. */
   when: string | null;
@@ -92,6 +92,15 @@ export interface GroupRow {
   noForecast: boolean;
   toCheck: string | null;
   pending: Exclude<SyncState, "synced"> | null;
+}
+
+/** Stands in for the last confirmed reading; `No readings yet` is only for an empty history. */
+export function noneConfirmed(readings: readonly PhoneReading[]) {
+  return t(
+    readings.length > 0
+      ? "mobile.meters.noConfirmed"
+      : "mobile.meters.noReadings",
+  );
 }
 
 /**
@@ -114,7 +123,7 @@ export function groupRow(view: MeterView, timeZone: string): GroupRow {
     icon: meterIcon(meter.kind),
     reading: shown
       ? readingText(shown.value, meter.unit)
-      : t("mobile.meters.noReadings"),
+      : noneConfirmed(view.history.readings),
     when: mine
       ? t("mobile.meters.justNow")
       : shown

@@ -199,6 +199,16 @@ describe("meter screen states (#517)", () => {
     assert.equal(row.noForecast, false);
   });
 
+  it("says No confirmed reading yet when every reading is void (#623)", () => {
+    const row = groupRow(
+      view([reading("r-1", 14_206, 0, { status: "void" })], [], null),
+      TZ,
+    );
+    assert.equal(row.reading, "No confirmed reading yet");
+    assert.equal(row.empty, true);
+    assert.equal(row.forecast, "No forecast yet");
+  });
+
   it("counts a flag this phone raised while its reading is queued", () => {
     const row = groupRow(
       view([

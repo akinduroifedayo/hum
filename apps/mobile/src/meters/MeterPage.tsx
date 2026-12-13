@@ -58,6 +58,7 @@ import {
   filterEmpty,
   type HistoryEntry,
   historyEntries,
+  noneConfirmed,
   readingRow,
 } from "./view.ts";
 
@@ -170,7 +171,7 @@ export function MeterPage({
                 label: t("mobile.meters.lastConfirmed"),
                 value: last
                   ? readingText(last.value, meter.unit)
-                  : t("mobile.meters.noReadings"),
+                  : noneConfirmed(history.readings),
                 mono: last !== null,
                 when: last ? meterDate(last.at, tz) : null,
                 notes: [],

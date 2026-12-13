@@ -24,7 +24,12 @@ import {
 } from "./copy.ts";
 import { type MeterView, readingDraft, recordReadings } from "./data.ts";
 import { Unit } from "./MeterSheets";
-import { readingSource, savedMessage, saveLabel } from "./view.ts";
+import {
+  noneConfirmed,
+  readingSource,
+  savedMessage,
+  saveLabel,
+} from "./view.ts";
 
 /**
  * Record readings (#517): one field per meter on the asset, saved on this
@@ -181,7 +186,7 @@ function MeterInput({
         reading: readingText(last.value, meter.unit),
         when: meterDate(last.at, timeZone),
       })
-    : t("mobile.meters.lastNone");
+    : noneConfirmed(view.history.readings);
   const delta =
     last && typed !== null
       ? t("mobile.meters.delta", {
