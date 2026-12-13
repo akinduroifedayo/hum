@@ -1,5 +1,6 @@
 import {
   type AssetState,
+  addDays,
   assetStateLabels,
   dayLabel,
   dayWithYear,
@@ -23,6 +24,7 @@ import {
   pmList,
   pmOpenOrderOf,
   pmPercent,
+  pmShareOf,
   pmSkipTarget,
   pmView,
   urgencyLabels,
@@ -95,7 +97,7 @@ export function pmEntries(facts: PmFacts): PmEntry[] {
   });
 }
 
-export type PmListScreen =
+type PmListScreen =
   | { kind: "loading" }
   | { kind: "failed" }
   /** Offline with nothing saved: no `Try again`; it loads on reconnect. */
@@ -104,7 +106,7 @@ export type PmListScreen =
   | { kind: "no_matches"; query: string; state: PmStateFilter }
   | { kind: "list"; list: PmList };
 
-export interface PmListInput {
+interface PmListInput {
   /** The phone holds the site's synced records. */
   held: boolean;
   online: boolean;
@@ -198,10 +200,7 @@ export function siteToleranceEdit(
   typed: string,
   saved: number,
 ): { share: number | null; changed: boolean } {
-  const trimmed = typed.trim().replace(",", ".");
-  const share = /^\d{1,2}(?:\.\d{1,2})?$/.test(trimmed)
-    ? Number(trimmed) / 100
-    : null;
+  const share = pmShareOf(typed);
   return {
     share,
     changed: share === null || pmPercent(share) !== pmPercent(saved),
@@ -218,15 +217,14 @@ const shortDay = (withMonth: boolean) =>
 const at = (day: string) => new Date(`${day}T00:00:00Z`);
 
 /** Two site days as one range, as web writes it: `11–17 Dec`, `28 Nov–4 Dec`. */
-export function rangeText(from: string, through: string): string {
+function rangeText(from: string, through: string): string {
   const sameMonth = from.slice(0, 7) === through.slice(0, 7);
   return `${shortDay(!sameMonth).format(at(from))}–${shortDay(true).format(at(through))}`;
 }
 
 /** The scheduler's week band: one asset's PMs due in the week from `start`. */
 export function weekBandText(start: string): string {
-  const end = new Date(at(start).getTime() + 6 * 86_400_000);
-  return pmCopy.weekBand(rangeText(start, end.toISOString().slice(0, 10)));
+  return pmCopy.weekBand(rangeText(start, addDays(start, 6)));
 }
 
 export function openOrderText(open: PmOpenOrder): string {
@@ -312,7 +310,7 @@ export function mayEdit(
   return may.build && online && entry.view.state !== "ended";
 }
 
-export interface SkipWords {
+interface SkipWords {
   question: string;
   order: string;
 }
@@ -471,7 +469,7 @@ export function saveState(
   return { enabled: online && !busy && check.ok, offline: !online };
 }
 
-export interface PreviewRow {
+interface PreviewRow {
   label: string;
   value: string;
 }
@@ -526,7 +524,7 @@ export function draftChanged(draft: PmDraft, start: PmDraft): boolean {
   );
 }
 
-export interface PmProvenance {
+interface PmProvenance {
   pmId: string;
   name: string;
   version: string;

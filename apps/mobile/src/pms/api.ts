@@ -15,7 +15,7 @@ import { type PmApiError, parsePmApiError } from "./model.ts";
  * is only asked for after a refused save, to show Hum's current PM.
  */
 
-export type PmAnswer<T> = Answer<T, PmApiError>;
+type PmAnswer<T> = Answer<T, PmApiError>;
 
 export interface PmDetail {
   pm: Pm;
@@ -36,7 +36,7 @@ export interface PmsApi {
   saveTolerance(share: number): Promise<PmAnswer<number>>;
 }
 
-export function parsePmDetail(body: unknown): PmDetail {
+function parsePmDetail(body: unknown): PmDetail {
   const raw = (body ?? {}) as Record<string, unknown>;
   const pm = readPm(raw.pm);
   if (!pm) throw new Error("not a PM");

@@ -1,9 +1,9 @@
 import {
+  moveReasonProblem,
   type Pm,
   type PmOutcome,
   type PmSkipTarget,
   pmSkipBody,
-  pmSkipReasonProblem,
   type ReasonProblem,
   readPm,
   readPmOutcome,
@@ -21,14 +21,14 @@ const TABLE = "pm";
 const OUTCOMES = "pm_cycle_outcome";
 
 /** A skip this phone holds that Hum has not shown back in a pull yet. */
-export interface PmPendingSkip {
+interface PmPendingSkip {
   change_id: string;
   cycle_index: number;
   reason: string;
   paused: boolean;
 }
 
-export interface PmRefusal {
+interface PmRefusal {
   change_id: string;
   reason: RefusalReason;
   detail: string | null;
@@ -129,7 +129,7 @@ export function skipPmCycle(
   reason: string,
   becausePaused: boolean,
 ): PmSkipResult {
-  const problem = pmSkipReasonProblem(reason);
+  const problem = moveReasonProblem(reason);
   if (problem) return { ok: false, problem };
   if (!store.record(TABLE, pmId)) return { ok: false, problem: "pm_missing" };
   const change_id = store.command(TABLE, pmId, {

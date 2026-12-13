@@ -1,9 +1,5 @@
 import { t } from "@hum/i18n/web";
-import {
-  type PmSkipTarget,
-  pmSkipBody,
-  pmSkipReasonProblem,
-} from "@hum/session";
+import { moveReasonProblem, type PmSkipTarget, pmSkipBody } from "@hum/session";
 import { type FormEvent, useState } from "react";
 import { Checkbox } from "@/checkbox.tsx";
 import { Modal, Row } from "../asset-types/TypeDialogs.tsx";
@@ -39,7 +35,7 @@ export function SkipDialog({
   const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<PmFailure | null>(null);
-  const problem = pmSkipReasonProblem(reason);
+  const problem = moveReasonProblem(reason);
   const order = target.order?.code ?? null;
 
   async function submit(event: FormEvent) {

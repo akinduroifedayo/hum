@@ -95,7 +95,7 @@ export function nextText(next: PmNext, today: string) {
   }
 }
 
-export function withOrder(text: string, code: string | null) {
+function withOrder(text: string, code: string | null) {
   return code ? t("web.pms.withOrder", { text, code }) : text;
 }
 

@@ -4118,7 +4118,6 @@ export const mobile = {
   "mobile.pms.copy.noMatchBody":
     "Search looks at PM titles and numbers, and asset names and codes.",
   "mobile.pms.copy.resetSearch": "Reset search",
-  "mobile.pms.copy.loading": "Loading PMs",
   "mobile.pms.copy.failedTitle": "PMs didn’t load",
   "mobile.pms.copy.failedBody": "Hum didn’t answer. Try again in a moment.",
   "mobile.pms.copy.tryAgain": "Try again",
@@ -4135,7 +4134,6 @@ export const mobile = {
   "mobile.pms.copy.history": "Cycle history",
   "mobile.pms.copy.schedule": "Schedule",
   "mobile.pms.copy.workDefaults": "Work defaults",
-  "mobile.pms.copy.details": "Details",
   "mobile.pms.copy.trigger": "Trigger",
   "mobile.pms.copy.timeInterval": "Time interval",
   "mobile.pms.copy.interval": "Interval",
@@ -4158,7 +4156,6 @@ export const mobile = {
   "mobile.pms.copy.preventive": "Preventive",
   "mobile.pms.copy.preventiveSub": "Preventive · {sub}",
   "mobile.pms.copy.none": "None",
-  "mobile.pms.copy.onTime": "On time {from} to {through}",
   "mobile.pms.copy.cycle": "Cycle {n}",
   "mobile.pms.copy.cycleDue": "Cycle {n} · due {day}",
   "mobile.pms.copy.openDue": "Due {day} · On-time window {range}",
@@ -4236,7 +4233,6 @@ export const mobile = {
   "mobile.pms.copy.chooseSubType": "Choose a sub-type",
   "mobile.pms.copy.chooseCrew": "Choose a default crew",
   "mobile.pms.copy.chooseUrgency": "Choose urgency",
-  "mobile.pms.copy.optional": "Optional",
   "mobile.pms.copy.hoursHelp": "Optional, for example 2.5",
   "mobile.pms.copy.toleranceSite": "Site default ({percent}%)",
   "mobile.pms.copy.toleranceSiteUnknown": "Site default",
@@ -4262,7 +4258,6 @@ export const mobile = {
   "mobile.pms.copy.fieldRefused":
     "Hum didn’t accept this. Check it and save again.",
   "mobile.pms.copy.preview": "Schedule preview",
-  "mobile.pms.copy.previewFirst": "First cycle",
   "mobile.pms.copy.previewFirstDue": "Due",
   "mobile.pms.copy.previewOrderOn": "Work order made",
   "mobile.pms.copy.previewOrderNow": "When you save",
@@ -4289,10 +4284,7 @@ export const mobile = {
   "mobile.pms.copy.saveFailed":
     "Hum didn’t save this PM. Your edits stay in this open form.",
   "mobile.pms.copy.signedOut": "Sign in again to save this PM.",
-  "mobile.pms.copy.discardTitle": "Discard your edits?",
   "mobile.pms.copy.discardBody": "This PM keeps its saved setup.",
-  "mobile.pms.copy.keepEditing": "Keep editing",
-  "mobile.pms.copy.discardEdits": "Discard",
   "mobile.pms.copy.provenance": "PM",
   "mobile.pms.copy.provenanceNote":
     "This work order keeps the PM version, due date and window it was made with.",

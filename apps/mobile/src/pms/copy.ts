@@ -66,7 +66,6 @@ export const pmCopy = {
   noStateTitle: (state: string) => t("mobile.pms.copy.noStateTitle", { state }),
   noMatchBody: t("mobile.pms.copy.noMatchBody"),
   resetSearch: t("mobile.pms.copy.resetSearch"),
-  loading: t("mobile.pms.copy.loading"),
   failedTitle: t("mobile.pms.copy.failedTitle"),
   failedBody: t("mobile.pms.copy.failedBody"),
   tryAgain: t("mobile.pms.copy.tryAgain"),
@@ -83,7 +82,6 @@ export const pmCopy = {
   history: t("mobile.pms.copy.history"),
   schedule: t("mobile.pms.copy.schedule"),
   workDefaults: t("mobile.pms.copy.workDefaults"),
-  details: t("mobile.pms.copy.details"),
   trigger: t("mobile.pms.copy.trigger"),
   timeInterval: t("mobile.pms.copy.timeInterval"),
   interval: t("mobile.pms.copy.interval"),
@@ -107,8 +105,6 @@ export const pmCopy = {
   preventive: t("mobile.pms.copy.preventive"),
   preventiveSub: (sub: string) => t("mobile.pms.copy.preventiveSub", { sub }),
   none: t("mobile.pms.copy.none"),
-  onTime: (from: string, through: string) =>
-    t("mobile.pms.copy.onTime", { from, through }),
   cycle: (n: number) => t("mobile.pms.copy.cycle", { n }),
   cycleDue: (n: number, day: string) =>
     t("mobile.pms.copy.cycleDue", { n, day }),
@@ -180,7 +176,6 @@ export const pmCopy = {
   chooseSubType: t("mobile.pms.copy.chooseSubType"),
   chooseCrew: t("mobile.pms.copy.chooseCrew"),
   chooseUrgency: t("mobile.pms.copy.chooseUrgency"),
-  optional: t("mobile.pms.copy.optional"),
   hoursHelp: t("mobile.pms.copy.hoursHelp"),
   toleranceSite: (percent: string) =>
     t("mobile.pms.copy.toleranceSite", { percent }),
@@ -204,7 +199,6 @@ export const pmCopy = {
   fieldRefused: t("mobile.pms.copy.fieldRefused"),
 
   preview: t("mobile.pms.copy.preview"),
-  previewFirst: t("mobile.pms.copy.previewFirst"),
   previewFirstDue: t("mobile.pms.copy.previewFirstDue"),
   previewOrderOn: t("mobile.pms.copy.previewOrderOn"),
   previewOrderNow: t("mobile.pms.copy.previewOrderNow"),
@@ -227,10 +221,7 @@ export const pmCopy = {
   unreachable: t("mobile.pms.copy.unreachable"),
   saveFailed: t("mobile.pms.copy.saveFailed"),
   signedOut: t("mobile.pms.copy.signedOut"),
-  discardTitle: t("mobile.pms.copy.discardTitle"),
   discardBody: t("mobile.pms.copy.discardBody"),
-  keepEditing: t("mobile.pms.copy.keepEditing"),
-  discardEdits: t("mobile.pms.copy.discardEdits"),
 
   provenance: t("mobile.pms.copy.provenance"),
   provenanceNote: t("mobile.pms.copy.provenanceNote"),

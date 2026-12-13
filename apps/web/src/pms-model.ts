@@ -1,4 +1,5 @@
 import {
+  addDays,
   PM_DEFAULT_SHARE,
   type Pm,
   type PmCycleOutcome,
@@ -49,11 +50,10 @@ export function pmRangeText(from: string, through: string, withYear = false) {
 
 /** The scheduler's week band: the week that starts on `start`. */
 export function pmWeekRange(start: string) {
-  const end = new Date(at(start).getTime() + 6 * 86_400_000);
-  return pmRangeText(start, end.toISOString().slice(0, 10));
+  return pmRangeText(start, addDays(start, 6));
 }
 
-export interface PmChip {
+interface PmChip {
   color: BadgeColor;
   icon: IconId;
 }

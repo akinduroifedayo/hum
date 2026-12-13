@@ -10,7 +10,7 @@ import {
 import { createCaller, type Fetch, humFetch, type Result } from "./api-call.ts";
 
 /** A refusal from the PM routes; a field refusal names its field. */
-export interface PmError {
+interface PmError {
   error: string;
   field?: string;
 }
@@ -18,7 +18,7 @@ export interface PmError {
 export type PmResult<T> = Result<T, PmError>;
 
 /** The PM version an open order and the page name (#521 adds its history). */
-export interface PmVersion {
+interface PmVersion {
   number: number;
   created_at: string | null;
   created_by_name: string | null;
@@ -64,7 +64,7 @@ export function readPmDetail(body: unknown): PmDetail {
   };
 }
 
-export function readPmList(body: unknown): Pm[] {
+function readPmList(body: unknown): Pm[] {
   if (!isObject(body) || !Array.isArray(body.pms)) throw new Error("pms");
   const pms = body.pms.map(readPm);
   if (pms.some((p) => p === null)) throw new Error("pm row");
@@ -114,5 +114,3 @@ export function createPmsApi(fetchImpl: Fetch = humFetch) {
       ),
   };
 }
-
-export type PmsApi = ReturnType<typeof createPmsApi>;

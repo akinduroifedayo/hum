@@ -17,8 +17,6 @@ import { can, type Role } from "./roles.ts";
 import { isDay } from "./schedule.ts";
 import {
   isWorkOrderStatus,
-  moveReasonProblem,
-  type ReasonProblem,
   type WorkOrderStatus,
 } from "./work-order-lifecycle.ts";
 import { isUrgency, type Urgency } from "./work-order-priority.ts";
@@ -31,10 +29,10 @@ import {
   type WorkOrder,
 } from "./work-orders.ts";
 
-export const pmShownStates = ["on", "paused", "switched_off", "ended"] as const;
+const pmShownStates = ["on", "paused", "switched_off", "ended"] as const;
 export type PmShownState = (typeof pmShownStates)[number];
 
-export const pmCycleOutcomes: readonly PmCycleOutcome[] = [
+const pmCycleOutcomes: readonly PmCycleOutcome[] = [
   "on_time",
   "early",
   "late",
@@ -51,11 +49,11 @@ const ASSET_STATES: readonly PmAssetState[] = [
   "retired",
 ];
 
-export function isPmCycleOutcome(value: unknown): value is PmCycleOutcome {
+function isPmCycleOutcome(value: unknown): value is PmCycleOutcome {
   return (pmCycleOutcomes as readonly unknown[]).includes(value);
 }
 
-export function isPmAssetState(value: unknown): value is PmAssetState {
+function isPmAssetState(value: unknown): value is PmAssetState {
   return (ASSET_STATES as readonly unknown[]).includes(value);
 }
 
@@ -233,7 +231,7 @@ export function pmHistory(outcomes: readonly PmOutcome[]): PmOutcome[] {
 }
 
 /** A switched-off PM with no reason is an import: in #518 only an import switches one off. */
-export function isImportSwitchOff(
+function isImportSwitchOff(
   pm: Pick<Pm, "switched_off" | "switched_off_reason">,
 ) {
   return pm.switched_off && (pm.switched_off_reason ?? "import") === "import";
@@ -448,7 +446,7 @@ export interface PmListAsset {
 }
 
 /** One asset and its PMs; rows due in one week sit in one band. */
-export interface PmListGroup {
+interface PmListGroup {
   asset: PmListAsset;
   items: PmListItem[];
 }
@@ -900,10 +898,6 @@ export function pmSkipTarget(view: PmView): PmSkipTarget | null {
     order: view.open,
     pausedBy: view.pausedBy,
   };
-}
-
-export function pmSkipReasonProblem(reason: string): ReasonProblem | null {
-  return moveReasonProblem(reason);
 }
 
 /** The body `POST …/skip` and the outbox `pm`/`skip` command take. */

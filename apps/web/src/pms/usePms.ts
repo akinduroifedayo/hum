@@ -90,7 +90,7 @@ function usePmRead<T>(
   };
 }
 
-export interface PmLookups {
+interface PmLookups {
   assets: AssetRow[];
   subTypes: WorkSubType[];
   crews: SiteCrew[];

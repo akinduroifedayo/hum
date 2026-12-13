@@ -15,7 +15,6 @@ import {
   pmScheduleChanged,
   pmShownState,
   pmSkipBody,
-  pmSkipReasonProblem,
   pmSkipTarget,
   pmView,
   readPm,
@@ -660,11 +659,5 @@ describe("skipping a cycle", () => {
     assert.equal(pmSkipTarget(view(pm(), { assetState: "retired" })), null);
     assert.equal(pmSkipTarget(view(pm({ switched_off: true }))), null);
     assert.equal(pmSkipTarget(view(pm({ next_due_on: null }))), null);
-  });
-
-  it("needs a reason", () => {
-    assert.equal(pmSkipReasonProblem("  "), "blank");
-    assert.equal(pmSkipReasonProblem("x".repeat(501)), "too_long");
-    assert.equal(pmSkipReasonProblem("Shutdown week"), null);
   });
 });
