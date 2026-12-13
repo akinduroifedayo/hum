@@ -545,7 +545,7 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
             OR (e.site_id = ${site}::uuid AND e.table_name = 'closeout_draft' AND e.action = 'update'
                 AND e.after_value ->> 'state' = 'dismissed'
                 AND e.before_value ->> 'state' IS DISTINCT FROM 'dismissed')
-            -- A PM draft's only change is a person's approval or rejection (#525).
+            -- A PM draft's only change is a person's approval or rejection.
             OR (e.site_id = ${site}::uuid AND e.table_name = 'pm_ai_draft' AND e.action = 'update'))
         OR (e.site_id = ${site}::uuid AND e.table_name IN ('comment', 'comment_version')
             AND ${comments}::boolean)
