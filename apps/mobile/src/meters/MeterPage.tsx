@@ -723,12 +723,16 @@ const styles = StyleSheet.create({
   axis: { flexDirection: "row", justifyContent: "space-between" },
   stack: { gap: spacing.sm },
   empty: { gap: spacing.sm, paddingVertical: spacing.md },
-  noteActions: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
+  noteActions: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: spacing.sm,
+    marginTop: spacing.sm,
+  },
   filled: {
     alignItems: "center",
     justifyContent: "center",
     paddingHorizontal: spacing.md,
-    marginTop: spacing.sm,
     borderRadius: radius.md,
   },
   strong: { fontWeight: "600" },
