@@ -9,8 +9,10 @@ import {
   logView,
   monoSegments,
   outcomeView,
+  personChipLabel,
   recipientView,
   recordView,
+  sameRecipient,
   showsChannelFilter,
   toggleOutcome,
 } from "../src/delivery-log/model.ts";
@@ -81,20 +83,16 @@ describe("delivery log query", () => {
     assert.equal(query.get("channel"), "email");
     assert.equal(query.get("outcome"), "failed,not_sent");
     assert.equal(query.get("person_id"), PERSON);
-    assert.equal(query.get("recipient_address"), null);
+    assert.equal(query.get("recipient"), null);
     assert.equal(query.get("before"), "cursor-1");
   });
 
-  it("filters someone outside Hum by their exact address", () => {
+  it("filters every requester outside Hum, never by an address (#288)", () => {
     const query = deliveryLogQuery(
-      {
-        ...NO_DELIVERY_FILTERS,
-        recipient: { kind: "outside", address: "sam+r@example.com" },
-      },
+      { ...NO_DELIVERY_FILTERS, recipient: { kind: "outside" } },
       null,
     );
-    assert.equal(query.get("recipient_address"), "sam+r@example.com");
-    assert.equal(query.get("person_id"), null);
+    assert.equal(query.toString(), "recipient=outside");
   });
 
   it("calls the site's log and recipients with q", async () => {
@@ -132,7 +130,7 @@ describe("delivery log parsing", () => {
             code: "535",
             server: "smtp.example.com:587",
           },
-          recipient: { id: null, name: null, address: "sam@example.com" },
+          recipient: { id: null, name: null, address: null },
         },
       ],
       total: 2,
@@ -192,20 +190,35 @@ describe("delivery log parsing", () => {
     assert.throws(() => parseDeliveryLogPage({ entries: [], next: null }));
   });
 
-  it("types people and outside addresses apart", () => {
+  it("types people and the requesters outside Hum apart, keeping no address for them (#288)", () => {
     assert.deepEqual(
       parseRecipients({
         recipients: [
           { id: PERSON, name: "Dana Reyes" },
           { id: null, name: null, address: "sam@example.com" },
-          { id: null, name: null },
+          { outside: true, address: "sam@example.com" },
         ],
       }),
       [
         { kind: "person", id: PERSON, name: "Dana Reyes", address: null },
-        { kind: "outside", address: "sam@example.com" },
+        { kind: "outside" },
       ],
     );
+  });
+
+  it("drops an address a requester's row should never carry (#288)", () => {
+    const parsed = parseDeliveryLogPage({
+      entries: [
+        email({
+          recipient: { id: null, name: null, address: "sam@example.com" },
+        }),
+      ],
+      total: 1,
+      matched: 1,
+      next: null,
+    });
+    const [row] = parsed.entries;
+    assert.equal(row?.channel === "email" && row.recipient.address, null);
   });
 });
 
@@ -235,15 +248,21 @@ describe("delivery log rows", () => {
   it("names the requester email's event and recipient", () => {
     const row = email({
       event: "request_decided",
-      recipient: { id: null, name: null, address: "sam@example.com" },
+      recipient: { id: null, name: null, address: null },
     });
     assert.equal(eventText(row), "My request decided, or a message on it");
     assert.deepEqual(recipientView(row), {
       name: "Requester (outside Hum)",
-      address: "sam@example.com",
+      address: null,
       outside: true,
     });
     assert.equal(eventText(email({ event: "invite" })), "Invite");
+  });
+
+  it("names the requesters outside Hum on the Person chip, with no address (#288)", () => {
+    const outside = { kind: "outside" } as const;
+    assert.equal(personChipLabel(outside), "Person: Requester (outside Hum)");
+    assert.equal(sameRecipient(outside, { kind: "outside" }), true);
   });
 
   it("names a request by its place and shows a dash with no record", () => {
@@ -439,7 +458,7 @@ describe("delivery log state", () => {
       initialLog({
         channel: "email",
         outcomes: [],
-        recipient: { kind: "outside", address: "sam@example.com" },
+        recipient: { kind: "outside" },
       }),
       { type: "site" },
     );

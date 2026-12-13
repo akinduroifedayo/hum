@@ -32,7 +32,7 @@ export function parseDeliveryLogQuery(query: Record<string, string>) {
     query.before === undefined ? null : decodeDeliveryCursor(query.before);
   const limit = query.limit ?? String(PAGE_SIZE);
   const personId = query.person_id ?? null;
-  const address = query.recipient_address?.trim() ?? null;
+  const recipient = query.recipient ?? null;
   const selected = query.outcome?.split(",") ?? [];
   const channel = query.channel ?? null;
   if (
@@ -41,11 +41,7 @@ export function parseDeliveryLogQuery(query: Record<string, string>) {
     Number(limit) < 1 ||
     Number(limit) > PAGE_SIZE ||
     (personId !== null && !UUID_TEXT.test(personId)) ||
-    (address !== null &&
-      (personId !== null ||
-        address.length === 0 ||
-        address.length > 254 ||
-        address.includes("\0"))) ||
+    (recipient !== null && (recipient !== "outside" || personId !== null)) ||
     selected.some((value) => !outcomes.some((outcome) => outcome === value)) ||
     (channel !== null && !isChannel(channel))
   ) {
@@ -55,14 +51,15 @@ export function parseDeliveryLogQuery(query: Record<string, string>) {
     before,
     limit: Number(limit),
     personId,
-    address,
+    outside: recipient === "outside",
     outcomes: selected,
     channel,
   };
 }
 
 // Both sources are bounded to the selected site and retention window before
-// the recipient picker, counts, or cursor can see them.
+// the recipient picker, counts, or cursor can see them. A requester's address
+// (#288) never leaves the server: their rows carry none.
 export function deliverySends(pushRows: string): string {
   return `
     SELECT push.id, push.person_id, push.name, push.record_table, push.record_id,
@@ -75,7 +72,9 @@ export function deliverySends(pushRows: string): string {
     SELECT m.id, m.recipient_person_id, p.name, m.record_table, m.record_id,
            m.event, m.created_at, m.attempt_count, m.outcome,
            NULL::text, NULL::boolean, NULL::boolean,
-           'email', m.recipient_address, m.failure_reason, m.failure_code,
+           'email',
+           CASE WHEN m.recipient_person_id IS NOT NULL THEN m.recipient_address END,
+           m.failure_reason, m.failure_code,
            m.failure_host, m.failure_port
     FROM mail_delivery m
     LEFT JOIN person p ON p.id = m.recipient_person_id AND p.organisation_id = $2
@@ -88,8 +87,7 @@ export function deliveryPageSql(sends: string): string {
   return `WITH sends AS (${sends}), matches AS (
     SELECT * FROM sends
     WHERE ($3::uuid IS NULL OR person_id = $3)
-      AND ($4::text IS NULL OR (channel = 'email' AND person_id IS NULL
-                              AND lower(address) = lower($4)))
+      AND (NOT $4::boolean OR (channel = 'email' AND person_id IS NULL))
       AND (cardinality($5::text[]) = 0 OR outcome = ANY($5))
       AND ($6::text IS NULL OR channel = $6)
   ), page AS (
@@ -127,12 +125,12 @@ export function deliveryRecipientsSql(sends: string): string {
            ))
     GROUP BY sends.person_id, sends.name
   ), outside AS (
-    SELECT NULL::uuid AS id, NULL::text AS name, min(address) AS address
-    FROM sends
-    WHERE channel = 'email' AND person_id IS NULL
-      AND ($3 = '' OR strpos(lower(address), lower($3)) > 0)
-    GROUP BY lower(address)
+    SELECT NULL::uuid AS id, NULL::text AS name, NULL::text AS address
+    WHERE $3 = '' AND EXISTS (
+      SELECT 1 FROM sends WHERE channel = 'email' AND person_id IS NULL
+    )
   )
-  SELECT * FROM (SELECT * FROM people UNION ALL SELECT * FROM outside) choices
-  ORDER BY coalesce(name, lower(address)), id, address LIMIT 50`;
+  SELECT *, id IS NULL AS outside
+  FROM (SELECT * FROM people UNION ALL SELECT * FROM outside) choices
+  ORDER BY id IS NULL, name, id LIMIT 50`;
 }
