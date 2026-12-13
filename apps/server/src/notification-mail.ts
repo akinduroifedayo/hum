@@ -1,17 +1,25 @@
 import { t } from "@hum/i18n/server";
+import { t as sessionText } from "@hum/i18n/session";
 import {
   isNotificationKind,
   isRole,
   localClock,
   NOTIFICATION_EVENTS,
   notificationWhat,
+  type RequestState,
+  requestLink,
   roleName,
 } from "@hum/session";
 import type { PoolClient } from "pg";
 import { accountLinkLive } from "./account-mail.ts";
+import { latestCommentVersion } from "./comments.ts";
 import { enqueueMail, type MailMessage } from "./mail-delivery.ts";
 import type { DueMail } from "./mail-dispatch.ts";
-import { notificationEmail } from "./mail-templates.ts";
+import {
+  notificationEmail,
+  requesterDecisionEmail,
+  requesterMessageEmail,
+} from "./mail-templates.ts";
 import {
   DUE_ROW_GONE,
   type NotificationView,
@@ -21,9 +29,11 @@ import {
   canRead,
   type NotificationMailer,
   opensOnWeb,
+  type RequesterMail,
 } from "./notifications.ts";
 import { wakeText } from "./push.ts";
 import { emailRecipients } from "./push-rules.ts";
+import { requestTokenOf } from "./requests.ts";
 
 /**
  * Staff notification email (#413, Notifications rule 8). The dispatcher
@@ -31,7 +41,8 @@ import { emailRecipients } from "./push-rules.ts";
  * writes the message from the inbox's own view of the row and queues it
  * sealed in the same transaction (`enqueueMail`). Just before sending,
  * `mayEmail` asks again whether the person may still read the record and
- * still wants the email.
+ * still wants the email. A requester's email (#288) goes the same way from
+ * `enqueueRequester`, to the address they left on the public form.
  */
 
 export interface EmailPlace {
@@ -75,7 +86,141 @@ export function createNotificationMailer({
         message: notificationMessage(view, place, publicUrl),
       });
     },
+
+    async enqueueRequester(db, mail) {
+      const found = (
+        await db.query<{
+          address: string;
+          state: RequestState;
+          description: string;
+          reject_reason: string | null;
+          about: string;
+          code: string;
+          site_name: string;
+          organisation_name: string;
+        }>(
+          `SELECT e.address, r.state, r.description, r.reject_reason,
+                  coalesce(a.name, hum_location_name(l, $3)) AS about,
+                  CASE WHEN a.id IS NULL THEN l.code ELSE a.code END AS code,
+                  s.name AS site_name, o.name AS organisation_name
+           FROM request_email e
+           JOIN request r ON r.id = e.request_id
+           JOIN site s ON s.id = r.site_id
+           JOIN organisation o ON o.id = s.organisation_id
+           JOIN location l ON l.id = r.location_id
+           LEFT JOIN asset a ON a.id = r.asset_id
+           WHERE e.request_id = $1 AND e.site_id = $2
+             AND e.deleted_at IS NULL AND e.stopped_at IS NULL
+             AND r.deleted_at IS NULL`,
+          [
+            mail.requestId,
+            mail.siteId,
+            sessionText("session.records.unplacedAssets"),
+          ],
+        )
+      ).rows[0];
+      if (!found) return;
+      const statusUrl = requestLink(
+        publicUrl,
+        await requestTokenOf(db, mail.requestId),
+      );
+      const place = {
+        organisationName: found.organisation_name,
+        siteName: found.site_name,
+        about: found.about,
+        statusUrl,
+        stopUrl: `${statusUrl}#${STOP_EMAILS}`,
+      };
+      let message: MailMessage;
+      if (mail.kind === "request_decided") {
+        if (found.state === "sent") return;
+        message = requesterDecisionEmail({
+          ...place,
+          state: found.state,
+          code: found.code,
+          quote:
+            found.state === "rejected"
+              ? (found.reject_reason ?? "")
+              : found.description,
+        });
+      } else {
+        const versionId = mail.payload.version_id;
+        if (typeof versionId !== "string") return;
+        // An edit's own event sends its new words; a withdrawn one sends none.
+        const words = (
+          await db.query<{
+            body: string;
+            author_name: string;
+            author_role: string | null;
+          }>(
+            `SELECT v.body, c.author_name, c.author_role
+             FROM comment_version v JOIN comment c ON c.id = v.comment_id
+             WHERE v.id::text = $1 AND c.request_id = $2 AND c.to_requester
+               AND v.kind <> 'withdraw' AND ${latestCommentVersion("v")}`,
+            [versionId, mail.requestId],
+          )
+        ).rows[0];
+        if (!words) return;
+        message = requesterMessageEmail({
+          ...place,
+          state: found.state,
+          authorName: words.author_name,
+          authorRole:
+            words.author_role && isRole(words.author_role)
+              ? roleName(words.author_role)
+              : null,
+          body: words.body,
+        });
+      }
+      await enqueueMail(db, secretKey, {
+        id: mail.eventId,
+        siteId: mail.siteId,
+        event: mail.kind,
+        record: { table: "request", id: mail.requestId },
+        recipientAddress: found.address,
+        message,
+      });
+    },
   };
+}
+
+/** The status page's mark that opens its `Stop emails` card (#288); a page load stops nothing. */
+export const STOP_EMAILS = "stop-emails";
+
+/** The two events a requester's email is about. */
+export function isRequesterMail(
+  mail: Pick<DueMail, "event" | "recipient_person_id">,
+): mail is DueMail & { event: RequesterMail["kind"] } {
+  return (
+    !mail.recipient_person_id &&
+    (mail.event === "request_decided" || mail.event === "requester_message")
+  );
+}
+
+/**
+ * Asked again before each send of a requester's email: the request is still
+ * there, its address row still has this address and isn't stopped, and a
+ * message's words are still its latest: not withdrawn or edited since.
+ */
+async function requesterMayEmail(db: PoolClient, mail: DueMail) {
+  if (mail.record_table !== "request" || !mail.record_id) return false;
+  const live = await db.query(
+    `SELECT 1 FROM request_email e JOIN request r ON r.id = e.request_id
+     WHERE e.request_id = $1 AND e.site_id = $2 AND e.address = $3
+       AND e.deleted_at IS NULL AND e.stopped_at IS NULL AND r.deleted_at IS NULL`,
+    [mail.record_id, mail.site_id, mail.recipient_address],
+  );
+  if ((live.rowCount ?? 0) === 0) return false;
+  if (mail.event !== "requester_message") return true;
+  const message = await db.query(
+    `SELECT 1 FROM hum_event ev
+     JOIN comment_version v ON v.id::text = ev.payload->>'version_id'
+     JOIN comment c ON c.id = v.comment_id
+     WHERE ev.id = $1 AND c.request_id = $2
+       AND v.kind <> 'withdraw' AND ${latestCommentVersion("v")}`,
+    [mail.id, mail.record_id],
+  );
+  return (message.rowCount ?? 0) > 0;
 }
 
 /** The email for one notification: what the inbox row says, a link and why. */
@@ -214,6 +359,7 @@ export async function mayEmail(
 ): Promise<boolean> {
   if (mail.event === "invite" || mail.event === "password_reset")
     return accountLinkLive(db, mail);
+  if (isRequesterMail(mail)) return requesterMayEmail(db, mail);
   const person = mail.recipient_person_id;
   if (
     !person ||

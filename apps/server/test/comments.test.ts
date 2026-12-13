@@ -65,7 +65,7 @@ async function setup(t: TestContext) {
 type Thread = {
   versions: { body: string | null; mentions: CommentMention[] }[];
   comments: unknown[];
-  requester?: { reach: string; email_provided?: boolean };
+  requester?: { reach: string; email_updates?: string };
   carried: { request_id: string; place: string; sent_at: string }[];
 };
 const thread = (response: Response) => response.json() as Promise<Thread>;
@@ -162,10 +162,8 @@ test("REST comments enforce readers, private requester messages, history and ide
   const anonymousThread = `/api/comments?table=request&record=${anonymous}`;
   assert.deepEqual(
     (await thread(await call(planner, anonymousThread))).requester,
-    {
-      reach: "status_page",
-      email_provided: false,
-    },
+    // A site with no mail service: no email state at all (#288).
+    { reach: "status_page" },
   );
   assert.deepEqual(
     (await thread(await call(tech, anonymousThread))).requester,

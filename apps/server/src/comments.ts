@@ -15,6 +15,7 @@ import {
 import pg, { type Pool, type PoolClient } from "pg";
 import { actAs, heldList, mayDo, rolesAt, rolesOnWorkOrder } from "./access.ts";
 import { crewMembers, emitEvent } from "./events.ts";
+import { emailUpdatesOf, type SiteMail } from "./request-email.ts";
 
 type Db = Pool | PoolClient;
 type Fields = Readonly<Record<string, unknown>>;
@@ -189,6 +190,7 @@ export async function readThread(
   db: Db,
   person: string,
   ref: CommentRecordRef,
+  mail?: SiteMail,
 ) {
   const parent = await targetOf(db, ref);
   if (!parent) return { error: "not_found" } as const;
@@ -270,10 +272,14 @@ export async function readThread(
       ? {
           requester: {
             reach: requesterReach(ref),
-            // The anonymous intake form has no email field. Account email is
+            // Only the public form takes an email (#288); account email is
             // not a delivery address supplied with a request.
-            ...(mayMessageRequester && parent.created_by.startsWith("request:")
-              ? { email_provided: false }
+            ...(mayMessageRequester && (await mail?.(parent.site_id))
+              ? {
+                  email_updates: (await emailUpdatesOf(db, [ref.id])).get(
+                    ref.id,
+                  ),
+                }
               : {}),
           },
         }
@@ -521,7 +527,10 @@ export const applyComment = (tx: ActorTx, input: EntryInput) =>
 export const applyCommentVersion = (tx: ActorTx, input: EntryInput) =>
   applyEntry(tx, "comment_version", input);
 
-export function createCommentsService(pool: Pool) {
+export function createCommentsService(
+  pool: Pool,
+  { mail }: { mail?: SiteMail } = {},
+) {
   async function write(
     person: string,
     table: EntryTable,
@@ -540,7 +549,7 @@ export function createCommentsService(pool: Pool) {
         });
         return "error" in result
           ? result
-          : readThread(tx.client, person, result);
+          : readThread(tx.client, person, result, mail);
       });
     } catch (err) {
       if (!(err instanceof pg.DatabaseError)) throw err;
@@ -560,7 +569,7 @@ export function createCommentsService(pool: Pool) {
   }
   return {
     read: (person: string, ref: CommentRecordRef) =>
-      readThread(pool, person, ref),
+      readThread(pool, person, ref, mail),
     post: (
       person: string,
       ref: CommentRecordRef,

@@ -56,6 +56,16 @@ export interface NotificationMail {
   record: { table: string; id: string };
 }
 
+/** A decision or `To requester` message that may email the request's requester (#288). */
+export interface RequesterMail {
+  /** The event's id, which the email keeps, so a replay queues nothing more. */
+  eventId: string;
+  siteId: string;
+  kind: "request_decided" | "requester_message";
+  requestId: string;
+  payload: Record<string, unknown>;
+}
+
 /**
  * Writes and queues the email for a new notification on the dispatcher's
  * client, so the email is queued exactly when the notification commits.
@@ -63,6 +73,7 @@ export interface NotificationMail {
  */
 export interface NotificationMailer {
   enqueue(db: PoolClient, mail: NotificationMail): Promise<void>;
+  enqueueRequester(db: PoolClient, mail: RequesterMail): Promise<void>;
 }
 
 /**
@@ -426,6 +437,31 @@ async function dispatchOne(
   now: Date,
   mailer: NotificationMailer | null,
 ): Promise<PushCandidate[]> {
+  if (
+    mailer &&
+    event.site_id &&
+    event.record_table === "request" &&
+    (event.kind === "request_decided" || event.kind === "requester_message")
+  ) {
+    // Only the email's own work rolls back; the decision or message stands.
+    await client.query("SAVEPOINT requester_mail");
+    try {
+      await mailer.enqueueRequester(client, {
+        eventId: event.id,
+        siteId: event.site_id,
+        kind: event.kind,
+        requestId: event.record_id,
+        payload: event.payload,
+      });
+      await client.query("RELEASE SAVEPOINT requester_mail");
+    } catch (err) {
+      await client.query("ROLLBACK TO SAVEPOINT requester_mail");
+      console.error(
+        `event ${event.id}: requester email not queued:`,
+        err instanceof Error ? err.message : err,
+      );
+    }
+  }
   if (!isNotificationKind(event.kind) || !makesNotification(event.kind))
     return [];
   const kind = event.kind;

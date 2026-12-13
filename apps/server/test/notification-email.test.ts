@@ -649,6 +649,7 @@ test("an email that fails to write never costs the inbox row, and Hum's address 
       await s.mailer.enqueue(db, mail);
       throw new Error("template failed");
     },
+    enqueueRequester: s.mailer.enqueueRequester,
   };
   const errors = t.mock.method(console, "error", () => {});
   await dispatchEvents(s.h.appPool, { mailer: failing });

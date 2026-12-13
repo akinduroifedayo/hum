@@ -866,4 +866,41 @@ export const server = {
   "server.mail.account.reset.lifetime": "This link works once, for 24 hours.",
   "server.mail.account.ignore":
     "If you weren’t expecting this, you can ignore it.",
+  "server.mail.requester.place": "{organisation} · {site}",
+  "server.mail.requester.subject.approved":
+    "Your request about {about} was approved",
+  "server.mail.requester.subject.merged":
+    "Your request about {about} was merged",
+  "server.mail.requester.subject.rejected":
+    "Your request about {about} was rejected",
+  "server.mail.requester.subject.message":
+    "Your request about {about} · a message from the maintenance team",
+  "server.mail.requester.state.sent": "Sent",
+  "server.mail.requester.state.approved": "Approved",
+  "server.mail.requester.state.merged": "Merged",
+  "server.mail.requester.state.rejected": "Rejected",
+  "server.mail.requester.headline.approved":
+    "The maintenance team made your request a work order.",
+  "server.mail.requester.headline.merged": "Added to work already planned",
+  "server.mail.requester.headline.rejected":
+    "The maintenance team won’t act on your request. Here’s why.",
+  "server.mail.requester.about": "Your request about {about}",
+  "server.mail.requester.yourRequest": "Your request about",
+  "server.mail.requester.reasonLead":
+    "A planner rejected your request, with this reason:",
+  "server.mail.requester.named": "{name} {code}",
+  "server.mail.requester.quoted": "“{text}”",
+  "server.mail.requester.again":
+    "Still happening after that? Scan the label on {about} and report it again.",
+  "server.mail.requester.see": "See your request",
+  "server.mail.requester.orOpen": "Or open this link:",
+  "server.mail.requester.decisionFooter":
+    "You get this because you left your email when you sent a request at {site}. Hum emails you only when your request changes.",
+  "server.mail.requester.stopRequest": "Stop emails about this request",
+  "server.mail.requester.wrote": "{who}, {role}, wrote:",
+  "server.mail.requester.wroteNoRole": "{who} wrote:",
+  "server.mail.requester.status": "Status: {state}",
+  "server.mail.requester.messageFooter":
+    "This link opens your request’s status page; no sign-in. You can’t reply to this email.",
+  "server.mail.requester.stopThese": "Stop these emails",
 } as const satisfies Catalog;

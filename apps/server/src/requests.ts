@@ -11,6 +11,7 @@ import { recordText, t as sessionText } from "@hum/i18n/session";
 import {
   type AppRequestSender,
   appRequestSender,
+  type EmailUpdates,
   isMediaRefusal,
   type LabelKind,
   type LabelRef,
@@ -51,12 +52,18 @@ import {
 } from "./access.ts";
 import { requesterMessages } from "./comments.ts";
 import { emitEvent } from "./events.ts";
+import { dropWaitingMail, lockSiteMail } from "./mail-delivery.ts";
 import {
   type MainPhotoFile,
   mainPhotoFile,
   readMainPhoto,
 } from "./main-photo.ts";
 import type { MediaFile, MediaService } from "./media.ts";
+import {
+  emailUpdatesOf,
+  requestEmailAddress,
+  type SiteMail,
+} from "./request-email.ts";
 import {
   createTriageService,
   type TriageRefused,
@@ -163,6 +170,12 @@ export interface RequestsService {
   /** The request a token names, or null for any token Hum doesn't hold. */
   status(token: string): Promise<RequestStatus | null>;
   /**
+   * The requester stops email about the request a token names (#288): the
+   * state after, or null for a token Hum doesn't hold. Doing it again changes
+   * nothing, and nothing turns email back on.
+   */
+  stopEmails(token: string): Promise<EmailUpdates | null>;
+  /**
    * The signed-in sender's own refused changes on the request a token
    * names (#304, Foundation rule 14), still waiting for them to correct
    * or discard. Null when the token names no request, or the person isn't
@@ -186,6 +199,15 @@ export interface RequestsService {
     personId: string,
     siteId: string,
   ): Promise<SiteRequest[] | RequestsError>;
+  /**
+   * The address a request's requester left (#288), for the site's Admin in
+   * Request triage only; every other answer says on, stopped or none.
+   */
+  emailAddress(
+    personId: string,
+    siteId: string,
+    requestId: string,
+  ): Promise<{ address: string | null } | RequestsError>;
   /** Every label at the site, for its Admin's `QR codes` list. */
   codes(
     personId: string,
@@ -313,6 +335,7 @@ async function formOf(
   db: Db,
   ref: LabelRef,
   row: LabelRow,
+  emails = false,
 ): Promise<RequestForm> {
   return {
     site: row.site_name,
@@ -324,7 +347,7 @@ async function formOf(
       ...(ref.kind === "asset" ? { picture: pictureOf(row) } : {}),
     },
     photo_limit: row.request_photo_limit,
-    emails: false,
+    emails,
   };
 }
 
@@ -485,6 +508,14 @@ function tokenFor(key: string, requestId: string): string {
     .digest()
     .subarray(0, 16)
     .toString("base64url");
+}
+
+/** The link token a request's requester holds, for the email that links to it (#288). */
+export async function requestTokenOf(
+  db: Db,
+  requestId: string,
+): Promise<string> {
+  return tokenFor(await installKey(db), requestId);
 }
 
 /** A salted hash of a device id or address; the raw value is never stored. */
@@ -698,12 +729,16 @@ const REQUEST_COLUMNS = `r.id::text, r.asset_id::text, r.location_id::text,
 export function createRequestsService({
   pool,
   media,
+  mail,
 }: {
   pool: Pool;
   /** Reads a photo's bytes once this service has checked the token. */
   media: Pick<MediaService, "read">;
+  /** Whether a site's requesters can get email (#288); without it, none can. */
+  mail?: SiteMail;
 }): RequestsService {
   const triage = createTriageService({ pool });
+  const emails = async (siteId: string) => (await mail?.(siteId)) === true;
   /** The label's answer before any limit: who may send, and whether it is paused. */
   async function gate(
     db: Db,
@@ -729,7 +764,8 @@ export function createRequestsService({
           outcome: personId === null ? "sign_in_required" : "no_access",
         },
       };
-    const form = await formOf(db, ref, row);
+    // Every sender of the public form may leave an email, signed in or not.
+    const form = await formOf(db, ref, row, await emails(row.site_id));
     if (row.requests_paused)
       return { open: false, answer: { outcome: "paused", form } };
     return {
@@ -833,6 +869,8 @@ export function createRequestsService({
 
     const siteId = labelRowBeforeSend.site_id;
     const actor = app ? caller.personId : (opened?.as ?? `request:${input.id}`);
+    const email =
+      !app && input.email && (await emails(siteId)) ? input.email : null;
     return withActor<RequestSent | RequestSendError>(
       pool,
       actor,
@@ -898,6 +936,12 @@ export function createRequestsService({
             { token, device, address },
             staff,
           );
+          if (email)
+            await createRecord(tx, "request_email", {
+              site_id: siteId,
+              request_id: input.id,
+              address: email,
+            });
           for (const photo of input.photos)
             await createRecord(tx, "media", {
               id: photo.id,
@@ -992,7 +1036,15 @@ export function createRequestsService({
     },
 
     send,
-    sendApp: (personId, address, input) => send({ personId, address }, input),
+    sendApp: (personId, address, input) =>
+      // The signed-in app sends as the person; only the public form takes an email.
+      input.email !== undefined
+        ? Promise.resolve({
+            error: "invalid",
+            field: "email",
+            problem: "bad_email",
+          })
+        : send({ personId, address }, input),
 
     async status(token) {
       const found = await pool.query<
@@ -1050,8 +1102,35 @@ export function createRequestsService({
         photos: photos.rows,
         messages: await requesterMessages(pool, r.id),
         decision: decisionOf(r),
-        email_updates: "none",
+        email_updates: (await emailUpdatesOf(pool, [r.id])).get(r.id) ?? "none",
       };
+    },
+
+    async stopEmails(token) {
+      const found = await pool.query<{ id: string; site_id: string }>(
+        `SELECT id::text, site_id::text FROM request
+         WHERE token_hash = $1 AND deleted_at IS NULL`,
+        [sha256Hex(token)],
+      );
+      const request = found.rows[0];
+      if (!request) return null;
+      return withActor(pool, `request:${request.id}`, async (tx) => {
+        const row = (
+          await tx.client.query<{ id: string; stopped: boolean }>(
+            `SELECT id::text, stopped_at IS NOT NULL AS stopped FROM request_email
+             WHERE request_id = $1 AND deleted_at IS NULL FOR UPDATE`,
+            [request.id],
+          )
+        ).rows[0];
+        if (!row) return "none";
+        if (row.stopped) return "stopped";
+        await updateRecord(tx, "request_email", row.id, {
+          stopped_at: new Date(),
+        });
+        await lockSiteMail(tx.client, request.site_id);
+        await dropWaitingMail(tx.client, request.site_id, request.id);
+        return "stopped";
+      });
     },
 
     async refusals(personId, token) {
@@ -1242,6 +1321,13 @@ export function createRequestsService({
          ORDER BY r.created_at DESC, r.id`,
         [siteId, all, personId],
       );
+      // On, stopped or none for every request; never the address.
+      const states = (await emails(siteId))
+        ? await emailUpdatesOf(
+            pool,
+            res.rows.map((r) => r.id),
+          )
+        : new Map<string, EmailUpdates>();
       return res.rows.map((r) => ({
         id: r.id,
         site_id: siteId,
@@ -1264,7 +1350,19 @@ export function createRequestsService({
               ? null
               : new Date(p.verified_at).toISOString(),
         })),
+        ...(states.has(r.id) ? { email_updates: states.get(r.id) } : {}),
       }));
+    },
+
+    async emailAddress(personId, siteId, requestId) {
+      const held = await adminAt(pool, personId, siteId);
+      if ("error" in held) return held;
+      const request = await pool.query(
+        "SELECT 1 FROM request WHERE id = $1 AND site_id = $2 AND deleted_at IS NULL",
+        [requestId, siteId],
+      );
+      if (request.rows.length === 0) return { error: "not_found" };
+      return { address: await requestEmailAddress(pool, siteId, requestId) };
     },
 
     async codes(personId, siteId) {
