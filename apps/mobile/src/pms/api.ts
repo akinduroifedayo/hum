@@ -30,6 +30,8 @@ export interface PmsApi {
     id: string,
     body: Record<string, unknown>,
   ): Promise<PmAnswer<PmDetail>>;
+  /** The site default, read by anyone who may read PMs here. */
+  readTolerance(): Promise<PmAnswer<number>>;
   /** The site default, Admin only (`Site settings`). */
   saveTolerance(share: number): Promise<PmAnswer<number>>;
 }
@@ -83,6 +85,12 @@ export function pmsApi(
         `${site}/pms/${encodeURIComponent(id)}`,
         { method: "PATCH", secret: true, token, body },
         parsePmDetail,
+      ),
+    readTolerance: () =>
+      call(
+        `${site}/pm-tolerance`,
+        { method: "GET", secret: true, token },
+        parseShare,
       ),
     saveTolerance: (share) =>
       call(

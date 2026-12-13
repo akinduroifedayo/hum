@@ -4294,4 +4294,11 @@ export const mobile = {
   "mobile.pms.copy.siteToleranceHelp":
     "Percent of a PM’s interval each side of its due date that still counts as on time. PMs use this unless they set their own.",
   "mobile.pms.copy.siteToleranceSaved": "PM tolerance saved",
+  "mobile.pms.copy.siteToleranceSave": "Save PM tolerance",
+  "mobile.pms.copy.siteToleranceRefused":
+    "Your role here no longer lets you change the PM tolerance.",
+  "mobile.pms.copy.siteToleranceUnreachable":
+    "Couldn’t reach Hum. Save the PM tolerance again when you’re connected.",
+  "mobile.pms.copy.siteToleranceFailed":
+    "Hum didn’t save the PM tolerance. Try again.",
 } as const satisfies Catalog;

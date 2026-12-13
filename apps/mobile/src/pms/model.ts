@@ -193,6 +193,25 @@ export function toleranceSource(tolerance: PmTolerance): string {
   return tolerance.source === "site" ? pmCopy.sourceSite : pmCopy.sourcePm;
 }
 
+/**
+ * The site default typed in `Site settings`, read as the PM form reads its
+ * own percent. A share stored with more decimals than the field shows is
+ * unchanged while the field still shows it.
+ */
+export function siteToleranceEdit(
+  typed: string,
+  saved: number,
+): { share: number | null; changed: boolean } {
+  const trimmed = typed.trim().replace(",", ".");
+  const share = /^\d{1,2}(?:\.\d{1,2})?$/.test(trimmed)
+    ? Number(trimmed) / 100
+    : null;
+  return {
+    share,
+    changed: share === null || pmPercent(share) !== pmPercent(saved),
+  };
+}
+
 export function windowText(from: string | null, through: string | null) {
   return from && through
     ? pmCopy.windowValue(dayLabel(from), dayLabel(through))

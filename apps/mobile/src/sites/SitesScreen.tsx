@@ -10,6 +10,7 @@ import {
 } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 import { phoneDefaults, timeZoneLabel } from "../auth/first-run.ts";
+import { pmsApi } from "../pms/api.ts";
 import { useBack } from "../shell/back-handler.ts";
 import { useBottomInset } from "../shell/frame";
 import { Icon } from "../shell/icons";
@@ -58,6 +59,11 @@ export function SitesScreen({
   const [reach, setReach] = useState<Reach>("asking");
   const auditSite = useRef(initialSiteId);
   const [form, setForm] = useState<SiteFormState | null>(null);
+  const formSite = form?.id ?? null;
+  const tolerance = useMemo(
+    () => (formSite ? pmsApi(server, token, formSite) : undefined),
+    [server, token, formSite],
+  );
   const { connected, notice } = sitesStatus(reach, connection);
   const list = sitesList(view, currentCode, online, connected);
   const current = view.sites.find((s) => s.code === currentCode);
@@ -239,6 +245,7 @@ export function SitesScreen({
           onRefused={() => changed(null)}
           onLost={onLost}
           onClose={() => setForm(null)}
+          tolerance={tolerance}
         />
       ) : null}
     </View>

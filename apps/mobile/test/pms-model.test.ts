@@ -21,6 +21,7 @@ import {
   refusalText,
   saveFailureText,
   settledSkips,
+  siteToleranceEdit,
   skipOffer,
   skipUndoable,
   skipWords,
@@ -462,5 +463,31 @@ describe("a skip on its way (#518)", () => {
     ]);
     const { synced } = settledSkips(before, [node(pm())], new Set(["c1"]));
     assert.deepEqual(synced, []);
+  });
+});
+
+describe("the site tolerance field (#518)", () => {
+  it("reads the saved share as unchanged, compared to two decimals", () => {
+    assert.deepEqual(siteToleranceEdit("10", 0.1), {
+      share: 0.1,
+      changed: false,
+    });
+    assert.equal(siteToleranceEdit("14.29", 0.142857).changed, false);
+  });
+
+  it("takes a comma as the decimal point", () => {
+    assert.deepEqual(siteToleranceEdit("12,5", 0.1), {
+      share: 0.125,
+      changed: true,
+    });
+  });
+
+  it("gives no share outside 0 to 99.99 and still counts as changed", () => {
+    for (const typed of ["100", "", "ten", "1.234", "-5"])
+      assert.deepEqual(siteToleranceEdit(typed, 0.1), {
+        share: null,
+        changed: true,
+      });
+    assert.equal(siteToleranceEdit("0", 0.1).share, 0);
   });
 });

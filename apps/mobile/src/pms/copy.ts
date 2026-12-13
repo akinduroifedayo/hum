@@ -235,6 +235,10 @@ export const pmCopy = {
   siteTolerance: t("mobile.pms.copy.siteTolerance"),
   siteToleranceHelp: t("mobile.pms.copy.siteToleranceHelp"),
   siteToleranceSaved: t("mobile.pms.copy.siteToleranceSaved"),
+  siteToleranceSave: t("mobile.pms.copy.siteToleranceSave"),
+  siteToleranceRefused: t("mobile.pms.copy.siteToleranceRefused"),
+  siteToleranceUnreachable: t("mobile.pms.copy.siteToleranceUnreachable"),
+  siteToleranceFailed: t("mobile.pms.copy.siteToleranceFailed"),
 };
 
 export function pmFieldProblemText(

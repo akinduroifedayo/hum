@@ -30,6 +30,8 @@ import {
   Note,
   useBackground,
 } from "../auth/ui";
+import type { PmsApi } from "../pms/api.ts";
+import { SiteTolerance } from "../pms/SiteTolerance";
 import { useBack } from "../shell/back-handler.ts";
 import { useBottomInset } from "../shell/frame";
 import { useShell } from "../shell/ui";
@@ -54,6 +56,7 @@ export function SiteForm({
   onRefused,
   onLost,
   onClose,
+  tolerance,
 }: {
   start: SiteFormState;
   api: SitesApi;
@@ -65,6 +68,8 @@ export function SiteForm({
   onRefused: () => void;
   onLost: (error: "signed_out" | "session_ended") => void;
   onClose: () => void;
+  /** The site's PM tolerance, for an existing site. */
+  tolerance?: PmsApi;
 }) {
   const { platform } = useShell();
   const bottomInset = useBottomInset();
@@ -72,6 +77,7 @@ export function SiteForm({
   const ios = platform === "ios";
   const [state, dispatch] = useReducer(reduceSiteForm, start);
   const [picking, setPicking] = useState<"time_zone" | "currency" | null>(null);
+  const [toleranceDirty, setToleranceDirty] = useState(false);
   const codeRef = useRef<TextInputInstance>(null);
   const isNew = state.id === null;
   const { values, status, problem } = state;
@@ -124,11 +130,11 @@ export function SiteForm({
   const action = closeAction(state);
   const discardMessage = discard.body(isNew ? null : state.initial.name);
   const close = useCallback(() => {
-    if (action === "close") return onClose();
-    if (action !== "ask") return;
+    if (action === "wait") return;
+    if (action === "close" && !toleranceDirty) return onClose();
     Keyboard.dismiss();
     showDiscardSheet(discardMessage, onClose);
-  }, [action, discardMessage, onClose]);
+  }, [action, toleranceDirty, discardMessage, onClose]);
   useBack(close);
   const save = useCallback(() => dispatch({ type: "save" }), []);
   const set = (field: SiteField) => (value: string) =>
@@ -245,6 +251,14 @@ export function SiteForm({
               />
             </FieldGroup>
             {isNew ? <Footnote>{siteForm.adminNote}</Footnote> : null}
+            {!isNew && tolerance ? (
+              <SiteTolerance
+                api={tolerance}
+                connected={connected}
+                onDirty={setToleranceDirty}
+                onLost={onLost}
+              />
+            ) : null}
           </ScrollView>
         </BusyForm>
       </KeyboardAvoidingView>
