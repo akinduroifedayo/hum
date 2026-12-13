@@ -488,6 +488,34 @@ describe("drafting a PM (#525)", () => {
       await api("planner", "POST", site.drafts, body, 400);
   });
 
+  it("says a document can't be drafted from yet when Hum has no page reader", async () => {
+    const site = await freshSite();
+    const without = createPmDraftsService({
+      pool: h.appPool,
+      gateway,
+      pms: createPmsService(h.appPool),
+    });
+    const person = ids.planner as string;
+    sends = [];
+    assert.deepEqual(
+      await without.create(person, site.id, {
+        asset_id: site.asset,
+        document_id: site.manual,
+      }),
+      { draft: null, reason: "documents_unavailable" },
+    );
+    assert.equal(sends.length, 0);
+    const list = (await without.list(person, site.id)) as Body;
+    assert.deepEqual(
+      [list.available, list.from_documents, list.drafts],
+      [true, false, []],
+    );
+    assert.equal(
+      (await api("planner", "GET", site.drafts)).from_documents,
+      true,
+    );
+  });
+
   it("answers that AI is off, calls nothing, and PMs are still built by hand", async () => {
     const site = await freshSite();
     const draft = await draftOf(site);

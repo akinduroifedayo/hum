@@ -191,11 +191,12 @@ export function createPmDraftsService({
   pool,
   gateway,
   pms,
-  pagesOf = async () => null,
+  pagesOf,
 }: {
   pool: Pool;
   gateway: AiGateway;
   pms: ReturnType<typeof createPmsService>;
+  /** Without it, Hum can't draft from a document yet, only from typed words. */
   pagesOf?: PagesOf;
 }) {
   async function reader(db: Db, person: string, site: string) {
@@ -277,6 +278,7 @@ export function createPmDraftsService({
         [site],
       );
       return {
+        from_documents: pagesOf !== undefined,
         available:
           mayDo(held, "buildPms") && (await gateway.ready(site, feature)),
         drafts: result.rows.map((row) => {
@@ -339,7 +341,11 @@ export function createPmDraftsService({
       if (asset.state === "retired")
         return { error: "pm_asset_retired" as const };
       const none = (
-        reason: "ai_off" | "unavailable" | "document_unreadable",
+        reason:
+          | "ai_off"
+          | "unavailable"
+          | "documents_unavailable"
+          | "document_unreadable",
       ) => ({
         draft: null,
         reason,
@@ -360,6 +366,7 @@ export function createPmDraftsService({
         );
         version = latest.rows[0]?.id ?? null;
         if (!version) return { error: "not_found" as const };
+        if (!pagesOf) return none("documents_unavailable");
         const pages = await pagesOf(version);
         const read = pagesToRead(pages ?? []);
         if (!pages || read.length === 0) return none("document_unreadable");
