@@ -326,7 +326,6 @@ function StepSheet({
               value={draft.min}
               onChangeText={(text) => set("min", text)}
               error={errorFor("reading_min")}
-              help={pmCopy.limitsHelp}
               keyboardType="numbers-and-punctuation"
             />
             <Field
