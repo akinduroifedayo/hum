@@ -106,6 +106,8 @@ export function AgentRowView({
   const sub = agentSubLine(row);
   const roles = agentRowRoles(row);
   const key = rowKey(row);
+  // The pill beside the text would cut the name short, so it goes under it.
+  const under = large || key.revoked;
   const trailing = (
     <>
       {key.revoked ? <Badge icon="lock" label={agentRow.keyRevoked} /> : null}
@@ -149,9 +151,9 @@ export function AgentRowView({
             {roles}
           </HumText>
         ) : null}
-        {large ? <View style={styles.trailing}>{trailing}</View> : null}
+        {under ? <View style={styles.trailing}>{trailing}</View> : null}
       </View>
-      {large ? null : <View style={styles.trailing}>{trailing}</View>}
+      {under ? null : <View style={styles.trailing}>{trailing}</View>}
       {ios && onPress ? (
         <View style={styles.centred}>
           <Icon
