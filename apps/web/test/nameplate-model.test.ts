@@ -38,6 +38,8 @@ const motor: AssetType = {
   totalCount: 0,
   version: 1,
   defaults: null,
+  defaultPms: [],
+  frequentCheck: false,
   fields: [
     { ...field("speed", "Speed", "number"), unit: "RPM" },
     {

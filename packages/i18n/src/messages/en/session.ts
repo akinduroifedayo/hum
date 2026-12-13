@@ -190,6 +190,33 @@ export const session = {
     "Give each choice a different name.",
   "session.asset-types.assetTypeProblemMessages.option_unknown":
     "A choice changed while you were editing. Reload and try again.",
+  "session.asset-types.assetTypeProblemMessages.too_many_default_pms":
+    "A type can have up to 100 default PMs.",
+  "session.asset-types.assetTypeProblemMessages.pm_title_blank":
+    "Enter a PM title",
+  "session.asset-types.assetTypeProblemMessages.pm_title_too_long":
+    "Use 200 characters or fewer.",
+  "session.asset-types.assetTypeProblemMessages.pm_title_taken":
+    "This type already has a default PM with this title",
+  "session.asset-types.assetTypeProblemMessages.interval_not_whole":
+    "Enter a whole number of days, 1 or more.",
+  "session.asset-types.assetTypeProblemMessages.interval_too_long":
+    "Use 36,500 days or fewer.",
+  "session.asset-types.assetTypeProblemMessages.lead_not_whole":
+    "Enter a whole number of days, 0 or more.",
+  "session.asset-types.assetTypeProblemMessages.lead_not_shorter":
+    "Must be fewer days than the repeat.",
+  "session.asset-types.assetTypeProblemMessages.too_many_steps":
+    "A PM can have up to 200 steps.",
+  "session.asset-types.assetTypeProblemMessages.step_too_long":
+    "Use 200 characters or fewer for each step.",
+  "session.asset-types.defaultPmProblemMessage.pm_title_taken":
+    "{type} already has a default PM with this title",
+  "session.asset-types.defaultPmProblemMessage.lead_not_shorter": {
+    one: "Must be fewer days than the repeat. This PM repeats every {count} day.",
+    other:
+      "Must be fewer days than the repeat. This PM repeats every {count} days.",
+  },
   "session.asset-types.assetTypeErrorMessages.bad_request":
     "Hum couldn’t read that change. Reload and try again.",
   "session.asset-types.assetTypeErrorMessages.role_refused":
@@ -198,6 +225,8 @@ export const session = {
     "This asset type isn’t available. It may be at a site you left.",
   "session.asset-types.assetTypeErrorMessages.field_not_found":
     "This field changed while you were editing. Reload and try again.",
+  "session.asset-types.assetTypeErrorMessages.default_pm_not_found":
+    "This default PM changed while you were editing. Reload and try again.",
   "session.asset-types.assetTypeErrorMessages.version_conflict":
     "Someone else changed this type while you were editing. Check the latest version and try again.",
   "session.asset-types.assetTypeErrorMessages.starter_locked":

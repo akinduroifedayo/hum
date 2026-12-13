@@ -107,6 +107,16 @@ export interface Pm {
   switched_off_reason?: string | null;
   switched_off_by_name?: string | null;
   switched_off_by_import?: boolean;
+  /** The asset type whose default PM this copies; set once, at the asset's create (#527). */
+  copied_from_type_id?: string | null;
+  /** The type's name when copied. */
+  copied_from_type_name?: string | null;
+  /** Its place in the type's list when copied, from 1. */
+  copied_position?: number | null;
+  /** A copy Hum switched off that nobody has switched on yet. */
+  not_switched_on_yet?: boolean;
+  /** False on a copy until someone sets its start date. */
+  start_on_chosen?: boolean;
   last_outcome?: PmOutcome | null;
 }
 
@@ -193,6 +203,16 @@ export function readPm(row: unknown): Pm | null {
     pm.switched_off_by_name = text(row.switched_off_by_name);
   if (typeof row.switched_off_by_import === "boolean")
     pm.switched_off_by_import = row.switched_off_by_import;
+  if ("copied_from_type_id" in row)
+    pm.copied_from_type_id = id(row.copied_from_type_id);
+  if ("copied_from_type_name" in row)
+    pm.copied_from_type_name = text(row.copied_from_type_name);
+  if ("copied_position" in row)
+    pm.copied_position = whole(row.copied_position);
+  if (typeof row.not_switched_on_yet === "boolean")
+    pm.not_switched_on_yet = row.not_switched_on_yet;
+  if (typeof row.start_on_chosen === "boolean")
+    pm.start_on_chosen = row.start_on_chosen;
   if ("last_outcome" in row)
     pm.last_outcome =
       row.last_outcome === null ? null : readPmOutcome(row.last_outcome);
@@ -246,6 +266,16 @@ function isImportSwitchOff(
   return (
     pm.switched_off && (pm.switched_off_by_import ?? onlyImportsHadNoReason)
   );
+}
+
+/**
+ * A copy of an asset type's default PM that nobody has switched on: Hum
+ * switched it off, so no person is named, and it has no due cycles (#527).
+ */
+export function pmNotSwitchedOnYet(
+  pm: Pick<Pm, "switched_off" | "not_switched_on_yet">,
+): boolean {
+  return pm.switched_off && pm.not_switched_on_yet === true;
 }
 
 export interface PmOpenOrder {
