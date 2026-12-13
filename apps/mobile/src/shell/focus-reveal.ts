@@ -1,6 +1,7 @@
 import { spacing } from "@hum/tokens";
 import { type ComponentRef, type RefObject, useRef } from "react";
 import {
+  Keyboard,
   type LayoutChangeEvent,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
@@ -25,18 +26,26 @@ export interface FocusReveal {
   onScroll(event: NativeSyntheticEvent<NativeScrollEvent>): void;
   /** The scroll view's onLayout: a body the keyboard shrank reveals. */
   onLayout(event: LayoutChangeEvent): void;
-  /** Scrolls the focused field whole into the body, iOS only. */
+  /** The scroll view's onFocus, bubbled from a field in it. */
+  onFocus(): void;
+  /** Scrolls the focused field whole into the body. */
   reveal(): void;
 }
 
 /**
- * #824 G1, iOS: when the keyboard and the pinned bar coming into flow shrink
- * a sheet's body after a field takes focus, or the focused field grows as it
- * is typed in, UIScrollView keeps its offset and leaves the field behind the
- * bar. So the body scrolls the field whole between the top of the body and
- * the bar, with its label when they are a group and fit (#930's reveal on
- * On the spot). Android's ScrollView brings its focused child and caret
- * line on screen itself.
+ * #824 G1: when the keyboard and the pinned bar coming into flow shrink a
+ * sheet's body after a field takes focus, or the focused field grows as it is
+ * typed in, UIScrollView keeps its offset and leaves the field behind the
+ * bar, and Android's ScrollView brings only the field's text line on screen,
+ * flush with the bar, its row cut. So the body scrolls the field whole between
+ * the top of the body and the bar, with its label when they are a group and
+ * fit (#930's reveal on On the spot).
+ *
+ * On Android, only while the keyboard is up: Back hides it and leaves the
+ * field focused, and the body must stay where a person scrolls it. There a
+ * field taller than the body, and large text, are left to Android's own
+ * scroll, which keeps the caret line on screen; and a field that takes focus
+ * with the keyboard already up reveals then, as the body doesn't resize.
  *
  * It scrolls to a place in the content (`revealOffset`), never by a
  * distance from the last offset: the content shrinking pulls the native
@@ -47,10 +56,12 @@ export interface FocusReveal {
  */
 export function useFocusReveal({
   ios,
+  large,
   reduceMotion,
   obscured,
 }: {
   ios: boolean;
+  large: boolean;
   reduceMotion: boolean;
   obscured: number;
 }): FocusReveal {
@@ -62,10 +73,12 @@ export function useFocusReveal({
     const input = TextInput.State.currentlyFocusedInput();
     const content = scroll.current?.getInnerViewRef();
     const shows = height.current === null ? null : height.current - obscured;
-    if (!ios || !input || !content || shows === null) return;
+    if (!input || !content || shows === null) return;
+    if (!ios && (large || !Keyboard.isVisible())) return;
     input.measureLayout(
       content,
       (_x, top, _w, h) => {
+        if (!ios && h > shows) return;
         const field = { top, bottom: top + h };
         const go = (group: Span) => {
           const y = revealOffset({
@@ -111,6 +124,9 @@ export function useFocusReveal({
     onLayout: (event) => {
       height.current = event.nativeEvent.layout.height;
       reveal();
+    },
+    onFocus: () => {
+      if (!ios) reveal();
     },
     reveal,
   };

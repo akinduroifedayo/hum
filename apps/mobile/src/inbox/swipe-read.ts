@@ -37,6 +37,14 @@ export function swipeIntentOf(dx: number, dy: number): SwipeIntent {
   return Math.max(across, Math.abs(dy)) > SWIPE_LOCK ? "other" : "wait";
 }
 
+/**
+ * Whether a touch that moved `dx` across and `dy` down has gone sideways,
+ * either way: it is then no press on the row, which must not open under it.
+ */
+export function movedSideways(dx: number, dy: number): boolean {
+  return swipeIntentOf(-Math.abs(dx), dy) === "sideways";
+}
+
 /** How far the row sits from rest: left only, never past its own width. */
 export function swipeOffsetOf(translationX: number, width: number): number {
   "worklet";

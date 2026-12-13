@@ -505,6 +505,14 @@ describe("flags copy", () => {
     );
   });
 
+  it("says what Your flags will hold before the first flag", () => {
+    assert.equal(flagsCopy.emptyYours, "You haven’t flagged anything yet.");
+    assert.equal(
+      flagsCopy.emptyYoursBody,
+      "Flag something that isn’t in Hum yet, and you’ll see here whether it’s added or dismissed.",
+    );
+  });
+
   it("uses the glossary's flag words and typographic quotes", () => {
     assert.equal(flagsCopy.addFromFlag, "Add asset from this flag");
     assert.equal(flagsCopy.attach, "Attach to an asset already added");

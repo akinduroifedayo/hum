@@ -545,6 +545,7 @@ function TypeCode({
           autoFocus
           autoCapitalize="characters"
           autoCorrect={false}
+          spellCheck={false}
           placeholder={words.typePlaceholder}
           placeholderTextColor={colors.textMuted}
           accessibilityLabel={spokenText(words.typeTitle)}

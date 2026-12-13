@@ -1,13 +1,10 @@
 import { spacing } from "@hum/tokens";
-import { BlurTargetView, BlurView } from "expo-blur";
+import { BlurView } from "expo-blur";
 import {
-  type ComponentRef,
   createContext,
   type ReactNode,
-  type RefObject,
   useContext,
   useEffect,
-  useRef,
   useState,
 } from "react";
 import {
@@ -29,11 +26,7 @@ import { useShell } from "./ui";
  * and scrolled rows pass under its fade and blur (DESIGN.md *Phone pinned
  * action bar*, #382).
  */
-type Target = RefObject<ComponentRef<typeof View> | null>;
-const BarScope = createContext<{ target: Target | null; keyboard: boolean }>({
-  target: null,
-  keyboard: false,
-});
+const BarScope = createContext({ keyboard: false });
 
 export function useKeyboardShown(): boolean {
   const { platform } = useShell();
@@ -77,10 +70,10 @@ function useReduceTransparency(): boolean {
 }
 
 /**
- * A screen's scrolling content with its pinned bar over the bottom. The
- * content sits in the blur target Android needs; `children` gets the
- * clearance its scroll end pads. With a keyboard, the dock takes up layout
- * space so native scroll-to-focus sees the actual unobstructed viewport.
+ * A screen's scrolling content with its pinned bar over the bottom.
+ * `children` gets the clearance its scroll end pads. With a keyboard, the dock
+ * takes up layout space so native scroll-to-focus sees the actual unobstructed
+ * viewport.
  */
 export function PinnedBarScope({
   bar,
@@ -91,11 +84,11 @@ export function PinnedBarScope({
   /** A PinnedActionBar, or null when the screen has none right now. */
   bar: ReactNode;
   style?: StyleProp<ViewStyle>;
-  /** Told the bar's height as it lays out: a sheet's first field (#824 G1). */
+  /** Told the docked bar's height as it lays out, not the shorter one it has
+   * over a keyboard: a sheet's first field (#824 G1). */
   onBarHeight?: (height: number) => void;
   children: (clearance: number | null) => ReactNode;
 }) {
-  const target: Target = useRef<ComponentRef<typeof View>>(null);
   const [height, setHeight] = useState(0);
   const keyboard = useKeyboardShown();
   const shown = bar !== null && bar !== undefined && bar !== false;
@@ -105,20 +98,18 @@ export function PinnedBarScope({
   }, [shown, onBarHeight]);
   return (
     <View style={[styles.fill, style]}>
-      <BlurTargetView ref={target} style={styles.fill}>
+      <View style={styles.fill}>
         {children(shown && !keyboard ? height + pinnedBar.fade : null)}
-      </BlurTargetView>
+      </View>
       {shown ? (
         <View
           style={keyboard ? undefined : styles.dock}
           onLayout={(e) => {
             setHeight(e.nativeEvent.layout.height);
-            onBarHeight?.(e.nativeEvent.layout.height);
+            if (!keyboard) onBarHeight?.(e.nativeEvent.layout.height);
           }}
         >
-          <BarScope.Provider value={{ target, keyboard }}>
-            {bar}
-          </BarScope.Provider>
+          <BarScope.Provider value={{ keyboard }}>{bar}</BarScope.Provider>
         </View>
       ) : null}
     </View>
@@ -126,9 +117,10 @@ export function PinnedBarScope({
 }
 
 /**
- * The bar itself: blur under the canvas at 88%, opaque with a hairline under
- * Reduced Transparency, the 36px fade above, padding 10px 16px plus the home
- * indicator. `background` is the page's own ground when it isn't the canvas.
+ * The bar itself: blur under the canvas at 88%, opaque on Android, the 36px
+ * fade above, padding 10px 16px plus the home indicator. Under Reduced
+ * Transparency or over a keyboard it's opaque with a hairline for the fade.
+ * `background` is the page's own ground when it isn't the canvas.
  */
 export function PinnedActionBar({
   background,
@@ -142,15 +134,12 @@ export function PinnedActionBar({
 }) {
   const { colors, platform, scheme } = useShell();
   const bottomInset = useBottomInset();
-  const { target, keyboard } = useContext(BarScope);
+  const { keyboard } = useContext(BarScope);
   const reduceTransparency = useReduceTransparency();
-  const surface = pinnedBarSurface({
-    platform,
-    reduceTransparency,
-    hasTarget: target !== null,
-  });
+  const surface = pinnedBarSurface({ platform, reduceTransparency });
   const ground = background ?? colors.canvas;
   const blur = !keyboard && surface === "blur";
+  const fades = !reduceTransparency && !keyboard;
   const top = blur ? pinnedBar.canvasOpacity : 1;
   return (
     <View
@@ -159,16 +148,16 @@ export function PinnedActionBar({
         {
           paddingBottom: (keyboard ? 0 : bottomInset) + pinnedBar.paddingBottom,
         },
-        blur
+        blur ? null : { backgroundColor: ground },
+        fades
           ? null
           : {
-              backgroundColor: ground,
               borderTopWidth: StyleSheet.hairlineWidth,
               borderTopColor: colors.hairline,
             },
       ]}
     >
-      {reduceTransparency || keyboard ? null : (
+      {fades ? (
         <View
           pointerEvents="none"
           accessible={false}
@@ -185,19 +174,13 @@ export function PinnedActionBar({
             <Rect width="100%" height="100%" fill="url(#pinned-bar-fade)" />
           </Svg>
         </View>
-      )}
+      ) : null}
       {blur ? (
         <>
           <BlurView
             pointerEvents="none"
-            intensity={
-              platform === "android"
-                ? pinnedBar.androidBlurIntensity
-                : pinnedBar.iosBlurIntensity
-            }
+            intensity={pinnedBar.blurIntensity}
             tint={scheme === "dark" ? "dark" : "light"}
-            blurMethod="dimezisBlurView"
-            blurTarget={target ?? undefined}
             style={StyleSheet.absoluteFill}
           />
           <View

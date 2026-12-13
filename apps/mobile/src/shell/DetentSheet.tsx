@@ -53,6 +53,7 @@ import {
   detentTopsOf,
   dragLeavesKeyboard,
   FIRST_FIELD_WAIT_MS,
+  type FirstField,
   type GrabberBox,
   HALF_SHOWS_FIRST_FIELD,
   KEYBOARD_LEAVE_HOLD,
@@ -109,8 +110,8 @@ export function useSheetScroll(): SheetScrollProps {
 const FieldReveal = createContext<FocusReveal | null>(null);
 
 /**
- * A scroll view that tells its DetentSheet when it is at its top. On iOS it
- * keeps a focused field whole above the keyboard's pinned bar (#824 G1,
+ * A scroll view that tells its DetentSheet when it is at its top. It keeps a
+ * focused field whole above the keyboard's pinned bar (#824 G1,
  * `useFocusReveal`); `obscured` is the docked bar's clearance, when it has
  * one.
  */
@@ -119,6 +120,7 @@ export function SheetScrollView({
   obscured,
   onScroll,
   onLayout,
+  onFocus,
   children,
   ...props
 }: ScrollViewProps & {
@@ -126,9 +128,10 @@ export function SheetScrollView({
   obscured?: number | null;
 }) {
   const sheet = useSheetScroll();
-  const { platform, reduceMotion } = useShell();
+  const { platform, fontScale, reduceMotion } = useShell();
   const reveal = useFocusReveal({
     ios: platform === "ios",
+    large: fontScale >= largeTextScale,
     reduceMotion,
     obscured: obscured ?? 0,
   });
@@ -157,6 +160,10 @@ export function SheetScrollView({
           reveal.onLayout(event);
           onLayout?.(event);
         }}
+        onFocus={(event) => {
+          reveal.onFocus();
+          onFocus?.(event);
+        }}
       >
         {children}
       </ScrollView>
@@ -165,8 +172,8 @@ export function SheetScrollView({
 }
 
 /**
- * A label and its field in a SheetScrollView: revealed together on iOS
- * where they fit, and again as the field grows while it is typed in.
+ * A label and its field in a SheetScrollView: revealed together where they
+ * fit, and again as the field grows while it is typed in.
  */
 export function SheetFieldGroup({
   style,
@@ -197,7 +204,7 @@ export function SheetFieldGroup({
   );
 }
 
-/** What a sheet's first field tells it as it opens; null once it is open. */
+/** What a sheet's first field tells it, as it opens and as either changes. */
 interface SheetOpeningProps {
   /** The sheet's top edge, an ancestor of the field, to measure from. */
   from: RefObject<ViewRef | null>;
@@ -211,7 +218,8 @@ const SheetOpening = createContext<SheetOpeningProps | null>(null);
  * #824 G1: the first field of a DetentSheet with `firstField`. The sheet
  * waits, out of sight, until this has measured where the field ends and
  * `bar` (the docked pinned bar's height, 0 with none, null until it has laid
- * out), then opens where `openingDetentOf` says.
+ * out), then opens where `openingDetentOf` says. It goes on telling the sheet
+ * after that: half is as tall as this field needs (`detentTopsOf`).
  */
 export function SheetFirstField({
   bar,
@@ -221,6 +229,7 @@ export function SheetFirstField({
   children: ReactNode;
 }) {
   const opening = useContext(SheetOpening);
+  const reveal = useContext(FieldReveal);
   const field = useRef<ViewRef>(null);
   const [bottom, setBottom] = useState<number | null>(null);
   useEffect(() => {
@@ -228,8 +237,15 @@ export function SheetFirstField({
   });
   const measure = (_: LayoutChangeEvent) => {
     const from = opening?.from.current;
-    if (!from) return;
-    field.current?.measureLayout(from, (_x, y, _w, h) => setBottom(y + h));
+    const scroll = reveal?.scroll.current;
+    const content = scroll?.getInnerViewRef();
+    if (!from || !scroll || !content) return;
+    // In two steps, as Fabric's answer from the edge takes the scroll away.
+    scroll.measureLayout(from, (_x, top) =>
+      field.current?.measureLayout(content, (_fx, y, _w, h) =>
+        setBottom(top + y + h),
+      ),
+    );
   };
   return (
     <View ref={field} collapsable={false} onLayout={measure}>
@@ -253,7 +269,9 @@ export function SheetFirstField({
  * draft) opens it at full. With `firstField`, it waits out of sight until
  * its SheetFirstField has measured, then opens at half only when half shows
  * that field whole above the pinned action, and at full otherwise, never at
- * half first. Without either it opens as before.
+ * half first. Without either it opens as before. Half is as tall as the first
+ * field needs (`detentTopsOf`); at rest there it moves as the field's need
+ * does, once no finger is on it.
  */
 export function DetentSheet({
   ref,
@@ -283,9 +301,12 @@ export function DetentSheet({
   const { colors, fontScale, platform, reduceMotion, scheme } = useShell();
   const { height } = useWindowDimensions();
   const topInset = useTopInset();
-  const tops = detentTopsOf(height, topInset);
   const opening = openDetentOf(fontScale >= largeTextScale);
   const large = opening === "full";
+  const [firstAt, setFirstAt] = useState<FirstField | null>(null);
+  const topsFor = (field: FirstField | null) =>
+    detentTopsOf(height, topInset, large ? null : field);
+  const tops = topsFor(firstAt);
   const [first] = useState(() => ({
     detent: openingDetentOf({
       large,
@@ -314,6 +335,8 @@ export function DetentSheet({
   // measureLayout answers only from an ancestor (#824 G1).
   const edge = useRef<ViewRef>(null);
   const atTop = useSharedValue(true);
+  const landed = useRef(tops[first.detent]);
+  const touched = useSharedValue(false);
   const start = useSharedValue(0);
   const fromX = useSharedValue(0);
   const fromY = useSharedValue(0);
@@ -375,6 +398,7 @@ export function DetentSheet({
   const finish = () => onClose();
   /** Moves the top edge to `y`; `done` runs once it is there. */
   const land = (y: number, done?: () => void) => {
+    landed.current = y;
     const landing = landingOf("sheet", reduceMotion);
     if (landing.kind === "fade") {
       if (done) {
@@ -425,16 +449,30 @@ export function DetentSheet({
     land(tops[next]);
   };
   useImperativeHandle(ref, () => ({ dismiss: () => go("close") }));
-  // Its first field has measured: it opens where that field shows, once.
   // Null: it never measured, and the sheet opens as though it had none.
   const place = (fieldBottom: number | null, barHeight: number) => {
-    if (!waiting || leaving.current) return;
+    if (leaving.current) return;
+    const field = fieldBottom === null ? null : { fieldBottom, barHeight };
+    if (
+      field &&
+      (field.fieldBottom !== firstAt?.fieldBottom ||
+        field.barHeight !== firstAt.barHeight)
+    )
+      setFirstAt(field);
+    if (!waiting) return;
     setWaiting(false);
-    const to = openingDetentOf({ large, kept, fieldBottom, barHeight, tops });
+    const opens = topsFor(field);
+    const to = openingDetentOf({
+      large,
+      kept,
+      fieldBottom,
+      barHeight,
+      tops: opens,
+    });
     at.current = to;
     now.set(to);
     setDetent(to);
-    land(tops[to]);
+    land(opens[to]);
   };
 
   // Effects reach the latest `go` through a ref, so they run on their own
@@ -465,20 +503,34 @@ export function DetentSheet({
   useEffect(() => {
     if (keyboard || full) goNow.current("full");
   }, [keyboard, full]);
-  // A turned phone moves the detents; the sheet stays on its own.
-  const { full: fullTop, half: halfTop } = tops;
-  const placed = useRef(`${fullTop} ${halfTop}`);
+  // A turned phone moves the detents; the sheet stays on its own, at once.
+  const settle = () => {
+    const y = tops[at.current];
+    if (landed.current === y || waiting || leaving.current) return;
+    if (!touched.get()) land(y);
+  };
+  const settleNow = useRef(settle);
   useEffect(() => {
-    const here = `${fullTop} ${halfTop}`;
-    if (placed.current === here || leaving.current) return;
-    placed.current = here;
-    top.set(at.current === "full" ? fullTop : halfTop);
-  }, [fullTop, halfTop, top]);
+    settleNow.current = settle;
+  });
+  const settleLatest = () => settleNow.current();
+  const { full: fullTop, half: halfTop } = tops;
+  const screen = `${height} ${topInset}`;
+  const placed = useRef(screen);
+  useEffect(() => {
+    if (placed.current === screen || leaving.current) return;
+    placed.current = screen;
+    const y = at.current === "full" ? fullTop : halfTop;
+    landed.current = y;
+    top.set(y);
+  }, [screen, fullTop, halfTop, top]);
+  useEffect(() => settleNow.current(), [halfTop]);
 
   const pan = usePanGesture({
     enabled: !gone,
     manualActivation: true,
     onTouchesDown: (e) => {
+      touched.set(true);
       const touch = e.allTouches[0];
       if (!touch) return;
       fromX.set(touch.absoluteX);
@@ -515,6 +567,10 @@ export function DetentSheet({
         ? now.get()
         : sheetReleaseOf({ top: top.get(), velocityY: e.velocityY, tops });
       scheduleOnRN(goLatest, to);
+    },
+    onFinalize: () => {
+      touched.set(false);
+      scheduleOnRN(settleLatest);
     },
   });
 
@@ -597,9 +653,7 @@ export function DetentSheet({
               </Pressable>
               <SheetScroll.Provider value={scroll}>
                 <Reanimated.View style={[styles.fill, padded]}>
-                  <SheetOpening.Provider
-                    value={waiting ? { from: edge, place } : null}
-                  >
+                  <SheetOpening.Provider value={{ from: edge, place }}>
                     {children}
                   </SheetOpening.Provider>
                 </Reanimated.View>

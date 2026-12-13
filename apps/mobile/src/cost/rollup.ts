@@ -1,6 +1,8 @@
+import { t } from "@hum/i18n/mobile";
 import {
   addDays,
   dayIn,
+  dayLabel,
   hundredths,
   money,
   type WorkOrder,
@@ -43,6 +45,17 @@ export function rollupPeriod(
   return id === "year"
     ? { from: `${to.slice(0, 4)}-01-01`, to }
     : { from: addDays(to, -29), to };
+}
+
+/** `Fri 13 Nov to Sat 12 Dec · includes 1 child asset`. */
+export function rollupScopeLine(
+  period: RollupPeriod,
+  children: number,
+): string {
+  const days = { from: dayLabel(period.from), to: dayLabel(period.to) };
+  return children > 0
+    ? t("mobile.cost.rollup.scopeAndChildren", { ...days, count: children })
+    : t("mobile.cost.rollup.scope", days);
 }
 
 /**

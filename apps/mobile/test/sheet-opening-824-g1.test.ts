@@ -23,7 +23,9 @@ import {
 // it opens at half only when half shows the first field whole above the
 // pinned action, and otherwise at full; it decides before it shows, so it
 // never shows at half and then goes full, under Reduce Motion too. Half
-// stays a detent. Close-out's first field is its capture row.
+// stays a detent. Close-out's first field is its capture row. Half grows to
+// show that field with 12 clear, up to 70% of the window (#505, 2026-12-12;
+// after-m2-half-detent.test.ts).
 
 type Opening = {
   large: boolean;
@@ -48,9 +50,9 @@ const decide = (opening: Opening, rule?: boolean): model.Detent => {
 };
 
 // An iPhone 17's detents: half's top at 437, so half shows 437pt; a docked
-// bar 104pt tall leaves 333pt above it.
+// bar 104pt tall and the 12pt clear above it leave 321pt.
 const tops = detentTopsOf(874, 62);
-const room = tops.closed - tops.half - 104;
+const room = tops.closed - tops.half - 104 - 12;
 const at = (fieldBottom: number | null, more: Partial<Opening> = {}) => ({
   large: false,
   kept: false,
@@ -62,7 +64,7 @@ const at = (fieldBottom: number | null, more: Partial<Opening> = {}) => ({
 
 describe("where a sheet opens: the decision (#824 G1)", () => {
   it("opens at half when half shows the first field whole above the bar", () => {
-    assert.equal(room, 333);
+    assert.equal(room, 321);
     assert.equal(decide(at(room)), "half");
     assert.equal(decide(at(120)), "half");
   });
@@ -121,13 +123,23 @@ const keptDraft = (platform: Platform) => {
   return drafts;
 };
 
-/** The sheet was never drawn where it shows at half. */
-const neverShownAtHalf = (s: Scene, phone: Phone) => {
-  const half = detentTopsOf(phone.height, phone.topInset).half;
-  const shown = s.placed().filter((p) => p.opacity > 0);
+/** The sheet showed at full, and never at any other height on its way. */
+const onlyShownAtFull = (s: Scene, phone: Phone) => {
+  const { full, closed } = detentTopsOf(phone.height, phone.topInset);
+  const shown = s.placed().filter((p) => p.opacity > 0 && p.top !== closed);
   assert.ok(shown.length > 0, "the sheet showed");
   for (const p of shown)
-    assert.notEqual(p.top, half, "the sheet showed at half on its way");
+    assert.equal(p.top, full, "the sheet showed lower on its way");
+};
+
+/** The sheet showed at one height, half's, and never hopped. */
+const onlyShownAtHalf = (s: Scene, phone: Phone) => {
+  const { half, closed } = detentTopsOf(phone.height, phone.topInset);
+  const shown = s.placed().filter((p) => p.opacity > 0 && p.top !== closed);
+  const tops = new Set(shown.map((p) => p.top));
+  assert.equal(tops.size, 1, "the sheet opened in one move");
+  for (const top of tops)
+    assert.ok(top < half, `it opened at ${top}, above the middle's ${half}`);
 };
 
 /** What's wrong? shows whole between the header and the docked bar. */
@@ -148,35 +160,35 @@ const fieldShows = (s: Scene) => {
 };
 
 describe("Report a problem opens where What's wrong? shows (#824 G1)", () => {
-  // Pixel 7 at standard text: half's top at 458, What's wrong? ends 413pt
-  // below the sheet's top, under the 92pt bar that docks at 823.
+  // Pixel 7 at standard text: the middle is at 458, and What's wrong? ends
+  // 413pt below the sheet's top over a 92pt bar, so half stands higher.
   for (const reduceMotion of [false, true])
-    it(`opens at full on a Pixel 7 at standard text, never at half first${reduceMotion ? ", under Reduce Motion" : ""}`, () => {
+    it(`opens at half on a Pixel 7 at standard text, in one move${reduceMotion ? ", under Reduce Motion" : ""}`, () => {
       const s = reportScene({
         platform: "android",
         fontScale: 1,
         reduceMotion,
       });
       s.show();
-      assert.equal(s.detent(), "full");
-      assert.equal(s.scrollEnabled(), true, "the body scrolls at full");
-      neverShownAtHalf(s, phones.android);
+      assert.equal(s.detent(), "half");
+      assert.equal(s.scrollEnabled(), false, "the body doesn't scroll at half");
+      onlyShownAtHalf(s, phones.android);
       fieldShows(s);
-      // Half stays a detent: the grabber takes it there and back.
+      // The grabber takes it to full and back.
+      s.grabber();
+      assert.equal(s.detent(), "full");
       s.grabber();
       assert.equal(s.detent(), "half");
-      s.grabber();
-      assert.equal(s.detent(), "full");
+      fieldShows(s);
     });
 
-  // iPhone 17 at standard text: half's top at 437, What's wrong? ends 399pt
-  // below the sheet's top, under the 104pt bar that docks at 770, so it opens
-  // at full too.
-  it("opens at full on an iPhone 17 at standard text, never at half first", () => {
+  // iPhone 17 at standard text: the middle is at 437, and What's wrong? ends
+  // 399pt below the sheet's top over a 104pt bar, so half stands higher too.
+  it("opens at half on an iPhone 17 at standard text, in one move", () => {
     const s = reportScene({ platform: "ios", fontScale: 1 });
     s.show();
-    assert.equal(s.detent(), "full");
-    neverShownAtHalf(s, phones.ios);
+    assert.equal(s.detent(), "half");
+    onlyShownAtHalf(s, phones.ios);
     fieldShows(s);
   });
 
@@ -202,7 +214,7 @@ describe("Report a problem opens where What's wrong? shows (#824 G1)", () => {
       const s = reportScene({ platform, fontScale: 1, drafts });
       const drawn = s.show();
       assert.equal(s.detent(), "full");
-      neverShownAtHalf(s, phones[platform]);
+      onlyShownAtFull(s, phones[platform]);
       const { field, bar } = fieldShows(s);
       const line = lastLineOf(drawn);
       assert.ok(line.y >= field.y, "the typed line is in the field");

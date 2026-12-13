@@ -4,6 +4,7 @@ import {
   type WorkOrderStatus,
   workOrderStatusLabels,
 } from "@hum/session";
+import type { WorkOrderView } from "./work-orders-model.ts";
 
 export const workOrdersCopy = {
   workOrders: t("web.work-orders-copy.workOrdersCopy.workOrders"),
@@ -56,8 +57,12 @@ export const workOrdersCopy = {
   },
   backToList: t("web.work-orders-copy.workOrdersCopy.backToList"),
   breadcrumb: t("web.work-orders-copy.workOrdersCopy.breadcrumb"),
-  noMatches: (query: string) =>
-    t("web.work-orders-copy.workOrdersCopy.noMatches", { query }),
+  noResults: (query: string) =>
+    t("web.work-orders-copy.workOrdersCopy.noResults", { query }),
+  searchScope: (view: WorkOrderView, site: string) =>
+    view === "open"
+      ? t("web.work-orders-copy.workOrdersCopy.searchScope.open", { site })
+      : t("web.work-orders-copy.workOrdersCopy.searchScope.closed", { site }),
   clearSearch: t("web.work-orders-copy.workOrdersCopy.clearSearch"),
   noFilterMatches: t("web.work-orders-copy.workOrdersCopy.noFilterMatches"),
   emptyOpenTitle: t("web.work-orders-copy.workOrdersCopy.emptyOpenTitle"),

@@ -613,6 +613,7 @@ function SearchField({
         selectionColor={colors.focus}
         accessibilityLabel={spokenText(typesScreen.find)}
         autoCorrect={false}
+        spellCheck={false}
         returnKeyType="search"
         style={[
           styles.searchInput,

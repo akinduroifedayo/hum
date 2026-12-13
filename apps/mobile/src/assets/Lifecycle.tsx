@@ -369,6 +369,8 @@ function MoveSearch({
         placeholderTextColor={colors.textMuted}
         selectionColor={colors.focus}
         accessibilityLabel={spokenText(words.findPlace)}
+        autoCorrect={false}
+        spellCheck={false}
         style={[
           styles.searchInput,
           {

@@ -98,7 +98,9 @@ import { showFullLabel } from "./full-label";
 import { GuestAccount } from "./GuestAccount";
 import { Icon, type IconName } from "./icons";
 import {
+  addFadeOf,
   chip,
+  fabClearance,
   fabSize,
   headerGap,
   headerLayout,
@@ -1471,7 +1473,7 @@ function Frame({
       return;
     }
     if (record.table === "work_order") {
-      setWorkOrderOpen({ kind: "page", id: record.id });
+      setWorkOrderOpen({ kind: "page", id: record.id, fromInbox: true });
       return;
     }
     if (record.table === "asset") assets.openAsset(record.id);
@@ -1613,20 +1615,32 @@ function Frame({
     if (!ios) onExportNoticeBottom?.(messagesBottom);
   }, [ios, messagesBottom, onExportNoticeBottom]);
 
-  // #53: leave a 16dp gap above and below the 56dp Android child-asset button.
-  const androidAssetClearance = fabSize + 2 * spacing.lg;
   const large = fontScale >= largeTextScale;
+  const addFade = addFadeOf({
+    platform,
+    tab,
+    add: Boolean(add),
+    large,
+    barHeight,
+    safeBottom,
+  });
+  const bottomFade = ios
+    ? large
+      ? null
+      : { bottom: 0, height: Math.ceil(bottomInset + barHeight + spacing.xl) }
+    : addFade;
   const scrollEndInset = large
     ? ios
       ? messagesBottom
       : add
-        ? androidAssetClearance
+        ? fabClearance
         : 0
     : 0;
   const assetsBottom =
-    !ios && assets.asset && add
-      ? barHeight + androidAssetClearance
-      : messagesBottom + spacing["3xl"];
+    addFade?.listEnd ??
+    (!ios && assets.asset && add
+      ? barHeight + fabClearance
+      : messagesBottom + spacing["3xl"]);
   const noRead = noWorkOrdersOf(session);
   const headerProps: HeaderProps = {
     session,
@@ -1982,6 +1996,7 @@ function Frame({
                 {
                   paddingTop: inboxPushed ? spacing.lg : 0,
                   paddingBottom:
+                    addFade?.listEnd ??
                     messagesBottom - scrollEndInset + spacing["3xl"],
                 },
               ]}
@@ -2101,22 +2116,20 @@ function Frame({
           </>
         )}
 
-        {!large && (ios || (tab === "assets" && assets.asset && add)) ? (
+        {bottomFade ? (
           <View
             pointerEvents="none"
             accessible={false}
             importantForAccessibility="no-hide-descendants"
             style={[
               styles.bottomFade,
-              ios
-                ? { bottom: 0, height: bottomInset + barHeight + spacing.xl }
-                : {
-                    bottom: barHeight,
-                    height: androidAssetClearance + spacing.sm,
-                  },
+              { bottom: bottomFade.bottom, height: bottomFade.height },
             ]}
           >
-            <Svg width="100%" height="100%">
+            {/* In points: react-native-svg keeps a "100%" shape at the size it
+                first drew, from before the bar was measured. Whole points: a
+                part point leaves the last pixels undrawn. */}
+            <Svg width="100%" height={bottomFade.height}>
               <Defs>
                 <LinearGradient
                   id="assets-bottom-fade"
@@ -2135,7 +2148,7 @@ function Frame({
               </Defs>
               <Rect
                 width="100%"
-                height="100%"
+                height={bottomFade.height}
                 fill="url(#assets-bottom-fade)"
               />
             </Svg>

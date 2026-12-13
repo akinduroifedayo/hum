@@ -219,7 +219,7 @@ export function ReportProblemSheet({
                   {t("mobile.requests.report.savedFirst")}
                 </HumText>
                 {/* What's wrong? and its label: the first field, kept whole
-                    together above the keyboard's bar on iOS (#824 G1). */}
+                    together above the keyboard's bar (#824 G1). */}
                 <SheetFirstField bar={bar}>
                   <SheetFieldGroup style={styles.group}>
                     <HumText type="title-section" color={colors.textPrimary}>

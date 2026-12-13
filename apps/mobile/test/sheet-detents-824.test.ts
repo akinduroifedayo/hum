@@ -270,7 +270,7 @@ describe("the three sheets use it (#824 G1)", () => {
   it("Comments: Cancel leaves, the text is kept, sending drops it", () => {
     assert.match(
       composer,
-      /label=\{t\("mobile\.comments\.cancel"\)\} onPress=\{leave\}/,
+      /label=\{t\("mobile\.comments\.cancel"\)\}\s+onPress=\{leave\}/,
     );
     assert.match(composer, /onClose=\{keepDraft\}/);
     assert.match(

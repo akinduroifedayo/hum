@@ -273,6 +273,8 @@ export function PrintScreen({
                   placeholderTextColor={colors.textMuted}
                   value={finding}
                   onChangeText={setFinding}
+                  autoCorrect={false}
+                  spellCheck={false}
                   style={{
                     minHeight: target,
                     color: colors.textPrimary,

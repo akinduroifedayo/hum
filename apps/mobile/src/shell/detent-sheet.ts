@@ -16,13 +16,40 @@ export interface DetentTops {
 /** A drag decides between sheet and scroll past this. */
 export const DRAG_LOCK = spacing.md;
 
+/** A sheet's first field, as it measures with the content at its top. */
+export interface FirstField {
+  /** Where the field ends below the sheet's top edge. */
+  fieldBottom: number;
+  /** The docked pinned bar's height, 0 with none. */
+  barHeight: number;
+}
+
+/** The most of the window half shows. */
+const HALF_MOST = 0.7;
+
+/** What half must show for the field to end `spacing.md` above the bar. */
+const heightFor = ({ fieldBottom, barHeight }: FirstField) =>
+  fieldBottom + spacing.md + barHeight;
+
 /**
- * Full stops just under the status bar, as the Android sheet did (#145);
- * half shows the lower half of the window.
+ * Full stops just under the status bar, as the Android sheet did (#145).
+ * Half shows the lower half of the window, or more where its first field
+ * needs it to show whole above the pinned action, up to `HALF_MOST`.
  */
-export function detentTopsOf(height: number, topInset: number): DetentTops {
+export function detentTopsOf(
+  height: number,
+  topInset: number,
+  first: FirstField | null = null,
+): DetentTops {
   const full = topInset + spacing.sm;
-  return { full, half: Math.max(full, Math.round(height / 2)), closed: height };
+  const middle = Math.round(height / 2);
+  const half = first
+    ? Math.max(
+        height - Math.floor(height * HALF_MOST),
+        Math.min(middle, Math.floor(height - heightFor(first))),
+      )
+    : middle;
+  return { full, half: Math.max(full, half), closed: height };
 }
 
 /** The sheet opens at half; at the largest text sizes, at full. */
@@ -48,9 +75,9 @@ export const FIRST_FIELD_WAIT_MS = 300;
  * Where a sheet opens, decided before it shows. A kept draft opens it at
  * full. With a first field, `fieldBottom` is where the field ends below the
  * sheet's top edge and `barHeight` the docked pinned bar's height (0 with
- * none): half shows `tops.closed - tops.half`, and the field must end at or
- * above the bar. With no first field (`fieldBottom` null) it opens as
- * `openDetentOf` says.
+ * none): half shows `tops.closed - tops.half`, and the field must end
+ * `spacing.md` above the bar. With no first field (`fieldBottom` null) it opens
+ * as `openDetentOf` says.
  */
 export function openingDetentOf(
   {
@@ -72,7 +99,9 @@ export function openingDetentOf(
   const opening = openDetentOf(large);
   if (opening === "full" || !halfShowsFirstField || fieldBottom === null)
     return opening;
-  return fieldBottom <= tops.closed - tops.half - barHeight ? "half" : "full";
+  return heightFor({ fieldBottom, barHeight }) <= tops.closed - tops.half
+    ? "half"
+    : "full";
 }
 
 /**

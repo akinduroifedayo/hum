@@ -580,6 +580,7 @@ function Filter({
           accessibilityLabel={spokenText(peopleScreen.filter)}
           autoCapitalize="none"
           autoCorrect={false}
+          spellCheck={false}
           returnKeyType="search"
           style={[
             styles.filterInput,

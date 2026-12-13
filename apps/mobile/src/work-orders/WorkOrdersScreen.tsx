@@ -133,7 +133,6 @@ import { GuestEndDate } from "../people/GuestEndDate";
 import { OutlineButton } from "../people/ui";
 import { buttonLook } from "../primitives";
 import { useBack } from "../shell/back-handler.ts";
-import { tabLabels } from "../shell/copy.ts";
 import { useBottomInset, useTopInset } from "../shell/frame";
 import { Icon, type IconName } from "../shell/icons";
 import {
@@ -264,6 +263,7 @@ import {
 import {
   type BarPrimary as BarPrimaryKind,
   type BarSecondary,
+  backLabelOf,
   leadStateOf,
   nextStepSentence,
   pinnedAt,
@@ -417,7 +417,13 @@ export interface PhoneWorkOrders {
 }
 
 export type WorkOrderOpen =
-  | { kind: "page"; id: string; fromToday?: true; action?: "hold" }
+  | {
+      kind: "page";
+      id: string;
+      fromToday?: true;
+      fromInbox?: true;
+      action?: "hold";
+    }
   | {
       kind: "new";
       source?: WorkOrderNode;
@@ -465,6 +471,8 @@ export function WorkOrdersList({
         placeholderTextColor={colors.textMuted}
         value={query}
         onChangeText={setQuery}
+        autoCorrect={false}
+        spellCheck={false}
         selectionColor={colors.focus}
         style={[
           styles.input,
@@ -714,6 +722,7 @@ export function WorkOrderScreens({
       data={data}
       order={order}
       fromToday={open.fromToday}
+      fromInbox={open.fromInbox}
       openHold={open.action === "hold"}
       onOpen={onOpen}
       onClose={onClose}
@@ -763,6 +772,7 @@ function WorkOrderPage({
   data,
   order,
   fromToday,
+  fromInbox,
   openHold,
   onOpen,
   onClose,
@@ -772,6 +782,7 @@ function WorkOrderPage({
   data: PhoneWorkOrders;
   order: WorkOrderNode;
   fromToday?: true;
+  fromInbox?: true;
   openHold: boolean;
   onOpen: (open: WorkOrderOpen) => void;
   onClose: () => void;
@@ -1832,7 +1843,7 @@ function WorkOrderPage({
             step.kind === "activity"
               ? { label: unbroken(barCodeOf(order)), onPress: back }
               : {
-                  label: fromToday ? tabLabels.home : words.back,
+                  label: backLabelOf({ fromToday, fromInbox }),
                   onPress: onClose,
                 }
           }

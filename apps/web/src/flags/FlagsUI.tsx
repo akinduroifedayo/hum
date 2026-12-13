@@ -376,7 +376,7 @@ export function FlagsSheet({
               // Filtered to nothing (#822): the chips stay as set; the hint
               // repeats their words and Clear filters puts back the opening ones.
               <EmptyView
-                className="flg-filtered"
+                className="flg-quiet"
                 title={words.noFilterMatches}
                 body={words.filterHint(
                   state.filter.status,
@@ -399,7 +399,11 @@ export function FlagsSheet({
             table(shown.flat)
           )
         ) : shown.waiting.length + shown.handled.length === 0 ? (
-          <p className="flg-empty">{words.emptyYours}</p>
+          <EmptyView
+            className="flg-quiet"
+            title={words.emptyYours}
+            body={words.emptyYoursBody}
+          />
         ) : (
           <>
             <h3 className="flg-group">

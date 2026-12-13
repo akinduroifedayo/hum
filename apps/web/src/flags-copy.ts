@@ -45,6 +45,7 @@ export const flagsCopy = {
   emptyTitle: t("web.flags-copy.flagsCopy.emptyTitle"),
   emptyBody: t("web.flags-copy.flagsCopy.emptyBody"),
   emptyYours: t("web.flags-copy.flagsCopy.emptyYours"),
+  emptyYoursBody: t("web.flags-copy.flagsCopy.emptyYoursBody"),
   noFilterMatches: t("web.flags-copy.flagsCopy.noFilterMatches"),
   /** Filtered to nothing's hint: the two chips' own words, as they read. */
   filterHint: (status: "waiting" | "all", place: string | null): string =>

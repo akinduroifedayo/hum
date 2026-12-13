@@ -187,6 +187,8 @@ export interface Scene {
   /** Draws the sheet again, as React would after a state change. */
   show(): Drawn;
   activatePan(): void;
+  /** A finger goes down on the sheet, or lifts, without dragging it. */
+  touch(down: boolean): Drawn;
   unmount(): void;
   listeners(event: string): number;
   /**
@@ -266,6 +268,7 @@ export function reportScene({
   more?: Record<string, unknown>;
 }): Scene {
   let activatePan: () => void;
+  let panTouch: (down: boolean) => void;
   const keyboard = keyboardOf(platform, phone);
   const ios = platform === "ios";
   let closes = 0;
@@ -306,9 +309,11 @@ export function reportScene({
   let scroller: {
     scrollTo: (to: { y: number; animated?: boolean }) => void;
     measureInWindow: (done: Measured) => void;
+    measureLayout: (relative: unknown, done: Measured) => void;
     getInnerViewRef: () => unknown;
     land: () => boolean;
     focused: () => void;
+    bubbled: () => void;
     scrollEnabled: boolean;
   } | null = null;
   const measured = (host: HostRef, done: Measured) => {
@@ -392,8 +397,18 @@ export function reportScene({
     // expo-haptics.
     impactAsync: () => Promise.resolve(),
     ImpactFeedbackStyle: { Light: "light" },
-    usePanGesture: (pan: { onActivate(): void }) => {
+    usePanGesture: (pan: {
+      onActivate(): void;
+      onTouchesDown(e: object): void;
+      onFinalize?(e: object): void;
+    }) => {
       activatePan = pan.onActivate;
+      panTouch = (down) =>
+        down
+          ? pan.onTouchesDown({
+              allTouches: [{ x: 9, y: 300, absoluteX: 9, absoluteY: 700 }],
+            })
+          : pan.onFinalize?.({ canceled: true });
       return pan;
     },
     GestureStateManager: { activate: () => {}, fail: () => {} },
@@ -459,6 +474,7 @@ export function reportScene({
       contentContainerStyle: unknown;
       children: unknown;
       onScroll?: (e: unknown) => void;
+      onFocus?: () => void;
       scrollEnabled?: boolean;
       ref?: unknown;
     }) {
@@ -473,6 +489,7 @@ export function reportScene({
           offset: number;
           height: number | null;
           content: number | null;
+          field: number;
           flight: number | null;
           late: number | null;
         } | null;
@@ -481,6 +498,7 @@ export function reportScene({
         offset: 0,
         height: null,
         content: null,
+        field: 0,
         flight: null,
         late: null,
       };
@@ -553,6 +571,8 @@ export function reportScene({
         scrollTo,
         scrollEnabled: props.scrollEnabled !== false,
         measureInWindow: (done) => measured(host, done),
+        measureLayout: (relative, done) =>
+          host.current?.measureLayout(relative, done),
         getInnerViewRef: () => content.current,
         land() {
           if (seen.flight === null) return false;
@@ -562,8 +582,10 @@ export function reportScene({
           send(to);
           return true;
         },
+        bubbled: () => props.onFocus?.(),
         focused() {
           const c = child();
+          seen.field = c ? c.bottom - c.top : 0;
           if (ios || !c || seen.height === null) return;
           const delta = onScreen(c, seen.height);
           if (delta !== 0) scrollTo({ y: seen.offset + delta });
@@ -589,7 +611,10 @@ export function reportScene({
         if (old === null || seen.height === null) return;
         if (!ios && tall > old) {
           const c = caret();
-          if (!c) return;
+          const field = child();
+          const fieldWas = seen.field;
+          seen.field = field ? field.bottom - field.top : 0;
+          if (!c || seen.field <= fieldWas) return;
           const delta = onScreen(c, seen.height);
           if (delta !== 0) scrollTo({ y: seen.offset + delta });
           return;
@@ -727,6 +752,11 @@ export function reportScene({
     fontScale,
     show: () => show(),
     activatePan: () => activatePan(),
+    touch(down) {
+      current();
+      panTouch(down);
+      return show();
+    },
     unmount: sheet.unmount,
     listeners: keyboard.count,
     keyboardUp(held = 0) {
@@ -767,6 +797,8 @@ export function reportScene({
       focused = label;
       scroller?.focused();
       input.props.onFocus?.();
+      // A TextInput's focus event bubbles to the views around it.
+      scroller?.bubbled();
       return show();
     },
     blur() {

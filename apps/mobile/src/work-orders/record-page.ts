@@ -8,7 +8,20 @@ import {
 } from "@hum/session";
 import type { NativePlatform } from "@hum/tokens";
 import { look } from "../auth/look.ts";
-import { recordPageCopy as words } from "./copy.ts";
+import { tabLabels } from "../shell/copy.ts";
+import { recordPageCopy as words, workOrderCopy } from "./copy.ts";
+
+/** The place the page's Back returns to, as it was opened from. */
+export function backLabelOf({
+  fromToday,
+  fromInbox,
+}: {
+  fromToday?: true;
+  fromInbox?: true;
+}): string {
+  if (fromToday) return tabLabels.home;
+  return fromInbox ? tabLabels.inbox : workOrderCopy.back;
+}
 
 /** The page maps over this table, so it is the screen's order. */
 export const WORK_ORDER_PAGE = [

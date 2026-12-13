@@ -149,9 +149,10 @@ describe("Error: every listed site shows its load error through LoadFailed (#726
 
   it("Flags: a changed filter with nothing shown is filtered to nothing, text only, with Clear filters (#822)", () => {
     const page = read("flags/FlagsUI.tsx");
-    const blocks = page.match(/<EmptyView\b[\s\S]*?\n\s{14}\/>/g) ?? [];
-    assert.equal(blocks.length, 1);
-    const [filtered] = blocks as [string];
+    const blocks = page.match(/^( *)<EmptyView\b[\s\S]*?\n\1\/>/gm) ?? [];
+    assert.equal(blocks.length, 2);
+    const filtered = blocks.find((block) => /noFilterMatches/.test(block));
+    assert.ok(filtered);
     // No scene or tile: the part's text-only form.
     assert.doesNotMatch(filtered, /\bart=/);
     assert.match(filtered, /title=\{words\.noFilterMatches\}/);
@@ -163,6 +164,15 @@ describe("Error: every listed site shows its load error through LoadFailed (#726
       filtered,
       /className="hum-btn hum-btn--secondary"[\s\S]*filter: OPENING_FLAG_FILTER[\s\S]*\{words\.clearFilters\}/,
     );
+  });
+
+  it("Flags: Your flags with none yet is text only, in the same frame as filtered to nothing", () => {
+    const page = read("flags/FlagsUI.tsx");
+    assert.match(
+      page,
+      /<EmptyView\s+className="flg-quiet"\s+title=\{words\.emptyYours\}\s+body=\{words\.emptyYoursBody\}\s+\/>/,
+    );
+    assert.doesNotMatch(page, /flg-empty/);
   });
 
   it("Asset cost takes the connection from its caller (#727)", () => {
@@ -462,7 +472,7 @@ describe("Dead CSS is gone (#729 #732)", () => {
         "notif-empty-body",
       ],
     ],
-    ["flags.css", ["flg-empty-title"]],
+    ["flags.css", ["flg-empty-title", "flg-empty"]],
   ];
   for (const [file, names] of gone)
     for (const name of names)

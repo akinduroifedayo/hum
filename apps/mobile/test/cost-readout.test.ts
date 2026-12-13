@@ -398,7 +398,7 @@ test("the asset roll-up ledger is one shared section, not a card in a card (#649
   );
   assert.doesNotMatch(rollup, /accessibilityRole="header"/);
   // Show more stays below the section.
-  assert.match(rollup, /<\/Section>\s*\{view\.more > 0 \?/);
+  assert.match(rollup, /<\/Section>\s*<\/View>\s*\{view\.more > 0 \?/);
   // Rows take the section inset; child lines sit under the title text.
   assert.match(rollup, /<View style=\{\{ paddingHorizontal: spacing\.lg \}\}>/);
   assert.match(rollup, /paddingLeft: 24,\s*paddingBottom: spacing\.sm,/);

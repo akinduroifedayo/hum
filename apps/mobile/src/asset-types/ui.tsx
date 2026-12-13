@@ -789,7 +789,9 @@ export function OptionSheet({
   const ios = platform === "ios";
   const list = (
     <ScrollView
-      contentContainerStyle={{ paddingBottom: bottomInset + spacing.lg }}
+      contentContainerStyle={
+        ios ? undefined : { paddingBottom: bottomInset + spacing.lg }
+      }
     >
       {options.map((option, i) => (
         <Press
@@ -854,6 +856,7 @@ export function OptionSheet({
             style={[
               styles.sheetList,
               {
+                marginBottom: bottomInset + spacing.lg,
                 backgroundColor: colors.surface,
                 borderColor:
                   scheme === "dark" ? colors.hairline : "transparent",
@@ -1339,7 +1342,7 @@ const styles = StyleSheet.create({
   },
   barSide: { minWidth: 64, minHeight: 44, justifyContent: "center" },
   sheetList: {
-    flex: 1,
+    flexShrink: 1,
     margin: spacing.lg,
     borderRadius: radius.sheet,
     borderWidth: StyleSheet.hairlineWidth,

@@ -38,6 +38,33 @@ export const fabListBottom = (bottomInset: number, fabHeight: number) =>
 
 export const largeTextScale = 1.5;
 
+/** Android's add button with 16dp above and below it (DESIGN.md, `53-27`). */
+export const fabClearance = fabSize + 2 * spacing.lg;
+
+/**
+ * Android: the fade to the page colour that Home and Assets (a location or an
+ * asset's page) draw behind the add button, from the navigation bar's top, and
+ * where the list under it ends (`53-27`). Null where there is none: no button,
+ * another tab, iOS, which has its own under the floating bar, or large text.
+ */
+export function addFadeOf(input: {
+  platform: NativePlatform;
+  tab: string;
+  add: boolean;
+  large: boolean;
+  barHeight: number;
+  safeBottom: number;
+}): { bottom: number; height: number; listEnd: number } | null {
+  if (input.platform === "ios" || !input.add || input.large) return null;
+  if (input.tab !== "home" && input.tab !== "assets") return null;
+  const bottom = input.barHeight || input.safeBottom;
+  return {
+    bottom,
+    height: fabClearance + spacing.sm,
+    listEnd: bottom + fabClearance,
+  };
+}
+
 /**
  * The phone Inbox tray's box (DESIGN.md Notifications (#409) › States ›
  * Empty): `128 × 79pt`, and `88 × 55pt` from `largeTextScale` up so the
