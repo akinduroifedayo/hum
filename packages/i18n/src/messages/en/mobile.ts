@@ -4181,10 +4181,6 @@ export const mobile = {
     "It still saves. Hum leaves it out of the forecast until a Team lead, Planner or Supervisor checks it.",
   "mobile.meters.provisional":
     "Checked on this phone. Hum checks again when it uploads, and that check counts.",
-  "mobile.meters.confirmHelp":
-    "if the meter really reads {value}. New readings compare with it, and it counts for the forecast and due points.",
-  "mobile.meters.resetHelp":
-    "if the counter started again or a new meter was fitted.",
   "mobile.meters.rollover": "Rollover",
   "mobile.meters.replacement": "Replacement",
   "mobile.meters.rolloverHelp":
@@ -4202,9 +4198,17 @@ export const mobile = {
   "mobile.meters.resetFinalError":
     "Enter a final reading at least as high as the last confirmed reading.",
   "mobile.meters.resetStartError": "Enter zero or a positive reading.",
-  "mobile.meters.carryUse": "Use carries on across the change",
-  "mobile.meters.carryMath": "{before} + {after} = {total}",
   "mobile.meters.resetReadings": "{old} → {start}",
+  "mobile.meters.whatHappened": "What happened?",
+  "mobile.meters.reallyReads": "The meter really reads {value}",
+  "mobile.meters.reallyReadsHelp":
+    "Confirm. New readings compare with it, and it counts for the forecast and due points.",
+  "mobile.meters.rolledOver": "It rolled over or was replaced",
+  "mobile.meters.rolledOverHelp":
+    "Record the old final and the new start reading.",
+  "mobile.meters.whatChanges": "What changes",
+  "mobile.meters.useAcross": "Use across the change",
+  "mobile.meters.theReading": "The {value} reading",
   "mobile.meters.countsNew": "Counts, on the new meter",
   "mobile.meters.stillWaiting": "The reading still needs checking.",
   "mobile.meters.duePoints": "Due points",

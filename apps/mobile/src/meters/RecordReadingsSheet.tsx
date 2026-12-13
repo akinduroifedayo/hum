@@ -23,6 +23,7 @@ import {
   readingText,
 } from "./copy.ts";
 import { type MeterView, readingDraft, recordReadings } from "./data.ts";
+import { Unit } from "./MeterSheets";
 import { readingSource, savedMessage, saveLabel } from "./view.ts";
 
 /**
@@ -190,7 +191,9 @@ function MeterInput({
       : null;
   const preview =
     flag && previewValue !== null ? (
-      <View style={styles.preview}>
+      <View
+        style={[styles.preview, platform === "android" && styles.androidInset]}
+      >
         <View style={styles.line}>
           <Icon name="warning" size={16} color={colors.amberText} />
           <HumText type="body" color={colors.amberText} style={styles.fill}>
@@ -205,15 +208,23 @@ function MeterInput({
           </HumText>
         </View>
         {flag === "lower" && meter.kind === "counter" ? (
-          <HumText type="body" color={colors.textSecondary}>
+          <HumText
+            type="body"
+            color={colors.textSecondary}
+            style={styles.underHeading}
+          >
             {t("mobile.meters.counterNext")}
           </HumText>
         ) : null}
-        <HumText type="body" color={colors.textSecondary}>
+        <HumText
+          type="body"
+          color={colors.textSecondary}
+          style={styles.underHeading}
+        >
           {t("mobile.meters.flagStillSaves")}
         </HumText>
-        <View style={styles.line}>
-          <Icon name="history" size={14} color={colors.textSecondary} />
+        <View style={[styles.line, styles.underHeading]}>
+          <Icon name="sync" size={14} color={colors.textSecondary} />
           <HumText type="meta" color={colors.textSecondary} style={styles.fill}>
             {t("mobile.meters.provisional")}
           </HumText>
@@ -231,24 +242,21 @@ function MeterInput({
         <FieldGroup>
           <Field
             label={meter.name}
-            leading={
+            labelIcon={
               <Icon
                 name={meterIcon(meter.kind)}
-                size={18}
+                size={14}
                 color={colors.textSecondary}
               />
             }
+            labelUp
             mono
             keyboardType="decimal-pad"
             value={value}
             onChangeText={onChange}
             onBlur={blur}
             placeholder={t("mobile.meters.skip")}
-            trailing={
-              <HumText type="body" mono color={colors.textMuted}>
-                {meter.unit}
-              </HumText>
-            }
+            trailing={<Unit unit={meter.unit} />}
             help={delta ? `${lastLine} · ${delta}` : lastLine}
             error={error}
           />
@@ -257,7 +265,11 @@ function MeterInput({
       </View>
     );
 
-  const readout = nativeTextStyle("ios", "readout-total");
+  // Leave blank to skip reads at body size; a typed value is the big readout.
+  const readout = nativeTextStyle(
+    "ios",
+    value ? "readout-total" : "body-large",
+  );
   return (
     <Section>
       <View style={styles.iosBlock}>
@@ -292,9 +304,13 @@ function MeterInput({
                 color: colors.textPrimary,
                 fontSize: readout.fontSize,
                 fontWeight: readout.fontWeight,
-                fontFamily: nativeMonoFallback.ios,
-                fontVariant: ["tabular-nums"],
               },
+              value
+                ? {
+                    fontFamily: nativeMonoFallback.ios,
+                    fontVariant: ["tabular-nums"],
+                  }
+                : { fontFamily: readout.fontFamily },
             ]}
           />
           <HumText type="body-large" mono color={colors.textMuted}>
@@ -338,4 +354,6 @@ const styles = StyleSheet.create({
   },
   valueLine: { flexDirection: "row", alignItems: "baseline", gap: spacing.sm },
   preview: { gap: spacing.unit },
+  androidInset: { paddingHorizontal: spacing.lg },
+  underHeading: { paddingLeft: 16 + spacing.sm },
 });

@@ -523,6 +523,15 @@ type FieldProps = FieldMessages &
     trailing?: ReactNode;
     /** The selected nameplate box points to this field. */
     highlighted?: boolean;
+    /**
+     * iOS: the label, with the help under it, takes the free width and the
+     * value sits on the right, as a meter reading (#517).
+     */
+    split?: boolean;
+    /** Android: an icon inside the label, as a meter's kind (#517). */
+    labelIcon?: ReactNode;
+    /** Android: the label stays on the outline, so the placeholder shows while the field is empty. */
+    labelUp?: boolean;
   };
 
 /** A field's error, after the redline `!` icon, or its help. */
@@ -565,7 +574,10 @@ export function FieldGroup({
   if (platform === "android")
     return <View style={styles.androidFields}>{rows}</View>;
   const messages = rows
-    .map((row) => (row as ReactElement<FieldMessages>).props)
+    .map(
+      (row) => (row as ReactElement<FieldMessages & { split?: boolean }>).props,
+    )
+    .map((m) => (m.split ? { error: m.error } : m))
     .filter((m) => m.error || m.help);
   const invalid = messages.some((m) => m.error);
   return (
@@ -643,6 +655,9 @@ export function Field({
   wraps,
   trailing,
   highlighted = false,
+  split = false,
+  labelIcon,
+  labelUp = false,
   editable,
   ...input
 }: FieldProps) {
@@ -682,6 +697,48 @@ export function Field({
       input.onBlur?.(e);
     },
   };
+
+  if (platform === "ios" && split) {
+    const stack = fontScale >= largeTextScale;
+    return (
+      <View
+        ref={row}
+        collapsable={false}
+        style={[
+          styles.iosRow,
+          stack && styles.iosRowStacked,
+          { minHeight: look.ios.row, opacity: form.opacity },
+        ]}
+      >
+        <View style={stack ? undefined : styles.fill}>
+          <HumText
+            type="body-large"
+            color={highlighted ? colors.focus : colors.textPrimary}
+          >
+            {label}
+          </HumText>
+          {help ? (
+            <HumText type="meta" color={colors.textSecondary}>
+              {help}
+            </HumText>
+          ) : null}
+        </View>
+        <View style={stack ? styles.iosInputLine : styles.splitValue}>
+          <TextInput
+            {...input}
+            {...common}
+            style={[
+              styles.iosInput,
+              !stack && styles.splitInput,
+              inputText("ios", scale, mono),
+              { color: colors.textPrimary },
+            ]}
+          />
+          {trailing}
+        </View>
+      </View>
+    );
+  }
 
   if (platform === "ios") {
     const stack = stacked || fontScale >= largeTextScale;
@@ -726,7 +783,8 @@ export function Field({
   }
 
   const staticLabel = fontScale >= largeTextScale;
-  const floated = focused || Boolean(input.value) || editable === false;
+  const floated =
+    labelUp || focused || Boolean(input.value) || editable === false;
   const borderColor = red
     ? colors.redline
     : focused || highlighted
@@ -778,18 +836,21 @@ export function Field({
             ]}
           >
             {floated ? <Notch /> : null}
-            <HumText
-              type={floated ? "meta" : "body-large"}
-              color={
-                red
-                  ? colors.redlineText
-                  : focused
-                    ? colors.focus
-                    : colors.textSecondary
-              }
-            >
-              {label}
-            </HumText>
+            <View style={styles.labelLine}>
+              {labelIcon}
+              <HumText
+                type={floated ? "meta" : "body-large"}
+                color={
+                  red
+                    ? colors.redlineText
+                    : focused
+                      ? colors.focus
+                      : colors.textSecondary
+                }
+              >
+                {label}
+              </HumText>
+            </View>
           </View>
         )}
       </View>
@@ -1250,6 +1311,15 @@ const styles = StyleSheet.create({
   iosInputLine: { flex: 1, flexDirection: "row", alignItems: "center" },
   iosInput: { flex: 1, minWidth: 0, paddingVertical: spacing.sm },
   iosInputStacked: { paddingTop: 0 },
+  splitValue: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.unit,
+    flexShrink: 0,
+    maxWidth: "50%",
+  },
+  splitInput: { flex: 0, minWidth: 64, textAlign: "right" },
+  labelLine: { flexDirection: "row", alignItems: "center", gap: spacing.unit },
   choiceValue: {
     flexDirection: "row",
     alignItems: "center",

@@ -26,6 +26,7 @@ import type { MeterAsset, MetersContext } from "./context.ts";
 import {
   kindText,
   meterDate,
+  meterIcon,
   numberText,
   readingText,
   sourceText,
@@ -217,18 +218,18 @@ export function CheckSheet({
           <FlagLine text={storedFlagText(reading, meter)} />
         ) : null}
       </Panel>
-      <Section>
+      <Section title={t("mobile.meters.whatHappened")}>
         <InfoRow
-          label={t("mobile.meters.confirm")}
-          detail={t("mobile.meters.confirmHelp", {
+          label={t("mobile.meters.reallyReads", {
             value: numberText(reading.value),
           })}
+          detail={t("mobile.meters.reallyReadsHelp")}
           trailing={<Icon name="check" size={18} color={colors.textPrimary} />}
           plain
         />
         <InfoRow
-          label={t("mobile.meters.reset")}
-          detail={t("mobile.meters.resetHelp")}
+          label={t("mobile.meters.rolledOver")}
+          detail={t("mobile.meters.rolledOverHelp")}
           onPress={onReset}
         />
       </Section>
@@ -275,6 +276,9 @@ export function ResetSheet({
   const set = (key: keyof typeof typed) => (value: string) =>
     setTyped((now) => ({ ...now, [key]: value }));
   const unitText = (value: number) => readingText(value, meter.unit);
+  const kindIcon = (
+    <Icon name={meterIcon(meter.kind)} size={14} color={colors.textSecondary} />
+  );
   return (
     <FormSheet
       title={
@@ -321,6 +325,8 @@ export function ResetSheet({
       <FieldGroup>
         <Field
           label={t("mobile.meters.oldFinal")}
+          split
+          labelIcon={kindIcon}
           mono
           keyboardType="decimal-pad"
           value={typed.oldFinal}
@@ -337,6 +343,8 @@ export function ResetSheet({
         />
         <Field
           label={t("mobile.meters.newStart")}
+          split
+          labelIcon={kindIcon}
           mono
           keyboardType="decimal-pad"
           value={typed.newStart}
@@ -347,6 +355,7 @@ export function ResetSheet({
         />
         <Field
           label={t("mobile.meters.changedWhen")}
+          split
           mono
           value={typed.when}
           onChangeText={set("when")}
@@ -355,29 +364,33 @@ export function ResetSheet({
           error={errors.when}
         />
       </FieldGroup>
-      <Section foot={t("mobile.meters.dueShift")}>
+      <Section
+        title={t("mobile.meters.whatChanges")}
+        foot={t("mobile.meters.dueShift")}
+      >
         <InfoRow
-          label={t("mobile.meters.carryUse")}
-          detail={
-            draft.preview
-              ? t("mobile.meters.carryMath", {
-                  before: numberText(draft.preview.before),
-                  after: numberText(draft.preview.after),
-                  total: unitText(draft.preview.use),
-                })
-              : t("mobile.meters.dash")
+          label={t("mobile.meters.useAcross")}
+          trailing={
+            <MonoValue
+              text={
+                draft.preview
+                  ? unitText(draft.preview.use)
+                  : t("mobile.meters.dash")
+              }
+            />
           }
           plain
         />
         {reading ? (
           <InfoRow
-            label={t("mobile.meters.thisReading")}
+            label={t("mobile.meters.theReading", {
+              value: numberText(reading.value),
+            })}
             detail={t(
               draft.preview?.counts
                 ? "mobile.meters.countsNew"
                 : "mobile.meters.stillWaiting",
             )}
-            value={unitText(reading.value)}
             plain
           />
         ) : null}
@@ -391,10 +404,25 @@ export function ResetSheet({
   );
 }
 
-function Unit({ unit }: { unit: string }) {
+function MonoValue({ text }: { text: string }) {
   const { colors } = useShell();
   return (
-    <HumText type="body" mono color={colors.textMuted}>
+    <HumText type="body-large" mono color={colors.textPrimary}>
+      {text}
+    </HumText>
+  );
+}
+
+/** A field's unit suffix; Android keeps the outlined field's inner padding. */
+export function Unit({ unit }: { unit: string }) {
+  const { colors, platform } = useShell();
+  return (
+    <HumText
+      type="body"
+      mono
+      color={colors.textMuted}
+      style={platform === "android" ? styles.androidUnit : undefined}
+    >
       {unit}
     </HumText>
   );
@@ -576,14 +604,16 @@ export function MeterForm({
       </FieldGroup>
       {locked && meter ? (
         <View style={styles.stack}>
-          <InfoRow
-            label={t("mobile.meters.kind")}
-            value={t("mobile.meters.kindUnit", {
-              kind: kindText(meter.kind),
-              unit: meter.unit,
-            })}
-            plain
-          />
+          <Section>
+            <InfoRow
+              label={t("mobile.meters.kind")}
+              value={t("mobile.meters.kindUnit", {
+                kind: kindText(meter.kind),
+                unit: meter.unit,
+              })}
+              plain
+            />
+          </Section>
           <View style={styles.line}>
             <Icon name="lock" size={16} color={colors.textSecondary} />
             <HumText
@@ -632,6 +662,7 @@ export function MeterForm({
             {adding && actions.startingReading ? (
               <Field
                 label={t("mobile.meters.startingReading")}
+                split
                 mono
                 keyboardType="decimal-pad"
                 value={typed.start}
@@ -681,6 +712,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.lg,
     borderWidth: StyleSheet.hairlineWidth,
   },
-  readouts: { flexDirection: "row", flexWrap: "wrap", gap: spacing.xl },
-  readout: { gap: spacing.unit / 2, minWidth: 120 },
+  readouts: { flexDirection: "row", gap: spacing.xl },
+  readout: { flex: 1, minWidth: 0, gap: spacing.unit / 2 },
+  androidUnit: { paddingRight: spacing.lg },
 });

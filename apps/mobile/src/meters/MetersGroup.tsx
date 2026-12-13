@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { SecondaryAction, Section } from "../asset-types/ui";
 import { PrimaryButton } from "../auth/ui";
+import { RowGroup, SectionHeader } from "../locations/AssetsTab";
 import { RowPill } from "../locations/LocationRow";
 import { stateTag } from "../locations/view.ts";
 import { Icon } from "../shell/icons";
@@ -36,6 +37,7 @@ export function MetersGroup({
   openActivity: () => void;
 }) {
   const { colors, platform } = useShell();
+  const ios = platform === "ios";
   const [page, setPage] = useState<string | null>(null);
   const [sheet, setSheet] = useState<"record" | "add" | null>(null);
   const { store, siteId, me, revision, savedAt } = context;
@@ -63,7 +65,7 @@ export function MetersGroup({
           icon="no-connection"
           lead={t("mobile.meters.loadFailedTitle")}
           body={t("mobile.meters.offlineBody")}
-          inset={platform === "ios"}
+          inset={ios}
           stacked
         />
       );
@@ -95,37 +97,35 @@ export function MetersGroup({
           ) : null}
         </View>
       );
-    return (
-      <Section>
-        {views.map((view) => (
-          <MeterRow
-            key={view.meter.id}
-            view={view}
-            timeZone={context.timeZone}
-            onOpen={() => setPage(view.meter.id)}
-          />
-        ))}
-      </Section>
-    );
+    const rows = [
+      ...views.map((view) => (
+        <MeterRow
+          key={view.meter.id}
+          view={view}
+          timeZone={context.timeZone}
+          onOpen={() => setPage(view.meter.id)}
+        />
+      )),
+      ...(actions.edit ? [<AddRow key="add" onPress={add} />] : []),
+    ];
+    return ios ? <Section>{rows}</Section> : <RowGroup>{rows}</RowGroup>;
   };
 
+  const title = t("mobile.meters.meters");
+  const count = known ? views.length : undefined;
   return (
-    <View style={[styles.group, platform === "ios" && styles.inset]}>
-      <Section
-        title={t("mobile.meters.meters")}
-        count={known ? views.length : undefined}
-        action={
-          known && actions.edit && views.length > 0
-            ? { label: t("mobile.meters.add"), icon: "plus", onPress: add }
-            : undefined
-        }
-      />
+    <View style={[styles.group, ios && styles.inset]}>
+      {ios ? (
+        <Section title={title} count={count} />
+      ) : (
+        <SectionHeader title={title} count={count} />
+      )}
       {context.load === "refresh_failed" ? (
         <Banner
           icon="alert"
           lead={t("mobile.meters.refreshFailed")}
           body=""
-          inset={platform === "ios"}
+          inset={ios}
           action={{
             label: t("mobile.meters.tryAgain"),
             onPress: context.retry,
@@ -144,7 +144,7 @@ export function MetersGroup({
         </HumText>
       ) : null}
       {known && actions.record && views.length > 0 ? (
-        <View style={platform === "android" ? styles.pad : undefined}>
+        <View style={ios ? undefined : styles.pad}>
           <PrimaryButton
             label={t("mobile.meters.recordMany")}
             tone="secondary"
@@ -202,7 +202,9 @@ function MeterRow({
       onPress={onOpen}
       style={[styles.row, { minHeight: platform === "ios" ? 56 : 72 }]}
     >
-      <Icon name={row.icon} size={20} color={colors.textSecondary} />
+      <View style={styles.lead}>
+        <Icon name={row.icon} size={20} color={colors.textSecondary} />
+      </View>
       <View style={styles.fill}>
         <HumText
           type="body-large"
@@ -216,7 +218,12 @@ function MeterRow({
           mono={!row.empty}
           color={row.empty ? colors.textSecondary : colors.textPrimary}
         >
-          {row.when ? `${row.reading} · ${row.when}` : row.reading}
+          {row.reading}
+          {row.when ? (
+            <HumText type="body" color={colors.textSecondary}>
+              {` · ${row.when}`}
+            </HumText>
+          ) : null}
         </HumText>
         {row.forecast ? (
           <HumText
@@ -234,13 +241,33 @@ function MeterRow({
             </HumText>
           </View>
         ) : null}
+        {row.pending ? (
+          <RowPill
+            pill={{ ...stateTag(row.pending), reason: null }}
+            fit
+            style={styles.pill}
+          />
+        ) : null}
       </View>
-      {row.pending ? (
-        <RowPill pill={{ ...stateTag(row.pending), reason: null }} fit />
-      ) : null}
       {platform === "ios" ? (
-        <Icon name="chevron-right" size={14} color={colors.textMuted} />
+        <View style={styles.chevron}>
+          <Icon name="chevron-right" size={14} color={colors.textMuted} />
+        </View>
       ) : null}
+    </Press>
+  );
+}
+
+/** iPhone and Android: `+ Add meter` closes the group, for editors online. */
+function AddRow({ onPress }: { onPress: () => void }) {
+  const { colors } = useShell();
+  const label = t("mobile.meters.add");
+  return (
+    <Press label={label} onPress={onPress} style={styles.addRow}>
+      <Icon name="plus" size={20} strokeWidth={2} color={colors.textPrimary} />
+      <HumText type="body-large" color={colors.textPrimary} style={styles.bold}>
+        {label}
+      </HumText>
     </Press>
   );
 }
@@ -249,7 +276,18 @@ const styles = StyleSheet.create({
   group: { gap: spacing.sm },
   inset: { marginHorizontal: screenMargin },
   fill: { flex: 1 },
-  pad: { paddingHorizontal: spacing.lg },
+  pad: { paddingHorizontal: screenMargin },
+  lead: { minHeight: 24, justifyContent: "center" },
+  chevron: { alignSelf: "center" },
+  pill: { alignSelf: "flex-start", marginTop: spacing.unit },
+  bold: { fontWeight: "600" },
+  addRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+    minHeight: 52,
+    paddingHorizontal: spacing.lg,
+  },
   empty: {
     gap: spacing.unit,
     paddingHorizontal: spacing.lg,
@@ -258,7 +296,7 @@ const styles = StyleSheet.create({
   line: { flexDirection: "row", alignItems: "flex-start", gap: spacing.unit },
   row: {
     flexDirection: "row",
-    alignItems: "center",
+    alignItems: "flex-start",
     gap: spacing.md,
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.sm,

@@ -4,6 +4,7 @@ import type { MeterPoint, ReadingDecision } from "@hum/session";
 import { deltaText, needsCheckText } from "../src/meters/copy.ts";
 import type { MeterView, PhoneReading } from "../src/meters/data.ts";
 import {
+  chartDates,
   checkNoteText,
   filterEmpty,
   groupRow,
@@ -465,6 +466,14 @@ describe("recording readings (#517)", () => {
       label: "Typed",
     });
     assert.equal(readingSource(null, "asset-1", start, TZ).source, "typed");
+  });
+
+  it("dates the use chart's first, middle and last day", () => {
+    assert.deepEqual(chartDates(Date.parse("2026-12-08T15:00:00Z"), TZ), [
+      "8 Nov",
+      "23 Nov",
+      "8 Dec",
+    ]);
   });
 
   it("counts only a scanned label as a scan, never a typed code", () => {

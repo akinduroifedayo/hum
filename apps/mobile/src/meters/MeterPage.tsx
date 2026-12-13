@@ -7,13 +7,12 @@ import {
   usageChart,
   usageScale,
 } from "@hum/session";
-import { spacing } from "@hum/tokens";
+import { radius, spacing } from "@hum/tokens";
 import { useState } from "react";
 import { Modal, ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import Svg, { Defs, G, Line, Path, Pattern, Rect } from "react-native-svg";
 import {
-  InfoRow,
   OptionSheet,
   SecondaryAction,
   Section,
@@ -22,7 +21,9 @@ import {
 import { Note } from "../auth/ui";
 import { RowPill } from "../locations/LocationRow";
 import { stateTag } from "../locations/view.ts";
-import { Icon } from "../shell/icons";
+import { buttonLook } from "../primitives.ts";
+import { Icon, type IconName } from "../shell/icons";
+import { touchTarget } from "../shell/layout.ts";
 import { HumText, Press, useShell } from "../shell/ui";
 import { Banner, PageTitle, ScreenBar } from "../sites/ui";
 import { recoverDecision } from "./api.ts";
@@ -31,6 +32,7 @@ import {
   forecastText,
   kindText,
   meterDate,
+  meterIcon,
   needsCheckText,
   noForecastHelp,
   rateText,
@@ -51,6 +53,7 @@ import {
   VoidSheet,
 } from "./MeterSheets";
 import {
+  chartDates,
   checkNoteText,
   filterEmpty,
   type HistoryEntry,
@@ -134,10 +137,13 @@ export function MeterPage({
           }
         />
         <ScrollView
-          contentContainerStyle={styles.content}
+          contentContainerStyle={[
+            styles.content,
+            platform === "android" && styles.androidContent,
+          ]}
           keyboardShouldPersistTaps="handled"
         >
-          <View style={styles.title}>
+          <View style={[styles.title, platform === "android" && styles.edge]}>
             <PageTitle maxScale={2}>{meter.name}</PageTitle>
             <HumText type="body" color={colors.textSecondary}>
               {t("mobile.meters.kindUnit", {
@@ -157,28 +163,35 @@ export function MeterPage({
               }}
             />
           ) : null}
-          <Section>
-            <InfoRow
-              label={t("mobile.meters.lastConfirmed")}
-              detail={last ? meterDate(last.at, tz) : undefined}
-              value={
-                last
+          <Pairs
+            pairs={[
+              {
+                icon: meterIcon(meter.kind),
+                label: t("mobile.meters.lastConfirmed"),
+                value: last
                   ? readingText(last.value, meter.unit)
-                  : t("mobile.meters.noReadings")
-              }
-              plain
-            />
-            <InfoRow
-              label={t("mobile.meters.forecast")}
-              detail={
-                view.average === null
-                  ? noForecastHelp(view.noForecast)
-                  : `${t("mobile.meters.averageLabel")}\n${t("mobile.meters.noPM")}`
-              }
-              value={forecastText(view.average, meter.unit)}
-              plain
-            />
-          </Section>
+                  : t("mobile.meters.noReadings"),
+                mono: last !== null,
+                when: last ? meterDate(last.at, tz) : null,
+                notes: [],
+              },
+              {
+                // i18n-ignore: a Hum icon ID
+                icon: "reports",
+                label: t("mobile.meters.forecast"),
+                value: forecastText(view.average, meter.unit),
+                mono: view.average !== null,
+                when: null,
+                notes:
+                  view.average === null
+                    ? [noForecastHelp(view.noForecast)]
+                    : [
+                        t("mobile.meters.averageLabel"),
+                        t("mobile.meters.noPM"),
+                      ],
+              },
+            ]}
+          />
           <CheckNote
             context={context}
             view={view}
@@ -192,27 +205,33 @@ export function MeterPage({
           <View style={styles.stack}>
             <Section title={t("mobile.meters.readings")} count={counts.all} />
             {noReadings ? null : (
-              <Segments
-                label={t("mobile.meters.filters")}
-                choices={[
-                  { value: "all", label: t("mobile.meters.all") },
-                  {
-                    value: "flagged",
-                    label: t("mobile.meters.toCheck", {
-                      count: counts.flagged,
-                    }),
-                  },
-                  {
-                    value: "void",
-                    label: t("mobile.meters.voidCount", { count: counts.void }),
-                  },
-                ]}
-                value={filter}
-                onChange={setFilter}
-              />
+              <View style={platform === "android" && styles.edge}>
+                <Segments
+                  label={t("mobile.meters.filters")}
+                  choices={[
+                    { value: "all", label: t("mobile.meters.all") },
+                    {
+                      value: "flagged",
+                      label: t("mobile.meters.toCheck", {
+                        count: counts.flagged,
+                      }),
+                    },
+                    {
+                      value: "void",
+                      label: t("mobile.meters.voidCount", {
+                        count: counts.void,
+                      }),
+                    },
+                  ]}
+                  value={filter}
+                  onChange={setFilter}
+                />
+              </View>
             )}
             {entries.length === 0 ? (
-              <View style={styles.empty}>
+              <View
+                style={[styles.empty, platform === "android" && styles.edge]}
+              >
                 <HumText type="body" color={colors.textSecondary}>
                   {empty.text}
                 </HumText>
@@ -341,7 +360,7 @@ function CheckNote({
           label={t("mobile.meters.resetTitle")}
           onPress={() => onReset(reading)}
         />
-        <SecondaryAction
+        <FilledAction
           label={t("mobile.meters.confirmShort")}
           onPress={() => {
             if (write.busy) return;
@@ -364,7 +383,7 @@ function CheckNote({
     </HumText>
   ) : undefined;
   return (
-    <View style={styles.stack}>
+    <View style={[styles.stack, platform === "android" && styles.edge]}>
       <Note
         tone="amber"
         icon="warning"
@@ -376,6 +395,37 @@ function CheckNote({
         <Note tone="redline" icon="alert" body={write.error} />
       ) : null}
     </View>
+  );
+}
+
+/** Android: the note's `Confirm`, filled beside the outlined rollover. */
+function FilledAction({
+  label,
+  onPress,
+}: {
+  label: string;
+  onPress: () => void;
+}) {
+  const { colors, platform, scheme, motion } = useShell();
+  const look = buttonLook(colors, scheme, "primary", "default", motion);
+  return (
+    <Press
+      label={label}
+      onPress={onPress}
+      style={[
+        styles.filled,
+        {
+          minHeight: touchTarget[platform].size,
+          backgroundColor: look.backgroundColor,
+          borderColor: look.borderColor,
+          borderWidth: look.borderWidth,
+        },
+      ]}
+    >
+      <HumText type="body" color={look.color} style={styles.strong}>
+        {label}
+      </HumText>
+    </Press>
   );
 }
 
@@ -506,79 +556,169 @@ function UseChart({ view, timeZone }: { view: MeterView; timeZone: string }) {
   return (
     <View style={styles.stack}>
       <Section title={t("mobile.meters.useChart")} />
-      <HumText type="meta" mono color={colors.textSecondary}>
-        {averageText}
-      </HumText>
-      <View
-        accessible
-        accessibilityRole="image"
-        accessibilityLabel={spokenText(
-          `${t("mobile.meters.useChart")} · ${averageText}`,
-        )}
-      >
-        <Svg width="100%" style={styles.chart} viewBox="0 0 467 104">
-          <Defs>
-            <Pattern
-              id="meter-hatch"
-              width="5"
-              height="5"
-              patternUnits="userSpaceOnUse"
-              patternTransform="rotate(45)"
-            >
-              <Path d="M0 0v5" stroke={colors.amber} strokeWidth="2" />
-            </Pattern>
-          </Defs>
-          <Line
-            x1="0"
-            x2="465"
-            y1={baseline}
-            y2={baseline}
-            stroke={colors.hairlineStrong}
-            strokeWidth="1"
-          />
-          {bars.map((bar) => {
-            const { height, capped } = usageBarHeight(bar, max, plot);
-            const x = bar.day * 15 + 2;
-            return (
-              <G key={bar.id}>
-                <Rect
-                  x={x}
-                  y={baseline - height}
-                  width="11"
-                  height={height}
-                  fill={
-                    bar.flagged ? "url(#meter-hatch)" : colors.textSecondary
-                  }
-                  fillOpacity={bar.flagged ? 1 : 0.55}
-                  stroke={bar.flagged ? colors.amber : undefined}
-                  strokeWidth={bar.flagged ? 1 : 0}
-                />
-                {capped ? (
-                  <Path
-                    d={`M${x - 2} ${plotTop + 9}l15 -4v3l-15 4z`}
-                    fill={colors.canvas}
-                  />
-                ) : null}
-              </G>
-            );
-          })}
-          <Line
-            x1="0"
-            x2="465"
-            y1={averageY}
-            y2={averageY}
-            stroke={colors.textPrimary}
-            strokeWidth="1"
-            strokeDasharray="4 3"
-          />
-        </Svg>
-      </View>
-      {bars.some((bar) => bar.flagged) ? (
-        <HumText type="meta" color={colors.textSecondary}>
-          {t("mobile.meters.chartFlagged")}
+      <View style={[styles.stack, styles.edge]}>
+        <HumText type="meta" mono color={colors.textSecondary}>
+          {averageText}
         </HumText>
-      ) : null}
+        <View
+          accessible
+          accessibilityRole="image"
+          accessibilityLabel={spokenText(
+            `${t("mobile.meters.useChart")} · ${averageText}`,
+          )}
+        >
+          <Svg width="100%" style={styles.chart} viewBox="0 0 467 104">
+            <Defs>
+              <Pattern
+                id="meter-hatch"
+                width="5"
+                height="5"
+                patternUnits="userSpaceOnUse"
+                patternTransform="rotate(45)"
+              >
+                <Path d="M0 0v5" stroke={colors.amber} strokeWidth="2" />
+              </Pattern>
+            </Defs>
+            <Line
+              x1="0"
+              x2="465"
+              y1={baseline}
+              y2={baseline}
+              stroke={colors.hairlineStrong}
+              strokeWidth="1"
+            />
+            {bars.map((bar) => {
+              const { height, capped } = usageBarHeight(bar, max, plot);
+              const x = bar.day * 15 + 2;
+              return (
+                <G key={bar.id}>
+                  <Rect
+                    x={x}
+                    y={baseline - height}
+                    width="11"
+                    height={height}
+                    fill={
+                      bar.flagged ? "url(#meter-hatch)" : colors.textSecondary
+                    }
+                    fillOpacity={bar.flagged ? 1 : 0.55}
+                    stroke={bar.flagged ? colors.amber : undefined}
+                    strokeWidth={bar.flagged ? 1 : 0}
+                  />
+                  {capped ? (
+                    <Path
+                      d={`M${x - 2} ${plotTop + 9}l15 -4v3l-15 4z`}
+                      fill={colors.canvas}
+                    />
+                  ) : null}
+                </G>
+              );
+            })}
+            <Line
+              x1="0"
+              x2="465"
+              y1={averageY}
+              y2={averageY}
+              stroke={colors.textPrimary}
+              strokeWidth="1"
+              strokeDasharray="4 3"
+            />
+          </Svg>
+          <View style={styles.axis}>
+            {chartDates(now, timeZone).map((date) => (
+              <HumText key={date} type="meta" color={colors.textSecondary}>
+                {date}
+              </HumText>
+            ))}
+          </View>
+        </View>
+        {bars.some((bar) => bar.flagged) ? (
+          <HumText type="meta" color={colors.textSecondary}>
+            {t("mobile.meters.chartFlagged")}
+          </HumText>
+        ) : null}
+      </View>
     </View>
+  );
+}
+
+interface Pair {
+  icon: IconName;
+  label: string;
+  value: string;
+  mono: boolean;
+  when: string | null;
+  notes: string[];
+}
+
+/**
+ * `Last confirmed` and `Forecast`: iPhone's inset rows, label over value;
+ * Android's pairs side by side with large values.
+ */
+function Pairs({ pairs }: { pairs: Pair[] }) {
+  const { colors, platform } = useShell();
+  if (platform === "android")
+    return (
+      <View style={[styles.pairs, styles.edge]}>
+        {pairs.map((pair) => (
+          <View key={pair.label} style={styles.pair}>
+            <HumText type="meta" color={colors.textSecondary}>
+              {pair.label}
+            </HumText>
+            <HumText
+              type="title-section"
+              mono={pair.mono}
+              color={pair.mono ? colors.textPrimary : colors.textSecondary}
+            >
+              {pair.value}
+            </HumText>
+            {[pair.when, ...pair.notes].filter(Boolean).map((note) => (
+              <HumText key={note} type="meta" color={colors.textSecondary}>
+                {note}
+              </HumText>
+            ))}
+          </View>
+        ))}
+      </View>
+    );
+  return (
+    <Section>
+      {pairs.map((pair) => (
+        <View
+          key={pair.label}
+          accessible
+          accessibilityLabel={spokenText(
+            [pair.label, pair.value, pair.when, ...pair.notes]
+              .filter(Boolean)
+              .join(", "),
+          )}
+          style={styles.row}
+        >
+          <Icon name={pair.icon} size={16} color={colors.textSecondary} />
+          <View style={styles.fill}>
+            <HumText type="body-large" color={colors.textPrimary}>
+              {pair.label}
+            </HumText>
+            <HumText
+              type="body"
+              mono={pair.mono}
+              color={pair.mono ? colors.textPrimary : colors.textSecondary}
+            >
+              {pair.value}
+              {pair.when ? (
+                <HumText type="body" color={colors.textSecondary}>
+                  {` · ${pair.when}`}
+                </HumText>
+              ) : null}
+            </HumText>
+            {pair.notes.map((note) => (
+              <HumText key={note} type="meta" color={colors.textSecondary}>
+                {note}
+              </HumText>
+            ))}
+          </View>
+        </View>
+      ))}
+    </Section>
   );
 }
 
@@ -590,10 +730,23 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.md,
     gap: spacing.md,
   },
+  androidContent: { paddingHorizontal: 0 },
+  edge: { paddingHorizontal: spacing.lg },
   title: { gap: spacing.unit },
+  pairs: { flexDirection: "row", gap: spacing.xl },
+  pair: { flex: 1, minWidth: 0, gap: spacing.unit / 2 },
+  axis: { flexDirection: "row", justifyContent: "space-between" },
   stack: { gap: spacing.sm },
   empty: { gap: spacing.sm, paddingVertical: spacing.md },
   noteActions: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
+  filled: {
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: spacing.md,
+    marginTop: spacing.sm,
+    borderRadius: radius.md,
+  },
+  strong: { fontWeight: "600" },
   line: { flexDirection: "row", alignItems: "flex-start", gap: spacing.unit },
   row: {
     flexDirection: "row",

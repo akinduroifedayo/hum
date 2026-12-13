@@ -1677,7 +1677,8 @@ function Searching({ site }: { site: string }) {
   );
 }
 
-function SectionHeader({
+/** A list's section header; the asset page's Meters group shares it (#517). */
+export function SectionHeader({
   title,
   count,
 }: {
@@ -1755,7 +1756,7 @@ function ListCell({
 }
 
 /** iOS: an inset grouped card. Android: full-width rows on the surface. */
-function RowGroup({ children }: { children: ReactElement[] }) {
+export function RowGroup({ children }: { children: ReactElement[] }) {
   const { colors, platform, scheme } = useShell();
   const ios = platform === "ios";
   return (

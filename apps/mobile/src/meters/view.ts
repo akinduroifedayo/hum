@@ -1,6 +1,7 @@
 import { t } from "@hum/i18n/mobile";
 import {
   filteredReadings,
+  forecastWindow,
   type Meter,
   numberInput,
   type ReadingDecision,
@@ -324,6 +325,13 @@ export function savedMessage(count: number, platform: "ios" | "android") {
 export interface Scan {
   assetId: string;
   at: number;
+}
+
+/** The dates under the use chart's axis: its first, middle and last day. */
+export function chartDates(now: number, timeZone: string) {
+  return [forecastWindow, forecastWindow / 2, 0].map((ago) =>
+    meterDate(new Date(now - ago).toISOString(), timeZone, false),
+  );
 }
 
 /** Only a scanned label counts as a scan; a typed code is `Typed`. */
