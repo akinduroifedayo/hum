@@ -1,24 +1,35 @@
 import {
+  type ChecklistTemplate,
+  checklistTemplateOf,
   type Pm,
+  type PmIssuedInstruction,
   type PmOpenOrder,
   type PmOutcome,
+  type PmVersionEntry,
+  type PmVersion as PmVersionRecord,
   pmHistory,
   readPm,
+  readPmIssuedInstructions,
   readPmOpenOrder,
   readPmOutcome,
+  readPmVersion,
+  readPmVersions,
 } from "@hum/session";
 import { createCaller, type Fetch, humFetch, type Result } from "./api-call.ts";
 
-/** A refusal from the PM routes; a field refusal names its field. */
-interface PmError {
+/** A refusal from the PM routes; a field refusal names its field, and a step or part its problem and place. */
+export interface PmError {
   error: string;
   field?: string;
+  problem?: string;
+  index?: number;
 }
 
 export type PmResult<T> = Result<T, PmError>;
 
-/** The PM version an open order and the page name (#521 adds its history). */
+/** The PM's current version, as the page names it. */
 interface PmVersion {
+  id: string | null;
   number: number;
   created_at: string | null;
   created_by_name: string | null;
@@ -28,6 +39,8 @@ interface PmVersion {
 export interface PmDetail {
   pm: Pm;
   version: PmVersion | null;
+  /** The work instructions the current version issues. */
+  instructions: PmIssuedInstruction[];
   /** Newest cycle first. */
   outcomes: PmOutcome[];
   open: PmOpenOrder | null;
@@ -40,6 +53,7 @@ function isObject(value: unknown): value is Record<string, unknown> {
 function versionOf(value: unknown): PmVersion | null {
   if (!isObject(value) || typeof value.number !== "number") return null;
   return {
+    id: typeof value.id === "string" ? value.id : null,
     number: value.number,
     created_at: typeof value.created_at === "string" ? value.created_at : null,
     created_by_name:
@@ -56,6 +70,7 @@ export function readPmDetail(body: unknown): PmDetail {
   return {
     pm,
     version: versionOf(body.version),
+    instructions: readPmIssuedInstructions(body.instructions),
     outcomes: pmHistory(outcomes as PmOutcome[]),
     open:
       body.open_work_order == null
@@ -77,12 +92,16 @@ function shareOf(body: unknown): number {
   return share;
 }
 
+export type { PmVersionEntry };
+
 export function createPmsApi(fetchImpl: Fetch = humFetch) {
   const call = createCaller(fetchImpl, (body) =>
     isObject(body) && typeof body.error === "string"
       ? {
           error: body.error,
           ...(typeof body.field === "string" && { field: body.field }),
+          ...(typeof body.problem === "string" && { problem: body.problem }),
+          ...(typeof body.index === "number" && { index: body.index }),
         }
       : null,
   );
@@ -104,6 +123,42 @@ export function createPmsApi(fetchImpl: Fetch = humFetch) {
       ),
     skip: (site: string, id: string, body: Record<string, unknown>) =>
       call(`${pm(site, id)}/skip`, { method: "POST", body }, readPmDetail),
+    /** Newest first. */
+    versions: (site: string, id: string) =>
+      call(`${pm(site, id)}/versions`, { method: "GET" }, (body) => {
+        const list = readPmVersions(body);
+        if (!list) throw new Error("pm versions");
+        return list;
+      }),
+    version: (site: string, id: string, number: number) =>
+      call(
+        `${pm(site, id)}/versions/${number}`,
+        { method: "GET" },
+        (body): PmVersionRecord => {
+          const version = readPmVersion(body);
+          if (!version) throw new Error("pm version");
+          return version;
+        },
+      ),
+    /** Puts the saved version on the PM's one open, never-started order. */
+    apply: (
+      site: string,
+      id: string,
+      body: { pm_version: number; work_order_id: string },
+    ) => call(`${pm(site, id)}/apply`, { method: "POST", body }, readPmDetail),
+    /** Saves the PM's saved checklist as a site template. */
+    saveTemplate: (site: string, id: string, name: string) =>
+      call(
+        `${pm(site, id)}/checklist/template`,
+        { method: "POST", body: { name } },
+        (body): ChecklistTemplate => {
+          const template = isObject(body)
+            ? checklistTemplateOf(body.template)
+            : null;
+          if (!template) throw new Error("template");
+          return template;
+        },
+      ),
     tolerance: (site: string) =>
       call(tolerance(site), { method: "GET" }, shareOf),
     saveTolerance: (site: string, share: number) =>
