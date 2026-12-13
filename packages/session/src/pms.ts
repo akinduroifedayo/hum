@@ -105,6 +105,7 @@ export interface Pm {
   open_due_on?: string | null;
   /** Why it was switched off: `import`, or a person's reason (#520). */
   switched_off_reason?: string | null;
+  switched_off_by_name?: string | null;
   last_outcome?: PmOutcome | null;
 }
 
@@ -187,6 +188,8 @@ export function readPm(row: unknown): Pm | null {
   if ("open_due_on" in row) pm.open_due_on = day(row.open_due_on);
   if ("switched_off_reason" in row)
     pm.switched_off_reason = text(row.switched_off_reason);
+  if ("switched_off_by_name" in row)
+    pm.switched_off_by_name = text(row.switched_off_by_name);
   if ("last_outcome" in row)
     pm.last_outcome =
       row.last_outcome === null ? null : readPmOutcome(row.last_outcome);
@@ -230,7 +233,7 @@ export function pmHistory(outcomes: readonly PmOutcome[]): PmOutcome[] {
   return [...outcomes].sort((a, b) => b.cycle_index - a.cycle_index);
 }
 
-/** A switched-off PM with no reason is an import: in #518 only an import switches one off. */
+/** A switched-off PM with no reason was stored before reasons synced, when only an import switched one off. */
 function isImportSwitchOff(
   pm: Pick<Pm, "switched_off" | "switched_off_reason">,
 ) {

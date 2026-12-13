@@ -4384,6 +4384,10 @@ export const mobile = {
     "Imported switched off for review. Hum makes no new work orders for this PM.",
   "mobile.pms.copy.switchedOffNote":
     "Switched off. Hum makes no new work orders for this PM.",
+  "mobile.pms.copy.switchedOffReasonNote":
+    "Hum makes no new work orders for this PM. Switched off: {reason}",
+  "mobile.pms.copy.switchedOffReasonNoteBy":
+    "Hum makes no new work orders for this PM. Switched off by {name}: {reason}",
   "mobile.pms.copy.endedNote":
     "{asset} is retired. This PM keeps its history and makes no more work.",
   "mobile.pms.copy.afterCompletionNote":

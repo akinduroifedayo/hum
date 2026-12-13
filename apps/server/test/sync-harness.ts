@@ -139,7 +139,10 @@ export function services(
     locations: createLocationsService({ pool }),
     meters: createMetersService(pool),
     pms: createPmsService(pool, now),
-    assets: createAssetsService({ pool }),
+    assets: createAssetsService({
+      pool,
+      ...(now && { now: () => new Date(now()) }),
+    }),
     comments: createCommentsService(pool, {
       mail: (siteId) => siteHasMail(pool, siteId),
     }),

@@ -187,6 +187,16 @@ const yesNo = (name: string): Shown => ({
       : UNSHOWN,
 });
 
+const switchOffReason = (): Shown => ({
+  name: t("server.pm.switched_off_reason"),
+  show: (v) =>
+    v === "import"
+      ? t("server.pm.imported")
+      : typeof v === "string"
+        ? v
+        : UNSHOWN,
+});
+
 const count = (name: string): Shown => ({
   name,
   show: (v) => (typeof v === "number" ? String(v) : UNSHOWN),
@@ -1468,6 +1478,10 @@ export const AUDIT_COLUMNS = perLanguage(
         ),
         tolerance_share: toleranceShare(),
         switched_off: yesNo(t("server.pm.switch")),
+        switched_off_reason: switchOffReason(),
+        ...hidden("switched_off_by_name"),
+        switched_off_by: person(t("server.pm.switched_off_by")),
+        switched_off_at: siteTime(t("server.pm.switched_off_at")),
         checklist: {
           name: t("server.pm.checklist"),
           show: (v) =>
@@ -1487,7 +1501,10 @@ export const AUDIT_COLUMNS = perLanguage(
           "sync_txid",
           "created_at",
           "created_by",
+          "switched_off_by_name",
         ),
+        switched_off_by: person(t("server.pm.switched_off_by")),
+        switched_off_at: siteTime(t("server.pm.switched_off_at")),
         cycle_index: count(t("server.pm.cycle")),
         due_on: calendarDay(t("server.pm.due")),
         ended_on: calendarDay(t("server.pm.ended_on")),

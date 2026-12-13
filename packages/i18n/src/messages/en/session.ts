@@ -433,6 +433,7 @@ export const session = {
   "session.records.nameplatePhoto": "Nameplate photo",
   "session.records.unplacedAssets": "Unplaced assets",
   "session.records.automaticClose": "Closed automatically",
+  "session.records.assetRetired": "Asset retired",
   "session.review.LATE_ENTRY_REOPEN_REASON": "Late offline entry",
   "session.review.COMMAND_LABELS.state": "State",
   "session.review.COMMAND_LABELS.location_id": "Location",

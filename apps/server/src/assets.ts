@@ -78,6 +78,7 @@ import {
   type createNameplateProofs,
   processNameplateProofs,
 } from "./nameplate.ts";
+import { applyAssetStateToPms, lockAssetPms } from "./pms.ts";
 
 /**
  * Assets in the trees (#70): every live asset of a site, one asset's page,
@@ -677,7 +678,7 @@ export function createAssetsService({
 
     async command(personId, id, command) {
       const result = await write(personId, (tx) =>
-        applyAssetCommand(tx, personId, id, command),
+        applyAssetCommand(tx, personId, id, command, undefined, null, now()),
       );
       if ("error" in result)
         return result.error === "wrong_site" ? { error: "not_found" } : result;
@@ -870,6 +871,7 @@ export async function applyAssetCommand(
   command: AssetCommand,
   siteId?: string,
   madeAt: Date | null = null,
+  now = new Date(),
 ): Promise<{ row: DbDetail; held: HeldRoles } | AssetCommandError> {
   const found = await tx.client.query<{ site_id: string; actor: string }>(
     `SELECT a.site_id, (SELECT name FROM person WHERE id = $1::uuid) AS actor
@@ -902,6 +904,16 @@ export async function applyAssetCommand(
     "SELECT pg_advisory_xact_lock(hashtextextended('asset:' || $1::text, 0))",
     [site],
   );
+  const moved: string[] = [];
+  if (
+    command.kind === "state" ||
+    command.kind === "retire" ||
+    command.kind === "restore"
+  )
+    moved.push(id);
+  if (command.kind === "retire" && command.children !== "move_up")
+    moved.push(...(await liveBelow(tx.client, id)).map((a) => a.id));
+  if (moved.length > 0) await lockAssetPms(tx, site, moved);
   const read = await tx.client.query<DbDetail>(
     `SELECT ${DETAIL_COLUMNS} FROM asset a
      LEFT JOIN person p ON p.id::text = a.created_by
@@ -1100,6 +1112,8 @@ export async function applyAssetCommand(
       break;
     }
   }
+  if (moved.length > 0)
+    await applyAssetStateToPms(tx, site, moved, madeAt, now);
   // The rows this command wrote, checked together (0011).
   await tx.client.query("SET CONSTRAINTS hum_asset_tree_check IMMEDIATE");
   return { row: await readDetail(tx.client, id), held };

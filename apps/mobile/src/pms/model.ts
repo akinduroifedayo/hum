@@ -338,8 +338,13 @@ export function stateNote(entry: PmEntry): string | null {
   if (view.state === "ended") return pmCopy.endedNote(asset.name);
   if (view.pausedBy)
     return pmCopy.pausedNote(asset.name, assetStateLabels[view.pausedBy]);
-  if (view.next.kind === "switched_off")
-    return view.next.imported ? pmCopy.importedNote : pmCopy.switchedOffNote;
+  if (view.next.kind === "switched_off") {
+    const { switched_off_reason: reason, switched_off_by_name: name } = view.pm;
+    if (view.next.imported) return pmCopy.importedNote;
+    return reason
+      ? pmCopy.switchedOffReasonNote(reason, name ?? null)
+      : pmCopy.switchedOffNote;
+  }
   if (view.next.kind === "after_completion") return pmCopy.afterCompletionNote;
   return null;
 }

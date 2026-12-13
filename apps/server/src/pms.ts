@@ -7,6 +7,7 @@ import {
   updateRecord,
   withActor,
 } from "@hum/db";
+import { englishRecordText } from "@hum/i18n/session";
 import {
   type ChecklistStepFields,
   isDay,
@@ -21,11 +22,14 @@ import {
   type PmEvent,
   type PmMode,
   type PmPlan,
+  PmScheduleError,
+  type PmScheduleErrorCode,
   type PmState,
   type PmStep,
   pmDay,
   pmGroupKey,
   pmIsoDay,
+  pmNeedsAttention,
   pmShownState,
   readPlannedParts,
   readPmChecklist,
@@ -45,6 +49,7 @@ import { emitEvent } from "./events.ts";
 import { cancelWorkOrder, insertWorkOrder } from "./work-orders.ts";
 
 const SYSTEM_PM = "system:pm";
+const ASSET_RETIRED = englishRecordText("session.records.assetRetired");
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const OPEN_ORDER = `NOT pm_cycle_ended AND deleted_at IS NULL
   AND status NOT IN ('complete', 'closed', 'cancelled')`;
@@ -58,6 +63,12 @@ export type PmError = {
     | "pm_changed"
     | "pm_cycle_changed"
     | "pm_asset_retired"
+    | "pm_already_switched_off"
+    | "pm_not_switched_off"
+    | "pm_work_order_open"
+    | "pm_paused"
+    | "pm_switched_off"
+    | "pm_not_overdue_for_completion"
     | "pm_version_changed"
     | "pm_work_order_changed"
     | "no_open_work_order"
@@ -95,6 +106,10 @@ interface PmRow extends PmInputs {
   version: number;
   field_versions: Record<string, number>;
   switched_off: boolean;
+  switched_off_reason: string | null;
+  switched_off_by: string | null;
+  switched_off_by_name: string | null;
+  switched_off_at: Date | null;
   work_type: "preventive";
   next_due_on: string | null;
   next_check_on: string | null;
@@ -143,6 +158,9 @@ interface Outcome {
   ended_on: string;
   outcome: PmCycleOutcome;
   reason: string | null;
+  switched_off_by: string | null;
+  switched_off_by_name: string | null;
+  switched_off_at: Date | null;
   work_order_id: string | null;
   work_order_code: string | null;
 }
@@ -317,6 +335,17 @@ function planFor(pm: PmRow, start = pmDay(pm.start_on)): PmPlan {
   };
 }
 
+/** `step`, then one more event. */
+function followedBy(step: PmStep, event: PmEvent): PmStep {
+  const next = stepPm(step.state, event);
+  return {
+    state: next.state,
+    records: [...step.records, ...next.records],
+    effects: [...step.effects, ...next.effects],
+  };
+}
+
+/** A switched-off PM starts switched off, with no work order. */
 function startSchedule(
   pm: PmRow,
   day: number,
@@ -329,13 +358,18 @@ function startSchedule(
   });
   if (previous) {
     step.state.last_completed_day = previous.last_completed_day;
-    step.state.cycle = previous.cycle;
-    if (step.state.open) step.state.open.cycle = previous.cycle;
+    const ended = previous.cycle - 1;
+    step.state.cycle += ended;
+    if (step.state.open) step.state.open.cycle += ended;
+    for (const record of step.records) record.cycle += ended;
     for (const effect of step.effects)
-      if (effect.type === "create_work_order")
-        effect.work_order.cycle = previous.cycle;
+      if (effect.type === "create_work_order") effect.work_order.cycle += ended;
   }
-  return step;
+  if (pm.switched_off_reason === null) return step;
+  return followedBy(
+    { ...step, state: { ...step.state, open: null }, effects: [] },
+    { type: "switch_off", day, reason: pm.switched_off_reason },
+  );
 }
 
 /** The order's window stays with it. An updated plan applies to the next order. */
@@ -365,7 +399,7 @@ function replan(pm: PmRow, step: PmStep, day: number): PmStep {
       next.state.plan.time.start_day = pmDay(pm.start_on);
     return {
       state: next.state,
-      records: step.records,
+      records: [...step.records, ...next.records],
       effects: [
         ...step.effects.filter((effect) => effect.type !== "create_work_order"),
         ...next.effects,
@@ -398,7 +432,7 @@ function dateOf(day: number | null) {
   return day === null ? null : pmIsoDay(day);
 }
 
-function view(pm: PmRow) {
+function view(pm: PmRow, today: number) {
   const {
     schedule,
     time_zone: _,
@@ -410,18 +444,19 @@ function view(pm: PmRow) {
     ...row,
     effective_tolerance_share: pm.tolerance_share ?? pm_tolerance_share,
     state: pmShownState(pm.switched_off, pm.asset_state, schedule?.ended),
-    switched_off_reason: pm.switched_off
-      ? (schedule?.switched_off_reason ?? "import")
-      : null,
     group_key: row.next_due_on
       ? pmGroupKey(pm.asset_id, row.next_due_on)
       : null,
     open_due_on: schedule?.open ? dateOf(schedule.open.due_day) : null,
+    open_asset_paused: schedule?.open?.asset_paused ?? false,
+    last_completed_on: dateOf(schedule?.last_completed_day ?? null),
+    needs_attention: schedule ? pmNeedsAttention(schedule, today) : false,
   };
 }
 
 const OUTCOME_SELECT = `SELECT o.id, o.cycle_index, o.due_on::text, o.ended_on::text,
-    o.outcome, o.reason, o.work_order_id, w.code AS work_order_code
+    o.outcome, o.reason, o.switched_off_by, o.switched_off_by_name,
+    o.switched_off_at, o.work_order_id, w.code AS work_order_code
   FROM pm_cycle_outcome o LEFT JOIN work_order w ON w.id=o.work_order_id`;
 
 async function history(db: Db, pmId: string) {
@@ -452,7 +487,7 @@ async function latestVersion(db: Db, pmId: string) {
   return latest;
 }
 
-async function detail(db: Db, pm: PmRow) {
+async function detail(db: Db, pm: PmRow, today: number) {
   const [outcomes, work, latest] = await Promise.all([
     history(db, pm.id),
     db.query<{
@@ -473,12 +508,16 @@ async function detail(db: Db, pm: PmRow) {
   const open = work.rows[0];
   const { snapshot, ...version } = latest;
   return {
-    pm: view(pm),
+    pm: view(pm, today),
     version,
     instructions: snapshot.instructions,
     outcomes,
     open_work_order: open
-      ? { ...open, group_key: pmGroupKey(pm.asset_id, open.pm_due_on) }
+      ? {
+          ...open,
+          group_key: pmGroupKey(pm.asset_id, open.pm_due_on),
+          asset_paused: pm.schedule?.open?.asset_paused ?? false,
+        }
       : null,
   };
 }
@@ -713,6 +752,8 @@ async function persist(
     next_due_on: dateOf(nextDue(state)),
     next_check_on: dateOf(nextCheck(state)),
     cycle_index: activeCycle(state),
+    switched_off: state.switched_off,
+    switched_off_reason: state.switched_off_reason,
   });
 }
 
@@ -743,14 +784,14 @@ function endCycle(
         record.cycle === scored.cycle ? scored : record,
       );
   }
-  const updated = replan(pm, step, at);
-  if (updated.state.day >= today) return updated;
-  const caughtUp = stepPm(updated.state, { type: "advance", day: today });
-  return {
-    state: caughtUp.state,
-    records: [...updated.records, ...caughtUp.records],
-    effects: [...updated.effects, ...caughtUp.effects],
-  };
+  return caughtUp(replan(pm, step, at), today);
+}
+
+/** A change made earlier on a phone still leaves the PM worked out to today. */
+function caughtUp(step: PmStep, today: number): PmStep {
+  return step.state.day >= today
+    ? step
+    : followedBy(step, { type: "advance", day: today });
 }
 
 export async function checkPmCompletion(tx: ActorTx, assetId: string) {
@@ -774,8 +815,6 @@ export async function endPmWorkOrder(
   const pm = await readPm(tx.client, site, pmId, true);
   const state = pm?.schedule;
   if (!pm || !state?.open || state.open.cycle !== order.pm_cycle_index) return;
-  // A human cancellation still skips its cycle. #520 owns automatic cancellation.
-  if (pm.asset_state === "retired" && reason === null) return;
   const today = localDay(now, pm);
   const day = Math.max(
     state.open.created_day,
@@ -785,19 +824,85 @@ export async function endPmWorkOrder(
     reason === null
       ? { type: "complete" as const, day }
       : { type: "skip" as const, day, reason };
-  const retired = pm.asset_state === "retired";
-  const assetState = retired ? "out_of_service" : pm.asset_state;
-  const source = { ...state, assets: { [pm.asset_id]: assetState } };
-  const step = endCycle(pm, source, event, today);
-  if (retired) {
-    step.state = stepPm(step.state, {
-      type: "asset_state",
-      day: step.state.day,
-      asset_id: pm.asset_id,
-      state: "retired",
-    }).state;
+  await persist(tx, pm, endCycle(pm, state, event, today), order);
+}
+
+/**
+ * Locks the open work orders and PMs of assets about to change state, before
+ * the assets themselves: the order a completion and a skip lock them in.
+ */
+export async function lockAssetPms(
+  tx: ActorTx,
+  site: string,
+  assetIds: string[],
+) {
+  await tx.client.query(
+    `SELECT 1 FROM work_order WHERE site_id=$1 AND asset_id = ANY($2::uuid[])
+      AND pm_id IS NOT NULL AND ${OPEN_ORDER} ORDER BY id FOR NO KEY UPDATE`,
+    [site, assetIds],
+  );
+  await tx.client.query(
+    `SELECT 1 FROM pm WHERE site_id=$1 AND asset_id = ANY($2::uuid[])
+      AND deleted_at IS NULL ORDER BY id FOR NO KEY UPDATE`,
+    [site, assetIds],
+  );
+}
+
+/**
+ * Pauses, resumes or ends every PM on assets that just changed state, inside
+ * the asset move's transaction (PM rule 9). A phone's move counts from the
+ * day it was made there.
+ */
+export async function applyAssetStateToPms(
+  tx: ActorTx,
+  site: string,
+  assetIds: string[],
+  madeAt: Date | null,
+  now: Date,
+) {
+  const pms = await tx.client.query<{ id: string }>(
+    `SELECT id FROM pm WHERE site_id=$1 AND asset_id = ANY($2::uuid[])
+      AND deleted_at IS NULL ORDER BY id`,
+    [site, assetIds],
+  );
+  for (const { id } of pms.rows) {
+    const order = await lockOpenOrder(tx.client, site, id);
+    const pm = await readPm(tx.client, site, id, true);
+    const state = pm?.schedule;
+    if (!pm || !state || state.ended) continue;
+    const today = localDay(now, pm);
+    const made = madeAt ? Math.min(today, localDay(madeAt, pm)) : today;
+    const step = caughtUp(
+      stepPm(state, {
+        type: "asset_state",
+        day: Math.max(state.day, made),
+        asset_id: pm.asset_id,
+        state: pm.asset_state,
+      }),
+      today,
+    );
+    await asSystem(
+      tx,
+      "pm_asset",
+      [SYSTEM_PM, "", "", "hum"],
+      async (system) => {
+        const cancelled = step.effects.some(
+          (effect) =>
+            effect.type === "cancel_work_order" &&
+            effect.cycle === order?.pm_cycle_index,
+        );
+        if (order && cancelled)
+          await cancelWorkOrder(
+            system,
+            site,
+            order.id,
+            order.status,
+            ASSET_RETIRED,
+          );
+        await persist(system, pm, step, order);
+      },
+    );
   }
-  await persist(tx, pm, step, order);
 }
 
 export async function applyPmSkip(
@@ -882,25 +987,19 @@ export async function runPmSweep(pool: Pool, now: Date): Promise<number> {
       if (state && (check === null || check > day || day <= state.day))
         return false;
       await tx.client.query("SELECT set_config('hum.source', 'hum', true)");
-      if (!state) {
-        const initial = startSchedule(pm, day);
-        const off = stepPm(
-          { ...initial.state, open: null },
-          {
-            type: "switch_off",
-            day,
-            reason: "import",
-          },
-        );
-        await persist(tx, pm, off, null);
-      } else {
-        const schedule = {
-          ...state,
-          assets: { [pm.asset_id]: pm.asset_state },
-        };
+      if (!state) await persist(tx, pm, startSchedule(pm, day), null);
+      else {
+        const schedule = { ...state };
         if (schedule.plan.time && !schedule.open)
           schedule.plan = planFor(pm, schedule.plan.time.start_day);
-        await persist(tx, pm, stepPm(schedule, { type: "advance", day }), null);
+        // The same as a plain advance unless the asset moved without its PM.
+        const step = stepPm(schedule, {
+          type: "asset_state",
+          day,
+          asset_id: pm.asset_id,
+          state: pm.asset_state,
+        });
+        await persist(tx, pm, step, null);
       }
       return true;
     });
@@ -909,7 +1008,63 @@ export async function runPmSweep(pool: Pool, now: Date): Promise<number> {
   return processed;
 }
 
+const SCHEDULE_REFUSALS: Partial<
+  Record<PmScheduleErrorCode, PmError["error"]>
+> = {
+  pm_ended: "pm_asset_retired",
+  already_switched_off: "pm_already_switched_off",
+  not_switched_off: "pm_not_switched_off",
+  work_order_open: "pm_work_order_open",
+  pm_paused: "pm_paused",
+  pm_switched_off: "pm_switched_off",
+  not_overdue_for_completion: "pm_not_overdue_for_completion",
+};
+
+function scheduleRefusal(err: unknown): PmError {
+  const error =
+    err instanceof PmScheduleError ? SCHEDULE_REFUSALS[err.code] : undefined;
+  if (!error) throw err;
+  return { error };
+}
+
 export function createPmsService(pool: Pool, now = Date.now) {
+  const today = (pm: PmRow) => localDay(new Date(now()), pm);
+  const show = (db: Db, pm: PmRow) => detail(db, pm, today(pm));
+
+  /** One person's change to a PM's schedule, as the engine judges it. */
+  async function change(
+    person: string,
+    site: string,
+    id: string,
+    action: "buildPms" | "planWorkOrders",
+    eventOn: (day: number) => PmEvent,
+  ) {
+    return withActor(pool, person, async (tx): Promise<object> => {
+      const held = await readablePmSite(tx.client, person, site);
+      if (!held) return { error: "not_found" };
+      if (!mayDo(held, action)) return { error: "role_refused" };
+      const order = await lockOpenOrder(tx.client, site, id);
+      const pm = await readPm(tx.client, site, id, true);
+      if (!pm) return { error: "not_found" };
+      if (pm.asset_state === "retired") return { error: "pm_asset_retired" };
+      const day = Math.max(today(pm), pm.schedule?.day ?? 0);
+      let step: PmStep;
+      try {
+        step = followedBy(
+          pm.schedule
+            ? { state: pm.schedule, records: [], effects: [] }
+            : startSchedule(pm, day),
+          eventOn(day),
+        );
+      } catch (err) {
+        return scheduleRefusal(err);
+      }
+      await actAs(tx, held, action);
+      await persist(tx, pm, step, order);
+      return show(tx.client, (await readPm(tx.client, site, id)) ?? pm);
+    });
+  }
+
   return {
     async list(person: string, site: string) {
       if (!(await readablePmSite(pool, person, site)))
@@ -926,7 +1081,10 @@ export function createPmsService(pool: Pool, now = Date.now) {
               `${OUTCOME_SELECT} WHERE o.pm_id=$1 ORDER BY o.cycle_index DESC LIMIT 1`,
               [pm.id],
             );
-            return { ...view(pm), last_outcome: last.rows[0] ?? null };
+            return {
+              ...view(pm, today(pm)),
+              last_outcome: last.rows[0] ?? null,
+            };
           }),
         ),
       };
@@ -936,7 +1094,7 @@ export function createPmsService(pool: Pool, now = Date.now) {
       if (!(await readablePmSite(pool, person, site)))
         return { error: "not_found" };
       const pm = await readPm(pool, site, id);
-      return pm ? detail(pool, pm) : { error: "not_found" };
+      return pm ? show(pool, pm) : { error: "not_found" };
     },
 
     async save(person: string, site: string, id: string | null, raw: unknown) {
@@ -1042,7 +1200,7 @@ export function createPmsService(pool: Pool, now = Date.now) {
         if (!pm) throw new Error("pm_missing_after_save");
         const old = pm.schedule;
         if (
-          !pm.switched_off &&
+          (old || !pm.switched_off) &&
           !old?.open &&
           (!old ||
             !current ||
@@ -1063,7 +1221,7 @@ export function createPmsService(pool: Pool, now = Date.now) {
           );
           await persist(tx, pm, step, null);
         }
-        return detail(tx.client, (await readPm(tx.client, site, pm.id)) ?? pm);
+        return show(tx.client, (await readPm(tx.client, site, pm.id)) ?? pm);
       });
     },
 
@@ -1085,8 +1243,36 @@ export function createPmsService(pool: Pool, now = Date.now) {
         if ("error" in applied) return applied;
         const pm = await readPm(tx.client, site, id);
         if (!pm) throw new Error("pm_missing_after_skip");
-        return detail(tx.client, pm);
+        return show(tx.client, pm);
       });
+    },
+
+    /** PM rule 9, Switched off: a person turns a PM off, with a reason. */
+    async switchOff(person: string, site: string, id: string, raw: unknown) {
+      if (!object(raw) || typeof raw.reason !== "string") return bad("reason");
+      const reason = raw.reason.trim();
+      const problem = moveReasonProblem(reason);
+      if (problem) return { ...bad("reason"), problem };
+      return change(person, site, id, "buildPms", (day) => ({
+        type: "switch_off",
+        day,
+        reason,
+      }));
+    },
+
+    async switchOn(person: string, site: string, id: string) {
+      return change(person, site, id, "buildPms", (day) => ({
+        type: "switch_on",
+        day,
+      }));
+    },
+
+    /** Raises the work order of a PM that needs attention, before its lead time. */
+    async raise(person: string, site: string, id: string) {
+      return change(person, site, id, "planWorkOrders", (day) => ({
+        type: "raise_now",
+        day,
+      }));
     },
 
     async versions(person: string, site: string, id: string) {
@@ -1141,7 +1327,7 @@ export function createPmsService(pool: Pool, now = Date.now) {
         const latest = await latestVersion(tx.client, pm.id);
         if (latest.number !== target.version)
           return { error: "pm_version_changed" };
-        if (open.pm_version === latest.number) return detail(tx.client, pm);
+        if (open.pm_version === latest.number) return show(tx.client, pm);
         const state = await tx.client.query<{
           started: boolean;
           results: boolean;
@@ -1178,7 +1364,7 @@ export function createPmsService(pool: Pool, now = Date.now) {
           open.id,
           latest.snapshot.instructions,
         );
-        return detail(tx.client, pm);
+        return show(tx.client, pm);
       });
     },
 
@@ -1214,7 +1400,7 @@ export function createPmsService(pool: Pool, now = Date.now) {
         });
         const saved = await readPm(tx.client, site, pm.id);
         if (!saved) throw new Error("pm_missing_after_save");
-        return detail(tx.client, saved);
+        return show(tx.client, saved);
       });
     },
 

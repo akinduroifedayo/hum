@@ -203,6 +203,8 @@ export type PmEvent =
     }
   | { type: "switch_off"; day: number; reason: string }
   | { type: "switch_on"; day: number }
+  /** The planner raises the overdue PM's work order now, before its lead time (PM rule 9). */
+  | { type: "raise_now"; day: number }
   /** A meter rollover or replacement: new start minus old final (PM rule 10). */
   | { type: "meter_shift"; delta: number }
   /** A flagged reading the last cycle completed at is confirmed (PM rule 10). */
@@ -226,7 +228,11 @@ export type PmScheduleErrorCode =
   | "unknown_asset"
   | "asset_retired"
   | "already_switched_off"
-  | "not_switched_off";
+  | "not_switched_off"
+  | "work_order_open"
+  | "pm_paused"
+  | "pm_switched_off"
+  | "not_overdue_for_completion";
 
 export class PmScheduleError extends Error {
   readonly code: PmScheduleErrorCode;
@@ -368,6 +374,9 @@ export function stepPm(state: PmState, event: PmEvent): PmStep {
       break;
     case "switch_on":
       switchOn(out, event.day);
+      break;
+    case "raise_now":
+      raiseNow(out, event.day);
       break;
     case "meter_shift":
       meterShift(out, event.delta);
@@ -834,19 +843,27 @@ function advanceAfterOff(s: PmState, gov: PmTrigger, day: number) {
   }
 }
 
+/** The last completion is more than one interval old (PM rule 9), worked out at `day`. */
+export function pmNeedsAttention(s: PmState, day: number): boolean {
+  const { time, meter } = s.plan;
+  if (s.ended) return false;
+  return (
+    (time !== null &&
+      s.last_completed_day !== null &&
+      day - s.last_completed_day > time.interval_days) ||
+    (meter !== null &&
+      s.reading !== null &&
+      s.last_completed_reading !== null &&
+      s.reading - s.last_completed_reading > meter.interval)
+  );
+}
+
 /** PM rule 9 Resume, on return to In service or switching back on. */
 function resume(out: PmStep, day: number) {
   const s = out.state;
   const { time, meter } = s.plan;
   const r = s.reading;
-  s.needs_attention =
-    (time !== null &&
-      s.last_completed_day !== null &&
-      day - s.last_completed_day > time.interval_days) ||
-    (meter !== null &&
-      r !== null &&
-      s.last_completed_reading !== null &&
-      r - s.last_completed_reading > meter.interval);
+  s.needs_attention = pmNeedsAttention(s, day);
   if (s.open) {
     if (s.open.asset_paused) {
       s.open.asset_paused = false;
@@ -1120,6 +1137,19 @@ function switchOn(out: PmStep, day: number) {
   s.switched_off = false;
   s.switched_off_reason = null;
   if (!assetsPaused(s)) resume(out, day);
+}
+
+function raiseNow(out: PmStep, day: number) {
+  if (out.state.open) throw new PmScheduleError("work_order_open");
+  advanceTo(out, day);
+  const s = out.state;
+  if (s.ended) throw new PmScheduleError("pm_ended");
+  if (assetsPaused(s)) throw new PmScheduleError("pm_paused");
+  if (s.switched_off) throw new PmScheduleError("pm_switched_off");
+  if (!pmNeedsAttention(s, day))
+    throw new PmScheduleError("not_overdue_for_completion");
+  // Reaching its lead point today already raised it.
+  if (!s.open) createWorkOrder(out, day);
 }
 
 /** Every due point on the meter shifts by the difference, so what is left before each is unchanged. */
