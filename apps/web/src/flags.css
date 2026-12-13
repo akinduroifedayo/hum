@@ -205,20 +205,10 @@
   font-size: var(--helper-size);
   font-weight: 600;
 }
-.flg-empty {
-  display: grid;
-  justify-items: start;
-  gap: var(--space-sm);
-  max-width: 480px;
-}
-.flg-empty p {
-  margin: 0;
-}
-/* Filtered to nothing (#822): text only, like the work order list's. */
-.flg-filtered {
+.flg-quiet {
   margin-block: var(--space-3xl);
 }
-.flg-filtered h2 {
+.flg-quiet h2 {
   margin: 0;
 }
 .flg-skeleton {

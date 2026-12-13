@@ -318,14 +318,19 @@ export function PrintLabels({
                 <legend id={`${titleId}-size-legend`}>{words.size}</legend>
                 {labelSizes.map((size) => (
                   <RadioChoice key={size} className="lst-size-row" value={size}>
-                    <span className="lst-size-name">
-                      {words.sizes[size].name}
-                    </span>
-                    <span className="lst-measure lst-row-measure">
-                      {size === "sheet"
-                        ? words.sheetRow(state.options.stock, record.copies)
-                        : words.rollMeasure[size].metric}
-                    </span>
+                    {({ isSelected }) => (
+                      <>
+                        <span className="lst-size-name">
+                          {words.sizes[size].name}
+                          {isSelected ? <Icon id="check" size={16} /> : null}
+                        </span>
+                        <span className="lst-measure lst-row-measure">
+                          {size === "sheet"
+                            ? words.sheetRow(state.options.stock, record.copies)
+                            : words.rollMeasure[size].metric}
+                        </span>
+                      </>
+                    )}
                   </RadioChoice>
                 ))}
               </fieldset>

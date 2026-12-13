@@ -1114,6 +1114,7 @@ export function WorkOrdersPage({
       <>
         <WorkOrderList
           boardSwitch={boardSwitch(null)}
+          siteName={site.name}
           timeZone={site.time_zone}
           list={list}
           rows={listed.rows}
@@ -2040,6 +2041,7 @@ function ListSentAt({ at }: { at: string }) {
 
 function WorkOrderList({
   boardSwitch,
+  siteName,
   timeZone,
   list,
   rows,
@@ -2063,6 +2065,7 @@ function WorkOrderList({
   onNew,
   onRetry,
 }: {
+  siteName: string;
   timeZone: string;
   list: ReturnType<typeof useWorkOrders>["list"];
   rows: readonly WorkOrder[];
@@ -2186,7 +2189,6 @@ function WorkOrderList({
       ) : empty?.kind === "closed" ? (
         <EmptyView
           className="wo-empty"
-          art={{ icon: "check-circle" }}
           title={words.emptyClosedTitle}
           body={words.emptyClosedBody}
         />
@@ -2195,8 +2197,13 @@ function WorkOrderList({
           className="wo-empty"
           title={
             empty.kind === "search"
-              ? words.noMatches(query.trim())
+              ? words.noResults(query.trim())
               : words.noFilterMatches
+          }
+          body={
+            empty.kind === "search"
+              ? words.searchScope(shown, siteName)
+              : undefined
           }
           actions={
             <button
@@ -2442,7 +2449,10 @@ function Queue({
           query.trim() ? (
             <li className="tray-empty" role="status">
               <p className="tray-empty-title">
-                {words.noMatches(query.trim())}
+                {words.noResults(query.trim())}
+              </p>
+              <p className="hum-type-body tray-empty-hint">
+                {words.searchScope(shown, siteName)}
               </p>
               <button
                 type="button"

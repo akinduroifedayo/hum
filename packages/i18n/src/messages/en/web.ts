@@ -2101,6 +2101,8 @@ export const web = {
   "web.flags-copy.flagsCopy.emptyBody":
     "When someone finds equipment with no record in Hum, their flag shows up here so you can add it as an asset or dismiss it.",
   "web.flags-copy.flagsCopy.emptyYours": "You haven’t flagged anything yet.",
+  "web.flags-copy.flagsCopy.emptyYoursBody":
+    "Flag something that isn’t in Hum yet, and you’ll see here whether it’s added or dismissed.",
   "web.flags-copy.flagsCopy.loadFailedTitle": "Couldn’t load flags",
   "web.flags-copy.flagsCopy.loadOfflineBody": "Connect to Hum to load flags.",
   "web.flags-copy.flagsCopy.tryAgain": "Try again",
@@ -4180,8 +4182,11 @@ export const web = {
   "web.work-orders-copy.workOrdersCopy.columns.lead": "Lead",
   "web.work-orders-copy.workOrdersCopy.backToList": "Back to work orders",
   "web.work-orders-copy.workOrdersCopy.breadcrumb": "Breadcrumb",
-  "web.work-orders-copy.workOrdersCopy.noMatches":
-    "No work orders match “{query}”.",
+  "web.work-orders-copy.workOrdersCopy.noResults": "No results for “{query}”",
+  "web.work-orders-copy.workOrdersCopy.searchScope.open":
+    "Searching open work orders at {site}.",
+  "web.work-orders-copy.workOrdersCopy.searchScope.closed":
+    "Searching closed and cancelled work orders at {site}.",
   "web.work-orders-copy.workOrdersCopy.clearSearch": "Clear search",
   "web.work-orders-copy.workOrdersCopy.noFilterMatches":
     "No work orders match these filters.",
