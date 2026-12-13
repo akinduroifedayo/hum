@@ -1,0 +1,152 @@
+import {
+  type Pm,
+  type PmOutcome,
+  type PmSkipTarget,
+  pmSkipBody,
+  pmSkipReasonProblem,
+  type ReasonProblem,
+  readPm,
+  readPmOutcome,
+} from "@hum/session";
+import type { Json, RefusalReason } from "@hum/sync";
+import type { DeviceStore, SyncState } from "@hum/sync/device";
+
+/**
+ * Asset PMs on the phone (#518). The phone reads the synced `pm` and
+ * `pm_cycle_outcome` rows; setup saves through REST, and a skip is one
+ * outbox command the server judges again when it arrives.
+ */
+
+const TABLE = "pm";
+const OUTCOMES = "pm_cycle_outcome";
+
+/** A skip this phone holds that Hum has not shown back in a pull yet. */
+export interface PmPendingSkip {
+  change_id: string;
+  cycle_index: number;
+  reason: string;
+  paused: boolean;
+}
+
+export interface PmRefusal {
+  change_id: string;
+  reason: RefusalReason;
+  detail: string | null;
+}
+
+export interface PmNode {
+  pm: Pm;
+  /** The skip's state: a PM takes no other change from the phone. */
+  sync: SyncState;
+  skip: PmPendingSkip | null;
+  refusal: PmRefusal | null;
+}
+
+function skipOf(
+  changeId: string,
+  fields: Record<string, Json>,
+): PmPendingSkip | null {
+  if (fields.kind !== "skip" || typeof fields.cycle_index !== "number")
+    return null;
+  return {
+    change_id: changeId,
+    cycle_index: fields.cycle_index,
+    reason: typeof fields.reason === "string" ? fields.reason : "",
+    paused: fields.because === "asset_not_in_service",
+  };
+}
+
+/** The PMs this phone holds at a site, each with its pending skip. */
+export function pmNodesOf(store: DeviceStore, siteId: string): PmNode[] {
+  const skips = new Map<string, PmPendingSkip>();
+  for (const change of store.commandsShown(TABLE)) {
+    if (change.site_id !== siteId) continue;
+    const skip = skipOf(change.change_id, change.fields);
+    if (skip) skips.set(change.record_id, skip);
+  }
+  return store.recordsWithSync(TABLE).flatMap(({ record, sync, refusal }) => {
+    if (record.site_id !== siteId || record.data.deleted_at != null) return [];
+    const pm = readPm({
+      ...record.data,
+      id: record.id,
+      site_id: record.site_id,
+      version: record.version,
+    });
+    if (!pm) return [];
+    return [
+      {
+        pm,
+        sync,
+        skip:
+          skips.get(pm.id) ??
+          (refusal
+            ? skipOf(refusal.change.change_id, refusal.change.fields)
+            : null),
+        refusal: refusal
+          ? {
+              change_id: refusal.change.change_id,
+              reason: refusal.reason,
+              detail: refusal.detail ?? null,
+            }
+          : null,
+      },
+    ];
+  });
+}
+
+/** Ended cycles at a site, each naming its work order when the phone holds it. */
+export function pmOutcomesOf(store: DeviceStore, siteId: string): PmOutcome[] {
+  return store.records(OUTCOMES).flatMap((row) => {
+    if (row.site_id !== siteId) return [];
+    const orderId = row.data.work_order_id;
+    const code =
+      typeof orderId === "string"
+        ? store.record("work_order", orderId)?.data.code
+        : null;
+    const outcome = readPmOutcome({
+      ...row.data,
+      id: row.id,
+      work_order_code: typeof code === "string" ? code : null,
+    });
+    return outcome ? [outcome] : [];
+  });
+}
+
+/** The site's default on-time share, or null before the site row arrives. */
+export function sitePmShare(store: DeviceStore, siteId: string): number | null {
+  const share = store.record("site", siteId)?.data.pm_tolerance_share;
+  const n = typeof share === "string" ? Number(share) : share;
+  return typeof n === "number" && Number.isFinite(n) ? n : null;
+}
+
+export type PmSkipResult =
+  | { ok: true; change_id: string }
+  | { ok: false; problem: ReasonProblem | "pm_missing" };
+
+/** Queues `Skip cycle`; it uploads when there is signal. */
+export function skipPmCycle(
+  store: DeviceStore,
+  pmId: string,
+  target: PmSkipTarget,
+  reason: string,
+  becausePaused: boolean,
+): PmSkipResult {
+  const problem = pmSkipReasonProblem(reason);
+  if (problem) return { ok: false, problem };
+  if (!store.record(TABLE, pmId)) return { ok: false, problem: "pm_missing" };
+  const change_id = store.command(TABLE, pmId, {
+    kind: "skip",
+    ...pmSkipBody(target, reason, becausePaused),
+  });
+  return { ok: true, change_id };
+}
+
+/** `Undo`: takes back a skip that hasn't started uploading. */
+export function withdrawSkip(store: DeviceStore, changeId: string): boolean {
+  return store.withdraw(changeId);
+}
+
+/** `Discard`: drops a skip Hum refused; the cycle stays as Hum has it. */
+export function discardSkip(store: DeviceStore, changeId: string): void {
+  store.discard(changeId);
+}

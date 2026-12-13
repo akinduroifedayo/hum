@@ -1,0 +1,423 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import {
+  newPmDraft,
+  type Pm,
+  type PmOutcome,
+  pmCapabilities,
+  pmPreview,
+  type WorkOrder,
+} from "@hum/session";
+import {
+  mayEdit,
+  nextText,
+  type PmAsset,
+  type PmEntry,
+  pmEntries,
+  pmListScreen,
+  pmProvenance,
+  pmSaveFailure,
+  previewRows,
+  refusalText,
+  saveFailureText,
+  skipOffer,
+  skipWords,
+  stateNote,
+  stateText,
+  toleranceText,
+} from "../src/pms/model.ts";
+import type { PmNode } from "../src/pms/store.ts";
+
+const SITE = "6f1c2a52-0d0e-4b65-9a57-1f0d7c3b9a01";
+const PRESS = "1b2c3d4e-5f60-4718-8293-a4b5c6d7e8f9";
+const PUMP = "1b2c3d4e-5f60-4718-8293-a4b5c6d7e8fa";
+const PM_A = "2c3d4e5f-6071-4829-93a4-b5c6d7e8f901";
+const PM_B = "2c3d4e5f-6071-4829-93a4-b5c6d7e8f902";
+const ORDER = "3d4e5f60-7182-4930-a4b5-c6d7e8f90112";
+
+const pm = (extra: Partial<Pm> = {}): Pm => ({
+  id: PM_A,
+  site_id: SITE,
+  code: "PM-0001",
+  asset_id: PRESS,
+  title: "Grease press bearings",
+  sub_type_id: null,
+  mode: "fixed",
+  interval_days: 30,
+  start_on: "2026-11-01",
+  lead_days: 5,
+  estimated_hours: null,
+  default_crew_id: null,
+  urgency: "normal",
+  tolerance_share: null,
+  switched_off: false,
+  next_due_on: "2026-12-31",
+  cycle_index: 2,
+  version: 1,
+  group_key: null,
+  ...extra,
+});
+
+const node = (p: Pm, extra: Partial<PmNode> = {}): PmNode => ({
+  pm: p,
+  sync: "synced",
+  skip: null,
+  refusal: null,
+  ...extra,
+});
+
+const assets: PmAsset[] = [
+  {
+    id: PRESS,
+    name: "Press 4",
+    code: "AST-0004",
+    location: "Line 2",
+    state: "in_service",
+  },
+  {
+    id: PUMP,
+    name: "Coolant pump",
+    code: "AST-0007",
+    location: "Line 2",
+    state: "out_of_service",
+  },
+];
+
+const order = (extra: Partial<WorkOrder> = {}): WorkOrder =>
+  ({
+    id: ORDER,
+    code: "WO-0042",
+    status: "approved",
+    pm: {
+      id: PM_A,
+      cycle_index: 2,
+      due_on: "2026-12-31",
+      version: 1,
+      tolerance_days: 3,
+      on_time_from: "2026-12-28",
+      on_time_through: "2027-01-03",
+      group_key: `${PRESS}:2026-12-28`,
+    },
+    ...extra,
+  }) as WorkOrder;
+
+const outcome = (extra: Partial<PmOutcome> = {}): PmOutcome => ({
+  id: "4e5f6071-8293-4a41-b5c6-d7e8f9011223",
+  pm_id: PM_A,
+  cycle_index: 1,
+  due_on: "2026-12-01",
+  ended_on: "2026-12-02",
+  outcome: "on_time",
+  reason: null,
+  work_order_id: null,
+  work_order_code: null,
+  ...extra,
+});
+
+function entries(nodes: PmNode[], extra: { orders?: WorkOrder[] } = {}) {
+  return pmEntries({
+    nodes,
+    outcomes: [
+      outcome(),
+      outcome({ id: "x", cycle_index: 0, outcome: "late" }),
+    ],
+    orders: extra.orders ?? [],
+    assets,
+    siteShare: 0.1,
+  });
+}
+
+const planner = pmCapabilities(["Planner"]);
+const teamLead = pmCapabilities(["Team lead"]);
+const viewer = pmCapabilities(["Viewer"]);
+
+describe("the PM list on the phone (#518)", () => {
+  const all = { query: "", state: "all" as const };
+
+  it("tells loading, failed and offline uncached apart before the site is saved", () => {
+    const base = {
+      held: false,
+      entries: [],
+      filter: all,
+      may: planner,
+      failed: false,
+    };
+    assert.equal(
+      pmListScreen({ ...base, online: true }).screen.kind,
+      "loading",
+    );
+    assert.equal(
+      pmListScreen({ ...base, online: true, failed: true }).screen.kind,
+      "failed",
+    );
+    assert.equal(
+      pmListScreen({ ...base, online: false, failed: true }).screen.kind,
+      "uncached",
+      "offline never offers Try again",
+    );
+  });
+
+  it("offers New PM on an empty site only to builders online", () => {
+    const base = { held: true, entries: [], filter: all, failed: false };
+    assert.deepEqual(
+      pmListScreen({ ...base, online: true, may: planner }).screen,
+      { kind: "empty", mayCreate: true },
+    );
+    assert.deepEqual(
+      pmListScreen({ ...base, online: false, may: planner }).screen,
+      { kind: "empty", mayCreate: false },
+    );
+    assert.deepEqual(
+      pmListScreen({ ...base, online: true, may: viewer }).screen,
+      { kind: "empty", mayCreate: false },
+    );
+  });
+
+  it("keeps the query for no matches, and labels saved data offline or after a failed refresh", () => {
+    const rows = entries([node(pm())]);
+    const none = pmListScreen({
+      held: true,
+      online: false,
+      failed: false,
+      entries: rows,
+      filter: { query: "chiller", state: "all" },
+      may: planner,
+    });
+    assert.deepEqual(none.screen, {
+      kind: "no_matches",
+      query: "chiller",
+      state: "all",
+    });
+    assert.equal(none.notice, "offline");
+    const failed = pmListScreen({
+      held: true,
+      online: true,
+      failed: true,
+      entries: rows,
+      filter: all,
+      may: planner,
+    });
+    assert.equal(failed.notice, "failed");
+    assert.equal(failed.screen.kind, "list");
+  });
+
+  it("groups by asset and names the paused state by the asset's state", () => {
+    const rows = entries([
+      node(pm()),
+      node(pm({ id: PM_B, asset_id: PUMP, code: "PM-0002", title: "Seals" })),
+    ]);
+    const { screen } = pmListScreen({
+      held: true,
+      online: true,
+      failed: false,
+      entries: rows,
+      filter: all,
+      may: planner,
+    });
+    assert.ok(screen.kind === "list");
+    assert.deepEqual(
+      screen.list.groups.map((g) => g.asset.name),
+      ["Coolant pump", "Press 4"],
+    );
+    const pump = rows.find((r) => r.view.pm.id === PM_B) as PmEntry;
+    assert.equal(stateText(pump.view), "Paused · Out of service");
+    assert.match(stateNote(pump) ?? "", /Coolant pump is Out of service/);
+  });
+});
+
+describe("a PM's states (#518)", () => {
+  it("reads After completion for a floating PM waiting on its open order", () => {
+    const [entry] = entries(
+      [node(pm({ mode: "floating", next_due_on: null }))],
+      {
+        orders: [order()],
+      },
+    );
+    assert.equal(
+      nextText(entry?.view.next ?? { kind: "ended" }),
+      "After completion",
+    );
+    assert.equal(entry?.view.open?.code, "WO-0042");
+    assert.match(
+      stateNote(entry as PmEntry) ?? "",
+      /set when the open work order/,
+    );
+  });
+
+  it("explains an imported switch-off and a retired asset", () => {
+    const [off] = entries([
+      node(pm({ switched_off: true, next_due_on: null })),
+    ]);
+    assert.equal(
+      nextText(off?.view.next ?? { kind: "ended" }),
+      "Imported switched off for review",
+    );
+    assert.match(stateNote(off as PmEntry) ?? "", /no new work orders/);
+    const retired = pmEntries({
+      nodes: [node(pm())],
+      outcomes: [],
+      orders: [],
+      assets: [{ ...(assets[0] as PmAsset), state: "retired" }],
+      siteShare: 0.1,
+    })[0] as PmEntry;
+    assert.equal(retired.view.state, "ended");
+    assert.match(stateNote(retired) ?? "", /Press 4 is retired/);
+    assert.equal(
+      mayEdit(retired, planner, true),
+      false,
+      "history is read-only",
+    );
+    assert.equal(skipOffer(retired, teamLead), null);
+  });
+
+  it("uses the newest cycle as the last outcome", () => {
+    const [entry] = entries([node(pm())]);
+    assert.equal(entry?.view.last?.outcome, "on_time");
+    assert.equal(entry?.history.length, 2);
+  });
+
+  it("shows the tolerance as a percent each side with its days", () => {
+    const [entry] = entries([node(pm())]);
+    assert.equal(
+      toleranceText(
+        entry?.view.tolerance ?? { share: 0, source: "site", days: 0 },
+      ),
+      "10% each side · 3 days",
+    );
+  });
+});
+
+describe("skip and setup actions (#518)", () => {
+  it("offers Skip cycle to Team lead, not to Viewer, and not while a skip is pending", () => {
+    const [entry] = entries([node(pm())], { orders: [order()] });
+    const target = skipOffer(entry as PmEntry, teamLead);
+    assert.ok(target);
+    assert.equal(skipOffer(entry as PmEntry, viewer), null);
+    const words = skipWords(target);
+    assert.equal(words.question, "Skip the cycle due Thu 31 Dec 2026?");
+    assert.equal(words.order, "Skipping cancels WO-0042 with the same reason.");
+    const [pending] = entries([
+      node(pm(), {
+        sync: "queued",
+        skip: {
+          change_id: "c",
+          cycle_index: 2,
+          reason: "Refit",
+          paused: false,
+        },
+      }),
+    ]);
+    assert.equal(skipOffer(pending as PmEntry, teamLead), null);
+  });
+
+  it("lets a paused asset's open order be skipped, with the pause as the cause", () => {
+    const pumpPm = pm({ id: PM_B, asset_id: PUMP });
+    const [entry] = entries([node(pumpPm)], {
+      orders: [
+        order({
+          pm: { ...(order().pm as NonNullable<WorkOrder["pm"]>), id: PM_B },
+        }),
+      ],
+    });
+    const target = skipOffer(entry as PmEntry, teamLead);
+    assert.equal(target?.pausedBy, "out_of_service");
+  });
+
+  it("hides setup offline and from roles that don't build", () => {
+    const [entry] = entries([node(pm())]);
+    assert.equal(mayEdit(entry as PmEntry, planner, true), true);
+    assert.equal(mayEdit(entry as PmEntry, planner, false), false);
+    assert.equal(mayEdit(entry as PmEntry, teamLead, true), false);
+  });
+
+  it("names a refused skip's reason", () => {
+    assert.match(
+      refusalText({
+        change_id: "c",
+        reason: "invalid",
+        detail: "pm_cycle_changed",
+      }),
+      /moved on/,
+    );
+    assert.match(
+      refusalText({ change_id: "c", reason: "not_allowed", detail: null }),
+      /no longer lets you skip/,
+    );
+  });
+
+  it("keeps the draft on every save failure and shows the current PM on a concurrent edit", () => {
+    assert.deepEqual(
+      pmSaveFailure({ kind: "refused", error: { error: "pm_changed" } }),
+      { kind: "changed" },
+    );
+    assert.deepEqual(
+      pmSaveFailure({ kind: "refused", error: { error: "role_refused" } }),
+      { kind: "not_allowed" },
+    );
+    assert.deepEqual(
+      pmSaveFailure({
+        kind: "refused",
+        error: { error: "bad_request", field: "lead_days" },
+      }),
+      { kind: "field", field: "lead_days" },
+    );
+    assert.deepEqual(pmSaveFailure({ kind: "unreachable" }), {
+      kind: "unreachable",
+    });
+    assert.equal(
+      saveFailureText({ kind: "unreachable" }),
+      "Couldn’t reach Hum. Your edits stay in this open form.",
+    );
+  });
+
+  it("lists the preview from the engine, with After completion for floating", () => {
+    const draft = {
+      ...newPmDraft("2026-12-13", PRESS),
+      title: "Grease",
+      interval_days: "30",
+      lead_days: "5",
+      mode: "floating" as const,
+    };
+    const rows = previewRows(
+      pmPreview(draft, { today: "2026-12-13", siteShare: 0.1 }),
+    );
+    assert.deepEqual(
+      rows.map((r) => r.label),
+      ["Due", "Work order made", "On time", "Tolerance", "Next due after that"],
+    );
+    assert.equal(rows[0]?.value, "Tue 12 Jan 2027");
+    assert.equal(rows.at(-1)?.value, "After completion");
+    assert.deepEqual(
+      previewRows(
+        pmPreview(
+          { ...draft, interval_days: "" },
+          { today: "2026-12-13", siteShare: 0.1 },
+        ),
+      ),
+      [],
+      "an unfinished draft clears the preview",
+    );
+  });
+});
+
+describe("a PM work order's provenance (#518)", () => {
+  it("shows the order's own PM version, due point and window", () => {
+    const shown = pmProvenance(
+      order({
+        pm: {
+          ...(order().pm as NonNullable<WorkOrder["pm"]>),
+          code: "PM-0001",
+          title: "Grease press bearings",
+        },
+      }),
+    );
+    assert.deepEqual(shown, {
+      pmId: PM_A,
+      name: "PM-0001 · Grease press bearings",
+      version: "Version 1",
+      due: "Thu 31 Dec 2026",
+      window: "Mon 28 Dec to Sun 3 Jan",
+    });
+    assert.equal(pmProvenance(order({ pm: undefined })), null);
+  });
+});
