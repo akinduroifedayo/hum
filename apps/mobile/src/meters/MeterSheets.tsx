@@ -1,7 +1,7 @@
 import { t } from "@hum/i18n/mobile";
 import type { Meter } from "@hum/session";
 import { radius, spacing } from "@hum/tokens";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import {
   FormSheet,
@@ -11,7 +11,8 @@ import {
   Segments,
 } from "../asset-types/ui";
 import { newDeviceId } from "../auth/device-id.ts";
-import { Field, FieldGroup, Note } from "../auth/ui";
+import { formLook } from "../auth/look.ts";
+import { BusyForm, Field, FieldGroup, Note } from "../auth/ui";
 import { Icon } from "../shell/icons";
 import { HumText, useShell } from "../shell/ui";
 import {
@@ -34,6 +35,7 @@ import {
 } from "./copy.ts";
 import type { MeterView, PhoneMeterActions, PhoneReading } from "./data.ts";
 import {
+  changedAt,
   type MeterAction,
   meterDraft,
   problemText,
@@ -46,6 +48,8 @@ export function useMeterWrite(context: MetersContext, onDone: () => void) {
   const [writer] = useState(meterWriter);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Hum may already hold what was sent, so it can't change until Hum answers.
+  const [unsure, setUnsure] = useState(false);
   const run = async (
     action: MeterAction,
     write: () => Promise<MeterAnswer<null>>,
@@ -55,12 +59,25 @@ export function useMeterWrite(context: MetersContext, onDone: () => void) {
     setError(null);
     const result = await writer.run(write, check);
     setBusy(false);
+    setUnsure(writer.checksFirst());
     if (result.kind === "done") {
       context.synced();
       onDone();
     } else setError(problemText(result.problem, action));
   };
-  return { busy, error, run };
+  return { busy, error, unsure, held: busy || unsure, run };
+}
+
+/** A segmented choice that holds still, dimmed, with the rest of its form. */
+function Choice({ held, children }: { held: boolean; children: ReactNode }) {
+  return (
+    <View
+      pointerEvents={held ? "none" : "auto"}
+      style={[styles.stack, { opacity: formLook(held).opacity }]}
+    >
+      {children}
+    </View>
+  );
 }
 
 function decide(
@@ -171,7 +188,11 @@ export function CheckSheet({
     <FormSheet
       title={t("mobile.meters.checkReading")}
       confirm={{
-        label: t("mobile.meters.confirmShort"),
+        label: t(
+          write.unsure
+            ? "mobile.meters.tryAgain"
+            : "mobile.meters.confirmShort",
+        ),
         disabled: !context.online,
         busy: write.busy,
         onPress: () =>
@@ -243,8 +264,8 @@ export function ResetSheet({
   const write = useMeterWrite(context, onClose);
   const { meter, history } = view;
   const tz = context.timeZone;
-  const [initial] = useState(
-    () => reading?.recorded_at ?? new Date().toISOString(),
+  const [initial] = useState(() =>
+    changedAt(reading, view.history.last_confirmed),
   );
   const [typed, setTyped] = useState({
     kind: "rollover" as ResetTyped["kind"],
@@ -274,7 +295,9 @@ export function ResetSheet({
           : t("mobile.meters.resetTitle")
       }
       confirm={{
-        label: t("mobile.meters.record"),
+        label: t(
+          write.unsure ? "mobile.meters.tryAgain" : "mobile.meters.record",
+        ),
         disabled: !context.online,
         busy: write.busy,
         onPress: () => {
@@ -287,102 +310,104 @@ export function ResetSheet({
     >
       {context.online ? null : <OfflineFormNote />}
       <FormProblem error={write.error} />
-      <View style={styles.stack}>
-        <Segments
-          label={t("mobile.meters.resetTitle")}
-          choices={[
-            { value: "rollover", label: t("mobile.meters.rollover") },
-            { value: "replacement", label: t("mobile.meters.replacement") },
-          ]}
-          value={typed.kind}
-          onChange={(kind) => setTyped((now) => ({ ...now, kind }))}
-        />
-        <HumText type="body" color={colors.textSecondary}>
-          {t(
-            typed.kind === "rollover"
-              ? "mobile.meters.rolloverHelp"
-              : "mobile.meters.replacementHelp",
-          )}
-        </HumText>
-      </View>
-      <FieldGroup>
-        <Field
-          label={t("mobile.meters.oldFinal")}
-          split
-          labelIcon={kindIcon}
-          mono
-          keyboardType="decimal-pad"
-          value={typed.oldFinal}
-          onChangeText={set("oldFinal")}
-          trailing={<Unit unit={meter.unit} />}
-          help={
-            last
-              ? t("mobile.meters.oldFinalHelp", {
-                  value: numberText(last.value),
-                })
-              : undefined
-          }
-          error={errors.oldFinal}
-        />
-        <Field
-          label={t("mobile.meters.newStart")}
-          split
-          labelIcon={kindIcon}
-          mono
-          keyboardType="decimal-pad"
-          value={typed.newStart}
-          onChangeText={set("newStart")}
-          trailing={<Unit unit={meter.unit} />}
-          help={t("mobile.meters.newStartHelp")}
-          error={errors.newStart}
-        />
-        <Field
-          label={t("mobile.meters.changedWhen")}
-          split
-          mono
-          value={typed.when}
-          onChangeText={set("when")}
-          placeholder={t("mobile.meters.changedWhenHelp")}
-          help={t("mobile.meters.changedWhenHelp")}
-          error={errors.when}
-        />
-      </FieldGroup>
-      <Section
-        title={t("mobile.meters.whatChanges")}
-        foot={t("mobile.meters.dueShift")}
-      >
-        <InfoRow
-          label={t("mobile.meters.useAcross")}
-          trailing={
-            <MonoValue
-              text={
-                draft.preview
-                  ? unitText(draft.preview.use)
-                  : t("mobile.meters.dash")
-              }
-            />
-          }
-          plain
-        />
-        {reading ? (
-          <InfoRow
-            label={t("mobile.meters.theReading", {
-              value: numberText(reading.value),
-            })}
-            detail={t(
-              draft.preview?.counts
-                ? "mobile.meters.countsNew"
-                : "mobile.meters.stillWaiting",
+      <BusyForm value={write.held}>
+        <Choice held={write.held}>
+          <Segments
+            label={t("mobile.meters.resetTitle")}
+            choices={[
+              { value: "rollover", label: t("mobile.meters.rollover") },
+              { value: "replacement", label: t("mobile.meters.replacement") },
+            ]}
+            value={typed.kind}
+            onChange={(kind) => setTyped((now) => ({ ...now, kind }))}
+          />
+          <HumText type="body" color={colors.textSecondary}>
+            {t(
+              typed.kind === "rollover"
+                ? "mobile.meters.rolloverHelp"
+                : "mobile.meters.replacementHelp",
             )}
+          </HumText>
+        </Choice>
+        <FieldGroup>
+          <Field
+            label={t("mobile.meters.oldFinal")}
+            split
+            labelIcon={kindIcon}
+            mono
+            keyboardType="decimal-pad"
+            value={typed.oldFinal}
+            onChangeText={set("oldFinal")}
+            trailing={<Unit unit={meter.unit} />}
+            help={
+              last
+                ? t("mobile.meters.oldFinalHelp", {
+                    value: numberText(last.value),
+                  })
+                : undefined
+            }
+            error={errors.oldFinal}
+          />
+          <Field
+            label={t("mobile.meters.newStart")}
+            split
+            labelIcon={kindIcon}
+            mono
+            keyboardType="decimal-pad"
+            value={typed.newStart}
+            onChangeText={set("newStart")}
+            trailing={<Unit unit={meter.unit} />}
+            help={t("mobile.meters.newStartHelp")}
+            error={errors.newStart}
+          />
+          <Field
+            label={t("mobile.meters.changedWhen")}
+            split
+            mono
+            value={typed.when}
+            onChangeText={set("when")}
+            placeholder={t("mobile.meters.changedWhenHelp")}
+            help={t("mobile.meters.changedWhenHelp")}
+            error={errors.when}
+          />
+        </FieldGroup>
+        <Section
+          title={t("mobile.meters.whatChanges")}
+          foot={t("mobile.meters.dueShift")}
+        >
+          <InfoRow
+            label={t("mobile.meters.useAcross")}
+            trailing={
+              <MonoValue
+                text={
+                  draft.preview
+                    ? unitText(draft.preview.use)
+                    : t("mobile.meters.dash")
+                }
+              />
+            }
             plain
           />
-        ) : null}
-        <InfoRow
-          label={t("mobile.meters.duePoints")}
-          detail={t("mobile.meters.noPM")}
-          plain
-        />
-      </Section>
+          {reading ? (
+            <InfoRow
+              label={t("mobile.meters.theReading", {
+                value: numberText(reading.value),
+              })}
+              detail={t(
+                draft.preview?.counts
+                  ? "mobile.meters.countsNew"
+                  : "mobile.meters.stillWaiting",
+              )}
+              plain
+            />
+          ) : null}
+          <InfoRow
+            label={t("mobile.meters.duePoints")}
+            detail={t("mobile.meters.noPM")}
+            plain
+          />
+        </Section>
+      </BusyForm>
     </FormSheet>
   );
 }
@@ -436,7 +461,9 @@ export function VoidSheet({
     <FormSheet
       title={t("mobile.meters.voidTitle")}
       confirm={{
-        label: t("mobile.meters.voidShort"),
+        label: t(
+          write.unsure ? "mobile.meters.tryAgain" : "mobile.meters.voidShort",
+        ),
         disabled: !context.online,
         busy: write.busy,
         onPress: () => {
@@ -453,44 +480,48 @@ export function VoidSheet({
     >
       {context.online ? null : <OfflineFormNote />}
       <FormProblem error={write.error} />
-      <Panel>
-        <View style={styles.readouts}>
-          <Readout
-            label={t("mobile.meters.thisReading")}
-            value={readingText(reading.value, meter.unit)}
-            meta={readingMeta(reading, context.timeZone)}
-          />
-          <Readout
-            label={t("mobile.meters.beforeIt")}
-            value={
-              before
-                ? readingText(before.value, meter.unit)
-                : t("mobile.meters.dash")
+      <BusyForm value={write.held}>
+        <Panel>
+          <View style={styles.readouts}>
+            <Readout
+              label={t("mobile.meters.thisReading")}
+              value={readingText(reading.value, meter.unit)}
+              meta={readingMeta(reading, context.timeZone)}
+            />
+            <Readout
+              label={t("mobile.meters.beforeIt")}
+              value={
+                before
+                  ? readingText(before.value, meter.unit)
+                  : t("mobile.meters.dash")
+              }
+              meta={before ? meterDate(before.at, context.timeZone) : undefined}
+            />
+          </View>
+        </Panel>
+        <FieldGroup>
+          <Field
+            label={t("mobile.meters.reason")}
+            value={reason}
+            onChangeText={setReason}
+            maxLength={500}
+            stacked
+            wraps
+            help={t("mobile.meters.reasonHelp")}
+            error={
+              tried && !reason.trim()
+                ? t("mobile.meters.reasonHelp")
+                : undefined
             }
-            meta={before ? meterDate(before.at, context.timeZone) : undefined}
           />
-        </View>
-      </Panel>
-      <FieldGroup>
-        <Field
-          label={t("mobile.meters.reason")}
-          value={reason}
-          onChangeText={setReason}
-          maxLength={500}
-          stacked
-          wraps
-          help={t("mobile.meters.reasonHelp")}
-          error={
-            tried && !reason.trim() ? t("mobile.meters.reasonHelp") : undefined
-          }
-        />
-      </FieldGroup>
-      <HumText type="body" color={colors.textSecondary}>
-        {t("mobile.meters.voidBody")}
-      </HumText>
-      <HumText type="meta" color={colors.textSecondary}>
-        {t("mobile.meters.activityNote")}
-      </HumText>
+        </FieldGroup>
+        <HumText type="body" color={colors.textSecondary}>
+          {t("mobile.meters.voidBody")}
+        </HumText>
+        <HumText type="meta" color={colors.textSecondary}>
+          {t("mobile.meters.activityNote")}
+        </HumText>
+      </BusyForm>
     </FormSheet>
   );
 }
@@ -547,7 +578,9 @@ export function MeterForm({
     <FormSheet
       title={t(adding ? "mobile.meters.add" : "mobile.meters.edit")}
       confirm={{
-        label: t("mobile.meters.save"),
+        label: t(
+          write.unsure ? "mobile.meters.tryAgain" : "mobile.meters.save",
+        ),
         disabled: !context.online,
         busy: write.busy,
         onPress: () => {
@@ -566,112 +599,114 @@ export function MeterForm({
     >
       {context.online ? null : <OfflineFormNote />}
       <FormProblem error={write.error} />
-      <FieldGroup>
-        <Field
-          label={t("mobile.meters.name")}
-          value={typed.name}
-          onChangeText={set("name")}
-          placeholder={t("mobile.meters.nameExample")}
-          maxLength={200}
-          error={errors.name}
-        />
-      </FieldGroup>
-      {locked && meter ? (
-        <View style={styles.stack}>
+      <BusyForm value={write.held}>
+        <FieldGroup>
+          <Field
+            label={t("mobile.meters.name")}
+            value={typed.name}
+            onChangeText={set("name")}
+            placeholder={t("mobile.meters.nameExample")}
+            maxLength={200}
+            error={errors.name}
+          />
+        </FieldGroup>
+        {locked && meter ? (
+          <View style={styles.stack}>
+            <Section>
+              <InfoRow
+                label={t("mobile.meters.kind")}
+                value={t("mobile.meters.kindUnit", {
+                  kind: kindText(meter.kind),
+                  unit: meter.unit,
+                })}
+                plain
+              />
+            </Section>
+            <View style={styles.line}>
+              <Icon name="lock" size={16} color={colors.textSecondary} />
+              <HumText
+                type="meta"
+                color={colors.textSecondary}
+                style={styles.fill}
+              >
+                {t("mobile.meters.kindLocked")}
+              </HumText>
+            </View>
+          </View>
+        ) : (
+          <>
+            <Choice held={write.held}>
+              <HumText type="meta" color={colors.textSecondary}>
+                {t("mobile.meters.kind")}
+              </HumText>
+              <Segments
+                label={t("mobile.meters.kind")}
+                choices={[
+                  { value: "hours", label: kindText("hours") },
+                  { value: "counter", label: kindText("counter") },
+                ]}
+                value={typed.kind}
+                onChange={(kind) => setTyped((now) => ({ ...now, kind }))}
+              />
+            </Choice>
+            <FieldGroup>
+              <Field
+                label={t("mobile.meters.unit")}
+                value={
+                  typed.kind === "hours"
+                    ? t("mobile.meters.hourUnit")
+                    : typed.unit
+                }
+                editable={typed.kind === "counter"}
+                onChangeText={set("unit")}
+                maxLength={40}
+                help={
+                  typed.kind === "hours"
+                    ? t("mobile.meters.hourUnitHelp")
+                    : undefined
+                }
+                error={errors.unit}
+              />
+              {adding && actions.startingReading ? (
+                <Field
+                  label={t("mobile.meters.startingReading")}
+                  split
+                  mono
+                  keyboardType="decimal-pad"
+                  value={typed.start}
+                  onChangeText={set("start")}
+                  error={errors.start}
+                />
+              ) : null}
+            </FieldGroup>
+          </>
+        )}
+        {actions.flagAt ? (
+          <FieldGroup>
+            <Field
+              label={t("mobile.meters.flagAt")}
+              mono
+              keyboardType="decimal-pad"
+              value={typed.multiple}
+              onChangeText={set("multiple")}
+              trailing={<Unit unit="×" />}
+              help={t("mobile.meters.flagAtSettingHelp")}
+              error={errors.multiple}
+            />
+          </FieldGroup>
+        ) : (
           <Section>
             <InfoRow
-              label={t("mobile.meters.kind")}
-              value={t("mobile.meters.kindUnit", {
-                kind: kindText(meter.kind),
-                unit: meter.unit,
+              label={t("mobile.meters.flagAt")}
+              detail={t("mobile.meters.adminSets")}
+              value={t("mobile.meters.multiple", {
+                multiple: numberText(meter?.flag_multiple ?? 3),
               })}
               plain
             />
           </Section>
-          <View style={styles.line}>
-            <Icon name="lock" size={16} color={colors.textSecondary} />
-            <HumText
-              type="meta"
-              color={colors.textSecondary}
-              style={styles.fill}
-            >
-              {t("mobile.meters.kindLocked")}
-            </HumText>
-          </View>
-        </View>
-      ) : (
-        <>
-          <View style={styles.stack}>
-            <HumText type="meta" color={colors.textSecondary}>
-              {t("mobile.meters.kind")}
-            </HumText>
-            <Segments
-              label={t("mobile.meters.kind")}
-              choices={[
-                { value: "hours", label: kindText("hours") },
-                { value: "counter", label: kindText("counter") },
-              ]}
-              value={typed.kind}
-              onChange={(kind) => setTyped((now) => ({ ...now, kind }))}
-            />
-          </View>
-          <FieldGroup>
-            <Field
-              label={t("mobile.meters.unit")}
-              value={
-                typed.kind === "hours"
-                  ? t("mobile.meters.hourUnit")
-                  : typed.unit
-              }
-              editable={typed.kind === "counter"}
-              onChangeText={set("unit")}
-              maxLength={40}
-              help={
-                typed.kind === "hours"
-                  ? t("mobile.meters.hourUnitHelp")
-                  : undefined
-              }
-              error={errors.unit}
-            />
-            {adding && actions.startingReading ? (
-              <Field
-                label={t("mobile.meters.startingReading")}
-                split
-                mono
-                keyboardType="decimal-pad"
-                value={typed.start}
-                onChangeText={set("start")}
-                error={errors.start}
-              />
-            ) : null}
-          </FieldGroup>
-        </>
-      )}
-      {actions.flagAt ? (
-        <FieldGroup>
-          <Field
-            label={t("mobile.meters.flagAt")}
-            mono
-            keyboardType="decimal-pad"
-            value={typed.multiple}
-            onChangeText={set("multiple")}
-            trailing={<Unit unit="×" />}
-            help={t("mobile.meters.flagAtSettingHelp")}
-            error={errors.multiple}
-          />
-        </FieldGroup>
-      ) : (
-        <Section>
-          <InfoRow
-            label={t("mobile.meters.flagAt")}
-            detail={t("mobile.meters.adminSets")}
-            value={t("mobile.meters.multiple", {
-              multiple: numberText(meter?.flag_multiple ?? 3),
-            })}
-            plain
-          />
-        </Section>
-      )}
+        )}
+      </BusyForm>
     </FormSheet>
   );
 }

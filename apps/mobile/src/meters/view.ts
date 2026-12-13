@@ -94,7 +94,10 @@ export function noneConfirmed(readings: readonly PhoneReading[]) {
 
 export function groupRow(view: MeterView, timeZone: string): GroupRow {
   const { meter, summary } = view;
-  const mine = view.history.readings.findLast((r) => r.local);
+  // A flagged reading waits for someone to check it, so it never leads the row.
+  const mine = view.history.readings.findLast(
+    (r) => r.local && r.status !== "flagged",
+  );
   const shown = mine
     ? { value: mine.value, at: mine.recorded_at }
     : summary.last_confirmed;
@@ -392,6 +395,19 @@ export interface ResetTyped {
   oldFinal: string;
   newStart: string;
   when: string;
+}
+
+/**
+ * When the counter changed, until someone says otherwise: the waiting reading's
+ * own time, but never before the last confirmed reading, which Hum refuses.
+ */
+export function changedAt(
+  reading: PhoneReading | undefined,
+  last: MeterView["history"]["last_confirmed"],
+  now = new Date().toISOString(),
+) {
+  const at = reading?.recorded_at ?? now;
+  return last && Date.parse(last.at) > Date.parse(at) ? last.at : at;
 }
 
 export function resetDraft(

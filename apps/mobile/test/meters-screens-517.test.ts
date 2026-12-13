@@ -4,6 +4,7 @@ import type { MeterPoint, ReadingDecision } from "@hum/session";
 import { deltaText, needsCheckText } from "../src/meters/copy.ts";
 import type { MeterView, PhoneReading } from "../src/meters/data.ts";
 import {
+  changedAt,
   chartDates,
   checkNoteText,
   filterEmpty,
@@ -223,6 +224,9 @@ describe("meter screen states (#517)", () => {
       TZ,
     );
     assert.equal(row.toCheck, "1 reading to check");
+    assert.equal(row.reading, "14,206 hr", "the last confirmed one leads");
+    assert.equal(row.when, "1 Dec 09:41");
+    assert.equal(row.pending, "queued");
   });
 
   it("says No forecast yet, never a made-up rate, with one reading", () => {
@@ -541,6 +545,37 @@ describe("meter forms that need a connection (#517)", () => {
     newStart: "0",
     when: typedWhen(waiting.recorded_at, TZ),
   };
+
+  it("starts the change time where Hum accepts it, after the last confirmed reading", () => {
+    const later = {
+      id: "r-3",
+      value: 8_455,
+      at: "2026-12-02T14:41:39.500Z",
+      adjustment: 0,
+    };
+    assert.equal(
+      changedAt(waiting, history.last_confirmed),
+      waiting.recorded_at,
+    );
+    assert.equal(
+      changedAt(undefined, history.last_confirmed, "2026-12-05T10:00:00.000Z"),
+      "2026-12-05T10:00:00.000Z",
+    );
+    const initial = changedAt(
+      { ...waiting, recorded_at: "2026-12-02T14:41:05.000Z" },
+      later,
+    );
+    assert.equal(initial, later.at);
+    const draft = resetDraft(
+      { ...history, last_confirmed: later },
+      waiting,
+      { ...typed, when: typedWhen(initial, TZ) },
+      initial,
+      TZ,
+    );
+    assert.equal(draft.errors.when, undefined);
+    assert.equal(draft.decision?.effective_at, later.at);
+  });
 
   it("sends the reading's own time and names it when it counts on the new meter", () => {
     const draft = resetDraft(history, waiting, typed, waiting.recorded_at, TZ);
