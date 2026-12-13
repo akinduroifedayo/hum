@@ -2539,3 +2539,6 @@ td.wo-muted {
 .wo-record-right .wo-rail-in-page .comment-compose {
   position: static;
 }
+.triage-email {
+  overflow-wrap: anywhere;
+}

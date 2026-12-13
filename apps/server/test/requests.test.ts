@@ -197,6 +197,7 @@ describe("opening a label (#167)", () => {
     assert.match(res.headers.get("set-cookie") ?? "", /SameSite=Lax/i);
     assert.deepEqual(Object.keys(res.body).sort(), ["form", "outcome"]);
     assert.deepEqual(Object.keys(res.body.form).sort(), [
+      "emails",
       "photo_limit",
       "place",
       "site",
@@ -721,6 +722,7 @@ describe("following a request (#167)", () => {
     assert.deepEqual(Object.keys(res.body).sort(), [
       "decision",
       "description",
+      "email_updates",
       "label",
       "messages",
       "photos",

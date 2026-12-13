@@ -1,4 +1,5 @@
 import {
+  type EmailUpdates,
   LABEL_PATH_PREFIX,
   MAX_REQUEST_TEXT,
   MEDIA_PART_BYTES,
@@ -9,7 +10,9 @@ import {
   type RequestDecision,
   type RequestSendError,
   type RequestStatus,
+  requestEmailOf,
   requestTokenFromPath,
+  STOP_EMAILS_HASH,
   siteClock,
 } from "@hum/session";
 import type { Failure } from "./api-call.ts";
@@ -99,6 +102,7 @@ export interface Draft {
   /** The request's id. A retry of the same body sends the same id, so it applies once. */
   id: string;
   text: string;
+  email: string;
   photos: DraftPhoto[];
   /** Photos picked and still being made into JPEG parts. */
   preparing: number;
@@ -139,6 +143,7 @@ export type FormState =
 
 export type FormEvent =
   | { type: "text_changed"; text: string }
+  | { type: "email_changed"; email: string }
   /** `picked` files chosen at once; the reducer decides how many to prepare. */
   | { type: "photos_picked"; picked: number; limit: number }
   /** Prepared photos, plus how many of the picked ones couldn't be read. */
@@ -151,7 +156,15 @@ export type FormEvent =
   | { type: "report_another"; id: string };
 
 export function emptyDraft(id: string): Draft {
-  return { id, text: "", photos: [], preparing: 0, note: null, sentBody: null };
+  return {
+    id,
+    text: "",
+    email: "",
+    photos: [],
+    preparing: 0,
+    note: null,
+    sentBody: null,
+  };
 }
 
 export function initialForm(id: string): FormState {
@@ -195,6 +208,7 @@ function holdsAfterEdit(problem: SendProblem): boolean {
 function bodySignature(draft: Draft): string {
   return JSON.stringify([
     draft.text.trim(),
+    draft.email.trim(),
     draft.photos.map((p) => [p.digest, p.byte_size, p.part_size]),
   ]);
 }
@@ -204,6 +218,9 @@ export function formReducer(state: FormState, event: FormEvent): FormState {
     case "text_changed":
       if (!editable(state)) return state;
       return edited(state, { ...state.draft, text: event.text });
+    case "email_changed":
+      if (!editable(state)) return state;
+      return edited(state, { ...state.draft, email: event.email });
     case "photos_picked": {
       if (!editable(state)) return state;
       const { draft } = state;
@@ -304,6 +321,15 @@ export function textProblem(
   return null;
 }
 
+export function emailProblem(email: string): boolean {
+  return requestEmailOf(email) === "bad_email";
+}
+
+export function sentEmail(draft: Draft): string | null {
+  const email = requestEmailOf(draft.email);
+  return email === "bad_email" ? null : email;
+}
+
 /** When a limit on this phone or network frees, as epoch ms; null when none holds. */
 export function blockedUntil(state: FormState): number | null {
   if (state.kind !== "failed") return null;
@@ -321,7 +347,12 @@ export function blockedUntil(state: FormState): number | null {
 export function maySend(state: FormState, now: number): boolean {
   if (!editable(state)) return false;
   const { draft } = state;
-  if (textProblem(draft.text) !== null || draft.preparing > 0) return false;
+  if (
+    textProblem(draft.text) !== null ||
+    emailProblem(draft.email) ||
+    draft.preparing > 0
+  )
+    return false;
   if (state.kind === "failed") {
     if (state.problem.kind === "guard") return false;
     const until = blockedUntil(state);
@@ -330,7 +361,12 @@ export function maySend(state: FormState, now: number): boolean {
   return true;
 }
 
-export function requestBody(draft: Draft, label: string): NewRequest {
+export function requestBody(
+  draft: Draft,
+  label: string,
+  withEmail = true,
+): NewRequest {
+  const email = withEmail ? requestEmailOf(draft.email) : null;
   return {
     id: draft.id,
     label,
@@ -341,6 +377,7 @@ export function requestBody(draft: Draft, label: string): NewRequest {
       part_size: p.part_size,
       digest: p.digest,
     })),
+    ...(email && email !== "bad_email" ? { email } : {}),
   };
 }
 
@@ -497,6 +534,14 @@ export interface TimelineStep {
   state: RequestDecision["state"];
   at: string;
   current: boolean;
+}
+
+export function stopCard(
+  hash: string,
+  updates: EmailUpdates,
+): "ask" | "stopped" | null {
+  if (hash !== STOP_EMAILS_HASH || updates === "none") return null;
+  return updates === "stopped" ? "stopped" : "ask";
 }
 
 /** Oldest first: `Sent`, then the decision when there is one. */

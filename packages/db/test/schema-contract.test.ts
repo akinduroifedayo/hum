@@ -86,6 +86,7 @@ describe("schema contract", () => {
         "push_device",
         "push_wake",
         "request",
+        "request_email",
         "request_suggestion",
         "schema_migration",
         "sign_in_failure",
@@ -138,6 +139,7 @@ describe("schema contract", () => {
       "device_hash",
       "ip_hash",
     ]);
+    assert.deepEqual(await redacted("request_email"), ["address"]);
   });
 
   describe("a new table", () => {

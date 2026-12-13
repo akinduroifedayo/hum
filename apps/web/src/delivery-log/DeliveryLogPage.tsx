@@ -492,7 +492,6 @@ interface Search {
   found: DeliveryRecipient[];
 }
 
-/** Search by name or email address, including people outside Hum. */
 function PersonMenu({
   api,
   siteId,
@@ -545,9 +544,8 @@ function PersonMenu({
       : []),
     ...search.found,
   ];
-  // Outside addresses match without case, as `sameRecipient` does.
   const key = (r: DeliveryRecipient) =>
-    r.kind === "person" ? r.id : `@${r.address.toLowerCase()}`;
+    r.kind === "person" ? r.id : "@outside";
   return (
     <>
       <label className="audit-search dlog-person-search">
@@ -586,7 +584,7 @@ function PersonMenu({
                 ? r.address
                   ? `${r.name} · ${r.address}`
                   : r.name
-                : `${words.outsideHum()} · ${r.address}`
+                : words.outsideHum()
             }
             onPick={() => onPick(r)}
           />

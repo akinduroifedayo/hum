@@ -3251,6 +3251,17 @@ export function createApp({
       return found ? c.json(found) : c.json({ error: "not_found" }, 404);
     });
 
+    app.post("/api/public/requests/:token/stop-emails", async (c) => {
+      const token = c.req.param("token");
+      c.header("Cache-Control", "no-store");
+      const state = isRequestToken(token)
+        ? await requests.stopEmails(token)
+        : null;
+      return state
+        ? c.json({ email_updates: state })
+        : c.json({ error: "not_found" }, 404);
+    });
+
     app.get("/api/public/requests/:token/photos/:id/parts", async (c) => {
       const req = photoRequest(c);
       if (!req) return photoError(c, { error: "not_found" });
@@ -3305,6 +3316,22 @@ export function createApp({
       return "error" in result
         ? requestsError(c, result)
         : c.json({ requests: result });
+    });
+
+    app.get("/api/sites/:siteId/requests/:id/email", async (c) => {
+      const who = await identify(c);
+      if (!who.ok) return deny(c, who.error, 401);
+      c.header("Cache-Control", "no-store");
+      const siteId = c.req.param("siteId");
+      const id = c.req.param("id");
+      if (!UUID.test(siteId) || !UUID.test(id))
+        return requestsError(c, { error: "not_found" });
+      const result = await requests.emailAddress(
+        who.identity.person_id,
+        siteId.toLowerCase(),
+        id.toLowerCase(),
+      );
+      return "error" in result ? requestsError(c, result) : c.json(result);
     });
 
     app.get("/api/sites/:siteId/request-codes", async (c) => {

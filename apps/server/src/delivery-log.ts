@@ -16,7 +16,8 @@ import type { PushFailure } from "./push.ts";
 type Recipient = { id: string; name: string };
 type RecipientChoice =
   | Recipient
-  | { address: string; id: string | null; name: string | null };
+  | { id: string; name: string; address: string }
+  | { outside: true };
 type LogError = { error: "bad_request" | "not_found" | "forbidden" };
 
 const recordTitles = {
@@ -59,7 +60,7 @@ export interface PushDeliveryEntry extends DeliverySend {
 export interface EmailDeliveryEntry extends DeliverySend {
   channel: "email";
   event: NotificationKind | "invite" | "password_reset" | null;
-  recipient: { id: string | null; name: string | null; address: string };
+  recipient: { id: string | null; name: string | null; address: string | null };
   failure: {
     reason: string;
     code: number | null;
@@ -102,7 +103,7 @@ interface PushRow extends SendRow {
 interface EmailRow extends SendRow {
   channel: "email";
   outcome: DeliveryOutcome;
-  address: string;
+  address: string | null;
   mail_failure: string | null;
   failure_code: number | null;
   failure_host: string | null;
@@ -239,7 +240,7 @@ export function createDeliveryLogService({ pool }: { pool: Pool }) {
         siteId,
         site.organisation_id,
         query.personId,
-        query.address,
+        query.outside,
         query.outcomes,
         query.channel,
         query.before?.at ?? null,
@@ -319,12 +320,14 @@ export function createDeliveryLogService({ pool }: { pool: Pool }) {
         id: string | null;
         name: string | null;
         address: string | null;
+        outside: boolean;
       }>(recipientsSql, [siteId, site.organisation_id, term]);
       return {
         recipients: list.rows.flatMap(
-          ({ id, name, address }): RecipientChoice[] => {
-            if (address !== null) return [{ id, name, address }];
-            return id !== null && name !== null ? [{ id, name }] : [];
+          ({ id, name, address, outside }): RecipientChoice[] => {
+            if (outside) return [{ outside: true }];
+            if (id === null || name === null) return [];
+            return address !== null ? [{ id, name, address }] : [{ id, name }];
           },
         ),
       };

@@ -7,6 +7,8 @@ import {
   parsePublicLabel,
   parseRequestSendError,
   parseRequestStatus,
+  parseStopEmails,
+  requestEmailOf,
   requestLink,
   requestTokenFromPath,
   siteRequestChangesOf,
@@ -128,13 +130,51 @@ describe("a new request at the boundary", () => {
 
   it("refuses unknown keys, bad ids and malformed photos", () => {
     const refused = (b: unknown) => "error" in parseNewRequest(b);
-    assert.ok(refused({ ...body, email: "a@example.test" }));
+    assert.ok(refused({ ...body, phone: "555-0100" }));
     assert.ok(refused({ ...body, id: "not-a-uuid" }));
     assert.ok(refused({ ...body, photos: [{ ...PHOTO, part_size: 1000 }] }));
     assert.ok(refused({ ...body, photos: [{ ...PHOTO, digest: "zz" }] }));
     assert.ok(refused({ ...body, photos: [PHOTO, PHOTO] }));
     assert.ok(refused({ ...body, photos: [{ ...PHOTO, id: ID }] }));
     assert.ok(refused({ ...body, photos: [{ ...PHOTO, byte_size: 0 }] }));
+  });
+
+  it("keeps an email for updates trimmed, and a blank one as none (#288)", () => {
+    assert.deepEqual(
+      parseNewRequest({ ...body, email: "  dana.reyes@example.com " }),
+      {
+        id: ID,
+        label: LABEL,
+        description: "Squeal from the drive end",
+        photos: [PHOTO],
+        email: "dana.reyes@example.com",
+      },
+    );
+    for (const blank of ["", "   ", null])
+      assert.equal(
+        "email" in parseNewRequest({ ...body, email: blank }),
+        false,
+      );
+  });
+
+  it("refuses an email that isn't one address of at most 254 characters", () => {
+    for (const email of [
+      "dana",
+      "dana@example",
+      "dana reyes@example.com",
+      "a@b@example.com",
+      "dana@exa\u0000mple.com",
+      `${"d".repeat(243)}@example.com`,
+      42,
+    ])
+      assert.deepEqual(parseNewRequest({ ...body, email }), {
+        error: "invalid",
+        field: "email",
+        problem: "bad_email",
+      });
+    const longest = `${"d".repeat(242)}@example.com`;
+    assert.equal(longest.length, 254);
+    assert.equal(requestEmailOf(longest), longest);
   });
 });
 
@@ -148,6 +188,7 @@ describe("answers from the public routes", () => {
       path: ["Packaging", "Line 3"],
     },
     photo_limit: 5,
+    emails: true,
   };
 
   it("read each label outcome", () => {
@@ -173,6 +214,9 @@ describe("answers from the public routes", () => {
       },
     );
     assert.throws(() => parsePublicLabel({ outcome: "secret" }));
+    const { emails: _, ...older } = form;
+    const read = parsePublicLabel({ outcome: "form", form: older });
+    assert.equal(read.outcome === "form" && read.form.emails, false);
   });
 
   it("read the limits with their numbers and times", () => {
@@ -231,5 +275,24 @@ describe("answers from the public routes", () => {
         },
       }),
     );
+  });
+
+  it("read the email state, never an address, and none when absent (#288)", () => {
+    const status = {
+      site: { name: "Dallas Plant 02", time_zone: "America/Chicago" },
+      place: form.place,
+      label: LABEL,
+      description: "Squeal",
+      sent_at: "2026-12-03T15:41:00.000Z",
+      photos: [],
+      decision: { state: "sent" },
+    };
+    assert.equal(
+      parseRequestStatus({ ...status, email_updates: "stopped" }).email_updates,
+      "stopped",
+    );
+    assert.equal(parseRequestStatus(status).email_updates, "none");
+    assert.equal(parseStopEmails({ email_updates: "stopped" }), "stopped");
+    assert.throws(() => parseStopEmails({ address: "dana@example.com" }));
   });
 });

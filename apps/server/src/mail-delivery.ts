@@ -181,6 +181,7 @@ export async function countWaitingMail(
 export async function dropWaitingMail(
   db: PoolClient,
   siteId: string,
+  requestId: string | null = null,
 ): Promise<number> {
   const { rows } = await db.query<{ dropped: number }>(
     `WITH waiting AS (
@@ -188,6 +189,9 @@ export async function dropWaitingMail(
        FROM mail_delivery d JOIN mail_queue q ON q.delivery_id = d.id
        WHERE d.site_id = $1 AND (d.outcome IS NULL OR d.outcome = 'failed')
          AND q.next_attempt_at IS NOT NULL
+         AND ($2::uuid IS NULL OR (d.record_table = 'request' AND d.record_id = $2::uuid
+              AND d.recipient_person_id IS NULL
+              AND d.event IN ('request_decided', 'requester_message')))
      ), dropped AS (
        UPDATE mail_delivery d SET outcome = 'not_sent',
          failure_reason = NULL, failure_code = NULL, failure_host = NULL, failure_port = NULL
@@ -200,7 +204,7 @@ export async function dropWaitingMail(
      )
      SELECT (SELECT count(*)::int FROM dropped) AS dropped,
        (SELECT count(*)::int FROM stopped) AS stopped`,
-    [siteId],
+    [siteId, requestId],
   );
   return rows[0]?.dropped ?? 0;
 }

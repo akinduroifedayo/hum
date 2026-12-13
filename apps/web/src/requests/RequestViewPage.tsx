@@ -48,6 +48,7 @@ import {
   crewsWith,
   crumbLabel,
   decidedLine,
+  emailLine,
   emailOpenState,
   headNote,
   mentionTarget,
@@ -1064,6 +1065,7 @@ function RequestSheet({
   const caption = photoCaption(request.photos, narrow);
   const level = asset ? criticalityLevel(asset.criticality) : null;
   const carried = carryOver(request.photos, hasComments);
+  const email = emailLine(request.email_updates);
   return (
     <article className="wo-page rv-request">
       <div className="wo-title-block">
@@ -1114,6 +1116,7 @@ function RequestSheet({
           {placeLine(request.location_id, placeById)}
         </p>
       )}
+      {email ? <p className="hum-type-meta at-help">{email}</p> : null}
       {request.photos.length > 0 ? (
         <div className="rv-photos">
           <ul className="wo-photos">

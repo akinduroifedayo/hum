@@ -31,21 +31,21 @@ test("delivery pagination preserves database precision and accepts legacy push c
   }
 });
 
-test("the recipient filter accepts a person or a trimmed address", () => {
+test("the recipient filter takes a person, or every requester outside Hum but never an address (#288)", () => {
   assert.equal(parseDeliveryLogQuery({ person_id: id })?.personId, id);
+  assert.equal(parseDeliveryLogQuery({ recipient: "outside" })?.outside, true);
+  assert.equal(parseDeliveryLogQuery({})?.outside, false);
   assert.equal(
-    parseDeliveryLogQuery({ recipient_address: "  Outside@Example.test  " })
-      ?.address,
-    "Outside@Example.test",
-  );
-  assert.equal(
-    parseDeliveryLogQuery({
-      person_id: id,
-      recipient_address: "outside@example.test",
-    }),
+    parseDeliveryLogQuery({ person_id: id, recipient: "outside" }),
     null,
   );
-  for (const recipient_address of [" ", "x\0y", "a".repeat(255)]) {
-    assert.equal(parseDeliveryLogQuery({ recipient_address }), null);
-  }
+  assert.equal(
+    parseDeliveryLogQuery({ recipient: "outside@example.test" }),
+    null,
+  );
+  assert.equal(
+    "address" in
+      (parseDeliveryLogQuery({ recipient_address: "a@example.test" }) ?? {}),
+    false,
+  );
 });

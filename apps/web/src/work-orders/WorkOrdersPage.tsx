@@ -121,6 +121,7 @@ import {
   recordLayoutOf,
   templateWeight,
 } from "../record-page-model.ts";
+import { seesRequesterAddress } from "../request-view-model.ts";
 import {
   type Board,
   BoardSwitch,
@@ -1086,6 +1087,7 @@ export function WorkOrdersPage({
           key={requestOpening}
           initialRequestId={requestOpening}
           api={triage}
+          seesAddress={seesRequesterAddress(session)}
           siteId={site.id}
           siteName={site.name}
           timeZone={site.time_zone}

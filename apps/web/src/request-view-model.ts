@@ -1,5 +1,6 @@
 import {
   type CommentView,
+  type EmailUpdates,
   isLocked,
   mayHere,
   type Session,
@@ -128,6 +129,24 @@ export function placeLine(
   const line = [place.name, ...parents];
   if (line.length <= max) return line.join(" · ");
   return [...line.slice(0, max - 2), "…", ...line.slice(-1)].join(" · ");
+}
+
+export function emailLine(updates: EmailUpdates | undefined): string | null {
+  if (updates === undefined) return null;
+  if (updates === "on") return words.emailOn;
+  return updates === "stopped" ? words.emailStopped : words.emailNone;
+}
+
+export function saysNothingSent(updates: EmailUpdates | undefined): boolean {
+  return updates === undefined || updates === "none";
+}
+
+export function seesRequesterAddress(session: Session): boolean {
+  return mayHere(session, "editSites");
+}
+
+export function leftAddress(updates: EmailUpdates | undefined): boolean {
+  return updates !== undefined && updates !== "none";
 }
 
 type Photo = SiteRequest["photos"][number];

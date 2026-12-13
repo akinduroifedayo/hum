@@ -93,7 +93,7 @@ export function recipientView(entry: DeliveryEntry): RecipientView {
     return { name: entry.recipient.name, address: null, outside: false };
   const { id, name, address } = entry.recipient;
   return id === null || name === null
-    ? { name: words.outsideHum(), address, outside: true }
+    ? { name: words.outsideHum(), address: null, outside: true }
     : { name, address, outside: false };
 }
 
@@ -291,9 +291,7 @@ export function sameRecipient(
 ): boolean {
   if (a === null || b === null) return a === b;
   if (a.kind === "person" && b.kind === "person") return a.id === b.id;
-  if (a.kind === "outside" && b.kind === "outside")
-    return a.address.toLowerCase() === b.address.toLowerCase();
-  return false;
+  return a.kind === "outside" && b.kind === "outside";
 }
 
 export function sameFilters(a: DeliveryFilters, b: DeliveryFilters): boolean {
@@ -324,7 +322,7 @@ export function channelChipLabel(channel: DeliveryChannel | null): string {
 }
 
 function recipientName(recipient: DeliveryRecipient): string {
-  return recipient.kind === "person" ? recipient.name : recipient.address;
+  return recipient.kind === "person" ? recipient.name : words.outsideHum();
 }
 
 export function personChipLabel(recipient: DeliveryRecipient | null): string {

@@ -111,25 +111,39 @@ test("the mixed ledger scopes recipients and counts, and pages through equal sen
 
   const internal = await get(`${base}?person_id=${personId}`);
   assert.equal(internal.matched, 2);
-  const address = new URLSearchParams({
-    recipient_address: " same@example.test ",
-  });
-  const external = await get(`${base}?${address}`);
+  const external = await get(`${base}?recipient=outside`);
   assert.equal(external.matched, 1);
-  assert.equal(external.entries[0]?.recipient.id, null);
-  assert.equal((await get(`${base}?recipient_address=same`)).matched, 0);
+  assert.deepEqual(external.entries[0]?.recipient, {
+    id: null,
+    name: null,
+    address: null,
+  });
+  await get(`${base}?recipient=same@example.test`, 400);
+  const all = await get(`${base}?channel=email`);
+  const known = all.entries.find(
+    (e): e is EmailDeliveryEntry => e.channel === "email" && !!e.recipient.id,
+  );
+  assert.equal(known?.recipient.address, "Same@Example.test");
   const email = await get(`${base}?channel=email&outcome=delivered`);
   assert.equal(email.total, 3);
   assert.equal(email.matched, 2);
 
-  const picker = await get<{
-    recipients: { id: string | null; address?: string }[];
-  }>(`${base}/recipients?q=example.test`);
-  assert.equal(picker.recipients.length, 2);
-  assert.equal(
-    picker.recipients.find((r) => r.id === null)?.address,
-    "Same@Example.test",
-  );
+  type Choices = {
+    recipients: (
+      | { id: string; name: string; address?: string }
+      | { outside: true }
+    )[];
+  };
+  const searched = await get<Choices>(`${base}/recipients?q=example.test`);
+  assert.equal(searched.recipients.length, 1);
+  assert.deepEqual(searched.recipients[0], {
+    id: personId,
+    name: "Ledger Person",
+    address: "Same@Example.test",
+  });
+  const picker = await get<Choices>(`${base}/recipients`);
+  assert.deepEqual(picker.recipients.at(-1), { outside: true });
+  assert.doesNotMatch(JSON.stringify(picker), /Other@|Expired@|Queued@/);
   await get(
     `/api/sites/${other.id}/delivery-log/recipients?q=example.test`,
     403,
@@ -182,6 +196,7 @@ test("the ledger only links a request for an Admin who can open request triage",
     );
     assert.equal(response.status, 200, await response.clone().text());
     const log = (await response.json()) as DeliveryLogPage<EmailDeliveryEntry>;
+    assert.equal(log.entries[0]?.recipient.address, null);
     assert.deepEqual(log.entries[0]?.record, {
       kind: "request",
       code: null,
