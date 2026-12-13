@@ -697,7 +697,11 @@ function ComposerSheet({
             style={{ backgroundColor: colors.surface }}
             contentContainerStyle={styles.sheet}
           >
-            <TextButton label={t("mobile.comments.cancel")} onPress={leave} />
+            <TextButton
+              align="start"
+              label={t("mobile.comments.cancel")}
+              onPress={leave}
+            />
             {thread.mayMessage && !edit && !saved ? (
               <View style={styles.photos}>
                 <TextButton
@@ -906,7 +910,7 @@ const styles = StyleSheet.create({
     padding: spacing.lg,
     // #824 G1 (design ruling 7655449227): Cancel's frame starts where the
     // grabber's 60 x 33 area ends, so the grabber never takes its target.
-    paddingTop: spacing["2xl"],
+    paddingTop: spacing.md,
     paddingBottom: spacing.xl,
     gap: spacing.sm,
   },

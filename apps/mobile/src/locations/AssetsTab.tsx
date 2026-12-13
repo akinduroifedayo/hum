@@ -1572,6 +1572,7 @@ function SearchBar({
       onChangeText={onChange}
       autoFocus
       autoCorrect={false}
+      spellCheck={false}
       returnKeyType="search"
       accessibilityLabel={spokenText(searchCopy.label)}
       placeholder={searchCopy.placeholder}

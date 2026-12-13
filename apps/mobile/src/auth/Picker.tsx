@@ -123,6 +123,7 @@ function Body({
         placeholderTextColor={colors.textMuted}
         accessibilityLabel={spokenText(searchLabel)}
         autoCorrect={false}
+        spellCheck={allowCustom ? undefined : false}
         autoCapitalize="none"
         selectionColor={colors.focus}
         style={[

@@ -894,6 +894,7 @@ function Input({
   highlighted,
   multiline,
   placeholder,
+  search,
 }: {
   label: string;
   help?: string;
@@ -904,6 +905,7 @@ function Input({
   highlighted?: boolean;
   multiline?: boolean;
   placeholder?: string;
+  search?: boolean;
 }) {
   const { colors } = useShell();
   return (
@@ -917,6 +919,8 @@ function Input({
         onChangeText={onChange}
         onFocus={onFocus}
         multiline={multiline}
+        autoCorrect={search ? false : undefined}
+        spellCheck={search ? false : undefined}
         placeholder={placeholder}
         placeholderTextColor={colors.textMuted}
         selectionColor={colors.focus}
@@ -2038,6 +2042,7 @@ function AttachForm({
         label={words.attachSearch(data.siteName)}
         value={query}
         onChange={setQuery}
+        search
       />
       {here.length > 0 ? (
         <Group

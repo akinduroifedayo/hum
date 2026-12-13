@@ -473,8 +473,10 @@ export const mobile = {
   "mobile.cost.rollup.period.30d": "Last 30 days",
   "mobile.cost.rollup.period.year": "This year",
   "mobile.cost.rollup.scope": "{from} to {to}",
-  "mobile.cost.rollup.scopeWithChildren":
-    "{from} to {to} · includes {value} child assets",
+  "mobile.cost.rollup.scopeAndChildren": {
+    one: "{from} to {to} · includes {count} child asset",
+    other: "{from} to {to} · includes {count} child assets",
+  },
   "mobile.cost.rollup.direct":
     "Direct charges to this asset: {amount} · {value} lines",
   "mobile.cost.rollup.allAssets": "All assets",

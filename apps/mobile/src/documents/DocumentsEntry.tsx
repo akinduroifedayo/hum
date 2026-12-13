@@ -631,6 +631,7 @@ function RecordDocuments({
   return (
     <>
       <DocumentRow
+        inset
         icon="file"
         title={label}
         detail={

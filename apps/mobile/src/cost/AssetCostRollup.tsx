@@ -7,6 +7,7 @@ import { SecondaryAction, Section, Tabs } from "../asset-types/ui";
 import { Chip } from "../audit/ui";
 import { TextButton } from "../auth/ui";
 import { Icon } from "../shell/icons";
+import { screenMargin } from "../shell/layout.ts";
 import { HumText, Press, RecordTag, useShell } from "../shell/ui";
 import type { CostApi, RollupState } from "./api.ts";
 import { CostReadout } from "./CostReadout";
@@ -22,6 +23,7 @@ import {
   rollupGroups,
   rollupKindFilters,
   rollupPeriod,
+  rollupScopeLine,
   rollupView,
   scopeTotals,
 } from "./rollup.ts";
@@ -62,7 +64,7 @@ export function AssetCostRollup({
     drawing: (id: string) => string | null;
   };
 }) {
-  const { colors } = useShell();
+  const { colors, platform } = useShell();
   const [periodId, setPeriodId] = useState<RollupPeriodId>(
     DEFAULT_ROLLUP_PERIOD,
   );
@@ -177,7 +179,7 @@ export function AssetCostRollup({
   );
 
   return (
-    <View style={{ gap: 8 }}>
+    <View style={{ gap: 8, paddingHorizontal: screenMargin }}>
       <Tabs
         tabs={ROLLUP_PERIODS.map((id) => ({
           value: id,
@@ -187,13 +189,7 @@ export function AssetCostRollup({
         onChange={setPeriodId}
       />
       <HumText type="meta" color={colors.textSecondary}>
-        {children.length > 0
-          ? t("mobile.cost.rollup.scopeWithChildren", {
-              from: period.from,
-              to: period.to,
-              value: String(children.length),
-            })
-          : t("mobile.cost.rollup.scope", { from: period.from, to: period.to })}
+        {rollupScopeLine(period, children.length)}
       </HumText>
       {/* The shared readout; its tiles stay static here (no `lines`). */}
       <CostReadout
@@ -291,32 +287,39 @@ export function AssetCostRollup({
             </View>
           ) : (
             <>
-              {/* One shared inset section: the roll-up has no days. */}
-              <Section
-                title={t("mobile.cost.rollup.newestFirst", {
-                  value: String(view.lines),
-                })}
+              {/* One shared section: the roll-up has no days. Android's run the
+                  page's full width, with their rows on the margin. */}
+              <View
+                style={
+                  platform === "android" && { marginHorizontal: -screenMargin }
+                }
               >
-                {view.groups.map((group) => (
-                  <GroupRow
-                    key={group.key}
-                    group={group}
-                    currency={currency}
-                    assetName={tree.name(group.assetId)}
-                    open={f.open.has(group.key)}
-                    onOpenWorkOrder={
-                      hasWorkOrder(group.workOrder.id)
-                        ? () => onOpenWorkOrder(group.workOrder.id)
-                        : undefined
-                    }
-                    onToggle={() => {
-                      const open = new Set(f.open);
-                      if (!open.delete(group.key)) open.add(group.key);
-                      set({ open });
-                    }}
-                  />
-                ))}
-              </Section>
+                <Section
+                  title={t("mobile.cost.rollup.newestFirst", {
+                    value: String(view.lines),
+                  })}
+                >
+                  {view.groups.map((group) => (
+                    <GroupRow
+                      key={group.key}
+                      group={group}
+                      currency={currency}
+                      assetName={tree.name(group.assetId)}
+                      open={f.open.has(group.key)}
+                      onOpenWorkOrder={
+                        hasWorkOrder(group.workOrder.id)
+                          ? () => onOpenWorkOrder(group.workOrder.id)
+                          : undefined
+                      }
+                      onToggle={() => {
+                        const open = new Set(f.open);
+                        if (!open.delete(group.key)) open.add(group.key);
+                        set({ open });
+                      }}
+                    />
+                  ))}
+                </Section>
+              </View>
               {view.more > 0 ? (
                 <TextButton
                   label={t("mobile.cost.rollup.showMore")}

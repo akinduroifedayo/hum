@@ -107,6 +107,8 @@ export function AndroidMovePicker({
               label={words.findPlace}
               value={query}
               onChangeText={setQuery}
+              autoCorrect={false}
+              spellCheck={false}
             />
           </FieldGroup>
         </View>

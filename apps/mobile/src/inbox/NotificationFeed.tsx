@@ -5,10 +5,11 @@ import {
   spokenText,
 } from "@hum/session";
 import { motion, radius, spacing } from "@hum/tokens";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import {
   Animated,
   Easing,
+  PanResponder,
   StyleSheet,
   useWindowDimensions,
   View,
@@ -61,6 +62,7 @@ import {
 import type { NotificationView } from "./notifications-api.ts";
 import {
   inBackEdge,
+  movedSideways,
   type SwipeRead,
   swipeIntentOf,
   swipeOffsetOf,
@@ -688,9 +690,22 @@ function SwipeToRead({
     transform: [{ translateX: x.get() }],
   }));
   const behind = useAnimatedStyle(() => ({ opacity: reveal.get() }));
+  const sideways = useMemo(
+    () =>
+      PanResponder.create({
+        onMoveShouldSetPanResponderCapture: (_, { dx, dy }) =>
+          movedSideways(dx, dy),
+        // The list can still scroll under the same finger.
+        onShouldBlockNativeResponder: () => false,
+      }),
+    [],
+  );
 
   return (
-    <View onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
+    <View
+      {...sideways.panHandlers}
+      onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
+    >
       {enabled ? (
         <Reanimated.View
           pointerEvents="none"

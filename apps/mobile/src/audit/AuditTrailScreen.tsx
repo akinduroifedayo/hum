@@ -644,6 +644,7 @@ function SearchField({
         placeholderTextColor={colors.textMuted}
         accessibilityLabel={spokenText(words.search)}
         autoCorrect={false}
+        spellCheck={false}
         autoCapitalize="none"
         returnKeyType="search"
         style={[

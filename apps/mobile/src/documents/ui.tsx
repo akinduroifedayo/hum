@@ -165,6 +165,7 @@ export function DocumentRow({
   offline = false,
   muted = false,
   grouped = false,
+  inset = false,
   onPress,
 }: {
   icon: "file" | "image" | "table";
@@ -181,6 +182,8 @@ export function DocumentRow({
   muted?: boolean;
   /** Inside a `Section` group, which draws the hairlines. */
   grouped?: boolean;
+  /** On a page that leaves the side margin to its rows. */
+  inset?: boolean;
   onPress: () => void;
 }) {
   const { colors } = useShell();
@@ -216,6 +219,7 @@ export function DocumentRow({
               borderBottomWidth: StyleSheet.hairlineWidth,
               borderColor: colors.hairline,
             },
+        inset && styles.inset,
       ]}
     >
       <View style={styles.lane}>
@@ -397,6 +401,7 @@ const styles = StyleSheet.create({
     gap: spacing.md,
   },
   grouped: { paddingHorizontal: spacing.lg },
+  inset: { paddingHorizontal: spacing.lg },
   lane: { width: 24, alignItems: "center" },
   rowText: { flex: 1, gap: spacing.unit },
   pills: {
