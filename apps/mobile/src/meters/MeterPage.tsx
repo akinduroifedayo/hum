@@ -729,10 +729,13 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
     marginTop: spacing.sm,
   },
+  // The same box as SecondaryAction, so the two line up side by side.
   filled: {
+    alignSelf: "flex-start",
     alignItems: "center",
     justifyContent: "center",
     paddingHorizontal: spacing.md,
+    marginTop: spacing.sm,
     borderRadius: radius.md,
   },
   strong: { fontWeight: "600" },
