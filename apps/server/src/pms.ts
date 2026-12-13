@@ -463,9 +463,11 @@ async function detail(db: Db, pm: PmRow) {
       pm_due_on: string;
       pm_version: number;
       pm_tolerance_days: number;
+      started: boolean;
     }>(
       `SELECT id, code, status, pm_cycle_index, pm_due_on::text, pm_version,
-        pm_tolerance_days FROM work_order WHERE pm_id=$1 AND ${OPEN_ORDER}`,
+        pm_tolerance_days, hum_work_order_started(id) AS started
+        FROM work_order WHERE pm_id=$1 AND ${OPEN_ORDER}`,
       [pm.id],
     ),
     latestVersion(db, pm.id),
