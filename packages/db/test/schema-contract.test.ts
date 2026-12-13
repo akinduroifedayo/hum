@@ -30,7 +30,7 @@ describe("schema contract", () => {
     assert.deepEqual(await migrate(pool), []);
   });
 
-  it("covers the tables so far: organisation, site, the audit trail and its exports, sync, sign-in, locations, asset types, label prints, equipment flags, AI settings, work orders and their photos and recordings, priority settings, documents, requests, crews and shifts, holds, hold reasons and time, close-outs and their settings, AI close-out drafts and their ledger, locked weeks, checklists, contractor guests, labour rates, time categories, time costs and time sheet exports, other costs and their categories, comments and their versions, the notifications class (events, notifications and their items, push devices and wakes) and notification settings", async () => {
+  it("covers the tables so far: organisation, site, the audit trail and its exports, sync, sign-in, locations, asset types, label prints, equipment flags, AI settings, work orders and their photos and recordings, priority settings, documents, requests, crews and shifts, holds, hold reasons and time, close-outs and their settings, AI close-out drafts and their ledger, locked weeks, checklists, contractor guests, labour rates, time categories, time costs and time sheet exports, other costs and their categories, comments and their versions, the notifications class (events, notifications and their items, push devices and wakes) notification settings, and outside agents and their keys", async () => {
     const res = await pool.query<{ table_name: string }>(
       `SELECT table_name FROM information_schema.tables
        WHERE table_schema = 'public' ORDER BY table_name`,
@@ -38,6 +38,8 @@ describe("schema contract", () => {
     assert.deepEqual(
       res.rows.map((r) => r.table_name),
       [
+        "agent",
+        "agent_key",
         "asset",
         "asset_downtime",
         "asset_event",
@@ -140,6 +142,7 @@ describe("schema contract", () => {
       "ip_hash",
     ]);
     assert.deepEqual(await redacted("request_email"), ["address"]);
+    assert.deepEqual(await redacted("agent_key"), ["key_hash"]);
   });
 
   describe("a new table", () => {
