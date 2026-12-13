@@ -7,6 +7,22 @@ export const session = {
     "Build, change and switch PMs and routes on or off; approve an AI-drafted PM",
   "session.pm.skip": "Skip a PM cycle, with a reason",
   "session.pm.outcome_recorded": "PM cycle outcome recorded",
+  "session.pm-contents.checklistNone": "No steps",
+  "session.pm-contents.checklistSteps": {
+    one: "{count} step",
+    other: "{count} steps",
+  },
+  "session.pm-contents.checklistSections": "{steps} · {sections}",
+  "session.pm-contents.partsNone": "No planned parts",
+  "session.pm-contents.part": "{quantity} × {name}",
+  "session.pm-contents.andMore": "{line} and {count} more",
+  "session.pm-contents.instructionsNone": "No work instructions",
+  "session.pm-contents.instruction": "{title} · {state}",
+  "session.pm-contents.issued": "Version {number}",
+  "session.pm-contents.safetyIssued":
+    "Version {number} · Approved safety procedure",
+  "session.pm-contents.notIssued": "No version issued yet",
+  "session.pm-contents.safetyNotApproved": "Safety procedure not approved yet",
   "session.meter.value": "Meter reading",
   "session.meter.record": "Record a meter reading",
   "session.meter.manage":
