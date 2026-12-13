@@ -4056,4 +4056,203 @@ export const mobile = {
   "mobile.inbox.notifications.backToInbox": "Back to Inbox",
   "mobile.inbox.notifications.inbox": "Inbox",
   "mobile.push.channel": "Notifications",
+  "mobile.meters.meters": "Meters",
+  "mobile.meters.add": "Add meter",
+  "mobile.meters.edit": "Edit meter",
+  "mobile.meters.recordMany": "Record readings",
+  "mobile.meters.readingsSheet": "Readings",
+  "mobile.meters.lastConfirmed": "Last confirmed",
+  "mobile.meters.forecast": "Forecast",
+  "mobile.meters.flagAt": "Flag at",
+  "mobile.meters.multiple": "{multiple} ×",
+  "mobile.meters.hours": "Hours",
+  "mobile.meters.counter": "Counter",
+  "mobile.meters.kindUnit": "{kind} · {unit}",
+  "mobile.meters.hourUnit": "hr",
+  "mobile.meters.numberUnit": "{value} {unit}",
+  "mobile.meters.rate": "{reading} a day",
+  "mobile.meters.readingWhen": "{reading} · {when}",
+  "mobile.meters.averageLabel": "Average use per day, last 30 days",
+  "mobile.meters.noForecast": "No forecast",
+  "mobile.meters.noForecastHelp":
+    "A forecast needs two confirmed readings in the last 30 days.",
+  "mobile.meters.noForecastShortSpan":
+    "A forecast needs readings at least a day apart in the last 30 days.",
+  "mobile.meters.noPM": "No PM uses this meter yet",
+  "mobile.meters.needsCheck": {
+    one: "1 reading to check",
+    other: "{count} readings to check",
+  },
+  "mobile.meters.checkReading": "Check reading",
+  "mobile.meters.confirm": "Confirm reading",
+  "mobile.meters.confirmShort": "Confirm",
+  "mobile.meters.reset": "Record rollover or replacement",
+  "mobile.meters.resetTitle": "Rollover or replacement",
+  "mobile.meters.needsCheckBody":
+    "{reading} on {when} {reason}. It’s saved. Hum leaves it out of the forecast and due points until someone confirms it or records a rollover or replacement.",
+  "mobile.meters.needsCheckBodyHigh":
+    "{reading} on {when} {reason}. It’s saved. Hum leaves it out of the forecast and due points until someone confirms it or corrects it.",
+  "mobile.meters.checkRoles":
+    "A Team lead, Planner or Supervisor can confirm it.",
+  "mobile.meters.checkOffline": "Checking a reading needs a connection.",
+  "mobile.meters.useChart": "Use per day · Last 30 days",
+  "mobile.meters.chartAverage": "avg {value} a day",
+  "mobile.meters.chartFlagged":
+    "Hatched: the flagged reading. Not counted until someone checks it.",
+  "mobile.meters.readings": "Readings",
+  "mobile.meters.filters": "Reading filters",
+  "mobile.meters.all": "All",
+  "mobile.meters.toCheck": "To check {count}",
+  "mobile.meters.voidCount": "Void {count}",
+  "mobile.meters.typed": "Typed",
+  "mobile.meters.scanned": "Scanned",
+  "mobile.meters.scannedAt": "Scanned {time}",
+  "mobile.meters.route": "Route checkpoint",
+  "mobile.meters.sensor": "Sensor",
+  "mobile.meters.confirmedBy": "Flagged, confirmed by {name} {when}",
+  "mobile.meters.voidBy": "Void · {name}: {reason}",
+  "mobile.meters.voidReading": "Void reading…",
+  "mobile.meters.showActivity": "Show in Activity",
+  "mobile.meters.readingActions": "Actions for {reading}",
+  "mobile.meters.thisReading": "This reading",
+  "mobile.meters.beforeIt": "Last confirmed before it",
+  "mobile.meters.readingMeta": "{when} · {name} · {source}",
+  "mobile.meters.useSince": "{meta} · {use}",
+  "mobile.meters.voidTitle": "Void reading",
+  "mobile.meters.voidShort": "Void",
+  "mobile.meters.voidBody":
+    "It stays in the history, struck through, with who voided it, when and why. It’s never deleted. It counts for nothing: new readings compare with the last confirmed reading that isn’t void, and the forecast and due points are worked out again.",
+  "mobile.meters.reason": "Reason",
+  "mobile.meters.reasonHelp": "Required. Everyone who opens the meter sees it.",
+  "mobile.meters.activityNote": "Goes in Activity and the audit trail.",
+  "mobile.meters.kind": "Kind",
+  "mobile.meters.unit": "Unit",
+  "mobile.meters.skip": "Leave blank to skip",
+  "mobile.meters.lastLine": "Last confirmed {reading} · {when}",
+  "mobile.meters.lastNone": "Last confirmed —",
+  "mobile.meters.delta": "{value} since {date}",
+  "mobile.meters.taken": "Taken now, {when}. Readings are added, never edited.",
+  "mobile.meters.saveShort": "Save {count}",
+  "mobile.meters.save": "Save",
+  "mobile.meters.record": "Record",
+  "mobile.meters.numberError": "Use numbers only, like 14,298.",
+  "mobile.meters.recordFailed":
+    "Couldn’t save. Nothing was saved, and what you typed is still here. Try Save again.",
+  "mobile.meters.confirmFailed":
+    "Couldn’t confirm this reading. Try Confirm reading again.",
+  "mobile.meters.rolloverFailed":
+    "Couldn’t record the rollover. What you typed is still here. Try Record rollover again.",
+  "mobile.meters.replacementFailed":
+    "Couldn’t record the replacement. What you typed is still here. Try Record replacement again.",
+  "mobile.meters.voidFailed":
+    "Couldn’t void this reading. Your reason is still here. Try Void reading again.",
+  "mobile.meters.meterFailed":
+    "Couldn’t save this meter. What you typed is still here.",
+  "mobile.meters.meterChanged":
+    "This meter has readings now. Its kind and unit stay fixed.",
+  "mobile.meters.readingChanged":
+    "This reading has changed. Check the current readings before trying again.",
+  "mobile.meters.unknown":
+    "Hum couldn’t verify the save. Refresh the readings before trying again. What you typed stays here.",
+  "mobile.meters.unknownAdd":
+    "Hum couldn’t verify whether it added this meter. Check the meter list before adding it again.",
+  "mobile.meters.lower": "Lower than the last confirmed reading ({last})",
+  "mobile.meters.lowerShort": "Lower than the last confirmed reading",
+  "mobile.meters.lowerBodyShort": "is lower than the last confirmed reading",
+  "mobile.meters.counterNext":
+    "If the meter was replaced or rolled over, a Team lead, Planner or Supervisor records that next.",
+  "mobile.meters.highUse":
+    "{change} in {days}. More than {multiple} × the usual {average} a day",
+  "mobile.meters.highUseShort": "More than {multiple} × the usual use per day",
+  "mobile.meters.highUseBody":
+    "implies more than {multiple} × the usual use per day",
+  "mobile.meters.hoursLimit":
+    "{change} in {days}. An hour meter can’t run more than 24 hours a day",
+  "mobile.meters.hoursLimitShort":
+    "An hour meter can’t run more than 24 hours a day",
+  "mobile.meters.hoursLimitBody": "implies more than 24 hours a day",
+  "mobile.meters.days": { one: "1 day", other: "{value} days" },
+  "mobile.meters.lessThanDay": "less than a day",
+  "mobile.meters.flagStillSaves":
+    "It still saves. Hum leaves it out of the forecast until a Team lead, Planner or Supervisor checks it.",
+  "mobile.meters.provisional":
+    "Checked on this phone. Hum checks again when it uploads, and that check counts.",
+  "mobile.meters.confirmHelp":
+    "if the meter really reads {value}. New readings compare with it, and it counts for the forecast and due points.",
+  "mobile.meters.resetHelp":
+    "if the counter started again or a new meter was fitted.",
+  "mobile.meters.rollover": "Rollover",
+  "mobile.meters.replacement": "Replacement",
+  "mobile.meters.rolloverHelp":
+    "The counter passed its highest number and started again.",
+  "mobile.meters.replacementHelp":
+    "A new meter was fitted, or the old one was reset.",
+  "mobile.meters.oldFinal": "Old meter’s final reading",
+  "mobile.meters.oldFinalHelp": "At least the last confirmed, {value}",
+  "mobile.meters.newStart": "New meter’s start reading",
+  "mobile.meters.newStartHelp": "Usually 0",
+  "mobile.meters.changedWhen": "When it changed",
+  "mobile.meters.changedWhenHelp": "YYYY-MM-DD HH:MM",
+  "mobile.meters.resetAtError":
+    "Enter a time on or after the last confirmed reading.",
+  "mobile.meters.resetFinalError":
+    "Enter a final reading at least as high as the last confirmed reading.",
+  "mobile.meters.resetStartError": "Enter zero or a positive reading.",
+  "mobile.meters.carryUse": "Use carries on across the change",
+  "mobile.meters.carryMath": "{before} + {after} = {total}",
+  "mobile.meters.resetReadings": "{old} → {start}",
+  "mobile.meters.countsNew": "Counts, on the new meter",
+  "mobile.meters.stillWaiting": "The reading still needs checking.",
+  "mobile.meters.duePoints": "Due points",
+  "mobile.meters.dueShift":
+    "Every due point on this meter moves by the same amount.",
+  "mobile.meters.name": "Name",
+  "mobile.meters.nameExample": "For example, Run hours",
+  "mobile.meters.nameError": "Give the meter a name.",
+  "mobile.meters.unitError": "Give the meter a unit.",
+  "mobile.meters.flagAtError": "Enter a multiple greater than zero.",
+  "mobile.meters.hourUnitHelp": "Hours meters always use hr.",
+  "mobile.meters.startingReading": "Starting reading (optional)",
+  "mobile.meters.kindLocked":
+    "Kind and unit stay fixed once the meter has readings.",
+  "mobile.meters.flagAtSettingHelp":
+    "Hum flags a reading when daily use is more than this many times the 30-day average. Hum skips this check when there’s no forecast or the average is zero.",
+  "mobile.meters.adminSets": "An Admin sets this",
+  "mobile.meters.noMeters": "No meters on this asset",
+  "mobile.meters.noMetersEditor":
+    "Add a meter to track run hours or counts. PMs can then fall due on a reading.",
+  "mobile.meters.noMetersReader": "A Planner or Storekeeper can add one.",
+  "mobile.meters.noReadings": "No readings yet",
+  "mobile.meters.loading": "Loading readings",
+  "mobile.meters.offlineBody": "Connect to Hum to load readings.",
+  "mobile.meters.loadFailedTitle": "Couldn’t load readings",
+  "mobile.meters.offlineSaved": "Saved {when}",
+  "mobile.meters.tryAgain": "Try again",
+  "mobile.meters.refreshFailed":
+    "Couldn’t refresh. Showing the last readings this device saved.",
+  "mobile.meters.noFlagged": "No readings to check",
+  "mobile.meters.noVoids": "No void readings",
+  "mobile.meters.showAll": "Show all readings",
+  "mobile.meters.lateEntry": "Late entry · {reason}",
+  "mobile.meters.held": "Waiting for a Supervisor · guest access ended",
+  "mobile.meters.lateRetired": "Sent after the asset retired",
+  "mobile.meters.lateAccess": "Sent after access ended",
+  "mobile.meters.lateClosed": "Sent after the PM closed",
+  "mobile.meters.lateCancelled": "Sent after the PM was cancelled",
+  "mobile.meters.lateCompleted": "Sent after the PM was completed",
+  "mobile.meters.lateSignedOff": "Sent after sign-off",
+  "mobile.meters.savedToast": {
+    one: "1 reading saved on this phone",
+    other: "{count} readings saved on this phone",
+  },
+  "mobile.meters.savedToastBody": {
+    one: "No signal. It uploads when you’re back online.",
+    other: "No signal. They upload when you’re back online.",
+  },
+  "mobile.meters.savedSnackbar": {
+    one: "1 reading saved on this phone. It uploads when you’re back online.",
+    other:
+      "{count} readings saved on this phone. They upload when you’re back online.",
+  },
+  "mobile.meters.dash": "—",
 } as const satisfies Catalog;

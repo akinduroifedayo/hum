@@ -1,0 +1,686 @@
+import { t } from "@hum/i18n/mobile";
+import type { Meter } from "@hum/session";
+import { radius, spacing } from "@hum/tokens";
+import { useState } from "react";
+import { StyleSheet, View } from "react-native";
+import {
+  FormSheet,
+  InfoRow,
+  OfflineFormNote,
+  Section,
+  Segments,
+} from "../asset-types/ui";
+import { newDeviceId } from "../auth/device-id.ts";
+import { Field, FieldGroup, Note } from "../auth/ui";
+import { Icon } from "../shell/icons";
+import { HumText, useShell } from "../shell/ui";
+import {
+  type MeterAnswer,
+  type MeterDecision,
+  meterWriter,
+  type Recovery,
+  recoverDecision,
+  recoverMeter,
+} from "./api.ts";
+import type { MeterAsset, MetersContext } from "./context.ts";
+import {
+  kindText,
+  meterDate,
+  numberText,
+  readingText,
+  sourceText,
+  storedFlagText,
+} from "./copy.ts";
+import type { MeterView, PhoneMeterActions, PhoneReading } from "./data.ts";
+import {
+  type MeterAction,
+  meterDraft,
+  problemText,
+  type ResetTyped,
+  resetDraft,
+  typedWhen,
+} from "./view.ts";
+
+/**
+ * The meter forms that need a connection (#517): Check reading, rollover or
+ * replacement, Void reading, and Add or Edit meter. Each goes to Hum, then
+ * the phone syncs. With no connection the open form keeps what was typed and
+ * its confirm waits.
+ */
+
+export function useMeterWrite(context: MetersContext, onDone: () => void) {
+  const [writer] = useState(meterWriter);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const run = async (
+    action: MeterAction,
+    write: () => Promise<MeterAnswer<null>>,
+    check: () => Promise<Recovery>,
+  ) => {
+    setBusy(true);
+    setError(null);
+    const result = await writer.run(write, check);
+    setBusy(false);
+    if (result.kind === "done") {
+      context.synced();
+      onDone();
+    } else setError(problemText(result.problem, action));
+  };
+  return { busy, error, run };
+}
+
+function decide(
+  context: MetersContext,
+  write: ReturnType<typeof useMeterWrite>,
+  meterId: string,
+  action: MeterAction,
+  decision: MeterDecision,
+) {
+  void write.run(
+    action,
+    () => context.api.decide(meterId, decision),
+    recoverDecision(context.api, meterId, decision),
+  );
+}
+
+function FormProblem({ error }: { error: string | null }) {
+  return error ? <Note tone="redline" icon="alert" body={error} /> : null;
+}
+
+/** A reading's value over when, who and how, as the forms show it. */
+function Readout({
+  label,
+  value,
+  meta,
+  tone = "plain",
+}: {
+  label: string;
+  value: string;
+  meta?: string;
+  tone?: "plain" | "flag";
+}) {
+  const { colors } = useShell();
+  return (
+    <View style={styles.readout}>
+      <HumText type="meta" color={colors.textSecondary}>
+        {label}
+      </HumText>
+      <HumText
+        type="title-section"
+        mono
+        color={tone === "flag" ? colors.amberText : colors.textPrimary}
+      >
+        {value}
+      </HumText>
+      {meta ? (
+        <HumText type="meta" color={colors.textSecondary}>
+          {meta}
+        </HumText>
+      ) : null}
+    </View>
+  );
+}
+
+function Panel({ children }: { children: React.ReactNode }) {
+  const { colors, scheme } = useShell();
+  return (
+    <View
+      style={[
+        styles.panel,
+        {
+          backgroundColor: colors.surface,
+          borderColor: scheme === "dark" ? colors.hairline : "transparent",
+        },
+      ]}
+    >
+      {children}
+    </View>
+  );
+}
+
+function FlagLine({ text }: { text: string }) {
+  const { colors } = useShell();
+  return (
+    <View style={styles.line}>
+      <Icon name="warning" size={16} color={colors.amberText} />
+      <HumText type="body" color={colors.amberText} style={styles.fill}>
+        {text}
+      </HumText>
+    </View>
+  );
+}
+
+const readingMeta = (reading: PhoneReading, timeZone: string) =>
+  t("mobile.meters.readingMeta", {
+    when: meterDate(reading.recorded_at, timeZone),
+    name: reading.actor_name,
+    source: sourceText(reading.source),
+  });
+
+/**
+ * Check reading: this reading beside the last confirmed one, why it was
+ * flagged, and the two ways to settle it. Confirm sends from the bar.
+ */
+export function CheckSheet({
+  context,
+  view,
+  reading,
+  onReset,
+  onClose,
+}: {
+  context: MetersContext;
+  view: MeterView;
+  reading: PhoneReading;
+  onReset: () => void;
+  onClose: () => void;
+}) {
+  const { colors } = useShell();
+  const write = useMeterWrite(context, onClose);
+  const { meter } = view;
+  const last = view.history.last_confirmed;
+  return (
+    <FormSheet
+      title={t("mobile.meters.checkReading")}
+      confirm={{
+        label: t("mobile.meters.confirmShort"),
+        disabled: !context.online,
+        busy: write.busy,
+        onPress: () =>
+          decide(context, write, meter.id, "confirm", {
+            kind: "confirm",
+            reading_id: reading.id,
+          }),
+      }}
+      onClose={onClose}
+    >
+      {context.online ? null : <OfflineFormNote />}
+      <FormProblem error={write.error} />
+      <Panel>
+        <View style={styles.readouts}>
+          <Readout
+            label={t("mobile.meters.thisReading")}
+            value={readingText(reading.value, meter.unit)}
+            meta={readingMeta(reading, context.timeZone)}
+            tone="flag"
+          />
+          <Readout
+            label={t("mobile.meters.lastConfirmed")}
+            value={
+              last
+                ? readingText(last.value, meter.unit)
+                : t("mobile.meters.dash")
+            }
+            meta={last ? meterDate(last.at, context.timeZone) : undefined}
+          />
+        </View>
+        {reading.flag ? (
+          <FlagLine text={storedFlagText(reading, meter)} />
+        ) : null}
+      </Panel>
+      <Section>
+        <InfoRow
+          label={t("mobile.meters.confirm")}
+          detail={t("mobile.meters.confirmHelp", {
+            value: numberText(reading.value),
+          })}
+          trailing={<Icon name="check" size={18} color={colors.textPrimary} />}
+          plain
+        />
+        <InfoRow
+          label={t("mobile.meters.reset")}
+          detail={t("mobile.meters.resetHelp")}
+          onPress={onReset}
+        />
+      </Section>
+      <HumText type="meta" color={colors.textSecondary}>
+        {t("mobile.meters.activityNote")}
+      </HumText>
+    </FormSheet>
+  );
+}
+
+/**
+ * Rollover or replacement: the old final and new start readings, when it
+ * changed, and the use carried across. With no PM on the meter, the due
+ * points line says so rather than show a date.
+ */
+export function ResetSheet({
+  context,
+  view,
+  reading,
+  onClose,
+}: {
+  context: MetersContext;
+  view: MeterView;
+  reading: PhoneReading | undefined;
+  onClose: () => void;
+}) {
+  const { colors, platform } = useShell();
+  const write = useMeterWrite(context, onClose);
+  const { meter, history } = view;
+  const tz = context.timeZone;
+  const [initial] = useState(
+    () => reading?.recorded_at ?? new Date().toISOString(),
+  );
+  const [typed, setTyped] = useState({
+    kind: "rollover" as ResetTyped["kind"],
+    oldFinal: "",
+    newStart: "",
+    when: typedWhen(initial, tz),
+  });
+  const [tried, setTried] = useState(false);
+  const draft = resetDraft(history, reading, typed, initial, tz);
+  const errors: Partial<typeof draft.errors> = tried ? draft.errors : {};
+  const last = history.last_confirmed;
+  const set = (key: keyof typeof typed) => (value: string) =>
+    setTyped((now) => ({ ...now, [key]: value }));
+  const unitText = (value: number) => readingText(value, meter.unit);
+  return (
+    <FormSheet
+      title={
+        platform === "ios"
+          ? t(
+              typed.kind === "rollover"
+                ? "mobile.meters.rollover"
+                : "mobile.meters.replacement",
+            )
+          : t("mobile.meters.resetTitle")
+      }
+      confirm={{
+        label: t("mobile.meters.record"),
+        disabled: !context.online,
+        busy: write.busy,
+        onPress: () => {
+          setTried(true);
+          if (draft.decision)
+            decide(context, write, meter.id, typed.kind, draft.decision);
+        },
+      }}
+      onClose={onClose}
+    >
+      {context.online ? null : <OfflineFormNote />}
+      <FormProblem error={write.error} />
+      <View style={styles.stack}>
+        <Segments
+          label={t("mobile.meters.resetTitle")}
+          choices={[
+            { value: "rollover", label: t("mobile.meters.rollover") },
+            { value: "replacement", label: t("mobile.meters.replacement") },
+          ]}
+          value={typed.kind}
+          onChange={(kind) => setTyped((now) => ({ ...now, kind }))}
+        />
+        <HumText type="body" color={colors.textSecondary}>
+          {t(
+            typed.kind === "rollover"
+              ? "mobile.meters.rolloverHelp"
+              : "mobile.meters.replacementHelp",
+          )}
+        </HumText>
+      </View>
+      <FieldGroup>
+        <Field
+          label={t("mobile.meters.oldFinal")}
+          mono
+          keyboardType="decimal-pad"
+          value={typed.oldFinal}
+          onChangeText={set("oldFinal")}
+          trailing={<Unit unit={meter.unit} />}
+          help={
+            last
+              ? t("mobile.meters.oldFinalHelp", {
+                  value: numberText(last.value),
+                })
+              : undefined
+          }
+          error={errors.oldFinal}
+        />
+        <Field
+          label={t("mobile.meters.newStart")}
+          mono
+          keyboardType="decimal-pad"
+          value={typed.newStart}
+          onChangeText={set("newStart")}
+          trailing={<Unit unit={meter.unit} />}
+          help={t("mobile.meters.newStartHelp")}
+          error={errors.newStart}
+        />
+        <Field
+          label={t("mobile.meters.changedWhen")}
+          mono
+          value={typed.when}
+          onChangeText={set("when")}
+          placeholder={t("mobile.meters.changedWhenHelp")}
+          help={t("mobile.meters.changedWhenHelp")}
+          error={errors.when}
+        />
+      </FieldGroup>
+      <Section foot={t("mobile.meters.dueShift")}>
+        <InfoRow
+          label={t("mobile.meters.carryUse")}
+          detail={
+            draft.preview
+              ? t("mobile.meters.carryMath", {
+                  before: numberText(draft.preview.before),
+                  after: numberText(draft.preview.after),
+                  total: unitText(draft.preview.use),
+                })
+              : t("mobile.meters.dash")
+          }
+          plain
+        />
+        {reading ? (
+          <InfoRow
+            label={t("mobile.meters.thisReading")}
+            detail={t(
+              draft.preview?.counts
+                ? "mobile.meters.countsNew"
+                : "mobile.meters.stillWaiting",
+            )}
+            value={unitText(reading.value)}
+            plain
+          />
+        ) : null}
+        <InfoRow
+          label={t("mobile.meters.duePoints")}
+          detail={t("mobile.meters.noPM")}
+          plain
+        />
+      </Section>
+    </FormSheet>
+  );
+}
+
+function Unit({ unit }: { unit: string }) {
+  const { colors } = useShell();
+  return (
+    <HumText type="body" mono color={colors.textMuted}>
+      {unit}
+    </HumText>
+  );
+}
+
+/**
+ * Void reading: the reading and the last confirmed before it, and a
+ * required reason everyone who opens the meter sees.
+ */
+export function VoidSheet({
+  context,
+  view,
+  reading,
+  onClose,
+}: {
+  context: MetersContext;
+  view: MeterView;
+  reading: PhoneReading;
+  onClose: () => void;
+}) {
+  const { colors } = useShell();
+  const write = useMeterWrite(context, onClose);
+  const [reason, setReason] = useState("");
+  const [tried, setTried] = useState(false);
+  const { meter } = view;
+  const before = view.history.confirmed.findLast(
+    (p) =>
+      p.id !== reading.id &&
+      !p.reset &&
+      Date.parse(p.at) <= Date.parse(reading.recorded_at),
+  );
+  return (
+    <FormSheet
+      title={t("mobile.meters.voidTitle")}
+      confirm={{
+        label: t("mobile.meters.voidShort"),
+        disabled: !context.online,
+        busy: write.busy,
+        onPress: () => {
+          setTried(true);
+          if (reason.trim())
+            decide(context, write, meter.id, "void", {
+              kind: "void",
+              reading_id: reading.id,
+              reason: reason.trim(),
+            });
+        },
+      }}
+      onClose={onClose}
+    >
+      {context.online ? null : <OfflineFormNote />}
+      <FormProblem error={write.error} />
+      <Panel>
+        <View style={styles.readouts}>
+          <Readout
+            label={t("mobile.meters.thisReading")}
+            value={readingText(reading.value, meter.unit)}
+            meta={readingMeta(reading, context.timeZone)}
+          />
+          <Readout
+            label={t("mobile.meters.beforeIt")}
+            value={
+              before
+                ? readingText(before.value, meter.unit)
+                : t("mobile.meters.dash")
+            }
+            meta={before ? meterDate(before.at, context.timeZone) : undefined}
+          />
+        </View>
+      </Panel>
+      <FieldGroup>
+        <Field
+          label={t("mobile.meters.reason")}
+          value={reason}
+          onChangeText={setReason}
+          maxLength={500}
+          stacked
+          wraps
+          help={t("mobile.meters.reasonHelp")}
+          error={
+            tried && !reason.trim() ? t("mobile.meters.reasonHelp") : undefined
+          }
+        />
+      </FieldGroup>
+      <HumText type="body" color={colors.textSecondary}>
+        {t("mobile.meters.voidBody")}
+      </HumText>
+      <HumText type="meta" color={colors.textSecondary}>
+        {t("mobile.meters.activityNote")}
+      </HumText>
+    </FormSheet>
+  );
+}
+
+/**
+ * Add meter or Edit meter. Kind and unit lock once the meter has readings;
+ * `Flag at` is an Admin's to set, and read-only for everyone else.
+ */
+export function MeterForm({
+  context,
+  asset,
+  actions,
+  view,
+  onClose,
+}: {
+  context: MetersContext;
+  asset: MeterAsset;
+  actions: PhoneMeterActions;
+  view: MeterView | null;
+  onClose: () => void;
+}) {
+  const { colors } = useShell();
+  const write = useMeterWrite(context, onClose);
+  const meter = view?.meter ?? null;
+  const [typed, setTyped] = useState({
+    name: meter?.name ?? "",
+    kind: meter?.kind ?? ("hours" as Meter["kind"]),
+    unit: meter?.kind === "counter" ? meter.unit : "",
+    multiple: String(meter?.flag_multiple ?? 3),
+    start: "",
+  });
+  const [startId] = useState(newDeviceId);
+  const [tried, setTried] = useState(false);
+  const locked =
+    !!view &&
+    (view.history.readings.length > 0 || view.history.decisions.length > 0);
+  const adding = meter === null;
+  const draft = meterDraft(
+    typed,
+    {
+      adding,
+      locked,
+      flagAt: actions.flagAt,
+      start: actions.startingReading,
+    },
+    (value) => ({
+      id: startId,
+      value,
+      source: "typed",
+      recorded_at: new Date().toISOString(),
+    }),
+  );
+  const errors: Partial<typeof draft.errors> = tried ? draft.errors : {};
+  const set =
+    (key: "name" | "unit" | "multiple" | "start") => (value: string) =>
+      setTyped((now) => ({ ...now, [key]: value }));
+  return (
+    <FormSheet
+      title={t(adding ? "mobile.meters.add" : "mobile.meters.edit")}
+      confirm={{
+        label: t("mobile.meters.save"),
+        disabled: !context.online,
+        busy: write.busy,
+        onPress: () => {
+          setTried(true);
+          const fields = draft.fields;
+          if (!fields) return;
+          const id = meter?.id ?? null;
+          void write.run(
+            "meter",
+            () => context.api.save(asset.id, id, fields),
+            recoverMeter(context.api, asset.id, id, fields),
+          );
+        },
+      }}
+      onClose={onClose}
+    >
+      {context.online ? null : <OfflineFormNote />}
+      <FormProblem error={write.error} />
+      <FieldGroup>
+        <Field
+          label={t("mobile.meters.name")}
+          value={typed.name}
+          onChangeText={set("name")}
+          placeholder={t("mobile.meters.nameExample")}
+          maxLength={200}
+          error={errors.name}
+        />
+      </FieldGroup>
+      {locked && meter ? (
+        <View style={styles.stack}>
+          <InfoRow
+            label={t("mobile.meters.kind")}
+            value={t("mobile.meters.kindUnit", {
+              kind: kindText(meter.kind),
+              unit: meter.unit,
+            })}
+            plain
+          />
+          <View style={styles.line}>
+            <Icon name="lock" size={16} color={colors.textSecondary} />
+            <HumText
+              type="meta"
+              color={colors.textSecondary}
+              style={styles.fill}
+            >
+              {t("mobile.meters.kindLocked")}
+            </HumText>
+          </View>
+        </View>
+      ) : (
+        <>
+          <View style={styles.stack}>
+            <HumText type="meta" color={colors.textSecondary}>
+              {t("mobile.meters.kind")}
+            </HumText>
+            <Segments
+              label={t("mobile.meters.kind")}
+              choices={[
+                { value: "hours", label: kindText("hours") },
+                { value: "counter", label: kindText("counter") },
+              ]}
+              value={typed.kind}
+              onChange={(kind) => setTyped((now) => ({ ...now, kind }))}
+            />
+          </View>
+          <FieldGroup>
+            <Field
+              label={t("mobile.meters.unit")}
+              value={
+                typed.kind === "hours"
+                  ? t("mobile.meters.hourUnit")
+                  : typed.unit
+              }
+              editable={typed.kind === "counter"}
+              onChangeText={set("unit")}
+              maxLength={40}
+              help={
+                typed.kind === "hours"
+                  ? t("mobile.meters.hourUnitHelp")
+                  : undefined
+              }
+              error={errors.unit}
+            />
+            {adding && actions.startingReading ? (
+              <Field
+                label={t("mobile.meters.startingReading")}
+                mono
+                keyboardType="decimal-pad"
+                value={typed.start}
+                onChangeText={set("start")}
+                error={errors.start}
+              />
+            ) : null}
+          </FieldGroup>
+        </>
+      )}
+      {actions.flagAt ? (
+        <FieldGroup>
+          <Field
+            label={t("mobile.meters.flagAt")}
+            mono
+            keyboardType="decimal-pad"
+            value={typed.multiple}
+            onChangeText={set("multiple")}
+            trailing={<Unit unit="×" />}
+            help={t("mobile.meters.flagAtSettingHelp")}
+            error={errors.multiple}
+          />
+        </FieldGroup>
+      ) : (
+        <Section>
+          <InfoRow
+            label={t("mobile.meters.flagAt")}
+            detail={t("mobile.meters.adminSets")}
+            value={t("mobile.meters.multiple", {
+              multiple: numberText(meter?.flag_multiple ?? 3),
+            })}
+            plain
+          />
+        </Section>
+      )}
+    </FormSheet>
+  );
+}
+
+const styles = StyleSheet.create({
+  fill: { flex: 1 },
+  stack: { gap: spacing.sm },
+  line: { flexDirection: "row", alignItems: "flex-start", gap: spacing.sm },
+  panel: {
+    gap: spacing.md,
+    padding: spacing.lg,
+    borderRadius: radius.lg,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  readouts: { flexDirection: "row", flexWrap: "wrap", gap: spacing.xl },
+  readout: { gap: spacing.unit / 2, minWidth: 120 },
+});
