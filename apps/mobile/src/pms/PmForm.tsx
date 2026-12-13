@@ -135,8 +135,8 @@ export function PmForm({
     if (busy) return;
     if (!draftChanged(draft, start)) return onClose();
     Keyboard.dismiss();
-    showDiscardSheet(pmCopy.discardBody, onClose);
-  }, [busy, draft, start, onClose]);
+    showDiscardSheet(entry ? pmCopy.discardBody : pmCopy.discardNew, onClose);
+  }, [busy, draft, start, entry, onClose]);
   useBack(close);
 
   const submit = async () => {
@@ -183,10 +183,11 @@ export function PmForm({
   const subType = data.subTypes.find((s) => s.id === draft.sub_type_id);
   const crew = data.crews.find((c) => c.id === draft.default_crew_id);
   const interval = Number(draft.interval_days);
+  const hasInterval = Number.isInteger(interval) && interval > 0;
   const tolerance = pmTolerance(
     {
       tolerance_share: base?.tolerance_share ?? null,
-      interval_days: Number.isInteger(interval) && interval > 0 ? interval : 0,
+      interval_days: hasInterval ? interval : 0,
     },
     siteShare,
   );
@@ -273,7 +274,8 @@ export function PmForm({
             </FieldGroup>
             <FieldGroup>
               <Field
-                label={pmCopy.intervalLabel}
+                label={pmCopy.interval}
+                spoken={pmCopy.intervalLabel}
                 value={draft.interval_days}
                 onChangeText={(text) => set("interval_days", text)}
                 onEndEditing={touch("interval_days")}
@@ -281,6 +283,8 @@ export function PmForm({
                 help={pmCopy.intervalHelp}
                 keyboardType="number-pad"
               />
+            </FieldGroup>
+            <FieldGroup>
               <ChoiceField
                 label={pmCopy.startDate}
                 value={
@@ -289,6 +293,7 @@ export function PmForm({
                     : pmCopy.startDate
                 }
                 error={errorFor("start_on")}
+                help={pmCopy.startHelp}
                 onPress={chooseDay}
               />
             </FieldGroup>
@@ -339,7 +344,8 @@ export function PmForm({
                 onPress={() => setPicking("sub_type")}
               />
               <Field
-                label={pmCopy.estimatedHours}
+                label={pmCopy.hoursShort}
+                spoken={pmCopy.estimatedHours}
                 value={draft.estimated_hours}
                 onChangeText={(text) => set("estimated_hours", text)}
                 onEndEditing={touch("estimated_hours")}
@@ -347,6 +353,8 @@ export function PmForm({
                 help={pmCopy.hoursHelp}
                 keyboardType="decimal-pad"
               />
+            </FieldGroup>
+            <FieldGroup>
               <ChoiceField
                 label={pmCopy.defaultCrew}
                 value={crew?.name ?? pmCopy.none}
@@ -395,7 +403,7 @@ export function PmForm({
               <FieldGroup>
                 <Field
                   label={pmCopy.tolerance}
-                  value={toleranceText(tolerance)}
+                  value={toleranceText(tolerance, hasInterval)}
                   help={toleranceSource(tolerance)}
                   editable={false}
                 />

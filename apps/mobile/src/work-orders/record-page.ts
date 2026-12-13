@@ -15,10 +15,14 @@ import { recordPageCopy as words, workOrderCopy } from "./copy.ts";
 export function backLabelOf({
   fromToday,
   fromInbox,
+  fromPm,
 }: {
   fromToday?: true;
   fromInbox?: true;
+  /** The code of the PM page it was opened over (#518). */
+  fromPm?: string;
 }): string {
+  if (fromPm) return fromPm;
   if (fromToday) return tabLabels.home;
   return fromInbox ? tabLabels.inbox : workOrderCopy.back;
 }

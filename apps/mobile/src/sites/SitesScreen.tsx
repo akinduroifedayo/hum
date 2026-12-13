@@ -246,6 +246,7 @@ export function SitesScreen({
           onLost={onLost}
           onClose={() => setForm(null)}
           tolerance={tolerance}
+          onToleranceSaved={() => onChanged(null)}
         />
       ) : null}
     </View>

@@ -3,10 +3,9 @@ import type {
   PmCycleOutcome,
   PmField,
   PmFieldProblem,
-  PmPausedBy,
-  PmShownState,
   PmStateFilter,
 } from "@hum/session";
+import type { PmStateKind } from "./model.ts";
 
 /** Every word the phone shows for asset PMs (DESIGN.md, PM list and PM page; PM setup). */
 export const pmCopy = {
@@ -21,22 +20,20 @@ export const pmCopy = {
   search: t("mobile.pms.copy.search"),
   filterLabel: t("mobile.pms.copy.filterLabel"),
   filters: {
-    all: t("mobile.pms.copy.filters.all"),
+    all: t("mobile.pms.copy.filters.allStates"),
     on: t("mobile.pms.copy.filters.on"),
     paused: t("mobile.pms.copy.filters.paused"),
     switched_off: t("mobile.pms.copy.filters.switched_off"),
     ended: t("mobile.pms.copy.filters.ended"),
   } as Record<PmStateFilter, string>,
-  states: {
-    on: t("mobile.pms.copy.states.on"),
-    paused: t("mobile.pms.copy.states.paused"),
-    switched_off: t("mobile.pms.copy.states.switched_off"),
-    ended: t("mobile.pms.copy.states.ended"),
-  } as Record<PmShownState, string>,
-  pausedBy: {
-    out_of_service: t("mobile.pms.copy.pausedBy.out_of_service"),
-    in_storage: t("mobile.pms.copy.pausedBy.in_storage"),
-  } as Record<PmPausedBy, string>,
+  stateKinds: {
+    next_due: t("mobile.pms.copy.stateKinds.next_due"),
+    awaiting_completion: t("mobile.pms.copy.stateKinds.awaiting_completion"),
+    not_scheduled: t("mobile.pms.copy.stateKinds.not_scheduled"),
+    paused: t("mobile.pms.copy.stateKinds.paused"),
+    switched_off: t("mobile.pms.copy.stateKinds.switched_off"),
+    ended: t("mobile.pms.copy.stateKinds.ended"),
+  } as Record<PmStateKind, string>,
   outcomes: {
     on_time: t("mobile.pms.copy.outcomes.on_time"),
     early: t("mobile.pms.copy.outcomes.early"),
@@ -53,7 +50,6 @@ export const pmCopy = {
   notScheduled: t("mobile.pms.copy.notScheduled"),
   every: (count: number) => t("mobile.pms.copy.every", { count }),
   days: (count: number) => t("mobile.pms.copy.days", { count }),
-  last: (outcome: string) => t("mobile.pms.copy.last", { outcome }),
   noCyclesYet: t("mobile.pms.copy.noCyclesYet"),
   weekBand: (range: string) => t("mobile.pms.copy.weekBand", { range }),
   unknownAsset: t("mobile.pms.copy.unknownAsset"),
@@ -136,6 +132,7 @@ export const pmCopy = {
   skipCancels: (code: string) => t("mobile.pms.copy.skipCancels", { code }),
   skipCancelsOpen: t("mobile.pms.copy.skipCancelsOpen"),
   skipNoOrder: t("mobile.pms.copy.skipNoOrder"),
+  skipMissed: t("mobile.pms.copy.skipMissed"),
   reason: t("mobile.pms.copy.reason"),
   reasonHelp: t("mobile.pms.copy.reasonHelp"),
   reasonProblems: {
@@ -170,6 +167,9 @@ export const pmCopy = {
   titleLabel: t("mobile.pms.copy.titleLabel"),
   intervalLabel: t("mobile.pms.copy.intervalLabel"),
   intervalHelp: t("mobile.pms.copy.intervalHelp"),
+  startHelp: t("mobile.pms.copy.startHelp"),
+  daysBlank: t("mobile.pms.copy.daysBlank"),
+  hoursShort: t("mobile.pms.copy.hoursShort"),
   leadHelp: (max: number) => t("mobile.pms.copy.leadHelp", { max }),
   leadHelpNoMax: t("mobile.pms.copy.leadHelpNoMax"),
   subType: t("mobile.pms.copy.subType"),
@@ -182,6 +182,8 @@ export const pmCopy = {
   toleranceSiteUnknown: t("mobile.pms.copy.toleranceSiteUnknown"),
   toleranceOwn: t("mobile.pms.copy.toleranceOwn"),
   tolerancePercent: t("mobile.pms.copy.tolerancePercent"),
+  tolerancePercentOnly: (percent: number) =>
+    t("mobile.pms.copy.tolerancePercentOnly", { percent }),
   toleranceHelp: t("mobile.pms.copy.toleranceHelp"),
   problems: {
     blank: t("mobile.pms.copy.problems.blank"),
@@ -222,6 +224,7 @@ export const pmCopy = {
   saveFailed: t("mobile.pms.copy.saveFailed"),
   signedOut: t("mobile.pms.copy.signedOut"),
   discardBody: t("mobile.pms.copy.discardBody"),
+  discardNew: t("mobile.pms.copy.discardNew"),
 
   provenance: t("mobile.pms.copy.provenance"),
   provenanceNote: t("mobile.pms.copy.provenanceNote"),
@@ -239,8 +242,6 @@ export const pmCopy = {
 
   siteTolerance: t("mobile.pms.copy.siteTolerance"),
   siteToleranceHelp: t("mobile.pms.copy.siteToleranceHelp"),
-  siteToleranceSaved: t("mobile.pms.copy.siteToleranceSaved"),
-  siteToleranceSave: t("mobile.pms.copy.siteToleranceSave"),
   siteToleranceRefused: t("mobile.pms.copy.siteToleranceRefused"),
   siteToleranceUnreachable: t("mobile.pms.copy.siteToleranceUnreachable"),
   siteToleranceFailed: t("mobile.pms.copy.siteToleranceFailed"),
@@ -252,5 +253,8 @@ export function pmFieldProblemText(
 ): string {
   if (field === "asset_id" && problem === "blank") return pmCopy.assetBlank;
   if (field === "title" && problem === "blank") return pmCopy.titleBlank;
+  if (field === "start_on" && problem === "blank")
+    return pmCopy.problems.not_a_date;
+  if (problem === "blank") return pmCopy.daysBlank;
   return pmCopy.problems[problem];
 }

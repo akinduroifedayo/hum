@@ -9,12 +9,14 @@ import {
   pmPreview,
   type WorkOrder,
 } from "@hum/session";
+import { pmFieldProblemText } from "../src/pms/copy.ts";
 import {
   happenedText,
   lastRecordedDue,
   mayEdit,
   nextText,
   openOrderText,
+  outcomePill,
   type PmAsset,
   type PmEntry,
   pmEntries,
@@ -25,12 +27,13 @@ import {
   refusalText,
   saveFailureText,
   settledSkips,
+  siteSaveSteps,
   siteToleranceEdit,
   skipOffer,
   skipUndoable,
   skipWords,
   stateNote,
-  stateText,
+  statePill,
   toleranceText,
   weekBandText,
 } from "../src/pms/model.ts";
@@ -228,7 +231,11 @@ describe("the PM list on the phone (#518)", () => {
       ["Coolant pump", "Press 4"],
     );
     const pump = rows.find((r) => r.view.pm.id === PM_B) as PmEntry;
-    assert.equal(stateText(pump.view), "Paused · Out of service");
+    assert.deepEqual(statePill(pump.view), {
+      label: "Paused",
+      tone: "slate",
+      icon: "pause",
+    });
     assert.match(stateNote(pump) ?? "", /Coolant pump is Out of service/);
   });
 });
@@ -292,6 +299,49 @@ describe("a PM's states (#518)", () => {
       ),
       "10% each side · 3 days",
     );
+  });
+
+  it("shows only the percent before there's an interval", () => {
+    assert.equal(
+      toleranceText({ share: 0.1, source: "site", days: 0 }, false),
+      "10% each side",
+    );
+  });
+});
+
+describe("state and outcome pills, in web's words and icons (#518)", () => {
+  it("says Next due, not On, for a PM with a due date", () => {
+    const [entry] = entries([node(pm())]);
+    assert.deepEqual(entry && statePill(entry.view), {
+      label: "Next due",
+      tone: "slate",
+      icon: "clock",
+    });
+  });
+
+  it("gives every outcome an icon as well as its tone", () => {
+    assert.deepEqual(outcomePill("on_time"), {
+      label: "On time",
+      tone: "clear",
+      icon: "check",
+    });
+    assert.deepEqual(outcomePill("late"), {
+      label: "Late",
+      tone: "amber",
+      icon: "timer",
+    });
+    assert.equal(outcomePill("skipped").icon, "ban");
+  });
+});
+
+describe("PM form words (#518)", () => {
+  it("names the field in a blank days or date error, as web does", () => {
+    assert.equal(
+      pmFieldProblemText("interval_days", "blank"),
+      "Enter whole days.",
+    );
+    assert.equal(pmFieldProblemText("lead_days", "blank"), "Enter whole days.");
+    assert.equal(pmFieldProblemText("start_on", "blank"), "Pick a start date.");
   });
 });
 
@@ -494,6 +544,30 @@ describe("the site tolerance field (#518)", () => {
         changed: true,
       });
     assert.equal(siteToleranceEdit("0", 0.1).share, 0);
+  });
+});
+
+describe("the site form's one Save (#518)", () => {
+  it("sends nothing while either part is invalid", () => {
+    assert.deepEqual(siteSaveSteps(false, null), { kind: "invalid" });
+    assert.deepEqual(siteSaveSteps(false, { share: 0.1, changed: true }), {
+      kind: "invalid",
+    });
+    assert.deepEqual(siteSaveSteps(true, { share: null, changed: true }), {
+      kind: "invalid",
+    });
+  });
+
+  it("sends the tolerance only when it changed", () => {
+    assert.deepEqual(siteSaveSteps(true, { share: 0.12, changed: true }), {
+      kind: "send",
+      share: 0.12,
+    });
+    assert.deepEqual(siteSaveSteps(true, { share: 0.1, changed: false }), {
+      kind: "send",
+      share: null,
+    });
+    assert.deepEqual(siteSaveSteps(true, null), { kind: "send", share: null });
   });
 });
 

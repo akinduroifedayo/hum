@@ -1821,9 +1821,11 @@ function Frame({
       data={data}
       startAt={open.pmId}
       from={open.from}
-      onOpenWorkOrder={(id) => {
-        if (open.from === "work") setPmsOpenIn(null);
-        setWorkOrderOpen({ kind: "page", id });
+      onOpenWorkOrder={(id, pmCode) => {
+        if (open.from === "work") {
+          setPmsOpenIn(null);
+          setWorkOrderOpen({ kind: "page", id });
+        } else setWorkOrderOpen({ kind: "page", id, fromPm: pmCode });
       }}
       onClose={() => setPmsOpenIn(null)}
     />

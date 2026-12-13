@@ -7,6 +7,7 @@ import {
   PM_DEFAULT_SHARE,
   type Pm,
   type PmCapabilities,
+  type PmCycleOutcome,
   type PmDraft,
   type PmDraftCheck,
   type PmField,
@@ -30,6 +31,8 @@ import {
   urgencyLabels,
   type WorkOrder,
 } from "@hum/session";
+import type { IconName } from "../shell/icons";
+import type { Tone } from "../shell/sync.ts";
 import { pmCopy } from "./copy.ts";
 import type { PmNode } from "./store.ts";
 
@@ -159,7 +162,7 @@ export function nextText(next: PmNext): string {
     case "switched_off":
       return next.imported
         ? pmCopy.switchedOffImported
-        : pmCopy.states.switched_off;
+        : pmCopy.stateKinds.switched_off;
     case "ended":
       return pmCopy.endedRetired;
     case "not_scheduled":
@@ -167,20 +170,66 @@ export function nextText(next: PmNext): string {
   }
 }
 
-/** `Paused` names the asset state (DESIGN.md, Schedule and cycle states). */
-export function stateText(view: Pick<PmView, "state" | "pausedBy">): string {
-  return view.pausedBy
-    ? pmCopy.pausedBy[view.pausedBy]
-    : pmCopy.states[view.state];
+export type PmStateKind =
+  | "next_due"
+  | "awaiting_completion"
+  | "not_scheduled"
+  | "paused"
+  | "switched_off"
+  | "ended";
+
+export interface PmPill {
+  label: string;
+  tone: Tone;
+  icon: IconName;
 }
 
-export function lastText(last: PmOutcome | null): string {
-  return last ? pmCopy.last(pmCopy.outcomes[last.outcome]) : pmCopy.noCyclesYet;
+const stateIcons: Record<PmStateKind, Pick<PmPill, "tone" | "icon">> = {
+  next_due: { tone: "slate", icon: "clock" },
+  awaiting_completion: { tone: "slate", icon: "timer" },
+  not_scheduled: { tone: "slate", icon: "clock" },
+  paused: { tone: "slate", icon: "pause" },
+  switched_off: { tone: "slate", icon: "lock" },
+  ended: { tone: "slate", icon: "archive" },
+};
+
+const outcomeIcons: Record<PmCycleOutcome, Pick<PmPill, "tone" | "icon">> = {
+  on_time: { tone: "clear", icon: "check" },
+  early: { tone: "focus", icon: "timer" },
+  late: { tone: "amber", icon: "timer" },
+  overdue: { tone: "redline", icon: "alert" },
+  skipped: { tone: "slate", icon: "ban" },
+  paused: { tone: "slate", icon: "pause" },
+  switched_off: { tone: "slate", icon: "lock" },
+};
+
+/** Web's state badge, in its words and icons (apps/web/src/pms-model.ts). */
+export function statePill(view: Pick<PmView, "state" | "next">): PmPill {
+  const kind: PmStateKind =
+    view.state !== "on"
+      ? view.state
+      : view.next.kind === "date"
+        ? "next_due"
+        : view.next.kind === "after_completion"
+          ? "awaiting_completion"
+          : "not_scheduled";
+  return { label: pmCopy.stateKinds[kind], ...stateIcons[kind] };
+}
+
+/** Web's outcome badge: the word and its icon, never the tone alone. */
+export function outcomePill(outcome: PmCycleOutcome): PmPill {
+  return { label: pmCopy.outcomes[outcome], ...outcomeIcons[outcome] };
 }
 
 const oneDecimal = (n: number) => Math.round(n * 10) / 10;
 
-export function toleranceText(tolerance: PmTolerance): string {
+/** Without an interval yet, the days each side mean nothing: percent only. */
+export function toleranceText(
+  tolerance: PmTolerance,
+  hasInterval = true,
+): string {
+  if (!hasInterval)
+    return pmCopy.tolerancePercentOnly(pmPercent(tolerance.share));
   return pmCopy.toleranceValue(
     pmPercent(tolerance.share),
     pmCopy.days(oneDecimal(tolerance.days)),
@@ -205,6 +254,20 @@ export function siteToleranceEdit(
     share,
     changed: share === null || pmPercent(share) !== pmPercent(saved),
   };
+}
+
+/**
+ * The site form's one Save (#518): nothing is sent until the site's details
+ * and the tolerance are both valid, and an unchanged tolerance isn't sent.
+ */
+export function siteSaveSteps(
+  siteValid: boolean,
+  tolerance: { share: number | null; changed: boolean } | null,
+): { kind: "invalid" } | { kind: "send"; share: number | null } {
+  const changed = tolerance?.changed ?? false;
+  if (!siteValid || (changed && tolerance?.share === null))
+    return { kind: "invalid" };
+  return { kind: "send", share: changed ? (tolerance?.share ?? null) : null };
 }
 
 const shortDay = (withMonth: boolean) =>

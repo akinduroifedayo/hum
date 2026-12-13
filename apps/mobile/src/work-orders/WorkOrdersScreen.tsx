@@ -428,6 +428,7 @@ export type WorkOrderOpen =
       id: string;
       fromToday?: true;
       fromInbox?: true;
+      fromPm?: string;
       action?: "hold";
     }
   | {
@@ -729,6 +730,7 @@ export function WorkOrderScreens({
       order={order}
       fromToday={open.fromToday}
       fromInbox={open.fromInbox}
+      fromPm={open.fromPm}
       openHold={open.action === "hold"}
       onOpen={onOpen}
       onClose={onClose}
@@ -779,6 +781,7 @@ function WorkOrderPage({
   order,
   fromToday,
   fromInbox,
+  fromPm,
   openHold,
   onOpen,
   onClose,
@@ -789,6 +792,7 @@ function WorkOrderPage({
   order: WorkOrderNode;
   fromToday?: true;
   fromInbox?: true;
+  fromPm?: string;
   openHold: boolean;
   onOpen: (open: WorkOrderOpen) => void;
   onClose: () => void;
@@ -1879,7 +1883,7 @@ function WorkOrderPage({
             step.kind === "activity"
               ? { label: unbroken(barCodeOf(order)), onPress: back }
               : {
-                  label: backLabelOf({ fromToday, fromInbox }),
+                  label: backLabelOf({ fromToday, fromInbox, fromPm }),
                   onPress: onClose,
                 }
           }

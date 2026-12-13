@@ -26,19 +26,27 @@ import {
   FormSheet,
   fabHeight,
   InfoRow,
+  OptionSheet,
   SearchEmpty,
   SecondaryAction,
   Section,
-  Segments,
   SkeletonRows,
 } from "../asset-types/ui";
 import {
   ActivityPanel,
   type AuditAccess,
   activityTabLabel,
+  Chip,
   useRecordActivity,
 } from "../audit/ui";
-import { Field, Footnote, Note, SegmentedField, TextButton } from "../auth/ui";
+import {
+  Field,
+  FieldGroup,
+  Footnote,
+  Note,
+  SegmentedField,
+  TextButton,
+} from "../auth/ui";
 import { RowPill } from "../locations/LocationRow";
 import { stateTag } from "../locations/view.ts";
 import { useBack } from "../shell/back-handler.ts";
@@ -53,12 +61,13 @@ import type { PmDetail, PmsApi } from "./api.ts";
 import { pmCopy } from "./copy.ts";
 import {
   happenedText,
-  lastText,
   mayEdit,
   nextText,
   openOrderText,
+  outcomePill,
   type PmEntry,
   type PmFacts,
+  type PmPill,
   pmEntries,
   pmListScreen,
   refusalText,
@@ -67,7 +76,7 @@ import {
   skipUndoable,
   skipWords,
   stateNote,
-  stateText,
+  statePill,
   toleranceSource,
   toleranceText,
   urgencyText,
@@ -120,7 +129,8 @@ export function PmsScreen({
   /** Open straight on a PM's page: Back then leaves the PM screens. */
   startAt: string | null;
   from: "more" | "work";
-  onOpenWorkOrder: (id: string) => void;
+  /** With the code of the PM page it opens from, for its Back. */
+  onOpenWorkOrder: (id: string, pmCode: string) => void;
   onClose: () => void;
 }) {
   const [pmId, setPmId] = useState<string | null>(startAt);
@@ -278,6 +288,7 @@ function PmList({
   const ios = platform === "ios";
   const [query, setQuery] = useState("");
   const [state, setState] = useState<PmStateFilter>("all");
+  const [picking, setPicking] = useState(false);
   useBack(onBack);
   const { screen, notice } = pmListScreen({
     held: data.held,
@@ -450,16 +461,14 @@ function PmList({
         {filtering ? (
           <>
             <SearchField value={query} onChange={setQuery} />
-            <View style={ios ? null : styles.margin}>
-              <Segments
-                label={pmCopy.filterLabel}
-                stackLarge
-                value={state}
-                onChange={setState}
-                choices={pmStateFilters.map((value) => ({
-                  value,
-                  label: pmCopy.filters[value],
-                }))}
+            <View style={[styles.filterRow, ios ? null : styles.margin]}>
+              <Chip
+                label={`${pmCopy.filterLabel}, ${pmCopy.filters[state]}`}
+                shown={pmCopy.filters[state]}
+                wrap
+                chosen={state !== "all"}
+                menu
+                onPress={() => setPicking(true)}
               />
             </View>
           </>
@@ -470,6 +479,21 @@ function PmList({
         <View style={[styles.fabSlot, { bottom: bottomInset + spacing.lg }]}>
           <Fab label={pmCopy.newPm} icon="plus" onPress={onNew} />
         </View>
+      ) : null}
+      {picking ? (
+        <OptionSheet
+          title={pmCopy.filterLabel}
+          options={pmStateFilters.map((value) => ({
+            id: value,
+            label: pmCopy.filters[value],
+          }))}
+          selected={state}
+          onPick={(id) => {
+            setPicking(false);
+            setState(id as PmStateFilter);
+          }}
+          onClose={() => setPicking(false)}
+        />
       ) : null}
     </View>
   );
@@ -531,11 +555,21 @@ function PmRow({
   const ios = platform === "ios";
   const sync = entry?.node.sync ?? "synced";
   const interval = pmCopy.every(view.pm.interval_days);
-  const facts = [nextText(view.next), stateText(view), lastText(view.last)];
+  const state = statePill(view);
+  const last = view.last ? outcomePill(view.last.outcome) : null;
   const pill = sync === "synced" ? null : { ...stateTag(sync), reason: null };
   return (
     <Press
-      label={[view.pm.title, view.pm.code, interval, ...facts, pill?.label]
+      label={[
+        view.pm.title,
+        view.pm.code,
+        interval,
+        nextText(view.next),
+        state.label,
+        pmCopy.lastOutcome,
+        last?.label ?? pmCopy.noCyclesYet,
+        pill?.label,
+      ]
         .filter(Boolean)
         .join(", ")}
       onPress={onPress}
@@ -552,12 +586,24 @@ function PmRow({
         <HumText type="body" color={colors.textSecondary}>
           {[view.pm.code, interval].filter(Boolean).join(" · ")}
         </HumText>
-        <HumText type="body" color={colors.textPrimary}>
-          {`${facts[0]} · ${facts[1]}`}
-        </HumText>
-        <HumText type="meta" color={colors.textSecondary}>
-          {facts[2]}
-        </HumText>
+        <View style={styles.pills}>
+          <HumText type="body" color={colors.textPrimary}>
+            {nextText(view.next)}
+          </HumText>
+          <StatusPill pill={state} />
+        </View>
+        <View style={styles.pills}>
+          <HumText type="meta" color={colors.textSecondary}>
+            {pmCopy.lastOutcome}
+          </HumText>
+          {last ? (
+            <StatusPill pill={last} />
+          ) : (
+            <HumText type="meta" color={colors.textSecondary}>
+              {pmCopy.noCyclesYet}
+            </HumText>
+          )}
+        </View>
         {pill ? <RowPill pill={pill} style={styles.pill} fit /> : null}
       </View>
       {ios ? (
@@ -639,7 +685,7 @@ function PmPage({
   synced: boolean;
   backLabel: string;
   onBack: () => void;
-  onOpenWorkOrder: (id: string) => void;
+  onOpenWorkOrder: (id: string, pmCode: string) => void;
   onEdit: () => void;
   onUndo: (changeId: string) => void;
   onMessage: (text: string) => void;
@@ -713,7 +759,9 @@ function PmPage({
             data={data}
             entry={entry}
             synced={synced}
-            onOpenWorkOrder={onOpenWorkOrder}
+            onOpenWorkOrder={(id) =>
+              onOpenWorkOrder(id, entry.node.pm.code ?? pmCopy.title)
+            }
             onSkip={setSkipping}
             onEdit={onEdit}
             onUndo={onUndo}
@@ -836,6 +884,8 @@ function PageBody({
         <View style={pad}>
           <RowPill
             pill={{ label: pmCopy.skipSynced, tone: "clear", reason: null }}
+            style={styles.pill}
+            fit
           />
         </View>
       ) : null}
@@ -843,7 +893,12 @@ function PageBody({
         <InfoRow
           label={pmCopy.nextDue}
           value={nextText(view.next)}
-          detail={view.next.kind === "date" ? stateText(view) : undefined}
+          spoken={[
+            pmCopy.nextDue,
+            nextText(view.next),
+            statePill(view).label,
+          ].join(", ")}
+          trailing={<StatusPill pill={statePill(view)} />}
           plain
         />
         <InfoRow
@@ -853,14 +908,25 @@ function PageBody({
           onPress={open ? () => onOpenWorkOrder(open.id) : undefined}
           plain={!open}
         />
-        <InfoRow
-          label={pmCopy.lastOutcome}
-          value={
-            view.last ? pmCopy.outcomes[view.last.outcome] : pmCopy.noCyclesYet
-          }
-          detail={view.last ? happenedText(view.last) : undefined}
-          plain
-        />
+        {view.last ? (
+          <InfoRow
+            label={pmCopy.lastOutcome}
+            detail={happenedText(view.last)}
+            spoken={[
+              pmCopy.lastOutcome,
+              outcomePill(view.last.outcome).label,
+              happenedText(view.last),
+            ].join(", ")}
+            trailing={<StatusPill pill={outcomePill(view.last.outcome)} />}
+            plain
+          />
+        ) : (
+          <InfoRow
+            label={pmCopy.lastOutcome}
+            value={pmCopy.noCyclesYet}
+            plain
+          />
+        )}
       </Section>
       {skipTarget || editable ? (
         <View style={[styles.actions, pad]}>
@@ -930,11 +996,6 @@ function PageBody({
           value={crew?.name ?? pmCopy.none}
           plain
         />
-        <InfoRow
-          label={pmCopy.pmVersion}
-          value={pmCopy.version(pm.version)}
-          plain
-        />
       </Section>
     </>
   );
@@ -965,15 +1026,16 @@ function HistorySection({
     <Section title={pmCopy.history} count={history.length}>
       {history.map((outcome) => {
         const orderId = outcome.work_order_id;
+        const label = outcome.due_on
+          ? pmCopy.cycleDue(outcome.cycle_index, dayLabel(outcome.due_on))
+          : pmCopy.cycle(outcome.cycle_index);
+        const pill = outcomePill(outcome.outcome);
         return (
           <InfoRow
             key={outcome.id}
-            label={
-              outcome.due_on
-                ? pmCopy.cycleDue(outcome.cycle_index, dayLabel(outcome.due_on))
-                : pmCopy.cycle(outcome.cycle_index)
-            }
-            value={pmCopy.outcomes[outcome.outcome]}
+            label={label}
+            spoken={[label, pill.label, happenedText(outcome)].join(", ")}
+            trailing={<StatusPill pill={pill} />}
             detail={happenedText(outcome)}
             onPress={orderId ? () => onOpenWorkOrder(orderId) : undefined}
             plain={!orderId}
@@ -1033,6 +1095,11 @@ function SkipSheet({
         <HumText type="body" color={colors.textSecondary}>
           {words.order}
         </HumText>
+        {why === "paused" && target.pausedBy ? null : (
+          <HumText type="body" color={colors.textSecondary}>
+            {pmCopy.skipMissed}
+          </HumText>
+        )}
         {target.pausedBy ? (
           <>
             <SegmentedField
@@ -1052,18 +1119,20 @@ function SkipSheet({
             <Footnote>{pmCopy.skipPausedNote}</Footnote>
           </>
         ) : null}
-        <Field
-          label={pmCopy.reason}
-          value={reason}
-          onChangeText={(text) => {
-            setReason(text);
-            setProblem(null);
-          }}
-          help={pmCopy.reasonHelp}
-          error={problem ? pmCopy.reasonProblems[problem] : undefined}
-          multiline
-          autoFocus
-        />
+        <FieldGroup>
+          <Field
+            label={pmCopy.reason}
+            value={reason}
+            onChangeText={(text) => {
+              setReason(text);
+              setProblem(null);
+            }}
+            help={pmCopy.reasonHelp}
+            error={problem ? pmCopy.reasonProblems[problem] : undefined}
+            multiline
+            autoFocus
+          />
+        </FieldGroup>
         {data.online ? null : (
           <Note tone="neutral" icon="no-connection" body={pmCopy.skipOffline} />
         )}
@@ -1111,7 +1180,25 @@ const styles = StyleSheet.create({
   band: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm },
   line: { height: StyleSheet.hairlineWidth, marginLeft: spacing.lg },
   pill: { alignSelf: "flex-start", marginTop: spacing.unit },
+  pills: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    gap: spacing.sm,
+  },
+  filterRow: { flexDirection: "row" },
   actions: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
   sheetBody: { gap: spacing.lg },
   fabSlot: { position: "absolute", right: spacing.lg },
 });
+
+/** A PM state or cycle outcome as web's badge: its icon and word, never its tone alone. */
+function StatusPill({ pill }: { pill: PmPill }) {
+  return (
+    <RowPill
+      pill={{ label: pill.label, tone: pill.tone, reason: null }}
+      icon={pill.icon}
+      fit
+    />
+  );
+}
