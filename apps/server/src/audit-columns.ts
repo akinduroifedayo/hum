@@ -552,7 +552,7 @@ export const AUDIT_COLUMNS = perLanguage(
       },
       asset_type: {
         ...RECORD,
-        ...hidden("organisation_id", "starter_key"),
+        ...hidden("organisation_id", "starter_key", "default_pms"),
         name: literal(t("server.audit-columns.AUDIT_COLUMNS.asset_type.name")),
         drawing,
         defaults: criticality(
@@ -1452,7 +1452,17 @@ export const AUDIT_COLUMNS = perLanguage(
           t("server.audit-columns.AUDIT_COLUMNS.work_order.work_type"),
           workTypeLabels,
         ),
-        ...hidden("site_id", "schedule", "next_check_on", "cycle_index"),
+        ...hidden(
+          "site_id",
+          "schedule",
+          "next_check_on",
+          "cycle_index",
+          "copied_from_type_id",
+          "copied_from_type_name",
+          "copied_position",
+          "not_switched_on_yet",
+          "start_on_chosen",
+        ),
         code: literal(t("server.pm.code")),
         asset_id: reference(
           t("server.audit-columns.AUDIT_COLUMNS.work_order.asset_id"),

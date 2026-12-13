@@ -111,6 +111,7 @@ import {
   undoLeft,
   undoWindow,
 } from "./conflicts.ts";
+import { copyDefaultPms } from "./default-pm-copies.ts";
 import {
   emitEvent,
   emitPlanChanges,
@@ -1318,6 +1319,8 @@ export function createSyncService({
             ...(entry.scope === "site_id" ? { site_id: change.site_id } : {}),
           });
       if ("error" in created) return refuse(change, "invalid", created.error);
+      if (entry.table === "asset" && !change.nameplate)
+        await copyDefaultPms(tx, created.id);
       if (entry.table === "work_order")
         await emitWorkOrderCreated(tx, created.id);
       if (entry.table === "equipment_flag")
