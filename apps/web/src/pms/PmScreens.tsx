@@ -1259,42 +1259,47 @@ function PmSetupForm({
                 )}
               </Row>
             </div>
-            <RadioGroup
-              label={t("web.pms.fieldMode")}
-              value={draft.mode}
-              onChange={(mode) =>
-                set("mode", mode === "floating" ? "floating" : "fixed")
-              }
-              isDisabled={busy || !mayBuild}
-              orientation="horizontal"
-              optionsClassName="pm-mode-options"
-            >
-              {(["fixed", "floating"] as const).map((mode) => (
-                <RadioChoice
-                  key={mode}
-                  value={mode}
-                  className={`pm-mode${draft.mode === mode ? " is-chosen" : ""}`}
-                >
-                  {({ isSelected }) => (
-                    <>
-                      <RadioDot selected={isSelected} />
-                      <span>
-                        <span className="pm-mode-title">
-                          {mode === "fixed"
-                            ? t("web.pms.mode.fixed")
-                            : t("web.pms.mode.floating")}
+            <div className="pm-field">
+              <span id="pm-mode-label" className="hum-label">
+                {t("web.pms.fieldMode")}
+              </span>
+              <RadioGroup
+                aria-labelledby="pm-mode-label"
+                value={draft.mode}
+                onChange={(mode) =>
+                  set("mode", mode === "floating" ? "floating" : "fixed")
+                }
+                isDisabled={busy || !mayBuild}
+                orientation="horizontal"
+                optionsClassName="pm-mode-options"
+              >
+                {(["fixed", "floating"] as const).map((mode) => (
+                  <RadioChoice
+                    key={mode}
+                    value={mode}
+                    className={`pm-mode${draft.mode === mode ? " is-chosen" : ""}`}
+                  >
+                    {({ isSelected }) => (
+                      <>
+                        <RadioDot selected={isSelected} />
+                        <span>
+                          <span className="pm-mode-title">
+                            {mode === "fixed"
+                              ? t("web.pms.mode.fixed")
+                              : t("web.pms.mode.floating")}
+                          </span>
+                          <span className="at-help">
+                            {mode === "fixed"
+                              ? t("web.pms.fixedHelp")
+                              : t("web.pms.floatingHelp")}
+                          </span>
                         </span>
-                        <span className="at-help">
-                          {mode === "fixed"
-                            ? t("web.pms.fixedHelp")
-                            : t("web.pms.floatingHelp")}
-                        </span>
-                      </span>
-                    </>
-                  )}
-                </RadioChoice>
-              ))}
-            </RadioGroup>
+                      </>
+                    )}
+                  </RadioChoice>
+                ))}
+              </RadioGroup>
+            </div>
             <Row
               id="pm-lead_days"
               label={t("web.pms.fieldLead")}
