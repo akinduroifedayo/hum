@@ -514,6 +514,7 @@ it("applies the latest version to the open work order that hasn't started", asyn
   const latest = changed.version.number;
   assert.ok(latest > before.pm_version);
   assert.equal(changed.open_work_order.pm_version, before.pm_version);
+  assert.equal(changed.open_work_order.started, false);
 
   assert.equal(
     (await apply(pm.id, { pm_version: latest - 1, work_order_id: id }, 409))
@@ -576,11 +577,15 @@ it("refuses to move a started order, even one moved back to Scheduled", async ()
   await move(id, "schedule", "planned");
   await move(id, "start", "scheduled", "Technician");
   const changed = await patch(pm.id, { parts });
+  assert.equal(changed.open_work_order.started, true);
   const body = { pm_version: changed.version.number, work_order_id: id };
   assert.equal((await apply(pm.id, body, 409)).error, "work_order_started");
   await move(id, "back", "in_progress", "Supervisor", "Wrong shift");
   const back = await api("Planner", "GET", `/api/work-orders/${id}`);
   assert.equal(back.work_order.status, "scheduled");
+  const scheduled = await api("Planner", "GET", path(pm.id));
+  assert.equal(scheduled.open_work_order.status, "scheduled");
+  assert.equal(scheduled.open_work_order.started, true);
   assert.equal((await apply(pm.id, body, 409)).error, "work_order_started");
   assert.equal((await order(id)).pm_version, 1);
 });
