@@ -106,6 +106,7 @@ export interface Pm {
   /** Why it was switched off: `import`, or a person's reason (#520). */
   switched_off_reason?: string | null;
   switched_off_by_name?: string | null;
+  switched_off_by_import?: boolean;
   last_outcome?: PmOutcome | null;
 }
 
@@ -190,6 +191,8 @@ export function readPm(row: unknown): Pm | null {
     pm.switched_off_reason = text(row.switched_off_reason);
   if ("switched_off_by_name" in row)
     pm.switched_off_by_name = text(row.switched_off_by_name);
+  if (typeof row.switched_off_by_import === "boolean")
+    pm.switched_off_by_import = row.switched_off_by_import;
   if ("last_outcome" in row)
     pm.last_outcome =
       row.last_outcome === null ? null : readPmOutcome(row.last_outcome);
@@ -233,14 +236,15 @@ export function pmHistory(outcomes: readonly PmOutcome[]): PmOutcome[] {
   return [...outcomes].sort((a, b) => b.cycle_index - a.cycle_index);
 }
 
-const REASON_BEFORE_REASONS_SYNCED = "import";
-
 function isImportSwitchOff(
-  pm: Pick<Pm, "switched_off" | "switched_off_reason">,
+  pm: Pick<
+    Pm,
+    "switched_off" | "switched_off_reason" | "switched_off_by_import"
+  >,
 ) {
+  const onlyImportsHadNoReason = pm.switched_off_reason == null;
   return (
-    pm.switched_off &&
-    (pm.switched_off_reason ?? REASON_BEFORE_REASONS_SYNCED) === "import"
+    pm.switched_off && (pm.switched_off_by_import ?? onlyImportsHadNoReason)
   );
 }
 

@@ -110,6 +110,7 @@ interface PmRow extends PmInputs {
   switched_off_by: string | null;
   switched_off_by_name: string | null;
   switched_off_at: Date | null;
+  switched_off_by_import: boolean;
   work_type: "preventive";
   next_due_on: string | null;
   next_check_on: string | null;

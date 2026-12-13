@@ -2,7 +2,8 @@ ALTER TABLE pm
   ADD COLUMN switched_off_reason text,
   ADD COLUMN switched_off_by text,
   ADD COLUMN switched_off_by_name text,
-  ADD COLUMN switched_off_at timestamptz;
+  ADD COLUMN switched_off_at timestamptz,
+  ADD COLUMN switched_off_by_import boolean NOT NULL DEFAULT false;
 
 -- Until now only an import switched a PM off. Only the record stamp runs, so
 -- the new columns sync without an audit entry for each row (as in 0075).
@@ -10,7 +11,8 @@ SELECT set_config('hum.actor', 'system:migration', true);
 ALTER TABLE pm DISABLE TRIGGER USER;
 ALTER TABLE pm ENABLE TRIGGER hum_record_stamp;
 UPDATE pm SET switched_off_reason = 'import', switched_off_by = created_by,
-  switched_off_by_name = hum_actor_name(created_by), switched_off_at = created_at
+  switched_off_by_name = hum_actor_name(created_by), switched_off_at = created_at,
+  switched_off_by_import = true
 WHERE switched_off;
 ALTER TABLE pm ENABLE TRIGGER USER;
 
@@ -36,14 +38,18 @@ BEGIN
     NEW.switched_off_by := NULL;
     NEW.switched_off_by_name := NULL;
     NEW.switched_off_at := NULL;
+    NEW.switched_off_by_import := false;
   ELSIF TG_OP = 'UPDATE' AND OLD.switched_off THEN
     NEW.switched_off_by := OLD.switched_off_by;
     NEW.switched_off_by_name := OLD.switched_off_by_name;
     NEW.switched_off_at := OLD.switched_off_at;
+    NEW.switched_off_by_import := OLD.switched_off_by_import;
   ELSE
     NEW.switched_off_by := hum_current_actor();
     NEW.switched_off_by_name := hum_actor_name(hum_current_actor());
     NEW.switched_off_at := clock_timestamp();
+    NEW.switched_off_by_import :=
+      coalesce(current_setting('hum.source', true) = 'import', false);
   END IF;
   RETURN NEW;
 END;

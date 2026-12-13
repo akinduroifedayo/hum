@@ -1479,7 +1479,7 @@ export const AUDIT_COLUMNS = perLanguage(
         tolerance_share: toleranceShare(),
         switched_off: yesNo(t("server.pm.switch")),
         switched_off_reason: switchOffReason(),
-        ...hidden("switched_off_by_name"),
+        ...hidden("switched_off_by_name", "switched_off_by_import"),
         switched_off_by: person(t("server.pm.switched_off_by")),
         switched_off_at: siteTime(t("server.pm.switched_off_at")),
         checklist: {

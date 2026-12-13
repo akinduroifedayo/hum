@@ -479,7 +479,9 @@ it("starts an imported PM switched off for review, and a person switches it on",
       lead_days: 4,
     });
   });
-  assert.equal((await read(id)).pm.switched_off_reason, "import");
+  const imported = (await read(id)).pm;
+  assert.equal(imported.switched_off_reason, "import");
+  assert.equal(imported.switched_off_by_import, true);
   await sweep(5);
   await sweep(11);
   assert.deepEqual(await outcomesOf(id), [[on(10), "switched_off"]]);
@@ -489,6 +491,17 @@ it("starts an imported PM switched off for review, and a person switches it on",
   assert.equal(pm.next_due_on, on(20));
   await sweep(16);
   assert.deepEqual(await ordersOf(id), [{ status: "approved", due: on(20) }]);
+
+  const byPerson = await api("Planner", "POST", `${pmPath(id)}/switch-off`, {
+    reason: "import",
+  });
+  assert.equal(byPerson.pm.switched_off_by_import, false);
+  const device = await h.device(people.get("Technician")?.id ?? "", "pm-imp");
+  await device.engine.pull();
+  assert.equal(
+    device.store.record("pm", id)?.data.switched_off_by_import,
+    false,
+  );
 
   const neverSwept = await withActor(h.appPool, h.admin, async (tx) => {
     await tx.client.query("SELECT set_config('hum.source', 'import', true)");
