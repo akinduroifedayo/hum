@@ -7,6 +7,29 @@
 .pm-muted {
   color: var(--text-muted);
 }
+.pm-ghost {
+  --btn-bg: transparent;
+  --btn-fg: var(--text-primary);
+  --btn-hover-overlay: var(--tree-hover);
+}
+.pm-crumbs .at-crumb {
+  color: var(--tab-current-fg);
+}
+@media (hover: hover) and (pointer: fine) {
+  .pm-crumbs button.at-crumb:hover {
+    color: var(--tab-current-fg);
+    text-decoration: underline;
+  }
+}
+/* The crumb is a PM page's only way back to the list, so a phone keeps it. */
+@media (max-width: 640px) {
+  .sheet-crumbs.at-crumbs.pm-crumbs li:not(:last-child) {
+    display: flex;
+  }
+  .sheet-crumbs.at-crumbs.pm-crumbs li:last-child::before {
+    display: inline;
+  }
+}
 
 /* ——— list ——— */
 .pm-list-sheet {
@@ -459,7 +482,17 @@
 .pm-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
   gap: var(--space-md);
+}
+/* The side card's columns are narrow enough for a label to wrap; its pairs
+   have no help lines, so lining up the controls keeps each pair level. */
+.pm-setup-side .pm-grid {
+  align-items: end;
+}
+.pm-card .hum-input {
+  width: 100%;
+  min-width: 0;
 }
 .pm-readonly {
   background: var(--bg-elevated);
@@ -576,6 +609,34 @@
   .pm-readout-cell + .pm-readout-cell {
     border-left: 0;
     border-top: 1px solid var(--border-hairline);
+  }
+  /* A phone stacks each cycle: due point and outcome, then what happened.
+     The column heads stay for screen readers. */
+  .pm-history-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .pm-history-table tbody tr {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: var(--space-sm) var(--space-lg);
+    padding: var(--space-md) var(--space-lg);
+    border-bottom: 1px solid var(--border-hairline);
+  }
+  .pm-history-table tbody tr:last-child {
+    border-bottom: 0;
+  }
+  .pm-history-table td {
+    padding: 0;
+    border-bottom: 0;
+  }
+  .pm-history-table td:last-child {
+    grid-column: 1 / -1;
   }
   .pm-setup {
     grid-template-columns: minmax(0, 1fr);

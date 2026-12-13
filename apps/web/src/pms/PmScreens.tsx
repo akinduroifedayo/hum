@@ -474,7 +474,7 @@ function Crumbs({
 }) {
   return (
     <header className="sheet-head pm-head">
-      <ol className="sheet-crumbs is-chevron at-crumbs">
+      <ol className="sheet-crumbs is-chevron at-crumbs pm-crumbs">
         <li>
           <button
             type="button"
@@ -642,7 +642,7 @@ function PmRecord({
                 <button
                   ref={skipButton}
                   type="button"
-                  className="hum-btn hum-btn--ghost"
+                  className="hum-btn pm-ghost"
                   onClick={() => pms.setSkipping(true)}
                 >
                   {t("web.pms.skipCycle")}
@@ -1538,7 +1538,7 @@ function PmSetupForm({
           ) : null}
           <button
             type="button"
-            className="hum-btn hum-btn--ghost"
+            className="hum-btn pm-ghost"
             disabled={busy}
             onClick={cancel}
           >
