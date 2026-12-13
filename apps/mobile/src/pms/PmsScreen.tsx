@@ -58,6 +58,7 @@ import { LoadFailedNote } from "../shell/states";
 import { HumText, Press, useShell } from "../shell/ui";
 import { Banner, ScreenBar, Snackbar } from "../sites/ui";
 import type { PmDetail, PmsApi } from "./api.ts";
+import type { PmReadCache } from "./contents.ts";
 import { pmCopy } from "./copy.ts";
 import {
   happenedText,
@@ -89,6 +90,7 @@ import type { PmSkipResult } from "./store.ts";
 export interface PhonePms {
   siteId: string;
   siteName: string;
+  timeZone: string;
   /** The site's calendar day. */
   today: string;
   /** The phone holds the site's synced records. */
@@ -102,6 +104,8 @@ export interface PhonePms {
   /** Preventive sub-types only. */
   subTypes: readonly WorkSubType[];
   api: PmsApi;
+  /** REST reads kept in memory for when the phone goes offline. */
+  reads: PmReadCache;
   audit: AuditAccess | null;
   skip: (
     pmId: string,
