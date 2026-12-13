@@ -435,6 +435,8 @@ Settled on 2026-12-02 while writing the foundation tickets. Items marked "Ife's 
    - **Requester clashes.** When a signed-in Requester's edit to their own request clashes, a Supervisor, Manager or Admin settles it. The Requester sees the kept value on the request. A refused change from a Requester shows on the request with the reason, where they can correct and resend it or discard it.
    - **Accept labels** say what accepting does: on a Retired asset, "Keep as note (fields unchanged)" (Foundation rule 5, Ife's pick in work order rule 18); on a Closed work order, "Accept & reopen"; on a Cancelled work order, "Accept & attach (status unchanged)".
    - **Hide, never grey out.** A role that cannot do something does not see the control.
+   - **Agent proposals on the record** (#572). Everyone who can read a record, except a contractor guest, sees its waiting outside agent proposals and who they wait for.
+   - **Agent proposals in the queue** (#572). The `Agent proposals` tab, its counts and the phone row list only the proposals the person's role could confirm by hand at that site.
 
 ### What each role may do (approved by Ife on 2026-12-02)
 
@@ -542,7 +544,7 @@ Added on 2026-12-07 (Atlas gap, decision 12). The defaults are the product lead'
    | PM work orders are created (milestone 3) | Planners: one daily summary |
    | An automation rule's "notify" action | Whoever the rule names |
 
-4. **Each person chooses.** For each event a person turns push and email on or off; the inbox keeps every notification. Queue items (a new request waiting for triage; a change of mine that needs review or my conflict waiting; a new entry in the review queue) show at the top of the inbox as counts under *Waiting for you*, not as notification rows, and leave the count once settled. An Admin sets the site's defaults.
+4. **Each person chooses.** For each event a person turns push and email on or off; the inbox keeps every notification. Queue items (a new request waiting for triage; a change of mine that needs review or my conflict waiting; a new entry in the review queue; an outside agent's proposal waiting for someone whose role could confirm it, #572) show at the top of the inbox as counts under *Waiting for you*, not as notification rows, and leave the count once settled. An Admin sets the site's defaults.
 5. **Quiet hours and shifts.** A person in a crew gets no pushes when none of their crews at that site is on shift; a person in no crew has no shift-based quiet hours. Anyone can also set quiet hours. Held pushes wait in the inbox. A person can opt in to Priority 1 and on-the-spot Safety notifications at any hour (for example while on call).
 6. **Never twice, never your own.** One notification per event per person, however many roles or crews put them in it. The first event on a record pushes at once; further events on it for the same person within 2 minutes join that notification in the inbox, with no new push. Reading it on one device marks it read on all. Nobody is told about their own action.
 7. **Only what you may read.** Hum checks, when it sends, that the person can read the record now. A person whose access has ended gets nothing.
