@@ -430,12 +430,15 @@ export function Dock({
   onSwitchSite,
   onSignOut,
   inbox,
+  inboxBadge = null,
   bell = null,
   onNotificationSettings,
   narrowStatus,
 }: {
   /** The Conflict Inbox destination, for roles that have one (Foundation rule 14). */
   inbox: boolean;
+  /** Crimson Needs review, else the neutral count of agent proposals (#554). */
+  inboxBadge?: { count: number; alert: boolean } | null;
   bell?: DockBell | null;
   narrowStatus?: ReactNode;
   onNotificationSettings?: () => void;
@@ -655,6 +658,14 @@ export function Dock({
     >
       <Icon id={d.icon} size={20} stroke={NAV_STROKE} />
       <span className="dock-label">{d.label}</span>
+      {d.key === "conflicts" && inboxBadge ? (
+        <span
+          className={`notif-badge${inboxBadge.alert ? " is-alert" : ""}`}
+          aria-hidden="true"
+        >
+          {inboxBadge.count.toLocaleString("en-GB")}
+        </span>
+      ) : null}
     </DockButton>
   );
 

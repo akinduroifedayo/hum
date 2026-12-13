@@ -39,6 +39,8 @@ export interface Notifications {
   loadMore: () => void;
   markRead: (row: NotificationView) => void;
   markAllRead: () => void;
+  /** Asks for the badge and Waiting for you counts again now. */
+  reloadCounts: () => void;
 }
 
 /**
@@ -227,5 +229,6 @@ export function useNotifications({
     loadMore,
     markRead,
     markAllRead,
+    reloadCounts,
   };
 }

@@ -1,0 +1,726 @@
+import {
+  type AgentProposalField,
+  type AgentProposalRow,
+  type AgentProposalSource,
+  type AgentProposalView,
+  keyRevokedLine,
+  MAX_PROPOSAL_REASON_LENGTH,
+  type Priority,
+  priorities,
+  proposalFieldLabel,
+  proposedLine,
+  siteClock,
+  staleLine,
+  type Urgency,
+  urgencies,
+  urgencyLabels,
+  type WorkOrdersView,
+  workTypeLabels,
+  workTypes,
+} from "@hum/session";
+import {
+  type FormEvent,
+  type Ref,
+  useEffect,
+  useImperativeHandle,
+  useState,
+} from "react";
+import { Badge } from "@/badge.tsx";
+import { Checkbox } from "@/checkbox.tsx";
+import {
+  SegmentedControl,
+  SegmentedControlItem,
+} from "@/segmented-control.tsx";
+import { proposalsCopy as copy } from "../agent-proposals-copy.ts";
+import {
+  blockMode,
+  confirmEnabled,
+  type Drafts,
+  draftsOf,
+  editsOf,
+  isMonoField,
+  latestStaleRow,
+  type PriorityChange,
+  type ProposalPick,
+  priorityFor,
+  type Typed,
+  tableKind,
+  typedProblem,
+  valueText,
+} from "../agent-proposals-model.ts";
+import { agentsCopy } from "../agents-copy.ts";
+import { Modal, Row } from "../asset-types/TypeDialogs.tsx";
+import { onChoice } from "../segments.ts";
+import { Icon } from "../shell/Icon.tsx";
+import type { IconId } from "../shell-model.ts";
+import { workOrdersCopy as words } from "../work-orders-copy.ts";
+import {
+  planContractors,
+  planPeople,
+  shiftChoices,
+} from "../work-orders-model.ts";
+
+/** What the C and E keys reach on the block that shows. */
+export interface BlockKeys {
+  confirm: () => void;
+  edit: () => void;
+}
+
+const SOURCE_ICONS: Record<AgentProposalSource["kind"], IconId> = {
+  work_order: "work-order",
+  asset: "cube",
+  location: "pin",
+  document: "doc",
+  request: "flag",
+};
+
+/**
+ * One outside agent's proposal (DESIGN.md #554, *The proposal block*), the
+ * same on the record, in the `Agent proposals` sheet and on a create's
+ * preview. It holds the person's picks; the screen sends the decision.
+ */
+export function ProposalBlock({
+  view,
+  online,
+  offlineSince,
+  timeZone,
+  busy,
+  options,
+  priorityChange: rescore = null,
+  keys,
+  onNeedOptions,
+  onConfirm,
+  onReject,
+  onOpenSource,
+  canOpen = () => true,
+}: {
+  view: AgentProposalView;
+  online: boolean;
+  /** The time of the last good read, for the offline banner. */
+  offlineSince: string;
+  timeZone: string;
+  busy: boolean;
+  /** The site's sub-types, shifts, crews and people, for Edit. */
+  options: WorkOrdersView | null;
+  /** A rescore Hum refused the last confirm for, and the urgency it was for. */
+  priorityChange?: { urgency: Urgency; change: PriorityChange } | null;
+  keys?: Ref<BlockKeys>;
+  onNeedOptions?: () => void;
+  onConfirm: (pick: ProposalPick) => Promise<boolean>;
+  onReject: (reason: string) => Promise<boolean>;
+  onOpenSource: (source: AgentProposalSource) => void;
+  /** Sources this screen has no page for show as plain rows. */
+  canOpen?: (source: AgentProposalSource) => boolean;
+}) {
+  const [choices, setChoices] = useState<ProposalPick["choices"]>({});
+  const [drafts, setDrafts] = useState<Drafts | null>(null);
+  const [urgency, setUrgency] = useState<Urgency | null>(null);
+  const [rejecting, setRejecting] = useState(false);
+  const mode = blockMode(view, online, timeZone);
+  const pick: ProposalPick = { choices, drafts, urgency };
+  const kind = tableKind(view);
+  const deciding = mode.kind === "decide";
+  const mayConfirm = deciding && !busy && confirmEnabled(view, online, pick);
+  const rows =
+    view.kind === "create"
+      ? view.rows.filter((r) => r.field !== "priority")
+      : view.rows;
+
+  const confirm = () => {
+    if (!mayConfirm) return;
+    void onConfirm(pick).then((done) => {
+      if (done) setDrafts(null);
+    });
+  };
+  const edit = () => {
+    if (!deciding || busy || drafts) return;
+    onNeedOptions?.();
+    setDrafts(draftsOf(view));
+  };
+  useImperativeHandle(keys, () => ({ confirm, edit }));
+  const editing = drafts !== null;
+  useEffect(() => {
+    if (!editing || rejecting) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setDrafts(null);
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [editing, rejecting]);
+
+  const stale = latestStaleRow(view);
+  const at = (iso: string) => siteClock(iso, timeZone);
+  const draftOf = (field: AgentProposalField) => drafts?.[field];
+  const setDraft = (field: AgentProposalField, typed: Typed) =>
+    setDrafts((was) => (was ? { ...was, [field]: typed } : was));
+  const proposedCell = (row: AgentProposalRow) => {
+    const typed = draftOf(row.field);
+    if (typed === undefined)
+      return (
+        <span
+          className={`ap-proposed${isMonoField(row.field) ? " is-mono" : ""}`}
+        >
+          {valueText(row.field, row.proposed)}
+        </span>
+      );
+    const edited =
+      editsOf(view, { [row.field]: typed })[row.field] !== undefined;
+    return (
+      <span className="ap-edit">
+        <FieldControl
+          field={row.field}
+          typed={typed}
+          drafts={drafts ?? {}}
+          options={options}
+          busy={busy}
+          onChange={(next) => setDraft(row.field, next)}
+        />
+        {edited ? (
+          <span className="ap-small">
+            {copy.editedNote(
+              view.agent.name,
+              valueText(row.field, row.proposed),
+            )}
+          </span>
+        ) : null}
+      </span>
+    );
+  };
+
+  const priorityChange =
+    rescore && rescore.urgency === urgency ? rescore.change : null;
+  const priority = priorityChange?.to ?? priorityFor(view, urgency);
+  const confirmLabel =
+    kind === "stale" || view.kind === "create"
+      ? copy.confirmChoices
+      : copy.confirm;
+
+  return (
+    <section
+      className="ap-block"
+      aria-labelledby={`ap-${view.id}`}
+      data-proposal={view.id}
+    >
+      <header className="ap-head">
+        <Badge variant="agent">{agentsCopy.badge}</Badge>
+        <span className="ap-agent" id={`ap-${view.id}`}>
+          {view.agent.name}
+        </span>
+        <span className="ap-meta">
+          {proposedLine(view.agent, at(view.created_at))}
+        </span>
+      </header>
+
+      {view.agent.key_revoked_at ? (
+        <p className="inbox-note ap-note">
+          <Icon id="key" size={16} />
+          <span>
+            {keyRevokedLine(view.agent.name, at(view.agent.key_revoked_at))}
+          </span>
+        </p>
+      ) : null}
+      {deciding && stale?.changed_since ? (
+        <p className="inbox-note is-amber">
+          <Icon id="alert" size={16} />
+          <span>
+            {staleLine(
+              stale,
+              view.agent.name,
+              at(stale.changed_since.at),
+              at(view.created_at),
+            )}
+          </span>
+        </p>
+      ) : null}
+
+      {view.kind === "create" && view.urgency ? (
+        <div className="ap-urgency">
+          <span className="ap-label" id={`ap-urgency-${view.id}`}>
+            {copy.urgency}
+          </span>
+          <div className="ap-urgency-pick">
+            {deciding ? (
+              <SegmentedControl
+                className="ap-segments"
+                aria-labelledby={`ap-urgency-${view.id}`}
+                selectedKeys={urgency ? [urgency] : []}
+                isDisabled={busy}
+                onSelectionChange={onChoice<Urgency>(setUrgency)}
+              >
+                {urgencies.map((u) => (
+                  <SegmentedControlItem key={u} id={u}>
+                    {urgencyLabels[u]}
+                  </SegmentedControlItem>
+                ))}
+              </SegmentedControl>
+            ) : null}
+            {view.urgency.suggested ? (
+              <span className="ap-small">
+                {copy.suggests(
+                  view.agent.name,
+                  urgencyLabels[view.urgency.suggested],
+                )}
+              </span>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
+
+      <div className={`ap-table is-${kind}`}>
+        <div className="ap-tr is-head">
+          <span>{copy.field}</span>
+          {kind === "stale" ? <span>{copy.basedOn}</span> : null}
+          {kind === "create" ? null : <span>{copy.now}</span>}
+          {kind === "plain" ? <span aria-hidden="true" /> : null}
+          <span>{copy.proposed}</span>
+        </div>
+        {rows.map((row) => (
+          <div key={row.field} className="ap-tr-group">
+            <div className={`ap-tr${row.changed_since ? " is-changed" : ""}`}>
+              <span className="ap-field">{proposalFieldLabel(row.field)}</span>
+              {kind === "stale" ? (
+                <span className={mono(row.field)}>
+                  {valueText(row.field, row.base)}
+                </span>
+              ) : null}
+              {kind === "create" ? null : (
+                <span className="ap-now-cell">
+                  {kind === "stale" ? (
+                    <>
+                      <span
+                        className={`${mono(row.field)}${row.changed_since ? " ap-changed" : ""}`}
+                      >
+                        {valueText(row.field, row.now)}
+                      </span>
+                      {row.changed_since ? (
+                        <span className="ap-changed-word">
+                          <Icon id="alert" size={14} />
+                          {copy.changed}
+                        </span>
+                      ) : (
+                        <span className="ap-small">{copy.notChanged}</span>
+                      )}
+                    </>
+                  ) : (
+                    <s className={`ap-was ${mono(row.field)}`}>
+                      {valueText(row.field, row.now)}
+                    </s>
+                  )}
+                </span>
+              )}
+              {kind === "plain" ? (
+                <span className="ap-arrow" aria-hidden="true">
+                  <Icon id="arrow-up" size={14} />
+                </span>
+              ) : null}
+              <span>{proposedCell(row)}</span>
+            </div>
+            {deciding &&
+            row.changed_since &&
+            draftOf(row.field) === undefined ? (
+              <div className="ap-keep">
+                <span
+                  className="ap-small"
+                  id={`ap-keep-${view.id}-${row.field}`}
+                >
+                  {copy.keepFor(proposalFieldLabel(row.field))}
+                </span>
+                <SegmentedControl
+                  className="ap-segments"
+                  aria-labelledby={`ap-keep-${view.id}-${row.field}`}
+                  selectedKeys={
+                    choices[row.field] ? [choices[row.field] as string] : []
+                  }
+                  isDisabled={busy}
+                  onSelectionChange={onChoice<"now" | "proposed">((c) =>
+                    setChoices((was) => ({ ...was, [row.field]: c })),
+                  )}
+                >
+                  <SegmentedControlItem id="now">
+                    {copy.keepNow(valueText(row.field, row.now))}
+                  </SegmentedControlItem>
+                  <SegmentedControlItem id="proposed">
+                    {copy.keepProposed(valueText(row.field, row.proposed))}
+                  </SegmentedControlItem>
+                </SegmentedControl>
+              </div>
+            ) : null}
+          </div>
+        ))}
+        {view.kind === "create" ? (
+          <div className={`ap-tr${priorityChange ? " is-changed" : ""}`}>
+            <span className="ap-field">{proposalFieldLabel("priority")}</span>
+            <span className="ap-priority">
+              {priority === null ? (
+                <span className="ap-small">{copy.setFromUrgency}</span>
+              ) : (
+                <>
+                  <span className="ap-proposed">
+                    {words.priority(priority)}
+                    {priorityChange ? (
+                      <span className="ap-changed-word">
+                        <Icon id="alert" size={14} />
+                        {copy.changed}
+                      </span>
+                    ) : null}
+                  </span>
+                  <span className="ap-small">
+                    {priorityChange?.line ?? copy.prioritySaved}
+                  </span>
+                </>
+              )}
+            </span>
+          </div>
+        ) : null}
+      </div>
+
+      <div className="ap-why">
+        <p>
+          <strong>{copy.why}</strong> {view.reason}
+        </p>
+        {view.sources.length > 0 ? (
+          <ul className="ap-sources">
+            {view.sources.map((s) => (
+              <li key={`${s.kind}-${s.id}`}>
+                {canOpen(s) ? (
+                  <button
+                    type="button"
+                    className="ap-source"
+                    onClick={() => onOpenSource(s)}
+                  >
+                    <SourceLine source={s} />
+                    <Icon id="chevron-right" size={14} />
+                  </button>
+                ) : (
+                  <span className="ap-source">
+                    <SourceLine source={s} />
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
+        ) : view.cited ? null : (
+          <>
+            <p className="ap-small">{copy.noSources}</p>
+            <p className="inbox-note ap-note">
+              <Icon id="information" size={16} />
+              <span>{copy.noSupport}</span>
+            </p>
+          </>
+        )}
+      </div>
+
+      {mode.kind === "decide" ? (
+        <footer className="ap-foot">
+          {drafts ? (
+            <>
+              <button
+                type="button"
+                className="hum-btn hum-btn--secondary"
+                disabled={!mayConfirm}
+                onClick={confirm}
+              >
+                {copy.saveAndConfirm}
+              </button>
+              <button
+                type="button"
+                className="hum-btn hum-btn--secondary"
+                disabled={busy}
+                onClick={() => setDrafts(null)}
+              >
+                {copy.cancel}
+              </button>
+            </>
+          ) : (
+            <>
+              <button
+                type="button"
+                className="hum-btn hum-btn--secondary"
+                disabled={!mayConfirm}
+                onClick={confirm}
+              >
+                {confirmLabel}
+              </button>
+              <button
+                type="button"
+                className="hum-btn hum-btn--secondary"
+                disabled={busy}
+                onClick={edit}
+              >
+                {copy.edit}
+              </button>
+              <button
+                type="button"
+                className="hum-btn hum-btn--secondary"
+                disabled={busy}
+                onClick={() => setRejecting(true)}
+              >
+                {copy.reject}
+              </button>
+            </>
+          )}
+          <span className="ap-small ap-marker">
+            <Icon id="information" size={14} />
+            {copy.nothingSaved}
+          </span>
+        </footer>
+      ) : mode.kind === "offline" ? (
+        <p className="inbox-note ap-note" role="status">
+          <Icon id="wifi-off" size={16} />
+          <span>{copy.offline(offlineSince)}</span>
+        </p>
+      ) : (
+        <p className="ap-line" role="status">
+          {mode.kind === "waits" ? <Icon id="lock" size={14} /> : null}
+          <span>{mode.line}</span>
+        </p>
+      )}
+      {rejecting ? (
+        <RejectProposalDialog
+          agent={view.agent.name}
+          onClose={() => setRejecting(false)}
+          onReject={onReject}
+        />
+      ) : null}
+    </section>
+  );
+}
+
+function SourceLine({ source }: { source: AgentProposalSource }) {
+  return (
+    <>
+      <Icon id={SOURCE_ICONS[source.kind]} size={14} />
+      {source.code ? (
+        <span className="hum-tag-id is-tray">{source.code}</span>
+      ) : null}
+      <span className="ap-source-title">{source.title}</span>
+    </>
+  );
+}
+
+function mono(field: AgentProposalField): string {
+  return isMonoField(field) ? "is-mono" : "";
+}
+
+/** A proposed value as the field's own control, while editing in place. */
+function FieldControl({
+  field,
+  typed,
+  drafts,
+  options,
+  busy,
+  onChange,
+}: {
+  field: AgentProposalField;
+  typed: Typed;
+  drafts: Drafts;
+  options: WorkOrdersView | null;
+  busy: boolean;
+  onChange: (typed: Typed) => void;
+}) {
+  const label = proposalFieldLabel(field);
+  const invalid = typedProblem(field, typed) || undefined;
+  const text = Array.isArray(typed) ? "" : typed;
+  const input = (type: "text" | "date" | "time") => (
+    <input
+      type={type}
+      aria-label={label}
+      aria-invalid={invalid}
+      className={`hum-input at-input${type === "text" && field !== "estimated_hours" ? "" : " wo-mono"}`}
+      value={text}
+      disabled={busy}
+      onChange={(e) => onChange(e.target.value)}
+    />
+  );
+  const select = (
+    choices: readonly { id: string; name: string }[],
+    empty: string | null,
+  ) => (
+    <select
+      aria-label={label}
+      className="hum-input at-input"
+      value={text}
+      disabled={busy || options === null}
+      onChange={(e) => onChange(e.target.value)}
+    >
+      {empty !== null ? <option value="">{empty}</option> : null}
+      {choices.map((c) => (
+        <option key={c.id} value={c.id}>
+          {c.name}
+        </option>
+      ))}
+    </select>
+  );
+  switch (field) {
+    case "title":
+    case "estimated_hours":
+      return input("text");
+    case "scheduled_day":
+      return input("date");
+    case "scheduled_start_time":
+      return input("time");
+    case "description":
+      return (
+        <textarea
+          aria-label={label}
+          className="hum-input at-input asset-reason ap-text"
+          value={text}
+          disabled={busy}
+          onChange={(e) => onChange(e.target.value)}
+        />
+      );
+    case "work_type":
+      return select(
+        workTypes.map((w) => ({ id: w, name: workTypeLabels[w] })),
+        null,
+      );
+    case "priority":
+      return select(
+        priorities.map((p: Priority) => ({
+          id: String(p),
+          name: words.priority(p),
+        })),
+        null,
+      );
+    case "sub_type_id": {
+      const type = drafts.work_type;
+      return select(
+        (options?.sub_types ?? []).filter(
+          (s) => typeof type !== "string" || s.work_type === type,
+        ),
+        words.none,
+      );
+    }
+    case "scheduled_shift_id": {
+      const day =
+        typeof drafts.scheduled_day === "string" ? drafts.scheduled_day : "";
+      const { working, off } = shiftChoices(options?.shifts ?? [], day || null);
+      return select([...working, ...off], words.notSet);
+    }
+    case "crew_id":
+      return select(
+        (options?.crews ?? []).filter(
+          (c) => c.archived_at === null || c.id === text,
+        ),
+        words.noCrew,
+      );
+    case "lead_id":
+      return select(
+        planPeople(options?.people ?? [], {
+          lead_id: text || null,
+          assignee_ids: [],
+        }),
+        words.noLead,
+      );
+    case "assignee_ids": {
+      const picked = Array.isArray(typed) ? typed : [];
+      const onIt = { lead_id: null, assignee_ids: picked };
+      const people = [
+        ...planPeople(options?.people ?? [], onIt),
+        ...planContractors(options?.people ?? [], onIt),
+      ];
+      return (
+        <fieldset className="wo-plan-people ap-people">
+          <legend className="sr-only">{label}</legend>
+          {people.map((p) => (
+            <Checkbox
+              key={p.id}
+              className="wo-plan-person"
+              isSelected={picked.includes(p.id)}
+              isDisabled={busy}
+              onChange={() =>
+                onChange(
+                  picked.includes(p.id)
+                    ? picked.filter((id) => id !== p.id)
+                    : [...picked, p.id],
+                )
+              }
+            >
+              {p.name}
+            </Checkbox>
+          ))}
+        </fieldset>
+      );
+    }
+  }
+}
+
+/** `Reject Plant Copilot’s proposal?`: a reason is required; the agent gets it back. */
+function RejectProposalDialog({
+  agent,
+  onClose,
+  onReject,
+}: {
+  agent: string;
+  onClose: () => void;
+  onReject: (reason: string) => Promise<boolean>;
+}) {
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
+  const count = [...reason.trim()].length;
+  const tooLong = count > MAX_PROPOSAL_REASON_LENGTH;
+  const onSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (count === 0 || tooLong) return;
+    setBusy(true);
+    const done = await onReject(reason.trim());
+    setBusy(false);
+    if (done) onClose();
+  };
+  return (
+    <Modal
+      width={480}
+      title={copy.rejectTitle(agent)}
+      intro=""
+      busy={busy}
+      onClose={onClose}
+      onSubmit={(e) => void onSubmit(e)}
+      body={
+        <Row
+          label={copy.rejectReason(agent)}
+          error={tooLong ? copy.rejectTooLong : null}
+        >
+          {(control) => (
+            <>
+              <textarea
+                {...control}
+                className="hum-input at-input asset-reason ap-text"
+                // biome-ignore lint/a11y/noAutofocus: Reject opens a native modal for this required field.
+                autoFocus
+                maxLength={MAX_PROPOSAL_REASON_LENGTH * 2}
+                value={reason}
+                disabled={busy}
+                onChange={(e) => setReason(e.target.value)}
+              />
+              {count >= MAX_PROPOSAL_REASON_LENGTH - 50 ? (
+                <p className="review-reason-count">
+                  {copy.reasonCount(count, MAX_PROPOSAL_REASON_LENGTH)}
+                </p>
+              ) : null}
+            </>
+          )}
+        </Row>
+      }
+      note={null}
+      actions={
+        <>
+          <button
+            type="button"
+            className="hum-btn hum-btn--secondary"
+            disabled={busy}
+            onClick={onClose}
+          >
+            {copy.keepProposal}
+          </button>
+          <button
+            type="submit"
+            className="hum-btn"
+            disabled={busy || count === 0 || tooLong}
+          >
+            {copy.rejectProposal}
+          </button>
+        </>
+      }
+    />
+  );
+}
