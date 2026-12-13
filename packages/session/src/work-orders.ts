@@ -671,6 +671,46 @@ export interface WorkOrderDetail {
   closeout_draft?: CloseOutDraft | null;
   /** Every decision on a drafted field, oldest first (AI rule 6). */
   closeout_ai_fields?: CloseOutAiField[];
+  /** Fields whose value came from a confirmed agent proposal (#572). */
+  agent_fields?: WorkOrderAgentField[];
+}
+
+/**
+ * A field still holding the value a person confirmed from an agent's
+ * proposal: `Proposed by Plant Copilot · confirmed by Priya Nair` (or
+ * `· edited by`). It goes once a person changes the field again.
+ */
+export interface WorkOrderAgentField {
+  field: string;
+  proposal_id: string;
+  agent_name: string;
+  by_name: string | null;
+  edited: boolean;
+  /** The agent's value, for `Edited · Plant Copilot proposed day shift`. */
+  proposed: { value: unknown; names: string[] };
+}
+
+function agentFieldOf(value: unknown): WorkOrderAgentField | null {
+  if (!isObject(value)) return null;
+  const { field, proposal_id, agent_name, by_name, edited, proposed } = value;
+  return typeof field === "string" &&
+    typeof proposal_id === "string" &&
+    typeof agent_name === "string" &&
+    (by_name === null || typeof by_name === "string") &&
+    typeof edited === "boolean" &&
+    isObject(proposed) &&
+    "value" in proposed &&
+    Array.isArray(proposed.names) &&
+    proposed.names.every((n) => typeof n === "string")
+    ? {
+        field,
+        proposal_id,
+        agent_name,
+        by_name,
+        edited,
+        proposed: { value: proposed.value, names: proposed.names },
+      }
+    : null;
 }
 
 export function parseWorkOrderDetail(body: unknown): WorkOrderDetail | null {
@@ -693,6 +733,7 @@ export function parseWorkOrderDetail(body: unknown): WorkOrderDetail | null {
       : closeOutDraftOf(body.closeout_draft);
   if (body.closeout_draft && !draft) return null;
   const aiFields = listOf(body.closeout_ai_fields ?? [], closeOutAiFieldOf);
+  const agentFields = listOf(body.agent_fields ?? [], agentFieldOf);
   const guestRejections =
     body.guest_rejections === undefined
       ? undefined
@@ -711,6 +752,7 @@ export function parseWorkOrderDetail(body: unknown): WorkOrderDetail | null {
     lateTime &&
     lateCloseOut &&
     aiFields &&
+    agentFields &&
     guestRejections !== null
     ? {
         work_order: order,
@@ -723,6 +765,9 @@ export function parseWorkOrderDetail(body: unknown): WorkOrderDetail | null {
         late_closeout: lateCloseOut,
         closeout_draft: draft,
         closeout_ai_fields: aiFields,
+        ...(body.agent_fields !== undefined
+          ? { agent_fields: agentFields }
+          : {}),
         ...(guestRejections ? { guest_rejections: guestRejections } : {}),
       }
     : null;

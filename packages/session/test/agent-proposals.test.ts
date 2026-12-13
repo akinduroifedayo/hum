@@ -1,0 +1,278 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import {
+  type AgentProposalView,
+  closedLine,
+  confirmedState,
+  mayConfirm,
+  parseAgentProposalBody,
+  parseConfirmRequest,
+  parseRejectRequest,
+  proposalActions,
+  proposalOutcome,
+  rolesThatConfirm,
+  waitsForLine,
+  whatChanges,
+} from "../src/index.ts";
+
+// An outside agent's proposals (#572). Invented sample data only.
+
+const SHIFT = "6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b";
+const ASSET = "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
+
+function view(over: Partial<AgentProposalView> = {}): AgentProposalView {
+  const value = (v: string | number | null) => ({ value: v, names: [] });
+  return {
+    id: "1b2c3d4e-5f60-4a7b-8c9d-0e1f2a3b4c5d",
+    kind: "change",
+    site_id: "2c3d4e5f-6a7b-4c8d-9e0f-1a2b3c4d5e6f",
+    agent: {
+      id: "3d4e5f6a-7b8c-4d9e-8f0a-1b2c3d4e5f6a",
+      name: "Plant Copilot",
+      acting_role: "Planner",
+      acting_company: false,
+      site_code: "D02",
+      key_ending: "x9Q_",
+      key_revoked_at: null,
+    },
+    record: null,
+    place: null,
+    rows: [
+      {
+        field: "scheduled_day",
+        base: value("2027-01-12"),
+        now: value("2027-01-12"),
+        proposed: value("2027-01-13"),
+        changed_since: null,
+        saved: null,
+        outcome: null,
+      },
+      {
+        field: "estimated_hours",
+        base: value(2),
+        now: value(4),
+        proposed: value(3),
+        changed_since: { by_name: "Lena Okafor", at: "2027-01-11T08:40:00Z" },
+        saved: null,
+        outcome: null,
+      },
+    ],
+    reason: "Bearing noise rose on the last three rounds",
+    sources: [],
+    cited: false,
+    created_at: "2027-01-11T08:12:00Z",
+    may_decide: true,
+    needs: { roles: ["Planner"], site_code: "D02" },
+    waits_for: { names: ["Priya Nair"], more: 0 },
+    state: "waiting",
+    final: false,
+    decided: null,
+    undo_until: null,
+    reject_reason: null,
+    closed_as: null,
+    seen: { scheduled_day: 1, estimated_hours: 2 },
+    urgency: null,
+    ...over,
+  };
+}
+
+describe("an outside agent's proposals (#572)", () => {
+  it("needs the same actions as a person's change by hand, and only the roles with all of them confirm", () => {
+    assert.deepEqual(proposalActions("create", []), ["planWorkOrders"]);
+    assert.deepEqual(proposalActions("priority", ["priority"]), [
+      "overridePriority",
+    ]);
+    assert.deepEqual(proposalActions("change", ["scheduled_day", "lead_id"]), [
+      "planWorkOrders",
+    ]);
+    assert.deepEqual(proposalActions("change", ["title"]), ["editWorkOrders"]);
+    assert.deepEqual(proposalActions("change", ["title", "scheduled_day"]), [
+      "editWorkOrders",
+      "planWorkOrders",
+    ]);
+    assert.deepEqual(rolesThatConfirm(["planWorkOrders"]), ["Planner"]);
+    assert.deepEqual(rolesThatConfirm(["editWorkOrders", "planWorkOrders"]), [
+      "Planner",
+    ]);
+    assert.deepEqual(rolesThatConfirm(["overridePriority"]), ["Planner"]);
+  });
+
+  it("names what changes with the first label capitalised and the rest in a list", () => {
+    assert.equal(whatChanges(["estimated_hours"]), "Estimate");
+    assert.equal(
+      whatChanges(["scheduled_shift_id", "scheduled_day"]),
+      "Scheduled and shift",
+    );
+    assert.equal(
+      whatChanges(["lead_id", "scheduled_shift_id", "scheduled_day"]),
+      "Scheduled, shift and lead",
+    );
+    assert.equal(whatChanges([]), "");
+  });
+
+  it("says who a proposal waits for, then how many more", () => {
+    const needs = { roles: ["Planner" as const], site_code: "D02" };
+    assert.equal(
+      waitsForLine(needs, { names: [], more: 0 }),
+      "Only a Planner at D02 can confirm this.",
+    );
+    assert.equal(
+      waitsForLine(needs, { names: ["Priya Nair", "Lena Okafor"], more: 0 }),
+      "Only a Planner at D02 can confirm this. It waits for Priya Nair and Lena Okafor.",
+    );
+    assert.equal(
+      waitsForLine(needs, {
+        names: ["Lena Okafor", "Omar Haddad", "Priya Nair"],
+        more: 1,
+      }),
+      "Only a Planner at D02 can confirm this. It waits for Lena Okafor, Omar Haddad, Priya Nair and 1 other.",
+    );
+    assert.equal(
+      waitsForLine(
+        { roles: ["Planner", "Supervisor"], site_code: "D02" },
+        { names: [], more: 0 },
+      ),
+      "Only a Planner or a Supervisor at D02 can confirm this.",
+    );
+  });
+
+  it("says why a proposal closed", () => {
+    assert.equal(
+      closedLine("WO-1042", "cancelled"),
+      "WO-1042 is Cancelled, so this can’t be confirmed. Nothing changed.",
+    );
+  });
+
+  it("reads Edited when any field ended other than as proposed", () => {
+    assert.equal(proposalOutcome(3, 3, undefined), "unchanged");
+    assert.equal(proposalOutcome(3, 3, "proposed"), "unchanged");
+    assert.equal(proposalOutcome(3, 4, undefined), "edited");
+    assert.equal(proposalOutcome(3, 2, "now"), "kept_now");
+    assert.equal(
+      proposalOutcome(["a", "b"], ["a", "b"], undefined),
+      "unchanged",
+    );
+    assert.equal(
+      proposalOutcome(["a", "b"], ["b", "a"], undefined),
+      "unchanged",
+      "the same people in another order",
+    );
+    assert.equal(proposalOutcome(["a", "b"], ["a", "c"], undefined), "edited");
+    assert.equal(confirmedState(["unchanged", "unchanged"]), "confirmed");
+    assert.equal(confirmedState(["unchanged", "edited"]), "edited");
+    assert.equal(confirmedState(["kept_now"]), "edited");
+  });
+
+  it("lets Confirm go only to a decider, while waiting, with every changed field chosen and a create's urgency picked", () => {
+    assert.equal(
+      mayConfirm(view(), {}),
+      false,
+      "a changed field needs a choice",
+    );
+    assert.equal(
+      mayConfirm(view(), { choices: { estimated_hours: "now" } }),
+      true,
+    );
+    assert.equal(mayConfirm(view(), { edits: { estimated_hours: 5 } }), true);
+    const chosen = { choices: { estimated_hours: "proposed" as const } };
+    assert.equal(mayConfirm(view({ may_decide: false }), chosen), false);
+    assert.equal(mayConfirm(view({ state: "rejected" }), chosen), false);
+    const create = view({ kind: "create", rows: [] });
+    assert.equal(mayConfirm(create, {}), false);
+    assert.equal(mayConfirm(create, { urgency: "high" }), true);
+  });
+
+  it("splits a proposing body into the person's body, a required reason and the sources", () => {
+    assert.deepEqual(
+      parseAgentProposalBody({
+        reason: "  Bearing noise rose  ",
+        sources: [
+          { kind: "asset", id: ASSET.toUpperCase() },
+          { kind: "asset", id: ASSET },
+        ],
+        scheduled_day: "2027-01-13",
+        scheduled_shift_id: SHIFT,
+      }),
+      {
+        rest: { scheduled_day: "2027-01-13", scheduled_shift_id: SHIFT },
+        reason: "Bearing noise rose",
+        sources: [{ kind: "asset", id: ASSET }],
+      },
+    );
+    for (const reason of [undefined, null, "", "   "])
+      assert.deepEqual(parseAgentProposalBody({ reason, estimated_hours: 3 }), {
+        error: "reason_required",
+        reason: "Every proposal must say why. Send a reason.",
+      });
+    assert.deepEqual(parseAgentProposalBody({ reason: "x".repeat(501) }), {
+      error: "invalid",
+      field: "reason",
+      problem: "too_long",
+    });
+    for (const sources of [
+      "asset",
+      [{ kind: "person", id: ASSET }],
+      [{ kind: "asset", id: "not-a-uuid" }],
+      [{ kind: "asset", id: ASSET, title: "Filler" }],
+      Array.from({ length: 21 }, () => ({ kind: "asset", id: ASSET })),
+    ])
+      assert.deepEqual(parseAgentProposalBody({ reason: "Why", sources }), {
+        error: "bad_request",
+      });
+    assert.deepEqual(parseAgentProposalBody([]), { error: "bad_request" });
+    assert.deepEqual(parseAgentProposalBody({ reason: 3 }), {
+      error: "bad_request",
+    });
+  });
+
+  it("reads a confirm body, refusing anything off-shape", () => {
+    assert.deepEqual(
+      parseConfirmRequest({
+        seen: { estimated_hours: 2 },
+        edits: { estimated_hours: 4, assignee_ids: [SHIFT] },
+        choices: { scheduled_day: "now" },
+        urgency: "high",
+        priority: 2,
+      }),
+      {
+        seen: { estimated_hours: 2 },
+        edits: { estimated_hours: 4, assignee_ids: [SHIFT] },
+        choices: { scheduled_day: "now" },
+        urgency: "high",
+        priority: 2,
+      },
+    );
+    assert.deepEqual(parseConfirmRequest({ seen: {} }), { seen: {} });
+    for (const body of [
+      null,
+      {},
+      { seen: { title: -1 } },
+      { seen: { title: 1.5 } },
+      { seen: {}, extra: true },
+      { seen: {}, edits: { status: "done" } },
+      { seen: {}, edits: { title: { nested: true } } },
+      { seen: {}, choices: { title: "mine" } },
+      { seen: {}, urgency: "whenever" },
+      { seen: {}, priority: 5 },
+    ])
+      assert.equal(parseConfirmRequest(body), null, JSON.stringify(body));
+  });
+
+  it("needs a reject reason, trimmed, up to 500 characters", () => {
+    assert.deepEqual(parseRejectRequest({ reason: " Checked on Monday " }), {
+      reason: "Checked on Monday",
+    });
+    assert.deepEqual(parseRejectRequest({ reason: "  " }), {
+      error: "invalid",
+      field: "reason",
+      problem: "blank",
+    });
+    assert.equal(
+      (parseRejectRequest({ reason: "x".repeat(501) }) as { problem: string })
+        .problem,
+      "too_long",
+    );
+    for (const body of [null, {}, { reason: 3 }, { reason: "Why", extra: 1 }])
+      assert.deepEqual(parseRejectRequest(body), { error: "bad_request" });
+  });
+});
