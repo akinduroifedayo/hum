@@ -1,0 +1,1059 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { after, before, describe, it } from "node:test";
+import { createRecord, updateRecord, withActor } from "@hum/db";
+import { pmCompliance, routeCycleRecordOf } from "@hum/session";
+import type { Change, Receipt } from "@hum/sync";
+import { runPmSweep } from "../src/pms.ts";
+import {
+  noCloseOutRequired,
+  readyToSchedule,
+  type SyncHarness,
+  startSyncHarness,
+} from "./sync-harness.ts";
+
+// Routes (#522, PM rule 1): one PM on a location walking its assets in
+// order. Sample: Sample Works, Line 3 with Bay A under it and a Boiler room
+// apart; the stops are a pump, Gearbox GB-12 and a fan.
+
+let h: SyncHarness;
+let site: string;
+let clock: Date;
+const people = new Map<string, { id: string; token: string }>();
+const date = (n: number) => new Date(Date.UTC(2026, 9, 1 + n, 12));
+const on = (n: number) => date(n).toISOString().slice(0, 10);
+
+// biome-ignore lint/suspicious/noExplicitAny: the helper exercises several HTTP response shapes
+type Answer = Record<string, any>;
+
+async function api(
+  who: string,
+  method: string,
+  path: string,
+  body?: unknown,
+  status = 200,
+): Promise<Answer> {
+  const res = await h.app.request(path, {
+    method,
+    headers: {
+      ...h.bearer(people.get(who)?.token ?? ""),
+      "content-type": "application/json",
+    },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+  const data = (await res.json()) as Answer;
+  assert.equal(res.status, status, `${method} ${path}: ${JSON.stringify(data)}`);
+  return data;
+}
+
+const person = (who: string) => people.get(who)?.id as string;
+const routes = () => `/api/sites/${site}/routes`;
+const pmPath = (id: string) => `/api/sites/${site}/pms/${id}`;
+
+async function push(who: string, change: Omit<Change, "change_id" | "base" | "made_at" | "site_id"> & Partial<Change>) {
+  const res = await h.app.request("/api/sync/push", {
+    method: "POST",
+    headers: {
+      ...h.bearer(people.get(who)?.token ?? ""),
+      "content-type": "application/json",
+    },
+    body: JSON.stringify({
+      changes: [
+        {
+          change_id: randomUUID(),
+          base: {},
+          made_at: new Date().toISOString(),
+          site_id: site,
+          ...change,
+        },
+      ],
+    }),
+  });
+  const data = (await res.json()) as Answer;
+  assert.equal(res.status, 200, JSON.stringify(data));
+  return data.receipts[0] as Receipt;
+}
+
+const applied = (receipt: Receipt) =>
+  assert.equal(receipt.outcome, "applied", JSON.stringify(receipt));
+
+async function place(name: string, parent: string | null = null) {
+  return withActor(h.appPool, h.admin, async (tx) =>
+    createRecord(tx, "location", { site_id: site, name, parent_id: parent }),
+  );
+}
+
+async function asset(name: string, location: string, code?: string) {
+  return withActor(h.appPool, h.admin, async (tx): Promise<Answer> => {
+    const made = await createRecord(tx, "asset", {
+      site_id: site,
+      location_id: location,
+      name,
+    });
+    return code ? updateRecord(tx, "asset", made.id, { code }) : made;
+  });
+}
+
+async function meter(of: Answer, name = "Run hours") {
+  return withActor(h.appPool, h.admin, async (tx) =>
+    createRecord(tx, "meter", {
+      site_id: site,
+      asset_id: of.id,
+      name,
+      kind: "counter",
+      unit: "h",
+    }),
+  );
+}
+
+const step = (title: string, required = true) => ({
+  section: null,
+  kind: "pass_fail",
+  title,
+  required,
+  reading_min: null,
+  reading_max: null,
+  reading_unit: null,
+});
+
+const stop = (of: Answer, extra: Answer = {}) => ({ asset_id: of.id, ...extra });
+
+async function makeRoute(location: string, stops: unknown[], over: Answer = {}) {
+  return api(
+    "Planner",
+    "POST",
+    routes(),
+    {
+      location_id: location,
+      title: "Line 3 weekly round",
+      interval_days: 10,
+      start_on: on(0),
+      lead_days: 4,
+      checkpoints: stops,
+      ...over,
+    },
+    201,
+  );
+}
+
+const read = (id: string) => api("Viewer", "GET", `${routes()}/${id}`);
+
+async function orderOf(id: string): Promise<string> {
+  const { open_work_order } = await read(id);
+  assert.ok(open_work_order?.id, "the route has an open work order");
+  return open_work_order.id;
+}
+
+async function sweep(day: number) {
+  clock = date(day);
+  return runPmSweep(h.appPool, clock);
+}
+
+const move = (who: string, order: string, kind: string, from: string, status = 200) =>
+  api(who, "POST", `/api/work-orders/${order}/${kind}`, { from }, status);
+
+/** Planned, scheduled with the Technician leading, and started. */
+async function started(order: string) {
+  await api("Planner", "PATCH", `/api/work-orders/${order}`, {
+    lead_id: person("Technician"),
+    assignee_ids: [],
+  });
+  await move("Planner", order, "plan", "approved");
+  await readyToSchedule(h.appPool, person("Planner"), order);
+  await move("Planner", order, "schedule", "planned");
+  await move("Technician", order, "start", "scheduled");
+}
+
+const checklist = (order: string) =>
+  api("Viewer", "GET", `/api/work-orders/${order}/checklist`);
+
+async function checkpointIds(order: string): Promise<string[]> {
+  return (await checklist(order)).checkpoints.map((c: Answer) => c.id);
+}
+
+const decide = (
+  who: string,
+  order: string,
+  checkpoint: string,
+  result: Answer,
+  status = 201,
+) =>
+  api(
+    who,
+    "POST",
+    `/api/work-orders/${order}/checkpoints/results`,
+    { id: randomUUID(), checkpoint_id: checkpoint, ...result },
+    status,
+  );
+
+async function setState(of: Answer, from: string, to: string, day: number) {
+  clock = date(day);
+  await api("Planner", "POST", `/api/assets/${of.id}/state`, { from, to });
+}
+
+async function retire(of: Answer, day: number) {
+  clock = date(day);
+  await api("Admin", "POST", `/api/assets/${of.id}/retire`, {
+    reason: "Scrapped after the line rebuild",
+    children: "move_up",
+    child_ids: [],
+  });
+}
+
+before(async () => {
+  clock = date(6);
+  h = await startSyncHarness({ now: () => clock.getTime() });
+  site = (await h.createSite("Sample Works", [])).id;
+  await noCloseOutRequired(h.appPool, site);
+  for (const role of [
+    "Planner",
+    "Supervisor",
+    "Team lead",
+    "Manager",
+    "Admin",
+    "Technician",
+    "Viewer",
+  ] as const) {
+    const id = await h.person(`Sample ${role}`);
+    await withActor(h.appPool, h.admin, (tx) =>
+      createRecord(tx, "site_member", {
+        site_id: site,
+        person_id: id,
+        roles: [role],
+      }),
+    );
+    people.set(role, { id, token: (await h.signIn(id)).token });
+  }
+});
+after(() => h?.close());
+
+describe("a route's plan (#522, PM rule 1)", () => {
+  it("is made on a location with its assets in order and a time trigger, by those who build PMs, with every refusal", async () => {
+    clock = date(6);
+    const line = await place("Line 3");
+    const bay = await place("Bay A", line.id);
+    const boiler = await place("Boiler room");
+    const pump = await asset("Pump", line.id, "PU-1");
+    const gearbox = await asset("Gearbox", bay.id, "GB-12");
+    const outside = await asset("Boiler feed pump", boiler.id);
+    const old = await asset("Old press", line.id);
+    await retire(old, 6);
+    const hours = await meter(pump);
+    const base = {
+      location_id: line.id,
+      title: "Line 3 weekly round",
+      interval_days: 10,
+      start_on: on(0),
+      lead_days: 4,
+    };
+    const make = (who: string, body: Answer, status: number) =>
+      api(who, "POST", routes(), { ...base, ...body }, status);
+
+    for (const who of ["Technician", "Viewer"])
+      assert.equal(
+        (await make(who, { checkpoints: [stop(pump)] }, 403)).error,
+        "role_refused",
+      );
+    const refusals: [Answer, Answer][] = [
+      [{}, { field: "checkpoints", problem: "invalid" }],
+      [{ checkpoints: [] }, { field: "checkpoints", problem: "invalid" }],
+      [
+        { checkpoints: [stop(pump), stop(pump)] },
+        { field: "checkpoints", problem: "asset_twice", index: 1 },
+      ],
+      [
+        { checkpoints: [stop(pump), stop(outside)] },
+        { field: "checkpoints", problem: "asset_outside_location", index: 1 },
+      ],
+      [
+        { checkpoints: [stop(old)] },
+        { field: "checkpoints", problem: "asset_retired", index: 0 },
+      ],
+      [
+        { checkpoints: [{ asset_id: randomUUID() }] },
+        { field: "checkpoints", problem: "asset_not_found", index: 0 },
+      ],
+      [
+        {
+          checkpoints: [
+            stop(gearbox, { readings: [{ meter_id: hours.id, required: true }] }),
+          ],
+        },
+        {
+          field: "checkpoints",
+          problem: "meter_not_on_asset",
+          index: 0,
+          item: 0,
+        },
+      ],
+      [
+        { checkpoints: [stop(pump, { checklist: [step("")] })] },
+        { field: "checkpoints", index: 0 },
+      ],
+      [
+        { checkpoints: [stop(pump)], location_id: randomUUID() },
+        { field: "location_id" },
+      ],
+      [{ checkpoints: [stop(pump)], asset_id: pump.id }, { field: "asset_id" }],
+      [
+        { checkpoints: [stop(pump)], meter_id: hours.id, interval_value: 500 },
+        { field: "meter_id" },
+      ],
+      [
+        { checkpoints: [stop(pump)], work_type: "corrective" },
+        { field: "work_type" },
+      ],
+      [{ checkpoints: [stop(pump)], interval_days: 0 }, { field: "interval_days" }],
+    ];
+    for (const [body, want] of refusals) {
+      const got = await make("Planner", body, 400);
+      for (const [key, value] of Object.entries(want))
+        assert.equal(got[key], value, `${JSON.stringify(body)}: ${JSON.stringify(got)}`);
+    }
+
+    const made = await make(
+      "Planner",
+      {
+        checkpoints: [
+          stop(pump, {
+            checklist: [step("Seal dry")],
+            readings: [{ meter_id: hours.id, required: true }],
+          }),
+          stop(gearbox),
+        ],
+      },
+      201,
+    );
+    assert.equal(made.pm.kind, "route");
+    assert.equal(made.pm.asset_id, null);
+    assert.equal(made.pm.location_id, line.id);
+    assert.equal(made.pm.work_type, "preventive");
+    assert.deepEqual(made.location, {
+      id: line.id,
+      name: "Line 3",
+      path: ["Line 3"],
+    });
+    assert.deepEqual(
+      made.stops.map((s: Answer) => [
+        s.position,
+        s.asset_name,
+        s.asset_code,
+        s.asset_state,
+        s.place?.name,
+        s.retired_at,
+      ]),
+      [
+        [1, "Pump", "PU-1", "in_service", "Line 3", null],
+        [2, "Gearbox", "GB-12", "in_service", "Bay A", null],
+      ],
+    );
+    assert.deepEqual(made.stops[0].readings, [
+      { meter_id: hours.id, required: true },
+    ]);
+    assert.equal(made.stops[0].checklist[0].title, "Seal dry");
+  });
+
+  it("edits, reorders, keeps versions and applies them to an open order that has not started", async () => {
+    clock = date(6);
+    const line = await place("Line 4");
+    const pump = await asset("Line 4 pump", line.id);
+    const gearbox = await asset("Line 4 gearbox", line.id);
+    const fan = await asset("Line 4 fan", line.id);
+    const made = await makeRoute(line.id, [stop(pump), stop(gearbox)]);
+    const id = made.pm.id;
+    const order = await orderOf(id);
+    const assetsOn = async () =>
+      (await checklist(order)).checkpoints.map((c: Answer) => c.asset_id);
+    assert.deepEqual(await assetsOn(), [pump.id, gearbox.id]);
+
+    assert.equal(
+      (
+        await api(
+          "Technician",
+          "PATCH",
+          `${routes()}/${id}`,
+          { version: made.pm.version, title: "Mine" },
+          403,
+        )
+      ).error,
+      "role_refused",
+    );
+    assert.equal(
+      (
+        await api(
+          "Planner",
+          "PATCH",
+          `${routes()}/${id}`,
+          { version: made.pm.version + 1, title: "Stale" },
+          409,
+        )
+      ).error,
+      "pm_changed",
+    );
+    const edited = await api("Planner", "PATCH", `${routes()}/${id}`, {
+      version: made.pm.version,
+      checkpoints: [stop(fan), stop(gearbox), stop(pump)],
+    });
+    assert.deepEqual(
+      edited.stops.map((s: Answer) => s.asset_id),
+      [fan.id, gearbox.id, pump.id],
+    );
+    // The open order keeps the stops it was made with until a Planner applies the new version.
+    assert.deepEqual(await assetsOn(), [pump.id, gearbox.id]);
+    const { versions } = await api("Viewer", "GET", `${pmPath(id)}/versions`);
+    assert.equal(versions.length, 2);
+    const v2 = await api("Viewer", "GET", `${pmPath(id)}/versions/2`);
+    assert.deepEqual(
+      v2.snapshot.checkpoints.map((c: Answer) => c.asset_id),
+      [fan.id, gearbox.id, pump.id],
+    );
+    await api(
+      "Technician",
+      "POST",
+      `${pmPath(id)}/apply`,
+      { pm_version: 2, work_order_id: order },
+      403,
+    );
+    await api("Planner", "POST", `${pmPath(id)}/apply`, {
+      pm_version: 2,
+      work_order_id: order,
+    });
+    assert.deepEqual(await assetsOn(), [fan.id, gearbox.id, pump.id]);
+    assert.deepEqual(
+      (await checklist(order)).checkpoints.map((c: Answer) => c.position),
+      [1, 2, 3],
+    );
+
+    // The asset PM's own save and template routes are not a route's.
+    assert.equal(
+      (
+        await api(
+          "Planner",
+          "PATCH",
+          pmPath(id),
+          { version: edited.pm.version, title: "Through the PM page" },
+          400,
+        )
+      ).field,
+      "kind",
+    );
+
+    await started(order);
+    const again = await api("Planner", "PATCH", `${routes()}/${id}`, {
+      version: edited.pm.version,
+      checkpoints: [stop(pump)],
+    });
+    assert.equal(
+      (
+        await api(
+          "Planner",
+          "POST",
+          `${pmPath(id)}/apply`,
+          { pm_version: again.version.number, work_order_id: order },
+          409,
+        )
+      ).error,
+      "work_order_started",
+    );
+    assert.deepEqual(await assetsOn(), [fan.id, gearbox.id, pump.id]);
+  });
+
+  it("lists routes apart from asset PMs, and an asset PM list and page answer as before", async () => {
+    clock = date(6);
+    const line = await place("Line 5");
+    const pump = await asset("Line 5 pump", line.id);
+    const route = (await makeRoute(line.id, [stop(pump)])).pm.id;
+    const pm = await api(
+      "Planner",
+      "POST",
+      `/api/sites/${site}/pms`,
+      {
+        asset_id: pump.id,
+        title: "Grease bearings",
+        interval_days: 10,
+        start_on: on(0),
+        lead_days: 4,
+      },
+      201,
+    );
+    const listed = await api("Viewer", "GET", `/api/sites/${site}/pms`);
+    assert.ok(listed.pms.some((p: Answer) => p.id === pm.pm.id));
+    assert.equal(
+      listed.pms.some((p: Answer) => p.id === route),
+      false,
+      "a route row would break a build whose PM reader needs an asset",
+    );
+    assert.equal("kind" in pm.pm, false);
+    assert.equal("stops" in pm, false);
+    const { routes: rows } = await api("Viewer", "GET", routes());
+    const row = rows.find((r: Answer) => r.id === route);
+    assert.ok(row);
+    assert.equal(rows.some((r: Answer) => r.id === pm.pm.id), false);
+    assert.equal(row.location.name, "Line 5");
+    assert.equal(row.stops[0].asset_name, "Line 5 pump");
+    assert.equal(row.next_due_on, on(10));
+    assert.deepEqual(row.open_work_order.progress, {
+      done: 0,
+      skipped: 0,
+      left_out: 0,
+      to_do: 1,
+      total: 1,
+      next: row.open_work_order.checkpoints[0].id,
+    });
+    assert.equal(
+      (await api("Viewer", "GET", `${routes()}/${pm.pm.id}`, undefined, 404))
+        .error,
+      "not_found",
+    );
+    const stranger = await h.person("Olu Outsider");
+    people.set("Outsider", {
+      id: stranger,
+      token: (await h.signIn(stranger)).token,
+    });
+    await api("Outsider", "GET", routes(), undefined, 404);
+  });
+});
+
+describe("a route's work order (#522)", () => {
+  it("makes one order per cycle on the location, a checkpoint per asset in order with its steps and meters, and a reading there lands on that asset's meter", async () => {
+    clock = date(6);
+    const line = await place("Line 6");
+    const pump = await asset("Line 6 pump", line.id);
+    const gearbox = await asset("Line 6 gearbox", line.id);
+    const fan = await asset("Line 6 fan", line.id);
+    const pumpHours = await meter(pump);
+    const gearboxHours = await meter(gearbox);
+    const id = (
+      await makeRoute(line.id, [
+        stop(pump, {
+          checklist: [step("Seal dry")],
+          readings: [{ meter_id: pumpHours.id, required: true }],
+        }),
+        stop(gearbox, {
+          checklist: [step("Oil level", false), step("Breather clear")],
+          readings: [{ meter_id: gearboxHours.id, required: false }],
+        }),
+        stop(fan),
+      ])
+    ).pm.id;
+    const order = await orderOf(id);
+    const { work_order } = await api("Viewer", "GET", `/api/work-orders/${order}`);
+    assert.equal(work_order.asset_id, null);
+    assert.equal(work_order.location_id, line.id);
+    assert.equal(work_order.pm.id, id);
+    const view = await checklist(order);
+    assert.deepEqual(
+      view.checkpoints.map((c: Answer) => [c.position, c.asset_id, c.state]),
+      [
+        [1, pump.id, "active"],
+        [2, gearbox.id, "active"],
+        [3, fan.id, "active"],
+      ],
+    );
+    assert.deepEqual(view.checkpoints[0].readings, [
+      { meter_id: pumpHours.id, required: true },
+    ]);
+    const [atPump, atGearbox, atFan] = view.checkpoints.map(
+      (c: Answer) => c.id,
+    );
+    assert.deepEqual(
+      view.steps.map((s: Answer) => [s.title, s.checkpoint_id]),
+      [
+        ["Seal dry", atPump],
+        ["Oil level", atGearbox],
+        ["Breather clear", atGearbox],
+      ],
+    );
+    // A second sweep the same day makes no second order.
+    await sweep(7);
+    const orders = await h.pool.query(
+      "SELECT id FROM work_order WHERE pm_id = $1",
+      [id],
+    );
+    assert.equal(orders.rowCount, 1);
+
+    await started(order);
+    assert.equal(
+      (await decide("Technician", order, atPump, { status: "done" }, 409)).error,
+      "checkpoint_incomplete",
+    );
+    const sealDry = view.steps[0].id;
+    await api("Technician", "POST", `/api/work-orders/${order}/checklist/results`, {
+      id: randomUUID(),
+      step_id: sealDry,
+      outcome: "pass",
+    });
+    assert.equal(
+      (await decide("Technician", order, atPump, { status: "done" }, 409)).error,
+      "checkpoint_incomplete",
+      "the pump's run hours are still to read",
+    );
+    const reading = randomUUID();
+    applied(
+      await push("Technician", {
+        table: "meter_reading",
+        record_id: reading,
+        op: "create",
+        fields: {
+          meter_id: pumpHours.id,
+          work_order_id: order,
+          value: 1200,
+          source: "typed",
+        },
+      }),
+    );
+    const stored = await h.pool.query(
+      `SELECT r.source, m.asset_id FROM meter_reading r JOIN meter m ON m.id = r.meter_id
+       WHERE r.id = $1`,
+      [reading],
+    );
+    assert.deepEqual(stored.rows, [
+      { source: "route_checkpoint", asset_id: pump.id },
+    ]);
+    const meterPage = await api(
+      "Viewer",
+      "GET",
+      `/api/sites/${site}/meters/${pumpHours.id}`,
+    );
+    assert.equal(meterPage.readings[0].source, "route_checkpoint");
+    // A meter of an asset that is not a stop is not read on this order.
+    const stray = await meter(await asset("Line 6 compressor", line.id));
+    const refused = await push("Technician", {
+      table: "meter_reading",
+      record_id: randomUUID(),
+      op: "create",
+      fields: {
+        meter_id: stray.id,
+        work_order_id: order,
+        value: 5,
+        source: "typed",
+      },
+    });
+    assert.equal(refused.outcome, "refused", JSON.stringify(refused));
+    await decide("Technician", order, atPump, { status: "done" });
+    const progress = (await read(id)).open_work_order.progress;
+    assert.deepEqual(progress, {
+      done: 1,
+      skipped: 0,
+      left_out: 0,
+      to_do: 2,
+      total: 3,
+      next: atGearbox,
+    });
+  });
+
+  it("refuses Complete until every stop is done or skipped with a reason, lets whoever does the work skip one, and keeps a second result without counting it", async () => {
+    clock = date(6);
+    const line = await place("Line 7");
+    const pump = await asset("Line 7 pump", line.id);
+    const gearbox = await asset("Line 7 gearbox", line.id);
+    const id = (
+      await makeRoute(line.id, [
+        stop(pump),
+        stop(gearbox, { checklist: [step("Breather clear")] }),
+      ])
+    ).pm.id;
+    const order = await orderOf(id);
+    const [atPump, atGearbox] = await checkpointIds(order);
+    await started(order);
+    await decide("Technician", order, atPump as string, { status: "done" });
+    assert.equal(
+      (await move("Technician", order, "complete", "in_progress", 409)).error,
+      "work_order_checkpoints_undecided",
+    );
+    assert.equal(
+      (
+        await decide("Technician", order, atGearbox as string, {
+          status: "skipped",
+        }, 400)
+      ).error,
+      "bad_request",
+    );
+    assert.equal(
+      (
+        await decide("Viewer", order, atGearbox as string, {
+          status: "skipped",
+          reason: "Guard locked out",
+        }, 403)
+      ).error,
+      "role_refused",
+    );
+    await decide("Technician", order, atGearbox as string, {
+      status: "skipped",
+      reason: "Guard locked out",
+    });
+    // The skipped stop's required step holds nothing.
+    assert.equal((await checklist(order)).state.done_for_complete, true);
+    await decide("Supervisor", order, atPump as string, {
+      status: "skipped",
+      reason: "Second look",
+    });
+    const open = (await read(id)).open_work_order;
+    assert.equal(open.checkpoints[0].result.status, "done");
+    assert.equal(open.checkpoints[0].result.recorded_by, person("Technician"));
+    assert.equal((await checklist(order)).checkpoint_results.length, 3);
+    // Technicians do the work but never skip a whole cycle.
+    assert.equal(
+      (
+        await api(
+          "Technician",
+          "POST",
+          `${pmPath(id)}/skip`,
+          { kind: "skip", cycle_index: 1, reason: "Busy week" },
+          403,
+        )
+      ).error,
+      "role_refused",
+    );
+    await move("Technician", order, "complete", "in_progress");
+    const done = await read(id);
+    assert.deepEqual(
+      done.outcomes[0].checkpoints.map((c: Answer) => [c.asset_id, c.outcome]),
+      [
+        [pump.id, done.outcomes[0].checkpoints[0].outcome],
+        [gearbox.id, "skipped"],
+      ],
+    );
+    assert.notEqual(done.outcomes[0].checkpoints[0].outcome, "skipped");
+    assert.equal(done.outcomes[0].counts.skipped, 1);
+    assert.equal(done.open_work_order, null);
+  });
+
+  it("raises a follow-up from a failed step at a stop for that stop's asset", async () => {
+    clock = date(6);
+    const line = await place("Line 8");
+    const pump = await asset("Line 8 pump", line.id);
+    const fan = await asset("Line 8 fan", line.id);
+    const id = (
+      await makeRoute(line.id, [
+        stop(pump, { checklist: [step("Seal dry")] }),
+        stop(fan),
+      ])
+    ).pm.id;
+    const order = await orderOf(id);
+    await started(order);
+    const sealDry = (await checklist(order)).steps[0].id;
+    await api("Technician", "POST", `/api/work-orders/${order}/checklist/results`, {
+      id: randomUUID(),
+      step_id: sealDry,
+      outcome: "fail",
+    });
+    const body = {
+      asset_id: null,
+      location_id: line.id,
+      title: "Failed: Seal dry",
+      work_type: "corrective",
+      sub_type_id: null,
+      description: null,
+      estimated_hours: null,
+      urgency: "normal",
+      follow_up_of: order,
+      follow_up_step_id: sealDry,
+    };
+    const raised = await api(
+      "Technician",
+      "POST",
+      `/api/sites/${site}/work-orders`,
+      body,
+      201,
+    );
+    assert.equal(raised.work_order.asset_id, pump.id);
+    assert.equal(raised.work_order.follow_up_step_id, sealDry);
+    const wrong = await api(
+      "Technician",
+      "POST",
+      `/api/sites/${site}/work-orders`,
+      { ...body, asset_id: fan.id, location_id: null },
+      409,
+    );
+    assert.equal(wrong.error, "work_order_checkpoint_invalid");
+  });
+
+  it("puts labour and other cost on the location and no asset, and lets a part line name one stop's asset", async () => {
+    clock = date(6);
+    const line = await place("Line 9");
+    const pump = await asset("Line 9 pump", line.id);
+    const fan = await asset("Line 9 fan", line.id);
+    const elsewhere = await asset("Line 9 spare", line.id);
+    const id = (await makeRoute(line.id, [stop(pump), stop(fan)])).pm.id;
+    const order = await orderOf(id);
+    await started(order);
+    await api(
+      "Planner",
+      "POST",
+      `/api/work-orders/${order}/other-costs`,
+      {
+        id: randomUUID(),
+        description: "Scaffold tower, one day",
+        amount: "40.00",
+        category_key: "consumables",
+        receipt_media_id: null,
+      },
+      201,
+    );
+    const today = new Date().toISOString().slice(0, 10);
+    const rate = await api("Admin", "POST", `/api/sites/${site}/labour-rates`, {
+      target: { kind: "site_default" },
+      rate: "60",
+      from: "2000-01-01",
+    });
+    assert.ok(rate);
+    await api(
+      "Technician",
+      "POST",
+      `/api/work-orders/${order}/time`,
+      {
+        kind: "manual",
+        started_at: new Date(Date.now() - 180_000).toISOString(),
+        ended_at: new Date(Date.now() - 60_000).toISOString(),
+      },
+      201,
+    );
+    const where = `?from=${today.slice(0, 4)}-01-01&to=${today}`;
+    const atLine = await api("Manager", "GET", `/api/locations/${line.id}/cost${where}`);
+    assert.deepEqual(atLine.other, { amount: "40.00", lines: 1 });
+    assert.equal(atLine.labour.amount, "2.00");
+    assert.equal(atLine.work_orders, 1);
+    for (const of of [pump, fan]) {
+      const atAsset = await api("Manager", "GET", `/api/assets/${of.id}/cost${where}`);
+      assert.equal(atAsset.total, "0.00");
+      assert.equal(atAsset.work_orders, 0);
+    }
+
+    const closeOut = (parts: unknown, status = 200) =>
+      api(
+        "Technician",
+        "PATCH",
+        `/api/work-orders/${order}/close-out`,
+        { parts_used: parts },
+        status,
+      );
+    assert.equal(
+      (
+        await closeOut(
+          [{ name: "V-belt", quantity: 1, asset_id: elsewhere.id }],
+          409,
+        )
+      ).error,
+      "work_order_closeout_invalid",
+    );
+    await closeOut([
+      { name: "V-belt", quantity: 2, asset_id: fan.id },
+      { name: "Grease cartridge", quantity: 1 },
+    ]);
+    const kept = await h.pool.query(
+      "SELECT parts_used FROM work_order_closeout WHERE id = $1",
+      [order],
+    );
+    assert.deepEqual(kept.rows[0]?.parts_used, [
+      { name: "V-belt", quantity: 2, asset_id: fan.id },
+      { name: "Grease cartridge", quantity: 1 },
+    ]);
+  });
+});
+
+describe("a route's stops follow their assets (#522, PM rule 1)", () => {
+  it("leaves a paused asset's stop out, brings it back when the asset returns, and drops a Retired one", async () => {
+    clock = date(6);
+    const line = await place("Line 10");
+    const pump = await asset("Line 10 pump", line.id);
+    const gearbox = await asset("Line 10 gearbox", line.id);
+    const fan = await asset("Line 10 fan", line.id);
+    const id = (
+      await makeRoute(line.id, [stop(pump), stop(gearbox), stop(fan)])
+    ).pm.id;
+    const order = await orderOf(id);
+    const [atPump, atGearbox, atFan] = await checkpointIds(order);
+    const states = async () =>
+      (await checklist(order)).checkpoints.map((c: Answer) => c.state);
+    await started(order);
+
+    await setState(gearbox, "in_service", "out_of_service", 7);
+    assert.deepEqual(await states(), ["active", "left_out", "active"]);
+    assert.equal((await read(id)).open_work_order.progress.left_out, 1);
+    assert.equal(
+      (await decide("Technician", order, atGearbox as string, { status: "done" }, 409))
+        .error,
+      "checkpoint_left_out",
+    );
+    await decide("Technician", order, atPump as string, { status: "done" });
+    // Complete waits only for the stops still on the route.
+    await setState(gearbox, "out_of_service", "in_service", 8);
+    assert.deepEqual(await states(), ["active", "active", "active"]);
+    await retire(fan, 8);
+    assert.deepEqual(await states(), ["active", "active", "dropped"]);
+    const page = await read(id);
+    assert.equal(page.stops[2].asset_state, "retired");
+    assert.ok(page.stops[2].retired_at);
+    assert.equal(page.pm.state, "on");
+    assert.equal(
+      (await decide("Technician", order, atFan as string, { status: "done" }, 409))
+        .error,
+      "checkpoint_left_out",
+    );
+    assert.equal(
+      (await move("Technician", order, "complete", "in_progress", 409)).error,
+      "work_order_checkpoints_undecided",
+    );
+    await decide("Technician", order, atGearbox as string, { status: "done" });
+    clock = date(9);
+    await move("Technician", order, "complete", "in_progress");
+    const outcome = (await read(id)).outcomes[0];
+    assert.deepEqual(
+      outcome.checkpoints.map((c: Answer) => c.asset_id),
+      [pump.id, gearbox.id],
+    );
+    // The next cycle's order has no stop for the Retired fan.
+    await sweep(16);
+    const next = await orderOf(id);
+    assert.notEqual(next, order);
+    assert.deepEqual(
+      (await checklist(next)).checkpoints
+        .filter((c: Answer) => c.state === "active")
+        .map((c: Answer) => c.asset_id),
+      [pump.id, gearbox.id],
+    );
+  });
+
+  it("records a cycle paused with no order when every asset is paused, cancels an open one saying why, and resumes", async () => {
+    clock = date(6);
+    const line = await place("Line 11");
+    const pump = await asset("Line 11 pump", line.id);
+    const fan = await asset("Line 11 fan", line.id);
+    const id = (await makeRoute(line.id, [stop(pump), stop(fan)])).pm.id;
+    const order = await orderOf(id);
+
+    await setState(pump, "in_service", "out_of_service", 7);
+    assert.equal(
+      (await api("Viewer", "GET", `/api/work-orders/${order}`)).work_order.status,
+      "approved",
+      "one asset still in service keeps the order",
+    );
+    await setState(fan, "in_service", "in_storage", 8);
+    const cancelled = await h.pool.query(
+      `SELECT w.status, e.reason, e.reason_message_key FROM work_order w
+       JOIN work_order_event e ON e.work_order_id = w.id AND e.kind = 'cancelled'
+       WHERE w.id = $1`,
+      [order],
+    );
+    assert.deepEqual(cancelled.rows, [
+      {
+        status: "cancelled",
+        reason: "Every asset on the route is paused",
+        reason_message_key: "session.records.routePaused",
+      },
+    ]);
+    const paused = await read(id);
+    assert.equal(paused.pm.state, "paused");
+    assert.deepEqual(
+      paused.outcomes.map((o: Answer) => [o.due_on, o.outcome]),
+      [[on(10), "paused"]],
+    );
+    await sweep(21);
+    assert.deepEqual(
+      (await read(id)).outcomes.map((o: Answer) => [o.due_on, o.outcome]),
+      [
+        [on(20), "paused"],
+        [on(10), "paused"],
+      ],
+    );
+    const orders = await h.pool.query(
+      "SELECT status FROM work_order WHERE pm_id = $1",
+      [id],
+    );
+    assert.deepEqual(orders.rows, [{ status: "cancelled" }]);
+
+    await setState(fan, "in_storage", "in_service", 25);
+    const back = await read(id);
+    assert.equal(back.pm.state, "on");
+    assert.equal(back.pm.next_due_on, on(30));
+    await sweep(26);
+    const next = await orderOf(id);
+    assert.deepEqual(
+      (await checklist(next)).checkpoints.map((c: Answer) => [c.asset_id, c.state]),
+      [
+        [pump.id, "left_out"],
+        [fan.id, "active"],
+      ],
+    );
+  });
+});
+
+describe("a route's cycles (#522, PM rules 7 to 9)", () => {
+  it("scores each checkpoint apart: an early and a late one in one cycle, from what the API returns", async () => {
+    clock = date(6);
+    const line = await place("Line 12");
+    const pump = await asset("Line 12 pump", line.id);
+    const gearbox = await asset("Line 12 gearbox", line.id);
+    const id = (await makeRoute(line.id, [stop(pump), stop(gearbox)])).pm.id;
+    const order = await orderOf(id);
+    const [atPump, atGearbox] = await checkpointIds(order);
+    await started(order);
+    for (const [checkpoint, day] of [
+      [atPump, 7],
+      [atGearbox, 14],
+    ] as const)
+      applied(
+        await push("Technician", {
+          table: "checkpoint_result",
+          record_id: randomUUID(),
+          op: "create",
+          made_at: date(day).toISOString(),
+          fields: {
+            work_order_id: order,
+            checkpoint_id: checkpoint,
+            status: "done",
+            recorded_at: date(day).toISOString(),
+          },
+        }),
+      );
+    clock = date(14);
+    await move("Technician", order, "complete", "in_progress");
+    const { outcomes } = await read(id);
+    const records = outcomes.map(routeCycleRecordOf);
+    assert.equal(pmCompliance(records, pump.id).early, 1);
+    assert.equal(pmCompliance(records, pump.id).late, 0);
+    assert.equal(pmCompliance(records, gearbox.id).late, 1);
+    assert.equal(pmCompliance(records, gearbox.id).early, 0);
+    assert.equal(outcomes[0].counts.early, 1);
+    assert.equal(outcomes[0].counts.late, 1);
+  });
+
+  it("skips a cycle, switches off and on and raises now as an asset PM does, and shows who skipped and why", async () => {
+    clock = date(6);
+    const line = await place("Line 13");
+    const pump = await asset("Line 13 pump", line.id);
+    const id = (await makeRoute(line.id, [stop(pump)])).pm.id;
+    const order = await orderOf(id);
+    await api("Team lead", "POST", `${pmPath(id)}/skip`, {
+      kind: "skip",
+      cycle_index: 1,
+      reason: "Shutdown week",
+    });
+    assert.equal(
+      (await api("Viewer", "GET", `/api/work-orders/${order}`)).work_order.status,
+      "cancelled",
+    );
+    const skipped = (await read(id)).outcomes[0];
+    assert.equal(skipped.outcome, "skipped");
+    assert.equal(skipped.reason, "Shutdown week");
+    assert.equal(skipped.skipped_by, person("Team lead"));
+    assert.equal(skipped.skipped_by_name, "Sample Team lead");
+    const listed = (await api("Viewer", "GET", routes())).routes.find(
+      (r: Answer) => r.id === id,
+    );
+    assert.equal(listed.last_outcome.skipped_by_name, "Sample Team lead");
+
+    const off = await api("Planner", "POST", `${pmPath(id)}/switch-off`, {
+      reason: "Line idle for the season",
+    });
+    assert.equal(off.pm.switched_off, true);
+    assert.equal((await read(id)).pm.state, "switched_off");
+    const on_ = await api("Manager", "POST", `${pmPath(id)}/switch-on`);
+    assert.equal(on_.pm.switched_off, false);
+    await api("Planner", "POST", `${pmPath(id)}/raise`);
+    const raised = await orderOf(id);
+    assert.notEqual(raised, order);
+    assert.equal((await checkpointIds(raised)).length, 1);
+  });
+});

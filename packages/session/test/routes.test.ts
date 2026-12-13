@@ -41,6 +41,16 @@ const checkpoint = (
   ...over,
 });
 
+const STEP = {
+  section: null,
+  kind: "pass_fail",
+  title: "Belt tension",
+  required: true,
+  reading_min: null,
+  reading_max: null,
+  reading_unit: null,
+};
+
 let seq = 0;
 const result = (
   n: number,
@@ -67,7 +77,7 @@ describe("readRouteStops", () => {
       { asset_id: asset(2).toUpperCase(), readings: [{ meter_id: meter(1), required: true }] },
       {
         asset_id: asset(1),
-        checklist: [{ kind: "check", title: "Belt tension", required: true }],
+        checklist: [STEP],
       },
     ]);
     assert.ok(Array.isArray(stops));
@@ -119,7 +129,7 @@ describe("readRouteStops", () => {
       problem: "too_many_stops",
     });
     const bad = readRouteStops([
-      { asset_id: asset(1), checklist: [{ kind: "check", title: "", required: true }] },
+      { asset_id: asset(1), checklist: [{ ...STEP, title: "" }] },
     ]);
     assert.ok(!Array.isArray(bad));
     assert.equal(bad.index, 0);
