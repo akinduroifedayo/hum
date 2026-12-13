@@ -1,0 +1,105 @@
+/* #519 meter and whichever-first triggers, on the #518 PM screens (pms.css). */
+
+.pm-trigger-options {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-sm);
+}
+.pm-trigger-block {
+  display: grid;
+  gap: var(--space-md);
+}
+.pm-trigger-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-md);
+}
+.pm-unit-input {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+}
+.pm-unit-input > span {
+  color: var(--text-secondary);
+}
+.pm-meter-readout {
+  margin: 0;
+  color: var(--text-secondary);
+}
+.pm-meter-loading {
+  display: grid;
+  gap: var(--space-sm);
+}
+.pm-meter-loading .hum-skeleton {
+  display: block;
+  height: 34px;
+}
+.pm-fix-summary {
+  margin: 0;
+}
+
+.pm-likely {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 var(--space-sm);
+  background: var(--bg-tray);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-status);
+  color: var(--text-primary);
+  font-size: var(--type-meta-size);
+  white-space: nowrap;
+}
+
+.pm-due-rows {
+  display: grid;
+  gap: var(--space-md);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pm-due-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 2px var(--space-sm);
+}
+.pm-due-row > svg {
+  grid-row: span 4;
+  color: var(--text-secondary);
+}
+.pm-due-point {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+  margin: 0;
+}
+.pm-due-bar {
+  position: relative;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--bg-tray);
+}
+.pm-due-bar > span {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 2px;
+  background: var(--text-secondary);
+}
+.pm-due-bar > i {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 2px;
+  background: var(--text-primary);
+}
+.pm-due-cell {
+  display: grid;
+  gap: 2px;
+}
+
+@media (max-width: 767px) {
+  .pm-trigger-options,
+  .pm-trigger-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
