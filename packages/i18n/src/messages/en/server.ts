@@ -4,6 +4,7 @@ import type { Catalog } from "../../index.ts";
 // change meaning: give changed words a new key so translations can't go stale.
 export const server = {
   "server.pm.record": "PM",
+  "server.pm.code": "PM number",
   "server.pm.created": "PM created",
   "server.pm.changed": "PM changed",
   "server.pm.outcome_recorded": "PM cycle outcome recorded",

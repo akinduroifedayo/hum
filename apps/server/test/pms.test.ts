@@ -491,10 +491,9 @@ it("imports a switched-off PM without issuing work or an event in the import tra
       switched_off: false,
     });
   });
-  assert.equal(
-    (await api("Viewer", "GET", path(pm.id))).pm.state,
-    "switched_off",
-  );
+  const imported0 = (await api("Viewer", "GET", path(pm.id))).pm;
+  assert.equal(imported0.state, "switched_off");
+  assert.equal(imported0.switched_off_reason, "import");
   assert.equal(
     (await h.pool.query("SELECT 1 FROM hum_event WHERE record_id=$1", [pm.id]))
       .rowCount,
@@ -613,4 +612,71 @@ it("keeps a late offline completion for review on Cancelled work and Retired ass
       cause === "cancelled" ? ["skipped"] : [],
     );
   }
+});
+
+it("numbers PMs per site, fixed once given, and shows the number on its work", async () => {
+  clock = date(6);
+  const asset = await makeAsset("Numbered");
+  const first = (await make(asset, { title: "Check belts" })).pm;
+  const second = (await make(asset, { title: "Check guards" })).pm;
+  assert.match(first.code, /^PM-\d{4}$/);
+  assert.equal(Number(second.code.slice(3)), Number(first.code.slice(3)) + 1);
+  assert.equal(first.asset_name, "Sample Pump");
+  assert.match(first.asset_code, /^AST-\d{4}$/);
+  assert.equal(first.switched_off_reason, null);
+
+  const elsewhere = await withActor(h.appPool, h.admin, async (tx) =>
+    createRecord(tx, "pm", {
+      ...inputs(await makeAsset("Numbered", other)),
+      site_id: other,
+    }),
+  );
+  const code = await h.pool.query("SELECT code FROM pm WHERE id=$1", [
+    elsewhere.id,
+  ]);
+  assert.equal(code.rows[0]?.code, "PM-0001");
+  await assert.rejects(
+    withActor(h.appPool, h.admin, (tx) =>
+      updateRecord(tx, "pm", first.id, { code: "PM-9999" }),
+    ),
+    /pm_code_fixed/,
+  );
+
+  const listed = (await api("Viewer", "GET", list())).pms.find(
+    (row: { id: string }) => row.id === first.id,
+  );
+  assert.equal(listed.code, first.code);
+
+  const detail = await api("Viewer", "GET", path(first.id));
+  const open = detail.open_work_order;
+  assert.equal(open.status, "approved");
+  assert.match(open.code, /^WO-\d+$/);
+  assert.equal(open.pm_cycle_index, 1);
+  assert.equal(open.pm_due_on, on(10));
+  assert.equal(open.pm_tolerance_days, 1);
+  const order = (await api("Viewer", "GET", `/api/work-orders/${open.id}`))
+    .work_order;
+  assert.equal(order.pm.code, first.code);
+  assert.equal(order.pm.title, "Check belts");
+  assert.equal(order.pm.on_time_from, on(9));
+  assert.equal(order.pm.on_time_through, on(11));
+
+  await move(open.id, "cancel", "approved", "Planner", "Line closed");
+  const after = await api("Viewer", "GET", path(first.id));
+  assert.equal(after.outcomes[0].work_order_code, open.code);
+  const last = (await api("Viewer", "GET", list())).pms.find(
+    (row: { id: string }) => row.id === first.id,
+  ).last_outcome;
+  assert.equal(last.work_order_code, open.code);
+
+  const trail = (await api(
+    "Viewer",
+    "GET",
+    `/api/sites/${site}/audit?table=pm&record=${first.id}`,
+  )) as AuditPage;
+  assert.ok(trail.entries.some((entry) => entry.code === first.code));
+
+  const device = await h.device(people.get("Viewer")?.id ?? "", "pm-code");
+  await device.engine.pull();
+  assert.equal(device.store.record("pm", first.id)?.data.code, first.code);
 });
