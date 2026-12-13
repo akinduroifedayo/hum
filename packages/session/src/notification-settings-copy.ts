@@ -78,6 +78,9 @@ const eventLabels: Record<NotificationKind, string> = {
   meter_reading_flagged: t("session.meter.flagged"),
   meter_reading_confirmed: t("session.meter.confirmed"),
   meter_reading_voided: t("session.meter.voided"),
+  agent_added: t("session.notifications.what.agentAdded"),
+  agent_key_issued: t("session.notifications.what.agentKeyIssued"),
+  agent_key_revoked: t("session.notifications.what.agentKeyRevoked"),
 };
 
 export function notificationEventLabel(kind: NotificationKind): string {

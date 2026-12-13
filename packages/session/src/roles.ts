@@ -318,6 +318,11 @@ export const permissions = perLanguage(
         specLabel: t("session.pm.skip"),
         allowed: ["Team lead", "Planner", "Supervisor"],
       },
+      // AI rule 7 (#571): an admin connects outside agents; added last, never reordered.
+      connectAgents: {
+        specLabel: t("session.roles.permissions.connectAgents.specLabel"),
+        allowed: ["Admin"],
+      },
     }) as const satisfies Record<string, Row>,
 );
 

@@ -55,6 +55,7 @@ export const roleMatrixGroups = perLanguage(
           "inviteContractorGuest",
           "editSites",
           "setNotificationDefaults",
+          "connectAgents",
         ],
       },
       {

@@ -544,9 +544,26 @@ export function parseAddPersonRequest(
   body: unknown,
 ): AddPersonRequest | PeopleError {
   const bad = { error: "bad_request" } as const;
-  if (!isObject(body) || !Array.isArray(body.sites)) return bad;
+  if (!isObject(body)) return bad;
   const { name, email } = body;
   if (!isText(name) || !isText(email)) return bad;
+  const given = parseGivenRoles(body);
+  if ("error" in given) return given;
+  return { name, email, ...given };
+}
+
+/**
+ * Reads the `sites` and `company_role` of an add form's body: the part of
+ * `parseAddPersonRequest` that adding an agent shares (#571).
+ */
+export function parseGivenRoles(
+  body: Record<string, unknown>,
+):
+  | Pick<AddPersonRequest, "sites" | "company_role">
+  | { error: "bad_request" }
+  | { error: "invalid"; field: "roles"; problem: "bad_role" } {
+  const bad = { error: "bad_request" } as const;
+  if (!Array.isArray(body.sites)) return bad;
   let badRole = false;
   let companyRole: Role | null = null;
   if (body.company_role !== null) {
@@ -566,7 +583,7 @@ export function parseAddPersonRequest(
     else sites.push({ site_id: site_id.toLowerCase(), roles: held });
   }
   if (badRole) return { error: "invalid", field: "roles", problem: "bad_role" };
-  return { name, email, sites, company_role: companyRole };
+  return { sites, company_role: companyRole };
 }
 
 /** Reads the body of `PATCH /api/people/:id/roles` at the server boundary. */
@@ -628,6 +645,17 @@ export function addPersonProblem(
   const email = emailProblem(request.email);
   if (email === "blank" || email === "bad_email")
     return { field: "email", problem: email };
+  return rolesProblem(request, signInSites);
+}
+
+/**
+ * The first problem with the roles an add form gives, in form order: the
+ * part of `addPersonProblem` that adding an agent shares (#571).
+ */
+export function rolesProblem(
+  request: Pick<AddPersonRequest, "sites" | "company_role">,
+  signInSites: readonly string[],
+): { field: "roles" | "sites"; problem: PersonProblem } | null {
   const given = [
     ...request.sites.flatMap((s) => s.roles),
     ...(request.company_role ? [request.company_role] : []),
@@ -684,7 +712,7 @@ function object(value: unknown, path: string): Record<string, unknown> {
   return value;
 }
 
-function siteRefs(value: unknown, path: string): SiteRef[] {
+export function siteRefs(value: unknown, path: string): SiteRef[] {
   if (!Array.isArray(value))
     throw new SessionViewError(`${path} is not a list`);
   return value.map((s, i) => {
@@ -697,7 +725,7 @@ function siteRefs(value: unknown, path: string): SiteRef[] {
   });
 }
 
-function personSites(value: unknown, path: string): PersonSite[] {
+export function personSites(value: unknown, path: string): PersonSite[] {
   const refs = siteRefs(value, path);
   return (value as unknown[]).map((s, i) => {
     const site = object(s, `${path}[${i}]`);
