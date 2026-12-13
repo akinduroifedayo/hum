@@ -61,6 +61,8 @@ function type(over: Partial<AssetType> = {}): AssetType {
     fields: [field(), field({ id: "f-belt-width", name: "Belt width" })],
     removedFields: [],
     defaults: { safety: 3, production: 4, quality: 2, repairCost: 3 },
+    defaultPms: [],
+    frequentCheck: false,
     ...over,
   };
 }
@@ -73,6 +75,7 @@ const detail = (t: AssetType): AssetTypeDetail => ({
   type: t,
   activity: [],
   mayEdit: true,
+  defaultPmsChanged: null,
 });
 
 const dana = { organisationId: "org-1", personId: "dana" };

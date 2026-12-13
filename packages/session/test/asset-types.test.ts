@@ -9,11 +9,15 @@ import {
   assetValueProblem,
   criticalityLevel,
   criticalitySetBy,
+  carriesFrequentCheck,
+  defaultPmInputProblems,
+  defaultPmProblemMessage,
   fieldInputProblem,
   fieldKindLabels,
   fieldKinds,
   formatAssetValue,
   isAssetDate,
+  normaliseDefaultPmInput,
   normaliseFieldInput,
   parseAssetTypeDetail,
   parseAssetTypesView,
@@ -59,6 +63,16 @@ const type: AssetType = {
     },
   ],
   defaults: { safety: 3, production: 4, quality: 2, repairCost: 3 },
+  defaultPms: [
+    {
+      id: "d-1",
+      title: "Sorter inspection",
+      interval_days: 30,
+      lead_days: 3,
+      steps: ["Check the belt"],
+    },
+  ],
+  frequentCheck: false,
 };
 
 test("the five field kinds and their labels", () => {
@@ -268,6 +282,7 @@ test("the API's answers parse, and a malformed one throws", () => {
       },
     ],
     mayEdit: false,
+    defaultPmsChanged: { at: "2026-12-02T14:08:00.000Z", by: "Mia Manager" },
   };
   assert.deepEqual(
     parseAssetTypeDetail(JSON.parse(JSON.stringify(detail))),
@@ -289,4 +304,100 @@ test("the API's answers parse, and a malformed one throws", () => {
       }),
     SessionViewError,
   );
+});
+
+test("a body from before default PMs parses with an empty list", () => {
+  const older = Object.fromEntries(
+    Object.entries(type).filter(
+      ([key]) => key !== "defaultPms" && key !== "frequentCheck",
+    ),
+  );
+  const parsed = parseAssetTypeDetail({
+    type: older,
+    activity: [],
+    mayEdit: true,
+  });
+  assert.deepEqual(parsed.type.defaultPms, []);
+  assert.equal(parsed.type.frequentCheck, false);
+  assert.equal(parsed.defaultPmsChanged, null);
+  assert.throws(
+    () =>
+      parseAssetTypesView({
+        types: [{ ...type, defaultPms: [{ id: "d-2", title: "No steps" }] }],
+        mayEdit: true,
+      }),
+    SessionViewError,
+  );
+});
+
+test("a default PM is trimmed and checked in form order", () => {
+  const input = normaliseDefaultPmInput({
+    title: "  Monthly check ",
+    interval_days: 30,
+    lead_days: 3,
+    steps: [" Check guards ", "   ", "Check belt"],
+  });
+  assert.deepEqual(input, {
+    title: "Monthly check",
+    interval_days: 30,
+    lead_days: 3,
+    steps: ["Check guards", "Check belt"],
+  });
+  const others = [{ id: "d-1", title: "MONTHLY CHECK" }];
+  assert.deepEqual(defaultPmInputProblems(input, others, "d-1"), []);
+  assert.deepEqual(
+    defaultPmInputProblems(input, others).map((p) => p.problem),
+    ["pm_title_taken"],
+  );
+  assert.deepEqual(
+    defaultPmInputProblems(
+      { title: " ", interval_days: 30, lead_days: 30, steps: [] },
+      [],
+    ),
+    [
+      { field: "pm.title", problem: "pm_title_blank" },
+      { field: "pm.lead_days", problem: "lead_not_shorter" },
+    ],
+  );
+  assert.deepEqual(
+    defaultPmInputProblems(
+      { title: "A", interval_days: 0, lead_days: 1.5, steps: [] },
+      [],
+    ).map((p) => p.problem),
+    ["interval_not_whole", "lead_not_whole"],
+  );
+  assert.deepEqual(
+    defaultPmInputProblems(
+      { title: "A", interval_days: 36_501, lead_days: 0, steps: ["x".repeat(201)] },
+      [],
+    ).map((p) => p.problem),
+    ["interval_too_long", "step_too_long"],
+  );
+});
+
+test("default PM problems use DESIGN.md's words", () => {
+  const at = { typeName: "Conveyor", intervalDays: 30 };
+  assert.equal(defaultPmProblemMessage("pm_title_blank", at), "Enter a PM title");
+  assert.equal(
+    defaultPmProblemMessage("pm_title_taken", at),
+    "Conveyor already has a default PM with this title",
+  );
+  assert.equal(
+    defaultPmProblemMessage("lead_not_shorter", at),
+    "Must be fewer days than the repeat. This PM repeats every 30 days.",
+  );
+  assert.equal(
+    defaultPmProblemMessage("interval_not_whole", at),
+    "Enter a whole number of days, 1 or more.",
+  );
+  assert.equal(
+    defaultPmProblemMessage("lead_not_whole", at),
+    "Enter a whole number of days, 0 or more.",
+  );
+});
+
+test("five starter types carry the frequent-check note", () => {
+  const keys = assetTypeDrawingIds.filter(carriesFrequentCheck);
+  assert.deepEqual(keys, ["05", "10", "27", "29", "30"]);
+  assert.equal(carriesFrequentCheck(null), false);
 });

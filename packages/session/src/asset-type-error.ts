@@ -16,6 +16,10 @@ const inputFields = [
   "field.kind",
   "field.unit",
   "field.options",
+  "pm.title",
+  "pm.interval_days",
+  "pm.lead_days",
+  "pm.steps",
 ] as const satisfies readonly AssetTypeInputField[];
 
 export function parseAssetTypeError(body: unknown): AssetTypeError | null {
@@ -26,6 +30,7 @@ export function parseAssetTypeError(body: unknown): AssetTypeError | null {
     case "role_refused":
     case "not_found":
     case "field_not_found":
+    case "default_pm_not_found":
     case "starter_locked":
     case "archived":
     case "signed_out":
