@@ -504,6 +504,58 @@ export const AUDIT_COLUMNS = perLanguage(
           "window_calls",
         ),
       },
+      // Its entries read as their action and the fields it proposed, each
+      // worded as its work order column (`audit.ts`, proposalFields).
+      agent_proposal: {
+        ...RECORD,
+        ...hidden(
+          "site_id",
+          "agent_key_id",
+          "acting_role",
+          "acting_company",
+          "kind",
+          "work_order_id",
+          "base_versions",
+          "sources",
+          "status",
+          "pending",
+          "decided_by",
+          "decided_at",
+          "closed_as",
+          "undo_until",
+          "undo_held_until",
+          "saved_versions",
+        ),
+        agent_id: person(
+          t("server.audit-columns.AUDIT_COLUMNS.agent_proposal.agent_id"),
+        ),
+        proposed: {
+          ...composed(
+            t("server.audit-columns.AUDIT_COLUMNS.agent_proposal.proposed"),
+          ),
+          names: true,
+        },
+        base: {
+          ...composed(
+            t("server.audit-columns.AUDIT_COLUMNS.agent_proposal.base"),
+          ),
+          names: true,
+        },
+        decision: {
+          ...composed(
+            t("server.audit-columns.AUDIT_COLUMNS.agent_proposal.decision"),
+          ),
+          names: true,
+        },
+        reason: literal(
+          t("server.audit-columns.AUDIT_COLUMNS.agent_proposal.reason"),
+        ),
+        decision_reason: literal(
+          t(
+            "server.audit-columns.AUDIT_COLUMNS.agent_proposal.decision_reason",
+          ),
+        ),
+      },
       asset: {
         ...RECORD,
         ...hidden(

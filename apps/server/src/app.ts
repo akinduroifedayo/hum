@@ -3,6 +3,8 @@ import {
   AGENT_KEY_PREFIX,
   type AgentCallCode,
   type AgentError,
+  type AgentProposalError,
+  type AgentProposeError,
   AI_SECRET_CAP,
   type AiProviderRequest,
   type AiSettingsError,
@@ -14,6 +16,7 @@ import {
   type AuditError,
   type AuthError,
   agentCallReason,
+  agentProposeReason,
   assetCommandKinds,
   type Client,
   type CloseOutSettingError,
@@ -54,6 +57,7 @@ import {
   type PeopleError,
   parseAddAgentRequest,
   parseAddPersonRequest,
+  parseAgentProposalBody,
   parseAssetCommand,
   parseAuditFilter,
   parseCategoryCorrection,
@@ -63,6 +67,7 @@ import {
   parseCloseOutChanges,
   parseCloseOutCommand,
   parseCloseOutSettingInput,
+  parseConfirmRequest,
   parseCostLinesQuery,
   parseDowntimeCommand,
   parseFlagCommand,
@@ -82,6 +87,7 @@ import {
   parsePrioritySetting,
   parseQuietHours,
   parseReadinessCommand,
+  parseRejectRequest,
   parseRoleChange,
   parseSiteNotificationDefaults,
   parseTimeEntryInput,
@@ -130,6 +136,7 @@ import { matchedRoutes } from "hono/route";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import type { Pool } from "pg";
 import { agentCall } from "./agent-policy.ts";
+import type { AgentProposalsService, ProposeCall } from "./agent-proposals.ts";
 import type { AgentCaller, AgentsService } from "./agents.ts";
 import type { AiService } from "./ai.ts";
 import type { AiAcceptance } from "./ai-acceptance.ts";
@@ -421,6 +428,24 @@ const WORK_ORDER_STATUS = {
   role_refused: 403,
   not_found: 404,
 } as const satisfies Record<WorkOrderError["error"], ContentfulStatusCode>;
+
+const AGENT_PROPOSAL_STATUS = {
+  ...WORK_ORDER_STATUS,
+  already_decided: 409,
+  proposal_changed: 409,
+  priority_changed: 409,
+  undo_too_late: 409,
+  undo_unavailable: 409,
+  person_only: 403,
+} as const satisfies Record<AgentProposalError["error"], ContentfulStatusCode>;
+
+const AGENT_PROPOSE_STATUS = {
+  reason_required: 400,
+  override_not_allowed: 400,
+  source_refused: 400,
+  person_only: 403,
+  not_yet_for_agents: 403,
+} as const satisfies Record<AgentProposeError["error"], ContentfulStatusCode>;
 
 const HOLD_REASONS_STATUS = {
   hold_reasons_changed: 409,
@@ -1009,6 +1034,8 @@ export function createApp({
     push?: PushService;
     /** Without it, the agents routes don't exist and every agent key is refused (#571). */
     agents?: AgentsService;
+    /** Without it, the proposal routes don't exist and an agent's work order write is refused (#572). */
+    agentProposals?: AgentProposalsService;
   };
 }) {
   const app = new Hono();
@@ -1054,6 +1081,7 @@ export function createApp({
     mailSetup,
     push,
     agents,
+    agentProposals,
   } = services;
 
   // First, so every call made with a key counts against its limit, refused
@@ -2028,6 +2056,101 @@ export function createApp({
     });
   }
 
+  if (agentProposals) {
+    const proposalError = (c: Context, error: AgentProposalError) =>
+      c.json(error, AGENT_PROPOSAL_STATUS[error.error]);
+
+    const proposalRequest = async (c: Context, param: "siteId" | "id") => {
+      const who = await identify(c);
+      if (!who.ok) return { answer: deny(c, who.error, 401) };
+      const id = c.req.param(param) ?? "";
+      if (!UUID.test(id))
+        return { answer: proposalError(c, { error: "not_found" }) };
+      return { personId: who.identity.person_id, id: id.toLowerCase() };
+    };
+
+    app.get("/api/agent-proposals/mine", async (c) => {
+      const who = await identify(c);
+      if (!who.ok) return deny(c, who.error, 401);
+      const before = c.req.query("before") ?? null;
+      if (before !== null && !UUID.test(before))
+        return proposalError(c, { error: "bad_request" });
+      const result = await agentProposals.mine(
+        who.identity.person_id,
+        before?.toLowerCase() ?? null,
+      );
+      return "error" in result ? proposalError(c, result) : c.json(result);
+    });
+
+    app.get("/api/sites/:siteId/agent-proposals", async (c) => {
+      const req = await proposalRequest(c, "siteId");
+      if ("answer" in req) return req.answer;
+      const result = await agentProposals.queue(req.personId, req.id);
+      return "error" in result ? proposalError(c, result) : c.json(result);
+    });
+
+    app.get("/api/agent-proposals/:id", async (c) => {
+      const req = await proposalRequest(c, "id");
+      if ("answer" in req) return req.answer;
+      const result = await agentProposals.detail(req.personId, req.id);
+      return "error" in result ? proposalError(c, result) : c.json(result);
+    });
+
+    app.get("/api/work-orders/:id/agent-proposals", async (c) => {
+      const req = await proposalRequest(c, "id");
+      if ("answer" in req) return req.answer;
+      const result = await agentProposals.onWorkOrder(req.personId, req.id);
+      return "error" in result ? proposalError(c, result) : c.json(result);
+    });
+
+    app.post("/api/agent-proposals/:id/confirm", async (c) => {
+      const req = await proposalRequest(c, "id");
+      if ("answer" in req) return req.answer;
+      const body = parseConfirmRequest(await readBody(c));
+      if (!body) return proposalError(c, { error: "bad_request" });
+      const result = await agentProposals.confirm(req.personId, req.id, body);
+      return "error" in result ? proposalError(c, result) : c.json(result);
+    });
+
+    app.post("/api/agent-proposals/:id/reject", async (c) => {
+      const req = await proposalRequest(c, "id");
+      if ("answer" in req) return req.answer;
+      const body = parseRejectRequest(await readBody(c));
+      if ("error" in body) return proposalError(c, body);
+      const result = await agentProposals.reject(
+        req.personId,
+        req.id,
+        body.reason,
+      );
+      return "error" in result ? proposalError(c, result) : c.json(result);
+    });
+
+    app.post("/api/agent-proposals/:id/undo", async (c) => {
+      const req = await proposalRequest(c, "id");
+      if ("answer" in req) return req.answer;
+      const result = await agentProposals.undo(req.personId, req.id);
+      return "error" in result ? proposalError(c, result) : c.json(result);
+    });
+
+    app.post("/api/agent-proposals/:id/undo-hold", async (c) => {
+      const req = await proposalRequest(c, "id");
+      if ("answer" in req) return req.answer;
+      const body = await readBody(c);
+      if (
+        !isObject(body) ||
+        Object.keys(body).length !== 1 ||
+        typeof body.hold !== "boolean"
+      )
+        return proposalError(c, { error: "bad_request" });
+      const result = await agentProposals.holdUndo(
+        req.personId,
+        req.id,
+        body.hold,
+      );
+      return "error" in result ? proposalError(c, result) : c.json(result);
+    });
+  }
+
   if (workOrders) {
     const workOrderError = (c: Context, error: WorkOrderError) =>
       c.json(error, WORK_ORDER_STATUS[error.error]);
@@ -2039,6 +2162,47 @@ export function createApp({
       if (!UUID.test(id))
         return { answer: workOrderError(c, { error: "not_found" }) };
       return { personId: who.identity.person_id, id: id.toLowerCase() };
+    };
+
+    type ProposeRefusal =
+      | AgentProposeError
+      | WorkOrderError
+      | { error: "invalid"; field: "reason"; problem: string };
+    const proposeError = (c: Context, error: ProposeRefusal) =>
+      error.error in AGENT_PROPOSE_STATUS
+        ? c.json(
+            error,
+            AGENT_PROPOSE_STATUS[error.error as AgentProposeError["error"]],
+          )
+        : c.json(
+            error,
+            WORK_ORDER_STATUS[error.error as WorkOrderError["error"]],
+          );
+
+    /** An agent's create, edit or priority call becomes a proposal; an agent never changes the work order (#572). */
+    const propose = async (
+      c: Context,
+      caller: AgentCaller,
+      read: (
+        rest: Record<string, unknown>,
+        why: Pick<ProposeCall, "reason" | "sources">,
+      ) => ProposeCall | ProposeRefusal,
+    ) => {
+      if (!agentProposals)
+        return proposeError(c, {
+          error: "not_yet_for_agents",
+          reason: agentProposeReason("not_yet_for_agents"),
+        });
+      const split = parseAgentProposalBody(await readBody(c));
+      if ("error" in split) return proposeError(c, split);
+      const call = read(split.rest, {
+        reason: split.reason,
+        sources: split.sources,
+      });
+      if ("error" in call) return proposeError(c, call);
+      const result = await agentProposals.propose(caller, call);
+      if ("error" in result) return proposeError(c, result);
+      return c.json({ proposal: result.proposal }, result.created ? 202 : 200);
     };
 
     app.get("/api/sites/:siteId/work-orders", async (c) => {
@@ -2096,6 +2260,24 @@ export function createApp({
     app.post("/api/sites/:siteId/work-orders", async (c) => {
       const req = await workOrderRequest(c, "siteId");
       if ("answer" in req) return req.answer;
+      const caller = agentCallers.get(c.req.raw);
+      if (caller)
+        return propose(c, caller, (rest, why) => {
+          const input = readNewWorkOrder(rest);
+          if ("error" in input) return input;
+          // The urgency is only a suggestion; a person picks it and the priority follows (WO rule 6).
+          if (input.override)
+            return {
+              error: "override_not_allowed",
+              reason: agentProposeReason("override_not_allowed"),
+            };
+          if (input.follow_up_of)
+            return {
+              error: "not_yet_for_agents",
+              reason: agentProposeReason("not_yet_for_agents"),
+            };
+          return { kind: "create", siteId: req.id, input, ...why };
+        });
       const input = readNewWorkOrder(await readBody(c));
       if ("error" in input) return workOrderError(c, input);
       const result = await workOrders.create(req.personId, req.id, input);
@@ -2119,6 +2301,14 @@ export function createApp({
     app.patch("/api/work-orders/:id", async (c) => {
       const req = await workOrderRequest(c, "id");
       if ("answer" in req) return req.answer;
+      const caller = agentCallers.get(c.req.raw);
+      if (caller)
+        return propose(c, caller, (rest, why) => {
+          const changes = readWorkOrderChanges(rest);
+          if ("error" in changes) return changes;
+          if (changes.reason !== undefined) return { error: "bad_request" };
+          return { kind: "change", workOrderId: req.id, changes, ...why };
+        });
       const changes = readWorkOrderChanges(await readBody(c));
       if ("error" in changes) return workOrderError(c, changes);
       const result = await workOrders.update(req.personId, req.id, changes);
@@ -2143,6 +2333,17 @@ export function createApp({
     app.post("/api/work-orders/:id/priority", async (c) => {
       const req = await workOrderRequest(c, "id");
       if ("answer" in req) return req.answer;
+      const caller = agentCallers.get(c.req.raw);
+      if (caller)
+        return propose(c, caller, (rest, why) => {
+          const change = parsePriorityChange({
+            ...rest,
+            reason: why.reason,
+            kind: "priority",
+          });
+          if (!change) return { error: "bad_request" };
+          return { kind: "priority", workOrderId: req.id, change, ...why };
+        });
       const body = await readBody(c);
       const change = parsePriorityChange(
         isObject(body) ? { ...body, kind: "priority" } : null,
