@@ -176,6 +176,8 @@ export function kindIcon(
       return "comment";
     case "work_due":
       return "today";
+    case "pm_work_orders_summary":
+      return "pm-schedule";
     default:
       // Queue kinds never reach the feed (rule 4).
       return "info";
@@ -205,9 +207,13 @@ export function rowText(
     title: row.title ?? row.code ?? "",
     what: grouped ? words.updates(row.update_count) : whatText(row.what),
     grouped,
-    // Due work comes from Hum at the shift start: `Hum · 06:00`.
+    // Due work and the PM summary come from Hum: `Hum · 06:00`.
     who:
-      whoText(row.actor) ?? (row.what.kind === "work_due" ? words.hum : null),
+      whoText(row.actor) ??
+      (row.what.kind === "work_due" ||
+      row.what.kind === "pm_work_orders_summary"
+        ? words.hum
+        : null),
     when: whenText(row.at, now, timeZone),
   };
 }
@@ -308,6 +314,7 @@ const RECORD_TARGETS: {
   pm: () => ({ kind: "notifications" }),
   meter_reading: () => ({ kind: "notifications" }),
   agent: () => ({ kind: "notifications" }),
+  site: () => ({ kind: "notifications" }),
 };
 
 /**

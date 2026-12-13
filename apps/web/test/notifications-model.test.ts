@@ -154,6 +154,30 @@ describe("rows", () => {
     assert.deepEqual(text.when, { text: "09:41", clock: true });
   });
 
+  it("shows the daily PM summary as Hum's count of created orders (#524)", () => {
+    const text = rowText(
+      row({
+        kind: "pm_work_orders_summary",
+        record_table: "site",
+        record_id: "00000000-0000-4000-8000-000000000d02",
+        code: null,
+        title: "PM work orders",
+        what: {
+          kind: "pm_work_orders_summary",
+          key: "session.notifications.what.pmWorkOrdersCreated",
+          params: { count: 3 },
+        },
+        actor: null,
+      }),
+      NOW,
+      TZ,
+    );
+    assert.equal(text.icon, "pm-schedule");
+    assert.equal(text.title, "PM work orders");
+    assert.equal(text.what, "3 created today");
+    assert.equal(text.who, "Hum");
+  });
+
   it("groups updates to one record as N updates", () => {
     const text = rowText(row({ update_count: 3 }), NOW, TZ);
     assert.equal(text.grouped, true);
@@ -406,7 +430,7 @@ describe("opening the record", () => {
     assert.deepEqual(recordTarget(row({ record_table: "sync_conflict" })), {
       kind: "conflicts",
     });
-    for (const table of ["pm", "meter_reading", "not_a_table"]) {
+    for (const table of ["pm", "meter_reading", "site", "not_a_table"]) {
       assert.deepEqual(recordTarget(row({ record_table: table })), {
         kind: "notifications",
       });
@@ -420,6 +444,8 @@ describe("opening the record", () => {
       const tables =
         typeof event.record === "string" ? [event.record] : event.record;
       for (const table of tables) {
+        // The daily PM summary opens nothing new: it lands on the list (#524).
+        if (kind === "pm_work_orders_summary") continue;
         const target = recordTarget(
           row({ kind, record_table: table, record_id: "x1" }),
         );
