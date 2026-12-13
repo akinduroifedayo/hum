@@ -3213,6 +3213,8 @@ Build spec for [#533](https://github.com/akinduroifedayo/hum/issues/533): how PM
 4. Due PMs and their windows in the Draft week `Proposal`.
 5. The same reading on the phone agenda.
 
+Off-shift cells on web follow the planner’s week as built under Pass 2: plain hatch with a screen-reader-only `Off shift` label. #533 does not change them.
+
 **Words.** Screens say `on time` and `window`; `tolerance window` is the glossary term and stays out of the interface. Day names are short with the date (`Wed 23`) and add the month only where the range leaves the visible month (`Sat 28 Nov – Sun 3 Jan`) or in a sheet (`Tue 15 – Sat 19 Dec`). Put every string in the web and phone catalogs.
 
 **Meta line.** After the site and site time, the page meta reads `9 PM work orders due this week · 1 with no forecast`. The count is PM work orders whose due point or forecast falls in the visible week, placed or not. A `No forecast` PM with an open work order counts as due this week. A PM pulled in from another week, like the `Early here` example below, shows on the grid and is not in the count. Drop the second part at zero. An empty week reads `0 PM work orders due this week`. The phone shortens it to `9 PMs due · 1 with no forecast` under the week label.
