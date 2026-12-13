@@ -4,13 +4,17 @@ import {
   type Action,
   type LateReason,
   type MeterCheck,
+  type MeterPmPlan,
   meterCheck,
+  type PmAssetState,
+  pmShownState,
   recentConfirmed,
 } from "@hum/session";
 import type { Pool } from "pg";
 import { actAs, heldList, mayDo, rolesAt, rolesOnWorkOrder } from "./access.ts";
 import { emitEvent } from "./events.ts";
 import { type Meter, readMeterHistory } from "./meter-history.ts";
+import { lockMeterForPms, lockPmOrdersOnMeter, settleMeterPms } from "./pms.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 function id(x: unknown): x is string {
@@ -155,7 +159,10 @@ export async function recordMeterReading(
   input: RecordReading,
   heldForReview = false,
   assetId?: string,
+  now = new Date(),
 ) {
+  // A counted reading can move a PM work order: those orders before the meter.
+  if (!heldForReview) await lockPmOrdersOnMeter(tx, site, input.meter_id);
   let held = await rolesAt(tx.client, tx.actor, site);
   let orderAsset: string | null = null;
   // Sync checks lateness under the order lock. HTTP takes the locks in the same order.
@@ -190,7 +197,11 @@ export async function recordMeterReading(
   } else if (heldForReview) return denied;
   if (!heldForReview && !held.guest && !mayDo(held, "recordMeterReading"))
     return denied;
-  const meter = await lockMeter(tx, site, input.meter_id);
+  const meter = heldForReview
+    ? await lockMeter(tx, site, input.meter_id)
+    : await lockMeterForPms(tx, site, input.meter_id, () =>
+        lockMeter(tx, site, input.meter_id),
+      );
   if (
     !meter ||
     (orderAsset && orderAsset !== meter.asset_id) ||
@@ -246,6 +257,7 @@ export async function recordMeterReading(
       siteId: site,
       recordId: input.id,
     });
+  else if (!heldForReview) await settleMeterPms(tx, site, meter.id, now);
   return { id: input.id, created: true } as const;
 }
 
@@ -297,14 +309,20 @@ export async function settleLateReading(
   site: string,
   readingId: string,
   reason: string | null,
+  now = new Date(),
 ) {
   const { rows } = await tx.client.query<{ meter_id: string }>(
     "SELECT meter_id FROM meter_reading WHERE site_id=$1 AND id=$2",
     [site, readingId],
   );
-  const meter = rows[0] && (await lockMeter(tx, site, rows[0].meter_id));
+  const meterId = rows[0]?.meter_id;
+  const meter =
+    meterId &&
+    (await lockMeterForPms(tx, site, meterId, () =>
+      lockMeter(tx, site, meterId),
+    ));
   if (!meter) return false;
-  const h = await readMeterHistory(tx.client, meter, new Date());
+  const h = await readMeterHistory(tx.client, meter, now);
   const r = h.readings.find((r) => r.id === readingId);
   if (!r) return false;
   if (reason) {
@@ -321,10 +339,33 @@ export async function settleLateReading(
       check: meterCheck(meter, h.confirmed, r.value, r.recorded_at),
     });
   }
+  await settleMeterPms(tx, site, meter.id, now);
   return true;
 }
 
-export function createMetersService(pool: Pool) {
+async function pmPlansOn(tx: ActorTx, meter: Meter): Promise<MeterPmPlan[]> {
+  const { rows } = await tx.client.query<
+    Omit<MeterPmPlan, "state"> & {
+      switched_off: boolean;
+      asset_state: PmAssetState;
+      ended: boolean;
+    }
+  >(
+    `SELECT p.id,p.code,p.title,p.mode,p.meter_interval,p.next_due_reading,
+       p.next_due_on::text,p.switched_off,a.state AS asset_state,
+       coalesce((p.schedule->>'ended')::boolean,false) AS ended
+     FROM pm p JOIN asset a ON a.id=p.asset_id AND a.site_id=p.site_id
+     WHERE p.site_id=$1 AND p.meter_id=$2 AND p.deleted_at IS NULL
+     ORDER BY p.title,p.id`,
+    [meter.site_id, meter.id],
+  );
+  return rows.map(({ switched_off, asset_state, ended, ...plan }) => ({
+    ...plan,
+    state: pmShownState(switched_off, asset_state, ended),
+  }));
+}
+
+export function createMetersService(pool: Pool, now = Date.now) {
   async function assetAccess(
     tx: ActorTx,
     site: string,
@@ -372,9 +413,8 @@ export function createMetersService(pool: Pool) {
         if (!mayDo(await rolesAt(tx.client, person, site), "readSiteRecords"))
           return denied;
         const history = {
-          ...(await readMeterHistory(tx.client, meter, new Date())),
-          // Meter-based PM links arrive in #519.
-          pm_plans: [],
+          ...(await readMeterHistory(tx.client, meter, new Date(now()))),
+          pm_plans: await pmPlansOn(tx, meter),
         };
         if (!history.readings.length) return { ...history, readings: [] };
         const { rows } = await tx.client.query<{
@@ -494,7 +534,14 @@ export function createMetersService(pool: Pool) {
               ...changes,
             });
         if (start) {
-          const result = await recordMeterReading(tx, site, start);
+          const result = await recordMeterReading(
+            tx,
+            site,
+            start,
+            false,
+            undefined,
+            new Date(now()),
+          );
           if ("error" in result) {
             await tx.client.query("ROLLBACK TO SAVEPOINT add_meter");
             return result;
@@ -510,7 +557,16 @@ export function createMetersService(pool: Pool) {
           { ...body, meter_id: meterId },
           null,
         );
-        return input ? recordMeterReading(tx, site, input) : invalid;
+        return input
+          ? recordMeterReading(
+              tx,
+              site,
+              input,
+              false,
+              undefined,
+              new Date(now()),
+            )
+          : invalid;
       }),
     recordAsset: (person: string, site: string, asset: string, body: unknown) =>
       withActor(pool, person, async (tx) => {
@@ -535,6 +591,9 @@ export function createMetersService(pool: Pool) {
           return invalid;
         // All dials on the form save together. Concurrent forms take meter locks in the same order.
         inputs.sort((a, b) => a.meter_id.localeCompare(b.meter_id));
+        // Every meter's PM work orders before the first meter lock.
+        for (const input of inputs)
+          await lockPmOrdersOnMeter(tx, site, input.meter_id);
         await tx.client.query("SAVEPOINT record_meters");
         for (const input of inputs) {
           const result = await recordMeterReading(
@@ -543,6 +602,7 @@ export function createMetersService(pool: Pool) {
             input,
             false,
             asset,
+            new Date(now()),
           );
           if ("error" in result) {
             await tx.client.query("ROLLBACK TO SAVEPOINT record_meters");
@@ -555,11 +615,14 @@ export function createMetersService(pool: Pool) {
       withActor(pool, person, async (tx) => {
         const d = parseDecision(body);
         if (!d) return invalid;
-        const meter = await lockMeter(tx, site, meterId);
+        const meter = await lockMeterForPms(tx, site, meterId, () =>
+          lockMeter(tx, site, meterId),
+        );
         if (!meter) return missing;
         const held = await rolesAt(tx.client, person, site);
         if (!mayDo(held, "manageMeterReadings")) return denied;
-        const h = await readMeterHistory(tx.client, meter, new Date());
+        const clock = new Date(now());
+        const h = await readMeterHistory(tx.client, meter, clock);
         const r = h.readings.find((r) => r.id === d.reading_id);
         if (d.reading_id && !r) return missing;
         if (
@@ -589,6 +652,7 @@ export function createMetersService(pool: Pool) {
         }
         await actAs(tx, held, "manageMeterReadings");
         await appendDecision(tx, meter, d);
+        await settleMeterPms(tx, site, meter.id, clock);
         return { meter_id: meter.id };
       }),
   };

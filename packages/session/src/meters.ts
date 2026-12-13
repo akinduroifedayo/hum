@@ -83,9 +83,20 @@ export interface ReadingDecision {
   sync_seq?: string;
 }
 
+export interface MeterPmPlan {
+  id: string;
+  code: string | null;
+  title: string;
+  mode: "fixed" | "floating";
+  meter_interval: number;
+  next_due_reading: number | null;
+  next_due_on: string | null;
+  state: "on" | "paused" | "switched_off" | "ended";
+}
+
 export interface MeterHistory {
   meter: Meter;
-  pm_plans: readonly unknown[];
+  pm_plans: readonly MeterPmPlan[];
   readings: MeterReading[];
   decisions: ReadingDecision[];
   confirmed: MeterPoint[];

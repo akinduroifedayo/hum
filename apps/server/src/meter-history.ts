@@ -1,5 +1,5 @@
 import { foldMeterHistory, type MeterFlag } from "@hum/session";
-import type { PoolClient } from "pg";
+import type { Pool, PoolClient } from "pg";
 
 export interface Meter {
   id: string;
@@ -54,7 +54,11 @@ const checkedMultiple = (fact: string) =>
      ORDER BY a.sync_seq DESC LIMIT 1) END) AS flag_multiple`;
 
 /** Called with a shared or write lock on the meter. The two reads see one history. */
-export async function readMeterHistory(db: PoolClient, meter: Meter, at: Date) {
+export async function readMeterHistory(
+  db: Pool | PoolClient,
+  meter: Meter,
+  at: Date,
+) {
   const scope = [meter.site_id, meter.id];
   const { rows: readings } = await db.query<Reading>(
     `SELECT r.sync_seq,r.id,r.value,r.source,r.recorded_at,r.work_order_id,r.created_by,p.name AS actor_name,r.flag,${checkedMultiple("r")},r.flag_rate,
