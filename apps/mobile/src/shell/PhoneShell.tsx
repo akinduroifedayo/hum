@@ -872,6 +872,14 @@ interface Later {
   ms?: number;
 }
 
+type PmsOpen = {
+  siteId: string;
+  /** The PM its page opens straight on, or the list. */
+  pmId: string | null;
+  /** The work order page `Open PM` closed, for Back to open again. */
+  order: Extract<WorkOrderOpen, { kind: "page" }> | null;
+};
+
 type Message =
   | ({ kind: "later"; body: string | null } & Later)
   | { kind: "sync-error"; queued: number };
@@ -1129,13 +1137,10 @@ function Frame({
     open: WorkOrderOpen;
     siteId: string;
   } | null>(null);
-  // The PM screens sit over the shell from More, or over a work order
-  // from its `Open PM`; a site switch closes them.
-  const [pmsOpenIn, setPmsOpenIn] = useState<{
-    siteId: string;
-    pmId: string | null;
-    from: "more" | "work";
-  } | null>(null);
+  // The PM screens sit over the shell; a site switch closes them. A work
+  // order page is a Modal above them, so `Open PM` closes it and keeps it
+  // in `order` for Back.
+  const [pmsOpenIn, setPmsOpenIn] = useState<PmsOpen | null>(null);
 
   const site = currentSite(session);
   const held = session.rolesAt[session.currentSiteCode] ?? [];
@@ -1228,8 +1233,6 @@ function Frame({
     pms && pmsOpenIn !== null && pmsOpenIn.siteId === site.id
       ? pmsOpenIn
       : null;
-  const openPms = (pmId: string | null, from: "more" | "work") =>
-    setPmsOpenIn({ siteId: site.id, pmId, from });
   const pmList = pms?.facts.nodes;
   const workData = useMemo(
     () =>
@@ -1238,12 +1241,18 @@ function Frame({
             ...workOrders,
             pms: {
               list: pmList.map((node) => node.pm),
-              open: (pmId: string) =>
-                setPmsOpenIn({ siteId: site.id, pmId, from: "work" }),
+              open: (pmId: string) => {
+                if (workOrderOpen?.kind !== "page") return;
+                setWorkOrderOpenIn(null);
+                // Opened from this PM's page: that page is right underneath.
+                if (workOrderOpen.fromPm) return;
+                const { action: _, ...order } = workOrderOpen;
+                setPmsOpenIn({ siteId: site.id, pmId, order });
+              },
             },
           }
         : workOrders,
-    [workOrders, pmList, site.id],
+    [workOrders, pmList, site.id, workOrderOpen],
   );
   useEffect(() => {
     if (!auditPlace) return;
@@ -1807,29 +1816,13 @@ function Frame({
           <SheetButton
             label={pmCopy.title}
             icon={<IconTile name="clock" />}
-            onPress={() => openPms(null, "more")}
+            onPress={() =>
+              setPmsOpenIn({ siteId: site.id, pmId: null, order: null })
+            }
           />
         ) : null}
       </SheetSection>
     ) : null;
-  const pmsScreen = (
-    data: PhonePms,
-    open: { pmId: string | null; from: "more" | "work" },
-  ) => (
-    <PmsScreen
-      key={`${site.id}:${open.from}:${open.pmId ?? ""}`}
-      data={data}
-      startAt={open.pmId}
-      from={open.from}
-      onOpenWorkOrder={(id, pmCode) => {
-        if (open.from === "work") {
-          setPmsOpenIn(null);
-          setWorkOrderOpen({ kind: "page", id });
-        } else setWorkOrderOpen({ kind: "page", id, fromPm: pmCode });
-      }}
-      onClose={() => setPmsOpenIn(null)}
-    />
-  );
   const rootHidden = weekOpen || visibleMyRequests !== null;
   const scanFromRequests =
     !ios &&
@@ -2338,7 +2331,21 @@ function Frame({
           }
         />
       ) : null}
-      {pms && pmsOpen?.from === "more" ? pmsScreen(pms, pmsOpen) : null}
+      {pms && pmsOpen ? (
+        <PmsScreen
+          key={`${site.id}:${pmsOpen.pmId ?? ""}`}
+          data={pms}
+          startAt={pmsOpen.pmId}
+          from={pmsOpen.order ? "work" : "more"}
+          onOpenWorkOrder={(id, pmCode) =>
+            setWorkOrderOpen({ kind: "page", id, fromPm: pmCode })
+          }
+          onClose={() => {
+            setPmsOpenIn(null);
+            if (pmsOpen.order) setWorkOrderOpen(pmsOpen.order);
+          }}
+        />
+      ) : null}
       {workData && workOrderOpen ? (
         <WorkOrderScreens
           key={site.id}
@@ -2354,7 +2361,6 @@ function Frame({
           }}
         />
       ) : null}
-      {pms && pmsOpen?.from === "work" ? pmsScreen(pms, pmsOpen) : null}
       <View
         style={[
           styles.messages,
