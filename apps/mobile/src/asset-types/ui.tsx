@@ -1032,7 +1032,7 @@ export function FormSheet({
   const body = (
     <KeyboardAvoidingView
       behavior="padding"
-      enabled={ios || scrollBody}
+      enabled={ios || (scrollBody && !androidBottom)}
       style={androidBottom ? styles.bottomFormBody : styles.fill}
     >
       {scrollBody ? (
@@ -1109,26 +1109,33 @@ export function FormSheet({
             ]}
             onPress={onClose}
           />
-          <SafeAreaView
-            accessibilityViewIsModal
-            edges={["bottom", "left", "right"]}
-            style={[
-              styles.bottomSheet,
-              styles.bottomFormSheet,
-              {
-                backgroundColor:
-                  scheme === "dark" ? colors.surface : colors.surfaceElevated,
-              },
-            ]}
+          {/* The whole sheet rises, so the keyboard never covers its field. */}
+          <KeyboardAvoidingView
+            behavior="padding"
+            pointerEvents="box-none"
+            style={styles.bottomFormRoom}
           >
-            <View
+            <SafeAreaView
+              accessibilityViewIsModal
+              edges={["bottom", "left", "right"]}
               style={[
-                styles.handle,
-                { backgroundColor: colors.hairlineStrong },
+                styles.bottomSheet,
+                styles.bottomFormSheet,
+                {
+                  backgroundColor:
+                    scheme === "dark" ? colors.surface : colors.surfaceElevated,
+                },
               ]}
-            />
-            {body}
-          </SafeAreaView>
+            >
+              <View
+                style={[
+                  styles.handle,
+                  { backgroundColor: colors.hairlineStrong },
+                ]}
+              />
+              {body}
+            </SafeAreaView>
+          </KeyboardAvoidingView>
         </SafeAreaProvider>
       </Modal>
     );
@@ -1365,7 +1372,12 @@ const styles = StyleSheet.create({
     marginBottom: spacing.sm,
   },
   bottomTitle: { paddingHorizontal: spacing.xl, paddingVertical: spacing.md },
-  bottomFormSheet: { maxHeight: "92%", overflow: "hidden" },
+  bottomFormRoom: { flex: 1, justifyContent: "flex-end" },
+  bottomFormSheet: {
+    position: "relative",
+    maxHeight: "92%",
+    overflow: "hidden",
+  },
   bottomFormBody: { flexShrink: 1, minHeight: 0 },
   bottomFormScroll: { flexGrow: 0 },
   formBody: { gap: spacing.xl, padding: spacing.lg },
