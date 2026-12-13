@@ -918,7 +918,6 @@ const recordKinds: Partial<Record<string, readonly string[]>> = {
   ],
 };
 
-/** A record whose Activity a page shows: an audit table, or a PM (#518). */
 export type ActivityTable = AuditTable | "pm";
 
 /** Every kind for the record type, always shown, even at 0. */

@@ -723,19 +723,17 @@ export function SignedIn({
       ? workOrdersOf(store.current, siteId, flagActor, assetNodes)
       : { orders: [], pending: [], setting: defaultPrioritySetting, holds: [] };
   }, [ready, mayReadRecords, siteId, revision, flagActor, assetNodes]);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: revision marks changes read through the store ref
-  const pmRecords = useMemo(
-    () =>
-      ready && mayReadRecords && siteId && store.current
-        ? {
-            held: siteId in store.current.cursors(),
-            nodes: pmNodesOf(store.current, siteId),
-            outcomes: pmOutcomesOf(store.current, siteId),
-            siteShare: sitePmShare(store.current, siteId),
-          }
-        : null,
-    [ready, mayReadRecords, siteId, revision],
-  );
+  const pmRecords = useMemo(() => {
+    void revision;
+    return ready && mayReadRecords && siteId && store.current
+      ? {
+          held: siteId in store.current.cursors(),
+          nodes: pmNodesOf(store.current, siteId),
+          outcomes: pmOutcomesOf(store.current, siteId),
+          siteShare: sitePmShare(store.current, siteId),
+        }
+      : null;
+  }, [ready, mayReadRecords, siteId, revision]);
   const pmFacts = useMemo(
     () =>
       pmRecords && {

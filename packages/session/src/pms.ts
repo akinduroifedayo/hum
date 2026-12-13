@@ -1,12 +1,3 @@
-/**
- * Asset PMs on a time interval (#518): what the web and phone show of a PM,
- * its cycles and its setup form. Both clients read rows through here: the
- * web its REST rows, the phone its synced `pm` and `pm_cycle_outcome` rows.
- * Every due point, order date and window comes from the engine
- * (`pm-schedule.ts`); nothing here re-derives a scheduler rule. Words stay
- * in each app's catalog: this module answers with codes.
- */
-
 import { isObject } from "./parse.ts";
 import {
   PM_DEFAULT_SHARE,
@@ -40,9 +31,6 @@ import {
   type WorkOrder,
 } from "./work-orders.ts";
 
-// ——— reading rows ———
-
-/** The state a PM's schedule shows (DESIGN.md, PM list and PM page). */
 export const pmShownStates = ["on", "paused", "switched_off", "ended"] as const;
 export type PmShownState = (typeof pmShownStates)[number];
 
@@ -116,7 +104,6 @@ export interface Pm {
   location_name?: string | null;
   state?: PmShownState;
   effective_tolerance_share?: number;
-  /** The open order's due point, from the schedule. */
   open_due_on?: string | null;
   /** Why it was switched off: `import`, or a person's reason (#520). */
   switched_off_reason?: string | null;
@@ -208,7 +195,6 @@ export function readPm(row: unknown): Pm | null {
   return pm;
 }
 
-/** One ended cycle, with the order it had when there was one. */
 export interface PmOutcome {
   id: string;
   pm_id: string | null;
@@ -246,18 +232,13 @@ export function pmHistory(outcomes: readonly PmOutcome[]): PmOutcome[] {
   return [...outcomes].sort((a, b) => b.cycle_index - a.cycle_index);
 }
 
-/** A switch-off reason Hum wrote, which the screens put in words. */
+/** A switched-off PM with no reason is an import: in #518 only an import switches one off. */
 export function isImportSwitchOff(
   pm: Pick<Pm, "switched_off" | "switched_off_reason">,
 ) {
-  // In #518 only an import switches a PM off, and the phone's synced row
-  // carries no reason, so a switched-off PM with no reason is an import.
   return pm.switched_off && (pm.switched_off_reason ?? "import") === "import";
 }
 
-// ——— the open order ———
-
-/** The PM's one open work order, with the due point and window it carries. */
 export interface PmOpenOrder {
   id: string;
   code: string | null;
@@ -342,9 +323,6 @@ export function withPmNames(order: WorkOrder, pms: readonly Pm[]): WorkOrder {
   };
 }
 
-// ——— what a PM shows ———
-
-/** Why a PM shows no next due date, or the date. */
 export type PmNext =
   | { kind: "date"; due_on: string; group_key: string }
   /** Floating: the next due point is set when the open order completes. */
@@ -352,7 +330,6 @@ export type PmNext =
   | { kind: "switched_off"; imported: boolean }
   /** The asset is Retired: the PM keeps its history and makes no more work. */
   | { kind: "ended" }
-  /** Hum has not worked the schedule out yet. */
   | { kind: "not_scheduled" };
 
 export type PmPausedBy = "out_of_service" | "in_storage";
@@ -391,10 +368,6 @@ export interface PmView {
   tolerance: PmTolerance;
 }
 
-/**
- * What a PM shows. `assetState` is the asset's current state; `open` its one
- * open order, if any; `last` its newest outcome.
- */
 export function pmView(
   pm: Pm,
   facts: {
@@ -436,8 +409,6 @@ export function pmView(
   };
 }
 
-// ——— permissions ———
-
 export interface PmCapabilities {
   read: boolean;
   /** Create and edit (Planner, Supervisor, Manager, Admin). */
@@ -462,8 +433,6 @@ export function pmCapabilities(
     editTolerance: any("editSites"),
   };
 }
-
-// ——— the list ———
 
 export type PmStateFilter = "all" | PmShownState;
 export const pmStateFilters: readonly PmStateFilter[] = [
@@ -580,8 +549,6 @@ function weekBands(rows: PmView[]): PmListItem[] {
   return items;
 }
 
-// ——— setup ———
-
 /** The setup form as typed. Numbers stay text until checked. */
 export interface PmDraft {
   asset_id: string;
@@ -674,7 +641,6 @@ function wholeOf(typed: string): number | "blank" | "not_whole_days" {
   return WHOLE.test(trimmed) ? Number(trimmed) : "not_whole_days";
 }
 
-/** The share a typed percent stands for, or null when it doesn't read. */
 /** A typed percent as a share, or null: `10` is 0.1, at most two decimals. */
 export function pmShareOf(typed: string): number | null {
   const trimmed = typed.trim().replace(",", ".");
@@ -682,10 +648,6 @@ export function pmShareOf(typed: string): number | null {
   return Number(trimmed) / 100;
 }
 
-/**
- * The share the form schedules with: the site's, or the PM's own. A person
- * who may not change it keeps the PM's override as `pmDraftOf` read it.
- */
 function draftShare(draft: PmDraft, siteShare: number): number | null {
   return draft.tolerance === "site"
     ? siteShare
@@ -794,12 +756,9 @@ export function pmScheduleChanged(draft: PmDraft, pm: Pm): boolean {
   );
 }
 
-// ——— the schedule preview ———
-
 export type PmPreview =
   /** The fields don't make a schedule yet; they are kept. */
   | { kind: "none" }
-  /** The engine refused the plan; the code says why. */
   | { kind: "failed"; code: PmScheduleErrorCode }
   | {
       kind: "ready";
@@ -849,7 +808,6 @@ export function pmPreview(
   const time = plan.time;
   const asset = plan.asset_ids[0] as string;
   try {
-    // The first cycle as entered: worked out from its start day, in service.
     const begun = startPm(plan, {
       day: time.start_day,
       assets: { [asset]: "in_service" },
@@ -921,8 +879,6 @@ export function pmPreview(
   }
 }
 
-// ——— skipping a cycle ———
-
 /** The cycle a skip would end, or null when the PM has none to skip. */
 export interface PmSkipTarget {
   cycle_index: number;
@@ -934,13 +890,11 @@ export interface PmSkipTarget {
 }
 
 export function pmSkipTarget(view: PmView): PmSkipTarget | null {
-  // The server refuses a skip while switched off (pm_cycle_changed).
   if (view.state === "ended" || view.pm.switched_off) return null;
   const due =
     view.open?.due_on ?? (view.next.kind === "date" ? view.next.due_on : null);
   if (!view.open && !due) return null;
   return {
-    // The PM row holds the cycle the server checks: the open order's, or the next.
     cycle_index: view.pm.cycle_index,
     due_on: due,
     order: view.open,

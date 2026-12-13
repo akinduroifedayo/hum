@@ -77,7 +77,6 @@ import {
 import { PmForm } from "./PmForm";
 import type { PmSkipResult } from "./store.ts";
 
-/** Asset PMs at the open site, as the shell hands them to the PM screens (#518). */
 export interface PhonePms {
   siteId: string;
   siteName: string;

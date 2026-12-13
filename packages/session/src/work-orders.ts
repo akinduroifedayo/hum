@@ -474,17 +474,16 @@ export function workOrderOf(row: unknown): WorkOrder | null {
     return null;
   const code = text(row.code);
   const asset = id(row.asset_id);
-  // A REST answer carries the PM columns already read into `pm`.
-  const read = isObject(row.pm) ? row.pm : null;
-  const pmId = id(read ? read.id : row.pm_id);
-  const pmDue = read ? read.due_on : row.pm_due_on;
-  const pmWindow = read ? read.tolerance_days : row.pm_tolerance_days;
-  const pmVersion = read ? read.version : row.pm_version;
-  const pmCycle = read ? read.cycle_index : row.pm_cycle_index;
+  const nested = isObject(row.pm) ? row.pm : null;
+  const pmId = id(nested ? nested.id : row.pm_id);
+  const pmDue = nested ? nested.due_on : row.pm_due_on;
+  const pmWindow = nested ? nested.tolerance_days : row.pm_tolerance_days;
+  const pmVersion = nested ? nested.version : row.pm_version;
+  const pmCycle = nested ? nested.cycle_index : row.pm_cycle_index;
   const pmVersionId = id(row.pm_version_id);
   const plannedParts = readPlannedParts(row.planned_parts);
-  const pmCode = text(read ? read.code : row.pm_code);
-  const pmTitle = text(read ? read.title : row.pm_title);
+  const pmCode = text(nested ? nested.code : row.pm_code);
+  const pmTitle = text(nested ? nested.title : row.pm_title);
   const window =
     isDay(pmDue) && typeof pmWindow === "number"
       ? pmOnTimeWindow(pmDue, pmWindow)

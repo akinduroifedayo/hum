@@ -410,8 +410,6 @@ function view(pm: PmRow) {
     ...row,
     effective_tolerance_share: pm.tolerance_share ?? pm_tolerance_share,
     state: pmShownState(pm.switched_off, pm.asset_state, schedule?.ended),
-    // An import is switched off with no schedule until the sweep reaches it
-    // (hum_pm_import_state).
     switched_off_reason: pm.switched_off
       ? (schedule?.switched_off_reason ?? "import")
       : null,

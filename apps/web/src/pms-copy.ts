@@ -80,7 +80,6 @@ export function outcomeText(outcome: PmCycleOutcome) {
   }
 }
 
-/** The next due point, or why there is none, in words. */
 export function nextText(next: PmNext, today: string) {
   switch (next.kind) {
     case "date":
@@ -155,7 +154,6 @@ export function hoursText(hours: number) {
   });
 }
 
-/** An inline field error, in words. */
 export function problemText(
   field: PmField,
   problem: PmFieldProblem,

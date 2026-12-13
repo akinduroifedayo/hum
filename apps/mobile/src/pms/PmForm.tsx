@@ -98,12 +98,11 @@ export function PmForm({
   const [attempted, setAttempted] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<PmSaveFailure | null>(null);
-  // Hum's PM after a concurrent edit: the draft saves against its version.
-  const [current, setCurrent] = useState<Pm | null>(null);
+  const [savedFirst, setSavedFirst] = useState<Pm | null>(null);
   const [picking, setPicking] = useState<Picking>(null);
   const [choosingDay, setChoosingDay] = useState(false);
 
-  const base = current ?? entry?.node.pm;
+  const base = savedFirst ?? entry?.node.pm;
   const siteShare = data.facts.siteShare ?? PM_DEFAULT_SHARE;
   const check = checkPmDraft(draft, { today: data.today, siteShare });
   const asset = data.facts.assets.find((a) => a.id === draft.asset_id);
@@ -166,7 +165,7 @@ export function PmForm({
     setFailure(failed);
     if (failed.kind === "changed" && base) {
       const detail = await data.api.detail(base.id);
-      if (detail.kind === "ok") setCurrent(detail.value.pm);
+      if (detail.kind === "ok") setSavedFirst(detail.value.pm);
     }
   };
 
@@ -247,7 +246,7 @@ export function PmForm({
                 body={saveFailureText(failure)}
               />
             ) : null}
-            {current ? <CurrentPm pm={current} /> : null}
+            {savedFirst ? <CurrentPm pm={savedFirst} /> : null}
             <FieldGroup>
               {entry ? (
                 <Field

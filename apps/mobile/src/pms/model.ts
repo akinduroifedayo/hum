@@ -238,7 +238,6 @@ export function openOrderText(open: PmOpenOrder): string {
     : pmCopy.due(dayLabel(open.due_on));
 }
 
-/** What a recorded cycle did, as web's history says it. */
 export function happenedText(outcome: PmOutcome): string {
   const code = outcome.work_order_code;
   switch (outcome.outcome) {

@@ -1890,7 +1890,6 @@ function loginActionKey(row: Row) {
   return null;
 }
 
-/** The PM columns a person sets in PM setup. */
 const PM_SETTINGS = [
   "asset_id",
   "title",
@@ -2073,8 +2072,6 @@ function actionOf(row: Row, viewer: Viewer): string {
       if (row.action === "create") return t("server.pm.created");
       if (PM_SETTINGS.some((column) => changed.has(column)))
         return t("server.pm.changed");
-      // The scheduler moving the due point shows one unlabelled date; moving
-      // only its hidden cycle state shows nothing, so the title says it all.
       return changed.has("next_due_on")
         ? t("server.pm.next_due_changed")
         : t("server.pm.schedule_updated");

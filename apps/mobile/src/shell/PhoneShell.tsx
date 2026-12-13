@@ -1822,7 +1822,6 @@ function Frame({
       startAt={open.pmId}
       from={open.from}
       onOpenWorkOrder={(id) => {
-        // Over a work order, the PM screens step aside for the one asked for.
         if (open.from === "work") setPmsOpenIn(null);
         setWorkOrderOpen({ kind: "page", id });
       }}

@@ -86,7 +86,6 @@ interface PageProps {
   onDirty: (dirty: boolean) => void;
 }
 
-/** The `PMs` destination: the register, a PM's page or its setup. */
 export function PmsPage(props: PageProps) {
   const { pms } = props;
   if (!pms.may.read)
@@ -136,7 +135,6 @@ function StateBadge({ view }: { view: PmView }) {
   );
 }
 
-/** A sentence with an order code in it, the code a link to the order. */
 function WithOrderLink({
   text,
   code,
@@ -160,8 +158,6 @@ function WithOrderLink({
     </>
   );
 }
-
-// ——— the register ———
 
 function PmRegister({ pms, siteName, timeZone }: PageProps) {
   const heading = useHeading<HTMLHeadingElement>();
@@ -461,8 +457,6 @@ function PmRow({
   );
 }
 
-// ——— a PM's page ———
-
 function Crumbs({
   pms,
   current,
@@ -490,7 +484,6 @@ function Crumbs({
   );
 }
 
-/** What a PM read shows while it has nothing: skeleton, failure or access. */
 function DetailMissing({ pms, heading }: { pms: Pms; heading: string }) {
   if (pms.detail.failed === "role_refused" || pms.detail.failed === "not_found")
     return (
@@ -541,7 +534,6 @@ function DetailMissing({ pms, heading }: { pms: Pms; heading: string }) {
   );
 }
 
-/** The saved-copy notes a PM read shows over what it kept. */
 function DetailNotes({ pms, timeZone }: { pms: Pms; timeZone: string }) {
   const saved = pms.detail.saved;
   if (!saved) return null;
@@ -807,7 +799,6 @@ function PmRecord({
   );
 }
 
-/** The paused, switched-off, retired or late-floating note under the nameplate. */
 function StateNote({ view }: { view: PmView }) {
   const note: {
     icon: "pause-bars" | "lock" | "archive" | "timer";
@@ -910,8 +901,6 @@ function SettingsReadout({
     </dl>
   );
 }
-
-// ——— setup ———
 
 function PmSetup(props: PageProps & { id: string | null }) {
   const { id, pms } = props;

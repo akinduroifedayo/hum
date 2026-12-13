@@ -31,7 +31,6 @@
   }
 }
 
-/* ——— list ——— */
 .pm-list-sheet {
   overflow: auto;
 }
@@ -234,7 +233,6 @@
   }
 }
 
-/* ——— PM page and setup ——— */
 .pm-sheet {
   overflow: auto;
 }
@@ -428,7 +426,6 @@
   overflow-wrap: anywhere;
 }
 
-/* ——— setup ——— */
 .pm-setup {
   display: grid;
   grid-template-columns: minmax(0, 680px) minmax(260px, 320px) 1fr;

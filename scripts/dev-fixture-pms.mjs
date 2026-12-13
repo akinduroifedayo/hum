@@ -64,7 +64,6 @@ async function tokenFor(email) {
   return res.json.token;
 }
 
-/** Today plus `days`, as `YYYY-MM-DD`. */
 const dayFrom = (days) =>
   new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
 

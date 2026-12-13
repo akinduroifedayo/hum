@@ -89,7 +89,6 @@ export function dateBounds(
   return { from, to };
 }
 
-/** A record with an Activity tab: an audited table, or a PM (#518). */
 export type RecordTable = AuditTable | "pm";
 
 /** A PM's Activity is one kind (`Work`), so it shows no kind chips. */

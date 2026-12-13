@@ -94,7 +94,6 @@ export interface PmLookups {
   assets: AssetRow[];
   subTypes: WorkSubType[];
   crews: SiteCrew[];
-  /** Which lookups didn't load. */
   assetsFailed: boolean;
   workFailed: boolean;
 }

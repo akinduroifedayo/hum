@@ -11,7 +11,6 @@ import type { BadgeColor } from "@/badge.tsx";
 import type { PmDetail } from "./pms-api.ts";
 import type { IconId } from "./shell-model.ts";
 
-/** Which PM screen the `PMs` destination shows. */
 export type PmScreen =
   | { kind: "list" }
   | { kind: "page"; id: string }
@@ -70,7 +69,6 @@ export const outcomeChips: Record<PmCycleOutcome, PmChip> = {
   switched_off: { color: "neutral", icon: "lock" },
 };
 
-/** What the schedule state column says for a PM. */
 export type PmStateKind =
   | "next_due"
   | "awaiting_completion"
@@ -107,7 +105,6 @@ export function pmListAsset(pm: Pm): PmListAsset {
   };
 }
 
-/** The share the server worked out for the PM, else the PM's own, else Hum's. */
 function siteShareOf(pm: Pm) {
   return pm.tolerance_share === null
     ? (pm.effective_tolerance_share ?? PM_DEFAULT_SHARE)
@@ -159,7 +156,6 @@ export function pmHappened(outcome: PmOutcome): PmHappened {
   }
 }
 
-/** How a refused PM read or write reads to the person. */
 export type PmFailure =
   | "signed_out"
   | "access"
@@ -194,7 +190,6 @@ export function pmFailure(error: { error: string; field?: string }): PmFailure {
   }
 }
 
-/** The PM's last outcome is a late completion on a floating schedule. */
 export function pmLateFloating(view: PmView) {
   return view.pm.mode === "floating" && view.last?.outcome === "late";
 }
