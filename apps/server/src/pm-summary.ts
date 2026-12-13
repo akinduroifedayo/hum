@@ -8,25 +8,19 @@ import { emitEvent } from "./events.ts";
  * The daily PM summary (#524): a site's Planners get one notification a day
  * that sums up the PM work orders Hum created, instead of one each.
  *
- * Every minute the sweep looks at each live site. Once the site's clock is
- * past today's `SUMMARY_CLOCK` (the earliest instant it reads it, by
- * `wallInstant`) and the site has no summary for today, it takes the
- * `pm_work_order_created` events there dated before that instant whose
- * work order no earlier summary names, and writes one
- * `pm_work_orders_summary` event naming them all. With none, it writes
- * nothing. So an order Hum made in the afternoon is in the next morning's.
- *
- * Covered orders are found by id, not by a time window: an order whose
- * transaction commits after a summary is written, though dated before it,
- * is in the next day's. Once only, across restarts and server processes,
- * comes from the event list itself: one summary per site day, written
- * under a lock per site. No new table.
+ * Once a site's clock passes today's `SUMMARY_CLOCK`, the summary names every
+ * PM work order made before then that no earlier summary names, so one made
+ * in the afternoon is in the next morning's. With none, nothing is written.
+ * Covered orders are found by id, not by time window, so one committed after
+ * a summary, though dated before it, is in the next day's. One summary per
+ * site day, written under a lock per site, holds across restarts and server
+ * processes.
  */
 
-export const SYSTEM_PM_SUMMARY = "system:pm-summary";
+const SYSTEM_PM_SUMMARY = "system:pm-summary";
 
 /** The site's wall clock at which the day's summary goes out. */
-export const SUMMARY_CLOCK = "06:00";
+const SUMMARY_CLOCK = "06:00";
 
 type Db = Pool | PoolClient;
 

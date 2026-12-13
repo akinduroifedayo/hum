@@ -699,7 +699,7 @@ async function persist(
         return made;
       },
     );
-    // After asSystem puts the change's own source back, so an import raises none.
+    // Outside asSystem, so an import raises none (rule 12).
     await emitEvent(tx, {
       kind: "pm_work_order_created",
       siteId: pm.site_id,

@@ -271,7 +271,6 @@ export function kindIcon(
       return "comment";
     case "work_due":
       return "today";
-    // The PMs entry's icon.
     case "pm_work_orders_summary":
       return "clock";
     default:

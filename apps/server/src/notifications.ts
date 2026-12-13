@@ -362,12 +362,8 @@ export async function canRead(
   }
 }
 
-/**
- * Which of these work orders the person can read now (rule 7), in one
- * query: access not ended, not deleted, and the read check work orders
- * make. The PM summary (#524) counts only these, for each reader.
- */
-export async function readableWorkOrders(
+/** Which of these work orders the person can read now (rule 7), in one query. */
+async function readableWorkOrders(
   db: Db,
   personId: string,
   ids: readonly string[],

@@ -289,11 +289,7 @@ export const NOTIFICATION_EVENTS = {
     tell: { kind: "lead" },
     what: "session.notifications.what.dueToday",
   },
-  /**
-   * A PM work order Hum created (`persist` in the server's `pms.ts`). It
-   * tells nobody; it is there for webhooks and automation rules to read,
-   * and the daily PM summary counts it.
-   */
+  /** A PM work order Hum created (`persist` in the server's `pms.ts`); the daily PM summary (#524) counts it. */
   pm_work_order_created: {
     record: "work_order",
     queue: null,
