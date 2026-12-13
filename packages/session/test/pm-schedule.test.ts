@@ -190,6 +190,182 @@ describe("PM scheduling rules (#516, ported from the proof)", () => {
     assert.equal(p.pm("row").time_due, 90);
   });
 
+  it("a route checkpoint is scored by the day it was done, within the work order's life", () => {
+    const p = new Plant();
+    for (const id of ["pump-1", "pump-2", "pump-3", "pump-4"]) p.asset(id);
+    p.add("row", {
+      kind: "route",
+      time: monthly(0, 10),
+      meter: null,
+      asset_ids: ["pump-1", "pump-2", "pump-3", "pump-4"],
+    });
+    p.tick(20);
+    assert.equal(p.pm("row").open?.created_day, 20);
+    throwsCode(
+      () =>
+        p.step("row", {
+          type: "complete",
+          day: 34,
+          checkpoints: [
+            { asset_id: "pump-1", status: "done", day: 1.5 },
+            { asset_id: "pump-2", status: "done" },
+            { asset_id: "pump-3", status: "done" },
+            { asset_id: "pump-4", status: "done" },
+          ],
+        }),
+      "not_whole_days",
+    );
+    p.step("row", {
+      type: "complete",
+      day: 34,
+      checkpoints: [
+        { asset_id: "pump-1", status: "done", day: 22 },
+        { asset_id: "pump-2", status: "done", day: 30 },
+        { asset_id: "pump-3", status: "done", day: 5 },
+        { asset_id: "pump-4", status: "done" },
+      ],
+    });
+    const c = p.last("row");
+    assert.equal(c.outcome, "late");
+    assert.deepEqual(
+      c.checkpoints.map((cp) => [cp.asset_id, cp.outcome]),
+      [
+        ["pump-1", "early"],
+        ["pump-2", "on_time"],
+        // Before the work order was made: counted from the day it was made.
+        ["pump-3", "early"],
+        ["pump-4", "late"],
+      ],
+    );
+    const pump1 = pmCompliance([c], "pump-1");
+    const pump4 = pmCompliance([c], "pump-4");
+    assert.deepEqual([pump1.early, pump1.late], [1, 0]);
+    assert.deepEqual([pump4.early, pump4.late], [0, 1]);
+  });
+
+  it("a route's stops change: the open work order's checkpoints follow, all paused cancels, one back resumes, all Retired ends", () => {
+    const p = new Plant();
+    for (const id of ["fan-1", "fan-2", "fan-3"]) p.asset(id);
+    p.add("roof", {
+      kind: "route",
+      time: monthly(0),
+      meter: null,
+      asset_ids: ["fan-1", "fan-2"],
+    });
+    p.tick(26);
+    const wo = p.pm("roof").open;
+    assert.deepEqual(wo?.checkpoints, ["fan-1", "fan-2"]);
+
+    const added = p.step("roof", {
+      type: "route_assets",
+      day: 27,
+      asset_ids: ["fan-3", "fan-1", "fan-2"],
+      assets: p.assets,
+    });
+    assert.deepEqual(added.effects, [
+      {
+        type: "update_work_order",
+        work_order: { ...wo, checkpoints: ["fan-3", "fan-1", "fan-2"] },
+      },
+    ]);
+    throwsCode(
+      () =>
+        p.step("roof", {
+          type: "route_assets",
+          day: 27,
+          asset_ids: [],
+          assets: p.assets,
+        }),
+      "route_without_assets",
+    );
+    throwsCode(
+      () =>
+        p.step("roof", {
+          type: "route_assets",
+          day: 27,
+          asset_ids: ["fan-9"],
+          assets: p.assets,
+        }),
+      "unknown_asset",
+    );
+
+    // Down to one paused asset: the work order is cancelled, its cycle paused.
+    p.setAsset("fan-3", "in_storage", 28);
+    const paused = p.step("roof", {
+      type: "route_assets",
+      day: 28,
+      asset_ids: ["fan-3"],
+      assets: p.assets,
+    });
+    assert.equal(p.pm("roof").open, null);
+    assert.deepEqual(paused.effects.at(-1), {
+      type: "cancel_work_order",
+      cycle: wo?.cycle,
+      cause: "route_paused",
+      reason: null,
+    });
+    assert.deepEqual(
+      paused.records.map((r) => [r.outcome, r.cause, r.checkpoints]),
+      [["paused", "route_paused", [{ asset_id: "fan-3", outcome: "paused" }]]],
+    );
+
+    // A stop in service again: the route resumes and makes its next order on time.
+    p.step("roof", {
+      type: "route_assets",
+      day: 40,
+      asset_ids: ["fan-3", "fan-1"],
+      assets: p.assets,
+    });
+    assert.equal(p.pm("roof").time_due, 60);
+
+    p.setAsset("fan-3", "in_service", 50);
+    p.tick(55);
+    const last = p.pm("roof").open;
+    assert.deepEqual(last?.checkpoints, ["fan-3", "fan-1"]);
+    p.setAsset("fan-2", "retired", 56);
+    const ended = p.step("roof", {
+      type: "route_assets",
+      day: 57,
+      asset_ids: ["fan-2"],
+      assets: p.assets,
+    });
+    assert.equal(p.pm("roof").ended, true);
+    assert.deepEqual(ended.effects, [
+      {
+        type: "cancel_work_order",
+        cycle: last?.cycle,
+        cause: "asset_retired",
+        reason: null,
+      },
+    ]);
+    throwsCode(
+      () =>
+        p.step("roof", {
+          type: "route_assets",
+          day: 58,
+          asset_ids: ["fan-1"],
+          assets: p.assets,
+        }),
+      "pm_ended",
+    );
+    const asset = p.add("one", {
+      kind: "asset",
+      time: monthly(0),
+      meter: null,
+      asset_ids: ["fan-1"],
+    });
+    throwsCode(
+      () =>
+        stepPm(asset.state, {
+          type: "route_assets",
+          day: 58,
+          asset_ids: ["fan-1"],
+          assets: p.assets,
+        }),
+      "asset_pm_one_asset",
+    );
+  });
+
   it("PM rule 3: whichever comes first, tie to time; a fixed meter-only PM never falls behind", () => {
     const p = new Plant();
     p.asset("compressor-1", 0);

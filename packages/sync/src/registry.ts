@@ -258,6 +258,14 @@ export const SYNC_REGISTRY: readonly SyncedTable[] = [
     writable: [],
     addOnly: true,
   },
+  // A route work order's stops (#522), in walking order: only the PM code
+  // writes them, while the cycle is open.
+  {
+    table: "work_order_checkpoint",
+    scope: "site_id",
+    ops: [],
+    writable: [],
+  },
   // A work order's checklist steps (#171): built by a Planner on the web,
   // pulled so a phone runs the checklist with no signal.
   {
@@ -281,6 +289,17 @@ export const SYNC_REGISTRY: readonly SyncedTable[] = [
       "note",
       "recorded_at",
     ],
+    needs: "startAndCompleteWork",
+    addOnly: true,
+  },
+  // A route stop done or skipped with a reason (#522): only ever added, the
+  // first to reach Hum counts. Judged by `applyCheckpointResult`; one after
+  // Close or Cancel waits in the review queue.
+  {
+    table: "checkpoint_result",
+    scope: "site_id",
+    ops: ["create"],
+    writable: ["work_order_id", "checkpoint_id", "status", "reason", "recorded_at"],
     needs: "startAndCompleteWork",
     addOnly: true,
   },

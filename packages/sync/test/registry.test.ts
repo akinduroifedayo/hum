@@ -19,6 +19,7 @@ describe("sync registry", () => {
       ["work_order_time", "startAndCompleteWork"],
       ["work_order_closeout", "startAndCompleteWork"],
       ["checklist_result", "startAndCompleteWork"],
+      ["checkpoint_result", "startAndCompleteWork"],
       ["checklist_signoff", "startAndCompleteWork"],
       ["work_order_other_cost", "addOtherCost"],
       ["comment", "commentOnRecords"],
@@ -219,6 +220,16 @@ describe("sync registry", () => {
       accept: "settleAnyConflict",
       reject: "settleAnyConflict",
     });
+  });
+
+  it("a route's stops only pull; a stop's result is only ever added, never by naming who made it (#522)", () => {
+    const stops = SYNC_REGISTRY.find((t) => t.table === "work_order_checkpoint");
+    assert.deepEqual(stops?.ops, []);
+    const result = SYNC_REGISTRY.find((t) => t.table === "checkpoint_result");
+    assert.ok(result && "needs" in result);
+    assert.deepEqual(result.ops, ["create"]);
+    for (const owned of ["site_id", "recorded_by_name", "recorded_by_role", "made_offline"])
+      assert.ok(!result.writable.includes(owned), owned);
   });
 
   it("a device sets an asset's place and first state only when it makes the asset", () => {
