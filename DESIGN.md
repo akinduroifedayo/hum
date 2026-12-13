@@ -2162,6 +2162,7 @@ PM rule 10, WO rule 18, slice #517 (its acceptance checks, screens included, are
 - **Motion.** Trigger blocks swap at `0ms`. The readout and preview update in place without animation. The `Add meter` dialog uses the #517 motion, and its reduced-motion behavior applies.
 - **Roles.** Create, edit and skip follow #518. Meter data keeps the #517 and #518 visibility limits: Requesters see no meter data, a Guest sees readings, due points and the meter states above only on PM work assigned to them, including states linked from generated work, and a Retired asset's meters, readings and PMs are read-only history. Adding a meter follows #517 (Planner, Storekeeper, Supervisor, Manager, Admin). Confirming a flagged reading follows #517 (Team lead, Planner or Supervisor). Viewers see triggers, due points and readings read-only, with no `Edit PM` or `Skip cycle` (`519-11`).
 - **Copy and scope.** Put all strings above in the web and phone catalogs; the catalogs use typographic apostrophes (’), written straight here. Reuse the #517 strings for the empty state, flags, void, held, queued, `No forecast` and `No readings yet`. #519 covers asset PMs with meter or whichever-first triggers. Pause and switch states are #520. Versions are #521. Routes are [#522](#routes-522). Asset-type defaults are #527.
+- **References (Mobbin, ideas only, `519-10`).** My BMW service details (both limits on one line: date or distance), Polestar car status (days or distance side by side), Rivian maintenance (progress to the next service), Sentry alert thresholds (a radio list of trigger types, each with one line of explanation) and Intercom usage limits (unit as a field suffix, limits under the field). Hum adds per-trigger progress, the lead tick, `Likely first` and confirmed-reading-only values. Nothing copied.
 
 ### Routes (#522)
 
@@ -2171,7 +2172,7 @@ Build spec for [#522](https://github.com/akinduroifedayo/hum/issues/522): routes
 - `On` keeps the web’s neutral icon on phones too (the phone route page draws it green). Being switched on is not a result.
 - Every checkpoint of the sample shows the same checklist on every surface: Air Compressor `AC-2` has 4 steps and the `Run hours` reading.
 - `Start date` and the `More schedule and work order fields` row in the builder are text only (*Setting a route up*).
-- So are the `Change location?` and `Remove from route?` dialogs, and the layout from `768` to `1279px`.
+- So are the `Change location?` and `Remove from route?` dialogs, switching a route off or on, and the layout from `768` to `1279px`.
 
 **Where a route lives.** In the same `PMs` destination as asset PMs: the web `PMs` page and, on phones, the `PMs` row in `More`. A route belongs to a location and has one work order per cycle with a checkpoint for each asset, in walk order. It has a time trigger only in V1 (PM rule 1), so nothing on a route offers a meter trigger. Every date, count and outcome comes from `@hum/session`; no screen works one out.
 
@@ -2187,7 +2188,7 @@ Build spec for [#522](https://github.com/akinduroifedayo/hum/issues/522): routes
 | Schedule | The #520 states: `On`, `Paused`, `Switched off` or `Ended`, icon and word |
 | Last outcome | The count line below |
 
-**Outcome of a route cycle.** A count, not one word, because PM rule 1 scores each checkpoint against its own asset. The first line is `6 of 7 on time`; the second gives the rest in words, only the parts that are not zero: `1 early · 1 late · 1 skipped · 1 left out, asset paused`.
+**Outcome of a route cycle.** A count, not one word, because PM rule 1 scores each checkpoint against its own asset. The first line is `6 of 7 on time`; the second gives the rest in words, only the parts that are not zero: `1 skipped · 1 left out, asset paused`. With an early and a late checkpoint it reads `5 of 7 on time`, then `1 early · 1 late`. On time, early, late and skipped add up to the total; left out stands apart.
 - A skipped checkpoint counts in the total, as missed. Only a checkpoint left out for a paused asset is taken out of it. Eight checkpoints with one skipped and one left out read `6 of 7 on time`.
 - All on time: emerald `complete` and the count. Anything less: the amber warning triangle and the count. The second line is `--text-secondary`.
 - A skipped cycle reads `Cycle skipped` with the skip icon in neutral ink, the person and the reason (`Dana Reyes · “Line 3 down for the changeover”`), and has no work order.
@@ -2222,6 +2223,8 @@ Build spec for [#522](https://github.com/akinduroifedayo/hum/issues/522): routes
 
 **Skip a cycle.** The #518 `Skip cycle` action, dialog and words, on the route page of the web and the phones. It skips the whole cycle and cancels its open work order.
 
+**Switch a route off or on (text only).** The #520 actions, dialogs and words apply to a route as to any PM, for the roles that may set one up. They are part of setup, so they are on the web only; the phone apps show the state and no action.
+
 **Phone list and route page.** `More › PMs` has the same segmented control and groups as the web, with no `New route`. A route row stacks its name and ID, `Packaging › Line 3 · 8 checkpoints · Every 7 days`, `Next due Mon 14 Dec · WO-2531 open`, then the schedule state and the outcome lines. The route page gives the name, ID and state, the location line, rows for `Next due`, `Open work order`, `Last outcome` and `Assigned`, then `Checkpoints, in walk order` and `Cycle history`. Its pinned bar holds `Activity · 12`, `Skip cycle` for the roles below, and the filled `Open work order` when there is one.
 
 **Who sees what.**
@@ -2233,9 +2236,9 @@ Build spec for [#522](https://github.com/akinduroifedayo/hum/issues/522): routes
 | Team lead | — | ✓ | ✓ |
 | Technician | — | — | ✓ |
 | Guest | — | — | ✓ on work assigned to them |
-| Viewer | — | — | — |
+| Viewer, Storekeeper | — | — | — |
 
-Running follows the work order rules (#144), so this table adds no permission. What a role may not do is not shown, never greyed out. Viewer reads the list, the page and the work order. Requester sees no PMs.
+Running follows the work order rules (#144), so this table adds no permission. What a role may not do is not shown, never greyed out. Viewer and Storekeeper read the list, the page and the work order. Requester sees no PMs.
 
 **States (web).**
 - **First use.** `No routes yet`, `A route checks many assets in one location on one work order.` and a secondary `New route` for the roles that may set one up (*Quiet and empty states*). With asset PMs present, `All` shows no `Routes` group.
@@ -2268,7 +2271,6 @@ Running follows the work order rules (#144), so this table adds no permission. W
 **Dark.** The dark boards change colours through the tokens only; layout and words are the same.
 
 **Done when.** On web `1440` and `390`, iPhone and Pixel, light and dark, at standard text size, these show as specified: the list with routes and its three filters; the route page for a Planner, a Technician and a Viewer; the builder with two reorders, an added asset, a paused asset and each validation message; a route run in order and out of order, with a failed step, a reading outside limits, a skipped checkpoint and one left out; a run finished offline and synced; a late entry waiting and rejected; every asset paused; and the empty, loading, error, offline and long text states. Neither phone app shows `New route` or `Edit route`. Put every string in the web and phone catalogs.
-- **References (Mobbin, ideas only, `519-10`).** My BMW service details (both limits on one line: date or distance), Polestar car status (days or distance side by side), Rivian maintenance (progress to the next service), Sentry alert thresholds (a radio list of trigger types, each with one line of explanation) and Intercom usage limits (unit as a field suffix, limits under the field). Hum adds per-trigger progress, the lead tick, `Likely first` and confirmed-reading-only values. Nothing copied.
 
 ### Asset Types (#54)
 
