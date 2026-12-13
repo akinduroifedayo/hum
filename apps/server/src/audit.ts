@@ -46,6 +46,7 @@ import {
   nameplateWasRead,
   type OtherCostCategory,
   type PickEntry,
+  type PmDraftSource,
   type ProposalField,
   parseCloseOutSetting,
   parseHoldReasons,
@@ -169,6 +170,13 @@ const DOCUMENT_TABLES_SQL = "('document', 'document_version', 'document_note')";
 const DOCUMENT_OWNER_SQL = `hum_document_owner(CASE WHEN e.table_name = 'document' THEN e.record_id
   ELSE (e.after_value ->> 'document_id')::uuid END)`;
 
+/** A PM draft's decisions (#525) are about the PM it became, else its asset. */
+// i18n-ignore: SQL syntax and audit codes
+const PM_DRAFT_TABLES_SQL = "('pm_ai_draft', 'pm_ai_field')";
+// i18n-ignore: SQL syntax and audit codes
+const PM_DRAFT_SUBJECT_SQL = `hum_pm_ai_draft_subject(CASE WHEN e.table_name = 'pm_ai_draft' THEN e.record_id
+  ELSE (e.after_value ->> 'draft_id')::uuid END)`;
+
 /** A site's settings and locked weeks (#175): their entries are about the site. */
 // i18n-ignore: SQL syntax and audit codes
 const SITE_SETTING_SQL =
@@ -182,6 +190,9 @@ const SUBJECT_IS_ANOTHER_RECORD = [
   "meter_reading",
   "meter_decision",
   "pm_cycle_outcome",
+  "pm_ai_draft",
+  "pm_ai_field",
+  "pm_procedure",
   "site_ai_setting",
   "site_mail_setting",
   "site_priority_setting",
@@ -270,6 +281,8 @@ const KIND_SQL = `CASE e.table_name WHEN 'asset' THEN 'Assets' WHEN 'label_print
   WHEN 'checklist_step' THEN 'Work orders' WHEN 'checklist_result' THEN 'Work orders'
   WHEN 'checklist_signoff' THEN 'Work orders' WHEN 'checklist_template' THEN 'Work orders'
   WHEN 'closeout_draft' THEN 'Work orders' WHEN 'closeout_ai_field' THEN 'Work orders'
+  WHEN 'pm_ai_draft' THEN 'Work orders' WHEN 'pm_ai_field' THEN 'Work orders'
+  WHEN 'pm_procedure' THEN 'Work orders'
   WHEN 'meter' THEN 'Readings' WHEN 'meter_reading' THEN 'Readings' WHEN 'meter_decision' THEN 'Readings'
   WHEN 'asset_downtime' THEN 'Assets'
   WHEN 'request' THEN 'Work orders' WHEN 'planner_week' THEN 'Work orders'
@@ -283,7 +296,7 @@ const ACTIVITY_SQL = `CASE
   WHEN e.table_name IN ('meter','meter_reading','meter_decision') THEN 'Readings'
   WHEN e.table_name = 'equipment_flag' THEN 'Flags'
   WHEN e.table_name IN ('comment', 'comment_version') THEN 'Comments'
-  WHEN e.table_name IN ('pm', 'pm_cycle_outcome', 'work_order', 'media', 'work_order_time', 'work_order_closeout', 'asset_downtime', 'request',
+  WHEN e.table_name IN ('pm', 'pm_cycle_outcome', 'pm_ai_draft', 'pm_ai_field', 'pm_procedure', 'work_order', 'media', 'work_order_time', 'work_order_closeout', 'asset_downtime', 'request',
                         'checklist_step', 'checklist_result', 'checklist_signoff',
                         'closeout_draft', 'closeout_ai_field', 'work_order_time_cost',
                         'work_order_other_cost') THEN 'Work'
@@ -452,7 +465,8 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
                                  'closeout_draft', 'closeout_ai_field', 'work_order_time_cost',
                                  'work_order_other_cost') THEN 'work_order'
            WHEN e.table_name IN ('asset_downtime','meter','meter_reading','meter_decision') THEN 'asset'
-           WHEN e.table_name = 'pm_cycle_outcome' THEN 'pm'
+           WHEN e.table_name IN ('pm_cycle_outcome', 'pm_procedure') THEN 'pm'
+           WHEN e.table_name IN ${PM_DRAFT_TABLES_SQL} THEN (${PM_DRAFT_SUBJECT_SQL}).kind
            WHEN e.table_name = 'request' AND e.after_value ->> 'work_order_id' IS NOT NULL
              THEN 'work_order'
            WHEN e.table_name IN ${DOCUMENT_TABLES_SQL} THEN (${DOCUMENT_OWNER_SQL}).kind
@@ -483,7 +497,8 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
                                  'work_order_other_cost')
              THEN e.after_value ->> 'work_order_id'
            WHEN e.table_name IN ('asset_downtime','meter') THEN e.after_value ->> 'asset_id'
-           WHEN e.table_name = 'pm_cycle_outcome' THEN e.after_value ->> 'pm_id'
+           WHEN e.table_name IN ('pm_cycle_outcome', 'pm_procedure') THEN e.after_value ->> 'pm_id'
+           WHEN e.table_name IN ${PM_DRAFT_TABLES_SQL} THEN (${PM_DRAFT_SUBJECT_SQL}).id::text
            WHEN e.table_name IN ('meter_reading','meter_decision') THEN
              (SELECT m.asset_id::text FROM meter m WHERE m.id=(e.after_value ->> 'meter_id')::uuid AND m.site_id=e.site_id)
            WHEN e.table_name = 'request' AND e.after_value ->> 'work_order_id' IS NOT NULL
@@ -520,8 +535,8 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
             AND e.table_name IN ('asset', 'location', 'site', 'site_member', 'site_guest', 'sync_conflict', 'sync_change', 'site_ai_setting', 'site_mail_setting', 'site_priority_setting', 'site_hold_reasons', 'site_closeout_setting', 'site_shift', 'site_crew', 'planner_week', 'label_print', 'equipment_flag', 'work_order', 'media', 'work_order_time', 'work_order_closeout',
                                  'checklist_step', 'checklist_result', 'checklist_signoff', 'checklist_template',
                                  'asset_downtime', 'pm', 'pm_cycle_outcome', 'meter','meter_reading','meter_decision', 'document', 'document_version', 'document_note',
-                                 'closeout_ai_field', 'site_labour_setting', 'labour_rate',
-                                 'work_order_time_cost', 'site_other_cost_setting',
+                                 'closeout_ai_field', 'pm_ai_field', 'pm_procedure',
+                                 'site_labour_setting', 'labour_rate', 'work_order_time_cost', 'site_other_cost_setting',
                                  'work_order_other_cost')
             OR (e.site_id = ${site}::uuid AND e.table_name = 'request' AND e.action = 'update'
                 AND e.before_value ->> 'state' IS DISTINCT FROM e.after_value ->> 'state')
@@ -529,7 +544,9 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
             -- confirm is the ledger's entries, and Hum's drafting isn't a decision.
             OR (e.site_id = ${site}::uuid AND e.table_name = 'closeout_draft' AND e.action = 'update'
                 AND e.after_value ->> 'state' = 'dismissed'
-                AND e.before_value ->> 'state' IS DISTINCT FROM 'dismissed'))
+                AND e.before_value ->> 'state' IS DISTINCT FROM 'dismissed')
+            -- A PM draft's only change is a person's approval or rejection (#525).
+            OR (e.site_id = ${site}::uuid AND e.table_name = 'pm_ai_draft' AND e.action = 'update'))
         OR (e.site_id = ${site}::uuid AND e.table_name IN ('comment', 'comment_version')
             AND ${comments}::boolean)
         OR (e.table_name = 'site' AND e.record_id = ${site}::uuid)
@@ -903,7 +920,9 @@ async function readNames(
        WHERE m.id = ANY ($1::uuid[]) AND m.site_id = $2
      UNION ALL SELECT v.id::text, NULL, (CASE WHEN d.title_message_key IS NOT NULL THEN $5::text ELSE d.title END) || coalesce(', version ' || v.number, ''), NULL, NULL
        FROM document_version v JOIN document d ON d.id = v.document_id
-       WHERE v.id = ANY ($1::uuid[]) AND v.site_id = $2
+       WHERE v.id = ANY ($1::uuid[]) AND v.organisation_id = $3
+         AND (v.site_id = $2 OR v.site_id IS NULL)
+     UNION ALL SELECT id::text, NULL, title, NULL, NULL FROM document WHERE id = ANY ($1::uuid[]) AND site_id = $2
      UNION ALL SELECT f ->> 'id', NULL, f ->> 'name', f.ord, f ->> 'kind' = 'choice'
        FROM asset_type t, jsonb_array_elements(t.fields) WITH ORDINALITY AS f(f, ord)
        WHERE t.organisation_id = $3 AND f ->> 'id' = ANY ($1::uuid[]::text[])
@@ -1156,6 +1175,26 @@ function fieldsOf(row: Row, context: ShowContext, emails: boolean) {
   }
   if (row.table_name === "equipment_flag") return flagFields(row, show);
   if (row.table_name === "closeout_ai_field") return aiDraftFields(row, show);
+  if (row.table_name === "pm_ai_field") return pmDraftFieldRows(row, context);
+  if (row.table_name === "pm_ai_draft")
+    return ["source_version_id", "description", "reject_reason"]
+      .filter((column) => row.after_value[column] !== null)
+      .map((column) => ({
+        name: columnName(row.table_name, column),
+        before: null,
+        after: show(column, row.after_value[column]),
+      }));
+  if (row.table_name === "pm_procedure") {
+    const name = show("document_id", row.after_value.document_id);
+    const removed = row.action === "remove";
+    return [
+      {
+        name: columnName(row.table_name, "document_id"),
+        before: removed ? name : null,
+        after: removed ? null : name,
+      },
+    ];
+  }
   if (row.table_name === "media") return mediaFields(row, show);
   if (DOCUMENT_TABLES.includes(row.table_name))
     return documentFields(row, show);
@@ -1317,6 +1356,89 @@ function aiDraftFields(row: Row, show: Show): AuditField[] {
         before: null,
         after: show(column, after[column]),
       });
+  return fields;
+}
+
+/** A PM draft's field as the trail names it: a PM column, or a step or part by place. */
+function pmDraftFieldName(key: string): string {
+  const [list, place] = key.split(".");
+  if (!place) return columnName("pm", key);
+  return list === "checklist"
+    ? t("server.audit.pmDraft.step", { place })
+    : t("server.audit.pmDraft.part", { place });
+}
+
+const PM_DRAFT_STEP_COLUMNS = [
+  "title",
+  "section",
+  "kind",
+  "required",
+  "reading_min",
+  "reading_max",
+  "reading_unit",
+];
+
+/**
+ * One decision on a field Hum drafted for a PM (AI rule 6, #525): Hum's value
+ * before and the saved one after, then what Hum's value rests on. A checklist
+ * step shows each part of it, or only the changed ones when it was edited.
+ */
+function pmDraftFieldRows(row: Row, context: ShowContext): AuditField[] {
+  const { field, decision, ai_value, saved_value, source } = row.after_value;
+  const key = String(field);
+  const drafted = decision === "confirmed" ? null : ai_value;
+  const gone = t("server.audit.pmDraft.notInPm");
+  const asDrafted = t("server.audit.pmDraft.asDrafted");
+  const missing =
+    decision === "cleared" ? gone : decision === "undone" ? asDrafted : null;
+  const fields: AuditField[] = [];
+  if (key.startsWith("checklist.")) {
+    const was = (drafted ?? {}) as Record<string, unknown>;
+    const now = (saved_value ?? {}) as Record<string, unknown>;
+    const words = (value: unknown, column: string) =>
+      value === undefined || value === null || value === ""
+        ? null
+        : showValue("checklist_step", column, value, context);
+    for (const column of PM_DRAFT_STEP_COLUMNS) {
+      const before = words(was[column], column);
+      const after = words(now[column], column);
+      if (column !== "title" && (missing || before === after)) continue;
+      fields.push({
+        name: columnName("checklist_step", column),
+        before,
+        after: missing ?? after,
+      });
+    }
+  } else {
+    const list = key.startsWith("parts.");
+    const words = (value: unknown) =>
+      value === undefined || value === null
+        ? null
+        : showValue(
+            "pm",
+            list ? "parts" : key,
+            list ? [value] : value,
+            context,
+          );
+    fields.push({
+      name: pmDraftFieldName(key),
+      before: words(drafted),
+      after: missing ?? words(saved_value),
+    });
+  }
+  const cited = source as PmDraftSource | null;
+  if (cited)
+    fields.push({
+      name: t("server.audit.pmDraft.source"),
+      before: null,
+      after:
+        cited.kind === "page"
+          ? t("server.audit.pmDraft.page", {
+              page: cited.page,
+              quote: cited.quote,
+            })
+          : t("server.audit.pmDraft.words", { quote: cited.quote }),
+    });
   return fields;
 }
 
@@ -2112,6 +2234,32 @@ function actionOf(row: Row, viewer: Viewer): string {
         : t("server.pm.schedule_updated");
     case "pm_cycle_outcome":
       return t("server.pm.outcome_recorded");
+    // AI rule 6 (#525): who decided, never Hum.
+    case "pm_ai_draft":
+      return after.state === "approved"
+        ? t("server.audit.pmDraft.approved")
+        : t("server.audit.pmDraft.rejected");
+    case "pm_ai_field": {
+      const params = { field: pmDraftFieldName(String(after.field)) };
+      if (after.ai_value === null)
+        return after.saved_value === null
+          ? t("server.audit.pmDraft.typedCleared", params)
+          : t("server.audit.pmDraft.typed", params);
+      switch (after.decision) {
+        case "confirmed":
+          return t("server.audit.pmDraft.confirmed", params);
+        case "edited":
+          return t("server.audit.pmDraft.edited", params);
+        case "cleared":
+          return t("server.audit.pmDraft.cleared", params);
+        default:
+          return t("server.audit.pmDraft.undone", params);
+      }
+    }
+    case "pm_procedure":
+      return row.action === "remove"
+        ? t("server.audit.pmDraft.unlinked")
+        : t("server.audit.pmDraft.linked");
     case "meter":
       return row.action === "create"
         ? t("server.meter.added")

@@ -142,10 +142,7 @@ export function quoteStands(quote: string, text: string): boolean {
     at = within.indexOf(wanted, at + 1)
   ) {
     const end = at + wanted.length;
-    if (
-      !cuts(within[at - 1], wanted[0]) &&
-      !cuts(wanted.at(-1), within[end])
-    )
+    if (!cuts(within[at - 1], wanted[0]) && !cuts(wanted.at(-1), within[end]))
       return true;
   }
   return false;
@@ -330,7 +327,13 @@ export function parsePmDraftAnswer(
 
 // Deciding (AI rules 2, 4 and 6).
 
-export const pmDraftDecisions = ["confirmed", "edited", "cleared"] as const;
+/** `undone` takes the last decision back: the field is Hum's again, marked AI. */
+export const pmDraftDecisions = [
+  "confirmed",
+  "edited",
+  "cleared",
+  "undone",
+] as const;
 export type PmDraftDecision = (typeof pmDraftDecisions)[number];
 
 /** One decision, in the order they were made. The last on a field stands. */
@@ -346,7 +349,7 @@ export type PmDraftFieldState =
   /** Hum's words, not yet looked at: marked AI. */
   | "ai"
   | "no_support"
-  | PmDraftDecision
+  | Exclude<PmDraftDecision, "undone">
   /** A person's own value where Hum drafted none. */
   | "added";
 
@@ -374,7 +377,8 @@ export function pmDraftFields(
   );
   return [...proposal.fields, ...added.map(nothing)]
     .map((field): PmDraftField => {
-      const decision = last.get(field.key);
+      const latest = last.get(field.key);
+      const decision = latest?.decision === "undone" ? undefined : latest;
       const drafted = field.value !== null;
       const value = decision ? (decision.saved_value ?? null) : field.value;
       return {
@@ -382,7 +386,7 @@ export function pmDraftFields(
         ai_value: field.value,
         value,
         state: drafted
-          ? (decision?.decision ?? "ai")
+          ? ((decision?.decision as PmDraftFieldState) ?? "ai")
           : value === null
             ? "no_support"
             : "added",
@@ -412,19 +416,18 @@ export function pmDraftCounts(fields: readonly PmDraftField[]) {
 /** Values are flat, and the database keeps its own order of keys. */
 const flat = (value: unknown) =>
   JSON.stringify(value, isObject(value) ? Object.keys(value).sort() : null);
-export const samePmDraftValue = (a: unknown, b: unknown) =>
-  flat(a) === flat(b);
+export const samePmDraftValue = (a: unknown, b: unknown) => flat(a) === flat(b);
 
 /**
  * What a person's decision on a field records, or null when it can't be made:
  * confirming needs something drafted, an edit needs a value that can be
- * saved, and a new step or part takes the next place. An edit back to Hum's
- * own value is a confirm.
+ * saved, a new step or part takes the next place, and undoing needs a decision
+ * on something drafted. An edit back to Hum's own value is a confirm.
  */
 export function pmDraftDecision(
   fields: readonly PmDraftField[],
   key: PmDraftKey,
-  decision: "confirm" | "edit" | "clear",
+  decision: "confirm" | "edit" | "clear" | "undo",
   typed: unknown,
 ): { decision: PmDraftDecision; saved_value: unknown } | null {
   const field = fields.find((f) => f.key === key);
@@ -434,6 +437,10 @@ export function pmDraftDecision(
       return null;
   }
   const drafted = field?.ai_value ?? null;
+  if (decision === "undo")
+    return drafted === null || field?.state === "ai"
+      ? null
+      : { decision: "undone", saved_value: null };
   if (decision === "confirm")
     return drafted === null
       ? null

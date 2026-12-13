@@ -241,7 +241,7 @@ Step-by-step directions for doing a job, attached to a PM or a work order. A wor
 _Avoid_: SOP, procedure document
 
 **Safety procedure**:
-A work instruction marked as safety, such as lockout. It needs a supervisor's approval before it shows on work, and AI never changes it.
+A work instruction marked as safety, such as lockout. It needs a supervisor's approval before it shows on work, and AI never changes it. A PM drafted by AI can link one that another PM owns, word for word.
 
 **Review queue**:
 Where late entries wait for a supervisor to accept them or reject them with a reason. Accepting one on a Closed work order is recorded as a reopen.

@@ -1089,16 +1089,13 @@ export function createPmsService(pool: Pool, now = Date.now) {
       return pm ? show(pool, pm) : { error: "not_found" };
     },
 
-    /**
-     * `within` saves inside the caller's transaction; `created` runs there
-     * once the PM is stored, before its schedule makes a work order.
-     */
+    /** `within` makes a new PM inside the caller's transaction, under its id. */
     async save(
       person: string,
       site: string,
       id: string | null,
       raw: unknown,
-      within?: { tx: ActorTx; created: (pmId: string) => Promise<void> },
+      within?: { tx: ActorTx; id: string },
     ) {
       const work = async (tx: ActorTx) => {
         const held = await readablePmSite(tx.client, person, site);
@@ -1197,8 +1194,8 @@ export function createPmsService(pool: Pool, now = Date.now) {
               ...input,
               ...carried,
               site_id: site,
+              ...(within && { id: within.id }),
             });
-        await within?.created(stored.id);
         const pm = await readPm(tx.client, site, stored.id);
         if (!pm) throw new Error("pm_missing_after_save");
         const old = pm.schedule;

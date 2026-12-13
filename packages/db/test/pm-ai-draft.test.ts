@@ -34,7 +34,12 @@ const proposal = {
       why: "The manual names the task.",
       source: { kind: "description", quote: "clean the filter" },
     },
-    { key: "interval_days", value: 90, why: "Every 3 months.", source: null },
+    {
+      key: "interval_days",
+      value: 90,
+      why: "Every 3 months.",
+      source: { kind: "description", quote: "every 3 months" },
+    },
     { key: "estimated_hours", value: null, why: null, source: null },
     {
       key: "parts.1",
@@ -307,6 +312,20 @@ describe("AI PM drafts in the database (#525)", () => {
       saved_value: null,
       decided_by_name: "Sue Supervisor",
     });
+    assert.equal(
+      (await decide(pat, made.id, "parts.1", "undone", null))?.seq,
+      4,
+    );
+    // Each decision keeps the source it was made on.
+    const kept = await pool.query(
+      "SELECT source FROM pm_ai_field WHERE draft_id = $1 ORDER BY seq",
+      [made.id],
+    );
+    assert.deepEqual(kept.rows[0]?.source, {
+      kind: "description",
+      quote: "every 3 months",
+    });
+    assert.equal(kept.rows[1]?.source, null);
     // A changed value is never recorded as accepted unchanged.
     await assert.rejects(decide(pat, made.id, "title", "confirmed", "Other"));
     await assert.rejects(
@@ -355,7 +374,10 @@ describe("AI PM drafts in the database (#525)", () => {
     await refused(
       () =>
         as(pat, (tx) =>
-          updateRecord(tx, "pm_ai_draft", made.id, { state: "rejected" }),
+          updateRecord(tx, "pm_ai_draft", made.id, {
+            state: "rejected",
+            reject_reason: "Wrong asset",
+          }),
         ),
       "pm_draft_decided",
     );
@@ -405,6 +427,30 @@ describe("AI PM drafts in the database (#525)", () => {
       "pm_procedure_needs_person",
     );
 
+    // Linked before the PM is saved, so its first version carries it.
+    const early = randomUUID();
+    await as(pat, async (tx) => {
+      await createRecord(tx, "pm_procedure", {
+        site_id: site.id,
+        pm_id: early,
+        document_id: approved.id,
+      });
+      await createRecord(tx, "pm", {
+        id: early,
+        site_id: site.id,
+        asset_id: pump,
+        title: "Inspect pump",
+        interval_days: 90,
+        lead_days: 7,
+        start_on: "2026-12-14",
+      });
+    });
+    assert.deepEqual(
+      (await versions(early)).map((list) => list.map((i) => i.version_id)),
+      [[approved.version]],
+    );
+    await assert.rejects(link(approved.id, randomUUID()));
+
     const linked = await link(approved.id);
     assert.deepEqual(
       (await versions(pm.id)).at(-1)?.map((i) => i.version_id),
@@ -430,9 +476,7 @@ describe("AI PM drafts in the database (#525)", () => {
         (await versions(id)).at(-1)?.some((i) => i.version_id === next),
       );
 
-    await as(pat, (tx) =>
-      removeRecord(tx, "pm_procedure", linked.id),
-    );
+    await as(pat, (tx) => removeRecord(tx, "pm_procedure", linked.id));
     assert.deepEqual((await versions(pm.id)).at(-1), []);
   });
 });

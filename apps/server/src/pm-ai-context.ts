@@ -70,7 +70,7 @@ export async function siteHistory(
         LEFT JOIN asset_type t ON t.id = a.asset_type_id
         WHERE f.site_id = $1 AND f.ai_value IS NOT NULL
         ORDER BY f.draft_id, f.field, f.seq DESC) c
-      WHERE c.decision <> 'confirmed'
+      WHERE c.decision IN ('edited', 'cleared')
       ORDER BY c.same_type DESC, c.created_at DESC LIMIT ${MAX_HISTORY}`,
     [siteId, asset.asset_type_id],
   );
@@ -88,9 +88,9 @@ export async function siteHistory(
     [siteId, asset.id, asset.asset_type_id],
   );
   return [
-    ...corrections.rows.map((row) =>
-      JSON.stringify({ kind: "correction", ...row }),
-    ),
+    ...corrections.rows
+      .map((row) => JSON.stringify({ kind: "correction", ...row }))
+      .filter((text) => !readsAsSafety(text)),
     ...pms.rows.map(({ checklist, ...pm }) =>
       JSON.stringify({
         kind: "pm",

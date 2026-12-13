@@ -17,6 +17,8 @@ CREATE TABLE pm_ai_draft (
   -- What it was drafted from: one document version, or the planner's words.
   source_version_id uuid REFERENCES document_version (id),
   description text CHECK (length(btrim(description)) BETWEEN 1 AND 4000),
+  -- The start the planner chose before drafting. Hum never proposes one.
+  start_on date,
   language text NOT NULL CHECK (language ~ '^[a-z]{2,3}$'),
   -- `PmDraftProposal` in `@hum/session`.
   proposal jsonb NOT NULL CHECK (jsonb_typeof(proposal -> 'fields') = 'array'),
@@ -33,10 +35,12 @@ CREATE TABLE pm_ai_draft (
   decided_by text,
   decided_by_name text,
   decided_at timestamptz,
+  reject_reason text CHECK (length(btrim(reject_reason)) BETWEEN 1 AND 500),
   CHECK (num_nonnulls(source_version_id, description) = 1),
   CHECK ((source_version_id IS NULL) = (pages_read IS NULL)
      AND (source_version_id IS NULL) = (pages_total IS NULL)),
   CHECK ((state = 'approved') = (pm_id IS NOT NULL)),
+  CHECK ((state = 'rejected') = (reject_reason IS NOT NULL)),
   CHECK (num_nulls(decided_by, decided_by_name, decided_at)
          = CASE WHEN state = 'ready' THEN 3 ELSE 0 END),
   version integer NOT NULL DEFAULT 1,
@@ -90,11 +94,11 @@ BEGIN
     RAISE EXCEPTION 'pm_draft_decided';
   END IF;
   IF NEW.state = 'ready' OR NEW.deleted_at IS NOT NULL
-     OR (NEW.site_id, NEW.asset_id, NEW.source_version_id, NEW.description, NEW.language,
+     OR (NEW.site_id, NEW.asset_id, NEW.source_version_id, NEW.description, NEW.start_on, NEW.language,
          NEW.proposal, NEW.cited_pages, NEW.pages_read, NEW.pages_total, NEW.procedure_id,
          NEW.requested_by, NEW.requested_by_name)
         IS DISTINCT FROM
-        (OLD.site_id, OLD.asset_id, OLD.source_version_id, OLD.description, OLD.language,
+        (OLD.site_id, OLD.asset_id, OLD.source_version_id, OLD.description, OLD.start_on, OLD.language,
          OLD.proposal, OLD.cited_pages, OLD.pages_read, OLD.pages_total, OLD.procedure_id,
          OLD.requested_by, OLD.requested_by_name) THEN
     RAISE EXCEPTION 'pm_draft_kept';
@@ -114,7 +118,8 @@ CREATE TRIGGER hum_a_pm_ai_draft_rules BEFORE INSERT OR UPDATE ON pm_ai_draft
   FOR EACH ROW EXECUTE FUNCTION hum_pm_ai_draft_rules();
 SELECT hum_attach_record_table('pm_ai_draft');
 
--- One decision on one field. The last on a field stands; `seq` is also the
+-- One decision on one field. The last on a field stands, and `undone` puts
+-- Hum's value and its AI mark back; `seq` is also the
 -- draft's revision, so two people deciding at once can't miss each other.
 CREATE TABLE pm_ai_field (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -122,9 +127,11 @@ CREATE TABLE pm_ai_field (
   draft_id uuid NOT NULL REFERENCES pm_ai_draft (id),
   seq integer NOT NULL DEFAULT 0,
   field text NOT NULL CHECK (field ~ '^(title|mode|interval_days|lead_days|estimated_hours|urgency|(checklist|parts)[.][1-9][0-9]{0,2})$'),
-  decision text NOT NULL CHECK (decision IN ('confirmed', 'edited', 'cleared')),
+  decision text NOT NULL CHECK (decision IN ('confirmed', 'edited', 'cleared', 'undone')),
   -- What Hum drafted; null when it found no support and a person filled it.
   ai_value jsonb,
+  -- The page or words it rests on, as `PmDraftSource`.
+  source jsonb,
   saved_value jsonb,
   decided_by_name text NOT NULL DEFAULT '',
   created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
@@ -132,7 +139,7 @@ CREATE TABLE pm_ai_field (
   sync_seq bigint NOT NULL DEFAULT nextval('hum_sync_seq'),
   sync_txid xid8 NOT NULL DEFAULT pg_current_xact_id(),
   UNIQUE (draft_id, seq),
-  CHECK ((decision = 'cleared') = (saved_value IS NULL)),
+  CHECK ((decision IN ('cleared', 'undone')) = (saved_value IS NULL)),
   CHECK (decision <> 'confirmed' OR (ai_value IS NOT NULL AND saved_value = ai_value))
 );
 
@@ -153,9 +160,12 @@ BEGIN
     RAISE EXCEPTION 'pm_draft_decided';
   END IF;
   NEW.seq := 1 + coalesce((SELECT max(f.seq) FROM pm_ai_field f WHERE f.draft_id = d.id), 0);
-  NEW.ai_value := (SELECT nullif(f -> 'value', 'null'::jsonb)
-                   FROM jsonb_array_elements(d.proposal -> 'fields') f
-                   WHERE f ->> 'key' = NEW.field);
+  NEW.ai_value := NULL;
+  NEW.source := NULL;
+  SELECT nullif(f -> 'value', 'null'::jsonb), nullif(f -> 'source', 'null'::jsonb)
+    INTO NEW.ai_value, NEW.source
+    FROM jsonb_array_elements(d.proposal -> 'fields') f
+    WHERE f ->> 'key' = NEW.field;
   NEW.saved_value := nullif(NEW.saved_value, 'null'::jsonb);
   NEW.decided_by_name := hum_actor_name(actor);
   RETURN NEW;
@@ -183,7 +193,7 @@ $$;
 CREATE TABLE pm_procedure (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   site_id uuid NOT NULL REFERENCES site (id),
-  pm_id uuid NOT NULL REFERENCES pm (id),
+  pm_id uuid NOT NULL,
   document_id uuid NOT NULL REFERENCES document (id),
   version integer NOT NULL DEFAULT 1,
   field_versions jsonb NOT NULL DEFAULT '{}'::jsonb,
@@ -193,7 +203,10 @@ CREATE TABLE pm_procedure (
   created_at timestamptz NOT NULL DEFAULT now(),
   created_by text NOT NULL DEFAULT '',
   updated_at timestamptz NOT NULL DEFAULT now(),
-  updated_by text NOT NULL DEFAULT ''
+  updated_by text NOT NULL DEFAULT '',
+  -- Checked at commit: an approved draft links its procedure before the PM is
+  -- saved, so the PM's first version already carries it.
+  FOREIGN KEY (site_id, pm_id) REFERENCES pm (site_id, id) DEFERRABLE INITIALLY DEFERRED
 );
 CREATE UNIQUE INDEX pm_procedure_one_idx ON pm_procedure (pm_id, document_id)
   WHERE deleted_at IS NULL;
@@ -220,9 +233,9 @@ BEGIN
     RETURN NEW;
   END IF;
   IF NOT EXISTS (
-    SELECT 1 FROM document d JOIN pm p ON p.id = NEW.pm_id
-    WHERE d.id = NEW.document_id AND d.safety AND d.pm_id IS NOT NULL AND d.pm_id <> p.id
-      AND d.site_id = NEW.site_id AND p.site_id = NEW.site_id
+    SELECT 1 FROM document d
+    WHERE d.id = NEW.document_id AND d.safety AND d.pm_id <> NEW.pm_id
+      AND d.site_id = NEW.site_id
       AND d.archived_at IS NULL AND d.deleted_at IS NULL
       AND EXISTS (SELECT 1 FROM document_version v
                   WHERE v.document_id = d.id AND v.approved_at IS NOT NULL)) THEN

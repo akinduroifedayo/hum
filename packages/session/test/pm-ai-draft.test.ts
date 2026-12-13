@@ -20,8 +20,8 @@ ever comes first. Use filter element AF-220 (1 off).
 WARNING: lock out and isolate the compressor before opening the housing.
 Check the differential pressure gauge reads below 0.5 bar.`;
 
-const manual: PmDraftEvidence = {
-  kind: "pages",
+const manual = {
+  kind: "pages" as const,
   pages: [{ page: 43, text: PAGE_43 }],
 };
 const cite = (quote: string, page = 43) => ({
@@ -57,17 +57,20 @@ const answer = (more: object = {}) => ({
   parts: [{ name: "AF-220 filter element", quantity: 1, ...cite("AF-220") }],
   ...more,
 });
-const proposalOf = (body: unknown, evidence = manual): PmDraftProposal => {
+const proposalOf = (
+  body: unknown,
+  evidence: PmDraftEvidence = manual,
+): PmDraftProposal => {
   const proposal = parsePmDraftAnswer(body, evidence);
   assert.ok(proposal);
   return proposal;
 };
-const valueOf = (proposal: PmDraftProposal, key: PmDraftKey) =>
+const fieldOf = (proposal: PmDraftProposal, key: PmDraftKey) =>
   proposal.fields.find((field) => field.key === key);
 
 test("a drafted field cites the page and says why; the rest say no support", () => {
   const proposal = proposalOf(answer());
-  assert.deepEqual(valueOf(proposal, "interval_days"), {
+  assert.deepEqual(fieldOf(proposal, "interval_days"), {
     key: "interval_days",
     value: 90,
     why: "The manual says so.",
@@ -79,7 +82,7 @@ test("a drafted field cites the page and says why; the rest say no support", () 
     },
   });
   for (const key of ["mode", "lead_days", "estimated_hours", "urgency"])
-    assert.deepEqual(valueOf(proposal, key as PmDraftKey), {
+    assert.deepEqual(fieldOf(proposal, key as PmDraftKey), {
       key,
       value: null,
       why: null,
@@ -96,8 +99,10 @@ test("a value whose words aren't on the cited page is not kept", () => {
     { value: "90", ...cite("every 3 months") },
   ])
     assert.equal(
-      valueOf(proposalOf(answer({ fields: { interval_days } })), "interval_days")
-        ?.value,
+      fieldOf(
+        proposalOf(answer({ fields: { interval_days } })),
+        "interval_days",
+      )?.value,
       null,
     );
 });
@@ -157,11 +162,11 @@ test("typed words cite the description and nothing else", () => {
     },
     typed,
   );
-  assert.deepEqual(valueOf(proposal, "title")?.source, {
+  assert.deepEqual(fieldOf(proposal, "title")?.source, {
     kind: "description",
     quote: "Grease the fan bearings",
   });
-  assert.equal(valueOf(proposal, "urgency")?.value, null);
+  assert.equal(fieldOf(proposal, "urgency")?.value, null);
 });
 
 test("an answer in another shape is no draft", () => {
@@ -226,8 +231,9 @@ test("decisions count, and the approved input is what stands", () => {
 
 test("a decision needs something to decide and a value that can be saved", () => {
   const fields = pmDraftFields(proposalOf(answer()), []);
-  const decide = (...args: [PmDraftKey, "confirm" | "edit" | "clear", unknown?]) =>
-    pmDraftDecision(fields, args[0], args[1], args[2]);
+  const decide = (
+    ...args: [PmDraftKey, "confirm" | "edit" | "clear" | "undo", unknown?]
+  ) => pmDraftDecision(fields, args[0], args[1], args[2]);
   assert.deepEqual(decide("interval_days", "edit", 90), {
     decision: "confirmed",
     saved_value: 90,
@@ -245,5 +251,35 @@ test("a decision needs something to decide and a value that can be saved", () =>
     decide("parts.2", "edit", { name: "Gasket", quantity: 2 })?.decision,
     "edited",
   );
-  assert.equal(decide("parts.3", "edit", { name: "Gasket", quantity: 2 }), null);
+  assert.equal(
+    decide("parts.3", "edit", { name: "Gasket", quantity: 2 }),
+    null,
+  );
+});
+
+test("undo puts Hum's value and its AI mark back", () => {
+  const proposal = proposalOf(answer());
+  const decided = (
+    decision: PmDraftDecided["decision"],
+    saved_value: unknown,
+  ): PmDraftDecided => ({
+    field: "interval_days",
+    decision,
+    saved_value,
+    decided_by_name: "Priya Nair",
+    decided_at: "2026-12-13T09:00:00Z",
+  });
+  const edited = pmDraftFields(proposal, [decided("edited", 60)]);
+  assert.deepEqual(pmDraftDecision(edited, "interval_days", "undo", null), {
+    decision: "undone",
+    saved_value: null,
+  });
+  assert.equal(pmDraftDecision(edited, "title", "undo", null), null);
+  const back = pmDraftFields(proposal, [
+    decided("edited", 60),
+    decided("undone", null),
+  ]).find((field) => field.key === "interval_days");
+  assert.equal(back?.state, "ai");
+  assert.equal(back?.value, 90);
+  assert.equal(back?.decided_by_name, null);
 });

@@ -1,6 +1,7 @@
 import {
   type PmDraftDecision,
   type PmDraftPlanKey,
+  type PmDraftSource,
   pmDraftPlanKeys,
   samePmDraftValue,
 } from "@hum/session";
@@ -8,7 +9,7 @@ import type { Pool, PoolClient } from "pg";
 
 type Db = Pool | PoolClient;
 
-/** What an approved draft left on a PM: the fields Hum drafted (AI rule 6). */
+/** What an approved draft left on a PM: which fields Hum drafted (AI rule 6). */
 export interface PmAiMarks {
   draft_id: string;
   approved_by_name: string;
@@ -16,6 +17,9 @@ export interface PmAiMarks {
   fields: {
     key: string;
     decision: PmDraftDecision;
+    decided_by_name: string;
+    source: PmDraftSource | null;
+    /** Null where Hum found no support and a person typed it. */
     ai_value: unknown;
     saved_value: unknown;
     /** Whether the PM still carries the approved value. */
@@ -42,13 +46,13 @@ export async function aiMarksOf(
     `SELECT d.id AS draft_id, d.decided_by_name AS approved_by_name,
         d.decided_at AS approved_at, coalesce((
           SELECT jsonb_agg(jsonb_build_object('key', f.field, 'decision', f.decision,
-              'ai_value', f.ai_value, 'saved_value', f.saved_value) ORDER BY f.place)
-          FROM (SELECT DISTINCT ON (x.field) x.*, p.place
+              'decided_by_name', f.decided_by_name, 'source', f.source,
+              'ai_value', f.ai_value, 'saved_value', f.saved_value) ORDER BY f.seq)
+          FROM (SELECT DISTINCT ON (x.field) x.*
                 FROM pm_ai_field x
-                JOIN jsonb_array_elements(d.proposal -> 'fields') WITH ORDINALITY
-                  AS p(drafted, place) ON p.drafted ->> 'key' = x.field
-                WHERE x.draft_id = d.id AND x.ai_value IS NOT NULL
-                ORDER BY x.field, x.seq DESC) f), '[]'::jsonb) AS fields
+                WHERE x.draft_id = d.id
+                ORDER BY x.field, x.seq DESC) f
+          WHERE f.ai_value IS NOT NULL OR f.saved_value IS NOT NULL), '[]'::jsonb) AS fields
       FROM pm_ai_draft d WHERE d.pm_id = $1`,
     [pm.id],
   );
