@@ -16,7 +16,7 @@ import {
 import { dropDatabase, freshDatabase } from "../src/testing.ts";
 
 const PLANNER = "person:pat-planner";
-const PM_CODE_MIGRATION = "0074_pm_code.sql";
+const PM_CODE_MIGRATION = "0075_pm_code.sql";
 
 interface Pm extends RecordFields {
   code: string;
