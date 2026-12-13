@@ -454,3 +454,33 @@ test("push and email only for Planners who turned them on; quiet hours hold the 
   assert.equal(mail.subject, "PM work orders · 2 created today");
   assert.match(mail.text, /2 created today/);
 });
+
+test("an outside agent in the Planner role never gets the summary; its Planners do", async (t) => {
+  const s = await setUp();
+  t.after(() => s.h.close());
+  const admin = await s.h.signIn(s.h.admin);
+  const res = await s.h.app.request("/api/agents", {
+    method: "POST",
+    headers: {
+      ...s.h.bearer(admin.token),
+      "content-type": "application/json",
+    },
+    body: JSON.stringify({
+      name: "Planner Bot",
+      acts_for_id: null,
+      sites: [{ site_id: s.site.id, roles: ["Planner"] }],
+      company_role: null,
+    }),
+  });
+  assert.equal(res.status, 201, await res.clone().text());
+  await s.pmOrder(berlin(MON, "00:05"));
+  assert.equal(await s.sweep(berlin(MON, "06:00")), 1);
+  await s.dispatch(berlin(MON, "06:00"));
+  const told = await s.h.pool.query<{ person_id: string }>(
+    "SELECT person_id FROM notification WHERE kind = 'pm_work_orders_summary'",
+  );
+  assert.deepEqual(
+    told.rows.map((r) => r.person_id).sort(),
+    [s.id("priya"), s.id("tomas"), s.id("ines")].sort(),
+  );
+});
