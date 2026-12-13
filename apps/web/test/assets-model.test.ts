@@ -200,6 +200,8 @@ const catalogType: AssetType = {
   totalCount: 0,
   version: 1,
   defaults: null,
+  defaultPms: [],
+  frequentCheck: false,
   fields: [
     field("notes", "text"),
     field("length", "number"),

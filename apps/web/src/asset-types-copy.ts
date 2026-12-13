@@ -168,12 +168,8 @@ export const assetTypesCopy = {
   noDefaultsBody: (name: string) =>
     t("web.asset-types-copy.assetTypesCopy.noDefaultsBody", { name }),
 
-  laterTitle: t("web.asset-types-copy.assetTypesCopy.laterTitle"),
-  defaultPms: t("web.asset-types-copy.assetTypesCopy.defaultPms"),
   spareParts: t("web.asset-types-copy.assetTypesCopy.spareParts"),
-  nothingYet: t("web.asset-types-copy.assetTypesCopy.nothingYet"),
-  laterNote: (name: string) =>
-    t("web.asset-types-copy.assetTypesCopy.laterNote", { name }),
+  laterParts: t("web.asset-types-copy.assetTypesCopy.laterParts"),
 
   details: t("web.asset-types-copy.assetTypesCopy.details"),
   activity: t("web.asset-types-copy.assetTypesCopy.activity"),

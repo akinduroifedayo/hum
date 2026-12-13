@@ -354,13 +354,9 @@ export const web = {
     "No default criticality answers",
   "web.asset-types-copy.assetTypesCopy.noDefaultsBody":
     "New {name} assets with no parent asset start as Not scored and are treated as C for priority.",
-  "web.asset-types-copy.assetTypesCopy.laterTitle":
-    "Default PMs and spare parts list",
-  "web.asset-types-copy.assetTypesCopy.defaultPms": "Default PMs",
   "web.asset-types-copy.assetTypesCopy.spareParts": "Spare parts list",
-  "web.asset-types-copy.assetTypesCopy.nothingYet": "Nothing yet",
-  "web.asset-types-copy.assetTypesCopy.laterNote":
-    "Default PMs and spare parts lists are added in a later version of Hum. They will apply to new {name} assets.",
+  "web.asset-types-copy.assetTypesCopy.laterParts":
+    "Nothing yet · Added in a later version of Hum",
   "web.asset-types-copy.assetTypesCopy.details": "Details",
   "web.asset-types-copy.assetTypesCopy.activity": "Activity",
   "web.asset-types-copy.assetTypesCopy.activityCount": "Activity · {number}",
