@@ -170,6 +170,20 @@ export function parseOwnerDocuments(body: unknown): OwnerDocuments {
   };
 }
 
+/** `GET /api/pms/:id/documents`: a PM's work instructions. */
+export function parsePmDocuments(body: unknown): OwnerDocuments<"pm"> {
+  const v = object(body);
+  const owner = ownerOf(v.owner);
+  if (owner.kind !== "pm") throw new BadAnswer();
+  return {
+    owner: { ...owner, kind: owner.kind },
+    documents: list(v.documents, summaryOf),
+    instructions: list(v.instructions, instructionRowOf),
+    powers: powersOf(v.powers),
+    max_file_bytes: count(v.max_file_bytes),
+  };
+}
+
 export function parseDocumentDetail(body: unknown): DocumentDetail {
   const v = object(body);
   return {
@@ -385,6 +399,12 @@ export function documentsApi(
         { ...auth, method: "GET" },
         parseOwnerDocuments,
       ),
+    pm: (pm: string) =>
+      call(
+        `/api/pms/${id(pm)}/documents`,
+        { ...auth, method: "GET" },
+        parsePmDocuments,
+      ),
     detail: (document: string) =>
       call(
         `/api/documents/${id(document)}`,
@@ -438,6 +458,13 @@ export function documentsApi(
         `/api/document-versions/${id(version)}/approve`,
         { ...auth, method: "POST", body: { digest } },
         parseWorkOrderDocuments,
+      ),
+    /** `approve` for a PM's instruction, which answers with the document. */
+    approvePm: (version: string, digest: string) =>
+      call(
+        `/api/document-versions/${id(version)}/approve`,
+        { ...auth, method: "POST", body: { digest } },
+        parseDocumentDetail,
       ),
     useVersion: (
       workOrder: string,

@@ -8,6 +8,12 @@ import {
   type PmSkipTarget,
   type PmStateFilter,
   type PmView,
+  pmAfterSave,
+  pmApplyBody,
+  pmApplyRefusal,
+  pmChecklistLine,
+  pmInstructionsLine,
+  pmPartsLine,
   pmStateFilters,
   spokenText,
   type WorkSubType,
@@ -15,6 +21,7 @@ import {
 import { nativeTextStyle, radius, spacing } from "@hum/tokens";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import {
+  Alert,
   Keyboard,
   ScrollView,
   StyleSheet,
@@ -58,6 +65,14 @@ import { LoadFailedNote } from "../shell/states";
 import { HumText, Press, useShell } from "../shell/ui";
 import { Banner, ScreenBar, Snackbar } from "../sites/ui";
 import type { PmDetail, PmsApi } from "./api.ts";
+import {
+  afterSaveWords,
+  applyRefusalText,
+  cachedNote,
+  orderName,
+  type PmReadCache,
+  versionByLine,
+} from "./contents.ts";
 import { pmCopy } from "./copy.ts";
 import {
   happenedText,
@@ -84,11 +99,21 @@ import {
   workTypeText,
 } from "./model.ts";
 import { PmForm } from "./PmForm";
+import {
+  type ContentsKind,
+  ContentsPage,
+  Layer,
+  shown,
+  useRemote,
+  VersionHistoryPage,
+  VersionPage,
+} from "./PmPages";
 import type { PmSkipResult } from "./store.ts";
 
 export interface PhonePms {
   siteId: string;
   siteName: string;
+  timeZone: string;
   /** The site's calendar day. */
   today: string;
   /** The phone holds the site's synced records. */
@@ -102,6 +127,7 @@ export interface PhonePms {
   /** Preventive sub-types only. */
   subTypes: readonly WorkSubType[];
   api: PmsApi;
+  reads: PmReadCache;
   audit: AuditAccess | null;
   skip: (
     pmId: string,
@@ -136,6 +162,7 @@ export function PmsScreen({
   const [pmId, setPmId] = useState<string | null>(startAt);
   const [form, setForm] = useState<FormOpen | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const [openWhenHeld, setOpenWhenHeld] = useState<string | null>(null);
   const [synced, setSynced] = useState<ReadonlySet<string>>(new Set());
   const seen = useRef(new Map<string, string>());
   const withdrawn = useRef(new Set<string>());
@@ -174,11 +201,67 @@ export function PmsScreen({
     }
   }, [form, data.may.build]);
 
-  const saved = (detail: PmDetail, created: boolean) => {
+  useEffect(() => {
+    if (!openWhenHeld || !entries.some((e) => e.node.pm.id === openWhenHeld))
+      return;
+    setOpenWhenHeld(null);
+    setPmId(openWhenHeld);
+  }, [openWhenHeld, entries]);
+
+  const apply = async (
+    outcome: Extract<ReturnType<typeof pmAfterSave>, { kind: "ask" }>,
+    id: string,
+  ) => {
+    const answer = await data.api.apply(id, pmApplyBody(outcome));
+    if (answer.kind === "ok") {
+      data.reads.put(`detail:${id}`, answer.value, new Date());
+      setMessage(pmCopy.applied(orderName(outcome.order), outcome.to));
+      return data.refresh();
+    }
+    if (answer.kind === "refused") {
+      const lost = answer.error.error;
+      if (lost === "signed_out" || lost === "session_ended")
+        return data.onLost(lost);
+    }
+    const refusal =
+      answer.kind === "unreachable"
+        ? "unreachable"
+        : (pmApplyRefusal(answer.error.error) ?? "failed");
+    const now = await data.api.detail(id);
+    if (now.kind === "ok")
+      data.reads.put(`detail:${id}`, now.value, new Date());
+    Alert.alert(
+      pmCopy.applyRefusedTitle,
+      applyRefusalText(
+        refusal,
+        outcome.order,
+        now.kind === "ok" ? now.value.open : null,
+      ),
+      [{ text: pmCopy.done }],
+    );
+  };
+  const afterSave = (detail: PmDetail) => {
+    const id = detail.pm.id;
+    data.reads.put(`detail:${id}`, detail, new Date());
+    const outcome = pmAfterSave(detail, data.may);
+    const words = afterSaveWords(outcome);
+    if (!words) return;
+    if (words.kind === "message") return setMessage(words.text);
+    if (words.kind === "started")
+      return Alert.alert(words.title, words.body, [{ text: pmCopy.done }]);
+    if (outcome.kind !== "ask") return;
+    Alert.alert(words.title, words.body, [
+      { text: pmCopy.keepCurrent, style: "cancel" },
+      { text: pmCopy.updateOrder, onPress: () => void apply(outcome, id) },
+    ]);
+  };
+  const saved = (detail: PmDetail, isNew: boolean) => {
     setForm(null);
-    setMessage(created ? pmCopy.created : pmCopy.saved);
-    if (!created) setPmId(detail.pm.id);
+    setMessage(isNew ? pmCopy.created : pmCopy.saved);
+    if (isNew) setOpenWhenHeld(detail.pm.id);
+    else setPmId(detail.pm.id);
     data.refresh();
+    afterSave(detail);
   };
   const formEntry =
     form?.kind === "edit"
@@ -246,7 +329,12 @@ export function PmsScreen({
             setMessage(text);
             data.refresh();
           }}
-          onClose={() => setForm(null)}
+          onClose={(changed) => {
+            setForm(null);
+            if (!changed) return;
+            data.refresh();
+            afterSave(changed);
+          }}
         />
       ) : null}
       {message && !form ? (
@@ -695,6 +783,7 @@ function PmPage({
   const background = useBackground();
   const ios = platform === "ios";
   const [skipping, setSkipping] = useState<PmSkipTarget | null>(null);
+  const [pages, setPages] = useState<readonly PmPagePush[]>([]);
   const activity = useRecordActivity(
     entry ? data.audit : null,
     "pm",
@@ -703,92 +792,138 @@ function PmPage({
   useBack(onBack);
   const pm = entry?.node.pm;
   const title = pm?.title ?? pmCopy.title;
+  const push = (page: PmPagePush) => setPages((was) => [...was, page]);
+  const pop = () => setPages((was) => was.slice(0, -1));
+  const backTo = (at: number) => {
+    const under = pages[at - 1];
+    return {
+      label: !under
+        ? (pm?.code ?? pmCopy.pmBack)
+        : under.kind === "history"
+          ? pmCopy.versionHistory
+          : pmCopy.version(under.kind === "version" ? under.number : 0),
+      onPress: pop,
+    };
+  };
 
   return (
     <View style={[StyleSheet.absoluteFill, { backgroundColor: background }]}>
-      <ScreenBar
-        kind="screen"
-        title={ios ? null : (pm?.code ?? pmCopy.title)}
-        back={{ label: backLabel, onPress: onBack }}
-      />
-      <ScrollView
-        onScroll={data.audit?.maySee ? activity.onScroll : undefined}
-        scrollEventThrottle={100}
-        contentContainerStyle={[
-          ios ? styles.iosBody : styles.androidBody,
-          { paddingBottom: bottomInset + spacing["3xl"] },
-        ]}
-      >
-        {ios || !barShowsTitle(platform, fontScale) ? (
-          <View style={[styles.titleBlock, ios ? null : styles.margin]}>
-            <HumText
-              type="title-page"
-              color={colors.textPrimary}
-              accessibilityRole="header"
-            >
-              {title}
-            </HumText>
-            {entry ? (
-              <HumText type="body" color={colors.textSecondary}>
-                {[pm?.code, entry.asset.name, entry.asset.code]
-                  .filter(Boolean)
-                  .join(" · ")}
+      <Layer covered={pages.length > 0}>
+        <ScreenBar
+          kind="screen"
+          title={ios ? null : (pm?.code ?? pmCopy.title)}
+          back={{ label: backLabel, onPress: onBack }}
+        />
+        <ScrollView
+          onScroll={data.audit?.maySee ? activity.onScroll : undefined}
+          scrollEventThrottle={100}
+          contentContainerStyle={[
+            ios ? styles.iosBody : styles.androidBody,
+            { paddingBottom: bottomInset + spacing["3xl"] },
+          ]}
+        >
+          {ios || !barShowsTitle(platform, fontScale) ? (
+            <View style={[styles.titleBlock, ios ? null : styles.margin]}>
+              <HumText
+                type="title-page"
+                color={colors.textPrimary}
+                accessibilityRole="header"
+              >
+                {title}
               </HumText>
-            ) : null}
-          </View>
-        ) : (
-          <View style={[styles.titleBlock, styles.margin]}>
-            <HumText
-              type="title-section"
-              color={colors.textPrimary}
-              accessibilityRole="header"
-            >
-              {title}
-            </HumText>
-            {entry ? (
-              <HumText type="body" color={colors.textSecondary}>
-                {[entry.asset.name, entry.asset.code]
-                  .filter(Boolean)
-                  .join(" · ")}
-              </HumText>
-            ) : null}
-          </View>
-        )}
-        {entry ? (
-          <PageBody
-            data={data}
-            entry={entry}
-            synced={synced}
-            onOpenWorkOrder={(id) =>
-              onOpenWorkOrder(id, entry.node.pm.code ?? pmCopy.title)
-            }
-            onSkip={setSkipping}
-            onEdit={onEdit}
-            onUndo={onUndo}
-          />
-        ) : data.held ? null : (
-          <Banner
-            icon="no-connection"
-            lead={pmCopy.uncachedTitle}
-            body={pmCopy.uncachedBody}
-            inset={ios}
-            stacked
-          />
-        )}
-        {entry && data.audit?.maySee ? (
-          <>
-            <Section title={activityTabLabel(activity)} />
-            <View style={ios ? styles.bleed : null}>
-              <ActivityPanel
-                activity={activity}
-                access={data.audit}
-                name={entry.node.pm.title}
-                code={entry.node.pm.code}
-              />
+              {entry ? (
+                <HumText type="body" color={colors.textSecondary}>
+                  {[pm?.code, entry.asset.name, entry.asset.code]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </HumText>
+              ) : null}
             </View>
-          </>
-        ) : null}
-      </ScrollView>
+          ) : (
+            <View style={[styles.titleBlock, styles.margin]}>
+              <HumText
+                type="title-section"
+                color={colors.textPrimary}
+                accessibilityRole="header"
+              >
+                {title}
+              </HumText>
+              {entry ? (
+                <HumText type="body" color={colors.textSecondary}>
+                  {[entry.asset.name, entry.asset.code]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </HumText>
+              ) : null}
+            </View>
+          )}
+          {entry ? (
+            <PageBody
+              data={data}
+              entry={entry}
+              synced={synced}
+              onOpenWorkOrder={(id) =>
+                onOpenWorkOrder(id, entry.node.pm.code ?? pmCopy.title)
+              }
+              onSkip={setSkipping}
+              onEdit={onEdit}
+              onUndo={onUndo}
+              onPush={push}
+            />
+          ) : data.held ? null : (
+            <Banner
+              icon="no-connection"
+              lead={pmCopy.uncachedTitle}
+              body={pmCopy.uncachedBody}
+              inset={ios}
+              stacked
+            />
+          )}
+          {entry && data.audit?.maySee ? (
+            <>
+              <Section title={activityTabLabel(activity)} />
+              <View style={ios ? styles.bleed : null}>
+                <ActivityPanel
+                  activity={activity}
+                  access={data.audit}
+                  name={entry.node.pm.title}
+                  code={entry.node.pm.code}
+                />
+              </View>
+            </>
+          ) : null}
+        </ScrollView>
+      </Layer>
+      {pm
+        ? pages.map((page, at) => (
+            <Layer key={`${page.kind}:${at}`} covered={at < pages.length - 1}>
+              {page.kind === "history" ? (
+                <VersionHistoryPage
+                  data={data}
+                  pmId={pm.id}
+                  back={backTo(at)}
+                  onOpen={(number) => push({ kind: "version", number })}
+                />
+              ) : page.kind === "version" ? (
+                <VersionPage
+                  data={data}
+                  pmId={pm.id}
+                  number={page.number}
+                  back={backTo(at)}
+                />
+              ) : (
+                <ContentsPage
+                  data={data}
+                  pmId={pm.id}
+                  kind={page.kind}
+                  steps={pm.checklist ?? []}
+                  parts={pm.parts ?? []}
+                  back={backTo(at)}
+                />
+              )}
+            </Layer>
+          ))
+        : null}
       {skipping && entry ? (
         <SkipSheet
           data={data}
@@ -805,6 +940,11 @@ function PmPage({
   );
 }
 
+type PmPagePush =
+  | { kind: ContentsKind }
+  | { kind: "history" }
+  | { kind: "version"; number: number };
+
 function PageBody({
   data,
   entry,
@@ -813,6 +953,7 @@ function PageBody({
   onSkip,
   onEdit,
   onUndo,
+  onPush,
 }: {
   data: PhonePms;
   entry: PmEntry;
@@ -821,6 +962,7 @@ function PageBody({
   onSkip: (target: PmSkipTarget) => void;
   onEdit: () => void;
   onUndo: (changeId: string) => void;
+  onPush: (page: PmPagePush) => void;
 }) {
   const { platform } = useShell();
   const ios = platform === "ios";
@@ -941,6 +1083,7 @@ function PageBody({
           ) : null}
         </View>
       ) : null}
+      <ContentsSections data={data} pmId={pm.id} pm={pm} onPush={onPush} />
       <HistorySection
         history={entry.history}
         onOpenWorkOrder={onOpenWorkOrder}
@@ -995,6 +1138,67 @@ function PageBody({
           label={pmCopy.defaultCrew}
           value={crew?.name ?? pmCopy.none}
           plain
+        />
+      </Section>
+    </>
+  );
+}
+
+function ContentsSections({
+  data,
+  pmId,
+  pm,
+  onPush,
+}: {
+  data: PhonePms;
+  pmId: string;
+  pm: PmEntry["node"]["pm"];
+  onPush: (page: PmPagePush) => void;
+}) {
+  const { view } = useRemote<PmDetail>(data, `detail:${pmId}`, () =>
+    data.api.detail(pmId),
+  );
+  const detail = shown(view);
+  const unread =
+    view.kind === "needs_connection"
+      ? pmCopy.noConnection
+      : view.kind === "failed" || view.kind === "gone"
+        ? pmCopy.loadFailedTitle
+        : undefined;
+  const version = detail?.version ?? null;
+  return (
+    <>
+      <Section title={pmCopy.contents}>
+        <InfoRow
+          label={pmCopy.checklist}
+          detail={pmChecklistLine(pm.checklist ?? [])}
+          onPress={() => onPush({ kind: "checklist" })}
+        />
+        <InfoRow
+          label={pmCopy.instructions}
+          detail={detail ? pmInstructionsLine(detail.instructions) : unread}
+          onPress={() => onPush({ kind: "instructions" })}
+        />
+        <InfoRow
+          label={pmCopy.parts}
+          detail={pmPartsLine(pm.parts ?? [])}
+          onPress={() => onPush({ kind: "parts" })}
+        />
+      </Section>
+      <Section
+        title={pmCopy.currentVersion}
+        foot={
+          view.kind === "cached"
+            ? cachedNote(view, "version", data.timeZone).body
+            : pmCopy.versionNote
+        }
+      >
+        <InfoRow
+          label={
+            version ? pmCopy.version(version.number) : pmCopy.versionHistory
+          }
+          detail={version ? versionByLine(version, data.timeZone) : unread}
+          onPress={() => onPush({ kind: "history" })}
         />
       </Section>
     </>

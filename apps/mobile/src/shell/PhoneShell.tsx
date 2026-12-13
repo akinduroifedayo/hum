@@ -79,6 +79,7 @@ import type { SwipeRead } from "../inbox/swipe-read.ts";
 import { useReadUndo } from "../inbox/use-read-undo.ts";
 import { type AssetsData, AssetsTab, useAssets } from "../locations/AssetsTab";
 import { pmCopy } from "../pms/copy.ts";
+import { Layer, VersionPage } from "../pms/PmPages";
 import { type PhonePms, PmsScreen } from "../pms/PmsScreen";
 import { buttonLook } from "../primitives.ts";
 import type { TapTarget } from "../push/receive.ts";
@@ -133,6 +134,7 @@ import {
 } from "./layout.ts";
 import { HumMarkTile } from "./mark";
 import { BarPill, BarText } from "./parts";
+import { closePmAt, openPmFrom, type PmsOpen } from "./pm-trail.ts";
 import {
   IconTile,
   SheetButton,
@@ -888,14 +890,6 @@ interface Later {
   ms?: number;
 }
 
-type PmsOpen = {
-  siteId: string;
-  /** The PM its page opens straight on, or the list. */
-  pmId: string | null;
-  /** The work order page `Open PM` closed, for Back to open again. */
-  order: Extract<WorkOrderOpen, { kind: "page" }> | null;
-};
-
 type Message =
   | ({ kind: "later"; body: string | null } & Later)
   | { kind: "sync-error"; queued: number };
@@ -1166,8 +1160,11 @@ function Frame({
   } | null>(null);
   // The PM screens sit over the shell; a site switch closes them. A work
   // order page is a Modal above them, so `Open PM` closes it and keeps it
-  // in `order` for Back.
-  const [pmsOpenIn, setPmsOpenIn] = useState<PmsOpen | null>(null);
+  // on the trail for Back.
+  const [pmTrailIn, setPmTrailIn] = useState<{
+    siteId: string;
+    pms: PmsOpen[];
+  } | null>(null);
 
   const site = currentSite(session);
   const held = session.rolesAt[session.currentSiteCode] ?? [];
@@ -1256,10 +1253,7 @@ function Frame({
   useEffect(() => {
     setWorkOrderOpenIn((was) => (was && was.siteId !== site.id ? null : was));
   }, [site.id]);
-  const pmsOpen =
-    pms && pmsOpenIn !== null && pmsOpenIn.siteId === site.id
-      ? pmsOpenIn
-      : null;
+  const pmTrail = pms && pmTrailIn?.siteId === site.id ? pmTrailIn.pms : [];
   const pmList = pms?.facts.nodes;
   const workData = useMemo(
     () =>
@@ -1271,10 +1265,14 @@ function Frame({
               open: (pmId: string) => {
                 if (workOrderOpen?.kind !== "page") return;
                 setWorkOrderOpenIn(null);
-                // Opened from this PM's page: that page is right underneath.
-                if (workOrderOpen.fromPm) return;
-                const { action: _, ...order } = workOrderOpen;
-                setPmsOpenIn({ siteId: site.id, pmId, order });
+                setPmTrailIn((was) => ({
+                  siteId: site.id,
+                  pms: openPmFrom(
+                    was?.siteId === site.id ? was.pms : [],
+                    workOrderOpen,
+                    pmId,
+                  ),
+                }));
               },
             },
           }
@@ -1434,7 +1432,7 @@ function Frame({
     accessibilityHidden ||
     flagsOpen !== null ||
     workOrderOpen !== null ||
-    pmsOpen !== null;
+    pmTrail.length > 0;
   const tipAnchored = flagTipShows({
     onAssetPage,
     slotIsFlag,
@@ -1900,7 +1898,10 @@ function Frame({
             label={pmCopy.title}
             icon={<IconTile name="clock" />}
             onPress={() =>
-              setPmsOpenIn({ siteId: site.id, pmId: null, order: null })
+              setPmTrailIn({
+                siteId: site.id,
+                pms: [{ pmId: null, order: null }],
+              })
             }
           />
         ) : null}
@@ -2430,26 +2431,36 @@ function Frame({
           }
         />
       ) : null}
-      {pms && pmsOpen ? (
-        <PmsScreen
-          key={`${site.id}:${pmsOpen.pmId ?? ""}`}
-          data={pms}
-          startAt={pmsOpen.pmId}
-          from={pmsOpen.order ? "work" : "more"}
-          onOpenWorkOrder={(id, pmCode) =>
-            setWorkOrderOpen({ kind: "page", id, fromPm: pmCode })
-          }
-          onClose={() => {
-            setPmsOpenIn(null);
-            if (pmsOpen.order) setWorkOrderOpen(pmsOpen.order);
-          }}
-        />
-      ) : null}
+      {pms
+        ? pmTrail.map((open, at) => (
+            <Layer
+              key={`${site.id}:${at}:${open.pmId ?? ""}`}
+              covered={at < pmTrail.length - 1}
+            >
+              <PmsScreen
+                data={pms}
+                startAt={open.pmId}
+                from={open.order ? "work" : "more"}
+                onOpenWorkOrder={(id, pmCode) =>
+                  setWorkOrderOpen({ kind: "page", id, fromPm: pmCode })
+                }
+                onClose={() => {
+                  const left = closePmAt(pmTrail, at);
+                  setPmTrailIn({ siteId: site.id, pms: left.trail });
+                  if (left.order) setWorkOrderOpen(left.order);
+                }}
+              />
+            </Layer>
+          ))
+        : null}
       {workData && workOrderOpen ? (
         <WorkOrderScreens
           key={site.id}
           data={workData}
           open={workOrderOpen}
+          pmVersion={
+            pms ? (version) => <VersionPage data={pms} {...version} /> : null
+          }
           onOpen={setWorkOrderOpen}
           onClose={() => setWorkOrderOpen(null)}
           onMessage={(text) => setLater({ text })}

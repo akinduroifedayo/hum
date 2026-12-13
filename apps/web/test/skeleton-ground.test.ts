@@ -545,6 +545,9 @@ const hosts: Record<string, Host[]> = {
     ),
     sheet("PM page and setup", ["pms/PmScreens.tsx", /shell-sheet pm-sheet/]),
   ],
+  "pms/PmVersions.tsx": [
+    sheet("PM versions", ["pms/PmVersions.tsx", /shell-sheet pm-sheet/]),
+  ],
   "sites/SitesPage.tsx": [
     own("Sites", [RAIL_PAINT, SHEET_PAINT], ["bg-sheet"]),
   ],

@@ -749,9 +749,11 @@ async function detail(db: Db, pm: PmRow, now: Date) {
         pm_version: number;
         pm_tolerance_days: number | null;
         pm_tolerance_reading: number | null;
+        started: boolean;
       }>(
         `SELECT id, code, status, pm_cycle_index, pm_due_on::text, pm_due_reading,
-        pm_version, pm_tolerance_days, pm_tolerance_reading
+        pm_version, pm_tolerance_days, pm_tolerance_reading,
+        hum_work_order_started(id) AS started
         FROM work_order WHERE pm_id=$1 AND ${OPEN_ORDER}`,
         [pm.id],
       ),

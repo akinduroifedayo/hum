@@ -1,24 +1,37 @@
 import {
+  type ChecklistTemplate,
+  checklistTemplateOf,
   type Pm,
+  type PmIssuedInstruction,
   type PmOpenOrder,
   type PmOutcome,
+  type PmVersion,
+  type PmVersionEntry,
   readPm,
+  readPmIssuedInstructions,
   readPmOpenOrder,
   readPmOutcome,
+  readPmVersion,
+  readPmVersionEntry,
+  readPmVersions,
 } from "@hum/session";
 import { type Answer, type ApiOptions, apiCaller } from "../auth/api.ts";
 import { type PmApiError, parsePmApiError } from "./model.ts";
 
 /**
  * PM setup over REST (#518): a save needs a connection, so it never goes
- * through the outbox. The phone's list and page read synced rows; `detail`
- * is only asked for after a refused save, to show Hum's current PM.
+ * through the outbox. The phone's list and page read synced rows; versions,
+ * issued instructions and templates are not synced, so they come from here.
  */
 
 type PmAnswer<T> = Answer<T, PmApiError>;
 
 export interface PmDetail {
   pm: Pm;
+  /** The PM's newest version. */
+  version: PmVersionEntry | null;
+  /** The work instructions that version issues. */
+  instructions: PmIssuedInstruction[];
   outcomes: PmOutcome[];
   open: PmOpenOrder | null;
 }
@@ -30,6 +43,14 @@ export interface PmsApi {
     id: string,
     body: Record<string, unknown>,
   ): Promise<PmAnswer<PmDetail>>;
+  versions(id: string): Promise<PmAnswer<PmVersionEntry[]>>;
+  version(id: string, number: number): Promise<PmAnswer<PmVersion>>;
+  /** Puts the saved version on the PM's one open, never-started order. */
+  apply(
+    id: string,
+    body: { pm_version: number; work_order_id: string },
+  ): Promise<PmAnswer<PmDetail>>;
+  templates(): Promise<PmAnswer<ChecklistTemplate[]>>;
   /** The site default, read by anyone who may read PMs here. */
   readTolerance(): Promise<PmAnswer<number>>;
   /** The site default, Admin only (`Site settings`). */
@@ -42,6 +63,8 @@ function parsePmDetail(body: unknown): PmDetail {
   if (!pm) throw new Error("not a PM");
   return {
     pm,
+    version: readPmVersionEntry(raw.version),
+    instructions: readPmIssuedInstructions(raw.instructions),
     outcomes: Array.isArray(raw.outcomes)
       ? raw.outcomes.flatMap((row) => {
           const outcome = readPmOutcome(row);
@@ -50,6 +73,27 @@ function parsePmDetail(body: unknown): PmDetail {
       : [],
     open: readPmOpenOrder(raw.open_work_order),
   };
+}
+
+function parseVersions(body: unknown): PmVersionEntry[] {
+  const versions = readPmVersions(body);
+  if (!versions) throw new Error("not versions");
+  return versions;
+}
+
+function parseVersion(body: unknown): PmVersion {
+  const version = readPmVersion(body);
+  if (!version) throw new Error("not a version");
+  return version;
+}
+
+function parseTemplates(body: unknown): ChecklistTemplate[] {
+  const rows = (body as { templates?: unknown } | null)?.templates;
+  if (!Array.isArray(rows)) throw new Error("not templates");
+  return rows.flatMap((row) => {
+    const template = checklistTemplateOf(row);
+    return template && template.retired_at === null ? [template] : [];
+  });
 }
 
 function parseShare(body: unknown): number {
@@ -85,6 +129,30 @@ export function pmsApi(
         `${site}/pms/${encodeURIComponent(id)}`,
         { method: "PATCH", secret: true, token, body },
         parsePmDetail,
+      ),
+    versions: (id) =>
+      call(
+        `${site}/pms/${encodeURIComponent(id)}/versions`,
+        { method: "GET", secret: true, token },
+        parseVersions,
+      ),
+    version: (id, number) =>
+      call(
+        `${site}/pms/${encodeURIComponent(id)}/versions/${number}`,
+        { method: "GET", secret: true, token },
+        parseVersion,
+      ),
+    apply: (id, body) =>
+      call(
+        `${site}/pms/${encodeURIComponent(id)}/apply`,
+        { method: "POST", secret: true, token, body },
+        parsePmDetail,
+      ),
+    templates: () =>
+      call(
+        `${site}/checklist-templates`,
+        { method: "GET", secret: true, token },
+        parseTemplates,
       ),
     readTolerance: () =>
       call(

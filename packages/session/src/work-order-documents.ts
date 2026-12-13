@@ -189,6 +189,32 @@ function instructionRow(
 }
 
 /**
+ * A PM's work instructions: each issues its newest version, a safety
+ * procedure its newest approved one, as the next work order will. Rows
+ * nothing issues yet show only to someone who manages documents. Archived
+ * ones are left out: no new work order gets them, and the PM's versions keep
+ * what earlier ones got (Doc rule 8).
+ */
+export function pmInstructionRows(
+  records: readonly InstructionRecord[],
+  viewer: DocumentsViewer,
+): InstructionRow[] {
+  return records.flatMap((record) => {
+    if (record.archived_at !== null) return [];
+    const issued = [...record.versions]
+      .sort((a, b) => b.number - a.number)
+      .find((v) => !record.safety || v.approval !== null);
+    return (
+      instructionRow(
+        { ...record, issued_version_id: issued?.id ?? null },
+        true,
+        viewer,
+      ) ?? []
+    );
+  });
+}
+
+/**
  * The work order's instructions first, archived ones included because the
  * work order used them, then its technical documents in source order, once
  * each and archived ones left out (DESIGN.md "Work order and source order",

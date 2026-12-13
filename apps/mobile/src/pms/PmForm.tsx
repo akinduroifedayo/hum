@@ -6,7 +6,10 @@ import {
   type Pm,
   type PmDraft,
   type PmField,
+  pmChecklistLine,
   pmDraftOf,
+  pmInstructionsLine,
+  pmPartsLine,
   pmPercent,
   pmPreview,
   pmSaveBody,
@@ -43,6 +46,7 @@ import { useShell } from "../shell/ui";
 import { showDiscardSheet } from "../sites/ask-discard";
 import { BarButton, ScreenBar } from "../sites/ui";
 import type { PmDetail } from "./api.ts";
+import { contentsProblem } from "./contents.ts";
 import { pmCopy, pmFieldProblemText } from "./copy.ts";
 import {
   draftChanged,
@@ -57,7 +61,11 @@ import {
   toleranceSource,
   toleranceText,
 } from "./model.ts";
+import { ChecklistSetup, InstructionsSetup, PartsSetup } from "./PmContents";
+import { Layer } from "./PmPages";
 import type { PhonePms } from "./PmsScreen";
+
+type Setup = "checklist" | "instructions" | "parts" | null;
 
 type Picking = "asset" | "sub_type" | "crew" | "urgency" | null;
 
@@ -84,7 +92,11 @@ export function PmForm({
   onSaved: (detail: PmDetail, created: boolean) => void;
   /** The PM, its asset or the permission went away: close with this. */
   onGone: (message: string) => void;
-  onClose: () => void;
+  /**
+   * Closed. An instruction change saved on its own may have made a newer
+   * version: then this is the PM as it is now, for the after-save check.
+   */
+  onClose: (changed: PmDetail | null) => void;
 }) {
   const { platform } = useShell();
   const ios = platform === "ios";
@@ -101,6 +113,8 @@ export function PmForm({
   const [savedFirst, setSavedFirst] = useState<Pm | null>(null);
   const [picking, setPicking] = useState<Picking>(null);
   const [choosingDay, setChoosingDay] = useState(false);
+  const [setup, setSetup] = useState<Setup>(null);
+  const [instructionsChanged, setInstructionsChanged] = useState(false);
 
   const base = savedFirst ?? entry?.node.pm;
   const siteShare = data.facts.siteShare ?? PM_DEFAULT_SHARE;
@@ -118,7 +132,8 @@ export function PmForm({
 
   const set = <K extends keyof PmDraft>(key: K, value: PmDraft[K]) => {
     setDraft((was) => ({ ...was, [key]: value }));
-    if (failure?.kind === "field") setFailure(null);
+    if (failure?.kind === "field" || failure?.kind === "contents")
+      setFailure(null);
   };
   const touch = (field: PmField) => () =>
     setTouched((was) => new Set([...was, field]));
@@ -131,12 +146,22 @@ export function PmForm({
     return undefined;
   };
 
+  const pmId = base?.id ?? null;
+  const finish = useCallback(async () => {
+    if (!instructionsChanged || !pmId) return onClose(null);
+    setBusy(true);
+    const detail = await data.api.detail(pmId);
+    setBusy(false);
+    onClose(detail.kind === "ok" ? detail.value : null);
+  }, [instructionsChanged, pmId, data.api, onClose]);
   const close = useCallback(() => {
     if (busy) return;
-    if (!draftChanged(draft, start)) return onClose();
+    if (!draftChanged(draft, start)) return void finish();
     Keyboard.dismiss();
-    showDiscardSheet(entry ? pmCopy.discardBody : pmCopy.discardNew, onClose);
-  }, [busy, draft, start, entry, onClose]);
+    showDiscardSheet(entry ? pmCopy.discardBody : pmCopy.discardNew, () => {
+      void finish();
+    });
+  }, [busy, draft, start, entry, finish]);
   useBack(close);
 
   const submit = async () => {
@@ -192,6 +217,12 @@ export function PmForm({
     siteShare,
   );
   const rows = previewRows(preview);
+  const carried = contentsProblem(check.contents, failure, attempted);
+  const cachedDetail = pmId ? data.reads.get<PmDetail>(`detail:${pmId}`) : null;
+  const toForm = {
+    label: entry ? pmCopy.editPm : pmCopy.newPm,
+    onPress: () => setSetup(null),
+  };
 
   return (
     <View
@@ -199,234 +230,302 @@ export function PmForm({
       onAccessibilityEscape={close}
       style={[StyleSheet.absoluteFill, { backgroundColor: background }]}
     >
-      <ScreenBar
-        kind="sheet"
-        title={entry ? pmCopy.editPm : pmCopy.newPm}
-        dismiss={{ cancel: pmCopy.cancel, close: pmCopy.close, onPress: close }}
-        trailing={
-          <BarButton
-            label={pmCopy.savePm}
-            strong
-            align="end"
-            disabled={!data.online || busy}
-            onPress={submit}
-          />
-        }
-      />
-      <KeyboardAvoidingView behavior="padding" style={styles.fill}>
-        <BusyForm value={busy}>
-          <ScrollView
-            keyboardShouldPersistTaps="handled"
-            contentContainerStyle={[
-              styles.body,
-              {
-                paddingHorizontal: spacing.lg,
-                paddingBottom: bottomInset + spacing["2xl"],
-              },
-            ]}
-          >
-            {save.offline ? (
-              <Note
-                tone="neutral"
-                icon="no-connection"
-                title={pmCopy.connectToSave}
-                body={pmCopy.editsStay}
-              />
-            ) : null}
-            {failure?.kind === "changed" ? (
-              <Note
-                tone="amber"
-                icon="alert"
-                title={pmCopy.changedTitle}
-                body={pmCopy.changedBody}
-              />
-            ) : failure ? (
-              <Note
-                tone="redline"
-                icon="alert"
-                body={saveFailureText(failure)}
-              />
-            ) : null}
-            {savedFirst ? <CurrentPm pm={savedFirst} /> : null}
-            <FieldGroup>
-              {entry ? (
-                <Field
-                  label={pmCopy.asset}
-                  value={asset?.name ?? entry.asset.name}
-                  editable={false}
-                />
-              ) : (
-                <ChoiceField
-                  label={pmCopy.asset}
-                  value={asset?.name ?? pmCopy.chooseAsset}
-                  error={errorFor("asset_id")}
-                  onPress={() => setPicking("asset")}
-                />
-              )}
-              <Field
-                label={pmCopy.titleLabel}
-                value={draft.title}
-                onChangeText={(text) => set("title", text)}
-                onEndEditing={touch("title")}
-                error={errorFor("title")}
-                autoCapitalize="sentences"
-              />
-            </FieldGroup>
-            <FieldGroup>
-              <Field
-                label={pmCopy.interval}
-                spoken={pmCopy.intervalLabel}
-                value={draft.interval_days}
-                onChangeText={(text) => set("interval_days", text)}
-                onEndEditing={touch("interval_days")}
-                error={errorFor("interval_days")}
-                help={pmCopy.intervalHelp}
-                keyboardType="number-pad"
-              />
-            </FieldGroup>
-            <FieldGroup>
-              <ChoiceField
-                label={pmCopy.startDate}
-                value={
-                  draft.start_on
-                    ? dayWithYear(draft.start_on)
-                    : pmCopy.startDate
-                }
-                error={errorFor("start_on")}
-                help={pmCopy.startHelp}
-                onPress={chooseDay}
-              />
-            </FieldGroup>
-            {ios && choosingDay ? (
-              <DateTimePicker
-                mode="date"
-                display="inline"
-                value={new Date(`${draft.start_on || data.today}T12:00:00`)}
-                onValueChange={(_, date) => set("start_on", calendarDay(date))}
-              />
-            ) : null}
-            <SegmentedField
-              label={pmCopy.mode}
-              value={draft.mode}
-              onChange={(mode) => set("mode", mode)}
-              help={
-                draft.mode === "fixed" ? pmCopy.fixedLine : pmCopy.floatingLine
-              }
-              choices={[
-                { value: "fixed", label: pmCopy.fixed },
-                { value: "floating", label: pmCopy.floating },
-              ]}
+      <Layer covered={setup !== null}>
+        <ScreenBar
+          kind="sheet"
+          title={entry ? pmCopy.editPm : pmCopy.newPm}
+          dismiss={{
+            cancel: pmCopy.cancel,
+            close: pmCopy.close,
+            onPress: close,
+          }}
+          trailing={
+            <BarButton
+              label={pmCopy.savePm}
+              strong
+              align="end"
+              disabled={!data.online || busy}
+              onPress={submit}
             />
-            <FieldGroup>
-              <Field
-                label={pmCopy.leadDays}
-                value={draft.lead_days}
-                onChangeText={(text) => set("lead_days", text)}
-                onEndEditing={touch("lead_days")}
-                error={errorFor("lead_days")}
-                help={
-                  check.leadMax === null
-                    ? pmCopy.leadHelpNoMax
-                    : pmCopy.leadHelp(check.leadMax)
-                }
-                keyboardType="number-pad"
-              />
-            </FieldGroup>
-            <FieldGroup>
-              <Field
-                label={pmCopy.workType}
-                value={pmCopy.preventive}
-                editable={false}
-              />
-              <ChoiceField
-                label={pmCopy.subType}
-                value={subType?.name ?? pmCopy.none}
-                onPress={() => setPicking("sub_type")}
-              />
-              <Field
-                label={pmCopy.hoursShort}
-                spoken={pmCopy.estimatedHours}
-                value={draft.estimated_hours}
-                onChangeText={(text) => set("estimated_hours", text)}
-                onEndEditing={touch("estimated_hours")}
-                error={errorFor("estimated_hours")}
-                help={pmCopy.hoursHelp}
-                keyboardType="decimal-pad"
-              />
-            </FieldGroup>
-            <FieldGroup>
-              <ChoiceField
-                label={pmCopy.defaultCrew}
-                value={crew?.name ?? pmCopy.none}
-                onPress={() => setPicking("crew")}
-              />
-              <ChoiceField
-                label={pmCopy.urgency}
-                value={urgencyLabels[draft.urgency]}
-                onPress={() => setPicking("urgency")}
-              />
-            </FieldGroup>
-            {data.may.editTolerance ? (
-              <>
-                <SegmentedField
-                  label={pmCopy.tolerance}
-                  value={draft.tolerance}
-                  onChange={(value) => set("tolerance", value)}
-                  choices={[
-                    {
-                      value: "site",
-                      label:
-                        data.facts.siteShare === null
-                          ? pmCopy.toleranceSiteUnknown
-                          : pmCopy.toleranceSite(
-                              String(pmPercent(data.facts.siteShare)),
-                            ),
-                    },
-                    { value: "pm", label: pmCopy.toleranceOwn },
-                  ]}
+          }
+        />
+        <KeyboardAvoidingView behavior="padding" style={styles.fill}>
+          <BusyForm value={busy}>
+            <ScrollView
+              keyboardShouldPersistTaps="handled"
+              contentContainerStyle={[
+                styles.body,
+                {
+                  paddingHorizontal: spacing.lg,
+                  paddingBottom: bottomInset + spacing["2xl"],
+                },
+              ]}
+            >
+              {save.offline ? (
+                <Note
+                  tone="neutral"
+                  icon="no-connection"
+                  title={pmCopy.connectToSave}
+                  body={pmCopy.editsStay}
                 />
-                {draft.tolerance === "pm" ? (
-                  <FieldGroup>
-                    <Field
-                      label={pmCopy.tolerancePercent}
-                      value={draft.tolerance_percent}
-                      onChangeText={(text) => set("tolerance_percent", text)}
-                      onEndEditing={touch("tolerance_share")}
-                      error={errorFor("tolerance_share")}
-                      help={pmCopy.toleranceHelp}
-                      keyboardType="decimal-pad"
-                    />
-                  </FieldGroup>
-                ) : null}
-              </>
-            ) : (
+              ) : null}
+              {failure?.kind === "changed" ? (
+                <Note
+                  tone="amber"
+                  icon="alert"
+                  title={pmCopy.changedTitle}
+                  body={pmCopy.changedBody}
+                />
+              ) : failure && failure.kind !== "contents" ? (
+                <Note
+                  tone="redline"
+                  icon="alert"
+                  body={saveFailureText(failure)}
+                />
+              ) : null}
+              {carried ? (
+                <Note
+                  tone="redline"
+                  icon="alert"
+                  body={
+                    carried.field === "checklist"
+                      ? pmCopy.checklistProblem
+                      : pmCopy.partsProblem
+                  }
+                />
+              ) : null}
+              {savedFirst ? <CurrentPm pm={savedFirst} /> : null}
               <FieldGroup>
+                {entry ? (
+                  <Field
+                    label={pmCopy.asset}
+                    value={asset?.name ?? entry.asset.name}
+                    editable={false}
+                  />
+                ) : (
+                  <ChoiceField
+                    label={pmCopy.asset}
+                    value={asset?.name ?? pmCopy.chooseAsset}
+                    error={errorFor("asset_id")}
+                    onPress={() => setPicking("asset")}
+                  />
+                )}
                 <Field
-                  label={pmCopy.tolerance}
-                  value={toleranceText(tolerance, hasInterval)}
-                  help={toleranceSource(tolerance)}
-                  editable={false}
+                  label={pmCopy.titleLabel}
+                  value={draft.title}
+                  onChangeText={(text) => set("title", text)}
+                  onEndEditing={touch("title")}
+                  error={errorFor("title")}
+                  autoCapitalize="sentences"
                 />
               </FieldGroup>
-            )}
-            <Section title={pmCopy.preview}>
-              {rows.map((row) => (
-                <InfoRow
-                  key={row.label}
-                  label={row.label}
-                  value={row.value}
-                  plain
+              <FieldGroup>
+                <Field
+                  label={pmCopy.interval}
+                  spoken={pmCopy.intervalLabel}
+                  value={draft.interval_days}
+                  onChangeText={(text) => set("interval_days", text)}
+                  onEndEditing={touch("interval_days")}
+                  error={errorFor("interval_days")}
+                  help={pmCopy.intervalHelp}
+                  keyboardType="number-pad"
                 />
-              ))}
-            </Section>
-            {preview.kind === "none" ? (
-              <Footnote>{pmCopy.previewNone}</Footnote>
-            ) : preview.kind === "failed" ? (
-              <Note tone="redline" icon="alert" body={pmCopy.previewFailed} />
-            ) : null}
-          </ScrollView>
-        </BusyForm>
-      </KeyboardAvoidingView>
+              </FieldGroup>
+              <FieldGroup>
+                <ChoiceField
+                  label={pmCopy.startDate}
+                  value={
+                    draft.start_on
+                      ? dayWithYear(draft.start_on)
+                      : pmCopy.startDate
+                  }
+                  error={errorFor("start_on")}
+                  help={pmCopy.startHelp}
+                  onPress={chooseDay}
+                />
+              </FieldGroup>
+              {ios && choosingDay ? (
+                <DateTimePicker
+                  mode="date"
+                  display="inline"
+                  value={new Date(`${draft.start_on || data.today}T12:00:00`)}
+                  onValueChange={(_, date) =>
+                    set("start_on", calendarDay(date))
+                  }
+                />
+              ) : null}
+              <SegmentedField
+                label={pmCopy.mode}
+                value={draft.mode}
+                onChange={(mode) => set("mode", mode)}
+                help={
+                  draft.mode === "fixed"
+                    ? pmCopy.fixedLine
+                    : pmCopy.floatingLine
+                }
+                choices={[
+                  { value: "fixed", label: pmCopy.fixed },
+                  { value: "floating", label: pmCopy.floating },
+                ]}
+              />
+              <FieldGroup>
+                <Field
+                  label={pmCopy.leadDays}
+                  value={draft.lead_days}
+                  onChangeText={(text) => set("lead_days", text)}
+                  onEndEditing={touch("lead_days")}
+                  error={errorFor("lead_days")}
+                  help={
+                    check.leadMax === null
+                      ? pmCopy.leadHelpNoMax
+                      : pmCopy.leadHelp(check.leadMax)
+                  }
+                  keyboardType="number-pad"
+                />
+              </FieldGroup>
+              <FieldGroup>
+                <Field
+                  label={pmCopy.workType}
+                  value={pmCopy.preventive}
+                  editable={false}
+                />
+                <ChoiceField
+                  label={pmCopy.subType}
+                  value={subType?.name ?? pmCopy.none}
+                  onPress={() => setPicking("sub_type")}
+                />
+                <Field
+                  label={pmCopy.hoursShort}
+                  spoken={pmCopy.estimatedHours}
+                  value={draft.estimated_hours}
+                  onChangeText={(text) => set("estimated_hours", text)}
+                  onEndEditing={touch("estimated_hours")}
+                  error={errorFor("estimated_hours")}
+                  help={pmCopy.hoursHelp}
+                  keyboardType="decimal-pad"
+                />
+              </FieldGroup>
+              <FieldGroup>
+                <ChoiceField
+                  label={pmCopy.defaultCrew}
+                  value={crew?.name ?? pmCopy.none}
+                  onPress={() => setPicking("crew")}
+                />
+                <ChoiceField
+                  label={pmCopy.urgency}
+                  value={urgencyLabels[draft.urgency]}
+                  onPress={() => setPicking("urgency")}
+                />
+              </FieldGroup>
+              {data.may.editTolerance ? (
+                <>
+                  <SegmentedField
+                    label={pmCopy.tolerance}
+                    value={draft.tolerance}
+                    onChange={(value) => set("tolerance", value)}
+                    choices={[
+                      {
+                        value: "site",
+                        label:
+                          data.facts.siteShare === null
+                            ? pmCopy.toleranceSiteUnknown
+                            : pmCopy.toleranceSite(
+                                String(pmPercent(data.facts.siteShare)),
+                              ),
+                      },
+                      { value: "pm", label: pmCopy.toleranceOwn },
+                    ]}
+                  />
+                  {draft.tolerance === "pm" ? (
+                    <FieldGroup>
+                      <Field
+                        label={pmCopy.tolerancePercent}
+                        value={draft.tolerance_percent}
+                        onChangeText={(text) => set("tolerance_percent", text)}
+                        onEndEditing={touch("tolerance_share")}
+                        error={errorFor("tolerance_share")}
+                        help={pmCopy.toleranceHelp}
+                        keyboardType="decimal-pad"
+                      />
+                    </FieldGroup>
+                  ) : null}
+                </>
+              ) : (
+                <FieldGroup>
+                  <Field
+                    label={pmCopy.tolerance}
+                    value={toleranceText(tolerance, hasInterval)}
+                    help={toleranceSource(tolerance)}
+                    editable={false}
+                  />
+                </FieldGroup>
+              )}
+              <Section title={pmCopy.contents}>
+                <InfoRow
+                  label={pmCopy.checklist}
+                  detail={pmChecklistLine(draft.checklist)}
+                  onPress={() => setSetup("checklist")}
+                />
+                <InfoRow
+                  label={pmCopy.instructions}
+                  detail={
+                    !pmId
+                      ? pmCopy.saveFirstTitle
+                      : cachedDetail
+                        ? pmInstructionsLine(cachedDetail.value.instructions)
+                        : undefined
+                  }
+                  onPress={() => setSetup("instructions")}
+                />
+                <InfoRow
+                  label={pmCopy.parts}
+                  detail={pmPartsLine(draft.parts)}
+                  onPress={() => setSetup("parts")}
+                />
+              </Section>
+              <Section title={pmCopy.preview}>
+                {rows.map((row) => (
+                  <InfoRow
+                    key={row.label}
+                    label={row.label}
+                    value={row.value}
+                    plain
+                  />
+                ))}
+              </Section>
+              {preview.kind === "none" ? (
+                <Footnote>{pmCopy.previewNone}</Footnote>
+              ) : preview.kind === "failed" ? (
+                <Note tone="redline" icon="alert" body={pmCopy.previewFailed} />
+              ) : null}
+            </ScrollView>
+          </BusyForm>
+        </KeyboardAvoidingView>
+      </Layer>
+      {setup === "checklist" ? (
+        <ChecklistSetup
+          data={data}
+          steps={draft.checklist}
+          refusal={carried}
+          back={toForm}
+          onChange={(steps) => set("checklist", steps)}
+        />
+      ) : setup === "parts" ? (
+        <PartsSetup
+          parts={draft.parts}
+          refusal={carried}
+          attempted={attempted}
+          back={toForm}
+          onChange={(parts) => set("parts", parts)}
+        />
+      ) : setup === "instructions" ? (
+        <InstructionsSetup
+          data={data}
+          pmId={pmId}
+          back={toForm}
+          onChanged={() => setInstructionsChanged(true)}
+        />
+      ) : null}
       {picking === "asset" ? (
         <OptionSheet
           title={pmCopy.chooseAsset}

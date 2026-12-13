@@ -785,7 +785,7 @@ function ResultEntry({
  * keeps its number. Save step commits one step. Offline, what was typed
  * stays and Save step waits for a connection.
  */
-function StepEditor({
+export function StepEditor({
   number,
   step,
   section,
@@ -794,9 +794,11 @@ function StepEditor({
   onCancel,
   onSave,
   announce,
+  nested = false,
+  submitLabel = words.saveStep,
 }: {
   number: number;
-  step: ChecklistStep | null;
+  step: (ChecklistStepFields & { id?: string }) | null;
   section: string;
   sections: readonly string[];
   online: boolean;
@@ -804,6 +806,9 @@ function StepEditor({
   /** Answers Hum's refusal, or null when saved. */
   onSave: (fields: ChecklistStepFields) => Promise<WorkOrdersFailure | null>;
   announce: (text: string) => void;
+  /** Inside another form (a PM's setup): a group, so Enter saves only the step. */
+  nested?: boolean;
+  submitLabel?: string;
 }) {
   const base = useId();
   const [draft, setDraft] = useState<StepDraft>(() =>
@@ -834,8 +839,8 @@ function StepEditor({
     setRefused(null);
   };
 
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
+  const submit = async (e?: FormEvent) => {
+    e?.preventDefault();
     if (!online || busy) return;
     setShown(true);
     if (!check.ok) {
@@ -894,171 +899,193 @@ function StepEditor({
     );
   };
 
+  const fields = (
+    <>
+      <h3 className="sr-only">{words.stepLabel(number)}</h3>
+      {field("title", words.title, (props) => (
+        <input
+          {...props}
+          ref={titleRef}
+          type="text"
+          className="hum-input"
+          placeholder={words.titlePlaceholder}
+          value={draft.title}
+          disabled={busy}
+          onChange={(e) => edit({ title: e.target.value })}
+        />
+      ))}
+      <fieldset role="presentation" className="cl-kinds">
+        <legend id={`${base}-kind-legend`} className="hum-label">
+          {words.type}
+        </legend>
+        <RadioGroup
+          aria-labelledby={`${base}-kind-legend`}
+          name={`${base}-kind`}
+          value={draft.kind}
+          onChange={(kind) =>
+            edit({ kind: kind as (typeof checklistStepKinds)[number] })
+          }
+          isDisabled={busy}
+          optionsClassName="cl-kind-options"
+        >
+          {checklistStepKinds.map((kind) => (
+            <RadioChoice
+              key={kind}
+              className={`cl-kind${draft.kind === kind ? " is-selected" : ""}`}
+              value={kind}
+            >
+              {({ isSelected, isFocusVisible }) => (
+                <>
+                  <RadioDot
+                    selected={isSelected}
+                    focusVisible={isFocusVisible}
+                  />
+                  <Icon id={kindIcons[kind]} size={20} />
+                  {checklistStepKindLabels[kind]}
+                </>
+              )}
+            </RadioChoice>
+          ))}
+        </RadioGroup>
+      </fieldset>
+      {draft.kind === "reading" ? (
+        <div className="cl-limits">
+          {field(
+            "reading_min",
+            words.minimum,
+            (props) => (
+              <input
+                {...props}
+                type="text"
+                inputMode="decimal"
+                className="hum-input wo-mono"
+                value={draft.min}
+                disabled={busy}
+                onChange={(e) => edit({ min: e.target.value })}
+              />
+            ),
+            true,
+          )}
+          {field(
+            "reading_max",
+            words.maximum,
+            (props) => (
+              <input
+                {...props}
+                type="text"
+                inputMode="decimal"
+                className="hum-input wo-mono"
+                value={draft.max}
+                disabled={busy}
+                onChange={(e) => edit({ max: e.target.value })}
+              />
+            ),
+            true,
+          )}
+          {field(
+            "reading_unit",
+            words.unit,
+            (props) => (
+              <input
+                {...props}
+                type="text"
+                className="hum-input"
+                placeholder={words.unitPlaceholder}
+                value={draft.unit}
+                disabled={busy}
+                onChange={(e) => edit({ unit: e.target.value })}
+              />
+            ),
+            true,
+          )}
+        </div>
+      ) : null}
+      <Checkbox
+        isSelected={draft.required}
+        isDisabled={busy}
+        onChange={(on) => edit({ required: on })}
+      >
+        {words.requiredLabel}
+      </Checkbox>
+      {field(
+        "section",
+        words.section,
+        (props) => (
+          <>
+            <input
+              {...props}
+              type="text"
+              className="hum-input"
+              list={`${base}-sections`}
+              value={draft.section}
+              disabled={busy}
+              onChange={(e) => edit({ section: e.target.value })}
+            />
+            <datalist id={`${base}-sections`}>
+              {sections.map((s) => (
+                <option key={s} value={s} />
+              ))}
+            </datalist>
+          </>
+        ),
+        true,
+      )}
+      {refused && refused.field === null ? (
+        <div className="wo-note is-redline" role="alert">
+          <Icon id="alert" size={16} />
+          <p>{refused.message}</p>
+        </div>
+      ) : null}
+      <div className="co-actions">
+        <button
+          type={nested ? "button" : "submit"}
+          className="hum-btn hum-btn--primary"
+          disabled={!online || busy}
+          aria-busy={busy ? true : undefined}
+          onClick={nested ? () => void submit() : undefined}
+        >
+          {busy ? words.saving : submitLabel}
+        </button>
+        <button
+          type="button"
+          className="hum-btn hum-btn--secondary"
+          disabled={busy}
+          onClick={onCancel}
+        >
+          {words.cancel}
+        </button>
+        {!online ? <p className="co-after">{words.needsConnection}</p> : null}
+      </div>
+    </>
+  );
+
   return (
     <li
-      id={step ? stepAnchor(step.id) : undefined}
-      tabIndex={step ? -1 : undefined}
+      id={step?.id ? stepAnchor(step.id) : undefined}
+      tabIndex={step?.id ? -1 : undefined}
       className="cl-step is-editing"
     >
       <span className="cl-num wo-mono" aria-hidden="true">
         {number}
       </span>
-      <form className="cl-editor" onSubmit={(e) => void submit(e)} noValidate>
-        <h3 className="sr-only">{words.stepLabel(number)}</h3>
-        {field("title", words.title, (props) => (
-          <input
-            {...props}
-            ref={titleRef}
-            type="text"
-            className="hum-input"
-            placeholder={words.titlePlaceholder}
-            value={draft.title}
-            disabled={busy}
-            onChange={(e) => edit({ title: e.target.value })}
-          />
-        ))}
-        <fieldset role="presentation" className="cl-kinds">
-          <legend id={`${base}-kind-legend`} className="hum-label">
-            {words.type}
-          </legend>
-          <RadioGroup
-            aria-labelledby={`${base}-kind-legend`}
-            name={`${base}-kind`}
-            value={draft.kind}
-            onChange={(kind) =>
-              edit({ kind: kind as (typeof checklistStepKinds)[number] })
-            }
-            isDisabled={busy}
-            optionsClassName="cl-kind-options"
-          >
-            {checklistStepKinds.map((kind) => (
-              <RadioChoice
-                key={kind}
-                className={`cl-kind${draft.kind === kind ? " is-selected" : ""}`}
-                value={kind}
-              >
-                {({ isSelected, isFocusVisible }) => (
-                  <>
-                    <RadioDot
-                      selected={isSelected}
-                      focusVisible={isFocusVisible}
-                    />
-                    <Icon id={kindIcons[kind]} size={20} />
-                    {checklistStepKindLabels[kind]}
-                  </>
-                )}
-              </RadioChoice>
-            ))}
-          </RadioGroup>
-        </fieldset>
-        {draft.kind === "reading" ? (
-          <div className="cl-limits">
-            {field(
-              "reading_min",
-              words.minimum,
-              (props) => (
-                <input
-                  {...props}
-                  type="text"
-                  inputMode="decimal"
-                  className="hum-input wo-mono"
-                  value={draft.min}
-                  disabled={busy}
-                  onChange={(e) => edit({ min: e.target.value })}
-                />
-              ),
-              true,
-            )}
-            {field(
-              "reading_max",
-              words.maximum,
-              (props) => (
-                <input
-                  {...props}
-                  type="text"
-                  inputMode="decimal"
-                  className="hum-input wo-mono"
-                  value={draft.max}
-                  disabled={busy}
-                  onChange={(e) => edit({ max: e.target.value })}
-                />
-              ),
-              true,
-            )}
-            {field(
-              "reading_unit",
-              words.unit,
-              (props) => (
-                <input
-                  {...props}
-                  type="text"
-                  className="hum-input"
-                  placeholder={words.unitPlaceholder}
-                  value={draft.unit}
-                  disabled={busy}
-                  onChange={(e) => edit({ unit: e.target.value })}
-                />
-              ),
-              true,
-            )}
-          </div>
-        ) : null}
-        <Checkbox
-          isSelected={draft.required}
-          isDisabled={busy}
-          onChange={(on) => edit({ required: on })}
+      {nested ? (
+        <fieldset
+          className="cl-editor"
+          aria-label={words.stepLabel(number)}
+          onKeyDown={(e) => {
+            if (e.key !== "Enter" || !(e.target instanceof HTMLInputElement))
+              return;
+            e.preventDefault();
+            void submit();
+          }}
         >
-          {words.requiredLabel}
-        </Checkbox>
-        {field(
-          "section",
-          words.section,
-          (props) => (
-            <>
-              <input
-                {...props}
-                type="text"
-                className="hum-input"
-                list={`${base}-sections`}
-                value={draft.section}
-                disabled={busy}
-                onChange={(e) => edit({ section: e.target.value })}
-              />
-              <datalist id={`${base}-sections`}>
-                {sections.map((s) => (
-                  <option key={s} value={s} />
-                ))}
-              </datalist>
-            </>
-          ),
-          true,
-        )}
-        {refused && refused.field === null ? (
-          <div className="wo-note is-redline" role="alert">
-            <Icon id="alert" size={16} />
-            <p>{refused.message}</p>
-          </div>
-        ) : null}
-        <div className="co-actions">
-          <button
-            type="submit"
-            className="hum-btn hum-btn--primary"
-            disabled={!online || busy}
-            aria-busy={busy ? true : undefined}
-          >
-            {busy ? words.saving : words.saveStep}
-          </button>
-          <button
-            type="button"
-            className="hum-btn hum-btn--secondary"
-            disabled={busy}
-            onClick={onCancel}
-          >
-            {words.cancel}
-          </button>
-          {!online ? <p className="co-after">{words.needsConnection}</p> : null}
-        </div>
-      </form>
+          {fields}
+        </fieldset>
+      ) : (
+        <form className="cl-editor" onSubmit={(e) => void submit(e)} noValidate>
+          {fields}
+        </form>
+      )}
     </li>
   );
 }

@@ -7,6 +7,7 @@ import {
   PM_DEFAULT_SHARE,
   type Pm,
   type PmCapabilities,
+  type PmCarriesRefusal,
   type PmCycleOutcome,
   type PmDraft,
   type PmDraftCheck,
@@ -445,21 +446,26 @@ export interface PmApiError {
   error: string;
   field?: string;
   problem?: string;
+  /** The step or part a checklist or parts refusal is about. */
+  index?: number;
 }
 
 export function parsePmApiError(body: unknown): PmApiError | null {
   if (typeof body !== "object" || body === null) return null;
-  const { error, field, problem } = body as Record<string, unknown>;
+  const { error, field, problem, index } = body as Record<string, unknown>;
   if (typeof error !== "string") return null;
   return {
     error,
     ...(typeof field === "string" && { field }),
     ...(typeof problem === "string" && { problem }),
+    ...(typeof index === "number" && { index }),
   };
 }
 
 export type PmSaveFailure =
   | { kind: "field"; field: PmField | null }
+  /** A checklist step or planned part Hum refused, shown at that row. */
+  | { kind: "contents"; refusal: PmCarriesRefusal }
   /** Someone saved first: show Hum's current PM beside the kept draft. */
   | { kind: "changed" }
   | { kind: "not_allowed" }
@@ -483,9 +489,14 @@ export function pmSaveFailure(
   answer: { kind: "refused"; error: PmApiError } | { kind: "unreachable" },
 ): PmSaveFailure {
   if (answer.kind === "unreachable") return { kind: "unreachable" };
-  const { error, field } = answer.error;
+  const { error, field, problem, index } = answer.error;
   switch (error) {
     case "bad_request":
+      if ((field === "checklist" || field === "parts") && problem)
+        return {
+          kind: "contents",
+          refusal: { field, problem, ...(index !== undefined && { index }) },
+        };
       return {
         kind: "field",
         field: (FORM_FIELDS as readonly string[]).includes(field ?? "")
@@ -512,6 +523,10 @@ export function saveFailureText(failure: PmSaveFailure): string {
   switch (failure.kind) {
     case "field":
       return pmCopy.fieldRefused;
+    case "contents":
+      return failure.refusal.field === "checklist"
+        ? pmCopy.checklistRefused
+        : pmCopy.partsRefused;
     case "changed":
       return pmCopy.changedBody;
     case "not_allowed":
@@ -587,8 +602,10 @@ export function previewRows(preview: PmPreview): PreviewRow[] {
 
 /** Whether a draft differs from where it started, so Back asks first. */
 export function draftChanged(draft: PmDraft, start: PmDraft): boolean {
-  return (Object.keys(draft) as (keyof PmDraft)[]).some(
-    (key) => draft[key] !== start[key],
+  return (Object.keys(draft) as (keyof PmDraft)[]).some((key) =>
+    key === "checklist" || key === "parts"
+      ? JSON.stringify(draft[key]) !== JSON.stringify(start[key])
+      : draft[key] !== start[key],
   );
 }
 

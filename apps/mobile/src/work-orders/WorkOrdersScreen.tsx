@@ -425,10 +425,24 @@ export interface PhoneWorkOrders {
   };
   revision: number;
   /** The site's PMs, to name a PM work order's PM, and Open PM when PMs may be read (#518). */
-  pms?: { list: readonly Pm[]; open: ((pmId: string) => void) | null };
+  pms?: {
+    list: readonly Pm[];
+    open: ((pmId: string) => void) | null;
+  };
   /** Outside agents' proposals on a work order (#572); left out where none can be read. */
   proposals?: PhoneProposals;
 }
+
+/**
+ * Draws the exact PM version an order was issued. The order page is a native
+ * Modal, so it calls this inside that Modal: a page drawn anywhere else in
+ * the shell stays hidden behind the order.
+ */
+type PmVersionPage = (version: {
+  pmId: string;
+  number: number;
+  back: { label: string; onPress: () => void };
+}) => ReactNode;
 
 export type WorkOrderOpen =
   | {
@@ -687,6 +701,7 @@ export function NoWorkOrders({
 export function WorkOrderScreens({
   data,
   open,
+  pmVersion,
   onOpen,
   onClose,
   onMessage,
@@ -694,6 +709,7 @@ export function WorkOrderScreens({
 }: {
   data: PhoneWorkOrders;
   open: WorkOrderOpen;
+  pmVersion: PmVersionPage | null;
   onOpen: (open: WorkOrderOpen | null) => void;
   onClose: () => void;
   onMessage: (text: string) => void;
@@ -741,6 +757,7 @@ export function WorkOrderScreens({
       fromToday={open.fromToday}
       fromInbox={open.fromInbox}
       fromPm={open.fromPm}
+      pmVersion={pmVersion}
       openHold={open.action === "hold"}
       toProposals={open.toProposals === true}
       onOpen={onOpen}
@@ -768,6 +785,7 @@ type Step =
   | { kind: "otherCost" }
   | { kind: "activity" }
   | { kind: "closeOut" }
+  | { kind: "pmVersion"; pmId: string; number: number }
   | {
       kind: "confirmFor";
       who: WaitingFor;
@@ -793,6 +811,7 @@ function WorkOrderPage({
   fromToday,
   fromInbox,
   fromPm,
+  pmVersion,
   openHold,
   toProposals,
   onOpen,
@@ -805,6 +824,7 @@ function WorkOrderPage({
   fromToday?: true;
   fromInbox?: true;
   fromPm?: string;
+  pmVersion: PmVersionPage | null;
   openHold: boolean;
   toProposals: boolean;
   onOpen: (open: WorkOrderOpen) => void;
@@ -898,6 +918,10 @@ function WorkOrderPage({
   const asset = data.assets.find((other) => other.id === order.asset_id);
   const provenance = pmProvenance(withPmNames(order, data.pms?.list ?? []));
   const openPm = data.pms?.open ?? null;
+  const plannedParts = (order.planned_parts ?? []).map((part, at) => ({
+    part,
+    id: `part-${at}`,
+  }));
   const checklist = data.checklist?.read(order);
   const canRunChecklist = mayRecordChecklist(
     order,
@@ -1841,6 +1865,21 @@ function WorkOrderPage({
               label={pmCopy.onTimeWindow}
               value={provenance.window}
             />
+            {pmVersion && order.pm ? (
+              <View key="version-link" style={styles.row}>
+                <TextButton
+                  align="start"
+                  label={pmCopy.openVersion(order.pm.version)}
+                  onPress={() =>
+                    setStep({
+                      kind: "pmVersion",
+                      pmId: provenance.pmId,
+                      number: order.pm?.version ?? 0,
+                    })
+                  }
+                />
+              </View>
+            ) : null}
             {openPm ? (
               <View key="open" style={styles.row}>
                 <TextButton
@@ -1850,6 +1889,17 @@ function WorkOrderPage({
                 />
               </View>
             ) : null}
+          </Group>
+        ) : null}
+        {plannedParts.length > 0 ? (
+          <Group title={pmCopy.parts}>
+            {plannedParts.map(({ part, id }) => (
+              <Fact
+                key={id}
+                label={part.name}
+                value={pmCopy.quantityLine(String(part.quantity))}
+              />
+            ))}
           </Group>
         ) : null}
         <Group title={words.plan} note={plan.plannerNote}>
@@ -1922,7 +1972,8 @@ function WorkOrderPage({
           step.kind === "setBack" ||
           step.kind === "plan" ||
           step.kind === "confirmFor" ||
-          step.kind === "otherCost"
+          step.kind === "otherCost" ||
+          step.kind === "pmVersion"
             ? "no-hide-descendants"
             : "auto"
         }
@@ -2246,6 +2297,13 @@ function WorkOrderPage({
           }}
         />
       ) : null}
+      {step.kind === "pmVersion" && pmVersion
+        ? pmVersion({
+            pmId: step.pmId,
+            number: step.number,
+            back: { label: order.code ?? pmCopy.openWorkOrder, onPress: back },
+          })
+        : null}
     </Modal>
   );
 }

@@ -7,7 +7,6 @@ import {
   type InstructionRow,
   managesDocuments,
   type VersionRef,
-  type WorkOrderDocuments,
 } from "@hum/session";
 import type { DocumentsFailure } from "./documents-api.ts";
 import { words } from "./documents-copy.ts";
@@ -148,10 +147,10 @@ export interface Approval {
 
 /** The approval Hum offers on an open document, from the list as it stands. */
 export function approvalOf(
-  state: ListState<WorkOrderDocuments>,
+  state: ListState<{ instructions?: InstructionRow[] }>,
   documentId: string,
 ): Approval | null {
-  const waiting = shownList(state)?.instructions.find(
+  const waiting = shownList(state)?.instructions?.find(
     (row) => row.id === documentId,
   )?.state.waiting;
   if (!waiting?.approve) return null;

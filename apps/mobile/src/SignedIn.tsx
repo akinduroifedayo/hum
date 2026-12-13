@@ -172,6 +172,7 @@ import { newPeopleMemory } from "./people/model.ts";
 import { PeopleScreen } from "./people/PeopleScreen";
 import { shareLink } from "./people/ui";
 import { pmsApi } from "./pms/api.ts";
+import { pmReadCache } from "./pms/contents.ts";
 import { refusalText as pmRefusalText } from "./pms/model.ts";
 import type { PhonePms } from "./pms/PmsScreen";
 import {
@@ -779,6 +780,7 @@ export function SignedIn({
     () => (siteId ? pmsApi(server, token, siteId) : null),
     [server, token, siteId],
   );
+  const pmReads = useMemo(() => (pmApi ? pmReadCache() : null), [pmApi]);
   const heldKey = held.join();
   const timeZone = session ? currentSite(session).time_zone : null;
   const requestsData = useMemo(() => {
@@ -1672,10 +1674,11 @@ export function SignedIn({
   });
   const pmMay = pmCapabilities(workRoles, guest);
   const pms: PhonePms | undefined =
-    opened && pmRecords && pmFacts && pmApi && siteId && pmMay.read
+    opened && pmRecords && pmFacts && pmApi && pmReads && siteId && pmMay.read
       ? {
           siteId,
           siteName: currentSite(shown).name,
+          timeZone: currentSite(shown).time_zone,
           today: siteToday(new Date(), currentSite(shown).time_zone),
           held: pmRecords.held,
           online: connection === "online" && !networkDown,
@@ -1685,6 +1688,7 @@ export function SignedIn({
           crews: schedule.crews.filter((crew) => crew.archived_at === null),
           subTypes: subTypesFor(subTypes, "preventive"),
           api: pmApi,
+          reads: pmReads,
           audit: recordAudit,
           skip: (pmId, target, reason, becausePaused) =>
             written(skipPmCycle(opened, pmId, target, reason, becausePaused)),

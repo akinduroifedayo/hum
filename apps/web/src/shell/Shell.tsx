@@ -782,9 +782,18 @@ export function Shell({
     onSignedOut: sites.onSitesChanged,
     assetsApi,
     ...(workOrders ? { workOrdersApi: workOrders.api } : {}),
+    ...(documents ? { documentsApi: documents.api } : {}),
   });
   const openPm = (id: string) => {
     pms.openPm(id);
+    setPage("pms");
+  };
+  const openPmVersion = (
+    id: string,
+    number: number,
+    from: { workOrderId: string; code: string },
+  ) => {
+    pms.openVersion(id, number, from);
     setPage("pms");
   };
   const meterAsset = assets.activeDetail?.ok
@@ -1881,7 +1890,9 @@ export function Shell({
                     onProposalCountsChanged: notifications.reloadCounts,
                   }
                 : {})}
-              {...(pms.may.read ? { onOpenPm: openPm } : {})}
+              {...(pms.may.read
+                ? { onOpenPm: openPm, onOpenPmVersion: openPmVersion }
+                : {})}
               onOpenAsset={(id) => {
                 const row = assets.tree.get(id);
                 if (!row) return;
