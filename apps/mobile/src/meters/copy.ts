@@ -5,8 +5,10 @@ import {
   forecastValue,
   type LateReason,
   type Meter,
+  type MeterHistory,
   type NoForecast,
   type MeterPoint as Point,
+  previousPoint,
   type MeterReading as Reading,
   type ReadingSource,
 } from "@hum/session";
@@ -14,10 +16,11 @@ import type { IconName } from "../shell/icons.tsx";
 
 /** The phone's meter words (#517), as the web's `meters-copy.ts` puts them. */
 
+/** A negative number takes the true minus sign, `\u22128,272`. */
 export function numberText(value: number) {
-  return new Intl.NumberFormat("en-US", { maximumFractionDigits: 12 }).format(
-    value,
-  );
+  return new Intl.NumberFormat("en-US", { maximumFractionDigits: 12 })
+    .format(value)
+    .replace("-", "\u2212");
 }
 
 export function rateText(value: number) {
@@ -159,9 +162,17 @@ export function storedFlagText(reading: Reading, meter: Meter) {
     : t("mobile.meters.hoursLimitShort");
 }
 
-/** The needs-check sentence for a stored flag. */
-export function flagSentence(reading: Reading, meter: Meter) {
-  if (reading.flag === "lower") return t("mobile.meters.lowerBodyShort");
+/** The needs-check sentence for a stored flag, naming the value a lower
+ * reading fell below. */
+export function flagSentence(
+  reading: Reading,
+  meter: Meter,
+  last: Point | undefined,
+) {
+  if (reading.flag === "lower")
+    return last
+      ? t("mobile.meters.lowerBody", { last: numberText(last.value) })
+      : t("mobile.meters.lowerBodyShort");
   return reading.flag === "high_use"
     ? t("mobile.meters.highUseBody", {
         multiple: checkedMultiple(reading, meter),
@@ -172,13 +183,18 @@ export function flagSentence(reading: Reading, meter: Meter) {
 /** The amber note's sentence for one reading waiting for a check. */
 export function needsCheckText(
   reading: Reading,
-  meter: Meter,
+  history: Pick<MeterHistory, "meter" | "confirmed">,
   timeZone: string,
 ) {
+  const { meter } = history;
   const values = {
     reading: readingText(reading.value, meter.unit),
     when: meterDate(reading.recorded_at, timeZone),
-    reason: flagSentence(reading, meter),
+    reason: flagSentence(
+      reading,
+      meter,
+      previousPoint(history.confirmed, reading),
+    ),
   };
   // A rollover or replacement only explains a lower reading.
   return reading.flag === "lower"

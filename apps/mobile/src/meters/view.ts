@@ -11,6 +11,7 @@ import {
   useForReading,
 } from "@hum/session";
 import type { SyncState } from "@hum/sync/device";
+import type { LabelVia } from "../labels/lookup.ts";
 import type { IconName } from "../shell/icons.tsx";
 import type {
   MeterDecision,
@@ -82,9 +83,10 @@ export interface GroupRow {
   icon: IconName;
   /** `14,280 hr`, or `No readings yet` when `empty`. */
   reading: string;
+  /** `13 Dec 00:45`, or `Just now` for a reading still on this phone. */
   when: string | null;
   empty: boolean;
-  /** `18.6 hr a day` or `No forecast`; none with no readings. */
+  /** `18.6 hr a day` or `No forecast yet`; none with no readings. */
   forecast: string | null;
   noForecast: boolean;
   toCheck: string | null;
@@ -93,7 +95,8 @@ export interface GroupRow {
 
 /**
  * An asset page row: the newest reading this phone made, else the last
- * confirmed one, with use per day and the readings waiting for a check.
+ * confirmed one, with use per day and the readings waiting for a check,
+ * counting the flags this phone raised on readings it hasn't sent.
  */
 export function groupRow(view: MeterView, timeZone: string): GroupRow {
   const { meter, summary } = view;
@@ -102,19 +105,28 @@ export function groupRow(view: MeterView, timeZone: string): GroupRow {
     ? { value: mine.value, at: mine.recorded_at }
     : summary.last_confirmed;
   const anyReading = view.history.readings.length > 0;
+  const flagged = view.history.readings.filter(
+    (r) => r.status === "flagged",
+  ).length;
   return {
     name: meter.name,
     icon: meterIcon(meter.kind),
     reading: shown
       ? readingText(shown.value, meter.unit)
       : t("mobile.meters.noReadings"),
-    when: shown ? meterDate(shown.at, timeZone) : null,
+    when: mine
+      ? t("mobile.meters.justNow")
+      : shown
+        ? meterDate(shown.at, timeZone)
+        : null,
     empty: !shown,
-    forecast: anyReading ? forecastText(view.average, meter.unit) : null,
+    forecast: !anyReading
+      ? null
+      : view.average === null
+        ? t("mobile.meters.noForecastYet")
+        : forecastText(view.average, meter.unit),
     noForecast: anyReading && view.average === null,
-    toCheck: summary.flagged
-      ? t("mobile.meters.needsCheck", { count: summary.flagged })
-      : null,
+    toCheck: flagged ? t("mobile.meters.needsCheck", { count: flagged }) : null,
     pending: pendingState(view.history.readings),
   };
 }
@@ -137,7 +149,7 @@ export interface ReadingRowView {
   pending: Exclude<SyncState, "synced"> | null;
 }
 
-/** The signed use since the reading before it, as `+38`. */
+/** The signed use since the reading before it, as `+38` or `\u221212`. */
 const useText = (use: number) => `${use >= 0 ? "+" : ""}${numberText(use)}`;
 
 /** One reading on the meter page, with only the states that speak. */
@@ -190,7 +202,7 @@ export function readingRow(
   if (reading.local && reading.status === "flagged")
     lines.push({
       kind: "provisional",
-      icon: "history",
+      icon: "sync",
       text: t("mobile.meters.provisional"),
     });
   return {
@@ -312,6 +324,17 @@ export function savedMessage(count: number, platform: "ios" | "android") {
 export interface Scan {
   assetId: string;
   at: number;
+}
+
+/** Only a scanned label counts as a scan; a typed code is `Typed`. */
+export function scanOf(
+  record: { kind: string; id: string },
+  via: LabelVia,
+  at: number,
+): Scan | null {
+  return record.kind === "asset" && via === "scan"
+    ? { assetId: record.id, at }
+    : null;
 }
 
 /** How long a scan of the asset counts for the readings taken after it. */

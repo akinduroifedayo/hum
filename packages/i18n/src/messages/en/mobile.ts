@@ -4074,6 +4074,8 @@ export const mobile = {
   "mobile.meters.readingWhen": "{reading} · {when}",
   "mobile.meters.averageLabel": "Average use per day, last 30 days",
   "mobile.meters.noForecast": "No forecast",
+  "mobile.meters.noForecastYet": "No forecast yet",
+  "mobile.meters.justNow": "Just now",
   "mobile.meters.noForecastHelp":
     "A forecast needs two confirmed readings in the last 30 days.",
   "mobile.meters.noForecastShortSpan":
@@ -4159,6 +4161,8 @@ export const mobile = {
   "mobile.meters.lower": "Lower than the last confirmed reading ({last})",
   "mobile.meters.lowerShort": "Lower than the last confirmed reading",
   "mobile.meters.lowerBodyShort": "is lower than the last confirmed reading",
+  "mobile.meters.lowerBody":
+    "is lower than the last confirmed reading ({last})",
   "mobile.meters.counterNext":
     "If the meter was replaced or rolled over, a Team lead, Planner or Supervisor records that next.",
   "mobile.meters.highUse":

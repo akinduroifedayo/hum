@@ -369,7 +369,7 @@ function CheckNote({
         tone="amber"
         icon="warning"
         title={t("mobile.meters.needsCheck", { count: waiting.length })}
-        body={needsCheckText(reading, view.meter, context.timeZone)}
+        body={needsCheckText(reading, view.history, context.timeZone)}
         action={action}
       />
       {write.error ? (

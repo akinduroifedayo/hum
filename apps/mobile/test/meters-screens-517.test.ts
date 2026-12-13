@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { MeterPoint, ReadingDecision } from "@hum/session";
+import { deltaText, needsCheckText } from "../src/meters/copy.ts";
 import type { MeterView, PhoneReading } from "../src/meters/data.ts";
 import {
   checkNoteText,
@@ -16,6 +17,7 @@ import {
   resetDraft,
   savedMessage,
   saveLabel,
+  scanOf,
   typedWhen,
 } from "../src/meters/view.ts";
 
@@ -177,7 +179,7 @@ describe("meter screen states (#517)", () => {
       TZ,
     );
     assert.equal(row.reading, "14,298 hr");
-    assert.equal(row.when, "7 Dec 09:41");
+    assert.equal(row.when, "Just now");
     assert.equal(row.pending, "saved_on_device");
     assert.equal(
       pendingState([
@@ -196,9 +198,25 @@ describe("meter screen states (#517)", () => {
     assert.equal(row.noForecast, false);
   });
 
-  it("says No forecast, never a made-up rate, with one reading", () => {
+  it("counts a flag this phone raised while its reading is queued", () => {
+    const row = groupRow(
+      view([
+        reading("r-1", 14_206, 0),
+        reading("local-1", 14_100, 2, {
+          status: "flagged",
+          flag: "lower",
+          local: true,
+          sync: "queued",
+        }),
+      ]),
+      TZ,
+    );
+    assert.equal(row.toCheck, "1 reading to check");
+  });
+
+  it("says No forecast yet, never a made-up rate, with one reading", () => {
     const row = groupRow(view([reading("r-1", 14_206, 0)], [], null), TZ);
-    assert.equal(row.forecast, "No forecast");
+    assert.equal(row.forecast, "No forecast yet");
     assert.equal(row.noForecast, true);
   });
 });
@@ -270,6 +288,7 @@ describe("meter page reading rows (#517)", () => {
       row.lines[1]?.text,
       "Checked on this phone. Hum checks again when it uploads, and that check counts.",
     );
+    assert.equal(row.lines[1]?.icon, "sync");
     assert.equal(row.pending, "queued");
     assert.equal(row.meta, "3 Dec 09:41 · Robin Tech · Typed");
   });
@@ -446,6 +465,44 @@ describe("recording readings (#517)", () => {
       label: "Typed",
     });
     assert.equal(readingSource(null, "asset-1", start, TZ).source, "typed");
+  });
+
+  it("counts only a scanned label as a scan, never a typed code", () => {
+    const asset = { kind: "asset", id: "asset-1" };
+    assert.deepEqual(scanOf(asset, "scan", start), {
+      assetId: "asset-1",
+      at: start,
+    });
+    assert.equal(scanOf(asset, "code", start), null);
+    assert.equal(
+      scanOf({ kind: "location", id: "loc-1" }, "scan", start),
+      null,
+    );
+  });
+
+  it("prints a negative change with the true minus sign", () => {
+    assert.equal(deltaText(-8_272, "cycles"), "\u22128,272 cycles");
+    assert.equal(deltaText(38, "hr"), "+38 hr");
+    const lower = reading("r-2", 14_100, 2, { status: "void" });
+    const after = reading("r-3", 14_190, 3);
+    const v = view([reading("r-1", 14_206, 0), lower, after]);
+    v.history.confirmed = [
+      point(reading("r-1", 14_206, 0)),
+      { ...point(after), value: 14_190 },
+    ];
+    assert.match(readingRow(after, v.history, undefined, TZ).meta, /\u221216$/);
+  });
+
+  it("names the last confirmed value a lower reading fell below", () => {
+    const flagged = reading("r-2", 140, 2, {
+      status: "flagged",
+      flag: "lower",
+    });
+    const v = view([reading("r-1", 8_412, 0), flagged]);
+    assert.equal(
+      needsCheckText(flagged, v.history, TZ),
+      "140 hr on 3 Dec 09:41 is lower than the last confirmed reading (8,412). It’s saved. Hum leaves it out of the forecast and due points until someone confirms it or records a rollover or replacement.",
+    );
   });
 
   it("counts the readings Save keeps on iPhone", () => {

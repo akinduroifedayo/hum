@@ -163,7 +163,7 @@ import { editLocations, locationsOf } from "./locations/store.ts";
 import { metersApi } from "./meters/api.ts";
 import type { MetersContext } from "./meters/context.ts";
 import { MetersGroup } from "./meters/MetersGroup";
-import { meterLoad, type Scan } from "./meters/view.ts";
+import { meterLoad, type Scan, scanOf } from "./meters/view.ts";
 import { newPeopleMemory } from "./people/model.ts";
 import { PeopleScreen } from "./people/PeopleScreen";
 import { shareLink } from "./people/ui";
@@ -822,8 +822,8 @@ export function SignedIn({
     setLabelScreen(null);
     setScreen(null);
     setAuditRecord({ table: record.kind, id: record.id, label: record.name });
-    if (record.kind === "asset")
-      setMeterScan({ assetId: record.id, at: Date.now() });
+    const scan = scanOf(record, pendingScan.via, Date.now());
+    if (scan) setMeterScan(scan);
     setPendingScan(null);
   }, [pendingScan, scannedRecord]);
   useEffect(() => {
