@@ -39,6 +39,7 @@ export * from "./other-cost.ts";
 export * from "./people.ts";
 export * from "./planner-week.ts";
 export * from "./plate-scenes.ts";
+export * from "./pm-ai-draft.ts";
 export * from "./pm-carries.ts";
 export * from "./pm-schedule.ts";
 export * from "./pms.ts";

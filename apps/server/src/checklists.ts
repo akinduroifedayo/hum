@@ -8,8 +8,6 @@ import {
 } from "@hum/db";
 import {
   type Action,
-  type CheckpointResult,
-  type CheckpointResultInput,
   type ChecklistResult,
   type ChecklistResultInput,
   type ChecklistSignoff,
@@ -17,6 +15,8 @@ import {
   type ChecklistStep,
   type ChecklistStepFields,
   type ChecklistTemplate,
+  type CheckpointResult,
+  type CheckpointResultInput,
   checklistResultOf,
   checklistSignoffOf,
   checklistState,
@@ -34,9 +34,9 @@ import {
   maySignOff,
   normaliseStepFields,
   resultValueFor,
+  stepsHoldingComplete,
   templateNameProblem,
   templateStepsFrom,
-  stepsHoldingComplete,
   templateStepsOf,
   trimmed,
   type WorkOrder,
@@ -57,6 +57,8 @@ import {
   applyCheckpointResult,
   checkpointResultsOf,
   checkpointsOf,
+  type LateCheckpointResult,
+  lateCheckpointResultsOf,
 } from "./route-checkpoints.ts";
 import { crewsOf } from "./schedule.ts";
 
@@ -85,6 +87,7 @@ export interface ChecklistView {
   /** A route's stops, in walking order, and every result for them (#522); empty otherwise. */
   checkpoints: WorkOrderCheckpoint[];
   checkpoint_results: CheckpointResult[];
+  late_checkpoint_results: LateCheckpointResult[];
   /** What the person asking may do here now. */
   may: { build: boolean; record: boolean; sign: boolean };
 }
@@ -253,6 +256,7 @@ async function view(
     state,
     checkpoints,
     checkpoint_results: checkpointResults,
+    late_checkpoint_results: await lateCheckpointResultsOf(tx.client, id),
     may: {
       build: mayBuildChecklist(roles) && !isLocked(order.status),
       record: mayRecord,

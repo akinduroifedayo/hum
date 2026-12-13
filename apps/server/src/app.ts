@@ -58,9 +58,9 @@ import {
   parseAuditFilter,
   parseCategoryCorrection,
   parseChecklistResultInput,
-  parseCheckpointResultInput,
   parseChecklistSignoffInput,
   parseChecklistStepChanges,
+  parseCheckpointResultInput,
   parseCloseOutChanges,
   parseCloseOutCommand,
   parseCloseOutSettingInput,
@@ -133,6 +133,7 @@ import type { Pool } from "pg";
 import { agentCall } from "./agent-policy.ts";
 import type { AgentCaller, AgentsService } from "./agents.ts";
 import type { AiService } from "./ai.ts";
+import type { AiAcceptance } from "./ai-acceptance.ts";
 import {
   type AssetTypesService,
   readAssetTypePatch,
@@ -195,6 +196,7 @@ import {
   type PictureSize,
   pictureSizeOf,
 } from "./picture-rendition.ts";
+import type { PmDraftsService } from "./pm-ai-draft.ts";
 import type { createRoutesService } from "./pm-routes.ts";
 import type { createPmsService } from "./pms.ts";
 import {
@@ -990,6 +992,8 @@ export function createApp({
     requestSuggestions?: ReturnType<typeof createRequestSuggestions>;
     /** Without it, the Draft week routes don't exist. */
     weekDrafts?: WeekDraftsService;
+    pmDrafts?: PmDraftsService;
+    aiAcceptance?: AiAcceptance;
     /** Without it, the labour cost routes don't exist (#416). */
     labour?: LabourService;
     /** Without it, the time sheet export press routes don't exist (#691). */
@@ -1043,6 +1047,8 @@ export function createApp({
     comments,
     requestSuggestions,
     weekDrafts,
+    pmDrafts,
+    aiAcceptance,
     nameplate,
     labour,
     timeSheetExports,
@@ -1686,6 +1692,7 @@ export function createApp({
           id: string,
           body: unknown,
           param: (name: string) => string,
+          signal: AbortSignal,
         ) => Promise<object>,
         success: 200 | 201 = 200,
       ) =>
@@ -1702,6 +1709,7 @@ export function createApp({
           id ?? "",
           c.req.method === "GET" ? null : await readBody(c),
           (name) => c.req.param(name) ?? "",
+          c.req.raw.signal,
         );
         if ("error" in result)
           return c.json(
@@ -1728,7 +1736,10 @@ export function createApp({
       ),
     );
     app.get(detail, pmRoute(pms.detail));
-    app.patch(detail, pmRoute(pms.save));
+    app.patch(
+      detail,
+      pmRoute((person, site, id, body) => pms.save(person, site, id, body)),
+    );
     app.post(`${detail}/skip`, pmRoute(pms.skip));
     app.post(`${detail}/switch-off`, pmRoute(pms.switchOff));
     app.post(`${detail}/switch-on`, pmRoute(pms.switchOn));
@@ -1768,6 +1779,29 @@ export function createApp({
       app.get(route, pmRoute(routes.detail));
       app.patch(route, pmRoute(routes.save));
     }
+    if (pmDrafts) {
+      const drafts = "/api/sites/:siteId/pm-drafts";
+      const draft = "/api/sites/:siteId/pm-drafts/:id";
+      app.get(drafts, pmRoute(pmDrafts.list));
+      app.post(
+        drafts,
+        pmRoute((person, site, _, body, __, signal) =>
+          pmDrafts.create(person, site, body, () => signal.aborted),
+        ),
+      );
+      app.get(draft, pmRoute(pmDrafts.detail));
+      app.post(`${draft}/fields`, pmRoute(pmDrafts.decide));
+      app.post(`${draft}/approve`, pmRoute(pmDrafts.approve));
+      app.post(`${draft}/reject`, pmRoute(pmDrafts.reject));
+      app.delete(
+        `${detail}/procedures/:documentId`,
+        pmRoute((person, site, id, _, param) =>
+          pmDrafts.unlink(person, site, id, param("documentId")),
+        ),
+      );
+    }
+    if (aiAcceptance)
+      app.get("/api/sites/:siteId/ai-acceptance", pmRoute(aiAcceptance));
   }
 
   if (meters) {

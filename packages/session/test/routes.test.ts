@@ -23,9 +23,12 @@ import {
 
 const SITE = "00000000-0000-4000-8000-000000000001";
 const ORDER = "00000000-0000-4000-8000-000000000002";
-const asset = (n: number) => `00000000-0000-4000-8000-0000000001${String(n).padStart(2, "0")}`;
-const meter = (n: number) => `00000000-0000-4000-8000-0000000002${String(n).padStart(2, "0")}`;
-const cpId = (n: number) => `00000000-0000-4000-8000-0000000003${String(n).padStart(2, "0")}`;
+const asset = (n: number) =>
+  `00000000-0000-4000-8000-0000000001${String(n).padStart(2, "0")}`;
+const meter = (n: number) =>
+  `00000000-0000-4000-8000-0000000002${String(n).padStart(2, "0")}`;
+const cpId = (n: number) =>
+  `00000000-0000-4000-8000-0000000003${String(n).padStart(2, "0")}`;
 
 const checkpoint = (
   n: number,
@@ -42,7 +45,7 @@ const checkpoint = (
 });
 
 const STEP = {
-  section: null,
+  section: "",
   kind: "pass_fail",
   title: "Belt tension",
   required: true,
@@ -74,7 +77,10 @@ const result = (
 describe("readRouteStops", () => {
   it("keeps the stops in order, lowercased, with their steps and meters", () => {
     const stops = readRouteStops([
-      { asset_id: asset(2).toUpperCase(), readings: [{ meter_id: meter(1), required: true }] },
+      {
+        asset_id: asset(2).toUpperCase(),
+        readings: [{ meter_id: meter(1), required: true }],
+      },
       {
         asset_id: asset(1),
         checklist: [STEP],
@@ -85,14 +91,22 @@ describe("readRouteStops", () => {
       stops.map((s) => s.asset_id),
       [asset(2), asset(1)],
     );
-    assert.deepEqual(stops[0]?.readings, [{ meter_id: meter(1), required: true }]);
+    assert.deepEqual(stops[0]?.readings, [
+      { meter_id: meter(1), required: true },
+    ]);
     assert.deepEqual(stops[0]?.checklist, []);
     assert.equal(stops[1]?.checklist.length, 1);
   });
 
   it("refuses no stops, an asset twice, a meter twice and unknown keys", () => {
-    assert.deepEqual(readRouteStops([]), { field: "checkpoints", problem: "invalid" });
-    assert.deepEqual(readRouteStops("x"), { field: "checkpoints", problem: "invalid" });
+    assert.deepEqual(readRouteStops([]), {
+      field: "checkpoints",
+      problem: "invalid",
+    });
+    assert.deepEqual(readRouteStops("x"), {
+      field: "checkpoints",
+      problem: "invalid",
+    });
     assert.deepEqual(
       readRouteStops([{ asset_id: asset(1) }, { asset_id: asset(1) }]),
       { field: "checkpoints", problem: "asset_twice", index: 1 },
@@ -115,7 +129,9 @@ describe("readRouteStops", () => {
       index: 0,
     });
     assert.deepEqual(
-      readRouteStops([{ asset_id: asset(1), readings: [{ meter_id: meter(1) }] }]),
+      readRouteStops([
+        { asset_id: asset(1), readings: [{ meter_id: meter(1) }] },
+      ]),
       { field: "checkpoints", problem: "invalid", index: 0, item: 0 },
     );
   });
@@ -139,7 +155,10 @@ describe("readRouteStops", () => {
 describe("checkpoint results", () => {
   it("parses a done or a skip with a reason, and nothing else", () => {
     assert.deepEqual(
-      parseCheckpointResultInput({ checkpoint_id: cpId(1).toUpperCase(), status: "done" }),
+      parseCheckpointResultInput({
+        checkpoint_id: cpId(1).toUpperCase(),
+        status: "done",
+      }),
       { checkpoint_id: cpId(1), status: "done" },
     );
     assert.deepEqual(
@@ -150,16 +169,30 @@ describe("checkpoint results", () => {
       }),
       { checkpoint_id: cpId(1), status: "skipped", reason: "Guard locked out" },
     );
-    assert.equal(parseCheckpointResultInput({ checkpoint_id: cpId(1), status: "skipped" }), null);
     assert.equal(
-      parseCheckpointResultInput({ checkpoint_id: cpId(1), status: "done", reason: "x" }),
+      parseCheckpointResultInput({ checkpoint_id: cpId(1), status: "skipped" }),
       null,
     );
     assert.equal(
-      parseCheckpointResultInput({ checkpoint_id: cpId(1), status: "done", extra: 1 }),
+      parseCheckpointResultInput({
+        checkpoint_id: cpId(1),
+        status: "done",
+        reason: "x",
+      }),
       null,
     );
-    assert.equal(parseCheckpointResultInput({ checkpoint_id: "nope", status: "done" }), null);
+    assert.equal(
+      parseCheckpointResultInput({
+        checkpoint_id: cpId(1),
+        status: "done",
+        extra: 1,
+      }),
+      null,
+    );
+    assert.equal(
+      parseCheckpointResultInput({ checkpoint_id: "nope", status: "done" }),
+      null,
+    );
   });
 
   it("reads stored rows", () => {
@@ -172,7 +205,10 @@ describe("checkpoint results", () => {
     assert.equal(row?.recorded_at, "2026-12-01T10:00:00.000Z");
     assert.equal(row?.sync_seq, 12);
     assert.equal(checkpointResultOf({ ...result(1), status: "skipped" }), null);
-    assert.equal(workOrderCheckpointOf({ ...checkpoint(1), state: "gone" }), null);
+    assert.equal(
+      workOrderCheckpointOf({ ...checkpoint(1), state: "gone" }),
+      null,
+    );
     assert.deepEqual(
       workOrderCheckpointOf({ ...checkpoint(1), readings: "[]" })?.readings,
       [],
@@ -181,7 +217,12 @@ describe("checkpoint results", () => {
 
   it("counts the first to reach Hum and keeps the rest", () => {
     const first = result(1, { recorded_by: "person-a", sync_seq: 5 });
-    const second = result(1, { recorded_by: "person-b", sync_seq: 9, status: "skipped", reason: "Busy" });
+    const second = result(1, {
+      recorded_by: "person-b",
+      sync_seq: 9,
+      status: "skipped",
+      reason: "Busy",
+    });
     const counted = countedCheckpointResults([second, first]);
     assert.equal(counted.get(cpId(1))?.id, first.id);
     assert.equal(counted.size, 1);
@@ -236,9 +277,9 @@ describe("route progress", () => {
       { id: "s0", checkpoint_id: undefined },
     ];
     assert.deepEqual(
-      stepsHoldingComplete(steps, stops, [result(2, { status: "skipped", reason: "No access" })]).map(
-        (s) => s.id,
-      ),
+      stepsHoldingComplete(steps, stops, [
+        result(2, { status: "skipped", reason: "No access" }),
+      ]).map((s) => s.id),
       ["s1", "s0"],
     );
     assert.equal(stepsHoldingComplete(steps, [], []).length, steps.length);
@@ -260,14 +301,20 @@ describe("route progress", () => {
       steps: ["s1"],
       meters: [meter(1)],
     });
-    assert.deepEqual(checkpointHeld(stop, steps, [{ step_id: "s1" }], [meter(1)]), {
-      steps: [],
-      meters: [],
-    });
+    assert.deepEqual(
+      checkpointHeld(stop, steps, [{ step_id: "s1" }], [meter(1)]),
+      {
+        steps: [],
+        meters: [],
+      },
+    );
   });
 
   it("raises a follow-up from a stop's step for that stop's asset", () => {
-    assert.equal(routeFollowUpAsset({ checkpoint_id: cpId(2) }, stops), asset(2));
+    assert.equal(
+      routeFollowUpAsset({ checkpoint_id: cpId(2) }, stops),
+      asset(2),
+    );
     assert.equal(routeFollowUpAsset({ checkpoint_id: undefined }, stops), null);
   });
 });
@@ -324,12 +371,16 @@ describe("route part lines", () => {
   it("may name an asset on a part line, and only as an id", () => {
     assert.deepEqual(
       parseCloseOutChanges({
-        parts_used: [{ name: "V-belt", quantity: 2, asset_id: asset(2).toUpperCase() }],
+        parts_used: [
+          { name: "V-belt", quantity: 2, asset_id: asset(2).toUpperCase() },
+        ],
       }),
       { parts_used: [{ name: "V-belt", quantity: 2, asset_id: asset(2) }] },
     );
     assert.equal(
-      parseCloseOutChanges({ parts_used: [{ name: "V-belt", quantity: 2, asset_id: "pump" }] }),
+      parseCloseOutChanges({
+        parts_used: [{ name: "V-belt", quantity: 2, asset_id: "pump" }],
+      }),
       null,
     );
     assert.equal(

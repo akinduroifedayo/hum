@@ -10,8 +10,8 @@ import {
 import type { Pool } from "pg";
 import { actAs, heldList, mayDo, rolesAt, rolesOnWorkOrder } from "./access.ts";
 import { emitEvent } from "./events.ts";
-import { checkpointAssetsOf } from "./route-checkpoints.ts";
 import { type Meter, readMeterHistory } from "./meter-history.ts";
+import { checkpointAssetsOf } from "./route-checkpoints.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 function id(x: unknown): x is string {

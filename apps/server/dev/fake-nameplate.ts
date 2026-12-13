@@ -9,7 +9,9 @@ import { type AiConfig, parseAiConfig } from "../src/ai.ts";
  * close-out draft (#165) proposes the first entry of each list, a part and
  * a follow-up from a sample Spanish note; a recording under 2 KB gets a
  * malformed answer, so the failure state shows. A draft week (#175) puts
- * every open work order on the week's first working shift.
+ * every open work order on the week's first working shift. A PM draft (#525)
+ * takes its title from the first line it was sent and its interval from the
+ * first "every N days, weeks or months", and finds no support for the rest.
  * `HUM_DEV_FAKE_AI_DELAY_MS`
  * (default 1500) holds each answer so the reading and drafting states show.
  */
@@ -42,6 +44,7 @@ export function createDevNameplateAi(env = process.env): {
     if (feature === "structured_close_out")
       return Response.json(draftFor(data));
     if (feature === "week_drafts") return Response.json(weekDraftFor(data));
+    if (feature === "pm_drafts") return Response.json(pmDraftFor(data));
     return Response.json(
       answerFor(String(data.photo), data.asset_types as string[]),
     );
@@ -155,5 +158,45 @@ function weekDraftFor(data: Record<string, unknown>): unknown {
       crew_id: crew && crew !== "-" ? crew : null,
       reason: "Placed by the development fake",
     })),
+  };
+}
+
+const DAYS = { day: 1, week: 7, month: 30 } as const;
+
+/** A PM draft citing the words it was sent, in the provider contract README documents. */
+function pmDraftFor(data: Record<string, unknown>): unknown {
+  const pages = (data.manual_pages as string[] | undefined)?.map((sent) => {
+    const [head = "", ...lines] = sent.split("\n");
+    return { page: Number(head.slice(3)), text: lines.join("\n") };
+  }) ?? [{ page: null, text: String(data.description) }];
+  const every = /every (?:(\d+) )?(day|week|month)s?/i;
+  const found = pages.find(({ text }) => every.test(text)) ?? pages[0];
+  if (!found) return { fields: {}, checklist: [], parts: [] };
+  const cite = (quote: string, why: string) => ({
+    page: found.page,
+    quote,
+    heading: null,
+    why,
+  });
+  const line = (found.text.split(/[\n.]/)[0] ?? "").trim().slice(0, 120);
+  const match = every.exec(found.text);
+  const days =
+    Number(match?.[1] ?? 1) *
+    DAYS[(match?.[2]?.toLowerCase() ?? "day") as keyof typeof DAYS];
+  return {
+    fields: {
+      title: { value: line, ...cite(line, "The source names this job.") },
+      ...(match && {
+        interval_days: {
+          value: days,
+          ...cite(
+            match[0],
+            `The source says “${match[0]}”. Hum wrote it as ${days} days.`,
+          ),
+        },
+      }),
+    },
+    checklist: [],
+    parts: [],
   };
 }

@@ -38,7 +38,12 @@ const staff: Record<string, [string, Role]> = {
 const as = (who: string) => tokens.get(who) ?? "";
 const id = (who: string) => ids.get(who) as string;
 
-async function call(token: string, method: string, path: string, body?: unknown) {
+async function call(
+  token: string,
+  method: string,
+  path: string,
+  body?: unknown,
+) {
   const res = await h.app.request(`http://hum.test${path}`, {
     method,
     headers: {
@@ -167,7 +172,10 @@ async function round(name: string, startedBy?: string): Promise<Round> {
         person_id: id(who),
         roles: [staff[who]?.[1]],
       });
-    const line = await createRecord(tx, "location", { site_id: site, name: "Line 3" });
+    const line = await createRecord(tx, "location", {
+      site_id: site,
+      name: "Line 3",
+    });
     const pump = await createRecord(tx, "asset", {
       site_id: site,
       location_id: line.id,
@@ -186,7 +194,12 @@ async function round(name: string, startedBy?: string): Promise<Round> {
       kind: "counter",
       unit: "h",
     });
-    return { line: line.id, pump: pump.id, gearbox: gearbox.id, meter: meter.id };
+    return {
+      line: line.id,
+      pump: pump.id,
+      gearbox: gearbox.id,
+      meter: meter.id,
+    };
   });
   const route = await ok(as("Planner"), "POST", `/api/sites/${site}/routes`, {
     location_id: made.line,
@@ -200,7 +213,7 @@ async function round(name: string, startedBy?: string): Promise<Round> {
         asset_id: made.gearbox,
         checklist: [
           {
-            section: null,
+            section: "",
             kind: "pass_fail",
             title: "Breather clear",
             required: false,
@@ -220,12 +233,22 @@ async function round(name: string, startedBy?: string): Promise<Round> {
     assignee_ids: [id("Tom")],
   });
   if (startedBy) {
-    await ok(as("Planner"), "POST", `/api/work-orders/${order}/plan`, { from: "approved" });
+    await ok(as("Planner"), "POST", `/api/work-orders/${order}/plan`, {
+      from: "approved",
+    });
     await readyToSchedule(h.pool, id("Planner"), order);
-    await ok(as("Planner"), "POST", `/api/work-orders/${order}/schedule`, { from: "planned" });
-    await ok(as(startedBy), "POST", `/api/work-orders/${order}/start`, { from: "scheduled" });
+    await ok(as("Planner"), "POST", `/api/work-orders/${order}/schedule`, {
+      from: "planned",
+    });
+    await ok(as(startedBy), "POST", `/api/work-orders/${order}/start`, {
+      from: "scheduled",
+    });
   }
-  const view = await ok(as("Supervisor"), "GET", `/api/work-orders/${order}/checklist`);
+  const view = await ok(
+    as("Supervisor"),
+    "GET",
+    `/api/work-orders/${order}/checklist`,
+  );
   return {
     site,
     ...made,
@@ -236,12 +259,17 @@ async function round(name: string, startedBy?: string): Promise<Round> {
   };
 }
 
-const result = (r: Round, checkpoint: string, fields: Answer, made_at?: string): Sent => ({
+const result = (
+  r: Round,
+  checkpoint: string,
+  fields: Answer,
+  made_at?: string,
+): Sent => ({
   table: "checkpoint_result",
   record_id: randomUUID(),
   site_id: r.site,
   op: "create",
-  ...(made_at && { made_at }),
+  ...(made_at && { made_at, made_offline: true }),
   fields: { work_order_id: r.order, checkpoint_id: checkpoint, ...fields },
 });
 
@@ -250,7 +278,7 @@ const reading = (r: Round, value: number, made_at?: string): Sent => ({
   record_id: randomUUID(),
   site_id: r.site,
   op: "create",
-  ...(made_at && { made_at }),
+  ...(made_at && { made_at, made_offline: true }),
   fields: { meter_id: r.meter, work_order_id: r.order, value, source: "typed" },
 });
 
@@ -258,14 +286,25 @@ const reading = (r: Round, value: number, made_at?: string): Sent => ({
 async function closed(r: Round) {
   applied(await push(as("Dana"), result(r, r.stops[0], { status: "done" })));
   applied(
-    await push(as("Dana"), result(r, r.stops[1], { status: "skipped", reason: "Guard locked out" })),
+    await push(
+      as("Dana"),
+      result(r, r.stops[1], { status: "skipped", reason: "Guard locked out" }),
+    ),
   );
-  await ok(as("Dana"), "POST", `/api/work-orders/${r.order}/complete`, { from: "in_progress" });
-  await ok(as("Supervisor"), "POST", `/api/work-orders/${r.order}/close`, { from: "complete" });
+  await ok(as("Dana"), "POST", `/api/work-orders/${r.order}/complete`, {
+    from: "in_progress",
+  });
+  await ok(as("Supervisor"), "POST", `/api/work-orders/${r.order}/close`, {
+    from: "complete",
+  });
 }
 
 async function reviewName(r: Round, reviewId: string) {
-  const inbox = await ok(as("Supervisor"), "GET", `/api/sites/${r.site}/conflicts`);
+  const inbox = await ok(
+    as("Supervisor"),
+    "GET",
+    `/api/sites/${r.site}/conflicts`,
+  );
   return inbox.review.find((x: Answer) => x.row.id === reviewId)?.record?.name;
 }
 
@@ -300,7 +339,12 @@ describe("two phones on one route offline (#522)", () => {
     const earlier = new Date(humNow() - 3_600_000).toISOString();
     const dana = changeOf(result(r, r.stops[0], { status: "done" }));
     const tom = changeOf(
-      result(r, r.stops[0], { status: "skipped", reason: "Pump was running" }, earlier),
+      result(
+        r,
+        r.stops[0],
+        { status: "skipped", reason: "Pump was running" },
+        earlier,
+      ),
     );
     applied(await send(as("Dana"), dana));
     applied(await send(as("Tom"), tom));
@@ -338,7 +382,11 @@ describe("two phones on one route offline (#522)", () => {
       readings.rows.map((x) => x.source),
       ["route_checkpoint", "route_checkpoint"],
     );
-    const page = await ok(as("Supervisor"), "GET", `/api/sites/${r.site}/routes/${r.route}`);
+    const page = await ok(
+      as("Supervisor"),
+      "GET",
+      `/api/sites/${r.site}/routes/${r.route}`,
+    );
     const first = page.open_work_order.checkpoints[0].result;
     assert.equal(first.id, dana.record_id);
     assert.equal(first.status, "done");
@@ -379,6 +427,7 @@ describe("a checkpoint entry that reaches Hum late (#522, WO rule 18)", () => {
         site_id: r.site,
         op: "create",
         made_at: before,
+        made_offline: true,
         fields: { work_order_id: r.order, step_id: r.step, outcome: "fail" },
       }),
     );
@@ -437,7 +486,10 @@ describe("a checkpoint entry that reaches Hum late (#522, WO rule 18)", () => {
       await push(as("Tom"), result(r, r.stops[0], { status: "done" }, before)),
     );
     assert.equal((await review(late))?.late_reason, "cancelled");
-    assert.equal(await reviewName(r, late), "Checkpoint 1 · Transfer pump AST-0001");
+    assert.equal(
+      await reviewName(r, late),
+      "Checkpoint 1 · Transfer pump AST-0001",
+    );
     applied(await decide(late, { kind: "accept", seen: 0 }));
     await pastUndo();
     const decided = await review(late);
@@ -445,6 +497,20 @@ describe("a checkpoint entry that reaches Hum late (#522, WO rule 18)", () => {
     assert.notEqual(decided?.resolution, "rejected");
     assert.equal(await statusOf(r.order), "cancelled");
     assert.deepEqual(await outcome(), was);
+    const { late_checkpoint_results: kept } = await ok(
+      as("Supervisor"),
+      "GET",
+      `/api/work-orders/${r.order}/checklist`,
+    );
+    assert.deepEqual(
+      kept.map((x: Answer) => [
+        x.review_id,
+        x.checkpoint_id,
+        x.person_id,
+        x.value,
+      ]),
+      [[late, r.stops[0], id("Tom"), { status: "done" }]],
+    );
   });
 
   it("on reject keeps it out with a reason its author sees", async () => {
@@ -454,10 +520,17 @@ describe("a checkpoint entry that reaches Hum late (#522, WO rule 18)", () => {
     const late = lateId(
       await push(
         as("Tom"),
-        result(r, r.stops[0], { status: "skipped", reason: "No access" }, before),
+        result(
+          r,
+          r.stops[0],
+          { status: "skipped", reason: "No access" },
+          before,
+        ),
       ),
     );
-    applied(await decide(late, { kind: "reject", reason: "Dana did this stop" }));
+    applied(
+      await decide(late, { kind: "reject", reason: "Dana did this stop" }),
+    );
     await pastUndo();
     const own = (await pulled(as("Tom"), r.site)).find(
       (x) => x.table === "sync_conflict" && x.row.id === late,
@@ -465,7 +538,10 @@ describe("a checkpoint entry that reaches Hum late (#522, WO rule 18)", () => {
     const row = parseReviewRow(own?.row);
     assert.equal(row?.status, "resolved");
     assert.equal(row?.detail && row.resolution, "rejected");
-    assert.equal(row?.detail && row.resolution === "rejected" && row.reject_reason, "Dana did this stop");
+    assert.equal(
+      row?.detail && row.resolution === "rejected" && row.reject_reason,
+      "Dana did this stop",
+    );
     assert.equal(await statusOf(r.order), "closed");
   });
 
@@ -504,7 +580,10 @@ describe("a guest on a route (#522, Roles rule 8)", () => {
     });
     applied(await push(as("Dana"), result(r, r.stops[0], { status: "done" })));
     const other = await withActor(h.pool, h.admin, async (tx) => {
-      const place = await createRecord(tx, "location", { site_id: r.site, name: "Boiler room" });
+      const place = await createRecord(tx, "location", {
+        site_id: r.site,
+        name: "Boiler room",
+      });
       const boiler = await createRecord(tx, "asset", {
         site_id: r.site,
         location_id: place.id,
@@ -519,33 +598,70 @@ describe("a guest on a route (#522, Roles rule 8)", () => {
       });
       return { place: place.id, boiler: boiler.id, meter: meter.id };
     });
-    const theirs = await ok(as("Planner"), "POST", `/api/sites/${r.site}/routes`, {
-      location_id: other.place,
-      title: "Boiler room round",
-      interval_days: 10,
-      start_on: siteDay(-5),
-      lead_days: 7,
-      checkpoints: [{ asset_id: other.boiler, readings: [{ meter_id: other.meter, required: false }] }],
-    });
+    const theirs = await ok(
+      as("Planner"),
+      "POST",
+      `/api/sites/${r.site}/routes`,
+      {
+        location_id: other.place,
+        title: "Boiler room round",
+        interval_days: 10,
+        start_on: siteDay(-5),
+        lead_days: 7,
+        checkpoints: [
+          {
+            asset_id: other.boiler,
+            readings: [{ meter_id: other.meter, required: false }],
+          },
+        ],
+      },
+    );
     assert.ok(theirs.open_work_order?.id);
 
     const rows = await pulled(kai.token, r.site);
-    const of = (table: string) => rows.filter((x) => x.table === table).map((x) => x.row);
+    const of = (table: string) =>
+      rows.filter((x) => x.table === table).map((x) => x.row);
     assert.deepEqual(
-      of("work_order_checkpoint").map((x) => x.id).sort(),
+      of("work_order_checkpoint")
+        .map((x) => x.id)
+        .sort(),
       [...r.stops].sort(),
     );
     const results = of("checkpoint_result");
     assert.equal(results.length, 1);
     assert.equal(results[0]?.work_order_id, r.order);
-    assert.equal(results[0]?.recorded_by_name, "", "another person's name stays hidden");
-    assert.deepEqual(of("asset").map((x) => x.id).sort(), [r.pump, r.gearbox].sort());
-    assert.deepEqual(of("meter").map((x) => x.id), [r.meter]);
-    assert.deepEqual(of("location").map((x) => x.id), [r.line]);
-    assert.deepEqual(of("work_order").map((x) => x.id), [r.order]);
+    assert.equal(
+      results[0]?.recorded_by_name,
+      "",
+      "another person's name stays hidden",
+    );
+    assert.deepEqual(
+      of("asset")
+        .map((x) => x.id)
+        .sort(),
+      [r.pump, r.gearbox].sort(),
+    );
+    assert.deepEqual(
+      of("meter").map((x) => x.id),
+      [r.meter],
+    );
+    assert.deepEqual(
+      of("location").map((x) => x.id),
+      [r.line],
+    );
+    assert.deepEqual(
+      of("work_order").map((x) => x.id),
+      [r.order],
+    );
 
     applied(
-      await push(kai.token, result(r, r.stops[1], { status: "skipped", reason: "Guard locked out" })),
+      await push(
+        kai.token,
+        result(r, r.stops[1], {
+          status: "skipped",
+          reason: "Guard locked out",
+        }),
+      ),
     );
     applied(await push(kai.token, reading(r, 77)));
     const mine = (await pulled(kai.token, r.site)).filter(

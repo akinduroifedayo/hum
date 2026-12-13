@@ -259,6 +259,23 @@ describe("work order fields", () => {
       read?.pm,
     );
   });
+
+  it("keeps a route order's PM link, grouped by the location it names", () => {
+    const read = workOrderOf({
+      ...order(),
+      pm_id: "00000000-0000-4000-8000-0000000000b2",
+      pm_cycle_index: 1,
+      pm_due_on: "2026-12-20",
+      pm_version: 1,
+      pm_tolerance_days: 2,
+    });
+    assert.equal(read?.asset_id, null);
+    assert.equal(read?.pm?.due_on, "2026-12-20");
+    assert.equal(
+      read?.pm?.group_key,
+      "00000000-0000-4000-8000-0000000000aa:2026-12-14",
+    );
+  });
 });
 
 const SITE = "00000000-0000-4000-8000-000000000d02";

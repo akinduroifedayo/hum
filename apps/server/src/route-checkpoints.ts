@@ -1,22 +1,24 @@
 import { type ActorTx, createRecord, updateRecord } from "@hum/db";
 import { t as sessionText } from "@hum/i18n/session";
 import {
+  type ChecklistResult,
+  type ChecklistStep,
   type CheckpointResult,
   type CheckpointResultInput,
   type CheckpointState,
-  type ChecklistResult,
-  type ChecklistStep,
   checklistResultOf,
   checklistStepOf,
   checkpointHeld,
   checkpointResultOf,
   countedCheckpointResults,
   isLocked,
+  type LateReason,
   mayRecordChecklist,
   type PmCheckpointDecision,
   type PmCheckpointOutcome,
   type PmCycleOutcome,
   type PmState,
+  type ReviewResolution,
   type RouteStop,
   routeOutcomeCount,
   routeProgress,
@@ -76,6 +78,40 @@ export async function checkpointResultsOf(
   return res.rows
     .map(checkpointResultOf)
     .filter((r): r is CheckpointResult => r !== null);
+}
+
+/** A checkpoint entry that reached Hum late, open or decided (WO rule 18). */
+export interface LateCheckpointResult {
+  review_id: string;
+  checkpoint_id: string;
+  person_id: string;
+  value: { status: CheckpointResult["status"]; reason?: string };
+  late_reason: LateReason;
+  late_at: Date;
+  status: "open" | "resolved";
+  resolution: ReviewResolution | null;
+}
+
+/** Its late entries, oldest first: one kept as a note on a Cancelled order shows here only. */
+export async function lateCheckpointResultsOf(
+  db: Db,
+  workOrderId: string,
+): Promise<LateCheckpointResult[]> {
+  const late = await db.query<LateCheckpointResult>(
+    `SELECT c.id AS review_id, c.client_person_id AS person_id,
+            ch.payload -> 'fields' ->> 'checkpoint_id' AS checkpoint_id,
+            jsonb_strip_nulls(jsonb_build_object(
+              'status', ch.payload -> 'fields' -> 'status',
+              'reason', ch.payload -> 'fields' -> 'reason')) AS value,
+            c.late_reason, c.late_at, c.status, c.resolution
+     FROM sync_conflict c
+     JOIN sync_change ch ON ch.change_id = c.change_id
+     WHERE c.route = 'review_queue' AND c.table_name = 'checkpoint_result'
+       AND ch.payload -> 'fields' ->> 'work_order_id' = $1::text
+     ORDER BY c.created_at, c.id`,
+    [workOrderId],
+  );
+  return late.rows;
 }
 
 /** The counted results of the active checkpoints, for the engine's Complete. */
@@ -195,13 +231,22 @@ export async function routeEntryAsset(
   const UUID = /^[0-9a-f-]{36}$/i;
   const sql =
     table === "checkpoint_result"
-      ? ["checkpoint_id", "SELECT asset_id FROM work_order_checkpoint WHERE id = $1 AND site_id = $2"]
+      ? [
+          "checkpoint_id",
+          "SELECT asset_id FROM work_order_checkpoint WHERE id = $1 AND site_id = $2",
+        ]
       : table === "checklist_result"
-        ? ["step_id", `SELECT c.asset_id FROM checklist_step s
+        ? [
+            "step_id",
+            `SELECT c.asset_id FROM checklist_step s
             JOIN work_order_checkpoint c ON c.id = s.checkpoint_id
-            WHERE s.id = $1 AND s.site_id = $2`]
+            WHERE s.id = $1 AND s.site_id = $2`,
+          ]
         : table === "meter_reading"
-          ? ["meter_id", "SELECT asset_id FROM meter WHERE id = $1 AND site_id = $2"]
+          ? [
+              "meter_id",
+              "SELECT asset_id FROM meter WHERE id = $1 AND site_id = $2",
+            ]
           : null;
   const value = sql ? id(sql[0] as string) : null;
   if (!sql || !value || !UUID.test(value)) return null;

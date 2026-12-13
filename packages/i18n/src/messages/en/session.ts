@@ -43,6 +43,11 @@ export const session = {
   "session.ai.AI_FEATURES.pm_drafts.label": "PM drafts",
   "session.ai.AI_FEATURES.pm_drafts.sends.label": "asset type and nameplate",
   "session.ai.AI_FEATURES.pm_drafts.sends.label.2": "manual pages",
+  "session.ai.AI_FEATURES.pm_drafts.sends.label.3":
+    "the words typed for the PM",
+  "session.ai.AI_FEATURES.pm_drafts.sends.label.4": "the site’s language",
+  "session.ai.AI_FEATURES.pm_drafts.sends.label.5":
+    "this site’s earlier PMs and corrections",
   "session.ai.AI_FEATURES.week_drafts.label": "Week drafts",
   "session.ai.AI_FEATURES.week_drafts.sends.label": "PMs due",
   "session.ai.AI_FEATURES.week_drafts.sends.label.2": "open work orders",

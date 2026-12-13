@@ -127,6 +127,10 @@ export const ROUTE_RULES = {
     action: "buildPms",
   },
   "POST /api/sites/:siteId/pms/:id/checklist/template": buildChecklists,
+  "GET /api/sites/:siteId/routes": read,
+  "POST /api/sites/:siteId/routes": { kind: "action", action: "buildPms" },
+  "GET /api/sites/:siteId/routes/:id": read,
+  "PATCH /api/sites/:siteId/routes/:id": { kind: "action", action: "buildPms" },
   "GET /api/sites/:siteId/pm-tolerance": read,
   "PUT /api/sites/:siteId/pm-tolerance": {
     kind: "action",
@@ -343,6 +347,10 @@ export const ROUTE_RULES = {
   "POST /api/work-orders/:id/checklist/apply-template": buildChecklists,
   "GET /api/sites/:siteId/checklist-templates": read,
   "PATCH /api/checklist-templates/:id": buildChecklists,
+  "POST /api/work-orders/:id/checkpoints/results": {
+    kind: "action",
+    action: "startAndCompleteWork",
+  },
   "POST /api/work-orders/:id/checklist/results": {
     kind: "action",
     action: "startAndCompleteWork",

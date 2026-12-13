@@ -9,6 +9,7 @@ import {
   createAiService,
   loadAiConfig,
 } from "./ai.ts";
+import { createAiAcceptance } from "./ai-acceptance.ts";
 import { createApp, createDatabaseCheck } from "./app.ts";
 import { createAssetTypesService } from "./asset-types.ts";
 import { createAssetsService } from "./assets.ts";
@@ -47,8 +48,9 @@ import {
 import { createNotificationSettingsService } from "./notification-settings.ts";
 import { dispatchEvents, pruneNotifications } from "./notifications.ts";
 import { createPeopleService } from "./people.ts";
-import { sweepPmSummaries } from "./pm-summary.ts";
+import { createPmDraftsService } from "./pm-ai-draft.ts";
 import { createRoutesService } from "./pm-routes.ts";
+import { sweepPmSummaries } from "./pm-summary.ts";
 import { createPmsService, runPmSweep } from "./pms.ts";
 import { createHttpRelayClient, createPushService } from "./push.ts";
 import { siteHasMail } from "./push-rules.ts";
@@ -250,6 +252,18 @@ const services = databaseUrl
       }),
       labour: createLabourService({ pool }),
       timeSheetExports: createTimeSheetExports({ pool }),
+      pmDrafts: createPmDraftsService({
+        pool,
+        gateway: createAiGateway({
+          pool,
+          ...(devAi ?? { config: aiConfig }),
+        }),
+        pms: createPmsService(pool),
+      }),
+      aiAcceptance: createAiAcceptance(
+        pool,
+        createAiGateway({ pool, ...(devAi ?? { config: aiConfig }) }),
+      ),
       weekDrafts: createWeekDrafts({
         pool,
         gateway: createAiGateway({

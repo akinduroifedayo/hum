@@ -114,6 +114,18 @@ export const AI_FEATURES: Record<
         field: "manual_pages",
         label: t("session.ai.AI_FEATURES.pm_drafts.sends.label.2"),
       },
+      {
+        field: "description",
+        label: t("session.ai.AI_FEATURES.pm_drafts.sends.label.3"),
+      },
+      {
+        field: "language",
+        label: t("session.ai.AI_FEATURES.pm_drafts.sends.label.4"),
+      },
+      {
+        field: "site_history",
+        label: t("session.ai.AI_FEATURES.pm_drafts.sends.label.5"),
+      },
     ],
   },
   week_drafts: {

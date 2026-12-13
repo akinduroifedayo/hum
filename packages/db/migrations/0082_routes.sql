@@ -83,7 +83,7 @@ $$;
 CREATE TRIGGER hum_a_pm_route_rules BEFORE INSERT OR UPDATE ON pm
   FOR EACH ROW EXECUTE FUNCTION hum_pm_route_rules();
 
--- 0064's snapshot. A route's version also holds its location and stops; an
+-- 0079's snapshot. A route's version also holds its location and stops; an
 -- asset PM's snapshot is unchanged, so no asset PM gets a new version.
 CREATE OR REPLACE FUNCTION hum_pm_snapshot(target uuid) RETURNS jsonb
 LANGUAGE sql STABLE AS $$
@@ -106,7 +106,8 @@ LANGUAGE sql STABLE AS $$
         WHERE x.document_id = d.id AND x.verified_at IS NOT NULL
           AND (NOT d.safety OR x.approved_at IS NOT NULL)
         ORDER BY x.number DESC LIMIT 1) v
-      WHERE d.pm_id = p.id AND d.archived_at IS NULL AND d.deleted_at IS NULL), '[]'::jsonb))
+      WHERE (d.pm_id = p.id OR hum_pm_links_procedure(p.id, d.id))
+        AND d.archived_at IS NULL AND d.deleted_at IS NULL), '[]'::jsonb))
     || CASE WHEN p.kind = 'route' THEN jsonb_build_object(
          'kind', p.kind, 'location_id', p.location_id, 'checkpoints', p.checkpoints)
        ELSE '{}'::jsonb END

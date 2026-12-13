@@ -122,7 +122,9 @@ function safeJson(raw: string): unknown {
   }
 }
 
-export function workOrderCheckpointOf(row: unknown): WorkOrderCheckpoint | null {
+export function workOrderCheckpointOf(
+  row: unknown,
+): WorkOrderCheckpoint | null {
   if (!isObject(row) || row.deleted_at) return null;
   const { id, site_id, work_order_id, asset_id, state } = row;
   const position = numberOf(row.position);
@@ -232,7 +234,9 @@ export type RouteStopsRefusal = {
  * asset once, each meter once at its stop, the steps as an asset PM's, and
  * no more steps in all than one checklist holds.
  */
-export function readRouteStops(value: unknown): RouteStop[] | RouteStopsRefusal {
+export function readRouteStops(
+  value: unknown,
+): RouteStop[] | RouteStopsRefusal {
   const refused = (problem: string, index?: number, item?: number) => ({
     field: "checkpoints" as const,
     problem,
@@ -267,7 +271,9 @@ export function readRouteStops(value: unknown): RouteStop[] | RouteStopsRefusal 
     for (const [item, reading] of raw.entries()) {
       if (
         !isObject(reading) ||
-        Object.keys(reading).some((k) => !["meter_id", "required"].includes(k)) ||
+        Object.keys(reading).some(
+          (k) => !["meter_id", "required"].includes(k),
+        ) ||
         typeof reading.meter_id !== "string" ||
         !UUID.test(reading.meter_id) ||
         typeof reading.required !== "boolean"
@@ -348,16 +354,16 @@ export function undecidedCheckpoints(
   results: readonly CheckpointResult[],
 ): WorkOrderCheckpoint[] {
   const counted = countedCheckpointResults(results);
-  return checkpoints.filter(
-    (c) => c.state === "active" && !counted.has(c.id),
-  );
+  return checkpoints.filter((c) => c.state === "active" && !counted.has(c.id));
 }
 
 /**
  * The steps that hold Complete and the sign-off: every step not at a
  * checkpoint, and those at an active checkpoint not skipped.
  */
-export function stepsHoldingComplete<T extends Pick<ChecklistStep, "checkpoint_id">>(
+export function stepsHoldingComplete<
+  T extends Pick<ChecklistStep, "checkpoint_id">,
+>(
   steps: readonly T[],
   checkpoints: readonly WorkOrderCheckpoint[],
   results: readonly CheckpointResult[],
@@ -393,7 +399,9 @@ export function checkpointHeld(
     steps: steps
       .filter(
         (s) =>
-          s.checkpoint_id === checkpoint.id && s.required && !recorded.has(s.id),
+          s.checkpoint_id === checkpoint.id &&
+          s.required &&
+          !recorded.has(s.id),
       )
       .map((s) => s.id),
     meters: checkpoint.readings

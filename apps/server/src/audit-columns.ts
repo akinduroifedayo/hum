@@ -1458,7 +1458,13 @@ export const AUDIT_COLUMNS = perLanguage(
           t("server.audit-columns.AUDIT_COLUMNS.work_order.work_type"),
           workTypeLabels,
         ),
-        ...hidden("site_id", "schedule", "next_check_on", "cycle_index", "kind"),
+        ...hidden(
+          "site_id",
+          "schedule",
+          "next_check_on",
+          "cycle_index",
+          "kind",
+        ),
         code: literal(t("server.pm.code")),
         location_id: reference(
           t("server.audit-columns.AUDIT_COLUMNS.asset.location_id"),
@@ -1509,6 +1515,53 @@ export const AUDIT_COLUMNS = perLanguage(
         },
         parts: plannedParts,
         next_due_on: calendarDay(t("server.pm.next_due")),
+      },
+      // PMs drafted by Hum (#525): only a person's decisions show, worded by
+      // `pmDraftFieldRows` in `audit.ts`.
+      pm_ai_draft: {
+        ...RECORD,
+        ...hidden(
+          "site_id",
+          "asset_id",
+          "start_on",
+          "language",
+          "proposal",
+          "cited_pages",
+          "pages_read",
+          "pages_total",
+          "procedure_id",
+          "requested_by",
+          "requested_by_name",
+          "state",
+          "pm_id",
+          "decided_by",
+          "decided_by_name",
+          "decided_at",
+        ),
+        source_version_id: reference(t("server.audit.pmDraft.from")),
+        description: literal(t("server.audit.pmDraft.from")),
+        reject_reason: literal(t("server.pm.reason")),
+      },
+      pm_ai_field: hidden(
+        "id",
+        "site_id",
+        "draft_id",
+        "seq",
+        "field",
+        "decision",
+        "ai_value",
+        "source",
+        "saved_value",
+        "decided_by_name",
+        "created_at",
+        "created_by",
+        "sync_seq",
+        "sync_txid",
+      ),
+      pm_procedure: {
+        ...RECORD,
+        ...hidden("site_id", "pm_id"),
+        document_id: reference(t("server.audit.pmDraft.procedure")),
       },
       pm_cycle_outcome: {
         ...hidden(
@@ -1669,7 +1722,9 @@ export const AUDIT_COLUMNS = perLanguage(
           "created_by",
         ),
         checkpoint_id: reference(
-          t("server.audit-columns.AUDIT_COLUMNS.checkpoint_result.checkpoint_id"),
+          t(
+            "server.audit-columns.AUDIT_COLUMNS.checkpoint_result.checkpoint_id",
+          ),
         ),
         status: oneOf(
           t("server.audit-columns.AUDIT_COLUMNS.checkpoint_result.status"),

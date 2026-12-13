@@ -180,8 +180,7 @@ export function createRoutesService(pool: Pool, now = Date.now) {
           return { error: "role_refused" };
 
         const current = id ? await readPm(tx.client, site, id, true) : null;
-        if (id && (!current || current.kind !== "route"))
-          return { error: "not_found" };
+        if (id && current?.kind !== "route") return { error: "not_found" };
         if (current && raw.version !== current.version)
           return { error: "pm_changed" };
         if (current?.schedule?.ended) return { error: "pm_asset_retired" };

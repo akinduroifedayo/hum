@@ -27,6 +27,7 @@ function servedRoutes(): string[] {
       flags: unused,
       workOrders: unused,
       pms: unused,
+      routes: unused,
       media: unused,
       documents: unused,
       requestSuggestions: unused,

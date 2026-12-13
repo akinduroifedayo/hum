@@ -2,11 +2,12 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, describe, it } from "node:test";
 import { createRecord, updateRecord, withActor } from "@hum/db";
-import { pmCompliance, routeCycleRecordOf } from "@hum/session";
+import { dayIn, pmCompliance, routeCycleRecordOf } from "@hum/session";
 import type { Change, Receipt } from "@hum/sync";
 import { runPmSweep } from "../src/pms.ts";
 import {
   noCloseOutRequired,
+  noonZone,
   readyToSchedule,
   type SyncHarness,
   startSyncHarness,
@@ -42,7 +43,11 @@ async function api(
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
   const data = (await res.json()) as Answer;
-  assert.equal(res.status, status, `${method} ${path}: ${JSON.stringify(data)}`);
+  assert.equal(
+    res.status,
+    status,
+    `${method} ${path}: ${JSON.stringify(data)}`,
+  );
   return data;
 }
 
@@ -50,7 +55,11 @@ const person = (who: string) => people.get(who)?.id as string;
 const routes = () => `/api/sites/${site}/routes`;
 const pmPath = (id: string) => `/api/sites/${site}/pms/${id}`;
 
-async function push(who: string, change: Omit<Change, "change_id" | "base" | "made_at" | "site_id"> & Partial<Change>) {
+async function push(
+  who: string,
+  change: Omit<Change, "change_id" | "base" | "made_at" | "site_id"> &
+    Partial<Change>,
+) {
   const res = await h.app.request("/api/sync/push", {
     method: "POST",
     headers: {
@@ -107,7 +116,7 @@ async function meter(of: Answer, name = "Run hours") {
 }
 
 const step = (title: string, required = true) => ({
-  section: null,
+  section: "",
   kind: "pass_fail",
   title,
   required,
@@ -116,9 +125,16 @@ const step = (title: string, required = true) => ({
   reading_unit: null,
 });
 
-const stop = (of: Answer, extra: Answer = {}) => ({ asset_id: of.id, ...extra });
+const stop = (of: Answer, extra: Answer = {}) => ({
+  asset_id: of.id,
+  ...extra,
+});
 
-async function makeRoute(location: string, stops: unknown[], over: Answer = {}) {
+async function makeRoute(
+  location: string,
+  stops: unknown[],
+  over: Answer = {},
+) {
   return api(
     "Planner",
     "POST",
@@ -149,8 +165,13 @@ async function sweep(day: number) {
   return runPmSweep(h.appPool, clock);
 }
 
-const move = (who: string, order: string, kind: string, from: string, status = 200) =>
-  api(who, "POST", `/api/work-orders/${order}/${kind}`, { from }, status);
+const move = (
+  who: string,
+  order: string,
+  kind: string,
+  from: string,
+  status = 200,
+) => api(who, "POST", `/api/work-orders/${order}/${kind}`, { from }, status);
 
 /** Planned, scheduled with the Technician leading, and started. */
 async function started(order: string) {
@@ -276,7 +297,9 @@ describe("a route's plan (#522, PM rule 1)", () => {
       [
         {
           checkpoints: [
-            stop(gearbox, { readings: [{ meter_id: hours.id, required: true }] }),
+            stop(gearbox, {
+              readings: [{ meter_id: hours.id, required: true }],
+            }),
           ],
         },
         {
@@ -303,12 +326,19 @@ describe("a route's plan (#522, PM rule 1)", () => {
         { checkpoints: [stop(pump)], work_type: "corrective" },
         { field: "work_type" },
       ],
-      [{ checkpoints: [stop(pump)], interval_days: 0 }, { field: "interval_days" }],
+      [
+        { checkpoints: [stop(pump)], interval_days: 0 },
+        { field: "interval_days" },
+      ],
     ];
     for (const [body, want] of refusals) {
       const got = await make("Planner", body, 400);
       for (const [key, value] of Object.entries(want))
-        assert.equal(got[key], value, `${JSON.stringify(body)}: ${JSON.stringify(got)}`);
+        assert.equal(
+          got[key],
+          value,
+          `${JSON.stringify(body)}: ${JSON.stringify(got)}`,
+        );
     }
 
     const made = await make(
@@ -440,7 +470,7 @@ describe("a route's plan (#522, PM rule 1)", () => {
 
     await started(order);
     const again = await api("Planner", "PATCH", `${routes()}/${id}`, {
-      version: edited.pm.version,
+      version: (await read(id)).pm.version,
       checkpoints: [stop(pump)],
     });
     assert.equal(
@@ -488,10 +518,14 @@ describe("a route's plan (#522, PM rule 1)", () => {
     const { routes: rows } = await api("Viewer", "GET", routes());
     const row = rows.find((r: Answer) => r.id === route);
     assert.ok(row);
-    assert.equal(rows.some((r: Answer) => r.id === pm.pm.id), false);
+    assert.equal(
+      rows.some((r: Answer) => r.id === pm.pm.id),
+      false,
+    );
     assert.equal(row.location.name, "Line 5");
     assert.equal(row.stops[0].asset_name, "Line 5 pump");
-    assert.equal(row.next_due_on, on(10));
+    assert.equal(row.open_due_on, on(10));
+    assert.equal(row.next_due_on, on(20));
     assert.deepEqual(row.open_work_order.progress, {
       done: 0,
       skipped: 0,
@@ -537,10 +571,15 @@ describe("a route's work order (#522)", () => {
       ])
     ).pm.id;
     const order = await orderOf(id);
-    const { work_order } = await api("Viewer", "GET", `/api/work-orders/${order}`);
+    const { work_order } = await api(
+      "Viewer",
+      "GET",
+      `/api/work-orders/${order}`,
+    );
     assert.equal(work_order.asset_id, null);
     assert.equal(work_order.location_id, line.id);
     assert.equal(work_order.pm.id, id);
+    assert.equal(work_order.pm.due_on, on(10));
     const view = await checklist(order);
     assert.deepEqual(
       view.checkpoints.map((c: Answer) => [c.position, c.asset_id, c.state]),
@@ -553,9 +592,7 @@ describe("a route's work order (#522)", () => {
     assert.deepEqual(view.checkpoints[0].readings, [
       { meter_id: pumpHours.id, required: true },
     ]);
-    const [atPump, atGearbox, atFan] = view.checkpoints.map(
-      (c: Answer) => c.id,
-    );
+    const [atPump, atGearbox] = view.checkpoints.map((c: Answer) => c.id);
     assert.deepEqual(
       view.steps.map((s: Answer) => [s.title, s.checkpoint_id]),
       [
@@ -574,17 +611,25 @@ describe("a route's work order (#522)", () => {
 
     await started(order);
     assert.equal(
-      (await decide("Technician", order, atPump, { status: "done" }, 409)).error,
+      (await decide("Technician", order, atPump, { status: "done" }, 409))
+        .error,
       "checkpoint_incomplete",
     );
     const sealDry = view.steps[0].id;
-    await api("Technician", "POST", `/api/work-orders/${order}/checklist/results`, {
-      id: randomUUID(),
-      step_id: sealDry,
-      outcome: "pass",
-    });
+    await api(
+      "Technician",
+      "POST",
+      `/api/work-orders/${order}/checklist/results`,
+      {
+        id: randomUUID(),
+        step_id: sealDry,
+        outcome: "pass",
+      },
+      201,
+    );
     assert.equal(
-      (await decide("Technician", order, atPump, { status: "done" }, 409)).error,
+      (await decide("Technician", order, atPump, { status: "done" }, 409))
+        .error,
       "checkpoint_incomplete",
       "the pump's run hours are still to read",
     );
@@ -647,51 +692,74 @@ describe("a route's work order (#522)", () => {
     const line = await place("Line 7");
     const pump = await asset("Line 7 pump", line.id);
     const gearbox = await asset("Line 7 gearbox", line.id);
+    const fan = await asset("Line 7 fan", line.id);
     const id = (
       await makeRoute(line.id, [
         stop(pump),
         stop(gearbox, { checklist: [step("Breather clear")] }),
+        stop(fan),
       ])
     ).pm.id;
     const order = await orderOf(id);
-    const [atPump, atGearbox] = await checkpointIds(order);
+    const [atPump, atGearbox, atFan] = (await checkpointIds(order)) as [
+      string,
+      string,
+      string,
+    ];
     await started(order);
-    await decide("Technician", order, atPump as string, { status: "done" });
+    await decide("Technician", order, atPump, { status: "done" });
     assert.equal(
       (await move("Technician", order, "complete", "in_progress", 409)).error,
-      "work_order_checkpoints_undecided",
+      "work_order_closeout_incomplete",
     );
     assert.equal(
       (
-        await decide("Technician", order, atGearbox as string, {
-          status: "skipped",
-        }, 400)
+        await decide(
+          "Technician",
+          order,
+          atGearbox,
+          {
+            status: "skipped",
+          },
+          400,
+        )
       ).error,
       "bad_request",
     );
     assert.equal(
       (
-        await decide("Viewer", order, atGearbox as string, {
-          status: "skipped",
-          reason: "Guard locked out",
-        }, 403)
+        await decide(
+          "Viewer",
+          order,
+          atGearbox,
+          {
+            status: "skipped",
+            reason: "Guard locked out",
+          },
+          403,
+        )
       ).error,
       "role_refused",
     );
-    await decide("Technician", order, atGearbox as string, {
+    await decide("Technician", order, atGearbox, {
       status: "skipped",
       reason: "Guard locked out",
     });
-    // The skipped stop's required step holds nothing.
+    // The skipped stop's required step no longer blocks Complete; the undecided stop does.
+    assert.equal(
+      (await move("Technician", order, "complete", "in_progress", 409)).error,
+      "work_order_checkpoints_undecided",
+    );
+    await decide("Technician", order, atFan, { status: "done" });
     assert.equal((await checklist(order)).state.done_for_complete, true);
-    await decide("Supervisor", order, atPump as string, {
+    await decide("Supervisor", order, atPump, {
       status: "skipped",
       reason: "Second look",
     });
     const open = (await read(id)).open_work_order;
     assert.equal(open.checkpoints[0].result.status, "done");
     assert.equal(open.checkpoints[0].result.recorded_by, person("Technician"));
-    assert.equal((await checklist(order)).checkpoint_results.length, 3);
+    assert.equal((await checklist(order)).checkpoint_results.length, 4);
     // Technicians do the work but never skip a whole cycle.
     assert.equal(
       (
@@ -712,6 +780,7 @@ describe("a route's work order (#522)", () => {
       [
         [pump.id, done.outcomes[0].checkpoints[0].outcome],
         [gearbox.id, "skipped"],
+        [fan.id, done.outcomes[0].checkpoints[2].outcome],
       ],
     );
     assert.notEqual(done.outcomes[0].checkpoints[0].outcome, "skipped");
@@ -733,11 +802,17 @@ describe("a route's work order (#522)", () => {
     const order = await orderOf(id);
     await started(order);
     const sealDry = (await checklist(order)).steps[0].id;
-    await api("Technician", "POST", `/api/work-orders/${order}/checklist/results`, {
-      id: randomUUID(),
-      step_id: sealDry,
-      outcome: "fail",
-    });
+    await api(
+      "Technician",
+      "POST",
+      `/api/work-orders/${order}/checklist/results`,
+      {
+        id: randomUUID(),
+        step_id: sealDry,
+        outcome: "fail",
+      },
+      201,
+    );
     const body = {
       asset_id: null,
       location_id: line.id,
@@ -769,7 +844,7 @@ describe("a route's work order (#522)", () => {
     assert.equal(wrong.error, "work_order_checkpoint_invalid");
   });
 
-  it("puts labour and other cost on the location and no asset, and lets a part line name one stop's asset", async () => {
+  it("puts labour and other cost on the location and no asset, and lets a part line name one stop's asset", async (t) => {
     clock = date(6);
     const line = await place("Line 9");
     const pump = await asset("Line 9 pump", line.id);
@@ -779,7 +854,7 @@ describe("a route's work order (#522)", () => {
     const order = await orderOf(id);
     await started(order);
     await api(
-      "Planner",
+      "Technician",
       "POST",
       `/api/work-orders/${order}/other-costs`,
       {
@@ -791,11 +866,21 @@ describe("a route's work order (#522)", () => {
       },
       201,
     );
-    const today = new Date().toISOString().slice(0, 10);
+    // At midday a rate from today covers time added a few minutes back (#608).
+    const zone = noonZone();
+    await withActor(h.pool, h.admin, (tx) =>
+      updateRecord(tx, "site", site, { time_zone: zone }),
+    );
+    t.after(() =>
+      withActor(h.pool, h.admin, (tx) =>
+        updateRecord(tx, "site", site, { time_zone: "Europe/Berlin" }),
+      ),
+    );
+    const today = dayIn(zone, new Date());
     const rate = await api("Admin", "POST", `/api/sites/${site}/labour-rates`, {
       target: { kind: "site_default" },
       rate: "60",
-      from: "2000-01-01",
+      from: today,
     });
     assert.ok(rate);
     await api(
@@ -810,12 +895,20 @@ describe("a route's work order (#522)", () => {
       201,
     );
     const where = `?from=${today.slice(0, 4)}-01-01&to=${today}`;
-    const atLine = await api("Manager", "GET", `/api/locations/${line.id}/cost${where}`);
+    const atLine = await api(
+      "Manager",
+      "GET",
+      `/api/locations/${line.id}/cost${where}`,
+    );
     assert.deepEqual(atLine.other, { amount: "40.00", lines: 1 });
     assert.equal(atLine.labour.amount, "2.00");
     assert.equal(atLine.work_orders, 1);
-    for (const of of [pump, fan]) {
-      const atAsset = await api("Manager", "GET", `/api/assets/${of.id}/cost${where}`);
+    for (const each of [pump, fan]) {
+      const atAsset = await api(
+        "Manager",
+        "GET",
+        `/api/assets/${each.id}/cost${where}`,
+      );
       assert.equal(atAsset.total, "0.00");
       assert.equal(atAsset.work_orders, 0);
     }
@@ -872,8 +965,15 @@ describe("a route's stops follow their assets (#522, PM rule 1)", () => {
     assert.deepEqual(await states(), ["active", "left_out", "active"]);
     assert.equal((await read(id)).open_work_order.progress.left_out, 1);
     assert.equal(
-      (await decide("Technician", order, atGearbox as string, { status: "done" }, 409))
-        .error,
+      (
+        await decide(
+          "Technician",
+          order,
+          atGearbox as string,
+          { status: "done" },
+          409,
+        )
+      ).error,
       "checkpoint_left_out",
     );
     await decide("Technician", order, atPump as string, { status: "done" });
@@ -887,8 +987,15 @@ describe("a route's stops follow their assets (#522, PM rule 1)", () => {
     assert.ok(page.stops[2].retired_at);
     assert.equal(page.pm.state, "on");
     assert.equal(
-      (await decide("Technician", order, atFan as string, { status: "done" }, 409))
-        .error,
+      (
+        await decide(
+          "Technician",
+          order,
+          atFan as string,
+          { status: "done" },
+          409,
+        )
+      ).error,
       "checkpoint_left_out",
     );
     assert.equal(
@@ -925,7 +1032,8 @@ describe("a route's stops follow their assets (#522, PM rule 1)", () => {
 
     await setState(pump, "in_service", "out_of_service", 7);
     assert.equal(
-      (await api("Viewer", "GET", `/api/work-orders/${order}`)).work_order.status,
+      (await api("Viewer", "GET", `/api/work-orders/${order}`)).work_order
+        .status,
       "approved",
       "one asset still in service keeps the order",
     );
@@ -970,7 +1078,10 @@ describe("a route's stops follow their assets (#522, PM rule 1)", () => {
     await sweep(26);
     const next = await orderOf(id);
     assert.deepEqual(
-      (await checklist(next)).checkpoints.map((c: Answer) => [c.asset_id, c.state]),
+      (await checklist(next)).checkpoints.map((c: Answer) => [
+        c.asset_id,
+        c.state,
+      ]),
       [
         [pump.id, "left_out"],
         [fan.id, "active"],
@@ -987,7 +1098,10 @@ describe("a route's cycles (#522, PM rules 7 to 9)", () => {
     const gearbox = await asset("Line 12 gearbox", line.id);
     const id = (await makeRoute(line.id, [stop(pump), stop(gearbox)])).pm.id;
     const order = await orderOf(id);
-    const [atPump, atGearbox] = await checkpointIds(order);
+    const [atPump, atGearbox] = (await checkpointIds(order)) as [
+      string,
+      string,
+    ];
     await started(order);
     for (const [checkpoint, day] of [
       [atPump, 7],
@@ -1031,7 +1145,8 @@ describe("a route's cycles (#522, PM rules 7 to 9)", () => {
       reason: "Shutdown week",
     });
     assert.equal(
-      (await api("Viewer", "GET", `/api/work-orders/${order}`)).work_order.status,
+      (await api("Viewer", "GET", `/api/work-orders/${order}`)).work_order
+        .status,
       "cancelled",
     );
     const skipped = (await read(id)).outcomes[0];
@@ -1051,9 +1166,27 @@ describe("a route's cycles (#522, PM rules 7 to 9)", () => {
     assert.equal((await read(id)).pm.state, "switched_off");
     const on_ = await api("Manager", "POST", `${pmPath(id)}/switch-on`);
     assert.equal(on_.pm.switched_off, false);
-    await api("Planner", "POST", `${pmPath(id)}/raise`);
+    const raise = (status?: number) =>
+      api("Planner", "POST", `${pmPath(id)}/raise`, undefined, status);
+    assert.equal((await raise(409)).error, "pm_not_overdue_for_completion");
+
+    // PM rule 9: a route last done more than one interval ago can be raised early.
+    await sweep(16);
+    const second = await orderOf(id);
+    assert.notEqual(second, order);
+    await started(second);
+    const [atPump] = (await checkpointIds(second)) as [string];
+    await decide("Technician", second, atPump, { status: "done" });
+    await move("Technician", second, "complete", "in_progress");
+    await api("Planner", "POST", `${pmPath(id)}/switch-off`, {
+      reason: "Line idle again",
+    });
+    clock = date(31);
+    await api("Manager", "POST", `${pmPath(id)}/switch-on`);
+    assert.equal((await read(id)).open_work_order, null);
+    await raise();
     const raised = await orderOf(id);
-    assert.notEqual(raised, order);
+    assert.notEqual(raised, second);
     assert.equal((await checkpointIds(raised)).length, 1);
   });
 });
