@@ -87,7 +87,7 @@ describe("the asset record's order (#819)", () => {
   it("leads Details with Open work and Work history, then the specification", () => {
     assert.deepEqual(
       [...assetDetailsOrder],
-      ["work", "specification", "flags", "labels"],
+      ["work", "specification", "meters", "flags", "labels"],
     );
   });
 

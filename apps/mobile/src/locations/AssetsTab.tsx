@@ -312,6 +312,7 @@ export function AssetsTab({
   assetFlags,
   assetWork,
   assetCost,
+  assetMeters,
   reportProblem,
   flagTip,
   onLeadFrame,
@@ -336,6 +337,11 @@ export function AssetsTab({
   assetWork?: (assetId: string) => ReactNode;
   /** The asset's Cost readout (#416). */
   assetCost?: (assetId: string) => ReactNode;
+  /** The asset's Meters group (#517); `openActivity` shows its Readings in Activity. */
+  assetMeters?: (
+    assetId: string,
+    page: { retired: boolean; openActivity: () => void },
+  ) => ReactNode;
   /** How the person looking may send a request at the asset's site (#905), and how to open the report sheet. */
   reportProblem?: {
     guest: boolean;
@@ -734,6 +740,15 @@ export function AssetsTab({
             }
           />
         ),
+        meters: assetMeters?.(asset.id, {
+          retired: asset.state === "retired",
+          openActivity: () => {
+            if (!maySeeActivity) return;
+            setTab({ id: asset.id, tab: "activity" });
+            // i18n-ignore: an audit activity code, shown through a catalog lookup
+            activity.setKind("Readings");
+          },
+        }),
         flags: assetFlags?.(asset.id),
         labels: (
           <LabelActions

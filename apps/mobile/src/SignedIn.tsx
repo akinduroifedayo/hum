@@ -160,6 +160,10 @@ import { LabourSettingsScreen } from "./labour/LabourSettingsScreen";
 import type { AssetsData } from "./locations/AssetsTab";
 import { refusalText } from "./locations/copy.ts";
 import { editLocations, locationsOf } from "./locations/store.ts";
+import { metersApi } from "./meters/api.ts";
+import type { MetersContext } from "./meters/context.ts";
+import { MetersGroup } from "./meters/MetersGroup";
+import { meterLoad, type Scan } from "./meters/view.ts";
 import { newPeopleMemory } from "./people/model.ts";
 import { PeopleScreen } from "./people/PeopleScreen";
 import { shareLink } from "./people/ui";
@@ -654,6 +658,11 @@ export function SignedIn({
   // token or server makes a new reader so old answers can't land.
   const costReader = useMemo(() => costApi(server, token), [server, token]);
   const timeReader = useMemo(() => timeApi(server, token), [server, token]);
+  const meterApi = useMemo(
+    () => (siteId ? metersApi(server, token, siteId) : null),
+    [server, token, siteId],
+  );
+  const [meterScan, setMeterScan] = useState<Scan | null>(null);
   const typesScope = `${server}|${personId}|${siteId}`;
   const typeCache = useMemo(
     () => (siteId ? phoneTypesCache({ server, personId, siteId }) : null),
@@ -673,6 +682,10 @@ export function SignedIn({
         })
       : [];
   }, [ready, mayReadRecords, siteId, revision, types, me.id, me.name]);
+  const meterMe = useMemo(
+    () => ({ id: me.id, name: me.name }),
+    [me.id, me.name],
+  );
   const actorRole = session ? actorOf(session, me).role : null;
   const flagActor = useMemo(
     () => ({ id: me.id, name: me.name, role: actorRole }),
@@ -809,6 +822,8 @@ export function SignedIn({
     setLabelScreen(null);
     setScreen(null);
     setAuditRecord({ table: record.kind, id: record.id, label: record.name });
+    if (record.kind === "asset")
+      setMeterScan({ assetId: record.id, at: Date.now() });
     setPendingScan(null);
   }, [pendingScan, scannedRecord]);
   useEffect(() => {
@@ -2139,6 +2154,48 @@ export function SignedIn({
                       }}
                     />
                   )
+                : undefined
+            }
+            assetMeters={
+              siteId && opened && meterApi
+                ? (id, page, notify) => {
+                    const online = connection === "online" && !networkDown;
+                    const node = flagTree.get(id);
+                    const context: MetersContext = {
+                      store: opened,
+                      session,
+                      siteId,
+                      me: meterMe,
+                      timeZone: currentSite(session).time_zone,
+                      online,
+                      api: meterApi,
+                      load: meterLoad({
+                        syncedAt: profile.syncedAt,
+                        failed: syncStatus.failureId !== null,
+                        online,
+                      }),
+                      savedAt: profile.syncedAt,
+                      revision,
+                      scan: meterScan,
+                      retry: () => lane.current?.sync("try-again"),
+                      wrote: onLocalWrite,
+                      synced: () => lane.current?.sync(),
+                      notify,
+                    };
+                    return (
+                      <MetersGroup
+                        key={`${siteId}/${personId}/${id}`}
+                        context={context}
+                        asset={{
+                          id,
+                          name: node?.name ?? "",
+                          code: node?.code ?? null,
+                        }}
+                        retired={page.retired}
+                        openActivity={page.openActivity}
+                      />
+                    );
+                  }
                 : undefined
             }
             reportProblem={{
