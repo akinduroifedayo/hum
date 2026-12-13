@@ -1,4 +1,14 @@
+import type { ChecklistStepFields } from "./checklist.ts";
+import type { PartUsed } from "./close-out.ts";
 import { isObject } from "./parse.ts";
+import type { PmCarriesRefusal } from "./pm-carries.ts";
+import {
+  type PmPartDraft,
+  pmContentsOf,
+  pmPartDraftsOf,
+  readPmPlannedParts,
+  readPmSavedChecklist,
+} from "./pm-contents.ts";
 import {
   PM_DEFAULT_SHARE,
   type PmAssetState,
@@ -106,6 +116,9 @@ export interface Pm {
   /** Why it was switched off: `import`, or a person's reason (#520). */
   switched_off_reason?: string | null;
   last_outcome?: PmOutcome | null;
+  /** What each work order it makes carries (#521); REST and synced rows hold both. */
+  checklist?: ChecklistStepFields[];
+  parts?: PartUsed[];
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -187,6 +200,8 @@ export function readPm(row: unknown): Pm | null {
   if ("open_due_on" in row) pm.open_due_on = day(row.open_due_on);
   if ("switched_off_reason" in row)
     pm.switched_off_reason = text(row.switched_off_reason);
+  if ("checklist" in row) pm.checklist = readPmSavedChecklist(row.checklist);
+  if ("parts" in row) pm.parts = readPmPlannedParts(row.parts);
   if ("last_outcome" in row)
     pm.last_outcome =
       row.last_outcome === null ? null : readPmOutcome(row.last_outcome);
@@ -247,6 +262,8 @@ export interface PmOpenOrder {
   on_time_from: string | null;
   on_time_through: string | null;
   group_key: string | null;
+  /** Work ever started on it, even if it is back in Scheduled (REST detail only). */
+  started?: boolean;
 }
 
 const ENDED_STATUSES: readonly WorkOrderStatus[] = [
@@ -274,6 +291,7 @@ export function readPmOpenOrder(row: unknown): PmOpenOrder | null {
     on_time_from: window?.from ?? null,
     on_time_through: window?.through ?? null,
     group_key: text(row.group_key),
+    ...(typeof row.started === "boolean" && { started: row.started }),
   };
 }
 
@@ -415,6 +433,10 @@ export interface PmCapabilities {
   skip: boolean;
   /** Set the site default and a PM's override (Admin). */
   editTolerance: boolean;
+  /** Update the open work order to the saved version (Planner). */
+  apply: boolean;
+  /** Save a PM's checklist as a site template (Planner). */
+  templates: boolean;
 }
 
 /** What a person may do with PMs at a site. A guest sees none. */
@@ -429,6 +451,8 @@ export function pmCapabilities(
     build: any("buildPms"),
     skip: any("skipPmCycle"),
     editTolerance: any("editSites"),
+    apply: any("planWorkOrders"),
+    templates: any("buildChecklists"),
   };
 }
 
@@ -564,6 +588,9 @@ export interface PmDraft {
   /** Admin only: inherit the site's share, or set this PM's own. */
   tolerance: "site" | "pm";
   tolerance_percent: string;
+  /** What each work order carries; kept grouped by section (`addPmStep`). */
+  checklist: ChecklistStepFields[];
+  parts: PmPartDraft[];
 }
 
 /** A new PM: Fixed and Normal, starting today (DESIGN.md, PM setup). */
@@ -581,6 +608,8 @@ export function newPmDraft(today: string, assetId = ""): PmDraft {
     urgency: "normal",
     tolerance: "site",
     tolerance_percent: "",
+    checklist: [],
+    parts: [],
   };
 }
 
@@ -600,6 +629,8 @@ export function pmDraftOf(pm: Pm): PmDraft {
     tolerance: pm.tolerance_share === null ? "site" : "pm",
     tolerance_percent:
       pm.tolerance_share === null ? "" : String(pmPercent(pm.tolerance_share)),
+    checklist: pm.checklist ?? [],
+    parts: pmPartDraftsOf(pm.parts ?? []),
   };
 }
 
@@ -629,6 +660,8 @@ export interface PmDraftCheck {
   leadMax: number | null;
   /** The plan the engine checks, once the schedule fields read. */
   plan: PmPlan | null;
+  /** The checklist's or parts' first problem, and at which step or part. */
+  contents: PmCarriesRefusal | null;
   ok: boolean;
 }
 
@@ -706,11 +739,14 @@ export function checkPmDraft(
       if (typeof lead !== "number" || share === null || error) plan = null;
     }
   }
+  const carried = pmContentsOf(draft);
+  const contents = "problem" in carried ? carried : null;
   return {
     problems,
     leadMax,
     plan: Object.keys(problems).length === 0 ? plan : null,
-    ok: Object.keys(problems).length === 0,
+    contents,
+    ok: Object.keys(problems).length === 0 && contents === null,
   };
 }
 
@@ -737,6 +773,11 @@ export function pmSaveBody(
     default_crew_id: draft.default_crew_id || null,
     urgency: draft.urgency,
   };
+  const carried = pmContentsOf(draft);
+  if (!("problem" in carried)) {
+    body.checklist = carried.checklist;
+    body.parts = carried.parts;
+  }
   if (at.editTolerance) {
     const share =
       draft.tolerance === "site" ? null : pmShareOf(draft.tolerance_percent);
