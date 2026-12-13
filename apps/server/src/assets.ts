@@ -68,6 +68,7 @@ import {
   rolesAt,
   siteVisibleTo,
 } from "./access.ts";
+import { copyDefaultPms } from "./default-pm-copies.ts";
 import {
   type MainPhotoFile,
   mainPhotoFile,
@@ -408,12 +409,14 @@ export async function insertAsset(
     ? readLedger(proofs, personId, nameplate, stored)
     : null;
   if (ledger && "error" in ledger) return ledger;
-  return createRecord<RecordFields>(tx, "asset", {
+  const made = await createRecord<RecordFields>(tx, "asset", {
     ...(id ? { id } : {}),
     ...stored,
     field_values: JSON.stringify(stored.field_values),
     ...(ledger ? { nameplate_ai: JSON.stringify(ledger) } : {}),
   });
+  await copyDefaultPms(tx, made.id);
+  return made;
 }
 
 export function createAssetsService({

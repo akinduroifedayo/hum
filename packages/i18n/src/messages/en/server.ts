@@ -43,6 +43,8 @@ export const server = {
   "server.pm.paused": "Paused",
   "server.pm.switched_off": "Switched off",
   "server.pm.imported": "Imported switched off for review",
+  "server.pm.copied_from_defaults":
+    "Copied from {type} defaults · not switched on yet",
   "server.pm.switched_off_reason": "Switch-off reason",
   "server.pm.switched_off_by": "Switched off by",
   "server.pm.switched_off_at": "Switched off at",
