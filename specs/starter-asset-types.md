@@ -32,7 +32,7 @@ This document specifies the starter data for the 34 built-in asset types listed 
 | DN | NPS (in) |
 
 Units with no pair stay as they are (V, A, kVA, RPM, %, µm, min, cal/cm², packs/min); kW for duty, capacity and heat rejection stays kW.
-- **Out of scope in M1:** default PMs (milestone 3; a draft list, not yet approved, is under [Default PMs](#default-pms-draft-not-approved) below) and spare parts lists (milestone 4).
+- **Out of scope in M1:** default PMs (milestone 3; the approved list is under [Default PMs](#default-pms) below) and spare parts lists (milestone 4).
 
 ## Starter library (34 types)
 
@@ -99,18 +99,18 @@ Units with no pair stay as they are (V, A, kVA, RPM, %, µm, min, cal/cm², pack
 | 33 | `Fire protection system` | `System type` | `Wet sprinkler`, `Dry sprinkler`, `Pre-action`, `Deluge`, `Foam`, `Clean agent`, `Fire alarm`, `Other` |
 | 34 | `Building or roof` | `Structure type` | `Steel frame`, `Pre-engineered metal`, `Concrete`, `Masonry`, `Wood frame`, `Other` |
 
-## Default PMs (DRAFT, not approved)
+## Default PMs
 
-**Status: DRAFT.** Written by the product lead on 2026-12-12 for Ife's approval (#527). Ife approved the drafting, not the contents. Nothing is built from this list until he approves it, and this line is replaced with his approval and its date.
+**Status: approved by Ife on 2026-12-13 as starting points** ("Go with your picks", #527, PR #974). Written by the product lead on 2026-12-12.
 
-Rules for the draft:
+Rules for the list:
 
 - **Time-based only in V1** (Ife, 2026-12-12). A default PM has a time interval and no meter trigger, because asset types name no meters.
 - **58 default PMs across the 34 types**, one or two each. Each has a title, an interval in days and its checklist steps.
 - **Everything else starts at Hum's defaults:** fixed (PM rule 3), the site's tolerance share (PM rule 7), urgency Normal, no default crew, no estimated hours and no parts (spare parts lists are milestone 4).
 - **Lead time (approved, Ife 2026-12-13):** 3 days on a 30-day PM and 7 days on every longer one, so the work order shows up in time to plan (PM rule 4).
 - **Copies start Switched off** on a new asset; a planner reviews each and switches it on (#527). Changing this list later changes no existing asset's PMs.
-- **These are starting points, not requirements** (Ife, 2026-12-13: "Starting points (Recommended)"). The intervals and steps are the product lead's draft from common maintenance practice. The researcher checked all 58 against published sources on 2026-12-13 (GBrain `research/hum-starter-pm-fact-check`): 7 are fine as starting reminders, 46 cannot be settled without the maker, model and duty of the real asset, and 5 types need the frequent-check note below. No row is a compliance sign-off. The product says plainly that these are starting points, and a planner sets them to the maker's schedule before switching a PM on.
+- **These are starting points, not requirements** (Ife, 2026-12-13: "Starting points (Recommended)"). The intervals and steps are the product lead's, from common maintenance practice. The researcher checked all 58 against published sources on 2026-12-13 (GBrain `research/hum-starter-pm-fact-check`): 7 are fine as starting reminders, 46 cannot be settled without the maker, model and duty of the real asset, and 5 types need the frequent-check note below. No row is a compliance sign-off. The product says plainly that these are starting points, and a planner sets them to the maker's schedule before switching a PM on.
 - **† marks a step where the law or an insurer often sets who does the work and how often.** That differs by country and by site. Hum's default is only a yearly reminder to do it; the site's own duty decides the interval (approved, Ife 2026-12-13).
 - **Frequent-check note, no daily or weekly default PMs** (Ife, 2026-12-13: "Note only (Recommended)"). Five types often need checks more often than a default PM here: daily, each shift or weekly. Hum ships no default PM for those, because a calendar PM would flood a new site with work orders and cannot prove a per-shift check. Instead the type's default PMs carry this note, shown wherever the type's default PMs are listed and on the copies on a new asset: `Daily, per-shift or weekly checks may also be required for this type. Set these up for your site.` The five types and the reason:
   - `Compressor`: a receiver with a manual drain may need condensate drained daily.
