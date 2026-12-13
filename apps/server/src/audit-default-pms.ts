@@ -115,6 +115,12 @@ export function defaultPmFields(row: TypeRow): AuditField[] {
   }
   if (!was || !now) return [];
   const fields: AuditField[] = [];
+  if (was.title === now.title)
+    fields.push({
+      name: t("server.audit.defaultPm.pm"),
+      before: null,
+      after: now.title,
+    });
   const edit = (name: string, from: string, to: string) => {
     if (from !== to) fields.push({ name, before: from, after: to });
   };

@@ -433,6 +433,7 @@ describe("copies of an asset type's default PMs on a new asset (#527)", () => {
       [
         "Edited default PM",
         [
+          ["Default PM", null, "Breather check"],
           ["Repeats every", "30 days", "28 days"],
           ["Steps", "Clean the breather\nCheck for dust", "No steps"],
           ["Copies already on assets", null, "Keep 30 days"],

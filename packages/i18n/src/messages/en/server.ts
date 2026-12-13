@@ -244,6 +244,7 @@ export const server = {
   "server.audit.defaultPm.edited": "Edited default PM",
   "server.audit.defaultPm.moved": "Moved default PM",
   "server.audit.defaultPm.removed": "Removed default PM",
+  "server.audit.defaultPm.pm": "Default PM",
   "server.audit.defaultPm.title": "Title",
   "server.audit.defaultPm.repeats": "Repeats every",
   "server.audit.defaultPm.days": {
