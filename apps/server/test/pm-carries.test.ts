@@ -633,6 +633,47 @@ it("lets only a Planner apply and only PM builders edit what a PM carries", asyn
   assert.equal(added.status, 403, JSON.stringify(added.body));
 });
 
+it("lists a PM's work instructions as its next work order issues them", async () => {
+  clock = date(6);
+  const { pm } = await make("Instruction rows");
+  const guide = await instruct(pm.id, "Seal change");
+  await newVersion(guide.id);
+  const file = fileOf("isolation.pdf");
+  const made = await api(
+    "Planner",
+    "POST",
+    "/api/documents",
+    {
+      owner: { kind: "pm", id: pm.id },
+      kind: "instruction",
+      title: "Isolate the drive",
+      safety: true,
+      file: file.meta,
+    },
+    201,
+  );
+  await upload(made.version_id, file);
+
+  const rows = async (role: Role) =>
+    (await api(role, "GET", `/api/pms/${pm.id}/documents`)).instructions;
+  const planner = await rows("Planner");
+  assert.deepEqual(
+    planner.map((r: Answer) => [r.title, r.state.kind]),
+    [
+      ["Isolate the drive", "unapproved"],
+      ["Seal change", "issued"],
+    ],
+  );
+  assert.equal(planner[1].state.issued.number, 2);
+  const supervisor = await rows("Supervisor");
+  assert.equal(supervisor[0].state.waiting.approve, true);
+  assert.deepEqual(
+    (await rows("Technician")).map((r: Answer) => r.title),
+    ["Seal change"],
+    "an unapproved safety procedure isn't issued",
+  );
+});
+
 it("keeps one open order and its due point when a schedule edit comes with a new version", async () => {
   clock = date(6);
   const { pm } = await make("Schedule edit", { checklist: steps });
