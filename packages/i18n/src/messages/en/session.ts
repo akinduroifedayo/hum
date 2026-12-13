@@ -525,6 +525,8 @@ export const session = {
   "session.roles.permissions.editSites.specLabel": "Create and edit sites",
   "session.roles.permissions.setNotificationDefaults.specLabel":
     "Set the site’s notification defaults",
+  "session.roles.permissions.connectAgents.specLabel":
+    "Connect outside agents: add agents, issue and revoke keys, grant direct writes, make an agent read-only",
   "session.roles.permissions.planWorkOrders.specLabel":
     "Create, assign and schedule work orders",
   "session.roles.permissions.lockWeek.specLabel":
@@ -947,4 +949,13 @@ export const session = {
   "session.notificationSettings.events.commented":
     "Someone comments on work I’m on",
   "session.notificationSettings.events.due": "My work is due today or overdue",
+  "session.notifications.what.agentAdded": "Agent added",
+  "session.notifications.what.agentKeyIssued": "Agent key issued",
+  "session.notifications.what.agentKeyRevoked": "Agent key revoked",
+  "session.agents.call.keyRefused":
+    "This key isn’t valid: it was revoked or never issued.",
+  "session.agents.call.tooManyRequests":
+    "Too many requests. Wait, then try again.",
+  "session.agents.call.personOnly": "A person always does this.",
+  "session.agents.call.notYet": "Not yet for agents.",
 } as const satisfies Catalog;

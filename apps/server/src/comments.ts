@@ -99,6 +99,8 @@ async function readers(db: Db, site: string, record: CommentTarget) {
       FROM site s JOIN person p ON p.organisation_id = s.organisation_id
       LEFT JOIN site_member m ON m.site_id = s.id AND m.person_id = p.id::text AND m.deleted_at IS NULL
       WHERE s.id = $1 AND p.deleted_at IS NULL AND p.access_ended_at IS NULL
+        -- An outside agent is never mentioned or told (issue 571).
+        AND NOT EXISTS (SELECT 1 FROM agent a WHERE a.id = p.id)
         AND (p.company_role IS NOT NULL OR m.id IS NOT NULL
           OR hum_site_guest(s.id, p.id::text))`,
     [site],

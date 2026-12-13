@@ -241,7 +241,7 @@ describe("people API client", () => {
       await peopleApi(SERVER, "t-1", answer(200, view)).list(D02),
       {
         kind: "ok",
-        value: { ...view, sign_in_sites: [] },
+        value: { ...view, sign_in_sites: [], agents: [] },
       },
     );
     assert.equal(calls[0]?.url, `${SERVER}/api/people?site=${D02}`);

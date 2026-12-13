@@ -54,6 +54,8 @@ const link = {
   why: "the link token is the credential",
 } as const;
 const people = { kind: "action", action: "managePeople" } as const;
+// Given by the same rows as managePeople (#571): an agent's roles follow the people rules.
+const agents = { kind: "action", action: "connectAgents" } as const;
 const read = { kind: "action", action: "readSiteRecords" } as const;
 const inviteGuest = {
   kind: "action",
@@ -160,6 +162,11 @@ export const ROUTE_RULES = {
   "POST /api/people/:id/unlock": people,
   "POST /api/people/:id/restore": people,
   "PATCH /api/people/:id/roles": people,
+  "POST /api/agents": agents,
+  "GET /api/agents/:id": agents,
+  "PATCH /api/agents/:id/roles": agents,
+  "POST /api/agents/:id/keys": agents,
+  "POST /api/agents/:id/keys/:keyId/revoke": agents,
   "GET /api/sites/:siteId/guests": inviteGuest,
   "POST /api/sites/:siteId/guests": inviteGuest,
   "GET /api/guest/work-orders": {

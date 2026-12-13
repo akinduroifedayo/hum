@@ -397,6 +397,16 @@ const glyphs = {
     strokeWidth: 1.75,
     shapes: [{ rect: [6, 5, 4, 14, 1.5] }, { rect: [14, 5, 4, 14, 1.5] }],
   },
+  // The web's `source-agent`: a chamfered square with two linked nodes (#56).
+  "source-agent": {
+    strokeWidth: 1.75,
+    shapes: [
+      { d: "M8 4h8l4 4v8l-4 4H8l-4-4V8z" },
+      { circle: [9.5, 12, 1.5] },
+      { circle: [14.5, 12, 1.5] },
+      { d: "M11 12h2" },
+    ],
+  },
   timer: {
     strokeWidth: 1.75,
     shapes: [

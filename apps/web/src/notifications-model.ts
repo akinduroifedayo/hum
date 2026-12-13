@@ -307,6 +307,7 @@ const RECORD_TARGETS: {
   sync_conflict: () => ({ kind: "conflicts" }),
   pm: () => ({ kind: "notifications" }),
   meter_reading: () => ({ kind: "notifications" }),
+  agent: () => ({ kind: "notifications" }),
 };
 
 /**

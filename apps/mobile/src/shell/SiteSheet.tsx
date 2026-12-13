@@ -27,6 +27,7 @@ const linkIcons: Record<LinkId | ScreenId, IconName> = {
   locations: "pin",
   "asset-types": "layers",
   people: "people",
+  agents: "source-agent",
   audit: "clock",
   ai: "sliders",
   labour: "note",

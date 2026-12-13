@@ -378,6 +378,8 @@ async function siteLabour(
            SELECT g.person_id, true, '{}'::text[] FROM site_guest g
            WHERE g.site_id = $1 AND g.deleted_at IS NULL) w
      JOIN person p ON p.id = w.id AND p.deleted_at IS NULL
+       -- An outside agent logs no time and has no rate (issue 571).
+       AND NOT EXISTS (SELECT 1 FROM agent a WHERE a.id = p.id)
      CROSS JOIN LATERAL hum_labour_rate_at($1, p.id, clock_timestamp()) r
      ORDER BY p.name, p.id`,
     [siteId],
@@ -1093,7 +1095,7 @@ async function timeSheetPeople(
      FROM site s
      JOIN person p ON p.organisation_id = s.organisation_id AND p.deleted_at IS NULL
      LEFT JOIN login l ON l.person_id = p.id AND l.deleted_at IS NULL
-     WHERE s.id = $1
+     WHERE s.id = $1 AND NOT EXISTS (SELECT 1 FROM agent a WHERE a.id = p.id)
      ORDER BY p.name, p.id`,
     [siteId],
   );

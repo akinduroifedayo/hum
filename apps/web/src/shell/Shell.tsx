@@ -31,6 +31,7 @@ import {
   screenOf,
   workOrdersKey,
 } from "../activity-return.ts";
+import type { PeopleKind } from "../agents-model.ts";
 import { AiSettingsPage } from "../ai/AiSettingsPage.tsx";
 import type { AiApi } from "../ai-api.ts";
 import { aiCopy } from "../ai-copy.ts";
@@ -137,6 +138,7 @@ import {
   recordTarget,
   type WaitingView,
 } from "../notifications-model.ts";
+import { AgentsTrayContext } from "../people/AgentsTray.tsx";
 import { PeoplePage } from "../people/PeoplePage.tsx";
 import type { PeopleApi } from "../people-api.ts";
 import { peopleCopy } from "../people-copy.ts";
@@ -378,10 +380,13 @@ export function Shell({
   // A record opened from the audit trail is asked for once, on that visit only.
   const [openType, setOpenType] = useState<string | null>(null);
   const [openPerson, setOpenPerson] = useState<string | null>(null);
+  // Manage › Agents opens People with `Kind` set to `Agents` (#552).
+  const [peopleKind, setPeopleKind] = useState<PeopleKind>("people");
   const setPage = useCallback((next: ShellPage) => {
     setTrayOpen(false);
     setOpenType(null);
     setOpenPerson(null);
+    setPeopleKind("people");
     setRequestView(null);
     setPageState(next);
   }, []);
@@ -1714,10 +1719,27 @@ export function Shell({
         : null,
     [mayMail, mailTray, site.id, guard, setPage],
   );
+  const agentsTrayRow = useMemo(
+    () =>
+      mayPeople
+        ? {
+            onOpen: () =>
+              guard(() => {
+                setPage("people");
+                setPeopleKind("agents");
+              }),
+          }
+        : null,
+    [mayPeople, guard, setPage],
+  );
 
   return (
     <AuditContext.Provider value={auditContext}>
-      <ShellContexts review={reviewContext} mailTray={mailTrayRow}>
+      <ShellContexts
+        review={reviewContext}
+        mailTray={mailTrayRow}
+        agentsTray={agentsTrayRow}
+      >
         <div
           className={`shell is-${layout}${nav === "bar" ? " is-narrow" : ""}${sheet ? " has-touch-targets" : ""}${entering ? " is-entering" : ""}${settings === "people" || settings === "audit" || settings === "ai" || settings === "priority" || settings === "hold-reasons" || settings === "close-out" || settings === "request-links" || settings === "mail-service" || settings === "crews" || settings === "labour" ? " has-no-rail" : ""}${settings === "assets" && railless ? " is-railless" : ""}`}
         >
@@ -2233,7 +2255,7 @@ export function Shell({
             />
           ) : settings === "people" && people ? (
             <PeoplePage
-              key={site.id}
+              key={`${site.id}:${peopleKind}`}
               session={session}
               organisation={sites.organisation}
               online={sites.online}
@@ -2243,6 +2265,7 @@ export function Shell({
               notify={notify}
               onPeopleChanged={people.onPeopleChanged}
               openPerson={openPerson}
+              kind={peopleKind}
             />
           ) : settings === "labour" ? (
             <LabourSettingsPage
@@ -2563,16 +2586,20 @@ export function Shell({
 function ShellContexts({
   review,
   mailTray,
+  agentsTray,
   children,
 }: {
   review: ReviewContextValue;
   mailTray: ContextType<typeof MailServiceTrayContext>;
+  agentsTray: ContextType<typeof AgentsTrayContext>;
   children: ReactNode;
 }) {
   return (
     <ReviewContext.Provider value={review}>
       <MailServiceTrayContext.Provider value={mailTray}>
-        {children}
+        <AgentsTrayContext.Provider value={agentsTray}>
+          {children}
+        </AgentsTrayContext.Provider>
       </MailServiceTrayContext.Provider>
     </ReviewContext.Provider>
   );

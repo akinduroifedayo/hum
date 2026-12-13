@@ -23,6 +23,7 @@ import { auditCopy } from "../audit-copy.ts";
 import { closeOutSettingsCopy } from "../close-out-settings-copy.ts";
 import { holdReasonsCopy } from "../hold-reasons-copy.ts";
 import { MailServiceTrayRow } from "../mail-service/MailServiceTray.tsx";
+import { AgentsTrayRow } from "../people/AgentsTray.tsx";
 import { peopleCopy } from "../people-copy.ts";
 import { SiteTolerance } from "../pms/SiteTolerance.tsx";
 import { priorityCopy } from "../priority-copy.ts";
@@ -185,6 +186,7 @@ export function SettingsTray({
             {peopleCopy.peopleAndRoles}
           </button>
         ) : null}
+        {onPeople ? <AgentsTrayRow /> : null}
         <button type="button" className="settings-item" onClick={onAssetTypes}>
           <Icon id="cube" size={16} />
           {assetTypesCopy.assetTypes}

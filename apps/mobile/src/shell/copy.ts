@@ -76,6 +76,7 @@ export const sheet = {
   siteGroup: t("mobile.shell.copy.sheet.siteGroup"),
   sites: t("mobile.shell.copy.sheet.sites"),
   people: t("mobile.shell.copy.sheet.people"),
+  agents: t("mobile.shell.copy.sheet.agents"),
   locations: t("mobile.shell.copy.sheet.locations"),
   assetTypes: t("mobile.shell.copy.sheet.assetTypes"),
   audit: t("mobile.shell.copy.sheet.audit"),

@@ -19,6 +19,7 @@ export type LinkId = keyof typeof sheetLinks;
 export type ManageOverlay =
   | "sites"
   | "people"
+  | "agents"
   | "asset-types"
   | "audit"
   | "ai"
@@ -116,6 +117,18 @@ export function sheetGroups(
   const manage = manageGroup(
     session.rolesAt[session.currentSiteCode] ?? [],
   ).map((item) => manageRows[item]);
+  if (mayHere(session, "connectAgents")) {
+    // Under People and roles, opening People filtered to agents (#552).
+    const at = manage.findIndex(
+      (r) => r.kind === "screen" && r.id === "people",
+    );
+    if (at !== -1)
+      manage.splice(at + 1, 0, {
+        kind: "screen",
+        id: "agents",
+        label: sheet.agents,
+      });
+  }
   if (editor) {
     // After Sites or Locations, before People & roles and Audit trail (54-19).
     const at = manage.findIndex(

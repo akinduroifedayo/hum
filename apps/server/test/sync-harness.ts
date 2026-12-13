@@ -23,6 +23,7 @@ import {
 } from "@hum/sync/device";
 import { nodeSqliteDriver } from "@hum/sync/node-sqlite";
 import type pg from "pg";
+import { createAgentsService } from "../src/agents.ts";
 import { type AiConfig, createAiGateway } from "../src/ai.ts";
 import { createApp } from "../src/app.ts";
 import { createAssetsService } from "../src/assets.ts";
@@ -145,6 +146,7 @@ export function services(
     conflicts: createConflictsService({ pool, now }),
     audit: createAuditService({ pool }),
     people: createPeopleService({ pool, auth }),
+    agents: createAgentsService({ pool }),
     labels: createLabelsService({ pool, fonts: nodeLabelFonts }),
     flags: createFlagsService({ pool }),
     workOrders: createWorkOrdersService({

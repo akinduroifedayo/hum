@@ -1,0 +1,229 @@
+import {
+  type AgentAdmins,
+  type AgentDetail,
+  type AgentKey,
+  type AgentRow,
+  dayText,
+  type PersonRef,
+  type Role,
+  roleName,
+  siteClock,
+  siteToday,
+} from "@hum/session";
+import type { Outcome } from "../people/model.ts";
+import type { AgentsAnswer } from "./api.ts";
+import { agentRow, agentScreen, onlyAdmin, revokeKey } from "./copy.ts";
+
+export type Kind = "people" | "agents";
+
+/** What an agents answer means for a screen, as for people. */
+export function agentOutcome<T>(answer: AgentsAnswer<T>): Outcome<T> {
+  if (answer.kind !== "refused") return answer;
+  const { error } = answer.error;
+  switch (error) {
+    case "not_allowed":
+      return { kind: "refused" };
+    case "not_found":
+    case "not_ended":
+    case "access_ended":
+    case "roles_changed":
+      return { kind: "stale" };
+    case "last_admin":
+      return { kind: "last_admin" };
+    case "signed_out":
+    case "session_ended":
+      return { kind: "lost", error };
+    default:
+      return { kind: "failed" };
+  }
+}
+
+/** `Service account · acts for nobody`, or `Acts for Lena Okafor · own key`. */
+export function agentSubLine(agent: { acts_for: PersonRef | null }): string {
+  return agent.acts_for
+    ? agentRow.actsFor(agent.acts_for.name)
+    : agentRow.serviceAccount;
+}
+
+/** `…7Q2m`: the only part of a key Hum shows again. */
+export const keyEnding = (lastFour: string) => agentRow.keyEnding(lastFour);
+
+/**
+ * A row's trailing key: the newest active key's ending, or `—` with the
+ * `Key revoked` pill once none is left. Every agent is added with a key,
+ * so no active key means its keys were revoked.
+ */
+export function rowKey(row: Pick<AgentRow, "key_endings">): {
+  ending: string;
+  revoked: boolean;
+} {
+  const newest = row.key_endings.at(-1);
+  return newest
+    ? { ending: keyEnding(newest), revoked: false }
+    : { ending: agentRow.noKey, revoked: true };
+}
+
+/** Its roles at the listed site: `Planner · Storekeeper`, `Planner · Viewer · Every site`. */
+export function agentRowRoles(
+  row: Pick<AgentRow, "company_role" | "roles">,
+): string {
+  const { company_role: company, roles } = row;
+  const here = roles.filter((role) => role !== company).map(roleName);
+  return [
+    ...here,
+    ...(company ? [agentRow.everySite(roleName(company))] : []),
+  ].join(" · ");
+}
+
+export function filterAgents(
+  rows: readonly AgentRow[],
+  query: string,
+): AgentRow[] {
+  const q = query.trim().toLowerCase();
+  if (!q) return [...rows];
+  return rows.filter(
+    (r) =>
+      r.name.toLowerCase().includes(q) ||
+      (r.acts_for?.name.toLowerCase().includes(q) ?? false),
+  );
+}
+
+/** Listed agents open online; offline the phone needs a saved detail. */
+export function mayOpenAgent(
+  agentId: string,
+  live: boolean,
+  saved: ReadonlyMap<string, AgentDetail>,
+): boolean {
+  return live || saved.has(agentId);
+}
+
+/** The detail's roles, company-level role first, then each site's. */
+export function agentRoles(
+  detail: Pick<AgentDetail, "company_role" | "sites">,
+): {
+  company: Role | null;
+  sites: AgentDetail["sites"];
+} {
+  return {
+    company: detail.company_role,
+    sites: detail.sites.filter((site) => site.roles.length > 0),
+  };
+}
+
+/** `09:12` on the day it happened at the site, else `2 Dec`. */
+export function whenText(at: string, timeZone: string, now: Date): string {
+  const date = new Date(at);
+  return siteToday(date, timeZone) === siteToday(now, timeZone)
+    ? siteClock(date, timeZone)
+    : dayText(date, timeZone);
+}
+
+/**
+ * One active key: `Key ending in` + the mono four, then
+ * `Issued 2 Dec by Priya Natarajan · no expiry · works for the API · Last used 09:12`.
+ */
+export function keyLine(
+  key: AgentKey,
+  timeZone: string,
+  now: Date,
+): { lead: string; lastFour: string; meta: string } {
+  const day = dayText(new Date(key.issued_at), timeZone);
+  return {
+    lead: agentScreen.keyEndingIn,
+    lastFour: key.last_four,
+    meta: [
+      key.issued_by_name
+        ? agentScreen.issuedBy(day, key.issued_by_name)
+        : agentScreen.issued(day),
+      agentScreen.noExpiry,
+      agentScreen.worksFor,
+      key.last_used_at
+        ? agentScreen.lastUsed(whenText(key.last_used_at, timeZone, now))
+        : agentScreen.notUsedYet,
+    ].join(" · "),
+  };
+}
+
+/** Last activity's `Key last used`, one per active key: `…7Q2m · 09:12`. */
+export function keyLastUsed(
+  key: AgentKey,
+  timeZone: string,
+  now: Date,
+): string {
+  return `${keyEnding(key.last_four)} · ${
+    key.last_used_at
+      ? whenText(key.last_used_at, timeZone, now)
+      : agentScreen.notUsedYet
+  }`;
+}
+
+/** `Key revoked · Priya Natarajan · 09:52 · its calls are refused.` */
+export function revokedLine(
+  revoked: NonNullable<AgentDetail["revoked"]>,
+  timeZone: string,
+  now: Date,
+): string {
+  const time = whenText(revoked.at, timeZone, now);
+  return revoked.by_name
+    ? agentScreen.revokedBy(revoked.by_name, time)
+    : agentScreen.revoked(time);
+}
+
+/** The phone's Hermes has no Intl.ListFormat (#501), so the catalog joins. */
+export function andList(items: readonly string[]): string {
+  const last = items.at(-1) ?? "";
+  if (items.length < 2) return last;
+  if (items.length === 2) return onlyAdmin.listTwo(items[0] ?? "", last);
+  return onlyAdmin.listMany(items.slice(0, -1).join(", "), last);
+}
+
+/**
+ * The line in place of the key controls for an Admin who may not act on
+ * the agent (DESIGN *Which Admin may act*): `Only an Admin at D02 and FW1
+ * can change Plant Copilot’s key. You’re Admin at D02.` A site the reader
+ * can't see is counted, never named. Null when they may act.
+ */
+export function onlyAdminLine(
+  detail: Pick<AgentDetail, "name" | "may_act"> & { admins: AgentAdmins },
+): string | null {
+  if (detail.may_act) return null;
+  const { sites, hidden_sites, company, yours } = detail.admins;
+  const where = [
+    ...sites.map((s) => s.code),
+    ...(hidden_sites === 1
+      ? [onlyAdmin.hiddenOne]
+      : hidden_sites > 1
+        ? [onlyAdmin.hiddenMany(hidden_sites)]
+        : []),
+  ];
+  // A company-level Admin is Admin at every site, so that alone is enough.
+  if (company || where.length === 0) return onlyAdmin.company(detail.name);
+  const line = onlyAdmin.sites(andList(where), detail.name);
+  return yours.length > 0
+    ? `${line} ${onlyAdmin.yours(andList(yours.map((s) => s.code)))}`
+    : line;
+}
+
+/** Revoke is offered online to an Admin who may act, for an active key. */
+export function mayRevoke(
+  detail: Pick<AgentDetail, "may_act" | "keys">,
+  keyId: string,
+  live: boolean,
+): boolean {
+  return live && detail.may_act && detail.keys.some((k) => k.id === keyId);
+}
+
+/** The revoke confirm, the same on iOS's action sheet and Android's dialog. */
+export function revokeConfirm(name: string): {
+  title: string;
+  body: string;
+  keep: string;
+  revoke: string;
+} {
+  return {
+    title: revokeKey.title(name),
+    body: revokeKey.body,
+    keep: revokeKey.keep,
+    revoke: revokeKey.revoke,
+  };
+}

@@ -1,4 +1,7 @@
 import {
+  type AgentDetail,
+  type AgentRow,
+  type AgentWithKey,
   currentSite,
   type PersonAccess,
   type PersonDetail,
@@ -19,6 +22,7 @@ import {
   useCallback,
   useEffect,
   useId,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -27,6 +31,22 @@ import {
   SegmentedControl,
   SegmentedControlItem,
 } from "@/segmented-control.tsx";
+import {
+  type AgentFailure,
+  type AgentsApi,
+  createAgentsApi,
+} from "../agents-api.ts";
+import { agentsCopy } from "../agents-copy.ts";
+import {
+  agentFailureEffect,
+  agentFilterRoles,
+  agentRoles,
+  agentSubLine,
+  filterAgents,
+  type PeopleKind,
+  rowKeyEnding,
+} from "../agents-model.ts";
+import { SourceTile } from "../audit/AuditEntry.tsx";
 import { ActivityPanel } from "../audit/RecordActivity.tsx";
 import { SheetNote } from "../auth/Field.tsx";
 import { authCopy } from "../auth-copy.ts";
@@ -50,7 +70,9 @@ import { Icon } from "../shell/Icon.tsx";
 import { LoadFailed } from "../shell/States.tsx";
 import { copy, type Layout } from "../shell-model.ts";
 import { statesCopy } from "../states-copy.ts";
+import { AddAgent, type AgentAddOutcome } from "./AddAgent.tsx";
 import { type AddOutcome, AddPerson, PersonAdded } from "./AddPerson.tsx";
+import { AgentActivity, AgentPage } from "./AgentPage.tsx";
 import {
   AccessPill,
   Avatar,
@@ -73,6 +95,9 @@ export interface PeoplePageProps {
   onPeopleChanged: () => void;
   /** A person to show first, when the audit trail opened them. */
   openPerson?: string | null;
+  /** The `Kind` filter to start with: Manage › Agents opens `Agents` (#552). */
+  kind?: PeopleKind;
+  agentsApi?: AgentsApi;
 }
 
 /** What the sheet shows; `null` is the first person, or 51-06 when nobody else is here. */
@@ -80,11 +105,18 @@ type SheetView =
   | { kind: "person"; id: string; issued: PersonWithLink | null }
   | { kind: "add" }
   | { kind: "added"; answer: PersonWithLink }
+  | { kind: "agent"; id: string; issued: AgentWithKey | null }
+  | { kind: "add-agent" }
   | null;
 
 type PeopleTab = "people" | "roles";
 
 const accessStates: readonly PersonAccess[] = ["active", "invited", "ended"];
+
+const kindOptions: readonly { value: PeopleKind; label: string }[] = [
+  { value: "people", label: agentsCopy.kinds.people },
+  { value: "agents", label: agentsCopy.kinds.agents },
+];
 
 function PersonListRow({
   row,
@@ -131,15 +163,59 @@ function PersonListRow({
   );
 }
 
+/** An outside agent among the people (#552): its tile, never initials. */
+function AgentListRow({
+  row,
+  selected,
+  onPick,
+}: {
+  row: AgentRow;
+  selected: boolean;
+  onPick: () => void;
+}) {
+  const ending = rowKeyEnding(row);
+  const roles = agentRoles(row);
+  return (
+    <li>
+      <button
+        type="button"
+        className="person-row agent-row"
+        aria-current={selected ? "true" : undefined}
+        title={row.name}
+        onClick={onPick}
+      >
+        <SourceTile source="Agent" />
+        <span className="person-row-text">
+          <span className="person-row-name agent-row-name">
+            <Badge variant="agent">{agentsCopy.badge}</Badge>
+            <span className="person-row-full">{row.name}</span>
+          </span>
+          <span className="person-row-meta">{agentSubLine(row)}</span>
+          {/* The trailing meta rides the last line: in the narrow tray it
+              would otherwise squeeze the name out. */}
+          <span className="agent-row-foot">
+            <span className="person-row-meta agent-row-roles">{roles}</span>
+            {ending ? null : <Badge icon="lock">{agentsCopy.keyRevoked}</Badge>}
+            <span className="agent-row-key">{ending ?? agentsCopy.noKey}</span>
+          </span>
+        </span>
+      </button>
+    </li>
+  );
+}
+
 function Select<T extends string>({
   label,
   value,
   options,
+  all = true,
   onChange,
 }: {
   label: string;
   value: T | "all";
   options: readonly { value: T; label: string }[];
+  /** False for a choice that is always one of its options (`Kind`). */
+  all?: boolean;
   onChange: (value: T | "all") => void;
 }) {
   const shown = options.find((o) => o.value === value)?.label ?? peopleCopy.all;
@@ -153,7 +229,7 @@ function Select<T extends string>({
         value={value}
         onChange={(e) => onChange(e.target.value as T | "all")}
       >
-        <option value="all">{peopleCopy.all}</option>
+        {all ? <option value="all">{peopleCopy.all}</option> : null}
         {options.map((o) => (
           <option key={o.value} value={o.value}>
             {o.label}
@@ -172,9 +248,12 @@ function PeopleTray({
   timeZone,
   selectedId,
   tab,
+  kind,
   onTab,
+  onKind,
   onFilter,
   onPick,
+  onPickAgent,
   onClose,
 }: {
   list: PeopleList;
@@ -183,14 +262,22 @@ function PeopleTray({
   timeZone: string;
   selectedId: string | null;
   tab: PeopleTab;
+  kind: PeopleKind;
   onTab: (tab: PeopleTab) => void;
+  onKind: (kind: PeopleKind) => void;
   onFilter: (filter: PeopleFilter) => void;
   onPick: (id: string) => void;
+  onPickAgent: (id: string) => void;
   onClose?: () => void;
 }) {
   const view = list.kind === "loaded" ? list.view : null;
-  const alone = view ? onlyYou(view) : false;
-  const rows = view ? filterPeople(view.people, filter) : [];
+  const agentsShown = kind === "agents";
+  const alone = view && !agentsShown ? onlyYou(view) : false;
+  const rows = view && !agentsShown ? filterPeople(view.people, filter) : [];
+  const agentRows =
+    view && agentsShown ? filterAgents(view.agents, filter) : [];
+  const noAgents = agentsShown && view?.agents.length === 0;
+  const shownCount = agentsShown ? agentRows.length : rows.length;
   const now = new Date();
   const locked = (view?.people ?? []).flatMap((p) => {
     const until = signInLockedUntil(p, now);
@@ -251,7 +338,21 @@ function PeopleTray({
         </ul>
       ) : (
         <>
-          {alone || list.kind === "failed" ? null : (
+          {list.kind === "failed" ? null : alone ? (
+            view ? (
+              <div className="people-filters">
+                <div className="people-selects">
+                  <Select<PeopleKind>
+                    label={agentsCopy.kind}
+                    value={kind}
+                    all={false}
+                    options={kindOptions}
+                    onChange={(next) => next !== "all" && onKind(next)}
+                  />
+                </div>
+              </div>
+            ) : null
+          ) : (
             <div className="people-filters">
               <div className="tray-filter">
                 <Icon id="search" size={iconSize.compact} />
@@ -268,27 +369,48 @@ function PeopleTray({
               </div>
               {view ? (
                 <div className="people-selects">
-                  <Select<Role | "guest">
-                    label={peopleCopy.role}
-                    value={filter.role}
-                    options={[
-                      ...filterRoles(view).map((r) => ({
+                  <Select<PeopleKind>
+                    label={agentsCopy.kind}
+                    value={kind}
+                    all={false}
+                    options={kindOptions}
+                    onChange={(next) => next !== "all" && onKind(next)}
+                  />
+                  {agentsShown ? (
+                    <Select<Role>
+                      label={peopleCopy.role}
+                      value={filter.role === "guest" ? "all" : filter.role}
+                      options={agentFilterRoles(view.agents).map((r) => ({
                         value: r,
                         label: r,
-                      })),
-                      { value: "guest" as const, label: peopleCopy.guests },
-                    ]}
-                    onChange={(role) => onFilter({ ...filter, role })}
-                  />
-                  <Select<PersonAccess>
-                    label={peopleCopy.access}
-                    value={filter.access}
-                    options={accessStates.map((a) => ({
-                      value: a,
-                      label: peopleCopy.accessStates[a],
-                    }))}
-                    onChange={(access) => onFilter({ ...filter, access })}
-                  />
+                      }))}
+                      onChange={(role) => onFilter({ ...filter, role })}
+                    />
+                  ) : (
+                    <>
+                      <Select<Role | "guest">
+                        label={peopleCopy.role}
+                        value={filter.role}
+                        options={[
+                          ...filterRoles(view).map((r) => ({
+                            value: r,
+                            label: r,
+                          })),
+                          { value: "guest" as const, label: peopleCopy.guests },
+                        ]}
+                        onChange={(role) => onFilter({ ...filter, role })}
+                      />
+                      <Select<PersonAccess>
+                        label={peopleCopy.access}
+                        value={filter.access}
+                        options={accessStates.map((a) => ({
+                          value: a,
+                          label: peopleCopy.accessStates[a],
+                        }))}
+                        onChange={(access) => onFilter({ ...filter, access })}
+                      />
+                    </>
+                  )}
                 </div>
               ) : null}
             </div>
@@ -314,16 +436,18 @@ function PeopleTray({
                   </li>
                 ))}
               </ul>
-            ) : view && rows.length === 0 ? (
+            ) : noAgents ? null : view && shownCount === 0 ? (
               <div className="people-empty" role="status">
                 {filter.query.trim() ? (
                   <>
                     <p className="hum-type-title-section people-empty-title">
                       {peopleCopy.noMatches(filter.query.trim())}
                     </p>
-                    <p className="hum-type-body">
-                      {peopleCopy.searchScope(siteName)}
-                    </p>
+                    {agentsShown ? null : (
+                      <p className="hum-type-body">
+                        {peopleCopy.searchScope(siteName)}
+                      </p>
+                    )}
                     <button
                       type="button"
                       className="hum-btn hum-btn--secondary"
@@ -349,6 +473,17 @@ function PeopleTray({
                   </>
                 )}
               </div>
+            ) : agentsShown ? (
+              <ul aria-label={agentsCopy.agents}>
+                {agentRows.map((row) => (
+                  <AgentListRow
+                    key={row.id}
+                    row={row}
+                    selected={row.id === selectedId}
+                    onPick={() => onPickAgent(row.id)}
+                  />
+                ))}
+              </ul>
             ) : (
               <ul aria-label={peopleCopy.peopleAt(siteName)}>
                 {rows.map((row) => (
@@ -365,8 +500,14 @@ function PeopleTray({
           </div>
           {view ? (
             <div className="tray-foot">
-              <span>{peopleCopy.peopleAt(siteName)}</span>
-              <span className="tray-foot-count">{view.people.length}</span>
+              <span>
+                {agentsShown
+                  ? agentsCopy.agents
+                  : peopleCopy.peopleAt(siteName)}
+              </span>
+              <span className="tray-foot-count">
+                {agentsShown ? view.agents.length : view.people.length}
+              </span>
             </div>
           ) : null}
         </>
@@ -415,6 +556,34 @@ function OnlyYou({
   );
 }
 
+/** No agents yet (DESIGN.md "States"): the header's `Add agent` stays the one primary. */
+function AgentsEmpty({
+  online,
+  onAdd,
+}: {
+  online: boolean;
+  onAdd: () => void;
+}) {
+  return (
+    <div className="people-empty agents-empty">
+      <SourceTile source="Agent" />
+      <h1 className="hum-type-title-section people-empty-title">
+        {agentsCopy.emptyTitle}
+      </h1>
+      <p className="hum-type-body">{agentsCopy.emptyBody}</p>
+      {online ? (
+        <button
+          type="button"
+          className="hum-btn hum-btn--secondary"
+          onClick={onAdd}
+        >
+          {agentsCopy.addAgent}
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
 /** Settings › People & roles: the open site's people, a person, adding one. */
 export function PeoplePage({
   session,
@@ -426,12 +595,21 @@ export function PeoplePage({
   notify,
   onPeopleChanged,
   openPerson = null,
+  kind: startKind = "people",
+  agentsApi: givenAgentsApi,
 }: PeoplePageProps) {
   const compact = layout === "compact";
   const site = currentSite(session);
+  const agentsApi = useMemo(
+    () => givenAgentsApi ?? createAgentsApi(),
+    [givenAgentsApi],
+  );
   const [list, setList] = useState<PeopleList>({ kind: "loading" });
   const [filter, setFilter] = useState(NO_FILTER);
   const [tab, setTab] = useState<PeopleTab>("people");
+  const [kind, setKind] = useState<PeopleKind>(startKind);
+  // The agent page's detail, for the Last activity rail beside it.
+  const [agentShown, setAgentShown] = useState<AgentDetail | null>(null);
   const [sheet, setSheet] = useState<SheetView>(
     openPerson ? { kind: "person", id: openPerson, issued: null } : null,
   );
@@ -472,6 +650,11 @@ export function PeoplePage({
       react(failureEffect(failure), action),
     [react],
   );
+  const onAgentFailure = useCallback(
+    (failure: AgentFailure, action?: string) =>
+      react(agentFailureEffect(failure), action),
+    [react],
+  );
 
   const load = useCallback(() => {
     const request = ++listRequest.current;
@@ -502,21 +685,42 @@ export function PeoplePage({
   const view = list.kind === "loaded" ? list.view : null;
   const alone = view ? onlyYou(view) : false;
   const firstId = view?.people[0]?.id ?? null;
-  const shown: SheetView =
-    sheet ??
-    (firstId && !alone ? { kind: "person", id: firstId, issued: null } : null);
+  const firstAgentId = view?.agents[0]?.id ?? null;
+  // The audit trail can open an agent by its id, as it opens a person.
+  const openedAgent =
+    sheet?.kind === "person" && view?.agents.some((a) => a.id === sheet.id)
+      ? sheet.id
+      : null;
+  useEffect(() => {
+    if (!openedAgent) return;
+    setKind("agents");
+    setSheet({ kind: "agent", id: openedAgent, issued: null });
+  }, [openedAgent]);
+  const shown: SheetView = openedAgent
+    ? { kind: "agent", id: openedAgent, issued: null }
+    : (sheet ??
+      (kind === "agents"
+        ? firstAgentId
+          ? { kind: "agent", id: firstAgentId, issued: null }
+          : null
+        : firstId && !alone
+          ? { kind: "person", id: firstId, issued: null }
+          : null));
   // Activity · N sits beside the person page (Foundation rule 13).
   const personShown =
     shown?.kind === "person"
       ? (view?.people.find((p) => p.id === shown.id) ?? null)
       : null;
   const selectedId =
-    shown?.kind === "person"
+    shown?.kind === "person" || shown?.kind === "agent"
       ? shown.id
       : shown?.kind === "added"
         ? shown.answer.person.id
         : null;
   const selectedRow = view?.people.find((p) => p.id === selectedId) ?? null;
+  const selectedAgent = view?.agents.find((a) => a.id === selectedId) ?? null;
+  const railAgent =
+    shown?.kind === "agent" && agentShown?.id === shown.id ? agentShown : null;
 
   const show = (next: SheetView) => {
     setSheet(next);
@@ -545,6 +749,35 @@ export function PeoplePage({
     [load, react],
   );
 
+  const onAgentAdded = useCallback(
+    (outcome: AgentAddOutcome) => {
+      if (outcome.kind === "failed") {
+        react(outcome.effect);
+        setSheet(null);
+        return;
+      }
+      setSheet({
+        kind: "agent",
+        id: outcome.answer.agent.id,
+        issued: outcome.answer,
+      });
+      load();
+    },
+    [load, react],
+  );
+  // Once the agent page holds the new key, this page keeps no copy of it.
+  const onKeyTaken = useCallback(
+    () =>
+      setSheet((was) =>
+        was?.kind === "agent" && was.issued ? { ...was, issued: null } : was,
+      ),
+    [],
+  );
+  const onAgentGone = useCallback(() => {
+    setSheet(null);
+    load();
+  }, [load]);
+
   const tray = (
     <PeopleTray
       list={list}
@@ -553,14 +786,25 @@ export function PeoplePage({
       timeZone={site.time_zone}
       selectedId={selectedId}
       tab={tab}
+      kind={kind}
       onTab={(next) => {
         setTab(next);
         setDrawerOpen(false);
         bodyRef.current?.scrollTo({ top: 0 });
       }}
+      onKind={(next) => {
+        setKind(next);
+        setFilter((was) => ({ ...was, role: "all", access: "all" }));
+        setSheet(null);
+        bodyRef.current?.scrollTo({ top: 0 });
+      }}
       onFilter={setFilter}
       onPick={(id) => {
         show({ kind: "person", id, issued: null });
+        load();
+      }}
+      onPickAgent={(id) => {
+        show({ kind: "agent", id, issued: null });
         load();
       }}
       onClose={
@@ -579,18 +823,25 @@ export function PeoplePage({
       ? roleMatrixCopy.roles
       : shown?.kind === "add"
         ? peopleCopy.addPerson
-        : shown?.kind === "added"
-          ? shown.answer.person.name
-          : (selectedRow?.name ?? null);
+        : shown?.kind === "add-agent"
+          ? agentsCopy.addAgent
+          : shown?.kind === "added"
+            ? shown.answer.person.name
+            : shown?.kind === "agent"
+              ? (selectedAgent?.name ?? railAgent?.name ?? null)
+              : (selectedRow?.name ?? null);
   const showAdd =
     tab === "people" &&
     online &&
-    !alone &&
+    (kind === "agents" || !alone) &&
     list.kind !== "failed" &&
     shown?.kind !== "add" &&
+    shown?.kind !== "add-agent" &&
     shown?.kind !== "added";
   const addIsSecondary =
-    selectedRow?.access === "invited" && selectedRow.link?.expired === true;
+    kind === "people" &&
+    selectedRow?.access === "invited" &&
+    selectedRow.link?.expired === true;
 
   let body: ReactNode;
   if (tab === "roles") body = <RolesMatrix />;
@@ -624,6 +875,42 @@ export function PeoplePage({
         onCancel={() => show(null)}
       />
     );
+  else if (shown?.kind === "add-agent" && online)
+    body = (
+      <AddAgent
+        site={site}
+        sites={sites}
+        people={view?.people ?? []}
+        mayGiveCompanyRole={view?.may_give_company_role ?? false}
+        signInSites={view?.sign_in_sites ?? []}
+        online={online}
+        api={agentsApi}
+        onDone={onAgentAdded}
+        onCancel={() => show(null)}
+      />
+    );
+  else if (shown?.kind === "agent")
+    body = (
+      <AgentPage
+        key={`agent:${shown.id}`}
+        id={shown.id}
+        issued={shown.issued}
+        api={agentsApi}
+        site={site}
+        online={online}
+        compact={compact}
+        notify={notify}
+        onFailure={onAgentFailure}
+        onTaken={onKeyTaken}
+        onShown={setAgentShown}
+        onChanged={load}
+        onGone={onAgentGone}
+      />
+    );
+  else if (kind === "agents")
+    body = (
+      <AgentsEmpty online={online} onAdd={() => show({ kind: "add-agent" })} />
+    );
   else if (shown?.kind === "added")
     body = (
       <PersonAdded
@@ -649,7 +936,13 @@ export function PeoplePage({
         onChanged={(person: PersonDetail) => {
           setList((was) =>
             was.kind === "loaded"
-              ? { ...was, view: withPerson(was.view, person) }
+              ? {
+                  ...was,
+                  view: {
+                    ...withPerson(was.view, person),
+                    agents: was.view.agents,
+                  },
+                }
               : was,
           );
           load();
@@ -731,10 +1024,12 @@ export function PeoplePage({
             <button
               type="button"
               className={`hum-btn ${addIsSecondary ? "hum-btn--secondary" : "hum-btn--primary"} sites-new`}
-              onClick={() => show({ kind: "add" })}
+              onClick={() =>
+                show({ kind: kind === "agents" ? "add-agent" : "add" })
+              }
             >
               <Icon id="plus" size={iconSize.compact} />
-              {peopleCopy.addPerson}
+              {kind === "agents" ? agentsCopy.addAgent : peopleCopy.addPerson}
             </button>
           ) : null}
         </header>
@@ -784,6 +1079,9 @@ export function PeoplePage({
           label={personShown.name}
           rail
         />
+      ) : null}
+      {!compact && railAgent ? (
+        <AgentActivity agent={railAgent} timeZone={site.time_zone} rail />
       ) : null}
     </>
   );

@@ -96,7 +96,13 @@ export function AccessPill({
   );
 }
 
-function RoleChips({
+/** Whoever the #51 role editor changes: a person, or an outside agent (#571). */
+export type RoleHolder = Pick<
+  PersonDetail,
+  "id" | "name" | "company_role" | "sites" | "addable_sites" | "sign_in_sites"
+>;
+
+export function RoleChips({
   roles,
   muted,
   inherited = null,
@@ -122,7 +128,7 @@ function RoleChips({
   );
 }
 
-function ChangeButton({
+export function ChangeButton({
   label,
   onClick,
 }: {
@@ -142,7 +148,7 @@ function ChangeButton({
 }
 
 /** A refused role edit's message, naming the person and their Requester sites. */
-function roleProblemMessage(person: PersonDetail, problem: PersonProblem) {
+function roleProblemMessage(person: RoleHolder, problem: PersonProblem) {
   const [site, ...others] = requesterSites(person);
   return personProblemMessage("roles", problem, {
     name: firstName(person.name),
@@ -169,7 +175,7 @@ function RoleRefusal({ text }: { text: string | null }) {
 }
 
 /** The #51 role picker, inline under the row it changes (51-02). */
-function RoleEditor({
+export function RoleEditor({
   person,
   edit,
   busy,
@@ -177,7 +183,7 @@ function RoleEditor({
   onSave,
   onCancel,
 }: {
-  person: PersonDetail;
+  person: RoleHolder;
   edit: RoleEdit;
   busy: boolean;
   onEdit: (edit: RoleEdit) => void;

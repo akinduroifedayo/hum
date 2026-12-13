@@ -30,7 +30,8 @@ export type NotificationRecord =
   | "request"
   | "equipment_flag"
   | "sync_conflict"
-  | "asset";
+  | "asset"
+  | "agent";
 
 /** The Waiting for you row a queue event counts under (rule 4). */
 export type NotificationQueue = "requests" | "conflicts" | "review";
@@ -314,6 +315,32 @@ export const NOTIFICATION_EVENTS = {
     channels: noInbox,
     tell: { kind: "none" },
     what: "session.meter.voided",
+  },
+  /**
+   * #571: an agent and its keys. They tell nobody, carry ids only (never a
+   * key or its hash) and are seen by the Admins who may act on the agent.
+   * `agent_key_issued` and `agent_key_revoked` carry `payload.key_id`.
+   */
+  agent_added: {
+    record: "agent",
+    queue: null,
+    channels: noInbox,
+    tell: { kind: "none" },
+    what: "session.notifications.what.agentAdded",
+  },
+  agent_key_issued: {
+    record: "agent",
+    queue: null,
+    channels: noInbox,
+    tell: { kind: "none" },
+    what: "session.notifications.what.agentKeyIssued",
+  },
+  agent_key_revoked: {
+    record: "agent",
+    queue: null,
+    channels: noInbox,
+    tell: { kind: "none" },
+    what: "session.notifications.what.agentKeyRevoked",
   },
 } as const satisfies Record<string, NotificationEvent>;
 

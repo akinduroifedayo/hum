@@ -3489,6 +3489,11 @@ export function createSyncService({
              t.table === "comment_version"
                ? ` AND (${params.commentHistory}::boolean OR ${latestCommentVersion("x")})`
                : ""
+           }${
+             // A phone's people to pick and tell: never an outside agent (#571).
+             t.table === "site_member"
+               ? " AND NOT EXISTS (SELECT 1 FROM agent a WHERE a.id::text = x.person_id)"
+               : ""
            }`;
     const parts = registry.map((t) =>
       t.table === PHOTO_TABLE

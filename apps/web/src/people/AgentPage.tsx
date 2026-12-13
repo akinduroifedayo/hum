@@ -1,0 +1,581 @@
+import {
+  type AgentDetail,
+  type AgentKey,
+  type AgentWithKey,
+  type IssuedAgentKey,
+  mayMakeRoleEdit,
+  openRoleEdit,
+  type RoleEdit,
+  roleEditChange,
+  roleName,
+  type Site,
+} from "@hum/session";
+import { iconSize } from "@hum/tokens";
+import { useCallback, useEffect, useReducer, useRef, useState } from "react";
+import { Badge } from "@/badge.tsx";
+import type { AgentFailure, AgentsApi } from "../agents-api.ts";
+import { agentsCopy } from "../agents-copy.ts";
+import {
+  agentFailureEffect,
+  agentPageReducer,
+  agentSubLine,
+  keyDetail,
+  keyLastUsed,
+  mayUseKeys,
+  onlyAdminLine,
+  openAgentPage,
+  revokedDetail,
+  roleHolder,
+  staleRolesMessage,
+} from "../agents-model.ts";
+import { Modal } from "../asset-types/TypeDialogs.tsx";
+import { SourceTile } from "../audit/AuditEntry.tsx";
+import { peopleCopy, refusedAction } from "../people-copy.ts";
+import { shortDay } from "../people-model.ts";
+import { Icon } from "../shell/Icon.tsx";
+import { CopyButton, copyText, LinkField } from "./CopyLink.tsx";
+import {
+  ChangeButton,
+  PersonSkeleton,
+  RoleChips,
+  RoleEditor,
+} from "./PersonPage.tsx";
+
+/**
+ * The key just issued, shown once at the top of the page (#557). It lives
+ * only in this component's memory: never stored, logged or put in the URL.
+ */
+function KeyOnce({
+  name,
+  issued,
+  onDone,
+}: {
+  name: string;
+  issued: IssuedAgentKey;
+  onDone: () => void;
+}) {
+  return (
+    <section className="link-card agent-key-once">
+      <h2 className="link-card-title agent-key-once-title">
+        <Icon id="key" size={iconSize.compact} />
+        {agentsCopy.onceTitle(name)}
+      </h2>
+      <div className="link-card-copy">
+        <LinkField url={issued.key} />
+        <CopyButton
+          label={agentsCopy.copy}
+          onCopy={() => copyText(Promise.resolve(issued.key))}
+        />
+        <button
+          type="button"
+          className="hum-btn hum-btn--primary"
+          onClick={onDone}
+        >
+          {peopleCopy.done}
+        </button>
+      </div>
+      <p className="link-card-help">{agentsCopy.onceHelp}</p>
+    </section>
+  );
+}
+
+function RevokeConfirm({
+  name,
+  agentKey,
+  busy,
+  onRevoke,
+  onKeep,
+}: {
+  name: string;
+  agentKey: AgentKey;
+  busy: boolean;
+  onRevoke: () => void;
+  onKeep: () => void;
+}) {
+  return (
+    <Modal
+      width={480}
+      className="agent-revoke"
+      title={agentsCopy.revokeTitle(name)}
+      intro={agentsCopy.revokeBody}
+      busy={busy}
+      onClose={onKeep}
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!busy) onRevoke();
+      }}
+      note={null}
+      body={
+        <p className="agent-keybox">
+          <Icon id="key" size={iconSize.compact} />
+          {agentsCopy.keyEndingIn}{" "}
+          <span className="agent-mono">{agentKey.last_four}</span>
+        </p>
+      }
+      actions={
+        <>
+          <button
+            type="button"
+            className="hum-btn hum-btn--secondary"
+            disabled={busy}
+            // biome-ignore lint/a11y/noAutofocus: the dialog opens on the safe choice
+            autoFocus
+            onClick={onKeep}
+          >
+            {agentsCopy.keepKey}
+          </button>
+          <button
+            type="submit"
+            className="hum-btn is-destructive"
+            aria-busy={busy}
+          >
+            {busy ? <span className="hum-spinner" aria-hidden="true" /> : null}
+            {agentsCopy.revokeKey}
+          </button>
+        </>
+      }
+    />
+  );
+}
+
+/** The #51 role list: a company-level role first, then each site's roles. */
+function AgentRoles({
+  agent,
+  online,
+  editing,
+  busy,
+  onEdit,
+  onSave,
+  onCancel,
+}: {
+  agent: AgentDetail;
+  online: boolean;
+  editing: RoleEdit | null;
+  busy: boolean;
+  onEdit: (edit: RoleEdit) => void;
+  onSave: (edit: RoleEdit) => void;
+  onCancel: () => void;
+}) {
+  const holder = roleHolder(agent);
+  const editor = editing ? (
+    <RoleEditor
+      person={holder}
+      edit={editing}
+      busy={busy}
+      onEdit={onEdit}
+      onSave={onSave}
+      onCancel={onCancel}
+    />
+  ) : null;
+  const open = (edit: RoleEdit) =>
+    online && !editing && mayMakeRoleEdit(holder, edit) ? edit : null;
+  const companyEdit = open(openRoleEdit(holder, { scope: "company" }));
+  const addEdit = agent.addable_sites[0]
+    ? open(
+        openRoleEdit(holder, {
+          scope: "site",
+          site_id: agent.addable_sites[0].id,
+        }),
+      )
+    : null;
+  return (
+    <section className="person-section">
+      <div className="person-section-head">
+        <h2 className="person-section-title">{agentsCopy.roles}</h2>
+      </div>
+      <ul className="person-rows">
+        {agent.company_role || agent.may_edit_company_role ? (
+          <li className="site-role-row">
+            <span className="site-tile is-company" aria-hidden="true">
+              <Icon id="building" size={iconSize.compact} />
+            </span>
+            <span className="site-role-name">
+              {agent.company_role
+                ? `${roleName(agent.company_role)} · ${peopleCopy.everySite}`
+                : peopleCopy.noCompanyRole}
+            </span>
+            {companyEdit ? (
+              <ChangeButton
+                label={peopleCopy.changeCompanyRole}
+                onClick={() => onEdit(companyEdit)}
+              />
+            ) : null}
+            {editing?.scope === "company" ? editor : null}
+          </li>
+        ) : null}
+        {agent.sites.map((s) => {
+          const change = open(
+            openRoleEdit(holder, { scope: "site", site_id: s.id }),
+          );
+          return (
+            <li key={s.id} className="site-role-row">
+              <span className="site-tile" aria-hidden="true">
+                {s.code}
+              </span>
+              <span className="site-role-name">{s.name}</span>
+              <RoleChips
+                roles={s.roles}
+                muted={false}
+                inherited={agent.company_role}
+              />
+              {change ? (
+                <ChangeButton
+                  label={peopleCopy.changeRolesAt(s.name)}
+                  onClick={() => onEdit(change)}
+                />
+              ) : null}
+              {editing?.scope === "site" &&
+              !editing.adding &&
+              editing.site_id === s.id
+                ? editor
+                : null}
+            </li>
+          );
+        })}
+      </ul>
+      {editing?.scope === "site" && editing.adding ? editor : null}
+      {addEdit ? (
+        <button
+          type="button"
+          className="add-more-button"
+          onClick={() => onEdit(addEdit)}
+        >
+          <Icon id="plus" size={iconSize.compact} />
+          {peopleCopy.giveAnotherSite}
+        </button>
+      ) : null}
+      {!online && agent.sites.some((s) => s.may_edit) ? (
+        <p className="person-note">{peopleCopy.rolesOffline}</p>
+      ) : null}
+    </section>
+  );
+}
+
+/** `Key last used`, one time per active key (#553): the rail, or the last section. */
+export function AgentActivity({
+  agent,
+  timeZone,
+  rail,
+}: {
+  agent: AgentDetail;
+  timeZone: string;
+  rail: boolean;
+}) {
+  const lines = keyLastUsed(agent.keys, new Date(), timeZone);
+  const body = (
+    <dl className="agent-activity">
+      <dt>{agentsCopy.keyLastUsed}</dt>
+      {lines.length > 0 ? (
+        lines.map((line) => (
+          <dd key={line} className="agent-mono">
+            {line}
+          </dd>
+        ))
+      ) : (
+        <dd>{agentsCopy.noKey}</dd>
+      )}
+    </dl>
+  );
+  return rail ? (
+    <aside
+      className="shell-rail audit-record-rail"
+      aria-label={agentsCopy.lastActivity}
+    >
+      <div className="rail-head">
+        <h2 className="audit-rail-heading">{agentsCopy.lastActivity}</h2>
+      </div>
+      <div className="rail-body">{body}</div>
+    </aside>
+  ) : (
+    <section className="audit-record-section">
+      <h2 className="audit-rail-heading">{agentsCopy.lastActivity}</h2>
+      {body}
+    </section>
+  );
+}
+
+/**
+ * An outside agent's page (DESIGN.md "Agent detail", #571): header, roles,
+ * keys, and Last activity on compact layouts. Opened from its People row.
+ */
+export function AgentPage({
+  id,
+  issued,
+  api,
+  site,
+  online,
+  compact,
+  notify,
+  onFailure,
+  onTaken,
+  onShown,
+  onChanged,
+  onGone,
+}: {
+  id: string;
+  /**
+   * The agent and its key just added: the key shows once. Read on the first
+   * render only; `onTaken` lets the caller drop its copy.
+   */
+  issued: AgentWithKey | null;
+  onTaken: () => void;
+  api: AgentsApi;
+  site: Site;
+  online: boolean;
+  compact: boolean;
+  notify: (message: string) => void;
+  onFailure: (failure: AgentFailure, action?: string) => void;
+  /** The agent as now shown, for the rail and the list. */
+  onShown: (agent: AgentDetail) => void;
+  /** Its roles or keys changed: the list reloads. */
+  onChanged: () => void;
+  /** Out of the Admin's sight, or gone: back to the list. */
+  onGone: () => void;
+}) {
+  const [added] = useState(issued !== null);
+  const [page, dispatch] = useReducer(agentPageReducer, null, () =>
+    openAgentPage(issued?.agent ?? null),
+  );
+  const [shownKey, setShownKey] = useState<IssuedAgentKey | null>(
+    issued?.key ?? null,
+  );
+  useEffect(() => {
+    if (added) onTaken();
+  }, [added, onTaken]);
+  const sending = useRef(false);
+  const detailRequest = useRef(0);
+
+  const load = useCallback(() => {
+    const request = ++detailRequest.current;
+    api.detail(id).then((result) => {
+      if (request !== detailRequest.current) return;
+      dispatch({ type: "loaded", result });
+      if (result.ok) return;
+      const effect = agentFailureEffect(result.error);
+      if (effect === "stale") onGone();
+      else onFailure(result.error);
+    });
+  }, [api, id, onFailure, onGone]);
+
+  useEffect(() => {
+    if (!added) load();
+  }, [added, load]);
+
+  const agent = page.kind === "ready" ? page.agent : null;
+  useEffect(() => {
+    if (agent) onShown(agent);
+  }, [agent, onShown]);
+
+  const failed = (failure: AgentFailure, action?: string) => {
+    sending.current = false;
+    dispatch({ type: "refused" });
+    if (
+      agentFailureEffect(failure) === "stale" &&
+      failure.error !== "roles_changed"
+    ) {
+      onGone();
+      return;
+    }
+    onFailure(failure, action);
+    if (failure.error !== "no_connection") load();
+  };
+
+  const answered = (next: AgentDetail | null) => {
+    sending.current = false;
+    detailRequest.current++;
+    dispatch({ type: "answered", agent: next });
+    if (next) onChanged();
+    else onGone();
+  };
+
+  const saveRoles = (edit: RoleEdit) => {
+    if (page.kind !== "ready" || sending.current || page.busy) return;
+    sending.current = true;
+    dispatch({ type: "started", action: "roles" });
+    api.changeRoles(id, roleEditChange(edit)).then((result) => {
+      if (result.ok) {
+        if (result.value.agent)
+          notify(peopleCopy.rolesChanged(result.value.agent.name));
+        answered(result.value.agent);
+        return;
+      }
+      const failure = result.error;
+      const stale = staleRolesMessage(failure, page.agent.name);
+      if (stale) {
+        // What the editor offers changed since the page loaded (#287):
+        // reloading brings it up to date.
+        sending.current = false;
+        dispatch({ type: "refused" });
+        dispatch({ type: "edit_closed" });
+        notify(stale);
+        load();
+        return;
+      }
+      failed(failure, refusedAction.roles);
+    });
+  };
+
+  const issueKey = () => {
+    if (page.kind !== "ready" || sending.current || page.busy) return;
+    if (!mayUseKeys(page.agent, online)) return;
+    sending.current = true;
+    dispatch({ type: "started", action: "issue" });
+    api.issueKey(id).then((result) => {
+      if (!result.ok) return failed(result.error);
+      setShownKey(result.value.key);
+      answered(result.value.agent);
+    });
+  };
+
+  const revokeKey = (keyId: string) => {
+    if (page.kind !== "ready" || sending.current || page.busy) return;
+    sending.current = true;
+    dispatch({ type: "started", action: "revoke" });
+    api.revokeKey(id, keyId).then((result) => {
+      if (!result.ok) return failed(result.error);
+      setShownKey((was) => (was?.id === keyId ? null : was));
+      answered(result.value.agent);
+    });
+  };
+
+  if (page.kind === "loading") return <PersonSkeleton />;
+  if (page.kind === "failed" || !agent) return null;
+
+  const now = new Date();
+  const keysUsable = mayUseKeys(agent, online);
+  const revoking = agent.keys.find((k) => k.id === page.revoking) ?? null;
+  const addedDay = shortDay(agent.added_at, now, undefined, site.time_zone);
+
+  return (
+    <div className="person-page agent-page">
+      {shownKey ? (
+        <KeyOnce
+          name={agent.name}
+          issued={shownKey}
+          onDone={() => setShownKey(null)}
+        />
+      ) : null}
+
+      <header className="person-head agent-head">
+        <SourceTile source="Agent" />
+        <div className="person-head-text">
+          <span className="agent-head-badge">
+            <Badge variant="agent">{agentsCopy.badge}</Badge>
+          </span>
+          <h1 className="hum-type-title-page person-name">{agent.name}</h1>
+          <p className="person-email">{agentSubLine(agent)}</p>
+          <p className="agent-added">
+            {agent.added_by
+              ? agentsCopy.addedBy(agent.added_by, addedDay)
+              : agentsCopy.addedOn(addedDay)}
+          </p>
+        </div>
+        {agent.revoked ? (
+          <Badge icon="lock" className="person-head-pill">
+            {agentsCopy.keyRevoked}
+          </Badge>
+        ) : null}
+      </header>
+
+      <AgentRoles
+        agent={agent}
+        online={online}
+        editing={page.editing}
+        busy={page.busy === "roles"}
+        onEdit={(edit) =>
+          dispatch({
+            type: page.editing ? "edit_changed" : "edit_opened",
+            edit,
+          })
+        }
+        onSave={saveRoles}
+        onCancel={() => dispatch({ type: "edit_closed" })}
+      />
+
+      <section className="person-section">
+        <div className="person-section-head">
+          <h2 className="person-section-title">{agentsCopy.key}</h2>
+        </div>
+        {agent.may_act ? null : (
+          <p className="person-note">
+            {onlyAdminLine(agent.name, agent.admins)}
+          </p>
+        )}
+        {agent.may_act && !online ? (
+          <p className="person-note">{peopleCopy.offlineChange}</p>
+        ) : null}
+        <ul className="person-rows">
+          {agent.keys.map((k) => (
+            <li key={k.id} className="access-row agent-key-row">
+              <Icon id="key" size={iconSize.compact} />
+              <div className="agent-key-text">
+                <p className="access-row-title">
+                  {agentsCopy.keyEndingIn}{" "}
+                  <span className="agent-mono">{k.last_four}</span>
+                </p>
+                <p className="access-row-help">
+                  {keyDetail(k, now, site.time_zone)}
+                </p>
+              </div>
+              {agent.may_act ? (
+                <button
+                  type="button"
+                  className="hum-btn hum-btn--secondary"
+                  disabled={!keysUsable || page.busy !== null}
+                  onClick={() =>
+                    dispatch({ type: "revoke_opened", keyId: k.id })
+                  }
+                >
+                  {agentsCopy.revokeKey}
+                </button>
+              ) : null}
+            </li>
+          ))}
+          {agent.revoked ? (
+            <li className="access-row agent-key-row">
+              <Icon id="ban" size={iconSize.compact} />
+              <div className="agent-key-text">
+                <p className="access-row-title">{agentsCopy.keyRevoked}</p>
+                <p className="access-row-help">
+                  {revokedDetail(agent.revoked, now, site.time_zone)}
+                </p>
+              </div>
+            </li>
+          ) : null}
+        </ul>
+        {agent.may_act ? (
+          <div className="agent-key-actions">
+            <button
+              type="button"
+              className="hum-btn hum-btn--secondary"
+              aria-busy={page.busy === "issue"}
+              disabled={!keysUsable || page.busy !== null}
+              onClick={issueKey}
+            >
+              {page.busy === "issue" ? (
+                <span className="hum-spinner" aria-hidden="true" />
+              ) : (
+                <Icon id="key" size={iconSize.compact} />
+              )}
+              {agentsCopy.issueNewKey}
+            </button>
+          </div>
+        ) : null}
+      </section>
+
+      {compact ? (
+        <AgentActivity agent={agent} timeZone={site.time_zone} rail={false} />
+      ) : null}
+
+      {revoking && keysUsable ? (
+        <RevokeConfirm
+          name={agent.name}
+          agentKey={revoking}
+          busy={page.busy === "revoke"}
+          onRevoke={() => revokeKey(revoking.id)}
+          onKeep={() => dispatch({ type: "revoke_closed" })}
+        />
+      ) : null}
+    </div>
+  );
+}

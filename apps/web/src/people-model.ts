@@ -9,6 +9,7 @@ import {
   level,
   mayEditRoles,
   mayMakeRoleEdit,
+  type PeopleAndAgentsView,
   type PeopleView,
   type PersonAccess,
   type PersonDetail,
@@ -171,9 +172,15 @@ export function rolesSummary(person: {
 }
 
 /** `Nov 26`, with the year when it isn't this year. */
-export function shortDay(iso: string, now: Date, locale = "en-US"): string {
+export function shortDay(
+  iso: string,
+  now: Date,
+  locale = "en-US",
+  timeZone?: string,
+): string {
   const date = new Date(iso);
   return date.toLocaleDateString(locale, {
+    timeZone,
     month: "short",
     day: "numeric",
     ...(date.getFullYear() === now.getFullYear() ? {} : { year: "numeric" }),
@@ -191,7 +198,7 @@ export function clockTime(date: Date, locale = "en-US"): string {
 
 export type PeopleList =
   | { kind: "loading" }
-  | { kind: "loaded"; view: PeopleView; at: Date }
+  | { kind: "loaded"; view: PeopleAndAgentsView; at: Date }
   | { kind: "failed"; failure: PeopleFailure };
 
 /**

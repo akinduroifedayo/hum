@@ -1,11 +1,12 @@
 import { t } from "@hum/i18n/mobile";
 import {
+  type AgentDetail,
   can,
   type Emailing,
   type IssuedLink,
   type LinkKind,
+  type PeopleAndAgentsView,
   type PeopleError,
-  type PeopleView,
   type PersonDetail,
   type PersonRow,
   requesterSites,
@@ -127,13 +128,15 @@ export function requesterRefused<T>(answer: PeopleAnswer<T>): boolean {
  * that with no connection or a failed load the last ones still show.
  */
 export interface PeopleMemory {
-  lists: Map<string, { view: PeopleView; at: number }>;
+  lists: Map<string, { view: PeopleAndAgentsView; at: number }>;
   people: Map<string, PersonDetail>;
+  agents: Map<string, AgentDetail>;
 }
 
 export const newPeopleMemory = (): PeopleMemory => ({
   lists: new Map(),
   people: new Map(),
+  agents: new Map(),
 });
 
 /** All listed people open online; offline the phone needs a saved detail. */

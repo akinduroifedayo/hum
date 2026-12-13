@@ -491,6 +491,7 @@ Drafted by the product lead; Ife moved assets and locations to master data (not 
 | Confirm a flagged reading, record a meter rollover or replacement, void a reading | no | no | no | yes | yes | no | yes | no | no |
 | Build, change and switch PMs and routes on or off; approve an AI-drafted PM | no | no | no | no | yes | no | yes | yes | yes |
 | Skip a PM cycle, with a reason | no | no | no | yes | yes | no | yes | no | no |
+| Connect outside agents: add agents, issue and revoke keys, grant direct writes, make an agent read-only | no | no | no | no | no | no | no | no | yes |
 
 A PM's checklist steps follow the PM build row. Build checklists and save checklist templates stays Planner only.
 
@@ -768,7 +769,7 @@ Decided with Ife on 2026-12-02 (map ticket on AI behaviours and approval rules).
    - **User provisioning:** people and their site roles are created, changed and removed automatically from the company's identity system (the SCIM standard). Removing a person there ends their Hum access.
    - **Multi-step approval chains:** an approval rule with two or more approvers in order, each with their own limit. Standard has single-step approval rules.
    - **Policies pushed to every site:** settings a company-level admin sets once and locks so a site cannot change them: required close-out fields, hold reasons, approval rules, the priority table, AI settings and how long recordings are kept.
-7. **Cloud price is per site, in bands by headcount.** The band counts people who do the work at that site: technicians, team leads, planners and storekeepers. Requesters, viewers, guests, supervisors, managers and admins never count. A person on a custom role counts if the role it was copied from counts, or if the role may log time, schedule work or issue parts. A person with a counted role and an uncounted one counts once; a person with a counted role at two sites counts at each. (Review fix.) It is not a per-seat price. The pilot price is one band, $59 for up to 10 (above). Band sizes and amounts beyond the pilot are not set yet.
+7. **Cloud price is per site, in bands by headcount.** The band counts people who do the work at that site: technicians, team leads, planners and storekeepers. Requesters, viewers, guests, supervisors, managers and admins never count, and neither does a service account, whatever its role (#552). Whether an agent acting for a person counts is not decided yet. A person on a custom role counts if the role it was copied from counts, or if the role may log time, schedule work or issue parts. A person with a counted role and an uncounted one counts once; a person with a counted role at two sites counts at each. (Review fix.) It is not a per-seat price. The pilot price is one band, $59 for up to 10 (above). Band sizes and amounts beyond the pilot are not set yet.
 8. **Cloud AI** is included in both plans with a generous fair-use allowance. Beyond it, AI keeps working on the customer's own key or a top-up.
 9. **Paid support for self-hosters comes later.** At launch they get documentation and community help.
 

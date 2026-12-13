@@ -1,0 +1,241 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { describe, it } from "node:test";
+import {
+  AGENT_KEY_PREFIX,
+  agentCallReason,
+  parseAgentCallError,
+} from "@hum/session";
+import { agentCall } from "../src/agent-policy.ts";
+import type { AgentsService } from "../src/agents.ts";
+import { createApp } from "../src/app.ts";
+
+const SERVICES = [
+  "auth",
+  "sync",
+  "sites",
+  "locations",
+  "people",
+  "assetTypes",
+  "assets",
+  "meters",
+  "pms",
+  "audit",
+  "labels",
+  "conflicts",
+  "ai",
+  "flags",
+  "workOrders",
+  "media",
+  "documents",
+  "requests",
+  "comments",
+  "requestSuggestions",
+  "weekDrafts",
+  "nameplate",
+  "labour",
+  "timeSheetExports",
+  "notifications",
+  "notificationSettings",
+  "deliveryLog",
+  "mailSetup",
+  "push",
+] as const;
+
+/** Fails the test if a refused call reaches any service but the key check. */
+function untouched(name: string): never {
+  return new Proxy(
+    {},
+    {
+      get: (_, method) => () => {
+        throw new Error(`${name}.${String(method)} ran for a refused call`);
+      },
+    },
+  ) as never;
+}
+
+const sampleKey = `${AGENT_KEY_PREFIX}${"S".repeat(43)}`;
+const authenticate: AgentsService["authenticate"] = async (key) =>
+  key === sampleKey ? { agentId: randomUUID(), keyId: randomUUID() } : null;
+
+function fullApp() {
+  return createApp({
+    checkDatabase: async () => ({ version: "test" }),
+    services: {
+      ...Object.fromEntries(SERVICES.map((n) => [n, untouched(n)])),
+      agents: {
+        authenticate,
+        rowsAt: untouched("agents"),
+        detail: untouched("agents"),
+        add: untouched("agents"),
+        changeRoles: untouched("agents"),
+        issueKey: untouched("agents"),
+        revokeKey: untouched("agents"),
+      },
+    } as never,
+  });
+}
+
+/** Every route the full app serves, once each. */
+function servedRoutes(app: ReturnType<typeof createApp>) {
+  const seen = new Map<string, { method: string; path: string }>();
+  for (const r of app.routes)
+    if (r.method !== "ALL") seen.set(`${r.method} ${r.path}`, r);
+  return [...seen.values()];
+}
+
+const concrete = (pattern: string) =>
+  pattern.replace(/:[A-Za-z]+/g, () => randomUUID());
+
+const ALLOWED = [
+  "POST /api/sites/:siteId/audit/exports",
+  "POST /api/sites/:siteId/labels",
+  "POST /api/sync/pull",
+];
+
+describe("what a call made with an agent's key may do (#571, AI rule 7)", () => {
+  it("refuses every registered write but the three, through the app, before any service runs", async () => {
+    const app = fullApp();
+    const writes = servedRoutes(app).filter((r) => r.method !== "GET");
+    assert.ok(writes.length > 100, "the walk saw the whole app");
+    const refused: Record<string, string> = {};
+    for (const { method, path } of writes) {
+      const name = `${method} ${path}`;
+      if (ALLOWED.includes(name)) {
+        assert.equal(agentCall(method, path), "write_allowed", name);
+        continue;
+      }
+      const res = await app.request(`http://hum.test${concrete(path)}`, {
+        method,
+        headers: {
+          authorization: `Bearer ${sampleKey}`,
+          "content-type": "application/json",
+        },
+        body: "{}",
+      });
+      assert.equal(res.status, 403, name);
+      const body = parseAgentCallError(await res.json());
+      assert.ok(body, name);
+      assert.equal(body.reason, agentCallReason(body.error));
+      refused[name] = body.error;
+    }
+    assert.deepEqual(
+      Object.entries(refused)
+        .filter(([, code]) => code === "person_only")
+        .map(([name]) => name)
+        .sort(),
+      [
+        "DELETE /api/push/device",
+        "PATCH /api/agents/:id/roles",
+        "POST /api/agents",
+        "POST /api/agents/:id/keys",
+        "POST /api/agents/:id/keys/:keyId/revoke",
+        "POST /api/auth/sign-in",
+        "POST /api/auth/sign-out",
+        "POST /api/links/:token",
+        "POST /api/notifications/read",
+        "POST /api/people",
+        "POST /api/people/:id/end-access",
+        "POST /api/people/:id/link",
+        "POST /api/people/:id/restore",
+        "POST /api/people/:id/unlock",
+        "POST /api/push/device",
+        "POST /api/requester/requests",
+        "POST /api/setup",
+        "POST /api/sites/:siteId/guests",
+        "POST /api/sync/ended-guest",
+        "PUT /api/notification-settings",
+      ],
+    );
+    assert.ok(
+      Object.values(refused).every(
+        (code) => code === "person_only" || code === "not_yet_for_agents",
+      ),
+    );
+  });
+
+  it("reads every GET but a person's own account", () => {
+    const reads = servedRoutes(fullApp()).filter((r) => r.method === "GET");
+    const notRead = Object.fromEntries(
+      reads
+        .map(({ path }) => [path, agentCall("GET", path)] as const)
+        .filter(([, call]) => call !== "read"),
+    );
+    assert.deepEqual(notRead, {
+      "/api/setup": "person_only",
+      "/api/session": "person_only",
+      "/api/session/status": "person_only",
+      "/api/links/:token": "person_only",
+      "/api/guest/work-orders": "person_only",
+      "/api/requester/labels/:token": "person_only",
+      "/api/notifications": "person_only",
+      "/api/notifications/waiting": "person_only",
+      "/api/notifications/:id": "person_only",
+      "/api/notification-settings": "person_only",
+      "/api/push/wakes/:wakeId": "person_only",
+    });
+    assert.equal(agentCall("HEAD", "/api/sites"), "read");
+    assert.equal(agentCall("HEAD", "/api/session"), "person_only");
+  });
+
+  it("judges a path by the route Hono matched: one no route answers is refused as a write", async () => {
+    const app = fullApp();
+    for (const path of [
+      "/api/sync/pull/",
+      "/api/sync//pull",
+      "/api/sync/pull%2F",
+      "/api/sites/x/labels/extra",
+    ]) {
+      const res = await app.request(`http://hum.test${path}`, {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${sampleKey}`,
+          "content-type": "application/json",
+        },
+        body: "{}",
+      });
+      assert.equal(res.status, 403, path);
+      assert.equal(
+        ((await res.json()) as { error: string }).error,
+        "not_yet_for_agents",
+      );
+    }
+    assert.equal(agentCall("POST", null), "not_yet");
+    assert.equal(agentCall("GET", null), "read");
+    assert.equal(agentCall("post", "/api/sync/pull"), "write_allowed");
+  });
+
+  it("refuses a key it can't read, however sent, without trying a session", async () => {
+    const app = fullApp();
+    for (const authorization of [
+      `Bearer ${AGENT_KEY_PREFIX}short`,
+      `bearer ${sampleKey}`,
+      `Bearer  ${sampleKey}`,
+      `Bearer ${sampleKey} extra`,
+      `Basic ${sampleKey}`,
+      `Bearer ${AGENT_KEY_PREFIX}${"T".repeat(43)}`,
+    ]) {
+      const res = await app.request("http://hum.test/api/sites", {
+        headers: { authorization, cookie: "hum_session=sample-cookie" },
+      });
+      assert.equal(res.status, 401, authorization);
+      assert.equal(
+        ((await res.json()) as { error: string }).error,
+        "key_refused",
+      );
+    }
+  });
+
+  it("refuses every key when the server runs without agents", async () => {
+    const app = createApp({
+      checkDatabase: async () => ({ version: "test" }),
+      services: Object.fromEntries(
+        SERVICES.map((n) => [n, untouched(n)]),
+      ) as never,
+    });
+    const res = await app.request("http://hum.test/api/sites", {
+      headers: { authorization: `Bearer ${sampleKey}` },
+    });
+    assert.equal(res.status, 401);
+  });
+});

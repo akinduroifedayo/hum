@@ -230,6 +230,9 @@ export const server = {
   "server.audit.actionOf.46": "Access restored",
   "server.audit.actionOf.47": "Company role changed",
   "server.audit.loginAction.unlocked": "Sign-in unlocked",
+  "server.audit.agent.added": "Connected as an outside agent",
+  "server.audit.agent.keyIssued": "Agent key issued, ending {lastFour}",
+  "server.audit.agent.keyRevoked": "Agent key revoked, ending {lastFour}",
   "server.audit.loginAction.invited": "Invite link copied",
   "server.audit.loginAction.resetLink": "Reset link copied",
   "server.audit.loginAction.inviteEmailed": "Invite emailed",
@@ -425,6 +428,7 @@ export const server = {
   "server.audit-columns.AUDIT_COLUMNS.location.code": "Code",
   "server.audit-columns.AUDIT_COLUMNS.location.requests_paused":
     "Requests paused",
+  "server.audit-columns.AUDIT_COLUMNS.agent.acts_for_id": "Acts for",
   "server.audit-columns.AUDIT_COLUMNS.login.email": "Email",
   "server.audit-columns.AUDIT_COLUMNS.login.kind": "Login",
   "server.audit-columns.AUDIT_COLUMNS.login.kind.staff": "Staff",

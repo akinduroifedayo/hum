@@ -426,19 +426,31 @@ export function PinnedPrimary({
 export function OutlineButton({
   label,
   icon,
+  disabled = false,
+  busy = false,
   onPress,
 }: {
   label: string;
   icon?: IconName;
+  /** Shown but not offered, as a key action with no connection. */
+  disabled?: boolean;
+  busy?: boolean;
   onPress: () => void;
 }) {
   const { colors, platform, scheme, motion } = useShell();
   const ios = platform === "ios";
-  const look = buttonLook(colors, scheme, "secondary", "default", motion);
+  const look = buttonLook(
+    colors,
+    scheme,
+    "secondary",
+    disabled ? "disabled" : "default",
+    motion,
+  );
   return (
     <Press
       label={label}
-      onPress={onPress}
+      state={{ disabled, busy }}
+      onPress={disabled || busy ? undefined : onPress}
       style={[
         styles.primary,
         {
@@ -449,10 +461,13 @@ export function OutlineButton({
           backgroundColor: look.backgroundColor,
           borderColor: look.borderColor,
           borderWidth: look.borderWidth,
+          opacity: look.opacity,
         },
       ]}
     >
-      {icon ? (
+      {busy ? (
+        <ActivityIndicator size="small" color={look.color} />
+      ) : icon ? (
         <Icon name={icon} size={iconSize.standard} color={look.color} />
       ) : null}
       <HumText type="body-large" color={look.color} style={styles.strong}>

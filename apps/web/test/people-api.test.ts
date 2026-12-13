@@ -96,6 +96,8 @@ describe("people API client", () => {
         people: [owenRow],
         may_give_company_role: false,
         sign_in_sites: [],
+        // A server before #571 sends no agents.
+        agents: [],
       },
     });
     assert.deepEqual(sent, [

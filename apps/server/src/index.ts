@@ -2,6 +2,7 @@ import { lookup } from "node:dns/promises";
 import { serve } from "@hono/node-server";
 import { nodeLabelFonts } from "@hum/labels/node-fonts";
 import pg from "pg";
+import { AGENT_CALLS_PER_MINUTE, createAgentsService } from "./agents.ts";
 import {
   AiConfigError,
   createAiGateway,
@@ -172,6 +173,21 @@ if (process.env.HUM_MAIL_SECRET_KEY) {
   }
 }
 const mailLinkBase = webAddress(publicUrl);
+// How many calls one outside agent's key may make in a minute (#571).
+const agentCallsSetting = process.env.HUM_AGENT_CALLS_PER_MINUTE;
+const agentCallsPerMinute =
+  agentCallsSetting === undefined || agentCallsSetting === ""
+    ? AGENT_CALLS_PER_MINUTE
+    : /^[1-9][0-9]{0,5}$/.test(agentCallsSetting)
+      ? Number(agentCallsSetting)
+      : null;
+if (agentCallsPerMinute === null) {
+  console.error(
+    "HUM_AGENT_CALLS_PER_MINUTE must be a whole number from 1 to 999999",
+  );
+  await pool.end();
+  process.exit(1);
+}
 const notificationMailer =
   mailSecretKey && mailLinkBase
     ? createNotificationMailer({
@@ -274,6 +290,10 @@ const services = databaseUrl
         sendTest: createSmtpTestSender(mailTarget),
       }),
       push,
+      agents: createAgentsService({
+        pool,
+        callsPerMinute: agentCallsPerMinute,
+      }),
     }
   : undefined;
 

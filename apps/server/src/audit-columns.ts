@@ -471,6 +471,29 @@ const REFUSALS = perLanguage(() => ({
 export const AUDIT_COLUMNS = perLanguage(
   () =>
     ({
+      agent: {
+        ...RECORD,
+        ...hidden("organisation_id"),
+        acts_for_id: person(
+          t("server.audit-columns.AUDIT_COLUMNS.agent.acts_for_id"),
+        ),
+      },
+      // Its entries read as their action (`audit.ts`): the hash, the key's
+      // use and its rate window never show.
+      agent_key: {
+        ...RECORD,
+        ...hidden(
+          "organisation_id",
+          "agent_id",
+          "key_hash",
+          "last_four",
+          "revoked_at",
+          "revoked_by",
+          "last_used_at",
+          "window_started_at",
+          "window_calls",
+        ),
+      },
       asset: {
         ...RECORD,
         ...hidden(

@@ -1,0 +1,400 @@
+import { t } from "@hum/i18n/session";
+import { bool, isObject, role, SessionViewError, str } from "./parse.ts";
+import {
+  type AddPersonRequest,
+  type PeopleError,
+  type PeopleView,
+  type PersonProblem,
+  type PersonSite,
+  parseGivenRoles,
+  parsePeopleView,
+  personSites,
+  type SiteRef,
+  siteRefs,
+} from "./people.ts";
+import type { Role } from "./roles.ts";
+
+/**
+ * The outside agents API's shapes (#571, AI rule 7), shared by the server,
+ * the web app and the phone. An agent is a person with no sign-in: its roles
+ * are given and changed by the people rules, and it calls the API with its
+ * own key. Parsers here run at the client boundary, except
+ * `parseAddAgentRequest`, which the server runs.
+ */
+
+/** Every key starts with this, so a log scanner or a person can tell one. */
+export const AGENT_KEY_PREFIX = "hum_sa_";
+/** 256 random bits, as 43 base64url characters after the prefix. */
+export const AGENT_KEY_BYTES = 32;
+const AGENT_KEY = /^hum_sa_[A-Za-z0-9_-]{43}$/;
+
+export function isAgentKey(value: string): boolean {
+  return AGENT_KEY.test(value);
+}
+
+/** The key's last four characters, the only part Hum shows again. */
+export function agentKeyLastFour(key: string): string {
+  return key.slice(-4);
+}
+
+export interface PersonRef {
+  id: string;
+  name: string;
+}
+
+/** One agent in `GET /api/people?site=`'s `agents`, beside the people. */
+export interface AgentRow {
+  id: string;
+  name: string;
+  /** Null: a service account. */
+  acts_for: PersonRef | null;
+  company_role: Role | null;
+  /** Its roles at the listed site. */
+  roles: Role[];
+  /** The last four of each active key, oldest first; none means no access. */
+  key_endings: string[];
+  /** The signed-in person may issue and revoke its keys. */
+  may_act: boolean;
+}
+
+/** `GET /api/people?site=`: the people, and the agents beside them (#552). */
+export interface PeopleAndAgentsView extends PeopleView {
+  agents: AgentRow[];
+}
+
+/** An active key, as Hum shows it after the one time it is issued. */
+export interface AgentKey {
+  id: string;
+  last_four: string;
+  issued_at: string;
+  /** Null when no person issued it. */
+  issued_by_name: string | null;
+  /** Null: not used yet. */
+  last_used_at: string | null;
+}
+
+/**
+ * Who may act on the agent's keys (#572 adds read-only): an Admin at every
+ * site where it holds a role, plus a company-level Admin when it holds a
+ * company-level role or no role. For the line "Only an Admin at D02 and FW1
+ * can change … You're Admin at D02."
+ */
+export interface AgentAdmins {
+  /** The sites, by code, where an Admin must be, of those the signed-in person can see. */
+  sites: SiteRef[];
+  /** How many more such sites the signed-in person can't see: named by count, never by code. */
+  hidden_sites: number;
+  /** A company-level Admin must act. */
+  company: boolean;
+  /** Of `sites`, those where the signed-in person is Admin, by code. */
+  yours: SiteRef[];
+}
+
+/** What `GET /api/agents/:id` answers, and the agent in each change's answer. */
+export interface AgentDetail {
+  id: string;
+  name: string;
+  acts_for: PersonRef | null;
+  /** Null when no person added it. */
+  added_by: string | null;
+  added_at: string;
+  company_role: Role | null;
+  /** Sites it holds roles at that the signed-in person can see, by code. */
+  sites: PersonSite[];
+  /** Active keys, oldest first. */
+  keys: AgentKey[];
+  /** The latest revocation, only when no active key is left. */
+  revoked: { at: string; by_name: string | null } | null;
+  /** The signed-in person may issue and revoke its keys. */
+  may_act: boolean;
+  /** The signed-in person may give or change its company-level role. */
+  may_edit_company_role: boolean;
+  /** Sites where the signed-in person may give it roles and it holds none, by code. */
+  addable_sites: SiteRef[];
+  /** As in `PeopleView`: where the role forms offer Requester (#287). */
+  sign_in_sites: string[];
+  admins: AgentAdmins;
+}
+
+/** The body of `POST /api/agents`. */
+export interface AddAgentRequest
+  extends Pick<AddPersonRequest, "sites" | "company_role"> {
+  name: string;
+  /** Null: a service account. */
+  acts_for_id: string | null;
+}
+
+/** A key, the one time it is shown. Never stored or shown again. */
+export interface IssuedAgentKey {
+  id: string;
+  key: string;
+  last_four: string;
+  issued_at: string;
+}
+
+/** What adding an agent (201) and issuing a key (201) answer. */
+export interface AgentWithKey {
+  agent: AgentDetail;
+  key: IssuedAgentKey;
+}
+
+/** What a role change and revoking a key answer: null once out of the Admin's sight. */
+export interface AgentAnswer {
+  agent: AgentDetail | null;
+}
+
+export type AgentField = "name" | "acts_for" | "roles" | "sites";
+
+export type AgentProblem =
+  | PersonProblem
+  /** Not a person of the company who signs in as staff and whom the Admin can see. */
+  | "acts_for_invalid";
+
+/** The `error` of every 4xx answer from the agents API. */
+export type AgentError =
+  | Exclude<PeopleError, { error: "invalid" | "email_taken" }>
+  | { error: "invalid"; field: AgentField; problem: AgentProblem };
+
+/**
+ * Why Hum refused a call made with an agent's key. Each comes with a plain
+ * `reason` (`agentCallReason`).
+ */
+export type AgentCallCode =
+  /** 401: the key was revoked or never issued. */
+  | "key_refused"
+  /** 429, with `Retry-After` in seconds. */
+  | "too_many_requests"
+  /** 403: a person always does this, whatever an agent's role. */
+  | "person_only"
+  /** 403: agents can't do this through the API yet. */
+  | "not_yet_for_agents";
+
+export interface AgentCallError {
+  error: AgentCallCode;
+  reason: string;
+}
+
+export function agentCallReason(code: AgentCallCode): string {
+  switch (code) {
+    case "key_refused":
+      return t("session.agents.call.keyRefused");
+    case "too_many_requests":
+      return t("session.agents.call.tooManyRequests");
+    case "person_only":
+      return t("session.agents.call.personOnly");
+    case "not_yet_for_agents":
+      return t("session.agents.call.notYet");
+  }
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const MAX_TEXT = 1000;
+
+/**
+ * Reads the body of `POST /api/agents` at the server boundary. A role that
+ * isn't built in is `invalid`; anything else off-shape is `bad_request`.
+ */
+export function parseAddAgentRequest(
+  body: unknown,
+): AddAgentRequest | AgentError {
+  const bad = { error: "bad_request" } as const;
+  if (!isObject(body)) return bad;
+  const { name, acts_for_id } = body;
+  if (typeof name !== "string" || name.length > MAX_TEXT || name.includes("\0"))
+    return bad;
+  if (
+    acts_for_id !== null &&
+    (typeof acts_for_id !== "string" || !UUID.test(acts_for_id))
+  )
+    return bad;
+  const given = parseGivenRoles(body);
+  if ("error" in given) return given;
+  return {
+    name,
+    acts_for_id: acts_for_id === null ? null : acts_for_id.toLowerCase(),
+    ...given,
+  };
+}
+
+function object(value: unknown, path: string): Record<string, unknown> {
+  if (!isObject(value)) throw new SessionViewError(`${path} is not an object`);
+  return value;
+}
+
+function count(value: unknown, path: string): number {
+  if (typeof value !== "number" || !Number.isInteger(value) || value < 0)
+    throw new SessionViewError(`${path} is not a count`);
+  return value;
+}
+
+function nullable<T>(value: unknown, read: (value: unknown) => T): T | null {
+  return value === null ? null : read(value);
+}
+
+function list<T>(
+  value: unknown,
+  path: string,
+  read: (item: unknown, path: string) => T,
+): T[] {
+  if (!Array.isArray(value))
+    throw new SessionViewError(`${path} is not a list`);
+  return value.map((item, i) => read(item, `${path}[${i}]`));
+}
+
+function personRef(value: unknown, path: string): PersonRef {
+  const body = object(value, path);
+  return {
+    id: str(body.id, `${path}.id`),
+    name: str(body.name, `${path}.name`),
+  };
+}
+
+/** Reads one of `GET /api/people?site=`'s `agents`, or throws SessionViewError. */
+export function parseAgentRow(value: unknown, path = "agent"): AgentRow {
+  const body = object(value, path);
+  return {
+    id: str(body.id, `${path}.id`),
+    name: str(body.name, `${path}.name`),
+    acts_for: nullable(body.acts_for, (v) => personRef(v, `${path}.acts_for`)),
+    company_role: nullable(body.company_role, (r) =>
+      role(r, `${path}.company_role`),
+    ),
+    roles: list(body.roles, `${path}.roles`, role),
+    key_endings: list(body.key_endings, `${path}.key_endings`, str),
+    may_act: bool(body.may_act, `${path}.may_act`),
+  };
+}
+
+/** Reads `GET /api/people?site=` with its agents; a server before #571 sends none. */
+export function parsePeopleAndAgentsView(value: unknown): PeopleAndAgentsView {
+  const view = parsePeopleView(value);
+  const agents = object(value, "people").agents ?? [];
+  return { ...view, agents: list(agents, "agents", parseAgentRow) };
+}
+
+function agentKey(value: unknown, path: string): AgentKey {
+  const body = object(value, path);
+  return {
+    id: str(body.id, `${path}.id`),
+    last_four: str(body.last_four, `${path}.last_four`),
+    issued_at: str(body.issued_at, `${path}.issued_at`),
+    issued_by_name: nullable(body.issued_by_name, (n) =>
+      str(n, `${path}.issued_by_name`),
+    ),
+    last_used_at: nullable(body.last_used_at, (at) =>
+      str(at, `${path}.last_used_at`),
+    ),
+  };
+}
+
+/** Reads `GET /api/agents/:id` and the agent in each change's answer. */
+export function parseAgentDetail(value: unknown, path = "agent"): AgentDetail {
+  const body = object(value, path);
+  const admins = object(body.admins, `${path}.admins`);
+  return {
+    id: str(body.id, `${path}.id`),
+    name: str(body.name, `${path}.name`),
+    acts_for: nullable(body.acts_for, (v) => personRef(v, `${path}.acts_for`)),
+    added_by: nullable(body.added_by, (n) => str(n, `${path}.added_by`)),
+    added_at: str(body.added_at, `${path}.added_at`),
+    company_role: nullable(body.company_role, (r) =>
+      role(r, `${path}.company_role`),
+    ),
+    sites: personSites(body.sites, `${path}.sites`),
+    keys: list(body.keys, `${path}.keys`, agentKey),
+    revoked: nullable(body.revoked, (v) => {
+      const revoked = object(v, `${path}.revoked`);
+      return {
+        at: str(revoked.at, `${path}.revoked.at`),
+        by_name: nullable(revoked.by_name, (n) =>
+          str(n, `${path}.revoked.by_name`),
+        ),
+      };
+    }),
+    may_act: bool(body.may_act, `${path}.may_act`),
+    may_edit_company_role: bool(
+      body.may_edit_company_role,
+      `${path}.may_edit_company_role`,
+    ),
+    addable_sites: siteRefs(body.addable_sites, `${path}.addable_sites`),
+    sign_in_sites: list(body.sign_in_sites, `${path}.sign_in_sites`, str),
+    admins: {
+      sites: siteRefs(admins.sites, `${path}.admins.sites`),
+      hidden_sites: count(admins.hidden_sites, `${path}.admins.hidden_sites`),
+      company: bool(admins.company, `${path}.admins.company`),
+      yours: siteRefs(admins.yours, `${path}.admins.yours`),
+    },
+  };
+}
+
+/** Reads the answer to adding an agent or issuing a key. */
+export function parseAgentWithKey(value: unknown): AgentWithKey {
+  const body = object(value, "answer");
+  const key = object(body.key, "key");
+  return {
+    agent: parseAgentDetail(body.agent),
+    key: {
+      id: str(key.id, "key.id"),
+      key: str(key.key, "key.key"),
+      last_four: str(key.last_four, "key.last_four"),
+      issued_at: str(key.issued_at, "key.issued_at"),
+    },
+  };
+}
+
+/** Reads the answer to a role change or a revoke. */
+export function parseAgentAnswer(value: unknown): AgentAnswer {
+  const body = object(value, "answer");
+  return { agent: nullable(body.agent, (a) => parseAgentDetail(a)) };
+}
+
+function isAgentField(value: unknown): value is AgentField {
+  return (
+    value === "name" ||
+    value === "acts_for" ||
+    value === "roles" ||
+    value === "sites"
+  );
+}
+
+/** Reads the `error` of a 4xx answer from the agents API, or null when it isn't one of ours. */
+export function parseAgentError(body: unknown): AgentError | null {
+  if (!isObject(body) || typeof body.error !== "string") return null;
+  switch (body.error) {
+    case "not_allowed":
+    case "not_found":
+    case "bad_request":
+    case "not_ended":
+    case "access_ended":
+    case "roles_changed":
+    case "last_admin":
+    case "guest_end_date_passed":
+    case "signed_out":
+    case "session_ended":
+      return { error: body.error };
+    case "invalid":
+      return isAgentField(body.field) && typeof body.problem === "string"
+        ? {
+            error: "invalid",
+            field: body.field,
+            problem: body.problem as AgentProblem,
+          }
+        : null;
+    default:
+      return null;
+  }
+}
+
+/** Reads the error of a refused agent call, or null when it isn't one. */
+export function parseAgentCallError(body: unknown): AgentCallError | null {
+  if (!isObject(body) || typeof body.reason !== "string") return null;
+  switch (body.error) {
+    case "key_refused":
+    case "too_many_requests":
+    case "person_only":
+    case "not_yet_for_agents":
+      return { error: body.error, reason: body.reason };
+    default:
+      return null;
+  }
+}
