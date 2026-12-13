@@ -48,6 +48,7 @@ export * from "./pm-meter-read.ts";
 export * from "./pm-meter-setup.ts";
 export * from "./pm-meter-view.ts";
 export * from "./pm-plan-edit.ts";
+export * from "./pm-row-facts.ts";
 export * from "./pm-schedule.ts";
 export * from "./pms.ts";
 export * from "./push-payload.ts";
