@@ -675,7 +675,8 @@ function wholeOf(typed: string): number | "blank" | "not_whole_days" {
 }
 
 /** The share a typed percent stands for, or null when it doesn't read. */
-function shareOf(typed: string): number | null {
+/** A typed percent as a share, or null: `10` is 0.1, at most two decimals. */
+export function pmShareOf(typed: string): number | null {
   const trimmed = typed.trim().replace(",", ".");
   if (!/^\d{1,2}(?:\.\d{1,2})?$/.test(trimmed)) return null;
   return Number(trimmed) / 100;
@@ -688,7 +689,7 @@ function shareOf(typed: string): number | null {
 function draftShare(draft: PmDraft, siteShare: number): number | null {
   return draft.tolerance === "site"
     ? siteShare
-    : shareOf(draft.tolerance_percent);
+    : pmShareOf(draft.tolerance_percent);
 }
 
 /**
@@ -776,7 +777,7 @@ export function pmSaveBody(
   };
   if (at.editTolerance) {
     const share =
-      draft.tolerance === "site" ? null : shareOf(draft.tolerance_percent);
+      draft.tolerance === "site" ? null : pmShareOf(draft.tolerance_percent);
     const before = at.current ? at.current.tolerance_share : null;
     if (share !== before) body.tolerance_share = share;
   }
