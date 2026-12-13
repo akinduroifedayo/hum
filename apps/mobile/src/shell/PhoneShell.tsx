@@ -17,7 +17,7 @@ import {
   shadows,
   spacing,
 } from "@hum/tokens";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import {
   AccessibilityInfo,
   Animated,
@@ -65,6 +65,8 @@ import {
 import type { SwipeRead } from "../inbox/swipe-read.ts";
 import { useReadUndo } from "../inbox/use-read-undo.ts";
 import { type AssetsData, AssetsTab, useAssets } from "../locations/AssetsTab";
+import { pmCopy } from "../pms/copy.ts";
+import { type PhonePms, PmsScreen } from "../pms/PmsScreen";
 import { buttonLook } from "../primitives.ts";
 import type { TapTarget } from "../push/receive.ts";
 import { tapPlan } from "../push/tap.ts";
@@ -1029,6 +1031,8 @@ export interface PhoneShellProps {
   /** Photos Hum keeps on an asset from flags, which every reader sees (#98). */
   keptPhotos?: Pick<AssetFlagsSource, "keptOf" | "remotePhoto" | "photoOf">;
   workOrders?: PhoneWorkOrders;
+  /** Asset PMs at the open site (#518); left out for anyone who may not read them. */
+  pms?: PhonePms;
   ownRequests?: PhoneMyRequests | null;
   /** When this phone last pulled, for Today's saved-copy note (#861). */
   syncedAt?: number | null;
@@ -1066,6 +1070,7 @@ function Frame({
   flags,
   keptPhotos,
   workOrders,
+  pms,
   ownRequests,
   syncedAt = null,
 }: PhoneShellProps) {
@@ -1123,6 +1128,13 @@ function Frame({
   const [workOrderOpenIn, setWorkOrderOpenIn] = useState<{
     open: WorkOrderOpen;
     siteId: string;
+  } | null>(null);
+  // The PM screens sit over the shell from More, or over a work order
+  // from its `Open PM`; a site switch closes them.
+  const [pmsOpenIn, setPmsOpenIn] = useState<{
+    siteId: string;
+    pmId: string | null;
+    from: "more" | "work";
   } | null>(null);
 
   const site = currentSite(session);
@@ -1212,6 +1224,27 @@ function Frame({
   useEffect(() => {
     setWorkOrderOpenIn((was) => (was && was.siteId !== site.id ? null : was));
   }, [site.id]);
+  const pmsOpen =
+    pms && pmsOpenIn !== null && pmsOpenIn.siteId === site.id
+      ? pmsOpenIn
+      : null;
+  const openPms = (pmId: string | null, from: "more" | "work") =>
+    setPmsOpenIn({ siteId: site.id, pmId, from });
+  const pmList = pms?.facts.nodes;
+  const workData = useMemo(
+    () =>
+      workOrders && pmList
+        ? {
+            ...workOrders,
+            pms: {
+              list: pmList.map((node) => node.pm),
+              open: (pmId: string) =>
+                setPmsOpenIn({ siteId: site.id, pmId, from: "work" }),
+            },
+          }
+        : workOrders,
+    [workOrders, pmList, site.id],
+  );
   useEffect(() => {
     if (!auditPlace) return;
     if (auditPlace.table === "asset") assets.openAsset(auditPlace.id);
@@ -1364,7 +1397,8 @@ function Frame({
     !!screen ||
     accessibilityHidden ||
     flagsOpen !== null ||
-    workOrderOpen !== null;
+    workOrderOpen !== null ||
+    pmsOpen !== null;
   const tipAnchored = flagTipShows({
     onAssetPage,
     slotIsFlag,
@@ -1742,7 +1776,7 @@ function Frame({
   };
   // `More`: the tabs that overflowed the bar, `Inbox` first (#857).
   const moreRows =
-    layout.more.length > 0 ? (
+    layout.more.length > 0 || pms ? (
       <SheetSection title={null} first>
         {layout.more.map((id) => {
           const badge = id === "inbox" && tabBadge ? tabBadge : null;
@@ -1769,8 +1803,32 @@ function Frame({
             />
           );
         })}
+        {pms ? (
+          <SheetButton
+            label={pmCopy.title}
+            icon={<IconTile name="clock" />}
+            onPress={() => openPms(null, "more")}
+          />
+        ) : null}
       </SheetSection>
     ) : null;
+  const pmsScreen = (
+    data: PhonePms,
+    open: { pmId: string | null; from: "more" | "work" },
+  ) => (
+    <PmsScreen
+      key={`${site.id}:${open.from}:${open.pmId ?? ""}`}
+      data={data}
+      startAt={open.pmId}
+      from={open.from}
+      onOpenWorkOrder={(id) => {
+        // Over a work order, the PM screens step aside for the one asked for.
+        if (open.from === "work") setPmsOpenIn(null);
+        setWorkOrderOpen({ kind: "page", id });
+      }}
+      onClose={() => setPmsOpenIn(null)}
+    />
+  );
   const rootHidden = weekOpen || visibleMyRequests !== null;
   const scanFromRequests =
     !ios &&
@@ -2279,10 +2337,11 @@ function Frame({
           }
         />
       ) : null}
-      {workOrders && workOrderOpen ? (
+      {pms && pmsOpen?.from === "more" ? pmsScreen(pms, pmsOpen) : null}
+      {workData && workOrderOpen ? (
         <WorkOrderScreens
           key={site.id}
-          data={workOrders}
+          data={workData}
           open={workOrderOpen}
           onOpen={setWorkOrderOpen}
           onClose={() => setWorkOrderOpen(null)}
@@ -2294,6 +2353,7 @@ function Frame({
           }}
         />
       ) : null}
+      {pms && pmsOpen?.from === "work" ? pmsScreen(pms, pmsOpen) : null}
       <View
         style={[
           styles.messages,
