@@ -78,8 +78,6 @@ import type { PhonePms } from "./PmsScreen";
 
 type Back = { label: string; onPress: () => void };
 
-// Checklist (board 06): sections, steps, and a site template copied in.
-
 export function ChecklistSetup({
   data,
   steps,
@@ -235,7 +233,6 @@ function StepSheet({
   onClose,
 }: {
   steps: readonly ChecklistStepFields[];
-  /** null for a new step. */
   index: number | null;
   section: string;
   onChange: (steps: ChecklistStepFields[]) => void;
@@ -457,13 +454,11 @@ export function PartsSetup({
 }: {
   parts: readonly PmPartDraft[];
   refusal: PmCarriesRefusal | null;
-  /** A save was tried: each row shows its own problem. */
   attempted: boolean;
   back: Back;
   onChange: (parts: PmPartDraft[]) => void;
 }) {
   const pad = usePad();
-  // Rows have no id of their own; these keep each input with its row.
   const counter = useRef(0);
   const [ids, setIds] = useState(() => parts.map(() => counter.current++));
   const whole = listProblem(refusal, "parts");
@@ -539,8 +534,6 @@ export function PartsSetup({
   );
 }
 
-// Work instructions: the documents machinery on the saved PM (#149).
-
 type InstructionRoute = { kind: "add" } | { kind: "view"; id: string };
 
 export function InstructionsSetup({
@@ -550,7 +543,6 @@ export function InstructionsSetup({
   onChanged,
 }: {
   data: PhonePms;
-  /** null on a new PM, which is saved first. */
   pmId: string | null;
   back: Back;
   /** An upload or approval made the PM a newer version. */
@@ -603,7 +595,6 @@ function SavedInstructions({
     () =>
       api ? api.pm(pmId) : Promise.resolve({ kind: "unreachable" as const }),
   );
-  // Kept for the form's and the PM page's instructions line.
   const detail = useRemote<PmDetail>(data, `detail:${pmId}`, () =>
     data.api.detail(pmId),
   );

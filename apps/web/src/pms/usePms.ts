@@ -117,7 +117,7 @@ export function usePms({
   onSignedOut: () => void;
   assetsApi: Pick<AssetsApi, "list">;
   workOrdersApi?: Pick<WorkOrdersApi, "list" | "checklistTemplates">;
-  /** A PM's work instructions (#521), where documents are on. */
+  /** A PM's work instructions, where documents are on. */
   documentsApi?: DocumentsApi;
 }) {
   const may = pmCapabilities(
@@ -197,7 +197,6 @@ export function usePms({
     loadVersion,
     onSignedOut,
   );
-  /** What the PM page asks or says after a save, for the PM just saved. */
   const [afterSave, setAfterSave] = useState<{
     pmId: string;
     outcome: Exclude<PmAfterSave, { kind: "none" }>;

@@ -60,12 +60,12 @@ export function Layer({
   );
 }
 
+const stay = () => {};
+
 /**
  * A page pushed over the PM page or PM setup (board 06): Back names the page
  * underneath, and Android back steps back to it, one page at a time.
  */
-const stay = () => {};
-
 export function PushedPage({
   title,
   detail,
@@ -85,8 +85,6 @@ export function PushedPage({
   const bottomInset = useBottomInset();
   const background = useBackground();
   const titleInBar = !ios && barShowsTitle(platform, fontScale);
-  // Disabled during an upload or approval: Back stays here rather than
-  // falling through to the page underneath.
   useBack(back.disabled ? stay : back.onPress);
   return (
     <View
@@ -147,7 +145,6 @@ export function usePad() {
   return platform === "ios" ? null : styles.margin;
 }
 
-/** A named empty state inside a page. */
 export function EmptyBlock({ title, body }: { title: string; body: string }) {
   const { colors } = useShell();
   const pad = usePad();
@@ -289,8 +286,6 @@ export function RemoteState({
 export function shown<T>(view: RemoteView<T>): T | null {
   return view.kind === "ready" || view.kind === "cached" ? view.value : null;
 }
-
-// Read-only contents: the PM page's pages and a version's snapshot.
 
 export function ChecklistRows({
   steps,
@@ -452,8 +447,6 @@ function ScheduleRows({
   );
 }
 
-// The PM page's contents, read only, for everyone who sees the PM.
-
 export type ContentsKind = "checklist" | "instructions" | "parts";
 
 export function ContentsPage({
@@ -518,8 +511,6 @@ function IssuedPage({
     </PushedPage>
   );
 }
-
-// Version history and one version, read only, for everyone who sees the PM.
 
 export function VersionHistoryPage({
   data,

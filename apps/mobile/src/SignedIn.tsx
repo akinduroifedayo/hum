@@ -769,7 +769,6 @@ export function SignedIn({
     () => (siteId ? pmsApi(server, token, siteId) : null),
     [server, token, siteId],
   );
-  // PM reads kept for this sign-in and site only.
   const pmReads = useMemo(() => (pmApi ? pmReadCache() : null), [pmApi]);
   const heldKey = held.join();
   const timeZone = session ? currentSite(session).time_zone : null;

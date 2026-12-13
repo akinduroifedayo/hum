@@ -1151,7 +1151,6 @@ function Frame({
   // order page is a Modal above them, so `Open PM` closes it and keeps it
   // in `order` for Back.
   const [pmsOpenIn, setPmsOpenIn] = useState<PmsOpen | null>(null);
-  // A PM version opened from a work order, shown over that order only.
   const [pmVersion, setPmVersion] = useState<{
     orderId: string;
     pmId: string;

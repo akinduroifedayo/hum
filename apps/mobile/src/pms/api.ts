@@ -50,7 +50,6 @@ export interface PmsApi {
     id: string,
     body: { pm_version: number; work_order_id: string },
   ): Promise<PmAnswer<PmDetail>>;
-  /** The site's checklist templates, for `Start from template`. */
   templates(): Promise<PmAnswer<ChecklistTemplate[]>>;
   /** The site default, read by anyone who may read PMs here. */
   readTolerance(): Promise<PmAnswer<number>>;

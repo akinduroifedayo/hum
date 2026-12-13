@@ -71,7 +71,6 @@ function reducer(state: ListState<Docs>, event: ListEvent<Docs>) {
   return nextListState(state, event);
 }
 
-/** A PM's work instructions, read from Hum; they save on their own. */
 function usePmDocuments(pms: Pms, id: string | null) {
   const api = pms.documentsApi;
   const [state, dispatch] = useReducer(reducer, { kind: "loading" });
@@ -128,7 +127,6 @@ export function PmContents({
   const base = useId();
   const [open, setOpen] = useState<ReadonlySet<Row>>(new Set());
   const docs = usePmDocuments(pms, id);
-  /** Where a stopped save sends focus once its row is open. */
   const focusTo = useRef<string | null>(null);
 
   useEffect(() => {
@@ -315,7 +313,6 @@ function ChecklistPanel({
             : editPmStep(steps, index, fields);
         onChange(next);
         setEditing(null);
-        // A new step, or one moved to another section, ends that section.
         const { section } = normaliseStepFields(fields);
         const at =
           index !== null && steps[index]?.section === section
@@ -549,7 +546,6 @@ type TemplatesLoad =
   | { kind: "loaded"; templates: ChecklistTemplate[] }
   | { kind: "failed" };
 
-/** Copies a site template's steps after the draft's own; Save PM keeps them. */
 function UseTemplate({
   api,
   siteId,
@@ -671,7 +667,6 @@ function UseTemplate({
   );
 }
 
-/** Saves the PM's saved checklist as a site template (Planner). */
 function SaveTemplate({
   pms,
   id,

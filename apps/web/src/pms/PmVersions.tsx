@@ -224,7 +224,6 @@ function VersionCrumbs({
 
 type Read = Pms["versions"] | Pms["version"];
 
-/** Loading, refused, failed or offline with nothing saved; null once there is something to show. */
 function Missing({
   read,
   online,
@@ -279,7 +278,6 @@ function Missing({
   );
 }
 
-/** A saved copy: labelled offline, or after a refresh that failed. */
 function SavedNote({
   read,
   online,

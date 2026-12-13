@@ -1029,12 +1029,9 @@ function PmSetupForm({
   const [currentBusy, setCurrentBusy] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const [previewTry, setPreviewTry] = useState(0);
-  /** The checklist step or part Hum refused on the last save. */
   const [refusedContents, setRefusedContents] =
     useState<PmCarriesRefusal | null>(null);
-  /** The contents problem the last save stopped on, for focus. */
   const [stopped, setStopped] = useState<PmCarriesRefusal | null>(null);
-  /** An instruction saved on its own made a newer version than the page has. */
   const [instructionsChanged, setInstructionsChanged] = useState(false);
   const dirty = JSON.stringify(draft) !== JSON.stringify(start);
 
@@ -1166,7 +1163,6 @@ function PmSetupForm({
     else setFailure({ kind });
   }
 
-  /** Opens the saved PM, with its open order's question when there is one. */
   function afterSaved(saved: PmDetail) {
     const outcome = pmAfterSave(saved, { apply: pms.may.apply });
     pms.setAfterSave(
@@ -1175,7 +1171,6 @@ function PmSetupForm({
     pms.openPm(saved.pm.id);
   }
 
-  // Instructions save on their own; leaving after one asks the same question as a save.
   async function close() {
     if (!id || !instructionsChanged) return pms.closeSetup();
     const result = await pms.api.detail(pms.siteId, id);

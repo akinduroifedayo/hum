@@ -23,8 +23,6 @@ import {
 import { pmCopy } from "./copy.ts";
 import type { PmSaveFailure } from "./model.ts";
 
-// The checklist step form: what a person types, before it is a step.
-
 export interface StepDraft {
   section: string;
   kind: ChecklistStepKind;
@@ -124,8 +122,6 @@ export function stepLine(step: ChecklistStepFields): string {
     .join(" · ");
 }
 
-// Problems with what the PM carries, from the draft check or Hum's refusal.
-
 /**
  * The checklist or parts problem to show: Hum's refusal after a save, else
  * the draft's own once a save was tried.
@@ -159,7 +155,6 @@ export function listProblem(
     : null;
 }
 
-/** The problem with one step, for the line under it. */
 export function stepProblemAt(
   refusal: PmCarriesRefusal | null,
   index: number,
@@ -181,7 +176,6 @@ export function partRowProblem(
   };
 }
 
-/** Hum's refusal for part `index`, placed under its field. */
 export function partRefusalAt(
   refusal: PmCarriesRefusal | null,
   index: number,
@@ -192,8 +186,6 @@ export function partRefusalAt(
     text: carriedProblemText(refusal),
   };
 }
-
-// Work instructions on a saved PM: the documents beside what Hum issues.
 
 export interface PmInstructionItem {
   id: string;
@@ -231,8 +223,6 @@ export function pmInstructionItems(
     };
   });
 }
-
-// REST reads the phone keeps in memory, labelled with when they loaded.
 
 export interface Loaded<T> {
   value: T;
@@ -313,8 +303,6 @@ export function versionByLine(
     : when;
 }
 
-// After `Save PM`: the question, the started case and the not-permitted case.
-
 export const orderName = (order: PmOpenOrder) =>
   order.code ?? pmCopy.openWorkOrder;
 
@@ -330,7 +318,6 @@ export type AfterSaveWords =
   | { kind: "started"; title: string; body: string }
   | { kind: "message"; text: string };
 
-/** What the phone says after a save; null when there is nothing to say. */
 export function afterSaveWords(outcome: PmAfterSave): AfterSaveWords | null {
   switch (outcome.kind) {
     case "none":

@@ -67,7 +67,6 @@ export function PmAfterSave({
   const [busy, setBusy] = useState(false);
   const [refused, setRefused] = useState<{
     text: string;
-    /** The PM's open order as Hum has it now; undefined while checking. */
     now?: PmOpenOrder | null;
   } | null>(null);
   const order = outcome.order;
@@ -90,7 +89,6 @@ export function PmAfterSave({
     }
     const text = pmApplyRefusalText(pmApplyRefusal(result.error.error), code);
     setRefused({ text });
-    // The order may have moved on: show the version it really has.
     const current = await api.detail(siteId, pmId);
     setBusy(false);
     if (current.ok) {

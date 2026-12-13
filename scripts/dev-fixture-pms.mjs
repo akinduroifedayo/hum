@@ -388,8 +388,6 @@ export async function seedPms(pool) {
   );
 }
 
-// What a PM carries (#521).
-
 const step = (section, title, over = {}) => ({
   section,
   kind: "pass_fail",

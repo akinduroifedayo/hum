@@ -127,7 +127,6 @@ export interface PhonePms {
   /** Preventive sub-types only. */
   subTypes: readonly WorkSubType[];
   api: PmsApi;
-  /** REST reads kept in memory for when the phone goes offline. */
   reads: PmReadCache;
   audit: AuditAccess | null;
   skip: (
@@ -163,7 +162,6 @@ export function PmsScreen({
   const [pmId, setPmId] = useState<string | null>(startAt);
   const [form, setForm] = useState<FormOpen | null>(null);
   const [message, setMessage] = useState<string | null>(null);
-  // A new PM's page opens once the phone holds it, not before.
   const [created, setCreated] = useState<string | null>(null);
   const [synced, setSynced] = useState<ReadonlySet<string>>(new Set());
   const seen = useRef(new Map<string, string>());
@@ -241,7 +239,6 @@ export function PmsScreen({
       [{ text: pmCopy.done }],
     );
   };
-  // After Save PM, or closing setup once an instruction made a newer version.
   const afterSave = (detail: PmDetail) => {
     const id = detail.pm.id;
     data.reads.put(`detail:${id}`, detail, new Date());
@@ -1146,7 +1143,6 @@ function PageBody({
   );
 }
 
-/** Contents and the current version: synced contents, then Hum's own read. */
 function ContentsSections({
   data,
   pmId,

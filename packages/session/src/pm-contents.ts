@@ -28,9 +28,6 @@ export interface PmPartDraft {
   quantity: string;
 }
 
-// The checklist. Steps are kept grouped by section, in the order sections
-// first appear, so the list a person edits is the order the work order runs.
-
 export interface PmChecklistSection {
   /** "" for steps outside any section. */
   name: string;
@@ -130,7 +127,6 @@ export function renamePmSection(
   );
 }
 
-/** Whether a template's steps fit after the steps already in the draft. */
 export function pmTemplateFits(
   steps: readonly ChecklistStepFields[],
   template: Pick<ChecklistTemplate, "steps">,
@@ -149,8 +145,6 @@ export function insertPmTemplate(
   if (!pmTemplateFits(steps, template)) return null;
   return grouped([...steps, ...template.steps.map(normaliseStepFields)]);
 }
-
-// Planned parts: name and quantity, judged as close-out's Parts used are.
 
 export const newPmPart = (): PmPartDraft => ({ name: "", quantity: "1" });
 
@@ -199,7 +193,6 @@ export function pmContentsOf(contents: {
   return { checklist, parts };
 }
 
-/** A refusal for one part row, or null; for showing beside that row. */
 export function pmPartProblem(
   refusal: PmCarriesRefusal | null,
   index: number,
@@ -208,8 +201,6 @@ export function pmPartProblem(
     ? refusal.problem
     : null;
 }
-
-// The one-line summaries on the contents rows (board 05).
 
 const quantityText = (quantity: number | string) =>
   typeof quantity === "number" ? String(quantity) : quantity.trim();
@@ -449,8 +440,6 @@ export function readPmPlannedParts(value: unknown): PartUsed[] {
 export function readPmSavedChecklist(value: unknown): ChecklistStepFields[] {
   return templateStepsOf(value) ?? [];
 }
-
-// After `Save PM` (DESIGN.md, Apply to this PM's one eligible order).
 
 export type PmAfterSave =
   /** No open order, or it already carries the saved version. */
