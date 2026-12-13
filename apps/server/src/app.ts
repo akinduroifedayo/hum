@@ -1725,6 +1725,9 @@ export function createApp({
     app.get(detail, pmRoute(pms.detail));
     app.patch(detail, pmRoute(pms.save));
     app.post(`${detail}/skip`, pmRoute(pms.skip));
+    app.post(`${detail}/switch-off`, pmRoute(pms.switchOff));
+    app.post(`${detail}/switch-on`, pmRoute(pms.switchOn));
+    app.post(`${detail}/raise`, pmRoute(pms.raise));
     app.get(`${detail}/versions`, pmRoute(pms.versions));
     app.get(
       `${detail}/versions/:number`,

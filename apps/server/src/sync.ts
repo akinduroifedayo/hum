@@ -591,8 +591,8 @@ function recordCommand(
     return (
       command && {
         kind: command.kind,
-        apply: (tx, person, id, site, at) =>
-          applyAssetCommand(tx, person, id, command, site, at),
+        apply: (tx, person, id, site, at, now) =>
+          applyAssetCommand(tx, person, id, command, site, at, new Date(now())),
       }
     );
   }

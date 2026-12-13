@@ -285,6 +285,24 @@ describe("a PM's states (#518)", () => {
     assert.equal(skipOffer(retired, teamLead), null);
   });
 
+  it("says why a person switched a PM off, and who", () => {
+    const [off] = entries([
+      node(
+        pm({
+          switched_off: true,
+          next_due_on: null,
+          switched_off_reason: "Line rebuilt, new plan coming",
+          switched_off_by_name: "Sample Planner",
+        }),
+      ),
+    ]);
+    assert.equal(nextText(off?.view.next ?? { kind: "ended" }), "Switched off");
+    assert.equal(
+      stateNote(off as PmEntry),
+      "Hum makes no new work orders for this PM. Switched off by Sample Planner: Line rebuilt, new plan coming",
+    );
+  });
+
   it("uses the newest cycle as the last outcome", () => {
     const [entry] = entries([node(pm())]);
     assert.equal(entry?.view.last?.outcome, "on_time");

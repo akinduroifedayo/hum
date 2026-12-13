@@ -620,7 +620,7 @@ it("keeps a late offline completion for review on Cancelled work and Retired ass
     const after = await api("Viewer", "GET", path(pm.id));
     assert.deepEqual(
       after.outcomes.map((o: { outcome: string }) => o.outcome),
-      cause === "cancelled" ? ["skipped"] : [],
+      cause === "cancelled" ? ["skipped"] : ["paused"],
     );
   }
 });

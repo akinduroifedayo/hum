@@ -104,6 +104,18 @@ export const ROUTE_RULES = {
     kind: "action",
     action: "skipPmCycle",
   },
+  "POST /api/sites/:siteId/pms/:id/switch-off": {
+    kind: "action",
+    action: "buildPms",
+  },
+  "POST /api/sites/:siteId/pms/:id/switch-on": {
+    kind: "action",
+    action: "buildPms",
+  },
+  "POST /api/sites/:siteId/pms/:id/raise": {
+    kind: "action",
+    action: "planWorkOrders",
+  },
   "GET /api/sites/:siteId/pms/:id/versions": read,
   "GET /api/sites/:siteId/pms/:id/versions/:number": read,
   "POST /api/sites/:siteId/pms/:id/apply": {
