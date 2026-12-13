@@ -172,7 +172,9 @@ export function meterBlock(
       : "",
     help: sessionText("session.pm-meter.meterHelp"),
     unit,
-    startHelp: picked ? startHelp(picked.reading, picked.unit, at.timeZone) : null,
+    startHelp: picked
+      ? startHelp(picked.reading, picked.unit, at.timeZone)
+      : null,
     readout:
       readout.kind === "ready" && unit
         ? sessionText("session.pm-meter.readout", {
@@ -198,8 +200,7 @@ export function meterBlock(
 
 const needsMeter = (draft: PmDraft, at: MeterFormAt) =>
   (draft.trigger ?? "time") !== "time" &&
-  (!at.meters ||
-    pmMeterChoices(at.meters, draft.asset_id).length === 0);
+  (!at.meters || pmMeterChoices(at.meters, draft.asset_id).length === 0);
 
 export function meterSave(
   draft: PmDraft,

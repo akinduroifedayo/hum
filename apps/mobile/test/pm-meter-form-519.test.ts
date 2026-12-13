@@ -1,11 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import {
-  newPmDraft,
-  type PmDraft,
-  type PmRow,
-  pmDraftOf,
-} from "@hum/session";
+import { newPmDraft, type PmDraft, type PmRow, pmDraftOf } from "@hum/session";
 import {
   addedMeter,
   type MeterFormAt,
@@ -26,13 +21,13 @@ import {
   meters,
   motorStarts,
   noTime,
+  now,
   pmRow,
   RUN_HOURS,
   runHours,
   STARTS,
   timeZone,
   today,
-  now,
 } from "./pm-meter-519-samples.ts";
 
 // #519 setup's trigger part: the draft, its errors by field, the save body
@@ -124,7 +119,10 @@ describe("picking a trigger card", () => {
 
   it("reads a saved PM back into the same draft", () => {
     for (const trigger of ["meter", "both"] as const) {
-      const typed = pickTrigger(meterDraft({ meter_lead_percent: "15" }), trigger);
+      const typed = pickTrigger(
+        meterDraft({ meter_lead_percent: "15" }),
+        trigger,
+      );
       const out = meterSave(typed, save);
       assert.ok(out.kind === "save");
       const b = out.body as Record<string, never>;
@@ -169,7 +167,10 @@ describe("the meter block", () => {
     );
     assert.equal(block.picked, null);
     assert.equal(block.value, "");
-    assert.equal(block.help, "Meters on this asset with their last confirmed reading.");
+    assert.equal(
+      block.help,
+      "Meters on this asset with their last confirmed reading.",
+    );
   });
 
   it("prefills the start reading with the last confirmed one, or leaves it blank", () => {
@@ -183,12 +184,19 @@ describe("the meter block", () => {
     const run = ready(meterBlock(meterDraft(), at, unseen));
     assert.equal(run.value, "Run hours · last 14,280 hr");
     assert.equal(run.unit, "hr");
-    assert.equal(run.startHelp, "Last confirmed 14,280 hr on 7 Dec. Can be above 0.");
+    assert.equal(
+      run.startHelp,
+      "Last confirmed 14,280 hr on 7 Dec. Can be above 0.",
+    );
     assert.equal(run.spoken.interval, "Meter interval, hr");
     assert.equal(run.spoken.lead, "Meter lead, percent");
 
     const starts = ready(
-      meterBlock(pickMeter(draft({ trigger: "meter" }), meters, STARTS), at, unseen),
+      meterBlock(
+        pickMeter(draft({ trigger: "meter" }), meters, STARTS),
+        at,
+        unseen,
+      ),
     );
     assert.equal(starts.value, "Motor starts · No readings yet");
     assert.equal(
@@ -196,7 +204,11 @@ describe("the meter block", () => {
       "No readings yet. Enter the dial reading the PM counts from, or 0.",
     );
     const b = ready(
-      meterBlock(pickMeter(draft({ trigger: "meter" }), meters, HOUR_B), at, unseen),
+      meterBlock(
+        pickMeter(draft({ trigger: "meter" }), meters, HOUR_B),
+        at,
+        unseen,
+      ),
     );
     assert.equal(b.value, "Hour meter B · No confirmed reading yet");
     assert.equal(
@@ -223,9 +235,13 @@ describe("the meter block", () => {
   });
 
   it("asks for a start reading, and clears the readout while a field is invalid", () => {
-    const blank = ready(meterBlock(meterDraft({ start_reading: "" }), at, unseen));
+    const blank = ready(
+      meterBlock(meterDraft({ start_reading: "" }), at, unseen),
+    );
     assert.equal(blank.readout, "Enter a start reading to see the lead point.");
-    const bad = ready(meterBlock(meterDraft({ meter_interval: "0" }), at, unseen));
+    const bad = ready(
+      meterBlock(meterDraft({ meter_interval: "0" }), at, unseen),
+    );
     assert.equal(bad.readout, null);
     const none = ready(meterBlock(draft({ trigger: "meter" }), at, unseen));
     assert.equal(none.readout, null);
@@ -239,8 +255,12 @@ describe("the meter block", () => {
     });
     assert.deepEqual(ready(meterBlock(typed, at, unseen)).errors, {});
     assert.deepEqual(
-      ready(meterBlock(typed, at, { touched: ["meter_interval"], attempted: false }))
-        .errors,
+      ready(
+        meterBlock(typed, at, {
+          touched: ["meter_interval"],
+          attempted: false,
+        }),
+      ).errors,
       { meter_interval: "Enter an interval above 0." },
     );
     assert.deepEqual(ready(meterBlock(typed, at, tried)).errors, {
@@ -254,7 +274,11 @@ describe("the meter block", () => {
     assert.deepEqual(
       ready(
         meterBlock(
-          draft({ trigger: "meter", meter_interval: "500", meter_lead_percent: "5.5" }),
+          draft({
+            trigger: "meter",
+            meter_interval: "500",
+            meter_lead_percent: "5.5",
+          }),
           at,
           tried,
         ),
@@ -282,9 +306,12 @@ describe("the meter block", () => {
   });
 
   it("waits while the meters load", () => {
-    assert.deepEqual(meterBlock(draft({ trigger: "meter" }), { ...at, meters: null }, unseen), {
-      kind: "loading",
-    });
+    assert.deepEqual(
+      meterBlock(draft({ trigger: "meter" }), { ...at, meters: null }, unseen),
+      {
+        kind: "loading",
+      },
+    );
   });
 });
 
@@ -361,7 +388,10 @@ describe("saving", () => {
     );
     assert.equal(timeOnly.kind, "save");
     const both = meterSave(
-      pickTrigger(meterDraft({ interval_days: "", meter_interval: "0" }), "both"),
+      pickTrigger(
+        meterDraft({ interval_days: "", meter_interval: "0" }),
+        "both",
+      ),
       save,
     );
     assert.ok(both.kind === "fix");
@@ -398,7 +428,10 @@ describe("the preview and copy around the blocks", () => {
     assert.ok(f.kind === "date");
     assert.equal(f.on, "2027-01-21");
     assert.equal(Math.round(f.average * 10) / 10, 11.3);
-    assert.deepEqual(preview.outlook, { kind: "likely_first", trigger: "meter" });
+    assert.deepEqual(preview.outlook, {
+      kind: "likely_first",
+      trigger: "meter",
+    });
   });
 
   it("waits for a start reading or valid fields, keeping them", () => {
@@ -427,7 +460,10 @@ describe("the preview and copy around the blocks", () => {
   });
 
   it("gives the tolerance help for each trigger and editor", () => {
-    assert.equal(toleranceHelp("both", false), "Applies to the trigger that governs.");
+    assert.equal(
+      toleranceHelp("both", false),
+      "Applies to the trigger that governs.",
+    );
     assert.equal(
       toleranceHelp("both", true),
       "Applies on each side of the due point, for the trigger that governs.",
