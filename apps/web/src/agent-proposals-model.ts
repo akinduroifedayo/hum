@@ -18,6 +18,7 @@ import {
   type ProposalFieldValue,
   type ProposalValue,
   priorityChangedLine,
+  sameProposalValue,
   siteClock,
   siteDayTime,
   siteToday,
@@ -34,6 +35,11 @@ import { conflictsCopy } from "./conflicts-copy.ts";
 import type { Hold } from "./conflicts-model.ts";
 import type { UndoTimer } from "./review-undo.ts";
 import { workOrdersCopy as words } from "./work-orders-copy.ts";
+
+export {
+  isMonoProposalField as isMonoField,
+  withDecided,
+} from "@hum/session";
 
 /** A field as the record shows it, in the record's own words. */
 export function valueText(
@@ -77,11 +83,6 @@ function emptyText(field: AgentProposalField): string {
     default:
       return words.none;
   }
-}
-
-/** Numbers with units, times and tag IDs read in mono (DESIGN.md #554). */
-export function isMonoField(field: AgentProposalField): boolean {
-  return field === "estimated_hours" || field === "scheduled_start_time";
 }
 
 /**
@@ -207,12 +208,6 @@ export function typedProblem(field: AgentProposalField, typed: Typed): boolean {
   return false;
 }
 
-function same(a: ProposalFieldValue, b: ProposalFieldValue): boolean {
-  if (Array.isArray(a) && Array.isArray(b))
-    return a.length === b.length && a.every((v, i) => v === b[i]);
-  return a === b;
-}
-
 /** The fields a person changed while editing; one left as proposed stays the agent's. */
 export function editsOf(
   view: Pick<AgentProposalView, "rows">,
@@ -223,7 +218,7 @@ export function editsOf(
     const typed = drafts[r.field];
     if (typed === undefined) continue;
     const value = typedValue(r.field, typed);
-    if (!same(value, r.proposed.value)) edits[r.field] = value;
+    if (!sameProposalValue(value, r.proposed.value)) edits[r.field] = value;
   }
   return edits;
 }
@@ -361,15 +356,6 @@ export function refusalOf(failure: ProposalFailure): Refusal {
     default:
       return { kind: "toast", text: conflictsCopy.failed };
   }
-}
-
-/** Takes a refusal's news onto the view on screen. */
-export function withDecided(
-  view: AgentProposalView,
-  state: AgentProposalState,
-  decided: AgentProposalDecided,
-): AgentProposalView {
-  return { ...view, state, decided, undo_until: null };
 }
 
 /** The toast for a decision just taken. */

@@ -90,7 +90,6 @@
   max-width: 100%;
 }
 
-/* Field / Now / Proposed: 120px 1fr 18px 1fr. */
 .ap-table {
   display: grid;
   min-width: 0;
@@ -248,7 +247,7 @@ button.ap-source:focus-visible {
   flex: none;
 }
 
-/* Tray and rail. Two lines per segment, so a count is never cut off. */
+/* Two lines per segment, so a count is never cut off. */
 .inbox-segments:has(> :nth-child(2)) {
   height: auto;
 }
@@ -346,7 +345,6 @@ button.ap-source:focus-visible {
   overflow-wrap: anywhere;
 }
 
-/* Below 768px each field stacks: label, then Now, then Proposed. */
 @media (max-width: 767px) {
   .ap-block {
     padding: var(--space-md);

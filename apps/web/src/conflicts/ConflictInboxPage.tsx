@@ -812,7 +812,7 @@ export function ConflictInboxPage({
     </div>
   );
 
-  if (proposing && proposals)
+  if (proposing)
     return (
       <AgentProposalsInbox
         api={proposals.api}

@@ -97,7 +97,6 @@ export function RecordProposals({
     });
   }, [api, workOrderId]);
 
-  // A new record is a fresh read.
   useEffect(() => {
     reload();
   }, [reload, record]);

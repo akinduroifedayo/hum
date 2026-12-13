@@ -17,6 +17,7 @@ import {
   formatHours,
   isClock,
   isDay,
+  isMonoProposalField,
   keyRevokedLine,
   liveCrews,
   liveShifts,
@@ -31,6 +32,7 @@ import {
   type SiteCrew,
   type SitePerson,
   type SiteShift,
+  sameProposalValue,
   siteClock,
   siteWorkers,
   staleFields,
@@ -55,15 +57,17 @@ import {
   queueCopy,
 } from "./copy.ts";
 
+export {
+  isMonoProposalField as monoValue,
+  withDecided as withDecision,
+} from "@hum/session";
+
 /**
  * What the phone shows of outside agents' proposals (#572, DESIGN *Outside
  * agents: proposals and agent settings*): the Inbox row, the pushed list,
  * the block on a work order and a create's preview. Plain values, so the
  * screens only draw them.
  */
-
-// ---------------------------------------------------------------------------
-// The queue: the Inbox row, the list and the badge
 
 export interface QueueState {
   /** Hum's last list, oldest first; null before the first answer. */
@@ -118,10 +122,7 @@ export interface ProposalsWaiting {
   oldestAt: string | null;
 }
 
-/**
- * For the Inbox's *Waiting for you* row and the neutral badge; null hides
- * the row: before Hum has answered, or for a person who could confirm none.
- */
+/** For the Inbox's *Waiting for you* row and badge; null before Hum answers or for a person who could confirm none. */
 export function proposalsWaiting(state: QueueState): ProposalsWaiting | null {
   if (state.hidden || !state.rows) return null;
   const rows = shownQueue(state);
@@ -179,9 +180,6 @@ export function queueRowView(
   };
 }
 
-// ---------------------------------------------------------------------------
-// Values
-
 /** A value in the record's own words: names, `Fri 11 Dec`, `2.5 h`, `Priority 1`. */
 export function valueText(
   field: AgentProposalField,
@@ -206,20 +204,6 @@ export function valueText(
       return String(v);
   }
 }
-
-/** Numbers with units and times read in mono (DESIGN, *What changes*). */
-export function monoValue(field: AgentProposalField): boolean {
-  return field === "estimated_hours" || field === "scheduled_start_time";
-}
-
-function sameValue(a: ProposalFieldValue, b: ProposalFieldValue): boolean {
-  if (Array.isArray(a) && Array.isArray(b))
-    return a.length === b.length && a.every((v, i) => v === b[i]);
-  return a === b;
-}
-
-// ---------------------------------------------------------------------------
-// The block
 
 export type BlockFooter =
   /** Confirm, Edit, Reject: the proposal waits, this person may decide, and Hum is reachable. */
@@ -359,7 +343,7 @@ function rowView(
       row.outcome === "edited"
         ? blockCopy.edited(view.agent.name, proposed)
         : null,
-    mono: monoValue(row.field),
+    mono: isMonoProposalField(row.field),
     spoken:
       now === null
         ? `${label}, ${proposed}`
@@ -398,9 +382,6 @@ export function sourcesLine(
 /** No readable source at all: `No sources given` and the note. A source left out still counts as cited. */
 export const noSources = (view: AgentProposalView): boolean =>
   view.sources.length === 0 && !view.cited;
-
-// ---------------------------------------------------------------------------
-// Edit
 
 export type EditControl =
   | "text"
@@ -516,10 +497,7 @@ export const typedControl = (control: EditControl): boolean =>
   control === "hours" ||
   control === "clock";
 
-/**
- * The choices of a picked control. The agent's value stays a choice even
- * when the list no longer holds it, named as Hum named it.
- */
+/** A picked control's choices; the agent's value stays one, named as Hum named it, even when the list drops it. */
 export function editOptions(
   control: EditControl,
   lists: EditLists,
@@ -619,7 +597,7 @@ export function changedEdits(
   const out: Partial<Record<AgentProposalField, ProposalFieldValue>> = {};
   for (const row of view.rows) {
     const value = edits[row.field];
-    if (value !== undefined && !sameValue(value, row.proposed.value))
+    if (value !== undefined && !sameProposalValue(value, row.proposed.value))
       out[row.field] = value;
   }
   return out;
@@ -631,12 +609,10 @@ export function editingLine(
   row: AgentProposalRow,
   value: ProposalFieldValue | undefined,
 ): string | null {
-  if (value === undefined || sameValue(value, row.proposed.value)) return null;
+  if (value === undefined || sameProposalValue(value, row.proposed.value))
+    return null;
   return blockCopy.edited(view.agent.name, valueText(row.field, row.proposed));
 }
-
-// ---------------------------------------------------------------------------
-// Confirm
 
 export interface ProposalPick {
   choices: Partial<Record<AgentProposalField, "now" | "proposed">>;
@@ -696,9 +672,6 @@ export function confirmedToast(
   );
 }
 
-// ---------------------------------------------------------------------------
-// A create's urgency and priority
-
 export function urgencyOption(
   view: AgentProposalView,
   urgency: Urgency | null,
@@ -722,10 +695,7 @@ export interface PriorityRow {
   changed: string | null;
 }
 
-/**
- * Priority is never proposed: it reads `Set from urgency and criticality`
- * until urgency is picked, then the level the site's table gives.
- */
+/** Priority is never proposed: `Set from urgency and criticality` until urgency is picked, then the table's level. */
 export function priorityRow(
   view: AgentProposalView,
   urgency: Urgency | null,
@@ -769,9 +739,6 @@ export function createTitle(view: AgentProposalView): string {
         view.place?.asset?.name ?? view.place?.location.name ?? "",
       );
 }
-
-// ---------------------------------------------------------------------------
-// Refusals
 
 export type DecisionOutcome =
   | {
@@ -827,18 +794,6 @@ export function decisionOutcome(
   }
 }
 
-/** Shows a decision made elsewhere on the view in hand until the fresh read lands. */
-export function withDecision(
-  view: AgentProposalView,
-  state: AgentProposalState,
-  decided: AgentProposalDecided,
-): AgentProposalView {
-  return { ...view, state, decided, undo_until: null };
-}
-
-// ---------------------------------------------------------------------------
-// Provenance lines on the record
-
 export type ProvenanceFact =
   | "nameplate"
   | "day"
@@ -887,9 +842,6 @@ export function provenanceByFact(
   }
   return out;
 }
-
-// ---------------------------------------------------------------------------
-// Reject
 
 /** The reason's counter shows from 450 characters. */
 export const REJECT_COUNTER_FROM = 450;

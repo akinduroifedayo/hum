@@ -549,11 +549,7 @@ export function staleFields(view: AgentProposalView): AgentProposalField[] {
   return view.rows.filter((r) => r.changed_since).map((r) => r.field);
 }
 
-/**
- * Whether Confirm may be sent: the reader may decide, the proposal still
- * waits, every changed field has a choice or an edit, and a create has an
- * urgency picked.
- */
+/** Whether Confirm may be sent: the reader may decide, it waits, each changed field has a choice or edit, a create has urgency. */
 export function mayConfirm(
   view: AgentProposalView,
   pick: Pick<AgentProposalConfirm, "choices" | "edits" | "urgency">,
@@ -565,7 +561,11 @@ export function mayConfirm(
   );
 }
 
-function sameValue(a: ProposalFieldValue, b: ProposalFieldValue): boolean {
+/** Two field values are the same: lists compare item by item, in order. */
+export function sameProposalValue(
+  a: ProposalFieldValue,
+  b: ProposalFieldValue,
+): boolean {
   if (Array.isArray(a) && Array.isArray(b))
     return a.length === b.length && a.every((v, i) => v === b[i]);
   return a === b;
@@ -578,7 +578,21 @@ export function proposalOutcome(
   choice: "now" | "proposed" | undefined,
 ): ProposalOutcome {
   if (choice === "now") return "kept_now";
-  return sameValue(proposed, saved) ? "unchanged" : "edited";
+  return sameProposalValue(proposed, saved) ? "unchanged" : "edited";
+}
+
+/** Numbers with units and times read in mono (DESIGN.md #554). */
+export function isMonoProposalField(field: AgentProposalField): boolean {
+  return field === "estimated_hours" || field === "scheduled_start_time";
+}
+
+/** Shows a decision made elsewhere on the view in hand until a fresh read lands. */
+export function withDecided(
+  view: AgentProposalView,
+  state: AgentProposalState,
+  decided: AgentProposalDecided,
+): AgentProposalView {
+  return { ...view, state, decided, undo_until: null };
 }
 
 /** A confirm where any field ended other than as proposed reads Edited. */
@@ -606,11 +620,7 @@ export function agentProposeReason(code: AgentProposeCode): string {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/**
- * Splits a proposing call's body at the server boundary: the person's body
- * as the route reads it, and the proposal's reason and sources. A blank or
- * missing reason is `reason_required`; anything off-shape is `bad_request`.
- */
+/** Splits a proposing call's body into the route's body, reason and sources; no reason is `reason_required`. */
 export function parseAgentProposalBody(body: unknown):
   | {
       rest: Record<string, unknown>;
@@ -1112,10 +1122,7 @@ export function parseAgentOwnProposals(value: unknown): AgentOwnProposals {
   };
 }
 
-/**
- * Reads the error of a refused decision, or null when it isn't one of
- * these. A fresh view, when the answer carries one, comes parsed.
- */
+/** Reads the error of a refused decision, with any fresh view parsed, or null when it isn't one. */
 export function parseAgentProposalError(
   body: unknown,
 ): AgentProposalError | null {

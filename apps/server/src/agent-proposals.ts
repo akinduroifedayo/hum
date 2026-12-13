@@ -370,8 +370,8 @@ async function value(
   field: AgentProposalField,
   v: ProposalFieldValue | undefined,
 ): Promise<ProposalValue> {
-  const stored = v ?? null;
-  return { value: stored, names: await proposalNames(db, field, stored) };
+  const given = v ?? null;
+  return { value: given, names: await proposalNames(db, field, given) };
 }
 
 async function placeOf(
@@ -487,6 +487,11 @@ interface Access {
   mayDecide: boolean;
 }
 
+async function isAgent(db: Db, personId: string): Promise<boolean> {
+  const res = await db.query("SELECT 1 FROM agent WHERE id = $1", [personId]);
+  return (res.rowCount ?? 0) > 0;
+}
+
 async function accessTo(
   db: Db,
   personId: string,
@@ -499,9 +504,7 @@ async function accessTo(
     !(await canRead(db, personId, "work_order", row.work_order_id))
   )
     return null;
-  const agent =
-    ((await db.query("SELECT 1 FROM agent WHERE id = $1", [personId]))
-      .rowCount ?? 0) > 0;
+  const agent = await isAgent(db, personId);
   return { held, agent, mayDecide: !agent && mayDoAll(held, actionsOf(row)) };
 }
 
@@ -1499,11 +1502,6 @@ export function createAgentProposalsService({
       if (final) done++;
     }
     return done;
-  }
-
-  async function isAgent(db: Db, personId: string): Promise<boolean> {
-    const res = await db.query("SELECT 1 FROM agent WHERE id = $1", [personId]);
-    return (res.rowCount ?? 0) > 0;
   }
 
   return {

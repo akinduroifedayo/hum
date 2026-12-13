@@ -135,11 +135,7 @@ export function ProposalBlock({
         {stale ? <Note tone="amber" icon="alert" body={stale} /> : null}
         {create ? (
           <View style={styles.field}>
-            <UrgencyList
-              value={urgency}
-              error={null}
-              onChange={(u) => setUrgency(u)}
-            />
+            <UrgencyList value={urgency} error={null} onChange={setUrgency} />
             {suggests ? (
               <HumText type="meta" color={colors.textSecondary}>
                 {suggests}

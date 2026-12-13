@@ -2178,11 +2178,7 @@ export function createApp({
             WORK_ORDER_STATUS[error.error as WorkOrderError["error"]],
           );
 
-    /**
-     * An agent's create, edit or priority call (#572): the person's body,
-     * plus why and the records it read. It becomes a proposal; the work
-     * order is never changed by an agent.
-     */
+    /** An agent's create, edit or priority call becomes a proposal; an agent never changes the work order (#572). */
     const propose = async (
       c: Context,
       caller: AgentCaller,
