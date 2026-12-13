@@ -1610,3 +1610,65 @@ it("retire ends a meter PM and cancels its open order as for a time PM, the cycl
   assert.deepEqual(rows((await detail(combined.id)).outcomes), []);
   assert.deepEqual(await orders(combined.id), []);
 });
+
+it("n. a copied default PM given a meter trigger has no schedule until its first switch-on, then starts at the last confirmed reading", async () => {
+  setDay("2028-01-01");
+  const asset = randomUUID();
+  const found = await h.pool.query<{ type: string; location: string }>(
+    `SELECT t.id AS type, l.id AS location FROM asset_type t, location l
+      WHERE t.name='Pump' AND l.site_id=$1 LIMIT 1`,
+    [site],
+  );
+  await api(
+    "Meter admin",
+    "POST",
+    `/api/sites/${site}/assets`,
+    {
+      id: asset,
+      name: "Sample pump P-9",
+      location_id: found.rows[0]?.location,
+      parent_id: null,
+      asset_type_id: found.rows[0]?.type,
+      field_values: {},
+    },
+    201,
+  );
+  const meter = await makeMeter(asset, 0);
+  const copies = (
+    await h.pool.query<{ id: string }>(
+      "SELECT id FROM pm WHERE asset_id=$1 ORDER BY copied_position",
+      [asset],
+    )
+  ).rows.map((pm) => pm.id);
+  const [combined = "", meterOnly = ""] = copies;
+  await edit(combined, meterTrigger(meter, 100, 0));
+  await edit(meterOnly, {
+    ...meterTrigger(meter, 100, 0),
+    interval_days: null,
+    start_on: null,
+    lead_days: null,
+  });
+  setDay("2028-01-05");
+  await read(meter, 130);
+  await sweep();
+  for (const id of [combined, meterOnly]) {
+    const { pm, open_work_order } = await detail(id);
+    assert.equal(pm.not_switched_on_yet, true);
+    assert.equal(pm.next_due_reading, null);
+    assert.equal(open_work_order, null);
+  }
+  for (const id of [combined, meterOnly]) {
+    const { pm, outcomes } = await api(
+      "Planner",
+      "POST",
+      `${pmPath(id)}/switch-on`,
+    );
+    assert.equal(pm.state, "on");
+    assert.equal(pm.next_due_reading, 200);
+    assert.equal(pm.start_on, id === combined ? "2028-01-05" : null);
+    assert.deepEqual(outcomes, []);
+  }
+  await read(meter, 190);
+  for (const id of [combined, meterOnly])
+    assert.equal((await openOrder(id))?.pm_due_reading, 200);
+});
