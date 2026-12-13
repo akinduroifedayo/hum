@@ -191,7 +191,8 @@
 .meter-pairs dd {
   margin: 0;
 }
-.meter-pairs .meter-mono {
+.meter-pairs .meter-mono,
+.meter-none {
   font-weight: 600;
 }
 .meter-check-note {

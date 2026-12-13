@@ -112,6 +112,7 @@ function view(
       recent_confirmed: confirmed,
       flagged: readings.filter((r) => !r.local && r.status === "flagged")
         .length,
+      has_readings: readings.length > 0,
     },
     average,
     noForecast: average === null ? "few_readings" : null,
@@ -200,15 +201,20 @@ describe("meter screen states (#517)", () => {
     assert.equal(row.noForecast, false);
   });
 
-  it("says No confirmed reading yet when every reading is void (#623)", () => {
-    const row = groupRow(
-      view([reading("r-1", 14_206, 0, { status: "void" })], [], null),
-      TZ,
-    );
-    assert.equal(row.reading, "No confirmed reading yet");
-    assert.equal(row.empty, true);
-    assert.equal(row.forecast, "No forecast yet");
-  });
+  for (const [state, entry] of [
+    ["flagged", reading("r-1", 1, 0, { status: "flagged", flag: "lower" })],
+    ["held", reading("r-1", 1, 0, { status: "held" })],
+    ["void", reading("r-1", 1, 0, { status: "void" })],
+    ["still uploading", reading("r-1", 1, 0, { local: true, sync: "queued" })],
+  ] as const)
+    it(`says No confirmed reading yet when the only entry is ${state} (#623)`, () => {
+      const row = groupRow(view([entry], [], null), TZ);
+      assert.equal(row.reading, "No confirmed reading yet");
+      assert.equal(row.when, null);
+      assert.equal(row.empty, true);
+      assert.equal(row.forecast, "No forecast yet");
+      assert.equal(row.pending, entry.local ? "queued" : null);
+    });
 
   it("counts a flag this phone raised while its reading is queued", () => {
     const row = groupRow(

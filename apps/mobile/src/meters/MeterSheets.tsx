@@ -38,6 +38,7 @@ import {
   changedAt,
   type MeterAction,
   meterDraft,
+  noneConfirmed,
   problemText,
   type ResetTyped,
   resetDraft,
@@ -103,11 +104,13 @@ function Readout({
   value,
   meta,
   tone = "plain",
+  mono = true,
 }: {
   label: string;
   value: string;
   meta?: string;
   tone?: "plain" | "flag";
+  mono?: boolean;
 }) {
   const { colors } = useShell();
   return (
@@ -117,7 +120,7 @@ function Readout({
       </HumText>
       <HumText
         type="title-section"
-        mono
+        mono={mono}
         color={tone === "flag" ? colors.amberText : colors.textPrimary}
       >
         {value}
@@ -218,8 +221,9 @@ export function CheckSheet({
             value={
               last
                 ? readingText(last.value, meter.unit)
-                : t("mobile.meters.dash")
+                : noneConfirmed(view.history.readings)
             }
+            mono={last !== null}
             meta={last ? meterDate(last.at, context.timeZone) : undefined}
           />
         </View>
