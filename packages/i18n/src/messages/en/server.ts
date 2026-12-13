@@ -7,6 +7,8 @@ export const server = {
   "server.pm.code": "PM number",
   "server.pm.created": "PM created",
   "server.pm.changed": "PM changed",
+  "server.pm.next_due_changed": "Next due changed",
+  "server.pm.schedule_updated": "Schedule updated",
   "server.pm.outcome_recorded": "PM cycle outcome recorded",
   "server.pm.mode": "Schedule",
   "server.pm.fixed": "Fixed",
