@@ -24,6 +24,7 @@ import {
   databaseUnreachableMessage,
 } from "./database-login.ts";
 import { createDeliveryLogService } from "./delivery-log.ts";
+import { createDocumentPages } from "./document-pages.ts";
 import { createDocumentsService } from "./documents.ts";
 import { sweepDueWork } from "./due-work.ts";
 import { createFlagsService } from "./flags.ts";
@@ -259,6 +260,7 @@ const services = databaseUrl
           ...(devAi ?? { config: aiConfig }),
         }),
         pms: createPmsService(pool),
+        pagesOf: createDocumentPages({ pool }),
       }),
       aiAcceptance: createAiAcceptance(
         pool,
