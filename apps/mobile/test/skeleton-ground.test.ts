@@ -99,6 +99,18 @@ const screens: {
     chain: [["work-orders/WorkOrdersScreen.tsx", /<TimeEntries\b/]],
     ground: () => ["canvas"],
   },
+  {
+    file: "meters/MetersGroup.tsx",
+    name: "Asset meters",
+    groundAt: "shell/PhoneShell.tsx",
+    proof:
+      /const pageColor = ios \|\| dark \? colors\.canvas : colors\.surfaceElevated;[\s\S]*backgroundColor: pageColor/,
+    chain: [
+      ["locations/AssetsTab.tsx", /assetMeters/],
+      ["shell/PhoneShell.tsx", /<AssetsTab\b/],
+    ],
+    ground: androidLightElevated,
+  },
 ];
 
 function sources(dir: URL, at = ""): string[] {

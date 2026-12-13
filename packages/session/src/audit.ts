@@ -58,12 +58,12 @@ export type AuditTable = (typeof auditTables)[number];
 // i18n-ignore: audit activity codes stored in records and compared in code; screens show them through a catalog lookup
 export const auditActivityKinds = {
   asset: [
-    "Readings",
     "Comments",
     "Field edits",
     "State and moves",
     "Flags",
     "Work",
+    "Readings",
     "Documents",
     "Conflicts",
   ],

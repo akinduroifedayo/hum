@@ -540,6 +540,7 @@ describe("record Activity", () => {
       "State and moves",
       "Flags",
       "Work",
+      "Readings",
       "Documents",
       "Conflicts",
     ]);

@@ -2,8 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, it } from "node:test";
 import { createRecord, withActor } from "@hum/db";
-import { parseAssetsView, type Role } from "@hum/session";
-import { recentConfirmed } from "../src/meter-history.ts";
+import { parseAssetsView, type Role, recentConfirmed } from "@hum/session";
 import { type SyncHarness, startSyncHarness } from "./sync-harness.ts";
 
 let h: SyncHarness, site: string, asset: string;

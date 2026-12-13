@@ -347,12 +347,12 @@ describe("audit entries", () => {
       ]),
       [
         ["All", 6],
-        ["Readings", 0],
         ["Comments", 0],
         ["Field edits", 4],
         ["State and moves", 0],
         ["Flags", 0],
         ["Work", 0],
+        ["Readings", 0],
         ["Documents", 0],
         ["Conflicts", 1],
       ],

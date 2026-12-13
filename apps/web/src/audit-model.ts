@@ -896,6 +896,9 @@ const recordKinds: Partial<Record<string, readonly string[]>> = {
     // Work orders, PMs and request decisions on the asset (#764).
     // i18n-ignore: Activity filter code rendered through auditActivityName
     "Work",
+    // Meter readings and the decisions on them (#517).
+    // i18n-ignore: Activity filter code rendered through auditActivityName
+    "Readings",
     t("web.audit-model.recordKinds.asset.4"),
     t("web.audit-model.recordKinds.asset.5"),
   ],

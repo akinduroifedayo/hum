@@ -1014,6 +1014,14 @@ export interface PhoneShellProps {
   assetCost?:
     | ((id: string, openOrder: (id: string) => void) => ReactNode)
     | undefined;
+  /** An asset's Meters group (#517); `notify` shows a message from the shell. */
+  assetMeters?:
+    | ((
+        id: string,
+        page: { retired: boolean; openActivity: () => void },
+        notify: (message: { text: string; body: string | null }) => void,
+      ) => ReactNode)
+    | undefined;
   /**
    * `Report a problem` on an asset page (#905): how the person may send a
    * request at the site in use, and how to open the report sheet.
@@ -1072,6 +1080,7 @@ function Frame({
   locations,
   onAssetsVisible,
   assetCost,
+  assetMeters,
   reportProblem,
   inbox,
   sheetFooter,
@@ -1883,6 +1892,14 @@ function Frame({
                 ? (id) =>
                     assetCost(id, (id) =>
                       setWorkOrderOpen({ kind: "page", id }),
+                    )
+                : undefined
+            }
+            assetMeters={
+              assetMeters
+                ? (id, page) =>
+                    assetMeters(id, page, ({ text, body }) =>
+                      setLater({ text, offlineBody: body }),
                     )
                 : undefined
             }
