@@ -936,8 +936,8 @@ Before/after captures of web and both phones, light and dark, go to the design l
   |---|---|
   | `Admin` (company-level) | `Sites & locations`, `People & roles` (with count), `Asset types` (with count), `Audit trail`, `Labour and cost`, `AI settings` |
   | `Admin` (site-level) | `Sites & locations`, `People & roles` (with count), `Audit trail`, `Labour and cost`, `AI settings` |
-  | `Manager` (company-level) | `Locations`, `Asset types` (with count), `Audit trail`, `Labour and cost` |
-  | `Manager` (site-level) | `Locations`, `Audit trail`, `Labour and cost` |
+  | `Manager` (company-level) | `Locations`, `Asset types` (with count), `Audit trail`, `Labour and cost`, `AI settings` (read only, from #525) |
+  | `Manager` (site-level) | `Locations`, `Audit trail`, `Labour and cost`, `AI settings` (read only, from #525) |
   | `Planner`, `Storekeeper`, `Supervisor` | `Locations` |
   | `Technician`, `Team lead`, `Viewer`, `Requester` | No `Manage` group (the sheet goes from `Site` straight to `Settings`) |
 
@@ -2288,7 +2288,7 @@ Build spec for [#523](https://github.com/akinduroifedayo/hum/issues/523): the PM
 - A floating PM whose work order is still open after its window is due and not on time from the moment the window closes. It shows as `Late · still open`, never as `Overdue`, and is counted once (Ife, 2026-12-12).
 - A route checkpoint counts against the asset it checks. Its crew is the route’s default crew when the cycle fell due.
 - Each share is rounded on its own to a whole percent, halves up, so the shares may add to 101%. No decimals.
-- Two cases are not decided yet, so no screen words them: a fixed PM whose own work order is still open after its window, and a late open work order on an asset that was paused later.
+- Two cases are not decided yet, so no screen words them: a fixed PM whose own work order is still open after its window (until then, `still open after it` in the words for `Late` speaks of floating PMs only), and a late open work order on an asset that was paused later.
 
 **Where it lives.** Web: `Reports › PM compliance`, with the back link `‹ Reports`. Phones: from `Open report` on `Home`, with the back link `‹ Home`. Labour and cost are never on it.
 
@@ -2381,6 +2381,143 @@ A crew, an asset, or a reader’s part of the site never shows a target or a sta
 The light boards draw `amber-fill` as `#FEA247`; the token wins. Report B has no chart, so the two data colours are not used on it.
 
 **Done when.** On web `1440` and `390`, iPhone and Pixel, light and dark, at standard text size, these show as specified: the report below target, on target and with no target; every outcome’s cycles, with a late one still open and a route checkpoint; a range with nothing due; a reader of part of the site; a PM switched off in range; and the loading, error, offline and long text states. Phone `Home` and the report show the same number, target and state for the same site and range, and web `Home` is unchanged. Put every string in the web and phone catalogs.
+
+### AI PM drafts and suggestions (#525, #526)
+
+Build spec for [#525](https://github.com/akinduroifedayo/hum/issues/525), a PM drafted by Hum from a technical document or from typed words, and [#526](https://github.com/akinduroifedayo/hum/issues/526), an interval change Hum proposes from a PM’s history. Ife approved both on 2026-12-13 with review layout A, the manual page beside the draft ([decision on #525](https://github.com/akinduroifedayo/hum/issues/525#issuecomment-7673541860), [decision on #526](https://github.com/akinduroifedayo/hum/issues/526#issuecomment-7673542124)). Layout B, the side sheet, is dropped. Both build on *PM list and PM page; PM setup* (#518) and *PM setup (checklist, instructions, parts, versions)* (#521), and AI fields look as they do in *New Asset from Nameplate Photo (#154)*. Sources: [PM rules 12 and 14](specs/hum-v1.md#preventive-maintenance-rules) and [AI rules 1 to 6, 8, 10 and 11](specs/hum-v1.md#ai-rules). Boards: Paper · [Hum — M3 AI PM drafts and interval proposals](https://app.paper.design/file/01M9PYF5AHGQ2ES29JNEB0MJF4) (light) and [its dark copy](https://app.paper.design/file/01M9Q16JM3P17KRAWXZANP3PRK), exports in `Shared/hum/design/m3-pm/525-526-ai-pm-drafts/`: web `1440` (`525-entry-and-source-chooser`, `525-draft-review-a-source-beside`, `525-draft-review-a-typed-words`, `525-draft-states`, `525-saved-pm-drafted-fields`, `526-proposal-card`, `526-proposal-card-lengthens`, `526-proposal-states`, `confirmed-rate-ai-settings`), web `390` and iPhone (`525-draft-review`, `526-proposal-card`), each in light and dark. Not a spec: `525-draft-review-b-side-sheet`. Fixtures are invented. Where a board and this text differ, this text wins. It adds to the boards in six places:
+- On the wide web the manual page stays in view while the planner scrolls the draft (Compass, told to Ife).
+- The wide web also says how many fields approving confirms, as web `390` and the iPhone do (*Approving*).
+- A planned part with no matching item needs an item before it can be saved (*Planned parts*).
+- The entry, the source page and the states on web `390` and phones are text only. So are the layout from `768` to `1279px` and Android.
+- A proposal on a meter PM, one that changes a single trigger of a combined PM, and one whose PM changed meanwhile are text only.
+- `AI settings` becomes a read-only row for Managers (*How often drafts are kept*).
+
+**Words.** What Hum drafts is a proposal, never a suggestion, on screen and in the audit trail; only this section’s title keeps the tickets’ word. A drafted field is decided with `Confirm`, `Edit` or `Clear` and recorded as `Confirmed`, `Edited` or `Cleared`. A whole draft ends with `Approve and save PM` or `Reject draft`. An interval proposal ends with `Approve` or `Dismiss`.
+
+**Who sees what.**
+
+| Action | Planner, Supervisor, Manager, Admin | Other roles that can open the PM |
+| --- | --- | --- |
+| Draft a PM with Hum; review, approve or reject the draft | ✓ | — |
+| See an interval proposal with its evidence | ✓ | ✓ |
+| `Approve` or `Dismiss` the proposal | ✓ | — |
+| See on a saved PM which fields Hum drafted | ✓ | ✓ |
+
+Someone who can’t build PMs sees no `New PM`, no `Draft with Hum` and no line about either.
+
+**Start a draft.** `New PM` keeps the #518 form and its one filled `Save PM`. Beside it sits the secondary `Draft with Hum` with the `AI` chip. It opens a panel on the right, next to the form, which stays usable.
+- **Head.** `Draft with Hum`, then `Hum drafts the trigger, interval, checklist and parts as a proposal. Nothing is a PM until you approve it.`
+- **`From a technical document`:** one radio row per document on the asset and on its asset type: `Compressor service manual, rev C` / `On Air Compressor AC-2 · 84 pages`, `Screw compressor maintenance guide` / `On the asset type Rotary screw compressor · 36 pages`. Before an asset is picked, the group reads `Pick an asset to see its documents.`; with no documents it reads `No technical document on this asset or its type.` (both text only).
+- **`Or from your words`:** a text area with the placeholder `Say what the PM should cover, for example “quarterly filter and belt check”.` One source per draft: choosing a document and typing words each clear the other (text only).
+- **Foot.** `A safety step is never drafted. Hum links your approved procedure as it is.`, then `Cancel` and the secondary `Create draft` with the `AI` chip. It is disabled until a source is chosen.
+- An empty checklist on the form reads `No steps yet. Add the first step, or draft the PM from a document.` With AI off it reads `No steps yet. Add the first step.` (text only).
+- Asset and start date are always the person’s own; Hum never drafts them. A field the person filled in before drafting keeps its value (text only).
+
+**While Hum drafts.** The panel shows the `AI` chip, `Proposal · Hum is drafting…`, `Reading “Compressor service manual, rev C”, 84 pages. You can keep building by hand.` and `Stop drafting`. It is still: no spinner and no progress bar. The draft then opens for review.
+
+**Review the draft (web, A).** Breadcrumb `PMs › New PM`, title `New PM · draft to review`, then `Air Compressor AC-2 · drafted from “Compressor service manual, rev C”, 84 pages`. At the right, two secondary buttons: `Reject draft`, and `Approve and save PM` with the check icon.
+- **Banner.** Chip `AI · 10`, `Hum drafted 10 fields from the manual`, `They’re a proposal, marked AI. Check each against its page and fix any that’s wrong. Nothing is a PM until you approve.` At the right, the live count: `6 still marked AI · 2 confirmed · 1 edited · 1 cleared`. Parts at zero are left out. The chip counts what Hum drafted; a safety procedure and a field with no support are not in it.
+- **Draft plate,** about three fifths of the width: `Schedule` (noted `Asset and start date are yours · Air Compressor AC-2 · starts Mon 4 Jan 2027`), `Safety procedure` (noted `Not drafted by Hum`), `Checklist` (noted `4 in the PM · 1 cleared`) and `Planned parts` (with its count). Each checklist step and each part is one field.
+- **Source plate** at the right: the document’s name, `Technical document on Air Compressor AC-2 · showing the page for Interval`, `42 / 84`, the page with the cited passage marked in the AI tint, then `The marked row is what Hum read for Interval. Pick another field and its page opens here.` and the secondary `Open document`.
+- **The source plate stays in view.** It is sticky: it stops below the top of the page while the draft scrolls past, and the page header scrolls away with the draft. A page taller than the window scrolls inside the plate, so its head and foot stay on screen. The review opens on the first field still marked AI. Choosing a field’s source link, or moving focus into its row, shows its page and tints the row; its link then ends `· shown on the right`. Scrolling alone never changes the page.
+
+**A drafted field.**
+
+| State | Looks like | Buttons |
+| --- | --- | --- |
+| Marked AI | `AI` chip after the label, the value in the #154 AI field, the source link, then `Why: …` | `Confirm` `Edit` `Clear` |
+| Confirmed | Plain field, `Confirmed by you. Drafted by Hum from page 42.` | `Undo` |
+| Edited | Plain field, `Edited by you. Hum drafted “Check drive belt tension” from page 44.` | `Undo` |
+| Cleared | The value struck through, with no field around it, `Cleared by you. Not in the PM. Hum drafted it from page 47.` | `Undo` |
+| `No support found` | Neutral chip, dashed empty input `Type it yourself, or leave it empty`, `The manual gives no time for this job. Hum doesn’t guess.` | None; typing makes it a plain field |
+
+- **Source link:** `Page 42 · Maintenance schedule`, ink and underlined, always. Two fields from the same page each have their own link.
+- **Why** quotes the document’s own words, and says so when Hum changed the unit: `Why: the manual says “every 3 months or 2,000 running hours, whichever comes first”. Hum wrote 3 months as 90 days.` One month is written as 30 days.
+- **`Edit`** turns the field into the PM form’s own control and puts focus in it. A changed value is `Edited`; leaving it unchanged keeps the AI mark. `Undo` brings back Hum’s value and the mark.
+- Never red or amber: an AI mark and a missing value are not problems.
+
+**Safety procedure.** Hum links an approved procedure and never writes, shortens or changes one (AI rule 5). The block shows the lock icon, `Lockout: Air Compressor AC-2`, `Version 3`, `Open procedure` and every step word for word, with no AI chip and nothing to confirm. Below it: `Your approved procedure, word for word. Approved by Grace Mensah on 4 Nov 2026. Hum linked it because page 41 calls for isolation before service. Hum never writes, shortens or changes a safety step, so there is nothing here to confirm or edit. You can remove the link or pick another approved procedure.` The secondary buttons `Remove link` and `Pick another` follow (text only; the board gives them only in the sentence). Nobody edits the procedure’s text here.
+
+**Planned parts.** A part Hum matched says so: `Matched to your item P-1182.` A part with no match reads `Why: named in the parts list. No item in your parts matches it yet, so pick one when you edit.` It can’t be saved without an item, so `Confirm` is not shown on it, and `Approve and save PM` stops at it with `Pick an item, or clear this part.` (text only).
+
+**From typed words.** The same page, with these changes:
+- Subtitle `Air Compressor AC-2 · drafted from your description`; banner `Hum drafted 7 fields from your description` and `They’re a proposal, marked AI. Check each against your words and fix any that’s wrong. Nothing is a PM until you approve.`
+- Each field cites `From your description` as plain text, not a link, with its why: `Why: you wrote “every month”. Hum wrote 1 month as 30 days.` The decided notes read `Confirmed by you. Drafted by Hum from your description.` and `Edited by you. Hum drafted “Check the drive belt” from your description.`
+- Anything the words don’t cover is `No support found`: `Your description gives no time for this job. Hum doesn’t guess.` Hum adds nothing of its own.
+- The source plate is `Your description`, `Typed by you on New PM · showing the words for Interval`, with the words marked, then `The marked words are what Hum read for Interval. Pick another field and its words are marked here.`
+- No procedure is linked: `No procedure is linked. Your description names no lockout or isolation, and Hum never writes a safety step. Pick one of your approved procedures if this job needs one.` When the words do name one, the second sentence is left out; Hum still links none (text only).
+
+**Approving.** The approver doesn’t have to decide every field.
+- While any field is marked AI, this line says what approving does: `6 fields still marked AI. Approve and save PM confirms them as you see them, in your name.` On the wide web it sits under the two buttons (text only there); on narrow web and phones it is in the pinned foot. With one field left: `1 field still marked AI. Approve and save PM confirms it as you see it, in your name.`
+- When none is left, the line reads `No field is marked AI. 7 confirmed · 2 edited · 1 cleared.` and `Approve and save PM` becomes the page’s one filled button, without the check.
+- Approving runs the PM form’s own checks (#518, #519, #521). A field that fails shows its error in place and takes focus, and nothing is saved.
+- Approving saves Version 1 in the approver’s name and opens the PM page. The audit trail keeps each field’s draft, its source and whether it was confirmed, edited or cleared, and by whom. Hum is never the actor.
+- **`Reject draft`** asks `Reject this draft?`, `The draft is discarded and no PM is saved. Your reason goes in the audit trail with your name.`, with a required `Reason`, `Keep reviewing` and `Reject draft`. It returns to `New PM` as it was before the draft (text only).
+
+**The saved PM.** A saved PM has no AI chip and no AI tint. The `Schedule and checklist` plate is noted `9 fields drafted by Hum · 7 confirmed, 2 edited by Priya Nair on 12 Dec 2026`, and each row says where it came from: `Drafted by Hum · confirmed by Priya Nair · page 42`, `Drafted by Hum · edited by Priya Nair · page 44`, `Typed by Priya Nair`, `Your approved procedure · not drafted`. The foot reads `The step Hum drafted from page 47 was cleared and is not in this PM. The audit trail keeps what was confirmed, edited and cleared, and by whom.` These notes belong to the version that was approved; a field changed in a later version loses its note there.
+
+**Interval proposal.** A PM with a proposal waiting shows one card at the top of its page, above `Next due`, `Open work order` and `Last outcome`. It is the page’s lifted card (*Lift*, an approval waiting). A PM has one proposal at a time. The card uses this site’s own history only (AI rule 10).
+- **Head.** `AI` chip, `Proposal from Hum · 12 Dec 2026`, then `Every 90 days → Every 60 days`, the current interval muted. A screen reader hears `Every 90 days now, every 60 days proposed`.
+- **Why** in full: `Why: the inlet filter failed its check on 3 of the last 4 cycles, and 2 Breakdown work orders between cycles named a clogged inlet filter. A shorter interval would reach the filter before it clogs.` A longer interval has the same card and the same neutral look, and says what it would save: `A longer interval would save about 4 visits a year.`
+- **`Evidence Hum used · 9 records`:** up to three rows, each opening its records; a kind with no records has no row. `Checklist results` (`Inlet filter condition · Fail on 3 of the last 4 cycles`), `Readings` (`Filter pressure drop · 62, 58 and 55 mbar on 3 Nov, 5 Aug and 7 May · limit 50 mbar`, `Open 3 readings`) and `Work orders` (`2 Breakdown work orders between cycles · “Low air pressure, inlet filter clogged”`). Up to four work orders show as ID chips; more show three and `+3 more`. With nothing found, the row says so: `No Breakdown work order on DL-3 between cycles since 4 Jul 2026`.
+- **Foot.** `Nothing changes until you approve. Approve saves a new version of this PM in your name.`
+- **Buttons.** `Dismiss`, then `Approve` with the check icon, both secondary. Someone who can’t approve sees the card without buttons or foot.
+- **A meter PM, or a combined PM where one trigger changes** (text only) names only the trigger that changes: `Every 2,000 run hours → Every 1,500 run hours`. When both change, the line names both, as the long-text sample on `526-proposal-states` does.
+- `Last outcome` reads `Complete with 1 failed step`, never `Done`.
+
+**Deciding a proposal.**
+- **`Approve`** asks `Save Version 4 of this PM?`, `The interval changes from every 90 days to every 60 days. Version 4 is saved in your name, with Hum’s proposal and its evidence in the audit trail. Work orders already open keep Version 3 unless you update them.`, with `Cancel` and `Approve and save Version 4` with the check icon. The card then goes. If the PM has one eligible open work order, #521’s `Update this work order?` follows.
+- **`Dismiss`** asks `Dismiss this proposal?`, `The PM stays at every 90 days, Version 3. Your reason goes in the audit trail with your name.`, with a required `Reason`, `Cancel` and `Dismiss proposal`.
+- **Version history** adds `Version 4 · changed 12 Dec 2026 by Priya Nair`, `Interval every 90 days → every 60 days. Proposal from Hum, approved by Priya Nair. 9 evidence records kept.`
+- **The PM changed, or someone decided first** (text only): nothing is saved, the page shows the current version, and the dialog closes with `This proposal no longer applies.` and who changed the PM or decided it, and when.
+
+**How often drafts are kept (AI rule 6).** `Manage › AI settings` has one line per feature, read by Managers and Admins, noted `Dallas Plant 02 · seen by Managers and Admins`:
+
+| Feature | Where | Line |
+| --- | --- | --- |
+| `PM drafts` | `Draft with Hum on New PM` | `14 of 22 drafted fields confirmed unchanged · 64%`, `Last 90 days · 6 edited · 2 cleared` |
+| `PM interval proposals` | `Proposal card on the PM page` | `3 of 5 proposals approved unchanged · 60%`, `Last 90 days · 2 dismissed` |
+
+`PM interval proposals` is a new feature with its own switch. With nothing decided in the 90 days, the line reads `Nothing decided in the last 90 days` (text only). A Manager’s page holds only this `Features` list, with each feature’s `On` or `Off` as text and no switch; only an Admin changes them and sees the provider rows. The phone page shows the same lines (text only).
+
+**States.** No connection, denied access and the frames of the others follow *Empty, Loading, Error and Offline*.
+
+| State | Draft | Proposal |
+| --- | --- | --- |
+| Loading | The review’s plates as a still skeleton | The PM page loads as usual; the card keeps its place with a still skeleton only when a proposal is known to wait |
+| Failed | `Draft failed`, `Couldn’t draft this PM`, `Nothing changed. Your form is as you left it.`, `Try again`, `Dismiss`. Opening a saved draft: `Load failed`, `Couldn’t load this draft`, `Try again` | `Load failed`, `Couldn’t load the proposal for this PM`, `Try again`; the rest of the PM page still works |
+| Nothing usable | `Hum found nothing it could use in this document`, `The pages are scans Hum couldn’t read. No field is filled. Type the PM yourself, or pick another document.` Every field is `No support found` | No card and no message |
+| AI off, for the site or the feature | No `Draft with Hum`. One line on the form: `Drafting with Hum is off at Dallas Plant 02. Build the PM by hand; everything here works. An Admin can turn it on in Manage › AI settings.` | No card and no message. A proposal already waiting is hidden |
+| No connection | `No connection` and `Connect to draft with Hum. Connect to save this PM.` A draft in review can be read; its buttons are off until the connection returns, and nothing decided is lost | `No connection`, `Every 90 days → Every 60 days`, `Connect to approve or dismiss this proposal.`, with no AI chip and no buttons |
+| Long text | Fields grow, and whys and names wrap; nothing is cut | The why wraps and rows grow |
+| Permission lost meanwhile | The draft closes to the PM list, as in #518 | The card stays without its buttons |
+
+A saved PM with AI turned off later keeps its notes and history.
+
+**Responsive (web).** Standard text size.
+- **`1280px` and up:** draft and source side by side, as above.
+- **`768` to `1279px`** (text only): one column. The source link opens the cited page in a right side sheet, `440px` wide, over `--scrim`, with the plate’s own head, marked passage and foot. Closing it returns focus to the link. `Draft with Hum` opens its panel in the same sheet. The proposal card keeps its web layout, and evidence chips wrap under their row.
+- **Below `768px`:** one column, and no page beside the draft. Subtitle `Air Compressor AC-2 · from “Compressor service manual, rev C”`. The banner reads `Hum drafted 10 fields` and `6 still marked AI · 2 confirmed · 1 edited · 1 cleared. Nothing is a PM until you approve.` Each field stacks its label and chip, value, why, source link, then `Confirm`, `Edit` and `Clear` as equal thirds. The safety block is titled `Safety procedure · not drafted by Hum`. The pinned foot holds the count line, then `Reject draft` and `Approve and save PM` side by side, with no check icon.
+- **Source page below `768px`** (text only): the link opens the cited page full screen, with the marked passage in view and the back link `‹ Draft to review`. Back returns to the same field and scroll position. `Draft with Hum` opens its panel full screen in the same way.
+- **Proposal card below `768px`:** `Every 90 days now` above `Every 60 days proposed`, the why, then rows with their counts (`Checklist results · Fail on 3 of 4`, `Open 4`; `Readings · above 50 mbar`, `Open 3`; `Breakdown work orders`, `Open 2`), then `Dismiss` and `Approve` side by side. The foot names the version: `Approve saves Version 4 in your name.`
+- **Hit areas below `768px`:** buttons, inputs, the header menu, the breadcrumb and source links are at least `44px`.
+
+**iPhone.** Back `‹ New PM`, title `Draft to review`, one inset card per field in the order of web `390`, no tab bar. The banner puts `They’re a proposal, marked AI.` before the count. The foot stacks `Approve and save PM` with the check icon above `Reject draft`. The source link pushes the cited page, and the back swipe returns to the field. `Draft with Hum` is a row on the `New PM` form that pushes the source choice (both text only). On the PM page, `More` stays the selected tab, the proposal’s evidence rows are standard rows with a count and chevron (`Checklist results · 4`, `Fail on 3 of 4 ›`), and `Approve` sits above `Dismiss`. The label `Last outcome` may wrap; its value keeps its own line and is never squeezed.
+
+**Android** (text only). The same content and order in Material 3: a pushed page for the review, outlined fields, the pinned foot above the navigation bar inset, Material dialogs for approve, reject and dismiss, predictive Back from the source page to the field, and `48dp` targets. Pixel is the check device.
+
+**Accessibility.**
+- The `AI` chip is part of the field’s accessible name (`Interval, drafted by Hum, not confirmed`), and each button names its field (`Confirm Interval`). The tint is never the only mark.
+- Source plate and draft are two labelled regions. Focus in a field changes the page without moving focus; the page change is announced once, politely (`Showing page 42 for Interval`).
+- After `Confirm` or `Clear`, focus goes to that row’s `Undo`, and the new count is announced politely. Focus order follows the draft, then the source.
+- The marked passage is marked in the text for screen readers too, not only by its tint. A scanned page has the passage as text.
+- Strike-through is paired with `Cleared by you`. The arrow between intervals is hidden from screen readers.
+
+**Motion.** None of its own. The mark fades from a decided field over `150ms` (#154), and reduced motion drops the fade.
+
+**Dark.** AI chips, fields and the marked passage use the #154 dark values. Plates, the lifted card, dashed inputs and the source page follow the shipped tokens: the page is drawn on a dark surface when Hum shows its text, and a scanned page keeps its own colours. No new token.
+
+**Done when.** On web `1440` and `390`, iPhone and Pixel, light and dark, at standard text size, these show as specified: the source choice, drafting, a draft from a manual with all five field states, a draft from typed words, the manual page staying in view while the draft scrolls at `1440`, the cited page opening and returning to its field at `390` and on phones, approve with fields still marked AI and with none, reject, a saved PM with its notes, a shorter and a longer interval proposal, approve, dismiss, and every state in the table. With AI off, nothing about Hum’s drafts shows except the one line on the form. Put every string in the web and phone catalogs.
 
 ### Asset Types (#54)
 
@@ -3601,7 +3738,7 @@ Revised for product review. Uses Quiet Flow, [Conflict Inbox (#57)](https://gith
 | Request links | “Require sign-in” applies at the current site. Turning it off at a site with Requesters confirms first, with the count (*Request by QR & Requester Status (#146) › Turning off “Require sign-in”*). Show editable limits per code and per device per hour and photos per request, with initial values of 10, 5 and 5. The QR codes row shows the site’s real count and a way in (`124 active · 3 paused ›`) on web and phone; it never names a single code. Pause a single code by name from that list and show the consequence before confirming. |
 | File size | “Maximum file size” shows the unit and the site scope. The proposed initial value is 100 MB. |
 
-**AI settings.** Display the effective mode and provider above the feature rows. Each feature names the kinds of data it currently sends to that provider. The Paper board labels the managed provider as an example. No cloud provider has been selected. The live list must describe the actual integration configuration. Copy “Customer data is never used for model training.” Expose Off for the whole site and per feature. Integration setup for Own key, Own agent and Local model belongs on web. Local model is selectable on self-host only, regardless of theme. Phone keeps provider, data, current mode, feature settings and recording retention. A site set to Off sends no new data through these features and manual work remains available. The overview lists six feature switches (#164, AI rule 1): `Structured close-out`, `Ask Hum` (questions with linked sources), `Triage suggestions`, `PM drafts` (manual-cited), `Week drafts` and `Purchase suggestions`. Boards 13–15 show the first four; the last two use the same row. The `Recording retention` row ships with #165, not #164. Until the first Work settings ticket, AI settings sits in the existing Manage tray; the #151 Site settings tray (WORK, AI AND DATA) arrives with it. “Proposal” and “Confirm” are the canonical controls for applying drafted changes. The recording choices are retention for a set time, keep recordings, or delete once the draft is confirmed. The default shown is 90 days. The transcript stays on the record. Outside agents’ keys, read-only and direct-write grants live on each agent’s detail, opened from People filtered to `Agents` (Manage › `Agents` opens that view; *Outside agents: proposals and agent settings (#229, #554)*); company-wide policy locks stay for their own milestone.
+**AI settings.** Display the effective mode and provider above the feature rows. Each feature names the kinds of data it currently sends to that provider. The Paper board labels the managed provider as an example. No cloud provider has been selected. The live list must describe the actual integration configuration. Copy “Customer data is never used for model training.” Expose Off for the whole site and per feature. Integration setup for Own key, Own agent and Local model belongs on web. Local model is selectable on self-host only, regardless of theme. Phone keeps provider, data, current mode, feature settings and recording retention. A site set to Off sends no new data through these features and manual work remains available. The overview lists seven feature switches (#164, AI rule 1): `Structured close-out`, `Ask Hum` (questions with linked sources), `Triage suggestions`, `PM drafts` (manual-cited), `PM interval proposals`, `Week drafts` and `Purchase suggestions`. Boards 13–15 show the first four without `PM interval proposals`; the others use the same row. The two PM features also say how often their drafts are confirmed unchanged, and a Manager reads this list without switches (*AI PM drafts and suggestions (#525, #526) › How often drafts are kept*). The `Recording retention` row ships with #165, not #164. Until the first Work settings ticket, AI settings sits in the existing Manage tray; the #151 Site settings tray (WORK, AI AND DATA) arrives with it. “Proposal” and “Confirm” are the canonical controls for applying drafted changes. The recording choices are retention for a set time, keep recordings, or delete once the draft is confirmed. The default shown is 90 days. The transcript stays on the record. Outside agents’ keys, read-only and direct-write grants live on each agent’s detail, opened from People filtered to `Agents` (Manage › `Agents` opens that view; *Outside agents: proposals and agent settings (#229, #554)*); company-wide policy locks stay for their own milestone.
 
 **Provider setup fields (#164; design lead's call, extends boards 16, 17 and 27; no separate field board).** The `AI provider setup` page keeps its layout: one row per mode, `Save provider mode` + `Cancel` under the `Data follows the provider` note. The mode list is a single choice, and the trailing lane says which row is chosen (`Selected`).
 - **Inline, not a dialog.** `Set up` chooses that mode and opens its fields directly under the row, in the same column: a `--bg-tray` panel with a hairline top, `16px` padding, fields `max-width 480px`. No coloured edge, no card border. Only one mode is open at a time; choosing another closes the first and keeps its typed values until `Cancel` or leaving the page. `On` and `Off` have no fields. Focus moves to the first field; `Escape` or `Cancel` closes the panel, restores the saved mode and returns focus to the row's `Set up`.
