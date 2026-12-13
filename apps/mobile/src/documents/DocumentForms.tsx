@@ -77,7 +77,8 @@ export function UploadDocumentForm({
   const [picking, setPicking] = useState(false);
   const [safety, setSafety] = useState(false);
   const instruction =
-    target.kind === "new" && target.owner.kind === "work_order";
+    target.kind === "new" &&
+    (target.owner.kind === "work_order" || target.owner.kind === "pm");
   const tooLarge = file !== null && file.size > limit;
   const sending = progress !== null;
   const hasTitle =
