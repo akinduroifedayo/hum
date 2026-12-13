@@ -313,7 +313,7 @@ function fieldChange(
  * What an update to `default_pms` did. A move swaps two neighbours; it reads
  * as the one that went up, which is true whichever button was pressed.
  */
-function defaultPmChange(
+export function defaultPmChange(
   before: DefaultPm[],
   after: DefaultPm[],
 ): { action: AssetTypeActivityAction; before: unknown; after: unknown } {

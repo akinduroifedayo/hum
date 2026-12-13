@@ -89,6 +89,11 @@ import {
   type ShowContext,
   showValue,
 } from "./audit-columns.ts";
+import {
+  copiedPmsEntry,
+  defaultPmAction,
+  defaultPmFields,
+} from "./audit-default-pms.ts";
 import { AUTO_CLOSE_ACTOR } from "./close-out.ts";
 import { csvCell } from "./csv.ts";
 import { readLabourSetting } from "./labour.ts";
@@ -296,7 +301,7 @@ const ACTIVITY_SQL = `CASE
        AND e.subject_table IN ('asset', 'location', 'work_order') THEN 'Conflicts'
   WHEN e.table_name = 'asset_type' AND e.action IN ('remove', 'restore') THEN 'Archive'
   WHEN e.table_name = 'asset_type' AND e.action = 'update' AND cardinality(e.changed) > 0
-       AND e.changed <@ ARRAY['defaults', 'drawing'] THEN 'Defaults and drawing'
+       AND e.changed <@ ARRAY['defaults', 'drawing', 'default_pms'] THEN 'Defaults and drawing'
   WHEN e.table_name = 'asset_type' THEN 'Fields'
   WHEN e.table_name IN ('person', 'login') AND e.action = 'update' AND cardinality(e.changed) > 0
        AND e.changed <@ ARRAY['name', 'email'] THEN 'Details'
@@ -391,6 +396,8 @@ interface Row {
   actor_email: string | null;
   company_wide: boolean;
   while_on_hold: boolean | null;
+  /** On the first default PM copy's create, how many the asset got. */
+  copies: number | null;
 }
 
 /** SQL text with numbered parameters. */
@@ -649,7 +656,10 @@ function conditions(sql: Sql, viewer: Viewer, filter: AuditFilter): Conditions {
             ? `OR (e.table_name = 'equipment_flag'
                    AND ${record} IN (e.after_value ->> 'asset_id', e.after_value ->> 'near_asset_id',
                                      e.before_value ->> 'asset_id'))
-               OR (e.table_name IN ('work_order', 'pm') AND ${record} = e.after_value ->> 'asset_id')
+               OR (e.table_name IN ('work_order', 'pm') AND ${record} = e.after_value ->> 'asset_id'
+                   -- An asset's default PM copies read as one entry, on the first.
+                   AND NOT (e.table_name = 'pm' AND e.action = 'create'
+                            AND (e.after_value ->> 'copied_position')::int > 1))
                ${
                  // A decided request shows on its own asset (#764), never on
                  // the asset of the work order it went into, and only to a
@@ -718,7 +728,11 @@ const PAGE_COLUMNS = `e.id::text, e.table_name, e.record_id::text, e.action,
   ap.name AS current_name,
   CASE WHEN e.table_name = 'document' AND e.after_value ->> 'issued_version_id' IS NOT NULL
     THEN (SELECT v.number FROM document_version v
-          WHERE v.id = (e.after_value ->> 'issued_version_id')::uuid) END AS issued_number`;
+          WHERE v.id = (e.after_value ->> 'issued_version_id')::uuid) END AS issued_number,
+  CASE WHEN e.table_name = 'pm' AND e.action = 'create' AND e.after_value ->> 'copied_position' = '1'
+    THEN (SELECT count(*)::int FROM pm c WHERE c.site_id = e.site_id
+            AND c.asset_id = (e.after_value ->> 'asset_id')::uuid
+            AND c.copied_from_type_id IS NOT NULL) END AS copies`;
 
 const JOIN_WORK_ORDER_EVENT_OF_STATUS_CHANGE = `LEFT JOIN LATERAL (
        SELECT x.kind, x.reason, x.reason_message_key, x.role, x.company_role, x.actor_name FROM work_order_event x
@@ -1184,6 +1198,12 @@ function fieldsOf(row: Row, context: ShowContext, emails: boolean) {
       },
     ];
   }
+  if (
+    row.table_name === "asset_type" &&
+    row.action === "update" &&
+    row.changed.includes("default_pms")
+  )
+    return defaultPmFields(row);
   if (row.table_name === "site_ai_setting") return aiFields(row, show);
   if (row.table_name === "site_mail_setting") return mailFields(row, show);
   if (row.table_name === "site_priority_setting") return priorityFields(row);
@@ -1243,6 +1263,13 @@ function fieldsOf(row: Row, context: ShowContext, emails: boolean) {
       continue;
     }
     if (!emails && /email/i.test(key)) continue;
+    // A default PM copy's start date is a filler nobody chose.
+    if (
+      row.table_name === "pm" &&
+      key === "start_on" &&
+      row.after_value.start_on_chosen === false
+    )
+      continue;
     const column = auditColumn(row.table_name, key);
     if (column === null || column === "hidden") continue;
     const render = (snapshot: Record<string, unknown> | null) => {
@@ -2032,6 +2059,8 @@ function actionOf(row: Row, viewer: Viewer): string {
     case "asset_type":
       if (row.action === "remove") return t("server.audit.actionOf.39");
       if (row.action === "restore") return t("server.audit.actionOf.40");
+      if (row.action === "update" && changed.has("default_pms"))
+        return defaultPmAction(row);
       break;
     case "site_guest":
       if (row.action === "create")
@@ -2363,6 +2392,12 @@ function toView(
 ): AuditEntryView {
   if ((on === "asset" || on === "request") && row.table_name === "request")
     return requestDecision(toView(row, viewer, names, forDisplay), row, on);
+  if (on === "asset" && row.copies !== null)
+    return {
+      ...toView(row, viewer, names, forDisplay),
+      created: false,
+      ...copiedPmsEntry(row.after_value, row.copies),
+    };
   const received = row.created_at;
   const made = row.made_at;
   const clockAhead = made !== null && made.getTime() > received.getTime();

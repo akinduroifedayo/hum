@@ -357,4 +357,179 @@ describe("copies of an asset type's default PMs on a new asset (#527)", () => {
     clock = day("2026-12-12");
   });
 
+  const activity = async (query: Record<string, string>) =>
+    (
+      await api(
+        admin,
+        "GET",
+        `/api/sites/${site}/audit?${new URLSearchParams(query)}`,
+      )
+    ).entries as Answer[];
+  const words = (entry: Answer) => [
+    entry.action,
+    entry.fields.map((f: Answer) => [f.name, f.before, f.after]),
+  ];
+
+  it("a type's default PM changes read in DESIGN's words on its Activity, the site trail and the CSV", async () => {
+    const gearbox = (
+      await h.pool.query<{ id: string }>(
+        "SELECT id FROM asset_type WHERE name = 'Gearbox'",
+      )
+    ).rows[0]?.id as string;
+    const read = async () =>
+      (
+        await h.pool.query("SELECT default_pms FROM asset_type WHERE id = $1", [
+          gearbox,
+        ])
+      ).rows[0]?.default_pms as Answer[];
+    const save = (list: Answer[]) =>
+      withActor(h.appPool, h.admin, (tx) =>
+        updateRecord(tx, "asset_type", gearbox, {
+          default_pms: JSON.stringify(list),
+        }),
+      );
+    const [inspection, oil] = await read();
+    const check = {
+      id: randomUUID(),
+      title: "Breather check",
+      interval_days: 30,
+      lead_days: 3,
+      steps: ["Clean the breather", "Check for dust"],
+    };
+    await save([inspection, oil, check] as Answer[]);
+    await save([
+      inspection,
+      oil,
+      { ...check, interval_days: 28, steps: [] },
+    ] as Answer[]);
+    await save([
+      inspection,
+      { ...check, interval_days: 28, steps: [] },
+      oil,
+    ] as Answer[]);
+    await save([inspection, oil] as Answer[]);
+
+    const entries = await activity({
+      table: "asset_type",
+      record: gearbox,
+      activity: "Defaults and drawing",
+    });
+    assert.deepEqual(entries.map(words), [
+      [
+        "Removed default PM",
+        [
+          [
+            "Breather check",
+            "Every 28 days · opens 3 days before · No steps",
+            null,
+          ],
+          ["Copies already on assets", null, "Stay as they are"],
+        ],
+      ],
+      [
+        "Moved default PM",
+        [["Breather check", "Third in the list", "Second in the list"]],
+      ],
+      [
+        "Edited default PM",
+        [
+          ["Repeats every", "30 days", "28 days"],
+          ["Steps", "Clean the breather\nCheck for dust", "No steps"],
+          ["Copies already on assets", null, "Keep 30 days"],
+        ],
+      ],
+      [
+        "Added default PM",
+        [
+          ["Title", null, "Breather check"],
+          ["Repeats every", null, "30 days"],
+          ["Work order opens", null, "3 days before it is due"],
+          ["Steps", null, "Clean the breather\nCheck for dust"],
+        ],
+      ],
+    ]);
+    assert.ok(entries.every((e) => e.activityKind === "Defaults and drawing"));
+
+    const trail = await activity({ q: "Gearbox" });
+    assert.deepEqual(
+      trail
+        .filter((e) => e.table === "asset_type" && !e.created)
+        .map((e) => e.action),
+      [
+        "Removed default PM",
+        "Moved default PM",
+        "Edited default PM",
+        "Added default PM",
+      ],
+    );
+    const res = await h.app.request(
+      `http://hum.test/api/sites/${site}/audit/exports`,
+      {
+        method: "POST",
+        headers: { ...h.bearer(admin), "content-type": "application/json" },
+        body: JSON.stringify({ q: "Gearbox" }),
+      },
+    );
+    assert.equal(res.status, 200);
+    const csv = await res.text();
+    for (const line of [
+      "Added default PM",
+      "Moved default PM",
+      "Third in the list",
+      "Keep 30 days",
+    ])
+      assert.ok(csv.includes(line), line);
+  });
+
+  it("a new asset's Activity has one entry by Hum for its copies, and a copy's filler start date doesn't show", async () => {
+    clock = day("2026-12-12");
+    const body = newAsset("Transfer pump", pump);
+    await createAsset(body);
+    const entries = await activity({ table: "asset", record: body.id });
+    const copied = entries.filter((e) => e.actorName === "Hum");
+    assert.deepEqual(copied.map(words), [
+      [
+        "Copied 2 PMs from Pump defaults",
+        [["Switched off", null, "All 2 not switched on yet"]],
+      ],
+    ]);
+    assert.equal(copied[0]?.source, "Hum");
+    assert.equal(copied[0]?.created, false);
+
+    const [copy] = await copiesOf(body.id);
+    const made = (await activity({ table: "pm", record: copy.id })).at(-1);
+    const names = made?.fields.map((f: Answer) => f.name);
+    assert.ok(!names.includes("Start date"), JSON.stringify(names));
+    assert.ok(made?.fields.some((f: Answer) => f.after === PUMP_REASON));
+
+    const read = await api(planner.token, "GET", pmPath(copy.id));
+    await api(planner.token, "PATCH", pmPath(copy.id), {
+      version: read.pm.version,
+      start_on: "2026-12-20",
+    });
+    const [chosen] = await activity({ table: "pm", record: copy.id });
+    assert.deepEqual(
+      chosen?.fields.map((f: Answer) => f.name),
+      ["Start date"],
+    );
+  });
+
+  it("a person who switches a copy off with Hum's words reads as that person", async () => {
+    clock = day("2026-12-12");
+    const body = newAsset("Wash pump", pump);
+    await createAsset(body);
+    const [copy] = await copiesOf(body.id);
+    await api(planner.token, "POST", `${pmPath(copy.id)}/switch-on`);
+    const off = await api(
+      planner.token,
+      "POST",
+      `${pmPath(copy.id)}/switch-off`,
+      { reason: PUMP_REASON },
+    );
+    assert.equal(off.pm.switched_off_by_name, "Pia Planner");
+    assert.equal(off.pm.not_switched_on_yet, false);
+    const [latest] = await activity({ table: "pm", record: copy.id });
+    assert.equal(latest?.actorName, "Pia Planner");
+    assert.equal(latest?.source, "Person");
+  });
 });
