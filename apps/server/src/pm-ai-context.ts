@@ -5,7 +5,6 @@ import type { Pool } from "pg";
 // of one document, and what people at the same site did with earlier drafts
 // and PMs. Everything here is read by site, never by organisation.
 
-/** The gateway's cap on one text. */
 const MAX_PAGE_CHARS = 20_000;
 /** About 60 dense pages: what one draft sends of a long manual. */
 const MAX_DOCUMENT_CHARS = 200_000;

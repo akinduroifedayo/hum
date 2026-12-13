@@ -45,7 +45,6 @@ export type PmDraftError =
         | "pm_procedure_unapproved";
     };
 
-/** Rolls the whole approval back with the answer to give. */
 class Refused extends Error {
   answer: PmDraftError;
   constructor(answer: PmDraftError) {
@@ -428,7 +427,6 @@ export function createPmDraftsService({
         });
         return this.detail(person, site, id);
       } catch (err) {
-        // The asset or document went while Hum was drafting.
         if (
           err instanceof pg.DatabaseError &&
           err.message === "pm_draft_invalid"

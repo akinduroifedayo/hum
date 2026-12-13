@@ -15,9 +15,6 @@ import {
 } from "../src/records.ts";
 import { freshDatabase } from "../src/testing.ts";
 
-// PMs drafted by AI in the database (#525; PM rule 14, AI rules 1 to 6).
-// Invented sample: Cooling Fan CF-07 and its manual at Northfield Foods.
-
 interface DraftRow extends RecordFields {
   state: string;
   pm_id: string | null;
@@ -92,7 +89,6 @@ describe("AI PM drafts in the database (#525)", () => {
       }),
     );
 
-  /** A document with one verified version, approved when it is safety. */
   async function document(fields: Record<string, unknown>, approved = true) {
     const bytes = Buffer.from(`sample ${randomUUID()}`);
     const part = createHash("sha256").update(bytes).digest();
@@ -316,7 +312,6 @@ describe("AI PM drafts in the database (#525)", () => {
       (await decide(pat, made.id, "parts.1", "undone", null))?.seq,
       4,
     );
-    // Each decision keeps the source it was made on.
     const kept = await pool.query(
       "SELECT source FROM pm_ai_field WHERE draft_id = $1 ORDER BY seq",
       [made.id],
@@ -326,7 +321,6 @@ describe("AI PM drafts in the database (#525)", () => {
       quote: "every 3 months",
     });
     assert.equal(kept.rows[1]?.source, null);
-    // A changed value is never recorded as accepted unchanged.
     await assert.rejects(decide(pat, made.id, "title", "confirmed", "Other"));
     await assert.rejects(
       as(pat, (tx) => tx.client.query("DELETE FROM pm_ai_field")),
@@ -427,7 +421,6 @@ describe("AI PM drafts in the database (#525)", () => {
       "pm_procedure_needs_person",
     );
 
-    // Linked before the PM is saved, so its first version carries it.
     const early = randomUUID();
     await as(pat, async (tx) => {
       await createRecord(tx, "pm_procedure", {
@@ -457,7 +450,6 @@ describe("AI PM drafts in the database (#525)", () => {
       [approved.version],
     );
 
-    // The owner's next approved version reaches the PM that links it.
     const bytes = Buffer.from("sample, second version");
     const next = await as(sue, async (tx) => {
       const id = await addVersion(

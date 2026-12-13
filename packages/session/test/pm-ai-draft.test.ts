@@ -238,7 +238,6 @@ test("a decision needs something to decide and a value that can be saved", () =>
     decision: "confirmed",
     saved_value: 90,
   });
-  // The database returns an object's keys in its own order.
   assert.equal(
     decide("parts.1", "edit", { quantity: 1, name: "AF-220 filter element" })
       ?.decision,

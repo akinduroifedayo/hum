@@ -170,7 +170,6 @@ const DOCUMENT_TABLES_SQL = "('document', 'document_version', 'document_note')";
 const DOCUMENT_OWNER_SQL = `hum_document_owner(CASE WHEN e.table_name = 'document' THEN e.record_id
   ELSE (e.after_value ->> 'document_id')::uuid END)`;
 
-/** A PM draft's decisions (#525) are about the PM it became, else its asset. */
 // i18n-ignore: SQL syntax and audit codes
 const PM_DRAFT_TABLES_SQL = "('pm_ai_draft', 'pm_ai_field')";
 // i18n-ignore: SQL syntax and audit codes
@@ -545,7 +544,6 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
             OR (e.site_id = ${site}::uuid AND e.table_name = 'closeout_draft' AND e.action = 'update'
                 AND e.after_value ->> 'state' = 'dismissed'
                 AND e.before_value ->> 'state' IS DISTINCT FROM 'dismissed')
-            -- A PM draft's only change is a person's approval or rejection.
             OR (e.site_id = ${site}::uuid AND e.table_name = 'pm_ai_draft' AND e.action = 'update'))
         OR (e.site_id = ${site}::uuid AND e.table_name IN ('comment', 'comment_version')
             AND ${comments}::boolean)
@@ -1359,7 +1357,6 @@ function aiDraftFields(row: Row, show: Show): AuditField[] {
   return fields;
 }
 
-/** A PM draft's field as the trail names it: a PM column, or a step or part by place. */
 function pmDraftFieldName(key: string): string {
   const [list, place] = key.split(".");
   if (!place) return columnName("pm", key);
@@ -1378,11 +1375,6 @@ const PM_DRAFT_STEP_COLUMNS = [
   "reading_unit",
 ];
 
-/**
- * One decision on a field Hum drafted for a PM (AI rule 6, #525): Hum's value
- * before and the saved one after, then what Hum's value rests on. A checklist
- * step shows each part of it, or only the changed ones when it was edited.
- */
 function pmDraftFieldRows(row: Row, context: ShowContext): AuditField[] {
   const { field, decision, ai_value, saved_value, source } = row.after_value;
   const key = String(field);
@@ -2234,7 +2226,6 @@ function actionOf(row: Row, viewer: Viewer): string {
         : t("server.pm.schedule_updated");
     case "pm_cycle_outcome":
       return t("server.pm.outcome_recorded");
-    // AI rule 6 (#525): who decided, never Hum.
     case "pm_ai_draft":
       return after.state === "approved"
         ? t("server.audit.pmDraft.approved")

@@ -15,9 +15,6 @@ import {
   startSyncHarness,
 } from "./sync-harness.ts";
 
-// PMs drafted by Hum's AI (#525; PM rule 14, AI rules 1 to 6, 8, 10, 11).
-// Invented sample: Air Compressor AC-2 and its manual at Northfield Foods.
-
 const START = "2027-01-04";
 const PAGES: PmDraftPage[] = [
   { page: 41, text: "Lock out and isolate the compressor before any service." },
@@ -171,7 +168,6 @@ interface Site {
   drafts: string;
 }
 
-/** A document with its one version uploaded. */
 async function upload(
   owner: { kind: string; id: string },
   title: string,
@@ -315,7 +311,6 @@ const pmCount = async (site: Site) =>
       .rows[0].count,
   );
 
-/** A PM built by hand on an asset, owning one approved safety procedure. */
 async function procedure(site: Site, title: string, asset = site.asset) {
   const { pm } = await api(
     "planner",
@@ -399,7 +394,6 @@ describe("drafting a PM (#525)", () => {
       decided_by_name: null,
       decided_at: null,
     });
-    // Its quote is on no page, so there is no support for it.
     const hours = field(draft, "estimated_hours");
     assert.equal(hours.state, "no_support");
     assert.equal(hours.value, null);
@@ -524,7 +518,6 @@ describe("drafting a PM (#525)", () => {
         },
         201,
       );
-      // A draft already made can still be finished.
       await approve(site, await decide(site, draft, "lead_days", "edit", 7));
     } finally {
       enabled = true;
@@ -752,7 +745,6 @@ describe("what a PM draft reads and never writes (#525)", () => {
     );
     await approve(site, await decide(site, draft, "lead_days", "edit", 7));
 
-    // Same company, same asset type, another site.
     const neighbour = await freshSite(site.type);
     sends = [];
     await draftOf(neighbour);

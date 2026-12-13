@@ -65,7 +65,6 @@ const MAX_WHY = 500;
 const MAX_HEADING = 200;
 const MAX_QUOTE = 1000;
 const MIN_QUOTE = 3;
-/** A hundred years: longer is a misread, not a plan. */
 const MAX_INTERVAL_DAYS = 36_500;
 
 const chars = (text: string) => [...text].length;
@@ -200,8 +199,6 @@ export function isPmDraftKey(value: unknown): value is PmDraftKey {
   );
 }
 
-// What the provider answers.
-
 interface Cited {
   why: string;
   source: PmDraftSource;
@@ -213,7 +210,6 @@ const shortText = (value: unknown, most: number): string | null => {
   return text === "" || chars(text) > most ? null : text;
 };
 
-/** The reason and checked source of one answer, or null without support. */
 function citedOf(
   answer: Record<string, unknown>,
   evidence: PmDraftEvidence,
@@ -233,7 +229,6 @@ function citedOf(
     source: {
       kind: "page",
       page: page.page,
-      // A heading Hum can't find on the page isn't shown as the page's.
       heading: heading && quoteStands(heading, page.text) ? heading : null,
       quote,
     },
@@ -324,8 +319,6 @@ export function parsePmDraftAnswer(
   }
   return { fields, safety_left_out: [...safety].sort((a, b) => a - b) };
 }
-
-// Deciding (AI rules 2, 4 and 6).
 
 /** `undone` takes the last decision back: the field is Hum's again, marked AI. */
 export const pmDraftDecisions = [
