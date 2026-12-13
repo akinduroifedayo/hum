@@ -861,6 +861,12 @@ export const session = {
     one: "Due today · {count} more due or overdue",
     other: "Due today · {count} more due or overdue",
   },
+  "session.notifications.what.pmWorkOrderCreated": "PM work order created",
+  "session.notifications.what.pmWorkOrdersCreated": {
+    one: "{count} created today",
+    other: "{count} created today",
+  },
+  "session.notifications.title.pmWorkOrders": "PM work orders",
   "session.notifications.push.overdueMore": {
     one: "Overdue · {count} more due or overdue",
     other: "Overdue · {count} more due or overdue",
@@ -958,4 +964,6 @@ export const session = {
     "Too many requests. Wait, then try again.",
   "session.agents.call.personOnly": "A person always does this.",
   "session.agents.call.notYet": "Not yet for agents.",
+  "session.notificationSettings.events.pmSummary":
+    "Daily summary of PM work orders",
 } as const satisfies Catalog;

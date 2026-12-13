@@ -89,6 +89,7 @@ function whatOf(value: unknown): NotificationWhat {
   if (typeof p.shift === "string") params.shift = p.shift;
   if (p.due === "today" || p.due === "overdue") params.due = p.due;
   if (typeof p.more === "number") params.more = p.more;
+  if (typeof p.count === "number") params.count = p.count;
   return { kind: v.kind, key: text(v.key), params };
 }
 

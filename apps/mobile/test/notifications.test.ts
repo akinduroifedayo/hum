@@ -302,6 +302,31 @@ describe("the feed", () => {
     assert.equal(kindIcon("work_due"), "today");
   });
 
+  it("shows the daily PM summary from Hum, opening nothing (#524)", () => {
+    const summary = row({
+      kind: "pm_work_orders_summary",
+      record_table: "site",
+      record_id: "s1",
+      code: null,
+      title: "PM work orders",
+      what: {
+        kind: "pm_work_orders_summary",
+        key: "session.notifications.what.pmWorkOrdersCreated",
+        params: { count: 3 },
+      },
+      actor: null,
+    });
+    const text = rowText(summary, new Date(NOW), UTC);
+    assert.equal(text.icon, "clock");
+    assert.equal(text.title, "PM work orders");
+    assert.equal(text.what, "3 created today");
+    assert.equal(text.who, "Hum");
+    assert.deepEqual(
+      rowTarget(summary, () => true),
+      { kind: "none" },
+    );
+  });
+
   it("folds updates to one record into `N updates`, opened in place", () => {
     const grouped = row({
       update_count: 3,
@@ -793,6 +818,23 @@ describe("the notification API", () => {
       kind: "refused",
       error: { error: "no_inbox" },
     });
+  });
+
+  it("keeps the daily PM summary's count (#524)", () => {
+    const page = parseNotificationPage({
+      notifications: [
+        {
+          ...row({ kind: "pm_work_orders_summary", record_table: "site" }),
+          what: {
+            kind: "pm_work_orders_summary",
+            key: "session.notifications.what.pmWorkOrdersCreated",
+            params: { count: 2, extra: "dropped" },
+          },
+        },
+      ],
+      next: null,
+    });
+    assert.deepEqual(page.notifications[0]?.what.params, { count: 2 });
   });
 
   it("rejects a page that isn't one", () => {

@@ -46,6 +46,7 @@ export type NotificationIcon =
   | "status-started"
   | "status-complete"
   | "status-closed"
+  | "clock"
   | "inbox";
 
 // ---------------------------------------------------------------------------
@@ -270,6 +271,8 @@ export function kindIcon(
       return "comment";
     case "work_due":
       return "today";
+    case "pm_work_orders_summary":
+      return "clock";
     default:
       return "inbox";
   }

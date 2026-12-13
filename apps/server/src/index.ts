@@ -47,6 +47,7 @@ import {
 import { createNotificationSettingsService } from "./notification-settings.ts";
 import { dispatchEvents, pruneNotifications } from "./notifications.ts";
 import { createPeopleService } from "./people.ts";
+import { sweepPmSummaries } from "./pm-summary.ts";
 import { createPmsService, runPmSweep } from "./pms.ts";
 import { createHttpRelayClient, createPushService } from "./push.ts";
 import { siteHasMail } from "./push-rules.ts";
@@ -389,6 +390,25 @@ const dueWorkSweep = services
   : undefined;
 void sweepDue();
 
+// #524: at 06:00 site time, a site's Planners get one summary of the PM
+// work orders Hum created since the last one.
+let sweepingPmSummaries = false;
+const sweepPmSummary = async () => {
+  if (!services || sweepingPmSummaries) return;
+  sweepingPmSummaries = true;
+  try {
+    await sweepPmSummaries(pool, new Date());
+  } catch (err) {
+    console.error("could not sum up PM work orders:", err);
+  } finally {
+    sweepingPmSummaries = false;
+  }
+};
+const pmSummarySweep = services
+  ? setInterval(sweepPmSummary, 60 * 1000).unref()
+  : undefined;
+void sweepPmSummary();
+
 // Notifications (#413): events become inbox rows within a second, and
 // rows past their 90 days go once at start, then daily (rule 11). New rows
 // that may push go to the relay on a self-hosted server (#414); Hum Cloud's
@@ -481,6 +501,7 @@ function shutdown() {
   clearInterval(guestSweep);
   clearInterval(pmSweep);
   clearInterval(dueWorkSweep);
+  clearInterval(pmSummarySweep);
   clearInterval(notificationDispatch);
   clearInterval(notificationPrune);
   clearInterval(mailDispatch);

@@ -658,7 +658,7 @@ async function persist(
     const due = effect.work_order.due_day;
     if (!time || due === null) throw new Error("pm_time_due_missing");
     time.tolerance_share = effectiveShare(pm);
-    await asSystem(
+    const made = await asSystem(
       tx,
       "pm_order",
       [SYSTEM_PM, "", "", "hum"],
@@ -696,8 +696,16 @@ async function persist(
           },
         );
         await copyCarried(system, pm.site_id, made.id, version);
+        return made;
       },
     );
+    // Outside asSystem, so an import raises none (rule 12).
+    await emitEvent(tx, {
+      kind: "pm_work_order_created",
+      siteId: pm.site_id,
+      recordId: made.id,
+      payload: { pm_id: pm.id },
+    });
   }
 
   return updateRecord<RecordFields>(tx, "pm", pm.id, {

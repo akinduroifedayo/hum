@@ -168,6 +168,20 @@ describe("notifications api", () => {
     assert.throws(() => parseNotification({ ...wire, update_count: 0 }));
   });
 
+  it("keeps the daily PM summary's count (#524)", () => {
+    const summary = parseNotification({
+      ...wire,
+      kind: "pm_work_orders_summary",
+      record_table: "site",
+      what: {
+        kind: "pm_work_orders_summary",
+        key: "session.notifications.what.pmWorkOrdersCreated",
+        params: { count: 4, extra: "dropped" },
+      },
+    });
+    assert.deepEqual(summary.what.params, { count: 4 });
+  });
+
   it("reading a notification leaves Activity's write signal alone", async () => {
     const fetchImpl = observeWrites(recording(200, { read: 1 }).fetchImpl);
     const before = writeSignal.current();

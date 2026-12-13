@@ -139,6 +139,7 @@ function parseParams(v: unknown): NotificationWhatParams {
   if (typeof v.shift === "string") params.shift = v.shift;
   if (v.due === "today" || v.due === "overdue") params.due = v.due;
   if (typeof v.more === "number") params.more = v.more;
+  if (typeof v.count === "number") params.count = v.count;
   return params;
 }
 

@@ -31,7 +31,8 @@ export type NotificationRecord =
   | "equipment_flag"
   | "sync_conflict"
   | "asset"
-  | "agent";
+  | "agent"
+  | "site";
 
 /** The Waiting for you row a queue event counts under (rule 4). */
 export type NotificationQueue = "requests" | "conflicts" | "review";
@@ -288,6 +289,27 @@ export const NOTIFICATION_EVENTS = {
     tell: { kind: "lead" },
     what: "session.notifications.what.dueToday",
   },
+  /** A PM work order Hum created (`persist` in the server's `pms.ts`); the daily PM summary (#524) counts it. */
+  pm_work_order_created: {
+    record: "work_order",
+    queue: null,
+    channels: noInbox,
+    tell: { kind: "none" },
+    what: "session.notifications.what.pmWorkOrderCreated",
+  },
+  /**
+   * #524: once a day at 06:00 site time, the PM work orders Hum created
+   * that no earlier summary covered (`./pm-summary.ts` on the server).
+   * `payload.day` is the site day, `payload.work_order_ids` the orders; each
+   * reader's count is the ones they can read when it is sent or shown.
+   */
+  pm_work_orders_summary: {
+    record: "site",
+    queue: null,
+    channels: inboxOnly,
+    tell: { kind: "siteRoles", roles: ["Planner"] },
+    what: "session.notifications.what.pmWorkOrdersCreated",
+  },
   meter_reading_recorded: {
     record: "meter_reading",
     queue: null,
@@ -384,6 +406,8 @@ export interface NotificationWhatParams {
   due?: "today" | "overdue" | null;
   /** work_due: how many more due or overdue rows came at the same shift start, for the push and its email only. */
   more?: number | null;
+  /** pm_work_orders_summary: how many of its work orders the reader can read. */
+  count?: number | null;
 }
 
 /** What happened, in the reader's words: `Assigned to you`, `Moved back to Approved`. */
@@ -425,6 +449,10 @@ export function notificationWhat(
       return params.due === "overdue"
         ? t("session.notifications.what.overdue")
         : t("session.notifications.what.dueToday");
+    case "pm_work_orders_summary":
+      return t("session.notifications.what.pmWorkOrdersCreated", {
+        count: params.count ?? 0,
+      });
     default:
       return t(NOTIFICATION_EVENTS[kind].what);
   }
