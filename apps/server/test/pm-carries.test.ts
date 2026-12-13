@@ -514,6 +514,7 @@ it("applies the latest version to the open work order that hasn't started", asyn
   const latest = changed.version.number;
   assert.ok(latest > before.pm_version);
   assert.equal(changed.open_work_order.pm_version, before.pm_version);
+  assert.equal(changed.open_work_order.started, false);
 
   assert.equal(
     (await apply(pm.id, { pm_version: latest - 1, work_order_id: id }, 409))
@@ -576,11 +577,15 @@ it("refuses to move a started order, even one moved back to Scheduled", async ()
   await move(id, "schedule", "planned");
   await move(id, "start", "scheduled", "Technician");
   const changed = await patch(pm.id, { parts });
+  assert.equal(changed.open_work_order.started, true);
   const body = { pm_version: changed.version.number, work_order_id: id };
   assert.equal((await apply(pm.id, body, 409)).error, "work_order_started");
   await move(id, "back", "in_progress", "Supervisor", "Wrong shift");
   const back = await api("Planner", "GET", `/api/work-orders/${id}`);
   assert.equal(back.work_order.status, "scheduled");
+  const scheduled = await api("Planner", "GET", path(pm.id));
+  assert.equal(scheduled.open_work_order.status, "scheduled");
+  assert.equal(scheduled.open_work_order.started, true);
   assert.equal((await apply(pm.id, body, 409)).error, "work_order_started");
   assert.equal((await order(id)).pm_version, 1);
 });
@@ -626,6 +631,77 @@ it("lets only a Planner apply and only PM builders edit what a PM carries", asyn
     file: fileOf("x.pdf").meta,
   });
   assert.equal(added.status, 403, JSON.stringify(added.body));
+});
+
+it("lists a PM's work instructions as its next work order issues them", async () => {
+  clock = date(6);
+  const { pm } = await make("Instruction rows");
+  const guide = await instruct(pm.id, "Seal change");
+  await newVersion(guide.id);
+  const file = fileOf("isolation.pdf");
+  const made = await api(
+    "Planner",
+    "POST",
+    "/api/documents",
+    {
+      owner: { kind: "pm", id: pm.id },
+      kind: "instruction",
+      title: "Isolate the drive",
+      safety: true,
+      file: file.meta,
+    },
+    201,
+  );
+  await upload(made.version_id, file);
+
+  const rows = async (role: Role) =>
+    (await api(role, "GET", `/api/pms/${pm.id}/documents`)).instructions;
+  const planner = await rows("Planner");
+  assert.deepEqual(
+    planner.map((r: Answer) => [r.title, r.state.kind]),
+    [
+      ["Isolate the drive", "unapproved"],
+      ["Seal change", "issued"],
+    ],
+  );
+  assert.equal(planner[1].state.issued.number, 2);
+  const supervisor = await rows("Supervisor");
+  assert.equal(supervisor[0].state.waiting.approve, true);
+  assert.deepEqual(
+    (await rows("Technician")).map((r: Answer) => r.title),
+    ["Seal change"],
+    "an unapproved safety procedure isn't issued",
+  );
+});
+
+it("leaves an archived instruction out of a PM's list and the work order it updates, and keeps it in history", async () => {
+  clock = date(6);
+  const { pm } = await make("Archived instruction");
+  await instruct(pm.id, "Seal change");
+  const old = await instruct(pm.id, "Old guard notes");
+  const before = (await api("Planner", "GET", path(pm.id))).version.number;
+  await api("Planner", "POST", `/api/documents/${old.id}/archive`, {});
+
+  for (const role of ["Planner", "Technician"] as const) {
+    const list = await api(role, "GET", `/api/pms/${pm.id}/documents`);
+    assert.deepEqual(
+      list.instructions.map((r: Answer) => r.title),
+      ["Seal change"],
+      role,
+    );
+  }
+  const titles = async (number: number) =>
+    (
+      await api("Planner", "GET", `${path(pm.id)}/versions/${number}`)
+    ).snapshot.instructions.map((i: Answer) => i.title);
+  assert.deepEqual(await titles(before), ["Old guard notes", "Seal change"]);
+  assert.deepEqual(await titles(before + 1), ["Seal change"]);
+  const id = await openOrder(pm.id);
+  await apply(pm.id, { pm_version: before + 1, work_order_id: id });
+  assert.deepEqual(
+    (await orderInstructions(id)).map((c) => c.title),
+    ["Seal change"],
+  );
 });
 
 it("keeps one open order and its due point when a schedule edit comes with a new version", async () => {

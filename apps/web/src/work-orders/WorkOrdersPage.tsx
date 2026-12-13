@@ -25,6 +25,7 @@ import {
   NEEDS_DAY_AND_SHIFT,
   needsDayAndShift,
   type Priority,
+  pmPartLine,
   priorities,
   type ReadinessCheckName,
   readinessCheckLabels,
@@ -278,6 +279,12 @@ export interface WorkOrdersPageProps {
   onOpenAsset: (id: string) => void;
   /** Opens the PM a work order was made from (#518). */
   onOpenPm?: (id: string) => void;
+  /** Opens the exact PM version an order carries, with Back to the order (#521). */
+  onOpenPmVersion?: (
+    id: string,
+    number: number,
+    from: { workOrderId: string; code: string },
+  ) => void;
   onDowntimeChanged: () => void;
   /** Opens Settings › Crews & shifts, read-only for most roles (#157). */
   onCrews?: () => void;
@@ -309,6 +316,7 @@ export function WorkOrdersPage({
   onWorkOrdersOpened,
   onOpenAsset,
   onOpenPm,
+  onOpenPmVersion,
   onDowntimeChanged,
   onCrews,
   documents,
@@ -1822,6 +1830,7 @@ export function WorkOrdersPage({
                       : undefined
                   }
                   {...(onOpenPm ? { onOpenPm } : {})}
+                  {...(onOpenPmVersion ? { onOpenPmVersion } : {})}
                   onActivity={() => setRailTab("activity")}
                   onCrews={onCrews}
                   holdPanel={holdPanel}
@@ -2511,6 +2520,7 @@ function WorkOrderSheet({
   onMarkMissing,
   onOpenAsset,
   onOpenPm,
+  onOpenPmVersion,
   onActivity,
   onCrews,
   holdPanel,
@@ -2560,6 +2570,11 @@ function WorkOrderSheet({
   onMarkMissing: (mediaId: string, kind: MediaKind) => void;
   onOpenAsset?: () => void;
   onOpenPm?: (id: string) => void;
+  onOpenPmVersion?: (
+    id: string,
+    number: number,
+    from: { workOrderId: string; code: string },
+  ) => void;
   onActivity: () => void;
   onCrews?: () => void;
   holdPanel: HoldPanelView | null;
@@ -2797,7 +2812,34 @@ function WorkOrderSheet({
                     </dd>
                   </div>
                   {order.pm ? (
-                    <PmProvenance pm={order.pm} onOpen={onOpenPm} />
+                    <PmProvenance
+                      pm={order.pm}
+                      onOpen={onOpenPm}
+                      onOpenVersion={
+                        onOpenPmVersion && order.pm
+                          ? (number) =>
+                              order.pm &&
+                              onOpenPmVersion(order.pm.id, number, {
+                                workOrderId: order.id,
+                                code: order.code ?? words.columns.workOrder,
+                              })
+                          : undefined
+                      }
+                    />
+                  ) : null}
+                  {order.planned_parts?.length ? (
+                    <div className="wo-plan-wide">
+                      <dt>{t("web.pm-contents.plannedParts")}</dt>
+                      <dd>
+                        <ul className="wo-planned-parts">
+                          {order.planned_parts.map((part) => (
+                            <li key={`${part.name}-${part.quantity}`}>
+                              {pmPartLine(part)}
+                            </li>
+                          ))}
+                        </ul>
+                      </dd>
+                    </div>
                   ) : null}
                   <div className="wo-plan-wide">
                     <dt>{words.problem}</dt>
@@ -3355,9 +3397,11 @@ function OpenFailed({
 function PmProvenance({
   pm,
   onOpen,
+  onOpenVersion,
 }: {
   pm: NonNullable<WorkOrder["pm"]>;
   onOpen?: ((id: string) => void) | undefined;
+  onOpenVersion?: ((number: number) => void) | undefined;
 }) {
   const name = pm.title ?? t("web.pms.woPmLink");
   return (
@@ -3381,7 +3425,19 @@ function PmProvenance({
       </div>
       <div>
         <dt>{t("web.pms.woPmVersion")}</dt>
-        <dd>{t("web.pms.versionNumber", { number: pm.version })}</dd>
+        <dd>
+          {onOpenVersion ? (
+            <button
+              type="button"
+              className="wo-link"
+              onClick={() => onOpenVersion(pm.version)}
+            >
+              {t("web.pms.versionNumber", { number: pm.version })}
+            </button>
+          ) : (
+            t("web.pms.versionNumber", { number: pm.version })
+          )}
+        </dd>
       </div>
       <div>
         <dt>{t("web.pms.woDuePoint")}</dt>

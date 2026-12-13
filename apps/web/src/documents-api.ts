@@ -53,6 +53,8 @@ export interface DocumentsApi {
     kind: "location" | "asset_type",
     id: string,
   ): Promise<DocumentsResult<OwnerDocuments>>;
+  /** A PM's work instructions, as its next work order issues them. */
+  forPm(id: string): Promise<DocumentsResult<OwnerDocuments<"pm">>>;
   forWorkOrder(id: string): Promise<DocumentsResult<WorkOrderDocuments>>;
   detail(id: string): Promise<DocumentsResult<DocumentDetail>>;
   /** Ports for a new document on `owner`, or a new version of `documentId`. */
@@ -78,6 +80,11 @@ export interface DocumentsApi {
     versionId: string,
     digest: string,
   ): Promise<DocumentsResult<WorkOrderDocuments>>;
+  /** Approve on a PM's safety procedure, which answers the document. */
+  approveOnPm(
+    versionId: string,
+    digest: string,
+  ): Promise<DocumentsResult<DocumentDetail>>;
   /** Use vN: `seen` is the issued version the Planner saw. */
   useVersion(
     workOrderId: string,
@@ -276,6 +283,19 @@ export function parseOwnerDocuments(body: unknown): OwnerDocuments {
   };
 }
 
+export function parsePmDocuments(body: unknown): OwnerDocuments<"pm"> {
+  const v = object(body);
+  const owner = ownerOf(v.owner);
+  if (owner.kind !== "pm") throw new BadAnswer();
+  return {
+    owner: { ...owner, kind: owner.kind },
+    documents: list(v.documents, summaryOf),
+    instructions: list(v.instructions, instructionOf),
+    powers: powersOf(v.powers),
+    max_file_bytes: count(v.max_file_bytes),
+  };
+}
+
 export function parseWorkOrderDocuments(body: unknown): WorkOrderDocuments {
   const v = object(body);
   return {
@@ -430,6 +450,12 @@ export function createDocumentsApi(
         { method: "GET" },
         parseOwnerDocuments,
       ),
+    forPm: (pmId) =>
+      call(
+        `/api/pms/${id(pmId)}/documents`,
+        { method: "GET" },
+        parsePmDocuments,
+      ),
     forWorkOrder: (workOrderId) =>
       call(
         `/api/work-orders/${id(workOrderId)}/documents`,
@@ -475,6 +501,12 @@ export function createDocumentsApi(
         `/api/document-versions/${id(versionId)}/approve`,
         { method: "POST", body: { digest } },
         parseWorkOrderDocuments,
+      ),
+    approveOnPm: (versionId, digest) =>
+      call(
+        `/api/document-versions/${id(versionId)}/approve`,
+        { method: "POST", body: { digest } },
+        parseDocumentDetail,
       ),
     useVersion: (workOrderId, documentId, input) =>
       call(

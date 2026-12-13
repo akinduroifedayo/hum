@@ -8,6 +8,7 @@ import {
   type InstructionRecord,
   type PhoneWorkOrder,
   phoneDocumentsToKeep,
+  pmInstructionRows,
   type WorkOrderDocumentsInput,
   workOrderDocumentsView,
 } from "../src/work-order-documents.ts";
@@ -370,6 +371,25 @@ describe("safety procedures on the work order (Doc rule 6)", () => {
       row?.state.kind === "issued" && row.state.waiting?.approve,
       false,
     );
+  });
+});
+
+describe("a PM's work instructions", () => {
+  it("leaves out archived ones, issued or waiting, for everyone (Doc rule 8)", () => {
+    const archived_at = "2026-12-05T00:00:00.000Z";
+    const records = [
+      instruction("guide", [file("g-v1", 1)], null),
+      instruction("old", [file("o-v1", 1)], null, { archived_at }),
+      instruction("draft", [file("d-v1", 1)], null, {
+        safety: true,
+        archived_at,
+      }),
+    ];
+    for (const viewer of [PLANNER, SUPERVISOR, TECHNICIAN])
+      assert.deepEqual(
+        pmInstructionRows(records, viewer).map((r) => r.id),
+        ["guide"],
+      );
   });
 });
 

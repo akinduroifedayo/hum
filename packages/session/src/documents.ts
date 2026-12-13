@@ -3,6 +3,7 @@ import { englishRecordText, t } from "@hum/i18n/session";
 import { fileSizeText } from "./media.ts";
 import { can, type Role } from "./roles.ts";
 import type { Session } from "./sample-session.ts";
+import type { InstructionRow } from "./work-order-documents.ts";
 
 /**
  * Technical documents on an asset, an asset type or a location (#172, Doc
@@ -123,6 +124,8 @@ export interface OwnerDocuments<
 > {
   owner: DocumentOwner<K>;
   documents: DocumentSummary[];
+  /** A PM's work instructions, as its next work order issues them. */
+  instructions?: InstructionRow[];
   powers: DocumentPowers;
   max_file_bytes: number;
 }
