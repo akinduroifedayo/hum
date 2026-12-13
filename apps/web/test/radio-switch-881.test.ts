@@ -197,3 +197,38 @@ describe("radios and switches are the copied parts (#881)", () => {
       assert.doesNotMatch(read(name), rule, `${name}: ${rule}`);
   });
 });
+
+describe("a selected label size is an ink edge and a check (DESIGN.md, pickers)", () => {
+  const css = read("labels/labels-studio.css");
+  const rule = (selector: string) => {
+    const at = css.lastIndexOf(`\n${selector} {`);
+    assert.ok(at >= 0, `${selector} not found`);
+    return css.slice(at, css.indexOf("}", at));
+  };
+
+  it("draws both pickers' selected card with a 2px --text-primary edge, no tint", () => {
+    for (const card of [".lst-size", ".lst-size-row"]) {
+      const selected = rule(`${card}:has(:checked)`);
+      assert.match(selected, /border-color: var\(--text-primary\)/, card);
+      assert.match(
+        selected,
+        /box-shadow: inset 0 0 0 1px var\(--text-primary\)/,
+        card,
+      );
+      assert.doesNotMatch(selected, /signal-focus|background/, card);
+    }
+    assert.doesNotMatch(css, /:has\(:checked\) \.lst-measure/);
+    assert.match(rule(".lst-size-name svg"), /color: var\(--text-primary\)/);
+  });
+
+  it("gives the single label's rows the batch card's check, with room for the measure", () => {
+    const page = read("labels/PrintLabels.tsx");
+    const checks = page.match(
+      /<span className="lst-size-name">\s*\{words\.sizes\[size\]\.name\}\s*\{isSelected \? <Icon id="check" size=\{16\} \/> : null\}/g,
+    );
+    assert.equal(checks?.length, 2);
+    assert.match(rule(".lst-modal"), /width: min\(576px, /);
+    assert.match(rule(".lst-size-row"), /flex-wrap: wrap/);
+    assert.match(rule(".lst-size-row"), /min-height: 40px/);
+  });
+});

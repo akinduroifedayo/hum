@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import { t } from "@hum/i18n/web";
 import { reconnectWatch } from "../src/shell/reconnect.ts";
+import { workOrdersCopy } from "../src/work-orders-copy.ts";
 
 // DESIGN.md Empty, Loading, Error and Offline (with Plate illustrations), on
 // the web pages #659, #661, #662, #664, #668 and #677 name. The blocks live in
@@ -252,6 +253,44 @@ describe("Empty (whole view) (#659)", () => {
     );
     assert.match(list.slice(0, 600), /\{words\[empty\.reset\]\}/);
     assert.doesNotMatch(list.slice(0, 600), /art=|onNew/);
+  });
+
+  it("a work order search with no match names the view and site searched, in the list and the tray", () => {
+    assert.equal(workOrdersCopy.noResults("pump 4"), "No results for “pump 4”");
+    assert.equal(
+      workOrdersCopy.searchScope("open", "North Works"),
+      "Searching open work orders at North Works.",
+    );
+    assert.equal(
+      workOrdersCopy.searchScope("closed", "North Works"),
+      "Searching closed and cancelled work orders at North Works.",
+    );
+    assert.ok(!("noMatches" in workOrdersCopy));
+    const page = read("work-orders/WorkOrdersPage.tsx");
+    const at = page.indexOf(") : empty ? (");
+    const list = page.slice(at, at + 1200);
+    assert.match(list, /words\.noResults\(query\.trim\(\)\)/);
+    assert.match(
+      list,
+      /body=\{\s*empty\.kind === "search"\s*\? words\.searchScope\(shown, siteName\)\s*: undefined\s*\}/,
+    );
+    const tray = page.slice(
+      page.indexOf('<li className="tray-empty" role="status">'),
+    );
+    assert.match(
+      tray.slice(0, 600),
+      /<p className="tray-empty-title">\s*\{words\.noResults\(query\.trim\(\)\)\}\s*<\/p>\s*<p className="hum-type-body tray-empty-hint">\s*\{words\.searchScope\(shown, siteName\)\}\s*<\/p>/,
+    );
+  });
+
+  it("closed and cancelled with nothing in it is text only (DESIGN.md, quiet and empty)", () => {
+    const page = read("work-orders/WorkOrdersPage.tsx");
+    const at = page.indexOf('empty?.kind === "closed"');
+    const closed = page.slice(at, at + 400);
+    assert.match(
+      closed,
+      /<EmptyView\s+className="wo-empty"\s+title=\{words\.emptyClosedTitle\}\s+body=\{words\.emptyClosedBody\}\s+\/>/,
+    );
   });
 
   it("the open list with nothing filtered is the quiet line; the header keeps New work order (#822)", () => {
