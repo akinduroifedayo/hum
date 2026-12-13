@@ -49,6 +49,7 @@ import {
   type OtherCostCategory,
   type PickEntry,
   type PmDraftSource,
+  type PmMeterSide,
   type ProposalField,
   parseCloseOutSetting,
   parseHoldReasons,
@@ -57,6 +58,7 @@ import {
   parseOtherCostCategories,
   parsePrioritySetting,
   pickLists,
+  pmMeterChange,
   priorities,
   proposalFieldLabel,
   proposalFieldLabels,
@@ -414,6 +416,7 @@ interface Row {
   current_name: string | null;
   /** A document entry's issued version's number (#173). */
   issued_number: number | null;
+  meter_decision: string | null;
   actor_email: string | null;
   company_wide: boolean;
   while_on_hold: boolean | null;
@@ -776,7 +779,12 @@ const PAGE_COLUMNS = `e.id::text, e.table_name, e.record_id::text, e.action,
       AND pe.sync_txid = e.sync_txid
     JOIN person pa ON pa.id = p.agent_id
     WHERE p.work_order_id = e.record_id AND p.site_id = e.site_id
-    LIMIT 1) END AS proposed_by`;
+    LIMIT 1) END AS proposed_by,
+  CASE WHEN e.table_name = 'pm' AND e.action = 'update' AND e.after_value ->> 'meter_id' IS NOT NULL
+    THEN (SELECT d.kind FROM meter_decision d
+          WHERE d.site_id = e.site_id AND d.meter_id = (e.after_value ->> 'meter_id')::uuid
+            AND d.sync_txid = (e.after_value ->> 'sync_txid')::xid8
+          ORDER BY d.kind IN ('rollover', 'replacement') DESC, d.sync_seq DESC LIMIT 1) END AS meter_decision`;
 
 const JOIN_WORK_ORDER_EVENT_OF_STATUS_CHANGE = `LEFT JOIN LATERAL (
        SELECT x.kind, x.reason, x.reason_message_key, x.role, x.company_role, x.actor_name FROM work_order_event x
@@ -2169,6 +2177,10 @@ const PM_SETTINGS = [
   "switched_off",
   "checklist",
   "parts",
+  "meter_id",
+  "meter_interval",
+  "start_reading",
+  "meter_lead_percent",
 ];
 
 /** `Agent proposal made · 3 fields`, `Agent proposal edited · Scheduled` (#572). */
@@ -2372,7 +2384,25 @@ function actionOf(row: Row, viewer: Viewer): string {
       if (row.action === "create") return t("server.pm.created");
       if (PM_SETTINGS.some((column) => changed.has(column)))
         return t("server.pm.changed");
-      return changed.has("next_due_on")
+      if (row.action === "update" && row.meter_decision !== "void")
+        switch (
+          pmMeterChange(
+            before as unknown as PmMeterSide,
+            after as unknown as PmMeterSide,
+          )?.kind
+        ) {
+          case "meter_reset":
+            if (row.meter_decision === "rollover")
+              return t("server.meter.rollover");
+            if (row.meter_decision === "replacement")
+              return t("server.meter.replacement");
+            break;
+          case "due_point_updated":
+            return t("server.pm.due_point_updated");
+          case "start_corrected":
+            return t("server.pm.start_corrected");
+        }
+      return changed.has("next_due_on") || changed.has("next_due_reading")
         ? t("server.pm.next_due_changed")
         : t("server.pm.schedule_updated");
     case "pm_cycle_outcome":

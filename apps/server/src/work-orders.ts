@@ -275,6 +275,7 @@ const COLUMNS = `w.id, w.site_id, w.code, w.asset_id, w.location_id, w.title,
   w.target_from, w.finish_by, w.lead_id, w.assignee_ids, w.crew_id,
   w.scheduled_day::text AS scheduled_day, w.scheduled_shift_id, w.scheduled_start_time,
   w.pm_id, w.pm_cycle_index, w.pm_due_on::text, w.pm_version, w.pm_tolerance_days,
+  w.pm_due_reading, w.pm_tolerance_reading,
   w.pm_version_id, w.planned_parts,
   (SELECT x.code FROM pm x WHERE x.id = w.pm_id) AS pm_code,
   (SELECT x.title FROM pm x WHERE x.id = w.pm_id) AS pm_title,
@@ -929,10 +930,12 @@ export async function insertWorkOrder(
   pm?: {
     pm_id: string;
     pm_cycle_index: number;
-    pm_due_on: string;
+    pm_due_on: string | null;
+    pm_due_reading?: number;
     pm_version: number;
     pm_version_id: string;
-    pm_tolerance_days: number;
+    pm_tolerance_days: number | null;
+    pm_tolerance_reading?: number;
     planned_parts: string;
     crew_id: string | null;
   },
