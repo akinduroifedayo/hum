@@ -96,20 +96,18 @@ const NOT_A_PINNED_BAR: Record<string, { count: number; why: string }> = {
 };
 
 describe("pinned action bar (#382)", () => {
-  it("blurs unless Reduced Transparency is on or Android has no target", () => {
+  it("blurs on iOS unless Reduced Transparency is on, never on Android", () => {
     const cases = [
-      ["ios", false, true, "blur"],
-      ["ios", false, false, "blur"],
-      ["ios", true, true, "opaque"],
-      ["android", false, true, "blur"],
-      ["android", false, false, "opaque"],
-      ["android", true, true, "opaque"],
+      ["ios", false, "blur"],
+      ["ios", true, "opaque"],
+      ["android", false, "opaque"],
+      ["android", true, "opaque"],
     ] as const;
-    for (const [platform, reduceTransparency, hasTarget, want] of cases)
+    for (const [platform, reduceTransparency, want] of cases)
       assert.equal(
-        pinnedBarSurface({ platform, reduceTransparency, hasTarget }),
+        pinnedBarSurface({ platform, reduceTransparency }),
         want,
-        `${platform}, reduce transparency ${reduceTransparency}, target ${hasTarget}`,
+        `${platform}, reduce transparency ${reduceTransparency}`,
       );
   });
 

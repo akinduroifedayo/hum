@@ -14,8 +14,10 @@ import Yoga, {
   PositionType,
   Wrap,
 } from "yoga-layout";
+import { STRIP_CELL_PADDING } from "../src/cost/strip.ts";
 import * as layout from "../src/shell/layout.ts";
 import { pinnedBar } from "../src/shell/pinned-bar-surface.ts";
+import { skeletonBar } from "../src/shell/states-model.ts";
 
 // React Native styles through Yoga, the engine React Native lays out with.
 // `stylesOf` reads a component file's `StyleSheet.create` object as shipped,
@@ -70,6 +72,8 @@ export function stylesOf(file: string, name = "styles"): Record<string, Style> {
     ...layout,
     // The pinned bar's measures, which its stylesheet reads.
     pinnedBar,
+    STRIP_CELL_PADDING,
+    skeletonBar,
     StyleSheet: { hairlineWidth: 0.5, absoluteFill: {} },
   };
   const names = new Proxy(scope, {

@@ -1,0 +1,98 @@
+import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
+import { describe, it } from "node:test";
+import ts from "typescript";
+
+// After-M2 design review, A4: Android underlined tags and names in red as
+// misspelled in the Work search. Search fields turn spell check and
+// autocorrect off. Text a person writes to keep has them on, so nothing else
+// may turn spell check off. autoCorrect={false} is what clears the line on
+// Android (ReactTextInputManager.setAutoCorrect sets TYPE_TEXT_FLAG_NO_
+// SUGGESTIONS); spellCheck is iOS's own prop.
+
+const src = new URL("../src/", import.meta.url);
+
+/** Each search field: its file and the words that name it, as written. */
+const SEARCH = [
+  ["asset-types/AssetTypesScreen.tsx", "typesScreen.find"],
+  ["assets/AndroidMovePicker.tsx", "words.findPlace"],
+  ["assets/Lifecycle.tsx", "words.findPlace"],
+  ["audit/AuditTrailScreen.tsx", "words.search"],
+  ["labels/PrintScreen.tsx", "words.findLabel"],
+  ["labels/ScanScreen.tsx", "words.typeTitle"],
+  ["locations/AssetsTab.tsx", "searchCopy.label"],
+  ["people/PeopleScreen.tsx", "peopleScreen.filter"],
+  ["work-orders/WorkOrdersScreen.tsx", "words.search"],
+];
+
+/** Every text field's props, by name, as written in its JSX. */
+function fields(file: string) {
+  const tree = ts.createSourceFile(
+    file,
+    readFileSync(new URL(file, src), "utf8"),
+    ts.ScriptTarget.Latest,
+    true,
+    ts.ScriptKind.TSX,
+  );
+  const found: Record<string, string>[] = [];
+  const visit = (n: ts.Node) => {
+    if (
+      ts.isJsxSelfClosingElement(n) &&
+      /^(TextInput|Field|Input)$/.test(n.tagName.getText())
+    ) {
+      const props: Record<string, string> = {};
+      for (const p of n.attributes.properties)
+        if (ts.isJsxAttribute(p))
+          props[p.name.getText()] = (
+            p.initializer?.getText().replace(/^\{|\}$/g, "") ?? "true"
+          ).trim();
+      found.push(props);
+    }
+    ts.forEachChild(n, visit);
+  };
+  visit(tree);
+  return found;
+}
+
+const named = (props: Record<string, string>) =>
+  props.label ??
+  props.accessibilityLabel?.replace(/^spokenText\((.*)\)$/, "$1");
+
+describe("spelling in search fields (A4)", () => {
+  for (const [file, label] of SEARCH as [string, string][])
+    it(`is off: ${file}`, () => {
+      const field = fields(file).find((f) => named(f) === label);
+      assert.ok(field, `no field named ${label}`);
+      assert.deepEqual(
+        [field.autoCorrect, field.spellCheck],
+        ["false", "false"],
+      );
+    });
+
+  it("is off in a flag's asset search, and not in the flag's own fields", () => {
+    const all = fields("flags/FlagsScreen.tsx");
+    const drawn = all.find((f) => named(f) === "label");
+    assert.equal(drawn?.autoCorrect, "search ? false : undefined");
+    assert.equal(drawn?.spellCheck, "search ? false : undefined");
+    assert.deepEqual(all.filter((f) => f.search).map(named), [
+      "words.attachSearch(data.siteName)",
+    ]);
+  });
+
+  it("is off in a picker that only finds, not one that keeps what's typed", () => {
+    const [field] = fields("auth/Picker.tsx");
+    assert.equal(field?.spellCheck, "allowCustom ? undefined : false");
+  });
+
+  it("is left on in every other field", () => {
+    const off = readdirSync(src, { recursive: true, encoding: "utf8" })
+      .filter((file) => file.endsWith(".tsx"))
+      .sort()
+      .flatMap((file) =>
+        fields(file)
+          .filter((f) => f.spellCheck === "false")
+          .map((f) => [file, named(f)]),
+      );
+    assert.deepEqual(off, SEARCH);
+  });
+});
