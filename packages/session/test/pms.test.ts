@@ -7,6 +7,7 @@ import {
   pmCapabilities,
   pmDraftOf,
   pmHistory,
+  pmNotSwitchedOnYet,
   pmList,
   pmOpenOrderOf,
   pmPercent,
@@ -93,6 +94,38 @@ describe("reading PM rows", () => {
     assert.equal(rest.asset_name, "Feed pump");
     assert.equal(rest.state, "paused");
     assert.equal(rest.last_outcome, null);
+  });
+
+  it("reads a default PM copy, and a row from before copies as no copy", () => {
+    const TYPE = "66666666-6666-4666-8666-666666666666";
+    const copy = pm({
+      switched_off: true,
+      switched_off_reason: "Copied from Pump defaults",
+      switched_off_by_name: null,
+      switched_off_by_import: false,
+      next_due_on: null,
+      copied_from_type_id: TYPE,
+      copied_from_type_name: "Pump",
+      copied_position: 2,
+      not_switched_on_yet: true,
+      start_on_chosen: false,
+    });
+    assert.equal(copy.copied_from_type_id, TYPE);
+    assert.equal(copy.copied_from_type_name, "Pump");
+    assert.equal(copy.copied_position, 2);
+    assert.equal(copy.start_on_chosen, false);
+    assert.equal(pmNotSwitchedOnYet(copy), true);
+    assert.deepEqual(view(copy).next, {
+      kind: "switched_off",
+      imported: false,
+    });
+    const older = pm();
+    assert.equal(older.copied_from_type_id, undefined);
+    assert.equal(pmNotSwitchedOnYet(older), false);
+    assert.equal(
+      pmNotSwitchedOnYet({ ...copy, switched_off: false }),
+      false,
+    );
   });
 
   it("refuses a row missing what a PM needs", () => {

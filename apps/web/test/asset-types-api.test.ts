@@ -17,9 +17,12 @@ const conveyor: AssetTypeDetail = {
     fields: [],
     removedFields: [],
     defaults: null,
+    defaultPms: [],
+    frequentCheck: false,
   },
   activity: [],
   mayEdit: true,
+  defaultPmsChanged: null,
 };
 
 interface Sent {
