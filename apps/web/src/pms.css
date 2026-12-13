@@ -703,6 +703,9 @@
 .pm-versions .pm-note {
   margin: 0;
 }
+.pm-versions > .pm-setup-head {
+  grid-area: auto;
+}
 .pm-back {
   display: inline-flex;
   align-items: center;
