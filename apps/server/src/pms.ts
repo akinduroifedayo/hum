@@ -26,6 +26,7 @@ import {
   pmDay,
   pmGroupKey,
   pmIsoDay,
+  pmShownState,
   readPlannedParts,
   readPmChecklist,
   siteToday,
@@ -408,14 +409,7 @@ function view(pm: PmRow) {
   return {
     ...row,
     effective_tolerance_share: pm.tolerance_share ?? pm_tolerance_share,
-    state:
-      pm.asset_state === "retired" || schedule?.ended
-        ? "ended"
-        : pm.asset_state !== "in_service"
-          ? "paused"
-          : pm.switched_off
-            ? "switched_off"
-            : "on",
+    state: pmShownState(pm.switched_off, pm.asset_state, schedule?.ended),
     // An import is switched off with no schedule until the sweep reaches it
     // (hum_pm_import_state).
     switched_off_reason: pm.switched_off
