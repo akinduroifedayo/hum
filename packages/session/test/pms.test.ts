@@ -567,6 +567,53 @@ describe("the schedule preview", () => {
     assert.deepEqual(preview.current, { kind: "date", due_on: "2026-12-30" });
   });
 
+  it("applies a changed schedule after the open order, as the server does", () => {
+    const current = pm({
+      start_on: "2026-09-01",
+      next_due_on: "2026-12-30",
+      open_due_on: "2026-11-30",
+    });
+    const preview = pmPreview(
+      { ...pmDraftOf(current), interval_days: "45" },
+      { today, siteShare: 0.1, current },
+    );
+    assert.ok(preview.kind === "ready");
+    assert.deepEqual(preview.current, {
+      kind: "after_open_order",
+      due_on: "2026-11-30",
+    });
+  });
+
+  it("restarts a changed schedule after the last recorded due point", () => {
+    const current = pm({ start_on: "2026-09-01", next_due_on: "2026-11-30" });
+    const edited = { ...pmDraftOf(current), lead_days: "5" };
+    const fromToday = pmPreview(edited, { today, siteShare: 0.1, current });
+    assert.ok(fromToday.kind === "ready");
+    assert.deepEqual(fromToday.current, { kind: "date", due_on: "2026-11-30" });
+    const afterSkip = pmPreview(edited, {
+      today,
+      siteShare: 0.1,
+      current,
+      lastDue: "2026-11-30",
+    });
+    assert.ok(afterSkip.kind === "ready");
+    assert.deepEqual(afterSkip.current, { kind: "date", due_on: "2026-12-30" });
+  });
+
+  it("shows no current date for a switched-off PM", () => {
+    const current = pm({
+      start_on: "2026-09-01",
+      switched_off: true,
+      next_due_on: null,
+    });
+    const preview = pmPreview(
+      { ...pmDraftOf(current), interval_days: "45" },
+      { today, siteShare: 0.1, current },
+    );
+    assert.ok(preview.kind === "ready");
+    assert.equal(preview.current, null);
+  });
+
   it("clears while the fields don't make a schedule", () => {
     assert.deepEqual(
       pmPreview({ ...filled, lead_days: "30" }, { today, siteShare: 0.1 }),

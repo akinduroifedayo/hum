@@ -19,6 +19,7 @@ describe("leaving a settings page with unsaved edits (#669)", () => {
       "mail-service",
       "notification-defaults",
       "notification-settings",
+      "pms",
       "priority",
     ]);
   });
@@ -70,6 +71,7 @@ describe("the leave dialog names the page being left (#669)", () => {
         "Your changes to labour and cost at Dallas Plant 02 aren’t saved. Leaving discards them.",
       "mail-service":
         "Your changes to mail service at Dallas Plant 02 aren’t saved. Leaving discards them.",
+      pms: "Your changes to this PM at Dallas Plant 02 aren’t saved. Leaving discards them.",
     });
   });
 

@@ -3971,6 +3971,8 @@ export const mobile = {
     "Connect to Hum to load work orders.",
   "mobile.home.roleToday.crewFailed": "Couldn’t load crew status",
   "mobile.home.roleToday.crewOffline": "Connect to Hum to load crew status.",
+  "mobile.pms.previewAfterOpenOrder":
+    "Applies after the open work order, due {date}",
   "mobile.work-orders.otherCost.open": "Add other cost",
   "mobile.work-orders.otherCost.title": "Other cost",
   "mobile.work-orders.otherCost.close": "Close",

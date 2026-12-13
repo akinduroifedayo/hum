@@ -37,9 +37,10 @@ import {
   selectWorkOrderActivityTab,
 } from "../activity-return-dom.ts";
 import { writeSignal } from "../api-call.ts";
-import type { AuditApi, AuditEntryView, AuditTable } from "../audit-api.ts";
+import type { AuditApi, AuditEntryView } from "../audit-api.ts";
 import { auditCopy as words } from "../audit-copy.ts";
 import {
+  type ActivityTable,
   activityAsk,
   activityFilter,
   activityKinds,
@@ -95,7 +96,7 @@ export const AuditContext = createContext<AuditContextValue | null>(null);
 
 export interface RecordActivityState {
   thread: WebThread | null;
-  table: AuditTable;
+  table: ActivityTable;
   recordId: string;
   label: string;
   state: TrailState;
@@ -127,7 +128,7 @@ export interface RecordActivityState {
  * until the new page answers.
  */
 export function useRecordActivity(
-  table: AuditTable,
+  table: ActivityTable,
   recordId: string,
   label: string,
   enabled = true,
@@ -274,9 +275,10 @@ export function useRecordActivity(
       fetchPage(true);
     },
     retry: () => setReloads((n) => n + 1),
-    onOpenTrail: onOpenTrail
-      ? () => onOpenTrail({ id: recordId, table, label })
-      : undefined,
+    onOpenTrail:
+      onOpenTrail && table !== "pm"
+        ? () => onOpenTrail({ id: recordId, table, label })
+        : undefined,
     onOpenRequest:
       onOpenRequest && (table === "work_order" || table === "asset")
         ? (requestId, source, place) =>
@@ -733,7 +735,7 @@ export function ActivityPanel({
   rail,
   trailChevron,
 }: {
-  table: AuditTable;
+  table: ActivityTable;
   recordId: string;
   label: string;
   rail: boolean;

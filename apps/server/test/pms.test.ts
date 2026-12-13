@@ -393,10 +393,9 @@ it("records a person cancelling as skipped and a skip cancels the issued order",
   detail = await api("Viewer", "GET", path(pm.id));
   assert.equal(detail.pm.next_due_on, on(30));
   assert.equal(detail.outcomes[0].reason, skip.reason);
-  assert.equal(
-    (await api("Viewer", "GET", `/api/work-orders/${next}`)).work_order.status,
-    "cancelled",
-  );
+  const cancelled = (await api("Viewer", "GET", `/api/work-orders/${next}`))
+    .work_order;
+  assert.equal(cancelled.status, "cancelled");
 
   const outcomeId = detail.outcomes[0].id;
   await assert.rejects(
@@ -431,6 +430,18 @@ it("records a person cancelling as skipped and a skip cancels the issued order",
     );
     assert.ok(recorded, table);
     assert.ok(JSON.stringify(recorded).includes("Skipped"));
+    assert.ok(JSON.stringify(recorded).includes(cancelled.code), table);
+    if (table === "pm") {
+      const actions = trail.entries.map((entry) => entry.action);
+      assert.ok(actions.includes("Next due changed"));
+      assert.ok(actions.includes("Schedule updated"));
+      assert.ok(
+        trail.entries.every(
+          (entry) => entry.action !== "PM changed" || entry.fields.length > 0,
+        ),
+      );
+      assert.ok(actions.includes("PM created"));
+    }
   }
   await dispatchEvents(h.appPool);
   const event = await h.pool.query(

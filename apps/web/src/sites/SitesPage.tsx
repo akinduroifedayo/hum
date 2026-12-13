@@ -3,6 +3,7 @@ import {
   currencyLabel,
   currentSite,
   notificationSettingsCopy,
+  pmCapabilities,
   type Session,
   type SiteDetails,
 } from "@hum/session";
@@ -23,6 +24,7 @@ import { closeOutSettingsCopy } from "../close-out-settings-copy.ts";
 import { holdReasonsCopy } from "../hold-reasons-copy.ts";
 import { MailServiceTrayRow } from "../mail-service/MailServiceTray.tsx";
 import { peopleCopy } from "../people-copy.ts";
+import { SiteTolerance } from "../pms/SiteTolerance.tsx";
 import { priorityCopy } from "../priority-copy.ts";
 import { requestLinksCopy } from "../request-links-copy.ts";
 import { scheduleCopy } from "../schedule-copy.ts";
@@ -327,6 +329,9 @@ function SitePanel({
   choices,
   locale,
   now,
+  online,
+  notify,
+  onSignedOut,
   onEdit,
   onClose,
 }: {
@@ -335,10 +340,17 @@ function SitePanel({
   choices: () => SiteChoices;
   locale: string;
   now: Date;
+  online: boolean;
+  notify: (message: string) => void;
+  onSignedOut: () => void;
   onEdit: () => void;
   onClose?: () => void;
 }) {
   const currentId = currentSite(session).id;
+  const pm = pmCapabilities(
+    session.rolesAt[site.code] ?? [],
+    session.guest !== undefined,
+  );
   return (
     <>
       <div className="panel-head">
@@ -392,6 +404,16 @@ function SitePanel({
           <dd>{shownRole(site, session) ?? copy.emptyValue}</dd>
         </div>
       </dl>
+      {pm.read ? (
+        <SiteTolerance
+          key={site.id}
+          siteId={site.id}
+          mayEdit={pm.editTolerance}
+          online={online}
+          notify={notify}
+          onSignedOut={onSignedOut}
+        />
+      ) : null}
       {site.id === currentId ? (
         <ActivityPanel
           key={site.id}
@@ -566,6 +588,9 @@ export function SitesPage({
       choices={choices}
       locale={locale}
       now={now}
+      online={online}
+      notify={notify}
+      onSignedOut={onSitesChanged}
       onEdit={() => openForm({ kind: "edit", site: selected })}
       onClose={compact ? () => setPicked(null) : undefined}
     />

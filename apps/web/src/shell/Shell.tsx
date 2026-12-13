@@ -140,6 +140,8 @@ import {
 import { PeoplePage } from "../people/PeoplePage.tsx";
 import type { PeopleApi } from "../people-api.ts";
 import { peopleCopy } from "../people-copy.ts";
+import { PmsPage } from "../pms/PmScreens.tsx";
+import { usePms } from "../pms/usePms.ts";
 import {
   LeaveDialog,
   PrioritySettingsPage,
@@ -756,6 +758,19 @@ export function Shell({
     timeZone: site.time_zone,
     personName: session.person.name,
   });
+  const pms = usePms({
+    session,
+    siteId: site.id,
+    active: settings === "pms",
+    online: sites.online,
+    onSignedOut: sites.onSitesChanged,
+    assetsApi,
+    ...(workOrders ? { workOrdersApi: workOrders.api } : {}),
+  });
+  const openPm = (id: string) => {
+    pms.openPm(id);
+    setPage("pms");
+  };
   const meterAsset = assets.activeDetail?.ok
     ? assets.activeDetail.value
     : assets.activeAsset;
@@ -1061,7 +1076,10 @@ export function Shell({
     );
   };
   const goTo = (next: ShellPage) => {
-    if (next !== page || requestView)
+    // PMs again from PMs goes back to the list, as the crumb does.
+    if (next === "pms" && page === "pms" && !requestView)
+      guard(() => pms.openList());
+    else if (next !== page || requestView)
       guard(() => leavePage(() => setPage(next)));
   };
   const [workOrdersOpening, setWorkOrdersOpening] = useState(false);
@@ -1823,12 +1841,23 @@ export function Shell({
               onDowntimeChanged={assets.reload}
               onCrews={mayCrews ? () => setPage("crews") : undefined}
               {...(documents ? { documents: documents.api } : {})}
+              {...(pms.may.read ? { onOpenPm: openPm } : {})}
               onOpenAsset={(id) => {
                 const row = assets.tree.get(id);
                 if (!row) return;
                 setPage("assets");
                 assets.openAsset(row);
               }}
+            />
+          ) : settings === "pms" ? (
+            <PmsPage
+              pms={pms}
+              siteName={site.name}
+              timeZone={site.time_zone}
+              notify={notify}
+              onOpenWorkOrder={openWorkOrder}
+              onOpenAsset={reopenAsset}
+              onDirty={dirtyFor.pms}
             />
           ) : settings === "conflicts" ? (
             <ConflictInboxPage

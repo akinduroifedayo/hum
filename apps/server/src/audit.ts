@@ -870,6 +870,7 @@ async function readNames(
      UNION ALL SELECT id::text, NULL, name, NULL, NULL FROM site_shift WHERE id = ANY ($1::uuid[]) AND site_id = $2
      UNION ALL SELECT id::text, NULL, name, NULL, NULL FROM site_crew WHERE id = ANY ($1::uuid[]) AND site_id = $2
      UNION ALL SELECT id::text, code, title, NULL, NULL FROM pm WHERE id = ANY ($1::uuid[]) AND site_id = $2
+     UNION ALL SELECT id::text, code, title, NULL, NULL FROM work_order WHERE id = ANY ($1::uuid[]) AND site_id = $2
      UNION ALL SELECT id::text, NULL, name, NULL, NULL FROM meter WHERE id = ANY ($1::uuid[]) AND site_id = $2
      UNION ALL SELECT r.id::text, NULL, concat(r.value, ' ', m.unit), NULL, NULL
        FROM meter_reading r JOIN meter m ON m.site_id=r.site_id AND m.id=r.meter_id
@@ -1889,6 +1890,25 @@ function loginActionKey(row: Row) {
   return null;
 }
 
+/** The PM columns a person sets in PM setup. */
+const PM_SETTINGS = [
+  "asset_id",
+  "title",
+  "work_type",
+  "sub_type_id",
+  "mode",
+  "interval_days",
+  "start_on",
+  "lead_days",
+  "estimated_hours",
+  "default_crew_id",
+  "urgency",
+  "tolerance_share",
+  "switched_off",
+  "checklist",
+  "parts",
+];
+
 function actionOf(row: Row, viewer: Viewer): string {
   const after = row.after_value;
   const before = row.before_value ?? {};
@@ -2050,9 +2070,14 @@ function actionOf(row: Row, viewer: Viewer): string {
         ? t("server.audit.otherCost.corrected")
         : t("server.audit.otherCost.added");
     case "pm":
-      return row.action === "create"
-        ? t("server.pm.created")
-        : t("server.pm.changed");
+      if (row.action === "create") return t("server.pm.created");
+      if (PM_SETTINGS.some((column) => changed.has(column)))
+        return t("server.pm.changed");
+      // The scheduler moving the due point shows one unlabelled date; moving
+      // only its hidden cycle state shows nothing, so the title says it all.
+      return changed.has("next_due_on")
+        ? t("server.pm.next_due_changed")
+        : t("server.pm.schedule_updated");
     case "pm_cycle_outcome":
       return t("server.pm.outcome_recorded");
     case "meter":
