@@ -989,6 +989,48 @@ function assetEvents(
   });
 }
 
+type PmCancel = Extract<
+  PmStep["effects"][number],
+  { type: "cancel_work_order" }
+>;
+
+function cancelOf(step: PmStep, order: CurrentOrder | null) {
+  return step.effects.find(
+    (effect): effect is PmCancel =>
+      effect.type === "cancel_work_order" &&
+      effect.cycle === order?.pm_cycle_index,
+  );
+}
+
+/** Stores a step as Hum, which cancels the open order when the engine says so. */
+async function persistSystem(
+  tx: ActorTx,
+  pm: PmRow,
+  step: PmStep,
+  order: CurrentOrder | null,
+  cancel: PmCancel | undefined,
+) {
+  await asSystem(tx, "pm_asset", [SYSTEM_PM, "", "", "hum"], async (system) => {
+    const paused = cancel?.cause === "route_paused";
+    if (order && cancel) {
+      if (paused)
+        await tx.client.query(
+          "SELECT set_config('hum.pm_cancel', 'route_paused', true)",
+        );
+      await cancelWorkOrder(
+        system,
+        pm.site_id,
+        order.id,
+        order.status,
+        paused ? ROUTE_PAUSED : ASSET_RETIRED,
+      );
+      if (paused)
+        await tx.client.query("SELECT set_config('hum.pm_cancel', '', true)");
+    }
+    await persist(system, pm, step, order);
+  });
+}
+
 export async function applyAssetStateToPms(
   tx: ActorTx,
   site: string,
@@ -1014,43 +1056,12 @@ export async function applyAssetStateToPms(
       records: [],
       effects: [],
     } as PmStep);
-    const cancel = changed.effects.find(
-      (effect) =>
-        effect.type === "cancel_work_order" &&
-        effect.cycle === order?.pm_cycle_index,
-    );
+    const cancel = cancelOf(changed, order);
     const step = advancedTo(
       order && !cancel ? changed : restopped(pm, changed, day),
       today,
     );
-    await asSystem(
-      tx,
-      "pm_asset",
-      [SYSTEM_PM, "", "", "hum"],
-      async (system) => {
-        const paused =
-          cancel?.type === "cancel_work_order" &&
-          cancel.cause === "route_paused";
-        if (order && cancel) {
-          if (paused)
-            await tx.client.query(
-              "SELECT set_config('hum.pm_cancel', 'route_paused', true)",
-            );
-          await cancelWorkOrder(
-            system,
-            site,
-            order.id,
-            order.status,
-            paused ? ROUTE_PAUSED : ASSET_RETIRED,
-          );
-          if (paused)
-            await tx.client.query(
-              "SELECT set_config('hum.pm_cancel', '', true)",
-            );
-        }
-        await persist(system, pm, step, order);
-      },
-    );
+    await persistSystem(tx, pm, step, order, cancel);
   }
 }
 
@@ -1144,14 +1155,17 @@ export async function runPmSweep(pool: Pool, now: Date): Promise<number> {
         const schedule = { ...state };
         if (schedule.plan.time && !schedule.open && pm.kind === "asset")
           schedule.plan = planFor(pm, schedule.plan.time.start_day);
-        const caughtUpWithAsset = restopped(
+        // New stops wait for an open order to end, so its completion takes them.
+        const caughtUpWithAsset = assetEvents(
           pm,
-          assetEvents(pm, schedule, Object.keys(schedule.assets), day).reduce(
-            followedBy,
-            { state: schedule, records: [], effects: [] } as PmStep,
-          ),
+          schedule,
+          Object.keys(schedule.assets),
           day,
-        );
+        ).reduce(followedBy, {
+          state: schedule,
+          records: [],
+          effects: [],
+        } as PmStep);
         await persist(tx, pm, caughtUpWithAsset, null);
       }
       return true;
@@ -1180,6 +1194,8 @@ async function restopOpenOrder(
       assets: assetsNow(pm, ids, state),
     },
   );
+  const cancel = cancelOf(step, open);
+  if (cancel) return persistSystem(tx, pm, step, open, cancel);
   const old = await tx.client.query<{ id: string }>(
     `SELECT id FROM work_order_checkpoint WHERE work_order_id=$1
       AND deleted_at IS NULL ORDER BY position FOR NO KEY UPDATE`,

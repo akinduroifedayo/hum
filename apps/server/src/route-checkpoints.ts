@@ -359,7 +359,9 @@ export async function applyCheckpointResult(
     const read = await tx.client.query<{ meter_id: string }>(
       `SELECT DISTINCT r.meter_id FROM meter_reading r
        WHERE r.work_order_id = $1 AND NOT EXISTS (
-         SELECT 1 FROM meter_decision d WHERE d.reading_id = r.id AND d.kind = 'void')`,
+         SELECT 1 FROM meter_decision d WHERE d.reading_id = r.id AND d.kind = 'void')
+         AND (NOT r.held OR EXISTS (
+           SELECT 1 FROM meter_decision d WHERE d.reading_id = r.id AND d.kind = 'release'))`,
       [input.work_order_id],
     );
     const left = checkpointHeld(

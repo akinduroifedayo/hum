@@ -1091,6 +1091,112 @@ describe("a route's stops follow their assets (#522, PM rule 1)", () => {
 });
 
 describe("a route's cycles (#522, PM rules 7 to 9)", () => {
+  it("keeps an open order's stops when its route is edited and the next due day passes, and completes", async () => {
+    clock = date(6);
+    const line = await place("Line 15");
+    const pump = await asset("Line 15 pump", line.id);
+    const fan = await asset("Line 15 fan", line.id);
+    const id = (await makeRoute(line.id, [stop(pump)], { mode: "fixed" })).pm
+      .id;
+    const order = await orderOf(id);
+    await started(order);
+    await api("Planner", "PATCH", `${routes()}/${id}`, {
+      version: (await read(id)).pm.version,
+      checkpoints: [stop(pump), stop(fan)],
+    });
+    await sweep(21);
+    assert.equal((await read(id)).outcomes[0].outcome, "overdue");
+    const [atPump] = await checkpointIds(order);
+    await decide("Technician", order, atPump as string, { status: "done" });
+    await move("Technician", order, "complete", "in_progress");
+    await sweep(26);
+    const next = await orderOf(id);
+    assert.notEqual(next, order);
+    assert.deepEqual(
+      (await checklist(next)).checkpoints.map((c: Answer) => c.asset_id),
+      [pump.id, fan.id],
+    );
+  });
+
+  it("cancels the open order and records it paused when the applied stops are all paused", async () => {
+    clock = date(6);
+    const line = await place("Line 16");
+    const pump = await asset("Line 16 pump", line.id);
+    const fan = await asset("Line 16 fan", line.id);
+    const id = (await makeRoute(line.id, [stop(pump)])).pm.id;
+    const order = await orderOf(id);
+    await setState(fan, "in_service", "out_of_service", 7);
+    const edited = await api("Planner", "PATCH", `${routes()}/${id}`, {
+      version: (await read(id)).pm.version,
+      checkpoints: [stop(fan)],
+    });
+    await api("Planner", "POST", `${pmPath(id)}/apply`, {
+      pm_version: edited.version.number,
+      work_order_id: order,
+    });
+    const paused = await read(id);
+    assert.equal(paused.open_work_order, null);
+    assert.deepEqual(
+      paused.outcomes.map((o: Answer) => [o.due_on, o.outcome]),
+      [[on(10), "paused"]],
+    );
+    const cancelled = await h.pool.query(
+      `SELECT w.status, e.reason_message_key FROM work_order w
+       JOIN work_order_event e ON e.work_order_id = w.id AND e.kind = 'cancelled'
+       WHERE w.id = $1`,
+      [order],
+    );
+    assert.deepEqual(cancelled.rows, [
+      {
+        status: "cancelled",
+        reason_message_key: "session.records.routePaused",
+      },
+    ]);
+    await setState(fan, "out_of_service", "in_service", 12);
+    await sweep(16);
+    assert.notEqual(await orderOf(id), order);
+  });
+
+  it("does not count a reading that waits for review as a stop's required reading until it is released", async () => {
+    clock = date(6);
+    const line = await place("Line 17");
+    const pump = await asset("Line 17 pump", line.id);
+    const hours = await meter(pump);
+    const id = (
+      await makeRoute(line.id, [
+        stop(pump, { readings: [{ meter_id: hours.id, required: true }] }),
+      ])
+    ).pm.id;
+    const order = await orderOf(id);
+    await started(order);
+    const [atPump] = await checkpointIds(order);
+    const reading = randomUUID();
+    await withActor(h.pool, person("Technician"), (tx) =>
+      tx.client.query(
+        `INSERT INTO meter_reading
+           (id, site_id, meter_id, work_order_id, value, source, recorded_at, held)
+         VALUES ($1, $2, $3, $4, 1200, 'route_checkpoint', $5, true)`,
+        [reading, site, hours.id, order, date(6)],
+      ),
+    );
+    const refused = await decide(
+      "Technician",
+      order,
+      atPump as string,
+      { status: "done" },
+      409,
+    );
+    assert.equal(refused.error, "checkpoint_incomplete");
+    await withActor(h.pool, person("Supervisor"), (tx) =>
+      tx.client.query(
+        `INSERT INTO meter_decision (site_id, meter_id, reading_id, kind, effective_at)
+         VALUES ($1, $2, $3, 'release', $4)`,
+        [site, hours.id, reading, date(6)],
+      ),
+    );
+    await decide("Technician", order, atPump as string, { status: "done" });
+  });
+
   it("scores each checkpoint apart: an early and a late one in one cycle, from what the API returns", async () => {
     clock = date(6);
     const line = await place("Line 12");
