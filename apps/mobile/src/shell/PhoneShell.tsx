@@ -66,6 +66,7 @@ import type { SwipeRead } from "../inbox/swipe-read.ts";
 import { useReadUndo } from "../inbox/use-read-undo.ts";
 import { type AssetsData, AssetsTab, useAssets } from "../locations/AssetsTab";
 import { pmCopy } from "../pms/copy.ts";
+import { Layer, VersionPage } from "../pms/PmPages";
 import { type PhonePms, PmsScreen } from "../pms/PmsScreen";
 import { buttonLook } from "../primitives.ts";
 import type { TapTarget } from "../push/receive.ts";
@@ -1150,6 +1151,13 @@ function Frame({
   // order page is a Modal above them, so `Open PM` closes it and keeps it
   // in `order` for Back.
   const [pmsOpenIn, setPmsOpenIn] = useState<PmsOpen | null>(null);
+  // A PM version opened from a work order, shown over that order only.
+  const [pmVersion, setPmVersion] = useState<{
+    orderId: string;
+    pmId: string;
+    number: number;
+    back: string;
+  } | null>(null);
 
   const site = currentSite(session);
   const held = session.rolesAt[session.currentSiteCode] ?? [];
@@ -1238,6 +1246,8 @@ function Frame({
   useEffect(() => {
     setWorkOrderOpenIn((was) => (was && was.siteId !== site.id ? null : was));
   }, [site.id]);
+  const versionShown =
+    workOrderOpen?.kind === "page" && pmVersion?.orderId === workOrderOpen.id;
   const pmsOpen =
     pms && pmsOpenIn !== null && pmsOpenIn.siteId === site.id
       ? pmsOpenIn
@@ -1257,6 +1267,10 @@ function Frame({
                 if (workOrderOpen.fromPm) return;
                 const { action: _, ...order } = workOrderOpen;
                 setPmsOpenIn({ siteId: site.id, pmId, order });
+              },
+              openVersion: (pmId: string, number: number, back: string) => {
+                if (workOrderOpen?.kind !== "page") return;
+                setPmVersion({ orderId: workOrderOpen.id, pmId, number, back });
               },
             },
           }
@@ -2364,18 +2378,28 @@ function Frame({
         />
       ) : null}
       {workData && workOrderOpen ? (
-        <WorkOrderScreens
-          key={site.id}
-          data={workData}
-          open={workOrderOpen}
-          onOpen={setWorkOrderOpen}
-          onClose={() => setWorkOrderOpen(null)}
-          onMessage={(text) => setLater({ text })}
-          onSettle={(itemId) => {
-            setWorkOrderOpen(null);
-            setInboxDetail(itemId);
-            selectTab("inbox");
-          }}
+        <Layer covered={versionShown}>
+          <WorkOrderScreens
+            key={site.id}
+            data={workData}
+            open={workOrderOpen}
+            onOpen={setWorkOrderOpen}
+            onClose={() => setWorkOrderOpen(null)}
+            onMessage={(text) => setLater({ text })}
+            onSettle={(itemId) => {
+              setWorkOrderOpen(null);
+              setInboxDetail(itemId);
+              selectTab("inbox");
+            }}
+          />
+        </Layer>
+      ) : null}
+      {pms && pmVersion && versionShown ? (
+        <VersionPage
+          data={pms}
+          pmId={pmVersion.pmId}
+          number={pmVersion.number}
+          back={{ label: pmVersion.back, onPress: () => setPmVersion(null) }}
         />
       ) : null}
       <View

@@ -273,3 +273,31 @@ test("a new work instruction sends safety only when marked", async () => {
     { owner, title: "Steps", file },
   ]);
 });
+
+test("a PM's work instructions load from the PM, and another owner's list is refused", async () => {
+  const powers = {
+    open: true,
+    edit: true,
+    note: false,
+    approve: true,
+    use_version: false,
+    keep_on_phones: false,
+  };
+  let owner = { kind: "pm", id: "pm-1", name: "PM-0042" };
+  const api = documentsApi("https://hum.example.test", "fixture-token", {
+    fetch: async (url) => {
+      assert.equal(url, "https://hum.example.test/api/pms/pm-1/documents");
+      return Response.json({
+        owner,
+        documents: [],
+        powers,
+        max_file_bytes: 1000,
+      });
+    },
+  });
+  const answer = await api.pm("pm-1");
+  assert.equal(answer.kind, "ok");
+  if (answer.kind === "ok") assert.equal(answer.value.owner.kind, "pm");
+  owner = { kind: "work_order", id: "pm-1", name: "WO-1130" };
+  assert.notEqual((await api.pm("pm-1")).kind, "ok");
+});

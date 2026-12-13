@@ -4737,4 +4737,5 @@ export const mobile = {
   "mobile.pms.copy.partsProblem":
     "A planned part needs fixing. Open Planned parts to see it.",
   "mobile.pms.copy.editSection": "Edit section",
+  "mobile.pms.copy.openVersion": "View version {n}",
 } as const satisfies Catalog;

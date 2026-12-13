@@ -419,7 +419,12 @@ export interface PhoneWorkOrders {
   };
   revision: number;
   /** The site's PMs, to name a PM work order's PM, and Open PM when PMs may be read (#518). */
-  pms?: { list: readonly Pm[]; open: ((pmId: string) => void) | null };
+  pms?: {
+    list: readonly Pm[];
+    open: ((pmId: string) => void) | null;
+    /** Opens the exact PM version this order was issued, over the order. */
+    openVersion?: (pmId: string, number: number, back: string) => void;
+  };
 }
 
 export type WorkOrderOpen =
@@ -879,6 +884,11 @@ function WorkOrderPage({
   const asset = data.assets.find((other) => other.id === order.asset_id);
   const provenance = pmProvenance(withPmNames(order, data.pms?.list ?? []));
   const openPm = data.pms?.open ?? null;
+  const openVersion = data.pms?.openVersion ?? null;
+  const plannedParts = (order.planned_parts ?? []).map((part, at) => ({
+    part,
+    id: `part-${at}`,
+  }));
   const checklist = data.checklist?.read(order);
   const canRunChecklist = mayRecordChecklist(
     order,
@@ -1797,6 +1807,21 @@ function WorkOrderPage({
               label={pmCopy.onTimeWindow}
               value={provenance.window}
             />
+            {openVersion && order.pm ? (
+              <View key="version-link" style={styles.row}>
+                <TextButton
+                  align="start"
+                  label={pmCopy.openVersion(order.pm.version)}
+                  onPress={() =>
+                    openVersion(
+                      provenance.pmId,
+                      order.pm?.version ?? 0,
+                      order.code ?? pmCopy.openWorkOrder,
+                    )
+                  }
+                />
+              </View>
+            ) : null}
             {openPm ? (
               <View key="open" style={styles.row}>
                 <TextButton
@@ -1806,6 +1831,17 @@ function WorkOrderPage({
                 />
               </View>
             ) : null}
+          </Group>
+        ) : null}
+        {plannedParts.length > 0 ? (
+          <Group title={pmCopy.parts}>
+            {plannedParts.map(({ part, id }) => (
+              <Fact
+                key={id}
+                label={part.name}
+                value={pmCopy.quantityLine(String(part.quantity))}
+              />
+            ))}
           </Group>
         ) : null}
         <Group title={words.plan} note={plan.plannerNote}>

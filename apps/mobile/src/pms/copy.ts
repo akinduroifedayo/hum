@@ -407,6 +407,7 @@ export const pmCopy = {
   checklistProblem: t("mobile.pms.copy.checklistProblem"),
   partsProblem: t("mobile.pms.copy.partsProblem"),
   editSection: t("mobile.pms.copy.editSection"),
+  openVersion: (n: number) => t("mobile.pms.copy.openVersion", { n }),
 };
 
 export function pmFieldProblemText(
