@@ -1,0 +1,284 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import {
+  type PmDraftDecided,
+  type PmDraftEvidence,
+  type PmDraftKey,
+  type PmDraftProposal,
+  parsePmDraftAnswer,
+  pmDraftCounts,
+  pmDraftDecision,
+  pmDraftFields,
+  pmDraftInput,
+  quoteStands,
+  readsAsSafety,
+} from "../src/index.ts";
+
+const PAGE_43 = `Inlet air filter
+Replace the inlet air filter every 3 months or 2,000 hours, which-
+ever comes first. Use filter element AF-220 (1 off).
+WARNING: lock out and isolate the compressor before opening the housing.
+Check the differential pressure gauge reads below 0.5 bar.`;
+
+const manual = {
+  kind: "pages" as const,
+  pages: [{ page: 43, text: PAGE_43 }],
+};
+const cite = (quote: string, page = 43) => ({
+  page,
+  quote,
+  heading: "Inlet air filter",
+  why: "The manual says so.",
+});
+const step = (title: string, quote: string, more: object = {}) => ({
+  section: "",
+  kind: "pass_fail",
+  title,
+  required: true,
+  reading_min: null,
+  reading_max: null,
+  reading_unit: null,
+  safety: false,
+  ...cite(quote),
+  ...more,
+});
+const answer = (more: object = {}) => ({
+  fields: {
+    title: {
+      value: "Replace inlet air filter",
+      ...cite("Replace the inlet air filter"),
+    },
+    interval_days: { value: 90, ...cite("every 3 months") },
+  },
+  checklist: [
+    step("Fit filter element AF-220", "Use filter element AF-220"),
+    step("Lock out the compressor", "lock out and isolate the compressor"),
+  ],
+  parts: [{ name: "AF-220 filter element", quantity: 1, ...cite("AF-220") }],
+  ...more,
+});
+const proposalOf = (
+  body: unknown,
+  evidence: PmDraftEvidence = manual,
+): PmDraftProposal => {
+  const proposal = parsePmDraftAnswer(body, evidence);
+  assert.ok(proposal);
+  return proposal;
+};
+const fieldOf = (proposal: PmDraftProposal, key: PmDraftKey) =>
+  proposal.fields.find((field) => field.key === key);
+
+test("a drafted field cites the page and says why; the rest say no support", () => {
+  const proposal = proposalOf(answer());
+  assert.deepEqual(fieldOf(proposal, "interval_days"), {
+    key: "interval_days",
+    value: 90,
+    why: "The manual says so.",
+    source: {
+      kind: "page",
+      page: 43,
+      heading: "Inlet air filter",
+      quote: "every 3 months",
+    },
+  });
+  for (const key of ["mode", "lead_days", "estimated_hours", "urgency"])
+    assert.deepEqual(fieldOf(proposal, key as PmDraftKey), {
+      key,
+      value: null,
+      why: null,
+      source: null,
+    });
+});
+
+test("a value whose words aren't on the cited page is not kept", () => {
+  for (const interval_days of [
+    { value: 30, ...cite("every month") },
+    { value: 90, ...cite("every 3 months", 44) },
+    { value: 90, ...cite("every 3 month") },
+    { value: 90, ...cite("every 3 months"), why: " " },
+    { value: "90", ...cite("every 3 months") },
+  ])
+    assert.equal(
+      fieldOf(
+        proposalOf(answer({ fields: { interval_days } })),
+        "interval_days",
+      )?.value,
+      null,
+    );
+});
+
+test("a quote stands across case, spacing, typographic marks and a split word", () => {
+  assert.ok(quoteStands("WHICHEVER  comes first", PAGE_43));
+  assert.ok(quoteStands("don't", "Don’t run it"));
+  assert.ok(!quoteStands("0.5 ba", PAGE_43));
+});
+
+test("Hum never drafts a safety step, whoever marked it", () => {
+  const proposal = proposalOf(
+    answer({
+      checklist: [
+        step("Open the housing", "Inlet air filter", { safety: true }),
+        step("Isolate the compressor", "Inlet air filter"),
+        step("Open the housing", "lock out and isolate the compressor"),
+        step("Open the housing", "Inlet air filter", { safety: undefined }),
+      ],
+    }),
+  );
+  assert.ok(!proposal.fields.some((f) => f.key.startsWith("checklist.")));
+  assert.deepEqual(proposal.safety_left_out, [43]);
+  assert.ok(!JSON.stringify(proposal).toLowerCase().includes("isolate"));
+  for (const words of [
+    "Lock-out and tag out",
+    "De-energize the panel",
+    "Wear safety glasses",
+    "Disconnect the main power",
+    "Consigner la machine",
+    "Anlage spannungsfrei schalten",
+    "Odłączyć zasilanie",
+  ])
+    assert.ok(readsAsSafety(words), words);
+  for (const words of ["Replace filter", "Test the safety valve", "Oil level"])
+    assert.ok(!readsAsSafety(words), words);
+});
+
+test("typed words cite the description and nothing else", () => {
+  const typed: PmDraftEvidence = {
+    kind: "description",
+    text: "Grease the fan bearings every month",
+  };
+  const proposal = proposalOf(
+    {
+      fields: {
+        title: {
+          value: "Grease fan bearings",
+          why: "You asked for it.",
+          page: null,
+          quote: "Grease the fan bearings",
+        },
+        urgency: { value: "high", why: "Bearings fail.", quote: "urgent" },
+      },
+      checklist: [],
+      parts: [],
+    },
+    typed,
+  );
+  assert.deepEqual(fieldOf(proposal, "title")?.source, {
+    kind: "description",
+    quote: "Grease the fan bearings",
+  });
+  assert.equal(fieldOf(proposal, "urgency")?.value, null);
+});
+
+test("an answer in another shape is no draft", () => {
+  for (const body of [
+    null,
+    "PM",
+    {},
+    { ...answer(), checklist: {} },
+    { ...answer(), parts: ["filter"] },
+  ])
+    assert.equal(parsePmDraftAnswer(body, manual), null);
+});
+
+const decided = (
+  field: PmDraftKey,
+  decision: PmDraftDecided["decision"],
+  saved_value: unknown,
+): PmDraftDecided => ({
+  field,
+  decision,
+  saved_value,
+  decided_by_name: "Priya Shah",
+  decided_at: "2026-12-13T09:00:00.000Z",
+});
+
+test("decisions count, and the approved input is what stands", () => {
+  const proposal = proposalOf(answer());
+  const fields = pmDraftFields(proposal, [
+    decided("title", "confirmed", "Replace inlet air filter"),
+    decided("interval_days", "cleared", null),
+    decided("interval_days", "edited", 60),
+    decided("lead_days", "edited", 7),
+    decided("parts.1", "cleared", null),
+  ]);
+  assert.deepEqual(pmDraftCounts(fields), {
+    drafted: 4,
+    ai: 1,
+    confirmed: 1,
+    edited: 1,
+    cleared: 1,
+  });
+  assert.equal(fields.find((f) => f.key === "lead_days")?.state, "added");
+  const input = pmDraftInput(fields);
+  assert.deepEqual(input, {
+    title: "Replace inlet air filter",
+    interval_days: 60,
+    lead_days: 7,
+    checklist: [
+      {
+        section: "",
+        kind: "pass_fail",
+        title: "Fit filter element AF-220",
+        required: true,
+        reading_min: null,
+        reading_max: null,
+        reading_unit: null,
+      },
+    ],
+    parts: [],
+  });
+});
+
+test("a decision needs something to decide and a value that can be saved", () => {
+  const fields = pmDraftFields(proposalOf(answer()), []);
+  const decide = (
+    ...args: [PmDraftKey, "confirm" | "edit" | "clear" | "undo", unknown?]
+  ) => pmDraftDecision(fields, args[0], args[1], args[2]);
+  assert.deepEqual(decide("interval_days", "edit", 90), {
+    decision: "confirmed",
+    saved_value: 90,
+  });
+  assert.equal(
+    decide("parts.1", "edit", { quantity: 1, name: "AF-220 filter element" })
+      ?.decision,
+    "confirmed",
+  );
+  assert.equal(decide("urgency", "confirm"), null);
+  assert.equal(decide("urgency", "clear"), null);
+  assert.equal(decide("interval_days", "edit", 0), null);
+  assert.equal(
+    decide("parts.2", "edit", { name: "Gasket", quantity: 2 })?.decision,
+    "edited",
+  );
+  assert.equal(
+    decide("parts.3", "edit", { name: "Gasket", quantity: 2 }),
+    null,
+  );
+});
+
+test("undo puts Hum's value and its AI mark back", () => {
+  const proposal = proposalOf(answer());
+  const decided = (
+    decision: PmDraftDecided["decision"],
+    saved_value: unknown,
+  ): PmDraftDecided => ({
+    field: "interval_days",
+    decision,
+    saved_value,
+    decided_by_name: "Priya Nair",
+    decided_at: "2026-12-13T09:00:00Z",
+  });
+  const edited = pmDraftFields(proposal, [decided("edited", 60)]);
+  assert.deepEqual(pmDraftDecision(edited, "interval_days", "undo", null), {
+    decision: "undone",
+    saved_value: null,
+  });
+  assert.equal(pmDraftDecision(edited, "title", "undo", null), null);
+  const back = pmDraftFields(proposal, [
+    decided("edited", 60),
+    decided("undone", null),
+  ]).find((field) => field.key === "interval_days");
+  assert.equal(back?.state, "ai");
+  assert.equal(back?.value, 90);
+  assert.equal(back?.decided_by_name, null);
+});
