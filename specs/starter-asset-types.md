@@ -108,17 +108,23 @@ Rules for the draft:
 - **Time-based only in V1** (Ife, 2026-12-12). A default PM has a time interval and no meter trigger, because asset types name no meters.
 - **58 default PMs across the 34 types**, one or two each. Each has a title, an interval in days and its checklist steps.
 - **Everything else starts at Hum's defaults:** fixed (PM rule 3), the site's tolerance share (PM rule 7), urgency Normal, no default crew, no estimated hours and no parts (spare parts lists are milestone 4).
-- **Lead time (proposed):** 3 days on a 30-day PM and 7 days on every longer one, so the work order shows up in time to plan (PM rule 4).
+- **Lead time (approved, Ife 2026-12-13):** 3 days on a 30-day PM and 7 days on every longer one, so the work order shows up in time to plan (PM rule 4).
 - **Copies start Switched off** on a new asset; a planner reviews each and switches it on (#527). Changing this list later changes no existing asset's PMs.
-- **These are starting points, not requirements.** The intervals and steps are the product lead's draft from common maintenance practice. They are not taken from a maker's manual, a standard or a law, and no outside source was checked. A planner sets them to the maker's schedule before switching a PM on.
-- **† marks a step where the law or an insurer often sets who does the work and how often.** That differs by country and by site. Hum's default is only a reminder to do it; the site's own duty decides the interval.
+- **These are starting points, not requirements** (Ife, 2026-12-13: "Starting points (Recommended)"). The intervals and steps are the product lead's draft from common maintenance practice. The researcher checked all 58 against published sources on 2026-12-13 (GBrain `research/hum-starter-pm-fact-check`): 7 are fine as starting reminders, 46 cannot be settled without the maker, model and duty of the real asset, and 5 types need the frequent-check note below. No row is a compliance sign-off. The product says plainly that these are starting points, and a planner sets them to the maker's schedule before switching a PM on.
+- **† marks a step where the law or an insurer often sets who does the work and how often.** That differs by country and by site. Hum's default is only a yearly reminder to do it; the site's own duty decides the interval (approved, Ife 2026-12-13).
+- **Frequent-check note, no daily or weekly default PMs** (Ife, 2026-12-13: "Note only (Recommended)"). Five types often need checks more often than a default PM here: daily, each shift or weekly. Hum ships no default PM for those, because a calendar PM would flood a new site with work orders and cannot prove a per-shift check. Instead the type's default PMs carry this note, shown wherever the type's default PMs are listed and on the copies on a new asset: `Daily, per-shift or weekly checks may also be required for this type. Set these up for your site.` The five types and the reason:
+  - `Compressor`: a receiver with a manual drain may need condensate drained daily.
+  - `Boiler`: some controls and the low-water cut-off may need daily or weekly testing.
+  - `Press`: mechanical power presses may need safeguard checks each shift and weekly clutch, brake and anti-repeat checks.
+  - `Crane or hoist`: daily or per-shift checks and monthly rope, chain and hook inspections may apply.
+  - `Forklift`: a pre-use check at least daily, and after each shift where trucks run around the clock.
 
 | # | Asset type | Default PM | Every | Checklist steps |
 |---|---|---|---|---|
 | 01 | `Motor` | Motor inspection | 90 days | Check for unusual noise, heat and vibration; Check mounting bolts and the coupling or belt; Clean the cooling fins and fan cover |
-| 01 | `Motor` | Motor yearly service | 365 days | Grease the bearings as the maker specifies; Check the terminal box and connections are tight; Test insulation resistance and record it |
+| 01 | `Motor` | Motor yearly service | 365 days | Grease the bearings where they can be greased, as the maker specifies; Check the terminal box and connections are tight; Test insulation resistance and record it |
 | 02 | `Pump` | Pump inspection | 30 days | Check the seal or packing for leaks; Check for unusual noise and vibration; Record suction and discharge pressure |
-| 02 | `Pump` | Pump yearly service | 365 days | Check coupling alignment; Lubricate the bearings; Check baseplate bolts and guards |
+| 02 | `Pump` | Pump yearly service | 365 days | Check coupling alignment; Lubricate the bearings as the maker specifies; Check baseplate bolts and guards |
 | 03 | `Gearbox` | Gearbox inspection | 90 days | Check the oil level and look for leaks; Check for unusual noise and heat; Clean the breather |
 | 03 | `Gearbox` | Gearbox oil change | 365 days | Drain and refill with the oil grade on the asset; Look at the drained oil for metal; Check the shaft seals |
 | 04 | `Conveyor` | Conveyor inspection | 30 days | Check belt tracking and tension; Check rollers and idlers turn freely; Test emergency stops and pull cords; Check guards are in place |
@@ -127,8 +133,8 @@ Rules for the draft:
 | 05 | `Compressor` | Compressor yearly service | 365 days | Change the oil and oil filter; Change the air filter and separator element; Test the safety valve †; Check belts or coupling |
 | 06 | `Fan or blower` | Fan inspection | 90 days | Check for unusual noise and vibration; Check belt tension and wear; Clean the impeller and guards |
 | 06 | `Fan or blower` | Fan yearly service | 365 days | Lubricate the bearings; Check mounting bolts; Check flexible connections |
-| 07 | `Valve` | Valve inspection | 180 days | Check the stem and body for leaks; Operate the valve through its full travel; Check the tag and position indicator |
-| 08 | `Actuator` | Actuator inspection | 180 days | Stroke the actuator through its full travel; Check it goes to its fail position; Check the supply for leaks; Check mounting and linkage |
+| 07 | `Valve` | Valve inspection | 180 days | Check the stem and body for leaks; Operate the valve through its travel where the process allows; Check the tag and position indicator |
+| 08 | `Actuator` | Actuator inspection | 180 days | Stroke the actuator through its travel where the process allows; Check it goes to its fail position; Check the supply for leaks; Check mounting and linkage |
 | 09 | `Heat exchanger` | Heat exchanger inspection | 90 days | Check for leaks; Record inlet and outlet temperatures; Record pressure drop |
 | 09 | `Heat exchanger` | Heat exchanger cleaning | 365 days | Clean the plates or tubes; Check gaskets; Pressure test after reassembly |
 | 10 | `Boiler` | Boiler monthly check | 30 days | Test the low-water cut-off; Check the gauge glass; Check the burner flame; Check for leaks |
@@ -144,18 +150,18 @@ Rules for the draft:
 | 16 | `Filter` | Filter check | 90 days | Record differential pressure; Replace the element if at or over Max differential; Check housing seals |
 | 17 | `Mixer or agitator` | Mixer inspection | 90 days | Check the seal for leaks; Check for unusual noise and vibration; Check the gearbox oil level |
 | 17 | `Mixer or agitator` | Mixer yearly service | 365 days | Check the impeller and shaft; Check bolts are tight; Lubricate the bearings |
-| 18 | `Electrical panel` | Electrical panel yearly inspection | 365 days | Thermal scan under load, by a qualified person; Clean and check connections are tight, with power off; Check door seals and labels, including the arc flash label |
+| 18 | `Electrical panel` | Electrical panel yearly inspection | 365 days | Thermal scan under load, by a qualified person; Clean and check connections are tight, by a qualified person with the panel made safe; Check door seals and labels, including the arc flash label |
 | 19 | `Transformer` | Transformer yearly inspection | 365 days | Check for leaks or dirt and clean; Check temperature and cooling; Thermal scan the connections, by a qualified person |
 | 20 | `Variable speed drive` | Drive cooling check | 180 days | Clean or replace the cooling filters; Check the cooling fans run |
-| 20 | `Variable speed drive` | Drive yearly check | 365 days | Check connections are tight, with power off; Read the fault log; Back up the parameters |
+| 20 | `Variable speed drive` | Drive yearly check | 365 days | Check connections are tight, by a qualified person after stored energy has discharged; Read the fault log; Back up the parameters |
 | 21 | `Generator` | Generator monthly test | 30 days | Run under load and record the run; Check fuel, oil and coolant levels; Check the battery and charger |
 | 21 | `Generator` | Generator yearly service | 365 days | Change the oil and filters; Check the coolant; Change the fuel filter; Test the transfer switch |
 | 22 | `UPS or battery system` | UPS inspection | 90 days | Check alarms and the event log; Check batteries and terminals; Check room temperature |
-| 22 | `UPS or battery system` | UPS yearly test | 365 days | Run a battery runtime test and record Runtime at load; Clean the unit; Check connections |
+| 22 | `UPS or battery system` | UPS yearly test | 365 days | Run a battery test as the maker specifies and record Runtime at load; Clean the unit; Check connections |
 | 23 | `Sensor or instrument` | Calibration | 365 days | Calibrate against a reference and record as found and as left; Check wiring and mounting; Update Calibration due |
-| 24 | `Control system (PLC)` | Control system check | 180 days | Back up the program and confirm the copy is stored; Check the battery and fault log; Clean the cabinet and check its fans and filters |
+| 24 | `Control system (PLC)` | Control system check | 180 days | Back up the program and confirm the copy is stored; Check the backup battery where fitted and the fault log; Clean the cabinet and check its fans and filters |
 | 25 | `Robot` | Robot inspection | 90 days | Check cables and hoses for wear; Test emergency stops, guards and interlocks; Back up the program |
-| 25 | `Robot` | Robot yearly service | 365 days | Grease or oil the joints as the maker specifies; Replace the controller batteries; Check repeatability |
+| 25 | `Robot` | Robot yearly service | 365 days | Grease or oil the joints as the maker specifies; Replace the controller batteries when the maker specifies; Check repeatability |
 | 26 | `Machine tool` | Machine tool monthly check | 30 days | Check coolant level and concentration; Check the way lube level; Clean chips and filters |
 | 26 | `Machine tool` | Machine tool yearly service | 365 days | Check spindle and axis backlash and level; Change hydraulic and lube filters; Test safety interlocks |
 | 27 | `Press` | Press monthly safety check | 30 days | Test guards, light curtains, two-hand control and emergency stops; Check the lubrication system; Check for leaks |
@@ -166,7 +172,7 @@ Rules for the draft:
 | 29 | `Crane or hoist` | Crane yearly examination | 365 days | Thorough examination by a competent person †; Update Load test due |
 | 30 | `Forklift` | Forklift monthly check | 30 days | Check brakes, steering, horn and lights; Check forks, chains and mast; Check tyres; Check the battery or fuel system |
 | 30 | `Forklift` | Forklift yearly examination | 365 days | Thorough examination by a competent person †; Full service as the maker specifies |
-| 31 | `Vehicle` | Vehicle service | 180 days | Change the oil and filter; Check brakes and tyres; Check lights and fluids |
+| 31 | `Vehicle` | Vehicle service | 180 days | Change the oil and filter where the vehicle has an engine; Check brakes and tyres; Check lights and fluids |
 | 31 | `Vehicle` | Vehicle yearly inspection | 365 days | Roadworthiness inspection †; Update Inspection due |
 | 32 | `Dock door or leveller` | Dock door and leveller inspection | 180 days | Check door springs, cables, rollers and tracks; Check the leveller hinge, lip and hydraulics; Test safety edges, photo-eyes and restraints |
 | 33 | `Fire protection system` | Fire system monthly check | 30 days | Check gauges; Check valves are open and sealed; Check the control panel shows no faults |
