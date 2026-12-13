@@ -306,7 +306,6 @@
   font: inherit;
   line-height: var(--type-body-line-height);
 }
-/* A long address ellipsizes in the field (#288). */
 .req-email {
   width: 100%;
   box-sizing: border-box;

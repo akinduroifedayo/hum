@@ -9,6 +9,7 @@ import {
   type RequestState,
   requestLink,
   roleName,
+  STOP_EMAILS_HASH,
 } from "@hum/session";
 import type { PoolClient } from "pg";
 import { accountLinkLive } from "./account-mail.ts";
@@ -41,8 +42,7 @@ import { requestTokenOf } from "./requests.ts";
  * writes the message from the inbox's own view of the row and queues it
  * sealed in the same transaction (`enqueueMail`). Just before sending,
  * `mayEmail` asks again whether the person may still read the record and
- * still wants the email. A requester's email (#288) goes the same way from
- * `enqueueRequester`, to the address they left on the public form.
+ * still wants the email.
  */
 
 export interface EmailPlace {
@@ -129,7 +129,7 @@ export function createNotificationMailer({
         siteName: found.site_name,
         about: found.about,
         statusUrl,
-        stopUrl: `${statusUrl}#${STOP_EMAILS}`,
+        stopUrl: `${statusUrl}${STOP_EMAILS_HASH}`,
       };
       let message: MailMessage;
       if (mail.kind === "request_decided") {
@@ -146,7 +146,6 @@ export function createNotificationMailer({
       } else {
         const versionId = mail.payload.version_id;
         if (typeof versionId !== "string") return;
-        // An edit's own event sends its new words; a withdrawn one sends none.
         const words = (
           await db.query<{
             body: string;
@@ -184,10 +183,6 @@ export function createNotificationMailer({
   };
 }
 
-/** The status page's mark that opens its `Stop emails` card (#288); a page load stops nothing. */
-export const STOP_EMAILS = "stop-emails";
-
-/** The two events a requester's email is about. */
 export function isRequesterMail(
   mail: Pick<DueMail, "event" | "recipient_person_id">,
 ): mail is DueMail & { event: RequesterMail["kind"] } {
@@ -197,11 +192,6 @@ export function isRequesterMail(
   );
 }
 
-/**
- * Asked again before each send of a requester's email: the request is still
- * there, its address row still has this address and isn't stopped, and a
- * message's words are still its latest: not withdrawn or edited since.
- */
 async function requesterMayEmail(db: PoolClient, mail: DueMail) {
   if (mail.record_table !== "request" || !mail.record_id) return false;
   const live = await db.query(

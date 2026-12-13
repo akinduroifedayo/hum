@@ -1,4 +1,3 @@
--- A public requester's address for updates (#288): audited, redacted, and never in the sync registry.
 CREATE TABLE request_email (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   site_id uuid NOT NULL REFERENCES site (id),

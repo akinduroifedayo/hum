@@ -380,10 +380,6 @@ const refusalWords: Record<RequestRefusalKind, string> = {
   other: words.refusedOther,
 };
 
-/**
- * `Stop emails about this request?` (#288, approved by the product owner
- * 2026-12-12): only its button stops them, and there is no way back on.
- */
 function StopEmails({
   api,
   token,

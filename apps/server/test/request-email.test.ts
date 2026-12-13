@@ -22,13 +22,6 @@ import { createSmtpSender, createSmtpTestSender } from "../src/smtp-test.ts";
 import { readMessage, smtpStub } from "./smtp-stub.ts";
 import { startSyncHarness } from "./sync-harness.ts";
 
-// Request updates by email (#288): anyone who sends a request from a public
-// label, signed in or not, may leave an address, and hears by email when the request is decided
-// or a Planner writes them a `To requester` message. The address stays private:
-// only the site's Admin reads it, in Request triage. Everything here is
-// invented: Example Foods Ltd, Dallas Plant 02 (which has mail), Fort Worth
-// Plant 05 (which doesn't), a loopback SMTP server and example.com addresses.
-
 const PUBLIC_URL = "https://hum.example.test";
 const SMTP_HOST = "smtp.example.test";
 const ADDRESS = "jo.tanner@example.com";
@@ -143,7 +136,6 @@ async function setUp(t: { after: (fn: () => unknown) => void }) {
   };
   const call = (who: Who, method: string, path: string, body?: unknown) =>
     request(method, path, body, who);
-  /** Someone sends from the motor's label: with no account unless `who` says. */
   const send = (
     fields: { email?: unknown; id?: string } = {},
     at = site.id,
@@ -221,7 +213,6 @@ async function setUp(t: { after: (fn: () => unknown) => void }) {
     assert.equal(res.status, 201, res.text);
   };
   const dispatch = () => dispatchEvents(h.appPool, { mailer });
-  /** The requester mail Hum queued, oldest first. */
   const queued = async () =>
     (
       await h.pool.query<{
@@ -284,7 +275,6 @@ test("a blank email changes nothing, a bad one is refused, and only the public f
     `/api/public/labels/${labelToken({ kind: "asset", id: s.motors.get(at) as string })}`;
   const withMail = await s.call("requester", "GET", label(s.site.id));
   assert.equal(withMail.status, 200, withMail.text);
-  // Signed in or not, the public form's sender may leave an email.
   assert.equal(withMail.body.form?.emails, true);
   const anonymous = await s.h.app.request(`http://hum.test${label(s.site.id)}`);
   assert.equal(((await anonymous.json()) as Answer).form.emails, true);
@@ -316,12 +306,10 @@ test("a blank email changes nothing, a bad one is refused, and only the public f
     2,
   );
 
-  // A site with no mail service stores nothing, and the answer is the same.
   const quietSent = await s.sent(ADDRESS, s.quietSite.id);
   assert.deepEqual(await s.stored(), []);
   assert.equal((await s.status(quietSent.token)).body.email_updates, "none");
 
-  // The signed-in app sends as the person and takes no email at all.
   const app = await s.call("requester", "POST", "/api/requester/requests", {
     id: randomUUID(),
     label: labelToken({
@@ -337,7 +325,6 @@ test("a blank email changes nothing, a bad one is refused, and only the public f
     [400, { error: "invalid", field: "email", problem: "bad_email" }],
   );
 
-  // Kept trimmed, once: a replay of the same id adds nothing.
   const kept = randomUUID();
   const first = await s.send({ id: kept, email: `  ${ADDRESS} ` });
   assert.equal(first.status, 201, first.text);
@@ -386,7 +373,6 @@ test("a decision emails the requester its state and a status page link, once per
       ["request_decided", ADDRESS, rejected.id],
     ].sort(),
   );
-  // The email keeps its event's id.
   const events = await s.h.pool.query<{ id: string }>(
     "SELECT id FROM hum_event WHERE kind = 'request_decided' ORDER BY id",
   );
@@ -440,7 +426,6 @@ test("a decision emails the requester its state and a status page link, once per
   );
   assert.ok(no.text.includes(s.statusUrl(rejected.token)));
   assert.ok(mails.get("Your request about Drive Motor M-304 was merged"));
-  // Nothing internal: no work order title, no planner's name.
   for (const mail of mails.values()) {
     assert.doesNotMatch(mail.text, /Replace drive-end bearing|Bearing check/);
     assert.doesNotMatch(mail.text, /Priya/);
@@ -480,8 +465,6 @@ test("a To requester message emails its words exactly, escaped, and an internal 
   assert.doesNotMatch(mail.html, /<today>/);
   assert.doesNotMatch(mail.text + mail.html, /supplier/);
 
-  // An edit superseded before the dispatcher runs sends only the newest
-  // words; a withdrawn message sends nothing, even one already queued.
   const edited = await s.comment(req.id, "First words");
   await s.version(edited, "edit", "Second words");
   await s.version(edited, "edit", "Third words");
@@ -538,7 +521,6 @@ test("a signed-in Requester leaves an email on the public form at a site that re
   );
   assert.equal(owner.rows[0]?.created_by, s.id("requester"));
 
-  // The state comes from the address row, whoever sent the request.
   const app = await s.call("requester", "POST", "/api/requester/requests", {
     id: randomUUID(),
     label: labelToken({
@@ -638,7 +620,6 @@ test("opening the status page stops nothing; Stop emails stops them once, drops 
   await s.sender.dispatch();
   assert.equal(s.smtp.messages.length, 0);
 
-  // Nothing after a stop is queued, and the stop was the requester's.
   await s.comment(req.id, "We replaced the bearing.");
   await s.dispatch();
   assert.equal((await s.queued()).length, 1);
@@ -665,7 +646,6 @@ test("opening the status page stops nothing; Stop emails stops them once, drops 
     /example\.com/,
   );
 
-  // No address left, a token Hum doesn't hold, or a malformed one.
   const none = await s.sent(null);
   assert.deepEqual((await s.stop(none.token)).body, { email_updates: "none" });
   assert.equal((await s.stop("A".repeat(22))).status, 404);
@@ -746,9 +726,7 @@ test("only the site's Admin reads the address, in its own read; every other answ
       who,
     );
   }
-  // A Requester can't read the site's requests, so learns nothing of this one.
   assert.equal((await s.call("requester", "GET", path(req.id))).status, 404);
-  // A request at another site is not found from this one.
   const quiet = await s.sent(null, s.quietSite.id);
   assert.equal((await s.call("admin", "GET", path(quiet.id))).status, 404);
 

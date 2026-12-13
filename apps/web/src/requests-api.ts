@@ -127,7 +127,6 @@ export interface RequestsApi {
     bytes: Uint8Array,
   ): Promise<api.Result<MediaParts, PublicError>>;
   status(token: string): Promise<api.Result<RequestStatus, PublicError>>;
-  /** `Stop emails` on the status page (#288): only this POST stops them. */
   stopEmails(token: string): Promise<api.Result<EmailUpdates, PublicError>>;
   /**
    * The signed-in sender's refused changes on the request (#304); an error

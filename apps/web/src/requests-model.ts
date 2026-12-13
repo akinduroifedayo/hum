@@ -12,6 +12,7 @@ import {
   type RequestStatus,
   requestEmailOf,
   requestTokenFromPath,
+  STOP_EMAILS_HASH,
   siteClock,
 } from "@hum/session";
 import type { Failure } from "./api-call.ts";
@@ -101,7 +102,6 @@ export interface Draft {
   /** The request's id. A retry of the same body sends the same id, so it applies once. */
   id: string;
   text: string;
-  /** `Email for updates` as typed (#288); blank sends none. */
   email: string;
   photos: DraftPhoto[];
   /** Photos picked and still being made into JPEG parts. */
@@ -321,12 +321,10 @@ export function textProblem(
   return null;
 }
 
-/** Whether a typed `Email for updates` can't be sent; blank is fine. */
 export function emailProblem(email: string): boolean {
   return requestEmailOf(email) === "bad_email";
 }
 
-/** What `Request sent` shows under `Updates also go to`: the address typed on the public form, if any. */
 export function sentEmail(draft: Draft): string | null {
   const email = requestEmailOf(draft.email);
   return email === "bad_email" ? null : email;
@@ -363,7 +361,6 @@ export function maySend(state: FormState, now: number): boolean {
   return true;
 }
 
-/** `withEmail` is false for the signed-in app route, which takes no email; the public form takes one from any sender (#288). */
 export function requestBody(
   draft: Draft,
   label: string,
@@ -539,13 +536,6 @@ export interface TimelineStep {
   current: boolean;
 }
 
-/** Where a requester's email links land: the status page's stop card (#288). */
-export const STOP_EMAILS_HASH = "#stop-emails";
-
-/**
- * The stop card at the top of the status page (#288): only on an email's
- * link, and never for a request that has no email. Opening it stops nothing.
- */
 export function stopCard(
   hash: string,
   updates: EmailUpdates,

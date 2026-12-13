@@ -4,10 +4,10 @@ import { join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { t } from "@hum/i18n/web";
-import { MAX_REQUEST_EMAIL } from "@hum/session";
+import { MAX_REQUEST_EMAIL, STOP_EMAILS_HASH } from "@hum/session";
 import {
-  asksForAddress,
   emailLine,
+  leftAddress,
   saysNothingSent,
 } from "../src/request-view-model.ts";
 import { requesterReach } from "../src/requester-reach.ts";
@@ -19,7 +19,6 @@ import {
   initialForm,
   maySend,
   requestBody,
-  STOP_EMAILS_HASH,
   sentEmail,
   stopCard,
 } from "../src/requests-model.ts";
@@ -38,7 +37,6 @@ const ADDRESS = "ana.reyes@example.com";
 const src = fileURLToPath(new URL("../src/", import.meta.url));
 const read = (path: string) => readFileSync(join(src, path), "utf8");
 
-/** The text from `start` up to the next top-level function. */
 function fn(source: string, start: string): string {
   const at = source.indexOf(start);
   assert.ok(at >= 0, `${start} not found`);
@@ -195,12 +193,11 @@ describe("who sees the address (acceptance 5, 6)", () => {
     assert.equal(emailLine(undefined), null);
   });
 
-  it("asks for the address only in an Admin's triage, and only when one was given", () => {
-    assert.equal(asksForAddress(true, "on"), true);
-    assert.equal(asksForAddress(true, "stopped"), true);
-    assert.equal(asksForAddress(true, "none"), false);
-    assert.equal(asksForAddress(true, undefined), false);
-    assert.equal(asksForAddress(false, "on"), false);
+  it("asks for the address only when one was given", () => {
+    assert.equal(leftAddress("on"), true);
+    assert.equal(leftAddress("stopped"), true);
+    assert.equal(leftAddress("none"), false);
+    assert.equal(leftAddress(undefined), false);
   });
 
   it("reads the address through its own route", async () => {
@@ -223,7 +220,7 @@ describe("who sees the address (acceptance 5, 6)", () => {
     assert.match(triage, /seesAddress && email/);
     assert.match(
       fn(triage, "function RequestSheet("),
-      /if \(!readAddress \|\| !asksForAddress\(true, emailUpdates\)\) return;/,
+      /if \(!readAddress \|\| !leftAddress\(emailUpdates\)\) return;/,
     );
     assert.match(
       read("work-orders/WorkOrdersPage.tsx"),

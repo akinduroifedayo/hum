@@ -15,7 +15,7 @@ import {
 import pg, { type Pool, type PoolClient } from "pg";
 import { actAs, heldList, mayDo, rolesAt, rolesOnWorkOrder } from "./access.ts";
 import { crewMembers, emitEvent } from "./events.ts";
-import { emailUpdatesOf, type SiteMail } from "./request-email.ts";
+import { emailUpdatesOf, type SiteCanEmail } from "./request-email.ts";
 
 type Db = Pool | PoolClient;
 type Fields = Readonly<Record<string, unknown>>;
@@ -190,7 +190,7 @@ export async function readThread(
   db: Db,
   person: string,
   ref: CommentRecordRef,
-  mail?: SiteMail,
+  mail?: SiteCanEmail,
 ) {
   const parent = await targetOf(db, ref);
   if (!parent) return { error: "not_found" } as const;
@@ -272,8 +272,6 @@ export async function readThread(
       ? {
           requester: {
             reach: requesterReach(ref),
-            // Only the public form takes an email (#288); account email is
-            // not a delivery address supplied with a request.
             ...(mayMessageRequester && (await mail?.(parent.site_id))
               ? {
                   email_updates: (await emailUpdatesOf(db, [ref.id])).get(
@@ -529,7 +527,7 @@ export const applyCommentVersion = (tx: ActorTx, input: EntryInput) =>
 
 export function createCommentsService(
   pool: Pool,
-  { mail }: { mail?: SiteMail } = {},
+  { mail }: { mail?: SiteCanEmail } = {},
 ) {
   async function write(
     person: string,

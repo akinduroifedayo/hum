@@ -162,7 +162,6 @@ test("REST comments enforce readers, private requester messages, history and ide
   const anonymousThread = `/api/comments?table=request&record=${anonymous}`;
   assert.deepEqual(
     (await thread(await call(planner, anonymousThread))).requester,
-    // A site with no mail service: no email state at all (#288).
     { reach: "status_page" },
   );
   assert.deepEqual(

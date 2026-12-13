@@ -93,7 +93,6 @@ export interface PushDeliveryEntry extends DeliverySend {
 export interface EmailDeliveryEntry extends DeliverySend {
   channel: "email";
   event: EmailEvent | null;
-  /** All null for someone outside Hum: a requester's address stays on the server (#288). */
   recipient: { id: string | null; name: string | null; address: string | null };
   outcome: DeliveryOutcome;
   failure: EmailFailure | null;
@@ -112,7 +111,6 @@ export interface DeliveryLogPage {
   email_available?: boolean;
 }
 
-/** A Person filter choice: someone in Hum, or every requester outside it. */
 export type DeliveryRecipient =
   | { kind: "person"; id: string; name: string; address: string | null }
   | { kind: "outside" };
@@ -148,7 +146,6 @@ export interface DeliveryLogApi {
     before: string | null,
     signal?: AbortSignal,
   ): Promise<DeliveryLogResult<DeliveryLogPage>>;
-  /** People with sends at the site matching `q`, and requesters outside Hum when `q` is blank. */
   recipients(
     siteId: string,
     q: string,

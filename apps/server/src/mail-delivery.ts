@@ -173,12 +173,10 @@ export async function countWaitingMail(
 }
 
 /**
- * In the same transaction as turning off the site's setup, or with
- * `requestId`, as a requester stops email about their request (#288): then
- * only that request's requester mail. In-flight SMTP stays observable.
- * Waiting mail stops either way, but an email whose earlier attempt may have
- * left keeps its last result rather than reading Not sent, even after a later
- * attempt failed.
+ * In the same transaction as turning off the site's setup. In-flight SMTP stays
+ * observable. Waiting mail stops either way, but an email whose earlier attempt
+ * may have left keeps its last result rather than reading Not sent, even after
+ * a later attempt failed.
  */
 export async function dropWaitingMail(
   db: PoolClient,

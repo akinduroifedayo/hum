@@ -492,7 +492,6 @@ interface Search {
   found: DeliveryRecipient[];
 }
 
-/** Search people in Hum by name or email address. Requesters outside Hum are one choice, with no address (#288). */
 function PersonMenu({
   api,
   siteId,

@@ -1,19 +1,10 @@
 import type { EmailUpdates } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
 
-/**
- * A public requester's email for updates (#288). The address lives in
- * `request_email`, which is never synced and is redacted in the audit trail.
- * Every read here answers on, stopped or none; only `requestEmailAddress`
- * returns the address, and only an Admin's triage asks for it.
- */
-
 type Db = Pool | PoolClient;
 
-/** Whether the site's requesters can get email: the server sends mail and the site has a mail service. */
-export type SiteMail = (siteId: string) => Promise<boolean>;
+export type SiteCanEmail = (siteId: string) => Promise<boolean>;
 
-/** Each request's email state, `none` for one with no address. */
 export async function emailUpdatesOf(
   db: Db,
   requestIds: readonly string[],
@@ -32,7 +23,6 @@ export async function emailUpdatesOf(
   return states;
 }
 
-/** The address one request's requester left, or null. */
 export async function requestEmailAddress(
   db: Db,
   siteId: string,

@@ -3251,7 +3251,6 @@ export function createApp({
       return found ? c.json(found) : c.json({ error: "not_found" }, 404);
     });
 
-    // Only this POST stops email (#288); opening the status page never does.
     app.post("/api/public/requests/:token/stop-emails", async (c) => {
       const token = c.req.param("token");
       c.header("Cache-Control", "no-store");
@@ -3319,7 +3318,6 @@ export function createApp({
         : c.json({ requests: result });
     });
 
-    // A requester's address (#288): the site's Admin, in Request triage only.
     app.get("/api/sites/:siteId/requests/:id/email", async (c) => {
       const who = await identify(c);
       if (!who.ok) return deny(c, who.error, 401);

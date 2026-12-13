@@ -62,7 +62,7 @@ import type { MediaFile, MediaService } from "./media.ts";
 import {
   emailUpdatesOf,
   requestEmailAddress,
-  type SiteMail,
+  type SiteCanEmail,
 } from "./request-email.ts";
 import {
   createTriageService,
@@ -169,11 +169,6 @@ export interface RequestsService {
   ): Promise<RequestSent | RequestSendError>;
   /** The request a token names, or null for any token Hum doesn't hold. */
   status(token: string): Promise<RequestStatus | null>;
-  /**
-   * The requester stops email about the request a token names (#288): the
-   * state after, or null for a token Hum doesn't hold. Doing it again changes
-   * nothing, and nothing turns email back on.
-   */
   stopEmails(token: string): Promise<EmailUpdates | null>;
   /**
    * The signed-in sender's own refused changes on the request a token
@@ -199,10 +194,6 @@ export interface RequestsService {
     personId: string,
     siteId: string,
   ): Promise<SiteRequest[] | RequestsError>;
-  /**
-   * The address a request's requester left (#288), for the site's Admin in
-   * Request triage only; every other answer says on, stopped or none.
-   */
   emailAddress(
     personId: string,
     siteId: string,
@@ -510,7 +501,6 @@ function tokenFor(key: string, requestId: string): string {
     .toString("base64url");
 }
 
-/** The link token a request's requester holds, for the email that links to it (#288). */
 export async function requestTokenOf(
   db: Db,
   requestId: string,
@@ -734,8 +724,7 @@ export function createRequestsService({
   pool: Pool;
   /** Reads a photo's bytes once this service has checked the token. */
   media: Pick<MediaService, "read">;
-  /** Whether a site's requesters can get email (#288); without it, none can. */
-  mail?: SiteMail;
+  mail?: SiteCanEmail;
 }): RequestsService {
   const triage = createTriageService({ pool });
   const emails = async (siteId: string) => (await mail?.(siteId)) === true;
@@ -764,7 +753,6 @@ export function createRequestsService({
           outcome: personId === null ? "sign_in_required" : "no_access",
         },
       };
-    // Every sender of the public form may leave an email, signed in or not.
     const form = await formOf(db, ref, row, await emails(row.site_id));
     if (row.requests_paused)
       return { open: false, answer: { outcome: "paused", form } };
@@ -1037,7 +1025,6 @@ export function createRequestsService({
 
     send,
     sendApp: (personId, address, input) =>
-      // The signed-in app sends as the person; only the public form takes an email.
       input.email !== undefined
         ? Promise.resolve({
             error: "invalid",
@@ -1321,7 +1308,6 @@ export function createRequestsService({
          ORDER BY r.created_at DESC, r.id`,
         [siteId, all, personId],
       );
-      // On, stopped or none for every request; never the address.
       const states = (await emails(siteId))
         ? await emailUpdatesOf(
             pool,

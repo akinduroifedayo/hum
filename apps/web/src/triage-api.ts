@@ -53,7 +53,6 @@ export interface TriageApi {
     requestId: string,
     decision: TriageDecision,
   ): Promise<TriageResultOf<TriageResult>>;
-  /** The requester's address (#288): an Admin's only; Hum refuses anyone else. */
   email?(
     siteId: string,
     requestId: string,

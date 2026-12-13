@@ -84,7 +84,6 @@ export function ReportForm({
 }) {
   const [form, setForm] = useState<FormState>(() => initialForm(newId()));
   const [now, setNow] = useState(() => Date.now());
-  // Any sender of the public form may leave an email; the app route takes none.
   const emails = via === "link" && info.emails;
   const formRef = useRef(form);
   formRef.current = form;
@@ -545,7 +544,6 @@ function PhotoTile({
   );
 }
 
-/** `Email for updates` (#288): optional, only where the site has a mail service. */
 function EmailField({
   value,
   readOnly,
@@ -603,7 +601,6 @@ function SentCard({
 }: {
   site: string;
   token: string;
-  /** The address typed on this device, never one Hum sent back. */
   email: string | null;
   onAnother: () => void;
 }) {

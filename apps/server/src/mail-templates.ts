@@ -180,19 +180,11 @@ export function accountEmail(mail: AccountEmail): Required<MailMessage> {
   return { subject, text, html };
 }
 
-/**
- * The requester email (#288, Notifications rule 8 exception, `146-35` and
- * board 409-02 EMAIL · REQUESTER): to someone outside Hum who left an address
- * on the public form. A decision says the request's state; a message carries a
- * Planner's `To requester` words exactly. Both link to the status page, which
- * needs no sign-in, and to its `Stop emails` card. Nothing internal goes in.
- */
 export type RequesterEmailState = "sent" | "approved" | "merged" | "rejected";
 
 export interface RequesterEmailPlace {
   organisationName: string;
   siteName: string;
-  /** The asset's name, or the place's when the request names no asset. */
   about: string;
   statusUrl: string;
   stopUrl: string;
@@ -200,16 +192,13 @@ export interface RequesterEmailPlace {
 
 export interface RequesterDecisionEmail extends RequesterEmailPlace {
   state: "approved" | "merged" | "rejected";
-  /** The asset's code, or the place's: mono beside `about`. */
   code: string | null;
-  /** The request's own words (Approved, Merged) or the planner's reason (Rejected). */
   quote: string;
 }
 
 export interface RequesterMessageEmail extends RequesterEmailPlace {
   state: RequesterEmailState;
   authorName: string;
-  /** The role they posted in, already in words; null for none. */
   authorRole: string | null;
   body: string;
 }
@@ -236,7 +225,6 @@ const REQUESTER_STATE_WORDS = {
   rejected: "server.mail.requester.state.rejected",
 } as const;
 
-/** The pill colours #146 gives each state: Rejected is never red. */
 const STATE_PILL = {
   sent: ["signal-focus-bg", "signal-focus"],
   approved: ["signal-clear-bg", "signal-clear-text"],
@@ -300,7 +288,6 @@ export function requesterDecisionEmail(
   const [pillBg, pillFg] = STATE_PILL[mail.state];
   const sans = fontFamilies.sans;
   const mono = fontFamilies.mono;
-  // The reason card carries the slate rule the status page gives it (146-11).
   const card = rejected
     ? `padding:14px 16px;border-left:3px solid ${color("text-secondary")};border-radius:${radius.md}px;background:${color("bg-tray")}`
     : `padding:14px 16px;border-radius:${radius.md}px;background:${color("bg-tray")}`;
@@ -309,7 +296,7 @@ export function requesterDecisionEmail(
 <tr><td class="hum-primary" style="padding:12px 28px 0;font:600 22px/28px ${fontFamilies.display};color:${color("text-primary")}">${escapeHtml(headline)}</td></tr>
 <tr><td style="padding:16px 28px 0"><div class="hum-tray${rejected ? " hum-slate" : ""}" style="${card}">
 <p class="${rejected ? "hum-secondary" : "hum-muted"}" style="margin:0 0 6px;font:${rejected ? "400 15px/22px" : "600 13px/18px"} ${sans};color:${color(rejected ? "text-secondary" : "text-muted")}">${escapeHtml(label)}</p>
-${rejected ? "" : `<p class="hum-primary" style="margin:0 0 6px;font:600 15px/22px ${sans};color:${color("text-primary")}">${escapeHtml(about)}${code ? ` <span class="hum-muted" style="font:500 13px/18px ${mono};color:${color("text-muted")}">${escapeHtml(code)}</span>` : ""}</p>\n`}<p class="hum-primary" style="margin:0;font:400 15px/22px ${sans};color:${color("text-primary")}">${lines(quote)}</p>
+${rejected ? "" : `<p class="hum-primary" style="margin:0 0 6px;font:600 15px/22px ${sans};color:${color("text-primary")}">${escapeHtml(about)}${code ? ` <span class="hum-muted" style="font:500 13px/18px ${mono};color:${color("text-muted")}">${escapeHtml(code)}</span>` : ""}</p>\n`}<p class="hum-primary" style="margin:0;font:400 15px/22px ${sans};color:${color("text-primary")}">${escapeWithBreaks(quote)}</p>
 </div></td></tr>
 ${again ? `<tr><td class="hum-secondary" style="padding:16px 28px 0;font:400 15px/22px ${sans};color:${color("text-secondary")}">${escapeHtml(again)}</td></tr>\n` : ""}<tr><td style="padding:24px 28px 0">${button(statusUrl, see)}</td></tr>
 <tr><td class="hum-muted" style="padding:12px 28px 28px;font:400 13px/18px ${sans};color:${color("text-muted")}">${escapeHtml(orOpen)} ${link(statusUrl, statusUrl, `font-family:${mono};word-break:break-all`)}</td></tr>`;
@@ -346,7 +333,6 @@ export function requesterMessageEmail(
   const statusUrl = webLink(mail.statusUrl);
   const stopUrl = webLink(mail.stopUrl);
 
-  // The message goes out word for word: never one-lined or clipped.
   const text = [
     place,
     "",
@@ -367,7 +353,7 @@ export function requesterMessageEmail(
   // i18n-ignore: email markup and inline styles; every word comes from the catalog above
   const body = `<tr><td class="hum-primary" style="padding:28px 28px 0;font:600 22px/28px ${fontFamilies.display};color:${color("text-primary")}">${escapeHtml(heading)}</td></tr>
 <tr><td class="hum-secondary" style="padding:8px 28px 0;font:400 15px/22px ${sans};color:${color("text-secondary")}">${escapeHtml(wrote)}</td></tr>
-<tr><td style="padding:12px 28px 0"><div class="hum-tray" style="padding:14px 16px;border-radius:${radius.md}px;background:${color("bg-tray")}"><p class="hum-primary" style="margin:0;font:400 15px/22px ${sans};color:${color("text-primary")}">${lines(mail.body)}</p></div></td></tr>
+<tr><td style="padding:12px 28px 0"><div class="hum-tray" style="padding:14px 16px;border-radius:${radius.md}px;background:${color("bg-tray")}"><p class="hum-primary" style="margin:0;font:400 15px/22px ${sans};color:${color("text-primary")}">${escapeWithBreaks(mail.body)}</p></div></td></tr>
 <tr><td class="hum-secondary" style="padding:16px 28px 0;font:600 15px/22px ${sans};color:${color("text-secondary")}">${escapeHtml(status)}</td></tr>
 <tr><td style="padding:24px 28px 28px">${button(statusUrl, see)}</td></tr>`;
   return {
@@ -377,12 +363,10 @@ export function requesterMessageEmail(
   };
 }
 
-/** Escaped text with each of its line breaks kept as a `<br>`. */
-function lines(value: string): string {
+function escapeWithBreaks(value: string): string {
   return escapeHtml(value).replace(/\r\n|\r|\n/g, "<br>\n");
 }
 
-/** A text link in the link colour, cobalt from today's tokens (`146-35`). */
 function link(url: string, label: string, style = ""): string {
   // i18n-ignore: email markup and inline styles
   return `<a class="hum-link" href="${escapeHtml(url)}" style="color:${color("signal-focus")};${style}">${escapeHtml(label)}</a>`;
@@ -395,7 +379,6 @@ function button(url: string, label: string): string {
 
 const dark = (name: ColorTokenName) => resolveColor("dark", name);
 
-/** Light by default; a mail app that follows a dark setting gets the dark palette (`146-36`). */
 function darkStyle(): string {
   const pills = (Object.keys(STATE_PILL) as RequesterEmailState[])
     .map((state) => {

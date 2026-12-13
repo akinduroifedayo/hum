@@ -58,8 +58,7 @@ export function parseDeliveryLogQuery(query: Record<string, string>) {
 }
 
 // Both sources are bounded to the selected site and retention window before
-// the recipient picker, counts, or cursor can see them. A requester's address
-// (#288) never leaves the server: their rows carry none.
+// the recipient picker, counts, or cursor can see them.
 export function deliverySends(pushRows: string): string {
   return `
     SELECT push.id, push.person_id, push.name, push.record_table, push.record_id,

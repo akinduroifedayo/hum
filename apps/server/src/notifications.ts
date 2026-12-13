@@ -56,9 +56,7 @@ export interface NotificationMail {
   record: { table: string; id: string };
 }
 
-/** A decision or `To requester` message that may email the request's requester (#288). */
 export interface RequesterMail {
-  /** The event's id, which the email keeps, so a replay queues nothing more. */
   eventId: string;
   siteId: string;
   kind: "request_decided" | "requester_message";
@@ -443,7 +441,6 @@ async function dispatchOne(
     event.record_table === "request" &&
     (event.kind === "request_decided" || event.kind === "requester_message")
   ) {
-    // Only the email's own work rolls back; the decision or message stands.
     await client.query("SAVEPOINT requester_mail");
     try {
       await mailer.enqueueRequester(client, {

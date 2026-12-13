@@ -128,6 +128,9 @@ export function isRequestToken(value: unknown): value is string {
 
 export const REQUEST_PATH_PREFIX = "/r/";
 
+/** The status page hash that opens its `Stop emails` card. */
+export const STOP_EMAILS_HASH = "#stop-emails";
+
 /** `<server>/r/<token>`: the link a requester keeps. `server` has no trailing slash. */
 export function requestLink(server: string, token: string): string {
   return `${server}${REQUEST_PATH_PREFIX}${token}`;

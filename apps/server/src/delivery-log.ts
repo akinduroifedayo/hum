@@ -14,7 +14,6 @@ import { canRead } from "./notifications.ts";
 import type { PushFailure } from "./push.ts";
 
 type Recipient = { id: string; name: string };
-/** A requester outside Hum is one choice, with no address (#288). */
 type RecipientChoice =
   | Recipient
   | { id: string; name: string; address: string }
@@ -61,7 +60,6 @@ export interface PushDeliveryEntry extends DeliverySend {
 export interface EmailDeliveryEntry extends DeliverySend {
   channel: "email";
   event: NotificationKind | "invite" | "password_reset" | null;
-  /** A requester (no id) carries no address (#288). */
   recipient: { id: string | null; name: string | null; address: string | null };
   failure: {
     reason: string;

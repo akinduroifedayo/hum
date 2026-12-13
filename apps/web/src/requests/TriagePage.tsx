@@ -44,8 +44,8 @@ import { RecordActivity, useRecordActivity } from "../audit/RecordActivity.tsx";
 import { AssetPicture } from "../locations/AssetPicture.tsx";
 import { requestViewCopy as viewWords } from "../request-view-copy.ts";
 import {
-  asksForAddress,
   emailLine,
+  leftAddress,
   saysNothingSent,
 } from "../request-view-model.ts";
 import { onChoice } from "../segments.ts";
@@ -154,7 +154,6 @@ type Panel = "approve" | "merge" | "reject" | null;
 export interface TriagePageProps {
   initialRequestId?: string | null;
   api: TriageApi;
-  /** An Admin's triage shows the requester's address (#288); everyone else's says on or off. */
   seesAddress?: boolean;
   siteId: string;
   siteName: string;
@@ -864,7 +863,7 @@ function RequestSheet({
   const [address, setAddress] = useState<string | null>(null);
   const emailUpdates = request.email_updates;
   useEffect(() => {
-    if (!readAddress || !asksForAddress(true, emailUpdates)) return;
+    if (!readAddress || !leftAddress(emailUpdates)) return;
     let live = true;
     readAddress(request.id).then((result) => {
       if (live && result.ok) setAddress(result.value);

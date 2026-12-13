@@ -121,7 +121,6 @@ test("every word Hum writes in the email comes from the catalog", async () => {
   assert.deepEqual(untranslatedWords(words), []);
 });
 
-// The requester email (#288): to someone outside Hum who left an address.
 const place: RequesterEmailPlace = {
   organisationName: "Northfield Foods",
   siteName: "Dallas Plant 02",
@@ -198,7 +197,6 @@ test("an Approved or Merged email matches 146-35: a dotted pill, then the asset 
   const light = (name: Parameters<typeof resolveColor>[1]) =>
     resolveColor("light", name);
   const html = mail.html;
-  // The pill's dot comes before its word, in the pill's own colour.
   assert.match(
     html,
     new RegExp(
@@ -213,7 +211,6 @@ test("an Approved or Merged email matches 146-35: a dotted pill, then the asset 
     html,
     /font:500 13px\/18px [^"]*JetBrains[^"]*">AST-0471<\/span>/,
   );
-  // The header line reads in primary text; both links in the link colour.
   assert.ok(
     html.includes(
       `color:${light("text-primary")}">Northfield Foods · Dallas Plant 02</td>`,
@@ -256,7 +253,6 @@ test("a requester's message email keeps the words exactly in text, escaped with 
     body,
   });
   assert.ok(mail.text.includes(`\n${body}\n`));
-  // A message is never put in quotation marks: its words go out as written.
   assert.doesNotMatch(mail.text + mail.html, /[“”]/);
   assert.ok(
     mail.html.includes(
