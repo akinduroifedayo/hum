@@ -1,4 +1,4 @@
-import { recordText } from "@hum/i18n/session";
+import { recordText, t } from "@hum/i18n/session";
 import {
   isNotificationKind,
   MENTION_KINDS,
@@ -10,7 +10,12 @@ import {
 } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
 import { heldAt, mayDo, type PersonRoles, rolesOf } from "./access.ts";
-import { canRead, textList, UUID_TEXT } from "./notifications.ts";
+import {
+  canRead,
+  summaryReadable,
+  textList,
+  UUID_TEXT,
+} from "./notifications.ts";
 
 /**
  * The notification inbox (#413, Notifications rules 1, 4, 6, 7 and 11): a
@@ -304,7 +309,17 @@ async function load(
   // longer read stays out of the list.
   const readable = new Map<string, boolean>();
   const shown: ListRow[] = [];
+  // A PM summary counts the orders the reader can read now (#524).
+  const summaryCounts = new Map<string, number>();
   for (const row of page) {
+    if (row.kind === "pm_work_orders_summary") {
+      const count = (await summaryReadable(db, personId, row.id, person))
+        .length;
+      if (count === 0) continue;
+      summaryCounts.set(row.id, count);
+      shown.push(row);
+      continue;
+    }
     const key = `${row.record_table}:${row.record_id}`;
     let ok = readable.get(key);
     if (ok === undefined) {
@@ -372,6 +387,9 @@ async function load(
   const notifications: NotificationView[] = [];
   for (const row of shown) {
     const entries = byNotification.get(row.id) ?? [];
+    const count = summaryCounts.get(row.id);
+    if (count !== undefined)
+      for (const entry of entries) entry.what.params.count = count;
     const latest = entries[0];
     const kind = row.kind as NotificationKind;
     notifications.push({
@@ -381,11 +399,15 @@ async function load(
       record_table: row.record_table,
       record_id: row.record_id,
       code: row.code || null,
-      title: recordText(row.document_title_message_key, row.title),
+      // A site has no title of its own: the summary names what it sums up.
+      title:
+        count !== undefined
+          ? t("session.notifications.title.pmWorkOrders")
+          : recordText(row.document_title_message_key, row.title),
       what: latest?.what ?? {
         kind,
         key: NOTIFICATION_EVENTS[kind].what,
-        params: {},
+        params: count !== undefined ? { count } : {},
       },
       actor: latest?.actor ?? null,
       at: row.last_event_at.toISOString(),

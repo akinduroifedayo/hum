@@ -243,6 +243,7 @@ const RECORD_TABLES: Record<NotificationRecord, string> = {
   document: "document",
   asset: "asset",
   agent: "agent",
+  site: "site",
 };
 
 function tableOf(table: string): string {
@@ -359,6 +360,48 @@ export async function canRead(
     default:
       return false;
   }
+}
+
+/**
+ * Which of these work orders the person can read now (rule 7), in one
+ * query: access not ended, not deleted, and the read check work orders
+ * make. The PM summary (#524) counts only these, for each reader.
+ */
+export async function readableWorkOrders(
+  db: Db,
+  personId: string,
+  ids: readonly string[],
+  roles?: PersonRoles,
+): Promise<string[]> {
+  const person = roles ?? (await rolesOf(db, [personId])).get(personId);
+  const asked = ids.filter((id) => UUID_TEXT.test(id));
+  if (!person || person.ended || asked.length === 0) return [];
+  const res = await db.query<{ id: string; site_id: string }>(
+    `SELECT w.id, w.site_id FROM work_order w JOIN site s ON s.id = w.site_id
+     WHERE w.id = ANY($2::uuid[]) AND w.deleted_at IS NULL AND ${workOrderVisibleTo("$1")}`,
+    [personId, asked],
+  );
+  return res.rows
+    .filter((w) => mayDo(heldAt(person, w.site_id), "readSiteRecords"))
+    .map((w) => w.id);
+}
+
+/** The work orders of one PM summary notification that the person can read now. */
+export async function summaryReadable(
+  db: Db,
+  personId: string,
+  notificationId: string,
+  roles?: PersonRoles,
+): Promise<string[]> {
+  const res = await db.query<{ ids: unknown }>(
+    `SELECT e.payload->'work_order_ids' AS ids
+     FROM notification_item i JOIN hum_event e ON e.id = i.event_id
+     WHERE i.notification_id = $1 AND i.person_id = $2
+       AND e.kind = 'pm_work_orders_summary'
+     ORDER BY e.created_at DESC LIMIT 1`,
+    [notificationId, personId],
+  );
+  return readableWorkOrders(db, personId, textList(res.rows[0]?.ids), roles);
 }
 
 /**
@@ -528,17 +571,26 @@ async function dispatchOne(
   const notificationOf = new Map<string, string>();
   for (const person of people) {
     const held = roles.get(person);
-    if (
-      !held ||
-      !(await canRead(
-        client,
-        person,
-        event.record_table,
-        event.record_id,
-        held,
-      ))
-    )
-      continue;
+    if (!held) continue;
+    // A PM summary is about its work orders: none readable, no notice.
+    const reads =
+      kind === "pm_work_orders_summary"
+        ? (
+            await readableWorkOrders(
+              client,
+              person,
+              textList(event.payload.work_order_ids),
+              held,
+            )
+          ).length > 0
+        : await canRead(
+            client,
+            person,
+            event.record_table,
+            event.record_id,
+            held,
+          );
+    if (!reads) continue;
     const told = await deliver(client, event, kind, person);
     // Only a new notification pushes or emails; one joining a group doesn't (rule 6).
     if (told?.created) {

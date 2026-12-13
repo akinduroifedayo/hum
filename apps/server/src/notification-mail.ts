@@ -31,6 +31,7 @@ import {
   type NotificationMailer,
   opensOnWeb,
   type RequesterMail,
+  summaryReadable,
 } from "./notifications.ts";
 import { wakeText } from "./push.ts";
 import { emailRecipients } from "./push-rules.ts";
@@ -358,8 +359,13 @@ export async function mayEmail(
     !isNotificationKind(mail.event)
   )
     return false;
+  // A PM summary (#524) sends while the person can read any of its orders.
+  const reads =
+    mail.event === "pm_work_orders_summary"
+      ? (await summaryReadable(db, person, mail.id)).length > 0
+      : await canRead(db, person, mail.record_table, mail.record_id);
   if (
-    !(await canRead(db, person, mail.record_table, mail.record_id)) ||
+    !reads ||
     !(await opensOnWeb(db, person, mail.record_table, mail.site_id))
   )
     return false;
