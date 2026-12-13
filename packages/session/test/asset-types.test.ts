@@ -7,9 +7,9 @@ import {
   assetFieldsOf,
   assetTypeDrawingIds,
   assetValueProblem,
+  carriesFrequentCheck,
   criticalityLevel,
   criticalitySetBy,
-  carriesFrequentCheck,
   defaultPmInputProblems,
   defaultPmProblemMessage,
   fieldInputProblem,
@@ -368,7 +368,12 @@ test("a default PM is trimmed and checked in form order", () => {
   );
   assert.deepEqual(
     defaultPmInputProblems(
-      { title: "A", interval_days: 36_501, lead_days: 0, steps: ["x".repeat(201)] },
+      {
+        title: "A",
+        interval_days: 36_501,
+        lead_days: 0,
+        steps: ["x".repeat(201)],
+      },
       [],
     ).map((p) => p.problem),
     ["interval_too_long", "step_too_long"],
@@ -377,7 +382,10 @@ test("a default PM is trimmed and checked in form order", () => {
 
 test("default PM problems use DESIGN.md's words", () => {
   const at = { typeName: "Conveyor", intervalDays: 30 };
-  assert.equal(defaultPmProblemMessage("pm_title_blank", at), "Enter a PM title");
+  assert.equal(
+    defaultPmProblemMessage("pm_title_blank", at),
+    "Enter a PM title",
+  );
   assert.equal(
     defaultPmProblemMessage("pm_title_taken", at),
     "Conveyor already has a default PM with this title",

@@ -618,9 +618,7 @@ export function fieldInputProblem(
 }
 
 /** Trims the title and each step; a step left empty is dropped. */
-export function normaliseDefaultPmInput(
-  input: DefaultPmInput,
-): DefaultPmInput {
+export function normaliseDefaultPmInput(input: DefaultPmInput): DefaultPmInput {
   return {
     title: input.title.trim(),
     interval_days: input.interval_days,
@@ -657,7 +655,8 @@ export function defaultPmInputProblems(
   else if (interval > MAX_DEFAULT_PM_INTERVAL)
     add("pm.interval_days", "interval_too_long");
   const lead = input.lead_days;
-  if (!Number.isInteger(lead) || lead < 0) add("pm.lead_days", "lead_not_whole");
+  if (!Number.isInteger(lead) || lead < 0)
+    add("pm.lead_days", "lead_not_whole");
   else if (intervalOk && lead >= interval)
     add("pm.lead_days", "lead_not_shorter");
   if (input.steps.length > MAX_DEFAULT_PM_STEPS)
