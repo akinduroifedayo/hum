@@ -168,6 +168,7 @@ export const web = {
   "web.agent-proposals-copy.proposalsCopy.noSources": "No sources given",
   "web.agent-proposals-copy.proposalsCopy.noSupport":
     "No support given. Check the change yourself before you confirm.",
+  "web.agent-proposals-copy.proposalsCopy.noSupportReader": "No support given.",
   "web.agent-proposals-copy.proposalsCopy.confirm": "Confirm",
   "web.agent-proposals-copy.proposalsCopy.confirmChoices":
     "Confirm with my choices",

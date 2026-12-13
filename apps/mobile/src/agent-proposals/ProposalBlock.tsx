@@ -284,7 +284,15 @@ export function ProposalBlock({
               <HumText type="body" color={colors.textSecondary}>
                 {blockCopy.noSources}
               </HumText>
-              <Note tone="neutral" icon="info" body={blockCopy.noSupport} />
+              <Note
+                tone="neutral"
+                icon="info"
+                body={
+                  view.may_decide
+                    ? blockCopy.noSupport
+                    : blockCopy.noSupportReader
+                }
+              />
             </>
           ) : null}
         </View>

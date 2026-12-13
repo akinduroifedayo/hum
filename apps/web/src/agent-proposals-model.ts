@@ -441,6 +441,21 @@ export function trayRows(
     );
 }
 
+/**
+ * My decisions the list still hides. One stays listed for me until its Undo
+ * closes; one listed after that went back to waiting, so it shows again.
+ */
+export function stillHidden(
+  hidden: ReadonlySet<string>,
+  listed: readonly Pick<AgentProposalQueueRow, "id">[],
+  undoClosed: ReadonlySet<string>,
+): ReadonlySet<string> {
+  const ids = new Set(listed.map((r) => r.id));
+  return new Set(
+    [...hidden].filter((id) => ids.has(id) && !undoClosed.has(id)),
+  );
+}
+
 /** A tray row's title: the record's, or `New work order · <place>` for a create. */
 export function rowTitle(row: AgentProposalQueueRow): string {
   if (row.record) return row.record.title;

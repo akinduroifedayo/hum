@@ -37,6 +37,7 @@ import {
   roleText,
   rowTitle,
   startUndo,
+  stillHidden,
   trayRows,
   whenText,
   withDecided,
@@ -139,6 +140,7 @@ export function AgentProposalsInbox({
   const screen = inboxScreen(layout, pushed, row !== undefined);
 
   const queueAsked = useRef(0);
+  const closed = useRef(new Set<string>());
   const reloadQueue = useCallback(() => {
     const ask = ++queueAsked.current;
     void api.queue(siteId).then((result) => {
@@ -149,9 +151,9 @@ export function AgentProposalsInbox({
           rows: result.value.proposals,
           at: Date.now(),
         });
-        // My decision stays listed for me until its Undo closes: keep it hidden.
-        const listed = new Set(result.value.proposals.map((p) => p.id));
-        setGone((was) => new Set([...was].filter((id) => listed.has(id))));
+        setGone((was) =>
+          stillHidden(was, result.value.proposals, closed.current),
+        );
       } else if (result.error.error !== "no_connection")
         setQueue((was) => (was.kind === "loaded" ? was : { kind: "failed" }));
     });
@@ -225,7 +227,8 @@ export function AgentProposalsInbox({
   const undoing = useProposalUndo({
     api,
     online,
-    onClosed: () => {
+    onClosed: (id) => {
+      closed.current.add(id);
       reloadQueue();
       counts.current();
     },
@@ -241,6 +244,7 @@ export function AgentProposalsInbox({
   const leave = (id: string) => {
     const next = nextAfter(rows, id);
     setSelected(next);
+    closed.current.delete(id);
     setGone((was) => new Set([...was, id]));
     // After the reject dialog has closed and handed focus back.
     requestAnimationFrame(() => {
@@ -342,6 +346,7 @@ export function AgentProposalsInbox({
             ? refusal.toast
             : conflictsCopy.tooLateToUndo,
       );
+      closed.current.add(u.id);
       reloadQueue();
     }
   };

@@ -288,6 +288,7 @@ export function blockHeader(
       ? keyRevokedLine(
           view.agent.name,
           siteClock(view.agent.key_revoked_at, timeZone),
+          view.may_decide,
         )
       : null,
   };

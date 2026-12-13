@@ -42,6 +42,7 @@ export const proposalsCopy = {
   why: t("web.agent-proposals-copy.proposalsCopy.why"),
   noSources: t("web.agent-proposals-copy.proposalsCopy.noSources"),
   noSupport: t("web.agent-proposals-copy.proposalsCopy.noSupport"),
+  noSupportReader: t("web.agent-proposals-copy.proposalsCopy.noSupportReader"),
   confirm: t("web.agent-proposals-copy.proposalsCopy.confirm"),
   confirmChoices: t("web.agent-proposals-copy.proposalsCopy.confirmChoices"),
   edit: t("web.agent-proposals-copy.proposalsCopy.edit"),

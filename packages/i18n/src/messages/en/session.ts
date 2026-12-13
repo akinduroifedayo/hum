@@ -1075,6 +1075,8 @@ export const session = {
   "session.agentProposals.decided.rejected": "{name} rejected this at {time}.",
   "session.agentProposals.keyRevoked":
     "{name}’s key was revoked at {time}. This proposal came before, so it waits for you.",
+  "session.agentProposals.keyRevokedReader":
+    "{name}’s key was revoked at {time}. This proposal came before.",
   "session.agentProposals.staleLine":
     "Changed since the proposal. {name} {change} at {time}, after {agent} proposed at {proposed}.",
   "session.agentProposals.closed.closed":
@@ -1085,6 +1087,8 @@ export const session = {
     "Priority changed from {from} to {to}: {asset} was rescored at {time}. Confirm saves Priority {to}.",
   "session.agentProposals.priorityChanged.table":
     "Priority changed from {from} to {to}. Confirm saves Priority {to}.",
+  "session.agentProposals.refused.roleRefused":
+    "This agent’s role can’t make this change at this site.",
   "session.agentProposals.refused.reasonRequired":
     "Every proposal must say why. Send a reason.",
   "session.agentProposals.refused.overrideNotAllowed":

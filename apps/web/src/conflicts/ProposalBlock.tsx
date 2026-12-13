@@ -222,7 +222,11 @@ export function ProposalBlock({
         <p className="inbox-note ap-note">
           <Icon id="key" size={16} />
           <span>
-            {keyRevokedLine(view.agent.name, at(view.agent.key_revoked_at))}
+            {keyRevokedLine(
+              view.agent.name,
+              at(view.agent.key_revoked_at),
+              view.may_decide,
+            )}
           </span>
         </p>
       ) : null}
@@ -411,7 +415,9 @@ export function ProposalBlock({
             <p className="ap-small">{copy.noSources}</p>
             <p className="inbox-note ap-note">
               <Icon id="information" size={16} />
-              <span>{copy.noSupport}</span>
+              <span>
+                {view.may_decide ? copy.noSupport : copy.noSupportReader}
+              </span>
             </p>
           </>
         )}

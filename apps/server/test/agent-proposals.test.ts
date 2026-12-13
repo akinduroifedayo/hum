@@ -384,12 +384,14 @@ describe("outside agents' proposals (#572)", () => {
         title: "Tighten all guard bolts",
       },
     );
-    assert.deepEqual(
-      edit,
-      await call(as("Dana"), "PATCH", `/api/work-orders/${wo}`, {
-        title: "Tighten all guard bolts",
-      }),
-    );
+    const byHand = await call(as("Dana"), "PATCH", `/api/work-orders/${wo}`, {
+      title: "Tighten all guard bolts",
+    });
+    const reason = "This agent’s role can’t make this change at this site.";
+    assert.deepEqual(edit, {
+      status: byHand.status,
+      body: { ...byHand.body, reason },
+    });
     assert.deepEqual([edit.status, edit.body.error], [403, "role_refused"]);
     const schedule = await call(
       as("Round Bot"),
@@ -433,6 +435,8 @@ describe("outside agents' proposals (#572)", () => {
       },
     );
     assert.deepEqual([create.status, create.body.error], [403, "role_refused"]);
+    for (const refused of [schedule, priority, create])
+      assert.equal(refused.body.reason, reason);
     const kept = await h.pool.query(
       "SELECT 1 FROM agent_proposal WHERE agent_id = $1",
       [agentId("Round Bot")],

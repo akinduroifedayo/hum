@@ -445,6 +445,7 @@ const AGENT_PROPOSE_STATUS = {
   source_refused: 400,
   person_only: 403,
   not_yet_for_agents: 403,
+  role_refused: 403,
 } as const satisfies Record<AgentProposeError["error"], ContentfulStatusCode>;
 
 const HOLD_REASONS_STATUS = {
@@ -2171,7 +2172,9 @@ export function createApp({
     const proposeError = (c: Context, error: ProposeRefusal) =>
       error.error in AGENT_PROPOSE_STATUS
         ? c.json(
-            error,
+            error.error === "role_refused"
+              ? { ...error, reason: agentProposeReason("role_refused") }
+              : error,
             AGENT_PROPOSE_STATUS[error.error as AgentProposeError["error"]],
           )
         : c.json(

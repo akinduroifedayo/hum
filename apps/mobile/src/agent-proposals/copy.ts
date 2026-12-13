@@ -38,6 +38,7 @@ export const blockCopy = {
     t("mobile.agent-proposals.copy.block.sources", { count, list }),
   noSources: t("mobile.agent-proposals.copy.block.noSources"),
   noSupport: t("mobile.agent-proposals.copy.block.noSupport"),
+  noSupportReader: t("mobile.agent-proposals.copy.block.noSupportReader"),
   confirm: t("mobile.agent-proposals.copy.block.confirm"),
   confirmChoices: t("mobile.agent-proposals.copy.block.confirmChoices"),
   edit: t("mobile.agent-proposals.copy.block.edit"),

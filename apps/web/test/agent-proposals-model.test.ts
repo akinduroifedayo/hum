@@ -26,6 +26,7 @@ import {
   provenanceOf,
   refusalOf,
   rowTitle,
+  stillHidden,
   tableKind,
   trayRows,
   valueText,
@@ -705,5 +706,14 @@ describe("the rail", () => {
       whenText("2026-12-05T07:51:00.000Z", NOW, TZ),
       "Sat 5 Dec, 07:51",
     );
+  });
+});
+
+describe("stillHidden", () => {
+  it("hides my decision until its Undo closes, then shows one back in waiting", () => {
+    const hidden = new Set(["a", "b", "c"]);
+    const listed = [{ id: "a" }, { id: "b" }];
+    assert.deepEqual([...stillHidden(hidden, listed, new Set())], ["a", "b"]);
+    assert.deepEqual([...stillHidden(hidden, listed, new Set(["b"]))], ["a"]);
   });
 });

@@ -319,6 +319,8 @@ export interface AgentProposalDecision {
 /** Why Hum refused an agent's proposing call. Each comes with a plain `reason`. */
 export type AgentProposeCode =
   | Extract<AgentCallCode, "person_only" | "not_yet_for_agents">
+  /** 403: the agent's role couldn't make this change by hand (AI rule 7). */
+  | "role_refused"
   /** 400: every proposal must say why (AI rule 3). */
   | "reason_required"
   /** 400: a create can't carry a priority override (WO rule 6). */
@@ -500,9 +502,15 @@ export function decidedLine(
     : t("session.agentProposals.decided.confirmed", { name, time });
 }
 
-/** `Plant Copilot’s key was revoked at 09:52. This proposal came before, so it waits for you.` */
-export function keyRevokedLine(agentName: string, time: string): string {
-  return t("session.agentProposals.keyRevoked", { name: agentName, time });
+/** `Plant Copilot’s key was revoked at 09:52. This proposal came before, so it waits for you.` A reader who can't decide isn't told it waits for them. */
+export function keyRevokedLine(
+  agentName: string,
+  time: string,
+  mayDecide: boolean,
+): string {
+  return mayDecide
+    ? t("session.agentProposals.keyRevoked", { name: agentName, time })
+    : t("session.agentProposals.keyRevokedReader", { name: agentName, time });
 }
 
 /** `Changed since the proposal. Sam Kim moved the scheduled date at 08:40, after Plant Copilot proposed at 08:12.` */
@@ -613,6 +621,8 @@ export function agentProposeReason(code: AgentProposeCode): string {
       return t("session.agents.call.personOnly");
     case "not_yet_for_agents":
       return t("session.agents.call.notYet");
+    case "role_refused":
+      return t("session.agentProposals.refused.roleRefused");
     case "reason_required":
       return t("session.agentProposals.refused.reasonRequired");
     case "override_not_allowed":
@@ -1174,6 +1184,7 @@ export function parseAgentProposeError(
   switch (body.error) {
     case "person_only":
     case "not_yet_for_agents":
+    case "role_refused":
     case "reason_required":
     case "override_not_allowed":
     case "source_refused":

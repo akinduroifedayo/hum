@@ -419,7 +419,14 @@ describe("the proposal block (#572)", () => {
 
   it("keeps the buttons with a neutral note when the key was revoked", () => {
     const v = view({ agent: { ...agent, key_revoked_at: ago(30) } });
-    assert.match(blockHeader(v, TZ).revoked ?? "", /08:30/);
+    assert.match(
+      blockHeader(v, TZ).revoked ?? "",
+      /08:30.*so it waits for you\.$/,
+    );
+    assert.match(
+      blockHeader({ ...v, may_decide: false }, TZ).revoked ?? "",
+      /08:30\. This proposal came before\.$/,
+    );
     assert.deepEqual(blockFooter(v, input), { kind: "buttons" });
   });
 

@@ -31,7 +31,7 @@ export interface WorkOrderProposalsState {
 
 /**
  * The open work order's waiting proposals and its agent-set fields (#572).
- * Read online only, again when the record syncs; the phone keeps no copy.
+ * Read online only, again after each sync; the phone keeps no copy.
  */
 export function useWorkOrderProposals(
   proposals: PhoneProposals | undefined,
@@ -42,11 +42,13 @@ export function useWorkOrderProposals(
     update: (views: AgentProposalView[]) => AgentProposalView[],
   ) => void;
 } {
-  const [views, setViews] = useState<AgentProposalView[]>([]);
+  const [views, show] = useState<AgentProposalView[]>([]);
   const [fields, setFields] = useState<WorkOrderAgentField[]>([]);
   const [failed, setFailed] = useState(false);
   const api = proposals?.api;
   const online = proposals?.online ?? false;
+  const syncedAt = proposals?.offlineSince ?? null;
+  const asked = useRef(0);
   const live = useRef(true);
   useEffect(
     () => () => {
@@ -56,19 +58,28 @@ export function useWorkOrderProposals(
   );
   const reload = useCallback(() => {
     if (!api || !online) return;
+    const ask = ++asked.current;
     void Promise.all([
       api.onWorkOrder(workOrderId),
       api.agentFields(workOrderId),
     ]).then(([waiting, agent]) => {
-      if (!live.current) return;
-      if (waiting.kind === "ok") setViews(waiting.value.proposals);
-      else if (waiting.kind === "refused") setViews([]);
+      if (!live.current || ask !== asked.current) return;
+      if (waiting.kind === "ok") show(waiting.value.proposals);
+      else if (waiting.kind === "refused") show([]);
       setFailed(waiting.kind === "unreachable");
       if (agent.kind === "ok") setFields(agent.value);
     });
   }, [api, online, workOrderId]);
-  // A new record version is a fresh read.
-  useEffect(reload, [reload, version]);
+  // A decision here outranks a read that left before it.
+  const setViews = useCallback(
+    (update: (views: AgentProposalView[]) => AgentProposalView[]) => {
+      asked.current += 1;
+      show(update);
+    },
+    [],
+  );
+  // A proposal made or decided elsewhere leaves the record's version alone, so each sync reads again.
+  useEffect(reload, [reload, version, syncedAt]);
   return { views, fields, failed, reload, setViews };
 }
 
