@@ -25,6 +25,7 @@ import { barShowsTitle } from "../shell/layout.ts";
 import { LoadFailedNote } from "../shell/states";
 import { HumText, useShell } from "../shell/ui";
 import { Banner, BarButton, ScreenBar } from "../sites/ui";
+import type { PmDetail } from "./api.ts";
 import {
   cachedNote,
   type RemoteStatus,
@@ -63,6 +64,8 @@ export function Layer({
  * A page pushed over the PM page or PM setup (board 06): Back names the page
  * underneath, and Android back steps back to it, one page at a time.
  */
+const stay = () => {};
+
 export function PushedPage({
   title,
   detail,
@@ -82,7 +85,9 @@ export function PushedPage({
   const bottomInset = useBottomInset();
   const background = useBackground();
   const titleInBar = !ios && barShowsTitle(platform, fontScale);
-  useBack(back.onPress);
+  // Disabled during an upload or approval: Back stays here rather than
+  // falling through to the page underneath.
+  useBack(back.disabled ? stay : back.onPress);
   return (
     <View
       accessibilityViewIsModal
@@ -444,6 +449,73 @@ function ScheduleRows({
         plain
       />
     </Section>
+  );
+}
+
+// The PM page's contents, read only, for everyone who sees the PM.
+
+export type ContentsKind = "checklist" | "instructions" | "parts";
+
+export function ContentsPage({
+  data,
+  pmId,
+  kind,
+  steps,
+  parts,
+  back,
+}: {
+  data: PhonePms;
+  pmId: string;
+  kind: ContentsKind;
+  steps: readonly ChecklistStepFields[];
+  parts: readonly PartUsed[];
+  back: { label: string; onPress: () => void };
+}) {
+  if (kind === "instructions")
+    return <IssuedPage data={data} pmId={pmId} back={back} />;
+  return (
+    <PushedPage
+      title={kind === "checklist" ? pmCopy.checklist : pmCopy.parts}
+      back={back}
+    >
+      {kind === "checklist" ? (
+        <ChecklistRows steps={steps} />
+      ) : (
+        <PartRows parts={parts} />
+      )}
+    </PushedPage>
+  );
+}
+
+function IssuedPage({
+  data,
+  pmId,
+  back,
+}: {
+  data: PhonePms;
+  pmId: string;
+  back: { label: string; onPress: () => void };
+}) {
+  const { view, retry } = useRemote<PmDetail>(data, `detail:${pmId}`, () =>
+    data.api.detail(pmId),
+  );
+  const detail = shown(view);
+  return (
+    <PushedPage title={pmCopy.instructions} back={back}>
+      <RemoteState
+        view={view}
+        subject="instructions"
+        timeZone={data.timeZone}
+        retry={retry}
+        rows={3}
+      />
+      {detail ? (
+        <IssuedRows
+          instructions={detail.instructions}
+          empty={pmCopy.issuedNone}
+        />
+      ) : null}
+    </PushedPage>
   );
 }
 

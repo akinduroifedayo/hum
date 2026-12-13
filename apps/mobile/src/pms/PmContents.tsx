@@ -51,7 +51,6 @@ import {
 } from "../documents/work-order-documents.ts";
 import type { PmDetail } from "./api.ts";
 import {
-  carriedProblemText,
   listProblem,
   type PmInstructionRow,
   partRefusalAt,
@@ -109,20 +108,15 @@ export function ChecklistSetup({
   );
   const offered = shown(templates.view);
   const sections = pmChecklistSections(steps);
-  const problem =
-    refusal?.field === "checklist" ? carriedProblemText(refusal) : null;
+  const whole = listProblem(refusal, "checklist");
   const lastSection = sections.at(-1)?.name ?? "";
 
   return (
     <>
       <PushedPage title={pmCopy.checklist} back={back} done={back.onPress}>
-        {problem ? (
+        {whole ? (
           <View style={pad}>
-            <Note
-              tone="redline"
-              icon="alert"
-              body={listProblem(refusal, "checklist") ?? problem}
-            />
+            <Note tone="redline" icon="alert" body={whole} />
           </View>
         ) : null}
         {sections.length === 0 ? (

@@ -319,7 +319,8 @@ export function versionByLine(
 
 // After `Save PM`: the question, the started case and the not-permitted case.
 
-const orderName = (order: PmOpenOrder) => order.code ?? pmCopy.openWorkOrder;
+export const orderName = (order: PmOpenOrder) =>
+  order.code ?? pmCopy.openWorkOrder;
 
 /** `WO-1130 · Scheduled`, the order a question is about. */
 export function orderLine(order: PmOpenOrder): string {
