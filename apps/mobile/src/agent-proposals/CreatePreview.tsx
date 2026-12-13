@@ -69,6 +69,12 @@ export function CreatePreview({
     });
   }, [api, proposalId]);
   useEffect(load, [load]);
+  const { online } = proposals;
+  const wasOnline = useRef(online);
+  useEffect(() => {
+    if (online && !wasOnline.current) load();
+    wasOnline.current = online;
+  }, [online, load]);
   useEffect(() => {
     const timer = setTimeout(() => setWaited(true), SKELETON_DELAY_MS);
     return () => clearTimeout(timer);

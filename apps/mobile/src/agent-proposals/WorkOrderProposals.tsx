@@ -112,6 +112,10 @@ export function WorkOrderProposals({
     },
     [],
   );
+  // Back online, the blocks read again and the buttons return.
+  useEffect(() => {
+    if (proposals.online) setFailedDecision(false);
+  }, [proposals.online]);
   const later = (ms: number, run: () => void) => {
     timers.current.push(setTimeout(run, ms));
   };
