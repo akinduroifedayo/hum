@@ -260,6 +260,39 @@ export function skipWords(target: PmSkipTarget): SkipWords {
   };
 }
 
+/** `Undo` holds only until the skip starts uploading. */
+export function skipUndoable(node: PmNode): boolean {
+  return (
+    node.skip !== null &&
+    node.refusal === null &&
+    (node.sync === "saved_on_device" || node.sync === "queued")
+  );
+}
+
+/**
+ * The PMs whose skip left the outbox since the last look without a refusal:
+ * Hum took them, so the page says `Synced` until the pull shows the outcome.
+ * `before` maps a PM to the skip it had; an undone skip is in `withdrawn`.
+ */
+export function settledSkips(
+  before: ReadonlyMap<string, string>,
+  nodes: readonly PmNode[],
+  withdrawn: ReadonlySet<string>,
+): { now: Map<string, string>; synced: string[] } {
+  const now = new Map<string, string>();
+  const present = new Set<string>();
+  for (const node of nodes) {
+    present.add(node.pm.id);
+    if (node.skip) now.set(node.pm.id, node.skip.change_id);
+  }
+  const synced = [...before].flatMap(([pmId, changeId]) =>
+    present.has(pmId) && now.get(pmId) !== changeId && !withdrawn.has(changeId)
+      ? [pmId]
+      : [],
+  );
+  return { now, synced };
+}
+
 /** Why Hum refused a skip, in one sentence. */
 export function refusalText(refusal: PmNode["refusal"]): string {
   if (!refusal) return pmCopy.refused.other;

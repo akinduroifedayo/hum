@@ -20,7 +20,9 @@ import {
   previewRows,
   refusalText,
   saveFailureText,
+  settledSkips,
   skipOffer,
+  skipUndoable,
   skipWords,
   stateNote,
   stateText,
@@ -419,5 +421,46 @@ describe("a PM work order's provenance (#518)", () => {
       window: "Mon 28 Dec to Sun 3 Jan",
     });
     assert.equal(pmProvenance(order({ pm: undefined })), null);
+  });
+});
+
+describe("a skip on its way (#518)", () => {
+  const skip = (change_id: string) => ({
+    change_id,
+    cycle_index: 2,
+    reason: "Line down for the shutdown week",
+    paused: false,
+  });
+
+  it("offers Undo only until the skip starts uploading", () => {
+    assert.equal(
+      skipUndoable(node(pm(), { sync: "queued", skip: skip("c1") })),
+      true,
+    );
+    assert.equal(
+      skipUndoable(node(pm(), { sync: "uploading", skip: skip("c1") })),
+      false,
+    );
+    assert.equal(skipUndoable(node(pm())), false);
+  });
+
+  it("says Synced when a skip leaves the outbox without a refusal", () => {
+    const before = new Map([
+      [PM_A, "c1"],
+      [PM_B, "c2"],
+    ]);
+    const nodes = [node(pm()), node(pm({ id: PM_B }), { skip: skip("c2") })];
+    const { now, synced } = settledSkips(before, nodes, new Set());
+    assert.deepEqual(synced, [PM_A]);
+    assert.deepEqual([...now], [[PM_B, "c2"]]);
+  });
+
+  it("doesn't call an undone skip or a vanished PM synced", () => {
+    const before = new Map([
+      [PM_A, "c1"],
+      [PM_B, "c2"],
+    ]);
+    const { synced } = settledSkips(before, [node(pm())], new Set(["c1"]));
+    assert.deepEqual(synced, []);
   });
 });

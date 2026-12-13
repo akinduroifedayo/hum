@@ -1,0 +1,1128 @@
+import {
+  assetStateLabels,
+  dayLabel,
+  dayWithYear,
+  type PmCapabilities,
+  type PmListItem,
+  type PmOutcome,
+  type PmSkipTarget,
+  type PmStateFilter,
+  type PmView,
+  pmStateFilters,
+  spokenText,
+  type WorkSubType,
+} from "@hum/session";
+import { nativeTextStyle, radius, spacing } from "@hum/tokens";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import {
+  Keyboard,
+  ScrollView,
+  StyleSheet,
+  TextInput,
+  View,
+} from "react-native";
+import {
+  Fab,
+  FormSheet,
+  fabHeight,
+  InfoRow,
+  SearchEmpty,
+  SecondaryAction,
+  Section,
+  Segments,
+  SkeletonRows,
+} from "../asset-types/ui";
+import {
+  ActivityPanel,
+  type AuditAccess,
+  activityTabLabel,
+  useRecordActivity,
+} from "../audit/ui";
+import { Field, Footnote, Note, SegmentedField, TextButton } from "../auth/ui";
+import { RowPill } from "../locations/LocationRow";
+import { stateTag } from "../locations/view.ts";
+import { useBack } from "../shell/back-handler.ts";
+import { tabLabels } from "../shell/copy.ts";
+import { useBottomInset } from "../shell/frame";
+import { Icon } from "../shell/icons";
+import { barShowsTitle, touchTarget } from "../shell/layout.ts";
+import { LoadFailedNote } from "../shell/states";
+import { HumText, Press, useShell } from "../shell/ui";
+import { Banner, ScreenBar, Snackbar } from "../sites/ui";
+import type { PmDetail, PmsApi } from "./api.ts";
+import { pmCopy } from "./copy.ts";
+import {
+  lastText,
+  mayEdit,
+  nextText,
+  type PmEntry,
+  type PmFacts,
+  pmEntries,
+  pmListScreen,
+  refusalText,
+  settledSkips,
+  skipOffer,
+  skipUndoable,
+  skipWords,
+  stateNote,
+  stateText,
+  toleranceSource,
+  toleranceText,
+  urgencyText,
+  windowText,
+  workTypeText,
+} from "./model.ts";
+import { PmForm } from "./PmForm";
+import type { PmSkipResult } from "./store.ts";
+
+/** Asset PMs at the open site, as the shell hands them to the PM screens (#518). */
+export interface PhonePms {
+  siteId: string;
+  siteName: string;
+  /** The site's calendar day. */
+  today: string;
+  /** The phone holds the site's synced records. */
+  held: boolean;
+  online: boolean;
+  /** The last sync failed while online. */
+  failed: boolean;
+  facts: PmFacts;
+  may: PmCapabilities;
+  crews: readonly { id: string; name: string }[];
+  /** Preventive sub-types only. */
+  subTypes: readonly WorkSubType[];
+  api: PmsApi;
+  audit: AuditAccess | null;
+  skip: (
+    pmId: string,
+    target: PmSkipTarget,
+    reason: string,
+    becausePaused: boolean,
+  ) => PmSkipResult;
+  withdraw: (changeId: string) => boolean;
+  discard: (changeId: string) => void;
+  /** Sync now: after a REST save, and `Try again`. */
+  refresh: () => void;
+  onLost: (error: "signed_out" | "session_ended") => void;
+}
+
+type FormOpen = { kind: "new" } | { kind: "edit"; pmId: string };
+
+export function PmsScreen({
+  data,
+  startAt,
+  from,
+  onOpenWorkOrder,
+  onClose,
+}: {
+  data: PhonePms;
+  /** Open straight on a PM's page: Back then leaves the PM screens. */
+  startAt: string | null;
+  from: "more" | "work";
+  onOpenWorkOrder: (id: string) => void;
+  onClose: () => void;
+}) {
+  const [pmId, setPmId] = useState<string | null>(startAt);
+  const [form, setForm] = useState<FormOpen | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+  const [synced, setSynced] = useState<ReadonlySet<string>>(new Set());
+  const seen = useRef(new Map<string, string>());
+  const withdrawn = useRef(new Set<string>());
+  const entries = useMemo(() => pmEntries(data.facts), [data.facts]);
+  const entry = pmId ? entries.find((e) => e.node.pm.id === pmId) : undefined;
+
+  useEffect(() => {
+    const { now, synced: done } = settledSkips(
+      seen.current,
+      data.facts.nodes,
+      withdrawn.current,
+    );
+    seen.current = now;
+    if (done.length > 0) setSynced((was) => new Set([...was, ...done]));
+  }, [data.facts.nodes]);
+
+  useEffect(() => {
+    if (!message) return;
+    const timer = setTimeout(() => setMessage(null), 4000);
+    return () => clearTimeout(timer);
+  }, [message]);
+
+  // A PM the pull took away (another site, or deleted) closes its page.
+  const missing = pmId !== null && data.held && entry === undefined;
+  useEffect(() => {
+    if (!missing) return;
+    setForm(null);
+    setMessage(pmCopy.notFound);
+    if (startAt) onClose();
+    else setPmId(null);
+  }, [missing, startAt, onClose]);
+
+  // A role change that takes setup away closes the open form.
+  useEffect(() => {
+    if (form && !data.may.build) {
+      setForm(null);
+      setMessage(pmCopy.notAllowed);
+    }
+  }, [form, data.may.build]);
+
+  const saved = (detail: PmDetail, created: boolean) => {
+    setForm(null);
+    setMessage(created ? pmCopy.created : pmCopy.saved);
+    if (!created) setPmId(detail.pm.id);
+    data.refresh();
+  };
+  const formEntry =
+    form?.kind === "edit"
+      ? entries.find((e) => e.node.pm.id === form.pmId)
+      : undefined;
+  const page = pmId ? (
+    <PmPage
+      key={pmId}
+      data={data}
+      entry={entry ?? null}
+      synced={synced.has(pmId)}
+      backLabel={startAt ? backLabelFor(from) : pmCopy.back}
+      onBack={startAt ? onClose : () => setPmId(null)}
+      onOpenWorkOrder={onOpenWorkOrder}
+      onEdit={() => setForm({ kind: "edit", pmId })}
+      onUndo={(changeId) => {
+        withdrawn.current.add(changeId);
+        data.withdraw(changeId);
+      }}
+      onMessage={setMessage}
+    />
+  ) : null;
+  const covered = page !== null || form !== null;
+  const bottomInset = useBottomInset();
+
+  return (
+    <View style={StyleSheet.absoluteFill}>
+      {startAt ? null : (
+        <View
+          style={StyleSheet.absoluteFill}
+          pointerEvents={covered ? "none" : "auto"}
+          accessibilityElementsHidden={covered}
+          importantForAccessibility={covered ? "no-hide-descendants" : "auto"}
+        >
+          <PmList
+            data={data}
+            entries={entries}
+            backLabel={backLabelFor(from)}
+            onBack={onClose}
+            onOpen={(id) => {
+              Keyboard.dismiss();
+              setPmId(id);
+            }}
+            onNew={() => setForm({ kind: "new" })}
+          />
+        </View>
+      )}
+      {page ? (
+        <View
+          style={StyleSheet.absoluteFill}
+          pointerEvents={form ? "none" : "auto"}
+          accessibilityElementsHidden={form !== null}
+          importantForAccessibility={form ? "no-hide-descendants" : "auto"}
+        >
+          {page}
+        </View>
+      ) : null}
+      {form && (form.kind === "new" || formEntry) ? (
+        <PmForm
+          data={data}
+          entry={formEntry ?? null}
+          onSaved={saved}
+          onGone={(text) => {
+            setForm(null);
+            setMessage(text);
+            data.refresh();
+          }}
+          onClose={() => setForm(null)}
+        />
+      ) : null}
+      {message && !form ? (
+        <Snackbar text={message} bottom={bottomInset + spacing.lg} />
+      ) : null}
+    </View>
+  );
+}
+
+function backLabelFor(from: "more" | "work"): string {
+  return from === "work" ? pmCopy.workOrderBack : tabLabels.more;
+}
+
+function useBackground(): string {
+  const { colors, platform, scheme } = useShell();
+  return platform === "ios" || scheme === "dark"
+    ? colors.canvas
+    : colors.surfaceElevated;
+}
+
+// ——— the list ———
+
+function PmList({
+  data,
+  entries,
+  backLabel,
+  onBack,
+  onOpen,
+  onNew,
+}: {
+  data: PhonePms;
+  entries: readonly PmEntry[];
+  backLabel: string;
+  onBack: () => void;
+  onOpen: (id: string) => void;
+  onNew: () => void;
+}) {
+  const { colors, platform, fontScale } = useShell();
+  const bottomInset = useBottomInset();
+  const background = useBackground();
+  const ios = platform === "ios";
+  const [query, setQuery] = useState("");
+  const [state, setState] = useState<PmStateFilter>("all");
+  useBack(onBack);
+  const { screen, notice } = pmListScreen({
+    held: data.held,
+    online: data.online,
+    failed: data.failed,
+    entries,
+    filter: { query, state },
+    may: data.may,
+  });
+  const byId = useMemo(
+    () => new Map(entries.map((e) => [e.node.pm.id, e])),
+    [entries],
+  );
+  const showNew = data.may.build && data.online && data.held;
+  const filtering = screen.kind === "list" || screen.kind === "no_matches";
+  const total = screen.kind === "list" ? screen.list.total : entries.length;
+
+  let body: React.ReactNode;
+  switch (screen.kind) {
+    case "loading":
+      body = <SkeletonRows />;
+      break;
+    case "failed":
+      body = (
+        <LoadFailedNote
+          title={pmCopy.failedTitle}
+          body={pmCopy.failedBody}
+          action={{ label: pmCopy.tryAgain, onPress: data.refresh }}
+        />
+      );
+      break;
+    case "uncached":
+      body = (
+        <Banner
+          icon="no-connection"
+          lead={pmCopy.uncachedTitle}
+          body={pmCopy.uncachedBody}
+          inset={ios}
+          stacked
+        />
+      );
+      break;
+    case "empty":
+      body = (
+        <View style={[styles.empty, ios ? null : styles.margin]}>
+          <HumText
+            type="title-section"
+            color={colors.textPrimary}
+            accessibilityRole="header"
+            style={styles.centre}
+          >
+            {pmCopy.emptyTitle(data.siteName)}
+          </HumText>
+          <HumText
+            type="body"
+            color={colors.textSecondary}
+            style={styles.centre}
+          >
+            {screen.mayCreate ? pmCopy.emptyBodyBuild : pmCopy.emptyBody}
+          </HumText>
+          {screen.mayCreate ? (
+            <SecondaryAction
+              label={pmCopy.newPm}
+              onPress={onNew}
+              align="center"
+            />
+          ) : null}
+        </View>
+      );
+      break;
+    case "no_matches":
+      body = (
+        <View style={ios ? null : styles.margin}>
+          <SearchEmpty
+            title={
+              screen.query.trim()
+                ? pmCopy.noMatchTitle(screen.query.trim())
+                : pmCopy.noStateTitle(pmCopy.filters[screen.state])
+            }
+            body={pmCopy.noMatchBody}
+            reset={{
+              label: pmCopy.resetSearch,
+              onPress: () => {
+                setQuery("");
+                setState("all");
+              },
+            }}
+          />
+        </View>
+      );
+      break;
+    case "list":
+      body = screen.list.groups.map((group) => (
+        <Section
+          key={group.asset.id}
+          title={
+            group.asset.code
+              ? `${group.asset.name} · ${group.asset.code}`
+              : group.asset.name
+          }
+        >
+          {group.items.map((item) => (
+            <ListItem
+              key={itemKey(item)}
+              item={item}
+              byId={byId}
+              onOpen={onOpen}
+            />
+          ))}
+        </Section>
+      ));
+  }
+
+  return (
+    <View style={[StyleSheet.absoluteFill, { backgroundColor: background }]}>
+      <ScreenBar
+        kind="screen"
+        title={ios ? null : pmCopy.title}
+        back={{ label: backLabel, onPress: onBack }}
+        action={
+          ios && showNew
+            ? { label: pmCopy.newPm, align: "end", onPress: onNew }
+            : undefined
+        }
+      />
+      <ScrollView
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={[
+          ios ? styles.iosBody : styles.androidBody,
+          {
+            paddingBottom:
+              bottomInset +
+              spacing["3xl"] +
+              (showNew && !ios ? fabHeight + spacing.lg : 0),
+          },
+        ]}
+      >
+        {ios || !barShowsTitle(platform, fontScale) ? (
+          <View style={[styles.titleBlock, ios ? null : styles.margin]}>
+            <HumText
+              type="title-page"
+              color={colors.textPrimary}
+              accessibilityRole="header"
+            >
+              {pmCopy.title}
+            </HumText>
+            {data.held && total > 0 ? (
+              <HumText type="body" color={colors.textSecondary}>
+                {pmCopy.count(total)}
+              </HumText>
+            ) : null}
+          </View>
+        ) : null}
+        {notice === "offline" ? (
+          <Banner
+            icon="no-connection"
+            lead={pmCopy.savedOffline}
+            body=""
+            inset={ios}
+          />
+        ) : notice === "failed" ? (
+          <Banner
+            icon="alert"
+            lead={pmCopy.savedFailed}
+            body=""
+            inset={ios}
+            action={{ label: pmCopy.tryAgain, onPress: data.refresh }}
+          />
+        ) : null}
+        {filtering ? (
+          <>
+            <SearchField value={query} onChange={setQuery} />
+            <View style={ios ? null : styles.margin}>
+              <Segments
+                label={pmCopy.filterLabel}
+                stackLarge
+                value={state}
+                onChange={setState}
+                choices={pmStateFilters.map((value) => ({
+                  value,
+                  label: pmCopy.filters[value],
+                }))}
+              />
+            </View>
+          </>
+        ) : null}
+        {body}
+      </ScrollView>
+      {showNew && !ios ? (
+        <View style={[styles.fabSlot, { bottom: bottomInset + spacing.lg }]}>
+          <Fab label={pmCopy.newPm} icon="plus" onPress={onNew} />
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+const itemKey = (item: PmListItem) =>
+  item.kind === "row" ? item.row.pm.id : `week:${item.week_start}`;
+
+function ListItem({
+  item,
+  byId,
+  onOpen,
+}: {
+  item: PmListItem;
+  byId: ReadonlyMap<string, PmEntry>;
+  onOpen: (id: string) => void;
+}) {
+  const { colors } = useShell();
+  const row = (view: PmView) => (
+    <PmRow
+      key={view.pm.id}
+      view={view}
+      entry={byId.get(view.pm.id)}
+      onPress={() => onOpen(view.pm.id)}
+    />
+  );
+  if (item.kind === "row") return row(item.row);
+  return (
+    <View>
+      <HumText
+        type="meta"
+        color={colors.textSecondary}
+        style={[styles.band, styles.strong]}
+      >
+        {pmCopy.week(dayLabel(item.week_start))}
+      </HumText>
+      {item.rows.map((view, i) => (
+        <Fragment key={view.pm.id}>
+          {i > 0 ? (
+            <View style={[styles.line, { backgroundColor: colors.hairline }]} />
+          ) : null}
+          {row(view)}
+        </Fragment>
+      ))}
+    </View>
+  );
+}
+
+function PmRow({
+  view,
+  entry,
+  onPress,
+}: {
+  view: PmView;
+  entry: PmEntry | undefined;
+  onPress: () => void;
+}) {
+  const { colors, platform } = useShell();
+  const ios = platform === "ios";
+  const sync = entry?.node.sync ?? "synced";
+  const facts = [nextText(view.next), stateText(view), lastText(view.last)];
+  const pill = sync === "synced" ? null : { ...stateTag(sync), reason: null };
+  return (
+    <Press
+      label={[view.pm.title, view.pm.code, ...facts, pill?.label]
+        .filter(Boolean)
+        .join(", ")}
+      onPress={onPress}
+      style={[styles.row, { minHeight: ios ? 60 : 72 }]}
+    >
+      <View style={styles.fill}>
+        <HumText
+          type="body-large"
+          color={colors.textPrimary}
+          lines={{ normal: 2, large: "wrap" }}
+        >
+          {view.pm.title}
+        </HumText>
+        <HumText type="body" color={colors.textSecondary}>
+          {[view.pm.code, facts[0]].filter(Boolean).join(" · ")}
+        </HumText>
+        <HumText type="meta" color={colors.textSecondary}>
+          {`${facts[1]} · ${facts[2]}`}
+        </HumText>
+        {pill ? <RowPill pill={pill} style={styles.pill} fit /> : null}
+      </View>
+      {ios ? (
+        <Icon name="chevron-right" size={14} color={colors.textMuted} />
+      ) : null}
+    </Press>
+  );
+}
+
+function SearchField({
+  value,
+  onChange,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  const { colors, platform, scheme } = useShell();
+  const ios = platform === "ios";
+  return (
+    <View
+      style={[
+        styles.search,
+        ios ? null : styles.margin,
+        {
+          minHeight: touchTarget[platform].size,
+          borderRadius: ios ? radius.md + 2 : radius.pill,
+          backgroundColor: colors.surface,
+          borderColor:
+            ios && scheme === "light" ? colors.hairline : colors.hairlineStrong,
+        },
+      ]}
+    >
+      <Icon name="search" size={18} color={colors.textMuted} />
+      <TextInput
+        value={value}
+        onChangeText={onChange}
+        placeholder={pmCopy.search}
+        placeholderTextColor={colors.textMuted}
+        selectionColor={colors.focus}
+        accessibilityLabel={spokenText(pmCopy.search)}
+        autoCorrect={false}
+        spellCheck={false}
+        returnKeyType="search"
+        style={[
+          styles.searchInput,
+          {
+            color: colors.textPrimary,
+            fontSize: nativeTextStyle(platform, "body-large").fontSize,
+          },
+        ]}
+      />
+      {value ? (
+        <Press
+          label={pmCopy.clearSearch}
+          onPress={() => onChange("")}
+          style={styles.clear}
+        >
+          <Icon name="close" size={16} color={colors.textMuted} />
+        </Press>
+      ) : null}
+    </View>
+  );
+}
+
+// ——— a PM's page ———
+
+function PmPage({
+  data,
+  entry,
+  synced,
+  backLabel,
+  onBack,
+  onOpenWorkOrder,
+  onEdit,
+  onUndo,
+  onMessage,
+}: {
+  data: PhonePms;
+  /** null until the phone holds the PM (a work order opened it early). */
+  entry: PmEntry | null;
+  synced: boolean;
+  backLabel: string;
+  onBack: () => void;
+  onOpenWorkOrder: (id: string) => void;
+  onEdit: () => void;
+  onUndo: (changeId: string) => void;
+  onMessage: (text: string) => void;
+}) {
+  const { colors, platform, fontScale } = useShell();
+  const bottomInset = useBottomInset();
+  const background = useBackground();
+  const ios = platform === "ios";
+  const [skipping, setSkipping] = useState<PmSkipTarget | null>(null);
+  const activity = useRecordActivity(
+    entry ? data.audit : null,
+    "pm",
+    entry?.node.pm.id ?? "",
+  );
+  useBack(onBack);
+  const pm = entry?.node.pm;
+  const title = pm?.title ?? pmCopy.title;
+
+  return (
+    <View style={[StyleSheet.absoluteFill, { backgroundColor: background }]}>
+      <ScreenBar
+        kind="screen"
+        title={ios ? null : (pm?.code ?? pmCopy.title)}
+        back={{ label: backLabel, onPress: onBack }}
+      />
+      <ScrollView
+        onScroll={data.audit?.maySee ? activity.onScroll : undefined}
+        scrollEventThrottle={100}
+        contentContainerStyle={[
+          ios ? styles.iosBody : styles.androidBody,
+          { paddingBottom: bottomInset + spacing["3xl"] },
+        ]}
+      >
+        {ios || !barShowsTitle(platform, fontScale) ? (
+          <View style={[styles.titleBlock, ios ? null : styles.margin]}>
+            <HumText
+              type="title-page"
+              color={colors.textPrimary}
+              accessibilityRole="header"
+            >
+              {title}
+            </HumText>
+            {entry ? (
+              <HumText type="body" color={colors.textSecondary}>
+                {[pm?.code, entry.asset.name].filter(Boolean).join(" · ")}
+              </HumText>
+            ) : null}
+          </View>
+        ) : (
+          <View style={[styles.titleBlock, styles.margin]}>
+            <HumText
+              type="title-section"
+              color={colors.textPrimary}
+              accessibilityRole="header"
+            >
+              {title}
+            </HumText>
+            {entry ? (
+              <HumText type="body" color={colors.textSecondary}>
+                {entry.asset.name}
+              </HumText>
+            ) : null}
+          </View>
+        )}
+        {entry ? (
+          <PageBody
+            data={data}
+            entry={entry}
+            synced={synced}
+            onOpenWorkOrder={onOpenWorkOrder}
+            onSkip={setSkipping}
+            onEdit={onEdit}
+            onUndo={onUndo}
+          />
+        ) : data.held ? null : (
+          <Banner
+            icon="no-connection"
+            lead={pmCopy.uncachedTitle}
+            body={pmCopy.uncachedBody}
+            inset={ios}
+            stacked
+          />
+        )}
+        {entry && data.audit?.maySee ? (
+          <>
+            <Section title={activityTabLabel(activity)} />
+            <View style={ios ? styles.bleed : null}>
+              <ActivityPanel
+                activity={activity}
+                access={data.audit}
+                name={entry.node.pm.title}
+                code={entry.node.pm.code}
+              />
+            </View>
+          </>
+        ) : null}
+      </ScrollView>
+      {skipping && entry ? (
+        <SkipSheet
+          data={data}
+          entry={entry}
+          target={skipping}
+          onDone={(text) => {
+            setSkipping(null);
+            onMessage(text);
+          }}
+          onClose={() => setSkipping(null)}
+        />
+      ) : null}
+    </View>
+  );
+}
+
+function PageBody({
+  data,
+  entry,
+  synced,
+  onOpenWorkOrder,
+  onSkip,
+  onEdit,
+  onUndo,
+}: {
+  data: PhonePms;
+  entry: PmEntry;
+  synced: boolean;
+  onOpenWorkOrder: (id: string) => void;
+  onSkip: (target: PmSkipTarget) => void;
+  onEdit: () => void;
+  onUndo: (changeId: string) => void;
+}) {
+  const { platform } = useShell();
+  const ios = platform === "ios";
+  const { node, view } = entry;
+  const pm = node.pm;
+  const note = stateNote(entry);
+  const skipTarget = skipOffer(entry, data.may);
+  const editable = mayEdit(entry, data.may, data.online);
+  const open = view.open;
+  const subType = data.subTypes.find((s) => s.id === pm.sub_type_id);
+  const crew = data.crews.find((c) => c.id === pm.default_crew_id);
+  const pad = ios ? null : styles.margin;
+
+  return (
+    <>
+      {note ? (
+        <View style={pad}>
+          <Note
+            tone={view.pausedBy ? "redline" : "neutral"}
+            icon={view.state === "ended" ? "archive" : "clock"}
+            body={note}
+          />
+        </View>
+      ) : null}
+      {node.skip && node.refusal ? (
+        <View style={pad}>
+          <Note
+            tone="redline"
+            icon="alert"
+            title={pmCopy.refusedTitle}
+            body={refusalText(node.refusal)}
+            action={
+              <TextButton
+                align="start"
+                label={pmCopy.discard}
+                onPress={() => data.discard(node.refusal?.change_id ?? "")}
+              />
+            }
+          />
+        </View>
+      ) : node.skip ? (
+        <Section foot={pmCopy.pendingKeeps}>
+          <InfoRow
+            label={pmCopy.pendingSkip(node.skip.cycle_index)}
+            detail={node.skip.reason}
+            trailing={
+              node.sync === "synced" ? undefined : (
+                <RowPill pill={{ ...stateTag(node.sync), reason: null }} />
+              )
+            }
+            plain
+          />
+          {skipUndoable(node) ? (
+            <InfoRow
+              label={pmCopy.undo}
+              onPress={() => onUndo(node.skip?.change_id ?? "")}
+            />
+          ) : null}
+        </Section>
+      ) : synced ? (
+        <View style={pad}>
+          <RowPill
+            pill={{ label: pmCopy.skipSynced, tone: "clear", reason: null }}
+          />
+        </View>
+      ) : null}
+      <Section>
+        <InfoRow
+          label={pmCopy.nextDue}
+          value={nextText(view.next)}
+          detail={view.next.kind === "date" ? stateText(view) : undefined}
+          plain
+        />
+        <InfoRow
+          label={pmCopy.openWorkOrder}
+          value={open ? (open.code ?? pmCopy.openWorkOrder) : pmCopy.noneOpen}
+          detail={
+            open
+              ? (windowText(open.on_time_from, open.on_time_through) ??
+                undefined)
+              : undefined
+          }
+          onPress={open ? () => onOpenWorkOrder(open.id) : undefined}
+          plain={!open}
+        />
+        <InfoRow
+          label={pmCopy.lastOutcome}
+          value={
+            view.last ? pmCopy.outcomes[view.last.outcome] : pmCopy.noCyclesYet
+          }
+          detail={
+            view.last?.ended_on
+              ? pmCopy.ended(dayWithYear(view.last.ended_on))
+              : undefined
+          }
+          plain
+        />
+      </Section>
+      {skipTarget || editable ? (
+        <View style={[styles.actions, pad]}>
+          {skipTarget ? (
+            <SecondaryAction
+              label={pmCopy.skip}
+              onPress={() => onSkip(skipTarget)}
+            />
+          ) : null}
+          {editable ? (
+            <SecondaryAction label={pmCopy.editPm} onPress={onEdit} />
+          ) : null}
+        </View>
+      ) : null}
+      <HistorySection
+        history={entry.history}
+        onOpenWorkOrder={onOpenWorkOrder}
+      />
+      <Section title={pmCopy.schedule}>
+        <InfoRow label={pmCopy.trigger} value={pmCopy.timeInterval} plain />
+        <InfoRow
+          label={pmCopy.interval}
+          value={pmCopy.every(pm.interval_days)}
+          plain
+        />
+        <InfoRow
+          label={pmCopy.mode}
+          value={pm.mode === "fixed" ? pmCopy.fixed : pmCopy.floating}
+          detail={pm.mode === "fixed" ? pmCopy.fixedLine : pmCopy.floatingLine}
+          plain
+        />
+        <InfoRow
+          label={pmCopy.startDate}
+          value={dayWithYear(pm.start_on)}
+          plain
+        />
+        <InfoRow
+          label={pmCopy.leadDays}
+          value={pmCopy.days(pm.lead_days)}
+          plain
+        />
+        <InfoRow
+          label={pmCopy.tolerance}
+          value={toleranceText(view.tolerance)}
+          detail={toleranceSource(view.tolerance)}
+          plain
+        />
+      </Section>
+      <Section title={pmCopy.workDefaults}>
+        <InfoRow
+          label={pmCopy.workType}
+          value={workTypeText(subType?.name ?? null)}
+          plain
+        />
+        <InfoRow label={pmCopy.urgency} value={urgencyText(pm)} plain />
+        <InfoRow
+          label={pmCopy.estimatedHours}
+          value={
+            pm.estimated_hours === null
+              ? pmCopy.none
+              : pmCopy.hours(pm.estimated_hours)
+          }
+          plain
+        />
+        <InfoRow
+          label={pmCopy.defaultCrew}
+          value={crew?.name ?? pmCopy.none}
+          plain
+        />
+      </Section>
+    </>
+  );
+}
+
+function HistorySection({
+  history,
+  onOpenWorkOrder,
+}: {
+  history: readonly PmOutcome[];
+  onOpenWorkOrder: (id: string) => void;
+}) {
+  const { colors } = useShell();
+  if (history.length === 0)
+    return (
+      <Section title={pmCopy.history}>
+        <View style={styles.pad}>
+          <HumText type="body-large" color={colors.textPrimary}>
+            {pmCopy.noHistoryTitle}
+          </HumText>
+          <HumText type="body" color={colors.textSecondary}>
+            {pmCopy.noHistoryBody}
+          </HumText>
+        </View>
+      </Section>
+    );
+  return (
+    <Section title={pmCopy.history} count={history.length}>
+      {history.map((outcome) => {
+        const orderId = outcome.work_order_id;
+        return (
+          <InfoRow
+            key={outcome.id}
+            label={
+              outcome.due_on
+                ? pmCopy.cycleDue(outcome.cycle_index, dayLabel(outcome.due_on))
+                : pmCopy.cycle(outcome.cycle_index)
+            }
+            value={pmCopy.outcomes[outcome.outcome]}
+            detail={
+              [
+                pmCopy.ended(dayWithYear(outcome.ended_on)),
+                outcome.work_order_code,
+                outcome.reason,
+              ]
+                .filter(Boolean)
+                .join(" · ") || undefined
+            }
+            onPress={orderId ? () => onOpenWorkOrder(orderId) : undefined}
+            plain={!orderId}
+          />
+        );
+      })}
+    </Section>
+  );
+}
+
+// ——— Skip cycle ———
+
+function SkipSheet({
+  data,
+  entry,
+  target,
+  onDone,
+  onClose,
+}: {
+  data: PhonePms;
+  entry: PmEntry;
+  target: PmSkipTarget;
+  onDone: (message: string) => void;
+  onClose: () => void;
+}) {
+  const { colors } = useShell();
+  const [reason, setReason] = useState("");
+  const [why, setWhy] = useState<"paused" | "other">(
+    target.pausedBy ? "paused" : "other",
+  );
+  const [problem, setProblem] = useState<"blank" | "too_long" | null>(null);
+  const words = skipWords(target);
+  const confirm = () => {
+    const result = data.skip(
+      entry.node.pm.id,
+      target,
+      reason,
+      why === "paused" && target.pausedBy !== null,
+    );
+    if (result.ok) return onDone(pmCopy.skipSaved);
+    if (result.problem === "pm_missing") return onDone(pmCopy.skipMissing);
+    setProblem(result.problem);
+  };
+  return (
+    <FormSheet
+      title={pmCopy.skip}
+      confirm={{
+        label: pmCopy.skip,
+        disabled: reason.trim() === "",
+        busy: false,
+        onPress: confirm,
+      }}
+      onClose={onClose}
+    >
+      <View style={styles.sheetBody}>
+        <HumText type="body-large" color={colors.textPrimary}>
+          {words.question}
+        </HumText>
+        <HumText type="body" color={colors.textSecondary}>
+          {words.order}
+        </HumText>
+        {target.pausedBy ? (
+          <>
+            <SegmentedField
+              label={pmCopy.skipWhy}
+              value={why}
+              onChange={setWhy}
+              choices={[
+                {
+                  value: "paused",
+                  label: pmCopy.skipBecausePaused(
+                    assetStateLabels[target.pausedBy],
+                  ),
+                },
+                { value: "other", label: pmCopy.skipOtherReason },
+              ]}
+            />
+            <Footnote>{pmCopy.skipPausedNote}</Footnote>
+          </>
+        ) : null}
+        <Field
+          label={pmCopy.reason}
+          value={reason}
+          onChangeText={(text) => {
+            setReason(text);
+            setProblem(null);
+          }}
+          help={pmCopy.reasonHelp}
+          error={problem ? pmCopy.reasonProblems[problem] : undefined}
+          multiline
+          autoFocus
+        />
+        {data.online ? null : (
+          <Note tone="neutral" icon="no-connection" body={pmCopy.skipOffline} />
+        )}
+      </View>
+    </FormSheet>
+  );
+}
+
+const styles = StyleSheet.create({
+  fill: { flex: 1 },
+  centre: { textAlign: "center" },
+  strong: { fontWeight: "600" },
+  iosBody: { paddingHorizontal: spacing.lg, gap: spacing.lg },
+  androidBody: { paddingTop: spacing.sm, gap: spacing.md },
+  titleBlock: { gap: spacing.unit, paddingHorizontal: spacing.unit },
+  margin: { marginHorizontal: spacing.lg },
+  bleed: { marginHorizontal: -spacing.lg },
+  pad: { padding: spacing.lg, gap: spacing.unit },
+  empty: {
+    alignItems: "center",
+    gap: spacing.sm,
+    paddingVertical: spacing["2xl"],
+  },
+  search: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+    paddingLeft: spacing.md,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  searchInput: { flex: 1, minWidth: 0, paddingVertical: spacing.sm },
+  clear: {
+    width: 44,
+    alignSelf: "stretch",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  row: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.md,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.sm,
+  },
+  band: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm },
+  line: { height: StyleSheet.hairlineWidth, marginLeft: spacing.lg },
+  pill: { alignSelf: "flex-start", marginTop: spacing.unit },
+  actions: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
+  sheetBody: { gap: spacing.lg },
+  fabSlot: { position: "absolute", right: spacing.lg },
+});
