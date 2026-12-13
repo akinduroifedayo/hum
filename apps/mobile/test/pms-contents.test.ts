@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type {
   DocumentSummary,
-  PmIssuedInstruction,
+  InstructionFile,
+  InstructionRow,
   PmOpenOrder,
 } from "@hum/session";
 import {
@@ -13,7 +14,7 @@ import {
   listProblem,
   partRefusalAt,
   partRowProblem,
-  pmInstructionRows,
+  pmInstructionItems,
   pmReadCache,
   readStatus,
   remoteView,
@@ -200,7 +201,7 @@ describe("contents problems", () => {
 });
 
 describe("work instruction rows", () => {
-  const file = (number: number) => ({
+  const file = (number: number): InstructionFile => ({
     id: `f-${number}`,
     number,
     file_name: "isolation.pdf",
@@ -210,44 +211,64 @@ describe("work instruction rows", () => {
     created_by_name: "Priya Nair",
     digest: "d",
     part_size: 1000,
+    approval: null,
   });
-  const doc = (id: string, title: string, newest: number) =>
-    ({
-      id,
-      title,
-      newest: file(newest),
-      open_notes: 0,
-      archived_at: null,
-      keep_on_phones: false,
-    }) as unknown as DocumentSummary;
-  const issued = (
-    document_id: string,
+  const row = (
+    id: string,
+    title: string,
     safety: boolean,
-    number: number,
-  ): PmIssuedInstruction =>
-    ({
-      document_id,
-      title: "",
-      safety,
-      version_id: `v-${number}`,
-      number,
-    }) as PmIssuedInstruction;
+    state: InstructionRow["state"],
+  ): InstructionRow => ({
+    id,
+    title,
+    safety,
+    archived_at: null,
+    state,
+    open: state.kind === "issued" ? state.issued : file(state.waiting.number),
+    use_newest: null,
+    status: [],
+  });
+  const waiting = (number: number) => ({
+    version_id: `f-${number}`,
+    number,
+    approve: true,
+  });
 
   it("says which version Hum issues and what waits for approval", () => {
-    const rows = pmInstructionRows(
-      [
-        doc("a", "Lubrication guide", 3),
-        doc("b", "Compressor intake isolation", 3),
-        doc("c", "Lockout steps", 1),
+    const rows = pmInstructionItems({
+      documents: [
+        {
+          id: "b",
+          title: "Compressor intake isolation",
+          newest: file(3),
+          open_notes: 0,
+          archived_at: null,
+          keep_on_phones: false,
+        } as unknown as DocumentSummary,
       ],
-      [issued("a", false, 3), issued("b", true, 2)],
-    );
+      instructions: [
+        row("a", "Lubrication guide", false, {
+          kind: "issued",
+          issued: file(3),
+          waiting: null,
+        }),
+        row("b", "Compressor intake isolation", true, {
+          kind: "issued",
+          issued: file(2),
+          waiting: waiting(3),
+        }),
+        row("c", "Lockout steps", true, {
+          kind: "unapproved",
+          waiting: waiting(1),
+        }),
+      ],
+    });
     assert.deepEqual(
-      rows.map((r) => [r.issued, r.waiting]),
+      rows.map((r) => [r.issued, r.waiting, r.newest.number]),
       [
-        [3, false],
-        [2, true],
-        [null, true],
+        [3, false, 3],
+        [2, true, 3],
+        [null, true, 1],
       ],
     );
     assert.match(rows[1]?.line ?? "", /Version 3 waiting for approval$/);

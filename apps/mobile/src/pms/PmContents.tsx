@@ -52,10 +52,10 @@ import {
 import type { PmDetail } from "./api.ts";
 import {
   listProblem,
-  type PmInstructionRow,
+  type PmInstructionItem,
   partRefusalAt,
   partRowProblem,
-  pmInstructionRows,
+  pmInstructionItems,
   type StepDraft,
   type StepDraftProblem,
   stepDraftOf,
@@ -603,15 +603,12 @@ function SavedInstructions({
     () =>
       api ? api.pm(pmId) : Promise.resolve({ kind: "unreachable" as const }),
   );
+  // Kept for the form's and the PM page's instructions line.
   const detail = useRemote<PmDetail>(data, `detail:${pmId}`, () =>
     data.api.detail(pmId),
   );
   const list = shown(documents.view);
-  const issued = shown(detail.view);
-  const rows =
-    list && issued
-      ? pmInstructionRows(list.documents, issued.instructions)
-      : null;
+  const rows = list ? pmInstructionItems(list) : null;
   const open =
     route?.kind === "view" ? rows?.find((r) => r.id === route.id) : undefined;
   const reload = () => {
@@ -625,8 +622,6 @@ function SavedInstructions({
     reload();
     onChanged();
   };
-  const loading =
-    documents.view.kind !== "ready" ? documents.view : detail.view;
 
   return (
     <>
@@ -644,7 +639,7 @@ function SavedInstructions({
             {message ? <Footnote>{message}</Footnote> : null}
           </View>
           <RemoteState
-            view={loading}
+            view={documents.view}
             subject="instructions"
             timeZone={data.timeZone}
             retry={reload}
@@ -743,7 +738,7 @@ function InstructionPage({
   onRefused,
 }: {
   api: NonNullable<ReturnType<typeof useDocumentsAccess>>["api"];
-  row: PmInstructionRow;
+  row: PmInstructionItem;
   online: boolean;
   mayApprove: boolean;
   busy: boolean;

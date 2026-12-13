@@ -178,6 +178,7 @@ export function parsePmDocuments(body: unknown): OwnerDocuments<"pm"> {
   return {
     owner: { ...owner, kind: owner.kind },
     documents: list(v.documents, summaryOf),
+    instructions: list(v.instructions, instructionRowOf),
     powers: powersOf(v.powers),
     max_file_bytes: count(v.max_file_bytes),
   };

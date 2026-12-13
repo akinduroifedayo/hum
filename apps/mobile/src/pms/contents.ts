@@ -6,14 +6,13 @@ import {
   checklistStepKindLabels,
   checklistStepProblem,
   type DocumentFile,
-  type DocumentSummary,
   dayLabel,
   limitsLine,
   normaliseStepFields,
+  type OwnerDocuments,
   type PmAfterSave,
   type PmApplyRefusal,
   type PmCarriesRefusal,
-  type PmIssuedInstruction,
   type PmOpenOrder,
   type PmPartDraft,
   pmContentsOf,
@@ -196,7 +195,7 @@ export function partRefusalAt(
 
 // Work instructions on a saved PM: the documents beside what Hum issues.
 
-export interface PmInstructionRow {
+export interface PmInstructionItem {
   id: string;
   title: string;
   newest: DocumentFile;
@@ -207,31 +206,28 @@ export interface PmInstructionRow {
   line: string;
 }
 
-/**
- * Hum issues every instruction's newest version, except that a safety
- * procedure issues its newest approved one; so a document missing from the
- * issued list is a safety procedure with nothing approved yet.
- */
-export function pmInstructionRows(
-  documents: readonly DocumentSummary[],
-  issued: readonly PmIssuedInstruction[],
-): PmInstructionRow[] {
-  return documents.map((doc) => {
-    const out = issued.find((i) => i.document_id === doc.id);
-    const safety = out ? out.safety : true;
-    const number = out ? out.number : null;
-    const waiting = safety && doc.newest.number > (number ?? 0);
-    const state = pmInstructionState({ title: doc.title, safety, number });
+/** Hum's instruction rows, each with the file the viewer opens here. */
+export function pmInstructionItems(
+  list: Pick<OwnerDocuments<"pm">, "documents" | "instructions">,
+): PmInstructionItem[] {
+  return (list.instructions ?? []).map((row) => {
+    const { state } = row;
+    const number = state.kind === "issued" ? state.issued.number : null;
+    const line = pmInstructionState({
+      title: row.title,
+      safety: row.safety,
+      number,
+    });
     return {
-      id: doc.id,
-      title: doc.title,
-      newest: doc.newest,
+      id: row.id,
+      title: row.title,
+      newest: list.documents.find((d) => d.id === row.id)?.newest ?? row.open,
       issued: number,
-      waiting,
+      waiting: state.waiting !== null,
       line:
-        waiting && number !== null
-          ? pmCopy.waitingLine(state, doc.newest.number)
-          : state,
+        state.waiting && number !== null
+          ? pmCopy.waitingLine(line, state.waiting.number)
+          : line,
     };
   });
 }

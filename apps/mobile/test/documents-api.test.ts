@@ -290,6 +290,7 @@ test("a PM's work instructions load from the PM, and another owner's list is ref
       return Response.json({
         owner,
         documents: [],
+        instructions: [],
         powers,
         max_file_bytes: 1000,
       });
