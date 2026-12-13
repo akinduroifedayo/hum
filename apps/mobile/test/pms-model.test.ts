@@ -5,12 +5,16 @@ import {
   type Pm,
   type PmOutcome,
   pmCapabilities,
+  pmDraftOf,
   pmPreview,
   type WorkOrder,
 } from "@hum/session";
 import {
+  happenedText,
+  lastRecordedDue,
   mayEdit,
   nextText,
+  openOrderText,
   type PmAsset,
   type PmEntry,
   pmEntries,
@@ -28,6 +32,7 @@ import {
   stateNote,
   stateText,
   toleranceText,
+  weekBandText,
 } from "../src/pms/model.ts";
 import type { PmNode } from "../src/pms/store.ts";
 
@@ -489,5 +494,90 @@ describe("the site tolerance field (#518)", () => {
         changed: true,
       });
     assert.equal(siteToleranceEdit("0", 0.1).share, 0);
+  });
+});
+
+describe("PM page and list words, as web reads them (#518)", () => {
+  it("names a week band as one week on one asset", () => {
+    assert.equal(weekBandText("2026-12-14"), "Same asset · 14–20 Dec");
+    assert.equal(weekBandText("2026-11-30"), "Same asset · 30 Nov–6 Dec");
+    assert.equal(weekBandText("2026-12-28"), "Same asset · 28 Dec–3 Jan");
+  });
+
+  it("gives the open order's due point and on-time window", () => {
+    const open = {
+      id: ORDER,
+      code: "WO-1042",
+      status: "scheduled" as const,
+      cycle_index: 3,
+      due_on: "2026-12-16",
+      version: 1,
+      on_time_from: "2026-12-13",
+      on_time_through: "2026-12-19",
+      group_key: null,
+    };
+    assert.equal(
+      openOrderText(open),
+      "Due Wed 16 Dec · On-time window 13–19 Dec",
+    );
+    assert.equal(
+      openOrderText({ ...open, on_time_from: null, on_time_through: null }),
+      "Due Wed 16 Dec",
+    );
+  });
+
+  it("says what each recorded cycle did, with its reason and order", () => {
+    assert.equal(
+      happenedText(outcome({ work_order_code: "WO-1042" })),
+      "Completed Wed 2 Dec · WO-1042",
+    );
+    assert.equal(
+      happenedText(
+        outcome({
+          outcome: "skipped",
+          reason: "Line down for the changeover",
+          work_order_code: "WO-1042",
+        }),
+      ),
+      "Line down for the changeover · WO-1042 cancelled",
+    );
+    assert.equal(happenedText(outcome({ outcome: "skipped" })), "Skipped");
+    assert.equal(
+      happenedText(outcome({ outcome: "paused" })),
+      "Asset not in service. Left out of compliance.",
+    );
+    assert.equal(
+      happenedText(outcome({ outcome: "overdue", due_on: null })),
+      "The previous work order was still open. No additional work order was created.",
+    );
+  });
+
+  it("takes the latest recorded due point for the preview", () => {
+    assert.equal(lastRecordedDue([]), null);
+    assert.equal(
+      lastRecordedDue([
+        outcome({ due_on: "2026-11-01" }),
+        outcome({ due_on: null }),
+        outcome({ due_on: "2026-12-01" }),
+      ]),
+      "2026-12-01",
+    );
+  });
+
+  it("shows a changed schedule applying after the open order", () => {
+    const saved = pm({ open_due_on: "2026-12-31" });
+    const draft = { ...pmDraftOf(saved), interval_days: "45" };
+    const rows = previewRows(
+      pmPreview(draft, {
+        today: "2026-12-13",
+        siteShare: 0.1,
+        current: saved,
+        lastDue: "2026-12-01",
+      }),
+    );
+    assert.deepEqual(rows.at(-1), {
+      label: "Current next due",
+      value: "Applies after the open work order, due Thu 31 Dec 2026",
+    });
   });
 });

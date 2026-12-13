@@ -52,9 +52,11 @@ import { Banner, ScreenBar, Snackbar } from "../sites/ui";
 import type { PmDetail, PmsApi } from "./api.ts";
 import { pmCopy } from "./copy.ts";
 import {
+  happenedText,
   lastText,
   mayEdit,
   nextText,
+  openOrderText,
   type PmEntry,
   type PmFacts,
   pmEntries,
@@ -69,7 +71,7 @@ import {
   toleranceSource,
   toleranceText,
   urgencyText,
-  windowText,
+  weekBandText,
   workTypeText,
 } from "./model.ts";
 import { PmForm } from "./PmForm";
@@ -147,7 +149,6 @@ export function PmsScreen({
     return () => clearTimeout(timer);
   }, [message]);
 
-  // A PM the pull took away (another site, or deleted) closes its page.
   const missing = pmId !== null && data.held && entry === undefined;
   useEffect(() => {
     if (!missing) return;
@@ -157,7 +158,6 @@ export function PmsScreen({
     else setPmId(null);
   }, [missing, startAt, onClose]);
 
-  // A role change that takes setup away closes the open form.
   useEffect(() => {
     if (form && !data.may.build) {
       setForm(null);
@@ -257,8 +257,6 @@ function useBackground(): string {
     ? colors.canvas
     : colors.surfaceElevated;
 }
-
-// ——— the list ———
 
 function PmList({
   data,
@@ -507,7 +505,7 @@ function ListItem({
         color={colors.textSecondary}
         style={[styles.band, styles.strong]}
       >
-        {pmCopy.week(dayLabel(item.week_start))}
+        {weekBandText(item.week_start)}
       </HumText>
       {item.rows.map((view, i) => (
         <Fragment key={view.pm.id}>
@@ -533,11 +531,12 @@ function PmRow({
   const { colors, platform } = useShell();
   const ios = platform === "ios";
   const sync = entry?.node.sync ?? "synced";
+  const interval = pmCopy.every(view.pm.interval_days);
   const facts = [nextText(view.next), stateText(view), lastText(view.last)];
   const pill = sync === "synced" ? null : { ...stateTag(sync), reason: null };
   return (
     <Press
-      label={[view.pm.title, view.pm.code, ...facts, pill?.label]
+      label={[view.pm.title, view.pm.code, interval, ...facts, pill?.label]
         .filter(Boolean)
         .join(", ")}
       onPress={onPress}
@@ -552,10 +551,13 @@ function PmRow({
           {view.pm.title}
         </HumText>
         <HumText type="body" color={colors.textSecondary}>
-          {[view.pm.code, facts[0]].filter(Boolean).join(" · ")}
+          {[view.pm.code, interval].filter(Boolean).join(" · ")}
+        </HumText>
+        <HumText type="body" color={colors.textPrimary}>
+          {`${facts[0]} · ${facts[1]}`}
         </HumText>
         <HumText type="meta" color={colors.textSecondary}>
-          {`${facts[1]} · ${facts[2]}`}
+          {facts[2]}
         </HumText>
         {pill ? <RowPill pill={pill} style={styles.pill} fit /> : null}
       </View>
@@ -621,8 +623,6 @@ function SearchField({
   );
 }
 
-// ——— a PM's page ———
-
 function PmPage({
   data,
   entry,
@@ -685,7 +685,9 @@ function PmPage({
             </HumText>
             {entry ? (
               <HumText type="body" color={colors.textSecondary}>
-                {[pm?.code, entry.asset.name].filter(Boolean).join(" · ")}
+                {[pm?.code, entry.asset.name, entry.asset.code]
+                  .filter(Boolean)
+                  .join(" · ")}
               </HumText>
             ) : null}
           </View>
@@ -700,7 +702,9 @@ function PmPage({
             </HumText>
             {entry ? (
               <HumText type="body" color={colors.textSecondary}>
-                {entry.asset.name}
+                {[entry.asset.name, entry.asset.code]
+                  .filter(Boolean)
+                  .join(" · ")}
               </HumText>
             ) : null}
           </View>
@@ -846,12 +850,7 @@ function PageBody({
         <InfoRow
           label={pmCopy.openWorkOrder}
           value={open ? (open.code ?? pmCopy.openWorkOrder) : pmCopy.noneOpen}
-          detail={
-            open
-              ? (windowText(open.on_time_from, open.on_time_through) ??
-                undefined)
-              : undefined
-          }
+          detail={open ? openOrderText(open) : undefined}
           onPress={open ? () => onOpenWorkOrder(open.id) : undefined}
           plain={!open}
         />
@@ -860,11 +859,7 @@ function PageBody({
           value={
             view.last ? pmCopy.outcomes[view.last.outcome] : pmCopy.noCyclesYet
           }
-          detail={
-            view.last?.ended_on
-              ? pmCopy.ended(dayWithYear(view.last.ended_on))
-              : undefined
-          }
+          detail={view.last ? happenedText(view.last) : undefined}
           plain
         />
       </Section>
@@ -936,6 +931,11 @@ function PageBody({
           value={crew?.name ?? pmCopy.none}
           plain
         />
+        <InfoRow
+          label={pmCopy.pmVersion}
+          value={pmCopy.version(pm.version)}
+          plain
+        />
       </Section>
     </>
   );
@@ -975,15 +975,7 @@ function HistorySection({
                 : pmCopy.cycle(outcome.cycle_index)
             }
             value={pmCopy.outcomes[outcome.outcome]}
-            detail={
-              [
-                pmCopy.ended(dayWithYear(outcome.ended_on)),
-                outcome.work_order_code,
-                outcome.reason,
-              ]
-                .filter(Boolean)
-                .join(" · ") || undefined
-            }
+            detail={happenedText(outcome)}
             onPress={orderId ? () => onOpenWorkOrder(orderId) : undefined}
             plain={!orderId}
           />
@@ -992,8 +984,6 @@ function HistorySection({
     </Section>
   );
 }
-
-// ——— Skip cycle ———
 
 function SkipSheet({
   data,

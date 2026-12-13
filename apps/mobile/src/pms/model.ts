@@ -12,6 +12,7 @@ import {
   type PmList,
   type PmListAsset,
   type PmNext,
+  type PmOpenOrder,
   type PmOutcome,
   type PmPreview,
   type PmSkipTarget,
@@ -30,7 +31,6 @@ import {
 import { pmCopy } from "./copy.ts";
 import type { PmNode } from "./store.ts";
 
-/** An asset as the PM screens name it. */
 export interface PmAsset extends PmListAsset {
   state: AssetState;
 }
@@ -44,7 +44,6 @@ export interface PmFacts {
   siteShare: number | null;
 }
 
-/** One PM with what its row and page show. */
 export interface PmEntry {
   node: PmNode;
   view: PmView;
@@ -116,7 +115,6 @@ export interface PmListInput {
   may: PmCapabilities;
 }
 
-/** What the list shows, and the note on saved data when it can't refresh. */
 export function pmListScreen(input: PmListInput): {
   screen: PmListScreen;
   notice: "offline" | "failed" | null;
@@ -149,8 +147,6 @@ export function pmListScreen(input: PmListInput): {
     };
   return { screen: { kind: "list", list }, notice };
 }
-
-// ——— words for a PM ———
 
 export function nextText(next: PmNext): string {
   switch (next.kind) {
@@ -212,10 +208,68 @@ export function siteToleranceEdit(
   };
 }
 
-export function windowText(from: string | null, through: string | null) {
-  return from && through
-    ? pmCopy.windowValue(dayLabel(from), dayLabel(through))
-    : null;
+const shortDay = (withMonth: boolean) =>
+  new Intl.DateTimeFormat("en-GB", {
+    day: "numeric",
+    ...(withMonth && { month: "short" }),
+    timeZone: "UTC",
+  });
+
+const at = (day: string) => new Date(`${day}T00:00:00Z`);
+
+/** Two site days as one range, as web writes it: `11–17 Dec`, `28 Nov–4 Dec`. */
+export function rangeText(from: string, through: string): string {
+  const sameMonth = from.slice(0, 7) === through.slice(0, 7);
+  return `${shortDay(!sameMonth).format(at(from))}–${shortDay(true).format(at(through))}`;
+}
+
+/** The scheduler's week band: one asset's PMs due in the week from `start`. */
+export function weekBandText(start: string): string {
+  const end = new Date(at(start).getTime() + 6 * 86_400_000);
+  return pmCopy.weekBand(rangeText(start, end.toISOString().slice(0, 10)));
+}
+
+export function openOrderText(open: PmOpenOrder): string {
+  return open.on_time_from && open.on_time_through
+    ? pmCopy.openDue(
+        dayLabel(open.due_on),
+        rangeText(open.on_time_from, open.on_time_through),
+      )
+    : pmCopy.due(dayLabel(open.due_on));
+}
+
+/** What a recorded cycle did, as web's history says it. */
+export function happenedText(outcome: PmOutcome): string {
+  const code = outcome.work_order_code;
+  switch (outcome.outcome) {
+    case "on_time":
+    case "early":
+    case "late": {
+      const text = pmCopy.happenedCompleted(dayLabel(outcome.ended_on));
+      return code ? pmCopy.withOrder(text, code) : text;
+    }
+    case "skipped":
+    case "paused": {
+      const text =
+        outcome.reason ??
+        (outcome.outcome === "skipped"
+          ? pmCopy.happenedSkipped
+          : pmCopy.happenedPaused);
+      return code ? pmCopy.happenedCancelled(text, code) : text;
+    }
+    case "overdue":
+      return pmCopy.happenedOverdue;
+    case "switched_off":
+      return pmCopy.happenedSwitchedOff;
+  }
+}
+
+/** The latest recorded due point, from which an edited schedule restarts. */
+export function lastRecordedDue(history: readonly PmOutcome[]): string | null {
+  let last: string | null = null;
+  for (const { due_on } of history)
+    if (due_on && (!last || due_on > last)) last = due_on;
+  return last;
 }
 
 /** The note a PM's page leads with when it makes no new work. */
@@ -237,8 +291,6 @@ export function workTypeText(subType: string | null): string {
 export function urgencyText(pm: Pick<Pm, "urgency">): string {
   return urgencyLabels[pm.urgency];
 }
-
-// ——— actions ———
 
 /**
  * `Skip cycle` when the role may skip, the cycle allows it, and no skip of
@@ -312,7 +364,6 @@ export function settledSkips(
   return { now, synced };
 }
 
-/** Why Hum refused a skip, in one sentence. */
 export function refusalText(refusal: PmNode["refusal"]): string {
   if (!refusal) return pmCopy.refused.other;
   if (refusal.reason === "not_allowed") return pmCopy.refused.not_allowed;
@@ -323,8 +374,6 @@ export function refusalText(refusal: PmNode["refusal"]): string {
     return pmCopy.refused.pm_asset_retired;
   return pmCopy.refused.other;
 }
-
-// ——— setup ———
 
 /** A refusal from `POST`/`PATCH /pms` or the site tolerance. */
 export interface PmApiError {
@@ -415,7 +464,6 @@ export function saveFailureText(failure: PmSaveFailure): string {
   }
 }
 
-/** Save is reachable only online, with a draft the checks pass. */
 export function saveState(
   check: PmDraftCheck,
   online: boolean,
@@ -463,7 +511,9 @@ export function previewRows(preview: PmPreview): PreviewRow[] {
             value:
               current.kind === "date"
                 ? dayWithYear(current.due_on)
-                : pmCopy.afterCompletion,
+                : current.kind === "after_open_order"
+                  ? pmCopy.previewAfterOpenOrder(dayWithYear(current.due_on))
+                  : pmCopy.afterCompletion,
           },
         ]
       : []),
@@ -476,8 +526,6 @@ export function draftChanged(draft: PmDraft, start: PmDraft): boolean {
     (key) => draft[key] !== start[key],
   );
 }
-
-// ——— the generated work order ———
 
 export interface PmProvenance {
   pmId: string;

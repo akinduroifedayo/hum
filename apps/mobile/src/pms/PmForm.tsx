@@ -46,6 +46,7 @@ import type { PmDetail } from "./api.ts";
 import { pmCopy, pmFieldProblemText } from "./copy.ts";
 import {
   draftChanged,
+  lastRecordedDue,
   nextText,
   type PmEntry,
   type PmSaveFailure,
@@ -112,6 +113,7 @@ export function PmForm({
     ...(asset && { assetState: asset.state }),
     ...(base && { current: base }),
     open: entry?.view.open ?? null,
+    lastDue: lastRecordedDue(entry?.history ?? []),
   });
   const save = saveState(check, data.online, busy);
 
@@ -483,7 +485,6 @@ export function PmForm({
   );
 }
 
-/** Hum's PM after someone else saved first, beside the kept draft. */
 function CurrentPm({ pm }: { pm: Pm }) {
   return (
     <Section title={pmCopy.current}>

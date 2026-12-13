@@ -55,7 +55,7 @@ export const pmCopy = {
   days: (count: number) => t("mobile.pms.copy.days", { count }),
   last: (outcome: string) => t("mobile.pms.copy.last", { outcome }),
   noCyclesYet: t("mobile.pms.copy.noCyclesYet"),
-  week: (day: string) => t("mobile.pms.copy.week", { day }),
+  weekBand: (range: string) => t("mobile.pms.copy.weekBand", { range }),
   unknownAsset: t("mobile.pms.copy.unknownAsset"),
   count: (count: number) => t("mobile.pms.copy.count", { count }),
 
@@ -112,7 +112,18 @@ export const pmCopy = {
   cycle: (n: number) => t("mobile.pms.copy.cycle", { n }),
   cycleDue: (n: number, day: string) =>
     t("mobile.pms.copy.cycleDue", { n, day }),
-  ended: (day: string) => t("mobile.pms.copy.ended", { day }),
+  openDue: (day: string, range: string) =>
+    t("mobile.pms.copy.openDue", { day, range }),
+  withOrder: (text: string, code: string) =>
+    t("mobile.pms.copy.withOrder", { text, code }),
+  happenedCompleted: (day: string) =>
+    t("mobile.pms.copy.happenedCompleted", { day }),
+  happenedSkipped: t("mobile.pms.copy.happenedSkipped"),
+  happenedCancelled: (text: string, code: string) =>
+    t("mobile.pms.copy.happenedCancelled", { text, code }),
+  happenedOverdue: t("mobile.pms.copy.happenedOverdue"),
+  happenedPaused: t("mobile.pms.copy.happenedPaused"),
+  happenedSwitchedOff: t("mobile.pms.copy.happenedSwitchedOff"),
   noHistoryTitle: t("mobile.pms.copy.noHistoryTitle"),
   noHistoryBody: t("mobile.pms.copy.noHistoryBody"),
   pausedNote: (asset: string, state: string) =>
@@ -231,6 +242,9 @@ export const pmCopy = {
   pmVersion: t("mobile.pms.copy.pmVersion"),
   windowValue: (from: string, through: string) =>
     t("mobile.pms.copy.windowValue", { from, through }),
+
+  previewAfterOpenOrder: (date: string) =>
+    t("mobile.pms.previewAfterOpenOrder", { date }),
 
   siteTolerance: t("mobile.pms.copy.siteTolerance"),
   siteToleranceHelp: t("mobile.pms.copy.siteToleranceHelp"),

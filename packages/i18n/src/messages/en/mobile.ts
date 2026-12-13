@@ -4102,7 +4102,7 @@ export const mobile = {
   },
   "mobile.pms.copy.last": "Last: {outcome}",
   "mobile.pms.copy.noCyclesYet": "No cycles yet",
-  "mobile.pms.copy.week": "Due the week of {day}",
+  "mobile.pms.copy.weekBand": "Same asset · {range}",
   "mobile.pms.copy.unknownAsset": "Asset not on this phone",
   "mobile.pms.copy.count": {
     one: "{count} PM",
@@ -4161,7 +4161,17 @@ export const mobile = {
   "mobile.pms.copy.onTime": "On time {from} to {through}",
   "mobile.pms.copy.cycle": "Cycle {n}",
   "mobile.pms.copy.cycleDue": "Cycle {n} · due {day}",
-  "mobile.pms.copy.ended": "Ended {day}",
+  "mobile.pms.copy.openDue": "Due {day} · On-time window {range}",
+  "mobile.pms.copy.withOrder": "{text} · {code}",
+  "mobile.pms.copy.happenedCompleted": "Completed {day}",
+  "mobile.pms.copy.happenedSkipped": "Skipped",
+  "mobile.pms.copy.happenedCancelled": "{text} · {code} cancelled",
+  "mobile.pms.copy.happenedOverdue":
+    "The previous work order was still open. No additional work order was created.",
+  "mobile.pms.copy.happenedPaused":
+    "Asset not in service. Left out of compliance.",
+  "mobile.pms.copy.happenedSwitchedOff":
+    "Switched off. No work order was created. Left out of compliance.",
   "mobile.pms.copy.noHistoryTitle": "No cycles recorded yet",
   "mobile.pms.copy.noHistoryBody":
     "Each cycle’s outcome shows here once it ends.",

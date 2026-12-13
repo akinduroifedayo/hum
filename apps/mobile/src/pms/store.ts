@@ -56,7 +56,6 @@ function skipOf(
   };
 }
 
-/** The PMs this phone holds at a site, each with its pending skip. */
 export function pmNodesOf(store: DeviceStore, siteId: string): PmNode[] {
   const skips = new Map<string, PmPendingSkip>();
   for (const change of store.commandsShown(TABLE)) {
@@ -123,7 +122,6 @@ export type PmSkipResult =
   | { ok: true; change_id: string }
   | { ok: false; problem: ReasonProblem | "pm_missing" };
 
-/** Queues `Skip cycle`; it uploads when there is signal. */
 export function skipPmCycle(
   store: DeviceStore,
   pmId: string,
