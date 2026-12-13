@@ -124,7 +124,7 @@ describe("default PMs on asset types (#527): the database", () => {
       }),
     );
     assert.deepEqual(custom.default_pms, []);
-    const pm = (over: Partial<DefaultPm> & Record<string, unknown> = {}) => ({
+    const pm = (over: Record<string, unknown> = {}) => ({
       id: crypto.randomUUID(),
       title: "Sorter inspection",
       interval_days: 30,
