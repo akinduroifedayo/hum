@@ -1011,7 +1011,7 @@ Before/after captures of web and both phones, light and dark, go to the design l
 ### Shadow Vocabulary
 - **Sheet Lift (`--shadow-sheet`):** `0 1px 2px rgba(20, 22, 28, 0.05), 0 4px 16px rgba(20, 22, 28, 0.04)` (OLED dark replaces shadows with `1px` `rgba(255, 255, 255, 0.08)` hairlines).
 - **Floating Chrome (`--shadow-float`):** `0 8px 24px rgba(20, 22, 28, 0.12), 0 1px 3px rgba(20, 22, 28, 0.08)` — iOS pill nav, `+` FAB, popovers. (Android uses Material tonal surface elevation + static pre-shadowed layer; never animate Android `elevation` or `BlurView` intensity.)
-- **Modal / Scrim (`--shadow-modal`):** `0 20px 48px rgba(20, 22, 28, 0.22)` over `rgba(20, 22, 28, 0.36)` scrim.
+- **Modal / Scrim (`--shadow-modal`):** `0 20px 48px rgba(20, 22, 28, 0.22)` over the `--scrim` token: `rgba(20, 22, 28, 0.36)` light, `rgba(0, 0, 0, 0.56)` dark.
 
 ### Motion, Spring Physics & Haptics
 **Settle motion tokens (#818).** Four durations cover every UI transition. Each is named for what moves, and each reaches 90% of its travel early so the screen feels settled before the motion ends. Exits run at 75% of the entrance.
@@ -1605,7 +1605,7 @@ Role names below describe the work, never a permission grant. Use the person's e
 
 Read the description, state, date, then linked status or reason in that order. Wrap every line within the row and grow its height. Keep the chevron outside the text column. No technician identity, private notes, work order ID, link to the work order or other private details in the row or accessible name. Limit accountless access to the current link. Keep existing refusal handling in My requests and #857’s single Request action where permitted.
 
-**Manager numbers.** Follow [Metric target rules 1–18](specs/hum-v1.md#metric-target-rules) for visibility, states, comparison and ranking. Use PM compliance, Time to repair, Time between stops, Backlog, Downtime and Cost in that order. Units and precision come from Reports. Show period once. Use the current target, displayed rounding and direction in words. Show scaled downtime and cost targets with covered days and mark unfinished totals “so far”. Show the entered rate in the definition. No target set wins over No data. With a target and missing value show No data and the target. Otherwise show On target or Below/Over target. Lead with the biggest relative miss, zero scaled target first for a miss, ties in the order above. Neutral numbers never get a standalone lead.
+**Manager numbers.** Follow [Metric target rules 1–18](specs/hum-v1.md#metric-target-rules) for visibility, states, comparison and ranking. Use PM compliance, Time to repair, Time between stops, Backlog, Downtime and Cost in that order. Units and precision come from Reports. PM compliance is the first of the six with data; *PM compliance (#523)* gives its look and words, on phones only until the milestone 5 dashboards. Show period once. Use the current target, displayed rounding and direction in words. Show scaled downtime and cost targets with covered days and mark unfinished totals “so far”. Show the entered rate in the definition. No target set wins over No data. With a target and missing value show No data and the target. Otherwise show On target or Below/Over target. Lead with the biggest relative miss, zero scaled target first for a miss, ties in the order above. Neutral numbers never get a standalone lead.
 
 Check effective labour access, including the site override. Without it show Cost excluding labour and omit the cost target, state and any influence on ranking. For partial-site figures show “Targets apply to the whole site” in place of target and state only for people eligible to see them. Never rank a subset. No target comparisons across sites.
 
@@ -2271,6 +2271,116 @@ Running follows the work order rules (#144), so this table adds no permission. W
 **Dark.** The dark boards change colours through the tokens only; layout and words are the same.
 
 **Done when.** On web `1440` and `390`, iPhone and Pixel, light and dark, at standard text size, these show as specified: the list with routes and its three filters; the route page for a Planner, a Technician and a Viewer; the builder with two reorders, an added asset, a paused asset and each validation message; a route run in order and out of order, with a failed step, a reading outside limits, a skipped checkpoint and one left out; a run finished offline and synced; a late entry waiting and rejected; every asset paused; and the empty, loading, error, offline and long text states. Neither phone app shows `New route` or `Edit route`. Put every string in the web and phone catalogs.
+
+### PM compliance (#523)
+
+Build spec for [#523](https://github.com/akinduroifedayo/hum/issues/523): the PM compliance report on web and phone, the cycles behind its numbers, and the number on a Manager’s phone `Home`. Ife approved it on 2026-12-13 with report B, the counted list ([decision on #523](https://github.com/akinduroifedayo/hum/issues/523#issuecomment-7673541629)). Report A, the stacked bar, is dropped. Phone `Home` shows the number now. Web `Home` gets it with the milestone 5 dashboards, so nothing here changes web `Home`. Sources: [PM rules 1, 5, 7, 8 and 9](specs/hum-v1.md#preventive-maintenance-rules), [Metric target rules 3 to 9, 13 and 18](specs/hum-v1.md#metric-target-rules) and `PM compliance` in `GLOSSARY.md`. Boards: Paper · [Hum — M3 PM compliance](https://app.paper.design/file/01M9PYDY9TDZKGV2VKGYC5P4Y1) (light) and [its dark copy](https://app.paper.design/file/01M9Q161PJP3P0TF2Z528NEEZC), exports in `Shared/hum/design/m3-pm/523-pm-compliance/`: web `1440` (`report-b-counted-list-picked`, `late-cycles-side-sheet`, `states`), web `390` (`report`) and iPhone (`manager-home`, `manager-home-no-target`, `report`, `late-cycles`, `states`), each in light and dark. Not specs: `report-a-stacked-bar` and `manager-home-proposal-waits-on-ife`. Fixtures are invented. Where a board and this text differ, this text wins. It differs from the boards in five places:
+- Every outcome icon is neutral ink, `On time` included (the boards draw its check green). Amber appears only with `Below target`.
+- The phone `Home` boards draw all six Manager numbers. Only PM compliance has data now; the others and `Approvals` follow *Phone Today by role (#861)* and stay hidden until theirs exists.
+- `By crew` starts with the lowest PM compliance on every surface (the web board draws another order).
+- The range menu, the sheets behind numbers other than `Late` and the full list of assets are text only (*Range*, *Cycles behind a number*, *By asset*).
+- So are `By asset` and `PMs switched off in range` at web `390`, the layout from `768` to `1279px`, and Android.
+
+**One calculation.** Every number, share and outcome comes from `pmCompliance` in `@hum/session`, through one API that also returns the definition text. `Home` and the report read that API, so for the same site and range they always agree. No screen works out a share, a state or an outcome.
+
+**What counts.** PM compliance is on time cycles divided by all due cycles, with paused and switched-off cycles left out.
+- Skipped and overdue cycles are in the total, as missed. Early and late cycles are in it too, and neither counts as on time.
+- A floating PM whose work order is still open after its window is due and not on time from the moment the window closes. It shows as `Late · still open`, never as `Overdue`, and is counted once (Ife, 2026-12-12).
+- A route checkpoint counts against the asset it checks. Its crew is the route’s default crew when the cycle fell due.
+- Each share is rounded on its own to a whole percent, halves up, so the shares may add to 101%. No decimals.
+- Two cases are not decided yet, so no screen words them: a fixed PM whose own work order is still open after its window, and a late open work order on an asset that was paused later.
+
+**Where it lives.** Web: `Reports › PM compliance`, with the back link `‹ Reports`. Phones: from `Open report` on `Home`, with the back link `‹ Home`. Labour and cost are never on it.
+
+**Report (web, B).** From top to bottom:
+- **Head.** `PM compliance`, then `Dallas Plant 02 · Whole site · 13 Nov to 12 Dec 2026`, and the range button at the right. The page has no filled button.
+- **Lifted card.** `PM compliance · whole site · last 30 days`, `91%`, `target at least 95%`, the amber triangle and `Below target`, then `109 of 120 due cycles were done on time.` With `Below target` only, it adds `5 more on-time cycles would have met the target.` The card is lifted and amber only when the number is below its target.
+- **`How this is counted`** beside it, always on screen: `PM compliance is the share of due PM cycles completed inside their tolerance window. Early, late, skipped and overdue cycles do not count as on time; paused and switched-off cycles are left out.` Then `Target: at least 95%. A route checkpoint counts against the asset it checks, not against the route.`
+- **`Cycles in range`,** noted `128 cycles · each row opens its cycles`: the counted list below.
+- **`PMs switched off in range`,** noted `2 PMs · 3 cycles`: each PM’s name and ID, its asset, its cycles left out, who switched it off with their role and when, and the reason as a quote: `Palletizer PZ-1 · 2 cycles · Sam Kim, Supervisor · 30 Nov 2026, 14:10`. With none, the plate is not shown.
+- **`By crew`** and **`By asset`,** below.
+
+**Counted list.** Two bands. Each row has a neutral icon, the outcome, its description, its share of due cycles and its count, and opens its cycles. A row with a zero stays, muted, and opens nothing.
+
+| Band | Outcome | Description | Sample |
+| --- | --- | --- | --- |
+| `Counted` · `120 due cycles` | `On time` | `Done inside the tolerance window` | `91% of due cycles` · `109` |
+| | `Early` | `Done before the window opened` | `3%` · `3` |
+| | `Late` | `Done after the window closed, or still open after it` | `3%` · `4` |
+| | `Overdue` | `Fell due while the previous work order was still open` | `2%` · `2` |
+| | `Skipped` | `Skipped with a reason` | `2%` · `2` |
+| `Left out` · `8 cycles, not in the 120` | `Paused` | `The PM was paused when the cycle fell due` | `5` |
+| | `Switched off` | `The PM was switched off; listed on the right` | `3` |
+
+Left-out rows have no share. Where the switched-off plate is not on the right, the last description reads `The PM was switched off; listed below`.
+
+**By crew.** Noted `The PM’s default crew when the cycle fell due · every number opens its cycles`. Columns: `Crew`, `Due`, `On time`, `Early`, `Late`, `Overdue`, `Skipped`, `Paused`, `Switched off`, `PM compliance`, with a `Site total` row last. Lowest PM compliance first; zeros are muted. Cycles with no default crew go in a `No crew` row (text only), so the rows add up to the site total. The foot reads `Crew rows show no target or state. Targets apply to the whole site.` and `Site total: target at least 95%`. Say crew, never team.
+
+**By asset.** Noted `Lowest PM compliance first · route checkpoints count against the asset they check`. An asset with cycles but none due reads `No PM cycles fell due` and comes last. The foot reads `Showing 8 of 31 assets with PM cycles in range. Asset rows show no target or state. Targets apply to the whole site.` with the secondary `Show all 31 assets`, which lengthens the list in place (text only).
+
+**Cycles behind a number.** Every number above zero opens the cycles it counts, for the same scope and range. On the web they open in a side sheet on the right, `440px` wide and full height, over `--scrim`; on phones, on a pushed page with the back link `‹ PM compliance`. `Late` is drawn; the others use the same frame, with the outcome as the title and its description from the list as the note.
+- **Head.** `Late cycles`, `4 cycles · whole site · 13 Nov to 12 Dec 2026` and `×`. The note reads `Late means done after the tolerance window closed, or still open after it. Late cycles do not count as on time.`
+- **Row.** PM name and ID, `Case Sealer CS-3 · Packaging crew · due 20 Nov 2026`, then the neutral clock with `Late · done 24 Nov, 3 days after the window closed` or `Late · still open, window closed 4 Dec`. A still-open one adds `This PM floats from the last completion, so it shows as late, not overdue.` A route’s row adds `Route checkpoint on Conveyor CV-31. Counted against that asset, not against the route.`
+- **Skipped, paused and switched-off rows** (text only) give who, when and the reason, as the cycle’s row on the PM page does. A crew’s or asset’s sheet names it in place of `whole site`, and its `PM compliance` number lists every due cycle with its outcome.
+- **Foot.** `Each row opens its cycle on the PM.` and `Close`.
+
+**Range.** `Last 30 days` to start, ending today and including today. The button opens a menu (text only): `Last 7 days`, `Last 30 days`, `Last 90 days` and `Choose dates`, which takes a first and a last day, neither later than today. One range governs the whole report and the cycles it opens. Dates are in the site’s calendar.
+
+**Target and state.** An Admin sets the target in the site’s settings (Metric target rule 9); that screen is not part of this section. The whole-site number shows one state:
+
+| State | When | Looks like |
+| --- | --- | --- |
+| `No target set` | No target, with or without cycles | Neutral words, no lift, never amber or green |
+| No judgement | A target, but no cycle fell due | The target, and no state (*States*) |
+| `On target` | The shown number meets the target | Emerald check and the words, no lift |
+| `Below target` | The shown number is under it | Amber triangle and the words, lifted |
+
+A crew, an asset, or a reader’s part of the site never shows a target or a state, and `Targets apply to the whole site` stands in its place.
+
+**Manager Home (phone).** `Home`, then `Dallas Plant 02 · Last 30 days`.
+- **Below target.** The number leads in the lifted card: `PM compliance`, `91%`, `target at least 95%`, amber `Below target`, `109 of 120 due PM cycles were done on time. On time means completed inside the tolerance window.` and the secondary `Open report`. A work order in progress keeps the lift first (*One lift at most*, #861); then PM compliance is the first row and keeps its word and icon in neutral ink.
+- **On target or no target.** No lift. PM compliance is the first row of the numbers plate: `109 of 120 due cycles on time`, `91%`, then `target at least 95%` and `On target`, or `No target set`. The row opens the report.
+- `5 more on-time cycles…` is never on `Home`. A person who reads only part of the site gets the flat row with `Targets apply to the whole site`.
+
+**Report (phones).** One column: the range selector, which is the only place the period shows (`Last 30 days`, `13 Nov to 12 Dec 2026`); the lifted card; `How this is counted` as plain text; the counted list without descriptions; `By crew`; `By asset`; `PMs switched off`.
+- **Crew row:** `Packaging crew`, `23 of 28 on time · 6 left out`, `82%`, under `The PM’s default crew at the due point. Targets apply to the whole site.` It opens that crew’s counted list, with its cycles one step further.
+- **Asset row:** the asset, `5 of 8 on time` and its share, noted `Lowest first · 4 of 31 assets`, then `Show all 31 assets`. It opens the same way.
+- **Switched-off row:** the PM’s name, `PM-0133 · Palletizer PZ-1 · 2 cycles`, the quoted reason and `Sam Kim, Supervisor · 30 Nov 2026, 14:10`, noted `2 PMs · 3 cycles left out`. PM IDs are plain text on phones.
+
+**Who sees what.** Read only for every role that can read PMs; Requester has none. Numbers cover only what the reader may read, and a reader of part of the site is told so (*States*). The number on `Home` follows the Manager rules of #861. Nothing on these screens changes a PM.
+
+**States.** The same words on web and phones.
+- **Nothing fell due.** `No PM cycles fell due`, `No PM cycle reached its due point in this range, so there is no share to show. 2 cycles were left out because their PMs were paused.`, the target without a state, and `Change range`. On phones the sentence names the dates: `between 6 Dec and 12 Dec 2026`. The second sentence shows only when cycles were left out. Never `0%`.
+- **No target set.** `91%` and `No target set`, with no lift, amber or green, and no target line under `How this is counted`.
+- **Part of the site.** `PM compliance · assets you can read · last 30 days`, `85%`, `Targets apply to the whole site`, `22 of 26 due cycles were done on time. This covers 6 of the site’s 31 assets. Cycles on the other assets are not counted or listed here.`
+- **Loading.** A static skeleton in the shape of the report. A change of range keeps the old numbers until the new ones arrive.
+- **Error.** The redline `Load failed` pill, `Couldn’t load PM compliance`, `Nothing was changed. The range stays at Last 30 days.` and `Try again`. A failed sheet says so inside the sheet.
+- **Offline.** `No connection · loaded 12 Dec 2026, 09:12` (two lines on phones). The last numbers, target and state stay, the card is flat because the numbers are not fresh, the `5 more…` sentence is left out, and the range control is hidden. Cycles not loaded before show the shared offline load state.
+- **Long text.** Names and reasons wrap; nothing is cut.
+
+**Responsive (web).** Standard text size.
+- **≥1280px.** As drawn at `1440`: the card beside `How this is counted`, the counted list beside the switched-off plate, then the two tables.
+- **768–1279px.** Not drawn. One column in the phone’s order. The `By crew` table keeps its columns and scrolls inside its plate, with the crew column fixed.
+- **Below 768px (drawn at `390`).** The phone’s order and rows, with `‹ Reports` and a full-width range selector. `By asset` and `PMs switched off` follow `By crew`, as on the phone. The side sheet fills the screen. The header menu button, avatar, back link, range selector and every row have `44px` targets (#706).
+
+**Accessibility.** The lifted number is read with its target and state as one sentence. Both tables are real tables with header cells, and each linked number is named in full: `4 late cycles, Packaging crew`. The sheet takes focus on its title, holds it, closes with Escape and returns it to the number that opened it. A new range is announced once, with the new number. Numbers change at `0ms`. Targets are `44pt` on iOS, the back link included, and `48dp` on Android.
+
+**Android.** Not drawn. It follows the iPhone boards with the platform’s back arrow and Material controls.
+
+**Dark.** The dark boards change colours only. Six colours on these boards were drawn under board names; build them with the tokens Hum already has. No new token is needed.
+
+| On the boards | Build with | Light | Dark |
+| --- | --- | --- | --- |
+| `clear-fill` | `--signal-clear` | `#067D51` | `#5ED99E` |
+| `amber-fill` | `--signal-amber` | `#985704` | `#FEB674` |
+| `red-fill` | `--signal-redline` | `#D73431` | `#FEA69C` |
+| `scrim` | `--scrim` | `rgba(20, 22, 28, 0.36)` | `rgba(0, 0, 0, 0.56)` |
+| `data-iris` | Series 1 (*Reports and chart colour*) | `#5B45C2` | `#9C88F2` |
+| `data-graphite` | Last period (*Reports and chart colour*) | `#7C8089` | `#656972` |
+
+The light boards draw `amber-fill` as `#FEA247`; the token wins. Report B has no chart, so the two data colours are not used on it.
+
+**Done when.** On web `1440` and `390`, iPhone and Pixel, light and dark, at standard text size, these show as specified: the report below target, on target and with no target; every outcome’s cycles, with a late one still open and a route checkpoint; a range with nothing due; a reader of part of the site; a PM switched off in range; and the loading, error, offline and long text states. Phone `Home` and the report show the same number, target and state for the same site and range, and web `Home` is unchanged. Put every string in the web and phone catalogs.
 
 ### Asset Types (#54)
 
