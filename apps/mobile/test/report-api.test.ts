@@ -16,6 +16,7 @@ const form = {
     path: ["North hall"],
   },
   photo_limit: 5,
+  emails: false,
 } as const;
 
 test("a Requester resolves a label through the authenticated app route", async () => {

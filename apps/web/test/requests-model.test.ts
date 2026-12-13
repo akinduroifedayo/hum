@@ -314,6 +314,7 @@ describe("times and the status page", () => {
       description: "Leak",
       sent_at: "2026-12-05T15:00:00.000Z",
       photos: [],
+      email_updates: "none" as const,
     };
     assert.deepEqual(timeline({ ...base, decision: { state: "sent" } }), [
       { state: "sent", at: base.sent_at, current: true },

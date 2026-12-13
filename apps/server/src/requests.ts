@@ -324,6 +324,7 @@ async function formOf(
       ...(ref.kind === "asset" ? { picture: pictureOf(row) } : {}),
     },
     photo_limit: row.request_photo_limit,
+    emails: false,
   };
 }
 
@@ -1049,6 +1050,7 @@ export function createRequestsService({
         photos: photos.rows,
         messages: await requesterMessages(pool, r.id),
         decision: decisionOf(r),
+        email_updates: "none",
       };
     },
 
