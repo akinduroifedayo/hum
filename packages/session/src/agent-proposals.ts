@@ -18,7 +18,11 @@ import {
   type Priority,
   type Urgency,
 } from "./work-order-priority.ts";
-import { editableWorkOrderFields, type WorkOrderError } from "./work-orders.ts";
+import {
+  editableWorkOrderFields,
+  isWorkOrderRefusal,
+  type WorkOrderError,
+} from "./work-orders.ts";
 
 /**
  * An outside agent's proposals (#572; AI rules 2, 3, 6 and 7, Foundation
@@ -1127,6 +1131,9 @@ export function parseAgentProposalError(
   body: unknown,
 ): AgentProposalError | null {
   if (!isObject(body) || typeof body.error !== "string") return null;
+  // The work order's own rules refused the change: no proposal comes with it.
+  if (body.proposal === undefined && isWorkOrderRefusal(body.error))
+    return { error: body.error };
   try {
     switch (body.error) {
       case "already_decided":

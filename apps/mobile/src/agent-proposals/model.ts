@@ -50,6 +50,7 @@ import {
 } from "@hum/session";
 import type { Answer } from "../auth/api.ts";
 import { ageText } from "../inbox/notifications.ts";
+import { planRefusalText } from "../work-orders/model.ts";
 import {
   blockCopy,
   createCopy,
@@ -775,6 +776,8 @@ export type DecisionOutcome =
   | { kind: "changed"; view: AgentProposalView }
   /** The work order is Closed or Cancelled: the toast, and the proposal closes. */
   | { kind: "closed"; view: AgentProposalView; line: string }
+  /** The work order's own rules refused the values: why, beside the buttons. */
+  | { kind: "refused"; line: string }
   /** Any other refusal: read the proposal again. */
   | { kind: "reload" }
   /** No answer: nothing was decided. */
@@ -808,8 +811,10 @@ export function decisionOutcome(
           error.proposal.closed_as ?? "closed",
         ),
       };
-    default:
-      return { kind: "reload" };
+    default: {
+      const line = planRefusalText(error.error);
+      return line ? { kind: "refused", line } : { kind: "reload" };
+    }
   }
 }
 

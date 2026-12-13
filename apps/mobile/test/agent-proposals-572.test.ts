@@ -757,6 +757,20 @@ describe("decisions and refusals (#572)", () => {
     );
   });
 
+  it("says why the work order's own rules refused, and keeps the proposal", () => {
+    for (const [error, line] of [
+      [
+        "work_order_lead_twice",
+        "The lead was also picked as another technician.",
+      ],
+      ["work_order_person_invalid", null],
+    ] as const) {
+      const outcome = decisionOutcome({ kind: "refused", error: { error } });
+      assert.equal(outcome.kind, "refused", error);
+      if (line) assert.deepEqual(outcome, { kind: "refused", line });
+    }
+  });
+
   it("closes the proposal on a locked record, and reloads on any other refusal", () => {
     const closed = view({ closed_as: "cancelled", state: "closed" });
     const outcome = decisionOutcome({

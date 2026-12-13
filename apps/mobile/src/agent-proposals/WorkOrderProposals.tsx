@@ -100,6 +100,9 @@ export function WorkOrderProposals({
   const { views, failed, reload, setViews } = state;
   const [busy, setBusy] = useState<string | null>(null);
   const [failedDecision, setFailedDecision] = useState(false);
+  const [refused, setRefused] = useState<{ id: string; line: string } | null>(
+    null,
+  );
   const [undo, setUndo] = useState<{ id: string; text: string } | null>(null);
   const revealed = useRef(false);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
@@ -121,6 +124,9 @@ export function WorkOrderProposals({
     text: string,
   ) => {
     setFailedDecision(outcome.kind === "failed");
+    setRefused(
+      outcome.kind === "refused" ? { id: view.id, line: outcome.line } : null,
+    );
     switch (outcome.kind) {
       case "done": {
         replace(outcome.view);
@@ -150,7 +156,11 @@ export function WorkOrderProposals({
       case "reload":
         reload();
         return;
+      case "refused":
+        return;
       case "failed":
+        // A sync finds out whether Hum is out of reach, so the offline line replaces the buttons.
+        proposals.sync();
         return;
     }
   };
@@ -229,6 +239,7 @@ export function WorkOrderProposals({
           busy={busy === view.id}
           lists={lists}
           seenPriority={null}
+          problem={refused?.id === view.id ? refused.line : null}
           onConfirm={(pick) => void confirm(view, pick)}
           onReject={(reason) => void reject(view, reason)}
           onOpenWorkOrder={onOpenWorkOrder}

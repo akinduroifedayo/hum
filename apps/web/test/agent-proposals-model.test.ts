@@ -32,6 +32,7 @@ import {
   whenText,
   withDecided,
 } from "../src/agent-proposals-model.ts";
+import { workOrdersCopy } from "../src/work-orders-copy.ts";
 
 const TZ = "Europe/London";
 const NOW = new Date("2026-12-09T10:00:00.000Z");
@@ -495,6 +496,13 @@ describe("refused decisions", () => {
     assert.deepEqual(refusalOf({ error: "role_refused" }), {
       kind: "reload",
       toast: null,
+    });
+  });
+
+  it("says why when the work order's own rules refuse the values", () => {
+    assert.deepEqual(refusalOf({ error: "work_order_lead_twice" }), {
+      kind: "toast",
+      text: workOrdersCopy.refused.work_order_lead_twice,
     });
   });
 

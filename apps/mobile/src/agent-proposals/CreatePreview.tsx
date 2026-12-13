@@ -51,6 +51,7 @@ export function CreatePreview({
   const [failed, setFailed] = useState(false);
   const [waited, setWaited] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
   const [seen, setSeen] = useState<Priority | null>(null);
   const live = useRef(true);
   useEffect(
@@ -86,6 +87,7 @@ export function CreatePreview({
     if (!live.current) return null;
     setBusy(false);
     setFailed(outcome.kind === "failed");
+    setProblem(outcome.kind === "refused" ? outcome.line : null);
     switch (outcome.kind) {
       case "done":
         done(outcome.view, outcome.created);
@@ -100,6 +102,10 @@ export function CreatePreview({
         break;
       case "reload":
         load();
+        break;
+      case "failed":
+        // A sync finds out whether Hum is out of reach, so the offline line replaces the buttons.
+        proposals.sync();
         break;
     }
     return outcome.kind;
@@ -189,6 +195,7 @@ export function CreatePreview({
         busy={busy}
         lists={lists}
         seenPriority={seen}
+        problem={problem}
         onConfirm={(pick) => confirm(view, pick)}
         onReject={(reason) => reject(view, reason)}
       />

@@ -353,6 +353,13 @@ export function refusalOf(failure: ProposalFailure): Refusal {
       return { kind: "reload", toast: conflictsCopy.tooLateToUndo };
     case "person_only":
       return { kind: "toast", text: failure.reason };
+    case "work_order_shift_off":
+    case "work_order_schedule_incomplete":
+    case "work_order_person_invalid":
+    case "work_order_crew_invalid":
+    case "work_order_shift_invalid":
+    case "work_order_lead_twice":
+      return { kind: "toast", text: words.refused[failure.error] };
     default:
       return { kind: "toast", text: conflictsCopy.failed };
   }

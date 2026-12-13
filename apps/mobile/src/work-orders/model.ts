@@ -217,6 +217,12 @@ const PLAN_REFUSALS: Readonly<Record<string, RefusalReasonText>> = {
   work_order_needs_schedule: "needsSchedule",
 };
 
+/** What a refused plan asks for, or null when Hum refused for another reason. */
+export function planRefusalText(code: string): string | null {
+  const why = PLAN_REFUSALS[code];
+  return why ? whyText(why, null) : null;
+}
+
 /** Keeps `WO-0041` and `AST-0001` whole on screen: a line wraps at spaces only. */
 export function unbroken(text: string): string {
   return text.replace(/-/g, "\u2011");

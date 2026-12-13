@@ -6,6 +6,7 @@ import {
   confirmedState,
   mayConfirm,
   parseAgentProposalBody,
+  parseAgentProposalError,
   parseConfirmRequest,
   parseRejectRequest,
   proposalActions,
@@ -274,5 +275,11 @@ describe("an outside agent's proposals (#572)", () => {
     );
     for (const body of [null, {}, { reason: 3 }, { reason: "Why", extra: 1 }])
       assert.deepEqual(parseRejectRequest(body), { error: "bad_request" });
+  });
+
+  it("reads a refusal by the work order's own rules", () => {
+    for (const error of ["work_order_lead_twice", "work_order_locked"])
+      assert.deepEqual(parseAgentProposalError({ error }), { error });
+    assert.equal(parseAgentProposalError({ error: "no_such_code" }), null);
   });
 });

@@ -54,6 +54,7 @@ export function ProposalBlock({
   busy,
   lists,
   seenPriority,
+  problem,
   onConfirm,
   onReject,
   onOpenWorkOrder,
@@ -68,6 +69,8 @@ export function ProposalBlock({
   lists: EditLists;
   /** A create: the priority the person saw when they confirmed, until Hum agrees. */
   seenPriority: Priority | null;
+  /** Why Hum refused the last confirm, until the next decision. */
+  problem: string | null;
   onConfirm: (pick: ProposalPick) => void;
   onReject: (reason: string) => void;
   onOpenWorkOrder?: (id: string) => void;
@@ -287,6 +290,7 @@ export function ProposalBlock({
         </View>
         {footer.kind === "buttons" ? (
           <View style={styles.buttons}>
+            {problem ? <Note tone="amber" icon="alert" body={problem} /> : null}
             {editing ? (
               <>
                 <PrimaryButton
