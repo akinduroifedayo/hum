@@ -2,7 +2,11 @@ import { perLanguage } from "@hum/i18n";
 import { t } from "@hum/i18n/session";
 import type { CriticalityAnswers, CriticalityLevel } from "./asset-types.ts";
 import { isObject } from "./parse.ts";
-import { isRequestState, type SiteRequest } from "./requests.ts";
+import {
+  isEmailUpdates,
+  isRequestState,
+  type SiteRequest,
+} from "./requests.ts";
 import type { Action } from "./roles.ts";
 import { siteDay } from "./sites.ts";
 import {
@@ -262,6 +266,9 @@ export function siteRequestOf(row: unknown): SiteRequest | null {
             : [];
         })
       : [],
+    ...(isEmailUpdates(row.email_updates)
+      ? { email_updates: row.email_updates }
+      : {}),
   };
 }
 

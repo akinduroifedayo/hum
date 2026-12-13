@@ -128,6 +128,9 @@ export function isRequestToken(value: unknown): value is string {
 
 export const REQUEST_PATH_PREFIX = "/r/";
 
+/** The status page hash that opens its `Stop emails` card. */
+export const STOP_EMAILS_HASH = "#stop-emails";
+
 /** `<server>/r/<token>`: the link a requester keeps. `server` has no trailing slash. */
 export function requestLink(server: string, token: string): string {
   return `${server}${REQUEST_PATH_PREFIX}${token}`;
@@ -158,6 +161,8 @@ export interface RequestForm {
   site: string;
   place: RequestPlace;
   photo_limit: number;
+  /** The site has a mail service, so the form offers `Email for updates` (#288). */
+  emails: boolean;
 }
 
 /**
@@ -219,6 +224,7 @@ function formOf(body: unknown): RequestForm {
     site: str(body.site, "form.site"),
     place: placeOf(body.place, "form.place"),
     photo_limit: count(body.photo_limit, "form.photo_limit"),
+    emails: body.emails === true,
   };
 }
 
@@ -264,17 +270,41 @@ export interface NewRequest {
   label: string;
   description: string;
   photos: RequestPhotoInput[];
+  /** Where updates go (#288), trimmed; absent when left blank. */
+  email?: string;
 }
 
-export type NewRequestField = "id" | "label" | "description" | "photos";
+export type NewRequestField =
+  | "id"
+  | "label"
+  | "description"
+  | "photos"
+  | "email";
 export type NewRequestProblem =
   | "bad_id"
   | "bad_label"
   | "blank"
   | "too_long"
-  | "bad_photo";
+  | "bad_photo"
+  | "bad_email";
 
 const DIGEST = /^[0-9a-f]{64}$/;
+
+/** The longest address a mail server takes (RFC 5321). */
+export const MAX_REQUEST_EMAIL = 254;
+const EMAIL = /^[^\s@\p{Cc}]+@[^\s@\p{Cc}]+\.[^\s@\p{Cc}]+$/u;
+
+/**
+ * An `Email for updates` entry as Hum keeps it: trimmed, null when blank, or
+ * `bad_email` when it isn't one address of at most MAX_REQUEST_EMAIL characters.
+ */
+export function requestEmailOf(text: string): string | null | "bad_email" {
+  const trimmed = text.trim();
+  if (trimmed === "") return null;
+  return trimmed.length <= MAX_REQUEST_EMAIL && EMAIL.test(trimmed)
+    ? trimmed
+    : "bad_email";
+}
 
 /**
  * Why a request's text can't be kept, or null: trimmed, it is 1 to
@@ -303,7 +333,7 @@ export function parseNewRequest(
   const bad = (field: NewRequestField, problem: NewRequestProblem) =>
     ({ error: "invalid", field, problem }) as const;
   if (!isObject(body)) return bad("id", "bad_id");
-  const keys = ["id", "label", "description", "photos"];
+  const keys = ["id", "label", "description", "photos", "email"];
   if (Object.keys(body).some((k) => !keys.includes(k)))
     return bad("id", "bad_id");
   const id = typeof body.id === "string" ? body.id.toLowerCase() : null;
@@ -345,7 +375,20 @@ export function parseNewRequest(
       digest: photo.digest,
     });
   }
-  return { id, label: body.label, description, photos };
+  let email: string | null = null;
+  if (body.email !== undefined && body.email !== null) {
+    if (typeof body.email !== "string") return bad("email", "bad_email");
+    const read = requestEmailOf(body.email);
+    if (read === "bad_email") return bad("email", "bad_email");
+    email = read;
+  }
+  return {
+    id,
+    label: body.label,
+    description,
+    photos,
+    ...(email !== null ? { email } : {}),
+  };
 }
 
 /** What a sent request answers: its token, and the parts Hum holds of each photo. */
@@ -446,6 +489,16 @@ export function parseRequestSendError(body: unknown): RequestSendError | null {
 // Following -----------------------------------------------------------------------
 
 /**
+ * Whether a public requester gets email (#288): `on`, `stopped` from their
+ * status page, or `none` when they left no address. Never the address.
+ */
+export type EmailUpdates = "on" | "stopped" | "none";
+
+export function isEmailUpdates(value: unknown): value is EmailUpdates {
+  return value === "on" || value === "stopped" || value === "none";
+}
+
+/**
  * What a decided request says. After approval or merge, the work order's
  * status (Q9); never its names, time worked or parts.
  */
@@ -469,6 +522,8 @@ export interface RequestStatus {
   photos: { id: string; verified: boolean }[];
   decision: RequestDecision;
   messages?: { id: string; body: string; sent_at: string; edited: boolean }[];
+  /** Read from the request's own address row, so a stop link works after the mail service goes. */
+  email_updates: EmailUpdates;
 }
 
 function decisionOf(body: unknown): RequestDecision {
@@ -525,7 +580,17 @@ export function parseRequestStatus(body: unknown): RequestStatus {
           };
         })
       : [],
+    email_updates: isEmailUpdates(body.email_updates)
+      ? body.email_updates
+      : "none",
   };
+}
+
+/** `POST /api/public/requests/:token/stop-emails`: the state after. */
+export function parseStopEmails(body: unknown): EmailUpdates {
+  if (!isObject(body) || !isEmailUpdates(body.email_updates))
+    throw new SessionViewError("stop is not an email state");
+  return body.email_updates;
 }
 
 // Staff -----------------------------------------------------------------------------
@@ -552,6 +617,18 @@ export interface SiteRequest {
   created_at: string;
   created_by: string | null;
   photos: { id: string; verified_at: string | null }[];
+  /**
+   * From the API only, and only when the site has a mail service (#288): a
+   * pulled row has none, and no list ever carries the address.
+   */
+  email_updates?: EmailUpdates;
+}
+
+/** `GET /api/sites/:siteId/requests/:id/email`: the address, for an Admin's triage only. */
+export function parseRequestEmail(body: unknown): string | null {
+  if (!isObject(body)) throw new SessionViewError("email is not an object");
+  if (body.address === null) return null;
+  return str(body.address, "address");
 }
 
 // Pausing a label ---------------------------------------------------------------------

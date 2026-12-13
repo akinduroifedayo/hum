@@ -185,6 +185,7 @@ it("shows only the current Requester's scoped app form and keeps the public look
         picture: { kind: "none" },
       },
       photo_limit: 1,
+      emails: false,
     },
   });
   const pausedAnswer = await lookup(paused, requester);

@@ -1,4 +1,5 @@
 import {
+  type EmailUpdates,
   isRecordId,
   type MediaParts,
   type NewRequest,
@@ -8,6 +9,7 @@ import {
   parseRequestSendError,
   parseRequestSent,
   parseRequestStatus,
+  parseStopEmails,
   type RequestForm,
   type RequestSendError,
   type RequestSent,
@@ -125,6 +127,7 @@ export interface RequestsApi {
     bytes: Uint8Array,
   ): Promise<api.Result<MediaParts, PublicError>>;
   status(token: string): Promise<api.Result<RequestStatus, PublicError>>;
+  stopEmails(token: string): Promise<api.Result<EmailUpdates, PublicError>>;
   /**
    * The signed-in sender's refused changes on the request (#304); an error
    * for anyone else, signed out included: the link alone shows none.
@@ -258,6 +261,12 @@ export function createRequestsApi(
         { method: "GET" },
         parseRequestStatus,
       ),
+    stopEmails: (token) =>
+      call(
+        `/api/public/requests/${enc(token)}/stop-emails`,
+        { method: "POST", body: {} },
+        parseStopEmails,
+      ),
     refusals: (token) =>
       call(
         `/api/public/requests/${enc(token)}/refusals`,
@@ -333,7 +342,7 @@ export async function sendDraft(
   via: SendVia = "link",
 ): Promise<SendOutcome> {
   onProgress({ kind: "creating" });
-  const body = requestBody(draft, label);
+  const body = requestBody(draft, label, via === "link");
   const created = await (via === "app"
     ? requests.sendApp(body)
     : requests.send(body));

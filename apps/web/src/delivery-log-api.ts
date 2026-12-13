@@ -93,8 +93,7 @@ export interface PushDeliveryEntry extends DeliverySend {
 export interface EmailDeliveryEntry extends DeliverySend {
   channel: "email";
   event: EmailEvent | null;
-  /** `id` and `name` are null for someone outside Hum (a requester). */
-  recipient: { id: string | null; name: string | null; address: string };
+  recipient: { id: string | null; name: string | null; address: string | null };
   outcome: DeliveryOutcome;
   failure: EmailFailure | null;
 }
@@ -112,10 +111,9 @@ export interface DeliveryLogPage {
   email_available?: boolean;
 }
 
-/** A Person filter choice: someone in Hum, or an address outside it. */
 export type DeliveryRecipient =
   | { kind: "person"; id: string; name: string; address: string | null }
-  | { kind: "outside"; address: string };
+  | { kind: "outside" };
 
 export interface DeliveryFilters {
   channel: DeliveryChannel | null;
@@ -148,7 +146,6 @@ export interface DeliveryLogApi {
     before: string | null,
     signal?: AbortSignal,
   ): Promise<DeliveryLogResult<DeliveryLogPage>>;
-  /** People and outside addresses with sends at the site, matching `q`. */
   recipients(
     siteId: string,
     q: string,
@@ -270,7 +267,10 @@ function parseEmail(
     recipient: {
       id: textOrNull(v.recipient.id),
       name: textOrNull(v.recipient.name),
-      address: text(v.recipient.address),
+      address:
+        v.recipient.id === null || v.recipient.id === undefined
+          ? null
+          : textOrNull(v.recipient.address),
     },
     outcome: v.outcome,
     failure: v.outcome === "failed" ? parseEmailFailure(v) : null,
@@ -312,11 +312,12 @@ export function parseDeliveryLogPage(v: unknown): DeliveryLogPage {
 
 function parseRecipient(v: unknown): DeliveryRecipient | null {
   if (!isObject(v)) return null;
+  if (v.outside === true) return { kind: "outside" };
   const address =
     typeof v.address === "string" && v.address !== "" ? v.address : null;
   if (typeof v.id === "string" && typeof v.name === "string")
     return { kind: "person", id: v.id, name: v.name, address };
-  return address ? { kind: "outside", address } : null;
+  return null;
 }
 
 export function parseRecipients(v: unknown): DeliveryRecipient[] {
@@ -346,7 +347,7 @@ function parseError(body: unknown): DeliveryLogError | null {
 /**
  * The query the server reads: `channel`, `outcome` (comma-separated, in a
  * fixed order so one filter is one URL), `person_id` for someone in Hum or
- * `recipient_address` for an address outside it, and the opaque `before`.
+ * `recipient=outside` for every requester outside it, and the opaque `before`.
  */
 export function deliveryLogQuery(
   filters: DeliveryFilters,
@@ -358,7 +359,7 @@ export function deliveryLogQuery(
   if (outcomes.length > 0) query.set("outcome", outcomes.join(","));
   const who = filters.recipient;
   if (who?.kind === "person") query.set("person_id", who.id);
-  else if (who?.kind === "outside") query.set("recipient_address", who.address);
+  else if (who?.kind === "outside") query.set("recipient", "outside");
   if (before !== null) query.set("before", before);
   return query;
 }

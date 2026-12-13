@@ -2,6 +2,7 @@ import {
   isTriageRefusal,
   isWorkOrderRefusal,
   type Priority,
+  parseRequestEmail,
   type RequestSuggestion,
   requestSuggestionOf,
   SessionViewError,
@@ -52,6 +53,10 @@ export interface TriageApi {
     requestId: string,
     decision: TriageDecision,
   ): Promise<TriageResultOf<TriageResult>>;
+  email?(
+    siteId: string,
+    requestId: string,
+  ): Promise<TriageResultOf<string | null>>;
 }
 
 const isObject = (v: unknown): v is Record<string, unknown> =>
@@ -150,6 +155,12 @@ export function createTriageApi(
           if (!result) throw new SessionViewError("answer is not a decision");
           return result;
         },
+      ),
+    email: (siteId, requestId) =>
+      call(
+        `/api/sites/${encodeURIComponent(siteId)}/requests/${encodeURIComponent(requestId)}/email`,
+        { method: "GET" },
+        parseRequestEmail,
       ),
   };
 }

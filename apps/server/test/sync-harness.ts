@@ -139,7 +139,9 @@ export function services(
     meters: createMetersService(pool),
     pms: createPmsService(pool, now),
     assets: createAssetsService({ pool }),
-    comments: createCommentsService(pool),
+    comments: createCommentsService(pool, {
+      mail: (siteId) => siteHasMail(pool, siteId),
+    }),
     conflicts: createConflictsService({ pool, now }),
     audit: createAuditService({ pool }),
     people: createPeopleService({ pool, auth }),
@@ -152,7 +154,11 @@ export function services(
     }),
     media,
     documents: createDocumentsService({ pool }),
-    requests: createRequestsService({ pool, media }),
+    requests: createRequestsService({
+      pool,
+      media,
+      mail: (siteId) => siteHasMail(pool, siteId),
+    }),
     nameplate: createNameplateService({ pool }),
     labour: createLabourService({ pool }),
     notifications,

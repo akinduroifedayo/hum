@@ -2,9 +2,13 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { untranslatedWords } from "@hum/i18n";
 import { forReader } from "@hum/i18n/server";
+import { resolveColor } from "@hum/tokens";
 import {
   type NotificationEmail,
   notificationEmail,
+  type RequesterEmailPlace,
+  requesterDecisionEmail,
+  requesterMessageEmail,
 } from "../src/mail-templates.ts";
 
 // The staff notification email (#413, Notifications rule 8, board 409-02).
@@ -115,4 +119,198 @@ test("every word Hum writes in the email comes from the catalog", async () => {
     " ",
   );
   assert.deepEqual(untranslatedWords(words), []);
+});
+
+const place: RequesterEmailPlace = {
+  organisationName: "Northfield Foods",
+  siteName: "Dallas Plant 02",
+  about: "Line 3",
+  statusUrl: "https://hum.example.test/r/7Kq2-Hx9P_abcdefghijkl",
+  stopUrl: "https://hum.example.test/r/7Kq2-Hx9P_abcdefghijkl#stop-emails",
+};
+
+test("a requester's decision email names the place, says the state and links to the status page and its stop card", () => {
+  const mail = requesterDecisionEmail({
+    ...place,
+    state: "rejected",
+    code: "LOC-0003",
+    quote: "Guard rubbing, not the motor.",
+  });
+  assert.equal(mail.subject, "Your request about Line 3 was rejected");
+  assert.equal(
+    mail.text,
+    [
+      "Northfield Foods · Dallas Plant 02",
+      "",
+      "Rejected",
+      "The maintenance team won’t act on your request. Here’s why.",
+      "",
+      "A planner rejected your request, with this reason:",
+      "“Guard rubbing, not the motor.”",
+      "",
+      "Still happening after that? Scan the label on Line 3 and report it again.",
+      "",
+      `See your request: ${place.statusUrl}`,
+      "",
+      "You get this because you left your email when you sent a request at Dallas Plant 02. Hum emails you only when your request changes.",
+      `Stop emails about this request: ${place.stopUrl}`,
+      "",
+    ].join("\n"),
+  );
+  for (const words of [
+    'width="600"',
+    `href="${place.statusUrl}"`,
+    `href="${place.stopUrl}"`,
+    'name="color-scheme" content="light dark"',
+    "prefers-color-scheme: dark",
+    `border-left:3px solid ${resolveColor("light", "text-secondary")}`,
+    "A planner rejected your request, with this reason:",
+    "“Guard rubbing, not the motor.”",
+  ])
+    assert.ok(mail.html.includes(words), words);
+  assert.doesNotMatch(mail.html, /<img|<link|url\(|@import|<script/i);
+  assert.doesNotMatch(mail.html, /Your request about<\/p>|LOC-0003/);
+});
+
+test("an Approved or Merged email matches 146-35: a dotted pill, then the asset and its mono code, then the request in quotes, links in the link colour", () => {
+  const mail = requesterDecisionEmail({
+    ...place,
+    about: "Drive Motor M-304",
+    code: "AST-0471",
+    state: "approved",
+    quote: "Squeal from the drive end\nHousing is hot",
+  });
+  assert.ok(
+    mail.text.includes(
+      [
+        "Approved",
+        "The maintenance team made your request a work order.",
+        "",
+        "Your request about",
+        "Drive Motor M-304 AST-0471",
+        "“Squeal from the drive end\nHousing is hot”",
+        "",
+      ].join("\n"),
+    ),
+    mail.text,
+  );
+  const light = (name: Parameters<typeof resolveColor>[1]) =>
+    resolveColor("light", name);
+  const html = mail.html;
+  assert.match(
+    html,
+    new RegExp(
+      `hum-dot-approved" style="[^"]*background:${light("signal-clear-text")}[^"]*"></span>Approved</span>`,
+    ),
+  );
+  const label = html.indexOf(">Your request about</p>");
+  const name = html.indexOf(">Drive Motor M-304 <span");
+  const quote = html.indexOf("“Squeal from the drive end<br>");
+  assert.ok(label > 0 && label < name && name < quote, html);
+  assert.match(
+    html,
+    /font:500 13px\/18px [^"]*JetBrains[^"]*">AST-0471<\/span>/,
+  );
+  assert.ok(
+    html.includes(
+      `color:${light("text-primary")}">Northfield Foods · Dallas Plant 02</td>`,
+    ),
+  );
+  for (const url of [place.statusUrl, place.stopUrl])
+    assert.ok(
+      html.includes(
+        `class="hum-link" href="${url}" style="color:${light("signal-focus")};`,
+      ),
+      url,
+    );
+  assert.ok(
+    html.includes(
+      `.hum-link{color:${resolveColor("dark", "signal-focus")}!important}`,
+    ),
+  );
+  const merged = requesterDecisionEmail({
+    ...place,
+    code: "LOC-0003",
+    state: "merged",
+    quote: "Leak under the line",
+  });
+  assert.ok(
+    merged.text.includes(
+      "Your request about\nLine 3 LOC-0003\n“Leak under the line”",
+    ),
+  );
+  assert.ok(merged.html.includes("></span>Merged</span>"));
+});
+
+test("a requester's message email keeps the words exactly in text, escaped with their line breaks in HTML, and caps the subject", () => {
+  const body = "Line one <b>bold</b> & more\n\n  Line three";
+  const mail = requesterMessageEmail({
+    ...place,
+    about: `<i>Pump</i>\r\nBcc: x@example.test ${"P".repeat(300)}`,
+    state: "approved",
+    authorName: "Priya Nair",
+    authorRole: "Planner",
+    body,
+  });
+  assert.ok(mail.text.includes(`\n${body}\n`));
+  assert.doesNotMatch(mail.text + mail.html, /[“”]/);
+  assert.ok(
+    mail.html.includes(
+      "Line one &lt;b&gt;bold&lt;/b&gt; &amp; more<br>\n<br>\n  Line three",
+    ),
+  );
+  assert.doesNotMatch(mail.html, /<b>bold|<i>Pump/);
+  assert.doesNotMatch(mail.subject, /[\r\n]/);
+  assert.ok(mail.subject.length <= 200);
+  assert.ok(mail.text.includes("Priya Nair, Planner, wrote:"));
+  assert.ok(mail.text.includes("Status: Approved"));
+  const noRole = requesterMessageEmail({
+    ...place,
+    state: "sent",
+    authorName: "Priya Nair",
+    authorRole: null,
+    body: "Hi",
+  });
+  assert.ok(noRole.text.includes("Priya Nair wrote:"));
+  assert.throws(() =>
+    requesterMessageEmail({
+      ...place,
+      statusUrl: "javascript:alert(1)",
+      state: "sent",
+      authorName: "Priya Nair",
+      authorRole: null,
+      body: "Hi",
+    }),
+  );
+});
+
+test("every word Hum writes in a requester's email comes from the catalog", async () => {
+  const typed = {
+    organisationName: "⟦Northfield⟧",
+    siteName: "⟦Plant⟧",
+    about: "⟦about⟧",
+    code: "⟦AST-1⟧",
+    statusUrl: "https://hum.example.test/",
+    stopUrl: "https://hum.example.test/",
+  };
+  for (const make of [
+    () => requesterDecisionEmail({ ...typed, state: "approved", quote: "⟦q⟧" }),
+    () => requesterDecisionEmail({ ...typed, state: "merged", quote: "⟦q⟧" }),
+    () => requesterDecisionEmail({ ...typed, state: "rejected", quote: "⟦q⟧" }),
+    () =>
+      requesterMessageEmail({
+        ...typed,
+        state: "sent",
+        authorName: "⟦who⟧",
+        authorRole: "⟦role⟧",
+        body: "⟦body⟧",
+      }),
+  ]) {
+    const mail = await forReader("pseudo", make);
+    const words = `${mail.subject}\n${mail.text}`.replaceAll(
+      "https://hum.example.test/",
+      " ",
+    );
+    assert.deepEqual(untranslatedWords(words), []);
+  }
 });

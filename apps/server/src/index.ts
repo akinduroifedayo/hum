@@ -223,8 +223,8 @@ const services = databaseUrl
       }),
       media,
       documents: createDocumentsService({ pool }),
-      requests: createRequestsService({ pool, media }),
-      comments: createCommentsService(pool),
+      requests: createRequestsService({ pool, media, mail: siteMail }),
+      comments: createCommentsService(pool, { mail: siteMail }),
       requestSuggestions: createRequestSuggestions({
         pool,
         gateway: createAiGateway({ pool, config: aiConfig }),
