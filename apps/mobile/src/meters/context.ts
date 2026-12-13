@@ -4,7 +4,6 @@ import type { MetersApi } from "./api.ts";
 import type { Me } from "./data.ts";
 import type { MeterLoad, Scan } from "./view.ts";
 
-/** What the meter screens need from the signed-in phone (#517). */
 export interface MetersContext {
   store: DeviceStore;
   session: Session;

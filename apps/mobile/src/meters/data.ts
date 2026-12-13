@@ -22,14 +22,6 @@ import {
 import type { Json } from "@hum/sync";
 import type { DeviceStore, LocalRecord, SyncState } from "@hum/sync/device";
 
-/**
- * Meters on the phone (#517). The add-only tables `meter`, `meter_reading`
- * and `meter_decision` arrive whole from sync and fold with the server's own
- * function. A reading made here waits as a create, with no server flag yet:
- * the phone checks it against the confirmed readings it holds, and that flag
- * stays provisional until the server's copy arrives.
- */
-
 const FLAGS: readonly MeterFlag[] = ["lower", "hours_per_day", "high_use"];
 const SOURCES: readonly ReadingSource[] = [
   "typed",
@@ -108,7 +100,6 @@ function meterOf(record: LocalRecord): Meter | null {
   };
 }
 
-/** Names of the site's people, including anyone who has since left it. */
 function namesAt(store: DeviceStore, siteId: string) {
   const names = new Map<string, string>();
   for (const table of ["site_member", "site_guest"])
@@ -120,7 +111,6 @@ function namesAt(store: DeviceStore, siteId: string) {
   return names;
 }
 
-/** The latest late-entry reason for each reading, as the server's detail reads it. */
 function lateReasonsAt(store: DeviceStore, siteId: string) {
   const latest = new Map<string, { sync_seq: string; reason: LateReason }>();
   for (const { site_id, data } of store.records("sync_conflict")) {
@@ -163,11 +153,6 @@ interface LocalReading {
   sync: SyncState;
 }
 
-/**
- * The meters on one asset as this phone holds them, each folded at `at`.
- * Readings made here are checked against the confirmed readings already
- * folded, and never count as confirmed themselves.
- */
 export function metersOf(
   store: DeviceStore,
   siteId: string,
@@ -207,7 +192,6 @@ export function metersOf(
       continue;
     const syncSeq = seq(data.sync_seq);
     if (syncSeq === null) {
-      // Refused before Hum kept it: Needs review shows it, the meter doesn't.
       if (refusal) continue;
       const list = local.get(meterId) ?? [];
       list.push({
@@ -281,7 +265,6 @@ export function metersOf(
       made,
       at,
     );
-    // A flag stored before its multiple was kept reads the meter's own.
     const kept: PhoneReading[] = fold.readings.map((r) => ({
       id: r.id,
       value: r.value,
@@ -341,10 +324,6 @@ export interface ReadingEntry {
   value: number;
 }
 
-/**
- * Saves readings on this phone, with or without signal. Each is its own
- * create carrying device time; Hum checks it again when it arrives.
- */
 export function recordReadings(
   store: DeviceStore,
   siteId: string,
@@ -364,7 +343,6 @@ export function recordReadings(
   );
 }
 
-/** What the Record readings form would save: blanks skipped, bad fields named. */
 export function readingDraft(
   meters: readonly Pick<Meter, "id">[],
   typed: Readonly<Record<string, string>>,
@@ -388,10 +366,6 @@ export function readingDraft(
 
 export type CheckNote = "actions" | "offline" | "roles" | "none";
 
-/**
- * What a person may do with meters on the phone. Recording works with no
- * signal; every other action needs a connection, so it is left out offline.
- */
 export function phoneMeterActions(
   session: Session,
   online: boolean,
@@ -411,10 +385,6 @@ export function phoneMeterActions(
 
 export type PhoneMeterActions = ReturnType<typeof phoneMeterActions>;
 
-/**
- * The actions on one reading row. A reading still on this phone has none,
- * and neither has a void one; a held reading waits for a Supervisor.
- */
 export function readingRowActions(
   actions: PhoneMeterActions,
   reading: PhoneReading,
@@ -427,14 +397,12 @@ export function readingRowActions(
   };
 }
 
-/** The flagged readings Hum holds, which a Team lead, Planner or Supervisor checks. */
 export function toCheck(view: MeterView) {
   return view.history.readings.filter(
     (r) => !r.local && r.status === "flagged",
   );
 }
 
-/** Newest first, as the meter page lists them. */
 export function newestFirst<R extends MeterReading>(readings: readonly R[]) {
   return [...readings].reverse();
 }

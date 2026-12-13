@@ -14,9 +14,6 @@ import {
 } from "@hum/session";
 import type { IconName } from "../shell/icons.tsx";
 
-/** The phone's meter words (#517), as the web's `meters-copy.ts` puts them. */
-
-/** A negative number takes the true minus sign, `\u22128,272`. */
 export function numberText(value: number) {
   return new Intl.NumberFormat("en-US", { maximumFractionDigits: 12 })
     .format(value)
@@ -52,7 +49,6 @@ export function forecastText(average: number | null, unit: string) {
       });
 }
 
-/** The line under `No forecast` on the meter page. */
 export function noForecastHelp(reason: NoForecast | null) {
   return reason === "short_span"
     ? t("mobile.meters.noForecastShortSpan")
@@ -113,7 +109,6 @@ const lateReasons = {
 export const lateText = (reason: LateReason) =>
   t("mobile.meters.lateEntry", { reason: t(lateReasons[reason]) });
 
-/** The flag preview's reason, with the change and days when they're known. */
 export function flagText(
   flag: Flag,
   meter: Pick<Meter, "unit" | "flag_multiple">,
@@ -149,7 +144,6 @@ export function flagText(
     : t("mobile.meters.hoursLimit", interval);
 }
 
-/** The multiple a stored flag was checked against. */
 const checkedMultiple = (reading: Reading, meter: Meter) =>
   numberText(reading.flag_multiple ?? meter.flag_multiple);
 
@@ -162,8 +156,6 @@ export function storedFlagText(reading: Reading, meter: Meter) {
     : t("mobile.meters.hoursLimitShort");
 }
 
-/** The needs-check sentence for a stored flag, naming the value a lower
- * reading fell below. */
 export function flagSentence(
   reading: Reading,
   meter: Meter,
@@ -180,7 +172,6 @@ export function flagSentence(
     : t("mobile.meters.hoursLimitBody");
 }
 
-/** The amber note's sentence for one reading waiting for a check. */
 export function needsCheckText(
   reading: Reading,
   history: Pick<MeterHistory, "meter" | "confirmed">,
@@ -196,7 +187,6 @@ export function needsCheckText(
       previousPoint(history.confirmed, reading),
     ),
   };
-  // A rollover or replacement only explains a lower reading.
   return reading.flag === "lower"
     ? t("mobile.meters.needsCheckBody", values)
     : t("mobile.meters.needsCheckBodyHigh", values);

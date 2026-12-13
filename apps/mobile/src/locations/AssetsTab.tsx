@@ -1677,7 +1677,6 @@ function Searching({ site }: { site: string }) {
   );
 }
 
-/** A list's section header; the asset page's Meters group shares it (#517). */
 export function SectionHeader({
   title,
   count,

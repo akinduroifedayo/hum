@@ -20,11 +20,6 @@ import { MeterForm } from "./MeterSheets";
 import { RecordReadingsSheet } from "./RecordReadingsSheet";
 import { groupRow } from "./view.ts";
 
-/**
- * The asset page's `Meters` group (#517), after the specification: each
- * meter's last reading and use per day, the readings waiting for a check,
- * and `Record readings` for every meter in one form.
- */
 export function MetersGroup({
   context,
   asset,
@@ -258,7 +253,6 @@ function MeterRow({
   );
 }
 
-/** iPhone and Android: `+ Add meter` closes the group, for editors online. */
 function AddRow({ onPress }: { onPress: () => void }) {
   const { colors } = useShell();
   const label = t("mobile.meters.add");

@@ -1,7 +1,3 @@
-// Meters and readings (#517): the model the server, the web and the phones
-// share. The server folds what it reads from SQL, a phone folds the rows it
-// synced, and the web and phone screens draw from the same pure functions.
-
 import {
   comparisonPoint,
   type MeterFlag,
@@ -96,7 +92,6 @@ export interface MeterHistory {
 type When = string | Date;
 const time = (at: When) => new Date(at).getTime();
 
-/** A stored reading as the fold needs it, with its status from the row. */
 export interface FoldReading<T extends When = When> {
   sync_seq: string;
   id: string;
@@ -132,7 +127,6 @@ export interface FoldPoint<T extends When = When> {
   reset: boolean;
 }
 
-/** A stored reading's status before any decision: held, flagged or confirmed. */
 export function storedStatus(row: {
   held: boolean;
   flag: MeterFlag | null;

@@ -69,11 +69,6 @@ type PageSheet =
   | { kind: "menu"; reading: PhoneReading }
   | { kind: "edit" };
 
-/**
- * One meter's page (#517): last confirmed and forecast, the reading waiting
- * for a check, use per day on Android, and every reading newest first. It
- * pushes over the asset page and goes back to it.
- */
 export function MeterPage({
   context,
   asset,
@@ -325,11 +320,6 @@ export function MeterPage({
   );
 }
 
-/**
- * The amber note for the newest reading waiting for a check. iPhone opens
- * Check reading; Android confirms here or opens the rollover form. Without
- * a connection or the role, a line says who can.
- */
 function CheckNote({
   context,
   view,
@@ -399,7 +389,6 @@ function CheckNote({
   );
 }
 
-/** Android: the note's `Confirm`, filled beside the outlined rollover. */
 function FilledAction({
   label,
   onPress,
@@ -539,7 +528,6 @@ function HistoryRow({
   );
 }
 
-/** Android's `Use per day · Last 30 days`, drawn as the web draws it. */
 function UseChart({ view, timeZone }: { view: MeterView; timeZone: string }) {
   const { colors } = useShell();
   const [now] = useState(Date.now);
@@ -651,10 +639,6 @@ interface Pair {
   notes: string[];
 }
 
-/**
- * `Last confirmed` and `Forecast`: iPhone's inset rows, label over value;
- * Android's pairs side by side with large values.
- */
 function Pairs({ pairs }: { pairs: Pair[] }) {
   const { colors, platform } = useShell();
   if (platform === "android")

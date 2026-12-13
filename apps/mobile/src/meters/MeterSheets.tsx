@@ -42,13 +42,6 @@ import {
   typedWhen,
 } from "./view.ts";
 
-/**
- * The meter forms that need a connection (#517): Check reading, rollover or
- * replacement, Void reading, and Add or Edit meter. Each goes to Hum, then
- * the phone syncs. With no connection the open form keeps what was typed and
- * its confirm waits.
- */
-
 export function useMeterWrite(context: MetersContext, onDone: () => void) {
   const [writer] = useState(meterWriter);
   const [busy, setBusy] = useState(false);
@@ -88,7 +81,6 @@ function FormProblem({ error }: { error: string | null }) {
   return error ? <Note tone="redline" icon="alert" body={error} /> : null;
 }
 
-/** A reading's value over when, who and how, as the forms show it. */
 function Readout({
   label,
   value,
@@ -158,10 +150,6 @@ const readingMeta = (reading: PhoneReading, timeZone: string) =>
     source: sourceText(reading.source),
   });
 
-/**
- * Check reading: this reading beside the last confirmed one, why it was
- * flagged, and the two ways to settle it. Confirm sends from the bar.
- */
 export function CheckSheet({
   context,
   view,
@@ -240,11 +228,6 @@ export function CheckSheet({
   );
 }
 
-/**
- * Rollover or replacement: the old final and new start readings, when it
- * changed, and the use carried across. With no PM on the meter, the due
- * points line says so rather than show a date.
- */
 export function ResetSheet({
   context,
   view,
@@ -413,7 +396,6 @@ function MonoValue({ text }: { text: string }) {
   );
 }
 
-/** A field's unit suffix; Android keeps the outlined field's inner padding. */
 export function Unit({ unit }: { unit: string }) {
   const { colors, platform } = useShell();
   return (
@@ -428,10 +410,6 @@ export function Unit({ unit }: { unit: string }) {
   );
 }
 
-/**
- * Void reading: the reading and the last confirmed before it, and a
- * required reason everyone who opens the meter sees.
- */
 export function VoidSheet({
   context,
   view,
@@ -517,10 +495,6 @@ export function VoidSheet({
   );
 }
 
-/**
- * Add meter or Edit meter. Kind and unit lock once the meter has readings;
- * `Flag at` is an Admin's to set, and read-only for everyone else.
- */
 export function MeterForm({
   context,
   asset,

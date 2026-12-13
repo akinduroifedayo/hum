@@ -31,11 +31,6 @@ import {
   saveLabel,
 } from "./view.ts";
 
-/**
- * Record readings (#517): one field per meter on the asset, saved on this
- * phone with or without signal. A blank field is skipped. The flag preview
- * never blocks Save; Hum checks every reading again when it uploads.
- */
 export function RecordReadingsSheet({
   context,
   asset,
@@ -167,7 +162,6 @@ function MeterInput({
 
   const typed = numberInput(value);
   const previewValue = numberInput(paused);
-  // The point in effect at the reading's time, not a later reset (#844).
   const last = previewPoint(summary, at);
   const flag =
     previewValue === null ? null : flagPreview(summary, previewValue, at);
@@ -270,7 +264,6 @@ function MeterInput({
       </View>
     );
 
-  // Leave blank to skip reads at body size; a typed value is the big readout.
   const readout = nativeTextStyle(
     "ios",
     value ? "readout-total" : "body-large",

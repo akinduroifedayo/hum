@@ -34,11 +34,6 @@ import {
 } from "./copy.ts";
 import type { CheckNote, MeterView, PhoneReading } from "./data.ts";
 
-/**
- * What the phone's meter screens show in each state (#517), kept apart from
- * the components so every state reads in a test.
- */
-
 export type MeterLoad =
   | "loading"
   | "offline"
@@ -46,10 +41,6 @@ export type MeterLoad =
   | "refresh_failed"
   | "ready";
 
-/**
- * Meters come with the phone's sync: before its first pull there is nothing
- * to show, and after it the last pull's rows stay while a refresh fails.
- */
 export function meterLoad({
   syncedAt,
   failed,
@@ -64,7 +55,6 @@ export function meterLoad({
   return failed && online ? "refresh_failed" : "ready";
 }
 
-/** The least advanced of the phone's own readings: Saved on device first. */
 export function pendingState(
   readings: readonly PhoneReading[],
 ): Exclude<SyncState, "synced"> | null {
@@ -94,7 +84,6 @@ export interface GroupRow {
   pending: Exclude<SyncState, "synced"> | null;
 }
 
-/** Stands in for the last confirmed reading; `No readings yet` is only for an empty history. */
 export function noneConfirmed(readings: readonly PhoneReading[]) {
   return t(
     readings.length > 0
@@ -103,11 +92,6 @@ export function noneConfirmed(readings: readonly PhoneReading[]) {
   );
 }
 
-/**
- * An asset page row: the newest reading this phone made, else the last
- * confirmed one, with use per day and the readings waiting for a check,
- * counting the flags this phone raised on readings it hasn't sent.
- */
 export function groupRow(view: MeterView, timeZone: string): GroupRow {
   const { meter, summary } = view;
   const mine = view.history.readings.findLast((r) => r.local);
@@ -159,10 +143,8 @@ export interface ReadingRowView {
   pending: Exclude<SyncState, "synced"> | null;
 }
 
-/** The signed use since the reading before it, as `+38` or `\u221212`. */
 const useText = (use: number) => `${use >= 0 ? "+" : ""}${numberText(use)}`;
 
-/** One reading on the meter page, with only the states that speak. */
 export function readingRow(
   reading: PhoneReading,
   history: MeterView["history"],
@@ -239,10 +221,6 @@ export type HistoryEntry =
       meta: string;
     };
 
-/**
- * The Readings list, newest first: readings in the filter, and on `All` the
- * rollovers and replacements between them.
- */
 export function historyEntries(
   history: MeterView["history"],
   filter: ReadingFilter,
@@ -295,7 +273,6 @@ const resetLabel = (kind: ReadingDecision["kind"]) =>
       : "mobile.meters.replacement",
   );
 
-/** What an empty filter says; `All` with nothing is `No readings yet`. */
 export function filterEmpty(filter: ReadingFilter) {
   return {
     text: t(
@@ -309,7 +286,6 @@ export function filterEmpty(filter: ReadingFilter) {
   };
 }
 
-/** The line under the amber note for people who can't check it here. */
 export function checkNoteText(note: CheckNote) {
   return note === "offline"
     ? t("mobile.meters.checkOffline")
@@ -318,10 +294,6 @@ export function checkNoteText(note: CheckNote) {
       : null;
 }
 
-/**
- * The message after readings are saved with no signal: iPhone's toast has a
- * second line, Android's Snackbar one sentence.
- */
 export function savedMessage(count: number, platform: "ios" | "android") {
   return platform === "ios"
     ? {
@@ -336,14 +308,12 @@ export interface Scan {
   at: number;
 }
 
-/** The dates under the use chart's axis: its first, middle and last day. */
 export function chartDates(now: number, timeZone: string) {
   return [forecastWindow, forecastWindow / 2, 0].map((ago) =>
     meterDate(new Date(now - ago).toISOString(), timeZone, false),
   );
 }
 
-/** Only a scanned label counts as a scan; a typed code is `Typed`. */
 export function scanOf(
   record: { kind: string; id: string },
   via: LabelVia,
@@ -354,10 +324,8 @@ export function scanOf(
     : null;
 }
 
-/** How long a scan of the asset counts for the readings taken after it. */
 export const scanCounts = 15 * 60_000;
 
-/** `Scanned 09:41` when this asset was just scanned, else `Typed`. */
 export function readingSource(
   scan: Scan | null,
   assetId: string,
@@ -379,7 +347,6 @@ export function readingSource(
     : { source: "typed" as const, label: t("mobile.meters.typed") };
 }
 
-/** iPhone's bar says how many readings Save keeps; Android's says Save. */
 export function saveLabel(count: number, platform: "ios" | "android") {
   return platform === "ios" && count > 0
     ? t("mobile.meters.saveShort", { count })
@@ -402,7 +369,6 @@ const failed = {
   meter: "mobile.meters.meterFailed",
 } as const satisfies Record<MeterAction, string>;
 
-/** The red note in an open form after a write that didn't go through. */
 export function problemText(problem: WriteProblem, action: MeterAction) {
   switch (problem) {
     case "failed":
@@ -418,7 +384,6 @@ export function problemText(problem: WriteProblem, action: MeterAction) {
   }
 }
 
-/** `When it changed` as typed: `YYYY-MM-DD HH:MM` in the site's time. */
 export const typedWhen = (at: string, timeZone: string) =>
   siteDateTimeInput(at, timeZone).replace("T", " ");
 
@@ -429,11 +394,6 @@ export interface ResetTyped {
   when: string;
 }
 
-/**
- * The rollover or replacement form: its errors once Record is tried, the
- * use it carries across, and the decision it sends. `initial` is the time the
- * form opened with; while `when` still reads it, that exact instant is sent.
- */
 export function resetDraft(
   history: MeterView["history"],
   reading: PhoneReading | undefined,
@@ -487,11 +447,6 @@ export interface MeterTyped {
   start: string;
 }
 
-/**
- * Add meter or Edit meter: its errors once Save is tried, and what it sends.
- * Kind and unit go only while they can change; `Flag at` only from an Admin;
- * a starting reading only on add, from someone who records readings.
- */
 export function meterDraft(
   typed: MeterTyped,
   rules: { adding: boolean; locked: boolean; flagAt: boolean; start: boolean },

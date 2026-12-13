@@ -6,13 +6,6 @@ import type {
 } from "@hum/session";
 import { type Answer, type ApiOptions, apiCaller } from "../auth/api.ts";
 
-/**
- * The meter actions that need a connection (#517): confirm, void, rollover,
- * replacement, add and edit go to Hum directly, then the phone syncs. After
- * an answer that never came back, the form reads Hum again before it offers
- * the same write a second time.
- */
-
 export interface MeterRefusal {
   error: string;
 }
@@ -107,7 +100,6 @@ export function metersApi(
 
 export type MetersApi = ReturnType<typeof metersApi>;
 
-/** Whether Hum already holds this decision. */
 export function decisionLanded(
   decisions: readonly ReadingDecision[],
   decision: MeterDecision,
@@ -128,17 +120,12 @@ export function decisionLanded(
   });
 }
 
-/** Whether Hum's copy of a meter already reads what was sent. */
 export function meterSaved(meter: Meter, fields: MeterFields) {
   return Object.entries(fields).every(
     ([key, value]) => meter[key as keyof Meter] === value,
   );
 }
 
-/**
- * Whether a new meter is already on Hum. Only its starting reading names it;
- * without one there is no telling, so the person checks the list.
- */
 export function meterAdded(list: readonly MeterSummary[], fields: MeterFields) {
   const start = fields.starting_reading?.id;
   return !!start && list.some((m) => m.last_confirmed?.id === start);
@@ -146,7 +133,6 @@ export function meterAdded(list: readonly MeterSummary[], fields: MeterFields) {
 
 export type Recovery = "done" | "retry" | "unknown" | "unknown_add";
 
-/** Reads Hum to learn whether a decision whose answer was lost landed. */
 export function recoverDecision(
   api: Pick<MetersApi, "detail">,
   meterId: string,
@@ -159,7 +145,6 @@ export function recoverDecision(
   };
 }
 
-/** Reads Hum to learn whether a meter save whose answer was lost landed. */
 export function recoverMeter(
   api: Pick<MetersApi, "detail" | "list">,
   asset: string,
@@ -195,11 +180,6 @@ const problem = (problem: WriteProblem): WriteResult => ({
   problem,
 });
 
-/**
- * One form's writes. When an answer never came back, the next try reads
- * Hum first: done if the write landed, the write again only if it didn't,
- * and still unknown while Hum can't be read.
- */
 export function meterWriter() {
   let recover: (() => Promise<Recovery>) | null = null;
   return {
@@ -234,5 +214,3 @@ export function meterWriter() {
     },
   };
 }
-
-export type MeterWriter = ReturnType<typeof meterWriter>;
