@@ -674,6 +674,36 @@ it("lists a PM's work instructions as its next work order issues them", async ()
   );
 });
 
+it("leaves an archived instruction out of a PM's list and the work order it updates, and keeps it in history", async () => {
+  clock = date(6);
+  const { pm } = await make("Archived instruction");
+  await instruct(pm.id, "Seal change");
+  const old = await instruct(pm.id, "Old guard notes");
+  const before = (await api("Planner", "GET", path(pm.id))).version.number;
+  await api("Planner", "POST", `/api/documents/${old.id}/archive`, {});
+
+  for (const role of ["Planner", "Technician"] as const) {
+    const list = await api(role, "GET", `/api/pms/${pm.id}/documents`);
+    assert.deepEqual(
+      list.instructions.map((r: Answer) => r.title),
+      ["Seal change"],
+      role,
+    );
+  }
+  const titles = async (number: number) =>
+    (
+      await api("Planner", "GET", `${path(pm.id)}/versions/${number}`)
+    ).snapshot.instructions.map((i: Answer) => i.title);
+  assert.deepEqual(await titles(before), ["Old guard notes", "Seal change"]);
+  assert.deepEqual(await titles(before + 1), ["Seal change"]);
+  const id = await openOrder(pm.id);
+  await apply(pm.id, { pm_version: before + 1, work_order_id: id });
+  assert.deepEqual(
+    (await orderInstructions(id)).map((c) => c.title),
+    ["Seal change"],
+  );
+});
+
 it("keeps one open order and its due point when a schedule edit comes with a new version", async () => {
   clock = date(6);
   const { pm } = await make("Schedule edit", { checklist: steps });

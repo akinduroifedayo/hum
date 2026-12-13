@@ -618,7 +618,8 @@ function SavedInstructions({
 
   return (
     <>
-      <Layer covered={route !== null}>
+      {/* An open instruction archived since leaves the list, and its page with it. */}
+      <Layer covered={route?.kind === "add" || open !== undefined}>
         <PushedPage title={pmCopy.instructions} back={back} done={back.onPress}>
           <View style={[styles.notes, pad]}>
             <Note tone="neutral" icon="info" body={pmCopy.saveOwn} />

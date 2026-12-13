@@ -797,9 +797,7 @@ function InstructionsPanel({
   const { state, list, refresh } = docs;
   const actions = list ? sectionActions(list.powers, pms.online, false) : null;
   const instructions = list?.instructions ?? [];
-  const unapproved = instructions.some(
-    (r) => r.archived_at === null && r.state.kind === "unapproved",
-  );
+  const unapproved = instructions.some((r) => r.state.kind === "unapproved");
   const approval = open ? approvalOf(state, open.id) : null;
 
   const approve = async (versionId: string, number: number, digest: string) => {

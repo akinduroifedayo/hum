@@ -120,13 +120,11 @@ export function pmApplyRefusalText(
 export function pmInstructionLines(
   rows: readonly InstructionRow[],
 ): PmInstructionLine[] {
-  return rows
-    .filter((r) => r.archived_at === null)
-    .map((r) => ({
-      title: r.title,
-      safety: r.safety,
-      number: r.state.kind === "issued" ? r.state.issued.number : null,
-    }));
+  return rows.map((r) => ({
+    title: r.title,
+    safety: r.safety,
+    number: r.state.kind === "issued" ? r.state.issued.number : null,
+  }));
 }
 
 /**

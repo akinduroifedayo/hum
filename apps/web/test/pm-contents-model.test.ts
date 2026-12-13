@@ -71,11 +71,8 @@ it("says why an update was refused, naming the order", () => {
 });
 
 it("sums up instructions by the version a work order gets", () => {
-  const row = (
-    title: string,
-    state: InstructionRow["state"],
-    archived_at: string | null = null,
-  ) => ({ title, safety: true, archived_at, state }) as InstructionRow;
+  const row = (title: string, state: InstructionRow["state"]) =>
+    ({ title, safety: true, archived_at: null, state }) as InstructionRow;
   const issued = { number: 2 } as never;
   const waiting = {} as never;
   assert.deepEqual(
@@ -86,11 +83,6 @@ it("sums up instructions by the version a work order gets", () => {
         waiting: null,
       }),
       row("Isolate the drive", { kind: "unapproved", waiting }),
-      row(
-        "Old procedure",
-        { kind: "issued", issued, waiting: null },
-        "2026-12-01",
-      ),
     ]),
     [
       { title: "Compressor intake isolation", safety: true, number: 2 },
