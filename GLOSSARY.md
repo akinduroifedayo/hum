@@ -169,7 +169,7 @@ A PM cycle a team lead, planner or supervisor chose not to do, with a reason. It
 A cycle of a fixed PM whose due point arrived while the previous work order was still open, so no work order was made for it. Recorded once per cycle. It counts as missed. A work order finished after its own window is late, not overdue.
 
 **Paused**:
-A PM cycle that fell due while its asset was Out of service or In storage. No work order is made and it is left out of PM compliance. Paused wins over overdue.
+A PM cycle that fell due while its asset was Out of service or In storage. No work order is made and it is left out of PM compliance. Paused wins over overdue. A cycle that already has a work order is also recorded as paused when the planner skips it because the asset is not in service, or when the asset is Retired, even if it was already late.
 
 **Switched off**:
 A PM that a planner, supervisor, manager or admin turned off by hand, with a reason. It makes no work orders, and its cycles are left out of PM compliance but listed beside it with who, when and why. Paused comes from the asset's state; Switched off comes from a person.
