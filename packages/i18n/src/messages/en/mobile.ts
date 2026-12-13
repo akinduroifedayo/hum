@@ -972,6 +972,7 @@ export const mobile = {
   "mobile.audit.copy.local.retired": "Retired",
   "mobile.audit.copy.local.restored": "Restored",
   "mobile.audit.copy.local.priority": "Priority changed",
+  "mobile.audit.copy.local.skip": "Skip cycle",
   "mobile.audit.copy.local.fields.name": "Name",
   "mobile.audit.copy.local.fields.code": "Code",
   "mobile.audit.copy.local.fields.make": "Make",

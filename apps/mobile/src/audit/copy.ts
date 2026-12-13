@@ -215,6 +215,7 @@ export const local = {
   retired: t("mobile.audit.copy.local.retired"),
   restored: t("mobile.audit.copy.local.restored"),
   priority: t("mobile.audit.copy.local.priority"),
+  skip: t("mobile.audit.copy.local.skip"),
   fields: {
     name: t("mobile.audit.copy.local.fields.name"),
     code: t("mobile.audit.copy.local.fields.code"),

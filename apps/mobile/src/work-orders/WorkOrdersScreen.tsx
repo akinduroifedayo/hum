@@ -29,6 +29,7 @@ import {
   type NewWorkOrder,
   type OnTheSpotWork,
   type PlanChanges,
+  type Pm,
   type Priority,
   type PriorityChange,
   type PrioritySetting,
@@ -59,6 +60,7 @@ import {
   type WorkOrderMove,
   type WorkOrderStatus,
   type WorkSubType,
+  withPmNames,
   withWorkType,
   workOrderLists,
   workOrderStatusLabels,
@@ -131,6 +133,8 @@ import { RowPill } from "../locations/LocationRow";
 import { assetWorkLook } from "../locations/record-page";
 import { GuestEndDate } from "../people/GuestEndDate";
 import { OutlineButton } from "../people/ui";
+import { pmCopy } from "../pms/copy.ts";
+import { pmProvenance } from "../pms/model.ts";
 import { buttonLook } from "../primitives";
 import { useBack } from "../shell/back-handler.ts";
 import { useBottomInset, useTopInset } from "../shell/frame";
@@ -414,6 +418,8 @@ export interface PhoneWorkOrders {
     refresh: () => void;
   };
   revision: number;
+  /** The site's PMs, to name a PM work order's PM, and Open PM when PMs may be read (#518). */
+  pms?: { list: readonly Pm[]; open: ((pmId: string) => void) | null };
 }
 
 export type WorkOrderOpen =
@@ -867,6 +873,8 @@ function WorkOrderPage({
   const plan = planViewOf(order, data.schedule, mayPlan);
   const source = data.orders.find((other) => other.id === order.follow_up_of);
   const asset = data.assets.find((other) => other.id === order.asset_id);
+  const provenance = pmProvenance(withPmNames(order, data.pms?.list ?? []));
+  const openPm = data.pms?.open ?? null;
   const checklist = data.checklist?.read(order);
   const canRunChecklist = mayRecordChecklist(
     order,
@@ -1766,6 +1774,34 @@ function WorkOrderPage({
             order={order}
             onOpenOrder={(id) => onOpen({ kind: "page", id })}
           />
+        ) : null}
+        {provenance ? (
+          <Group title={pmCopy.provenance} note={pmCopy.provenanceNote}>
+            <Fact key="pm" label={pmCopy.provenance} value={provenance.name} />
+            <Fact
+              key="version"
+              label={pmCopy.pmVersion}
+              value={provenance.version}
+            />
+            <Fact
+              key="due"
+              label={pmCopy.cycleDuePoint}
+              value={provenance.due}
+            />
+            <Fact
+              key="window"
+              label={pmCopy.onTimeWindow}
+              value={provenance.window}
+            />
+            {openPm ? (
+              <TextButton
+                key="open"
+                align="start"
+                label={pmCopy.openPm}
+                onPress={() => openPm(provenance.pmId)}
+              />
+            ) : null}
+          </Group>
         ) : null}
         <Group title={words.plan} note={plan.plannerNote}>
           <Fact
