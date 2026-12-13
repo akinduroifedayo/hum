@@ -1,5 +1,8 @@
 import { randomUUID } from "node:crypto";
 import {
+  AGENT_KEY_PREFIX,
+  type AgentCallCode,
+  type AgentError,
   AI_SECRET_CAP,
   type AiProviderRequest,
   type AiSettingsError,
@@ -10,6 +13,7 @@ import {
   type AssetTypeError,
   type AuditError,
   type AuthError,
+  agentCallReason,
   assetCommandKinds,
   type Client,
   type CloseOutSettingError,
@@ -24,6 +28,7 @@ import {
   type GuestError,
   type HoldReasonsError,
   holdCommandKinds,
+  isAgentKey,
   isAiFeature,
   isAiMode,
   isClient,
@@ -47,6 +52,7 @@ import {
   normalisePassword,
   notificationFilters,
   type PeopleError,
+  parseAddAgentRequest,
   parseAddPersonRequest,
   parseAssetCommand,
   parseAuditFilter,
@@ -120,8 +126,11 @@ import { type Context, Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { csrf } from "hono/csrf";
+import { matchedRoutes } from "hono/route";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import type { Pool } from "pg";
+import { agentCall } from "./agent-policy.ts";
+import type { AgentCaller, AgentsService } from "./agents.ts";
 import type { AiService } from "./ai.ts";
 import {
   type AssetTypesService,
@@ -320,6 +329,9 @@ const PEOPLE_STATUS = {
   last_admin: 409,
   guest_end_date_passed: 409,
 } as const satisfies Record<PeopleError["error"], ContentfulStatusCode>;
+
+const { email_taken: _, ...AGENT_STATUS } = PEOPLE_STATUS;
+AGENT_STATUS satisfies Record<AgentError["error"], ContentfulStatusCode>;
 
 const GUEST_STATUS = {
   bad_request: 400,
@@ -857,6 +869,9 @@ function credential(c: Context): string | undefined {
   return bearer(c) ?? getCookie(c, SESSION_COOKIE);
 }
 
+/** Who each call made with an agent's key acts as, once its key and route allowed it. */
+const agentCallers = new WeakMap<Request, AgentCaller>();
+
 function deny(c: Context, error: AuthError, status: 400 | 401 | 409 | 429) {
   return c.json(error, status);
 }
@@ -987,6 +1002,8 @@ export function createApp({
     mailSetup?: MailSetup;
     /** Without it, the self-hosted push routes don't exist (#414). */
     push?: PushService;
+    /** Without it, the agents routes don't exist and every agent key is refused (#571). */
+    agents?: AgentsService;
   };
 }) {
   const app = new Hono();
@@ -1029,8 +1046,35 @@ export function createApp({
     deliveryLog,
     mailSetup,
     push,
+    agents,
   } = services;
 
+  // First, so every call made with a key counts against its limit, refused
+  // or not (#571, AI rule 7). A browser can't send a key across sites, so
+  // the CSRF check after it loses nothing.
+  app.use("/api/*", async (c, next) => {
+    // A key never falls through to a session or cookie, however it is sent.
+    if (!(c.req.header("authorization") ?? "").includes(AGENT_KEY_PREFIX))
+      return next();
+    const refuse = (code: AgentCallCode, status: 401 | 403 | 429) =>
+      c.json({ error: code, reason: agentCallReason(code) }, status);
+    const key = bearer(c);
+    if (!agents || key === undefined || !isAgentKey(key))
+      return refuse("key_refused", 401);
+    const used = await agents.authenticate(key);
+    if (used === null) return refuse("key_refused", 401);
+    if ("retryAfter" in used) {
+      c.header("Retry-After", String(used.retryAfter));
+      return refuse("too_many_requests", 429);
+    }
+    // The route that will answer, as Hono matched it; HEAD matches as GET.
+    const route = matchedRoutes(c).find((r) => r.method !== "ALL");
+    const call = agentCall(c.req.method, route?.path ?? null);
+    if (call === "person_only") return refuse("person_only", 403);
+    if (call === "not_yet") return refuse("not_yet_for_agents", 403);
+    agentCallers.set(c.req.raw, used);
+    await next();
+  });
   app.use("/api/*", csrf());
   app.use("/api/*", async (c, next) => {
     const type = c.req.header("content-type") ?? "";
@@ -1055,6 +1099,16 @@ export function createApp({
   ): Promise<
     { ok: true; identity: Identity } | { ok: false; error: AuthError }
   > {
+    const agent = agentCallers.get(c.req.raw);
+    if (agent)
+      return {
+        ok: true,
+        identity: {
+          person_id: agent.agentId,
+          device_id: agent.keyId,
+          client: "web",
+        },
+      };
     const fromHeader = bearer(c);
     const token = fromHeader ?? getCookie(c, SESSION_COOKIE);
     if (!token) return { ok: false, error: { error: "signed_out" } };
@@ -1260,10 +1314,13 @@ export function createApp({
     if (!who.ok) return deny(c, who.error, 401);
     const site = c.req.query("site") ?? "";
     if (!UUID.test(site)) return peopleAnswer(c, { error: "bad_request" });
-    return peopleAnswer(
-      c,
-      await people.list(who.identity.person_id, site.toLowerCase()),
-    );
+    const actorId = who.identity.person_id;
+    const list = await people.list(actorId, site.toLowerCase());
+    if ("error" in list || !agents) return peopleAnswer(c, list);
+    return c.json({
+      ...list,
+      agents: await agents.rowsAt(actorId, site.toLowerCase()),
+    });
   });
 
   /**
@@ -1387,6 +1444,73 @@ export function createApp({
       ),
     );
   });
+
+  if (agents) {
+    // A key is in an answer only the once it is made; none is ever stored.
+    app.use("/api/agents/*", async (c, next) => {
+      c.header("Cache-Control", "no-store");
+      await next();
+    });
+    const agentAnswer = <T extends object>(
+      c: Context,
+      result: T | AgentError,
+      status: 200 | 201 = 200,
+    ) =>
+      "error" in result
+        ? c.json(result, AGENT_STATUS[result.error])
+        : c.json(result, status);
+    const agentRoute =
+      (
+        act: (
+          actorId: string,
+          agentId: string,
+          c: Context,
+        ) => Promise<object | AgentError>,
+        status: 200 | 201 = 200,
+      ) =>
+      async (c: Context) => {
+        const who = await identify(c);
+        if (!who.ok) return deny(c, who.error, 401);
+        const id = c.req.param("id") ?? "";
+        if (!UUID.test(id)) return agentAnswer(c, { error: "not_found" });
+        return agentAnswer(
+          c,
+          await act(who.identity.person_id, id.toLowerCase(), c),
+          status,
+        );
+      };
+
+    app.post("/api/agents", async (c) => {
+      const who = await identify(c);
+      if (!who.ok) return deny(c, who.error, 401);
+      const request = parseAddAgentRequest(await readBody(c));
+      if ("error" in request) return agentAnswer(c, request);
+      return agentAnswer(
+        c,
+        await agents.add(who.identity.person_id, request),
+        201,
+      );
+    });
+    app.get("/api/agents/:id", agentRoute(agents.detail));
+    app.patch(
+      "/api/agents/:id/roles",
+      agentRoute(async (actorId, agentId, c) => {
+        const change = parseRoleChange(await readBody(c));
+        if ("error" in change) return change;
+        return agents.changeRoles(actorId, agentId, change);
+      }),
+    );
+    app.post("/api/agents/:id/keys", agentRoute(agents.issueKey, 201));
+    app.post(
+      "/api/agents/:id/keys/:keyId/revoke",
+      agentRoute((actorId, agentId, c) => {
+        const keyId = c.req.param("keyId") ?? "";
+        return UUID.test(keyId)
+          ? agents.revokeKey(actorId, agentId, keyId.toLowerCase())
+          : Promise.resolve({ error: "not_found" } as const);
+      }),
+    );
+  }
 
   // Invite and reset links: no session, since the person has no password yet.
   app.get("/api/links/:token", async (c) =>

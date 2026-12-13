@@ -73,7 +73,8 @@ async function readSites(
             s.request_limit_per_device, s.request_photo_limit,
             creator.name AS creator,
             (SELECT count(*)::int FROM site_member m
-             WHERE m.site_id = s.id AND m.deleted_at IS NULL) AS people,
+             WHERE m.site_id = s.id AND m.deleted_at IS NULL
+               AND NOT EXISTS (SELECT 1 FROM agent a WHERE a.id::text = m.person_id)) AS people,
             (SELECT count(*)::int ${REQUESTER_MEMBERS}
              AND m.site_id = s.id AND p.access_ended_at IS NULL)
               AS requesters

@@ -116,6 +116,8 @@ export async function peopleOf(db: Db, siteId: string): Promise<SitePerson[]> {
               false AS guest
        FROM site_member m JOIN person p ON p.id::text = m.person_id
        WHERE m.site_id = $1 AND m.deleted_at IS NULL
+         -- An outside agent is never given work (issue 571).
+         AND NOT EXISTS (SELECT 1 FROM agent a WHERE a.id = p.id)
        UNION ALL
        SELECT p.id::text, p.name, '{}'::text[],
               hum_site_guest(g.site_id, p.id::text), true

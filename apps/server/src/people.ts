@@ -215,7 +215,14 @@ const PEOPLE = `
   WHERE p.deleted_at IS NULL
     AND p.organisation_id = (SELECT organisation_id FROM person WHERE id = $1::uuid)`;
 
-function companyRole(record: PersonRecord): Role | null {
+/** Whose roles a change acts on: a person or an outside agent (#571). */
+export interface RoleHolder {
+  id: string;
+  company_role: string | null;
+  access_ended_at: Date | null;
+}
+
+function companyRole(record: Pick<RoleHolder, "company_role">): Role | null {
   return record.company_role && isRole(record.company_role)
     ? record.company_role
     : null;
@@ -255,7 +262,7 @@ function rowFields(
   };
 }
 
-function byName(a: { name: string }, b: { name: string }): number {
+export function byName(a: { name: string }, b: { name: string }): number {
   return a.name.localeCompare(b.name, "en", { sensitivity: "base" });
 }
 
@@ -272,7 +279,7 @@ async function readRecord(
 }
 
 /** The visible sites where the person has direct or company-level roles. */
-async function sitesOf(
+export async function sitesOf(
   db: Db,
   actorId: string,
   actor: PersonRoles,
@@ -302,7 +309,7 @@ async function sitesOf(
 }
 
 /** Sites the actor gives roles at where the person holds none, by code. */
-async function addableSites(
+export async function addableSites(
   db: Db,
   actorId: string,
   actor: PersonRoles,
@@ -323,7 +330,7 @@ async function addableSites(
  * The visible sites that require sign-in to make a request (#287): where
  * Requester may be given.
  */
-async function signInSites(db: Db, actorId: string): Promise<string[]> {
+export async function signInSites(db: Db, actorId: string): Promise<string[]> {
   const res = await db.query<{ id: string }>(
     `SELECT s.id FROM site s
      WHERE s.request_sign_in_required AND ${siteVisibleTo("$1")}
@@ -338,7 +345,7 @@ async function signInSites(db: Db, actorId: string): Promise<string[]> {
  * request (#287), read under a share lock on those sites so their switch
  * holds until the role is written.
  */
-async function requesterSitesProblem(
+export async function requesterSitesProblem(
   tx: ActorTx,
   sites: readonly string[],
 ): Promise<PeopleError | null> {
@@ -368,7 +375,7 @@ async function readPersonAccess(db: Db, actorId: string, personId: string) {
  * site Admin role when it covers every one of `sites`, else their company
  * role. `null` sites: a change only a company-level Admin may make.
  */
-async function actOnPeople(
+export async function actOnPeople(
   tx: ActorTx,
   actor: PersonRoles,
   sites: readonly string[] | null,
@@ -555,8 +562,10 @@ export async function endRequesterRoles(
       login_id: string | null;
       link_kind: string | null;
       generation: number;
+      agent: boolean;
     }>(
       `SELECT p.company_role, p.access_generation AS generation,
+              EXISTS (SELECT 1 FROM agent a WHERE a.id = p.id) AS agent,
               l.id AS login_id, l.link_kind,
               (SELECT count(*)::int FROM site_member m
                WHERE m.person_id = p.id::text AND m.deleted_at IS NULL
@@ -567,7 +576,10 @@ export async function endRequesterRoles(
       [personId],
     );
     const person = left.rows[0];
-    if (!person || person.company_role !== null || person.sites > 0) continue;
+    // An agent left with no role keeps its access: only its keys give it
+    // any, and a company-level Admin still acts on it (#571).
+    if (!person || person.agent) continue;
+    if (person.company_role !== null || person.sites > 0) continue;
     await updateRecord(tx, "person", personId, {
       access_ended_at: new Date(),
       access_ended_by: actorId,
@@ -585,7 +597,7 @@ export async function endRequesterRoles(
  * FOR UPDATE: a failed sign-in holding the email's lock references the
  * person, and must not wait on a change that waits on that lock.
  */
-async function lockPerson(tx: ActorTx, personId: string) {
+export async function lockPerson(tx: ActorTx, personId: string) {
   await tx.client.query(
     "SELECT 1 FROM person WHERE id = $1 FOR NO KEY UPDATE",
     [personId],
@@ -597,7 +609,7 @@ async function lockPerson(tx: ActorTx, personId: string) {
  * so whether another company-level Admin remains is decided one change at a
  * time. Taken after the person's lock.
  */
-async function lockOrganisation(tx: ActorTx, personId: string) {
+export async function lockOrganisation(tx: ActorTx, personId: string) {
   await tx.client.query(
     `SELECT 1 FROM organisation
      WHERE id = (SELECT organisation_id FROM person WHERE id = $1)
@@ -623,10 +635,10 @@ async function anotherCompanyAdmin(
   return (res.rowCount ?? 0) > 0;
 }
 
-async function changeCompanyRole(
+export async function changeCompanyRole(
   tx: ActorTx,
   actor: PersonRoles,
-  record: PersonRecord,
+  record: RoleHolder,
   change: Extract<RoleChange, { scope: "company" }>,
 ): Promise<PeopleError | null> {
   if (!mayGiveCompanyRole(heldAt(actor, null))) return NOT_ALLOWED;
@@ -656,11 +668,11 @@ async function changeCompanyRole(
   return null;
 }
 
-async function changeSiteRoles(
+export async function changeSiteRoles(
   tx: ActorTx,
   actorId: string,
   actor: PersonRoles,
-  record: PersonRecord,
+  record: RoleHolder,
   change: Extract<RoleChange, { scope: "site" }>,
   requesterProblem: PeopleError | null,
 ): Promise<PeopleError | null> {

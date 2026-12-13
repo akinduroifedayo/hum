@@ -155,6 +155,9 @@ const SUBJECT_IS_PERSON = [
   "login",
   "sign_in_failure",
   "site_guest",
+  // An outside agent is a person (#571): its row and its keys are about it.
+  "agent",
+  "agent_key",
 ];
 /** A document's entries belong to its owner's Activity (#172). */
 const DOCUMENT_TABLES = ["document", "document_version", "document_note"];
@@ -428,7 +431,7 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
     SELECT e.*,
       CASE WHEN e.made_at IS NOT NULL AND e.made_at < e.created_at
            THEN e.made_at ELSE e.created_at END AS sort_at,
-      CASE WHEN e.table_name IN ('site_member', 'login', 'sign_in_failure', 'site_guest')
+      CASE WHEN e.table_name IN ('site_member', 'login', 'sign_in_failure', 'site_guest', 'agent', 'agent_key')
              THEN 'person'
            WHEN e.table_name IN ${SITE_SETTING_SQL} THEN 'site'
            WHEN e.table_name IN ('media', 'work_order_time', 'work_order_closeout',
@@ -458,6 +461,8 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
            ELSE e.table_name END AS subject_table,
       CASE WHEN e.table_name IN ('site_member', 'login', 'sign_in_failure', 'site_guest')
              THEN e.after_value ->> 'person_id'
+           WHEN e.table_name = 'agent' THEN e.record_id::text
+           WHEN e.table_name = 'agent_key' THEN e.after_value ->> 'agent_id'
            WHEN e.table_name IN ${SITE_SETTING_SQL}
              THEN e.after_value ->> 'site_id'
            WHEN e.table_name IN ('media', 'work_order_time', 'checklist_step', 'checklist_result',
@@ -515,11 +520,13 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
         OR (e.site_id = ${site}::uuid AND e.table_name IN ('comment', 'comment_version')
             AND ${comments}::boolean)
         OR (e.table_name = 'site' AND e.record_id = ${site}::uuid)
-        OR (e.site_id IS NULL AND e.table_name IN ('asset_type', 'organisation', 'person',
+        OR (e.site_id IS NULL AND e.table_name IN ('asset_type', 'organisation', 'person', 'agent',
                                                    'document', 'document_version', 'document_note'))
         OR (${people}::boolean AND e.site_id IS NULL
             AND (
               (e.table_name = 'sign_in_failure' AND e.after_value ->> 'starts_lock' = 'true')
+              -- Issuing and revoking an agent's key: account access, like a link (issue 571).
+              OR e.table_name = 'agent_key'
               OR (e.table_name = 'login' AND (
                 (e.after_value ->> 'link_kind' IS NOT NULL
                  AND e.before_value ->> 'link_expires_at' IS DISTINCT FROM e.after_value ->> 'link_expires_at')
@@ -541,7 +548,7 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
   ),
   visible AS (
     SELECT e.* FROM subjects e
-    WHERE (e.table_name NOT IN ('person', 'login', 'sign_in_failure', 'sync_conflict', 'sync_change', 'equipment_flag')
+    WHERE (e.table_name NOT IN ('person', 'agent', 'agent_key', 'login', 'sign_in_failure', 'sync_conflict', 'sync_change', 'equipment_flag')
            -- Flags: their raiser, and anyone who may handle flags here (rule 9).
            OR (e.table_name = 'equipment_flag'
                AND (${handles}::boolean OR e.after_value ->> 'created_by' = ${me}))
@@ -1143,6 +1150,8 @@ function fieldsOf(row: Row, context: ShowContext, emails: boolean) {
     loginActionKey(row) !== "server.audit.loginAction.emailChanged"
   )
     return [];
+  // Its action names the key by its last four; nothing else of it shows.
+  if (row.table_name === "agent_key") return [];
   if (
     row.table_name === "person" &&
     row.action === "update" &&
@@ -2039,6 +2048,18 @@ function actionOf(row: Row, viewer: Viewer): string {
     case "login": {
       const key = loginActionKey(row);
       if (key) return t(key);
+      break;
+    }
+    case "agent":
+      if (row.action === "create") return t("server.audit.agent.added");
+      break;
+    case "agent_key": {
+      const lastFour =
+        typeof after.last_four === "string" ? after.last_four : "";
+      if (row.action === "create")
+        return t("server.audit.agent.keyIssued", { lastFour });
+      if (changed.has("revoked_at") && after.revoked_at)
+        return t("server.audit.agent.keyRevoked", { lastFour });
       break;
     }
     case "sign_in_failure":

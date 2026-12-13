@@ -1,4 +1,5 @@
 import {
+  type Action,
   isNotificationKind,
   makesNotification,
   NOTIFICATION_EVENTS,
@@ -12,8 +13,10 @@ import {
 import type { Pool, PoolClient } from "pg";
 import {
   heldAt,
+  mayActOn,
   mayDo,
   type PersonRoles,
+  personRoles,
   rolesOf,
   rolesOnWorkOrder,
   workOrderVisibleTo,
@@ -94,7 +97,10 @@ export function textList(value: unknown): string[] {
     : [];
 }
 
-/** Company roles and, for a site-scoped event, its members. */
+/**
+ * Company roles and, for a site-scoped event, its members. Never an outside
+ * agent (#571): an agent does and receives nothing a person does.
+ */
 async function scopeCandidates(
   db: Db,
   organisationId: string,
@@ -103,6 +109,7 @@ async function scopeCandidates(
   const res = await db.query<{ id: string }>(
     `SELECT p.id FROM person p
      WHERE p.organisation_id = $1 AND p.deleted_at IS NULL AND p.access_ended_at IS NULL
+       AND NOT EXISTS (SELECT 1 FROM agent a WHERE a.id = p.id)
        AND (p.company_role IS NOT NULL
             OR EXISTS (SELECT 1 FROM site_member m
                        WHERE m.site_id = $2 AND m.person_id = p.id::text
@@ -110,6 +117,37 @@ async function scopeCandidates(
     [organisationId, siteId],
   );
   return res.rows.map((r) => r.id);
+}
+
+/**
+ * The people who may take `action` at the site, or company-wide for a null
+ * site: never an outside agent, nor anyone whose access ended.
+ */
+export async function peopleWhoMay(
+  db: Db,
+  organisationId: string,
+  siteId: string | null,
+  action: Action,
+): Promise<string[]> {
+  const candidates = await scopeCandidates(db, organisationId, siteId);
+  const roles = await rolesOf(db, candidates);
+  return candidates.filter((id) => {
+    const person = roles.get(id);
+    return !!person && mayDo(heldAt(person, siteId), action);
+  });
+}
+
+/** Of `people`, the outside agents (#571). */
+async function agentsAmong(
+  db: Db,
+  people: readonly string[],
+): Promise<Set<string>> {
+  if (people.length === 0) return new Set();
+  const res = await db.query<{ id: string }>(
+    "SELECT id::text FROM agent WHERE id = ANY($1::uuid[])",
+    [people],
+  );
+  return new Set(res.rows.map((r) => r.id));
 }
 
 async function recipientsOf(
@@ -148,9 +186,10 @@ async function recipientsOf(
         ...textList(event.payload.person_ids),
         ...(await crewMembers(db, siteId, textList(event.payload.crew_ids))),
       ];
-    case "siteRoles":
-    case "mayDo": {
-      if (!siteId && rule.kind === "siteRoles") return [];
+    case "mayDo":
+      return peopleWhoMay(db, event.organisation_id, siteId, rule.action);
+    case "siteRoles": {
+      if (!siteId) return [];
       const candidates = await scopeCandidates(
         db,
         event.organisation_id,
@@ -161,7 +200,6 @@ async function recipientsOf(
         const person = roles.get(id);
         if (!person) return false;
         const held = heldAt(person, siteId);
-        if (rule.kind === "mayDo") return mayDo(held, rule.action);
         const holds: readonly Role[] = held.company
           ? [...held.site, held.company]
           : held.site;
@@ -204,6 +242,7 @@ const RECORD_TABLES: Record<NotificationRecord, string> = {
   sync_conflict: "sync_conflict",
   document: "document",
   asset: "asset",
+  agent: "agent",
 };
 
 function tableOf(table: string): string {
@@ -290,6 +329,19 @@ export async function canRead(
       );
       const asset = res.rows[0];
       return !!asset && mayDo(heldAt(person, asset.site_id), "readSiteRecords");
+    }
+    case "agent": {
+      // The Admins who may act on the agent's keys (#571); never an agent.
+      const res = await db.query(
+        `SELECT 1 FROM agent a JOIN person p ON p.id = a.id
+         WHERE a.id = $2 AND p.deleted_at IS NULL
+           AND a.organisation_id = (SELECT organisation_id FROM person WHERE id = $1)
+           AND NOT EXISTS (SELECT 1 FROM agent r WHERE r.id = $1)`,
+        [personId, recordId],
+      );
+      return (
+        !!res.rowCount && mayActOn(person, await personRoles(db, recordId))
+      );
     }
     case "sync_conflict": {
       const res = await db.query<{ site_id: string; author: string }>(
@@ -464,9 +516,12 @@ async function dispatchOne(
   const kind = event.kind;
   const entry: NotificationEvent = NOTIFICATION_EVENTS[kind];
   // Never your own (rule 6), and once however many roles or crews (rule 6).
-  const people = [
+  const named = [
     ...new Set(await recipientsOf(client, entry.tell, event)),
   ].filter((p) => p !== event.actor_person_id && UUID_TEXT.test(p));
+  // An outside agent is never told, whichever rule named it (#571).
+  const agents = await agentsAmong(client, named);
+  const people = named.filter((p) => !agents.has(p));
   if (people.length === 0) return [];
   const roles = await rolesOf(client, people);
   const created: string[] = [];
