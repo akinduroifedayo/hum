@@ -25,6 +25,7 @@
     "@hum/tokens": "workspace:*",
     "hono": "^4.13.23",
     "nodemailer": "10.6.5",
+    "pdfjs-dist": "6.5.438",
     "pg": "^8.23.1",
     "sharp": "^0.35.6"
   },

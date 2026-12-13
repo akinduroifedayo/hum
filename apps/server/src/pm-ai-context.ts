@@ -5,7 +5,8 @@ import type { Pool } from "pg";
 // of one document, and what people at the same site did with earlier drafts
 // and PMs. Everything here is read by site, never by organisation.
 
-const MAX_PAGE_CHARS = 20_000;
+/** The longest text one page sends. */
+export const MAX_PAGE_CHARS = 20_000;
 /** About 60 dense pages: what one draft sends of a long manual. */
 const MAX_DOCUMENT_CHARS = 200_000;
 const MAX_HISTORY = 20;
@@ -16,6 +17,9 @@ const MAINTENANCE =
 
 const header = (page: number) => `p. ${page}\n`;
 
+/** PostgreSQL keeps no half of a character, and a cut can leave one. */
+const whole = (text: string) => Buffer.from(text).toString();
+
 /**
  * The pages one draft reads, in order: all of them when they fit, else the
  * ones that speak most of maintenance. A page is cut here, so its evidence
@@ -25,7 +29,7 @@ export function pagesToRead(pages: readonly PmDraftPage[]): PmDraftPage[] {
   const cut = pages
     .map(({ page, text }) => ({
       page,
-      text: text.trim().slice(0, MAX_PAGE_CHARS - header(page).length),
+      text: whole(text.trim().slice(0, MAX_PAGE_CHARS - header(page).length)),
     }))
     .filter(({ text }) => text !== "");
   const size = ({ text }: PmDraftPage) => text.length;
