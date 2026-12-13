@@ -80,6 +80,8 @@ const type = (over: Partial<AssetType> = {}): AssetType => ({
   ],
   removedFields: [],
   defaults: { safety: 3, production: 4, quality: 2, repairCost: 3 },
+  defaultPms: [],
+  frequentCheck: false,
   ...over,
 });
 
@@ -467,7 +469,12 @@ describe("field form", () => {
 
 describe("saved asset types", () => {
   const scope = { server: SERVER, personId: "p-1", siteId: "s-1" };
-  const detail: AssetTypeDetail = { type: type(), activity: [], mayEdit: true };
+  const detail: AssetTypeDetail = {
+    type: type(),
+    activity: [],
+    mayEdit: true,
+    defaultPmsChanged: null,
+  };
 
   it("reads back what it saved for the same server, person and site", () => {
     const kv = memory();

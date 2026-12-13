@@ -145,10 +145,8 @@ export const typePage = {
     t("mobile.asset-types.copy.typePage.notScoredBody", { type }),
   editDefaults: t("mobile.asset-types.copy.typePage.editDefaults"),
   setDefaults: t("mobile.asset-types.copy.typePage.setDefaults"),
-  laterGroup: t("mobile.asset-types.copy.typePage.laterGroup"),
-  defaultPms: t("mobile.asset-types.copy.typePage.defaultPms"),
   spareParts: t("mobile.asset-types.copy.typePage.spareParts"),
-  nothingYet: t("mobile.asset-types.copy.typePage.nothingYet"),
+  laterParts: t("mobile.asset-types.copy.typePage.laterParts"),
   drawingGroup: t("mobile.asset-types.copy.typePage.drawingGroup"),
   noDrawing: t("mobile.asset-types.copy.typePage.noDrawing"),
   chooseDrawing: t("mobile.asset-types.copy.typePage.chooseDrawing"),
@@ -194,7 +192,7 @@ export const typePage = {
         }),
   removedFoot: (type: string) =>
     t("mobile.asset-types.copy.typePage.removedFoot", { type }),
-  laterNote: t("mobile.asset-types.copy.typePage.laterNote"),
+  laterPartsNote: t("mobile.asset-types.copy.typePage.laterPartsNote"),
   about: t("mobile.asset-types.copy.typePage.about"),
   moving: t("mobile.asset-types.copy.typePage.moving"),
 };

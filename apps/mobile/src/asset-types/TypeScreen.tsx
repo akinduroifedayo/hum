@@ -645,9 +645,8 @@ export function TypeScreen({
   );
 
   const laterSection = archived ? null : ios ? (
-    <Section title={typePage.laterGroup}>
-      <InfoRow label={typePage.defaultPms} value={typePage.nothingYet} />
-      <InfoRow label={typePage.spareParts} value={typePage.nothingYet} />
+    <Section>
+      <InfoRow label={typePage.spareParts} detail={typePage.laterParts} />
     </Section>
   ) : (
     <Section>
@@ -656,7 +655,7 @@ export function TypeScreen({
         color={colors.textSecondary}
         style={styles.laterNote}
       >
-        {typePage.laterNote}
+        {typePage.laterPartsNote}
       </HumText>
     </Section>
   );

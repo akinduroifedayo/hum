@@ -1202,26 +1202,14 @@ function TypePage({
 
       {documents}
 
-      <section
-        className="at-section at-later"
-        aria-labelledby={`at-later-${type.id}`}
-      >
-        <h2 id={`at-later-${type.id}`} className="hum-type-title-section">
-          {words.laterTitle}
-        </h2>
+      <section className="at-section at-later" aria-label={words.spareParts}>
         <ul className="at-later-rows">
-          <li>
-            <Icon id="calendar" size={16} />
-            <span>{words.defaultPms}</span>
-            <span className="at-later-value">{words.nothingYet}</span>
-          </li>
           <li>
             <Icon id="gear" size={16} />
             <span>{words.spareParts}</span>
-            <span className="at-later-value">{words.nothingYet}</span>
+            <span className="at-later-value">{words.laterParts}</span>
           </li>
         </ul>
-        <p className="at-section-note">{words.laterNote(type.name)}</p>
       </section>
     </article>
   );

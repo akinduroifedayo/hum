@@ -1,5 +1,6 @@
 import { perLanguage } from "@hum/i18n";
 import { t } from "@hum/i18n/session";
+import { MAX_CHECKLIST_TITLE, MAX_TEMPLATE_STEPS } from "./checklist.ts";
 import { isObject, SessionViewError, str } from "./parse.ts";
 
 /**
@@ -217,6 +218,23 @@ export interface AssetType {
   removedFields: RemovedAssetTypeField[];
   /** Null: not scored; new assets with no parent start Not scored. */
   defaults: CriticalityAnswers | null;
+  /** Copied, switched off, to each new asset of the type, in this order. */
+  defaultPms: DefaultPm[];
+  frequentCheck: boolean;
+}
+
+export interface DefaultPmInput {
+  title: string;
+  interval_days: number;
+  /** Fewer days than the interval (PM rule 4). */
+  lead_days: number;
+  /** Each step is one line; a copy makes it a Pass / Fail step, not required. */
+  steps: string[];
+}
+
+export interface DefaultPm extends DefaultPmInput {
+  /** Stable for the PM's life on the type; never a PM's id. */
+  id: string;
 }
 
 export type AssetTypeActivityAction =
@@ -227,6 +245,10 @@ export type AssetTypeActivityAction =
   | "edit-field"
   | "move-field"
   | "remove-field"
+  | "add-default-pm"
+  | "edit-default-pm"
+  | "move-default-pm"
+  | "remove-default-pm"
   | "archive"
   | "restore"
   | "update";
@@ -259,6 +281,8 @@ export interface AssetTypeDetail {
   /** Newest first. */
   activity: AssetTypeActivity[];
   mayEdit: boolean;
+  /** The last change a person made to the default PMs; null when none has. */
+  defaultPmsChanged: { at: string; by: string } | null;
 }
 
 /** `POST /api/sites/:siteId/asset-types`. */
@@ -276,6 +300,10 @@ export type AssetTypeCommand =
   | { kind: "edit-field"; fieldId: string; field: AssetTypeFieldInput }
   | { kind: "move-field"; fieldId: string; direction: "up" | "down" }
   | { kind: "remove-field"; fieldId: string }
+  | { kind: "add-default-pm"; pm: DefaultPmInput }
+  | { kind: "edit-default-pm"; defaultPmId: string; pm: DefaultPmInput }
+  | { kind: "move-default-pm"; defaultPmId: string; direction: "up" | "down" }
+  | { kind: "remove-default-pm"; defaultPmId: string }
   | { kind: "archive" }
   | { kind: "restore" };
 
@@ -295,7 +323,11 @@ export type AssetTypeInputField =
   | "field.name"
   | "field.kind"
   | "field.unit"
-  | "field.options";
+  | "field.options"
+  | "pm.title"
+  | "pm.interval_days"
+  | "pm.lead_days"
+  | "pm.steps";
 
 export type AssetTypeProblem =
   | "blank"
@@ -316,7 +348,17 @@ export type AssetTypeProblem =
   | "option_blank"
   | "option_too_long"
   | "option_taken"
-  | "option_unknown";
+  | "option_unknown"
+  | "too_many_default_pms"
+  | "pm_title_blank"
+  | "pm_title_too_long"
+  | "pm_title_taken"
+  | "interval_not_whole"
+  | "interval_too_long"
+  | "lead_not_whole"
+  | "lead_not_shorter"
+  | "too_many_steps"
+  | "step_too_long";
 
 /** The `error` of every 4xx answer from the asset types API. */
 export type AssetTypeError =
@@ -328,6 +370,7 @@ export type AssetTypeError =
   /** The site or the type is not one the person can see. */
   | { error: "not_found" }
   | { error: "field_not_found" }
+  | { error: "default_pm_not_found" }
   /** Someone changed the type since `version`; `current` is the type now. */
   | { error: "version_conflict"; current: AssetTypeDetail }
   /** Starter types are never archived. */
@@ -348,6 +391,17 @@ export const MAX_OPTION_LENGTH = 200;
 export const MAX_FIELDS = 100;
 export const MAX_OPTIONS = 100;
 export const MAX_TEXT_VALUE_LENGTH = 1000;
+export const MAX_DEFAULT_PMS = 100;
+export const MAX_DEFAULT_PM_TITLE_LENGTH = 200;
+export const MAX_DEFAULT_PM_STEP_LENGTH = MAX_CHECKLIST_TITLE;
+export const MAX_DEFAULT_PM_STEPS = MAX_TEMPLATE_STEPS;
+export const MAX_DEFAULT_PM_INTERVAL = 100 * 365;
+
+const FREQUENT_CHECK_KEYS: readonly string[] = ["05", "10", "27", "29", "30"];
+
+export function carriesFrequentCheck(starterKey: string | null): boolean {
+  return starterKey !== null && FREQUENT_CHECK_KEYS.includes(starterKey);
+}
 
 /** Field-level copy for each problem. */
 export const assetTypeProblemMessages: Record<AssetTypeProblem, string> =
@@ -393,7 +447,52 @@ export const assetTypeProblemMessages: Record<AssetTypeProblem, string> =
     option_unknown: t(
       "session.asset-types.assetTypeProblemMessages.option_unknown",
     ),
+    too_many_default_pms: t(
+      "session.asset-types.assetTypeProblemMessages.too_many_default_pms",
+    ),
+    pm_title_blank: t(
+      "session.asset-types.assetTypeProblemMessages.pm_title_blank",
+    ),
+    pm_title_too_long: t(
+      "session.asset-types.assetTypeProblemMessages.pm_title_too_long",
+    ),
+    pm_title_taken: t(
+      "session.asset-types.assetTypeProblemMessages.pm_title_taken",
+    ),
+    interval_not_whole: t(
+      "session.asset-types.assetTypeProblemMessages.interval_not_whole",
+    ),
+    interval_too_long: t(
+      "session.asset-types.assetTypeProblemMessages.interval_too_long",
+    ),
+    lead_not_whole: t(
+      "session.asset-types.assetTypeProblemMessages.lead_not_whole",
+    ),
+    lead_not_shorter: t(
+      "session.asset-types.assetTypeProblemMessages.lead_not_shorter",
+    ),
+    too_many_steps: t(
+      "session.asset-types.assetTypeProblemMessages.too_many_steps",
+    ),
+    step_too_long: t(
+      "session.asset-types.assetTypeProblemMessages.step_too_long",
+    ),
   }));
+
+export function defaultPmProblemMessage(
+  problem: AssetTypeProblem,
+  at: { typeName: string; intervalDays: number },
+): string {
+  if (problem === "pm_title_taken")
+    return t("session.asset-types.defaultPmProblemMessage.pm_title_taken", {
+      type: at.typeName,
+    });
+  if (problem === "lead_not_shorter")
+    return t("session.asset-types.defaultPmProblemMessage.lead_not_shorter", {
+      count: at.intervalDays,
+    });
+  return assetTypeProblemMessages[problem];
+}
 
 /** Copy for the errors that are not about one field. */
 export const assetTypeErrorMessages: Record<
@@ -405,6 +504,9 @@ export const assetTypeErrorMessages: Record<
   not_found: t("session.asset-types.assetTypeErrorMessages.not_found"),
   field_not_found: t(
     "session.asset-types.assetTypeErrorMessages.field_not_found",
+  ),
+  default_pm_not_found: t(
+    "session.asset-types.assetTypeErrorMessages.default_pm_not_found",
   ),
   version_conflict: t(
     "session.asset-types.assetTypeErrorMessages.version_conflict",
@@ -504,6 +606,50 @@ export function fieldInputProblem(
     }
   }
   return null;
+}
+
+export function normaliseDefaultPmInput(input: DefaultPmInput): DefaultPmInput {
+  return {
+    title: input.title.trim(),
+    interval_days: input.interval_days,
+    lead_days: input.lead_days,
+    steps: input.steps.map((s) => s.trim()).filter((s) => s !== ""),
+  };
+}
+
+export function defaultPmInputProblems(
+  input: DefaultPmInput,
+  others: readonly Pick<DefaultPm, "id" | "title">[],
+  currentId?: string,
+): Array<{ field: AssetTypeInputField; problem: AssetTypeProblem }> {
+  const problems: Array<{
+    field: AssetTypeInputField;
+    problem: AssetTypeProblem;
+  }> = [];
+  const add = (field: AssetTypeInputField, problem: AssetTypeProblem) =>
+    problems.push({ field, problem });
+  if (input.title.trim() === "") add("pm.title", "pm_title_blank");
+  else if (length(input.title) > MAX_DEFAULT_PM_TITLE_LENGTH)
+    add("pm.title", "pm_title_too_long");
+  else if (
+    others.some((p) => p.id !== currentId && sameName(p.title, input.title))
+  )
+    add("pm.title", "pm_title_taken");
+  const interval = input.interval_days;
+  const intervalOk = Number.isInteger(interval) && interval >= 1;
+  if (!intervalOk) add("pm.interval_days", "interval_not_whole");
+  else if (interval > MAX_DEFAULT_PM_INTERVAL)
+    add("pm.interval_days", "interval_too_long");
+  const lead = input.lead_days;
+  if (!Number.isInteger(lead) || lead < 0)
+    add("pm.lead_days", "lead_not_whole");
+  else if (intervalOk && lead >= interval)
+    add("pm.lead_days", "lead_not_shorter");
+  if (input.steps.length > MAX_DEFAULT_PM_STEPS)
+    add("pm.steps", "too_many_steps");
+  else if (input.steps.some((s) => length(s) > MAX_DEFAULT_PM_STEP_LENGTH))
+    add("pm.steps", "step_too_long");
+  return problems;
 }
 
 /**
@@ -711,6 +857,30 @@ export function parseAssetType(body: unknown, path = "type"): AssetType {
       },
     ),
     defaults: body.defaults,
+    // A cached type or a server from before #527 has neither.
+    defaultPms:
+      body.defaultPms === undefined
+        ? []
+        : list(body.defaultPms, `${path}.defaultPms`).map((p, i) =>
+            parseDefaultPm(p, `${path}.defaultPms[${i}]`),
+          ),
+    frequentCheck:
+      body.frequentCheck === undefined
+        ? false
+        : bool(body.frequentCheck, `${path}.frequentCheck`),
+  };
+}
+
+function parseDefaultPm(body: unknown, path: string): DefaultPm {
+  if (!isObject(body)) throw new SessionViewError(`${path} is not an object`);
+  return {
+    id: str(body.id, `${path}.id`),
+    title: str(body.title, `${path}.title`),
+    interval_days: count(body.interval_days, `${path}.interval_days`),
+    lead_days: count(body.lead_days, `${path}.lead_days`),
+    steps: list(body.steps, `${path}.steps`).map((s, i) =>
+      str(s, `${path}.steps[${i}]`),
+    ),
   };
 }
 
@@ -745,5 +915,16 @@ export function parseAssetTypeDetail(body: unknown): AssetTypeDetail {
       };
     }),
     mayEdit: bool(body.mayEdit, "mayEdit"),
+    defaultPmsChanged: parseChanged(body.defaultPmsChanged),
+  };
+}
+
+function parseChanged(body: unknown): AssetTypeDetail["defaultPmsChanged"] {
+  if (body === undefined || body === null) return null;
+  if (!isObject(body))
+    throw new SessionViewError("defaultPmsChanged is not an object");
+  return {
+    at: str(body.at, "defaultPmsChanged.at"),
+    by: str(body.by, "defaultPmsChanged.by"),
   };
 }

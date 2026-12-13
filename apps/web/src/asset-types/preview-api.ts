@@ -138,6 +138,8 @@ function starterTypes(): AssetType[] {
       fields: seed[4] ?? [],
       removedFields: [],
       defaults: answers(seed[3] ?? [2, 3, 2, 2]),
+      defaultPms: [],
+      frequentCheck: false,
     };
   });
 }
@@ -163,6 +165,8 @@ function customTypes(): AssetType[] {
       ],
       removedFields: [],
       defaults: null,
+      defaultPms: [],
+      frequentCheck: false,
     },
     {
       id: id("00000000"),
@@ -181,6 +185,8 @@ function customTypes(): AssetType[] {
       ],
       removedFields: [],
       defaults: null,
+      defaultPms: [],
+      frequentCheck: false,
     },
   ];
 }
@@ -208,6 +214,7 @@ export function createPreviewAssetTypesApi(mayEdit: boolean): AssetTypesApi {
     type: clone(type),
     activity: clone(activity.get(type.id) ?? []),
     mayEdit,
+    defaultPmsChanged: null,
   });
   const ok = <T>(value: T): AssetTypesResult<T> => ({ ok: true, value });
   const record = (
@@ -297,6 +304,8 @@ export function createPreviewAssetTypesApi(mayEdit: boolean): AssetTypesApi {
         })),
         removedFields: [],
         defaults: null,
+        defaultPms: [],
+        frequentCheck: false,
       };
       types.set(type.id, type);
       activity.set(type.id, [
