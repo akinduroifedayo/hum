@@ -19,6 +19,7 @@ import {
   blockedUntil,
   clockTime,
   type DraftPhoto,
+  emailProblem,
   type FormEvent,
   type FormState,
   formReducer,
@@ -27,6 +28,7 @@ import {
   maySend,
   photosToTake,
   type SendProblem,
+  sentEmail,
   shownLink,
   textProblem,
 } from "../requests-model.ts";
@@ -82,6 +84,8 @@ export function ReportForm({
 }) {
   const [form, setForm] = useState<FormState>(() => initialForm(newId()));
   const [now, setNow] = useState(() => Date.now());
+  // Any sender of the public form may leave an email; the app route takes none.
+  const emails = via === "link" && info.emails;
   const formRef = useRef(form);
   formRef.current = form;
   const update = useCallback((event: FormEvent) => {
@@ -150,6 +154,7 @@ export function ReportForm({
       <SentCard
         site={info.site}
         token={form.token}
+        email={emails ? sentEmail(form.draft) : null}
         onAnother={() => setForm(initialForm(newId()))}
       />,
     );
@@ -171,10 +176,12 @@ export function ReportForm({
       </aside>
       <DraftForm
         info={info}
+        emails={emails}
         token={token}
         form={form}
         now={now}
         onText={(text) => update({ type: "text_changed", text })}
+        onEmail={(email) => update({ type: "email_changed", email })}
         onPhotos={addPhotos}
         onRemove={(id) => update({ type: "photo_removed", id })}
         onSend={send}
@@ -228,19 +235,23 @@ export function RequestTextField({
 
 function DraftForm({
   info,
+  emails,
   token,
   form,
   now,
   onText,
+  onEmail,
   onPhotos,
   onRemove,
   onSend,
 }: {
   info: RequestForm;
+  emails: boolean;
   token: string;
   form: Exclude<FormState, { kind: "sent" }>;
   now: number;
   onText: (text: string) => void;
+  onEmail: (email: string) => void;
   onPhotos: (files: File[]) => void;
   onRemove: (id: string) => void;
   onSend: () => void;
@@ -342,6 +353,10 @@ function DraftForm({
           </p>
         ) : null}
       </fieldset>
+
+      {emails ? (
+        <EmailField value={draft.email} readOnly={sending} onChange={onEmail} />
+      ) : null}
 
       <div className="req-send">
         {failed ? <Problem problem={failed} info={info} /> : null}
@@ -530,14 +545,66 @@ function PhotoTile({
   );
 }
 
+/** `Email for updates` (#288): optional, only where the site has a mail service. */
+function EmailField({
+  value,
+  readOnly,
+  onChange,
+}: {
+  value: string;
+  readOnly: boolean;
+  onChange: (email: string) => void;
+}) {
+  const id = useId();
+  const [left, setLeft] = useState(false);
+  const bad = left && emailProblem(value);
+  return (
+    <div className="req-section">
+      <div className="req-label-row">
+        <label htmlFor={id} className="req-label">
+          {words.emailLabel}
+        </label>
+        <span className="req-muted">{words.optional}</span>
+      </div>
+      <input
+        id={id}
+        className="hum-input req-email"
+        type="email"
+        inputMode="email"
+        autoComplete="email"
+        spellCheck={false}
+        value={value}
+        readOnly={readOnly}
+        placeholder={words.emailHint}
+        aria-invalid={bad || undefined}
+        aria-describedby={`${id}-help`}
+        aria-errormessage={bad ? `${id}-error` : undefined}
+        onChange={(event) => onChange(event.target.value)}
+        onBlur={() => setLeft(true)}
+      />
+      {bad ? (
+        <p id={`${id}-error`} className="hum-field-error" role="alert">
+          {words.emailBad}
+        </p>
+      ) : null}
+      <p id={`${id}-help`} className="req-muted">
+        {words.emailHelper}
+      </p>
+    </div>
+  );
+}
+
 /** `Request sent` and the link to keep (146-08). */
 function SentCard({
   site,
   token,
+  email,
   onAnother,
 }: {
   site: string;
   token: string;
+  /** The address typed on this device, never one Hum sent back. */
+  email: string | null;
   onAnother: () => void;
 }) {
   const url = requestLink(window.location.origin, token);
@@ -560,6 +627,15 @@ function SentCard({
           onCopy={() => copyText(Promise.resolve(url))}
         />
         <p className="req-muted">{words.anyoneWithLink}</p>
+        {email ? (
+          <p className="req-updates-to">
+            <Icon id="mail" size={16} />
+            <span>
+              <span className="req-muted">{words.updatesAlsoGoTo}</span>
+              <span className="req-updates-email">{email}</span>
+            </span>
+          </p>
+        ) : null}
       </div>
       <button
         type="button"

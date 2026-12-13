@@ -42,6 +42,12 @@ import {
 import { Row } from "../asset-types/TypeDialogs.tsx";
 import { RecordActivity, useRecordActivity } from "../audit/RecordActivity.tsx";
 import { AssetPicture } from "../locations/AssetPicture.tsx";
+import { requestViewCopy as viewWords } from "../request-view-copy.ts";
+import {
+  asksForAddress,
+  emailLine,
+  saysNothingSent,
+} from "../request-view-model.ts";
 import { onChoice } from "../segments.ts";
 import { Icon } from "../shell/Icon.tsx";
 import {
@@ -53,7 +59,7 @@ import {
 } from "../shell/States.tsx";
 import { useLoadingPhase } from "../shell/useLoadingPhase.ts";
 import type { Layout } from "../shell-model.ts";
-import type { TriageApi, TriageResult } from "../triage-api.ts";
+import type { TriageApi, TriageResult, TriageResultOf } from "../triage-api.ts";
 import { triageCopy as words } from "../triage-copy.ts";
 import {
   type ApproveDraft,
@@ -148,6 +154,8 @@ type Panel = "approve" | "merge" | "reject" | null;
 export interface TriagePageProps {
   initialRequestId?: string | null;
   api: TriageApi;
+  /** An Admin's triage shows the requester's address (#288); everyone else's says on or off. */
+  seesAddress?: boolean;
   siteId: string;
   siteName: string;
   timeZone: string;
@@ -170,6 +178,7 @@ export interface TriagePageProps {
 export function TriagePage({
   initialRequestId = null,
   api,
+  seesAddress = false,
   siteId,
   siteName,
   timeZone,
@@ -195,6 +204,10 @@ export function TriagePage({
     active: true,
   });
   const requests = list.kind === "loading" ? null : list.requests;
+  const readAddress = useMemo(() => {
+    const email = api.email;
+    return seesAddress && email ? (id: string) => email(siteId, id) : undefined;
+  }, [api, seesAddress, siteId]);
   // A first load that failed has nothing to show but the error (DESIGN.md
   // "Empty, Loading, Error and Offline").
   const nothingLoaded = list.kind === "failed" && list.requests === null;
@@ -647,6 +660,7 @@ export function TriagePage({
                 ) ?? null
               }
               place={locationLine(current.location_id, placeById)}
+              readAddress={readAddress}
               compact={compact}
               placeShort={placeName(current, assetById, placeById)}
               orders={orders}
@@ -812,6 +826,7 @@ function RequestSheet({
   asset,
   assetType,
   place,
+  readAddress,
   compact,
   placeShort,
   orders,
@@ -831,6 +846,7 @@ function RequestSheet({
   asset: TriageAsset | undefined;
   assetType: { drawing: string | null } | null;
   place: string;
+  readAddress?: (requestId: string) => Promise<TriageResultOf<string | null>>;
   compact: boolean;
   placeShort: string;
   orders: readonly WorkOrder[];
@@ -845,6 +861,19 @@ function RequestSheet({
   onOpenOrder: (id: string) => void;
 }) {
   const sourceId = useId();
+  const [address, setAddress] = useState<string | null>(null);
+  const emailUpdates = request.email_updates;
+  useEffect(() => {
+    if (!readAddress || !asksForAddress(true, emailUpdates)) return;
+    let live = true;
+    readAddress(request.id).then((result) => {
+      if (live && result.ok) setAddress(result.value);
+    });
+    return () => {
+      live = false;
+    };
+  }, [readAddress, emailUpdates, request.id]);
+  const email = emailLine(emailUpdates);
   const [draft, setDraft] = useState<ApproveDraft>(() => ({
     title: titleFromRequest(request.description),
     work_type: "corrective",
@@ -976,6 +1005,11 @@ function RequestSheet({
         <p className="wo-problem-text" id={sourceId}>
           {request.description}
         </p>
+        {email ? (
+          <p className="hum-type-meta at-help triage-email">
+            {address ? viewWords.emailWithAddress(email, address) : email}
+          </p>
+        ) : null}
         {request.photos.length > 0 ? (
           <ul className="wo-photos">
             {request.photos.map((photo, i) => (
@@ -1004,7 +1038,9 @@ function RequestSheet({
             ))}
           </ul>
         ) : null}
-        <p className="at-help">{words.requesterSees}</p>
+        {saysNothingSent(emailUpdates) ? (
+          <p className="at-help">{words.requesterSees}</p>
+        ) : null}
       </section>
 
       {!decided && (suggestion?.urgency || suggestedMatch) ? (

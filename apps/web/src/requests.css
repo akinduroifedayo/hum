@@ -306,9 +306,16 @@
   font: inherit;
   line-height: var(--type-body-line-height);
 }
+/* A long address ellipsizes in the field (#288). */
+.req-email {
+  width: 100%;
+  box-sizing: border-box;
+  text-overflow: ellipsis;
+}
 /* iOS zooms a field under 16px. */
 @media (max-width: 719px) {
-  .req-text {
+  .req-text,
+  .req-email {
     font-size: 16px;
     line-height: 22px;
   }
@@ -327,7 +334,8 @@
   overflow-wrap: anywhere;
 }
 .req-note .shell-icon,
-.req-banner .shell-icon {
+.req-banner .shell-icon,
+.req-updates-to .shell-icon {
   flex-shrink: 0;
   margin-top: 2px;
 }
@@ -434,6 +442,20 @@
   padding: var(--space-md);
   border-radius: var(--radius-md);
   background: var(--bg-tray);
+}
+.req-updates-to {
+  display: flex;
+  gap: var(--space-sm);
+  align-items: flex-start;
+  margin: 0;
+  max-width: 100%;
+}
+.req-updates-to > span {
+  display: grid;
+  min-width: 0;
+}
+.req-updates-email {
+  overflow-wrap: anywhere;
 }
 .req-link {
   display: grid;

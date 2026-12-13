@@ -233,4 +233,25 @@ describe("approving", () => {
     assert.deepEqual(row?.photos, []);
     assert.equal(siteRequestOf({ id: "x" }), null);
   });
+
+  it("keeps a request's email state and nothing that looks like an address (#288)", () => {
+    const base = {
+      id: "6F1C2D3E-4A5B-4C6D-8E7F-0A1B2C3D4E50",
+      location_id: LOC,
+      description: "Leak",
+      state: "sent",
+      created_at: "2026-12-03T07:30:00Z",
+    };
+    assert.equal(
+      siteRequestOf({ ...base, email_updates: "stopped" })?.email_updates,
+      "stopped",
+    );
+    const odd = siteRequestOf({
+      ...base,
+      email_updates: "ana@example.com",
+      address: "ana@example.com",
+    });
+    assert.equal(odd && "email_updates" in odd, false);
+    assert.equal(odd && "address" in odd, false);
+  });
 });

@@ -1,12 +1,13 @@
 import { t } from "@hum/i18n/web";
 import {
+  type EmailUpdates,
   LABEL_PATH_PREFIX,
   type RequestStatus,
   requestDescriptionProblem,
   requestLink,
 } from "@hum/session";
 import { iconSize } from "@hum/tokens";
-import { useCallback, useEffect, useId, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Badge } from "@/badge.tsx";
 import { CopyButton, copyText } from "../people/CopyLink.tsx";
 import {
@@ -22,6 +23,7 @@ import {
   requestRefusalView,
   shownLink,
   stampText,
+  stopCard,
   timeline,
 } from "../requests-model.ts";
 import { Icon } from "../shell/Icon.tsx";
@@ -378,6 +380,77 @@ const refusalWords: Record<RequestRefusalKind, string> = {
   other: words.refusedOther,
 };
 
+/**
+ * `Stop emails about this request?` (#288, approved by the product owner
+ * 2026-12-12): only its button stops them, and there is no way back on.
+ */
+function StopEmails({
+  api,
+  token,
+  card,
+  onStopped,
+}: {
+  api: RequestsApi;
+  token: string;
+  card: "ask" | "stopped";
+  onStopped: (updates: EmailUpdates) => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const titleId = useId();
+  const title = useRef<HTMLHeadingElement>(null);
+  const stop = async () => {
+    setBusy(true);
+    setFailed(false);
+    const result = await api.stopEmails(token);
+    setBusy(false);
+    if (!result.ok) {
+      setFailed(true);
+      return;
+    }
+    onStopped(result.value);
+    requestAnimationFrame(() => title.current?.focus());
+  };
+  if (card === "stopped")
+    return (
+      <section className="req-card" aria-labelledby={titleId} role="status">
+        <h2
+          id={titleId}
+          ref={title}
+          tabIndex={-1}
+          className="req-refusal-title"
+        >
+          {words.emailsStoppedTitle}
+        </h2>
+        <p className="hum-type-body">{words.emailsStoppedBody}</p>
+      </section>
+    );
+  return (
+    <section className="req-card" aria-labelledby={titleId}>
+      <h2 id={titleId} className="req-refusal-title">
+        {words.stopEmailsTitle}
+      </h2>
+      <p className="hum-type-body">{words.stopEmailsBody}</p>
+      {failed ? (
+        <p className="req-muted" role="status">
+          {words.actionFailed}
+        </p>
+      ) : null}
+      <div className="req-actions">
+        <button
+          type="button"
+          className="hum-btn hum-btn--primary"
+          disabled={busy}
+          aria-busy={busy}
+          onClick={() => void stop()}
+        >
+          {words.stopEmails}
+        </button>
+      </div>
+    </section>
+  );
+}
+
 function Status({
   status,
   token,
@@ -393,6 +466,9 @@ function Status({
   const zone = site.time_zone;
   const url = requestLink(window.location.origin, token);
   const stamp = (iso: string) => stampText(iso, zone);
+  const [hash] = useState(() => window.location.hash);
+  const [emailUpdates, setEmailUpdates] = useState<EmailUpdates | null>(null);
+  const card = stopCard(hash, emailUpdates ?? status.email_updates);
   return (
     <Frame site={site.name} wide>
       <aside className="req-context req-status-follow">
@@ -407,6 +483,14 @@ function Status({
         </div>
       </aside>
       <div className="req-status-main">
+        {card ? (
+          <StopEmails
+            api={api}
+            token={token}
+            card={card}
+            onStopped={setEmailUpdates}
+          />
+        ) : null}
         <RefusedChanges
           api={api}
           token={token}

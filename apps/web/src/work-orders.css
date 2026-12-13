@@ -2539,3 +2539,7 @@ td.wo-muted {
 .wo-record-right .wo-rail-in-page .comment-compose {
   position: static;
 }
+/* A requester's address can be one long word (#288). */
+.triage-email {
+  overflow-wrap: anywhere;
+}

@@ -35,6 +35,11 @@ export const requestViewCopy = {
   helper: t("web.requestView.helper"),
   helperCarried: (code: string, place: string) =>
     t("web.requestView.helperCarried", { code, place }),
+  emailOn: t("web.requestView.emailOn"),
+  emailStopped: t("web.requestView.emailStopped"),
+  emailNone: t("web.requestView.emailNone"),
+  emailWithAddress: (line: string, address: string) =>
+    t("web.requestView.emailWithAddress", { line, address }),
   photoCaption: (count: number) => t("web.requestView.photoCaption", { count }),
   photoCaptionTap: (count: number) =>
     t("web.requestView.photoCaptionTap", { count }),

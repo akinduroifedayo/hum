@@ -18,6 +18,8 @@ export const web = {
   "web.comments.version": "Version {number}",
   "web.comments.internal": "Internal",
   "web.comments.reachStatusOnly": "Shown on the status page only.",
+  "web.comments.reachByEmail":
+    "The requester sees this on their status page and by email.",
   "web.comments.reachWithoutEmail":
     "Shown on the status page. No email: the requester didn’t give one.",
   "web.comments.label": "Comment",
@@ -3439,6 +3441,22 @@ export const web = {
   "web.requests-copy.requestsCopy.resent": "Sent again. Hum applied it.",
   "web.requests-copy.requestsCopy.actionFailed":
     "Hum couldn’t do that. Check your connection and try again.",
+  "web.requests-copy.requestsCopy.emailLabel": "Email for updates",
+  "web.requests-copy.requestsCopy.optional": "Optional",
+  "web.requests-copy.requestsCopy.emailHint": "Your email",
+  "web.requests-copy.requestsCopy.emailHelper":
+    "Hum emails you when your request changes, and nothing else.",
+  "web.requests-copy.requestsCopy.emailBad":
+    "That doesn’t look like an email address. Check it, or leave it blank.",
+  "web.requests-copy.requestsCopy.updatesAlsoGoTo": "Updates also go to",
+  "web.requests-copy.requestsCopy.stopEmailsTitle":
+    "Stop emails about this request?",
+  "web.requests-copy.requestsCopy.stopEmailsBody":
+    "You can still check your request on this page.",
+  "web.requests-copy.requestsCopy.stopEmails": "Stop emails",
+  "web.requests-copy.requestsCopy.emailsStoppedTitle": "Emails stopped",
+  "web.requests-copy.requestsCopy.emailsStoppedBody":
+    "Hum won’t email you about this request again. You can still check it on this page.",
   "web.requests-copy.requestsCopy.sendNewRequest":
     "If something has changed, send a new request.",
   "web.requests-copy.requestsCopy.sendNewRequestLink": "New request for {name}",
@@ -5647,6 +5665,12 @@ export const web = {
     one: "The request’s photo is on it too.",
     other: "The request’s photos are on it too.",
   },
+  "web.requestView.emailOn":
+    "Email updates on · the requester sees the request’s state on their link",
+  "web.requestView.emailStopped":
+    "Email updates off: the requester stopped them. · the requester sees the request’s state on their link",
+  "web.requestView.emailNone": "No email: the requester didn’t give one.",
+  "web.requestView.emailWithAddress": "{line} · {address}",
   "web.requestView.helper":
     "Everyone who can read this request sees it. The requester doesn’t.",
   "web.requestView.helperCarried":

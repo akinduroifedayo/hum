@@ -9,6 +9,7 @@ import {
   commentRowOf,
   commentThread,
   commentVersionRowOf,
+  type EmailUpdates,
   type Mentionable,
   mediaOf,
   mentionSegments,
@@ -27,6 +28,7 @@ import {
 } from "react";
 import { Menu, MenuItem, MenuTrigger } from "@/menu.tsx";
 import { createCaller, humFetch, writeSignal } from "../api-call.ts";
+import { requesterReach } from "../requester-reach.ts";
 import { preparePhoto } from "../requests/photo.ts";
 import { type DraftPhoto, partOf, sha256Hex } from "../requests-model.ts";
 import { Icon } from "../shell/Icon.tsx";
@@ -44,7 +46,7 @@ type ThreadRows = {
     sees_history: boolean;
   };
   mentionable: Mentionable[];
-  requester?: { email_provided?: boolean };
+  requester?: { email_updates?: EmailUpdates };
 };
 
 const call = createCaller(humFetch, (body) =>
@@ -480,11 +482,7 @@ export function CommentComposer({
       ) : null}
       {postFields.to_requester ? (
         <p className="comment-meta">
-          {t(
-            thread.rows?.requester?.email_provided === false
-              ? "web.comments.reachWithoutEmail"
-              : "web.comments.reachStatusOnly",
-          )}
+          {requesterReach(thread.rows?.requester?.email_updates)}
         </p>
       ) : null}
       <label htmlFor={fieldId} className="hum-label">

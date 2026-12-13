@@ -1,5 +1,6 @@
 import {
   type CommentView,
+  type EmailUpdates,
   isLocked,
   mayHere,
   type Session,
@@ -128,6 +129,39 @@ export function placeLine(
   const line = [place.name, ...parents];
   if (line.length <= max) return line.join(" · ");
   return [...line.slice(0, max - 2), "…", ...line.slice(-1)].join(" · ");
+}
+
+/**
+ * The email line (#288): on, stopped by the requester, or no email given.
+ * None where the site has no mail service. The address never shows here;
+ * only an Admin's Request triage adds it.
+ */
+export function emailLine(updates: EmailUpdates | undefined): string | null {
+  if (updates === undefined) return null;
+  if (updates === "on") return words.emailOn;
+  return updates === "stopped" ? words.emailStopped : words.emailNone;
+}
+
+/**
+ * Whether triage ends with `The requester sees … Nothing is sent to them.`:
+ * only with no email line, or no email given, so it never contradicts the
+ * line or repeats its link sentence.
+ */
+export function saysNothingSent(updates: EmailUpdates | undefined): boolean {
+  return updates === undefined || updates === "none";
+}
+
+/** Whether this person's Request triage reads the address: an Admin's (#288), the role the server allows. */
+export function seesRequesterAddress(session: Session): boolean {
+  return mayHere(session, "editSites");
+}
+
+/** Request triage asks for the address only for an Admin, and only when one was given. */
+export function asksForAddress(
+  admin: boolean,
+  updates: EmailUpdates | undefined,
+): boolean {
+  return admin && updates !== undefined && updates !== "none";
 }
 
 type Photo = SiteRequest["photos"][number];
