@@ -412,7 +412,8 @@ export function pmDraftCounts(fields: readonly PmDraftField[]) {
 /** Values are flat, and the database keeps its own order of keys. */
 const flat = (value: unknown) =>
   JSON.stringify(value, isObject(value) ? Object.keys(value).sort() : null);
-const same = (a: unknown, b: unknown) => flat(a) === flat(b);
+export const samePmDraftValue = (a: unknown, b: unknown) =>
+  flat(a) === flat(b);
 
 /**
  * What a person's decision on a field records, or null when it can't be made:
@@ -444,7 +445,7 @@ export function pmDraftDecision(
   const value = pmDraftValue(key, typed);
   if (value === undefined) return null;
   return {
-    decision: same(value, drafted) ? "confirmed" : "edited",
+    decision: samePmDraftValue(value, drafted) ? "confirmed" : "edited",
     saved_value: value,
   };
 }

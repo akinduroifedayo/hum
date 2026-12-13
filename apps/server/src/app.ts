@@ -1723,7 +1723,10 @@ export function createApp({
       ),
     );
     app.get(detail, pmRoute(pms.detail));
-    app.patch(detail, pmRoute(pms.save));
+    app.patch(
+      detail,
+      pmRoute((person, site, id, body) => pms.save(person, site, id, body)),
+    );
     app.post(`${detail}/skip`, pmRoute(pms.skip));
     app.post(`${detail}/switch-off`, pmRoute(pms.switchOff));
     app.post(`${detail}/switch-on`, pmRoute(pms.switchOn));

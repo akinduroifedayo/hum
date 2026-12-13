@@ -46,6 +46,7 @@ import { actAs, mayDo, rolesAt, siteVisibleTo } from "./access.ts";
 import { nameTaken, templateRow } from "./checklists.ts";
 import { asSystem } from "./close-out.ts";
 import { emitEvent } from "./events.ts";
+import { aiMarksOf, linkedProcedures } from "./pm-ai-marks.ts";
 import { cancelWorkOrder, insertWorkOrder } from "./work-orders.ts";
 
 const SYSTEM_PM = "system:pm";
@@ -487,7 +488,7 @@ async function latestVersion(db: Db, pmId: string) {
 }
 
 async function detail(db: Db, pm: PmRow, today: number) {
-  const [outcomes, work, latest] = await Promise.all([
+  const [outcomes, work, latest, aiDrafted, linked] = await Promise.all([
     history(db, pm.id),
     db.query<{
       id: string;
@@ -503,6 +504,8 @@ async function detail(db: Db, pm: PmRow, today: number) {
       [pm.id],
     ),
     latestVersion(db, pm.id),
+    aiMarksOf(db, pm),
+    linkedProcedures(db, pm.id),
   ]);
   const open = work.rows[0];
   const { snapshot, ...version } = latest;
@@ -510,6 +513,8 @@ async function detail(db: Db, pm: PmRow, today: number) {
     pm: view(pm, today),
     version,
     instructions: snapshot.instructions,
+    linked_procedures: linked,
+    ai_drafted: aiDrafted,
     outcomes,
     open_work_order: open
       ? {
@@ -1084,8 +1089,18 @@ export function createPmsService(pool: Pool, now = Date.now) {
       return pm ? show(pool, pm) : { error: "not_found" };
     },
 
-    async save(person: string, site: string, id: string | null, raw: unknown) {
-      return withActor(pool, person, async (tx) => {
+    /**
+     * `within` saves inside the caller's transaction; `created` runs there
+     * once the PM is stored, before its schedule makes a work order.
+     */
+    async save(
+      person: string,
+      site: string,
+      id: string | null,
+      raw: unknown,
+      within?: { tx: ActorTx; created: (pmId: string) => Promise<void> },
+    ) {
+      const work = async (tx: ActorTx) => {
         const held = await readablePmSite(tx.client, person, site);
         if (!held) return { error: "not_found" };
         if (!mayDo(held, "buildPms")) return { error: "role_refused" };
@@ -1183,6 +1198,7 @@ export function createPmsService(pool: Pool, now = Date.now) {
               ...carried,
               site_id: site,
             });
+        await within?.created(stored.id);
         const pm = await readPm(tx.client, site, stored.id);
         if (!pm) throw new Error("pm_missing_after_save");
         const old = pm.schedule;
@@ -1209,7 +1225,8 @@ export function createPmsService(pool: Pool, now = Date.now) {
           await persist(tx, pm, step, null);
         }
         return show(tx.client, (await readPm(tx.client, site, pm.id)) ?? pm);
-      });
+      };
+      return within ? work(within.tx) : withActor(pool, person, work);
     },
 
     async skip(person: string, site: string, id: string, raw: unknown) {
