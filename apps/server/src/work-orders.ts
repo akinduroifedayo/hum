@@ -275,6 +275,8 @@ const COLUMNS = `w.id, w.site_id, w.code, w.asset_id, w.location_id, w.title,
   w.scheduled_day::text AS scheduled_day, w.scheduled_shift_id, w.scheduled_start_time,
   w.pm_id, w.pm_cycle_index, w.pm_due_on::text, w.pm_version, w.pm_tolerance_days,
   w.pm_version_id, w.planned_parts,
+  (SELECT x.code FROM pm x WHERE x.id = w.pm_id) AS pm_code,
+  (SELECT x.title FROM pm x WHERE x.id = w.pm_id) AS pm_title,
   w.readiness, w.unplanned, w.follow_up_of, w.follow_up_step_id, w.created_by, w.created_at, w.version, w.field_versions`;
 
 const EVENT_COLUMNS = `e.id, e.site_id, e.work_order_id, e.kind, e.from_status,

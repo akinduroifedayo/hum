@@ -68,6 +68,14 @@ function describe(
   if (change.op === "remove") return { title: local.removed, fields: [] };
   if (change.op === "update")
     return { title: local.edited, fields: fieldRows(change.fields, words) };
+  if (change.table === "pm" && change.fields.kind === "skip")
+    return {
+      title: local.skip,
+      fields:
+        typeof change.fields.reason === "string"
+          ? [{ label: local.fields.reason ?? "", now: change.fields.reason }]
+          : [],
+    };
   const priority = parsePriorityChange(change.fields);
   if (priority)
     return {

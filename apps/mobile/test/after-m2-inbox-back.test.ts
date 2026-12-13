@@ -21,6 +21,10 @@ test("Back names Home from today's list and Work orders from the rest", () => {
   assert.equal(backLabelOf({}), workOrderCopy.back);
 });
 
+test("Back names the PM a work order was opened from (#518)", () => {
+  assert.equal(backLabelOf({ fromPm: "PM-0142" }), "PM-0142");
+});
+
 test("an Inbox record opens its work order as from Inbox", async () => {
   const shell = await read("shell/PhoneShell.tsx");
   const open = shell.slice(
@@ -32,5 +36,8 @@ test("an Inbox record opens its work order as from Inbox", async () => {
     /setWorkOrderOpen\(\{ kind: "page", id: record\.id, fromInbox: true \}\)/,
   );
   const screen = await read("work-orders/WorkOrdersScreen.tsx");
-  assert.match(screen, /label: backLabelOf\(\{ fromToday, fromInbox \}\)/);
+  assert.match(
+    screen,
+    /label: backLabelOf\(\{ fromToday, fromInbox, fromPm \}\)/,
+  );
 });

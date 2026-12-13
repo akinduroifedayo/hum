@@ -144,6 +144,9 @@ export interface WorkOrder extends WorkOrderPlan {
     on_time_from: string;
     on_time_through: string;
     group_key: string;
+    /** The PM's number and title, when the reader has them. */
+    code?: string;
+    title?: string;
   };
   pm_version_id?: string;
   planned_parts?: PartUsed[];
@@ -432,6 +435,16 @@ export function pmGroupKey(assetId: string, dueOn: string) {
   return `${assetId}:${addDays(dueOn, 1 - isoWeekday(dueOn))}`;
 }
 
+/**
+ * The whole days a PM cycle due on `dueOn` counts as on time, for a window
+ * of `toleranceDays` each side (PM rule 7): the engine scores a day inside
+ * `due ± toleranceDays` on time.
+ */
+export function pmOnTimeWindow(dueOn: string, toleranceDays: number) {
+  const days = Math.floor(toleranceDays);
+  return { from: addDays(dueOn, -days), through: addDays(dueOn, days) };
+}
+
 export function workOrderOf(row: unknown): WorkOrder | null {
   if (!isObject(row)) return null;
   const orderId = id(row.id);
@@ -461,27 +474,39 @@ export function workOrderOf(row: unknown): WorkOrder | null {
     return null;
   const code = text(row.code);
   const asset = id(row.asset_id);
-  const pmId = id(row.pm_id);
-  const pmDue = row.pm_due_on;
-  const pmWindow = row.pm_tolerance_days;
+  const nested = isObject(row.pm) ? row.pm : null;
+  const pmId = id(nested ? nested.id : row.pm_id);
+  const pmDue = nested ? nested.due_on : row.pm_due_on;
+  const pmWindow = nested ? nested.tolerance_days : row.pm_tolerance_days;
+  const pmVersion = nested ? nested.version : row.pm_version;
+  const pmCycle = nested ? nested.cycle_index : row.pm_cycle_index;
   const pmVersionId = id(row.pm_version_id);
   const plannedParts = readPlannedParts(row.planned_parts);
+  const pmCode = text(nested ? nested.code : row.pm_code);
+  const pmTitle = text(nested ? nested.title : row.pm_title);
+  const window =
+    isDay(pmDue) && typeof pmWindow === "number"
+      ? pmOnTimeWindow(pmDue, pmWindow)
+      : null;
   const pm =
     asset &&
     pmId &&
     isDay(pmDue) &&
-    typeof row.pm_version === "number" &&
-    typeof row.pm_cycle_index === "number" &&
+    window &&
+    typeof pmVersion === "number" &&
+    typeof pmCycle === "number" &&
     typeof pmWindow === "number"
       ? {
           id: pmId,
-          cycle_index: row.pm_cycle_index,
+          cycle_index: pmCycle,
           due_on: pmDue,
-          version: row.pm_version,
+          version: pmVersion,
           tolerance_days: pmWindow,
-          on_time_from: addDays(pmDue, -Math.floor(pmWindow)),
-          on_time_through: addDays(pmDue, Math.floor(pmWindow)),
+          on_time_from: window.from,
+          on_time_through: window.through,
           group_key: pmGroupKey(asset, pmDue),
+          ...(pmCode && { code: pmCode }),
+          ...(pmTitle && { title: pmTitle }),
         }
       : null;
   return {

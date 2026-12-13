@@ -220,6 +220,7 @@ import {
   SegmentedControl,
   SegmentedControlItem,
 } from "@/segmented-control.tsx";
+import { pmDayText, pmRangeText } from "../pms-model.ts";
 import { onChoice } from "../segments.ts";
 import {
   LeadAction,
@@ -275,6 +276,8 @@ export interface WorkOrdersPageProps {
   workOrdersOpening?: boolean;
   onWorkOrdersOpened?: () => void;
   onOpenAsset: (id: string) => void;
+  /** Opens the PM a work order was made from (#518). */
+  onOpenPm?: (id: string) => void;
   onDowntimeChanged: () => void;
   /** Opens Settings › Crews & shifts, read-only for most roles (#157). */
   onCrews?: () => void;
@@ -305,6 +308,7 @@ export function WorkOrdersPage({
   workOrdersOpening = false,
   onWorkOrdersOpened,
   onOpenAsset,
+  onOpenPm,
   onDowntimeChanged,
   onCrews,
   documents,
@@ -1817,6 +1821,7 @@ export function WorkOrdersPage({
                       ? () => onOpenAsset(order.asset_id as string)
                       : undefined
                   }
+                  {...(onOpenPm ? { onOpenPm } : {})}
                   onActivity={() => setRailTab("activity")}
                   onCrews={onCrews}
                   holdPanel={holdPanel}
@@ -2505,6 +2510,7 @@ function WorkOrderSheet({
   onDeleteRecording,
   onMarkMissing,
   onOpenAsset,
+  onOpenPm,
   onActivity,
   onCrews,
   holdPanel,
@@ -2553,6 +2559,7 @@ function WorkOrderSheet({
   onDeleteRecording: (mediaId: string) => void;
   onMarkMissing: (mediaId: string, kind: MediaKind) => void;
   onOpenAsset?: () => void;
+  onOpenPm?: (id: string) => void;
   onActivity: () => void;
   onCrews?: () => void;
   holdPanel: HoldPanelView | null;
@@ -2789,6 +2796,9 @@ function WorkOrderSheet({
                       )}
                     </dd>
                   </div>
+                  {order.pm ? (
+                    <PmProvenance pm={order.pm} onOpen={onOpenPm} />
+                  ) : null}
                   <div className="wo-plan-wide">
                     <dt>{words.problem}</dt>
                     <dd className="wo-problem-text">
@@ -3335,5 +3345,56 @@ function OpenFailed({
       offline={offline}
       onRetry={onRetry}
     />
+  );
+}
+
+/**
+ * The PM a work order was made from, with the version, due point and
+ * on-time window recorded on the order, not the PM's current settings.
+ */
+function PmProvenance({
+  pm,
+  onOpen,
+}: {
+  pm: NonNullable<WorkOrder["pm"]>;
+  onOpen?: ((id: string) => void) | undefined;
+}) {
+  const name = pm.title ?? t("web.pms.woPmLink");
+  return (
+    <>
+      <div className="wo-plan-wide">
+        <dt>{t("web.pms.woPm")}</dt>
+        <dd className="wo-pm-line">
+          {pm.code ? <span className="hum-tag-id">{pm.code}</span> : null}
+          {onOpen ? (
+            <button
+              type="button"
+              className="wo-link"
+              onClick={() => onOpen(pm.id)}
+            >
+              {name}
+            </button>
+          ) : (
+            pm.title
+          )}
+        </dd>
+      </div>
+      <div>
+        <dt>{t("web.pms.woPmVersion")}</dt>
+        <dd>{t("web.pms.versionNumber", { number: pm.version })}</dd>
+      </div>
+      <div>
+        <dt>{t("web.pms.woDuePoint")}</dt>
+        <dd className="wo-mono-reading">
+          {pmDayText(pm.due_on, undefined, true)}
+        </dd>
+      </div>
+      <div>
+        <dt>{t("web.pms.woWindow")}</dt>
+        <dd className="wo-mono-reading">
+          {pmRangeText(pm.on_time_from, pm.on_time_through, true)}
+        </dd>
+      </div>
+    </>
   );
 }

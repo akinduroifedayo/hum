@@ -229,6 +229,36 @@ describe("work order fields", () => {
     assert.equal(read?.estimated_hours, 2.5);
     assert.equal(workOrderOf({ ...row, status: "done" }), null);
   });
+
+  it("keeps a PM work order's provenance through an API answer", () => {
+    const synced = {
+      ...order({ asset_id: "00000000-0000-4000-8000-0000000000a1" }),
+      pm_id: "00000000-0000-4000-8000-0000000000b1",
+      pm_cycle_index: 3,
+      pm_due_on: "2026-12-20",
+      pm_version: 2,
+      pm_tolerance_days: 2,
+      pm_code: "PM-0001",
+      pm_title: "Inspect drive motor bearings",
+    };
+    const read = workOrderOf(synced);
+    assert.deepEqual(read?.pm, {
+      id: "00000000-0000-4000-8000-0000000000b1",
+      cycle_index: 3,
+      due_on: "2026-12-20",
+      version: 2,
+      tolerance_days: 2,
+      on_time_from: "2026-12-18",
+      on_time_through: "2026-12-22",
+      group_key: read?.pm?.group_key,
+      code: "PM-0001",
+      title: "Inspect drive motor bearings",
+    });
+    assert.deepEqual(
+      workOrderOf(JSON.parse(JSON.stringify(read)))?.pm,
+      read?.pm,
+    );
+  });
 });
 
 const SITE = "00000000-0000-4000-8000-000000000d02";

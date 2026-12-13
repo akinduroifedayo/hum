@@ -182,7 +182,7 @@ describe("batch device check seeds", () => {
     for (const mode of ["", "batches"])
       await assert.rejects(
         script("dev-fixture.mjs", [], { HUM_FIXTURE: mode }),
-        /use batch, empty-audit or demo/,
+        /use batch, empty-audit, demo or pms/,
         `HUM_FIXTURE=${JSON.stringify(mode)}`,
       );
   });

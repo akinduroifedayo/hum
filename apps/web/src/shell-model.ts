@@ -133,7 +133,7 @@ export const modules: readonly ShellModule[] = [
     id: "pms",
     label: t("web.shell-model.modules.label.2"),
     icon: "pm-schedule",
-    built: false,
+    built: true,
   },
   {
     id: "assets",
@@ -339,6 +339,7 @@ export function sheetFor(width: number, rootFontPx: number): boolean {
 
 export type ShellPage =
   | "work-orders"
+  | "pms"
   | "assets"
   | "sites"
   | "people"
@@ -363,6 +364,7 @@ export type ShellPage =
 /** The nav item a page keeps selected. */
 export type NavSection =
   | "work-orders"
+  | "pms"
   | "assets"
   | "conflicts"
   | "notifications"
@@ -376,6 +378,7 @@ export type NavSection =
  */
 export const pageSection: Record<ShellPage, NavSection | null> = {
   "work-orders": "work-orders",
+  pms: "pms",
   assets: "assets",
   conflicts: "conflicts",
   notifications: "notifications",

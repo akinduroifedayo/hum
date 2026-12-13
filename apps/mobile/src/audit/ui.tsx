@@ -58,6 +58,7 @@ import {
   kindChips,
   LONG_VALUE,
   type RecordPick,
+  type RecordTable,
   recordActivityTotal,
   roleText,
   shownAt,
@@ -67,12 +68,7 @@ import {
   validKind,
 } from "./model.ts";
 import { type Pages, useAuditPages } from "./pages.ts";
-import type {
-  AuditEntryView,
-  AuditField,
-  AuditSource,
-  AuditTable,
-} from "./types.ts";
+import type { AuditEntryView, AuditField, AuditSource } from "./types.ts";
 
 /**
  * What a screen needs to show audit entries at the open site. Built once in
@@ -93,7 +89,7 @@ export interface AuditAccess {
   /** Opens the record through the shell, if it is available here. */
   openRecord?: (entry: AuditEntryView) => (() => void) | undefined;
   /** This phone's queued and refused changes to one record; a new function when they change. */
-  localEdits: (table: AuditTable, id: string) => LocalEdit[];
+  localEdits: (table: RecordTable, id: string) => LocalEdit[];
   onLost: (error: "signed_out" | "session_ended") => void;
 }
 
@@ -858,7 +854,7 @@ export function Chip({
 /** A record's Activity, loaded from Hum's trail and remembered for no connection. */
 export interface RecordActivity extends Pages {
   thread: PhoneThread | null;
-  table: AuditTable;
+  table: RecordTable;
   recordId: string;
   kind: string | null;
   /** `All` and the tab's count: every entry on the record, once Hum has said. */
@@ -874,7 +870,7 @@ export interface RecordActivity extends Pages {
  */
 export function useRecordActivity(
   access: AuditAccess | null,
-  table: AuditTable,
+  table: RecordTable,
   recordId: string,
 ): RecordActivity {
   const [kind, setKind] = useState<string | null>(null);

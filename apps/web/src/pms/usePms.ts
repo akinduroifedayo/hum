@@ -1,0 +1,252 @@
+import {
+  type AssetRow,
+  type PmStateFilter,
+  pmCapabilities,
+  type Session,
+  type SiteCrew,
+  type WorkSubType,
+} from "@hum/session";
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { AssetsApi } from "../assets-api.ts";
+import { createPmsApi, type PmResult } from "../pms-api.ts";
+import type { PmScreen } from "../pms-model.ts";
+import type { WorkOrdersApi } from "../work-orders-api.ts";
+
+const api = createPmsApi();
+
+interface Saved<T> {
+  value: T;
+  at: string;
+}
+
+const SIGNED_OUT = ["signed_out", "session_ended", "access_ended"];
+const REFUSED = ["role_refused", "not_found"];
+
+/** One read, kept per key so a saved copy shows offline and after a failed refresh. */
+function usePmRead<T>(
+  key: string,
+  enabled: boolean,
+  online: boolean,
+  load: () => Promise<PmResult<T>>,
+  onSignedOut: () => void,
+) {
+  const [saved, setSaved] = useState(new Map<string, Saved<T>>());
+  const [failed, setFailed] = useState<{ key: string; error: string } | null>(
+    null,
+  );
+  const [attempt, setAttempt] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const reload = useCallback(() => {
+    setFailed(null);
+    setAttempt((n) => n + 1);
+  }, []);
+
+  useEffect(() => {
+    void attempt;
+    if (!enabled || !online) return;
+    let live = true;
+    setBusy(true);
+    void load().then((result) => {
+      if (!live) return;
+      setBusy(false);
+      if (result.ok) {
+        setFailed(null);
+        setSaved((was) =>
+          new Map(was).set(key, {
+            value: result.value,
+            at: new Date().toISOString(),
+          }),
+        );
+        return;
+      }
+      if (SIGNED_OUT.includes(result.error.error)) onSignedOut();
+      if (REFUSED.includes(result.error.error))
+        setSaved((was) => {
+          const next = new Map(was);
+          next.delete(key);
+          return next;
+        });
+      setFailed({ key, error: result.error.error });
+    });
+    return () => {
+      live = false;
+    };
+  }, [attempt, enabled, key, load, online, onSignedOut]);
+
+  const put = useCallback(
+    (value: T) =>
+      setSaved((was) =>
+        new Map(was).set(key, { value, at: new Date().toISOString() }),
+      ),
+    [key],
+  );
+
+  return {
+    saved: enabled ? saved.get(key) : undefined,
+    failed: failed?.key === key ? failed.error : null,
+    busy: enabled && online && busy,
+    reload,
+    put,
+  };
+}
+
+interface PmLookups {
+  assets: AssetRow[];
+  subTypes: WorkSubType[];
+  crews: SiteCrew[];
+  assetsFailed: boolean;
+  workFailed: boolean;
+}
+
+export function usePms({
+  session,
+  siteId,
+  active,
+  online,
+  onSignedOut,
+  assetsApi,
+  workOrdersApi,
+}: {
+  session: Session;
+  siteId: string;
+  active: boolean;
+  online: boolean;
+  onSignedOut: () => void;
+  assetsApi: Pick<AssetsApi, "list">;
+  workOrdersApi?: Pick<WorkOrdersApi, "list">;
+}) {
+  const may = pmCapabilities(
+    session.rolesAt[session.currentSiteCode] ?? [],
+    session.guest !== undefined,
+  );
+  const [screen, setScreen] = useState<PmScreen>({ kind: "list" });
+  const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState<PmStateFilter>("all");
+  /** The list's scroll, put back when the person comes back to it. */
+  const listScroll = useRef(0);
+  /** Where the setup returns: the PM it edits, or the list. */
+  const [setupFrom, setSetupFrom] = useState<PmScreen>({ kind: "list" });
+  const [skipping, setSkipping] = useState(false);
+  const [lookups, setLookups] = useState<{
+    key: string;
+    value: PmLookups;
+  } | null>(null);
+  const [lookupAttempt, setLookupAttempt] = useState(0);
+
+  const siteWas = useRef(siteId);
+  useEffect(() => {
+    if (siteWas.current === siteId) return;
+    siteWas.current = siteId;
+    setScreen({ kind: "list" });
+    setQuery("");
+    setFilter("all");
+    setSkipping(false);
+    listScroll.current = 0;
+  }, [siteId]);
+
+  // Leaving the destination discards an open setup; the PM page stays.
+  useEffect(() => {
+    if (!active && screen.kind === "setup") {
+      setScreen(setupFrom);
+      setSkipping(false);
+    }
+  }, [active, screen.kind, setupFrom]);
+
+  const pmId =
+    screen.kind === "page" || (screen.kind === "setup" && screen.id)
+      ? (screen.id ?? "")
+      : "";
+  const enabled = active && may.read;
+  const loadList = useCallback(() => api.list(siteId), [siteId]);
+  const loadDetail = useCallback(
+    () => api.detail(siteId, pmId),
+    [siteId, pmId],
+  );
+  const loadShare = useCallback(() => api.tolerance(siteId), [siteId]);
+  const list = usePmRead(siteId, enabled, online, loadList, onSignedOut);
+  const detail = usePmRead(
+    `${siteId}/${pmId}`,
+    enabled && pmId !== "",
+    online,
+    loadDetail,
+    onSignedOut,
+  );
+  const share = usePmRead(siteId, enabled, online, loadShare, onSignedOut);
+
+  const needsLookups = enabled && screen.kind !== "list";
+  useEffect(() => {
+    void lookupAttempt;
+    if (!needsLookups || !online) return;
+    let live = true;
+    void Promise.all([
+      assetsApi.list(siteId),
+      workOrdersApi ? workOrdersApi.list(siteId) : null,
+    ]).then(([assets, work]) => {
+      if (!live) return;
+      setLookups((was) => {
+        const kept = was?.key === siteId ? was.value : null;
+        return {
+          key: siteId,
+          value: {
+            assets: assets.ok ? assets.value.assets : (kept?.assets ?? []),
+            subTypes: work?.ok
+              ? work.value.sub_types.filter((s) => s.work_type === "preventive")
+              : (kept?.subTypes ?? []),
+            crews: work?.ok ? work.value.crews : (kept?.crews ?? []),
+            assetsFailed: !assets.ok && !kept?.assets.length,
+            workFailed: !work?.ok && !kept?.crews.length,
+          },
+        };
+      });
+    });
+    return () => {
+      live = false;
+    };
+  }, [needsLookups, online, siteId, assetsApi, workOrdersApi, lookupAttempt]);
+
+  const openList = useCallback(() => {
+    setSkipping(false);
+    setScreen({ kind: "list" });
+  }, []);
+  const openPm = useCallback((id: string) => {
+    setSkipping(false);
+    setScreen({ kind: "page", id });
+  }, []);
+  const openSetup = useCallback(
+    (id: string | null) => {
+      setSkipping(false);
+      setSetupFrom(id ? { kind: "page", id } : screen);
+      setScreen({ kind: "setup", id });
+    },
+    [screen],
+  );
+  const closeSetup = useCallback(() => setScreen(setupFrom), [setupFrom]);
+
+  return {
+    api,
+    siteId,
+    online,
+    may,
+    screen,
+    openList,
+    openPm,
+    openSetup,
+    closeSetup,
+    query,
+    setQuery,
+    filter,
+    setFilter,
+    listScroll,
+    list,
+    detail,
+    siteShare: share.saved?.value ?? null,
+    reloadShare: share.reload,
+    lookups: lookups?.key === siteId ? lookups.value : null,
+    reloadLookups: () => setLookupAttempt((n) => n + 1),
+    skipping: skipping && screen.kind === "page",
+    setSkipping,
+    onSignedOut,
+  };
+}
+
+export type Pms = ReturnType<typeof usePms>;
