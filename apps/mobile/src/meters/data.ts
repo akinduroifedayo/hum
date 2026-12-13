@@ -311,6 +311,7 @@ export function metersOf(
         last_confirmed: fold.last_confirmed,
         recent_confirmed: recentConfirmed(fold.confirmed, at),
         flagged: kept.filter((r) => r.status === "flagged").length,
+        has_readings: history.readings.length > 0,
       },
       average: fold.average_per_day,
       noForecast: fold.no_forecast,

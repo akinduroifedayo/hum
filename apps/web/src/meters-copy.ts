@@ -36,14 +36,13 @@ export function forecastText(average: number | null, unit: string) {
       });
 }
 
-/** The sub line under `No forecast` on the meter page. */
-export function noForecastHint(reason: NoForecast | null) {
-  return reason === "short_span"
-    ? t("web.meters.noForecastShortSpan")
-    : t("web.meters.noForecastHint");
+/** What stands in for the last confirmed reading when there is none (#623). */
+export function noneConfirmed(hasReadings: boolean) {
+  return hasReadings ? t("web.meters.noConfirmed") : t("web.meters.noReadings");
 }
 
-/** The full reason, as a tooltip on `No forecast`. */
+/** Why there is no forecast: under it on the meter page, a tooltip in the
+ * asset's meters table. */
 export function noForecastHelp(reason: NoForecast | null) {
   return reason === "short_span"
     ? t("web.meters.noForecastShortSpan")

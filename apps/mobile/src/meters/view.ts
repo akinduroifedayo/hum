@@ -94,10 +94,11 @@ export function noneConfirmed(readings: readonly PhoneReading[]) {
 
 export function groupRow(view: MeterView, timeZone: string): GroupRow {
   const { meter, summary } = view;
-  // A flagged reading waits for someone to check it, so it never leads the row.
-  const mine = view.history.readings.findLast(
-    (r) => r.local && r.status !== "flagged",
-  );
+  // A reading still on this phone leads the row only once Hum has confirmed
+  // one (#623), and a flagged one waits for a check, so it never does.
+  const mine =
+    summary.last_confirmed &&
+    view.history.readings.findLast((r) => r.local && r.status !== "flagged");
   const shown = mine
     ? { value: mine.value, at: mine.recorded_at }
     : summary.last_confirmed;

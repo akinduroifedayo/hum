@@ -27,7 +27,7 @@ import {
   flagText,
   forecastText,
   noForecastHelp,
-  noForecastHint,
+  noneConfirmed,
   storedFlagText,
 } from "../src/meters-copy.ts";
 
@@ -51,6 +51,7 @@ const meter: MeterSummary = {
   last_confirmed: last,
   recent_confirmed: daily(41),
   flagged: 0,
+  has_readings: true,
 };
 const reading: Reading = {
   id: "reading",
@@ -110,16 +111,16 @@ it("previews all three reasons using the confirmed point, elapsed days and confi
 it("explains no forecast by its reason, with the day-apart line for a short span (#840)", () => {
   const dayApart =
     "A forecast needs readings at least a day apart in the last 30 days.";
-  assert.equal(noForecastHint("short_span"), dayApart);
   assert.equal(noForecastHelp("short_span"), dayApart);
-  assert.equal(
-    noForecastHint("few_readings"),
-    "Needs two confirmed readings in 30 days",
-  );
   assert.equal(
     noForecastHelp("few_readings"),
     "A forecast needs two confirmed readings in the last 30 days.",
   );
+});
+
+it("says No readings yet only for an empty history (#623)", () => {
+  assert.equal(noneConfirmed(true), "No confirmed reading yet");
+  assert.equal(noneConfirmed(false), "No readings yet");
 });
 
 it("shows zero use as a forecast and skips only the multiple check when there is no positive average", () => {
