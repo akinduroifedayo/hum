@@ -3199,6 +3199,90 @@ States:
 
 **Done when.** On web `1440` and `390`, iPhone and Pixel, light and dark, these states show as specified: unlocked, the lock dialog (including an empty baseline), locked with the band, a locked move with a reason, a Break-in tile and pill, Schedule changes with two baselines, the unlock reason, the Draft week preparing / Proposal / edit / invalid rows / toast / failure / AI off, the Manager and Viewer read-only, offline, and `200%`. These are checked at the M2 milestone review.
 
+### PMs in the planner’s week (#533)
+
+Build spec for [#533](https://github.com/akinduroifedayo/hum/issues/533): how PM work orders show in the week of *Planner’s Week, Crews & Shifts (#150)* and in the Draft week of *Draft week and locked week: build spec (#175)*. Both sections stay in force; this one adds the PM parts and changes no existing rule. Ife approved it on 2026-12-13 with the on-time reading on each job tile ([decision on #533](https://github.com/akinduroifedayo/hum/issues/533#issuecomment-7668061176)). Sources: [PM rules 6, 7 and 10](specs/hum-v1.md#preventive-maintenance-rules), [WO rule 16](specs/hum-v1.md#work-order-rules), [AI rule 1](specs/hum-v1.md#ai-rules) and `Tolerance window` in `GLOSSARY.md`. Boards: Paper · [Hum — M3 PMs in the planner’s week](https://app.paper.design/file/01M9PYDHNV9R0WE9JJ81RSM24S) (light) and [its dark copy](https://app.paper.design/file/01M9Q1FTR3B9SJZ8NAZF0HAW2T), exports in `Shared/hum/design/m3-pm/533-planners-week/`: web `1440` (`week-grouped-a-window-on-tile`, `pm-group-opened`, `draft-week-due-pms`, `ai-off-manual-week`, `states`), web `390` (`day-agenda`) and iPhone (`week-planner`, `week-read-only-manager`, `grouped-pm-sheet`), each in light and dark. Fixtures are invented. Where a board and this text differ, this text wins. It differs from the boards in two places:
+- Tile and card icons are `14px` at the icon rule’s `1.75` stroke (the boards draw `12px` at a heavier stroke).
+- Android is not drawn. It follows the iPhone boards with the Android rules of #150 and #175 (Material 3 sheets, `48dp` targets, Snackbar retry).
+
+**What the week adds.** Nothing moves in the #150 grid, the Backlog or the #175 header. The week gains five things:
+1. A count in the page meta line.
+2. A kind label and an on-time reading on every PM tile, Backlog card and agenda row.
+3. One grouped tile for PMs on the same asset in the same week.
+4. Due PMs and their windows in the Draft week `Proposal`.
+5. The same reading on the phone agenda.
+
+**Words.** Screens say `on time` and `window`; `tolerance window` is the glossary term and stays out of the interface. Day names are short with the date (`Wed 23`) and add the month only where the range leaves the visible month (`Sat 28 Nov – Sun 3 Jan`) or in a sheet (`Tue 15 – Sat 19 Dec`). Put every string in the web and phone catalogs.
+
+**Meta line.** After the site and site time, the page meta reads `9 PM work orders due this week · 1 with no forecast`. The count is PM work orders whose due point or forecast falls in the visible week, placed or not. Drop the second part at zero. An empty week reads `0 PM work orders due this week`. The phone shortens it to `9 PMs due · 1 with no forecast` under the week label.
+
+**Kinds.** The tile head names the kind, in the Meta role and `--text-secondary`, with the estimate in mono at the right:
+
+| Kind | Head | Icon |
+| --- | --- | --- |
+| Time-based PM | `PM` | `pm-schedule` |
+| PM made by a route | `Route PM` | `pm-schedule` |
+| Meter-based PM | `Meter PM` | `pm-schedule` |
+| Same-asset group | `2 PMs` on a tile, `2 PMs on one asset` on a card, row or sheet | `pm-schedule` |
+| Any other work order | its work type, for example `Corrective` | none |
+
+A work order that is not a PM keeps its #150 tile and carries no on-time reading.
+
+**PM tile.** Top to bottom: the head, the title (`12px / 600`, wraps), the work order ID in mono, a hairline, then the reading in two lines. Line one is the status: its icon and words in the status colour, `11px / 600`. Line two is the reason in `--text-secondary`, with the due point first. The tile keeps the #150 `8px` radius, a `1px` `--border-strong` border and the `--bg-elevated` fill; the status colours the icon and its words only, never the tile edge or fill.
+
+| Placement | Status line | Colour | Icon | Reason line |
+| --- | --- | --- | --- | --- |
+| Inside the window | `On time` | emerald `--signal-clear` | `complete` | `Due Fri 18 · window Wed 9 – Sun 27`; a window of one day reads `Due Mon 14 · on time Mon 14 only` |
+| Before the window | `Early here` | cobalt `--signal-focus` | `early`: a circle with an arrow pointing back | `Due Wed 23 · on time from Sun 20` |
+| After the window | `Late here` | amber `--signal-amber` | `late`: a clock face | `Due Tue 15 · window ended Fri 18` |
+
+The colours are the ones the Complete State Matrix gives `On time`, `Early` and `Late`. `here` marks a reading of this placement, not a recorded cycle outcome: the outcome is still decided at completion (PM rule 7), and moving the tile changes the reading at once. The drawn example of `Early here` is `Monthly grease, Case Sealer CS-3`, `WO-2562`, `1 h`, placed on Thu 17 with Crew B. `early`, `late` and `no-forecast` are new files in `brand/icons/`, drawn to the icon rule (`24` grid, `1.75` stroke, outline, `currentColor`). `Overdue` and `Skipped` are cycle states of the PM page and do not appear on a tile.
+
+**Meter PM.** The due point is a reading, so the Backlog card’s ID line reads `WO-2558 · due at 3,250 hr`, and the next line gives the date Hum forecasts with its window: `Forecast Sat 19 Dec · on time Fri 18 – Sun 20`. On a tile or a Draft week row the reason line leads with `Forecast` instead of `Due` (`Forecast Sat 19 · window Fri 18 – Sun 20`). With no forecast (PM rule 10), the card shows the `no-forecast` icon (a circle with a minus) and `No forecast` in ink with the compact reason from *Compact reasons*, for example `No forecast · needs two confirmed readings in the last 30 days`. The line wraps and never truncates. A PM with no forecast has no window to read, so it shows no `On time`, `Early here` or `Late here`, wherever the Planner places it. `No forecast` is neutral, never amber.
+
+**Same asset, same week (PM rule 6).** PM work orders on one asset whose due points fall in the same week show as one group; the group joins no records.
+- **Tile.** Head `2 PMs` with the summed estimate (`3.5 h`), the asset name as the title (`Air Compressor AC-2`), then one block per work order: title, then ID and its own estimate in mono. The reading sits under a hairline. The tile’s border is `--border-control` where a single tile uses `--border-strong`, so a group reads as heavier without a new colour.
+- **Reading.** When every member is on time: `Both on time` (`All 3 on time` from three), with `Shared window Tue 15 – Sat 19`, the days on which every member is inside its own window. When they differ, the line counts them (`3 on time, 1 late here`), takes the colour and icon of the worst member (late, then early, then on time), and the reason line reads `No shared window this week`.
+- **More than two.** The tile shows the first member and `and 3 more`; the sheet lists them all.
+- **Capacity.** Each estimate counts once in the cell, day and crew totals (#150).
+- **Backlog card.** Head `2 PMs on one asset` with the summed estimate, the asset name, one line per member (`Monthly vibration check`, `WO-2556 · due Thu 17`, `1 h`), `Both on time Mon 14 – Sun 20`, and one action, `Choose shift for both`. It opens the #150 placement sheet for the group.
+- **Opened group (web).** Selecting the tile opens a `440px` side sheet over a scrim, with the week behind it. Header: `2 PMs on one asset`, the asset name, `Wed 16 · Day shift · Crew A · Lead Dana Reyes` and a close button. A tray-tinted note gives the reading and total (`Both on time`, `3.5 h`), `Shared window Tue 15 – Sat 19 Dec. Placed on Wed 16 Dec, both are on time.` and `Each estimate is counted once: 2 h + 1.5 h.` Under `Work orders · 2`, each row has the ID chip, the kind, the estimate, the title, the work order status with its icon (`Scheduled`), the due line (`Due at 14,500 hr · forecast Thu 17 Dec`, or `Due Wed 16 Dec`), the on-time line (`On time 14,450–14,550 hr · forecast Tue 15 – Sun 20 Dec`, or `On time Sun 13 – Sat 19 Dec`) and two text actions, `Open work order` and `Open PM`. A closing line reads `These stay separate work orders. Each keeps its own status, history and PM cycle.` The footer has two secondary buttons, `Back to backlog` and `Move both`. Escape and the close button return focus to the tile.
+
+**Draft week (AI rule 1).** The request Hum sends for a draft carries `due_pms`: each PM work order due in the week with its due point, forecast date and window. A drafted placement stays inside the work order’s window. The `Proposal` sheet keeps the #175 layout and adds:
+- a summary line in mono, `3 placements · 3.5 h · 3 PMs inside their window`;
+- a group head for PMs placed together, `Drive Motor M-304 · 2 PMs placed together`, with the summed estimate, over one row per work order;
+- on each PM row, the placement (`Thu 17 · Day shift · Crew B · Lead Marcus Bell`), then `On time` with `Due Thu 17 · window Mon 14 – Sun 20` or `Forecast Sat 19 · window Fri 18 – Sun 20`, then `Edit placement`;
+- under `Left in the backlog · 2`, the reason Hum placed nothing: `No forecast · needs two confirmed readings in the last 30 days. Choose a shift yourself.` for a meter PM it cannot date, and the #150 readiness reason (`Not ready · Parts`) for other work.
+
+A draft never proposes an early or late placement. If `Edit placement` moves a PM outside its window, the row shows `Early here` or `Late here` and the summary recounts. The Planner may still confirm: the reading informs and does not block.
+
+**AI off.** No `Draft week` button and no `Proposal`; the header reads `week navigator · Lock week… · Backlog N`. The meta count, kinds, readings, grouping, `Choose shift` and `Choose shift for both` are unchanged, because none of them needs AI.
+
+**Who sees what.** The Planner places, moves and drafts. The read-only Manager and the `Viewer` see the same tiles, groups, readings and the opened group, and none of `Draft week`, `Lock week…`, `Choose shift`, `Choose shift for both`, `Move both` or `Back to backlog` (hidden, never disabled; #175). Their header has only `Backlog N`.
+
+**States (web).**
+- **Empty week.** The header keeps the week label with `0 PM work orders due this week`. The grid area reads `Nothing planned for week 52` and `No PMs are due this week. Place work from the backlog, one shift at a time.`, with one secondary `Open backlog`. An empty Backlog stays its own state (#150).
+- **Loading.** First online load only: the week label stays and the grid shows the #150 geometry-matched skeleton, static under Reduce Motion. No reading or count shows until the week loads.
+- **Error.** The shared error state: the redline `Load failed` pill, `Couldn’t load the week`, `Nothing was changed. PM due dates and windows will show once the week loads.` and secondary `Try again` with the `sync` icon.
+- **Offline, week already loaded.** Per #150: the last loaded week stays, read-only. Under the week label the header reads `Week as loaded Sat 12 Dec, 09:42`. `Try again` and `Backlog N` stay; `Draft week`, `Lock week…` and every placing action are hidden. The footer shows `wifi-off`, `Offline` and `Locking and Draft week need a connection` (#175). Readings show as loaded and do not update until the week reloads.
+- **Offline, nothing loaded.** The shared offline load state: `Connect to Hum to load the week.`, no `Try again`, and the week loads by itself on reconnect.
+- **Long text.** Crew names, lead names, PM titles and asset names wrap at word boundaries and are never cut; a tile grows downward and its cell grows with it. Work order IDs and the hours stay whole. A long window wraps after the due point (`Due Wed 16 · window Sat 28 Nov – Sun 3 Jan`). A Backlog card clamps the title to two lines (#150) and wraps its forecast and `No forecast` lines in full.
+
+**Responsive (web).** Standard text size.
+- **≥1280px.** The grid with the `268px` Backlog drawer beside it (#150). The opened group and the `Proposal` are `440px` side sheets.
+- **768–1279px.** The #150 layout: pinned `200px` crew column, day columns scroll sideways, Backlog as a slide-over, and the header actions collapse into `Week options` (#175). Tiles keep both reading lines and wrap inside the narrower column.
+- **Narrow (drawn at `390`).** The #150 day agenda: title with `Week options`, the meta line, the week navigator, seven day chips, then the day (`Wed 16 Dec`, `8.5 / 28 h`) and one card per crew on shift (`Crew A · Day shift`, `06:00–14:00 · Lead Dana Reyes`, `3.5 / 8 h`). A group is one full-width card: `2 PMs on one asset` and the summed estimate, the asset name, a line per member with its ID and estimate in mono, the reading, and `Open both work orders`, which opens the group sheet. A single PM row carries the same two reading lines as a tile. A `Backlog` row at the end reads `4 PMs to place · 1 with no forecast` with the count.
+
+**Phone.** The week opens from Work orders, as in #150.
+- **Agenda.** Header `Week options`, the week label (`Week 51 · 14 – 20 Dec`), `9 PMs due · 1 with no forecast`, seven day chips, then crews in web grid order. Each row: the kind with its icon and the estimate, the title, the ID in mono, the status line with its icon, the reason line, and a chevron. A group row gives `2 PMs on one asset`, the asset name, the member titles joined by `·`, `Both on time` and `Shared window Tue 15 – Sat 19`. A crew off shift that day reads `Off shift`. A pinned row at the foot reads `Backlog 5 · 4 PMs to place` (`Backlog 5` for the Manager and the `Viewer`).
+- **Group sheet.** An iOS form sheet or Android Material 3 sheet: `2 PMs on one asset · 3.5 h`, the asset name, `Wed 16 Dec · Day shift · Crew A`, `Both on time · shared window Tue 15 – Sat 19`, then `Work orders · 2` with a row per work order (title, ID, status, estimate, due line, on-time line) that opens the work order, the `These stay separate work orders…` line, and the Planner’s `Move both` and `Back to backlog` above `Close`.
+- **Read-only.** The Manager and the `Viewer` get the agenda and the sheet without `Week options` planning items, `Move both` or `Back to backlog`.
+- **States.** As #150: the saved week stays visible on a failed refresh with `Try again` inline on iOS or in the Android Snackbar; offline keeps the saved week with its sync state and hides `Draft week` and locking, with `Locking and Draft week need a connection` in `Week options`; first load shows the skeleton; the empty week uses the web copy. Rows wrap long titles and never cut them. Targets are `44pt` on iOS and `48dp` on Android.
+
+**Accessibility.** A reading is never colour alone: each has its icon and its words. A tile’s accessible name carries the kind, title, ID, estimate and both reading lines (`PM, Monthly grease, Case Sealer CS-3, WO-2562, 1 hour, early here, due Wed 23, on time from Sun 20`). A group’s name gives the count, the asset and the group reading. Readings do not animate and are not live regions.
+
+**Done when.** On web `1440` and `390`, iPhone and Pixel, light and dark, at standard text size, these show as specified: the meta count; `On time`, `Early here` and `Late here` tiles; a meter PM with a forecast and one with `No forecast`; a group tile, Backlog card and opened group; the Draft week `Proposal` with due PMs and work left in the backlog; AI off; the Manager and `Viewer` read-only week; and the empty, loading, error, offline and long text states.
+
 ### Crews & Shifts, Plan Block and Scheduling (#157)
 
 The first build of crews, shifts, assignment and scheduling ([#157](https://github.com/akinduroifedayo/hum/issues/157), PR [#306](https://github.com/akinduroifedayo/hum/pull/306)). Source: the design review on PR #306 at `c58267f` ([verdict](https://github.com/akinduroifedayo/hum/pull/306#issuecomment-7459375436)), [WO rules 7–8](specs/hum-v1.md#work-order-rules), Sites rule 10 and the role row `Set up crews, shifts and rotations`. The planner week stays as #150 above. Until #299/#303 land, build on the current shell; the sizes, tokens and narrow rules below apply on either shell.
