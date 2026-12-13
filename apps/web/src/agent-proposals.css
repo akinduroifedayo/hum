@@ -1,0 +1,385 @@
+/* Outside agents: proposals (DESIGN.md #554). The block is the #145 AI
+   proposal block without the AI chip: neutral, hairline, no coloured edge. */
+
+/* One sidebar badge: crimson Needs review wins over the neutral count. */
+.notif-badge.is-alert {
+  background: var(--signal-redline);
+  box-shadow: none;
+  color: var(--hum-white);
+}
+
+.ap-record {
+  display: grid;
+  gap: var(--space-md);
+  margin: var(--space-lg) 0;
+}
+
+.ap-block {
+  display: grid;
+  gap: var(--space-md);
+  min-width: 0;
+  padding: var(--space-lg);
+  border: 1px solid var(--border-hairline);
+  border-radius: 10px;
+  background: var(--bg-elevated);
+}
+.ap-block.is-skeleton {
+  display: block;
+  height: 180px;
+  border-color: transparent;
+  background: var(--bg-skeleton);
+}
+
+.ap-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+  min-width: 0;
+}
+.ap-agent {
+  overflow-wrap: anywhere;
+  font-size: 15px;
+  font-weight: 600;
+}
+.ap-meta {
+  flex-basis: 100%;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+.ap-note {
+  background: var(--bg-sheet);
+  box-shadow: inset 0 0 0 1px var(--border-hairline);
+  color: var(--text-primary);
+}
+.ap-note .shell-icon {
+  flex: none;
+  color: var(--text-secondary);
+}
+
+.ap-label {
+  font-size: 13px;
+  font-weight: 600;
+}
+.ap-small {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 16px;
+}
+.is-mono,
+.ap-age {
+  font-family: var(--font-mono);
+  font-feature-settings: var(--type-telemetry-features);
+}
+
+.ap-urgency {
+  display: grid;
+  grid-template-columns: 120px 1fr;
+  gap: var(--space-sm);
+  align-items: start;
+}
+.ap-urgency-pick,
+.ap-keep {
+  display: grid;
+  gap: var(--space-unit);
+  min-width: 0;
+}
+.ap-segments {
+  justify-self: start;
+  max-width: 100%;
+}
+
+/* Field / Now / Proposed: 120px 1fr 18px 1fr. */
+.ap-table {
+  display: grid;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 18px;
+}
+.ap-tr {
+  display: grid;
+  grid-template-columns: 120px minmax(0, 1fr) 18px minmax(0, 1fr);
+  gap: var(--space-sm);
+  align-items: start;
+  padding: var(--space-sm) 0;
+  border-top: 1px solid var(--border-hairline);
+}
+.ap-table.is-stale .ap-tr {
+  grid-template-columns: 120px repeat(3, minmax(0, 1fr));
+}
+.ap-table.is-create .ap-tr {
+  grid-template-columns: 120px minmax(0, 1fr);
+}
+.ap-tr.is-head {
+  padding-top: 0;
+  border-top: 0;
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+.ap-tr-group:first-of-type .ap-tr {
+  border-top: 0;
+}
+.ap-tr-group > .ap-keep {
+  margin: 0 0 var(--space-sm) calc(120px + var(--space-sm));
+}
+.ap-field {
+  color: var(--text-secondary);
+}
+.ap-tr > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ap-was {
+  color: var(--text-muted);
+}
+.ap-arrow {
+  color: var(--text-muted);
+  text-align: center;
+}
+/* The icon set has no right arrow: the up arrow, turned. */
+.ap-arrow .shell-icon {
+  transform: rotate(90deg);
+}
+.ap-proposed {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+.ap-now-cell,
+.ap-priority,
+.ap-edit {
+  display: grid;
+  gap: var(--space-unit);
+  min-width: 0;
+}
+.ap-changed,
+.ap-changed-word {
+  color: var(--signal-amber-text);
+}
+.ap-changed-word {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-unit);
+  margin-inline-start: var(--space-sm);
+  font-size: 12px;
+  font-weight: 600;
+}
+.ap-tr.is-changed .ap-field {
+  color: var(--signal-amber-text);
+}
+.ap-people {
+  gap: var(--space-unit) var(--space-md);
+}
+
+.ap-why {
+  display: grid;
+  gap: var(--space-sm);
+  margin: 0;
+  font-size: 13px;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+}
+.ap-why > p {
+  margin: 0;
+}
+.ap-sources {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ap-source {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 6px var(--space-sm);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--text-primary);
+  font: inherit;
+  text-align: start;
+}
+button.ap-source {
+  cursor: pointer;
+}
+button.ap-source:hover {
+  background: var(--border-hairline);
+}
+button.ap-source:focus-visible {
+  outline: 2px solid var(--signal-focus);
+  outline-offset: -2px;
+}
+.ap-source > .shell-icon {
+  flex: none;
+  color: var(--text-secondary);
+}
+.ap-source-title {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.ap-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+}
+.ap-marker {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-unit);
+  margin-inline-start: var(--space-sm);
+}
+.ap-line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+.ap-line .shell-icon {
+  flex: none;
+}
+
+/* Tray and rail. Two lines per segment, so a count is never cut off. */
+.inbox-segments:has(> :nth-child(2)) {
+  height: auto;
+}
+.inbox-segment {
+  flex-basis: auto;
+  min-height: 24px;
+  padding-inline: var(--space-sm);
+}
+.inbox-segment > span:last-child {
+  overflow: visible;
+  white-space: normal;
+  line-height: 16px;
+  text-align: center;
+}
+.ap-chips {
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.ap-chip {
+  max-width: 220px;
+}
+.ap-chip-name,
+.ap-who {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ap-who {
+  display: flex;
+  align-items: center;
+  gap: var(--space-unit);
+}
+.ap-who .shell-icon {
+  flex: none;
+}
+.ap-new {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  min-height: 20px;
+  padding: 0 6px;
+  border-radius: var(--radius-tag);
+  background: var(--bg-elevated);
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+  color: var(--text-primary);
+  font-size: 11px;
+  font-weight: 600;
+}
+.ap-age {
+  flex: none;
+  color: var(--text-muted);
+  font-size: 11px;
+}
+.ap-record-head .inbox-record-name {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  min-width: 0;
+}
+.ap-record-head .inbox-name {
+  display: block;
+  line-height: 20px;
+}
+.ap-rail-agent {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-unit);
+  overflow-wrap: anywhere;
+}
+.ap-earlier {
+  display: grid;
+  gap: var(--space-sm);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+}
+.ap-earlier li {
+  display: grid;
+  gap: 2px;
+}
+.ap-earlier-line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  min-width: 0;
+  color: var(--text-secondary);
+}
+/* It can sit inside a mono value (estimated hours). */
+.ap-provenance {
+  font-family: var(--font-sans);
+  font-feature-settings: normal;
+  overflow-wrap: anywhere;
+}
+
+/* Below 768px each field stacks: label, then Now, then Proposed. */
+@media (max-width: 767px) {
+  .ap-block {
+    padding: var(--space-md);
+  }
+  .ap-tr,
+  .ap-table.is-stale .ap-tr,
+  .ap-table.is-create .ap-tr,
+  .ap-urgency {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
+  .ap-tr.is-head,
+  .ap-arrow {
+    display: none;
+  }
+  .ap-tr-group > .ap-keep {
+    margin-inline-start: 0;
+  }
+  .ap-foot {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .ap-marker {
+    margin-inline-start: 0;
+  }
+}
+
+textarea.ap-text {
+  padding-block: 8px;
+}
+
+/* The Undo stays reachable above a page toast that is still showing. */
+body:has(.shell-toast-region:not(.inbox-toast-region) > .shell-toast)
+  .ap-undo-region {
+  translate: 0 -60px;
+}

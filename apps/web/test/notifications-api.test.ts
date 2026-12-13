@@ -103,6 +103,7 @@ describe("notifications api", () => {
       },
       conflicts: null,
       review: { count: 1, oldest_at: null, oldest_age_seconds: null },
+      agent_proposals: null,
     });
   });
 

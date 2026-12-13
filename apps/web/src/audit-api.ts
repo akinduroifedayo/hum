@@ -150,6 +150,7 @@ export function parseAuditEntry(value: unknown): AuditEntryView {
     reason: textOrNull(e.reason, "reason"),
   };
   if (typeof e.actorEmail === "string") entry.actorEmail = e.actorEmail;
+  if (typeof e.proposedBy === "string") entry.proposedBy = e.proposedBy;
   // Whose code `code` is, so a timer row chips its work order code (#647).
   if (typeof e.codeTable === "string") entry.codeTable = e.codeTable;
   if (typeof e.ai === "object" && e.ai !== null && !Array.isArray(e.ai)) {

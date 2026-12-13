@@ -48,6 +48,8 @@ import {
 } from "react";
 import { Alert, AppState, Linking, StyleSheet, View } from "react-native";
 import { actorOf } from "./actor.ts";
+import type { PhoneProposals } from "./agent-proposals/phone.ts";
+import { useAgentProposals } from "./agent-proposals/useAgentProposals.ts";
 import { AiSettingsScreen } from "./ai/AiSettingsScreen";
 import { AssetTypesScreen } from "./asset-types/AssetTypesScreen";
 import { assetTypesApi } from "./asset-types/api.ts";
@@ -655,6 +657,15 @@ export function SignedIn({
     server,
     token,
     personId,
+    siteId,
+    enabled: session !== null && !guest && hasInbox(held),
+    online: connection === "online" && !networkDown,
+    syncedAt: profile.syncedAt,
+  });
+  // Outside agents' proposals (#572), kept here for the Inbox row and badge on every tab.
+  const agentProposals = useAgentProposals({
+    server,
+    token,
     siteId,
     enabled: session !== null && !guest && hasInbox(held),
     online: connection === "online" && !networkDown,
@@ -1690,6 +1701,15 @@ export function SignedIn({
           onLost,
         }
       : undefined;
+  const phoneProposals: PhoneProposals = {
+    api: agentProposals.api,
+    online: agentProposals.online,
+    offlineSince: profile.syncedAt,
+    decided: agentProposals.decided,
+    undone: agentProposals.undone,
+    sync: onLocalWrite,
+  };
+  const proposalsShown = !guest && hasInbox(held);
   const workOrders: PhoneWorkOrders | undefined =
     opened && mayReadRecords
       ? {
@@ -2052,6 +2072,7 @@ export function SignedIn({
             api: connection === "online" && !networkDown ? weekCalls : null,
             refresh: onLocalWrite,
           },
+          ...(proposalsShown && { proposals: phoneProposals }),
           revision,
         }
       : undefined;
@@ -2352,6 +2373,10 @@ export function SignedIn({
             inbox={{
               data: inbox,
               requests,
+              proposals:
+                proposalsShown && !agentProposals.state.hidden
+                  ? { queue: agentProposals, phone: phoneProposals }
+                  : undefined,
               feed:
                 !guest && hasInbox(held)
                   ? {

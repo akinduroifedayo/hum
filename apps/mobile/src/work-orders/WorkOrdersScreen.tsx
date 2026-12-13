@@ -103,6 +103,12 @@ import {
   View,
   type ViewStyle,
 } from "react-native";
+import { provenanceByFact } from "../agent-proposals/model.ts";
+import type { PhoneProposals } from "../agent-proposals/phone.ts";
+import {
+  useWorkOrderProposals,
+  WorkOrderProposals,
+} from "../agent-proposals/WorkOrderProposals";
 import { showMenu } from "../asset-types/menu";
 import { LevelBanner } from "../asset-types/TypeScreen";
 import {
@@ -420,6 +426,8 @@ export interface PhoneWorkOrders {
   revision: number;
   /** The site's PMs, to name a PM work order's PM, and Open PM when PMs may be read (#518). */
   pms?: { list: readonly Pm[]; open: ((pmId: string) => void) | null };
+  /** Outside agents' proposals on a work order (#572); left out where none can be read. */
+  proposals?: PhoneProposals;
 }
 
 export type WorkOrderOpen =
@@ -430,6 +438,8 @@ export type WorkOrderOpen =
       fromInbox?: true;
       fromPm?: string;
       action?: "hold";
+      /** From the Agent proposals list: scrolled to the proposal blocks (#572). */
+      toProposals?: true;
     }
   | {
       kind: "new";
@@ -732,6 +742,7 @@ export function WorkOrderScreens({
       fromInbox={open.fromInbox}
       fromPm={open.fromPm}
       openHold={open.action === "hold"}
+      toProposals={open.toProposals === true}
       onOpen={onOpen}
       onClose={onClose}
       onMessage={onMessage}
@@ -783,6 +794,7 @@ function WorkOrderPage({
   fromInbox,
   fromPm,
   openHold,
+  toProposals,
   onOpen,
   onClose,
   onMessage,
@@ -794,6 +806,7 @@ function WorkOrderPage({
   fromInbox?: true;
   fromPm?: string;
   openHold: boolean;
+  toProposals: boolean;
   onOpen: (open: WorkOrderOpen) => void;
   onClose: () => void;
   onMessage: (text: string) => void;
@@ -857,6 +870,12 @@ function WorkOrderPage({
     step.kind === "page" ? onClose() : setStep({ kind: "page" });
   useBack(back);
   const events = data.eventsOf(order.id);
+  const agentProposals = useWorkOrderProposals(
+    data.proposals,
+    order.id,
+    order.version,
+  );
+  const agentSet = provenanceByFact(agentProposals.fields);
   // WO rule 20: Close waits for every photo and recording Hum hasn't verified.
   const waiting = data.media ? mediaWaiting(data.media.itemsOf(order.id)) : 0;
   // WO rule 8: once assigned, Start and Complete are for its people and a Supervisor.
@@ -1503,6 +1522,11 @@ function WorkOrderPage({
             )}
           </HumText>
         </WorkAssetPlate>
+        {agentSet.nameplate?.map((line) => (
+          <HumText key={line} type="meta" color={colors.textSecondary}>
+            {line}
+          </HumText>
+        ))}
         {source ? (
           <TextButton
             align="start"
@@ -1563,7 +1587,27 @@ function WorkOrderPage({
       </>
     ),
     status: (
-      <StatusCard order={order} events={events} timeZone={data.timeZone} />
+      <>
+        <StatusCard order={order} events={events} timeZone={data.timeZone} />
+        {data.proposals ? (
+          <WorkOrderProposals
+            proposals={data.proposals}
+            state={agentProposals}
+            code={code}
+            timeZone={data.timeZone}
+            lists={{
+              ...data.schedule,
+              subTypes: data.subTypes,
+              today: siteToday(new Date(), data.timeZone),
+            }}
+            reveal={toProposals}
+            onReveal={(y) =>
+              scroll.current?.scrollTo({ y, animated: !reduceMotion })
+            }
+            onOpenWorkOrder={(id) => onOpen({ kind: "page", id })}
+          />
+        ) : null}
+      </>
     ),
     strip: (
       <>{order.version > 0 ? data.costOf?.(order.id, costRevision) : null}</>
@@ -1817,18 +1861,26 @@ function WorkOrderPage({
             spoken={plan.daySpoken}
             sub={plan.hours}
             warn={plan.needsDayAndShift}
+            agentSet={agentSet.day}
           />
           <Fact
             key="duration"
             label={words.estimatedDuration}
             value={plan.duration}
+            agentSet={agentSet.duration}
           />
-          <Fact key="lead" label={words.lead} value={plan.lead} />
+          <Fact
+            key="lead"
+            label={words.lead}
+            value={plan.lead}
+            agentSet={agentSet.lead}
+          />
           <Fact
             key="with"
             label={words.with}
             value={plan.with}
             sub={plan.ownTime}
+            agentSet={agentSet.with}
           />
           <Fact
             key="place"
@@ -1839,6 +1891,7 @@ function WorkOrderPage({
             key="problem"
             label={words.problem}
             value={order.description ?? words.none}
+            agentSet={agentSet.problem}
           />
         </Group>
         {data.media ? (
@@ -4253,6 +4306,7 @@ function Fact({
   spoken,
   sub,
   warn = false,
+  agentSet,
 }: {
   label: string;
   value: string;
@@ -4262,6 +4316,8 @@ function Fact({
   spoken?: string;
   sub?: string | null;
   warn?: boolean;
+  /** `Proposed by Plant Copilot · confirmed by Priya Nair` for a value an agent set (#572). */
+  agentSet?: readonly string[] | undefined;
 }) {
   const { colors } = useShell();
   return (
@@ -4292,6 +4348,11 @@ function Fact({
             {sub}
           </HumText>
         ) : null}
+        {agentSet?.map((line) => (
+          <HumText key={line} type="meta" color={colors.textSecondary}>
+            {line}
+          </HumText>
+        ))}
       </View>
     </View>
   );

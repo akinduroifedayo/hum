@@ -14,6 +14,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { createAgentProposalsApi } from "../agent-proposals-api.ts";
 import { createAiApi } from "../ai-api.ts";
 import { humFetch } from "../api-call.ts";
 import { createAssetTypesApi } from "../asset-types-api.ts";
@@ -160,6 +161,7 @@ export function AuthApp() {
       api: createWorkOrdersApi(),
       triage: createTriageApi(),
       schedule: createScheduleApi(),
+      proposals: createAgentProposalsApi(),
     }),
     [],
   );

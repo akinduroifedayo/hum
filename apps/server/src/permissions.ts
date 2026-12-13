@@ -57,6 +57,16 @@ const people = { kind: "action", action: "managePeople" } as const;
 // Given by the same rows as managePeople (#571): an agent's roles follow the people rules.
 const agents = { kind: "action", action: "connectAgents" } as const;
 const read = { kind: "action", action: "readSiteRecords" } as const;
+const proposals = {
+  kind: "anyOf",
+  actions: ["planWorkOrders", "editWorkOrders", "overridePriority"],
+  why: "the same actions as the change by hand: planWorkOrders to create or plan, editWorkOrders for fields, overridePriority for priority (issue 572)",
+} as const;
+const proposalRead = {
+  kind: "anyOf",
+  actions: ["readSiteRecords", "planWorkOrders"],
+  why: "a change on a work order to its readers; a proposed create to those who could confirm it (issue 572)",
+} as const;
 const inviteGuest = {
   kind: "action",
   action: "inviteContractorGuest",
@@ -309,6 +319,19 @@ export const ROUTE_RULES = {
     kind: "action",
     action: "overridePriority",
   },
+  // An outside agent's proposals (#572): decided by a person whose role
+  // could make the same change by hand.
+  "GET /api/agent-proposals/mine": {
+    kind: "identity",
+    why: "an agent's own proposals",
+  },
+  "GET /api/sites/:siteId/agent-proposals": proposals,
+  "GET /api/agent-proposals/:id": proposalRead,
+  "GET /api/work-orders/:id/agent-proposals": read,
+  "POST /api/agent-proposals/:id/confirm": proposals,
+  "POST /api/agent-proposals/:id/reject": proposals,
+  "POST /api/agent-proposals/:id/undo": proposals,
+  "POST /api/agent-proposals/:id/undo-hold": proposals,
   "POST /api/work-orders/:id/hold": holdMove,
   "POST /api/work-orders/:id/resume": holdMove,
   "POST /api/work-orders/:id/undo-hold": holdMove,

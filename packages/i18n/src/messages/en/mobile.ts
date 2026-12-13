@@ -4570,4 +4570,85 @@ export const mobile = {
   "mobile.agents.copy.revokeKey.keep": "Keep key",
   "mobile.agents.copy.revokeKey.revoke": "Revoke key",
   "mobile.agents.copy.revokeKey.refused": "revoke this agent’s key",
+  "mobile.agent-proposals.copy.queue.title": "Agent proposals",
+  "mobile.agent-proposals.copy.queue.sub":
+    "Changes outside agents want to make at {site}. Nothing is saved until a person confirms.",
+  "mobile.agent-proposals.copy.queue.newChip": "New",
+  "mobile.agent-proposals.copy.queue.newWorkOrder": "New work order · {place}",
+  "mobile.agent-proposals.copy.queue.meta": "{agent} · {age}",
+  "mobile.agent-proposals.copy.queue.emptyTitle": "Nothing to review",
+  "mobile.agent-proposals.copy.queue.emptyBody":
+    "New agent proposals show up here and in your Inbox.",
+  "mobile.agent-proposals.copy.queue.failed": "Couldn’t load proposals",
+  "mobile.agent-proposals.copy.queue.snackbar": "Couldn’t refresh proposals.",
+  "mobile.agent-proposals.copy.queue.tryAgain": "Try again",
+  "mobile.agent-proposals.copy.block.now": "Now",
+  "mobile.agent-proposals.copy.block.proposed": "Proposed",
+  "mobile.agent-proposals.copy.block.basedOn": "Proposal was based on",
+  "mobile.agent-proposals.copy.block.changed": "Changed",
+  "mobile.agent-proposals.copy.block.notChanged":
+    "Not changed since the proposal",
+  "mobile.agent-proposals.copy.block.keepFor": "For {field} keep:",
+  "mobile.agent-proposals.copy.block.keepNow": "{value} (now)",
+  "mobile.agent-proposals.copy.block.keepProposed": "{value} (proposed)",
+  "mobile.agent-proposals.copy.block.why": "Why:",
+  "mobile.agent-proposals.copy.block.sources": {
+    one: "{count} source · {list}",
+    other: "{count} sources · {list}",
+  },
+  "mobile.agent-proposals.copy.block.noSources": "No sources given",
+  "mobile.agent-proposals.copy.block.noSupport":
+    "No support given. Check the change yourself before you confirm.",
+  "mobile.agent-proposals.copy.block.confirm": "Confirm",
+  "mobile.agent-proposals.copy.block.confirmChoices": "Confirm with my choices",
+  "mobile.agent-proposals.copy.block.edit": "Edit",
+  "mobile.agent-proposals.copy.block.reject": "Reject",
+  "mobile.agent-proposals.copy.block.saveAndConfirm": "Save and confirm",
+  "mobile.agent-proposals.copy.block.cancel": "Cancel",
+  "mobile.agent-proposals.copy.block.marker": "Nothing saved until you confirm",
+  "mobile.agent-proposals.copy.block.offline":
+    "No connection since {time}. You can read proposals. Confirm, Edit and Reject come back when you reconnect, so a decision is never made on old data.",
+  "mobile.agent-proposals.copy.block.edited":
+    "Edited · {agent} proposed {value}",
+  "mobile.agent-proposals.copy.block.empty": "—",
+  "mobile.agent-proposals.copy.block.hours": "{hours} h",
+  "mobile.agent-proposals.copy.block.priority": "Priority {p}",
+  "mobile.agent-proposals.copy.block.spokenRow":
+    "{field}, now {now}, proposed {proposed}",
+  "mobile.agent-proposals.copy.block.failedTitle":
+    "Couldn’t load this proposal",
+  "mobile.agent-proposals.copy.block.failedChange":
+    "Nothing was changed. Try again, or open {code} to see the record.",
+  "mobile.agent-proposals.copy.block.failedCreate":
+    "Nothing was created. Try again.",
+  "mobile.agent-proposals.copy.block.tryAgain": "Try again",
+  "mobile.agent-proposals.copy.decision.confirmed": {
+    one: "Confirmed {count} change to {code}",
+    other: "Confirmed {count} changes to {code}",
+  },
+  "mobile.agent-proposals.copy.decision.rejected":
+    "Rejected {agent}’s proposal",
+  "mobile.agent-proposals.copy.decision.created":
+    "Created {code} from {agent}’s proposal",
+  "mobile.agent-proposals.copy.decision.open": "Open {code}",
+  "mobile.agent-proposals.copy.decision.undo": "Undo",
+  "mobile.agent-proposals.copy.reject.title": "Reject {agent}’s proposal?",
+  "mobile.agent-proposals.copy.reject.reason":
+    "Reason · required, {agent} gets this back",
+  "mobile.agent-proposals.copy.reject.count": "{length} / {max}",
+  "mobile.agent-proposals.copy.reject.keep": "Keep proposal",
+  "mobile.agent-proposals.copy.reject.reject": "Reject proposal",
+  "mobile.agent-proposals.copy.reject.barReject": "Reject",
+  "mobile.agent-proposals.copy.create.suggests":
+    "{agent} suggests {urgency}. A person always sets urgency.",
+  "mobile.agent-proposals.copy.create.priority": "Priority",
+  "mobile.agent-proposals.copy.create.priorityUnset":
+    "Set from urgency and criticality",
+  "mobile.agent-proposals.copy.create.prioritySaved":
+    "This is the priority saved.",
+  "mobile.agent-proposals.copy.provenance.confirmed":
+    "Proposed by {agent} · confirmed by {name}",
+  "mobile.agent-proposals.copy.provenance.edited":
+    "Proposed by {agent} · edited by {name}",
+  "mobile.agent-proposals.copy.provenance.someone": "someone",
 } as const satisfies Catalog;
