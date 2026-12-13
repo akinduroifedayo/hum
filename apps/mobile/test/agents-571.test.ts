@@ -127,6 +127,12 @@ describe("agent rows (#571)", () => {
       model.agentRowRoles(row({ company_role: "Manager", roles: [] })),
       "Manager · Every site",
     );
+    assert.equal(
+      model.agentRowRoles(
+        row({ company_role: "Viewer", roles: ["Planner", "Viewer"] }),
+      ),
+      "Planner · Viewer · Every site",
+    );
   });
 
   it("filters by the agent's name or the person it acts for", () => {

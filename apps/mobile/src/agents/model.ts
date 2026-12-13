@@ -63,13 +63,16 @@ export function rowKey(row: Pick<AgentRow, "key_endings">): {
     : { ending: agentRow.noKey, revoked: true };
 }
 
-/** Its roles at the listed site: `Planner · Storekeeper`, `Manager · Every site`. */
+/** Its roles at the listed site: `Planner · Storekeeper`, `Planner · Viewer · Every site`. */
 export function agentRowRoles(
   row: Pick<AgentRow, "company_role" | "roles">,
 ): string {
-  return row.company_role
-    ? agentRow.everySite(roleName(row.company_role))
-    : row.roles.map(roleName).join(" · ");
+  const { company_role: company, roles } = row;
+  const here = roles.filter((role) => role !== company).map(roleName);
+  return [
+    ...here,
+    ...(company ? [agentRow.everySite(roleName(company))] : []),
+  ].join(" · ");
 }
 
 export function filterAgents(

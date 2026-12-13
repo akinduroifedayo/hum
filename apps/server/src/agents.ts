@@ -187,12 +187,11 @@ function keySites(target: PersonRoles): string[] | null {
 
 /**
  * The agent as the actor sees it, with their roles and the agent's, or
- * not_found: no agent sees another, and a person who couldn't view it as a
- * person sees nothing of it.
+ * not_found: who couldn't view it as a person sees nothing of it.
  */
 async function visibleAgent(db: Db, actorId: string, agentId: string) {
   const actor = await personRoles(db, actorId);
-  if (!managesAnyone(actor) || (await isAgent(db, actorId))) return NOT_FOUND;
+  if (!managesAnyone(actor)) return NOT_FOUND;
   const record = await readAgent(db, actorId, agentId);
   if (!record) return NOT_FOUND;
   const sites = await sitesOf(db, actorId, actor, agentId);
@@ -365,7 +364,6 @@ export function createAgentsService({
 
     async rowsAt(actorId, siteId) {
       const actor = await personRoles(pool, actorId);
-      if (await isAgent(pool, actorId)) return [];
       const res = await pool.query<{
         id: string;
         name: string;

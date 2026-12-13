@@ -75,6 +75,7 @@ import {
   type HeldRoles,
   heldList,
   mayDo,
+  mayGiveCompanyRole,
   mayManagePeople,
   rolesAt,
   siteVisibleTo,
@@ -302,6 +303,17 @@ const ACTIVITY_SQL = `CASE
   WHEN e.subject_table = 'person' THEN 'Roles and access'
   ELSE 'Field edits' END`;
 
+/**
+ * An agent left with no role anywhere (#571). Its history stays, at every
+ * site, for the company-level Admins who still see the agent in People.
+ */
+// i18n-ignore: SQL predicate
+const ROLELESS_AGENT_SQL = `p.company_role IS NULL
+  AND EXISTS (SELECT 1 FROM agent a WHERE a.id = p.id)
+  AND NOT EXISTS (SELECT 1 FROM site_member r
+                  WHERE r.person_id = p.id::text AND r.deleted_at IS NULL
+                    AND cardinality(r.roles) > 0)`;
+
 /** Who is asking, at which site, and what they may see there. */
 interface Viewer {
   personId: string;
@@ -421,6 +433,7 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
   const comments = sql.add(
     seesCommentHistory({ roles: heldList(viewer.held) }),
   );
+  const companyAdmin = sql.add(mayGiveCompanyRole(viewer.held));
   const handles = sql.add(mayDo(viewer.held, "handleEquipmentFlag"));
   const editsSiteDocuments = sql.add(mayDo(viewer.held, "editDocuments"));
   const editsCompanyDocuments = sql.add(
@@ -562,7 +575,8 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
                   WHERE m.site_id = ${site}::uuid AND m.person_id = e.subject_uuid::text)
        OR EXISTS (SELECT 1 FROM person p
                   WHERE p.id = e.subject_uuid AND p.organisation_id = ${org}::uuid
-                    AND p.company_role IS NOT NULL)
+                    AND (p.company_role IS NOT NULL
+                         OR (${companyAdmin}::boolean AND ${ROLELESS_AGENT_SQL})))
   ),
   entries AS (
     SELECT e.*, ${KIND_SQL} AS kind, ${ACTIVITY_SQL} AS activity, ${SOURCE_SQL} AS source_label,
@@ -2516,8 +2530,14 @@ async function recordProblem(
       return one(
         `SELECT 1 FROM person p WHERE p.id = $1 AND p.organisation_id = $2
            AND (p.company_role IS NOT NULL OR EXISTS (
-             SELECT 1 FROM site_member m WHERE m.site_id = $3 AND m.person_id = p.id::text))`,
-        [id, viewer.organisationId, viewer.siteId],
+             SELECT 1 FROM site_member m WHERE m.site_id = $3 AND m.person_id = p.id::text)
+             OR ($4::boolean AND ${ROLELESS_AGENT_SQL}))`,
+        [
+          id,
+          viewer.organisationId,
+          viewer.siteId,
+          mayGiveCompanyRole(viewer.held),
+        ],
       );
     case "equipment_flag":
       return NOT_FOUND;

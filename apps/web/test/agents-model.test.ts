@@ -182,6 +182,17 @@ describe("agent keys (#557)", () => {
   it("gives the day, not the time, for a key last used on another day", () => {
     const older = { ...usedKey, last_used_at: "2026-12-05T12:12:00.000Z" };
     assert.match(keyDetail(older, NOW, TZ), /Last used Dec 5$/);
+    // Days are the site's, whatever the browser's zone: Dec 5, 20:00 in Dallas.
+    const evening = {
+      ...usedKey,
+      issued_at: "2026-12-06T02:00:00.000Z",
+      last_used_at: "2026-12-06T02:00:00.000Z",
+    };
+    assert.match(keyDetail(evening, NOW, TZ), /^Issued Dec 5 .*used Dec 5$/);
+    assert.match(
+      keyDetail(evening, NOW, "Asia/Tokyo"),
+      /^Issued Dec 6 .*used Dec 6$/,
+    );
   });
 
   it("lists Key last used once per active key", () => {

@@ -444,7 +444,7 @@ export function AgentPage({
   const now = new Date();
   const keysUsable = mayUseKeys(agent, online);
   const revoking = agent.keys.find((k) => k.id === page.revoking) ?? null;
-  const addedDay = shortDay(agent.added_at, now);
+  const addedDay = shortDay(agent.added_at, now, undefined, site.time_zone);
 
   return (
     <div className="person-page agent-page">

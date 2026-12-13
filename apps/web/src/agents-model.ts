@@ -92,12 +92,12 @@ export function actsForChoices(people: readonly PersonRow[]): PersonRow[] {
 export function whenShort(iso: string, now: Date, timeZone: string): string {
   return siteToday(new Date(iso), timeZone) === siteToday(now, timeZone)
     ? siteClock(iso, timeZone)
-    : shortDay(iso, now);
+    : shortDay(iso, now, undefined, timeZone);
 }
 
 /** The key line's detail: `Issued Dec 2 by Priya Natarajan · no expiry · works for the API · Last used 09:12`. */
 export function keyDetail(key: AgentKey, now: Date, timeZone: string): string {
-  const day = shortDay(key.issued_at, now);
+  const day = shortDay(key.issued_at, now, undefined, timeZone);
   return [
     key.issued_by_name
       ? agentsCopy.issuedBy(day, key.issued_by_name)

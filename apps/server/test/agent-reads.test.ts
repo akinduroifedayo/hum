@@ -400,6 +400,18 @@ describe("what an outside agent reads with its key (#571, AI rule 7)", () => {
       `/api/sites/${north}/time-sheet/people?${period()}`,
     ])
       assert.deepEqual(await read(admin, path), await read(as("Bea"), path));
+    // And the agents Bea sees, itself among them.
+    const agents = list.body.agents as Answer[];
+    assert.ok(agents.some((a) => a.name === "Manager Bot"));
+    assert.deepEqual(
+      agents,
+      (await read(as("Bea"), `/api/people?site=${north}`)).body.agents,
+    );
+    for (const agent of agents)
+      assert.deepEqual(
+        await read(admin, `/api/agents/${agent.id}`),
+        await read(as("Bea"), `/api/agents/${agent.id}`),
+      );
   });
 
   it("in a Supervisor or Planner role, is told nothing, given no work and asked to confirm nothing", async () => {

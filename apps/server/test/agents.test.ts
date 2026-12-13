@@ -415,6 +415,46 @@ describe("outside agents with their own keys (#571, AI rule 7)", () => {
     assert.ok(!benList.agents.some((a) => a.id === agent.id));
   });
 
+  it("keeps a company-role agent's history for company Admins once it has no role left", async () => {
+    const { agent, key: issued } = await added({
+      name: "Retired Bot",
+      company_role: "Viewer",
+      sites: [],
+    });
+    const trail = async (who: Headers, site = home) => {
+      const res = await call(
+        "GET",
+        `/api/sites/${site}/audit?table=person&record=${agent.id}`,
+        who,
+      );
+      const entries = res.ok ? ((await res.json()) as AuditPage).entries : [];
+      return { status: res.status, actions: entries.map((e) => e.action) };
+    };
+    const before = await trail(ada);
+    assert.ok(before.actions.length > 0);
+    assert.equal((await trail(benAt, east)).status, 200);
+    const none = await call("PATCH", `/api/agents/${agent.id}/roles`, ada, {
+      scope: "company",
+      from: "Viewer",
+      role: null,
+    });
+    assert.equal(none.status, 200);
+    const revoked = await call(
+      "POST",
+      `/api/agents/${agent.id}/keys/${issued.id}/revoke`,
+      ada,
+      {},
+    );
+    assert.equal(revoked.status, 200);
+    const after = await trail(ada);
+    assert.equal(after.status, 200);
+    for (const action of before.actions)
+      assert.ok(after.actions.includes(action), action);
+    assert.ok(after.actions.some((a) => a.startsWith("Agent key revoked")));
+    // A site Admin no longer sees the agent, nor its history.
+    assert.equal((await trail(benAt, east)).status, 404);
+  });
+
   it("issues a second key, revokes one while the other works, and a second revoke changes nothing", async () => {
     const { agent, key: first } = await added({ name: "Keys Bot" });
     const res = await call("POST", `/api/agents/${agent.id}/keys`, ada);
@@ -556,7 +596,7 @@ describe("outside agents with their own keys (#571, AI rule 7)", () => {
     );
     assert.deepEqual(sessions.rows, []);
 
-    // With Ada's cookie beside it, the call is still the agent's: it sees no agent.
+    // With Ada's cookie beside it, the call is still the agent's: a Manager sees no agent.
     const both = await call("GET", `/api/agents/${agent.id}`, {
       ...k,
       cookie: `${SESSION_COOKIE}=${adaToken}`,
