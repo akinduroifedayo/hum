@@ -70,6 +70,8 @@ Anyone who scans a QR label can send a request. Hum allows at most 30 of them an
 
 To push notifications to phones, set `HUM_PUSH_RELAY_URL` to the Hum push relay and `HUM_PUSH_RELAY_KEY` to this install's relay key. Without both, Hum sends no pushes and the inbox works as before. The relay sees only a phone's push token and a random wake ID: the phone fetches the words from this server. A company Admin can switch to sealed text, which travels encrypted to a key only that phone holds, or turn push off, with `PUT /api/push/mode` (there is no screen for it yet).
 
+An outside agent calls the API with its own key, and each key may make 120 calls a minute. Set `HUM_AGENT_CALLS_PER_MINUTE` to a whole number to change that; Hum won't start with anything else in it. A call over the limit gets 429 with `Retry-After`, the seconds until the key's minute is up.
+
 ### Restart Hum when it exits
 
 Hum exits on purpose when it can't reach its database at start, because it can't confirm its login is safe. It prints one line saying why: the database at host:port didn't answer, refused the password or the login, has no database by that name, or is still starting up. The line never shows the password or the full `DATABASE_URL`. Run Hum under a host that restarts it after a pause, so it comes up once the database does.

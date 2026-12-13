@@ -439,7 +439,7 @@ An approval rule with two or more approvers in order. Enterprise on the cloud.
 A setting a company-level admin sets once and locks for every site.
 
 **Headcount band**:
-The size step that sets a site's cloud price, counted in people who do the work: technicians, team leads, planners and storekeepers.
+The size step that sets a site's cloud price, counted in people who do the work: technicians, team leads, planners and storekeepers. A service account never counts (#552); whether an agent acting for a person counts is not decided yet.
 _Avoid_: Seat, licence (for a person)
 
 **Contributor agreement**:
