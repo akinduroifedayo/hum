@@ -112,6 +112,8 @@ interface PmRow extends PmInputs {
   switched_off_by_name: string | null;
   switched_off_at: Date | null;
   switched_off_by_import: boolean;
+  not_switched_on_yet: boolean;
+  start_on_chosen: boolean;
   work_type: "preventive";
   next_due_on: string | null;
   next_check_on: string | null;
@@ -670,6 +672,7 @@ async function persist(
   pm: PmRow,
   step: PmStep,
   order: CurrentOrder | null,
+  extra: Record<string, unknown> = {},
 ) {
   const state = step.state;
   for (const record of step.records) {
@@ -758,6 +761,7 @@ async function persist(
     cycle_index: activeCycle(state),
     switched_off: state.switched_off,
     switched_off_reason: state.switched_off_reason,
+    ...extra,
   });
 }
 
@@ -966,7 +970,7 @@ export async function runPmSweep(pool: Pool, now: Date): Promise<number> {
       JOIN asset a ON a.id=p.asset_id AND a.site_id=p.site_id AND a.deleted_at IS NULL
       WHERE p.deleted_at IS NULL AND a.state <> 'retired'
         AND (p.next_check_on <= ($1::timestamptz AT TIME ZONE s.time_zone)::date
-          OR (p.schedule IS NULL AND p.switched_off))
+          OR (p.schedule IS NULL AND p.switched_off AND NOT p.not_switched_on_yet))
       ORDER BY p.id`,
     [now],
   );
@@ -1040,19 +1044,34 @@ export function createPmsService(pool: Pool, now = Date.now) {
       if (!pm) return { error: "not_found" };
       if (pm.asset_state === "retired") return { error: "pm_asset_retired" };
       const day = Math.max(today(pm), pm.schedule?.day ?? 0);
+      const event = eventOn(day);
+      // A copy's first switch-on starts its schedule, with no switched-off cycle.
+      const first = pm.not_switched_on_yet && event.type === "switch_on";
+      const start = pm.start_on_chosen ? pm.start_on : pmIsoDay(day);
       let step: PmStep;
       try {
-        step = followedBy(
-          pm.schedule
-            ? { state: pm.schedule, records: [], effects: [] }
-            : startSchedule(pm, day),
-          eventOn(day),
-        );
+        step = first
+          ? startSchedule(
+              { ...pm, start_on: start, switched_off_reason: null },
+              day,
+            )
+          : followedBy(
+              pm.schedule
+                ? { state: pm.schedule, records: [], effects: [] }
+                : startSchedule(pm, day),
+              event,
+            );
       } catch (err) {
         return scheduleRefusal(err);
       }
       await actAs(tx, held, action);
-      await persist(tx, pm, step, order);
+      await persist(
+        tx,
+        pm,
+        step,
+        order,
+        first ? { start_on: start, start_on_chosen: true } : {},
+      );
       return show(tx.client, (await readPm(tx.client, site, id)) ?? pm);
     });
   }
@@ -1121,12 +1140,15 @@ export function createPmsService(pool: Pool, now = Date.now) {
                 "tolerance_share",
                 "checklist",
                 "parts",
+                "start_on_chosen",
               ].includes(key),
           )
         )
           return bad("pm");
         if (raw.work_type !== undefined && raw.work_type !== "preventive")
           return bad("work_type");
+        if (raw.start_on_chosen !== undefined && raw.start_on_chosen !== true)
+          return bad("start_on_chosen");
         if ("tolerance_share" in raw && !mayDo(held, "editSites"))
           return { error: "role_refused" };
 
@@ -1188,8 +1210,18 @@ export function createPmsService(pool: Pool, now = Date.now) {
           held,
           "tolerance_share" in raw ? "editSites" : "buildPms",
         );
+        const chosen =
+          current &&
+          !current.start_on_chosen &&
+          (raw.start_on_chosen || input.start_on !== current.start_on)
+            ? { start_on_chosen: true }
+            : {};
         const stored = current
-          ? await updateRecord(tx, "pm", current.id, { ...input, ...carried })
+          ? await updateRecord(tx, "pm", current.id, {
+              ...input,
+              ...carried,
+              ...chosen,
+            })
           : await createRecord(tx, "pm", {
               ...input,
               ...carried,
