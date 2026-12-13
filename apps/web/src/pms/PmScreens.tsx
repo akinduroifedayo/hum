@@ -1718,7 +1718,7 @@ function PreviewCard({
       <h2 id="pm-preview" className="hum-type-title-section">
         {t("web.pms.preview")}
       </h2>
-      {preview.kind === "none" ? (
+      {preview.kind === "none" || preview.kind === "triggers" ? (
         <p className="pm-muted">{t("web.pms.previewEmpty")}</p>
       ) : preview.kind === "failed" ? (
         <div className="pm-preview-failed" role="alert">

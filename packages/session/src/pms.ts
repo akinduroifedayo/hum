@@ -18,6 +18,13 @@ import {
   pmDueOrder,
 } from "./pm-meter.ts";
 import {
+  type PmPreviewWait,
+  type PmTriggerPreview,
+  pmPreviewWait,
+  pmTriggerPreview,
+} from "./pm-meter-preview.ts";
+import { readPmMeterFields } from "./pm-meter-read.ts";
+import {
   PM_DEFAULT_SHARE,
   type PmAssetState,
   type PmCycleOutcome,
@@ -134,6 +141,7 @@ export interface PmRow {
   state?: PmShownState;
   effective_tolerance_share?: number;
   open_due_on?: string | null;
+  open_due_reading?: number | null;
   /** Why it was switched off: `import`, or a person's reason (#520). */
   switched_off_reason?: string | null;
   switched_off_by_name?: string | null;
@@ -272,13 +280,7 @@ export function readPmRow(row: unknown): PmRow | null {
   if ("last_outcome" in row)
     pm.last_outcome =
       row.last_outcome === null ? null : readPmOutcome(row.last_outcome);
-  if (isObject(row.meter)) pm.meter = row.meter as unknown as PmMeterInfo;
-  if (isObject(row.triggers))
-    pm.triggers = row.triggers as unknown as PmTriggers;
-  if ("opens_at" in row)
-    pm.opens_at = isObject(row.opens_at)
-      ? (row.opens_at as unknown as PmOpensAt)
-      : null;
+  Object.assign(pm, readPmMeterFields(row));
   return pm;
 }
 
@@ -1132,7 +1134,7 @@ export function pmScheduleChanged(draft: PmDraft, pm: PmRow): boolean {
 
 export type PmPreview =
   /** The fields don't make a schedule yet; they are kept. */
-  | { kind: "none" }
+  | { kind: "none"; why?: PmPreviewWait }
   | { kind: "failed"; code: PmScheduleErrorCode }
   | {
       kind: "ready";
@@ -1155,7 +1157,8 @@ export type PmPreview =
         | { kind: "after_open_order"; due_on: string }
         | null;
       tolerance: PmTolerance;
-    };
+    }
+  | PmTriggerPreview;
 
 /**
  * The setup preview, from the engine in the site's calendar. `today` is the
@@ -1171,13 +1174,28 @@ export function pmPreview(
     today: string;
     siteShare: number;
     assetState?: PmAssetState;
-    current?: Pm;
-    open?: PmOpenOrder | null;
+    current?: PmRow;
+    open?: PmOpenOrder | PmRowOpenOrder | null;
     lastDue?: string | null;
+    meter?: PmMeterInfo | null;
   },
 ): PmPreview {
   const check = checkPmDraft(draft, at);
   const plan = check.plan;
+  if ((draft.trigger ?? "time") !== "time") {
+    if (!plan) return { kind: "none", why: pmPreviewWait(check) };
+    try {
+      return pmTriggerPreview(plan, {
+        ...at,
+        source: draft.tolerance,
+        changed: at.current ? pmScheduleChanged(draft, at.current) : true,
+      });
+    } catch (err) {
+      if (err instanceof PmScheduleError)
+        return { kind: "failed", code: err.code };
+      throw err;
+    }
+  }
   if (!plan?.time) return { kind: "none" };
   const time = plan.time;
   const asset = plan.asset_ids[0] as string;
