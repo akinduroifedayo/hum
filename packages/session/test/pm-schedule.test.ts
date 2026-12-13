@@ -11,6 +11,7 @@ import {
   pmCompliance,
   pmDay,
   pmIsoDay,
+  pmNeedsAttention,
   pmPlanError,
   samePmWeek,
   startPm,
@@ -607,6 +608,59 @@ describe("skips, cancels and pauses (#516)", () => {
       p.records.get("fixed")?.map((r) => r.outcome),
       ["on_time", "paused", "paused"],
     );
+  });
+});
+
+describe("raise now (#520, PM rule 9)", () => {
+  const resumed = () => {
+    const p = new Plant();
+    p.asset("pump-1");
+    p.add("monthly", {
+      kind: "asset",
+      time: monthly(0),
+      meter: null,
+      asset_ids: ["pump-1"],
+    });
+    p.tick(25);
+    p.step("monthly", { type: "complete", day: 30 });
+    return p;
+  };
+
+  it("raises the next cycle before its lead time once the last completion is more than one interval old", () => {
+    const p = resumed();
+    throwsCode(
+      () => p.step("monthly", { type: "raise_now", day: 31 }),
+      "not_overdue_for_completion",
+    );
+    p.setAsset("pump-1", "out_of_service", 31);
+    throwsCode(
+      () => p.step("monthly", { type: "raise_now", day: 40 }),
+      "pm_paused",
+    );
+    p.setAsset("pump-1", "in_service", 65);
+    assert.equal(p.pm("monthly").time_due, 90);
+    assert.equal(p.pm("monthly").open, null, "its lead point is day 85");
+    assert.equal(pmNeedsAttention(p.pm("monthly"), 60), false);
+    assert.equal(pmNeedsAttention(p.pm("monthly"), 61), true);
+    const step = p.step("monthly", { type: "raise_now", day: 66 });
+    assert.equal(step.effects[0]?.type, "create_work_order");
+    assert.equal(p.pm("monthly").open?.due_day, 90);
+    throwsCode(
+      () => p.step("monthly", { type: "raise_now", day: 66 }),
+      "work_order_open",
+    );
+    p.step("monthly", { type: "complete", day: 67 });
+    assert.equal(pmNeedsAttention(p.pm("monthly"), 67), false);
+  });
+
+  it("refuses a switched-off PM", () => {
+    const p = resumed();
+    p.step("monthly", { type: "switch_off", day: 31, reason: "Seasonal line" });
+    throwsCode(
+      () => p.step("monthly", { type: "raise_now", day: 70 }),
+      "pm_switched_off",
+    );
+    assert.equal(pmNeedsAttention(p.pm("monthly"), 70), true);
   });
 });
 

@@ -5214,7 +5214,6 @@ export const web = {
   "web.meters.rate": "{reading} a day",
   "web.meters.averageLabel": "Average use per day, last 30 days",
   "web.meters.noForecast": "No forecast",
-  "web.meters.noForecastHint": "Needs two confirmed readings in 30 days",
   "web.meters.noForecastHelp":
     "A forecast needs two confirmed readings in the last 30 days.",
   "web.meters.noForecastShortSpan":
@@ -5380,6 +5379,7 @@ export const web = {
     "Add a meter to track run hours or counts. PMs can then fall due on a reading.",
   "web.meters.noMetersReader": "A Planner or Storekeeper can add one.",
   "web.meters.noReadings": "No readings yet",
+  "web.meters.noConfirmed": "No confirmed reading yet",
   "web.meters.loading": "Loading readings",
   "web.meters.noConnection": "No connection",
   "web.meters.offlineBody": "Connect to Hum to load readings.",

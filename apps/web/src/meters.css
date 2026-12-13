@@ -191,7 +191,14 @@
 .meter-pairs dd {
   margin: 0;
 }
-.meter-pairs .meter-mono {
+.meter-pairs .meter-mono,
+.meter-none {
+  font-weight: 600;
+}
+/* `No forecast` is the value here, not a caption (board 519-14). */
+.meter-pairs dd > .meter-meta {
+  color: inherit;
+  font-size: inherit;
   font-weight: 600;
 }
 .meter-check-note {

@@ -37,6 +37,9 @@ export interface MeterSummary extends Meter {
    * over these and the current time, never a fetch-time result. */
   recent_confirmed: MeterPoint[];
   flagged: number;
+  /** True once any reading exists, confirmed or not: with no `last_confirmed`
+   * it tells `No confirmed reading yet` from an empty history (#623). */
+  has_readings: boolean;
 }
 
 export type ReadingSource = "typed" | "scanned" | "route_checkpoint" | "sensor";

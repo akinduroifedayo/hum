@@ -147,6 +147,7 @@ export interface WorkOrder extends WorkOrderPlan {
     /** The PM's number and title, when the reader has them. */
     code?: string;
     title?: string;
+    asset_paused?: true;
   };
   pm_version_id?: string;
   planned_parts?: PartUsed[];
@@ -484,6 +485,8 @@ export function workOrderOf(row: unknown): WorkOrder | null {
   const plannedParts = readPlannedParts(row.planned_parts);
   const pmCode = text(nested ? nested.code : row.pm_code);
   const pmTitle = text(nested ? nested.title : row.pm_title);
+  const pmPaused =
+    (nested ? nested.asset_paused : row.pm_asset_paused) === true;
   const window =
     isDay(pmDue) && typeof pmWindow === "number"
       ? pmOnTimeWindow(pmDue, pmWindow)
@@ -507,6 +510,7 @@ export function workOrderOf(row: unknown): WorkOrder | null {
           group_key: pmGroupKey(asset, pmDue),
           ...(pmCode && { code: pmCode }),
           ...(pmTitle && { title: pmTitle }),
+          ...(pmPaused && { asset_paused: true as const }),
         }
       : null;
   return {

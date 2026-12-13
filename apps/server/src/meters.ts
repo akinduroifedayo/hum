@@ -360,6 +360,7 @@ export function createMetersService(pool: Pool) {
             average_per_day: h.average_per_day,
             no_forecast: h.no_forecast,
             flagged: h.readings.filter((r) => r.status === "flagged").length,
+            has_readings: h.readings.length > 0,
           });
         }
         return { meters };

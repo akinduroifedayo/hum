@@ -122,6 +122,10 @@ export const pmCopy = {
     t("mobile.pms.copy.pausedNote", { asset, state }),
   importedNote: t("mobile.pms.copy.importedNote"),
   switchedOffNote: t("mobile.pms.copy.switchedOffNote"),
+  switchedOffReasonNote: (reason: string, name: string | null) =>
+    name
+      ? t("mobile.pms.copy.switchedOffReasonNoteBy", { reason, name })
+      : t("mobile.pms.copy.switchedOffReasonNote", { reason }),
   endedNote: (asset: string) => t("mobile.pms.copy.endedNote", { asset }),
   afterCompletionNote: t("mobile.pms.copy.afterCompletionNote"),
   version: (n: number) => t("mobile.pms.copy.version", { n }),

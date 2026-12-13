@@ -31,7 +31,7 @@ import {
   meterDate,
   meterIcon,
   noForecastHelp,
-  noForecastHint,
+  noneConfirmed,
   numberText,
   rateText,
   readingText,
@@ -273,7 +273,7 @@ export function AssetMeters({ meters, timeZone }: PageProps) {
                     </>
                   ) : (
                     <span className="meter-meta">
-                      {t("web.meters.noReadings")}
+                      {noneConfirmed(meter.has_readings)}
                     </span>
                   )}
                 </td>
@@ -827,6 +827,9 @@ export function MeterPage({ asset, meters, timeZone }: PageProps) {
         <PointReadout
           title={t("web.meters.lastConfirmed")}
           point={last}
+          none={noneConfirmed(
+            history ? history.readings.length > 0 : selected.has_readings,
+          )}
           unit={meter.unit}
           timeZone={timeZone}
         />
@@ -837,7 +840,7 @@ export function MeterPage({ asset, meters, timeZone }: PageProps) {
           </dd>
           <dd className="meter-meta">
             {forecast.average === null
-              ? noForecastHint(forecast.none)
+              ? noForecastHelp(forecast.none)
               : t("web.meters.averageLabel")}
           </dd>
           {history?.pm_plans.length === 0 ? (
@@ -1041,6 +1044,7 @@ export function MeterTasks(props: PageProps) {
             last_confirmed: history.last_confirmed,
             recent_confirmed: history.confirmed,
             flagged: readingCounts(history.readings).flagged,
+            has_readings: history.readings.length > 0,
           },
         ]
       : list.saved?.value;

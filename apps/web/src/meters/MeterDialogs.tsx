@@ -40,6 +40,7 @@ import {
   kindText,
   meterDate,
   meterIcon,
+  noneConfirmed,
   numberText,
   readingText,
   sourceText,
@@ -292,7 +293,9 @@ function RecordInput({
                 reading: readingText(last.value, meter.unit),
                 when: meterDate(last.at, timeZone),
               })
-            : t("web.meters.lastNone")}
+            : meter.last_confirmed
+              ? t("web.meters.lastNone")
+              : noneConfirmed(meter.has_readings)}
         </span>
       </div>
       <div className="meter-input-line">
@@ -711,6 +714,7 @@ function Readouts({
       <PointReadout
         title={t(checking ? "web.meters.lastConfirmed" : "web.meters.beforeIt")}
         point={last}
+        none={checking ? noneConfirmed(true) : t("web.meters.dash")}
         unit={history.meter.unit}
         timeZone={timeZone}
       />
@@ -721,23 +725,28 @@ function Readouts({
 export function PointReadout({
   title,
   point,
+  none,
   unit,
   timeZone,
 }: {
   title: string;
   point: Point | null | undefined;
+  /** Shown when there is no point. */
+  none: string;
   unit: string;
   timeZone: string;
 }) {
   return (
     <div>
       <dt>{title}</dt>
-      <dd className="meter-mono">
-        {point ? readingText(point.value, unit) : t("web.meters.dash")}
-      </dd>
       {point ? (
-        <dd className="meter-meta">{meterDate(point.at, timeZone)}</dd>
-      ) : null}
+        <>
+          <dd className="meter-mono">{readingText(point.value, unit)}</dd>
+          <dd className="meter-meta">{meterDate(point.at, timeZone)}</dd>
+        </>
+      ) : (
+        <dd className="meter-none">{none}</dd>
+      )}
     </div>
   );
 }

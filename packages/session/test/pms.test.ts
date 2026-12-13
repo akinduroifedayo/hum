@@ -165,6 +165,17 @@ describe("the state a PM shows", () => {
       view(pm({ switched_off: true, switched_off_reason: "Line moved" })).next,
       { kind: "switched_off", imported: false },
     );
+    for (const imported of [true, false])
+      assert.deepEqual(
+        view(
+          pm({
+            switched_off: true,
+            switched_off_reason: "import",
+            switched_off_by_import: imported,
+          }),
+        ).next,
+        { kind: "switched_off", imported },
+      );
     assert.deepEqual(view(pm(), { assetState: "retired" }).next, {
       kind: "ended",
     });

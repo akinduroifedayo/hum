@@ -310,6 +310,20 @@ it("gives no forecast and skips the multiple while confirmed readings span less 
   assert.equal((await row()).no_forecast, null);
 });
 
+it("tells entries with none confirmed from an empty history in the list (#623)", async () => {
+  const m = await add();
+  const row = async () => {
+    const { meters } = await api("Viewer", "GET", list());
+    const found = meters.find((r: { id: string }) => r.id === m);
+    return [found.last_confirmed, found.has_readings];
+  };
+  assert.deepEqual(await row(), [null, false]);
+  const flagged = await take(m, -1, 1);
+  assert.deepEqual(await row(), [null, true]);
+  await decide(m, { kind: "void", reading_id: flagged, reason: "Wrong dial" });
+  assert.deepEqual(await row(), [null, true]);
+});
+
 it("keeps the multiple and rate a flag was checked against through later edits (#842)", async () => {
   const m = await add("counter");
   await take(m, 0, 0);
