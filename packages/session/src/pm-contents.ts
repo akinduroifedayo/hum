@@ -127,7 +127,7 @@ export function renamePmSection(
   );
 }
 
-export function pmTemplateFits(
+function pmTemplateFits(
   steps: readonly ChecklistStepFields[],
   template: Pick<ChecklistTemplate, "steps">,
 ): boolean {
@@ -146,7 +146,7 @@ export function insertPmTemplate(
   return grouped([...steps, ...template.steps.map(normaliseStepFields)]);
 }
 
-export const newPmPart = (): PmPartDraft => ({ name: "", quantity: "1" });
+const newPmPart = (): PmPartDraft => ({ name: "", quantity: "1" });
 
 export function addPmPart(parts: readonly PmPartDraft[]): PmPartDraft[] {
   return parts.length >= MAX_PARTS ? [...parts] : [...parts, newPmPart()];
@@ -191,15 +191,6 @@ export function pmContentsOf(contents: {
   );
   if (isPmCarriesRefusal(parts)) return parts;
   return { checklist, parts };
-}
-
-export function pmPartProblem(
-  refusal: PmCarriesRefusal | null,
-  index: number,
-): string | null {
-  return refusal?.field === "parts" && refusal.index === index
-    ? refusal.problem
-    : null;
 }
 
 const quantityText = (quantity: number | string) =>
@@ -360,9 +351,7 @@ export function readPmVersions(body: unknown): PmVersionEntry[] | null {
   return list.sort((a, b) => b.number - a.number);
 }
 
-export function readPmIssuedInstruction(
-  row: unknown,
-): PmIssuedInstruction | null {
+function readPmIssuedInstruction(row: unknown): PmIssuedInstruction | null {
   if (!isObject(row)) return null;
   const documentId = str(row.document_id);
   const title = str(row.title);
@@ -391,7 +380,7 @@ export function readPmIssuedInstructions(
   return value.flatMap((row) => readPmIssuedInstruction(row) ?? []);
 }
 
-export function readPmSnapshot(value: unknown): PmSnapshot | null {
+function readPmSnapshot(value: unknown): PmSnapshot | null {
   if (!isObject(value)) return null;
   const title = str(value.title);
   const interval = num(value.interval_days);

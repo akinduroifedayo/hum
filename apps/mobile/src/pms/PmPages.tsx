@@ -60,7 +60,7 @@ export function Layer({
   );
 }
 
-const stay = () => {};
+const swallowBack = () => {};
 
 /**
  * A page pushed over the PM page or PM setup (board 06): Back names the page
@@ -85,7 +85,7 @@ export function PushedPage({
   const bottomInset = useBottomInset();
   const background = useBackground();
   const titleInBar = !ios && barShowsTitle(platform, fontScale);
-  useBack(back.disabled ? stay : back.onPress);
+  useBack(back.disabled ? swallowBack : back.onPress);
   return (
     <View
       accessibilityViewIsModal
@@ -287,11 +287,7 @@ export function shown<T>(view: RemoteView<T>): T | null {
   return view.kind === "ready" || view.kind === "cached" ? view.value : null;
 }
 
-export function ChecklistRows({
-  steps,
-}: {
-  steps: readonly ChecklistStepFields[];
-}) {
+function ChecklistRows({ steps }: { steps: readonly ChecklistStepFields[] }) {
   const sections = pmChecklistSections(steps);
   if (sections.length === 0)
     return (
@@ -326,7 +322,7 @@ export function ChecklistRows({
   );
 }
 
-export function PartRows({ parts }: { parts: readonly PartUsed[] }) {
+function PartRows({ parts }: { parts: readonly PartUsed[] }) {
   return (
     <Section title={pmCopy.parts} count={parts.length || undefined}>
       {parts.length === 0 ? (
@@ -349,7 +345,7 @@ export function PartRows({ parts }: { parts: readonly PartUsed[] }) {
 }
 
 /** Issued instructions as plain rows: the exact version each order is given. */
-export function IssuedRows({
+function IssuedRows({
   instructions,
   empty,
 }: {

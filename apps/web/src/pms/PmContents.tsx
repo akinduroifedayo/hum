@@ -252,6 +252,18 @@ export function PmContents({
 
 type Editing = { index: number } | "new" | null;
 
+function savedStepIndex(
+  before: readonly ChecklistStepFields[],
+  index: number | null,
+  after: readonly ChecklistStepFields[],
+  fields: ChecklistStepFields,
+): number {
+  const { section } = normaliseStepFields(fields);
+  return index !== null && before[index]?.section === section
+    ? index
+    : after.map((s) => s.section).lastIndexOf(section);
+}
+
 function ChecklistPanel({
   pms,
   id,
@@ -313,11 +325,7 @@ function ChecklistPanel({
             : editPmStep(steps, index, fields);
         onChange(next);
         setEditing(null);
-        const { section } = normaliseStepFields(fields);
-        const at =
-          index !== null && steps[index]?.section === section
-            ? index
-            : next.map((s) => s.section).lastIndexOf(section);
+        const at = savedStepIndex(steps, index, next, fields);
         if (at >= 0) focusStep(at);
         return null;
       }}

@@ -459,8 +459,10 @@ export function PartsSetup({
   onChange: (parts: PmPartDraft[]) => void;
 }) {
   const pad = usePad();
-  const counter = useRef(0);
-  const [ids, setIds] = useState(() => parts.map(() => counter.current++));
+  const nextRowKey = useRef(0);
+  const [rowKeys, setRowKeys] = useState(() =>
+    parts.map(() => nextRowKey.current++),
+  );
   const whole = listProblem(refusal, "parts");
   return (
     <PushedPage title={pmCopy.parts} back={back} done={back.onPress}>
@@ -477,7 +479,7 @@ export function PartsSetup({
             partRefusalAt(refusal, i) ??
             (attempted ? partRowProblem(part) : null);
           return (
-            <View key={ids[i]} style={[styles.part, pad]}>
+            <View key={rowKeys[i]} style={[styles.part, pad]}>
               <FieldGroup>
                 <Field
                   label={pmCopy.partName}
@@ -508,7 +510,7 @@ export function PartsSetup({
                     : pmCopy.removeThisPart
                 }
                 onPress={() => {
-                  setIds((was) => was.filter((_, at) => at !== i));
+                  setRowKeys((was) => was.filter((_, at) => at !== i));
                   onChange(removePmPart(parts, i));
                 }}
               />
@@ -521,7 +523,7 @@ export function PartsSetup({
           <SecondaryAction
             label={pmCopy.addPart}
             onPress={() => {
-              setIds((was) => [...was, counter.current++]);
+              setRowKeys((was) => [...was, nextRowKey.current++]);
               onChange(addPmPart(parts));
             }}
           />

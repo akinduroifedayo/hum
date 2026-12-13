@@ -162,7 +162,7 @@ export function PmsScreen({
   const [pmId, setPmId] = useState<string | null>(startAt);
   const [form, setForm] = useState<FormOpen | null>(null);
   const [message, setMessage] = useState<string | null>(null);
-  const [created, setCreated] = useState<string | null>(null);
+  const [openWhenHeld, setOpenWhenHeld] = useState<string | null>(null);
   const [synced, setSynced] = useState<ReadonlySet<string>>(new Set());
   const seen = useRef(new Map<string, string>());
   const withdrawn = useRef(new Set<string>());
@@ -202,10 +202,11 @@ export function PmsScreen({
   }, [form, data.may.build]);
 
   useEffect(() => {
-    if (!created || !entries.some((e) => e.node.pm.id === created)) return;
-    setCreated(null);
-    setPmId(created);
-  }, [created, entries]);
+    if (!openWhenHeld || !entries.some((e) => e.node.pm.id === openWhenHeld))
+      return;
+    setOpenWhenHeld(null);
+    setPmId(openWhenHeld);
+  }, [openWhenHeld, entries]);
 
   const apply = async (
     outcome: Extract<ReturnType<typeof pmAfterSave>, { kind: "ask" }>,
@@ -257,7 +258,7 @@ export function PmsScreen({
   const saved = (detail: PmDetail, isNew: boolean) => {
     setForm(null);
     setMessage(isNew ? pmCopy.created : pmCopy.saved);
-    if (isNew) setCreated(detail.pm.id);
+    if (isNew) setOpenWhenHeld(detail.pm.id);
     else setPmId(detail.pm.id);
     data.refresh();
     afterSave(detail);

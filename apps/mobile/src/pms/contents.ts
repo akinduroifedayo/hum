@@ -136,7 +136,7 @@ export function contentsProblem(
 }
 
 /** The words for a refusal at one step or part, or for the whole list. */
-export function carriedProblemText(refusal: PmCarriesRefusal): string {
+function carriedProblemText(refusal: PmCarriesRefusal): string {
   const words =
     refusal.field === "checklist" ? pmCopy.carriedStep : pmCopy.carriedPart;
   return (
@@ -164,27 +164,26 @@ export function stepProblemAt(
     : null;
 }
 
+type PartFieldProblem = { field: "name" | "quantity"; text: string };
+
+const partFieldProblem = (refusal: PmCarriesRefusal): PartFieldProblem => ({
+  field: refusal.problem === "quantity" ? "quantity" : "name",
+  text: carriedProblemText(refusal),
+});
+
 /** One part's own problem, judged alone (the row shows it under its field). */
-export function partRowProblem(
-  part: PmPartDraft,
-): { field: "name" | "quantity"; text: string } | null {
+export function partRowProblem(part: PmPartDraft): PartFieldProblem | null {
   const result = pmContentsOf({ checklist: [], parts: [part] });
-  if (!("field" in result)) return null;
-  return {
-    field: result.problem === "quantity" ? "quantity" : "name",
-    text: carriedProblemText(result),
-  };
+  return "field" in result ? partFieldProblem(result) : null;
 }
 
 export function partRefusalAt(
   refusal: PmCarriesRefusal | null,
   index: number,
-): { field: "name" | "quantity"; text: string } | null {
-  if (refusal?.field !== "parts" || refusal.index !== index) return null;
-  return {
-    field: refusal.problem === "quantity" ? "quantity" : "name",
-    text: carriedProblemText(refusal),
-  };
+): PartFieldProblem | null {
+  return refusal?.field === "parts" && refusal.index === index
+    ? partFieldProblem(refusal)
+    : null;
 }
 
 export interface PmInstructionItem {

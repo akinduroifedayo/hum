@@ -6045,7 +6045,6 @@ export const web = {
   "web.pm-contents.checklist": "Checklist",
   "web.pm-contents.instructions": "Work instructions",
   "web.pm-contents.parts": "Planned parts",
-  "web.pm-contents.editRow": "Edit {name}",
   "web.pm-contents.edit": "Edit",
   "web.pm-contents.close": "Close",
   "web.pm-contents.moveSectionUp": "Move section {name} up",
@@ -6106,7 +6105,6 @@ export const web = {
   "web.pm-contents.noSteps": "No steps",
   "web.pm-contents.noInstructions": "No work instructions",
   "web.pm-contents.noPlannedParts": "No planned parts",
-  "web.pm-contents.quantity": "Quantity {quantity}",
   "web.pm-contents.askTitle": "Update this work order?",
   "web.pm-contents.askBody":
     "PM saved as version {to}. Keep this order on version {from} or update it to version {to}.",

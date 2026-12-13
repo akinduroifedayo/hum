@@ -9,6 +9,7 @@ import {
   type PmInstructionLine,
   type PmVersionEntry,
   siteClock,
+  sitePhotoTime,
 } from "@hum/session";
 import { checklistCopy } from "./checklist-copy.ts";
 import { closeOutCopy } from "./close-out-copy.ts";
@@ -18,16 +19,7 @@ export function pmVersionStamp(
   entry: Pick<PmVersionEntry, "created_at" | "created_by_name">,
   timeZone: string,
 ) {
-  const date = new Intl.DateTimeFormat("en-GB", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-    timeZone,
-  }).format(new Date(entry.created_at));
-  const when = t("web.pm-contents.when", {
-    date,
-    time: siteClock(entry.created_at, timeZone),
-  });
+  const when = sitePhotoTime(entry.created_at, timeZone);
   return entry.created_by_name
     ? t("web.pm-contents.stamp", { name: entry.created_by_name, when })
     : when;
