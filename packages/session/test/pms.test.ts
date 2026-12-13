@@ -7,8 +7,8 @@ import {
   pmCapabilities,
   pmDraftOf,
   pmHistory,
-  pmNotSwitchedOnYet,
   pmList,
+  pmNotSwitchedOnYet,
   pmOpenOrderOf,
   pmPercent,
   pmPreview,
@@ -122,10 +122,7 @@ describe("reading PM rows", () => {
     const older = pm();
     assert.equal(older.copied_from_type_id, undefined);
     assert.equal(pmNotSwitchedOnYet(older), false);
-    assert.equal(
-      pmNotSwitchedOnYet({ ...copy, switched_off: false }),
-      false,
-    );
+    assert.equal(pmNotSwitchedOnYet({ ...copy, switched_off: false }), false);
   });
 
   it("refuses a row missing what a PM needs", () => {
