@@ -1,0 +1,104 @@
+import { t } from "@hum/i18n/mobile";
+
+/**
+ * The phone's words for outside agents' proposals (#572, DESIGN *Outside
+ * agents: proposals and agent settings*). Lines shared with web, such as
+ * `Only a Planner at D02 can confirm this.`, come from `@hum/session`.
+ */
+
+export const queueCopy = {
+  title: t("mobile.agent-proposals.copy.queue.title"),
+  sub: (site: string) => t("mobile.agent-proposals.copy.queue.sub", { site }),
+  newChip: t("mobile.agent-proposals.copy.queue.newChip"),
+  newWorkOrder: (place: string) =>
+    t("mobile.agent-proposals.copy.queue.newWorkOrder", { place }),
+  meta: (agent: string, age: string) =>
+    t("mobile.agent-proposals.copy.queue.meta", { agent, age }),
+  emptyTitle: t("mobile.agent-proposals.copy.queue.emptyTitle"),
+  emptyBody: t("mobile.agent-proposals.copy.queue.emptyBody"),
+  failed: t("mobile.agent-proposals.copy.queue.failed"),
+  snackbar: t("mobile.agent-proposals.copy.queue.snackbar"),
+  tryAgain: t("mobile.agent-proposals.copy.queue.tryAgain"),
+};
+
+export const blockCopy = {
+  now: t("mobile.agent-proposals.copy.block.now"),
+  proposed: t("mobile.agent-proposals.copy.block.proposed"),
+  basedOn: t("mobile.agent-proposals.copy.block.basedOn"),
+  changed: t("mobile.agent-proposals.copy.block.changed"),
+  notChanged: t("mobile.agent-proposals.copy.block.notChanged"),
+  keepFor: (field: string) =>
+    t("mobile.agent-proposals.copy.block.keepFor", { field }),
+  keepNow: (value: string) =>
+    t("mobile.agent-proposals.copy.block.keepNow", { value }),
+  keepProposed: (value: string) =>
+    t("mobile.agent-proposals.copy.block.keepProposed", { value }),
+  why: t("mobile.agent-proposals.copy.block.why"),
+  sources: (count: number, list: string) =>
+    t("mobile.agent-proposals.copy.block.sources", { count, list }),
+  noSources: t("mobile.agent-proposals.copy.block.noSources"),
+  noSupport: t("mobile.agent-proposals.copy.block.noSupport"),
+  confirm: t("mobile.agent-proposals.copy.block.confirm"),
+  confirmChoices: t("mobile.agent-proposals.copy.block.confirmChoices"),
+  edit: t("mobile.agent-proposals.copy.block.edit"),
+  reject: t("mobile.agent-proposals.copy.block.reject"),
+  saveAndConfirm: t("mobile.agent-proposals.copy.block.saveAndConfirm"),
+  cancel: t("mobile.agent-proposals.copy.block.cancel"),
+  marker: t("mobile.agent-proposals.copy.block.marker"),
+  offline: (time: string) =>
+    t("mobile.agent-proposals.copy.block.offline", { time }),
+  edited: (agent: string, value: string) =>
+    t("mobile.agent-proposals.copy.block.edited", { agent, value }),
+  empty: t("mobile.agent-proposals.copy.block.empty"),
+  hours: (hours: string) =>
+    t("mobile.agent-proposals.copy.block.hours", { hours }),
+  priority: (p: number) =>
+    t("mobile.agent-proposals.copy.block.priority", { p }),
+  spokenRow: (field: string, now: string, proposed: string) =>
+    t("mobile.agent-proposals.copy.block.spokenRow", { field, now, proposed }),
+  failedTitle: t("mobile.agent-proposals.copy.block.failedTitle"),
+  failedChange: (code: string) =>
+    t("mobile.agent-proposals.copy.block.failedChange", { code }),
+  failedCreate: t("mobile.agent-proposals.copy.block.failedCreate"),
+  tryAgain: t("mobile.agent-proposals.copy.block.tryAgain"),
+};
+
+export const decisionCopy = {
+  confirmed: (count: number, code: string) =>
+    t("mobile.agent-proposals.copy.decision.confirmed", { count, code }),
+  rejected: (agent: string) =>
+    t("mobile.agent-proposals.copy.decision.rejected", { agent }),
+  created: (code: string, agent: string) =>
+    t("mobile.agent-proposals.copy.decision.created", { code, agent }),
+  open: (code: string) =>
+    t("mobile.agent-proposals.copy.decision.open", { code }),
+  undo: t("mobile.agent-proposals.copy.decision.undo"),
+};
+
+export const rejectCopy = {
+  title: (agent: string) =>
+    t("mobile.agent-proposals.copy.reject.title", { agent }),
+  reason: (agent: string) =>
+    t("mobile.agent-proposals.copy.reject.reason", { agent }),
+  count: (length: number, max: number) =>
+    t("mobile.agent-proposals.copy.reject.count", { length, max }),
+  keep: t("mobile.agent-proposals.copy.reject.keep"),
+  reject: t("mobile.agent-proposals.copy.reject.reject"),
+  barReject: t("mobile.agent-proposals.copy.reject.barReject"),
+};
+
+export const createCopy = {
+  suggests: (agent: string, urgency: string) =>
+    t("mobile.agent-proposals.copy.create.suggests", { agent, urgency }),
+  priority: t("mobile.agent-proposals.copy.create.priority"),
+  priorityUnset: t("mobile.agent-proposals.copy.create.priorityUnset"),
+  prioritySaved: t("mobile.agent-proposals.copy.create.prioritySaved"),
+};
+
+export const provenanceCopy = {
+  confirmed: (agent: string, name: string) =>
+    t("mobile.agent-proposals.copy.provenance.confirmed", { agent, name }),
+  edited: (agent: string, name: string) =>
+    t("mobile.agent-proposals.copy.provenance.edited", { agent, name }),
+  someone: t("mobile.agent-proposals.copy.provenance.someone"),
+};

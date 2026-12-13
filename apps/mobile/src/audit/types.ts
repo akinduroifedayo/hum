@@ -127,6 +127,7 @@ export function parseAuditEntry(
         : oneOf(roles, role, `${path}.actorRole`),
     companyRole: bool(o, "companyRole"),
     ...(typeof email === "string" ? { actorEmail: email } : {}),
+    ...(typeof o.proposedBy === "string" ? { proposedBy: o.proposedBy } : {}),
     companyWide: bool(o, "companyWide"),
     madeAt: str(o, "madeAt", path),
     receivedAt: str(o, "receivedAt", path),

@@ -2,6 +2,7 @@ import { t } from "@hum/i18n/mobile";
 import {
   auditDisplayFields,
   auditEntryTitle,
+  auditProposedBy,
   auditSourceName,
   commentActivity,
   humMarkTiles,
@@ -406,6 +407,7 @@ export function EntryRow({
   const fields = auditDisplayFields(entry);
   const { shown, more } = shownFields(fields);
   const several = fields.length > 1;
+  const proposedBy = auditProposedBy(entry);
   const record = [entry.code, entry.name].filter(Boolean).join(" ");
   const codeLead = `${entry.code} `;
   const quoted = entryCopy.quoted(entry.reason ?? "");
@@ -420,6 +422,7 @@ export function EntryRow({
     showRecord ? record : null,
     meta,
     entry.ai?.line,
+    proposedBy,
     ...fields.map((field) => {
       const before = auditFieldHasBefore(field, entry.clash === true)
         ? `${entry.clash ? entryCopy.alreadyInHum : entryCopy.was} ${field.before ?? entryCopy.empty}, `
@@ -483,6 +486,11 @@ export function EntryRow({
         {entry.ai ? (
           <HumText type="body" color={colors.textSecondary}>
             {entry.ai.line}
+          </HumText>
+        ) : null}
+        {proposedBy ? (
+          <HumText type="body" color={colors.textSecondary}>
+            {proposedBy}
           </HumText>
         ) : null}
         {shown.map((field) => (
@@ -1295,6 +1303,7 @@ export function EntryScreen({
   const background =
     ios || scheme === "dark" ? colors.canvas : colors.surfaceElevated;
   const openLabel = entryCopy.open(entry.name);
+  const proposedBy = auditProposedBy(entry);
   const codeLead = `${entry.code} `;
   const quoted = entryCopy.quoted(entry.reason ?? "");
   return (
@@ -1387,6 +1396,11 @@ export function EntryScreen({
           {entry.ai ? (
             <HumText type="body" color={colors.textSecondary}>
               {entry.ai.line}
+            </HumText>
+          ) : null}
+          {proposedBy ? (
+            <HumText type="body" color={colors.textSecondary}>
+              {proposedBy}
             </HumText>
           ) : null}
           {auditDisplayFields(entry).length > 0 ? (
