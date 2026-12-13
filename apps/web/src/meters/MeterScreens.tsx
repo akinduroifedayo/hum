@@ -272,9 +272,7 @@ export function AssetMeters({ meters, timeZone }: PageProps) {
                       </span>
                     </>
                   ) : (
-                    <span
-                      className={meter.has_readings ? undefined : "meter-meta"}
-                    >
+                    <span className="meter-meta">
                       {noneConfirmed(meter.has_readings)}
                     </span>
                   )}
