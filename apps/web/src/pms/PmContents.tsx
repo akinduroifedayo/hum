@@ -33,6 +33,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { createPortal } from "react-dom";
 import { checklistCopy as words } from "../checklist-copy.ts";
 import { kindIcons, offeredTemplates } from "../checklist-model.ts";
 import { closeOutCopy } from "../close-out-copy.ts";
@@ -879,55 +880,63 @@ function InstructionsPanel({
           </button>
         </div>
       ) : null}
-      {open ? (
-        <DocumentDialog
-          api={api}
-          documentId={open.id}
-          online={pms.online}
-          {...(open.version ? { version: open.version } : {})}
-          issuedVersionId={open.issued ?? null}
-          {...(approval
-            ? {
-                approve: {
-                  ...approval,
-                  onApprove: (digest: string) =>
-                    approve(approval.versionId, approval.number, digest),
-                },
+      {/* Outside the setup form: a nested form's submit stops at itself, so
+          React never sees it and the browser reloads the page. */}
+      {open
+        ? createPortal(
+            <DocumentDialog
+              api={api}
+              documentId={open.id}
+              online={pms.online}
+              {...(open.version ? { version: open.version } : {})}
+              issuedVersionId={open.issued ?? null}
+              {...(approval
+                ? {
+                    approve: {
+                      ...approval,
+                      onApprove: (digest: string) =>
+                        approve(approval.versionId, approval.number, digest),
+                    },
+                  }
+                : {})}
+              notify={notify}
+              onClose={(changed) => {
+                setOpen(null);
+                if (changed) {
+                  void refresh();
+                  onChanged();
+                }
+              }}
+            />,
+            document.body,
+          )
+        : null}
+      {adding && list
+        ? createPortal(
+            <AddDocument
+              instruction
+              ports={(title, safety) =>
+                api.uploadTo({
+                  kind: "new",
+                  owner: { kind: "pm", id },
+                  title,
+                  safety,
+                })
               }
-            : {})}
-          notify={notify}
-          onClose={(changed) => {
-            setOpen(null);
-            if (changed) {
-              void refresh();
-              onChanged();
-            }
-          }}
-        />
-      ) : null}
-      {adding && list ? (
-        <AddDocument
-          instruction
-          ports={(title, safety) =>
-            api.uploadTo({
-              kind: "new",
-              owner: { kind: "pm", id },
-              title,
-              safety,
-            })
-          }
-          maxBytes={list.max_file_bytes}
-          online={pms.online}
-          onClose={(title) => {
-            setAdding(false);
-            if (title) {
-              notify(documentWords.added(title));
-              void refresh();
-              onChanged();
-            }
-          }}
-        />
-      ) : null}
+              maxBytes={list.max_file_bytes}
+              online={pms.online}
+              onClose={(title) => {
+                setAdding(false);
+                if (title) {
+                  notify(documentWords.added(title));
+                  void refresh();
+                  onChanged();
+                }
+              }}
+            />,
+            document.body,
+          )
+        : null}
     </div>
   );
 }
