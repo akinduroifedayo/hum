@@ -488,7 +488,8 @@ export function Dock({
     go: () => {
       const message = moduleMessage(m);
       if (message) notify(message);
-      else if (m.id === "work-orders" || m.id === "assets") onPage(m.id);
+      else if (m.id === "work-orders" || m.id === "assets" || m.id === "pms")
+        onPage(m.id);
     },
   });
   const inboxAt: Destination | null = inbox
