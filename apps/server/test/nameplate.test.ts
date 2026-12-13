@@ -814,7 +814,10 @@ describe("adding an asset from a nameplate reading (#178)", () => {
       `/api/sites/${f.homeId}/audit?table=asset&record=${change.record_id}`,
       f.admin,
     );
-    const { entries } = (await res.json()) as AuditPage;
+    // The type's default PM copies are an entry of their own (#527).
+    const entries = ((await res.json()) as AuditPage).entries.filter(
+      (e) => e.table === "asset",
+    );
     assert.equal(entries.length, 1);
     const [entry] = entries;
     assert.ok(entry);
