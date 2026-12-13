@@ -464,7 +464,9 @@ export interface PmList {
   shown: number;
 }
 
-const fold = (s: string) => s.toLocaleLowerCase().normalize("NFKD");
+/** Accents and case read alike, as web's command menu folds them: "cafe" finds "Café". */
+const fold = (s: string) =>
+  s.normalize("NFD").replace(/\p{M}/gu, "").toLocaleLowerCase();
 
 function matches(view: PmView, asset: PmListAsset, words: string): boolean {
   if (!words) return true;

@@ -381,6 +381,13 @@ describe("the list", () => {
     assert.equal(none.total, 5);
   });
 
+  it("searches without regard to accents (#518)", () => {
+    const shown = (query: string) =>
+      pmList(views, assetOf, { query, state: "all" }).shown;
+    assert.equal(shown("séal"), 1);
+    assert.equal(shown("FÏLTER"), 1);
+  });
+
   it("filters by shown state", () => {
     const shown = (state: "paused" | "switched_off") =>
       pmList(views, assetOf, { query: "", state }).shown;
