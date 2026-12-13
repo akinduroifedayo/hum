@@ -375,6 +375,7 @@ describe("Next due on the PM page", () => {
       "While WO-1240 is open, missed cycles are counted on the time trigger only.",
     );
     assert.equal(opensAtText(v, "hr"), null);
+    assert.deepEqual(dueLine(v)?.lines, []);
   });
 
   it("names a held order", () => {

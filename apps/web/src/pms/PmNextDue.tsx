@@ -1,3 +1,4 @@
+import * as session from "@hum/i18n/session";
 import type { PmDueView, PmMeterNote } from "@hum/session";
 import {
   dueFooterText,
@@ -66,9 +67,24 @@ export function PmNextDue({
         <p className="pm-meta">{heldText(openCode)}</p>
       ) : null}
       {view.readings_to_check > 0 ? (
-        <p className="pm-meta">{needsCheckText(view.readings_to_check)}</p>
+        <>
+          <ToCheck count={view.readings_to_check} />
+          <p className="pm-muted">
+            {session.t("session.pm-meter.flagged.lead")}
+          </p>
+        </>
       ) : null}
     </>
+  );
+}
+
+/** `1 reading to check`, in amber: a person has to look at it. */
+function ToCheck({ count }: { count: number }) {
+  return (
+    <span className="meter-signal">
+      <Icon id="warning" size={13} />
+      <span>{needsCheckText(count)}</span>
+    </span>
   );
 }
 
@@ -128,6 +144,9 @@ export function PmDueCell({ view, today }: { view: PmDueView; today: string }) {
           {line}
         </span>
       ))}
+      {view.readings_to_check > 0 ? (
+        <ToCheck count={view.readings_to_check} />
+      ) : null}
     </span>
   );
 }

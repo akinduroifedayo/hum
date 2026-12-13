@@ -524,13 +524,13 @@ export interface DueLine {
 export function dueLine(view: PmDueView): DueLine | null {
   const rows = view.rows;
   if (!rows.some((r) => r.kind !== "time")) return null;
-  const point = (row: PmDueRow) =>
+  const point = (row: Exclude<PmDueRow, { kind: "meter_later" }>) =>
     row.kind === "time"
       ? dayLabel(row.due_on)
-      : row.kind === "meter"
-        ? readingText(row.due, row.meter.unit)
-        : sessionText("session.pm-meter.next.meterLater");
-  const [first, ...rest] = rows as [PmDueRow, ...PmDueRow[]];
+      : readingText(row.due, row.meter.unit);
+  // The meter point of an open combined PM isn't known yet; the page says so.
+  const [first, ...rest] = rows.filter((r) => r.kind !== "meter_later");
+  if (!first) return null;
   const lines: string[] = [];
   for (const row of rest) {
     if (row.kind !== "meter") lines.push(or(point(row)));
@@ -566,7 +566,7 @@ export function dueLine(view: PmDueView): DueLine | null {
   }
   return {
     lead: pmCopy.due(point(first)),
-    likely: first.kind !== "meter_later" && first.likely_first,
+    likely: first.likely_first,
     lines,
     check:
       view.readings_to_check > 0

@@ -365,5 +365,12 @@ describe("PM page and register (#519)", () => {
       createElement(PmDueCell, { view: view(meterOnlyRow()), today }),
     );
     assert.equal(text(meterOnly), "14,520 hr About 29 Dec");
+    const flagged = renderToStaticMarkup(
+      createElement(PmDueCell, {
+        view: { ...view(meterOnlyRow()), readings_to_check: 1 },
+        today,
+      }),
+    );
+    assert.match(text(flagged), /About 29 Dec 1 reading to check$/);
   });
 });
