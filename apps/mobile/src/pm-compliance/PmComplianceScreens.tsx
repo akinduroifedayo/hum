@@ -11,7 +11,7 @@ import {
   siteToday,
   spokenText,
 } from "@hum/session";
-import { nativeLift, radius, spacing } from "@hum/tokens";
+import { iconSize, nativeLift, radius, spacing } from "@hum/tokens";
 import DateTimePicker, {
   DateTimePickerAndroid,
 } from "@react-native-community/datetimepicker";
@@ -31,12 +31,12 @@ import {
   Section,
   SkeletonRows,
 } from "../asset-types/ui";
-import { ChoiceField, FieldGroup, Note } from "../auth/ui";
+import { ChoiceField, FieldGroup, Note, PrimaryButton } from "../auth/ui";
 import { EmptyBlock, Layer, PushedPage, usePad } from "../pms/PmPages";
 import { tabLabels } from "../shell/copy.ts";
 import { Icon } from "../shell/icons";
 import { touchTarget } from "../shell/layout.ts";
-import { LoadFailedNote } from "../shell/states";
+import { SkeletonBars } from "../shell/states";
 import { HumText, Press, useShell } from "../shell/ui";
 import { Banner } from "../sites/ui";
 import { MetaLine } from "../work-orders/MetaLine";
@@ -65,6 +65,7 @@ import {
   rangeText,
   rateText,
   routeText,
+  siteText,
   spokenNumber,
   stateText,
   statusText,
@@ -247,8 +248,86 @@ export function OfflineLines({
   );
 }
 
+/** A load that failed online: the `Load failed` pill, what failed, what Hum
+ * kept, and `Try again`. */
+function LoadFailed({
+  title,
+  body,
+  onRetry,
+}: {
+  title: string;
+  body: string;
+  onRetry: () => void;
+}) {
+  const { colors } = useShell();
+  return (
+    <View
+      accessibilityLiveRegion="polite"
+      style={[
+        styles.card,
+        {
+          backgroundColor: colors.surface,
+          borderColor: colors.hairline,
+          borderWidth: StyleSheet.hairlineWidth,
+        },
+      ]}
+    >
+      <View style={[styles.pill, { backgroundColor: colors.redlineBg }]}>
+        <Icon name="alert" size={iconSize.small} color={colors.redlineText} />
+        <HumText type="meta" color={colors.redlineText}>
+          {complianceCopy.loadFailedPill}
+        </HumText>
+      </View>
+      <HumText
+        type="title-section"
+        color={colors.textPrimary}
+        accessibilityRole="header"
+      >
+        {title}
+      </HumText>
+      <HumText type="body" color={colors.textSecondary}>
+        {body}
+      </HumText>
+      <PrimaryButton
+        tone="secondary"
+        label={complianceCopy.tryAgain}
+        leading={
+          <Icon name="sync" size={iconSize.small} color={colors.textPrimary} />
+        }
+        onPress={onRetry}
+      />
+    </View>
+  );
+}
+
+/** The report's shape while it first loads: its card, then its rows. */
+function ReportSkeleton() {
+  const { colors } = useShell();
+  const pad = usePad();
+  return (
+    <>
+      <View style={pad}>
+        <View
+          style={[
+            styles.card,
+            {
+              backgroundColor: colors.surface,
+              borderColor: colors.hairline,
+              borderWidth: StyleSheet.hairlineWidth,
+            },
+          ]}
+        >
+          <SkeletonBars shape="lines" label={complianceCopy.loading} />
+        </View>
+      </View>
+      <SkeletonRows rows={5} />
+    </>
+  );
+}
+
 export interface ComplianceReportProps {
   store: ComplianceStore;
+  siteName: string;
   timeZone: string;
   online: boolean;
   covered: boolean;
@@ -258,6 +337,7 @@ export interface ComplianceReportProps {
 
 export function PmComplianceReport({
   store,
+  siteName,
   timeZone,
   online,
   covered,
@@ -302,6 +382,7 @@ export function PmComplianceReport({
       <Layer covered={covered || trail.length > 0}>
         <ReportPage
           store={store}
+          siteName={siteName}
           pick={pick}
           timeZone={timeZone}
           online={online}
@@ -348,6 +429,7 @@ export function PmComplianceReport({
 
 function ReportPage({
   store,
+  siteName,
   pick,
   timeZone,
   online,
@@ -356,6 +438,7 @@ function ReportPage({
   onOpen,
 }: {
   store: ComplianceStore;
+  siteName: string;
   pick: typeof startPick;
   timeZone: string;
   online: boolean;
@@ -382,6 +465,7 @@ function ReportPage({
   return (
     <PushedPage
       title={complianceCopy.title}
+      detail={siteText(siteName)}
       back={{ label: tabLabels.home, onPress: onBack }}
     >
       {online && slot.status !== "gone" ? (
@@ -401,10 +485,10 @@ function ReportPage({
       ) : null}
       {failed && online ? (
         <View style={pad}>
-          <LoadFailedNote
+          <LoadFailed
             title={complianceCopy.loadFailed}
             body={complianceCopy.errorBody(rangeText(pick.shown))}
-            action={{ label: complianceCopy.tryAgain, onPress: retry }}
+            onRetry={retry}
           />
         </View>
       ) : null}
@@ -420,7 +504,7 @@ function ReportPage({
       ) : copy === null ? (
         online ? (
           failed ? null : (
-            <SkeletonRows rows={6} />
+            <ReportSkeleton />
           )
         ) : (
           <Banner
@@ -1010,10 +1094,10 @@ function CyclesPage({
       ) : null}
       {online && slot.status === "failed" ? (
         <View style={pad}>
-          <LoadFailedNote
+          <LoadFailed
             title={complianceCopy.cyclesFailed}
             body={complianceCopy.cyclesFailedBody}
-            action={{ label: complianceCopy.tryAgain, onPress: retry }}
+            onRetry={retry}
           />
         </View>
       ) : null}
@@ -1140,6 +1224,15 @@ const styles = StyleSheet.create({
   section: { gap: spacing.sm },
   lines: { gap: spacing.unit },
   number: { gap: spacing.unit },
+  pill: {
+    alignSelf: "flex-start",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.unit,
+    borderRadius: radius.pill,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 2,
+  },
   card: {
     borderRadius: radius.sheet,
     padding: spacing.lg,

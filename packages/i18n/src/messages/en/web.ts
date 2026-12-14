@@ -6462,8 +6462,7 @@ export const web = {
   "web.pm-compliance.sheet.failed": "Couldn’t load these cycles",
   "web.pm-compliance.sheet.failedBody":
     "Nothing was changed. Try again, or close this and open the number again.",
-  "web.pm-compliance.sheet.offlineBody":
-    "These cycles weren’t loaded before the connection dropped. They load when it’s back.",
+  "web.pm-compliance.sheet.offlineBody": "Connect to Hum to load these cycles.",
   "web.pm-compliance.sheet.none": "No cycles to show for this number.",
   "web.pm-compliance.dueOn": "due {date}",
   "web.pm-compliance.dueAt": "due at reading {reading}",
@@ -6485,8 +6484,7 @@ export const web = {
   "web.pm-compliance.errorBody":
     "Nothing was changed. The range stays at {range}.",
   "web.pm-compliance.offline": "No connection · loaded {at}",
-  "web.pm-compliance.offlineNothing":
-    "PM compliance loads when the connection is back.",
+  "web.pm-compliance.offlineNothing": "Connect to Hum to load PM compliance.",
   "web.pm-compliance.announce": "{range}: PM compliance {rate}%.",
   "web.pm-compliance.announceNothing": "{range}: no PM cycles fell due.",
   "web.pm-compliance.accessTitle": "You can’t see PM compliance at this site",

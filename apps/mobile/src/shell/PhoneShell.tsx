@@ -2512,6 +2512,7 @@ function Frame({
         <PmComplianceReport
           key={site.id}
           store={compliance}
+          siteName={site.name}
           timeZone={site.time_zone}
           online={status.connection === "online"}
           covered={pmTrail.length > 0 || workOrderOpen !== null}

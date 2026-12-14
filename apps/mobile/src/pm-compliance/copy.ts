@@ -59,6 +59,10 @@ function groupInline(group: PmComplianceGroup): string {
     : groupName(group);
 }
 
+export function siteText(site: string): string {
+  return t("mobile.pm-compliance.siteScope", { site });
+}
+
 export function cyclesText(count: number): string {
   return t("mobile.pm-compliance.cycles", { count });
 }
@@ -363,6 +367,7 @@ export const complianceCopy = {
   cyclesOffline: t("mobile.pm-compliance.cyclesOffline"),
   cyclesNone: t("mobile.pm-compliance.cyclesNone"),
   loading: t("mobile.pm-compliance.loading"),
+  loadFailedPill: t("mobile.pm-compliance.loadFailedPill"),
   loadFailed: t("mobile.pm-compliance.loadFailed"),
   errorBody: (range: string) => t("mobile.pm-compliance.errorBody", { range }),
   offline: t("mobile.pm-compliance.offline"),

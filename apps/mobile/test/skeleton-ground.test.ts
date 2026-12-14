@@ -64,6 +64,14 @@ const screens: {
   ground: (scheme: Scheme, platform: World["platform"]) => ThemeKey[];
 }[] = [
   {
+    // The first bars of the PM compliance report sit on its card (#523).
+    file: "pm-compliance/PmComplianceScreens.tsx",
+    name: "PM compliance",
+    proof:
+      /function ReportSkeleton\(\)[\s\S]*?backgroundColor: colors\.surface,[\s\S]*?<SkeletonBars\b/,
+    ground: () => ["surface"],
+  },
+  {
     file: "labour/LabourSettingsScreen.tsx",
     name: "Labour and cost",
     proof: pageGround,

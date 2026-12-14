@@ -4879,6 +4879,7 @@ export const mobile = {
   "mobile.pm-compliance.rangeLabel": "Range: {range}",
   "mobile.pm-compliance.rangeTitle": "Range",
   "mobile.pm-compliance.wholeSite": "whole site",
+  "mobile.pm-compliance.siteScope": "{site} · Whole site",
   "mobile.pm-compliance.noCrew": "No crew",
   "mobile.pm-compliance.targetAtLeast": "target at least {target}%",
   "mobile.pm-compliance.belowTarget": "Below target",
@@ -4964,8 +4965,7 @@ export const mobile = {
   "mobile.pm-compliance.cyclesFailed": "Couldn’t load these cycles",
   "mobile.pm-compliance.cyclesFailedBody":
     "Nothing was changed. Try again, or go back and open the number again.",
-  "mobile.pm-compliance.cyclesOffline":
-    "These cycles weren’t loaded before the connection dropped. They load when it’s back.",
+  "mobile.pm-compliance.cyclesOffline": "Connect to Hum to load these cycles.",
   "mobile.pm-compliance.cyclesNone": "No cycles to show for this number.",
   "mobile.pm-compliance.dueOn": "due {date}",
   "mobile.pm-compliance.dueAt": "due at reading {reading}",
@@ -4983,13 +4983,14 @@ export const mobile = {
   "mobile.pm-compliance.status.route":
     "Route checkpoint on {asset}. Counted against that asset, not against the route.",
   "mobile.pm-compliance.loading": "Loading PM compliance",
+  "mobile.pm-compliance.loadFailedPill": "Load failed",
   "mobile.pm-compliance.loadFailed": "Couldn’t load PM compliance",
   "mobile.pm-compliance.errorBody":
     "Nothing was changed. The range stays at {range}.",
   "mobile.pm-compliance.offline": "No connection",
   "mobile.pm-compliance.loaded": "Loaded {at}",
   "mobile.pm-compliance.offlineNothing":
-    "PM compliance loads when the connection is back.",
+    "Connect to Hum to load PM compliance.",
   "mobile.pm-compliance.announce": "{range}: PM compliance {rate}%.",
   "mobile.pm-compliance.announceNothing": "{range}: no PM cycles fell due.",
   "mobile.pm-compliance.accessTitle":

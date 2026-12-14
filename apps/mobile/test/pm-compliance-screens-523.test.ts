@@ -144,16 +144,18 @@ const parts = [
   "FormSheet",
   "InfoRow",
   "Layer",
-  "LoadFailedNote",
   "MetaLine",
   "Note",
   "OptionSheet",
+  "PrimaryButton",
   "PushedPage",
   "SecondaryAction",
   "Section",
+  "SkeletonBars",
   "SkeletonRows",
 ];
 const extra = {
+  iconSize: { small: 16 },
   ...session,
   ...copy,
   ...model,
@@ -177,7 +179,28 @@ const named = (drawn: Drawn, name: string) =>
     .filter((p) => typeof p.type === "function" && p.type.name === name)
     .map((p) => p.props);
 
-function opened(store: ReturnType<typeof phone>["store"]) {
+const said = (drawn: Drawn) =>
+  drawn.parts
+    .filter((p) => p.type === "HumText")
+    .map((p) => p.props.children)
+    .filter((words) => typeof words === "string");
+
+/** What DESIGN.md says a failed load shows, top to bottom. */
+function failedLoad(drawn: Drawn) {
+  const pages = drawn.parts.filter((p) => p.path.endsWith("/LoadFailed"));
+  assert.equal(pages.length, 1);
+  const at = `${pages[0]?.path}>`;
+  const inside = drawn.parts.filter((p) => p.path.startsWith(at));
+  const button = named({ ...drawn, parts: inside }, "PrimaryButton")[0];
+  assert.ok(button);
+  return {
+    words: [...said({ ...drawn, parts: inside }), button.label],
+    icons: inside.filter((p) => p.type === "Icon").map((p) => p.props.name),
+    retry: button.onPress as () => void,
+  };
+}
+
+function opened(store: ReturnType<typeof phone>["store"], online = true) {
   const m = mount(
     world,
     "pm-compliance/PmComplianceScreens.tsx",
@@ -186,8 +209,9 @@ function opened(store: ReturnType<typeof phone>["store"]) {
   );
   const props = {
     store,
+    siteName: "Dallas Plant 02",
     timeZone: "America/Chicago",
-    online: true,
+    online,
     covered: false,
     onClose: () => {},
     onOpenPm: () => {},
@@ -241,13 +265,18 @@ describe("the PM compliance report on a phone", () => {
     const show = opened(store);
     const failed = await show();
     assert.equal(named(failed, "ReportBody").length, 1);
-    const note = named(failed, "LoadFailedNote")[0];
-    assert.equal(note?.title, copy.complianceCopy.loadFailed);
+    const { words, icons, retry } = failedLoad(failed);
+    assert.deepEqual(words, [
+      "Load failed",
+      "Couldn’t load PM compliance",
+      "Nothing was changed. The range stays at Last 30 days.",
+      "Try again",
+    ]);
+    assert.deepEqual(icons, ["alert"]);
     replies.summary = { kind: "ok", value: report };
-    assert.ok(note);
-    (note.action as { onPress: () => void }).onPress();
+    retry();
     const back = await show();
-    assert.equal(named(back, "LoadFailedNote").length, 0);
+    assert.equal(named(back, "LoadFailed").length, 0);
     assert.equal(named(back, "ReportBody").length, 1);
   });
 
@@ -275,5 +304,45 @@ describe("the PM compliance report on a phone", () => {
     const drawn = await show();
     assert.equal(named(drawn, "ReportBody").length, 1);
     assert.equal(store.summary(PM_COMPLIANCE_START).status, "ok");
+  });
+
+  it("says a first load failed, for the report and for its cycles", async () => {
+    const { store, replies } = phone();
+    replies.summary = { kind: "unreachable" };
+    const show = opened(store);
+    const first = await show();
+    assert.equal(named(first, "ReportSkeleton").length, 0);
+    const { retry } = failedLoad(first);
+    replies.summary = { kind: "ok", value: report };
+    replies.cycles = { kind: "unreachable" };
+    retry();
+    openDue(await show());
+    assert.deepEqual(failedLoad(await show()).words.slice(0, 2), [
+      "Load failed",
+      "Couldn’t load these cycles",
+    ]);
+  });
+
+  it("says offline what loads once there is a connection", async () => {
+    const { store } = phone();
+    const cold = await opened(store, false)();
+    assert.equal(
+      named(cold, "Banner")[0]?.body,
+      "Connect to Hum to load PM compliance.",
+    );
+    await store.loadSummary(PM_COMPLIANCE_START);
+    const show = opened(store, false);
+    openDue(await show());
+    const drawn = await show();
+    assert.equal(
+      named(drawn, "Banner")[0]?.body,
+      "Connect to Hum to load these cycles.",
+    );
+    assert.equal(named(drawn, "LoadFailed").length, 0);
+  });
+
+  it("names the site under the title", async () => {
+    const page = named(await opened(phone().store)(), "PushedPage")[0];
+    assert.equal(page?.detail, "Dallas Plant 02 · Whole site");
   });
 });
