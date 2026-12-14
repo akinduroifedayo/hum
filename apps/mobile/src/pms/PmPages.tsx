@@ -174,6 +174,8 @@ export function useRemote<T>(
   data: Pick<PhonePms, "reads" | "online" | "onLost">,
   key: string,
   load: () => Promise<Answer<T, { error: string }>>,
+  /** Reads again when it changes: a synced record the answer depends on. */
+  since?: string,
 ): { view: RemoteView<T>; retry: () => void; loaded: T | null } {
   const [status, setStatus] = useState<RemoteStatus>("loading");
   const loadNow = useRef(load);
@@ -203,7 +205,7 @@ export function useRemote<T>(
     return () => {
       request.current++;
     };
-  }, [key, online]);
+  }, [key, online, since]);
 
   const kept = reads.get<T>(key);
   return {

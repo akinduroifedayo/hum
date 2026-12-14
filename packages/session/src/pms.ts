@@ -323,6 +323,8 @@ export interface PmOutcome {
   meter_interval?: number | null;
   /** The cycle's own meter's unit; a synced row comes without it. */
   meter_unit?: string | null;
+  /** Failed checklist steps on its work order: the PM detail's newest outcome only. */
+  failed_steps?: number;
 }
 
 export function readPmOutcome(row: unknown): PmOutcome | null {
@@ -353,6 +355,8 @@ export function readPmOutcome(row: unknown): PmOutcome | null {
     outcome.meter_interval = number(row.meter_interval);
     outcome.meter_unit = text(row.meter_unit) || null;
   }
+  const failed = whole(row.failed_steps);
+  if (failed !== null) outcome.failed_steps = failed;
   return outcome;
 }
 

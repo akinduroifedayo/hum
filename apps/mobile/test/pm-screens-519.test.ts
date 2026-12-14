@@ -360,6 +360,126 @@ describe("PM page: meter-only", () => {
   });
 });
 
+describe("PM page: Last outcome with failed steps (#1059)", () => {
+  const done = outcome({
+    outcome: "late",
+    due_on: "2026-10-30",
+    ended_on: "2026-11-03",
+    work_order_code: "WO-2391",
+  });
+  const metered = {
+    due_reading: 14_020,
+    ended_reading: 14_990,
+    governing: "meter",
+    meter_share: 1.2,
+    time_share: 0.67,
+    meter_interval: 500,
+    time_interval_days: 90,
+  } as const;
+
+  it("takes the count from the server's detail of the same outcome", () => {
+    const text = meterPage.lastOutcomeFailed(
+      done,
+      [{ ...done, failed_steps: 1 }],
+      null,
+    );
+    assert.deepEqual(text, {
+      title: "Complete with 1 failed step",
+      detail: "Late · WO-2391 · Tue 3 Nov 2026",
+    });
+    const both = meterPage.lastOutcomeFailed(
+      { ...done, ...metered },
+      [{ ...done, failed_steps: 3 }],
+      "hr",
+    );
+    assert.equal(both?.title, "Complete with 3 failed steps");
+    assert.equal(
+      both?.detail,
+      "Late · WO-2391 · Tue 3 Nov 2026 at 14,990 hr\nMeter governed: 120% of 500 hr vs 67% of 90 days",
+    );
+  });
+
+  it("says nothing without a count for this cycle", () => {
+    const other = { ...done, id: "f0000000-0000-4000-8000-0000000000ff" };
+    for (const detail of [
+      undefined,
+      [],
+      [done],
+      [{ ...done, failed_steps: 0 }],
+      [{ ...other, failed_steps: 2 }],
+    ])
+      assert.equal(meterPage.lastOutcomeFailed(done, detail, null), null);
+    const skipped = { ...done, outcome: "skipped" } as const;
+    assert.equal(
+      meterPage.lastOutcomeFailed(
+        skipped,
+        [{ ...skipped, failed_steps: 2 }],
+        null,
+      ),
+      null,
+    );
+  });
+
+  it("shows them on the row and reads them in the same order", () => {
+    const entry = () => entryOf(synced(), { outcomes: [done] });
+    const { drawn } = page(entry(), {
+      outcomes: [{ ...done, failed_steps: 1 }],
+    });
+    assert.deepEqual(row(drawn, pmCopy.lastOutcome), [
+      pmCopy.lastOutcome,
+      "Complete with 1 failed step",
+      "Late · WO-2391 · Tue 3 Nov 2026",
+    ]);
+    const info = named(drawn, "InfoRow").find(
+      (r) => r.label === pmCopy.lastOutcome,
+    );
+    assert.equal(
+      info?.spoken,
+      "Last outcome, Complete with 1 failed step, Late · WO-2391 · Tue 3 Nov 2026",
+    );
+    const plain = row(page(entry()).drawn, pmCopy.lastOutcome);
+    assert.equal(plain?.[1], null);
+    assert.deepEqual(
+      row(page(entry(), { outcomes: [done] }).drawn, pmCopy.lastOutcome),
+      plain,
+    );
+  });
+
+  it("reads the detail again when a newer cycle syncs", () => {
+    let reads = 0;
+    const screen = mount(world, "pms/PmsScreen.tsx", "PageBody", extra, [
+      "pms/PmNextDue.tsx",
+      "pms/PmPages.tsx",
+    ]);
+    const at = {
+      ...data(),
+      api: {
+        detail: () => {
+          reads++;
+          return new Promise(() => {});
+        },
+      },
+    };
+    const show = (outcomes: PmOutcome[]) =>
+      screen.show(() => ({
+        data: at,
+        entry: entryOf(synced(), { outcomes }),
+        synced: false,
+        onOpenWorkOrder: () => {},
+        onSkip: () => {},
+        onEdit: () => {},
+        onUndo: () => {},
+        onPush: () => {},
+      }));
+    const older = outcome({ id: "f0000000-0000-4000-8000-0000000000aa" });
+    show([older]);
+    show([older]);
+    assert.equal(reads, 1);
+    show([older, { ...done, cycle_index: older.cycle_index + 1 }]);
+    assert.equal(reads, 2);
+  });
+});
+
 describe("PM page: whichever comes first", () => {
   it("lists both triggers with the combined lead and start date", () => {
     const { drawn } = page(entryOf(synced()));

@@ -1338,6 +1338,10 @@ export const session = {
   "session.pm-meter.cycle.points": "{reading} or {day}",
   "session.pm-meter.cycle.skip": "Skip cycle due {due}?",
   "session.pm-meter.cycle.endedAt": "{day} at {reading}",
+  "session.pm-meter.cycle.failedSteps": {
+    one: "Complete with {count} failed step",
+    other: "Complete with {count} failed steps",
+  },
   "session.pm-meter.cycle.share": "{percent}% of {of}",
   "session.pm-meter.cycle.meterGoverned": "Meter governed: {meter} vs {time}",
   "session.pm-meter.cycle.timeGoverned": "Time governed: {time} vs {meter}",

@@ -6,6 +6,7 @@ import {
   type PmRow,
   type PmRowOpenOrder,
   pmEndedText,
+  pmFailedStepsText,
   pmGovernedText,
   pmOpenOrderText,
   pmOrderSource,
@@ -166,6 +167,45 @@ test("a single trigger, a skip and an overdue cycle name no governing trigger", 
   assert.equal(pmGovernedText(outcome({ time_share: null }), f), null);
   assert.equal(pmGovernedText(outcome({ outcome: "skipped" }), f), null);
   assert.equal(pmGovernedText(outcome({ outcome: "overdue" }), f), null);
+});
+
+test("a cycle completed with failed steps leads with them, then its on-time result (#1059)", () => {
+  const done = outcome({
+    outcome: "late",
+    ended_on: "2026-11-03",
+    work_order_code: "WO-2391",
+    ended_reading: null,
+    failed_steps: 1,
+  });
+  const late = { word: "Late", reading: hr };
+  assert.deepEqual(pmFailedStepsText(done, late), {
+    title: "Complete with 1 failed step",
+    line: "Late · WO-2391 · Tue 3 Nov 2026",
+  });
+  assert.equal(
+    pmFailedStepsText({ ...done, failed_steps: 3 }, late)?.title,
+    "Complete with 3 failed steps",
+  );
+  assert.equal(
+    pmFailedStepsText({ ...done, ended_reading: 14_990 }, late)?.line,
+    "Late · WO-2391 · Tue 3 Nov 2026 at 14,990 hr",
+  );
+  assert.equal(
+    pmFailedStepsText({ ...done, work_order_code: null }, late)?.line,
+    "Late · Tue 3 Nov 2026",
+  );
+});
+
+test("only a completed cycle with a failed step changes Last outcome (#1059)", () => {
+  const at = { word: "On time", reading: hr };
+  const said = (extra: Partial<PmOutcome>) =>
+    pmFailedStepsText(outcome({ failed_steps: 2, ...extra }), at);
+  for (const kind of ["on_time", "early", "late"] as const)
+    assert.ok(said({ outcome: kind }), kind);
+  for (const kind of ["overdue", "skipped", "paused", "switched_off"] as const)
+    assert.equal(said({ outcome: kind }), null, kind);
+  assert.equal(said({ failed_steps: 0 }), null);
+  assert.equal(pmFailedStepsText(outcome(), at), null);
 });
 
 test("after Save PM the open order says what it keeps", () => {
