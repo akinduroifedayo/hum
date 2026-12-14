@@ -8,6 +8,7 @@ import { dayIn, pmCompliance, routeCycleRecordOf } from "@hum/session";
 import type { Change, Receipt } from "@hum/sync";
 import { runPmSweep } from "../src/pms.ts";
 import {
+  closeOutRuleAt,
   noCloseOutRequired,
   noonZone,
   readyToSchedule,
@@ -1662,6 +1663,38 @@ describe("a route's cycles (#522, PM rules 7 to 9)", () => {
       'work-orders.ts "cancelled"',
       "work-orders.ts step.to",
     ]);
+  });
+
+  it("completes a route whose stops with steps were all skipped, where the work type needs a checklist", async () => {
+    clock = date(6);
+    const rule = { close_automatically: false };
+    await closeOutRuleAt(h.appPool, site, "preventive", {
+      ...rule,
+      required: ["checklist"],
+    });
+    try {
+      const line = await place("Line 9");
+      const pump = await asset("Line 9 pump", line.id);
+      const fan = await asset("Line 9 fan", line.id);
+      const { pm } = await makeRoute(line.id, [
+        stop(pump, { checklist: [step("Guard fitted")] }),
+        stop(fan),
+      ]);
+      const order = await orderOf(pm.id);
+      await started(order);
+      const [atPump, atFan] = await checkpointIds(order);
+      await decide("Technician", order, atPump as string, {
+        status: "skipped",
+        reason: "Guard locked, no key on shift",
+      });
+      await decide("Technician", order, atFan as string, { status: "done" });
+      await move("Technician", order, "complete", "in_progress");
+    } finally {
+      await closeOutRuleAt(h.appPool, site, "preventive", {
+        ...rule,
+        required: [],
+      });
+    }
   });
 
   it("completes a reopened order again, its stops as they were decided", async () => {

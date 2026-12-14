@@ -7,6 +7,7 @@ import {
   type ChecklistStepFields,
   type ChecklistStepKind,
   type ChecklistTemplate,
+  type CheckpointResult,
   checklistCountLine,
   checklistResultOf,
   checklistSignoffOf,
@@ -15,6 +16,7 @@ import {
   checklistStepOf,
   checklistStepProblem,
   checklistTemplateOf,
+  checkpointResultOf,
   type LateChecklistResult,
   lateChecklistResultOf,
   limitsLine,
@@ -26,7 +28,10 @@ import {
   type StepState,
   signedOffLine,
   siteClock,
+  stepsHoldingComplete,
   type WorkOrder,
+  type WorkOrderCheckpoint,
+  workOrderCheckpointOf,
 } from "@hum/session";
 import { checklistCopy as words } from "./checklist-copy.ts";
 import type { IconId } from "./shell-model.ts";
@@ -44,6 +49,9 @@ export interface ChecklistRecord {
   results: ChecklistResult[];
   signoff: ChecklistSignoff | null;
   late: LateChecklistResult[];
+  /** A route's stops on this work order and how they were decided; empty for any other (#522). */
+  checkpoints: WorkOrderCheckpoint[];
+  checkpointResults: CheckpointResult[];
   /** What the person asking may do now (Hum's answer, not guessed here). */
   may: { build: boolean; record: boolean; sign: boolean };
 }
@@ -105,9 +113,23 @@ export function parseChecklistRecord(body: unknown): ChecklistRecord | null {
         created_by: body.signoff.signed_by,
       })
     : null;
+  const checkpoints = listOf(body.checkpoints ?? [], workOrderCheckpointOf);
+  const checkpointResults = listOf(
+    body.checkpoint_results ?? [],
+    checkpointResultOf,
+  );
   if (!steps || !results || !late || (body.signoff !== null && !signoff))
     return null;
-  return { steps, results, signoff, late, may: { build, record, sign } };
+  if (!checkpoints || !checkpointResults) return null;
+  return {
+    steps,
+    results,
+    signoff,
+    late,
+    checkpoints,
+    checkpointResults,
+    may: { build, record, sign },
+  };
 }
 
 export function parseTemplates(body: unknown): ChecklistTemplate[] | null {
@@ -118,13 +140,62 @@ export function parseTemplate(body: unknown): ChecklistTemplate | null {
   return isObject(body) ? checklistTemplateOf(body.template) : null;
 }
 
+/** The ids of the steps that hold Complete: none at a stop skipped or left out (#522). */
+const holdingOf = (record: ChecklistRecord) =>
+  new Set(
+    stepsHoldingComplete(
+      record.steps,
+      record.checkpoints,
+      record.checkpointResults,
+    ).map((step) => step.id),
+  );
+
+/** Every step in order; the ones that don't hold Complete are never missing. */
 export function stateOf(record: ChecklistRecord): ChecklistState {
-  return checklistState({
+  const state = checklistState({
     steps: record.steps,
     results: record.results,
     signoff: record.signoff,
     late: record.late,
   });
+  if (record.checkpoints.length === 0) return state;
+  const holding = holdingOf(record);
+  const sections = state.sections.map((section) => {
+    const steps = section.steps.map((step) => ({
+      ...step,
+      missing: step.missing && holding.has(step.step.id),
+    }));
+    return {
+      ...section,
+      steps,
+      required_left: steps.filter((step) => step.missing).length,
+    };
+  });
+  const missing = sections.flatMap((section) =>
+    section.steps.filter((step) => step.missing),
+  );
+  return {
+    ...state,
+    sections,
+    required_left: missing.length,
+    first_missing_step_id: missing[0]?.step.id ?? null,
+    done_for_complete: missing.length === 0,
+  };
+}
+
+/** The steps the next-step line picks from: not one at a stop skipped or left out. */
+export function stepsToDoOf(
+  record: ChecklistRecord,
+): Pick<ChecklistState, "sections" | "total"> {
+  const { sections, total } = stateOf(record);
+  const holding = holdingOf(record);
+  return {
+    total,
+    sections: sections.map((section) => ({
+      ...section,
+      steps: section.steps.filter((step) => holding.has(step.step.id)),
+    })),
+  };
 }
 
 /** Templates a Planner can apply: live ones, by name. */
