@@ -15,8 +15,10 @@ import {
   type PmCarriesRefusal,
   type PmOpenOrder,
   type PmPartDraft,
+  type PmVersionEntry,
   pmContentsOf,
   pmInstructionState,
+  pmVersionIntervalNote,
   sitePhotoTime,
   workOrderStatusLabels,
 } from "@hum/session";
@@ -301,6 +303,14 @@ export function versionByLine(
     ? pmCopy.byAt(version.created_by_name, when)
     : when;
 }
+
+export const versionRowLines = (
+  version: PmVersionEntry,
+  timeZone: string,
+): string =>
+  [versionByLine(version, timeZone), pmVersionIntervalNote(version)]
+    .filter(Boolean)
+    .join("\n");
 
 export const orderName = (order: PmOpenOrder) =>
   order.code ?? pmCopy.openWorkOrder;

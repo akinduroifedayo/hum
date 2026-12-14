@@ -35,6 +35,7 @@ import {
   remoteView,
   stepLine,
   versionByLine,
+  versionRowLines,
 } from "./contents.ts";
 import { pmCopy } from "./copy.ts";
 import { toleranceSource, toleranceText, workTypeText } from "./model.ts";
@@ -557,7 +558,7 @@ export function VersionHistoryPage({
                   ? pmCopy.versionCurrent(v.number)
                   : pmCopy.version(v.number)
               }
-              detail={versionByLine(v, data.timeZone)}
+              detail={versionRowLines(v, data.timeZone)}
               onPress={() => onOpen(v.number)}
             />
           ))}

@@ -4849,6 +4849,8 @@ export const mobile = {
     "A planned part needs fixing. Open Planned parts to see it.",
   "mobile.pms.copy.editSection": "Edit section",
   "mobile.pms.copy.openVersion": "View version {n}",
+  "mobile.pms.interval.foot":
+    "Nothing changes until you approve. Approve saves Version {version} in your name.",
   "mobile.pm-drafts.copy.actionName": "{action} {label}",
   "mobile.pm-drafts.copy.save": "Save",
   "mobile.pm-drafts.copy.unreachable":

@@ -85,6 +85,7 @@ import {
 import { pmCopy } from "./copy.ts";
 import type { PmDraftsApi } from "./drafts/api.ts";
 import { SavedProvenance } from "./drafts/SavedProvenance";
+import { IntervalProposal } from "./IntervalProposal";
 import {
   happenedText,
   mayEdit,
@@ -365,6 +366,11 @@ export function PmsScreen({
       onServerCopy={(detail) => {
         data.reads.put(`detail:${detail.pm.id}`, detail, new Date());
         keepServerCopy(detail.pm);
+      }}
+      onIntervalApproved={(detail) => {
+        setMessage(pmCopy.saved);
+        keepServerCopy(detail.pm);
+        afterSave(detail);
       }}
       onMessage={setMessage}
     />
@@ -902,6 +908,7 @@ function PmPage({
   onEdit,
   onUndo,
   onServerCopy,
+  onIntervalApproved,
   onMessage,
 }: {
   data: PhonePms;
@@ -914,6 +921,7 @@ function PmPage({
   onEdit: () => void;
   onUndo: (changeId: string) => void;
   onServerCopy: (detail: PmDetail) => void;
+  onIntervalApproved: (detail: PmDetail) => void;
   onMessage: (text: string) => void;
 }) {
   const { colors, platform, fontScale } = useShell();
@@ -1038,6 +1046,18 @@ function PmPage({
               onEdit={onEdit}
               onUndo={onUndo}
               onPush={push}
+              proposal={
+                <IntervalProposal
+                  data={data}
+                  entry={entry}
+                  onOpenWorkOrder={(id) =>
+                    onOpenWorkOrder(id, entry.node.pm.code ?? pmCopy.title)
+                  }
+                  onApproved={onIntervalApproved}
+                  onServerCopy={onServerCopy}
+                  onMessage={onMessage}
+                />
+              }
             />
           ) : data.held ? null : (
             <Banner
@@ -1138,6 +1158,7 @@ function PageBody({
   onEdit,
   onUndo,
   onPush,
+  proposal,
 }: {
   data: PhonePms;
   entry: PmEntry;
@@ -1149,6 +1170,7 @@ function PageBody({
   onEdit: () => void;
   onUndo: (changeId: string) => void;
   onPush: (page: PmPagePush) => void;
+  proposal: React.ReactNode;
 }) {
   const { platform } = useShell();
   const ios = platform === "ios";
@@ -1223,6 +1245,7 @@ function PageBody({
           />
         </View>
       ) : null}
+      {proposal}
       <Section>
         <InfoRow
           label={pmCopy.nextDue}

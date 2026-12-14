@@ -4,6 +4,8 @@ import {
   assetStateLabels,
   dayLabel,
   dayWithYear,
+  type IntervalDecisionRefusal,
+  intervalDecisionRefusal,
   PM_DEFAULT_SHARE,
   type Pm,
   type PmCapabilities,
@@ -506,6 +508,23 @@ export function parsePmApiError(body: unknown): PmApiError | null {
     ...(typeof problem === "string" && { problem }),
     ...(typeof index === "number" && { index }),
   };
+}
+
+export interface PmIntervalError extends PmApiError {
+  refusal: IntervalDecisionRefusal | null;
+}
+
+export function parsePmIntervalError(body: unknown): PmIntervalError | null {
+  const refused = parsePmApiError(body);
+  if (!refused) return null;
+  const { error } = refused;
+  const status =
+    error === "not_found"
+      ? 404
+      : error === "role_refused" || error === "not_yet_for_agents"
+        ? 403
+        : 409;
+  return { ...refused, refusal: intervalDecisionRefusal(body, status) };
 }
 
 export type PmSaveFailure =
