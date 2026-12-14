@@ -27,6 +27,7 @@ Close calls left out, so a change there needs no run:
 | `apps/server/src/app.ts` | Routes requests to the covered functions; the ended-access checks are in `auth.ts` and `sync.ts`. |
 | `apps/server/src/assets.ts`, `asset-downtime.ts`, `flags.ts`, `triage.ts`, `nameplate.ts` | They write a record's own fields after `sync.ts` decided that the change applies. For PMs, `assets.ts` only calls `pms.ts`. |
 | `apps/server/src/requests.ts` | A report sent online, with its own check on the request id. Not in the models; its endpoint tests cover it. |
+| `apps/server/src/agent-proposals.ts` | An outside agent's proposal (#572), online only, with its own check on the proposal id. A person's accept writes through `work-orders.ts`, as any edit on the web does. |
 | `apps/server/src/close-out-draft.ts` | Calls `closeIfAutomatic`; the wait for files is in `close-out.ts`. |
 | `apps/server/src/index.ts` | Starts the PM sweep; its steps are in `pms.ts`. |
 | `packages/session/src/pms.ts` | Previews a PM's dates with the engine and stores nothing. |
@@ -104,7 +105,7 @@ Exit 0 means every slice passed, every mutant was caught and every witness was r
 | `LateReadingCorrectsNextDue` | A completion reading confirmed late sets the next due reading as that completion would have, moved on until it is ahead of the meter. It scores nothing again, and an open work order stays open with the new due reading (PM rule 10). | `correct_by_cycle`, `both_correct_by_cycle`, `correct_ignored`, `correct_skips_open`, `correct_recreates` |
 | `RaisedOnlyWhenOverdue` | Raise now makes a work order only when the last completion is more than one interval old (PM rule 9). | `raise_any`; `raise_while_off` breaks `OffMakesNoWorkOrder` |
 
-The PM mutants are keyed `pm_<name>` in `MUTANTS`. `old_route_outcomes` is the code before a998b95, which recorded a paused route checkpoint as switched off when the PM was switched off, and `no_roll_forward` is `startPm` before it, which kept a start point in the past. The PM witnesses: each of the seven outcomes, two overdue due points, a route cancelled as paused, an asset PM and a route ended by Retired, a work order after a pause, a set-up due on day 0, a set-up switched off, Raise now, a rollover and a late reading each with a work order open, a late reading after cycles passed while the completed work order was open, the meter governing a completion, a paused cycle ended by the meter and one ended by the calendar, and `NeverResumedAfterPausedSkip`, a floating PM skipped as paused and then back in service. `resume_undoes_skip` is `resume` before #567, which restarted from the return day after that skip and brought back a due point already ended. `correct_by_cycle` is `completionReadingConfirmed` before #1033, which took overdue cycles recorded while the completed work order was open for later cycles and skipped the correction. `complete_repeats_recorded` is `advanceAfterCompletion` at f8da87c7, which counts a fixed meter PM's next due reading from an offline completion's earlier reading, so a due point already recorded overdue falls due again.
+The PM mutants are keyed `pm_<name>` in `MUTANTS`. `old_route_outcomes` is the code before a998b95, which recorded a paused route checkpoint as switched off when the PM was switched off, and `no_roll_forward` is `startPm` before it, which kept a start point in the past. The PM witnesses: each of the seven outcomes, two overdue due points, a route cancelled as paused, an asset PM and a route ended by Retired, a work order after a pause, a set-up due on day 0, a set-up switched off, Raise now, a rollover and a late reading each with a work order open, a late reading after cycles passed while the completed work order was open, the meter governing a completion, a paused cycle ended by the meter and one ended by the calendar, and `NeverResumedAfterPausedSkip`, a floating PM skipped as paused and then back in service. `resume_undoes_skip` is `resume` before #567, which restarted from the return day after that skip and brought back a due point already ended. `correct_by_cycle` is `completionReadingConfirmed` before #1033, which took overdue cycles recorded while the completed work order was open for later cycles and skipped the correction. `complete_repeats_recorded` is `advanceAfterCompletion` before #1038, which counted a fixed meter PM's next due reading from an offline completion's earlier reading, so a due point already recorded overdue fell due again.
 
 `OneChoiceSettles` and `SettledChoiceStays` guard the same code, so `no_clash_lock` may break either. Removing only the receipt check in `pushOne` breaks no rule: the `sync_change` primary key rolls the second copy back (`HumRollsBackDuplicate`), so `no_dedupe_or_key` removes both.
 
@@ -130,7 +131,7 @@ When a PR changes what a covered step does on purpose:
 
 ## Coverage
 
-Sync commit: `f8da87c79a8dfc4aefff34a3a17777cb8b5bad2e`. All three models were last confirmed to describe the code below at this commit on main, but for the two fixes under Scope. `--touches <sync commit>` lists what changed since.
+Sync commit: `3a89322881c68d1ae6907e4ce95629b2b7fa94d4`. All three models were last confirmed to describe the code below at this commit on main. `--touches <sync commit>` lists what changed since.
 
 | Model action | Code |
 | --- | --- |
@@ -192,7 +193,7 @@ For PMs: `needs_attention` as a shown state, reasons and causes (`switched_off_r
 
 The PM bounds leave out: on a meter, a fourth cycle and a reading more than three intervals from the start; on a combined PM, a fourth cycle, days past 4, readings past 3 and a start day off the grid. A path that needs more than that is not checked.
 
-The PM model describes two fixes that f8da87c7 does not have. Each is a mutant, so a passing run on code without the fix says nothing about that code: `correct_by_cycle` (fixed in #1033) and `complete_repeats_recorded` (open, reported on #516).
+TLC checks the model, not the TypeScript. A passing run says nothing about code that left the model, so compare each changed step with the coverage tables first. This model found the bugs fixed in #1033 and #1038.
 
 Known behavior the rules allow: a change saved after a restore, before the phone's first pull, still carries the old access stamp and goes to the review queue.
 

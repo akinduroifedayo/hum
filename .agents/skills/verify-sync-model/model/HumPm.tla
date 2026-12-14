@@ -240,8 +240,8 @@ Score(s, gov) == ScoreOn(s, IF Mutant = "score_on_calendar" /\ HasTime THEN "tim
 
 \* advanceAfterCompletion (PM rule 3, Never behind). `last` is the last confirmed reading, which
 \* is past the completion's own when the work was finished offline and synced late: a due reading
-\* it has passed is on record. complete_repeats_recorded counts from the completion's, as f8da87c7
-\* does.
+\* it has passed is on record. complete_repeats_recorded counts from the completion's, as the
+\* engine did before #1038.
 AdvanceAfterCompletion(s, gov, last) ==
   LET s1 == [s EXCEPT !.cycle = @ + 1]
       one(d, int, now) == IF Mutant = "complete_one_step" THEN d + int ELSE StepAhead(d, int, now)

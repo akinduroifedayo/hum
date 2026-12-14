@@ -239,7 +239,6 @@ const MUTANTS = {
     mutant: "raise_while_off",
     breaks: ["OffMakesNoWorkOrder"],
   },
-  // Meter and combined PMs (#519), rollovers and late readings (PM rule 10).
   pm_meter_no_catch_up: {
     instance: "pm_meter",
     mutant: "no_catch_up",
@@ -250,15 +249,11 @@ const MUTANTS = {
     mutant: "shift_skips_open",
     breaks: ["ShiftKeepsUseLeft"],
   },
-  // Main at f8da87c7: an order finished offline at an earlier reading syncs after a later
-  // cycle was recorded overdue, and that cycle falls due again.
   pm_complete_repeats_recorded: {
     instance: "pm_meter",
     mutant: "complete_repeats_recorded",
     breaks: ["FixedGridOnce"],
   },
-  // The check the engine had first: an overdue cycle passed while the order was open
-  // made it take the correction for a later cycle's.
   pm_correct_by_cycle: {
     instance: "pm_meter",
     mutant: "correct_by_cycle",
@@ -449,7 +444,6 @@ async function tlcJar() {
   return jar;
 }
 
-// The config with only the named rules.
 function onlyRules(text, rules) {
   const start = text.indexOf("INVARIANTS");
   const end = text.indexOf("CHECK_DEADLOCK");
@@ -565,7 +559,6 @@ if (process.argv.includes("--touches")) {
     throw new Error(
       `COVERED names files that are gone; find where their steps moved:\n${gone.join("\n")}`,
     );
-  // From the merge base, so main's own commits are not counted as the branch's.
   const changed = spawnSync(
     "git",
     ["diff", "--name-only", "--merge-base", rev, "--", ...COVERED, MIGRATIONS],
