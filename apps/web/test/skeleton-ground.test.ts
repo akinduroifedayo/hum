@@ -189,6 +189,12 @@ const hosts: Record<string, Host[]> = {
       /shell-sheet at-sheet/,
     ]),
   ],
+  "asset-types/DefaultPms.tsx": [
+    sheet("Default PMs on the asset type sheet", [
+      "asset-types/AssetTypesPage.tsx",
+      /shell-sheet at-sheet/,
+    ]),
+  ],
   "asset-types/TypeRail.tsx": [
     rails("Type rail", [
       "asset-types/TypeRail.tsx",
@@ -540,6 +546,7 @@ const hosts: Record<string, Host[]> = {
   "shell/WorkSheet.tsx": [
     sheet("Work sheet", ["shell/WorkSheet.tsx", /shell-sheet|loc-sheet/]),
   ],
+  "pms/AssetPms.tsx": [assetRecordPage("PMs on the asset's record page")],
   "pms/PmListStates.tsx": [
     own(
       "PM list, in its card on the wash",

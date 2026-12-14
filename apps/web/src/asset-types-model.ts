@@ -762,6 +762,14 @@ export function activityLine(entry: AssetTypeActivity): ActivityLine {
       return { title: a.archived, detail: null };
     case "restore":
       return { title: a.restored, detail: null };
+    case "add-default-pm":
+      return { title: a.defaultPmAdded, detail: text(after.title) || null };
+    case "edit-default-pm":
+      return { title: a.defaultPmEdited, detail: text(after.title) || null };
+    case "move-default-pm":
+      return { title: a.defaultPmMoved, detail: text(after.title) || null };
+    case "remove-default-pm":
+      return { title: a.defaultPmRemoved, detail: text(before.title) || null };
     default:
       return { title: a.edited, detail: null };
   }

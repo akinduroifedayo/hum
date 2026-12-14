@@ -57,7 +57,9 @@ import {
   type PeopleError,
   parseAddAgentRequest,
   parseAddPersonRequest,
+  parseAgentGrantRequest,
   parseAgentProposalBody,
+  parseAgentReadOnlyRequest,
   parseAssetCommand,
   parseAuditFilter,
   parseCategoryCorrection,
@@ -342,8 +344,14 @@ const PEOPLE_STATUS = {
   guest_end_date_passed: 409,
 } as const satisfies Record<PeopleError["error"], ContentfulStatusCode>;
 
-const { email_taken: _, ...AGENT_STATUS } = PEOPLE_STATUS;
-AGENT_STATUS satisfies Record<AgentError["error"], ContentfulStatusCode>;
+const { email_taken: _, ...AGENT_PEOPLE_STATUS } = PEOPLE_STATUS;
+const AGENT_STATUS = {
+  ...AGENT_PEOPLE_STATUS,
+  never_for_agents: 403,
+  not_yet_for_agents: 403,
+  no_grant_needed: 400,
+  role_refused: 403,
+} as const satisfies Record<AgentError["error"], ContentfulStatusCode>;
 
 const GUEST_STATUS = {
   bad_request: 400,
@@ -449,6 +457,7 @@ const AGENT_PROPOSE_STATUS = {
   person_only: 403,
   not_yet_for_agents: 403,
   role_refused: 403,
+  agent_read_only: 403,
 } as const satisfies Record<AgentProposeError["error"], ContentfulStatusCode>;
 
 const HOLD_REASONS_STATUS = {
@@ -1120,7 +1129,12 @@ export function createApp({
     const route = matchedRoutes(c).find((r) => r.method !== "ALL");
     const call = agentCall(c.req.method, route?.path ?? null);
     if (call === "person_only") return refuse("person_only", 403);
-    if (call === "not_yet") return refuse("not_yet_for_agents", 403);
+    // A read-only agent hears why first, for a write it could otherwise make one day.
+    if (call === "not_yet")
+      return refuse(
+        caller.readOnly ? "agent_read_only" : "not_yet_for_agents",
+        403,
+      );
     agentCallers.set(c.req.raw, caller);
     await next();
   });
@@ -1611,6 +1625,22 @@ export function createApp({
         return UUID.test(keyId)
           ? agents.revokeKey(actorId, agentId, keyId.toLowerCase())
           : Promise.resolve({ error: "not_found" } as const);
+      }),
+    );
+    app.put(
+      "/api/agents/:id/grants",
+      agentRoute(async (actorId, agentId, c) => {
+        const request = parseAgentGrantRequest(await readBody(c));
+        if ("error" in request) return request;
+        return agents.setGrant(actorId, agentId, request);
+      }),
+    );
+    app.put(
+      "/api/agents/:id/read-only",
+      agentRoute(async (actorId, agentId, c) => {
+        const request = parseAgentReadOnlyRequest(await readBody(c));
+        if ("error" in request) return request;
+        return agents.setReadOnly(actorId, agentId, request);
       }),
     );
   }
@@ -2295,6 +2325,7 @@ export function createApp({
       if ("error" in call) return proposeError(c, call);
       const result = await agentProposals.propose(caller, call);
       if ("error" in result) return proposeError(c, result);
+      if ("written" in result) return c.json({ written: result.written }, 200);
       return c.json({ proposal: result.proposal }, result.created ? 202 : 200);
     };
 

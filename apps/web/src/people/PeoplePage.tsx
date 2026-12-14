@@ -31,6 +31,7 @@ import {
   SegmentedControl,
   SegmentedControlItem,
 } from "@/segmented-control.tsx";
+import { agentRowMeta } from "../agent-grants-model.ts";
 import {
   type AgentFailure,
   type AgentsApi,
@@ -72,7 +73,8 @@ import { copy, type Layout } from "../shell-model.ts";
 import { statesCopy } from "../states-copy.ts";
 import { AddAgent, type AgentAddOutcome } from "./AddAgent.tsx";
 import { type AddOutcome, AddPerson, PersonAdded } from "./AddPerson.tsx";
-import { AgentActivity, AgentPage } from "./AgentPage.tsx";
+import { AgentActivity } from "./AgentLastActivity.tsx";
+import { AgentPage } from "./AgentPage.tsx";
 import {
   AccessPill,
   Avatar,
@@ -98,6 +100,8 @@ export interface PeoplePageProps {
   /** The `Kind` filter to start with: Manage › Agents opens `Agents` (#552). */
   kind?: PeopleKind;
   agentsApi?: AgentsApi;
+  /** Opens the audit trail filtered to an agent; unset when the trail can't open. */
+  openAgentTrail?: (agentId: string) => void;
 }
 
 /** What the sheet shows; `null` is the first person, or 51-06 when nobody else is here. */
@@ -175,6 +179,7 @@ function AgentListRow({
 }) {
   const ending = rowKeyEnding(row);
   const roles = agentRoles(row);
+  const meta = agentRowMeta(row, agentsCopy.keyRevoked);
   return (
     <li>
       <button
@@ -195,7 +200,13 @@ function AgentListRow({
               would otherwise squeeze the name out. */}
           <span className="agent-row-foot">
             <span className="person-row-meta agent-row-roles">{roles}</span>
-            {ending ? null : <Badge icon="lock">{agentsCopy.keyRevoked}</Badge>}
+            {meta?.kind === "pill" ? (
+              <Badge icon={meta.icon}>{meta.text}</Badge>
+            ) : meta ? (
+              <span className="agent-row-key agent-row-writes">
+                {meta.text}
+              </span>
+            ) : null}
             <span className="agent-row-key">{ending ?? agentsCopy.noKey}</span>
           </span>
         </span>
@@ -597,6 +608,7 @@ export function PeoplePage({
   openPerson = null,
   kind: startKind = "people",
   agentsApi: givenAgentsApi,
+  openAgentTrail,
 }: PeoplePageProps) {
   const compact = layout === "compact";
   const site = currentSite(session);
@@ -905,6 +917,9 @@ export function PeoplePage({
         onShown={setAgentShown}
         onChanged={load}
         onGone={onAgentGone}
+        onOpenTrail={
+          openAgentTrail ? () => openAgentTrail(shown.id) : undefined
+        }
       />
     );
   else if (kind === "agents")
@@ -1081,7 +1096,14 @@ export function PeoplePage({
         />
       ) : null}
       {!compact && railAgent ? (
-        <AgentActivity agent={railAgent} timeZone={site.time_zone} rail />
+        <AgentActivity
+          agent={railAgent}
+          timeZone={site.time_zone}
+          rail
+          onOpenTrail={
+            openAgentTrail ? () => openAgentTrail(railAgent.id) : undefined
+          }
+        />
       ) : null}
     </>
   );

@@ -235,6 +235,8 @@ export const ROUTE_RULES = {
   "PATCH /api/agents/:id/roles": agents,
   "POST /api/agents/:id/keys": agents,
   "POST /api/agents/:id/keys/:keyId/revoke": agents,
+  "PUT /api/agents/:id/grants": agents,
+  "PUT /api/agents/:id/read-only": agents,
   "GET /api/mcp": agentKey,
   "POST /api/mcp": agentKey,
   "GET /api/sites/:siteId/guests": inviteGuest,

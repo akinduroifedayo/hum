@@ -74,6 +74,7 @@ export function AuditTrailScreen({
   mayExport,
   maySeeEmails,
   record,
+  actor = null,
   onAway,
   onClose,
 }: {
@@ -82,6 +83,8 @@ export function AuditTrailScreen({
   maySeeEmails: boolean;
   /** Opened from a record's `Open in audit trail`: the Record filter is on. */
   record: RecordPick | null;
+  /** Opened from an agent's `Open in audit trail`: the Person filter is on (#573). */
+  actor?: { id: string; name: string } | null;
   /** Leaving while an export is preparing: SignedIn follows it from here. */
   onAway: (away: AwayExport) => void;
   onClose: () => void;
@@ -94,6 +97,7 @@ export function AuditTrailScreen({
   const [picked, setPicked] = useState<TrailFilters>({
     ...noFilters,
     record,
+    actor: actor?.id ?? null,
   });
   const [typed, setTyped] = useState("");
   const [picking, setPicking] = useState<Picking>(null);
@@ -145,7 +149,8 @@ export function AuditTrailScreen({
   const personName =
     picked.actor === null
       ? null
-      : (trail?.people.find((p) => p.id === picked.actor)?.name ?? null);
+      : (trail?.people.find((p) => p.id === picked.actor)?.name ??
+        (picked.actor === actor?.id ? actor.name : null));
   const exportFilters = [
     searching ? `${words.search}: ${picked.q.trim()}` : null,
     picked.range === "any" ? null : filterCopy.ranges[picked.range],

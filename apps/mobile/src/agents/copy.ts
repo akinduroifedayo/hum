@@ -1,9 +1,10 @@
 import { t } from "@hum/i18n/mobile";
 
 /**
- * Every word the phone shows for outside agents (#571, DESIGN *Outside
- * agents: proposals and agent settings*). Phones never add an agent or issue
- * a key, so none of those words are here.
+ * Every word the phone shows for outside agents (#571, #573, DESIGN *Outside
+ * agents: proposals and agent settings*). Phones never add an agent, issue
+ * a key or set a grant, so none of those words are here. The read-only and
+ * Last activity words are shared with web, in `agentGrantCopy`.
  */
 
 export const kindFilter = {
@@ -52,8 +53,8 @@ export const agentScreen = {
     t("mobile.agents.copy.agentScreen.revokedBy", { name, time }),
   lastActivity: t("mobile.agents.copy.agentScreen.lastActivity"),
   keyLastUsed: t("mobile.agents.copy.agentScreen.keyLastUsed"),
-  /** The #151 web-only guard, without grants: this slice has none. */
-  webOnly: t("mobile.agents.copy.agentScreen.webOnly"),
+  /** The #151 web-only guard: grants are never set on phones. */
+  webOnly: t("mobile.agents.copy.agentScreen.webOnlyGrants"),
 };
 
 export const onlyAdmin = {
@@ -61,6 +62,11 @@ export const onlyAdmin = {
     t("mobile.agents.copy.onlyAdmin.sites", { sites, name }),
   company: (name: string) =>
     t("mobile.agents.copy.onlyAdmin.company", { name }),
+  /** The same line once the server sends read-only (#573). */
+  sitesReadOnly: (sites: string, name: string) =>
+    t("mobile.agents.copy.onlyAdmin.sitesReadOnly", { sites, name }),
+  companyReadOnly: (name: string) =>
+    t("mobile.agents.copy.onlyAdmin.companyReadOnly", { name }),
   hiddenOne: t("mobile.agents.copy.onlyAdmin.hiddenOne"),
   hiddenMany: (count: number) =>
     t("mobile.agents.copy.onlyAdmin.hiddenMany", { count }),
@@ -78,4 +84,10 @@ export const revokeKey = {
   revoke: t("mobile.agents.copy.revokeKey.revoke"),
   /** For "Your roles at <site> no longer let you …". */
   refused: t("mobile.agents.copy.revokeKey.refused"),
+};
+
+export const readOnly = {
+  /** For "Your roles at <site> no longer let you …". */
+  refused: t("mobile.agents.copy.readOnly.refused"),
+  failed: t("mobile.agents.copy.readOnly.failed"),
 };

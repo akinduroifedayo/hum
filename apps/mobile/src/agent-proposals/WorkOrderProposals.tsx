@@ -2,6 +2,7 @@ import {
   type AgentProposalView,
   UNDO_MS,
   type WorkOrderAgentField,
+  type WorkOrderGrantField,
 } from "@hum/session";
 import { spacing } from "@hum/tokens";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -25,12 +26,15 @@ import type { PhoneProposals } from "./phone.ts";
 export interface WorkOrderProposalsState {
   views: AgentProposalView[];
   fields: WorkOrderAgentField[];
+  /** Fields an agent wrote under a grant (#573). */
+  grantFields: WorkOrderGrantField[];
   failed: boolean;
   reload: () => void;
 }
 
 /**
- * The open work order's waiting proposals and its agent-set fields (#572).
+ * The open work order's waiting proposals and its agent-set fields (#572,
+ * #573).
  * Read online only, again after each sync; the phone keeps no copy.
  */
 export function useWorkOrderProposals(
@@ -44,6 +48,7 @@ export function useWorkOrderProposals(
 } {
   const [views, show] = useState<AgentProposalView[]>([]);
   const [fields, setFields] = useState<WorkOrderAgentField[]>([]);
+  const [grantFields, setGrantFields] = useState<WorkOrderGrantField[]>([]);
   const [failed, setFailed] = useState(false);
   const api = proposals?.api;
   const online = proposals?.online ?? false;
@@ -67,7 +72,10 @@ export function useWorkOrderProposals(
       if (waiting.kind === "ok") show(waiting.value.proposals);
       else if (waiting.kind === "refused") show([]);
       setFailed(waiting.kind === "unreachable");
-      if (agent.kind === "ok") setFields(agent.value);
+      if (agent.kind === "ok") {
+        setFields(agent.value.confirmed);
+        setGrantFields(agent.value.granted);
+      }
     });
   }, [api, online, workOrderId]);
   // A decision here outranks a read that left before it.
@@ -80,7 +88,7 @@ export function useWorkOrderProposals(
   );
   // A proposal made or decided elsewhere leaves the record's version alone, so each sync reads again.
   useEffect(reload, [reload, version, syncedAt]);
-  return { views, fields, failed, reload, setViews };
+  return { views, fields, grantFields, failed, reload, setViews };
 }
 
 /**

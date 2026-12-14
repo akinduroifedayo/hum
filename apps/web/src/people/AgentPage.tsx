@@ -2,6 +2,8 @@ import {
   type AgentDetail,
   type AgentKey,
   type AgentWithKey,
+  agentGrantCopy,
+  agentGrantToast,
   type IssuedAgentKey,
   mayMakeRoleEdit,
   openRoleEdit,
@@ -13,6 +15,11 @@ import {
 import { iconSize } from "@hum/tokens";
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { Badge } from "@/badge.tsx";
+import {
+  type AgentSwitch,
+  grantRefusal,
+  siteGrantCount,
+} from "../agent-grants-model.ts";
 import type { AgentFailure, AgentsApi } from "../agents-api.ts";
 import { agentsCopy } from "../agents-copy.ts";
 import {
@@ -20,7 +27,6 @@ import {
   agentPageReducer,
   agentSubLine,
   keyDetail,
-  keyLastUsed,
   mayUseKeys,
   onlyAdminLine,
   openAgentPage,
@@ -33,6 +39,12 @@ import { SourceTile } from "../audit/AuditEntry.tsx";
 import { peopleCopy, refusedAction } from "../people-copy.ts";
 import { shortDay } from "../people-model.ts";
 import { Icon } from "../shell/Icon.tsx";
+import {
+  AgentGrants,
+  AgentNeverGranted,
+  AgentReadOnly,
+} from "./AgentGrants.tsx";
+import { AgentActivity } from "./AgentLastActivity.tsx";
 import { CopyButton, copyText, LinkField } from "./CopyLink.tsx";
 import {
   ChangeButton,
@@ -170,6 +182,10 @@ function AgentRoles({
   const open = (edit: RoleEdit) =>
     online && !editing && mayMakeRoleEdit(holder, edit) ? edit : null;
   const companyEdit = open(openRoleEdit(holder, { scope: "company" }));
+  const count = (siteId: string) => {
+    const text = siteGrantCount(agent, siteId);
+    return text ? <span className="agent-grant-count">{text}</span> : null;
+  };
   const addEdit = agent.addable_sites[0]
     ? open(
         openRoleEdit(holder, {
@@ -213,11 +229,14 @@ function AgentRoles({
                 {s.code}
               </span>
               <span className="site-role-name">{s.name}</span>
-              <RoleChips
-                roles={s.roles}
-                muted={false}
-                inherited={agent.company_role}
-              />
+              <span className="agent-role-cell">
+                <RoleChips
+                  roles={s.roles}
+                  muted={false}
+                  inherited={agent.company_role}
+                />
+                {count(s.id)}
+              </span>
               {change ? (
                 <ChangeButton
                   label={peopleCopy.changeRolesAt(s.name)}
@@ -251,52 +270,10 @@ function AgentRoles({
   );
 }
 
-/** `Key last used`, one time per active key (#553): the rail, or the last section. */
-export function AgentActivity({
-  agent,
-  timeZone,
-  rail,
-}: {
-  agent: AgentDetail;
-  timeZone: string;
-  rail: boolean;
-}) {
-  const lines = keyLastUsed(agent.keys, new Date(), timeZone);
-  const body = (
-    <dl className="agent-activity">
-      <dt>{agentsCopy.keyLastUsed}</dt>
-      {lines.length > 0 ? (
-        lines.map((line) => (
-          <dd key={line} className="agent-mono">
-            {line}
-          </dd>
-        ))
-      ) : (
-        <dd>{agentsCopy.noKey}</dd>
-      )}
-    </dl>
-  );
-  return rail ? (
-    <aside
-      className="shell-rail audit-record-rail"
-      aria-label={agentsCopy.lastActivity}
-    >
-      <div className="rail-head">
-        <h2 className="audit-rail-heading">{agentsCopy.lastActivity}</h2>
-      </div>
-      <div className="rail-body">{body}</div>
-    </aside>
-  ) : (
-    <section className="audit-record-section">
-      <h2 className="audit-rail-heading">{agentsCopy.lastActivity}</h2>
-      {body}
-    </section>
-  );
-}
-
 /**
- * An outside agent's page (DESIGN.md "Agent detail", #571): header, roles,
- * keys, and Last activity on compact layouts. Opened from its People row.
+ * An outside agent's page (DESIGN.md "Agent detail", #571, #573): header,
+ * roles, read-only, grants, never granted, keys, and Last activity on compact
+ * layouts. Opened from its People row.
  */
 export function AgentPage({
   id,
@@ -311,6 +288,7 @@ export function AgentPage({
   onShown,
   onChanged,
   onGone,
+  onOpenTrail,
 }: {
   id: string;
   /**
@@ -331,6 +309,8 @@ export function AgentPage({
   onChanged: () => void;
   /** Out of the Admin's sight, or gone: back to the list. */
   onGone: () => void;
+  /** Opens the audit trail filtered to this agent; unset when it can't open. */
+  onOpenTrail?: () => void;
 }) {
   const [added] = useState(issued !== null);
   const [page, dispatch] = useReducer(agentPageReducer, null, () =>
@@ -415,6 +395,49 @@ export function AgentPage({
     });
   };
 
+  // A switch saves at once and is never queued: offline, it can't be pressed.
+  const saveSwitch = (change: AgentSwitch) => {
+    if (page.kind !== "ready" || sending.current || page.busy || !online)
+      return;
+    const shown = page.agent;
+    sending.current = true;
+    dispatch({ type: "switch_started", change });
+    const request =
+      change.kind === "grant"
+        ? api.setGrant(id, {
+            site_id: change.site_id,
+            action: change.action,
+            on: change.on,
+          })
+        : api.setReadOnly(id, { on: change.on });
+    request.then((result) => {
+      if (result.ok) {
+        const code =
+          change.kind === "grant"
+            ? shown.grants?.find((g) => g.site_id === change.site_id)?.code
+            : undefined;
+        if (change.kind === "grant" && code && result.value.agent)
+          notify(agentGrantToast(shown.name, change.action, code, change.on));
+        answered(result.value.agent);
+        return;
+      }
+      const reason = grantRefusal(result.error);
+      if (reason) {
+        sending.current = false;
+        dispatch({ type: "refused" });
+        notify(reason);
+        load();
+        return;
+      }
+      failed(
+        result.error,
+        change.kind === "grant"
+          ? agentsCopy.refusedGrants
+          : agentsCopy.refusedReadOnly,
+      );
+    });
+  };
+
   const issueKey = () => {
     if (page.kind !== "ready" || sending.current || page.busy) return;
     if (!mayUseKeys(page.agent, online)) return;
@@ -474,6 +497,10 @@ export function AgentPage({
           <Badge icon="lock" className="person-head-pill">
             {agentsCopy.keyRevoked}
           </Badge>
+        ) : agent.read_only ? (
+          <Badge icon="hold" className="person-head-pill">
+            {agentGrantCopy.readOnly}
+          </Badge>
         ) : null}
       </header>
 
@@ -492,15 +519,32 @@ export function AgentPage({
         onCancel={() => dispatch({ type: "edit_closed" })}
       />
 
+      <AgentReadOnly
+        agent={agent}
+        online={online}
+        saving={page.saving}
+        disabled={page.busy !== null}
+        adminLine={
+          agent.may_act ? null : onlyAdminLine(agent.name, agent.admins)
+        }
+        onSwitch={saveSwitch}
+      />
+
+      <AgentGrants
+        agent={agent}
+        online={online}
+        saving={page.saving}
+        disabled={page.busy !== null}
+        timeZone={site.time_zone}
+        onSwitch={saveSwitch}
+      />
+
+      <AgentNeverGranted />
+
       <section className="person-section">
         <div className="person-section-head">
           <h2 className="person-section-title">{agentsCopy.key}</h2>
         </div>
-        {agent.may_act ? null : (
-          <p className="person-note">
-            {onlyAdminLine(agent.name, agent.admins)}
-          </p>
-        )}
         {agent.may_act && !online ? (
           <p className="person-note">{peopleCopy.offlineChange}</p>
         ) : null}
@@ -564,7 +608,12 @@ export function AgentPage({
       </section>
 
       {compact ? (
-        <AgentActivity agent={agent} timeZone={site.time_zone} rail={false} />
+        <AgentActivity
+          agent={agent}
+          timeZone={site.time_zone}
+          rail={false}
+          onOpenTrail={onOpenTrail}
+        />
       ) : null}
 
       {revoking && keysUsable ? (

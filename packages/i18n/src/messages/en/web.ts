@@ -127,11 +127,17 @@ export const web = {
     one: "1 other site",
     other: "{count} other sites",
   },
-  "web.agents-copy.agentsCopy.onlyAdminAt":
-    "Only an Admin at {sites} can change {name}’s key.",
-  "web.agents-copy.agentsCopy.onlyCompanyAdmin":
-    "Only a company-level Admin can change {name}’s key.",
+  "web.agents-copy.agentsCopy.onlyAdminAtSettings":
+    "Only an Admin at {sites} can change {name}’s key and read-only.",
+  "web.agents-copy.agentsCopy.onlyCompanyAdminSettings":
+    "Only a company-level Admin can change {name}’s key and read-only.",
   "web.agents-copy.agentsCopy.youreAdminAt": "You’re Admin at {sites}.",
+  "web.agents-copy.agentsCopy.readOnlyOn": "On",
+  "web.agents-copy.agentsCopy.readOnlyOff": "Off",
+  "web.agents-copy.agentsCopy.neverGranted": "Never granted",
+  "web.agents-copy.agentsCopy.refusedGrants": "change this agent’s grants",
+  "web.agents-copy.agentsCopy.refusedReadOnly":
+    "change this agent’s key and read-only",
   "web.agent-proposals-copy.proposalsCopy.segment": "Agent proposals",
   "web.agent-proposals-copy.proposalsCopy.intro":
     "Changes outside agents want to make at {site}. Nothing is saved until a person confirms.",
@@ -745,6 +751,14 @@ export const web = {
   "web.asset-types-copy.assetTypesCopy.activityActions.archived": "Archived",
   "web.asset-types-copy.assetTypesCopy.activityActions.restored":
     "Brought back",
+  "web.asset-types-copy.assetTypesCopy.activityActions.defaultPmAdded":
+    "Added default PM",
+  "web.asset-types-copy.assetTypesCopy.activityActions.defaultPmEdited":
+    "Edited default PM",
+  "web.asset-types-copy.assetTypesCopy.activityActions.defaultPmMoved":
+    "Moved default PM",
+  "web.asset-types-copy.assetTypesCopy.activityActions.defaultPmRemoved":
+    "Removed default PM",
   "web.asset-types-copy.assetTypesCopy.systemActor": "Hum",
   "web.asset-types-copy.assetTypesCopy.activityValuesKept": "Saved values kept",
   "web.asset-types-copy.assetTypesCopy.activityOrder": "New order: {join}",
@@ -6267,4 +6281,22 @@ export const web = {
   "web.pm-drafts.unlinkName": "Remove the link to {title}",
   "web.pm-drafts.unlinked": "Procedure link removed",
   "web.pm-drafts.unlinkFailed": "Couldn’t remove the link. Try again.",
+  "web.default-pms.back": "Back to {type}",
+  "web.default-pms.more": "More about {type}",
+  "web.default-pms.toastAdded": "{title} added to the {type} defaults.",
+  "web.default-pms.toastSaved": "{title} saved.",
+  "web.default-pms.toastRemoved": "{title} removed from the {type} defaults.",
+  "web.default-pms.leaveIntro":
+    "Your changes to this default PM aren’t saved. Leaving discards them.",
+  "web.default-pms.changedTitle": "This default PM changed",
+  "web.default-pms.changedBody":
+    "Someone else saved it first. What you typed is kept, and the current values are shown below. Saving applies your edits to it.",
+  "web.default-pms.goneTitle": "This default PM was removed",
+  "web.default-pms.goneBody":
+    "Someone else removed it first. What you typed is kept here, but it can’t be saved.",
+  "web.default-pms.current": "Current default PM",
+  "web.default-pms.stepActions": "Actions for step {place}",
+  "web.asset-pms.heading": "PMs",
+  "web.asset-pms.none": "No PMs on this asset yet.",
+  "web.asset-pms.loadFailed": "Couldn’t load this asset’s PMs",
 } as const satisfies Catalog;

@@ -561,6 +561,18 @@ export const assetTypesCopy = {
       }),
     archived: t("web.asset-types-copy.assetTypesCopy.activityActions.archived"),
     restored: t("web.asset-types-copy.assetTypesCopy.activityActions.restored"),
+    defaultPmAdded: t(
+      "web.asset-types-copy.assetTypesCopy.activityActions.defaultPmAdded",
+    ),
+    defaultPmEdited: t(
+      "web.asset-types-copy.assetTypesCopy.activityActions.defaultPmEdited",
+    ),
+    defaultPmMoved: t(
+      "web.asset-types-copy.assetTypesCopy.activityActions.defaultPmMoved",
+    ),
+    defaultPmRemoved: t(
+      "web.asset-types-copy.assetTypesCopy.activityActions.defaultPmRemoved",
+    ),
   },
   activityWho: (actor: string, when: string) => `${actor} · ${when}`,
   systemActor: t("web.asset-types-copy.assetTypesCopy.systemActor"),

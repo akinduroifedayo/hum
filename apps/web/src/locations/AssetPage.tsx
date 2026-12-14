@@ -245,6 +245,7 @@ export function AssetPage({
   labelSelection,
   documents,
   work,
+  pms,
   cost,
   meters,
   mainPhoto,
@@ -259,6 +260,7 @@ export function AssetPage({
   labelSelection?: LabelSelection;
   documents?: ReactNode;
   work?: ReactNode;
+  pms?: ReactNode;
   cost?: (place: AssetCostPlace) => ReactNode;
   meters?: ReactNode;
   mainPhoto?: MainPhotoAccess;
@@ -551,6 +553,7 @@ export function AssetPage({
       <div className="wo-record-body">
         <div className="wo-record-left">
           {work}
+          {pms}
           {childAssets}
           {meters}
           {documents}

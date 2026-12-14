@@ -142,6 +142,8 @@ export interface AgentProposalAgent {
   key_ending: string;
   /** When that key was revoked; the proposal still waits for a person (#557). */
   key_revoked_at: string | null;
+  /** When the agent was switched read-only, and by whom; the proposal still waits (#573). */
+  read_only?: { at: string; by_name: string | null } | null;
 }
 
 export interface AgentProposalRecord {
@@ -318,7 +320,10 @@ export interface AgentProposalDecision {
 
 /** Why Hum refused an agent's proposing call. Each comes with a plain `reason`. */
 export type AgentProposeCode =
-  | Extract<AgentCallCode, "person_only" | "not_yet_for_agents">
+  | Extract<
+      AgentCallCode,
+      "person_only" | "not_yet_for_agents" | "agent_read_only"
+    >
   /** 403: the agent's role couldn't make this change by hand (AI rule 7). */
   | "role_refused"
   /** 400: every proposal must say why (AI rule 3). */
@@ -427,6 +432,11 @@ const ROLE_WITH_ARTICLE: Record<Role, string> = perLanguage(() => ({
   Manager: t("session.agentProposals.role.manager"),
   Admin: t("session.agentProposals.role.admin"),
 }));
+
+/** `a Planner`, `an Admin`. */
+export function roleWithArticle(role: Role): string {
+  return ROLE_WITH_ARTICLE[role];
+}
 
 /** A field's label in the proposal table: `Scheduled`. */
 export function proposalFieldLabel(field: AgentProposalField): string {
@@ -621,6 +631,8 @@ export function agentProposeReason(code: AgentProposeCode): string {
       return t("session.agents.call.personOnly");
     case "not_yet_for_agents":
       return t("session.agents.call.notYet");
+    case "agent_read_only":
+      return t("session.agents.call.readOnly");
     case "role_refused":
       return t("session.agentProposals.refused.roleRefused");
     case "reason_required":
@@ -898,6 +910,15 @@ export function parseAgentProposalView(
       key_revoked_at: nullable(agent.key_revoked_at, (v) =>
         str(v, `${path}.agent.key_revoked_at`),
       ),
+      read_only: nullable(agent.read_only, (v) => {
+        const readOnly = object(v, `${path}.agent.read_only`);
+        return {
+          at: str(readOnly.at, `${path}.agent.read_only.at`),
+          by_name: nullable(readOnly.by_name, (n) =>
+            str(n, `${path}.agent.read_only.by_name`),
+          ),
+        };
+      }),
     },
     record: nullable(body.record, (v) => {
       const r = object(v, `${path}.record`);
@@ -1184,6 +1205,7 @@ export function parseAgentProposeError(
   switch (body.error) {
     case "person_only":
     case "not_yet_for_agents":
+    case "agent_read_only":
     case "role_refused":
     case "reason_required":
     case "override_not_allowed":

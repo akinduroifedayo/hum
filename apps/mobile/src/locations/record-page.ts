@@ -71,6 +71,7 @@ export function assetLeadOf({
 
 export const assetDetailsOrder = [
   "work",
+  "pms",
   "specification",
   "meters",
   "flags",
