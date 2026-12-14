@@ -10,6 +10,9 @@ import {
   agentGrantCount,
   agentLastChangeLine,
   dayText,
+  firstNameOf,
+  keyOffNote,
+  keysOffFor,
   type PersonRef,
   type Role,
   roleName,
@@ -51,6 +54,17 @@ export function agentSubLine(agent: { acts_for: PersonRef | null }): string {
     : agentRow.serviceAccount;
 }
 
+/** The People row's sub-line: `Acts for Lena Okafor · access ended 13 Dec` while its keys are off (#1008). */
+export function agentRowSubLine(
+  agent: Pick<AgentRow, "acts_for">,
+  timeZone: string,
+): string {
+  const off = keysOffFor(agent);
+  return off
+    ? agentRow.actsForEnded(off.name, dayText(new Date(off.ended_at), timeZone))
+    : agentSubLine(agent);
+}
+
 /** `…7Q2m`: the only part of a key Hum shows again. */
 export const keyEnding = (lastFour: string) => agentRow.keyEnding(lastFour);
 
@@ -71,17 +85,25 @@ export function rowKey(row: Pick<AgentRow, "key_endings">): {
 
 /**
  * A row's trailing meta before the key ending (DESIGN *People rows for
- * agents*): one pill, `Key revoked` before `Read-only`, else the grant
- * count when the reader is Admin at the listed site.
+ * agents*): one pill, `Key revoked` before `Key off` (#1008) before
+ * `Read-only`, else the grant count when the reader is Admin at the listed
+ * site.
  */
 export function rowMeta(
-  row: Pick<AgentRow, "key_endings" | "read_only" | "grant_count">,
+  row: Pick<AgentRow, "key_endings" | "read_only" | "grant_count"> &
+    Partial<Pick<AgentRow, "acts_for">>,
 ):
-  | { kind: "pill"; icon: "lock" | "hold"; label: string }
+  | { kind: "pill"; icon: "lock" | "people" | "hold"; label: string }
   | { kind: "text"; label: string }
   | null {
   if (rowKey(row).revoked)
     return { kind: "pill", icon: "lock", label: agentRow.keyRevoked };
+  if (keysOffFor(row))
+    return {
+      kind: "pill",
+      icon: "people",
+      label: agentRow.keyOff(row.key_endings.length),
+    };
   if (row.read_only)
     return { kind: "pill", icon: "hold", label: agentGrantCopy.readOnly };
   return row.grant_count == null
@@ -147,16 +169,21 @@ export function whenText(at: string, timeZone: string, now: Date): string {
 /**
  * One active key: `Key ending in` + the mono four, then
  * `Issued 2 Dec by Priya Natarajan · no expiry · works for the API and the MCP server · Last used 09:12`.
+ * While its keys are off (#1008), `off` is `Off until Lena’s access is
+ * restored`, its own line under the ending.
  */
 export function keyLine(
   key: AgentKey,
   timeZone: string,
   now: Date,
-): { lead: string; lastFour: string; meta: string } {
+  agent?: Pick<AgentDetail, "acts_for">,
+): { lead: string; lastFour: string; off: string | null; meta: string } {
   const day = dayText(new Date(key.issued_at), timeZone);
+  const off = agent ? keysOffFor(agent) : null;
   return {
     lead: agentScreen.keyEndingIn,
     lastFour: key.last_four,
+    off: off ? agentScreen.offUntil(firstNameOf(off.name)) : null,
     meta: [
       key.issued_by_name
         ? agentScreen.issuedBy(day, key.issued_by_name)
@@ -168,6 +195,14 @@ export function keyLine(
         : agentScreen.notUsedYet,
     ].join(" · "),
   };
+}
+
+/** The Key off note under the header (#1008), with the day at the site; null when it doesn't apply. */
+export function agentKeyOffNote(
+  detail: AgentDetail,
+  timeZone: string,
+): { title: string; body: string } | null {
+  return keyOffNote(detail, (iso) => dayText(new Date(iso), timeZone));
 }
 
 /** Last activity's `Key last used`, one per active key: `…7Q2m · 09:12`. */

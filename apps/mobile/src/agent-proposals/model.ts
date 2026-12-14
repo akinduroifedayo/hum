@@ -16,12 +16,14 @@ import {
   assetStateLabels,
   closedLine,
   dayLabel,
+  dayText,
   dayWithYear,
   decidedLine,
   formatHours,
   isClock,
   isDay,
   isMonoProposalField,
+  keyOffLine,
   keyRevokedLine,
   liveCrews,
   liveShifts,
@@ -331,6 +333,8 @@ export interface BlockHeader {
   revoked: string | null;
   /** The agent was switched read-only after it proposed (#573): the same. */
   paused: string | null;
+  /** The person it acts for lost access (#1008): the same, while its key lives. */
+  keyOff: string | null;
 }
 
 export function blockHeader(
@@ -357,6 +361,15 @@ export function blockHeader(
           view.may_decide,
         )
       : null,
+    keyOff:
+      view.agent.key_off && !view.agent.key_revoked_at
+        ? keyOffLine(
+            view.agent.name,
+            view.agent.key_off,
+            dayText(new Date(view.agent.key_off.ended_at), timeZone),
+            view.may_decide,
+          )
+        : null,
   };
 }
 

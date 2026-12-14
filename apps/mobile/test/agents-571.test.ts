@@ -190,6 +190,7 @@ describe("agent screen (#571)", () => {
     assert.deepEqual(model.keyLine(key({}), TZ, NOW), {
       lead: "Key ending in",
       lastFour: "7Q2m",
+      off: null,
       meta: "Issued 2 Dec by Priya Natarajan · no expiry · works for the API and the MCP server · Last used 09:12",
     });
     assert.equal(
@@ -275,6 +276,81 @@ describe("agent screen (#571)", () => {
     assert.deepEqual(model.agentOutcome({ kind: "unreachable" }), {
       kind: "unreachable",
     });
+  });
+});
+
+describe("an agent whose person's access ended (#1008)", () => {
+  const lena = {
+    id: "p-1",
+    name: "Lena Okafor",
+    access_ended_at: "2026-12-03T15:00:00Z",
+  };
+  const off = (over: Partial<AgentDetail> = {}) =>
+    detail({ name: "Lena’s assistant", acts_for: lena, ...over });
+
+  it("says on the row when access ended, and pills Key off or Keys off after Key revoked", () => {
+    assert.equal(
+      model.agentRowSubLine(row({ acts_for: lena }), TZ),
+      "Acts for Lena Okafor · access ended 3 Dec",
+    );
+    assert.equal(
+      model.agentRowSubLine(
+        row({ acts_for: { ...lena, access_ended_at: null } }),
+        TZ,
+      ),
+      "Acts for Lena Okafor · own key",
+    );
+    assert.deepEqual(model.rowMeta(row({ acts_for: lena, read_only: true })), {
+      kind: "pill",
+      icon: "people",
+      label: "Key off",
+    });
+    assert.deepEqual(
+      model.rowMeta(row({ acts_for: lena, key_endings: ["aa11", "7Q2m"] })),
+      { kind: "pill", icon: "people", label: "Keys off" },
+    );
+    assert.deepEqual(model.rowMeta(row({ acts_for: lena, key_endings: [] })), {
+      kind: "pill",
+      icon: "lock",
+      label: "Key revoked",
+    });
+  });
+
+  it("writes a key as off until access is restored, under its ending", () => {
+    assert.deepEqual(model.keyLine(key({}), TZ, NOW, off()), {
+      lead: "Key ending in",
+      lastFour: "7Q2m",
+      off: "Off until Lena’s access is restored",
+      meta: "Issued 2 Dec by Priya Natarajan · no expiry · works for the API and the MCP server · Last used 09:12",
+    });
+    assert.equal(model.keyLine(key({}), TZ, NOW, detail({})).off, null);
+  });
+
+  it("writes the screen's note for one key, many keys, a revoked key and waiting proposals", () => {
+    assert.deepEqual(model.agentKeyOffNote(off(), TZ), {
+      title: "Key off: Lena Okafor’s access ended 3 Dec",
+      body: "Calls from Lena’s assistant are refused. The same key works again if an Admin restores Lena’s access.",
+    });
+    assert.deepEqual(
+      model.agentKeyOffNote(
+        off({
+          keys: [key({}), key({ id: "k-2", last_four: "aa11" })],
+          revoked_keys: true,
+          waiting_proposals: 3,
+        }),
+        TZ,
+      ),
+      {
+        title: "Keys off: Lena Okafor’s access ended 3 Dec",
+        body: "Calls from Lena’s assistant are refused. The same keys work again if an Admin restores Lena’s access. Revoked keys stay revoked. 3 proposals still wait for a person.",
+      },
+    );
+    assert.equal(
+      model.agentKeyOffNote(off({ waiting_proposals: 1 }), TZ)?.body,
+      "Calls from Lena’s assistant are refused. The same key works again if an Admin restores Lena’s access. 1 proposal still waits for a person.",
+    );
+    assert.equal(model.agentKeyOffNote(off({ keys: [] }), TZ), null);
+    assert.equal(model.agentKeyOffNote(detail({}), TZ), null);
   });
 });
 

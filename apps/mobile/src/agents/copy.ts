@@ -18,6 +18,9 @@ export const agentRow = {
   serviceAccount: t("mobile.agents.copy.agentRow.serviceAccount"),
   actsFor: (name: string) => t("mobile.agents.copy.agentRow.actsFor", { name }),
   keyRevoked: t("mobile.agents.copy.agentRow.keyRevoked"),
+  actsForEnded: (name: string, day: string) =>
+    t("mobile.agents.copy.agentRow.actsForEnded", { name, day }),
+  keyOff: (count: number) => t("mobile.agents.copy.agentRow.keyOff", { count }),
   keyEnding: (lastFour: string) =>
     t("mobile.agents.copy.agentRow.keyEnding", { lastFour }),
   noKey: t("mobile.agents.copy.agentRow.noKey"),
@@ -46,6 +49,8 @@ export const agentScreen = {
   lastUsed: (time: string) =>
     t("mobile.agents.copy.agentScreen.lastUsed", { time }),
   notUsedYet: t("mobile.agents.copy.agentScreen.notUsedYet"),
+  offUntil: (first: string) =>
+    t("mobile.agents.copy.agentScreen.offUntil", { first }),
   revoke: t("mobile.agents.copy.agentScreen.revoke"),
   revoked: (time: string) =>
     t("mobile.agents.copy.agentScreen.revoked", { time }),
