@@ -163,6 +163,14 @@ const toleranceShare = (): Shown => ({
       : UNSHOWN,
 });
 
+const complianceTarget = (): Shown => ({
+  name: t("server.pm.compliance_target"),
+  show: (value) =>
+    typeof value === "number"
+      ? t("server.pm.compliance_target_value", { value })
+      : UNSHOWN,
+});
+
 /** A calendar day (`2026-12-03`): `Thu 3 Dec 2026`. */
 const calendarDay = (name: string): Shown => ({
   name,
@@ -797,6 +805,7 @@ export const AUDIT_COLUMNS = perLanguage(
       site: {
         ...RECORD,
         pm_tolerance_share: toleranceShare(),
+        pm_compliance_target: complianceTarget(),
         ...hidden("organisation_id"),
         name: literal(t("server.audit-columns.AUDIT_COLUMNS.site.name")),
         time_zone: literal(

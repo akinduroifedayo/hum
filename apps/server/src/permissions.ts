@@ -196,6 +196,10 @@ export const ROUTE_RULES = {
     kind: "action",
     action: "editSites",
   },
+  "PUT /api/sites/:siteId/pm-compliance-target": {
+    kind: "action",
+    action: "editSites",
+  },
   "GET /health": health,
   "GET /api/health": health,
   "GET /api/comments": { ...readAssigned, requestOwner: true },

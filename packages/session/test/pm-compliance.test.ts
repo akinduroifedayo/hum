@@ -16,6 +16,7 @@ import {
   pmComplianceRange,
   pmComplianceReport,
   pmComplianceShare,
+  pmComplianceTargetProblem,
   pmDay,
   startPm,
   stepPm,
@@ -865,5 +866,15 @@ describe("PM compliance (#523)", () => {
       [iso(20), iso(10)],
     );
     assert.equal(r.site.rate, 100);
+  });
+
+  it("target: a whole percent from 1 to 100, or null to clear it", () => {
+    for (const ok of [1, 100, null])
+      assert.equal(pmComplianceTargetProblem(ok), null, String(ok));
+    assert.equal(pmComplianceTargetProblem(0), "out_of_range");
+    assert.equal(pmComplianceTargetProblem(101), "out_of_range");
+    assert.equal(pmComplianceTargetProblem(1.5), "not_whole_percent");
+    assert.equal(pmComplianceTargetProblem("95"), "not_whole_percent");
+    assert.equal(pmComplianceTargetProblem(undefined), "not_whole_percent");
   });
 });

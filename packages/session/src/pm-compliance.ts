@@ -98,6 +98,16 @@ export function pmComplianceShare(n: number, due: number): number | null {
   return due > 0 ? Math.floor((200 * n + due) / (2 * due)) : null;
 }
 
+/** Why a site can't take this PM compliance target: a whole percent from 1 to 100, or null to clear it. */
+export function pmComplianceTargetProblem(
+  value: unknown,
+): "not_whole_percent" | "out_of_range" | null {
+  if (value === null) return null;
+  if (typeof value !== "number" || !Number.isInteger(value))
+    return "not_whole_percent";
+  return value < 1 || value > 100 ? "out_of_range" : null;
+}
+
 // ——— the range ———
 
 export const PM_COMPLIANCE_DAYS = [7, 30, 90] as const;
