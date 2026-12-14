@@ -1,4 +1,4 @@
-import { type AgentProposalView, type Priority, UNDO_MS } from "@hum/session";
+import { type AgentProposalView, UNDO_MS } from "@hum/session";
 import { spacing } from "@hum/tokens";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
@@ -11,12 +11,10 @@ import { blockCopy, decisionCopy, queueCopy } from "./copy.ts";
 import {
   confirmBody,
   createTitle,
-  type DecisionOutcome,
   decisionOutcome,
   type EditLists,
   type ProposalPick,
   placeLine,
-  urgencyOption,
   withDecision,
 } from "./model.ts";
 import { ProposalBlock } from "./ProposalBlock";
@@ -52,7 +50,6 @@ export function CreatePreview({
   const [waited, setWaited] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const [seen, setSeen] = useState<Priority | null>(null);
   const live = useRef(true);
   useEffect(
     () => () => {
@@ -87,10 +84,10 @@ export function CreatePreview({
       decided: AgentProposalView,
       created: { id: string; code: string } | null,
     ) => void,
-  ): Promise<DecisionOutcome["kind"] | null> => {
+  ): Promise<void> => {
     setBusy(true);
     const outcome = decisionOutcome(await send());
-    if (!live.current) return null;
+    if (!live.current) return;
     setBusy(false);
     setFailed(outcome.kind === "failed");
     setProblem(outcome.kind === "refused" ? outcome.line : null);
@@ -114,11 +111,9 @@ export function CreatePreview({
         proposals.sync();
         break;
     }
-    return outcome.kind;
   };
 
   const confirm = (shown: AgentProposalView, pick: ProposalPick) => {
-    const picked = urgencyOption(shown, pick.urgency)?.priority ?? null;
     void decide(
       shown,
       () => api.confirm(shown.id, confirmBody(shown, pick)),
@@ -138,10 +133,7 @@ export function CreatePreview({
           });
         onDone();
       },
-    ).then((kind) => {
-      // Hum refused on a moved priority: the block shows the level picked against the new one.
-      if (kind === "changed") setSeen(picked);
-    });
+    );
   };
 
   const reject = (shown: AgentProposalView, reason: string) =>
@@ -200,7 +192,6 @@ export function CreatePreview({
         offlineSince={proposals.offlineSince}
         busy={busy}
         lists={lists}
-        seenPriority={seen}
         problem={problem}
         onConfirm={(pick) => confirm(view, pick)}
         onReject={(reason) => reject(view, reason)}

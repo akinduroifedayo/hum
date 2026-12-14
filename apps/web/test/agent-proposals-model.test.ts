@@ -445,10 +445,10 @@ describe("a create's priority", () => {
         rescored: { asset_code: "AST-0304", at: "2026-12-09T09:20:00.000Z" },
       },
     });
-    assert.deepEqual(priorityChange(createView(), after, "high", TZ), {
-      to: 1,
-      line: "Priority changed from 2 to 1: AST-0304 was rescored at 09:20. Confirm saves Priority 1.",
-    });
+    assert.equal(
+      priorityChange(createView(), after, "high", TZ),
+      "Priority changed from 2 to 1: AST-0304 was rescored at 09:20. Confirm saves Priority 1.",
+    );
     assert.equal(priorityChange(createView(), after, "low", TZ), null);
     assert.equal(priorityChange(createView(), after, null, TZ), null);
   });

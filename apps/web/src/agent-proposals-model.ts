@@ -284,30 +284,22 @@ export function confirmBody(
 }
 
 /** The `Changed` mark on a create's priority after a rescore. */
-export interface PriorityChange {
-  to: Priority;
-  line: string;
-}
-
 export function priorityChange(
   was: AgentProposalView,
   now: AgentProposalView,
   urgency: Urgency | null,
   timeZone: string,
-): PriorityChange | null {
+): string | null {
   const from = priorityFor(was, urgency);
   const to = priorityFor(now, urgency);
   if (from === null || to === null || from === to) return null;
   const rescored = now.urgency?.rescored ?? null;
-  return {
+  return priorityChangedLine(
+    from,
     to,
-    line: priorityChangedLine(
-      from,
-      to,
-      rescored,
-      rescored ? siteClock(rescored.at, timeZone) : "",
-    ),
-  };
+    rescored,
+    rescored ? siteClock(rescored.at, timeZone) : "",
+  );
 }
 
 /** What the screen does with a refused decision (DESIGN.md #554, Foundation rule 10). */

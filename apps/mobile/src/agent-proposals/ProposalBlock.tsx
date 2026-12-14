@@ -36,6 +36,7 @@ import {
   staleNote,
   suggestsLine,
   typedControl,
+  urgencyOption,
 } from "./model.ts";
 import { RejectSheet } from "./RejectSheet";
 
@@ -53,7 +54,6 @@ export function ProposalBlock({
   offlineSince,
   busy,
   lists,
-  seenPriority,
   problem,
   onConfirm,
   onReject,
@@ -67,8 +67,6 @@ export function ProposalBlock({
   /** A decision on its way: the buttons wait. */
   busy: boolean;
   lists: EditLists;
-  /** A create: the priority the person saw when they confirmed, until Hum agrees. */
-  seenPriority: Priority | null;
   /** Why Hum refused the last confirm, until the next decision. */
   problem: string | null;
   onConfirm: (pick: ProposalPick) => void;
@@ -78,6 +76,12 @@ export function ProposalBlock({
   const { colors } = useShell();
   const [choices, setChoices] = useState<ProposalPick["choices"]>({});
   const [urgency, setUrgency] = useState<Urgency | null>(null);
+  /** The level shown when the person picked the urgency. */
+  const [seen, setSeen] = useState<Priority | null>(null);
+  const pickUrgency = (u: Urgency) => {
+    setUrgency(u);
+    setSeen(urgencyOption(view, u)?.priority ?? null);
+  };
   const [raw, setRaw] = useState<Raw | null>(null);
   const [rejecting, setRejecting] = useState(false);
   const [sourcesOpen, setSourcesOpen] = useState(false);
@@ -104,9 +108,7 @@ export function ProposalBlock({
     );
   const [before, after] = splitOnce(header.meta, header.time);
   const sources = sourcesLine(view.sources);
-  const priority = create
-    ? priorityRow(view, urgency, seenPriority, timeZone)
-    : null;
+  const priority = create ? priorityRow(view, urgency, seen, timeZone) : null;
   const suggests = create ? suggestsLine(view) : null;
 
   return (
@@ -136,7 +138,7 @@ export function ProposalBlock({
         {stale ? <Note tone="amber" icon="alert" body={stale} /> : null}
         {create ? (
           <View style={styles.field}>
-            <UrgencyList value={urgency} error={null} onChange={setUrgency} />
+            <UrgencyList value={urgency} error={null} onChange={pickUrgency} />
             {suggests ? (
               <HumText type="meta" color={colors.textSecondary}>
                 {suggests}

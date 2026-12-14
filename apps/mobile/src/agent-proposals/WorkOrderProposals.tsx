@@ -253,7 +253,6 @@ export function WorkOrderProposals({
           offlineSince={proposals.offlineSince}
           busy={busy === view.id}
           lists={lists}
-          seenPriority={null}
           problem={refused?.id === view.id ? refused.line : null}
           onConfirm={(pick) => void confirm(view, pick)}
           onReject={(reason) => void reject(view, reason)}

@@ -40,8 +40,8 @@ import {
   editsOf,
   isMonoField,
   latestStaleRow,
-  type PriorityChange,
   type ProposalPick,
+  priorityChange,
   priorityFor,
   type Typed,
   tableKind,
@@ -86,7 +86,6 @@ export function ProposalBlock({
   timeZone,
   busy,
   options,
-  priorityChange: rescore = null,
   keys,
   onNeedOptions,
   onConfirm,
@@ -102,8 +101,6 @@ export function ProposalBlock({
   busy: boolean;
   /** The site's sub-types, shifts, crews and people, for Edit. */
   options: WorkOrdersView | null;
-  /** A rescore Hum refused the last confirm for, and the urgency it was for. */
-  priorityChange?: { urgency: Urgency; change: PriorityChange } | null;
   keys?: Ref<BlockKeys>;
   onNeedOptions?: () => void;
   onConfirm: (pick: ProposalPick) => Promise<boolean>;
@@ -115,6 +112,8 @@ export function ProposalBlock({
   const [choices, setChoices] = useState<ProposalPick["choices"]>({});
   const [drafts, setDrafts] = useState<Drafts | null>(null);
   const [urgency, setUrgency] = useState<Urgency | null>(null);
+  /** The proposal as it was when the person picked the urgency. */
+  const [pickedOn, setPickedOn] = useState(view);
   const [rejecting, setRejecting] = useState(false);
   const mode = blockMode(view, online, timeZone);
   const pick: ProposalPick = { choices, drafts, urgency };
@@ -194,9 +193,8 @@ export function ProposalBlock({
     );
   };
 
-  const priorityChange =
-    rescore && rescore.urgency === urgency ? rescore.change : null;
-  const priority = priorityChange?.to ?? priorityFor(view, urgency);
+  const moved = priorityChange(pickedOn, view, urgency, timeZone);
+  const priority = priorityFor(view, urgency);
   const confirmLabel =
     kind === "stale" || view.kind === "create"
       ? copy.confirmChoices
@@ -256,7 +254,10 @@ export function ProposalBlock({
                 aria-labelledby={`ap-urgency-${view.id}`}
                 selectedKeys={urgency ? [urgency] : []}
                 isDisabled={busy}
-                onSelectionChange={onChoice<Urgency>(setUrgency)}
+                onSelectionChange={onChoice<Urgency>((u) => {
+                  setUrgency(u);
+                  setPickedOn(view);
+                })}
               >
                 {urgencies.map((u) => (
                   <SegmentedControlItem key={u} id={u}>
@@ -359,7 +360,7 @@ export function ProposalBlock({
           </div>
         ))}
         {view.kind === "create" ? (
-          <div className={`ap-tr${priorityChange ? " is-changed" : ""}`}>
+          <div className={`ap-tr${moved ? " is-changed" : ""}`}>
             <span className="ap-field">{proposalFieldLabel("priority")}</span>
             <span className="ap-priority">
               {priority === null ? (
@@ -368,7 +369,7 @@ export function ProposalBlock({
                 <>
                   <span className="ap-proposed">
                     {words.priority(priority)}
-                    {priorityChange ? (
+                    {moved ? (
                       <span className="ap-changed-word">
                         <Icon id="alert" size={14} />
                         {copy.changed}
@@ -376,7 +377,7 @@ export function ProposalBlock({
                     ) : null}
                   </span>
                   <span className="ap-small">
-                    {priorityChange?.line ?? copy.prioritySaved}
+                    {moved ?? copy.prioritySaved}
                   </span>
                 </>
               )}

@@ -4,7 +4,6 @@ import {
   type AgentProposalSource,
   type AgentProposalView,
   siteClock,
-  type Urgency,
   type WorkOrdersView,
   whatChanges,
 } from "@hum/session";
@@ -30,9 +29,7 @@ import {
   earlierWord,
   keepOpen,
   nextAfter,
-  type PriorityChange,
   type ProposalPick,
-  priorityChange,
   proposalKey,
   refusalOf,
   roleText,
@@ -115,11 +112,6 @@ export function AgentProposalsInbox({
   const [selected, setSelected] = useState<string | null>(null);
   const [detail, setDetail] = useState<Detail | null>(null);
   const [busy, setBusy] = useState(false);
-  const [rescore, setRescore] = useState<{
-    id: string;
-    urgency: Urgency;
-    change: PriorityChange;
-  } | null>(null);
   const [options, setOptions] = useState<WorkOrdersView | null>(null);
   const [pushed, setPushed] = useState(false);
   const blockKeys = useRef<BlockKeys>(null);
@@ -262,21 +254,9 @@ export function AgentProposalsInbox({
     });
   };
 
-  const refused = (
-    shown: AgentProposalView,
-    failure: ProposalFailure,
-    pick?: ProposalPick,
-  ) => {
+  const refused = (shown: AgentProposalView, failure: ProposalFailure) => {
     const refusal = refusalOf(failure);
     if (refusal.kind === "replace") {
-      const change = pick?.urgency
-        ? priorityChange(shown, refusal.view, pick.urgency, timeZone)
-        : null;
-      setRescore(
-        change && pick?.urgency
-          ? { id: shown.id, urgency: pick.urgency, change }
-          : null,
-      );
       put(refusal.view);
       if (refusal.toast) notify(refusal.toast);
     } else if (refusal.kind === "decided")
@@ -306,15 +286,9 @@ export function AgentProposalsInbox({
     if (!result.ok) {
       if (result.error.error === "no_connection")
         notify(copy.offline(siteClock(new Date().toISOString(), timeZone)));
-      else
-        refused(
-          shown,
-          result.error,
-          decision.kind === "confirm" ? decision.pick : undefined,
-        );
+      else refused(shown, result.error);
       return false;
     }
-    setRescore(null);
     const made = result.value.work_order;
     const text = decisionToast(shown, decision, made);
     leave(shown.id);
@@ -552,7 +526,6 @@ export function AgentProposalsInbox({
           timeZone={timeZone}
           busy={busy}
           options={options}
-          priorityChange={rescore?.id === view.id ? rescore : null}
           keys={blockKeys}
           onNeedOptions={needOptions}
           onConfirm={(pick) => decide(view, { kind: "confirm", pick })}
