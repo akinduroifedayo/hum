@@ -510,7 +510,7 @@ describe("the state calls to Hum (#520)", () => {
     pm_tolerance_days: 3,
   };
 
-  it("sends the reason with a switch-off and no body with the others", async () => {
+  it("sends the reason with a switch-off and an empty object with the others", async () => {
     const { api, sent } = server({ pm: pm(), outcomes: [] });
     await api.switchOff(PM_ID, "Line rebuilt");
     await api.switchOn(PM_ID);
@@ -521,8 +521,8 @@ describe("the state calls to Hum (#520)", () => {
         method: "POST",
         body: { reason: "Line rebuilt" },
       },
-      { url: `${base}/${PM_ID}/switch-on`, method: "POST", body: undefined },
-      { url: `${base}/${PM_ID}/raise`, method: "POST", body: undefined },
+      { url: `${base}/${PM_ID}/switch-on`, method: "POST", body: {} },
+      { url: `${base}/${PM_ID}/raise`, method: "POST", body: {} },
     ]);
   });
 

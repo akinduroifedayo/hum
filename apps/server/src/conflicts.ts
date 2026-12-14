@@ -1,6 +1,7 @@
 import { updateRecord, withActor } from "@hum/db";
 import { recordText } from "@hum/i18n/session";
 import {
+  checkpointReviewName,
   parseReviewRow,
   UNDO_GRACE_MS,
   UNDO_HOLD_MS,
@@ -175,6 +176,25 @@ const ENTRY_WORK_ORDER_SQL = `(
     LEFT JOIN asset a ON a.id = w.asset_id AND a.site_id = w.site_id
     WHERE ch.change_id = c.change_id AND w.site_id = c.site_id)`;
 
+/**
+ * A route's checkpoint result or step (#522): its work order, named by the
+ * checkpoint, with the checkpoint's asset's Retired.
+ */
+const CHECKPOINT_ENTRY_SQL = `(
+    SELECT jsonb_build_object('id', w.id, 'code', w.code, 'name', w.title, 'state', w.status,
+                              'asset_retired', a.state = 'retired', 'version', 0,
+                              'field_versions', '{}'::jsonb,
+                              'checkpoint', CASE WHEN k.id IS NOT NULL THEN
+                                jsonb_build_object('position', k.position, 'name', a.name, 'code', a.code) END)
+    FROM sync_change ch
+    JOIN work_order w ON w.id::text = ch.payload -> 'fields' ->> 'work_order_id'
+    LEFT JOIN checklist_step s ON s.work_order_id = w.id
+      AND s.id::text = ch.payload -> 'fields' ->> 'step_id'
+    LEFT JOIN work_order_checkpoint k ON k.work_order_id = w.id
+      AND (k.id::text = ch.payload -> 'fields' ->> 'checkpoint_id' OR k.id = s.checkpoint_id)
+    LEFT JOIN asset a ON a.id = coalesce(k.asset_id, w.asset_id) AND a.site_id = w.site_id
+    WHERE ch.change_id = c.change_id AND w.site_id = c.site_id)`;
+
 const RECORD_SQL = `CASE c.table_name
   WHEN 'asset' THEN (SELECT to_jsonb(a) FROM asset a WHERE a.id = c.record_id AND a.site_id = c.site_id)
   WHEN 'location' THEN (SELECT to_jsonb(l) FROM location l WHERE l.id = c.record_id AND l.site_id = c.site_id)
@@ -190,9 +210,14 @@ const RECORD_SQL = `CASE c.table_name
     WHERE w.id = c.record_id AND w.site_id = c.site_id)
   WHEN 'work_order_time' THEN ${ENTRY_WORK_ORDER_SQL}
   WHEN 'media' THEN ${ENTRY_WORK_ORDER_SQL}
-  WHEN 'meter_reading' THEN (SELECT jsonb_build_object('name', m.name, 'version',0,'field_versions','{}'::jsonb,'id',r.work_order_id)
-    FROM meter_reading r JOIN meter m ON m.id=r.meter_id AND m.site_id=r.site_id WHERE r.id=c.record_id AND r.site_id=c.site_id)
-  WHEN 'checklist_result' THEN ${ENTRY_WORK_ORDER_SQL}
+  WHEN 'meter_reading' THEN (SELECT jsonb_build_object('name', m.name, 'version',0,'field_versions','{}'::jsonb,'id',r.work_order_id,
+      'checkpoint', CASE WHEN k.id IS NOT NULL THEN jsonb_build_object('position', k.position, 'name', a.name, 'code', a.code) END)
+    FROM meter_reading r JOIN meter m ON m.id=r.meter_id AND m.site_id=r.site_id
+    LEFT JOIN work_order_checkpoint k ON k.work_order_id=r.work_order_id AND k.asset_id=m.asset_id AND k.deleted_at IS NULL
+    LEFT JOIN asset a ON a.id=k.asset_id
+    WHERE r.id=c.record_id AND r.site_id=c.site_id)
+  WHEN 'checklist_result' THEN ${CHECKPOINT_ENTRY_SQL}
+  WHEN 'checkpoint_result' THEN ${CHECKPOINT_ENTRY_SQL}
   WHEN 'checklist_signoff' THEN ${ENTRY_WORK_ORDER_SQL}
   WHEN 'request' THEN (
     SELECT jsonb_build_object('name', r.description, 'state', r.state,
@@ -214,6 +239,19 @@ const REFUSAL_RECORD_SQL = `CASE ch.table_name
     LEFT JOIN work_order_closeout co ON co.id = w.id AND co.site_id = w.site_id
     WHERE w.id = ch.record_id AND w.site_id = ch.site_id)
 END`;
+
+/** A review entry's record name: a route's checkpoint by its number and asset (#522). */
+function reviewName(record: Record<string, unknown>): string | null {
+  const checkpoint = record.checkpoint as
+    | { position: number; name: string; code: string }
+    | null
+    | undefined;
+  if (checkpoint) return checkpointReviewName(checkpoint.position, checkpoint);
+  return recordText(
+    record.name_message_key,
+    typeof record.name === "string" ? record.name : null,
+  );
+}
 
 /**
  * The web's Conflict Inbox reads (#76). Choices go through
@@ -381,10 +419,7 @@ export function createConflictsService({
             record && (row.table_name !== "request" || row.detail === true)
               ? {
                   code: typeof record.code === "string" ? record.code : null,
-                  name: recordText(
-                    record.name_message_key,
-                    typeof record.name === "string" ? record.name : null,
-                  ),
+                  name: reviewName(record),
                   state: typeof record.state === "string" ? record.state : null,
                   location_id:
                     typeof record.location_id === "string"

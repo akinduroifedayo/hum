@@ -355,6 +355,8 @@ export interface PickValue {
 export interface PartUsed {
   name: string;
   quantity: number;
+  /** On a route's work order, the stop's asset the part went into (#522). */
+  asset_id?: string;
 }
 
 export const confirmReasons = ["has_left", "access_ended", "other"] as const;
@@ -421,6 +423,9 @@ function pickValueOf(value: unknown): PickValue | null | undefined {
   return { key: value.key, text: value.text };
 }
 
+const PART_ASSET =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 function partsOf(value: unknown): PartUsed[] | null | undefined {
   if (value === null) return null;
   if (!Array.isArray(value) || value.length > MAX_PARTS) return undefined;
@@ -428,13 +433,24 @@ function partsOf(value: unknown): PartUsed[] | null | undefined {
   for (const p of value) {
     if (
       !isObject(p) ||
-      !exactKeys(p, ["name", "quantity"]) ||
+      !(
+        exactKeys(p, ["name", "quantity"]) ||
+        (exactKeys(p, ["name", "quantity", "asset_id"]) &&
+          typeof p.asset_id === "string" &&
+          PART_ASSET.test(p.asset_id))
+      ) ||
       !isText(p.name, MAX_PART_NAME_LENGTH) ||
       typeof p.quantity !== "number" ||
       !Number.isFinite(p.quantity)
     )
       return undefined;
-    out.push({ name: p.name, quantity: p.quantity });
+    out.push({
+      name: p.name,
+      quantity: p.quantity,
+      ...(typeof p.asset_id === "string" && {
+        asset_id: p.asset_id.toLowerCase(),
+      }),
+    });
   }
   return out;
 }
@@ -552,6 +568,7 @@ export function normaliseCloseOutChanges(
       changes.parts_used?.map((p) => ({
         name: p.name.trim(),
         quantity: p.quantity,
+        ...(p.asset_id !== undefined && { asset_id: p.asset_id }),
       })) ?? null;
   if ("note" in changes) {
     const note = changes.note?.trim() ?? "";

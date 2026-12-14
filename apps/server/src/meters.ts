@@ -15,6 +15,7 @@ import { actAs, heldList, mayDo, rolesAt, rolesOnWorkOrder } from "./access.ts";
 import { emitEvent } from "./events.ts";
 import { type Meter, readMeterHistory } from "./meter-history.ts";
 import { lockMeterForPms, lockPmOrdersOnMeter, settleMeterPms } from "./pms.ts";
+import { checkpointAssetsOf } from "./route-checkpoints.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 function id(x: unknown): x is string {
@@ -156,17 +157,19 @@ async function lockMeter(
 export async function recordMeterReading(
   tx: ActorTx,
   site: string,
-  input: RecordReading,
+  given: RecordReading,
   heldForReview = false,
   assetId?: string,
   now = new Date(),
 ) {
+  let input = given;
   // A counted reading can move a PM work order: those orders before the meter.
-  if (!heldForReview) await lockPmOrdersOnMeter(tx, site, input.meter_id);
+  if (!heldForReview) await lockPmOrdersOnMeter(tx, site, given.meter_id);
   let held = await rolesAt(tx.client, tx.actor, site);
-  let orderAsset: string | null = null;
+  let orderAssets: string[] | null = null;
   // Sync checks lateness under the order lock. HTTP takes the locks in the same order.
-  if (input.work_order_id) {
+  const workOrderId = input.work_order_id;
+  if (workOrderId) {
     const { rows } = await tx.client.query<{
       work_type: string;
       asset_id: string | null;
@@ -175,11 +178,16 @@ export async function recordMeterReading(
       `SELECT w.work_type,w.asset_id,w.assignee_ids ? $3::text AS assigned
        FROM work_order w JOIN site s ON s.id=w.site_id JOIN person p ON p.organisation_id=s.organisation_id
        WHERE w.site_id=$1 AND w.id=$2 AND p.id::text=$3 AND w.deleted_at IS NULL AND s.deleted_at IS NULL FOR SHARE OF w`,
-      [site, input.work_order_id, tx.actor],
+      [site, workOrderId, tx.actor],
     );
     const order = rows[0];
-    if (!order?.asset_id) return missing;
-    orderAsset = order.asset_id;
+    if (!order) return missing;
+    orderAssets = order.asset_id
+      ? [order.asset_id]
+      : await checkpointAssetsOf(tx, workOrderId);
+    if (orderAssets.length === 0) return missing;
+    // A reading on a route's work order is taken at one of its checkpoints (#522).
+    if (!order.asset_id) input = { ...input, source: "route_checkpoint" };
     if (heldForReview) {
       if (order.work_type !== "preventive" || !order.assigned) return denied;
       const guest = await tx.client.query(
@@ -190,7 +198,7 @@ export async function recordMeterReading(
     } else {
       held = await rolesOnWorkOrder(tx.client, tx.actor, {
         site_id: site,
-        id: input.work_order_id,
+        id: workOrderId,
       });
       if (held.guest && order.work_type !== "preventive") return denied;
     }
@@ -204,7 +212,7 @@ export async function recordMeterReading(
       );
   if (
     !meter ||
-    (orderAsset && orderAsset !== meter.asset_id) ||
+    (orderAssets && !orderAssets.includes(meter.asset_id)) ||
     (assetId && assetId !== meter.asset_id)
   )
     return missing;

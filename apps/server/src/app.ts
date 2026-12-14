@@ -66,6 +66,7 @@ import {
   parseChecklistResultInput,
   parseChecklistSignoffInput,
   parseChecklistStepChanges,
+  parseCheckpointResultInput,
   parseCloseOutChanges,
   parseCloseOutCommand,
   parseCloseOutSettingInput,
@@ -213,6 +214,7 @@ import {
 } from "./picture-rendition.ts";
 import type { PmDraftsService } from "./pm-ai-draft.ts";
 import type { PmIntervalProposalsService } from "./pm-interval-proposal.ts";
+import type { createRoutesService } from "./pm-routes.ts";
 import type { createPmsService } from "./pms.ts";
 import {
   isPushMode,
@@ -246,6 +248,7 @@ import {
 } from "./time-sheet-exports.ts";
 import { readDraftConfirm, type WeekDraftsService } from "./week-draft.ts";
 import type { WeekLockError } from "./week-lock.ts";
+import type { WeekPmsService } from "./week-pms.ts";
 import {
   readNewWorkOrder,
   readWorkOrderChanges,
@@ -988,6 +991,8 @@ export function createApp({
     assets?: AssetsService;
     meters?: ReturnType<typeof createMetersService>;
     pms?: ReturnType<typeof createPmsService>;
+    /** Without it, the routes (#522) list and save don't exist; their cycles use the PM routes. */
+    routes?: ReturnType<typeof createRoutesService>;
     /** Without it, the audit trail routes don't exist. */
     audit?: AuditService;
     /** Without it, the QR label routes don't exist. */
@@ -1009,6 +1014,8 @@ export function createApp({
     requestSuggestions?: ReturnType<typeof createRequestSuggestions>;
     /** Without it, the Draft week routes don't exist. */
     weekDrafts?: WeekDraftsService;
+    /** Without it, the week's PMs route doesn't exist (#533). */
+    weekPms?: WeekPmsService;
     pmDrafts?: PmDraftsService;
     /** Without it, the PM interval proposal routes don't exist (#526). */
     pmIntervalProposals?: PmIntervalProposalsService;
@@ -1055,6 +1062,7 @@ export function createApp({
     assets,
     meters,
     pms,
+    routes,
     audit,
     labels,
     conflicts,
@@ -1067,6 +1075,7 @@ export function createApp({
     comments,
     requestSuggestions,
     weekDrafts,
+    weekPms,
     pmDrafts,
     pmIntervalProposals,
     aiAcceptance,
@@ -1944,6 +1953,20 @@ export function createApp({
       tolerance,
       pmRoute((person, site, _, body) => pms.saveTolerance(person, site, body)),
     );
+    if (routes) {
+      const routeList = "/api/sites/:siteId/routes";
+      const route = "/api/sites/:siteId/routes/:id";
+      app.get(routeList, pmRoute(routes.list));
+      app.post(
+        routeList,
+        pmRoute(
+          (person, site, _, body) => routes.save(person, site, null, body),
+          201,
+        ),
+      );
+      app.get(route, pmRoute(routes.detail));
+      app.patch(route, pmRoute(routes.save));
+    }
     if (pmDrafts) {
       const drafts = "/api/sites/:siteId/pm-drafts";
       const draft = "/api/sites/:siteId/pm-drafts/:id";
@@ -2727,6 +2750,24 @@ export function createApp({
       );
     });
 
+    app.post("/api/work-orders/:id/checkpoints/results", async (c) => {
+      const req = await workOrderRequest(c, "id");
+      if ("answer" in req) return req.answer;
+      const body = await readBody(c);
+      const { id, ...rest } = isObject(body) ? body : {};
+      const input = parseCheckpointResultInput(rest);
+      if (typeof id !== "string" || !UUID.test(id) || !input)
+        return workOrderError(c, { error: "bad_request" });
+      return checklistAnswer(
+        c,
+        await workOrders.checklists.recordCheckpoint(req.personId, req.id, {
+          ...input,
+          id: id.toLowerCase(),
+        }),
+        201,
+      );
+    });
+
     app.post("/api/work-orders/:id/checklist/sign-off", async (c) => {
       const req = await workOrderRequest(c, "id");
       if ("answer" in req) return req.answer;
@@ -3375,34 +3416,48 @@ export function createApp({
     });
   }
 
+  const weekPathRequest = async (c: Context) => {
+    const who = await identify(c);
+    if (!who.ok) return { answer: deny(c, who.error, 401) };
+    const { siteId, weekStart } = c.req.param();
+    if (!siteId || !UUID.test(siteId))
+      return { answer: c.json({ error: "not_found" }, 404) };
+    if (!isWeekStart(weekStart))
+      return { answer: c.json({ error: "bad_request" }, 400) };
+    return {
+      personId: who.identity.person_id,
+      siteId: siteId.toLowerCase(),
+      weekStart,
+    };
+  };
+
+  if (weekPms) {
+    app.get("/api/sites/:siteId/weeks/:weekStart/pms", async (c) => {
+      const req = await weekPathRequest(c);
+      if ("answer" in req) return req.answer;
+      const result = await weekPms.weekPms(
+        req.personId,
+        req.siteId,
+        req.weekStart,
+      );
+      return "error" in result ? c.json(result, 404) : c.json(result);
+    });
+  }
+
   if (weekDrafts) {
     const draftPath = "/api/sites/:siteId/weeks/:weekStart/draft";
-    const draftRequest = async (c: Context) => {
-      const who = await identify(c);
-      if (!who.ok) return { answer: deny(c, who.error, 401) };
-      const { siteId, weekStart } = c.req.param();
-      if (!siteId || !UUID.test(siteId))
-        return { answer: c.json({ error: "not_found" }, 404) };
-      if (!isWeekStart(weekStart))
-        return { answer: c.json({ error: "bad_request" }, 400) };
-      return {
-        personId: who.identity.person_id,
-        siteId: siteId.toLowerCase(),
-        weekStart,
-      };
-    };
     const draftError = (c: Context, error: "not_found" | "role_refused") =>
       c.json({ error }, error === "role_refused" ? 403 : 404);
 
     app.get(draftPath, async (c) => {
-      const req = await draftRequest(c);
+      const req = await weekPathRequest(c);
       if ("answer" in req) return req.answer;
       const result = await weekDrafts.available(req.personId, req.siteId);
       return "error" in result ? draftError(c, result.error) : c.json(result);
     });
 
     app.post(draftPath, async (c) => {
-      const req = await draftRequest(c);
+      const req = await weekPathRequest(c);
       if ("answer" in req) return req.answer;
       const result = await weekDrafts.draft(
         req.personId,
@@ -3413,7 +3468,7 @@ export function createApp({
     });
 
     app.post(`${draftPath}/confirm`, async (c) => {
-      const req = await draftRequest(c);
+      const req = await weekPathRequest(c);
       if ("answer" in req) return req.answer;
       const placements = readDraftConfirm(await readBody(c));
       if (!placements) return c.json({ error: "bad_request" }, 400);

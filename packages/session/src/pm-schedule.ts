@@ -208,6 +208,8 @@ export interface PmCheckpointDecision {
   asset_id: string;
   status: "done" | "skipped";
   reason?: string;
+  /** The day it was done: scored by that day, within the work order's life (DESIGN.md Routes). */
+  day?: number;
 }
 
 export type PmEvent =
@@ -238,10 +240,23 @@ export type PmEvent =
       day: number;
       asset_id: string;
       state: PmAssetState;
+      /**
+       * A route edited while its work order was open has a stop to go on with.
+       * Its last old stop Retired then ends the order, not the route; send
+       * `route_assets` next.
+       */
+      new_stops_waiting?: boolean;
     }
   | { type: "switch_off"; day: number; reason: string }
   | { type: "switch_on"; day: number }
   | { type: "raise_now"; day: number }
+  /** A route's stops changed: its assets in walking order, with each one's state. */
+  | {
+      type: "route_assets";
+      day: number;
+      asset_ids: string[];
+      assets: Record<string, PmAssetState>;
+    }
   /** A meter rollover or replacement: new start minus old final (PM rule 10). */
   | { type: "meter_shift"; delta: number }
   /**
@@ -396,7 +411,7 @@ export function startPm(
     state.meter_start = first.start;
     state.meter_due = first.next;
   }
-  state.ended = liveAssets(state).length === 0;
+  state.ended = pmAssetsState(Object.values(assets)) === "retired";
   const out = run(state);
   evaluate(out, at.day);
   return out;
@@ -416,7 +431,7 @@ export function stepPm(state: PmState, event: PmEvent): PmStep {
       skip(out, event);
       break;
     case "asset_state":
-      assetState(out, event.day, event.asset_id, event.state);
+      assetState(out, event);
       break;
     case "switch_off":
       switchOff(out, event.day, event.reason);
@@ -426,6 +441,9 @@ export function stepPm(state: PmState, event: PmEvent): PmStep {
       break;
     case "raise_now":
       raiseNow(out, event.day);
+      break;
+    case "route_assets":
+      routeAssets(out, event.day, event.asset_ids, event.assets);
       break;
     case "meter_shift":
       meterShift(out, event.delta);
@@ -527,10 +545,12 @@ function liveAssets(s: PmState): string[] {
   return s.plan.asset_ids.filter((id) => s.assets[id] !== "retired");
 }
 
-/** The asset, or every asset left on the route, is paused. */
+/**
+ * The asset, or every asset left on the route, is paused. With none left, a
+ * route that has not ended makes nothing until its new stops arrive.
+ */
 function assetsPaused(s: PmState): boolean {
-  const live = liveAssets(s);
-  return live.length > 0 && live.every((id) => isPaused(s.assets[id]));
+  return liveAssets(s).every((id) => isPaused(s.assets[id]));
 }
 
 /** What a cycle falling due now is recorded as, if not a work order. Paused wins over switched off. */
@@ -799,6 +819,74 @@ export function pmNextDue(s: PmState): {
         ? { start: s.meter_start, due: s.meter_due, lead: meterLead }
         : null,
   };
+}
+
+/**
+ * The next day a time trigger needs a look: where its work order is made, or
+ * the due day while one is open or the PM is off (PM rules 4 and 9).
+ */
+export function pmNextCheck(s: PmState): number | null {
+  const { time } = pmNextDue(s);
+  if (!time) return null;
+  return s.open || offOutcome(s) ? time.due : time.lead;
+}
+
+export type PmStopState = "active" | "left_out" | "dropped";
+
+/**
+ * PM rule 1: a route's work order completes only once every active stop is
+ * done, or skipped with a reason. Throws otherwise; gives what was decided.
+ * Every Complete asks this, also one that ends no cycle: a reopened work
+ * order's has already ended.
+ */
+export function pmDecidedStops(
+  stops: readonly { asset_id: string; state: PmStopState }[],
+  decisions: readonly PmCheckpointDecision[],
+): Map<string, PmCheckpointDecision> {
+  const decided = new Map(decisions.map((d) => [d.asset_id, d] as const));
+  for (const { asset_id, state } of stops) {
+    if (state !== "active") continue;
+    const d = decided.get(asset_id);
+    if (!d) throw new PmScheduleError("checkpoint_undecided");
+    if (d.status === "skipped" && !d.reason?.trim())
+      throw new PmScheduleError("reason_required");
+    if (d.day !== undefined && !Number.isInteger(d.day))
+      throw new PmScheduleError("not_whole_days");
+  }
+  return decided;
+}
+
+/** What an asset's stop is on the open work order: left out while paused, dropped once off the route. */
+export function pmStopState(s: PmState, assetId: string): PmStopState {
+  if (!s.open?.checkpoints.includes(assetId) || s.assets[assetId] === "retired")
+    return "dropped";
+  return isPaused(s.assets[assetId]) ? "left_out" : "active";
+}
+
+/**
+ * One state for all the assets of a PM: in service while any is, Retired once
+ * all are, else paused (PM rules 1 and 9).
+ */
+export function pmAssetsState(states: readonly PmAssetState[]): PmAssetState {
+  if (states.includes("in_service")) return "in_service";
+  return states.filter(isPaused).sort()[0] ?? "retired";
+}
+
+/**
+ * The assets' states now, as the engine takes them: one it holds Retired
+ * stays Retired, and so does one that is gone.
+ */
+export function pmAssetsNow(
+  ids: readonly string[],
+  now: Readonly<Record<string, PmAssetState>>,
+  held: Readonly<Record<string, PmAssetState>> = {},
+): Record<string, PmAssetState> {
+  return Object.fromEntries(
+    ids.map((id) => [
+      id,
+      held[id] === "retired" ? "retired" : (now[id] ?? "retired"),
+    ]),
+  );
 }
 
 /** How far each side of the due point counts as on time (PM rule 7): days, and reading. */
@@ -1128,12 +1216,19 @@ function complete(out: PmStep, event: Extract<PmEvent, { type: "complete" }>) {
   if (!open) throw new PmScheduleError("no_open_work_order");
   const day = s.day;
 
-  // PM rule 1: every checkpoint not on a paused asset is done or skipped with a reason.
-  const decided = new Map(
-    (event.checkpoints ?? []).map((d) => [d.asset_id, d] as const),
+  const decided = pmDecidedStops(
+    open.checkpoints.map((asset_id) => ({
+      asset_id,
+      state: pmStopState(s, asset_id),
+    })),
+    event.checkpoints ?? [],
   );
-  const steps: { asset_id: string; paused: boolean; skipped: string | null }[] =
-    [];
+  const steps: {
+    asset_id: string;
+    paused: boolean;
+    skipped: string | null;
+    day?: number;
+  }[] = [];
   for (const asset_id of open.checkpoints) {
     if (s.assets[asset_id] === "retired") continue;
     if (isPaused(s.assets[asset_id])) {
@@ -1141,13 +1236,11 @@ function complete(out: PmStep, event: Extract<PmEvent, { type: "complete" }>) {
       continue;
     }
     const d = decided.get(asset_id);
-    if (!d) throw new PmScheduleError("checkpoint_undecided");
-    if (d.status === "skipped" && !d.reason?.trim())
-      throw new PmScheduleError("reason_required");
     steps.push({
       asset_id,
       paused: false,
-      skipped: d.status === "skipped" ? (d.reason?.trim() ?? "") : null,
+      skipped: d?.status === "skipped" ? (d.reason?.trim() ?? "") : null,
+      ...(d?.day === undefined ? {} : { day: d.day }),
     });
   }
 
@@ -1164,7 +1257,18 @@ function complete(out: PmStep, event: Extract<PmEvent, { type: "complete" }>) {
     work_order: true,
     checkpoints: steps.map((cp) => ({
       asset_id: cp.asset_id,
-      outcome: cp.paused ? "paused" : cp.skipped !== null ? "skipped" : outcome,
+      outcome: cp.paused
+        ? "paused"
+        : cp.skipped !== null
+          ? "skipped"
+          : cp.day === undefined
+            ? outcome
+            : score(
+                s,
+                gov,
+                Math.min(day, Math.max(open.created_day, cp.day)),
+                event.window_days,
+              ),
     })),
   });
   s.open = null;
@@ -1248,10 +1352,9 @@ function cancelAsPaused(
 
 function assetState(
   out: PmStep,
-  day: number,
-  assetId: string,
-  next: PmAssetState,
+  event: Extract<PmEvent, { type: "asset_state" }>,
 ) {
+  const { day, asset_id: assetId, state: next } = event;
   advanceTo(out, day);
   const s = out.state;
   const was = s.assets[assetId];
@@ -1265,10 +1368,13 @@ function assetState(
   const wasPaused = assetsPaused(s);
   const wasOff = wasPaused || s.switched_off;
   s.assets[assetId] = next;
-  const route = s.plan.kind === "route";
 
   if (next === "retired") {
     if (liveAssets(s).length === 0) {
+      if (s.open && event.new_stops_waiting) {
+        cancelRouteAsPaused(out, "asset_retired");
+        return;
+      }
       // PMs end when the asset, or every asset on the route, is Retired.
       s.ended = true;
       cancelAsPaused(out, "asset_retired");
@@ -1283,11 +1389,22 @@ function assetState(
     return;
   }
 
+  pausedChanged(out, day, wasPaused, wasOff);
+}
+
+/** The asset, or every asset on the route, became paused or stopped being so (PM rule 9). */
+function pausedChanged(
+  out: PmStep,
+  day: number,
+  wasPaused: boolean,
+  wasOff: boolean,
+) {
+  const s = out.state;
   const nowPaused = assetsPaused(s);
   if (nowPaused && !wasPaused) {
     if (!wasOff) s.missed_while_off = false;
     if (s.open) {
-      if (route) {
+      if (s.plan.kind === "route") {
         // Every asset on the route is paused: no route work order.
         cancelRouteAsPaused(out);
       } else {
@@ -1310,13 +1427,58 @@ function assetState(
 }
 
 /**
- * Hum cancelled a route's work order because every asset on it is paused:
- * that cycle is recorded as paused, and the next due point is the first one
- * not yet recorded (fixed) or set on resume (floating).
+ * A route's stops changed (PM rule 1): an edit with no work order open, or
+ * the edit applied to the open one, whose checkpoints follow. Pausing and
+ * resuming go the way an asset's state change takes them.
  */
-function cancelRouteAsPaused(out: PmStep) {
+function routeAssets(
+  out: PmStep,
+  day: number,
+  assetIds: readonly string[],
+  states: Record<string, PmAssetState>,
+) {
+  advanceTo(out, day);
   const s = out.state;
-  const open = cancelAsPaused(out, "route_paused");
+  if (s.plan.kind !== "route") throw new PmScheduleError("asset_pm_one_asset");
+  if (s.ended) throw new PmScheduleError("pm_ended");
+  const error = pmPlanError({ ...s.plan, asset_ids: [...assetIds] });
+  if (error) throw new PmScheduleError(error);
+  for (const id of assetIds) {
+    const next = states[id];
+    if (!next) throw new PmScheduleError("unknown_asset");
+    if (s.assets[id] === "retired" && next !== "retired")
+      throw new PmScheduleError("asset_retired");
+  }
+  const wasPaused = assetsPaused(s);
+  const wasOff = wasPaused || s.switched_off;
+  s.plan.asset_ids = [...assetIds];
+  s.assets = Object.fromEntries(
+    assetIds.map((id) => [id, states[id] as PmAssetState]),
+  );
+  if (liveAssets(s).length === 0) {
+    s.ended = true;
+    cancelAsPaused(out, "asset_retired");
+    return;
+  }
+  if (s.open) {
+    s.open.checkpoints = liveAssets(s);
+    updateOpen(out);
+  }
+  pausedChanged(out, day, wasPaused, wasOff);
+}
+
+/**
+ * Hum cancelled a route's work order because every asset on it is paused, or
+ * Retired with new stops waiting: that cycle is recorded as paused, and the
+ * next due point is the first one not yet recorded (fixed) or set on resume
+ * (floating).
+ */
+function cancelRouteAsPaused(
+  out: PmStep,
+  cause: "route_paused" | "asset_retired" = "route_paused",
+) {
+  const s = out.state;
+  const open = cancelAsPaused(out, cause);
   const time = s.plan.time;
   if (!open || !time) return;
   s.missed_while_off = true;

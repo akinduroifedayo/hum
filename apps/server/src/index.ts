@@ -53,6 +53,7 @@ import { createPeopleService } from "./people.ts";
 import { createPmDraftsService } from "./pm-ai-draft.ts";
 import { sweepIntervalProposals } from "./pm-interval-look.ts";
 import { createPmIntervalProposalsService } from "./pm-interval-proposal.ts";
+import { createRoutesService } from "./pm-routes.ts";
 import { sweepPmSummaries } from "./pm-summary.ts";
 import { createPmsService, runPmSweep } from "./pms.ts";
 import { createHttpRelayClient, createPushService } from "./push.ts";
@@ -64,6 +65,7 @@ import { createSmtpSender, createSmtpTestSender } from "./smtp-test.ts";
 import { createSyncService } from "./sync.ts";
 import { createTimeSheetExports } from "./time-sheet-exports.ts";
 import { createWeekDrafts } from "./week-draft.ts";
+import { createWeekPmsService } from "./week-pms.ts";
 import { createWorkOrdersService } from "./work-orders.ts";
 
 const port = Number(process.env.PORT ?? 4000);
@@ -239,6 +241,7 @@ const services = databaseUrl
       assetTypes: createAssetTypesService({ pool }),
       meters: createMetersService(pool),
       pms: createPmsService(pool),
+      routes: createRoutesService(pool),
       assets: createAssetsService({ pool, proofs: nameplateProofs }),
       audit: createAuditService({ pool }),
       conflicts: createConflictsService({ pool }),
@@ -283,6 +286,7 @@ const services = databaseUrl
           ...(devAi ?? { config: aiConfig }),
         }),
       }),
+      weekPms: createWeekPmsService({ pool }),
       nameplate: createNameplateService({
         pool,
         proofs: nameplateProofs,
