@@ -798,6 +798,7 @@ export function Shell({
     online: sites.online,
     onSignedOut: sites.onSitesChanged,
     assetsApi,
+    locationsApi,
     ...(workOrders ? { workOrdersApi: workOrders.api } : {}),
     ...(documents ? { documentsApi: documents.api } : {}),
     onSetupLeft: (assetId) => reopenAsset(assetId),

@@ -9,6 +9,7 @@ import {
   type PmOutcome,
   type PmPreview,
   type PmRow as PmRowData,
+  type PmScheduleRow,
   type PmStateFilter,
   type PmSwitchMove,
   type PmView,
@@ -33,6 +34,8 @@ import {
   pmStateFilters,
   pmSwitchLabel,
   pmSwitchOffer,
+  routeList,
+  routesByAsset,
   siteClock,
   siteToday,
   urgencies,
@@ -48,6 +51,10 @@ import {
 } from "react";
 import { Badge } from "@/badge.tsx";
 import { RadioChoice, RadioDot, RadioGroup } from "@/radio.tsx";
+import {
+  SegmentedControl,
+  SegmentedControlItem,
+} from "@/segmented-control.tsx";
 import { Row } from "../asset-types/TypeDialogs.tsx";
 import { RecordActivity, useRecordActivity } from "../audit/RecordActivity.tsx";
 import {
@@ -76,7 +83,7 @@ import {
   pmShowsMeter,
 } from "../pm-meter-model.ts";
 import { pmRowNotes } from "../pm-state-model.ts";
-import type { PmDetail } from "../pms-api.ts";
+import { isRouteDetail, type PmAnswer, type PmDetail } from "../pms-api.ts";
 import {
   countText,
   daysText,
@@ -99,6 +106,7 @@ import {
   pmRangeText,
   pmRowView,
   pmWeekRange,
+  routeRowView,
   stateChips,
 } from "../pms-model.ts";
 import { LeaveDialog } from "../priority/PrioritySettingsPage.tsx";
@@ -141,11 +149,15 @@ import {
 } from "./PmVersions.tsx";
 import { PmDraftHost, type PmSetupEntry } from "./pm-drafts/PmDraftHost.tsx";
 import { PmDraftSaved } from "./pm-drafts/PmDraftSaved.tsx";
+import { RouteBuilder } from "./RouteBuilder.tsx";
+import { RoutePage } from "./RoutePage.tsx";
+import { RouteGroup } from "./RouteRows.tsx";
 import type { PmMeters } from "./usePmMeters.ts";
-import type { Pms } from "./usePms.ts";
+import type { PmKindFilter, Pms } from "./usePms.ts";
 import "../pms.css";
+import "../routes.css";
 
-interface PageProps {
+export interface PageProps {
   pms: Pms;
   /** The meters of the asset the setup or a version names. */
   pmMeters: PmMeters;
@@ -174,6 +186,13 @@ export function PmsPage(props: PageProps) {
       </main>
     );
   const screen = pms.screen;
+  const route = pms.route?.value ?? null;
+  if (screen.kind === "page" && route)
+    return <RoutePage key={screen.id} {...props} detail={route} />;
+  if (screen.kind === "setup" && route)
+    return <RouteBuilder key={screen.id} {...props} base={route} />;
+  if (screen.kind === "new_route")
+    return <RouteBuilder key="new" {...props} base={null} />;
   if (screen.kind === "page")
     return (
       <PmRecord
@@ -213,7 +232,7 @@ export function PmsPage(props: PageProps) {
   return <PmRegister {...props} />;
 }
 
-function useHeading<T extends HTMLElement>() {
+export function useHeading<T extends HTMLElement>() {
   const ref = useRef<T>(null);
   useEffect(() => {
     ref.current?.focus({ preventScroll: true });
@@ -232,7 +251,7 @@ function OutcomeBadge({ outcome }: { outcome: PmView["last"] }) {
   );
 }
 
-function StateBadge({ view }: { view: PmView<PmRowData> }) {
+export function StateBadge({ view }: { view: PmView<PmScheduleRow> }) {
   const chip = stateChips[view.state];
   return (
     <Badge color={chip.color} icon={chip.icon}>
@@ -241,7 +260,7 @@ function StateBadge({ view }: { view: PmView<PmRowData> }) {
   );
 }
 
-function WithOrderLink({
+export function WithOrderLink({
   text,
   code,
   id,
@@ -271,12 +290,23 @@ function PmRegister({ pms, siteName, timeZone }: PageProps) {
   const today = siteToday(new Date(), timeZone);
   const saved = pms.list.saved;
   const views = saved?.value.map(pmRowView) ?? null;
-  const list = views
-    ? pmList(views, (pm) => pmListAsset(pm), {
-        query: pms.query,
-        state: pms.filter,
-      })
-    : null;
+  const routeViews = pms.routes.saved?.value.map(routeRowView) ?? [];
+  const onRoutes = routesByAsset(routeViews.map((view) => view.pm));
+  // Both kinds come together, so the groups never jump under a reader.
+  const routesPending =
+    !pms.routes.saved && !pms.routes.failed && pms.online && pms.routes.busy;
+  const showsRoutes = pms.kind !== "asset";
+  const showsAssets = pms.kind !== "route";
+  const routes = showsRoutes
+    ? routeList(routeViews, { query: pms.query, state: pms.filter })
+    : [];
+  const list =
+    views && !routesPending
+      ? pmList(views, (pm) => pmListAsset(pm), {
+          query: pms.query,
+          state: pms.filter,
+        })
+      : null;
   const mayCreate = pms.may.build && pms.online;
 
   // Back restores the scroll the list was left at.
@@ -292,7 +322,17 @@ function PmRegister({ pms, siteName, timeZone }: PageProps) {
     pms.setQuery("");
     pms.setFilter("all");
   };
-  const empty = list !== null && list.total === 0;
+  // A list that didn't load is not an empty one.
+  const routesKnown = pms.routes.saved !== undefined;
+  const empty =
+    list !== null &&
+    (list.total === 0 || !showsAssets) &&
+    (!showsRoutes || (routesKnown && routeViews.length === 0));
+  const noPms =
+    list !== null && routesKnown && list.total + routeViews.length === 0;
+  const narrowed = pms.query.trim() !== "" || pms.filter !== "all";
+  const shown = (showsAssets ? (list?.shown ?? 0) : 0) + routes.length;
+  const [filterOpen, setFilterOpen] = useState(pms.filter !== "all");
 
   return (
     <main
@@ -307,33 +347,79 @@ function PmRegister({ pms, siteName, timeZone }: PageProps) {
           <h1 className="hum-type-title-page" tabIndex={-1} ref={heading}>
             {t("web.pms.title")}
           </h1>
-          <p className="pm-list-site">{siteName}</p>
+          <p className="pm-list-site">
+            {list && routesKnown
+              ? t("web.routes.listMeta", {
+                  site: siteName,
+                  pms: t("web.routes.assetPmCount", { count: list.total }),
+                  routes: t("web.routes.routeCount", {
+                    count: routeViews.length,
+                  }),
+                })
+              : siteName}
+          </p>
         </div>
-        {mayCreate && !empty ? (
-          <button
-            type="button"
-            className="hum-btn hum-btn--primary"
-            onClick={() => pms.openSetup(null)}
-          >
-            <Icon id="plus" size={14} />
-            {t("web.pms.newPm")}
-          </button>
+        {mayCreate && !noPms ? (
+          <div className="pm-list-actions">
+            <button
+              type="button"
+              className="hum-btn hum-btn--secondary"
+              onClick={pms.openNewRoute}
+            >
+              {t("web.routes.newRoute")}
+            </button>
+            <button
+              type="button"
+              className="hum-btn hum-btn--primary"
+              onClick={() => pms.openSetup(null)}
+            >
+              <Icon id="plus" size={14} />
+              {t("web.pms.newPm")}
+            </button>
+          </div>
         ) : null}
       </header>
-      {empty ? null : (
+      {noPms ? null : (
         <div className="pm-list-tools wash-ground">
           <label className="tray-filter pm-search">
             <Icon id="search" size={14} />
-            <span className="sr-only">{t("web.pms.search")}</span>
+            <span className="sr-only">{t("web.routes.search")}</span>
             <input
               type="search"
               className="hum-input"
-              placeholder={t("web.pms.search")}
+              placeholder={t("web.routes.search")}
               value={pms.query}
               onChange={(e) => pms.setQuery(e.target.value)}
             />
           </label>
-          <label className="pm-filter">
+          <SegmentedControl
+            aria-label={t("web.routes.kind")}
+            selectedKeys={[pms.kind]}
+            onSelectionChange={(keys) => {
+              const [kind] = keys;
+              if (kind) pms.setKind(kind as PmKindFilter);
+            }}
+          >
+            <SegmentedControlItem id="all">
+              {t("web.routes.kindAll")}
+            </SegmentedControlItem>
+            <SegmentedControlItem id="asset">
+              {t("web.routes.kindAsset")}
+            </SegmentedControlItem>
+            <SegmentedControlItem id="route">
+              {t("web.routes.kindRoute")}
+            </SegmentedControlItem>
+          </SegmentedControl>
+          <button
+            type="button"
+            className="hum-btn hum-btn--secondary route-filter-toggle"
+            aria-label={t("web.routes.showFilter")}
+            aria-expanded={filterOpen}
+            onClick={() => setFilterOpen(!filterOpen)}
+          >
+            <Icon id="filter" size={16} />
+          </button>
+          <label className={filterOpen ? "pm-filter is-open" : "pm-filter"}>
             <span className="sr-only">{t("web.pms.stateFilter")}</span>
             <select
               className="hum-input"
@@ -347,11 +433,7 @@ function PmRegister({ pms, siteName, timeZone }: PageProps) {
               ))}
             </select>
           </label>
-          {list ? (
-            <p className="pm-list-count">
-              {countText(list.shown === list.total ? list.total : list.shown)}
-            </p>
-          ) : null}
+          {list ? <p className="pm-list-count">{countText(shown)}</p> : null}
           <button
             type="button"
             className="hum-btn hum-btn--secondary"
@@ -363,7 +445,7 @@ function PmRegister({ pms, siteName, timeZone }: PageProps) {
       )}
       {list === null ? (
         <PmListMissing pms={pms} />
-      ) : empty ? (
+      ) : empty && pms.kind !== "route" ? (
         <EmptyView
           className="pm-empty"
           art="plate"
@@ -375,18 +457,29 @@ function PmRegister({ pms, siteName, timeZone }: PageProps) {
           }
           actions={
             mayCreate ? (
-              <button
-                type="button"
-                className="hum-btn hum-btn--secondary"
-                onClick={() => pms.openSetup(null)}
-              >
-                <Icon id="plus" size={14} />
-                {t("web.pms.newPm")}
-              </button>
+              <>
+                <button
+                  type="button"
+                  className="hum-btn hum-btn--secondary"
+                  onClick={() => pms.openSetup(null)}
+                >
+                  <Icon id="plus" size={14} />
+                  {t("web.pms.newPm")}
+                </button>
+                {noPms ? (
+                  <button
+                    type="button"
+                    className="hum-btn hum-btn--secondary"
+                    onClick={pms.openNewRoute}
+                  >
+                    {t("web.routes.newRoute")}
+                  </button>
+                ) : null}
+              </>
             ) : undefined
           }
         />
-      ) : list.shown === 0 ? (
+      ) : shown === 0 && !empty && narrowed ? (
         <EmptyView
           className="pm-empty"
           title={
@@ -394,7 +487,7 @@ function PmRegister({ pms, siteName, timeZone }: PageProps) {
               ? t("web.pms.noMatchesTitle", { query: pms.query.trim() })
               : t("web.pms.noFilterTitle")
           }
-          body={pms.query.trim() ? t("web.pms.noMatchesBody") : undefined}
+          body={pms.query.trim() ? t("web.routes.noMatchesBody") : undefined}
           actions={
             <button
               type="button"
@@ -408,20 +501,35 @@ function PmRegister({ pms, siteName, timeZone }: PageProps) {
       ) : (
         <div className="pm-table-wrap wash-card">
           <PmListNotes pms={pms} timeZone={timeZone} />
+          {pms.online && pms.routes.failed ? (
+            <div className="wo-note pm-note" role="status">
+              <Icon id="alert" size={16} />
+              <p>{t("web.routes.listLoadFailed")}</p>
+              <TryAgain onClick={pms.routes.reload} busy={pms.routes.busy} />
+            </div>
+          ) : null}
           <table className="pm-table">
             <thead>
               <tr>
                 <th scope="col">{t("web.pms.colPm")}</th>
                 <th scope="col">{t("web.pms.colInterval")}</th>
                 <th scope="col">{t("web.pms.colNextDue")}</th>
-                <th scope="col">{t("web.pms.colState")}</th>
+                <th scope="col">{t("web.routes.colSchedule")}</th>
                 <th scope="col">{t("web.pms.colLast")}</th>
                 <th scope="col" className="pm-chevron-col">
                   <span className="sr-only">{t("web.pms.crumbRecord")}</span>
                 </th>
               </tr>
             </thead>
-            {list.groups.map((group) => (
+            {routes.length || empty ? (
+              <RouteGroup
+                routes={routes}
+                today={today}
+                onOpen={pms.openPm}
+                {...(empty && { onNew: mayCreate ? pms.openNewRoute : null })}
+              />
+            ) : null}
+            {(showsAssets ? list.groups : []).map((group) => (
               <tbody key={group.asset.id}>
                 <tr className="pm-asset-row">
                   <th scope="colgroup" colSpan={6}>
@@ -436,6 +544,7 @@ function PmRegister({ pms, siteName, timeZone }: PageProps) {
                       {group.asset.location ? (
                         <span className="pm-muted">{group.asset.location}</span>
                       ) : null}
+                      <AlsoOnRoutes count={onRoutes.get(group.asset.id) ?? 0} />
                     </span>
                   </th>
                 </tr>
@@ -478,6 +587,12 @@ function PmRegister({ pms, siteName, timeZone }: PageProps) {
       )}
     </main>
   );
+}
+
+function AlsoOnRoutes({ count }: { count: number }) {
+  return count > 0 ? (
+    <span className="route-also-on">{t("web.routes.alsoOn", { count })}</span>
+  ) : null;
 }
 
 function PmRow({
@@ -538,7 +653,7 @@ function PmRow({
   );
 }
 
-function Crumbs({
+export function Crumbs({
   pms,
   current,
   onList,
@@ -576,7 +691,8 @@ function Crumbs({
   );
 }
 
-function DetailMissing({ pms, heading }: { pms: Pms; heading: string }) {
+export function DetailMissing({ pms, heading }: { pms: Pms; heading: string }) {
+  const opensRoute = pms.routes.saved?.value.some((r) => r.id === pms.pmId);
   if (pms.detail.failed === "role_refused" || pms.detail.failed === "not_found")
     return (
       <EmptyView
@@ -608,7 +724,11 @@ function DetailMissing({ pms, heading }: { pms: Pms; heading: string }) {
     return (
       <LoadFailed
         className="pm-empty"
-        title={t("web.pms.pmLoadFailedTitle")}
+        title={
+          opensRoute
+            ? t("web.routes.loadFailed")
+            : t("web.pms.pmLoadFailedTitle")
+        }
         body={t("web.pms.loadFailedBody")}
         onRetry={pms.detail.reload}
         busy={pms.detail.busy}
@@ -626,8 +746,8 @@ function DetailMissing({ pms, heading }: { pms: Pms; heading: string }) {
   );
 }
 
-function DetailNotes({ pms, timeZone }: { pms: Pms; timeZone: string }) {
-  const saved = pms.detail.saved;
+export function DetailNotes({ pms, timeZone }: { pms: Pms; timeZone: string }) {
+  const saved = pms.detail.saved ?? pms.route;
   if (!saved) return null;
   if (!pms.online)
     return (
@@ -1388,19 +1508,19 @@ function PmSetupForm({
     setCurrentBusy(true);
     const result = await pms.api.detail(pms.siteId, id);
     setCurrentBusy(false);
-    if (result.ok) {
+    if (result.ok && !isRouteDetail(result.value)) {
       setCurrent(result.value);
       setBase(result.value);
       pms.detail.put(result.value);
       setFailure(null);
       return;
     }
-    const kind = pmFailure(result.error);
+    const kind = result.ok ? "failed" : pmFailure(result.error);
     if (kind === "signed_out") pms.onSignedOut();
     else setFailure({ kind });
   }
 
-  function afterSaved(saved: PmDetail) {
+  function afterSaved(saved: PmAnswer) {
     const outcome = pmAfterSave(saved, { apply: pms.may.apply });
     pms.setAfterSave(
       outcome.kind === "none" ? null : { pmId: saved.pm.id, outcome },

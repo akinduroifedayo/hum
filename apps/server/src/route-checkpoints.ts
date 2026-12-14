@@ -432,11 +432,25 @@ interface RouteOutcomeRow {
   skipped_by_name: string | null;
 }
 
+/** Who a work order is assigned to: its lead, else its first person, else its crew. */
+async function assignedTo(db: Db, order: string): Promise<string | null> {
+  const { rows } = await db.query<{ name: string | null }>(
+    `SELECT coalesce(p.name, c.name) AS name FROM work_order w
+       LEFT JOIN person p
+         ON p.id = coalesce(w.lead_id, (w.assignee_ids ->> 0)::uuid)
+       LEFT JOIN site_crew c ON c.id = w.crew_id
+     WHERE w.id = $1`,
+    [order],
+  );
+  return rows[0]?.name ?? null;
+}
+
 /**
  * Everything a route's list row and page show beyond an asset PM's: its
  * location and path, its stops with each asset's name, code, state, place
- * and date retired, the open work order's checkpoints and progress, and each
- * cycle's per-checkpoint outcomes with counts and who skipped it and why.
+ * and date retired, the open work order's checkpoints, progress and person,
+ * and each cycle's per-checkpoint outcomes with counts and who skipped it and
+ * why.
  */
 export async function routeView(
   db: Db,
@@ -509,6 +523,7 @@ export async function routeView(
     })),
     open: openOrderId
       ? {
+          assigned_to: await assignedTo(db, openOrderId),
           progress: routeProgress(checkpoints, results),
           checkpoints: checkpoints.map((c) => ({
             ...c,

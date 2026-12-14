@@ -13,7 +13,12 @@ import {
   pmContentsFailure,
   pmContentsProblemText,
 } from "./pm-contents-model.ts";
-import type { IntervalDecisionResult, PmDetail, PmResult } from "./pms-api.ts";
+import type {
+  IntervalDecisionResult,
+  PmAnswer,
+  PmDetail,
+  PmResult,
+} from "./pms-api.ts";
 import { pmDetailView } from "./pms-model.ts";
 
 const SIGNED_OUT = ["signed_out", "session_ended", "access_ended"];
@@ -68,7 +73,7 @@ export function intervalNextDueAt(
 }
 
 export interface IntervalReads {
-  detail: () => Promise<PmResult<PmDetail>>;
+  detail: () => Promise<PmResult<PmAnswer>>;
   proposal: () => Promise<PmResult<IntervalProposalView | null>>;
 }
 
@@ -76,7 +81,7 @@ export type IntervalDecision = "approve" | "dismiss";
 
 export type IntervalDecided =
   /** The PM as it is now; null when a dismissal left it as it was. */
-  | { kind: "done"; detail: PmDetail | null }
+  | { kind: "done"; detail: PmAnswer | null }
   | { kind: "refused"; refusal: IntervalDecisionRefusal }
   | { kind: "signed_out" }
   /** The answer never came. `read` is false when the proposal couldn't be read again. */
@@ -85,7 +90,7 @@ export type IntervalDecided =
 
 function approved(
   proposal: IntervalProposalView,
-  { pm, version }: PmDetail,
+  { pm, version }: PmAnswer,
 ): boolean {
   return (
     version !== null &&

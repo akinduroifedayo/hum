@@ -8,6 +8,7 @@ import { dayIn, pmCompliance, routeCycleRecordOf } from "@hum/session";
 import type { Change, Receipt } from "@hum/sync";
 import { runPmSweep } from "../src/pms.ts";
 import {
+  closeOutRuleAt,
   noCloseOutRequired,
   noonZone,
   readyToSchedule,
@@ -540,6 +541,10 @@ describe("a route's plan (#522, PM rule 1)", () => {
     );
 
     await started(order);
+    assert.equal(
+      (await read(id)).open_work_order.assigned_to,
+      "Sample Technician",
+    );
     const again = await api("Planner", "PATCH", `${routes()}/${id}`, {
       version: (await read(id)).pm.version,
       checkpoints: [stop(pump)],
@@ -597,6 +602,7 @@ describe("a route's plan (#522, PM rule 1)", () => {
     assert.equal(row.stops[0].asset_name, "Line 5 pump");
     assert.equal(row.open_due_on, on(10));
     assert.equal(row.next_due_on, on(20));
+    assert.equal(row.open_work_order.assigned_to, null);
     assert.deepEqual(row.open_work_order.progress, {
       done: 0,
       skipped: 0,
@@ -857,6 +863,33 @@ describe("a route's work order (#522)", () => {
     assert.notEqual(done.outcomes[0].checkpoints[0].outcome, "skipped");
     assert.equal(done.outcomes[0].counts.skipped, 1);
     assert.equal(done.open_work_order, null);
+  });
+
+  it("names the stop's asset in the audit trail when a stop is done or skipped", async () => {
+    clock = date(6);
+    const line = await place("Line 8");
+    const pump = await asset("Line 8 pump", line.id, "L8-PMP");
+    const fan = await asset("Line 8 fan", line.id, "L8-FAN");
+    const { pm } = await makeRoute(line.id, [stop(pump), stop(fan)]);
+    const order = await orderOf(pm.id);
+    const [atPump, atFan] = (await checkpointIds(order)) as [string, string];
+    await started(order);
+    await decide("Technician", order, atPump, { status: "done" });
+    await decide("Technician", order, atFan, {
+      status: "skipped",
+      reason: "Guard locked out",
+    });
+    const filter = new URLSearchParams({ table: "work_order", record: order });
+    const { entries } = await api(
+      "Viewer",
+      "GET",
+      `/api/sites/${site}/audit?${filter}`,
+    );
+    const stops = entries
+      .flatMap((e: Answer) => e.fields)
+      .filter((c: Answer) => c.name === "Checkpoint")
+      .map((c: Answer) => c.after);
+    assert.deepEqual(stops.sort(), ["L8-FAN Line 8 fan", "L8-PMP Line 8 pump"]);
   });
 
   it("moves a meter PM on the stop's asset by the reading taken at the stop, and leaves that asset's default PM alone", async () => {
@@ -1630,6 +1663,38 @@ describe("a route's cycles (#522, PM rules 7 to 9)", () => {
       'work-orders.ts "cancelled"',
       "work-orders.ts step.to",
     ]);
+  });
+
+  it("completes a route whose stops with steps were all skipped, where the work type needs a checklist", async () => {
+    clock = date(6);
+    const rule = { close_automatically: false };
+    await closeOutRuleAt(h.appPool, site, "preventive", {
+      ...rule,
+      required: ["checklist"],
+    });
+    try {
+      const line = await place("Line 9");
+      const pump = await asset("Line 9 pump", line.id);
+      const fan = await asset("Line 9 fan", line.id);
+      const { pm } = await makeRoute(line.id, [
+        stop(pump, { checklist: [step("Guard fitted")] }),
+        stop(fan),
+      ]);
+      const order = await orderOf(pm.id);
+      await started(order);
+      const [atPump, atFan] = await checkpointIds(order);
+      await decide("Technician", order, atPump as string, {
+        status: "skipped",
+        reason: "Guard locked, no key on shift",
+      });
+      await decide("Technician", order, atFan as string, { status: "done" });
+      await move("Technician", order, "complete", "in_progress");
+    } finally {
+      await closeOutRuleAt(h.appPool, site, "preventive", {
+        ...rule,
+        required: [],
+      });
+    }
   });
 
   it("completes a reopened order again, its stops as they were decided", async () => {

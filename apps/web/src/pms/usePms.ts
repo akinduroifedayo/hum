@@ -1,16 +1,25 @@
 import {
   type AssetRow,
+  type LocationRow,
   type PmAfterSave,
   type PmStateFilter,
   pmCapabilities,
+  type RouteDetail,
   type Session,
   type SiteCrew,
   type WorkSubType,
 } from "@hum/session";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { AssetsApi } from "../assets-api.ts";
 import type { DocumentsApi } from "../documents-api.ts";
-import { createPmsApi, type PmResult } from "../pms-api.ts";
+import type { LocationsApi } from "../locations-api.ts";
+import {
+  createPmsApi,
+  isRouteDetail,
+  type PmAnswer,
+  type PmDetail,
+  type PmResult,
+} from "../pms-api.ts";
 import type { PmScreen } from "../pms-model.ts";
 import type { WorkOrdersApi } from "../work-orders-api.ts";
 
@@ -92,11 +101,28 @@ export function usePmRead<T>(
   };
 }
 
+/** The opened PM by what its answer says it is: an asset's, or a route (#522). */
+function openedOf(saved: Saved<PmAnswer> | undefined): {
+  detail?: Saved<PmDetail>;
+  route?: Saved<RouteDetail>;
+} {
+  if (!saved) return {};
+  const { value, at } = saved;
+  return isRouteDetail(value)
+    ? { route: { value, at } }
+    : { detail: { value, at } };
+}
+
+/** The list's kind control: every PM, or one kind (#522). */
+export type PmKindFilter = "all" | "asset" | "route";
+
 interface PmLookups {
   assets: AssetRow[];
+  locations: LocationRow[];
   subTypes: WorkSubType[];
   crews: SiteCrew[];
   assetsFailed: boolean;
+  locationsFailed: boolean;
   workFailed: boolean;
 }
 
@@ -107,6 +133,7 @@ export function usePms({
   online,
   onSignedOut,
   assetsApi,
+  locationsApi,
   workOrdersApi,
   documentsApi,
   onSetupLeft,
@@ -117,6 +144,7 @@ export function usePms({
   online: boolean;
   onSignedOut: () => void;
   assetsApi: Pick<AssetsApi, "list">;
+  locationsApi: Pick<LocationsApi, "list">;
   workOrdersApi?: Pick<WorkOrdersApi, "list" | "checklistTemplates">;
   /** A PM's work instructions, where documents are on. */
   documentsApi?: DocumentsApi;
@@ -137,6 +165,7 @@ export function usePms({
   const [screen, setScreen] = useState<PmScreen>({ kind: "list" });
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<PmStateFilter>("all");
+  const [kind, setKind] = useState<PmKindFilter>("all");
   /** The list's scroll, put back when the person comes back to it. */
   const listScroll = useRef(0);
   /** Where the setup returns: the PM it edits, or the list. */
@@ -155,35 +184,48 @@ export function usePms({
     setScreen({ kind: "list" });
     setQuery("");
     setFilter("all");
+    setKind("all");
     setSkipping(false);
     listScroll.current = 0;
   }, [siteId]);
 
   // Leaving the destination discards an open setup; the PM page stays.
   useEffect(() => {
-    if (!active && screen.kind === "setup") {
+    if (!active && (screen.kind === "setup" || screen.kind === "new_route")) {
       setScreen(setupFrom);
       setSkipping(false);
     }
   }, [active, screen.kind, setupFrom]);
 
   const onList = screen.kind === "list" || screen.kind === "stale";
-  const pmId = onList ? "" : (screen.id ?? "");
+  const pmId = "id" in screen ? (screen.id ?? "") : "";
   const versionNumber = screen.kind === "version" ? screen.number : 0;
   const enabled = active && may.read;
   const loadList = useCallback(() => api.list(siteId), [siteId]);
+  const loadRoutes = useCallback(() => api.routes(siteId), [siteId]);
   const loadDetail = useCallback(
     () => api.detail(siteId, pmId),
     [siteId, pmId],
   );
   const loadShare = useCallback(() => api.tolerance(siteId), [siteId]);
-  const list = usePmRead(siteId, enabled, online, loadList, onSignedOut);
-  const detail = usePmRead(
+  const pmRows = usePmRead(siteId, enabled, online, loadList, onSignedOut);
+  const routes = usePmRead(siteId, enabled, online, loadRoutes, onSignedOut);
+  const { reload: reloadPms } = pmRows;
+  const { reload: reloadRoutes } = routes;
+  const reloadList = useCallback(() => {
+    reloadPms();
+    reloadRoutes();
+  }, [reloadPms, reloadRoutes]);
+  const answer = usePmRead<PmAnswer>(
     `${siteId}/${pmId}`,
     enabled && pmId !== "",
     online,
     loadDetail,
     onSignedOut,
+  );
+  const { detail, route } = useMemo(
+    () => openedOf(answer.saved),
+    [answer.saved],
   );
   const share = usePmRead(siteId, enabled, online, loadShare, onSignedOut);
   const loadVersions = useCallback(
@@ -221,7 +263,8 @@ export function usePms({
     void Promise.all([
       assetsApi.list(siteId),
       workOrdersApi ? workOrdersApi.list(siteId) : null,
-    ]).then(([assets, work]) => {
+      locationsApi.list(siteId),
+    ]).then(([assets, work, places]) => {
       if (!live) return;
       setLookups((was) => {
         const kept = was?.key === siteId ? was.value : null;
@@ -229,10 +272,14 @@ export function usePms({
           key: siteId,
           value: {
             assets: assets.ok ? assets.value.assets : (kept?.assets ?? []),
+            locations: places.ok
+              ? places.value.locations
+              : (kept?.locations ?? []),
             subTypes: work?.ok
               ? work.value.sub_types.filter((s) => s.work_type === "preventive")
               : (kept?.subTypes ?? []),
             crews: work?.ok ? work.value.crews : (kept?.crews ?? []),
+            locationsFailed: !places.ok && !kept?.locations.length,
             assetsFailed: !assets.ok && !kept?.assets.length,
             workFailed: !work?.ok && !kept?.crews.length,
           },
@@ -242,7 +289,15 @@ export function usePms({
     return () => {
       live = false;
     };
-  }, [needsLookups, online, siteId, assetsApi, workOrdersApi, lookupAttempt]);
+  }, [
+    needsLookups,
+    online,
+    siteId,
+    assetsApi,
+    locationsApi,
+    workOrdersApi,
+    lookupAttempt,
+  ]);
 
   const openList = useCallback(() => {
     setSkipping(false);
@@ -264,6 +319,11 @@ export function usePms({
     },
     [screen],
   );
+  const openNewRoute = useCallback(() => {
+    setSkipping(false);
+    setSetupFrom({ kind: "list" });
+    setScreen({ kind: "new_route" });
+  }, []);
   const closeSetup = useCallback(() => {
     setScreen(setupFrom);
     if (screen.kind === "setup" && screen.asset) onSetupLeft?.(screen.asset);
@@ -290,10 +350,13 @@ export function usePms({
     may,
     deny: (right: "build" | "apply") => setDenied({ session, right }),
     screen,
+    /** The PM the screen opens, or empty. */
+    pmId,
     openList,
     openStale,
     openPm,
     openSetup,
+    openNewRoute,
     closeSetup,
     openVersions,
     openVersion,
@@ -305,9 +368,14 @@ export function usePms({
     setQuery,
     filter,
     setFilter,
+    kind,
+    setKind,
     listScroll,
-    list,
-    detail,
+    list: { ...pmRows, reload: reloadList },
+    routes,
+    /** The opened PM, when it is an asset's; `route` holds it when it is a route. */
+    detail: { ...answer, saved: detail },
+    route,
     siteShare: share.saved?.value ?? null,
     reloadShare: share.reload,
     lookups: lookups?.key === siteId ? lookups.value : null,
