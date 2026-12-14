@@ -824,7 +824,7 @@ describe("switching a PM on, from its page or its asset's page (#519, #527)", ()
     pm: pmRow({ open_work_order: null, switched_off: false, ...pm }),
     version: null,
     instructions: [],
-    ai: null,
+    ai_drafted: null,
     linked_procedures: [],
     outcomes: [],
     open: null,
