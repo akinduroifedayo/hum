@@ -5978,6 +5978,7 @@ export const web = {
   "web.pm-meter.loadingPreview": "Loading preview…",
   "web.pm-meter.intervalBoth": "{days} or {reading}",
   "web.pm-meter.meterEvery": "{meter} · every {reading}",
+  "web.pm-meter.every": "Every {reading}",
   "web.pm-meter.startThisCycle": "{reading} · this cycle",
   "web.pm-meter.lead": "Lead",
   "web.pm-meter.leadShare": "{percent}% ({reading})",

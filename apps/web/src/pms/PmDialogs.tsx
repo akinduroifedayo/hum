@@ -1,5 +1,10 @@
 import { t } from "@hum/i18n/web";
-import { moveReasonProblem, type PmSkipTarget, pmSkipBody } from "@hum/session";
+import {
+  moveReasonProblem,
+  type PmRowSkipTarget,
+  type PmSkipTarget,
+  pmSkipBody,
+} from "@hum/session";
 import { type FormEvent, useState } from "react";
 import { Checkbox } from "@/checkbox.tsx";
 import { Modal, Row } from "../asset-types/TypeDialogs.tsx";
@@ -15,6 +20,7 @@ import { Icon } from "../shell/Icon.tsx";
  */
 export function SkipDialog({
   target,
+  title,
   today,
   online,
   onClose,
@@ -22,7 +28,9 @@ export function SkipDialog({
   onSkipped,
   onRefused,
 }: {
-  target: PmSkipTarget;
+  target: PmSkipTarget | PmRowSkipTarget;
+  /** A meter cycle's title (`Skip cycle due 14,520 hr?`); else the #518 one. */
+  title?: string | null;
   today: string;
   online: boolean;
   onClose: () => void;
@@ -69,9 +77,10 @@ export function SkipDialog({
       width={520}
       className="meter-dialog pm-skip-dialog"
       title={
-        target.due_on
+        title ??
+        (target.due_on
           ? t("web.pms.skipTitle", { date: pmDayText(target.due_on, today) })
-          : t("web.pms.skipTitleNoDate")
+          : t("web.pms.skipTitleNoDate"))
       }
       intro={
         order

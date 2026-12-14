@@ -59,6 +59,8 @@ export interface PmTriggerFieldsProps {
   /** The form's own time-field errors (`errorOf`). */
   errorOf: (field: PmField) => string | null;
   meterErrors: Partial<Record<PmMeterField, PmMeterReason>>;
+  /** The meter field a refused save named. */
+  refused?: PmMeterField | null;
   setup: PmMeterSetup;
   block: PmMeterBlock;
   /** `check.leadMax`. */
@@ -325,6 +327,7 @@ function MeterFields({
   onDraft,
   touch,
   meterErrors,
+  refused,
   setup,
   disabled,
   timeZone,
@@ -339,7 +342,8 @@ function MeterFields({
   const unit = chosen?.unit ?? "";
   const errorOf = (field: PmMeterField) => {
     const reason = meterErrors[field];
-    return reason ? meterReasonText(reason) : null;
+    if (reason) return meterReasonText(reason);
+    return refused === field ? t("web.pms.problem.field") : null;
   };
   const set = (
     key: "meter_interval" | "start_reading" | "meter_lead_percent",

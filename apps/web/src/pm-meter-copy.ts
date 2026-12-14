@@ -1,22 +1,25 @@
 import * as session from "@hum/i18n/session";
 import { t } from "@hum/i18n/web";
-import type {
-  PmCycleOutcome,
-  PmDueRow,
-  PmDueView,
-  PmMeterChoice,
-  PmMeterNote,
-  PmMeterReadingState,
-  PmMeterReadout,
-  PmMeterReason,
-  PmMode,
-  PmNoForecast,
-  PmPreviewWait,
-  PmRow,
-  PmTolerance,
-  PmTrigger,
-  PmTriggerChoice,
-  PmTriggerPreview,
+import {
+  type PmCycleOutcome,
+  type PmDueRow,
+  type PmDueView,
+  type PmMeterChoice,
+  type PmMeterNote,
+  type PmMeterReadingState,
+  type PmMeterReadout,
+  type PmMeterReason,
+  type PmMode,
+  type PmNoForecast,
+  type PmOutcome,
+  type PmPreviewWait,
+  type PmRow,
+  type PmTolerance,
+  type PmTrigger,
+  type PmTriggerChoice,
+  type PmTriggerPreview,
+  type PmTriggerSettings,
+  pmEndedText,
 } from "@hum/session";
 import {
   meterDate,
@@ -26,8 +29,14 @@ import {
   rateText,
   readingText,
 } from "./meters-copy.ts";
-import { daysText, intervalText, outcomeText } from "./pms-copy.ts";
-import { pmDayText, pmRangeText } from "./pms-model.ts";
+import {
+  daysText,
+  happenedText,
+  intervalText,
+  outcomeText,
+  withOrder,
+} from "./pms-copy.ts";
+import { pmDayText, pmHappened, pmRangeText } from "./pms-model.ts";
 import type { IconId } from "./shell-model.ts";
 
 const tidy = (n: number) => Math.round(n * 1e9) / 1e9;
@@ -830,4 +839,88 @@ export function meterNoteText(
           : null,
       };
   }
+}
+
+/** A cycle's points in web words, for the session cycle helpers; with no unit a reading is the bare number. */
+export function pointFormat(today: string, unit: string) {
+  return {
+    day: (iso: string) => pmDayText(iso, today),
+    days: daysText,
+    reading: (value: number) =>
+      unit ? readingText(tidy(value), unit) : numberText(tidy(value)),
+    dayRange: (from: string, through: string) => pmRangeText(from, through),
+    readingRange: (from: number, through: number) =>
+      readingRangeText(from, through, unit),
+  };
+}
+
+/** A cycle history row's `Happened`: `Completed 3 Feb at 14,990 hr · WO-1240` when the cycle ended at a reading. */
+export function cycleHappenedText(
+  outcome: PmOutcome,
+  today: string,
+  unit: string,
+) {
+  const happened = pmHappened(outcome);
+  if (happened.kind !== "completed" || outcome.ended_reading == null)
+    return happenedText(happened, today);
+  return withOrder(
+    t("web.pms.happenedCompleted", {
+      date: pmEndedText(outcome, pointFormat(today, unit)),
+    }),
+    happened.order,
+  );
+}
+
+/**
+ * A saved version's trigger rows, as stored: its own start reading, never this
+ * cycle's. With no meter name or unit to go by, the numbers stand alone.
+ */
+export function snapshotMeterRows(
+  snapshot: PmTriggerSettings,
+  meter: { name: string; unit: string } | null,
+): [string, string, boolean][] | null {
+  if (!snapshot.meter_id || snapshot.meter_interval === null) return null;
+  const reading = (value: number) =>
+    meter ? readingText(tidy(value), meter.unit) : numberText(tidy(value));
+  const every = reading(snapshot.meter_interval);
+  const percent = t("web.pm-meter.leadPercent", {
+    percent: snapshot.meter_lead_percent ?? 10,
+  });
+  const time =
+    snapshot.interval_days !== null && snapshot.start_on !== null
+      ? { days: snapshot.interval_days, start: snapshot.start_on }
+      : null;
+  const rows: [string, string, boolean][] = [
+    // i18n-ignore: trigger codes
+    [t("web.pms.trigger"), triggerTitle(time ? "both" : "meter"), false],
+  ];
+  if (time)
+    rows.push(
+      [t("web.pms.interval"), daysText(time.days), true],
+      [t("web.pms.startDate"), pmDayText(time.start, undefined, true), true],
+    );
+  rows.push([
+    session.t("session.pm-meter.meter"),
+    meter
+      ? t("web.pm-meter.meterEvery", { meter: meter.name, reading: every })
+      : t("web.pm-meter.every", { reading: every }),
+    false,
+  ]);
+  if (snapshot.start_reading !== null)
+    rows.push([
+      session.t("session.pm-meter.start"),
+      reading(snapshot.start_reading),
+      true,
+    ]);
+  rows.push([
+    t("web.pm-meter.lead"),
+    time && snapshot.lead_days !== null
+      ? t("web.pm-meter.leadBoth", {
+          days: daysText(snapshot.lead_days),
+          meter: percent,
+        })
+      : percent,
+    true,
+  ]);
+  return rows;
 }

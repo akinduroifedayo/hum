@@ -7,6 +7,7 @@ import {
   type PmMeterField,
   type PmMeterReason,
   type PmMeterSetup,
+  type PmRow,
   type PmTriggerChoice,
   pmMeterChoices,
   pmProblemFields,
@@ -109,4 +110,41 @@ export function pmAddedMeter(
   return (
     after.find((m) => m.asset_id === assetId && !before.includes(m.id)) ?? null
   );
+}
+
+/** The first invalid field in the form's own order, where `Title` comes before `Asset`. */
+export function pmFirstProblem(
+  check: PmDraftCheck,
+  trigger: PmTriggerChoice,
+): PmFormField | null {
+  const fields = pmProblemFields(check, trigger);
+  return fields.includes("title") ? "title" : (fields[0] ?? null);
+}
+
+const METER_FIELDS: readonly PmMeterField[] = [
+  "meter_id",
+  "meter_interval",
+  "start_reading",
+  "meter_lead_percent",
+];
+
+/** The meter field a refused save names, so that field shows the refusal. */
+export function pmRefusedMeterField(
+  failure: { kind: string; field?: string } | null,
+): PmMeterField | null {
+  if (failure?.kind !== "field") return null;
+  return METER_FIELDS.find((f) => f === failure.field) ?? null;
+}
+
+/** A saved version's meter, named from the PM's own meter when the ids match, else from the asset's meters. */
+export function pmSnapshotMeter(
+  meterId: string | null,
+  pm: PmRow | null,
+  meters: readonly MeterSummary[] | undefined,
+): { name: string; unit: string } | null {
+  if (!meterId) return null;
+  const own = pm?.meter;
+  if (own && own.id === meterId) return { name: own.name, unit: own.unit };
+  const listed = meters?.find((m) => m.id === meterId);
+  return listed ? { name: listed.name, unit: listed.unit } : null;
 }
