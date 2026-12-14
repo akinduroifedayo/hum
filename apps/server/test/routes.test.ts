@@ -1389,6 +1389,7 @@ describe("a route's cycles (#522, PM rules 7 to 9)", () => {
       clock = date(s.day);
       await decide("Technician", order, checkpoints[i] as string, {
         status: "done",
+        recorded_at: date(s.day).toISOString(),
       });
     }
     await move("Technician", order, "complete", "in_progress");
