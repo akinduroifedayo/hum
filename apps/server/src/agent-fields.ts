@@ -170,11 +170,31 @@ export async function agentFieldsFor(
 }
 
 /**
+ * What Hum gives a new asset or location itself, never marked as the
+ * agent's (#575): the code, always, and a default the agent can leave out.
+ * A create with an agent's own value equal to the default reads as Hum's.
+ */
+// i18n-ignore: column names and values
+const HUM_SET: Record<MarkTarget, { fields: string[]; defaults: object }> = {
+  // A work order's granted create stays out: its marks come from changes.
+  work_order: { fields: [], defaults: {} },
+  asset: {
+    fields: assetProposalFields.filter((f) => f !== "code"),
+    defaults: { state: "in_service" },
+  },
+  location: {
+    fields: locationProposalFields.filter((f) => f !== "code"),
+    defaults: {},
+  },
+};
+
+/**
  * The fields of a record still holding a value an outside agent wrote
  * under a grant (#573, #575). The entry that set each field's version now
  * is the owner of the fact: a granted one marks the field, and a later
  * change by anyone, a person's offline value included, sets a new version
- * and ends it.
+ * and ends it. A field with no version yet holds its insert's value, so a
+ * granted create marks each value it gave, until anyone changes that field.
  */
 export async function agentGrantFieldsOf(
   db: Db,
@@ -199,19 +219,31 @@ export async function agentGrantFieldsFor(
     agent_name: string;
     at: Date;
   }>(
-    `SELECT r.id::text AS record_id, k.key AS field, a.id::text AS agent_id,
+    `SELECT r.id::text AS record_id, e.field, a.id::text AS agent_id,
             a.name AS agent_name, e.created_at AS at
      FROM ${table} r
-     CROSS JOIN LATERAL jsonb_each(r.field_versions) k
-     JOIN LATERAL (
-       SELECT x.created_by, x.created_at, x.grant_actions FROM audit_entry x
+     CROSS JOIN LATERAL (
+       -- A changed field: the entry that set its version now.
+       SELECT k.key AS field, w.created_by, w.created_at, w.grant_actions
+       FROM jsonb_each(r.field_versions) k
+       JOIN LATERAL (
+         SELECT x.created_by, x.created_at, x.grant_actions FROM audit_entry x
+         WHERE x.table_name = '${table}' AND x.record_id = r.id
+           AND x.after_value -> 'field_versions' -> k.key = k.value
+           AND (x.before_value -> 'field_versions' -> k.key) IS DISTINCT FROM k.value
+         ORDER BY x.id LIMIT 1) w ON true
+       UNION ALL
+       -- A field unchanged since a granted insert that gave it a value.
+       SELECT v.key, x.created_by, x.created_at, x.grant_actions
+       FROM audit_entry x CROSS JOIN LATERAL jsonb_each(x.after_value) v
        WHERE x.table_name = '${table}' AND x.record_id = r.id
-         AND x.after_value -> 'field_versions' -> k.key = k.value
-         AND (x.before_value -> 'field_versions' -> k.key) IS DISTINCT FROM k.value
-       ORDER BY x.id LIMIT 1) e ON true
+         AND x.action = 'create' AND x.grant_actions IS NOT NULL
+         AND v.key = ANY($2::text[]) AND NOT r.field_versions ? v.key
+         AND v.value NOT IN ('null', '{}', '[]')
+         AND $3::jsonb -> v.key IS DISTINCT FROM v.value) e
      JOIN person a ON a.id::text = e.created_by
      WHERE r.id = ANY($1::uuid[]) AND e.grant_actions IS NOT NULL`,
-    [ids],
+    [ids, HUM_SET[target].fields, JSON.stringify(HUM_SET[target].defaults)],
   );
   const rows = known.flatMap((field) =>
     res.rows

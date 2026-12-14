@@ -4,6 +4,7 @@ import { after, before, describe, it } from "node:test";
 import { createRecord, updateRecord, withActor } from "@hum/db";
 import {
   type AddAgentRequest,
+  parseAgentOwnProposals,
   parseAgentProposalDecision,
   parseAgentProposalDetail,
   parseAgentWithKey,
@@ -229,6 +230,35 @@ describe("outside agents' asset, location and triage proposals (#575)", () => {
   const fieldsOf = (marks: { field: string }[] | undefined) =>
     (marks ?? []).map((m) => m.field).sort();
 
+  /** The agent's own read of one of its proposals, as `list_my_proposals` gives it. */
+  async function ownView(agent: string, proposal: string) {
+    const res = await call(as(agent), "GET", "/api/agent-proposals/mine");
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    const own = parseAgentOwnProposals(res.body).proposals.find(
+      (p) => p.id === proposal,
+    );
+    assert.ok(own, proposal);
+    return own;
+  }
+
+  /** A record's grant marks as `[field, agent, time]`, by field. */
+  const grantMarks = (record: {
+    agent_grant_fields?: { field: string; agent_name: string; at: string }[];
+  }) =>
+    (record.agent_grant_fields ?? [])
+      .map((m) => [m.field, m.agent_name, m.at])
+      .sort((a, b) => String(a[0]).localeCompare(String(b[0])));
+
+  /** When a record's insert entry was written. */
+  const createdAt = async (table: string, record: string) =>
+    (
+      await h.pool.query<{ at: Date }>(
+        `SELECT created_at AS at FROM audit_entry
+         WHERE table_name = $1 AND record_id = $2 AND action = 'create'`,
+        [table, record],
+      )
+    ).rows[0]?.at.toISOString();
+
   /** The priority Hum shows for an urgency on a triage approve. */
   async function priorityFor(who: string, proposal: string, urgency: string) {
     const view = await viewOf(who, proposal);
@@ -354,7 +384,31 @@ describe("outside agents' asset, location and triage proposals (#575)", () => {
     assert.equal(written.status, 200, JSON.stringify(written.body));
     assert.equal(written.body.written.target, "asset");
     assert.equal(written.body.written.record_id, granted);
-    assert.equal((await assetDetail("Vic", granted)).name, "Labeller L-3");
+    const made = await assetDetail("Vic", granted);
+    assert.equal(made.name, "Labeller L-3");
+    // Each value the agent gave is marked; never the code or the default state.
+    const at = await createdAt("asset", granted);
+    assert.deepEqual(grantMarks(made), [
+      ["location_id", "Grant Bot", at],
+      ["name", "Grant Bot", at],
+    ]);
+    assert.deepEqual(opened.agent_grant_fields, [], "a confirmed create");
+    const renamed = await call(as("Priya"), "PATCH", `/api/assets/${granted}`, {
+      name: "Labeller L-3b",
+    });
+    assert.equal(renamed.status, 200, JSON.stringify(renamed.body));
+    assert.deepEqual(grantMarks(await assetDetail("Vic", granted)), [
+      ["location_id", "Grant Bot", at],
+    ]);
+    const own = await call(as("Priya"), "POST", `/api/sites/${north}/assets`, {
+      name: "Labeller L-4",
+      location_id: bay,
+    });
+    assert.equal(own.status, 201, JSON.stringify(own.body));
+    assert.deepEqual(
+      (await assetDetail("Vic", own.body.asset.id)).agent_grant_fields,
+      [],
+    );
   });
 
   it("copies the type's default PMs on a granted asset create, as a person's create does", async () => {
@@ -574,6 +628,15 @@ describe("outside agents' asset, location and triage proposals (#575)", () => {
       ["closed", "retired"],
     );
     assert.equal((await assetDetail("Vic", asset)).name, "Old belt B-2");
+    const { code } = await assetDetail("Vic", asset);
+    const own = await ownView("Plant Copilot", proposal);
+    assert.deepEqual(
+      [own.state, own.closed_reason],
+      [
+        "closed",
+        `${code} is Retired, so this can’t be confirmed. Nothing changed.`,
+      ],
+    );
   });
 
   it("proposes, confirms and grants a location create; confirmed with no urgency, its link opens the location", async () => {
@@ -611,7 +674,38 @@ describe("outside agents' asset, location and triage proposals (#575)", () => {
       { ...why, id: granted, name: "Bay 9", parent_id: bay },
     );
     assert.equal(written.status, 200, JSON.stringify(written.body));
-    assert.equal((await locationRow("Vic", granted)).name, "Bay 9");
+    const made = await locationRow("Vic", granted);
+    assert.equal(made.name, "Bay 9");
+    const at = await createdAt("location", granted);
+    assert.deepEqual(grantMarks(made), [
+      ["name", "Grant Bot", at],
+      ["parent_id", "Grant Bot", at],
+    ]);
+    assert.deepEqual(grantMarks(row), [], "a confirmed create");
+    const renamed = await call(
+      as("Priya"),
+      "PATCH",
+      `/api/locations/${granted}`,
+      { name: "Bay 9 North" },
+    );
+    assert.equal(renamed.status, 200, JSON.stringify(renamed.body));
+    assert.deepEqual(grantMarks(await locationRow("Vic", granted)), [
+      ["parent_id", "Grant Bot", at],
+    ]);
+    const own = await call(
+      as("Priya"),
+      "POST",
+      `/api/sites/${north}/locations`,
+      {
+        name: "Bay 10",
+        parent_id: bay,
+      },
+    );
+    assert.equal(own.status, 201, JSON.stringify(own.body));
+    assert.deepEqual(
+      grantMarks(await locationRow("Vic", own.body.location.id)),
+      [],
+    );
   });
 
   it("proposes, confirms after Undo and grants a location change, with confirmed and grant marks", async () => {
@@ -721,6 +815,17 @@ describe("outside agents' asset, location and triage proposals (#575)", () => {
       work_order_id: null,
       reject_reason: "Refitted this morning.",
     });
+    const told = async (request: string, token: string) => ({
+      events: (await kinds(request)).filter((k) => k === "request_decided"),
+      page: (await call({}, "GET", `/api/public/requests/${token}`)).body
+        .decision,
+    });
+    const toldReject = await told(reject.request, reject.token);
+    assert.deepEqual(toldReject.events, ["request_decided"]);
+    assert.deepEqual(
+      [toldReject.page?.state, toldReject.page?.reason],
+      ["rejected", "Refitted this morning."],
+    );
 
     const into = await newOrder("Labeller guard loose");
     const merge = await sentRequest();
@@ -732,6 +837,9 @@ describe("outside agents' asset, location and triage proposals (#575)", () => {
     );
     assert.equal(merged.status, 200, JSON.stringify(merged.body));
     assert.equal((await requestRow(merge.request))?.state, "merged");
+    const toldMerge = await told(merge.request, merge.token);
+    assert.deepEqual(toldMerge.events, ["request_decided"]);
+    assert.equal(toldMerge.page?.state, "merged");
   });
 
   it("confirms a triage approve with no Undo and one work order, only with an urgency picked and the priority shown", async () => {
@@ -908,6 +1016,11 @@ describe("outside agents' asset, location and triage proposals (#575)", () => {
       by_name: "Lena Okafor",
       at: decided.rows[0]?.at.toISOString(),
     });
+    const own = await ownView("Plant Copilot", proposal);
+    assert.deepEqual(
+      [own.state, own.closed_reason],
+      ["closed", "This request was already decided by Lena Okafor."],
+    );
     assert.equal((await requestRow(request))?.state, "approved");
   });
 
