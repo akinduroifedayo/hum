@@ -14,6 +14,7 @@ import {
   pmDay,
   pmIsoDay,
   pmMeterWindow,
+  pmTimeWindow,
   startPm,
   stepPm,
 } from "./pm-schedule.ts";
@@ -157,7 +158,7 @@ export function pmTriggerPreview(
   if (plan.time && begun.time_due !== null) {
     const window = pmOnTimeWindow(
       pmIsoDay(begun.time_due),
-      plan.time.tolerance_share * plan.time.interval_days,
+      pmTimeWindow(plan.time),
     );
     time = {
       due_on: pmIsoDay(begun.time_due),
@@ -193,7 +194,7 @@ export function pmTriggerPreview(
     tolerance: {
       share: meterPlan.tolerance_share,
       source: at.source,
-      days: plan.time ? plan.time.tolerance_share * plan.time.interval_days : 0,
+      days: plan.time ? pmTimeWindow(plan.time) : 0,
       reading: tidy(meterWindow),
     },
   };
