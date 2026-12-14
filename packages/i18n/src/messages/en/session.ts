@@ -36,6 +36,12 @@ export const session = {
   "session.audit.display.priorityGiven": "Priority given",
   "session.audit.display.finishBy": "Finish by",
   "session.audit.display.installedOn": "Installed on",
+  "session.audit.display.checkpoint": "Checkpoint",
+  "session.audit.display.reasonForSkipping": "Reason for skipping",
+  "session.audit.display.step": "Step",
+  "session.audit.display.result": "Result",
+  "session.audit.display.reading": "Reading",
+  "session.audit.display.note": "Note",
   "session.labels.pdfTitle": "Hum QR labels",
   "session.work-order-priority.targetText.hours": {
     one: "{count} hour",
