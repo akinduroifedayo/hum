@@ -17,12 +17,14 @@ import {
   pmContentsOf,
   pmInstructionsLine,
   pmPartsLine,
+  pmVersionIntervalNote,
   readPmVersion,
   readPmVersions,
   removePmPart,
   removePmStep,
   renamePmSection,
 } from "../src/pm-contents.ts";
+import { intervalVersionNote } from "../src/pm-interval-proposal.ts";
 import {
   checkPmDraft,
   newPmDraft,
@@ -318,6 +320,49 @@ describe("versions", () => {
       [3, 2, 1],
     );
     assert.equal(readPmVersions({ versions: [{ number: 1 }] }), null);
+  });
+
+  it("notes the approved interval proposal, and reads a version without one", () => {
+    const approved = {
+      id: "32d7",
+      from_interval_days: 90,
+      to_interval_days: 60,
+      from_meter_interval: null,
+      to_meter_interval: null,
+      meter: null,
+      approved_by_name: "Alex Rivera",
+      approved_at: "2026-12-14T11:20:00.000Z",
+      evidence_count: 9,
+    };
+    const read = (interval_proposal: unknown) => {
+      const [version] =
+        readPmVersions({ versions: [{ ...entry(4), interval_proposal }] }) ??
+        [];
+      assert.ok(version);
+      return version;
+    };
+    assert.deepEqual(read(approved).interval_proposal, approved);
+    const note = (name: string) =>
+      intervalVersionNote(approved, null, name, approved.evidence_count);
+    assert.equal(pmVersionIntervalNote(read(approved)), note("Alex Rivera"));
+    assert.equal(
+      pmVersionIntervalNote(read({ ...approved, approved_by_name: null })),
+      note("Morgan Bell"),
+    );
+    for (const unreadable of [
+      undefined,
+      null,
+      "60",
+      { ...approved, to_interval_days: null },
+      { ...approved, from_interval_days: null, to_interval_days: null },
+      { ...approved, meter: { name: "Run hours" } },
+      { ...approved, evidence_count: null },
+    ]) {
+      const version = read(unreadable);
+      assert.equal(version.number, 4);
+      assert.equal(version.interval_proposal, null);
+      assert.equal(pmVersionIntervalNote(version), null);
+    }
   });
 
   it("reads a version's snapshot with its issued instructions", () => {
