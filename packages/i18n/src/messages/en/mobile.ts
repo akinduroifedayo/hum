@@ -4888,4 +4888,145 @@ export const mobile = {
   "mobile.pm-drafts.copy.loadingDocument": "Loading document",
   "mobile.pm-drafts.copy.marked": "Marked: {quote}. End of marked words.",
   "mobile.pm-drafts.copy.savedTitle": "Drafted by Hum",
+  "mobile.pm-compliance.title": "PM compliance",
+  "mobile.pm-compliance.lastDays": "Last {count} days",
+  "mobile.pm-compliance.chooseDates": "Choose dates",
+  "mobile.pm-compliance.dates": "{from} to {to}",
+  "mobile.pm-compliance.rangeLabel": "Range: {range}",
+  "mobile.pm-compliance.rangeTitle": "Range",
+  "mobile.pm-compliance.wholeSite": "whole site",
+  "mobile.pm-compliance.noCrew": "No crew",
+  "mobile.pm-compliance.targetAtLeast": "target at least {target}%",
+  "mobile.pm-compliance.belowTarget": "Below target",
+  "mobile.pm-compliance.onTarget": "On target",
+  "mobile.pm-compliance.noTargetSet": "No target set",
+  "mobile.pm-compliance.rate": "{rate}%",
+  "mobile.pm-compliance.doneOnTime": {
+    one: "{onTime} of {count} due cycle was done on time.",
+    other: "{onTime} of {count} due cycles were done on time.",
+  },
+  "mobile.pm-compliance.more": {
+    one: "{count} more on-time cycle would have met the target.",
+    other: "{count} more on-time cycles would have met the target.",
+  },
+  "mobile.pm-compliance.spokenWithState":
+    "PM compliance for the whole site is {rate}%, target at least {target}%: {state}.",
+  "mobile.pm-compliance.spokenNoTarget":
+    "PM compliance for the whole site is {rate}%. No target set.",
+  "mobile.pm-compliance.howCounted": "How this is counted",
+  "mobile.pm-compliance.nothingDueTitle": "No PM cycles fell due",
+  "mobile.pm-compliance.nothingDueBody":
+    "No PM cycle reached its due point between {from} and {to}, so there is no share to show.",
+  "mobile.pm-compliance.leftPaused": {
+    one: "{count} cycle was left out because its PM was paused.",
+    other: "{count} cycles were left out because their PMs were paused.",
+  },
+  "mobile.pm-compliance.leftOff": {
+    one: "{count} cycle was left out because its PM was switched off.",
+    other: "{count} cycles were left out because their PMs were switched off.",
+  },
+  "mobile.pm-compliance.leftBoth":
+    "{count} cycles were left out because their PMs were paused or switched off.",
+  "mobile.pm-compliance.changeRange": "Change range",
+  "mobile.pm-compliance.cycles": {
+    one: "{count} cycle",
+    other: "{count} cycles",
+  },
+  "mobile.pm-compliance.counted": "Counted",
+  "mobile.pm-compliance.countedNote": {
+    one: "{count} due cycle",
+    other: "{count} due cycles",
+  },
+  "mobile.pm-compliance.leftOut": "Left out",
+  "mobile.pm-compliance.leftOutNote": "{cycles}, not in the {due}",
+  "mobile.pm-compliance.note.on_time": "Done inside the tolerance window",
+  "mobile.pm-compliance.note.early": "Done before the window opened",
+  "mobile.pm-compliance.note.overdue":
+    "Fell due while the previous work order was still open",
+  "mobile.pm-compliance.note.skipped": "Skipped with a reason",
+  "mobile.pm-compliance.note.paused":
+    "The PM was paused because its asset was not in service",
+  "mobile.pm-compliance.note.switched_off": "The PM was switched off",
+  "mobile.pm-compliance.byCrew": "By crew",
+  "mobile.pm-compliance.crewNote":
+    "The PM’s default crew at the due point. Targets apply to the whole site.",
+  "mobile.pm-compliance.byAsset": "By asset",
+  "mobile.pm-compliance.assetNote": "Lowest first · {shown} of {total} assets",
+  "mobile.pm-compliance.showAll": "Show all {total} assets",
+  "mobile.pm-compliance.rowOnTime": "{onTime} of {due} on time",
+  "mobile.pm-compliance.rowLeftOut": "{count} left out",
+  "mobile.pm-compliance.off.title": "PMs switched off",
+  "mobile.pm-compliance.off.note": "{pms} · {cycles} left out",
+  "mobile.pm-compliance.off.pms": {
+    one: "{count} PM",
+    other: "{count} PMs",
+  },
+  "mobile.pm-compliance.off.imported": "Switched off by an import",
+  "mobile.pm-compliance.personRole": "{name}, {role}",
+  "mobile.pm-compliance.quote": "“{text}”",
+  "mobile.pm-compliance.cyclesTitle.due": "Due cycles",
+  "mobile.pm-compliance.cyclesTitle.on_time": "On time cycles",
+  "mobile.pm-compliance.cyclesTitle.early": "Early cycles",
+  "mobile.pm-compliance.cyclesTitle.late": "Late cycles",
+  "mobile.pm-compliance.cyclesTitle.overdue": "Overdue cycles",
+  "mobile.pm-compliance.cyclesTitle.skipped": "Skipped cycles",
+  "mobile.pm-compliance.cyclesTitle.paused": "Paused cycles",
+  "mobile.pm-compliance.cyclesTitle.switched_off": "Switched-off cycles",
+  "mobile.pm-compliance.cyclesSub": "{cycles} · {group} · {dates}",
+  "mobile.pm-compliance.lateNote":
+    "Late means done after the tolerance window closed, or still open after it. Late cycles do not count as on time.",
+  "mobile.pm-compliance.cyclesFoot": "Each row opens its cycle on the PM.",
+  "mobile.pm-compliance.cyclesFailed": "Couldn’t load these cycles",
+  "mobile.pm-compliance.cyclesFailedBody":
+    "Nothing was changed. Try again, or go back and open the number again.",
+  "mobile.pm-compliance.cyclesOffline":
+    "These cycles weren’t loaded before the connection dropped. They load when it’s back.",
+  "mobile.pm-compliance.cyclesNone": "No cycles to show for this number.",
+  "mobile.pm-compliance.dueOn": "due {date}",
+  "mobile.pm-compliance.dueAt": "due at reading {reading}",
+  "mobile.pm-compliance.status.lateDone": "Late · done {date}",
+  "mobile.pm-compliance.status.lateDoneAfter": {
+    one: "Late · done {date}, {count} day after the window closed",
+    other: "Late · done {date}, {count} days after the window closed",
+  },
+  "mobile.pm-compliance.status.lateOpen": "Late · still open",
+  "mobile.pm-compliance.status.lateOpenClosed":
+    "Late · still open, window closed {date}",
+  "mobile.pm-compliance.status.done": "{outcome} · done {date}",
+  "mobile.pm-compliance.status.floats":
+    "This PM floats from the last completion, so it shows as late, not overdue.",
+  "mobile.pm-compliance.status.route":
+    "Route checkpoint on {asset}. Counted against that asset, not against the route.",
+  "mobile.pm-compliance.loading": "Loading PM compliance",
+  "mobile.pm-compliance.loadFailed": "Couldn’t load PM compliance",
+  "mobile.pm-compliance.errorBody":
+    "Nothing was changed. The range stays at {range}.",
+  "mobile.pm-compliance.offline": "No connection",
+  "mobile.pm-compliance.loaded": "Loaded {at}",
+  "mobile.pm-compliance.offlineNothing":
+    "PM compliance loads when the connection is back.",
+  "mobile.pm-compliance.announce": "{range}: PM compliance {rate}%.",
+  "mobile.pm-compliance.announceNothing": "{range}: no PM cycles fell due.",
+  "mobile.pm-compliance.accessTitle":
+    "You can’t see PM compliance at this site",
+  "mobile.pm-compliance.accessBody":
+    "Ask an Admin for a role that reads site records.",
+  "mobile.pm-compliance.choose.first": "First day",
+  "mobile.pm-compliance.choose.last": "Last day",
+  "mobile.pm-compliance.choose.apply": "Show these dates",
+  "mobile.pm-compliance.choose.useDate": "Use this date",
+  "mobile.pm-compliance.choose.missing": "Choose a first and a last day.",
+  "mobile.pm-compliance.choose.afterToday": "Choose days no later than today.",
+  "mobile.pm-compliance.choose.afterTo":
+    "The first day can’t be after the last day.",
+  "mobile.pm-compliance.home.detail": {
+    one: "{onTime} of {count} due cycle on time",
+    other: "{onTime} of {count} due cycles on time",
+  },
+  "mobile.pm-compliance.home.sentence": {
+    one: "{onTime} of {count} due PM cycle was done on time. On time means completed inside the tolerance window.",
+    other:
+      "{onTime} of {count} due PM cycles were done on time. On time means completed inside the tolerance window.",
+  },
+  "mobile.pm-compliance.home.openReport": "Open report",
 } as const satisfies Catalog;
