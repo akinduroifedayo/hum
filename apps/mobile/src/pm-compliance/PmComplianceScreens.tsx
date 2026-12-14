@@ -38,7 +38,6 @@ import { Icon } from "../shell/icons";
 import { touchTarget } from "../shell/layout.ts";
 import { SkeletonBars } from "../shell/states";
 import { HumText, Press, useShell } from "../shell/ui";
-import { Banner } from "../sites/ui";
 import { MetaLine } from "../work-orders/MetaLine";
 import {
   complianceCopy,
@@ -248,8 +247,9 @@ export function OfflineLines({
   );
 }
 
-/** A load that failed online: the `Load failed` pill, what failed, what Hum
- * kept, and `Try again`. */
+/** What didn't load: the `Load failed` pill, what Hum kept and `Try again`.
+ * With no `onRetry` there is no connection: the offline glyph and what comes
+ * back, since trying again could only fail (#722). */
 function LoadFailed({
   title,
   body,
@@ -257,9 +257,9 @@ function LoadFailed({
 }: {
   title: string;
   body: string;
-  onRetry: () => void;
+  onRetry?: () => void;
 }) {
-  const { colors } = useShell();
+  const { colors, scheme } = useShell();
   return (
     <View
       accessibilityLiveRegion="polite"
@@ -272,12 +272,20 @@ function LoadFailed({
         },
       ]}
     >
-      <View style={[styles.pill, { backgroundColor: colors.redlineBg }]}>
-        <Icon name="alert" size={iconSize.small} color={colors.redlineText} />
-        <HumText type="meta" color={colors.redlineText}>
-          {complianceCopy.loadFailedPill}
-        </HumText>
-      </View>
+      {onRetry ? (
+        <View style={[styles.pill, { backgroundColor: colors.redlineBg }]}>
+          <Icon name="alert" size={iconSize.small} color={colors.redlineText} />
+          <HumText type="meta" color={colors.redlineText}>
+            {complianceCopy.loadFailedPill}
+          </HumText>
+        </View>
+      ) : (
+        <Icon
+          name="no-connection"
+          size={20}
+          color={scheme === "dark" ? colors.textSecondary : colors.amberText}
+        />
+      )}
       <HumText
         type="title-section"
         color={colors.textPrimary}
@@ -288,14 +296,20 @@ function LoadFailed({
       <HumText type="body" color={colors.textSecondary}>
         {body}
       </HumText>
-      <PrimaryButton
-        tone="secondary"
-        label={complianceCopy.tryAgain}
-        leading={
-          <Icon name="sync" size={iconSize.small} color={colors.textPrimary} />
-        }
-        onPress={onRetry}
-      />
+      {onRetry ? (
+        <PrimaryButton
+          tone="secondary"
+          label={complianceCopy.tryAgain}
+          leading={
+            <Icon
+              name="sync"
+              size={iconSize.small}
+              color={colors.textPrimary}
+            />
+          }
+          onPress={onRetry}
+        />
+      ) : null}
     </View>
   );
 }
@@ -446,7 +460,6 @@ function ReportPage({
   onBack: () => void;
   onOpen: (page: CompliancePage) => void;
 }) {
-  const { platform } = useShell();
   const pad = usePad();
   const [sheet, setSheet] = useState<"menu" | "dates" | null>(null);
   const [allAssets, setAllAssets] = useState(false);
@@ -475,7 +488,7 @@ function ReportPage({
           onPress={() => setSheet("menu")}
         />
       ) : null}
-      {!online ? (
+      {!online && copy ? (
         <View style={pad}>
           <OfflineLines
             savedAt={slot.saved?.savedAt ?? null}
@@ -507,13 +520,12 @@ function ReportPage({
             <ReportSkeleton />
           )
         ) : (
-          <Banner
-            icon="no-connection"
-            lead={complianceCopy.offline}
-            body={complianceCopy.offlineNothing}
-            inset={platform === "ios"}
-            stacked
-          />
+          <View style={pad}>
+            <LoadFailed
+              title={complianceCopy.loadFailed}
+              body={complianceCopy.offlineNothing}
+            />
+          </View>
         )
       ) : (
         <ReportBody
@@ -1062,7 +1074,7 @@ function CyclesPage({
   back: { label: string; onPress: () => void };
   onOpenPm: ((pmId: string) => void) | null;
 }) {
-  const { colors, platform } = useShell();
+  const { colors } = useShell();
   const pad = usePad();
   useEffect(() => {
     if (online) void store.loadCycles(range, scope);
@@ -1116,13 +1128,12 @@ function CyclesPage({
             <SkeletonRows rows={4} />
           )
         ) : (
-          <Banner
-            icon="no-connection"
-            lead={complianceCopy.offline}
-            body={complianceCopy.cyclesOffline}
-            inset={platform === "ios"}
-            stacked
-          />
+          <View style={pad}>
+            <LoadFailed
+              title={complianceCopy.cyclesFailed}
+              body={complianceCopy.cyclesOffline}
+            />
+          </View>
         )
       ) : cycles.length === 0 ? (
         <EmptyBlock

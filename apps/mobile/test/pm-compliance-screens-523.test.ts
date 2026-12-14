@@ -139,7 +139,6 @@ const stub = (name: string) =>
       h("View", { children: props.children ?? [] }),
   })[name];
 const parts = [
-  "Banner",
   "EmptyBlock",
   "FormSheet",
   "InfoRow",
@@ -185,18 +184,23 @@ const said = (drawn: Drawn) =>
     .map((p) => p.props.children)
     .filter((words) => typeof words === "string");
 
-/** What DESIGN.md says a failed load shows, top to bottom. */
+/** The state in place of what didn't load, top to bottom. */
 function failedLoad(drawn: Drawn) {
   const pages = drawn.parts.filter((p) => p.path.endsWith("/LoadFailed"));
   assert.equal(pages.length, 1);
   const at = `${pages[0]?.path}>`;
   const inside = drawn.parts.filter((p) => p.path.startsWith(at));
   const button = named({ ...drawn, parts: inside }, "PrimaryButton")[0];
-  assert.ok(button);
   return {
-    words: [...said({ ...drawn, parts: inside }), button.label],
+    words: [
+      ...said({ ...drawn, parts: inside }),
+      ...(button ? [button.label] : []),
+    ],
     icons: inside.filter((p) => p.type === "Icon").map((p) => p.props.name),
-    retry: button.onPress as () => void,
+    retry: () => {
+      assert.ok(button);
+      (button.onPress as () => void)();
+    },
   };
 }
 
@@ -326,19 +330,22 @@ describe("the PM compliance report on a phone", () => {
   it("says offline what loads once there is a connection", async () => {
     const { store } = phone();
     const cold = await opened(store, false)();
-    assert.equal(
-      named(cold, "Banner")[0]?.body,
+    const { words, icons } = failedLoad(cold);
+    assert.deepEqual(words, [
+      "Couldn’t load PM compliance",
       "Connect to Hum to load PM compliance.",
-    );
+    ]);
+    assert.deepEqual(icons, ["no-connection"]);
+    assert.equal(named(cold, "OfflineLines").length, 0);
     await store.loadSummary(PM_COMPLIANCE_START);
     const show = opened(store, false);
     openDue(await show());
-    const drawn = await show();
-    assert.equal(
-      named(drawn, "Banner")[0]?.body,
+    const cycles = failedLoad(await show());
+    assert.deepEqual(cycles.words, [
+      "Couldn’t load these cycles",
       "Connect to Hum to load these cycles.",
-    );
-    assert.equal(named(drawn, "LoadFailed").length, 0);
+    ]);
+    assert.deepEqual(cycles.icons, ["no-connection"]);
   });
 
   it("names the site under the title", async () => {
