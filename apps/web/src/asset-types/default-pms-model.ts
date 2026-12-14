@@ -3,8 +3,6 @@ import {
   type AssetTypeProblem,
   type DefaultPm,
   type DefaultPmFormField,
-  dayLabel,
-  dayWithYear,
   defaultPmFieldOf,
   defaultPmText,
 } from "@hum/session";
@@ -91,12 +89,6 @@ export function defaultPmsLook(
 ): "loading" | "failed" | "list" {
   if (!reachable || detail?.kind === "loaded" || detail?.saved) return "list";
   return detail?.kind === "failed" ? "failed" : "loading";
-}
-
-export function nextDueDay(iso: string, today: string): string {
-  return iso.slice(0, 4) === today.slice(0, 4)
-    ? dayLabel(iso)
-    : dayWithYear(iso);
 }
 
 export type TypeSubPage = "fields" | "criticality" | "details";
