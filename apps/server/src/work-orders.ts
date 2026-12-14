@@ -718,7 +718,7 @@ export async function applyWorkOrderCommand(
 
   await actAs(tx, held, action, { siteId: current.site_id, madeAt });
   const endPm = async (reason: string | null) => {
-    if (current.pm_id && current.pm_cycle_index && !current.pm_cycle_ended)
+    if (current.pm_id && current.pm_cycle_index)
       await endPmWorkOrder(
         tx,
         current.site_id,
@@ -728,6 +728,7 @@ export async function applyWorkOrderCommand(
           status: current.status,
           pm_cycle_index: current.pm_cycle_index,
           pm_tolerance_days: current.pm_tolerance_days,
+          pm_cycle_ended: current.pm_cycle_ended,
         },
         reason,
         madeAt,

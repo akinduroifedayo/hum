@@ -115,11 +115,11 @@ export async function lateCheckpointResultsOf(
   return late.rows;
 }
 
-/** The counted result of each checkpoint; the engine's Complete takes those it waits for. */
+/** The counted result of each checkpoint, with its day when `dayOf` is given; the engine's Complete takes those it waits for. */
 export async function routeDecisions(
   db: Db,
   workOrderId: string,
-  dayOf: (at: Date) => number,
+  dayOf?: (at: Date) => number,
 ): Promise<PmCheckpointDecision[]> {
   const checkpoints = await checkpointsOf(db, workOrderId);
   const counted = countedCheckpointResults(
@@ -133,7 +133,7 @@ export async function routeDecisions(
         ? {
             asset_id: c.asset_id,
             status: "done",
-            day: dayOf(new Date(result.recorded_at)),
+            ...(dayOf && { day: dayOf(new Date(result.recorded_at)) }),
           }
         : {
             asset_id: c.asset_id,

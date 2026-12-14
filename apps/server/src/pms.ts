@@ -38,6 +38,7 @@ import {
   pmAssetsNow,
   pmAssetsState,
   pmDay,
+  pmDecidedStops,
   pmDueOrder,
   pmGroupKey,
   pmIsoDay,
@@ -75,6 +76,7 @@ import { type Meter, readMeterHistory } from "./meter-history.ts";
 import { aiMarksOf, linkedProcedures } from "./pm-ai-marks.ts";
 import { INTERVAL_APPROVAL_SQL } from "./pm-interval-proposal.ts";
 import {
+  checkpointsOf,
   createCheckpoints,
   routeDecisions,
   routeHolds,
@@ -1507,20 +1509,37 @@ export async function settleMeterPms(
   }
 }
 
-/** The work-order authority has already locked and moved the order. */
+/**
+ * Ends the cycle of a completed or, with a reason, cancelled PM order. A
+ * Complete that ends no cycle (a reopened order, or one whose cycle is not
+ * the PM's open one) still needs every stop decided (PM rule 1). The
+ * work-order authority has already locked and moved the order.
+ */
 export async function endPmWorkOrder(
   tx: ActorTx,
   site: string,
   pmId: string,
-  order: CurrentOrder & { pm_tolerance_days: number | null },
+  order: CurrentOrder & {
+    pm_tolerance_days: number | null;
+    pm_cycle_ended: boolean;
+  },
   reason: string | null,
   madeAt: Date | null,
   now: Date,
 ) {
+  const noCycle = async () => {
+    if (reason === null)
+      pmDecidedStops(
+        await checkpointsOf(tx.client, order.id),
+        await routeDecisions(tx.client, order.id),
+      );
+  };
+  if (order.pm_cycle_ended) return noCycle();
   const meter = await lockMeterOfPm(tx, site, pmId);
   const pm = await readPm(tx.client, site, pmId, true);
   const state = pm?.schedule;
-  if (!pm || !state?.open || state.open.cycle !== order.pm_cycle_index) return;
+  if (!pm || !state?.open || state.open.cycle !== order.pm_cycle_index)
+    return noCycle();
   const today = localDay(now, pm);
   const day = Math.max(
     state.open.created_day,

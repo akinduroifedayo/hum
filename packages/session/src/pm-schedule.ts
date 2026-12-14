@@ -831,11 +831,33 @@ export function pmNextCheck(s: PmState): number | null {
   return s.open || offOutcome(s) ? time.due : time.lead;
 }
 
+export type PmStopState = "active" | "left_out" | "dropped";
+
+/**
+ * PM rule 1: a route's work order completes only once every active stop is
+ * done, or skipped with a reason. Throws otherwise; gives what was decided.
+ * Every Complete asks this, also one that ends no cycle: a reopened work
+ * order's has already ended.
+ */
+export function pmDecidedStops(
+  stops: readonly { asset_id: string; state: PmStopState }[],
+  decisions: readonly PmCheckpointDecision[],
+): Map<string, PmCheckpointDecision> {
+  const decided = new Map(decisions.map((d) => [d.asset_id, d] as const));
+  for (const { asset_id, state } of stops) {
+    if (state !== "active") continue;
+    const d = decided.get(asset_id);
+    if (!d) throw new PmScheduleError("checkpoint_undecided");
+    if (d.status === "skipped" && !d.reason?.trim())
+      throw new PmScheduleError("reason_required");
+    if (d.day !== undefined && !Number.isInteger(d.day))
+      throw new PmScheduleError("not_whole_days");
+  }
+  return decided;
+}
+
 /** What an asset's stop is on the open work order: left out while paused, dropped once off the route. */
-export function pmStopState(
-  s: PmState,
-  assetId: string,
-): "active" | "left_out" | "dropped" {
+export function pmStopState(s: PmState, assetId: string): PmStopState {
   if (!s.open?.checkpoints.includes(assetId) || s.assets[assetId] === "retired")
     return "dropped";
   return isPaused(s.assets[assetId]) ? "left_out" : "active";
@@ -1194,9 +1216,12 @@ function complete(out: PmStep, event: Extract<PmEvent, { type: "complete" }>) {
   if (!open) throw new PmScheduleError("no_open_work_order");
   const day = s.day;
 
-  // PM rule 1: every checkpoint not on a paused asset is done or skipped with a reason.
-  const decided = new Map(
-    (event.checkpoints ?? []).map((d) => [d.asset_id, d] as const),
+  const decided = pmDecidedStops(
+    open.checkpoints.map((asset_id) => ({
+      asset_id,
+      state: pmStopState(s, asset_id),
+    })),
+    event.checkpoints ?? [],
   );
   const steps: {
     asset_id: string;
@@ -1211,16 +1236,11 @@ function complete(out: PmStep, event: Extract<PmEvent, { type: "complete" }>) {
       continue;
     }
     const d = decided.get(asset_id);
-    if (!d) throw new PmScheduleError("checkpoint_undecided");
-    if (d.status === "skipped" && !d.reason?.trim())
-      throw new PmScheduleError("reason_required");
-    if (d.day !== undefined && !Number.isInteger(d.day))
-      throw new PmScheduleError("not_whole_days");
     steps.push({
       asset_id,
       paused: false,
-      skipped: d.status === "skipped" ? (d.reason?.trim() ?? "") : null,
-      ...(d.day === undefined ? {} : { day: d.day }),
+      skipped: d?.status === "skipped" ? (d.reason?.trim() ?? "") : null,
+      ...(d?.day === undefined ? {} : { day: d.day }),
     });
   }
 

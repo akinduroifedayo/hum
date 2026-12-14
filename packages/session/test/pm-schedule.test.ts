@@ -12,6 +12,7 @@ import {
   pmAssetsState,
   pmCompliance,
   pmDay,
+  pmDecidedStops,
   pmGoverning,
   pmIsoDay,
   pmMeterLeadPoint,
@@ -1439,6 +1440,27 @@ describe("the engine's shape (#516)", () => {
     p.setAsset("pump-2", "retired", 28);
     assert.equal(p.pm("round").ended, true);
     assert.equal(pmNextCheck(p.pm("round")), null);
+  });
+
+  it("holds any Complete until each active stop is done or skipped with a reason", () => {
+    const stops = [
+      { asset_id: "pump-1", state: "active" },
+      { asset_id: "pump-2", state: "left_out" },
+      { asset_id: "fan-1", state: "dropped" },
+    ] as const;
+    throwsCode(() => pmDecidedStops(stops, []), "checkpoint_undecided");
+    throwsCode(
+      () =>
+        pmDecidedStops(stops, [
+          { asset_id: "pump-1", status: "skipped", reason: " " },
+        ]),
+      "reason_required",
+    );
+    assert.equal(
+      pmDecidedStops(stops, [{ asset_id: "pump-1", status: "done" }]).size,
+      1,
+    );
+    assert.equal(pmDecidedStops([], []).size, 0);
   });
 
   it("looks on the due day while every asset is paused", () => {

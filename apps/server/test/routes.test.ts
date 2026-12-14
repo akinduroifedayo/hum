@@ -232,6 +232,19 @@ async function queued(
   return Promise.all(sent);
 }
 
+/** Changes a row past every rule, as a wrong repair in the database could. */
+async function repair(sql: string, values: unknown[]) {
+  const client = await h.pool.connect();
+  try {
+    await client.query("BEGIN");
+    await client.query("SET LOCAL session_replication_role = replica");
+    await client.query(sql, values);
+    await client.query("COMMIT");
+  } finally {
+    client.release();
+  }
+}
+
 /** Its active stops with no result. */
 async function undecided(order: string) {
   const { rows } = await h.pool.query(
@@ -1620,6 +1633,129 @@ describe("a route's cycles (#522, PM rules 7 to 9)", () => {
     await move("Technician", order, "complete", "in_progress");
     assert.deepEqual(await undecided(order), []);
     assert.deepEqual((await read(id)).outcomes, outcomes);
+  });
+
+  // Hum's own steps reach neither state: results are add-only and a stop is
+  // frozen once its cycle ends, and an order ends with the PM's open cycle.
+  // Both are made in the database here, as a wrong repair there could.
+  for (const gone of ["a reopened order", "no open cycle", "another cycle"])
+    it(`asks the engine's stop rule on a Complete that ends no cycle: ${gone}`, async () => {
+      clock = date(6);
+      const line = await place(`Line 23 ${gone}`);
+      const pump = await asset("Line 23 pump", line.id);
+      const fan = await asset("Line 23 fan", line.id);
+      const id = (await makeRoute(line.id, [stop(pump), stop(fan)])).pm.id;
+      const order = await orderOf(id);
+      const [atPump, atFan] = (await checkpointIds(order)) as [string, string];
+      await started(order);
+      await decide("Technician", order, atPump, { status: "done" });
+      if (gone === "a reopened order") {
+        await decide("Technician", order, atFan, { status: "done" });
+        await move("Technician", order, "complete", "in_progress");
+        await move("Supervisor", order, "close", "complete");
+        await api("Supervisor", "POST", `/api/work-orders/${order}/reopen`, {
+          from: "closed",
+          reason: "Wrong filter noted",
+        });
+      }
+      if (gone === "a reopened order")
+        await repair("DELETE FROM checkpoint_result WHERE checkpoint_id = $1", [
+          atFan,
+        ]);
+      else
+        await repair(
+          `UPDATE pm SET schedule = CASE WHEN $2 THEN jsonb_set(schedule, '{open}', 'null')
+             ELSE jsonb_set(schedule, '{open,cycle}', '7') END WHERE id = $1`,
+          [id, gone === "no open cycle"],
+        );
+      const kept = async () =>
+        (
+          await h.pool.query(
+            `SELECT to_jsonb(w) AS work_order, p.schedule,
+               (SELECT jsonb_agg(to_jsonb(o) ORDER BY o.cycle_index)
+                 FROM pm_cycle_outcome o WHERE o.pm_id = p.id) AS outcomes
+             FROM work_order w JOIN pm p ON p.id = w.pm_id WHERE w.id = $1`,
+            [order],
+          )
+        ).rows[0];
+      const was = await kept();
+      const complete = () =>
+        push("Technician", {
+          table: "work_order",
+          record_id: order,
+          op: "command",
+          fields: { kind: "complete", from: "in_progress" },
+        });
+
+      assert.equal((await undecided(order)).length, 1);
+      assert.equal(
+        (await move("Technician", order, "complete", "in_progress", 409)).error,
+        "work_order_checkpoints_undecided",
+      );
+      const refused = await complete();
+      assert.deepEqual(
+        refused.outcome === "refused" && [refused.reason, refused.detail],
+        ["invalid", "work_order_checkpoints_undecided"],
+      );
+      assert.deepEqual(await kept(), was);
+
+      await decide("Technician", order, atFan, {
+        status: "skipped",
+        reason: "Guard locked",
+      });
+      applied(await complete());
+      const after = await kept();
+      assert.equal(after.work_order.status, "complete");
+      assert.deepEqual(
+        [after.schedule, after.outcomes],
+        [was.schedule, was.outcomes],
+      );
+      // Out of the later tests' sweeps.
+      await repair("UPDATE pm SET deleted_at = now() WHERE id = $1", [id]);
+    });
+
+  it("holds a phone's late Complete to the stops as they are when it reaches Hum, and ends the cycle on its own day", async () => {
+    clock = date(6);
+    const line = await place("Line 24");
+    const pump = await asset("Line 24 pump", line.id);
+    const fan = await asset("Line 24 fan", line.id);
+    const id = (await makeRoute(line.id, [stop(pump), stop(fan)])).pm.id;
+    const order = await orderOf(id);
+    const [atPump, atFan] = (await checkpointIds(order)) as [string, string];
+    await started(order);
+    await setState(fan, "in_service", "out_of_service", 7);
+    await decide("Technician", order, atPump, {
+      status: "done",
+      recorded_at: date(8).toISOString(),
+    });
+    // The phone completes on day 8, offline; the fan returns before it syncs.
+    await setState(fan, "out_of_service", "in_service", 9);
+    const late = () =>
+      push("Technician", {
+        table: "work_order",
+        record_id: order,
+        op: "command",
+        fields: { kind: "complete", from: "in_progress" },
+        made_at: date(8).toISOString(),
+        made_offline: true,
+      });
+    clock = date(12);
+    const refused = await late();
+    assert.deepEqual(
+      refused.outcome === "refused" && [refused.reason, refused.detail],
+      ["invalid", "work_order_checkpoints_undecided"],
+      JSON.stringify(refused),
+    );
+    assert.deepEqual((await read(id)).outcomes, []);
+    await decide("Technician", order, atFan, {
+      status: "done",
+      recorded_at: date(12).toISOString(),
+    });
+    applied(await late());
+    const [outcome, ...more] = (await read(id)).outcomes;
+    assert.deepEqual(more, []);
+    assert.equal(outcome.ended_on, on(8));
+    assert.equal(outcome.work_order_id, order);
   });
 
   for (const first of ["Complete", "the stop's change"] as const)
