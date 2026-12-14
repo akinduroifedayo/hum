@@ -29,6 +29,7 @@ import {
   pmDay,
   pmIsoDay,
   pmPlanError,
+  pmTimeWindow,
   startPm,
   stepPm,
 } from "./pm-schedule.ts";
@@ -519,7 +520,7 @@ export type PmPausedBy = "out_of_service" | "in_storage";
 export interface PmTolerance {
   share: number;
   source: "pm" | "site";
-  /** Days each side of the due point (share of the interval); 0 without a time trigger. */
+  /** Days each side of the due point (`pmTimeWindow`); 0 without a time trigger. */
   days: number;
   /** Reading each side of the due reading, on a meter or combined PM (#519). */
   reading?: number;
@@ -533,7 +534,13 @@ export function pmTolerance(
   return {
     share,
     source: pm.tolerance_share === null ? "site" : "pm",
-    days: share * (pm.interval_days ?? 0),
+    days:
+      pm.interval_days == null
+        ? 0
+        : pmTimeWindow({
+            interval_days: pm.interval_days,
+            tolerance_share: share,
+          }),
     ...(pm.meter_interval != null && { reading: share * pm.meter_interval }),
   };
 }
@@ -1209,10 +1216,7 @@ export function pmPreview(
       (e) => e.type === "create_work_order",
     );
     const opened = reached.state.open;
-    const window = pmOnTimeWindow(
-      pmIsoDay(due),
-      time.tolerance_share * time.interval_days,
-    );
+    const window = pmOnTimeWindow(pmIsoDay(due), pmTimeWindow(time));
     const following =
       plan.mode === "floating" || !opened || opened.next_grid === null
         ? ({ kind: "after_completion" } as const)
@@ -1259,7 +1263,7 @@ export function pmPreview(
       tolerance: {
         share: time.tolerance_share,
         source: draft.tolerance,
-        days: time.tolerance_share * time.interval_days,
+        days: pmTimeWindow(time),
       },
     };
   } catch (err) {

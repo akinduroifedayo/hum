@@ -451,7 +451,10 @@ export function pmGroupKey(assetId: string, dueOn: string) {
  * `due ± toleranceDays` on time.
  */
 export function pmOnTimeWindow(dueOn: string, toleranceDays: number) {
-  const days = Math.floor(toleranceDays);
+  // A window can land a hair under a whole day (100 days at 29% is
+  // 28.999999999999996); the engine adds it to the due day, where that
+  // rounds away, so the floor ignores it too.
+  const days = Math.floor(toleranceDays + 1e-9);
   return { from: addDays(dueOn, -days), through: addDays(dueOn, days) };
 }
 
