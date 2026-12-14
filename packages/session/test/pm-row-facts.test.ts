@@ -235,7 +235,7 @@ for (const { name, mode, time } of [
       readings_to_check: 0,
     };
     const facts = pmRowFacts(rowOf(state, null), {
-      state: "active",
+      state: "on",
       meter,
       siteShare: 0.1,
       open: state.open && {
@@ -246,12 +246,12 @@ for (const { name, mode, time } of [
       today: pmIsoDay(3),
     });
     assert.deepEqual(facts.triggers, pmTriggers(state, meter, 3));
-    assert.deepEqual(facts.opens_at, pmOpensAt(state, "active"));
+    assert.deepEqual(facts.opens_at, pmOpensAt(state, "on"));
     assert.equal(facts.open_due_reading, 4);
 
     // In between, the PM shows due 4 as due today, never moved ahead to 6.
     const between = pmRowFacts(rowOf(late, null), {
-      state: "active",
+      state: "on",
       meter,
       siteShare: 0.1,
       open: null,
