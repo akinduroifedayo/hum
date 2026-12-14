@@ -385,6 +385,14 @@ const paths: Record<IconId, ReactNode> = {
       <path d="M16 14.6a4.6 4.6 0 0 1 4.5 4.6" />
     </>
   ),
+  route: (
+    <>
+      <circle cx="6" cy="19" r="2.5" />
+      <circle cx="18" cy="5" r="2.5" />
+      <path d="M8.5 19H15a3.5 3.5 0 0 0 0-7H9a3.5 3.5 0 0 1 0-7h6.5" />
+    </>
+  ),
+  grip: <path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01" />,
   "work-order": (
     <>
       <rect x="5" y="4" width="14" height="17" rx="2" />

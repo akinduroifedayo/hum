@@ -12,6 +12,7 @@ import {
   pmInstructionState,
   pmPartLine,
   pmVersionIntervalNote,
+  type RouteStop,
   urgencyLabels,
 } from "@hum/session";
 import { type ReactNode, useEffect, useRef } from "react";
@@ -22,6 +23,8 @@ import { snapshotMeterRows } from "../pm-meter-copy.ts";
 import { pmSnapshotMeter } from "../pm-meter-model.ts";
 import { daysText, hoursText, toleranceText } from "../pms-copy.ts";
 import { pmDayText } from "../pms-model.ts";
+import { routePathText, stopLabel, stopWorkText } from "../routes-copy.ts";
+import { routeLocations } from "../routes-model.ts";
 import { Icon } from "../shell/Icon.tsx";
 import {
   EmptyView,
@@ -325,8 +328,8 @@ export function PmVersionHistory({
   timeZone: string;
 }) {
   const heading = useHeading();
-  const detail = pms.detail.saved?.value ?? null;
-  const title = detail?.pm.title ?? null;
+  const opened = pms.detail.saved?.value ?? pms.route?.value ?? null;
+  const title = opened?.pm.title ?? null;
   const versions = pms.versions.saved?.value ?? null;
   const current = versions?.[0]?.number ?? null;
   const h1 = (
@@ -418,6 +421,46 @@ export function PmVersionHistory({
   );
 }
 
+/** The stops a route's version holds, in walking order (#522). */
+function VersionStops({
+  stops,
+  pms,
+}: {
+  stops: readonly RouteStop[];
+  pms: Pms;
+}) {
+  const nameOf = (id: string) => {
+    const now = pms.route?.value.pm.stops.find((s) => s.asset_id === id);
+    const asset = pms.lookups?.assets.find((a) => a.id === id);
+    return stopLabel(
+      now ?? {
+        asset_name: asset?.name ?? null,
+        asset_code: asset?.code ?? null,
+      },
+    );
+  };
+  return (
+    <div className="pm-carries">
+      {stops.map((stop, at) => (
+        <div key={stop.asset_id} className="pm-carry-group">
+          <h3 className="pm-carry-head">{`${at + 1} · ${nameOf(stop.asset_id)}`}</h3>
+          <p className="pm-meta">{stopWorkText(stop)}</p>
+          <ol className="pm-carry-list">
+            {stop.checklist.map((step, index) => (
+              <CarryRow
+                key={index}
+                icon={kindIcons[step.kind]}
+                title={step.title}
+                meta={stepMeta(step)}
+              />
+            ))}
+          </ol>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function SnapshotSettings({
   snapshot,
   pms,
@@ -492,6 +535,11 @@ function SnapshotSettings({
     [t("web.pms.workType"), t("web.pms.workTypePreventive")],
   ];
   if (subType) rows.push([t("web.pms.subType"), subType]);
+  if (snapshot.location_id) {
+    const places = routeLocations(pms.lookups?.locations ?? []);
+    const place = places.find((l) => l.id === snapshot.location_id);
+    if (place) rows.push([t("web.routes.location"), routePathText(place)]);
+  }
   return (
     <dl className="pm-settings">
       {rows
@@ -541,7 +589,8 @@ export function PmVersionPage({
       )
     : null;
   const title =
-    version?.snapshot.title ?? pms.detail.saved?.value.pm.title ?? null;
+    version?.snapshot.title ?? (detail ?? pms.route?.value)?.pm.title ?? null;
+  const stops = version?.snapshot.checkpoints;
   const name = t("web.pm-contents.versionRow", { number });
   const h1 = (
     <h1 className="hum-type-title-page" tabIndex={-1} ref={heading}>
@@ -605,14 +654,20 @@ export function PmVersionPage({
             </section>
             <section className="pm-section" aria-labelledby="pm-v-contents">
               <h2 id="pm-v-contents" className="hum-type-title-section">
-                {t("web.pm-contents.contents")}
+                {stops
+                  ? t("web.routes.checkpoints")
+                  : t("web.pm-contents.contents")}
               </h2>
-              <PmCarries
-                checklist={version.snapshot.checklist}
-                instructions={version.snapshot.instructions}
-                parts={version.snapshot.parts}
-                instructionsHeading={t("web.pm-contents.issuedInstructions")}
-              />
+              {stops ? (
+                <VersionStops stops={stops} pms={pms} />
+              ) : (
+                <PmCarries
+                  checklist={version.snapshot.checklist}
+                  instructions={version.snapshot.instructions}
+                  parts={version.snapshot.parts}
+                  instructionsHeading={t("web.pm-contents.issuedInstructions")}
+                />
+              )}
             </section>
           </>
         ) : (

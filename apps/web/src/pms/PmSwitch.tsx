@@ -2,7 +2,7 @@ import { t } from "@hum/i18n/web";
 import {
   moveReasonProblem,
   type PmPausedBy,
-  type PmRow,
+  type PmScheduleRow,
   type PmSwitchMove,
   type PmView,
   pmControlRefusalText,
@@ -22,7 +22,7 @@ import {
   pmStateNotes,
   runPmControl,
 } from "../pm-state-model.ts";
-import type { PmDetail, PmResult } from "../pms-api.ts";
+import type { PmAnswer, PmResult } from "../pms-api.ts";
 import { Icon } from "../shell/Icon.tsx";
 import "../pm-state.css";
 
@@ -48,7 +48,7 @@ export function PmStateNotes({
   timeZone,
   onOpenWorkOrder,
 }: {
-  view: PmView<PmRow>;
+  view: PmView<PmScheduleRow>;
   timeZone: string;
   onOpenWorkOrder: (id: string) => void;
 }) {
@@ -119,14 +119,14 @@ export function PmControlDialog({
   onClose,
 }: {
   control: PmControl;
-  pm: Pick<PmRow, "title" | "code">;
+  pm: Pick<PmScheduleRow, "title" | "code">;
   words: { title: string; body: string[] };
   submitLabel: string;
   online: boolean;
-  send: (reason: string) => Promise<PmResult<PmDetail>>;
-  read: () => Promise<PmResult<PmDetail>>;
-  onDone: (detail: PmDetail) => void;
-  onRead: (detail: PmDetail) => void;
+  send: (reason: string) => Promise<PmResult<PmAnswer>>;
+  read: () => Promise<PmResult<PmAnswer>>;
+  onDone: (detail: PmAnswer) => void;
+  onRead: (detail: PmAnswer) => void;
   onLeft: (
     answer: Extract<PmControlAnswer, { kind: "signed_out" | "access" }>,
   ) => void;
@@ -284,7 +284,7 @@ export function SwitchDialog({
   ...rest
 }: {
   move: PmSwitchMove;
-  view: PmView<PmRow>;
+  view: PmView<PmScheduleRow>;
   today: string;
 } & Omit<
   Parameters<typeof PmControlDialog>[0],

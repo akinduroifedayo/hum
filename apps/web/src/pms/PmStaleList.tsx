@@ -10,7 +10,7 @@ import {
 import { useEffect, useRef, useState } from "react";
 import { Badge } from "@/badge.tsx";
 import { pmRowOf } from "../pm-state-model.ts";
-import type { PmDetail } from "../pms-api.ts";
+import { isRouteDetail, type PmAnswer, type PmDetail } from "../pms-api.ts";
 import { stateText } from "../pms-copy.ts";
 import { pmDayText, stateChips } from "../pms-model.ts";
 import { Icon } from "../shell/Icon.tsx";
@@ -109,8 +109,8 @@ export function PmStaleList({
   const rows =
     saved && pmStaleRows(saved, { may: pms.may, online: pms.online });
 
-  const put = (detail: PmDetail) => {
-    if (!saved) return;
+  const put = (detail: PmAnswer) => {
+    if (!saved || isRouteDetail(detail)) return;
     const row = pmRowOf(detail);
     pms.list.put(saved.map((pm) => (pm.id === row.id ? row : pm)));
     pms.list.reload();

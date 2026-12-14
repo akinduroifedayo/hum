@@ -268,7 +268,7 @@ function savedStepIndex(
     : after.map((s) => s.section).lastIndexOf(section);
 }
 
-function ChecklistPanel({
+export function ChecklistPanel({
   pms,
   id,
   siteName,
@@ -278,6 +278,7 @@ function ChecklistPanel({
   notify,
   onChange,
   empty,
+  templates = true,
 }: {
   pms: Pms;
   id: string | null;
@@ -288,6 +289,8 @@ function ChecklistPanel({
   notify: (message: string) => void;
   onChange: (steps: ChecklistStepFields[]) => void;
   empty?: string;
+  /** A route's checkpoint has no template to use or save (#522). */
+  templates?: boolean;
 }) {
   const [editing, setEditing] = useState<Editing>(null);
   const [panel, setPanel] = useState<"use" | "save" | null>(null);
@@ -296,9 +299,12 @@ function ChecklistPanel({
   const sections = pmChecklistSections(steps);
   const names = sections.map((s) => s.name).filter((n) => n !== "");
   const lastSection = sections.at(-1)?.name ?? "";
-  const mayUse = pms.workOrdersApi !== undefined;
+  const mayUse = templates && pms.workOrdersApi !== undefined;
   const maySave =
-    id !== null && pms.online && pmTemplateOffered(steps, saved, pms.may);
+    templates &&
+    id !== null &&
+    pms.online &&
+    pmTemplateOffered(steps, saved, pms.may);
   const announce = (text: string) => setAnnouncement(text);
   const focusStep = (index: number) =>
     requestAnimationFrame(() =>
