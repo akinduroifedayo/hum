@@ -128,6 +128,7 @@ import {
   parsePullRequest,
   parsePushRequest,
 } from "@hum/sync";
+import { readRequestBody } from "@modelcontextprotocol/server";
 import { type Context, Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
@@ -183,6 +184,7 @@ import {
 import type { LocationsService } from "./locations.ts";
 import type { MailSetup } from "./mail-setup.ts";
 import type { MainPhotoFile } from "./main-photo.ts";
+import { serveMcp } from "./mcp.ts";
 import { MAX_RANGE_BYTES, type MediaService } from "./media.ts";
 import type { createMetersService } from "./meters.ts";
 import type { NameplateService } from "./nameplate.ts";
@@ -901,6 +903,8 @@ function credential(c: Context): string | undefined {
 /** Who each call made with an agent's key acts as, once its key and route allowed it. */
 const agentCallers = new WeakMap<Request, AgentCaller>();
 
+const MCP_BODY_LIMIT = 1024 * 1024;
+
 function deny(c: Context, error: AuthError, status: 400 | 401 | 409 | 429) {
   return c.json(error, status);
 }
@@ -1089,26 +1093,31 @@ export function createApp({
   // or not (#571, AI rule 7). A browser can't send a key across sites, so
   // the CSRF check after it loses nothing.
   app.use("/api/*", async (c, next) => {
-    // A key never falls through to a session or cookie, however it is sent.
-    if (!(c.req.header("authorization") ?? "").includes(AGENT_KEY_PREFIX))
-      return next();
     const refuse = (code: AgentCallCode, status: 401 | 403 | 429) =>
       c.json({ error: code, reason: agentCallReason(code) }, status);
-    const key = bearer(c);
-    if (!agents || key === undefined || !isAgentKey(key))
-      return refuse("key_refused", 401);
-    const used = await agents.authenticate(key);
-    if (used === null) return refuse("key_refused", 401);
-    if ("retryAfter" in used) {
-      c.header("Retry-After", String(used.retryAfter));
-      return refuse("too_many_requests", 429);
+    // An MCP tool call arrives already marked: its key counted once, on /api/mcp.
+    let caller = agentCallers.get(c.req.raw);
+    if (!caller) {
+      // A key never falls through to a session or cookie, however it is sent.
+      if (!(c.req.header("authorization") ?? "").includes(AGENT_KEY_PREFIX))
+        return next();
+      const key = bearer(c);
+      if (!agents || key === undefined || !isAgentKey(key))
+        return refuse("key_refused", 401);
+      const used = await agents.authenticate(key);
+      if (used === null) return refuse("key_refused", 401);
+      if ("retryAfter" in used) {
+        c.header("Retry-After", String(used.retryAfter));
+        return refuse("too_many_requests", 429);
+      }
+      caller = used;
     }
     // The route that will answer, as Hono matched it; HEAD matches as GET.
     const route = matchedRoutes(c).find((r) => r.method !== "ALL");
     const call = agentCall(c.req.method, route?.path ?? null);
     if (call === "person_only") return refuse("person_only", 403);
     if (call === "not_yet") return refuse("not_yet_for_agents", 403);
-    agentCallers.set(c.req.raw, used);
+    agentCallers.set(c.req.raw, caller);
     await next();
   });
   app.use("/api/*", csrf());
@@ -1482,6 +1491,60 @@ export function createApp({
   });
 
   if (agents) {
+    const keyRefused = (c: Context) =>
+      c.json(
+        { error: "key_refused", reason: agentCallReason("key_refused") },
+        401,
+      );
+    const rpcError = (c: Context, code: number, message: string) =>
+      c.json({ jsonrpc: "2.0", error: { code, message }, id: null }, 400);
+
+    app.get("/api/mcp", (c) => {
+      if (!agentCallers.has(c.req.raw)) return keyRefused(c);
+      c.header("Allow", "POST");
+      return c.body(null, 405);
+    });
+
+    app.post("/api/mcp", async (c) => {
+      const caller = agentCallers.get(c.req.raw);
+      if (!caller) return keyRefused(c);
+      const read = await readRequestBody(c.req.raw, MCP_BODY_LIMIT);
+      if (read.tooLarge)
+        return c.json(
+          {
+            jsonrpc: "2.0",
+            // i18n-ignore: JSON-RPC protocol text
+            error: { code: -32000, message: "Request body too large." },
+            id: null,
+          },
+          413,
+        );
+      let body: unknown;
+      try {
+        body = JSON.parse(read.text);
+      } catch {
+        // i18n-ignore: JSON-RPC protocol text
+        return rpcError(c, -32700, "Parse error: the body is not JSON.");
+      }
+      // One HTTP request is one call on the key, so a batch could pass the limit.
+      if (Array.isArray(body))
+        // i18n-ignore: JSON-RPC protocol text
+        return rpcError(c, -32600, "Batches are not supported.");
+      return serveMcp(c.req.raw, body, async (method, path, payload) => {
+        const inner = new Request(new URL(path, c.req.url), {
+          method,
+          ...(payload === undefined
+            ? {}
+            : {
+                headers: { "content-type": "application/json" },
+                body: JSON.stringify(payload),
+              }),
+        });
+        agentCallers.set(inner, caller);
+        return app.fetch(inner, c.env);
+      });
+    });
+
     // A key is in an answer only the once it is made; none is ever stored.
     app.use("/api/agents/*", async (c, next) => {
       c.header("Cache-Control", "no-store");
