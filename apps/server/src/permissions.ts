@@ -130,6 +130,10 @@ const ownInbox = {
   kind: "identity",
   why: "the person's own notifications, each on a record they may still read; never a Requester (Notifications rules 1 and 7)",
 } as const;
+const ownWaiting = {
+  kind: "identity",
+  why: "counts of what waits for the person at sites they can open, by what their roles may decide; never a Requester (Notifications rules 1 and 7)",
+} as const;
 const ownNotificationSettings = {
   kind: "identity",
   why: "the person's own push, email and quiet hours; never a Requester (Notifications rules 1 and 4)",
@@ -568,7 +572,7 @@ export const ROUTE_RULES = {
   "POST /api/sites/:siteId/mail-service/test": siteSettings,
   "DELETE /api/sites/:siteId/mail-service": siteSettings,
   "GET /api/notifications": ownInbox,
-  "GET /api/notifications/waiting": ownInbox,
+  "GET /api/notifications/waiting": ownWaiting,
   "GET /api/notifications/:id": ownInbox,
   "POST /api/notifications/read": ownInbox,
   "GET /api/notification-settings": ownNotificationSettings,
