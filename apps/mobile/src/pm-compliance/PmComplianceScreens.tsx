@@ -177,11 +177,16 @@ export function NumberCard({
         {site.rate === null ? complianceCopy.nothingDue : complianceCopy.title}
       </HumText>
       {site.rate === null ? (
-        site.target === null ? null : (
-          <HumText type="body" color={colors.textSecondary}>
-            {targetText(site.target)}
-          </HumText>
-        )
+        <>
+          {site.target === null ? null : (
+            <HumText type="body" color={colors.textSecondary}>
+              {targetText(site.target)}
+            </HumText>
+          )}
+          {site.state === "no_target_set" ? (
+            <StateLine state={site.state} tone={tone} />
+          ) : null}
+        </>
       ) : (
         <View
           accessible
@@ -955,21 +960,19 @@ function CountedList({
           />
         ))}
       </Section>
-      {totals.left_out > 0 ? (
-        <Section
-          title={`${complianceCopy.leftOut} · ${leftOutNote(totals.left_out, totals.due)}`}
-        >
-          {LEFT_OUT.map((outcome) => (
-            <OutcomeRow
-              key={outcome}
-              outcome={outcome}
-              count={totals.counts[outcome]}
-              share={null}
-              onOpen={() => onOpen({ number: outcome, group })}
-            />
-          ))}
-        </Section>
-      ) : null}
+      <Section
+        title={`${complianceCopy.leftOut} · ${leftOutNote(totals.left_out, totals.due)}`}
+      >
+        {LEFT_OUT.map((outcome) => (
+          <OutcomeRow
+            key={outcome}
+            outcome={outcome}
+            count={totals.counts[outcome]}
+            share={null}
+            onOpen={() => onOpen({ number: outcome, group })}
+          />
+        ))}
+      </Section>
     </>
   );
 }

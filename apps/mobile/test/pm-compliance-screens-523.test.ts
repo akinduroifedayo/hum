@@ -210,12 +210,13 @@ function opened(
   store: ReturnType<typeof phone>["store"],
   online = true,
   platform: World["platform"] = "ios",
+  more: Record<string, unknown> = {},
 ) {
   const m = mount(
     { ...world, platform },
     "pm-compliance/PmComplianceScreens.tsx",
     "PmComplianceReport",
-    extra,
+    { ...extra, ...more },
   );
   const props = {
     store,
@@ -428,3 +429,223 @@ describe("the PM compliance report on a phone", () => {
     assert.equal(page?.detail, "Dallas Plant 02 · Whole site");
   });
 });
+
+const noCounts = {
+  on_time: 0,
+  early: 0,
+  late: 0,
+  overdue: 0,
+  skipped: 0,
+  paused: 0,
+  switched_off: 0,
+};
+const compressor = { id: "as1", name: "Air Compressor AC-2", code: "AC-2" };
+
+/** A report whose site, one crew and one asset all have the same totals. */
+const reportOf = (over: Record<string, unknown>, target: number | null) => {
+  const all = { ...totals, ...over };
+  return session.parsePmComplianceAnswer({
+    range,
+    site: {
+      ...all,
+      target,
+      state:
+        target === null
+          ? "no_target_set"
+          : all.rate === null
+            ? "no_data"
+            : "below_target",
+      more_on_time_needed: null,
+    },
+    crews: [{ crew: { id: "c1", name: "Packaging crew" }, ...all }],
+    assets: [{ asset: compressor, ...all }],
+    switched_off: { pms: 0, cycles: 0, list: [] },
+    assets_with_cycles: 1,
+    definition,
+  });
+};
+const zeroLeft = { ...totals.counts, paused: 0, switched_off: 0 };
+const loaded = reportOf({}, null);
+const withZeros = reportOf({ left_out: 0, counts: zeroLeft }, null);
+const nothingDue = (target: number | null, paused = 1) =>
+  reportOf(
+    {
+      due: 0,
+      left_out: paused,
+      rate: null,
+      counts: { ...noCounts, paused },
+      shares: {
+        on_time: null,
+        early: null,
+        late: null,
+        overdue: null,
+        skipped: null,
+      },
+    },
+    target,
+  );
+
+/** The parts drawn inside the first component called `name`. */
+function within(drawn: Drawn, name: string): Drawn {
+  const at = drawn.parts.find(
+    (p) => typeof p.type === "function" && p.type.name === name,
+  )?.path;
+  assert.ok(at, `${name} is drawn`);
+  return { ...drawn, parts: drawn.parts.filter((p) => p.path.startsWith(at)) };
+}
+
+const outcomeRows = (drawn: Drawn) =>
+  drawn.parts
+    .filter((p) => typeof p.type === "function" && p.type.name === "OutcomeRow")
+    .map((row) => {
+      const inside = drawn.parts.filter((p) =>
+        p.path.startsWith(`${row.path}>`),
+      );
+      return {
+        outcome: row.props.outcome as string,
+        count: row.props.count as number,
+        ink: inside.find((p) => p.type === "HumText")?.props.color,
+        press: inside.find((p) => p.type === "Press")?.props.onPress as
+          | (() => void)
+          | undefined,
+      };
+    });
+
+const everyOutcome = [
+  "on_time",
+  "early",
+  "late",
+  "overdue",
+  "skipped",
+  "paused",
+  "switched_off",
+];
+
+/** All seven rows show; the ones in `live` open, the others are muted. */
+function assertRows(drawn: Drawn, live: string[]) {
+  const rows = outcomeRows(drawn);
+  assert.deepEqual(
+    rows.map((r) => r.outcome),
+    everyOutcome,
+  );
+  for (const row of rows) {
+    const opens = live.includes(row.outcome);
+    assert.equal(row.count > 0, opens, row.outcome);
+    assert.equal(row.press !== undefined, opens, row.outcome);
+    assert.equal(row.ink, opens ? "textPrimary" : "textMuted", row.outcome);
+  }
+}
+
+/** The shell with each colour as its own name, so a row's ink can be read. */
+const inks = (platform: World["platform"]) => ({
+  useShell: () => ({
+    colors: new Proxy({}, { get: (_, name) => name }),
+    platform,
+    scheme: "light",
+  }),
+});
+
+/** Opens the report, then its crew's, its asset's and one number's page. */
+async function walk(
+  platform: World["platform"],
+  answer: typeof report,
+  number: PmCycleOutcome,
+  online = true,
+) {
+  const { store, replies } = phone();
+  replies.summary = { kind: "ok", value: answer };
+  replies.cycles = {
+    kind: "ok",
+    value: {
+      ...everyCycle,
+      cycles: everyCycle.cycles.filter((c) => c.outcome === number),
+    },
+  };
+  if (!online) {
+    await store.loadSummary(PM_COMPLIANCE_START);
+    await store.loadCycles(PM_COMPLIANCE_START, {
+      number,
+      group: { kind: "site" },
+    });
+  }
+  const start = async () => {
+    const show = opened(store, online, platform, inks(platform));
+    return { show, first: await show() };
+  };
+  const group = async (name: string) => {
+    const { show, first } = await start();
+    const row = named(first, "InfoRow").find((p) => p.label === name);
+    assert.ok(row, name);
+    (row.onPress as () => void)();
+    return within(await show(), "ListPage");
+  };
+  const { show, first } = await start();
+  const row = outcomeRows(first).find((r) => r.outcome === number);
+  assert.ok(row?.press, number);
+  row.press();
+  return {
+    report: first,
+    crew: await group("Packaging crew"),
+    asset: await group(compressor.name),
+    cycles: within(await show(), "CyclesPage"),
+  };
+}
+
+const counted = ["on_time", "late"];
+
+for (const platform of ["ios", "android"] as const)
+  describe(`every page of the report on ${platform}`, () => {
+    it("shows its numbers once loaded", async () => {
+      const pages = await walk(platform, loaded, "late");
+      for (const page of [pages.report, pages.crew, pages.asset]) {
+        assertRows(page, [...counted, "paused", "switched_off"]);
+        assert.equal(named(page, "OfflineLines").length, 0);
+      }
+      assert.ok(said(pages.report).includes("67%"));
+      assert.ok(said(pages.report).includes("No target set"));
+      assert.equal(named(pages.cycles, "CycleRow").length, 1);
+      assert.ok(said(pages.cycles).includes("Late · done 24 Nov"));
+    });
+
+    it("keeps Paused and Switched off, muted, when nothing was left out", async () => {
+      const pages = await walk(platform, withZeros, "late");
+      for (const page of [pages.report, pages.crew, pages.asset])
+        assertRows(page, counted);
+      assert.equal(named(pages.cycles, "CycleRow").length, 1);
+    });
+
+    it("says No target set when nothing fell due, and never a share", async () => {
+      const pages = await walk(platform, nothingDue(null), "paused");
+      const words = said(within(pages.report, "NumberCard"));
+      assert.equal(words[0], "No PM cycles fell due");
+      assert.equal(words.filter((w) => w === "No target set").length, 1);
+      assert.ok(!said(pages.report).some((w) => String(w).includes("%")));
+      for (const page of [pages.report, pages.crew, pages.asset])
+        assertRows(page, ["paused"]);
+      for (const page of [pages.crew, pages.asset])
+        assert.ok(!said(page).includes("No target set"));
+      assert.equal(named(pages.cycles, "CycleRow").length, 1);
+
+      const { store, replies } = phone();
+      replies.summary = { kind: "ok", value: nothingDue(95, 0) };
+      const aimed = await opened(store, true, platform)();
+      const card = said(within(aimed, "NumberCard"));
+      assert.ok(card.includes("target at least 95%"));
+      assert.ok(!card.includes("No target set"));
+      assert.deepEqual(
+        outcomeRows(aimed).map((r) => [r.outcome, r.press]),
+        everyOutcome.map((outcome) => [outcome, undefined]),
+      );
+    });
+
+    it("keeps saved numbers offline under when they loaded", async () => {
+      const pages = await walk(platform, loaded, "late", false);
+      for (const page of Object.values(pages))
+        assert.equal(named(page, "OfflineLines")[0]?.savedAt, 1);
+      for (const page of [pages.report, pages.crew, pages.asset])
+        assertRows(page, [...counted, "paused", "switched_off"]);
+      assert.ok(said(pages.report).includes("67%"));
+      assert.equal(named(pages.report, "RangeButton").length, 0);
+      assert.equal(named(pages.cycles, "CycleRow").length, 1);
+    });
+  });

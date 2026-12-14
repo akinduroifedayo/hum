@@ -2350,12 +2350,12 @@ A crew, an asset, or a reader’s part of the site never shows a target or a sta
 - **Asset row:** the asset, `5 of 8 on time` and its share, noted `Lowest first · 4 of 31 assets`, then `Show all 31 assets`. It opens the same way.
 - **Switched-off row:** the PM’s name, `PM-0133 · Palletizer PZ-1 · 2 cycles`, the quoted reason and `Sam Kim, Supervisor · 30 Nov 2026, 14:10`, noted `2 PMs · 3 cycles left out`. PM IDs are plain text on phones.
 
-**Who sees what.** Read only for every role that can read PMs; Requester has none. Numbers cover only what the reader may read, and a reader of part of the site is told so (*States*). The number on `Home` follows the Manager rules of #861. Nothing on these screens changes a PM.
+**Who sees what.** Read only for every role that can read PMs; Requester has none. Numbers cover only what the reader may read, and a reader of part of the site is told so (*States*). The number on `Home` follows the Manager rules of #861. Nothing on these screens changes a PM. On phones, only a Manager has a way in, from `Home`.
 
 **States.** The same words on web and phones.
 - **Nothing fell due.** `No PM cycles fell due`, `No PM cycle reached its due point in this range, so there is no share to show. 2 cycles were left out because their PMs were paused.`, the target without a state, and `Change range`. On phones the sentence names the dates: `between 6 Dec and 12 Dec 2026`. The second sentence shows only when cycles were left out. Never `0%`.
 - **No target set.** `91%` and `No target set`, with no lift, amber or green, and no target line under `How this is counted`.
-- **Part of the site.** `PM compliance · assets you can read · last 30 days`, `85%`, `Targets apply to the whole site`, `22 of 26 due cycles were done on time. This covers 6 of the site’s 31 assets. Cycles on the other assets are not counted or listed here.`
+- **Part of the site.** `PM compliance · assets you can read · last 30 days`, `85%`, `Targets apply to the whole site`, `22 of 26 due cycles were done on time. This covers 6 of the site’s 31 assets. Cycles on the other assets are not counted or listed here.` Not built yet: access always covers a whole site. Build this with the first feature that lets a person read only part of one.
 - **Loading.** A static skeleton in the shape of the report. A change of range keeps the old numbers until the new ones arrive.
 - **Error.** The redline `Load failed` pill, `Couldn’t load PM compliance`, `Nothing was changed. The range stays at Last 30 days.` and `Try again`. A failed sheet says so inside the sheet.
 - **Offline.** `No connection · loaded 12 Dec 2026, 09:12` (two lines on phones). The last numbers, target and state stay, the card is flat because the numbers are not fresh, the `5 more…` sentence is left out, and the range control is hidden. Cycles not loaded before show the shared offline load state.
