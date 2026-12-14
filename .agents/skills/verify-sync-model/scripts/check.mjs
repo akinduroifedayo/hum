@@ -262,6 +262,11 @@ const MUTANTS = {
     mutant: "skip_not_in_service_counts",
     breaks: ["OffLeftOutOfCompliance"],
   },
+  pm_open_late_per_due: {
+    instance: "pm",
+    mutant: "open_late_per_due",
+    breaks: ["OpenLateScoredOnce"],
+  },
   pm_retire_keeps_wo: {
     instance: "pm",
     mutant: "retire_keeps_wo",
