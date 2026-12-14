@@ -315,6 +315,8 @@ const RECORD_TARGETS: {
   meter_reading: () => ({ kind: "notifications" }),
   agent: () => ({ kind: "notifications" }),
   site: () => ({ kind: "notifications" }),
+  // Proposal events tell nobody (#572), so no row reaches a person.
+  agent_proposal: () => ({ kind: "notifications" }),
 };
 
 /**

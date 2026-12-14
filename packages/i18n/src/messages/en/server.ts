@@ -321,6 +321,15 @@ export const server = {
   "server.audit.agent.added": "Connected as an outside agent",
   "server.audit.agent.keyIssued": "Agent key issued, ending {lastFour}",
   "server.audit.agent.keyRevoked": "Agent key revoked, ending {lastFour}",
+  "server.audit.agentProposal.made": {
+    one: "Agent proposal made · {count} field",
+    other: "Agent proposal made · {count} fields",
+  },
+  "server.audit.agentProposal.confirmed": "Agent proposal confirmed · {fields}",
+  "server.audit.agentProposal.edited": "Agent proposal edited · {fields}",
+  "server.audit.agentProposal.rejected": "Agent proposal rejected",
+  "server.audit.agentProposal.closed": "Agent proposal closed",
+  "server.audit.agentProposal.backToWaiting": "Agent proposal back to waiting",
   "server.audit.loginAction.invited": "Invite link copied",
   "server.audit.loginAction.resetLink": "Reset link copied",
   "server.audit.loginAction.inviteEmailed": "Invite emailed",
@@ -517,6 +526,14 @@ export const server = {
   "server.audit-columns.AUDIT_COLUMNS.location.requests_paused":
     "Requests paused",
   "server.audit-columns.AUDIT_COLUMNS.agent.acts_for_id": "Acts for",
+  "server.audit-columns.AUDIT_COLUMNS.agent_proposal.agent_id": "Proposed by",
+  "server.audit-columns.AUDIT_COLUMNS.agent_proposal.proposed": "Proposed",
+  "server.audit-columns.AUDIT_COLUMNS.agent_proposal.base":
+    "Before the proposal",
+  "server.audit-columns.AUDIT_COLUMNS.agent_proposal.decision": "Saved",
+  "server.audit-columns.AUDIT_COLUMNS.agent_proposal.reason": "Agent’s reason",
+  "server.audit-columns.AUDIT_COLUMNS.agent_proposal.decision_reason":
+    "Reject reason",
   "server.audit-columns.AUDIT_COLUMNS.login.email": "Email",
   "server.audit-columns.AUDIT_COLUMNS.login.kind": "Login",
   "server.audit-columns.AUDIT_COLUMNS.login.kind.staff": "Staff",

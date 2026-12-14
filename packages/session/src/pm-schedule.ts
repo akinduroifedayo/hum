@@ -145,6 +145,12 @@ export interface PmState {
 
 export interface PmCompletedCycle {
   cycle: number;
+  /**
+   * The cycle the completion moved the PM to: not always `cycle` + 1, as each
+   * due point passed while the work order was open took a number too. Absent
+   * on states saved before it was kept.
+   */
+  next_cycle?: number;
   due_reading: number | null;
   governing: PmTrigger;
 }
@@ -920,8 +926,17 @@ function withNextPlan(
   s.meter_due = first.next;
 }
 
-/** PM rule 3: the start points after a completed cycle. */
-function advanceAfterCompletion(s: PmState, gov: PmTrigger, day: number) {
+/**
+ * PM rule 3: the start points after a completed cycle. `last` is the last
+ * confirmed reading, past the completion's own when the work was finished
+ * offline and synced late.
+ */
+function advanceAfterCompletion(
+  s: PmState,
+  gov: PmTrigger,
+  day: number,
+  last: number | null,
+) {
   s.cycle += 1;
   const { time, meter } = s.plan;
   const r = s.reading;
@@ -939,8 +954,10 @@ function advanceAfterCompletion(s: PmState, gov: PmTrigger, day: number) {
     s.time_start = next.start;
     s.time_due = next.next;
   } else if (meter && !time && r !== null) {
-    // A 500-hour PM completed at 1,100 hours is next due at 1,500.
-    const next = stepAhead(s.meter_due ?? r, meter.interval, r);
+    // A 500-hour PM completed at 1,100 hours is next due at 1,500. A due
+    // reading the meter has passed since the completion is already on record.
+    const now = Math.max(r, last ?? r);
+    const next = stepAhead(s.meter_due ?? r, meter.interval, now);
     s.meter_start = next.start;
     s.meter_due = next.next;
   } else if (time && meter && r !== null) {
@@ -1094,6 +1111,7 @@ function resume(out: PmStep, day: number) {
 }
 
 function complete(out: PmStep, event: Extract<PmEvent, { type: "complete" }>) {
+  const last = out.state.reading;
   advanceTo(out, event.day, event.reading);
   const s = out.state;
   const open = s.open;
@@ -1145,11 +1163,12 @@ function complete(out: PmStep, event: Extract<PmEvent, { type: "complete" }>) {
   s.last_completed_reading = s.reading;
   s.completed = {
     cycle: open.cycle,
+    next_cycle: s.cycle + 1,
     due_reading: open.due_reading,
     governing: gov,
   };
   s.needs_attention = false;
-  withNextPlan(s, event.next, () => advanceAfterCompletion(s, gov, day));
+  withNextPlan(s, event.next, () => advanceAfterCompletion(s, gov, day, last));
   evaluate(out, day);
 }
 
@@ -1390,7 +1409,10 @@ function completionReadingConfirmed(
   const done = s.completed;
   // A cycle ended since (a skip, or one recorded while off) set the start
   // point itself; nothing from the completion is left to correct.
-  const current = done != null && (s.open?.cycle ?? s.cycle) === done.cycle + 1;
+  // Without `next_cycle` it only shows when no due point passed meanwhile.
+  const current =
+    done != null &&
+    (s.open?.cycle ?? s.cycle) === (done.next_cycle ?? done.cycle + 1);
   s.last_completed_reading = reading;
   let start: number | null = null;
   if (current && done) start = completionStart(s, done, reading);

@@ -3,6 +3,7 @@ import {
   auditDisplayFields,
   auditEntryTitle,
   auditMonoValue,
+  auditProposedBy,
   auditSourceName,
   humMarkTiles,
   type RequestState,
@@ -384,6 +385,7 @@ export function ActivityEntry({
   link?: { name: string; onOpen: () => void } | null;
 }) {
   const title = auditEntryTitle(entry);
+  const proposedBy = auditProposedBy(entry);
   return (
     <li className="audit-activity-entry">
       <span className="audit-activity-icon" aria-hidden="true">
@@ -426,6 +428,7 @@ export function ActivityEntry({
         {entry.ai?.line ? (
           <p className="audit-reason">{entry.ai.line}</p>
         ) : null}
+        {proposedBy ? <p className="audit-reason">{proposedBy}</p> : null}
         {entry.reason ? <p className="audit-reason">“{entry.reason}”</p> : null}
         <WasNow fields={auditDisplayFields(entry)} clash={entry.clash} />
         {note ? <p className="audit-activity-note">{note}</p> : null}

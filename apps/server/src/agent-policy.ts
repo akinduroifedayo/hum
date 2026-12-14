@@ -6,10 +6,14 @@
  * route at all.
  *
  * - `read`: GET and HEAD, unless listed below.
- * - `write_allowed`: the three writes an agent may make in A1.
+ * - `write_allowed`: the writes an agent may make: three reads by effect
+ *   (A1), and the work order create, edit and priority override, each of
+ *   which becomes a proposal for a person to confirm (#572).
  * - `person_only`: sign-in, a person's own account, devices and inbox, links,
- *   guests and requesters, and managing people and agents. Refused whatever
- *   the method or role.
+ *   guests and requesters, managing people and agents, deciding a proposal,
+ *   and what a person always does (AI rule 5): choosing or marking readiness
+ *   checks, approving a document or safety procedure, and comments. Refused
+ *   whatever the method or role.
  * - `not_yet`: every other write. A new write route is refused until it is
  *   added here by name.
  */
@@ -22,6 +26,12 @@ const WRITES_ALLOWED: ReadonlySet<string> = new Set([
   "POST /api/sites/:siteId/labels",
   // i18n-ignore: a route; it reads the site's records, and its only writes are Hum's own (finalizing due conflicts)
   "POST /api/sync/pull",
+  // i18n-ignore: a route; with an agent's key it makes a proposal (#572)
+  "POST /api/sites/:siteId/work-orders",
+  // i18n-ignore: a route; with an agent's key it makes a proposal (#572)
+  "PATCH /api/work-orders/:id",
+  // i18n-ignore: a route; with an agent's key it makes a proposal (#572)
+  "POST /api/work-orders/:id/priority",
 ]);
 
 /** Matched against the route pattern, whatever the method. */
@@ -38,6 +48,8 @@ const PERSON_ONLY_ROUTES: readonly RegExp[] = [
   /^\/api\/guest\//,
   /^\/api\/requester\//,
   /^\/api\/people\/:id\/(?:link|end-access|unlock|restore)$/,
+  /^\/api\/sites\/:siteId\/agent-proposals$/,
+  /^\/api\/agent-proposals\/:id\/(?:confirm|reject|undo|undo-hold)$/,
 ];
 
 /** Matched as `METHOD pattern`: person-only for these methods alone. */
@@ -45,6 +57,12 @@ const PERSON_ONLY_CALLS: readonly RegExp[] = [
   /^POST \/api\/people$/,
   /^POST \/api\/sites\/:siteId\/guests$/,
   /^(?:POST|PATCH|PUT|DELETE) \/api\/agents(?:\/|$)/,
+  // A person always does this (AI rule 5).
+  /^PUT \/api\/work-orders\/:id\/readiness\/:check$/,
+  /^POST \/api\/work-orders\/:id\/readiness\/:check\/mark$/,
+  /^POST \/api\/document-versions\/:id\/approve$/,
+  /^POST \/api\/comments$/,
+  /^POST \/api\/comments\/:id\/versions$/,
 ];
 
 /** `route` is the matched pattern, or null when no route answers the path. */

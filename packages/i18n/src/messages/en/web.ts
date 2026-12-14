@@ -131,6 +131,98 @@ export const web = {
   "web.agents-copy.agentsCopy.onlyCompanyAdmin":
     "Only a company-level Admin can change {name}’s key.",
   "web.agents-copy.agentsCopy.youreAdminAt": "You’re Admin at {sites}.",
+  "web.agent-proposals-copy.proposalsCopy.segment": "Agent proposals",
+  "web.agent-proposals-copy.proposalsCopy.intro":
+    "Changes outside agents want to make at {site}. Nothing is saved until a person confirms.",
+  "web.agent-proposals-copy.proposalsCopy.allAgents": "All agents",
+  "web.agent-proposals-copy.proposalsCopy.newChip": "New",
+  "web.agent-proposals-copy.proposalsCopy.newWorkOrder": "New work order",
+  "web.agent-proposals-copy.proposalsCopy.newWorkOrderAt":
+    "New work order · {place}",
+  "web.agent-proposals-copy.proposalsCopy.openWorkOrder": "Open work order",
+  "web.agent-proposals-copy.proposalsCopy.aboutAgent": "About this agent",
+  "web.agent-proposals-copy.proposalsCopy.agent": "Agent",
+  "web.agent-proposals-copy.proposalsCopy.role": "Role",
+  "web.agent-proposals-copy.proposalsCopy.roleAt": "{role} at {site}",
+  "web.agent-proposals-copy.proposalsCopy.canWrite": "Can write",
+  "web.agent-proposals-copy.proposalsCopy.proposalsOnly": "Proposals only",
+  "web.agent-proposals-copy.proposalsCopy.key": "Key",
+  "web.agent-proposals-copy.proposalsCopy.keyEnding": "…{ending}",
+  "web.agent-proposals-copy.proposalsCopy.earlier": "Earlier from this agent",
+  "web.agent-proposals-copy.proposalsCopy.confirmedWord": "Confirmed",
+  "web.agent-proposals-copy.proposalsCopy.editedWord": "Edited",
+  "web.agent-proposals-copy.proposalsCopy.rejectedWord": "Rejected",
+  "web.agent-proposals-copy.proposalsCopy.keyConfirm": "C confirm",
+  "web.agent-proposals-copy.proposalsCopy.keyEdit": "E edit",
+  "web.agent-proposals-copy.proposalsCopy.field": "Field",
+  "web.agent-proposals-copy.proposalsCopy.now": "Now",
+  "web.agent-proposals-copy.proposalsCopy.proposed": "Proposed",
+  "web.agent-proposals-copy.proposalsCopy.basedOn": "Proposal was based on",
+  "web.agent-proposals-copy.proposalsCopy.changed": "Changed",
+  "web.agent-proposals-copy.proposalsCopy.notChanged":
+    "Not changed since the proposal",
+  "web.agent-proposals-copy.proposalsCopy.keepFor": "For {field} keep:",
+  "web.agent-proposals-copy.proposalsCopy.keepNow": "{value} (now)",
+  "web.agent-proposals-copy.proposalsCopy.keepProposed": "{value} (proposed)",
+  "web.agent-proposals-copy.proposalsCopy.why": "Why:",
+  "web.agent-proposals-copy.proposalsCopy.noSources": "No sources given",
+  "web.agent-proposals-copy.proposalsCopy.noSupport":
+    "No support given. Check the change yourself before you confirm.",
+  "web.agent-proposals-copy.proposalsCopy.noSupportReader": "No support given.",
+  "web.agent-proposals-copy.proposalsCopy.confirm": "Confirm",
+  "web.agent-proposals-copy.proposalsCopy.confirmChoices":
+    "Confirm with my choices",
+  "web.agent-proposals-copy.proposalsCopy.edit": "Edit",
+  "web.agent-proposals-copy.proposalsCopy.reject": "Reject",
+  "web.agent-proposals-copy.proposalsCopy.nothingSaved":
+    "Nothing saved until you confirm",
+  "web.agent-proposals-copy.proposalsCopy.saveAndConfirm": "Save and confirm",
+  "web.agent-proposals-copy.proposalsCopy.cancel": "Cancel",
+  "web.agent-proposals-copy.proposalsCopy.editedNote":
+    "Edited · {agent} proposed {value}",
+  "web.agent-proposals-copy.proposalsCopy.urgency": "Urgency",
+  "web.agent-proposals-copy.proposalsCopy.suggests":
+    "{agent} suggests {urgency}. A person always sets urgency.",
+  "web.agent-proposals-copy.proposalsCopy.setFromUrgency":
+    "Set from urgency and criticality",
+  "web.agent-proposals-copy.proposalsCopy.prioritySaved":
+    "This is the priority saved.",
+  "web.agent-proposals-copy.proposalsCopy.offline":
+    "No connection since {time}. You can read proposals. Confirm, Edit and Reject come back when you reconnect, so a decision is never made on old data.",
+  "web.agent-proposals-copy.proposalsCopy.confirmedToast": {
+    one: "Confirmed 1 change to {code}",
+    other: "Confirmed {count} changes to {code}",
+  },
+  "web.agent-proposals-copy.proposalsCopy.rejectedToast":
+    "Rejected {agent}’s proposal",
+  "web.agent-proposals-copy.proposalsCopy.createdToast":
+    "Created {code} from {agent}’s proposal",
+  "web.agent-proposals-copy.proposalsCopy.openCode": "Open {code}",
+  "web.agent-proposals-copy.proposalsCopy.rejectTitle":
+    "Reject {agent}’s proposal?",
+  "web.agent-proposals-copy.proposalsCopy.rejectReason":
+    "Reason · required, {agent} gets this back",
+  "web.agent-proposals-copy.proposalsCopy.rejectTooLong":
+    "Use 500 characters or fewer.",
+  "web.agent-proposals-copy.proposalsCopy.keepProposal": "Keep proposal",
+  "web.agent-proposals-copy.proposalsCopy.rejectProposal": "Reject proposal",
+  "web.agent-proposals-copy.proposalsCopy.emptyTitle": "Nothing to review",
+  "web.agent-proposals-copy.proposalsCopy.emptyBody":
+    "When an outside agent proposes a change you could make yourself, it waits here and in your Inbox.",
+  "web.agent-proposals-copy.proposalsCopy.queueFailed":
+    "Couldn’t load proposals",
+  "web.agent-proposals-copy.proposalsCopy.tryAgain": "Try again",
+  "web.agent-proposals-copy.proposalsCopy.oneFailed":
+    "Couldn’t load this proposal",
+  "web.agent-proposals-copy.proposalsCopy.oneFailedRecord":
+    "Nothing was changed. Try again, or open {code} to see the record.",
+  "web.agent-proposals-copy.proposalsCopy.oneFailedCreate":
+    "Nothing was created. Try again.",
+  "web.agent-proposals-copy.proposalsCopy.confirmedBy":
+    "Proposed by {agent} · confirmed by {name}",
+  "web.agent-proposals-copy.proposalsCopy.editedBy":
+    "Proposed by {agent} · edited by {name}",
+  "web.agent-proposals-copy.proposalsCopy.someone": "Someone",
   "web.ai-copy.aiCopy.ai": "AI settings",
   "web.ai-copy.aiCopy.settings": "Settings",
   "web.ai-copy.aiCopy.providerSetup": "AI provider setup",

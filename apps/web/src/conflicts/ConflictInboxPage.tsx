@@ -25,6 +25,8 @@ import {
   SegmentedControl,
   SegmentedControlItem,
 } from "@/segmented-control.tsx";
+import type { AgentProposalsApi } from "../agent-proposals-api.ts";
+import { proposalsCopy } from "../agent-proposals-copy.ts";
 import type { InboxChange, InboxRefusal } from "../conflicts-api.ts";
 import { conflictsCopy as copy } from "../conflicts-copy.ts";
 import {
@@ -67,7 +69,10 @@ import { decidedText, startDecided } from "../review-undo.ts";
 import { onChoice } from "../segments.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { LoadFailed, QuietLine } from "../shell/States.tsx";
+import type { ToastAction } from "../shell/Toast.tsx";
 import type { Layout } from "../shell-model.ts";
+import type { WorkOrdersApi } from "../work-orders-api.ts";
+import { AgentProposalsInbox } from "./AgentProposalsInbox.tsx";
 import { RefusalSheet } from "./RefusalSheet.tsx";
 import { ReviewRows, ReviewSheet, ReviewTimeline } from "./ReviewQueue.tsx";
 import {
@@ -138,6 +143,7 @@ export function ConflictInboxPage({
   nameOf,
   notify,
   onOpenRecord,
+  proposals,
 }: {
   conflicts: Conflicts;
   personId: string;
@@ -151,8 +157,16 @@ export function ConflictInboxPage({
   opening: string | null;
   onOpened: () => void;
   nameOf: (id: string) => string | undefined;
-  notify: (message: string) => void;
+  notify: (message: string, done?: boolean, action?: ToastAction) => void;
   onOpenRecord: (table: string, id: string) => void;
+  /** Outside agents' proposals (#572); a null count hides the segment. */
+  proposals?: {
+    api: AgentProposalsApi;
+    count: number | null;
+    siteId: string;
+    workOrders?: Pick<WorkOrdersApi, "list">;
+    onCountsChanged: () => void;
+  };
 }) {
   const { load, view, send, holdUndo } = conflicts;
   const [scope, setScope] = useState<Scope>("everyone");
@@ -169,9 +183,13 @@ export function ConflictInboxPage({
   const items = queue?.items ?? [];
   const index = items.findIndex((i) => i.id === selected);
   const item = index >= 0 ? items[index] : items[0];
-  const [mode, setMode] = useState<"needs_review" | "review_queue">(
-    "needs_review",
-  );
+  const [mode, setMode] = useState<
+    "needs_review" | "review_queue" | "agent_proposals"
+  >("needs_review");
+  const proposing =
+    mode === "agent_proposals" &&
+    proposals !== undefined &&
+    proposals.count !== null;
   const [why, setWhy] = useState<WhyLateFilter>("any");
   const [recordFilter, setRecordFilter] = useState<RecordFilter>("any");
   const [reviewSelected, setReviewSelected] = useState<string | null>(null);
@@ -487,6 +505,7 @@ export function ConflictInboxPage({
 
   const keyRef = useRef<(e: KeyboardEvent) => void>(() => {});
   keyRef.current = (e: KeyboardEvent) => {
+    if (proposing) return;
     const key = inboxKeyOn(
       screen,
       inboxKey({
@@ -523,6 +542,50 @@ export function ConflictInboxPage({
     return () => document.removeEventListener("keydown", onKey);
   }, []);
 
+  // Agent proposals end the control; a role that had none gets one (#554).
+  const proposalCount = proposals?.count ?? null;
+  const segmentKeys = [
+    "needs_review" as const,
+    ...(view?.sees_all ? (["review_queue"] as const) : []),
+    ...(proposalCount !== null ? (["agent_proposals"] as const) : []),
+  ];
+  const segments =
+    segmentKeys.length > 1 ? (
+      <SegmentedControl
+        className="inbox-segments"
+        aria-label={copy.title}
+        selectedKeys={[
+          proposing ? mode : mode === "agent_proposals" ? "needs_review" : mode,
+        ]}
+        onSelectionChange={onChoice<typeof mode>(setMode)}
+      >
+        {segmentKeys.map((m) => {
+          const count =
+            m === "needs_review"
+              ? (queue?.needsReview ?? 0)
+              : m === "review_queue"
+                ? review.total
+                : (proposalCount ?? 0);
+          return (
+            <SegmentedControlItem key={m} id={m} className="inbox-segment">
+              {m === "needs_review"
+                ? view?.sees_all
+                  ? copy.needsReview
+                  : copy.yours
+                : m === "review_queue"
+                  ? copy.reviewQueue
+                  : proposalsCopy.segment}
+              <span
+                className={`inbox-count${m === "needs_review" && count > 0 ? " is-alert" : ""}`}
+              >
+                {count.toLocaleString("en-GB")}
+              </span>
+            </SegmentedControlItem>
+          );
+        })}
+      </SegmentedControl>
+    ) : null;
+
   const tray = (
     <div className="inbox-tray">
       <div className="tray-head inbox-tray-head">
@@ -532,29 +595,7 @@ export function ConflictInboxPage({
         <p className="inbox-intro">
           {reviewing ? copy.reviewIntro : copy.intro}
         </p>
-        {view?.sees_all ? (
-          <SegmentedControl
-            className="inbox-segments"
-            aria-label={copy.title}
-            selectedKeys={[mode]}
-            onSelectionChange={onChoice<typeof mode>(setMode)}
-          >
-            {(["needs_review", "review_queue"] as const).map((m) => {
-              const count =
-                m === "needs_review" ? (queue?.needsReview ?? 0) : review.total;
-              return (
-                <SegmentedControlItem key={m} id={m} className="inbox-segment">
-                  {m === "needs_review" ? copy.needsReview : copy.reviewQueue}
-                  <span
-                    className={`inbox-count${m === "needs_review" && count > 0 ? " is-alert" : ""}`}
-                  >
-                    {count.toLocaleString("en-GB")}
-                  </span>
-                </SegmentedControlItem>
-              );
-            })}
-          </SegmentedControl>
-        ) : null}
+        {segments}
         {reviewing ? null : view?.sees_all ? (
           <fieldset className="inbox-chips">
             <legend className="sr-only">{copy.needsReview}</legend>
@@ -579,7 +620,7 @@ export function ConflictInboxPage({
               </button>
             ))}
           </fieldset>
-        ) : view?.may_settle_own === false ? null : (
+        ) : view?.may_settle_own === false || proposalCount !== null ? null : (
           <p className="inbox-group">{copy.yours}</p>
         )}
       </div>
@@ -770,6 +811,23 @@ export function ConflictInboxPage({
       />
     </div>
   );
+
+  if (proposing)
+    return (
+      <AgentProposalsInbox
+        api={proposals.api}
+        {...(proposals.workOrders ? { workOrders: proposals.workOrders } : {})}
+        siteId={proposals.siteId}
+        siteName={siteName}
+        timeZone={timeZone}
+        layout={layout}
+        online={online}
+        segments={segments}
+        notify={notify}
+        onOpenRecord={onOpenRecord}
+        onCountsChanged={proposals.onCountsChanged}
+      />
+    );
 
   return (
     <>

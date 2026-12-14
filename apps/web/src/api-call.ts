@@ -45,7 +45,7 @@ export function observeWrites(fetchImpl: Fetch): Fetch {
     const path = new URL(url, "https://hum.invalid").pathname;
     if (
       method === "POST" &&
-      (/^\/api\/conflicts\/[^/]+\/undo-hold$/.test(path) ||
+      (/^\/api\/(conflicts|agent-proposals)\/[^/]+\/undo-hold$/.test(path) ||
         path === "/api/notifications/read")
     )
       return res;
