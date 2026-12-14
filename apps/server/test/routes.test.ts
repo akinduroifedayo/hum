@@ -540,6 +540,10 @@ describe("a route's plan (#522, PM rule 1)", () => {
     );
 
     await started(order);
+    assert.equal(
+      (await read(id)).open_work_order.assigned_to,
+      "Sample Technician",
+    );
     const again = await api("Planner", "PATCH", `${routes()}/${id}`, {
       version: (await read(id)).pm.version,
       checkpoints: [stop(pump)],
@@ -597,6 +601,7 @@ describe("a route's plan (#522, PM rule 1)", () => {
     assert.equal(row.stops[0].asset_name, "Line 5 pump");
     assert.equal(row.open_due_on, on(10));
     assert.equal(row.next_due_on, on(20));
+    assert.equal(row.open_work_order.assigned_to, null);
     assert.deepEqual(row.open_work_order.progress, {
       done: 0,
       skipped: 0,
