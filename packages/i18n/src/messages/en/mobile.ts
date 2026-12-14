@@ -4935,7 +4935,8 @@ export const mobile = {
   "mobile.pm-compliance.crewNote":
     "The PM’s default crew at the due point. Targets apply to the whole site.",
   "mobile.pm-compliance.byAsset": "By asset",
-  "mobile.pm-compliance.assetNote": "Lowest first · {shown} of {total} assets",
+  "mobile.pm-compliance.assetNote":
+    "Lowest first · {shown} of {total} assets. Targets apply to the whole site.",
   "mobile.pm-compliance.showAll": "Show all {total} assets",
   "mobile.pm-compliance.rowOnTime": "{onTime} of {due} on time",
   "mobile.pm-compliance.rowLeftOut": "{count} left out",

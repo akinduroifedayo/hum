@@ -7,6 +7,7 @@ import {
   type PmComplianceTotals,
   type PmCycleOutcome,
   pmComplianceCycleLine,
+  pmComplianceScopeCycles,
   siteToday,
   spokenText,
 } from "@hum/session";
@@ -372,7 +373,7 @@ function ReportPage({
   const failedRange = pick.failed;
   const failed =
     slot.status !== "gone" &&
-    (failedRange !== null || (copy === null && slot.status === "failed"));
+    (failedRange !== null || slot.status === "failed");
   const retry = () =>
     failedRange ? onChoose(failedRange) : void store.loadSummary(pick.shown);
   const openCycles = (scope: PmComplianceScope) =>
@@ -984,14 +985,13 @@ function CyclesPage({
   }, [store, range, scope, online]);
   const slot = store.cycles(range, scope);
   const answer = slot.saved?.value ?? null;
+  const cycles = pmComplianceScopeCycles(answer?.cycles ?? [], scope.number);
   const retry = () => void store.loadCycles(range, scope);
   return (
     <PushedPage
       title={cyclesTitle(scope.number)}
       detail={
-        answer
-          ? cyclesSub(answer.cycles.length, scope.group, answer.range)
-          : undefined
+        answer ? cyclesSub(cycles.length, scope.group, answer.range) : undefined
       }
       back={back}
     >
@@ -1040,16 +1040,16 @@ function CyclesPage({
             stacked
           />
         )
-      ) : answer.cycles.length === 0 ? (
+      ) : cycles.length === 0 ? (
         <EmptyBlock
           title={cyclesTitle(scope.number)}
           body={complianceCopy.cyclesNone}
         />
       ) : (
         <Section foot={onOpenPm ? complianceCopy.foot : undefined}>
-          {answer.cycles.map((c) => (
+          {cycles.map((c) => (
             <CycleRow
-              key={`${c.pm.id}:${c.cycle}`}
+              key={`${c.pm.id}:${c.asset.id}:${c.cycle}`}
               cycle={c}
               timeZone={timeZone}
               onOpen={onOpenPm ? () => onOpenPm(c.pm.id) : null}

@@ -119,17 +119,18 @@ export function complianceStore({
     slot(cyclesKey(range, scope), () =>
       cache.cycles(rangeKey(range), scopeKey(scope)),
     );
+  const loadSummary = (range: PmComplianceRange) =>
+    load(
+      summaryKey(range),
+      () => summary(range),
+      () => api.summary(range),
+      (value, at) => cache.saveSummary(rangeKey(range), value, at),
+      reportGone,
+    );
   return {
     summary,
     cycles,
-    loadSummary: (range) =>
-      load(
-        summaryKey(range),
-        () => summary(range),
-        () => api.summary(range),
-        (value, at) => cache.saveSummary(rangeKey(range), value, at),
-        reportGone,
-      ),
+    loadSummary,
     loadCycles: (range, scope) =>
       load(
         cyclesKey(range, scope),
@@ -137,6 +138,8 @@ export function complianceStore({
         () => api.cycles(range, scope),
         (value, at) =>
           cache.saveCycles(rangeKey(range), scopeKey(scope), value, at),
+        // The report has the same access, so ask whether it is refused too.
+        () => void loadSummary(range),
       ),
     subscribe: (listener) => {
       listeners.add(listener);

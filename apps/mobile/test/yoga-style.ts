@@ -140,6 +140,7 @@ const paint = new Set([
   // Text styles: a View or a Press drawn with an input's style ignores them.
   "fontFamily",
   "fontSize",
+  "fontVariant",
   "letterSpacing",
   "lineHeight",
   "textAlignVertical",
