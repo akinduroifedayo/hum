@@ -237,6 +237,8 @@ describe("asking for a draft week (#175)", () => {
       "open_work",
     ]);
     assert.ok(!JSON.stringify(sends[0]?.fields).includes("Dana Reyes"));
+    assert.deepEqual(sends[0]?.fields.due_pms, []);
+    assert.deepEqual(asked.body.held_pms, []);
 
     const rows = asked.body.proposal.rows as Body[];
     const byId = new Map(rows.map((r) => [r.order.id, r]));
