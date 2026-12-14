@@ -12,6 +12,9 @@ import { type AiConfig, parseAiConfig } from "../src/ai.ts";
  * every open work order on the week's first working shift. A PM draft (#525)
  * takes its title from the first line it was sent and its interval from the
  * first "every N days, weeks or months", and finds no support for the rest.
+ * An interval look (#526) proposes a third shorter when a check failed or a
+ * reading fell outside its limits on 2 or more cycles, half again longer
+ * when nothing went wrong, and nothing otherwise.
  * `HUM_DEV_FAKE_AI_DELAY_MS`
  * (default 1500) holds each answer so the reading and drafting states show.
  */
@@ -45,6 +48,8 @@ export function createDevNameplateAi(env = process.env): {
       return Response.json(draftFor(data));
     if (feature === "week_drafts") return Response.json(weekDraftFor(data));
     if (feature === "pm_drafts") return Response.json(pmDraftFor(data));
+    if (feature === "pm_interval_proposals")
+      return Response.json(intervalProposalFor(data));
     return Response.json(
       answerFor(String(data.photo), data.asset_types as string[]),
     );
@@ -198,5 +203,63 @@ function pmDraftFor(data: Record<string, unknown>): unknown {
     },
     checklist: [],
     parts: [],
+  };
+}
+
+interface SentStep {
+  ref: string;
+  results: { outcome?: string; outside?: boolean }[];
+}
+
+/** An interval proposal from the records it was sent, in the contract README documents. */
+function intervalProposalFor(data: Record<string, unknown>): unknown {
+  const pm = JSON.parse(String(data.pm)) as {
+    interval_days: number | null;
+    lead_days: number | null;
+    meter: { interval: number } | null;
+  };
+  const parse = (lines: unknown) =>
+    ((lines as string[] | undefined) ?? []).map(
+      (line) => JSON.parse(line) as SentStep,
+    );
+  const checks = parse(data.checks);
+  const readings = parse(data.readings);
+  const orders = parse(data.work_orders);
+  const bad = (step: SentStep) =>
+    step.results.filter((r) => r.outcome === "fail" || r.outside).length;
+  const failing = (steps: SentStep[]) => steps.find((s) => bad(s) >= 2);
+  const check = failing(checks);
+  const reading = failing(readings);
+  const clean =
+    orders.length === 0 && [...checks, ...readings].every((s) => bad(s) === 0);
+  const factor = check || reading ? 2 / 3 : clean ? 1.5 : null;
+  if (factor === null) return { proposal: null };
+  const longer = factor > 1;
+  const days =
+    pm.interval_days === null
+      ? null
+      : Math.max(
+          Math.round(pm.interval_days * factor),
+          (pm.lead_days ?? 0) + 1,
+        );
+  const meter =
+    pm.meter === null ? null : Math.round(pm.meter.interval * factor);
+  // Longer cites a step answered on every cycle: Hum takes a gap as no support.
+  const cycles = ((data.cycles as string[] | undefined) ?? []).length;
+  const answered = (steps: SentStep[]) =>
+    steps.find((s) => s.results.length === cycles)?.ref ?? null;
+  const cited = {
+    check: longer ? answered(checks) : (check?.ref ?? null),
+    reading: longer ? answered(readings) : (reading?.ref ?? null),
+  };
+  if (longer && cited.check === null && cited.reading === null)
+    return { proposal: null };
+  return {
+    proposal: {
+      interval_days: days,
+      meter_interval: meter,
+      ...cited,
+      work_orders: [],
+    },
   };
 }
