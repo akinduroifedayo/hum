@@ -1,4 +1,9 @@
-import { type AgentProposalView, UNDO_MS } from "@hum/session";
+import {
+  type AgentProposalView,
+  isCreateProposal,
+  type Priority,
+  UNDO_MS,
+} from "@hum/session";
 import { spacing } from "@hum/tokens";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
@@ -6,13 +11,17 @@ import { Note, TextButton } from "../auth/ui";
 import { SKELETON_DELAY_MS } from "../inbox/notifications.ts";
 import { Badge } from "../people/ui";
 import { SkeletonBars } from "../shell/states";
-import { HumText, useShell } from "../shell/ui";
+import { HumText, RecordTag, useShell } from "../shell/ui";
 import { blockCopy, decisionCopy, queueCopy } from "./copy.ts";
 import {
+  approvedToast,
+  type CreatedRecord,
   confirmBody,
+  confirmedToast,
   createTitle,
   decisionOutcome,
   type EditLists,
+  mergeNote,
   type ProposalPick,
   placeLine,
   withDecision,
@@ -22,8 +31,10 @@ import type { PhoneProposals, PreviewToast } from "./phone.ts";
 
 /**
  * A create proposal's preview (DESIGN *Create proposals*): the `New` chip,
- * the proposed title and the place, then the same block. Confirm creates
- * one work order and is final; Reject keeps its Undo.
+ * the proposed title or name and the place, then the same block. Confirm
+ * creates one work order, asset or location and is final; Reject keeps its
+ * Undo. A triage proposal whose request this phone doesn't hold opens here
+ * too, under the request's code.
  */
 export function CreatePreview({
   proposals,
@@ -32,6 +43,8 @@ export function CreatePreview({
   lists,
   toast,
   onOpenWorkOrder,
+  onOpenRecord,
+  priorityOf,
   onDone,
 }: {
   proposals: PhoneProposals;
@@ -41,6 +54,10 @@ export function CreatePreview({
   /** The shell's toast: this page sits in the Inbox tab, under no sheet. */
   toast: (toast: PreviewToast | null) => void;
   onOpenWorkOrder: (workOrder: { id: string; code: string }) => void;
+  /** A confirmed asset or location create's record. */
+  onOpenRecord: (record: Required<CreatedRecord>) => void;
+  /** A triage merge's target, for `WO-1042 keeps Priority 3.` */
+  priorityOf: (workOrderId: string) => Priority | null;
   onDone: () => void;
 }) {
   const { colors } = useShell();
@@ -80,13 +97,10 @@ export function CreatePreview({
   const decide = async (
     shown: AgentProposalView,
     send: () => ReturnType<typeof api.confirm>,
-    done: (
-      decided: AgentProposalView,
-      created: { id: string; code: string } | null,
-    ) => void,
+    done: (decided: AgentProposalView, created: CreatedRecord | null) => void,
   ): Promise<void> => {
     setBusy(true);
-    const outcome = decisionOutcome(await send());
+    const outcome = decisionOutcome(await send(), timeZone);
     if (!live.current) return;
     setBusy(false);
     setFailed(outcome.kind === "failed");
@@ -100,8 +114,13 @@ export function CreatePreview({
         load();
         break;
       case "changed":
-      case "closed":
         setView(outcome.view);
+        break;
+      case "closed":
+        // Its asset retired or its request was decided meanwhile: the list loses it.
+        proposals.decided(shown.id, Date.now());
+        toast({ text: outcome.line });
+        onDone();
         break;
       case "reload":
         load();
@@ -117,23 +136,54 @@ export function CreatePreview({
     void decide(
       shown,
       () => api.confirm(shown.id, confirmBody(shown, pick)),
-      (_decided, created) => {
-        proposals.decided(shown.id, Date.now());
+      (decided, created) => {
         proposals.sync();
-        if (created)
+        if (created) {
+          proposals.decided(shown.id, Date.now());
+          const { target } = created;
           toast({
-            text: decisionCopy.created(created.code, shown.agent.name),
+            text:
+              shown.kind === "triage"
+                ? approvedToast(shown, pick, created.code)
+                : decisionCopy.created(created.code, shown.agent.name),
             action: {
               label: decisionCopy.open(created.code),
               onPress: () => {
                 toast(null);
-                onOpenWorkOrder(created);
+                if (target && target !== "work_order")
+                  onOpenRecord({ ...created, target });
+                else onOpenWorkOrder(created);
               },
             },
           });
+        } else if (decided.undo_until)
+          undoToast(shown, decided, confirmedToast(shown, pick));
+        else proposals.decided(shown.id, Date.now());
         onDone();
       },
     );
+  };
+
+  const undoToast = (
+    shown: AgentProposalView,
+    decided: AgentProposalView,
+    text: string,
+  ) => {
+    const until = decided.undo_until
+      ? Date.parse(decided.undo_until)
+      : Date.now();
+    proposals.decided(shown.id, until);
+    toast({
+      text,
+      ms: UNDO_MS,
+      action: {
+        label: decisionCopy.undo,
+        onPress: () => {
+          toast(null);
+          void api.undo(shown.id).then(() => proposals.undone(shown.id));
+        },
+      },
+    });
   };
 
   const reject = (shown: AgentProposalView, reason: string) =>
@@ -141,21 +191,7 @@ export function CreatePreview({
       shown,
       () => api.reject(shown.id, reason),
       (decided) => {
-        const until = decided.undo_until
-          ? Date.parse(decided.undo_until)
-          : Date.now();
-        proposals.decided(shown.id, until);
-        toast({
-          text: decisionCopy.rejected(shown.agent.name),
-          ms: UNDO_MS,
-          action: {
-            label: decisionCopy.undo,
-            onPress: () => {
-              toast(null);
-              void api.undo(shown.id).then(() => proposals.undone(shown.id));
-            },
-          },
-        });
+        undoToast(shown, decided, decisionCopy.rejected(shown.agent.name));
         onDone();
       },
     );
@@ -171,7 +207,11 @@ export function CreatePreview({
     <View style={styles.page}>
       <View style={styles.head}>
         <View style={styles.chipLine}>
-          <Badge label={queueCopy.newChip} />
+          {isCreateProposal(view.kind) ? (
+            <Badge label={queueCopy.newChip} />
+          ) : view.record ? (
+            <RecordTag code={view.record.code} />
+          ) : null}
         </View>
         <HumText
           type="title-page"
@@ -193,6 +233,7 @@ export function CreatePreview({
         busy={busy}
         lists={lists}
         problem={problem}
+        note={mergeNote(view, priorityOf)}
         onConfirm={(pick) => confirm(view, pick)}
         onReject={(reason) => reject(view, reason)}
       />

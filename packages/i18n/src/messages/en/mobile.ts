@@ -4678,6 +4678,12 @@ export const mobile = {
   "mobile.agent-proposals.copy.provenance.edited":
     "Proposed by {agent} · edited by {name}",
   "mobile.agent-proposals.copy.provenance.someone": "someone",
+  "mobile.agent-proposals.copy.queue.newAsset": "New asset · {place}",
+  "mobile.agent-proposals.copy.queue.newLocation": "New location · {place}",
+  "mobile.agent-proposals.copy.triage.words": "{agent}’s words",
+  "mobile.agent-proposals.copy.triage.waiting": "Proposal waiting",
+  "mobile.agent-proposals.copy.triage.approved":
+    "Approved. {code} made from the {request} request, Priority {p}.",
   "mobile.pms.copy.contents": "PM contents",
   "mobile.pms.copy.checklist": "Checklist",
   "mobile.pms.copy.instructions": "Work instructions",
