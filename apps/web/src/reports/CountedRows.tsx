@@ -1,5 +1,5 @@
 import { t } from "@hum/i18n/web";
-import type { PmComplianceTotals, PmCycleOutcome } from "@hum/session";
+import type { PmComplianceNumber, PmComplianceTotals } from "@hum/session";
 import {
   pmComplianceCountedNote,
   pmComplianceLeftOutNote,
@@ -31,7 +31,7 @@ export function CountedRows({
   group: PmComplianceGroup;
   narrow: boolean;
   offPlace?: "right" | "below" | null;
-  onOpen: (outcome: PmCycleOutcome, count: number) => void;
+  onOpen: (number: PmComplianceNumber, count: number) => void;
 }) {
   const rows = pmComplianceListRows(totals);
   const row = ({ outcome, count, share, opens }: PmComplianceListRow) => {
@@ -76,7 +76,20 @@ export function CountedRows({
     <>
       <div className="pmc-band">
         <h3>{t("web.pm-compliance.counted")}</h3>
-        <p>{pmComplianceCountedNote(totals.due)}</p>
+        {/* The wide table's Due column opens these (#523). */}
+        {narrow && totals.due > 0 ? (
+          <button
+            type="button"
+            className="pmc-band-link"
+            aria-label={pmComplianceNumberName("due", totals.due, group)}
+            onClick={() => onOpen("due", totals.due)}
+          >
+            {pmComplianceCountedNote(totals.due)}
+            <Icon id="chevron-right" size={14} />
+          </button>
+        ) : (
+          <p>{pmComplianceCountedNote(totals.due)}</p>
+        )}
       </div>
       <ul className="pmc-rows">{rows.counted.map(row)}</ul>
       <div className="pmc-band">

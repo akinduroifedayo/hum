@@ -1,6 +1,4 @@
 import {
-  type PmComplianceAnswer,
-  type PmComplianceCyclesAnswer,
   parsePmComplianceAnswer,
   parsePmComplianceCyclesAnswer,
 } from "@hum/session";
@@ -10,9 +8,7 @@ import {
   type PmComplianceScope,
   pmComplianceQuery,
 } from "./pm-compliance-model.ts";
-import type { PmError, PmResult } from "./pms-api.ts";
-
-export type { PmComplianceAnswer, PmComplianceCyclesAnswer, PmResult };
+import type { PmError } from "./pms-api.ts";
 
 export function createPmComplianceApi(fetchImpl: Fetch = humFetch) {
   const call = createCaller(fetchImpl, (body): PmError | null =>
@@ -45,5 +41,3 @@ export function createPmComplianceApi(fetchImpl: Fetch = humFetch) {
       ),
   };
 }
-
-export type PmComplianceApi = ReturnType<typeof createPmComplianceApi>;

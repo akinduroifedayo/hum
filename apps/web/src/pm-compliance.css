@@ -214,6 +214,24 @@
   color: var(--text-secondary);
   font-size: var(--type-meta-size);
 }
+.pmc-band-link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-md);
+  min-height: 44px;
+  margin-block: calc(var(--space-sm) * -1);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: var(--type-meta-size);
+  font-weight: 600;
+  cursor: pointer;
+}
+.pmc-band-link svg {
+  color: var(--text-muted);
+}
 .pmc-rows {
   margin: 0;
   padding: 0;
@@ -561,6 +579,7 @@ button.pmc-group-row,
     background: color-mix(in srgb, var(--text-primary) 5%, transparent);
   }
 }
+.pmc-band-link:focus-visible,
 .pmc-row:focus-visible,
 .pmc-group-row:focus-visible,
 .pmc-cycle:focus-visible,
@@ -569,8 +588,6 @@ button.pmc-group-row,
   outline-offset: calc(var(--focus-width) * -1);
 }
 
-/* Under 768px: the phone's rows, a full-width range selector and 44px
-   targets. */
 @media (max-width: 767px) {
   .pmc-head {
     display: grid;
@@ -612,6 +629,7 @@ button.pmc-group-row,
     padding: 0;
   }
   .pmc-band {
+    align-items: center;
     padding-inline: var(--space-lg);
   }
   .pmc-row {

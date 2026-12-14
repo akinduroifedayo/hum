@@ -43,9 +43,8 @@ interface SheetCycles {
 
 /**
  * The cycles behind one number: a 440px side sheet over the scrim, the whole
- * screen under 768px. Under 768px a crew or asset opens its counted list here
- * first, and a row opens its cycles one step further. Each step takes focus
- * on its title; closing gives focus back to what opened the sheet.
+ * screen under 768px. Each step takes focus on its title; closing gives focus
+ * back to what opened the sheet.
  */
 export function CyclesSheet({
   sheet,

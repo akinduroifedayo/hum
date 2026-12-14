@@ -25,10 +25,7 @@ function Piece({
   );
 }
 
-/**
- * The report's first load: a static skeleton in its shape and grid. The
- * card, How this is counted, the counted list and a table.
- */
+/** The report's first load: a static skeleton in its shape and grid. */
 export function PmComplianceLoading({
   wide,
   narrow,
