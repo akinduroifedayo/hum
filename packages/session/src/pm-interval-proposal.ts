@@ -26,6 +26,43 @@ export interface IntervalMeter {
   kind: "hours" | "counter";
 }
 
+/**
+ * The change as an answer carries it: each trigger's pair both set and
+ * different, or both null, with at least one trigger changed. Null otherwise.
+ */
+export function readIntervalChange(
+  raw: Record<string, unknown>,
+): IntervalChange | null {
+  const pair = (from: unknown, to: unknown, whole: boolean) => {
+    if (from === null && to === null) return { from, to };
+    const fits = (n: unknown): n is number =>
+      typeof n === "number" &&
+      (whole ? Number.isInteger(n) : Number.isFinite(n)) &&
+      n > 0;
+    return fits(from) && fits(to) && from !== to ? { from, to } : null;
+  };
+  const days = pair(raw.from_interval_days, raw.to_interval_days, true);
+  const meter = pair(raw.from_meter_interval, raw.to_meter_interval, false);
+  if (!days || !meter || (days.to === null && meter.to === null)) return null;
+  return {
+    from_interval_days: days.from,
+    to_interval_days: days.to,
+    from_meter_interval: meter.from,
+    to_meter_interval: meter.to,
+  };
+}
+
+export function readIntervalMeter(raw: unknown): IntervalMeter | null {
+  if (
+    !isObject(raw) ||
+    typeof raw.name !== "string" ||
+    typeof raw.unit !== "string" ||
+    (raw.kind !== "hours" && raw.kind !== "counter")
+  )
+    return null;
+  return { name: raw.name, unit: raw.unit, kind: raw.kind };
+}
+
 /** One work order a check or reading result came from. */
 interface EvidenceResultOf {
   work_order_id: string;
@@ -339,20 +376,37 @@ export function intervalNumber(value: number): string {
   }).format(value);
 }
 
-/** `12 Dec 2026`, from `YYYY-MM-DD` or a timestamp, in `timeZone`. */
+/**
+ * `12 Dec 2026`, from `YYYY-MM-DD` or a timestamp, in `timeZone`; with
+ * `weekday`, `Sat 12 Dec 2026`. The weekday is formatted alone because some
+ * engines put a comma after it.
+ */
 export function intervalDay(
   day: string,
-  { year = true, timeZone = "UTC" } = {},
+  { year = true, weekday = false, timeZone = "UTC" } = {},
 ): string {
-  const at = /^\d{4}-\d{2}-\d{2}$/.test(day)
-    ? new Date(`${day}T12:00:00Z`)
-    : new Date(day);
-  return new Intl.DateTimeFormat(formatLocale(), {
-    timeZone: /^\d{4}-\d{2}-\d{2}$/.test(day) ? "UTC" : timeZone,
+  const dated = /^\d{4}-\d{2}-\d{2}$/.test(day);
+  const at = dated ? new Date(`${day}T12:00:00Z`) : new Date(day);
+  const format = (parts: Intl.DateTimeFormatOptions) =>
+    new Intl.DateTimeFormat(formatLocale(), {
+      timeZone: dated ? "UTC" : timeZone,
+      ...parts,
+    }).format(at);
+  const date = format({
     day: "numeric",
     month: "short",
     ...(year && { year: "numeric" }),
-  }).format(at);
+  });
+  return weekday ? `${format({ weekday: "short" })} ${date}` : date;
+}
+
+/** `14:05`, from a timestamp, in `timeZone`. */
+export function intervalTime(at: string, timeZone: string): string {
+  return new Intl.DateTimeFormat(formatLocale(), {
+    timeZone,
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(new Date(at));
 }
 
 /** `62, 58 and 55`: the catalog's list, since Hermes has no Intl.ListFormat. */
@@ -415,25 +469,37 @@ function intervalSide(
   return everyMeter(meter ?? 0, unit, start);
 }
 
-/** `Every 90 days → Every 60 days`, naming only the triggers that change. */
-export function intervalLine(
+/** Both sides in words: `Every 90 days`, or `every 90 days` inside a sentence. */
+export function intervalSides(
   change: IntervalChange,
   meter: IntervalMeter | null,
-): string {
-  return t("session.pm-interval-proposal.intervalLine", {
+  { inside }: { inside: boolean },
+): { from: string; to: string } {
+  return {
     from: intervalSide(
       change.from_interval_days,
       change.from_meter_interval,
       meter,
-      true,
+      !inside,
     ),
     to: intervalSide(
       change.to_interval_days,
       change.to_meter_interval,
       meter,
-      true,
+      !inside,
     ),
-  });
+  };
+}
+
+/** `Every 90 days → Every 60 days`, naming only the triggers that change. */
+export function intervalLine(
+  change: IntervalChange,
+  meter: IntervalMeter | null,
+): string {
+  return t(
+    "session.pm-interval-proposal.intervalLine",
+    intervalSides(change, meter, { inside: false }),
+  );
 }
 
 /** What a screen reader hears: `Every 90 days now, every 60 days proposed`. */
@@ -462,20 +528,10 @@ export function intervalChangeInside(
   change: IntervalChange,
   meter: IntervalMeter | null,
 ): string {
-  return t("session.pm-interval-proposal.intervalLine", {
-    from: intervalSide(
-      change.from_interval_days,
-      change.from_meter_interval,
-      meter,
-      false,
-    ),
-    to: intervalSide(
-      change.to_interval_days,
-      change.to_meter_interval,
-      meter,
-      false,
-    ),
-  });
+  return t(
+    "session.pm-interval-proposal.intervalLine",
+    intervalSides(change, meter, { inside: true }),
+  );
 }
 
 /** `Proposal from Hum · 12 Dec 2026`. */

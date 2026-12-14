@@ -18,9 +18,12 @@ import {
   pmDueOrder,
 } from "./pm-meter.ts";
 import {
+  type PmDuePoint,
   type PmPreviewWait,
   type PmTriggerPreview,
+  pmOpenedBy,
   pmPreviewWait,
+  pmSaveStep,
   pmTriggerPreview,
 } from "./pm-meter-preview.ts";
 import { readPmMeterFields, readPmTriggerSettings } from "./pm-meter-read.ts";
@@ -1176,6 +1179,8 @@ export type PmPreview =
         /** An edit with an open order: the new schedule follows that order. */
         | { kind: "after_open_order"; due_on: string }
         | null;
+      /** The due point of the work order saving opens at once. */
+      opens_order: PmDuePoint | null;
       tolerance: PmTolerance;
     }
   | PmTriggerPreview;
@@ -1202,6 +1207,9 @@ export function pmPreview(
 ): PmPreview {
   const check = checkPmDraft(draft, at);
   const plan = check.plan;
+  const same_meter =
+    at.current?.meter_id != null &&
+    (draft.meter_id ?? "").trim().toLowerCase() === at.current.meter_id;
   if ((draft.trigger ?? "time") !== "time") {
     if (!plan) return { kind: "none", why: pmPreviewWait(check) };
     try {
@@ -1209,6 +1217,7 @@ export function pmPreview(
         ...at,
         source: draft.tolerance,
         changed: at.current ? pmScheduleChanged(draft, at.current) : true,
+        same_meter,
       });
     } catch (err) {
       if (err instanceof PmScheduleError)
@@ -1237,6 +1246,7 @@ export function pmPreview(
         ? ({ kind: "after_completion" } as const)
         : ({ kind: "date", due_on: pmIsoDay(opened.next_grid) } as const);
     let current: Extract<PmPreview, { kind: "ready" }>["current"] = null;
+    let opens_order: PmDuePoint | null = null;
     const saved = at.current;
     const openDue = at.open?.due_on ?? saved?.open_due_on ?? null;
     if (saved?.switched_off) current = null;
@@ -1248,19 +1258,11 @@ export function pmPreview(
     } else if (saved && openDue)
       current = { kind: "after_open_order", due_on: openDue };
     else {
-      const from = Math.max(
-        pmDay(at.today),
-        at.lastDue ? pmDay(at.lastDue) + 1 : 0,
-      );
-      if (from > time.start_day) {
-        const now = startPm(plan, {
-          day: from,
-          assets: { [asset]: at.assetState ?? "in_service" },
-        });
-        const next = now.state.time_due;
-        if (next !== null && next !== due)
-          current = { kind: "date", due_on: pmIsoDay(next) };
-      }
+      const { step } = pmSaveStep(plan, { ...at, same_meter });
+      const next = step.state.time_due;
+      if (next !== null && next !== due)
+        current = { kind: "date", due_on: pmIsoDay(next) };
+      opens_order = pmOpenedBy(step);
     }
     return {
       kind: "ready",
@@ -1275,6 +1277,7 @@ export function pmPreview(
       },
       following,
       current,
+      opens_order,
       tolerance: {
         share: time.tolerance_share,
         source: draft.tolerance,

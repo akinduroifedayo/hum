@@ -164,8 +164,21 @@ export interface AiKept {
   cleared: number;
 }
 
+export interface AiProposalsDecided {
+  days: number;
+  /** Approved as Hum proposed them: approving never changes a proposal. */
+  approved: number;
+  dismissed: number;
+}
+
 export interface AiAcceptance {
-  features: { feature: AiFeature; on: boolean; kept: AiKept | null }[];
+  features: {
+    feature: AiFeature;
+    on: boolean;
+    kept: AiKept | null;
+    /** Null on the features that propose nothing, and from an older server. */
+    proposals: AiProposalsDecided | null;
+  }[];
 }
 
 const fieldStates: readonly PmDraftFieldState[] = [
@@ -466,7 +479,16 @@ export function parseAiAcceptance(body: unknown): AiAcceptance {
           cleared: whole(k.cleared, `${path}.kept.cleared`),
         };
       }
-      return { feature, on: bool(f.on, `${path}.on`), kept };
+      let proposals: AiProposalsDecided | null = null;
+      if (f.proposals !== undefined) {
+        const p = object(f.proposals, `${path}.proposals`);
+        proposals = {
+          days: whole(p.days, `${path}.proposals.days`),
+          approved: whole(p.approved, `${path}.proposals.approved`),
+          dismissed: whole(p.dismissed, `${path}.proposals.dismissed`),
+        };
+      }
+      return { feature, on: bool(f.on, `${path}.on`), kept, proposals };
     }),
   };
 }
@@ -1605,6 +1627,42 @@ export function aiKeptLines(kept: AiKept): {
   };
 }
 
+/** `3 of 5 proposals approved unchanged · 60%`, then the rest. */
+export function aiProposalLines(decided: AiProposalsDecided): {
+  line: string;
+  detail: string | null;
+} {
+  const { days, approved, dismissed } = decided;
+  const count = approved + dismissed;
+  if (count === 0)
+    return {
+      line: t("session.pm-draft-review.keptNothing", { days }),
+      detail: null,
+    };
+  return {
+    line: t("session.pm-interval-proposal.rate", {
+      approved,
+      count,
+      percent: Math.round((approved / count) * 100),
+    }),
+    detail: [
+      t("session.pm-draft-review.keptDays", { days }),
+      dismissed
+        ? t("session.pm-interval-proposal.rateDismissed", { n: dismissed })
+        : null,
+    ]
+      .filter((part) => part !== null)
+      .join(" · "),
+  };
+}
+
+function acceptanceWhere(feature: AiFeature): string | null {
+  if (feature === "pm_drafts") return t("session.pm-draft-review.keptWhere");
+  if (feature === "pm_interval_proposals")
+    return t("session.pm-interval-proposal.rateWhere");
+  return null;
+}
+
 export interface AiAcceptanceRow {
   feature: AiFeature;
   label: string;
@@ -1617,14 +1675,17 @@ export interface AiAcceptanceRow {
 
 /** A Manager's `AI settings`: each feature, on or off, and how often kept. */
 export function aiAcceptanceRows(answer: AiAcceptance): AiAcceptanceRow[] {
-  return answer.features.map(({ feature, on, kept }) => ({
+  return answer.features.map(({ feature, on, kept, proposals }) => ({
     feature,
     label: AI_FEATURES[feature].label,
-    where:
-      feature === "pm_drafts" ? t("session.pm-draft-review.keptWhere") : null,
+    where: acceptanceWhere(feature),
     state: on
       ? t("session.pm-draft-review.on")
       : t("session.pm-draft-review.off"),
-    kept: kept ? aiKeptLines(kept) : null,
+    kept: kept
+      ? aiKeptLines(kept)
+      : proposals
+        ? aiProposalLines(proposals)
+        : null,
   }));
 }
