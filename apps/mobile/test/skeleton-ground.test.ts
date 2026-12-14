@@ -91,6 +91,12 @@ const screens: {
     ground: () => ["canvas"],
   },
   {
+    file: "work-orders/PlannerWeekScreen.tsx",
+    name: "Planner's week",
+    proof: workOrderPage,
+    ground: () => ["canvas"],
+  },
+  {
     file: "documents/DocumentsEntry.tsx",
     name: "Documents",
     proof: /backgroundColor: colors\.canvas/,

@@ -119,4 +119,28 @@ export const brandGlyphs = {
     strokeWidth: 1.75,
     shapes: [{ d: "M5.5 21V3.5" }, { d: "M5.5 4h12l-2.5 4.5 2.5 4.5h-12" }],
   },
+  early: {
+    strokeWidth: 1.75,
+    shapes: [
+      { circle: [12, 12, 8.5] },
+      { d: "M16 12H8.5M11.5 8.75 8.25 12l3.25 3.25" },
+    ],
+  },
+  late: {
+    strokeWidth: 1.75,
+    shapes: [{ circle: [12, 12, 8.5] }, { d: "M12 7.5V12l3 2" }],
+  },
+  "no-forecast": {
+    strokeWidth: 1.75,
+    shapes: [{ circle: [12, 12, 8.5] }, { d: "M8 12h8" }],
+  },
+  "pm-schedule": {
+    strokeWidth: 1.75,
+    shapes: [
+      { rect: [3, 5, 18, 16, 2] },
+      { d: "M3 9.5h18M8 3v4M16 3v4" },
+      { d: "M15.2 15.6a3.2 3.2 0 1 1-.9-2.6" },
+      { d: "M14.6 11.6v1.8h1.8" },
+    ],
+  },
 } as const;

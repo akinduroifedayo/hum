@@ -11,6 +11,7 @@ import type { SyncState } from "../src/shell/sync.ts";
 import { draftCopy } from "../src/work-orders/draft-week.ts";
 import * as workOrderModel from "../src/work-orders/model.ts";
 import * as weekLock from "../src/work-orders/week-lock.ts";
+import * as weekPmPhone from "../src/work-orders/week-pm-phone.ts";
 import { type Drawn, h, mount, type World } from "./render-bar.ts";
 
 // #754: TalkBack's focus moves to a pushed screen's page title once per
@@ -1008,6 +1009,22 @@ function plannerWeek() {
       ...workOrderModel,
       ...weekLock,
       draftCopy,
+      ...weekPmPhone,
+      // The Backlog foot (#533): the pinned bar, then the scrolling week.
+      PinnedBarScope: (p: {
+        bar: unknown;
+        children: (clearance: null) => unknown;
+      }) => h("View", { children: [p.bar, p.children(null)] }),
+      useWeekPms: () => ({
+        pms: null,
+        viewOf: () => ({
+          kind: "ready",
+          pms: null,
+          asLoaded: null,
+          retry: false,
+        }),
+        retry: () => {},
+      }),
       useBottomInset: () => 0,
       useBack: (onBack: () => void) => {
         back = onBack;
@@ -1044,6 +1061,17 @@ function plannerWeek() {
         "UnlockWeekSheet",
         "WeekOptionsSheet",
         "Snackbar",
+        "AgendaRow",
+        "AgendaGroupRow",
+        "WeekGroupSheet",
+        "WeekBacklogList",
+        "WeekLoadFailed",
+        "PmReading",
+        "NotReadyLine",
+        "SkeletonBars",
+        "LoadFailedNote",
+        "NoConnectionBanner",
+        "PinnedActionBar",
       ),
     },
     () => ({

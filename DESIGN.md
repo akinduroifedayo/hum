@@ -3748,7 +3748,7 @@ The colours are the ones the Complete State Matrix gives `On time`, `Early` and 
 - a summary line in mono, `3 placements · 3.5 h · 3 PMs inside their window`. The hours are the placed estimates summed (on the board `1 h + 1.5 h + 1 h`; its group is `2.5 h`, a different example from the opened group above);
 - a group head for PMs placed together, `Drive Motor M-304 · 2 PMs placed together`, with the summed estimate, over one row per work order;
 - on each PM row, the placement (`Thu 17 · Day shift · Crew B · Lead Marcus Bell`), then `On time` with `Due Thu 17 · window Mon 14 – Sun 20` or `Forecast Sat 19 · window Fri 18 – Sun 20`, then `Edit placement`;
-- under `Left in the backlog · 2`, the reason Hum placed nothing: the `no-forecast` icon with `No forecast · needs two confirmed readings in the last 30 days. Choose a shift yourself.` for a meter PM it cannot date, and the #150 readiness reason with its amber triangle (`Not ready · Parts`) for other work.
+- under `Left in the backlog · 2`, the reason Hum placed nothing: the `no-forecast` icon with `No forecast · needs two confirmed readings in the last 30 days. Choose a shift yourself.` for a meter PM it cannot date, the `pm-schedule` icon with `The draft has no on-time shift for this PM. Choose a shift yourself.` for a PM with no drafted placement inside its window, and the #150 readiness reason with its amber triangle (`Not ready · Parts`) for other work.
 
 A draft never proposes an early or late placement. If `Edit placement` moves a PM outside its window, the row shows `Early here` or `Late here` and the summary recounts. The Planner may still confirm: the reading informs and does not block.
 

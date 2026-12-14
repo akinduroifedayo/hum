@@ -139,6 +139,7 @@ export function useWeekControls({
         ...draftCtx,
         placements: res.value.placements,
       }),
+      held: res.value.held,
     });
   };
 

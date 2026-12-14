@@ -1,12 +1,16 @@
 import {
   type DraftPlacement,
+  type HeldPm,
+  heldPmsOf,
   type NumberedBaseline,
   type PlanChanges,
   plannerWeekLockOf,
+  type WeekPm,
   type WeekReport,
   weekBaselineOf,
   weekDraftOf,
   weekLockEventOf,
+  weekPmsAnswerOf,
   weekScheduleChangeOf,
 } from "@hum/session";
 import { type Answer, type ApiOptions, apiCaller } from "../auth/api.ts";
@@ -14,8 +18,8 @@ import type { WeekAnswer } from "./week-lock.ts";
 
 /**
  * The online-only week calls (#175): lock, unlock, Draft week and its
- * confirm, and a move in a locked week with its reason. None of them
- * queues; with no connection the screen hides them.
+ * confirm, a move in a locked week with its reason, and the week's PMs
+ * (#533). None of them queues; with no connection the screen hides them.
  */
 
 export type WeekError =
@@ -38,11 +42,18 @@ export interface ConfirmPlacement {
 }
 
 export type DraftAnswer =
-  | { kind: "placements"; placements: DraftPlacement[] }
+  | {
+      kind: "placements";
+      placements: DraftPlacement[];
+      /** PMs Hum left in the backlog, and why (#533). */
+      held: HeldPm[];
+    }
   | { kind: "ai_off" }
   | { kind: "unavailable" };
 
 export interface WeekApi {
+  /** The week's PMs as Hum reads them (#533), for the phone to show and keep. */
+  pms(weekStart: string): Promise<Answer<WeekPm[], WeekError>>;
   lock(weekStart: string): Promise<Answer<WeekAnswer, WeekError>>;
   unlock(
     weekStart: string,
@@ -168,8 +179,15 @@ export function parseDraft(body: unknown): DraftAnswer {
         : null,
     ),
   });
-  if (!placements) throw new Error("not a draft");
-  return { kind: "placements", placements };
+  const held = heldPmsOf(body.held_pms);
+  if (!placements || !held) throw new Error("not a draft");
+  return { kind: "placements", placements, held };
+}
+
+function parseWeekPms(body: unknown): WeekPm[] {
+  const pms = weekPmsAnswerOf(body);
+  if (!pms) throw new Error("not the week's PMs");
+  return pms;
 }
 
 function parseAvailable(body: unknown): boolean {
@@ -202,6 +220,12 @@ export function weekApi(
     `/api/sites/${encodeURIComponent(siteId)}/weeks/${encodeURIComponent(weekStart)}`;
   const order = (id: string) => `/api/work-orders/${encodeURIComponent(id)}`;
   return {
+    pms: (weekStart) =>
+      call(
+        `${week(weekStart)}/pms`,
+        { method: "GET", secret: true, token },
+        parseWeekPms,
+      ),
     // The CSRF guard refuses a write with no body, so these send `{}`.
     lock: (weekStart) =>
       call(
