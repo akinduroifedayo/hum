@@ -16,6 +16,7 @@ import {
   pmDraftSourcePlate,
   pmDraftSubtitle,
   pmSaveBody,
+  spokenText,
   urgencies,
   urgencyLabels,
 } from "@hum/session";
@@ -902,11 +903,13 @@ function SourcePage({
           <HumText
             type="body"
             color={colors.textPrimary}
-            accessibilityLabel={[
-              marked.before,
-              draftsCopy.marked(marked.quote),
-              marked.after,
-            ].join(" ")}
+            accessibilityLabel={spokenText(
+              [
+                marked.before,
+                draftsCopy.marked(marked.quote),
+                marked.after,
+              ].join(" "),
+            )}
           >
             {marked.before}
             <HumText
