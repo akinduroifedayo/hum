@@ -15,8 +15,8 @@ node .agents/skills/verify-sync-model/scripts/check.mjs --touches origin/main
 
 It lists the covered files the branch changed since it left main. A PR with nothing on the list needs no run. For a PR with files on the list, compare the diff with the model and its coverage tables below, and write the result on the PR:
 
-- **No effect.** Every modelled step does what it did, for example because the PR only adds a field to an answer or moves code. Say why and don't rerun. The independent verifier confirms it.
-- **Affects sync, media or PM.** A modelled step changes, or gets a case that the model doesn't hold yet, as when #1027 added meter triggers to a model with time triggers only. Update the model in the same PR if needed (see "Change the model"), then rerun that model with its mutants and witnesses.
+- **No effect.** Every modelled step does what it did and its writes still commit together, for example because the PR only adds a field to an answer or moves code. Say why and don't rerun. The independent verifier confirms it.
+- **Affects sync, media or PM.** A modelled step changes, or the PR adds or fixes a case of it that the model doesn't hold yet, as when #1027 added meter triggers to a model with time triggers only. Update the model in the same PR if needed (see "Change the model"), then rerun that model with its mutants and witnesses.
 
 `AGENTS.md` says what a risky PR needs. Run `/maintain-formal-verification-skill` at the end of each milestone and before final QA.
 
