@@ -6327,4 +6327,186 @@ export const web = {
   "web.asset-pms.heading": "PMs",
   "web.asset-pms.none": "No PMs on this asset yet.",
   "web.asset-pms.loadFailed": "Couldn’t load this asset’s PMs",
+  "web.pm-compliance.title": "PM compliance",
+  "web.pm-compliance.headFacts": "{site} · {group} · {dates}",
+  "web.pm-compliance.dates": "{from} to {to}",
+  "web.pm-compliance.lastDays": "Last {count} days",
+  "web.pm-compliance.chooseDates": "Choose dates",
+  "web.pm-compliance.rangeLabel": "Range: {range}",
+  "web.pm-compliance.eyebrowDays":
+    "PM compliance · whole site · last {count} days",
+  "web.pm-compliance.eyebrowDates": "PM compliance · whole site · {dates}",
+  "web.pm-compliance.wholeSite": "Whole site",
+  "web.pm-compliance.wholeSiteInline": "whole site",
+  "web.pm-compliance.noCrew": "No crew",
+  "web.pm-compliance.targetAtLeast": "target at least {target}%",
+  "web.pm-compliance.belowTarget": "Below target",
+  "web.pm-compliance.onTarget": "On target",
+  "web.pm-compliance.noTargetSet": "No target set",
+  "web.pm-compliance.rate": "{rate}%",
+  "web.pm-compliance.doneOnTimeOne":
+    "{onTime} of {due} due cycle was done on time.",
+  "web.pm-compliance.doneOnTimeMany":
+    "{onTime} of {due} due cycles were done on time.",
+  "web.pm-compliance.moreOne":
+    "1 more on-time cycle would have met the target.",
+  "web.pm-compliance.moreMany":
+    "{count} more on-time cycles would have met the target.",
+  "web.pm-compliance.spokenWithState":
+    "PM compliance for the whole site is {rate}%, target at least {target}%: {state}.",
+  "web.pm-compliance.spokenNoTarget":
+    "PM compliance for the whole site is {rate}%. No target set.",
+  "web.pm-compliance.howCounted": "How this is counted",
+  "web.pm-compliance.nothingDueTitle": "No PM cycles fell due",
+  "web.pm-compliance.nothingDueBody":
+    "No PM cycle reached its due point in this range, so there is no share to show.",
+  "web.pm-compliance.leftPausedOne":
+    "1 cycle was left out because its PM was paused.",
+  "web.pm-compliance.leftPausedMany":
+    "{count} cycles were left out because their PMs were paused.",
+  "web.pm-compliance.leftOffOne":
+    "1 cycle was left out because its PM was switched off.",
+  "web.pm-compliance.leftOffMany":
+    "{count} cycles were left out because their PMs were switched off.",
+  "web.pm-compliance.leftBoth":
+    "{count} cycles were left out because their PMs were paused or switched off.",
+  "web.pm-compliance.changeRange": "Change range",
+  "web.pm-compliance.cyclesOne": "1 cycle",
+  "web.pm-compliance.cyclesMany": "{count} cycles",
+  "web.pm-compliance.inRange": "Cycles in range",
+  "web.pm-compliance.inRangeNote": "{cycles} · each row opens its cycles",
+  "web.pm-compliance.counted": "Counted",
+  "web.pm-compliance.countedNoteOne": "1 due cycle",
+  "web.pm-compliance.countedNoteMany": "{count} due cycles",
+  "web.pm-compliance.leftOut": "Left out",
+  "web.pm-compliance.leftOutNote": "{cycles}, not in the {due}",
+  "web.pm-compliance.note.on_time": "Done inside the tolerance window",
+  "web.pm-compliance.note.early": "Done before the window opened",
+  "web.pm-compliance.note.late":
+    "Done after the window closed, or still open after it",
+  "web.pm-compliance.note.overdue":
+    "Fell due while the previous work order was still open",
+  "web.pm-compliance.note.skipped": "Skipped with a reason",
+  "web.pm-compliance.note.paused":
+    "The PM was paused because its asset was not in service",
+  "web.pm-compliance.note.switched_off": "The PM was switched off",
+  "web.pm-compliance.note.switched_off_right":
+    "The PM was switched off; listed on the right",
+  "web.pm-compliance.note.switched_off_below":
+    "The PM was switched off; listed below",
+  "web.pm-compliance.shareWide": "{share}% of due cycles",
+  "web.pm-compliance.shareShort": "{share}%",
+  "web.pm-compliance.named.dueOne": "{count} due cycle, {group}",
+  "web.pm-compliance.named.dueMany": "{count} due cycles, {group}",
+  "web.pm-compliance.named.on_timeOne": "{count} on-time cycle, {group}",
+  "web.pm-compliance.named.on_timeMany": "{count} on-time cycles, {group}",
+  "web.pm-compliance.named.earlyOne": "{count} early cycle, {group}",
+  "web.pm-compliance.named.earlyMany": "{count} early cycles, {group}",
+  "web.pm-compliance.named.lateOne": "{count} late cycle, {group}",
+  "web.pm-compliance.named.lateMany": "{count} late cycles, {group}",
+  "web.pm-compliance.named.overdueOne": "{count} overdue cycle, {group}",
+  "web.pm-compliance.named.overdueMany": "{count} overdue cycles, {group}",
+  "web.pm-compliance.named.skippedOne": "{count} skipped cycle, {group}",
+  "web.pm-compliance.named.skippedMany": "{count} skipped cycles, {group}",
+  "web.pm-compliance.named.pausedOne": "{count} paused cycle, {group}",
+  "web.pm-compliance.named.pausedMany": "{count} paused cycles, {group}",
+  "web.pm-compliance.named.switched_offOne":
+    "{count} switched-off cycle, {group}",
+  "web.pm-compliance.named.switched_offMany":
+    "{count} switched-off cycles, {group}",
+  "web.pm-compliance.named.rate": "PM compliance {rate}%, {group}",
+  "web.pm-compliance.off.title": "PMs switched off in range",
+  "web.pm-compliance.off.titleNarrow": "PMs switched off",
+  "web.pm-compliance.off.note": "{pms} · {cycles}",
+  "web.pm-compliance.off.pmsOne": "1 PM",
+  "web.pm-compliance.off.pmsMany": "{count} PMs",
+  "web.pm-compliance.off.imported": "Switched off by an import",
+  "web.pm-compliance.personRole": "{name}, {role}",
+  "web.pm-compliance.at": "{date}, {time}",
+  "web.pm-compliance.quote": "“{text}”",
+  "web.pm-compliance.byCrew": "By crew",
+  "web.pm-compliance.crewNote":
+    "The PM’s default crew when the cycle fell due · every number opens its cycles",
+  "web.pm-compliance.crewNoteNarrow":
+    "The PM’s default crew at the due point. Targets apply to the whole site.",
+  "web.pm-compliance.col.crew": "Crew",
+  "web.pm-compliance.col.asset": "Asset",
+  "web.pm-compliance.col.due": "Due",
+  "web.pm-compliance.siteTotal": "Site total",
+  "web.pm-compliance.crewFoot":
+    "Crew rows show no target or state. Targets apply to the whole site.",
+  "web.pm-compliance.siteTotalTarget": "Site total: target at least {target}%",
+  "web.pm-compliance.byAsset": "By asset",
+  "web.pm-compliance.assetNote":
+    "Lowest PM compliance first · route checkpoints count against the asset they check",
+  "web.pm-compliance.assetNoteNarrow":
+    "Lowest first · {shown} of {total} assets",
+  "web.pm-compliance.noneDue": "No PM cycles fell due",
+  "web.pm-compliance.assetFootSome":
+    "Showing {shown} of {total} assets with PM cycles in range. Asset rows show no target or state. Targets apply to the whole site.",
+  "web.pm-compliance.assetFootAllOne":
+    "1 asset with PM cycles in range. Asset rows show no target or state. Targets apply to the whole site.",
+  "web.pm-compliance.assetFootAllMany":
+    "{total} assets with PM cycles in range. Asset rows show no target or state. Targets apply to the whole site.",
+  "web.pm-compliance.showAll": "Show all {total} assets",
+  "web.pm-compliance.rowOnTime": "{onTime} of {due} on time",
+  "web.pm-compliance.rowLeftOut": "{count} left out",
+  "web.pm-compliance.sheet.due": "Due cycles",
+  "web.pm-compliance.sheet.on_time": "On time cycles",
+  "web.pm-compliance.sheet.early": "Early cycles",
+  "web.pm-compliance.sheet.late": "Late cycles",
+  "web.pm-compliance.sheet.overdue": "Overdue cycles",
+  "web.pm-compliance.sheet.skipped": "Skipped cycles",
+  "web.pm-compliance.sheet.paused": "Paused cycles",
+  "web.pm-compliance.sheet.switched_off": "Switched-off cycles",
+  "web.pm-compliance.sheet.sub": "{cycles} · {group} · {dates}",
+  "web.pm-compliance.sheet.lateNote":
+    "Late means done after the tolerance window closed, or still open after it. Late cycles do not count as on time.",
+  "web.pm-compliance.sheet.foot": "Each row opens its cycle on the PM.",
+  "web.pm-compliance.sheet.close": "Close",
+  "web.pm-compliance.sheet.listFoot": "Each row opens its cycles.",
+  "web.pm-compliance.sheet.back": "Back to {group}",
+  "web.pm-compliance.sheet.loading": "Loading cycles",
+  "web.pm-compliance.sheet.failed": "Couldn’t load these cycles",
+  "web.pm-compliance.sheet.failedBody":
+    "Nothing was changed. Try again, or close this and open the number again.",
+  "web.pm-compliance.sheet.offlineBody":
+    "These cycles weren’t loaded before the connection dropped. They load when it’s back.",
+  "web.pm-compliance.sheet.none": "No cycles to show for this number.",
+  "web.pm-compliance.dueOn": "due {date}",
+  "web.pm-compliance.dueAt": "due at reading {reading}",
+  "web.pm-compliance.status.lateDone": "Late · done {date}",
+  "web.pm-compliance.status.lateDoneAfterOne":
+    "Late · done {date}, 1 day after the window closed",
+  "web.pm-compliance.status.lateDoneAfterMany":
+    "Late · done {date}, {count} days after the window closed",
+  "web.pm-compliance.status.lateOpen": "Late · still open",
+  "web.pm-compliance.status.lateOpenClosed":
+    "Late · still open, window closed {date}",
+  "web.pm-compliance.status.done": "{outcome} · done {date}",
+  "web.pm-compliance.status.floats":
+    "This PM floats from the last completion, so it shows as late, not overdue.",
+  "web.pm-compliance.status.route":
+    "Route checkpoint on {asset}. Counted against that asset, not against the route.",
+  "web.pm-compliance.loading": "Loading PM compliance",
+  "web.pm-compliance.loadFailed": "Couldn’t load PM compliance",
+  "web.pm-compliance.errorBody":
+    "Nothing was changed. The range stays at {range}.",
+  "web.pm-compliance.offline": "No connection · loaded {at}",
+  "web.pm-compliance.offlineNothing":
+    "PM compliance loads when the connection is back.",
+  "web.pm-compliance.announce": "{range}: PM compliance {rate}%.",
+  "web.pm-compliance.announceNothing": "{range}: no PM cycles fell due.",
+  "web.pm-compliance.accessTitle": "You can’t see PM compliance at this site",
+  "web.pm-compliance.accessBody":
+    "Ask an Admin for a role that reads site records.",
+  "web.pm-compliance.choose.first": "First day",
+  "web.pm-compliance.choose.last": "Last day",
+  "web.pm-compliance.choose.apply": "Show these dates",
+  "web.pm-compliance.choose.cancel": "Cancel",
+  "web.pm-compliance.choose.missing": "Choose a first and a last day.",
+  "web.pm-compliance.choose.afterToday": "Choose days no later than today.",
+  "web.pm-compliance.choose.afterTo":
+    "The first day can’t be after the last day.",
+  "web.pm-compliance.backToReport": "PM compliance",
 } as const satisfies Catalog;
