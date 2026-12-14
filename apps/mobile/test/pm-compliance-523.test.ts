@@ -517,18 +517,27 @@ describe("the PM compliance store", () => {
       error: { error: "not_found" },
     });
     await refusal;
+    const retry = store.loadSummary(PM_COMPLIANCE_START);
+    assert.equal(asked.length, 3);
     asked[0]?.pending.resolve({ kind: "ok", value: answer("below_target") });
     await delayed;
 
     assert.equal(store.summary(PM_COMPLIANCE_START).saved, null);
     assert.equal(cache.summary("d30"), null);
+    assert.equal(store.loadSummary(PM_COMPLIANCE_START), retry);
+    asked[2]?.pending.resolve({ kind: "ok", value: answer("on_target") });
+    assert.equal(await retry, "ok");
+    assert.equal(cache.summary("d30")?.value.site.state, "on_target");
   });
 
   it("hides the report and saved copies as soon as a cycle read is refused", async () => {
     const cache = complianceCache(memory(), SCOPE);
     cache.saveSummary("d30", answer("on_target"), 7);
     const { store, cyclesAsked } = storeWith(cache);
-    const scope: PmComplianceScope = { number: "late", group: { kind: "site" } };
+    const scope: PmComplianceScope = {
+      number: "late",
+      group: { kind: "site" },
+    };
     assert.equal(store.summary(PM_COMPLIANCE_START).saved?.savedAt, 7);
 
     const refusal = store.loadCycles(PM_COMPLIANCE_START, scope);
