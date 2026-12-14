@@ -34,7 +34,7 @@ import {
   rateText,
   readingText,
 } from "./meters-copy.ts";
-import type { PmDetail } from "./pms-api.ts";
+import type { PmAnswer } from "./pms-api.ts";
 import {
   daysText,
   happenedText,
@@ -43,8 +43,8 @@ import {
   withOrder,
 } from "./pms-copy.ts";
 import {
+  pmAnswerView,
   pmDayText,
-  pmDetailView,
   pmHappened,
   pmRangeText,
 } from "./pms-model.ts";
@@ -871,12 +871,12 @@ export function pointFormat(today: string, unit: string) {
 /** What a switch off or on did, with the due points it goes on from. */
 export function switchedText(
   move: PmSwitchMove,
-  detail: PmDetail,
+  detail: PmAnswer,
   today: string,
 ) {
   const { pm } = detail;
   return pmSwitchedText(move, {
-    pausedBy: pmDetailView(detail).pausedBy,
+    pausedBy: pmAnswerView(detail).pausedBy,
     next: pmPointsText(
       { due_on: pm.next_due_on, due_reading: pm.next_due_reading },
       pointFormat(today, pm.meter?.unit ?? ""),

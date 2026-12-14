@@ -6,7 +6,11 @@ import {
   acceptLabel,
   decisionChange,
   decisionRefusalText,
+  isLateCheckpoint,
+  lateCheckpointLine,
+  lateCheckpointNote,
   lateOf,
+  openTarget,
   reviewQueueOf,
 } from "../src/review-model.ts";
 
@@ -345,5 +349,78 @@ describe("the web review queue (#77)", () => {
       }),
       "Keep as note (fields unchanged)",
     );
+  });
+});
+
+describe("a route's late checkpoint in the review queue (#522)", () => {
+  const ORDER = "2d1e2f3a-4b5c-4d6e-8f70-8192a3b4c5d6";
+  const ZONE = "America/Chicago";
+  const late = (state: string, fields: Record<string, unknown> = {}) => {
+    const [item] = reviewQueueOf(
+      view(
+        [
+          {
+            entry: detail("k1", {
+              table_name: "checkpoint_result",
+              record_id: "5d1e2f3a-4b5c-4d6e-8f70-8192a3b4c5d6",
+              op: "create",
+              late_reason: "completed",
+              late_was: null,
+              fields: { status: "done", ...fields },
+              client_name: "Ravi Patel",
+              client_made_at: "2026-12-07T20:10:00Z",
+              client_received_at: "2026-12-08T12:02:00Z",
+            }),
+            record: {
+              code: "WO-2498",
+              name: "Checkpoint 5 · Gearbox GB-12",
+              state,
+              version: 6,
+              work_order_id: ORDER,
+            },
+          },
+        ],
+        true,
+      ),
+      "any",
+      "work_order",
+    ).items;
+    assert.ok(item, "work orders' filter keeps it");
+    return item;
+  };
+
+  it("gives who, both times and what the work order is now", () => {
+    const closed = late("closed");
+    assert.ok(isLateCheckpoint(closed));
+    assert.equal(
+      lateCheckpointLine(closed, ZONE),
+      "Ravi Patel · done Mon 7 Dec 14:10, synced Tue 8 Dec 06:02 · WO-2498 is Closed",
+    );
+    assert.equal(
+      lateCheckpointLine(
+        late("closed", { status: "skipped", skip_reason: "Guard locked" }),
+        ZONE,
+      ),
+      "Ravi Patel · skipped Mon 7 Dec 14:10, synced Tue 8 Dec 06:02 · WO-2498 is Closed",
+    );
+  });
+
+  it("reopens a Closed work order and only attaches to a Cancelled one", () => {
+    const closed = late("closed");
+    assert.equal(acceptLabel(closed), "Accept & reopen");
+    assert.equal(
+      lateCheckpointNote(closed),
+      "Accepting reopens the Closed work order as “late offline entry”.",
+    );
+    const cancelled = late("cancelled");
+    assert.equal(acceptLabel(cancelled), "Accept & attach (status unchanged)");
+    assert.match(lateCheckpointNote(cancelled) ?? "", /status does not change/);
+  });
+
+  it("opens the checkpoint's work order", () => {
+    assert.deepEqual(openTarget(late("closed")), {
+      table: "work_order",
+      id: ORDER,
+    });
   });
 });

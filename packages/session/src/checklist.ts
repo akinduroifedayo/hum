@@ -732,6 +732,12 @@ export interface ChecklistSection extends ChecklistCounts {
 }
 
 export interface ChecklistState extends ChecklistCounts {
+  /**
+   * The work order has steps, for a work type that requires a checklist (WO
+   * rule 11). A route keeps its own when every stop with steps was skipped
+   * or left out, though none of them holds Complete then (#522).
+   */
+  attached: boolean;
   sections: ChecklistSection[];
   /** The first required step with no result, where "Complete" links to. */
   first_missing_step_id: string | null;
@@ -779,11 +785,14 @@ export function checklistState({
   results,
   signoff = null,
   late = [],
+  attached = steps.length > 0,
 }: {
   steps: readonly ChecklistStep[];
   results: readonly ChecklistResult[];
   signoff?: ChecklistSignoff | null;
   late?: readonly LateChecklistResult[];
+  /** Given when `steps` leaves out a route's skipped or left-out stops. */
+  attached?: boolean;
 }): ChecklistState {
   const arrived = arrivalOrder(results);
   const sections: ChecklistSection[] = [];
@@ -837,6 +846,7 @@ export function checklistState({
   }
   return {
     ...counts,
+    attached,
     sections,
     first_missing_step_id: all.find((s) => s.missing)?.step.id ?? null,
     done_for_complete: counts.required_left === 0,
@@ -867,7 +877,7 @@ export type ChecklistGate =
     };
 
 export function checklistGate(state: ChecklistState): ChecklistGate {
-  if (state.total === 0) return { attached: false };
+  if (!state.attached) return { attached: false };
   return {
     attached: true,
     required_left: state.required_left,

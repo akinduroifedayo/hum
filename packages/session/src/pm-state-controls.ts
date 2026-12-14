@@ -3,6 +3,7 @@ import type {
   PmPausedBy,
   PmRow,
   PmRowOpenOrder,
+  PmScheduleRow,
   PmShownState,
   PmView,
 } from "./pms.ts";
@@ -11,7 +12,7 @@ import { pmImportedOff, pmNotSwitchedOnYet, pmShownState } from "./pms.ts";
 export type PmSwitchMove = "off" | "on";
 
 export function pmSwitchOffer(
-  view: Pick<PmView<PmRow>, "state" | "pm">,
+  view: Pick<PmView<PmScheduleRow>, "state" | "pm">,
   may: Pick<PmCapabilities, "build">,
   online: boolean,
 ): PmSwitchMove | null {
@@ -29,7 +30,7 @@ export type PmSwitchedOff =
       reason: string | null;
     };
 
-export function pmSwitchedOff(pm: PmRow): PmSwitchedOff | null {
+export function pmSwitchedOff(pm: PmScheduleRow): PmSwitchedOff | null {
   if (!pm.switched_off) return null;
   if (pmNotSwitchedOnYet(pm))
     return { kind: "copied", type: pm.copied_from_type_name ?? null };
@@ -43,7 +44,7 @@ export function pmSwitchedOff(pm: PmRow): PmSwitchedOff | null {
 }
 
 export function pmPlannerFlag(
-  view: Pick<PmView<PmRow>, "open" | "pausedBy">,
+  view: Pick<PmView<PmScheduleRow>, "open" | "pausedBy">,
 ): PmPausedBy | null {
   return view.open ? view.pausedBy : null;
 }

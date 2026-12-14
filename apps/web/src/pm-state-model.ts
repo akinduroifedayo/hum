@@ -4,6 +4,7 @@ import {
   type PmControlRefusal,
   type PmPausedBy,
   type PmRow,
+  type PmScheduleRow,
   type PmSwitchMove,
   type PmView,
   pmControlRefusal,
@@ -15,7 +16,7 @@ import {
   pmSwitchedOffText,
   sitePhotoTime,
 } from "@hum/session";
-import type { PmDetail, PmResult } from "./pms-api.ts";
+import type { PmAnswer, PmDetail, PmResult } from "./pms-api.ts";
 import { stateText } from "./pms-copy.ts";
 import { pmLateFloating } from "./pms-model.ts";
 import type { IconId } from "./shell-model.ts";
@@ -29,7 +30,7 @@ export interface PmStateNote {
 }
 
 export function pmStateNotes(
-  view: PmView<PmRow>,
+  view: PmView<PmScheduleRow>,
   timeZone: string,
 ): PmStateNote[] {
   if (view.state === "ended")
@@ -77,7 +78,7 @@ export function pmStateNotes(
   return notes;
 }
 
-export function pmRowNotes(view: PmView<PmRow>): string[] {
+export function pmRowNotes(view: PmView<PmScheduleRow>): string[] {
   const { pm, pausedBy, state } = view;
   if (state === "ended") return [];
   const notes: string[] = [];
@@ -120,7 +121,7 @@ export type PmControlFailure =
 const LOST_STATUS = [408, 502, 504];
 
 export function pmControlFailure(
-  error: Extract<PmResult<PmDetail>, { ok: false }>["error"],
+  error: Extract<PmResult<PmAnswer>, { ok: false }>["error"],
 ): PmControlFailure {
   const refusal = pmControlRefusal(error.error);
   if (refusal) return { kind: "refused", refusal };
@@ -150,22 +151,22 @@ export function pmControlFailure(
   }
 }
 
-export function pmControlHappened(control: PmControl, detail: PmDetail) {
+export function pmControlHappened(control: PmControl, detail: PmAnswer) {
   if (control === "raise") return detail.open !== null;
   return detail.pm.switched_off === (control === "off");
 }
 
 export type PmControlAnswer =
-  | { kind: "done"; detail: PmDetail }
-  | { kind: "refused"; refusal: PmControlRefusal; now: PmDetail | null }
-  | { kind: "lost"; now: PmDetail | null }
+  | { kind: "done"; detail: PmAnswer }
+  | { kind: "refused"; refusal: PmControlRefusal; now: PmAnswer | null }
+  | { kind: "lost"; now: PmAnswer | null }
   | Exclude<PmControlFailure, { kind: "refused" | "lost" }>;
 
 /** Never resends: a write whose answer was lost may have gone through. */
 export async function runPmControl(
   control: PmControl,
-  send: () => Promise<PmResult<PmDetail>>,
-  read: () => Promise<PmResult<PmDetail>>,
+  send: () => Promise<PmResult<PmAnswer>>,
+  read: () => Promise<PmResult<PmAnswer>>,
 ): Promise<PmControlAnswer> {
   const result = await send();
   if (result.ok) return { kind: "done", detail: result.value };

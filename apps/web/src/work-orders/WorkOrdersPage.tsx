@@ -82,6 +82,7 @@ import {
   checklistBlock,
   stateOf as checklistStateOf,
   stepAnchor,
+  stepsToDoOf,
 } from "../checklist-model.ts";
 import { draftConfirmation, draftOpen } from "../close-out-draft-model.ts";
 import { closeOutTimeRows } from "../close-out-model.ts";
@@ -1379,7 +1380,10 @@ export function WorkOrdersPage({
           moves: options,
           canHold,
           myTimer,
-          checklist: checklistState,
+          checklist:
+            checklist.load.kind === "loaded"
+              ? stepsToDoOf(checklist.load.record)
+              : null,
         })
       : { kind: "none" as const };
   const loading = state === undefined || state.kind === "loading";
