@@ -22,7 +22,7 @@ const SEARCH = [
   ["labels/ScanScreen.tsx", "words.typeTitle"],
   ["locations/AssetsTab.tsx", "searchCopy.label"],
   ["people/PeopleScreen.tsx", "peopleScreen.filter"],
-  ["pms/PmsScreen.tsx", "pmCopy.search"],
+  ["pms/PmsScreen.tsx", "placeholder"],
   ["work-orders/WorkOrdersScreen.tsx", "words.search"],
 ];
 
