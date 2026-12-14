@@ -569,6 +569,7 @@ const COVERED = [
   "apps/server/src/close-out.ts",
   "packages/sync/src/device/media.ts",
   "packages/session/src/media.ts",
+  "packages/session/src/pm-compliance.ts",
   "packages/session/src/pm-schedule.ts",
   "packages/session/src/pm-meter.ts",
   "packages/session/src/pm-plan-edit.ts",
