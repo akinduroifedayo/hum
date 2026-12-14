@@ -119,7 +119,13 @@ export function nextStepSentence(lead: LeadState): string | null {
   }
 }
 
-export type BarPrimary = "resume" | "start" | "startBlocked" | "startTimer";
+export type BarPrimary =
+  | "resume"
+  | "start"
+  | "startBlocked"
+  | "startTimer"
+  | "continueRoute"
+  | "completeRoute";
 export type BarSecondary = "changeStatus" | "reopen";
 
 export interface RecordBar {
@@ -134,6 +140,8 @@ export interface BarInput {
   reopenable: boolean;
   mayResume: boolean;
   showActivity: boolean;
+  /** On a route, what its filled action does while it is in progress (#522). */
+  route?: "continueRoute" | "completeRoute" | null;
 }
 
 /**
@@ -158,7 +166,10 @@ export function recordBarOf(lead: LeadState, input: BarInput): RecordBar {
       );
     case "inProgress":
       return bar(
-        input.myTimer.canStart && !input.myTimer.running ? "startTimer" : null,
+        input.route ??
+          (input.myTimer.canStart && !input.myTimer.running
+            ? "startTimer"
+            : null),
         status,
       );
     case "closeOut":

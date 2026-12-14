@@ -311,6 +311,13 @@ const handDrawn: {
     ground: () => ["canvas", "surface"],
   },
   {
+    // One checkpoint of a route, on its own canvas page (#522).
+    file: "work-orders/RouteRun.tsx",
+    name: "Checkpoint loading blocks",
+    fill: /styles\.skeleton,\s*\{ backgroundColor: ([^}]+?) \}/,
+    ground: () => ["canvas"],
+  },
+  {
     // AI drafting lines sit in the elevated AI card (CloseOutSheet.tsx:2158).
     file: "work-orders/CloseOutSheet.tsx",
     name: "Close-out AI drafting lines",

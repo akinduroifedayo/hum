@@ -128,6 +128,7 @@ const paint = new Set([
   "backgroundColor",
   "borderColor",
   "borderRadius",
+  "borderStyle",
   "boxShadow",
   "color",
   "fontWeight",

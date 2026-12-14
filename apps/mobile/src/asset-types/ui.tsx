@@ -142,6 +142,7 @@ export function Tag({ label }: { label: string }) {
 export function Section({
   title,
   count,
+  note,
   action,
   foot,
   bare = false,
@@ -150,6 +151,8 @@ export function Section({
 }: {
   title?: string;
   count?: number;
+  /** A few words at the head's end: `Also on 2 routes`. */
+  note?: string;
   action?: { label: string; icon?: IconName; onPress: () => void };
   foot?: string;
   /** Android: no hairline above (the first section under tabs). */
@@ -186,6 +189,15 @@ export function Section({
             ) : (
               <View style={styles.fill} />
             )}
+            {note ? (
+              <HumText
+                type="meta"
+                color={colors.textSecondary}
+                style={styles.headNote}
+              >
+                {note}
+              </HumText>
+            ) : null}
             {action ? <TextAction {...action} /> : null}
           </View>
         ) : null}
@@ -240,6 +252,11 @@ export function Section({
               {count.toLocaleString("en-US")}
             </HumText>
           )}
+          {note ? (
+            <HumText type="meta" color={colors.textSecondary}>
+              {note}
+            </HumText>
+          ) : null}
         </View>
       ) : null}
       {rows.length > 0 ? (
@@ -1292,6 +1309,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.lg,
     gap: spacing.sm,
   },
+  headNote: { paddingRight: spacing.sm },
   iosFoot: { paddingHorizontal: spacing.lg },
   group: {
     borderRadius: radius.sheet,
