@@ -541,6 +541,18 @@ describe("close-out and review", () => {
       "none",
     );
 
+    // Made from a PM: no checklist is asked for; time still is (WO rule 11).
+    const fromPm = { closeOut: null, rule: preventive, fromPm: true };
+    for (const checklist of [none, undefined]) {
+      const pm = closeOutMissing({ ...fromPm, workedMs: hour, checklist });
+      assert.equal(pm.ready, true);
+      assert.equal(pm.checklistGap, null);
+    }
+    assert.deepEqual(
+      closeOutMissing({ ...fromPm, workedMs: 0, checklist: none }).missing,
+      ["time"],
+    );
+
     // Box on, every required step answered: ready.
     const guard = step();
     const answered = checklistState({
@@ -584,12 +596,17 @@ describe("close-out and review", () => {
     // A blank required step holds Complete with the box on or off.
     const lock = step({ title: "Lockout applied" });
     const blank = checklistGate(checklistState({ steps: [lock], results: [] }));
-    for (const rule of [preventive, corrective]) {
+    for (const [rule, fromPm] of [
+      [preventive, false],
+      [corrective, false],
+      [preventive, true],
+    ] as const) {
       const held = closeOutMissing({
         closeOut: null,
         rule,
         workedMs: hour,
         checklist: blank,
+        fromPm,
       });
       assert.equal(held.ready, false);
       assert.deepEqual(held.missing, ["checklist"]);

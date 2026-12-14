@@ -79,6 +79,11 @@ function seed(store: DeviceStore, status = "in_progress", steps = [1, 3]) {
       created_at: at,
       created_by: me.id,
       lead_id: me.id,
+      pm_id: uuid(500),
+      pm_cycle_index: 1,
+      pm_due_on: "2026-12-14",
+      pm_version: 1,
+      pm_tolerance_days: 2,
     }),
     ...[1, 2, 3, 4].map((n) =>
       row("asset", {
@@ -203,7 +208,7 @@ it("skips with a reason, and its required step stops holding Complete", () => {
   store.close();
 });
 
-it("completes a route with only readings under Hum's default close-out, offline too (PM rule 1, WO rule 11)", () => {
+it("completes a route with only readings under Hum's default close-out, offline too (WO rule 11)", () => {
   const store = open();
   seed(store, "in_progress", []);
   assert.deepEqual(list(store).steps, []);
@@ -220,7 +225,7 @@ it("completes a route with only readings under Hum's default close-out, offline 
   for (const n of [1, 2]) assert.ok(complete(store, n).ok);
   assert.ok(skip(store, 4, "Guard locked, no key on shift").ok);
 
-  // Time worked still holds it; the checkpoints are its checklist.
+  // Time worked still holds it; an order made from a PM needs no checklist.
   assert.deepEqual(gate().missing, ["time"]);
   assert.equal(gate().checklistGap, null);
   assert.equal(move().ok, false);

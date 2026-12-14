@@ -240,21 +240,6 @@ it("lets a route's skipped or left-out stop hold nothing (#522)", () => {
     })),
   });
   assert.ok(all);
-  const bare = parseChecklistRecord({ ...route, steps: [] });
-  assert.ok(bare);
-  assert.deepEqual(
-    checklistGate(stateOf(bare)),
-    { attached: true, required_left: 0, first_missing_step_id: null },
-    "with no steps its checkpoints are its checklist (PM rule 1)",
-  );
-  const neither = parseChecklistRecord({
-    ...route,
-    steps: [],
-    checkpoints: [],
-    checkpoint_results: [],
-  });
-  assert.ok(neither);
-  assert.deepEqual(checklistGate(stateOf(neither)), { attached: false });
   assert.deepEqual(checklistGate(stateOf(all)), {
     attached: true,
     required_left: 0,

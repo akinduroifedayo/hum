@@ -314,6 +314,7 @@ describe("checking before Complete", () => {
     const check = (
       checklist: ReturnType<typeof checklistState> | null,
       workType: "preventive" | "corrective" = "preventive",
+      fromPm = false,
     ) =>
       checkCloseOut({
         draft: draftOfCloseOut(null, newId),
@@ -322,6 +323,7 @@ describe("checking before Complete", () => {
         workedMs: HOUR,
         workType,
         checklist,
+        fromPm,
       });
     const none = checklistState({ steps: [], results: [] });
     // Read, and there is none: the work type needs one, with no step to go to.
@@ -339,6 +341,13 @@ describe("checking before Complete", () => {
     assert.equal(
       blank.checklist?.gap === "blank_required" && blank.checklist.goTo,
       "Go to step 1",
+    );
+    // Made from a PM, it needs no checklist, and its blank steps still hold it.
+    assert.equal(check(none, "preventive", true).checklist, null);
+    assert.equal(
+      check(checklistState({ steps: [guard], results: [] }), "preventive", true)
+        .checklist?.gap,
+      "blank_required",
     );
     // Without the box, no checklist holds nothing.
     assert.equal(

@@ -1802,7 +1802,43 @@ describe("a route's cycles (#522, PM rules 7 to 9)", () => {
       )
     ).rows[0]?.refusal;
 
-  it("completes and closes a route with only meter readings under Hum's default close-out (PM rule 1, WO rule 11)", () =>
+  const pushComplete = (order: string, offline: Partial<Change> = {}) =>
+    push("Technician", {
+      table: "work_order",
+      record_id: order,
+      op: "command",
+      ...offline,
+      fields: { kind: "complete", from: "in_progress" },
+    });
+
+  /** Complete is refused with this on web's path and on the phone's. */
+  async function refusesComplete(order: string, error: string) {
+    assert.equal(
+      (await move("Technician", order, "complete", "in_progress", 409)).error,
+      error,
+    );
+    const sent = await pushComplete(order);
+    assert.deepEqual(
+      sent.outcome === "refused" && [sent.reason, sent.detail],
+      ["invalid", error],
+      JSON.stringify(sent),
+    );
+    assert.equal(await statusOf(order), "in_progress");
+  }
+
+  const requiredStep = (order: string) =>
+    withActor(h.appPool, person("Planner"), (tx) =>
+      createRecord(tx, "checklist_step", {
+        site_id: site,
+        work_order_id: order,
+        position: 1,
+        kind: "pass_fail",
+        title: "Area left clean",
+        required: true,
+      }),
+    );
+
+  it("completes and closes a route with only meter readings under Hum's default close-out (WO rule 11)", () =>
     underDefault(false, async () => {
       const w = await readingsOnly("Line 31");
       await readPump(w);
@@ -1846,15 +1882,7 @@ describe("a route's cycles (#522, PM rules 7 to 9)", () => {
           },
         }),
       );
-      applied(
-        await push("Technician", {
-          table: "work_order",
-          record_id: w.order,
-          op: "command",
-          ...offline,
-          fields: { kind: "complete", from: "in_progress" },
-        }),
-      );
+      applied(await pushComplete(w.order, offline));
       assert.equal(await statusOf(w.order), "complete");
     }));
 
@@ -1871,25 +1899,7 @@ describe("a route's cycles (#522, PM rules 7 to 9)", () => {
   it("still refuses that route with no time, a stop undecided or a blank required step", () =>
     underDefault(false, async () => {
       const w = await readingsOnly("Line 34");
-      const refused = async (error: string) => {
-        assert.equal(
-          (await move("Technician", w.order, "complete", "in_progress", 409))
-            .error,
-          error,
-        );
-        const sent = await push("Technician", {
-          table: "work_order",
-          record_id: w.order,
-          op: "command",
-          fields: { kind: "complete", from: "in_progress" },
-        });
-        assert.deepEqual(
-          sent.outcome === "refused" && [sent.reason, sent.detail],
-          ["invalid", error],
-          JSON.stringify(sent),
-        );
-        assert.equal(await statusOf(w.order), "in_progress");
-      };
+      const refused = (error: string) => refusesComplete(w.order, error);
       await readPump(w);
       assert.equal(await gateOf(w.order), "work_order_closeout_incomplete");
       await refused("work_order_closeout_incomplete");
@@ -1897,16 +1907,7 @@ describe("a route's cycles (#522, PM rules 7 to 9)", () => {
       assert.equal(await gateOf(w.order), null);
       await refused("work_order_checkpoints_undecided");
       await skipFan(w);
-      const added = await withActor(h.appPool, person("Planner"), (tx) =>
-        createRecord(tx, "checklist_step", {
-          site_id: site,
-          work_order_id: w.order,
-          position: 1,
-          kind: "pass_fail",
-          title: "Area left clean",
-          required: true,
-        }),
-      );
+      const added = await requiredStep(w.order);
       assert.equal(await gateOf(w.order), "work_order_closeout_incomplete");
       await refused("work_order_closeout_incomplete");
       applied(
@@ -1924,38 +1925,131 @@ describe("a route's cycles (#522, PM rules 7 to 9)", () => {
       await move("Technician", w.order, "complete", "in_progress");
     }));
 
-  it("still refuses an asset PM's order with no steps and no checkpoints", () =>
+  /** A started work order from an asset PM with no steps. */
+  async function bareAssetPm(name: string) {
+    clock = date(6);
+    const line = await place(name);
+    const pump = await asset(`${name} pump`, line.id);
+    const made = await api(
+      "Planner",
+      "POST",
+      `/api/sites/${site}/pms`,
+      {
+        asset_id: pump.id,
+        title: "Grease the bearings",
+        interval_days: 10,
+        start_on: on(0),
+        lead_days: 4,
+      },
+      201,
+    );
+    const [row] = (
+      await h.pool.query("SELECT id FROM work_order WHERE pm_id = $1", [
+        made.pm.id,
+      ])
+    ).rows;
+    const order = row?.id as string;
+    assert.ok(order, "the asset PM has a work order");
+    await started(order);
+    assert.deepEqual((await checklist(order)).steps, []);
+    return order;
+  }
+
+  it("completes and closes an asset PM with no steps once time is recorded (WO rule 11)", () =>
     underDefault(false, async () => {
-      clock = date(6);
-      const line = await place("Line 35");
-      const pump = await asset("Line 35 pump", line.id);
-      const made = await api(
-        "Planner",
-        "POST",
-        `/api/sites/${site}/pms`,
-        {
-          asset_id: pump.id,
-          title: "Grease the bearings",
-          interval_days: 10,
-          start_on: on(0),
-          lead_days: 4,
-        },
-        201,
-      );
-      const order = (
-        await h.pool.query("SELECT id FROM work_order WHERE pm_id = $1", [
-          made.pm.id,
-        ])
-      ).rows[0]?.id as string;
-      assert.ok(order, "the asset PM has a work order");
-      await started(order);
+      const order = await bareAssetPm("Line 35");
       await logTime(order);
-      assert.equal(await gateOf(order), "work_order_closeout_no_checklist");
-      assert.equal(
-        (await move("Technician", order, "complete", "in_progress", 409)).error,
-        "work_order_closeout_no_checklist",
-      );
+      assert.equal(await gateOf(order), null);
+      await move("Technician", order, "complete", "in_progress");
+      assert.equal(await statusOf(order), "complete");
+      await move("Supervisor", order, "close", "complete");
+      assert.equal(await statusOf(order), "closed");
     }));
+
+  it("completes that asset PM from a phone that did it offline and sent it later", () =>
+    underDefault(false, async () => {
+      const order = await bareAssetPm("Line 36");
+      const offline = { made_at: hour(-1), made_offline: true };
+      applied(
+        await push("Technician", {
+          table: "work_order_time",
+          record_id: randomUUID(),
+          op: "create",
+          ...offline,
+          fields: {
+            work_order_id: order,
+            person_id: person("Technician"),
+            ...worked(),
+          },
+        }),
+      );
+      applied(await pushComplete(order, offline));
+      assert.equal(await statusOf(order), "complete");
+    }));
+
+  it("closes that asset PM by itself where the site has that on", () =>
+    underDefault(true, async () => {
+      const order = await bareAssetPm("Line 37");
+      await logTime(order);
+      await move("Technician", order, "complete", "in_progress");
+      assert.equal(await statusOf(order), "closed");
+    }));
+
+  it("still refuses that asset PM with no time or a blank required step", () =>
+    underDefault(false, async () => {
+      const order = await bareAssetPm("Line 38");
+      assert.equal(await gateOf(order), "work_order_closeout_incomplete");
+      await refusesComplete(order, "work_order_closeout_incomplete");
+      await logTime(order);
+      await requiredStep(order);
+      assert.equal(await gateOf(order), "work_order_closeout_incomplete");
+      await refusesComplete(order, "work_order_closeout_incomplete");
+    }));
+
+  it("still refuses Preventive and Inspection work made by hand with no checklist", async () => {
+    for (const work_type of ["preventive", "inspection"] as const) {
+      assert.ok(
+        DEFAULT_CLOSE_OUT_RULES[work_type].required.includes("checklist"),
+      );
+      await closeOutRuleAt(
+        h.appPool,
+        site,
+        work_type,
+        DEFAULT_CLOSE_OUT_RULES[work_type],
+      );
+      try {
+        clock = date(6);
+        const line = await place(`Line 39 ${work_type}`);
+        const pump = await asset(`Line 39 ${work_type} pump`, line.id);
+        const made = await api(
+          "Planner",
+          "POST",
+          `/api/sites/${site}/work-orders`,
+          {
+            asset_id: pump.id,
+            location_id: null,
+            title: "Grease the bearings",
+            work_type,
+            sub_type_id: null,
+            description: null,
+            estimated_hours: 1,
+            urgency: "normal",
+          },
+          201,
+        );
+        const order = made.work_order.id as string;
+        await started(order);
+        await logTime(order);
+        assert.equal(await gateOf(order), "work_order_closeout_no_checklist");
+        await refusesComplete(order, "work_order_closeout_no_checklist");
+      } finally {
+        await closeOutRuleAt(h.appPool, site, work_type, {
+          required: [],
+          close_automatically: false,
+        });
+      }
+    }
+  });
 
   it("completes a reopened order again, its stops as they were decided", async () => {
     clock = date(6);

@@ -5,7 +5,6 @@ import {
   type ChecklistState,
   type ChecklistStep,
   type ChecklistStepKind,
-  checklistAttached,
   checklistResultOf,
   checklistSignoffOf,
   checklistState,
@@ -180,7 +179,7 @@ export function checklistOf(
     results,
     signoff,
     late,
-    attached: checklistAttached(steps, route.checkpoints),
+    attached: steps.length > 0,
   });
   return {
     known: steps.length > 0 || order.site_id in store.cursors(),
