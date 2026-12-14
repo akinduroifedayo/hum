@@ -223,11 +223,11 @@ export function App() {
             onSignOut={() => {
               const leave = async () => {
                 await endPush(platform, state.profile.server, state.token);
-                await holdSignOut(state.profile, state.token);
                 phoneCompliance.clear(
                   state.profile.server,
                   state.profile.view.person.id,
                 );
+                await holdSignOut(state.profile, state.token);
                 dispatch({ type: "signed-out" });
                 sendPendingSignOut(authApi);
               };
@@ -255,11 +255,11 @@ export function App() {
             onLost={loseSession}
             onSignOut={async () => {
               await endPush(platform, state.profile.server, state.token);
-              await holdSignOut(state.profile, state.token);
               phoneCompliance.clear(
                 state.profile.server,
                 state.profile.view.person.id,
               );
+              await holdSignOut(state.profile, state.token);
               dispatch({ type: "signed-out" });
               sendPendingSignOut(authApi);
             }}
