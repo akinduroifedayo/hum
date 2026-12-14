@@ -478,7 +478,7 @@ describe("counts and hold reasons (#533)", () => {
     );
     assert.equal(
       weekPmHoldText({ kind: "outside_window" }),
-      "Hum found no on-time shift. Choose a shift yourself.",
+      "The draft has no on-time shift for this PM. Choose a shift yourself.",
     );
   });
 });

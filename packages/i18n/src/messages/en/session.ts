@@ -2259,6 +2259,7 @@ export const session = {
   "session.week-pm-view.sheet.forecastFrom": "forecast from {day}",
   "session.week-pm-view.sheet.forecastThrough": "forecast through {day}",
   "session.week-pm-view.hold.no_shared_window": "No shared window this week",
-  "session.week-pm-view.hold.outside_window": "Hum found no on-time shift",
+  "session.week-pm-view.hold.noOnTimeShift":
+    "The draft has no on-time shift for this PM",
   "session.week-pm-view.hold.chooseYourself": "{why}. Choose a shift yourself.",
 } as const satisfies Catalog;

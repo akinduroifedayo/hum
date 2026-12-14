@@ -151,6 +151,7 @@ describe("the week calls", () => {
     };
     const hum = server(200, {
       proposal: { rows: [row], leftInBacklog: [], totals: [] },
+      held_pms: [],
     });
     const api = weekApi(SERVER, "tok", SITE, { fetch: hum.fetch });
     assert.deepEqual(await api.draft("2026-12-07"), {
@@ -166,6 +167,7 @@ describe("the week calls", () => {
             reason: "Free hours",
           },
         ],
+        held: [],
       },
     });
     assert.deepEqual(hum.sent[0]?.body, {});
@@ -182,6 +184,77 @@ describe("the week calls", () => {
         "2026-12-07",
       ),
       { kind: "ok", value: { kind: "unavailable" } },
+    );
+  });
+
+  it("reads the PMs a draft left in the backlog, and why (#533)", async () => {
+    const held = [
+      {
+        work_order_id: WO,
+        reason: { kind: "no_forecast", reason: "no_readings" },
+      },
+      { work_order_id: "wo-2", reason: { kind: "outside_window" } },
+    ];
+    const hum = server(200, {
+      proposal: { rows: [], leftInBacklog: [], totals: [] },
+      held_pms: held,
+    });
+    const answer = await weekApi(SERVER, "tok", SITE, {
+      fetch: hum.fetch,
+    }).draft("2026-12-07");
+    assert.deepEqual(answer, {
+      kind: "ok",
+      value: { kind: "placements", placements: [], held },
+    });
+    // A draft with no held list isn't Hum's answer.
+    const bare = server(200, {
+      proposal: { rows: [], leftInBacklog: [], totals: [] },
+    });
+    assert.notEqual(
+      (
+        await weekApi(SERVER, "tok", SITE, { fetch: bare.fetch }).draft(
+          "2026-12-07",
+        )
+      ).kind,
+      "ok",
+    );
+  });
+
+  it("reads the week's PMs, and refuses an answer that isn't them (#533)", async () => {
+    const pm = {
+      work_order_id: WO,
+      asset_id: null,
+      due_this_week: true,
+      due_on: "2026-12-09",
+      due_reading: null,
+      forecast: null,
+      governing: "time",
+      day: "2026-12-09",
+      window: {
+        kind: "days",
+        from: "2026-12-08",
+        through: "2026-12-10",
+        forecast: false,
+        opened: false,
+      },
+      no_forecast: null,
+      group_key: null,
+    };
+    const hum = server(200, { pms: [pm] });
+    const answer = await weekApi(SERVER, "tok", SITE, {
+      fetch: hum.fetch,
+    }).pms("2026-12-07");
+    assert.deepEqual(answer, { kind: "ok", value: [pm] });
+    assert.equal(hum.sent[0]?.method, "GET");
+    assert.match(hum.sent[0]?.url ?? "", /\/weeks\/2026-12-07\/pms$/);
+    const odd = server(200, { pms: [{ work_order_id: WO }] });
+    assert.notEqual(
+      (
+        await weekApi(SERVER, "tok", SITE, { fetch: odd.fetch }).pms(
+          "2026-12-07",
+        )
+      ).kind,
+      "ok",
     );
   });
 
