@@ -305,7 +305,7 @@ function placeLabelFor(
   return "";
 }
 
-function isBacklogOrder(order: WorkOrder): boolean {
+export function isBacklogOrder(order: WorkOrder): boolean {
   if (order.status === "approved" || order.status === "planned") return true;
   if (order.status === "scheduled" && needsDayAndShift(order)) return true;
   return false;
