@@ -285,3 +285,25 @@ export function toleranceHelp(
     ? sessionText("session.pm-meter.tolerance.meterAdmin")
     : null;
 }
+
+const METER_FIELDS: readonly string[] = [
+  "meter_id",
+  "meter_interval",
+  "start_reading",
+  "meter_lead_percent",
+];
+
+/** A server refusal shows at its meter field, as #518 does for the time fields. */
+export function withRefusal(
+  block: MeterBlock,
+  field: string | null,
+  words: string,
+): MeterBlock {
+  if (block.kind !== "ready" || !field || !METER_FIELDS.includes(field))
+    return block;
+  const at = field as PmMeterField;
+  return {
+    ...block,
+    errors: { ...block.errors, [at]: block.errors[at] ?? words },
+  };
+}

@@ -6,6 +6,7 @@ import {
   flagsScope,
   humMarkTiles,
   mayHere,
+  pmHasTime,
   type Session,
   UNDO_MS,
 } from "@hum/session";
@@ -1243,7 +1244,7 @@ function Frame({
         ? {
             ...workOrders,
             pms: {
-              list: pmList.map((node) => node.pm),
+              list: pmList.map((node) => node.pm).filter(pmHasTime),
               open: (pmId: string) => {
                 if (workOrderOpen?.kind !== "page") return;
                 setWorkOrderOpenIn(null);

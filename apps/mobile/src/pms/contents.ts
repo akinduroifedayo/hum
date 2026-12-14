@@ -302,7 +302,7 @@ export function versionByLine(
     : when;
 }
 
-export const orderName = (order: PmOpenOrder) =>
+export const orderName = (order: Pick<PmOpenOrder, "code">) =>
   order.code ?? pmCopy.openWorkOrder;
 
 /** `WO-1130 · Scheduled`, the order a question is about. */
@@ -317,12 +317,15 @@ export type AfterSaveWords =
   | { kind: "started"; title: string; body: string }
   | { kind: "message"; text: string };
 
-export function afterSaveWords(outcome: PmAfterSave): AfterSaveWords | null {
+export function afterSaveWords(
+  outcome: PmAfterSave,
+  due?: string,
+): AfterSaveWords | null {
   switch (outcome.kind) {
     case "none":
       return null;
     case "ask": {
-      const due = pmCopy.due(dayLabel(outcome.order.due_on));
+      due ??= pmCopy.due(dayLabel(outcome.order.due_on));
       return {
         kind: "ask",
         title: pmCopy.applyTitle,
@@ -349,7 +352,7 @@ export function afterSaveWords(outcome: PmAfterSave): AfterSaveWords | null {
           orderLine(outcome.order),
           [
             outcome.keeps === null ? null : pmCopy.keepsVersion(outcome.keeps),
-            pmCopy.due(dayLabel(outcome.order.due_on)),
+            due ?? pmCopy.due(dayLabel(outcome.order.due_on)),
           ]
             .filter((part): part is string => part !== null)
             .join(" · "),
@@ -376,7 +379,7 @@ export function afterSaveWords(outcome: PmAfterSave): AfterSaveWords | null {
 export function applyRefusalText(
   refusal: PmApplyRefusal | "unreachable" | "failed",
   asked: PmOpenOrder,
-  now: PmOpenOrder | null,
+  now: Pick<PmOpenOrder, "id" | "code" | "version"> | null,
 ): string {
   const reason =
     refusal === "started"

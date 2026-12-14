@@ -4740,4 +4740,10 @@ export const mobile = {
   "mobile.pms.meter.intervalSpoken": "{label}, {unit}",
   "mobile.pms.meter.leadSpoken": "{label}, percent",
   "mobile.pms.meter.every": "Every {reading}",
+  "mobile.pms.meter.meterEvery": "{meter} · every {reading}",
+  "mobile.pms.meter.startThisCycle": "{reading} · this cycle",
+  "mobile.pms.meter.lead": "Lead",
+  "mobile.pms.meter.leadShare": "{percent}% ({reading})",
+  "mobile.pms.meter.leadBoth": "{days} · {meter}",
+  "mobile.pms.meter.readingRange": "{from}–{to}",
 } as const satisfies Catalog;

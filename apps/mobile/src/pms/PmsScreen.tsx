@@ -1,3 +1,4 @@
+import { t as sessionText } from "@hum/i18n/session";
 import {
   assetStateLabels,
   dayLabel,
@@ -5,13 +6,13 @@ import {
   type PmCapabilities,
   type PmListItem,
   type PmOutcome,
-  type PmSkipTarget,
+  type PmRowSkipTarget,
   type PmStateFilter,
-  type PmView,
   pmAfterSave,
   pmApplyBody,
   pmApplyRefusal,
   pmChecklistLine,
+  pmHasTime,
   pmInstructionsLine,
   pmPartsLine,
   pmStateFilters,
@@ -71,9 +72,21 @@ import {
   cachedNote,
   orderName,
   type PmReadCache,
+  type RemoteView,
   versionByLine,
 } from "./contents.ts";
 import { pmCopy } from "./copy.ts";
+import {
+  cycleRowText,
+  datedOpen,
+  meterAfterSave,
+  meterSettingRows,
+  openOrderLines,
+  readingOf,
+  type SettingRow,
+} from "./meter-page.ts";
+import type { PmSetupMeters } from "./meter-setup.ts";
+import { dueLine, intervalText, opensAtText } from "./meter-text.ts";
 import {
   happenedText,
   mayEdit,
@@ -98,7 +111,9 @@ import {
   weekBandText,
   workTypeText,
 } from "./model.ts";
+import { PmDueLine } from "./PmDueLine";
 import { PmForm } from "./PmForm";
+import { PmNextDue } from "./PmNextDue";
 import {
   type ContentsKind,
   ContentsPage,
@@ -131,7 +146,7 @@ export interface PhonePms {
   audit: AuditAccess | null;
   skip: (
     pmId: string,
-    target: PmSkipTarget,
+    target: PmRowSkipTarget,
     reason: string,
     becausePaused: boolean,
   ) => PmSkipResult;
@@ -140,6 +155,7 @@ export interface PhonePms {
   /** Sync now: after a REST save, and `Try again`. */
   refresh: () => void;
   onLost: (error: "signed_out" | "session_ended") => void;
+  meters: PmSetupMeters;
 }
 
 type FormOpen = { kind: "new" } | { kind: "edit"; pmId: string };
@@ -166,7 +182,10 @@ export function PmsScreen({
   const [synced, setSynced] = useState<ReadonlySet<string>>(new Set());
   const seen = useRef(new Map<string, string>());
   const withdrawn = useRef(new Set<string>());
-  const entries = useMemo(() => pmEntries(data.facts), [data.facts]);
+  const entries = useMemo(
+    () => pmEntries({ ...data.facts, today: data.today }),
+    [data.facts, data.today],
+  );
   const entry = pmId ? entries.find((e) => e.node.pm.id === pmId) : undefined;
 
   useEffect(() => {
@@ -243,8 +262,15 @@ export function PmsScreen({
   const afterSave = (detail: PmDetail) => {
     const id = detail.pm.id;
     data.reads.put(`detail:${id}`, detail, new Date());
-    const outcome = pmAfterSave(detail, data.may);
-    const words = afterSaveWords(outcome);
+    const meter = meterAfterSave(detail, data.may);
+    if (meter?.note)
+      return Alert.alert(meter.note.title, meter.note.body, [
+        { text: pmCopy.done },
+      ]);
+    const outcome =
+      meter?.outcome ??
+      pmAfterSave({ ...detail, open: datedOpen(detail.open) }, data.may);
+    const words = afterSaveWords(outcome, meter?.due);
     if (!words) return;
     if (words.kind === "message") return setMessage(words.text);
     if (words.kind === "started")
@@ -587,7 +613,7 @@ function PmList({
   );
 }
 
-const itemKey = (item: PmListItem) =>
+const itemKey = (item: PmListItem<PmEntry["node"]["pm"]>) =>
   item.kind === "row" ? item.row.pm.id : `week:${item.week_start}`;
 
 function ListItem({
@@ -595,12 +621,12 @@ function ListItem({
   byId,
   onOpen,
 }: {
-  item: PmListItem;
+  item: PmListItem<PmEntry["node"]["pm"]>;
   byId: ReadonlyMap<string, PmEntry>;
   onOpen: (id: string) => void;
 }) {
   const { colors } = useShell();
-  const row = (view: PmView) => (
+  const row = (view: PmEntry["view"]) => (
     <PmRow
       key={view.pm.id}
       view={view}
@@ -635,14 +661,15 @@ function PmRow({
   entry,
   onPress,
 }: {
-  view: PmView;
+  view: PmEntry["view"];
   entry: PmEntry | undefined;
   onPress: () => void;
 }) {
   const { colors, platform } = useShell();
   const ios = platform === "ios";
   const sync = entry?.node.sync ?? "synced";
-  const interval = pmCopy.every(view.pm.interval_days);
+  const interval = intervalText(view.pm);
+  const due = entry ? dueLine(entry.due) : null;
   const state = statePill(view);
   const last = view.last ? outcomePill(view.last.outcome) : null;
   const pill = sync === "synced" ? null : { ...stateTag(sync), reason: null };
@@ -652,7 +679,14 @@ function PmRow({
         view.pm.title,
         view.pm.code,
         interval,
-        nextText(view.next),
+        ...(due
+          ? [
+              due.lead,
+              due.likely ? sessionText("session.pm-meter.likelyFirst") : null,
+              ...due.lines,
+              due.check,
+            ]
+          : [nextText(view.next)]),
         state.label,
         pmCopy.lastOutcome,
         last?.label ?? pmCopy.noCyclesYet,
@@ -674,12 +708,21 @@ function PmRow({
         <HumText type="body" color={colors.textSecondary}>
           {[view.pm.code, interval].filter(Boolean).join(" · ")}
         </HumText>
-        <View style={styles.pills}>
-          <HumText type="body" color={colors.textPrimary}>
-            {nextText(view.next)}
-          </HumText>
-          <StatusPill pill={state} />
-        </View>
+        {due && entry ? (
+          <>
+            <PmDueLine view={entry.due} />
+            <View style={styles.pills}>
+              <StatusPill pill={state} />
+            </View>
+          </>
+        ) : (
+          <View style={styles.pills}>
+            <HumText type="body" color={colors.textPrimary}>
+              {nextText(view.next)}
+            </HumText>
+            <StatusPill pill={state} />
+          </View>
+        )}
         <View style={styles.pills}>
           <HumText type="meta" color={colors.textSecondary}>
             {pmCopy.lastOutcome}
@@ -782,7 +825,7 @@ function PmPage({
   const bottomInset = useBottomInset();
   const background = useBackground();
   const ios = platform === "ios";
-  const [skipping, setSkipping] = useState<PmSkipTarget | null>(null);
+  const [skipping, setSkipping] = useState<PmRowSkipTarget | null>(null);
   const [pages, setPages] = useState<readonly PmPagePush[]>([]);
   const activity = useRecordActivity(
     entry ? data.audit : null,
@@ -959,7 +1002,7 @@ function PageBody({
   entry: PmEntry;
   synced: boolean;
   onOpenWorkOrder: (id: string) => void;
-  onSkip: (target: PmSkipTarget) => void;
+  onSkip: (target: PmRowSkipTarget) => void;
   onEdit: () => void;
   onUndo: (changeId: string) => void;
   onPush: (page: PmPagePush) => void;
@@ -975,6 +1018,33 @@ function PageBody({
   const subType = data.subTypes.find((s) => s.id === pm.sub_type_id);
   const crew = data.crews.find((c) => c.id === pm.default_crew_id);
   const pad = ios ? null : styles.margin;
+  const remote = useRemote<PmDetail>(data, `detail:${pm.id}`, () =>
+    data.api.detail(pm.id),
+  ).view;
+  const meter = view.pm.meter ?? null;
+  const unit = meter?.unit ?? null;
+  const meterNote = shown(remote)?.meter_note ?? null;
+  const meterRows = meterSettingRows(pm, {
+    meter,
+    cycleStart: pm.triggers?.meter?.start ?? null,
+  });
+  const anyOpen = entry.open;
+  const openRow = (
+    <InfoRow
+      label={pmCopy.openWorkOrder}
+      value={anyOpen ? (anyOpen.code ?? pmCopy.openWorkOrder) : pmCopy.noneOpen}
+      detail={
+        anyOpen
+          ? (openOrderLines(anyOpen, unit) ??
+            (open ? openOrderText(open) : undefined))
+          : unit !== null
+            ? (opensAtText(entry.due, unit) ?? undefined)
+            : undefined
+      }
+      onPress={anyOpen ? () => onOpenWorkOrder(anyOpen.id) : undefined}
+      plain={!anyOpen}
+    />
+  );
 
   return (
     <>
@@ -1031,45 +1101,42 @@ function PageBody({
           />
         </View>
       ) : null}
-      <Section>
-        <InfoRow
-          label={pmCopy.nextDue}
-          value={nextText(view.next)}
-          spoken={[
-            pmCopy.nextDue,
-            nextText(view.next),
-            statePill(view).label,
-          ].join(", ")}
-          trailing={<StatusPill pill={statePill(view)} />}
-          plain
-        />
-        <InfoRow
-          label={pmCopy.openWorkOrder}
-          value={open ? (open.code ?? pmCopy.openWorkOrder) : pmCopy.noneOpen}
-          detail={open ? openOrderText(open) : undefined}
-          onPress={open ? () => onOpenWorkOrder(open.id) : undefined}
-          plain={!open}
-        />
-        {view.last ? (
+      {entry.due.rows.length > 0 ? (
+        <PmNextDue
+          view={entry.due}
+          timeZone={data.timeZone}
+          openCode={anyOpen?.code ?? null}
+          note={
+            meterNote && meter
+              ? {
+                  note: meterNote,
+                  meter: meter.name,
+                  unit: meter.unit,
+                  pm: pm.code ?? pm.title,
+                }
+              : null
+          }
+        >
+          {openRow}
+          <LastOutcomeRow last={view.last} />
+        </PmNextDue>
+      ) : (
+        <Section>
           <InfoRow
-            label={pmCopy.lastOutcome}
-            detail={happenedText(view.last)}
+            label={pmCopy.nextDue}
+            value={nextText(view.next)}
             spoken={[
-              pmCopy.lastOutcome,
-              outcomePill(view.last.outcome).label,
-              happenedText(view.last),
+              pmCopy.nextDue,
+              nextText(view.next),
+              statePill(view).label,
             ].join(", ")}
-            trailing={<StatusPill pill={outcomePill(view.last.outcome)} />}
+            trailing={<StatusPill pill={statePill(view)} />}
             plain
           />
-        ) : (
-          <InfoRow
-            label={pmCopy.lastOutcome}
-            value={pmCopy.noCyclesYet}
-            plain
-          />
-        )}
-      </Section>
+          {openRow}
+          <LastOutcomeRow last={view.last} />
+        </Section>
+      )}
       {skipTarget || editable ? (
         <View style={[styles.actions, pad]}>
           {skipTarget ? (
@@ -1083,37 +1150,46 @@ function PageBody({
           ) : null}
         </View>
       ) : null}
-      <ContentsSections data={data} pmId={pm.id} pm={pm} onPush={onPush} />
+      <ContentsSections data={data} view={remote} pm={pm} onPush={onPush} />
       <HistorySection
         history={entry.history}
+        unit={unit}
         onOpenWorkOrder={onOpenWorkOrder}
       />
       <Section title={pmCopy.schedule}>
-        <InfoRow label={pmCopy.trigger} value={pmCopy.timeInterval} plain />
-        <InfoRow
-          label={pmCopy.interval}
-          value={pmCopy.every(pm.interval_days)}
-          plain
-        />
+        {meterRows ? (
+          <SettingRows rows={meterRows.top} />
+        ) : (
+          <>
+            <InfoRow label={pmCopy.trigger} value={pmCopy.timeInterval} plain />
+            <InfoRow label={pmCopy.interval} value={intervalText(pm)} plain />
+          </>
+        )}
         <InfoRow
           label={pmCopy.mode}
           value={pm.mode === "fixed" ? pmCopy.fixed : pmCopy.floating}
           detail={pm.mode === "fixed" ? pmCopy.fixedLine : pmCopy.floatingLine}
           plain
         />
-        <InfoRow
-          label={pmCopy.startDate}
-          value={dayWithYear(pm.start_on)}
-          plain
-        />
-        <InfoRow
-          label={pmCopy.leadDays}
-          value={pmCopy.days(pm.lead_days)}
-          plain
-        />
+        {meterRows ? (
+          <SettingRows rows={meterRows.rest} />
+        ) : pmHasTime(pm) ? (
+          <>
+            <InfoRow
+              label={pmCopy.startDate}
+              value={dayWithYear(pm.start_on)}
+              plain
+            />
+            <InfoRow
+              label={pmCopy.leadDays}
+              value={pmCopy.days(pm.lead_days)}
+              plain
+            />
+          </>
+        ) : null}
         <InfoRow
           label={pmCopy.tolerance}
-          value={toleranceText(view.tolerance)}
+          value={toleranceText(view.tolerance, pm.interval_days !== null)}
           detail={toleranceSource(view.tolerance)}
           plain
         />
@@ -1146,18 +1222,15 @@ function PageBody({
 
 function ContentsSections({
   data,
-  pmId,
+  view,
   pm,
   onPush,
 }: {
   data: PhonePms;
-  pmId: string;
+  view: RemoteView<PmDetail>;
   pm: PmEntry["node"]["pm"];
   onPush: (page: PmPagePush) => void;
 }) {
-  const { view } = useRemote<PmDetail>(data, `detail:${pmId}`, () =>
-    data.api.detail(pmId),
-  );
   const detail = shown(view);
   const unread =
     view.kind === "needs_connection"
@@ -1207,9 +1280,11 @@ function ContentsSections({
 
 function HistorySection({
   history,
+  unit,
   onOpenWorkOrder,
 }: {
   history: readonly PmOutcome[];
+  unit: string | null;
   onOpenWorkOrder: (id: string) => void;
 }) {
   const { colors } = useShell();
@@ -1230,17 +1305,21 @@ function HistorySection({
     <Section title={pmCopy.history} count={history.length}>
       {history.map((outcome) => {
         const orderId = outcome.work_order_id;
-        const label = outcome.due_on
-          ? pmCopy.cycleDue(outcome.cycle_index, dayLabel(outcome.due_on))
-          : pmCopy.cycle(outcome.cycle_index);
+        const meterRow = cycleRowText(outcome, unit);
+        const label =
+          meterRow?.label ??
+          (outcome.due_on
+            ? pmCopy.cycleDue(outcome.cycle_index, dayLabel(outcome.due_on))
+            : pmCopy.cycle(outcome.cycle_index));
+        const detail = meterRow?.detail ?? happenedText(outcome);
         const pill = outcomePill(outcome.outcome);
         return (
           <InfoRow
             key={outcome.id}
             label={label}
-            spoken={[label, pill.label, happenedText(outcome)].join(", ")}
+            spoken={[label, pill.label, detail].join(", ")}
             trailing={<StatusPill pill={pill} />}
-            detail={happenedText(outcome)}
+            detail={detail}
             onPress={orderId ? () => onOpenWorkOrder(orderId) : undefined}
             plain={!orderId}
           />
@@ -1248,6 +1327,30 @@ function HistorySection({
       })}
     </Section>
   );
+}
+
+function LastOutcomeRow({ last }: { last: PmOutcome | null }) {
+  return last ? (
+    <InfoRow
+      label={pmCopy.lastOutcome}
+      detail={happenedText(last)}
+      spoken={[
+        pmCopy.lastOutcome,
+        outcomePill(last.outcome).label,
+        happenedText(last),
+      ].join(", ")}
+      trailing={<StatusPill pill={outcomePill(last.outcome)} />}
+      plain
+    />
+  ) : (
+    <InfoRow label={pmCopy.lastOutcome} value={pmCopy.noCyclesYet} plain />
+  );
+}
+
+function SettingRows({ rows }: { rows: readonly SettingRow[] }) {
+  return rows.map((row) => (
+    <InfoRow key={row.label} label={row.label} value={row.value} plain />
+  ));
 }
 
 function SkipSheet({
@@ -1259,7 +1362,7 @@ function SkipSheet({
 }: {
   data: PhonePms;
   entry: PmEntry;
-  target: PmSkipTarget;
+  target: PmRowSkipTarget;
   onDone: (message: string) => void;
   onClose: () => void;
 }) {
@@ -1269,7 +1372,7 @@ function SkipSheet({
     target.pausedBy ? "paused" : "other",
   );
   const [problem, setProblem] = useState<"blank" | "too_long" | null>(null);
-  const words = skipWords(target);
+  const words = skipWords(target, readingOf(entry.view.pm.meter?.unit ?? null));
   const confirm = () => {
     const result = data.skip(
       entry.node.pm.id,

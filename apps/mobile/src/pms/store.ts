@@ -1,12 +1,12 @@
 import {
   moveReasonProblem,
-  type Pm,
   type PmOutcome,
+  type PmRow,
   type PmSkipTarget,
   pmSkipBody,
   type ReasonProblem,
-  readPm,
   readPmOutcome,
+  readPmRow,
 } from "@hum/session";
 import type { Json, RefusalReason } from "@hum/sync";
 import type { DeviceStore, SyncState } from "@hum/sync/device";
@@ -35,7 +35,7 @@ interface PmRefusal {
 }
 
 export interface PmNode {
-  pm: Pm;
+  pm: PmRow;
   /** The skip's state: a PM takes no other change from the phone. */
   sync: SyncState;
   skip: PmPendingSkip | null;
@@ -65,7 +65,7 @@ export function pmNodesOf(store: DeviceStore, siteId: string): PmNode[] {
   }
   return store.recordsWithSync(TABLE).flatMap(({ record, sync, refusal }) => {
     if (record.site_id !== siteId || record.data.deleted_at != null) return [];
-    const pm = readPm({
+    const pm = readPmRow({
       ...record.data,
       id: record.id,
       site_id: record.site_id,
@@ -125,7 +125,7 @@ export type PmSkipResult =
 export function skipPmCycle(
   store: DeviceStore,
   pmId: string,
-  target: PmSkipTarget,
+  target: Pick<PmSkipTarget, "cycle_index" | "pausedBy">,
   reason: string,
   becausePaused: boolean,
 ): PmSkipResult {

@@ -1,16 +1,18 @@
 import {
   type ChecklistTemplate,
   checklistTemplateOf,
-  type Pm,
   type PmIssuedInstruction,
-  type PmOpenOrder,
+  type PmMeterNote,
   type PmOutcome,
+  type PmRow,
+  type PmRowOpenOrder,
   type PmVersion,
   type PmVersionEntry,
-  readPm,
   readPmIssuedInstructions,
-  readPmOpenOrder,
+  readPmMeterNote,
   readPmOutcome,
+  readPmRow,
+  readPmRowOpenOrder,
   readPmVersion,
   readPmVersionEntry,
   readPmVersions,
@@ -27,13 +29,14 @@ import { type PmApiError, parsePmApiError } from "./model.ts";
 type PmAnswer<T> = Answer<T, PmApiError>;
 
 export interface PmDetail {
-  pm: Pm;
+  pm: PmRow;
   /** The PM's newest version. */
   version: PmVersionEntry | null;
   /** The work instructions that version issues. */
   instructions: PmIssuedInstruction[];
   outcomes: PmOutcome[];
-  open: PmOpenOrder | null;
+  open: PmRowOpenOrder | null;
+  meter_note: PmMeterNote | null;
 }
 
 export interface PmsApi {
@@ -59,7 +62,7 @@ export interface PmsApi {
 
 function parsePmDetail(body: unknown): PmDetail {
   const raw = (body ?? {}) as Record<string, unknown>;
-  const pm = readPm(raw.pm);
+  const pm = readPmRow(raw.pm);
   if (!pm) throw new Error("not a PM");
   return {
     pm,
@@ -71,7 +74,8 @@ function parsePmDetail(body: unknown): PmDetail {
           return outcome ? [outcome] : [];
         })
       : [],
-    open: readPmOpenOrder(raw.open_work_order),
+    open: readPmRowOpenOrder(raw.open_work_order),
+    meter_note: readPmMeterNote(raw.meter_note),
   };
 }
 

@@ -5,29 +5,38 @@ import {
   dayLabel,
   dayWithYear,
   PM_DEFAULT_SHARE,
-  type Pm,
   type PmCapabilities,
   type PmCarriesRefusal,
   type PmCycleOutcome,
   type PmDraft,
   type PmDraftCheck,
+  type PmDueView,
   type PmField,
   type PmList,
   type PmListAsset,
+  type PmMeterField,
+  type PmMeterInfo,
   type PmNext,
   type PmOpenOrder,
   type PmOutcome,
   type PmPreview,
+  type PmRow,
+  type PmRowOpenOrder,
+  type PmRowSkipTarget,
   type PmSkipTarget,
   type PmStateFilter,
   type PmTolerance,
   type PmView,
+  pmDueView,
   pmHistory,
   pmList,
   pmOpenOrderOf,
   pmPercent,
+  pmRowOpenOrderOf,
+  pmRowSkipTarget,
   pmShareOf,
-  pmSkipTarget,
+  pmShownState,
+  pmSkipTitle,
   pmView,
   urgencyLabels,
   type WorkOrder,
@@ -35,6 +44,7 @@ import {
 import type { IconName } from "../shell/icons";
 import type { Tone } from "../shell/sync.ts";
 import { pmCopy } from "./copy.ts";
+import { withMeterFacts } from "./meter-facts.ts";
 import type { PmNode } from "./store.ts";
 
 export interface PmAsset extends PmListAsset {
@@ -48,17 +58,24 @@ export interface PmFacts {
   assets: readonly PmAsset[];
   /** The site's default share; null when the phone doesn't hold it yet. */
   siteShare: number | null;
+  /** The meters behind meter and combined PMs (`pmMetersOf`). */
+  meters?: ReadonlyMap<string, PmMeterInfo>;
+  /** The site's calendar day. */
+  today?: string;
 }
 
 export interface PmEntry {
   node: PmNode;
-  view: PmView;
+  view: PmView<PmRow>;
   asset: PmAsset;
   /** Newest cycle first, as last synced. */
   history: PmOutcome[];
+  /** The open order on any trigger; `view.open` holds dated ones only. */
+  open: PmRowOpenOrder | null;
+  due: PmDueView;
 }
 
-function assetFor(pm: Pm, assets: ReadonlyMap<string, PmAsset>): PmAsset {
+function assetFor(pm: PmRow, assets: ReadonlyMap<string, PmAsset>): PmAsset {
   return (
     assets.get(pm.asset_id) ?? {
       id: pm.asset_id,
@@ -84,14 +101,28 @@ export function pmEntries(facts: PmFacts): PmEntry[] {
     byPm.set(outcome.pm_id, list);
   }
   const share = facts.siteShare ?? PM_DEFAULT_SHARE;
+  const now = new Date().toISOString();
+  const today = facts.today ?? now.slice(0, 10);
   return facts.nodes.map((node) => {
     const asset = assetFor(node.pm, assets);
     const history = pmHistory(byPm.get(node.pm.id) ?? []);
+    const open = pmRowOpenOrderOf(node.pm, facts.orders);
+    const pm = node.pm.meter_id
+      ? withMeterFacts(node.pm, {
+          state: pmShownState(node.pm.switched_off, asset.state),
+          siteShare: share,
+          meters: facts.meters ?? new Map(),
+          open,
+          today,
+        })
+      : node.pm;
     return {
       node,
       asset,
       history,
-      view: pmView(node.pm, {
+      open,
+      due: pmDueView(pm, now, today),
+      view: pmView(pm, {
         assetState: asset.state,
         siteShare: share,
         open: pmOpenOrderOf(node.pm, facts.orders),
@@ -108,7 +139,7 @@ type PmListScreen =
   | { kind: "uncached" }
   | { kind: "empty"; mayCreate: boolean }
   | { kind: "no_matches"; query: string; state: PmStateFilter }
-  | { kind: "list"; list: PmList };
+  | { kind: "list"; list: PmList<PmRow> };
 
 interface PmListInput {
   /** The phone holds the site's synced records. */
@@ -281,7 +312,7 @@ const shortDay = (withMonth: boolean) =>
 const at = (day: string) => new Date(`${day}T00:00:00Z`);
 
 /** Two site days as one range, as web writes it: `11–17 Dec`, `28 Nov–4 Dec`. */
-function rangeText(from: string, through: string): string {
+export function rangeText(from: string, through: string): string {
   const sameMonth = from.slice(0, 7) === through.slice(0, 7);
   return `${shortDay(!sameMonth).format(at(from))}–${shortDay(true).format(at(through))}`;
 }
@@ -354,7 +385,7 @@ export function workTypeText(subType: string | null): string {
   return subType ? pmCopy.preventiveSub(subType) : pmCopy.preventive;
 }
 
-export function urgencyText(pm: Pick<Pm, "urgency">): string {
+export function urgencyText(pm: Pick<PmRow, "urgency">): string {
   return urgencyLabels[pm.urgency];
 }
 
@@ -365,9 +396,9 @@ export function urgencyText(pm: Pick<Pm, "urgency">): string {
 export function skipOffer(
   entry: PmEntry,
   may: Pick<PmCapabilities, "skip">,
-): PmSkipTarget | null {
+): PmRowSkipTarget | null {
   if (!may.skip || entry.node.skip) return null;
-  return pmSkipTarget(entry.view);
+  return pmRowSkipTarget(entry.view, entry.open);
 }
 
 /** Setup needs a connection; a Retired asset's PM keeps read-only history. */
@@ -384,11 +415,22 @@ interface SkipWords {
   order: string;
 }
 
-export function skipWords(target: PmSkipTarget): SkipWords {
+export function skipWords(
+  target: PmSkipTarget | PmRowSkipTarget,
+  reading?: (value: number) => string,
+): SkipWords {
+  const due = "due_reading" in target ? target.due_reading : null;
   return {
-    question: target.due_on
-      ? pmCopy.skipQuestion(dayWithYear(target.due_on))
-      : pmCopy.skipQuestionNoDay,
+    question:
+      due !== null && reading
+        ? (pmSkipTitle(target, {
+            day: dayWithYear,
+            days: pmCopy.days,
+            reading,
+          }) ?? pmCopy.skipQuestionNoDay)
+        : target.due_on
+          ? pmCopy.skipQuestion(dayWithYear(target.due_on))
+          : pmCopy.skipQuestionNoDay,
     order: target.order
       ? target.order.code
         ? pmCopy.skipCancels(target.order.code)
@@ -463,7 +505,7 @@ export function parsePmApiError(body: unknown): PmApiError | null {
 }
 
 export type PmSaveFailure =
-  | { kind: "field"; field: PmField | null }
+  | { kind: "field"; field: PmField | PmMeterField | null }
   /** A checklist step or planned part Hum refused, shown at that row. */
   | { kind: "contents"; refusal: PmCarriesRefusal }
   /** Someone saved first: show Hum's current PM beside the kept draft. */
@@ -475,7 +517,7 @@ export type PmSaveFailure =
   | { kind: "signed_out" }
   | { kind: "failed" };
 
-const FORM_FIELDS: readonly PmField[] = [
+const FORM_FIELDS: readonly (PmField | PmMeterField)[] = [
   "asset_id",
   "title",
   "interval_days",
@@ -483,6 +525,10 @@ const FORM_FIELDS: readonly PmField[] = [
   "lead_days",
   "estimated_hours",
   "tolerance_share",
+  "meter_id",
+  "meter_interval",
+  "start_reading",
+  "meter_lead_percent",
 ];
 
 export function pmSaveFailure(
@@ -500,7 +546,7 @@ export function pmSaveFailure(
       return {
         kind: "field",
         field: (FORM_FIELDS as readonly string[]).includes(field ?? "")
-          ? (field as PmField)
+          ? (field as PmField | PmMeterField)
           : null,
       };
     case "pm_changed":
