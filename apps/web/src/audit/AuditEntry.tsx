@@ -5,6 +5,7 @@ import {
   auditMonoValue,
   auditProposedBy,
   auditSourceName,
+  auditUnderGrant,
   humMarkTiles,
   type RequestState,
   siteClock,
@@ -386,6 +387,7 @@ export function ActivityEntry({
 }) {
   const title = auditEntryTitle(entry);
   const proposedBy = auditProposedBy(entry);
+  const underGrant = auditUnderGrant(entry);
   return (
     <li className="audit-activity-entry">
       <span className="audit-activity-icon" aria-hidden="true">
@@ -429,6 +431,7 @@ export function ActivityEntry({
           <p className="audit-reason">{entry.ai.line}</p>
         ) : null}
         {proposedBy ? <p className="audit-reason">{proposedBy}</p> : null}
+        {underGrant ? <p className="audit-reason">{underGrant}</p> : null}
         {entry.reason ? <p className="audit-reason">“{entry.reason}”</p> : null}
         <WasNow fields={auditDisplayFields(entry)} clash={entry.clash} />
         {note ? <p className="audit-activity-note">{note}</p> : null}

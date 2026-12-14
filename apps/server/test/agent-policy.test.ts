@@ -32,6 +32,9 @@ const SERVICES = [
   "comments",
   "requestSuggestions",
   "weekDrafts",
+  "pmDrafts",
+  "pmIntervalProposals",
+  "aiAcceptance",
   "nameplate",
   "labour",
   "timeSheetExports",
@@ -159,6 +162,8 @@ describe("what a call made with an agent's key may do (#571, AI rule 7)", () => 
         "POST /api/sites/:siteId/guests",
         "POST /api/sync/ended-guest",
         "POST /api/work-orders/:id/readiness/:check/mark",
+        "PUT /api/agents/:id/grants",
+        "PUT /api/agents/:id/read-only",
         "PUT /api/notification-settings",
         "PUT /api/work-orders/:id/readiness/:check",
       ],
@@ -168,6 +173,14 @@ describe("what a call made with an agent's key may do (#571, AI rule 7)", () => 
         (code) => code === "person_only" || code === "not_yet_for_agents",
       ),
     );
+    // Deciding Hum's interval proposal edits the PM (#526).
+    for (const verb of ["approve", "dismiss"])
+      assert.equal(
+        refused[
+          `POST /api/sites/:siteId/pms/:id/interval-proposal/:proposalId/${verb}`
+        ],
+        "not_yet_for_agents",
+      );
   });
 
   it("reads every GET but a person's own account", () => {
@@ -191,6 +204,14 @@ describe("what a call made with an agent's key may do (#571, AI rule 7)", () => 
       "/api/push/wakes/:wakeId": "person_only",
       "/api/sites/:siteId/agent-proposals": "person_only",
     });
+    for (const path of [
+      "/api/sites/:siteId/pms/:id/interval-proposal",
+      "/api/sites/:siteId/ai-acceptance",
+    ])
+      assert.ok(
+        reads.some((r) => r.path === path),
+        path,
+      );
     assert.equal(agentCall("HEAD", "/api/sites"), "read");
     assert.equal(agentCall("HEAD", "/api/session"), "person_only");
   });

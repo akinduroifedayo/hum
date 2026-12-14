@@ -451,6 +451,7 @@ export function Shell({
   const mayTrail = audit !== undefined && mayOpenTrail(session);
   const [trailRecord, setTrailRecord] = useState<{
     record: RecordRef | null;
+    actor?: string;
     visit: number;
   }>({ record: null, visit: 0 });
   const lostTrail = page === "audit" && !mayTrail;
@@ -466,6 +467,13 @@ export function Shell({
   const openTrail = useCallback(
     (record: RecordRef | null) => {
       setTrailRecord((was) => ({ record, visit: was.visit + 1 }));
+      setPage("audit");
+    },
+    [setPage],
+  );
+  const openAgentTrail = useCallback(
+    (actor: string) => {
+      setTrailRecord((was) => ({ record: null, actor, visit: was.visit + 1 }));
       setPage("audit");
     },
     [setPage],
@@ -2022,6 +2030,7 @@ export function Shell({
                 onAssetTypes: () => setPage("asset-types"),
               }}
               initialRecord={trailRecord.record}
+              initialActor={trailRecord.actor}
               onSignedOut={sites.onSitesChanged}
               onRefused={sites.onSitesChanged}
               openRecord={openRecord}
@@ -2312,6 +2321,7 @@ export function Shell({
               onPeopleChanged={people.onPeopleChanged}
               openPerson={openPerson}
               kind={peopleKind}
+              openAgentTrail={mayTrail ? openAgentTrail : undefined}
             />
           ) : settings === "labour" ? (
             <LabourSettingsPage

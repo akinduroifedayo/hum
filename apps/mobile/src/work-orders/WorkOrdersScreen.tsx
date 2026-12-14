@@ -103,7 +103,11 @@ import {
   View,
   type ViewStyle,
 } from "react-native";
-import { provenanceByFact } from "../agent-proposals/model.ts";
+import {
+  type ProvenanceText,
+  provenanceByFact,
+} from "../agent-proposals/model.ts";
+import { ProvenanceLines } from "../agent-proposals/Provenance";
 import type { PhoneProposals } from "../agent-proposals/phone.ts";
 import {
   useWorkOrderProposals,
@@ -896,7 +900,11 @@ function WorkOrderPage({
     order.id,
     order.version,
   );
-  const agentSet = provenanceByFact(agentProposals.fields);
+  const agentSet = provenanceByFact(agentProposals.fields, {
+    fields: agentProposals.grantFields,
+    timeZone: data.timeZone,
+    now: new Date(),
+  });
   // WO rule 20: Close waits for every photo and recording Hum hasn't verified.
   const waiting = data.media ? mediaWaiting(data.media.itemsOf(order.id)) : 0;
   // WO rule 8: once assigned, Start and Complete are for its people and a Supervisor.
@@ -1548,11 +1556,7 @@ function WorkOrderPage({
             )}
           </HumText>
         </WorkAssetPlate>
-        {agentSet.nameplate?.map((line) => (
-          <HumText key={line} type="meta" color={colors.textSecondary}>
-            {line}
-          </HumText>
-        ))}
+        <ProvenanceLines lines={agentSet.nameplate} />
         {source ? (
           <TextButton
             align="start"
@@ -4386,8 +4390,11 @@ function Fact({
   spoken?: string;
   sub?: string | null;
   warn?: boolean;
-  /** `Proposed by Plant Copilot · confirmed by Priya Nair` for a value an agent set (#572). */
-  agentSet?: readonly string[] | undefined;
+  /**
+   * `Proposed by Plant Copilot · confirmed by Priya Nair` for a value an
+   * agent set (#572), or `Written by … under grant · 09:12` (#573).
+   */
+  agentSet?: readonly ProvenanceText[] | undefined;
 }) {
   const { colors } = useShell();
   return (
@@ -4418,11 +4425,7 @@ function Fact({
             {sub}
           </HumText>
         ) : null}
-        {agentSet?.map((line) => (
-          <HumText key={line} type="meta" color={colors.textSecondary}>
-            {line}
-          </HumText>
-        ))}
+        <ProvenanceLines lines={agentSet} />
       </View>
     </View>
   );

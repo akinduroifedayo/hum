@@ -8,8 +8,8 @@
  * - `read`: GET and HEAD, unless listed below.
  * - `write_allowed`: the writes an agent may make: three reads by effect
  *   (A1), the work order create, edit and priority override, each of
- *   which becomes a proposal for a person to confirm (#572), and the MCP
- *   endpoint (#574).
+ *   which becomes a proposal for a person to confirm (#572) or is saved
+ *   under an Admin's grant (#573), and the MCP endpoint (#574).
  * - `person_only`: sign-in, a person's own account, devices and inbox, links,
  *   guests and requesters, managing people and agents, deciding a proposal,
  *   and what a person always does (AI rule 5): choosing or marking readiness

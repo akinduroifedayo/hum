@@ -8,7 +8,13 @@ import { Icon } from "../shell/icons";
 import { largeTextScale } from "../shell/layout.ts";
 import { HumText, Press, useShell } from "../shell/ui";
 import { agentRow, agentsEmpty, kindFilter } from "./copy.ts";
-import { agentRowRoles, agentSubLine, type Kind, rowKey } from "./model.ts";
+import {
+  agentRowRoles,
+  agentSubLine,
+  type Kind,
+  rowKey,
+  rowMeta,
+} from "./model.ts";
 
 /** DESIGN: the agent tile is 36pt with an 8pt radius on phones. */
 const TILE = 36;
@@ -107,11 +113,18 @@ export function AgentRowView({
   const sub = agentSubLine(row);
   const roles = agentRowRoles(row);
   const key = rowKey(row);
-  // The pill beside the text would cut the name short, so it goes under it.
-  const under = large || key.revoked;
+  const meta = rowMeta(row);
+  // A pill or count beside the text would cut the name short, so it goes under it.
+  const under = large || meta !== null;
   const trailing = (
     <>
-      {key.revoked ? <Badge icon="lock" label={agentRow.keyRevoked} /> : null}
+      {meta?.kind === "pill" ? (
+        <Badge icon={meta.icon} label={meta.label} />
+      ) : meta ? (
+        <HumText type="body" color={colors.textSecondary}>
+          {meta.label}
+        </HumText>
+      ) : null}
       <HumText
         type="body"
         mono
@@ -130,7 +143,8 @@ export function AgentRowView({
         row.name,
         sub,
         roles,
-        key.revoked ? agentRow.keyRevoked : key.ending,
+        meta?.label,
+        key.revoked ? null : key.ending,
       ]
         .filter(Boolean)
         .join(", ")}

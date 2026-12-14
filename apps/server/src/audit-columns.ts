@@ -491,9 +491,10 @@ const REFUSALS = perLanguage(() => ({
 export const AUDIT_COLUMNS = perLanguage(
   () =>
     ({
+      // Read-only reads as its action (`audit.ts`): no time or id shows.
       agent: {
         ...RECORD,
-        ...hidden("organisation_id"),
+        ...hidden("organisation_id", "read_only_at", "read_only_by"),
         acts_for_id: person(
           t("server.audit-columns.AUDIT_COLUMNS.agent.acts_for_id"),
         ),
@@ -513,6 +514,11 @@ export const AUDIT_COLUMNS = perLanguage(
           "window_started_at",
           "window_calls",
         ),
+      },
+      // Its entries read as their action, the grant's row in words (`audit.ts`).
+      agent_grant: {
+        ...RECORD,
+        ...hidden("site_id", "agent_id", "action"),
       },
       // Its entries read as their action and the fields it proposed, each
       // worded as its work order column (`audit.ts`, proposalFields).

@@ -362,11 +362,17 @@ export function SignedIn({
     (OpenedLabel & { siteId: string }) | null
   >(null);
   const [shownScan, setShownScan] = useState<OpenedLabel | null>(null);
-  /** Opened from a record's `Open in audit trail`: that record, and where to go back to. */
+  /**
+   * Opened from a record's `Open in audit trail`: that record, and where to
+   * go back to. An agent's opens the trail filtered to the agent (#573).
+   */
   const [auditFrom, setAuditFrom] = useState<{
-    record: RecordPick;
+    record: RecordPick | null;
+    actor?: { id: string; name: string };
     back: ManageOverlay | null;
   } | null>(null);
+  /** Back from an agent's trail: that agent's page opens again. */
+  const [auditAgent, setAuditAgent] = useState<string | null>(null);
   const people = useRef(newPeopleMemory());
   /** A background export left preparing on the Audit trail, followed while away (#74). */
   const [awayExport, setAwayExport] = useState<AwayExport | null>(null);
@@ -1120,6 +1126,12 @@ export function SignedIn({
           )
             setAuditRecord(record);
           setAuditFrom({ record, back: screen });
+          setScreen("audit");
+        }
+      : null,
+    onOpenAgentTrail: mayOpenTrail
+      ? (actor) => {
+          setAuditFrom({ record: null, actor, back: screen });
           setScreen("audit");
         }
       : null,
@@ -2571,10 +2583,14 @@ export function SignedIn({
               initialPersonId={
                 auditRecord?.table === "person" ? auditRecord.id : undefined
               }
+              initialAgentId={auditAgent ?? undefined}
               memory={people.current}
               onChanged={() => refresh.current()}
               onLost={onLost}
-              onClose={() => setScreen(null)}
+              onClose={() => {
+                setAuditAgent(null);
+                setScreen(null);
+              }}
             />
           ) : null}
           {visibleManageScreen === "settings" ? (
@@ -2639,13 +2655,15 @@ export function SignedIn({
           ) : null}
           {visibleManageScreen === "audit" && recordAudit ? (
             <AuditTrailScreen
-              key={`${recordAudit.scope.siteId}|${auditFrom?.record.id ?? ""}`}
+              key={`${recordAudit.scope.siteId}|${auditFrom?.record?.id ?? auditFrom?.actor?.id ?? ""}`}
               access={recordAudit}
               mayExport={mayOpenTrail}
               maySeeEmails={mayHere(session, "managePeople")}
               record={auditFrom?.record ?? null}
+              actor={auditFrom?.actor ?? null}
               onAway={setAwayExport}
               onClose={() => {
+                setAuditAgent(auditFrom?.actor?.id ?? null);
                 setScreen(auditFrom?.back ?? null);
                 setAuditFrom(null);
               }}
