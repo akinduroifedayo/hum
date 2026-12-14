@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import { after, before, describe, it } from "node:test";
 import { createRecord, withActor } from "@hum/db";
 import {
@@ -14,6 +15,7 @@ import {
 import { createAgentsService } from "../src/agents.ts";
 import { createAiService, loadAiConfig } from "../src/ai.ts";
 import { createApp, SESSION_COOKIE } from "../src/app.ts";
+import { MCP_TOOL_NAMES } from "../src/mcp.ts";
 import { createTimeSheetExports } from "../src/time-sheet-exports.ts";
 import { REVIEW_UNDO_GRACE_MS } from "../src/undo-time.ts";
 import {
@@ -54,7 +56,12 @@ const TOOLS = [
   "list_requests",
   "list_sites",
   "list_work_orders",
+  "propose_asset",
+  "propose_asset_changes",
+  "propose_location",
+  "propose_location_changes",
   "propose_priority",
+  "propose_triage",
   "propose_work_order",
   "propose_work_order_changes",
 ];
@@ -214,6 +221,28 @@ describe("Hum's MCP server on the agent key (#574)", () => {
         [keyId],
       )
     ).rows[0];
+
+  /**
+   * An answer with the ids of twin records, codes, proposal ids and times
+   * made alike, so a call through MCP compares with the same call through
+   * the API on its own copy of the record.
+   */
+  const twins = (body: Answer, ids: readonly string[]) => {
+    let text = JSON.stringify(body);
+    for (const twin of ids) text = text.replaceAll(twin, "<record>");
+    return JSON.parse(
+      text
+        .replace(/"(\w*_)?code":"[^"]*"/g, '"$1code":"<code>"')
+        .replace(
+          /"id":"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"/g,
+          '"id":"<id>"',
+        )
+        .replace(
+          /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:?\d{2})/g,
+          "<time>",
+        ),
+    );
+  };
 
   const auditMark = async () =>
     (
@@ -866,6 +895,240 @@ describe("Hum's MCP server on the agent key (#574)", () => {
     }
   });
 
+  it("gives the same answer through MCP as through the API for work orders and each new kind: proposed, granted, read-only and role refused (#575)", async () => {
+    await addAgent("Grant All Bot", [{ site_id: north, roles: ["Planner"] }]);
+    await addAgent("Paused Bot", [{ site_id: north, roles: ["Planner"] }]);
+    for (const action of [
+      "editWorkOrders",
+      "editAssetsAndLocations",
+      "triageRequests",
+    ]) {
+      const given = await api(
+        ada,
+        "PUT",
+        `/api/agents/${agents.get("Grant All Bot")?.id}/grants`,
+        { site_id: north, action, on: true },
+      );
+      assert.equal(given.status, 200, JSON.stringify(given.body));
+    }
+    const paused = await api(
+      ada,
+      "PUT",
+      `/api/agents/${agents.get("Paused Bot")?.id}/read-only`,
+      { on: true },
+    );
+    assert.equal(paused.status, 200, JSON.stringify(paused.body));
+
+    const made = (table: "asset" | "location", fields: object) =>
+      withActor(h.pool, h.admin, async (tx) => {
+        const row = await createRecord(tx, table, {
+          site_id: north,
+          ...fields,
+        });
+        return row.id as string;
+      });
+    const sentRequest = async () => {
+      const request = randomUUID();
+      await withActor(h.pool, `request:${request}`, (tx) =>
+        createRecord(tx, "request", {
+          id: request,
+          site_id: north,
+          asset_id: filler,
+          location_id: bay,
+          description: "Guard on the labeller is loose",
+          token_hash: createHash("sha256").update(randomUUID()).digest("hex"),
+          device_hash: "b".repeat(64),
+          ip_hash: "b".repeat(64),
+        }),
+      );
+      return request;
+    };
+
+    type Call = {
+      tool: string;
+      args: Record<string, unknown>;
+      method: string;
+      path: string;
+      body: Record<string, unknown>;
+    };
+    type Kind = {
+      name: string;
+      target: () => Promise<string>;
+      call: (id: string) => Call;
+      /** A triage approve stays a proposal under a grant. */
+      granted: number;
+    };
+    const onRecord = (
+      tool: string,
+      key: string,
+      path: (id: string) => string,
+      body: Record<string, unknown>,
+      method = "PATCH",
+    ) => ({
+      call: (id: string) => ({
+        tool,
+        args: { [key]: id, ...why, ...body },
+        method,
+        path: path(id),
+        body: { ...why, ...body },
+      }),
+    });
+    const created = (
+      tool: string,
+      path: string,
+      body: Record<string, unknown>,
+    ) => ({
+      target: async () => randomUUID(),
+      call: (id: string) => ({
+        tool,
+        args: { site_id: north, id, ...why, ...body },
+        method: "POST",
+        path,
+        body: { id, ...why, ...body },
+      }),
+    });
+    const kinds: Kind[] = [
+      {
+        name: "a work order change",
+        target: () => newOrder(north, "Tension capper chain", filler),
+        ...onRecord(
+          "propose_work_order_changes",
+          "work_order_id",
+          (id) => `/api/work-orders/${id}`,
+          { estimated_hours: 2 },
+        ),
+        granted: 200,
+      },
+      {
+        name: "an asset create",
+        ...created("propose_asset", `/api/sites/${north}/assets`, {
+          name: "Labeller L-2",
+          location_id: bay,
+        }),
+        granted: 200,
+      },
+      {
+        name: "an asset change",
+        target: () => made("asset", { name: "Capper C-3", location_id: bay }),
+        ...onRecord(
+          "propose_asset_changes",
+          "asset_id",
+          (id) => `/api/assets/${id}`,
+          { name: "Capper C-3 (rebuilt)" },
+        ),
+        granted: 200,
+      },
+      {
+        name: "a location create",
+        ...created("propose_location", `/api/sites/${north}/locations`, {
+          name: "Bay 7",
+          parent_id: bay,
+        }),
+        granted: 200,
+      },
+      {
+        name: "a location change",
+        target: () => made("location", { name: "Bay 8", parent_id: bay }),
+        ...onRecord(
+          "propose_location_changes",
+          "location_id",
+          (id) => `/api/locations/${id}`,
+          { name: "Bay 8 East" },
+        ),
+        granted: 200,
+      },
+      {
+        name: "a triage reject",
+        target: sentRequest,
+        ...onRecord(
+          "propose_triage",
+          "request_id",
+          (id) => `/api/requests/${id}/decision`,
+          { kind: "reject", requester_reason: "The guard was refitted today." },
+          "POST",
+        ),
+        granted: 200,
+      },
+      {
+        name: "a triage approve",
+        target: sentRequest,
+        ...onRecord(
+          "propose_triage",
+          "request_id",
+          (id) => `/api/requests/${id}/decision`,
+          {
+            kind: "approve",
+            title: "Refit labeller guard",
+            work_type: "corrective",
+          },
+          "POST",
+        ),
+        granted: 202,
+      },
+    ];
+    const outcomes = (k: Kind) => [
+      { who: "Plant Copilot", what: "proposed", status: 202 },
+      { who: "Grant All Bot", what: "granted", status: k.granted },
+      { who: "Paused Bot", what: "read-only", status: 403 },
+      { who: "Round Bot", what: "role refused", status: 403 },
+    ];
+    for (const kind of kinds)
+      for (const { who, what, status } of outcomes(kind)) {
+        const name = `${kind.name}, ${what}`;
+        const [apiTarget, mcpTarget] = [
+          await kind.target(),
+          await kind.target(),
+        ];
+        const viaApiCall = kind.call(apiTarget);
+        const viaApi = await api(
+          as(who),
+          viaApiCall.method,
+          viaApiCall.path,
+          viaApiCall.body,
+        );
+        assert.equal(
+          viaApi.status,
+          status,
+          `${name}: ${JSON.stringify(viaApi.body)}`,
+        );
+        const mcpCall = kind.call(mcpTarget);
+        const viaMcp = await tool(as(who), mcpCall.tool, mcpCall.args);
+        const ids = [apiTarget, mcpTarget];
+        assert.deepEqual(
+          { isError: viaMcp.isError, body: twins(viaMcp.body, ids) },
+          { isError: viaApi.status >= 400, body: twins(viaApi.body, ids) },
+          name,
+        );
+        if (what === "read-only")
+          assert.equal(viaApi.body.error, "agent_read_only", name);
+        if (what === "role refused")
+          assert.equal(viaApi.body.error, "role_refused", name);
+        if (what === "granted")
+          assert.equal(
+            "written" in viaApi.body,
+            status === 200,
+            `${name}: written only when saved`,
+          );
+      }
+  });
+
+  it("lists in the README exactly the tools it serves (#575)", async () => {
+    const readme = await readFile(
+      new URL("../../../README.md", import.meta.url),
+      "utf8",
+    );
+    const section = readme.slice(
+      readme.indexOf("Its tools, each one API call"),
+    );
+    const listed = section
+      .split("\n")
+      .filter((line) => /^- (Reads|Writes): /.test(line))
+      .slice(0, 2)
+      .flatMap((line) => [...line.matchAll(/`([a-z_]+)`/g)].map((m) => m[1]));
+    assert.deepEqual([...listed].sort(), [...MCP_TOOL_NAMES].sort());
+    assert.deepEqual([...MCP_TOOL_NAMES].sort(), TOOLS);
+  });
+
   it("answers a bad or tricky id with the API's own not_found, never another route", async () => {
     const bot = as("Plant Copilot");
     const wo = orders.get(north) as string;
@@ -989,13 +1252,34 @@ describe("Hum's MCP server on the agent key (#574)", () => {
       (await api(as("Priya"), "GET", `/api/work-orders/${wo}`)).body.work_order
         .estimated_hours;
 
+    // The same calls through the API, on a twin work order, answer alike.
+    const twin = await newOrder(north, "Grease capper turret", filler);
+    const viaApi = (body: Record<string, unknown>) =>
+      api(bot, "PATCH", `/api/work-orders/${twin}`, { ...why, ...body });
+    const alike = (
+      mcp: { isError: boolean; body: Answer },
+      res: { status: number; body: Answer },
+      what: string,
+    ) =>
+      assert.deepEqual(
+        { isError: mcp.isError, body: twins(mcp.body, [wo, twin]) },
+        { isError: res.status >= 400, body: twins(res.body, [wo, twin]) },
+        what,
+      );
+
     const saved = await change({ estimated_hours: 3 });
     assert.equal(saved.isError, false, JSON.stringify(saved.body));
     assert.ok(saved.body.written);
     assert.equal(saved.body.proposal, undefined);
     assert.equal(Number(await hours()), 3);
+    const savedApi = await viaApi({ estimated_hours: 3 });
+    assert.equal(savedApi.status, 200, JSON.stringify(savedApi.body));
+    alike(saved, savedApi, "a granted change");
     const worded = await change({ title: "Grease the capper turret" });
     assert.ok(worded.body.proposal, JSON.stringify(worded.body));
+    const wordedApi = await viaApi({ title: "Grease the capper turret" });
+    assert.equal(wordedApi.status, 202, JSON.stringify(wordedApi.body));
+    alike(worded, wordedApi, "a change outside the grant");
 
     const paused = await api(ada, "PUT", `${agent}/read-only`, { on: true });
     assert.equal(paused.status, 200, JSON.stringify(paused.body));
@@ -1003,6 +1287,9 @@ describe("Hum's MCP server on the agent key (#574)", () => {
     assert.equal(refused.isError, true);
     assert.equal(refused.body.error, "agent_read_only");
     assert.equal(Number(await hours()), 3);
+    const refusedApi = await viaApi({ estimated_hours: 5 });
+    assert.equal(refusedApi.status, 403, JSON.stringify(refusedApi.body));
+    alike(refused, refusedApi, "a write while read-only");
     const read = await tool(bot, "get_work_order", { work_order_id: wo });
     assert.equal(read.isError, false, JSON.stringify(read.body));
   });
