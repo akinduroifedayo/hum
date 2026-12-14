@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   type DraftPlacement,
+  draftPmPlacements,
   editDraftPlacement,
   isWeekStart,
   type Proposal,
@@ -11,6 +12,7 @@ import {
   type WorkOrder,
   weekDraftOf,
   weekDraftPayload,
+  weekPms,
 } from "../src/index.ts";
 
 // Draft week (#175): Hum's AI proposes, the Planner edits; nothing here schedules.
@@ -184,7 +186,7 @@ describe("week draft payload (#175)", () => {
       }),
       order({ id: "wo-d", code: "WO-1013", status: "closed" }),
     ];
-    const payload = weekDraftPayload(ctx(orders));
+    const payload = weekDraftPayload(ctx(orders), []);
     assert.deepEqual(Object.keys(payload).sort(), [
       "crew_hours",
       "due_pms",
@@ -496,5 +498,236 @@ describe("editing a draft week (#175)", () => {
       added.leftInBacklog.map((o) => o.id),
       ["wo-belt"],
     );
+  });
+});
+
+describe("a draft keeps each PM inside its window (#533; AI rule 1)", () => {
+  /** A Planned PM work order with the window it recorded. */
+  function pmOrder(
+    id: string,
+    asset: string,
+    dueOn: string,
+    window: [string, string],
+  ): WorkOrder {
+    return order({
+      id,
+      code: id.toUpperCase(),
+      asset_id: asset,
+      title: `Grease ${id}`,
+      work_type: "preventive",
+      estimated_hours: 1,
+      pm: {
+        id: `pm-${id}`,
+        cycle_index: 1,
+        due_on: dueOn,
+        version: 1,
+        tolerance_days: 1,
+        on_time_from: window[0],
+        on_time_through: window[1],
+        group_key: `${asset}:recorded`,
+      },
+    });
+  }
+
+  // On time Tue 8 – Thu 10, Mon 7 – Tue 8, and a meter PM with no readings.
+  const ONTIME = pmOrder("wo-ontime", "a-1", "2026-12-09", [
+    "2026-12-08",
+    "2026-12-10",
+  ]);
+  const EARLY = pmOrder("wo-early", "a-2", "2026-12-09", [
+    "2026-12-08",
+    "2026-12-10",
+  ]);
+  const LATE = pmOrder("wo-late", "a-3", "2026-12-07", [
+    "2026-12-07",
+    "2026-12-08",
+  ]);
+  const UNREAD = order({
+    id: "wo-unread",
+    code: "WO-UNREAD",
+    asset_id: "a-4",
+    title: "Change filter",
+    work_type: "preventive",
+    pm_meter: {
+      pm_id: "pm-unread",
+      cycle_index: 1,
+      due_reading: 500,
+      tolerance_reading: 50,
+      reading_from: 450,
+      reading_through: 550,
+      unit: "hr",
+    },
+  });
+
+  const pmsOf = (orders: WorkOrder[]) =>
+    weekPms({ weekStart: WEEK, today: WEEK, orders, meters: new Map() });
+
+  function draft(orders: WorkOrder[], placements: DraftPlacement[]) {
+    return draftPmPlacements({
+      weekStart: WEEK,
+      orders,
+      pms: pmsOf(orders),
+      placements,
+    });
+  }
+
+  it("keeps a placement inside the window, holds an early or late one, and passes other work through", () => {
+    const orders = [BELT, ONTIME, EARLY, LATE];
+    const result = draft(orders, [
+      at(ONTIME, "2026-12-10"),
+      at(EARLY, "2026-12-07"),
+      at(LATE, "2026-12-09"),
+      at(BELT, "2026-12-07"),
+    ]);
+    assert.deepEqual(result.placements, [
+      at(ONTIME, "2026-12-10"),
+      at(BELT, "2026-12-07"),
+    ]);
+    assert.deepEqual(result.held, [
+      { work_order_id: "wo-late", reason: { kind: "outside_window" } },
+      { work_order_id: "wo-early", reason: { kind: "outside_window" } },
+    ]);
+  });
+
+  it("holds a PM with no forecast with its reason, wherever the provider put it", () => {
+    const result = draft([UNREAD, BELT], [at(UNREAD, "2026-12-08")]);
+    assert.deepEqual(result.placements, []);
+    assert.deepEqual(result.held, [
+      {
+        work_order_id: "wo-unread",
+        reason: { kind: "no_forecast", reason: "no_readings" },
+      },
+    ]);
+  });
+
+  it("brings a split group together on the first member's placement inside the shared window, shift and crew included", () => {
+    // Shared window Tue 8 – Thu 10: Monday is outside it for the first member.
+    const first = pmOrder("wo-g1", "a-1", "2026-12-08", [
+      "2026-12-07",
+      "2026-12-10",
+    ]);
+    const second = pmOrder("wo-g2", "a-1", "2026-12-09", [
+      "2026-12-08",
+      "2026-12-11",
+    ]);
+    const orders = [first, second, BELT];
+    const result = draft(orders, [
+      at(first, "2026-12-07"),
+      at(BELT, "2026-12-08"),
+      { ...at(second, "2026-12-09", "c-b"), reason: "Night crew has room" },
+    ]);
+    const together = {
+      ...at(second, "2026-12-09", "c-b"),
+      reason: "Night crew has room",
+    };
+    assert.deepEqual(result.placements, [
+      { ...together, work_order_id: "wo-g1" },
+      together,
+      at(BELT, "2026-12-08"),
+    ]);
+    assert.deepEqual(result.held, []);
+    const proposal = proposeWeekDraft({
+      ...ctx(orders),
+      placements: result.placements,
+    });
+    assert.deepEqual(
+      proposal.rows.map((r) => [
+        r.order.id,
+        r.day,
+        r.shift_id,
+        r.crew_id,
+        r.valid,
+      ]),
+      [
+        ["wo-g1", "2026-12-09", "s-night", "c-b", true],
+        ["wo-g2", "2026-12-09", "s-night", "c-b", true],
+        ["wo-belt", "2026-12-08", "s-day", "c-a", true],
+      ],
+    );
+  });
+
+  it("holds a whole group when no member is proposed inside the shared window", () => {
+    const first = pmOrder("wo-g1", "a-1", "2026-12-08", [
+      "2026-12-07",
+      "2026-12-10",
+    ]);
+    const second = pmOrder("wo-g2", "a-1", "2026-12-09", [
+      "2026-12-08",
+      "2026-12-11",
+    ]);
+    const result = draft([first, second], [at(first, "2026-12-07")]);
+    assert.deepEqual(result.placements, []);
+    assert.deepEqual(
+      result.held.map((h) => [h.work_order_id, h.reason.kind]),
+      [
+        ["wo-g1", "outside_window"],
+        ["wo-g2", "outside_window"],
+      ],
+    );
+  });
+
+  it("holds every member of a group whose windows don't meet", () => {
+    const first = pmOrder("wo-g1", "a-1", "2026-12-07", [
+      "2026-12-07",
+      "2026-12-08",
+    ]);
+    const second = pmOrder("wo-g2", "a-1", "2026-12-10", [
+      "2026-12-10",
+      "2026-12-11",
+    ]);
+    const result = draft(
+      [first, second],
+      [at(first, "2026-12-07"), at(second, "2026-12-10")],
+    );
+    assert.deepEqual(result.placements, []);
+    assert.deepEqual(result.held, [
+      { work_order_id: "wo-g1", reason: { kind: "no_shared_window" } },
+      { work_order_id: "wo-g2", reason: { kind: "no_shared_window" } },
+    ]);
+  });
+
+  it("still lets the Planner move a drafted PM outside its window by hand", () => {
+    const orders = [ONTIME];
+    const { placements } = draft(orders, [at(ONTIME, "2026-12-09")]);
+    const moved = editDraftPlacement(
+      proposeWeekDraft({ ...ctx(orders), placements }),
+      "wo-ontime",
+      { day: "2026-12-07", shiftId: "s-day", crewId: "c-a" },
+      ctx(orders),
+    );
+    assert.deepEqual(
+      moved.rows.map((r) => [r.order.id, r.day, r.valid]),
+      [["wo-ontime", "2026-12-07", true]],
+    );
+  });
+
+  it("sends the due PMs with their points, windows and groups, and leaves held PMs out of the open work", () => {
+    const first = pmOrder("wo-g1", "a-1", "2026-12-08", [
+      "2026-12-07",
+      "2026-12-10",
+    ]);
+    const second = pmOrder("wo-g2", "a-1", "2026-12-09", [
+      "2026-12-08",
+      "2026-12-11",
+    ]);
+    const later = pmOrder("wo-later", "a-5", "2026-12-16", [
+      "2026-12-15",
+      "2026-12-17",
+    ]);
+    const orders = [first, second, LATE, UNREAD, later, BELT];
+    const payload = weekDraftPayload(ctx(orders), pmsOf(orders));
+    assert.deepEqual(payload.due_pms, [
+      "wo-late | WO-LATE | Grease wo-late | 2026-12-07 | - | 2026-12-07 to 2026-12-08 | - | -",
+      "wo-g1 | WO-G1 | Grease wo-g1 | 2026-12-08 | - | 2026-12-07 to 2026-12-10 | a-1:2026-12-07 | -",
+      "wo-g2 | WO-G2 | Grease wo-g2 | 2026-12-09 | - | 2026-12-08 to 2026-12-11 | a-1:2026-12-07 | -",
+      "wo-unread | WO-UNREAD | Change filter | 500 hr | - | - | - | -",
+    ]);
+    // Held: wo-unread has no forecast, wo-later no on-time day this week.
+    assert.deepEqual(payload.open_work, [
+      "wo-belt | WO-1001 | Inspect belt | Corrective | P3 | 8 h | Ready",
+      "wo-g1 | WO-G1 | Grease wo-g1 | Preventive | P3 | 1 h | Ready | on time 2026-12-08 to 2026-12-10",
+      "wo-g2 | WO-G2 | Grease wo-g2 | Preventive | P3 | 1 h | Ready | on time 2026-12-08 to 2026-12-10",
+      "wo-late | WO-LATE | Grease wo-late | Preventive | P3 | 1 h | Ready | on time 2026-12-07 to 2026-12-08",
+    ]);
   });
 });

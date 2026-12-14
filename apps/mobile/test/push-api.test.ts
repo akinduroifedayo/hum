@@ -84,7 +84,7 @@ describe("push api", () => {
       hum.sent.map((s) => [s.method, s.url, s.body]),
       [
         ["POST", `${SERVER}/api/push/device`, body],
-        ["DELETE", `${SERVER}/api/push/device`, undefined],
+        ["DELETE", `${SERVER}/api/push/device`, {}],
       ],
     );
   });

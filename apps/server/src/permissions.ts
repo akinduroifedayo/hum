@@ -543,6 +543,7 @@ export const ROUTE_RULES = {
   },
   "GET /api/sites/:siteId/schedule-setup": read,
   "GET /api/sites/:siteId/weeks/:weekStart": read,
+  "GET /api/sites/:siteId/weeks/:weekStart/pms": read,
   "POST /api/sites/:siteId/weeks/:weekStart/lock": {
     kind: "action",
     action: "lockWeek",

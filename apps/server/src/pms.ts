@@ -725,7 +725,11 @@ async function latestVersion(db: Db, pmId: string) {
   return latest;
 }
 
-async function meterInfoOf(db: Db, pm: PmRow, now: Date) {
+export async function meterInfoOf(
+  db: Db,
+  pm: Pick<PmRow, "site_id" | "meter_id">,
+  now: Date,
+) {
   if (pm.meter_id === null) return null;
   const meter = await meterRow(db, pm.site_id, pm.meter_id);
   return meter ? (await meterFacts(db, meter, now)).info : null;

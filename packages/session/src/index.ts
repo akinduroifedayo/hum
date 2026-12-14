@@ -81,6 +81,7 @@ export * from "./triage.ts";
 export * from "./waveform.ts";
 export * from "./week-draft.ts";
 export * from "./week-lock.ts";
+export * from "./week-pms.ts";
 export * from "./work-order-documents.ts";
 export * from "./work-order-lifecycle.ts";
 export * from "./work-order-priority.ts";
