@@ -24,6 +24,8 @@ import {
   parseLabelToken,
   partCountOf,
   partLengthOf,
+  type RequestAgentDecision,
+  type RequestAgentWaiting,
   type RequestCode,
   type RequestDecision,
   type RequestForm,
@@ -50,6 +52,7 @@ import {
   rolesAt,
   siteVisibleTo,
 } from "./access.ts";
+import { agentDecisionsOf, agentWaitingOf } from "./agent-fields.ts";
 import { requesterMessages } from "./comments.ts";
 import { emitEvent } from "./events.ts";
 import { dropWaitingMail, lockSiteMail } from "./mail-delivery.ts";
@@ -1332,6 +1335,18 @@ export function createRequestsService({
          ORDER BY r.created_at DESC, r.id`,
         [siteId, all, personId],
       );
+      const marks = all
+        ? await agentDecisionsOf(
+            pool,
+            res.rows.filter((r) => r.state !== "sent").map((r) => r.id),
+          )
+        : new Map<string, RequestAgentDecision>();
+      const waiting = all
+        ? await agentWaitingOf(
+            pool,
+            res.rows.filter((r) => r.state === "sent").map((r) => r.id),
+          )
+        : new Map<string, RequestAgentWaiting>();
       const states = (await emails(siteId))
         ? await emailUpdatesOf(
             pool,
@@ -1361,6 +1376,8 @@ export function createRequestsService({
               : new Date(p.verified_at).toISOString(),
         })),
         ...(states.has(r.id) ? { email_updates: states.get(r.id) } : {}),
+        ...(marks.has(r.id) ? { agent_decision: marks.get(r.id) } : {}),
+        ...(waiting.has(r.id) ? { agent_waiting: waiting.get(r.id) } : {}),
       }));
     },
 

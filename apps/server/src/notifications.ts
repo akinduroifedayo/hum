@@ -1,5 +1,6 @@
 import {
   type Action,
+  type AgentProposalKind,
   isNotificationKind,
   makesNotification,
   NOTIFICATION_EVENTS,
@@ -363,7 +364,7 @@ export async function canRead(
       // A site's Admins, and the people who could confirm it (#572); never an agent.
       const res = await db.query<{
         site_id: string;
-        kind: "create" | "change" | "priority";
+        kind: AgentProposalKind;
         fields: string[];
       }>(
         `SELECT p.site_id, p.kind, ARRAY(SELECT jsonb_object_keys(p.proposed)) AS fields

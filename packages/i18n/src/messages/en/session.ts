@@ -1068,6 +1068,21 @@ export const session = {
   "session.agentProposals.field.assignees": "Other technicians",
   "session.agentProposals.field.crew": "Crew",
   "session.agentProposals.field.priority": "Priority",
+  "session.agentProposals.field.name": "Name",
+  "session.agentProposals.field.code": "Code",
+  "session.agentProposals.field.assetType": "Asset type",
+  "session.agentProposals.field.assetState": "Asset state",
+  "session.agentProposals.field.location": "Location",
+  "session.agentProposals.field.parentAsset": "Parent asset",
+  "session.agentProposals.field.parentLocation": "Parent location",
+  "session.agentProposals.field.make": "Make",
+  "session.agentProposals.field.model": "Model",
+  "session.agentProposals.field.serialNumber": "Serial number",
+  "session.agentProposals.field.installed": "Installed",
+  "session.agentProposals.field.extraFields": "Extra fields",
+  "session.agentProposals.field.decision": "Decision",
+  "session.agentProposals.field.mergeInto": "Merge into",
+  "session.agentProposals.field.requesterReason": "Reason the requester sees",
   "session.agentProposals.inList.title": "title",
   "session.agentProposals.inList.workType": "work type",
   "session.agentProposals.inList.subType": "sub-type",
@@ -1080,6 +1095,21 @@ export const session = {
   "session.agentProposals.inList.assignees": "other technicians",
   "session.agentProposals.inList.crew": "crew",
   "session.agentProposals.inList.priority": "priority",
+  "session.agentProposals.inList.name": "name",
+  "session.agentProposals.inList.code": "code",
+  "session.agentProposals.inList.assetType": "asset type",
+  "session.agentProposals.inList.assetState": "asset state",
+  "session.agentProposals.inList.location": "location",
+  "session.agentProposals.inList.parentAsset": "parent asset",
+  "session.agentProposals.inList.parentLocation": "parent location",
+  "session.agentProposals.inList.make": "make",
+  "session.agentProposals.inList.model": "model",
+  "session.agentProposals.inList.serialNumber": "serial number",
+  "session.agentProposals.inList.installed": "installed date",
+  "session.agentProposals.inList.extraFields": "extra fields",
+  "session.agentProposals.inList.decision": "decision",
+  "session.agentProposals.inList.mergeInto": "merge target",
+  "session.agentProposals.inList.requesterReason": "reason the requester sees",
   "session.agentProposals.stale.title": "changed the title",
   "session.agentProposals.stale.workType": "changed the work type",
   "session.agentProposals.stale.subType": "changed the sub-type",
@@ -1092,6 +1122,22 @@ export const session = {
   "session.agentProposals.stale.assignees": "changed the other technicians",
   "session.agentProposals.stale.crew": "changed the crew",
   "session.agentProposals.stale.priority": "changed the priority",
+  "session.agentProposals.stale.name": "changed the name",
+  "session.agentProposals.stale.code": "changed the code",
+  "session.agentProposals.stale.assetType": "changed the asset type",
+  "session.agentProposals.stale.assetState": "changed the asset state",
+  "session.agentProposals.stale.location": "moved it to another location",
+  "session.agentProposals.stale.parentAsset": "changed the parent asset",
+  "session.agentProposals.stale.parentLocation": "changed the parent location",
+  "session.agentProposals.stale.make": "changed the make",
+  "session.agentProposals.stale.model": "changed the model",
+  "session.agentProposals.stale.serialNumber": "changed the serial number",
+  "session.agentProposals.stale.installed": "changed the installed date",
+  "session.agentProposals.stale.extraFields": "changed the extra fields",
+  "session.agentProposals.stale.decision": "decided the request",
+  "session.agentProposals.stale.mergeInto": "changed the merge target",
+  "session.agentProposals.stale.requesterReason":
+    "changed the reason the requester sees",
   "session.agentProposals.role.requester": "a Requester",
   "session.agentProposals.role.viewer": "a Viewer",
   "session.agentProposals.role.technician": "a Technician",
@@ -1127,6 +1173,19 @@ export const session = {
     "{code} is Closed, so this can’t be confirmed. Nothing changed.",
   "session.agentProposals.closed.cancelled":
     "{code} is Cancelled, so this can’t be confirmed. Nothing changed.",
+  "session.agentProposals.closed.retired":
+    "{code} is Retired, so this can’t be confirmed. Nothing changed.",
+  "session.agentProposals.closed.requestDecided":
+    "This request was already decided by {name}.",
+  "session.agentProposals.requestDecided.approved":
+    "{name} approved this request at {time}. {agent}’s proposal is closed.",
+  "session.agentProposals.requestDecided.merged":
+    "{name} merged this request at {time}. {agent}’s proposal is closed.",
+  "session.agentProposals.requestDecided.rejected":
+    "{name} rejected this request at {time}. {agent}’s proposal is closed.",
+  "session.agentProposals.decision.approve": "Approve into a work order",
+  "session.agentProposals.decision.merge": "Merge into {code}",
+  "session.agentProposals.decision.reject": "Reject",
   "session.agentProposals.priorityChanged.rescored":
     "Priority changed from {from} to {to}: {asset} was rescored at {time}. Confirm saves Priority {to}.",
   "session.agentProposals.priorityChanged.table":
@@ -1184,10 +1243,16 @@ export const session = {
     "Writes directly. Recorded with your name, {date}.",
   "session.agentGrants.on.override":
     "Writes directly. Recorded with {name}’s name, {date}.",
+  "session.agentGrants.on.assets":
+    "Writes directly. The main photo is always set by a person.",
+  "session.agentGrants.on.triage":
+    "Merges and rejects directly. Approving a request is still a proposal.",
   "session.agentGrants.toast.plan":
     "{agent} now assigns and schedules work orders directly at {site}. New work orders are still proposals.",
   "session.agentGrants.toast.edit":
     "{agent} now writes work type, sub-type and estimate directly at {site}. Titles and descriptions are still proposals.",
+  "session.agentGrants.toast.triage":
+    "{agent} now merges and rejects requests directly at {site}. Approving a request is still a proposal.",
   "session.agentGrants.toast.on":
     "{agent} now writes directly: {row} at {site}.",
   "session.agentGrants.toast.off": "{agent} now proposes: {row} at {site}.",
@@ -1205,9 +1270,14 @@ export const session = {
   "session.agentGrants.last.wrote": "Wrote a change to {code} · {time}",
   "session.agentGrants.last.proposed": "Proposed a change to {code} · {time}",
   "session.agentGrants.last.proposedNew": "Proposed a new work order · {time}",
+  "session.agentGrants.last.proposedNewAsset": "Proposed a new asset · {time}",
+  "session.agentGrants.last.proposedNewLocation":
+    "Proposed a new location · {time}",
   "session.agentGrants.recent": "Recent",
   "session.agentGrants.openInAuditTrail": "Open in audit trail",
   "session.agentGrants.newWorkOrder": "New work order",
+  "session.agentGrants.newAsset": "New asset",
+  "session.agentGrants.newLocation": "New location",
   "session.agentGrants.fields": {
     one: "{count} field",
     other: "{count} fields",
@@ -1218,6 +1288,7 @@ export const session = {
   "session.agentGrants.outcome.edited": "Edited and confirmed by {name}",
   "session.agentGrants.outcome.rejected": "Rejected by {name}",
   "session.agentGrants.outcome.closed": "Closed with the work order",
+  "session.agentGrants.outcome.closedRecord": "Closed",
   "session.notificationSettings.events.pmSummary":
     "Daily summary of PM work orders",
   "session.pm-meter.trigger.time": "Time",

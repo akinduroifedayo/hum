@@ -98,6 +98,9 @@ describe("direct-write grants on the agent page (#573)", () => {
         "Create, assign and schedule work orders",
         "Edit a work order’s title, work type, sub-type, description and estimate",
         "Override a work order’s priority with a reason",
+        // #575's two rows.
+        "Add and edit assets and locations",
+        "Triage requests and pick their urgency",
       ],
     );
     assert.deepEqual(grantSites({ ...copilot, grants: undefined }), []);
@@ -131,6 +134,8 @@ describe("direct-write grants on the agent page (#573)", () => {
         ],
         [false, "Proposals only"],
         [true, "Writes directly. Recorded with your name, 2 Dec."],
+        [false, "Proposals only"],
+        [false, "Proposals only"],
       ],
     );
     const theirs = grantSites({
@@ -171,6 +176,8 @@ describe("direct-write grants on the agent page (#573)", () => {
         [true, false],
         [true, true],
         [true, false],
+        [false, false],
+        [false, false],
       ],
     );
     assert.equal(
@@ -196,6 +203,8 @@ describe("direct-write grants on the agent page (#573)", () => {
         [true, "Paused"],
         [false, "Paused"],
         [true, "Paused"],
+        [false, "Paused"],
+        [false, "Paused"],
       ],
     );
     assert.equal(readOnlyOn(paused, null), true);

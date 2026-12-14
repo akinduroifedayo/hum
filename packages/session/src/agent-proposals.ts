@@ -1,10 +1,25 @@
 import { perLanguage } from "@hum/i18n";
 import { t } from "@hum/i18n/session";
 import type { AgentCallCode } from "./agents.ts";
+import type { AssetValues } from "./asset-types.ts";
+import {
+  type AssetError,
+  type AssetState,
+  assetStates,
+  isAssetRefusal,
+} from "./assets.ts";
+import { type LocationError, TREE_REFUSALS } from "./locations.ts";
 import { bool, isObject, role, SessionViewError, str } from "./parse.ts";
+import { type RequestState, requestStates } from "./requests.ts";
 import { rejectReasonProblem } from "./review.ts";
 import { type Action, can, type Role, roles } from "./roles.ts";
 import { planFields } from "./schedule.ts";
+import {
+  isTriageRefusal,
+  MAX_TRIAGE_REASON_LENGTH,
+  type TriageError,
+  type TriageKind,
+} from "./triage.ts";
 import {
   MAX_WORK_ORDER_REASON_LENGTH,
   moveReasonProblem,
@@ -21,7 +36,10 @@ import {
 import {
   editableWorkOrderFields,
   isWorkOrderRefusal,
+  isWorkType,
+  MAX_WORK_ORDER_TITLE_LENGTH,
   type WorkOrderError,
+  type WorkType,
 } from "./work-orders.ts";
 
 /**
@@ -34,10 +52,55 @@ import {
  * which the server runs.
  */
 
-export type AgentProposalKind = "create" | "change" | "priority";
+/** `create`, `change` and `priority` are on work orders, from before #575. */
+export type AgentProposalKind =
+  | "create"
+  | "change"
+  | "priority"
+  | "asset_create"
+  | "asset_change"
+  | "location_create"
+  | "location_change"
+  | "triage";
 
-/** The fields a proposal can carry, in the order a proposal shows them. */
-export const agentProposalFields = [
+export const agentProposalKinds: readonly AgentProposalKind[] = [
+  "create",
+  "change",
+  "priority",
+  "asset_create",
+  "asset_change",
+  "location_create",
+  "location_change",
+  "triage",
+];
+
+/** The record a proposal is about (#575). */
+export type ProposalTarget = "work_order" | "asset" | "location" | "request";
+
+export function proposalTarget(kind: AgentProposalKind): ProposalTarget {
+  switch (kind) {
+    case "asset_create":
+    case "asset_change":
+      return "asset";
+    case "location_create":
+    case "location_change":
+      return "location";
+    case "triage":
+      return "request";
+    default:
+      return "work_order";
+  }
+}
+
+/** A create has no record until it is confirmed, so it waits only in the tab. */
+export function isCreateProposal(kind: AgentProposalKind): boolean {
+  return (
+    kind === "create" || kind === "asset_create" || kind === "location_create"
+  );
+}
+
+/** A work order's fields, in the order a proposal shows them. */
+export const workOrderProposalFields = [
   "title",
   "work_type",
   "sub_type_id",
@@ -51,12 +114,93 @@ export const agentProposalFields = [
   "crew_id",
   "priority",
 ] as const;
-export type AgentProposalField = (typeof agentProposalFields)[number];
+
+/** An asset's fields, in its create form's order. The main photo is never one: a person sets it. */
+export const assetProposalFields = [
+  "name",
+  "code",
+  "asset_type_id",
+  "state",
+  "location_id",
+  "parent_id",
+  "make",
+  "model",
+  "serial_number",
+  "installed_on",
+  "field_values",
+] as const;
+
+export const locationProposalFields = ["name", "code", "parent_id"] as const;
+
+/**
+ * A triage proposal: the decision, then what it carries. An approve's
+ * suggested urgency is not a field; a person always picks it (WO rule 6).
+ */
+export const triageProposalFields = [
+  "decision",
+  "title",
+  "work_type",
+  "merge_into",
+  "requester_reason",
+] as const;
+
+export type AgentProposalField =
+  | (typeof workOrderProposalFields)[number]
+  | (typeof assetProposalFields)[number]
+  | (typeof locationProposalFields)[number]
+  | (typeof triageProposalFields)[number];
+
+/** Every field any proposal can carry. */
+export const agentProposalFields: readonly AgentProposalField[] = [
+  ...new Set<AgentProposalField>([
+    ...workOrderProposalFields,
+    ...assetProposalFields,
+    ...locationProposalFields,
+    ...triageProposalFields,
+  ]),
+];
 
 export function isAgentProposalField(
   value: unknown,
 ): value is AgentProposalField {
   return (agentProposalFields as readonly unknown[]).includes(value);
+}
+
+const ASSET_CREATE_FIELDS = assetProposalFields.filter((f) => f !== "code");
+// Location, parent and state change only through an asset command (not yet for agents).
+const ASSET_CHANGE_FIELDS = assetProposalFields.filter(
+  (f) => f !== "location_id" && f !== "parent_id" && f !== "state",
+);
+// Only the server gives a new location its code.
+const LOCATION_CREATE_FIELDS = locationProposalFields.filter(
+  (f) => f !== "code",
+);
+
+/** The fields a kind of proposal may carry, in the order it shows them. */
+export function proposalFieldsOf(
+  kind: AgentProposalKind,
+): readonly AgentProposalField[] {
+  switch (kind) {
+    case "asset_create":
+      return ASSET_CREATE_FIELDS;
+    case "asset_change":
+      return ASSET_CHANGE_FIELDS;
+    case "location_create":
+      return LOCATION_CREATE_FIELDS;
+    case "location_change":
+      return locationProposalFields;
+    case "triage":
+      return triageProposalFields;
+    default:
+      return workOrderProposalFields;
+  }
+}
+
+export function isProposalFieldOf(
+  kind: AgentProposalKind,
+  value: unknown,
+): value is AgentProposalField {
+  return (proposalFieldsOf(kind) as readonly unknown[]).includes(value);
 }
 
 /** Free text an agent writes always waits for a person (AI rules 4 and 5). */
@@ -65,13 +209,28 @@ export const agentTextFields: readonly AgentProposalField[] = [
   "description",
 ];
 
-export type ProposalFieldValue = string | number | string[] | null;
+/** An asset's `field_values` is one field: the type's extra fields by id. */
+export type ProposalFieldValue =
+  | string
+  | number
+  | string[]
+  | AssetValues
+  | null;
+
+/** One extra field of an asset's `field_values`, as shown: one line each. */
+export interface ProposalValuePart {
+  label: string;
+  unit: string | null;
+  value: string;
+}
 
 /** A value as stored, and the names of the records it points at, in order. */
 export interface ProposalValue {
   value: ProposalFieldValue;
-  /** For a sub-type, shift, crew, lead or assignees: their names. Empty otherwise. */
+  /** For a sub-type, shift, crew, lead, assignees, asset type, location, parent or merge target: their names. Empty otherwise. */
   names: string[];
+  /** For `field_values`: each extra field's label, unit and shown value (#575). */
+  parts?: ProposalValuePart[];
 }
 
 /**
@@ -146,11 +305,39 @@ export interface AgentProposalAgent {
   read_only?: { at: string; by_name: string | null } | null;
 }
 
+/**
+ * The record a proposal is about. A work order's code and title; an asset's
+ * code and name; a location's code (else its name) and name; a request's
+ * place code and the start of its text. Status is null for a location.
+ */
 export interface AgentProposalRecord {
   id: string;
   code: string;
   title: string;
-  status: WorkOrderStatus;
+  status: WorkOrderStatus | AssetState | RequestState | null;
+  /** Absent in answers from before #575: a work order. */
+  target?: ProposalTarget;
+}
+
+/** Why a waiting proposal closed: the record was Closed, Cancelled or Retired, or the request was decided another way. */
+export type AgentProposalClosedAs =
+  | "closed"
+  | "cancelled"
+  | "retired"
+  | "request_decided";
+
+export const agentProposalClosedAs: readonly AgentProposalClosedAs[] = [
+  "closed",
+  "cancelled",
+  "retired",
+  "request_decided",
+];
+
+/** How a request was decided by a person while a triage proposal waited. */
+export interface AgentProposalRequestDecision {
+  state: Exclude<RequestState, "sent">;
+  by_name: string | null;
+  at: string;
 }
 
 /** Where a create would put its work order: the asset or location, and its path. */
@@ -212,12 +399,14 @@ export interface AgentProposalView {
   undo_until: string | null;
   /** The reject reason, once rejected. */
   reject_reason: string | null;
-  /** Set when closed: the record was Closed or Cancelled. */
-  closed_as: "closed" | "cancelled" | null;
+  /** Set when closed: the record was Closed, Cancelled or Retired, or the request decided another way. */
+  closed_as: AgentProposalClosedAs | null;
   /** The record's field versions the reader saw, sent back on confirm. */
   seen: Record<string, number>;
-  /** A create's urgency choice; null otherwise. */
+  /** A work order create's or triage approve's urgency choice; null otherwise. */
   urgency: AgentProposalUrgency | null;
+  /** A triage proposal closed because a person decided the request: who, how and when (#575). */
+  request_decision?: AgentProposalRequestDecision | null;
 }
 
 /** One row of the `Agent proposals` tab and the phone list. */
@@ -254,16 +443,28 @@ export interface AgentProposalDetail {
   earlier: AgentProposalEarlier[];
 }
 
-/** `GET /api/work-orders/:id/agent-proposals`: every waiting one, oldest first. */
-export interface WorkOrderProposals {
+/**
+ * `GET /api/{work-orders,assets,locations,requests}/:id/agent-proposals`
+ * (#575): every waiting one, oldest first. A request's then ends with its
+ * newest triage proposal closed as `request_decided`, with `request_decision`.
+ */
+export interface RecordProposals {
   proposals: AgentProposalView[];
 }
+
+/** `GET /api/work-orders/:id/agent-proposals`. */
+export type WorkOrderProposals = RecordProposals;
 
 /** What the agent reads back of its own proposal. Inside an Undo it still reads waiting. */
 export interface AgentOwnProposal {
   id: string;
   kind: AgentProposalKind;
   site_id: string;
+  /** The record it is about; a work order in answers from before #575. */
+  target: ProposalTarget;
+  /** That record, once it exists: a create's only after confirming. */
+  record: { id: string; code: string | null } | null;
+  /** The work order it is about or made (a confirmed triage approve's too). */
   work_order_id: string | null;
   work_order_code: string | null;
   state: AgentProposalState;
@@ -276,7 +477,7 @@ export interface AgentOwnProposal {
     saved: ProposalFieldValue | null;
     outcome: ProposalOutcome | null;
   }[];
-  /** A create's suggested urgency, and the one the person picked. */
+  /** A work order create's or triage approve's suggested urgency, and the one the person picked. */
   urgency: { suggested: Urgency | null; picked: Urgency | null } | null;
   decided: AgentProposalDecided | null;
   reject_reason: string | null;
@@ -304,7 +505,7 @@ export interface AgentProposalConfirm {
   edits?: Partial<Record<AgentProposalField, ProposalFieldValue>>;
   /** For each field changed since the proposal: keep the record's value or the agent's. */
   choices?: Partial<Record<AgentProposalField, "now" | "proposed">>;
-  /** A create: the urgency the person picked, and the priority they saw for it. */
+  /** A work order create or triage approve: the urgency the person picked, and the priority they saw for it. */
   urgency?: Urgency;
   priority?: Priority;
 }
@@ -314,8 +515,10 @@ export const MAX_PROPOSAL_REASON_LENGTH = MAX_WORK_ORDER_REASON_LENGTH;
 /** What a confirm, reject or undo answers. */
 export interface AgentProposalDecision {
   proposal: AgentProposalView;
-  /** A confirmed create: the work order it made. */
+  /** A confirmed work order create or triage approve: the work order it made. */
   work_order?: { id: string; code: string };
+  /** A confirmed asset or location create: the record it made, for `Open AST-0312` (#575). */
+  record?: { target: ProposalTarget; id: string; code: string };
 }
 
 /** Why Hum refused an agent's proposing call. Each comes with a plain `reason`. */
@@ -340,6 +543,10 @@ export interface AgentProposeError {
 
 export type AgentProposalError =
   | WorkOrderError
+  /** The asset's, location's or request's own rules refused the change (#575). */
+  | AssetError
+  | LocationError
+  | TriageError
   | {
       error: "already_decided";
       state: AgentProposalState;
@@ -348,6 +555,10 @@ export type AgentProposalError =
   | { error: "proposal_changed"; proposal: AgentProposalView }
   | { error: "priority_changed"; proposal: AgentProposalView }
   | { error: "work_order_locked"; proposal: AgentProposalView }
+  /** The asset was retired while the proposal waited: it closed. */
+  | { error: "asset_retired"; proposal: AgentProposalView }
+  /** A person decided the request while the proposal waited: it closed. */
+  | { error: "request_decided"; proposal: AgentProposalView }
   | {
       error: "invalid";
       field: "reason" | "urgency" | "choices" | "priority";
@@ -362,6 +573,10 @@ export function proposalActions(
   kind: AgentProposalKind,
   fields: readonly string[],
 ): Action[] {
+  const target = proposalTarget(kind);
+  if (target === "asset" || target === "location")
+    return ["editAssetsAndLocations"];
+  if (target === "request") return ["triageRequests"];
   if (kind === "create") return ["planWorkOrders"];
   if (kind === "priority") return ["overridePriority"];
   const plan: readonly string[] = planFields;
@@ -389,6 +604,20 @@ const FIELD_LABELS: Record<AgentProposalField, string> = perLanguage(() => ({
   assignee_ids: t("session.agentProposals.field.assignees"),
   crew_id: t("session.agentProposals.field.crew"),
   priority: t("session.agentProposals.field.priority"),
+  name: t("session.agentProposals.field.name"),
+  code: t("session.agentProposals.field.code"),
+  asset_type_id: t("session.agentProposals.field.assetType"),
+  state: t("session.agentProposals.field.assetState"),
+  location_id: t("session.agentProposals.field.location"),
+  parent_id: t("session.agentProposals.field.parentAsset"),
+  make: t("session.agentProposals.field.make"),
+  model: t("session.agentProposals.field.model"),
+  serial_number: t("session.agentProposals.field.serialNumber"),
+  installed_on: t("session.agentProposals.field.installed"),
+  field_values: t("session.agentProposals.field.extraFields"),
+  decision: t("session.agentProposals.field.decision"),
+  merge_into: t("session.agentProposals.field.mergeInto"),
+  requester_reason: t("session.agentProposals.field.requesterReason"),
 }));
 
 const FIELD_IN_LIST: Record<AgentProposalField, string> = perLanguage(() => ({
@@ -404,6 +633,20 @@ const FIELD_IN_LIST: Record<AgentProposalField, string> = perLanguage(() => ({
   assignee_ids: t("session.agentProposals.inList.assignees"),
   crew_id: t("session.agentProposals.inList.crew"),
   priority: t("session.agentProposals.inList.priority"),
+  name: t("session.agentProposals.inList.name"),
+  code: t("session.agentProposals.inList.code"),
+  asset_type_id: t("session.agentProposals.inList.assetType"),
+  state: t("session.agentProposals.inList.assetState"),
+  location_id: t("session.agentProposals.inList.location"),
+  parent_id: t("session.agentProposals.inList.parentAsset"),
+  make: t("session.agentProposals.inList.make"),
+  model: t("session.agentProposals.inList.model"),
+  serial_number: t("session.agentProposals.inList.serialNumber"),
+  installed_on: t("session.agentProposals.inList.installed"),
+  field_values: t("session.agentProposals.inList.extraFields"),
+  decision: t("session.agentProposals.inList.decision"),
+  merge_into: t("session.agentProposals.inList.mergeInto"),
+  requester_reason: t("session.agentProposals.inList.requesterReason"),
 }));
 
 const STALE_CHANGE: Record<AgentProposalField, string> = perLanguage(() => ({
@@ -419,7 +662,32 @@ const STALE_CHANGE: Record<AgentProposalField, string> = perLanguage(() => ({
   assignee_ids: t("session.agentProposals.stale.assignees"),
   crew_id: t("session.agentProposals.stale.crew"),
   priority: t("session.agentProposals.stale.priority"),
+  name: t("session.agentProposals.stale.name"),
+  code: t("session.agentProposals.stale.code"),
+  asset_type_id: t("session.agentProposals.stale.assetType"),
+  state: t("session.agentProposals.stale.assetState"),
+  location_id: t("session.agentProposals.stale.location"),
+  parent_id: t("session.agentProposals.stale.parentAsset"),
+  make: t("session.agentProposals.stale.make"),
+  model: t("session.agentProposals.stale.model"),
+  serial_number: t("session.agentProposals.stale.serialNumber"),
+  installed_on: t("session.agentProposals.stale.installed"),
+  field_values: t("session.agentProposals.stale.extraFields"),
+  decision: t("session.agentProposals.stale.decision"),
+  merge_into: t("session.agentProposals.stale.mergeInto"),
+  requester_reason: t("session.agentProposals.stale.requesterReason"),
 }));
+
+// A location's parent is a location; an asset's is an asset.
+const PARENT_LOCATION = perLanguage(() => ({
+  label: t("session.agentProposals.field.parentLocation"),
+  inList: t("session.agentProposals.inList.parentLocation"),
+  stale: t("session.agentProposals.stale.parentLocation"),
+}));
+
+function isLocationKind(kind: AgentProposalKind | undefined): boolean {
+  return kind !== undefined && proposalTarget(kind) === "location";
+}
 
 const ROLE_WITH_ARTICLE: Record<Role, string> = perLanguage(() => ({
   Requester: t("session.agentProposals.role.requester"),
@@ -438,15 +706,30 @@ export function roleWithArticle(role: Role): string {
   return ROLE_WITH_ARTICLE[role];
 }
 
-/** A field's label in the proposal table: `Scheduled`. */
-export function proposalFieldLabel(field: AgentProposalField): string {
+/** A field's label in the proposal table: `Scheduled`. Without a kind, a work order's or an asset's. */
+export function proposalFieldLabel(
+  field: AgentProposalField,
+  kind?: AgentProposalKind,
+): string {
+  if (field === "parent_id" && isLocationKind(kind))
+    return PARENT_LOCATION.label;
   return FIELD_LABELS[field];
 }
 
+function inList(field: AgentProposalField, kind?: AgentProposalKind): string {
+  if (field === "parent_id" && isLocationKind(kind))
+    return PARENT_LOCATION.inList;
+  return FIELD_IN_LIST[field];
+}
+
+/** In the kind's own order; without a kind, a work order's, then an asset's, then triage's. */
 export function sortProposalFields<T extends string>(
   fields: readonly T[],
+  kind?: AgentProposalKind,
 ): T[] {
-  const order: readonly string[] = agentProposalFields;
+  const order: readonly string[] = kind
+    ? proposalFieldsOf(kind)
+    : agentProposalFields;
   return [...fields].sort((a, b) => order.indexOf(a) - order.indexOf(b));
 }
 
@@ -463,10 +746,16 @@ function andList(items: readonly string[]): string {
 }
 
 /** What changes, for a tab row: `Scheduled, shift and lead`. */
-export function whatChanges(fields: readonly AgentProposalField[]): string {
-  const [first, ...rest] = sortProposalFields(fields);
+export function whatChanges(
+  fields: readonly AgentProposalField[],
+  kind?: AgentProposalKind,
+): string {
+  const [first, ...rest] = sortProposalFields(fields, kind);
   if (!first) return "";
-  return andList([FIELD_LABELS[first], ...rest.map((f) => FIELD_IN_LIST[f])]);
+  return andList([
+    proposalFieldLabel(first, kind),
+    ...rest.map((f) => inList(f, kind)),
+  ]);
 }
 
 /** `Only a Planner at D02 can confirm this. It waits for Priya Nair and Lena Okafor.` */
@@ -529,24 +818,88 @@ export function staleLine(
   agentName: string,
   changedTime: string,
   proposedTime: string,
+  kind?: AgentProposalKind,
 ): string {
   return t("session.agentProposals.staleLine", {
     name: row.changed_since?.by_name ?? t("session.agentProposals.someone"),
-    change: STALE_CHANGE[row.field],
+    change:
+      row.field === "parent_id" && isLocationKind(kind)
+        ? PARENT_LOCATION.stale
+        : STALE_CHANGE[row.field],
     time: changedTime,
     agent: agentName,
     proposed: proposedTime,
   });
 }
 
-/** `WO-1042 is Closed, so this can’t be confirmed. Nothing changed.` */
+/**
+ * `WO-1042 is Closed, so this can’t be confirmed. Nothing changed.`, or for a
+ * request decided another way, what the agent reads: `This request was
+ * already decided by Lena Okafor.`
+ */
 export function closedLine(
   code: string,
-  closedAs: "closed" | "cancelled",
+  closedAs: AgentProposalClosedAs,
+  decidedBy?: string | null,
 ): string {
-  return closedAs === "closed"
-    ? t("session.agentProposals.closed.closed", { code })
-    : t("session.agentProposals.closed.cancelled", { code });
+  switch (closedAs) {
+    case "closed":
+      return t("session.agentProposals.closed.closed", { code });
+    case "cancelled":
+      return t("session.agentProposals.closed.cancelled", { code });
+    case "retired":
+      return t("session.agentProposals.closed.retired", { code });
+    case "request_decided":
+      return t("session.agentProposals.closed.requestDecided", {
+        name: decidedBy ?? t("session.agentProposals.someone"),
+      });
+  }
+}
+
+/** `Lena Okafor approved this request at 09:14. Plant Copilot’s proposal is closed.`; `time` is already in the site's clock. */
+export function requestDecidedLine(
+  decision: AgentProposalRequestDecision,
+  agentName: string,
+  time: string,
+): string {
+  const name = decision.by_name ?? t("session.agentProposals.someone");
+  switch (decision.state) {
+    case "approved":
+      return t("session.agentProposals.requestDecided.approved", {
+        name,
+        time,
+        agent: agentName,
+      });
+    case "merged":
+      return t("session.agentProposals.requestDecided.merged", {
+        name,
+        time,
+        agent: agentName,
+      });
+    case "rejected":
+      return t("session.agentProposals.requestDecided.rejected", {
+        name,
+        time,
+        agent: agentName,
+      });
+  }
+}
+
+/** A triage proposal's decision row: `Approve into a work order`, `Merge into WO-1042`, `Reject`. */
+export function triageDecisionLine(
+  decision: TriageKind,
+  mergeCode: string | null,
+): string {
+  switch (decision) {
+    case "approve":
+      return t("session.agentProposals.decision.approve");
+    case "merge":
+      return t("session.agentProposals.decision.merge", {
+        code: mergeCode ?? "",
+      });
+    case "reject":
+      return t("session.agentProposals.decision.reject");
+  }
 }
 
 /** `Priority changed from 2 to 1: AST-0304 was rescored at 09:20. Confirm saves Priority 1.` */
@@ -571,26 +924,70 @@ export function staleFields(view: AgentProposalView): AgentProposalField[] {
   return view.rows.filter((r) => r.changed_since).map((r) => r.field);
 }
 
-/** Whether Confirm may be sent: the reader may decide, it waits, each changed field has a choice or edit, a create has urgency. */
+/**
+ * Whether confirming makes a work order, so a person must pick its urgency
+ * (WO rule 6): a work order create, or a triage approve. Never an asset or
+ * location create.
+ */
+export function proposalNeedsUrgency(
+  kind: AgentProposalKind,
+  decision?: unknown,
+): boolean {
+  return kind === "create" || (kind === "triage" && decision === "approve");
+}
+
+/** A triage proposal's decision, read from its rows; null for any other kind. */
+export function triageDecisionOf(view: {
+  kind: AgentProposalKind;
+  rows: readonly Pick<AgentProposalRow, "field" | "proposed">[];
+}): TriageKind | null {
+  if (view.kind !== "triage") return null;
+  const value = view.rows.find((r) => r.field === "decision")?.proposed.value;
+  return value === "approve" || value === "merge" || value === "reject"
+    ? value
+    : null;
+}
+
+/** Whether Confirm may be sent: the reader may decide, it waits, each changed field has a choice or edit, a work order create or triage approve has urgency. */
 export function mayConfirm(
   view: AgentProposalView,
   pick: Pick<AgentProposalConfirm, "choices" | "edits" | "urgency">,
 ): boolean {
   if (!view.may_decide || view.state !== "waiting") return false;
-  if (view.kind === "create" && !pick.urgency) return false;
+  if (proposalNeedsUrgency(view.kind, triageDecisionOf(view)) && !pick.urgency)
+    return false;
   return staleFields(view).every(
     (f) => pick.choices?.[f] !== undefined || pick.edits?.[f] !== undefined,
   );
 }
 
-/** Two field values are the same; a list of people is the same in any order. */
+/** Two field values are the same; a list of people is the same in any order, and extra fields by id. */
 export function sameProposalValue(
   a: ProposalFieldValue,
   b: ProposalFieldValue,
 ): boolean {
   if (Array.isArray(a) && Array.isArray(b))
     return a.length === b.length && a.every((v) => b.includes(v));
+  if (isValues(a) && isValues(b)) {
+    const keys = Object.keys(a);
+    return (
+      keys.length === Object.keys(b).length &&
+      keys.every((k) => Object.hasOwn(b, k) && a[k] === b[k])
+    );
+  }
   return a === b;
+}
+
+function isValues(value: unknown): value is AssetValues {
+  return (
+    isObject(value) &&
+    Object.values(value).every(
+      (v) =>
+        typeof v === "string" ||
+        (typeof v === "number" && Number.isFinite(v)) ||
+        typeof v === "boolean",
+    )
+  );
 }
 
 /** How one field ended: the person kept the agent's value, changed it, or kept the record's. */
@@ -689,12 +1086,87 @@ export function parseAgentProposalBody(body: unknown):
   return { rest, reason: reason.trim(), sources: refs };
 }
 
-function isFieldValue(value: unknown): value is ProposalFieldValue {
+/** An agent's triage call, as stored in its proposal (#575). */
+export type AgentTriageProposal =
+  | {
+      decision: "approve";
+      title: string;
+      work_type: WorkType;
+      /** Only a suggestion: a person picks urgency at confirm (WO rule 6). */
+      urgency: Urgency | null;
+    }
+  | { decision: "merge"; merge_into: string }
+  | { decision: "reject"; requester_reason: string };
+
+const TRIAGE_KEYS: Record<TriageKind, readonly string[]> = {
+  approve: ["kind", "title", "work_type", "urgency"],
+  merge: ["kind", "work_order_id"],
+  reject: ["kind", "requester_reason"],
+};
+
+/**
+ * Reads an agent's `POST /api/requests/:id/decision` body once its reason and
+ * sources are split off, or null when off-shape. The agent's own `reason` is
+ * why it proposes; the requester's reason is `requester_reason`. An approve
+ * sends no work order id: Hum makes it at confirm. Text rules are checked
+ * with the person's (`triageProblem`).
+ */
+export function parseAgentTriageBody(
+  rest: Record<string, unknown>,
+): AgentTriageProposal | null {
+  const kind = rest.kind;
+  if (kind !== "approve" && kind !== "merge" && kind !== "reject") return null;
+  const keys = Object.keys(rest);
+  if (keys.some((k) => !TRIAGE_KEYS[kind].includes(k))) return null;
+  switch (kind) {
+    case "approve":
+      if (
+        typeof rest.title !== "string" ||
+        rest.title.length > 4 * MAX_WORK_ORDER_TITLE_LENGTH ||
+        !isWorkType(rest.work_type) ||
+        (rest.urgency !== undefined &&
+          rest.urgency !== null &&
+          !isUrgency(rest.urgency))
+      )
+        return null;
+      return {
+        decision: "approve",
+        title: rest.title,
+        work_type: rest.work_type,
+        urgency: isUrgency(rest.urgency) ? rest.urgency : null,
+      };
+    case "merge":
+      if (
+        typeof rest.work_order_id !== "string" ||
+        !UUID.test(rest.work_order_id)
+      )
+        return null;
+      return {
+        decision: "merge",
+        merge_into: rest.work_order_id.toLowerCase(),
+      };
+    case "reject":
+      if (
+        typeof rest.requester_reason !== "string" ||
+        rest.requester_reason.length > 4 * MAX_TRIAGE_REASON_LENGTH
+      )
+        return null;
+      return { decision: "reject", requester_reason: rest.requester_reason };
+  }
+}
+
+/** Only an asset's `field_values` holds an object. */
+function isFieldValue(
+  value: unknown,
+  field?: AgentProposalField,
+): value is ProposalFieldValue {
+  if (field === "field_values") return isValues(value);
   return (
     value === null ||
     typeof value === "string" ||
     typeof value === "number" ||
-    (Array.isArray(value) && value.every((v) => typeof v === "string"))
+    (Array.isArray(value) && value.every((v) => typeof v === "string")) ||
+    (field === undefined && isValues(value))
   );
 }
 
@@ -722,7 +1194,7 @@ export function parseConfirmRequest(
     if (!isObject(body.edits)) return null;
     const edits: AgentProposalConfirm["edits"] = {};
     for (const [k, v] of Object.entries(body.edits)) {
-      if (!isAgentProposalField(k) || !isFieldValue(v)) return null;
+      if (!isAgentProposalField(k) || !isFieldValue(v, k)) return null;
       edits[k] = v;
     }
     out.edits = edits;
@@ -798,7 +1270,7 @@ function oneOf<T extends string>(
   return value as T;
 }
 
-const KINDS: readonly AgentProposalKind[] = ["create", "change", "priority"];
+const KINDS = agentProposalKinds;
 const STATES: readonly AgentProposalState[] = [
   "waiting",
   "confirmed",
@@ -820,9 +1292,20 @@ function fieldValue(value: unknown, path: string): ProposalFieldValue {
 
 function proposalValue(value: unknown, path: string): ProposalValue {
   const body = object(value, path);
+  const parts = nullable(body.parts, (v) =>
+    list(v, `${path}.parts`, (item, p) => {
+      const part = object(item, p);
+      return {
+        label: str(part.label, `${p}.label`),
+        unit: nullable(part.unit, (u) => str(u, `${p}.unit`)),
+        value: str(part.value, `${p}.value`),
+      };
+    }),
+  );
   return {
     value: fieldValue(body.value, `${path}.value`),
     names: list(body.names, `${path}.names`, str),
+    ...(parts ? { parts } : {}),
   };
 }
 
@@ -893,9 +1376,24 @@ export function parseAgentProposalView(
   const agent = object(body.agent, `${path}.agent`);
   const needs = object(body.needs, `${path}.needs`);
   const waits = object(body.waits_for, `${path}.waits_for`);
+  const kind = oneOf(body.kind, KINDS, `${path}.kind`);
+  const requestDecision = nullable(body.request_decision, (v) => {
+    const d = object(v, `${path}.request_decision`);
+    return {
+      state: oneOf(
+        d.state,
+        ["approved", "merged", "rejected"] as const,
+        `${path}.request_decision.state`,
+      ),
+      by_name: nullable(d.by_name, (n) =>
+        str(n, `${path}.request_decision.by_name`),
+      ),
+      at: str(d.at, `${path}.request_decision.at`),
+    };
+  });
   return {
     id: str(body.id, `${path}.id`),
-    kind: oneOf(body.kind, KINDS, `${path}.kind`),
+    kind,
     site_id: str(body.site_id, `${path}.site_id`),
     agent: {
       id: str(agent.id, `${path}.agent.id`),
@@ -920,15 +1418,9 @@ export function parseAgentProposalView(
         };
       }),
     },
-    record: nullable(body.record, (v) => {
-      const r = object(v, `${path}.record`);
-      return {
-        id: str(r.id, `${path}.record.id`),
-        code: str(r.code, `${path}.record.code`),
-        title: str(r.title, `${path}.record.title`),
-        status: oneOf(r.status, workOrderStatuses, `${path}.record.status`),
-      };
-    }),
+    record: nullable(body.record, (v) =>
+      proposalRecord(v, `${path}.record`, kind),
+    ),
     place: nullable(body.place, (v) => {
       const p = object(v, `${path}.place`);
       const location = object(p.location, `${path}.place.location`);
@@ -973,7 +1465,7 @@ export function parseAgentProposalView(
       str(v, `${path}.reject_reason`),
     ),
     closed_as: nullable(body.closed_as, (v) =>
-      oneOf(v, ["closed", "cancelled"] as const, `${path}.closed_as`),
+      oneOf(v, agentProposalClosedAs, `${path}.closed_as`),
     ),
     seen: (() => {
       const seen = versions(body.seen);
@@ -1006,6 +1498,47 @@ export function parseAgentProposalView(
         }),
       };
     }),
+    ...(requestDecision ? { request_decision: requestDecision } : {}),
+  };
+}
+
+const TARGETS: readonly ProposalTarget[] = [
+  "work_order",
+  "asset",
+  "location",
+  "request",
+];
+
+const STATUSES: Record<ProposalTarget, readonly string[] | null> = {
+  work_order: workOrderStatuses,
+  asset: assetStates,
+  location: null,
+  request: requestStates,
+};
+
+function proposalRecord(
+  value: unknown,
+  path: string,
+  kind: AgentProposalKind,
+): AgentProposalRecord {
+  const r = object(value, path);
+  const target =
+    r.target === undefined
+      ? proposalTarget(kind)
+      : oneOf(r.target, TARGETS, `${path}.target`);
+  const statuses = STATUSES[target];
+  return {
+    id: str(r.id, `${path}.id`),
+    code: str(r.code, `${path}.code`),
+    title: str(r.title, `${path}.title`),
+    status: statuses
+      ? (oneOf(
+          r.status,
+          statuses,
+          `${path}.status`,
+        ) as AgentProposalRecord["status"])
+      : null,
+    target,
   };
 }
 
@@ -1067,8 +1600,8 @@ export function parseAgentProposalDetail(value: unknown): AgentProposalDetail {
   };
 }
 
-/** Reads `GET /api/work-orders/:id/agent-proposals`, or throws SessionViewError. */
-export function parseWorkOrderProposals(value: unknown): WorkOrderProposals {
+/** Reads a record's `GET …/:id/agent-proposals` (#575), or throws SessionViewError. */
+export function parseRecordProposals(value: unknown): RecordProposals {
   const body = object(value, "proposals");
   return {
     proposals: list(body.proposals, "proposals", (v, path) =>
@@ -1076,6 +1609,10 @@ export function parseWorkOrderProposals(value: unknown): WorkOrderProposals {
     ),
   };
 }
+
+/** Reads `GET /api/work-orders/:id/agent-proposals`, or throws SessionViewError. */
+export const parseWorkOrderProposals: (value: unknown) => WorkOrderProposals =
+  parseRecordProposals;
 
 /** Reads what a confirm, reject or undo answers, or throws SessionViewError. */
 export function parseAgentProposalDecision(
@@ -1089,24 +1626,52 @@ export function parseAgentProposalDecision(
       code: str(order.code, "work_order.code"),
     };
   });
+  const record = nullable(body.record, (r) => {
+    const rec = object(r, "record");
+    return {
+      target: oneOf(rec.target, TARGETS, "record.target"),
+      id: str(rec.id, "record.id"),
+      code: str(rec.code, "record.code"),
+    };
+  });
   return {
     proposal: parseAgentProposalView(body.proposal),
     ...(made ? { work_order: made } : {}),
+    ...(record ? { record } : {}),
   };
 }
 
 function ownProposal(value: unknown, path: string): AgentOwnProposal {
   const body = object(value, path);
+  const kind = oneOf(body.kind, KINDS, `${path}.kind`);
+  const workOrderId = nullable(body.work_order_id, (v) =>
+    str(v, `${path}.work_order_id`),
+  );
+  const workOrderCode = nullable(body.work_order_code, (v) =>
+    str(v, `${path}.work_order_code`),
+  );
   return {
     id: str(body.id, `${path}.id`),
-    kind: oneOf(body.kind, KINDS, `${path}.kind`),
+    kind,
     site_id: str(body.site_id, `${path}.site_id`),
-    work_order_id: nullable(body.work_order_id, (v) =>
-      str(v, `${path}.work_order_id`),
-    ),
-    work_order_code: nullable(body.work_order_code, (v) =>
-      str(v, `${path}.work_order_code`),
-    ),
+    target:
+      body.target === undefined
+        ? proposalTarget(kind)
+        : oneOf(body.target, TARGETS, `${path}.target`),
+    record:
+      body.record === undefined
+        ? workOrderId
+          ? { id: workOrderId, code: workOrderCode }
+          : null
+        : nullable(body.record, (r) => {
+            const rec = object(r, `${path}.record`);
+            return {
+              id: str(rec.id, `${path}.record.id`),
+              code: nullable(rec.code, (c) => str(c, `${path}.record.code`)),
+            };
+          }),
+    work_order_id: workOrderId,
+    work_order_code: workOrderCode,
     state: oneOf(body.state, STATES, `${path}.state`),
     created_at: str(body.created_at, `${path}.created_at`),
     reason: str(body.reason, `${path}.reason`),
@@ -1165,6 +1730,14 @@ export function parseAgentProposalError(
   // The work order's own rules refused the change: no proposal comes with it.
   if (body.proposal === undefined && isWorkOrderRefusal(body.error))
     return { error: body.error };
+  // So did the asset's, location's or request's (#575).
+  if (
+    body.proposal === undefined &&
+    (isAssetRefusal(body.error) ||
+      isTriageRefusal(body.error) ||
+      (TREE_REFUSALS as readonly string[]).includes(body.error))
+  )
+    return { error: body.error } as AgentProposalError;
   try {
     switch (body.error) {
       case "already_decided":
@@ -1180,6 +1753,15 @@ export function parseAgentProposalError(
           error: body.error,
           proposal: parseAgentProposalView(body.proposal),
         };
+      // A proposal that closed comes with it; the same refusal of a granted write doesn't.
+      case "asset_retired":
+      case "request_decided":
+        return body.proposal === undefined
+          ? ({ error: body.error } as AgentProposalError)
+          : {
+              error: body.error,
+              proposal: parseAgentProposalView(body.proposal),
+            };
       case "undo_too_late":
       case "undo_unavailable":
       case "not_found":
