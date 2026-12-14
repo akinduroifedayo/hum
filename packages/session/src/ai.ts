@@ -13,6 +13,7 @@ export const aiFeatures = [
   "ask_hum",
   "triage_suggestions",
   "pm_drafts",
+  "pm_interval_proposals",
   "week_drafts",
   "purchase_suggestions",
   "nameplate_reading",
@@ -125,6 +126,39 @@ export const AI_FEATURES: Record<
       {
         field: "site_history",
         label: t("session.ai.AI_FEATURES.pm_drafts.sends.label.5"),
+      },
+    ],
+  },
+  pm_interval_proposals: {
+    label: t("session.ai.AI_FEATURES.pm_interval_proposals.label"),
+    sends: [
+      {
+        field: "asset_type",
+        label: t("session.ai.AI_FEATURES.pm_interval_proposals.sends.label"),
+      },
+      {
+        field: "pm",
+        label: t("session.ai.AI_FEATURES.pm_interval_proposals.sends.label.2"),
+      },
+      {
+        field: "cycles",
+        label: t("session.ai.AI_FEATURES.pm_interval_proposals.sends.label.3"),
+      },
+      {
+        field: "checks",
+        label: t("session.ai.AI_FEATURES.pm_interval_proposals.sends.label.4"),
+      },
+      {
+        field: "readings",
+        label: t("session.ai.AI_FEATURES.pm_interval_proposals.sends.label.5"),
+      },
+      {
+        field: "work_orders",
+        label: t("session.ai.AI_FEATURES.pm_interval_proposals.sends.label.6"),
+      },
+      {
+        field: "decisions",
+        label: t("session.ai.AI_FEATURES.pm_interval_proposals.sends.label.7"),
       },
     ],
   },

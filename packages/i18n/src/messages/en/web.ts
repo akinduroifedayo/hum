@@ -251,6 +251,8 @@ export const web = {
   "web.ai-copy.aiCopy.useFeature.triage_suggestions":
     "Use AI for triage suggestions",
   "web.ai-copy.aiCopy.useFeature.pm_drafts": "Use AI for PM drafts",
+  "web.ai-copy.aiCopy.useFeature.pm_interval_proposals":
+    "Use AI for PM interval proposals",
   "web.ai-copy.aiCopy.useFeature.week_drafts": "Use AI for week drafts",
   "web.ai-copy.aiCopy.useFeature.purchase_suggestions":
     "Use AI for purchase suggestions",
