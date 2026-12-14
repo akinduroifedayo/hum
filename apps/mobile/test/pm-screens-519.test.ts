@@ -4,12 +4,14 @@ import { t } from "@hum/i18n/mobile";
 import { t as sessionText } from "@hum/i18n/session";
 import type { PmOutcome, PmRow, WorkOrder } from "@hum/session";
 import * as session from "@hum/session";
+import { spacing } from "@hum/tokens";
 import * as contents from "../src/pms/contents.ts";
 import { pmCopy, pmFieldProblemText } from "../src/pms/copy.ts";
 import * as meterForm from "../src/pms/meter-form.ts";
 import * as meterPage from "../src/pms/meter-page.ts";
 import * as text from "../src/pms/meter-text.ts";
 import * as model from "../src/pms/model.ts";
+import type { ProblemFocus } from "../src/pms/problem-focus.ts";
 import * as controls from "../src/pms/state-controls.ts";
 import type { PmNode } from "../src/pms/store.ts";
 import {
@@ -112,8 +114,9 @@ const timeOnly = (): PmRow =>
     next_due_reading: null,
   });
 
-const node = (pm: PmRow): PmNode => ({
+const node = (pm: PmRow, firstMeter = true): PmNode => ({
   pm,
+  firstMeter,
   sync: "synced",
   skip: null,
   refusal: null,
@@ -163,10 +166,12 @@ function entryOf(
     outcomes?: PmOutcome[];
     meters?: Map<string, ReturnType<typeof info>>;
     asset?: Partial<model.PmAsset>;
+    /** The PM was on another meter before. */
+    moved?: boolean;
   } = {},
 ) {
   const [entry] = model.pmEntries({
-    nodes: [node(pm)],
+    nodes: [node(pm, !more.moved)],
     outcomes: more.outcomes ?? [],
     orders: more.orders ?? [],
     assets: [{ ...asset, ...more.asset }],
@@ -185,6 +190,7 @@ const data = (detail: unknown = null) => ({
   online: true,
   timeZone: "America/Chicago",
   facts: { siteShare: 0.1 },
+  meters: { of: () => [runHours, motorStarts] },
   reads: { get: () => null, put: () => {} },
   api: { detail: async () => ({ kind: "ok", value: detail }) },
   discard: () => {},
@@ -323,6 +329,22 @@ describe("PM page: meter-only", () => {
     const cycle = rows(drawn).find((r) => String(r[0]).includes("14,020 hr"));
     assert.ok(cycle, JSON.stringify(rows(drawn)));
     assert.match(String(cycle?.[2]), /WO-1101/);
+  });
+
+  it("gives an old cycle no unit after the PM moved to another meter", () => {
+    const { drawn } = page(
+      entryOf(synced(noTime), {
+        moved: true,
+        outcomes: [outcome({ due_reading: 14_020, ended_reading: 14_010 })],
+      }),
+    );
+    const cycle = rows(drawn).find((r) => String(r[0]).includes("14,020"));
+    assert.ok(cycle, JSON.stringify(rows(drawn)));
+    assert.doesNotMatch(cycle.join(" "), /hr/);
+    const ended = row(drawn, pmCopy.lastOutcome)?.[2];
+    assert.match(String(ended), /14,010/);
+    assert.doesNotMatch(String(ended), /hr/);
+    assert.ok(said(drawn).includes("14,520 hr"));
   });
 });
 
@@ -529,6 +551,7 @@ describe("PM form on a meter PM", () => {
     "PmMeterPreview",
   ];
   const announced: string[] = [];
+  const focused: unknown[] = [];
   const formExtra = {
     ...extra,
     ...meterForm,
@@ -540,6 +563,8 @@ describe("PM form on a meter PM", () => {
     Keyboard: { dismiss: () => {} },
     AccessibilityInfo: {
       announceForAccessibility: (words: string) => announced.push(words),
+      sendAccessibilityEvent: (node: unknown, kind: string) =>
+        focused.push([node, kind]),
     },
   };
 
@@ -579,7 +604,9 @@ describe("PM form on a meter PM", () => {
       onLost: () => {},
     };
     const saved: unknown[] = [];
-    const m = mount(world, "pms/PmForm.tsx", "PmForm", formExtra);
+    const m = mount(world, "pms/PmForm.tsx", "PmForm", formExtra, [
+      "pms/problem-focus.ts",
+    ]);
     const props = () => ({
       data: pms,
       entry,
@@ -611,6 +638,53 @@ describe("PM form on a meter PM", () => {
     assert.equal(body.meter_lead_percent, 10);
     assert.equal(body.interval_days ?? null, null);
     assert.equal(f.saved.length, 1);
+  });
+
+  it("takes each failed save to the first field to fix, in view", async () => {
+    announced.length = 0;
+    focused.length = 0;
+    const f = form();
+    const scrolled: unknown[] = [];
+    const node = (name: string, top: number) => ({
+      name,
+      focus: () => focused.push(name),
+      measureLayout: (_: unknown, done: (x: number, y: number) => void) =>
+        done(0, top),
+    });
+    const refs = (drawn: Drawn) => {
+      const { ref } = named(drawn, "ScrollView")[0] as {
+        ref: { current: unknown };
+      };
+      ref.current = {
+        getInnerViewRef: () => ({}),
+        scrollTo: (to: unknown) => scrolled.push(to),
+      };
+      const { problem } = setup(drawn) as { problem: ProblemFocus };
+      problem.input("meter_interval")(node("interval", 640) as never);
+      problem.choice("meter_id")(meter as never);
+      return drawn;
+    };
+    const meter = node("meter", 580);
+    const { onChange, onPickMeter } = setup(refs(f.show())) as {
+      onChange: (field: string, text: string) => void;
+      onPickMeter: (id: string) => void;
+    };
+    onChange("meter_lead_percent", "100");
+    onChange("meter_interval", "");
+    await savePm(refs(f.show()));
+    refs(f.show());
+    assert.equal(f.sent.length, 0);
+    assert.deepEqual(announced, ["Fix 2 fields to save this PM"]);
+    assert.deepEqual(focused, ["interval"]);
+    assert.deepEqual(scrolled, [{ y: 640 - spacing["3xl"], animated: true }]);
+    await savePm(refs(f.show()));
+    refs(f.show());
+    assert.deepEqual(focused, ["interval", "interval"]);
+    // The meter opens a list: no keyboard, so the screen reader's focus.
+    onPickMeter("");
+    await savePm(refs(f.show()));
+    refs(f.show());
+    assert.deepEqual(focused.at(-1), [meter, "focus"]);
   });
 
   it("shows a server refusal at its meter field", async () => {
@@ -717,6 +791,11 @@ describe("a generated work order's PM group (#519)", () => {
     assert.equal(orderUnit(moved, []), null);
     assert.equal(orderUnit(moved, null), null);
     assert.equal(orderUnit(undefined, both), null);
+    // The server holds an open order's meter, so its unit is the PM's now.
+    const starts = motorStarts.unit;
+    assert.notEqual(starts, "hr");
+    assert.equal(orderUnit(moved, both, true), starts);
+    assert.equal(orderUnit(timeNow, both, true), null);
   });
 
   it("shows a time-only order as before", () => {

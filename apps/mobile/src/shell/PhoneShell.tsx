@@ -1245,11 +1245,12 @@ function Frame({
             ...workOrders,
             pms: {
               list: pmList.map((node) => node.pm),
-              unitOf: (pmId: string) => {
+              unitOf: (pmId: string, open: boolean) => {
                 const node = pmList.find((n) => n.pm.id === pmId);
                 return orderUnit(
                   node,
                   node ? pms.meters.of(node.pm.asset_id) : null,
+                  open,
                 );
               },
               open: (pmId: string) => {

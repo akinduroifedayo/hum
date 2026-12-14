@@ -317,6 +317,8 @@ export interface PmOutcome {
   meter_share?: number | null;
   time_interval_days?: number | null;
   meter_interval?: number | null;
+  /** The cycle's own meter's unit; a synced row comes without it. */
+  meter_unit?: string | null;
 }
 
 export function readPmOutcome(row: unknown): PmOutcome | null {
@@ -345,6 +347,7 @@ export function readPmOutcome(row: unknown): PmOutcome | null {
     outcome.meter_share = number(row.meter_share);
     outcome.time_interval_days = whole(row.time_interval_days);
     outcome.meter_interval = number(row.meter_interval);
+    outcome.meter_unit = text(row.meter_unit) || null;
   }
   return outcome;
 }

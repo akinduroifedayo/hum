@@ -210,17 +210,19 @@ export function savedOrderWords(detail: Pick<PmDetail, "open" | "pm">): {
 }
 
 /**
- * The unit of a synced order's due reading. Its PM may have moved to another
- * meter since, and the phone has no PM versions, so the unit shows only when
- * it can't be wrong: the PM never changed meter, or all of the asset's meters
+ * The unit of a synced order's or cycle's readings. Its PM may have moved to
+ * another meter since, and the phone has no PM versions, so the unit shows
+ * only when it can't be wrong: the order is `open` (the server holds its meter
+ * until it closes), the PM never changed meter, or all of the asset's meters
  * count the same thing. Else null, and the reading is a bare number.
  */
 export function orderUnit(
   node: Pick<PmNode, "pm" | "firstMeter"> | undefined,
   meters: readonly Pick<MeterSummary, "id" | "unit">[] | null,
+  open = false,
 ): string | null {
   if (!node || !meters) return null;
-  if (node.firstMeter)
+  if (node.firstMeter || (open && node.pm.meter_id))
     return meters.find((m) => m.id === node.pm.meter_id)?.unit ?? null;
   const [unit, ...others] = new Set(meters.map((m) => m.unit));
   return others.length ? null : (unit ?? null);

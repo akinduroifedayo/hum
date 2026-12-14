@@ -149,6 +149,7 @@ const metered = {
   meter_share: 1,
   time_interval_days: 90,
   meter_interval: 500,
+  meter_unit: "hr",
 };
 
 function detailOf(pm: Row, more: Record<string, unknown> = {}) {
@@ -408,6 +409,18 @@ describe("PM page with meter triggers (#519)", () => {
       shown,
     );
     assert.match(shown, /14,020 hr/);
+  });
+
+  it("keeps an old cycle's unit after the PM moves to another meter", () => {
+    const old = { ...metered, meter_unit: "km" };
+    const shown = render(
+      { kind: "page", id: PM },
+      { detail: detailOf(pmRow(), { outcomes: [old] }) },
+    );
+    assert.match(shown, /14,000 km/);
+    assert.match(shown, /14,020 km/);
+    assert.match(shown, /% of 500 km/);
+    assert.doesNotMatch(shown, /14,000 hr|at 14,020 hr|% of 500 hr/);
   });
 
   it("titles a meter-only PM's skip by its reading", () => {

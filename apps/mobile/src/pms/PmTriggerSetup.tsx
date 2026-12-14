@@ -20,6 +20,7 @@ import { LoadFailedNote, SkeletonBars } from "../shell/states";
 import { HumText, Press, useShell } from "../shell/ui";
 import { pmCopy } from "./copy.ts";
 import type { MeterBlock } from "./meter-form.ts";
+import type { ProblemFocus } from "./problem-focus.ts";
 
 const TRIGGERS: readonly PmTriggerChoice[] = ["time", "meter", "both"];
 
@@ -31,6 +32,7 @@ const TRIGGERS: readonly PmTriggerChoice[] = ["time", "meter", "both"];
 export function PmTriggerSetup({
   draft,
   block,
+  problem,
   failed,
   addMeter,
   onPickTrigger,
@@ -43,6 +45,8 @@ export function PmTriggerSetup({
 }: {
   draft: PmDraft;
   block: MeterBlock;
+  /** Where a failed save takes focus. */
+  problem: ProblemFocus;
   /** The asset's meters didn't load. */
   failed: boolean;
   /** Who may add a meter, online; null hides `Add meter`. */
@@ -87,6 +91,7 @@ export function PmTriggerSetup({
         <MeterFields
           draft={draft}
           block={block}
+          problem={problem}
           onPickMeter={onPickMeter}
           onChange={onChange}
           onTouch={onTouch}
@@ -231,12 +236,14 @@ function NoMeter({
 function MeterFields({
   draft,
   block,
+  problem,
   onPickMeter,
   onChange,
   onTouch,
 }: {
   draft: PmDraft;
   block: Extract<MeterBlock, { kind: "ready" }>;
+  problem: ProblemFocus;
   onPickMeter: (id: string) => void;
   onChange: (field: PmMeterField, text: string) => void;
   onTouch: (field: PmMeterField) => void;
@@ -248,6 +255,7 @@ function MeterFields({
     <View style={styles.block}>
       <FieldGroup>
         <ChoiceField
+          ref={problem.choice("meter_id")}
           label={meterLabel}
           value={block.value || meterLabel}
           error={block.errors.meter_id}
@@ -257,6 +265,7 @@ function MeterFields({
       </FieldGroup>
       <FieldGroup>
         <Field
+          ref={problem.input("meter_interval")}
           label={sessionText("session.pm-meter.interval")}
           spoken={block.spoken.interval}
           value={draft.meter_interval ?? ""}
@@ -271,6 +280,7 @@ function MeterFields({
       </FieldGroup>
       <FieldGroup>
         <Field
+          ref={problem.input("start_reading")}
           label={sessionText("session.pm-meter.start")}
           value={draft.start_reading ?? ""}
           onChangeText={(text) => onChange("start_reading", text)}
@@ -284,6 +294,7 @@ function MeterFields({
       </FieldGroup>
       <FieldGroup>
         <Field
+          ref={problem.input("meter_lead_percent")}
           label={sessionText("session.pm-meter.lead")}
           spoken={block.spoken.lead}
           value={draft.meter_lead_percent ?? ""}

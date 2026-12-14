@@ -87,6 +87,7 @@ import {
   cycleRowText,
   meterSettingRows,
   openOrderLines,
+  orderUnit,
   readingOf,
   type SettingRow,
   savedOrderWords,
@@ -1177,6 +1178,7 @@ function PageBody({
   ).view;
   const meter = view.pm.meter ?? null;
   const unit = meter?.unit ?? null;
+  const cycleUnit = orderUnit(node, data.meters.of(pm.asset_id));
   const meterNote = shown(remote)?.meter_note ?? null;
   const meterRows = meterSettingRows(pm, {
     meter,
@@ -1280,7 +1282,7 @@ function PageBody({
           }
         >
           {openRow}
-          <LastOutcomeRow last={view.last} unit={unit} />
+          <LastOutcomeRow last={view.last} unit={cycleUnit} />
         </PmNextDue>
       ) : (
         <Section>
@@ -1296,7 +1298,7 @@ function PageBody({
             plain
           />
           {openRow}
-          <LastOutcomeRow last={view.last} unit={unit} />
+          <LastOutcomeRow last={view.last} unit={cycleUnit} />
         </Section>
       )}
       {skipTarget || editable || offer ? (
@@ -1321,7 +1323,7 @@ function PageBody({
       <ContentsSections data={data} view={remote} pm={pm} onPush={onPush} />
       <HistorySection
         history={entry.history}
-        unit={unit}
+        unit={cycleUnit}
         onOpenWorkOrder={onOpenWorkOrder}
       />
       <Section title={pmCopy.schedule}>

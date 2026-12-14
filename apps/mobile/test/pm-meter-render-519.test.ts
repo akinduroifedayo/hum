@@ -135,6 +135,10 @@ function setup(
     onPickMeter: (x: unknown) => calls.push(["meter", x]),
     onChange: (f: unknown, v: unknown) => calls.push(["change", f, v]),
     onTouch: (f: unknown) => calls.push(["touch", f]),
+    problem: {
+      input: (f: unknown) => `input ${f}`,
+      choice: (f: unknown) => `choice ${f}`,
+    },
     onRetry: () => calls.push(["retry"]),
     onMeterAdded: () => calls.push(["added"]),
     children: timeBlock(),
@@ -196,6 +200,17 @@ describe("setup: trigger cards and blocks", () => {
     const s = said(drawn);
     assert.ok(s.includes("TIME BLOCK"));
     assert.ok(s.includes("or, whichever comes first"));
+    assert.deepEqual(
+      [...named(drawn, "ChoiceField"), ...named(drawn, "Field")].map(
+        (field) => field.ref,
+      ),
+      [
+        "choice meter_id",
+        "input meter_interval",
+        "input start_reading",
+        "input meter_lead_percent",
+      ],
+    );
     assert.deepEqual(
       named(drawn, "ChoiceField")[0]?.value,
       "Run hours · last 14,280 hr",

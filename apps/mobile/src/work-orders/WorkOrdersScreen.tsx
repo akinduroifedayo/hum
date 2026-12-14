@@ -423,7 +423,7 @@ export interface PhoneWorkOrders {
   pms?: {
     list: readonly PmRow[];
     /** The unit of the PM's meter, when the phone holds it. */
-    unitOf: (pmId: string) => string | null;
+    unitOf: (pmId: string, open: boolean) => string | null;
     open: ((pmId: string) => void) | null;
   };
 }
@@ -904,7 +904,12 @@ function WorkOrderPage({
   const pmFlag = orderFlag(order, data.pms?.list ?? [], asset?.state);
   const provenance = orderProvenance(
     withPmNames(order, data.pms?.list ?? []),
-    pmId ? (data.pms?.unitOf(pmId) ?? null) : null,
+    pmId
+      ? (data.pms?.unitOf(
+          pmId,
+          !["complete", "closed", "cancelled"].includes(order.status),
+        ) ?? null)
+      : null,
   );
   const pmNumber = provenance?.number ?? null;
   const openPm = data.pms?.open ?? null;

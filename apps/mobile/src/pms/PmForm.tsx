@@ -81,6 +81,7 @@ import { PmMeterPreview } from "./PmMeterPreview";
 import { Layer } from "./PmPages";
 import type { PhonePms } from "./PmsScreen";
 import { PmTriggerSetup } from "./PmTriggerSetup";
+import { useProblemFocus } from "./problem-focus.ts";
 
 type Setup = "checklist" | "instructions" | "parts" | null;
 
@@ -118,6 +119,7 @@ export function PmForm({
   const { platform } = useShell();
   const ios = platform === "ios";
   const bottomInset = useBottomInset();
+  const problem = useProblemFocus();
   const background = useBackground();
   const [start] = useState<PmDraft>(() =>
     entry ? pmDraftOf(entry.node.pm) : newPmDraft(data.today),
@@ -219,8 +221,10 @@ export function PmForm({
 
   const submit = async () => {
     setAttempted(true);
-    if (gate.kind === "fix")
+    if (gate.kind === "fix") {
       AccessibilityInfo.announceForAccessibility(gate.title);
+      problem.focus(gate.fields[0]);
+    }
     if (gate.kind !== "save" || !save.enabled) return;
     Keyboard.dismiss();
     setBusy(true);
@@ -319,6 +323,7 @@ export function PmForm({
         <KeyboardAvoidingView behavior="padding" style={styles.fill}>
           <BusyForm value={busy}>
             <ScrollView
+              ref={problem.scroll}
               keyboardShouldPersistTaps="handled"
               contentContainerStyle={[
                 styles.body,
@@ -379,6 +384,7 @@ export function PmForm({
                   />
                 ) : (
                   <ChoiceField
+                    ref={problem.choice("asset_id")}
                     label={pmCopy.asset}
                     value={asset?.name ?? pmCopy.chooseAsset}
                     error={errorFor("asset_id")}
@@ -386,6 +392,7 @@ export function PmForm({
                   />
                 )}
                 <Field
+                  ref={problem.input("title")}
                   label={pmCopy.titleLabel}
                   value={draft.title}
                   onChangeText={(text) => set("title", text)}
@@ -397,6 +404,7 @@ export function PmForm({
               <PmTriggerSetup
                 draft={draft}
                 block={block}
+                problem={problem}
                 failed={data.meters.failed}
                 addMeter={
                   data.online && asset
@@ -426,6 +434,7 @@ export function PmForm({
               >
                 <FieldGroup>
                   <Field
+                    ref={problem.input("interval_days")}
                     label={pmCopy.interval}
                     spoken={pmCopy.intervalLabel}
                     value={draft.interval_days}
@@ -438,6 +447,7 @@ export function PmForm({
                 </FieldGroup>
                 <FieldGroup>
                   <ChoiceField
+                    ref={problem.choice("start_on")}
                     label={pmCopy.startDate}
                     value={
                       draft.start_on
@@ -462,6 +472,7 @@ export function PmForm({
                 {modeField}
                 <FieldGroup>
                   <Field
+                    ref={problem.input("lead_days")}
                     label={pmCopy.leadDays}
                     value={draft.lead_days}
                     onChangeText={(text) => set("lead_days", text)}
@@ -489,6 +500,7 @@ export function PmForm({
                   onPress={() => setPicking("sub_type")}
                 />
                 <Field
+                  ref={problem.input("estimated_hours")}
                   label={pmCopy.hoursShort}
                   spoken={pmCopy.estimatedHours}
                   value={draft.estimated_hours}
@@ -533,6 +545,7 @@ export function PmForm({
                   {draft.tolerance === "pm" ? (
                     <FieldGroup>
                       <Field
+                        ref={problem.input("tolerance_share")}
                         label={pmCopy.tolerancePercent}
                         value={draft.tolerance_percent}
                         onChangeText={(text) => set("tolerance_percent", text)}

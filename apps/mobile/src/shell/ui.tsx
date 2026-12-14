@@ -460,6 +460,7 @@ export function Inert({ children }: { children: ReactNode }) {
 }
 
 export function Press({
+  ref,
   label,
   hint,
   role = "button",
@@ -474,6 +475,7 @@ export function Press({
   pressedStyle,
   children,
 }: {
+  ref?: Ref<HostInstance>;
   label: string;
   hint?: string;
   role?: AccessibilityRole;
@@ -500,6 +502,7 @@ export function Press({
     }).start();
   return (
     <AnimatedPressable
+      ref={ref}
       accessibilityRole={role}
       accessibilityLabel={spokenText(label)}
       accessibilityHint={hint}

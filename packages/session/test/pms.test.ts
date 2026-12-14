@@ -160,6 +160,16 @@ describe("reading PM rows", () => {
       [2, 1],
     );
     assert.equal(readPmOutcome({ ...a, outcome: "done" }), null);
+    const metered = { ...a, governing: "meter", due_reading: 1_000 };
+    assert.equal(
+      readPmOutcome({ ...metered, meter_unit: "hr" })?.meter_unit,
+      "hr",
+    );
+    assert.equal(readPmOutcome(metered)?.meter_unit, null);
+    assert.equal(
+      "meter_unit" in (readPmOutcome({ ...a, meter_unit: "hr" }) ?? {}),
+      false,
+    );
   });
 });
 

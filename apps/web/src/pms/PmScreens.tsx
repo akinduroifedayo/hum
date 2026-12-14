@@ -5,10 +5,8 @@ import {
   PM_DEFAULT_SHARE,
   type PmCarriesRefusal,
   type PmDraft,
-  type PmDueView,
   type PmField,
   type PmOutcome,
-  type PmPointFormat,
   type PmPreview,
   type PmRow as PmRowData,
   type PmStateFilter,
@@ -660,7 +658,6 @@ function PmRecord({
       ? pmSkipTarget({ ...view, pm })
       : pmRowSkipTarget(view, detail.open);
   const openText = detail.open ? pmOpenOrderText(detail.open, points) : null;
-  const lastGoverned = view.last ? pmGovernedText(view.last, points) : null;
   const mayEdit = pms.may.build && pms.online && view.state !== "ended";
   const maySkip = pms.may.skip && pms.online && target !== null;
   const offer = pmSwitchOffer(view, pms.may, pms.online);
@@ -826,10 +823,12 @@ function PmRecord({
             <OutcomeBadge outcome={view.last} />
             {view.last ? (
               <p className="pm-meta">
-                {cycleHappenedText(view.last, today, unit)}
+                {cycleHappenedText(view.last, today, cycleUnit(view.last))}
               </p>
             ) : null}
-            {lastGoverned ? <p className="pm-meta">{lastGoverned}</p> : null}
+            {view.last ? (
+              <Governed className="pm-meta" outcome={view.last} today={today} />
+            ) : null}
           </div>
         </div>
         <div className="pm-columns">
@@ -867,19 +866,26 @@ function PmRecord({
                       {detail.outcomes.map((o) => (
                         <tr key={o.id}>
                           <td className="wo-mono-reading">
-                            {pmPointsText(o, points) ?? t("web.pms.notSet")}
+                            {pmPointsText(
+                              o,
+                              pointFormat(today, cycleUnit(o)),
+                            ) ?? t("web.pms.notSet")}
                           </td>
                           <td>
                             <OutcomeBadge outcome={o} />
                           </td>
                           <td>
                             <WithOrderLink
-                              text={cycleHappenedText(o, today, unit)}
+                              text={cycleHappenedText(o, today, cycleUnit(o))}
                               code={o.work_order_code}
                               id={o.work_order_id}
                               onOpen={onOpenWorkOrder}
                             />
-                            <Governed outcome={o} points={points} />
+                            <Governed
+                              className="pm-muted"
+                              outcome={o}
+                              today={today}
+                            />
                           </td>
                         </tr>
                       ))}
@@ -1025,15 +1031,20 @@ function PmRecord({
   );
 }
 
+/** A cycle's own meter's unit: its PM may have moved to another meter since. */
+const cycleUnit = (outcome: PmOutcome) => outcome.meter_unit ?? "";
+
 function Governed({
+  className,
   outcome,
-  points,
+  today,
 }: {
+  className: string;
   outcome: PmOutcome;
-  points: PmPointFormat;
+  today: string;
 }) {
-  const text = pmGovernedText(outcome, points);
-  return text ? <p className="pm-muted">{text}</p> : null;
+  const text = pmGovernedText(outcome, pointFormat(today, cycleUnit(outcome)));
+  return text ? <p className={className}>{text}</p> : null;
 }
 
 function SettingsReadout({
