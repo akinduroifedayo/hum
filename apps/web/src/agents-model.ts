@@ -3,11 +3,13 @@ import {
   type AgentAdmins,
   type AgentDetail,
   type AgentField,
+  type AgentGrantRefusal,
   type AgentKey,
   type AgentProblem,
   type AgentRow,
   type AgentWithKey,
   COMPANY_ROLES,
+  isAgentGrantCode,
   nameProblem,
   type PersonDetail,
   type PersonRow,
@@ -312,7 +314,16 @@ function roleChange(form: AgentAddForm, event: RoleEvent): AgentAddForm {
 
 /** What the page does with a failed agents call, as for a person's (#51). */
 export function agentFailureEffect(failure: AgentFailure): FailureEffect {
-  return failure.error === "invalid" ? "server_error" : failureEffect(failure);
+  return failure.error === "invalid" || isGrantRefusal(failure)
+    ? "server_error"
+    : failureEffect(failure);
+}
+
+/** A refused grant switch (#573); web has no grant switches yet. */
+function isGrantRefusal(
+  failure: AgentFailure,
+): failure is Extract<AgentFailure, AgentGrantRefusal> {
+  return isAgentGrantCode(failure.error);
 }
 
 /** The message for a problem with one of the add form's fields. */
@@ -351,7 +362,7 @@ function failed(form: AgentAddForm, failure: AgentFailure): AgentAddForm {
       ...form,
       status: editing({ field: failure.field, problem: failure.problem }),
     };
-  const effect = failureEffect(failure);
+  const effect = agentFailureEffect(failure);
   if (effect === "refused" || effect === "signed_out")
     return { ...form, status: { kind: "failed", effect } };
   return {

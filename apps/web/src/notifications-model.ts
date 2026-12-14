@@ -317,6 +317,7 @@ const RECORD_TARGETS: {
   site: () => ({ kind: "notifications" }),
   // Proposal events tell nobody (#572), so no row reaches a person.
   agent_proposal: () => ({ kind: "notifications" }),
+  agent_grant: () => ({ kind: "notifications" }),
 };
 
 /**
