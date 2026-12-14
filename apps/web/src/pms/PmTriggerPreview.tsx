@@ -52,7 +52,7 @@ export function PmTriggerPreviewBody({
           </div>
         </dl>
       ) : null}
-      <table className="pm-settings">
+      <table className="pm-preview-table">
         <thead>
           <tr>
             <td />

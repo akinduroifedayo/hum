@@ -103,3 +103,18 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.pm-preview-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.pm-preview-table :is(th, td) {
+  padding: var(--space-sm) var(--space-sm) var(--space-sm) 0;
+  border-bottom: 1px solid var(--border-hairline);
+  text-align: left;
+  vertical-align: top;
+}
+.pm-preview-table th {
+  color: var(--text-secondary);
+  font-weight: 400;
+}
