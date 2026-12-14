@@ -1819,19 +1819,19 @@ export function createApp({
       const proposal = `${detail}/interval-proposal`;
       app.get(proposal, pmRoute(pmIntervalProposals.waiting));
       app.post(
-        `${proposal}/:proposalId/approve`,
+        `${proposal}/:proposal/approve`,
         pmRoute((person, site, id, _, param) =>
-          pmIntervalProposals.approve(person, site, id, param("proposalId")),
+          pmIntervalProposals.approve(person, site, id, param("proposal")),
         ),
       );
       app.post(
-        `${proposal}/:proposalId/dismiss`,
+        `${proposal}/:proposal/dismiss`,
         pmRoute((person, site, id, body, param) =>
           pmIntervalProposals.dismiss(
             person,
             site,
             id,
-            param("proposalId"),
+            param("proposal"),
             body,
           ),
         ),

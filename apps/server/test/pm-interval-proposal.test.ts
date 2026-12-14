@@ -893,8 +893,9 @@ describe("a longer interval (#526)", () => {
       ),
     );
     const gap: Results = (k) => {
-      const { "Inlet filter condition": filter, ...rest } = allGood(k);
-      return k === 2 ? rest : { ...rest, "Inlet filter condition": filter };
+      const read = allGood(k);
+      if (k === 2) delete read["Inlet filter condition"];
+      return read;
     };
     await pm.cycles(4, gap);
     answer = () => proposal({ interval_days: 15, check: "c1" });
