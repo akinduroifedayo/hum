@@ -170,22 +170,14 @@ export async function agentFieldsFor(
 }
 
 /**
- * What Hum gives a new asset or location itself, never marked as the
- * agent's (#575): the code, always, and a default the agent can leave out.
- * A create with an agent's own value equal to the default reads as Hum's.
+ * The values a granted create writes (#575), a default state included: the
+ * agent made the record in that state. The code is Hum's own.
  */
-// i18n-ignore: column names and values
-const HUM_SET: Record<MarkTarget, { fields: string[]; defaults: object }> = {
-  // A work order's granted create stays out: its marks come from changes.
-  work_order: { fields: [], defaults: {} },
-  asset: {
-    fields: assetProposalFields.filter((f) => f !== "code"),
-    defaults: { state: "in_service" },
-  },
-  location: {
-    fields: locationProposalFields.filter((f) => f !== "code"),
-    defaults: {},
-  },
+const CREATED: Record<MarkTarget, string[]> = {
+  // A work order's create is never written under a grant.
+  work_order: [],
+  asset: assetProposalFields.filter((f) => f !== "code"),
+  location: locationProposalFields.filter((f) => f !== "code"),
 };
 
 /**
@@ -194,7 +186,7 @@ const HUM_SET: Record<MarkTarget, { fields: string[]; defaults: object }> = {
  * is the owner of the fact: a granted one marks the field, and a later
  * change by anyone, a person's offline value included, sets a new version
  * and ends it. A field with no version yet holds its insert's value, so a
- * granted create marks each value it gave, until anyone changes that field.
+ * granted create marks each value it wrote, until anyone changes that field.
  */
 export async function agentGrantFieldsOf(
   db: Db,
@@ -239,11 +231,10 @@ export async function agentGrantFieldsFor(
        WHERE x.table_name = '${table}' AND x.record_id = r.id
          AND x.action = 'create' AND x.grant_actions IS NOT NULL
          AND v.key = ANY($2::text[]) AND NOT r.field_versions ? v.key
-         AND v.value NOT IN ('null', '{}', '[]')
-         AND $3::jsonb -> v.key IS DISTINCT FROM v.value) e
+         AND v.value NOT IN ('null', '{}', '[]')) e
      JOIN person a ON a.id::text = e.created_by
      WHERE r.id = ANY($1::uuid[]) AND e.grant_actions IS NOT NULL`,
-    [ids, HUM_SET[target].fields, JSON.stringify(HUM_SET[target].defaults)],
+    [ids, CREATED[target]],
   );
   const rows = known.flatMap((field) =>
     res.rows

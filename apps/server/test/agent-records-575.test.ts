@@ -386,11 +386,12 @@ describe("outside agents' asset, location and triage proposals (#575)", () => {
     assert.equal(written.body.written.record_id, granted);
     const made = await assetDetail("Vic", granted);
     assert.equal(made.name, "Labeller L-3");
-    // Each value the agent gave is marked; never the code or the default state.
+    // Each value the create wrote is marked, its default state too; never the code.
     const at = await createdAt("asset", granted);
     assert.deepEqual(grantMarks(made), [
       ["location_id", "Grant Bot", at],
       ["name", "Grant Bot", at],
+      ["state", "Grant Bot", at],
     ]);
     assert.deepEqual(opened.agent_grant_fields, [], "a confirmed create");
     const renamed = await call(as("Priya"), "PATCH", `/api/assets/${granted}`, {
@@ -399,6 +400,7 @@ describe("outside agents' asset, location and triage proposals (#575)", () => {
     assert.equal(renamed.status, 200, JSON.stringify(renamed.body));
     assert.deepEqual(grantMarks(await assetDetail("Vic", granted)), [
       ["location_id", "Grant Bot", at],
+      ["state", "Grant Bot", at],
     ]);
     const own = await call(as("Priya"), "POST", `/api/sites/${north}/assets`, {
       name: "Labeller L-4",
@@ -953,22 +955,37 @@ describe("outside agents' asset, location and triage proposals (#575)", () => {
     );
   });
 
-  it("confirms a triage merge after its Undo into the open work order", async () => {
+  it("leaves the request Sent on Undo of a confirmed merge, then merges it once with one event", async () => {
     const into = await newOrder("Labeller guard rattles");
     const { request } = await sentRequest();
     const proposal = await triage("Plant Copilot", request, {
       kind: "merge",
       work_order_id: into,
     });
+    const decided = async () =>
+      (await kinds(request)).filter((k) => k === "request_decided");
     const done = await confirm("Priya", proposal);
     assert.equal(done.status, 200, JSON.stringify(done.body));
+    const undone = await call(
+      as("Priya"),
+      "POST",
+      `/api/agent-proposals/${proposal}/undo`,
+    );
+    assert.equal(undone.status, 200, JSON.stringify(undone.body));
+    await pastUndo();
     assert.equal((await requestRow(request))?.state, "sent");
+    assert.deepEqual(await decided(), []);
+
+    const again = await confirm("Priya", proposal);
+    assert.equal(again.status, 200, JSON.stringify(again.body));
+    await pastUndo();
     await pastUndo();
     assert.deepEqual(await requestRow(request), {
       state: "merged",
       work_order_id: into,
       reject_reason: null,
     });
+    assert.deepEqual(await decided(), ["request_decided"]);
   });
 
   it("closes a triage proposal whose request a person decided by hand while it waited, naming who", async () => {
@@ -1001,12 +1018,20 @@ describe("outside agents' asset, location and triage proposals (#575)", () => {
       ],
       ["closed", "request_decided", "approved", "Lena Okafor"],
     );
+    const outcome = async () => ({
+      row: await requestRow(request),
+      events: await kinds(request),
+      orders: (await h.pool.query("SELECT 1 FROM work_order")).rowCount,
+    });
+    const before = await outcome();
     const late = await confirm("Priya", proposal);
     assert.deepEqual(
       [late.status, late.body.error],
       [409, "already_decided"],
       JSON.stringify(late.body),
     );
+    await pastUndo();
+    assert.deepEqual(await outcome(), before, "no order, no second event");
     // It names the request's decider and the time they decided it.
     const decided = await h.pool.query<{ at: Date }>(
       "SELECT decided_at AS at FROM request WHERE id = $1",
