@@ -255,7 +255,10 @@ AdvanceAfterCompletion(s, gov, last) ==
                                                        THEN s.r ELSE Max(s.r, last))]
        [] mode = "fixed" /\ Shape = "both" /\ gov = "time" ->
             [s1 EXCEPT !.due = one(s.due, Interval, s.day),
-                       !.mdue = IF Mutant = "other_trigger_keeps_due" THEN @ ELSE md]
+                       !.mdue = CASE Mutant = "other_trigger_keeps_due" -> @
+                                  [] Mutant = "other_trigger_keeps_grid" ->
+                                       StepAhead(@ - MInterval, MInterval, s.r)
+                                  [] OTHER -> md]
        [] OTHER ->
             [s1 EXCEPT !.due = IF Mutant = "other_trigger_keeps_due" THEN @ ELSE td,
                        !.mdue = IF s.mdue + MInterval <= s.r /\ Mutant # "complete_one_step"
@@ -273,7 +276,11 @@ CompleteR(R0, c) ==
                                THEN [to |-> s.cycle + 1, mdue |-> s.open.mdue, gov |-> gov,
                                      late |-> s.cycle > s.open.c]
                                ELSE NoDone]
-      s2 == AdvanceAfterCompletion(s1, gov, R0.s.r)
+      s3 == AdvanceAfterCompletion(s1, gov, R0.s.r)
+      \* complete_leaves_due: a floating or combined PM keeps a due reading the completion reached.
+      s2 == IF /\ Mutant = "complete_leaves_due" /\ HasMeter /\ (mode = "floating" \/ HasTime)
+               /\ s.mdue <= s.r
+            THEN [s3 EXCEPT !.mdue = s.mdue] ELSE s3
   IN Evaluate(AddEff(AddRec([R EXCEPT !.s = s2], r), [type |-> "moved", due |-> s2.due, mdue |-> s2.mdue]))
 
 \* advanceAfterSkip (PM rule 8).
@@ -497,6 +504,17 @@ MovesOn(r, e) ==
      THEN governed(r.s0.day, r.s0.due, e.due) /\ (HasMeter => mFull)
      ELSE governed(r.s0.r, r.s0.mdue, e.mdue) /\ (HasTime => tFull)
 
+\* A due reading a completion may leave behind `last`, the last confirmed reading (PM rule 3; ruled
+\* on #516): a floating or combined PM's, when the work was finished at a lower reading, still
+\* ahead of that reading, and exactly the one rule 3 gives. A fixed meter-only PM has none.
+LateSyncDue(r, mdue, last) ==
+  LET c == r.s0.r
+      step == r.s0.mdue + MInterval
+  IN /\ mode = "floating" \/ Shape = "both"
+     /\ c < last
+     /\ mdue > c
+     /\ mdue = IF mode = "fixed" /\ r.rgov = "meter" /\ step > c THEN step ELSE c + MInterval
+
 \* What a late confirmation must give (PM rule 10): the next due reading as the completion would
 \* have set it at the corrected reading c, moved on until it is ahead of the last reading.
 CorrectedDue(done, c, r) ==
@@ -560,15 +578,14 @@ Hist(R, h0, s0, act) ==
               THEN {"OneOpenWorkOrder"} ELSE {})
         \cup (IF \E e \in creates : e.off THEN {"OffMakesNoWorkOrder"} ELSE {})
         \* A new reading can jump past a due point that was still ahead. A completion brings no new
-        \* reading, so the only one it may leave behind is a combined PM's, whose meter restarted
-        \* from the reading at completion with a later one already confirmed (PM rule 3, #516).
+        \* reading: LateSyncDue names the due readings it may leave behind the last confirmed one.
         \cup (IF \E e \in creates :
                    \/ HasTime /\ e.due < e.day
-                   \/ /\ HasMeter /\ e.mdue < e.r
-                      /\ ~IF act = "complete"
-                          THEN Shape = "both" /\ \E i \in ended : /\ e.mdue = recs[i].s0.r + MInterval
-                                                                /\ recs[i].s0.r < s0.r
-                          ELSE e.mdue > e.rb
+                   \/ /\ HasMeter
+                      /\ IF act = "complete"
+                         THEN \E i \in ended : \/ e.mdue <= recs[i].s0.r
+                                               \/ e.mdue < s0.r /\ ~LateSyncDue(recs[i], e.mdue, s0.r)
+                         ELSE e.mdue < e.r /\ e.mdue <= e.rb
               THEN {"NeverBehind"} ELSE {})
         \* A cycle the meter ended while paused or switched off restarts a fixed PM's calendar.
         \cup (IF \/ \E i \in ended, e \in effs("moved") : ~MovesOn(recs[i], e)
@@ -732,12 +749,12 @@ OneOutcomePerCycle ==
 WorkOrderCycleScoredWithIt == "WorkOrderCycleScoredWithIt" \notin h.broken
 
 \* Never behind (PM rule 3): no work order is made for a due point already passed, unless a new
-\* reading jumped past it or a combined PM's meter restarted from an offline completion's earlier
-\* reading, and with none open each trigger's due point is still ahead of its lead
-\* point (either one makes the order, PM rule 4), or ahead of now while paused or switched off;
-\* only a floating PM paused or switched off waits for a due point to be set on resume. A PM set up
-\* switched off right at a due point keeps it: startAt drops the order startPm made and records
-\* nothing; the next day, or the next settle on a meter, records the cycle as switched off.
+\* reading jumped past it or a late sync left it there (LateSyncDue), and with none open each
+\* trigger's due point is still ahead of its lead point (either one makes the order, PM rule 4),
+\* or ahead of now while paused or switched off; only a floating PM paused or switched off waits
+\* for a due point to be set on resume. A PM set up switched off right at a due point keeps it:
+\* startAt drops the order startPm made and records nothing; the next day, or the next settle on
+\* a meter, records the cycle as switched off.
 SetUpOffWhenDue ==
   /\ Off(pm) /\ pm.cycle = 1 /\ h.made = {} /\ h.last = {}
   /\ (HasTime /\ pm.day = 0 /\ pm.due = 0) \/ (HasMeter /\ pm.mdue = pm.r)
@@ -833,6 +850,14 @@ NeverRaisedNow == h.act # "raise"
 NeverMeterGoverns == ~\E x \in h.last : x.rk = "done" /\ x.gov = "meter"
 NeverMeterEndsPaused == ~\E x \in h.last : x.rk = "due" /\ x.gov = "meter" /\ x.out = "paused"
 NeverCalendarEndsPaused == ~\E x \in h.last : x.rk = "due" /\ x.gov = "time" /\ x.out = "paused"
+\* A late sync that opens the next order already due (LateSyncDue): a floating PM on a meter, and a
+\* fixed combined PM whose meter governed and moved on from its old due reading.
+OpensDue == /\ pm.open.on /\ pm.open.mdue > pm.lcr /\ pm.open.mdue < pm.r
+            /\ \E x \in h.last : x.rk = "done"
+NeverFloatingOpensDue == ~(Shape = "meter" /\ mode = "floating" /\ OpensDue)
+NeverCombinedOpensDue ==
+  ~(/\ Shape = "both" /\ mode = "fixed" /\ OpensDue /\ pm.done.gov = "meter"
+    /\ pm.open.mdue = pm.done.mdue + MInterval /\ pm.open.mdue # pm.lcr + MInterval)
 \* A rollover and a late confirmation, each with a work order open.
 NeverShiftedWhileOpen == ~(h.act = "shift" /\ pm.open.on)
 NeverCorrectedWhileOpen == ~(h.act = "correct" /\ pm.open.on)

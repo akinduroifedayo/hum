@@ -60,6 +60,17 @@ const INSTANCES = {
       MaxCycle: "3",
     },
   },
+  // The same over fewer days and more readings: a late sync on a meter that governs.
+  pm_both_late: {
+    spec: "HumPm",
+    constants: {
+      Shape: '"both"',
+      Back: "{0, 6}",
+      MaxDay: "2",
+      MaxReading: "5",
+      MaxCycle: "2",
+    },
+  },
   full: { spec: "HumSync", maxPushes: 3, maxGen: 1 },
 };
 const DEFAULT_INSTANCES = [
@@ -71,6 +82,7 @@ const DEFAULT_INSTANCES = [
   "pm",
   "pm_meter",
   "pm_both",
+  "pm_both_late",
 ];
 
 // Each broken variant of the code, the slice that shows it, and the rule it must break. TLC
@@ -259,6 +271,21 @@ const MUTANTS = {
     mutant: "complete_repeats_recorded",
     breaks: ["NeverBehind"],
   },
+  pm_floating_leaves_due: {
+    instance: "pm_meter",
+    mutant: "complete_leaves_due",
+    breaks: ["NeverBehind"],
+  },
+  pm_both_leaves_due: {
+    instance: "pm_both",
+    mutant: "complete_leaves_due",
+    breaks: ["NeverBehind"],
+  },
+  pm_other_trigger_keeps_grid: {
+    instance: "pm_both",
+    mutant: "other_trigger_keeps_grid",
+    breaks: ["NeverBehind"],
+  },
   pm_correct_repeats_completed: {
     instance: "pm_meter",
     mutant: "correct_repeats_completed",
@@ -377,6 +404,8 @@ const WITNESSES = {
   NeverShiftedWhileOpen: "pm_meter",
   NeverCorrectedWhileOpen: "pm_meter",
   NeverCorrectedAfterCatchUp: "pm_meter",
+  NeverFloatingOpensDue: "pm_meter",
+  NeverCombinedOpensDue: "pm_both_late",
   NeverMeterGoverns: "pm_both",
   NeverMeterEndsPaused: "pm_both",
   NeverCalendarEndsPaused: "pm_both",
