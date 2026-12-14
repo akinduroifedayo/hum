@@ -8,6 +8,7 @@ import {
   type LabelKind,
   type LabelRecord,
   mayHere,
+  type ProposalTarget,
   type Session,
   type Site,
 } from "@hum/session";
@@ -1715,7 +1716,6 @@ export function Shell({
     />
   );
 
-  // A guest or a Requester alone never reads proposals: no call, no block.
   const proposalsApi = mayReadProposals(session)
     ? workOrders?.proposals
     : undefined;
@@ -1727,11 +1727,35 @@ export function Shell({
     setPage("assets");
     if (table === "asset") {
       const row = assets.tree.get(id);
-      // A record made just now isn't in the tree until it reads again.
       if (row) assets.openAsset(row);
       else openTarget({ kind: "asset", id });
     } else assets.openLocation(id);
   };
+  const recordProposals = (
+    api: AgentProposalsApi,
+    target: ProposalTarget,
+    recordId: string,
+    record: unknown,
+    code: string,
+    onChanged: () => void,
+  ) => (
+    <RecordProposals
+      key={`proposals:${recordId}`}
+      api={api}
+      target={target}
+      recordId={recordId}
+      record={record}
+      code={code}
+      timeZone={site.time_zone}
+      online={sites.online}
+      options={null}
+      notify={notify}
+      onChanged={onChanged}
+      onCountsChanged={notifications.reloadCounts}
+      onOpenSource={(source) => openConflictRecord(source.kind, source.id)}
+      canOpen={(s) => s.kind === "work_order" || s.kind === "asset"}
+    />
+  );
 
   const statusBar = (
     <StatusBar
@@ -1874,28 +1898,15 @@ export function Shell({
               readAsset={assetsApi.detail}
               proposals={
                 proposalsApi
-                  ? (request, place) => (
-                      <RecordProposals
-                        key={`proposals:${request.id}`}
-                        api={proposalsApi}
-                        target="request"
-                        recordId={request.id}
-                        record={request}
-                        code={place}
-                        timeZone={site.time_zone}
-                        online={sites.online}
-                        options={null}
-                        notify={notify}
-                        onChanged={() => undefined}
-                        onCountsChanged={notifications.reloadCounts}
-                        onOpenSource={(source) =>
-                          openConflictRecord(source.kind, source.id)
-                        }
-                        canOpen={(s) =>
-                          s.kind === "work_order" || s.kind === "asset"
-                        }
-                      />
-                    )
+                  ? (request, place) =>
+                      recordProposals(
+                        proposalsApi,
+                        "request",
+                        request.id,
+                        request,
+                        place,
+                        () => undefined,
+                      )
                   : undefined
               }
               onBack={() => {
@@ -2606,68 +2617,39 @@ export function Shell({
               }}
               assetProposals={
                 proposalsApi
-                  ? (asset) => (
-                      <RecordProposals
-                        key={`proposals:${asset.id}`}
-                        api={proposalsApi}
-                        target="asset"
-                        recordId={asset.id}
-                        record={asset}
-                        code={asset.code}
-                        timeZone={site.time_zone}
-                        online={sites.online}
-                        options={null}
-                        notify={notify}
-                        onChanged={() => {
+                  ? (asset) =>
+                      recordProposals(
+                        proposalsApi,
+                        "asset",
+                        asset.id,
+                        asset,
+                        asset.code,
+                        () => {
                           assets.reload();
                           assets.reloadDetail();
-                        }}
-                        onCountsChanged={notifications.reloadCounts}
-                        onOpenSource={(source) =>
-                          openConflictRecord(source.kind, source.id)
-                        }
-                        canOpen={(s) =>
-                          s.kind === "work_order" || s.kind === "asset"
-                        }
-                      />
-                    )
+                        },
+                      )
                   : undefined
               }
               locationProposals={
                 proposalsApi
-                  ? (locationId) => (
-                      <RecordProposals
-                        key={`proposals:${locationId}`}
-                        api={proposalsApi}
-                        target="location"
-                        recordId={locationId}
-                        record={
-                          load.kind === "loaded"
-                            ? load.rows.find((r) => r.id === locationId)
-                            : undefined
-                        }
-                        code={
-                          (load.kind === "loaded"
-                            ? load.rows.find((r) => r.id === locationId)?.code
-                            : undefined) ?? ""
-                        }
-                        timeZone={site.time_zone}
-                        online={sites.online}
-                        options={null}
-                        notify={notify}
-                        onChanged={() => {
+                  ? (locationId) => {
+                      const row =
+                        load.kind === "loaded"
+                          ? load.rows.find((r) => r.id === locationId)
+                          : undefined;
+                      return recordProposals(
+                        proposalsApi,
+                        "location",
+                        locationId,
+                        row,
+                        row?.code ?? "",
+                        () => {
                           locations.dispatch({ type: "reload" });
                           assets.reload();
-                        }}
-                        onCountsChanged={notifications.reloadCounts}
-                        onOpenSource={(source) =>
-                          openConflictRecord(source.kind, source.id)
-                        }
-                        canOpen={(s) =>
-                          s.kind === "work_order" || s.kind === "asset"
-                        }
-                      />
-                    )
+                        },
+                      );
+                    }
                   : undefined
               }
               locationDocuments={

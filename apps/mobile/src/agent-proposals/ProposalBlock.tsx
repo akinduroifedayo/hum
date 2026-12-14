@@ -121,7 +121,6 @@ export function ProposalBlock({
   const sources = sourcesLine(view.sources);
   const priority = urgent ? priorityRow(view, urgency, seen, timeZone) : null;
   const suggests = urgent ? suggestsLine(view) : null;
-  // A work order create asks urgency first; a triage approve after its fields.
   const urgencyPart = urgent ? (
     <View style={styles.field}>
       <UrgencyList value={urgency} error={null} onChange={pickUrgency} />

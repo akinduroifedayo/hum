@@ -37,8 +37,6 @@ export interface RecordProposalsState {
   reload: () => void;
 }
 
-export type WorkOrderProposalsState = RecordProposalsState;
-
 type WithSetViews = RecordProposalsState & {
   setViews: (
     update: (views: AgentProposalView[]) => AgentProposalView[],
@@ -102,7 +100,6 @@ export function useRecordProposals(
       }
     });
   }, [api, online, target, id, siteId]);
-  // Another record's blocks never show on this one.
   useEffect(() => {
     asked.current += 1;
     show([]);
@@ -196,7 +193,6 @@ export function RecordProposals({
         replace(outcome.view);
         const until = outcome.view.undo_until;
         if (outcome.created) {
-          // A triage approve made a work order: final, so no Undo.
           proposals.decided(view.id, Date.now());
           showMade(text, outcome.created);
         } else if (until) {

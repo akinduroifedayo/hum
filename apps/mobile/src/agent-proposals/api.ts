@@ -13,11 +13,9 @@ import {
   parseLocationsView,
   parseRecordProposals,
   parseWorkOrderDetail,
-  parseWorkOrderProposals,
   type RecordProposals,
   type WorkOrderAgentField,
   type WorkOrderGrantField,
-  type WorkOrderProposals,
 } from "@hum/session";
 import { type Answer, type ApiOptions, apiCaller } from "../auth/api.ts";
 
@@ -31,9 +29,6 @@ export type ProposalsAnswer<T> = Answer<T, AgentProposalError>;
 export interface AgentProposalsApi {
   queue(siteId: string): Promise<ProposalsAnswer<AgentProposalQueue>>;
   detail(id: string): Promise<ProposalsAnswer<AgentProposalDetail>>;
-  onWorkOrder(
-    workOrderId: string,
-  ): Promise<ProposalsAnswer<WorkOrderProposals>>;
   /** A record's waiting proposals (#575); a request's ends with one a person's decision closed. */
   onRecord(
     target: ProposalTarget,
@@ -111,12 +106,6 @@ export function agentProposalsApi(
         parseAgentProposalQueue,
       ),
     detail: (id) => call(proposal(id), get, parseAgentProposalDetail),
-    onWorkOrder: (workOrderId) =>
-      call(
-        `/api/work-orders/${encodeURIComponent(workOrderId)}/agent-proposals`,
-        get,
-        parseWorkOrderProposals,
-      ),
     onRecord: (target, id) =>
       call(
         `/api/${RECORD_PATH[target]}/${encodeURIComponent(id)}/agent-proposals`,

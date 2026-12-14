@@ -117,7 +117,6 @@ export function CreatePreview({
         setView(outcome.view);
         break;
       case "closed":
-        // Its asset retired or its request was decided meanwhile: the list loses it.
         proposals.decided(shown.id, Date.now());
         toast({ text: outcome.line });
         onDone();

@@ -39,10 +39,10 @@ import {
   SegmentedControl,
   SegmentedControlItem,
 } from "@/segmented-control.tsx";
-import { requestMarkOf } from "../agent-grants-model.ts";
 import { proposalsCopy } from "../agent-proposals-copy.ts";
 import { Row } from "../asset-types/TypeDialogs.tsx";
 import { RecordActivity, useRecordActivity } from "../audit/RecordActivity.tsx";
+import { RequestMark } from "../conflicts/AgentMark.tsx";
 import { AssetPicture } from "../locations/AssetPicture.tsx";
 import { requestViewCopy as viewWords } from "../request-view-copy.ts";
 import {
@@ -822,7 +822,6 @@ function RequestCard({
         </span>
       ) : null}
       <span className="wo-card-meta">
-        {/* First, so the line's ellipsis never cuts it off. */}
         {request.agent_waiting ? (
           <span className="triage-agent-waiting">
             <Icon id="source-agent" size={12} />
@@ -914,7 +913,6 @@ function RequestSheet({
   const [triedReject, setTriedReject] = useState(false);
   const [existing] = openWorkOn(orders, request.asset_id);
   const decided = request.state !== "sent";
-  const agentMark = requestMarkOf(request, now, timeZone);
   const suggestedUrgency = suggestion?.urgency?.value ?? null;
   const urgency = draft.urgency ?? suggestedUrgency;
   const suggestedMatch = orders.find(
@@ -1025,14 +1023,7 @@ function RequestSheet({
             ),
           ].join(" · ")}
         </p>
-        {agentMark ? (
-          <p className="wo-plan-sub ap-provenance">
-            {agentMark.text}
-            {agentMark.time ? (
-              <span className="agent-mono">{agentMark.time}</span>
-            ) : null}
-          </p>
-        ) : null}
+        <RequestMark request={request} now={now} timeZone={timeZone} />
       </div>
       <section className="wo-plan">
         <p className="wo-problem-text" id={sourceId}>

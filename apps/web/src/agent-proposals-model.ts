@@ -109,7 +109,6 @@ export function valueText(
   }
 }
 
-// As the asset page shows its installed date.
 const dateText = (value: string) =>
   new Intl.DateTimeFormat("en-GB", {
     day: "numeric",
@@ -258,7 +257,6 @@ export function typedOf(
   return Array.isArray(value) ? value.join(", ") : String(value);
 }
 
-// Picked from a record list or fixed by the decision: kept as proposed, never typed.
 const NOT_TYPED: readonly AgentProposalField[] = [
   "asset_type_id",
   "state",
@@ -269,15 +267,10 @@ const NOT_TYPED: readonly AgentProposalField[] = [
   "merge_into",
 ];
 
-/** Whether Edit turns this field into a control. */
-export function isEditable(field: AgentProposalField): boolean {
-  return !NOT_TYPED.includes(field);
-}
-
 export function draftsOf(view: Pick<AgentProposalView, "rows">): Drafts {
   return Object.fromEntries(
     view.rows
-      .filter((r) => isEditable(r.field))
+      .filter((r) => !NOT_TYPED.includes(r.field))
       .map((r) => [r.field, typedOf(r.field, r.proposed.value)]),
   );
 }

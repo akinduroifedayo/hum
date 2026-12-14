@@ -520,7 +520,6 @@ export function AssetsTab({
     timeZone: data.timeZone,
     now: new Date(),
   });
-  // Who proposed or wrote each field, as under a work order's values.
   const agentMarks = (fields: readonly AgentProposalField[]) => {
     const shown = fields.filter((f) => agentSet[f]?.length);
     if (!placeRef || shown.length === 0) return null;

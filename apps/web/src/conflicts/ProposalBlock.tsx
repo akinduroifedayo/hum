@@ -132,7 +132,6 @@ export function ProposalBlock({
   const mayConfirm = deciding && !busy && confirmEnabled(view, online, pick);
   const decision = triageDecisionOf(view);
   const needsUrgency = proposalNeedsUrgency(view.kind, decision);
-  // A merge's target reads in its decision row.
   const rows = view.rows.filter(
     (r) =>
       !(view.kind === "create" && r.field === "priority") &&

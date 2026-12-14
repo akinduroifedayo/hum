@@ -394,7 +394,7 @@ export function shownRows(view: AgentProposalView): AgentProposalRow[] {
 }
 
 /** A merge proposal's target work order. */
-export function mergeTarget(
+function mergeTarget(
   view: AgentProposalView,
 ): { id: string; code: string } | null {
   const row = view.rows.find((r) => r.field === "merge_into");
@@ -504,7 +504,6 @@ export type EditControl =
   | "people"
   | "priority";
 
-// Picked from lists this phone doesn't hold, or the decision itself: shown, not edited here.
 const NOT_EDITED_HERE: readonly AgentProposalField[] = [
   "decision",
   "merge_into",
@@ -523,7 +522,6 @@ export function editControl(field: AgentProposalField): EditControl | null {
     case "title":
       return "text";
     case "requester_reason":
-      return "multiline";
     case "description":
       return "multiline";
     case "estimated_hours":
@@ -811,7 +809,6 @@ export function confirmedToast(
   view: AgentProposalView,
   pick: ProposalPick,
 ): string {
-  // A merge or reject is one decision on the request, whatever its rows.
   return decisionCopy.confirmed(
     view.kind === "triage" ? 1 : changeCount(view, pick),
     view.record?.code ?? "",
@@ -998,10 +995,7 @@ export function decisionOutcome(
 }
 
 /** Why a proposal closed: `Lena Okafor approved this request at 09:14. Plant Copilot’s proposal is closed.`, or `AST-0304 is Retired, …`. */
-export function closedProposalLine(
-  view: AgentProposalView,
-  timeZone: string,
-): string {
+function closedProposalLine(view: AgentProposalView, timeZone: string): string {
   const decision = view.request_decision;
   if (decision)
     return requestDecidedLine(

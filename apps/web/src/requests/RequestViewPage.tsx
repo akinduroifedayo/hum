@@ -30,13 +30,13 @@ import {
   sourceCrumb,
 } from "../activity-return.ts";
 import { landRequest } from "../activity-return-dom.ts";
-import { requestMarkOf } from "../agent-grants-model.ts";
 import type { AssetsApi } from "../assets-api.ts";
 import {
   RecordActivity,
   type RecordActivityState,
   useRecordActivity,
 } from "../audit/RecordActivity.tsx";
+import { RequestMark } from "../conflicts/AgentMark.tsx";
 import { AssetPicture } from "../locations/AssetPicture.tsx";
 import { useModalDialog } from "../modal-dialog.ts";
 import type {
@@ -1068,7 +1068,6 @@ function RequestSheet({
   proposals?: ReactNode;
 }) {
   const now = new Date();
-  const agentMark = requestMarkOf(request, now, timeZone);
   const stateLine = stale
     ? triageCopy.lastUpdated(siteClock(at, timeZone))
     : (decidedLine(request, orders, timeZone) ??
@@ -1094,14 +1093,7 @@ function RequestSheet({
           {sourceLine(request, assetById, placeById)}
         </p>
         <p className="hum-type-meta at-help">{stateLine}</p>
-        {agentMark ? (
-          <p className="wo-plan-sub ap-provenance">
-            {agentMark.text}
-            {agentMark.time ? (
-              <span className="agent-mono">{agentMark.time}</span>
-            ) : null}
-          </p>
-        ) : null}
+        <RequestMark request={request} now={now} timeZone={timeZone} />
       </div>
       {asset ? (
         <div className="triage-title-row rv-asset">

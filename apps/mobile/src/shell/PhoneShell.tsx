@@ -1591,7 +1591,6 @@ function Frame({
         code: target.code,
         name: target.code,
       });
-    // A request this phone holds opens in Request triage; another in the preview.
     else if (
       inbox.requests?.data.rows.some((r) => r.request.id === target.recordId)
     )

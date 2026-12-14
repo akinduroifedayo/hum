@@ -178,7 +178,6 @@ export function RecordProposals({
     const made = madeRecord(result.value);
     const text = decisionToast(view, decision, made ?? undefined);
     if (decision.kind === "confirm" && makesRecord(view) && made) {
-      // A made record is kept, like any other: no Undo.
       notify(
         text,
         true,

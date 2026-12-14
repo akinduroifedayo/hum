@@ -311,7 +311,6 @@ export function AgentProposalsInbox({
     const text = decisionToast(shown, decision, made ?? undefined);
     leave(shown.id);
     if (decision.kind === "confirm" && makesRecord(shown) && made) {
-      // A made record is kept, like any other: no Undo.
       notify(text, true, {
         label: copy.openCode(made.code),
         run: () => onOpenRecord(made.target, made.id),
