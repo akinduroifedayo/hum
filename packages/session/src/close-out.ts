@@ -726,7 +726,8 @@ export interface CloseOutState extends CloseOutNeeds {
 }
 
 /**
- * `none`: the work type requires a checklist and the work order has none.
+ * `none`: the work type requires a checklist and the work order has none
+ * and isn't a route.
  * `blank_required`: a required step on its checklist has no result.
  */
 export type ChecklistGap = "none" | "blank_required";
@@ -753,16 +754,17 @@ export function checklistGap(
  * an empty field never does; time worked is the time people logged), a
  * close-out with typed fields confirmed, every required checklist step with
  * a result whatever the work type's fields, and, when the work type
- * requires Checklist, at least one checklist attached (`checklistGate` from
- * `checklistState`; none given is a work order with no checklist, null is
- * one not known here, which only Hum judges). While an AI draft is pending
- * (`draftPending`, #165), Complete waits for none of the typed fields and
- * no confirm; time and the checklist still hold it, and Close waits for
- * everything. A draft not known to be pending or not (null) lets Complete
- * go and says Hum decides. While the work order's draft (`draftState`) is
- * drafting or ready, Close (by hand or automatically) is unconfirmed
- * whatever the work type requires, so a work type that requires only time
- * worked still waits for the draft to be confirmed or dismissed.
+ * requires Checklist, at least one checklist attached or the work order a
+ * route (`checklistAttached`, read here through `checklistGate`; none
+ * given is a work order with no checklist, null is one not known here,
+ * which only Hum judges). While an AI draft is pending (`draftPending`,
+ * #165), Complete waits for none of the typed fields and no confirm; time
+ * and the checklist still hold it, and Close waits for everything. A draft
+ * not known to be pending or not (null) lets Complete go and says Hum
+ * decides. While the work order's draft (`draftState`) is drafting or
+ * ready, Close (by hand or automatically) is unconfirmed whatever the work
+ * type requires, so a work type that requires only time worked still waits
+ * for the draft to be confirmed or dismissed.
  */
 export function closeOutMissing({
   closeOut,

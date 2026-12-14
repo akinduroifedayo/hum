@@ -349,6 +349,19 @@ export function routeProgress(
 }
 
 /**
+ * Whether a work order has the checklist that close-out asks for (WO rule
+ * 11): a step, or on a route its checkpoints (PM rule 1). The same rule as
+ * the database's `hum_checklist_attached`. Give every step, with those of a
+ * skipped or left-out stop.
+ */
+export function checklistAttached(
+  steps: readonly ChecklistStep[],
+  checkpoints: readonly WorkOrderCheckpoint[],
+): boolean {
+  return steps.length > 0 || checkpoints.length > 0;
+}
+
+/**
  * The steps that hold Complete and the sign-off: every step not at a
  * checkpoint, and those at an active checkpoint not skipped.
  */

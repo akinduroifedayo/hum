@@ -17,6 +17,7 @@ import {
   type ChecklistTemplate,
   type CheckpointResult,
   type CheckpointResultInput,
+  checklistAttached,
   checklistResultOf,
   checklistSignoffOf,
   checklistState,
@@ -212,11 +213,12 @@ export async function checklistStateOf(
   workOrderId: string,
 ): Promise<ChecklistState> {
   const steps = await stepsOf(db, workOrderId);
+  const checkpoints = await checkpointsOf(db, workOrderId);
   return checklistState({
-    attached: steps.length > 0,
+    attached: checklistAttached(steps, checkpoints),
     steps: stepsHoldingComplete(
       steps,
-      await checkpointsOf(db, workOrderId),
+      checkpoints,
       await checkpointResultsOf(db, workOrderId),
     ),
     results: await resultsOf(db, workOrderId),
@@ -239,7 +241,7 @@ async function view(
   const checkpoints = await checkpointsOf(tx.client, id);
   const checkpointResults = await checkpointResultsOf(tx.client, id);
   const state = checklistState({
-    attached: steps.length > 0,
+    attached: checklistAttached(steps, checkpoints),
     steps: stepsHoldingComplete(steps, checkpoints, checkpointResults),
     results,
     signoff,

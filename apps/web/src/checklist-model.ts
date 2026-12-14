@@ -8,6 +8,7 @@ import {
   type ChecklistStepKind,
   type ChecklistTemplate,
   type CheckpointResult,
+  checklistAttached,
   checklistCountLine,
   checklistResultOf,
   checklistSignoffOf,
@@ -157,6 +158,7 @@ export function stateOf(record: ChecklistRecord): ChecklistState {
     results: record.results,
     signoff: record.signoff,
     late: record.late,
+    attached: checklistAttached(record.steps, record.checkpoints),
   });
   if (record.checkpoints.length === 0) return state;
   const holding = holdingOf(record);
