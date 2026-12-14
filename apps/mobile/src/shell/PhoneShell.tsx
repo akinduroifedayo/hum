@@ -66,6 +66,7 @@ import type { SwipeRead } from "../inbox/swipe-read.ts";
 import { useReadUndo } from "../inbox/use-read-undo.ts";
 import { type AssetsData, AssetsTab, useAssets } from "../locations/AssetsTab";
 import { pmCopy } from "../pms/copy.ts";
+import { orderUnit } from "../pms/meter-page.ts";
 import { Layer, VersionPage } from "../pms/PmPages";
 import { type PhonePms, PmsScreen } from "../pms/PmsScreen";
 import { buttonLook } from "../primitives.ts";
@@ -1245,11 +1246,11 @@ function Frame({
             pms: {
               list: pmList.map((node) => node.pm),
               unitOf: (pmId: string) => {
-                const meterId = pmList.find((node) => node.pm.id === pmId)?.pm
-                  .meter_id;
-                return meterId
-                  ? (pms.facts.meters?.get(meterId)?.unit ?? null)
-                  : null;
+                const node = pmList.find((n) => n.pm.id === pmId);
+                return orderUnit(
+                  node,
+                  node ? pms.meters.of(node.pm.asset_id) : null,
+                );
               },
               open: (pmId: string) => {
                 if (workOrderOpen?.kind !== "page") return;

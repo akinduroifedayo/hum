@@ -22,7 +22,7 @@ import { spacing } from "@hum/tokens";
 import DateTimePicker, {
   DateTimePickerAndroid,
 } from "@react-native-community/datetimepicker";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   AccessibilityInfo,
   Keyboard,
@@ -51,7 +51,8 @@ import type { PmDetail } from "./api.ts";
 import { contentsProblem } from "./contents.ts";
 import { pmCopy, pmFieldProblemText } from "./copy.ts";
 import {
-  addedMeter,
+  type AwaitedMeter,
+  awaitedMeter,
   meterBlock,
   meterPreview,
   meterSave,
@@ -132,12 +133,21 @@ export function PmForm({
   const [picking, setPicking] = useState<Picking>(null);
   const [choosingDay, setChoosingDay] = useState(false);
   const [setup, setSetup] = useState<Setup>(null);
+  const [awaited, setAwaited] = useState<AwaitedMeter | null>(null);
   const [instructionsChanged, setInstructionsChanged] = useState(false);
 
   const base = savedFirst ?? entry?.node.pm;
   const siteShare = data.facts.siteShare ?? PM_DEFAULT_SHARE;
   const trigger = draft.trigger ?? "time";
   const meters = data.meters.of(draft.asset_id);
+  // `Add meter` saved: its meter reaches the phone with the next pull.
+  useEffect(() => {
+    if (!awaited || !meters) return;
+    const next = awaitedMeter(draft, awaited, meters);
+    if (next === "waiting") return;
+    setAwaited(null);
+    setDraft(next);
+  }, [awaited, draft, meters]);
   const at = {
     today: data.today,
     now: new Date().toISOString(),
@@ -406,12 +416,13 @@ export function PmForm({
                 onChange={(field, text) => set(field, text)}
                 onTouch={(field) => touch(field)()}
                 onRetry={data.meters.retry}
-                onMeterAdded={() => {
-                  const before = meters ?? [];
-                  setDraft((was) =>
-                    addedMeter(was, before, data.meters.of(was.asset_id) ?? []),
-                  );
-                }}
+                onMeterAdded={() =>
+                  setAwaited({
+                    asset_id: draft.asset_id,
+                    meter_id: draft.meter_id,
+                    before: meters ?? [],
+                  })
+                }
               >
                 <FieldGroup>
                   <Field

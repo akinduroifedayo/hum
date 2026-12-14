@@ -96,16 +96,34 @@ export function pickMeter(
   return choice ? pmPickMeter(draft, choice) : { ...draft, meter_id: id };
 }
 
-/** After `Add meter` saves: the meter it added, picked; else the draft as it was. */
-export function addedMeter(
+/** What the form held when `Add meter` saved. */
+export interface AwaitedMeter {
+  asset_id: string;
+  meter_id: PmDraft["meter_id"];
+  before: readonly MeterSummary[];
+}
+
+/**
+ * The draft once the meter `Add meter` saved is on the phone: that meter,
+ * picked. The draft as it was if the asset or the meter was changed
+ * meanwhile, and `waiting` until the meter arrives.
+ */
+export function awaitedMeter(
   draft: PmDraft,
-  before: readonly MeterSummary[],
-  after: readonly MeterSummary[],
-): PmDraft {
-  const added = after.find(
-    (m) => m.asset_id === draft.asset_id && !before.some((b) => b.id === m.id),
+  awaited: AwaitedMeter,
+  meters: readonly MeterSummary[],
+): PmDraft | "waiting" {
+  if (
+    draft.asset_id !== awaited.asset_id ||
+    draft.meter_id !== awaited.meter_id
+  )
+    return draft;
+  const added = meters.find(
+    (m) =>
+      m.asset_id === draft.asset_id &&
+      !awaited.before.some((b) => b.id === m.id),
   );
-  return added ? pickMeter(draft, after, added.id) : draft;
+  return added ? pickMeter(draft, meters, added.id) : "waiting";
 }
 
 function readingWords(reading: PmMeterReadingState, unit: string) {

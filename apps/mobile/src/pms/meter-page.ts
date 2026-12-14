@@ -3,6 +3,7 @@ import { t as sessionText } from "@hum/i18n/session";
 import {
   dayLabel,
   dayWithYear,
+  type MeterSummary,
   type PmOutcome,
   type PmPointFormat,
   type PmRowOpenOrder,
@@ -26,6 +27,7 @@ import {
   rangeText,
   windowText,
 } from "./model.ts";
+import type { PmNode } from "./store.ts";
 
 /** A meter's name and unit, when the PM detail or the asset's meters give them. */
 export interface MeterName {
@@ -208,9 +210,26 @@ export function savedOrderWords(detail: Pick<PmDetail, "open" | "pm">): {
 }
 
 /**
+ * The unit of a synced order's due reading. Its PM may have moved to another
+ * meter since, and the phone has no PM versions, so the unit shows only when
+ * it can't be wrong: the PM never changed meter, or all of the asset's meters
+ * count the same thing. Else null, and the reading is a bare number.
+ */
+export function orderUnit(
+  node: Pick<PmNode, "pm" | "firstMeter"> | undefined,
+  meters: readonly Pick<MeterSummary, "id" | "unit">[] | null,
+): string | null {
+  if (!node || !meters) return null;
+  if (node.firstMeter)
+    return meters.find((m) => m.id === node.pm.meter_id)?.unit ?? null;
+  const [unit, ...others] = new Set(meters.map((m) => m.unit));
+  return others.length ? null : (unit ?? null);
+}
+
+/**
  * The PM a work order was made from, on any trigger, with the points and
- * windows recorded on the order. `unit` names the PM's meter unit when the
- * order came without one.
+ * windows recorded on the order. `unit` is `orderUnit`'s, for an order that
+ * came without one.
  */
 export function orderProvenance(
   order: WorkOrder,

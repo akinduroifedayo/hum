@@ -15,12 +15,14 @@ import type { PmNode } from "../src/pms/store.ts";
 import {
   ASSET,
   info,
+  motorStarts,
   noTime,
   now,
   PM,
   pmRow,
   RUN_HOURS,
   runHours,
+  STARTS,
   today,
 } from "./pm-meter-519-samples.ts";
 import { type Drawn, h, mount, type World } from "./render-bar.ts";
@@ -636,6 +638,24 @@ describe("PM form on a meter PM", () => {
     assert.equal(f.sent.length, 0);
   });
 
+  it("picks the meter Add meter saved once the pull brings it", () => {
+    const over: { meters: (typeof runHours)[] } = { meters: [] };
+    const f = form(over);
+    const added = setup(f.show()).onMeterAdded as () => void;
+    added();
+    f.show();
+    assert.equal((setup(f.show()).block as { kind: string }).kind, "none");
+    over.meters = [{ ...runHours, id: STARTS, name: "Fan hours" }];
+    f.show();
+    const { draft, block } = setup(f.show()) as {
+      draft: { meter_id: string; meter_interval: string };
+      block: { kind: string };
+    };
+    assert.equal(draft.meter_id, STARTS);
+    assert.equal(draft.meter_interval, "500");
+    assert.equal(block.kind, "ready");
+  });
+
   it("offers no Add meter offline", () => {
     const drawn = form({ meters: [], online: false }).show();
     assert.equal(setup(drawn).addMeter, null);
@@ -682,6 +702,21 @@ describe("a generated work order's PM group (#519)", () => {
       meterPage.orderProvenance(both, null)?.due,
       "14,520 or Fri 12 Feb 2027",
     );
+  });
+
+  it("names a synced order's unit only when it can't be wrong", () => {
+    const { orderUnit } = meterPage;
+    const moved = { pm: pmRow({ meter_id: STARTS }), firstMeter: false };
+    const both = [runHours, motorStarts];
+    assert.equal(orderUnit({ pm: pmRow(), firstMeter: true }, both), "hr");
+    assert.equal(orderUnit(moved, both), null);
+    const alike = [runHours, { ...runHours, id: STARTS }];
+    assert.equal(orderUnit(moved, alike), "hr");
+    const timeNow = { pm: pmRow({ meter_id: null }), firstMeter: false };
+    assert.equal(orderUnit(timeNow, [runHours]), "hr");
+    assert.equal(orderUnit(moved, []), null);
+    assert.equal(orderUnit(moved, null), null);
+    assert.equal(orderUnit(undefined, both), null);
   });
 
   it("shows a time-only order as before", () => {

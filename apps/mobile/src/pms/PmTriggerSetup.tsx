@@ -211,14 +211,17 @@ function NoMeter({
       )}
       {addMeter && adding ? (
         <MeterForm
-          context={addMeter.context}
+          context={{
+            ...addMeter.context,
+            synced: () => {
+              addMeter.context.synced();
+              onMeterAdded();
+            },
+          }}
           asset={addMeter.asset}
           actions={addMeter.actions}
           view={null}
-          onClose={() => {
-            setAdding(false);
-            onMeterAdded();
-          }}
+          onClose={() => setAdding(false)}
         />
       ) : null}
     </View>

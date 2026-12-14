@@ -268,11 +268,11 @@ describe("setup: trigger cards and blocks", () => {
     assert.ok(!said(drawn).some((s) => s.startsWith("Automatic work order")));
   });
 
-  it("offers Add meter over the form and comes back to pick it", () => {
+  it("offers Add meter over the form, and says so only when it saved", () => {
     const { m, props, calls } = setup("ios");
     const d = draft({ trigger: "meter" });
     const addMeter = {
-      context: {},
+      context: { synced: () => calls.push(["synced"]) },
       asset: { id: "a", name: "Air Compressor AC-2", code: null },
       actions: {},
     };
@@ -292,7 +292,10 @@ describe("setup: trigger cards and blocks", () => {
     press(form?.onClose);
     drawn = last(m.show(() => props(d, bare)));
     assert.equal(named(drawn, "MeterForm").length, 0);
-    assert.deepEqual(calls, [["added"]]);
+    assert.deepEqual(calls, [], "a cancelled sheet added nothing");
+    const { synced } = (form?.context ?? {}) as { synced?: unknown };
+    press(synced);
+    assert.deepEqual(calls, [["synced"], ["added"]]);
   });
 
   it("points a person who can't add meters to a time trigger", () => {

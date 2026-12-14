@@ -36,6 +36,8 @@ interface PmRefusal {
 
 export interface PmNode {
   pm: PmRow;
+  /** It still has the meter it was made with, so every order's reading is on it. */
+  firstMeter?: boolean;
   /** The skip's state: a PM takes no other change from the phone. */
   sync: SyncState;
   skip: PmPendingSkip | null;
@@ -75,6 +77,8 @@ export function pmNodesOf(store: DeviceStore, siteId: string): PmNode[] {
     return [
       {
         pm,
+        firstMeter:
+          pm.meter_id !== null && record.field_versions.meter_id === undefined,
         sync,
         skip:
           skips.get(pm.id) ??

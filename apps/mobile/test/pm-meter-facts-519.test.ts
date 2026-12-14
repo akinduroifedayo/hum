@@ -9,6 +9,7 @@ import { DeviceStore } from "@hum/sync/device";
 import { nodeSqliteDriver } from "@hum/sync/node-sqlite";
 import { recordReadings } from "../src/meters/data.ts";
 import { pmMetersOf, withMeterFacts } from "../src/pms/meter-facts.ts";
+import { pmNodesOf } from "../src/pms/store.ts";
 
 const SITE = "6f1c2a52-0d0e-4b65-9a57-1f0d7c3b9a51";
 const ASSET = "7a2c2a52-0d0e-4b65-9a57-1f0d7c3b9a52";
@@ -216,4 +217,36 @@ it("a meter-only PM reads from its synced row", () => {
     ["meter"],
   );
   assert.deepEqual(view.opens_at, { reading: 14_450, on: null });
+});
+
+it("knows a PM that still has its first meter", () => {
+  const row = (id: string, field_versions: Record<string, number>) => ({
+    table: "pm",
+    row: {
+      ...(syncedPm() as unknown as Record<string, Json>),
+      ...sync,
+      id,
+      field_versions,
+    },
+  });
+  const changed = "2c3d4e5f-6071-4829-93a4-b5c6d7e8f902";
+  const store = storeWith([]);
+  store.applyPull({
+    sites: [SITE],
+    pages: [
+      {
+        site_id: SITE,
+        cursor: "c2",
+        more: false,
+        rows: [row(PM, { title: 2 }), row(changed, { meter_id: 2 })],
+      },
+    ],
+  });
+  assert.deepEqual(
+    pmNodesOf(store, SITE).map((n) => [n.pm.id, n.firstMeter]),
+    [
+      [PM, true],
+      [changed, false],
+    ],
+  );
 });

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { newPmDraft, type PmDraft, type PmRow, pmDraftOf } from "@hum/session";
 import {
-  addedMeter,
+  awaitedMeter,
   type MeterFormAt,
   meterBlock,
   meterPreview,
@@ -352,11 +352,23 @@ describe("an asset with no meter", () => {
       recent_confirmed: [],
     };
     const typed = draft({ trigger: "meter", meter_interval: "250" });
-    const after = addedMeter(typed, [], [added]);
+    const awaited = {
+      asset_id: typed.asset_id,
+      meter_id: typed.meter_id,
+      before: [],
+    };
+    assert.equal(awaitedMeter(typed, awaited, []), "waiting");
+    const after = awaitedMeter(typed, awaited, [added]);
+    assert.ok(after !== "waiting");
     assert.equal(after.meter_id, ADDED);
     assert.equal(after.start_reading, "120");
     assert.equal(after.meter_interval, "250");
-    assert.deepEqual(addedMeter(typed, meters, meters), typed);
+    const before = { ...awaited, before: meters };
+    assert.equal(awaitedMeter(typed, before, meters), "waiting");
+    const picked = { ...typed, meter_id: RUN_HOURS };
+    assert.equal(awaitedMeter(picked, awaited, [added]), picked);
+    const moved = { ...typed, asset_id: "another" };
+    assert.equal(awaitedMeter(moved, awaited, [added]), moved);
   });
 });
 
