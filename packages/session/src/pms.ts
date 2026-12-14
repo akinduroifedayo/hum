@@ -406,6 +406,9 @@ export interface PmRowOpenOrder extends Omit<PmOpenOrder, "due_on"> {
   reading_through: number | null;
 }
 
+/** A PM's open order, whether its reader keeps due readings or not. */
+export type PmAnyOpenOrder = PmOpenOrder | PmRowOpenOrder;
+
 export function readPmRowOpenOrder(row: unknown): PmRowOpenOrder | null {
   if (!isObject(row)) return null;
   const reading = number(row.pm_due_reading);
@@ -464,17 +467,20 @@ export function pmOpenOrderOf(
 }
 
 /** A work order's PM line: its number and title from the PM the client holds. */
-export function withPmNames(order: WorkOrder, pms: readonly Pm[]): WorkOrder {
-  if (!order.pm || (order.pm.code && order.pm.title)) return order;
-  const pm = pms.find((p) => p.id === order.pm?.id);
+export function withPmNames(
+  order: WorkOrder,
+  pms: readonly Pick<PmRow, "id" | "code" | "title">[],
+): WorkOrder {
+  const made = order.pm ?? order.pm_meter;
+  if (!made || (made.code && made.title)) return order;
+  const id = order.pm?.id ?? order.pm_meter?.pm_id;
+  const pm = pms.find((p) => p.id === id);
   if (!pm) return order;
+  const names = { ...(pm.code && { code: pm.code }), title: pm.title };
   return {
     ...order,
-    pm: {
-      ...order.pm,
-      ...(pm.code && { code: pm.code }),
-      title: pm.title,
-    },
+    ...(order.pm && { pm: { ...order.pm, ...names } }),
+    ...(order.pm_meter && { pm_meter: { ...order.pm_meter, ...names } }),
   };
 }
 
@@ -1162,7 +1168,7 @@ export function pmPreview(
     siteShare: number;
     assetState?: PmAssetState;
     current?: PmRow;
-    open?: PmOpenOrder | PmRowOpenOrder | null;
+    open?: PmAnyOpenOrder | null;
     lastDue?: string | null;
     meter?: PmMeterInfo | null;
   },

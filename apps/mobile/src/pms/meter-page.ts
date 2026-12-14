@@ -3,23 +3,29 @@ import { t as sessionText } from "@hum/i18n/session";
 import {
   dayLabel,
   dayWithYear,
-  type PmAfterSave,
-  type PmOpenOrder,
   type PmOutcome,
   type PmPointFormat,
   type PmRowOpenOrder,
   type PmTriggerSettings,
-  pmAfterSave,
   pmEndedText,
   pmGovernedText,
   pmOpenOrderText,
+  pmOrderSource,
   pmPointsText,
   pmSavedOrderText,
+  type WorkOrder,
 } from "@hum/session";
 import { numberText, readingText } from "../meters/copy.ts";
 import type { PmDetail } from "./api.ts";
 import { pmCopy } from "./copy.ts";
-import { happenedText, rangeText } from "./model.ts";
+import {
+  happenedText,
+  type PmProvenance,
+  pmProvenance,
+  provenanceName,
+  rangeText,
+  windowText,
+} from "./model.ts";
 
 /** A meter's name and unit, when the PM detail or the asset's meters give them. */
 export interface MeterName {
@@ -131,24 +137,24 @@ export function versionMeter(
   return known ? { name: known.name, unit: known.unit } : null;
 }
 
+const openFormat = (unit: string | null, day?: (iso: string) => string) => ({
+  ...pointFormat(unit, day),
+  dayRange: rangeText,
+  readingRange: (from: number, through: number) => {
+    const range = t("mobile.pms.meter.readingRange", {
+      from: numberText(from),
+      to: numberText(through),
+    });
+    return unit ? t("mobile.meters.numberUnit", { value: range, unit }) : range;
+  },
+});
+
 /** `Open work order` on a meter or combined order: its points, windows and caption. Null on a dated-only order. */
 export function openOrderLines(
   open: PmRowOpenOrder,
   unit: string | null,
 ): string | null {
-  const text = pmOpenOrderText(open, {
-    ...pointFormat(unit),
-    dayRange: rangeText,
-    readingRange: (from, through) => {
-      const range = t("mobile.pms.meter.readingRange", {
-        from: numberText(from),
-        to: numberText(through),
-      });
-      return unit
-        ? t("mobile.meters.numberUnit", { value: range, unit })
-        : range;
-    },
-  });
+  const text = pmOpenOrderText(open, openFormat(unit));
   if (!text) return null;
   return [
     text.window ? pmCopy.openDue(text.due, text.window) : pmCopy.due(text.due),
@@ -185,16 +191,10 @@ export function cycleRowText(
 }
 
 /**
- * What follows a save on a meter or combined PM. `pmAfterSave` reads only
- * the order's version, so a meter-only order goes in with its day blank and
- * every line that names the due point takes `due` instead. Null on a
- * time-only order: the #521 flow runs as it is.
+ * A saved PM's open order by its due reading: `due` for the lines that name
+ * its points, `note` for a save that asks nothing. Null on a time-only order.
  */
-export function meterAfterSave(
-  detail: Pick<PmDetail, "version" | "open" | "pm">,
-  may: { apply: boolean },
-): {
-  outcome: PmAfterSave;
+export function savedOrderWords(detail: Pick<PmDetail, "open" | "pm">): {
   due: string;
   note: { title: string; body: string } | null;
 } | null {
@@ -202,19 +202,36 @@ export function meterAfterSave(
   if (!open || open.due_reading === null) return null;
   const f = pointFormat(detail.pm.meter?.unit ?? null, dayWithYear);
   const due = pmPointsText(open, f);
-  if (due === null) return null;
-  const outcome = pmAfterSave(
-    { version: detail.version, open: { ...open, due_on: open.due_on ?? "" } },
-    may,
-  );
-  return {
-    outcome,
-    due: pmCopy.due(due),
-    note: outcome.kind === "none" ? pmSavedOrderText(open, f) : null,
-  };
+  return due === null
+    ? null
+    : { due: pmCopy.due(due), note: pmSavedOrderText(open, f) };
 }
 
-/** The order as #518 and #521 read it: one with a due day. */
-export function datedOpen(open: PmRowOpenOrder | null): PmOpenOrder | null {
-  return open?.due_on ? { ...open, due_on: open.due_on } : null;
+/**
+ * The PM a work order was made from, on any trigger, with the points and
+ * windows recorded on the order. `unit` names the PM's meter unit when the
+ * order came without one.
+ */
+export function orderProvenance(
+  order: WorkOrder,
+  unit: string | null,
+): PmProvenance | null {
+  const made = pmOrderSource(order);
+  if (!made || made.order.due_reading === null) return pmProvenance(order);
+  const { code, title } = made;
+  const { version } = made.order;
+  const text = pmOpenOrderText(made.order, {
+    ...openFormat(made.unit ?? unit, dayWithYear),
+    dayRange: windowText,
+  });
+  return (
+    text && {
+      pmId: made.pmId,
+      name: provenanceName(code, title),
+      number: version,
+      version: version === null ? null : pmCopy.version(version),
+      due: text.due,
+      window: text.window,
+    }
+  );
 }

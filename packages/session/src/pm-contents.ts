@@ -18,7 +18,7 @@ import {
   type PmTriggerSettings,
   readPmTriggerSettings,
 } from "./pm-meter-read.ts";
-import type { PmOpenOrder } from "./pms.ts";
+import type { PmAnyOpenOrder } from "./pms.ts";
 import { isUrgency, type Urgency } from "./work-order-priority.ts";
 
 // What a PM carries, as both clients edit and show it (#521): the checklist,
@@ -429,11 +429,11 @@ export type PmAfterSave =
   /** No open order, or it already carries the saved version. */
   | { kind: "none" }
   /** `Update this work order?`: from the order's version to the saved one. */
-  | { kind: "ask"; order: PmOpenOrder; from: number | null; to: number }
+  | { kind: "ask"; order: PmAnyOpenOrder; from: number | null; to: number }
   /** It has started, even if back in Scheduled: it keeps its version. */
-  | { kind: "started"; order: PmOpenOrder; keeps: number | null }
+  | { kind: "started"; order: PmAnyOpenOrder; keeps: number | null }
   /** Saved by someone who may not update orders: it keeps its version. */
-  | { kind: "not_allowed"; order: PmOpenOrder; keeps: number | null };
+  | { kind: "not_allowed"; order: PmAnyOpenOrder; keeps: number | null };
 
 /**
  * What follows a save (or closing setup after an instruction made a newer
@@ -441,7 +441,7 @@ export type PmAfterSave =
  * work orders.
  */
 export function pmAfterSave(
-  detail: { version: { number: number } | null; open: PmOpenOrder | null },
+  detail: { version: { number: number } | null; open: PmAnyOpenOrder | null },
   may: { apply: boolean },
 ): PmAfterSave {
   const order = detail.open;

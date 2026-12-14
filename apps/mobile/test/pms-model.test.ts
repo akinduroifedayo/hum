@@ -490,6 +490,7 @@ describe("a PM work order's provenance (#518)", () => {
     assert.deepEqual(shown, {
       pmId: PM_A,
       name: "PM-0001 · Grease press bearings",
+      number: 1,
       version: "Version 1",
       due: "Thu 31 Dec 2026",
       window: "Mon 28 Dec to Sun 3 Jan",

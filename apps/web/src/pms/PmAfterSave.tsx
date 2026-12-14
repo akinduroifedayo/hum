@@ -1,7 +1,7 @@
 import { t } from "@hum/i18n/web";
 import {
   type PmAfterSave as Outcome,
-  type PmOpenOrder,
+  type PmAnyOpenOrder,
   type PmRowOpenOrder,
   pmApplyBody,
   pmApplyRefusal,
@@ -24,7 +24,7 @@ function SavedNote({
   today,
   unit,
 }: {
-  order: PmOpenOrder | PmRowOpenOrder;
+  order: PmAnyOpenOrder;
   today: string;
   unit: string;
 }) {
@@ -44,13 +44,7 @@ function SavedNote({
   );
 }
 
-function OrderCard({
-  order,
-  line,
-}: {
-  order: PmOpenOrder | PmRowOpenOrder;
-  line: string;
-}) {
+function OrderCard({ order, line }: { order: PmAnyOpenOrder; line: string }) {
   const code = order.code ?? t("web.pms.openOrder");
   return (
     <div className="pm-order-card">
@@ -107,8 +101,7 @@ export function PmAfterSave({
     text: string;
     now?: PmRowOpenOrder | null;
   } | null>(null);
-  // `afterSaved` passes a meter-only order on, with no day.
-  const order: PmOpenOrder | PmRowOpenOrder = outcome.order;
+  const { order } = outcome;
   const code = order.code ?? t("web.pms.openOrder");
   const due = pmPointsText(order, pointFormat(today, unit)) ?? "";
 

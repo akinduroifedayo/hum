@@ -24,7 +24,9 @@ import {
   moveFrom,
   NEEDS_DAY_AND_SHIFT,
   needsDayAndShift,
+  type PmOrderSource,
   type Priority,
+  pmOrderSource,
   pmPartLine,
   priorities,
   type ReadinessCheckName,
@@ -100,6 +102,7 @@ import {
 } from "../media-model.ts";
 import { BreakInPill } from "../planner/BreakIn.tsx";
 import { PlannerWeekPage } from "../planner/PlannerWeekPage.tsx";
+import { provenancePoints } from "../pm-meter-copy.ts";
 import { readinessCopy } from "../readiness-copy.ts";
 import {
   mayChooseChecks,
@@ -221,7 +224,6 @@ import {
   SegmentedControl,
   SegmentedControlItem,
 } from "@/segmented-control.tsx";
-import { pmDayText, pmRangeText } from "../pms-model.ts";
 import { onChoice } from "../segments.ts";
 import {
   LeadAction,
@@ -2588,6 +2590,7 @@ function WorkOrderSheet({
   timeEntries: ReactNode;
 }) {
   const order = detail.work_order;
+  const madeFrom = pmOrderSource(order);
   const header = priorityHeader(order, timeZone);
   const creator =
     order.unplanned &&
@@ -2811,15 +2814,14 @@ function WorkOrderSheet({
                       )}
                     </dd>
                   </div>
-                  {order.pm ? (
+                  {madeFrom ? (
                     <PmProvenance
-                      pm={order.pm}
+                      made={madeFrom}
                       onOpen={onOpenPm}
                       onOpenVersion={
-                        onOpenPmVersion && order.pm
+                        onOpenPmVersion
                           ? (number) =>
-                              order.pm &&
-                              onOpenPmVersion(order.pm.id, number, {
+                              onOpenPmVersion(madeFrom.pmId, number, {
                                 workOrderId: order.id,
                                 code: order.code ?? words.columns.workOrder,
                               })
@@ -3395,62 +3397,64 @@ function OpenFailed({
  * on-time window recorded on the order, not the PM's current settings.
  */
 function PmProvenance({
-  pm,
+  made,
   onOpen,
   onOpenVersion,
 }: {
-  pm: NonNullable<WorkOrder["pm"]>;
+  made: PmOrderSource;
   onOpen?: ((id: string) => void) | undefined;
   onOpenVersion?: ((number: number) => void) | undefined;
 }) {
-  const name = pm.title ?? t("web.pms.woPmLink");
+  const name = made.title ?? t("web.pms.woPmLink");
+  const { version } = made.order;
+  const points = provenancePoints(made);
   return (
     <>
       <div className="wo-plan-wide">
         <dt>{t("web.pms.woPm")}</dt>
         <dd className="wo-pm-line">
-          {pm.code ? <span className="hum-tag-id">{pm.code}</span> : null}
+          {made.code ? <span className="hum-tag-id">{made.code}</span> : null}
           {onOpen ? (
             <button
               type="button"
               className="wo-link"
-              onClick={() => onOpen(pm.id)}
+              onClick={() => onOpen(made.pmId)}
             >
               {name}
             </button>
           ) : (
-            pm.title
+            made.title
           )}
         </dd>
       </div>
-      <div>
-        <dt>{t("web.pms.woPmVersion")}</dt>
-        <dd>
-          {onOpenVersion ? (
-            <button
-              type="button"
-              className="wo-link"
-              onClick={() => onOpenVersion(pm.version)}
-            >
-              {t("web.pms.versionNumber", { number: pm.version })}
-            </button>
-          ) : (
-            t("web.pms.versionNumber", { number: pm.version })
-          )}
-        </dd>
-      </div>
+      {version === null ? null : (
+        <div>
+          <dt>{t("web.pms.woPmVersion")}</dt>
+          <dd>
+            {onOpenVersion ? (
+              <button
+                type="button"
+                className="wo-link"
+                onClick={() => onOpenVersion(version)}
+              >
+                {t("web.pms.versionNumber", { number: version })}
+              </button>
+            ) : (
+              t("web.pms.versionNumber", { number: version })
+            )}
+          </dd>
+        </div>
+      )}
       <div>
         <dt>{t("web.pms.woDuePoint")}</dt>
-        <dd className="wo-mono-reading">
-          {pmDayText(pm.due_on, undefined, true)}
-        </dd>
+        <dd className="wo-mono-reading">{points.due}</dd>
       </div>
-      <div>
-        <dt>{t("web.pms.woWindow")}</dt>
-        <dd className="wo-mono-reading">
-          {pmRangeText(pm.on_time_from, pm.on_time_through, true)}
-        </dd>
-      </div>
+      {points.window ? (
+        <div>
+          <dt>{t("web.pms.woWindow")}</dt>
+          <dd className="wo-mono-reading">{points.window}</dd>
+        </div>
+      ) : null}
     </>
   );
 }

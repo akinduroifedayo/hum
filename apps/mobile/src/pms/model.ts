@@ -660,30 +660,33 @@ export function draftChanged(draft: PmDraft, start: PmDraft): boolean {
   );
 }
 
-interface PmProvenance {
+export interface PmProvenance {
   pmId: string;
   name: string;
-  version: string;
+  number: number | null;
+  version: string | null;
   due: string;
-  window: string;
+  window: string | null;
 }
+
+export const windowText = (from: string, through: string) =>
+  pmCopy.windowValue(dayLabel(from), dayLabel(through));
+
+export const provenanceName = (code?: string | null, title?: string | null) =>
+  code && title
+    ? pmCopy.pmLine(code, title)
+    : (code ?? title ?? pmCopy.provenance);
 
 /** A PM work order's PM line, from the version and window it was made with. */
 export function pmProvenance(order: WorkOrder): PmProvenance | null {
   const pm = order.pm;
   if (!pm) return null;
-  const name =
-    pm.code && pm.title
-      ? pmCopy.pmLine(pm.code, pm.title)
-      : (pm.code ?? pm.title ?? pmCopy.provenance);
   return {
     pmId: pm.id,
-    name,
+    name: provenanceName(pm.code, pm.title),
+    number: pm.version,
     version: pmCopy.version(pm.version),
     due: dayWithYear(pm.due_on),
-    window: pmCopy.windowValue(
-      dayLabel(pm.on_time_from),
-      dayLabel(pm.on_time_through),
-    ),
+    window: windowText(pm.on_time_from, pm.on_time_through),
   };
 }

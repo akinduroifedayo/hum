@@ -78,12 +78,11 @@ import {
 import { pmCopy } from "./copy.ts";
 import {
   cycleRowText,
-  datedOpen,
-  meterAfterSave,
   meterSettingRows,
   openOrderLines,
   readingOf,
   type SettingRow,
+  savedOrderWords,
 } from "./meter-page.ts";
 import type { PmSetupMeters } from "./meter-setup.ts";
 import { dueLine, intervalText, opensAtText } from "./meter-text.ts";
@@ -262,15 +261,13 @@ export function PmsScreen({
   const afterSave = (detail: PmDetail) => {
     const id = detail.pm.id;
     data.reads.put(`detail:${id}`, detail, new Date());
-    const meter = meterAfterSave(detail, data.may);
-    if (meter?.note)
-      return Alert.alert(meter.note.title, meter.note.body, [
+    const outcome = pmAfterSave(detail, data.may);
+    const kept = savedOrderWords(detail);
+    if (outcome.kind === "none" && kept?.note)
+      return Alert.alert(kept.note.title, kept.note.body, [
         { text: pmCopy.done },
       ]);
-    const outcome =
-      meter?.outcome ??
-      pmAfterSave({ ...detail, open: datedOpen(detail.open) }, data.may);
-    const words = afterSaveWords(outcome, meter?.due);
+    const words = afterSaveWords(outcome, kept?.due);
     if (!words) return;
     if (words.kind === "message") return setMessage(words.text);
     if (words.kind === "started")
@@ -1118,7 +1115,7 @@ function PageBody({
           }
         >
           {openRow}
-          <LastOutcomeRow last={view.last} />
+          <LastOutcomeRow last={view.last} unit={unit} />
         </PmNextDue>
       ) : (
         <Section>
@@ -1134,7 +1131,7 @@ function PageBody({
             plain
           />
           {openRow}
-          <LastOutcomeRow last={view.last} />
+          <LastOutcomeRow last={view.last} unit={unit} />
         </Section>
       )}
       {skipTarget || editable ? (
@@ -1329,15 +1326,24 @@ function HistorySection({
   );
 }
 
-function LastOutcomeRow({ last }: { last: PmOutcome | null }) {
+function LastOutcomeRow({
+  last,
+  unit,
+}: {
+  last: PmOutcome | null;
+  unit: string | null;
+}) {
+  const happened = last
+    ? (cycleRowText(last, unit)?.detail ?? happenedText(last))
+    : "";
   return last ? (
     <InfoRow
       label={pmCopy.lastOutcome}
-      detail={happenedText(last)}
+      detail={happened}
       spoken={[
         pmCopy.lastOutcome,
         outcomePill(last.outcome).label,
-        happenedText(last),
+        happened,
       ].join(", ")}
       trailing={<StatusPill pill={outcomePill(last.outcome)} />}
       plain

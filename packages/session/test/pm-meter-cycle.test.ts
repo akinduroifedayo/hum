@@ -8,6 +8,7 @@ import {
   pmEndedText,
   pmGovernedText,
   pmOpenOrderText,
+  pmOrderSource,
   pmPointsText,
   pmRowOpenOrderOf,
   pmRowSkipTarget,
@@ -16,6 +17,8 @@ import {
   pmSkipTitle,
   readPmRowOpenOrder,
   type WorkOrder,
+  withPmNames,
+  workOrderOf,
 } from "../src/index.ts";
 
 // Samples from DESIGN.md "PM setup (meter and whichever-first triggers)".
@@ -200,4 +203,89 @@ test("the phone finds a meter-only open order among its synced work orders", () 
   assert.equal(found?.reading_through, 14_570);
   assert.equal(found?.due_on, null);
   assert.equal(pmRowOpenOrderOf(pm, [meterOnly("cancelled")]), null);
+});
+
+const SITE = "a0000000-0000-4000-8000-000000000001";
+const PM_ID = "b0000000-0000-4000-8000-000000000001";
+
+/** A work order row as Hum sends it, made by version 2 of a PM. */
+const generated = (extra: Record<string, unknown> = {}) => {
+  const read = workOrderOf({
+    id: "e0000000-0000-4000-8000-000000000001",
+    site_id: SITE,
+    code: "WO-1240",
+    asset_id: "c0000000-0000-4000-8000-000000000001",
+    location_id: "c0000000-0000-4000-8000-000000000002",
+    title: "Change oil",
+    work_type: "preventive",
+    status: "scheduled",
+    status_since: "2026-12-01T00:00:00Z",
+    urgency: "normal",
+    priority: 3,
+    target_from: "2026-12-01T00:00:00Z",
+    finish_by: "2026-12-08T00:00:00Z",
+    created_by: "hum",
+    created_at: "2026-12-01T00:00:00Z",
+    version: 1,
+    pm_id: PM_ID,
+    pm_cycle_index: 1,
+    pm_version: 2,
+    pm_due_reading: 14_520,
+    pm_tolerance_reading: 50,
+    pm_meter_unit: "hr",
+    ...extra,
+  });
+  assert.ok(read);
+  return read;
+};
+
+test("a meter-only work order names its PM, the version that made it and its reading", () => {
+  const made = pmOrderSource(
+    generated({ pm_code: "PM-0001", pm_title: "Change oil" }),
+  );
+  assert.equal(made?.pmId, PM_ID);
+  assert.equal(made?.code, "PM-0001");
+  assert.equal(made?.title, "Change oil");
+  assert.equal(made?.unit, "hr");
+  assert.equal(made?.order.version, 2);
+  assert.equal(made?.order.due_on, null);
+  assert.equal(made?.order.due_reading, 14_520);
+  assert.equal(made?.order.reading_from, 14_470);
+});
+
+test("a combined work order keeps both due points, and a time-only one has no reading", () => {
+  const dates = { pm_due_on: "2027-02-12", pm_tolerance_days: 9 };
+  const both = pmOrderSource(generated(dates));
+  assert.equal(both?.order.due_on, "2027-02-12");
+  assert.equal(both?.order.due_reading, 14_520);
+  assert.equal(both?.unit, "hr");
+  const time = pmOrderSource(
+    generated({ ...dates, pm_due_reading: null, pm_tolerance_reading: null }),
+  );
+  assert.equal(time?.order.due_reading, null);
+  assert.equal(time?.order.version, 2);
+  assert.equal(
+    pmOrderSource(generated({ pm_id: null, pm_due_reading: null })),
+    null,
+  );
+});
+
+test("a synced work order takes its PM's number and title from the PM the phone holds", () => {
+  const pms = [{ id: PM_ID, code: "PM-0001", title: "Change oil" }];
+  const made = pmOrderSource(withPmNames(generated(), pms));
+  assert.equal(made?.code, "PM-0001");
+  assert.equal(made?.title, "Change oil");
+});
+
+test("the meter side of a work order survives an API answer", () => {
+  const names = { pm_code: "PM-0001", pm_title: "Change oil" };
+  const dates = { pm_due_on: "2027-02-12", pm_tolerance_days: 9 };
+  for (const read of [
+    generated({ ...names, pm_asset_paused: true }),
+    generated({ ...names, ...dates }),
+  ]) {
+    const again = workOrderOf(JSON.parse(JSON.stringify(read)));
+    assert.deepEqual(again?.pm_meter, read.pm_meter);
+    assert.deepEqual(again?.pm, read.pm);
+  }
 });

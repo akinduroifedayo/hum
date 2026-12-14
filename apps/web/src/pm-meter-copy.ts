@@ -11,6 +11,7 @@ import {
   type PmMeterReason,
   type PmMode,
   type PmNoForecast,
+  type PmOrderSource,
   type PmOutcome,
   type PmPreviewWait,
   type PmRow,
@@ -20,6 +21,7 @@ import {
   type PmTriggerPreview,
   type PmTriggerSettings,
   pmEndedText,
+  pmOpenOrderText,
 } from "@hum/session";
 import {
   meterDate,
@@ -923,4 +925,24 @@ export function snapshotMeterRows(
     true,
   ]);
   return rows;
+}
+
+/** A generated order's recorded due point or points and on-time window, with the year. */
+export function provenancePoints({ order, unit }: PmOrderSource) {
+  const day = (iso: string) => pmDayText(iso, undefined, true);
+  const dayRange = (from: string, through: string) =>
+    pmRangeText(from, through, true);
+  const text = pmOpenOrderText(order, {
+    ...pointFormat("", unit ?? ""),
+    day,
+    dayRange,
+  });
+  return {
+    due: text?.due ?? (order.due_on ? day(order.due_on) : null),
+    window: text
+      ? text.window
+      : order.on_time_from && order.on_time_through
+        ? dayRange(order.on_time_from, order.on_time_through)
+        : null,
+  };
 }

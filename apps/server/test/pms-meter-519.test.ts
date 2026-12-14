@@ -1554,6 +1554,19 @@ it("raise now on a meter-only and a combined PM: one order at the next due point
     const raised = await raise(200);
     assert.equal(raised.open_work_order.pm_due_reading, 300, label);
     assert.equal(raised.open_work_order.pm_due_on, dueOn, label);
+    // Its own page names the PM, the version that made it and its reading.
+    const shown = await api(
+      "Planner",
+      "GET",
+      `/api/work-orders/${raised.open_work_order.id}`,
+    );
+    const { pm_meter } = shown.work_order;
+    assert.equal(pm_meter.pm_id, pm.id, label);
+    assert.equal(pm_meter.code, page.pm.code, label);
+    assert.equal(pm_meter.title, "Change compressor oil", label);
+    assert.equal(pm_meter.version, page.pm.version, label);
+    assert.equal(pm_meter.unit, "hr", label);
+    assert.equal(pm_meter.due_reading, 300, label);
     assert.equal((await raise(409)).error, "pm_work_order_open", label);
     setDay(plus(day0, 9));
     await read(meter, 291);

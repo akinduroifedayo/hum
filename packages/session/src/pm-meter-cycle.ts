@@ -1,6 +1,6 @@
 import { t } from "@hum/i18n/session";
 import {
-  type PmOpenOrder,
+  type PmAnyOpenOrder,
   type PmOutcome,
   type PmRow,
   type PmRowOpenOrder,
@@ -35,7 +35,7 @@ export function pmPointsText(at: Points, f: PmPointFormat): string | null {
 /** The cycle a skip would end, on any trigger: a meter-only cycle has no day. */
 export interface PmRowSkipTarget extends Omit<PmSkipTarget, "order"> {
   due_reading: number | null;
-  order: PmOpenOrder | PmRowOpenOrder | null;
+  order: PmAnyOpenOrder | null;
 }
 
 export function pmRowSkipTarget(
@@ -65,28 +65,56 @@ export function pmSkipTitle(at: Points, f: PmPointFormat): string | null {
   return due && t("session.pm-meter.cycle.skip", { due });
 }
 
+/** The PM a work order was made from, with the points and windows recorded on the order. */
+export interface PmOrderSource {
+  pmId: string;
+  code: string | null;
+  title: string | null;
+  /** The unit of the meter it is due on, when the reader has it. */
+  unit: string | null;
+  order: PmRowOpenOrder;
+}
+
+/** A generated work order's PM, on any trigger: `order.pm` holds dated orders only. */
+export function pmOrderSource(order: WorkOrder): PmOrderSource | null {
+  const { pm, pm_meter: meter } = order;
+  const on = pm ?? meter;
+  const pmId = pm?.id ?? meter?.pm_id;
+  if (!on || !pmId) return null;
+  const read = readPmRowOpenOrder({
+    id: order.id,
+    code: order.code,
+    status: order.status,
+    group_key: pm?.group_key,
+    pm_cycle_index: on.cycle_index,
+    pm_version: on.version,
+    pm_due_on: pm?.due_on,
+    pm_tolerance_days: pm?.tolerance_days,
+    pm_due_reading: meter?.due_reading,
+    pm_tolerance_reading: meter?.tolerance_reading,
+  });
+  return (
+    read && {
+      pmId,
+      code: on.code ?? null,
+      title: on.title ?? null,
+      unit: meter?.unit ?? null,
+      order: read,
+    }
+  );
+}
+
 /** The PM's open order among the synced work orders, on any trigger (`pmOpenOrderOf` reads dated ones only). */
 export function pmRowOpenOrderOf(
   pm: Pick<PmRow, "id" | "cycle_index">,
   orders: readonly WorkOrder[],
 ): PmRowOpenOrder | null {
   for (const order of orders) {
-    const on = order.pm ?? order.pm_meter;
-    const pmId = order.pm?.id ?? order.pm_meter?.pm_id;
-    if (pmId !== pm.id || on?.cycle_index !== pm.cycle_index) continue;
+    const made = pmOrderSource(order);
+    if (made?.pmId !== pm.id) continue;
+    if (made.order.cycle_index !== pm.cycle_index) continue;
     if (["complete", "closed", "cancelled"].includes(order.status)) continue;
-    return readPmRowOpenOrder({
-      id: order.id,
-      code: order.code,
-      status: order.status,
-      group_key: order.pm?.group_key,
-      pm_cycle_index: on.cycle_index,
-      pm_version: order.pm?.version,
-      pm_due_on: order.pm?.due_on,
-      pm_tolerance_days: order.pm?.tolerance_days,
-      pm_due_reading: order.pm_meter?.due_reading,
-      pm_tolerance_reading: order.pm_meter?.tolerance_reading,
-    });
+    return made.order;
   }
   return null;
 }

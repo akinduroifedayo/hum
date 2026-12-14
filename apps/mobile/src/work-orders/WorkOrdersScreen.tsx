@@ -29,7 +29,7 @@ import {
   type NewWorkOrder,
   type OnTheSpotWork,
   type PlanChanges,
-  type Pm,
+  type PmRow,
   type Priority,
   type PriorityChange,
   type PrioritySetting,
@@ -134,7 +134,7 @@ import { assetWorkLook } from "../locations/record-page";
 import { GuestEndDate } from "../people/GuestEndDate";
 import { OutlineButton } from "../people/ui";
 import { pmCopy } from "../pms/copy.ts";
-import { pmProvenance } from "../pms/model.ts";
+import { orderProvenance } from "../pms/meter-page.ts";
 import { buttonLook } from "../primitives";
 import { useBack } from "../shell/back-handler.ts";
 import { useBottomInset, useTopInset } from "../shell/frame";
@@ -420,7 +420,9 @@ export interface PhoneWorkOrders {
   revision: number;
   /** The site's PMs, to name a PM work order's PM, and Open PM when PMs may be read (#518). */
   pms?: {
-    list: readonly Pm[];
+    list: readonly PmRow[];
+    /** The unit of the PM's meter, when the phone holds it. */
+    unitOf: (pmId: string) => string | null;
     open: ((pmId: string) => void) | null;
   };
 }
@@ -897,7 +899,12 @@ function WorkOrderPage({
   const plan = planViewOf(order, data.schedule, mayPlan);
   const source = data.orders.find((other) => other.id === order.follow_up_of);
   const asset = data.assets.find((other) => other.id === order.asset_id);
-  const provenance = pmProvenance(withPmNames(order, data.pms?.list ?? []));
+  const pmId = order.pm?.id ?? order.pm_meter?.pm_id;
+  const provenance = orderProvenance(
+    withPmNames(order, data.pms?.list ?? []),
+    pmId ? (data.pms?.unitOf(pmId) ?? null) : null,
+  );
+  const pmNumber = provenance?.number ?? null;
   const openPm = data.pms?.open ?? null;
   const plannedParts = (order.planned_parts ?? []).map((part, at) => ({
     part,
@@ -1806,31 +1813,35 @@ function WorkOrderPage({
         {provenance ? (
           <Group title={pmCopy.provenance} note={pmCopy.provenanceNote}>
             <Fact key="pm" label={pmCopy.provenance} value={provenance.name} />
-            <Fact
-              key="version"
-              label={pmCopy.pmVersion}
-              value={provenance.version}
-            />
+            {provenance.version ? (
+              <Fact
+                key="version"
+                label={pmCopy.pmVersion}
+                value={provenance.version}
+              />
+            ) : null}
             <Fact
               key="due"
               label={pmCopy.cycleDuePoint}
               value={provenance.due}
             />
-            <Fact
-              key="window"
-              label={pmCopy.onTimeWindow}
-              value={provenance.window}
-            />
-            {pmVersion && order.pm ? (
+            {provenance.window ? (
+              <Fact
+                key="window"
+                label={pmCopy.onTimeWindow}
+                value={provenance.window}
+              />
+            ) : null}
+            {pmVersion && pmNumber !== null ? (
               <View key="version-link" style={styles.row}>
                 <TextButton
                   align="start"
-                  label={pmCopy.openVersion(order.pm.version)}
+                  label={pmCopy.openVersion(pmNumber)}
                   onPress={() =>
                     setStep({
                       kind: "pmVersion",
                       pmId: provenance.pmId,
-                      number: order.pm?.version ?? 0,
+                      number: pmNumber,
                     })
                   }
                 />

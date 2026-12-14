@@ -639,3 +639,65 @@ describe("PM form on a meter PM", () => {
     assert.equal(setup(drawn).addMeter, null);
   });
 });
+
+describe("a generated work order's PM group (#519)", () => {
+  const made = { version: 2, code: "PM-0001", title: "Change oil" };
+  const meter = { ...(order() as WorkOrder).pm_meter, ...made };
+  const pm = {
+    id: PM,
+    cycle_index: 1,
+    due_on: "2027-02-12",
+    version: 2,
+    tolerance_days: 9,
+    on_time_from: "2027-02-03",
+    on_time_through: "2027-02-21",
+    group_key: "g",
+    code: "PM-0001",
+    title: "Change oil",
+  };
+
+  it("shows a meter-only order's PM, version, reading and window", () => {
+    assert.deepEqual(
+      meterPage.orderProvenance(order({ pm_meter: meter }), "hr"),
+      {
+        pmId: PM,
+        name: "PM-0001 · Change oil",
+        number: 2,
+        version: "Version 2",
+        due: "14,520 hr",
+        window: "14,470–14,570 hr",
+      },
+    );
+  });
+
+  it("shows a combined order's reading and date, and the bare number without a unit", () => {
+    const both = order({ pm_meter: meter, pm });
+    assert.equal(
+      meterPage.orderProvenance(both, "hr")?.due,
+      "14,520 hr or Fri 12 Feb 2027",
+    );
+    assert.equal(
+      meterPage.orderProvenance(both, null)?.due,
+      "14,520 or Fri 12 Feb 2027",
+    );
+  });
+
+  it("shows a time-only order as before", () => {
+    const time = meterPage.orderProvenance(
+      order({ pm_meter: undefined, pm }),
+      null,
+    );
+    assert.equal(time?.due, "Fri 12 Feb 2027");
+    assert.equal(time?.number, 2);
+  });
+});
+
+describe("after a save on a meter PM (#519)", () => {
+  it("names what the open order keeps, for a meter-only order", () => {
+    const entry = entryOf(pmRow(), { orders: [order()] });
+    const words = meterPage.savedOrderWords({ open: entry.open, pm: pmRow() });
+    assert.match(words?.note?.body ?? "", /keeps its due reading, 14,520 hr/);
+    assert.match(words?.due ?? "", /14,520 hr/);
+    assert.equal(meterPage.savedOrderWords({ open: null, pm: pmRow() }), null);
+  });
+});

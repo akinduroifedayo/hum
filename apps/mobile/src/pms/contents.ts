@@ -11,9 +11,9 @@ import {
   normaliseStepFields,
   type OwnerDocuments,
   type PmAfterSave,
+  type PmAnyOpenOrder,
   type PmApplyRefusal,
   type PmCarriesRefusal,
-  type PmOpenOrder,
   type PmPartDraft,
   pmContentsOf,
   pmInstructionState,
@@ -302,11 +302,11 @@ export function versionByLine(
     : when;
 }
 
-export const orderName = (order: Pick<PmOpenOrder, "code">) =>
+export const orderName = (order: Pick<PmAnyOpenOrder, "code">) =>
   order.code ?? pmCopy.openWorkOrder;
 
 /** `WO-1130 · Scheduled`, the order a question is about. */
-export function orderLine(order: PmOpenOrder): string {
+export function orderLine(order: PmAnyOpenOrder): string {
   return order.status
     ? pmCopy.orderStatus(orderName(order), workOrderStatusLabels[order.status])
     : orderName(order);
@@ -317,6 +317,13 @@ export type AfterSaveWords =
   | { kind: "started"; title: string; body: string }
   | { kind: "message"; text: string };
 
+const dueDay = (order: PmAnyOpenOrder) =>
+  order.due_on === null ? null : pmCopy.due(dayLabel(order.due_on));
+
+const joined = (parts: readonly (string | null)[]) =>
+  parts.filter((part): part is string => part !== null).join(" · ");
+
+/** `due` names a meter order's points; without it the line takes the due day. */
 export function afterSaveWords(
   outcome: PmAfterSave,
   due?: string,
@@ -324,8 +331,7 @@ export function afterSaveWords(
   switch (outcome.kind) {
     case "none":
       return null;
-    case "ask": {
-      due ??= pmCopy.due(dayLabel(outcome.order.due_on));
+    case "ask":
       return {
         kind: "ask",
         title: pmCopy.applyTitle,
@@ -334,15 +340,14 @@ export function afterSaveWords(
             ? pmCopy.applyBodyNew(outcome.to)
             : pmCopy.applyBody(outcome.from, outcome.to),
           orderLine(outcome.order),
-          [
+          joined([
             outcome.from === null
               ? pmCopy.version(outcome.to)
               : pmCopy.versionChange(outcome.from, outcome.to),
-            due,
-          ].join(" · "),
+            due ?? dueDay(outcome.order),
+          ]),
         ].join("\n"),
       };
-    }
     case "started":
       return {
         kind: "started",
@@ -350,12 +355,10 @@ export function afterSaveWords(
         body: [
           pmCopy.keepsBody,
           orderLine(outcome.order),
-          [
+          joined([
             outcome.keeps === null ? null : pmCopy.keepsVersion(outcome.keeps),
-            due ?? pmCopy.due(dayLabel(outcome.order.due_on)),
-          ]
-            .filter((part): part is string => part !== null)
-            .join(" · "),
+            due ?? dueDay(outcome.order),
+          ]),
         ].join("\n"),
       };
     case "not_allowed":
@@ -378,8 +381,8 @@ export function afterSaveWords(
  */
 export function applyRefusalText(
   refusal: PmApplyRefusal | "unreachable" | "failed",
-  asked: PmOpenOrder,
-  now: Pick<PmOpenOrder, "id" | "code" | "version"> | null,
+  asked: PmAnyOpenOrder,
+  now: Pick<PmAnyOpenOrder, "id" | "code" | "version"> | null,
 ): string {
   const reason =
     refusal === "started"

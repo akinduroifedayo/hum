@@ -59,9 +59,8 @@ const { createPmsApi } = await import("../src/pms-api.ts");
 const { pmFirstProblem, pmRefusedMeterField, pmSnapshotMeter } = await import(
   "../src/pm-meter-model.ts"
 );
-const { cycleHappenedText, pointFormat, snapshotMeterRows } = await import(
-  "../src/pm-meter-copy.ts"
-);
+const { cycleHappenedText, pointFormat, provenancePoints, snapshotMeterRows } =
+  await import("../src/pm-meter-copy.ts");
 const session = await import("@hum/session");
 const samples = await import("./pm-meter-519-samples.ts");
 const {
@@ -613,5 +612,41 @@ describe("#519 wiring helpers", () => {
       pmRefusedMeterField({ kind: "field", field: result.error.field }),
       "meter_interval",
     );
+  });
+});
+
+describe("a generated work order's due point and window (#519)", () => {
+  const open = (extra: Record<string, unknown>) => {
+    const order = session.readPmRowOpenOrder({
+      id: ORDER,
+      code: "WO-1240",
+      status: "scheduled",
+      pm_cycle_index: 1,
+      pm_version: 2,
+      ...extra,
+    });
+    assert.ok(order);
+    return { pmId: PM, code: null, title: null, unit: "hr", order };
+  };
+  const reading = { pm_due_reading: 14_520, pm_tolerance_reading: 50 };
+  const dates = { pm_due_on: "2027-02-12", pm_tolerance_days: 9 };
+
+  it("shows a meter-only order's reading and its window", () => {
+    assert.deepEqual(provenancePoints(open(reading)), {
+      due: "14,520 hr",
+      window: "14,470–14,570 hr",
+    });
+  });
+
+  it("shows a combined order's reading and date", () => {
+    const both = provenancePoints(open({ ...reading, ...dates }));
+    assert.equal(both.due, "14,520 hr or 12 Feb 2027");
+    assert.match(both.window ?? "", /^14,470–14,570 hr or 3.*21 Feb 2027$/);
+  });
+
+  it("shows a time-only order's dates as before", () => {
+    const time = provenancePoints({ ...open(dates), unit: null });
+    assert.equal(time.due, "12 Feb 2027");
+    assert.match(time.window ?? "", /^3.*21 Feb 2027$/);
   });
 });

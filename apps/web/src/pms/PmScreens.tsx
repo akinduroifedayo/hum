@@ -7,7 +7,6 @@ import {
   type PmDraft,
   type PmDueView,
   type PmField,
-  type PmOpenOrder,
   type PmOutcome,
   type PmPointFormat,
   type PmPreview,
@@ -1329,12 +1328,7 @@ function PmSetupForm({
   }
 
   function afterSaved(saved: PmDetail) {
-    // pmAfterSave reads only the order's version and start; PmAfterSave reads a meter order's due points itself.
-    const open = saved.open as PmOpenOrder | null;
-    const outcome = pmAfterSave(
-      { version: saved.version, open },
-      { apply: pms.may.apply },
-    );
+    const outcome = pmAfterSave(saved, { apply: pms.may.apply });
     pms.setAfterSave(
       outcome.kind === "none" ? null : { pmId: saved.pm.id, outcome },
     );
