@@ -55,4 +55,6 @@ Merge authority: any agent that ships its own PR by the pstack Shipping playbook
 
 While GitHub Actions is off, run `pnpm check` on each PR head before merging; a docs-only or test-data PR runs `pnpm lint` and `pnpm typecheck` instead. PRs that passed review may merge as a batch, followed by one `pnpm check` on `main`; if `main` is red, find the PR that broke it and fix `main` before the next merge. Remove this line once CI runs again (Ife, 2026-12-09; batching and docs-only Ife, 2026-12-10).
 
+Codex's automatic GitHub review is optional input, not a merge gate. Never request it with `@codex review` or wait for it; judge comments that are already there on their merits (Ife, 2026-12-13).
+
 A PR that touches covered code (`node .agents/skills/verify-sync-model/scripts/check.mjs --touches origin/main` lists it) updates the model in the same PR when it changes a modelled step, and posts a passing [verify-sync-model](.agents/skills/verify-sync-model/SKILL.md) run on the head that will land. Everything else needs no formal run (Ife, 2026-12-13).
