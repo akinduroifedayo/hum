@@ -186,16 +186,16 @@ describe("agent screen (#571)", () => {
     assert.equal(model.whenText("2026-12-02T09:12:00Z", TZ, NOW), "2 Dec");
   });
 
-  it("describes each active key: it works for the API, never expires", () => {
+  it("describes each active key: it works for the API and the MCP server, never expires", () => {
     assert.deepEqual(model.keyLine(key({}), TZ, NOW), {
       lead: "Key ending in",
       lastFour: "7Q2m",
-      meta: "Issued 2 Dec by Priya Natarajan · no expiry · works for the API · Last used 09:12",
+      meta: "Issued 2 Dec by Priya Natarajan · no expiry · works for the API and the MCP server · Last used 09:12",
     });
     assert.equal(
       model.keyLine(key({ issued_by_name: null, last_used_at: null }), TZ, NOW)
         .meta,
-      "Issued 2 Dec · no expiry · works for the API · Not used yet",
+      "Issued 2 Dec · no expiry · works for the API and the MCP server · Not used yet",
     );
   });
 
@@ -291,7 +291,10 @@ describe("revoke confirm (#571)", () => {
     });
     const [title, body, buttons, options] = alerts[0] as AlertCall;
     assert.equal(title, "Revoke Plant Copilot’s key?");
-    assert.equal(body, "Its next call is refused.");
+    assert.equal(
+      body,
+      "Its next call is refused, on the API and the MCP server.",
+    );
     assert.deepEqual(
       buttons.map((b) => [b.text, b.style]),
       [
@@ -314,7 +317,10 @@ describe("revoke confirm (#571)", () => {
     });
     const [options, pick] = sheets[0] as SheetCall;
     assert.equal(options.title, "Revoke Plant Copilot’s key?");
-    assert.equal(options.message, "Its next call is refused.");
+    assert.equal(
+      options.message,
+      "Its next call is refused, on the API and the MCP server.",
+    );
     assert.equal(options.options[options.destructiveButtonIndex], "Revoke key");
     assert.equal(options.options[options.cancelButtonIndex], "Keep key");
     pick(options.cancelButtonIndex);
@@ -392,7 +398,7 @@ describe("agents words (#571)", () => {
     for (const text of all)
       assert.doesNotMatch(
         text,
-        /read-only|proposals only|never granted|end access|remove agent|last change|open in audit|\bMCP\b|copy|issue new key/i,
+        /read-only|proposals only|never granted|end access|remove agent|last change|open in audit|copy|issue new key/i,
         text,
       );
   });
