@@ -123,6 +123,20 @@ const screens: {
     ground: androidLightElevated,
   },
   {
+    file: "pms/PmTriggerSetup.tsx",
+    name: "PM setup meters",
+    groundAt: "auth/ui.tsx",
+    proof:
+      /function useBackground\(\): string \{[\s\S]*if \(scheme === "dark" \|\| platform === "ios"\) return colors\.canvas;\s*return colors\.surfaceElevated;/,
+    chain: [
+      [
+        "pms/PmForm.tsx",
+        /const background = useBackground\(\);[\s\S]*\{ backgroundColor: background \}[\s\S]*<PmTriggerSetup\b/,
+      ],
+    ],
+    ground: androidLightElevated,
+  },
+  {
     file: "agent-proposals/ProposalsList.tsx",
     name: "Agent proposals",
     groundAt: "shell/PhoneShell.tsx",

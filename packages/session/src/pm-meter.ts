@@ -314,8 +314,16 @@ export function pmTriggers(
   meter: PmMeterInfo | null,
   today: number,
 ): PmTriggers {
-  const next = pmNextDue(state);
-  const { time, meter: plan } = state.plan;
+  return pmTriggersAt(pmNextDue(state), state.plan, meter, today);
+}
+
+/** The facts for known next due points. */
+export function pmTriggersAt(
+  next: ReturnType<typeof pmNextDue>,
+  { time, meter: plan }: Pick<PmState["plan"], "time" | "meter">,
+  meter: PmMeterInfo | null,
+  today: number,
+): PmTriggers {
   const timeFacts: PmTimeFacts | null =
     next.time && time
       ? {

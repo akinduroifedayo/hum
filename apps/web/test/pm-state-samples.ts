@@ -61,6 +61,7 @@ export function pmDetail(
     linked_procedures: [],
     outcomes: [],
     open,
+    meter_note: null,
   };
 }
 
@@ -70,6 +71,10 @@ export const openOrder: NonNullable<PmDetail["open"]> = {
   status: "scheduled",
   cycle_index: 1,
   due_on: "2026-12-14",
+  due_reading: null,
+  tolerance_reading: null,
+  reading_from: null,
+  reading_through: null,
   version: 2,
   on_time_from: "2026-12-11",
   on_time_through: "2026-12-17",

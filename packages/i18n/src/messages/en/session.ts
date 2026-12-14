@@ -1199,6 +1199,187 @@ export const session = {
   "session.agentGrants.outcome.closed": "Closed with the work order",
   "session.notificationSettings.events.pmSummary":
     "Daily summary of PM work orders",
+  "session.pm-meter.trigger.time": "Time",
+  "session.pm-meter.trigger.timeHelp": "Every set number of days.",
+  "session.pm-meter.trigger.meter": "Meter reading",
+  "session.pm-meter.trigger.meterHelp":
+    "When a meter on this asset reaches a reading.",
+  "session.pm-meter.trigger.both": "Whichever comes first",
+  "session.pm-meter.trigger.bothHelp":
+    "Days or a reading. The first lead point reached raises the automatic work order.",
+  "session.pm-meter.trigger.divider": "or, whichever comes first",
+  "session.pm-meter.meter": "Meter",
+  "session.pm-meter.meterHelp":
+    "Meters on this asset with their last confirmed reading.",
+  "session.pm-meter.option": "{name} · last {reading}",
+  "session.pm-meter.lastShort": "last {reading}",
+  "session.pm-meter.interval": "Meter interval",
+  "session.pm-meter.intervalHelp":
+    "Counted from the start reading. Decimals allowed.",
+  "session.pm-meter.start": "Start reading",
+  "session.pm-meter.startHelp.confirmed":
+    "Last confirmed {reading} on {date}. Can be above 0.",
+  "session.pm-meter.startHelp.no_readings":
+    "No readings yet. Enter the dial reading the PM counts from, or 0.",
+  "session.pm-meter.startHelp.no_confirmed":
+    "No confirmed reading yet. Enter the dial reading the PM counts from, or 0.",
+  "session.pm-meter.lead": "Meter lead",
+  "session.pm-meter.leadHelp": "Share of the interval, 0 to 99. Default 10.",
+  "session.pm-meter.timeLeadHelp":
+    "Whole days, 0 to {max} for a {interval}-day interval. Must be shorter than the interval.",
+  "session.pm-meter.readout":
+    "Automatic work order when a confirmed reading reaches {reading}, {before} before the due reading.",
+  "session.pm-meter.readoutNeedsStart":
+    "Enter a start reading to see the lead point.",
+  "session.pm-meter.problem.choose_meter": "Choose a meter.",
+  "session.pm-meter.problem.interval_above_zero": "Enter an interval above 0.",
+  "session.pm-meter.problem.start_blank":
+    "Enter the reading this PM counts from.",
+  "session.pm-meter.problem.start_zero_or_more":
+    "Enter a reading of 0 or more.",
+  "session.pm-meter.problem.whole_percent":
+    "Enter a whole percent from 0 to 99.",
+  "session.pm-meter.fixFields": {
+    one: "Fix 1 field to save this PM",
+    other: "Fix {count} fields to save this PM",
+  },
+  "session.pm-meter.fixFieldsFocus": "The first one has focus.",
+  "session.pm-meter.mode.fixedBoth":
+    "The trigger that governs moves on one interval. The other restarts from where the cycle ends.",
+  "session.pm-meter.mode.floatingBoth":
+    "Both restart from the completion date and reading.",
+  "session.pm-meter.mode.fixedMeter": "Keep the original due readings.",
+  "session.pm-meter.tolerance.bothHelp": "Applies to the trigger that governs.",
+  "session.pm-meter.tolerance.meterAdmin":
+    "Applies on each side of the due reading.",
+  "session.pm-meter.tolerance.bothAdmin":
+    "Applies on each side of the due point, for the trigger that governs.",
+  "session.pm-meter.tolerance.both":
+    "On time within {days} of the due date or {reading} of the due reading.",
+  "session.pm-meter.tolerance.meter":
+    "On time within {reading} of the due reading.",
+  "session.pm-meter.wait.choose_meter":
+    "Choose a meter to see the schedule preview. Your fields are kept.",
+  "session.pm-meter.wait.needs_start":
+    "Enter a start reading to see the schedule preview. Your fields are kept.",
+  "session.pm-meter.wait.invalid":
+    "Enter a valid interval, start and lead to see the preview. Your fields are kept.",
+  "session.pm-meter.preview.firstDue": "First due",
+  "session.pm-meter.preview.workOrder": "Work order",
+  "session.pm-meter.preview.onTimeWindow": "On-time window",
+  "session.pm-meter.preview.forecast": "Forecast",
+  "session.pm-meter.preview.orderAt": "at {reading}",
+  "session.pm-meter.preview.about": "about {date}",
+  "session.pm-meter.preview.noForecastDate": "No forecast date",
+  "session.pm-meter.preview.setWhenCycleEnds":
+    "Set when the cycle ends: the trigger that governs moves on one interval, the other restarts from where the cycle ends",
+  "session.pm-meter.likelyFirst": "Likely first",
+  "session.pm-meter.outlook.meterFirst":
+    "Meter, forecast about {date} from {rate}.",
+  "session.pm-meter.outlook.timeFirst":
+    "Time, {date}. Meter forecast about {forecast} from {rate}.",
+  "session.pm-meter.outlook.zeroUseBoth":
+    "No use in the last 30 days, so there is no forecast date. Both stay live.",
+  "session.pm-meter.outlook.zeroUseMeter":
+    "No use in the last 30 days, so there is no forecast date.",
+  "session.pm-meter.outlook.sameDay":
+    "Both about {date}, so neither is likely first.",
+  "session.pm-meter.outlook.noForecastBoth":
+    "No forecast yet, so Hum can't say which comes first. Both stay live.",
+  "session.pm-meter.outlook.noForecastMeter": "No forecast yet.",
+  "session.pm-meter.orderNote.both":
+    "Automatic work order on {date} or at a confirmed {reading}, whichever comes first. Never at the forecast.",
+  "session.pm-meter.orderNote.meter":
+    "Automatic work order at a confirmed {reading}, never at the forecast.",
+  "session.pm-meter.orderNote.window":
+    "The on-time window belongs to the trigger that governs at completion.",
+  "session.pm-meter.floor.time": "A due date is never before today.",
+  "session.pm-meter.floor.meter":
+    "A due reading is never below the last confirmed reading.",
+  "session.pm-meter.floor.both":
+    "A due point is never before today or below the last confirmed reading.",
+  "session.pm-meter.currentMeter":
+    "Work order at a confirmed {reading} · forecast about {date}",
+  "session.pm-meter.next.forecast": "{meter} · forecast about {date}",
+  "session.pm-meter.next.noForecastDate": "{meter} · No forecast date",
+  "session.pm-meter.next.noForecast": "{meter} · No forecast",
+  "session.pm-meter.next.stale":
+    "No forecast · last confirmed {reading} on {date}, {days} ago",
+  "session.pm-meter.next.time": "Time",
+  "session.pm-meter.next.timeOnly": "Time · the only date Hum can give yet",
+  "session.pm-meter.next.meterUse": "{used} of {interval}",
+  "session.pm-meter.next.meterUseOrder":
+    "{used} of {interval} · work order at {reading}",
+  "session.pm-meter.next.timeUse": "{used} of {interval} days",
+  "session.pm-meter.next.timeUseOrder":
+    "{used} of {interval} days · work order on {date}",
+  "session.pm-meter.next.noConfirmedOrder":
+    "No confirmed reading yet · work order at {reading}",
+  "session.pm-meter.next.meterLater": "Set when the cycle ends",
+  "session.pm-meter.footer.likelyFirst":
+    "Whichever comes first. One automatic work order, at the first lead point reached.",
+  "session.pm-meter.footer.zeroUse":
+    "No use in the last 30 days, so Hum can't say which comes first. Both stay live.",
+  "session.pm-meter.footer.sameDay":
+    "Both fall due about the same day. Both stay live.",
+  "session.pm-meter.footer.noForecast":
+    "Hum can't say which comes first yet. Both stay live.",
+  "session.pm-meter.footer.openTimeOnly":
+    "While {order} is open, missed cycles are counted on the time trigger only.",
+  "session.pm-meter.opensAt.both":
+    "Opens at a confirmed {reading} or on {date}, whichever comes first.",
+  "session.pm-meter.opensAt.meter": "Opens at a confirmed {reading}.",
+  "session.pm-meter.held": "No new work order while {order} is open.",
+  "session.pm-meter.cycle.points": "{reading} or {day}",
+  "session.pm-meter.cycle.skip": "Skip cycle due {due}?",
+  "session.pm-meter.cycle.endedAt": "{day} at {reading}",
+  "session.pm-meter.cycle.share": "{percent}% of {of}",
+  "session.pm-meter.cycle.meterGoverned": "Meter governed: {meter} vs {time}",
+  "session.pm-meter.cycle.timeGoverned": "Time governed: {time} vs {meter}",
+  "session.pm-meter.cycle.openCaption":
+    "Current values on {order}. The trigger that governs at completion sets the window and the outcome.",
+  "session.pm-meter.saved.title": "PM saved",
+  "session.pm-meter.saved.date":
+    "{order} stays open and keeps its due date, {due}.",
+  "session.pm-meter.saved.reading":
+    "{order} stays open and keeps its due reading, {due}.",
+  "session.pm-meter.saved.points":
+    "{order} stays open and keeps its due points, {due}.",
+  "session.pm-meter.register.or": "or {point}",
+  "session.pm-meter.register.zeroUse": "or {reading} · No forecast date",
+  "session.pm-meter.register.sameDay": "or {reading} · about the same day",
+  "session.pm-meter.register.orAbout": "or {reading} · about {date}",
+  "session.pm-meter.register.about": "About {date}",
+  "session.pm-meter.compact.no_readings": "No forecast · No readings yet",
+  "session.pm-meter.compact.no_confirmed":
+    "No forecast · No confirmed reading yet",
+  "session.pm-meter.compact.few_readings":
+    "No forecast · needs two confirmed readings in the last 30 days",
+  "session.pm-meter.compact.short_span":
+    "No forecast · needs readings at least a day apart in the last 30 days",
+  "session.pm-meter.noMeter.title": "No meters on this asset",
+  "session.pm-meter.noMeter.body":
+    "Add a meter to track run hours or counts. PMs can then fall due on a reading.",
+  "session.pm-meter.noMeter.add": "Add meter",
+  "session.pm-meter.noMeter.draftStays": "Your PM draft stays here.",
+  "session.pm-meter.noMeter.askPlanner":
+    "A Planner or Storekeeper can add one.",
+  "session.pm-meter.noMeter.useTime": "Use a time trigger until then.",
+  "session.pm-meter.loadingMeters": "Loading meters…",
+  "session.pm-meter.loadFailed": "Couldn't load this asset's meters",
+  "session.pm-meter.loadFailedBody": "Your other fields are still here.",
+  "session.pm-meter.flagged.lead":
+    "This reading doesn't count toward the meter lead point.",
+  "session.pm-meter.note.meter_reset.replacement.title":
+    "Meter replaced on {date}",
+  "session.pm-meter.note.meter_reset.body":
+    "Every due point on {meter} moved by the difference. {pm} now falls due at {reading}, with the same {left} of use left.",
+  "session.pm-meter.note.due_point_updated.title": "Due point updated",
+  "session.pm-meter.note.due_point_updated.body":
+    "{order} stays open. Its due reading moved from {from} to {to} after a reading was confirmed late.",
+  "session.pm-meter.note.start_corrected.title": "Start point corrected",
+  "session.pm-meter.note.start_corrected.body":
+    "{order}'s completion reading, {reading}, was confirmed on {date}. The next cycle now counts from it. {order} keeps its {outcome} outcome.",
   "session.pm-state.on": "On",
   "session.pm-state.named": "{title} · {code}",
   "session.pm-state.importTitle": "Imported switched off for review",
