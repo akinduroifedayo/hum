@@ -394,11 +394,12 @@ describe("agents words (#571)", () => {
     assertNoBannedTerms(all);
   });
 
-  it("never offers a grant, read-only, end access or an audit link here", () => {
+  // #573 brings read-only to phones: agents-573.test.ts covers its words.
+  it("never offers a grant, end access or an audit link here", () => {
     for (const text of all)
       assert.doesNotMatch(
         text,
-        /read-only|proposals only|never granted|end access|remove agent|last change|open in audit|copy|issue new key/i,
+        /proposals only|never granted|end access|remove agent|last change|open in audit|copy|issue new key/i,
         text,
       );
   });

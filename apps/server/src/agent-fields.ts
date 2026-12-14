@@ -1,9 +1,11 @@
 import {
   type AgentProposalField,
+  isAgentProposalField,
   type ProposalFieldValue,
   type ProposalOutcome,
   sortProposalFields,
   type WorkOrderAgentField,
+  type WorkOrderGrantField,
 } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
 
@@ -83,4 +85,51 @@ export async function agentFieldsOf(
     }
   }
   return out;
+}
+
+/**
+ * The fields of a work order still holding a value an outside agent wrote
+ * under a grant (#573). The entry that set each field's version now is the
+ * owner of the fact: a granted one marks the field, and a later change by
+ * anyone, a person's offline value included, sets a new version and ends it.
+ */
+export async function agentGrantFieldsOf(
+  db: Db,
+  workOrderId: string,
+): Promise<WorkOrderGrantField[]> {
+  const res = await db.query<{
+    field: string;
+    agent_id: string;
+    agent_name: string;
+    at: Date;
+  }>(
+    `SELECT k.key AS field, a.id::text AS agent_id, a.name AS agent_name, e.created_at AS at
+     FROM work_order w
+     CROSS JOIN LATERAL jsonb_each(w.field_versions) k
+     JOIN LATERAL (
+       SELECT x.created_by, x.created_at, x.grant_actions FROM audit_entry x
+       WHERE x.table_name = 'work_order' AND x.record_id = w.id
+         AND x.after_value -> 'field_versions' -> k.key = k.value
+         AND (x.before_value -> 'field_versions' -> k.key) IS DISTINCT FROM k.value
+       ORDER BY x.id LIMIT 1) e ON true
+     JOIN person a ON a.id::text = e.created_by
+     WHERE w.id = $1 AND e.grant_actions IS NOT NULL`,
+    [workOrderId],
+  );
+  const marks = new Map(res.rows.map((r) => [r.field, r]));
+  return sortProposalFields(
+    [...marks.keys()].filter(isAgentProposalField),
+  ).flatMap((field) => {
+    const r = marks.get(field);
+    return r
+      ? [
+          {
+            field,
+            agent_id: r.agent_id,
+            agent_name: r.agent_name,
+            at: r.at.toISOString(),
+          },
+        ]
+      : [];
+  });
 }

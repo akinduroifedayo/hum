@@ -4,10 +4,12 @@
 // person an agent acts for, an Admin at D02 only, and three agents. Their
 // keys are thrown away unread: issue a new one on the agent page to try one.
 // Then proposals for D02 (#572), each made with a key issued for it, kept in
-// memory and revoked when done.
+// memory and revoked when done. Then direct-write grants and read-only (#573).
 import pg from "pg";
 
-const { createRecord, withActor } = await import("../packages/db/src/index.ts");
+const { createRecord, updateRecord, withActor } = await import(
+  "../packages/db/src/index.ts"
+);
 const { hashPassword } = await import("../apps/server/src/passwords.ts");
 
 const server = process.env.HUM_URL ?? "http://localhost:4000";
@@ -330,3 +332,173 @@ await asAgent("Shift report bot", [
     "PATCH",
   ],
 ]);
+
+// Direct-write grants and read-only (#573). Plant Copilot gets two grants at
+// D02 and none at FW1, writes under them at D02 and proposes at FW1, so Sol
+// Park (Admin at D02 only) sees its D02 activity and not the FW1 entry.
+// Parts Sync is read-only with a proposal still waiting.
+const latest = (
+  await api(`/api/people?site=${d02.id}`, { token, method: "GET" })
+).json;
+const agentNamed = (name) => latest.agents?.find((a) => a.name === name);
+const detailOf = async (agent) =>
+  (await api(`/api/agents/${agent.id}`, { token, method: "GET" })).json;
+
+/** Like `asAgent`, for a run that may write directly. The key is never printed. */
+async function withKey(agent, calls) {
+  const issued = await api(`/api/agents/${agent.id}/keys`, { token });
+  if (issued.status !== 201) throw new Error(`key: ${issued.status}`);
+  const key = issued.json.key;
+  try {
+    for (const [what, path, body, method = "POST"] of calls) {
+      const res = await api(path, { token: key.key, body, method });
+      console.log(
+        res.json?.written
+          ? `${agent.name} wrote ${what} under grant`
+          : res.status === 202
+            ? `${agent.name} proposed ${what}`
+            : `${agent.name} could not change ${what}: ${res.status} ${res.json?.error}`,
+      );
+    }
+  } finally {
+    await api(`/api/agents/${agent.id}/keys/${key.id}/revoke`, { token });
+  }
+}
+
+const copilot = agentNamed("Plant Copilot");
+const copilotDetail = copilot ? await detailOf(copilot) : null;
+const hadGrants =
+  copilotDetail?.grants?.some((g) => g.grants.length > 0) ?? true;
+if (copilot && !hadGrants && ids.orders.length > 0) {
+  const fw1Order = await (async () => {
+    const pool = new pg.Pool({ connectionString: databaseUrl });
+    try {
+      const admin = (
+        await pool.query(
+          "SELECT id FROM person WHERE company_role = 'Admin' ORDER BY created_at LIMIT 1",
+        )
+      ).rows[0].id;
+      return await withActor(pool, admin, async (tx) => {
+        const found = await tx.client.query(
+          "SELECT id FROM work_order WHERE site_id = $1 AND title = $2",
+          [fw1.id, "Check conveyor guard fixings"],
+        );
+        if (found.rowCount > 0) return found.rows[0].id;
+        const hall = await createRecord(tx, "location", {
+          site_id: fw1.id,
+          name: "Assembly Hall",
+          parent_id: null,
+        });
+        const conveyor = await createRecord(tx, "asset", {
+          site_id: fw1.id,
+          name: "Infeed Conveyor C-12",
+          location_id: hall.id,
+          parent_id: null,
+        });
+        const now = new Date();
+        const made = await createRecord(tx, "work_order", {
+          site_id: fw1.id,
+          asset_id: conveyor.id,
+          location_id: hall.id,
+          title: "Check conveyor guard fixings",
+          work_type: "corrective",
+          estimated_hours: 1,
+          status: "approved",
+          urgency: "normal",
+          priority: 3,
+          target_from: now,
+          finish_by: new Date(now.getTime() + 7 * 86_400_000),
+        });
+        await updateRecord(tx, "work_order", made.id, { status: "planned" });
+        return made.id;
+      });
+    } finally {
+      await pool.end();
+    }
+  })();
+
+  for (const action of ["planWorkOrders", "editWorkOrders"]) {
+    const given = await api(`/api/agents/${copilot.id}/grants`, {
+      token,
+      method: "PUT",
+      body: { site_id: d02.id, action, on: true },
+    });
+    console.log(`Gave Plant Copilot ${action} at D02: ${given.status}`);
+  }
+
+  const target = order(5);
+  await withKey(copilot, [
+    [
+      "an estimate and schedule",
+      `/api/work-orders/${target.id}`,
+      {
+        estimated_hours: 4,
+        scheduled_day: workday(3),
+        ...onShift,
+        reason: "The overhaul kit arrives on Monday; four hours with the kit.",
+      },
+      "PATCH",
+    ],
+    [
+      "an estimate at FW1",
+      `/api/work-orders/${fw1Order}`,
+      {
+        estimated_hours: 1.5,
+        reason: "Two guards need new fixings, not one.",
+      },
+      "PATCH",
+    ],
+  ]);
+
+  // A person changes one written field; the other keeps its grant line.
+  const priya = await api("/api/auth/sign-in", {
+    body: {
+      email: "priya.nair@example.test",
+      password,
+      client: "phone",
+      device_id: "0b0a7c4e-5eed-4ba7-8c0d-10b000000573",
+    },
+  });
+  if (priya.status === 200) {
+    const changed = await api(`/api/work-orders/${target.id}`, {
+      token: priya.json.token,
+      method: "PATCH",
+      body: { estimated_hours: 5 },
+    });
+    console.log(`Priya Nair changed the written estimate: ${changed.status}`);
+  }
+}
+
+// Parts Sync: a Planner here (the Design sample is a Storekeeper, who can't
+// propose), so its waiting proposal shows the paused note.
+if (!agentNamed("Parts Sync") && ids.orders.length > 0) {
+  const added = await api("/api/agents", {
+    token,
+    body: {
+      name: "Parts Sync",
+      acts_for_id: null,
+      sites: [{ site_id: d02.id, roles: ["Planner"] }],
+      company_role: null,
+    },
+  });
+  if (added.status !== 201) throw new Error(`agent: ${added.status}`);
+  const parts = added.json.agent;
+  console.log("Added agent Parts Sync");
+  await withKey(parts, [
+    [
+      "an estimate",
+      `/api/work-orders/${order(6).id}`,
+      {
+        estimated_hours: 1,
+        reason: "The spare bearings are already kitted in the store.",
+      },
+      "PATCH",
+    ],
+  ]);
+  const paused = await api(`/api/agents/${parts.id}/read-only`, {
+    token,
+    method: "PUT",
+    body: { on: true },
+  });
+  console.log(`Switched Parts Sync to read-only: ${paused.status}`);
+}

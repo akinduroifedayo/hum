@@ -305,6 +305,8 @@ describe("outside agents with their own keys (#571, AI rule 7)", () => {
         roles: ["Manager"],
         key_endings: [issued.last_four],
         may_act: true,
+        read_only: false,
+        grant_count: 0,
       },
     );
     for (const [method, path] of [

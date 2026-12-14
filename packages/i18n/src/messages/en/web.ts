@@ -127,11 +127,17 @@ export const web = {
     one: "1 other site",
     other: "{count} other sites",
   },
-  "web.agents-copy.agentsCopy.onlyAdminAt":
-    "Only an Admin at {sites} can change {name}’s key.",
-  "web.agents-copy.agentsCopy.onlyCompanyAdmin":
-    "Only a company-level Admin can change {name}’s key.",
+  "web.agents-copy.agentsCopy.onlyAdminAtSettings":
+    "Only an Admin at {sites} can change {name}’s key and read-only.",
+  "web.agents-copy.agentsCopy.onlyCompanyAdminSettings":
+    "Only a company-level Admin can change {name}’s key and read-only.",
   "web.agents-copy.agentsCopy.youreAdminAt": "You’re Admin at {sites}.",
+  "web.agents-copy.agentsCopy.readOnlyOn": "On",
+  "web.agents-copy.agentsCopy.readOnlyOff": "Off",
+  "web.agents-copy.agentsCopy.neverGranted": "Never granted",
+  "web.agents-copy.agentsCopy.refusedGrants": "change this agent’s grants",
+  "web.agents-copy.agentsCopy.refusedReadOnly":
+    "change this agent’s key and read-only",
   "web.agent-proposals-copy.proposalsCopy.segment": "Agent proposals",
   "web.agent-proposals-copy.proposalsCopy.intro":
     "Changes outside agents want to make at {site}. Nothing is saved until a person confirms.",
@@ -251,6 +257,8 @@ export const web = {
   "web.ai-copy.aiCopy.useFeature.triage_suggestions":
     "Use AI for triage suggestions",
   "web.ai-copy.aiCopy.useFeature.pm_drafts": "Use AI for PM drafts",
+  "web.ai-copy.aiCopy.useFeature.pm_interval_proposals":
+    "Use AI for PM interval proposals",
   "web.ai-copy.aiCopy.useFeature.week_drafts": "Use AI for week drafts",
   "web.ai-copy.aiCopy.useFeature.purchase_suggestions":
     "Use AI for purchase suggestions",

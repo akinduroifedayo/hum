@@ -23,10 +23,13 @@ import {
   type AgentProposalUrgency,
   type AgentProposalView,
   type AgentProposeError,
+  type AgentWritten,
   agentProposeReason,
   agentTextFields,
   closedLine,
   confirmedState,
+  GRANT_ACTIONS,
+  type GrantAction,
   isAgentProposalField,
   isLocked,
   isPriority,
@@ -139,6 +142,8 @@ interface ProposalRow {
   agent_name: string;
   key_ending: string;
   key_revoked_at: Date | null;
+  read_only_at: Date | null;
+  read_only_by_name: string | null;
   site_code: string;
   decided_name: string | null;
   wo_code: string | null;
@@ -147,10 +152,13 @@ interface ProposalRow {
 }
 
 const PROPOSAL_SQL = `SELECT p.*, a.name AS agent_name, k.last_four AS key_ending,
-    k.revoked_at AS key_revoked_at, coalesce(s.code, s.name) AS site_code,
+    k.revoked_at AS key_revoked_at, ag.read_only_at, ro.name AS read_only_by_name,
+    coalesce(s.code, s.name) AS site_code,
     d.name AS decided_name, w.code AS wo_code, w.title AS wo_title, w.status AS wo_status
   FROM agent_proposal p
   JOIN person a ON a.id = p.agent_id
+  JOIN agent ag ON ag.id = p.agent_id
+  LEFT JOIN person ro ON ro.id = ag.read_only_by
   JOIN agent_key k ON k.id = p.agent_key_id
   JOIN site s ON s.id = p.site_id
   LEFT JOIN person d ON d.id = p.decided_by
@@ -588,6 +596,12 @@ async function viewOf(
       site_code: row.site_code,
       key_ending: row.key_ending,
       key_revoked_at: row.key_revoked_at?.toISOString() ?? null,
+      read_only: row.read_only_at
+        ? {
+            at: row.read_only_at.toISOString(),
+            by_name: row.read_only_by_name,
+          }
+        : null,
     },
     record:
       row.work_order_id && row.wo_code !== null
@@ -677,6 +691,7 @@ export type ProposeCall = {
 
 export type ProposeResult =
   | { proposal: AgentOwnProposal; created: boolean }
+  | { written: AgentWritten }
   | AgentProposeError
   | WorkOrderError;
 
@@ -769,6 +784,47 @@ async function attempt<T extends object>(
     await tx.client.query("ROLLBACK TO SAVEPOINT agent_proposal_write");
     return null;
   }
+}
+
+/**
+ * Locks the agent row, so a read-only switch and a write never cross: the
+ * one that locks second waits and reads what the first left. Whether it is
+ * read-only now.
+ */
+async function lockAgent(tx: ActorTx, agentId: string): Promise<boolean> {
+  const res = await tx.client.query<{ read_only: boolean }>(
+    "SELECT read_only_at IS NOT NULL AS read_only FROM agent WHERE id = $1 FOR SHARE",
+    [agentId],
+  );
+  return res.rows[0]?.read_only ?? false;
+}
+
+function readOnlyRefusal(): AgentProposeError {
+  return {
+    error: "agent_read_only",
+    reason: agentProposeReason("agent_read_only"),
+  };
+}
+
+/**
+ * The live grants among `actions`, locked so a grant removed meanwhile is
+ * either seen removed or waits for this write.
+ */
+async function liveGrants(
+  db: Db,
+  agentId: string,
+  siteId: string,
+  actions: readonly Action[],
+): Promise<GrantAction[]> {
+  const res = await db.query<{ action: string }>(
+    `SELECT action FROM agent_grant
+     WHERE agent_id = $1 AND site_id = $2 AND action = ANY($3::text[])
+       AND deleted_at IS NULL
+     FOR SHARE`,
+    [agentId, siteId, actions],
+  );
+  const live = res.rows.map((r) => r.action);
+  return GRANT_ACTIONS.filter((a) => live.includes(a));
 }
 
 async function liveSafetyProcedure(db: Db, workOrderId: string) {
@@ -925,10 +981,9 @@ export function createAgentProposalsService({
       id,
     ]);
     if (taken.rowCount) return { error: "id_taken" };
-    const source = await checkSources(pool, caller.agentId, call.sources);
-    if (source) return source;
     try {
       const made = await withActor(pool, caller.agentId, async (tx) => {
+        const readOnly = await lockAgent(tx, caller.agentId);
         const tried = await dryRun(tx, async () => {
           const allowed = await workOrderCreateAction(
             tx,
@@ -947,6 +1002,14 @@ export function createAgentProposalsService({
           return { ok: true as const };
         });
         if ("error" in tried) return tried;
+        // A create is a proposal under any grant: a person picks urgency (WO rule 6).
+        if (readOnly) return readOnlyRefusal();
+        const source = await checkSources(
+          tx.client,
+          caller.agentId,
+          call.sources,
+        );
+        if (source) return source;
         return insertProposal(tx, caller, held, {
           id,
           site_id: siteId,
@@ -1021,6 +1084,7 @@ export function createAgentProposalsService({
     call: Exclude<ProposeCall, { kind: "create" }>,
   ): Promise<ProposeResult> {
     const result = await write(caller.agentId, async (tx) => {
+      const readOnly = await lockAgent(tx, caller.agentId);
       const tried = await dryRun(tx, async () =>
         call.kind === "change"
           ? applyWorkOrderUpdate(
@@ -1069,6 +1133,7 @@ export function createAgentProposalsService({
           error: "person_only",
           reason: agentProposeReason("person_only"),
         } as const;
+      if (readOnly) return readOnlyRefusal();
       const source = await checkSources(
         tx.client,
         caller.agentId,
@@ -1076,7 +1141,33 @@ export function createAgentProposalsService({
       );
       if (source) return source;
       const held = await rolesAt(tx.client, caller.agentId, order.site_id);
-      const [action] = proposalActions(call.kind, fields);
+      const actions = proposalActions(call.kind, fields);
+      // Agent-written text always waits for a person (AI rules 4 and 5), and
+      // a call that needs a grant it lacks is one whole proposal.
+      const granted = fields.some((f) => agentTextFields.includes(f))
+        ? []
+        : await liveGrants(tx.client, caller.agentId, order.site_id, actions);
+      if (
+        actions.every((a) => granted.includes(a as GrantAction)) &&
+        mayDoAll(held, actions)
+      ) {
+        const written = await writeUnderGrant(
+          tx,
+          caller.agentId,
+          call,
+          granted,
+        );
+        if ("error" in written) return written;
+        return {
+          written: {
+            work_order_id: order.id,
+            code: order.code,
+            fields,
+            under_grants: granted,
+          },
+        };
+      }
+      const [action] = actions;
       return insertProposal(tx, caller, held, {
         site_id: order.site_id,
         kind: call.kind,
@@ -1092,7 +1183,42 @@ export function createAgentProposalsService({
       });
     });
     if ("error" in result) return result as ProposeResult;
+    if ("written" in result) return result;
     return { proposal: ownOf(result), created: true };
+  }
+
+  /**
+   * The call as a person's same change, through the same functions, with
+   * the rows it used on its audit entry (#553). A refusal now (the record
+   * changed since the dry run) writes nothing.
+   */
+  async function writeUnderGrant(
+    tx: ActorTx,
+    agentId: string,
+    call: Exclude<ProposeCall, { kind: "create" }>,
+    granted: readonly GrantAction[],
+  ): Promise<{ ok: true } | WorkOrderError> {
+    await tx.client.query("SAVEPOINT agent_grant_write");
+    await tx.client.query("SELECT set_config('hum.grant_actions', $1, true)", [
+      granted.join(","),
+    ]);
+    const done =
+      call.kind === "change"
+        ? await applyWorkOrderUpdate(
+            tx,
+            agentId,
+            call.workOrderId,
+            call.changes,
+            call.reason,
+          )
+        : await applyPriorityChange(tx, agentId, call.workOrderId, call.change);
+    if ("error" in done) {
+      await tx.client.query("ROLLBACK TO SAVEPOINT agent_grant_write");
+      return done.error === "wrong_site" ? { error: "not_found" } : done;
+    }
+    await tx.client.query("SELECT set_config('hum.grant_actions', '', true)");
+    await tx.client.query("RELEASE SAVEPOINT agent_grant_write");
+    return { ok: true };
   }
 
   /** Locks a proposal a person is deciding, or refuses as its reader sees it. */

@@ -118,6 +118,23 @@ describe("audit page parsing", () => {
     assert.equal(parsed.entries[1]?.clash, undefined);
   });
 
+  it("keeps a granted write's Role table rows, and nothing else as one (#573)", () => {
+    const granted = {
+      ...entry,
+      source: "Agent",
+      underGrant: ["Create, assign and schedule work orders"],
+    };
+    const parsed = parseAuditPage({
+      ...page,
+      entries: [granted, { ...entry, underGrant: [42] }, entry],
+    });
+    assert.deepEqual(parsed.entries[0]?.underGrant, [
+      "Create, assign and schedule work orders",
+    ]);
+    assert.equal("underGrant" in (parsed.entries[1] ?? {}), false);
+    assert.equal("underGrant" in (parsed.entries[2] ?? {}), false);
+  });
+
   it("drops an unknown role to none instead of showing it", () => {
     const parsed = parseAuditPage({
       ...page,
