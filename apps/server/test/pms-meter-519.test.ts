@@ -896,6 +896,80 @@ it("e. a flagged reading confirmed after completion corrects the next start, wit
   assert.equal((await orders(floating.id)).length, 2);
 });
 
+it("e2. meter only, the order open past the next due reading: a completion reading confirmed late still corrects the next start, and changes no outcome", async () => {
+  // Meter only: 1,000 passes while the order for 500 is open.
+  const day0 = "2028-02-01";
+  setDay(day0);
+  const hours = await makeMeter(
+    await makeAsset("Palletizer Gearbox GB-5"),
+    0,
+    "hours",
+  );
+  const { pm: meterOnly } = await makePm(
+    await assetOf(hours),
+    meterTrigger(hours, 500, 0),
+  );
+  setDay(plus(day0, 30));
+  await read(hours, 460);
+  const order = await openOrder(meterOnly.id);
+  setDay(plus(day0, 60));
+  await read(hours, 1_010);
+  setDay(plus(day0, 61));
+  const jump = await read(hours, 1_510);
+  assert.equal(await statusOf(hours, jump), "flagged");
+  await complete(order?.id);
+  let page = await detail(meterOnly.id);
+  assert.equal(page.pm.next_due_reading, 1_500);
+  assert.deepEqual(rows(page.outcomes).sort(), [
+    ["late", null, 500],
+    ["overdue", null, 1_000],
+  ]);
+  const scored = page.outcomes;
+  await decide(hours, { kind: "confirm", reading_id: jump });
+  page = await detail(meterOnly.id);
+  assert.equal(page.pm.next_due_reading, 2_000);
+  assert.equal(page.open_work_order, null);
+  assert.deepEqual(page.outcomes, scored);
+  assert.equal(page.meter_note.kind, "start_corrected");
+  assert.equal(page.meter_note.work_order.id, order?.id);
+  assert.equal(page.meter_note.next_due_reading, 2_000);
+});
+
+it("e3. combined, the order open past the next due date: a completion reading confirmed late still corrects the next start, and changes no outcome", async () => {
+  const day1 = "2028-06-01";
+  setDay(day1);
+  const both = await makeMeter(
+    await makeAsset("Palletizer Compressor AC-5"),
+    0,
+    "hours",
+  );
+  const { pm: combined } = await makePm(await assetOf(both), {
+    ...timeTrigger(day1, 90, 9),
+    ...meterTrigger(both, 500, 0),
+  });
+  setDay(plus(day1, 85));
+  await sweep();
+  const dated = await openOrder(combined.id);
+  assert.equal(dated?.pm_due_on, plus(day1, 90));
+  setDay(plus(day1, 184));
+  await read(both, 200);
+  setDay(plus(day1, 185));
+  const late = await read(both, 240);
+  assert.equal(await statusOf(both, late), "flagged");
+  await complete(dated?.id);
+  let page = await detail(combined.id);
+  assert.equal(page.pm.next_due_reading, 700);
+  const scored = page.outcomes;
+  assert.deepEqual(scored.map((o: Answer) => [o.outcome, o.due_on]).sort(), [
+    ["late", plus(day1, 90)],
+    ["overdue", plus(day1, 180)],
+  ]);
+  await decide(both, { kind: "confirm", reading_id: late });
+  page = await detail(combined.id);
+  assert.equal(page.pm.next_due_reading, 740);
+  assert.deepEqual(page.outcomes, scored);
+});
+
 it("f. an interval edited while the order is open, then the cycle skipped: fixed, floating with the skip after the due point, and combined", async () => {
   const day0 = "2027-11-01";
   setDay(day0);
