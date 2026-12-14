@@ -18,7 +18,11 @@ import {
   routeRunOf,
   skipCheckpoint,
 } from "../src/work-orders/route-run.ts";
-import { closeOutStateOf } from "../src/work-orders/store.ts";
+import {
+  closeOutStateOf,
+  logTime,
+  moveWithCloseOut,
+} from "../src/work-orders/store.ts";
 
 const uuid = (n: number) =>
   `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
@@ -61,7 +65,7 @@ const pull = (store: DeviceStore, rows: SyncedRow[]) =>
   });
 
 // Four stops: 1 has a required step, 2 a required reading, 3 is left out, 4 is bare.
-function seed(store: DeviceStore, status = "in_progress") {
+function seed(store: DeviceStore, status = "in_progress", steps = [1, 3]) {
   pull(store, [
     row("work_order", {
       ...order,
@@ -95,7 +99,7 @@ function seed(store: DeviceStore, status = "in_progress") {
         readings: n === 2 ? [{ meter_id: meter, required: true }] : [],
       }),
     ),
-    ...[1, 3].map((n) =>
+    ...steps.map((n) =>
       row("checklist_step", {
         id: step(n),
         work_order_id: order.id,
@@ -196,6 +200,38 @@ it("skips with a reason, and its required step stops holding Complete", () => {
   assert.equal(required(), null);
   assert.equal(list(store).state.required_left, 0);
   assert.equal(stop(store, 1).steps.required_left, 1, "its own page keeps it");
+  store.close();
+});
+
+it("completes a route with only readings under Hum's default close-out, offline too (PM rule 1, WO rule 11)", () => {
+  const store = open();
+  seed(store, "in_progress", []);
+  assert.deepEqual(list(store).steps, []);
+  const gate = () => closeOutStateOf(store, order, [], later);
+  const move = () =>
+    moveWithCloseOut(
+      store,
+      order,
+      { kind: "complete", from: "in_progress" },
+      [],
+      later,
+    );
+  assert.ok(recordRouteReading(store, order, meter, 14352, at).ok);
+  for (const n of [1, 2]) assert.ok(complete(store, n).ok);
+  assert.ok(skip(store, 4, "Guard locked, no key on shift").ok);
+
+  // Time worked still holds it; the checkpoints are its checklist.
+  assert.deepEqual(gate().missing, ["time"]);
+  assert.equal(gate().checklistGap, null);
+  assert.equal(move().ok, false);
+  logTime(store, order, me.id, {
+    kind: "manual",
+    started_at: "2026-12-14T14:00:00.000Z",
+    ended_at: "2026-12-14T15:00:00.000Z",
+  });
+  assert.equal(gate().ready, true);
+  assert.deepEqual(move(), { ok: true, id: order.id });
+  assert.equal(list(store).state.total, 0, "no step is made up for it");
   store.close();
 });
 
