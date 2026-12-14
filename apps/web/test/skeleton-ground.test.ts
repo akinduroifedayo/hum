@@ -525,6 +525,27 @@ const hosts: Record<string, Host[]> = {
   "pms/PmVersions.tsx": [
     sheet("PM versions", ["pms/PmVersions.tsx", /shell-sheet pm-sheet/]),
   ],
+  "pms/PmTriggerFields.tsx": [
+    own(
+      "PM meter block, in its setup card",
+      [
+        cssPaint("pms.css", ".pm-card", "bg-sheet"),
+        ["pms/PmTriggerFields.tsx", /pm-trigger-block pm-meter-loading/],
+      ],
+      ["bg-sheet"],
+    ),
+  ],
+  "pms/PmTriggerPreview.tsx": [
+    own(
+      "PM trigger preview, in the preview card",
+      [
+        cssPaint("pms.css", ".pm-preview", "bg-elevated"),
+        ["pms/PmScreens.tsx", /pm-card pm-preview/],
+        ["pms/PmTriggerPreview.tsx", /pm-meter-loading/],
+      ],
+      ["bg-elevated"],
+    ),
+  ],
   "sites/SitesPage.tsx": [
     own("Sites", [RAIL_PAINT, SHEET_PAINT], ["bg-sheet"]),
   ],
