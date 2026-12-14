@@ -6,6 +6,7 @@ import {
   type DraftRow,
   editDraftPlacement,
   formatHours,
+  type HeldPm,
   liveCrews,
   liveShifts,
   type Proposal,
@@ -16,7 +17,11 @@ import {
   type SiteShift,
   unmetChecks,
   type WeekDraftContext,
+  type WeekPm,
+  type WeekPmLines,
   type WorkOrder,
+  weekPmHoldText,
+  weekPmLines,
 } from "@hum/session";
 import type { ConfirmPlacement, DraftRowRefusal } from "./week-api.ts";
 import { weekCopy as words } from "./week-copy.ts";
@@ -45,6 +50,8 @@ export type DraftState =
   | {
       kind: "open";
       proposal: Proposal;
+      /** PMs Hum left in the backlog, and why (#533). */
+      held: readonly HeldPm[];
       /** The Planner changed a placement, so Cancel asks first. */
       edited: boolean;
       editor: DraftEditor | null;
@@ -57,7 +64,12 @@ export type DraftState =
 
 export type DraftAction =
   | { type: "start" }
-  | { type: "drafted"; placements: DraftPlacement[]; ctx: WeekDraftContext }
+  | {
+      type: "drafted";
+      placements: DraftPlacement[];
+      held: readonly HeldPm[];
+      ctx: WeekDraftContext;
+    }
   | { type: "failed" }
   /** Stop drafting, dismiss a row, discard the draft, or finish after confirm. */
   | { type: "close" }
@@ -102,6 +114,7 @@ export function draftReducer(
       return {
         kind: "open",
         proposal,
+        held: action.held,
         edited: false,
         editor: null,
         flags: {},
@@ -209,12 +222,22 @@ export interface DraftRowView {
   flag: string | null;
   /** Why it can't be scheduled as it stands, before any confirm. */
   invalid: string | null;
+  /** A PM's reading on its drafted day (#533). */
+  reading: WeekPmLines | null;
+  /** On the first of PMs placed together: `Drive Motor M-304 · 2 PMs placed together`. */
+  groupHead: { text: string; hours: string } | null;
 }
 
 export interface LeftView {
   order: WorkOrder;
-  icon: "crew" | "warning";
+  icon: "crew" | "warning" | "no-forecast" | "pm-schedule";
   reason: string;
+}
+
+/** The week's PM answer, for the Proposal's readings and groups (#533). */
+export interface DraftPms {
+  pms: readonly WeekPm[] | null;
+  assetName: (assetId: string) => string;
 }
 
 export interface DraftSheetView {
@@ -227,15 +250,25 @@ export interface DraftSheetView {
 
 export function draftSheetOf(
   state: Extract<DraftState, { kind: "open" }>,
-  ctx: { shifts: readonly SiteShift[]; crews: readonly SiteCrew[] },
+  ctx: {
+    weekStart: string;
+    shifts: readonly SiteShift[];
+    crews: readonly SiteCrew[];
+  },
   people: readonly { id: string; name: string }[],
+  draftPms: DraftPms | null = null,
 ): DraftSheetView {
   const { proposal, flags } = state;
+  const pmOf = new Map(
+    (draftPms?.pms ?? []).map((pm) => [pm.work_order_id, pm]),
+  );
+  const at = { weekStart: ctx.weekStart };
   const rows = proposal.rows.map((row): DraftRowView => {
     const shift = ctx.shifts.find((s) => s.id === row.shift_id);
     const crew = ctx.crews.find((c) => c.id === row.crew_id);
     const lead = people.find((p) => p.id === row.lead_id);
     const unmet = unmetChecks(row.order.readiness);
+    const pm = pmOf.get(row.order.id);
     return {
       row,
       place: [
@@ -256,6 +289,8 @@ export function draftSheetOf(
           : null,
       flag: flags[row.order.id] ?? null,
       invalid: row.valid ? null : (row.invalidReason ?? null),
+      reading: pm ? weekPmLines(pm, row.day, at) : null,
+      groupHead: null,
     };
   });
   const flagged = rows.filter((r) => r.flag !== null);
@@ -263,10 +298,28 @@ export function draftSheetOf(
     (sum, row) => sum + (row.order.estimated_hours ?? 0),
     0,
   );
+  const pmRows = rows.filter((r) => r.reading !== null);
+  const inside = pmRows.filter((r) => r.reading?.reading === "on_time").length;
+  const summary = words.draftSummary(proposal.rows.length, formatHours(hours));
   return {
-    summary: words.draftSummary(proposal.rows.length, formatHours(hours)),
-    rows: [...flagged, ...rows.filter((r) => r.flag === null)],
-    left: proposal.leftInBacklog.map((order) => {
+    summary:
+      pmRows.length === 0
+        ? summary
+        : `${summary} · ${t("web.week-pm.insideWindow", { count: inside })}`,
+    rows: placedTogether(
+      [...flagged, ...rows.filter((r) => r.flag === null)],
+      pmOf,
+      draftPms,
+    ),
+    left: proposal.leftInBacklog.map((order): LeftView => {
+      const held = state.held.find((h) => h.work_order_id === order.id);
+      if (held)
+        return {
+          order,
+          icon:
+            held.reason.kind === "no_forecast" ? "no-forecast" : "pm-schedule",
+          reason: weekPmHoldText(held.reason),
+        };
       const unmet = unmetChecks(order.readiness);
       return unmet.length > 0
         ? {
@@ -280,6 +333,52 @@ export function draftSheetOf(
     }),
     flagged: flagged.length,
   };
+}
+
+/**
+ * PMs on one asset drafted onto the same day, shift and crew sit together
+ * under one head (PM rule 6), at the first member's place in the list. A
+ * route PM carries no group key, so it never joins.
+ */
+function placedTogether(
+  rows: readonly DraftRowView[],
+  pmOf: ReadonlyMap<string, WeekPm>,
+  draftPms: DraftPms | null,
+): DraftRowView[] {
+  const keyOf = (view: DraftRowView) => {
+    const pm = pmOf.get(view.row.order.id);
+    if (!pm?.group_key) return null;
+    const { day, shift_id, crew_id } = view.row;
+    return `${pm.group_key}|${day}|${shift_id}|${crew_id ?? ""}`;
+  };
+  const members = new Map<string, DraftRowView[]>();
+  for (const view of rows) {
+    const key = keyOf(view);
+    if (key) members.set(key, [...(members.get(key) ?? []), view]);
+  }
+  const done = new Set<string>();
+  return rows.flatMap((view) => {
+    const key = keyOf(view);
+    const group = key ? members.get(key) : undefined;
+    if (!key || !group || group.length < 2) return [view];
+    if (done.has(key)) return [];
+    done.add(key);
+    const pm = pmOf.get(view.row.order.id);
+    const hours = group.reduce(
+      (sum, member) => sum + (member.row.order.estimated_hours ?? 0),
+      0,
+    );
+    const head = {
+      text: t("web.week-pm.placedTogether", {
+        asset: pm?.asset_id && draftPms ? draftPms.assetName(pm.asset_id) : "",
+        count: group.length,
+      }),
+      hours: `${formatHours(hours)} h`,
+    };
+    return group.map((member, i) =>
+      i === 0 ? { ...member, groupHead: head } : member,
+    );
+  });
 }
 
 /** Every live shift with each of its crews, then the shift with no crew. */
@@ -312,6 +411,8 @@ export type EditorPreview =
       overloaded: boolean;
       notReady: string | null;
       problem: string | null;
+      /** A PM's reading on the edited day: early or late shows, never blocks (#533). */
+      reading: WeekPmLines | null;
     }
   | { ok: false; message: string; availableShifts: SiteShift[] };
 
@@ -320,6 +421,7 @@ export function editorPreview(
   proposal: Proposal,
   editor: DraftEditor,
   ctx: WeekDraftContext,
+  pm: WeekPm | null = null,
 ): EditorPreview | null {
   const order =
     proposal.rows.find((r) => r.order.id === editor.workOrderId)?.order ??
@@ -376,5 +478,8 @@ export function editorPreview(
       preview,
       ctx.crews,
     ),
+    reading: pm
+      ? weekPmLines(pm, editor.day, { weekStart: ctx.weekStart })
+      : null,
   };
 }

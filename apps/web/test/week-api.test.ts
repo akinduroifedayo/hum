@@ -166,6 +166,12 @@ describe("week API client", () => {
         leftInBacklog: [],
         totals: [],
       },
+      held_pms: [
+        {
+          work_order_id: uuid(52),
+          reason: { kind: "no_forecast", reason: "few_readings" },
+        },
+      ],
     });
     assert.deepEqual(await api.draft(SITE, WEEK), {
       ok: true,
@@ -181,11 +187,65 @@ describe("week API client", () => {
             start_time: "07:30",
           },
         ],
+        held_pms: [
+          {
+            work_order_id: uuid(52),
+            reason: { kind: "no_forecast", reason: "few_readings" },
+          },
+        ],
       },
     });
     assert.deepEqual(sent, [
       { url: `${weekPath}/draft`, method: "POST", body: {} },
     ]);
+  });
+
+  it("treats a draft without its held PMs as a server error", async () => {
+    const res = await server(200, {
+      proposal: { rows: [], leftInBacklog: [], totals: [] },
+    }).api.draft(SITE, WEEK);
+    assert.deepEqual(res, {
+      ok: false,
+      error: { error: "server_error", status: 200 },
+    });
+  });
+
+  it("reads the week's PMs (#533)", async () => {
+    const pm = {
+      work_order_id: uuid(60),
+      asset_id: uuid(61),
+      due_this_week: true,
+      due_on: "2026-12-10",
+      due_reading: null,
+      forecast: null,
+      governing: "time",
+      day: "2026-12-10",
+      window: {
+        kind: "days",
+        from: "2026-12-07",
+        through: "2026-12-13",
+        forecast: false,
+        opened: false,
+      },
+      no_forecast: null,
+      group_key: `${uuid(61)}:2026-12-07`,
+    };
+    const { api, sent } = server(200, { pms: [pm] });
+    assert.deepEqual(await api.pms(SITE, WEEK), { ok: true, value: [pm] });
+    assert.deepEqual(sent, [
+      { url: `${weekPath}/pms`, method: "GET", body: undefined },
+    ]);
+    assert.deepEqual(
+      await server(200, { pms: [{ ...pm, window: "soon" }] }).api.pms(
+        SITE,
+        WEEK,
+      ),
+      { ok: false, error: { error: "server_error", status: 200 } },
+    );
+    assert.deepEqual(
+      await server(404, { error: "not_found" }).api.pms(SITE, WEEK),
+      { ok: false, error: { error: "not_found" } },
+    );
   });
 
   it("reads why there is no draft", async () => {

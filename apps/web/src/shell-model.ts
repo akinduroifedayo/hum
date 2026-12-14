@@ -113,7 +113,11 @@ export type IconId =
   | "today"
   | "inbox"
   | "manage"
-  | "notifications";
+  | "notifications"
+  // PM readings in the planner's week, from brand/icons (#533).
+  | "early"
+  | "late"
+  | "no-forecast";
 
 export interface ShellModule {
   id: "work-orders" | "pms" | "assets" | "parts" | "reports";
@@ -151,7 +155,7 @@ export const modules: readonly ShellModule[] = [
     id: "reports",
     label: t("web.shell-model.modules.label.5"),
     icon: "reports",
-    built: false,
+    built: true,
   },
 ];
 
@@ -341,6 +345,7 @@ export type ShellPage =
   | "work-orders"
   | "pms"
   | "assets"
+  | "reports"
   | "sites"
   | "people"
   | "asset-types"
@@ -366,6 +371,7 @@ export type NavSection =
   | "work-orders"
   | "pms"
   | "assets"
+  | "reports"
   | "conflicts"
   | "notifications"
   | "manage";
@@ -380,6 +386,7 @@ export const pageSection: Record<ShellPage, NavSection | null> = {
   "work-orders": "work-orders",
   pms: "pms",
   assets: "assets",
+  reports: "reports",
   conflicts: "conflicts",
   notifications: "notifications",
   "notification-settings": null,

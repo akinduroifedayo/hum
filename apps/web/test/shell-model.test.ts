@@ -53,7 +53,7 @@ function onScreenStrings(): string[] {
 }
 
 describe("dock modules", () => {
-  it("keeps the design's order with Work orders, PMs and Assets built", () => {
+  it("keeps the design's order with Work orders, PMs, Assets and Reports built", () => {
     assert.deepEqual(
       modules.map((m) => [m.label, m.built]),
       [
@@ -61,7 +61,7 @@ describe("dock modules", () => {
         ["PMs", true],
         ["Assets", true],
         ["Parts", false],
-        ["Reports", false],
+        ["Reports", true],
       ],
     );
   });

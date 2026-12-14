@@ -528,6 +528,7 @@
 }
 
 .pw-tile {
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
   gap: 3px;
@@ -544,7 +545,11 @@
 /* A narrow tile drops its hours under the code rather than past its edge. */
 .pw-tile .pw-card-top {
   flex-wrap: wrap;
-  row-gap: 0;
+  gap: 0 var(--space-unit);
+}
+
+.pw-tile .pw-hours {
+  font-size: 11px;
 }
 
 /* A tile too tight for icon + word (16px + 4px + `Break-in` at 12px/600,
@@ -566,8 +571,22 @@
   outline-offset: 2px;
 }
 
-.pw-tile.is-pm-group {
+/* PMs in the week (#533): a PM tile is elevated with a strong edge; a group
+   takes the control edge so it reads heavier without a new colour. The
+   status colours its icon and words only, never the edge or fill. */
+.pw-tile.is-pm,
+.pw-backlog-card.is-pm-group {
   border-color: var(--border-strong);
+  background: var(--bg-elevated);
+}
+
+.pw-tile.is-pm-group {
+  border-color: var(--border-control);
+  background: var(--bg-elevated);
+}
+
+.pw-tile.is-card {
+  cursor: default;
 }
 
 .pw-tile-title {
@@ -578,10 +597,204 @@
   overflow-wrap: break-word;
 }
 
-.pw-tile-group-tag {
+.pw-pm-kind {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--type-meta-size);
+  color: var(--text-secondary);
+  overflow-wrap: break-word;
+  min-width: 0;
+}
+
+/* IDs, hours and readings stay whole; the line wraps between them. */
+.pw-pm-id {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+  color: var(--text-secondary);
+  overflow-wrap: break-word;
+}
+
+.pw-pm-reading {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 2px;
+  padding-top: var(--space-unit);
+  border-top: 1px solid var(--border-hairline);
+}
+
+.pw-pm-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   font-size: 11px;
   font-weight: 600;
+}
+
+.pw-pm-kind > .shell-icon,
+.pw-pm-status > .shell-icon,
+.pw-pm-none > .shell-icon {
+  flex-shrink: 0;
+}
+
+.pw-pm-status.is-on_time {
+  color: var(--signal-clear-text);
+}
+
+.pw-pm-status.is-on_time > .shell-icon {
+  color: var(--signal-clear);
+}
+
+.pw-pm-status.is-early,
+.pw-pm-status.is-early > .shell-icon {
+  color: var(--signal-focus);
+}
+
+.pw-pm-status.is-late {
+  color: var(--signal-amber-text);
+}
+
+.pw-pm-status.is-late > .shell-icon {
+  color: var(--signal-amber);
+}
+
+/* Reasons and `No forecast` wrap in full; never cut. */
+.pw-pm-reason {
+  font-size: 11px;
+  line-height: 1.35;
   color: var(--text-secondary);
+  overflow-wrap: break-word;
+}
+
+.pw-pm-none {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.pw-pm-members {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-unit);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pw-pm-member {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+/* The ID and its hours each stay whole; together they wrap between the two. */
+.pw-pm-member-line {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  column-gap: var(--space-sm);
+}
+
+.pw-pm-member-line > span {
+  white-space: nowrap;
+}
+
+.pw-tile.is-card .pw-pm-member {
+  flex-flow: row wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  column-gap: var(--space-sm);
+}
+
+.pw-pm-member-title {
+  font-size: 12px;
+  color: var(--text-primary);
+  line-height: 1.3;
+  overflow-wrap: break-word;
+}
+
+.pw-pm-more {
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.pw-group-asset,
+.pw-group-place {
+  display: block;
+  overflow-wrap: break-word;
+}
+
+.pw-group-place {
+  color: var(--text-secondary);
+}
+
+.pw-group-note {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-unit);
+  padding: var(--space-md);
+  border-radius: var(--radius-md);
+  background: var(--bg-tray);
+  font-size: 13px;
+  color: var(--text-primary);
+}
+
+.pw-group-note p {
+  margin: 0;
+}
+
+.pw-group-row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.pw-group-row-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+  overflow-wrap: break-word;
+}
+
+.pw-week-label {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+/* The empty week is text only: the crews and shifts stay in view. */
+.pw-week-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-sm);
+  padding: var(--space-lg) var(--space-xl);
+}
+
+.pw-week-empty > * {
+  margin: 0;
+}
+
+.pw-backlog-pms {
+  font-weight: 500;
+}
+
+.pw-offline-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-unit) var(--space-sm);
+  padding: var(--space-sm) var(--space-lg);
+  border-top: 1px solid var(--border-hairline);
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.pw-offline-foot > strong {
+  color: var(--text-primary);
 }
 
 .pw-grid-foot {

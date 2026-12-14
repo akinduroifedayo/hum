@@ -52,23 +52,14 @@ export const plannerWeekCopy = {
   planWorkOrder: t("web.planner-week-copy.plannerWeekCopy.planWorkOrder"),
   openWorkOrder: t("web.planner-week-copy.plannerWeekCopy.openWorkOrder"),
   reschedule: t("web.planner-week-copy.plannerWeekCopy.reschedule"),
-  groupedPms: (count: number) =>
-    t("web.planner-week-copy.plannerWeekCopy.groupedPms", { countText: count }),
-  groupedDialogTitle: (assetLabel: string) =>
-    t("web.planner-week-copy.plannerWeekCopy.groupedDialogTitle", {
-      assetLabel,
-    }),
-  groupedDialogBody: t(
-    "web.planner-week-copy.plannerWeekCopy.groupedDialogBody",
-  ),
   readOnlyHint: t("web.planner-week-copy.plannerWeekCopy.readOnlyHint"),
-  offlineBanner: (loadedAt: string | null) =>
-    loadedAt
-      ? t("web.planner-week-copy.plannerWeekCopy.offlineBanner", { loadedAt })
-      : t("web.planner-week-copy.plannerWeekCopy.offlineBanner.2"),
+  offline: t("web.week-pm.offline"),
+  asLoaded: (day: string, time: string) =>
+    t("web.week-pm.asLoaded", { day, time }),
   tryAgain: t("web.planner-week-copy.plannerWeekCopy.tryAgain"),
-  loadFailedTitle: t("web.planner-week-copy.plannerWeekCopy.loadFailedTitle"),
-  loadOfflineBody: t("web.planner-week-copy.plannerWeekCopy.loadOfflineBody"),
+  loadFailedTitle: t("web.week-pm.loadFailedTitle"),
+  loadFailedBody: t("web.week-pm.loadFailedBody"),
+  loadOfflineBody: t("web.week-pm.loadOfflineBody"),
   roleChanged: t("web.planner-week-copy.plannerWeekCopy.roleChanged"),
   placementTitle: (code: string) =>
     t("web.planner-week-copy.plannerWeekCopy.placementTitle", { code }),
