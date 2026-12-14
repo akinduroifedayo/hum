@@ -69,6 +69,7 @@ export * from "./requests.ts";
 export * from "./review.ts";
 export * from "./role-matrix.ts";
 export * from "./roles.ts";
+export * from "./route-view.ts";
 export * from "./routes.ts";
 export * from "./sample-session.ts";
 export * from "./schedule.ts";

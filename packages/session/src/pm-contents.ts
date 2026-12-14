@@ -26,6 +26,7 @@ import {
   readPmTriggerSettings,
 } from "./pm-meter-read.ts";
 import type { PmAnyOpenOrder } from "./pms.ts";
+import { type RouteStop, readRouteStops } from "./routes.ts";
 import { isUrgency, type Urgency } from "./work-order-priority.ts";
 
 // What a PM carries, as both clients edit and show it (#521): the checklist,
@@ -328,6 +329,9 @@ export interface PmSnapshot extends PmTriggerSettings {
   checklist: ChecklistStepFields[];
   parts: PartUsed[];
   instructions: PmIssuedInstruction[];
+  /** A route's location and stops (#522); an asset PM's version has neither. */
+  location_id?: string;
+  checkpoints?: RouteStop[];
 }
 
 export interface PmVersion extends PmVersionEntry {
@@ -442,6 +446,8 @@ function readPmSnapshot(value: unknown): PmSnapshot | null {
     !isUrgency(value.urgency)
   )
     return null;
+  const location = str(value.location_id);
+  const stops = location === null ? null : readRouteStops(value.checkpoints);
   return {
     title,
     sub_type_id: str(value.sub_type_id),
@@ -454,6 +460,10 @@ function readPmSnapshot(value: unknown): PmSnapshot | null {
     checklist: templateStepsOf(value.checklist) ?? [],
     parts: readPmPlannedParts(value.parts),
     instructions: readPmIssuedInstructions(value.instructions),
+    ...(location !== null && {
+      location_id: location,
+      checkpoints: Array.isArray(stops) ? stops : [],
+    }),
   };
 }
 
