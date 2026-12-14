@@ -262,6 +262,12 @@ _Avoid_: Job duration, outage
 A stocked item used in maintenance, with counts in one or more bins.
 _Avoid_: Item, material, SKU
 
+**Stock unit**:
+The unit in which a part is counted and issued, such as one filter.
+
+**Vendor pack**:
+A quantity a vendor sells as one unit, such as a box of 12 filters.
+
 **Storeroom**:
 A place at a site where parts are kept, such as a main store, a line-side cabinet or a van.
 _Avoid_: Warehouse, stockroom
@@ -282,7 +288,7 @@ The part of a work order's need that could not be reserved because nothing was a
 On hand minus reserved.
 
 **On order**:
-How many of a part are on purchase orders and not yet received.
+The outstanding quantity on purchase orders, including expected replacements. Requests awaiting approval are excluded.
 
 **Issue**:
 Taking a part out of stock and charging it to a work order, or to an asset or cost centre with a reason.
@@ -297,7 +303,7 @@ The parts for one work order, picked to a staging spot and marked ready. Picked 
 The list of reserved parts and bins a storekeeper picks to make a kit.
 
 **Minimum and maximum**:
-The stock levels per part and storeroom that drive reordering: below minimum, Hum suggests buying up to maximum.
+The available stock level below which a part needs replenishing and the target level for that part in the storeroom.
 _Avoid_: Reorder point (alone)
 
 **Purchase request**:
@@ -308,7 +314,10 @@ _Avoid_: Requisition
 An approved order to one vendor. It can be received in parts.
 
 **Receipt**:
-Recording goods that arrived against a purchase order. It updates stock and average cost.
+A record of goods accepted against a purchase order. Damaged units refused and extras awaiting a decision are excluded.
+
+**Opening stock**:
+The initial quantity of a part and its value when a site starts keeping stock records in Hum.
 
 **Non-stock item**:
 Something bought straight to a work order that never enters a storeroom. Until received, it keeps the parts kitted check unmet.
@@ -334,6 +343,9 @@ _Avoid_: BOM
 
 **Serialised part**:
 A part tracked one by one by serial number, including through repair.
+
+**Stock release**:
+The step that makes a repaired spare available again after it passes inspection.
 
 **Vendor**:
 A company parts or services are bought from.
