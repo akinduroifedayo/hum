@@ -1325,6 +1325,7 @@ export const session = {
   "session.pm-meter.mode.floatingBoth":
     "Both restart from the completion date and reading.",
   "session.pm-meter.mode.fixedMeter": "Keep the original due readings.",
+  "session.pm-meter.mode.floatingMeter": "Count from completion.",
   "session.pm-meter.tolerance.bothHelp": "Applies to the trigger that governs.",
   "session.pm-meter.tolerance.meterAdmin":
     "Applies on each side of the due reading.",
@@ -1409,6 +1410,10 @@ export const session = {
   "session.pm-meter.cycle.points": "{reading} or {day}",
   "session.pm-meter.cycle.skip": "Skip cycle due {due}?",
   "session.pm-meter.cycle.endedAt": "{day} at {reading}",
+  "session.pm-meter.cycle.failedSteps": {
+    one: "Complete with {count} failed step",
+    other: "Complete with {count} failed steps",
+  },
   "session.pm-meter.cycle.share": "{percent}% of {of}",
   "session.pm-meter.cycle.meterGoverned": "Meter governed: {meter} vs {time}",
   "session.pm-meter.cycle.timeGoverned": "Time governed: {time} vs {meter}",
@@ -1450,6 +1455,8 @@ export const session = {
     "This reading doesn't count toward the meter lead point.",
   "session.pm-meter.note.meter_reset.replacement.title":
     "Meter replaced on {date}",
+  "session.pm-meter.note.meter_reset.rollover.title":
+    "Meter rolled over on {date}",
   "session.pm-meter.note.meter_reset.body":
     "Every due point on {meter} moved by the difference. {pm} now falls due at {reading}, with the same {left} of use left.",
   "session.pm-meter.note.due_point_updated.title": "Due point updated",
@@ -1458,6 +1465,8 @@ export const session = {
   "session.pm-meter.note.start_corrected.title": "Start point corrected",
   "session.pm-meter.note.start_corrected.body":
     "{order}'s completion reading, {reading}, was confirmed on {date}. The next cycle now counts from it. {order} keeps its {outcome} outcome.",
+  "session.pm-meter.note.start_corrected.bodyNoOrder":
+    "The completion reading, {reading}, was confirmed on {date}. The next cycle now counts from it.",
   "session.pm-state.on": "On",
   "session.pm-state.named": "{title} · {code}",
   "session.pm-state.importTitle": "Imported switched off for review",

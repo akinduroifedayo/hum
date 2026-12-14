@@ -63,6 +63,13 @@ export const server = {
   "server.pm.meter_share": "Meter used",
   "server.pm.due_point_updated": "Due point updated",
   "server.pm.start_corrected": "Start point corrected",
+  "server.pm.compliance_target": "PM compliance target",
+  "server.pm.compliance_target_value": "At least {value}%",
+  "server.pm.compliance_definition":
+    "PM compliance is the share of due PM cycles completed inside their tolerance window. Early, late, skipped and overdue cycles do not count as on time; paused and switched-off cycles are left out.",
+  "server.pm.compliance_target_sentence": "Target: at least {value}%.",
+  "server.pm.compliance_route":
+    "A route checkpoint counts against the asset it checks, not against the route.",
   "server.meter.name": "Meter name",
   "server.meter.unit": "Unit",
   "server.meter.kind": "Meter kind",

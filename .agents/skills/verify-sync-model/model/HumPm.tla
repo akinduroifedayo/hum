@@ -538,6 +538,14 @@ Scores(r) ==
   IF r.cps = {} THEN {[a |-> "pm", out |-> r.out, ex |-> r.exAll]}
   ELSE {[a |-> cp.a, out |-> cp.out, ex |-> r.exAll \/ cp.a \in r.pausedAt] : cp \in r.cps}
 
+\* pmOpenCycle, as compliance's cyclesOf counts it (#523): a work order still open once its window
+\* has passed is one score, late, for its own cycle. One per score; open_late_per_due scores it
+\* again at each later due point it stays open past.
+OpenScores(s) ==
+  IF ~s.open.on \/ s.ended \/ Score(s, Governing(s)) # "late" THEN <<>>
+  ELSE [i \in 1..(IF Mutant = "open_late_per_due" THEN s.cycle - s.open.c + 1 ELSE 1) |->
+          [c |-> s.open.c, out |-> "late"]]
+
 \* PM rules 1 and 7, apart from the engine: a paused stop is left out, a skipped one is skipped,
 \* and one done is early, on time or late by its own day, never before the work order was made or
 \* after the cycle ended.
@@ -566,6 +574,10 @@ Breaks(r, made0) ==
   \cup (IF (\E x \in Scores(r) : x.ex /\ x.out \notin {"paused", "switched_off"})
            \/ Counted(r) # Cardinality({x \in Scores(r) : ~x.ex})
         THEN {"OffLeftOutOfCompliance"} ELSE {})
+  \* A cycle its open work order had made late, then skipped because the asset is not in service,
+  \* is paused, out of the number.
+  \cup (IF r.rk = "skip" /\ r.wo /\ r.exAll /\ ScoreOn(r.s0, r.rgov) = "late" /\ r.out \in DueOutcomes
+        THEN {"OpenLateScoredOnce"} ELSE {})
   \cup (IF r.wo # (r.c \in made0) THEN {"WorkOrderCycleScoredWithIt"} ELSE {})
   \cup (IF r.gov # r.rgov THEN {"GoverningTriggerMovesOn"} ELSE {})
   \cup (IF r.rk = "done" /\ r.out # ScoreOn(r.s0, r.rgov) THEN {"ScoredOnGoverningTrigger"} ELSE {})
@@ -996,6 +1008,16 @@ OffNeverOverdue == "OffNeverOverdue" \notin h.broken
 FloatingQuietWhileOpen == "FloatingQuietWhileOpen" \notin h.broken
 \* Paused and switched-off cycles are left out of compliance's `due` (PM rule 7, GLOSSARY).
 OffLeftOutOfCompliance == "OffLeftOutOfCompliance" \notin h.broken
+\* PM compliance (#523): a work order still open when its window has passed puts its cycle in the
+\* number, late, once, also when its asset is taken out of service since. A later due point on a
+\* fixed PM is a cycle of its own, recorded overdue. The cycle scores by its order only until it
+\* ends; skipped then because the asset is not in service, it is paused and leaves the number.
+OpenLateScoredOnce ==
+  LET late == pm.open.on /\ ~pm.ended /\ ScoreOn(pm, RuleGov(pm)) = "late"
+      scores == OpenScores(pm)
+  IN /\ "OpenLateScoredOnce" \notin h.broken
+     /\ Len(scores) = (IF late THEN 1 ELSE 0)
+     /\ \A i \in DOMAIN scores : scores[i].c = pm.open.c /\ scores[i].c \notin h.scored
 \* A PM ends with its work order cancelled (PM rule 9).
 EndedHasNoWorkOrder == pm.ended => ~pm.open.on /\ h.woCount = 0
 

@@ -1,4 +1,5 @@
 import { t } from "@hum/i18n/session";
+import { intervalDay } from "./pm-interval-proposal.ts";
 import {
   type PmAnyOpenOrder,
   type PmOutcome,
@@ -154,7 +155,7 @@ export function pmOpenOrderText(
 /** `3 Feb at 14,990 hr`, or the day alone when no reading was recorded. */
 export function pmEndedText(
   outcome: Pick<PmOutcome, "ended_on" | "ended_reading">,
-  f: PmPointFormat,
+  f: Pick<PmPointFormat, "day" | "reading">,
 ): string {
   const day = f.day(outcome.ended_on);
   return outcome.ended_reading == null
@@ -163,6 +164,29 @@ export function pmEndedText(
         day,
         reading: f.reading(outcome.ended_reading),
       });
+}
+
+/**
+ * `Last outcome` for a cycle completed with failed steps: `Complete with 1
+ * failed step`, then `Late · WO-2391 · Tue 3 Nov 2026`. `word` is the
+ * platform's on-time word for the outcome. Null for any other cycle.
+ */
+export function pmFailedStepsText(
+  outcome: PmOutcome,
+  at: { word: string; reading: (value: number) => string },
+): { title: string; line: string } | null {
+  if (!["on_time", "early", "late"].includes(outcome.outcome)) return null;
+  if (!outcome.failed_steps) return null;
+  const ended = pmEndedText(outcome, {
+    day: (iso) => intervalDay(iso, { weekday: true }),
+    reading: at.reading,
+  });
+  return {
+    title: t("session.pm-meter.cycle.failedSteps", {
+      count: outcome.failed_steps,
+    }),
+    line: [at.word, outcome.work_order_code, ended].filter(Boolean).join(" · "),
+  };
 }
 
 /**

@@ -170,6 +170,13 @@ describe("reading PM rows", () => {
       "meter_unit" in (readPmOutcome({ ...a, meter_unit: "hr" }) ?? {}),
       false,
     );
+    assert.equal(readPmOutcome({ ...a, failed_steps: 3 })?.failed_steps, 3);
+    assert.equal(readPmOutcome({ ...a, failed_steps: 0 })?.failed_steps, 0);
+    for (const failed_steps of [undefined, null, 1.5, "three"])
+      assert.equal(
+        "failed_steps" in (readPmOutcome({ ...a, failed_steps }) ?? {}),
+        false,
+      );
   });
 });
 

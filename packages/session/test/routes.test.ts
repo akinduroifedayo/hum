@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { parseCloseOutChanges } from "../src/close-out.ts";
-import { pmCompliance } from "../src/pm-schedule.ts";
+import { pmCompliance } from "../src/pm-compliance.ts";
 import {
   type CheckpointResult,
   checkpointHeld,

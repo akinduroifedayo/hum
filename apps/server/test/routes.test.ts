@@ -996,6 +996,34 @@ describe("a route's work order (#522)", () => {
     assert.equal(wrong.error, "work_order_checkpoint_invalid");
   });
 
+  it("sends no failed steps on a route's outcome (#1059)", async () => {
+    clock = date(6);
+    const line = await place("Line 1059");
+    const pump = await asset("Line 1059 pump", line.id);
+    const id = (
+      await makeRoute(line.id, [stop(pump, { checklist: [step("Seal dry")] })])
+    ).pm.id;
+    const order = await orderOf(id);
+    const [atPump] = (await checkpointIds(order)) as [string];
+    await started(order);
+    await api(
+      "Technician",
+      "POST",
+      `/api/work-orders/${order}/checklist/results`,
+      {
+        id: randomUUID(),
+        step_id: (await checklist(order)).steps[0].id,
+        outcome: "fail",
+      },
+      201,
+    );
+    await decide("Technician", order, atPump, { status: "done" });
+    await move("Technician", order, "complete", "in_progress");
+    const [last] = (await read(id)).outcomes;
+    assert.equal(last.work_order_id, order);
+    assert.equal("failed_steps" in last, false);
+  });
+
   it("puts labour and other cost on the location and no asset, and lets a part line name one stop's asset", async (t) => {
     clock = date(6);
     const line = await place("Line 9");
