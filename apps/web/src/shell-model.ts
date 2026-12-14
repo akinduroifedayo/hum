@@ -99,6 +99,8 @@ export type IconId =
   | "planner-week"
   | "eye-off"
   | "receipt"
+  | "route"
+  | "grip"
   | "bell"
   | "downtime"
   | "at"

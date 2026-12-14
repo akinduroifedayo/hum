@@ -312,6 +312,14 @@ describe("Change status (144-05)", () => {
       refusalText({ error: "no_connection" }, "WO-1042", null),
       workOrdersCopy.noConnectionNote,
     );
+    assert.match(
+      refusalText(
+        { error: "work_order_checkpoints_undecided" },
+        "WO-1042",
+        null,
+      ),
+      /^Every checkpoint needs a done, or a skip with a reason/,
+    );
   });
 });
 

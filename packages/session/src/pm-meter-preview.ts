@@ -24,8 +24,8 @@ import {
 import type {
   PmDraftCheck,
   PmOpenOrder,
-  PmRow,
   PmRowOpenOrder,
+  PmScheduleRow,
   PmTolerance,
 } from "./pms.ts";
 import { pmOnTimeWindow } from "./work-orders.ts";
@@ -147,7 +147,7 @@ export function pmTriggerPreview(
     same_meter: boolean;
     meter?: PmMeterInfo | null;
     assetState?: PmAssetState;
-    current?: PmRow;
+    current?: PmScheduleRow;
     open?: PmOpenOrder | PmRowOpenOrder | null;
     lastDue?: string | null;
   },
@@ -297,7 +297,7 @@ export function pmSaveStep(
     same_meter: boolean;
     meter?: PmMeterInfo | null;
     assetState?: PmAssetState;
-    current?: PmRow;
+    current?: PmScheduleRow;
     lastDue?: string | null;
   },
 ): { step: PmStep; kept: { time: boolean; meter: boolean } } {

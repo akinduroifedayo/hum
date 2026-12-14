@@ -1,12 +1,17 @@
+import { t } from "@hum/i18n/web";
 import {
   type AcceptEffect,
   acceptEffect,
+  intervalDay,
   isNoteEffect,
+  isWorkOrderStatus,
   type LateReason,
   type ReviewDetail,
+  siteClock,
   type WasNow,
   WORK_ORDER_ENTRY_TABLES,
   wasNowOf,
+  workOrderStatusLabels,
 } from "@hum/session";
 import { conflictsCopy as copy } from "./conflicts-copy.ts";
 import type {
@@ -44,7 +49,10 @@ export function reviewQueueOf(
     items: open.filter(
       ({ entry }) =>
         (why === "any" || entry.late_reason === why) &&
-        (record === "any" || entry.table_name === record),
+        (record === "any" ||
+          entry.table_name === record ||
+          (record === "work_order" &&
+            entry.table_name === "checkpoint_result")),
     ),
     total: open.length,
   };
@@ -85,6 +93,65 @@ export function acceptLabel(item: ReviewItem): string {
 
 export function acceptsAsNote(item: ReviewItem): boolean {
   return isNoteEffect(effectOf(item));
+}
+
+/** A route's late checkpoint (#522): named by the checkpoint, judged by its work order. */
+export function isLateCheckpoint(item: ReviewItem): boolean {
+  return item.entry.table_name === "checkpoint_result";
+}
+
+/** The record an item opens: a checkpoint has no page of its own. */
+export function openTarget(
+  item: ReviewItem,
+): { table: string; id: string } | null {
+  if (!item.record || item.entry.table_name === "request") return null;
+  if (!isLateCheckpoint(item))
+    return { table: item.entry.table_name, id: item.entry.record_id };
+  const id = item.record.work_order_id;
+  return id ? { table: "work_order", id } : null;
+}
+
+/** `Mon 7 Dec 14:10`, in the site's zone. */
+function stamp(at: string, timeZone: string): string {
+  const day = intervalDay(at, { year: false, weekday: true, timeZone });
+  return `${day} ${siteClock(at, timeZone)}`;
+}
+
+/** `Ravi Patel · done Mon 7 Dec 14:10, synced Tue 8 Dec 06:02 · WO-2498 is Closed`. */
+export function lateCheckpointLine(
+  item: ReviewItem,
+  timeZone: string,
+): string | null {
+  const { entry, record } = item;
+  const status = record?.state;
+  if (!isLateCheckpoint(item) || !record?.code || !isWorkOrderStatus(status))
+    return null;
+  const made = entry.client_made_at ?? entry.client_received_at;
+  const ahead = Date.parse(made) > Date.parse(entry.client_received_at);
+  return t(
+    entry.fields.status === "skipped"
+      ? "web.routes.late.skipped"
+      : "web.routes.late.done",
+    {
+      name: entry.client_name ?? copy.someone,
+      made: stamp(ahead ? entry.client_received_at : made, timeZone),
+      received: stamp(entry.client_received_at, timeZone),
+      code: record.code,
+      status: workOrderStatusLabels[status],
+    },
+  );
+}
+
+/** What accepting a late checkpoint does to its work order; null when the shared words say it. */
+export function lateCheckpointNote(item: ReviewItem): string | null {
+  if (!isLateCheckpoint(item)) return null;
+  const effect = effectOf(item);
+  if (effect === "reopen_then_apply") return t("web.routes.late.reopens");
+  return effect === "attach_as_note"
+    ? t("web.routes.late.attaches", {
+        name: item.entry.client_name ?? copy.someone,
+      })
+    : null;
 }
 
 export function decisionChange(

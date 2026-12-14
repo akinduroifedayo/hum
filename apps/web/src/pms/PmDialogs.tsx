@@ -8,7 +8,7 @@ import {
 import { type FormEvent, useState } from "react";
 import { Checkbox } from "@/checkbox.tsx";
 import { Modal, Row } from "../asset-types/TypeDialogs.tsx";
-import type { PmDetail, PmResult } from "../pms-api.ts";
+import type { PmAnswer, PmResult } from "../pms-api.ts";
 import { pausedStateText } from "../pms-copy.ts";
 import { type PmFailure, pmDayText, pmFailure } from "../pms-model.ts";
 import { Icon } from "../shell/Icon.tsx";
@@ -34,8 +34,8 @@ export function SkipDialog({
   today: string;
   online: boolean;
   onClose: () => void;
-  onSkip: (body: Record<string, unknown>) => Promise<PmResult<PmDetail>>;
-  onSkipped: (detail: PmDetail) => void;
+  onSkip: (body: Record<string, unknown>) => Promise<PmResult<PmAnswer>>;
+  onSkipped: (detail: PmAnswer) => void;
   onRefused: (failure: PmFailure) => void;
 }) {
   const [reason, setReason] = useState("");

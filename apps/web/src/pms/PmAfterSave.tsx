@@ -13,7 +13,7 @@ import { useState } from "react";
 import { Modal } from "../asset-types/TypeDialogs.tsx";
 import { pmApplyRefusalText } from "../pm-contents-model.ts";
 import { pointFormat } from "../pm-meter-copy.ts";
-import type { createPmsApi, PmDetail } from "../pms-api.ts";
+import type { createPmsApi, PmAnswer } from "../pms-api.ts";
 import { Icon } from "../shell/Icon.tsx";
 
 const SIGNED_OUT = ["signed_out", "session_ended", "access_ended"];
@@ -91,8 +91,8 @@ export function PmAfterSave({
   today: string;
   /** The PM's meter unit, for an order due at a reading. */
   unit?: string;
-  onApplied: (detail: PmDetail) => void;
-  onRefreshed: (detail: PmDetail) => void;
+  onApplied: (detail: PmAnswer) => void;
+  onRefreshed: (detail: PmAnswer) => void;
   onSignedOut: () => void;
   onClose: () => void;
 }) {

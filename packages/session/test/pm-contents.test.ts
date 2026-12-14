@@ -406,6 +406,31 @@ describe("versions", () => {
     assert.equal(readPmVersion({ ...entry(2), snapshot: {} }), null);
   });
 
+  it("reads a route's version with its location and checkpoints (#522)", () => {
+    const location_id = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+    const stop = {
+      asset_id: PUMP,
+      checklist: [step("Check intake grille", "Intake")],
+      readings: [],
+    };
+    const version = readPmVersion({
+      ...entry(2),
+      snapshot: {
+        title: "Line 3 weekly walk",
+        mode: "fixed",
+        interval_days: 7,
+        start_on: "2026-12-07",
+        lead_days: 2,
+        urgency: "normal",
+        location_id,
+        checkpoints: [stop],
+      },
+    });
+    assert.equal(version?.snapshot.location_id, location_id);
+    assert.equal(version?.snapshot.checkpoints?.[0]?.asset_id, PUMP);
+    assert.equal(version?.snapshot.checkpoints?.[0]?.checklist.length, 1);
+  });
+
   describe("a version saved with a meter trigger (#519)", () => {
     const base = {
       title: "Change compressor oil",

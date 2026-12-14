@@ -4,6 +4,7 @@ import {
   type IntervalDecisionRefusal,
   type IntervalProposalView,
   intervalDecisionRefusal,
+  isRoute,
   type PmAiMarks,
   type PmIssuedInstruction,
   type PmMeterNote,
@@ -15,6 +16,8 @@ import {
   parseLinkedProcedures,
   parsePmAiMarks,
   pmHistory,
+  type RouteDetail,
+  type RouteRow,
   readIntervalProposalAnswer,
   readPmIssuedInstructions,
   readPmMeterNote,
@@ -23,6 +26,8 @@ import {
   readPmRowOpenOrder,
   readPmVersion,
   readPmVersions,
+  readRouteDetail,
+  readRouteRow,
 } from "@hum/session";
 import { createCaller, type Fetch, humFetch, type Result } from "./api-call.ts";
 
@@ -32,6 +37,8 @@ export interface PmError {
   field?: string;
   problem?: string;
   index?: number;
+  /** The step or reading at a route's stop, from 0. */
+  item?: number;
 }
 
 export type PmResult<T> = Result<T, PmError>;
@@ -65,6 +72,13 @@ export interface PmDetail {
   outcomes: PmOutcome[];
   open: PmRowOpenOrder | null;
   meter_note: PmMeterNote | null;
+}
+
+/** An asset PM's detail or a route's: opening is by PM id, so only the answer says which (#522). */
+export type PmAnswer = PmDetail | RouteDetail;
+
+export function isRouteDetail(answer: PmAnswer): answer is RouteDetail {
+  return "kind" in answer;
 }
 
 function isObject(value: unknown): value is Record<string, unknown> {
@@ -103,6 +117,24 @@ export function readPmDetail(body: unknown): PmDetail {
   };
 }
 
+export function readPmAnswer(body: unknown): PmAnswer {
+  if (!isObject(body) || !isRoute(body.pm)) return readPmDetail(body);
+  return readRoute(body);
+}
+
+function readRoute(body: unknown): RouteDetail {
+  const route = readRouteDetail(body);
+  if (!route) throw new Error("route");
+  return route;
+}
+
+function readRouteList(body: unknown): RouteRow[] {
+  if (!isObject(body) || !Array.isArray(body.routes)) throw new Error("routes");
+  const routes = body.routes.map(readRouteRow);
+  if (routes.some((r) => r === null)) throw new Error("route row");
+  return routes as RouteRow[];
+}
+
 function readPmList(body: unknown): PmRow[] {
   if (!isObject(body) || !Array.isArray(body.pms)) throw new Error("pms");
   const pms = body.pms.map(readPmRow);
@@ -132,6 +164,7 @@ export function createPmsApi(fetchImpl: Fetch = humFetch) {
           ...(typeof body.field === "string" && { field: body.field }),
           ...(typeof body.problem === "string" && { problem: body.problem }),
           ...(typeof body.index === "number" && { index: body.index }),
+          ...(typeof body.item === "number" && { item: body.item }),
         }
       : null,
   );
@@ -158,6 +191,8 @@ export function createPmsApi(fetchImpl: Fetch = humFetch) {
     return send(path, { method: "POST", body }, parse);
   };
   const pms = (site: string) => `/api/sites/${encodeURIComponent(site)}/pms`;
+  const routes = (site: string) =>
+    `/api/sites/${encodeURIComponent(site)}/routes`;
   const pm = (site: string, id: string) =>
     `${pms(site)}/${encodeURIComponent(id)}`;
   const proposal = (site: string, id: string, proposalId: string) =>
@@ -167,7 +202,20 @@ export function createPmsApi(fetchImpl: Fetch = humFetch) {
   return {
     list: (site: string) => call(pms(site), { method: "GET" }, readPmList),
     detail: (site: string, id: string) =>
-      call(pm(site, id), { method: "GET" }, readPmDetail),
+      call(pm(site, id), { method: "GET" }, readPmAnswer),
+    routes: (site: string) =>
+      call(routes(site), { method: "GET" }, readRouteList),
+    /** Creates a route (`id` null) or saves an edit; answers the saved route. */
+    saveRoute: (
+      site: string,
+      id: string | null,
+      body: Record<string, unknown>,
+    ) =>
+      call(
+        id ? `${routes(site)}/${encodeURIComponent(id)}` : routes(site),
+        { method: id ? "PATCH" : "POST", body },
+        readRoute,
+      ),
     /** Creates a PM (`id` null) or saves an edit; answers the saved PM. */
     save: (site: string, id: string | null, body: Record<string, unknown>) =>
       call(
@@ -176,17 +224,17 @@ export function createPmsApi(fetchImpl: Fetch = humFetch) {
         readPmDetail,
       ),
     skip: (site: string, id: string, body: Record<string, unknown>) =>
-      call(`${pm(site, id)}/skip`, { method: "POST", body }, readPmDetail),
+      call(`${pm(site, id)}/skip`, { method: "POST", body }, readPmAnswer),
     switchOff: (site: string, id: string, reason: string) =>
       call(
         `${pm(site, id)}/switch-off`,
         { method: "POST", body: { reason } },
-        readPmDetail,
+        readPmAnswer,
       ),
     switchOn: (site: string, id: string) =>
-      call(`${pm(site, id)}/switch-on`, { method: "POST" }, readPmDetail),
+      call(`${pm(site, id)}/switch-on`, { method: "POST" }, readPmAnswer),
     raise: (site: string, id: string) =>
-      call(`${pm(site, id)}/raise`, { method: "POST" }, readPmDetail),
+      call(`${pm(site, id)}/raise`, { method: "POST" }, readPmAnswer),
     /** Newest first. */
     versions: (site: string, id: string) =>
       call(`${pm(site, id)}/versions`, { method: "GET" }, (body) => {
@@ -209,7 +257,7 @@ export function createPmsApi(fetchImpl: Fetch = humFetch) {
       site: string,
       id: string,
       body: { pm_version: number; work_order_id: string },
-    ) => call(`${pm(site, id)}/apply`, { method: "POST", body }, readPmDetail),
+    ) => call(`${pm(site, id)}/apply`, { method: "POST", body }, readPmAnswer),
     /** #526: Hum's waiting proposal for the PM's interval, or null. */
     intervalProposal: (site: string, id: string) =>
       call(
