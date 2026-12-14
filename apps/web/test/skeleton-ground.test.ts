@@ -167,6 +167,12 @@ const assetRecordPage = (name: string): Host =>
  * changed ground goes red).
  */
 const hosts: Record<string, Host[]> = {
+  "ai/AiAcceptance.tsx": [
+    sheet("AI settings, a Manager's Features list", [
+      "ai/AiSettingsPage.tsx",
+      /shell-sheet sites-sheet ai-sheet/,
+    ]),
+  ],
   "ai/AiSettingsPage.tsx": [
     sheet("AI settings", [
       "ai/AiSettingsPage.tsx",
@@ -526,6 +532,26 @@ const hosts: Record<string, Host[]> = {
   ],
   "pms/PmVersions.tsx": [
     sheet("PM versions", ["pms/PmVersions.tsx", /shell-sheet pm-sheet/]),
+  ],
+  "pms/pm-drafts/PmDraftPanel.tsx": [
+    own(
+      "Draft with Hum panel, beside New PM or over it",
+      [
+        cssPaint("pms.css", ".pm-card", "bg-sheet"),
+        ["pms/pm-drafts/PmDraftPanel.tsx", /pm-card pmd-panel/],
+      ],
+      ["bg-sheet"],
+    ),
+  ],
+  "pms/pm-drafts/PmDraftSafety.tsx": [
+    own(
+      "Draft review's safety procedure file",
+      [
+        cssPaint("pms/pm-drafts/pm-drafts.css", ".pmd-safety-file", "bg-sheet"),
+        ["pms/pm-drafts/PmDraftSafety.tsx", /className="pmd-safety-file"/],
+      ],
+      ["bg-sheet"],
+    ),
   ],
   "sites/SitesPage.tsx": [
     own("Sites", [RAIL_PAINT, SHEET_PAINT], ["bg-sheet"]),

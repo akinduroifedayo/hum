@@ -2,11 +2,14 @@ import {
   type ChecklistTemplate,
   checklistTemplateOf,
   type Pm,
+  type PmAiMarks,
   type PmIssuedInstruction,
   type PmOpenOrder,
   type PmOutcome,
   type PmVersionEntry,
   type PmVersion as PmVersionRecord,
+  parseLinkedProcedures,
+  parsePmAiMarks,
   pmHistory,
   readPm,
   readPmIssuedInstructions,
@@ -41,6 +44,9 @@ export interface PmDetail {
   version: PmVersion | null;
   /** The work instructions the current version issues. */
   instructions: PmIssuedInstruction[];
+  /** #525: which fields an approved draft left, and the procedures it linked. */
+  ai_drafted: PmAiMarks | null;
+  linked_procedures: string[];
   /** Newest cycle first. */
   outcomes: PmOutcome[];
   open: PmOpenOrder | null;
@@ -71,6 +77,8 @@ export function readPmDetail(body: unknown): PmDetail {
     pm,
     version: versionOf(body.version),
     instructions: readPmIssuedInstructions(body.instructions),
+    ai_drafted: parsePmAiMarks(body.ai_drafted),
+    linked_procedures: parseLinkedProcedures(body.linked_procedures),
     outcomes: pmHistory(outcomes as PmOutcome[]),
     open:
       body.open_work_order == null
