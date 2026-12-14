@@ -926,8 +926,17 @@ function withNextPlan(
   s.meter_due = first.next;
 }
 
-/** PM rule 3: the start points after a completed cycle. */
-function advanceAfterCompletion(s: PmState, gov: PmTrigger, day: number) {
+/**
+ * PM rule 3: the start points after a completed cycle. `last` is the last
+ * confirmed reading, past the completion's own when the work was finished
+ * offline and synced late.
+ */
+function advanceAfterCompletion(
+  s: PmState,
+  gov: PmTrigger,
+  day: number,
+  last: number | null,
+) {
   s.cycle += 1;
   const { time, meter } = s.plan;
   const r = s.reading;
@@ -945,8 +954,10 @@ function advanceAfterCompletion(s: PmState, gov: PmTrigger, day: number) {
     s.time_start = next.start;
     s.time_due = next.next;
   } else if (meter && !time && r !== null) {
-    // A 500-hour PM completed at 1,100 hours is next due at 1,500.
-    const next = stepAhead(s.meter_due ?? r, meter.interval, r);
+    // A 500-hour PM completed at 1,100 hours is next due at 1,500. A due
+    // reading the meter has passed since the completion is already on record.
+    const now = Math.max(r, last ?? r);
+    const next = stepAhead(s.meter_due ?? r, meter.interval, now);
     s.meter_start = next.start;
     s.meter_due = next.next;
   } else if (time && meter && r !== null) {
@@ -1100,6 +1111,7 @@ function resume(out: PmStep, day: number) {
 }
 
 function complete(out: PmStep, event: Extract<PmEvent, { type: "complete" }>) {
+  const last = out.state.reading;
   advanceTo(out, event.day, event.reading);
   const s = out.state;
   const open = s.open;
@@ -1156,7 +1168,7 @@ function complete(out: PmStep, event: Extract<PmEvent, { type: "complete" }>) {
     governing: gov,
   };
   s.needs_attention = false;
-  withNextPlan(s, event.next, () => advanceAfterCompletion(s, gov, day));
+  withNextPlan(s, event.next, () => advanceAfterCompletion(s, gov, day, last));
   evaluate(out, day);
 }
 
