@@ -35,7 +35,7 @@ Close calls left out, so a change there needs no run:
 | Left out | Why |
 | --- | --- |
 | `apps/server/src/permissions.ts`, `apps/server/src/access.ts` | Which role may call an endpoint, and a person's roles. The models check when the role is read (`sync.ts`), not the policy. The one role rule they hold, who marks a file Missing, is in `packages/session/src/media.ts`. |
-| `apps/server/src/app.ts` | Routes requests to the covered functions; the ended-access checks are in `auth.ts` and `sync.ts`. |
+| `apps/server/src/app.ts`, `mcp.ts` | Route requests to the covered functions, `mcp.ts` as an outside agent's calls to the same API; the ended-access checks are in `auth.ts` and `sync.ts`. |
 | `apps/server/src/asset-downtime.ts`, `flags.ts`, `triage.ts`, `nameplate.ts` | They write a record's own fields after `sync.ts` decided that the change applies. None of those fields is in a model. |
 | `apps/server/src/requests.ts` | A report sent online, with its own check on the request id. Its photos hang on the request, not on the work order file `HumMedia.tla` models. Its endpoint tests cover it. |
 | `apps/server/src/agent-proposals.ts` | An outside agent's proposal (#572), online only, with its own check on the proposal id. A person's accept writes through `work-orders.ts`, as any edit on the web does. |
@@ -157,7 +157,7 @@ When a PR changes what a covered step does on purpose:
 
 ## Coverage
 
-Sync commit: `3b7b2aa330f816eae6d5dfe6e5149836e956080f`. All three models were last confirmed to describe the code below at this commit on main. `--touches <sync commit>` lists what changed since.
+Sync commit: `9effa78983230afb7ff2633c7e44277c52f6f476`. All three models were last confirmed to describe the code below at this commit on main. `--touches <sync commit>` lists what changed since.
 
 | Model action | Code |
 | --- | --- |
