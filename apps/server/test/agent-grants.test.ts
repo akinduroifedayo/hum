@@ -40,6 +40,7 @@ type Answer = any;
 
 const DAY_1 = "2027-01-12";
 const DAY_2 = "2027-01-13";
+const LATER_WEEK = "2027-02-01";
 
 describe("outside agents' grants and read-only (#573)", () => {
   let h: SyncHarness;
@@ -1152,6 +1153,25 @@ describe("outside agents' grants and read-only (#573)", () => {
         )?.kind,
         "work_rescheduled",
       );
+    });
+
+    it("keeps the agent's reason on a locked week's change, as a person's", async () => {
+      await addAgent("Week Bot", [planner(north)]);
+      await grants("Week Bot", north, "planWorkOrders");
+      const wo = await newOrder("Grease the infeed chain");
+      const path = `/api/sites/${north}/weeks/${LATER_WEEK}`;
+      const locked = await call(as("Priya"), "POST", `${path}/lock`, {});
+      assert.equal(locked.status, 200, JSON.stringify(locked.body));
+      const res = await agentEdit("Week Bot", wo, {
+        scheduled_day: LATER_WEEK,
+        scheduled_shift_id: shift,
+      });
+      assert.equal(res.status, 200, JSON.stringify(res.body));
+      const kept = await h.pool.query<{ reason: string | null }>(
+        "SELECT reason FROM planner_week_change WHERE work_order_id = $1",
+        [wo],
+      );
+      assert.deepEqual(kept.rows, [{ reason: why.reason }]);
     });
 
     it("sends no Priority 1 created event for a granted override to Priority 1, and keeps the agent's reason", async () => {

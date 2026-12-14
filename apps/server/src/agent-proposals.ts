@@ -1209,6 +1209,7 @@ export function createAgentProposalsService({
             agentId,
             call.workOrderId,
             call.changes,
+            call.reason,
           )
         : await applyPriorityChange(tx, agentId, call.workOrderId, call.change);
     if ("error" in done) {
