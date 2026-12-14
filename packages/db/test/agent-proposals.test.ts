@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { after, before, describe, it } from "node:test";
 import type pg from "pg";
 import {
@@ -36,6 +37,10 @@ describe("agent proposals in the database (#572)", () => {
   let order = "";
   let elsewhere = "";
   let keys = 0;
+  // Per site, S1 then S2: a location, an asset in it and a Sent request.
+  const halls: string[] = [];
+  const pumps: string[] = [];
+  const requests: string[] = [];
 
   const addAgent = (name: string) =>
     withActor(pool, SETUP, async (tx) => {
@@ -114,6 +119,29 @@ describe("agent proposals in the database (#572)", () => {
           name: "Hall 1",
         });
         sites.push(site.id);
+        halls.push(hall.id);
+        pumps.push(
+          (
+            await createRecord(tx, "asset", {
+              site_id: site.id,
+              location_id: hall.id,
+              name: "Sample Pump P-101",
+            })
+          ).id,
+        );
+        requests.push(
+          (
+            await createRecord(tx, "request", {
+              id: randomUUID(),
+              site_id: site.id,
+              location_id: hall.id,
+              description: "Drip under the pump since the morning shift.",
+              token_hash: (code === "S1" ? "b" : "c").repeat(64),
+              device_hash: "a".repeat(64),
+              ip_hash: "a".repeat(64),
+            })
+          ).id,
+        );
         orders.push(
           (
             await createRecord(tx, "work_order", {
@@ -267,6 +295,136 @@ describe("agent proposals in the database (#572)", () => {
     assert.equal(
       (await readAuditTrail(pool, "agent_proposal", made.id)).length,
       before,
+    );
+  });
+  it("links each new kind to its own record on its own site, set once (#575)", async () => {
+    const [hall, otherHall] = halls as [string, string];
+    const [pump, otherPump] = pumps as [string, string];
+    const [request, otherRequest] = requests as [string, string];
+    const plain = { work_order_id: null };
+    const made = await propose({
+      ...plain,
+      kind: "asset_change",
+      asset_id: pump,
+    });
+    await propose({ ...plain, kind: "location_change", location_id: hall });
+    await propose({
+      ...plain,
+      kind: "triage",
+      request_id: request,
+      proposed: JSON.stringify({ decision: "reject" }),
+    });
+    const created = await propose({
+      ...plain,
+      kind: "asset_create",
+      proposed: JSON.stringify({ name: "Sample Fan F-2" }),
+    });
+    assert.equal(created.status, "waiting");
+    await propose({
+      ...plain,
+      kind: "location_create",
+      proposed: JSON.stringify({ name: "Hall 2" }),
+    });
+    for (const fields of [
+      { kind: "asset_change" },
+      { kind: "location_change" },
+      { kind: "triage" },
+      { kind: "asset_create", asset_id: pump },
+      { kind: "location_create", location_id: hall },
+      { kind: "asset_change", asset_id: pump, location_id: hall },
+      { kind: "triage", request_id: request, work_order_id: order },
+      { kind: "change", work_order_id: order, asset_id: pump },
+    ])
+      await assert.rejects(
+        propose({ ...plain, ...fields }),
+        /agent_proposal_work_order/,
+        JSON.stringify(fields),
+      );
+    for (const fields of [
+      { kind: "asset_change", asset_id: otherPump },
+      { kind: "location_change", location_id: otherHall },
+      { kind: "triage", request_id: otherRequest },
+    ])
+      await assert.rejects(
+        propose({ ...plain, ...fields }),
+        /agent_proposal_wrong_site/,
+        JSON.stringify(fields),
+      );
+    await assert.rejects(
+      update(made.id, { asset_id: otherPump }),
+      /agent_proposal_fixed/,
+    );
+  });
+
+  it("links a confirmed create to what it made, and a triage approve to its work order (#575)", async () => {
+    const [hall] = halls as [string];
+    const [request] = requests as [string];
+    const decided = {
+      status: "confirmed",
+      decided_by: planner,
+      decided_at: new Date(),
+      decision: JSON.stringify({ fields: {} }),
+    };
+    const location = await propose({
+      work_order_id: null,
+      kind: "location_create",
+      proposed: JSON.stringify({ name: "Hall 3" }),
+    });
+    await assert.rejects(
+      update(location.id, decided),
+      /agent_proposal_work_order/,
+    );
+    await update(location.id, { ...decided, location_id: hall });
+    const approve = await propose({
+      work_order_id: null,
+      kind: "triage",
+      request_id: request,
+      proposed: JSON.stringify({ decision: "approve", title: "Fix drip" }),
+    });
+    await assert.rejects(
+      update(approve.id, decided),
+      /agent_proposal_work_order/,
+    );
+    await update(approve.id, { ...decided, work_order_id: order });
+    const reject = await propose({
+      work_order_id: null,
+      kind: "triage",
+      request_id: request,
+      proposed: JSON.stringify({ decision: "reject" }),
+    });
+    await assert.rejects(
+      update(reject.id, { ...decided, work_order_id: order }),
+      /agent_proposal_work_order/,
+    );
+    await update(reject.id, decided);
+  });
+
+  it("closes a proposal as retired or as decided by hand (#575)", async () => {
+    const [pump] = pumps as [string];
+    const [request] = requests as [string];
+    const closed = (closed_as: string) => ({
+      status: "closed",
+      closed_as,
+      decided_by: planner,
+      decided_at: new Date(),
+    });
+    const onAsset = await propose({
+      work_order_id: null,
+      kind: "asset_change",
+      asset_id: pump,
+    });
+    await update(onAsset.id, closed("retired"));
+    const onRequest = await propose({
+      work_order_id: null,
+      kind: "triage",
+      request_id: request,
+      proposed: JSON.stringify({ decision: "merge" }),
+    });
+    await update(onRequest.id, closed("request_decided"));
+    const other = await propose();
+    await assert.rejects(
+      update(other.id, closed("forgotten")),
+      /agent_proposal_closed_as_check/,
     );
   });
 });

@@ -10,6 +10,7 @@ import { t } from "@hum/i18n/server";
 import { recordKeyAt, recordText, t as sessionText } from "@hum/i18n/session";
 import {
   type AgentProposalField,
+  type AgentProposalKind,
   AI_FEATURES,
   type AuditEntryView,
   type AuditError,
@@ -19,6 +20,7 @@ import {
   type AuditKind,
   type AuditPage,
   type AuditSource,
+  agentProposalKinds,
   agentRowLabel,
   auditActivityKinds,
   auditDisplayWords,
@@ -39,7 +41,8 @@ import {
   GRANT_ACTIONS,
   type HoldReason,
   isAgentListAction,
-  isAgentProposalField,
+  isCreateProposal,
+  isProposalFieldOf,
   isRole,
   type LabourAccess,
   type LabourSetting,
@@ -65,6 +68,7 @@ import {
   priorities,
   proposalFieldLabel,
   proposalFieldLabels,
+  proposalTarget,
   readinessCheckLabels,
   readinessChecks,
   readinessOf,
@@ -224,7 +228,7 @@ const SUBJECT_IS_ANOTHER_RECORD = [
   "work_order_time_cost",
   "site_other_cost_setting",
   "work_order_other_cost",
-  // An agent's proposal belongs to its work order's Activity (#572).
+  // An agent's proposal belongs to its record's Activity (#572, #575).
   "agent_proposal",
   ...DOCUMENT_TABLES,
 ];
@@ -296,7 +300,10 @@ const KIND_SQL = `CASE e.table_name WHEN 'asset' THEN 'Assets' WHEN 'label_print
   WHEN 'equipment_flag' THEN 'Flags'
   WHEN 'pm' THEN 'Work orders' WHEN 'pm_cycle_outcome' THEN 'Work orders'
   WHEN 'work_order' THEN 'Work orders' WHEN 'media' THEN 'Work orders'
-  WHEN 'agent_proposal' THEN 'Work orders'
+  WHEN 'agent_proposal' THEN CASE
+    WHEN e.after_value ->> 'kind' IN ('asset_create', 'asset_change') THEN 'Assets'
+    WHEN e.after_value ->> 'kind' IN ('location_create', 'location_change') THEN 'Locations'
+    ELSE 'Work orders' END
   WHEN 'work_order_time' THEN 'Work orders' WHEN 'work_order_closeout' THEN 'Work orders'
   WHEN 'checklist_step' THEN 'Work orders' WHEN 'checklist_result' THEN 'Work orders'
   WHEN 'checkpoint_result' THEN 'Work orders'
@@ -311,6 +318,15 @@ const KIND_SQL = `CASE e.table_name WHEN 'asset' THEN 'Assets' WHEN 'label_print
   WHEN 'document_note' THEN 'Documents'
   ELSE 'People and roles' END`;
 
+/**
+ * SQL: the record of entry `e`'s table that proposal `p` links (#575). A
+ * confirmed triage approve links both its request and the work order it made.
+ */
+// i18n-ignore: SQL
+const PROPOSAL_LINK_SQL = `CASE e.table_name WHEN 'work_order' THEN p.work_order_id
+  WHEN 'asset' THEN p.asset_id WHEN 'location' THEN p.location_id
+  WHEN 'request' THEN p.request_id END`;
+
 /** The Activity kind of an entry; `changed` is its changed columns. */
 // i18n-ignore: SQL syntax and audit codes
 const ACTIVITY_SQL = `CASE
@@ -320,7 +336,11 @@ const ACTIVITY_SQL = `CASE
   WHEN e.table_name IN ('pm', 'pm_cycle_outcome', 'pm_ai_draft', 'pm_ai_field', 'pm_procedure', 'pm_interval_proposal', 'work_order', 'media', 'work_order_time', 'work_order_closeout', 'asset_downtime', 'request',
                         'checklist_step', 'checklist_result', 'checklist_signoff', 'checkpoint_result',
                         'closeout_draft', 'closeout_ai_field', 'work_order_time_cost',
-                        'work_order_other_cost', 'agent_proposal') THEN 'Work'
+                        'work_order_other_cost') THEN 'Work'
+  -- An asset's or location's proposal is a field edit there (issue 575).
+  WHEN e.table_name = 'agent_proposal'
+       AND e.after_value ->> 'kind' NOT IN ('asset_create', 'asset_change',
+                                            'location_create', 'location_change') THEN 'Work'
   WHEN e.table_name IN ${DOCUMENT_TABLES_SQL} THEN 'Documents'
   WHEN e.table_name = 'asset' AND e.action = 'update' AND cardinality(e.changed) > 0
        AND e.changed <@ ARRAY['state', 'location_id', 'parent_id'] THEN 'State and moves'
@@ -477,6 +497,7 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
   const handles = sql.add(mayDo(viewer.held, "handleEquipmentFlag"));
   const editsSiteDocuments = sql.add(mayDo(viewer.held, "editDocuments"));
   const plans = sql.add(mayDo(viewer.held, "planWorkOrders"));
+  const editsRecords = sql.add(mayDo(viewer.held, "editAssetsAndLocations"));
   const editsCompanyDocuments = sql.add(
     mayReadCompanyDocumentNotes(viewer.held),
   );
@@ -499,6 +520,12 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
              THEN 'work_order'
            WHEN e.table_name = 'agent_proposal' AND e.after_value ->> 'work_order_id' IS NOT NULL
              THEN 'work_order'
+           WHEN e.table_name = 'agent_proposal' AND e.after_value ->> 'asset_id' IS NOT NULL
+             THEN 'asset'
+           WHEN e.table_name = 'agent_proposal' AND e.after_value ->> 'location_id' IS NOT NULL
+             THEN 'location'
+           WHEN e.table_name = 'agent_proposal' AND e.after_value ->> 'request_id' IS NOT NULL
+             THEN 'request'
            WHEN e.table_name IN ${DOCUMENT_TABLES_SQL} THEN (${DOCUMENT_OWNER_SQL}).kind
            WHEN late_work.order_id IS NOT NULL THEN 'work_order'
            WHEN e.table_name = 'sync_conflict' THEN
@@ -534,6 +561,9 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
            WHEN e.table_name IN ('request', 'agent_proposal')
                 AND e.after_value ->> 'work_order_id' IS NOT NULL
              THEN e.after_value ->> 'work_order_id'
+           WHEN e.table_name = 'agent_proposal'
+             THEN coalesce(e.after_value ->> 'asset_id', e.after_value ->> 'location_id',
+                           e.after_value ->> 'request_id', e.record_id::text)
            WHEN e.table_name IN ${DOCUMENT_TABLES_SQL} THEN (${DOCUMENT_OWNER_SQL}).id::text
            WHEN late_work.order_id IS NOT NULL THEN late_work.order_id
            WHEN e.table_name = 'sync_conflict' THEN e.after_value ->> 'record_id'
@@ -578,7 +608,12 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
                 AND (e.action = 'create'
                      OR e.before_value ->> 'status' IS DISTINCT FROM e.after_value ->> 'status'
                      OR e.created_by = ${sql.add(AGENT_PROPOSALS_ACTOR)})
-                AND (e.after_value ->> 'work_order_id' IS NOT NULL OR ${plans}::boolean))
+                -- A create not yet made: only those who could make it (issue 575).
+                AND (e.after_value ->> 'kind' NOT IN ('create', 'asset_create', 'location_create')
+                     OR coalesce(e.after_value ->> 'work_order_id', e.after_value ->> 'asset_id',
+                                 e.after_value ->> 'location_id') IS NOT NULL
+                     OR (e.after_value ->> 'kind' = 'create' AND ${plans}::boolean)
+                     OR (e.after_value ->> 'kind' <> 'create' AND ${editsRecords}::boolean)))
             -- An AI draft shows only when a person dismisses it (issue 165): its
             -- confirm is the ledger's entries, and Hum's drafting isn't a decision.
             OR (e.site_id = ${site}::uuid AND e.table_name = 'closeout_draft' AND e.action = 'update'
@@ -645,7 +680,9 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
       CASE WHEN e.table_name = 'label_print' THEN 'QR labels'
         ELSE coalesce(a.name, hum_location_name(l,${sql.add(sessionText("session.records.unplacedAssets"))}), s.name, t.name, o.name, p.name, f.name, w.title, pm.title,
                       left(e.after_value ->> 'description', 80),
-                      e.after_value -> 'proposed' ->> 'title') END AS label
+                      e.after_value -> 'proposed' ->> 'title',
+                      e.after_value -> 'proposed' ->> 'name',
+                      left(rq.description, 80)) END AS label
     FROM visible e
     LEFT JOIN asset a ON e.subject_table = 'asset' AND a.id = e.subject_uuid AND a.site_id = ${site}::uuid
     LEFT JOIN location l ON e.subject_table = 'location' AND l.id = e.subject_uuid AND l.site_id = ${site}::uuid
@@ -656,6 +693,8 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
     LEFT JOIN equipment_flag f ON e.subject_table = 'equipment_flag' AND f.id = e.subject_uuid AND f.site_id = ${site}::uuid
     LEFT JOIN pm ON e.subject_table = 'pm' AND pm.id = e.subject_uuid AND pm.site_id = ${site}::uuid
     LEFT JOIN work_order w ON e.subject_table = 'work_order' AND w.id = e.subject_uuid AND w.site_id = ${site}::uuid
+    LEFT JOIN request rq ON e.subject_table = 'request' AND e.table_name = 'agent_proposal'
+      AND rq.id = e.subject_uuid AND rq.site_id = ${site}::uuid
   )`;
 }
 
@@ -737,11 +776,11 @@ function conditions(sql: Sql, viewer: Viewer, filter: AuditFilter): Conditions {
     const actor = sql.add(filter.actor);
     // An agent's trail includes what a person confirmed from its proposals (#573).
     c.actor = `(e.created_by = ${actor}
-      OR (e.table_name = 'work_order' AND EXISTS (
+      OR (e.table_name IN ('work_order', 'asset', 'location', 'request') AND EXISTS (
         SELECT 1 FROM agent_proposal p
         JOIN audit_entry pe ON pe.table_name = 'agent_proposal' AND pe.record_id = p.id
           AND pe.sync_txid = e.sync_txid
-        WHERE p.work_order_id = e.record_id AND p.site_id = e.site_id
+        WHERE ${PROPOSAL_LINK_SQL} = e.record_id AND p.site_id = e.site_id
           AND p.agent_id::text = ${actor})))`;
   }
   const tz = filter.from || filter.to ? sql.add(viewer.timeZone) : "";
@@ -795,12 +834,12 @@ const PAGE_COLUMNS = `e.id::text, e.table_name, e.record_id::text, e.action,
     THEN (SELECT count(*)::int FROM pm c WHERE c.site_id = e.site_id
             AND c.asset_id = (e.after_value ->> 'asset_id')::uuid
             AND c.copied_from_type_id IS NOT NULL) END AS copied_pm_count,
-  CASE WHEN e.table_name = 'work_order' THEN (
+  CASE WHEN e.table_name IN ('work_order', 'asset', 'location', 'request') THEN (
     SELECT pa.name FROM agent_proposal p
     JOIN audit_entry pe ON pe.table_name = 'agent_proposal' AND pe.record_id = p.id
       AND pe.sync_txid = e.sync_txid
     JOIN person pa ON pa.id = p.agent_id
-    WHERE p.work_order_id = e.record_id AND p.site_id = e.site_id
+    WHERE ${PROPOSAL_LINK_SQL} = e.record_id AND p.site_id = e.site_id
     LIMIT 1) END AS proposed_by,
   CASE WHEN e.table_name = 'pm' AND e.action = 'update' AND e.after_value ->> 'meter_id' IS NOT NULL
     THEN (SELECT d.kind FROM meter_decision d
@@ -1240,14 +1279,55 @@ const objectOf = (value: unknown): Record<string, unknown> =>
     ? (value as Record<string, unknown>)
     : {};
 
+/** A proposal's kind; an entry from before #575 always has one. */
+function kindOf(after: Record<string, unknown>): AgentProposalKind {
+  return agentProposalKinds.find((k) => k === after.kind) ?? "change";
+}
+
 /** A proposal's fields in order; a create's blank ones were never proposed. */
 function proposedFields(after: Record<string, unknown>): AgentProposalField[] {
   const proposed = objectOf(after.proposed);
+  const kind = kindOf(after);
   return sortProposalFields(
     Object.keys(proposed)
-      .filter(isAgentProposalField)
-      .filter((f) => after.kind !== "create" || proposed[f] !== null),
+      .filter((f): f is AgentProposalField => isProposalFieldOf(kind, f))
+      .filter((f) => !isCreateProposal(kind) || proposed[f] !== null),
+    kind,
   );
+}
+
+const DECIDED_AS: Record<string, string> = {
+  approve: "approved",
+  merge: "merged",
+  reject: "rejected",
+};
+
+/**
+ * Where a proposed field's value takes its words: the record's own column
+ * (#575). A triage proposal's fields read as the request's decision and
+ * reason, and the work order it makes or joins.
+ */
+function proposalColumn(
+  kind: AgentProposalKind,
+  field: AgentProposalField,
+  value: unknown,
+): { table: string; column: string; value: unknown } {
+  const target = proposalTarget(kind);
+  if (target !== "request") return { table: target, column: field, value };
+  switch (field) {
+    case "decision":
+      return {
+        table: "request",
+        column: "state",
+        value: typeof value === "string" ? DECIDED_AS[value] : value,
+      };
+    case "requester_reason":
+      return { table: "request", column: "reject_reason", value };
+    case "merge_into":
+      return { table: "work_order", column: "follow_up_of", value };
+    default:
+      return { table: "work_order", column: field, value };
+  }
 }
 
 /**
@@ -1261,8 +1341,11 @@ function proposalFields(row: Row, context: ShowContext): AuditField[] {
   const after = row.after_value;
   const proposed = objectOf(after.proposed);
   const fields = proposedFields(after);
-  const value = (field: AgentProposalField, from: Record<string, unknown>) =>
-    showValue("work_order", field, from[field], context);
+  const kind = kindOf(after);
+  const value = (field: AgentProposalField, from: Record<string, unknown>) => {
+    const shown = proposalColumn(kind, field, from[field]);
+    return showValue(shown.table, shown.column, shown.value, context);
+  };
   const own = (column: string): AuditField => ({
     name: columnName("agent_proposal", column),
     before: null,
@@ -1275,7 +1358,7 @@ function proposalFields(row: Row, context: ShowContext): AuditField[] {
     return [
       ...shown(
         fields.map((field) => ({
-          name: proposalFieldLabel(field),
+          name: proposalFieldLabel(field, kind),
           before: value(field, base),
           after: value(field, proposed),
         })),
@@ -1294,7 +1377,7 @@ function proposalFields(row: Row, context: ShowContext): AuditField[] {
     own("agent_id"),
     ...shown(
       fields.map((field) => ({
-        name: proposalFieldLabel(field),
+        name: proposalFieldLabel(field, kind),
         before:
           (outcomes[field] ?? "unchanged") === "unchanged"
             ? null
@@ -2251,7 +2334,7 @@ function proposalAction(row: Row): string {
     edited
       ? "server.audit.agentProposal.edited"
       : "server.audit.agentProposal.confirmed",
-    { fields: whatChanges(fields) },
+    { fields: whatChanges(fields, kindOf(after)) },
   );
 }
 

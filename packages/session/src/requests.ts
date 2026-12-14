@@ -622,6 +622,40 @@ export interface SiteRequest {
    * pulled row has none, and no list ever carries the address.
    */
   email_updates?: EmailUpdates;
+  /**
+   * From the API only, for the site's people: the outside agent whose
+   * proposal or granted call made the decision (#575). A Requester's answer
+   * and a pulled row never carry it.
+   */
+  agent_decision?: RequestAgentDecision;
+  /**
+   * From the API only, for the site's people: on a Sent request, the oldest
+   * outside agent's triage proposal still waiting for a person, not one
+   * inside its Undo (#575). A Requester's answer and a pulled row never
+   * carry it.
+   */
+  agent_waiting?: RequestAgentWaiting;
+}
+
+/** An agent's triage proposal waiting on a Sent request (#575). */
+export interface RequestAgentWaiting {
+  proposal_id: string;
+  agent_id: string;
+  agent_name: string;
+  decision: "approve" | "merge" | "reject";
+}
+
+/**
+ * One mark for an agent's triage decision: `Proposed by Plant Copilot ·
+ * confirmed by Priya Nair`, or `Plant Copilot · direct write`.
+ */
+export interface RequestAgentDecision {
+  agent_id: string;
+  agent_name: string;
+  /** The proposal a person confirmed; null for a granted merge or reject. */
+  proposal_id: string | null;
+  /** Who confirmed it; null under a grant. */
+  confirmed_by_name: string | null;
 }
 
 /** `GET /api/sites/:siteId/requests/:id/email`: the address, for an Admin's triage only. */

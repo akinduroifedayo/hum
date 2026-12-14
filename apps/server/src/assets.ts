@@ -68,6 +68,7 @@ import {
   rolesAt,
   siteVisibleTo,
 } from "./access.ts";
+import { agentFieldsOf, agentGrantFieldsOf } from "./agent-fields.ts";
 import { copyDefaultPms } from "./default-pm-copies.ts";
 import {
   type MainPhotoFile,
@@ -243,7 +244,7 @@ async function visibleSiteOrganisation(
 }
 
 /** The place rule the database trigger refused, when that is what `err` is. */
-function assetRefusal(err: unknown): AssetRefusal | null {
+export function assetRefusal(err: unknown): AssetRefusal | null {
   if (!(err instanceof pg.DatabaseError) || err.code !== "P0001") return null;
   return ASSET_REFUSALS.find((refusal) => refusal === err.message) ?? null;
 }
@@ -419,6 +420,126 @@ export async function insertAsset(
   return made;
 }
 
+/**
+ * Writes a new asset as `personId` in the caller's transaction, after its
+ * extra fields are checked against its type: a person's create, and an
+ * agent's dry run, granted write and confirmed create (#575). Copies the
+ * type's default PMs.
+ */
+export async function writeNewAsset(
+  tx: ActorTx,
+  personId: string,
+  held: HeldRoles,
+  organisationId: string,
+  stored: AssetCreateValues,
+  proofs: ReturnType<typeof createNameplateProofs>,
+  id?: string,
+  nameplate?: NameplateInput,
+): Promise<RecordFields | AssetError> {
+  if (stored.asset_type_id) {
+    const type = await readType(
+      tx.client,
+      organisationId,
+      stored.asset_type_id,
+    );
+    if ("error" in type) return type;
+    const problems = valueProblems(type.live, stored.field_values);
+    if (problems) return { error: "invalid", field: "field_values", problems };
+  }
+  await actAs(tx, held, "editAssetsAndLocations");
+  return insertAsset(tx, personId, id, stored, proofs, nameplate);
+}
+
+/**
+ * Edits an asset's own fields as `personId` in the caller's transaction:
+ * a person's edit, and an agent's dry run, granted write and confirmed
+ * change (#575). The asset as saved, and the columns written.
+ */
+export async function applyAssetUpdate(
+  tx: ActorTx,
+  personId: string,
+  id: string,
+  changes: AssetChanges,
+): Promise<{ row: DbDetail; held: HeldRoles; changed: string[] } | AssetError> {
+  // NO KEY UPDATE, the lock the UPDATE itself takes: a child asset's
+  // create holds a share lock on its parent until it commits.
+  const found = await tx.client.query<DbDetail & { organisation_id: string }>(
+    `SELECT ${DETAIL_COLUMNS}, s.organisation_id FROM asset a
+     JOIN site s ON s.id = a.site_id
+     LEFT JOIN person p ON p.id::text = a.created_by
+     WHERE a.id = $2::uuid AND a.deleted_at IS NULL AND ${siteVisibleTo("$1")}
+     FOR NO KEY UPDATE OF a`,
+    [personId, id],
+  );
+  const current = found.rows[0];
+  if (!current) return { error: "not_found" };
+  const held = await rolesAt(tx.client, personId, current.site_id);
+  if (!mayDo(held, "readSiteRecords")) return { error: "not_found" };
+  if (!mayEditAssets(held)) return { error: "role_refused" };
+  if (current.state === "retired") return { error: "asset_retired" };
+  await actAs(tx, held, "editAssetsAndLocations");
+
+  const own = readOwnFields(changes);
+  if ("error" in own) return own;
+  const next: Record<string, unknown> = {};
+  if (own.name !== undefined && own.name !== current.name) next.name = own.name;
+  if (changes.code !== undefined) {
+    const code = normaliseCode(changes.code);
+    const problem = codeProblem("asset", code);
+    if (problem) return { error: "invalid", field: "code", problem };
+    if (code !== current.code) next.code = code;
+  }
+  for (const [field, value] of Object.entries(own.nameplate))
+    if (value !== current[field as NameplateField]) next[field] = value;
+
+  const typeId =
+    changes.asset_type_id === undefined
+      ? current.asset_type_id
+      : changes.asset_type_id;
+  if (typeId !== current.asset_type_id) {
+    const values = changes.field_values ?? {};
+    if (typeId) {
+      const type = await readType(tx.client, current.organisation_id, typeId);
+      if ("error" in type) return type;
+      const problems = valueProblems(type.live, values);
+      if (problems)
+        return { error: "invalid", field: "field_values", problems };
+    }
+    next.asset_type_id = typeId;
+    next.field_values = JSON.stringify(values);
+  } else if (changes.field_values !== undefined) {
+    const saved = current.field_values;
+    let kept: AssetValues = {};
+    if (typeId) {
+      const type = await readType(tx.client, current.organisation_id, typeId);
+      if ("error" in type) return type;
+      const problems = valueProblems(type.live, changes.field_values, saved);
+      if (problems)
+        return { error: "invalid", field: "field_values", problems };
+      kept = Object.fromEntries(
+        Object.entries(saved).filter(([k]) => type.removed.has(k)),
+      );
+    }
+    // The database keeps removed fields' values; only a real change is written.
+    if (!isDeepStrictEqual({ ...kept, ...changes.field_values }, saved))
+      next.field_values = JSON.stringify(changes.field_values);
+  }
+
+  const photo = changes.main_photo;
+  const shown = mainPhotoOf(current.main_photo);
+  if (photo !== undefined && !isDeepStrictEqual(photo, shown))
+    next.main_photo = photo ? JSON.stringify(photo) : null;
+
+  if (Object.keys(next).length === 0)
+    return { row: current, held, changed: [] };
+  await updateRecord(tx, "asset", id, next);
+  return {
+    row: await readDetail(tx.client, id),
+    held,
+    changed: Object.keys(next),
+  };
+}
+
 export function createAssetsService({
   pool,
   now = () => new Date(),
@@ -534,7 +655,13 @@ export function createAssetsService({
       if (!row) return { error: "not_found" };
       const held = await rolesAt(pool, personId, row.site_id);
       if (!mayDo(held, "readSiteRecords")) return { error: "not_found" };
-      return { asset: toDetail(row, held) };
+      return {
+        asset: {
+          ...toDetail(row, held),
+          agent_fields: await agentFieldsOf(pool, id, "asset"),
+          agent_grant_fields: await agentGrantFieldsOf(pool, id, "asset"),
+        },
+      };
     },
 
     async create(personId, siteId, input) {
@@ -555,22 +682,16 @@ export function createAssetsService({
         if ((taken.rowCount ?? 0) > 0)
           return earlierCreate(personId, { id: input.id, ...stored });
       }
-      if (input.asset_type_id) {
-        const type = await readType(pool, organisationId, input.asset_type_id);
-        if ("error" in type) return type;
-        const problems = valueProblems(type.live, input.field_values);
-        if (problems)
-          return { error: "invalid", field: "field_values", problems };
-      }
       try {
         return await write(personId, async (tx) => {
-          await actAs(tx, held, "editAssetsAndLocations");
-          const made = await insertAsset(
+          const made = await writeNewAsset(
             tx,
             personId,
-            input.id,
+            held,
+            organisationId,
             stored,
             proofs,
+            input.id,
             input.nameplate,
           );
           if ("error" in made) return made;
@@ -588,94 +709,20 @@ export function createAssetsService({
 
     async update(personId, id, changes) {
       return write(personId, async (tx) => {
-        // NO KEY UPDATE, the lock the UPDATE itself takes: a child asset's
-        // create holds a share lock on its parent until it commits.
-        const found = await tx.client.query<
-          DbDetail & { organisation_id: string }
-        >(
-          `SELECT ${DETAIL_COLUMNS}, s.organisation_id FROM asset a
-           JOIN site s ON s.id = a.site_id
-           LEFT JOIN person p ON p.id::text = a.created_by
-           WHERE a.id = $2::uuid AND a.deleted_at IS NULL AND ${siteVisibleTo("$1")}
-           FOR NO KEY UPDATE OF a`,
-          [personId, id],
-        );
-        const current = found.rows[0];
-        if (!current) return { error: "not_found" };
-        const held = await rolesAt(tx.client, personId, current.site_id);
-        if (!mayDo(held, "readSiteRecords")) return { error: "not_found" };
-        if (!mayEditAssets(held)) return { error: "role_refused" };
-        if (current.state === "retired") return { error: "asset_retired" };
-        await actAs(tx, held, "editAssetsAndLocations");
-
-        const own = readOwnFields(changes);
-        if ("error" in own) return own;
-        const next: Record<string, unknown> = {};
-        if (own.name !== undefined && own.name !== current.name)
-          next.name = own.name;
-        if (changes.code !== undefined) {
-          const code = normaliseCode(changes.code);
-          const problem = codeProblem("asset", code);
-          if (problem) return { error: "invalid", field: "code", problem };
-          if (code !== current.code) next.code = code;
-        }
-        for (const [field, value] of Object.entries(own.nameplate))
-          if (value !== current[field as NameplateField]) next[field] = value;
-
-        const typeId =
-          changes.asset_type_id === undefined
-            ? current.asset_type_id
-            : changes.asset_type_id;
-        if (typeId !== current.asset_type_id) {
-          const values = changes.field_values ?? {};
-          if (typeId) {
-            const type = await readType(
+        const done = await applyAssetUpdate(tx, personId, id, changes);
+        if ("error" in done) return done;
+        // A person's edit ends the marks on what it changed (#575).
+        return {
+          asset: {
+            ...toDetail(done.row, done.held),
+            agent_fields: await agentFieldsOf(tx.client, id, "asset"),
+            agent_grant_fields: await agentGrantFieldsOf(
               tx.client,
-              current.organisation_id,
-              typeId,
-            );
-            if ("error" in type) return type;
-            const problems = valueProblems(type.live, values);
-            if (problems)
-              return { error: "invalid", field: "field_values", problems };
-          }
-          next.asset_type_id = typeId;
-          next.field_values = JSON.stringify(values);
-        } else if (changes.field_values !== undefined) {
-          const saved = current.field_values;
-          let kept: AssetValues = {};
-          if (typeId) {
-            const type = await readType(
-              tx.client,
-              current.organisation_id,
-              typeId,
-            );
-            if ("error" in type) return type;
-            const problems = valueProblems(
-              type.live,
-              changes.field_values,
-              saved,
-            );
-            if (problems)
-              return { error: "invalid", field: "field_values", problems };
-            kept = Object.fromEntries(
-              Object.entries(saved).filter(([k]) => type.removed.has(k)),
-            );
-          }
-          // The database keeps removed fields' values; only a real change is written.
-          if (!isDeepStrictEqual({ ...kept, ...changes.field_values }, saved))
-            next.field_values = JSON.stringify(changes.field_values);
-        }
-
-        const photo = changes.main_photo;
-        const shown = mainPhotoOf(current.main_photo);
-        if (photo !== undefined && !isDeepStrictEqual(photo, shown))
-          next.main_photo = photo ? JSON.stringify(photo) : null;
-
-        if (Object.keys(next).length === 0)
-          return { asset: toDetail(current, held) };
-        await updateRecord(tx, "asset", id, next);
-        return { asset: toDetail(await readDetail(tx.client, id), held) };
+              id,
+              "asset",
+            ),
+          },
+        };
       });
     },
 

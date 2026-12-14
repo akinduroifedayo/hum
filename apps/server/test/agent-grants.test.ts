@@ -913,6 +913,8 @@ describe("outside agents' grants and read-only (#573)", () => {
       const res = await agentEdit("Marked Bot", wo, { estimated_hours: 4 });
       assert.equal(res.status, 200, JSON.stringify(res.body));
       assert.deepEqual(parseAgentWrittenAnswer(res.body).written, {
+        target: "work_order",
+        record_id: wo,
         work_order_id: wo,
         code: res.body.written.code,
         fields: ["estimated_hours"],

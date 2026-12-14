@@ -153,6 +153,20 @@ describe("agent grants and read-only in the database (#573)", () => {
     );
   });
 
+  it("takes a grant for the asset and location row and the triage row (#575)", async () => {
+    const bot = await agent("Asset Register Bot");
+    for (const action of ["editAssetsAndLocations", "triageRequests"])
+      await grant(admin, bot, { action });
+    const rows = await pool.query<{ action: string }>(
+      "SELECT action FROM agent_grant WHERE agent_id = $1 ORDER BY action",
+      [bot],
+    );
+    assert.deepEqual(
+      rows.rows.map((r) => r.action),
+      ["editAssetsAndLocations", "triageRequests"],
+    );
+  });
+
   it("lets only a person switch read-only, naming a person, with both columns set or neither", async () => {
     const bot = await agent("Shift Report Bot");
     const other = await agent("Parts Sync");

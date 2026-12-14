@@ -5,6 +5,8 @@ import { isObject } from "./parse.ts";
 import {
   isEmailUpdates,
   isRequestState,
+  type RequestAgentDecision,
+  type RequestAgentWaiting,
   type SiteRequest,
 } from "./requests.ts";
 import type { Action } from "./roles.ts";
@@ -244,6 +246,8 @@ export function siteRequestOf(row: unknown): SiteRequest | null {
   )
     return null;
   const by = textOr(row.created_by);
+  const decision = agentDecisionOf(row.agent_decision);
+  const waiting = agentWaitingOf(row.agent_waiting);
   return {
     id,
     site_id: idOr(row.site_id),
@@ -269,6 +273,42 @@ export function siteRequestOf(row: unknown): SiteRequest | null {
     ...(isEmailUpdates(row.email_updates)
       ? { email_updates: row.email_updates }
       : {}),
+    ...(decision ? { agent_decision: decision } : {}),
+    ...(waiting ? { agent_waiting: waiting } : {}),
+  };
+}
+
+/** A request's waiting agent triage, or undefined when absent or off-shape (#575). */
+function agentWaitingOf(value: unknown): RequestAgentWaiting | undefined {
+  if (!isObject(value)) return undefined;
+  const proposal = idOr(value.proposal_id);
+  const agent = idOr(value.agent_id);
+  const decision = value.decision;
+  if (
+    !proposal ||
+    !agent ||
+    typeof value.agent_name !== "string" ||
+    (decision !== "approve" && decision !== "merge" && decision !== "reject")
+  )
+    return undefined;
+  return {
+    proposal_id: proposal,
+    agent_id: agent,
+    agent_name: value.agent_name,
+    decision,
+  };
+}
+
+/** A request's agent mark, or undefined when absent or off-shape (#575). */
+function agentDecisionOf(value: unknown): RequestAgentDecision | undefined {
+  if (!isObject(value)) return undefined;
+  const agent = idOr(value.agent_id);
+  if (!agent || typeof value.agent_name !== "string") return undefined;
+  return {
+    agent_id: agent,
+    agent_name: value.agent_name,
+    proposal_id: idOr(value.proposal_id),
+    confirmed_by_name: textOr(value.confirmed_by_name),
   };
 }
 

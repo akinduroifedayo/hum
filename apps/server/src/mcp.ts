@@ -1,8 +1,12 @@
 import {
   agentProposalSourceKinds,
   COMMENT_TABLES,
+  creatableAssetStates,
   type editableWorkOrderFields,
   MAX_PROPOSAL_REASON_LENGTH,
+  MAX_TRIAGE_REASON_LENGTH,
+  MAX_WORK_ORDER_TITLE_LENGTH,
+  type nameplateFields,
   type planFields,
   priorities,
   urgencies,
@@ -135,6 +139,25 @@ const planFieldSchemas: Record<(typeof planFields)[number], JsonSchemaType> = {
   }),
 };
 
+// i18n-ignore: protocol text for a program, not words for a person
+const assetId = { ...uuid, description: "The asset's id." };
+
+// i18n-ignore: protocol text for a program, not words for a person
+const nameplate: Record<(typeof nameplateFields)[number], JsonSchemaType> = {
+  make: nullable({ type: "string" }),
+  model: nullable({ type: "string" }),
+  serial_number: nullable({ type: "string" }),
+  installed_on: nullable({ type: "string", format: "date" }),
+};
+
+// i18n-ignore: protocol text for a program, not words for a person
+const fieldValues: JsonSchemaType = {
+  type: "object",
+  description:
+    "The asset type's own fields, by field id (from get_asset): text, a number or true/false each.",
+  additionalProperties: { type: ["string", "number", "boolean"] },
+};
+
 function bodyOf(args: Args, pathArg: string) {
   const { [pathArg]: _, ...body } = args;
   return body;
@@ -200,9 +223,7 @@ const TOOLS: readonly Tool[] = [
     name: "get_asset",
     title: "Get an asset",
     description: "One asset in full.",
-    input: object({ asset_id: { ...uuid, description: "The asset's id." } }, [
-      "asset_id",
-    ]),
+    input: object({ asset_id: assetId }, ["asset_id"]),
     read: true,
     call: (a) => ({ method: "GET", path: `/api/assets/${pathId(a.asset_id)}` }),
   },
@@ -349,11 +370,180 @@ const TOOLS: readonly Tool[] = [
       body: bodyOf(a, "work_order_id"),
     }),
   },
+  {
+    name: "propose_asset",
+    title: "Propose an asset",
+    description:
+      "Proposes a new asset at a site. Nothing is created until a person confirms it, except where an Admin granted this agent direct writes: then the asset is saved at once and the answer is `written`. Hum assigns the code.",
+    input: object(
+      {
+        site_id: siteId,
+        id: {
+          ...uuid,
+          description:
+            "Optional. The proposal's id, and the asset's id once made. Sending the same id and content again returns the same proposal, so a retry is safe.",
+        },
+        name: { type: "string" },
+        location_id: {
+          ...uuid,
+          description: "A location, from list_locations.",
+        },
+        parent_id: nullable({
+          ...uuid,
+          description: "The asset this one is part of, from list_assets.",
+        }),
+        asset_type_id: nullable({
+          ...uuid,
+          description: "An asset type, from get_asset.",
+        }),
+        state: { type: "string", enum: [...creatableAssetStates] },
+        ...nameplate,
+        field_values: fieldValues,
+        ...why,
+      },
+      ["site_id", "name", "location_id", "reason"],
+    ),
+    read: false,
+    call: (a) => ({
+      method: "POST",
+      path: `/api/sites/${pathId(a.site_id)}/assets`,
+      body: bodyOf(a, "site_id"),
+    }),
+  },
+  {
+    name: "propose_asset_changes",
+    title: "Propose asset changes",
+    description:
+      "Proposes changes to an asset's name, code, type, nameplate or field values. Nothing changes until a person confirms, except where an Admin granted this agent direct writes: then the change is saved at once and the answer is `written`. A Retired asset refuses changes.",
+    input: object(
+      {
+        asset_id: assetId,
+        name: { type: "string" },
+        code: { type: "string" },
+        asset_type_id: nullable({ ...uuid, description: "An asset type." }),
+        ...nameplate,
+        field_values: fieldValues,
+        ...why,
+      },
+      ["asset_id", "reason"],
+    ),
+    read: false,
+    call: (a) => ({
+      method: "PATCH",
+      path: `/api/assets/${pathId(a.asset_id)}`,
+      body: bodyOf(a, "asset_id"),
+    }),
+  },
+  {
+    name: "propose_location",
+    title: "Propose a location",
+    description:
+      "Proposes a new location at a site. Nothing is created until a person confirms it, except where an Admin granted this agent direct writes: then the location is saved at once and the answer is `written`. Hum assigns the code.",
+    input: object(
+      {
+        site_id: siteId,
+        id: {
+          ...uuid,
+          description:
+            "Optional. The proposal's id, and the location's id once made. Sending the same id and content again returns the same proposal, so a retry is safe.",
+        },
+        name: { type: "string" },
+        parent_id: nullable({
+          ...uuid,
+          description: "The location this one is inside, from list_locations.",
+        }),
+        ...why,
+      },
+      ["site_id", "name", "reason"],
+    ),
+    read: false,
+    call: (a) => ({
+      method: "POST",
+      path: `/api/sites/${pathId(a.site_id)}/locations`,
+      body: bodyOf(a, "site_id"),
+    }),
+  },
+  {
+    name: "propose_location_changes",
+    title: "Propose location changes",
+    description:
+      "Proposes renaming, recoding or moving a location. Nothing changes until a person confirms, except where an Admin granted this agent direct writes: then the change is saved at once and the answer is `written`.",
+    input: object(
+      {
+        location_id: { ...uuid, description: "The location's id." },
+        name: { type: "string" },
+        code: { type: "string" },
+        parent_id: nullable({
+          ...uuid,
+          description: "The location to move it inside, or null for the top.",
+        }),
+        ...why,
+      },
+      ["location_id", "reason"],
+    ),
+    read: false,
+    call: (a) => ({
+      method: "PATCH",
+      path: `/api/locations/${pathId(a.location_id)}`,
+      body: bodyOf(a, "location_id"),
+    }),
+  },
+  {
+    name: "propose_triage",
+    title: "Propose a triage decision",
+    description:
+      "Proposes a decision on a Sent request: approve it as a new work order, merge it into an open work order, or reject it. Nothing changes until a person confirms. An approve always waits for a person, who picks the urgency. A merge or reject is saved at once where an Admin granted this agent direct writes, and the answer is `written`. `reason` is yours; a reject's `requester_reason` is what the requester reads.",
+    input: object(
+      {
+        request_id: {
+          ...uuid,
+          description: "The request's id, from list_requests.",
+        },
+        kind: { type: "string", enum: ["approve", "merge", "reject"] },
+        title: {
+          type: "string",
+          maxLength: MAX_WORK_ORDER_TITLE_LENGTH,
+          description: "Approve only: the new work order's title.",
+        },
+        work_type: {
+          type: "string",
+          enum: [...workTypes],
+          description: "Approve only.",
+        },
+        urgency: {
+          type: "string",
+          enum: [...urgencies],
+          description:
+            "Approve only, optional: your suggestion; a person picks the urgency.",
+        },
+        work_order_id: {
+          ...workOrderId,
+          description: "Merge only: the open work order to merge into.",
+        },
+        requester_reason: {
+          type: "string",
+          maxLength: MAX_TRIAGE_REASON_LENGTH,
+          description: "Reject only: what the requester reads.",
+        },
+        ...why,
+      },
+      ["request_id", "kind", "reason"],
+    ),
+    read: false,
+    call: (a) => ({
+      method: "POST",
+      path: `/api/requests/${pathId(a.request_id)}/decision`,
+      body: bodyOf(a, "request_id"),
+    }),
+  },
 ];
 
 // i18n-ignore: protocol text for a program, not words for a person
 const INSTRUCTIONS =
-  "Hum is a maintenance management system (CMMS) for plant maintenance teams: sites, work orders, assets, locations, requests and comments. Each tool makes one Hum API call as this agent, within its roles at each site, and returns the API's JSON answer. A write becomes a proposal that a person confirms or rejects, and list_my_proposals shows the outcome. Where an Admin granted this agent direct writes for that kind of change at that site, it is saved at once instead. While an Admin has set this agent to read-only, every write is refused. Every write needs a reason; sources are optional. Other writes are not yet for agents.";
+  "Hum is a maintenance management system (CMMS) for plant maintenance teams: sites, work orders, assets, locations, requests and comments. Each tool makes one Hum API call as this agent, within its roles at each site, and returns the API's JSON answer. A write (a work order, an asset, a location, their changes, a priority or a triage decision on a request) becomes a proposal that a person confirms or rejects, and list_my_proposals shows the outcome. Where an Admin granted this agent direct writes for that kind of change at that site, it is saved at once instead; a request approved as a work order always waits for a person. While an Admin has set this agent to read-only, every write is refused. Every write needs a reason; sources are optional. Other writes are not yet for agents.";
+
+/** Every tool's name, in the order Hum lists them; the README lists the same. */
+export const MCP_TOOL_NAMES: readonly string[] = TOOLS.map((t) => t.name);
 
 // Hum's API judges every argument, so a missing reason gets its own reason_required.
 const acceptAll: jsonSchemaValidator = {

@@ -51,6 +51,12 @@ export function valueText(
   if (v === null || (Array.isArray(v) && v.length === 0))
     return emptyText(field);
   if (names.length > 0) return names.join(", ");
+  if (value?.parts)
+    return value.parts.length > 0
+      ? value.parts
+          .map((p) => [p.label, p.value, p.unit].filter(Boolean).join(" "))
+          .join(", ")
+      : emptyText(field);
   switch (field) {
     case "work_type":
       return workTypes.includes(v as (typeof workTypes)[number])

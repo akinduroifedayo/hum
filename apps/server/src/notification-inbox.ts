@@ -544,6 +544,8 @@ export function createNotificationsService({
         plan: confirms("planWorkOrders"),
         edit: confirms("editWorkOrders"),
         override: confirms("overridePriority"),
+        assets: confirms("editAssetsAndLocations"),
+        triage: confirms("triageRequests"),
       });
       return {
         requests,
