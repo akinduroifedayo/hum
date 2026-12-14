@@ -41,7 +41,6 @@ import {
 import { Modal, Row } from "./TypeDialogs.tsx";
 import type { WriteOutcome } from "./useAssetTypes.ts";
 
-/** Steps shown at first below 768px; the rest wait behind `Show N more steps`. */
 const NARROW_STEPS = 3;
 
 function Changes({ lines }: { lines: string[] }) {
@@ -74,11 +73,6 @@ function CurrentPm({ pm }: { pm: DefaultPm }) {
   );
 }
 
-/**
- * Add or edit one of a type's default PMs (#527). Saves go straight to the
- * type, so a failure, a conflict or a refusal stays in this form with what
- * was typed.
- */
 export function DefaultPmFormDialog({
   type,
   organisation,
@@ -92,9 +86,7 @@ export function DefaultPmFormDialog({
 }: {
   type: AssetType;
   organisation: string;
-  /** Null when adding. */
   pm: DefaultPm | null;
-  /** The catalog can be reached and the person may still change it. */
   online: boolean;
   narrow: boolean;
   send: (command: AssetTypeCommand) => Promise<WriteOutcome>;
@@ -599,7 +591,6 @@ export function DefaultPmFormDialog({
   );
 }
 
-/** A default PM for someone who can't change it, or while offline: plain text and `Close`. */
 export function DefaultPmReadDialog({
   type,
   organisation,
@@ -662,7 +653,6 @@ export function DefaultPmReadDialog({
   );
 }
 
-/** Remove confirm: never a direct delete, and not red, because no asset loses anything. */
 export function RemoveDefaultPmDialog({
   type,
   organisation,

@@ -36,10 +36,6 @@ type Open =
   | { kind: "read"; pm: DefaultPm }
   | { kind: "remove"; pm: DefaultPm };
 
-/**
- * A type's `Default PMs` section (#527): the list every new asset of the
- * type copies, switched off, with its add, edit, move and remove.
- */
 export function DefaultPms({
   type,
   organisation,
@@ -60,27 +56,21 @@ export function DefaultPms({
   type: AssetType;
   organisation: string;
   timeZone: string;
-  /** The person's role may change default PMs, online or not. */
   mayEdit: boolean;
-  /** Edit controls show: online, allowed and the type not archived. */
   canEdit: boolean;
-  /** The catalog can be reached, so an open form may save. */
   online: boolean;
   narrow: boolean;
   changed: { at: string; by: string } | null;
   send: (command: AssetTypeCommand) => Promise<WriteOutcome>;
-  /** The page's write, with its banners and, given `done`, its toast. */
   change: (
     command: AssetTypeCommand,
     what: string,
     done: string | null,
   ) => Promise<WriteOutcome>;
   notify: (message: string, done?: boolean) => void;
-  /** Scroll here once, when another page asked for this type's defaults. */
   scrollTo?: boolean;
   onScrolled?: () => void;
   look: "loading" | "failed" | "list";
-  /** Asks for the type's own read again. */
   onRetry: () => void;
 }) {
   const pms = type.defaultPms;
@@ -129,7 +119,6 @@ export function DefaultPms({
 
   const move = async (pm: DefaultPm, direction: "up" | "down") => {
     setMenu(null);
-    // The row moving and one announcement of its place say it; no toast.
     const outcome = await change(
       { kind: "move-default-pm", defaultPmId: pm.id, direction },
       pm.title,
@@ -352,7 +341,6 @@ export function DefaultPms({
   );
 }
 
-/** Skeleton rows in the shape of the list, while the type page loads. */
 export function DefaultPmsSkeleton() {
   return (
     <div className="at-section" aria-busy="true">

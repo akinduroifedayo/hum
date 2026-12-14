@@ -94,7 +94,6 @@ export interface AssetTypesPageProps {
   openType?: string | null;
   /** Technical documents (#172) for the open asset type. */
   documents?: (typeId: string) => ReactNode;
-  /** Scroll to the open type's `Default PMs`, when an asset page asked. */
   openDefaults?: boolean;
   onDefaultsShown?: () => void;
 }
@@ -771,7 +770,6 @@ function TypesTray({
   onChoose: (id: string) => void;
   onReset: () => void;
   onNewNamed: (name: string) => void;
-  /** Below 768px `+ New asset type` lives here, off the type's page. */
   onNew?: () => void;
   onClose?: () => void;
 }) {
@@ -993,7 +991,6 @@ function TypePage({
   subPage: TypeSubPage | null;
   onSubPage: (page: TypeSubPage | null) => void;
   defaultPms: ReactNode;
-  /** The rail's content, shown inside `Details` below 768px. */
   details: ReactNode;
 }) {
   const archived = type.archivedAt !== null;

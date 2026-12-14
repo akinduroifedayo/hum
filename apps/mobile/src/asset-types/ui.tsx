@@ -154,7 +154,6 @@ export function Section({
   foot?: string;
   /** Android: no hairline above (the first section under tabs). */
   bare?: boolean;
-  /** Android: the rows in an inset white group with hairlines, as on iOS. */
   inset?: boolean;
   children?: ReactNode;
 }) {
@@ -319,7 +318,6 @@ export function SecondaryAction({
   label: string;
   spoken?: string;
   onPress: () => void;
-  /** Centered under a centered empty state (#822); `stretch` runs full width. */
   align?: "start" | "center" | "stretch";
 }) {
   const { colors, platform, scheme, motion } = useShell();
@@ -407,7 +405,6 @@ export function InfoRow({
   menu?: { label: string; onPress: () => void };
   spoken?: string;
   onPress?: () => void;
-  /** iOS: the row's menu on a long press. */
   onLongPress?: () => void;
   actions?: ComponentProps<typeof Press>["actions"];
   labelLines?: Lines;
@@ -1028,10 +1025,6 @@ function SheetBar({
   );
 }
 
-/**
- * How a sheet is left: `Cancel` (Android `×`) by default; a single `Close`
- * for a sheet that only shows; `back` for a list pushed inside the sheet.
- */
 export type SheetDismissal = { label: string; back?: boolean };
 /**
  * The No connection note inside an open form (DESIGN.md Actions that need a
@@ -1068,7 +1061,6 @@ export function FormSheet({
     busy: boolean;
     onPress: () => void;
   };
-  /** Android: `text` for a dialog whose bar action is a text button. */
   confirmLook?: "filled" | "text";
   dismiss?: SheetDismissal;
   onClose: () => void;

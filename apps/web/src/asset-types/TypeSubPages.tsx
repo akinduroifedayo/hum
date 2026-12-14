@@ -4,10 +4,6 @@ import { defaultPmsCopy as copy } from "../default-pms-copy.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { type TypeSubPage, typeSubPageRows } from "./default-pms-model.ts";
 
-/**
- * Below 768px the type page shows its header and `Default PMs`, then one row
- * per other part; a row opens that part as a page of its own with a way back.
- */
 export function TypeSubPages({
   type,
   pages,
@@ -17,10 +13,8 @@ export function TypeSubPages({
 }: {
   type: AssetType;
   pages: Record<TypeSubPage, ReactNode>;
-  /** The page's header shows `‹ Asset types` only while none is open. */
   open: TypeSubPage | null;
   onOpen: (page: TypeSubPage | null) => void;
-  /** The header and `Default PMs`. */
   children: ReactNode;
 }) {
   const listRef = useRef<HTMLUListElement>(null);

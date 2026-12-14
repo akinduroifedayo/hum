@@ -2,7 +2,6 @@ import type { CriticalityLevel } from "@hum/session";
 import { typePage, typesScreen } from "./copy.ts";
 import { CritChip, InfoRow, Section } from "./ui";
 
-/** A page pushed from the type page; Back steps out to the type. */
 export type TypeSubPage = "fields" | "criticality" | "details";
 
 export function typeSubPageTitle(page: TypeSubPage): string {
@@ -11,10 +10,6 @@ export function typeSubPageTitle(page: TypeSubPage): string {
   return typePage.details;
 }
 
-/**
- * The rows under Default PMs, each opening what used to sit on the type page.
- * An archived type has no criticality answers to open.
- */
 export function TypeRows({
   fields,
   level,
@@ -48,7 +43,6 @@ export function TypeRows({
   );
 }
 
-/** The last row inside Details while Hum has no spare parts list. */
 export function SparePartsRow() {
   return (
     <Section>

@@ -151,7 +151,6 @@ export function TypeScreen({
   onUnreachable: () => void;
   onLost: (error: "signed_out" | "session_ended") => void;
   onBack: () => void;
-  /** Where Back goes, when it is not the list of asset types. */
   backLabel?: string;
   onNewType?: () => void;
   /** Hum's audit trail at this site: Activity uses its one entry layout. */
@@ -314,8 +313,6 @@ export function TypeScreen({
     });
   };
 
-  // A remove confirm or menu about a PM someone else removed closes; the
-  // add or edit sheet stays, on the PM it opened with.
   const gone =
     type &&
     (overlay?.kind === "remove-default-pm" ||

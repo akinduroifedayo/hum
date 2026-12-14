@@ -15,10 +15,6 @@ import { saveError } from "./copy.ts";
 import type { Outcome } from "./TypeScreen";
 import { FormSheet, OfflineFormNote, WideButton } from "./ui";
 
-/**
- * Remove a default PM, saying what happens to the copies already on assets.
- * The confirm is the primary fill, not red: nothing on an asset goes.
- */
 export function RemoveDefaultPmSheet({
   type,
   pm,
@@ -39,7 +35,6 @@ export function RemoveDefaultPmSheet({
   const { colors } = useShell();
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
-  // A failure from before the drop must not come back on reconnect.
   useEffect(() => {
     if (!online) setFailed(null);
   }, [online]);
@@ -107,7 +102,6 @@ export function RemoveDefaultPmSheet({
   );
 }
 
-/** The `What this changes` box before a default PM is saved or removed. */
 export function ChangesBox({ lines }: { lines: readonly string[] }) {
   const { colors, scheme } = useShell();
   return (

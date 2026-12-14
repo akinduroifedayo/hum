@@ -7,14 +7,12 @@ type Timed = Pick<DefaultPmInput, "interval_days" | "lead_days"> & {
 
 const every = (days: number) => t("session.default-pms.every", { count: days });
 
-/** `6 steps`, or `No steps`. */
 export function defaultPmStepsLine(steps: number): string {
   return steps === 0
     ? t("session.pm-contents.checklistNone")
     : t("session.pm-contents.checklistSteps", { count: steps });
 }
 
-/** `Every 30 days · Work order opens 3 days before it is due · 6 steps`. */
 export function defaultPmTimingLine(pm: Timed): string {
   return [
     every(pm.interval_days),
@@ -23,7 +21,6 @@ export function defaultPmTimingLine(pm: Timed): string {
   ].join(" · ");
 }
 
-/** The narrow rows' line: `Every 30 days · Opens 3 days before · 6 steps`. */
 export function defaultPmShortLine(pm: Timed): string {
   return [
     every(pm.interval_days),
@@ -32,7 +29,6 @@ export function defaultPmShortLine(pm: Timed): string {
   ].join(" · ");
 }
 
-/** The remove confirm's line: `Every 30 days · 6 steps · Shared across Northfield Foods`. */
 export function defaultPmRemoveLine(pm: Timed, organisation: string): string {
   return [
     every(pm.interval_days),
@@ -69,7 +65,6 @@ export function defaultPmChanges(
   return [future, existing];
 }
 
-/** Words both apps say about a type's default PMs and an asset's copies. */
 export const defaultPmText = {
   heading: () => t("session.default-pms.heading"),
   add: () => t("session.default-pms.add"),
@@ -99,7 +94,6 @@ export const defaultPmText = {
     t("session.default-pms.removeTitle", { title, type }),
   keep: () => t("session.default-pms.keep"),
   remove: () => t("session.default-pms.remove"),
-  /** The asset's PMs section while a copy was never switched on. */
   assetIntro: (type: string, at: { phone: boolean }) =>
     at.phone
       ? t("session.default-pms.assetIntroPhone", { type })

@@ -197,7 +197,6 @@ export const typePage = {
   moving: t("mobile.asset-types.copy.typePage.moving"),
 };
 
-/** The phone's own words around default PMs; the shared ones are in @hum/session. */
 export const defaultPmsCopy = {
   tapToRead: t("mobile.asset-types.copy.defaultPms.tapToRead"),
   remove: t("mobile.asset-types.copy.defaultPms.remove"),

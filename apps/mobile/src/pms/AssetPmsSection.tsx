@@ -31,10 +31,6 @@ import {
   switchedText,
 } from "./state-controls.ts";
 
-/**
- * The asset's PMs on its page: copies from its type first. Switching goes
- * through the PM confirm, never straight from the row.
- */
 export function AssetPmsSection({
   data,
   asset,
@@ -46,11 +42,8 @@ export function AssetPmsSection({
 }: {
   data: PhonePms;
   asset: { id: string; name: string };
-  /** The asset types the person can read. */
   types: readonly AssetType[];
-  /** A PM's page, or `New PM` for the asset, over the asset page. */
   onOpen: (open: PmsOpen) => void;
-  /** Left out for anyone who can't read asset types. */
   onViewDefaults?: (typeId: string, assetName: string) => void;
   onOpenWorkOrder: (id: string) => void;
   onMessage: (text: string) => void;

@@ -120,7 +120,6 @@ export function usePms({
   workOrdersApi?: Pick<WorkOrdersApi, "list" | "checklistTemplates">;
   /** A PM's work instructions, where documents are on. */
   documentsApi?: DocumentsApi;
-  /** A new PM started from an asset's page goes back there when left. */
   onSetupLeft?: (assetId: string) => void;
 }) {
   const allowed = pmCapabilities(

@@ -37,10 +37,6 @@ type Load =
   | { kind: "failed" }
   | { kind: "loaded"; pms: Pm[] };
 
-/**
- * The asset page's `PMs` section (#527): the asset's own PMs, copies from
- * its type first, each switched on or off through the PM confirm.
- */
 export function AssetPms({
   asset,
   types,
@@ -53,7 +49,6 @@ export function AssetPms({
   onOpenWorkOrder,
 }: {
   asset: AssetRow;
-  /** The asset types this person can read. */
   types: ReadonlyMap<string, AssetType>;
   pms: ReturnType<typeof usePms>;
   timeZone: string;
@@ -75,7 +70,6 @@ export function AssetPms({
   const onSignedOut = useRef(pms.onSignedOut);
   onSignedOut.current = pms.onSignedOut;
 
-  // `online` and `tries` ask for a fresh read.
   useEffect(() => {
     if (!may.read) return;
     let live = true;

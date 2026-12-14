@@ -16,7 +16,6 @@ export interface AssetPms<P extends PmRow = PmRow> {
   frequentCheck: boolean;
 }
 
-/** An asset's PMs section, from the site's PMs and the asset types the person can read. */
 export function assetPms<P extends PmRow>(
   pms: readonly P[],
   assetId: string,
@@ -74,7 +73,6 @@ export function assetPmDetail(
   return parts.join(" · ");
 }
 
-/** `Switch on Quarterly roller and bearing check, PM-0232`. */
 export function assetPmSwitchLabel(
   move: PmSwitchMove,
   pm: Pick<PmRow, "title" | "code">,

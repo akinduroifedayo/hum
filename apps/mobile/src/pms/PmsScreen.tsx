@@ -182,14 +182,9 @@ export function PmsScreen({
   /** Open straight on a PM's page: Back then leaves the PM screens. */
   startAt: string | null;
   from: "more" | "work";
-  /**
-   * Opened from an asset's PMs section, on a PM or on `New PM` for it: Back
-   * returns to the asset, and there is no list.
-   */
   asset?: { id: string; name: string; create: boolean };
   /** With the code of the PM page it opens from, for its Back. */
   onOpenWorkOrder: (id: string, pmCode: string) => void;
-  /** With a message for the screen underneath when nothing else shows it. */
   onClose: (message?: string) => void;
 }) {
   const [pmId, setPmId] = useState<string | null>(startAt);
@@ -204,7 +199,6 @@ export function PmsScreen({
   } | null>(null);
   const setMessage = (text: string | null, order?: PmOrderLink | null) =>
     setWords(text === null ? null : { text, order: order ?? null });
-  // `New PM` from an asset has nothing under its form: closing it leaves.
   const formAlone = asset !== undefined && pmId === null;
   const closeForm = (text?: string) => {
     if (formAlone) return onClose(text);

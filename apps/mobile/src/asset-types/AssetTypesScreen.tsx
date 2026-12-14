@@ -71,7 +71,6 @@ interface AssetTypesScreenProps {
   /** Hum's audit trail at this site, for each type's Activity. */
   audit?: AuditAccess | null;
   initialTypeId?: string;
-  /** Opened from an asset on its type: the type's Back names the asset and leaves. */
   typeBack?: string;
   onCount: (count: number) => void;
   onLost: (error: "signed_out" | "session_ended") => void;

@@ -153,7 +153,6 @@ export function Modal({
   note: ReactNode;
   actions: ReactNode;
   headerActions?: ReactNode;
-  /** A text `Cancel` leads the header in place of the close button. */
   cancel?: string;
 }) {
   const ref = useRef<HTMLDialogElement>(null);

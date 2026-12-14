@@ -1062,7 +1062,6 @@ export interface PhoneShellProps {
   workOrders?: PhoneWorkOrders;
   /** Asset PMs at the open site (#518); left out for anyone who may not read them. */
   pms?: PhonePms;
-  /** `View <Type> defaults` on an asset; left out for anyone who can't read asset types. */
   onViewTypeDefaults?: (typeId: string, assetName: string) => void;
   ownRequests?: PhoneMyRequests | null;
   /** When this phone last pulled, for Today's saved-copy note (#861). */

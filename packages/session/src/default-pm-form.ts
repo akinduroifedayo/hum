@@ -27,11 +27,9 @@ export const defaultPmFieldLabels: Record<DefaultPmFormField, string> =
     steps: t("session.default-pm-form.steps"),
   }));
 
-/** The words around the form's fields. */
 export const defaultPmFormText = {
   addTitle: () => t("session.default-pm-form.addTitle"),
   editTitle: () => t("session.default-pm-form.editTitle"),
-  /** `For the Conveyor type · Shared across Northfield Foods`. */
   forType: (type: string, organisation: string) =>
     t("session.default-pm-form.forType", { type, organisation }),
   titlePlaceholder: () => t("session.default-pm-form.titlePlaceholder"),
@@ -102,7 +100,6 @@ export function defaultPmFormOf(pm: DefaultPmInput): DefaultPmForm {
   };
 }
 
-/** Adds an empty step at the end; it is the form's last step. */
 export function addDefaultPmStep(form: DefaultPmForm): DefaultPmForm {
   return {
     ...form,
@@ -150,7 +147,6 @@ export function removeDefaultPmStep(
   };
 }
 
-/** Puts the last removed step back where it was. */
 export function undoDefaultPmStepRemoval(form: DefaultPmForm): DefaultPmForm {
   const last = form.removed.at(-1);
   if (!last) return form;
@@ -161,7 +157,6 @@ export function undoDefaultPmStepRemoval(form: DefaultPmForm): DefaultPmForm {
 
 const WHOLE = /^\d+$/;
 
-/** A typed number of days, or NaN, which the checks refuse as not whole. */
 function days(typed: string): number {
   const trimmed = typed.trim();
   return WHOLE.test(trimmed) ? Number(trimmed) : Number.NaN;
@@ -254,7 +249,6 @@ export function defaultPmFormProblems(
   );
 }
 
-/** `2 things to fix: PM title, Work order opens`. */
 export function defaultPmProblemSummary(
   problems: readonly Pick<DefaultPmFormProblem, "field">[],
 ): string {

@@ -47,10 +47,6 @@ import {
   WideButton,
 } from "./ui";
 
-/**
- * Add or edit a default PM; with `read`, the same content as text with a
- * single Close. Steps are a list pushed inside the sheet.
- */
 export function DefaultPmSheet({
   type,
   pm,
@@ -63,10 +59,8 @@ export function DefaultPmSheet({
   onClose,
 }: {
   type: AssetType;
-  /** Omitted when adding. */
   pm?: DefaultPm;
   read?: boolean;
-  /** Saving is off, and the form says why; what was typed stays. */
   block?: DefaultPmBlock;
   organisation: string;
   run: (command: AssetTypeCommand) => Promise<Outcome>;
@@ -181,7 +175,6 @@ function EditSheet({
   const [removing, setRemoving] = useState(false);
   const [stepMenu, setStepMenu] = useState<string | null>(null);
   const [focusKey, setFocusKey] = useState<string | null>(null);
-  // A failure from before the drop must not come back on reconnect.
   useEffect(() => {
     if (!online) setFailed(null);
   }, [online]);
@@ -540,7 +533,6 @@ function Unit({ text }: { text: string }) {
   );
 }
 
-/** The form's own values stay; this shows what is saved now, to compare. */
 function ConflictNote({
   text,
   type,

@@ -26,10 +26,6 @@ import {
   TextAction,
 } from "./ui";
 
-/**
- * The type's default PMs, first on the type page. Editing is offered only
- * when `editable`; everyone else can still open a PM to read it.
- */
 export function DefaultPmsSection({
   type,
   look,
@@ -46,7 +42,6 @@ export function DefaultPmsSection({
   look: DefaultPmsLook;
   mayEdit: boolean;
   editable: boolean;
-  /** `defaultPmsChanged` with its day already formatted. */
   changed: { day: string; by: string } | null;
   onOpen: (pm: DefaultPm) => void;
   onMenu: (pm: DefaultPm) => void;

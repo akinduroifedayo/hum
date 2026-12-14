@@ -1,6 +1,5 @@
 import { t } from "@hum/i18n/web";
 
-/** The web's own words around a type's default PMs and an asset's PMs (#527). */
 export const defaultPmsCopy = {
   back: (type: string) => t("web.default-pms.back", { type }),
   more: (type: string) => t("web.default-pms.more", { type }),

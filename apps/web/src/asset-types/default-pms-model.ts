@@ -12,7 +12,6 @@ import { assetTypesCopy as words } from "../asset-types-copy.ts";
 import { type DetailState, levelSummary } from "../asset-types-model.ts";
 import type { WriteOutcome } from "./useAssetTypes.ts";
 
-/** What the add and edit form shows after a save, besides closing. */
 export type DefaultPmFormAfter =
   | { kind: "close" }
   | {
@@ -20,13 +19,11 @@ export type DefaultPmFormAfter =
       field: DefaultPmFormField | null;
       problem: AssetTypeProblem;
     }
-  /** Someone saved first; `current` is null when they removed it. */
   | { kind: "conflict"; current: DefaultPm | null; gone: boolean }
   | { kind: "failed" }
   | { kind: "refused" }
   | { kind: "stale" };
 
-/** `editing` is the default PM the form edits, null when adding. */
 export function defaultPmFormAfter(
   outcome: WriteOutcome,
   editing: string | null,
@@ -59,7 +56,6 @@ export function defaultPmFormAfter(
   }
 }
 
-/** A row menu's moves: `Move up` is off on the first row, `Move down` on the last. */
 export function defaultPmMoves(
   pms: readonly Pick<DefaultPm, "id">[],
   id: string,
@@ -68,7 +64,6 @@ export function defaultPmMoves(
   return { up: at > 0, down: at >= 0 && at < pms.length - 1 };
 }
 
-/** Where focus goes after a removal: the next row, else the one before, else `+ Add default PM`. */
 export function focusAfterRemoval(
   pms: readonly Pick<DefaultPm, "id">[],
   removed: string,
@@ -78,7 +73,6 @@ export function focusAfterRemoval(
   return at >= 0 && next ? { kind: "row", id: next.id } : { kind: "add" };
 }
 
-/** `Changing this list changes no existing asset’s PMs · Last changed 2 Dec 2026 by Sam Whitaker`. */
 export function defaultPmsFoot(
   changed: { at: string; by: string } | null,
   day: (iso: string) => string,
@@ -91,10 +85,6 @@ export function defaultPmsFoot(
   ].join(" · ");
 }
 
-/**
- * What the section shows while the type's own read is out: its skeleton
- * rows, its load-failed state, or the list. Offline keeps the list read-only.
- */
 export function defaultPmsLook(
   detail: DetailState | undefined,
   reachable: boolean,
@@ -103,7 +93,6 @@ export function defaultPmsLook(
   return detail?.kind === "failed" ? "failed" : "loading";
 }
 
-/** `Next due Mon 11 Jan 2027`: the year shows when it isn't this year. */
 export function nextDueDay(iso: string, today: string): string {
   return iso.slice(0, 4) === today.slice(0, 4)
     ? dayLabel(iso)
@@ -112,7 +101,6 @@ export function nextDueDay(iso: string, today: string): string {
 
 export type TypeSubPage = "fields" | "criticality" | "details";
 
-/** The rows under `Default PMs` below 768px, each opening a page of its own. */
 export function typeSubPageRows(
   type: Pick<AssetType, "fields" | "defaults">,
 ): { id: TypeSubPage; label: string; value: string | null }[] {

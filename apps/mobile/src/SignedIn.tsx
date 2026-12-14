@@ -347,7 +347,6 @@ export function SignedIn({
     null,
   );
   const [auditRecord, setAuditRecord] = useState<RecordPick | null>(null);
-  // `View <Type> defaults` on an asset: the type's Back returns to the asset.
   const [typeFrom, setTypeFrom] = useState<{
     typeId: string;
     assetName: string;

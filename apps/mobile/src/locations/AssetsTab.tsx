@@ -336,7 +336,6 @@ export function AssetsTab({
   /** An asset's downtime panel and `From flags` section: kept photos and the flags behind it. */
   assetFlags?: (assetId: string) => ReactNode;
   assetWork?: (assetId: string) => ReactNode;
-  /** The asset's PMs section (#527). */
   assetPms?: (assetId: string) => ReactNode;
   /** The asset's Cost readout (#416). */
   assetCost?: (assetId: string) => ReactNode;

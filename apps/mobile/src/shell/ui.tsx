@@ -486,7 +486,6 @@ export function Press({
   onPressOut?: () => void;
   hitSlop?: number;
   largeContentTitle?: string;
-  /** Custom actions for VoiceOver and TalkBack, by name. */
   actions?: {
     list: { name: string; label: string }[];
     on: (name: string) => void;

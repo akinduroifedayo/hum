@@ -150,7 +150,6 @@ describe("an open default PM sheet", () => {
   });
 
   it("keeps the form, with saving on, when only the connection drops", () => {
-    // Offline is not an input: the form says so itself and keeps its text.
     assert.deepEqual(
       defaultPmSheetNow({
         pms: [belt, roller],

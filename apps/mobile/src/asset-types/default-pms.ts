@@ -4,7 +4,6 @@ import type { MenuAction } from "./menu.ts";
 
 export type DefaultPmAction = "edit" | "up" | "down" | "remove";
 
-/** A default PM's row menu. A move that can't happen is left out, as on a field's menu. */
 export function defaultPmMenu(
   pms: readonly Pick<DefaultPm, "id">[],
   index: number,
@@ -21,7 +20,6 @@ export function defaultPmMenu(
   ];
 }
 
-/** The same moves as VoiceOver and TalkBack custom actions on the row. */
 export function defaultPmVoiceActions(
   pms: readonly Pick<DefaultPm, "id">[],
   index: number,
@@ -33,7 +31,6 @@ export function defaultPmVoiceActions(
   );
 }
 
-/** `Monthly belt and guard check, 2 of 3`: where a move puts the PM, said politely. */
 export function defaultPmMovedSpoken(
   pms: readonly Pick<DefaultPm, "id" | "title">[],
   id: string,
@@ -49,10 +46,6 @@ export function defaultPmMovedSpoken(
   return defaultPmFormText.placeIn(pm.title, place, pms.length);
 }
 
-/**
- * The line under the list. A reader on Android is told a row opens; everyone
- * else reads that existing assets keep their PMs. `day` is already formatted.
- */
 export function defaultPmFootLine(at: {
   platform: "ios" | "android";
   mayEdit: boolean;
@@ -67,15 +60,10 @@ export function defaultPmFootLine(at: {
     : lead;
 }
 
-/**
- * A default PM's sheet, read or edit decided as it opens and kept while it is
- * open: going offline, a save in flight or lost access never swaps the form.
- */
 export type DefaultPmSheetOpen = {
   kind: "default-pm";
   pmId: string | null;
   read: boolean;
-  /** The PM as it was when the sheet opened; null when adding. */
   opened: DefaultPm | null;
 };
 
@@ -91,13 +79,8 @@ export function openDefaultPmSheet(
   };
 }
 
-/** Why an open form can't be saved now; offline is said by the form itself. */
 export type DefaultPmBlock = "removed" | "access" | null;
 
-/**
- * The PM an open sheet shows now: the saved one, or the one it opened with
- * once someone else removed it, so what was typed stays.
- */
 export function defaultPmSheetNow(at: {
   pms: readonly DefaultPm[];
   opened: DefaultPm | null;
@@ -114,7 +97,6 @@ export function defaultPmSheetNow(at: {
   };
 }
 
-/** A confirm or menu about a PM that is already gone closes. */
 export function defaultPmGone(
   pms: readonly Pick<DefaultPm, "id">[],
   pmId: string,
@@ -124,10 +106,6 @@ export function defaultPmGone(
 
 export type DefaultPmsLook = "loading" | "failed" | "empty" | "list";
 
-/**
- * Until the page answers, the list's copy of the type is shown; with no
- * answer yet and none saved on the phone, the section waits or says it failed.
- */
 export function defaultPmsLook(at: {
   answered: boolean;
   load: "asking" | "answered" | "unreachable" | "failed";

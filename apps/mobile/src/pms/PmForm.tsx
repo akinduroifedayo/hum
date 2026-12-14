@@ -91,7 +91,6 @@ export function PmForm({
   data: PhonePms;
   /** The PM being edited; null for `New PM`. */
   entry: PmEntry | null;
-  /** `New PM` from an asset's page starts on that asset. */
   assetId?: string;
   onSaved: (detail: PmDetail, created: boolean) => void;
   /** The PM, its asset or the permission went away: close with this. */
