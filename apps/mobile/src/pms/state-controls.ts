@@ -2,7 +2,6 @@ import {
   dayLabel,
   dayWithYear,
   moveReasonProblem,
-  type Pm,
   type PmControlRefusal,
   type PmPausedBy,
   type PmRow,
@@ -14,8 +13,9 @@ import {
   pmControlRefusal,
   pmControlRefusalText,
   pmControlText,
-  pmOpenOrderOf,
   pmOrderFlagText,
+  pmPointsText,
+  pmRowOpenOrderOf,
   pmStaleText,
   pmSwitchConfirm,
   pmSwitchedText,
@@ -25,6 +25,7 @@ import {
 import type { Answer } from "../auth/api.ts";
 import type { PmDetail } from "./api.ts";
 import { pmCopy } from "./copy.ts";
+import { pointFormat } from "./meter-page.ts";
 import type { PmApiError, PmFacts } from "./model.ts";
 import type { PmNode } from "./store.ts";
 
@@ -135,12 +136,17 @@ export const reasonProblemText = (problem: ReasonProblem) =>
 
 export function switchConfirm(
   move: PmSwitchMove,
-  view: PmView,
+  view: PmView<PmRow>,
 ): { title: string; body: string[] } {
   const { open } = view;
   return pmSwitchConfirm(move, {
     order: open
-      ? { code: open.code, status: open.status, due: dayLabel(open.due_on) }
+      ? {
+          code: open.code,
+          status: open.status,
+          due:
+            pmPointsText(open, pointFormat(view.pm.meter?.unit ?? null)) ?? "",
+        }
       : null,
     pausedBy: view.pausedBy,
     startsToday: view.pm.start_on_chosen === false,
@@ -153,7 +159,10 @@ const pausedBy = (state: string | undefined): PmPausedBy | null =>
 export const switchedText = (move: PmSwitchMove, pm: PmRow) =>
   pmSwitchedText(move, {
     pausedBy: pausedBy(pm.asset_state),
-    next: pm.next_due_on ? dayLabel(pm.next_due_on) : null,
+    next: pmPointsText(
+      { due_on: pm.next_due_on, due_reading: pm.next_due_reading },
+      pointFormat(pm.meter?.unit ?? null),
+    ),
   });
 
 /**
@@ -163,7 +172,7 @@ export const switchedText = (move: PmSwitchMove, pm: PmRow) =>
  */
 export function withAnswers(
   nodes: readonly PmNode[],
-  answers: ReadonlyMap<string, Pm>,
+  answers: ReadonlyMap<string, PmRow>,
 ): readonly PmNode[] {
   if (answers.size === 0) return nodes;
   return nodes.map((node) => {
@@ -181,7 +190,9 @@ export const syncMark = ({
   [
     "held",
     ...nodes.map(({ pm }) => `${pm.id}:${pm.version}`),
-    ...orders.flatMap((o) => (o.pm ? [`${o.id}:${o.status}`] : [])),
+    ...orders.flatMap((o) =>
+      o.pm || o.pm_meter ? [`${o.id}:${o.status}`] : [],
+    ),
   ].join();
 
 export function mergePm(
@@ -224,10 +235,10 @@ export function staleLine({ pm }: PmStaleRow, today: string): string {
 
 export function orderFlag(
   order: WorkOrder,
-  pms: readonly Pm[],
+  pms: readonly PmRow[],
   assetState: string | undefined,
 ): PmWords | null {
   const by = pausedBy(assetState);
-  const pm = pms.find((p) => p.id === order.pm?.id);
-  return by && pm && pmOpenOrderOf(pm, [order]) ? pmOrderFlagText(by) : null;
+  const pm = pms.find((p) => p.id === (order.pm?.id ?? order.pm_meter?.pm_id));
+  return by && pm && pmRowOpenOrderOf(pm, [order]) ? pmOrderFlagText(by) : null;
 }

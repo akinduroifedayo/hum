@@ -3,24 +3,33 @@ import {
   checkPmDraft,
   newPmDraft,
   PM_DEFAULT_SHARE,
-  type Pm,
   type PmCarriesRefusal,
   type PmDraft,
   type PmField,
+  type PmOutcome,
   type PmPreview,
+  type PmRow as PmRowData,
   type PmStateFilter,
   type PmSwitchMove,
   type PmView,
   pmAfterSave,
   pmDraftOf,
+  pmGovernedText,
+  pmHasTime,
   pmList,
+  pmMeterInfoOf,
+  pmMeterSetup,
+  pmOpenOrderText,
   pmPercent,
+  pmPickMeter,
+  pmPointsText,
   pmPreview,
+  pmRowSkipTarget,
   pmSaveBody,
   pmSkipTarget,
+  pmSkipTitle,
   pmStaleText,
   pmStateFilters,
-  pmSwitchedText,
   pmSwitchLabel,
   pmSwitchOffer,
   siteClock,
@@ -44,15 +53,34 @@ import {
   pmContentsFailure,
   pmContentsProblemText,
 } from "../pm-contents-model.ts";
+import {
+  cycleHappenedText,
+  meterSettingRows,
+  modeHelp,
+  pmIntervalText,
+  pointFormat,
+  registerDue,
+  switchedText,
+  toleranceHelp,
+  toleranceReadout,
+} from "../pm-meter-copy.ts";
+import {
+  type PmFormField,
+  pmFirstProblem,
+  pmFixSummary,
+  pmMeterBlock,
+  pmMeterErrors,
+  pmMeterSaveBlocked,
+  pmRefusedMeterField,
+  pmShowsMeter,
+} from "../pm-meter-model.ts";
 import { pmRowNotes } from "../pm-state-model.ts";
 import type { PmDetail } from "../pms-api.ts";
 import {
   countText,
   daysText,
   filterText,
-  happenedText,
   hoursText,
-  intervalText,
   nextText,
   outcomeText,
   problemText,
@@ -64,8 +92,8 @@ import {
   type PmFailure,
   pmDayText,
   pmDetailView,
+  pmDueOf,
   pmFailure,
-  pmHappened,
   pmListAsset,
   pmRangeText,
   pmRowView,
@@ -86,8 +114,24 @@ import { PmContents } from "./PmContents.tsx";
 import { SkipDialog } from "./PmDialogs.tsx";
 import { PmIntervalProposal } from "./PmIntervalProposal.tsx";
 import { PmListMissing, PmListNotes } from "./PmListStates.tsx";
+import {
+  PmDueCell,
+  PmMeterNoteView,
+  PmNextDue,
+  PmOpensAt,
+} from "./PmNextDue.tsx";
 import { PmStaleList } from "./PmStaleList.tsx";
 import { PmStateNotes, SwitchDialog } from "./PmSwitch.tsx";
+import {
+  PmAddMeter,
+  PmFixSummary,
+  PmTriggerFields,
+} from "./PmTriggerFields.tsx";
+import {
+  PmPreviewLoading,
+  PmPreviewWaiting,
+  PmTriggerPreviewBody,
+} from "./PmTriggerPreview.tsx";
 import {
   PmCarries,
   PmVersionHistory,
@@ -96,11 +140,14 @@ import {
 } from "./PmVersions.tsx";
 import { PmDraftHost, type PmSetupEntry } from "./pm-drafts/PmDraftHost.tsx";
 import { PmDraftSaved } from "./pm-drafts/PmDraftSaved.tsx";
+import type { PmMeters } from "./usePmMeters.ts";
 import type { Pms } from "./usePms.ts";
 import "../pms.css";
 
 interface PageProps {
   pms: Pms;
+  /** The meters of the asset the setup or a version names. */
+  pmMeters: PmMeters;
   siteName: string;
   timeZone: string;
   notify: (message: string) => void;
@@ -145,6 +192,7 @@ export function PmsPage(props: PageProps) {
         id={screen.id}
         number={screen.number}
         from={screen.from}
+        pmMeters={props.pmMeters}
         timeZone={props.timeZone}
         onOpenWorkOrder={props.onOpenWorkOrder}
       />
@@ -172,7 +220,7 @@ function OutcomeBadge({ outcome }: { outcome: PmView["last"] }) {
   );
 }
 
-function StateBadge({ view }: { view: PmView }) {
+function StateBadge({ view }: { view: PmView<PmRowData> }) {
   const chip = stateChips[view.state];
   return (
     <Badge color={chip.color} icon={chip.icon}>
@@ -425,11 +473,16 @@ function PmRow({
   today,
   onOpen,
 }: {
-  view: PmView;
+  view: PmView<PmRowData>;
   today: string;
   onOpen: (id: string) => void;
 }) {
   const { pm } = view;
+  const due = pmDueOf(pm, new Date(), today);
+  const dueCell =
+    due && registerDue(due, today) ? (
+      <PmDueCell view={due} today={today} />
+    ) : null;
   const notes = pmRowNotes(view);
   return (
     <tr className="pm-row">
@@ -446,18 +499,20 @@ function PmRow({
           ) : null}
         </button>
       </td>
-      <td className="pm-row-interval wo-mono-reading">
-        {intervalText(pm.interval_days)}
-      </td>
-      <td
-        className={
-          view.next.kind === "date"
-            ? "pm-row-due wo-mono-reading"
-            : "pm-row-due pm-muted"
-        }
-      >
-        {nextText(view.next, today)}
-      </td>
+      <td className="pm-row-interval wo-mono-reading">{pmIntervalText(pm)}</td>
+      {dueCell ? (
+        <td className="pm-row-due">{dueCell}</td>
+      ) : (
+        <td
+          className={
+            view.next.kind === "date"
+              ? "pm-row-due wo-mono-reading"
+              : "pm-row-due pm-muted"
+          }
+        >
+          {nextText(view.next, today)}
+        </td>
+      )}
       <td className="pm-row-state">
         <StateBadge view={view} />
       </td>
@@ -600,7 +655,14 @@ function PmRecord({
     );
   const view = pmDetailView(detail);
   const { pm } = view;
-  const target = pmSkipTarget(view);
+  const due = pmDueOf(pm, new Date(), today);
+  const unit = pm.meter?.unit ?? "";
+  const points = pointFormat(today, unit);
+  const target =
+    pmHasTime(pm) && !pm.meter_id
+      ? pmSkipTarget({ ...view, pm })
+      : pmRowSkipTarget(view, detail.open);
+  const openText = detail.open ? pmOpenOrderText(detail.open, points) : null;
   const mayEdit = pms.may.build && pms.online && view.state !== "ended";
   const maySkip = pms.may.skip && pms.online && target !== null;
   const offer = pmSwitchOffer(view, pms.may, pms.online);
@@ -683,50 +745,90 @@ function PmRecord({
           notify={notify}
           onOpenWorkOrder={onOpenWorkOrder}
         />
+        {pm.meter_id ? (
+          <PmMeterNoteView
+            note={detail.meter_note}
+            pm={pm.title}
+            meter={pm.meter?.name ?? ""}
+            unit={unit}
+            timeZone={timeZone}
+          />
+        ) : null}
         <div className="pm-readout">
           <div className="pm-readout-cell">
             <p className="pm-eyebrow">{t("web.pms.cardNext")}</p>
-            <p
-              className={
-                view.next.kind === "date"
-                  ? "pm-readout-value"
-                  : "pm-readout-words"
-              }
-            >
-              {nextText(view.next, today)}
-            </p>
+            {due ? (
+              <PmNextDue
+                view={due}
+                today={today}
+                timeZone={timeZone}
+                openCode={detail.open?.code ?? null}
+                noPoint={nextText(view.next, today)}
+              />
+            ) : (
+              <p
+                className={
+                  view.next.kind === "date"
+                    ? "pm-readout-value"
+                    : "pm-readout-words"
+                }
+              >
+                {nextText(view.next, today)}
+              </p>
+            )}
             <StateBadge view={view} />
           </div>
           <div className="pm-readout-cell">
             <p className="pm-eyebrow">{t("web.pms.cardOpen")}</p>
-            {view.open ? (
+            {detail.open ? (
               <>
                 <p className="pm-open-line">
-                  {view.open.code ? (
-                    <span className="hum-tag-id">{view.open.code}</span>
+                  {detail.open.code ? (
+                    <span className="hum-tag-id">{detail.open.code}</span>
                   ) : null}
                   <button
                     type="button"
                     className="audit-link"
-                    onClick={() => view.open && onOpenWorkOrder(view.open.id)}
+                    onClick={() =>
+                      detail.open && onOpenWorkOrder(detail.open.id)
+                    }
                   >
                     {t("web.pms.openOrder")}
                   </button>
                 </p>
-                <p className="pm-meta">
-                  {view.open.on_time_from && view.open.on_time_through
-                    ? t("web.pms.openDue", {
-                        date: pmDayText(view.open.due_on, today),
-                        range: pmRangeText(
-                          view.open.on_time_from,
-                          view.open.on_time_through,
-                        ),
-                      })
-                    : pmDayText(view.open.due_on, today)}
-                </p>
+                {openText ? (
+                  <p className="pm-meta">
+                    {openText.window
+                      ? t("web.pms.openDue", {
+                          date: openText.due,
+                          range: openText.window,
+                        })
+                      : openText.due}
+                  </p>
+                ) : view.open?.due_on ? (
+                  <p className="pm-meta">
+                    {view.open.on_time_from && view.open.on_time_through
+                      ? t("web.pms.openDue", {
+                          date: pmDayText(view.open.due_on, today),
+                          range: pmRangeText(
+                            view.open.on_time_from,
+                            view.open.on_time_through,
+                          ),
+                        })
+                      : pmDayText(view.open.due_on, today)}
+                  </p>
+                ) : null}
+                {openText?.caption ? (
+                  <p className="pm-muted">{openText.caption}</p>
+                ) : null}
               </>
             ) : (
-              <p className="pm-muted">{t("web.pms.noOpenOrder")}</p>
+              <>
+                <p className="pm-muted">{t("web.pms.noOpenOrder")}</p>
+                {due ? (
+                  <PmOpensAt view={due} unit={unit} today={today} />
+                ) : null}
+              </>
             )}
           </div>
           <div className="pm-readout-cell">
@@ -734,8 +836,11 @@ function PmRecord({
             <OutcomeBadge outcome={view.last} />
             {view.last ? (
               <p className="pm-meta">
-                {happenedText(pmHappened(view.last), today)}
+                {cycleHappenedText(view.last, today, cycleUnit(view.last))}
               </p>
+            ) : null}
+            {view.last ? (
+              <Governed className="pm-meta" outcome={view.last} today={today} />
             ) : null}
           </div>
         </div>
@@ -782,19 +887,25 @@ function PmRecord({
                       {detail.outcomes.map((o) => (
                         <tr key={o.id}>
                           <td className="wo-mono-reading">
-                            {o.due_on
-                              ? pmDayText(o.due_on, today)
-                              : t("web.pms.notSet")}
+                            {pmPointsText(
+                              o,
+                              pointFormat(today, cycleUnit(o)),
+                            ) ?? t("web.pms.notSet")}
                           </td>
                           <td>
                             <OutcomeBadge outcome={o} />
                           </td>
                           <td>
                             <WithOrderLink
-                              text={happenedText(pmHappened(o), today)}
+                              text={cycleHappenedText(o, today, cycleUnit(o))}
                               code={o.work_order_code}
                               id={o.work_order_id}
                               onOpen={onOpenWorkOrder}
+                            />
+                            <Governed
+                              className="pm-muted"
+                              outcome={o}
+                              today={today}
                             />
                           </td>
                         </tr>
@@ -841,6 +952,7 @@ function PmRecord({
           pmId={pm.id}
           online={pms.online}
           today={today}
+          unit={unit}
           onApplied={(next) => {
             pms.detail.put(next);
             pms.list.reload();
@@ -878,16 +990,7 @@ function PmRecord({
             pms.detail.put(next);
             pms.list.reload();
             setSwitching(null);
-            const shown = pmDetailView(next);
-            notify(
-              pmSwitchedText(switching, {
-                pausedBy: shown.pausedBy,
-                next:
-                  shown.next.kind === "date"
-                    ? pmDayText(shown.next.due_on, today)
-                    : null,
-              }),
-            );
+            notify(switchedText(switching, next, today));
             heading.current?.focus();
           }}
           onRead={(now) => {
@@ -911,6 +1014,7 @@ function PmRecord({
       {pms.skipping && target ? (
         <SkipDialog
           target={target}
+          title={pm.meter_id ? pmSkipTitle(target, points) : null}
           today={today}
           online={pms.online}
           onClose={() => {
@@ -936,13 +1040,29 @@ function PmRecord({
   );
 }
 
+/** A cycle's own meter's unit: its PM may have moved to another meter since. */
+const cycleUnit = (outcome: PmOutcome) => outcome.meter_unit ?? "";
+
+function Governed({
+  className,
+  outcome,
+  today,
+}: {
+  className: string;
+  outcome: PmOutcome;
+  today: string;
+}) {
+  const text = pmGovernedText(outcome, pointFormat(today, cycleUnit(outcome)));
+  return text ? <p className={className}>{text}</p> : null;
+}
+
 function SettingsReadout({
   pm,
   tolerance,
   today,
   pms,
 }: {
-  pm: Pm;
+  pm: PmRowData;
   tolerance: string;
   today: string;
   pms: Pms;
@@ -953,17 +1073,24 @@ function SettingsReadout({
   const crew = pm.default_crew_id
     ? pms.lookups?.crews.find((c) => c.id === pm.default_crew_id)?.name
     : null;
+  const schedule: [string, ReactNode] = [
+    t("web.pms.schedule"),
+    pm.mode === "fixed" ? t("web.pms.mode.fixed") : t("web.pms.mode.floating"),
+  ];
+  const meterRows = meterSettingRows(pm, today);
+  const triggerRows: [string, ReactNode, boolean?][] = meterRows
+    ? [...meterRows, schedule]
+    : pmHasTime(pm)
+      ? [
+          [t("web.pms.trigger"), t("web.pms.triggerTime")],
+          [t("web.pms.interval"), daysText(pm.interval_days), true],
+          schedule,
+          [t("web.pms.startDate"), pmDayText(pm.start_on, today, true), true],
+          [t("web.pms.leadTime"), daysText(pm.lead_days), true],
+        ]
+      : [schedule];
   const rows: [string, ReactNode, boolean?][] = [
-    [t("web.pms.trigger"), t("web.pms.triggerTime")],
-    [t("web.pms.interval"), daysText(pm.interval_days), true],
-    [
-      t("web.pms.schedule"),
-      pm.mode === "fixed"
-        ? t("web.pms.mode.fixed")
-        : t("web.pms.mode.floating"),
-    ],
-    [t("web.pms.startDate"), pmDayText(pm.start_on, today, true), true],
-    [t("web.pms.leadTime"), daysText(pm.lead_days), true],
+    ...triggerRows,
     [t("web.pms.toleranceWindow"), tolerance],
     [t("web.pms.urgency"), urgencyLabels[pm.urgency]],
     [
@@ -1015,19 +1142,10 @@ function PmSetup(props: PageProps & { id: string | null }) {
   return <PmSetupForm {...props} base={detail} />;
 }
 
-const FIELD_ORDER: readonly PmField[] = [
-  "title",
-  "asset_id",
-  "interval_days",
-  "start_on",
-  "lead_days",
-  "tolerance_share",
-  "estimated_hours",
-];
-
 function PmSetupForm({
   id,
   pms,
+  pmMeters,
   siteName,
   timeZone,
   notify,
@@ -1053,7 +1171,7 @@ function PmSetupForm({
         ),
   );
   const [draft, setDraft] = useState(start);
-  const [touched, setTouched] = useState<ReadonlySet<PmField>>(new Set());
+  const [touched, setTouched] = useState<ReadonlySet<PmFormField>>(new Set());
   const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<{
@@ -1083,7 +1201,41 @@ function PmSetupForm({
       ? base.pm.effective_tolerance_share
       : undefined) ??
     PM_DEFAULT_SHARE;
-  const check = checkPmDraft(draft, { today, siteShare });
+  const { setAssetId } = pmMeters;
+  useEffect(() => setAssetId(draft.asset_id), [draft.asset_id, setAssetId]);
+  const meterList =
+    pmMeters.assetId === draft.asset_id
+      ? pmMeters.meters.list
+      : { saved: undefined, failed: false };
+  const meterSummaries = meterList.saved?.value;
+  const trigger = draft.trigger ?? "time";
+  const check = checkPmDraft(draft, {
+    today,
+    siteShare,
+    meters: meterSummaries,
+  });
+  const meterBlock = pmMeterBlock({
+    assetId: draft.asset_id,
+    meterId: draft.meter_id ?? "",
+    list: { saved: meterSummaries, failed: meterList.failed },
+    online: pms.online,
+    actions: pmMeters.meters.actions,
+  });
+  const chosenMeter = meterBlock.kind === "choose" ? meterBlock.chosen : null;
+  const meterSetup = pmMeterSetup(
+    draft,
+    chosenMeter ?? undefined,
+    meterSummaries,
+  );
+  const chosenSummary = meterSummaries?.find((m) => m.id === chosenMeter?.id);
+  const meterInfo = chosenSummary
+    ? pmMeterInfoOf(chosenSummary, new Date().toISOString())
+    : base && base.pm.meter?.id === draft.meter_id
+      ? base.pm.meter
+      : null;
+  const unit = chosenMeter?.unit ?? meterInfo?.unit ?? "";
+  const refusedMeter = pmRefusedMeterField(failure);
+  const fix = trigger === "time" ? null : pmFixSummary(check, trigger, tried);
   const assets = (pms.lookups?.assets ?? []).filter(
     (a) => a.state !== "retired" || a.id === draft.asset_id,
   );
@@ -1098,6 +1250,7 @@ function PmSetupForm({
       current: base?.pm,
       open: base?.open ?? null,
       lastDue: base?.outcomes[0]?.due_on ?? null,
+      meter: meterInfo,
     });
   } catch {
     preview = { kind: "failed", code: "trigger_out_of_range" };
@@ -1107,8 +1260,16 @@ function PmSetupForm({
     setDraft((was) => ({ ...was, [key]: value }));
     if (failure?.kind === "field" && failure.field === key) setFailure(null);
   };
-  const touch = (field: PmField) =>
+  const touch = (field: PmFormField) =>
     setTouched((was) => (was.has(field) ? was : new Set(was).add(field)));
+  const onDraft = (change: (was: PmDraft) => PmDraft) => {
+    const next = change(draft);
+    setDraft(next);
+    const changed = (Object.keys(next) as (keyof PmDraft)[]).find(
+      (key) => key === failure?.field && next[key] !== draft[key],
+    );
+    if (failure?.kind === "field" && changed) setFailure(null);
+  };
 
   const errorOf = (field: PmField): string | null => {
     if (failure?.kind === "asset_retired" && field === "asset_id")
@@ -1134,7 +1295,7 @@ function PmSetupForm({
     if (busy) return;
     setTried(true);
     if (!check.ok) {
-      const first = FIELD_ORDER.find((f) => check.problems[f]);
+      const first = pmFirstProblem(check, trigger);
       if (first) document.getElementById(`pm-${first}`)?.focus();
       else if (check.contents) setStopped({ ...check.contents });
       return;
@@ -1274,10 +1435,6 @@ function PmSetupForm({
     ) : null;
 
   const mayBuild = pms.may.build;
-  const leadHelp =
-    check.leadMax !== null
-      ? t("web.pms.fieldLeadMax", { count: check.leadMax })
-      : t("web.pms.fieldLeadHelp");
 
   return (
     <section className="shell-sheet pm-sheet" hidden={entry?.hidden}>
@@ -1300,6 +1457,7 @@ function PmSetupForm({
         <div className="pm-setup-main">
           {entry?.note}
           {note}
+          {fix ? <PmFixSummary count={fix.count} /> : null}
           <fieldset className="pm-card" disabled={busy || !mayBuild}>
             <legend className="hum-type-title-section">
               {t("web.pms.details")}
@@ -1362,52 +1520,21 @@ function PmSetupForm({
             <legend className="hum-type-title-section">
               {t("web.pms.schedule")}
             </legend>
-            <Row label={t("web.pms.fieldTrigger")}>
-              {(control) => (
-                <input
-                  {...control}
-                  className="hum-input pm-readonly"
-                  readOnly
-                  value={t("web.pms.triggerTime")}
-                />
-              )}
-            </Row>
-            <div className="pm-grid">
-              <Row
-                id="pm-interval_days"
-                label={t("web.pms.fieldInterval")}
-                help={t("web.pms.fieldIntervalHelp")}
-                error={errorOf("interval_days")}
-              >
-                {(control) => (
-                  <input
-                    {...control}
-                    className="hum-input"
-                    inputMode="numeric"
-                    value={draft.interval_days}
-                    onChange={(e) => set("interval_days", e.target.value)}
-                    onBlur={() => touch("interval_days")}
-                  />
-                )}
-              </Row>
-              <Row
-                id="pm-start_on"
-                label={t("web.pms.fieldStart")}
-                help={t("web.pms.fieldStartHelp")}
-                error={errorOf("start_on")}
-              >
-                {(control) => (
-                  <input
-                    {...control}
-                    type="date"
-                    className="hum-input"
-                    value={draft.start_on}
-                    onChange={(e) => set("start_on", e.target.value)}
-                    onBlur={() => touch("start_on")}
-                  />
-                )}
-              </Row>
-            </div>
+            <PmTriggerFields
+              draft={draft}
+              onDraft={onDraft}
+              touch={touch}
+              errorOf={errorOf}
+              meterErrors={pmMeterErrors(meterSetup, { tried, touched })}
+              refused={refusedMeter}
+              setup={meterSetup}
+              block={meterBlock}
+              leadMax={check.leadMax}
+              disabled={busy || !mayBuild}
+              timeZone={timeZone}
+              onAddMeter={() => pmMeters.meters.showTask({ kind: "add" })}
+              onRetryMeters={pmMeters.meters.list.reload}
+            />
             <div className="pm-field">
               <span id="pm-mode-label" className="hum-label">
                 {t("web.pms.fieldMode")}
@@ -1438,9 +1565,7 @@ function PmSetupForm({
                               : t("web.pms.mode.floating")}
                           </span>
                           <span className="at-help">
-                            {mode === "fixed"
-                              ? t("web.pms.fixedHelp")
-                              : t("web.pms.floatingHelp")}
+                            {modeHelp(mode, trigger)}
                           </span>
                         </span>
                       </>
@@ -1449,28 +1574,14 @@ function PmSetupForm({
                 ))}
               </RadioGroup>
             </div>
-            <Row
-              id="pm-lead_days"
-              label={t("web.pms.fieldLead")}
-              help={leadHelp}
-              error={errorOf("lead_days")}
-            >
-              {(control) => (
-                <input
-                  {...control}
-                  className="hum-input"
-                  inputMode="numeric"
-                  value={draft.lead_days}
-                  onChange={(e) => set("lead_days", e.target.value)}
-                  onBlur={() => touch("lead_days")}
-                />
-              )}
-            </Row>
             {pms.may.editTolerance ? (
               <div className="pm-grid">
                 <Row
                   label={t("web.pms.fieldTolerance")}
-                  help={t("web.pms.fieldToleranceHelp")}
+                  help={
+                    toleranceHelp(trigger, true) ??
+                    t("web.pms.fieldToleranceHelp")
+                  }
                 >
                   {(control) => (
                     <select
@@ -1529,8 +1640,17 @@ function PmSetupForm({
                   })}
                 </p>
                 <p className="at-help">{t("web.pms.toleranceReadoutHelp")}</p>
+                {toleranceHelp(trigger, false) ? (
+                  <p className="at-help">{toleranceHelp(trigger, false)}</p>
+                ) : null}
               </div>
             )}
+            {preview.kind === "triggers" &&
+            toleranceReadout(preview.tolerance, unit) ? (
+              <p className="pm-readout-line">
+                {toleranceReadout(preview.tolerance, unit)}
+              </p>
+            ) : null}
           </fieldset>
           <PmContents
             pms={pms}
@@ -1672,6 +1792,8 @@ function PmSetupForm({
           <PreviewCard
             preview={preview}
             today={today}
+            unit={unit}
+            loading={pmShowsMeter(trigger) && meterBlock.kind === "loading"}
             onRetry={() => setPreviewTry((n) => n + 1)}
           />
           {base?.version ? (
@@ -1715,7 +1837,12 @@ function PmSetupForm({
               type="submit"
               className="hum-btn hum-btn--primary"
               aria-busy={busy || undefined}
-              disabled={busy || !pms.online || failure?.kind === "access"}
+              disabled={
+                busy ||
+                !pms.online ||
+                failure?.kind === "access" ||
+                pmMeterSaveBlocked(trigger, meterBlock)
+              }
             >
               {busy ? t("web.pms.saving") : t("web.pms.savePm")}
             </button>
@@ -1730,6 +1857,14 @@ function PmSetupForm({
           </button>
         </div>
       </form>
+      {asset ? (
+        <PmAddMeter
+          meters={pmMeters.meters}
+          asset={asset}
+          timeZone={timeZone}
+          onAdded={(choice) => onDraft((was) => pmPickMeter(was, choice))}
+        />
+      ) : null}
       {leaving ? (
         <LeaveDialog
           intro={t("web.pms.leaveIntro")}
@@ -1748,10 +1883,16 @@ function PmSetupForm({
 function PreviewCard({
   preview,
   today,
+  unit,
+  loading,
   onRetry,
 }: {
   preview: PmPreview;
   today: string;
+  /** The picked meter's unit, for a meter or combined preview. */
+  unit: string;
+  /** The asset's meters are still loading. */
+  loading: boolean;
   onRetry: () => void;
 }) {
   return (
@@ -1759,8 +1900,16 @@ function PreviewCard({
       <h2 id="pm-preview" className="hum-type-title-section">
         {t("web.pms.preview")}
       </h2>
-      {preview.kind === "none" ? (
-        <p className="pm-muted">{t("web.pms.previewEmpty")}</p>
+      {loading ? (
+        <PmPreviewLoading />
+      ) : preview.kind === "triggers" ? (
+        <PmTriggerPreviewBody preview={preview} unit={unit} today={today} />
+      ) : preview.kind === "none" ? (
+        preview.why ? (
+          <PmPreviewWaiting why={preview.why} />
+        ) : (
+          <p className="pm-muted">{t("web.pms.previewEmpty")}</p>
+        )
       ) : preview.kind === "failed" ? (
         <div className="pm-preview-failed" role="alert">
           <p>{t("web.pms.previewFailed")}</p>

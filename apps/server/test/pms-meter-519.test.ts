@@ -99,6 +99,7 @@ async function makeMeter(
   asset: string,
   start: number | null,
   kind: "hours" | "counter" = "counter",
+  unit = "hr",
 ) {
   const { meter } = await api(
     "Meter admin",
@@ -107,7 +108,7 @@ async function makeMeter(
     {
       name: "Run hours",
       kind,
-      unit: "hr",
+      unit,
       flag_multiple: 1000,
       ...(start !== null && {
         starting_reading: {
@@ -482,6 +483,34 @@ async function assetOf(meter: string) {
   );
   return found.rows[0]?.asset_id ?? "";
 }
+
+it("a PM moved to another meter keeps each past cycle's unit", async () => {
+  setDay("2027-02-01");
+  const asset = await makeAsset("Forklift FL-9");
+  const hours = await makeMeter(asset, 0);
+  const { pm } = await makePm(asset, meterTrigger(hours, 200, 0));
+  await skip(pm.id, 1);
+  await read(hours, 390);
+  await complete((await openOrder(pm.id))?.id);
+  setDay("2027-02-02");
+  const km = await makeMeter(asset, 5_000, "counter", "km");
+  await edit(pm.id, meterTrigger(km, 1_000, 5_000));
+  setDay("2027-02-03");
+  await read(km, 5_950);
+  await complete((await openOrder(pm.id))?.id);
+  const units = (outcomes: Answer[]) =>
+    outcomes.map((o) => [o.outcome, o.due_reading, o.meter_unit]);
+  const page = await detail(pm.id);
+  assert.equal(page.pm.meter.unit, "km");
+  assert.deepEqual(units(page.outcomes), [
+    ["on_time", 6_000, "km"],
+    ["on_time", 400, "hr"],
+    ["skipped", 200, "hr"],
+  ]);
+  const list = await api("Planner", "GET", pms());
+  const row = list.pms.find((p: Answer) => p.id === pm.id);
+  assert.deepEqual(units([row.last_outcome]), [["on_time", 6_000, "km"]]);
+});
 
 it("b. a confirmed reading at the lead point opens one order in its own transaction, also when synced; a flagged reading opens none until confirmed; lead defaults to 10%", async () => {
   setDay("2027-04-01");
@@ -1718,6 +1747,19 @@ it("raise now on a meter-only and a combined PM: one order at the next due point
     const raised = await raise(200);
     assert.equal(raised.open_work_order.pm_due_reading, 300, label);
     assert.equal(raised.open_work_order.pm_due_on, dueOn, label);
+    // Its own page names the PM, the version that made it and its reading.
+    const shown = await api(
+      "Planner",
+      "GET",
+      `/api/work-orders/${raised.open_work_order.id}`,
+    );
+    const { pm_meter } = shown.work_order;
+    assert.equal(pm_meter.pm_id, pm.id, label);
+    assert.equal(pm_meter.code, page.pm.code, label);
+    assert.equal(pm_meter.title, "Change compressor oil", label);
+    assert.equal(pm_meter.version, page.version.number, label);
+    assert.equal(pm_meter.unit, "hr", label);
+    assert.equal(pm_meter.due_reading, 300, label);
     assert.equal((await raise(409)).error, "pm_work_order_open", label);
     setDay(plus(day0, 9));
     await read(meter, 291);

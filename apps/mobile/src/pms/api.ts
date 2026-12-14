@@ -2,10 +2,9 @@ import {
   type ChecklistTemplate,
   checklistTemplateOf,
   type IntervalProposalView,
-  type Pm,
   type PmAiMarks,
   type PmIssuedInstruction,
-  type PmOpenOrder,
+  type PmMeterNote,
   type PmOutcome,
   type PmRow,
   type PmRowOpenOrder,
@@ -14,9 +13,8 @@ import {
   parseLinkedProcedures,
   parsePmAiMarks,
   readIntervalProposalAnswer,
-  readPm,
   readPmIssuedInstructions,
-  readPmOpenOrder,
+  readPmMeterNote,
   readPmOutcome,
   readPmRow,
   readPmRowOpenOrder,
@@ -41,13 +39,14 @@ import {
 type PmAnswer<T> = Answer<T, PmApiError>;
 
 export interface PmDetail {
-  pm: Pm;
+  pm: PmRow;
   /** The PM's newest version. */
   version: PmVersionEntry | null;
   /** The work instructions that version issues. */
   instructions: PmIssuedInstruction[];
   outcomes: PmOutcome[];
-  open: PmOpenOrder | null;
+  open: PmRowOpenOrder | null;
+  meter_note: PmMeterNote | null;
   /** What Hum drafted and who decided each field (#525); null for a hand-built PM. */
   ai_drafted: PmAiMarks | null;
   /** The approved procedures linked to the PM, as document ids. */
@@ -119,7 +118,7 @@ function linkedOf(raw: unknown): string[] {
 
 export function parsePmDetail(body: unknown): PmDetail {
   const raw = (body ?? {}) as Record<string, unknown>;
-  const pm = readPm(raw.pm);
+  const pm = readPmRow(raw.pm);
   if (!pm) throw new Error("not a PM");
   return {
     pm,
@@ -131,7 +130,8 @@ export function parsePmDetail(body: unknown): PmDetail {
           return outcome ? [outcome] : [];
         })
       : [],
-    open: readPmOpenOrder(raw.open_work_order),
+    open: readPmRowOpenOrder(raw.open_work_order),
+    meter_note: readPmMeterNote(raw.meter_note),
     ai_drafted: aiMarksOf(raw.ai_drafted),
     linked_procedures: linkedOf(raw.linked_procedures),
   };

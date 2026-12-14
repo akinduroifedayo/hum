@@ -5,9 +5,8 @@ import {
   assetPmSwitchLabel,
   assetPms,
   defaultPmText,
-  type Pm,
+  type PmRow,
   type PmSwitchMove,
-  pmSwitchedText,
   pmSwitchLabel,
   pmSwitchOffer,
   siteToday,
@@ -16,13 +15,9 @@ import { useEffect, useRef, useState } from "react";
 import { Badge } from "@/badge.tsx";
 import { nextDueDay } from "../asset-types/default-pms-model.ts";
 import { defaultPmsCopy as copy } from "../default-pms-copy.ts";
+import { switchedText } from "../pm-meter-copy.ts";
 import { stateText } from "../pms-copy.ts";
-import {
-  pmDayText,
-  pmDetailView,
-  pmRowView,
-  stateChips,
-} from "../pms-model.ts";
+import { pmRowView, stateChips } from "../pms-model.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { TryAgain } from "../shell/States.tsx";
 import { statesCopy } from "../states-copy.ts";
@@ -35,7 +30,7 @@ const SIGNED_OUT = ["signed_out", "session_ended", "access_ended"];
 type Load =
   | { kind: "loading" }
   | { kind: "failed" }
-  | { kind: "loaded"; pms: Pm[] };
+  | { kind: "loaded"; pms: PmRow[] };
 
 export function AssetPms({
   asset,
@@ -63,7 +58,7 @@ export function AssetPms({
   const [tries, setTries] = useState(0);
   const [switching, setSwitching] = useState<{
     move: PmSwitchMove;
-    pm: Pm;
+    pm: PmRow;
   } | null>(null);
   const today = siteToday(new Date(), timeZone);
   const sectionRef = useRef<HTMLElement>(null);
@@ -242,16 +237,7 @@ export function AssetPms({
             const move = switching.move;
             closeSwitch(switching.pm.id);
             reload();
-            const shown = pmDetailView(next);
-            notify(
-              pmSwitchedText(move, {
-                pausedBy: shown.pausedBy,
-                next:
-                  shown.next.kind === "date"
-                    ? pmDayText(shown.next.due_on, today)
-                    : null,
-              }),
-            );
+            notify(switchedText(move, next, today));
           }}
           onRead={reload}
           onLeft={(answer) => {

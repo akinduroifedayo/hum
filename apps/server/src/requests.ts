@@ -372,6 +372,13 @@ interface AppSender {
   role: { role: Role; company: boolean };
 }
 
+/** Role changes and ending access take the person's lock first. */
+async function lockActor(tx: ActorTx): Promise<void> {
+  await tx.client.query("SELECT 1 FROM person WHERE id = $1 FOR SHARE", [
+    tx.actor,
+  ]);
+}
+
 /**
  * Who may send a request in Hum at the site (Roles rule 7): staff at any
  * site, a Requester only where it requires sign-in. The site lock keeps the
@@ -393,6 +400,26 @@ async function appSender(
   const kind = appRequestSender(heldList(held), found.request_sign_in_required);
   const role = kind && actingRole(held, "sendAppRequest");
   return kind && role ? { kind, role } : null;
+}
+
+/**
+ * Whether the site requires sign-in and the actor may not send there from the
+ * app, so the open link refuses them too (Roles rule 7). The person and site
+ * locks keep the answer in force through creation.
+ */
+async function signInSiteRefuses(
+  tx: ActorTx,
+  siteId: string,
+): Promise<boolean> {
+  await lockActor(tx);
+  const site = await tx.client.query<{ request_sign_in_required: boolean }>(
+    "SELECT request_sign_in_required FROM site WHERE id = $1 FOR SHARE",
+    [siteId],
+  );
+  return (
+    site.rows[0]?.request_sign_in_required === true &&
+    (await appSender(tx, siteId)) === null
+  );
 }
 
 /**
@@ -865,14 +892,11 @@ export function createRequestsService({
       async (tx) => {
         let sender: AppSender | null = null;
         if (app) {
-          // Role changes and ending access take the person's lock first.
-          await tx.client.query(
-            "SELECT 1 FROM person WHERE id = $1 FOR SHARE",
-            [actor],
-          );
+          await lockActor(tx);
           sender = await appSender(tx, siteId);
           if (!sender) return { error: "no_access" };
-        }
+        } else if (opened?.as && (await signInSiteRefuses(tx, siteId)))
+          return { error: "no_access" };
         // Staff are outside the open request link limits (Roles rule 7).
         const staff = sender?.kind === "staff";
         const key = await installKey(tx.client);

@@ -405,6 +405,51 @@ describe("versions", () => {
     assert.equal(version?.snapshot.parts[0]?.name, "Intake filter");
     assert.equal(readPmVersion({ ...entry(2), snapshot: {} }), null);
   });
+
+  describe("a version saved with a meter trigger (#519)", () => {
+    const base = {
+      title: "Change compressor oil",
+      mode: "fixed",
+      urgency: "normal",
+      checklist: [],
+      parts: [],
+      instructions: [],
+    };
+    const noTime = { interval_days: null, start_on: null, lead_days: null };
+    const time = { interval_days: 90, start_on: "2026-11-14", lead_days: 7 };
+    const meter = {
+      meter_id: "77777777-7777-4777-8777-777777777777",
+      meter_interval: 500,
+      start_reading: 12000,
+      meter_lead_percent: 20,
+    };
+    const read = (snapshot: object) =>
+      readPmVersion({ ...entry(2), snapshot: { ...base, ...snapshot } })
+        ?.snapshot;
+
+    it("reads a meter-only version, with no time settings", () => {
+      const got = read({ ...noTime, ...meter });
+      assert.ok(got);
+      assert.partialDeepStrictEqual(got, { ...noTime, ...meter });
+    });
+
+    it("keeps the meter settings of a combined version", () => {
+      const got = read({ ...time, ...meter });
+      assert.ok(got);
+      assert.partialDeepStrictEqual(got, { ...time, ...meter });
+    });
+
+    it("reads a time version as having no meter", () => {
+      assert.equal(read(time)?.meter_id, null);
+      assert.equal(read(time)?.meter_interval, null);
+    });
+
+    it("refuses a version with no whole trigger", () => {
+      assert.equal(read(noTime), undefined);
+      assert.equal(read({ ...time, lead_days: null, ...meter }), undefined);
+      assert.equal(read({ ...time, ...meter, start_reading: null }), undefined);
+    });
+  });
 });
 
 describe("after Save PM", () => {

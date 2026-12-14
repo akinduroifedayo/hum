@@ -4851,6 +4851,15 @@ export const mobile = {
   "mobile.pms.copy.openVersion": "View version {n}",
   "mobile.pms.interval.foot":
     "Nothing changes until you approve. Approve saves Version {version} in your name.",
+  "mobile.pms.meter.intervalSpoken": "{label}, {unit}",
+  "mobile.pms.meter.leadSpoken": "{label}, percent",
+  "mobile.pms.meter.every": "Every {reading}",
+  "mobile.pms.meter.meterEvery": "{meter} · every {reading}",
+  "mobile.pms.meter.startThisCycle": "{reading} · this cycle",
+  "mobile.pms.meter.lead": "Lead",
+  "mobile.pms.meter.leadShare": "{percent}% ({reading})",
+  "mobile.pms.meter.leadBoth": "{days} · {meter}",
+  "mobile.pms.meter.readingRange": "{from}–{to}",
   "mobile.pm-drafts.copy.actionName": "{action} {label}",
   "mobile.pm-drafts.copy.save": "Save",
   "mobile.pm-drafts.copy.unreachable":
