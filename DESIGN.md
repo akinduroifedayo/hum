@@ -936,8 +936,8 @@ Before/after captures of web and both phones, light and dark, go to the design l
   |---|---|
   | `Admin` (company-level) | `Sites & locations`, `People & roles` (with count), `Asset types` (with count), `Audit trail`, `Labour and cost`, `AI settings` |
   | `Admin` (site-level) | `Sites & locations`, `People & roles` (with count), `Audit trail`, `Labour and cost`, `AI settings` |
-  | `Manager` (company-level) | `Locations`, `Asset types` (with count), `Audit trail`, `Labour and cost`, `AI settings` (read only, from #525) |
-  | `Manager` (site-level) | `Locations`, `Audit trail`, `Labour and cost`, `AI settings` (read only, from #525) |
+  | `Manager` (company-level) | `Locations`, `Asset types` (with count), `Audit trail`, `Labour and cost`, `AI settings` (read only) |
+  | `Manager` (site-level) | `Locations`, `Audit trail`, `Labour and cost`, `AI settings` (read only) |
   | `Planner`, `Storekeeper`, `Supervisor` | `Locations` |
   | `Technician`, `Team lead`, `Viewer`, `Requester` | No `Manage` group (the sheet goes from `Site` straight to `Settings`) |
 
@@ -2389,7 +2389,7 @@ The light boards draw `amber-fill` as `#FEA247`; the token wins. Report B has no
 Build spec for [#525](https://github.com/akinduroifedayo/hum/issues/525), a PM drafted by Hum from a technical document or from typed words, and [#526](https://github.com/akinduroifedayo/hum/issues/526), an interval change Hum proposes from a PM’s history. Ife approved both on 2026-12-13 with review layout A, the manual page beside the draft ([decision on #525](https://github.com/akinduroifedayo/hum/issues/525#issuecomment-7673541860), [decision on #526](https://github.com/akinduroifedayo/hum/issues/526#issuecomment-7673542124)). Layout B, the side sheet, is dropped. Both build on *PM list and PM page; PM setup* (#518) and *PM setup (checklist, instructions, parts, versions)* (#521), and AI fields look as they do in *New Asset from Nameplate Photo (#154)*. Sources: [PM rules 12 and 14](specs/hum-v1.md#preventive-maintenance-rules) and [AI rules 1 to 6, 8, 10 and 11](specs/hum-v1.md#ai-rules). Boards: Paper · [Hum — M3 AI PM drafts and interval proposals](https://app.paper.design/file/01M9PYF5AHGQ2ES29JNEB0MJF4) (light) and [its dark copy](https://app.paper.design/file/01M9Q16JM3P17KRAWXZANP3PRK), exports in `Shared/hum/design/m3-pm/525-526-ai-pm-drafts/`: web `1440` (`525-entry-and-source-chooser`, `525-draft-review-a-source-beside`, `525-draft-review-a-typed-words`, `525-draft-states`, `525-saved-pm-drafted-fields`, `526-proposal-card`, `526-proposal-card-lengthens`, `526-proposal-states`, `confirmed-rate-ai-settings`), web `390` and iPhone (`525-draft-review`, `526-proposal-card`), each in light and dark. Not a spec: `525-draft-review-b-side-sheet`. Fixtures are invented. Where a board and this text differ, this text wins. It adds to the boards in six places:
 - On the wide web the manual page stays in view while the planner scrolls the draft (Compass, told to Ife).
 - The wide web also says how many fields approving confirms, as web `390` and the iPhone do (*Approving*).
-- A planned part with no matching item needs an item before it can be saved (*Planned parts*).
+- A planned part is a name and a quantity, with no item to match (*Planned parts*).
 - The entry, the source page and the states on web `390` and phones are text only. So are the layout from `768` to `1279px` and Android.
 - A proposal on a meter PM, one that changes a single trigger of a combined PM, and one whose PM changed meanwhile are text only.
 - `AI settings` becomes a read-only row for Managers (*How often drafts are kept*).
@@ -2435,12 +2435,12 @@ Someone who can’t build PMs sees no `New PM`, no `Draft with Hum` and no line 
 
 - **Source link:** `Page 42 · Maintenance schedule`, ink and underlined, always. Two fields from the same page each have their own link.
 - **Why** quotes the document’s own words, and says so when Hum changed the unit: `Why: the manual says “every 3 months or 2,000 running hours, whichever comes first”. Hum wrote 3 months as 90 days.` One month is written as 30 days.
-- **`Edit`** turns the field into the PM form’s own control and puts focus in it. A changed value is `Edited`; leaving it unchanged keeps the AI mark. `Undo` brings back Hum’s value and the mark.
+- **`Edit`** turns the field into the PM form’s own control and puts focus in it. A changed value is `Edited`; saving it unchanged is `Confirmed`. `Undo` brings back Hum’s value and the mark.
 - Never red or amber: an AI mark and a missing value are not problems.
 
 **Safety procedure.** Hum links an approved procedure and never writes, shortens or changes one (AI rule 5). The block shows the lock icon, `Lockout: Air Compressor AC-2`, `Version 3`, `Open procedure` and every step word for word, with no AI chip and nothing to confirm. Below it: `Your approved procedure, word for word. Approved by Grace Mensah on 4 Nov 2026. Hum linked it because page 41 calls for isolation before service. Hum never writes, shortens or changes a safety step, so there is nothing here to confirm or edit. You can remove the link or pick another approved procedure.` The secondary buttons `Remove link` and `Pick another` follow (text only; the board gives them only in the sentence). Nobody edits the procedure’s text here.
 
-**Planned parts.** A part Hum matched says so: `Matched to your item P-1182.` A part with no match reads `Why: named in the parts list. No item in your parts matches it yet, so pick one when you edit.` It can’t be saved without an item, so `Confirm` is not shown on it, and `Approve and save PM` stops at it with `Pick an item, or clear this part.` (text only).
+**Planned parts.** A drafted part is a name and a quantity, as on any PM (#559). Hum matches no item and drafts no unit, so a part is decided like any other field, and the boards’ item match is not built.
 
 **From typed words.** The same page, with these changes:
 - Subtitle `Air Compressor AC-2 · drafted from your description`; banner `Hum drafted 7 fields from your description` and `They’re a proposal, marked AI. Check each against your words and fix any that’s wrong. Nothing is a PM until you approve.`
