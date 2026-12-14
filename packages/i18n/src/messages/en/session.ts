@@ -1988,4 +1988,86 @@ export const session = {
     other:
       "Interval {change}. Proposal from Hum, approved by {name}. {count} evidence records kept.",
   },
+  "session.pm-interval-proposal.headingNow": "{interval} now",
+  "session.pm-interval-proposal.headingProposed": "{interval} proposed",
+  "session.pm-interval-proposal.nextDue.moves":
+    "Next due moves from {from} to {to}",
+  "session.pm-interval-proposal.nextDue.stays": "Next due stays {due}",
+  "session.pm-interval-proposal.nextDue.either": "{reading} or {day}",
+  "session.pm-interval-proposal.nextDue.opens":
+    "{line}. Approving opens its work order right away.",
+  "session.pm-interval-proposal.nextDue.openDate":
+    "{code} stays open and keeps its due date, {due}. The new interval applies after it.",
+  "session.pm-interval-proposal.nextDue.openReading":
+    "{code} stays open and keeps its due reading, {due}. The new interval applies after it.",
+  "session.pm-interval-proposal.nextDue.openPoint":
+    "{code} stays open and keeps its due point, {due}. The new interval applies after it.",
+  "session.pm-interval-proposal.short.checkFailed": "Fail on {bad} of {total}",
+  "session.pm-interval-proposal.short.checkPassed": "Pass on all {total}",
+  "session.pm-interval-proposal.short.readingAbove": "Above {max}{unit}",
+  "session.pm-interval-proposal.short.readingBelow": "Below {min}{unit}",
+  "session.pm-interval-proposal.short.readingOutside":
+    "Outside {min}–{max}{unit}",
+  "session.pm-interval-proposal.short.readingOutsideLimits": "Outside limits",
+  "session.pm-interval-proposal.short.readingWithin": "Within limits",
+  "session.pm-interval-proposal.short.breakdown": "Breakdown",
+  "session.pm-interval-proposal.short.noBreakdown": "No Breakdown reported",
+  "session.pm-interval-proposal.narrow.row": "{label} · {short}",
+  "session.pm-interval-proposal.narrow.readingAbove": "above {max}{unit}",
+  "session.pm-interval-proposal.narrow.readingBelow": "below {min}{unit}",
+  "session.pm-interval-proposal.narrow.readingOutside":
+    "outside {min}–{max}{unit}",
+  "session.pm-interval-proposal.narrow.readingOutsideLimits": "outside limits",
+  "session.pm-interval-proposal.narrow.readingWithin": "within limits",
+  "session.pm-interval-proposal.narrow.breakdowns": "Breakdown work orders",
+  "session.pm-interval-proposal.narrow.noBreakdowns":
+    "Breakdown work orders · none reported",
+  "session.pm-interval-proposal.narrow.open": "Open {count}",
+  "session.pm-interval-proposal.narrow.foot":
+    "Approve saves Version {version} in your name.",
+  "session.pm-interval-proposal.approve": "Approve",
+  "session.pm-interval-proposal.dismiss": "Dismiss",
+  "session.pm-interval-proposal.cancel": "Cancel",
+  "session.pm-interval-proposal.approveDialog.title":
+    "Save Version {version} of this PM?",
+  "session.pm-interval-proposal.approveDialog.change":
+    "The interval changes from {from} to {to}.",
+  "session.pm-interval-proposal.approveDialog.nextDue": "{line}.",
+  "session.pm-interval-proposal.approveDialog.saved":
+    "Version {next} is saved in your name, with Hum’s proposal and its evidence in the audit trail. Work orders already open keep Version {version} unless you update them.",
+  "session.pm-interval-proposal.approveDialog.confirm":
+    "Approve and save Version {version}",
+  "session.pm-interval-proposal.dismissDialog.title": "Dismiss this proposal?",
+  "session.pm-interval-proposal.dismissDialog.body":
+    "The PM stays at {interval}, Version {version}. Your reason goes in the audit trail with your name.",
+  "session.pm-interval-proposal.dismissDialog.reason": "Reason",
+  "session.pm-interval-proposal.dismissDialog.confirm": "Dismiss proposal",
+  "session.pm-interval-proposal.offline.title": "No connection",
+  "session.pm-interval-proposal.offline.body":
+    "Connect to approve or dismiss this proposal.",
+  "session.pm-interval-proposal.loadFailed.chip": "Load failed",
+  "session.pm-interval-proposal.loadFailed.title":
+    "Couldn’t load the proposal for this PM",
+  "session.pm-interval-proposal.loadFailed.retry": "Try again",
+  "session.pm-interval-proposal.noLongerApplies.title":
+    "This proposal no longer applies.",
+  "session.pm-interval-proposal.noLongerApplies.when": " on {day} at {time}",
+  "session.pm-interval-proposal.noLongerApplies.changedBy":
+    "{name} changed this PM{when}.",
+  "session.pm-interval-proposal.noLongerApplies.changed":
+    "This PM was changed{when}.",
+  "session.pm-interval-proposal.noLongerApplies.approvedBy":
+    "{name} approved it{when}.",
+  "session.pm-interval-proposal.noLongerApplies.approved":
+    "It was approved{when}.",
+  "session.pm-interval-proposal.noLongerApplies.dismissedBy":
+    "{name} dismissed it{when}.",
+  "session.pm-interval-proposal.noLongerApplies.dismissed":
+    "It was dismissed{when}.",
+  "session.pm-interval-proposal.rate": {
+    one: "{approved} of {count} proposal approved unchanged · {percent}%",
+    other: "{approved} of {count} proposals approved unchanged · {percent}%",
+  },
+  "session.pm-interval-proposal.rateDismissed": "{n} dismissed",
+  "session.pm-interval-proposal.rateWhere": "Proposal card on the PM page",
 } as const satisfies Catalog;

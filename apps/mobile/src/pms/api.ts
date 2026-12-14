@@ -1,6 +1,7 @@
 import {
   type ChecklistTemplate,
   checklistTemplateOf,
+  type IntervalProposalView,
   type PmAiMarks,
   type PmIssuedInstruction,
   type PmMeterNote,
@@ -11,6 +12,7 @@ import {
   type PmVersionEntry,
   parseLinkedProcedures,
   parsePmAiMarks,
+  readIntervalProposalAnswer,
   readPmIssuedInstructions,
   readPmMeterNote,
   readPmOutcome,
@@ -21,7 +23,12 @@ import {
   readPmVersions,
 } from "@hum/session";
 import { type Answer, type ApiOptions, apiCaller } from "../auth/api.ts";
-import { type PmApiError, parsePmApiError } from "./model.ts";
+import {
+  type PmApiError,
+  type PmIntervalError,
+  parsePmApiError,
+  parsePmIntervalError,
+} from "./model.ts";
 
 /**
  * PM setup over REST (#518): a save needs a connection, so it never goes
@@ -51,6 +58,12 @@ export interface PmRaised {
   open: PmRowOpenOrder | null;
 }
 
+export interface PmIntervalWaiting {
+  proposal: IntervalProposalView | null;
+}
+
+export type PmIntervalAnswer<T> = Answer<T, PmIntervalError>;
+
 export interface PmsApi {
   list(): Promise<PmAnswer<PmRow[]>>;
   detail(id: string): Promise<PmAnswer<PmDetail>>;
@@ -69,6 +82,16 @@ export interface PmsApi {
     id: string,
     body: { pm_version: number; work_order_id: string },
   ): Promise<PmAnswer<PmDetail>>;
+  intervalProposal(id: string): Promise<PmAnswer<PmIntervalWaiting>>;
+  approveInterval(
+    id: string,
+    proposalId: string,
+  ): Promise<PmIntervalAnswer<PmDetail>>;
+  dismissInterval(
+    id: string,
+    proposalId: string,
+    reason: string,
+  ): Promise<PmIntervalAnswer<PmIntervalWaiting>>;
   templates(): Promise<PmAnswer<ChecklistTemplate[]>>;
   /** The site default, read by anyone who may read PMs here. */
   readTolerance(): Promise<PmAnswer<number>>;
@@ -142,6 +165,12 @@ function parseVersion(body: unknown): PmVersion {
   return version;
 }
 
+function parseIntervalWaiting(body: unknown): PmIntervalWaiting {
+  const answer = readIntervalProposalAnswer(body);
+  if (!answer) throw new Error("not an interval proposal");
+  return answer;
+}
+
 function parseTemplates(body: unknown): ChecklistTemplate[] {
   const rows = (body as { templates?: unknown } | null)?.templates;
   if (!Array.isArray(rows)) throw new Error("not templates");
@@ -165,7 +194,10 @@ export function pmsApi(
   options: ApiOptions = {},
 ): PmsApi {
   const call = apiCaller(baseUrl, parsePmApiError, options);
+  const decide = apiCaller(baseUrl, parsePmIntervalError, options);
   const site = `/api/sites/${encodeURIComponent(siteId)}`;
+  const interval = (id: string) =>
+    `${site}/pms/${encodeURIComponent(id)}/interval-proposal`;
   return {
     list: () =>
       call(`${site}/pms`, { method: "GET", secret: true, token }, parsePmRows),
@@ -222,6 +254,25 @@ export function pmsApi(
         `${site}/pms/${encodeURIComponent(id)}/apply`,
         { method: "POST", secret: true, token, body },
         parsePmDetail,
+      ),
+    intervalProposal: (id) =>
+      call(
+        interval(id),
+        { method: "GET", secret: true, token },
+        parseIntervalWaiting,
+      ),
+    approveInterval: (id, proposalId) =>
+      decide(
+        `${interval(id)}/${encodeURIComponent(proposalId)}/approve`,
+        // The server refuses a write that isn't JSON, so it carries an empty body.
+        { method: "POST", secret: true, token, body: {} },
+        parsePmDetail,
+      ),
+    dismissInterval: (id, proposalId, reason) =>
+      decide(
+        `${interval(id)}/${encodeURIComponent(proposalId)}/dismiss`,
+        { method: "POST", secret: true, token, body: { reason } },
+        parseIntervalWaiting,
       ),
     templates: () =>
       call(
