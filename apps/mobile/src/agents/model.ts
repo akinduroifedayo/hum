@@ -170,7 +170,8 @@ export function whenText(at: string, timeZone: string, now: Date): string {
  * One active key: `Key ending in` + the mono four, then
  * `Issued 2 Dec by Priya Natarajan · no expiry · works for the API and the MCP server · Last used 09:12`.
  * While its keys are off (#1008), `off` is `Off until Lena’s access is
- * restored`, its own line under the ending.
+ * restored`, its own line under the ending, and the meta no longer says the
+ * key works.
  */
 export function keyLine(
   key: AgentKey,
@@ -189,7 +190,7 @@ export function keyLine(
         ? agentScreen.issuedBy(day, key.issued_by_name)
         : agentScreen.issued(day),
       agentScreen.noExpiry,
-      agentScreen.worksFor,
+      ...(off ? [] : [agentScreen.worksFor]),
       key.last_used_at
         ? agentScreen.lastUsed(whenText(key.last_used_at, timeZone, now))
         : agentScreen.notUsedYet,

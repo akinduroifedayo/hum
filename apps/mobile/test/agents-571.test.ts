@@ -321,7 +321,7 @@ describe("an agent whose person's access ended (#1008)", () => {
       lead: "Key ending in",
       lastFour: "7Q2m",
       off: "Off until Lena’s access is restored",
-      meta: "Issued 2 Dec by Priya Natarajan · no expiry · works for the API and the MCP server · Last used 09:12",
+      meta: "Issued 2 Dec by Priya Natarajan · no expiry · Last used 09:12",
     });
     assert.equal(model.keyLine(key({}), TZ, NOW, detail({})).off, null);
   });
