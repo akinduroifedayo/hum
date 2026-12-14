@@ -4387,6 +4387,12 @@ export const mobile = {
     "Hum makes no new work orders for this PM. Switched off: {reason}",
   "mobile.pms.copy.switchedOffReasonNoteBy":
     "Hum makes no new work orders for this PM. Switched off by {name}: {reason}",
+  "mobile.pms.copy.accessLost":
+    "Your access here changed. You can no longer do that.",
+  "mobile.pms.copy.orderArriving":
+    "This work order hasn’t reached this phone yet. Open it in a moment.",
+  "mobile.pms.copy.uncertainUnread":
+    "Hum’s answer didn’t arrive, so this may or may not have happened. When you’re connected, check this PM before you try again.",
   "mobile.pms.copy.endedNote":
     "{asset} is retired. This PM keeps its history and makes no more work.",
   "mobile.pms.copy.afterCompletionNote":
@@ -4569,4 +4575,257 @@ export const mobile = {
   "mobile.agents.copy.revokeKey.keep": "Keep key",
   "mobile.agents.copy.revokeKey.revoke": "Revoke key",
   "mobile.agents.copy.revokeKey.refused": "revoke this agent’s key",
+  "mobile.agent-proposals.copy.queue.title": "Agent proposals",
+  "mobile.agent-proposals.copy.queue.sub":
+    "Changes outside agents want to make at {site}. Nothing is saved until a person confirms.",
+  "mobile.agent-proposals.copy.queue.newChip": "New",
+  "mobile.agent-proposals.copy.queue.newWorkOrder": "New work order · {place}",
+  "mobile.agent-proposals.copy.queue.meta": "{agent} · {age}",
+  "mobile.agent-proposals.copy.queue.emptyTitle": "Nothing to review",
+  "mobile.agent-proposals.copy.queue.emptyBody":
+    "New agent proposals show up here and in your Inbox.",
+  "mobile.agent-proposals.copy.queue.failed": "Couldn’t load proposals",
+  "mobile.agent-proposals.copy.queue.snackbar": "Couldn’t refresh proposals.",
+  "mobile.agent-proposals.copy.queue.tryAgain": "Try again",
+  "mobile.agent-proposals.copy.block.now": "Now",
+  "mobile.agent-proposals.copy.block.proposed": "Proposed",
+  "mobile.agent-proposals.copy.block.basedOn": "Proposal was based on",
+  "mobile.agent-proposals.copy.block.changed": "Changed",
+  "mobile.agent-proposals.copy.block.notChanged":
+    "Not changed since the proposal",
+  "mobile.agent-proposals.copy.block.keepFor": "For {field} keep:",
+  "mobile.agent-proposals.copy.block.keepNow": "{value} (now)",
+  "mobile.agent-proposals.copy.block.keepProposed": "{value} (proposed)",
+  "mobile.agent-proposals.copy.block.why": "Why:",
+  "mobile.agent-proposals.copy.block.sources": {
+    one: "{count} source · {list}",
+    other: "{count} sources · {list}",
+  },
+  "mobile.agent-proposals.copy.block.noSources": "No sources given",
+  "mobile.agent-proposals.copy.block.noSupport":
+    "No support given. Check the change yourself before you confirm.",
+  "mobile.agent-proposals.copy.block.noSupportReader": "No support given.",
+  "mobile.agent-proposals.copy.block.confirm": "Confirm",
+  "mobile.agent-proposals.copy.block.confirmChoices": "Confirm with my choices",
+  "mobile.agent-proposals.copy.block.edit": "Edit",
+  "mobile.agent-proposals.copy.block.reject": "Reject",
+  "mobile.agent-proposals.copy.block.saveAndConfirm": "Save and confirm",
+  "mobile.agent-proposals.copy.block.cancel": "Cancel",
+  "mobile.agent-proposals.copy.block.marker": "Nothing saved until you confirm",
+  "mobile.agent-proposals.copy.block.offline":
+    "No connection since {time}. You can read proposals. Confirm, Edit and Reject come back when you reconnect, so a decision is never made on old data.",
+  "mobile.agent-proposals.copy.block.edited":
+    "Edited · {agent} proposed {value}",
+  "mobile.agent-proposals.copy.block.empty": "—",
+  "mobile.agent-proposals.copy.block.hours": "{hours} h",
+  "mobile.agent-proposals.copy.block.priority": "Priority {p}",
+  "mobile.agent-proposals.copy.block.spokenRow":
+    "{field}, now {now}, proposed {proposed}",
+  "mobile.agent-proposals.copy.block.failedTitle":
+    "Couldn’t load this proposal",
+  "mobile.agent-proposals.copy.block.failedChange":
+    "Nothing was changed. Try again, or open {code} to see the record.",
+  "mobile.agent-proposals.copy.block.failedCreate":
+    "Nothing was created. Try again.",
+  "mobile.agent-proposals.copy.block.tryAgain": "Try again",
+  "mobile.agent-proposals.copy.decision.confirmed": {
+    one: "Confirmed {count} change to {code}",
+    other: "Confirmed {count} changes to {code}",
+  },
+  "mobile.agent-proposals.copy.decision.rejected":
+    "Rejected {agent}’s proposal",
+  "mobile.agent-proposals.copy.decision.created":
+    "Created {code} from {agent}’s proposal",
+  "mobile.agent-proposals.copy.decision.open": "Open {code}",
+  "mobile.agent-proposals.copy.decision.undo": "Undo",
+  "mobile.agent-proposals.copy.reject.title": "Reject {agent}’s proposal?",
+  "mobile.agent-proposals.copy.reject.reason":
+    "Reason · required, {agent} gets this back",
+  "mobile.agent-proposals.copy.reject.count": "{length} / {max}",
+  "mobile.agent-proposals.copy.reject.keep": "Keep proposal",
+  "mobile.agent-proposals.copy.reject.reject": "Reject proposal",
+  "mobile.agent-proposals.copy.reject.barReject": "Reject",
+  "mobile.agent-proposals.copy.create.suggests":
+    "{agent} suggests {urgency}. A person always sets urgency.",
+  "mobile.agent-proposals.copy.create.priority": "Priority",
+  "mobile.agent-proposals.copy.create.priorityUnset":
+    "Set from urgency and criticality",
+  "mobile.agent-proposals.copy.create.prioritySaved":
+    "This is the priority saved.",
+  "mobile.agent-proposals.copy.provenance.confirmed":
+    "Proposed by {agent} · confirmed by {name}",
+  "mobile.agent-proposals.copy.provenance.edited":
+    "Proposed by {agent} · edited by {name}",
+  "mobile.agent-proposals.copy.provenance.someone": "someone",
+  "mobile.pms.copy.contents": "PM contents",
+  "mobile.pms.copy.checklist": "Checklist",
+  "mobile.pms.copy.instructions": "Work instructions",
+  "mobile.pms.copy.parts": "Planned parts",
+  "mobile.pms.copy.done": "Done",
+  "mobile.pms.copy.pmBack": "PM",
+  "mobile.pms.copy.checklistRefused":
+    "Hum didn’t accept a checklist step. It’s marked in Checklist. Your edits stay in this open form.",
+  "mobile.pms.copy.partsRefused":
+    "Hum didn’t accept a planned part. It’s marked in Planned parts. Your edits stay in this open form.",
+  "mobile.pms.copy.addStep": "Add step",
+  "mobile.pms.copy.fromTemplate": "Start from template",
+  "mobile.pms.copy.templatesOffline": "Connect to start from a template.",
+  "mobile.pms.copy.templatesEmpty": "No checklist templates at this site yet.",
+  "mobile.pms.copy.templatesFailed": "Couldn’t load templates. Try again.",
+  "mobile.pms.copy.templateTooMany":
+    "That template would make more than {max} steps.",
+  "mobile.pms.copy.templateAdded": "Added {count} steps from {name}.",
+  "mobile.pms.copy.noStepsTitle": "No checklist yet",
+  "mobile.pms.copy.noStepsBody":
+    "Add steps, or start from a template. Each work order from this PM gets a copy.",
+  "mobile.pms.copy.newStep": "New step",
+  "mobile.pms.copy.editStep": "Edit step",
+  "mobile.pms.copy.stepType": "Step type",
+  "mobile.pms.copy.stepLabel": "Step label",
+  "mobile.pms.copy.requiredLabel": "Required",
+  "mobile.pms.copy.required": "Required",
+  "mobile.pms.copy.optional": "Optional",
+  "mobile.pms.copy.section": "Section",
+  "mobile.pms.copy.sectionHelp":
+    "Steps with the same section show together. Leave blank for none.",
+  "mobile.pms.copy.noSection": "No section",
+  "mobile.pms.copy.minimum": "Minimum",
+  "mobile.pms.copy.maximum": "Maximum",
+  "mobile.pms.copy.unit": "Unit",
+  "mobile.pms.copy.limitsHelp": "Leave a limit blank for none.",
+  "mobile.pms.copy.moveUp": "Move up",
+  "mobile.pms.copy.moveDown": "Move down",
+  "mobile.pms.copy.removeStep": "Remove step",
+  "mobile.pms.copy.renameSection": "Section name",
+  "mobile.pms.copy.sectionSheet": "Section",
+  "mobile.pms.copy.sectionCount": "{count} steps",
+  "mobile.pms.copy.stepProblems.blank": "Name the step.",
+  "mobile.pms.copy.stepProblems.out_of_range":
+    "Use a number between −1,000,000,000,000 and 1,000,000,000,000.",
+  "mobile.pms.copy.stepProblems.limits_reversed":
+    "Make the maximum at least the minimum.",
+  "mobile.pms.copy.stepProblems.reading_only":
+    "Only reading steps have limits.",
+  "mobile.pms.copy.stepProblems.not_number": "Use a number, or leave it blank.",
+  "mobile.pms.copy.stepProblems.titleTooLong": "Use 200 characters or fewer.",
+  "mobile.pms.copy.stepProblems.sectionTooLong": "Use 120 characters or fewer.",
+  "mobile.pms.copy.stepProblems.unitTooLong": "Use 20 characters or fewer.",
+  "mobile.pms.copy.carriedStep.invalid":
+    "Hum couldn’t read this checklist. Check its steps and save again.",
+  "mobile.pms.copy.carriedStep.too_many_steps":
+    "A checklist holds up to 200 steps.",
+  "mobile.pms.copy.carriedStep.blank": "Name this step.",
+  "mobile.pms.copy.carriedStep.too_long": "A name in this step is too long.",
+  "mobile.pms.copy.carriedStep.out_of_range":
+    "A limit in this step is out of range.",
+  "mobile.pms.copy.carriedStep.limits_reversed":
+    "This step’s maximum is below its minimum.",
+  "mobile.pms.copy.carriedStep.reading_only": "Only reading steps have limits.",
+  "mobile.pms.copy.partName": "Part",
+  "mobile.pms.copy.quantity": "Quantity",
+  "mobile.pms.copy.addPart": "Add a part",
+  "mobile.pms.copy.removePart": "Remove {name}",
+  "mobile.pms.copy.removeThisPart": "Remove part",
+  "mobile.pms.copy.partsHelp":
+    "Up to {max} parts. Each work order from this PM lists them.",
+  "mobile.pms.copy.noPartsTitle": "No planned parts",
+  "mobile.pms.copy.noPartsBody": "Add the parts this work usually needs.",
+  "mobile.pms.copy.carriedPart.invalid":
+    "Hum couldn’t read these parts. Check them and save again.",
+  "mobile.pms.copy.carriedPart.too_many_parts": "Up to 100 parts.",
+  "mobile.pms.copy.carriedPart.part_name_blank": "Name the part.",
+  "mobile.pms.copy.carriedPart.too_long": "Use 200 characters or fewer.",
+  "mobile.pms.copy.carriedPart.quantity": "Use a quantity above 0.",
+  "mobile.pms.copy.saveFirstTitle": "Save this PM first",
+  "mobile.pms.copy.saveFirstBody":
+    "Work instructions belong to a saved PM. Save PM, then open setup again to add them.",
+  "mobile.pms.copy.saveOwn":
+    "Work instructions save on their own as soon as an upload or approval finishes. Save PM isn’t needed for them.",
+  "mobile.pms.copy.notIssuedTitle": "Not issued until approved",
+  "mobile.pms.copy.notIssuedBody":
+    "A safety procedure goes to work orders only once a version is approved.",
+  "mobile.pms.copy.addInstruction": "Add work instruction",
+  "mobile.pms.copy.noInstructionsTitle": "No work instructions yet",
+  "mobile.pms.copy.noInstructionsBody":
+    "Add a PDF or picture. Each work order from this PM is issued its newest version.",
+  "mobile.pms.copy.instructionsOffline":
+    "Connect to add or approve work instructions.",
+  "mobile.pms.copy.waitingLine": "{state} · Version {n} waiting for approval",
+  "mobile.pms.copy.instructionAdded": "Work instruction added.",
+  "mobile.pms.copy.instructionApproved": "Version {n} approved.",
+  "mobile.pms.copy.issuedNone":
+    "No work instructions were issued with this version.",
+  "mobile.pms.copy.currentVersion": "Current version",
+  "mobile.pms.copy.versionHistory": "Version history",
+  "mobile.pms.copy.versionNote":
+    "Saving changes creates a new version. The open work order keeps the version it was issued with.",
+  "mobile.pms.copy.historyAsideTitle": "Issued versions stay with each order",
+  "mobile.pms.copy.historyAsideBody":
+    "Open a version to see the checklist, instructions and parts it contained.",
+  "mobile.pms.copy.scheduleAndDefaults": "Schedule and defaults",
+  "mobile.pms.copy.byAt": "{name} · {when}",
+  "mobile.pms.copy.quantityLine": "Quantity {quantity}",
+  "mobile.pms.copy.noChecklist": "No checklist",
+  "mobile.pms.copy.noParts": "No planned parts",
+  "mobile.pms.copy.noVersionsTitle": "No versions yet",
+  "mobile.pms.copy.noVersionsBody":
+    "Hum records a version each time this PM is saved.",
+  "mobile.pms.copy.noConnection": "No connection",
+  "mobile.pms.copy.notRefreshed.history": "History didn’t refresh",
+  "mobile.pms.copy.notRefreshed.version": "Version didn’t refresh",
+  "mobile.pms.copy.notRefreshed.instructions":
+    "Work instructions didn’t refresh",
+  "mobile.pms.copy.notRefreshed.stale": "PMs didn’t refresh",
+  "mobile.pms.copy.showingFrom.stale": "Showing this list from {when}.",
+  "mobile.pms.copy.showingFrom.history": "Showing saved versions from {when}.",
+  "mobile.pms.copy.showingFrom.version":
+    "Showing this version as loaded {when}.",
+  "mobile.pms.copy.showingFrom.instructions":
+    "Showing work instructions from {when}.",
+  "mobile.pms.copy.needsConnectionTitle": "Connect to see this",
+  "mobile.pms.copy.needsConnectionBody":
+    "It hasn’t loaded on this phone yet. It loads when you’re connected.",
+  "mobile.pms.copy.loadFailedTitle": "Couldn’t load this",
+  "mobile.pms.copy.loadFailedBody": "Hum didn’t answer. Try again.",
+  "mobile.pms.copy.goneList": "You can no longer see PMs at this site.",
+  "mobile.pms.copy.goneBody": "You can no longer see this PM at this site.",
+  "mobile.pms.copy.issuedVersion": "Issued version",
+  "mobile.pms.copy.applyTitle": "Update this work order?",
+  "mobile.pms.copy.applyBody":
+    "PM saved as version {to}. Keep this order on version {from} or update it to version {to}.",
+  "mobile.pms.copy.applyBodyNew":
+    "PM saved as version {to}. Keep this order as it is or update it to version {to}.",
+  "mobile.pms.copy.orderStatus": "{code} · {status}",
+  "mobile.pms.copy.versionChange": "Version {from} → {to}",
+  "mobile.pms.copy.keepCurrent": "Keep current version",
+  "mobile.pms.copy.updateOrder": "Update work order",
+  "mobile.pms.copy.keepsTitle": "Work order keeps its version",
+  "mobile.pms.copy.keepsBody":
+    "It has already started. Its issued version and instructions stay in place.",
+  "mobile.pms.copy.keepsVersion": "Keeps version {n}",
+  "mobile.pms.copy.notAllowedKeeps":
+    "PM saved. {code} keeps the version it was issued.",
+  "mobile.pms.copy.notAllowedKeepsVersion":
+    "PM saved. {code} keeps version {n}, the version it was issued.",
+  "mobile.pms.copy.applied": "{code} now uses version {n}.",
+  "mobile.pms.copy.applyRefusedTitle": "Work order not updated",
+  "mobile.pms.copy.applyRefused.started":
+    "{code} started while you were deciding, so it keeps its issued version.",
+  "mobile.pms.copy.applyRefused.order_changed":
+    "This PM’s open work order changed while you were deciding.",
+  "mobile.pms.copy.applyRefused.pm_changed":
+    "This PM changed again while you were deciding. Save PM again to see its newest version.",
+  "mobile.pms.copy.applyRefused.not_allowed":
+    "Your role here no longer lets you update work orders.",
+  "mobile.pms.copy.applyRefused.unreachable":
+    "Couldn’t reach Hum. The work order wasn’t updated.",
+  "mobile.pms.copy.applyRefused.failed": "Hum didn’t update the work order.",
+  "mobile.pms.copy.orderHasVersion": "{code} has version {n}.",
+  "mobile.pms.copy.versionCurrent": "Version {n} · Current",
+  "mobile.pms.copy.checklistProblem":
+    "A checklist step needs fixing. Open Checklist to see it.",
+  "mobile.pms.copy.partsProblem":
+    "A planned part needs fixing. Open Planned parts to see it.",
+  "mobile.pms.copy.editSection": "Edit section",
+  "mobile.pms.copy.openVersion": "View version {n}",
 } as const satisfies Catalog;

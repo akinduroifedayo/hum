@@ -256,6 +256,29 @@ const hosts: Record<string, Host[]> = {
       grounds: ["bg-sheet"],
     },
   ],
+  "conflicts/AgentProposalsInbox.tsx": [
+    {
+      name: "Agent proposal rows on the tray",
+      fills: [fill("conflicts.css", ".inbox-row.is-skeleton")],
+      proofs: [
+        TRAY_PAINT,
+        ["conflicts/AgentProposalsInbox.tsx", /shell-tray inbox-tray-plane/],
+      ],
+      grounds: ["bg-tray"],
+    },
+    {
+      name: "Agent proposal sheet",
+      fills: [
+        fill("conflicts.css", ".inbox-skel"),
+        fill("agent-proposals.css", ".ap-block.is-skeleton"),
+      ],
+      proofs: [
+        SHEET_PAINT,
+        ["conflicts/AgentProposalsInbox.tsx", /shell-sheet inbox-sheet/],
+      ],
+      grounds: ["bg-sheet"],
+    },
+  ],
   "cost/CostLedger.tsx": [
     sheet("Cost ledger", ["cost/CostLedger.tsx", /CostLedgerSkeleton/]),
     recordPage("Cost ledger on the record page"),
@@ -511,16 +534,21 @@ const hosts: Record<string, Host[]> = {
   "shell/WorkSheet.tsx": [
     sheet("Work sheet", ["shell/WorkSheet.tsx", /shell-sheet|loc-sheet/]),
   ],
-  "pms/PmScreens.tsx": [
+  "pms/PmListStates.tsx": [
     own(
       "PM list, in its card on the wash",
       [
         paint(".wash-card", "bg-sheet"),
-        ["pms/PmScreens.tsx", /pm-table-wrap wash-card pm-skeleton/],
+        ["pms/PmListStates.tsx", /pm-table-wrap wash-card pm-skeleton/],
       ],
       ["bg-sheet"],
     ),
+  ],
+  "pms/PmScreens.tsx": [
     sheet("PM page and setup", ["pms/PmScreens.tsx", /shell-sheet pm-sheet/]),
+  ],
+  "pms/PmVersions.tsx": [
+    sheet("PM versions", ["pms/PmVersions.tsx", /shell-sheet pm-sheet/]),
   ],
   "sites/SitesPage.tsx": [
     own("Sites", [RAIL_PAINT, SHEET_PAINT], ["bg-sheet"]),

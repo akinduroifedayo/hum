@@ -5,11 +5,13 @@ import {
   type PmFieldProblem,
   type PmNext,
   type PmPausedBy,
+  type PmShownState,
   type PmStateFilter,
   type PmTolerance,
+  pmControlText,
   pmPercent,
 } from "@hum/session";
-import { type PmHappened, type PmStateKind, pmDayText } from "./pms-model.ts";
+import { type PmHappened, pmDayText } from "./pms-model.ts";
 
 export function countText(count: number) {
   return count === 1
@@ -44,14 +46,10 @@ export function filterText(filter: PmStateFilter) {
   }
 }
 
-export function stateText(kind: PmStateKind) {
-  switch (kind) {
-    case "next_due":
-      return t("web.pms.state.next_due");
-    case "awaiting_completion":
-      return t("web.pms.state.awaiting_completion");
-    case "not_scheduled":
-      return t("web.pms.state.not_scheduled");
+export function stateText(state: PmShownState) {
+  switch (state) {
+    case "on":
+      return pmControlText.on();
     case "paused":
       return t("web.pms.state.paused");
     case "switched_off":
@@ -132,12 +130,6 @@ export function toleranceText(tolerance: PmTolerance) {
   return tolerance.source === "site"
     ? t("web.pms.toleranceSite", { percent })
     : t("web.pms.tolerancePm", { percent });
-}
-
-export function pausedText(by: PmPausedBy) {
-  return by === "in_storage"
-    ? t("web.pms.pausedInStorage")
-    : t("web.pms.pausedOutOfService");
 }
 
 export function pausedStateText(by: PmPausedBy) {

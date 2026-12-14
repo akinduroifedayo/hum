@@ -9,6 +9,7 @@ import { perLanguage } from "@hum/i18n";
 import { t } from "@hum/i18n/server";
 import { recordKeyAt, recordText, t as sessionText } from "@hum/i18n/session";
 import {
+  type AgentProposalField,
   AI_FEATURES,
   type AuditEntryView,
   type AuditError,
@@ -35,6 +36,7 @@ import {
   defaultPrioritySetting,
   firstNameOf,
   type HoldReason,
+  isAgentProposalField,
   isRole,
   type LabourAccess,
   type LabourSetting,
@@ -58,6 +60,7 @@ import {
   pickLists,
   pmMeterChange,
   priorities,
+  proposalFieldLabel,
   proposalFieldLabels,
   readinessCheckLabels,
   readinessChecks,
@@ -66,9 +69,11 @@ import {
   roleName,
   roles,
   seesCommentHistory,
+  sortProposalFields,
   targetText,
   urgencies,
   urgencyLabels,
+  whatChanges,
   workTypeLabels,
   workTypes,
 } from "@hum/session";
@@ -83,6 +88,7 @@ import {
   rolesAt,
   siteVisibleTo,
 } from "./access.ts";
+import { AGENT_PROPOSALS_ACTOR } from "./agent-proposals.ts";
 import {
   type AuditName,
   auditColumn,
@@ -213,6 +219,8 @@ const SUBJECT_IS_ANOTHER_RECORD = [
   "work_order_time_cost",
   "site_other_cost_setting",
   "work_order_other_cost",
+  // An agent's proposal belongs to its work order's Activity (#572).
+  "agent_proposal",
   ...DOCUMENT_TABLES,
 ];
 /** Labour cost entries (#416): worded for each reader by rule 7. */
@@ -283,6 +291,7 @@ const KIND_SQL = `CASE e.table_name WHEN 'asset' THEN 'Assets' WHEN 'label_print
   WHEN 'equipment_flag' THEN 'Flags'
   WHEN 'pm' THEN 'Work orders' WHEN 'pm_cycle_outcome' THEN 'Work orders'
   WHEN 'work_order' THEN 'Work orders' WHEN 'media' THEN 'Work orders'
+  WHEN 'agent_proposal' THEN 'Work orders'
   WHEN 'work_order_time' THEN 'Work orders' WHEN 'work_order_closeout' THEN 'Work orders'
   WHEN 'checklist_step' THEN 'Work orders' WHEN 'checklist_result' THEN 'Work orders'
   WHEN 'checkpoint_result' THEN 'Work orders'
@@ -306,7 +315,7 @@ const ACTIVITY_SQL = `CASE
   WHEN e.table_name IN ('pm', 'pm_cycle_outcome', 'pm_ai_draft', 'pm_ai_field', 'pm_procedure', 'work_order', 'media', 'work_order_time', 'work_order_closeout', 'asset_downtime', 'request',
                         'checklist_step', 'checklist_result', 'checklist_signoff', 'checkpoint_result',
                         'closeout_draft', 'closeout_ai_field', 'work_order_time_cost',
-                        'work_order_other_cost') THEN 'Work'
+                        'work_order_other_cost', 'agent_proposal') THEN 'Work'
   WHEN e.table_name IN ${DOCUMENT_TABLES_SQL} THEN 'Documents'
   WHEN e.table_name = 'asset' AND e.action = 'update' AND cardinality(e.changed) > 0
        AND e.changed <@ ARRAY['state', 'location_id', 'parent_id'] THEN 'State and moves'
@@ -413,6 +422,8 @@ interface Row {
   company_wide: boolean;
   while_on_hold: boolean | null;
   copied_pm_count: number | null;
+  /** A work order change a person confirmed from an agent's proposal: the agent (#572). */
+  proposed_by: string | null;
 }
 
 /** SQL text with numbered parameters. */
@@ -458,6 +469,7 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
   const companyAdmin = sql.add(mayGiveCompanyRole(viewer.held));
   const handles = sql.add(mayDo(viewer.held, "handleEquipmentFlag"));
   const editsSiteDocuments = sql.add(mayDo(viewer.held, "editDocuments"));
+  const plans = sql.add(mayDo(viewer.held, "planWorkOrders"));
   const editsCompanyDocuments = sql.add(
     mayReadCompanyDocumentNotes(viewer.held),
   );
@@ -477,6 +489,8 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
            WHEN e.table_name IN ('pm_cycle_outcome', 'pm_procedure') THEN 'pm'
            WHEN e.table_name IN ${PM_DRAFT_TABLES_SQL} THEN (${PM_DRAFT_SUBJECT_SQL}).kind
            WHEN e.table_name = 'request' AND e.after_value ->> 'work_order_id' IS NOT NULL
+             THEN 'work_order'
+           WHEN e.table_name = 'agent_proposal' AND e.after_value ->> 'work_order_id' IS NOT NULL
              THEN 'work_order'
            WHEN e.table_name IN ${DOCUMENT_TABLES_SQL} THEN (${DOCUMENT_OWNER_SQL}).kind
            WHEN late_work.order_id IS NOT NULL THEN 'work_order'
@@ -510,7 +524,8 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
            WHEN e.table_name IN ${PM_DRAFT_TABLES_SQL} THEN (${PM_DRAFT_SUBJECT_SQL}).id::text
            WHEN e.table_name IN ('meter_reading','meter_decision') THEN
              (SELECT m.asset_id::text FROM meter m WHERE m.id=(e.after_value ->> 'meter_id')::uuid AND m.site_id=e.site_id)
-           WHEN e.table_name = 'request' AND e.after_value ->> 'work_order_id' IS NOT NULL
+           WHEN e.table_name IN ('request', 'agent_proposal')
+                AND e.after_value ->> 'work_order_id' IS NOT NULL
              THEN e.after_value ->> 'work_order_id'
            WHEN e.table_name IN ${DOCUMENT_TABLES_SQL} THEN (${DOCUMENT_OWNER_SQL}).id::text
            WHEN late_work.order_id IS NOT NULL THEN late_work.order_id
@@ -549,6 +564,14 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
                                  'work_order_other_cost')
             OR (e.site_id = ${site}::uuid AND e.table_name = 'request' AND e.action = 'update'
                 AND e.before_value ->> 'state' IS DISTINCT FROM e.after_value ->> 'state')
+            -- A proposal shows when made, decided for good or sent back,
+            -- never its Undo window; one with no work order yet only to
+            -- someone who could confirm it.
+            OR (e.site_id = ${site}::uuid AND e.table_name = 'agent_proposal'
+                AND (e.action = 'create'
+                     OR e.before_value ->> 'status' IS DISTINCT FROM e.after_value ->> 'status'
+                     OR e.created_by = ${sql.add(AGENT_PROPOSALS_ACTOR)})
+                AND (e.after_value ->> 'work_order_id' IS NOT NULL OR ${plans}::boolean))
             -- An AI draft shows only when a person dismisses it (issue 165): its
             -- confirm is the ledger's entries, and Hum's drafting isn't a decision.
             OR (e.site_id = ${site}::uuid AND e.table_name = 'closeout_draft' AND e.action = 'update'
@@ -610,7 +633,8 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
       coalesce(a.code, l.code, s.code, w.code, pm.code) AS code,
       CASE WHEN e.table_name = 'label_print' THEN 'QR labels'
         ELSE coalesce(a.name, hum_location_name(l,${sql.add(sessionText("session.records.unplacedAssets"))}), s.name, t.name, o.name, p.name, f.name, w.title, pm.title,
-                      left(e.after_value ->> 'description', 80)) END AS label
+                      left(e.after_value ->> 'description', 80),
+                      e.after_value -> 'proposed' ->> 'title') END AS label
     FROM visible e
     LEFT JOIN asset a ON e.subject_table = 'asset' AND a.id = e.subject_uuid AND a.site_id = ${site}::uuid
     LEFT JOIN location l ON e.subject_table = 'location' AND l.id = e.subject_uuid AND l.site_id = ${site}::uuid
@@ -750,6 +774,13 @@ const PAGE_COLUMNS = `e.id::text, e.table_name, e.record_id::text, e.action,
     THEN (SELECT count(*)::int FROM pm c WHERE c.site_id = e.site_id
             AND c.asset_id = (e.after_value ->> 'asset_id')::uuid
             AND c.copied_from_type_id IS NOT NULL) END AS copied_pm_count,
+  CASE WHEN e.table_name = 'work_order' THEN (
+    SELECT pa.name FROM agent_proposal p
+    JOIN audit_entry pe ON pe.table_name = 'agent_proposal' AND pe.record_id = p.id
+      AND pe.sync_txid = e.sync_txid
+    JOIN person pa ON pa.id = p.agent_id
+    WHERE p.work_order_id = e.record_id AND p.site_id = e.site_id
+    LIMIT 1) END AS proposed_by,
   CASE WHEN e.table_name = 'pm' AND e.action = 'update' AND e.after_value ->> 'meter_id' IS NOT NULL
     THEN (SELECT d.kind FROM meter_decision d
           WHERE d.site_id = e.site_id AND d.meter_id = (e.after_value ->> 'meter_id')::uuid
@@ -1157,6 +1188,76 @@ function nameplateFields(
   return fields;
 }
 
+const objectOf = (value: unknown): Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {};
+
+/** A proposal's fields in order; a create's blank ones were never proposed. */
+function proposedFields(after: Record<string, unknown>): AgentProposalField[] {
+  const proposed = objectOf(after.proposed);
+  return sortProposalFields(
+    Object.keys(proposed)
+      .filter(isAgentProposalField)
+      .filter((f) => after.kind !== "create" || proposed[f] !== null),
+  );
+}
+
+/**
+ * An agent's proposal (#572). Made: each field from the work order's value
+ * to the proposed one, and the agent's reason. Confirmed or edited: the
+ * agent, then each field from the proposed value to the saved one, with no
+ * before where the person kept it. Rejected: the agent and the reason in
+ * full. Closed or sent back: the action alone.
+ */
+function proposalFields(row: Row, context: ShowContext): AuditField[] {
+  const after = row.after_value;
+  const proposed = objectOf(after.proposed);
+  const fields = proposedFields(after);
+  const value = (field: AgentProposalField, from: Record<string, unknown>) =>
+    showValue("work_order", field, from[field], context);
+  const own = (column: string): AuditField => ({
+    name: columnName("agent_proposal", column),
+    before: null,
+    after: showValue("agent_proposal", column, after[column], context),
+  });
+  const shown = (list: AuditField[]) =>
+    list.filter((f) => f.before !== null || f.after !== null);
+  if (row.action === "create") {
+    const base = objectOf(after.base);
+    return [
+      ...shown(
+        fields.map((field) => ({
+          name: proposalFieldLabel(field),
+          before: value(field, base),
+          after: value(field, proposed),
+        })),
+      ),
+      own("reason"),
+    ];
+  }
+  if (row.before_value?.status === after.status) return [];
+  if (after.status === "rejected")
+    return [own("agent_id"), own("decision_reason")];
+  if (after.status !== "confirmed") return [];
+  const decision = objectOf(after.decision);
+  const saved = objectOf(decision.values);
+  const outcomes = objectOf(decision.outcomes);
+  return [
+    own("agent_id"),
+    ...shown(
+      fields.map((field) => ({
+        name: proposalFieldLabel(field),
+        before:
+          (outcomes[field] ?? "unchanged") === "unchanged"
+            ? null
+            : value(field, proposed),
+        after: value(field, saved),
+      })),
+    ),
+  ];
+}
+
 function fieldsOf(row: Row, context: ShowContext, emails: boolean) {
   const show = (column: string, value: unknown) =>
     showValue(row.table_name, column, value, context);
@@ -1224,6 +1325,7 @@ function fieldsOf(row: Row, context: ShowContext, emails: boolean) {
     return [];
   // Its action names the key by its last four; nothing else of it shows.
   if (row.table_name === "agent_key") return [];
+  if (row.table_name === "agent_proposal") return proposalFields(row, context);
   if (
     row.table_name === "person" &&
     row.action === "update" &&
@@ -2082,6 +2184,27 @@ const PM_SETTINGS = [
   "meter_lead_percent",
 ];
 
+/** `Agent proposal made · 3 fields`, `Agent proposal edited · Scheduled` (#572). */
+function proposalAction(row: Row): string {
+  const after = row.after_value;
+  const fields = proposedFields(after);
+  if (row.action === "create")
+    return t("server.audit.agentProposal.made", { count: fields.length });
+  if (row.before_value?.status === after.status)
+    return t("server.audit.agentProposal.backToWaiting");
+  if (after.status === "rejected")
+    return t("server.audit.agentProposal.rejected");
+  if (after.status === "closed") return t("server.audit.agentProposal.closed");
+  const outcomes = Object.values(objectOf(objectOf(after.decision).outcomes));
+  const edited = outcomes.some((o) => o !== "unchanged");
+  return t(
+    edited
+      ? "server.audit.agentProposal.edited"
+      : "server.audit.agentProposal.confirmed",
+    { fields: whatChanges(fields) },
+  );
+}
+
 function actionOf(row: Row, viewer: Viewer): string {
   const after = row.after_value;
   const before = row.before_value ?? {};
@@ -2220,6 +2343,8 @@ function actionOf(row: Row, viewer: Viewer): string {
     case "agent":
       if (row.action === "create") return t("server.audit.agent.added");
       break;
+    case "agent_proposal":
+      return proposalAction(row);
     case "agent_key": {
       const lastFour =
         typeof after.last_four === "string" ? after.last_four : "";
@@ -2591,7 +2716,10 @@ function toView(
   const subjectTable = SUBJECT_IS_ANOTHER_RECORD.includes(row.table_name)
     ? row.subject_table
     : row.table_name;
-  const created = row.action === "create" && row.table_name === subjectTable;
+  const created =
+    row.action === "create" &&
+    row.table_name === subjectTable &&
+    row.table_name !== "agent_proposal";
   const place = row.after_value.location_id;
   const location = typeof place === "string" ? names.get(place)?.name : null;
   const context = contextOf(row, names, viewer);
@@ -2640,6 +2768,7 @@ function toView(
     clockAhead,
     source: row.source,
     reason: recordText(row.event_reason_key, row.event_reason),
+    ...(row.proposed_by ? { proposedBy: row.proposed_by } : {}),
     ...(ledger
       ? {
           ai: {

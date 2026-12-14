@@ -1488,6 +1488,125 @@ describe("meter triggers on asset PMs (#519)", () => {
     assert.deepEqual(again.state, step.state);
   });
 
+  /** A fixed PM completed at 1,010 after its order stayed open past the 1,000 due point, also recorded overdue. */
+  const meterOnlyPastDue = () => {
+    const p = new Plant();
+    p.asset("gearbox-1", 0);
+    p.add("hours", {
+      kind: "asset",
+      time: null,
+      meter: meter(500, 0),
+      asset_ids: ["gearbox-1"],
+    });
+    p.read("gearbox-1", 20, 460);
+    p.read("gearbox-1", 40, 1_010);
+    p.step("hours", { type: "complete", day: 42 });
+    assert.deepEqual(
+      p.records.get("hours")?.map((r) => [r.cycle, r.outcome, r.due_reading]),
+      [
+        [2, "overdue", 1_000],
+        [1, "late", 500],
+      ],
+    );
+    assert.equal(p.pm("hours").meter_due, 1_500);
+    return p;
+  };
+  const confirmed1510: PmEvent = {
+    type: "completion_reading_confirmed",
+    reading: 1_510,
+    current: 1_510,
+    day: 45,
+  };
+
+  it("a fixed meter-only PM open past its next due point still steps on from a completion reading confirmed late", () => {
+    const p = meterOnlyPastDue();
+    const scored = structuredClone(p.records.get("hours"));
+    const step = p.step("hours", confirmed1510);
+    assert.equal(p.pm("hours").meter_due, 2_000);
+    assert.equal(p.pm("hours").open, null);
+    assert.deepEqual(step.effects, []);
+    assert.deepEqual(p.records.get("hours"), scored);
+  });
+
+  it("a fixed combined PM open past its next due date still restarts the meter from a completion reading confirmed late", () => {
+    const p = new Plant();
+    p.asset("compressor-2", 0);
+    p.add("service", {
+      kind: "asset",
+      time: {
+        interval_days: 90,
+        lead_days: 9,
+        start_day: 0,
+        tolerance_share: 0.1,
+      },
+      meter: meter(500, 0),
+      asset_ids: ["compressor-2"],
+    });
+    p.read("compressor-2", 100, 200);
+    p.step("service", { type: "complete", day: 185 });
+    const scored = structuredClone(p.records.get("service"));
+    assert.deepEqual(
+      scored?.map((r) => [r.cycle, r.outcome, r.due_day]),
+      [
+        [2, "overdue", 180],
+        [1, "late", 90],
+      ],
+    );
+    assert.equal(p.pm("service").meter_due, 700);
+    const step = p.step("service", {
+      type: "completion_reading_confirmed",
+      reading: 240,
+      current: 240,
+      day: 190,
+    });
+    assert.equal(p.pm("service").meter_due, 740);
+    assert.equal(p.pm("service").time_due, 270);
+    assert.deepEqual(step.effects, []);
+    assert.deepEqual(p.records.get("service"), scored);
+  });
+
+  it("corrects nothing after a skip that follows a completion made past a due point", () => {
+    const p = meterOnlyPastDue();
+    p.step("hours", { type: "skip", day: 43, reason: "Done on a breakdown" });
+    assert.equal(p.pm("hours").meter_due, 2_000);
+    p.step("hours", { ...confirmed1510, reading: 2_010, current: 1_010 });
+    assert.equal(p.pm("hours").meter_due, 2_000);
+  });
+
+  it("a state saved without the completion's next cycle still loads: corrected with no due point passed, else its due points stay", () => {
+    const saved = (state: PmState): PmState => {
+      const old = JSON.parse(JSON.stringify(state)) as PmState;
+      delete old.completed?.next_cycle;
+      return old;
+    };
+    const p = new Plant();
+    p.asset("gearbox-2", 0);
+    p.add("hours", {
+      kind: "asset",
+      time: null,
+      meter: meter(500, 0),
+      asset_ids: ["gearbox-2"],
+    });
+    p.read("gearbox-2", 20, 460);
+    p.step("hours", { type: "complete", day: 22 });
+    const plain = stepPm(saved(p.pm("hours")), {
+      type: "completion_reading_confirmed",
+      reading: 1_060,
+      current: 1_060,
+      day: 30,
+    });
+    assert.equal(plain.state.meter_due, 1_500);
+
+    // Which cycle the completion moved to can't be told, so 1,500 stays: its
+    // order opens, and the next completion is exact again.
+    const past = stepPm(saved(meterOnlyPastDue().pm("hours")), confirmed1510);
+    assert.equal(past.state.open?.due_reading, 1_500);
+    assert.deepEqual(past.records, []);
+    const next = stepPm(past.state, { type: "complete", day: 46 });
+    assert.equal(next.state.meter_due, 2_000);
+    assert.equal(next.state.completed?.next_cycle, next.state.cycle);
+  });
+
   it("refuses a correction with a reading or day that isn't usable", () => {
     const p = new Plant();
     p.asset("pump-4", 0);

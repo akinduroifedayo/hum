@@ -103,6 +103,12 @@ import {
   View,
   type ViewStyle,
 } from "react-native";
+import { provenanceByFact } from "../agent-proposals/model.ts";
+import type { PhoneProposals } from "../agent-proposals/phone.ts";
+import {
+  useWorkOrderProposals,
+  WorkOrderProposals,
+} from "../agent-proposals/WorkOrderProposals";
 import { showMenu } from "../asset-types/menu";
 import { LevelBanner } from "../asset-types/TypeScreen";
 import {
@@ -135,6 +141,7 @@ import { GuestEndDate } from "../people/GuestEndDate";
 import { OutlineButton } from "../people/ui";
 import { pmCopy } from "../pms/copy.ts";
 import { pmProvenance } from "../pms/model.ts";
+import { orderFlag } from "../pms/state-controls.ts";
 import { buttonLook } from "../primitives";
 import { useBack } from "../shell/back-handler.ts";
 import { useBottomInset, useTopInset } from "../shell/frame";
@@ -419,8 +426,24 @@ export interface PhoneWorkOrders {
   };
   revision: number;
   /** The site's PMs, to name a PM work order's PM, and Open PM when PMs may be read (#518). */
-  pms?: { list: readonly Pm[]; open: ((pmId: string) => void) | null };
+  pms?: {
+    list: readonly Pm[];
+    open: ((pmId: string) => void) | null;
+  };
+  /** Outside agents' proposals on a work order (#572); left out where none can be read. */
+  proposals?: PhoneProposals;
 }
+
+/**
+ * Draws the exact PM version an order was issued. The order page is a native
+ * Modal, so it calls this inside that Modal: a page drawn anywhere else in
+ * the shell stays hidden behind the order.
+ */
+type PmVersionPage = (version: {
+  pmId: string;
+  number: number;
+  back: { label: string; onPress: () => void };
+}) => ReactNode;
 
 export type WorkOrderOpen =
   | {
@@ -430,6 +453,8 @@ export type WorkOrderOpen =
       fromInbox?: true;
       fromPm?: string;
       action?: "hold";
+      /** From the Agent proposals list: scrolled to the proposal blocks (#572). */
+      toProposals?: true;
     }
   | {
       kind: "new";
@@ -677,6 +702,7 @@ export function NoWorkOrders({
 export function WorkOrderScreens({
   data,
   open,
+  pmVersion,
   onOpen,
   onClose,
   onMessage,
@@ -684,6 +710,7 @@ export function WorkOrderScreens({
 }: {
   data: PhoneWorkOrders;
   open: WorkOrderOpen;
+  pmVersion: PmVersionPage | null;
   onOpen: (open: WorkOrderOpen | null) => void;
   onClose: () => void;
   onMessage: (text: string) => void;
@@ -731,7 +758,9 @@ export function WorkOrderScreens({
       fromToday={open.fromToday}
       fromInbox={open.fromInbox}
       fromPm={open.fromPm}
+      pmVersion={pmVersion}
       openHold={open.action === "hold"}
+      toProposals={open.toProposals === true}
       onOpen={onOpen}
       onClose={onClose}
       onMessage={onMessage}
@@ -757,6 +786,7 @@ type Step =
   | { kind: "otherCost" }
   | { kind: "activity" }
   | { kind: "closeOut" }
+  | { kind: "pmVersion"; pmId: string; number: number }
   | {
       kind: "confirmFor";
       who: WaitingFor;
@@ -782,7 +812,9 @@ function WorkOrderPage({
   fromToday,
   fromInbox,
   fromPm,
+  pmVersion,
   openHold,
+  toProposals,
   onOpen,
   onClose,
   onMessage,
@@ -793,7 +825,9 @@ function WorkOrderPage({
   fromToday?: true;
   fromInbox?: true;
   fromPm?: string;
+  pmVersion: PmVersionPage | null;
   openHold: boolean;
+  toProposals: boolean;
   onOpen: (open: WorkOrderOpen) => void;
   onClose: () => void;
   onMessage: (text: string) => void;
@@ -857,6 +891,12 @@ function WorkOrderPage({
     step.kind === "page" ? onClose() : setStep({ kind: "page" });
   useBack(back);
   const events = data.eventsOf(order.id);
+  const agentProposals = useWorkOrderProposals(
+    data.proposals,
+    order.id,
+    order.version,
+  );
+  const agentSet = provenanceByFact(agentProposals.fields);
   // WO rule 20: Close waits for every photo and recording Hum hasn't verified.
   const waiting = data.media ? mediaWaiting(data.media.itemsOf(order.id)) : 0;
   // WO rule 8: once assigned, Start and Complete are for its people and a Supervisor.
@@ -877,8 +917,13 @@ function WorkOrderPage({
   const plan = planViewOf(order, data.schedule, mayPlan);
   const source = data.orders.find((other) => other.id === order.follow_up_of);
   const asset = data.assets.find((other) => other.id === order.asset_id);
+  const pmFlag = orderFlag(order, data.pms?.list ?? [], asset?.state);
   const provenance = pmProvenance(withPmNames(order, data.pms?.list ?? []));
   const openPm = data.pms?.open ?? null;
+  const plannedParts = (order.planned_parts ?? []).map((part, at) => ({
+    part,
+    id: `part-${at}`,
+  }));
   const checklist = data.checklist?.read(order);
   const canRunChecklist = mayRecordChecklist(
     order,
@@ -1503,6 +1548,11 @@ function WorkOrderPage({
             )}
           </HumText>
         </WorkAssetPlate>
+        {agentSet.nameplate?.map((line) => (
+          <HumText key={line} type="meta" color={colors.textSecondary}>
+            {line}
+          </HumText>
+        ))}
         {source ? (
           <TextButton
             align="start"
@@ -1563,7 +1613,27 @@ function WorkOrderPage({
       </>
     ),
     status: (
-      <StatusCard order={order} events={events} timeZone={data.timeZone} />
+      <>
+        <StatusCard order={order} events={events} timeZone={data.timeZone} />
+        {data.proposals ? (
+          <WorkOrderProposals
+            proposals={data.proposals}
+            state={agentProposals}
+            code={code}
+            timeZone={data.timeZone}
+            lists={{
+              ...data.schedule,
+              subTypes: data.subTypes,
+              today: siteToday(new Date(), data.timeZone),
+            }}
+            reveal={toProposals}
+            onReveal={(y) =>
+              scroll.current?.scrollTo({ y, animated: !reduceMotion })
+            }
+            onOpenWorkOrder={(id) => onOpen({ kind: "page", id })}
+          />
+        ) : null}
+      </>
     ),
     strip: (
       <>{order.version > 0 ? data.costOf?.(order.id, costRevision) : null}</>
@@ -1781,6 +1851,16 @@ function WorkOrderPage({
         ) : null}
         {provenance ? (
           <Group title={pmCopy.provenance} note={pmCopy.provenanceNote}>
+            {pmFlag ? (
+              <View key="flag" style={styles.row}>
+                <View style={styles.fill}>
+                  <Warning type="body-large">{pmFlag.title}</Warning>
+                  <HumText type="body" color={colors.textSecondary}>
+                    {pmFlag.body}
+                  </HumText>
+                </View>
+              </View>
+            ) : null}
             <Fact key="pm" label={pmCopy.provenance} value={provenance.name} />
             <Fact
               key="version"
@@ -1797,6 +1877,21 @@ function WorkOrderPage({
               label={pmCopy.onTimeWindow}
               value={provenance.window}
             />
+            {pmVersion && order.pm ? (
+              <View key="version-link" style={styles.row}>
+                <TextButton
+                  align="start"
+                  label={pmCopy.openVersion(order.pm.version)}
+                  onPress={() =>
+                    setStep({
+                      kind: "pmVersion",
+                      pmId: provenance.pmId,
+                      number: order.pm?.version ?? 0,
+                    })
+                  }
+                />
+              </View>
+            ) : null}
             {openPm ? (
               <View key="open" style={styles.row}>
                 <TextButton
@@ -1808,6 +1903,17 @@ function WorkOrderPage({
             ) : null}
           </Group>
         ) : null}
+        {plannedParts.length > 0 ? (
+          <Group title={pmCopy.parts}>
+            {plannedParts.map(({ part, id }) => (
+              <Fact
+                key={id}
+                label={part.name}
+                value={pmCopy.quantityLine(String(part.quantity))}
+              />
+            ))}
+          </Group>
+        ) : null}
         <Group title={words.plan} note={plan.plannerNote}>
           <Fact
             key="day"
@@ -1817,18 +1923,26 @@ function WorkOrderPage({
             spoken={plan.daySpoken}
             sub={plan.hours}
             warn={plan.needsDayAndShift}
+            agentSet={agentSet.day}
           />
           <Fact
             key="duration"
             label={words.estimatedDuration}
             value={plan.duration}
+            agentSet={agentSet.duration}
           />
-          <Fact key="lead" label={words.lead} value={plan.lead} />
+          <Fact
+            key="lead"
+            label={words.lead}
+            value={plan.lead}
+            agentSet={agentSet.lead}
+          />
           <Fact
             key="with"
             label={words.with}
             value={plan.with}
             sub={plan.ownTime}
+            agentSet={agentSet.with}
           />
           <Fact
             key="place"
@@ -1839,6 +1953,7 @@ function WorkOrderPage({
             key="problem"
             label={words.problem}
             value={order.description ?? words.none}
+            agentSet={agentSet.problem}
           />
         </Group>
         {data.media ? (
@@ -1869,7 +1984,8 @@ function WorkOrderPage({
           step.kind === "setBack" ||
           step.kind === "plan" ||
           step.kind === "confirmFor" ||
-          step.kind === "otherCost"
+          step.kind === "otherCost" ||
+          step.kind === "pmVersion"
             ? "no-hide-descendants"
             : "auto"
         }
@@ -2193,6 +2309,13 @@ function WorkOrderPage({
           }}
         />
       ) : null}
+      {step.kind === "pmVersion" && pmVersion
+        ? pmVersion({
+            pmId: step.pmId,
+            number: step.number,
+            back: { label: order.code ?? pmCopy.openWorkOrder, onPress: back },
+          })
+        : null}
     </Modal>
   );
 }
@@ -4253,6 +4376,7 @@ function Fact({
   spoken,
   sub,
   warn = false,
+  agentSet,
 }: {
   label: string;
   value: string;
@@ -4262,6 +4386,8 @@ function Fact({
   spoken?: string;
   sub?: string | null;
   warn?: boolean;
+  /** `Proposed by Plant Copilot · confirmed by Priya Nair` for a value an agent set (#572). */
+  agentSet?: readonly string[] | undefined;
 }) {
   const { colors } = useShell();
   return (
@@ -4292,6 +4418,11 @@ function Fact({
             {sub}
           </HumText>
         ) : null}
+        {agentSet?.map((line) => (
+          <HumText key={line} type="meta" color={colors.textSecondary}>
+            {line}
+          </HumText>
+        ))}
       </View>
     </View>
   );

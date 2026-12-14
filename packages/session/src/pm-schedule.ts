@@ -145,6 +145,12 @@ export interface PmState {
 
 export interface PmCompletedCycle {
   cycle: number;
+  /**
+   * The cycle the completion moved the PM to: not always `cycle` + 1, as each
+   * due point passed while the work order was open took a number too. Absent
+   * on states saved before it was kept.
+   */
+  next_cycle?: number;
   due_reading: number | null;
   governing: PmTrigger;
 }
@@ -1170,6 +1176,7 @@ function complete(out: PmStep, event: Extract<PmEvent, { type: "complete" }>) {
   s.last_completed_reading = s.reading;
   s.completed = {
     cycle: open.cycle,
+    next_cycle: s.cycle + 1,
     due_reading: open.due_reading,
     governing: gov,
   };
@@ -1466,7 +1473,10 @@ function completionReadingConfirmed(
   const done = s.completed;
   // A cycle ended since (a skip, or one recorded while off) set the start
   // point itself; nothing from the completion is left to correct.
-  const current = done != null && (s.open?.cycle ?? s.cycle) === done.cycle + 1;
+  // Without `next_cycle` it only shows when no due point passed meanwhile.
+  const current =
+    done != null &&
+    (s.open?.cycle ?? s.cycle) === (done.next_cycle ?? done.cycle + 1);
   s.last_completed_reading = reading;
   let start: number | null = null;
   if (current && done) start = completionStart(s, done, reading);

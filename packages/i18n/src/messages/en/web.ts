@@ -131,6 +131,98 @@ export const web = {
   "web.agents-copy.agentsCopy.onlyCompanyAdmin":
     "Only a company-level Admin can change {name}’s key.",
   "web.agents-copy.agentsCopy.youreAdminAt": "You’re Admin at {sites}.",
+  "web.agent-proposals-copy.proposalsCopy.segment": "Agent proposals",
+  "web.agent-proposals-copy.proposalsCopy.intro":
+    "Changes outside agents want to make at {site}. Nothing is saved until a person confirms.",
+  "web.agent-proposals-copy.proposalsCopy.allAgents": "All agents",
+  "web.agent-proposals-copy.proposalsCopy.newChip": "New",
+  "web.agent-proposals-copy.proposalsCopy.newWorkOrder": "New work order",
+  "web.agent-proposals-copy.proposalsCopy.newWorkOrderAt":
+    "New work order · {place}",
+  "web.agent-proposals-copy.proposalsCopy.openWorkOrder": "Open work order",
+  "web.agent-proposals-copy.proposalsCopy.aboutAgent": "About this agent",
+  "web.agent-proposals-copy.proposalsCopy.agent": "Agent",
+  "web.agent-proposals-copy.proposalsCopy.role": "Role",
+  "web.agent-proposals-copy.proposalsCopy.roleAt": "{role} at {site}",
+  "web.agent-proposals-copy.proposalsCopy.canWrite": "Can write",
+  "web.agent-proposals-copy.proposalsCopy.proposalsOnly": "Proposals only",
+  "web.agent-proposals-copy.proposalsCopy.key": "Key",
+  "web.agent-proposals-copy.proposalsCopy.keyEnding": "…{ending}",
+  "web.agent-proposals-copy.proposalsCopy.earlier": "Earlier from this agent",
+  "web.agent-proposals-copy.proposalsCopy.confirmedWord": "Confirmed",
+  "web.agent-proposals-copy.proposalsCopy.editedWord": "Edited",
+  "web.agent-proposals-copy.proposalsCopy.rejectedWord": "Rejected",
+  "web.agent-proposals-copy.proposalsCopy.keyConfirm": "C confirm",
+  "web.agent-proposals-copy.proposalsCopy.keyEdit": "E edit",
+  "web.agent-proposals-copy.proposalsCopy.field": "Field",
+  "web.agent-proposals-copy.proposalsCopy.now": "Now",
+  "web.agent-proposals-copy.proposalsCopy.proposed": "Proposed",
+  "web.agent-proposals-copy.proposalsCopy.basedOn": "Proposal was based on",
+  "web.agent-proposals-copy.proposalsCopy.changed": "Changed",
+  "web.agent-proposals-copy.proposalsCopy.notChanged":
+    "Not changed since the proposal",
+  "web.agent-proposals-copy.proposalsCopy.keepFor": "For {field} keep:",
+  "web.agent-proposals-copy.proposalsCopy.keepNow": "{value} (now)",
+  "web.agent-proposals-copy.proposalsCopy.keepProposed": "{value} (proposed)",
+  "web.agent-proposals-copy.proposalsCopy.why": "Why:",
+  "web.agent-proposals-copy.proposalsCopy.noSources": "No sources given",
+  "web.agent-proposals-copy.proposalsCopy.noSupport":
+    "No support given. Check the change yourself before you confirm.",
+  "web.agent-proposals-copy.proposalsCopy.noSupportReader": "No support given.",
+  "web.agent-proposals-copy.proposalsCopy.confirm": "Confirm",
+  "web.agent-proposals-copy.proposalsCopy.confirmChoices":
+    "Confirm with my choices",
+  "web.agent-proposals-copy.proposalsCopy.edit": "Edit",
+  "web.agent-proposals-copy.proposalsCopy.reject": "Reject",
+  "web.agent-proposals-copy.proposalsCopy.nothingSaved":
+    "Nothing saved until you confirm",
+  "web.agent-proposals-copy.proposalsCopy.saveAndConfirm": "Save and confirm",
+  "web.agent-proposals-copy.proposalsCopy.cancel": "Cancel",
+  "web.agent-proposals-copy.proposalsCopy.editedNote":
+    "Edited · {agent} proposed {value}",
+  "web.agent-proposals-copy.proposalsCopy.urgency": "Urgency",
+  "web.agent-proposals-copy.proposalsCopy.suggests":
+    "{agent} suggests {urgency}. A person always sets urgency.",
+  "web.agent-proposals-copy.proposalsCopy.setFromUrgency":
+    "Set from urgency and criticality",
+  "web.agent-proposals-copy.proposalsCopy.prioritySaved":
+    "This is the priority saved.",
+  "web.agent-proposals-copy.proposalsCopy.offline":
+    "No connection since {time}. You can read proposals. Confirm, Edit and Reject come back when you reconnect, so a decision is never made on old data.",
+  "web.agent-proposals-copy.proposalsCopy.confirmedToast": {
+    one: "Confirmed 1 change to {code}",
+    other: "Confirmed {count} changes to {code}",
+  },
+  "web.agent-proposals-copy.proposalsCopy.rejectedToast":
+    "Rejected {agent}’s proposal",
+  "web.agent-proposals-copy.proposalsCopy.createdToast":
+    "Created {code} from {agent}’s proposal",
+  "web.agent-proposals-copy.proposalsCopy.openCode": "Open {code}",
+  "web.agent-proposals-copy.proposalsCopy.rejectTitle":
+    "Reject {agent}’s proposal?",
+  "web.agent-proposals-copy.proposalsCopy.rejectReason":
+    "Reason · required, {agent} gets this back",
+  "web.agent-proposals-copy.proposalsCopy.rejectTooLong":
+    "Use 500 characters or fewer.",
+  "web.agent-proposals-copy.proposalsCopy.keepProposal": "Keep proposal",
+  "web.agent-proposals-copy.proposalsCopy.rejectProposal": "Reject proposal",
+  "web.agent-proposals-copy.proposalsCopy.emptyTitle": "Nothing to review",
+  "web.agent-proposals-copy.proposalsCopy.emptyBody":
+    "When an outside agent proposes a change you could make yourself, it waits here and in your Inbox.",
+  "web.agent-proposals-copy.proposalsCopy.queueFailed":
+    "Couldn’t load proposals",
+  "web.agent-proposals-copy.proposalsCopy.tryAgain": "Try again",
+  "web.agent-proposals-copy.proposalsCopy.oneFailed":
+    "Couldn’t load this proposal",
+  "web.agent-proposals-copy.proposalsCopy.oneFailedRecord":
+    "Nothing was changed. Try again, or open {code} to see the record.",
+  "web.agent-proposals-copy.proposalsCopy.oneFailedCreate":
+    "Nothing was created. Try again.",
+  "web.agent-proposals-copy.proposalsCopy.confirmedBy":
+    "Proposed by {agent} · confirmed by {name}",
+  "web.agent-proposals-copy.proposalsCopy.editedBy":
+    "Proposed by {agent} · edited by {name}",
+  "web.agent-proposals-copy.proposalsCopy.someone": "Someone",
   "web.ai-copy.aiCopy.ai": "AI settings",
   "web.ai-copy.aiCopy.settings": "Settings",
   "web.ai-copy.aiCopy.providerSetup": "AI provider setup",
@@ -5892,6 +5984,8 @@ export const web = {
     "Showing the saved PM. Dates and outcomes may have changed.",
   "web.pms.pmRefreshFailed": "Couldn’t refresh this PM. Showing the saved PM.",
   "web.pms.loading": "Loading PMs",
+  "web.pms.controlUnread":
+    "Hum’s answer didn’t arrive, and this PM couldn’t be read again. Check it before you try again.",
   "web.pms.loadingPm": "Loading PM",
   "web.pms.accessTitle": "You can’t open this PM",
   "web.pms.accessBody": "Your access to this site has changed.",
@@ -6016,4 +6110,114 @@ export const web = {
   "web.pms.siteToleranceFailed": "The site tolerance didn’t save. Try again.",
   "web.pms.siteToleranceLoadFailed": "The site tolerance didn’t load.",
   "web.pms.siteToleranceValue": "{percent}% each side",
+
+  "web.pm-contents.when": "{date}, {time}",
+  "web.pm-contents.stamp": "{name} · {when}",
+  "web.pm-contents.tooManySteps": "A PM checklist holds up to {max} steps.",
+  "web.pm-contents.stepRefused":
+    "Hum couldn’t save this step. Edit it and try again.",
+  "web.pm-contents.tooManyParts": "Up to {max} planned parts on one PM.",
+  "web.pm-contents.partRefused":
+    "Hum couldn’t save this part. Edit it and try again.",
+  "web.pm-contents.stepProblem": "Checklist step {n}: {text}",
+  "web.pm-contents.partProblem": "Planned part {n}: {text}",
+  "web.pm-contents.refusedStarted":
+    "Work started on {code} before the update. It keeps its version.",
+  "web.pm-contents.refusedOrderChanged":
+    "{code} is no longer this PM’s open work order. Nothing changed on it.",
+  "web.pm-contents.refusedPmChanged":
+    "The PM changed again after this save. Nothing changed on {code}.",
+  "web.pm-contents.refusedNotAllowed":
+    "You can no longer update work orders at this site.",
+  "web.pm-contents.refusedFailed":
+    "The update didn’t go through. Nothing changed on {code}.",
+  "web.pm-contents.contents": "PM contents",
+  "web.pm-contents.checklist": "Checklist",
+  "web.pm-contents.instructions": "Work instructions",
+  "web.pm-contents.parts": "Planned parts",
+  "web.pm-contents.edit": "Edit",
+  "web.pm-contents.close": "Close",
+  "web.pm-contents.moveSectionUp": "Move section {name} up",
+  "web.pm-contents.moveSectionDown": "Move section {name} down",
+  "web.pm-contents.templateTooBig":
+    "{name} doesn’t fit. A PM checklist holds up to {max} steps.",
+  "web.pm-contents.templateCopied":
+    "Steps from {name} added. Save PM to keep them.",
+  "web.pm-contents.templateAfterSave":
+    "Save PM first, then you can save these steps as a template.",
+  "web.pm-contents.addPart": "Add part",
+  "web.pm-contents.removePart": "Remove part {n}",
+  "web.pm-contents.noParts": "No planned parts yet.",
+  "web.pm-contents.instructionsOwn":
+    "Work instructions save on their own, not with Save PM. Each change makes a new PM version.",
+  "web.pm-contents.instructionsNewPm":
+    "Save this PM first, then add its work instructions.",
+  "web.pm-contents.instructionsUnapproved":
+    "A safety procedure goes out on work orders only once it is approved.",
+  "web.pm-contents.instructionsLoading": "Loading work instructions…",
+  "web.pm-contents.templateFailed": "Hum didn’t save the template. Try again.",
+  "web.pm-contents.currentVersion": "Current version · {number}",
+  "web.pm-contents.currentVersionBody": "Saving creates a new version.",
+  "web.pm-contents.currentVersionOpen":
+    "Saving creates a new version. The open order keeps its issued version.",
+  "web.pm-contents.offlineDraftBody":
+    "Your checklist and schedule changes are still in this draft.",
+  "web.pm-contents.versionRow": "Version {number}",
+  "web.pm-contents.versionCurrent": "Version {number} · Current",
+  "web.pm-contents.history": "Version history",
+  "web.pm-contents.historyLoading": "Loading versions…",
+  "web.pm-contents.historyFailedTitle": "History didn’t refresh",
+  "web.pm-contents.historySavedFrom": "Showing saved versions from {when}.",
+  "web.pm-contents.historyOfflineFrom":
+    "No connection. Showing saved versions from {when}.",
+  "web.pm-contents.historyLoadFailedTitle": "Version history didn’t load",
+  "web.pm-contents.historyOfflineTitle": "Version history needs a connection",
+  "web.pm-contents.historyOfflineBody":
+    "Hum hasn’t saved this PM’s versions on this device. Connect to see them.",
+  "web.pm-contents.historyEmpty": "No versions yet",
+  "web.pm-contents.historyEmptyBody":
+    "Hum records a version each time this PM changes.",
+  "web.pm-contents.versionFailedTitle": "Version didn’t refresh",
+  "web.pm-contents.versionSavedFrom":
+    "Showing this version as saved on {when}.",
+  "web.pm-contents.versionLoading": "Loading version…",
+  "web.pm-contents.versionLoadFailedTitle": "This version didn’t load",
+  "web.pm-contents.versionOfflineTitle": "This version needs a connection",
+  "web.pm-contents.versionOfflineBody":
+    "Hum hasn’t saved this version on this device. Connect to see it.",
+  "web.pm-contents.versionOfflineFrom":
+    "No connection. Showing this version as saved on {when}.",
+  "web.pm-contents.versionReadOnly":
+    "A version never changes. This is what the PM carried then.",
+  "web.pm-contents.backToOrder": "Back to {code}",
+  "web.pm-contents.scheduleAndDefaults": "Schedule and defaults",
+  "web.pm-contents.issuedInstructions": "Issued work instructions",
+  "web.pm-contents.noSteps": "No steps",
+  "web.pm-contents.noInstructions": "No work instructions",
+  "web.pm-contents.noPlannedParts": "No planned parts",
+  "web.pm-contents.askTitle": "Update this work order?",
+  "web.pm-contents.askBody":
+    "PM saved as version {to}. Keep this order on version {from} or update it to version {to}.",
+  "web.pm-contents.askBodyNew":
+    "PM saved as version {to}. Keep this order as it is or update it to version {to}.",
+  "web.pm-contents.orderLine": "{code} · {status}",
+  "web.pm-contents.orderMove": "Version {from} → {to} · Due {date}",
+  "web.pm-contents.orderMoveNew": "Update to version {to} · Due {date}",
+  "web.pm-contents.keepVersion": "Keep current version",
+  "web.pm-contents.updateOrder": "Update work order",
+  "web.pm-contents.updating": "Updating…",
+  "web.pm-contents.applyOffline": "Connect to update this work order.",
+  "web.pm-contents.updated": "{code} now carries version {number}",
+  "web.pm-contents.keepsTitle": "Work order keeps its version",
+  "web.pm-contents.keepsStarted":
+    "It has already started. Its issued version and instructions stay in place.",
+  "web.pm-contents.keepsNotAllowed":
+    "PM saved. Only a Planner can update the open order, so it keeps its issued version.",
+  "web.pm-contents.keepsLine": "Keeps version {number} · Due {date}",
+  "web.pm-contents.keepsLineNone": "Keeps its issued contents · Due {date}",
+  "web.pm-contents.carriesNow": "{code} carries version {number}.",
+  "web.pm-contents.noOpenOrderNow": "This PM has no open work order now.",
+  "web.pm-contents.checking": "Checking the work order…",
+  "web.pm-contents.done": "Done",
+  "web.pm-contents.plannedParts": "Planned parts",
 } as const satisfies Catalog;

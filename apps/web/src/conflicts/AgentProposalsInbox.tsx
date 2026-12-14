@@ -1,0 +1,748 @@
+import {
+  type AgentProposalDetail,
+  type AgentProposalQueueRow,
+  type AgentProposalSource,
+  type AgentProposalView,
+  siteClock,
+  type WorkOrdersView,
+  whatChanges,
+} from "@hum/session";
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { Badge } from "@/badge.tsx";
+import type {
+  AgentProposalsApi,
+  ProposalFailure,
+} from "../agent-proposals-api.ts";
+import { proposalsCopy as copy } from "../agent-proposals-copy.ts";
+import {
+  agentChips,
+  confirmBody,
+  decisionToast,
+  earlierWord,
+  keepOpen,
+  nextAfter,
+  type ProposalPick,
+  proposalKey,
+  refusalOf,
+  roleText,
+  rowTitle,
+  startUndo,
+  stillHidden,
+  trayRows,
+  whenText,
+  withDecided,
+} from "../agent-proposals-model.ts";
+import { agentsCopy } from "../agents-copy.ts";
+import { conflictsCopy } from "../conflicts-copy.ts";
+import { inboxScreen } from "../conflicts-model.ts";
+import { Icon } from "../shell/Icon.tsx";
+import { EmptyView, LoadFailed } from "../shell/States.tsx";
+import type { ToastAction } from "../shell/Toast.tsx";
+import type { Layout } from "../shell-model.ts";
+import { age } from "../triage-model.ts";
+import type { WorkOrdersApi } from "../work-orders-api.ts";
+import { type BlockKeys, ProposalBlock } from "./ProposalBlock.tsx";
+import { ProposalUndoToast } from "./ProposalUndoToast.tsx";
+import { SheetHead, SheetTitle } from "./SheetParts.tsx";
+import { useProposalUndo } from "./useProposalUndo.ts";
+
+const POLL_MS = 15_000;
+
+type Queue =
+  | { kind: "loading" }
+  | { kind: "loaded"; rows: AgentProposalQueueRow[]; at: number }
+  | { kind: "failed" };
+
+type Detail =
+  | { kind: "loading"; id: string }
+  | { kind: "loaded"; id: string; detail: AgentProposalDetail }
+  | { kind: "failed"; id: string };
+
+/** Records a source can open from here. */
+const OPENS: ReadonlySet<AgentProposalSource["kind"]> = new Set([
+  "work_order",
+  "asset",
+  "location",
+]);
+
+/**
+ * Conflict Inbox › `Agent proposals` (DESIGN.md #554, layout B): agent
+ * chips and rows oldest first in the tray, one proposal in the sheet, and
+ * the agent in the 260px rail. Compact web pushes the sheet over the list.
+ * A decision leaves the list at once; Undo brings it back.
+ */
+export function AgentProposalsInbox({
+  api,
+  workOrders,
+  siteId,
+  siteName,
+  timeZone,
+  layout,
+  online,
+  segments,
+  notify,
+  onOpenRecord,
+  onCountsChanged,
+}: {
+  api: AgentProposalsApi;
+  /** The site's people, shifts and crews, read once Edit needs them. */
+  workOrders?: Pick<WorkOrdersApi, "list">;
+  siteId: string;
+  siteName: string;
+  timeZone: string;
+  layout: Layout;
+  online: boolean;
+  /** The tray's segmented control, shared with the other segments. */
+  segments: ReactNode;
+  notify: (text: string, done?: boolean, action?: ToastAction) => void;
+  onOpenRecord: (table: string, id: string) => void;
+  onCountsChanged: () => void;
+}) {
+  const [queue, setQueue] = useState<Queue>({ kind: "loading" });
+  const [agent, setAgent] = useState<string | null>(null);
+  const [gone, setGone] = useState<ReadonlySet<string>>(new Set());
+  const [selected, setSelected] = useState<string | null>(null);
+  const [detail, setDetail] = useState<Detail | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [options, setOptions] = useState<WorkOrdersView | null>(null);
+  const [pushed, setPushed] = useState(false);
+  const blockKeys = useRef<BlockKeys>(null);
+  const mainRef = useRef<HTMLElement>(null);
+  const backRef = useRef<HTMLButtonElement>(null);
+  const listScroll = useRef(0);
+  const counts = useRef(onCountsChanged);
+  counts.current = onCountsChanged;
+
+  const all = queue.kind === "loaded" ? queue.rows : [];
+  const chips = useMemo(
+    () => agentChips(trayRows(all, null, gone)),
+    [all, gone],
+  );
+  const rows = useMemo(() => trayRows(all, agent, gone), [all, agent, gone]);
+  const index = rows.findIndex((r) => r.id === selected);
+  const compact = layout === "compact";
+  const row = index >= 0 ? rows[index] : compact ? undefined : rows[0];
+  const screen = inboxScreen(layout, pushed, row !== undefined);
+
+  const queueAsked = useRef(0);
+  const closed = useRef(new Set<string>());
+  const openId = useRef<string | null>(null);
+  openId.current = compact && !pushed ? null : (row?.id ?? null);
+  const reloadQueue = useCallback(() => {
+    const ask = ++queueAsked.current;
+    void api.queue(siteId).then((result) => {
+      if (ask !== queueAsked.current) return;
+      if (result.ok) {
+        const read = result.value.proposals;
+        const open = openId.current;
+        setQueue((was) => ({
+          kind: "loaded",
+          rows: was.kind === "loaded" ? keepOpen(was.rows, read, open) : read,
+          at: Date.now(),
+        }));
+        setGone((was) =>
+          stillHidden(was, result.value.proposals, closed.current),
+        );
+      } else if (result.error.error !== "no_connection")
+        setQueue((was) => (was.kind === "loaded" ? was : { kind: "failed" }));
+    });
+  }, [api, siteId]);
+
+  const detailAsked = useRef(0);
+  const loadDetail = useCallback(
+    (id: string, quiet = false) => {
+      const ask = ++detailAsked.current;
+      if (!quiet) setDetail({ kind: "loading", id });
+      void api.detail(id).then((result) => {
+        if (ask !== detailAsked.current) return;
+        if (result.ok) setDetail({ kind: "loaded", id, detail: result.value });
+        else if (!quiet) setDetail({ kind: "failed", id });
+      });
+    },
+    [api],
+  );
+
+  useEffect(() => {
+    reloadQueue();
+  }, [reloadQueue]);
+  const shownId = row?.id ?? null;
+  useEffect(() => {
+    if (shownId) loadDetail(shownId);
+    else setDetail(null);
+  }, [shownId, loadDetail]);
+  const quietRef = useRef(() => {});
+  quietRef.current = () => {
+    reloadQueue();
+    if (shownId && detail?.kind === "loaded") loadDetail(shownId, true);
+  };
+  useEffect(() => {
+    if (!online) return;
+    const timer = setInterval(() => {
+      if (document.visibilityState === "visible") quietRef.current();
+    }, POLL_MS);
+    return () => clearInterval(timer);
+  }, [online]);
+
+  useEffect(() => {
+    if (pushed && (!compact || (queue.kind !== "loading" && !row)))
+      setPushed(false);
+  }, [pushed, compact, queue.kind, row]);
+  const screenWas = useRef(screen);
+  useLayoutEffect(() => {
+    const was = screenWas.current;
+    screenWas.current = screen;
+    const main = mainRef.current;
+    if (!main || was === screen) return;
+    if (screen === "detail") {
+      main.scrollTop = 0;
+      backRef.current?.focus();
+    } else if (screen === "list" && was === "detail") {
+      main.scrollTop = listScroll.current;
+      main
+        .querySelector<HTMLElement>(
+          selected ? `[data-row-id="${CSS.escape(selected)}"]` : ".inbox-title",
+        )
+        ?.focus({ preventScroll: true });
+    }
+  });
+
+  const needOptions = () => {
+    if (options || !workOrders) return;
+    void workOrders.list(siteId).then((result) => {
+      if (result.ok) setOptions(result.value);
+    });
+  };
+
+  const undoing = useProposalUndo({
+    api,
+    online,
+    onClosed: (id) => {
+      closed.current.add(id);
+      reloadQueue();
+      counts.current();
+    },
+  });
+
+  const view = detail?.kind === "loaded" ? detail.detail.proposal : null;
+  const put = (next: AgentProposalView) =>
+    setDetail((was) =>
+      was?.kind === "loaded" && was.id === next.id
+        ? { ...was, detail: { ...was.detail, proposal: next } }
+        : was,
+    );
+  const leave = (id: string) => {
+    const next = nextAfter(rows, id);
+    setSelected(next);
+    closed.current.delete(id);
+    setGone((was) => new Set([...was, id]));
+    // After the reject dialog has closed and handed focus back.
+    requestAnimationFrame(() => {
+      const listed = next
+        ? document.querySelector<HTMLElement>(
+            `.ap-row[data-row-id="${CSS.escape(next)}"]`,
+          )
+        : null;
+      (listed ?? backRef.current)?.focus();
+    });
+  };
+
+  const refused = (shown: AgentProposalView, failure: ProposalFailure) => {
+    const refusal = refusalOf(failure);
+    if (refusal.kind === "replace") {
+      put(refusal.view);
+      if (refusal.toast) notify(refusal.toast);
+    } else if (refusal.kind === "decided")
+      put(withDecided(shown, refusal.state, refusal.decided));
+    else if (refusal.kind === "toast") notify(refusal.text);
+    else {
+      if (refusal.toast) notify(refusal.toast);
+      loadDetail(shown.id, true);
+    }
+    reloadQueue();
+    counts.current();
+  };
+
+  const decide = async (
+    shown: AgentProposalView,
+    decision:
+      | { kind: "confirm"; pick: ProposalPick }
+      | { kind: "reject"; reason: string },
+  ): Promise<boolean> => {
+    if (busy || !online) return false;
+    setBusy(true);
+    const result =
+      decision.kind === "confirm"
+        ? await api.confirm(shown.id, confirmBody(shown, decision.pick))
+        : await api.reject(shown.id, decision.reason);
+    setBusy(false);
+    if (!result.ok) {
+      if (result.error.error === "no_connection")
+        notify(copy.offline(siteClock(new Date().toISOString(), timeZone)));
+      else refused(shown, result.error);
+      return false;
+    }
+    const made = result.value.work_order;
+    const text = decisionToast(shown, decision, made);
+    leave(shown.id);
+    if (shown.kind === "create" && made) {
+      // A created record is kept, like any other: no Undo.
+      notify(text, true, {
+        label: copy.openCode(made.code),
+        run: () => onOpenRecord("work_order", made.id),
+      });
+      reloadQueue();
+    } else undoing.start(startUndo(shown.id, text, Date.now()));
+    counts.current();
+    return true;
+  };
+
+  const undo = async () => {
+    const u = undoing.take();
+    if (!u || busy) return;
+    setBusy(true);
+    const result = await api.undo(u.id);
+    setBusy(false);
+    if (result.ok) {
+      setGone((was) => new Set([...was].filter((id) => id !== u.id)));
+      setSelected(u.id);
+      if (compact) setPushed(true);
+      reloadQueue();
+      counts.current();
+    } else {
+      const refusal = refusalOf(result.error);
+      notify(
+        refusal.kind === "toast"
+          ? refusal.text
+          : refusal.kind === "reload" && refusal.toast
+            ? refusal.toast
+            : conflictsCopy.tooLateToUndo,
+      );
+      closed.current.add(u.id);
+      reloadQueue();
+    }
+  };
+
+  const move = (step: number) => {
+    if (rows.length === 0) return;
+    const at = Math.max(0, index);
+    const next = rows[(at + step + rows.length) % rows.length];
+    if (next) setSelected(next.id);
+  };
+
+  const keyRef = useRef<(e: KeyboardEvent) => void>(() => {});
+  keyRef.current = (e: KeyboardEvent) => {
+    if (document.querySelector("dialog[open]")) return;
+    const key = proposalKey(e);
+    if (!key) return;
+    if (key === "next" || key === "previous") {
+      e.preventDefault();
+      move(key === "next" ? 1 : -1);
+      return;
+    }
+    // The list shows no values, so C and E act only where the block shows.
+    if (screen === "list") return;
+    e.preventDefault();
+    if (key === "confirm") blockKeys.current?.confirm();
+    else blockKeys.current?.edit();
+  };
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => keyRef.current(e);
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, []);
+
+  const open = (id: string) => {
+    setSelected(id);
+    if (!compact) return;
+    listScroll.current = mainRef.current?.scrollTop ?? 0;
+    setPushed(true);
+  };
+  const openSource = (s: AgentProposalSource) => onOpenRecord(s.kind, s.id);
+  const position = { at: Math.max(0, index) + 1, total: rows.length };
+  const crumb = row?.record?.code ?? copy.newWorkOrder;
+
+  const tray = (
+    <div className="inbox-tray">
+      <div className="tray-head inbox-tray-head">
+        <h1 className="hum-type-title-page inbox-title" tabIndex={-1}>
+          {conflictsCopy.title}
+        </h1>
+        <p className="inbox-intro">{copy.intro(siteName)}</p>
+        {segments}
+        {queue.kind === "loaded" && chips[0] && chips[0].count > 0 ? (
+          <fieldset className="inbox-chips ap-chips">
+            <legend className="sr-only">{copy.segment}</legend>
+            {chips.map((c) => (
+              <button
+                key={c.id ?? "all"}
+                type="button"
+                aria-pressed={agent === c.id}
+                className={`inbox-chip ap-chip${agent === c.id ? " is-on" : ""}`}
+                title={c.name}
+                onClick={() => {
+                  setAgent(c.id);
+                  setSelected(null);
+                }}
+              >
+                <span className="ap-chip-name">{c.name}</span>
+                <span className="inbox-count">
+                  {c.count.toLocaleString("en-GB")}
+                </span>
+              </button>
+            ))}
+          </fieldset>
+        ) : null}
+      </div>
+      {queue.kind === "loading" ? (
+        <ul className="inbox-rows" aria-hidden="true">
+          {[0, 1, 2].map((n) => (
+            <li key={n} className="inbox-row is-skeleton" />
+          ))}
+        </ul>
+      ) : (
+        <ul className="inbox-rows">
+          {rows.map((r) => {
+            const on = compact ? r.id === selected : r.id === row?.id;
+            return (
+              <li key={r.id}>
+                <button
+                  type="button"
+                  className={`inbox-row ap-row${on ? " is-selected" : ""}`}
+                  aria-current={on ? "true" : undefined}
+                  data-row-id={r.id}
+                  onClick={() => open(r.id)}
+                >
+                  <span className="inbox-row-line">
+                    {r.record ? (
+                      <span className="hum-tag-id is-tray">
+                        {r.record.code}
+                      </span>
+                    ) : (
+                      <span className="ap-new">{copy.newChip}</span>
+                    )}
+                    <span className="ap-age">
+                      {age(r.created_at, new Date())}
+                    </span>
+                  </span>
+                  <span className="inbox-row-text">
+                    <span className="inbox-name">{rowTitle(r)}</span>
+                    <span className="inbox-what">{whatChanges(r.fields)}</span>
+                    <span className="inbox-who ap-who" title={r.agent.name}>
+                      <Icon id="source-agent" size={12} />
+                      <span>{r.agent.name}</span>
+                    </span>
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
+  );
+
+  const head = (
+    <SheetHead
+      crumbs={[conflictsCopy.title, copy.segment, crumb]}
+      position={position}
+      onMove={move}
+    />
+  );
+  const sheet =
+    queue.kind === "failed" ? (
+      <LoadFailed
+        title={copy.queueFailed}
+        body={
+          online ? conflictsCopy.loadFailedBody : conflictsCopy.loadOfflineBody
+        }
+        offline={!online}
+        onRetry={reloadQueue}
+      />
+    ) : queue.kind === "loaded" && rows.length === 0 ? (
+      <EmptyView
+        art={{ icon: "approval", tone: "clear" }}
+        title={copy.emptyTitle}
+        body={copy.emptyBody}
+      />
+    ) : !row || !detail || detail.kind === "loading" ? (
+      <SheetSkeleton />
+    ) : detail.kind === "failed" ? (
+      <article className="inbox-sheet-body">
+        {compact ? null : head}
+        <LoadFailed
+          title={copy.oneFailed}
+          body={
+            row.record
+              ? copy.oneFailedRecord(row.record.code)
+              : copy.oneFailedCreate
+          }
+          offline={!online}
+          onRetry={() => loadDetail(row.id)}
+          actions={
+            row.record ? (
+              <button
+                type="button"
+                className="inbox-link"
+                onClick={() =>
+                  row.record && onOpenRecord("work_order", row.record.id)
+                }
+              >
+                {copy.openWorkOrder}
+              </button>
+            ) : null
+          }
+        />
+      </article>
+    ) : view ? (
+      <article
+        className="inbox-sheet-body"
+        aria-labelledby={`ap-title-${view.id}`}
+      >
+        {compact ? null : head}
+        <RecordHeader
+          view={view}
+          siteName={siteName}
+          pushed={compact}
+          onOpen={(id) => onOpenRecord("work_order", id)}
+        />
+        <ProposalBlock
+          key={view.id}
+          view={view}
+          online={online}
+          offlineSince={siteClock(
+            new Date(
+              queue.kind === "loaded" ? queue.at : Date.now(),
+            ).toISOString(),
+            timeZone,
+          )}
+          timeZone={timeZone}
+          busy={busy}
+          options={options}
+          keys={blockKeys}
+          onNeedOptions={needOptions}
+          onConfirm={(pick) => decide(view, { kind: "confirm", pick })}
+          onReject={(reason) => decide(view, { kind: "reject", reason })}
+          onOpenSource={openSource}
+          canOpen={(s) => OPENS.has(s.kind)}
+        />
+        {compact && detail.kind === "loaded" ? (
+          <AgentRail detail={detail.detail} timeZone={timeZone} />
+        ) : null}
+      </article>
+    ) : null;
+
+  const rail =
+    !compact && detail?.kind === "loaded" && row ? (
+      <aside
+        className="shell-rail inbox-rail ap-rail"
+        aria-label={copy.aboutAgent}
+      >
+        <AgentRail detail={detail.detail} timeZone={timeZone} />
+      </aside>
+    ) : null;
+
+  const queueAt = queue.kind === "loaded" ? queue.at : null;
+  return (
+    <>
+      {layout === "wide" ? (
+        <aside
+          className="shell-tray inbox-tray-plane"
+          aria-label={conflictsCopy.title}
+        >
+          {tray}
+        </aside>
+      ) : null}
+      <main
+        ref={mainRef}
+        className={`shell-sheet inbox-sheet${screen === "split" ? "" : ` is-${screen}`}`}
+      >
+        {/* A shown block carries the same sentence in place of its buttons. */}
+        {!online && queueAt !== null && !view ? (
+          <p className="inbox-offline" role="status">
+            <Icon id="wifi-off" size={16} />
+            <span>
+              {copy.offline(
+                siteClock(new Date(queueAt).toISOString(), timeZone),
+              )}
+            </span>
+          </p>
+        ) : null}
+        {screen === "list" ? (
+          <>
+            {tray}
+            {queue.kind === "loading" || row ? null : (
+              <div className="inbox-work">{sheet}</div>
+            )}
+          </>
+        ) : screen === "detail" ? (
+          <>
+            <div className="inbox-pushed-head">
+              <SheetHead
+                back={{ onBack: () => setPushed(false), ref: backRef }}
+                position={position}
+                onMove={move}
+              />
+            </div>
+            <div className="inbox-work">{sheet}</div>
+          </>
+        ) : (
+          <div className="inbox-work">{sheet}</div>
+        )}
+      </main>
+      {layout === "wide"
+        ? (rail ?? <aside className="shell-rail inbox-rail" />)
+        : null}
+      {undoing.undo ? (
+        <ProposalUndoToast
+          text={undoing.undo.text}
+          onUndo={() => void undo()}
+          onHold={undoing.hold}
+        />
+      ) : null}
+    </>
+  );
+}
+
+/** The record the proposal is for, or a create's preview header. */
+function RecordHeader({
+  view,
+  siteName,
+  pushed,
+  onOpen,
+}: {
+  view: AgentProposalView;
+  siteName: string;
+  pushed: boolean;
+  onOpen: (id: string) => void;
+}) {
+  const place = view.place;
+  const path = [
+    siteName,
+    ...(place?.path ?? []),
+    ...(place?.asset ? [place.asset.name] : []),
+  ].join(" › ");
+  const create = view.kind === "create";
+  const title = create
+    ? ((view.rows.find((r) => r.field === "title")?.proposed.value as
+        | string
+        | null) ?? copy.newWorkOrder)
+    : (view.record?.title ?? "");
+  return (
+    <div className="inbox-record ap-record-head">
+      <span className="inbox-record-tile" aria-hidden="true">
+        <Icon id="work-order" size={22} />
+      </span>
+      <span className="inbox-record-text">
+        <span className="inbox-record-name">
+          {create ? (
+            <span className="ap-new">{copy.newChip}</span>
+          ) : view.record ? (
+            <span className="hum-tag-id">{view.record.code}</span>
+          ) : null}
+          <SheetTitle id={`ap-title-${view.id}`} pushed={pushed}>
+            <span className="inbox-name">{title}</span>
+          </SheetTitle>
+        </span>
+        <span className="inbox-meta">{path}</span>
+        {view.record ? (
+          <button
+            type="button"
+            className="inbox-link"
+            onClick={() => view.record && onOpen(view.record.id)}
+          >
+            {copy.openWorkOrder}
+          </button>
+        ) : null}
+      </span>
+    </div>
+  );
+}
+
+/** `About this agent`, `Earlier from this agent` and `Keys`. */
+function AgentRail({
+  detail,
+  timeZone,
+}: {
+  detail: AgentProposalDetail;
+  timeZone: string;
+}) {
+  const { proposal } = detail;
+  const earlier = detail.earlier.filter((e) => earlierWord(e.state) !== null);
+  const now = new Date();
+  return (
+    <div className="inbox-rail-body ap-rail-body">
+      <h3 className="inbox-rail-title">{copy.aboutAgent}</h3>
+      <dl className="inbox-kv is-rail">
+        <div>
+          <dt>{copy.agent}</dt>
+          <dd className="ap-rail-agent">
+            <Badge variant="agent">{agentsCopy.badge}</Badge>
+            <span>{proposal.agent.name}</span>
+          </dd>
+        </div>
+        <div>
+          <dt>{copy.role}</dt>
+          <dd>{roleText(proposal)}</dd>
+        </div>
+        <div>
+          <dt>{copy.canWrite}</dt>
+          <dd>{copy.proposalsOnly}</dd>
+        </div>
+        <div>
+          <dt>{copy.key}</dt>
+          <dd className="wo-mono">
+            {proposal.agent.key_ending
+              ? copy.keyEnding(proposal.agent.key_ending)
+              : conflictsCopy.none}
+          </dd>
+        </div>
+      </dl>
+      {earlier.length > 0 ? (
+        <>
+          <h3 className="inbox-rail-title">{copy.earlier}</h3>
+          <ul className="ap-earlier">
+            {earlier.map((e) => (
+              <li key={e.id}>
+                <span className="ap-earlier-line">
+                  {e.record ? (
+                    <span className="hum-tag-id is-tray">{e.record.code}</span>
+                  ) : null}
+                  <span>{whatChanges(e.fields)}</span>
+                </span>
+                <span className="inbox-meta">
+                  {earlierWord(e.state)} ·{" "}
+                  <time className="wo-mono" dateTime={e.at}>
+                    {whenText(e.at, now, timeZone)}
+                  </time>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : null}
+      <h3 className="inbox-rail-title">{conflictsCopy.keys}</h3>
+      <p className="inbox-meta">{conflictsCopy.keyMove}</p>
+      <p className="inbox-meta">{copy.keyConfirm}</p>
+      <p className="inbox-meta">{copy.keyEdit}</p>
+    </div>
+  );
+}
+
+function SheetSkeleton() {
+  return (
+    <div className="inbox-sheet-body inbox-skeleton" aria-hidden="true">
+      <span className="inbox-skel is-pill" />
+      <span className="inbox-skel is-title" />
+      <span className="inbox-skel" />
+      <span className="ap-block is-skeleton" />
+    </div>
+  );
+}

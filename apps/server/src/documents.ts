@@ -52,6 +52,7 @@ import {
   partCountOf,
   partLengthOf,
   phoneDocumentsToKeep,
+  pmInstructionRows,
   type WorkOrderDocuments,
   type WorkOrderDocumentsInput,
   workOrderDocumentsView,
@@ -459,6 +460,17 @@ export async function canSeeDocumentUpdate(
   if (!row) return false;
   const { powers } = await accessIn(db, personId, row);
   return powers.open && powers.edit;
+}
+
+/** Whether the person may open the document, as an agent's cited source is read (#572). */
+export async function canOpenDocument(
+  db: Db,
+  personId: string,
+  documentId: string,
+): Promise<boolean> {
+  const row = await documentRow(db, documentId, "AND d.deleted_at IS NULL");
+  if (!row) return false;
+  return (await accessIn(db, personId, row)).powers.open;
 }
 
 const ownerOf = (row: DocumentRow): DocumentOwner => ({
@@ -890,6 +902,7 @@ async function workOrderRow(db: Db, id: string): Promise<WorkOrderRow | null> {
 async function instructionsOf(
   db: Db,
   workOrderId: string,
+  owner: "work_order_id" | "pm_id" = "work_order_id",
 ): Promise<InstructionRecord[]> {
   const documents = await db.query<{
     id: string;
@@ -899,7 +912,7 @@ async function instructionsOf(
     issued_version_id: string | null;
   }>(
     `SELECT d.id, d.title, d.safety, d.archived_at, d.issued_version_id FROM document d
-     WHERE d.work_order_id = $1 AND d.deleted_at IS NULL
+     WHERE d.${owner} = $1 AND d.deleted_at IS NULL
      ORDER BY lower(d.title), d.created_at, d.id`,
     [workOrderId],
   );
@@ -1045,6 +1058,12 @@ export function createDocumentsService({
       return {
         owner: { kind, id, name: scope.name },
         documents,
+        ...(kind === "pm" && {
+          instructions: pmInstructionRows(
+            await instructionsOf(pool, id, "pm_id"),
+            access.powers,
+          ),
+        }),
         powers: access.powers,
         max_file_bytes: await maxBytes(pool, scope),
       };

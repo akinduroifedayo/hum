@@ -20,6 +20,13 @@ import type { Json } from "@hum/sync";
 import { radius, spacing } from "@hum/tokens";
 import { type ReactNode, useEffect, useState } from "react";
 import { AccessibilityInfo, StyleSheet, TextInput, View } from "react-native";
+import { CreatePreview } from "../agent-proposals/CreatePreview";
+import { proposalsWaiting } from "../agent-proposals/model.ts";
+import { ProposalsList } from "../agent-proposals/ProposalsList";
+import {
+  type InboxProposals,
+  proposalOfItem,
+} from "../agent-proposals/phone.ts";
 import { InfoRow, Section, WideButton } from "../asset-types/ui";
 import { timeText } from "../audit/model.ts";
 import { RowPill } from "../locations/LocationRow";
@@ -112,6 +119,8 @@ interface Props {
   swipeRead?: SwipeRead | undefined;
   /** A feed row was tapped: open its record, or wait for it to arrive. */
   onTarget: (target: RowTarget) => void;
+  /** Outside agents' proposals (#572); left out where the person has none to decide. */
+  proposals?: InboxProposals | undefined;
 }
 
 function useTicking(on: boolean): number {
@@ -141,6 +150,7 @@ export function InboxTab({
   feed,
   swipeRead,
   onTarget,
+  proposals,
 }: Props) {
   const now = useTicking(
     inbox.items.some(
@@ -251,6 +261,9 @@ export function InboxTab({
           held={held}
           inbox={inbox}
           requests={requests?.data}
+          agentProposals={
+            proposals ? proposalsWaiting(proposals.queue.state) : null
+          }
           timeZone={timeZone}
           feed={feed}
           swipeRead={swipeRead}
@@ -259,6 +272,33 @@ export function InboxTab({
         />
       </>
     );
+
+  if (list === "agent_proposals") {
+    if (!proposals) return null;
+    const opened = proposalOfItem(openId);
+    return opened ? (
+      <View style={styles.page}>
+        <CreatePreview
+          key={opened}
+          proposals={proposals.phone}
+          proposalId={opened}
+          timeZone={timeZone}
+          lists={proposals.lists}
+          toast={proposals.toast}
+          onOpenWorkOrder={proposals.onOpenWorkOrder}
+          onDone={() => onOpen(null)}
+        />
+      </View>
+    ) : (
+      <PushIn>
+        <ProposalsList
+          proposals={proposals.queue}
+          siteName={siteName}
+          onOpen={proposals.onOpen}
+        />
+      </PushIn>
+    );
+  }
 
   // All done (#822): the quiet line on the wash, no card or tile.
   const nothing = (

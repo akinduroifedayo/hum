@@ -48,6 +48,8 @@ import {
 } from "react";
 import { Alert, AppState, Linking, StyleSheet, View } from "react-native";
 import { actorOf } from "./actor.ts";
+import type { PhoneProposals } from "./agent-proposals/phone.ts";
+import { useAgentProposals } from "./agent-proposals/useAgentProposals.ts";
 import { AiSettingsScreen } from "./ai/AiSettingsScreen";
 import { AssetTypesScreen } from "./asset-types/AssetTypesScreen";
 import { assetTypesApi } from "./asset-types/api.ts";
@@ -170,6 +172,7 @@ import { newPeopleMemory } from "./people/model.ts";
 import { PeopleScreen } from "./people/PeopleScreen";
 import { shareLink } from "./people/ui";
 import { pmsApi } from "./pms/api.ts";
+import { pmReadCache } from "./pms/contents.ts";
 import { refusalText as pmRefusalText } from "./pms/model.ts";
 import type { PhonePms } from "./pms/PmsScreen";
 import {
@@ -660,6 +663,15 @@ export function SignedIn({
     online: connection === "online" && !networkDown,
     syncedAt: profile.syncedAt,
   });
+  // Outside agents' proposals (#572), kept here for the Inbox row and badge on every tab.
+  const agentProposals = useAgentProposals({
+    server,
+    token,
+    siteId,
+    enabled: session !== null && !guest && hasInbox(held),
+    online: connection === "online" && !networkDown,
+    syncedAt: profile.syncedAt,
+  });
   // Self-hosted push (#414): this session's device, and a tapped push.
   usePushRegistration({ platform, server, token, siteId });
   const [pushTap, pushTapOpened] = usePushTap();
@@ -768,6 +780,7 @@ export function SignedIn({
     () => (siteId ? pmsApi(server, token, siteId) : null),
     [server, token, siteId],
   );
+  const pmReads = useMemo(() => (pmApi ? pmReadCache() : null), [pmApi]);
   const heldKey = held.join();
   const timeZone = session ? currentSite(session).time_zone : null;
   const requestsData = useMemo(() => {
@@ -1661,10 +1674,11 @@ export function SignedIn({
   });
   const pmMay = pmCapabilities(workRoles, guest);
   const pms: PhonePms | undefined =
-    opened && pmRecords && pmFacts && pmApi && siteId && pmMay.read
+    opened && pmRecords && pmFacts && pmApi && pmReads && siteId && pmMay.read
       ? {
           siteId,
           siteName: currentSite(shown).name,
+          timeZone: currentSite(shown).time_zone,
           today: siteToday(new Date(), currentSite(shown).time_zone),
           held: pmRecords.held,
           online: connection === "online" && !networkDown,
@@ -1674,6 +1688,7 @@ export function SignedIn({
           crews: schedule.crews.filter((crew) => crew.archived_at === null),
           subTypes: subTypesFor(subTypes, "preventive"),
           api: pmApi,
+          reads: pmReads,
           audit: recordAudit,
           skip: (pmId, target, reason, becausePaused) =>
             written(skipPmCycle(opened, pmId, target, reason, becausePaused)),
@@ -1690,6 +1705,15 @@ export function SignedIn({
           onLost,
         }
       : undefined;
+  const phoneProposals: PhoneProposals = {
+    api: agentProposals.api,
+    online: agentProposals.online,
+    offlineSince: profile.syncedAt,
+    decided: agentProposals.decided,
+    undone: agentProposals.undone,
+    sync: onLocalWrite,
+  };
+  const proposalsShown = !guest && hasInbox(held);
   const workOrders: PhoneWorkOrders | undefined =
     opened && mayReadRecords
       ? {
@@ -2052,6 +2076,7 @@ export function SignedIn({
             api: connection === "online" && !networkDown ? weekCalls : null,
             refresh: onLocalWrite,
           },
+          ...(proposalsShown && { proposals: phoneProposals }),
           revision,
         }
       : undefined;
@@ -2352,6 +2377,10 @@ export function SignedIn({
             inbox={{
               data: inbox,
               requests,
+              proposals:
+                proposalsShown && !agentProposals.state.hidden
+                  ? { queue: agentProposals, phone: phoneProposals }
+                  : undefined,
               feed:
                 !guest && hasInbox(held)
                   ? {

@@ -25,6 +25,7 @@ import {
   NEEDS_DAY_AND_SHIFT,
   needsDayAndShift,
   type Priority,
+  pmPartLine,
   priorities,
   type ReadinessCheckName,
   readinessCheckLabels,
@@ -63,6 +64,8 @@ import {
   keptChoices,
   restoreWorkOrderScroll,
 } from "../activity-return.ts";
+import type { AgentProposalsApi } from "../agent-proposals-api.ts";
+import { provenanceOf } from "../agent-proposals-model.ts";
 import {
   ChipMenu,
   ChipMenuRows,
@@ -81,6 +84,7 @@ import {
 import { draftConfirmation, draftOpen } from "../close-out-draft-model.ts";
 import { closeOutTimeRows } from "../close-out-model.ts";
 import { FieldMark, OpenClashes } from "../conflicts/FieldReview.tsx";
+import { RecordProposals } from "../conflicts/RecordProposals.tsx";
 import { ReviewBadge, ReviewBanner } from "../conflicts/ReviewBanner.tsx";
 import { CostSection, CostStrip } from "../cost/CostSection.tsx";
 import { createCostApi } from "../cost-api.ts";
@@ -220,6 +224,8 @@ import {
   SegmentedControl,
   SegmentedControlItem,
 } from "@/segmented-control.tsx";
+import { pmOrderPausedBy } from "../pm-state-model.ts";
+import { PmOrderFlag } from "../pms/PmSwitch.tsx";
 import { pmDayText, pmRangeText } from "../pms-model.ts";
 import { onChoice } from "../segments.ts";
 import {
@@ -278,11 +284,20 @@ export interface WorkOrdersPageProps {
   onOpenAsset: (id: string) => void;
   /** Opens the PM a work order was made from (#518). */
   onOpenPm?: (id: string) => void;
+  /** Opens the exact PM version an order carries, with Back to the order (#521). */
+  onOpenPmVersion?: (
+    id: string,
+    number: number,
+    from: { workOrderId: string; code: string },
+  ) => void;
   onDowntimeChanged: () => void;
   /** Opens Settings › Crews & shifts, read-only for most roles (#157). */
   onCrews?: () => void;
   /** Instructions and documents (#173). */
   documents?: DocumentsApi;
+  /** Outside agents' waiting proposals, shown on the record (#572). */
+  proposals?: AgentProposalsApi;
+  onProposalCountsChanged?: () => void;
 }
 
 export function WorkOrdersPage({
@@ -309,9 +324,12 @@ export function WorkOrdersPage({
   onWorkOrdersOpened,
   onOpenAsset,
   onOpenPm,
+  onOpenPmVersion,
   onDowntimeChanged,
   onCrews,
   documents,
+  proposals,
+  onProposalCountsChanged,
 }: WorkOrdersPageProps) {
   const site = currentSite(session);
   const compact = layout === "compact";
@@ -1704,6 +1722,29 @@ export function WorkOrdersPage({
                       />
                     ) : null
                   }
+                  proposals={
+                    proposals ? (
+                      <RecordProposals
+                        key={`proposals-${order.id}`}
+                        api={proposals}
+                        workOrderId={order.id}
+                        record={order}
+                        code={codeOf(order)}
+                        timeZone={site.time_zone}
+                        online={online}
+                        options={view}
+                        notify={notify}
+                        onChanged={() => loadDetail(order.id)}
+                        onCountsChanged={onProposalCountsChanged}
+                        onOpenSource={(s) =>
+                          s.kind === "asset" ? onOpenAsset(s.id) : open(s.id)
+                        }
+                        canOpen={(s) =>
+                          s.kind === "work_order" || s.kind === "asset"
+                        }
+                      />
+                    ) : null
+                  }
                   breakIn={breakIn.has(order.id)}
                   source={orders.find(
                     (other) => other.id === order.follow_up_of,
@@ -1746,6 +1787,11 @@ export function WorkOrdersPage({
                   subTypes={subTypes}
                   timeZone={site.time_zone}
                   placeText={placeText(order)}
+                  assetState={
+                    order.asset_id
+                      ? assetById.get(order.asset_id)?.state
+                      : undefined
+                  }
                   assetPlate={
                     asset ? (
                       <div className="wo-asset-plate">
@@ -1822,6 +1868,7 @@ export function WorkOrdersPage({
                       : undefined
                   }
                   {...(onOpenPm ? { onOpenPm } : {})}
+                  {...(onOpenPmVersion ? { onOpenPmVersion } : {})}
                   onActivity={() => setRailTab("activity")}
                   onCrews={onCrews}
                   holdPanel={holdPanel}
@@ -2488,6 +2535,7 @@ function WorkOrderSheet({
   rail,
   checklist,
   documents,
+  proposals,
   breakIn,
   source,
   followUps,
@@ -2497,6 +2545,7 @@ function WorkOrderSheet({
   subTypes,
   timeZone,
   placeText,
+  assetState,
   assetPlate,
   plan,
   planner,
@@ -2511,6 +2560,7 @@ function WorkOrderSheet({
   onMarkMissing,
   onOpenAsset,
   onOpenPm,
+  onOpenPmVersion,
   onActivity,
   onCrews,
   holdPanel,
@@ -2535,6 +2585,8 @@ function WorkOrderSheet({
   closeOut: ReactNode;
   checklist: ReactNode;
   documents: ReactNode;
+  /** Waiting agent proposals, under the header and status block. */
+  proposals?: ReactNode;
   plan: PlanContext;
   /** The person plans work here (they see controls, not the planner note). */
   planner: boolean;
@@ -2549,6 +2601,7 @@ function WorkOrderSheet({
   subTypes: readonly WorkSubType[];
   timeZone: string;
   placeText: string;
+  assetState: string | undefined;
   assetPlate: ReactNode;
   viewer: Viewer;
   may: (action: Action) => boolean;
@@ -2560,6 +2613,11 @@ function WorkOrderSheet({
   onMarkMissing: (mediaId: string, kind: MediaKind) => void;
   onOpenAsset?: () => void;
   onOpenPm?: (id: string) => void;
+  onOpenPmVersion?: (
+    id: string,
+    number: number,
+    from: { workOrderId: string; code: string },
+  ) => void;
   onActivity: () => void;
   onCrews?: () => void;
   holdPanel: HoldPanelView | null;
@@ -2586,6 +2644,12 @@ function WorkOrderSheet({
       onOpen={onActivity}
     />
   );
+  const proposedBy = (fields: readonly string[]) => {
+    const line = provenanceOf(detail.agent_fields, fields);
+    return line ? (
+      <span className="wo-plan-sub ap-provenance">{line}</span>
+    ) : null;
+  };
   const two = layout.columns === 2;
   return (
     <article className={`wo-record${two ? " is-two" : ""}`}>
@@ -2602,13 +2666,16 @@ function WorkOrderSheet({
             {breakIn ? <BreakInPill /> : null}
             <span className="wo-priority-chip">{header.chip}</span>
           </p>
+          {proposedBy(["priority"])}
           <h1 className="wo-title">{order.title}</h1>
+          {proposedBy(["title"])}
           <p className="hum-type-meta wo-meta">
             <span>{workTypeLine(order, subTypes)}</span>
             {mark("work_type")}
             {mark("sub_type_id")}
             <span>{header.finish}</span>
           </p>
+          {proposedBy(["work_type", "sub_type_id"])}
           {creator ? (
             <p className="wo-row-meta">
               {t("web.workOrders.startedBy", {
@@ -2646,6 +2713,7 @@ function WorkOrderSheet({
               timeZone={timeZone}
             />
           )}
+          {proposals}
           {strip}
         </>
       )}
@@ -2704,6 +2772,11 @@ function WorkOrderSheet({
                       )}
                       {mark("scheduled_day")}
                       {mark("scheduled_shift_id")}
+                      {proposedBy([
+                        "scheduled_day",
+                        "scheduled_shift_id",
+                        "scheduled_start_time",
+                      ])}
                       {block.shiftLine ? (
                         <span className="wo-plan-sub wo-mono">
                           {block.shiftLine}
@@ -2716,6 +2789,7 @@ function WorkOrderSheet({
                     <dd className="wo-mono">
                       {block.hours}
                       {mark("estimated_hours")}
+                      {proposedBy(["estimated_hours"])}
                     </dd>
                   </div>
                   <div>
@@ -2727,6 +2801,7 @@ function WorkOrderSheet({
                     >
                       {block.lead}
                       {mark("lead_id")}
+                      {proposedBy(["lead_id"])}
                     </dd>
                   </div>
                   <div>
@@ -2735,6 +2810,7 @@ function WorkOrderSheet({
                       {block.with}
                       {mark("assignee_ids")}
                       {mark("crew_id")}
+                      {proposedBy(["assignee_ids", "crew_id"])}
                       <span className="wo-plan-sub">{words.eachLogs}</span>
                       {onCrews ? (
                         <button
@@ -2797,13 +2873,44 @@ function WorkOrderSheet({
                     </dd>
                   </div>
                   {order.pm ? (
-                    <PmProvenance pm={order.pm} onOpen={onOpenPm} />
+                    <PmProvenance
+                      pm={order.pm}
+                      assetState={assetState}
+                      onOpen={onOpenPm}
+                      onOpenVersion={
+                        onOpenPmVersion && order.pm
+                          ? (number) =>
+                              order.pm &&
+                              onOpenPmVersion(order.pm.id, number, {
+                                workOrderId: order.id,
+                                code: order.code ?? words.columns.workOrder,
+                              })
+                          : undefined
+                      }
+                    />
+                  ) : order.pm_meter?.asset_paused ? (
+                    <PmOrderFlag by={pmOrderPausedBy(assetState)} />
+                  ) : null}
+                  {order.planned_parts?.length ? (
+                    <div className="wo-plan-wide">
+                      <dt>{t("web.pm-contents.plannedParts")}</dt>
+                      <dd>
+                        <ul className="wo-planned-parts">
+                          {order.planned_parts.map((part) => (
+                            <li key={`${part.name}-${part.quantity}`}>
+                              {pmPartLine(part)}
+                            </li>
+                          ))}
+                        </ul>
+                      </dd>
+                    </div>
                   ) : null}
                   <div className="wo-plan-wide">
                     <dt>{words.problem}</dt>
                     <dd className="wo-problem-text">
                       {order.description ?? words.none}
                       {mark("description")}
+                      {proposedBy(["description"])}
                     </dd>
                   </div>
                 </dl>
@@ -3354,14 +3461,21 @@ function OpenFailed({
  */
 function PmProvenance({
   pm,
+  assetState,
   onOpen,
+  onOpenVersion,
 }: {
   pm: NonNullable<WorkOrder["pm"]>;
+  assetState: string | undefined;
   onOpen?: ((id: string) => void) | undefined;
+  onOpenVersion?: ((number: number) => void) | undefined;
 }) {
   const name = pm.title ?? t("web.pms.woPmLink");
   return (
     <>
+      {pm.asset_paused ? (
+        <PmOrderFlag by={pmOrderPausedBy(assetState)} />
+      ) : null}
       <div className="wo-plan-wide">
         <dt>{t("web.pms.woPm")}</dt>
         <dd className="wo-pm-line">
@@ -3381,7 +3495,19 @@ function PmProvenance({
       </div>
       <div>
         <dt>{t("web.pms.woPmVersion")}</dt>
-        <dd>{t("web.pms.versionNumber", { number: pm.version })}</dd>
+        <dd>
+          {onOpenVersion ? (
+            <button
+              type="button"
+              className="wo-link"
+              onClick={() => onOpenVersion(pm.version)}
+            >
+              {t("web.pms.versionNumber", { number: pm.version })}
+            </button>
+          ) : (
+            t("web.pms.versionNumber", { number: pm.version })
+          )}
+        </dd>
       </div>
       <div>
         <dt>{t("web.pms.woDuePoint")}</dt>

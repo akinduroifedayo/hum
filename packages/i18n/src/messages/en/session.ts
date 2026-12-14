@@ -7,6 +7,22 @@ export const session = {
     "Build, change and switch PMs and routes on or off; approve an AI-drafted PM",
   "session.pm.skip": "Skip a PM cycle, with a reason",
   "session.pm.outcome_recorded": "PM cycle outcome recorded",
+  "session.pm-contents.checklistNone": "No steps",
+  "session.pm-contents.checklistSteps": {
+    one: "{count} step",
+    other: "{count} steps",
+  },
+  "session.pm-contents.checklistSections": "{steps} · {sections}",
+  "session.pm-contents.partsNone": "No planned parts",
+  "session.pm-contents.part": "{quantity} × {name}",
+  "session.pm-contents.andMore": "{line} and {count} more",
+  "session.pm-contents.instructionsNone": "No work instructions",
+  "session.pm-contents.instruction": "{title} · {state}",
+  "session.pm-contents.issued": "Version {number}",
+  "session.pm-contents.safetyIssued":
+    "Version {number} · Approved safety procedure",
+  "session.pm-contents.notIssued": "No version issued yet",
+  "session.pm-contents.safetyNotApproved": "Safety procedure not approved yet",
   "session.meter.value": "Meter reading",
   "session.meter.record": "Record a meter reading",
   "session.meter.manage":
@@ -263,6 +279,7 @@ export const session = {
   "session.audit.auditEntryTitle": "Edited · {name}",
   "session.audit.auditEntryTitle.2": "Edited {name}",
   "session.audit.auditEntryTitle.3": "Edited {length} fields",
+  "session.audit.auditProposedBy": "Proposed by {agent}",
   "session.checklist.checklistStepKindLabels.pass_fail": "Pass / Fail",
   "session.checklist.checklistStepKindLabels.reading": "Reading",
   "session.checklist.checklistStepKindLabels.note": "Note",
@@ -998,6 +1015,91 @@ export const session = {
   "session.notifications.what.agentAdded": "Agent added",
   "session.notifications.what.agentKeyIssued": "Agent key issued",
   "session.notifications.what.agentKeyRevoked": "Agent key revoked",
+  "session.notifications.what.agentProposalMade": "Agent proposal made",
+  "session.notifications.what.agentProposalDecided": "Agent proposal decided",
+  "session.agentProposals.field.title": "Title",
+  "session.agentProposals.field.workType": "Work type",
+  "session.agentProposals.field.subType": "Sub-type",
+  "session.agentProposals.field.description": "Description",
+  "session.agentProposals.field.estimate": "Estimate",
+  "session.agentProposals.field.scheduled": "Scheduled",
+  "session.agentProposals.field.shift": "Shift",
+  "session.agentProposals.field.startTime": "Start time",
+  "session.agentProposals.field.lead": "Lead",
+  "session.agentProposals.field.assignees": "Other technicians",
+  "session.agentProposals.field.crew": "Crew",
+  "session.agentProposals.field.priority": "Priority",
+  "session.agentProposals.inList.title": "title",
+  "session.agentProposals.inList.workType": "work type",
+  "session.agentProposals.inList.subType": "sub-type",
+  "session.agentProposals.inList.description": "description",
+  "session.agentProposals.inList.estimate": "estimate",
+  "session.agentProposals.inList.scheduled": "scheduled",
+  "session.agentProposals.inList.shift": "shift",
+  "session.agentProposals.inList.startTime": "start time",
+  "session.agentProposals.inList.lead": "lead",
+  "session.agentProposals.inList.assignees": "other technicians",
+  "session.agentProposals.inList.crew": "crew",
+  "session.agentProposals.inList.priority": "priority",
+  "session.agentProposals.stale.title": "changed the title",
+  "session.agentProposals.stale.workType": "changed the work type",
+  "session.agentProposals.stale.subType": "changed the sub-type",
+  "session.agentProposals.stale.description": "changed the description",
+  "session.agentProposals.stale.estimate": "changed the estimate",
+  "session.agentProposals.stale.scheduled": "moved the scheduled date",
+  "session.agentProposals.stale.shift": "changed the shift",
+  "session.agentProposals.stale.startTime": "changed the start time",
+  "session.agentProposals.stale.lead": "changed the lead",
+  "session.agentProposals.stale.assignees": "changed the other technicians",
+  "session.agentProposals.stale.crew": "changed the crew",
+  "session.agentProposals.stale.priority": "changed the priority",
+  "session.agentProposals.role.requester": "a Requester",
+  "session.agentProposals.role.viewer": "a Viewer",
+  "session.agentProposals.role.technician": "a Technician",
+  "session.agentProposals.role.teamLead": "a Team lead",
+  "session.agentProposals.role.planner": "a Planner",
+  "session.agentProposals.role.storekeeper": "a Storekeeper",
+  "session.agentProposals.role.supervisor": "a Supervisor",
+  "session.agentProposals.role.manager": "a Manager",
+  "session.agentProposals.role.admin": "an Admin",
+  "session.agentProposals.listTwo": "{first} and {last}",
+  "session.agentProposals.listMany": "{rest} and {last}",
+  "session.agentProposals.waits.only":
+    "Only {roles} at {site} can confirm this.",
+  "session.agentProposals.waits.or": " or ",
+  "session.agentProposals.waits.for": "It waits for {names}.",
+  "session.agentProposals.waits.others": {
+    one: "{count} other",
+    other: "{count} others",
+  },
+  "session.agentProposals.proposed":
+    "proposed {time} · acting as {role} at {site}",
+  "session.agentProposals.someone": "Someone",
+  "session.agentProposals.decided.confirmed":
+    "{name} confirmed this at {time}.",
+  "session.agentProposals.decided.rejected": "{name} rejected this at {time}.",
+  "session.agentProposals.keyRevoked":
+    "{name}’s key was revoked at {time}. This proposal came before, so it waits for you.",
+  "session.agentProposals.keyRevokedReader":
+    "{name}’s key was revoked at {time}. This proposal came before.",
+  "session.agentProposals.staleLine":
+    "Changed since the proposal. {name} {change} at {time}, after {agent} proposed at {proposed}.",
+  "session.agentProposals.closed.closed":
+    "{code} is Closed, so this can’t be confirmed. Nothing changed.",
+  "session.agentProposals.closed.cancelled":
+    "{code} is Cancelled, so this can’t be confirmed. Nothing changed.",
+  "session.agentProposals.priorityChanged.rescored":
+    "Priority changed from {from} to {to}: {asset} was rescored at {time}. Confirm saves Priority {to}.",
+  "session.agentProposals.priorityChanged.table":
+    "Priority changed from {from} to {to}. Confirm saves Priority {to}.",
+  "session.agentProposals.refused.roleRefused":
+    "This agent’s role can’t make this change at this site.",
+  "session.agentProposals.refused.reasonRequired":
+    "Every proposal must say why. Send a reason.",
+  "session.agentProposals.refused.overrideNotAllowed":
+    "A new work order can’t carry a priority override. Propose the override on the work order once it exists.",
+  "session.agentProposals.refused.sourceRefused":
+    "A source isn’t a record you can read.",
   "session.agents.call.keyRefused":
     "This key isn’t valid: it was revoked or never issued.",
   "session.agents.call.tooManyRequests":
@@ -1006,4 +1108,90 @@ export const session = {
   "session.agents.call.notYet": "Not yet for agents.",
   "session.notificationSettings.events.pmSummary":
     "Daily summary of PM work orders",
+  "session.pm-state.on": "On",
+  "session.pm-state.named": "{title} · {code}",
+  "session.pm-state.importTitle": "Imported switched off for review",
+  "session.pm-state.offTitle": "Switched off",
+  "session.pm-state.offBy": "Switched off by {name}",
+  "session.pm-state.offWhy": "{why}. {effect}",
+  "session.pm-state.offEffect":
+    "Hum creates no new work orders while this PM is switched off.",
+  "session.pm-state.copied":
+    "Copied from {type} defaults · not switched on yet",
+  "session.pm-state.notYet": "Not switched on yet",
+  "session.pm-state.paused": "Paused · {state}",
+  "session.pm-state.pausedBody":
+    "This PM resumes when the asset returns to In service. Hum creates no new work orders until then.",
+  "session.pm-state.flag": "Planner flag · {code} stays open",
+  "session.pm-state.flagNoCode": "Planner flag · Work order stays open",
+  "session.pm-state.flagBody": "Review the open order before proceeding.",
+  "session.pm-state.orderFlag": "Planner flag · Asset {state}",
+  "session.pm-state.orderFlagNoState": "Planner flag · Asset not in service",
+  "session.pm-state.orderFlagBody":
+    "This PM is paused. The order stays open with its own due point. Review it before proceeding.",
+  "session.pm-state.rowFlag": "{code} flagged",
+  "session.pm-state.rowFlagNoCode": "Open order flagged",
+  "session.pm-state.switchOff": "Switch off",
+  "session.pm-state.switchOn": "Switch on",
+  "session.pm-state.cancel": "Cancel",
+  "session.pm-state.due": "Due {due}",
+  "session.pm-state.offConfirm": "Switch off this PM?",
+  "session.pm-state.orderStays": "{code} stays open · {facts}.",
+  "session.pm-state.orderStaysNoCode": "The open order stays open · {facts}.",
+  "session.pm-state.offConfirmEffect":
+    "Future cycles due while switched off create no work and are excluded from compliance.",
+  "session.pm-state.onConfirm": "Switch on this PM?",
+  "session.pm-state.onConfirmEffect":
+    "Hum checks the next due point and the asset’s current state before creating work.",
+  "session.pm-state.onStartsToday": "Its schedule starts today.",
+  "session.pm-state.onStillPaused":
+    "The asset is {state}, so the PM stays Paused until the asset returns to In service.",
+  "session.pm-state.nowOff": "PM switched off",
+  "session.pm-state.nowOn": "PM switched on",
+  "session.pm-state.nowOnDue": "PM switched on · Next due {due}",
+  "session.pm-state.nowOnPaused": "PM switched on · Paused, asset {state}",
+  "session.pm-state.reason": "Reason (required)",
+  "session.pm-state.reasonHelp":
+    "Shown on the PM, in its cycle history and in Activity.",
+  "session.pm-state.reasonBlank": "Enter a reason.",
+  "session.pm-state.reasonTooLong": "Use a shorter reason.",
+  "session.pm-state.openOrder": "Open {code}",
+  "session.pm-state.openOrderNoCode": "Open work order",
+  "session.pm-state.offlineOff":
+    "Connect to switch this PM off. Your reason stays here.",
+  "session.pm-state.offlineOn": "Connect to switch this PM on.",
+  "session.pm-state.offlineRaise": "Connect to raise this work order.",
+  "session.pm-state.uncertain":
+    "Hum’s answer didn’t arrive. This page shows the latest from the server: check it before you try again.",
+  "session.pm-state.failed": "That didn’t save. Try again.",
+  "session.pm-state.refused.open_order":
+    "This PM already has an open work order.",
+  "session.pm-state.refused.paused":
+    "This PM is paused because its asset isn’t in service.",
+  "session.pm-state.refused.switched_off": "This PM is switched off.",
+  "session.pm-state.refused.not_overdue":
+    "This PM was done within its last interval, so there is nothing to raise early.",
+  "session.pm-state.refused.already_off": "This PM is already switched off.",
+  "session.pm-state.refused.already_on": "This PM is already switched on.",
+  "session.pm-state.refused.retired":
+    "The asset is retired, so this PM has ended.",
+  "session.pm-state.stale.entry": "Last done > one interval",
+  "session.pm-state.stale.title": "Last done more than one interval ago",
+  "session.pm-state.stale.intro":
+    "Review each PM and raise its work order early, or open the order it already has.",
+  "session.pm-state.stale.lastDone": "Last done {day}",
+  "session.pm-state.stale.openOrder": "Open order {code}",
+  "session.pm-state.stale.openOrderNoCode": "Open work order",
+  "session.pm-state.stale.raise": "Raise work order",
+  "session.pm-state.stale.raiseFor": "Raise work order for {pm}",
+  "session.pm-state.stale.raiseTitle": "Raise a work order now?",
+  "session.pm-state.stale.raiseBody":
+    "Hum rechecks whether this PM is eligible, including whether a work order is already open.",
+  "session.pm-state.stale.raised": "{code} raised",
+  "session.pm-state.stale.raisedNoCode": "Work order raised",
+  "session.pm-state.stale.emptyTitle":
+    "No PMs were last done more than one interval ago",
+  "session.pm-state.stale.emptyBody":
+    "A PM appears here when more than one interval has passed since its last completed cycle.",
+  "session.pm-state.stale.back": "Back to PMs",
 } as const satisfies Catalog;

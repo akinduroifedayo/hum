@@ -304,19 +304,26 @@ describe("permissions", () => {
       build: true,
       skip: false,
       editTolerance: true,
+      apply: false,
+      templates: false,
     });
     assert.deepEqual(pmCapabilities(["Planner"]), {
       read: true,
       build: true,
       skip: true,
       editTolerance: false,
+      apply: true,
+      templates: true,
     });
     assert.deepEqual(pmCapabilities(["Team lead"]), {
       read: true,
       build: false,
       skip: true,
       editTolerance: false,
+      apply: false,
+      templates: false,
     });
+    assert.equal(pmCapabilities(["Supervisor"]).apply, false);
     const viewer = pmCapabilities(["Viewer"]);
     assert.equal(viewer.build || viewer.skip || viewer.editTolerance, false);
     assert.deepEqual(pmCapabilities(["Admin"], true), {
@@ -324,6 +331,8 @@ describe("permissions", () => {
       build: false,
       skip: false,
       editTolerance: false,
+      apply: false,
+      templates: false,
     });
   });
 });
@@ -545,6 +554,8 @@ describe("setup", () => {
       estimated_hours: null,
       default_crew_id: null,
       urgency: "normal",
+      checklist: [],
+      parts: [],
     });
   });
 

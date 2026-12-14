@@ -7,6 +7,7 @@ import {
   humMarkTiles,
   mayHere,
   type Session,
+  siteToday,
   UNDO_MS,
 } from "@hum/session";
 import {
@@ -30,6 +31,18 @@ import {
   View,
 } from "react-native";
 import Svg, { Defs, LinearGradient, Path, Rect, Stop } from "react-native-svg";
+import { queueCopy } from "../agent-proposals/copy.ts";
+import {
+  proposalsWaiting,
+  type QueueTarget,
+} from "../agent-proposals/model.ts";
+import {
+  type InboxProposals,
+  type PhoneProposals,
+  proposalItemId,
+  proposalOfItem,
+} from "../agent-proposals/phone.ts";
+import type { AgentProposals } from "../agent-proposals/useAgentProposals.ts";
 import { OptionSheet } from "../asset-types/ui";
 import type { RecordPick } from "../audit/model.ts";
 import { AssetFlags, type AssetFlagsSource } from "../flags/AssetFlags";
@@ -66,6 +79,7 @@ import type { SwipeRead } from "../inbox/swipe-read.ts";
 import { useReadUndo } from "../inbox/use-read-undo.ts";
 import { type AssetsData, AssetsTab, useAssets } from "../locations/AssetsTab";
 import { pmCopy } from "../pms/copy.ts";
+import { Layer, VersionPage } from "../pms/PmPages";
 import { type PhonePms, PmsScreen } from "../pms/PmsScreen";
 import { buttonLook } from "../primitives.ts";
 import type { TapTarget } from "../push/receive.ts";
@@ -120,6 +134,7 @@ import {
 } from "./layout.ts";
 import { HumMarkTile } from "./mark";
 import { BarPill, BarText } from "./parts";
+import { closePmAt, openPmFrom, type PmsOpen } from "./pm-trail.ts";
 import {
   IconTile,
   SheetButton,
@@ -207,11 +222,14 @@ const railWidth = 80;
 /** An Inbox item's bar: back to the list, its title and the sync pill when it has one. */
 function InboxBar({
   back,
+  title,
   background,
   onBack,
   pill,
 }: {
   back: string;
+  /** Android's bar title when the pushed screen names itself, not its parent. */
+  title?: string | undefined;
   background: string;
   onBack: () => void;
   /** The fetching screen's own pill in the sync pill's place (#409 rule 9). */
@@ -254,7 +272,7 @@ function InboxBar({
           style={styles.fill}
           accessibilityRole="header"
         >
-          {back}
+          {title ?? back}
         </HumText>
       )}
       {sync ? <BarPill fit={fit.pill ?? layout.pill} pill={sync} /> : null}
@@ -872,14 +890,6 @@ interface Later {
   ms?: number;
 }
 
-type PmsOpen = {
-  siteId: string;
-  /** The PM its page opens straight on, or the list. */
-  pmId: string | null;
-  /** The work order page `Open PM` closed, for Back to open again. */
-  order: Extract<WorkOrderOpen, { kind: "page" }> | null;
-};
-
 type Message =
   | ({ kind: "later"; body: string | null } & Later)
   | { kind: "sync-error"; queued: number };
@@ -1040,6 +1050,8 @@ export interface PhoneShellProps {
     requests?: PhoneRequests | undefined;
     /** The notification feed (#409); left out for anyone without one. */
     feed?: PhoneNotifications | undefined;
+    /** Outside agents' proposals (#572); left out where the person decides none. */
+    proposals?: { queue: AgentProposals; phone: PhoneProposals } | undefined;
   };
   sheetFooter?: ReactNode;
   /** Equipment flags at the open site (#98); left out where the person may neither flag nor handle. */
@@ -1148,8 +1160,11 @@ function Frame({
   } | null>(null);
   // The PM screens sit over the shell; a site switch closes them. A work
   // order page is a Modal above them, so `Open PM` closes it and keeps it
-  // in `order` for Back.
-  const [pmsOpenIn, setPmsOpenIn] = useState<PmsOpen | null>(null);
+  // on the trail for Back.
+  const [pmTrailIn, setPmTrailIn] = useState<{
+    siteId: string;
+    pms: PmsOpen[];
+  } | null>(null);
 
   const site = currentSite(session);
   const held = session.rolesAt[session.currentSiteCode] ?? [];
@@ -1238,10 +1253,7 @@ function Frame({
   useEffect(() => {
     setWorkOrderOpenIn((was) => (was && was.siteId !== site.id ? null : was));
   }, [site.id]);
-  const pmsOpen =
-    pms && pmsOpenIn !== null && pmsOpenIn.siteId === site.id
-      ? pmsOpenIn
-      : null;
+  const pmTrail = pms && pmTrailIn?.siteId === site.id ? pmTrailIn.pms : [];
   const pmList = pms?.facts.nodes;
   const workData = useMemo(
     () =>
@@ -1253,10 +1265,14 @@ function Frame({
               open: (pmId: string) => {
                 if (workOrderOpen?.kind !== "page") return;
                 setWorkOrderOpenIn(null);
-                // Opened from this PM's page: that page is right underneath.
-                if (workOrderOpen.fromPm) return;
-                const { action: _, ...order } = workOrderOpen;
-                setPmsOpenIn({ siteId: site.id, pmId, order });
+                setPmTrailIn((was) => ({
+                  siteId: site.id,
+                  pms: openPmFrom(
+                    was?.siteId === site.id ? was.pms : [],
+                    workOrderOpen,
+                    pmId,
+                  ),
+                }));
               },
             },
           }
@@ -1416,7 +1432,7 @@ function Frame({
     accessibilityHidden ||
     flagsOpen !== null ||
     workOrderOpen !== null ||
-    pmsOpen !== null;
+    pmTrail.length > 0;
   const tipAnchored = flagTipShows({
     onAssetPage,
     slotIsFlag,
@@ -1490,25 +1506,31 @@ function Frame({
   useBack(() => selectTab("more"), layout.more.includes(tab));
 
   const inboxDetail =
-    tab === "inbox" &&
-    inboxId !== null &&
-    [
-      ...inbox.data.items,
-      ...inbox.data.review,
-      ...inbox.data.sent,
-      ...(inbox.requests?.data.rows ?? []).map((r) => ({
-        id: requestItemId(r.request.id),
-      })),
-    ].some((item) => item.id === inboxId);
+    (tab === "inbox" &&
+      inboxId !== null &&
+      [
+        ...inbox.data.items,
+        ...inbox.data.review,
+        ...inbox.data.sent,
+        ...(inbox.requests?.data.rows ?? []).map((r) => ({
+          id: requestItemId(r.request.id),
+        })),
+      ].some((item) => item.id === inboxId)) ||
+    (tab === "inbox" &&
+      inboxList === "agent_proposals" &&
+      inbox.proposals !== undefined &&
+      proposalOfItem(inboxId) !== null);
   const inboxBack = !inboxDetail
     ? notificationCopy.inbox
-    : inbox.data.review.some((item) => item.id === inboxId)
-      ? inboxCopy.reviewQueue
-      : inboxList === "requests"
-        ? notificationCopy.requests
-        : inboxList === "conflicts"
-          ? notificationCopy.conflicts
-          : tabLabels.inbox;
+    : proposalOfItem(inboxId) !== null
+      ? queueCopy.title
+      : inbox.data.review.some((item) => item.id === inboxId)
+        ? inboxCopy.reviewQueue
+        : inboxList === "requests"
+          ? notificationCopy.requests
+          : inboxList === "conflicts"
+            ? notificationCopy.conflicts
+            : tabLabels.inbox;
   const inboxFetching = tab === "inbox" && fetching !== null;
   const inboxPushed =
     inboxDetail || inboxFetching || (tab === "inbox" && inboxList !== null);
@@ -1533,6 +1555,36 @@ function Frame({
     selectTab("assets");
   };
   const feed = inbox.feed;
+  const proposals = inbox.proposals;
+  // A work order not yet on this phone waits for it, as a feed row's does (#409 rule 9).
+  const openProposalOrder = (id: string, code: string, toProposals?: true) => {
+    if (feed && !feed.recordOnPhone("work_order", id)) {
+      setFetching({ table: "work_order", id, code, name: code });
+      feed.fetchRecord();
+      return;
+    }
+    setWorkOrderOpen({ kind: "page", id, fromInbox: true, toProposals });
+  };
+  const openProposal = (target: QueueTarget) => {
+    if (target.kind === "create")
+      setInboxDetail(proposalItemId(target.proposalId));
+    else openProposalOrder(target.workOrderId, target.code, true);
+  };
+  const inboxProposals: InboxProposals | undefined = proposals
+    ? {
+        ...proposals,
+        lists: {
+          shifts: workOrders?.schedule.shifts ?? [],
+          crews: workOrders?.schedule.crews ?? [],
+          people: workOrders?.schedule.people ?? [],
+          subTypes: workOrders?.subTypes ?? [],
+          today: siteToday(new Date(), site.time_zone),
+        },
+        toast: setLater,
+        onOpen: openProposal,
+        onOpenWorkOrder: (order) => openProposalOrder(order.id, order.code),
+      }
+    : undefined;
   // #824 G2: a swiped row reads at once; Hum hears of it when `Undo` goes,
   // after Hum's 10-second Undo window. A second swipe replaces the toast and
   // sends the first row's mark.
@@ -1634,6 +1686,9 @@ function Frame({
       withRead(feed?.state.saved?.rows ?? [], swipeRead.held),
     ),
     requestsWaiting: inbox.requests?.data.toDecide ?? 0,
+    agentProposals: proposals
+      ? (proposalsWaiting(proposals.queue.state)?.count ?? 0)
+      : 0,
   });
   // Android says a failed refresh in a Snackbar, with Try again (#409 states).
   const failures = feed?.state.failures ?? 0;
@@ -1650,6 +1705,23 @@ function Frame({
       },
     });
   }, [failures]);
+  // The same for the agent proposals list, over the list in hand.
+  const proposalFailures = proposals?.queue.state.failures ?? 0;
+  useEffect(() => {
+    if (proposalFailures === 0 || ios || tab !== "inbox" || !proposals) return;
+    if (inboxList !== "agent_proposals" || proposals.queue.state.rows === null)
+      return;
+    setLater({
+      text: queueCopy.snackbar,
+      action: {
+        label: queueCopy.tryAgain,
+        onPress: () => {
+          setLater(null);
+          proposals.queue.refresh();
+        },
+      },
+    });
+  }, [proposalFailures]);
 
   const error = todaySource ? null : shownSyncError(status, dismissedError);
 
@@ -1826,7 +1898,10 @@ function Frame({
             label={pmCopy.title}
             icon={<IconTile name="clock" />}
             onPress={() =>
-              setPmsOpenIn({ siteId: site.id, pmId: null, order: null })
+              setPmTrailIn({
+                siteId: site.id,
+                pms: [{ pmId: null, order: null }],
+              })
             }
           />
         ) : null}
@@ -2022,6 +2097,13 @@ function Frame({
               {inboxPushed ? (
                 <InboxBar
                   back={inboxBack}
+                  title={
+                    tab === "inbox" &&
+                    inboxList === "agent_proposals" &&
+                    !inboxDetail
+                      ? queueCopy.title
+                      : undefined
+                  }
                   background={pageColor}
                   onBack={inboxPop}
                   pill={fetchingPill}
@@ -2178,6 +2260,7 @@ function Frame({
                   feed={feed}
                   swipeRead={swipeRead}
                   onTarget={openTarget}
+                  proposals={inboxProposals}
                   actions={{ ...inbox.actions, openRecord: openInboxRecord }}
                 />
               )}
@@ -2348,26 +2431,36 @@ function Frame({
           }
         />
       ) : null}
-      {pms && pmsOpen ? (
-        <PmsScreen
-          key={`${site.id}:${pmsOpen.pmId ?? ""}`}
-          data={pms}
-          startAt={pmsOpen.pmId}
-          from={pmsOpen.order ? "work" : "more"}
-          onOpenWorkOrder={(id, pmCode) =>
-            setWorkOrderOpen({ kind: "page", id, fromPm: pmCode })
-          }
-          onClose={() => {
-            setPmsOpenIn(null);
-            if (pmsOpen.order) setWorkOrderOpen(pmsOpen.order);
-          }}
-        />
-      ) : null}
+      {pms
+        ? pmTrail.map((open, at) => (
+            <Layer
+              key={`${site.id}:${at}:${open.pmId ?? ""}`}
+              covered={at < pmTrail.length - 1}
+            >
+              <PmsScreen
+                data={pms}
+                startAt={open.pmId}
+                from={open.order ? "work" : "more"}
+                onOpenWorkOrder={(id, pmCode) =>
+                  setWorkOrderOpen({ kind: "page", id, fromPm: pmCode })
+                }
+                onClose={() => {
+                  const left = closePmAt(pmTrail, at);
+                  setPmTrailIn({ siteId: site.id, pms: left.trail });
+                  if (left.order) setWorkOrderOpen(left.order);
+                }}
+              />
+            </Layer>
+          ))
+        : null}
       {workData && workOrderOpen ? (
         <WorkOrderScreens
           key={site.id}
           data={workData}
           open={workOrderOpen}
+          pmVersion={
+            pms ? (version) => <VersionPage data={pms} {...version} /> : null
+          }
           onOpen={setWorkOrderOpen}
           onClose={() => setWorkOrderOpen(null)}
           onMessage={(text) => setLater({ text })}
