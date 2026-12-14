@@ -951,6 +951,45 @@ describe("Hum's MCP server on the agent key (#574)", () => {
     assert.equal(decided.state, "confirmed");
   });
 
+  it("saves a granted change at once, and refuses every write while the agent is read-only (#573)", async () => {
+    await addAgent("Grant Bot", [{ site_id: north, roles: ["Planner"] }]);
+    const bot = as("Grant Bot");
+    const agent = `/api/agents/${agents.get("Grant Bot")?.id}`;
+    const wo = await newOrder(north, "Grease capper turret", filler);
+    const granted = await api(ada, "PUT", `${agent}/grants`, {
+      site_id: north,
+      action: "editWorkOrders",
+      on: true,
+    });
+    assert.equal(granted.status, 200, JSON.stringify(granted.body));
+    const change = (args: Record<string, unknown>) =>
+      tool(bot, "propose_work_order_changes", {
+        work_order_id: wo,
+        ...why,
+        ...args,
+      });
+    const hours = async () =>
+      (await api(as("Priya"), "GET", `/api/work-orders/${wo}`)).body.work_order
+        .estimated_hours;
+
+    const saved = await change({ estimated_hours: 3 });
+    assert.equal(saved.isError, false, JSON.stringify(saved.body));
+    assert.ok(saved.body.written);
+    assert.equal(saved.body.proposal, undefined);
+    assert.equal(Number(await hours()), 3);
+    const worded = await change({ title: "Grease the capper turret" });
+    assert.ok(worded.body.proposal, JSON.stringify(worded.body));
+
+    const paused = await api(ada, "PUT", `${agent}/read-only`, { on: true });
+    assert.equal(paused.status, 200, JSON.stringify(paused.body));
+    const refused = await change({ estimated_hours: 5 });
+    assert.equal(refused.isError, true);
+    assert.equal(refused.body.error, "agent_read_only");
+    assert.equal(Number(await hours()), 3);
+    const read = await tool(bot, "get_work_order", { work_order_id: wo });
+    assert.equal(read.isError, false, JSON.stringify(read.body));
+  });
+
   it("refuses a batch, bad JSON and a GET, and still counts each as one call", async () => {
     const bot = as("Plant Copilot");
     const { keyId } = agents.get("Plant Copilot") as { keyId: string };
