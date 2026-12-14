@@ -15,11 +15,12 @@ import { Note, PrimaryButton } from "../auth/ui";
 import { Icon } from "../shell/icons";
 import { HumText, Press, RecordTag, useShell } from "../shell/ui";
 import { Choice, Input, UrgencyList } from "../work-orders/WorkOrdersScreen";
-import { blockCopy, createCopy } from "./copy.ts";
+import { blockCopy, createCopy, rejectCopy } from "./copy.ts";
 import {
   blockFooter,
   blockHeader,
   confirmLabel,
+  type EditControl as EditControlKind,
   type EditLists,
   type EditRaw,
   editControl,
@@ -27,11 +28,13 @@ import {
   editOptions,
   editStart,
   editsOf,
+  needsUrgency,
   noSources,
   type ProposalPick,
   priorityRow,
   type RowView,
   rowViews,
+  shownRows,
   sourcesLine,
   staleNote,
   suggestsLine,
@@ -55,6 +58,7 @@ export function ProposalBlock({
   busy,
   lists,
   problem,
+  note = null,
   onConfirm,
   onReject,
   onOpenWorkOrder,
@@ -69,6 +73,8 @@ export function ProposalBlock({
   lists: EditLists;
   /** Why Hum refused the last confirm, until the next decision. */
   problem: string | null;
+  /** A line under the fields: a merge's `WO-1042 keeps Priority 3.` */
+  note?: string | null;
   onConfirm: (pick: ProposalPick) => void;
   onReject: (reason: string) => void;
   onOpenWorkOrder?: (id: string) => void;
@@ -90,7 +96,8 @@ export function ProposalBlock({
   const header = blockHeader(view, timeZone);
   const rows = rowViews(view);
   const stale = staleNote(view, timeZone);
-  const create = view.kind === "create";
+  const urgent = needsUrgency(view);
+  const triage = view.kind === "triage";
   const editing = raw !== null && footer.kind === "buttons";
   const edits = editing ? editsOf(view, raw) : {};
   const pick: ProposalPick = { choices, edits: edits ?? {}, urgency };
@@ -103,13 +110,27 @@ export function ProposalBlock({
   const startEdit = () =>
     setRaw(
       Object.fromEntries(
-        view.rows.map((r) => [r.field, editStart(editControl(r.field), r)]),
+        view.rows.flatMap((r) => {
+          const control = editControl(r.field);
+          return control ? [[r.field, editStart(control, r)]] : [];
+        }),
       ),
     );
+  const source = shownRows(view);
   const [before, after] = splitOnce(header.meta, header.time);
   const sources = sourcesLine(view.sources);
-  const priority = create ? priorityRow(view, urgency, seen, timeZone) : null;
-  const suggests = create ? suggestsLine(view) : null;
+  const priority = urgent ? priorityRow(view, urgency, seen, timeZone) : null;
+  const suggests = urgent ? suggestsLine(view) : null;
+  const urgencyPart = urgent ? (
+    <View style={styles.field}>
+      <UrgencyList value={urgency} error={null} onChange={pickUrgency} />
+      {suggests ? (
+        <HumText type="meta" color={colors.textSecondary}>
+          {suggests}
+        </HumText>
+      ) : null}
+    </View>
+  ) : null;
 
   return (
     <>
@@ -139,19 +160,10 @@ export function ProposalBlock({
           <Note tone="neutral" icon="hold" body={header.paused} />
         ) : null}
         {stale ? <Note tone="amber" icon="alert" body={stale} /> : null}
-        {create ? (
-          <View style={styles.field}>
-            <UrgencyList value={urgency} error={null} onChange={pickUrgency} />
-            {suggests ? (
-              <HumText type="meta" color={colors.textSecondary}>
-                {suggests}
-              </HumText>
-            ) : null}
-          </View>
-        ) : null}
+        {triage ? null : urgencyPart}
         {rows.map((row, i) => {
-          const source = view.rows[i];
-          const control = editing && source ? editControl(row.field) : null;
+          const from = source[i];
+          const control = editing && from ? editControl(row.field) : null;
           return (
             <FieldRow
               key={row.field}
@@ -162,12 +174,12 @@ export function ProposalBlock({
                 setChoices((was) => ({ ...was, [row.field]: value }))
               }
               edit={
-                control && source && raw ? (
+                control && from && raw ? (
                   <EditControl
                     label={row.label}
                     control={control}
                     raw={raw[row.field] ?? null}
-                    options={editOptions(control, lists, source)}
+                    options={editOptions(control, lists, from)}
                     onChange={(value) =>
                       setRaw((was) => ({ ...(was ?? {}), [row.field]: value }))
                     }
@@ -175,13 +187,14 @@ export function ProposalBlock({
                 ) : null
               }
               edited={
-                control && source && raw
-                  ? editingLine(view, source, edits?.[row.field])
+                control && from && raw
+                  ? editingLine(view, from, edits?.[row.field])
                   : row.edited
               }
             />
           );
         })}
+        {triage ? urgencyPart : null}
         {priority ? (
           <View style={styles.field}>
             <HumText type="body" color={colors.textSecondary}>
@@ -209,6 +222,11 @@ export function ProposalBlock({
               </>
             ) : null}
           </View>
+        ) : null}
+        {note ? (
+          <HumText type="body" color={colors.textSecondary}>
+            {note}
+          </HumText>
         ) : null}
         <View style={styles.field}>
           <HumText type="body" color={colors.textPrimary}>
@@ -336,7 +354,7 @@ export function ProposalBlock({
                   onPress={startEdit}
                 />
                 <PrimaryButton
-                  label={blockCopy.reject}
+                  label={triage ? rejectCopy.reject : blockCopy.reject}
                   tone="secondary"
                   disabled={busy}
                   onPress={() => setRejecting(true)}
@@ -436,6 +454,11 @@ function FieldRow({
         <HumText type="body" color={colors.textSecondary}>
           {row.label}
         </HumText>
+        {row.words ? (
+          <HumText type="meta" color={colors.textSecondary}>
+            {row.words}
+          </HumText>
+        ) : null}
         {row.base !== null ? (
           <>
             {caption(blockCopy.basedOn)}
@@ -517,7 +540,7 @@ function EditControl({
   onChange,
 }: {
   label: string;
-  control: ReturnType<typeof editControl>;
+  control: EditControlKind;
   raw: EditRaw;
   options: ReturnType<typeof editOptions>;
   onChange: (value: EditRaw) => void;

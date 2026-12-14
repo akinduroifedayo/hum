@@ -1,7 +1,9 @@
 import {
   type AgentProposalSource,
   type AgentProposalView,
+  type ProposalTarget,
   siteClock,
+  type WorkOrder,
   type WorkOrdersView,
 } from "@hum/session";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -13,12 +15,15 @@ import { proposalsCopy as copy } from "../agent-proposals-copy.ts";
 import {
   confirmBody,
   decisionToast,
+  madeRecord,
+  makesRecord,
   type ProposalPick,
   refusalOf,
   startUndo,
   withDecided,
 } from "../agent-proposals-model.ts";
 import { LoadFailed } from "../shell/States.tsx";
+import type { ToastAction } from "../shell/Toast.tsx";
 import { ProposalBlock } from "./ProposalBlock.tsx";
 import { ProposalUndoToast } from "./ProposalUndoToast.tsx";
 import { useProposalUndo } from "./useProposalUndo.ts";
@@ -31,38 +36,47 @@ type Load =
   | { kind: "failed" };
 
 /**
- * The waiting proposals on one work order (DESIGN.md #554, *On the record*):
- * one block each, oldest first, under the header and status block, for
- * everyone who reads the record. Read again every 15 seconds while shown.
+ * The waiting proposals on one work order, asset, location or request
+ * (DESIGN.md #554, *On the record*; #575): one block each, oldest first,
+ * under the header and status block, for everyone who reads the record.
+ * Read again every 15 seconds while shown.
  */
 export function RecordProposals({
   api,
-  workOrderId,
+  target,
+  recordId,
   record,
   code,
   timeZone,
   online,
   options,
+  orders,
   notify,
   onChanged,
   onCountsChanged,
   onOpenSource,
+  onOpenRecord,
   canOpen,
 }: {
   api: AgentProposalsApi;
-  workOrderId: string;
+  target: ProposalTarget;
+  recordId: string;
   /** The record as the page shows it: a new one reads the proposals again. */
   record: unknown;
   code: string;
   timeZone: string;
   online: boolean;
   options: WorkOrdersView | null;
-  notify: (text: string) => void;
-  /** The record's fields moved: read the work order again. */
+  /** The site's work orders, when the page has them: a merge target's priority. */
+  orders?: readonly Pick<WorkOrder, "id" | "priority">[] | undefined;
+  notify: (text: string, done?: boolean, action?: ToastAction) => void;
+  /** The record's fields moved: read it again. */
   onChanged: () => void;
   /** A decision or an Undo moved the waiting counts. */
   onCountsChanged?: (() => void) | undefined;
   onOpenSource: (source: AgentProposalSource) => void;
+  /** A triage approve's work order, from its toast. */
+  onOpenRecord?: (target: ProposalTarget, id: string) => void;
   canOpen?: (source: AgentProposalSource) => boolean;
 }) {
   const [load, setLoad] = useState<Load>({ kind: "loading" });
@@ -77,7 +91,7 @@ export function RecordProposals({
 
   const reload = useCallback(() => {
     const ask = ++asked.current;
-    void api.onWorkOrder(workOrderId).then((result) => {
+    void api.onRecord(target, recordId).then((result) => {
       if (ask !== asked.current) return;
       if (result.ok) {
         const proposals = [...result.value.proposals].sort((a, b) =>
@@ -95,7 +109,7 @@ export function RecordProposals({
       } else if (result.error.error !== "no_connection")
         setLoad((was) => (was.kind === "loaded" ? was : { kind: "failed" }));
     });
-  }, [api, workOrderId]);
+  }, [api, target, recordId]);
 
   useEffect(() => {
     reload();
@@ -161,13 +175,21 @@ export function RecordProposals({
     }
     put(result.value.proposal);
     onCountsChanged?.();
-    undoing.start(
-      startUndo(
-        view.id,
-        decisionToast(view, decision, result.value.work_order),
-        Date.now(),
-      ),
-    );
+    const made = madeRecord(result.value);
+    const text = decisionToast(view, decision, made ?? undefined);
+    if (decision.kind === "confirm" && makesRecord(view) && made) {
+      notify(
+        text,
+        true,
+        onOpenRecord
+          ? {
+              label: copy.openCode(made.code),
+              run: () => onOpenRecord(made.target, made.id),
+            }
+          : undefined,
+      );
+      changed.current();
+    } else undoing.start(startUndo(view.id, text, Date.now()));
     return true;
   };
 
@@ -222,6 +244,7 @@ export function RecordProposals({
           timeZone={timeZone}
           busy={busy}
           options={options}
+          orders={orders}
           onConfirm={(pick) => decide(view, { kind: "confirm", pick })}
           onReject={(reason) => decide(view, { kind: "reject", reason })}
           onOpenSource={onOpenSource}

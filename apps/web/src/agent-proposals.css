@@ -342,6 +342,11 @@ button.ap-source:focus-visible {
   font-feature-settings: normal;
   overflow-wrap: anywhere;
 }
+.triage-agent-waiting .shell-icon {
+  display: inline-block;
+  margin-inline-end: var(--space-unit);
+  vertical-align: -1px;
+}
 
 @media (max-width: 767px) {
   .ap-block {

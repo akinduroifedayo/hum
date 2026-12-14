@@ -4,15 +4,19 @@ import {
   type AgentProposalDecision,
   type AgentProposalError,
   type AgentProposalField,
+  type AgentProposalKind,
   type AgentProposalQueueRow,
   type AgentProposalRow,
   type AgentProposalSource,
   type AgentProposalState,
   type AgentProposalUrgencyOption,
   type AgentProposalView,
+  type AssetState,
   addDays,
+  assetStateLabels,
   closedLine,
   dayLabel,
+  dayWithYear,
   decidedLine,
   formatHours,
   isClock,
@@ -24,13 +28,16 @@ import {
   MAX_ESTIMATED_HOURS,
   type Priority,
   type ProposalFieldValue,
+  type ProposalTarget,
   type ProposalValue,
   pausedLine,
   priorities,
   priorityChangedLine,
   proposalFieldLabel,
+  proposalNeedsUrgency,
   proposalTarget,
   proposedLine,
+  requestDecidedLine,
   type SiteCrew,
   type SitePerson,
   type SiteShift,
@@ -40,6 +47,8 @@ import {
   siteWorkers,
   staleFields,
   staleLine,
+  triageDecisionLine,
+  triageDecisionOf,
   type Urgency,
   urgencyLabels,
   type WorkOrderAgentField,
@@ -55,6 +64,7 @@ import {
 import { whenText } from "../agents/model.ts";
 import type { Answer } from "../auth/api.ts";
 import { ageText } from "../inbox/notifications.ts";
+import { requestsCopy } from "../requests/copy.ts";
 import { planRefusalText } from "../work-orders/model.ts";
 import {
   blockCopy,
@@ -62,6 +72,7 @@ import {
   decisionCopy,
   provenanceCopy,
   queueCopy,
+  triageCopy,
 } from "./copy.ts";
 
 export {
@@ -142,7 +153,15 @@ export type QueueTarget =
       workOrderId: string;
       code: string;
     }
-  /** A create, or an asset, location or request proposal (#575): opened on its own. */
+  /** A change to an asset or location, or a request's triage (#575): its block sits on that record. */
+  | {
+      kind: "record";
+      target: "asset" | "location" | "request";
+      proposalId: string;
+      recordId: string;
+      code: string;
+    }
+  /** A create: opened on its own preview. */
   | { kind: "create"; proposalId: string };
 
 export interface QueueRowView {
@@ -163,8 +182,8 @@ export function queueRowView(
 ): QueueRowView {
   const title = row.record
     ? row.record.title
-    : queueCopy.newWorkOrder(row.place_name ?? "");
-  const what = whatChanges(row.fields);
+    : newRecordTitle(row.kind, row.place_name ?? "");
+  const what = whatChanges(row.fields, row.kind);
   const meta = queueCopy.meta(row.agent.name, ageText(row.created_at, now));
   const code = row.record?.code ?? null;
   return {
@@ -176,16 +195,39 @@ export function queueRowView(
     label: [code ?? queueCopy.newChip, title, what, meta]
       .filter(Boolean)
       .join(", "),
-    target:
-      row.record && proposalTarget(row.kind) === "work_order"
-        ? {
-            kind: "work_order",
-            proposalId: row.id,
-            workOrderId: row.record.id,
-            code: row.record.code,
-          }
-        : { kind: "create", proposalId: row.id },
+    target: queueTarget(row),
   };
+}
+
+function queueTarget(row: AgentProposalQueueRow): QueueTarget {
+  if (!row.record) return { kind: "create", proposalId: row.id };
+  const target = proposalTarget(row.kind);
+  return target === "work_order"
+    ? {
+        kind: "work_order",
+        proposalId: row.id,
+        workOrderId: row.record.id,
+        code: row.record.code,
+      }
+    : {
+        kind: "record",
+        target,
+        proposalId: row.id,
+        recordId: row.record.id,
+        code: row.record.code,
+      };
+}
+
+/** `New work order · Line 3`, `New asset · Line 3`, `New location · Building 2`. */
+export function newRecordTitle(kind: AgentProposalKind, place: string): string {
+  switch (kind) {
+    case "asset_create":
+      return queueCopy.newAsset(place);
+    case "location_create":
+      return queueCopy.newLocation(place);
+    default:
+      return queueCopy.newWorkOrder(place);
+  }
 }
 
 /** A value in the record's own words: names, `Fri 11 Dec`, `2.5 h`, `Priority 1`. */
@@ -214,6 +256,10 @@ export function valueText(
       return blockCopy.priority(Number(v));
     case "work_type":
       return workTypeLabels[v as WorkType] ?? String(v);
+    case "state":
+      return assetStateLabels[v as AssetState] ?? String(v);
+    case "installed_on":
+      return typeof v === "string" && isDay(v) ? dayWithYear(v) : String(v);
     default:
       return String(v);
   }
@@ -241,10 +287,7 @@ export function blockFooter(
 ): BlockFooter {
   const clock = (iso: string) => siteClock(iso, input.timeZone);
   if (view.closed_as)
-    return {
-      kind: "closed",
-      line: closedLine(view.record?.code ?? "", view.closed_as),
-    };
+    return { kind: "closed", line: closedProposalLine(view, input.timeZone) };
   if (view.state !== "waiting") {
     const decided = view.decided ?? { by_name: null, at: view.created_at };
     return {
@@ -332,13 +375,45 @@ export interface RowView {
   choice: { title: string; now: string; proposed: string } | null;
   /** `Edited · Plant Copilot proposed day shift`, once the saved value differs. */
   edited: string | null;
+  /** A triage approve's title: `Plant Copilot’s words`. */
+  words: string | null;
   mono: boolean;
   spoken: string;
 }
 
 export function rowViews(view: AgentProposalView): RowView[] {
   const stale = staleFields(view).length > 0;
-  return view.rows.map((row) => rowView(view, row, stale));
+  return shownRows(view).map((row) => rowView(view, row, stale));
+}
+
+/** The rows the block shows: a merge's target reads in its decision, `Merge into WO-1042`. */
+export function shownRows(view: AgentProposalView): AgentProposalRow[] {
+  return view.kind === "triage"
+    ? view.rows.filter((r) => r.field !== "merge_into")
+    : view.rows;
+}
+
+/** A merge proposal's target work order. */
+function mergeTarget(
+  view: AgentProposalView,
+): { id: string; code: string } | null {
+  const row = view.rows.find((r) => r.field === "merge_into");
+  const id = row?.proposed.value;
+  return typeof id === "string"
+    ? { id, code: row?.proposed.names[0] ?? "" }
+    : null;
+}
+
+/** A row's value; a triage decision in words: `Merge into WO-1042`. */
+function rowText(
+  view: AgentProposalView,
+  field: AgentProposalField,
+  value: ProposalValue | null,
+): string {
+  const decision = triageDecisionOf(view);
+  if (field === "decision" && decision)
+    return triageDecisionLine(decision, mergeTarget(view)?.code ?? null);
+  return valueText(field, value);
 }
 
 function rowView(
@@ -346,10 +421,10 @@ function rowView(
   row: AgentProposalRow,
   stale: boolean,
 ): RowView {
-  const label = proposalFieldLabel(row.field);
-  const now = row.now ? valueText(row.field, row.now) : null;
-  const proposed = valueText(row.field, row.proposed);
-  const shown = row.saved ? valueText(row.field, row.saved) : proposed;
+  const label = proposalFieldLabel(row.field, view.kind);
+  const now = row.now ? rowText(view, row.field, row.now) : null;
+  const proposed = rowText(view, row.field, row.proposed);
+  const shown = row.saved ? rowText(view, row.field, row.saved) : proposed;
   const changed = row.changed_since !== null;
   return {
     field: row.field,
@@ -369,6 +444,10 @@ function rowView(
     edited:
       row.outcome === "edited"
         ? blockCopy.edited(view.agent.name, proposed)
+        : null,
+    words:
+      view.kind === "triage" && row.field === "title"
+        ? triageCopy.words(view.agent.name)
         : null,
     mono: isMonoProposalField(row.field),
     spoken:
@@ -391,6 +470,7 @@ export function staleNote(
         view.agent.name,
         siteClock(r.changed_since?.at ?? view.created_at, timeZone),
         siteClock(view.created_at, timeZone),
+        view.kind,
       ),
     );
   return lines.length > 0 ? lines.join(" ") : null;
@@ -424,11 +504,24 @@ export type EditControl =
   | "people"
   | "priority";
 
-/** The field's own control in Edit. */
-export function editControl(field: AgentProposalField): EditControl {
+const NOT_EDITED_HERE: readonly AgentProposalField[] = [
+  "decision",
+  "merge_into",
+  "asset_type_id",
+  "state",
+  "location_id",
+  "parent_id",
+  "installed_on",
+  "field_values",
+];
+
+/** The field's own control in Edit; null for one the phone shows but doesn't edit. */
+export function editControl(field: AgentProposalField): EditControl | null {
+  if (NOT_EDITED_HERE.includes(field)) return null;
   switch (field) {
     case "title":
       return "text";
+    case "requester_reason":
     case "description":
       return "multiline";
     case "estimated_hours":
@@ -471,7 +564,6 @@ export function editValue(
   const trimmed = text.trim();
   switch (control) {
     case "text":
-      return trimmed === "" ? undefined : trimmed;
     case "multiline":
       return trimmed === "" ? null : trimmed;
     case "hours": {
@@ -619,6 +711,14 @@ export function editedValue(
   return raw;
 }
 
+/** Typed fields that can't be saved blank, as on the web. */
+const REQUIRED: readonly AgentProposalField[] = [
+  "title",
+  "name",
+  "code",
+  "requester_reason",
+];
+
 /** Every raw value as Hum stores it, or null while any can't be saved. */
 export function editsOf(
   view: AgentProposalView,
@@ -627,9 +727,10 @@ export function editsOf(
   const out: Partial<Record<AgentProposalField, ProposalFieldValue>> = {};
   for (const row of view.rows) {
     const control = editControl(row.field);
-    if (!(row.field in raw)) continue;
+    if (!control || !(row.field in raw)) continue;
     const value = editedValue(control, raw[row.field] ?? null);
     if (value === undefined) return null;
+    if (value === null && REQUIRED.includes(row.field)) return null;
     out[row.field] = value;
   }
   return out;
@@ -683,7 +784,7 @@ export function confirmBody(
       .map((f) => [f, pick.choices[f]]),
   );
   if (Object.keys(choices).length > 0) body.choices = choices;
-  if (view.kind === "create" && pick.urgency) {
+  if (needsUrgency(view) && pick.urgency) {
     body.urgency = pick.urgency;
     const option = urgencyOption(view, pick.urgency);
     if (option) body.priority = option.priority;
@@ -691,9 +792,13 @@ export function confirmBody(
   return body;
 }
 
-/** `Confirm with my choices` whenever the person must pick first: a stale field or a create's urgency. */
+/** A person picks urgency first: a work order create, or a triage approve (WO rule 6). */
+export const needsUrgency = (view: AgentProposalView): boolean =>
+  proposalNeedsUrgency(view.kind, triageDecisionOf(view));
+
+/** `Confirm with my choices` whenever the person must pick first: a stale field or urgency. */
 export function confirmLabel(view: AgentProposalView): string {
-  return view.kind === "create" || staleFields(view).length > 0
+  return needsUrgency(view) || staleFields(view).length > 0
     ? blockCopy.confirmChoices
     : blockCopy.confirm;
 }
@@ -713,9 +818,43 @@ export function confirmedToast(
   pick: ProposalPick,
 ): string {
   return decisionCopy.confirmed(
-    changeCount(view, pick),
+    view.kind === "triage" ? 1 : changeCount(view, pick),
     view.record?.code ?? "",
   );
+}
+
+/** `Approved. WO-1064 made from the M-304 request, Priority 1.` */
+export function approvedToast(
+  view: AgentProposalView,
+  pick: ProposalPick,
+  workOrderCode: string,
+): string {
+  return triageCopy.approved(
+    workOrderCode,
+    view.record?.code ?? "",
+    urgencyOption(view, pick.urgency)?.priority ?? 0,
+  );
+}
+
+/** `WO-1042 keeps Priority 3. Merging doesn’t change its priority or schedule.`; null for another decision, or a target this phone doesn't hold. */
+export function mergeNote(
+  view: AgentProposalView,
+  priorityOf: (workOrderId: string) => Priority | null,
+): string | null {
+  if (triageDecisionOf(view) !== "merge") return null;
+  const target = mergeTarget(view);
+  const priority = target ? priorityOf(target.id) : null;
+  return target && priority !== null
+    ? requestsCopy.mergeNote(target.code, priority)
+    : null;
+}
+
+/** The requests with a triage proposal waiting, for the tray row's `Proposal waiting`. */
+export function waitingRequestIds(state: QueueState): ReadonlySet<string> {
+  const ids = new Set<string>();
+  for (const row of shownQueue(state))
+    if (row.kind === "triage" && row.record) ids.add(row.record.id);
+  return ids;
 }
 
 export function urgencyOption(
@@ -776,21 +915,31 @@ export function placeLine(view: AgentProposalView): string {
   );
 }
 
-/** The proposed title of a create, or its place when it has none. */
+/** A create's proposed title or name, or its place when it has none; a record's own title otherwise. */
 export function createTitle(view: AgentProposalView): string {
-  const title = view.rows.find((r) => r.field === "title")?.proposed.value;
-  return typeof title === "string" && title !== ""
-    ? title
-    : queueCopy.newWorkOrder(
+  if (view.record) return view.record.title;
+  const named = view.rows.find((r) => r.field === "title" || r.field === "name")
+    ?.proposed.value;
+  return typeof named === "string" && named !== ""
+    ? named
+    : newRecordTitle(
+        view.kind,
         view.place?.asset?.name ?? view.place?.location.name ?? "",
       );
+}
+
+/** What a confirm made; no target is a work order. */
+export interface CreatedRecord {
+  target?: ProposalTarget;
+  id: string;
+  code: string;
 }
 
 export type DecisionOutcome =
   | {
       kind: "done";
       view: AgentProposalView;
-      created: { id: string; code: string } | null;
+      created: CreatedRecord | null;
     }
   /** Someone decided first: the neutral line, then a fresh read. */
   | {
@@ -800,7 +949,7 @@ export type DecisionOutcome =
     }
   /** The record or the table moved: show the view Hum sent, for the person to choose again. */
   | { kind: "changed"; view: AgentProposalView }
-  /** The work order is Closed or Cancelled: the toast, and the proposal closes. */
+  /** The work order is Closed or Cancelled, the asset Retired, or the request decided: the line, and the proposal closes. */
   | { kind: "closed"; view: AgentProposalView; line: string }
   /** The work order's own rules refused the values: why, beside the buttons. */
   | { kind: "refused"; line: string }
@@ -811,13 +960,14 @@ export type DecisionOutcome =
 
 export function decisionOutcome(
   answer: Answer<AgentProposalDecision, AgentProposalError>,
+  timeZone = "UTC",
 ): DecisionOutcome {
   if (answer.kind === "unreachable") return { kind: "failed" };
   if (answer.kind === "ok")
     return {
       kind: "done",
       view: answer.value.proposal,
-      created: answer.value.work_order ?? null,
+      created: answer.value.work_order ?? answer.value.record ?? null,
     };
   const error = answer.error;
   switch (error.error) {
@@ -837,11 +987,34 @@ export function decisionOutcome(
           error.proposal.closed_as ?? "closed",
         ),
       };
+    case "asset_retired":
+    case "request_decided":
+      if (!("proposal" in error)) return { kind: "reload" };
+      return {
+        kind: "closed",
+        view: error.proposal,
+        line: closedProposalLine(error.proposal, timeZone),
+      };
     default: {
       const line = planRefusalText(error.error);
       return line ? { kind: "refused", line } : { kind: "reload" };
     }
   }
+}
+
+/** Why a proposal closed: `Lena Okafor approved this request at 09:14. Plant Copilot’s proposal is closed.`, or `AST-0304 is Retired, …`. */
+function closedProposalLine(view: AgentProposalView, timeZone: string): string {
+  const decision = view.request_decision;
+  if (decision)
+    return requestDecidedLine(
+      decision,
+      view.agent.name,
+      siteClock(decision.at, timeZone),
+    );
+  return closedLine(
+    view.record?.code ?? "",
+    view.closed_as ?? (view.kind === "triage" ? "request_decided" : "closed"),
+  );
 }
 
 export type ProvenanceFact =
@@ -920,15 +1093,43 @@ export function provenanceByFact(
     now: Date;
   },
 ): Partial<Record<ProvenanceFact, ProvenanceText[]>> {
-  const out: Partial<Record<ProvenanceFact, ProvenanceText[]>> = {};
+  return provenanceBy(
+    (field) => FACT_OF[field as AgentProposalField],
+    fields,
+    granted,
+  );
+}
+
+/** An asset's or location's provenance lines by field (#575): `name`, `make`, `parent_id`. */
+export function provenanceByField(
+  fields: readonly WorkOrderAgentField[],
+  granted?: {
+    fields: readonly WorkOrderGrantField[];
+    timeZone: string;
+    now: Date;
+  },
+): Partial<Record<string, ProvenanceText[]>> {
+  return provenanceBy((field) => field, fields, granted);
+}
+
+function provenanceBy<K extends string>(
+  keyOf: (field: string) => K | undefined,
+  fields: readonly WorkOrderAgentField[],
+  granted?: {
+    fields: readonly WorkOrderGrantField[];
+    timeZone: string;
+    now: Date;
+  },
+): Partial<Record<K, ProvenanceText[]>> {
+  const out: Partial<Record<K, ProvenanceText[]>> = {};
   const add = (field: string, line: ProvenanceText) => {
-    const fact = FACT_OF[field as AgentProposalField];
-    if (!fact) return;
-    const lines = out[fact] ?? [];
+    const key = keyOf(field);
+    if (!key) return;
+    const lines = out[key] ?? [];
     const text = typeof line === "string" ? line : line.text;
     if (!lines.some((l) => (typeof l === "string" ? l : l.text) === text))
       lines.push(line);
-    out[fact] = lines;
+    out[key] = lines;
   };
   for (const f of fields) add(f.field, provenanceLine(f));
   if (granted)

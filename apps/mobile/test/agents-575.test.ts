@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import {
   type AgentProposalQueueRow,
@@ -11,16 +12,34 @@ import {
   parseLocationRow,
   siteRequestOf,
 } from "@hum/session";
+import { agentProposalsApi } from "../src/agent-proposals/api.ts";
 import {
+  approvedToast,
   blockFooter,
   blockHeader,
+  changedEdits,
+  confirmBody,
+  confirmedToast,
+  confirmLabel,
+  decisionOutcome,
+  editControl,
+  editStart,
+  editsOf,
+  emptyQueue,
+  mergeNote,
+  needsUrgency,
+  newRecordTitle,
+  proposalsWaiting,
+  provenanceByField,
+  type QueueState,
   queueRowView,
   rowViews,
+  waitingRequestIds,
 } from "../src/agent-proposals/model.ts";
 
-// #575: outside agents' asset, location and triage proposals. The phone has
-// no screens of its own for them yet; its cached answers from before #575
-// still open, and the new kinds open in the generic preview without crashing.
+// #575: outside agents' asset, location and triage proposals on the phone.
+// Cached answers from before #575 still open; the new kinds show on their
+// asset, location or request, and their creates in the preview.
 
 const TZ = "UTC";
 const NOW = Date.parse("2026-12-14T09:00:00Z");
@@ -259,8 +278,12 @@ describe("answers from before #575 still open (#575)", () => {
 });
 
 describe("the new proposal kinds on a phone (#575)", () => {
-  it("opens an asset, location or triage proposal in the preview, not a work order", () => {
-    for (const kind of ["asset_change", "location_change", "triage"] as const)
+  it("opens an asset, location or triage proposal on its record", () => {
+    for (const [kind, target] of [
+      ["asset_change", "asset"],
+      ["location_change", "location"],
+      ["triage", "request"],
+    ] as const)
       assert.deepEqual(
         queueRowView(
           queueRow({
@@ -269,7 +292,13 @@ describe("the new proposal kinds on a phone (#575)", () => {
           }),
           NOW,
         ).target,
-        { kind: "create", proposalId: "p-1" },
+        {
+          kind: "record",
+          target,
+          proposalId: "p-1",
+          recordId: "r-1",
+          code: "AST-0300",
+        },
         kind,
       );
     assert.equal(
@@ -277,6 +306,55 @@ describe("the new proposal kinds on a phone (#575)", () => {
         .kind,
       "create",
     );
+  });
+
+  it("edits a new asset's name with its make, model and serial number left blank", () => {
+    const row = (field: string, value: string | null) => ({
+      field,
+      now: null,
+      proposed: { value, names: [] },
+      saved: null,
+      outcome: null,
+      changed_since: null,
+    });
+    const view = parseAgentProposalView(
+      olderView({
+        kind: "asset_create",
+        record: null,
+        rows: [
+          row("name", "Labeller L-4"),
+          row("make", "Krones"),
+          row("model", null),
+          row("serial_number", null),
+        ],
+      }),
+    );
+    const start = Object.fromEntries(
+      view.rows.map((r) => {
+        const control = editControl(r.field);
+        assert.ok(control);
+        return [r.field, editStart(control, r)];
+      }),
+    );
+    const named = editsOf(view, { ...start, name: "Labeller L-5", make: "" });
+    assert.ok(named);
+    assert.deepEqual(changedEdits(view, named), {
+      name: "Labeller L-5",
+      make: null,
+    });
+    assert.equal(editsOf(view, { ...start, name: " " }), null);
+  });
+
+  it("titles a create's queue row by what it makes", () => {
+    const title = (kind: AgentProposalQueueRow["kind"], place: string) =>
+      queueRowView(queueRow({ kind, record: null, place_name: place }), NOW)
+        .title;
+    assert.equal(title("asset_create", "Line 3"), "New asset · Line 3");
+    assert.equal(
+      title("location_create", "Building 2"),
+      "New location · Building 2",
+    );
+    assert.equal(newRecordTitle("create", "Line 3"), "New work order · Line 3");
   });
 
   it("shows an asset change's extra fields as label, value and unit", () => {
@@ -344,5 +422,399 @@ describe("the new proposal kinds on a phone (#575)", () => {
       now: NOW,
     });
     assert.equal(footer.kind, "closed");
+  });
+});
+
+/** A triage proposal on the M-304 request, as Hum answers it. */
+function triageView(
+  decision: "approve" | "merge" | "reject",
+  over: Record<string, unknown> = {},
+) {
+  const row = (field: string, value: unknown, names: string[] = []) => ({
+    field,
+    base: null,
+    now: null,
+    proposed: { value, names },
+    changed_since: null,
+    saved: null,
+    outcome: null,
+  });
+  const rows = [row("decision", decision)];
+  if (decision === "approve")
+    rows.push(
+      row("title", "Replace the filler bowl seal"),
+      row("work_type", "corrective"),
+    );
+  if (decision === "merge") rows.push(row("merge_into", "wo-42", ["WO-1042"]));
+  if (decision === "reject")
+    rows.push(row("requester_reason", "Already fixed on the night shift."));
+  return parseAgentProposalView(
+    olderView({
+      kind: "triage",
+      record: {
+        id: ID,
+        code: "M-304",
+        title: "Leak under the filler bowl",
+        status: "sent",
+        target: "request",
+      },
+      rows,
+      urgency:
+        decision === "approve"
+          ? {
+              suggested: "high",
+              options: [
+                {
+                  urgency: "high",
+                  priority: 1,
+                  finish_by: "2026-12-15T09:00:00Z",
+                },
+                {
+                  urgency: "low",
+                  priority: 4,
+                  finish_by: "2026-12-28T09:00:00Z",
+                },
+              ],
+              rescored: null,
+            }
+          : null,
+      ...over,
+    }),
+  );
+}
+
+describe("a triage proposal on a request (#575)", () => {
+  it("reads the decision in words, the title as the agent's words, and no merge row", () => {
+    const approve = rowViews(triageView("approve"));
+    assert.deepEqual(
+      approve.map((r) => [r.label, r.proposed]),
+      [
+        ["Decision", "Approve into a work order"],
+        ["Title", "Replace the filler bowl seal"],
+        ["Work type", "Corrective"],
+      ],
+    );
+    assert.equal(approve[1]?.words, "Plant Copilot’s words");
+    assert.equal(approve[0]?.words, null);
+    const merge = rowViews(triageView("merge"));
+    assert.deepEqual(
+      merge.map((r) => r.proposed),
+      ["Merge into WO-1042"],
+    );
+    const reject = rowViews(triageView("reject"));
+    assert.deepEqual(
+      reject.map((r) => [r.label, r.proposed]),
+      [
+        ["Decision", "Reject"],
+        ["Reason the requester sees", "Already fixed on the night shift."],
+      ],
+    );
+  });
+
+  it("asks urgency only for an approve, with nothing picked", () => {
+    const approve = triageView("approve");
+    assert.equal(needsUrgency(approve), true);
+    assert.equal(confirmLabel(approve), "Confirm with my choices");
+    assert.equal(needsUrgency(triageView("merge")), false);
+    assert.equal(confirmLabel(triageView("merge")), "Confirm");
+    const body = confirmBody(approve, {
+      choices: {},
+      edits: {},
+      urgency: "high",
+    });
+    assert.equal(body.urgency, "high");
+    assert.equal(body.priority, 1);
+  });
+
+  it("edits the title and reason, never the decision or the merge target", () => {
+    assert.equal(editControl("decision"), null);
+    assert.equal(editControl("merge_into"), null);
+    assert.equal(editControl("requester_reason"), "multiline");
+    assert.equal(editControl("title"), "text");
+    assert.deepEqual(
+      editsOf(triageView("approve"), {
+        decision: "merge",
+        title: "Reseal the filler bowl",
+      }),
+      { title: "Reseal the filler bowl" },
+    );
+    assert.equal(
+      editsOf(triageView("reject"), { requester_reason: " " }),
+      null,
+    );
+  });
+
+  it("toasts an approve with its work order and priority, a merge as one change", () => {
+    const pick = { choices: {}, edits: {}, urgency: "high" as const };
+    assert.equal(
+      approvedToast(triageView("approve"), pick, "WO-1064"),
+      "Approved. WO-1064 made from the M-304 request, Priority 1.",
+    );
+    assert.equal(
+      confirmedToast(triageView("merge"), { ...pick, urgency: null }),
+      confirmedToast(triageView("reject"), { ...pick, urgency: null }),
+    );
+  });
+
+  it("notes a merge target's priority when the phone holds it", () => {
+    const merge = triageView("merge");
+    assert.equal(
+      mergeNote(merge, (id) => (id === "wo-42" ? 3 : null)),
+      "WO-1042 keeps Priority 3. Merging doesn’t change its priority or schedule.",
+    );
+    assert.equal(
+      mergeNote(merge, () => null),
+      null,
+    );
+    assert.equal(
+      mergeNote(triageView("approve"), () => 3),
+      null,
+    );
+  });
+
+  it("says who decided the request by hand, with no buttons", () => {
+    const view = triageView("approve", {
+      closed_as: "request_decided",
+      request_decision: {
+        state: "approved",
+        by_name: "Lena Okafor",
+        at: "2026-12-14T09:14:00Z",
+      },
+    });
+    const footer = blockFooter(view, {
+      online: true,
+      offlineSince: null,
+      timeZone: TZ,
+      now: NOW,
+    });
+    assert.deepEqual(footer, {
+      kind: "closed",
+      line: "Lena Okafor approved this request at 09:14. Plant Copilot’s proposal is closed.",
+    });
+  });
+
+  it("marks the requests with a triage proposal waiting, not one decided here", () => {
+    const state = {
+      rows: [
+        queueRow({
+          id: "p-1",
+          kind: "triage",
+          record: { id: "rq-1", code: "M-304", title: "Leak" },
+        }),
+        queueRow({
+          id: "p-2",
+          kind: "triage",
+          record: { id: "rq-2", code: "M-305", title: "Noise" },
+        }),
+        queueRow({ id: "p-3" }),
+      ],
+      hidden: false,
+      loading: false,
+      loadingSince: null,
+      failed: false,
+      failures: 0,
+      loadedAt: NOW,
+      held: { "p-2": NOW + 10_000 },
+    } as QueueState;
+    assert.deepEqual([...waitingRequestIds(state)], ["rq-1"]);
+  });
+});
+
+describe("a decision on an asset, location or request (#575)", () => {
+  it("opens the record a confirmed create made, a work order as before", () => {
+    const made = decisionOutcome({
+      kind: "ok",
+      value: {
+        proposal: olderView({ state: "confirmed" }),
+        record: { target: "asset", id: "as-9", code: "AST-0312" },
+      },
+    });
+    assert.equal(made.kind, "done");
+    assert.deepEqual(made.kind === "done" && made.created, {
+      target: "asset",
+      id: "as-9",
+      code: "AST-0312",
+    });
+  });
+
+  it("closes a proposal whose asset retired or request was decided", () => {
+    const retired = decisionOutcome({
+      kind: "refused",
+      error: {
+        error: "asset_retired",
+        proposal: parseAgentProposalView(
+          olderView({
+            kind: "asset_change",
+            record: {
+              id: "as-1",
+              code: "AST-0304",
+              title: "Capper 3",
+              status: "retired",
+              target: "asset",
+            },
+            closed_as: "retired",
+            state: "closed",
+          }),
+        ),
+      },
+    });
+    assert.equal(retired.kind, "closed");
+    const decided = decisionOutcome(
+      {
+        kind: "refused",
+        error: {
+          error: "request_decided",
+          proposal: triageView("approve", {
+            closed_as: "request_decided",
+            state: "closed",
+            request_decision: {
+              state: "rejected",
+              by_name: "Lena Okafor",
+              at: "2026-12-14T09:14:00Z",
+            },
+          }),
+        },
+      },
+      TZ,
+    );
+    assert.equal(decided.kind, "closed");
+    assert.match(decided.kind === "closed" ? decided.line : "", /Lena Okafor/);
+    assert.equal(
+      decisionOutcome({ kind: "refused", error: { error: "request_decided" } })
+        .kind,
+      "reload",
+    );
+  });
+
+  it("keys an asset's agent-set fields by field, once each", () => {
+    const field = {
+      field: "make",
+      proposal_id: "p-1",
+      agent_name: "Plant Copilot",
+      by_name: "Priya Nair",
+      edited: false,
+      proposed: null,
+    };
+    const lines = provenanceByField([field, { ...field }] as never);
+    assert.deepEqual(Object.keys(lines), ["make"]);
+    assert.equal(lines.make?.length, 1);
+  });
+});
+
+describe("a reader who can confirm none (#575)", () => {
+  const source = (file: string) =>
+    readFileSync(new URL(`../src/${file}`, import.meta.url), "utf8");
+
+  it("sees the blocks on records, whose queue Hum refuses", () => {
+    assert.match(
+      source("SignedIn.tsx"),
+      /proposals: proposalsShown\s*\? \{ queue: agentProposals, phone: phoneProposals \}/,
+    );
+    const view = parseAgentProposalView(
+      olderView({
+        kind: "asset_change",
+        record: {
+          id: "as-1",
+          code: "AST-0300",
+          title: "Filler F-12",
+          status: "in_service",
+          target: "asset",
+        },
+        may_decide: false,
+        waits_for: { names: ["Priya Nair"], more: 0 },
+      }),
+    );
+    const footer = blockFooter(view, {
+      online: true,
+      offlineSince: null,
+      timeZone: TZ,
+      now: NOW,
+    });
+    assert.notEqual(footer.kind, "buttons");
+    assert.match(JSON.stringify(footer), /waits for Priya Nair/);
+  });
+
+  it("gets no Agent proposals list, count or preview", () => {
+    const hidden = { ...emptyQueue, rows: [queueRow()], hidden: true };
+    assert.equal(proposalsWaiting(hidden), null);
+    assert.equal(waitingRequestIds(hidden).size, 0);
+    assert.match(
+      source("inbox/InboxTab.tsx"),
+      /if \(!proposals \|\| proposals\.queue\.state\.hidden\) return null;/,
+    );
+    assert.match(
+      source("shell/PhoneShell.tsx"),
+      /inbox\.proposals\?\.queue\.state\.hidden === false &&/,
+    );
+  });
+});
+
+describe("the record proposals api (#575)", () => {
+  function recorder(answers: Record<string, unknown>) {
+    const asked: string[] = [];
+    const fetcher = async (input: unknown) => {
+      const url = String(input);
+      asked.push(url);
+      const path = new URL(url).pathname;
+      return new Response(JSON.stringify(answers[path] ?? {}), {
+        status: path in answers ? 200 : 404,
+        headers: { "content-type": "application/json" },
+      });
+    };
+    return { asked, fetcher };
+  }
+
+  it("reads a record's waiting proposals from its own path", async () => {
+    const { asked, fetcher } = recorder({
+      "/api/requests/rq-1/agent-proposals": { proposals: [] },
+      "/api/assets/as-1/agent-proposals": { proposals: [] },
+      "/api/locations/l-1/agent-proposals": { proposals: [] },
+    });
+    const api = agentProposalsApi("https://hum.test", "t-1", {
+      fetch: fetcher,
+    });
+    assert.equal((await api.onRecord("request", "rq-1")).kind, "ok");
+    assert.equal((await api.onRecord("asset", "as-1")).kind, "ok");
+    assert.equal((await api.onRecord("location", "l-1")).kind, "ok");
+    assert.deepEqual(
+      asked.map((u) => new URL(u).pathname),
+      [
+        "/api/requests/rq-1/agent-proposals",
+        "/api/assets/as-1/agent-proposals",
+        "/api/locations/l-1/agent-proposals",
+      ],
+    );
+  });
+
+  it("finds a location's marks in its site's list", async () => {
+    const written = {
+      field: "name",
+      agent_id: "ag-1",
+      agent_name: "Plant Copilot",
+      at: "2026-12-14T08:12:00Z",
+    };
+    const row = (id: string, more = {}) => ({
+      id,
+      site_id: "s-d02",
+      parent_id: null,
+      name: "Bay 2",
+      code: "BAY-2",
+      version: 1,
+      updated_at: "2026-01-01T00:00:00.000Z",
+      ...more,
+    });
+    const { fetcher } = recorder({
+      "/api/sites/s-d02/locations": {
+        locations: [row("l-1"), row("l-2", { agent_grant_fields: [written] })],
+        may_edit: true,
+      },
+    });
+    const api = agentProposalsApi("https://hum.test", "t-1", {
+      fetch: fetcher,
+    });
+    assert.deepEqual(await api.recordMarks("location", "l-2", "s-d02"), {
+      kind: "ok",
+      value: { confirmed: [], granted: [written] },
+    });
   });
 });

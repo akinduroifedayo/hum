@@ -15,10 +15,12 @@ import {
   agentNotYetSummary,
   type GrantAction,
   isAgentGrantCode,
+  type SiteRequest,
   type WorkOrderAgentField,
   type WorkOrderGrantField,
   writtenUnderGrantLine,
 } from "@hum/session";
+import { proposalsCopy } from "./agent-proposals-copy.ts";
 import { provenanceLine, whenText } from "./agent-proposals-model.ts";
 import type { AgentFailure } from "./agents-api.ts";
 import { whenShort } from "./agents-model.ts";
@@ -218,6 +220,39 @@ export function lastActivity(
 export interface FieldMark {
   text: string;
   time: string | null;
+}
+
+/**
+ * The line under a decided request's state when an outside agent decided it
+ * (#575): confirmed from its proposal, or written under a grant.
+ */
+export function requestMarkOf(
+  request: Pick<SiteRequest, "state" | "decided_at" | "agent_decision">,
+  now: Date,
+  timeZone: string,
+): FieldMark | null {
+  const by = request.agent_decision;
+  if (!by || request.state === "sent") return null;
+  if (by.confirmed_by_name)
+    return {
+      text: proposalsCopy.confirmedBy(by.agent_name, by.confirmed_by_name),
+      time: null,
+    };
+  if (!request.decided_at) return null;
+  return fieldMarkOf(
+    undefined,
+    [
+      {
+        field: "state",
+        agent_id: by.agent_id,
+        agent_name: by.agent_name,
+        at: request.decided_at,
+      },
+    ],
+    ["state"],
+    now,
+    timeZone,
+  );
 }
 
 /**

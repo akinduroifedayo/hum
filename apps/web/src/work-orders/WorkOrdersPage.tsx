@@ -1100,7 +1100,14 @@ export function WorkOrdersPage({
       </>
     );
 
-  if (triage && triages && board === "requests")
+  if (triage && triages && board === "requests") {
+    const openFromRequest = (id: string) => {
+      setBoard("work_orders");
+      const target = orders.find((w) => w.id === id);
+      setShown(target && isLocked(target.status) ? "closed" : "open");
+      setOpenedFrom("elsewhere");
+      setSelected(id);
+    };
     return (
       <>
         <TriagePage
@@ -1122,18 +1129,45 @@ export function WorkOrdersPage({
           drawer={drawer}
           notify={notify}
           onDecided={reload}
-          onOpenOrder={(id) => {
-            setBoard("work_orders");
-            const target = orders.find((w) => w.id === id);
-            setShown(target && isLocked(target.status) ? "closed" : "open");
-            setOpenedFrom("elsewhere");
-            setSelected(id);
-          }}
+          onOpenOrder={openFromRequest}
+          proposals={
+            proposals
+              ? (request, place, refresh) => (
+                  <RecordProposals
+                    key={`proposals-${request.id}`}
+                    api={proposals}
+                    target="request"
+                    recordId={request.id}
+                    record={request}
+                    code={place}
+                    timeZone={site.time_zone}
+                    online={online}
+                    options={view}
+                    orders={orders}
+                    notify={notify}
+                    onChanged={refresh}
+                    onCountsChanged={onProposalCountsChanged}
+                    onOpenSource={(s) =>
+                      s.kind === "asset"
+                        ? onOpenAsset(s.id)
+                        : openFromRequest(s.id)
+                    }
+                    canOpen={(s) =>
+                      s.kind === "work_order" || s.kind === "asset"
+                    }
+                    onOpenRecord={(target, id) => {
+                      if (target === "work_order") openFromRequest(id);
+                    }}
+                  />
+                )
+              : undefined
+          }
           boardSwitch={boardSwitch}
         />
         {dialogs}
       </>
     );
+  }
 
   if (selected === null)
     return (
@@ -1729,7 +1763,8 @@ export function WorkOrdersPage({
                       <RecordProposals
                         key={`proposals-${order.id}`}
                         api={proposals}
-                        workOrderId={order.id}
+                        target="work_order"
+                        recordId={order.id}
                         record={order}
                         code={codeOf(order)}
                         timeZone={site.time_zone}
