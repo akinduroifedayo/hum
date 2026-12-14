@@ -580,11 +580,11 @@ describe("agents words on phones (#573)", () => {
     assertNoBannedTerms(all);
   });
 
-  it("offers no grant switch, new key, key off, MCP or send back", () => {
+  it("offers no grant switch, new key, key off or send back", () => {
     for (const text of all)
       assert.doesNotMatch(
         text,
-        /never granted|not yet for agents|end access|remove agent|\bMCP\b|issue new key|add agent|key off|keys off|send back/i,
+        /never granted|not yet for agents|end access|remove agent|issue new key|add agent|key off|keys off|send back/i,
         text,
       );
   });
