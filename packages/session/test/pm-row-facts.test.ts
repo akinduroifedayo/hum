@@ -176,3 +176,91 @@ it("a synced row gives the same next due points as the server's schedule, throug
   assert.ok(compared > 80_000);
   assert.ok(open > 1_000, "open orders were compared too");
 });
+
+/**
+ * A technician finished the order at a reading below the last confirmed one:
+ * their phone synced after a higher reading was already confirmed. The next
+ * order opens already due, and the screens must say so (issue 516, "Never
+ * behind" in the spec).
+ */
+for (const { name, mode, time } of [
+  { name: "floating, meter only", mode: "floating", time: null },
+  {
+    name: "fixed, whichever comes first",
+    mode: "fixed",
+    time: {
+      start_day: 0,
+      interval_days: 365,
+      lead_days: 0,
+      tolerance_share: 0.1,
+    },
+  },
+] as const)
+  it(`${name}: work finished below the confirmed reading leaves the next order already due`, () => {
+    const started = startPm(
+      {
+        kind: "asset",
+        asset_ids: [ASSET],
+        mode,
+        time,
+        meter: {
+          interval: 2,
+          lead_share: 0,
+          start_reading: 0,
+          tolerance_share: 0.1,
+        },
+      },
+      { day: 1, reading: 0, assets: { [ASSET]: "in_service" } },
+    ).state;
+    const opened = stepPm(started, { type: "advance", day: 2, reading: 2 });
+    assert.equal(opened.state.open?.due_reading, 2);
+    const read = stepPm(opened.state, { type: "advance", day: 3, reading: 5 });
+    const late = stepPm(read.state, {
+      type: "complete",
+      day: 3,
+      reading: mode === "floating" ? 2 : 3,
+    }).state;
+    // The server then follows up with the last confirmed reading.
+    const state = stepPm(late, { type: "advance", day: 3, reading: 5 }).state;
+    assert.equal(state.open?.due_reading, 4);
+
+    const meter: PmMeterInfo = {
+      id: "meter",
+      name: "Run hours",
+      unit: "hr",
+      kind: "hours",
+      last_confirmed: { value: 5, at: "2026-12-01T00:00:00.000Z" },
+      average_per_day: 1,
+      no_forecast: null,
+      readings_to_check: 0,
+    };
+    const facts = pmRowFacts(rowOf(state, null), {
+      state: "active",
+      meter,
+      siteShare: 0.1,
+      open: state.open && {
+        due_on:
+          state.open.due_day === null ? null : pmIsoDay(state.open.due_day),
+        due_reading: state.open.due_reading,
+      },
+      today: pmIsoDay(3),
+    });
+    assert.deepEqual(facts.triggers, pmTriggers(state, meter, 3));
+    assert.deepEqual(facts.opens_at, pmOpensAt(state, "active"));
+    assert.equal(facts.open_due_reading, 4);
+
+    // In between, the PM shows due 4 as due today, never moved ahead to 6.
+    const between = pmRowFacts(rowOf(late, null), {
+      state: "active",
+      meter,
+      siteShare: 0.1,
+      open: null,
+      today: pmIsoDay(3),
+    }).triggers.meter;
+    assert.equal(between?.due, 4);
+    assert.deepEqual(between?.forecast, {
+      kind: "date",
+      on: pmIsoDay(3),
+      average: 1,
+    });
+  });
