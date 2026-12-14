@@ -4,15 +4,18 @@ import {
   type AgentProposalDetail,
   type AgentProposalError,
   type AgentProposalQueue,
+  type ProposalTarget,
   parseAgentProposalDecision,
   parseAgentProposalDetail,
   parseAgentProposalError,
   parseAgentProposalQueue,
+  parseAssetDetail,
+  parseLocationsView,
+  parseRecordProposals,
   parseWorkOrderDetail,
-  parseWorkOrderProposals,
+  type RecordProposals,
   type WorkOrderAgentField,
   type WorkOrderGrantField,
-  type WorkOrderProposals,
 } from "@hum/session";
 import { type Answer, type ApiOptions, apiCaller } from "../auth/api.ts";
 
@@ -26,9 +29,11 @@ export type ProposalsAnswer<T> = Answer<T, AgentProposalError>;
 export interface AgentProposalsApi {
   queue(siteId: string): Promise<ProposalsAnswer<AgentProposalQueue>>;
   detail(id: string): Promise<ProposalsAnswer<AgentProposalDetail>>;
-  onWorkOrder(
-    workOrderId: string,
-  ): Promise<ProposalsAnswer<WorkOrderProposals>>;
+  /** A record's waiting proposals (#575); a request's ends with one a person's decision closed. */
+  onRecord(
+    target: ProposalTarget,
+    id: string,
+  ): Promise<ProposalsAnswer<RecordProposals>>;
   /**
    * The work order's fields still holding a confirmed agent value, and those
    * an agent wrote under a grant (#573), for the provenance lines.
@@ -39,6 +44,12 @@ export interface AgentProposalsApi {
       granted: WorkOrderGrantField[];
     }>
   >;
+  /** The same for an asset, or a location from its site's list (#575). */
+  recordMarks(
+    target: "asset" | "location",
+    id: string,
+    siteId: string,
+  ): Promise<ProposalsAnswer<AgentMarks>>;
   confirm(
     id: string,
     body: AgentProposalConfirm,
@@ -54,6 +65,18 @@ export interface AgentProposalsApi {
     hold: boolean,
   ): Promise<ProposalsAnswer<{ left_ms: number }>>;
 }
+
+export interface AgentMarks {
+  confirmed: WorkOrderAgentField[];
+  granted: WorkOrderGrantField[];
+}
+
+const RECORD_PATH: Record<ProposalTarget, string> = {
+  work_order: "work-orders",
+  asset: "assets",
+  location: "locations",
+  request: "requests",
+};
 
 function parseHold(body: unknown): { left_ms: number } {
   const left =
@@ -83,12 +106,38 @@ export function agentProposalsApi(
         parseAgentProposalQueue,
       ),
     detail: (id) => call(proposal(id), get, parseAgentProposalDetail),
-    onWorkOrder: (workOrderId) =>
+    onRecord: (target, id) =>
       call(
-        `/api/work-orders/${encodeURIComponent(workOrderId)}/agent-proposals`,
+        `/api/${RECORD_PATH[target]}/${encodeURIComponent(id)}/agent-proposals`,
         get,
-        parseWorkOrderProposals,
+        parseRecordProposals,
       ),
+    recordMarks: (target, id, siteId) =>
+      target === "asset"
+        ? call(`/api/assets/${encodeURIComponent(id)}`, get, (body) => {
+            const asset = parseAssetDetail(
+              typeof body === "object" && body !== null && "asset" in body
+                ? body.asset
+                : body,
+            );
+            return {
+              confirmed: asset.agent_fields ?? [],
+              granted: asset.agent_grant_fields ?? [],
+            };
+          })
+        : call(
+            `/api/sites/${encodeURIComponent(siteId)}/locations`,
+            get,
+            (body) => {
+              const row = parseLocationsView(body).locations.find(
+                (l) => l.id === id,
+              );
+              return {
+                confirmed: row?.agent_fields ?? [],
+                granted: row?.agent_grant_fields ?? [],
+              };
+            },
+          ),
     agentFields: (workOrderId) =>
       call(
         `/api/work-orders/${encodeURIComponent(workOrderId)}`,

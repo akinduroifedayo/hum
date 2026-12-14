@@ -9,12 +9,15 @@ import {
   pausedLine,
   priorities,
   proposalFieldLabel,
+  proposalNeedsUrgency,
   proposedLine,
   siteClock,
   staleLine,
+  triageDecisionOf,
   type Urgency,
   urgencies,
   urgencyLabels,
+  type WorkOrder,
   type WorkOrdersView,
   workTypeLabels,
   workTypes,
@@ -24,6 +27,7 @@ import {
   type Ref,
   useEffect,
   useImperativeHandle,
+  useRef,
   useState,
 } from "react";
 import { Badge } from "@/badge.tsx";
@@ -37,10 +41,12 @@ import {
   blockMode,
   confirmEnabled,
   type Drafts,
+  decisionText,
   draftsOf,
   editsOf,
   isMonoField,
   latestStaleRow,
+  mergeNote,
   type ProposalPick,
   priorityChange,
   priorityFor,
@@ -87,6 +93,7 @@ export function ProposalBlock({
   timeZone,
   busy,
   options,
+  orders,
   keys,
   onNeedOptions,
   onConfirm,
@@ -102,6 +109,8 @@ export function ProposalBlock({
   busy: boolean;
   /** The site's sub-types, shifts, crews and people, for Edit. */
   options: WorkOrdersView | null;
+  /** The site's work orders, when the screen has them: a merge target's priority. */
+  orders?: readonly Pick<WorkOrder, "id" | "priority">[] | undefined;
   keys?: Ref<BlockKeys>;
   onNeedOptions?: () => void;
   onConfirm: (pick: ProposalPick) => Promise<boolean>;
@@ -121,10 +130,27 @@ export function ProposalBlock({
   const kind = tableKind(view);
   const deciding = mode.kind === "decide";
   const mayConfirm = deciding && !busy && confirmEnabled(view, online, pick);
-  const rows =
-    view.kind === "create"
-      ? view.rows.filter((r) => r.field !== "priority")
-      : view.rows;
+  const decision = triageDecisionOf(view);
+  const needsUrgency = proposalNeedsUrgency(view.kind, decision);
+  const rows = view.rows.filter(
+    (r) =>
+      !(view.kind === "create" && r.field === "priority") &&
+      r.field !== "merge_into",
+  );
+  const merging = decision === "merge";
+  const note = mergeNote(view, orders ?? options?.work_orders);
+  const needOptions = useRef(onNeedOptions);
+  needOptions.current = onNeedOptions;
+  const hasOrders = orders !== undefined;
+  useEffect(() => {
+    if (merging && !hasOrders) needOptions.current?.();
+  }, [merging, hasOrders]);
+  const label = (field: AgentProposalField) =>
+    proposalFieldLabel(field, view.kind);
+  const shown = (row: AgentProposalRow, value: AgentProposalRow["now"]) =>
+    row.field === "decision"
+      ? (decisionText(view) ?? "")
+      : valueText(row.field, value);
 
   const confirm = () => {
     if (!mayConfirm) return;
@@ -155,7 +181,7 @@ export function ProposalBlock({
     setDrafts((was) => (was ? { ...was, [field]: typed } : was));
   const proposedCell = (row: AgentProposalRow) => {
     const typed = draftOf(row.field);
-    const note = (
+    const edited = (
       <span className="ap-small">
         {copy.editedNote(view.agent.name, valueText(row.field, row.proposed))}
       </span>
@@ -165,31 +191,38 @@ export function ProposalBlock({
         <span
           className={`ap-proposed${isMonoField(row.field) ? " is-mono" : ""}`}
         >
-          {valueText(row.field, row.saved ?? row.proposed)}
+          {shown(row, row.saved ?? row.proposed)}
         </span>
       );
-      return row.outcome === "edited" ? (
+      const under =
+        row.field === "decision" && note ? (
+          <span className="ap-small">{note}</span>
+        ) : row.field === "title" && decision === "approve" ? (
+          <span className="ap-small">{copy.agentsWords(view.agent.name)}</span>
+        ) : null;
+      return row.outcome === "edited" || under ? (
         <span className="ap-edit">
           {value}
-          {note}
+          {row.outcome === "edited" ? edited : under}
         </span>
       ) : (
         value
       );
     }
-    const edited =
+    const changed =
       editsOf(view, { [row.field]: typed })[row.field] !== undefined;
     return (
       <span className="ap-edit">
         <FieldControl
           field={row.field}
+          label={label(row.field)}
           typed={typed}
           drafts={drafts ?? {}}
           options={options}
           busy={busy}
           onChange={(next) => setDraft(row.field, next)}
         />
-        {edited ? note : null}
+        {changed ? edited : null}
       </span>
     );
   };
@@ -197,9 +230,7 @@ export function ProposalBlock({
   const moved = priorityChange(pickedOn, view, urgency, timeZone);
   const priority = priorityFor(view, urgency);
   const confirmLabel =
-    kind === "stale" || view.kind === "create"
-      ? copy.confirmChoices
-      : copy.confirm;
+    kind === "stale" || needsUrgency ? copy.confirmChoices : copy.confirm;
 
   return (
     <section
@@ -251,12 +282,13 @@ export function ProposalBlock({
               view.agent.name,
               at(stale.changed_since.at),
               at(view.created_at),
+              view.kind,
             )}
           </span>
         </p>
       ) : null}
 
-      {view.kind === "create" && view.urgency ? (
+      {needsUrgency && view.urgency ? (
         <div className="ap-urgency">
           <span className="ap-label" id={`ap-urgency-${view.id}`}>
             {copy.urgency}
@@ -303,11 +335,9 @@ export function ProposalBlock({
         {rows.map((row) => (
           <div key={row.field} className="ap-tr-group">
             <div className={`ap-tr${row.changed_since ? " is-changed" : ""}`}>
-              <span className="ap-field">{proposalFieldLabel(row.field)}</span>
+              <span className="ap-field">{label(row.field)}</span>
               {kind === "stale" ? (
-                <span className={mono(row.field)}>
-                  {valueText(row.field, row.base)}
-                </span>
+                <span className={mono(row.field)}>{shown(row, row.base)}</span>
               ) : null}
               {kind === "create" ? null : (
                 <span className="ap-now-cell">
@@ -316,7 +346,7 @@ export function ProposalBlock({
                       <span
                         className={`${mono(row.field)}${row.changed_since ? " ap-changed" : ""}`}
                       >
-                        {valueText(row.field, row.now)}
+                        {shown(row, row.now)}
                       </span>
                       {row.changed_since ? (
                         <span className="ap-changed-word">
@@ -329,7 +359,7 @@ export function ProposalBlock({
                     </>
                   ) : (
                     <s className={`ap-was ${mono(row.field)}`}>
-                      {valueText(row.field, row.now)}
+                      {shown(row, row.now)}
                     </s>
                   )}
                 </span>
@@ -349,7 +379,7 @@ export function ProposalBlock({
                   className="ap-small"
                   id={`ap-keep-${view.id}-${row.field}`}
                 >
-                  {copy.keepFor(proposalFieldLabel(row.field))}
+                  {copy.keepFor(label(row.field))}
                 </span>
                 <SegmentedControl
                   className="ap-segments"
@@ -373,7 +403,7 @@ export function ProposalBlock({
             ) : null}
           </div>
         ))}
-        {view.kind === "create" ? (
+        {needsUrgency ? (
           <div className={`ap-tr${moved ? " is-changed" : ""}`}>
             <span className="ap-field">{proposalFieldLabel("priority")}</span>
             <span className="ap-priority">
@@ -483,7 +513,7 @@ export function ProposalBlock({
                 disabled={busy}
                 onClick={() => setRejecting(true)}
               >
-                {copy.reject}
+                {view.kind === "triage" ? copy.rejectProposal : copy.reject}
               </button>
             </>
           )}
@@ -526,6 +556,12 @@ function SourceLine({ source }: { source: AgentProposalSource }) {
   );
 }
 
+const MONO_INPUTS: readonly AgentProposalField[] = [
+  "estimated_hours",
+  "code",
+  "serial_number",
+];
+
 function mono(field: AgentProposalField): string {
   return isMonoField(field) ? "is-mono" : "";
 }
@@ -533,6 +569,7 @@ function mono(field: AgentProposalField): string {
 /** A proposed value as the field's own control, while editing in place. */
 function FieldControl({
   field,
+  label,
   typed,
   drafts,
   options,
@@ -540,13 +577,13 @@ function FieldControl({
   onChange,
 }: {
   field: AgentProposalField;
+  label: string;
   typed: Typed;
   drafts: Drafts;
   options: WorkOrdersView | null;
   busy: boolean;
   onChange: (typed: Typed) => void;
 }) {
-  const label = proposalFieldLabel(field);
   const invalid = typedProblem(field, typed) || undefined;
   const text = Array.isArray(typed) ? "" : typed;
   const input = (type: "text" | "date" | "time") => (
@@ -554,7 +591,7 @@ function FieldControl({
       type={type}
       aria-label={label}
       aria-invalid={invalid}
-      className={`hum-input at-input${type === "text" && field !== "estimated_hours" ? "" : " wo-mono"}`}
+      className={`hum-input at-input${type === "text" && !MONO_INPUTS.includes(field) ? "" : " wo-mono"}`}
       value={text}
       disabled={busy}
       onChange={(e) => onChange(e.target.value)}
@@ -581,13 +618,20 @@ function FieldControl({
   );
   switch (field) {
     case "title":
+    case "name":
+    case "code":
+    case "make":
+    case "model":
+    case "serial_number":
     case "estimated_hours":
       return input("text");
     case "scheduled_day":
+    case "installed_on":
       return input("date");
     case "scheduled_start_time":
       return input("time");
     case "description":
+    case "requester_reason":
       return (
         <textarea
           aria-label={label}

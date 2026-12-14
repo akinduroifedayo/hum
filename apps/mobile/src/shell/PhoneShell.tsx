@@ -1052,7 +1052,7 @@ export interface PhoneShellProps {
     requests?: PhoneRequests | undefined;
     /** The notification feed (#409); left out for anyone without one. */
     feed?: PhoneNotifications | undefined;
-    /** Outside agents' proposals (#572); left out where the person decides none. */
+    /** Outside agents' proposals (#572); the queue is hidden where the person decides none. */
     proposals?: { queue: AgentProposals; phone: PhoneProposals } | undefined;
   };
   sheetFooter?: ReactNode;
@@ -1530,7 +1530,7 @@ function Frame({
       ].some((item) => item.id === inboxId)) ||
     (tab === "inbox" &&
       inboxList === "agent_proposals" &&
-      inbox.proposals !== undefined &&
+      inbox.proposals?.queue.state.hidden === false &&
       proposalOfItem(inboxId) !== null);
   const inboxBack = !inboxDetail
     ? notificationCopy.inbox
@@ -1538,11 +1538,13 @@ function Frame({
       ? queueCopy.title
       : inbox.data.review.some((item) => item.id === inboxId)
         ? inboxCopy.reviewQueue
-        : inboxList === "requests"
-          ? notificationCopy.requests
-          : inboxList === "conflicts"
-            ? notificationCopy.conflicts
-            : tabLabels.inbox;
+        : inboxList === "agent_proposals"
+          ? queueCopy.title
+          : inboxList === "requests"
+            ? notificationCopy.requests
+            : inboxList === "conflicts"
+              ? notificationCopy.conflicts
+              : tabLabels.inbox;
   const inboxFetching = tab === "inbox" && fetching !== null;
   const inboxPushed =
     inboxDetail || inboxFetching || (tab === "inbox" && inboxList !== null);
@@ -1580,7 +1582,20 @@ function Frame({
   const openProposal = (target: QueueTarget) => {
     if (target.kind === "create")
       setInboxDetail(proposalItemId(target.proposalId));
-    else openProposalOrder(target.workOrderId, target.code, true);
+    else if (target.kind === "work_order")
+      openProposalOrder(target.workOrderId, target.code, true);
+    else if (target.target !== "request")
+      openInboxRecord({
+        table: target.target,
+        id: target.recordId,
+        code: target.code,
+        name: target.code,
+      });
+    else if (
+      inbox.requests?.data.rows.some((r) => r.request.id === target.recordId)
+    )
+      setInboxDetail(requestItemId(target.recordId));
+    else setInboxDetail(proposalItemId(target.proposalId));
   };
   const inboxProposals: InboxProposals | undefined = proposals
     ? {
@@ -1595,6 +1610,13 @@ function Frame({
         toast: setLater,
         onOpen: openProposal,
         onOpenWorkOrder: (order) => openProposalOrder(order.id, order.code),
+        onOpenRecord: (record) =>
+          openInboxRecord({
+            table: record.target,
+            id: record.id,
+            code: record.code,
+            name: record.code,
+          }),
       }
     : undefined;
   // #824 G2: a swiped row reads at once; Hum hears of it when `Undo` goes,
@@ -2002,6 +2024,7 @@ function Frame({
                 : null
             }
             onLeadFrame={setLeadReport}
+            proposals={inboxProposals}
             mayEdit={mayEdit}
             rootHeader={rootHeader}
             top={topInset + spacing.sm}

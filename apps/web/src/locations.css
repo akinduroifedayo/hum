@@ -302,6 +302,9 @@ button.loc-crumb {
   gap: var(--space-unit);
   padding: var(--space-xl) var(--space-3xl) var(--space-lg);
 }
+.loc-proposals {
+  padding-inline: var(--space-3xl);
+}
 .loc-eyebrow {
   display: flex;
   align-items: baseline;
@@ -699,6 +702,7 @@ button.loc-crumb {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .loc-title,
+  .loc-proposals,
   .loc-offline,
   .loc-failed {
     padding-inline: var(--space-lg);

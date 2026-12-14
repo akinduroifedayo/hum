@@ -624,7 +624,10 @@ describe("Edit (#572)", () => {
   it("refuses a value Hum can't store, and sends back only changed values", () => {
     assert.equal(editedValue("hours", "abc"), undefined);
     assert.equal(editedValue("hours", "3,5"), 3.5);
-    assert.equal(editedValue("text", "  "), undefined);
+    const titled = view({
+      rows: [row({ field: "title", proposed: { value: "Seal", names: [] } })],
+    });
+    assert.equal(editsOf(titled, { title: "  " }), null);
     assert.equal(editsOf(view(), { estimated_hours: "-1" }), null);
     const edits = editsOf(view(), {
       estimated_hours: "3",

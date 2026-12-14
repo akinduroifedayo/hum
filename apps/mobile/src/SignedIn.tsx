@@ -2442,10 +2442,10 @@ export function SignedIn({
             inbox={{
               data: inbox,
               requests,
-              proposals:
-                proposalsShown && !agentProposals.state.hidden
-                  ? { queue: agentProposals, phone: phoneProposals }
-                  : undefined,
+              // A reader who can confirm none still sees the blocks on records (#575).
+              proposals: proposalsShown
+                ? { queue: agentProposals, phone: phoneProposals }
+                : undefined,
               feed:
                 !guest && hasInbox(held)
                   ? {

@@ -17,8 +17,9 @@ import {
   workTypes,
 } from "@hum/session";
 import { radius, spacing } from "@hum/tokens";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { StyleSheet, View } from "react-native";
+import { triageCopy } from "../agent-proposals/copy.ts";
 import { InfoRow, Section, WideButton } from "../asset-types/ui";
 import { AssetPicture } from "../assets/picture";
 import { timeText } from "../audit/model.ts";
@@ -72,10 +73,13 @@ const codeOf = (w: TriageOrder) =>
 export function RequestsSection({
   requests,
   now,
+  waiting,
   onOpen,
 }: {
   requests: PhoneRequests;
   now: number;
+  /** Requests with an agent's triage proposal waiting (#575). */
+  waiting?: ReadonlySet<string>;
   onOpen: (itemId: string) => void;
 }) {
   if (requests.data.rows.length === 0) return null;
@@ -95,6 +99,7 @@ export function RequestsSection({
           row={row}
           requests={requests}
           now={now}
+          proposal={waiting?.has(row.request.id) ?? false}
           onOpen={() => onOpen(requestItemId(row.request.id))}
         />
       ))}
@@ -106,11 +111,13 @@ function RequestRowView({
   row,
   requests,
   now,
+  proposal,
   onOpen,
 }: {
   row: RequestRow;
   requests: PhoneRequests;
   now: number;
+  proposal: boolean;
   onOpen: () => void;
 }) {
   const { colors, platform } = useShell();
@@ -147,6 +154,7 @@ function RequestRowView({
         requests.placeOf(request),
         request.description,
         meta,
+        proposal ? triageCopy.waiting : null,
         urgency,
         likely,
         pill?.label,
@@ -174,6 +182,14 @@ function RequestRowView({
         <HumText type="meta" color={colors.textSecondary}>
           {meta}
         </HumText>
+        {proposal ? (
+          <View style={styles.waiting}>
+            <Icon name="source-agent" size={12} color={colors.textSecondary} />
+            <HumText type="meta" color={colors.textSecondary}>
+              {triageCopy.waiting}
+            </HumText>
+          </View>
+        ) : null}
         {urgency || likely ? (
           <HumText type="meta" color={colors.focus}>
             {[urgency, likely].filter(Boolean).join(" · ")}
@@ -195,12 +211,15 @@ export function RequestSheet({
   row,
   requests,
   now,
+  agent,
   onDone,
   onOpenOrder,
 }: {
   row: RequestRow;
   requests: PhoneRequests;
   now: number;
+  /** An agent's triage proposals, under the request text (#575). */
+  agent?: ReactNode;
   onDone: () => void;
   onOpenOrder: (order: TriageOrder) => void;
 }) {
@@ -323,6 +342,7 @@ export function RequestSheet({
           </HumText>
         ) : null}
       </View>
+      {queued ? null : agent}
 
       {activity.thread ? (
         <WideButton
@@ -601,6 +621,7 @@ export function RequestSheet({
 
 const styles = StyleSheet.create({
   fill: { flex: 1, gap: spacing.unit },
+  waiting: { flexDirection: "row", alignItems: "center", gap: spacing.unit },
   row: {
     flexDirection: "row",
     alignItems: "center",
