@@ -13,6 +13,7 @@ import {
   lifecycleCopy as lifecycleWords,
 } from "../assets-copy.ts";
 import { anyPicture } from "../assets-model.ts";
+import { AgentMark } from "../conflicts/AgentMark.tsx";
 import { FieldMark } from "../conflicts/FieldReview.tsx";
 import { ReviewBadge, ReviewBanner } from "../conflicts/ReviewBanner.tsx";
 import { flagsCopy as flagWords } from "../flags-copy.ts";
@@ -145,6 +146,8 @@ export function WorkSheet({
   assetCost,
   assetDocuments,
   locationDocuments,
+  assetProposals,
+  locationProposals,
   mainPhoto,
   meters,
   report,
@@ -182,6 +185,9 @@ export function WorkSheet({
   assetCost?: (asset: AssetRow, place?: AssetCostPlace) => ReactNode;
   assetDocuments?: (asset: AssetRow) => ReactNode;
   locationDocuments?: (locationId: string) => ReactNode;
+  /** An outside agent's waiting proposals on the record (#575). */
+  assetProposals?: (asset: AssetRow) => ReactNode;
+  locationProposals?: (locationId: string) => ReactNode;
   mainPhoto?: MainPhotoAccess;
   meters: Meters;
   /**
@@ -685,6 +691,7 @@ export function WorkSheet({
             rail={rail}
             leadOf={report?.leadOf}
             onReport={report ? () => setReportFor(asset.id) : undefined}
+            proposals={assetProposals?.(asset)}
           />
         ) : load.kind === "loading" ? (
           <SheetSkeleton />
@@ -748,6 +755,9 @@ export function WorkSheet({
             documents={
               selected !== null ? locationDocuments?.(selected) : undefined
             }
+            proposals={
+              selected !== null ? locationProposals?.(selected) : undefined
+            }
           />
         ) : null}
       </div>
@@ -769,6 +779,7 @@ function Contents({
   siteCode,
   labelSelection,
   documents,
+  proposals,
 }: {
   locations: Locations;
   assets: Assets;
@@ -780,6 +791,7 @@ function Contents({
   siteCode: string;
   labelSelection?: LabelSelection;
   documents?: ReactNode;
+  proposals?: ReactNode;
 }) {
   const { state, dispatch, editable, online, openMenu, submit } = locations;
   const { selected, edit } = state;
@@ -834,12 +846,20 @@ function Contents({
   const renameSelf = self ? renaming(self.id) : null;
   const mark = (field: string) =>
     self ? (
-      <FieldMark
-        table="location"
-        id={self.id}
-        field={field}
-        onOpen={() => assets.setRailTab("activity")}
-      />
+      <>
+        <FieldMark
+          table="location"
+          id={self.id}
+          field={field}
+          onOpen={() => assets.setRailTab("activity")}
+        />
+        <AgentMark
+          proposed={self.agent_fields}
+          granted={self.agent_grant_fields}
+          among={[field]}
+          timeZone={assets.timeZone}
+        />
+      </>
     ) : null;
 
   return (
@@ -873,6 +893,7 @@ function Contents({
         ) : null}
       </div>
       {self ? <ReviewBanner table="location" id={self.id} /> : null}
+      {proposals ? <div className="loc-proposals">{proposals}</div> : null}
       <ContextMenuTrigger onOpen={onOpenMenu}>
         <table className="loc-table asset-table">
           <thead>

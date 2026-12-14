@@ -14,6 +14,7 @@ import {
   notYetSummary,
   pickedGrantSite,
   readOnlyOn,
+  requestMarkOf,
   siteGrantCount,
 } from "../src/agent-grants-model.ts";
 
@@ -370,5 +371,72 @@ describe("a work order field an agent set (#573)", () => {
     assert.equal(mark?.time, null);
     assert.match(mark?.text ?? "", /Plant Copilot/);
     assert.doesNotMatch(mark?.text ?? "", /under grant/);
+  });
+});
+
+describe("a request an agent decided (#575)", () => {
+  const decided = {
+    state: "merged" as const,
+    decided_at: "2026-12-09T15:12:00.000Z",
+  };
+  const agent = { agent_id: "a1", agent_name: "Plant Copilot" };
+
+  it("names who confirmed the agent's proposal", () => {
+    assert.deepEqual(
+      requestMarkOf(
+        {
+          ...decided,
+          agent_decision: {
+            ...agent,
+            proposal_id: "p1",
+            confirmed_by_name: "Priya Nair",
+          },
+        },
+        NOW,
+        TZ,
+      ),
+      {
+        text: "Proposed by Plant Copilot · confirmed by Priya Nair",
+        time: null,
+      },
+    );
+  });
+
+  it("reads Written by … under grant for a granted merge or reject", () => {
+    assert.deepEqual(
+      requestMarkOf(
+        {
+          ...decided,
+          agent_decision: {
+            ...agent,
+            proposal_id: null,
+            confirmed_by_name: null,
+          },
+        },
+        NOW,
+        TZ,
+      ),
+      { text: "Written by Plant Copilot under grant · ", time: "09:12" },
+    );
+  });
+
+  it("has no mark when a person decided, or the request still waits", () => {
+    assert.equal(requestMarkOf(decided, NOW, TZ), null);
+    assert.equal(
+      requestMarkOf(
+        {
+          state: "sent",
+          decided_at: null,
+          agent_decision: {
+            ...agent,
+            proposal_id: null,
+            confirmed_by_name: null,
+          },
+        },
+        NOW,
+        TZ,
+      ),
+      null,
+    );
   });
 });

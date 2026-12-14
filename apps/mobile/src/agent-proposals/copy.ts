@@ -12,6 +12,10 @@ export const queueCopy = {
   newChip: t("mobile.agent-proposals.copy.queue.newChip"),
   newWorkOrder: (place: string) =>
     t("mobile.agent-proposals.copy.queue.newWorkOrder", { place }),
+  newAsset: (place: string) =>
+    t("mobile.agent-proposals.copy.queue.newAsset", { place }),
+  newLocation: (place: string) =>
+    t("mobile.agent-proposals.copy.queue.newLocation", { place }),
   meta: (agent: string, age: string) =>
     t("mobile.agent-proposals.copy.queue.meta", { agent, age }),
   emptyTitle: t("mobile.agent-proposals.copy.queue.emptyTitle"),
@@ -94,6 +98,15 @@ export const createCopy = {
   priority: t("mobile.agent-proposals.copy.create.priority"),
   priorityUnset: t("mobile.agent-proposals.copy.create.priorityUnset"),
   prioritySaved: t("mobile.agent-proposals.copy.create.prioritySaved"),
+};
+
+/** A request's triage proposal (#575). */
+export const triageCopy = {
+  words: (agent: string) =>
+    t("mobile.agent-proposals.copy.triage.words", { agent }),
+  waiting: t("mobile.agent-proposals.copy.triage.waiting"),
+  approved: (code: string, request: string, p: number) =>
+    t("mobile.agent-proposals.copy.triage.approved", { code, request, p }),
 };
 
 export const provenanceCopy = {

@@ -147,6 +147,16 @@ export const web = {
   "web.agent-proposals-copy.proposalsCopy.newWorkOrderAt":
     "New work order · {place}",
   "web.agent-proposals-copy.proposalsCopy.openWorkOrder": "Open work order",
+  "web.agent-proposals-copy.proposalsCopy.newAsset": "New asset",
+  "web.agent-proposals-copy.proposalsCopy.newAssetAt": "New asset · {place}",
+  "web.agent-proposals-copy.proposalsCopy.newLocation": "New location",
+  "web.agent-proposals-copy.proposalsCopy.newLocationAt":
+    "New location · {place}",
+  "web.agent-proposals-copy.proposalsCopy.openAsset": "Open asset",
+  "web.agent-proposals-copy.proposalsCopy.openLocation": "Open location",
+  "web.agent-proposals-copy.proposalsCopy.openRequest": "Open request",
+  "web.agent-proposals-copy.proposalsCopy.proposalWaiting": "Proposal waiting",
+  "web.agent-proposals-copy.proposalsCopy.agentsWords": "{agent}’s words",
   "web.agent-proposals-copy.proposalsCopy.aboutAgent": "About this agent",
   "web.agent-proposals-copy.proposalsCopy.agent": "Agent",
   "web.agent-proposals-copy.proposalsCopy.role": "Role",

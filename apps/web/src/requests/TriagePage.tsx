@@ -39,8 +39,10 @@ import {
   SegmentedControl,
   SegmentedControlItem,
 } from "@/segmented-control.tsx";
+import { proposalsCopy } from "../agent-proposals-copy.ts";
 import { Row } from "../asset-types/TypeDialogs.tsx";
 import { RecordActivity, useRecordActivity } from "../audit/RecordActivity.tsx";
+import { RequestMark } from "../conflicts/AgentMark.tsx";
 import { AssetPicture } from "../locations/AssetPicture.tsx";
 import { requestViewCopy as viewWords } from "../request-view-copy.ts";
 import {
@@ -172,6 +174,10 @@ export interface TriagePageProps {
   onDecided: () => void;
   onOpenOrder: (id: string) => void;
   boardSwitch: (waiting: number | null) => ReactNode;
+  /** An outside agent's waiting proposals on the request (#575). */
+  proposals?:
+    | ((request: SiteRequest, place: string, refresh: () => void) => ReactNode)
+    | undefined;
 }
 
 export function TriagePage({
@@ -194,6 +200,7 @@ export function TriagePage({
   onDecided,
   onOpenOrder,
   boardSwitch,
+  proposals,
 }: TriagePageProps) {
   const compact = layout === "compact";
   const { list, reload, decide } = useTriage({
@@ -662,6 +669,14 @@ export function TriagePage({
               readAddress={readAddress}
               compact={compact}
               placeShort={placeName(current, assetById, placeById)}
+              proposals={proposals?.(
+                current,
+                placeName(current, assetById, placeById),
+                () => {
+                  reload();
+                  onDecided();
+                },
+              )}
               orders={orders}
               setting={setting}
               panel={panel}
@@ -807,6 +822,13 @@ function RequestCard({
         </span>
       ) : null}
       <span className="wo-card-meta">
+        {request.agent_waiting ? (
+          <span className="triage-agent-waiting">
+            <Icon id="source-agent" size={12} />
+            {proposalsCopy.proposalWaiting}
+            {" · "}
+          </span>
+        ) : null}
         {[
           words.photos(request.photos.length),
           openWork && !duplicate ? words.openWork(codeOf(openWork)) : null,
@@ -828,6 +850,7 @@ function RequestSheet({
   readAddress,
   compact,
   placeShort,
+  proposals,
   orders,
   setting,
   panel,
@@ -848,6 +871,7 @@ function RequestSheet({
   readAddress?: (requestId: string) => Promise<TriageResultOf<string | null>>;
   compact: boolean;
   placeShort: string;
+  proposals?: ReactNode;
   orders: readonly WorkOrder[];
   setting: PrioritySetting | null;
   panel: Panel;
@@ -999,6 +1023,7 @@ function RequestSheet({
             ),
           ].join(" · ")}
         </p>
+        <RequestMark request={request} now={now} timeZone={timeZone} />
       </div>
       <section className="wo-plan">
         <p className="wo-problem-text" id={sourceId}>
@@ -1041,6 +1066,7 @@ function RequestSheet({
           <p className="at-help">{words.requesterSees}</p>
         ) : null}
       </section>
+      {proposals}
 
       {!decided && (suggestion?.urgency || suggestedMatch) ? (
         <section className="wo-plan triage-suggestion">

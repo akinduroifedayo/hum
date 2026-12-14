@@ -21,12 +21,16 @@ import { radius, spacing } from "@hum/tokens";
 import { type ReactNode, useEffect, useState } from "react";
 import { AccessibilityInfo, StyleSheet, TextInput, View } from "react-native";
 import { CreatePreview } from "../agent-proposals/CreatePreview";
-import { proposalsWaiting } from "../agent-proposals/model.ts";
+import {
+  proposalsWaiting,
+  waitingRequestIds,
+} from "../agent-proposals/model.ts";
 import { ProposalsList } from "../agent-proposals/ProposalsList";
 import {
   type InboxProposals,
   proposalOfItem,
 } from "../agent-proposals/phone.ts";
+import { RequestProposals } from "../agent-proposals/WorkOrderProposals";
 import { InfoRow, Section, WideButton } from "../asset-types/ui";
 import { timeText } from "../audit/model.ts";
 import { RowPill } from "../locations/LocationRow";
@@ -119,7 +123,7 @@ interface Props {
   swipeRead?: SwipeRead | undefined;
   /** A feed row was tapped: open its record, or wait for it to arrive. */
   onTarget: (target: RowTarget) => void;
-  /** Outside agents' proposals (#572); left out where the person has none to decide. */
+  /** Outside agents' proposals (#572); its queue is hidden where the person has none to decide. */
   proposals?: InboxProposals | undefined;
 }
 
@@ -167,6 +171,8 @@ export function InboxTab({
   const requestRow = requests?.data.rows.find(
     (r) => requestItemId(r.request.id) === openId,
   );
+  const priorityOf = (workOrderId: string) =>
+    requests?.orders.find((o) => o.id === workOrderId)?.priority ?? null;
   // A Viewer's last Discard (#259, #304): say what happened, then let it go.
   const [told, setTold] = useState<string | null>(null);
   useEffect(() => {
@@ -190,6 +196,20 @@ export function InboxTab({
           row={requestRow}
           requests={requests}
           now={now}
+          agent={
+            proposals ? (
+              <RequestProposals
+                proposals={proposals.phone}
+                requestId={requestRow.request.id}
+                code={requests.placeOf(requestRow.request)}
+                timeZone={timeZone}
+                lists={proposals.lists}
+                toast={proposals.toast}
+                priorityOf={priorityOf}
+                onOpenMade={proposals.onOpenWorkOrder}
+              />
+            ) : null
+          }
           onDone={() => onOpen(null)}
           onOpenOrder={(order) =>
             actions.openRecord({
@@ -274,7 +294,7 @@ export function InboxTab({
     );
 
   if (list === "agent_proposals") {
-    if (!proposals) return null;
+    if (!proposals || proposals.queue.state.hidden) return null;
     const opened = proposalOfItem(openId);
     return opened ? (
       <View style={styles.page}>
@@ -286,6 +306,8 @@ export function InboxTab({
           lists={proposals.lists}
           toast={proposals.toast}
           onOpenWorkOrder={proposals.onOpenWorkOrder}
+          onOpenRecord={proposals.onOpenRecord}
+          priorityOf={priorityOf}
           onDone={() => onOpen(null)}
         />
       </View>
@@ -309,7 +331,14 @@ export function InboxTab({
     return (
       <PushIn>
         {requests && requests.data.rows.length > 0 ? (
-          <RequestsSection requests={requests} now={now} onOpen={onOpen} />
+          <RequestsSection
+            requests={requests}
+            now={now}
+            waiting={
+              proposals ? waitingRequestIds(proposals.queue.state) : undefined
+            }
+            onOpen={onOpen}
+          />
         ) : (
           nothing
         )}
