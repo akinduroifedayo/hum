@@ -14,6 +14,7 @@ import {
   pmComplianceQuery,
   pmComplianceRangeKey,
   pmComplianceRateOpens,
+  pmComplianceRefused,
   pmComplianceScopeKey,
   pmComplianceSheetNext,
   pmComplianceShown,
@@ -293,4 +294,12 @@ it("treats numbers kept after a failed refresh as not fresh, under Load failed",
     showMore: false,
     tone: "amber",
   });
+});
+
+it("takes the report away when Hum refuses it, and only then", () => {
+  assert.equal(pmComplianceRefused("role_refused"), true);
+  assert.equal(pmComplianceRefused("not_found"), true);
+  assert.equal(pmComplianceRefused("unreachable"), false);
+  assert.equal(pmComplianceRefused("session_ended"), false);
+  assert.equal(pmComplianceRefused(null), false);
 });
