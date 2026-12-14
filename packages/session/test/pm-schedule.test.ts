@@ -996,6 +996,43 @@ describe("never behind and one cycle per due point (#516, verifier on #567)", ()
     );
   });
 
+  it("an order completed at a reading the meter has since passed never brings back a recorded due reading (PM rules 3, 5)", () => {
+    const p = new Plant();
+    p.asset("compressor-1", 0);
+    const plan = { kind: "asset" as const, asset_ids: ["compressor-1"] };
+    const yearly = {
+      interval_days: 365,
+      lead_days: 7,
+      start_day: 0,
+      tolerance_share: 0.1,
+    };
+    p.add("fixed", { ...plan, time: null, meter: meter(500, 0) });
+    p.add("floating", {
+      ...plan,
+      time: null,
+      meter: meter(500, 0),
+      mode: "floating",
+    });
+    p.add("both", { ...plan, time: yearly, meter: meter(500, 0) });
+    p.read("compressor-1", 30, 460);
+    p.read("compressor-1", 60, 990);
+    p.read("compressor-1", 62, 1005);
+    for (const id of ["fixed", "floating", "both"])
+      p.step(id, { type: "complete", day: 62, reading: 990 });
+
+    assert.equal(p.pm("fixed").meter_due, 1500);
+    assert.equal(p.pm("fixed").open, null);
+    assert.deepEqual(
+      p.records.get("fixed")?.map((r) => [r.due_reading, r.outcome]),
+      [
+        [1000, "overdue"],
+        [500, "late"],
+      ],
+    );
+    assert.equal(p.pm("floating").meter_due, 1490);
+    assert.equal(p.pm("both").meter_due, 1000);
+  });
+
   it("a confirmed reading leaves a fixed combined PM's meter grid alone when the meter governed", () => {
     const p = new Plant();
     p.asset("compressor-1", 0);
