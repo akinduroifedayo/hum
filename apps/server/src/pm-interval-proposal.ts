@@ -25,7 +25,6 @@ export type IntervalProposalError =
   | PmError
   | {
       error: "pm_changed";
-      /** The version now current, who made it and when. */
       current_version: {
         number: number;
         created_by_name: string | null;
@@ -76,10 +75,6 @@ const PROPOSAL_SELECT = `SELECT x.id, x.site_id, x.pm_id, x.pm_version_id,
   JOIN pm_version v ON v.id = x.pm_version_id
   JOIN site s ON s.id = x.site_id`;
 
-/**
- * The approval a PM version came from, for the version list: from and to,
- * who approved it and when, and how many records it rested on.
- */
 export const INTERVAL_APPROVAL_SQL = `(SELECT jsonb_build_object(
     'id', x.id, 'from_interval_days', x.from_interval_days,
     'to_interval_days', x.to_interval_days,
@@ -137,12 +132,6 @@ export type PmIntervalProposalsService = ReturnType<
   typeof createPmIntervalProposalsService
 >;
 
-/**
- * Hum's proposals to change a PM's interval (#526; PM rule 14, AI rules 1 to
- * 11). Every reader of the PM sees the waiting one while its version is
- * current and the feature is on; a person with the build row approves it,
- * saved by the normal PM save in their name, or dismisses it with a reason.
- */
 export function createPmIntervalProposalsService({
   pool,
   gateway,
@@ -173,10 +162,8 @@ export function createPmIntervalProposalsService({
   }
 
   /**
-   * Locks the PM and its proposal as a decision finds them: the meter first
-   * and then the PM, as a reading and the PM save lock them, then the version
-   * lock, so no new version slips in. Refuses a proposal decided already or
-   * no longer on the current version.
+   * Locks the meter first and then the PM, as a reading and the PM save lock
+   * them, then the version lock, so no new version slips in.
    */
   async function lockWaiting(
     tx: ActorTx,
@@ -245,7 +232,6 @@ export function createPmIntervalProposalsService({
   }
 
   return {
-    /** The proposal waiting on the PM's current version, if any. */
     async waiting(person: string, site: string, pmId: string) {
       const held = await reader(pool, person, site);
       if (!held) return { error: "not_found" as const };
@@ -266,11 +252,6 @@ export function createPmIntervalProposalsService({
       return { proposal: row ? view(row, held) : null };
     },
 
-    /**
-     * Saves the proposed interval through the PM save path, in this person's
-     * name, and marks the proposal approved with the version it made. All of
-     * it or nothing; a save refusal passes through and the proposal waits.
-     */
     async approve(
       person: string,
       site: string,
@@ -313,7 +294,6 @@ export function createPmIntervalProposalsService({
       });
     },
 
-    /** Ends the proposal with no change to the PM, and why. */
     async dismiss(
       person: string,
       site: string,

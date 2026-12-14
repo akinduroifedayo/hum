@@ -17,9 +17,8 @@ import {
   startSyncHarness,
 } from "./sync-harness.ts";
 
-// Hum's proposals to change a PM's interval (#526) through the real API, a
-// throwaway PostgreSQL and a fake AI gateway. Every site, asset and person is
-// made up; days count from 1 Oct 2026, and each test starts after the last.
+// Interval proposals (#526) through the real API, a throwaway PostgreSQL and a
+// fake AI gateway. Every site, asset and person is made up.
 
 const FEATURE = "pm_interval_proposals";
 const ROLES = [
@@ -50,7 +49,6 @@ const names = () => [...people.keys()].map((who) => `Sample ${who}`);
 // biome-ignore lint/suspicious/noExplicitAny: test answers are read loosely
 type Body = any;
 
-/** Sites whose AI is on; with `featureOn` false only this feature is off. */
 const sitesOn = new Set<string>();
 let featureOn = true;
 let sends: { site: string; fields: Record<string, unknown> }[] = [];
@@ -106,7 +104,6 @@ interface Site {
   location: string;
 }
 
-/** A site with AI on, everyone in `ROLES` a member, and one compressor. */
 async function freshSite(name: string): Promise<Site> {
   const { id } = await h.createSite(name, []);
   await noCloseOutRequired(h.appPool, id);
@@ -189,7 +186,6 @@ const CHECKS = [
   },
 ];
 
-/** What each checklist step reads in cycle `k` (from 1), by title. */
 type Results = (k: number) => Record<string, "pass" | "fail" | number>;
 const allGood: Results = () => ({
   "Isolate the compressor": "pass",
@@ -209,7 +205,6 @@ async function makePm(site: Site, fields: object): Promise<Body> {
   ).pm;
 }
 
-/** Saves a new PM version with `checklist`, for the orders it opens next. */
 async function newChecklist(site: Site, pm: string, checklist: object[]) {
   const { pm: current } = await api("Viewer", "GET", pmPath(site, pm));
   await api("Planner", "PATCH", pmPath(site, pm), {
@@ -218,7 +213,6 @@ async function newChecklist(site: Site, pm: string, checklist: object[]) {
   });
 }
 
-/** CHECKS with the pressure drop step's limits and unit replaced. */
 const pressureDrop = (step: object) =>
   CHECKS.map((s) => (s.kind === "reading" ? { ...s, ...step } : s));
 
@@ -231,7 +225,6 @@ async function move(order: string, kind: string, from: string, who: Who) {
   await api(who, "POST", `/api/work-orders/${order}/${kind}`, { from });
 }
 
-/** Starts the order, records cycle `k`'s results and completes it on `day`. */
 async function work(order: string, results: Results, k: number, day: number) {
   await move(order, "plan", "approved", "Planner");
   await readyToSchedule(h.appPool, people.get("Planner")?.id ?? "", order);
@@ -264,10 +257,6 @@ async function work(order: string, results: Results, k: number, day: number) {
   await move(order, "complete", "in_progress", "Technician");
 }
 
-/**
- * A time PM every 10 days with 4 lead days, from `start`. Each cycle's order
- * opens at the sweep 4 days before it is due and is completed on its day.
- */
 async function timePm(site: Site, title = "Inspect inlet filter") {
   const start = today + 1;
   setDay(start);
@@ -283,7 +272,6 @@ async function timePm(site: Site, title = "Inspect inlet filter") {
     id: pm.id as string,
     start,
     orders,
-    /** Completes the next `n` cycles. */
     async cycles(n: number, results: Results = allGood) {
       for (let i = 0; i < n; i += 1) {
         cycles += 1;
@@ -333,10 +321,6 @@ async function reading(site: Site, meter: string, value: number) {
   );
 }
 
-/**
- * A meter PM every 500 strokes from 1,000, used at 25 strokes a day: each
- * order opens at a reading 40 short of due and is completed at due.
- */
 async function meterPm(site: Site) {
   const start = today + 1;
   setDay(start);
@@ -367,10 +351,6 @@ async function meterPm(site: Site) {
   };
 }
 
-/**
- * Every 30 days with 5 lead days, or every 500 strokes, whichever comes
- * first, used at 3 strokes a day: time always comes first.
- */
 async function combinedPm(site: Site) {
   const start = today + 1;
   setDay(start);
@@ -405,7 +385,6 @@ async function combinedPm(site: Site) {
   };
 }
 
-/** A Breakdown work order on the asset reported on `day`, with its close-out. */
 async function breakdown(
   site: Site,
   day: number,
@@ -436,7 +415,6 @@ async function breakdown(
     });
     return made;
   });
-  // Reported that day: created_at is always stamped now.
   const client = await h.pool.connect();
   try {
     await client.query("BEGIN");
@@ -995,7 +973,6 @@ describe("a longer interval (#526)", () => {
       [card.from_interval_days, card.to_interval_days, card.to_meter_interval],
       [30, 45, null],
     );
-    // 12.2 visits a year by time, 2.2 by the meter: time comes first.
     assert.equal(card.visits_saved, 4);
     assert.equal(card.evidence.meter.name, "Compressor strokes");
   });

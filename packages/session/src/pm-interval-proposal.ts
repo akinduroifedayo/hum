@@ -112,10 +112,7 @@ export interface IntervalProposalView extends IntervalChange {
   may_decide: boolean;
 }
 
-// ---------------------------------------------------------------------------
-// The model's answer
-
-/** Most cycles Hum looks at, and fewest it needs (decisions.md, call 2). */
+/** Most cycles Hum looks at, and fewest it needs. */
 export const INTERVAL_LOOK_CYCLES = 4;
 export const INTERVAL_MIN_CYCLES = 3;
 
@@ -170,8 +167,7 @@ const ANSWER_KEYS = new Set([
  * The model's answer, parsed strictly: `{ "proposal": null }` or one
  * proposal. Null for no proposal, and for anything Hum can't use: an unknown
  * key, an unknown or repeated ref, a trigger the PM doesn't have, an
- * unchanged value, or a choice its records don't support (decisions.md,
- * calls 3 to 5).
+ * unchanged value, or a choice its records don't support.
  */
 export function judgeIntervalAnswer(
   body: unknown,
@@ -216,8 +212,6 @@ export function judgeIntervalAnswer(
     const bad =
       cited.reduce((sum, ref) => sum + ref.bad, 0) + answer.work_orders.length;
     if (bad < 2 || cited.some((ref) => ref.bad === 0)) return null;
-    // On a combined PM, shortening the trigger that isn't reached first
-    // brings no visit sooner. Without a usable average Hum can't tell.
     if (facts.average_per_day !== null && facts.average_per_day > 0) {
       const now = visitsAYear(
         facts.interval_days,
@@ -235,7 +229,6 @@ export function judgeIntervalAnswer(
   }
 
   if (answer.work_orders.length > 0 || cited.length === 0) return null;
-  // A cycle with no result is no support for a longer interval.
   if (cited.some((ref) => ref.total < facts.cycles)) return null;
   if (cited.some((ref) => ref.bad > 0) || facts.anything_bad) return null;
   const saved = visitsSaved(facts, change);
@@ -290,7 +283,7 @@ function parseIntervalAnswer(
   };
 }
 
-/** From half to double the current interval (decisions.md, call 5). */
+/** From half to double the current interval. */
 function withinBounds(from: number, to: number): boolean {
   return to >= from / 2 && to <= from * 2;
 }
@@ -335,11 +328,6 @@ export function visitsSaved(
   return Math.round(before - after);
 }
 
-// ---------------------------------------------------------------------------
-// Words
-
-// Numbers and dates follow the reader's language. The test language reads as
-// English.
 const FORMAT_LOCALE: Record<Locale, string> = { en: "en-GB", pseudo: "en-GB" };
 
 const formatLocale = () => FORMAT_LOCALE[currentLocale()];

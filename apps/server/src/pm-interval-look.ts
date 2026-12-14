@@ -20,18 +20,14 @@ import { type Meter, readMeterHistory } from "./meter-history.ts";
  * when the answer passes every check in `judgeIntervalAnswer`. The model
  * gives numbers and opaque refs; the evidence is built here from records.
  *
- * `pm_interval_look` holds, per PM, the last cycle claimed and how many times
- * it was tried, so two server processes never ask about the same cycle and an
- * unreachable AI is tried again after an hour, at most three more times
- * (decisions.md, calls 1 and 8). No transaction is held around the send.
+ * `pm_interval_look` is claimed before the send, so two server processes
+ * never ask about the same cycle and no transaction is held around it.
  */
 
 const FEATURE = "pm_interval_proposals";
 const SYSTEM_AI = "system:ai";
-/** The first try and three more (decisions.md, call 8). */
 const MAX_TRIES = 4;
 const RETRY_AFTER = "1 hour";
-/** What one look sends at most, so a busy asset can't outgrow a request. */
 const MAX_STEPS = 40;
 const MAX_WORK_ORDERS = 40;
 const MAX_DECISIONS = 10;
@@ -89,11 +85,6 @@ interface StepRow {
   reading: number | null;
 }
 
-/**
- * One check or reading, gathered across the cycles by its words and unit, so
- * values in two units never share a group. Each result is judged by the
- * limits shown: the newest step's.
- */
 interface StepGroup {
   ref: string;
   kind: "pass_fail" | "reading";
@@ -103,7 +94,6 @@ interface StepGroup {
   min: number | null;
   max: number | null;
   safety: boolean;
-  /** Newest cycle first. */
   results: {
     cycle: Cycle;
     outcome: "pass" | "fail" | null;
@@ -123,7 +113,6 @@ interface Breakdown {
   remedy: string | null;
 }
 
-/** What one look gathered: what it sends, and what it checks the answer by. */
 export interface IntervalLook {
   version_id: string;
   input: Record<string, string | string[]>;
@@ -138,13 +127,11 @@ export interface IntervalLook {
 const outside = (value: number, min: number | null, max: number | null) =>
   (min !== null && value < min) || (max !== null && value > max);
 
-/** Text the model may read: never words that read as safety (AI rule 5). */
 const sendable = (text: string | null) =>
   text !== null && text !== "" && !readsAsSafety(text) ? text : null;
 
 const json = (value: unknown) => JSON.stringify(value);
 
-/** PMs whose last completed cycle Hum hasn't looked at, or may try again. */
 async function candidates(pool: Pool, now: Date, limit: number) {
   const result = await pool.query<Candidate>(
     `SELECT p.id, p.site_id, last.cycle_index
@@ -167,11 +154,6 @@ async function candidates(pool: Pool, now: Date, limit: number) {
   return result.rows;
 }
 
-/**
- * Claims one try at a cycle: a newer cycle starts again at one try, the same
- * one only once its retry time has come. Returns the try, or null when
- * another process has it.
- */
 async function claim(pool: Pool, c: Candidate, now: Date) {
   const result = await pool.query<{ tries: number }>(
     `INSERT INTO pm_interval_look AS l (pm_id, site_id, cycle_index, tries, retry_at, looked_at)
@@ -189,7 +171,6 @@ async function claim(pool: Pool, c: Candidate, now: Date) {
   return result.rows[0]?.tries ?? null;
 }
 
-/** The look at this cycle is over: answered, refused or not worth asking. */
 async function finish(pool: Pool, c: Candidate) {
   await pool.query(
     "UPDATE pm_interval_look SET retry_at = NULL WHERE pm_id = $1 AND cycle_index = $2",
@@ -225,10 +206,9 @@ async function latestVersionId(db: Db, pmId: string) {
 }
 
 /**
- * The last completed cycles at the PM's current interval, newest first, each
- * with the first day of its period: the day after the cycle before it ended.
+ * The last completed cycles at the PM's current interval, newest first.
  * Skipped, paused and switched-off cycles prove nothing and are passed over;
- * a completed cycle at another interval ends the run (decisions.md, call 2).
+ * a completed cycle at another interval ends the run.
  */
 async function cyclesOf(db: Db, pm: PmFacts): Promise<Cycle[]> {
   const result = await db.query<Omit<Cycle, "since"> & { next: string }>(
@@ -255,7 +235,6 @@ async function cyclesOf(db: Db, pm: PmFacts): Promise<Cycle[]> {
       break;
     const before = rows[i + 1];
     const { next: _, ...cycle } = row;
-    // A period never starts after its cycle ended.
     const first = before?.next ?? pm.start_on ?? pm.created_on;
     looked.push({
       ...cycle,
@@ -284,7 +263,6 @@ async function stepsOf(db: Db, cycles: Cycle[]): Promise<StepGroup[]> {
     [orders],
   );
   const groups = new Map<string, StepGroup>();
-  // Newest cycle first, so each group's limits are the latest.
   for (const cycle of cycles)
     for (const row of result.rows) {
       if (row.work_order_id !== cycle.work_order_id) continue;
@@ -323,13 +301,11 @@ async function stepsOf(db: Db, cycles: Cycle[]): Promise<StepGroup[]> {
   let checks = 0;
   let readings = 0;
   const all = [...groups.values()].filter((g) => g.results.length > 0);
-  // Safety steps are never sent, so they take no ref.
   for (const group of all.filter((g) => !g.safety))
     group.ref = group.kind === "pass_fail" ? `c${++checks}` : `r${++readings}`;
   return all;
 }
 
-/** Breakdown work orders on the asset reported in the period (call 6). */
 async function breakdownsOf(
   db: Db,
   pm: PmFacts,
@@ -387,10 +363,6 @@ async function decisionsOf(db: Db, pm: PmFacts) {
   );
 }
 
-/**
- * Everything one look sends and checks against, read from this PM's records
- * at its site; null when the PM isn't one Hum looks at now.
- */
 export async function gatherIntervalLook(
   db: Db,
   pmId: string,
@@ -521,7 +493,7 @@ export async function gatherIntervalLook(
     work_orders: new Set(
       breakdowns.slice(0, MAX_WORK_ORDERS).map((w) => w.ref),
     ),
-    // Safety steps were never sent, but their failures still count (call 4).
+    // Safety steps were never sent, but their failures still count.
     anything_bad: breakdowns.length > 0 || steps.some((g) => badOf(g) > 0),
   };
   return {
@@ -538,7 +510,6 @@ export async function gatherIntervalLook(
   };
 }
 
-/** The evidence a verdict rests on, with real record ids, from the look. */
 export function intervalEvidenceOf(
   look: IntervalLook,
   verdict: IntervalVerdict,
@@ -605,10 +576,6 @@ export function intervalEvidenceOf(
   };
 }
 
-/**
- * Keeps the proposal, under the PM's lock and the version lock: only while
- * the version Hum read is still current and nothing waits on it.
- */
 async function keep(
   pool: Pool,
   look: IntervalLook,
@@ -671,7 +638,6 @@ async function lookAt(
     ? answer.status === 429 || answer.status >= 500
     : answer.reason === "unreachable";
   if (unreachable) {
-    // Nobody sees an error: the claim's retry time stands, until the last try.
     if (tries >= MAX_TRIES) await finish(pool, c);
     return "retry";
   }
@@ -684,10 +650,6 @@ async function lookAt(
   return kept ? "proposed" : "none";
 }
 
-/**
- * Looks at a few PMs whose cycle just ended with the work done. Returns how
- * many proposals it kept. Run each minute from `index.ts`.
- */
 export async function sweepIntervalProposals(
   pool: Pool,
   gateway: AiGateway,

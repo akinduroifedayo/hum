@@ -203,7 +203,6 @@ describe("judging the model's answer (#526)", () => {
   });
 
   it("shortens a combined PM only when it brings visits sooner", () => {
-    // Every 90 days or 2,000 run hours at 20 a day (100 days): time comes first.
     const combined: IntervalFacts = {
       ...timePm,
       meter_interval: 2000,
@@ -247,13 +246,11 @@ describe("judging the model's answer (#526)", () => {
       from_meter_interval: 1000,
       to_meter_interval: 2000,
     };
-    // 7.3 a year at 1,000 run hours, 3.65 at 2,000.
     assert.equal(visitsSaved(meterOnly, longerMeter), 4);
     assert.equal(
       visitsSaved({ ...meterOnly, average_per_day: null }, longerMeter),
       null,
     );
-    // Combined: the meter comes first (every 50 days), so 90 → 180 days saves nothing.
     assert.equal(
       visitsSaved({ ...meterOnly, interval_days: 90 }, longerDays),
       0,
@@ -542,7 +539,6 @@ describe("the words of a proposal (#526)", () => {
         ...intervalEvidenceRows(evidence).map((row) => row.line),
       ].join(" "),
     );
-    // Record titles are data; month names come from the reader's date format.
     const data =
       /^(Inlet|filter|condition|Filter|pressure|drop|mbar|clogged|Nov|Aug|May)$/;
     assert.deepEqual(

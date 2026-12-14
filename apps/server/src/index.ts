@@ -217,7 +217,6 @@ const siteMail = notificationMailer
   : undefined;
 // The SMTP sender connects only to the address resolved here, once.
 const mailTarget = async (host: string) => (await lookup(host)).address;
-// PM interval proposals (#526): the minute sweep asks, the routes answer.
 const intervalGateway = createAiGateway({
   pool,
   ...(devAi ?? { config: aiConfig }),
@@ -451,8 +450,6 @@ const pmSummarySweep = services
   : undefined;
 void sweepPmSummary();
 
-// #526: once a PM cycle ends with the work done, Hum may propose a new
-// interval. A few PMs a minute; each run asks the AI gateway one at a time.
 let sweepingIntervalProposals = false;
 const sweepIntervalProposal = async () => {
   if (!services || sweepingIntervalProposals) return;

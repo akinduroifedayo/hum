@@ -1190,7 +1190,6 @@ function nameplateFields(
   return fields;
 }
 
-/** A decided interval proposal (#526): from and to, its evidence, a dismiss reason. */
 function intervalProposalFields(
   row: Row,
   show: (column: string, value: unknown) => string | null,

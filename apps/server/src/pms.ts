@@ -2070,7 +2070,6 @@ export function createPmsService(pool: Pool, now = Date.now) {
           FROM pm_version v WHERE v.pm_id=$1 ORDER BY v.number DESC`,
         [pm.id],
       );
-      // An approved interval proposal (#526) marks the version it made.
       return {
         versions: result.rows.map(({ interval_proposal, ...row }) =>
           interval_proposal ? { ...row, interval_proposal } : row,

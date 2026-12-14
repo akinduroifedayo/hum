@@ -1603,8 +1603,6 @@ export const AUDIT_COLUMNS = perLanguage(
         description: literal(t("server.audit.pmDraft.from")),
         reject_reason: literal(t("server.pm.reason")),
       },
-      // Interval proposals (#526): only a person's decision shows, worded by
-      // `intervalProposalFields` in `audit.ts`.
       pm_interval_proposal: {
         ...RECORD,
         ...hidden(
