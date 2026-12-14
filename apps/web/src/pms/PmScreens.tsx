@@ -187,23 +187,20 @@ export function PmsPage(props: PageProps) {
     );
   const screen = pms.screen;
   const route = pms.route?.value ?? null;
+  const back =
+    screen.kind === "page" &&
+    screen.from === "pm-compliance" &&
+    props.onBackToReport
+      ? { onBack: props.onBackToReport }
+      : {};
   if (screen.kind === "page" && route)
-    return <RoutePage key={screen.id} {...props} detail={route} />;
+    return <RoutePage key={screen.id} {...props} detail={route} {...back} />;
   if (screen.kind === "setup" && route)
     return <RouteBuilder key={screen.id} {...props} base={route} />;
   if (screen.kind === "new_route")
     return <RouteBuilder key="new" {...props} base={null} />;
   if (screen.kind === "page")
-    return (
-      <PmRecord
-        key={screen.id}
-        id={screen.id}
-        {...props}
-        {...(screen.from === "pm-compliance" && props.onBackToReport
-          ? { onBack: props.onBackToReport }
-          : {})}
-      />
-    );
+    return <PmRecord key={screen.id} id={screen.id} {...props} {...back} />;
   if (screen.kind === "setup")
     return <PmSetup key={screen.id ?? "new"} id={screen.id} {...props} />;
   if (screen.kind === "versions")
