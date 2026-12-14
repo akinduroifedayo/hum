@@ -1,0 +1,1174 @@
+import {
+  PM_COUNTED_OUTCOMES,
+  type PmComplianceAnswer,
+  type PmComplianceCycle,
+  type PmComplianceState,
+  type PmComplianceSwitchedOff,
+  type PmComplianceTotals,
+  type PmCycleOutcome,
+  pmComplianceCycleLine,
+  siteToday,
+  spokenText,
+} from "@hum/session";
+import { nativeLift, radius, spacing } from "@hum/tokens";
+import DateTimePicker, {
+  DateTimePickerAndroid,
+} from "@react-native-community/datetimepicker";
+import {
+  type ReactNode,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import { AccessibilityInfo, StyleSheet, View } from "react-native";
+import {
+  FormSheet,
+  InfoRow,
+  OptionSheet,
+  SecondaryAction,
+  Section,
+  SkeletonRows,
+} from "../asset-types/ui";
+import { ChoiceField, FieldGroup, Note } from "../auth/ui";
+import { EmptyBlock, Layer, PushedPage, usePad } from "../pms/PmPages";
+import { tabLabels } from "../shell/copy.ts";
+import { Icon } from "../shell/icons";
+import { touchTarget } from "../shell/layout.ts";
+import { LoadFailedNote } from "../shell/states";
+import { HumText, Press, useShell } from "../shell/ui";
+import { Banner } from "../sites/ui";
+import { MetaLine } from "../work-orders/MetaLine";
+import {
+  complianceCopy,
+  countedNote,
+  cycleMeta,
+  cyclesNote,
+  cyclesSub,
+  cyclesTitle,
+  datesText,
+  dayText,
+  doneOnTimeText,
+  floatsText,
+  groupName,
+  groupRowText,
+  leftOutNote,
+  loadedText,
+  moreText,
+  nothingDueText,
+  offMeta,
+  offNote,
+  offPeriodText,
+  outcomeText,
+  quoteText,
+  rangeText,
+  rateText,
+  routeText,
+  spokenNumber,
+  stateText,
+  statusText,
+  targetText,
+} from "./copy.ts";
+import {
+  assetRows,
+  type CompliancePage,
+  closePage,
+  datesProblem,
+  look,
+  openPage,
+  opens,
+  outcomeIcons,
+  PHONE_ASSETS_SHOWN,
+  PM_COMPLIANCE_MENU,
+  type PmComplianceGroup,
+  type PmComplianceRange,
+  type PmComplianceScope,
+  pageBelow,
+  pickRange,
+  rangeAnswered,
+  rangeKey,
+  startPick,
+} from "./model.ts";
+import type { ComplianceStore } from "./store.ts";
+
+const noStore = { subscribe: () => () => {}, version: () => 0 };
+
+export function useComplianceStore(store: ComplianceStore | null) {
+  const { subscribe, version } = store ?? noStore;
+  useSyncExternalStore(subscribe, version);
+}
+
+const LEFT_OUT = ["paused", "switched_off"] as const;
+
+function calendarDay(date: Date): string {
+  return [date.getFullYear(), date.getMonth() + 1, date.getDate()]
+    .map((part) => String(part).padStart(2, "0"))
+    .join("-");
+}
+
+export function StateLine({
+  state,
+  tone,
+}: {
+  state: PmComplianceState;
+  tone: "amber" | "clear" | null;
+}) {
+  const { colors } = useShell();
+  const words = stateText(state);
+  if (words === null) return null;
+  const color =
+    tone === "amber"
+      ? colors.amberText
+      : tone === "clear"
+        ? colors.clearText
+        : colors.textSecondary;
+  const icon =
+    state === "below_target"
+      ? "warning"
+      : state === "on_target"
+        ? "check"
+        : null;
+  return (
+    <View style={styles.inline}>
+      {icon ? <Icon name={icon} size={16} color={color} /> : null}
+      <HumText type="body" color={color} style={styles.strong}>
+        {words}
+      </HumText>
+    </View>
+  );
+}
+
+export function NumberCard({
+  site,
+  tone,
+  lifted,
+  sentence,
+  more,
+  children,
+}: {
+  site: PmComplianceAnswer["site"];
+  tone: "amber" | "clear" | null;
+  lifted: boolean;
+  sentence: string;
+  more: string | null;
+  children?: ReactNode;
+}) {
+  const { colors, platform, scheme } = useShell();
+  return (
+    <View
+      style={[
+        styles.card,
+        lifted
+          ? nativeLift(platform, scheme)
+          : {
+              backgroundColor: colors.surface,
+              borderColor: colors.hairline,
+              borderWidth: StyleSheet.hairlineWidth,
+            },
+      ]}
+    >
+      <HumText
+        type="title-section"
+        color={colors.textPrimary}
+        accessibilityRole="header"
+      >
+        {site.rate === null ? complianceCopy.nothingDue : complianceCopy.title}
+      </HumText>
+      {site.rate === null ? (
+        site.target === null ? null : (
+          <HumText type="body" color={colors.textSecondary}>
+            {targetText(site.target)}
+          </HumText>
+        )
+      ) : (
+        <View
+          accessible
+          accessibilityLabel={spokenText(
+            spokenNumber(site.rate, site.target, site.state),
+          )}
+          style={styles.number}
+        >
+          <HumText
+            type="readout-total"
+            color={colors.textPrimary}
+            style={styles.tabular}
+          >
+            {rateText(site.rate)}
+          </HumText>
+          {site.target === null ? null : (
+            <HumText type="body" color={colors.textSecondary}>
+              {targetText(site.target)}
+            </HumText>
+          )}
+          <StateLine state={site.state} tone={tone} />
+        </View>
+      )}
+      <HumText type="body-large" color={colors.textPrimary}>
+        {sentence}
+      </HumText>
+      {more ? (
+        <HumText type="body" color={colors.textPrimary}>
+          {more}
+        </HumText>
+      ) : null}
+      {children}
+    </View>
+  );
+}
+
+export function OfflineLines({
+  savedAt,
+  timeZone,
+}: {
+  savedAt: number | null;
+  timeZone: string;
+}) {
+  const { colors, scheme } = useShell();
+  return (
+    <View style={styles.inline} accessibilityLiveRegion="polite">
+      {/* Only the icon is amber, and only in light (#820, #161). */}
+      <Icon
+        name="no-connection"
+        size={18}
+        color={scheme === "dark" ? colors.textSecondary : colors.amberText}
+      />
+      <View style={styles.fill}>
+        <HumText type="body" color={colors.textPrimary}>
+          {complianceCopy.offline}
+        </HumText>
+        {savedAt === null ? null : (
+          <HumText type="body" color={colors.textSecondary}>
+            {loadedText(savedAt, timeZone)}
+          </HumText>
+        )}
+      </View>
+    </View>
+  );
+}
+
+export interface ComplianceReportProps {
+  store: ComplianceStore;
+  timeZone: string;
+  online: boolean;
+  covered: boolean;
+  onClose: () => void;
+  onOpenPm: ((pmId: string, back: string) => void) | null;
+}
+
+export function PmComplianceReport({
+  store,
+  timeZone,
+  online,
+  covered,
+  onClose,
+  onOpenPm,
+}: ComplianceReportProps) {
+  useComplianceStore(store);
+  const [pick, setPick] = useState(startPick);
+  const [trail, setTrail] = useState<CompliancePage[]>([]);
+  const shown = useRef(pick.shown);
+  shown.current = pick.shown;
+
+  useEffect(() => {
+    if (online) void store.loadSummary(shown.current);
+  }, [store, online]);
+
+  const choose = (range: PmComplianceRange) => {
+    const next = pickRange(pick, range);
+    setPick(next);
+    if (!next.asked) return;
+    void store.loadSummary(range).then((status) => {
+      setPick((was) => rangeAnswered(was, range, status === "ok"));
+      if (status !== "ok") return;
+      const rate = store.summary(range).saved?.value.site.rate ?? null;
+      AccessibilityInfo.announceForAccessibility(
+        complianceCopy.announce(rangeText(range), rate),
+      );
+    });
+  };
+
+  const copy = store.summary(pick.shown).saved?.value ?? null;
+  const open = (page: CompliancePage) => setTrail((was) => openPage(was, page));
+  const titleOf = (page: CompliancePage | null) =>
+    page === null
+      ? complianceCopy.title
+      : page.kind === "list"
+        ? groupName(page.group)
+        : cyclesTitle(page.scope.number);
+
+  return (
+    <>
+      <Layer covered={covered || trail.length > 0}>
+        <ReportPage
+          store={store}
+          pick={pick}
+          timeZone={timeZone}
+          online={online}
+          onChoose={choose}
+          onBack={onClose}
+          onOpen={open}
+        />
+      </Layer>
+      {trail.map((page, at) => {
+        const back = {
+          label: titleOf(pageBelow(trail, at)),
+          onPress: () => setTrail((was) => closePage(was, at)),
+        };
+        return (
+          <Layer
+            key={`${at}:${page.kind}`}
+            covered={covered || at < trail.length - 1}
+          >
+            {page.kind === "list" ? (
+              <ListPage
+                group={page.group}
+                copy={copy}
+                back={back}
+                onOpen={open}
+              />
+            ) : (
+              <CyclesPage
+                store={store}
+                range={pick.shown}
+                scope={page.scope}
+                metric={copy?.definition.metric ?? ""}
+                timeZone={timeZone}
+                online={online}
+                back={back}
+                onOpenPm={onOpenPm && ((pmId) => onOpenPm(pmId, titleOf(page)))}
+              />
+            )}
+          </Layer>
+        );
+      })}
+    </>
+  );
+}
+
+function ReportPage({
+  store,
+  pick,
+  timeZone,
+  online,
+  onChoose,
+  onBack,
+  onOpen,
+}: {
+  store: ComplianceStore;
+  pick: typeof startPick;
+  timeZone: string;
+  online: boolean;
+  onChoose: (range: PmComplianceRange) => void;
+  onBack: () => void;
+  onOpen: (page: CompliancePage) => void;
+}) {
+  const { platform } = useShell();
+  const pad = usePad();
+  const [sheet, setSheet] = useState<"menu" | "dates" | null>(null);
+  const [allAssets, setAllAssets] = useState(false);
+  const slot = store.summary(pick.shown);
+  const copy = slot.saved?.value ?? null;
+  const fresh = online && slot.status === "ok";
+  const failedRange = pick.failed;
+  const failed =
+    failedRange !== null || (copy === null && slot.status === "failed");
+  const retry = () =>
+    failedRange ? onChoose(failedRange) : void store.loadSummary(pick.shown);
+  const openCycles = (scope: PmComplianceScope) =>
+    onOpen({ kind: "cycles", scope });
+
+  return (
+    <PushedPage
+      title={complianceCopy.title}
+      back={{ label: tabLabels.home, onPress: onBack }}
+    >
+      {online && slot.status !== "gone" ? (
+        <RangeButton
+          range={pick.shown}
+          dates={copy?.range ?? null}
+          onPress={() => setSheet("menu")}
+        />
+      ) : null}
+      {!online ? (
+        <View style={pad}>
+          <OfflineLines
+            savedAt={slot.saved?.savedAt ?? null}
+            timeZone={timeZone}
+          />
+        </View>
+      ) : null}
+      {failed && online ? (
+        <View style={pad}>
+          <LoadFailedNote
+            title={complianceCopy.loadFailed}
+            body={complianceCopy.errorBody(rangeText(pick.shown))}
+            action={{ label: complianceCopy.tryAgain, onPress: retry }}
+          />
+        </View>
+      ) : null}
+      {slot.status === "gone" ? (
+        <View style={pad}>
+          <Note
+            tone="redline"
+            icon="alert"
+            title={complianceCopy.accessTitle}
+            body={complianceCopy.accessBody}
+          />
+        </View>
+      ) : copy === null ? (
+        online ? (
+          failed ? null : (
+            <SkeletonRows rows={6} />
+          )
+        ) : (
+          <Banner
+            icon="no-connection"
+            lead={complianceCopy.offline}
+            body={complianceCopy.offlineNothing}
+            inset={platform === "ios"}
+            stacked
+          />
+        )
+      ) : (
+        <ReportBody
+          copy={copy}
+          fresh={fresh}
+          online={online}
+          timeZone={timeZone}
+          allAssets={allAssets}
+          onShowAll={() => setAllAssets(true)}
+          onChangeRange={() => setSheet("menu")}
+          onOpenCycles={openCycles}
+          onOpenGroup={(group) => onOpen({ kind: "list", group })}
+        />
+      )}
+      {sheet === "menu" ? (
+        <OptionSheet
+          title={complianceCopy.rangeTitle}
+          options={[
+            ...PM_COMPLIANCE_MENU.map((days) => ({
+              id: rangeKey({ kind: "days", days }),
+              label: rangeText({ kind: "days", days }),
+            })),
+            { id: "dates", label: complianceCopy.chooseDates },
+          ]}
+          selected={pick.shown.kind === "days" ? rangeKey(pick.shown) : "dates"}
+          onPick={(id) => {
+            const days = PM_COMPLIANCE_MENU.find(
+              (d) => rangeKey({ kind: "days", days: d }) === id,
+            );
+            if (days === undefined) return setSheet("dates");
+            setSheet(null);
+            onChoose({ kind: "days", days });
+          }}
+          onClose={() => setSheet(null)}
+        />
+      ) : null}
+      {sheet === "dates" ? (
+        <DatesSheet
+          start={
+            pick.shown.kind === "dates"
+              ? pick.shown
+              : copy
+                ? { from: copy.range.from, to: copy.range.to }
+                : null
+          }
+          today={copy?.range.today ?? siteToday(new Date(), timeZone)}
+          onClose={() => setSheet(null)}
+          onApply={(from, to) => {
+            setSheet(null);
+            onChoose({ kind: "dates", from, to });
+          }}
+        />
+      ) : null}
+    </PushedPage>
+  );
+}
+
+function RangeButton({
+  range,
+  dates,
+  onPress,
+}: {
+  range: PmComplianceRange;
+  dates: { from: string; to: string } | null;
+  onPress: () => void;
+}) {
+  const { colors, platform } = useShell();
+  const pad = usePad();
+  const label = rangeText(range);
+  const detail =
+    range.kind === "days" && dates ? datesText(dates.from, dates.to) : null;
+  return (
+    <Press
+      label={complianceCopy.rangeLabel(detail ? `${label}, ${detail}` : label)}
+      onPress={onPress}
+      style={[
+        styles.range,
+        pad,
+        {
+          minHeight: touchTarget[platform].size,
+          backgroundColor: colors.surface,
+          borderColor: colors.hairlineStrong,
+        },
+      ]}
+    >
+      <View style={styles.fill}>
+        <HumText type="body-large" color={colors.textPrimary}>
+          {label}
+        </HumText>
+        {detail ? (
+          <HumText type="body" color={colors.textSecondary}>
+            {detail}
+          </HumText>
+        ) : null}
+      </View>
+      <Icon
+        name={platform === "ios" ? "chevron-up-down" : "chevron-down"}
+        size={16}
+        color={colors.textSecondary}
+      />
+    </Press>
+  );
+}
+
+function DatesSheet({
+  start,
+  today,
+  onClose,
+  onApply,
+}: {
+  start: { from: string; to: string } | null;
+  today: string;
+  onClose: () => void;
+  onApply: (from: string, to: string) => void;
+}) {
+  const { platform } = useShell();
+  const [from, setFrom] = useState(start?.from ?? "");
+  const [to, setTo] = useState(start?.to ?? "");
+  const [choosing, setChoosing] = useState<"from" | "to" | null>(null);
+  const [tried, setTried] = useState(false);
+  const problem = datesProblem(from, to, today);
+  const max = new Date(`${today}T12:00:00`);
+  const choose = (which: "from" | "to") => {
+    const set = which === "from" ? setFrom : setTo;
+    const value = new Date(
+      `${(which === "from" ? from : to) || today}T12:00:00`,
+    );
+    if (platform === "android")
+      DateTimePickerAndroid.open({
+        mode: "date",
+        value,
+        maximumDate: max,
+        onValueChange: (_, date) => set(calendarDay(date)),
+      });
+    else setChoosing((was) => (was === which ? null : which));
+  };
+  const field = (which: "from" | "to") => {
+    const day = which === "from" ? from : to;
+    const label = which === "from" ? complianceCopy.first : complianceCopy.last;
+    return (
+      <View key={which} style={styles.section}>
+        <FieldGroup>
+          <ChoiceField
+            label={label}
+            value={day ? dayText(day) : complianceCopy.useDate}
+            onPress={() => choose(which)}
+          />
+        </FieldGroup>
+        {platform === "ios" && choosing === which ? (
+          <DateTimePicker
+            mode="date"
+            display="inline"
+            maximumDate={max}
+            value={new Date(`${day || today}T12:00:00`)}
+            onValueChange={(_, date) =>
+              (which === "from" ? setFrom : setTo)(calendarDay(date))
+            }
+          />
+        ) : null}
+      </View>
+    );
+  };
+  return (
+    <FormSheet
+      title={complianceCopy.chooseDates}
+      confirm={{
+        label: complianceCopy.apply,
+        disabled: false,
+        busy: false,
+        onPress: () => {
+          setTried(true);
+          if (problem === null) onApply(from, to);
+        },
+      }}
+      onClose={onClose}
+    >
+      {field("from")}
+      {field("to")}
+      {tried && problem ? (
+        <Note
+          tone="redline"
+          icon="alert"
+          body={complianceCopy.datesProblem[problem]}
+        />
+      ) : null}
+    </FormSheet>
+  );
+}
+
+function ReportBody({
+  copy,
+  fresh,
+  online,
+  timeZone,
+  allAssets,
+  onShowAll,
+  onChangeRange,
+  onOpenCycles,
+  onOpenGroup,
+}: {
+  copy: PmComplianceAnswer;
+  fresh: boolean;
+  online: boolean;
+  timeZone: string;
+  allAssets: boolean;
+  onShowAll: () => void;
+  onChangeRange: () => void;
+  onOpenCycles: (scope: PmComplianceScope) => void;
+  onOpenGroup: (group: Exclude<PmComplianceGroup, { kind: "site" }>) => void;
+}) {
+  const { colors } = useShell();
+  const pad = usePad();
+  const { site, definition } = copy;
+  const shows = look(site.state, fresh);
+  const assets = assetRows(copy.assets, allAssets);
+  const siteGroup: PmComplianceGroup = { kind: "site" };
+  return (
+    <>
+      <View style={pad}>
+        <NumberCard
+          site={site}
+          tone={shows.tone}
+          lifted={shows.lifted}
+          sentence={
+            site.rate === null
+              ? nothingDueText(site, copy.range)
+              : doneOnTimeText(site)
+          }
+          more={
+            shows.showMore && site.more_on_time_needed !== null
+              ? moreText(site.more_on_time_needed)
+              : null
+          }
+        >
+          {site.rate === null && online ? (
+            <SecondaryAction
+              label={complianceCopy.changeRange}
+              onPress={onChangeRange}
+            />
+          ) : null}
+        </NumberCard>
+      </View>
+      <View style={[styles.section, pad]}>
+        <HumText
+          type="title-section"
+          color={colors.textPrimary}
+          accessibilityRole="header"
+        >
+          {complianceCopy.howCounted}
+        </HumText>
+        {[definition.metric, definition.target, definition.route].map((text) =>
+          text ? (
+            <HumText key={text} type="body" color={colors.textSecondary}>
+              {text}
+            </HumText>
+          ) : null,
+        )}
+      </View>
+      <GroupNumbers totals={site} group={siteGroup} onOpen={onOpenCycles} />
+      {copy.crews.length > 0 ? (
+        <Section title={complianceCopy.byCrew} foot={complianceCopy.crewNote}>
+          {copy.crews.map((row) => (
+            <GroupRow
+              key={row.crew?.id ?? "none"}
+              name={groupName({ kind: "crew", crew: row.crew })}
+              totals={row}
+              onPress={() => onOpenGroup({ kind: "crew", crew: row.crew })}
+            />
+          ))}
+        </Section>
+      ) : null}
+      {copy.assets.length > 0 ? (
+        <Section
+          title={complianceCopy.byAsset}
+          foot={complianceCopy.assetNote(
+            assets.length,
+            copy.assets_with_cycles,
+          )}
+        >
+          {assets.map((row) => (
+            <GroupRow
+              key={row.asset.id}
+              name={row.asset.name}
+              totals={row}
+              onPress={() => onOpenGroup({ kind: "asset", asset: row.asset })}
+            />
+          ))}
+        </Section>
+      ) : null}
+      {!allAssets && copy.assets.length > PHONE_ASSETS_SHOWN ? (
+        <View style={pad}>
+          <SecondaryAction
+            label={complianceCopy.showAll(copy.assets_with_cycles)}
+            onPress={onShowAll}
+          />
+        </View>
+      ) : null}
+      {copy.switched_off.list.length > 0 ? (
+        <Section
+          title={complianceCopy.offTitle}
+          foot={offNote(copy.switched_off.pms, copy.switched_off.cycles)}
+        >
+          {copy.switched_off.list.map((row) => (
+            <SwitchedOffRow key={row.pm.id} row={row} timeZone={timeZone} />
+          ))}
+        </Section>
+      ) : null}
+    </>
+  );
+}
+
+function GroupRow({
+  name,
+  totals,
+  onPress,
+}: {
+  name: string;
+  totals: PmComplianceTotals;
+  onPress: () => void;
+}) {
+  return (
+    <InfoRow
+      label={name}
+      detail={
+        totals.rate === null ? complianceCopy.nothingDue : groupRowText(totals)
+      }
+      value={totals.rate === null ? undefined : rateText(totals.rate)}
+      onPress={onPress}
+    />
+  );
+}
+
+function GroupNumbers({
+  totals,
+  group,
+  onOpen,
+}: {
+  totals: PmComplianceTotals;
+  group: PmComplianceGroup;
+  onOpen: (scope: PmComplianceScope) => void;
+}) {
+  return (
+    <>
+      {opens(totals.due) ? (
+        <Section>
+          <InfoRow
+            label={cyclesTitle("due")}
+            value={totals.rate === null ? undefined : rateText(totals.rate)}
+            detail={countedNote(totals.due)}
+            onPress={() => onOpen({ number: "due", group })}
+          />
+        </Section>
+      ) : null}
+      <CountedList totals={totals} group={group} onOpen={onOpen} />
+    </>
+  );
+}
+
+function CountedList({
+  totals,
+  group,
+  onOpen,
+}: {
+  totals: PmComplianceTotals;
+  group: PmComplianceGroup;
+  onOpen: (scope: PmComplianceScope) => void;
+}) {
+  return (
+    <>
+      <Section title={`${complianceCopy.counted} · ${countedNote(totals.due)}`}>
+        {PM_COUNTED_OUTCOMES.map((outcome) => (
+          <OutcomeRow
+            key={outcome}
+            outcome={outcome}
+            count={totals.counts[outcome]}
+            share={totals.shares[outcome]}
+            onOpen={() => onOpen({ number: outcome, group })}
+          />
+        ))}
+      </Section>
+      {totals.left_out > 0 ? (
+        <Section
+          title={`${complianceCopy.leftOut} · ${leftOutNote(totals.left_out, totals.due)}`}
+        >
+          {LEFT_OUT.map((outcome) => (
+            <OutcomeRow
+              key={outcome}
+              outcome={outcome}
+              count={totals.counts[outcome]}
+              share={null}
+              onOpen={() => onOpen({ number: outcome, group })}
+            />
+          ))}
+        </Section>
+      ) : null}
+    </>
+  );
+}
+
+function OutcomeRow({
+  outcome,
+  count,
+  share,
+  onOpen,
+}: {
+  outcome: PmCycleOutcome;
+  count: number;
+  share: number | null;
+  onOpen: () => void;
+}) {
+  const { colors, platform } = useShell();
+  const live = opens(count);
+  const ink = live ? colors.textPrimary : colors.textMuted;
+  const value = [share === null ? null : rateText(share), String(count)]
+    .filter((part): part is string => part !== null)
+    .join(" · ");
+  const body = (
+    <>
+      <Icon name={outcomeIcons[outcome]} size={18} color={ink} />
+      <HumText type="body-large" color={ink} style={styles.fill}>
+        {outcomeText(outcome)}
+      </HumText>
+      <HumText
+        type="body-large"
+        color={live ? colors.textSecondary : colors.textMuted}
+        style={styles.tabular}
+      >
+        {value}
+      </HumText>
+      {live && platform === "ios" ? (
+        <Icon name="chevron-right" size={14} color={colors.textMuted} />
+      ) : null}
+    </>
+  );
+  const row = [styles.outcome, { minHeight: platform === "ios" ? 44 : 56 }];
+  const spoken = `${outcomeText(outcome)}, ${value}`;
+  return live ? (
+    <Press label={spoken} onPress={onOpen} style={row}>
+      {body}
+    </Press>
+  ) : (
+    <View
+      accessible
+      accessibilityLabel={spokenText(spoken)}
+      accessibilityRole="text"
+      style={row}
+    >
+      {body}
+    </View>
+  );
+}
+
+function SwitchedOffRow({
+  row,
+  timeZone,
+}: {
+  row: PmComplianceSwitchedOff;
+  timeZone: string;
+}) {
+  const { colors } = useShell();
+  return (
+    <View accessible style={styles.block}>
+      <HumText type="row-title" color={colors.textPrimary}>
+        {row.pm.name}
+      </HumText>
+      <MetaLine parts={offMeta(row)} type="meta" color={colors.textSecondary} />
+      {row.periods.map((period) => (
+        <View key={period.at} style={styles.lines}>
+          {period.reason ? (
+            <HumText type="body" color={colors.textPrimary}>
+              {quoteText(period.reason)}
+            </HumText>
+          ) : null}
+          <HumText type="body" color={colors.textSecondary}>
+            {offPeriodText(period, timeZone)}
+          </HumText>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+function ListPage({
+  group,
+  copy,
+  back,
+  onOpen,
+}: {
+  group: Exclude<PmComplianceGroup, { kind: "site" }>;
+  copy: PmComplianceAnswer | null;
+  back: { label: string; onPress: () => void };
+  onOpen: (page: CompliancePage) => void;
+}) {
+  const totals =
+    copy === null
+      ? null
+      : group.kind === "crew"
+        ? (copy.crews.find(
+            (row) => (row.crew?.id ?? null) === (group.crew?.id ?? null),
+          ) ?? null)
+        : (copy.assets.find((row) => row.asset.id === group.asset.id) ?? null);
+  return (
+    <PushedPage
+      title={groupName(group)}
+      detail={totals ? groupDetail(totals) : undefined}
+      back={back}
+    >
+      {totals ? (
+        <GroupNumbers
+          totals={totals}
+          group={group}
+          onOpen={(scope) => onOpen({ kind: "cycles", scope })}
+        />
+      ) : (
+        <EmptyBlock
+          title={complianceCopy.nothingDue}
+          body={complianceCopy.cyclesNone}
+        />
+      )}
+    </PushedPage>
+  );
+}
+
+function groupDetail(totals: PmComplianceTotals): string {
+  return totals.rate === null
+    ? complianceCopy.nothingDue
+    : `${groupRowText(totals)} · ${rateText(totals.rate)}`;
+}
+
+function CyclesPage({
+  store,
+  range,
+  scope,
+  metric,
+  timeZone,
+  online,
+  back,
+  onOpenPm,
+}: {
+  store: ComplianceStore;
+  range: PmComplianceRange;
+  scope: PmComplianceScope;
+  metric: string;
+  timeZone: string;
+  online: boolean;
+  back: { label: string; onPress: () => void };
+  onOpenPm: ((pmId: string) => void) | null;
+}) {
+  const { colors, platform } = useShell();
+  const pad = usePad();
+  useEffect(() => {
+    if (online) void store.loadCycles(range, scope);
+  }, [store, range, scope, online]);
+  const slot = store.cycles(range, scope);
+  const answer = slot.saved?.value ?? null;
+  const retry = () => void store.loadCycles(range, scope);
+  return (
+    <PushedPage
+      title={cyclesTitle(scope.number)}
+      detail={
+        answer
+          ? cyclesSub(answer.cycles.length, scope.group, answer.range)
+          : undefined
+      }
+      back={back}
+    >
+      <View style={pad}>
+        <HumText type="body" color={colors.textSecondary}>
+          {cyclesNote(scope.number, answer?.definition.metric ?? metric)}
+        </HumText>
+      </View>
+      {!online && answer ? (
+        <View style={pad}>
+          <OfflineLines
+            savedAt={slot.saved?.savedAt ?? null}
+            timeZone={timeZone}
+          />
+        </View>
+      ) : null}
+      {online && slot.status === "failed" ? (
+        <View style={pad}>
+          <LoadFailedNote
+            title={complianceCopy.cyclesFailed}
+            body={complianceCopy.cyclesFailedBody}
+            action={{ label: complianceCopy.tryAgain, onPress: retry }}
+          />
+        </View>
+      ) : null}
+      {slot.status === "gone" ? (
+        <View style={pad}>
+          <Note
+            tone="redline"
+            icon="alert"
+            title={complianceCopy.accessTitle}
+            body={complianceCopy.accessBody}
+          />
+        </View>
+      ) : answer === null ? (
+        online ? (
+          slot.status === "failed" ? null : (
+            <SkeletonRows rows={4} />
+          )
+        ) : (
+          <Banner
+            icon="no-connection"
+            lead={complianceCopy.offline}
+            body={complianceCopy.cyclesOffline}
+            inset={platform === "ios"}
+            stacked
+          />
+        )
+      ) : answer.cycles.length === 0 ? (
+        <EmptyBlock
+          title={cyclesTitle(scope.number)}
+          body={complianceCopy.cyclesNone}
+        />
+      ) : (
+        <Section foot={onOpenPm ? complianceCopy.foot : undefined}>
+          {answer.cycles.map((c) => (
+            <CycleRow
+              key={`${c.pm.id}:${c.cycle}`}
+              cycle={c}
+              timeZone={timeZone}
+              onOpen={onOpenPm ? () => onOpenPm(c.pm.id) : null}
+            />
+          ))}
+        </Section>
+      )}
+    </PushedPage>
+  );
+}
+
+function CycleRow({
+  cycle,
+  timeZone,
+  onOpen,
+}: {
+  cycle: PmComplianceCycle;
+  timeZone: string;
+  onOpen: (() => void) | null;
+}) {
+  const { colors, platform } = useShell();
+  const line = pmComplianceCycleLine(cycle);
+  const status = statusText(line.status, timeZone);
+  const extra = [
+    line.status.kind === "act" && line.status.reason
+      ? quoteText(line.status.reason)
+      : null,
+    line.status.kind === "late_open" && line.status.floats
+      ? floatsText()
+      : null,
+    line.checkpoint ? routeText(line.checkpoint.name) : null,
+  ].filter((part): part is string => part !== null);
+  const body = (
+    <>
+      <View style={[styles.fill, styles.lines]}>
+        <HumText type="row-title" color={colors.textPrimary}>
+          {cycle.pm.name}
+        </HumText>
+        <MetaLine
+          parts={cycleMeta(cycle)}
+          type="meta"
+          color={colors.textSecondary}
+        />
+        <View style={styles.inline}>
+          <Icon
+            name={outcomeIcons[cycle.outcome]}
+            size={16}
+            color={colors.textPrimary}
+          />
+          <HumText type="body" color={colors.textPrimary} style={styles.fill}>
+            {status}
+          </HumText>
+        </View>
+        {extra.map((text) => (
+          <HumText key={text} type="body" color={colors.textSecondary}>
+            {text}
+          </HumText>
+        ))}
+      </View>
+      {onOpen && platform === "ios" ? (
+        <Icon name="chevron-right" size={14} color={colors.textMuted} />
+      ) : null}
+    </>
+  );
+  const spoken = [cycle.pm.name, ...cycleMeta(cycle), status, ...extra].join(
+    ", ",
+  );
+  return onOpen ? (
+    <Press label={spoken} onPress={onOpen} style={styles.cycle}>
+      {body}
+    </Press>
+  ) : (
+    <View
+      accessible
+      accessibilityLabel={spokenText(spoken)}
+      style={styles.cycle}
+    >
+      {body}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  fill: { flex: 1 },
+  strong: { fontWeight: "600" },
+  tabular: { fontVariant: ["tabular-nums"] },
+  inline: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
+  section: { gap: spacing.sm },
+  lines: { gap: spacing.unit },
+  number: { gap: spacing.unit },
+  card: {
+    borderRadius: radius.sheet,
+    padding: spacing.lg,
+    gap: spacing.md,
+  },
+  range: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.md,
+    borderRadius: radius.md,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+  },
+  outcome: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.md,
+    paddingHorizontal: spacing.lg,
+  },
+  block: {
+    gap: spacing.unit,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
+  },
+  cycle: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.md,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
+  },
+});

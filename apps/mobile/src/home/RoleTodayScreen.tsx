@@ -3,7 +3,21 @@ import { siteClock, spokenText } from "@hum/session";
 import { radius, spacing } from "@hum/tokens";
 import { Children, type ReactNode, useState } from "react";
 import { StyleSheet, View } from "react-native";
+import { SecondaryAction } from "../asset-types/ui";
 import { TextButton } from "../auth/ui";
+import {
+  complianceCopy,
+  homeDetail,
+  homeSentence,
+  rateText,
+  stateText,
+  targetText,
+} from "../pm-compliance/copy.ts";
+import {
+  NumberCard,
+  OfflineLines,
+  StateLine,
+} from "../pm-compliance/PmComplianceScreens";
 import { Icon } from "../shell/icons";
 import {
   largeTextScale,
@@ -40,6 +54,9 @@ export interface RoleTodayActions {
   onOpenWorkOrder: (id: string) => void;
   onOpenRequest: (id: string) => void;
   onRetry: () => void;
+  /** PM compliance's report, from its group (#523). */
+  onOpenCompliance: () => void;
+  onRetryCompliance: () => void;
   /** Today's Home content, for a duty with no data on the phone yet. */
   existing: ReactNode;
 }
@@ -120,7 +137,11 @@ export function RoleTodayScreen({
           )}
         </View>
       ) : null}
-      <RoleSections sections={today.sections} {...actions} />
+      <RoleSections
+        sections={today.sections}
+        timeZone={timeZone}
+        {...actions}
+      />
     </View>
   );
 }
@@ -128,12 +149,21 @@ export function RoleTodayScreen({
 /** The groups alone, in order: under the #820 plate or under the frame. */
 export function RoleSections({
   sections,
+  timeZone,
   ...actions
-}: { sections: readonly RoleSection[] } & RoleTodayActions) {
+}: {
+  sections: readonly RoleSection[];
+  timeZone: string;
+} & RoleTodayActions) {
   return (
     <View style={styles.stack}>
       {sections.map((section) => (
-        <SectionView key={section.kind} section={section} {...actions} />
+        <SectionView
+          key={section.kind}
+          section={section}
+          timeZone={timeZone}
+          {...actions}
+        />
       ))}
     </View>
   );
@@ -141,9 +171,18 @@ export function RoleSections({
 
 function SectionView({
   section,
+  timeZone,
   ...actions
-}: { section: RoleSection } & RoleTodayActions) {
+}: { section: RoleSection; timeZone: string } & RoleTodayActions) {
   switch (section.kind) {
+    case "pmCompliance":
+      return (
+        <ComplianceGroup
+          section={section}
+          actions={actions}
+          timeZone={timeZone}
+        />
+      );
     case "crew":
       return <CrewGroup section={section} actions={actions} />;
     case "week":
@@ -693,6 +732,121 @@ function ReviewGroup({ section, actions }: GroupProps<"review">) {
           />
         ))}
       </Group>
+    </View>
+  );
+}
+
+function ComplianceGroup({
+  section,
+  actions,
+  timeZone,
+}: GroupProps<"pmCompliance"> & { timeZone: string }) {
+  const { colors } = useShell();
+  const { answer } = section;
+  const notes =
+    section.note === "offline" ? (
+      <OfflineLines savedAt={section.savedAt} timeZone={timeZone} />
+    ) : section.note === "failed" ? (
+      <View style={styles.pending}>
+        <HumText type="body" color={colors.textSecondary}>
+          {complianceCopy.loadFailed}
+        </HumText>
+        <TextButton
+          label={words.retry}
+          onPress={actions.onRetryCompliance}
+          align="start"
+        />
+      </View>
+    ) : null;
+  if (!answer)
+    return (
+      <Card>
+        <HumText
+          type="title-section"
+          color={colors.textPrimary}
+          accessibilityRole="header"
+        >
+          {complianceCopy.title}
+        </HumText>
+        <Pending
+          kind="pmCompliance"
+          state={section.state}
+          rows={1}
+          onRetry={actions.onRetryCompliance}
+        />
+      </Card>
+    );
+  const { site } = answer;
+  if (section.lifted)
+    return (
+      <View style={styles.section}>
+        <NumberCard
+          site={site}
+          tone={section.tone}
+          lifted
+          sentence={homeSentence(site)}
+          more={null}
+        >
+          <SecondaryAction
+            label={complianceCopy.openReport}
+            onPress={actions.onOpenCompliance}
+          />
+        </NumberCard>
+        {notes}
+      </View>
+    );
+  const detail =
+    site.rate === null ? complianceCopy.nothingDue : homeDetail(site);
+  const target = site.target === null ? null : targetText(site.target);
+  return (
+    <View style={styles.section}>
+      <Group>
+        <Press
+          label={[
+            complianceCopy.title,
+            section.period,
+            detail,
+            site.rate === null ? null : rateText(site.rate),
+            target,
+            stateText(site.state),
+          ]
+            .filter(Boolean)
+            .join(", ")}
+          onPress={actions.onOpenCompliance}
+          style={styles.row}
+        >
+          <View style={styles.rowText}>
+            <HumText type="row-title" color={colors.textPrimary}>
+              {complianceCopy.title}
+            </HumText>
+            {section.period ? (
+              <HumText type="meta" color={colors.textSecondary}>
+                {section.period}
+              </HumText>
+            ) : null}
+            <HumText type="body" color={colors.textSecondary}>
+              {detail}
+            </HumText>
+            {target ? (
+              <HumText type="body" color={colors.textSecondary}>
+                {target}
+              </HumText>
+            ) : null}
+            <StateLine state={site.state} tone={section.tone} />
+          </View>
+          {site.rate === null ? null : (
+            <HumText
+              type="title-section"
+              color={colors.textPrimary}
+              style={styles.tabular}
+            >
+              {rateText(site.rate)}
+            </HumText>
+          )}
+          <Icon name="chevron-right" size={14} color={colors.textSecondary} />
+        </Press>
+      </Group>
+      {notes}
     </View>
   );
 }

@@ -192,6 +192,7 @@ export function PmsScreen({
   data,
   startAt,
   from,
+  back,
   asset,
   onOpenWorkOrder,
   onClose,
@@ -200,6 +201,7 @@ export function PmsScreen({
   /** Open straight on a PM's page: Back then leaves the PM screens. */
   startAt: string | null;
   from: "more" | "work";
+  back?: string;
   asset?: { id: string; name: string; create: boolean };
   /** With the code of the PM page it opens from, for its Back. */
   onOpenWorkOrder: (id: string, pmCode: string) => void;
@@ -376,7 +378,7 @@ export function PmsScreen({
         asset
           ? asset.name
           : startAt
-            ? backLabelFor(from)
+            ? (back ?? backLabelFor(from))
             : stale
               ? pmStaleText.entry()
               : pmCopy.back
