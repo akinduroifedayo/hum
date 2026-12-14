@@ -2,12 +2,19 @@ import {
   type AgentDetail,
   type AgentKey,
   type AgentRow,
+  agentGrantCopy,
   roleName,
   spokenText,
 } from "@hum/session";
 import { iconSize, peopleStyle, radius, spacing } from "@hum/tokens";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ScrollView, StyleSheet, View } from "react-native";
+import {
+  AccessibilityInfo,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  View,
+} from "react-native";
 import {
   loadError,
   noConnection,
@@ -16,6 +23,7 @@ import {
 } from "../people/copy.ts";
 import { type Outcome, siteChips } from "../people/model.ts";
 import {
+  Badge,
   Card,
   Chips,
   CodeTile,
@@ -26,19 +34,22 @@ import {
 } from "../people/ui";
 import { useBottomInset } from "../shell/frame";
 import { Icon } from "../shell/icons";
-import { HumText, useShell } from "../shell/ui";
+import { largeTextScale, touchTarget } from "../shell/layout.ts";
+import { HumText, Press, useShell } from "../shell/ui";
 import { Banner } from "../sites/ui";
 import type { AgentsApi } from "./api.ts";
 import { askRevoke } from "./ask-revoke";
-import { agentScreen, revokeKey } from "./copy.ts";
+import { agentScreen, readOnly, revokeKey } from "./copy.ts";
 import {
   agentOutcome,
   agentRoles,
   agentSubLine,
-  keyLastUsed,
   keyLine,
+  lastActivity,
+  mayOpenAgentTrail,
   mayRevoke,
   onlyAdminLine,
+  readOnlyRow,
   revokedLine,
 } from "./model.ts";
 import { AgentName, AgentTile } from "./ui";
@@ -47,9 +58,10 @@ import { AgentName, AgentTile } from "./ui";
 const SKELETON_MS = 300;
 
 /**
- * An agent's page on a phone (#571): roles read-only, each active key with
- * `Revoke key`, and when each key was last used. Agents, grants and new
- * keys are set on the web, so no key is ever issued or shown here.
+ * An agent's page on a phone (#571, #573): roles read-only, the `Read-only`
+ * switch, each active key with `Revoke key`, and Last activity. Agents,
+ * grants and new keys are set on the web, so no key is ever issued or shown
+ * here.
  */
 export function AgentScreen({
   id,
@@ -63,6 +75,7 @@ export function AgentScreen({
   onChanged,
   onLost,
   onBack,
+  onOpenTrail,
 }: {
   id: string;
   /** The list row it opened from, shown until the page loads. */
@@ -79,6 +92,8 @@ export function AgentScreen({
   onChanged: () => void;
   onLost: (error: "signed_out" | "session_ended") => void;
   onBack: () => void;
+  /** Opens the audit trail filtered to this agent; null without the trail. */
+  onOpenTrail?: ((agent: { id: string; name: string }) => void) | null;
 }) {
   const { colors, platform, scheme } = useShell();
   const bottomInset = useBottomInset();
@@ -89,6 +104,9 @@ export function AgentScreen({
   const [failed, setFailed] = useState(false);
   const [slow, setSlow] = useState(false);
   const [revoking, setRevoking] = useState<string | null>(null);
+  /** The position asked for, shown until the server answers. */
+  const [switching, setSwitching] = useState<boolean | null>(null);
+  const [switchFailed, setSwitchFailed] = useState(false);
   const detailRequest = useRef(0);
   const callbacks = useRef({
     onRefused,
@@ -179,6 +197,27 @@ export function AgentScreen({
     });
   };
 
+  const switchReadOnly = (on: boolean) => {
+    if (!detail || !live || !detail.may_act || switching !== null) return;
+    setSwitching(on);
+    setSwitchFailed(false);
+    api.readOnly(id, on).then((answer) => {
+      setSwitching(null);
+      const result = agentOutcome(answer);
+      if (result.kind === "stale") return load();
+      if (result.kind === "failed") {
+        setSwitchFailed(true);
+        if (ios) AccessibilityInfo.announceForAccessibility(readOnly.failed);
+        return;
+      }
+      if (!settle(result, readOnly.refused)) return;
+      detailRequest.current++;
+      callbacks.current.onChanged();
+      if (!result.value.agent) return callbacks.current.onBack();
+      keep(result.value.agent);
+    });
+  };
+
   const shown = detail ?? row;
   const background =
     ios || scheme === "dark" ? colors.canvas : colors.surfaceElevated;
@@ -235,6 +274,14 @@ export function AgentScreen({
             live={live}
             revoking={revoking}
             onRevoke={revoke}
+            switching={switching}
+            switchFailed={switchFailed}
+            onReadOnly={switchReadOnly}
+            onOpenTrail={
+              onOpenTrail
+                ? () => onOpenTrail({ id: detail.id, name: detail.name })
+                : null
+            }
           />
         ) : !failed && slow ? (
           <Skeleton />
@@ -250,17 +297,32 @@ function Sections({
   live,
   revoking,
   onRevoke,
+  switching,
+  switchFailed,
+  onReadOnly,
+  onOpenTrail,
 }: {
   detail: AgentDetail;
   timeZone: string;
   live: boolean;
   revoking: string | null;
   onRevoke: (key: AgentKey) => void;
+  switching: boolean | null;
+  switchFailed: boolean;
+  onReadOnly: (on: boolean) => void;
+  onOpenTrail: (() => void) | null;
 }) {
   const { colors } = useShell();
   const now = new Date();
   const roles = agentRoles(detail);
   const onlyAdmin = onlyAdminLine(detail);
+  const readOnlyAt = readOnlyRow(detail, live);
+  const activity = lastActivity(detail, timeZone, now);
+  const onlyAdminText = onlyAdmin ? (
+    <HumText type="body" color={colors.textSecondary}>
+      {onlyAdmin}
+    </HumText>
+  ) : null;
   return (
     <>
       <View style={styles.section}>
@@ -306,13 +368,29 @@ function Sections({
           ) : null}
         </Card>
       </View>
+      {readOnlyAt ? (
+        <View style={styles.section}>
+          {onlyAdminText}
+          <Card>
+            <ReadOnlyRow
+              on={switching ?? readOnlyAt.on}
+              control={readOnlyAt.control}
+              disabled={readOnlyAt.disabled || switching !== null}
+              onChange={onReadOnly}
+            />
+          </Card>
+          {switchFailed ? (
+            <View accessible accessibilityLiveRegion="polite">
+              <HumText type="body" color={colors.redlineText}>
+                {readOnly.failed}
+              </HumText>
+            </View>
+          ) : null}
+        </View>
+      ) : null}
       <View style={styles.section}>
         <SectionTitle title={agentScreen.key} />
-        {onlyAdmin ? (
-          <HumText type="body" color={colors.textSecondary}>
-            {onlyAdmin}
-          </HumText>
-        ) : null}
+        {readOnlyAt ? null : onlyAdminText}
         <Card>
           {detail.keys.map((key) => {
             const line = keyLine(key, timeZone, now);
@@ -361,29 +439,140 @@ function Sections({
           {agentScreen.webOnly}
         </HumText>
       </View>
-      {detail.keys.length > 0 ? (
+      {activity ? (
         <View style={styles.section}>
           <SectionTitle title={agentScreen.lastActivity} />
           <Card>
-            <View accessible style={styles.keyText}>
-              <HumText type="body-large" color={colors.textPrimary}>
-                {agentScreen.keyLastUsed}
-              </HumText>
-              {detail.keys.map((key) => (
-                <HumText
-                  key={key.id}
-                  type="body"
-                  mono
-                  color={colors.textSecondary}
-                >
-                  {keyLastUsed(key, timeZone, now)}
+            {activity.lastChange ? (
+              <View accessible style={styles.keyText}>
+                {activity.lastChange.title ? (
+                  <HumText type="body-large" color={colors.textPrimary}>
+                    {activity.lastChange.title}
+                  </HumText>
+                ) : null}
+                <HumText type="body" color={colors.textSecondary}>
+                  {activity.lastChange.line}
                 </HumText>
-              ))}
-            </View>
+              </View>
+            ) : null}
+            {activity.keys.length > 0 ? (
+              <View accessible style={styles.keyText}>
+                <HumText type="body-large" color={colors.textPrimary}>
+                  {agentScreen.keyLastUsed}
+                </HumText>
+                {activity.keys.map((line) => (
+                  <HumText
+                    key={line}
+                    type="body"
+                    mono
+                    color={colors.textSecondary}
+                  >
+                    {line}
+                  </HumText>
+                ))}
+              </View>
+            ) : null}
+            {activity.recent.length > 0 ? (
+              <View style={styles.keyText}>
+                <HumText type="body-large" color={colors.textPrimary}>
+                  {agentGrantCopy.recent}
+                </HumText>
+                {activity.recent.map((item) => (
+                  <View key={item.id} accessible style={styles.recentItem}>
+                    <HumText type="body" color={colors.textSecondary}>
+                      {item.line}
+                    </HumText>
+                    {item.outcome ? (
+                      <HumText type="meta" color={colors.textMuted}>
+                        {item.outcome}
+                      </HumText>
+                    ) : null}
+                  </View>
+                ))}
+              </View>
+            ) : null}
           </Card>
+          {onOpenTrail && mayOpenAgentTrail(detail, live, true) ? (
+            <OpenTrail onPress={onOpenTrail} />
+          ) : null}
         </View>
       ) : null}
     </>
+  );
+}
+
+/**
+ * The `Read-only` row: the ink-track switch for an Admin who may act, else
+ * the saved position as text (no disabled switch), the `Read-only` pill
+ * when on. Settings never queue, so offline the switch is disabled.
+ */
+function ReadOnlyRow({
+  on,
+  control,
+  disabled,
+  onChange,
+}: {
+  on: boolean;
+  control: "switch" | "text";
+  disabled: boolean;
+  onChange: (on: boolean) => void;
+}) {
+  const { colors, platform, fontScale } = useShell();
+  const stacked = fontScale >= largeTextScale;
+  const label = agentGrantCopy.readOnly;
+  const help = agentGrantCopy.readOnlyHelp;
+  return (
+    <View
+      accessible={control === "text"}
+      style={[
+        stacked ? styles.stackedRow : styles.switchRow,
+        { minHeight: touchTarget[platform].size + 8 },
+      ]}
+    >
+      <View style={stacked ? undefined : styles.fill}>
+        <HumText type="body-large" color={colors.textPrimary}>
+          {label}
+        </HumText>
+        <HumText type="body" color={colors.textSecondary}>
+          {help}
+        </HumText>
+      </View>
+      {control === "switch" ? (
+        <Switch
+          accessibilityLabel={spokenText(label)}
+          accessibilityHint={help}
+          value={on}
+          disabled={disabled}
+          onValueChange={onChange}
+          style={stacked ? styles.leadingSwitch : undefined}
+          trackColor={{
+            true: colors.textPrimary,
+            false: colors.hairlineStrong,
+          }}
+          thumbColor={colors.surface}
+          ios_backgroundColor={colors.hairlineStrong}
+        />
+      ) : on ? (
+        <Badge icon="hold" label={label} />
+      ) : null}
+    </View>
+  );
+}
+
+/** `Open in audit trail`, drawn as on a record's Activity. */
+function OpenTrail({ onPress }: { onPress: () => void }) {
+  const { colors, platform } = useShell();
+  return (
+    <Press
+      label={agentGrantCopy.openInAuditTrail}
+      onPress={onPress}
+      style={[styles.trailLink, { minHeight: touchTarget[platform].size }]}
+    >
+      <Icon name="history" size={18} color={colors.textPrimary} />
+      <HumText type="body" color={colors.textPrimary} style={styles.strong}>
+        {agentGrantCopy.openInAuditTrail}
+      </HumText>
+    </Press>
   );
 }
 
@@ -434,6 +623,27 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.md,
   },
+  recentItem: { gap: spacing.unit / 2, paddingTop: spacing.sm },
+  switchRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.md,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
+  },
+  stackedRow: {
+    gap: spacing.sm,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
+  },
+  leadingSwitch: { alignSelf: "flex-start" },
+  trailLink: {
+    alignSelf: "flex-start",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+  },
+  strong: { fontWeight: "600" },
   revokedRow: {
     flexDirection: "row",
     alignItems: "flex-start",

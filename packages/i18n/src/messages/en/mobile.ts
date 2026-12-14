@@ -4560,12 +4560,16 @@ export const mobile = {
     "Key revoked · {name} · {time} · its calls are refused.",
   "mobile.agents.copy.agentScreen.lastActivity": "Last activity",
   "mobile.agents.copy.agentScreen.keyLastUsed": "Key last used",
-  "mobile.agents.copy.agentScreen.webOnly":
-    "Agents and new keys are set on the web.",
+  "mobile.agents.copy.agentScreen.webOnlyGrants":
+    "Agents, grants and new keys are set on the web.",
   "mobile.agents.copy.onlyAdmin.sites":
     "Only an Admin at {sites} can change {name}’s key.",
   "mobile.agents.copy.onlyAdmin.company":
     "Only a company-level Admin can change {name}’s key.",
+  "mobile.agents.copy.onlyAdmin.sitesReadOnly":
+    "Only an Admin at {sites} can change {name}’s key and read-only.",
+  "mobile.agents.copy.onlyAdmin.companyReadOnly":
+    "Only a company-level Admin can change {name}’s key and read-only.",
   "mobile.agents.copy.onlyAdmin.hiddenOne": "1 site you can’t see",
   "mobile.agents.copy.onlyAdmin.hiddenMany": "{count} sites you can’t see",
   "mobile.agents.copy.onlyAdmin.yours": "You’re Admin at {sites}.",
@@ -4577,6 +4581,8 @@ export const mobile = {
   "mobile.agents.copy.revokeKey.keep": "Keep key",
   "mobile.agents.copy.revokeKey.revoke": "Revoke key",
   "mobile.agents.copy.revokeKey.refused": "revoke this agent’s key",
+  "mobile.agents.copy.readOnly.refused": "change this agent’s read-only",
+  "mobile.agents.copy.readOnly.failed": "Hum couldn’t save that. Try again.",
   "mobile.agent-proposals.copy.queue.title": "Agent proposals",
   "mobile.agent-proposals.copy.queue.sub":
     "Changes outside agents want to make at {site}. Nothing is saved until a person confirms.",

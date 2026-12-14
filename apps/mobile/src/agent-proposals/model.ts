@@ -25,6 +25,7 @@ import {
   type Priority,
   type ProposalFieldValue,
   type ProposalValue,
+  pausedLine,
   priorities,
   priorityChangedLine,
   proposalFieldLabel,
@@ -41,13 +42,16 @@ import {
   type Urgency,
   urgencyLabels,
   type WorkOrderAgentField,
+  type WorkOrderGrantField,
   type WorkSubType,
   type WorkType,
   waitsForLine,
   whatChanges,
   workTypeLabels,
   workTypes,
+  writtenUnderGrantLine,
 } from "@hum/session";
+import { whenText } from "../agents/model.ts";
 import type { Answer } from "../auth/api.ts";
 import { ageText } from "../inbox/notifications.ts";
 import { planRefusalText } from "../work-orders/model.ts";
@@ -273,6 +277,8 @@ export interface BlockHeader {
   time: string;
   /** The key was revoked after it proposed: a neutral note, the buttons stay. */
   revoked: string | null;
+  /** The agent was switched read-only after it proposed (#573): the same. */
+  paused: string | null;
 }
 
 export function blockHeader(
@@ -288,6 +294,14 @@ export function blockHeader(
       ? keyRevokedLine(
           view.agent.name,
           siteClock(view.agent.key_revoked_at, timeZone),
+          view.may_decide,
+        )
+      : null,
+    paused: view.agent.read_only
+      ? pausedLine(
+          view.agent.name,
+          view.agent.read_only,
+          siteClock(view.agent.read_only.at, timeZone),
           view.may_decide,
         )
       : null,
@@ -852,19 +866,62 @@ export function provenanceLine(field: WorkOrderAgentField): string {
     : provenanceCopy.confirmed(field.agent_name, name);
 }
 
-/** Each fact on the page with the provenance lines under its value, once each. */
+/**
+ * `Written by Plant Copilot under grant · 09:12` (#573), split around the
+ * time so it shows in mono.
+ */
+export interface GrantLine {
+  text: string;
+  before: string;
+  time: string;
+  after: string;
+}
+
+export function grantLine(
+  field: WorkOrderGrantField,
+  timeZone: string,
+  now: Date,
+): GrantLine {
+  const time = whenText(field.at, timeZone, now);
+  const text = writtenUnderGrantLine(field.agent_name, time);
+  const at = text.lastIndexOf(time);
+  return at < 0
+    ? { text, before: text, time: "", after: "" }
+    : {
+        text,
+        before: text.slice(0, at),
+        time,
+        after: text.slice(at + time.length),
+      };
+}
+
+export type ProvenanceText = string | GrantLine;
+
+/**
+ * Each fact on the page with the provenance lines under its value, once
+ * each: confirmed proposals, then fields written under a grant.
+ */
 export function provenanceByFact(
   fields: readonly WorkOrderAgentField[],
-): Partial<Record<ProvenanceFact, string[]>> {
-  const out: Partial<Record<ProvenanceFact, string[]>> = {};
-  for (const f of fields) {
-    const fact = FACT_OF[f.field as AgentProposalField];
-    if (!fact) continue;
-    const line = provenanceLine(f);
+  granted?: {
+    fields: readonly WorkOrderGrantField[];
+    timeZone: string;
+    now: Date;
+  },
+): Partial<Record<ProvenanceFact, ProvenanceText[]>> {
+  const out: Partial<Record<ProvenanceFact, ProvenanceText[]>> = {};
+  const add = (field: string, line: ProvenanceText) => {
+    const fact = FACT_OF[field as AgentProposalField];
+    if (!fact) return;
     const lines = out[fact] ?? [];
-    if (!lines.includes(line)) lines.push(line);
+    const text = typeof line === "string" ? line : line.text;
+    if (!lines.some((l) => (typeof l === "string" ? l : l.text) === text))
+      lines.push(line);
     out[fact] = lines;
-  }
+  };
+  for (const f of fields) add(f.field, provenanceLine(f));
+  for (const f of granted?.fields ?? [])
+    if (granted) add(f.field, grantLine(f, granted.timeZone, granted.now));
   return out;
 }
 

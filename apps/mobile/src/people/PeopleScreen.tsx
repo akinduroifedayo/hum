@@ -86,6 +86,7 @@ export function PeopleScreen({
   onClose,
   audit = null,
   initialPersonId,
+  initialAgentId,
   initialKind = "people",
 }: {
   view: SessionView;
@@ -102,6 +103,8 @@ export function PeopleScreen({
   /** Hum's audit trail at this site, for each person's Activity. */
   audit?: AuditAccess | null;
   initialPersonId?: string;
+  /** Back from an agent's audit trail: its page opens again (#573). */
+  initialAgentId?: string;
   /** Manage › Agents opens the list with Kind set to Agents (#552). */
   initialKind?: Kind;
 }) {
@@ -120,7 +123,11 @@ export function PeopleScreen({
   const [tab, setTab] = useState<"people" | "roles">("people");
   const [kind, setKind] = useState<Kind>(initialKind);
   const [layers, setLayers] = useState<Layer[]>(() =>
-    initialPersonId ? [{ kind: "person", id: initialPersonId, row: null }] : [],
+    initialPersonId
+      ? [{ kind: "person", id: initialPersonId, row: null }]
+      : initialAgentId
+        ? [{ kind: "agent", id: initialAgentId, row: null }]
+        : [],
   );
   const listRequest = useRef(0);
   const { connected, notice } = sitesStatus(reach, connection);
@@ -515,6 +522,7 @@ export function PeopleScreen({
           onChanged={load}
           onLost={onLost}
           onBack={pop}
+          onOpenTrail={audit?.onOpenAgentTrail ?? null}
         />
       ) : null}
       {top?.kind === "add" && list ? (

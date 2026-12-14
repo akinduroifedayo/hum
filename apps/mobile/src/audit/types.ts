@@ -128,6 +128,10 @@ export function parseAuditEntry(
     companyRole: bool(o, "companyRole"),
     ...(typeof email === "string" ? { actorEmail: email } : {}),
     ...(typeof o.proposedBy === "string" ? { proposedBy: o.proposedBy } : {}),
+    ...(Array.isArray(o.underGrant) &&
+    o.underGrant.every((row) => typeof row === "string")
+      ? { underGrant: o.underGrant as string[] }
+      : {}),
     companyWide: bool(o, "companyWide"),
     madeAt: str(o, "madeAt", path),
     receivedAt: str(o, "receivedAt", path),
