@@ -437,19 +437,21 @@ describe("the meter note", () => {
     );
   });
 
-  it("has no title for a rollover", () => {
+  it("names a rollover with its date (#1059)", () => {
     const n = meterNoteText(
       {
         kind: "meter_reset",
         reset: "rollover",
-        on: "2026-12-05",
+        on: "2026-12-03T15:00:00.000Z",
         due_reading: 520,
         use_left: 240,
       },
       at,
     );
-    assert.equal(n?.title, null);
-    assert.match(n?.body ?? "", /^Every due point on Run hours/);
+    assert.deepEqual(n, {
+      title: "Meter rolled over on 3 Dec",
+      body: "Every due point on Run hours moved by the difference. PM-0042 now falls due at 520 hr, with the same 240 hr of use left.",
+    });
   });
 
   it("names a moved due point", () => {
@@ -482,24 +484,30 @@ describe("the meter note", () => {
       },
       at,
     );
-    assert.equal(n?.title, "Start point corrected");
+    assert.equal(n.title, "Start point corrected");
     assert.match(
-      n?.body ?? "",
+      n.body,
       /^WO-1240's completion reading, 14,300 hr, was confirmed on 7 Dec\./,
     );
-    assert.match(n?.body ?? "", /keeps its On time outcome\.$/);
-    assert.equal(
+    assert.match(n.body, /keeps its On time outcome\.$/);
+  });
+
+  it("names a corrected start with no work order (#1059)", () => {
+    assert.deepEqual(
       meterNoteText(
         {
           kind: "start_corrected",
           work_order: null,
-          reading: 14_300,
-          confirmed_at: "2026-12-07T14:55:00.000Z",
+          reading: 14_020,
+          confirmed_at: "2026-11-16T15:00:00.000Z",
           next_due_reading: null,
         },
         at,
       ),
-      null,
+      {
+        title: "Start point corrected",
+        body: "The completion reading, 14,020 hr, was confirmed on 16 Nov. The next cycle now counts from it.",
+      },
     );
   });
 });

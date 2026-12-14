@@ -9,6 +9,7 @@ import {
   type PmRowOpenOrder,
   type PmTriggerSettings,
   pmEndedText,
+  pmFailedStepsText,
   pmGovernedText,
   pmOpenOrderText,
   pmOrderSource,
@@ -21,6 +22,7 @@ import type { PmDetail } from "./api.ts";
 import { pmCopy } from "./copy.ts";
 import {
   happenedText,
+  outcomePill,
   type PmProvenance,
   pmProvenance,
   provenanceName,
@@ -190,6 +192,32 @@ export function cycleRowText(
       .filter((line): line is string => line !== null)
       .join("\n"),
   };
+}
+
+/**
+ * `Last outcome` when its order was completed with failed steps. The synced
+ * outcome has no count, so it comes from the PM detail's `outcomes`, by ID: a
+ * detail read before this cycle ended says nothing about it. Null keeps the
+ * outcome pill and its line.
+ */
+export function lastOutcomeFailed(
+  last: PmOutcome,
+  detail: readonly PmOutcome[] | undefined,
+  unit: string | null,
+): { title: string; detail: string } | null {
+  const count = detail?.find((o) => o.id === last.id)?.failed_steps;
+  if (count === undefined) return null;
+  const f = pointFormat(unit);
+  const text = pmFailedStepsText(
+    { ...last, failed_steps: count },
+    { word: outcomePill(last.outcome).label, reading: f.reading },
+  );
+  return (
+    text && {
+      title: text.title,
+      detail: [text.line, pmGovernedText(last, f)].filter(Boolean).join("\n"),
+    }
+  );
 }
 
 /**

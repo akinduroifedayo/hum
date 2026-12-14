@@ -23,6 +23,7 @@ import {
   pmStateFilters,
   pmSwitchLabel,
   pmSwitchOffer,
+  pmTriggerChoice,
   spokenText,
   type WorkSubType,
 } from "@hum/session";
@@ -86,8 +87,10 @@ import { pmCopy } from "./copy.ts";
 import type { PmDraftsApi } from "./drafts/api.ts";
 import { SavedProvenance } from "./drafts/SavedProvenance";
 import { IntervalProposal } from "./IntervalProposal";
+import { modeHelp } from "./meter-form.ts";
 import {
   cycleRowText,
+  lastOutcomeFailed,
   meterSettingRows,
   openOrderLines,
   orderUnit,
@@ -1221,8 +1224,11 @@ function PageBody({
   const subType = data.subTypes.find((s) => s.id === pm.sub_type_id);
   const crew = data.crews.find((c) => c.id === pm.default_crew_id);
   const pad = ios ? null : styles.margin;
-  const remote = useRemote<PmDetail>(data, `detail:${pm.id}`, () =>
-    data.api.detail(pm.id),
+  const remote = useRemote<PmDetail>(
+    data,
+    `detail:${pm.id}`,
+    () => data.api.detail(pm.id),
+    view.last?.id,
   ).view;
   const meter = view.pm.meter ?? null;
   const unit = meter?.unit ?? null;
@@ -1343,7 +1349,11 @@ function PageBody({
         }
       >
         {openRow}
-        <LastOutcomeRow last={view.last} unit={cycleUnit} />
+        <LastOutcomeRow
+          last={view.last}
+          detail={shown(remote)?.outcomes}
+          unit={cycleUnit}
+        />
       </PmNextDue>
       {skipTarget || editable || offer ? (
         <View style={[styles.actions, pad]}>
@@ -1382,7 +1392,10 @@ function PageBody({
         <InfoRow
           label={pmCopy.mode}
           value={pm.mode === "fixed" ? pmCopy.fixed : pmCopy.floating}
-          detail={pm.mode === "fixed" ? pmCopy.fixedLine : pmCopy.floatingLine}
+          detail={
+            modeHelp(pmTriggerChoice(pm), pm.mode) ??
+            (pm.mode === "fixed" ? pmCopy.fixedLine : pmCopy.floatingLine)
+          }
           plain
         />
         {meterRows ? (
@@ -1548,11 +1561,25 @@ function HistorySection({
 
 function LastOutcomeRow({
   last,
+  detail,
   unit,
 }: {
   last: PmOutcome | null;
+  /** The PM detail's outcomes, once read: they carry the failed steps. */
+  detail: readonly PmOutcome[] | undefined;
   unit: string | null;
 }) {
+  const failed = last && lastOutcomeFailed(last, detail, unit);
+  if (failed)
+    return (
+      <InfoRow
+        label={pmCopy.lastOutcome}
+        value={failed.title}
+        detail={failed.detail}
+        spoken={[pmCopy.lastOutcome, failed.title, failed.detail].join(", ")}
+        plain
+      />
+    );
   const happened = last
     ? (cycleRowText(last, unit)?.detail ?? happenedText(last))
     : "";
