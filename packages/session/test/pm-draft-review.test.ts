@@ -3,6 +3,7 @@ import { describe, test } from "node:test";
 import {
   aiAcceptanceRows,
   aiKeptLines,
+  aiProposalLines,
   newPmDraft,
   type PmDraftNoneReason,
   type PmDraftView,
@@ -850,6 +851,50 @@ describe("how often drafts are kept", () => {
       }),
       { line: "Nothing decided in the last 90 days", detail: null },
     );
+  });
+
+  test("proposals count as approved unchanged or dismissed (#526)", () => {
+    assert.deepEqual(aiProposalLines({ days: 90, approved: 3, dismissed: 2 }), {
+      line: "3 of 5 proposals approved unchanged · 60%",
+      detail: "Last 90 days · 2 dismissed",
+    });
+    assert.deepEqual(aiProposalLines({ days: 90, approved: 1, dismissed: 0 }), {
+      line: "1 of 1 proposal approved unchanged · 100%",
+      detail: "Last 90 days",
+    });
+    assert.deepEqual(aiProposalLines({ days: 90, approved: 0, dismissed: 0 }), {
+      line: "Nothing decided in the last 90 days",
+      detail: null,
+    });
+  });
+
+  test("the `PM interval proposals` row, and none from an older server", () => {
+    const feature = { feature: "pm_interval_proposals", on: true, kept: null };
+    const proposals = { days: 90, approved: 3, dismissed: 2 };
+    const read = (more: object) =>
+      aiAcceptanceRows(
+        parseAiAcceptance({ features: [{ ...feature, ...more }] }),
+      );
+    assert.deepEqual(read({ proposals }), [
+      {
+        feature: "pm_interval_proposals",
+        label: "PM interval proposals",
+        where: "Proposal card on the PM page",
+        state: "On",
+        kept: {
+          line: "3 of 5 proposals approved unchanged · 60%",
+          detail: "Last 90 days · 2 dismissed",
+        },
+      },
+    ]);
+    assert.equal(read({})[0]?.kept, null);
+    for (const bad of [
+      null,
+      { ...proposals, approved: 1.5 },
+      { ...proposals, dismissed: -1 },
+      { days: 90, approved: 3 },
+    ])
+      assert.throws(() => read({ proposals: bad }), SessionViewError);
   });
 
   test("a Manager's rows say On or Off as text", () => {

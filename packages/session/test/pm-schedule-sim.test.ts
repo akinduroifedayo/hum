@@ -16,7 +16,8 @@ import {
 
 // #516's simulation: 500 PMs across a seeded plant for two years, with assets
 // pausing and retiring, meters running, rolling over and being confirmed late,
-// people completing, skipping and switching PMs off. A checker that shares no
+// people completing, skipping and switching PMs off, and routes whose
+// checkpoints are done on different days and whose stops change. A checker that shares no
 // code with the engine reads only the effects and records it gives out.
 
 function rng(seed: number) {
@@ -170,6 +171,7 @@ it("500 PMs over two years keep one outcome per cycle, one work order at a time,
   const apply = (id: string, event: PmEvent) => {
     const prev = pms.get(id) as PmState;
     let step: PmStep;
+    const stopsBefore = prev.plan.asset_ids;
     try {
       step = stepPm(prev, event);
     } catch (e) {
@@ -196,7 +198,22 @@ it("500 PMs over two years keep one outcome per cycle, one work order at a time,
     pms.set(id, step.state);
     records.get(id)?.push(...step.records);
     for (const r of step.records) seen.add(r.outcome);
+    if (event.type === "route_assets") {
+      for (const a of stopsBefore)
+        byAsset.set(
+          a,
+          (byAsset.get(a) ?? []).filter((other) => other !== id),
+        );
+      for (const a of step.state.plan.asset_ids)
+        byAsset.set(a, [...(byAsset.get(a) ?? []), id]);
+    }
+    if (event.type === "complete")
+      for (const r of step.records)
+        for (const cp of r.checkpoints)
+          if (cp.outcome !== "paused" && cp.outcome !== "skipped")
+            routeScores.add(cp.outcome);
   };
+  const routeScores = new Set<PmCycleOutcome>();
 
   for (let i = 0; i < PMS; i++) {
     const id = `pm-${i}`;
@@ -302,7 +319,14 @@ it("500 PMs over two years keep one outcome per cycle, one work order at a time,
                     status: "skipped" as const,
                     reason: "Guard locked",
                   }
-                : { asset_id, status: "done" as const },
+                : {
+                    asset_id,
+                    status: "done" as const,
+                    // Each stop on its own day, some before the order was made.
+                    ...(rand() < 0.7
+                      ? { day: day - Math.floor(rand() * 40) }
+                      : {}),
+                  },
             ),
           });
         } else if (r < 0.07) {
@@ -321,6 +345,16 @@ it("500 PMs over two years keep one outcome per cycle, one work order at a time,
           day,
           reason: "Done on a breakdown",
           because: rand() < 0.5 ? "person" : "asset_not_in_service",
+        });
+      }
+      if (now.plan.kind === "route" && r > 0.6 && r < 0.604) {
+        // The planner changes the stops: kept ones in a new order, a new one added.
+        const kept = now.plan.asset_ids.filter(() => rand() < 0.7);
+        apply(id, {
+          type: "route_assets",
+          day,
+          asset_ids: Array.from(new Set([...kept.reverse(), pick(ids)])),
+          assets,
         });
       }
       if (r > 0.9985 && !now.switched_off)
@@ -391,6 +425,11 @@ it("500 PMs over two years keep one outcome per cycle, one work order at a time,
     }
   }
   assert.ok(total > 10_000, `only ${total} cycles ran`);
+  assert.deepEqual(
+    [...routeScores].sort(),
+    ["early", "late", "on_time"],
+    "route checkpoints scored by their own days",
+  );
   assert.deepEqual(
     OUTCOMES.filter((o) => !seen.has(o)),
     [],

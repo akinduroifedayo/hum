@@ -14,6 +14,13 @@ import {
   type SiteCrew,
   type SiteShift,
 } from "./schedule.ts";
+import {
+  pmPlacementReading,
+  type WeekPm,
+  type WeekPmHold,
+  type WeekPmWindow,
+  weekPmGroups,
+} from "./week-pms.ts";
 import { readinessLine, unmetChecks } from "./work-order-readiness.ts";
 import { type WorkOrder, workTypeLabels } from "./work-orders.ts";
 
@@ -31,7 +38,11 @@ export interface WeekDraftContext {
   crews: readonly SiteCrew[];
 }
 
-/** What the `week_drafts` feature sends: flat lines, no people, no descriptions. */
+/**
+ * What the `week_drafts` feature sends: flat lines, no people, no descriptions.
+ * `due_pms` is each unfinished PM work order due in the week; `open_work`
+ * leaves out the PMs a draft can't place.
+ */
 export interface WeekDraftPayload {
   due_pms: string[];
   open_work: string[];
@@ -101,19 +112,120 @@ function hoursText(hours: number | null): string {
   return hours === null ? "-" : `${formatHours(hours)} h`;
 }
 
-export function weekDraftPayload({
-  weekStart,
-  orders,
-  shifts,
-  crews,
-}: WeekDraftContext): WeekDraftPayload {
+/** A PM the draft leaves in the backlog, and why. */
+export interface HeldPm {
+  work_order_id: string;
+  reason: WeekPmHold;
+}
+
+interface DraftPmPlan {
+  holds: Map<string, WeekPmHold>;
+  /** The days of this week each other draftable PM is on time, a group's shared ones for its members. */
+  onTime: Map<string, string[]>;
+  groupOf: Map<string, readonly WeekPm[]>;
+}
+
+/**
+ * Where the draft may put each draftable PM (Approved or Planned, in the
+ * backlog): a group is its draftable members, placed on the days inside
+ * every member's window.
+ */
+function draftPmPlan(
+  weekStart: string,
+  orders: readonly WorkOrder[],
+  pms: readonly WeekPm[],
+): DraftPmPlan {
+  const days = weekDaysOf(weekStart);
+  const open = new Set(orders.filter(draftable).map((order) => order.id));
+  const mine = pms.filter((pm) => open.has(pm.work_order_id));
+  const plan: DraftPmPlan = {
+    holds: new Map(),
+    onTime: new Map(),
+    groupOf: new Map(),
+  };
+  const onTimeDays = (window: WeekPmWindow | null) =>
+    days.filter((day) => pmPlacementReading({ window }, day) === "on_time");
+  for (const { members, shared } of weekPmGroups(mine)) {
+    const inWeek = onTimeDays(shared);
+    for (const { work_order_id: id } of members) {
+      if (!shared) plan.holds.set(id, { kind: "no_shared_window" });
+      else if (inWeek.length === 0)
+        plan.holds.set(id, { kind: "outside_window" });
+      else {
+        plan.onTime.set(id, inWeek);
+        plan.groupOf.set(id, members);
+      }
+    }
+  }
+  for (const pm of mine) {
+    const id = pm.work_order_id;
+    if (plan.holds.has(id) || plan.onTime.has(id)) continue;
+    const inWeek = onTimeDays(pm.window);
+    if (pm.no_forecast !== null)
+      plan.holds.set(id, { kind: "no_forecast", reason: pm.no_forecast });
+    else if (inWeek.length === 0)
+      plan.holds.set(id, { kind: "outside_window" });
+    else plan.onTime.set(id, inWeek);
+  }
+  return plan;
+}
+
+function windowText(window: WeekPmWindow | null): string {
+  if (!window) return "-";
+  if (window.kind === "ended") return "ended";
+  return window.through === null
+    ? // i18n-ignore: the provider's payload, not words for a person
+      `from ${window.from}`
+    : // i18n-ignore: the provider's payload, not words for a person
+      `${window.from} to ${window.through}`;
+}
+
+function dueLine(
+  pm: WeekPm,
+  order: WorkOrder,
+  groups: ReadonlySet<string>,
+): string {
+  const reading = pm.due_reading && {
+    ...pm.due_reading,
+    unit: pm.due_reading.unit ? ` ${pm.due_reading.unit}` : "",
+  };
+  const points = [
+    pm.due_on,
+    reading && `${reading.value}${reading.unit}`,
+  ].filter((point): point is string => !!point);
+  return [
+    order.id,
+    order.code ?? "-",
+    order.title,
+    // i18n-ignore: the provider's payload, not words for a person
+    points.join(" or ") || "-",
+    pm.forecast?.kind === "date" ? pm.forecast.on : "-",
+    windowText(pm.window),
+    pm.group_key && groups.has(pm.group_key) ? pm.group_key : "-",
+    order.scheduled_day ?? "-",
+  ].join(" | ");
+}
+
+export function weekDraftPayload(
+  { weekStart, orders, shifts, crews }: WeekDraftContext,
+  pms: readonly WeekPm[],
+): WeekDraftPayload {
   const week = buildPlannerWeek({ weekStart, orders, shifts, crews });
+  const plan = draftPmPlan(weekStart, orders, pms);
+  const byId = new Map(orders.map((order) => [order.id, order]));
+  const groups = new Set(weekPmGroups(pms).map((group) => group.key));
   return {
-    due_pms: [],
+    due_pms: pms.flatMap((pm) => {
+      const order = byId.get(pm.work_order_id);
+      if (!order || !pm.due_this_week) return [];
+      if (order.status === "complete" || order.status === "closed") return [];
+      return [dueLine(pm, order, groups)];
+    }),
     open_work: week.backlogAll
-      .filter((card) => draftable(card.order))
-      .map(({ order }) =>
-        [
+      .filter((card) => draftable(card.order) && !plan.holds.has(card.order.id))
+      .map(({ order }) => {
+        const onTime = plan.onTime.get(order.id);
+        return [
           order.id,
           order.code ?? "-",
           order.title,
@@ -121,8 +233,14 @@ export function weekDraftPayload({
           `P${order.priority}`,
           hoursText(order.estimated_hours),
           readinessLine(order.readiness),
-        ].join(" | "),
-      ),
+          ...(onTime
+            ? [
+                // i18n-ignore: the provider's payload, not words for a person
+                `on time ${onTime[0]}${onTime.length > 1 ? ` to ${onTime.at(-1)}` : ""}`,
+              ]
+            : []),
+        ].join(" | ");
+      }),
     crew_hours: week.days.flatMap((_, i) =>
       week.rows.flatMap((row) => {
         const cell = row.cells[i];
@@ -170,6 +288,68 @@ export function weekDraftOf(body: unknown): DraftPlacement[] | null {
     const placement = placementOf(row);
     return placement ? [placement] : [];
   });
+}
+
+/**
+ * The provider's placements with every PM kept inside its window (AI rule 1),
+ * before the proposal is made. A PM with no day, no shared window or no
+ * on-time day this week is held; so is one proposed outside its window. A
+ * group goes together on the first of its members' placements inside the
+ * shared window. Work that isn't a PM passes through unchanged. Placing by
+ * hand is not filtered: a person may place a PM outside its window.
+ */
+export function draftPmPlacements({
+  weekStart,
+  orders,
+  pms,
+  placements,
+}: {
+  weekStart: string;
+  orders: readonly WorkOrder[];
+  pms: readonly WeekPm[];
+  placements: readonly DraftPlacement[];
+}): { placements: DraftPlacement[]; held: HeldPm[] } {
+  const plan = draftPmPlan(weekStart, orders, pms);
+  const held = new Map(plan.holds);
+  const onTime = (p: DraftPlacement) =>
+    plan.onTime.get(p.work_order_id)?.includes(p.day) === true;
+  const picked = new Map<readonly WeekPm[], DraftPlacement>();
+  for (const p of placements) {
+    const members = plan.groupOf.get(p.work_order_id);
+    if (members && onTime(p) && !picked.has(members)) picked.set(members, p);
+  }
+  const seen = new Set<string>();
+  const kept = placements.flatMap((p): DraftPlacement[] => {
+    const id = p.work_order_id;
+    if (plan.holds.has(id)) return [];
+    if (!plan.onTime.has(id)) return [p];
+    if (seen.has(id)) return [];
+    const members = plan.groupOf.get(id);
+    if (!members) {
+      seen.add(id);
+      if (onTime(p)) return [p];
+      held.set(id, { kind: "outside_window" });
+      return [];
+    }
+    for (const member of members) seen.add(member.work_order_id);
+    const pick = picked.get(members);
+    if (!pick) {
+      for (const member of members)
+        held.set(member.work_order_id, { kind: "outside_window" });
+      return [];
+    }
+    return members.map((member) => ({
+      ...pick,
+      work_order_id: member.work_order_id,
+    }));
+  });
+  return {
+    placements: kept,
+    held: pms.flatMap((pm) => {
+      const reason = held.get(pm.work_order_id);
+      return reason ? [{ work_order_id: pm.work_order_id, reason }] : [];
+    }),
+  };
 }
 
 /**

@@ -3,6 +3,8 @@ import { perLanguage } from "@hum/i18n";
 import { t } from "@hum/i18n/server";
 import {
   buildPlannerWeek,
+  draftPmPlacements,
+  type HeldPm,
   isClock,
   isDay,
   type Proposal,
@@ -18,6 +20,7 @@ import type { Pool } from "pg";
 import { mayDo, rolesAt, siteVisibleTo } from "./access.ts";
 import type { AiGateway } from "./ai.ts";
 import { crewsOf, shiftsOf } from "./schedule.ts";
+import { weekPmsAt } from "./week-pms.ts";
 import {
   applyWorkOrderCommand,
   applyWorkOrderUpdate,
@@ -159,9 +162,12 @@ export type WeekDraftsService = ReturnType<typeof createWeekDrafts>;
 export function createWeekDrafts({
   pool,
   gateway,
+  now = Date.now,
 }: {
   pool: Pool;
   gateway: AiGateway;
+  /** The server's clock, for today at the site and the meter forecasts (#533). */
+  now?: () => number;
 }) {
   /** Whether the person may plan at the site, or why they can't see it. */
   async function planner(
@@ -191,13 +197,16 @@ export function createWeekDrafts({
       };
     },
 
-    /** A proposal from the provider; nothing is stored. */
+    /**
+     * A proposal from the provider, every PM in it inside its window, and the
+     * PMs it leaves in the backlog with why; nothing is stored.
+     */
     async draft(
       person: string,
       site: string,
       weekStart: string,
     ): Promise<
-      | { proposal: Proposal }
+      | { proposal: Proposal; held_pms: HeldPm[] }
       | { proposal: null; reason: "ai_off" | "unavailable" }
       | Refused
     > {
@@ -212,8 +221,15 @@ export function createWeekDrafts({
         shifts: await shiftsOf(pool, site),
         crews: await crewsOf(pool, site),
       };
+      const pms = await weekPmsAt(
+        pool,
+        site,
+        weekStart,
+        ctx.orders,
+        new Date(now()),
+      );
       const answer = await gateway.send(site, feature, {
-        ...weekDraftPayload(ctx),
+        ...weekDraftPayload(ctx, pms),
       });
       if (!answer.sent)
         return {
@@ -230,7 +246,16 @@ export function createWeekDrafts({
           ? weekDraftOf(answer.body)
           : null;
       if (!placements) return { proposal: null, reason: "unavailable" };
-      return { proposal: proposeWeekDraft({ ...ctx, placements }) };
+      const drafted = draftPmPlacements({
+        weekStart,
+        orders: ctx.orders,
+        pms,
+        placements,
+      });
+      return {
+        proposal: proposeWeekDraft({ ...ctx, placements: drafted.placements }),
+        held_pms: drafted.held,
+      };
     },
 
     /**

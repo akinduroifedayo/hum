@@ -6,10 +6,13 @@ import {
   pmForecastFor,
   pmTriggers,
 } from "./pm-meter.ts";
+import { pmKeptStarts, pmPlanFrom } from "./pm-plan-edit.ts";
+import { pmRowPlan } from "./pm-row-facts.ts";
 import {
   type PmAssetState,
   type PmPlan,
   type PmState,
+  type PmStep,
   type PmTrigger,
   pmDay,
   pmIsoDay,
@@ -77,6 +80,11 @@ export function pmPreviewWait(check: PmDraftCheck): PmPreviewWait {
     : "invalid";
 }
 
+export interface PmDuePoint {
+  due_on: string | null;
+  due_reading: number | null;
+}
+
 export interface PmTriggerPreview {
   kind: "triggers";
   /** The first cycle as entered, per trigger. */
@@ -113,6 +121,11 @@ export interface PmTriggerPreview {
         due_reading: number | null;
       }
     | null;
+  /**
+   * The due point of the work order saving opens at once. `current` is then
+   * the cycle after it.
+   */
+  opens_order: PmDuePoint | null;
   tolerance: PmTolerance;
 }
 
@@ -127,8 +140,11 @@ export function pmTriggerPreview(
   plan: PmPlan,
   at: {
     today: string;
+    siteShare: number;
     source: "site" | "pm";
     changed: boolean;
+    /** The draft reads the meter the PM is saved with. */
+    same_meter: boolean;
     meter?: PmMeterInfo | null;
     assetState?: PmAssetState;
     current?: PmRow;
@@ -191,6 +207,10 @@ export function pmTriggerPreview(
       same_day: sameDay,
     }),
     current: current(plan, begun, at),
+    opens_order:
+      !at.changed || at.current?.switched_off || openPoint(at)
+        ? null
+        : pmOpenedBy(pmSaveStep(plan, at).step),
     tolerance: {
       share: meterPlan.tolerance_share,
       source: at.source,
@@ -216,6 +236,19 @@ function following(
     : { kind: "reading", due: tidy(reached) };
 }
 
+/** The due point of the order open on the PM being edited, or null. */
+function openPoint(
+  at: Pick<Parameters<typeof pmTriggerPreview>[1], "current" | "open">,
+): PmDuePoint | null {
+  if (!at.current) return null;
+  const due_on = at.open?.due_on ?? at.current.open_due_on ?? null;
+  const due_reading =
+    (at.open && "due_reading" in at.open ? at.open.due_reading : null) ??
+    at.current.open_due_reading ??
+    null;
+  return due_on || due_reading !== null ? { due_on, due_reading } : null;
+}
+
 function current(
   plan: PmPlan,
   begun: PmState,
@@ -236,29 +269,72 @@ function current(
       ? { kind: "after_completion" }
       : null;
   }
-  const openOn = at.open?.due_on ?? saved?.open_due_on ?? null;
-  const openReading =
-    (at.open && "due_reading" in at.open ? at.open.due_reading : null) ??
-    saved?.open_due_reading ??
-    null;
-  if (saved && (openOn || openReading !== null))
-    return {
-      kind: "after_open_order",
-      due_on: openOn,
-      due_reading: openReading,
-    };
-  const asset = plan.asset_ids[0] as string;
-  const now = startPm(plan, {
-    day: Math.max(today, at.lastDue ? pmDay(at.lastDue) + 1 : 0),
-    reading: at.meter?.last_confirmed?.value ?? plan.meter?.start_reading,
-    assets: { [asset]: at.assetState ?? "in_service" },
-  }).state;
-  const timeMoved = now.time_due !== begun.time_due;
-  const meterMoved = now.meter_due !== begun.meter_due;
+  const open = openPoint(at);
+  if (open) return { kind: "after_open_order", ...open };
+  const { step: now, kept } = pmSaveStep(plan, at);
+  const timeMoved = now.state.time_due !== begun.time_due;
+  const meterMoved = now.state.meter_due !== begun.meter_due;
   if (!timeMoved && !meterMoved) return null;
+  const time = timeMoved && !kept.time;
+  const meter = meterMoved && !kept.meter;
   return {
     kind: "points",
-    floor: timeMoved && meterMoved ? "both" : timeMoved ? "time" : "meter",
-    triggers: pmTriggers(now, at.meter ?? null, today),
+    floor: time && meter ? "both" : time ? "time" : meter ? "meter" : null,
+    triggers: pmTriggers(now.state, at.meter ?? null, today),
+  };
+}
+
+/**
+ * The schedule a save would start now, as the server works it out
+ * (`startPmSchedule`, `editPmSchedule`). A row has no running start point,
+ * but a cycle always runs one interval, so its next due point gives it.
+ */
+export function pmSaveStep(
+  plan: PmPlan,
+  at: {
+    today: string;
+    siteShare: number;
+    same_meter: boolean;
+    meter?: PmMeterInfo | null;
+    assetState?: PmAssetState;
+    current?: PmRow;
+    lastDue?: string | null;
+  },
+): { step: PmStep; kept: { time: boolean; meter: boolean } } {
+  const saved = at.current;
+  const kept = saved
+    ? pmKeptStarts(pmRowPlan(saved, at.siteShare), plan, at.same_meter)
+    : { time: false, meter: false };
+  const start = {
+    time:
+      kept.time && saved?.next_due_on && saved.interval_days !== null
+        ? pmDay(saved.next_due_on) - saved.interval_days
+        : null,
+    meter:
+      kept.meter &&
+      saved?.next_due_reading != null &&
+      saved.meter_interval != null
+        ? tidy(saved.next_due_reading - saved.meter_interval)
+        : null,
+  };
+  const asset = plan.asset_ids[0] as string;
+  return {
+    kept,
+    step: startPm(pmPlanFrom(plan, start), {
+      day: Math.max(pmDay(at.today), at.lastDue ? pmDay(at.lastDue) + 1 : 0),
+      reading: at.meter?.last_confirmed?.value ?? null,
+      assets: { [asset]: at.assetState ?? "in_service" },
+    }),
+  };
+}
+
+/** The due point of the work order this step opens, or null. */
+export function pmOpenedBy(step: PmStep): PmDuePoint | null {
+  const made = step.effects.find((e) => e.type === "create_work_order");
+  if (made?.type !== "create_work_order") return null;
+  const { due_day, due_reading } = made.work_order;
+  return {
+    due_on: due_day === null ? null : pmIsoDay(due_day),
+    due_reading: due_reading === null ? null : tidy(due_reading),
   };
 }

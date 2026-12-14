@@ -112,6 +112,7 @@ import {
 import { PmAfterSave } from "./PmAfterSave.tsx";
 import { PmContents } from "./PmContents.tsx";
 import { SkipDialog } from "./PmDialogs.tsx";
+import { PmIntervalProposal } from "./PmIntervalProposal.tsx";
 import { PmListMissing, PmListNotes } from "./PmListStates.tsx";
 import {
   PmDueCell,
@@ -735,6 +736,13 @@ function PmRecord({
         <PmStateNotes
           view={view}
           timeZone={timeZone}
+          onOpenWorkOrder={onOpenWorkOrder}
+        />
+        <PmIntervalProposal
+          pms={pms}
+          detail={detail}
+          timeZone={timeZone}
+          notify={notify}
           onOpenWorkOrder={onOpenWorkOrder}
         />
         {pm.meter_id ? (

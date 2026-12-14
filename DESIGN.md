@@ -2460,6 +2460,21 @@ Someone who can’t build PMs sees no `New PM`, no `Draft with Hum` and no line 
 
 **Interval proposal.** A PM with a proposal waiting shows one card at the top of its page, above `Next due`, `Open work order` and `Last outcome`. It is the page’s lifted card (*Lift*, an approval waiting). A PM has one proposal at a time. The card uses this site’s own history only (AI rule 10).
 - **Head.** `AI` chip, `Proposal from Hum · 12 Dec 2026`, then `Every 90 days → Every 60 days`, the current interval muted. A screen reader hears `Every 90 days now, every 60 days proposed`.
+- **Next due** (text only), under the interval and above `Why`, in the same text style as `Why`. Everyone who sees the card sees it. The values come from the scheduler preview the PM form uses.
+
+  | Case | Line |
+  | --- | --- |
+  | The date moves | `Next due moves from Thu 31 Dec 2026 to Wed 16 Dec 2026` |
+  | The date stays | `Next due stays Mon 1 Feb 2027` |
+  | Meter PM | `Next due moves from 14,520 hr to 14,270 hr`, or `Next due stays 14,520 hr` |
+  | Combined PM | One line for each trigger whose due point moves. If neither moves, one line names both: `Next due stays 14,520 hr or 12 Feb 2027` |
+  | Approving opens the work order at once | After the last line: `Next due moves from Thu 31 Dec 2026 to Wed 16 Dec 2026. Approving opens its work order right away.` It follows a `stays` line too. Other lines have no full stop |
+  | Work order open, time | `WO-2412 stays open and keeps its due date, 31 Dec 2026. The new interval applies after it.` |
+  | Work order open, meter | `WO-2412 stays open and keeps its due reading, 14,520 hr. The new interval applies after it.` |
+  | Work order open, combined | `WO-2412 stays open and keeps its due point, 14,520 hr or 12 Feb 2027. The new interval applies after it.` |
+  | PM switched off or paused, no connection, or no due point to show | No line |
+
+  With a work order open, its line replaces the `moves` and `stays` lines.
 - **Why** in full: `Why: the inlet filter failed its check on 3 of the last 4 cycles, and 2 Breakdown work orders between cycles named a clogged inlet filter. A shorter interval would reach the filter before it clogs.` A longer interval has the same card and the same neutral look, and says what it would save: `A longer interval would save about 4 visits a year.`
 - **`Evidence Hum used · 9 records`:** up to three rows, each opening its records; a kind with no records has no row. `Checklist results` (`Inlet filter condition · Fail on 3 of the last 4 cycles`), `Readings` (`Filter pressure drop · 62, 58 and 55 mbar on 3 Nov, 5 Aug and 7 May · limit 50 mbar`, `Open 3 readings`) and `Work orders` (`2 Breakdown work orders between cycles · “Low air pressure, inlet filter clogged”`). Up to four work orders show as ID chips; more show three and `+3 more`. With nothing found, the row says so: `No Breakdown work order on DL-3 between cycles since 4 Jul 2026`.
 - **Foot.** `Nothing changes until you approve. Approve saves a new version of this PM in your name.`
@@ -2468,7 +2483,7 @@ Someone who can’t build PMs sees no `New PM`, no `Draft with Hum` and no line 
 - `Last outcome` reads `Complete with 1 failed step`, never `Done`.
 
 **Deciding a proposal.**
-- **`Approve`** asks `Save Version 4 of this PM?`, `The interval changes from every 90 days to every 60 days. Version 4 is saved in your name, with Hum’s proposal and its evidence in the audit trail. Work orders already open keep Version 3 unless you update them.`, with `Cancel` and `Approve and save Version 4` with the check icon. The card then goes. If the PM has one eligible open work order, #521’s `Update this work order?` follows.
+- **`Approve`** asks `Save Version 4 of this PM?`, `The interval changes from every 90 days to every 60 days. Next due moves from Thu 31 Dec 2026 to Wed 16 Dec 2026. Version 4 is saved in your name, with Hum’s proposal and its evidence in the audit trail. Work orders already open keep Version 3 unless you update them.`, with `Cancel` and `Approve and save Version 4` with the check icon. The second sentence is the card’s next due line with a full stop, worked out again when the dialog opens; with no line, the dialog leaves it out. When approving opens the work order, `Approving opens its work order right away.` follows once, after the last line. After approval, `Next due` on the page shows the due point the dialog promised. When approving opened the work order, that order carries the promised due point, and `Next due` shows the cycle after it (Fixed) or no date (Floating). The card then goes. If the PM has one eligible open work order, #521’s `Update this work order?` follows.
 - **`Dismiss`** asks `Dismiss this proposal?`, `The PM stays at every 90 days, Version 3. Your reason goes in the audit trail with your name.`, with a required `Reason`, `Cancel` and `Dismiss proposal`.
 - **Version history** adds `Version 4 · changed 12 Dec 2026 by Priya Nair`, `Interval every 90 days → every 60 days. Proposal from Hum, approved by Priya Nair. 9 evidence records kept.`
 - **The PM changed, or someone decided first** (text only): nothing is saved, the page shows the current version, and the dialog closes with `This proposal no longer applies.` and who changed the PM or decided it, and when.
@@ -2490,7 +2505,7 @@ Someone who can’t build PMs sees no `New PM`, no `Draft with Hum` and no line 
 | Failed | `Draft failed`, `Couldn’t draft this PM`, `Nothing changed. Your form is as you left it.`, `Try again`, `Dismiss`. Opening a saved draft: `Load failed`, `Couldn’t load this draft`, `Try again` | `Load failed`, `Couldn’t load the proposal for this PM`, `Try again`; the rest of the PM page still works |
 | Nothing usable | `Hum found nothing it could use in this document`, `The pages are scans Hum couldn’t read. No field is filled. Type the PM yourself, or pick another document.` Every field is `No support found` | No card and no message |
 | AI off, for the site or the feature | No `Draft with Hum`. One line on the form: `Drafting with Hum is off at Dallas Plant 02. Build the PM by hand; everything here works. An Admin can turn it on in Manage › AI settings.` | No card and no message. A proposal already waiting is hidden |
-| No connection | `No connection` and `Connect to draft with Hum. Connect to save this PM.` A draft in review can be read; its buttons are off until the connection returns, and nothing decided is lost | `No connection`, `Every 90 days → Every 60 days`, `Connect to approve or dismiss this proposal.`, with no AI chip and no buttons |
+| No connection | `No connection` and `Connect to draft with Hum. Connect to save this PM.` A draft in review can be read; its buttons are off until the connection returns, and nothing decided is lost | `No connection`, `Every 90 days → Every 60 days`, `Connect to approve or dismiss this proposal.`, with no AI chip, no next due line and no buttons |
 | Long text | Fields grow, and whys and names wrap; nothing is cut | The why wraps and rows grow |
 | Permission lost meanwhile | The draft closes to the PM list, as in #518 | The card stays without its buttons |
 

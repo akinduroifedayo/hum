@@ -15,6 +15,13 @@ import {
   readPmChecklist,
 } from "./pm-carries.ts";
 import {
+  type IntervalChange,
+  type IntervalMeter,
+  intervalVersionNote,
+  readIntervalChange,
+  readIntervalMeter,
+} from "./pm-interval-proposal.ts";
+import {
   type PmTriggerSettings,
   readPmTriggerSettings,
 } from "./pm-meter-read.ts";
@@ -277,12 +284,22 @@ export function pmInstructionsLine(
 
 // Versions (REST only: `pm_version` is not synced).
 
+export interface PmVersionInterval extends IntervalChange {
+  id: string;
+  meter: IntervalMeter | null;
+  approved_by_name: string | null;
+  approved_at: string | null;
+  evidence_count: number;
+}
+
 export interface PmVersionEntry {
   id: string;
   number: number;
   created_at: string;
   created_by: string | null;
   created_by_name: string | null;
+  /** Null when no approval made it, or Hum's note of one can't be read. */
+  interval_proposal: PmVersionInterval | null;
 }
 
 /** A work instruction as a version issues it: the exact document version. */
@@ -325,6 +342,38 @@ const num = (v: unknown): number | null => {
 const time = (v: unknown): string | null =>
   v instanceof Date ? v.toISOString() : str(v);
 
+function readPmVersionInterval(raw: unknown): PmVersionInterval | null {
+  if (!isObject(raw)) return null;
+  const id = str(raw.id);
+  const change = readIntervalChange(raw);
+  const meter = readIntervalMeter(raw.meter);
+  const count = num(raw.evidence_count);
+  if (!id || !change || count === null || (raw.meter != null && !meter))
+    return null;
+  return {
+    ...change,
+    id,
+    meter,
+    approved_by_name: str(raw.approved_by_name),
+    approved_at: time(raw.approved_at),
+    evidence_count: count,
+  };
+}
+
+/**
+ * The note on a version an approval made, or null. Whoever approves also
+ * makes the version, so its author stands in for a missing approver.
+ */
+export function pmVersionIntervalNote(
+  entry: Pick<PmVersionEntry, "created_by_name" | "interval_proposal">,
+): string | null {
+  const made = entry.interval_proposal;
+  const name = made?.approved_by_name ?? entry.created_by_name;
+  return made && name
+    ? intervalVersionNote(made, made.meter, name, made.evidence_count)
+    : null;
+}
+
 export function readPmVersionEntry(row: unknown): PmVersionEntry | null {
   if (!isObject(row)) return null;
   const id = str(row.id);
@@ -337,6 +386,7 @@ export function readPmVersionEntry(row: unknown): PmVersionEntry | null {
     created_at: created,
     created_by: str(row.created_by),
     created_by_name: str(row.created_by_name),
+    interval_proposal: readPmVersionInterval(row.interval_proposal),
   };
 }
 

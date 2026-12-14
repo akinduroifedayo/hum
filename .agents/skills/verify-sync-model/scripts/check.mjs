@@ -71,6 +71,16 @@ const INSTANCES = {
       MaxCycle: "2",
     },
   },
+  // A route whose stops change, each stop done on its own day or skipped (#522).
+  pm_route: {
+    spec: "HumPm",
+    constants: {
+      Back: "{0, 6}",
+      MaxDay: "5",
+      MaxCycle: "3",
+      Edits: "TRUE",
+    },
+  },
   // A weekly PM: a window of at least a day each side (PM rule 7, #1042), with days enough to
   // finish its first cycle two days late.
   pm_weekly: {
@@ -96,6 +106,18 @@ const INSTANCES = {
       MaxCycle: "2",
     },
   },
+  // A weekly route: each stop scored on the window its work order recorded (#522, #1042).
+  pm_weekly_route: {
+    spec: "HumPm",
+    constants: {
+      Interval: "7",
+      Lead: "2",
+      Back: "{0}",
+      MaxDay: "9",
+      MaxCycle: "3",
+      Edits: "TRUE",
+    },
+  },
   full: { spec: "HumSync", maxPushes: 3, maxGen: 1 },
 };
 const DEFAULT_INSTANCES = [
@@ -108,8 +130,10 @@ const DEFAULT_INSTANCES = [
   "pm_meter",
   "pm_both",
   "pm_both_late",
+  "pm_route",
   "pm_weekly",
   "pm_weekly_both",
+  "pm_weekly_route",
 ];
 
 // Each broken variant of the code, the slice that shows it, and the rule it must break. TLC
@@ -393,6 +417,54 @@ const MUTANTS = {
     mutant: "no_catch_up",
     breaks: ["CatchUpKeepsUp"],
   },
+  // A route's stops and checkpoints (#522).
+  pm_restop_keeps_checkpoints: {
+    instance: "pm_route",
+    mutant: "restop_keeps_checkpoints",
+    breaks: ["CheckpointsFollowRoute"],
+  },
+  pm_restop_keeps_paused_order: {
+    instance: "pm_route",
+    mutant: "restop_keeps_paused_order",
+    breaks: ["NoOrderWhenAllPaused"],
+  },
+  pm_restop_without_resume: {
+    instance: "pm_route",
+    mutant: "restop_without_resume",
+    breaks: ["NeverBehind"],
+  },
+  pm_restop_forgotten: {
+    instance: "pm_route",
+    mutant: "restop_forgotten",
+    breaks: ["NewStopsTakenAtEnd"],
+  },
+  pm_edit_moves_open_order: {
+    instance: "pm_route",
+    mutant: "edit_moves_open_order",
+    breaks: ["OpenOrderKeepsItsStops"],
+  },
+  // #1032 before 9b36394d: a route whose open order's stops were all Retired ended, though
+  // it had been edited to new ones.
+  pm_old_stops_end_route: {
+    instance: "pm_route",
+    mutant: "old_stops_end_route",
+    breaks: ["EndsOnlyWhenAllRetired"],
+  },
+  pm_checkpoint_scored_by_close: {
+    instance: "pm_route",
+    mutant: "checkpoint_scored_by_close",
+    breaks: ["CheckpointScoredOnItsDay"],
+  },
+  pm_checkpoint_day_unheld: {
+    instance: "pm_route",
+    mutant: "checkpoint_day_unheld",
+    breaks: ["CheckpointScoredOnItsDay"],
+  },
+  pm_stop_skip_skips_cycle: {
+    instance: "pm_route",
+    mutant: "stop_skip_skips_cycle",
+    breaks: ["StopSkipIsNotCycleSkip"],
+  },
   pm_no_weekly_minimum: {
     instance: "pm_weekly",
     mutant: "no_weekly_minimum",
@@ -402,6 +474,11 @@ const MUTANTS = {
     instance: "pm_weekly_both",
     mutant: "meter_weekly_minimum",
     breaks: ["ScoredOnGoverningTrigger"],
+  },
+  pm_checkpoint_share_window: {
+    instance: "pm_weekly_route",
+    mutant: "checkpoint_share_window",
+    breaks: ["CheckpointScoredOnItsDay"],
   },
 };
 
@@ -446,8 +523,16 @@ const WITNESSES = {
   NeverMeterGoverns: "pm_both",
   NeverMeterEndsPaused: "pm_both",
   NeverCalendarEndsPaused: "pm_both",
+  NeverStopSkipped: "pm_route",
+  NeverStopsScoredApart: "pm_route",
+  NeverEditWaited: "pm_route",
+  NeverStopsApplied: "pm_route",
+  NeverEditResumed: "pm_route",
+  NeverApplyCancelledAsPaused: "pm_route",
+  NeverWentOnWithNewStops: "pm_route",
   NeverWeeklyOnTimeDayBefore: "pm_weekly",
   NeverWeeklyOnTimeDayAfter: "pm_weekly",
+  NeverStopOnTimeBeforeDue: "pm_weekly_route",
 };
 
 // The files that hold a modelled step: they work out, write or refuse a value a model variable
@@ -484,7 +569,10 @@ const COVERED = [
   "packages/session/src/pm-plan-edit.ts",
   "packages/session/src/meters.ts",
   "packages/session/src/meter-forecast.ts",
+  "packages/session/src/routes.ts",
   "apps/server/src/pms.ts",
+  "apps/server/src/pm-routes.ts",
+  "apps/server/src/route-checkpoints.ts",
   "apps/server/src/assets.ts",
 ];
 
@@ -507,6 +595,9 @@ const COVERED_SQL = [
   "work_order_pm_cycle",
   "hum_work_order_pm_stamp",
   "pm_cycle_outcome",
+  "hum_work_order_checkpoint_rules",
+  "hum_checkpoint_result_rules",
+  "work_order_checkpoint_asset_once",
   "hum_accepting",
   "hum_guest_on_work",
   "hum_work_order_time_rules",

@@ -49,6 +49,7 @@ import {
 } from "./access.ts";
 import { checklistStateOf } from "./checklists.ts";
 import { readDraft } from "./close-out-draft.ts";
+import { checkpointAssetsOf } from "./route-checkpoints.ts";
 import { crewsOf } from "./schedule.ts";
 import {
   holdsOf,
@@ -263,6 +264,14 @@ export async function checkCloseOutEdit(
     return problem.problem === "entry_unknown"
       ? { error: "work_order_closeout_entry_invalid" }
       : { error: "invalid", field: problem.field, problem: problem.problem };
+  const partAssets = (changes.parts_used ?? []).flatMap((p) =>
+    p.asset_id ? [p.asset_id] : [],
+  );
+  if (partAssets.length > 0) {
+    const stops = await checkpointAssetsOf(tx, workOrderId);
+    if (partAssets.some((asset) => !stops.includes(asset)))
+      return { error: "work_order_closeout_invalid" };
+  }
   return { held, values: normaliseCloseOutChanges(changes, typeLists) };
 }
 

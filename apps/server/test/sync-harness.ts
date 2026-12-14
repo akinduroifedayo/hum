@@ -46,6 +46,7 @@ import { createNotificationsService } from "../src/notification-inbox.ts";
 import { createNotificationSettingsService } from "../src/notification-settings.ts";
 import { hashPassword } from "../src/passwords.ts";
 import { createPeopleService } from "../src/people.ts";
+import { createRoutesService } from "../src/pm-routes.ts";
 import { createPmsService } from "../src/pms.ts";
 import { createPushService, type RelayClient } from "../src/push.ts";
 import type { RelayPacket } from "../src/push-relay.ts";
@@ -53,6 +54,7 @@ import { siteHasMail } from "../src/push-rules.ts";
 import { createRequestsService } from "../src/requests.ts";
 import { createSitesService } from "../src/sites.ts";
 import { createSyncService } from "../src/sync.ts";
+import { createWeekPmsService } from "../src/week-pms.ts";
 import { createWorkOrdersService } from "../src/work-orders.ts";
 
 export const PASSWORD = "sample password for tests";
@@ -140,6 +142,7 @@ export function services(
     locations: createLocationsService({ pool }),
     meters: createMetersService(pool, now),
     pms: createPmsService(pool, now),
+    routes: createRoutesService(pool, now),
     assets: createAssetsService({
       pool,
       ...(now && { now: () => new Date(now()) }),
@@ -168,6 +171,7 @@ export function services(
     }),
     nameplate: createNameplateService({ pool }),
     labour: createLabourService({ pool }),
+    weekPms: createWeekPmsService({ pool, now }),
     notifications,
     deliveryLog: createDeliveryLogService({ pool }),
     notificationSettings: createNotificationSettingsService({

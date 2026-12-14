@@ -7,6 +7,35 @@ import {
 import { type PmPlan, pmDay, pmIsoDay } from "./pm-schedule.ts";
 import type { PmRow, PmShownState } from "./pms.ts";
 
+/** The triggers a synced PM row asks for, with the site's share or its own. */
+export function pmRowPlan(
+  pm: PmRow,
+  siteShare: number,
+): Pick<PmPlan, "mode" | "time" | "meter"> {
+  const share = pm.tolerance_share ?? siteShare;
+  return {
+    mode: pm.mode,
+    time:
+      pm.interval_days !== null && pm.lead_days !== null && pm.start_on !== null
+        ? {
+            start_day: pmDay(pm.start_on),
+            interval_days: pm.interval_days,
+            lead_days: pm.lead_days,
+            tolerance_share: share,
+          }
+        : null,
+    meter:
+      pm.meter_id && pm.meter_interval != null && pm.start_reading != null
+        ? {
+            interval: pm.meter_interval,
+            lead_share: (pm.meter_lead_percent ?? 10) / 100,
+            start_reading: pm.start_reading,
+            tolerance_share: share,
+          }
+        : null,
+  };
+}
+
 /**
  * The server's `triggers`, `opens_at` and open due points for a synced PM
  * row, which carries the next due points but not the schedule behind them.
@@ -31,25 +60,7 @@ export function pmRowFacts(
   open_due_on: string | null;
   open_due_reading: number | null;
 } {
-  const share = pm.tolerance_share ?? known.siteShare;
-  const time: PmPlan["time"] =
-    pm.interval_days !== null && pm.lead_days !== null && pm.start_on !== null
-      ? {
-          start_day: pmDay(pm.start_on),
-          interval_days: pm.interval_days,
-          lead_days: pm.lead_days,
-          tolerance_share: share,
-        }
-      : null;
-  const meter: PmPlan["meter"] =
-    pm.meter_id && pm.meter_interval != null && pm.start_reading != null
-      ? {
-          interval: pm.meter_interval,
-          lead_share: (pm.meter_lead_percent ?? 10) / 100,
-          start_reading: pm.start_reading,
-          tolerance_share: share,
-        }
-      : null;
+  const { time, meter } = pmRowPlan(pm, known.siteShare);
   const day = pm.next_due_on === null ? null : pmDay(pm.next_due_on);
   const reading = pm.next_due_reading ?? null;
   const next = {

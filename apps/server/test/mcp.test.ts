@@ -943,6 +943,7 @@ describe("Hum's MCP server on the agent key (#574)", () => {
       );
       return request;
     };
+    const into = await newOrder(north, "Labeller guard rattles", filler);
 
     type Call = {
       tool: string;
@@ -1050,6 +1051,18 @@ describe("Hum's MCP server on the agent key (#574)", () => {
         granted: 200,
       },
       {
+        name: "a triage merge",
+        target: sentRequest,
+        ...onRecord(
+          "propose_triage",
+          "request_id",
+          (id) => `/api/requests/${id}/decision`,
+          { kind: "merge", work_order_id: into },
+          "POST",
+        ),
+        granted: 200,
+      },
+      {
         name: "a triage approve",
         target: sentRequest,
         ...onRecord(
@@ -1110,6 +1123,37 @@ describe("Hum's MCP server on the agent key (#574)", () => {
             `${name}: written only when saved`,
           );
       }
+
+    // The main photo is a person's through MCP too, alone or riding along.
+    const photo = await made("asset", { name: "Mixer M-2", location_id: bay });
+    for (const who of ["Plant Copilot", "Grant All Bot"])
+      for (const with_ of [{}, { name: "Mixer M-2b" }]) {
+        const body = { ...why, ...with_, main_photo: null };
+        const viaApi = await api(
+          as(who),
+          "PATCH",
+          `/api/assets/${photo}`,
+          body,
+        );
+        const viaMcp = await tool(as(who), "propose_asset_changes", {
+          asset_id: photo,
+          ...body,
+        });
+        assert.equal(viaApi.status, 403, who);
+        assert.deepEqual(
+          [viaMcp.isError, viaMcp.body],
+          [true, viaApi.body],
+          who,
+        );
+        assert.equal(viaMcp.body.error, "person_only", who);
+      }
+    const kept = await h.pool.query<{ name: string; proposals: number }>(
+      `SELECT name, (SELECT count(*)::int FROM agent_proposal WHERE asset_id = $1)
+              AS proposals
+       FROM asset WHERE id = $1`,
+      [photo],
+    );
+    assert.deepEqual(kept.rows[0], { name: "Mixer M-2", proposals: 0 });
   });
 
   it("lists in the README exactly the tools it serves (#575)", async () => {
