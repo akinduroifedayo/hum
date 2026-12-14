@@ -161,7 +161,7 @@ AI is off by default on self-host and on by default on Hum Cloud. Every feature 
 
 An outside agent, such as an AI assistant, reads Hum and proposes changes with its own key. It works with AI off: Hum needs no AI provider for it.
 
-To issue a key, an Admin opens People › Agents on the web, chooses Add agent, gives the agent roles at its sites, and copies the key, which Hum shows once. The key has no expiry; revoke it there and its next call is refused.
+To issue a key, an Admin opens Manage on the web, then Agents, chooses Add agent, gives the agent roles at its sites, and copies the key, which Hum shows once. The key has no expiry; revoke it there and its next call is refused.
 
 The key works two ways, both answered within the agent's roles at each site:
 
