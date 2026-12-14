@@ -138,6 +138,51 @@ describe("agents API client (#571)", () => {
     );
   });
 
+  it("switches a grant and read-only at the agent's routes (#573)", async () => {
+    const grant = server(200, { agent });
+    const request = {
+      site_id: D02,
+      action: "planWorkOrders" as const,
+      on: true,
+    };
+    assert.deepEqual(
+      await createAgentsApi(grant.fetchImpl).setGrant(AGENT, request),
+      { ok: true, value: { agent } },
+    );
+    assert.deepEqual(grant.sent, [
+      { url: `/api/agents/${AGENT}/grants`, method: "PUT", body: request },
+    ]);
+
+    const readOnly = server(200, { agent });
+    assert.deepEqual(
+      await createAgentsApi(readOnly.fetchImpl).setReadOnly(AGENT, {
+        on: true,
+      }),
+      { ok: true, value: { agent } },
+    );
+    assert.deepEqual(readOnly.sent, [
+      {
+        url: `/api/agents/${AGENT}/read-only`,
+        method: "PUT",
+        body: { on: true },
+      },
+    ]);
+  });
+
+  it("reads a grant refusal with its reason", async () => {
+    const reason =
+      "The agent’s role at this site can’t do this. A grant never goes past the agent’s role.";
+    const refused = server(403, { error: "role_refused", reason });
+    assert.deepEqual(
+      await createAgentsApi(refused.fetchImpl).setGrant(AGENT, {
+        site_id: D02,
+        action: "overridePriority",
+        on: true,
+      }),
+      { ok: false, error: { error: "role_refused", reason } },
+    );
+  });
+
   it("reads a refused field, a refusal and no connection", async () => {
     const invalid = server(422, {
       error: "invalid",

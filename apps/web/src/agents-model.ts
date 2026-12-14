@@ -20,6 +20,7 @@ import {
   siteClock,
   siteToday,
 } from "@hum/session";
+import type { AgentSwitch } from "./agent-grants-model.ts";
 import type { AgentFailure, AgentResult } from "./agents-api.ts";
 import { agentsCopy } from "./agents-copy.ts";
 import { peopleCopy, personProblemMessage } from "./people-copy.ts";
@@ -319,7 +320,7 @@ export function agentFailureEffect(failure: AgentFailure): FailureEffect {
     : failureEffect(failure);
 }
 
-/** A refused grant switch (#573); web has no grant switches yet. */
+/** A refused grant switch (#573): the page says why (`grantRefusal`). */
 function isGrantRefusal(
   failure: AgentFailure,
 ): failure is Extract<AgentFailure, AgentGrantRefusal> {
@@ -404,7 +405,7 @@ export function agentFormReducer(
 
 /* The agent page. */
 
-export type AgentAction = "roles" | "issue" | "revoke";
+export type AgentAction = "roles" | "issue" | "revoke" | AgentSwitch["kind"];
 
 export type AgentPage =
   | { kind: "loading" }
@@ -416,6 +417,8 @@ export type AgentPage =
       busy: AgentAction | null;
       /** The key the revoke dialog asks about. */
       revoking: string | null;
+      /** The switch being saved, shown in its new position until Hum answers. */
+      saving: AgentSwitch | null;
     };
 
 export type AgentPageEvent =
@@ -426,12 +429,20 @@ export type AgentPageEvent =
   | { type: "revoke_opened"; keyId: string }
   | { type: "revoke_closed" }
   | { type: "started"; action: AgentAction }
+  | { type: "switch_started"; change: AgentSwitch }
   | { type: "answered"; agent: AgentDetail | null }
   | { type: "refused" };
 
 export function openAgentPage(agent: AgentDetail | null): AgentPage {
   return agent
-    ? { kind: "ready", agent, editing: null, busy: null, revoking: null }
+    ? {
+        kind: "ready",
+        agent,
+        editing: null,
+        busy: null,
+        revoking: null,
+        saving: null,
+      }
     : { kind: "loading" };
 }
 
@@ -469,6 +480,10 @@ export function agentPageReducer(
       return page.busy === "revoke" ? page : { ...page, revoking: null };
     case "started":
       return page.busy ? page : { ...page, busy: event.action };
+    case "switch_started":
+      return page.busy
+        ? page
+        : { ...page, busy: event.change.kind, saving: event.change };
     case "answered":
       return event.agent
         ? {
@@ -477,9 +492,10 @@ export function agentPageReducer(
             editing: null,
             busy: null,
             revoking: null,
+            saving: null,
           }
-        : { ...page, busy: null, revoking: null };
+        : { ...page, busy: null, revoking: null, saving: null };
     case "refused":
-      return { ...page, busy: null, revoking: null };
+      return { ...page, busy: null, revoking: null, saving: null };
   }
 }
