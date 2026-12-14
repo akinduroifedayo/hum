@@ -3,6 +3,8 @@ import {
   type AgentProposalQueueRow,
   type AgentProposalSource,
   type AgentProposalView,
+  isCreateProposal,
+  type ProposalTarget,
   proposalTarget,
   siteClock,
   type WorkOrdersView,
@@ -29,7 +31,11 @@ import {
   decisionToast,
   earlierWord,
   keepOpen,
+  madeRecord,
+  makesRecord,
+  newRecordWord,
   nextAfter,
+  openWord,
   type ProposalPick,
   proposalKey,
   refusalOf,
@@ -47,7 +53,7 @@ import { inboxScreen } from "../conflicts-model.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { EmptyView, LoadFailed } from "../shell/States.tsx";
 import type { ToastAction } from "../shell/Toast.tsx";
-import type { Layout } from "../shell-model.ts";
+import type { IconId, Layout } from "../shell-model.ts";
 import { age } from "../triage-model.ts";
 import type { WorkOrdersApi } from "../work-orders-api.ts";
 import { type BlockKeys, ProposalBlock } from "./ProposalBlock.tsx";
@@ -72,7 +78,15 @@ const OPENS: ReadonlySet<AgentProposalSource["kind"]> = new Set([
   "work_order",
   "asset",
   "location",
+  "request",
 ]);
+
+const RECORD_ICONS: Record<ProposalTarget, IconId> = {
+  work_order: "work-order",
+  asset: "cube",
+  location: "pin",
+  request: "flag",
+};
 
 /**
  * Conflict Inbox › `Agent proposals` (DESIGN.md #554, layout B): agent
@@ -215,9 +229,12 @@ export function AgentProposalsInbox({
     }
   });
 
+  const optionsAsked = useRef(false);
   const needOptions = () => {
-    if (options || !workOrders) return;
+    if (options || !workOrders || optionsAsked.current) return;
+    optionsAsked.current = true;
     void workOrders.list(siteId).then((result) => {
+      optionsAsked.current = false;
       if (result.ok) setOptions(result.value);
     });
   };
@@ -290,14 +307,14 @@ export function AgentProposalsInbox({
       else refused(shown, result.error);
       return false;
     }
-    const made = result.value.work_order;
-    const text = decisionToast(shown, decision, made);
+    const made = madeRecord(result.value);
+    const text = decisionToast(shown, decision, made ?? undefined);
     leave(shown.id);
-    if (shown.kind === "create" && made) {
-      // A created record is kept, like any other: no Undo.
+    if (decision.kind === "confirm" && makesRecord(shown) && made) {
+      // A made record is kept, like any other: no Undo.
       notify(text, true, {
         label: copy.openCode(made.code),
-        run: () => onOpenRecord("work_order", made.id),
+        run: () => onOpenRecord(made.target, made.id),
       });
       reloadQueue();
     } else undoing.start(startUndo(shown.id, text, Date.now()));
@@ -368,7 +385,7 @@ export function AgentProposalsInbox({
   };
   const openSource = (s: AgentProposalSource) => onOpenRecord(s.kind, s.id);
   const position = { at: Math.max(0, index) + 1, total: rows.length };
-  const crumb = row?.record?.code ?? copy.newWorkOrder;
+  const crumb = row?.record?.code ?? newRecordWord(row?.kind ?? "create");
 
   const tray = (
     <div className="inbox-tray">
@@ -435,7 +452,9 @@ export function AgentProposalsInbox({
                   </span>
                   <span className="inbox-row-text">
                     <span className="inbox-name">{rowTitle(r)}</span>
-                    <span className="inbox-what">{whatChanges(r.fields)}</span>
+                    <span className="inbox-what">
+                      {whatChanges(r.fields, r.kind)}
+                    </span>
                     <span className="inbox-who ap-who" title={r.agent.name}>
                       <Icon id="source-agent" size={12} />
                       <span>{r.agent.name}</span>
@@ -488,15 +507,16 @@ export function AgentProposalsInbox({
           offline={!online}
           onRetry={() => loadDetail(row.id)}
           actions={
-            row.record && proposalTarget(row.kind) === "work_order" ? (
+            row.record ? (
               <button
                 type="button"
                 className="inbox-link"
                 onClick={() =>
-                  row.record && onOpenRecord("work_order", row.record.id)
+                  row.record &&
+                  onOpenRecord(proposalTarget(row.kind), row.record.id)
                 }
               >
-                {copy.openWorkOrder}
+                {openWord(proposalTarget(row.kind))}
               </button>
             ) : null
           }
@@ -512,7 +532,7 @@ export function AgentProposalsInbox({
           view={view}
           siteName={siteName}
           pushed={compact}
-          onOpen={(id) => onOpenRecord("work_order", id)}
+          onOpen={onOpenRecord}
         />
         <ProposalBlock
           key={view.id}
@@ -622,24 +642,28 @@ function RecordHeader({
   view: AgentProposalView;
   siteName: string;
   pushed: boolean;
-  onOpen: (id: string) => void;
+  onOpen: (target: ProposalTarget, id: string) => void;
 }) {
   const place = view.place;
+  const target = proposalTarget(view.kind);
   const path = [
     siteName,
     ...(place?.path ?? []),
     ...(place?.asset ? [place.asset.name] : []),
   ].join(" › ");
-  const create = view.kind === "create";
+  const create = isCreateProposal(view.kind);
+  const named = view.rows.find(
+    (r) => r.field === (view.kind === "create" ? "title" : "name"),
+  )?.proposed.value;
   const title = create
-    ? ((view.rows.find((r) => r.field === "title")?.proposed.value as
-        | string
-        | null) ?? copy.newWorkOrder)
+    ? typeof named === "string"
+      ? named
+      : newRecordWord(view.kind)
     : (view.record?.title ?? "");
   return (
     <div className="inbox-record ap-record-head">
       <span className="inbox-record-tile" aria-hidden="true">
-        <Icon id="work-order" size={22} />
+        <Icon id={RECORD_ICONS[target]} size={22} />
       </span>
       <span className="inbox-record-text">
         <span className="inbox-record-name">
@@ -653,14 +677,13 @@ function RecordHeader({
           </SheetTitle>
         </span>
         <span className="inbox-meta">{path}</span>
-        {view.record &&
-        (view.record.target ?? "work_order") === "work_order" ? (
+        {view.record ? (
           <button
             type="button"
             className="inbox-link"
-            onClick={() => view.record && onOpen(view.record.id)}
+            onClick={() => view.record && onOpen(target, view.record.id)}
           >
-            {copy.openWorkOrder}
+            {openWord(target)}
           </button>
         ) : null}
       </span>

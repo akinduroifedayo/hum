@@ -32,7 +32,7 @@ import {
   workOrdersKey,
 } from "../activity-return.ts";
 import type { AgentProposalsApi } from "../agent-proposals-api.ts";
-import { inboxBadge } from "../agent-proposals-model.ts";
+import { inboxBadge, mayReadProposals } from "../agent-proposals-model.ts";
 import type { PeopleKind } from "../agents-model.ts";
 import { AiSettingsPage } from "../ai/AiSettingsPage.tsx";
 import type { AiApi } from "../ai-api.ts";
@@ -60,6 +60,7 @@ import {
   isCommandShortcut,
 } from "../command-menu-model.ts";
 import { ConflictInboxPage } from "../conflicts/ConflictInboxPage.tsx";
+import { RecordProposals } from "../conflicts/RecordProposals.tsx";
 import {
   ReviewContext,
   type ReviewContextValue,
@@ -1714,15 +1715,21 @@ export function Shell({
     />
   );
 
+  // A guest or a Requester alone never reads proposals: no call, no block.
+  const proposalsApi = mayReadProposals(session)
+    ? workOrders?.proposals
+    : undefined;
   const openConflictRecord = (table: string, id: string) => {
-    if (table === "work_order") {
-      openWorkOrder(id);
+    if (table === "work_order" || table === "request" || table === "document") {
+      openTarget({ kind: table, id });
       return;
     }
     setPage("assets");
     if (table === "asset") {
       const row = assets.tree.get(id);
+      // A record made just now isn't in the tree until it reads again.
       if (row) assets.openAsset(row);
+      else openTarget({ kind: "asset", id });
     } else assets.openLocation(id);
   };
 
@@ -1865,6 +1872,32 @@ export function Shell({
                 ? { replay: requestView.source }
                 : {})}
               readAsset={assetsApi.detail}
+              proposals={
+                proposalsApi
+                  ? (request, place) => (
+                      <RecordProposals
+                        key={`proposals:${request.id}`}
+                        api={proposalsApi}
+                        target="request"
+                        recordId={request.id}
+                        record={request}
+                        code={place}
+                        timeZone={site.time_zone}
+                        online={sites.online}
+                        options={null}
+                        notify={notify}
+                        onChanged={() => undefined}
+                        onCountsChanged={notifications.reloadCounts}
+                        onOpenSource={(source) =>
+                          openConflictRecord(source.kind, source.id)
+                        }
+                        canOpen={(s) =>
+                          s.kind === "work_order" || s.kind === "asset"
+                        }
+                      />
+                    )
+                  : undefined
+              }
               onBack={() => {
                 if (activityHistory.back()) return;
                 const { source, from } = requestView;
@@ -1908,9 +1941,9 @@ export function Shell({
               onDowntimeChanged={assets.reload}
               onCrews={mayCrews ? () => setPage("crews") : undefined}
               {...(documents ? { documents: documents.api } : {})}
-              {...(workOrders.proposals
+              {...(proposalsApi
                 ? {
-                    proposals: workOrders.proposals,
+                    proposals: proposalsApi,
                     onProposalCountsChanged: notifications.reloadCounts,
                   }
                 : {})}
@@ -2571,6 +2604,72 @@ export function Shell({
                 leadOf: (retired) => assetLeadOf(session, retired),
                 api: requestsApi,
               }}
+              assetProposals={
+                proposalsApi
+                  ? (asset) => (
+                      <RecordProposals
+                        key={`proposals:${asset.id}`}
+                        api={proposalsApi}
+                        target="asset"
+                        recordId={asset.id}
+                        record={asset}
+                        code={asset.code}
+                        timeZone={site.time_zone}
+                        online={sites.online}
+                        options={null}
+                        notify={notify}
+                        onChanged={() => {
+                          assets.reload();
+                          assets.reloadDetail();
+                        }}
+                        onCountsChanged={notifications.reloadCounts}
+                        onOpenSource={(source) =>
+                          openConflictRecord(source.kind, source.id)
+                        }
+                        canOpen={(s) =>
+                          s.kind === "work_order" || s.kind === "asset"
+                        }
+                      />
+                    )
+                  : undefined
+              }
+              locationProposals={
+                proposalsApi
+                  ? (locationId) => (
+                      <RecordProposals
+                        key={`proposals:${locationId}`}
+                        api={proposalsApi}
+                        target="location"
+                        recordId={locationId}
+                        record={
+                          load.kind === "loaded"
+                            ? load.rows.find((r) => r.id === locationId)
+                            : undefined
+                        }
+                        code={
+                          (load.kind === "loaded"
+                            ? load.rows.find((r) => r.id === locationId)?.code
+                            : undefined) ?? ""
+                        }
+                        timeZone={site.time_zone}
+                        online={sites.online}
+                        options={null}
+                        notify={notify}
+                        onChanged={() => {
+                          locations.dispatch({ type: "reload" });
+                          assets.reload();
+                        }}
+                        onCountsChanged={notifications.reloadCounts}
+                        onOpenSource={(source) =>
+                          openConflictRecord(source.kind, source.id)
+                        }
+                        canOpen={(s) =>
+                          s.kind === "work_order" || s.kind === "asset"
+                        }
+                      />
+                    )
+                  : undefined
+              }
               locationDocuments={
                 documents
                   ? (locationId) => (

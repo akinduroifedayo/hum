@@ -30,6 +30,7 @@ import {
   sourceCrumb,
 } from "../activity-return.ts";
 import { landRequest } from "../activity-return-dom.ts";
+import { requestMarkOf } from "../agent-grants-model.ts";
 import type { AssetsApi } from "../assets-api.ts";
 import {
   RecordActivity,
@@ -70,7 +71,7 @@ import { useLoadingPhase } from "../shell/useLoadingPhase.ts";
 import { type Layout, copy as shellCopy } from "../shell-model.ts";
 import type { TriageApi } from "../triage-api.ts";
 import { triageCopy } from "../triage-copy.ts";
-import { ago, historyOn, openWorkOn } from "../triage-model.ts";
+import { ago, historyOn, openWorkOn, placeName } from "../triage-model.ts";
 import { StoppedSignal } from "../work-orders/AssetDowntime.tsx";
 import type { WorkAsset, WorkPlace } from "../work-orders/WorkOrderDialogs.tsx";
 import {
@@ -135,6 +136,8 @@ export interface RequestViewPageProps {
   onBack: () => void;
   onOpenMySite: () => void;
   onOpenOrder: (id: string) => void;
+  /** An outside agent's proposal on the request (#575): the closed line once decided by hand. */
+  proposals?: (request: SiteRequest, place: string) => ReactNode;
 }
 
 export function RequestViewPage(props: RequestViewPageProps) {
@@ -434,6 +437,7 @@ function RequestView({
   onBack,
   onOpenMySite,
   onOpenOrder,
+  proposals,
 }: RequestViewPageProps & { requestId: string; commentId: string | null }) {
   const [stopped, setStopped] = useState(false);
   const { list, reload } = useTriage({
@@ -616,6 +620,10 @@ function RequestView({
       crumbRef={crumbRef}
       onNotifications={onNotifications}
       onOpenOrder={onOpenOrder}
+      proposals={proposals?.(
+        kept.request,
+        placeName(kept.request, assetById, placeById),
+      )}
     />
   );
   // One tree either way, so the request (and its draft) never remounts.
@@ -652,6 +660,7 @@ function ShownRequest({
   crumbRef,
   onNotifications,
   onOpenOrder,
+  proposals,
 }: {
   request: SiteRequest;
   at: string;
@@ -674,6 +683,7 @@ function ShownRequest({
   crumbRef: RefObject<HTMLButtonElement | null>;
   onNotifications: () => void;
   onOpenOrder: (id: string) => void;
+  proposals?: ReactNode;
 }) {
   const where = narrow ? "section" : layout === "wide" ? "rail" : "sheet";
   const subject = subjectName(request, assetById, placeById);
@@ -896,6 +906,7 @@ function ShownRequest({
         timeZone={timeZone}
         narrow={narrow}
         onOpenOrder={onOpenOrder}
+        proposals={proposals}
       />
       {where === "section" && activityBody ? (
         <section className="rv-activity" aria-labelledby={`${sideId}-title`}>
@@ -1037,6 +1048,7 @@ function RequestSheet({
   timeZone,
   narrow,
   onOpenOrder,
+  proposals,
 }: {
   request: SiteRequest;
   card: ReturnType<typeof requestCard>;
@@ -1053,8 +1065,10 @@ function RequestSheet({
   timeZone: string;
   narrow: boolean;
   onOpenOrder: (id: string) => void;
+  proposals?: ReactNode;
 }) {
   const now = new Date();
+  const agentMark = requestMarkOf(request, now, timeZone);
   const stateLine = stale
     ? triageCopy.lastUpdated(siteClock(at, timeZone))
     : (decidedLine(request, orders, timeZone) ??
@@ -1080,6 +1094,14 @@ function RequestSheet({
           {sourceLine(request, assetById, placeById)}
         </p>
         <p className="hum-type-meta at-help">{stateLine}</p>
+        {agentMark ? (
+          <p className="wo-plan-sub ap-provenance">
+            {agentMark.text}
+            {agentMark.time ? (
+              <span className="agent-mono">{agentMark.time}</span>
+            ) : null}
+          </p>
+        ) : null}
       </div>
       {asset ? (
         <div className="triage-title-row rv-asset">
@@ -1117,6 +1139,7 @@ function RequestSheet({
         </p>
       )}
       {email ? <p className="hum-type-meta at-help">{email}</p> : null}
+      {proposals}
       {request.photos.length > 0 ? (
         <div className="rv-photos">
           <ul className="wo-photos">

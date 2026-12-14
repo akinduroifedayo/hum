@@ -22,6 +22,7 @@ import {
 } from "../assets-copy.ts";
 import { anyPicture, photoSrc } from "../assets-model.ts";
 import { RecordActivity, useRecordActivity } from "../audit/RecordActivity.tsx";
+import { AgentMark } from "../conflicts/AgentMark.tsx";
 import { FieldMark, OpenClashes } from "../conflicts/FieldReview.tsx";
 import { ReviewBadge, ReviewBanner } from "../conflicts/ReviewBanner.tsx";
 import { type CostParts, CostStrip } from "../cost/CostSection.tsx";
@@ -254,6 +255,7 @@ export function AssetPage({
   rail,
   leadOf,
   onReport,
+  proposals,
 }: {
   asset: AssetRow;
   assets: Assets;
@@ -270,6 +272,8 @@ export function AssetPage({
   /** The lead slot for this person (#905): `assetLeadOf` with their session. */
   leadOf?: (retired: boolean) => AssetLead | null;
   onReport?: () => void;
+  /** An outside agent's waiting proposals on the asset (#575). */
+  proposals?: ReactNode;
 }) {
   const [page, setPage] = useState(0);
   const [picking, setPicking] = useState(false);
@@ -297,8 +301,23 @@ export function AssetPage({
     detail?.ok && type ? assetFieldsOf(type, detail.value.field_values) : null;
   const setsLevel = setsLevelText(row.criticality);
   const openActivity = () => assets.setRailTab("activity");
-  const mark = (field: string) => (
-    <FieldMark table="asset" id={row.id} field={field} onOpen={openActivity} />
+  const agentFields = detail?.ok ? detail.value.agent_fields : undefined;
+  const grantFields = detail?.ok ? detail.value.agent_grant_fields : undefined;
+  const mark = (field: string, among: readonly string[] = [field]) => (
+    <>
+      <FieldMark
+        table="asset"
+        id={row.id}
+        field={field}
+        onOpen={openActivity}
+      />
+      <AgentMark
+        proposed={agentFields}
+        granted={grantFields}
+        among={among}
+        timeZone={assets.timeZone}
+      />
+    </>
   );
   const facts = [
     type?.name,
@@ -393,6 +412,12 @@ export function AssetPage({
           </li>
           {setsLevel ? <li className="at-chip-note">{setsLevel}</li> : null}
         </ul>
+        <AgentMark
+          proposed={agentFields}
+          granted={grantFields}
+          among={["state", "location_id", "parent_id", "asset_type_id"]}
+          timeZone={assets.timeZone}
+        />
       </div>
       {lead && onReport ? (
         <AssetLeadSlot online={assets.online} onReport={onReport} />
@@ -541,6 +566,7 @@ export function AssetPage({
       ) : null}
       {nameplate}
       <ReviewBanner table="asset" id={row.id} />
+      {proposals}
       {row.state !== "retired" ? (
         <ArrivalNote asset={row} assets={assets} />
       ) : null}

@@ -11,6 +11,7 @@ import {
   blockMode,
   confirmBody,
   confirmEnabled,
+  decisionText,
   decisionToast,
   draftsOf,
   earlierWord,
@@ -18,6 +19,10 @@ import {
   inboxBadge,
   keepOpen,
   latestStaleRow,
+  madeRecord,
+  makesRecord,
+  mayReadProposals,
+  mergeNote,
   nextAfter,
   type ProposalPick,
   priorityChange,
@@ -726,5 +731,312 @@ describe("stillHidden", () => {
     const listed = [{ id: "a" }, { id: "b" }];
     assert.deepEqual([...stillHidden(hidden, listed, new Set())], ["a", "b"]);
     assert.deepEqual([...stillHidden(hidden, listed, new Set(["b"]))], ["a"]);
+  });
+});
+
+// #575: asset and location creates, and triage on a request.
+
+const REQUEST = "00000000-0000-4000-8000-0000000000b1";
+const INTO = "00000000-0000-4000-8000-000000001042";
+
+const proposed = (
+  field: AgentProposalRow["field"],
+  value: AgentProposalRow["proposed"]["value"],
+  names: string[] = [],
+): AgentProposalRow => ({
+  field,
+  base: null,
+  now: null,
+  proposed: { value, names },
+  changed_since: null,
+  saved: null,
+  outcome: null,
+});
+
+function triageView(
+  rows: AgentProposalRow[],
+  over: Partial<AgentProposalView> = {},
+): AgentProposalView {
+  return view({
+    kind: "triage",
+    record: {
+      id: REQUEST,
+      code: "M-304",
+      title: "Filler 3 leaking",
+      status: "sent",
+    },
+    rows,
+    seen: {},
+    urgency: {
+      suggested: "high",
+      options: [
+        {
+          urgency: "emergency",
+          priority: 1,
+          finish_by: "2026-12-09T12:00:00.000Z",
+        },
+        { urgency: "high", priority: 1, finish_by: "2026-12-10T10:00:00.000Z" },
+        {
+          urgency: "normal",
+          priority: 3,
+          finish_by: "2026-12-16T10:00:00.000Z",
+        },
+        { urgency: "low", priority: 4, finish_by: "2026-12-30T10:00:00.000Z" },
+      ],
+      rescored: null,
+    },
+    ...over,
+  });
+}
+
+const approve = () =>
+  triageView([
+    proposed("decision", "approve"),
+    proposed("title", "Filler 3 leaking at the seal"),
+    proposed("work_type", "corrective"),
+  ]);
+const merge = () =>
+  triageView([
+    proposed("decision", "merge"),
+    proposed("merge_into", INTO, ["WO-1042"]),
+  ]);
+const reject = () =>
+  triageView([
+    proposed("decision", "reject"),
+    proposed("requester_reason", "Already fixed on the night shift."),
+  ]);
+const assetCreate = () =>
+  view({
+    kind: "asset_create",
+    record: null,
+    rows: [
+      proposed("name", "Capper 2"),
+      proposed("state", "in_service"),
+      proposed("installed_on", "2026-03-04"),
+    ],
+    seen: {},
+  });
+
+describe("triage proposals on a request", () => {
+  const pick = (urgency: ProposalPick["urgency"] = null) => ({
+    choices: {},
+    drafts: null,
+    urgency,
+  });
+
+  it("reads the decision as the person would say it", () => {
+    assert.equal(decisionText(approve()), "Approve into a work order");
+    assert.equal(decisionText(merge()), "Merge into WO-1042");
+    assert.equal(decisionText(reject()), "Reject");
+    assert.equal(decisionText(view()), null);
+  });
+
+  it("shows the merge target keeps its priority, only when Hum knows it", () => {
+    assert.equal(
+      mergeNote(merge(), [{ id: INTO, priority: 3 }]),
+      "WO-1042 keeps Priority 3. Merging doesn’t change its priority or schedule.",
+    );
+    assert.equal(mergeNote(merge(), []), null);
+    assert.equal(mergeNote(approve(), [{ id: INTO, priority: 3 }]), null);
+  });
+
+  it("lays a triage or create out as one proposed column", () => {
+    assert.equal(tableKind(approve()), "create");
+    assert.equal(tableKind(assetCreate()), "create");
+    assert.equal(tableKind(view()), "plain");
+  });
+
+  it("sends urgency and its priority only on an approve", () => {
+    assert.deepEqual(confirmBody(approve(), pick("normal")), {
+      seen: {},
+      urgency: "normal",
+      priority: 3,
+    });
+    assert.deepEqual(confirmBody(merge(), pick("normal")), { seen: {} });
+    assert.deepEqual(confirmBody(assetCreate(), pick("normal")), { seen: {} });
+  });
+
+  it("makes a record on an approve or a create, never on a merge or reject", () => {
+    assert.equal(makesRecord(approve()), true);
+    assert.equal(makesRecord(assetCreate()), true);
+    assert.equal(makesRecord(merge()), false);
+    assert.equal(makesRecord(reject()), false);
+  });
+
+  it("finds the record a confirm made", () => {
+    assert.deepEqual(madeRecord({ work_order: { id: WO, code: "WO-1064" } }), {
+      target: "work_order",
+      id: WO,
+      code: "WO-1064",
+    });
+    assert.deepEqual(
+      madeRecord({ record: { target: "asset", id: WO, code: "AST-0312" } }),
+      { target: "asset", id: WO, code: "AST-0312" },
+    );
+    assert.equal(madeRecord({}), null);
+  });
+
+  it("says what each decision did", () => {
+    assert.equal(
+      decisionToast(
+        approve(),
+        { kind: "confirm", pick: pick("high") },
+        {
+          code: "WO-1064",
+        },
+      ),
+      "Approved. WO-1064 made from the M-304 request, Priority 1.",
+    );
+    assert.match(
+      decisionToast(merge(), { kind: "confirm", pick: pick() }, undefined),
+      /WO-1042/,
+    );
+    assert.match(
+      decisionToast(reject(), { kind: "confirm", pick: pick() }, undefined),
+      /M-304/,
+    );
+    assert.equal(
+      decisionToast(
+        assetCreate(),
+        { kind: "confirm", pick: pick() },
+        {
+          code: "AST-0312",
+        },
+      ),
+      "Created AST-0312 from Plant Copilot’s proposal",
+    );
+  });
+
+  it("shows a request decided by hand meanwhile as a closed line", () => {
+    const closed = triageView(approve().rows, {
+      state: "closed",
+      final: true,
+      closed_as: "request_decided",
+      request_decision: {
+        state: "approved",
+        by_name: "Lena Okafor",
+        at: "2026-12-09T09:14:00.000Z",
+      },
+    });
+    const mode = blockMode(closed, true, "UTC");
+    assert.deepEqual(mode, {
+      kind: "closed",
+      line: "Lena Okafor approved this request at 09:14. Plant Copilot’s proposal is closed.",
+    });
+  });
+
+  it("closes the proposal on a retired asset or a decided request", () => {
+    const closed = triageView(approve().rows, { state: "closed" });
+    assert.deepEqual(
+      refusalOf({ error: "request_decided", proposal: closed }),
+      {
+        kind: "replace",
+        view: closed,
+        toast: null,
+      },
+    );
+    const retired = view({
+      state: "closed",
+      record: {
+        id: WO,
+        code: "AST-0304",
+        title: "Filler 3",
+        status: "retired",
+      },
+    });
+    const refusal = refusalOf({ error: "asset_retired", proposal: retired });
+    assert.equal(refusal.kind, "replace");
+    assert.match(
+      refusal.kind === "replace" ? (refusal.toast ?? "") : "",
+      /AST-0304/,
+    );
+  });
+});
+
+describe("asset and location create proposals", () => {
+  it("titles each kind with its place", () => {
+    const copilot = { id: COPILOT, name: "Plant Copilot" };
+    const at = (kind: AgentProposalQueueRow["kind"], place: string | null) =>
+      rowTitle(
+        row("n", copilot, "2026-12-09T09:00:00.000Z", {
+          kind,
+          record: null,
+          place_name: place,
+        }),
+      );
+    assert.equal(at("asset_create", "Line 3"), "New asset · Line 3");
+    assert.equal(at("asset_create", null), "New asset");
+    assert.equal(
+      at("location_create", "Packaging Hall"),
+      "New location · Packaging Hall",
+    );
+    assert.equal(at("location_create", null), "New location");
+  });
+
+  it("reads a state and an install date in words", () => {
+    assert.equal(
+      valueText("state", { value: "in_service", names: [] }),
+      "In service",
+    );
+    assert.equal(
+      valueText("installed_on", { value: "2026-03-04", names: [] }),
+      "4 Mar 2026",
+    );
+    assert.equal(
+      valueText("decision", { value: "approve", names: [] }),
+      "Approve into a work order",
+    );
+  });
+
+  it("lets a person type only the text fields", () => {
+    assert.deepEqual(Object.keys(draftsOf(assetCreate())), [
+      "name",
+      "installed_on",
+    ]);
+    assert.deepEqual(Object.keys(draftsOf(reject())), ["requester_reason"]);
+  });
+});
+
+describe("who reads proposals on a record page (#575)", () => {
+  const person = { companyRole: null, currentSiteCode: "D02" } as const;
+
+  it("makes no call for a Requester alone or a contractor guest", () => {
+    assert.equal(
+      mayReadProposals({ ...person, rolesAt: { D02: ["Requester"] } }),
+      false,
+    );
+    assert.equal(
+      mayReadProposals({
+        ...person,
+        rolesAt: { D02: ["Requester"], T01: ["Planner"] },
+      }),
+      false,
+    );
+    assert.equal(
+      mayReadProposals({
+        ...person,
+        guest: { ends_on: "2026-12-31" },
+        rolesAt: { D02: ["Technician"] },
+      }),
+      false,
+    );
+  });
+
+  it("loads them for anyone holding more than Requester at the open site", () => {
+    assert.equal(
+      mayReadProposals({ ...person, rolesAt: { D02: ["Viewer"] } }),
+      true,
+    );
+    assert.equal(
+      mayReadProposals({
+        ...person,
+        rolesAt: { D02: ["Requester", "Planner"] },
+      }),
+      true,
+    );
+    assert.equal(
+      mayReadProposals({ ...person, companyRole: "Admin", rolesAt: {} }),
+      true,
+    );
   });
 });
