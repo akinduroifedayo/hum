@@ -12,7 +12,7 @@ import {
 import { nativeFontFamilies } from "@hum/tokens";
 import { useFonts } from "expo-font";
 import { StatusBar } from "expo-status-bar";
-import { useCallback, useEffect, useReducer, useState } from "react";
+import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { Alert, AppState, Platform, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -40,6 +40,7 @@ import { SignedIn } from "./src/SignedIn";
 import { ShellProvider } from "./src/shell/ui";
 import { openPhoneStore } from "./src/sync";
 import { TokensSample } from "./src/TokensSample";
+import { phoneWeekPms } from "./src/work-orders/week-pms-storage.ts";
 
 const fontFamilies = [
   {
@@ -101,9 +102,13 @@ export function App() {
 
   const token = "token" in state ? state.token : null;
   const server = profile?.server;
+  const signedInAs = useRef(profile);
+  signedInAs.current = profile;
   const loseSession = useCallback((error: SessionLoss) => {
     dispatch({ type: "session-lost", error });
     void forgetToken();
+    const lost = signedInAs.current;
+    if (lost) phoneWeekPms.clear(lost.server, lost.view.person.id);
     // Hum ended the push device with the session; the extension lets it go.
     void clearPushAccess();
   }, []);
@@ -219,6 +224,10 @@ export function App() {
               const leave = async () => {
                 await endPush(platform, state.profile.server, state.token);
                 await holdSignOut(state.profile, state.token);
+                phoneWeekPms.clear(
+                  state.profile.server,
+                  state.profile.view.person.id,
+                );
                 dispatch({ type: "signed-out" });
                 sendPendingSignOut(authApi);
               };
@@ -247,6 +256,10 @@ export function App() {
             onSignOut={async () => {
               await endPush(platform, state.profile.server, state.token);
               await holdSignOut(state.profile, state.token);
+              phoneWeekPms.clear(
+                state.profile.server,
+                state.profile.view.person.id,
+              );
               dispatch({ type: "signed-out" });
               sendPendingSignOut(authApi);
             }}

@@ -2637,8 +2637,6 @@ export const mobile = {
     "Scheduled {codeOf} for {dayLabel} · {name}.",
   "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.moveWithReason":
     "Couldn’t save the move. Nothing changed.",
-  "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.moveWithReason.2":
-    "Scheduled {codeOf} for {dayLabel} · {shiftName}.",
   "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.moveWithReason.3":
     "Saved {codeOf} for {dayLabel}; it isn’t Scheduled yet.",
   "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.back.label":
@@ -2651,24 +2649,10 @@ export const mobile = {
     "Couldn’t load the week’s reports",
   "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.2":
     "Planned / available",
-  "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.label.3":
-    "{assetName}, {length} PMs grouped, {formatHours} hours",
   "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.3": "{formatHours} h",
-  "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.4":
-    "{length} PMs · Grouped",
-  "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.label.4":
-    ", Not ready: {join}",
-  "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.label.5":
-    ", break-in work",
-  "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.label.6":
-    "{codeOf}, {title}, {formatHours} hours{value}{value2}",
   "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.5":
     "Not ready · {join}",
   "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.6": "Off shift",
-  "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.label.7":
-    "Backlog, {length} work orders, {formatHours} hours",
-  "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.7":
-    "Backlog · {length} · {formatHours} h",
   "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.8":
     "Plan {codeOf} first",
   "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.9":
@@ -4888,4 +4872,64 @@ export const mobile = {
   "mobile.pm-drafts.copy.loadingDocument": "Loading document",
   "mobile.pm-drafts.copy.marked": "Marked: {quote}. End of marked words.",
   "mobile.pm-drafts.copy.savedTitle": "Drafted by Hum",
+  "mobile.week-pm.meta": { one: "{count} PM due", other: "{count} PMs due" },
+  "mobile.week-pm.metaNoForecast": "{due} · {count} with no forecast",
+  "mobile.week-pm.emptyTitle": "Nothing planned for week {week}",
+  "mobile.week-pm.emptyNoneDue":
+    "No PMs are due this week. Place work from the backlog, one shift at a time.",
+  "mobile.week-pm.emptyDue": {
+    one: "{count} PM is due this week. Place it from the backlog, one shift at a time.",
+    other:
+      "{count} PMs are due this week. Place them from the backlog, one shift at a time.",
+  },
+  "mobile.week-pm.emptyWaiting":
+    "Place work from the backlog, one shift at a time.",
+  "mobile.week-pm.toPlace": {
+    one: "{count} PM to place",
+    other: "{count} PMs to place",
+  },
+  "mobile.week-pm.backlog": "Backlog {count}",
+  "mobile.week-pm.backlogToPlace": "Backlog {count} · {toPlace}",
+  "mobile.week-pm.chooseShiftBoth": "Choose shift for both",
+  "mobile.week-pm.chooseShiftAll": "Choose shift for all {count}",
+  "mobile.week-pm.moveBoth": "Move both",
+  "mobile.week-pm.moveAll": "Move all {count}",
+  "mobile.week-pm.backBoth": "Move both back to Planned",
+  "mobile.week-pm.backAll": "Move all {count} back to Planned",
+  "mobile.week-pm.backToBacklog": "Back to backlog",
+  "mobile.week-pm.groupReading": "{status} · {reason}",
+  "mobile.week-pm.workOrders": "Work orders · {count}",
+  "mobile.week-pm.separate":
+    "These stay separate work orders. Each keeps its own status, history and PM cycle.",
+  "mobile.week-pm.backBody":
+    "This takes {codes} off {day} · {shift}. The reason stays in each work order’s Activity.",
+  "mobile.week-pm.codesTwo": "{first} and {last}",
+  "mobile.week-pm.codesList": "{list}, {next}",
+  "mobile.week-pm.movedBack": "Moved {codes} back to Planned.",
+  "mobile.week-pm.moved": "{codes} moved.",
+  "mobile.week-pm.notMoved": "{codes} did not move.",
+  "mobile.week-pm.hoursSpoken": { one: "{count} hour", other: "{count} hours" },
+  "mobile.week-pm.loadFailedPill": "Load failed",
+  "mobile.week-pm.loadFailedTitle": "Couldn’t load the week",
+  "mobile.week-pm.loadFailedBody":
+    "Nothing was changed. PM due dates and windows will show once the week loads.",
+  "mobile.week-pm.loadOfflineBody": "Connect to Hum to load the week.",
+  "mobile.week-pm.tryAgain": "Try again",
+  "mobile.week-pm.asLoaded": "Week as loaded {day}, {time}",
+  "mobile.week-pm.insideWindow": {
+    one: "{count} PM inside its window",
+    other: "{count} PMs inside their window",
+  },
+  "mobile.week-pm.notReadySpoken": "not ready: {join}",
+  "mobile.week-pm.breakInSpoken": "break-in work",
+  "mobile.week-pm.reason": "Reason",
+  "mobile.week-pm.loading": "Loading the week",
+  "mobile.week-pm.place": "{day} · {shift}",
+  "mobile.week-pm.placeCrew": "{day} · {shift} · {crew}",
+  "mobile.week-pm.memberDue": "{code} · {due}",
+  "mobile.week-pm.notSaved": "Couldn’t save the move.",
+  "mobile.week-pm.placedTogether": {
+    one: "{asset} · {count} PM placed together",
+    other: "{asset} · {count} PMs placed together",
+  },
 } as const satisfies Catalog;

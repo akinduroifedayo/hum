@@ -11,6 +11,7 @@ import * as draftWeek from "../src/work-orders/draft-week.ts";
 import * as workOrderModel from "../src/work-orders/model.ts";
 import * as weekLock from "../src/work-orders/week-lock.ts";
 import { weekCopy } from "../src/work-orders/week-lock.ts";
+import * as weekPmPhone from "../src/work-orders/week-pm-phone.ts";
 import { type Drawn, h, mount, type World } from "./render-bar.ts";
 import { frame } from "./yoga-style.ts";
 
@@ -462,6 +463,22 @@ describe("Android pushed screens with a sync pill keep the title in the content 
           ...workOrderModel,
           ...weekLock,
           ...draftWeek,
+          ...weekPmPhone,
+          // The Backlog foot (#533): the pinned bar, then the scrolling week.
+          PinnedBarScope: (p: {
+            bar: unknown;
+            children: (clearance: null) => unknown;
+          }) => h("View", { children: [p.bar, p.children(null)] }),
+          useWeekPms: () => ({
+            pms: null,
+            viewOf: () => ({
+              kind: "ready",
+              pms: null,
+              asLoaded: null,
+              retry: false,
+            }),
+            retry: () => {},
+          }),
           weekBandOf: () => null,
           useShellStatus: () => ({
             connection: "offline",
@@ -497,6 +514,17 @@ describe("Android pushed screens with a sync pill keep the title in the content 
               "UnlockWeekSheet",
               "WeekOptionsSheet",
               "Snackbar",
+              "AgendaRow",
+              "AgendaGroupRow",
+              "WeekGroupSheet",
+              "WeekBacklogList",
+              "WeekLoadFailed",
+              "PmReading",
+              "NotReadyLine",
+              "SkeletonBars",
+              "LoadFailedNote",
+              "NoConnectionBanner",
+              "PinnedActionBar",
             ].map((name) => [name, stub(name)]),
           ),
         },

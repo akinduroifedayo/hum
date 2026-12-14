@@ -509,6 +509,8 @@ export function weekPmHoldText(hold: WeekPmHold): string {
   const why =
     hold.kind === "no_forecast"
       ? weekPmNoForecastText(hold.reason)
-      : t(`session.week-pm-view.hold.${hold.kind}`);
+      : hold.kind === "no_shared_window"
+        ? t("session.week-pm-view.hold.no_shared_window")
+        : t("session.week-pm-view.hold.noOnTimeShift");
   return t("session.week-pm-view.hold.chooseYourself", { why });
 }
