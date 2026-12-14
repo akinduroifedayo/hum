@@ -21,27 +21,30 @@ const TABLE = "pm";
 const OUTCOMES = "pm_cycle_outcome";
 
 /** A skip this phone holds that Hum has not shown back in a pull yet. */
-interface PmPendingSkip {
+export interface PmPendingSkip {
   change_id: string;
   cycle_index: number;
   reason: string;
   paused: boolean;
 }
 
-interface PmRefusal {
+export interface PmRefusal {
   change_id: string;
   reason: RefusalReason;
   detail: string | null;
 }
 
-export interface PmNode {
-  pm: PmRow;
-  /** It still has the meter it was made with, so every order's reading is on it. */
-  firstMeter?: boolean;
-  /** The skip's state: a PM takes no other change from the phone. */
+/** What this phone holds of a PM's skip: a PM takes no other change from it. */
+export interface PmSkipState {
   sync: SyncState;
   skip: PmPendingSkip | null;
   refusal: PmRefusal | null;
+}
+
+export interface PmNode extends PmSkipState {
+  pm: PmRow;
+  /** It still has the meter it was made with, so every order's reading is on it. */
+  firstMeter?: boolean;
 }
 
 function skipOf(
@@ -58,7 +61,12 @@ function skipOf(
   };
 }
 
-export function pmNodesOf(store: DeviceStore, siteId: string): PmNode[] {
+/** A site's PM rows as `read` takes them, each with its skip's state. */
+export function pmRecordsOf<P extends { id: string }>(
+  store: DeviceStore,
+  siteId: string,
+  read: (row: Record<string, Json>) => P | null,
+): (PmSkipState & { pm: P; ownFields: Readonly<Record<string, number>> })[] {
   const skips = new Map<string, PmPendingSkip>();
   for (const change of store.commandsShown(TABLE)) {
     if (change.site_id !== siteId) continue;
@@ -67,7 +75,7 @@ export function pmNodesOf(store: DeviceStore, siteId: string): PmNode[] {
   }
   return store.recordsWithSync(TABLE).flatMap(({ record, sync, refusal }) => {
     if (record.site_id !== siteId || record.data.deleted_at != null) return [];
-    const pm = readPmRow({
+    const pm = read({
       ...record.data,
       id: record.id,
       site_id: record.site_id,
@@ -77,8 +85,7 @@ export function pmNodesOf(store: DeviceStore, siteId: string): PmNode[] {
     return [
       {
         pm,
-        firstMeter:
-          pm.meter_id !== null && record.field_versions.meter_id === undefined,
+        ownFields: record.field_versions,
         sync,
         skip:
           skips.get(pm.id) ??
@@ -95,6 +102,15 @@ export function pmNodesOf(store: DeviceStore, siteId: string): PmNode[] {
       },
     ];
   });
+}
+
+export function pmNodesOf(store: DeviceStore, siteId: string): PmNode[] {
+  return pmRecordsOf(store, siteId, readPmRow).map(
+    ({ ownFields, ...node }) => ({
+      ...node,
+      firstMeter: node.pm.meter_id !== null && ownFields.meter_id === undefined,
+    }),
+  );
 }
 
 /** Ended cycles at a site, each naming its work order when the phone holds it. */

@@ -200,6 +200,7 @@ const NOUNS: Record<string, string> = {
   work_order: t("mobile.inbox.copy.NOUNS.work_order"),
   checklist_result: t("mobile.inbox.copy.NOUNS.checklist_result"),
   checklist_signoff: t("mobile.inbox.copy.NOUNS.checklist_signoff"),
+  checkpoint_result: t("mobile.inbox.copy.NOUNS.checkpoint_result"),
   work_order_other_cost: t("mobile.inbox.copy.NOUNS.work_order_other_cost"),
   asset_downtime: t("mobile.inbox.copy.NOUNS.asset_downtime"),
 };
@@ -323,6 +324,17 @@ export function notAppliedReason(
     if (refusal.detail === "work_order_not_assigned")
       return workOrderCopy.why.notAssigned;
   }
+  if (refusal.change.table === "checkpoint_result")
+    switch (refusal.detail) {
+      case "work_order_not_assigned":
+        return workOrderCopy.why.notAssigned;
+      case "checkpoint_left_out":
+        return t("mobile.inbox.copy.notAppliedReason.checkpointLeftOut");
+      case "checkpoint_incomplete":
+        return t("mobile.inbox.copy.notAppliedReason.checkpointIncomplete");
+      case "work_order_locked":
+        return t("mobile.inbox.copy.notAppliedReason.checkpointLocked");
+    }
   if (refusal.change.table === "sync_conflict")
     switch (refusal.detail) {
       case "conflict_changed":

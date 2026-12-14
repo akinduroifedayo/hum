@@ -385,3 +385,30 @@ describe("the bar's secondary height (#819)", () => {
     assert.equal(barSecondaryHeight("ios"), 50);
   });
 });
+
+describe("a route in progress (#522)", () => {
+  const started: LeadState = { kind: "inProgress", step: null };
+  const myTimer = { canStart: true, running: false };
+  it("fills the route action in place of Start timer", () => {
+    assert.equal(bar(started, { myTimer }).primary, "startTimer");
+    for (const route of ["continueRoute", "completeRoute"] as const)
+      assert.deepEqual(bar(started, { myTimer, route }), {
+        primary: route,
+        secondary: "changeStatus",
+        activity: true,
+      });
+  });
+  it("keeps the start and resume actions before and after", () => {
+    const route = "continueRoute" as const;
+    assert.equal(
+      bar({ kind: "notStarted", readiness: { kind: "ready" } }, { route })
+        .primary,
+      "start",
+    );
+    assert.equal(
+      bar({ kind: "onHold" }, { route, mayResume: true }).primary,
+      "resume",
+    );
+    assert.equal(bar({ kind: "none" }, { route }).primary, null);
+  });
+});
