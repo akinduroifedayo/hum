@@ -1,6 +1,11 @@
 import { t } from "@hum/i18n/mobile";
 import { t as sessionText } from "@hum/i18n/session";
-import type { PmDraft, PmMeterField, PmTriggerChoice } from "@hum/session";
+import {
+  type PmDraft,
+  type PmMeterField,
+  type PmTriggerChoice,
+  spokenText,
+} from "@hum/session";
 import { spacing } from "@hum/tokens";
 import { type ReactNode, useState } from "react";
 import { StyleSheet, View } from "react-native";
@@ -104,7 +109,7 @@ function TriggerCards({
   return (
     <View
       accessibilityRole="radiogroup"
-      accessibilityLabel={pmCopy.trigger}
+      accessibilityLabel={spokenText(pmCopy.trigger)}
       style={[
         styles.cards,
         ios && { backgroundColor: colors.surface, borderRadius: 10 },

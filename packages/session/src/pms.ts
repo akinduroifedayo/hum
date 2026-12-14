@@ -145,7 +145,14 @@ export interface PmRow {
   /** Why it was switched off: `import`, or a person's reason (#520). */
   switched_off_reason?: string | null;
   switched_off_by_name?: string | null;
+  switched_off_at?: string | null;
   switched_off_by_import?: boolean;
+  /** REST rows only (#520): the list and detail hold these, synced rows don't. */
+  needs_attention?: boolean;
+  last_completed_on?: string | null;
+  open_asset_paused?: boolean;
+  /** The list names the open order; the detail sends its own. */
+  open_work_order?: PmRowOpenOrder | null;
   /** The asset type whose default PM this copies; set once, at the asset's create (#527). */
   copied_from_type_id?: string | null;
   copied_from_type_name?: string | null;
@@ -251,8 +258,17 @@ export function readPmRow(row: unknown): PmRow | null {
     pm.switched_off_reason = text(row.switched_off_reason);
   if ("switched_off_by_name" in row)
     pm.switched_off_by_name = text(row.switched_off_by_name);
+  if ("switched_off_at" in row) pm.switched_off_at = text(row.switched_off_at);
   if (typeof row.switched_off_by_import === "boolean")
     pm.switched_off_by_import = row.switched_off_by_import;
+  if (typeof row.needs_attention === "boolean")
+    pm.needs_attention = row.needs_attention;
+  if ("last_completed_on" in row)
+    pm.last_completed_on = day(row.last_completed_on);
+  if (typeof row.open_asset_paused === "boolean")
+    pm.open_asset_paused = row.open_asset_paused;
+  if ("open_work_order" in row)
+    pm.open_work_order = readPmRowOpenOrder(row.open_work_order);
   if ("checklist" in row) pm.checklist = readPmSavedChecklist(row.checklist);
   if ("parts" in row) pm.parts = readPmPlannedParts(row.parts);
   if ("copied_from_type_id" in row)
@@ -338,9 +354,9 @@ export function pmHistory(outcomes: readonly PmOutcome[]): PmOutcome[] {
   return [...outcomes].sort((a, b) => b.cycle_index - a.cycle_index);
 }
 
-function isImportSwitchOff(
+export function pmImportedOff(
   pm: Pick<
-    Pm,
+    PmRow,
     "switched_off" | "switched_off_reason" | "switched_off_by_import"
   >,
 ) {
@@ -351,7 +367,7 @@ function isImportSwitchOff(
 }
 
 export function pmNotSwitchedOnYet(
-  pm: Pick<Pm, "switched_off" | "not_switched_on_yet">,
+  pm: Pick<PmRow, "switched_off" | "not_switched_on_yet">,
 ): boolean {
   return pm.switched_off && pm.not_switched_on_yet === true;
 }
@@ -527,7 +543,7 @@ export interface PmView<P extends PmRow = Pm> {
   state: PmShownState;
   pausedBy: PmPausedBy | null;
   next: PmNext;
-  open: PmOpenOrder | null;
+  open: PmAnyOpenOrder | null;
   last: PmOutcome | null;
   tolerance: PmTolerance;
 }
@@ -537,7 +553,7 @@ export function pmView<P extends PmRow = Pm>(
   facts: {
     assetState: PmAssetState;
     siteShare: number;
-    open: PmOpenOrder | null;
+    open: PmAnyOpenOrder | null;
     last: PmOutcome | null;
   },
 ): PmView<P> {
@@ -551,7 +567,7 @@ export function pmView<P extends PmRow = Pm>(
     state === "ended"
       ? { kind: "ended" }
       : pm.switched_off
-        ? { kind: "switched_off", imported: isImportSwitchOff(pm) }
+        ? { kind: "switched_off", imported: pmImportedOff(pm) }
         : pm.next_due_on
           ? {
               kind: "date",
@@ -1269,7 +1285,7 @@ export interface PmSkipTarget {
   cycle_index: number;
   /** The open order's due point, else the next one. */
   due_on: string | null;
-  order: PmOpenOrder | null;
+  order: PmAnyOpenOrder | null;
   /** The asset is paused: the skip may record `Paused` (PM rule 9). */
   pausedBy: PmPausedBy | null;
 }

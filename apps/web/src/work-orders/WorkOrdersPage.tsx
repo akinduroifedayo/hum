@@ -224,6 +224,8 @@ import {
   SegmentedControl,
   SegmentedControlItem,
 } from "@/segmented-control.tsx";
+import { pmOrderPausedBy } from "../pm-state-model.ts";
+import { PmOrderFlag } from "../pms/PmSwitch.tsx";
 import { onChoice } from "../segments.ts";
 import {
   LeadAction,
@@ -1756,6 +1758,11 @@ export function WorkOrdersPage({
                   subTypes={subTypes}
                   timeZone={site.time_zone}
                   placeText={placeText(order)}
+                  assetState={
+                    order.asset_id
+                      ? assetById.get(order.asset_id)?.state
+                      : undefined
+                  }
                   assetPlate={
                     asset ? (
                       <div className="wo-asset-plate">
@@ -2508,6 +2515,7 @@ function WorkOrderSheet({
   subTypes,
   timeZone,
   placeText,
+  assetState,
   assetPlate,
   plan,
   planner,
@@ -2561,6 +2569,7 @@ function WorkOrderSheet({
   subTypes: readonly WorkSubType[];
   timeZone: string;
   placeText: string;
+  assetState: string | undefined;
   assetPlate: ReactNode;
   viewer: Viewer;
   may: (action: Action) => boolean;
@@ -2817,6 +2826,10 @@ function WorkOrderSheet({
                   {madeFrom ? (
                     <PmProvenance
                       made={madeFrom}
+                      paused={
+                        (order.pm ?? order.pm_meter)?.asset_paused === true
+                      }
+                      assetState={assetState}
                       onOpen={onOpenPm}
                       onOpenVersion={
                         onOpenPmVersion
@@ -2828,6 +2841,8 @@ function WorkOrderSheet({
                           : undefined
                       }
                     />
+                  ) : order.pm_meter?.asset_paused ? (
+                    <PmOrderFlag by={pmOrderPausedBy(assetState)} />
                   ) : null}
                   {order.planned_parts?.length ? (
                     <div className="wo-plan-wide">
@@ -3398,10 +3413,14 @@ function OpenFailed({
  */
 function PmProvenance({
   made,
+  paused,
+  assetState,
   onOpen,
   onOpenVersion,
 }: {
   made: PmOrderSource;
+  paused: boolean;
+  assetState: string | undefined;
   onOpen?: ((id: string) => void) | undefined;
   onOpenVersion?: ((number: number) => void) | undefined;
 }) {
@@ -3410,6 +3429,7 @@ function PmProvenance({
   const points = provenancePoints(made);
   return (
     <>
+      {paused ? <PmOrderFlag by={pmOrderPausedBy(assetState)} /> : null}
       <div className="wo-plan-wide">
         <dt>{t("web.pms.woPm")}</dt>
         <dd className="wo-pm-line">

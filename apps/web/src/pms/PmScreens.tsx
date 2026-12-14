@@ -12,6 +12,7 @@ import {
   type PmPreview,
   type PmRow as PmRowData,
   type PmStateFilter,
+  type PmSwitchMove,
   type PmView,
   pmAfterSave,
   pmDraftOf,
@@ -29,7 +30,11 @@ import {
   pmSaveBody,
   pmSkipTarget,
   pmSkipTitle,
+  pmStaleText,
   pmStateFilters,
+  pmSwitchedText,
+  pmSwitchLabel,
+  pmSwitchOffer,
   siteClock,
   siteToday,
   urgencies,
@@ -71,6 +76,7 @@ import {
   pmRefusedMeterField,
   pmShowsMeter,
 } from "../pm-meter-model.ts";
+import { pmRowNotes } from "../pm-state-model.ts";
 import type { PmDetail } from "../pms-api.ts";
 import {
   countText,
@@ -79,7 +85,6 @@ import {
   hoursText,
   nextText,
   outcomeText,
-  pausedText,
   problemText,
   stateText,
   toleranceText,
@@ -91,11 +96,9 @@ import {
   pmDetailView,
   pmDueOf,
   pmFailure,
-  pmLateFloating,
   pmListAsset,
   pmRangeText,
   pmRowView,
-  pmStateKind,
   pmWeekRange,
   stateChips,
 } from "../pms-model.ts";
@@ -111,12 +114,15 @@ import {
 import { PmAfterSave } from "./PmAfterSave.tsx";
 import { PmContents } from "./PmContents.tsx";
 import { SkipDialog } from "./PmDialogs.tsx";
+import { PmListMissing, PmListNotes } from "./PmListStates.tsx";
 import {
   PmDueCell,
   PmMeterNoteView,
   PmNextDue,
   PmOpensAt,
 } from "./PmNextDue.tsx";
+import { PmStaleList } from "./PmStaleList.tsx";
+import { PmStateNotes, SwitchDialog } from "./PmSwitch.tsx";
 import {
   PmAddMeter,
   PmFixSummary,
@@ -188,6 +194,7 @@ export function PmsPage(props: PageProps) {
         onOpenWorkOrder={props.onOpenWorkOrder}
       />
     );
+  if (screen.kind === "stale") return <PmStaleList {...props} />;
   return <PmRegister {...props} />;
 }
 
@@ -210,18 +217,11 @@ function OutcomeBadge({ outcome }: { outcome: PmView["last"] }) {
   );
 }
 
-function StateBadge({
-  view,
-  due,
-}: {
-  view: PmView<PmRowData>;
-  due?: PmDueView | null;
-}) {
-  const kind = pmStateKind(view, due);
-  const chip = stateChips[kind];
+function StateBadge({ view }: { view: PmView<PmRowData> }) {
+  const chip = stateChips[view.state];
   return (
     <Badge color={chip.color} icon={chip.icon}>
-      {stateText(kind)}
+      {stateText(view.state)}
     </Badge>
   );
 }
@@ -337,34 +337,17 @@ function PmRegister({ pms, siteName, timeZone }: PageProps) {
               {countText(list.shown === list.total ? list.total : list.shown)}
             </p>
           ) : null}
+          <button
+            type="button"
+            className="hum-btn hum-btn--secondary"
+            onClick={pms.openStale}
+          >
+            {pmStaleText.entry()}
+          </button>
         </div>
       )}
       {list === null ? (
-        !pms.online ? (
-          <LoadFailed
-            className="pm-empty"
-            offline
-            title={t("web.pms.offlineNoneTitle")}
-            body={t("web.pms.offlineNoneBody")}
-            onRetry={pms.list.reload}
-          />
-        ) : pms.list.failed ? (
-          <LoadFailed
-            className="pm-empty"
-            title={t("web.pms.loadFailedTitle")}
-            body={t("web.pms.loadFailedBody")}
-            onRetry={pms.list.reload}
-            busy={pms.list.busy}
-          />
-        ) : (
-          <div className="pm-table-wrap wash-card pm-skeleton">
-            <SkeletonLines
-              rows={6}
-              widths={["88%", "72%", "80%", "64%", "76%", "58%"]}
-              label={t("web.pms.loading")}
-            />
-          </div>
-        )
+        <PmListMissing pms={pms} />
       ) : empty ? (
         <EmptyView
           className="pm-empty"
@@ -409,26 +392,7 @@ function PmRegister({ pms, siteName, timeZone }: PageProps) {
         />
       ) : (
         <div className="pm-table-wrap wash-card">
-          {!pms.online ? (
-            <OfflineNote
-              className="pm-note"
-              body={
-                saved
-                  ? t("web.pms.offlineSavedAt", {
-                      time: siteClock(saved.at, timeZone),
-                    })
-                  : t("web.pms.offlineSaved")
-              }
-            />
-          ) : pms.list.failed ? (
-            <div className="wo-note pm-note" role="status">
-              <Icon id="alert" size={16} />
-              <p>
-                {t("web.pms.refreshFailed")}. {t("web.pms.refreshFailedBody")}
-              </p>
-              <TryAgain onClick={pms.list.reload} busy={pms.list.busy} />
-            </div>
-          ) : null}
+          <PmListNotes pms={pms} timeZone={timeZone} />
           <table className="pm-table">
             <thead>
               <tr>
@@ -516,6 +480,7 @@ function PmRow({
     due && registerDue(due, today) ? (
       <PmDueCell view={due} today={today} />
     ) : null;
+  const notes = pmRowNotes(view);
   return (
     <tr className="pm-row">
       <td className="pm-row-main">
@@ -526,6 +491,9 @@ function PmRow({
         >
           <span className="pm-row-title">{pm.title}</span>
           {pm.code ? <span className="hum-tag-id">{pm.code}</span> : null}
+          {notes.length ? (
+            <span className="pm-row-notes">{notes.join(" · ")}</span>
+          ) : null}
         </button>
       </td>
       <td className="pm-row-interval wo-mono-reading">{pmIntervalText(pm)}</td>
@@ -543,7 +511,7 @@ function PmRow({
         </td>
       )}
       <td className="pm-row-state">
-        <StateBadge view={view} due={due} />
+        <StateBadge view={view} />
       </td>
       <td className="pm-row-last">
         <OutcomeBadge outcome={view.last} />
@@ -671,6 +639,8 @@ function PmRecord({
     detail !== null,
   );
   const skipButton = useRef<HTMLButtonElement>(null);
+  const switchButton = useRef<HTMLButtonElement>(null);
+  const [switching, setSwitching] = useState<PmSwitchMove | null>(null);
   if (!detail)
     return (
       <section className="shell-sheet pm-sheet">
@@ -693,6 +663,7 @@ function PmRecord({
   const lastGoverned = view.last ? pmGovernedText(view.last, points) : null;
   const mayEdit = pms.may.build && pms.online && view.state !== "ended";
   const maySkip = pms.may.skip && pms.online && target !== null;
+  const offer = pmSwitchOffer(view, pms.may, pms.online);
 
   return (
     <section className="shell-sheet pm-sheet">
@@ -724,7 +695,7 @@ function PmRecord({
               ) : null}
             </p>
           </div>
-          {mayEdit || maySkip ? (
+          {mayEdit || maySkip || offer ? (
             <div className="pm-actions">
               {mayEdit ? (
                 <button
@@ -734,6 +705,16 @@ function PmRecord({
                 >
                   <Icon id="gear" size={14} />
                   {t("web.pms.editPm")}
+                </button>
+              ) : null}
+              {offer ? (
+                <button
+                  ref={switchButton}
+                  type="button"
+                  className="hum-btn hum-btn--secondary"
+                  onClick={() => setSwitching(offer)}
+                >
+                  {pmSwitchLabel(offer)}
                 </button>
               ) : null}
               {maySkip ? (
@@ -750,7 +731,11 @@ function PmRecord({
           ) : null}
         </div>
         <DetailNotes pms={pms} timeZone={timeZone} />
-        <StateNote view={view} />
+        <PmStateNotes
+          view={view}
+          timeZone={timeZone}
+          onOpenWorkOrder={onOpenWorkOrder}
+        />
         {pm.meter_id ? (
           <PmMeterNoteView
             note={detail.meter_note}
@@ -781,7 +766,7 @@ function PmRecord({
                 {nextText(view.next, today)}
               </p>
             )}
-            <StateBadge view={view} due={due} />
+            <StateBadge view={view} />
           </div>
           <div className="pm-readout-cell">
             <p className="pm-eyebrow">{t("web.pms.cardOpen")}</p>
@@ -810,7 +795,7 @@ function PmRecord({
                         })
                       : openText.due}
                   </p>
-                ) : view.open ? (
+                ) : view.open?.due_on ? (
                   <p className="pm-meta">
                     {view.open.on_time_from && view.open.on_time_through
                       ? t("web.pms.openDue", {
@@ -962,6 +947,55 @@ function PmRecord({
           }}
         />
       ) : null}
+      {switching ? (
+        <SwitchDialog
+          move={switching}
+          view={view}
+          today={today}
+          online={pms.online}
+          send={(reason) =>
+            switching === "off"
+              ? pms.api.switchOff(pms.siteId, pm.id, reason)
+              : pms.api.switchOn(pms.siteId, pm.id)
+          }
+          read={() => pms.api.detail(pms.siteId, pm.id)}
+          onDone={(next) => {
+            pms.detail.put(next);
+            pms.list.reload();
+            setSwitching(null);
+            const shown = pmDetailView(next);
+            notify(
+              pmSwitchedText(switching, {
+                pausedBy: shown.pausedBy,
+                next: pmPointsText(
+                  {
+                    due_on: shown.pm.next_due_on,
+                    due_reading: shown.pm.next_due_reading,
+                  },
+                  pointFormat(today, shown.pm.meter?.unit ?? ""),
+                ),
+              }),
+            );
+            heading.current?.focus();
+          }}
+          onRead={(now) => {
+            pms.detail.put(now);
+            pms.list.reload();
+          }}
+          onLeft={(answer) => {
+            setSwitching(null);
+            if (answer.kind === "signed_out") return pms.onSignedOut();
+            if (answer.role) pms.deny("build");
+            pms.detail.reload();
+            heading.current?.focus();
+          }}
+          onOpenWorkOrder={onOpenWorkOrder}
+          onClose={() => {
+            setSwitching(null);
+            (switchButton.current ?? heading.current)?.focus();
+          }}
+        />
+      ) : null}
       {pms.skipping && target ? (
         <SkipDialog
           target={target}
@@ -1000,48 +1034,6 @@ function Governed({
 }) {
   const text = pmGovernedText(outcome, points);
   return text ? <p className="pm-muted">{text}</p> : null;
-}
-
-function StateNote({ view }: { view: PmView<PmRowData> }) {
-  const note: {
-    icon: "pause-bars" | "lock" | "archive" | "timer";
-    title: string | null;
-    body: string;
-  } | null =
-    view.state === "ended"
-      ? {
-          icon: "archive",
-          title: t("web.pms.retiredTitle"),
-          body: t("web.pms.retiredBody"),
-        }
-      : view.state === "switched_off"
-        ? {
-            icon: "lock",
-            title: t("web.pms.switchedOffTitle"),
-            body:
-              view.next.kind === "switched_off" && view.next.imported
-                ? t("web.pms.switchedOffImport")
-                : t("web.pms.switchedOffOther"),
-          }
-        : view.pausedBy
-          ? {
-              icon: "pause-bars",
-              title: t("web.pms.pausedTitle"),
-              body: pausedText(view.pausedBy),
-            }
-          : pmLateFloating(view)
-            ? { icon: "timer", title: null, body: t("web.pms.lateNote") }
-            : null;
-  if (!note) return null;
-  return (
-    <div className="pm-state-note" role="note">
-      <Icon id={note.icon} size={16} />
-      <p>
-        {note.title ? <strong>{note.title}. </strong> : null}
-        {note.body}
-      </p>
-    </div>
-  );
 }
 
 function SettingsReadout({

@@ -135,6 +135,7 @@ import { GuestEndDate } from "../people/GuestEndDate";
 import { OutlineButton } from "../people/ui";
 import { pmCopy } from "../pms/copy.ts";
 import { orderProvenance } from "../pms/meter-page.ts";
+import { orderFlag } from "../pms/state-controls.ts";
 import { buttonLook } from "../primitives";
 import { useBack } from "../shell/back-handler.ts";
 import { useBottomInset, useTopInset } from "../shell/frame";
@@ -900,6 +901,7 @@ function WorkOrderPage({
   const source = data.orders.find((other) => other.id === order.follow_up_of);
   const asset = data.assets.find((other) => other.id === order.asset_id);
   const pmId = order.pm?.id ?? order.pm_meter?.pm_id;
+  const pmFlag = orderFlag(order, data.pms?.list ?? [], asset?.state);
   const provenance = orderProvenance(
     withPmNames(order, data.pms?.list ?? []),
     pmId ? (data.pms?.unitOf(pmId) ?? null) : null,
@@ -1812,6 +1814,16 @@ function WorkOrderPage({
         ) : null}
         {provenance ? (
           <Group title={pmCopy.provenance} note={pmCopy.provenanceNote}>
+            {pmFlag ? (
+              <View key="flag" style={styles.row}>
+                <View style={styles.fill}>
+                  <Warning type="body-large">{pmFlag.title}</Warning>
+                  <HumText type="body" color={colors.textSecondary}>
+                    {pmFlag.body}
+                  </HumText>
+                </View>
+              </View>
+            ) : null}
             <Fact key="pm" label={pmCopy.provenance} value={provenance.name} />
             {provenance.version ? (
               <Fact

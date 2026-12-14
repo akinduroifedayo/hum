@@ -55,6 +55,9 @@ react.useSyncExternalStore = (
 const { createElement } = react;
 const { renderToStaticMarkup } = await import("react-dom/server");
 const { PmsPage } = await import("../src/pms/PmScreens.tsx");
+const { SwitchDialog } = await import("../src/pms/PmSwitch.tsx");
+const { pmDetailView } = await import("../src/pms-model.ts");
+const { pmRowOf } = await import("../src/pm-state-model.ts");
 const { createPmsApi } = await import("../src/pms-api.ts");
 const { pmFirstProblem, pmRefusedMeterField, pmSnapshotMeter } = await import(
   "../src/pm-meter-model.ts"
@@ -648,5 +651,67 @@ describe("a generated work order's due point and window (#519)", () => {
     const time = provenancePoints({ ...open(dates), unit: null });
     assert.equal(time.due, "12 Feb 2027");
     assert.match(time.window ?? "", /^3.*21 Feb 2027$/);
+  });
+});
+
+describe("a meter or combined PM that is paused or switched (#519 with #520)", () => {
+  const paused = { asset_state: "out_of_service", state: "paused" } as const;
+  const bothOrder = {
+    ...meterOrder,
+    due_on: "2027-02-12",
+    on_time_from: "2027-02-03",
+    on_time_through: "2027-02-21",
+  };
+  const off = (detail: ReturnType<typeof detailOf>) =>
+    text(
+      renderToStaticMarkup(
+        createElement(SwitchDialog, {
+          move: "off",
+          view: pmDetailView(detail),
+          today: "2026-12-08",
+          online: true,
+          send: noop,
+          read: noop,
+          onDone: noop,
+          onRead: noop,
+          onLeft: noop,
+          onOpenWorkOrder: noop,
+          onClose: noop,
+          // biome-ignore lint/suspicious/noExplicitAny: no write is sent
+        } as any),
+      ),
+    );
+
+  it("flags the open order of a paused meter-only PM, with its reading", () => {
+    const shown = render(
+      { kind: "page", id: PM },
+      {
+        detail: detailOf(
+          meterOnlyRow({ ...paused, open_due_reading: 14_520 }),
+          {
+            open: meterOrder,
+          },
+        ),
+      },
+    );
+    assert.match(shown, /Planner flag · WO-0412 stays open/);
+    assert.match(shown, /Due at 14,520 hr|14,520 hr/);
+  });
+
+  it("names the due reading in the switch-off dialog, and both points when both are set", () => {
+    assert.match(
+      off(detailOf(meterOnlyRow(), { open: meterOrder })),
+      /WO-0412 stays open · Scheduled · Due 14,520 hr/,
+    );
+    assert.match(
+      off(detailOf(pmRow(), { open: bothOrder })),
+      /WO-0412 stays open · Scheduled · Due 14,520 hr or 12 Feb/,
+    );
+  });
+
+  it("puts a switched or raised meter PM back in the list with its order's reading", () => {
+    const row = pmRowOf(detailOf(meterOnlyRow(), { open: meterOrder }));
+    assert.equal(row.open_work_order?.due_reading, 14_520);
+    assert.equal(row.open_work_order?.reading_from, 14_470);
   });
 });

@@ -1564,7 +1564,7 @@ it("raise now on a meter-only and a combined PM: one order at the next due point
     assert.equal(pm_meter.pm_id, pm.id, label);
     assert.equal(pm_meter.code, page.pm.code, label);
     assert.equal(pm_meter.title, "Change compressor oil", label);
-    assert.equal(pm_meter.version, page.pm.version, label);
+    assert.equal(pm_meter.version, page.version.number, label);
     assert.equal(pm_meter.unit, "hr", label);
     assert.equal(pm_meter.due_reading, 300, label);
     assert.equal((await raise(409)).error, "pm_work_order_open", label);

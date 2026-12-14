@@ -1,5 +1,5 @@
 import { t as sessionText } from "@hum/i18n/session";
-import type { PmPreview } from "@hum/session";
+import { type PmPreview, spokenText } from "@hum/session";
 import { spacing } from "@hum/tokens";
 import { StyleSheet, View } from "react-native";
 import { Section } from "../asset-types/ui";
@@ -87,16 +87,18 @@ function PreviewLine({
   return (
     <View
       accessible
-      accessibilityLabel={[
-        label,
-        ...values.map((v, i) =>
-          likely?.[i]
-            ? `${v}, ${sessionText("session.pm-meter.likelyFirst")}`
-            : v,
-        ),
-      ]
-        .filter(Boolean)
-        .join(", ")}
+      accessibilityLabel={spokenText(
+        [
+          label,
+          ...values.map((v, i) =>
+            likely?.[i]
+              ? `${v}, ${sessionText("session.pm-meter.likelyFirst")}`
+              : v,
+          ),
+        ]
+          .filter(Boolean)
+          .join(", "),
+      )}
       style={styles.line}
     >
       <HumText type="meta" color={colors.textSecondary} style={styles.label}>

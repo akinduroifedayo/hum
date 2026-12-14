@@ -120,10 +120,18 @@ export function usePms({
   /** A PM's work instructions, where documents are on. */
   documentsApi?: DocumentsApi;
 }) {
-  const may = pmCapabilities(
+  const allowed = pmCapabilities(
     session.rolesAt[session.currentSiteCode] ?? [],
     session.guest !== undefined,
   );
+  const [denied, setDenied] = useState<{
+    session: Session;
+    right: "build" | "apply";
+  } | null>(null);
+  const may =
+    denied?.session === session
+      ? { ...allowed, [denied.right]: false }
+      : allowed;
   const [screen, setScreen] = useState<PmScreen>({ kind: "list" });
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<PmStateFilter>("all");
@@ -157,7 +165,8 @@ export function usePms({
     }
   }, [active, screen.kind, setupFrom]);
 
-  const pmId = screen.kind === "list" ? "" : (screen.id ?? "");
+  const onList = screen.kind === "list" || screen.kind === "stale";
+  const pmId = onList ? "" : (screen.id ?? "");
   const versionNumber = screen.kind === "version" ? screen.number : 0;
   const enabled = active && may.read;
   const loadList = useCallback(() => api.list(siteId), [siteId]);
@@ -202,7 +211,7 @@ export function usePms({
     outcome: Exclude<PmAfterSave, { kind: "none" }>;
   } | null>(null);
 
-  const needsLookups = enabled && screen.kind !== "list";
+  const needsLookups = enabled && !onList;
   useEffect(() => {
     void lookupAttempt;
     if (!needsLookups || !online) return;
@@ -237,6 +246,10 @@ export function usePms({
     setSkipping(false);
     setScreen({ kind: "list" });
   }, []);
+  const openStale = useCallback(() => {
+    setSkipping(false);
+    setScreen({ kind: "stale" });
+  }, []);
   const openPm = useCallback((id: string) => {
     setSkipping(false);
     setScreen({ kind: "page", id });
@@ -270,8 +283,10 @@ export function usePms({
     siteId,
     online,
     may,
+    deny: (right: "build" | "apply") => setDenied({ session, right }),
     screen,
     openList,
+    openStale,
     openPm,
     openSetup,
     closeSetup,

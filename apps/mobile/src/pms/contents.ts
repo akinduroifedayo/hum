@@ -276,7 +276,7 @@ export function remoteView<T>(
   return status === "failed" ? { kind: "failed" } : { kind: "loading" };
 }
 
-export type RemoteSubject = "history" | "version" | "instructions";
+export type RemoteSubject = "history" | "version" | "instructions" | "stale";
 
 /** The note over an older copy: board 11's `History didn’t refresh`. */
 export function cachedNote(

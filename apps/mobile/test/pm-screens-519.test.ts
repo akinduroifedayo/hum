@@ -10,6 +10,7 @@ import * as meterForm from "../src/pms/meter-form.ts";
 import * as meterPage from "../src/pms/meter-page.ts";
 import * as text from "../src/pms/meter-text.ts";
 import * as model from "../src/pms/model.ts";
+import * as controls from "../src/pms/state-controls.ts";
 import type { PmNode } from "../src/pms/store.ts";
 import {
   ASSET,
@@ -159,13 +160,14 @@ function entryOf(
     orders?: WorkOrder[];
     outcomes?: PmOutcome[];
     meters?: Map<string, ReturnType<typeof info>>;
+    asset?: Partial<model.PmAsset>;
   } = {},
 ) {
   const [entry] = model.pmEntries({
     nodes: [node(pm)],
     outcomes: more.outcomes ?? [],
     orders: more.orders ?? [],
-    assets: [asset],
+    assets: [{ ...asset, ...more.asset }],
     siteShare: 0.1,
     meters: more.meters ?? new Map([[RUN_HOURS, info(14_280, 11.3)]]),
     today,
@@ -699,5 +701,45 @@ describe("after a save on a meter PM (#519)", () => {
     assert.match(words?.note?.body ?? "", /keeps its due reading, 14,520 hr/);
     assert.match(words?.due ?? "", /14,520 hr/);
     assert.equal(meterPage.savedOrderWords({ open: null, pm: pmRow() }), null);
+  });
+});
+
+describe("a meter or combined PM that is paused or switched (#519 with #520)", () => {
+  const meterOnly = () => synced({ ...noTime });
+  const paused = { state: "out_of_service" as const };
+
+  it("flags the open order of a paused meter-only PM", () => {
+    const entry = entryOf(meterOnly(), { orders: [order()], asset: paused });
+    const flag = model
+      .stateNotes(entry, "UTC")
+      .find((note) => note.key === "flag");
+    assert.equal(flag?.title, "Planner flag · WO-1240 stays open");
+    assert.equal(
+      model.pausedLine(entry.view),
+      "Out of service · WO-1240 flagged",
+    );
+    assert.equal(
+      controls.orderFlag(order(), [meterOnly()], "out_of_service")?.title,
+      "Planner flag · Asset Out of service",
+    );
+  });
+
+  it("names the due reading when switching off and back on", () => {
+    const { view } = entryOf(pmRow({ ...noTime }), { orders: [order()] });
+    assert.match(
+      controls.switchConfirm("off", view).body[0] ?? "",
+      /WO-1240 stays open · Scheduled · Due .*14,520 hr/,
+    );
+    assert.match(
+      controls.switchedText("on", pmRow({ ...noTime })),
+      /Next due .*14,520 hr/,
+    );
+  });
+
+  it("doesn't promise a next date on a floating meter-only PM", () => {
+    const entry = entryOf(synced({ ...noTime, mode: "floating" }), {
+      orders: [order()],
+    });
+    assert.deepEqual(model.stateNotes(entry, "UTC"), []);
   });
 });

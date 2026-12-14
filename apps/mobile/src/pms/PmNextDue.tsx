@@ -1,5 +1,5 @@
 import { t as sessionText } from "@hum/i18n/session";
-import type { PmDueView, PmMeterNote } from "@hum/session";
+import { type PmDueView, type PmMeterNote, spokenText } from "@hum/session";
 import { spacing } from "@hum/tokens";
 import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
@@ -81,7 +81,11 @@ export function PmNextDue({
 function DueRow({ row }: { row: DueRowText }) {
   const { colors } = useShell();
   return (
-    <View accessible accessibilityLabel={row.spoken} style={styles.row}>
+    <View
+      accessible
+      accessibilityLabel={spokenText(row.spoken)}
+      style={styles.row}
+    >
       <View style={styles.lane}>
         <Icon name={row.icon} size={20} color={colors.textSecondary} />
       </View>

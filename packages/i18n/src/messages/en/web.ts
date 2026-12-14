@@ -5892,6 +5892,8 @@ export const web = {
     "Showing the saved PM. Dates and outcomes may have changed.",
   "web.pms.pmRefreshFailed": "Couldn’t refresh this PM. Showing the saved PM.",
   "web.pms.loading": "Loading PMs",
+  "web.pms.controlUnread":
+    "Hum’s answer didn’t arrive, and this PM couldn’t be read again. Check it before you try again.",
   "web.pms.loadingPm": "Loading PM",
   "web.pms.accessTitle": "You can’t open this PM",
   "web.pms.accessBody": "Your access to this site has changed.",

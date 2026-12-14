@@ -37,7 +37,7 @@ interface PmVersion {
   created_by_name: string | null;
 }
 
-/** `GET /pms/:id`, and what a save or skip answers. */
+/** `GET /pms/:id`, and what every change to the PM answers. */
 export interface PmDetail {
   pm: PmRow;
   version: PmVersion | null;
@@ -127,6 +127,16 @@ export function createPmsApi(fetchImpl: Fetch = humFetch) {
       ),
     skip: (site: string, id: string, body: Record<string, unknown>) =>
       call(`${pm(site, id)}/skip`, { method: "POST", body }, readPmDetail),
+    switchOff: (site: string, id: string, reason: string) =>
+      call(
+        `${pm(site, id)}/switch-off`,
+        { method: "POST", body: { reason } },
+        readPmDetail,
+      ),
+    switchOn: (site: string, id: string) =>
+      call(`${pm(site, id)}/switch-on`, { method: "POST" }, readPmDetail),
+    raise: (site: string, id: string) =>
+      call(`${pm(site, id)}/raise`, { method: "POST" }, readPmDetail),
     /** Newest first. */
     versions: (site: string, id: string) =>
       call(`${pm(site, id)}/versions`, { method: "GET" }, (body) => {
