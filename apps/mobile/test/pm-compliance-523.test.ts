@@ -506,6 +506,45 @@ describe("the PM compliance store", () => {
     assert.equal(cache.summary("d30")?.value.site.state, "on_target");
   });
 
+  it("ignores a delayed report answer after another range is refused", async () => {
+    const cache = complianceCache(memory(), SCOPE);
+    cache.saveSummary("d30", answer("on_target"), 7);
+    const { store, asked } = storeWith(cache);
+    const delayed = store.loadSummary(PM_COMPLIANCE_START);
+    const refusal = store.loadSummary({ kind: "days", days: 7 });
+    asked[1]?.pending.resolve({
+      kind: "refused",
+      error: { error: "not_found" },
+    });
+    await refusal;
+    asked[0]?.pending.resolve({ kind: "ok", value: answer("below_target") });
+    await delayed;
+
+    assert.equal(store.summary(PM_COMPLIANCE_START).saved, null);
+    assert.equal(cache.summary("d30"), null);
+  });
+
+  it("hides the report and saved copies as soon as a cycle read is refused", async () => {
+    const cache = complianceCache(memory(), SCOPE);
+    cache.saveSummary("d30", answer("on_target"), 7);
+    const { store, cyclesAsked } = storeWith(cache);
+    const scope: PmComplianceScope = { number: "late", group: { kind: "site" } };
+    assert.equal(store.summary(PM_COMPLIANCE_START).saved?.savedAt, 7);
+
+    const refusal = store.loadCycles(PM_COMPLIANCE_START, scope);
+    cyclesAsked[0]?.resolve({
+      kind: "refused",
+      error: { error: "not_found" },
+    });
+    await refusal;
+
+    assert.deepEqual(store.summary(PM_COMPLIANCE_START), {
+      saved: null,
+      status: "gone",
+    });
+    assert.equal(cache.summary("d30"), null);
+  });
+
   it("signs out when the session ended", async () => {
     const { store, asked, lost } = storeWith();
     const done = store.loadSummary(PM_COMPLIANCE_START);
