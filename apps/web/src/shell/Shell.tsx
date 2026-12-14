@@ -2493,6 +2493,7 @@ export function Shell({
               }
               assetPms={(asset) => (
                 <AssetPms
+                  key={asset.id}
                   asset={asset}
                   types={assets.assetTypes}
                   pms={pms}
