@@ -1,0 +1,593 @@
+import { perLanguage } from "@hum/i18n";
+import { t } from "@hum/i18n/session";
+import {
+  type AgentProposalField,
+  isAgentProposalField,
+  proposalFieldLabel,
+  roleWithArticle,
+} from "./agent-proposals.ts";
+import { bool, isObject, SessionViewError, str } from "./parse.ts";
+import {
+  type Action,
+  can,
+  level,
+  permissions,
+  type Role,
+  roles,
+} from "./roles.ts";
+
+/**
+ * Direct-write grants and read-only for outside agents (#573; AI rules 4, 6
+ * and 7, Foundation rule 10), shared by the server, the web app and the
+ * phone. A grant is one Role table row at one site, given by an Admin of that
+ * site, and works only while the agent's role there holds the row. Parsers
+ * here run at the client boundary, except `parseAgentGrantRequest` and
+ * `parseAgentReadOnlyRequest`, which the server runs.
+ */
+
+/** The rows an agent can write directly in V1, in DESIGN order (#575 adds its two). */
+export const GRANT_ACTIONS = [
+  "planWorkOrders",
+  "editWorkOrders",
+  "overridePriority",
+] as const satisfies readonly Action[];
+export type GrantAction = (typeof GRANT_ACTIONS)[number];
+
+export function isGrantAction(value: unknown): value is GrantAction {
+  return (GRANT_ACTIONS as readonly unknown[]).includes(value);
+}
+
+/** Display-only: backed by the document guard, not a Role table row. */
+export const APPROVE_DOCUMENT = "approveDocument" as const;
+export type AgentListAction = Action | typeof APPROVE_DOCUMENT;
+
+/**
+ * `grant`: has a switch. `never`: a person always does it (WO rule 2, AI rule
+ * 5). `read`: the agent makes it whenever its role allows, so it is off the
+ * list. `not_yet`: a write agents can't make yet.
+ */
+export type AgentRowKind = "grant" | "never" | "read" | "not_yet";
+
+const NEVER_ROWS = [
+  "approveSafetyProcedure",
+  "commentOnRecords",
+  "messageRequester",
+  "chooseReadinessChecks",
+  "markMachineOrToolsCheck",
+  "markPermitOrLockoutCheck",
+  "markPartsKittedCheck",
+] as const satisfies readonly Action[];
+
+const KINDS: Partial<Record<Action, Exclude<AgentRowKind, "not_yet">>> = {
+  planWorkOrders: "grant",
+  editWorkOrders: "grant",
+  overridePriority: "grant",
+  approveSafetyProcedure: "never",
+  commentOnRecords: "never",
+  messageRequester: "never",
+  chooseReadinessChecks: "never",
+  markMachineOrToolsCheck: "never",
+  markPermitOrLockoutCheck: "never",
+  markPartsKittedCheck: "never",
+  readSiteRecords: "read",
+  seeAuditTrail: "read",
+  exportAuditTrail: "read",
+  printQrLabels: "read",
+};
+
+export function agentRowKind(action: AgentListAction): AgentRowKind {
+  if (action === APPROVE_DOCUMENT) return "never";
+  return KINDS[action] ?? "not_yet";
+}
+
+export function isAgentListAction(value: unknown): value is AgentListAction {
+  return (
+    value === APPROVE_DOCUMENT ||
+    (typeof value === "string" && Object.hasOwn(permissions, value))
+  );
+}
+
+/** The roles an agent holds at one site, its company-level role included. */
+export interface AgentHeldRoles {
+  company: Role | null;
+  site: readonly Role[];
+}
+
+/** Whether a held role allows the row; a company-level row only for the company role. */
+export function agentHolds(held: AgentHeldRoles, action: Action): boolean {
+  if (level(action) === "company")
+    return held.company !== null && can(held.company, action);
+  const all = held.company ? [...held.site, held.company] : held.site;
+  return all.some((r) => can(r, action));
+}
+
+export interface AgentGrantListRow<A extends AgentListAction> {
+  action: A;
+  /** The Role table's words. */
+  label: string;
+}
+
+/** The grant list at one site for the agent's roles there. */
+export interface AgentGrantList {
+  /** The rows with a switch that its role holds. */
+  grants: AgentGrantListRow<GrantAction>[];
+  /** Writes its role holds that agents can't make yet, in Role table order. */
+  not_yet: AgentGrantListRow<Action>[];
+  /** Always shown, whatever its role. */
+  never: AgentGrantListRow<AgentListAction>[];
+  /** Its most senior role there, for `<N> more a Planner can do`. */
+  role: Role | null;
+}
+
+export function agentRowLabel(action: AgentListAction): string {
+  return action === APPROVE_DOCUMENT
+    ? t("session.agentGrants.approveDocument")
+    : permissions[action].specLabel;
+}
+
+export function agentGrantList(held: AgentHeldRoles): AgentGrantList {
+  const row = <A extends AgentListAction>(action: A) => ({
+    action,
+    label: agentRowLabel(action),
+  });
+  const all = held.company ? [...held.site, held.company] : held.site;
+  return {
+    grants: GRANT_ACTIONS.filter((a) => agentHolds(held, a)).map(row),
+    not_yet: (Object.keys(permissions) as Action[])
+      .filter((a) => agentRowKind(a) === "not_yet" && agentHolds(held, a))
+      .map(row),
+    never: [...NEVER_ROWS, APPROVE_DOCUMENT].map(row),
+    role: roles.findLast((r) => all.includes(r)) ?? null,
+  };
+}
+
+/** Why Hum refused a grant. Each comes with a plain `reason` (`agentGrantReason`). */
+export type AgentGrantCode =
+  /** 403: a person always does this (#551). */
+  | "never_for_agents"
+  /** 403: agents can't make this write yet. */
+  | "not_yet_for_agents"
+  /** 400: a read the agent already makes whenever its role allows. */
+  | "no_grant_needed"
+  /** 403: the agent's role at the site doesn't hold the row. */
+  | "role_refused";
+
+export interface AgentGrantRefusal {
+  error: AgentGrantCode;
+  reason: string;
+}
+
+export function agentGrantReason(code: AgentGrantCode): string {
+  switch (code) {
+    case "never_for_agents":
+      return t("session.agentGrants.refused.never");
+    case "not_yet_for_agents":
+      return t("session.agentGrants.refused.notYet");
+    case "no_grant_needed":
+      return t("session.agentGrants.refused.read");
+    case "role_refused":
+      return t("session.agentGrants.refused.role");
+  }
+}
+
+export function isAgentGrantCode(value: unknown): value is AgentGrantCode {
+  return (
+    value === "never_for_agents" ||
+    value === "not_yet_for_agents" ||
+    value === "no_grant_needed" ||
+    value === "role_refused"
+  );
+}
+
+/** The body of `PUT /api/agents/:id/grants`: switch one row at one site. */
+export interface AgentGrantRequest {
+  site_id: string;
+  action: AgentListAction;
+  on: boolean;
+}
+
+/** The body of `PUT /api/agents/:id/read-only`. */
+export interface AgentReadOnlyRequest {
+  on: boolean;
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** An unknown row is `bad_request`; whether it may be granted is the server's call. */
+export function parseAgentGrantRequest(
+  body: unknown,
+): AgentGrantRequest | { error: "bad_request" } {
+  const bad = { error: "bad_request" } as const;
+  if (!isObject(body)) return bad;
+  const { site_id, action, on } = body;
+  if (typeof site_id !== "string" || !UUID.test(site_id)) return bad;
+  if (!isAgentListAction(action) || typeof on !== "boolean") return bad;
+  return { site_id: site_id.toLowerCase(), action, on };
+}
+
+export function parseAgentReadOnlyRequest(
+  body: unknown,
+): AgentReadOnlyRequest | { error: "bad_request" } {
+  if (!isObject(body) || typeof body.on !== "boolean")
+    return { error: "bad_request" };
+  return { on: body.on };
+}
+
+/** A live grant, as its site's Admins see it. */
+export interface AgentGrant {
+  action: GrantAction;
+  given_at: string;
+  /** Null when no person is named. */
+  given_by_name: string | null;
+  /** The signed-in person gave it: `Recorded with your name`. */
+  given_by_you: boolean;
+}
+
+/**
+ * Grants at one site where the agent holds a role and the signed-in person
+ * is Admin. A grant whose row its role no longer holds is left out; it
+ * counts again if the role returns.
+ */
+export interface AgentSiteGrants {
+  site_id: string;
+  code: string;
+  grants: AgentGrant[];
+}
+
+export interface AgentReadOnly {
+  at: string;
+  /** Null when no person is named. */
+  by_name: string | null;
+}
+
+/** How a proposal ended, for `Confirmed by Priya Nair`. */
+export interface AgentActivityOutcome {
+  state: "confirmed" | "edited" | "rejected" | "closed";
+  by_name: string | null;
+}
+
+/** One granted write or proposal from the audit trail, each once. */
+export interface AgentActivityItem {
+  kind: "wrote" | "proposed";
+  /** The write's audit entry, or the proposal. */
+  id: string;
+  /** Null for a proposed new work order. */
+  work_order_id: string | null;
+  code: string | null;
+  fields: AgentProposalField[];
+  at: string;
+  /** A decided proposal's outcome; null for a write or a waiting proposal. */
+  outcome: AgentActivityOutcome | null;
+}
+
+/**
+ * Last activity (#553): only entries at sites and on records the signed-in
+ * person can read, filtered before the newest are taken. No reads are kept.
+ */
+export interface AgentActivity {
+  last_change: AgentActivityItem | null;
+  /** Newest first, at most 10. */
+  recent: AgentActivityItem[];
+}
+
+function object(value: unknown, path: string): Record<string, unknown> {
+  if (!isObject(value)) throw new SessionViewError(`${path} is not an object`);
+  return value;
+}
+
+function list<T>(
+  value: unknown,
+  path: string,
+  read: (item: unknown, path: string) => T,
+): T[] {
+  if (!Array.isArray(value))
+    throw new SessionViewError(`${path} is not a list`);
+  return value.map((item, i) => read(item, `${path}[${i}]`));
+}
+
+function nullable<T>(value: unknown, read: (value: unknown) => T): T | null {
+  return value === null || value === undefined ? null : read(value);
+}
+
+function grantAction(value: unknown, path: string): GrantAction {
+  if (!isGrantAction(value))
+    throw new SessionViewError(`${path} is not a grant`);
+  return value;
+}
+
+export function parseAgentSiteGrants(
+  value: unknown,
+  path = "grants",
+): AgentSiteGrants[] {
+  return list(value, path, (item, at) => {
+    const site = object(item, at);
+    return {
+      site_id: str(site.site_id, `${at}.site_id`),
+      code: str(site.code, `${at}.code`),
+      grants: list(site.grants, `${at}.grants`, (g, gp) => {
+        const body = object(g, gp);
+        return {
+          action: grantAction(body.action, `${gp}.action`),
+          given_at: str(body.given_at, `${gp}.given_at`),
+          given_by_name: nullable(body.given_by_name, (n) =>
+            str(n, `${gp}.given_by_name`),
+          ),
+          given_by_you: bool(body.given_by_you, `${gp}.given_by_you`),
+        };
+      }),
+    };
+  });
+}
+
+export function parseAgentReadOnly(
+  value: unknown,
+  path = "read_only",
+): AgentReadOnly | null {
+  return nullable(value, (v) => {
+    const body = object(v, path);
+    return {
+      at: str(body.at, `${path}.at`),
+      by_name: nullable(body.by_name, (n) => str(n, `${path}.by_name`)),
+    };
+  });
+}
+
+const OUTCOMES = ["confirmed", "edited", "rejected", "closed"] as const;
+
+function activityItem(value: unknown, path: string): AgentActivityItem {
+  const body = object(value, path);
+  if (body.kind !== "wrote" && body.kind !== "proposed")
+    throw new SessionViewError(`${path}.kind is not an activity`);
+  return {
+    kind: body.kind,
+    id: str(body.id, `${path}.id`),
+    work_order_id: nullable(body.work_order_id, (v) =>
+      str(v, `${path}.work_order_id`),
+    ),
+    code: nullable(body.code, (v) => str(v, `${path}.code`)),
+    fields: list(body.fields, `${path}.fields`, (f, fp) => {
+      if (!isAgentProposalField(f))
+        throw new SessionViewError(`${fp} is not a field`);
+      return f;
+    }),
+    at: str(body.at, `${path}.at`),
+    outcome: nullable(body.outcome, (v) => {
+      const outcome = object(v, `${path}.outcome`);
+      const state = OUTCOMES.find((s) => s === outcome.state);
+      if (!state)
+        throw new SessionViewError(`${path}.outcome.state is not an outcome`);
+      return {
+        state,
+        by_name: nullable(outcome.by_name, (n) =>
+          str(n, `${path}.outcome.by_name`),
+        ),
+      };
+    }),
+  };
+}
+
+export function parseAgentActivity(
+  value: unknown,
+  path = "activity",
+): AgentActivity {
+  const body = object(value, path);
+  return {
+    last_change: nullable(body.last_change, (v) =>
+      activityItem(v, `${path}.last_change`),
+    ),
+    recent: list(body.recent, `${path}.recent`, activityItem),
+  };
+}
+
+/**
+ * What an agent's call answers when a grant applied it (200), beside the
+ * 202 `{ proposal }` of a call that became a proposal.
+ */
+export interface AgentWritten {
+  work_order_id: string;
+  code: string;
+  /** The fields the call wrote. */
+  fields: AgentProposalField[];
+  /** Every Role table row the call used. */
+  under_grants: GrantAction[];
+}
+
+export interface AgentWrittenAnswer {
+  written: AgentWritten;
+}
+
+export function parseAgentWrittenAnswer(value: unknown): AgentWrittenAnswer {
+  const body = object(object(value, "answer").written, "written");
+  return {
+    written: {
+      work_order_id: str(body.work_order_id, "written.work_order_id"),
+      code: str(body.code, "written.code"),
+      fields: list(body.fields, "written.fields", (f, fp) => {
+        if (!isAgentProposalField(f))
+          throw new SessionViewError(`${fp} is not a field`);
+        return f;
+      }),
+      under_grants: list(
+        body.under_grants,
+        "written.under_grants",
+        grantAction,
+      ),
+    },
+  };
+}
+
+/** The agent settings' words (#554), in DESIGN's text. */
+export const agentGrantCopy = perLanguage(
+  () =>
+    ({
+      title: t("session.agentGrants.title"),
+      titleAt: (site: string) => t("session.agentGrants.titleAt", { site }),
+      help: t("session.agentGrants.help"),
+      pausedHelp: (agent: string) =>
+        t("session.agentGrants.pausedHelp", { agent }),
+      proposalsOnly: t("session.agentGrants.proposalsOnly"),
+      paused: t("session.agentGrants.paused"),
+      notYetLine: t("session.agentGrants.notYetLine"),
+      notYet: t("session.agentGrants.notYet"),
+      neverLine: t("session.agentGrants.neverLine"),
+      never: t("session.agentGrants.never"),
+      noSite: (agent: string) => t("session.agentGrants.noSite", { agent }),
+      readOnly: t("session.agentGrants.readOnly"),
+      readOnlyHelp: t("session.agentGrants.readOnlyHelp"),
+      lastActivity: t("session.agentGrants.lastActivity"),
+      lastChange: t("session.agentGrants.lastChange"),
+      lastChangeNone: t("session.agentGrants.lastChangeNone"),
+      keyLastUsed: t("session.agentGrants.keyLastUsed"),
+      notUsedYet: t("session.agentGrants.notUsedYet"),
+      recent: t("session.agentGrants.recent"),
+      openInAuditTrail: t("session.agentGrants.openInAuditTrail"),
+    }) as const,
+);
+
+/**
+ * A switched-on row's sub-line. The override row names who gave it: the
+ * reader (`your name`) or the Admin. `date` is already formatted (`2 Dec`).
+ */
+export function agentGrantOnLine(
+  action: GrantAction,
+  grant: Pick<AgentGrant, "given_by_name" | "given_by_you">,
+  date: string,
+): string {
+  switch (action) {
+    case "planWorkOrders":
+      return t("session.agentGrants.on.plan");
+    case "editWorkOrders":
+      return t("session.agentGrants.on.edit");
+    case "overridePriority":
+      return grant.given_by_you || grant.given_by_name === null
+        ? t("session.agentGrants.on.overrideYours", { date })
+        : t("session.agentGrants.on.override", {
+            name: grant.given_by_name,
+            date,
+          });
+  }
+}
+
+/** `<N> more a Planner can do · not yet for agents`. */
+export function agentNotYetSummary(list: AgentGrantList): string {
+  return t("session.agentGrants.notYetMore", {
+    count: list.not_yet.length,
+    role: list.role ? roleWithArticle(list.role) : "",
+  });
+}
+
+/** The toast after a switch, repeating the row's promise. */
+export function agentGrantToast(
+  agent: string,
+  action: GrantAction,
+  site: string,
+  on: boolean,
+): string {
+  const row = agentRowLabel(action);
+  if (!on) return t("session.agentGrants.toast.off", { agent, row, site });
+  switch (action) {
+    case "planWorkOrders":
+      return t("session.agentGrants.toast.plan", { agent, site });
+    case "editWorkOrders":
+      return t("session.agentGrants.toast.edit", { agent, site });
+    default:
+      return t("session.agentGrants.toast.on", { agent, row, site });
+  }
+}
+
+/** A People row's trailing meta: `2 direct-write grants`, or `Proposals only`. */
+export function agentGrantCount(count: number): string {
+  return count === 0
+    ? t("session.agentGrants.proposalsOnly")
+    : t("session.agentGrants.count", { count });
+}
+
+/** The roles line's count: `D02 · Planner · 2`. */
+export function agentRolesLine(
+  site: string,
+  roleNames: readonly string[],
+  count: number,
+): string {
+  return t("session.agentGrants.rolesLine", {
+    site,
+    roles: roleNames.join(", "),
+    count,
+  });
+}
+
+/** `Written by Plant Copilot under grant · 09:12`; `time` is in the site's clock. */
+export function writtenUnderGrantLine(agent: string, time: string): string {
+  return t("session.agentGrants.written", { agent, time });
+}
+
+/**
+ * The proposal block's paused note. A reader who can't decide isn't told
+ * it waits for them.
+ */
+export function pausedLine(
+  agent: string,
+  readOnly: AgentReadOnly,
+  time: string,
+  mayDecide: boolean,
+): string {
+  const name = readOnly.by_name ?? t("session.agentProposals.someone");
+  return mayDecide
+    ? t("session.agentGrants.pausedNote", { agent, name, time })
+    : t("session.agentGrants.pausedNoteReader", { agent, name, time });
+}
+
+function activityWhat(item: AgentActivityItem): string {
+  const [only] = item.fields;
+  return item.fields.length === 1 && only
+    ? proposalFieldLabel(only)
+    : t("session.agentGrants.fields", { count: item.fields.length });
+}
+
+/** `Wrote · Scheduled · WO-1051 · 09:12` or `Proposed · 3 fields · WO-1042 · 08:12`. */
+export function agentActivityLine(
+  item: AgentActivityItem,
+  time: string,
+): string {
+  const code = item.code ?? t("session.agentGrants.newWorkOrder");
+  const what = activityWhat(item);
+  return item.kind === "wrote"
+    ? t("session.agentGrants.wrote", { what, code, time })
+    : t("session.agentGrants.proposed", { what, code, time });
+}
+
+/** `Confirmed by Priya Nair`; null while it waits, and for a write. */
+export function agentActivityOutcome(item: AgentActivityItem): string | null {
+  const outcome = item.outcome;
+  if (!outcome) return null;
+  const name = outcome.by_name ?? t("session.agentProposals.someone");
+  switch (outcome.state) {
+    case "confirmed":
+      return t("session.agentGrants.outcome.confirmed", { name });
+    case "edited":
+      return t("session.agentGrants.outcome.edited", { name });
+    case "rejected":
+      return t("session.agentGrants.outcome.rejected", { name });
+    case "closed":
+      return t("session.agentGrants.outcome.closed");
+  }
+}
+
+/** `Proposed a change to WO-1042 · 08:12`, or `Last change: none yet`. */
+export function agentLastChangeLine(
+  item: AgentActivityItem | null,
+  time: string,
+): string {
+  if (!item) return t("session.agentGrants.lastChangeNone");
+  if (item.code === null)
+    return t("session.agentGrants.last.proposedNew", { time });
+  return item.kind === "wrote"
+    ? t("session.agentGrants.last.wrote", { code: item.code, time })
+    : t("session.agentGrants.last.proposed", { code: item.code, time });
+}
+
+/** `…7Q2m · 09:12`, or `…7Q2m · Not used yet`. */
+export function keyLastUsedLine(lastFour: string, time: string | null): string {
+  return time === null
+    ? t("session.agentGrants.keyNotUsed", { key: lastFour })
+    : t("session.agentGrants.keyUsed", { key: lastFour, time });
+}

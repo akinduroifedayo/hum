@@ -164,6 +164,8 @@ export interface AuditEntryView {
   reason: string | null;
   /** A work order change confirmed from an agent's proposal: the agent's name (#572). */
   proposedBy?: string;
+  /** A change an agent wrote under grants: each Role table row it used, in words (#573). */
+  underGrant?: string[];
   /**
    * An add from a nameplate photo (#178): the AI line (`Hum read 8 fields.
    * Priya confirmed all 8 as read.`) and the ledger's `Hum read 8 ·
@@ -211,6 +213,15 @@ export function auditEntryTitle(entry: AuditEntryView, ledger = false): string {
 export function auditProposedBy(entry: AuditEntryView): string | null {
   return entry.proposedBy
     ? t("session.audit.auditProposedBy", { agent: entry.proposedBy })
+    : null;
+}
+
+/** `Under grant: Create, assign and schedule work orders`, the detail line of a granted write. */
+export function auditUnderGrant(entry: AuditEntryView): string | null {
+  return entry.underGrant?.length
+    ? t("session.audit.auditUnderGrant", {
+        rows: entry.underGrant.join(t("session.audit.auditUnderGrantJoin")),
+      })
     : null;
 }
 

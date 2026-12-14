@@ -1,4 +1,14 @@
 import { t } from "@hum/i18n/session";
+import {
+  type AgentActivity,
+  type AgentGrantRefusal,
+  type AgentReadOnly,
+  type AgentSiteGrants,
+  isAgentGrantCode,
+  parseAgentActivity,
+  parseAgentReadOnly,
+  parseAgentSiteGrants,
+} from "./agent-grants.ts";
 import { bool, isObject, role, SessionViewError, str } from "./parse.ts";
 import {
   type AddPersonRequest,
@@ -55,6 +65,10 @@ export interface AgentRow {
   key_endings: string[];
   /** The signed-in person may issue and revoke its keys. */
   may_act: boolean;
+  /** Switched read-only (#573): it makes no changes or proposals. Always sent; optional for older readers. */
+  read_only?: boolean;
+  /** Its live grants at the listed site; null unless the signed-in person is Admin there. */
+  grant_count?: number | null;
 }
 
 /** `GET /api/people?site=`: the people, and the agents beside them (#552). */
@@ -114,6 +128,15 @@ export interface AgentDetail {
   /** As in `PeopleView`: where the role forms offer Requester (#287). */
   sign_in_sites: string[];
   admins: AgentAdmins;
+  /** When it was switched read-only, and by whom; null while it isn't (#573). */
+  read_only?: AgentReadOnly | null;
+  /**
+   * Live grants at each site where it holds a role and the signed-in person
+   * is Admin, in `sites` order. No other site's grants are sent.
+   */
+  grants?: AgentSiteGrants[];
+  /** Last activity (#553), from what the signed-in person can read. */
+  activity?: AgentActivity;
 }
 
 /** The body of `POST /api/agents`. */
@@ -153,7 +176,8 @@ export type AgentProblem =
 /** The `error` of every 4xx answer from the agents API. */
 export type AgentError =
   | Exclude<PeopleError, { error: "invalid" | "email_taken" }>
-  | { error: "invalid"; field: AgentField; problem: AgentProblem };
+  | { error: "invalid"; field: AgentField; problem: AgentProblem }
+  | AgentGrantRefusal;
 
 /**
  * Why Hum refused a call made with an agent's key. Each comes with a plain
@@ -167,7 +191,9 @@ export type AgentCallCode =
   /** 403: a person always does this, whatever an agent's role. */
   | "person_only"
   /** 403: agents can't do this through the API yet. */
-  | "not_yet_for_agents";
+  | "not_yet_for_agents"
+  /** 403: an Admin switched the agent read-only; reads still work (#573). */
+  | "agent_read_only";
 
 export interface AgentCallError {
   error: AgentCallCode;
@@ -184,6 +210,8 @@ export function agentCallReason(code: AgentCallCode): string {
       return t("session.agents.call.personOnly");
     case "not_yet_for_agents":
       return t("session.agents.call.notYet");
+    case "agent_read_only":
+      return t("session.agents.call.readOnly");
   }
 }
 
@@ -262,6 +290,17 @@ export function parseAgentRow(value: unknown, path = "agent"): AgentRow {
     roles: list(body.roles, `${path}.roles`, role),
     key_endings: list(body.key_endings, `${path}.key_endings`, str),
     may_act: bool(body.may_act, `${path}.may_act`),
+    // A server before #573 sends neither.
+    ...(body.read_only === undefined
+      ? {}
+      : { read_only: bool(body.read_only, `${path}.read_only`) }),
+    ...(body.grant_count === undefined
+      ? {}
+      : {
+          grant_count: nullable(body.grant_count, (n) =>
+            count(n, `${path}.grant_count`),
+          ),
+        }),
   };
 }
 
@@ -324,6 +363,16 @@ export function parseAgentDetail(value: unknown, path = "agent"): AgentDetail {
       company: bool(admins.company, `${path}.admins.company`),
       yours: siteRefs(admins.yours, `${path}.admins.yours`),
     },
+    // A server before #573 sends none of these.
+    ...(body.read_only === undefined
+      ? {}
+      : { read_only: parseAgentReadOnly(body.read_only, `${path}.read_only`) }),
+    ...(body.grants === undefined
+      ? {}
+      : { grants: parseAgentSiteGrants(body.grants, `${path}.grants`) }),
+    ...(body.activity === undefined
+      ? {}
+      : { activity: parseAgentActivity(body.activity, `${path}.activity`) }),
   };
 }
 
@@ -372,6 +421,13 @@ export function parseAgentError(body: unknown): AgentError | null {
     case "signed_out":
     case "session_ended":
       return { error: body.error };
+    case "never_for_agents":
+    case "not_yet_for_agents":
+    case "no_grant_needed":
+    case "role_refused":
+      return isAgentGrantCode(body.error) && typeof body.reason === "string"
+        ? { error: body.error, reason: body.reason }
+        : null;
     case "invalid":
       return isAgentField(body.field) && typeof body.problem === "string"
         ? {
@@ -393,6 +449,7 @@ export function parseAgentCallError(body: unknown): AgentCallError | null {
     case "too_many_requests":
     case "person_only":
     case "not_yet_for_agents":
+    case "agent_read_only":
       return { error: body.error, reason: body.reason };
     default:
       return null;

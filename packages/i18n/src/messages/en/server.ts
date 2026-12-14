@@ -321,6 +321,10 @@ export const server = {
   "server.audit.agent.added": "Connected as an outside agent",
   "server.audit.agent.keyIssued": "Agent key issued, ending {lastFour}",
   "server.audit.agent.keyRevoked": "Agent key revoked, ending {lastFour}",
+  "server.audit.agent.grantGiven": "Direct-write grant given · {row}",
+  "server.audit.agent.grantRemoved": "Direct-write grant removed · {row}",
+  "server.audit.agent.readOnlyOn": "Switched to read-only",
+  "server.audit.agent.readOnlyOff": "Read-only switched off",
   "server.audit.agentProposal.made": {
     one: "Agent proposal made · {count} field",
     other: "Agent proposal made · {count} fields",

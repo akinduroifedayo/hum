@@ -280,6 +280,8 @@ export const session = {
   "session.audit.auditEntryTitle.2": "Edited {name}",
   "session.audit.auditEntryTitle.3": "Edited {length} fields",
   "session.audit.auditProposedBy": "Proposed by {agent}",
+  "session.audit.auditUnderGrant": "Under grant: {rows}",
+  "session.audit.auditUnderGrantJoin": "; ",
   "session.checklist.checklistStepKindLabels.pass_fail": "Pass / Fail",
   "session.checklist.checklistStepKindLabels.reading": "Reading",
   "session.checklist.checklistStepKindLabels.note": "Note",
@@ -1012,6 +1014,12 @@ export const session = {
   "session.notifications.what.agentKeyRevoked": "Agent key revoked",
   "session.notifications.what.agentProposalMade": "Agent proposal made",
   "session.notifications.what.agentProposalDecided": "Agent proposal decided",
+  "session.notifications.what.agentGrantGiven":
+    "Agent direct-write grant given",
+  "session.notifications.what.agentGrantRemoved":
+    "Agent direct-write grant removed",
+  "session.notifications.what.agentReadOnlyOn": "Agent switched to read-only",
+  "session.notifications.what.agentReadOnlyOff": "Agent read-only switched off",
   "session.agentProposals.field.title": "Title",
   "session.agentProposals.field.workType": "Work type",
   "session.agentProposals.field.subType": "Sub-type",
@@ -1101,6 +1109,85 @@ export const session = {
     "Too many requests. Wait, then try again.",
   "session.agents.call.personOnly": "A person always does this.",
   "session.agents.call.notYet": "Not yet for agents.",
+  "session.agents.call.readOnly":
+    "This agent is read-only, so it makes no new changes or proposals. Reads still work.",
+  "session.agentGrants.approveDocument": "Approve a document",
+  "session.agentGrants.refused.never":
+    "A person always does this, so it can’t be granted.",
+  "session.agentGrants.refused.notYet":
+    "Agents can’t do this yet, so it can’t be granted.",
+  "session.agentGrants.refused.read":
+    "The agent makes this read whenever its role allows, so it needs no grant.",
+  "session.agentGrants.refused.role":
+    "The agent’s role at this site can’t do this. A grant never goes past the agent’s role.",
+  "session.agentGrants.title": "Direct-write grants",
+  "session.agentGrants.titleAt": "Direct-write grants at {site}",
+  "session.agentGrants.help":
+    "A grant lets the agent write directly instead of proposing. One grant is one thing its role may do, at one site. It never goes past the agent’s role.",
+  "session.agentGrants.pausedHelp": "Paused while {agent} is read-only.",
+  "session.agentGrants.proposalsOnly": "Proposals only",
+  "session.agentGrants.paused": "Paused",
+  "session.agentGrants.notYetLine": "Agents can’t do this yet",
+  "session.agentGrants.notYet": "Not yet for agents",
+  "session.agentGrants.notYetMore": {
+    one: "{count} more {role} can do · not yet for agents",
+    other: "{count} more {role} can do · not yet for agents",
+  },
+  "session.agentGrants.neverLine": "A person always does this",
+  "session.agentGrants.never": "Can’t be granted",
+  "session.agentGrants.noSite":
+    "You’re not Admin at any of {agent}’s sites, so you can’t change its grants.",
+  "session.agentGrants.readOnly": "Read-only",
+  "session.agentGrants.readOnlyHelp":
+    "Stops every write and every new proposal. Grants are paused and come back when you switch this off. Proposals already waiting stay for a person to decide.",
+  "session.agentGrants.on.plan":
+    "Assigns and schedules directly. New work orders are still proposals.",
+  "session.agentGrants.on.edit":
+    "Writes work type, sub-type and estimate directly. Titles and descriptions are still proposals.",
+  "session.agentGrants.on.overrideYours":
+    "Writes directly. Recorded with your name, {date}.",
+  "session.agentGrants.on.override":
+    "Writes directly. Recorded with {name}’s name, {date}.",
+  "session.agentGrants.toast.plan":
+    "{agent} now assigns and schedules work orders directly at {site}. New work orders are still proposals.",
+  "session.agentGrants.toast.edit":
+    "{agent} now writes work type, sub-type and estimate directly at {site}. Titles and descriptions are still proposals.",
+  "session.agentGrants.toast.on":
+    "{agent} now writes directly: {row} at {site}.",
+  "session.agentGrants.toast.off": "{agent} now proposes: {row} at {site}.",
+  "session.agentGrants.count": {
+    one: "{count} direct-write grant",
+    other: "{count} direct-write grants",
+  },
+  "session.agentGrants.rolesLine": "{site} · {roles} · {count}",
+  "session.agentGrants.written": "Written by {agent} under grant · {time}",
+  "session.agentGrants.pausedNote":
+    "{agent} is read-only. {name} switched it at {time}. It makes no new changes. This proposal came before, so it waits for you.",
+  "session.agentGrants.pausedNoteReader":
+    "{agent} is read-only. {name} switched it at {time}. It makes no new changes. This proposal came before.",
+  "session.agentGrants.lastActivity": "Last activity",
+  "session.agentGrants.lastChange": "Last change",
+  "session.agentGrants.lastChangeNone": "Last change: none yet",
+  "session.agentGrants.last.wrote": "Wrote a change to {code} · {time}",
+  "session.agentGrants.last.proposed": "Proposed a change to {code} · {time}",
+  "session.agentGrants.last.proposedNew": "Proposed a new work order · {time}",
+  "session.agentGrants.keyLastUsed": "Key last used",
+  "session.agentGrants.notUsedYet": "Not used yet",
+  "session.agentGrants.keyUsed": "…{key} · {time}",
+  "session.agentGrants.keyNotUsed": "…{key} · Not used yet",
+  "session.agentGrants.recent": "Recent",
+  "session.agentGrants.openInAuditTrail": "Open in audit trail",
+  "session.agentGrants.newWorkOrder": "New work order",
+  "session.agentGrants.fields": {
+    one: "{count} field",
+    other: "{count} fields",
+  },
+  "session.agentGrants.wrote": "Wrote · {what} · {code} · {time}",
+  "session.agentGrants.proposed": "Proposed · {what} · {code} · {time}",
+  "session.agentGrants.outcome.confirmed": "Confirmed by {name}",
+  "session.agentGrants.outcome.edited": "Edited and confirmed by {name}",
+  "session.agentGrants.outcome.rejected": "Rejected by {name}",
+  "session.agentGrants.outcome.closed": "Closed with the work order",
   "session.notificationSettings.events.pmSummary":
     "Daily summary of PM work orders",
   "session.pm-state.on": "On",
