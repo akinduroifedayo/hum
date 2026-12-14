@@ -154,6 +154,8 @@ import {
   LeaveDialog,
   PrioritySettingsPage,
 } from "../priority/PrioritySettingsPage.tsx";
+import { PmComplianceReport } from "../reports/PmComplianceReport.tsx";
+import { usePmCompliance } from "../reports/usePmCompliance.ts";
 import { createRequestLinksApi } from "../request-links-api.ts";
 import { requestLinksCopy } from "../request-links-copy.ts";
 import { requestRoute } from "../request-view-model.ts";
@@ -814,6 +816,13 @@ export function Shell({
     pms.openPm(id);
     setPage("pms");
   };
+  const pmCompliance = usePmCompliance({
+    may: pms.may.read,
+    siteId: site.id,
+    active: settings === "reports",
+    online: sites.online,
+    onSignedOut: sites.onSitesChanged,
+  });
   const openPmVersion = (
     id: string,
     number: number,
@@ -1980,6 +1989,19 @@ export function Shell({
               onOpenAsset={reopenAsset}
               onDirty={dirtyFor.pms}
               me={session.person.name}
+              onBackToReport={() => setPage("reports")}
+            />
+          ) : settings === "reports" ? (
+            <PmComplianceReport
+              pmc={pmCompliance}
+              siteName={site.name}
+              timeZone={site.time_zone}
+              layout={layout}
+              narrow={nav === "bar"}
+              onOpenPm={(id) => {
+                pms.openPm(id, "pm-compliance");
+                setPage("pms");
+              }}
             />
           ) : settings === "conflicts" ? (
             <ConflictInboxPage

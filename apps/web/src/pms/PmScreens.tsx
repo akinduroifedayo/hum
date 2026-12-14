@@ -157,6 +157,8 @@ interface PageProps {
   onDirty: (dirty: boolean) => void;
   /** The reader's own name, so a drafted PM's notes can say `you` (#525). */
   me?: string;
+  /** Back to the PM compliance report, for a PM opened from it (#523). */
+  onBackToReport?: () => void;
 }
 
 export function PmsPage(props: PageProps) {
@@ -173,7 +175,16 @@ export function PmsPage(props: PageProps) {
     );
   const screen = pms.screen;
   if (screen.kind === "page")
-    return <PmRecord key={screen.id} id={screen.id} {...props} />;
+    return (
+      <PmRecord
+        key={screen.id}
+        id={screen.id}
+        {...props}
+        {...(screen.from === "pm-compliance" && props.onBackToReport
+          ? { onBack: props.onBackToReport }
+          : {})}
+      />
+    );
   if (screen.kind === "setup")
     return <PmSetup key={screen.id ?? "new"} id={screen.id} {...props} />;
   if (screen.kind === "versions")
@@ -531,11 +542,22 @@ function Crumbs({
   pms,
   current,
   onList,
+  onBack,
 }: {
   pms: Pms;
   current: string;
   onList?: () => void;
+  onBack?: (() => void) | undefined;
 }) {
+  if (onBack)
+    return (
+      <header className="sheet-head pm-head">
+        <button type="button" className="at-crumb pm-back" onClick={onBack}>
+          <Icon id="chevron-right" size={14} />
+          {t("web.pm-compliance.backToReport")}
+        </button>
+      </header>
+    );
   return (
     <header className="sheet-head pm-head">
       <ol className="sheet-crumbs is-chevron at-crumbs pm-crumbs">
@@ -632,7 +654,8 @@ function PmRecord({
   notify,
   onOpenWorkOrder,
   onOpenAsset,
-}: PageProps & { id: string }) {
+  onBack,
+}: PageProps & { id: string; onBack?: () => void }) {
   const heading = useHeading<HTMLHeadingElement>();
   const today = siteToday(new Date(), timeZone);
   const detail = pms.detail.saved?.value ?? null;
@@ -648,7 +671,7 @@ function PmRecord({
   if (!detail)
     return (
       <section className="shell-sheet pm-sheet">
-        <Crumbs pms={pms} current={t("web.pms.crumbRecord")} />
+        <Crumbs pms={pms} current={t("web.pms.crumbRecord")} onBack={onBack} />
         <div className="pm-body">
           <DetailMissing pms={pms} heading={t("web.pms.crumbRecord")} />
         </div>
@@ -676,7 +699,7 @@ function PmRecord({
 
   return (
     <section className="shell-sheet pm-sheet">
-      <Crumbs pms={pms} current={t("web.pms.crumbRecord")} />
+      <Crumbs pms={pms} current={t("web.pms.crumbRecord")} onBack={onBack} />
       <div className="pm-body">
         <div className="pm-nameplate">
           <div className="pm-nameplate-text">
