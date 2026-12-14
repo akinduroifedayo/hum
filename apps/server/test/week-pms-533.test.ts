@@ -498,8 +498,8 @@ it("never groups a route's work order, on a location whose asset has a group due
     `/api/work-orders/${orders.belt}`,
   );
   // Two weekly routes past the mixer, both due Wed 16 like its belt check.
-  const makeRoute = (title: string) =>
-    api<{ id: string }>(
+  const makeRoute = async (title: string) => {
+    const { pm } = await api<{ pm: { id: string } }>(
       "Planner",
       "POST",
       `/api/sites/${site}/routes`,
@@ -513,10 +513,12 @@ it("never groups a route's work order, on a location whose asset has a group due
       },
       201,
     );
+    return pm.id;
+  };
   const north = await makeRoute("North round");
   const south = await makeRoute("South round");
   await runPmSweep(h.appPool, clock);
-  const routes = [await plannedOrder(north.id), await plannedOrder(south.id)];
+  const routes = [await plannedOrder(north), await plannedOrder(south)];
 
   const { pms } = await api<WeekAnswer>("Planner", "GET", `${week()}/pms`);
   assert.deepEqual(
