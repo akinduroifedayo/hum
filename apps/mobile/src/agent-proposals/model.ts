@@ -564,7 +564,6 @@ export function editValue(
   const trimmed = text.trim();
   switch (control) {
     case "text":
-      return trimmed === "" ? undefined : trimmed;
     case "multiline":
       return trimmed === "" ? null : trimmed;
     case "hours": {
@@ -712,6 +711,14 @@ export function editedValue(
   return raw;
 }
 
+/** Typed fields that can't be saved blank, as on the web. */
+const REQUIRED: readonly AgentProposalField[] = [
+  "title",
+  "name",
+  "code",
+  "requester_reason",
+];
+
 /** Every raw value as Hum stores it, or null while any can't be saved. */
 export function editsOf(
   view: AgentProposalView,
@@ -723,6 +730,7 @@ export function editsOf(
     if (!control || !(row.field in raw)) continue;
     const value = editedValue(control, raw[row.field] ?? null);
     if (value === undefined) return null;
+    if (value === null && REQUIRED.includes(row.field)) return null;
     out[row.field] = value;
   }
   return out;

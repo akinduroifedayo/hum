@@ -16,11 +16,13 @@ import {
   approvedToast,
   blockFooter,
   blockHeader,
+  changedEdits,
   confirmBody,
   confirmedToast,
   confirmLabel,
   decisionOutcome,
   editControl,
+  editStart,
   editsOf,
   mergeNote,
   needsUrgency,
@@ -303,6 +305,43 @@ describe("the new proposal kinds on a phone (#575)", () => {
     );
   });
 
+  it("edits a new asset's name with its make, model and serial number left blank", () => {
+    const row = (field: string, value: string | null) => ({
+      field,
+      now: null,
+      proposed: { value, names: [] },
+      saved: null,
+      outcome: null,
+      changed_since: null,
+    });
+    const view = parseAgentProposalView(
+      olderView({
+        kind: "asset_create",
+        record: null,
+        rows: [
+          row("name", "Labeller L-4"),
+          row("make", "Krones"),
+          row("model", null),
+          row("serial_number", null),
+        ],
+      }),
+    );
+    const start = Object.fromEntries(
+      view.rows.map((r) => {
+        const control = editControl(r.field);
+        assert.ok(control);
+        return [r.field, editStart(control, r)];
+      }),
+    );
+    const named = editsOf(view, { ...start, name: "Labeller L-5", make: "" });
+    assert.ok(named);
+    assert.deepEqual(changedEdits(view, named), {
+      name: "Labeller L-5",
+      make: null,
+    });
+    assert.equal(editsOf(view, { ...start, name: " " }), null);
+  });
+
   it("titles a create's queue row by what it makes", () => {
     const title = (kind: AgentProposalQueueRow["kind"], place: string) =>
       queueRowView(queueRow({ kind, record: null, place_name: place }), NOW)
@@ -495,6 +534,10 @@ describe("a triage proposal on a request (#575)", () => {
         title: "Reseal the filler bowl",
       }),
       { title: "Reseal the filler bowl" },
+    );
+    assert.equal(
+      editsOf(triageView("reject"), { requester_reason: " " }),
+      null,
     );
   });
 
