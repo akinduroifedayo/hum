@@ -205,10 +205,6 @@ export interface PmComplianceEnded extends PmComplianceAct {
 export interface PmComplianceOpen {
   work_order: PmComplianceOrder;
   stops: readonly PmComplianceStop[];
-  /** Each stop asset's state changes, oldest first. */
-  asset_changes: Readonly<
-    Record<string, readonly { day: number; to: PmAssetState }[]>
-  >;
 }
 
 /** A switch off or on, from the PM's audit trail, oldest first. */
@@ -247,6 +243,10 @@ export interface PmCompliancePmFacts {
   switches: readonly PmComplianceSwitch[];
   /** Null while it is on. */
   switched_off: PmComplianceSwitchedOffNow | null;
+  /** A route's stop assets' state changes, oldest first: the open order's and those of each cycle Hum cancelled as paused. */
+  asset_changes: Readonly<
+    Record<string, readonly { day: number; to: PmAssetState }[]>
+  >;
 }
 
 export interface PmComplianceAsset {
@@ -393,12 +393,14 @@ function crewOn(pm: PmCompliancePmFacts, day: number): string | null {
   return crew;
 }
 
-/** The day an asset last stopped being in service, if it still isn't. */
+/** The day an asset last stopped being in service, if it still isn't on `day`. */
 function leftOutSince(
-  changes: readonly { day: number; to: PmAssetState }[],
+  changes: readonly { day: number; to: PmAssetState }[] | undefined,
+  day: number,
 ): number | undefined {
   let since: number | undefined;
-  for (const c of changes) {
+  for (const c of changes ?? []) {
+    if (c.day > day) break;
     const paused = c.to === "out_of_service" || c.to === "in_storage";
     if (!paused) since = undefined;
     else since ??= c.day;
@@ -476,7 +478,7 @@ function cyclesOf(pm: PmCompliancePmFacts, names: Names): PmComplianceCycle[] {
     for (const p of parts) {
       const lateBy =
         p.outcome === "late" && close !== null
-          ? (p.done_day ?? names.today) - close
+          ? (p.done_day ?? endedDay) - close
           : null;
       rows.push({
         pm: head,
@@ -506,6 +508,16 @@ function cyclesOf(pm: PmCompliancePmFacts, names: Names): PmComplianceCycle[] {
     scored(o) && stop?.status === "done" ? (stop.day ?? null) : null;
 
   for (const e of pm.ended) {
+    // Hum cancelled a route as paused (a person's skip always has a reason):
+    // a stop left out after its window had closed was already late (rules 2, 3).
+    const close =
+      e.outcome === "paused" && e.reason === null && e.work_order
+        ? windowClose(e.due_day, e.governing, e.work_order, pm.state?.plan)
+        : null;
+    const lateBeforeLeftOut = (asset: string) => {
+      const since = leftOutSince(pm.asset_changes[asset], e.ended_day);
+      return close !== null && since !== undefined && since > close;
+    };
     const act: PmComplianceAct =
       e.outcome === "switched_off"
         ? {
@@ -519,8 +531,15 @@ function cyclesOf(pm: PmCompliancePmFacts, names: Names): PmComplianceCycle[] {
     const stops = new Map(e.stops.map((s) => [s.asset_id, s]));
     const parts: Part[] =
       e.checkpoints.length > 0
-        ? e.checkpoints.map((cp) => {
+        ? e.checkpoints.map((cp): Part => {
             const stop = stops.get(cp.asset_id);
+            if (cp.outcome === "paused" && lateBeforeLeftOut(cp.asset_id))
+              return {
+                asset_id: cp.asset_id,
+                outcome: "late",
+                done_day: null,
+                act: NO_ACT,
+              };
             return {
               asset_id: cp.asset_id,
               outcome: cp.outcome,
@@ -547,8 +566,8 @@ function cyclesOf(pm: PmCompliancePmFacts, names: Names): PmComplianceCycle[] {
   const open = pm.open;
   if (!pm.state || !open) return rows;
   const left_out_days: Record<string, number> = {};
-  for (const [asset, changes] of Object.entries(open.asset_changes)) {
-    const since = leftOutSince(changes);
+  for (const asset of pm.state.open?.checkpoints ?? []) {
+    const since = leftOutSince(pm.asset_changes[asset], names.today);
     if (since !== undefined) left_out_days[asset] = since;
   }
   const r = pmOpenCycle(pm.state, {
