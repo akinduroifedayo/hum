@@ -29,6 +29,13 @@ export const NOTIFICATION_TABLES: ReadonlyArray<string> = [
   "push_wake",
 ];
 
+/**
+ * Bookkeeping a background job keeps for itself: not a record, not audited
+ * and never synced. Rows are overwritten in place.
+ * `pm_interval_look` (#526) remembers the last PM cycle Hum looked at.
+ */
+export const BOOKKEEPING_TABLES: ReadonlyArray<string> = ["pm_interval_look"];
+
 type Column = { type: string; nullable: boolean };
 
 const RECORD_COLUMNS: Record<string, Column> = {
@@ -137,7 +144,11 @@ export async function checkSchemaContract(
 
   const violations: Violation[] = [];
   for (const table of tables) {
-    if (EXEMPT_TABLES.includes(table) || NOTIFICATION_TABLES.includes(table))
+    if (
+      EXEMPT_TABLES.includes(table) ||
+      NOTIFICATION_TABLES.includes(table) ||
+      BOOKKEEPING_TABLES.includes(table)
+    )
       continue;
     const cols = new Map(
       columns.rows
