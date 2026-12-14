@@ -165,6 +165,8 @@ function detailOf(pm: Row, more: Record<string, unknown> = {}) {
     outcomes: [],
     open: null,
     meter_note: null,
+    ai_drafted: null,
+    linked_procedures: [],
     ...more,
   };
 }
