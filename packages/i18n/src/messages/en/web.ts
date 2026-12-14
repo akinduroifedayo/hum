@@ -3196,23 +3196,12 @@ export const web = {
   "web.planner-week-copy.plannerWeekCopy.planWorkOrder": "Plan work order",
   "web.planner-week-copy.plannerWeekCopy.openWorkOrder": "Open work order",
   "web.planner-week-copy.plannerWeekCopy.reschedule": "Reschedule",
-  "web.planner-week-copy.plannerWeekCopy.groupedPms":
-    "{countText} PMs · Grouped",
-  "web.planner-week-copy.plannerWeekCopy.groupedDialogTitle":
-    "Grouped PMs · {assetLabel}",
-  "web.planner-week-copy.plannerWeekCopy.groupedDialogBody":
-    "Same-asset preventive work orders due on this shift stay separate records.",
+
   "web.planner-week-copy.plannerWeekCopy.readOnlyHint":
     "Only the planner schedules work orders.",
-  "web.planner-week-copy.plannerWeekCopy.offlineBanner":
-    "No connection. Showing saved week from {loadedAt}. Scheduling needs a connection.",
-  "web.planner-week-copy.plannerWeekCopy.offlineBanner.2":
-    "No connection. Showing saved week read-only. Scheduling needs a connection.",
+
   "web.planner-week-copy.plannerWeekCopy.tryAgain": "Try again",
-  "web.planner-week-copy.plannerWeekCopy.loadFailedTitle":
-    "Couldn’t load the planner’s week",
-  "web.planner-week-copy.plannerWeekCopy.loadOfflineBody":
-    "Connect to Hum to load the planner’s week.",
+
   "web.planner-week-copy.plannerWeekCopy.roleChanged": "Your roles changed.",
   "web.planner-week-copy.plannerWeekCopy.placementTitle": "Schedule {code}",
   "web.planner-week-copy.plannerWeekCopy.placementPlanTitle":
@@ -3268,8 +3257,7 @@ export const web = {
   "web.planner.PlannerWeekPage.PlannerWeekPage.2": "{formatHours} h",
   "web.planner.PlannerWeekPage.PlannerWeekPage.3":
     "{backlogTitle} · {length} · {formatHours} h",
-  "web.planner.PlannerWeekPage.PlannerWeekPage.4":
-    "{formatHours} h · {workOrderStatusLabels}",
+
   "web.priority-copy.priorityCopy.priority": "Priority",
   "web.priority-copy.priorityCopy.trayHelp":
     "Priority table and target finish times",
@@ -6327,4 +6315,67 @@ export const web = {
   "web.asset-pms.heading": "PMs",
   "web.asset-pms.none": "No PMs on this asset yet.",
   "web.asset-pms.loadFailed": "Couldn’t load this asset’s PMs",
+  "web.week-pm.meta": {
+    one: "{count} PM work order due this week",
+    other: "{count} PM work orders due this week",
+  },
+  "web.week-pm.metaNoForecast": "{due} · {count} with no forecast",
+  "web.week-pm.emptyTitle": "Nothing planned for week {week}",
+  "web.week-pm.emptyNoneDue":
+    "No PMs are due this week. Place work from the backlog, one shift at a time.",
+  "web.week-pm.emptyDue": {
+    one: "{count} PM is due this week. Place it from the backlog, one shift at a time.",
+    other:
+      "{count} PMs are due this week. Place them from the backlog, one shift at a time.",
+  },
+  "web.week-pm.emptyWaiting":
+    "Place work from the backlog, one shift at a time.",
+  "web.week-pm.toPlace": {
+    one: "{count} PM to place",
+    other: "{count} PMs to place",
+  },
+  "web.week-pm.toPlaceNoForecast": "{toPlace} · {count} with no forecast",
+  "web.week-pm.more": "and {count} more",
+  "web.week-pm.chooseShiftBoth": "Choose shift for both",
+  "web.week-pm.chooseShiftAll": "Choose shift for all {count}",
+  "web.week-pm.moveBoth": "Move both",
+  "web.week-pm.moveAll": "Move all {count}",
+  "web.week-pm.backBoth": "Move both back to Planned",
+  "web.week-pm.backAll": "Move all {count} back to Planned",
+  "web.week-pm.openBoth": "Open both work orders",
+  "web.week-pm.openAll": "Open all {count} work orders",
+  "web.week-pm.backToBacklog": "Back to backlog",
+  "web.week-pm.openPm": "Open PM",
+  "web.week-pm.lead": "Lead {name}",
+  "web.week-pm.placed": "{shared}. Placed on {day}.",
+  "web.week-pm.placedBoth": "{shared}. Placed on {day}, both are on time.",
+  "web.week-pm.placedAll":
+    "{shared}. Placed on {day}, all {count} are on time.",
+  "web.week-pm.counted": "Each estimate is counted once: {parts}.",
+  "web.week-pm.plus": "{sum} + {next}",
+  "web.week-pm.workOrders": "Work orders · {count}",
+  "web.week-pm.separate":
+    "These stay separate work orders. Each keeps its own status, history and PM cycle.",
+  "web.week-pm.backBody":
+    "This takes {codes} off {day} · {shift}. The reason stays in each work order’s Activity.",
+  "web.week-pm.codesTwo": "{first} and {last}",
+  "web.week-pm.codesList": "{list}, {next}",
+  "web.week-pm.movedBack": "Moved {codes} back to Planned.",
+  "web.week-pm.moved": "{codes} moved.",
+  "web.week-pm.notMoved": "{codes} did not move.",
+  "web.week-pm.hoursSpoken": { one: "{count} hour", other: "{count} hours" },
+  "web.week-pm.loadFailedTitle": "Couldn’t load the week",
+  "web.week-pm.loadFailedBody":
+    "Nothing was changed. PM due dates and windows will show once the week loads.",
+  "web.week-pm.loadOfflineBody": "Connect to Hum to load the week.",
+  "web.week-pm.asLoaded": "Week as loaded {day}, {time}",
+  "web.week-pm.offline": "Offline",
+  "web.week-pm.insideWindow": {
+    one: "{count} PM inside its window",
+    other: "{count} PMs inside their window",
+  },
+  "web.week-pm.placedTogether": {
+    one: "{asset} · {count} PM placed together",
+    other: "{asset} · {count} PMs placed together",
+  },
 } as const satisfies Catalog;

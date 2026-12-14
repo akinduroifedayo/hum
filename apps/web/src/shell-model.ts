@@ -113,7 +113,11 @@ export type IconId =
   | "today"
   | "inbox"
   | "manage"
-  | "notifications";
+  | "notifications"
+  // PM readings in the planner's week, from brand/icons (#533).
+  | "early"
+  | "late"
+  | "no-forecast";
 
 export interface ShellModule {
   id: "work-orders" | "pms" | "assets" | "parts" | "reports";

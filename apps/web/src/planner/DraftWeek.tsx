@@ -3,9 +3,10 @@ import {
   type SiteCrew,
   type SiteShift,
   type WeekDraftContext,
+  type WeekPm,
   weekDaysOf,
 } from "@hum/session";
-import { useEffect, useReducer, useRef } from "react";
+import { Fragment, useEffect, useReducer, useRef } from "react";
 import { Badge } from "@/badge.tsx";
 import { plannerWeekCopy } from "../planner-week-copy.ts";
 import { Icon } from "../shell/Icon.tsx";
@@ -15,6 +16,7 @@ import {
   confirmRequest,
   type DraftAction,
   type DraftEditor,
+  type DraftPms,
   type DraftRowView,
   type DraftState,
   draftReducer,
@@ -25,6 +27,7 @@ import {
 } from "../week-draft-model.ts";
 import { shortDay } from "../week-model.ts";
 import { ProposalMark } from "./BreakIn.tsx";
+import { PmReading } from "./WeekPmTiles.tsx";
 import { WeekSheet } from "./WeekSheet.tsx";
 
 /** Draft week's one state and the requests that move it. Nothing is stored on Hum until confirm. */
@@ -77,6 +80,7 @@ export function useDraftWeek({
     dispatch({
       type: "drafted",
       placements: res.value.placements,
+      held: res.value.held_pms,
       ctx: latest.current,
     });
   };
@@ -187,11 +191,13 @@ function PlacementEditor({
   editor,
   state,
   ctx,
+  pm,
   people,
   workers,
   dispatch,
 }: {
   editor: DraftEditor;
+  pm: WeekPm | null;
   state: Extract<DraftState, { kind: "open" }>;
   ctx: WeekDraftContext;
   people: readonly DraftPerson[];
@@ -199,7 +205,7 @@ function PlacementEditor({
   dispatch: (action: DraftAction) => void;
 }) {
   const choices = shiftCrewChoices(ctx.shifts, ctx.crews);
-  const preview = editorPreview(state.proposal, editor, ctx);
+  const preview = editorPreview(state.proposal, editor, ctx, pm);
   const set = (change: Partial<DraftEditor>) =>
     dispatch({ type: "edit", editor: { ...editor, ...change } });
   const id = `wk-edit-${editor.workOrderId}`;
@@ -277,6 +283,7 @@ function PlacementEditor({
           >
             {preview.text}
           </span>
+          {preview.reading ? <PmReading {...preview.reading} /> : null}
           {preview.notReady ? (
             <Badge color="amber" wrap className="pill-start">
               {preview.notReady}
@@ -340,11 +347,13 @@ function PlacementRow({
   view,
   state,
   ctx,
+  pm,
   people,
   workers,
   dispatch,
 }: {
   view: DraftRowView;
+  pm: WeekPm | null;
   state: Extract<DraftState, { kind: "open" }>;
   ctx: WeekDraftContext;
   people: readonly DraftPerson[];
@@ -366,6 +375,7 @@ function PlacementRow({
         <span className="wk-mono">{view.hours}</span>
       </div>
       <span className="wk-meta">{view.place}</span>
+      {view.reading ? <PmReading {...view.reading} /> : null}
       {view.notReady ? (
         <Badge color="amber" wrap className="pill-start">
           {view.notReady}
@@ -382,6 +392,7 @@ function PlacementRow({
           editor={state.editor}
           state={state}
           ctx={ctx}
+          pm={pm}
           people={people}
           workers={workers}
           dispatch={dispatch}
@@ -431,6 +442,7 @@ export function DraftWeekSheet({
   ctx,
   people,
   workers,
+  pms,
   dispatch,
   onConfirm,
 }: {
@@ -441,10 +453,14 @@ export function DraftWeekSheet({
   };
   people: readonly DraftPerson[];
   workers: readonly DraftPerson[];
+  /** The week's PM answer; null before it loads, and nothing PM shows. */
+  pms: DraftPms | null;
   dispatch: (action: DraftAction) => void;
   onConfirm: () => void;
 }) {
-  const sheet = draftSheetOf(state, ctx, people);
+  const sheet = draftSheetOf(state, ctx, people, pms);
+  const pmOf = (id: string) =>
+    pms?.pms?.find((pm) => pm.work_order_id === id) ?? null;
   const summary = useRef<HTMLParagraphElement>(null);
   // Focus moves to the summary each time Hum refuses rows.
   useEffect(() => {
@@ -562,15 +578,23 @@ export function DraftWeekSheet({
         </h3>
         <ul className="wk-list">
           {sheet.rows.map((view) => (
-            <PlacementRow
-              key={view.row.order.id}
-              view={view}
-              state={state}
-              ctx={ctx}
-              people={people}
-              workers={workers}
-              dispatch={dispatch}
-            />
+            <Fragment key={view.row.order.id}>
+              {view.groupHead ? (
+                <li className="wk-draft-group-head">
+                  <span>{view.groupHead.text}</span>
+                  <span className="wk-mono">{view.groupHead.hours}</span>
+                </li>
+              ) : null}
+              <PlacementRow
+                view={view}
+                state={state}
+                ctx={ctx}
+                pm={pmOf(view.row.order.id)}
+                people={people}
+                workers={workers}
+                dispatch={dispatch}
+              />
+            </Fragment>
           ))}
         </ul>
       </section>
