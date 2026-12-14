@@ -71,6 +71,31 @@ const INSTANCES = {
       MaxCycle: "2",
     },
   },
+  // A weekly PM: a window of at least a day each side (PM rule 7, #1042), with days enough to
+  // finish its first cycle two days late.
+  pm_weekly: {
+    spec: "HumPm",
+    constants: {
+      Interval: "7",
+      Lead: "2",
+      Back: "{0}",
+      MaxDay: "9",
+      MaxCycle: "3",
+    },
+  },
+  // A weekly PM with a 2-unit meter, whichever comes first: the meter's window stays 0.
+  pm_weekly_both: {
+    spec: "HumPm",
+    constants: {
+      Shape: '"both"',
+      Interval: "7",
+      Lead: "2",
+      Back: "{0}",
+      MaxDay: "8",
+      MaxReading: "3",
+      MaxCycle: "2",
+    },
+  },
   full: { spec: "HumSync", maxPushes: 3, maxGen: 1 },
 };
 const DEFAULT_INSTANCES = [
@@ -83,6 +108,8 @@ const DEFAULT_INSTANCES = [
   "pm_meter",
   "pm_both",
   "pm_both_late",
+  "pm_weekly",
+  "pm_weekly_both",
 ];
 
 // Each broken variant of the code, the slice that shows it, and the rule it must break. TLC
@@ -366,6 +393,16 @@ const MUTANTS = {
     mutant: "no_catch_up",
     breaks: ["CatchUpKeepsUp"],
   },
+  pm_no_weekly_minimum: {
+    instance: "pm_weekly",
+    mutant: "no_weekly_minimum",
+    breaks: ["WeeklyWindowAtLeastADay"],
+  },
+  pm_meter_weekly_minimum: {
+    instance: "pm_weekly_both",
+    mutant: "meter_weekly_minimum",
+    breaks: ["ScoredOnGoverningTrigger"],
+  },
 };
 
 // Each witness says something interesting never happens; TLC must find it happening, so the
@@ -409,6 +446,8 @@ const WITNESSES = {
   NeverMeterGoverns: "pm_both",
   NeverMeterEndsPaused: "pm_both",
   NeverCalendarEndsPaused: "pm_both",
+  NeverWeeklyOnTimeDayBefore: "pm_weekly",
+  NeverWeeklyOnTimeDayAfter: "pm_weekly",
 };
 
 // The files that hold a modelled step: they work out, write or refuse a value a model variable
