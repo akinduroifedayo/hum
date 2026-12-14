@@ -54,3 +54,5 @@ Hum is an open-source CMMS (maintenance management) for plant maintenance teams,
 Merge authority: any agent that ships its own PR by the pstack Shipping playbook (`poteto-mode`, `playbooks/shipping.md`) may merge it to `main` after an independent Shipping PASS (Ife, 2026-12-11).
 
 While GitHub Actions is off, run `pnpm check` on each PR head before merging; a docs-only or test-data PR runs `pnpm lint` and `pnpm typecheck` instead. PRs that passed review may merge as a batch, followed by one `pnpm check` on `main`; if `main` is red, find the PR that broke it and fix `main` before the next merge. Remove this line once CI runs again (Ife, 2026-12-09; batching and docs-only Ife, 2026-12-10).
+
+A PR that touches covered code (`node .agents/skills/verify-sync-model/scripts/check.mjs --touches origin/main` lists it) updates the model in the same PR when it changes a modelled step, and posts a passing [verify-sync-model](.agents/skills/verify-sync-model/SKILL.md) run on the head that will land. Everything else needs no formal run (Ife, 2026-12-13).
