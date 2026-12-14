@@ -1,0 +1,391 @@
+import { t } from "@hum/i18n/mobile";
+import {
+  type PmComplianceCycle,
+  type PmComplianceCycleStatus,
+  type PmComplianceNumber,
+  type PmComplianceOffPeriod,
+  type PmCompliancePerson,
+  type PmComplianceState,
+  type PmComplianceSwitchedOff,
+  type PmComplianceTotals,
+  type PmCycleOutcome,
+  pmComplianceCycleLine,
+  sitePhotoTime,
+} from "@hum/session";
+import { pmCopy } from "../pms/copy.ts";
+import type { PmComplianceGroup, PmComplianceRange } from "./model.ts";
+
+const days = new Map<boolean, Intl.DateTimeFormat>();
+
+export function dayText(day: string, year = true): string {
+  let format = days.get(year);
+  if (!format) {
+    format = new Intl.DateTimeFormat("en-GB", {
+      day: "numeric",
+      month: "short",
+      // i18n-ignore: an Intl option
+      ...(year && { year: "numeric" }),
+      timeZone: "UTC",
+    });
+    days.set(year, format);
+  }
+  return format.format(new Date(`${day}T00:00:00Z`));
+}
+
+export function datesText(from: string, to: string): string {
+  return t("mobile.pm-compliance.dates", {
+    from: dayText(from, from.slice(0, 4) !== to.slice(0, 4)),
+    to: dayText(to),
+  });
+}
+
+export function rangeText(range: PmComplianceRange): string {
+  return range.kind === "days"
+    ? t("mobile.pm-compliance.lastDays", { count: range.days })
+    : datesText(range.from, range.to);
+}
+
+export function groupName(
+  group: Exclude<PmComplianceGroup, { kind: "site" }>,
+): string {
+  return group.kind === "crew"
+    ? (group.crew?.name ?? t("mobile.pm-compliance.noCrew"))
+    : group.asset.name;
+}
+
+function groupInline(group: PmComplianceGroup): string {
+  return group.kind === "site"
+    ? t("mobile.pm-compliance.wholeSite")
+    : groupName(group);
+}
+
+export function siteText(site: string): string {
+  return t("mobile.pm-compliance.siteScope", { site });
+}
+
+export function cyclesText(count: number): string {
+  return t("mobile.pm-compliance.cycles", { count });
+}
+
+export function rateText(rate: number): string {
+  return t("mobile.pm-compliance.rate", { rate });
+}
+
+export function targetText(target: number): string {
+  return t("mobile.pm-compliance.targetAtLeast", { target });
+}
+
+export function stateText(state: PmComplianceState): string | null {
+  switch (state) {
+    case "below_target":
+      return t("mobile.pm-compliance.belowTarget");
+    case "on_target":
+      return t("mobile.pm-compliance.onTarget");
+    case "no_target_set":
+      return t("mobile.pm-compliance.noTargetSet");
+    case "no_data":
+      return null;
+  }
+}
+
+export function spokenNumber(
+  rate: number,
+  target: number | null,
+  state: PmComplianceState,
+): string {
+  const words = stateText(state);
+  return target === null || words === null
+    ? t("mobile.pm-compliance.spokenNoTarget", { rate })
+    : t("mobile.pm-compliance.spokenWithState", { rate, target, state: words });
+}
+
+export function doneOnTimeText(totals: PmComplianceTotals): string {
+  return t("mobile.pm-compliance.doneOnTime", {
+    onTime: totals.counts.on_time,
+    count: totals.due,
+  });
+}
+
+export function moreText(count: number): string {
+  return t("mobile.pm-compliance.more", { count });
+}
+
+export function homeDetail(totals: PmComplianceTotals): string {
+  return t("mobile.pm-compliance.home.detail", {
+    onTime: totals.counts.on_time,
+    count: totals.due,
+  });
+}
+
+export function homeSentence(totals: PmComplianceTotals): string {
+  return t("mobile.pm-compliance.home.sentence", {
+    onTime: totals.counts.on_time,
+    count: totals.due,
+  });
+}
+
+export function nothingDueText(
+  totals: PmComplianceTotals,
+  range: { from: string; to: string },
+): string {
+  const { paused, switched_off: off } = totals.counts;
+  const left =
+    paused > 0 && off > 0
+      ? t("mobile.pm-compliance.leftBoth", { count: paused + off })
+      : paused > 0
+        ? t("mobile.pm-compliance.leftPaused", { count: paused })
+        : off > 0
+          ? t("mobile.pm-compliance.leftOff", { count: off })
+          : null;
+  return [
+    t("mobile.pm-compliance.nothingDueBody", {
+      from: dayText(
+        range.from,
+        range.from.slice(0, 4) !== range.to.slice(0, 4),
+      ),
+      to: dayText(range.to),
+    }),
+    left,
+  ]
+    .filter((part): part is string => part !== null)
+    .join(" ");
+}
+
+export function countedNote(due: number): string {
+  return t("mobile.pm-compliance.countedNote", { count: due });
+}
+
+export function leftOutNote(left: number, due: number): string {
+  if (due === 0) return cyclesText(left);
+  return t("mobile.pm-compliance.leftOutNote", {
+    cycles: cyclesText(left),
+    due,
+  });
+}
+
+export function groupRowText(totals: PmComplianceTotals): string {
+  const onTime = t("mobile.pm-compliance.rowOnTime", {
+    onTime: totals.counts.on_time,
+    due: totals.due,
+  });
+  return totals.left_out > 0
+    ? `${onTime} · ${t("mobile.pm-compliance.rowLeftOut", { count: totals.left_out })}`
+    : onTime;
+}
+
+export function outcomeText(outcome: PmCycleOutcome): string {
+  return pmCopy.outcomes[outcome];
+}
+
+export function cyclesTitle(number: PmComplianceNumber): string {
+  switch (number) {
+    case "due":
+      return t("mobile.pm-compliance.cyclesTitle.due");
+    case "on_time":
+      return t("mobile.pm-compliance.cyclesTitle.on_time");
+    case "early":
+      return t("mobile.pm-compliance.cyclesTitle.early");
+    case "late":
+      return t("mobile.pm-compliance.cyclesTitle.late");
+    case "overdue":
+      return t("mobile.pm-compliance.cyclesTitle.overdue");
+    case "skipped":
+      return t("mobile.pm-compliance.cyclesTitle.skipped");
+    case "paused":
+      return t("mobile.pm-compliance.cyclesTitle.paused");
+    case "switched_off":
+      return t("mobile.pm-compliance.cyclesTitle.switched_off");
+  }
+}
+
+export function cyclesNote(number: PmComplianceNumber, metric: string): string {
+  switch (number) {
+    case "due":
+      return metric;
+    case "late":
+      return t("mobile.pm-compliance.lateNote");
+    case "on_time":
+      return t("mobile.pm-compliance.note.on_time");
+    case "early":
+      return t("mobile.pm-compliance.note.early");
+    case "overdue":
+      return t("mobile.pm-compliance.note.overdue");
+    case "skipped":
+      return t("mobile.pm-compliance.note.skipped");
+    case "paused":
+      return t("mobile.pm-compliance.note.paused");
+    case "switched_off":
+      return t("mobile.pm-compliance.note.switched_off");
+  }
+}
+
+export function cyclesSub(
+  count: number,
+  group: PmComplianceGroup,
+  range: { from: string; to: string },
+): string {
+  return t("mobile.pm-compliance.cyclesSub", {
+    cycles: cyclesText(count),
+    group: groupInline(group),
+    dates: datesText(range.from, range.to),
+  });
+}
+
+export function personText(person: PmCompliancePerson): string {
+  return person.role
+    ? t("mobile.pm-compliance.personRole", {
+        name: person.name,
+        role: person.role,
+      })
+    : person.name;
+}
+
+export function atText(at: string | number, timeZone: string): string {
+  return sitePhotoTime(new Date(at), timeZone);
+}
+
+export function quoteText(text: string): string {
+  return t("mobile.pm-compliance.quote", { text });
+}
+
+export function loadedText(savedAt: number, timeZone: string): string {
+  return t("mobile.pm-compliance.loaded", { at: atText(savedAt, timeZone) });
+}
+
+export function cycleMeta(c: PmComplianceCycle): string[] {
+  const due = pmComplianceCycleLine(c).due;
+  return [
+    c.pm.number,
+    c.asset.name,
+    c.crew?.name ?? t("mobile.pm-compliance.noCrew"),
+    due === null
+      ? null
+      : "day" in due
+        ? t("mobile.pm-compliance.dueOn", { date: dayText(due.day) })
+        : t("mobile.pm-compliance.dueAt", { reading: due.reading }),
+  ].filter((part): part is string => part !== null);
+}
+
+export function statusText(
+  status: PmComplianceCycleStatus,
+  timeZone: string,
+): string {
+  switch (status.kind) {
+    case "late_done": {
+      const date = dayText(status.done_on, false);
+      const after = status.days_after_window;
+      return after === null
+        ? t("mobile.pm-compliance.status.lateDone", { date })
+        : t("mobile.pm-compliance.status.lateDoneAfter", {
+            date,
+            count: after,
+          });
+    }
+    case "late_open":
+      return status.window_closed_on === null
+        ? t("mobile.pm-compliance.status.lateOpen")
+        : t("mobile.pm-compliance.status.lateOpenClosed", {
+            date: dayText(status.window_closed_on, false),
+          });
+    case "done":
+      return t("mobile.pm-compliance.status.done", {
+        outcome: outcomeText(status.outcome),
+        date: dayText(status.done_on, false),
+      });
+    case "act":
+      return [
+        outcomeText(status.outcome),
+        status.by ? personText(status.by) : null,
+        status.at ? atText(status.at, timeZone) : null,
+      ]
+        .filter((part): part is string => part !== null)
+        .join(" · ");
+    case "plain":
+      return outcomeText(status.outcome);
+  }
+}
+
+export function floatsText(): string {
+  return t("mobile.pm-compliance.status.floats");
+}
+
+export function routeText(asset: string): string {
+  return t("mobile.pm-compliance.status.route", { asset });
+}
+
+export function offNote(pms: number, cycles: number): string {
+  return t("mobile.pm-compliance.off.note", {
+    pms: t("mobile.pm-compliance.off.pms", { count: pms }),
+    cycles: cyclesText(cycles),
+  });
+}
+
+export function offMeta(row: PmComplianceSwitchedOff): string[] {
+  return [
+    row.pm.number,
+    row.asset?.name ?? null,
+    cyclesText(row.cycles),
+  ].filter((part): part is string => part !== null);
+}
+
+export function offPeriodText(
+  period: PmComplianceOffPeriod,
+  timeZone: string,
+): string {
+  const who = period.imported
+    ? t("mobile.pm-compliance.off.imported")
+    : period.by
+      ? personText(period.by)
+      : null;
+  return [who, atText(period.at, timeZone)]
+    .filter((part): part is string => part !== null)
+    .join(" · ");
+}
+
+export const complianceCopy = {
+  title: t("mobile.pm-compliance.title"),
+  chooseDates: t("mobile.pm-compliance.chooseDates"),
+  rangeTitle: t("mobile.pm-compliance.rangeTitle"),
+  tryAgain: pmCopy.tryAgain,
+  rangeLabel: (range: string) =>
+    t("mobile.pm-compliance.rangeLabel", { range }),
+  howCounted: t("mobile.pm-compliance.howCounted"),
+  nothingDue: t("mobile.pm-compliance.nothingDueTitle"),
+  changeRange: t("mobile.pm-compliance.changeRange"),
+  counted: t("mobile.pm-compliance.counted"),
+  leftOut: t("mobile.pm-compliance.leftOut"),
+  byCrew: t("mobile.pm-compliance.byCrew"),
+  crewNote: t("mobile.pm-compliance.crewNote"),
+  byAsset: t("mobile.pm-compliance.byAsset"),
+  assetNote: (shown: number, total: number) =>
+    t("mobile.pm-compliance.assetNote", { shown, total }),
+  showAll: (total: number) => t("mobile.pm-compliance.showAll", { total }),
+  offTitle: t("mobile.pm-compliance.off.title"),
+  foot: t("mobile.pm-compliance.cyclesFoot"),
+  cyclesFailed: t("mobile.pm-compliance.cyclesFailed"),
+  cyclesFailedBody: t("mobile.pm-compliance.cyclesFailedBody"),
+  cyclesOffline: t("mobile.pm-compliance.cyclesOffline"),
+  cyclesNone: t("mobile.pm-compliance.cyclesNone"),
+  loading: t("mobile.pm-compliance.loading"),
+  loadFailedPill: t("mobile.pm-compliance.loadFailedPill"),
+  loadFailed: t("mobile.pm-compliance.loadFailed"),
+  errorBody: (range: string) => t("mobile.pm-compliance.errorBody", { range }),
+  offline: t("mobile.pm-compliance.offline"),
+  offlineNothing: t("mobile.pm-compliance.offlineNothing"),
+  announce: (range: string, rate: number | null) =>
+    rate === null
+      ? t("mobile.pm-compliance.announceNothing", { range })
+      : t("mobile.pm-compliance.announce", { range, rate }),
+  accessTitle: t("mobile.pm-compliance.accessTitle"),
+  accessBody: t("mobile.pm-compliance.accessBody"),
+  first: t("mobile.pm-compliance.choose.first"),
+  last: t("mobile.pm-compliance.choose.last"),
+  apply: t("mobile.pm-compliance.choose.apply"),
+  useDate: t("mobile.pm-compliance.choose.useDate"),
+  datesProblem: {
+    missing: t("mobile.pm-compliance.choose.missing"),
+    after_today: t("mobile.pm-compliance.choose.afterToday"),
+    after_to: t("mobile.pm-compliance.choose.afterTo"),
+  },
+  openReport: t("mobile.pm-compliance.home.openReport"),
+};

@@ -29,7 +29,7 @@ import {
   pmComplianceScopeKey,
 } from "../pm-compliance-model.ts";
 import { Icon } from "../shell/Icon.tsx";
-import { LoadFailed, OfflineNote, SkeletonLines } from "../shell/States.tsx";
+import { LoadFailed, SkeletonLines } from "../shell/States.tsx";
 import { CountedRows } from "./CountedRows.tsx";
 
 interface SheetCycles {
@@ -211,15 +211,18 @@ function cyclesStep(
           ))}
         </ul>
       )
-    ) : loaded.failed ? (
+    ) : loaded.failed || !online ? (
       <LoadFailed
         title={t("web.pm-compliance.sheet.failed")}
-        body={t("web.pm-compliance.sheet.failedBody")}
+        body={
+          online
+            ? t("web.pm-compliance.sheet.failedBody")
+            : t("web.pm-compliance.sheet.offlineBody")
+        }
+        offline={!online}
         onRetry={loaded.reload}
         busy={loaded.busy}
       />
-    ) : !online ? (
-      <OfflineNote body={t("web.pm-compliance.sheet.offlineBody")} />
     ) : (
       <SkeletonLines rows={6} label={t("web.pm-compliance.sheet.loading")} />
     ),
