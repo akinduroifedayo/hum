@@ -645,7 +645,13 @@ Complete ==
   /\ \E c \in (IF HasMeter THEN h.shift..pm.r ELSE {pm.r}) :
        LET R == CompleteR(Settled, c) IN Apply(IF HasMeter THEN AdvanceR(R, pm.r) ELSE R, "other")
 
-Skip == ~pm.ended /\ \E b \in {"person", "asset_not_in_service"} : Apply(SkipR(Settled, b), "other")
+\* skip. On a PM switched off, applyPmSkip refuses every skip (pm_cycle_changed); only cancelling
+\* its open work order still ends the cycle (endPmWorkOrder), and a cancel is always a person's.
+Skip ==
+  /\ ~pm.ended
+  /\ \E b \in {"person", "asset_not_in_service"} :
+       /\ ~pm.off \/ (pm.open.on /\ b = "person")
+       /\ Apply(SkipR(Settled, b), "other")
 
 SetAsset == ~pm.ended /\ \E a \in DOMAIN pm.assets, st \in {"in_service", "paused", "retired"} :
   /\ pm.assets[a] # "retired" /\ st # pm.assets[a]

@@ -384,6 +384,10 @@ const COVERED = [
   "apps/server/src/comments.ts",
   "apps/server/src/work-order-time.ts",
   "apps/server/src/meters.ts",
+  "apps/server/src/meter-history.ts",
+  "packages/db/src/records.ts",
+  "packages/session/src/review.ts",
+  "packages/session/src/work-order-lifecycle.ts",
   "apps/mobile/src/inbox/model.ts",
   "packages/sync/src/protocol.ts",
   "packages/sync/src/device/store.ts",
@@ -399,6 +403,8 @@ const COVERED = [
   "packages/session/src/pm-schedule.ts",
   "packages/session/src/pm-meter.ts",
   "packages/session/src/pm-plan-edit.ts",
+  "packages/session/src/meters.ts",
+  "packages/session/src/meter-forecast.ts",
   "apps/server/src/pms.ts",
 ];
 
@@ -406,10 +412,21 @@ const COVERED = [
 // that names one of these is what can change the step.
 const COVERED_SQL = [
   "sync_change",
+  "sync_conflict_review_once",
+  "hum_refusal_target",
   "hum_end_guest_access",
   "hum_ended_guest_site",
+  "hum_work_order_rules",
+  "hum_work_order_move_allowed",
   "hum_media_rules",
+  "hum_media_part_rules",
+  "media_part_once",
+  "media_missing_unverified",
   "hum_work_order_media_gate",
+  "work_order_one_open_pm",
+  "work_order_pm_cycle",
+  "hum_work_order_pm_stamp",
+  "pm_cycle_outcome",
 ];
 const MIGRATIONS = "packages/db/migrations";
 
