@@ -35,6 +35,9 @@ export const aiCopy = {
     ask_hum: t("web.ai-copy.aiCopy.useFeature.ask_hum"),
     triage_suggestions: t("web.ai-copy.aiCopy.useFeature.triage_suggestions"),
     pm_drafts: t("web.ai-copy.aiCopy.useFeature.pm_drafts"),
+    pm_interval_proposals: t(
+      "web.ai-copy.aiCopy.useFeature.pm_interval_proposals",
+    ),
     week_drafts: t("web.ai-copy.aiCopy.useFeature.week_drafts"),
     purchase_suggestions: t(
       "web.ai-copy.aiCopy.useFeature.purchase_suggestions",

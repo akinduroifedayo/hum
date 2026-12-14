@@ -64,6 +64,21 @@ export const session = {
   "session.ai.AI_FEATURES.pm_drafts.sends.label.4": "the site’s language",
   "session.ai.AI_FEATURES.pm_drafts.sends.label.5":
     "this site’s earlier PMs and corrections",
+  "session.ai.AI_FEATURES.pm_interval_proposals.label": "PM interval proposals",
+  "session.ai.AI_FEATURES.pm_interval_proposals.sends.label":
+    "asset type, make and model",
+  "session.ai.AI_FEATURES.pm_interval_proposals.sends.label.2":
+    "the PM’s title and interval",
+  "session.ai.AI_FEATURES.pm_interval_proposals.sends.label.3":
+    "its completed cycles",
+  "session.ai.AI_FEATURES.pm_interval_proposals.sends.label.4":
+    "its checks and their results",
+  "session.ai.AI_FEATURES.pm_interval_proposals.sends.label.5":
+    "its readings and their limits",
+  "session.ai.AI_FEATURES.pm_interval_proposals.sends.label.6":
+    "Breakdown work orders on its asset and their close-outs",
+  "session.ai.AI_FEATURES.pm_interval_proposals.sends.label.7":
+    "earlier proposals and their reasons",
   "session.ai.AI_FEATURES.week_drafts.label": "Week drafts",
   "session.ai.AI_FEATURES.week_drafts.sends.label": "PMs due",
   "session.ai.AI_FEATURES.week_drafts.sends.label.2": "open work orders",
@@ -1103,4 +1118,92 @@ export const session = {
   "session.pm-state.stale.emptyBody":
     "A PM appears here when more than one interval has passed since its last completed cycle.",
   "session.pm-state.stale.back": "Back to PMs",
+  "session.pm-interval-proposal.listTwo": "{first} and {second}",
+  "session.pm-interval-proposal.listMany": "{rest} and {last}",
+  "session.pm-interval-proposal.listJoin": ", ",
+  "session.pm-interval-proposal.everyDays": {
+    one: "Every day",
+    other: "Every {count} days",
+  },
+  "session.pm-interval-proposal.everyDaysInside": {
+    one: "every day",
+    other: "every {count} days",
+  },
+  "session.pm-interval-proposal.everyRunHours": {
+    one: "Every {value} run hour",
+    other: "Every {value} run hours",
+  },
+  "session.pm-interval-proposal.everyRunHoursInside": {
+    one: "every {value} run hour",
+    other: "every {value} run hours",
+  },
+  "session.pm-interval-proposal.everyUnit": "Every {value} {unit}",
+  "session.pm-interval-proposal.everyUnitInside": "every {value} {unit}",
+  "session.pm-interval-proposal.bothTriggers": "{time} or {meter}",
+  "session.pm-interval-proposal.intervalLine": "{from} → {to}",
+  "session.pm-interval-proposal.intervalSpoken": "{from} now, {to} proposed",
+  "session.pm-interval-proposal.head": "Proposal from Hum · {day}",
+  "session.pm-interval-proposal.sectionTitle": "{section}: {title}",
+  "session.pm-interval-proposal.why.checkFailed":
+    "the check “{check}” failed on {bad} of the last {total} cycles",
+  "session.pm-interval-proposal.why.readingOutside":
+    "the reading “{reading}” was outside its limits {bad} of the last {total} times",
+  "session.pm-interval-proposal.why.breakdowns": {
+    one: "1 Breakdown work order was reported between cycles",
+    other: "{count} Breakdown work orders were reported between cycles",
+  },
+  "session.pm-interval-proposal.why.breakdownsNamed": {
+    one: "1 Breakdown work order between cycles named “{quote}”",
+    other: "{count} Breakdown work orders between cycles named “{quote}”",
+  },
+  "session.pm-interval-proposal.why.shorter":
+    "Why: {reasons}. A shorter interval would reach the problem sooner.",
+  "session.pm-interval-proposal.why.checkPassed":
+    "the check “{check}” passed on all of the last {total} cycles",
+  "session.pm-interval-proposal.why.readingWithin": {
+    one: "the reading “{reading}” stayed within its limits",
+    other: "the reading “{reading}” stayed within its limits all {count} times",
+  },
+  "session.pm-interval-proposal.why.noBreakdown":
+    "no Breakdown work order was reported on {asset} between cycles",
+  "session.pm-interval-proposal.why.longer": {
+    one: "Why: {reasons}. A longer interval would save about 1 visit a year.",
+    other:
+      "Why: {reasons}. A longer interval would save about {count} visits a year.",
+  },
+  "session.pm-interval-proposal.evidenceHead": {
+    one: "Evidence Hum used · 1 record",
+    other: "Evidence Hum used · {count} records",
+  },
+  "session.pm-interval-proposal.more": "+{count} more",
+  "session.pm-interval-proposal.limits": "limits {min}–{max}{unit}",
+  "session.pm-interval-proposal.limitMax": "limit {max}{unit}",
+  "session.pm-interval-proposal.limitMin": "at least {min}{unit}",
+  "session.pm-interval-proposal.row.checks": "Checklist results",
+  "session.pm-interval-proposal.row.checkFailed":
+    "{check} · Fail on {bad} of the last {total} cycles",
+  "session.pm-interval-proposal.row.checkPassed":
+    "{check} · Pass on all of the last {total} cycles",
+  "session.pm-interval-proposal.row.readings": "Readings",
+  "session.pm-interval-proposal.row.values": "{values}{unit}",
+  "session.pm-interval-proposal.row.reading": "{reading} · {values} on {days}",
+  "session.pm-interval-proposal.row.withLimits": "{line} · {limits}",
+  "session.pm-interval-proposal.row.openReadings": {
+    one: "Open 1 reading",
+    other: "Open {count} readings",
+  },
+  "session.pm-interval-proposal.row.workOrders": "Work orders",
+  "session.pm-interval-proposal.row.breakdowns": {
+    one: "1 Breakdown work order between cycles · “{quote}”",
+    other: "{count} Breakdown work orders between cycles · “{quote}”",
+  },
+  "session.pm-interval-proposal.row.noBreakdown":
+    "No Breakdown work order on {asset} between cycles since {day}",
+  "session.pm-interval-proposal.foot":
+    "Nothing changes until you approve. Approve saves a new version of this PM in your name.",
+  "session.pm-interval-proposal.versionNote": {
+    one: "Interval {change}. Proposal from Hum, approved by {name}. 1 evidence record kept.",
+    other:
+      "Interval {change}. Proposal from Hum, approved by {name}. {count} evidence records kept.",
+  },
 } as const satisfies Catalog;
