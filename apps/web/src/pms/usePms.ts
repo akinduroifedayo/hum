@@ -25,7 +25,7 @@ const SIGNED_OUT = ["signed_out", "session_ended", "access_ended"];
 const REFUSED = ["role_refused", "not_found"];
 
 /** One read, kept per key so a saved copy shows offline and after a failed refresh. */
-function usePmRead<T>(
+export function usePmRead<T>(
   key: string,
   enabled: boolean,
   online: boolean,

@@ -11,6 +11,7 @@ import {
   pmChecklistSections,
   pmInstructionState,
   pmPartLine,
+  pmVersionIntervalNote,
   urgencyLabels,
 } from "@hum/session";
 import { type ReactNode, useEffect, useRef } from "react";
@@ -388,6 +389,11 @@ export function PmVersionHistory({
                         <span className="pm-meta">
                           {pmVersionStamp(v, timeZone)}
                         </span>
+                        {pmVersionIntervalNote(v) ? (
+                          <span className="pm-meta">
+                            {pmVersionIntervalNote(v)}
+                          </span>
+                        ) : null}
                       </span>
                       <Icon id="chevron-right" size={16} />
                     </button>

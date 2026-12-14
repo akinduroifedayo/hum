@@ -26,13 +26,15 @@ export interface PmEditFacts extends PmStartFacts {
   meter_shift: number;
 }
 
-const sameTime = (a: PmPlan, b: PmPlan) =>
+type Triggers = Pick<PmPlan, "mode" | "time" | "meter">;
+
+const sameTime = (a: Triggers, b: Triggers) =>
   a.mode === b.mode &&
   a.time?.interval_days === b.time?.interval_days &&
   a.time?.lead_days === b.time?.lead_days &&
   a.time?.start_day === b.time?.start_day;
 
-const sameMeter = (a: PmPlan, b: PmPlan) =>
+const sameMeter = (a: Triggers, b: Triggers) =>
   a.mode === b.mode &&
   a.meter?.interval === b.meter?.interval &&
   a.meter?.lead_share === b.meter?.lead_share &&
@@ -41,6 +43,38 @@ const sameMeter = (a: PmPlan, b: PmPlan) =>
 /** Whether two plans ask for the same schedule: the on-time window is not part of it. */
 export const samePmTriggers = (a: PmPlan, b: PmPlan) =>
   sameTime(a, b) && sameMeter(a, b);
+
+/**
+ * The triggers an edit keeps counting from their running start point: one it
+ * leaves alone, and a meter trigger given only another interval or lead.
+ */
+export const pmKeptStarts = (
+  previous: Triggers,
+  plan: PmPlan,
+  same_meter: boolean,
+) => ({
+  time: sameTime(previous, plan),
+  meter:
+    same_meter &&
+    previous.meter !== null &&
+    previous.meter.start_reading === plan.meter?.start_reading,
+});
+
+/** The plan counted from these start points; null keeps the plan's own. */
+export const pmPlanFrom = (
+  plan: PmPlan,
+  start: { time: number | null; meter: number | null },
+): PmPlan => ({
+  ...plan,
+  time: plan.time && {
+    ...plan.time,
+    start_day: start.time ?? plan.time.start_day,
+  },
+  meter: plan.meter && {
+    ...plan.meter,
+    start_reading: start.meter ?? plan.meter.start_reading,
+  },
+});
 
 function startAt(
   plan: PmPlan,
@@ -76,28 +110,17 @@ export function editPmSchedule(
   plan: PmPlan,
   facts: PmEditFacts,
 ): PmStep {
-  const keepsMeter =
-    facts.same_meter &&
-    previous.plan.meter !== null &&
-    previous.plan.meter.start_reading === plan.meter?.start_reading;
+  const kept = pmKeptStarts(previous.plan, plan, facts.same_meter);
   const was =
-    keepsMeter && facts.meter_shift !== 0
+    kept.meter && facts.meter_shift !== 0
       ? stepPm(previous, { type: "meter_shift", delta: facts.meter_shift })
           .state
       : previous;
-  const timeStart = sameTime(was.plan, plan) ? was.time_start : null;
-  const meterStart = keepsMeter ? was.meter_start : null;
-  const from: PmPlan = {
-    ...plan,
-    time: plan.time && {
-      ...plan.time,
-      start_day: timeStart ?? plan.time.start_day,
-    },
-    meter: plan.meter && {
-      ...plan.meter,
-      start_reading: meterStart ?? plan.meter.start_reading,
-    },
-  };
+  const meterStart = kept.meter ? was.meter_start : null;
+  const from = pmPlanFrom(plan, {
+    time: kept.time ? was.time_start : null,
+    meter: meterStart,
+  });
   const day =
     facts.last_due_day === null
       ? facts.day
