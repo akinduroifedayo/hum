@@ -57,7 +57,9 @@ import {
   type PeopleError,
   parseAddAgentRequest,
   parseAddPersonRequest,
+  parseAgentGrantRequest,
   parseAgentProposalBody,
+  parseAgentReadOnlyRequest,
   parseAssetCommand,
   parseAuditFilter,
   parseCategoryCorrection,
@@ -128,6 +130,7 @@ import {
   parsePullRequest,
   parsePushRequest,
 } from "@hum/sync";
+import { readRequestBody } from "@modelcontextprotocol/server";
 import { type Context, Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
@@ -183,6 +186,7 @@ import {
 import type { LocationsService } from "./locations.ts";
 import type { MailSetup } from "./mail-setup.ts";
 import type { MainPhotoFile } from "./main-photo.ts";
+import { serveMcp } from "./mcp.ts";
 import { MAX_RANGE_BYTES, type MediaService } from "./media.ts";
 import type { createMetersService } from "./meters.ts";
 import type { NameplateService } from "./nameplate.ts";
@@ -203,6 +207,7 @@ import {
   pictureSizeOf,
 } from "./picture-rendition.ts";
 import type { PmDraftsService } from "./pm-ai-draft.ts";
+import type { PmIntervalProposalsService } from "./pm-interval-proposal.ts";
 import type { createPmsService } from "./pms.ts";
 import {
   isPushMode,
@@ -339,8 +344,14 @@ const PEOPLE_STATUS = {
   guest_end_date_passed: 409,
 } as const satisfies Record<PeopleError["error"], ContentfulStatusCode>;
 
-const { email_taken: _, ...AGENT_STATUS } = PEOPLE_STATUS;
-AGENT_STATUS satisfies Record<AgentError["error"], ContentfulStatusCode>;
+const { email_taken: _, ...AGENT_PEOPLE_STATUS } = PEOPLE_STATUS;
+const AGENT_STATUS = {
+  ...AGENT_PEOPLE_STATUS,
+  never_for_agents: 403,
+  not_yet_for_agents: 403,
+  no_grant_needed: 400,
+  role_refused: 403,
+} as const satisfies Record<AgentError["error"], ContentfulStatusCode>;
 
 const GUEST_STATUS = {
   bad_request: 400,
@@ -446,6 +457,7 @@ const AGENT_PROPOSE_STATUS = {
   person_only: 403,
   not_yet_for_agents: 403,
   role_refused: 403,
+  agent_read_only: 403,
 } as const satisfies Record<AgentProposeError["error"], ContentfulStatusCode>;
 
 const HOLD_REASONS_STATUS = {
@@ -901,6 +913,8 @@ function credential(c: Context): string | undefined {
 /** Who each call made with an agent's key acts as, once its key and route allowed it. */
 const agentCallers = new WeakMap<Request, AgentCaller>();
 
+const MCP_BODY_LIMIT = 1024 * 1024;
+
 function deny(c: Context, error: AuthError, status: 400 | 401 | 409 | 429) {
   return c.json(error, status);
 }
@@ -1016,6 +1030,8 @@ export function createApp({
     /** Without it, the Draft week routes don't exist. */
     weekDrafts?: WeekDraftsService;
     pmDrafts?: PmDraftsService;
+    /** Without it, the PM interval proposal routes don't exist (#526). */
+    pmIntervalProposals?: PmIntervalProposalsService;
     aiAcceptance?: AiAcceptance;
     /** Without it, the labour cost routes don't exist (#416). */
     labour?: LabourService;
@@ -1072,6 +1088,7 @@ export function createApp({
     requestSuggestions,
     weekDrafts,
     pmDrafts,
+    pmIntervalProposals,
     aiAcceptance,
     nameplate,
     labour,
@@ -1089,26 +1106,36 @@ export function createApp({
   // or not (#571, AI rule 7). A browser can't send a key across sites, so
   // the CSRF check after it loses nothing.
   app.use("/api/*", async (c, next) => {
-    // A key never falls through to a session or cookie, however it is sent.
-    if (!(c.req.header("authorization") ?? "").includes(AGENT_KEY_PREFIX))
-      return next();
     const refuse = (code: AgentCallCode, status: 401 | 403 | 429) =>
       c.json({ error: code, reason: agentCallReason(code) }, status);
-    const key = bearer(c);
-    if (!agents || key === undefined || !isAgentKey(key))
-      return refuse("key_refused", 401);
-    const used = await agents.authenticate(key);
-    if (used === null) return refuse("key_refused", 401);
-    if ("retryAfter" in used) {
-      c.header("Retry-After", String(used.retryAfter));
-      return refuse("too_many_requests", 429);
+    // An MCP tool call arrives already marked: its key counted once, on /api/mcp.
+    let caller = agentCallers.get(c.req.raw);
+    if (!caller) {
+      // A key never falls through to a session or cookie, however it is sent.
+      if (!(c.req.header("authorization") ?? "").includes(AGENT_KEY_PREFIX))
+        return next();
+      const key = bearer(c);
+      if (!agents || key === undefined || !isAgentKey(key))
+        return refuse("key_refused", 401);
+      const used = await agents.authenticate(key);
+      if (used === null) return refuse("key_refused", 401);
+      if ("retryAfter" in used) {
+        c.header("Retry-After", String(used.retryAfter));
+        return refuse("too_many_requests", 429);
+      }
+      caller = used;
     }
     // The route that will answer, as Hono matched it; HEAD matches as GET.
     const route = matchedRoutes(c).find((r) => r.method !== "ALL");
     const call = agentCall(c.req.method, route?.path ?? null);
     if (call === "person_only") return refuse("person_only", 403);
-    if (call === "not_yet") return refuse("not_yet_for_agents", 403);
-    agentCallers.set(c.req.raw, used);
+    // A read-only agent hears why first, for a write it could otherwise make one day.
+    if (call === "not_yet")
+      return refuse(
+        caller.readOnly ? "agent_read_only" : "not_yet_for_agents",
+        403,
+      );
+    agentCallers.set(c.req.raw, caller);
     await next();
   });
   app.use("/api/*", csrf());
@@ -1482,6 +1509,60 @@ export function createApp({
   });
 
   if (agents) {
+    const keyRefused = (c: Context) =>
+      c.json(
+        { error: "key_refused", reason: agentCallReason("key_refused") },
+        401,
+      );
+    const rpcError = (c: Context, code: number, message: string) =>
+      c.json({ jsonrpc: "2.0", error: { code, message }, id: null }, 400);
+
+    app.get("/api/mcp", (c) => {
+      if (!agentCallers.has(c.req.raw)) return keyRefused(c);
+      c.header("Allow", "POST");
+      return c.body(null, 405);
+    });
+
+    app.post("/api/mcp", async (c) => {
+      const caller = agentCallers.get(c.req.raw);
+      if (!caller) return keyRefused(c);
+      const read = await readRequestBody(c.req.raw, MCP_BODY_LIMIT);
+      if (read.tooLarge)
+        return c.json(
+          {
+            jsonrpc: "2.0",
+            // i18n-ignore: JSON-RPC protocol text
+            error: { code: -32000, message: "Request body too large." },
+            id: null,
+          },
+          413,
+        );
+      let body: unknown;
+      try {
+        body = JSON.parse(read.text);
+      } catch {
+        // i18n-ignore: JSON-RPC protocol text
+        return rpcError(c, -32700, "Parse error: the body is not JSON.");
+      }
+      // One HTTP request is one call on the key, so a batch could pass the limit.
+      if (Array.isArray(body))
+        // i18n-ignore: JSON-RPC protocol text
+        return rpcError(c, -32600, "Batches are not supported.");
+      return serveMcp(c.req.raw, body, async (method, path, payload) => {
+        const inner = new Request(new URL(path, c.req.url), {
+          method,
+          ...(payload === undefined
+            ? {}
+            : {
+                headers: { "content-type": "application/json" },
+                body: JSON.stringify(payload),
+              }),
+        });
+        agentCallers.set(inner, caller);
+        return app.fetch(inner, c.env);
+      });
+    });
+
     // A key is in an answer only the once it is made; none is ever stored.
     app.use("/api/agents/*", async (c, next) => {
       c.header("Cache-Control", "no-store");
@@ -1544,6 +1625,22 @@ export function createApp({
         return UUID.test(keyId)
           ? agents.revokeKey(actorId, agentId, keyId.toLowerCase())
           : Promise.resolve({ error: "not_found" } as const);
+      }),
+    );
+    app.put(
+      "/api/agents/:id/grants",
+      agentRoute(async (actorId, agentId, c) => {
+        const request = parseAgentGrantRequest(await readBody(c));
+        if ("error" in request) return request;
+        return agents.setGrant(actorId, agentId, request);
+      }),
+    );
+    app.put(
+      "/api/agents/:id/read-only",
+      agentRoute(async (actorId, agentId, c) => {
+        const request = parseAgentReadOnlyRequest(await readBody(c));
+        if ("error" in request) return request;
+        return agents.setReadOnly(actorId, agentId, request);
       }),
     );
   }
@@ -1808,6 +1905,29 @@ export function createApp({
         `${detail}/procedures/:documentId`,
         pmRoute((person, site, id, _, param) =>
           pmDrafts.unlink(person, site, id, param("documentId")),
+        ),
+      );
+    }
+    if (pmIntervalProposals) {
+      const proposal = "/api/sites/:siteId/pms/:id/interval-proposal";
+      const decide = "/api/sites/:siteId/pms/:id/interval-proposal/:proposalId";
+      app.get(proposal, pmRoute(pmIntervalProposals.waiting));
+      app.post(
+        `${decide}/approve`,
+        pmRoute((person, site, id, _, param) =>
+          pmIntervalProposals.approve(person, site, id, param("proposalId")),
+        ),
+      );
+      app.post(
+        `${decide}/dismiss`,
+        pmRoute((person, site, id, body, param) =>
+          pmIntervalProposals.dismiss(
+            person,
+            site,
+            id,
+            param("proposalId"),
+            body,
+          ),
         ),
       );
     }
@@ -2205,6 +2325,7 @@ export function createApp({
       if ("error" in call) return proposeError(c, call);
       const result = await agentProposals.propose(caller, call);
       if ("error" in result) return proposeError(c, result);
+      if ("written" in result) return c.json({ written: result.written }, 200);
       return c.json({ proposal: result.proposal }, result.created ? 202 : 200);
     };
 

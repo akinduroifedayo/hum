@@ -66,8 +66,8 @@ import {
   keptChoices,
   restoreWorkOrderScroll,
 } from "../activity-return.ts";
+import { fieldMarkOf } from "../agent-grants-model.ts";
 import type { AgentProposalsApi } from "../agent-proposals-api.ts";
-import { provenanceOf } from "../agent-proposals-model.ts";
 import {
   ChipMenu,
   ChipMenuRows,
@@ -2648,9 +2648,18 @@ function WorkOrderSheet({
     />
   );
   const proposedBy = (fields: readonly string[]) => {
-    const line = provenanceOf(detail.agent_fields, fields);
-    return line ? (
-      <span className="wo-plan-sub ap-provenance">{line}</span>
+    const mark = fieldMarkOf(
+      detail.agent_fields,
+      detail.agent_grant_fields,
+      fields,
+      new Date(),
+      timeZone,
+    );
+    return mark ? (
+      <span className="wo-plan-sub ap-provenance">
+        {mark.text}
+        {mark.time ? <span className="agent-mono">{mark.time}</span> : null}
+      </span>
     ) : null;
   };
   const two = layout.columns === 2;

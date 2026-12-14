@@ -491,9 +491,10 @@ const REFUSALS = perLanguage(() => ({
 export const AUDIT_COLUMNS = perLanguage(
   () =>
     ({
+      // Read-only reads as its action (`audit.ts`): no time or id shows.
       agent: {
         ...RECORD,
-        ...hidden("organisation_id"),
+        ...hidden("organisation_id", "read_only_at", "read_only_by"),
         acts_for_id: person(
           t("server.audit-columns.AUDIT_COLUMNS.agent.acts_for_id"),
         ),
@@ -513,6 +514,11 @@ export const AUDIT_COLUMNS = perLanguage(
           "window_started_at",
           "window_calls",
         ),
+      },
+      // Its entries read as their action, the grant's row in words (`audit.ts`).
+      agent_grant: {
+        ...RECORD,
+        ...hidden("site_id", "agent_id", "action"),
       },
       // Its entries read as their action and the fields it proposed, each
       // worded as its work order column (`audit.ts`, proposalFields).
@@ -1602,6 +1608,27 @@ export const AUDIT_COLUMNS = perLanguage(
         source_version_id: reference(t("server.audit.pmDraft.from")),
         description: literal(t("server.audit.pmDraft.from")),
         reject_reason: literal(t("server.pm.reason")),
+      },
+      pm_interval_proposal: {
+        ...RECORD,
+        ...hidden(
+          "site_id",
+          "pm_id",
+          "pm_version_id",
+          "evidence",
+          "visits_saved",
+          "state",
+          "result_version_id",
+          "decided_by",
+          "decided_by_name",
+          "decided_at",
+        ),
+        from_interval_days: count(t("server.pm.interval_days")),
+        to_interval_days: count(t("server.pm.interval_days")),
+        from_meter_interval: count(t("server.pm.meter_interval")),
+        to_meter_interval: count(t("server.pm.meter_interval")),
+        evidence_count: count(t("server.audit.intervalProposal.evidence")),
+        dismiss_reason: literal(t("server.pm.reason")),
       },
       pm_ai_field: hidden(
         "id",

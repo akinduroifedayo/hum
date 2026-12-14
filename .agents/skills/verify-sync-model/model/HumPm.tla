@@ -1,21 +1,27 @@
 ------------------------------- MODULE HumPm -------------------------------
 (***************************************************************************)
-(* One PM's schedule (#516; PM rules 1, 3, 5, 7, 8, 9; GLOSSARY "Switched  *)
-(* off", "PM compliance"), as `packages/session/src/pm-schedule.ts` works  *)
-(* it out. The PM is an asset PM on asset a1 or a route over a1 and a2,    *)
-(* fixed or floating, with a time trigger only (Interval days, a work      *)
-(* order made Lead days before the due point). Its start day is today or   *)
-(* in the past (a PM set up from its last service). Days pass one at a     *)
-(* time; people complete or skip the cycle, pause, return or retire an     *)
-(* asset, and switch the PM off and on.                                    *)
+(* One PM's schedule (#516; PM rules 1, 3, 4, 5, 7, 8, 9, 10; GLOSSARY     *)
+(* "Switched off", "PM compliance"), as                                    *)
+(* `packages/session/src/pm-schedule.ts` works it out. Each slice has one  *)
+(* Shape: a time trigger (Interval days), a meter trigger (MInterval on    *)
+(* the meter), or both, whichever comes first. The PM is an asset PM on    *)
+(* asset a1 or, on a time trigger, a route over a1 and a2; fixed or        *)
+(* floating. Its start is today's or a past one (a PM set up from its last *)
+(* service), on or switched off. Days pass one at a time; readings are     *)
+(* confirmed, voided and corrected, and the meter rolls over; people       *)
+(* complete, skip or raise a cycle, pause, return or retire an asset, and  *)
+(* switch the PM off and on.                                               *)
 (*                                                                         *)
-(* One action is one `stepPm` call: the engine is pure, and the caller     *)
-(* stores the state, the records and the effects in one transaction. An    *)
-(* event dated after the PM's day is the same as Tick up to that day, then *)
-(* the event, because `advanceTo` evaluates every day in between, so each  *)
+(* One action is one transaction: one `stepPm` call, or the calls          *)
+(* `settlePmMeter` and `endPmWorkOrder` chain. The engine is pure, and the *)
+(* caller stores the state, the records and the effects together. An event *)
+(* dated after the PM's day is the same as Tick up to that day, then the   *)
+(* event, because `advanceTo` evaluates every day in between, so each      *)
 (* event here happens on the PM's current day. Out of service and In       *)
 (* storage are one state, "paused": the engine treats them alike           *)
-(* (`isPaused`). The operator names follow the engine's functions.         *)
+(* (`isPaused`). A trigger's start point is always its due point less one  *)
+(* interval, so only the due points are kept. The operator names follow    *)
+(* the engine's functions.                                                 *)
 (*                                                                         *)
 (* The records the engine gives out are judged as each step makes them;    *)
 (* `h` keeps only what the rules need of the past (which cycles and due    *)
@@ -25,28 +31,38 @@
 EXTENDS Integers, Sequences, FiniteSets
 
 CONSTANTS
+  Shape,      \* "time", "meter" or "both" (a PM on whichever comes first)
   Interval,   \* time interval in days
   Lead,       \* lead time in days, shorter than the interval (PM rule 4)
-  Tolerance,  \* the tolerance window in whole days each side (PM rule 7)
+  MInterval,  \* meter interval
+  MLead,      \* the meter's lead, in reading (PM rule 4)
+  Tolerance,  \* the tolerance window each side, whole days or reading (PM rule 7)
   Back,       \* how many days before day 0 the PM may start: a set, 0 for today
+  MBack,      \* how far past its start reading the meter may be on day 0: a set
+  Roll,       \* what a rollover or replacement adds to the dial, once per run
   MaxDay,     \* the last day explored
+  MaxReading, \* the highest use explored
   MaxCycle,   \* the highest cycle number explored
   Mutant      \* "none", or a broken variant that must break a rule (scripts/check.mjs)
 
 Null == -1000
-Fuel == 4  \* the most turns of one of the engine's loops in one evaluate (it needs 1)
+Fuel == 8  \* the most turns of one of the engine's loops in one evaluate
 
 VARIABLES
   kind,    \* "asset" or "route", fixed per run
   mode,    \* "fixed" or "floating", fixed per run
   anchor,  \* the time trigger's start day, fixed per run (the fixed grid is anchor + k * Interval)
-  pm,      \* the engine's PmState (time trigger only)
+  pm,      \* the engine's PmState
   h        \* what the rules keep of the past (see Hist)
 
 vars == <<kind, mode, anchor, pm, h>>
 
+HasTime == Shape # "meter"
+HasMeter == Shape # "time"
 AssetsOf == IF kind = "asset" THEN {"a1"} ELSE {"a1", "a2"}
-NoOpen == [on |-> FALSE, c |-> 0, due |-> Null, next |-> Null, paused |-> FALSE, cps |-> {}]
+NoOpen == [on |-> FALSE, c |-> 0, due |-> Null, mdue |-> Null, next |-> Null,
+           paused |-> FALSE, cps |-> {}]
+NoDone == [to |-> 0, mdue |-> Null, gov |-> "none", late |-> FALSE]
 Max(a, b) == IF a > b THEN a ELSE b
 
 (* --- The engine's helpers --- *)
@@ -61,10 +77,37 @@ OffOutcome(s) ==
   THEN IF s.off THEN "switched_off" ELSE IF AssetsPaused(s) THEN "paused" ELSE "none"
   ELSE IF AssetsPaused(s) THEN "paused" ELSE IF s.off THEN "switched_off" ELSE "none"
 
+\* pmShares, cross-multiplied so they compare as whole numbers; a trigger with no start counts 0.
+TimeShare(s) == IF s.due = Null THEN 0 ELSE (s.day - (s.due - Interval)) * MInterval
+MeterShare(s) == IF s.mdue = Null THEN 0 ELSE (s.r - (s.mdue - MInterval)) * Interval
+
+\* pmGoverning: the trigger further through its interval; a tie goes to time.
+Governing(s) ==
+  CASE ~HasMeter -> "time"
+    [] ~HasTime -> "meter"
+    [] Mutant = "tie_to_meter" -> IF MeterShare(s) >= TimeShare(s) THEN "meter" ELSE "time"
+    [] Mutant = "raw_amounts" ->
+         IF MeterShare(s) \div Interval > TimeShare(s) \div MInterval THEN "meter" ELSE "time"
+    [] OTHER -> IF MeterShare(s) > TimeShare(s) THEN "meter" ELSE "time"
+
 \* The rules' own view of the moment, kept apart from the engine's operators so a
 \* mutant there cannot change it: paused (from the asset) wins over switched off.
 Ctx(s) == IF AssetsPaused(s) THEN "paused" ELSE IF s.off THEN "off" ELSE "on"
 Off(s) == Ctx(s) # "on"
+\* PM rule 3: the trigger further through its interval governs, a tie goes to time.
+RuleGov(s) ==
+  IF ~HasMeter THEN "time" ELSE IF ~HasTime THEN "meter"
+  ELSE IF MeterShare(s) > TimeShare(s) THEN "meter" ELSE "time"
+TimeDue(s) == s.due # Null /\ s.day >= s.due
+MeterDue(s) == s.mdue # Null /\ s.r >= s.mdue
+\* The trigger that ended a cycle while off: the one due, or the governing one when both are.
+RuleOffGov(s) ==
+  IF TimeDue(s) /\ ~MeterDue(s) THEN "time"
+  ELSE IF MeterDue(s) /\ ~TimeDue(s) THEN "meter" ELSE RuleGov(s)
+\* PM rule 9: the last completion is more than one interval old.
+RuleOverdue(s) ==
+  \/ HasTime /\ s.lcd # Null /\ s.day - s.lcd > Interval
+  \/ HasMeter /\ s.lcr # Null /\ s.r - s.lcr > MInterval
 
 \* routeOutcomes: a route's checkpoints; a paused asset's is paused, even when the
 \* PM is switched off (a998b95). `old_route_outcomes` is the code before it.
@@ -78,75 +121,97 @@ RouteOutcomes(s, o) ==
 \* record(): a PmCycleRecord, stamped with what the rules need to judge it.
 \* rk is where it came from: "done" (complete), "skip", "due" (a due point passing
 \* with no work order of its own), "cancel" (Hum cancelling as paused).
-\* exAll: the rules leave the whole cycle out of compliance.
-Rec(s, c, due, o, rk, wo, exAll) ==
-  [c |-> c, due |-> due, out |-> o, rk |-> rk, wo |-> wo, ctx |-> Ctx(s),
-   whileOpen |-> s.open.on, exAll |-> exAll,
+\* exAll: the rules leave the whole cycle out of compliance. gov is the engine's
+\* governing trigger, rgov the rules'; s0 is the state the cycle ended in.
+Rec(s, c, due, mdue, o, rk, wo, exAll, gov, rgov) ==
+  [c |-> c, due |-> due, mdue |-> mdue, out |-> o, rk |-> rk, wo |-> wo, ctx |-> Ctx(s),
+   whileOpen |-> s.open.on, exAll |-> exAll, gov |-> gov, rgov |-> rgov,
+   s0 |-> [day |-> s.day, r |-> s.r, due |-> s.due, mdue |-> s.mdue],
    pausedAt |-> {a \in LiveAssets(s) : s.assets[a] = "paused"},
    cps |-> RouteOutcomes(s, o)]
 
 \* stepAhead: the next fixed step strictly ahead of now, from a due point.
-StepAhead(d, now) ==
-  IF d + Interval > now THEN d + Interval ELSE d + Interval * ((now - d) \div Interval + 1)
+StepAhead(d, int, now) ==
+  IF d + int > now THEN d + int ELSE d + int * ((now - d) \div int + 1)
 
 \* firstDue: one interval from the start, moved on by whole intervals until it is not
-\* behind now; a due point equal to now stays (a998b95). For start <= now.
-FirstDue(start, now) ==
-  IF Mutant = "no_roll_forward" THEN start + Interval
-  ELSE LET k == Max(0, (now - start + Interval - 1) \div Interval - 1)
-       IN start + k * Interval + Interval
+\* behind now; a due point equal to now stays (a998b95).
+FirstDue(start, int, now) ==
+  IF Mutant = "no_roll_forward" THEN start + int
+  ELSE start + int * (Max(0, (now - start + int - 1) \div int - 1) + 1)
 
-Start(s) == [s |-> s, recs |-> <<>>, effs |-> <<>>]
+\* A step so far: the state, its records and effects, and the reading before the last advance.
+Start(s) == [s |-> s, recs |-> <<>>, effs |-> <<>>, rb |-> s.r]
 AddRec(R, r) == [R EXCEPT !.recs = Append(@, r)]
 AddEff(R, e) == [R EXCEPT !.effs = Append(@, e)]
 
 (* --- evaluate --- *)
 
-\* createWorkOrder
+\* createWorkOrder: a combined PM's catch-up grid is the time trigger's.
 CreateWO(R) ==
   LET s == R.s
-      nxt == IF mode = "fixed" \/ Mutant = "floating_catch_up" THEN s.due + Interval ELSE Null
-      o == [on |-> TRUE, c |-> s.cycle, due |-> s.due, next |-> nxt, paused |-> FALSE,
-            cps |-> IF kind = "route" THEN LiveAssets(s) ELSE {}]
+      nxt == IF mode = "fixed" \/ Mutant = "floating_catch_up"
+             THEN (IF HasTime THEN s.due + Interval ELSE s.mdue + MInterval) ELSE Null
+      o == [on |-> TRUE, c |-> s.cycle, due |-> s.due, mdue |-> s.mdue, next |-> nxt,
+            paused |-> FALSE, cps |-> IF kind = "route" THEN LiveAssets(s) ELSE {}]
   IN AddEff([R EXCEPT !.s.open = o],
-            [type |-> "create", c |-> s.cycle, due |-> s.due, day |-> s.day, off |-> Off(s)])
+            [type |-> "create", c |-> s.cycle, due |-> s.due, mdue |-> s.mdue, day |-> s.day,
+             r |-> s.r, rb |-> R.rb, off |-> Off(s)])
 
+\* Either lead point makes the work order (PM rule 4).
 LeadCheck(R) ==
-  IF R.s.due # Null /\ R.s.day >= R.s.due - Lead THEN CreateWO(R) ELSE R
+  LET s == R.s
+      t == s.due # Null /\ s.day >= s.due - Lead
+      m == s.mdue # Null /\ s.r >= s.mdue - MLead
+  IN IF (IF Mutant = "wait_for_both" /\ Shape = "both" THEN t /\ m ELSE t \/ m)
+     THEN CreateWO(R) ELSE R
 
 \* Fixed catch-up (PM rule 5): each due point passed while the work order is open is
 \* recorded once, as overdue, or as paused or switched off while so (PM rule 9).
 RECURSIVE CatchUp(_, _)
 CatchUp(R, n) ==
-  LET s == R.s IN
-  IF n = 0 \/ s.day < s.open.next THEN R
+  LET s == R.s
+      at == IF HasTime THEN s.day ELSE s.r
+  IN
+  IF n = 0 \/ at < s.open.next THEN R
   ELSE LET off == OffOutcome(s)
            c == IF Mutant = "catch_up_reuses_cycle" THEN s.cycle ELSE s.cycle + 1
            o == CASE Mutant = "paused_overdue" -> "overdue"
                   [] Mutant = "off_overdue" /\ off = "switched_off" -> "overdue"
                   [] off # "none" -> off
                   [] OTHER -> "overdue"
-           r == Rec(s, c, s.open.next, o, "due", FALSE, Off(s))
+           g == IF HasTime THEN "time" ELSE "meter"
+           r == Rec(s, c, IF HasTime THEN s.open.next ELSE Null,
+                    IF HasTime THEN Null ELSE s.open.next, o, "due", FALSE, Off(s), g, g)
            s2 == [s EXCEPT !.cycle = c, !.missed = @ \/ off # "none",
-                           !.open.next = @ + Interval]
+                           !.open.next = @ + (IF HasTime THEN Interval ELSE MInterval)]
        IN CatchUp(AddRec([R EXCEPT !.s = s2], r), n - 1)
 
-\* advanceAfterOff (a time-only PM: the combined branch of a998b95 does not apply)
-AdvanceAfterOff(s) ==
-  IF Mutant = "off_no_advance" THEN [s EXCEPT !.cycle = @ + 1]
-  ELSE IF mode = "fixed"
-  THEN [s EXCEPT !.cycle = @ + 1, !.due = IF s.day >= s.due THEN s.due + Interval ELSE s.due]
-  ELSE [s EXCEPT !.cycle = @ + 1, !.due = Null]
+\* advanceAfterOff: the governing trigger moves on. The meter keeps its due reading when the
+\* calendar ended the cycle; the calendar restarts when the meter did. Floating: a trigger
+\* that moves is set on resume.
+AdvanceAfterOff(s, gov) ==
+  LET s1 == [s EXCEPT !.cycle = @ + 1] IN
+  IF Mutant = "off_no_advance" THEN s1
+  ELSE IF mode = "floating"
+  THEN [s1 EXCEPT !.due = Null, !.mdue = IF gov = "meter" THEN Null ELSE @]
+  ELSE IF gov = "meter"
+  THEN [s1 EXCEPT !.mdue = @ + MInterval,
+                  !.due = IF HasTime /\ Mutant # "off_keeps_time" THEN s.day + Interval ELSE @]
+  ELSE [s1 EXCEPT !.due = @ + Interval,
+                  !.mdue = IF Mutant = "off_moves_meter" /\ HasMeter THEN s.r + MInterval ELSE @]
 
 \* A cycle that falls due while paused or switched off makes no work order.
 RECURSIVE OffLoop(_, _)
 OffLoop(R, n) ==
   LET s == R.s
       off == OffOutcome(s)
-  IN IF n = 0 \/ ~(s.due # Null /\ s.day >= s.due) THEN R
-     ELSE LET r == Rec(s, s.cycle, s.due, off, "due", FALSE, TRUE)
-              R2 == AddRec([R EXCEPT !.s = AdvanceAfterOff([s EXCEPT !.missed = TRUE])], r)
-          IN IF mode = "floating" THEN R2 ELSE OffLoop(R2, n - 1)
+      gov == IF TimeDue(s) /\ ~MeterDue(s) THEN "time"
+             ELSE IF MeterDue(s) /\ ~TimeDue(s) THEN "meter" ELSE Governing(s)
+  IN IF n = 0 \/ ~(TimeDue(s) \/ MeterDue(s)) THEN R
+     ELSE LET r == Rec(s, s.cycle, s.due, s.mdue, off, "due", FALSE, TRUE, gov, RuleOffGov(s))
+          IN OffLoop(AddRec([R EXCEPT !.s = AdvanceAfterOff([s EXCEPT !.missed = TRUE], gov)], r),
+                     n - 1)
 
 \* evaluate(out, day): overdue and paused cycles, then the work order at its lead point.
 Evaluate(R) ==
@@ -161,33 +226,78 @@ Evaluate(R) ==
   THEN OffLoop(R, Fuel)
   ELSE LeadCheck(R)
 
+\* advanceTo(day, reading) on the PM's day: the last confirmed reading, which a void can lower.
+AdvanceR(R, v) == Evaluate([R EXCEPT !.s.r = v, !.rb = R.s.r])
+
 (* --- The events --- *)
 
-\* score: on time, early or late on the window (PM rule 7).
-Score(s) ==
-  IF s.day < s.due - Tolerance THEN "early"
-  ELSE IF s.day > s.due + Tolerance THEN "late" ELSE "on_time"
+\* score: on time, early or late on the governing trigger's window (PM rule 7).
+ScoreOn(s, gov) ==
+  LET at == IF gov = "time" THEN s.day ELSE s.r
+      due == IF gov = "time" THEN s.due ELSE s.mdue
+  IN IF at < due - Tolerance THEN "early" ELSE IF at > due + Tolerance THEN "late" ELSE "on_time"
+Score(s, gov) == ScoreOn(s, IF Mutant = "score_on_calendar" /\ HasTime THEN "time" ELSE gov)
 
-\* advanceAfterCompletion (PM rule 3, Never behind).
-AdvanceAfterCompletion(s) ==
-  [s EXCEPT !.cycle = @ + 1,
-            !.due = CASE mode = "floating" -> s.day + Interval
-                      [] Mutant = "complete_one_step" -> s.due + Interval
-                      [] OTHER -> StepAhead(s.due, s.day)]
+\* advanceAfterCompletion (PM rule 3, Never behind). `last` is the last confirmed reading, which
+\* is past the completion's own when the work was finished offline and synced late: a due reading
+\* it has passed is on record. complete_repeats_recorded counts from the completion's, as the
+\* engine did before #1038.
+AdvanceAfterCompletion(s, gov, last) ==
+  LET s1 == [s EXCEPT !.cycle = @ + 1]
+      one(d, int, now) == IF Mutant = "complete_one_step" THEN d + int ELSE StepAhead(d, int, now)
+      td == s.day + Interval
+      md == s.r + MInterval
+  IN CASE mode = "floating" ->
+            [s1 EXCEPT !.due = IF HasTime THEN td ELSE Null, !.mdue = IF HasMeter THEN md ELSE Null]
+       [] mode = "fixed" /\ ~HasMeter -> [s1 EXCEPT !.due = one(s.due, Interval, s.day)]
+       [] mode = "fixed" /\ ~HasTime ->
+            [s1 EXCEPT !.mdue = one(s.mdue, MInterval, IF Mutant = "complete_repeats_recorded"
+                                                       THEN s.r ELSE Max(s.r, last))]
+       [] mode = "fixed" /\ Shape = "both" /\ gov = "time" ->
+            [s1 EXCEPT !.due = one(s.due, Interval, s.day),
+                       !.mdue = CASE Mutant = "other_trigger_keeps_due" -> @
+                                  [] Mutant = "other_trigger_keeps_grid" ->
+                                       StepAhead(@ - MInterval, MInterval, s.r)
+                                  [] OTHER -> md]
+       [] OTHER ->
+            [s1 EXCEPT !.due = IF Mutant = "other_trigger_keeps_due" THEN @ ELSE td,
+                       !.mdue = IF s.mdue + MInterval <= s.r /\ Mutant # "complete_one_step"
+                                THEN md ELSE s.mdue + MInterval]
 
-\* complete
-CompleteR(R) ==
-  LET s == R.s
-      r == Rec(s, s.open.c, s.open.due, Score(s), "done", TRUE, FALSE)
-  IN Evaluate(AddRec([R EXCEPT !.s = AdvanceAfterCompletion([s EXCEPT !.open = NoOpen])], r))
+\* complete, at the reading in force then
+CompleteR(R0, c) ==
+  LET R == AdvanceR(R0, c)
+      s == R.s
+      gov == Governing(s)
+      r == Rec(s, s.open.c, s.open.due, s.open.mdue, Score(s, gov), "done", TRUE, FALSE, gov, RuleGov(s))
+      s1 == [s EXCEPT !.open = NoOpen, !.lcd = IF HasTime THEN s.day ELSE Null,
+                      !.lcr = IF HasMeter THEN s.r ELSE Null,
+                      !.done = IF HasMeter
+                               THEN [to |-> s.cycle + 1, mdue |-> s.open.mdue, gov |-> gov,
+                                     late |-> s.cycle > s.open.c]
+                               ELSE NoDone]
+      s3 == AdvanceAfterCompletion(s1, gov, R0.s.r)
+      \* complete_leaves_due: a floating or combined PM keeps a due reading the completion reached.
+      s2 == IF /\ Mutant = "complete_leaves_due" /\ HasMeter /\ (mode = "floating" \/ HasTime)
+               /\ s.mdue <= s.r
+            THEN [s3 EXCEPT !.mdue = s.mdue] ELSE s3
+  IN Evaluate(AddEff(AddRec([R EXCEPT !.s = s2], r), [type |-> "moved", due |-> s2.due, mdue |-> s2.mdue]))
 
 \* advanceAfterSkip (PM rule 8).
-AdvanceAfterSkip(s) ==
-  LET d == IF s.due = Null THEN s.day ELSE s.due IN
-  [s EXCEPT !.cycle = @ + 1,
-            !.due = CASE mode = "fixed" -> StepAhead(d, s.day)
-                      [] Mutant = "skip_floating_from_day" -> s.day + Interval
-                      [] OTHER -> Max(d, s.day) + Interval]
+AdvanceAfterSkip(s, gov) ==
+  LET d == IF s.due = Null THEN s.day ELSE s.due
+      m == IF s.mdue = Null THEN s.r ELSE s.mdue
+      td == CASE mode = "fixed" -> StepAhead(d, Interval, s.day)
+              [] Mutant = "skip_floating_from_day" -> s.day + Interval
+              [] OTHER -> Max(d, s.day) + Interval
+      md == CASE mode = "floating" -> Max(m, s.r) + MInterval
+              [] mode = "fixed" /\ ~HasTime -> StepAhead(m, MInterval, s.r)
+              [] OTHER -> IF m + MInterval <= s.r THEN s.r + MInterval ELSE m + MInterval
+      s1 == [s EXCEPT !.cycle = @ + 1]
+  IN CASE ~HasMeter -> [s1 EXCEPT !.due = td]
+       [] ~HasTime -> [s1 EXCEPT !.mdue = md]
+       [] Shape = "both" /\ gov = "time" -> [s1 EXCEPT !.due = td, !.mdue = s.r + MInterval]
+       [] OTHER -> [s1 EXCEPT !.mdue = md, !.due = s.day + Interval]
 
 \* skip: a person skips the cycle or cancels its work order (WO rule 1); with
 \* asset_not_in_service while the asset is paused, the cycle is paused (PM rule 9).
@@ -197,20 +307,22 @@ SkipR(R, because) ==
       paused == excused /\ Mutant # "skip_not_in_service_counts"
       o == IF paused THEN "paused" ELSE "skipped"
       had == s.open.on
+      gov == Governing(s)
       r == Rec(s, IF had THEN s.open.c ELSE s.cycle, IF had THEN s.open.due ELSE s.due,
-               o, "skip", had, excused)
+               IF had THEN s.open.mdue ELSE s.mdue, o, "skip", had, excused, gov, RuleGov(s))
       R1 == IF had /\ Mutant # "skip_keeps_wo"
             THEN AddEff([R EXCEPT !.s.open = NoOpen], [type |-> "cancel", c |-> s.open.c])
             ELSE R
-      s1 == [R1.s EXCEPT !.missed = @ \/ paused]
-  IN Evaluate(AddRec([R1 EXCEPT !.s = AdvanceAfterSkip(s1)], r))
+      s2 == AdvanceAfterSkip([R1.s EXCEPT !.missed = @ \/ paused], gov)
+  IN Evaluate(AddEff(AddRec([R1 EXCEPT !.s = s2], r), [type |-> "moved", due |-> s2.due, mdue |-> s2.mdue]))
 
 \* cancelAsPaused: Hum cancels the open work order and records its cycle as paused.
 CancelAsPaused(R) ==
   LET s == R.s IN
   IF ~s.open.on THEN R
   ELSE AddRec(AddEff([R EXCEPT !.s.open = NoOpen], [type |-> "cancel", c |-> s.open.c]),
-              Rec(s, s.open.c, s.open.due, "paused", "cancel", TRUE, TRUE))
+              Rec(s, s.open.c, s.open.due, s.open.mdue, "paused", "cancel", TRUE, TRUE,
+                  Governing(s), RuleGov(s)))
 
 \* cancelRouteAsPaused: every asset on the route is paused (PM rule 1).
 CancelRouteAsPaused(R) ==
@@ -222,17 +334,27 @@ CancelRouteAsPaused(R) ==
                                THEN (IF open.next # Null THEN open.next ELSE R1.s.due + Interval)
                                ELSE Null]
 
-\* resume (PM rule 9 Resume), on return to In service or switching back on.
+\* resume (PM rule 9 Resume), on return to In service or switching back on. The meter keeps the
+\* due reading it had before the pause unless the meter has reached it.
 Resume(R) ==
   LET s == R.s IN
   IF s.open.on
   THEN Evaluate([R EXCEPT !.s.open.paused = FALSE, !.s.missed = FALSE])
   ELSE Evaluate([R EXCEPT !.s.missed = FALSE,
-                          !.s.due = IF mode = "fixed" THEN StepAhead(s.due - Interval, s.day)
-                                    ELSE IF \/ s.due = Null \/ s.due <= s.day
-                                            \/ s.missed /\ (Mutant = "resume_undoes_skip"
-                                                           \/ s.due < s.day + Interval)
-                                         THEN s.day + Interval ELSE s.due])
+                          !.s.due = CASE ~HasTime -> Null
+                                      [] HasTime /\ mode = "fixed" ->
+                                           StepAhead(s.due - Interval, Interval, s.day)
+                                      [] OTHER ->
+                                           IF \/ s.due = Null \/ s.due <= s.day
+                                              \/ s.missed /\ (Mutant = "resume_undoes_skip"
+                                                             \/ s.due < s.day + Interval)
+                                           THEN s.day + Interval ELSE s.due,
+                          !.s.mdue = CASE ~HasMeter -> Null
+                                       [] HasMeter /\ s.mdue # Null /\ s.mdue > s.r
+                                          /\ Mutant # "resume_restarts_meter" -> s.mdue
+                                       [] HasMeter /\ mode = "fixed" /\ ~HasTime /\ s.mdue # Null ->
+                                            StepAhead(s.mdue, MInterval, s.r)
+                                       [] OTHER -> s.r + MInterval])
 
 \* assetState
 AssetR(R, a, next) ==
@@ -272,6 +394,46 @@ SwitchOnR(R) ==
   LET R1 == [R EXCEPT !.s.off = FALSE] IN
   IF AssetsPaused(R1.s) THEN R1 ELSE Resume(R1)
 
+\* raiseNow: a work order for a PM whose last completion is more than one interval old.
+RaiseR(R) == CreateWO(R)
+
+\* meterShift: a rollover or replacement moves every due point by the difference.
+MeterShiftR(R, d) ==
+  LET s == R.s
+      sh(n) == IF n = Null THEN Null ELSE n + d
+      s1 == [s EXCEPT !.r = sh(@), !.mdue = sh(@), !.lcr = sh(@), !.done.mdue = sh(@),
+                      !.open.mdue = IF Mutant = "shift_skips_open" THEN @ ELSE sh(@),
+                      !.open.next = IF HasTime THEN @ ELSE sh(@)]
+  IN Evaluate([R EXCEPT !.s = s1, !.rb = s1.r])
+
+\* completionReadingConfirmed (PM rule 10, Confirmed late): the reading c at the last completion,
+\* and the last confirmed reading v. Only the first cycle after the completion is corrected.
+\* completionStart
+CompletionStart(s, c) ==
+  LET due == s.done.mdue IN
+  IF mode = "floating" \/ s.done.gov = "time" THEN c
+  ELSE IF ~HasTime THEN StepAhead(due, MInterval, c) - MInterval
+  ELSE IF due + MInterval <= c THEN c ELSE due
+ConfirmR(R, c, v) ==
+  LET s == [R.s EXCEPT !.r = v, !.lcr = c]
+      cyc == IF s.open.on THEN s.open.c ELSE s.cycle
+      current == \/ Mutant = "correct_after_skip"
+                 \/ s.done # NoDone /\ cyc = s.done.to /\ ~(Mutant = "correct_by_cycle" /\ s.done.late)
+      ahead == StepAhead(CompletionStart(s, c), MInterval, v)
+      \* correct_repeats_completed: a correction that moves the due reading down counts from before
+      \* the completed order's own due reading, and only past the completion's reading.
+      due == IF Mutant = "correct_repeats_completed" /\ ahead < s.mdue
+             THEN StepAhead(s.done.mdue - MInterval, MInterval, c) ELSE ahead
+      moves == current /\ Mutant # "correct_ignored" /\ due # s.mdue
+      s1 == IF ~moves THEN s
+            ELSE IF ~s.open.on \/ Mutant = "correct_skips_open" THEN [s EXCEPT !.mdue = due]
+            ELSE [s EXCEPT !.mdue = due, !.open.mdue = due,
+                           !.open.next = IF HasTime \/ @ = Null THEN @ ELSE due + MInterval]
+      R1 == [R EXCEPT !.s = s1, !.rb = R.s.r]
+  IN IF Mutant = "correct_recreates" /\ moves /\ s.open.on
+     THEN Evaluate(AddEff([R1 EXCEPT !.s.open = NoOpen], [type |-> "cancel", c |-> s.open.c]))
+     ELSE Evaluate(R1)
+
 (* --- Judging what one step gave out --- *)
 
 \* pmCompliance's `due`: every score but paused and switched off.
@@ -303,88 +465,261 @@ Breaks(r, made0) ==
            \/ Counted(r) # Cardinality({x \in Scores(r) : ~x.ex})
         THEN {"OffLeftOutOfCompliance"} ELSE {})
   \cup (IF r.wo # (r.c \in made0) THEN {"WorkOrderCycleScoredWithIt"} ELSE {})
+  \cup (IF r.gov # r.rgov THEN {"GoverningTriggerMovesOn"} ELSE {})
+  \cup (IF r.rk = "done" /\ r.out # ScoreOn(r.s0, r.rgov) THEN {"ScoredOnGoverningTrigger"} ELSE {})
 
 Ix(seq) == 1..Len(seq)
+Upto(D, d) == {x \in D : x < d}
 
-\* The caller stores what one stepPm gives back; h0 is what the rules kept so far.
-Hist(R, h0, restart) ==
+\* DueEndsOneCycle, one record at a time. T and M hold the due days and due readings that ended
+\* a cycle. A paused or switched-off cycle the calendar ended leaves the meter's due reading
+\* alone (PM rule 9). A trigger that restarts from the day or reading a cycle ended at (the one
+\* that did not govern, or both on a floating completion; PM rules 3, 8) may reach the points at
+\* or past its new due point again.
+RECURSIVE DueFold(_, _, _, _, _)
+DueFold(recs, i, T, M, bad) ==
+  IF i > Len(recs) THEN [T |-> T, M |-> M, bad |-> bad]
+  ELSE LET r == recs[i]
+           endsM == r.mdue # Null /\ ~(r.rk = "due" /\ r.rgov = "time")
+           T1 == IF r.due = Null THEN T ELSE T \cup {r.due}
+           M1 == IF endsM THEN M \cup {r.mdue} ELSE M
+           floats == mode = "floating" /\ r.rk = "done"
+           backT == HasTime /\ (floats \/ r.rgov = "meter")
+           backM == HasMeter /\ (floats \/ (r.rgov = "time" /\ r.rk \in {"done", "skip"}))
+       IN DueFold(recs, i + 1,
+                  IF backT THEN Upto(T1, r.s0.day + Interval) ELSE T1,
+                  IF backM THEN Upto(M1, r.s0.r + MInterval) ELSE M1,
+                  bad \/ r.due \in T \/ (endsM /\ r.mdue \in M))
+
+\* PM rule 3 and 8: the trigger that governed moves past its due point and past now; the other
+\* starts one whole interval from the day or reading the cycle ended at. A floating completion
+\* starts both there.
+MovesOn(r, e) ==
+  LET governed(now, due, next) == next > now /\ (due # Null => next > due)
+      tFull == e.due = r.s0.day + Interval
+      mFull == e.mdue = r.s0.r + MInterval
+  IN IF mode = "floating" /\ r.rk = "done"
+     THEN (HasTime => tFull) /\ (HasMeter => mFull)
+     ELSE IF r.rgov = "time"
+     THEN governed(r.s0.day, r.s0.due, e.due) /\ (HasMeter => mFull)
+     ELSE governed(r.s0.r, r.s0.mdue, e.mdue) /\ (HasTime => tFull)
+
+\* A due reading a completion may leave at or behind `last`, the last confirmed reading (PM rule 3; ruled
+\* on #516): a floating or combined PM's, when the work was finished at a lower reading, still
+\* ahead of that reading, and exactly the one rule 3 gives. A fixed meter-only PM has none.
+LateSyncDue(r, mdue, last) ==
+  LET c == r.s0.r
+      step == r.s0.mdue + MInterval
+  IN /\ mode = "floating" \/ Shape = "both"
+     /\ c < last
+     /\ mdue > c
+     /\ mdue = IF mode = "fixed" /\ r.rgov = "meter" /\ step > c THEN step ELSE c + MInterval
+
+\* What a late confirmation must give (PM rule 10): the next due reading as the completion would
+\* have set it at the corrected reading c, moved on until it is ahead of the last reading.
+CorrectedDue(done, c, r) ==
+  LET first == IF mode = "floating" \/ done.gov = "time" THEN c + MInterval
+               ELSE IF HasTime THEN Max(done.mdue, IF done.mdue + MInterval <= c THEN c ELSE done.mdue) + MInterval
+               ELSE CHOOSE x \in (done.mdue + 1)..(Max(done.mdue, c) + MInterval) :
+                      /\ (x - done.mdue) % MInterval = 0 /\ x > c
+                      /\ \A y \in (done.mdue + 1)..(x - 1) : (y - done.mdue) % MInterval = 0 => y <= c
+  IN CHOOSE x \in first..(Max(first, r) + MInterval) :
+       /\ (x - first) % MInterval = 0 /\ x > r
+       /\ \A y \in first..(x - 1) : (y - first) % MInterval = 0 => y <= r
+
+\* The caller stores what one step gives back; h0 is what the rules kept so far, s0 the PM
+\* before the step, and act what happened: "shift", "correct", "raise", "complete" or "other".
+Hist(R, h0, s0, act) ==
   LET recs == R.recs
-      creates == {R.effs[i] : i \in {j \in Ix(R.effs) : R.effs[j].type = "create"}}
-      nCreate == Cardinality({j \in Ix(R.effs) : R.effs[j].type = "create"})
-      nCancel == Cardinality({j \in Ix(R.effs) : R.effs[j].type = "cancel"})
+      s1 == R.s
+      effs(ty) == {R.effs[i] : i \in {j \in Ix(R.effs) : R.effs[j].type = ty}}
+      count(ty) == Cardinality({j \in Ix(R.effs) : R.effs[j].type = ty})
+      creates == effs("create")
       nDone == Cardinality({j \in Ix(recs) : recs[j].rk = "done"})
       made1 == h0.made \cup {e.c : e \in creates}
-      base == h0.dues
       cs == {recs[i].c : i \in Ix(recs)}
-      ds == {recs[i].due : i \in {j \in Ix(recs) : recs[j].due # Null}}
+      ended == {i \in Ix(recs) : recs[i].rk \in {"done", "skip"}}
+      shift == IF act = "shift" THEN Roll ELSE 0
+      corrects == act = "correct" /\ ~h0.since
+      \* What the PM had still to record before a rollover: points its last reading jumped past.
+      E == Evaluate(Start(s0))
+      e0 == E.s
+      \* After a void, due readings above the reading now are worked out again (PM rule 10).
+      m0 == IF act = "shift" THEN {d + Roll : d \in h0.mdues}
+            ELSE IF s1.r < s0.r THEN {d \in h0.mdues : d <= s1.r} ELSE h0.mdues
+      fold == DueFold(recs, 1, h0.dues, m0, FALSE)
+      \* A floating PM's calendar, stopped when its cycle ended away, starts again on resume, one
+      \* whole interval from the return (PM rule 9).
+      dues1 == IF s0.due = Null /\ s1.due = s1.day + Interval
+               THEN Upto(fold.T, s1.due) ELSE fold.T
+      mdues1 == IF corrects /\ s1.mdue # Null THEN Upto(fold.M, s1.mdue) ELSE fold.M
+      clock(r) == IF HasTime THEN r.due ELSE r.mdue
+      moved == corrects /\ CorrectedDue(s0.done, s1.lcr, s1.r) # s0.mdue
+      ever0 == LET kept == {d + shift : d \in h0.ever} IN
+               \* Ending a cycle, or correcting its reading, works out the due points again. One above
+               \* a lower reading confirmed since can come due again; one the meter has reached cannot.
+               IF HasMeter /\ (moved \/ ended # {}) /\ s1.mdue # Null
+               THEN {d \in kept : d < s1.mdue \/ d <= s1.r} ELSE kept
+      \* Where the count of grid points starts: at the corrected due reading after a correction.
+      from1 == LET f == IF h0.from = Null THEN Null ELSE h0.from + shift IN
+               IF Shape # "meter" \/ mode # "fixed" THEN Null
+               ELSE IF moved THEN s1.mdue
+               ELSE IF f # Null /\ s1.mdue # Null /\ s1.mdue < f THEN s1.mdue ELSE f
+      ever1 == IF Shape = "both" THEN {}
+               ELSE ever0 \cup {clock(recs[i]) : i \in {j \in Ix(recs) : clock(recs[j]) # Null}}
+      meterMoved == \/ corrects \/ act = "shift" \/ s0.mdue = Null \/ s0.mdue <= s1.r \/ ended # {}
+                    \/ \E i \in Ix(recs) : recs[i].rk = "due" /\ recs[i].rgov = "meter" /\ ~recs[i].whileOpen
       stepBreaks ==
         (IF \/ \E i \in Ix(recs) : recs[i].c \in h0.scored
             \/ \E i, j \in Ix(recs) : i # j /\ recs[i].c = recs[j].c
          THEN {"OneOutcomePerCycle"} ELSE {})
-        \cup (IF \/ \E i \in Ix(recs) : recs[i].due # Null /\ recs[i].due \in base
-                 \/ \E i, j \in Ix(recs) : i # j /\ recs[i].due # Null /\ recs[i].due = recs[j].due
-              THEN {"DueEndsOneCycle"} ELSE {})
+        \cup (IF fold.bad THEN {"DueEndsOneCycle"} ELSE {})
         \cup (IF \E e \in creates : e.c \in h0.made \/ e.c \in h0.scored \/ e.c \in cs
               THEN {"OneOpenWorkOrder"} ELSE {})
         \cup (IF \E e \in creates : e.off THEN {"OffMakesNoWorkOrder"} ELSE {})
-        \cup (IF \E e \in creates : e.due < e.day THEN {"NeverBehind"} ELSE {})
-      outs == {[out |-> recs[i].out, rk |-> recs[i].rk] : i \in Ix(recs)}
+        \* A new reading can jump past a due point that was still ahead. A completion brings no new
+        \* reading, so the next due reading is ahead of the last confirmed one, or is LateSyncDue.
+        \cup (IF \E e \in creates :
+                   \/ HasTime /\ e.due < e.day
+                   \/ /\ HasMeter
+                      /\ IF act = "complete"
+                         THEN \E i \in ended : e.mdue <= s0.r /\ ~LateSyncDue(recs[i], e.mdue, s0.r)
+                         ELSE e.mdue < e.r /\ e.mdue <= e.rb
+              THEN {"NeverBehind"} ELSE {})
+        \* A cycle the meter ended while paused or switched off restarts a fixed PM's calendar.
+        \cup (IF \/ \E i \in ended, e \in effs("moved") : ~MovesOn(recs[i], e)
+                 \/ /\ Shape = "both" /\ mode = "fixed"
+                    /\ \E i \in Ix(recs) : /\ recs[i].rk = "due" /\ ~recs[i].whileOpen
+                                          /\ recs[i].rgov = "meter" /\ s1.due # s1.day + Interval
+              THEN {"GoverningTriggerMovesOn"} ELSE {})
+        \cup (IF HasMeter /\ ~meterMoved /\ s1.mdue # s0.mdue THEN {"MeterDueKept"} ELSE {})
+        \cup (IF act = "shift" /\ ~(/\ Len(recs) = Len(E.recs) /\ Len(R.effs) = Len(E.effs)
+                                    /\ s1 = [e0 EXCEPT !.r = s1.r, !.mdue = s1.mdue, !.lcr = s1.lcr,
+                                                       !.done = s1.done, !.open = s1.open]
+                                    /\ s1.r = e0.r + Roll
+                                    /\ s1.mdue = (IF e0.mdue = Null THEN Null ELSE e0.mdue + Roll)
+                                    /\ s1.open.on = e0.open.on
+                                    /\ e0.open.on => /\ s1.open.mdue - s1.r = e0.open.mdue - e0.r
+                                                     /\ (~HasTime /\ e0.open.next # Null) =>
+                                                           s1.open.next - s1.r = e0.open.next - e0.r)
+              THEN {"ShiftKeepsUseLeft"} ELSE {})
+        \cup (IF act = "correct" /\ ~(/\ count("cancel") = 0 /\ \A i \in Ix(recs) : recs[i].rk = "due"
+                                      /\ s0.open.on => s1.open.on /\ s1.open.c = s0.open.c
+                                      /\ corrects => /\ s1.mdue = CorrectedDue(s0.done, s1.lcr, s1.r)
+                                                     /\ s1.open.on => s1.open.mdue = s1.mdue)
+              THEN {"LateReadingCorrectsNextDue"} ELSE {})
+        \cup (IF act = "raise" /\ ~RuleOverdue(s0) THEN {"RaisedOnlyWhenOverdue"} ELSE {})
       pausedNow == \E i \in Ix(recs) : recs[i].out = "paused"
-  IN [woCount |-> h0.woCount + nCreate - nCancel - nDone,
+      overdue1 == h0.overdues + Cardinality({j \in Ix(recs) : recs[j].out = "overdue"})
+      restart == mode = "floating" /\ Off(s0) /\ ~Off(s1)
+  IN [woCount |-> h0.woCount + count("create") - count("cancel") - nDone,
       made |-> made1,
       scored |-> h0.scored \cup cs,
-      dues |-> base \cup ds,
-      ever |-> h0.ever \cup ds,
+      dues |-> dues1,
+      mdues |-> mdues1,
+      ever |-> ever1,
+      from |-> from1,
+      \* Whether a cycle ended since the last completion; one recorded while an order is open has not.
+      since |-> IF nDone > 0 THEN recs[Len(recs)].rk # "done"
+                ELSE h0.since \/ \E i \in Ix(recs) : ~(recs[i].rk = "due" /\ recs[i].whileOpen),
+      shift |-> h0.shift + shift,
       skipBack |-> h0.skipBack \/ (restart /\ h0.skipPaused),
       skipPaused |-> (h0.skipPaused \/ \E i \in Ix(recs) : recs[i].rk = "skip" /\ recs[i].out = "paused")
                      /\ ~restart,
       broken |-> h0.broken \cup stepBreaks
                  \cup UNION {Breaks(recs[i], made1) : i \in Ix(recs)},
-      last |-> outs,
-      overdues |-> IF h0.overdues + Cardinality({j \in Ix(recs) : recs[j].out = "overdue"}) >= 2
-                   THEN 2 ELSE h0.overdues + Cardinality({j \in Ix(recs) : recs[j].out = "overdue"}),
+      last |-> {[out |-> recs[i].out, rk |-> recs[i].rk, gov |-> recs[i].gov] : i \in Ix(recs)},
+      act |-> IF act = "complete" \/ (act = "correct" /\ ~corrects) THEN "other" ELSE act,
+      fresh |-> Shape = "meter" /\ creates # {},
+      overdues |-> IF overdue1 >= 2 THEN 2 ELSE overdue1,
       pause |-> CASE h0.pause = 0 /\ pausedNow -> 1
                   [] h0.pause = 1 /\ creates # {} -> 2
                   [] OTHER -> h0.pause]
 
-\* The floating PM has returned from paused or switched off (PM rule 9).
-Restarts(R) == mode = "floating" /\ Off(pm) /\ ~Off(R.s)
+\* Only whether the last completion is more than Interval days old matters, so older days collapse.
+Kept(s) == IF s.lcd = Null THEN s ELSE [s EXCEPT !.lcd = Max(@, s.day - Interval - 1)]
 
-Apply(R) == pm' = R.s /\ h' = Hist(R, h, Restarts(R)) /\ UNCHANGED <<kind, mode, anchor>>
+Apply(R, act) ==
+  pm' = Kept(R.s) /\ h' = Hist(R, h, pm, act) /\ UNCHANGED <<kind, mode, anchor>>
 
 (* --- The spec --- *)
 
-NoHistory == [woCount |-> 0, made |-> {}, scored |-> {}, dues |-> {}, broken |-> {},
-              last |-> {}, overdues |-> 0, ever |-> {}, skipBack |-> FALSE, skipPaused |-> FALSE,
-              pause |-> 0]
+NoHistory == [woCount |-> 0, made |-> {}, scored |-> {}, dues |-> {}, mdues |-> {}, broken |-> {},
+              last |-> {}, overdues |-> 0, ever |-> {}, from |-> Null, fresh |-> FALSE, since |-> TRUE, shift |-> 0, act |-> "other",
+              skipBack |-> FALSE, skipPaused |-> FALSE, pause |-> 0]
 
-\* startPm on day 0, then evaluate.
+\* startPmSchedule on day 0: startPm, then evaluate; a PM that starts switched off (an imported one,
+\* started by the sweep) drops the work order startPm made and is switched off. A default PM copied
+\* to a new asset has no schedule until it is first switched on, so it starts on.
 Init ==
-  /\ kind \in {"asset", "route"}
+  /\ kind \in (IF HasMeter THEN {"asset"} ELSE {"asset", "route"})
   /\ mode \in {"fixed", "floating"}
-  /\ anchor \in {-b : b \in Back}
-  /\ LET R0 == Evaluate(Start(
-                 [day |-> 0, cycle |-> 1, due |-> FirstDue(anchor, 0), open |-> NoOpen,
-                  off |-> FALSE, missed |-> FALSE, ended |-> FALSE,
-                  assets |-> [a \in AssetsOf |-> "in_service"]]))
-     IN pm = R0.s /\ h = Hist(R0, NoHistory, FALSE)
+  /\ anchor \in {-b : b \in (IF HasTime THEN Back ELSE {0})}
+  /\ \E r0 \in (IF HasMeter THEN MBack ELSE {0}), off \in BOOLEAN :
+       LET s == [day |-> 0, r |-> r0, cycle |-> 1,
+                 due |-> IF HasTime THEN FirstDue(anchor, Interval, 0) ELSE Null,
+                 mdue |-> IF HasMeter THEN FirstDue(0, MInterval, r0) ELSE Null,
+                 open |-> NoOpen, off |-> FALSE, missed |-> FALSE, ended |-> FALSE,
+                 lcd |-> Null, lcr |-> Null, done |-> NoDone,
+                 assets |-> [a \in AssetsOf |-> "in_service"]]
+           R0 == IF off THEN SwitchOffR(Start([Evaluate(Start(s)).s EXCEPT !.open = NoOpen]))
+                 ELSE Evaluate(Start(s))
+       IN pm = R0.s /\ h = Hist(R0, NoHistory, s, "other")
+
+\* settleWith: the server settles a meter PM to its last confirmed reading before any other step.
+Settled == IF HasMeter THEN AdvanceR(Start(pm), pm.r) ELSE Start(pm)
 
 \* advance: one more day at the site.
-Tick == pm.day < MaxDay /\ Apply(Evaluate(Start([pm EXCEPT !.day = @ + 1])))
+Tick == HasTime /\ pm.day < MaxDay /\ Apply(Evaluate(Start([pm EXCEPT !.day = @ + 1])), "other")
 
-\* complete (an ended PM throws pm_ended; a PM with no open work order throws).
-Complete == ~pm.ended /\ pm.open.on /\ Apply(CompleteR(Start(pm)))
+\* complete (an ended PM throws pm_ended; a PM with no open work order throws). Work finished
+\* offline completes at the reading in force then, and the PM settles to today's (endPmWorkOrder).
+Complete ==
+  /\ ~pm.ended /\ pm.open.on
+  /\ \E c \in (IF HasMeter THEN h.shift..pm.r ELSE {pm.r}) :
+       LET R == CompleteR(Settled, c) IN Apply(IF HasMeter THEN AdvanceR(R, pm.r) ELSE R, "complete")
 
-Skip == ~pm.ended /\ \E b \in {"person", "asset_not_in_service"} : Apply(SkipR(Start(pm), b))
+\* skip. On a PM switched off, applyPmSkip refuses every skip (pm_cycle_changed); only cancelling
+\* its open work order still ends the cycle (endPmWorkOrder), and a cancel is always a person's.
+Skip ==
+  /\ ~pm.ended
+  /\ \E b \in {"person", "asset_not_in_service"} :
+       /\ ~pm.off \/ (pm.open.on /\ b = "person")
+       /\ Apply(SkipR(Settled, b), "other")
 
 SetAsset == ~pm.ended /\ \E a \in DOMAIN pm.assets, st \in {"in_service", "paused", "retired"} :
   /\ pm.assets[a] # "retired" /\ st # pm.assets[a]
-  /\ Apply(AssetR(Start(pm), a, st))
+  /\ Apply(AssetR(Settled, a, st), "other")
 
-SwitchOff == ~pm.ended /\ ~pm.off /\ Apply(SwitchOffR(Start(pm)))
-SwitchOn == ~pm.ended /\ pm.off /\ Apply(SwitchOnR(Start(pm)))
+SwitchOff == ~pm.ended /\ ~pm.off /\ Apply(SwitchOffR(Settled), "other")
+SwitchOn == ~pm.ended /\ pm.off /\ Apply(SwitchOnR(Settled), "other")
+
+\* raiseNow throws while a work order is open, while paused or switched off, and unless overdue.
+RaiseNow ==
+  /\ ~pm.ended /\ ~pm.open.on
+  /\ OffOutcome(pm) = "none" \/ (Mutant = "raise_while_off" /\ OffOutcome(pm) = "switched_off")
+  /\ RuleOverdue(pm) \/ Mutant = "raise_any"
+  /\ Apply(RaiseR(Settled), "raise")
+
+Readings == h.shift..(h.shift + MaxReading)
+
+\* settlePmMeter after a reading is confirmed (any use since, even past several due points) or
+\* voided (the last confirmed reading drops back).
+Reading == HasMeter /\ ~pm.ended /\ \E v \in Readings \ {pm.r} : Apply(AdvanceR(Start(pm), v), "other")
+
+\* settlePmMeter when the reading at the last completion changed: confirmed late or voided.
+Correct ==
+  /\ HasMeter /\ ~pm.ended /\ pm.lcr # Null
+  /\ \E c \in Readings \ {pm.lcr}, v \in Readings :
+       Apply(AdvanceR(ConfirmR(Start(pm), c, v), v), "correct")
+
+\* settlePmMeter after a rollover or replacement.
+Rollover ==
+  /\ HasMeter /\ ~pm.ended /\ h.shift = 0
+  /\ LET R == MeterShiftR(Start(pm), Roll) IN Apply(AdvanceR(R, R.s.r), "shift")
 
 Next == Tick \/ Complete \/ Skip \/ SetAsset \/ SwitchOff \/ SwitchOn
+          \/ RaiseNow \/ Reading \/ Correct \/ Rollover
 
 Spec == Init /\ [][Next]_vars
 
@@ -412,34 +747,71 @@ OneOutcomePerCycle ==
 \* A cycle with a work order is scored with it, never as one without.
 WorkOrderCycleScoredWithIt == "WorkOrderCycleScoredWithIt" \notin h.broken
 
-\* Never behind (PM rule 3): no work order is made for a due point already passed, and
-\* with none open the due point is still ahead of its lead point, or ahead of today while
-\* paused or switched off; only a floating PM paused or switched off waits for its due
-\* point to be set on resume.
+\* Never behind (PM rule 3): no work order is made for a due point already passed, unless a new
+\* reading jumped past it or a late sync left it there (LateSyncDue), and with none open each
+\* trigger's due point is still ahead of its lead point (either one makes the order, PM rule 4),
+\* or ahead of now while paused or switched off; only a floating PM paused or switched off waits
+\* for a due point to be set on resume. A PM set up switched off right at a due point keeps it:
+\* startAt drops the order startPm made and records nothing; the next day, or the next settle on
+\* a meter, records the cycle as switched off.
+SetUpOffWhenDue ==
+  /\ Off(pm) /\ pm.cycle = 1 /\ h.made = {} /\ h.last = {}
+  /\ (HasTime /\ pm.day = 0 /\ pm.due = 0) \/ (HasMeter /\ pm.mdue = pm.r)
+Ahead(due, lead, now) ==
+  IF due = Null THEN Off(pm) /\ mode = "floating" ELSE due - (IF Off(pm) THEN 0 ELSE lead) > now
 NeverBehind ==
   /\ "NeverBehind" \notin h.broken
   /\ ~pm.ended /\ ~pm.open.on =>
-       IF pm.due = Null THEN Off(pm) /\ mode = "floating"
-       ELSE pm.due - (IF Off(pm) THEN 0 ELSE Lead) > pm.day
+       \/ SetUpOffWhenDue
+       \/ (HasTime => Ahead(pm.due, Lead, pm.day)) /\ (HasMeter => Ahead(pm.mdue, MLead, pm.r))
 
-\* No due point ends two cycles (a998b95). With one time trigger only a floating PM restarts:
-\* back from paused or switched off it counts a full interval from the return when a cycle
-\* fell due while away, and never pulls back a due point a skip-ahead already moved past
-\* (PM rule 8). So no due point ever comes round again; `dues` holds every one ended.
+\* No due point ends two cycles (a998b95), but for a trigger that restarts from the day or the
+\* reading the last cycle ended at, and a meter due reading a void or a correction works out
+\* again; DueFold and Hist name each case.
 DueEndsOneCycle == "DueEndsOneCycle" \notin h.broken
 
-\* Fixed catch-up (PM rules 3, 5): every grid point from the first scored one up to the
-\* next due point (or the open work order's next grid point) is recorded once, or is the
-\* open work order's own; no gaps, no doubles, nothing off the grid.
-OnGrid(d) == (d - anchor) % Interval = 0
+\* Fixed catch-up (PM rules 3, 5) on one trigger: every grid point from the first scored one up to
+\* the next due point (or the open work order's next grid point) is recorded once, or is the
+\* open work order's own; no gaps, no doubles, nothing off the grid. On a meter the grid shifts
+\* with a rollover, and the count of gaps starts again when a corrected completion moves the due
+\* reading. A point above a lower reading confirmed since, by a void or not, may be recorded again
+\* once a cycle ends or its reading is corrected; one at or below the last reading may not (PM
+\* rule 10, #516).
+OnGrid(d) == IF HasTime THEN (d - anchor) % Interval = 0 ELSE (d - h.shift) % MInterval = 0
 FixedGridOnce ==
-  mode = "fixed" /\ ~pm.ended /\ (h.ever # {} \/ pm.open.on) =>
-    LET D == h.ever \cup (IF pm.open.on THEN {pm.open.due} ELSE {})
-        until == IF pm.open.on THEN pm.open.next ELSE pm.due
-        from == CHOOSE m \in D : \A d \in D : m <= d
-    IN /\ pm.open.on => pm.open.due \notin h.ever
+  Shape # "both" /\ mode = "fixed" /\ ~pm.ended /\ (h.ever # {} \/ pm.open.on) =>
+    LET own == IF HasTime THEN pm.open.due ELSE pm.open.mdue
+        D == h.ever \cup (IF pm.open.on THEN {own} ELSE {})
+        until == IF pm.open.on THEN pm.open.next ELSE IF HasTime THEN pm.due ELSE pm.mdue
+        from == IF h.from # Null THEN h.from ELSE CHOOSE m \in D : \A d \in D : m <= d
+    IN /\ pm.open.on => own \notin h.ever
        /\ \A d \in D : OnGrid(d) /\ d < until
        /\ \A g \in from..(until - 1) : OnGrid(g) => g \in D
+
+\* While a fixed PM's work order is open, its next catch-up point is ahead: each one passed was
+\* recorded (PM rule 5). A combined PM counts them on its calendar, from the order's due day.
+\* When one reading jumps past several due points, its step makes the work order for the first
+\* and the next step, whatever it is, records the others before it does anything else.
+CatchUpKeepsUp ==
+  mode = "fixed" /\ ~pm.ended /\ pm.open.on =>
+    /\ pm.open.next > (IF HasTime THEN pm.day ELSE pm.r) \/ (~HasTime /\ h.fresh)
+    /\ HasTime => (pm.open.next - pm.open.due) % Interval = 0
+
+\* The trigger further through its interval governs, time on a tie, and moves on; the other starts
+\* again from the day or reading the cycle ended at (PM rules 3, 8).
+GoverningTriggerMovesOn == "GoverningTriggerMovesOn" \notin h.broken
+\* A cycle is scored on the window of the trigger that governed it (PM rule 7).
+ScoredOnGoverningTrigger == "ScoredOnGoverningTrigger" \notin h.broken
+\* A due reading still ahead never moves but by a completion, a skip, a cycle the meter ended, a
+\* correction or a rollover: a pause keeps it, also when the calendar passed (PM rule 9).
+MeterDueKept == "MeterDueKept" \notin h.broken
+\* A rollover or replacement leaves the use left before each due point as it was (PM rule 10).
+ShiftKeepsUseLeft == "ShiftKeepsUseLeft" \notin h.broken
+\* A completion reading confirmed late sets the next due reading as that completion would have,
+\* ahead of the last reading; it scores nothing again, and an open work order stays (PM rule 10).
+LateReadingCorrectsNextDue == "LateReadingCorrectsNextDue" \notin h.broken
+\* Raise now is for a PM whose last completion is more than one interval old (PM rule 9).
+RaisedOnlyWhenOverdue == "RaisedOnlyWhenOverdue" \notin h.broken
 
 \* Paused wins over overdue: a due point passing during a pause is never overdue (PM rule 9).
 PausedWinsOverOverdue == "PausedWinsOverOverdue" \notin h.broken
@@ -471,4 +843,23 @@ NeverResumedAfterPause == h.pause < 2
 \* A floating PM skipped as paused, then back in service (the path the old resume broke).
 NeverResumedAfterPausedSkip == ~(mode = "floating" /\ h.skipBack)
 NeverDueOnStartDay == ~(anchor < 0 /\ pm.day = 0 /\ pm.open.on /\ pm.open.due = 0)
+NeverStartedSwitchedOff == ~(~pm.open.on /\ SetUpOffWhenDue)
+NeverRaisedNow == h.act # "raise"
+\* A combined PM completed on its meter, and one whose meter ended a cycle while paused.
+NeverMeterGoverns == ~\E x \in h.last : x.rk = "done" /\ x.gov = "meter"
+NeverMeterEndsPaused == ~\E x \in h.last : x.rk = "due" /\ x.gov = "meter" /\ x.out = "paused"
+NeverCalendarEndsPaused == ~\E x \in h.last : x.rk = "due" /\ x.gov = "time" /\ x.out = "paused"
+\* A late sync that opens the next order already due (LateSyncDue): a floating PM on a meter, and a
+\* fixed combined PM whose meter governed and moved on from its old due reading.
+OpensDue == /\ pm.open.on /\ pm.open.mdue > pm.lcr /\ pm.open.mdue < pm.r
+            /\ \E x \in h.last : x.rk = "done"
+NeverFloatingOpensDue == ~(Shape = "meter" /\ mode = "floating" /\ OpensDue)
+NeverCombinedOpensDue ==
+  ~(/\ Shape = "both" /\ mode = "fixed" /\ OpensDue /\ pm.done.gov = "meter"
+    /\ pm.open.mdue = pm.done.mdue + MInterval /\ pm.open.mdue # pm.lcr + MInterval)
+\* A rollover and a late confirmation, each with a work order open.
+NeverShiftedWhileOpen == ~(h.act = "shift" /\ pm.open.on)
+NeverCorrectedWhileOpen == ~(h.act = "correct" /\ pm.open.on)
+\* A correction with none open, after cycles recorded while the completed order was open.
+NeverCorrectedAfterCatchUp == ~(h.act = "correct" /\ ~pm.open.on /\ pm.done.late)
 =============================================================================

@@ -19,6 +19,7 @@ import {
   type AuditKind,
   type AuditPage,
   type AuditSource,
+  agentRowLabel,
   auditActivityKinds,
   auditDisplayWords,
   auditKinds,
@@ -35,7 +36,9 @@ import {
   defaultLabourSetting,
   defaultPrioritySetting,
   firstNameOf,
+  GRANT_ACTIONS,
   type HoldReason,
+  isAgentListAction,
   isAgentProposalField,
   isRole,
   type LabourAccess,
@@ -173,6 +176,7 @@ const SUBJECT_IS_PERSON = [
   // An outside agent is a person (#571): its row and its keys are about it.
   "agent",
   "agent_key",
+  "agent_grant",
 ];
 /** A document's entries belong to its owner's Activity (#172). */
 const DOCUMENT_TABLES = ["document", "document_version", "document_note"];
@@ -205,6 +209,7 @@ const SUBJECT_IS_ANOTHER_RECORD = [
   "pm_ai_draft",
   "pm_ai_field",
   "pm_procedure",
+  "pm_interval_proposal",
   "site_ai_setting",
   "site_mail_setting",
   "site_priority_setting",
@@ -297,7 +302,7 @@ const KIND_SQL = `CASE e.table_name WHEN 'asset' THEN 'Assets' WHEN 'label_print
   WHEN 'checklist_signoff' THEN 'Work orders' WHEN 'checklist_template' THEN 'Work orders'
   WHEN 'closeout_draft' THEN 'Work orders' WHEN 'closeout_ai_field' THEN 'Work orders'
   WHEN 'pm_ai_draft' THEN 'Work orders' WHEN 'pm_ai_field' THEN 'Work orders'
-  WHEN 'pm_procedure' THEN 'Work orders'
+  WHEN 'pm_procedure' THEN 'Work orders' WHEN 'pm_interval_proposal' THEN 'Work orders'
   WHEN 'meter' THEN 'Readings' WHEN 'meter_reading' THEN 'Readings' WHEN 'meter_decision' THEN 'Readings'
   WHEN 'asset_downtime' THEN 'Assets'
   WHEN 'request' THEN 'Work orders' WHEN 'planner_week' THEN 'Work orders'
@@ -311,7 +316,7 @@ const ACTIVITY_SQL = `CASE
   WHEN e.table_name IN ('meter','meter_reading','meter_decision') THEN 'Readings'
   WHEN e.table_name = 'equipment_flag' THEN 'Flags'
   WHEN e.table_name IN ('comment', 'comment_version') THEN 'Comments'
-  WHEN e.table_name IN ('pm', 'pm_cycle_outcome', 'pm_ai_draft', 'pm_ai_field', 'pm_procedure', 'work_order', 'media', 'work_order_time', 'work_order_closeout', 'asset_downtime', 'request',
+  WHEN e.table_name IN ('pm', 'pm_cycle_outcome', 'pm_ai_draft', 'pm_ai_field', 'pm_procedure', 'pm_interval_proposal', 'work_order', 'media', 'work_order_time', 'work_order_closeout', 'asset_downtime', 'request',
                         'checklist_step', 'checklist_result', 'checklist_signoff',
                         'closeout_draft', 'closeout_ai_field', 'work_order_time_cost',
                         'work_order_other_cost', 'agent_proposal') THEN 'Work'
@@ -423,6 +428,8 @@ interface Row {
   copied_pm_count: number | null;
   /** A work order change a person confirmed from an agent's proposal: the agent (#572). */
   proposed_by: string | null;
+  /** The grant rows an outside agent wrote this under (#573). */
+  grant_actions: string[] | null;
 }
 
 /** SQL text with numbered parameters. */
@@ -477,7 +484,7 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
     SELECT e.*,
       CASE WHEN e.made_at IS NOT NULL AND e.made_at < e.created_at
            THEN e.made_at ELSE e.created_at END AS sort_at,
-      CASE WHEN e.table_name IN ('site_member', 'login', 'sign_in_failure', 'site_guest', 'agent', 'agent_key')
+      CASE WHEN e.table_name IN ('site_member', 'login', 'sign_in_failure', 'site_guest', 'agent', 'agent_key', 'agent_grant')
              THEN 'person'
            WHEN e.table_name IN ${SITE_SETTING_SQL} THEN 'site'
            WHEN e.table_name IN ('media', 'work_order_time', 'work_order_closeout',
@@ -485,7 +492,7 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
                                  'closeout_draft', 'closeout_ai_field', 'work_order_time_cost',
                                  'work_order_other_cost') THEN 'work_order'
            WHEN e.table_name IN ('asset_downtime','meter','meter_reading','meter_decision') THEN 'asset'
-           WHEN e.table_name IN ('pm_cycle_outcome', 'pm_procedure') THEN 'pm'
+           WHEN e.table_name IN ('pm_cycle_outcome', 'pm_procedure', 'pm_interval_proposal') THEN 'pm'
            WHEN e.table_name IN ${PM_DRAFT_TABLES_SQL} THEN (${PM_DRAFT_SUBJECT_SQL}).kind
            WHEN e.table_name = 'request' AND e.after_value ->> 'work_order_id' IS NOT NULL
              THEN 'work_order'
@@ -511,7 +518,7 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
       CASE WHEN e.table_name IN ('site_member', 'login', 'sign_in_failure', 'site_guest')
              THEN e.after_value ->> 'person_id'
            WHEN e.table_name = 'agent' THEN e.record_id::text
-           WHEN e.table_name = 'agent_key' THEN e.after_value ->> 'agent_id'
+           WHEN e.table_name IN ('agent_key', 'agent_grant') THEN e.after_value ->> 'agent_id'
            WHEN e.table_name IN ${SITE_SETTING_SQL}
              THEN e.after_value ->> 'site_id'
            WHEN e.table_name IN ('media', 'work_order_time', 'checklist_step', 'checklist_result',
@@ -519,7 +526,7 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
                                  'work_order_other_cost')
              THEN e.after_value ->> 'work_order_id'
            WHEN e.table_name IN ('asset_downtime','meter') THEN e.after_value ->> 'asset_id'
-           WHEN e.table_name IN ('pm_cycle_outcome', 'pm_procedure') THEN e.after_value ->> 'pm_id'
+           WHEN e.table_name IN ('pm_cycle_outcome', 'pm_procedure', 'pm_interval_proposal') THEN e.after_value ->> 'pm_id'
            WHEN e.table_name IN ${PM_DRAFT_TABLES_SQL} THEN (${PM_DRAFT_SUBJECT_SQL}).id::text
            WHEN e.table_name IN ('meter_reading','meter_decision') THEN
              (SELECT m.asset_id::text FROM meter m WHERE m.id=(e.after_value ->> 'meter_id')::uuid AND m.site_id=e.site_id)
@@ -576,9 +583,13 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
             OR (e.site_id = ${site}::uuid AND e.table_name = 'closeout_draft' AND e.action = 'update'
                 AND e.after_value ->> 'state' = 'dismissed'
                 AND e.before_value ->> 'state' IS DISTINCT FROM 'dismissed')
-            OR (e.site_id = ${site}::uuid AND e.table_name = 'pm_ai_draft' AND e.action = 'update'))
+            OR (e.site_id = ${site}::uuid AND e.table_name = 'pm_ai_draft' AND e.action = 'update')
+            -- An interval proposal shows when a person decides it (issue 526).
+            OR (e.site_id = ${site}::uuid AND e.table_name = 'pm_interval_proposal' AND e.action = 'update'))
         OR (e.site_id = ${site}::uuid AND e.table_name IN ('comment', 'comment_version')
             AND ${comments}::boolean)
+        -- A grant is that site's Admins' business only.
+        OR (${people}::boolean AND e.site_id = ${site}::uuid AND e.table_name = 'agent_grant')
         OR (e.table_name = 'site' AND e.record_id = ${site}::uuid)
         OR (e.site_id IS NULL AND e.table_name IN ('asset_type', 'organisation', 'person', 'agent',
                                                    'document', 'document_version', 'document_note'))
@@ -608,7 +619,7 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
   ),
   visible AS (
     SELECT e.* FROM subjects e
-    WHERE (e.table_name NOT IN ('person', 'agent', 'agent_key', 'login', 'sign_in_failure', 'sync_conflict', 'sync_change', 'equipment_flag')
+    WHERE (e.table_name NOT IN ('person', 'agent', 'agent_key', 'agent_grant', 'login', 'sign_in_failure', 'sync_conflict', 'sync_change', 'equipment_flag')
            -- Flags: their raiser, and anyone who may handle flags here (rule 9).
            OR (e.table_name = 'equipment_flag'
                AND (${handles}::boolean OR e.after_value ->> 'created_by' = ${me}))
@@ -721,7 +732,17 @@ function conditions(sql: Sql, viewer: Viewer, filter: AuditFilter): Conditions {
     const q = sql.add(likePattern(filter.q));
     c.q = `(e.code ILIKE ${q} OR e.label ILIKE ${q})`;
   }
-  if (filter.actor) c.actor = `e.created_by = ${sql.add(filter.actor)}`;
+  if (filter.actor) {
+    const actor = sql.add(filter.actor);
+    // An agent's trail includes what a person confirmed from its proposals (#573).
+    c.actor = `(e.created_by = ${actor}
+      OR (e.table_name = 'work_order' AND EXISTS (
+        SELECT 1 FROM agent_proposal p
+        JOIN audit_entry pe ON pe.table_name = 'agent_proposal' AND pe.record_id = p.id
+          AND pe.sync_txid = e.sync_txid
+        WHERE p.work_order_id = e.record_id AND p.site_id = e.site_id
+          AND p.agent_id::text = ${actor})))`;
+  }
   const tz = filter.from || filter.to ? sql.add(viewer.timeZone) : "";
   if (filter.from)
     c.from = `(e.sort_at AT TIME ZONE ${tz})::date >= ${sql.add(filter.from)}::date`;
@@ -759,7 +780,7 @@ const PAGE_COLUMNS = `e.id::text, e.table_name, e.record_id::text, e.action,
   to_char(e.sort_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS sort_at,
   e.subject_table, e.subject_id, e.changed, e.kind, e.activity,
   e.source_label AS source, e.code, e.label, e.actor_name, e.actor_role,
-  e.actor_company_role, e.company_wide, ${WHILE_ON_HOLD_SQL} AS while_on_hold,
+  e.actor_company_role, e.company_wide, ${WHILE_ON_HOLD_SQL} AS while_on_hold, e.grant_actions,
   coalesce(ev.kind, wev.kind) AS event_kind,
   coalesce(ev.reason, wev.reason) AS event_reason, wev.reason_message_key AS event_reason_key,
   coalesce(ev.role, wev.role) AS event_role,
@@ -1187,6 +1208,32 @@ function nameplateFields(
   return fields;
 }
 
+function intervalProposalFields(
+  row: Row,
+  show: (column: string, value: unknown) => string | null,
+): AuditField[] {
+  const values = row.after_value;
+  const fields: AuditField[] = [];
+  for (const [from, to] of [
+    ["from_interval_days", "to_interval_days"],
+    ["from_meter_interval", "to_meter_interval"],
+  ] as const)
+    if (values[to] !== null && values[to] !== undefined)
+      fields.push({
+        name: columnName(row.table_name, to),
+        before: show(from, values[from]),
+        after: show(to, values[to]),
+      });
+  for (const column of ["evidence_count", "dismiss_reason"])
+    if (values[column] !== null && values[column] !== undefined)
+      fields.push({
+        name: columnName(row.table_name, column),
+        before: null,
+        after: show(column, values[column]),
+      });
+  return fields;
+}
+
 const objectOf = (value: unknown): Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value)
     ? (value as Record<string, unknown>)
@@ -1303,6 +1350,8 @@ function fieldsOf(row: Row, context: ShowContext, emails: boolean) {
         before: null,
         after: show(column, row.after_value[column]),
       }));
+  if (row.table_name === "pm_interval_proposal")
+    return intervalProposalFields(row, show);
   if (row.table_name === "pm_procedure") {
     const name = show("document_id", row.after_value.document_id);
     const removed = row.action === "remove";
@@ -1323,7 +1372,8 @@ function fieldsOf(row: Row, context: ShowContext, emails: boolean) {
   )
     return [];
   // Its action names the key by its last four; nothing else of it shows.
-  if (row.table_name === "agent_key") return [];
+  if (row.table_name === "agent_key" || row.table_name === "agent_grant")
+    return [];
   if (row.table_name === "agent_proposal") return proposalFields(row, context);
   if (
     row.table_name === "person" &&
@@ -2341,7 +2391,19 @@ function actionOf(row: Row, viewer: Viewer): string {
     }
     case "agent":
       if (row.action === "create") return t("server.audit.agent.added");
+      if (changed.has("read_only_at"))
+        return after.read_only_at
+          ? t("server.audit.agent.readOnlyOn")
+          : t("server.audit.agent.readOnlyOff");
       break;
+    case "agent_grant": {
+      const label = isAgentListAction(after.action)
+        ? agentRowLabel(after.action)
+        : "";
+      return row.action === "remove"
+        ? t("server.audit.agent.grantRemoved", { row: label })
+        : t("server.audit.agent.grantGiven", { row: label });
+    }
     case "agent_proposal":
       return proposalAction(row);
     case "agent_key": {
@@ -2428,6 +2490,10 @@ function actionOf(row: Row, viewer: Viewer): string {
           return t("server.audit.pmDraft.undone", params);
       }
     }
+    case "pm_interval_proposal":
+      return after.state === "approved"
+        ? t("server.audit.intervalProposal.approved")
+        : t("server.audit.intervalProposal.dismissed");
     case "pm_procedure":
       return row.action === "remove"
         ? t("server.audit.pmDraft.unlinked")
@@ -2764,6 +2830,13 @@ function toView(
     source: row.source,
     reason: recordText(row.event_reason_key, row.event_reason),
     ...(row.proposed_by ? { proposedBy: row.proposed_by } : {}),
+    ...(row.grant_actions?.length
+      ? {
+          underGrant: GRANT_ACTIONS.filter((a) =>
+            row.grant_actions?.includes(a),
+          ).map(agentRowLabel),
+        }
+      : {}),
     ...(ledger
       ? {
           ai: {

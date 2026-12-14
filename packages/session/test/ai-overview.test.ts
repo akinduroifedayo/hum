@@ -175,7 +175,7 @@ describe("AI settings overview (#164)", () => {
     const rows = aiFeatureRows(
       view({ features: { ...view().features, ask_hum: false } }),
     );
-    assert.equal(rows.length, 7);
+    assert.equal(rows.length, aiFeatures.length);
     const ask = rows.find((r) => r.feature === "ask_hum");
     assert.equal(ask?.detail, aiOverviewCopy.sendsNothingOff);
     const triage = rows.find((r) => r.feature === "triage_suggestions");

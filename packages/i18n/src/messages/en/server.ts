@@ -128,6 +128,10 @@ export const server = {
   "server.audit.pmDraft.words": "From the description: “{quote}”",
   "server.audit.pmDraft.notInPm": "Not in the PM",
   "server.audit.pmDraft.asDrafted": "Back to Hum’s value",
+  "server.audit.intervalProposal.approved":
+    "Interval proposal approved, PM saved",
+  "server.audit.intervalProposal.dismissed": "Interval proposal dismissed",
+  "server.audit.intervalProposal.evidence": "Evidence records",
   "server.week-draft.LEAD_WORDS.notWorker":
     "Pick a lead who can work at this site",
   "server.week-draft.LEAD_WORDS.twice": "The lead is already one of the others",
@@ -321,6 +325,10 @@ export const server = {
   "server.audit.agent.added": "Connected as an outside agent",
   "server.audit.agent.keyIssued": "Agent key issued, ending {lastFour}",
   "server.audit.agent.keyRevoked": "Agent key revoked, ending {lastFour}",
+  "server.audit.agent.grantGiven": "Direct-write grant given · {row}",
+  "server.audit.agent.grantRemoved": "Direct-write grant removed · {row}",
+  "server.audit.agent.readOnlyOn": "Switched to read-only",
+  "server.audit.agent.readOnlyOff": "Read-only switched off",
   "server.audit.agentProposal.made": {
     one: "Agent proposal made · {count} field",
     other: "Agent proposal made · {count} fields",

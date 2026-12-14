@@ -7,8 +7,9 @@
  *
  * - `read`: GET and HEAD, unless listed below.
  * - `write_allowed`: the writes an agent may make: three reads by effect
- *   (A1), and the work order create, edit and priority override, each of
- *   which becomes a proposal for a person to confirm (#572).
+ *   (A1), the work order create, edit and priority override, each of
+ *   which becomes a proposal for a person to confirm (#572) or is saved
+ *   under an Admin's grant (#573), and the MCP endpoint (#574).
  * - `person_only`: sign-in, a person's own account, devices and inbox, links,
  *   guests and requesters, managing people and agents, deciding a proposal,
  *   and what a person always does (AI rule 5): choosing or marking readiness
@@ -32,6 +33,8 @@ const WRITES_ALLOWED: ReadonlySet<string> = new Set([
   "PATCH /api/work-orders/:id",
   // i18n-ignore: a route; with an agent's key it makes a proposal (#572)
   "POST /api/work-orders/:id/priority",
+  // i18n-ignore: a route; the MCP endpoint writes nothing itself, and each tool call inside it is judged here as its own /api call (#574)
+  "POST /api/mcp",
 ]);
 
 /** Matched against the route pattern, whatever the method. */

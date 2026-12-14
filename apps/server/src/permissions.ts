@@ -56,6 +56,10 @@ const link = {
 const people = { kind: "action", action: "managePeople" } as const;
 // Given by the same rows as managePeople (#571): an agent's roles follow the people rules.
 const agents = { kind: "action", action: "connectAgents" } as const;
+const agentKey = {
+  kind: "public",
+  why: "an agent's key is the credential; each tool call inside is its own /api call, under that route's rule (issue 574)",
+} as const;
 const read = { kind: "action", action: "readSiteRecords" } as const;
 const proposals = {
   kind: "anyOf",
@@ -189,6 +193,10 @@ export const ROUTE_RULES = {
   "PATCH /api/agents/:id/roles": agents,
   "POST /api/agents/:id/keys": agents,
   "POST /api/agents/:id/keys/:keyId/revoke": agents,
+  "PUT /api/agents/:id/grants": agents,
+  "PUT /api/agents/:id/read-only": agents,
+  "GET /api/mcp": agentKey,
+  "POST /api/mcp": agentKey,
   "GET /api/sites/:siteId/guests": inviteGuest,
   "POST /api/sites/:siteId/guests": inviteGuest,
   "GET /api/guest/work-orders": {

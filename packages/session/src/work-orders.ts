@@ -718,6 +718,31 @@ export interface WorkOrderDetail {
   closeout_ai_fields?: CloseOutAiField[];
   /** Fields whose value came from a confirmed agent proposal (#572). */
   agent_fields?: WorkOrderAgentField[];
+  /** Fields an outside agent wrote under a grant (#573). */
+  agent_grant_fields?: WorkOrderGrantField[];
+}
+
+/**
+ * A field still holding the value an outside agent wrote under a grant:
+ * `Written by Plant Copilot under grant · 09:12`. It goes once anyone
+ * changes the field. Never on the same field as a `WorkOrderAgentField`.
+ */
+export interface WorkOrderGrantField {
+  field: string;
+  agent_id: string;
+  agent_name: string;
+  at: string;
+}
+
+function grantFieldOf(value: unknown): WorkOrderGrantField | null {
+  if (!isObject(value)) return null;
+  const { field, agent_id, agent_name, at } = value;
+  return typeof field === "string" &&
+    typeof agent_id === "string" &&
+    typeof agent_name === "string" &&
+    typeof at === "string"
+    ? { field, agent_id, agent_name, at }
+    : null;
 }
 
 /**
@@ -779,6 +804,7 @@ export function parseWorkOrderDetail(body: unknown): WorkOrderDetail | null {
   if (body.closeout_draft && !draft) return null;
   const aiFields = listOf(body.closeout_ai_fields ?? [], closeOutAiFieldOf);
   const agentFields = listOf(body.agent_fields ?? [], agentFieldOf);
+  const grantFields = listOf(body.agent_grant_fields ?? [], grantFieldOf);
   const guestRejections =
     body.guest_rejections === undefined
       ? undefined
@@ -798,6 +824,7 @@ export function parseWorkOrderDetail(body: unknown): WorkOrderDetail | null {
     lateCloseOut &&
     aiFields &&
     agentFields &&
+    grantFields &&
     guestRejections !== null
     ? {
         work_order: order,
@@ -812,6 +839,9 @@ export function parseWorkOrderDetail(body: unknown): WorkOrderDetail | null {
         closeout_ai_fields: aiFields,
         ...(body.agent_fields !== undefined
           ? { agent_fields: agentFields }
+          : {}),
+        ...(body.agent_grant_fields !== undefined
+          ? { agent_grant_fields: grantFields }
           : {}),
         ...(guestRejections ? { guest_rejections: guestRejections } : {}),
       }

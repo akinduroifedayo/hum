@@ -33,7 +33,8 @@ export type NotificationRecord =
   | "asset"
   | "agent"
   | "site"
-  | "agent_proposal";
+  | "agent_proposal"
+  | "agent_grant";
 
 /** The Waiting for you row a queue event counts under (rule 4). */
 export type NotificationQueue = "requests" | "conflicts" | "review";
@@ -382,6 +383,39 @@ export const NOTIFICATION_EVENTS = {
     channels: noInbox,
     tell: { kind: "none" },
     what: "session.notifications.what.agentProposalDecided",
+  },
+  /**
+   * #573: a grant given or removed, seen only by the Admins of its site, and
+   * read-only switched, seen as `agent_added`. They tell nobody and carry ids
+   * only; a granted write's own changes send the ordinary work order events.
+   */
+  agent_grant_given: {
+    record: "agent_grant",
+    queue: null,
+    channels: noInbox,
+    tell: { kind: "none" },
+    what: "session.notifications.what.agentGrantGiven",
+  },
+  agent_grant_removed: {
+    record: "agent_grant",
+    queue: null,
+    channels: noInbox,
+    tell: { kind: "none" },
+    what: "session.notifications.what.agentGrantRemoved",
+  },
+  agent_read_only_on: {
+    record: "agent",
+    queue: null,
+    channels: noInbox,
+    tell: { kind: "none" },
+    what: "session.notifications.what.agentReadOnlyOn",
+  },
+  agent_read_only_off: {
+    record: "agent",
+    queue: null,
+    channels: noInbox,
+    tell: { kind: "none" },
+    what: "session.notifications.what.agentReadOnlyOff",
   },
 } as const satisfies Record<string, NotificationEvent>;
 
