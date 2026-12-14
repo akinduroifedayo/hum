@@ -6,6 +6,7 @@ import {
   type RouteOutcomeTone,
   type RouteRow,
   type RouteStopView,
+  routeDayText,
   routeOutcomeLines,
 } from "@hum/session";
 import { pmRowNotes } from "../pm-state-model.ts";
@@ -164,7 +165,12 @@ function RouteListRow({
         </p>
         {open?.code ? (
           <p className="route-second">
-            {t("web.routes.orderOpen", { code: open.code })}
+            {open.due_on
+              ? t("web.routes.orderOpenDue", {
+                  code: open.code,
+                  date: routeDayText(open.due_on),
+                })
+              : t("web.routes.orderOpen", { code: open.code })}
           </p>
         ) : null}
       </td>

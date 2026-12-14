@@ -6354,6 +6354,8 @@ export const web = {
   "web.routes.noNextDue": "No next due",
   "web.routes.nextDueNarrow": "Next due {date}",
   "web.routes.orderOpen": "{code} open",
+  "web.routes.orderOpenDue": "{code} open · due {date}",
+  "web.routes.orderDue": "Due {date}",
   "web.routes.noOutcome": "No outcome yet",
   "web.routes.emptyTitle": "No routes yet",
   "web.routes.emptyBody":
