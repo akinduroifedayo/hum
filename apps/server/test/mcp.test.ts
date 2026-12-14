@@ -4,6 +4,7 @@ import { after, before, describe, it } from "node:test";
 import { createRecord, withActor } from "@hum/db";
 import {
   type AddAgentRequest,
+  AGENT_KEY_PREFIX,
   agentCallReason,
   dayIn,
   labelToken,
@@ -511,6 +512,22 @@ describe("Hum's MCP server on the agent key (#574)", () => {
       await modern(bot, "tools/call", { name: "list_sites" }),
       onApi,
     );
+
+    const madeUp = {
+      authorization: `Bearer ${AGENT_KEY_PREFIX}${"S".repeat(43)}`,
+    };
+    assert.deepEqual(await modern(madeUp, "tools/list"), refused);
+    assert.deepEqual(
+      await modern(madeUp, "tools/call", { name: "list_sites" }),
+      refused,
+    );
+    for (const who of [
+      madeUp,
+      bot,
+      as("Priya"),
+      { cookie: `${SESSION_COOKIE}=${cookie}` },
+    ])
+      assert.deepEqual(await api(who, "GET", "/api/mcp"), refused);
   });
 
   it("shares the key's limit with the API and answers it the same way, Retry-After included", async () => {
