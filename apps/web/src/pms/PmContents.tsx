@@ -106,6 +106,7 @@ export function PmContents({
   onChecklist,
   onParts,
   onInstructionChanged,
+  emptySteps,
 }: {
   pms: Pms;
   id: string | null;
@@ -123,6 +124,8 @@ export function PmContents({
   onChecklist: (steps: ChecklistStepFields[]) => void;
   onParts: (parts: PmPartDraft[]) => void;
   onInstructionChanged: () => void;
+  /** New PM's empty checklist names drafting while it is open (#525). */
+  emptySteps?: string;
 }) {
   const base = useId();
   const [open, setOpen] = useState<ReadonlySet<Row>>(new Set());
@@ -219,6 +222,7 @@ export function PmContents({
             problem={problem?.field === "checklist" ? problem : null}
             notify={notify}
             onChange={onChecklist}
+            empty={emptySteps}
           />,
         )}
         {row(
@@ -273,6 +277,7 @@ function ChecklistPanel({
   problem,
   notify,
   onChange,
+  empty,
 }: {
   pms: Pms;
   id: string | null;
@@ -282,6 +287,7 @@ function ChecklistPanel({
   problem: PmCarriesRefusal | null;
   notify: (message: string) => void;
   onChange: (steps: ChecklistStepFields[]) => void;
+  empty?: string;
 }) {
   const [editing, setEditing] = useState<Editing>(null);
   const [panel, setPanel] = useState<"use" | "save" | null>(null);
@@ -335,7 +341,9 @@ function ChecklistPanel({
   return (
     <div className="pm-checklist">
       {steps.length === 0 && editing !== "new" ? (
-        <p className="pm-carry-empty">{t("web.pm-contents.noSteps")}</p>
+        <p className="pm-carry-empty">
+          {empty ?? t("web.pm-contents.noSteps")}
+        </p>
       ) : null}
       {sections.map((section, at) => (
         <div key={section.name} className="cl-group">

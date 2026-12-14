@@ -93,6 +93,8 @@ import {
   PmVersionPage,
   PmVersionRow,
 } from "./PmVersions.tsx";
+import { PmDraftHost, type PmSetupEntry } from "./pm-drafts/PmDraftHost.tsx";
+import { PmDraftSaved } from "./pm-drafts/PmDraftSaved.tsx";
 import type { Pms } from "./usePms.ts";
 import "../pms.css";
 
@@ -104,6 +106,8 @@ interface PageProps {
   onOpenWorkOrder: (id: string) => void;
   onOpenAsset: (id: string) => void;
   onDirty: (dirty: boolean) => void;
+  /** The reader's own name, so a drafted PM's notes can say `you` (#525). */
+  me?: string;
 }
 
 export function PmsPage(props: PageProps) {
@@ -729,6 +733,14 @@ function PmRecord({
         </div>
         <div className="pm-columns">
           <div className="pm-main">
+            {detail.ai_drafted ? (
+              <PmDraftSaved
+                pms={pms}
+                detail={detail}
+                timeZone={timeZone}
+                notify={notify}
+              />
+            ) : null}
             <section className="pm-section" aria-labelledby="pm-contents">
               <h2 id="pm-contents" className="hum-type-title-section">
                 {t("web.pm-contents.contents")}
@@ -983,6 +995,15 @@ function PmSetup(props: PageProps & { id: string | null }) {
         </div>
       </section>
     );
+  if (!id && pms.may.build)
+    return (
+      <PmDraftHost
+        {...props}
+        form={(entry, onDirty) => (
+          <PmSetupForm {...props} base={null} entry={entry} onDirty={onDirty} />
+        )}
+      />
+    );
   return <PmSetupForm {...props} base={detail} />;
 }
 
@@ -1004,7 +1025,13 @@ function PmSetupForm({
   notify,
   onDirty,
   base: opened,
-}: PageProps & { id: string | null; base: PmDetail | null }) {
+  entry,
+}: PageProps & {
+  id: string | null;
+  base: PmDetail | null;
+  /** New PM's `Draft with Hum`, when the person may draft. */
+  entry?: PmSetupEntry;
+}) {
   const heading = useHeading<HTMLHeadingElement>();
   const today = siteToday(new Date(), timeZone);
   /** The PM the draft is saved over: the one opened, or the current one after a refused save. */
@@ -1034,6 +1061,8 @@ function PmSetupForm({
     onDirty(dirty);
   }, [dirty, onDirty]);
   useEffect(() => () => onDirty(false), [onDirty]);
+  const onForm = entry?.onForm;
+  useEffect(() => onForm?.(draft), [onForm, draft]);
 
   const siteShare =
     pms.siteShare ??
@@ -1238,7 +1267,7 @@ function PmSetupForm({
       : t("web.pms.fieldLeadHelp");
 
   return (
-    <section className="shell-sheet pm-sheet">
+    <section className="shell-sheet pm-sheet" hidden={entry?.hidden}>
       <Crumbs
         pms={pms}
         current={t("web.pms.crumbSetup")}
@@ -1256,6 +1285,7 @@ function PmSetupForm({
           <p className="pm-list-site">{base ? base.pm.title : siteName}</p>
         </div>
         <div className="pm-setup-main">
+          {entry?.note}
           {note}
           <fieldset className="pm-card" disabled={busy || !mayBuild}>
             <legend className="hum-type-title-section">
@@ -1510,9 +1540,11 @@ function PmSetupForm({
               if (refusedContents?.field === "parts") setRefusedContents(null);
             }}
             onInstructionChanged={() => setInstructionsChanged(true)}
+            emptySteps={entry?.emptySteps}
           />
         </div>
         <div className="pm-setup-side">
+          {entry?.side}
           <fieldset className="pm-card" disabled={busy || !mayBuild}>
             <legend className="hum-type-title-section">
               {t("web.pms.defaults")}
@@ -1664,6 +1696,7 @@ function PmSetupForm({
           ) : null}
         </div>
         <div className="pm-setup-actions">
+          {entry?.button}
           {mayBuild ? (
             <button
               type="submit"

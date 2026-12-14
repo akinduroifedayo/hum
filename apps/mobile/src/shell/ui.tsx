@@ -472,6 +472,7 @@ export function Press({
   largeContentTitle,
   style,
   pressedStyle,
+  ref,
   children,
 }: {
   label: string;
@@ -486,6 +487,8 @@ export function Press({
   largeContentTitle?: string;
   style?: StyleProp<ViewStyle>;
   pressedStyle?: StyleProp<ViewStyle>;
+  /** For moving screen reader focus to the button. */
+  ref?: Ref<HostInstance>;
   children: ReactNode;
 }) {
   const { motion } = useShell();
@@ -500,6 +503,7 @@ export function Press({
     }).start();
   return (
     <AnimatedPressable
+      ref={ref}
       accessibilityRole={role}
       accessibilityLabel={spokenText(label)}
       accessibilityHint={hint}

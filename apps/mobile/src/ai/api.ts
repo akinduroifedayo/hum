@@ -1,12 +1,15 @@
 import {
+  type AiAcceptance,
   type AiFeature,
   type AiProviderRequest,
   type AiSettingsError,
   type AiSettingsView,
+  parseAiAcceptance,
   parseAiSettingsError,
   parseAiSettingsView,
 } from "@hum/session";
 import { type Answer, type ApiOptions, apiCaller } from "../auth/api.ts";
+import { type PmDraftsError, parsePmDraftsError } from "../pms/drafts/api.ts";
 
 export type AiAnswer = Answer<AiSettingsView, AiSettingsError>;
 
@@ -53,4 +56,22 @@ export function aiApi(
         parseAiSettingsView,
       ),
   };
+}
+
+/**
+ * Each feature, on or off, and how often its drafts were kept (#525). An Admin
+ * and a Manager both read it; `/ai` itself answers a Manager 403.
+ */
+export function aiAcceptanceApi(
+  baseUrl: string,
+  token: string,
+  options: ApiOptions = {},
+): (siteId: string) => Promise<Answer<AiAcceptance, PmDraftsError>> {
+  const call = apiCaller(baseUrl, parsePmDraftsError, options);
+  return (siteId) =>
+    call(
+      `/api/sites/${encodeURIComponent(siteId)}/ai-acceptance`,
+      { method: "GET", secret: true, token },
+      parseAiAcceptance,
+    );
 }

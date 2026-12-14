@@ -583,7 +583,8 @@ export function Shell({
       site.time_zone,
     ],
   );
-  const mayAi = ai !== undefined && mayHere(session, "editSites");
+  // Managers read the Features list; only `editSites` changes it (#525).
+  const mayAi = ai !== undefined && mayHere(session, "exportAuditTrail");
   const lostAi = page === "ai" && !mayAi;
   const aiSiteWas = useRef(site.id);
   useEffect(() => {
@@ -1909,6 +1910,7 @@ export function Shell({
               onOpenWorkOrder={openWorkOrder}
               onOpenAsset={reopenAsset}
               onDirty={dirtyFor.pms}
+              me={session.person.name}
             />
           ) : settings === "conflicts" ? (
             <ConflictInboxPage
@@ -2030,6 +2032,7 @@ export function Shell({
               session={session}
               organisation={sites.organisation}
               api={ai.api}
+              mayEdit={mayHere(session, "editSites")}
               sitesApi={sites.api}
               online={sites.online}
               layout={layout}
@@ -2060,6 +2063,9 @@ export function Shell({
                   : undefined,
                 onCrews: mayCrews
                   ? () => guard(() => setPage("crews"))
+                  : undefined,
+                onLabour: mayLabour
+                  ? () => guard(() => setPage("labour"))
                   : undefined,
               }}
               onDirty={dirtyFor.ai}
@@ -2317,7 +2323,13 @@ export function Shell({
               locale={sites.locale}
               onManage={() =>
                 guard(() =>
-                  setPage(managesSites(session) ? "sites" : "asset-types"),
+                  setPage(
+                    managesSites(session)
+                      ? "sites"
+                      : mayAi
+                        ? "ai"
+                        : "asset-types",
+                  ),
                 )
               }
               onDirty={dirtyFor.labour}
