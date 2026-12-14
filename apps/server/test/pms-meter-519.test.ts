@@ -1416,6 +1416,96 @@ it("j. a late offline completion made at an earlier reading opens the next order
   assert.equal(page.open_work_order?.pm_cycle_index, 2);
 });
 
+/**
+ * A 500-hour order opened at 460 and started, finished on a phone with no
+ * signal at 990, whose sync comes after 1,005 is confirmed.
+ */
+async function finishedOfflineBefore1005(
+  day0: string,
+  name: string,
+  fields: Record<string, unknown> = {},
+) {
+  setDay(day0);
+  const meter = await makeMeter(await makeAsset(name), 0);
+  const { pm } = await makePm(await assetOf(meter), {
+    ...meterTrigger(meter, 500, 0),
+    ...fields,
+  });
+  setDay(plus(day0, 30));
+  await read(meter, 460);
+  const order = await openOrder(pm.id);
+  assert.equal(order?.pm_due_reading, 500);
+  await startOrder(order?.id);
+  setDay(plus(day0, 60));
+  await read(meter, 990);
+  setDay(plus(day0, 62));
+  await read(meter, 1_005);
+  const before = await detail(pm.id);
+  setDay(plus(day0, 63));
+  const { receipts } = await api("Technician", "POST", "/api/sync/push", {
+    changes: [
+      {
+        change_id: randomUUID(),
+        site_id: site,
+        table: "work_order",
+        record_id: order?.id,
+        op: "command",
+        base: {},
+        fields: { kind: "complete", from: "in_progress" },
+        made_at: `${plus(day0, 60)}T13:00:00.000Z`,
+        made_offline: true,
+      },
+    ],
+  });
+  assert.equal(receipts[0].outcome, "applied", JSON.stringify(receipts[0]));
+  return { pm: pm.id as string, meter, before, after: await detail(pm.id) };
+}
+
+it("j2. a fixed meter-only order finished offline at 990 and synced after 1,005 is next due at 1,500: 1,000 stays recorded once as overdue and no extra order opens", async () => {
+  const { pm, meter, before, after } = await finishedOfflineBefore1005(
+    "2029-01-01",
+    "Sample Blower BL-21",
+  );
+  assert.deepEqual(rows(before.outcomes), [["overdue", null, 1_000]]);
+  assert.equal(after.pm.next_due_reading, 1_500);
+  assert.equal(after.open_work_order, null);
+  assert.deepEqual(rows(after.outcomes), [
+    ["overdue", null, 1_000],
+    ["late", null, 500],
+  ]);
+  assert.equal(after.outcomes[1].ended_reading, 990);
+  assert.equal((await orders(pm)).length, 1);
+  // The next order opens at 1,450, as it does after a completion made online.
+  setDay("2029-04-01");
+  await read(meter, 1_455);
+  const next = await detail(pm);
+  assert.equal(next.open_work_order?.pm_due_reading, 1_500);
+  assert.equal(next.outcomes.length, 2);
+  assert.equal((await orders(pm)).length, 2);
+});
+
+it("j3. the same late sync on a floating or a whichever-first PM counts on from the completion as before", async () => {
+  const floating = await finishedOfflineBefore1005(
+    "2029-05-01",
+    "Sample Blower BL-22",
+    { mode: "floating" },
+  );
+  assert.equal(floating.after.pm.next_due_reading, 1_490);
+  assert.equal(floating.after.open_work_order, null);
+  assert.deepEqual(rows(floating.after.outcomes), [["late", null, 500]]);
+
+  // The meter governs: its next due point is 500 + 500.
+  const day0 = "2029-08-01";
+  const both = await finishedOfflineBefore1005(day0, "Sample Blower BL-23", {
+    ...timeTrigger(day0, 365, 7),
+  });
+  assert.deepEqual(
+    both.after.outcomes.map((o: Answer) => [o.outcome, o.due_reading]),
+    [["late", 500]],
+  );
+  assert.equal(both.after.open_work_order?.pm_due_reading, 1_000);
+});
+
 it("k. a meter trigger added while the time order is open starts from the meter's reading at the cycle's end: never behind, and an order at once past the lead point", async () => {
   const day0 = "2028-06-05";
   setDay(day0);
