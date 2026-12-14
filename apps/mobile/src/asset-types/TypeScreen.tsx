@@ -728,7 +728,7 @@ export function TypeScreen({
         load,
         count: type.defaultPms.length,
       })}
-      mayEdit={mayEdit}
+      mayEdit={mayEdit && !archived}
       editable={editable}
       changed={
         changed

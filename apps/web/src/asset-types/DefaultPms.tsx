@@ -39,7 +39,7 @@ export function DefaultPms({
   type,
   organisation,
   timeZone,
-  roleMayEdit,
+  mayEdit,
   showControls,
   reachable,
   narrow,
@@ -55,7 +55,7 @@ export function DefaultPms({
   type: AssetType;
   organisation: string;
   timeZone: string;
-  roleMayEdit: boolean;
+  mayEdit: boolean;
   showControls: boolean;
   reachable: boolean;
   narrow: boolean;
@@ -189,7 +189,7 @@ export function DefaultPms({
         <div className="dpm-empty">
           <p className="dpm-empty-title">{defaultPmText.emptyTitle()}</p>
           <p className="at-section-note">
-            {defaultPmText.emptyBody(type.name, { mayEdit: roleMayEdit })}
+            {defaultPmText.emptyBody(type.name, { mayEdit })}
           </p>
         </div>
       ) : null}

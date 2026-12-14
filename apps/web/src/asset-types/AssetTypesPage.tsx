@@ -604,7 +604,7 @@ export function AssetTypesPage({
                   type={type}
                   organisation={organisation}
                   timeZone={site.time_zone}
-                  roleMayEdit={Boolean(view?.mayEdit)}
+                  mayEdit={Boolean(view?.mayEdit) && type.archivedAt === null}
                   showControls={editable && type.archivedAt === null}
                   reachable={reachable}
                   narrow={narrow}
