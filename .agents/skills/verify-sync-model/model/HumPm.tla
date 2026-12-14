@@ -6,22 +6,26 @@
 (* Shape: a time trigger (Interval days), a meter trigger (MInterval on    *)
 (* the meter), or both, whichever comes first. The PM is an asset PM on    *)
 (* asset a1 or, on a time trigger, a route over a1 and a2; fixed or        *)
-(* floating. Its start is today's or a past one (a PM set up from its last *)
-(* service), on or switched off. Days pass one at a time; readings are     *)
-(* confirmed, voided and corrected, and the meter rolls over; people       *)
-(* complete, skip or raise a cycle, pause, return or retire an asset, and  *)
-(* switch the PM off and on.                                               *)
+(* floating. With Edits (#522) a route's stops change, at most two of      *)
+(* three assets at a time, and each stop is done on its own day or skipped *)
+(* with a reason; `want` is what the PM holds, and the engine's assets     *)
+(* follow it at once, when a person applies it to the open work order, or  *)
+(* when that order ends. Its start is today's or a past one (a PM set up   *)
+(* from its last service), on or switched off. Days pass one at a time;    *)
+(* readings are confirmed, voided and corrected, and the meter rolls over; *)
+(* people complete, skip or raise a cycle, pause, return or retire an      *)
+(* asset, and switch the PM off and on.                                    *)
 (*                                                                         *)
 (* One action is one transaction: one `stepPm` call, or the calls          *)
-(* `settlePmMeter` and `endPmWorkOrder` chain. The engine is pure, and the *)
-(* caller stores the state, the records and the effects together. An event *)
-(* dated after the PM's day is the same as Tick up to that day, then the   *)
-(* event, because `advanceTo` evaluates every day in between, so each      *)
-(* event here happens on the PM's current day. Out of service and In       *)
-(* storage are one state, "paused": the engine treats them alike           *)
-(* (`isPaused`). A trigger's start point is always its due point less one  *)
-(* interval, so only the due points are kept. The operator names follow    *)
-(* the engine's functions.                                                 *)
+(* `settlePmMeter`, `endPmWorkOrder` and `restopped` chain. The engine is  *)
+(* pure, and the caller stores the state, the records and the effects      *)
+(* together. An event dated after the PM's day is the same as Tick up to   *)
+(* that day, then the event, because `advanceTo` evaluates every day in    *)
+(* between, so each event here happens on the PM's current day. Out of     *)
+(* service and In storage are one state, "paused": the engine treats them  *)
+(* alike (`isPaused`). A trigger's start point is always its due point     *)
+(* less one interval, so only the due points are kept. The operator names  *)
+(* follow the engine's functions.                                          *)
 (*                                                                         *)
 (* The records the engine gives out are judged as each step makes them;    *)
 (* `h` keeps only what the rules need of the past (which cycles and due    *)
@@ -43,6 +47,7 @@ CONSTANTS
   MaxDay,     \* the last day explored
   MaxReading, \* the highest use explored
   MaxCycle,   \* the highest cycle number explored
+  Edits,      \* TRUE when a route's stops change and each is decided on its own day (#522)
   Mutant      \* "none", or a broken variant that must break a rule (scripts/check.mjs)
 
 Null == -1000
@@ -53,23 +58,29 @@ VARIABLES
   mode,    \* "fixed" or "floating", fixed per run
   anchor,  \* the time trigger's start day, fixed per run (the fixed grid is anchor + k * Interval)
   pm,      \* the engine's PmState
+  want,    \* the stops the PM holds (pm.checkpoints); the engine's are DOMAIN pm.assets
   h        \* what the rules keep of the past (see Hist)
 
-vars == <<kind, mode, anchor, pm, h>>
+vars == <<kind, mode, anchor, pm, want, h>>
 
 HasTime == Shape # "meter"
 HasMeter == Shape # "time"
 AssetsOf == IF kind = "asset" THEN {"a1"} ELSE {"a1", "a2"}
-NoOpen == [on |-> FALSE, c |-> 0, due |-> Null, mdue |-> Null, next |-> Null,
+\* The stops a route can be edited to: one or two of three assets.
+Routes == {x \in SUBSET {"a1", "a2", "a3"} : Cardinality(x) \in 1..2}
+\* `from` is the day the work order was made (created_day), kept only with Edits.
+NoOpen == [on |-> FALSE, c |-> 0, due |-> Null, mdue |-> Null, next |-> Null, from |-> Null,
            paused |-> FALSE, cps |-> {}]
 NoDone == [to |-> 0, mdue |-> Null, gov |-> "none", late |-> FALSE]
 Max(a, b) == IF a > b THEN a ELSE b
+Min(a, b) == IF a < b THEN a ELSE b
 
 (* --- The engine's helpers --- *)
 
-\* liveAssets, assetsPaused
+\* liveAssets, assetsPaused. With every stop Retired and new ones waiting the engine counts the
+\* route as paused, so that it resumes on them (#522).
 LiveAssets(s) == {a \in DOMAIN s.assets : s.assets[a] # "retired"}
-AssetsPaused(s) == LiveAssets(s) # {} /\ \A a \in LiveAssets(s) : s.assets[a] = "paused"
+AssetsPaused(s) == \A a \in LiveAssets(s) : s.assets[a] = "paused"
 
 \* offOutcome: what a cycle falling due now is recorded as, if not a work order.
 OffOutcome(s) ==
@@ -92,7 +103,8 @@ Governing(s) ==
 
 \* The rules' own view of the moment, kept apart from the engine's operators so a
 \* mutant there cannot change it: paused (from the asset) wins over switched off.
-Ctx(s) == IF AssetsPaused(s) THEN "paused" ELSE IF s.off THEN "off" ELSE "on"
+AllPaused(s) == LiveAssets(s) # {} /\ \A a \in LiveAssets(s) : s.assets[a] = "paused"
+Ctx(s) == IF AllPaused(s) THEN "paused" ELSE IF s.off THEN "off" ELSE "on"
 Off(s) == Ctx(s) # "on"
 \* PM rule 3: the trigger further through its interval governs, a tie goes to time.
 RuleGov(s) ==
@@ -122,10 +134,12 @@ RouteOutcomes(s, o) ==
 \* rk is where it came from: "done" (complete), "skip", "due" (a due point passing
 \* with no work order of its own), "cancel" (Hum cancelling as paused).
 \* exAll: the rules leave the whole cycle out of compliance. gov is the engine's
-\* governing trigger, rgov the rules'; s0 is the state the cycle ended in.
+\* governing trigger, rgov the rules'; s0 is the state the cycle ended in. With Edits, from
+\* is the day the work order was made and decs what was decided at each stop (CompleteR).
 Rec(s, c, due, mdue, o, rk, wo, exAll, gov, rgov) ==
   [c |-> c, due |-> due, mdue |-> mdue, out |-> o, rk |-> rk, wo |-> wo, ctx |-> Ctx(s),
    whileOpen |-> s.open.on, exAll |-> exAll, gov |-> gov, rgov |-> rgov,
+   from |-> s.open.from, decs |-> <<>>,
    s0 |-> [day |-> s.day, r |-> s.r, due |-> s.due, mdue |-> s.mdue],
    pausedAt |-> {a \in LiveAssets(s) : s.assets[a] = "paused"},
    cps |-> RouteOutcomes(s, o)]
@@ -153,7 +167,8 @@ CreateWO(R) ==
       nxt == IF mode = "fixed" \/ Mutant = "floating_catch_up"
              THEN (IF HasTime THEN s.due + Interval ELSE s.mdue + MInterval) ELSE Null
       o == [on |-> TRUE, c |-> s.cycle, due |-> s.due, mdue |-> s.mdue, next |-> nxt,
-            paused |-> FALSE, cps |-> IF kind = "route" THEN LiveAssets(s) ELSE {}]
+            from |-> IF Edits THEN s.day ELSE Null, paused |-> FALSE,
+            cps |-> IF kind = "route" THEN LiveAssets(s) ELSE {}]
   IN AddEff([R EXCEPT !.s.open = o],
             [type |-> "create", c |-> s.cycle, due |-> s.due, mdue |-> s.mdue, day |-> s.day,
              r |-> s.r, rb |-> R.rb, off |-> Off(s)])
@@ -264,12 +279,34 @@ AdvanceAfterCompletion(s, gov, last) ==
                        !.mdue = IF s.mdue + MInterval <= s.r /\ Mutant # "complete_one_step"
                                 THEN md ELSE s.mdue + MInterval]
 
+\* A stop is done on a day (one the phone's clock put before the work order was made, or after
+\* the completion, too), or skipped with a reason: what routeDecisions hands the engine.
+StopSkipped == -999
+Decisions(s) ==
+  IF ~Edits THEN {<<>>}
+  ELSE [{a \in s.open.cps : s.assets[a] = "in_service"} ->
+          {StopSkipped} \cup (s.open.from - 1)..(s.day + 1)]
+
+\* complete's checkpoints: each stop done is scored on its own day, held between the day the
+\* work order was made and the completion, on the cycle's window (PM rules 1, 7).
+StopOutcomes(s, gov, decs) ==
+  {[a |-> x,
+    out |-> IF s.assets[x] = "paused" THEN "paused"
+            ELSE IF decs[x] = StopSkipped THEN "skipped"
+            ELSE IF Mutant = "checkpoint_scored_by_close" THEN Score(s, gov)
+            ELSE Score([s EXCEPT !.day = IF Mutant = "checkpoint_day_unheld" THEN decs[x]
+                                         ELSE Min(s.day, Max(s.open.from, decs[x]))], gov)]
+     : x \in {y \in s.open.cps : s.assets[y] # "retired"}}
+
 \* complete, at the reading in force then
-CompleteR(R0, c) ==
+CompleteR(R0, c, decs) ==
   LET R == AdvanceR(R0, c)
       s == R.s
       gov == Governing(s)
-      r == Rec(s, s.open.c, s.open.due, s.open.mdue, Score(s, gov), "done", TRUE, FALSE, gov, RuleGov(s))
+      o == IF Mutant = "stop_skip_skips_cycle" /\ \E a \in DOMAIN decs : decs[a] = StopSkipped
+           THEN "skipped" ELSE Score(s, gov)
+      r0 == Rec(s, s.open.c, s.open.due, s.open.mdue, o, "done", TRUE, FALSE, gov, RuleGov(s))
+      r == IF Edits THEN [r0 EXCEPT !.decs = decs, !.cps = StopOutcomes(s, gov, decs)] ELSE r0
       s1 == [s EXCEPT !.open = NoOpen, !.lcd = IF HasTime THEN s.day ELSE Null,
                       !.lcr = IF HasMeter THEN s.r ELSE Null,
                       !.done = IF HasMeter
@@ -324,7 +361,8 @@ CancelAsPaused(R) ==
               Rec(s, s.open.c, s.open.due, s.open.mdue, "paused", "cancel", TRUE, TRUE,
                   Governing(s), RuleGov(s)))
 
-\* cancelRouteAsPaused: every asset on the route is paused (PM rule 1).
+\* cancelRouteAsPaused: every asset on the route is paused, or Retired with new stops waiting
+\* (PM rule 1).
 CancelRouteAsPaused(R) ==
   LET open == R.s.open
       R1 == CancelAsPaused(R)
@@ -356,34 +394,60 @@ Resume(R) ==
                                             StepAhead(s.mdue, MInterval, s.r)
                                        [] OTHER -> s.r + MInterval])
 
-\* assetState
-AssetR(R, a, next) ==
+\* pausedChanged: what follows when the last asset in service is paused, or the first returns.
+PausedChanged(R, wasPaused, wasOff) ==
+  LET nowPaused == AssetsPaused(R.s) IN
+  IF nowPaused /\ ~wasPaused
+  THEN LET R2 == IF ~wasOff THEN [R EXCEPT !.s.missed = FALSE] ELSE R IN
+       IF ~R2.s.open.on THEN R2
+       ELSE IF kind = "route" THEN CancelRouteAsPaused(R2)
+       ELSE [R2 EXCEPT !.s.open.paused = TRUE]
+  ELSE IF ~nowPaused /\ wasPaused
+  THEN IF R.s.off
+       THEN (IF R.s.open.on THEN [R EXCEPT !.s.open.paused = FALSE] ELSE R)
+       ELSE Resume(R)
+  ELSE R
+
+\* assetState. `waiting` is new_stops_waiting: the PM holds a stop that is not Retired.
+AssetR(R, a, next, waiting) ==
   LET s == R.s
       wasPaused == AssetsPaused(s)
-      wasOff == wasPaused \/ s.off
       s1 == [s EXCEPT !.assets[a] = next]
       R1 == [R EXCEPT !.s = s1]
   IN IF next = "retired"
      THEN IF LiveAssets(s1) = {}
-          \* PMs end when the asset, or every asset on the route, is Retired.
-          THEN LET R2 == [R1 EXCEPT !.s.ended = TRUE] IN
-               IF Mutant = "retire_keeps_wo" THEN R2 ELSE CancelAsPaused(R2)
+          THEN IF s1.open.on /\ waiting /\ Mutant # "old_stops_end_route"
+               \* The work order's last stop is Retired and the route has new ones: it goes on.
+               THEN CancelRouteAsPaused(R1)
+               \* PMs end when the asset, or every asset on the route, is Retired.
+               ELSE LET R2 == [R1 EXCEPT !.s.ended = TRUE] IN
+                    IF Mutant = "retire_keeps_wo" THEN R2 ELSE CancelAsPaused(R2)
           \* A Retired asset drops off the route.
           ELSE IF s1.open.on
                THEN LET R2 == [R1 EXCEPT !.s.open.cps = @ \ {a}] IN
                     IF AssetsPaused(R2.s) THEN CancelRouteAsPaused(R2) ELSE R2
                ELSE R1
-     ELSE LET nowPaused == AssetsPaused(s1) IN
-          IF nowPaused /\ ~wasPaused
-          THEN LET R2 == IF ~wasOff THEN [R1 EXCEPT !.s.missed = FALSE] ELSE R1 IN
-               IF ~R2.s.open.on THEN R2
-               ELSE IF kind = "route" THEN CancelRouteAsPaused(R2)
-               ELSE [R2 EXCEPT !.s.open.paused = TRUE]
-          ELSE IF ~nowPaused /\ wasPaused
-          THEN IF s1.off
-               THEN (IF s1.open.on THEN [R1 EXCEPT !.s.open.paused = FALSE] ELSE R1)
-               ELSE Resume(R1)
-          ELSE R1
+     ELSE PausedChanged(R1, wasPaused, wasPaused \/ s.off)
+
+\* routeAssets: the route takes the stops in `states`, each in the state it is in now.
+RestopR(R, states) ==
+  LET s == R.s
+      wasPaused == AssetsPaused(s)
+      R1 == [R EXCEPT !.s.assets = states]
+      R2 == IF s.open.on /\ Mutant # "restop_keeps_checkpoints"
+            THEN [R1 EXCEPT !.s.open.cps = LiveAssets(R1.s)] ELSE R1
+      back == wasPaused /\ ~AssetsPaused(R1.s)
+      away == ~wasPaused /\ AssetsPaused(R1.s)
+  IN IF LiveAssets(R1.s) = {} THEN CancelAsPaused([R1 EXCEPT !.s.ended = TRUE])
+     ELSE IF \/ back /\ Mutant = "restop_without_resume"
+             \/ away /\ Mutant = "restop_keeps_paused_order"
+     THEN R2 ELSE PausedChanged(R2, wasPaused, wasPaused \/ s.off)
+
+\* restopped (apps/server/src/pms.ts): a route edited while its work order was open takes its
+\* new stops once that order has ended.
+Restop(R, states) ==
+  IF R.s.ended \/ DOMAIN states = DOMAIN R.s.assets \/ Mutant = "restop_forgotten"
+  THEN R ELSE RestopR(R, states)
 
 \* switchOff: an open work order stays open; no new one is made while off.
 SwitchOffR(R) ==
@@ -450,6 +514,20 @@ Scores(r) ==
   IF r.cps = {} THEN {[a |-> "pm", out |-> r.out, ex |-> r.exAll]}
   ELSE {[a |-> cp.a, out |-> cp.out, ex |-> r.exAll \/ cp.a \in r.pausedAt] : cp \in r.cps}
 
+\* PM rules 1 and 7, apart from the engine: a paused stop is left out, a skipped one is skipped,
+\* and one done is early, on time or late by its own day, never before the work order was made or
+\* after the cycle ended.
+RuleStop(r, a) ==
+  IF a \in r.pausedAt THEN "paused"
+  ELSE IF a \notin DOMAIN r.decs THEN "undecided"
+  ELSE IF r.decs[a] = StopSkipped THEN "skipped"
+  ELSE LET at == CASE r.decs[a] < r.from -> r.from
+                   [] r.decs[a] > r.s0.day -> r.s0.day
+                   [] OTHER -> r.decs[a]
+       IN CASE at < r.s0.due - Tolerance -> "early"
+            [] at > r.s0.due + Tolerance -> "late"
+            [] OTHER -> "on_time"
+
 \* The rules one record breaks; `made0` holds the cycles with a work order so far.
 Breaks(r, made0) ==
   (IF r.rk = "due" /\ r.ctx = "paused" /\ r.out = "overdue"
@@ -467,6 +545,9 @@ Breaks(r, made0) ==
   \cup (IF r.wo # (r.c \in made0) THEN {"WorkOrderCycleScoredWithIt"} ELSE {})
   \cup (IF r.gov # r.rgov THEN {"GoverningTriggerMovesOn"} ELSE {})
   \cup (IF r.rk = "done" /\ r.out # ScoreOn(r.s0, r.rgov) THEN {"ScoredOnGoverningTrigger"} ELSE {})
+  \cup (IF r.rk = "done" /\ r.out = "skipped" THEN {"StopSkipIsNotCycleSkip"} ELSE {})
+  \cup (IF Edits /\ r.rk = "done" /\ \E cp \in r.cps : cp.out # RuleStop(r, cp.a)
+        THEN {"CheckpointScoredOnItsDay"} ELSE {})
 
 Ix(seq) == 1..Len(seq)
 Upto(D, d) == {x \in D : x < d}
@@ -528,11 +609,22 @@ CorrectedDue(done, c, r) ==
        /\ \A y \in first..(x - 1) : (y - first) % MInterval = 0 => y <= r
 
 \* The caller stores what one step gives back; h0 is what the rules kept so far, s0 the PM
-\* before the step, and act what happened: "shift", "correct", "raise", "complete" or "other".
-Hist(R, h0, s0, act) ==
-  LET recs == R.recs
-      s1 == R.s
-      effs(ty) == {R.effs[i] : i \in {j \in Ix(R.effs) : R.effs[j].type = ty}}
+\* before the step, and act what happened: "shift", "correct", "raise", "complete", one of the
+\* stop edits (see EditStops, ApplyStops, SetAsset) or "other". `w` holds the stops the PM holds
+\* after the step, each in the state it is in.
+Hist(R, h0, s0, act, w) ==
+  LET s1 == R.s
+      \* Complete or Skip can make the next cycle's order and the new stops, all paused, cancel it
+      \* in the same step. Nothing is stored between, so that cycle never had an order: `persist`
+      \* (apps/server/src/pms.ts) makes one only for the state the step ends in.
+      cancelled(j) == \E k \in (j + 1)..Len(R.effs) :
+                        R.effs[k].type = "cancel" /\ R.effs[k].c = R.effs[j].c
+      undone == IF ~Edits THEN {}
+                ELSE {R.effs[i].c : i \in {j \in Ix(R.effs) : R.effs[j].type = "create" /\ cancelled(j)}}
+      recs == [i \in Ix(R.recs) |-> IF R.recs[i].c \in undone
+                                    THEN [R.recs[i] EXCEPT !.wo = FALSE] ELSE R.recs[i]]
+      effs(ty) == {R.effs[i] : i \in {j \in Ix(R.effs) :
+                     R.effs[j].type = ty /\ (ty = "moved" \/ R.effs[j].c \notin undone)}}
       count(ty) == Cardinality({j \in Ix(R.effs) : R.effs[j].type = ty})
       creates == effs("create")
       nDone == Cardinality({j \in Ix(recs) : recs[j].rk = "done"})
@@ -549,8 +641,10 @@ Hist(R, h0, s0, act) ==
             ELSE IF s1.r < s0.r THEN {d \in h0.mdues : d <= s1.r} ELSE h0.mdues
       fold == DueFold(recs, 1, h0.dues, m0, FALSE)
       \* A floating PM's calendar, stopped when its cycle ended away, starts again on resume, one
-      \* whole interval from the return (PM rule 9).
-      dues1 == IF s0.due = Null /\ s1.due = s1.day + Interval
+      \* whole interval from the return (PM rule 9). New stops can cancel the order and bring the
+      \* route back in one step.
+      away == s0.due = Null \/ (Edits /\ mode = "floating" /\ \E i \in Ix(recs) : recs[i].rk = "cancel")
+      dues1 == IF away /\ s1.due = s1.day + Interval
                THEN Upto(fold.T, s1.due) ELSE fold.T
       mdues1 == IF corrects /\ s1.mdue # Null THEN Upto(fold.M, s1.mdue) ELSE fold.M
       clock(r) == IF HasTime THEN r.due ELSE r.mdue
@@ -609,6 +703,12 @@ Hist(R, h0, s0, act) ==
                                                      /\ s1.open.on => s1.open.mdue = s1.mdue)
               THEN {"LateReadingCorrectsNextDue"} ELSE {})
         \cup (IF act = "raise" /\ ~RuleOverdue(s0) THEN {"RaisedOnlyWhenOverdue"} ELSE {})
+        \* A route edit leaves an open work order alone until a person applies it or the order ends.
+        \cup (IF act = "edit_waits" /\ (s1 # s0 \/ R.recs # <<>> \/ R.effs # <<>>)
+              THEN {"OpenOrderKeepsItsStops"} ELSE {})
+        \cup (IF creates # {} /\ DOMAIN s1.assets # DOMAIN w THEN {"NewStopsTakenAtEnd"} ELSE {})
+        \cup (IF s1.ended /\ ~s0.ended /\ \E a \in DOMAIN w : w[a] # "retired"
+              THEN {"EndsOnlyWhenAllRetired"} ELSE {})
       pausedNow == \E i \in Ix(recs) : recs[i].out = "paused"
       overdue1 == h0.overdues + Cardinality({j \in Ix(recs) : recs[j].out = "overdue"})
       restart == mode = "floating" /\ Off(s0) /\ ~Off(s1)
@@ -628,7 +728,9 @@ Hist(R, h0, s0, act) ==
                      /\ ~restart,
       broken |-> h0.broken \cup stepBreaks
                  \cup UNION {Breaks(recs[i], made1) : i \in Ix(recs)},
-      last |-> {[out |-> recs[i].out, rk |-> recs[i].rk, gov |-> recs[i].gov] : i \in Ix(recs)},
+      last |-> {[out |-> recs[i].out, rk |-> recs[i].rk, gov |-> recs[i].gov,
+                 cps |-> IF Edits /\ recs[i].rk = "done" THEN {cp.out : cp \in recs[i].cps} ELSE {}]
+                : i \in Ix(recs)},
       act |-> IF act = "complete" \/ (act = "correct" /\ ~corrects) THEN "other" ELSE act,
       fresh |-> Shape = "meter" /\ creates # {},
       overdues |-> IF overdue1 >= 2 THEN 2 ELSE overdue1,
@@ -639,8 +741,20 @@ Hist(R, h0, s0, act) ==
 \* Only whether the last completion is more than Interval days old matters, so older days collapse.
 Kept(s) == IF s.lcd = Null THEN s ELSE [s EXCEPT !.lcd = Max(@, s.day - Interval - 1)]
 
-Apply(R, act) ==
-  pm' = Kept(R.s) /\ h' = Hist(R, h, pm, act) /\ UNCHANGED <<kind, mode, anchor>>
+\* `w` is the stops the PM holds after the step, each in the state it is in.
+ApplyOn(R, act, w) ==
+  /\ pm' = Kept(R.s) /\ want' = DOMAIN w /\ h' = Hist(R, h, pm, act, w)
+  /\ UNCHANGED <<kind, mode, anchor>>
+\* A step that ends no work order and changes no stop.
+Held(s) == [a \in want |-> IF a \in DOMAIN s.assets THEN s.assets[a] ELSE "in_service"]
+Apply(R, act) == ApplyOn(R, act, Held(R.s))
+
+\* assetsNow: the states stops x are in. The engine's own are known; the state of one the route
+\* does not have yet is any in `new`, and is read when the route takes it.
+StatesOf(x, assets, new) ==
+  {f \in [x -> {"in_service", "paused", "retired"}] :
+     \A a \in x : IF a \in DOMAIN assets THEN f[a] = assets[a] ELSE f[a] \in new}
+AnyState == {"in_service", "paused", "retired"}
 
 (* --- The spec --- *)
 
@@ -652,7 +766,7 @@ NoHistory == [woCount |-> 0, made |-> {}, scored |-> {}, dues |-> {}, mdues |-> 
 \* started by the sweep) drops the work order startPm made and is switched off. A default PM copied
 \* to a new asset has no schedule until it is first switched on, so it starts on.
 Init ==
-  /\ kind \in (IF HasMeter THEN {"asset"} ELSE {"asset", "route"})
+  /\ kind \in (IF HasMeter THEN {"asset"} ELSE IF Edits THEN {"route"} ELSE {"asset", "route"})
   /\ mode \in {"fixed", "floating"}
   /\ anchor \in {-b : b \in (IF HasTime THEN Back ELSE {0})}
   /\ \E r0 \in (IF HasMeter THEN MBack ELSE {0}), off \in BOOLEAN :
@@ -664,7 +778,7 @@ Init ==
                  assets |-> [a \in AssetsOf |-> "in_service"]]
            R0 == IF off THEN SwitchOffR(Start([Evaluate(Start(s)).s EXCEPT !.open = NoOpen]))
                  ELSE Evaluate(Start(s))
-       IN pm = R0.s /\ h = Hist(R0, NoHistory, s, "other")
+       IN pm = R0.s /\ want = AssetsOf /\ h = Hist(R0, NoHistory, s, "other", R0.s.assets)
 
 \* settleWith: the server settles a meter PM to its last confirmed reading before any other step.
 Settled == IF HasMeter THEN AdvanceR(Start(pm), pm.r) ELSE Start(pm)
@@ -674,22 +788,48 @@ Tick == HasTime /\ pm.day < MaxDay /\ Apply(Evaluate(Start([pm EXCEPT !.day = @ 
 
 \* complete (an ended PM throws pm_ended; a PM with no open work order throws). Work finished
 \* offline completes at the reading in force then, and the PM settles to today's (endPmWorkOrder).
+\* A route edited while the order was open takes its new stops then (endCycle, restopped).
 Complete ==
   /\ ~pm.ended /\ pm.open.on
-  /\ \E c \in (IF HasMeter THEN h.shift..pm.r ELSE {pm.r}) :
-       LET R == CompleteR(Settled, c) IN Apply(IF HasMeter THEN AdvanceR(R, pm.r) ELSE R, "complete")
+  /\ \E c \in (IF HasMeter THEN h.shift..pm.r ELSE {pm.r}), decs \in Decisions(pm),
+        w \in StatesOf(want, pm.assets, AnyState) :
+       LET R == CompleteR(Settled, c, decs)
+       IN ApplyOn(Restop(IF HasMeter THEN AdvanceR(R, pm.r) ELSE R, w), "complete", w)
 
 \* skip. On a PM switched off, applyPmSkip refuses every skip (pm_cycle_changed); only cancelling
 \* its open work order still ends the cycle (endPmWorkOrder), and a cancel is always a person's.
 Skip ==
   /\ ~pm.ended
-  /\ \E b \in {"person", "asset_not_in_service"} :
+  /\ \E b \in {"person", "asset_not_in_service"}, w \in StatesOf(want, pm.assets, AnyState) :
        /\ ~pm.off \/ (pm.open.on /\ b = "person")
-       /\ Apply(SkipR(Settled, b), "other")
+       /\ ApplyOn(Restop(SkipR(Settled, b), w), "other", w)
 
+\* applyAssetStateToPms: when the change cancels the open order, the route takes its new stops.
 SetAsset == ~pm.ended /\ \E a \in DOMAIN pm.assets, st \in {"in_service", "paused", "retired"} :
   /\ pm.assets[a] # "retired" /\ st # pm.assets[a]
-  /\ Apply(AssetR(Settled, a, st), "other")
+  /\ \E w \in StatesOf(want, [pm.assets EXCEPT ![a] = st], AnyState) :
+       LET R == AssetR(Settled, a, st, \E x \in want : w[x] # "retired")
+           goesOn == pm.open.on /\ LiveAssets(R.s) = {} /\ ~R.s.ended
+       IN ApplyOn(IF R.s.open.on THEN R ELSE Restop(R, w), IF goesOn THEN "goes_on" ELSE "other", w)
+
+\* A person edits the route's stops (save in apps/server/src/pm-routes.ts). A Retired asset may
+\* stay on it but not join it. With no work order open the route takes them at once; an open one
+\* keeps its own.
+EditStops ==
+  /\ Edits /\ ~pm.ended
+  /\ \E x \in Routes \ {want} :
+       \E w \in StatesOf(x, pm.assets, IF x \subseteq want THEN AnyState ELSE {"in_service", "paused"}) :
+         /\ \A a \in x \ want : w[a] # "retired"
+         /\ IF pm.open.on
+            THEN ApplyOn(IF Mutant = "edit_moves_open_order" THEN RestopR(Settled, w) ELSE Settled,
+                         "edit_waits", w)
+            ELSE LET R == Restop(Settled, w)
+                 IN ApplyOn(R, IF AssetsPaused(pm) /\ ~AssetsPaused(R.s) THEN "edit_resumes" ELSE "edit", w)
+
+\* A person applies the PM's version to its open work order (restopOpenOrder in pms.ts).
+ApplyStops ==
+  /\ Edits /\ ~pm.ended /\ pm.open.on /\ want # DOMAIN pm.assets
+  /\ \E w \in StatesOf(want, pm.assets, AnyState) : ApplyOn(RestopR(Settled, w), "apply", w)
 
 SwitchOff == ~pm.ended /\ ~pm.off /\ Apply(SwitchOffR(Settled), "other")
 SwitchOn == ~pm.ended /\ pm.off /\ Apply(SwitchOnR(Settled), "other")
@@ -719,7 +859,7 @@ Rollover ==
   /\ LET R == MeterShiftR(Start(pm), Roll) IN Apply(AdvanceR(R, R.s.r), "shift")
 
 Next == Tick \/ Complete \/ Skip \/ SetAsset \/ SwitchOff \/ SwitchOn
-          \/ RaiseNow \/ Reading \/ Correct \/ Rollover
+          \/ RaiseNow \/ Reading \/ Correct \/ Rollover \/ EditStops \/ ApplyStops
 
 Spec == Init /\ [][Next]_vars
 
@@ -826,6 +966,25 @@ OffLeftOutOfCompliance == "OffLeftOutOfCompliance" \notin h.broken
 \* A PM ends with its work order cancelled (PM rule 9).
 EndedHasNoWorkOrder == pm.ended => ~pm.open.on /\ h.woCount = 0
 
+\* A route's work order has a checkpoint for every stop the route has, but a Retired one, and no
+\* other (PM rule 1).
+CheckpointsFollowRoute == kind = "route" /\ pm.open.on => pm.open.cps = LiveAssets(pm)
+\* A route with no stop in service has no work order (PM rule 1), also when its stops change.
+NoOrderWhenAllPaused ==
+  kind = "route" /\ pm.open.on => \E a \in DOMAIN pm.assets : pm.assets[a] = "in_service"
+\* Each stop is scored by itself, on the day it was done (PM rules 1, 7).
+CheckpointScoredOnItsDay == "CheckpointScoredOnItsDay" \notin h.broken
+\* Skipping a stop with a reason is not "Skip a PM cycle": the cycle is still completed (PM rule 8).
+StopSkipIsNotCycleSkip == "StopSkipIsNotCycleSkip" \notin h.broken
+\* Editing a route changes nothing on its open work order (PM rule 5, the open order note on #522).
+OpenOrderKeepsItsStops == "OpenOrderKeepsItsStops" \notin h.broken
+\* With no work order open the route has the stops the PM holds, and a new order is made on them.
+NewStopsTakenAtEnd ==
+  /\ "NewStopsTakenAtEnd" \notin h.broken
+  /\ ~pm.ended /\ ~pm.open.on => DOMAIN pm.assets = want
+\* A route ends only when every stop the PM holds is Retired (PM rules 1, 9).
+EndsOnlyWhenAllRetired == "EndsOnlyWhenAllRetired" \notin h.broken
+
 (* --- Witnesses: each must be broken, or the rules above hold vacuously --- *)
 Never(o) == ~\E x \in h.last : x.out = o
 NeverOnTime == Never("on_time")
@@ -862,4 +1021,14 @@ NeverShiftedWhileOpen == ~(h.act = "shift" /\ pm.open.on)
 NeverCorrectedWhileOpen == ~(h.act = "correct" /\ pm.open.on)
 \* A correction with none open, after cycles recorded while the completed order was open.
 NeverCorrectedAfterCatchUp == ~(h.act = "correct" /\ ~pm.open.on /\ pm.done.late)
+\* One stop skipped while another was done, and two done stops scored apart in one cycle.
+NeverStopSkipped == ~\E x \in h.last : "skipped" \in x.cps /\ x.cps \cap {"early", "on_time", "late"} # {}
+NeverStopsScoredApart == ~\E x \in h.last : "early" \in x.cps /\ "late" \in x.cps
+\* An edit that waits for the open order, one applied to it, and one that brings a paused route back.
+NeverEditWaited == ~(h.act = "edit_waits" /\ want # DOMAIN pm.assets)
+NeverStopsApplied == ~(h.act = "apply" /\ pm.open.on)
+NeverEditResumed == ~(h.act = "edit_resumes" /\ pm.open.on)
+\* New stops, all paused, that cancel the open order; and old ones all Retired with new ones waiting.
+NeverApplyCancelledAsPaused == ~(h.act = "apply" /\ ~pm.ended /\ \E x \in h.last : x.rk = "cancel")
+NeverWentOnWithNewStops == ~(h.act = "goes_on" /\ ~pm.ended /\ \E a \in want : pm.assets[a] = "in_service")
 =============================================================================
