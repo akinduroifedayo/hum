@@ -891,8 +891,9 @@ export interface PmOpenCycleFacts {
  * The open work order's cycle once its window has passed: late, as Complete
  * would score it that day, whether or not the asset is now paused (PM rule 7;
  * #523). A route's stops count on their own: done ones by their day, skipped
- * ones as skipped, undecided ones as late, and left-out ones as late only if
- * left out after the window passed, else paused. Null before then.
+ * ones as skipped, undecided ones as late. A stop left out before the window
+ * passed is paused, as Complete records it; one left out after counts by its
+ * own decision like any other. Null before then.
  */
 export function pmOpenCycle(
   s: PmState,
@@ -909,12 +910,13 @@ export function pmOpenCycle(
     if (stop === "dropped") return [];
     let outcome: PmCycleOutcome = "late";
     const d = decided.get(asset_id);
-    if (stop === "left_out") {
-      const since = facts.left_out_days?.[asset_id];
-      const lateFirst =
-        since !== undefined && score(s, gov, since, window) === "late";
-      outcome = lateFirst ? "late" : "paused";
-    } else if (d?.status === "skipped") outcome = "skipped";
+    const since = facts.left_out_days?.[asset_id];
+    if (
+      stop === "left_out" &&
+      (since === undefined || score(s, gov, since, window) !== "late")
+    )
+      outcome = "paused";
+    else if (d?.status === "skipped") outcome = "skipped";
     else if (d?.day !== undefined)
       outcome = score(
         s,

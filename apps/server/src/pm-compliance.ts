@@ -36,8 +36,6 @@ import { type PmError, pmShared } from "./pms.ts";
 
 const { readablePmSite } = pmShared;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const OPEN_ORDER = `NOT w.pm_cycle_ended AND w.deleted_at IS NULL
-  AND w.status NOT IN ('complete', 'closed', 'cancelled')`;
 
 type Query = Record<string, string | undefined>;
 type Bad = { error: "bad_request"; field: string; problem: string };
@@ -147,13 +145,12 @@ async function loadFacts(
     id: string;
     pm_id: string;
     code: string;
-    pm_cycle_index: number;
     window_days: number | null;
   }>(
-    `SELECT w.id, w.pm_id, w.code, w.pm_cycle_index,
-       w.pm_tolerance_days AS window_days
-     FROM work_order w WHERE w.site_id = $1 AND w.pm_id = ANY($2::uuid[])
-       AND ${OPEN_ORDER}`,
+    `SELECT w.id, w.pm_id, w.code, w.pm_tolerance_days AS window_days
+     FROM work_order w JOIN pm p ON p.id = w.pm_id
+     WHERE w.site_id = $1 AND w.pm_id = ANY($2::uuid[])
+       AND w.pm_cycle_index = (p.schedule->'open'->>'cycle')::int`,
     [site, ids],
   );
 
@@ -244,9 +241,7 @@ async function loadFacts(
 
   return {
     pms: pms.map((p): PmCompliancePmFacts => {
-      const o = open.rows.find(
-        (w) => w.pm_id === p.id && w.pm_cycle_index === p.schedule?.open?.cycle,
-      );
+      const o = open.rows.find((w) => w.pm_id === p.id);
       const asset_changes: Record<string, { day: number; to: PmAssetState }[]> =
         {};
       if (o)

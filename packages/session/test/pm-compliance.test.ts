@@ -7,6 +7,7 @@ import {
   type PmComplianceOpen,
   type PmCompliancePmFacts,
   type PmComplianceReport,
+  type PmComplianceStop,
   type PmCycleOutcome,
   type PmCycleRecord,
   type PmEvent,
@@ -395,6 +396,81 @@ describe("PM compliance (#523)", () => {
       assert.equal(by.get("pump-1"), "late");
       assert.equal(by.get("pump-2"), "paused");
       assert.equal(by.get("pump-3"), "late");
+    });
+
+    it("a stop left out after the window passed keeps its own decision; one left out before it is paused", () => {
+      const done = (asset_id: string) => ({
+        asset_id,
+        status: "done" as const,
+        day: day(31),
+        reason: null,
+        by: null,
+        at: null,
+      });
+      const outcomes = (
+        left: Record<string, number>,
+        stops: PmComplianceStop[],
+      ) => {
+        const pm = route();
+        for (const [asset_id, n] of Object.entries(left))
+          pm.step({
+            type: "asset_state",
+            day: day(n),
+            asset_id,
+            state: "out_of_service",
+          });
+        pm.tick(40);
+        const asset_changes = Object.fromEntries(
+          Object.entries(left).map(([a, n]) => [
+            a,
+            [{ day: day(n), to: "out_of_service" as const }],
+          ]),
+        );
+        const r = report(
+          [facts(pm, { open_more: { stops, asset_changes } })],
+          40,
+        );
+        const by = new Map(r.cycles.map((c) => [c.asset.id, c.outcome]));
+        return ["pump-1", "pump-2", "pump-3"].map((a) => by.get(a));
+      };
+      assert.deepEqual(
+        outcomes({ "pump-1": 36, "pump-2": 36 }, [
+          done("pump-1"),
+          { ...done("pump-2"), status: "skipped", reason: "Guard locked" },
+        ]),
+        ["on_time", "skipped", "late"],
+      );
+      assert.deepEqual(
+        outcomes({ "pump-1": 32, "pump-3": 36 }, [done("pump-1")]),
+        ["paused", "late", "late"],
+      );
+    });
+
+    it("a route late and still open counts late per stop; cancelled because every asset is paused, its cycle is paused and out of the number", () => {
+      const pm = route().tick(40);
+      const late = report([facts(pm)], 40);
+      assert.deepEqual(
+        late.cycles.map((c) => c.outcome),
+        ["late", "late", "late"],
+      );
+      for (const asset of ["pump-1", "pump-2", "pump-3"])
+        pm.step({
+          type: "asset_state",
+          day: day(41),
+          asset_id: asset,
+          state: "out_of_service",
+        });
+      assert.equal(pm.state.open, null);
+      const r = report([facts(pm)], 41);
+      assert.deepEqual(
+        r.cycles.map((c) => [c.outcome, c.still_open]),
+        [
+          ["paused", false],
+          ["paused", false],
+          ["paused", false],
+        ],
+      );
+      assert.deepEqual([r.site.due, r.site.left_out], [0, 3]);
     });
 
     it("its crew is the route's default crew when the cycle fell due, not after", () => {

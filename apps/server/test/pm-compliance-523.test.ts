@@ -587,6 +587,27 @@ it("rule 3: route checkpoints count on their own asset by the day done, with the
       ),
     ),
   );
+
+  await setState(motor, "in_service", "out_of_service", 15);
+  clock = date(16);
+  assert.deepEqual(
+    (await shown()).filter((r) => r[1] === "Boiler room round"),
+    sorted(
+      [motor, fan, valve].map((a) => [
+        a.name,
+        "Boiler room round",
+        "Day crew",
+        "paused",
+        null,
+        false,
+      ]),
+    ),
+  );
+  const after = await checked();
+  assert.deepEqual(
+    [after.site.counts.late, after.site.left_out],
+    [s.site.counts.late - 2, s.site.left_out + 2],
+  );
 });
 
 it("rule 4: early and late are apart from on time, skipped and overdue are missed, paused is left out; crews lowest rate first, No crew a row, nothing due last; the target", async () => {

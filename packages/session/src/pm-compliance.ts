@@ -652,7 +652,9 @@ function groups<K>(
   const out = new Map<K, PmComplianceCycle[]>();
   for (const r of rows) {
     const k = key(r);
-    out.set(k, [...(out.get(k) ?? []), r]);
+    const group = out.get(k);
+    if (group) group.push(r);
+    else out.set(k, [r]);
   }
   return out;
 }
