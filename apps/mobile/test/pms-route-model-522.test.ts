@@ -156,3 +156,16 @@ it("numbers the live stops in walk order and notes a Retired one", () => {
   ]);
   store.close();
 });
+
+it("says After completion on a Floating route while its order is open", () => {
+  const store = openStore([
+    pmRow({ mode: "floating", next_due_on: null }),
+    orderRow(),
+    ...checkpointRows(),
+  ]);
+  const { view } = one(store);
+  assert.equal(routeRowNext(view), "After completion");
+  assert.match(routeRowOrder(view) ?? "", /^WO-2531 open · due Mon \d+ Dec$/);
+  assert.match(routeOrderDetail(view) ?? "", /^Due Mon \d+ Dec · /);
+  store.close();
+});
