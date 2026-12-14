@@ -586,6 +586,13 @@ p.route-none {
   .route-page .pm-columns {
     grid-template-columns: minmax(0, 1fr);
   }
+  /* One column: the checkpoints, the cycles, the schedule, then Activity. */
+  .route-page .pm-main {
+    display: contents;
+  }
+  .route-page .pm-main > .pm-section {
+    order: 1;
+  }
   .route-arrows > .co-icon-button {
     width: 44px;
     height: 44px;
