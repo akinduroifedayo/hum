@@ -20,10 +20,12 @@ import {
   type StepState,
   signedOffLine,
   siteClock,
+  stepsHoldingComplete,
 } from "@hum/session";
 import type { Json, RefusalReason } from "@hum/sync";
 import type { DeviceStore, SyncState } from "@hum/sync/device";
 import { checklistCopy as words } from "./copy.ts";
+import { routeRowsOf } from "./route-rows.ts";
 
 // Running a work order's checklist on the phone with no signal (#171; WO
 // rule 22). Steps arrive read-only with the site's pull. Each result and
@@ -53,8 +55,15 @@ export interface ChecklistOnPhone {
   /** The phone holds this work order's steps: the site was pulled, or steps are here. */
   known: boolean;
   canSign: boolean;
-  /** Pulled and queued results; refused ones never count. */
+  /**
+   * Pulled and queued results; refused ones never count. On a route's work
+   * order the steps of a checkpoint skipped or left out are not in it, as
+   * Hum counts them (#522).
+   */
   state: ChecklistState;
+  /** Every step, and every result that isn't refused: a route's checkpoints read their own. */
+  steps: readonly ChecklistStep[];
+  results: readonly ChecklistResult[];
   /** Per step id, its latest refused result. */
   refused: ReadonlyMap<string, RefusedResult>;
   /** Per result id, and the sign-off's id, its state while Hum hasn't confirmed it. */
@@ -164,11 +173,20 @@ export function checklistOf(
         row.fields.work_order_id === order.id
       );
     });
-  const state = checklistState({ steps, results, signoff, late });
+  const route = routeRowsOf(store, order.id, me);
+  const state = checklistState({
+    steps: stepsHoldingComplete(steps, route.checkpoints, route.results),
+    results,
+    signoff,
+    late,
+    attached: steps.length > 0,
+  });
   return {
     known: steps.length > 0 || order.site_id in store.cursors(),
     canSign: me.id !== "" && maySignOff(state, me.id),
     state,
+    steps,
+    results,
     refused,
     pending,
     editableResults: new Set(

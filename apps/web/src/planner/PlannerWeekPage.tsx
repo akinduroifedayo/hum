@@ -47,6 +47,7 @@ import {
   SegmentedControl,
   SegmentedControlItem,
 } from "@/segmented-control.tsx";
+import { Modal } from "../asset-types/TypeDialogs.tsx";
 import { plannerWeekCopy as words } from "../planner-week-copy.ts";
 import { onChoice } from "../segments.ts";
 import { Icon } from "../shell/Icon.tsx";
@@ -446,20 +447,6 @@ export function PlannerWeekPage({
     }
   };
 
-  // Escape closes the placement dialog and restores focus. The group sheet
-  // and its Move back dialog close themselves.
-  useEffect(() => {
-    if (!placement) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        closePlacement();
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [placement]);
-
   const closeGroup = () => {
     setAskingBack(false);
     setOpenGroup(null);
@@ -748,7 +735,6 @@ export function PlannerWeekPage({
   const moveGroup = () => {
     if (!openGroup) return;
     const { tile } = openGroup;
-    // The sheet closes first: the placement dialog can't sit under a modal.
     setOpenGroup(null);
     openPlacement(tile.orders, undefined, groupTrigger.current, tile.shared);
   };
@@ -1532,25 +1518,19 @@ export function PlannerWeekPage({
 
       {/* Placement Review Dialog */}
       {placement && placementOrder ? (
-        <div className="hum-dialog-backdrop" role="presentation">
-          <div
-            className="hum-dialog"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="pw-place-title"
-          >
-            <header className="hum-dialog-head">
-              <h2 id="pw-place-title" className="hum-type-title-section">
-                {placementPlansFirst
-                  ? words.placementPlanTitle(placementCodes)
-                  : words.placementTitle(placementCodes)}
-              </h2>
-              <p className="hum-type-meta">
-                {placementOrders.map((o) => o.title).join(" · ")}
-              </p>
-            </header>
-
-            <form className="hum-dialog-body" onSubmit={handleConfirmSchedule}>
+        <Modal
+          width={480}
+          title={
+            placementPlansFirst
+              ? words.placementPlanTitle(placementCodes)
+              : words.placementTitle(placementCodes)
+          }
+          intro={placementOrders.map((o) => o.title).join(" · ")}
+          busy={saving}
+          onClose={closePlacement}
+          onSubmit={handleConfirmSchedule}
+          body={
+            <>
               {placementPlansFirst ? (
                 <div className="pw-banner" role="note">
                   {words.placementApprovedNote}
@@ -1743,38 +1723,40 @@ export function PlannerWeekPage({
                   {placementError}
                 </div>
               ) : null}
-
-              <footer className="hum-dialog-foot">
+            </>
+          }
+          note=""
+          actions={
+            <>
+              <button
+                type="button"
+                className="hum-btn hum-btn--secondary"
+                onClick={closePlacement}
+                disabled={saving}
+              >
+                {words.cancel}
+              </button>
+              {placementPlansFirst ? (
                 <button
                   type="button"
-                  className="hum-btn hum-btn--secondary"
-                  onClick={closePlacement}
+                  className="hum-btn"
+                  onClick={handleSaveAsPlanned}
                   disabled={saving}
                 >
-                  {words.cancel}
+                  {words.saveAsPlanned}
                 </button>
-                {placementPlansFirst ? (
-                  <button
-                    type="button"
-                    className="hum-btn hum-btn-primary"
-                    onClick={handleSaveAsPlanned}
-                    disabled={saving}
-                  >
-                    {words.saveAsPlanned}
-                  </button>
-                ) : (
-                  <button
-                    type="submit"
-                    className="hum-btn hum-btn-primary"
-                    disabled={saving || !placementPreview?.ok}
-                  >
-                    {words.confirmSchedule}
-                  </button>
-                )}
-              </footer>
-            </form>
-          </div>
-        </div>
+              ) : (
+                <button
+                  type="submit"
+                  className="hum-btn"
+                  disabled={saving || !placementPreview?.ok}
+                >
+                  {words.confirmSchedule}
+                </button>
+              )}
+            </>
+          }
+        />
       ) : null}
 
       {lockDialog === "lock" ? (

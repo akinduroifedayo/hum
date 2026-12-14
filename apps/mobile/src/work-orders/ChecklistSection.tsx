@@ -17,7 +17,7 @@ import { controlHeight, nativeType, radius, spacing } from "@hum/tokens";
 import { selectionAsync } from "expo-haptics";
 import { type ReactNode, useState } from "react";
 import { AccessibilityInfo, StyleSheet, TextInput, View } from "react-native";
-import { TextButton } from "../auth/ui";
+import { PrimaryButton, TextButton } from "../auth/ui";
 import { rowPill } from "../locations/copy.ts";
 import { Icon, type IconName } from "../shell/icons";
 import { largeTextScale } from "../shell/layout.ts";
@@ -40,6 +40,7 @@ import {
 } from "./checklist.ts";
 import { closeOutCopy, checklistCopy as words, workOrderCopy } from "./copy.ts";
 import { refusalWhy, whyText } from "./model.ts";
+import { routeRunCopy } from "./route-copy.ts";
 import type { WorkOrderNode } from "./store.ts";
 
 export interface PhoneChecklist {
@@ -108,7 +109,6 @@ export function ChecklistSection({
     connection,
     syncFailed: data.syncFailed,
   });
-  const followUps = followUpsByStep(orders, order.id);
   const steps = state.sections.flatMap((section) => section.steps);
   const first = steps.find((row) => row.missing);
   const knownSteps = new Set(steps.map(({ step }) => step.id));
@@ -211,90 +211,22 @@ export function ChecklistSection({
               </HumText>
             </View>
           ) : null}
-          {section.steps.map((row) => {
-            const linked = followUps.get(row.step.id) ?? [];
-            const offer =
-              canFollowUp && linked.length === 0
-                ? followUpFor(order, assetCode, row)
-                : null;
-            return (
-              <ChecklistRow
-                key={row.step.id}
-                row={row}
-                pending={pending}
-                refused={refused.get(row.step.id)}
-                showMissing={showMissing}
-                showPads={canRecord && !signoff}
-                sectionName={section.name}
-                onStepLayout={onStepLayout}
-                save={
-                  canRecord &&
-                  !signoff &&
-                  (!row.counted ||
-                    (row.step.kind === "pass_fail" &&
-                      linked.length === 0 &&
-                      checklist.editableResults.has(row.counted.id)))
-                    ? (input) => data.record(order, row.step, input)
-                    : undefined
-                }
-                onOpenInbox={onOpenInbox}
-                hasInboxItem={data.hasInboxItem}
-              >
-                {linked.length > 0 || offer ? (
-                  <View
-                    style={[
-                      styles.followUp,
-                      { borderTopColor: colors.hairline },
-                    ]}
-                  >
-                    {linked.map((other) => (
-                      <View key={other.id}>
-                        <Press
-                          label={other.code ?? workOrderCopy.codeOnUpload}
-                          onPress={() => onOpenOrder(other.id)}
-                          style={styles.linked}
-                        >
-                          <Icon
-                            name="work-order"
-                            size={20}
-                            color={colors.textSecondary}
-                          />
-                          <HumText
-                            type="body"
-                            color={colors.textPrimary}
-                            style={styles.fill}
-                          >
-                            {other.code ?? workOrderCopy.codeOnUpload}
-                          </HumText>
-                        </Press>
-                        {other.refusal ? (
-                          <RefusedFeedback
-                            refusal={other.refusal}
-                            onOpen={onOpenInbox}
-                            hasInboxItem={data.hasInboxItem}
-                          />
-                        ) : (
-                          <Pending state={other.sync} />
-                        )}
-                      </View>
-                    ))}
-                    {offer ? (
-                      <>
-                        <TextButton
-                          label={words.raiseFollowUp}
-                          align="start"
-                          onPress={() => onFollowUp(offer)}
-                        />
-                        <HumText type="meta" color={colors.textSecondary}>
-                          {offer.line}
-                        </HumText>
-                      </>
-                    ) : null}
-                  </View>
-                ) : null}
-              </ChecklistRow>
-            );
-          })}
+          <ChecklistStepList
+            rows={section.steps}
+            sectionName={section.name}
+            checklist={checklist}
+            order={order}
+            orders={orders}
+            assetCode={assetCode}
+            canRecord={canRecord}
+            canFollowUp={canFollowUp}
+            showMissing={showMissing}
+            onStepLayout={onStepLayout}
+            onFollowUp={onFollowUp}
+            onOpenOrder={onOpenOrder}
+            onOpenInbox={onOpenInbox}
+            data={data}
+          />
         </View>
       ))}
       {[...refused]
@@ -368,12 +300,158 @@ export function ChecklistSection({
   );
 }
 
+/** The steps of a checklist group or of a route's checkpoint (#522), each with the work it raised. */
+export function ChecklistStepList({
+  rows,
+  sectionName = "",
+  checklist: { state, pending, refused, editableResults },
+  order,
+  orders,
+  assetCode,
+  canRecord,
+  canFollowUp,
+  showMissing,
+  checkpoint = false,
+  onStepLayout,
+  onFollowUp,
+  onOpenOrder,
+  onOpenInbox,
+  data,
+}: {
+  rows: readonly StepState[];
+  sectionName?: string;
+  checklist: Pick<
+    ChecklistOnPhone,
+    "state" | "pending" | "refused" | "editableResults"
+  >;
+  /** At a checkpoint, the work order with that checkpoint's asset. */
+  order: WorkOrderNode;
+  orders: readonly WorkOrderNode[];
+  assetCode: string | null;
+  canRecord: boolean;
+  canFollowUp: boolean;
+  showMissing: boolean;
+  /** A checkpoint says what a Fail, a reading outside limits and a missing step mean for Done. */
+  checkpoint?: boolean;
+  onStepLayout: (id: string, y: number) => void;
+  onFollowUp: (followUp: ChecklistFollowUp) => void;
+  onOpenOrder: (id: string) => void;
+  onOpenInbox: (id: string) => void;
+  data: Pick<PhoneChecklist, "record" | "hasInboxItem">;
+}) {
+  const { colors } = useShell();
+  const followUps = followUpsByStep(orders, order.id);
+  const { signoff } = state;
+  return (
+    <>
+      {rows.map((row) => {
+        const linked = followUps.get(row.step.id) ?? [];
+        const offer =
+          canFollowUp && linked.length === 0
+            ? followUpFor(order, assetCode, row)
+            : null;
+        return (
+          <ChecklistRow
+            key={row.step.id}
+            row={row}
+            pending={pending}
+            refused={refused.get(row.step.id)}
+            showMissing={showMissing}
+            checkpoint={checkpoint}
+            showPads={canRecord && !signoff}
+            sectionName={sectionName}
+            onStepLayout={onStepLayout}
+            save={
+              canRecord &&
+              !signoff &&
+              (!row.counted ||
+                (row.step.kind === "pass_fail" &&
+                  linked.length === 0 &&
+                  editableResults.has(row.counted.id)))
+                ? (input) => data.record(order, row.step, input)
+                : undefined
+            }
+            onOpenInbox={onOpenInbox}
+            hasInboxItem={data.hasInboxItem}
+          >
+            {linked.length > 0 || offer ? (
+              <View
+                style={[styles.followUp, { borderTopColor: colors.hairline }]}
+              >
+                {linked.map((other) => (
+                  <View key={other.id}>
+                    <Press
+                      label={other.code ?? workOrderCopy.codeOnUpload}
+                      onPress={() => onOpenOrder(other.id)}
+                      style={styles.linked}
+                    >
+                      <Icon
+                        name="work-order"
+                        size={20}
+                        color={colors.textSecondary}
+                      />
+                      <HumText
+                        type="body"
+                        color={colors.textPrimary}
+                        style={styles.fill}
+                      >
+                        {other.code ?? workOrderCopy.codeOnUpload}
+                      </HumText>
+                    </Press>
+                    {other.refusal ? (
+                      <RefusedFeedback
+                        refusal={other.refusal}
+                        onOpen={onOpenInbox}
+                        hasInboxItem={data.hasInboxItem}
+                      />
+                    ) : (
+                      <Pending state={other.sync} />
+                    )}
+                  </View>
+                ))}
+                {offer ? (
+                  <>
+                    {checkpoint ? (
+                      <>
+                        {row.status === "fail" ? (
+                          <HumText type="body" color={colors.textPrimary}>
+                            {routeRunCopy.stepFailed}
+                          </HumText>
+                        ) : null}
+                        <PrimaryButton
+                          tone="secondary"
+                          label={routeRunCopy.followUp}
+                          onPress={() => onFollowUp(offer)}
+                        />
+                      </>
+                    ) : (
+                      <TextButton
+                        label={words.raiseFollowUp}
+                        align="start"
+                        onPress={() => onFollowUp(offer)}
+                      />
+                    )}
+                    <HumText type="meta" color={colors.textSecondary}>
+                      {offer.line}
+                    </HumText>
+                  </>
+                ) : null}
+              </View>
+            ) : null}
+          </ChecklistRow>
+        );
+      })}
+    </>
+  );
+}
+
 function ChecklistRow({
   row,
   pending,
   refused,
   showMissing,
   showPads,
+  checkpoint,
   sectionName,
   onStepLayout,
   save,
@@ -386,6 +464,7 @@ function ChecklistRow({
   refused?: RefusedResult;
   showMissing: boolean;
   showPads: boolean;
+  checkpoint: boolean;
   sectionName: string;
   onStepLayout: (id: string, y: number) => void;
   save?: (input: ResultInput) => RecordResult;
@@ -400,6 +479,11 @@ function ChecklistRow({
   const [error, setError] = useState<string | null>(null);
   const line = stepLineOf(row, showMissing);
   const limits = step.kind === "reading" ? limitsLine(step) : null;
+  // A checkpoint can be done with a reading outside its limits, so it says so.
+  const flagged =
+    checkpoint && showMissing && row.status === "outside_limits"
+      ? [limits, routeRunCopy.savedAndFlagged].filter(Boolean).join(" · ")
+      : null;
   const commit = (value: ResultInput, description: string) => {
     const result = save?.(value);
     const message = result?.ok
@@ -469,15 +553,24 @@ function ChecklistRow({
           ) : null}
         </View>
       </View>
-      {limits || (step.kind === "reading" && step.reading_unit) ? (
+      {!flagged &&
+      (limits || (step.kind === "reading" && step.reading_unit)) ? (
         <HumText type="meta" color={colors.textSecondary}>
           {limits ?? step.reading_unit}
         </HumText>
       ) : null}
       {line && !(showChoice && row.counted) ? (
-        <Signal icon={line.icon} tone={line.tone}>
+        <Signal
+          icon={line.icon}
+          tone={checkpoint && row.missing ? "amber" : line.tone}
+        >
           {line.text}
         </Signal>
+      ) : null}
+      {flagged ? (
+        <HumText type="meta" color={colors.textSecondary}>
+          {flagged}
+        </HumText>
       ) : null}
       {showChoice ? (
         <View style={[styles.pads, stackPads && styles.padsStacked]}>
@@ -646,7 +739,7 @@ function ResultPad({
   );
 }
 
-function RefusedFeedback({
+export function RefusedFeedback({
   refusal,
   onOpen,
   hasInboxItem,
@@ -733,7 +826,7 @@ function InboxLink({
   ) : null;
 }
 
-function Pending({ state }: { state?: SyncState }) {
+export function Pending({ state }: { state?: SyncState }) {
   if (!state || state === "synced" || state === "needs_review") return null;
   return (
     <Signal icon="history" tone="secondary">
@@ -742,7 +835,7 @@ function Pending({ state }: { state?: SyncState }) {
   );
 }
 
-function Signal({
+export function Signal({
   icon,
   tone,
   children,
