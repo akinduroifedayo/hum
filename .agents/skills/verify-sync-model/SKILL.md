@@ -79,7 +79,7 @@ node .agents/skills/verify-sync-model/scripts/check.mjs --mutants    # each brok
 node .agents/skills/verify-sync-model/scripts/check.mjs --witnesses  # the model reaches each case the rules guard, about 2 minutes
 ```
 
-Exit 0 means every slice passed, every mutant was caught and every witness was reached. A mutant runs with only the rule it must break, so another rule that it also breaks can't stand in for it. `--out DIR` keeps TLC's output (`<slice>/tlc.out`). Post the summaries on the PR. To rerun one model, pass each of its slices to `--instance`: `phones`, `access`, `clash` and `guest` for `HumSync`, `media` for `HumMedia`, and the four `pm` slices for `HumPm`. `--mutants` and `--witnesses` always run for all three models. `--instance full` runs all four changes on two phones at once; it takes hours, so run it only for a sync redesign.
+Exit 0 means every slice passed, every mutant was caught and every witness was reached. A mutant runs with only the rule it must break, so another rule that it also breaks can't stand in for it. `--out DIR` keeps TLC's output (`<slice>/tlc.out`). Post the summaries on the PR. To rerun one model, pass each of its slices to `--instance`: `phones`, `access`, `clash` and `guest` for `HumSync`, `media` for `HumMedia`, and the five `pm` slices for `HumPm`. `--mutants` and `--witnesses` always run for all three models. `--instance full` runs all four changes on two phones at once; it takes hours, so run it only for a sync redesign.
 
 | Slice | Changes | What moves | Bounds |
 | --- | --- | --- | --- |
