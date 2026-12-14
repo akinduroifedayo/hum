@@ -4387,6 +4387,12 @@ export const mobile = {
     "Hum makes no new work orders for this PM. Switched off: {reason}",
   "mobile.pms.copy.switchedOffReasonNoteBy":
     "Hum makes no new work orders for this PM. Switched off by {name}: {reason}",
+  "mobile.pms.copy.accessLost":
+    "Your access here changed. You can no longer do that.",
+  "mobile.pms.copy.orderArriving":
+    "This work order hasn’t reached this phone yet. Open it in a moment.",
+  "mobile.pms.copy.uncertainUnread":
+    "Hum’s answer didn’t arrive, so this may or may not have happened. When you’re connected, check this PM before you try again.",
   "mobile.pms.copy.endedNote":
     "{asset} is retired. This PM keeps its history and makes no more work.",
   "mobile.pms.copy.afterCompletionNote":
@@ -4769,6 +4775,8 @@ export const mobile = {
   "mobile.pms.copy.notRefreshed.version": "Version didn’t refresh",
   "mobile.pms.copy.notRefreshed.instructions":
     "Work instructions didn’t refresh",
+  "mobile.pms.copy.notRefreshed.stale": "PMs didn’t refresh",
+  "mobile.pms.copy.showingFrom.stale": "Showing this list from {when}.",
   "mobile.pms.copy.showingFrom.history": "Showing saved versions from {when}.",
   "mobile.pms.copy.showingFrom.version":
     "Showing this version as loaded {when}.",
@@ -4779,6 +4787,7 @@ export const mobile = {
     "It hasn’t loaded on this phone yet. It loads when you’re connected.",
   "mobile.pms.copy.loadFailedTitle": "Couldn’t load this",
   "mobile.pms.copy.loadFailedBody": "Hum didn’t answer. Try again.",
+  "mobile.pms.copy.goneList": "You can no longer see PMs at this site.",
   "mobile.pms.copy.goneBody": "You can no longer see this PM at this site.",
   "mobile.pms.copy.issuedVersion": "Issued version",
   "mobile.pms.copy.applyTitle": "Update this work order?",

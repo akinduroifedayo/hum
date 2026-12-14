@@ -18,17 +18,26 @@ import {
   type PmOpenOrder,
   type PmOutcome,
   type PmPreview,
+  type PmRow,
+  type PmShownState,
   type PmSkipTarget,
   type PmStateFilter,
   type PmTolerance,
   type PmView,
+  pmFlagText,
   pmHistory,
   pmList,
   pmOpenOrderOf,
+  pmPausedText,
   pmPercent,
+  pmPlannerFlag,
+  pmRowFlagText,
   pmShareOf,
   pmSkipTarget,
+  pmSwitchedOff,
+  pmSwitchedOffText,
   pmView,
+  sitePhotoTime,
   urgencyLabels,
   type WorkOrder,
 } from "@hum/session";
@@ -163,7 +172,7 @@ export function nextText(next: PmNext): string {
     case "switched_off":
       return next.imported
         ? pmCopy.switchedOffImported
-        : pmCopy.stateKinds.switched_off;
+        : pmCopy.states.switched_off;
     case "ended":
       return pmCopy.endedRetired;
     case "not_scheduled":
@@ -171,24 +180,14 @@ export function nextText(next: PmNext): string {
   }
 }
 
-export type PmStateKind =
-  | "next_due"
-  | "awaiting_completion"
-  | "not_scheduled"
-  | "paused"
-  | "switched_off"
-  | "ended";
-
 export interface PmPill {
   label: string;
   tone: Tone;
   icon: IconName;
 }
 
-const stateIcons: Record<PmStateKind, Pick<PmPill, "tone" | "icon">> = {
-  next_due: { tone: "slate", icon: "clock" },
-  awaiting_completion: { tone: "slate", icon: "timer" },
-  not_scheduled: { tone: "slate", icon: "clock" },
+const stateIcons: Record<PmShownState, Pick<PmPill, "tone" | "icon">> = {
+  on: { tone: "clear", icon: "check" },
   paused: { tone: "slate", icon: "pause" },
   switched_off: { tone: "slate", icon: "lock" },
   ended: { tone: "slate", icon: "archive" },
@@ -205,16 +204,8 @@ const outcomeIcons: Record<PmCycleOutcome, Pick<PmPill, "tone" | "icon">> = {
 };
 
 /** Web's state badge, in its words and icons (apps/web/src/pms-model.ts). */
-export function statePill(view: Pick<PmView, "state" | "next">): PmPill {
-  const kind: PmStateKind =
-    view.state !== "on"
-      ? view.state
-      : view.next.kind === "date"
-        ? "next_due"
-        : view.next.kind === "after_completion"
-          ? "awaiting_completion"
-          : "not_scheduled";
-  return { label: pmCopy.stateKinds[kind], ...stateIcons[kind] };
+export function statePill(view: Pick<PmView<PmRow>, "state">): PmPill {
+  return { label: pmCopy.states[view.state], ...stateIcons[view.state] };
 }
 
 /** Web's outcome badge: the word and its icon, never the tone alone. */
@@ -333,21 +324,76 @@ export function lastRecordedDue(history: readonly PmOutcome[]): string | null {
   return last;
 }
 
-/** The note a PM's page leads with when it makes no new work. */
-export function stateNote(entry: PmEntry): string | null {
+export interface PmStateNote {
+  key: "ended" | "paused" | "switched_off" | "flag" | "after_completion";
+  tone: "neutral" | "amber";
+  icon: IconName;
+  title?: string;
+  body: string;
+  order?: { id: string; code: string | null };
+}
+
+export function stateNotes(entry: PmEntry, timeZone: string): PmStateNote[] {
   const { view, asset } = entry;
-  if (view.state === "ended") return pmCopy.endedNote(asset.name);
+  if (view.state === "ended")
+    return [
+      {
+        key: "ended",
+        tone: "neutral",
+        icon: "archive",
+        body: pmCopy.endedNote(asset.name),
+      },
+    ];
+  const notes: PmStateNote[] = [];
   if (view.pausedBy)
-    return pmCopy.pausedNote(asset.name, assetStateLabels[view.pausedBy]);
-  if (view.next.kind === "switched_off") {
-    const { switched_off_reason: reason, switched_off_by_name: name } = view.pm;
-    if (view.next.imported) return pmCopy.importedNote;
-    return reason
-      ? pmCopy.switchedOffReasonNote(reason, name ?? null)
-      : pmCopy.switchedOffNote;
-  }
-  if (view.next.kind === "after_completion") return pmCopy.afterCompletionNote;
-  return null;
+    notes.push({
+      key: "paused",
+      tone: "amber",
+      icon: "pause",
+      ...pmPausedText(view.pausedBy),
+    });
+  const off = pmSwitchedOff(view.pm);
+  if (off)
+    notes.push({
+      key: "switched_off",
+      tone: "neutral",
+      icon: "lock",
+      ...pmSwitchedOffText(
+        off,
+        off.kind === "person" && off.at
+          ? sitePhotoTime(off.at, timeZone)
+          : null,
+      ),
+    });
+  if (view.open && pmPlannerFlag(view))
+    notes.push({
+      key: "flag",
+      tone: "amber",
+      icon: "flag",
+      ...pmFlagText(view.open.code),
+      order: { id: view.open.id, code: view.open.code },
+    });
+  if (notes.length === 0 && view.next.kind === "after_completion")
+    notes.push({
+      key: "after_completion",
+      tone: "neutral",
+      icon: "clock",
+      body: pmCopy.afterCompletionNote,
+    });
+  return notes;
+}
+
+export function pausedLine(
+  view: Pick<PmView, "pm" | "open" | "pausedBy">,
+): string | null {
+  if (!view.pausedBy) return null;
+  return [
+    assetStateLabels[view.pausedBy],
+    pmSwitchedOff(view.pm) ? pmCopy.states.switched_off : null,
+    view.open && pmPlannerFlag(view) ? pmRowFlagText(view.open.code) : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
 }
 
 export function workTypeText(subType: string | null): string {

@@ -1,11 +1,12 @@
 import { t } from "@hum/i18n/mobile";
-import type {
-  PmCycleOutcome,
-  PmField,
-  PmFieldProblem,
-  PmStateFilter,
+import {
+  type PmCycleOutcome,
+  type PmField,
+  type PmFieldProblem,
+  type PmShownState,
+  type PmStateFilter,
+  pmControlText,
 } from "@hum/session";
-import type { PmStateKind } from "./model.ts";
 
 /** Every word the phone shows for asset PMs (DESIGN.md, PM list and PM page; PM setup). */
 export const pmCopy = {
@@ -26,14 +27,12 @@ export const pmCopy = {
     switched_off: t("mobile.pms.copy.filters.switched_off"),
     ended: t("mobile.pms.copy.filters.ended"),
   } as Record<PmStateFilter, string>,
-  stateKinds: {
-    next_due: t("mobile.pms.copy.stateKinds.next_due"),
-    awaiting_completion: t("mobile.pms.copy.stateKinds.awaiting_completion"),
-    not_scheduled: t("mobile.pms.copy.stateKinds.not_scheduled"),
+  states: {
+    on: pmControlText.on(),
     paused: t("mobile.pms.copy.stateKinds.paused"),
     switched_off: t("mobile.pms.copy.stateKinds.switched_off"),
     ended: t("mobile.pms.copy.stateKinds.ended"),
-  } as Record<PmStateKind, string>,
+  } as Record<PmShownState, string>,
   outcomes: {
     on_time: t("mobile.pms.copy.outcomes.on_time"),
     early: t("mobile.pms.copy.outcomes.early"),
@@ -118,14 +117,9 @@ export const pmCopy = {
   happenedSwitchedOff: t("mobile.pms.copy.happenedSwitchedOff"),
   noHistoryTitle: t("mobile.pms.copy.noHistoryTitle"),
   noHistoryBody: t("mobile.pms.copy.noHistoryBody"),
-  pausedNote: (asset: string, state: string) =>
-    t("mobile.pms.copy.pausedNote", { asset, state }),
-  importedNote: t("mobile.pms.copy.importedNote"),
-  switchedOffNote: t("mobile.pms.copy.switchedOffNote"),
-  switchedOffReasonNote: (reason: string, name: string | null) =>
-    name
-      ? t("mobile.pms.copy.switchedOffReasonNoteBy", { reason, name })
-      : t("mobile.pms.copy.switchedOffReasonNote", { reason }),
+  accessLost: t("mobile.pms.copy.accessLost"),
+  orderArriving: t("mobile.pms.copy.orderArriving"),
+  uncertainUnread: t("mobile.pms.copy.uncertainUnread"),
   endedNote: (asset: string) => t("mobile.pms.copy.endedNote", { asset }),
   afterCompletionNote: t("mobile.pms.copy.afterCompletionNote"),
   version: (n: number) => t("mobile.pms.copy.version", { n }),
@@ -357,6 +351,7 @@ export const pmCopy = {
     history: t("mobile.pms.copy.notRefreshed.history"),
     version: t("mobile.pms.copy.notRefreshed.version"),
     instructions: t("mobile.pms.copy.notRefreshed.instructions"),
+    stale: t("mobile.pms.copy.notRefreshed.stale"),
   },
   showingFrom: {
     history: (when: string) =>
@@ -365,12 +360,14 @@ export const pmCopy = {
       t("mobile.pms.copy.showingFrom.version", { when }),
     instructions: (when: string) =>
       t("mobile.pms.copy.showingFrom.instructions", { when }),
+    stale: (when: string) => t("mobile.pms.copy.showingFrom.stale", { when }),
   },
   needsConnectionTitle: t("mobile.pms.copy.needsConnectionTitle"),
   needsConnectionBody: t("mobile.pms.copy.needsConnectionBody"),
   loadFailedTitle: t("mobile.pms.copy.loadFailedTitle"),
   loadFailedBody: t("mobile.pms.copy.loadFailedBody"),
   goneBody: t("mobile.pms.copy.goneBody"),
+  goneList: t("mobile.pms.copy.goneList"),
   issuedVersion: t("mobile.pms.copy.issuedVersion"),
   applyTitle: t("mobile.pms.copy.applyTitle"),
   applyBody: (from: number, to: number) =>

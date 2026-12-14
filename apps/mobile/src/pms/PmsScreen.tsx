@@ -2,19 +2,28 @@ import {
   assetStateLabels,
   dayLabel,
   dayWithYear,
+  type Pm,
   type PmCapabilities,
   type PmListItem,
   type PmOutcome,
+  type PmRow as PmRecord,
+  type PmRowOpenOrder,
   type PmSkipTarget,
   type PmStateFilter,
+  type PmSwitchMove,
   type PmView,
   pmAfterSave,
   pmApplyBody,
   pmApplyRefusal,
   pmChecklistLine,
+  pmControlText,
+  pmHasTime,
   pmInstructionsLine,
   pmPartsLine,
+  pmStaleText,
   pmStateFilters,
+  pmSwitchLabel,
+  pmSwitchOffer,
   spokenText,
   type WorkSubType,
 } from "@hum/session";
@@ -83,6 +92,7 @@ import {
   type PmEntry,
   type PmFacts,
   type PmPill,
+  pausedLine,
   pmEntries,
   pmListScreen,
   refusalText,
@@ -90,7 +100,7 @@ import {
   skipOffer,
   skipUndoable,
   skipWords,
-  stateNote,
+  stateNotes,
   statePill,
   toleranceSource,
   toleranceText,
@@ -108,6 +118,16 @@ import {
   VersionHistoryPage,
   VersionPage,
 } from "./PmPages";
+import { PmStaleList } from "./PmStaleList";
+import { PmSwitchSheet } from "./PmSwitchSheet";
+import {
+  mergePm,
+  type PmControlOutcome,
+  type PmOrderLink,
+  staleKey,
+  switchedText,
+  withAnswers,
+} from "./state-controls.ts";
 import type { PmSkipResult } from "./store.ts";
 
 export interface PhonePms {
@@ -161,12 +181,30 @@ export function PmsScreen({
 }) {
   const [pmId, setPmId] = useState<string | null>(startAt);
   const [form, setForm] = useState<FormOpen | null>(null);
-  const [message, setMessage] = useState<string | null>(null);
+  const [stale, setStale] = useState(false);
+  const [answers, setAnswers] = useState<ReadonlyMap<string, Pm>>(new Map());
+  const [message, setWords] = useState<{
+    text: string;
+    order: PmOrderLink | null;
+  } | null>(null);
+  const setMessage = (text: string | null, order?: PmOrderLink | null) =>
+    setWords(text === null ? null : { text, order: order ?? null });
   const [openWhenHeld, setOpenWhenHeld] = useState<string | null>(null);
   const [synced, setSynced] = useState<ReadonlySet<string>>(new Set());
   const seen = useRef(new Map<string, string>());
   const withdrawn = useRef(new Set<string>());
-  const entries = useMemo(() => pmEntries(data.facts), [data.facts]);
+  const entries = useMemo(
+    () =>
+      pmEntries({
+        ...data.facts,
+        nodes: withAnswers(data.facts.nodes, answers),
+      }),
+    [data.facts, answers],
+  );
+  const heldIds = useMemo(
+    () => new Set(entries.map((e) => e.node.pm.id)),
+    [entries],
+  );
   const entry = pmId ? entries.find((e) => e.node.pm.id === pmId) : undefined;
 
   useEffect(() => {
@@ -263,6 +301,23 @@ export function PmsScreen({
     data.refresh();
     afterSave(detail);
   };
+  const keepServerCopy = (pm: PmRecord, open?: PmRowOpenOrder | null) => {
+    if (pmHasTime(pm)) setAnswers((was) => new Map(was).set(pm.id, pm));
+    const list = data.reads.get<PmRecord[]>(staleKey(data.siteId));
+    if (list)
+      data.reads.put(
+        staleKey(data.siteId),
+        mergePm(list.value, pm, open),
+        new Date(list.at),
+      );
+    data.refresh();
+  };
+  const openOrder = (id: string, label: string, code: string | null) => {
+    if (data.facts.orders.some((order) => order.id === id))
+      return onOpenWorkOrder(id, label);
+    setMessage(pmCopy.orderArriving, { id, code });
+    data.refresh();
+  };
   const formEntry =
     form?.kind === "edit"
       ? entries.find((e) => e.node.pm.id === form.pmId)
@@ -273,13 +328,19 @@ export function PmsScreen({
       data={data}
       entry={entry ?? null}
       synced={synced.has(pmId)}
-      backLabel={startAt ? backLabelFor(from) : pmCopy.back}
+      backLabel={
+        startAt ? backLabelFor(from) : stale ? pmStaleText.entry() : pmCopy.back
+      }
       onBack={startAt ? onClose : () => setPmId(null)}
-      onOpenWorkOrder={onOpenWorkOrder}
+      onOpenWorkOrder={(id, label) => openOrder(id, label, null)}
       onEdit={() => setForm({ kind: "edit", pmId })}
       onUndo={(changeId) => {
         withdrawn.current.add(changeId);
         data.withdraw(changeId);
+      }}
+      onServerCopy={(detail) => {
+        data.reads.put(`detail:${detail.pm.id}`, detail, new Date());
+        keepServerCopy(detail.pm);
       }}
       onMessage={setMessage}
     />
@@ -292,9 +353,11 @@ export function PmsScreen({
       {startAt ? null : (
         <View
           style={StyleSheet.absoluteFill}
-          pointerEvents={covered ? "none" : "auto"}
-          accessibilityElementsHidden={covered}
-          importantForAccessibility={covered ? "no-hide-descendants" : "auto"}
+          pointerEvents={covered || stale ? "none" : "auto"}
+          accessibilityElementsHidden={covered || stale}
+          importantForAccessibility={
+            covered || stale ? "no-hide-descendants" : "auto"
+          }
         >
           <PmList
             data={data}
@@ -306,9 +369,29 @@ export function PmsScreen({
               setPmId(id);
             }}
             onNew={() => setForm({ kind: "new" })}
+            onStale={() => {
+              Keyboard.dismiss();
+              setStale(true);
+            }}
           />
         </View>
       )}
+      {stale ? (
+        <Layer covered={covered}>
+          <PmStaleList
+            data={data}
+            synced={heldIds}
+            covered={covered}
+            onOpenPm={setPmId}
+            onOpenWorkOrder={(order) =>
+              openOrder(order.id, pmStaleText.entry(), order.code)
+            }
+            onRaised={keepServerCopy}
+            onMessage={setMessage}
+            onBack={() => setStale(false)}
+          />
+        </Layer>
+      ) : null}
       {page ? (
         <View
           style={StyleSheet.absoluteFill}
@@ -338,7 +421,25 @@ export function PmsScreen({
         />
       ) : null}
       {message && !form ? (
-        <Snackbar text={message} bottom={bottomInset + spacing.lg} />
+        <Snackbar
+          text={message.text}
+          action={
+            message.order
+              ? {
+                  label: pmControlText.openOrder(message.order.code),
+                  onPress: () => {
+                    if (message.order)
+                      openOrder(
+                        message.order.id,
+                        pmStaleText.entry(),
+                        message.order.code,
+                      );
+                  },
+                }
+              : undefined
+          }
+          bottom={bottomInset + spacing.lg}
+        />
       ) : null}
     </View>
   );
@@ -362,6 +463,7 @@ function PmList({
   onBack,
   onOpen,
   onNew,
+  onStale,
 }: {
   data: PhonePms;
   entries: readonly PmEntry[];
@@ -369,6 +471,7 @@ function PmList({
   onBack: () => void;
   onOpen: (id: string) => void;
   onNew: () => void;
+  onStale: () => void;
 }) {
   const { colors, platform, fontScale } = useShell();
   const bottomInset = useBottomInset();
@@ -558,6 +661,7 @@ function PmList({
                 menu
                 onPress={() => setPicking(true)}
               />
+              <SecondaryAction label={pmStaleText.entry()} onPress={onStale} />
             </View>
           </>
         ) : null}
@@ -644,6 +748,7 @@ function PmRow({
   const sync = entry?.node.sync ?? "synced";
   const interval = pmCopy.every(view.pm.interval_days);
   const state = statePill(view);
+  const paused = pausedLine(view);
   const last = view.last ? outcomePill(view.last.outcome) : null;
   const pill = sync === "synced" ? null : { ...stateTag(sync), reason: null };
   return (
@@ -654,6 +759,7 @@ function PmRow({
         interval,
         nextText(view.next),
         state.label,
+        paused,
         pmCopy.lastOutcome,
         last?.label ?? pmCopy.noCyclesYet,
         pill?.label,
@@ -680,6 +786,11 @@ function PmRow({
           </HumText>
           <StatusPill pill={state} />
         </View>
+        {paused ? (
+          <HumText type="meta" color={colors.textSecondary}>
+            {paused}
+          </HumText>
+        ) : null}
         <View style={styles.pills}>
           <HumText type="meta" color={colors.textSecondary}>
             {pmCopy.lastOutcome}
@@ -765,6 +876,7 @@ function PmPage({
   onOpenWorkOrder,
   onEdit,
   onUndo,
+  onServerCopy,
   onMessage,
 }: {
   data: PhonePms;
@@ -776,6 +888,7 @@ function PmPage({
   onOpenWorkOrder: (id: string, pmCode: string) => void;
   onEdit: () => void;
   onUndo: (changeId: string) => void;
+  onServerCopy: (detail: PmDetail) => void;
   onMessage: (text: string) => void;
 }) {
   const { colors, platform, fontScale } = useShell();
@@ -783,6 +896,8 @@ function PmPage({
   const background = useBackground();
   const ios = platform === "ios";
   const [skipping, setSkipping] = useState<PmSkipTarget | null>(null);
+  const [switching, setSwitching] = useState<PmSwitchMove | null>(null);
+  const [denied, setDenied] = useState(false);
   const [pages, setPages] = useState<readonly PmPagePush[]>([]);
   const activity = useRecordActivity(
     entry ? data.audit : null,
@@ -792,6 +907,33 @@ function PmPage({
   useBack(onBack);
   const pm = entry?.node.pm;
   const title = pm?.title ?? pmCopy.title;
+  const offer =
+    entry && !denied ? pmSwitchOffer(entry.view, data.may, data.online) : null;
+  const settle = (
+    move: PmSwitchMove,
+    outcome: PmControlOutcome<PmDetail, PmDetail>,
+  ) => {
+    switch (outcome.kind) {
+      case "done":
+      case "happened": {
+        const now = outcome.kind === "done" ? outcome.value : outcome.fresh;
+        setSwitching(null);
+        onServerCopy(now);
+        return onMessage(switchedText(move, now.pm));
+      }
+      case "refused":
+      case "uncertain":
+        return outcome.fresh ? onServerCopy(outcome.fresh) : data.refresh();
+      case "access":
+        setSwitching(null);
+        setDenied(true);
+        if (outcome.fresh) onServerCopy(outcome.fresh);
+        else data.refresh();
+        return onMessage(pmCopy.accessLost);
+      case "signed_out":
+        return data.onLost(outcome.error);
+    }
+  };
   const push = (page: PmPagePush) => setPages((was) => [...was, page]);
   const pop = () => setPages((was) => was.slice(0, -1));
   const backTo = (at: number) => {
@@ -865,6 +1007,8 @@ function PmPage({
               onOpenWorkOrder={(id) =>
                 onOpenWorkOrder(id, entry.node.pm.code ?? pmCopy.title)
               }
+              offer={offer}
+              onSwitch={setSwitching}
               onSkip={setSkipping}
               onEdit={onEdit}
               onUndo={onUndo}
@@ -936,6 +1080,19 @@ function PmPage({
           onClose={() => setSkipping(null)}
         />
       ) : null}
+      {switching && entry ? (
+        <PmSwitchSheet
+          api={data.api}
+          entry={entry}
+          move={switching}
+          online={data.online}
+          onOutcome={(outcome) => settle(switching, outcome)}
+          onOpenWorkOrder={(order) =>
+            onOpenWorkOrder(order.id, entry.node.pm.code ?? pmCopy.title)
+          }
+          onClose={() => setSwitching(null)}
+        />
+      ) : null}
     </View>
   );
 }
@@ -950,6 +1107,8 @@ function PageBody({
   entry,
   synced,
   onOpenWorkOrder,
+  offer,
+  onSwitch,
   onSkip,
   onEdit,
   onUndo,
@@ -959,6 +1118,8 @@ function PageBody({
   entry: PmEntry;
   synced: boolean;
   onOpenWorkOrder: (id: string) => void;
+  offer: PmSwitchMove | null;
+  onSwitch: (move: PmSwitchMove) => void;
   onSkip: (target: PmSkipTarget) => void;
   onEdit: () => void;
   onUndo: (changeId: string) => void;
@@ -968,7 +1129,6 @@ function PageBody({
   const ios = platform === "ios";
   const { node, view } = entry;
   const pm = node.pm;
-  const note = stateNote(entry);
   const skipTarget = skipOffer(entry, data.may);
   const editable = mayEdit(entry, data.may, data.online);
   const open = view.open;
@@ -978,15 +1138,22 @@ function PageBody({
 
   return (
     <>
-      {note ? (
-        <View style={pad}>
+      {stateNotes(entry, data.timeZone).map(({ key, order, ...note }) => (
+        <View key={key} style={pad}>
           <Note
-            tone={view.pausedBy ? "redline" : "neutral"}
-            icon={view.state === "ended" ? "archive" : "clock"}
-            body={note}
+            {...note}
+            action={
+              order ? (
+                <TextButton
+                  align="start"
+                  label={pmControlText.openOrder(order.code)}
+                  onPress={() => onOpenWorkOrder(order.id)}
+                />
+              ) : undefined
+            }
           />
         </View>
-      ) : null}
+      ))}
       {node.skip && node.refusal ? (
         <View style={pad}>
           <Note
@@ -1070,7 +1237,7 @@ function PageBody({
           />
         )}
       </Section>
-      {skipTarget || editable ? (
+      {skipTarget || editable || offer ? (
         <View style={[styles.actions, pad]}>
           {skipTarget ? (
             <SecondaryAction
@@ -1080,6 +1247,12 @@ function PageBody({
           ) : null}
           {editable ? (
             <SecondaryAction label={pmCopy.editPm} onPress={onEdit} />
+          ) : null}
+          {offer ? (
+            <SecondaryAction
+              label={pmSwitchLabel(offer)}
+              onPress={() => onSwitch(offer)}
+            />
           ) : null}
         </View>
       ) : null}
@@ -1390,7 +1563,12 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: spacing.sm,
   },
-  filterRow: { flexDirection: "row" },
+  filterRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    gap: spacing.sm,
+  },
   actions: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
   sheetBody: { gap: spacing.lg },
   fabSlot: { position: "absolute", right: spacing.lg },

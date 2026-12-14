@@ -1,0 +1,108 @@
+.pm-stale-raised > .shell-icon {
+  color: var(--signal-clear);
+}
+.pm-order-flag .shell-icon,
+.pm-state-note.is-flag > .shell-icon {
+  color: var(--signal-amber);
+}
+.pm-state-note + .pm-state-note {
+  margin-top: var(--space-sm);
+}
+.pm-state-note > div {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-sm);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.pm-control-dialog :is(.at-dialog-intro, .at-dialog-body) {
+  overflow-wrap: anywhere;
+}
+.pm-control-dialog .pm-form-note > div {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-sm);
+}
+.pm-row-title,
+.pm-row-notes {
+  overflow-wrap: anywhere;
+}
+.pm-row-notes {
+  color: var(--text-secondary);
+  font-size: var(--type-meta-size);
+}
+.pm-order-flag dt {
+  display: flex;
+  align-items: center;
+  gap: var(--space-unit);
+}
+
+/* On the wash's top 150px: secondary, never muted (DESIGN.md "Pass 2 look"). */
+.pm-stale-crumbs,
+.sheet-crumbs.pm-stale-crumbs li + li::before {
+  color: var(--text-secondary);
+}
+.pm-stale-crumbs {
+  margin-bottom: var(--space-sm);
+}
+.pm-stale-intro {
+  margin: 0;
+  padding: 0 var(--space-2xl) var(--space-md);
+  color: var(--text-secondary);
+}
+.pm-state-note.pm-stale-raised {
+  margin: 0 var(--space-2xl) var(--space-md);
+}
+.pm-stale-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pm-stale-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-lg);
+  min-height: 56px;
+  padding: var(--space-md) var(--space-lg);
+}
+.pm-stale-row + .pm-stale-row {
+  border-top: 1px solid var(--border-hairline);
+}
+.pm-stale-main {
+  display: grid;
+  gap: var(--space-unit);
+  min-width: 0;
+}
+.pm-stale-facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-unit) var(--space-md);
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--type-meta-size);
+}
+.pm-stale-end {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: var(--space-md);
+}
+
+@media (max-width: 767px) {
+  .pm-stale-intro {
+    padding-inline: var(--space-lg);
+  }
+  .pm-state-note.pm-stale-raised {
+    margin-inline: var(--space-md);
+  }
+  .pm-stale-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--space-md);
+  }
+  .pm-stale-end {
+    flex-wrap: wrap;
+  }
+}

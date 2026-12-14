@@ -1103,4 +1103,90 @@ export const session = {
   "session.agents.call.notYet": "Not yet for agents.",
   "session.notificationSettings.events.pmSummary":
     "Daily summary of PM work orders",
+  "session.pm-state.on": "On",
+  "session.pm-state.named": "{title} · {code}",
+  "session.pm-state.importTitle": "Imported switched off for review",
+  "session.pm-state.offTitle": "Switched off",
+  "session.pm-state.offBy": "Switched off by {name}",
+  "session.pm-state.offWhy": "{why}. {effect}",
+  "session.pm-state.offEffect":
+    "Hum creates no new work orders while this PM is switched off.",
+  "session.pm-state.copied":
+    "Copied from {type} defaults · not switched on yet",
+  "session.pm-state.notYet": "Not switched on yet",
+  "session.pm-state.paused": "Paused · {state}",
+  "session.pm-state.pausedBody":
+    "This PM resumes when the asset returns to In service. Hum creates no new work orders until then.",
+  "session.pm-state.flag": "Planner flag · {code} stays open",
+  "session.pm-state.flagNoCode": "Planner flag · Work order stays open",
+  "session.pm-state.flagBody": "Review the open order before proceeding.",
+  "session.pm-state.orderFlag": "Planner flag · Asset {state}",
+  "session.pm-state.orderFlagNoState": "Planner flag · Asset not in service",
+  "session.pm-state.orderFlagBody":
+    "This PM is paused. The order stays open with its own due point. Review it before proceeding.",
+  "session.pm-state.rowFlag": "{code} flagged",
+  "session.pm-state.rowFlagNoCode": "Open order flagged",
+  "session.pm-state.switchOff": "Switch off",
+  "session.pm-state.switchOn": "Switch on",
+  "session.pm-state.cancel": "Cancel",
+  "session.pm-state.due": "Due {due}",
+  "session.pm-state.offConfirm": "Switch off this PM?",
+  "session.pm-state.orderStays": "{code} stays open · {facts}.",
+  "session.pm-state.orderStaysNoCode": "The open order stays open · {facts}.",
+  "session.pm-state.offConfirmEffect":
+    "Future cycles due while switched off create no work and are excluded from compliance.",
+  "session.pm-state.onConfirm": "Switch on this PM?",
+  "session.pm-state.onConfirmEffect":
+    "Hum checks the next due point and the asset’s current state before creating work.",
+  "session.pm-state.onStartsToday": "Its schedule starts today.",
+  "session.pm-state.onStillPaused":
+    "The asset is {state}, so the PM stays Paused until the asset returns to In service.",
+  "session.pm-state.nowOff": "PM switched off",
+  "session.pm-state.nowOn": "PM switched on",
+  "session.pm-state.nowOnDue": "PM switched on · Next due {due}",
+  "session.pm-state.nowOnPaused": "PM switched on · Paused, asset {state}",
+  "session.pm-state.reason": "Reason (required)",
+  "session.pm-state.reasonHelp":
+    "Shown on the PM, in its cycle history and in Activity.",
+  "session.pm-state.reasonBlank": "Enter a reason.",
+  "session.pm-state.reasonTooLong": "Use a shorter reason.",
+  "session.pm-state.openOrder": "Open {code}",
+  "session.pm-state.openOrderNoCode": "Open work order",
+  "session.pm-state.offlineOff":
+    "Connect to switch this PM off. Your reason stays here.",
+  "session.pm-state.offlineOn": "Connect to switch this PM on.",
+  "session.pm-state.offlineRaise": "Connect to raise this work order.",
+  "session.pm-state.uncertain":
+    "Hum’s answer didn’t arrive. This page shows the latest from the server: check it before you try again.",
+  "session.pm-state.failed": "That didn’t save. Try again.",
+  "session.pm-state.refused.open_order":
+    "This PM already has an open work order.",
+  "session.pm-state.refused.paused":
+    "This PM is paused because its asset isn’t in service.",
+  "session.pm-state.refused.switched_off": "This PM is switched off.",
+  "session.pm-state.refused.not_overdue":
+    "This PM was done within its last interval, so there is nothing to raise early.",
+  "session.pm-state.refused.already_off": "This PM is already switched off.",
+  "session.pm-state.refused.already_on": "This PM is already switched on.",
+  "session.pm-state.refused.retired":
+    "The asset is retired, so this PM has ended.",
+  "session.pm-state.stale.entry": "Last done > one interval",
+  "session.pm-state.stale.title": "Last done more than one interval ago",
+  "session.pm-state.stale.intro":
+    "Review each PM and raise its work order early, or open the order it already has.",
+  "session.pm-state.stale.lastDone": "Last done {day}",
+  "session.pm-state.stale.openOrder": "Open order {code}",
+  "session.pm-state.stale.openOrderNoCode": "Open work order",
+  "session.pm-state.stale.raise": "Raise work order",
+  "session.pm-state.stale.raiseFor": "Raise work order for {pm}",
+  "session.pm-state.stale.raiseTitle": "Raise a work order now?",
+  "session.pm-state.stale.raiseBody":
+    "Hum rechecks whether this PM is eligible, including whether a work order is already open.",
+  "session.pm-state.stale.raised": "{code} raised",
+  "session.pm-state.stale.raisedNoCode": "Work order raised",
+  "session.pm-state.stale.emptyTitle":
+    "No PMs were last done more than one interval ago",
+  "session.pm-state.stale.emptyBody":
+    "A PM appears here when more than one interval has passed since its last completed cycle.",
+  "session.pm-state.stale.back": "Back to PMs",
 } as const satisfies Catalog;

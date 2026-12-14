@@ -8,6 +8,7 @@ import {
   intervalText,
   nextText,
   problemText,
+  stateText,
   toleranceText,
 } from "../src/pms-copy.ts";
 import {
@@ -19,8 +20,8 @@ import {
   pmListAsset,
   pmRangeText,
   pmRowView,
-  pmStateKind,
   pmWeekRange,
+  stateChips,
 } from "../src/pms-model.ts";
 
 const SITE = "11111111-1111-4111-8111-111111111111";
@@ -94,28 +95,37 @@ it("names intervals and counts in whole words", () => {
 
 it("gives undated PMs a reason in words, not a dash", () => {
   const dated = pmRowView(row());
-  assert.equal(pmStateKind(dated), "next_due");
+  assert.equal(stateText(dated.state), "On");
   assert.equal(nextText(dated.next, "2026-12-13"), "14 Dec");
 
   const waiting = pmRowView(
     row({ mode: "floating", next_due_on: null, open_due_on: "2026-12-14" }),
   );
-  assert.equal(pmStateKind(waiting), "awaiting_completion");
+  assert.equal(stateText(waiting.state), "On");
   assert.equal(nextText(waiting.next, "2026-12-13"), "After completion");
 
   const off = pmRowView(row({ switched_off: true, state: "switched_off" }));
-  assert.equal(pmStateKind(off), "switched_off");
+  assert.equal(stateText(off.state), "Switched off");
   assert.equal(nextText(off.next, "2026-12-13"), "Not while switched off");
 
   const paused = pmRowView(
     row({ asset_state: "out_of_service", state: "paused" }),
   );
-  assert.equal(pmStateKind(paused), "paused");
+  assert.equal(stateText(paused.state), "Paused");
   assert.equal(paused.pausedBy, "out_of_service");
 
   const ended = pmRowView(row({ asset_state: "retired", state: "ended" }));
-  assert.equal(pmStateKind(ended), "ended");
+  assert.equal(stateText(ended.state), "Ended");
   assert.equal(nextText(ended.next, "2026-12-13"), "No more cycles");
+});
+
+it("gives each of the four states its own icon", () => {
+  assert.deepEqual(stateChips, {
+    on: { color: "clear", icon: "check-circle" },
+    paused: { color: "neutral", icon: "pause-bars" },
+    switched_off: { color: "neutral", icon: "lock" },
+    ended: { color: "neutral", icon: "archive" },
+  });
 });
 
 it("keeps the outcome treatments of the state matrix", () => {

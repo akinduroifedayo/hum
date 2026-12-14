@@ -5,6 +5,7 @@ import {
   type PmCycleOutcome,
   type PmListAsset,
   type PmOutcome,
+  type PmShownState,
   type PmView,
   pmView,
 } from "@hum/session";
@@ -14,6 +15,7 @@ import type { IconId } from "./shell-model.ts";
 
 export type PmScreen =
   | { kind: "list" }
+  | { kind: "stale" }
   | { kind: "page"; id: string }
   | { kind: "setup"; id: string | null }
   | { kind: "versions"; id: string }
@@ -77,27 +79,8 @@ export const outcomeChips: Record<PmCycleOutcome, PmChip> = {
   switched_off: { color: "neutral", icon: "lock" },
 };
 
-export type PmStateKind =
-  | "next_due"
-  | "awaiting_completion"
-  | "not_scheduled"
-  | "paused"
-  | "switched_off"
-  | "ended";
-
-export function pmStateKind(view: PmView): PmStateKind {
-  if (view.state === "ended") return "ended";
-  if (view.state === "paused") return "paused";
-  if (view.state === "switched_off") return "switched_off";
-  if (view.next.kind === "date") return "next_due";
-  if (view.next.kind === "after_completion") return "awaiting_completion";
-  return "not_scheduled";
-}
-
-export const stateChips: Record<PmStateKind, PmChip> = {
-  next_due: { color: "outline", icon: "calendar" },
-  awaiting_completion: { color: "outline", icon: "timer" },
-  not_scheduled: { color: "outline", icon: "clock" },
+export const stateChips: Record<PmShownState, PmChip> = {
+  on: { color: "clear", icon: "check-circle" },
   paused: { color: "neutral", icon: "pause-bars" },
   switched_off: { color: "neutral", icon: "lock" },
   ended: { color: "neutral", icon: "archive" },
@@ -119,12 +102,13 @@ function siteShareOf(pm: Pm) {
     : PM_DEFAULT_SHARE;
 }
 
-/** A list row's view. The list carries no open order, only its due point. */
+/** An order due only on a meter has no due date to show. */
 export function pmRowView(pm: Pm): PmView {
+  const open = pm.open_work_order;
   return pmView(pm, {
     assetState: pm.asset_state ?? "in_service",
     siteShare: siteShareOf(pm),
-    open: null,
+    open: open?.due_on ? { ...open, due_on: open.due_on } : null,
     last: pm.last_outcome ?? null,
   });
 }

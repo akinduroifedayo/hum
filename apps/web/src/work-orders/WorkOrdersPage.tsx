@@ -224,6 +224,8 @@ import {
   SegmentedControl,
   SegmentedControlItem,
 } from "@/segmented-control.tsx";
+import { pmOrderPausedBy } from "../pm-state-model.ts";
+import { PmOrderFlag } from "../pms/PmSwitch.tsx";
 import { pmDayText, pmRangeText } from "../pms-model.ts";
 import { onChoice } from "../segments.ts";
 import {
@@ -1785,6 +1787,11 @@ export function WorkOrdersPage({
                   subTypes={subTypes}
                   timeZone={site.time_zone}
                   placeText={placeText(order)}
+                  assetState={
+                    order.asset_id
+                      ? assetById.get(order.asset_id)?.state
+                      : undefined
+                  }
                   assetPlate={
                     asset ? (
                       <div className="wo-asset-plate">
@@ -2538,6 +2545,7 @@ function WorkOrderSheet({
   subTypes,
   timeZone,
   placeText,
+  assetState,
   assetPlate,
   plan,
   planner,
@@ -2593,6 +2601,7 @@ function WorkOrderSheet({
   subTypes: readonly WorkSubType[];
   timeZone: string;
   placeText: string;
+  assetState: string | undefined;
   assetPlate: ReactNode;
   viewer: Viewer;
   may: (action: Action) => boolean;
@@ -2866,6 +2875,7 @@ function WorkOrderSheet({
                   {order.pm ? (
                     <PmProvenance
                       pm={order.pm}
+                      assetState={assetState}
                       onOpen={onOpenPm}
                       onOpenVersion={
                         onOpenPmVersion && order.pm
@@ -2878,6 +2888,8 @@ function WorkOrderSheet({
                           : undefined
                       }
                     />
+                  ) : order.pm_meter?.asset_paused ? (
+                    <PmOrderFlag by={pmOrderPausedBy(assetState)} />
                   ) : null}
                   {order.planned_parts?.length ? (
                     <div className="wo-plan-wide">
@@ -3449,16 +3461,21 @@ function OpenFailed({
  */
 function PmProvenance({
   pm,
+  assetState,
   onOpen,
   onOpenVersion,
 }: {
   pm: NonNullable<WorkOrder["pm"]>;
+  assetState: string | undefined;
   onOpen?: ((id: string) => void) | undefined;
   onOpenVersion?: ((number: number) => void) | undefined;
 }) {
   const name = pm.title ?? t("web.pms.woPmLink");
   return (
     <>
+      {pm.asset_paused ? (
+        <PmOrderFlag by={pmOrderPausedBy(assetState)} />
+      ) : null}
       <div className="wo-plan-wide">
         <dt>{t("web.pms.woPm")}</dt>
         <dd className="wo-pm-line">
