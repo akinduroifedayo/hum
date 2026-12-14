@@ -1,19 +1,21 @@
 import { t } from "@hum/i18n/web";
 import {
   moveReasonProblem,
-  type Pm,
   type PmPausedBy,
+  type PmRow,
   type PmSwitchMove,
   type PmView,
   pmControlRefusalText,
   pmControlText,
   pmNamed,
   pmOrderFlagText,
+  pmPointsText,
   pmSwitchConfirm,
   pmSwitchLabel,
 } from "@hum/session";
 import { type FormEvent, useState } from "react";
 import { Modal, Row } from "../asset-types/TypeDialogs.tsx";
+import { pointFormat } from "../pm-meter-copy.ts";
 import {
   type PmControl,
   type PmControlAnswer,
@@ -21,7 +23,6 @@ import {
   runPmControl,
 } from "../pm-state-model.ts";
 import type { PmDetail, PmResult } from "../pms-api.ts";
-import { pmDayText } from "../pms-model.ts";
 import { Icon } from "../shell/Icon.tsx";
 import "../pm-state.css";
 
@@ -47,7 +48,7 @@ export function PmStateNotes({
   timeZone,
   onOpenWorkOrder,
 }: {
-  view: PmView;
+  view: PmView<PmRow>;
   timeZone: string;
   onOpenWorkOrder: (id: string) => void;
 }) {
@@ -118,7 +119,7 @@ export function PmControlDialog({
   onClose,
 }: {
   control: PmControl;
-  pm: Pick<Pm, "title" | "code">;
+  pm: Pick<PmRow, "title" | "code">;
   words: { title: string; body: string[] };
   submitLabel: string;
   online: boolean;
@@ -283,7 +284,7 @@ export function SwitchDialog({
   ...rest
 }: {
   move: PmSwitchMove;
-  view: PmView;
+  view: PmView<PmRow>;
   today: string;
 } & Omit<
   Parameters<typeof PmControlDialog>[0],
@@ -299,7 +300,8 @@ export function SwitchDialog({
         order: open && {
           code: open.code,
           status: open.status,
-          due: pmDayText(open.due_on, today),
+          due:
+            pmPointsText(open, pointFormat(today, pm.meter?.unit ?? "")) ?? "",
         },
         pausedBy,
         startsToday: pm.start_on_chosen === false,

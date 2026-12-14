@@ -19,6 +19,7 @@ import {
   type AuditKind,
   type AuditPage,
   type AuditSource,
+  agentRowLabel,
   auditActivityKinds,
   auditDisplayWords,
   auditKinds,
@@ -35,7 +36,9 @@ import {
   defaultLabourSetting,
   defaultPrioritySetting,
   firstNameOf,
+  GRANT_ACTIONS,
   type HoldReason,
+  isAgentListAction,
   isAgentProposalField,
   isRole,
   type LabourAccess,
@@ -173,6 +176,7 @@ const SUBJECT_IS_PERSON = [
   // An outside agent is a person (#571): its row and its keys are about it.
   "agent",
   "agent_key",
+  "agent_grant",
 ];
 /** A document's entries belong to its owner's Activity (#172). */
 const DOCUMENT_TABLES = ["document", "document_version", "document_note"];
@@ -425,6 +429,8 @@ interface Row {
   copied_pm_count: number | null;
   /** A work order change a person confirmed from an agent's proposal: the agent (#572). */
   proposed_by: string | null;
+  /** The grant rows an outside agent wrote this under (#573). */
+  grant_actions: string[] | null;
 }
 
 /** SQL text with numbered parameters. */
@@ -479,7 +485,7 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
     SELECT e.*,
       CASE WHEN e.made_at IS NOT NULL AND e.made_at < e.created_at
            THEN e.made_at ELSE e.created_at END AS sort_at,
-      CASE WHEN e.table_name IN ('site_member', 'login', 'sign_in_failure', 'site_guest', 'agent', 'agent_key')
+      CASE WHEN e.table_name IN ('site_member', 'login', 'sign_in_failure', 'site_guest', 'agent', 'agent_key', 'agent_grant')
              THEN 'person'
            WHEN e.table_name IN ${SITE_SETTING_SQL} THEN 'site'
            WHEN e.table_name IN ('media', 'work_order_time', 'work_order_closeout',
@@ -513,7 +519,7 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
       CASE WHEN e.table_name IN ('site_member', 'login', 'sign_in_failure', 'site_guest')
              THEN e.after_value ->> 'person_id'
            WHEN e.table_name = 'agent' THEN e.record_id::text
-           WHEN e.table_name = 'agent_key' THEN e.after_value ->> 'agent_id'
+           WHEN e.table_name IN ('agent_key', 'agent_grant') THEN e.after_value ->> 'agent_id'
            WHEN e.table_name IN ${SITE_SETTING_SQL}
              THEN e.after_value ->> 'site_id'
            WHEN e.table_name IN ('media', 'work_order_time', 'checklist_step', 'checklist_result',
@@ -583,6 +589,8 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
             OR (e.site_id = ${site}::uuid AND e.table_name = 'pm_interval_proposal' AND e.action = 'update'))
         OR (e.site_id = ${site}::uuid AND e.table_name IN ('comment', 'comment_version')
             AND ${comments}::boolean)
+        -- A grant is that site's Admins' business only.
+        OR (${people}::boolean AND e.site_id = ${site}::uuid AND e.table_name = 'agent_grant')
         OR (e.table_name = 'site' AND e.record_id = ${site}::uuid)
         OR (e.site_id IS NULL AND e.table_name IN ('asset_type', 'organisation', 'person', 'agent',
                                                    'document', 'document_version', 'document_note'))
@@ -612,7 +620,7 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
   ),
   visible AS (
     SELECT e.* FROM subjects e
-    WHERE (e.table_name NOT IN ('person', 'agent', 'agent_key', 'login', 'sign_in_failure', 'sync_conflict', 'sync_change', 'equipment_flag')
+    WHERE (e.table_name NOT IN ('person', 'agent', 'agent_key', 'agent_grant', 'login', 'sign_in_failure', 'sync_conflict', 'sync_change', 'equipment_flag')
            -- Flags: their raiser, and anyone who may handle flags here (rule 9).
            OR (e.table_name = 'equipment_flag'
                AND (${handles}::boolean OR e.after_value ->> 'created_by' = ${me}))
@@ -725,7 +733,17 @@ function conditions(sql: Sql, viewer: Viewer, filter: AuditFilter): Conditions {
     const q = sql.add(likePattern(filter.q));
     c.q = `(e.code ILIKE ${q} OR e.label ILIKE ${q})`;
   }
-  if (filter.actor) c.actor = `e.created_by = ${sql.add(filter.actor)}`;
+  if (filter.actor) {
+    const actor = sql.add(filter.actor);
+    // An agent's trail includes what a person confirmed from its proposals (#573).
+    c.actor = `(e.created_by = ${actor}
+      OR (e.table_name = 'work_order' AND EXISTS (
+        SELECT 1 FROM agent_proposal p
+        JOIN audit_entry pe ON pe.table_name = 'agent_proposal' AND pe.record_id = p.id
+          AND pe.sync_txid = e.sync_txid
+        WHERE p.work_order_id = e.record_id AND p.site_id = e.site_id
+          AND p.agent_id::text = ${actor})))`;
+  }
   const tz = filter.from || filter.to ? sql.add(viewer.timeZone) : "";
   if (filter.from)
     c.from = `(e.sort_at AT TIME ZONE ${tz})::date >= ${sql.add(filter.from)}::date`;
@@ -763,7 +781,7 @@ const PAGE_COLUMNS = `e.id::text, e.table_name, e.record_id::text, e.action,
   to_char(e.sort_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS sort_at,
   e.subject_table, e.subject_id, e.changed, e.kind, e.activity,
   e.source_label AS source, e.code, e.label, e.actor_name, e.actor_role,
-  e.actor_company_role, e.company_wide, ${WHILE_ON_HOLD_SQL} AS while_on_hold,
+  e.actor_company_role, e.company_wide, ${WHILE_ON_HOLD_SQL} AS while_on_hold, e.grant_actions,
   coalesce(ev.kind, wev.kind) AS event_kind,
   coalesce(ev.reason, wev.reason) AS event_reason, wev.reason_message_key AS event_reason_key,
   coalesce(ev.role, wev.role) AS event_role,
@@ -1355,7 +1373,8 @@ function fieldsOf(row: Row, context: ShowContext, emails: boolean) {
   )
     return [];
   // Its action names the key by its last four; nothing else of it shows.
-  if (row.table_name === "agent_key") return [];
+  if (row.table_name === "agent_key" || row.table_name === "agent_grant")
+    return [];
   if (row.table_name === "agent_proposal") return proposalFields(row, context);
   if (
     row.table_name === "person" &&
@@ -2373,7 +2392,19 @@ function actionOf(row: Row, viewer: Viewer): string {
     }
     case "agent":
       if (row.action === "create") return t("server.audit.agent.added");
+      if (changed.has("read_only_at"))
+        return after.read_only_at
+          ? t("server.audit.agent.readOnlyOn")
+          : t("server.audit.agent.readOnlyOff");
       break;
+    case "agent_grant": {
+      const label = isAgentListAction(after.action)
+        ? agentRowLabel(after.action)
+        : "";
+      return row.action === "remove"
+        ? t("server.audit.agent.grantRemoved", { row: label })
+        : t("server.audit.agent.grantGiven", { row: label });
+    }
     case "agent_proposal":
       return proposalAction(row);
     case "agent_key": {
@@ -2804,6 +2835,13 @@ function toView(
     source: row.source,
     reason: recordText(row.event_reason_key, row.event_reason),
     ...(row.proposed_by ? { proposedBy: row.proposed_by } : {}),
+    ...(row.grant_actions?.length
+      ? {
+          underGrant: GRANT_ACTIONS.filter((a) =>
+            row.grant_actions?.includes(a),
+          ).map(agentRowLabel),
+        }
+      : {}),
     ...(ledger
       ? {
           ai: {

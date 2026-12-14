@@ -160,7 +160,7 @@ On a whichever-comes-first PM, the trigger further through its interval when a c
 How far ahead of the due point a PM's work order is created: days for a time trigger, a share of the interval for a meter trigger. Always shorter than the interval.
 
 **Tolerance window**:
-The period on each side of a due point within which a PM counts as on time. Default 10% of the interval each side. Before it is early, after it is late.
+The period on each side of a due point within which a PM counts as on time. Default 10% of the interval each side. A time trigger of 7 days or longer gets at least one day each side, unless the share is 0%. Before it is early, after it is late.
 
 **Skipped**:
 A PM cycle a team lead, planner or supervisor chose not to do, with a reason. It counts as missed. Cancelling a PM work order skips its cycle.

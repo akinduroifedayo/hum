@@ -1364,6 +1364,43 @@ describe("a route's cycles (#522, PM rules 7 to 9)", () => {
     assert.equal(outcomes[0].counts.late, 1);
   });
 
+  it("scores a weekly route's stops on one day each side of the due day (PM rule 7, #1042)", async () => {
+    clock = date(6);
+    const line = await place("Line 13");
+    const stops = [
+      { of: await asset("Line 13 pump", line.id), day: 6, outcome: "on_time" },
+      { of: await asset("Line 13 fan", line.id), day: 8, outcome: "on_time" },
+      { of: await asset("Line 13 motor", line.id), day: 9, outcome: "late" },
+    ];
+    const id = (
+      await makeRoute(
+        line.id,
+        stops.map((s) => stop(s.of)),
+        { interval_days: 7 },
+      )
+    ).pm.id;
+    const order = await orderOf(id);
+    const { pm } = (await api("Viewer", "GET", `/api/work-orders/${order}`))
+      .work_order;
+    assert.deepEqual([pm.on_time_from, pm.on_time_through], [on(6), on(8)]);
+    const checkpoints = await checkpointIds(order);
+    await started(order);
+    for (const [i, s] of stops.entries()) {
+      clock = date(s.day);
+      await decide("Technician", order, checkpoints[i] as string, {
+        status: "done",
+      });
+    }
+    await move("Technician", order, "complete", "in_progress");
+    const { outcomes } = await read(id);
+    assert.equal(outcomes[0].outcome, "late");
+    const scored = routeCycleRecordOf(outcomes[0]).checkpoints;
+    assert.deepEqual(
+      stops.map((s) => scored.find((c) => c.asset_id === s.of.id)?.outcome),
+      stops.map((s) => s.outcome),
+    );
+  });
+
   it("skips a cycle, switches off and on and raises now as an asset PM does, and shows who skipped and why", async () => {
     clock = date(6);
     const line = await place("Line 13");

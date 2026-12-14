@@ -16,6 +16,7 @@ import {
   heldAt,
   mayActOn,
   mayDo,
+  mayManagePeople,
   type PersonRoles,
   personRoles,
   rolesOf,
@@ -246,6 +247,7 @@ const RECORD_TABLES: Record<NotificationRecord, string> = {
   agent: "agent",
   site: "site",
   agent_proposal: "agent_proposal",
+  agent_grant: "agent_grant",
 };
 
 function tableOf(table: string): string {
@@ -345,6 +347,17 @@ export async function canRead(
       return (
         !!res.rowCount && mayActOn(person, await personRoles(db, recordId))
       );
+    }
+    case "agent_grant": {
+      // That site's Admins only (#573); never an agent.
+      const res = await db.query<{ site_id: string }>(
+        `SELECT g.site_id FROM agent_grant g JOIN site s ON s.id = g.site_id
+         WHERE g.id = $2 AND s.deleted_at IS NULL
+           AND NOT EXISTS (SELECT 1 FROM agent a WHERE a.id = $1)`,
+        [personId, recordId],
+      );
+      const grant = res.rows[0];
+      return !!grant && mayManagePeople(heldAt(person, grant.site_id));
     }
     case "agent_proposal": {
       // A site's Admins, and the people who could confirm it (#572); never an agent.

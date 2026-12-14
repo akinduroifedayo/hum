@@ -221,6 +221,8 @@ export type PmEvent =
       reading?: number;
       checkpoints?: PmCheckpointDecision[];
       next?: PmNextPlan;
+      /** Days each side the work order recorded (PM rule 7); absent, the plan's. */
+      window_days?: number;
     }
   /**
    * A person skips the cycle, or cancels its work order (WO rule 1). With
@@ -820,8 +822,14 @@ export function pmNextDue(s: PmState): {
 }
 
 /** How far each side of the due point counts as on time (PM rule 7): days, and reading. */
-export const pmTimeWindow = (time: PmTimeTrigger) =>
-  time.tolerance_share * time.interval_days;
+export function pmTimeWindow(
+  time: Pick<PmTimeTrigger, "interval_days" | "tolerance_share">,
+) {
+  const days = time.tolerance_share * time.interval_days;
+  return time.interval_days >= 7 && time.tolerance_share > 0
+    ? Math.max(days, 1)
+    : days;
+}
 export const pmMeterWindow = (meter: PmMeterTrigger) =>
   meter.tolerance_share * meter.interval;
 
@@ -830,6 +838,7 @@ function score(
   s: PmState,
   gov: PmTrigger,
   day: number,
+  recorded: number | undefined,
 ): "on_time" | "early" | "late" {
   const { time, meter } = s.plan;
   let due: number;
@@ -838,7 +847,7 @@ function score(
   if (gov === "time" && time && s.time_due !== null) {
     due = s.time_due;
     at = day;
-    window = pmTimeWindow(time);
+    window = recorded ?? pmTimeWindow(time);
   } else if (meter && s.meter_due !== null) {
     due = s.meter_due;
     at = s.reading ?? due;
@@ -1170,7 +1179,7 @@ function complete(out: PmStep, event: Extract<PmEvent, { type: "complete" }>) {
   }
 
   const gov = governing(s, day);
-  const outcome = score(s, gov, day);
+  const outcome = score(s, gov, day, event.window_days);
   record(out, {
     cycle: open.cycle,
     due_day: open.due_day,
@@ -1188,7 +1197,12 @@ function complete(out: PmStep, event: Extract<PmEvent, { type: "complete" }>) {
           ? "skipped"
           : cp.day === undefined
             ? outcome
-            : score(s, gov, Math.min(day, Math.max(open.created_day, cp.day))),
+            : score(
+                s,
+                gov,
+                Math.min(day, Math.max(open.created_day, cp.day)),
+                event.window_days,
+              ),
     })),
   });
   s.open = null;

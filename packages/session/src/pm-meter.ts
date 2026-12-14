@@ -12,7 +12,9 @@ import {
   type PmStep,
   type PmTrigger,
   pmIsoDay,
+  pmMeterWindow,
   pmNextDue,
+  pmTimeWindow,
   stepPm,
 } from "./pm-schedule.ts";
 
@@ -314,8 +316,16 @@ export function pmTriggers(
   meter: PmMeterInfo | null,
   today: number,
 ): PmTriggers {
-  const next = pmNextDue(state);
-  const { time, meter: plan } = state.plan;
+  return pmTriggersAt(pmNextDue(state), state.plan, meter, today);
+}
+
+/** The facts for known next due points. */
+export function pmTriggersAt(
+  next: ReturnType<typeof pmNextDue>,
+  { time, meter: plan }: Pick<PmState["plan"], "time" | "meter">,
+  meter: PmMeterInfo | null,
+  today: number,
+): PmTriggers {
   const timeFacts: PmTimeFacts | null =
     next.time && time
       ? {
@@ -324,7 +334,7 @@ export function pmTriggers(
           lead_on: pmIsoDay(next.time.lead),
           interval_days: time.interval_days,
           used_days: Math.max(0, today - next.time.start),
-          window_days: time.tolerance_share * time.interval_days,
+          window_days: pmTimeWindow(time),
         }
       : null;
   const last = meter?.last_confirmed?.value ?? null;
@@ -336,7 +346,7 @@ export function pmTriggers(
           lead: next.meter.lead,
           interval: plan.interval,
           used: last === null ? null : Math.max(0, last - next.meter.start),
-          window: plan.tolerance_share * plan.interval,
+          window: pmMeterWindow(plan),
           forecast: meter
             ? pmForecastFor(next.meter.due, meter, today)
             : { kind: "no_forecast", reason: "no_readings" },

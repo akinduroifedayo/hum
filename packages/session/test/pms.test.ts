@@ -160,6 +160,16 @@ describe("reading PM rows", () => {
       [2, 1],
     );
     assert.equal(readPmOutcome({ ...a, outcome: "done" }), null);
+    const metered = { ...a, governing: "meter", due_reading: 1_000 };
+    assert.equal(
+      readPmOutcome({ ...metered, meter_unit: "hr" })?.meter_unit,
+      "hr",
+    );
+    assert.equal(readPmOutcome(metered)?.meter_unit, null);
+    assert.equal(
+      "meter_unit" in (readPmOutcome({ ...a, meter_unit: "hr" }) ?? {}),
+      false,
+    );
   });
 });
 
@@ -184,6 +194,10 @@ describe("the state a PM shows", () => {
       open_due_on: "2026-12-14",
     });
     assert.deepEqual(view(floating).next, { kind: "after_completion" });
+    const byReading = { ...floating, open_due_on: null };
+    assert.deepEqual(view({ ...byReading, open_due_reading: 14_520 }).next, {
+      kind: "after_completion",
+    });
     assert.deepEqual(view(pm({ next_due_on: null })).next, {
       kind: "not_scheduled",
     });
@@ -230,6 +244,18 @@ describe("the state a PM shows", () => {
       days: 6,
     });
     assert.equal(pmPercent(0.125), 12.5);
+  });
+
+  it("gives a 7-day PM one day each side, and none at 0% (PM rule 7, #1042)", () => {
+    assert.equal(
+      view(pm({ interval_days: 7, lead_days: 3 })).tolerance.days,
+      1,
+    );
+    assert.equal(
+      view(pm({ interval_days: 7, lead_days: 3, tolerance_share: 0 })).tolerance
+        .days,
+      0,
+    );
   });
 });
 
@@ -670,6 +696,27 @@ describe("the schedule preview", () => {
     );
     assert.ok(preview.kind === "ready");
     assert.equal(preview.current, null);
+  });
+
+  it("shows a 7-day PM on time from the day before to the day after its due day, and its due day only at 0% (PM rule 7, #1042)", () => {
+    const weekly = { ...filled, interval_days: "7", lead_days: "3" };
+    const preview = pmPreview(weekly, { today, siteShare: 0.1 });
+    assert.ok(preview.kind === "ready");
+    assert.deepEqual(preview.first, {
+      due_on: "2026-11-21",
+      order_on: "2026-11-18",
+      on_time_from: "2026-11-20",
+      on_time_through: "2026-11-22",
+    });
+    assert.equal(preview.tolerance.days, 1);
+    const none = pmPreview(
+      { ...weekly, tolerance: "pm", tolerance_percent: "0" },
+      { today, siteShare: 0.1 },
+    );
+    assert.ok(none.kind === "ready");
+    assert.equal(none.first.on_time_from, "2026-11-21");
+    assert.equal(none.first.on_time_through, "2026-11-21");
+    assert.equal(none.tolerance.days, 0);
   });
 
   it("clears while the fields don't make a schedule", () => {

@@ -72,7 +72,11 @@ export function pmStaleRows<P extends PmRow>(
         pmShownState(pm.switched_off, pm.asset_state ?? "in_service");
       const action: PmStaleAction = pm.open_work_order
         ? { kind: "open_order", order: pm.open_work_order }
-        : state === "on" && !pm.open_due_on && at.may.apply && at.online
+        : state === "on" &&
+            !pm.open_due_on &&
+            pm.open_due_reading == null &&
+            at.may.apply &&
+            at.online
           ? { kind: "raise" }
           : { kind: "none" };
       return { pm, state, action };

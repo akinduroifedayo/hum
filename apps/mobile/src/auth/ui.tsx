@@ -25,6 +25,7 @@ import {
 } from "react";
 import {
   ActivityIndicator,
+  type HostInstance,
   KeyboardAvoidingView,
   ScrollView,
   type ScrollViewInstance,
@@ -897,6 +898,7 @@ function Notch() {
  * `stacked`: on iOS, the label above the value, as in a group of stacked fields.
  */
 export function ChoiceField({
+  ref,
   label,
   value,
   error,
@@ -905,6 +907,8 @@ export function ChoiceField({
   stacked = false,
   onPress,
 }: FieldMessages & {
+  /** The row itself, to move a screen reader's focus to. */
+  ref?: Ref<HostInstance>;
   label: string;
   value: string;
   stacked?: boolean;
@@ -917,6 +921,7 @@ export function ChoiceField({
   if (platform === "ios" && stacked)
     return (
       <Press
+        ref={ref}
         label={`${label}, ${value}`}
         onPress={press}
         style={[
@@ -943,6 +948,7 @@ export function ChoiceField({
     const stack = fontScale >= largeTextScale;
     return (
       <Press
+        ref={ref}
         label={`${label}, ${value}`}
         onPress={press}
         style={[
@@ -982,6 +988,7 @@ export function ChoiceField({
     <View style={{ opacity: form.opacity }}>
       {staticLabel ? <StaticFieldLabel label={label} /> : null}
       <Press
+        ref={ref}
         label={`${label}, ${value}`}
         onPress={press}
         style={[

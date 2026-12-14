@@ -87,7 +87,7 @@ import {
   siteVisibleTo,
   workOrderVisibleTo,
 } from "./access.ts";
-import { agentFieldsOf } from "./agent-fields.ts";
+import { agentFieldsOf, agentGrantFieldsOf } from "./agent-fields.ts";
 import { createDowntimeService } from "./asset-downtime.ts";
 import {
   type ChecklistsService,
@@ -279,6 +279,9 @@ const COLUMNS = `w.id, w.site_id, w.code, w.asset_id, w.location_id, w.title,
   w.pm_version_id, w.planned_parts,
   (SELECT x.code FROM pm x WHERE x.id = w.pm_id) AS pm_code,
   (SELECT x.title FROM pm x WHERE x.id = w.pm_id) AS pm_title,
+  (SELECT m.unit FROM pm_version v JOIN meter m
+      ON m.id = (v.snapshot ->> 'meter_id')::uuid
+    WHERE v.id = w.pm_version_id) AS pm_meter_unit,
   (SELECT (x.schedule #>> '{open,asset_paused}')::boolean FROM pm x
     WHERE x.id = w.pm_id
       AND (x.schedule #>> '{open,cycle}')::int = w.pm_cycle_index) AS pm_asset_paused,
@@ -343,6 +346,7 @@ async function readDetail(db: Db, id: string): Promise<WorkOrderDetail> {
     closeout_draft: await readDraft(db, id),
     closeout_ai_fields: await aiFieldsOf(db, id),
     agent_fields: await agentFieldsOf(db, id),
+    agent_grant_fields: await agentGrantFieldsOf(db, id),
   };
 }
 
@@ -382,6 +386,7 @@ async function readGuestDetail(
     late_time: full.late_time.filter((l) => l.person_id === guestId),
     late_closeout: full.late_closeout.filter((l) => l.person_id === guestId),
     agent_fields: [],
+    agent_grant_fields: [],
   };
 }
 
@@ -605,6 +610,7 @@ export async function applyWorkOrderCommand(
     pm_id: string | null;
     pm_cycle_index: number | null;
     pm_cycle_ended: boolean;
+    pm_tolerance_days: number | null;
     work_type: WorkOrder["work_type"];
     lead_id: string | null;
     assignee_ids: string[];
@@ -614,7 +620,7 @@ export async function applyWorkOrderCommand(
   }>(
     `SELECT w.site_id, w.status, w.readiness, w.work_type, w.lead_id, w.assignee_ids, w.crew_id,
        w.scheduled_day::text AS scheduled_day, w.scheduled_shift_id,
-       w.asset_id, w.pm_id, w.pm_cycle_index, w.pm_cycle_ended
+       w.asset_id, w.pm_id, w.pm_cycle_index, w.pm_cycle_ended, w.pm_tolerance_days
      FROM work_order w JOIN site s ON s.id = w.site_id
      WHERE w.id = $2::uuid AND ${workOrderVisibleTo("$1")}
      FOR NO KEY UPDATE OF w`,
@@ -717,6 +723,7 @@ export async function applyWorkOrderCommand(
           id,
           status: current.status,
           pm_cycle_index: current.pm_cycle_index,
+          pm_tolerance_days: current.pm_tolerance_days,
         },
         reason,
         madeAt,

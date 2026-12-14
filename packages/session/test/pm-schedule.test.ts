@@ -18,6 +18,7 @@ import {
   pmPlanError,
   pmShares,
   pmTimeLeadDay,
+  pmTimeWindow,
   samePmWeek,
   startPm,
   stepPm,
@@ -1718,6 +1719,193 @@ describe("meter triggers on asset PMs (#519)", () => {
           day: 4,
         }),
       "day_behind",
+    );
+  });
+});
+
+describe("weekly PMs get at least a day each side (#1042, PM rule 7)", () => {
+  const outcomeOn = (
+    interval_days: number,
+    tolerance_share: number,
+    day: number,
+    window_days?: number,
+  ) => {
+    const step = stepPm(
+      startPm(
+        {
+          kind: "asset",
+          mode: "fixed",
+          time: { interval_days, lead_days: 5, start_day: 0, tolerance_share },
+          meter: null,
+          asset_ids: ["pump-1"],
+        },
+        { day: 0, assets: { "pump-1": "in_service" } },
+      ).state,
+      {
+        type: "complete",
+        day,
+        ...(window_days !== undefined && { window_days }),
+      },
+    );
+    const done = step.records.find((r) => r.work_order);
+    assert.ok(done, "the completion is recorded");
+    return done.outcome;
+  };
+
+  const around = (interval: number, share: number, window_days?: number) =>
+    [-2, -1, 0, 1, 2].map((d) =>
+      outcomeOn(interval, share, interval + d, window_days),
+    );
+
+  const weekly = ["early", "on_time", "on_time", "on_time", "late"];
+  const dueDayOnly = ["early", "early", "on_time", "late", "late"];
+
+  it("a 7-day PM at 10% is on time from the day before to the day after its due day, early two days before and late two days after", () => {
+    assert.deepEqual(around(7, 0.1), weekly);
+  });
+
+  it("a 10-day and a 30-day PM keep their share of the interval", () => {
+    assert.equal(pmTimeWindow({ interval_days: 10, tolerance_share: 0.1 }), 1);
+    assert.deepEqual(around(10, 0.1), weekly);
+    assert.equal(
+      pmTimeWindow({ interval_days: 30, tolerance_share: 0.1 }),
+      0.1 * 30,
+    );
+    assert.deepEqual(
+      [-4, -3, 3, 4].map((d) => outcomeOn(30, 0.1, 30 + d)),
+      ["early", "on_time", "on_time", "late"],
+    );
+  });
+
+  it("a PM under 7 days keeps its share, so a 6-day PM at 10% is on time on its due day only", () => {
+    assert.equal(
+      pmTimeWindow({ interval_days: 6, tolerance_share: 0.1 }),
+      0.1 * 6,
+    );
+    assert.deepEqual(around(6, 0.1), dueDayOnly);
+  });
+
+  it("a 7-day PM at 0% is on time on its due day only", () => {
+    assert.equal(pmTimeWindow({ interval_days: 7, tolerance_share: 0 }), 0);
+    assert.deepEqual(around(7, 0), dueDayOnly);
+  });
+
+  it("a small per-PM share on a 7-day PM gets the day; a share already over a day keeps its share", () => {
+    assert.equal(pmTimeWindow({ interval_days: 7, tolerance_share: 0.05 }), 1);
+    assert.deepEqual(around(7, 0.05), weekly);
+    assert.equal(
+      pmTimeWindow({ interval_days: 7, tolerance_share: 0.2 }),
+      0.2 * 7,
+    );
+    assert.deepEqual(around(7, 0.2), weekly);
+  });
+
+  it("the window the work order recorded scores it, not the plan's", () => {
+    assert.deepEqual(around(7, 0.1, 0.1 * 7), dueDayOnly);
+    assert.equal(outcomeOn(30, 0.1, 33, 1), "late");
+  });
+
+  it("each stop on a weekly route is scored on the window its work order recorded (#522)", () => {
+    const stops = (window_days?: number) => {
+      const p = new Plant();
+      for (const id of ["pump-1", "pump-2", "pump-3"]) p.asset(id);
+      p.add("row", {
+        kind: "route",
+        time: {
+          interval_days: 7,
+          lead_days: 3,
+          start_day: 0,
+          tolerance_share: 0.1,
+        },
+        meter: null,
+        asset_ids: ["pump-1", "pump-2", "pump-3"],
+      });
+      p.tick(4);
+      p.step("row", {
+        type: "complete",
+        day: 9,
+        checkpoints: [
+          { asset_id: "pump-1", status: "done", day: 6 },
+          { asset_id: "pump-2", status: "done", day: 8 },
+          { asset_id: "pump-3", status: "done", day: 9 },
+        ],
+        ...(window_days !== undefined && { window_days }),
+      });
+      return p.last("row").checkpoints.map((cp) => cp.outcome);
+    };
+    assert.deepEqual(stops(1), ["on_time", "on_time", "late"]);
+    assert.deepEqual(stops(), ["on_time", "on_time", "late"]);
+    // Made before #1042: its work order recorded 0.7 days, the due day only.
+    assert.deepEqual(stops(0.1 * 7), ["early", "late", "late"]);
+  });
+
+  it("a meter PM's window does not change", () => {
+    const outcomeAt = (reading: number) => {
+      const step = stepPm(
+        startPm(
+          {
+            kind: "asset",
+            mode: "fixed",
+            time: null,
+            meter: { ...meter(5, 0), lead_share: 0.4 },
+            asset_ids: ["pump-1"],
+          },
+          { day: 0, reading: 0, assets: { "pump-1": "in_service" } },
+        ).state,
+        { type: "complete", day: 1, reading },
+      );
+      return step.records.find((r) => r.work_order)?.outcome;
+    };
+    assert.deepEqual([4, 4.5, 5.5, 6].map(outcomeAt), [
+      "early",
+      "on_time",
+      "on_time",
+      "late",
+    ]);
+  });
+
+  it("a combined 7-day PM gets the day when time governs and keeps the meter's own window when the meter governs", () => {
+    const combined = (event: Extract<PmEvent, { type: "complete" }>) => {
+      const step = stepPm(
+        startPm(
+          {
+            kind: "asset",
+            mode: "fixed",
+            time: {
+              interval_days: 7,
+              lead_days: 5,
+              start_day: 0,
+              tolerance_share: 0.1,
+            },
+            meter: { ...meter(5, 0), lead_share: 0.4 },
+            asset_ids: ["pump-1"],
+          },
+          { day: 0, reading: 0, assets: { "pump-1": "in_service" } },
+        ).state,
+        event,
+      );
+      const done = step.records.find((r) => r.work_order);
+      return done && [done.governing, done.outcome];
+    };
+    assert.deepEqual(combined({ type: "complete", day: 6, reading: 1 }), [
+      "time",
+      "on_time",
+    ]);
+    assert.deepEqual(combined({ type: "complete", day: 8, reading: 1 }), [
+      "time",
+      "on_time",
+    ]);
+    assert.deepEqual(combined({ type: "complete", day: 9, reading: 1 }), [
+      "time",
+      "late",
+    ]);
+    assert.deepEqual(combined({ type: "complete", day: 1, reading: 6 }), [
+      "meter",
+      "late",
+    ]);
+    assert.deepEqual(
+      combined({ type: "complete", day: 1, reading: 6, window_days: 3 }),
+      ["meter", "late"],
     );
   });
 });

@@ -1,5 +1,12 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import {
+  pmDay,
+  pmIsoDay,
+  pmTimeWindow,
+  startPm,
+  stepPm,
+} from "../src/pm-schedule.ts";
 import { acceptEffect, wasNowOf } from "../src/review.ts";
 import { can, type Role, roles } from "../src/roles.ts";
 import { emptyPlan } from "../src/schedule.ts";
@@ -25,6 +32,7 @@ import {
   eventKindOf,
   hoursProblem,
   hoursText,
+  pmOnTimeWindow,
   stepperOf,
   titleProblem,
   type WorkOrder,
@@ -275,6 +283,41 @@ describe("work order fields", () => {
       read?.pm?.group_key,
       "00000000-0000-4000-8000-0000000000aa:2026-12-14",
     );
+  });
+
+  it("shows the days the engine scores on time, also for a window a hair under a whole day (PM rule 7, #1042)", () => {
+    const start_day = pmDay("2024-10-01");
+    const time = {
+      interval_days: 100,
+      lead_days: 5,
+      start_day,
+      tolerance_share: 0.29,
+    };
+    const due = start_day + 100;
+    assert.deepEqual(pmOnTimeWindow(pmIsoDay(due), pmTimeWindow(time)), {
+      from: pmIsoDay(due - 29),
+      through: pmIsoDay(due + 29),
+    });
+    const outcome = (day: number) =>
+      stepPm(
+        startPm(
+          {
+            kind: "asset",
+            mode: "fixed",
+            time,
+            meter: null,
+            asset_ids: ["pump-1"],
+          },
+          { day: start_day, assets: { "pump-1": "in_service" } },
+        ).state,
+        { type: "complete", day, window_days: pmTimeWindow(time) },
+      ).records.find((r) => r.work_order)?.outcome;
+    assert.equal(outcome(due + 29), "on_time");
+    assert.equal(outcome(due + 30), "late");
+    assert.deepEqual(pmOnTimeWindow("2026-12-20", 0.1 * 7), {
+      from: "2026-12-20",
+      through: "2026-12-20",
+    });
   });
 });
 

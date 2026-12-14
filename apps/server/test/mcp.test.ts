@@ -4,6 +4,7 @@ import { after, before, describe, it } from "node:test";
 import { createRecord, withActor } from "@hum/db";
 import {
   type AddAgentRequest,
+  AGENT_KEY_PREFIX,
   agentCallReason,
   dayIn,
   labelToken,
@@ -511,6 +512,22 @@ describe("Hum's MCP server on the agent key (#574)", () => {
       await modern(bot, "tools/call", { name: "list_sites" }),
       onApi,
     );
+
+    const madeUp = {
+      authorization: `Bearer ${AGENT_KEY_PREFIX}${"S".repeat(43)}`,
+    };
+    assert.deepEqual(await modern(madeUp, "tools/list"), refused);
+    assert.deepEqual(
+      await modern(madeUp, "tools/call", { name: "list_sites" }),
+      refused,
+    );
+    for (const who of [
+      madeUp,
+      bot,
+      as("Priya"),
+      { cookie: `${SESSION_COOKIE}=${cookie}` },
+    ])
+      assert.deepEqual(await api(who, "GET", "/api/mcp"), refused);
   });
 
   it("shares the key's limit with the API and answers it the same way, Retry-After included", async () => {
@@ -949,6 +966,45 @@ describe("Hum's MCP server on the agent key (#574)", () => {
     );
     const decided = mine.body.proposals.find((p: Answer) => p.id === proposal);
     assert.equal(decided.state, "confirmed");
+  });
+
+  it("saves a granted change at once, and refuses every write while the agent is read-only (#573)", async () => {
+    await addAgent("Grant Bot", [{ site_id: north, roles: ["Planner"] }]);
+    const bot = as("Grant Bot");
+    const agent = `/api/agents/${agents.get("Grant Bot")?.id}`;
+    const wo = await newOrder(north, "Grease capper turret", filler);
+    const granted = await api(ada, "PUT", `${agent}/grants`, {
+      site_id: north,
+      action: "editWorkOrders",
+      on: true,
+    });
+    assert.equal(granted.status, 200, JSON.stringify(granted.body));
+    const change = (args: Record<string, unknown>) =>
+      tool(bot, "propose_work_order_changes", {
+        work_order_id: wo,
+        ...why,
+        ...args,
+      });
+    const hours = async () =>
+      (await api(as("Priya"), "GET", `/api/work-orders/${wo}`)).body.work_order
+        .estimated_hours;
+
+    const saved = await change({ estimated_hours: 3 });
+    assert.equal(saved.isError, false, JSON.stringify(saved.body));
+    assert.ok(saved.body.written);
+    assert.equal(saved.body.proposal, undefined);
+    assert.equal(Number(await hours()), 3);
+    const worded = await change({ title: "Grease the capper turret" });
+    assert.ok(worded.body.proposal, JSON.stringify(worded.body));
+
+    const paused = await api(ada, "PUT", `${agent}/read-only`, { on: true });
+    assert.equal(paused.status, 200, JSON.stringify(paused.body));
+    const refused = await change({ estimated_hours: 5 });
+    assert.equal(refused.isError, true);
+    assert.equal(refused.body.error, "agent_read_only");
+    assert.equal(Number(await hours()), 3);
+    const read = await tool(bot, "get_work_order", { work_order_id: wo });
+    assert.equal(read.isError, false, JSON.stringify(read.body));
   });
 
   it("refuses a batch, bad JSON and a GET, and still counts each as one call", async () => {

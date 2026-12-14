@@ -1,6 +1,6 @@
 import { t } from "@hum/i18n/web";
 import {
-  type Pm,
+  type PmRow,
   type PmStaleRow,
   pmNamed,
   pmStaleRows,
@@ -26,11 +26,11 @@ function StaleRow({
   onOpenWorkOrder,
   onRaise,
 }: {
-  row: PmStaleRow<Pm>;
+  row: PmStaleRow;
   today: string;
   onOpenPm: (id: string) => void;
   onOpenWorkOrder: (id: string) => void;
-  onRaise: (pm: Pm) => void;
+  onRaise: (pm: PmRow) => void;
 }) {
   const chip = stateChips[state];
   return (
@@ -103,7 +103,7 @@ export function PmStaleList({
     heading.current?.focus({ preventScroll: true });
   }, []);
   const today = siteToday(new Date(), timeZone);
-  const [raising, setRaising] = useState<Pm | null>(null);
+  const [raising, setRaising] = useState<PmRow | null>(null);
   const [raised, setRaised] = useState<PmDetail["open"]>(null);
   const saved = pms.list.saved?.value ?? null;
   const rows =

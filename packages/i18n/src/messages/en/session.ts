@@ -295,6 +295,8 @@ export const session = {
   "session.audit.auditEntryTitle.2": "Edited {name}",
   "session.audit.auditEntryTitle.3": "Edited {length} fields",
   "session.audit.auditProposedBy": "Proposed by {agent}",
+  "session.audit.auditUnderGrant": "Under grant: {rows}",
+  "session.audit.auditUnderGrantJoin": "; ",
   "session.checklist.checklistStepKindLabels.pass_fail": "Pass / Fail",
   "session.checklist.checklistStepKindLabels.reading": "Reading",
   "session.checklist.checklistStepKindLabels.note": "Note",
@@ -1032,6 +1034,12 @@ export const session = {
   "session.notifications.what.agentKeyRevoked": "Agent key revoked",
   "session.notifications.what.agentProposalMade": "Agent proposal made",
   "session.notifications.what.agentProposalDecided": "Agent proposal decided",
+  "session.notifications.what.agentGrantGiven":
+    "Agent direct-write grant given",
+  "session.notifications.what.agentGrantRemoved":
+    "Agent direct-write grant removed",
+  "session.notifications.what.agentReadOnlyOn": "Agent switched to read-only",
+  "session.notifications.what.agentReadOnlyOff": "Agent read-only switched off",
   "session.agentProposals.field.title": "Title",
   "session.agentProposals.field.workType": "Work type",
   "session.agentProposals.field.subType": "Sub-type",
@@ -1121,8 +1129,262 @@ export const session = {
     "Too many requests. Wait, then try again.",
   "session.agents.call.personOnly": "A person always does this.",
   "session.agents.call.notYet": "Not yet for agents.",
+  "session.agents.call.readOnly":
+    "This agent is read-only, so it makes no new changes or proposals. Reads still work.",
+  "session.agentGrants.approveDocument": "Approve a document",
+  "session.agentGrants.refused.never":
+    "A person always does this, so it can’t be granted.",
+  "session.agentGrants.refused.notYet":
+    "Agents can’t do this yet, so it can’t be granted.",
+  "session.agentGrants.refused.read":
+    "The agent makes this read whenever its role allows, so it needs no grant.",
+  "session.agentGrants.refused.role":
+    "The agent’s role at this site can’t do this. A grant never goes past the agent’s role.",
+  "session.agentGrants.title": "Direct-write grants",
+  "session.agentGrants.titleAt": "Direct-write grants at {site}",
+  "session.agentGrants.help":
+    "A grant lets the agent write directly instead of proposing. One grant is one thing its role may do, at one site. It never goes past the agent’s role.",
+  "session.agentGrants.pausedHelp": "Paused while {agent} is read-only.",
+  "session.agentGrants.proposalsOnly": "Proposals only",
+  "session.agentGrants.paused": "Paused",
+  "session.agentGrants.notYetLine": "Agents can’t do this yet",
+  "session.agentGrants.notYet": "Not yet for agents",
+  "session.agentGrants.notYetMore": {
+    one: "{count} more {role} can do · not yet for agents",
+    other: "{count} more {role} can do · not yet for agents",
+  },
+  "session.agentGrants.neverLine": "A person always does this",
+  "session.agentGrants.never": "Can’t be granted",
+  "session.agentGrants.noSite":
+    "You’re not Admin at any of {agent}’s sites, so you can’t change its grants.",
+  "session.agentGrants.readOnly": "Read-only",
+  "session.agentGrants.readOnlyHelp":
+    "Stops every write and every new proposal. Grants are paused and come back when you switch this off. Proposals already waiting stay for a person to decide.",
+  "session.agentGrants.on.plan":
+    "Assigns and schedules directly. New work orders are still proposals.",
+  "session.agentGrants.on.edit":
+    "Writes work type, sub-type and estimate directly. Titles and descriptions are still proposals.",
+  "session.agentGrants.on.overrideYours":
+    "Writes directly. Recorded with your name, {date}.",
+  "session.agentGrants.on.override":
+    "Writes directly. Recorded with {name}’s name, {date}.",
+  "session.agentGrants.toast.plan":
+    "{agent} now assigns and schedules work orders directly at {site}. New work orders are still proposals.",
+  "session.agentGrants.toast.edit":
+    "{agent} now writes work type, sub-type and estimate directly at {site}. Titles and descriptions are still proposals.",
+  "session.agentGrants.toast.on":
+    "{agent} now writes directly: {row} at {site}.",
+  "session.agentGrants.toast.off": "{agent} now proposes: {row} at {site}.",
+  "session.agentGrants.count": {
+    one: "{count} direct-write grant",
+    other: "{count} direct-write grants",
+  },
+  "session.agentGrants.written": "Written by {agent} under grant · {time}",
+  "session.agentGrants.pausedNote":
+    "{agent} is read-only. {name} switched it at {time}. It makes no new changes. This proposal came before, so it waits for you.",
+  "session.agentGrants.pausedNoteReader":
+    "{agent} is read-only. {name} switched it at {time}. It makes no new changes. This proposal came before.",
+  "session.agentGrants.lastChange": "Last change",
+  "session.agentGrants.lastChangeNone": "Last change: none yet",
+  "session.agentGrants.last.wrote": "Wrote a change to {code} · {time}",
+  "session.agentGrants.last.proposed": "Proposed a change to {code} · {time}",
+  "session.agentGrants.last.proposedNew": "Proposed a new work order · {time}",
+  "session.agentGrants.recent": "Recent",
+  "session.agentGrants.openInAuditTrail": "Open in audit trail",
+  "session.agentGrants.newWorkOrder": "New work order",
+  "session.agentGrants.fields": {
+    one: "{count} field",
+    other: "{count} fields",
+  },
+  "session.agentGrants.wrote": "Wrote · {what} · {code} · {time}",
+  "session.agentGrants.proposed": "Proposed · {what} · {code} · {time}",
+  "session.agentGrants.outcome.confirmed": "Confirmed by {name}",
+  "session.agentGrants.outcome.edited": "Edited and confirmed by {name}",
+  "session.agentGrants.outcome.rejected": "Rejected by {name}",
+  "session.agentGrants.outcome.closed": "Closed with the work order",
   "session.notificationSettings.events.pmSummary":
     "Daily summary of PM work orders",
+  "session.pm-meter.trigger.time": "Time",
+  "session.pm-meter.trigger.timeHelp": "Every set number of days.",
+  "session.pm-meter.trigger.meter": "Meter reading",
+  "session.pm-meter.trigger.meterHelp":
+    "When a meter on this asset reaches a reading.",
+  "session.pm-meter.trigger.both": "Whichever comes first",
+  "session.pm-meter.trigger.bothHelp":
+    "Days or a reading. The first lead point reached raises the automatic work order.",
+  "session.pm-meter.trigger.divider": "or, whichever comes first",
+  "session.pm-meter.meter": "Meter",
+  "session.pm-meter.meterHelp":
+    "Meters on this asset with their last confirmed reading.",
+  "session.pm-meter.option": "{name} · last {reading}",
+  "session.pm-meter.lastShort": "last {reading}",
+  "session.pm-meter.interval": "Meter interval",
+  "session.pm-meter.intervalHelp":
+    "Counted from the start reading. Decimals allowed.",
+  "session.pm-meter.start": "Start reading",
+  "session.pm-meter.startHelp.confirmed":
+    "Last confirmed {reading} on {date}. Can be above 0.",
+  "session.pm-meter.startHelp.no_readings":
+    "No readings yet. Enter the dial reading the PM counts from, or 0.",
+  "session.pm-meter.startHelp.no_confirmed":
+    "No confirmed reading yet. Enter the dial reading the PM counts from, or 0.",
+  "session.pm-meter.lead": "Meter lead",
+  "session.pm-meter.leadHelp": "Share of the interval, 0 to 99. Default 10.",
+  "session.pm-meter.timeLeadHelp":
+    "Whole days, 0 to {max} for a {interval}-day interval. Must be shorter than the interval.",
+  "session.pm-meter.readout":
+    "Automatic work order when a confirmed reading reaches {reading}, {before} before the due reading.",
+  "session.pm-meter.readoutNeedsStart":
+    "Enter a start reading to see the lead point.",
+  "session.pm-meter.problem.choose_meter": "Choose a meter.",
+  "session.pm-meter.problem.interval_above_zero": "Enter an interval above 0.",
+  "session.pm-meter.problem.start_blank":
+    "Enter the reading this PM counts from.",
+  "session.pm-meter.problem.start_zero_or_more":
+    "Enter a reading of 0 or more.",
+  "session.pm-meter.problem.whole_percent":
+    "Enter a whole percent from 0 to 99.",
+  "session.pm-meter.fixFields": {
+    one: "Fix 1 field to save this PM",
+    other: "Fix {count} fields to save this PM",
+  },
+  "session.pm-meter.fixFieldsFocus": "The first one has focus.",
+  "session.pm-meter.mode.fixedBoth":
+    "The trigger that governs moves on one interval. The other restarts from where the cycle ends.",
+  "session.pm-meter.mode.floatingBoth":
+    "Both restart from the completion date and reading.",
+  "session.pm-meter.mode.fixedMeter": "Keep the original due readings.",
+  "session.pm-meter.tolerance.bothHelp": "Applies to the trigger that governs.",
+  "session.pm-meter.tolerance.meterAdmin":
+    "Applies on each side of the due reading.",
+  "session.pm-meter.tolerance.bothAdmin":
+    "Applies on each side of the due point, for the trigger that governs.",
+  "session.pm-meter.tolerance.both":
+    "On time within {days} of the due date or {reading} of the due reading.",
+  "session.pm-meter.tolerance.meter":
+    "On time within {reading} of the due reading.",
+  "session.pm-meter.wait.choose_meter":
+    "Choose a meter to see the schedule preview. Your fields are kept.",
+  "session.pm-meter.wait.needs_start":
+    "Enter a start reading to see the schedule preview. Your fields are kept.",
+  "session.pm-meter.wait.invalid":
+    "Enter a valid interval, start and lead to see the preview. Your fields are kept.",
+  "session.pm-meter.preview.firstDue": "First due",
+  "session.pm-meter.preview.workOrder": "Work order",
+  "session.pm-meter.preview.onTimeWindow": "On-time window",
+  "session.pm-meter.preview.forecast": "Forecast",
+  "session.pm-meter.preview.orderAt": "at {reading}",
+  "session.pm-meter.preview.about": "about {date}",
+  "session.pm-meter.preview.noForecastDate": "No forecast date",
+  "session.pm-meter.preview.setWhenCycleEnds":
+    "Set when the cycle ends: the trigger that governs moves on one interval, the other restarts from where the cycle ends",
+  "session.pm-meter.likelyFirst": "Likely first",
+  "session.pm-meter.outlook.meterFirst":
+    "Meter, forecast about {date} from {rate}.",
+  "session.pm-meter.outlook.timeFirst":
+    "Time, {date}. Meter forecast about {forecast} from {rate}.",
+  "session.pm-meter.outlook.zeroUseBoth":
+    "No use in the last 30 days, so there is no forecast date. Both stay live.",
+  "session.pm-meter.outlook.zeroUseMeter":
+    "No use in the last 30 days, so there is no forecast date.",
+  "session.pm-meter.outlook.sameDay":
+    "Both about {date}, so neither is likely first.",
+  "session.pm-meter.outlook.noForecastBoth":
+    "No forecast yet, so Hum can't say which comes first. Both stay live.",
+  "session.pm-meter.outlook.noForecastMeter": "No forecast yet.",
+  "session.pm-meter.orderNote.both":
+    "Automatic work order on {date} or at a confirmed {reading}, whichever comes first. Never at the forecast.",
+  "session.pm-meter.orderNote.meter":
+    "Automatic work order at a confirmed {reading}, never at the forecast.",
+  "session.pm-meter.orderNote.window":
+    "The on-time window belongs to the trigger that governs at completion.",
+  "session.pm-meter.floor.time": "A due date is never before today.",
+  "session.pm-meter.floor.meter":
+    "A due reading is never below the last confirmed reading.",
+  "session.pm-meter.floor.both":
+    "A due point is never before today or below the last confirmed reading.",
+  "session.pm-meter.currentMeter":
+    "Work order at a confirmed {reading} · forecast about {date}",
+  "session.pm-meter.next.forecast": "{meter} · forecast about {date}",
+  "session.pm-meter.next.noForecastDate": "{meter} · No forecast date",
+  "session.pm-meter.next.noForecast": "{meter} · No forecast",
+  "session.pm-meter.next.stale":
+    "No forecast · last confirmed {reading} on {date}, {days} ago",
+  "session.pm-meter.next.time": "Time",
+  "session.pm-meter.next.timeOnly": "Time · the only date Hum can give yet",
+  "session.pm-meter.next.meterUse": "{used} of {interval}",
+  "session.pm-meter.next.meterUseOrder":
+    "{used} of {interval} · work order at {reading}",
+  "session.pm-meter.next.timeUse": "{used} of {interval} days",
+  "session.pm-meter.next.timeUseOrder":
+    "{used} of {interval} days · work order on {date}",
+  "session.pm-meter.next.noConfirmedOrder":
+    "No confirmed reading yet · work order at {reading}",
+  "session.pm-meter.next.meterLater": "Set when the cycle ends",
+  "session.pm-meter.footer.likelyFirst":
+    "Whichever comes first. One automatic work order, at the first lead point reached.",
+  "session.pm-meter.footer.zeroUse":
+    "No use in the last 30 days, so Hum can't say which comes first. Both stay live.",
+  "session.pm-meter.footer.sameDay":
+    "Both fall due about the same day. Both stay live.",
+  "session.pm-meter.footer.noForecast":
+    "Hum can't say which comes first yet. Both stay live.",
+  "session.pm-meter.footer.openTimeOnly":
+    "While {order} is open, missed cycles are counted on the time trigger only.",
+  "session.pm-meter.opensAt.both":
+    "Opens at a confirmed {reading} or on {date}, whichever comes first.",
+  "session.pm-meter.opensAt.meter": "Opens at a confirmed {reading}.",
+  "session.pm-meter.held": "No new work order while {order} is open.",
+  "session.pm-meter.cycle.points": "{reading} or {day}",
+  "session.pm-meter.cycle.skip": "Skip cycle due {due}?",
+  "session.pm-meter.cycle.endedAt": "{day} at {reading}",
+  "session.pm-meter.cycle.share": "{percent}% of {of}",
+  "session.pm-meter.cycle.meterGoverned": "Meter governed: {meter} vs {time}",
+  "session.pm-meter.cycle.timeGoverned": "Time governed: {time} vs {meter}",
+  "session.pm-meter.cycle.openCaption":
+    "Current values on {order}. The trigger that governs at completion sets the window and the outcome.",
+  "session.pm-meter.saved.title": "PM saved",
+  "session.pm-meter.saved.date":
+    "{order} stays open and keeps its due date, {due}.",
+  "session.pm-meter.saved.reading":
+    "{order} stays open and keeps its due reading, {due}.",
+  "session.pm-meter.saved.points":
+    "{order} stays open and keeps its due points, {due}.",
+  "session.pm-meter.register.or": "or {point}",
+  "session.pm-meter.register.zeroUse": "or {reading} · No forecast date",
+  "session.pm-meter.register.sameDay": "or {reading} · about the same day",
+  "session.pm-meter.register.orAbout": "or {reading} · about {date}",
+  "session.pm-meter.register.about": "About {date}",
+  "session.pm-meter.compact.no_readings": "No forecast · No readings yet",
+  "session.pm-meter.compact.no_confirmed":
+    "No forecast · No confirmed reading yet",
+  "session.pm-meter.compact.few_readings":
+    "No forecast · needs two confirmed readings in the last 30 days",
+  "session.pm-meter.compact.short_span":
+    "No forecast · needs readings at least a day apart in the last 30 days",
+  "session.pm-meter.noMeter.title": "No meters on this asset",
+  "session.pm-meter.noMeter.body":
+    "Add a meter to track run hours or counts. PMs can then fall due on a reading.",
+  "session.pm-meter.noMeter.add": "Add meter",
+  "session.pm-meter.noMeter.draftStays": "Your PM draft stays here.",
+  "session.pm-meter.noMeter.askPlanner":
+    "A Planner or Storekeeper can add one.",
+  "session.pm-meter.noMeter.useTime": "Use a time trigger until then.",
+  "session.pm-meter.loadingMeters": "Loading meters…",
+  "session.pm-meter.loadFailed": "Couldn't load this asset's meters",
+  "session.pm-meter.loadFailedBody": "Your other fields are still here.",
+  "session.pm-meter.flagged.lead":
+    "This reading doesn't count toward the meter lead point.",
+  "session.pm-meter.note.meter_reset.replacement.title":
+    "Meter replaced on {date}",
+  "session.pm-meter.note.meter_reset.body":
+    "Every due point on {meter} moved by the difference. {pm} now falls due at {reading}, with the same {left} of use left.",
+  "session.pm-meter.note.due_point_updated.title": "Due point updated",
+  "session.pm-meter.note.due_point_updated.body":
+    "{order} stays open. Its due reading moved from {from} to {to} after a reading was confirmed late.",
+  "session.pm-meter.note.start_corrected.title": "Start point corrected",
+  "session.pm-meter.note.start_corrected.body":
+    "{order}'s completion reading, {reading}, was confirmed on {date}. The next cycle now counts from it. {order} keeps its {outcome} outcome.",
   "session.pm-state.on": "On",
   "session.pm-state.named": "{title} · {code}",
   "session.pm-state.importTitle": "Imported switched off for review",
@@ -1498,6 +1760,135 @@ export const session = {
     "{site} · seen by Managers and Admins",
   "session.pm-draft-review.on": "On",
   "session.pm-draft-review.off": "Off",
+  "session.default-pm-form.title": "PM title",
+  "session.default-pm-form.interval": "Repeats every",
+  "session.default-pm-form.lead": "Work order opens",
+  "session.default-pm-form.steps": "Steps",
+  "session.default-pm-form.summary": {
+    one: "{count} thing to fix: {fields}",
+    other: "{count} things to fix: {fields}",
+  },
+  "session.default-pm-form.addTitle": "Add a default PM",
+  "session.default-pm-form.editTitle": "Edit default PM",
+  "session.default-pm-form.forType":
+    "For the {type} type · Shared across {organisation}",
+  "session.default-pm-form.titlePlaceholder": "For example, Monthly check",
+  "session.default-pm-form.days": "days",
+  "session.default-pm-form.daysBefore": "days before it is due",
+  "session.default-pm-form.addStep": "+ Add step",
+  "session.default-pm-form.stepPlace": "Step {place}",
+  "session.default-pm-form.removeStep": "Remove step",
+  "session.default-pm-form.undo": "Undo",
+  "session.default-pm-form.moveUp": "Move up",
+  "session.default-pm-form.moveDown": "Move down",
+  "session.default-pm-form.edit": "Edit",
+  "session.default-pm-form.cancel": "Cancel",
+  "session.default-pm-form.close": "Close",
+  "session.default-pm-form.saveAdd": "Add default PM",
+  "session.default-pm-form.saveEdit": "Save changes",
+  "session.default-pm-form.offlineTitle":
+    "No connection · Connect to save this default PM",
+  "session.default-pm-form.offlineBody":
+    "What you typed stays in this form until you are back online.",
+  "session.default-pm-form.connectToSave": "Connect to save",
+  "session.default-pm-form.listOffline":
+    "No connection · Asset types are read-only",
+  "session.default-pm-form.loadFailedTitle": "Couldn’t load default PMs",
+  "session.default-pm-form.loadFailedBody":
+    "The rest of the {type} type loaded. Nothing was changed.",
+  "session.default-pm-form.loadFailedPill": "Load failed",
+  "session.default-pm-form.rowActions": "Actions for {title}",
+  "session.default-pm-form.placeIn": "{title}, {place} of {count}",
+  "session.default-pms.heading": "Default PMs",
+  "session.default-pms.add": "+ Add default PM",
+  "session.default-pms.every": {
+    one: "Every day",
+    other: "Every {count} days",
+  },
+  "session.default-pms.opens": {
+    one: "Work order opens {count} day before it is due",
+    other: "Work order opens {count} days before it is due",
+  },
+  "session.default-pms.opensShort": {
+    one: "Opens {count} day before",
+    other: "Opens {count} days before",
+  },
+  "session.default-pms.sharedAcross": "Shared across {organisation}",
+  "session.default-pms.intro":
+    "Each new {type} asset gets a copy of these PMs, switched off. A planner switches on the ones that asset needs. Default PMs repeat by time only.",
+  "session.default-pms.introPhone":
+    "Each new {type} asset gets a copy of these PMs, switched off. A planner switches on the ones that asset needs.",
+  "session.default-pms.startingPoints":
+    "These are starting points, not requirements. A planner sets each one to the maker’s schedule before switching it on.",
+  "session.default-pms.frequentCheck":
+    "Daily, per-shift or weekly checks may also be required for this type. Set these up for your site.",
+  "session.default-pms.readOnly":
+    "Read-only · Company-level Manager or Admin can edit",
+  "session.default-pms.emptyTitle": "No default PMs yet",
+  "session.default-pms.emptyBody":
+    "New {type} assets start with no PMs. Add one here and every new {type} asset gets a copy, switched off.",
+  "session.default-pms.emptyBodyReadOnly":
+    "New {type} assets start with no PMs.",
+  "session.default-pms.foot":
+    "Changing this list changes no existing asset’s PMs",
+  "session.default-pms.lastChanged": "Last changed {day} by {by}",
+  "session.default-pms.meterNote":
+    "Default PMs repeat by time only. A PM that repeats by meter reading is set up on the asset itself.",
+  "session.default-pms.whatChanges": "What this changes",
+  "session.default-pms.change.addFuture":
+    "Every {type} asset added from now on gets a copy of this PM, switched off. Nothing is due until a planner switches it on.",
+  "session.default-pms.change.addExisting": {
+    one: "The {count} {type} asset across {organisation} keeps the PMs it has. Nothing is added to it.",
+    other:
+      "The {count} {type} assets across {organisation} keep the PMs they have. Nothing is added to them.",
+  },
+  "session.default-pms.change.editFuture":
+    "{type} assets added from now on get this PM as saved here, switched off.",
+  "session.default-pms.change.editExisting": {
+    one: "A copy already on the {count} {type} asset across {organisation} keeps its own title, timing and steps.",
+    other:
+      "Copies already on the {count} {type} assets across {organisation} keep their own title, timing and steps.",
+  },
+  "session.default-pms.change.removeFuture":
+    "{type} assets added from now on no longer get this PM.",
+  "session.default-pms.change.removeExisting": {
+    one: "A copy already on the {count} {type} asset across {organisation} stays as it is, switched on or off. No work order is closed or removed.",
+    other:
+      "Copies already on the {count} {type} assets across {organisation} stay as they are, switched on or off. No work order is closed or removed.",
+  },
+  "session.default-pms.removeTitle":
+    "Remove “{title}” from the {type} defaults?",
+  "session.default-pms.keep": "Keep default PM",
+  "session.default-pms.remove": "Remove default PM",
+  "session.default-pms.assetIntro":
+    "Copied from the {type} type’s default PMs when this asset was added. They start switched off, so nothing is due until you switch one on. Changes you make here stay on this asset.",
+  "session.default-pms.assetIntroPhone":
+    "Copied from the {type} type’s default PMs when this asset was added. They start switched off, so nothing is due until you switch one on.",
+  "session.default-pms.assetStartingPoints":
+    "These are starting points, not requirements. Set each one to the maker’s schedule before you switch it on.",
+  "session.default-pms.viewDefaults": "View {type} defaults",
+  "session.default-pms.countOn": {
+    one: "{count} on",
+    other: "{count} on",
+  },
+  "session.default-pms.countOff": {
+    one: "{count} switched off",
+    other: "{count} switched off",
+  },
+  "session.default-pms.switchHint":
+    "Switching on asks you to confirm with the PM title and ID",
+  "session.default-pms.nextDue": "Next due {day}",
+  "session.default-pms.titleAndCode": "{title}, {code}",
+  "session.default-pms.switchOnFor": "Switch on {pm}",
+  "session.default-pms.switchOffFor": "Switch off {pm}",
+  "session.default-pms.showMore": {
+    one: "Show {count} more",
+    other: "Show {count} more",
+  },
+  "session.default-pms.showMoreSteps": {
+    one: "Show {count} more step",
+    other: "Show {count} more steps",
+  },
   "session.pm-interval-proposal.listTwo": "{first} and {second}",
   "session.pm-interval-proposal.listMany": "{rest} and {last}",
   "session.pm-interval-proposal.listJoin": ", ",

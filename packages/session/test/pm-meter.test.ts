@@ -336,6 +336,29 @@ describe("pmTriggers and pmOpensAt", () => {
     assert.ok(opened.open);
     assert.equal(pmOpensAt(opened, "on"), null);
   });
+
+  it("gives a 7-day trigger one day each side and none at 0%; the meter keeps its share (PM rule 7, #1042)", () => {
+    const weekly = plan(
+      { start: 13_400, interval: 500 },
+      { start: "2027-01-08", interval: 7, lead: 3 },
+    );
+    const at = {
+      day: today,
+      reading: 14_280,
+      assets: { compressor: "in_service" as const },
+    };
+    const triggers = pmTriggers(startPm(weekly, at).state, null, today);
+    assert.equal(triggers.time?.window_days, 1);
+    assert.equal(triggers.meter?.window, 50);
+    const none = {
+      ...weekly,
+      time: weekly.time && { ...weekly.time, tolerance_share: 0 },
+    };
+    assert.equal(
+      pmTriggers(startPm(none, at).state, null, today).time?.window_days,
+      0,
+    );
+  });
 });
 
 describe("pmDueOrder", () => {

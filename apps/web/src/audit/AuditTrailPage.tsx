@@ -419,6 +419,8 @@ export interface AuditTrailPageProps {
   nav: ManageNav;
   /** Set when a record's `Open in audit trail` opened the page. */
   initialRecord?: RecordRef | null;
+  /** Set when an agent's `Open in audit trail` opened the page (#573). */
+  initialActor?: string;
   onSignedOut: () => void;
   onRefused: () => void;
   /** How to open an entry's record from here, or undefined when it can't be. */
@@ -438,6 +440,7 @@ export function AuditTrailPage({
   filterRef,
   nav,
   initialRecord,
+  initialActor,
   onSignedOut,
   onRefused,
   openRecord,
@@ -451,7 +454,11 @@ export function AuditTrailPage({
     siteId: site.id,
     timeZone: site.time_zone,
     online,
-    initial: initialRecord ? { record: initialRecord } : undefined,
+    initial: initialRecord
+      ? { record: initialRecord }
+      : initialActor
+        ? { actor: initialActor }
+        : undefined,
     onSignedOut,
     onRefused,
   });

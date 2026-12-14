@@ -231,7 +231,7 @@ describe("which Admin may act on an agent (Foundation rule 10)", () => {
         company: false,
         yours: [d02],
       }),
-      "Only an Admin at D02 and FW1 can change Plant Copilot’s key. You’re Admin at D02.",
+      "Only an Admin at D02 and FW1 can change Plant Copilot’s key and read-only. You’re Admin at D02.",
     );
   });
 
@@ -243,7 +243,7 @@ describe("which Admin may act on an agent (Foundation rule 10)", () => {
         company: false,
         yours: [],
       }),
-      "Only an Admin at D02 and 2 other sites can change Plant Copilot’s key.",
+      "Only an Admin at D02 and 2 other sites can change Plant Copilot’s key and read-only.",
     );
   });
 
@@ -255,7 +255,7 @@ describe("which Admin may act on an agent (Foundation rule 10)", () => {
         company: true,
         yours: [d02],
       }),
-      "Only a company-level Admin can change Lena’s assistant’s key. You’re Admin at D02.",
+      "Only a company-level Admin can change Lena’s assistant’s key and read-only. You’re Admin at D02.",
     );
   });
 
@@ -422,6 +422,7 @@ describe("agent page", () => {
       editing: null,
       busy: null,
       revoking: null,
+      saving: null,
     });
   });
 
@@ -431,6 +432,38 @@ describe("agent page", () => {
     page = agentPageReducer(page, { type: "started", action: "revoke" });
     assert.equal(page.kind === "ready" && page.busy, "issue");
     page = agentPageReducer(page, { type: "refused" });
+    assert.equal(page.kind === "ready" && page.busy, null);
+  });
+
+  it("saves one switch at a time, and lets go of it on Hum's answer (#573)", () => {
+    const plan = {
+      kind: "grant" as const,
+      site_id: D02,
+      action: "planWorkOrders" as const,
+      on: true,
+    };
+    let page = agentPageReducer(openAgentPage(detail), {
+      type: "switch_started",
+      change: plan,
+    });
+    assert.equal(page.kind === "ready" && page.busy, "grant");
+    page = agentPageReducer(page, {
+      type: "switch_started",
+      change: { ...plan, on: false },
+    });
+    page = agentPageReducer(page, {
+      type: "switch_started",
+      change: { kind: "read_only", on: true },
+    });
+    assert.deepEqual(page.kind === "ready" && page.saving, plan);
+    page = agentPageReducer(page, { type: "refused" });
+    assert.equal(page.kind === "ready" && page.saving, null);
+    page = agentPageReducer(page, {
+      type: "switch_started",
+      change: { kind: "read_only", on: true },
+    });
+    page = agentPageReducer(page, { type: "answered", agent: detail });
+    assert.equal(page.kind === "ready" && page.saving, null);
     assert.equal(page.kind === "ready" && page.busy, null);
   });
 

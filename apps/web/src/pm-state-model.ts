@@ -1,10 +1,9 @@
 import { t } from "@hum/i18n/web";
 import {
   assetStateLabels,
-  type Pm,
   type PmControlRefusal,
   type PmPausedBy,
-  type PmRowOpenOrder,
+  type PmRow,
   type PmSwitchMove,
   type PmView,
   pmControlRefusal,
@@ -29,7 +28,10 @@ export interface PmStateNote {
   order?: { id: string; code: string | null };
 }
 
-export function pmStateNotes(view: PmView, timeZone: string): PmStateNote[] {
+export function pmStateNotes(
+  view: PmView<PmRow>,
+  timeZone: string,
+): PmStateNote[] {
   if (view.state === "ended")
     return [
       {
@@ -75,7 +77,7 @@ export function pmStateNotes(view: PmView, timeZone: string): PmStateNote[] {
   return notes;
 }
 
-export function pmRowNotes(view: PmView): string[] {
+export function pmRowNotes(view: PmView<PmRow>): string[] {
   const { pm, pausedBy, state } = view;
   if (state === "ended") return [];
   const notes: string[] = [];
@@ -97,17 +99,10 @@ export function pmOrderPausedBy(state: string | undefined): PmPausedBy | null {
   return state === "out_of_service" || state === "in_storage" ? state : null;
 }
 
-export function pmRowOf(detail: PmDetail): Pm {
-  const open: PmRowOpenOrder | null = detail.open && {
-    ...detail.open,
-    due_reading: null,
-    tolerance_reading: null,
-    reading_from: null,
-    reading_through: null,
-  };
+export function pmRowOf(detail: PmDetail): PmRow {
   return {
     ...detail.pm,
-    open_work_order: open,
+    open_work_order: detail.open,
     last_outcome: detail.outcomes[0] ?? null,
   };
 }

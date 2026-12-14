@@ -40,7 +40,7 @@ CONSTANTS
   Lead,       \* lead time in days, shorter than the interval (PM rule 4)
   MInterval,  \* meter interval
   MLead,      \* the meter's lead, in reading (PM rule 4)
-  Tolerance,  \* the tolerance window each side, whole days or reading (PM rule 7)
+  Share,      \* the tolerance share each side, in percent of each trigger's interval (PM rule 7)
   Back,       \* how many days before day 0 the PM may start: a set, 0 for today
   MBack,      \* how far past its start reading the meter may be on day 0: a set
   Roll,       \* what a rollover or replacement adds to the dial, once per run
@@ -70,10 +70,25 @@ AssetsOf == IF kind = "asset" THEN {"a1"} ELSE {"a1", "a2"}
 Routes == {x \in SUBSET {"a1", "a2", "a3"} : Cardinality(x) \in 1..2}
 \* `from` is the day the work order was made (created_day), kept only with Edits.
 NoOpen == [on |-> FALSE, c |-> 0, due |-> Null, mdue |-> Null, next |-> Null, from |-> Null,
-           paused |-> FALSE, cps |-> {}]
+           paused |-> FALSE, cps |-> {}, win |-> 0]
 NoDone == [to |-> 0, mdue |-> Null, gov |-> "none", late |-> FALSE]
 Max(a, b) == IF a > b THEN a ELSE b
 Min(a, b) == IF a < b THEN a ELSE b
+
+\* PM rule 7's window each side of the due point: the share of the interval, in whole days or
+\* units. Days and readings are whole, so the floor scores as the exact share does. A time
+\* trigger of 7 days or longer gets at least one day, unless the share is 0% (#1042). The rules
+\* judge on these.
+TimeWindow ==
+  IF Interval >= 7 /\ Share > 0 THEN Max((Share * Interval) \div 100, 1)
+  ELSE (Share * Interval) \div 100
+MeterWindow == (Share * MInterval) \div 100
+
+\* pmTimeWindow and pmMeterWindow, as the engine works them out.
+PmTimeWindow == IF Mutant = "no_weekly_minimum" THEN (Share * Interval) \div 100 ELSE TimeWindow
+PmMeterWindow ==
+  IF Mutant = "meter_weekly_minimum" /\ Interval >= 7 /\ Share > 0 THEN Max(MeterWindow, 1)
+  ELSE MeterWindow
 
 (* --- The engine's helpers --- *)
 
@@ -161,14 +176,16 @@ AddEff(R, e) == [R EXCEPT !.effs = Append(@, e)]
 
 (* --- evaluate --- *)
 
-\* createWorkOrder: a combined PM's catch-up grid is the time trigger's.
+\* createWorkOrder: a combined PM's catch-up grid is the time trigger's. The work order records
+\* the days each side of its due date (`pm_tolerance_days`, PM rule 7).
 CreateWO(R) ==
   LET s == R.s
       nxt == IF mode = "fixed" \/ Mutant = "floating_catch_up"
              THEN (IF HasTime THEN s.due + Interval ELSE s.mdue + MInterval) ELSE Null
       o == [on |-> TRUE, c |-> s.cycle, due |-> s.due, mdue |-> s.mdue, next |-> nxt,
             from |-> IF Edits THEN s.day ELSE Null, paused |-> FALSE,
-            cps |-> IF kind = "route" THEN LiveAssets(s) ELSE {}]
+            cps |-> IF kind = "route" THEN LiveAssets(s) ELSE {},
+            win |-> PmTimeWindow]
   IN AddEff([R EXCEPT !.s.open = o],
             [type |-> "create", c |-> s.cycle, due |-> s.due, mdue |-> s.mdue, day |-> s.day,
              r |-> s.r, rb |-> R.rb, off |-> Off(s)])
@@ -246,12 +263,17 @@ AdvanceR(R, v) == Evaluate([R EXCEPT !.s.r = v, !.rb = R.s.r])
 
 (* --- The events --- *)
 
-\* score: on time, early or late on the governing trigger's window (PM rule 7).
+Within(at, due, win) ==
+  IF at < due - win THEN "early" ELSE IF at > due + win THEN "late" ELSE "on_time"
+
+\* score: on time, early or late on the governing trigger's window (PM rule 7); the calendar's is
+\* the one the work order recorded (`window_days` on the complete event).
+Score(s, gov) ==
+  LET g == IF Mutant = "score_on_calendar" /\ HasTime THEN "time" ELSE gov
+  IN IF g = "time" THEN Within(s.day, s.due, s.open.win) ELSE Within(s.r, s.mdue, PmMeterWindow)
+\* The rules' own score, on the windows PM rule 7 gives, kept apart from the engine's.
 ScoreOn(s, gov) ==
-  LET at == IF gov = "time" THEN s.day ELSE s.r
-      due == IF gov = "time" THEN s.due ELSE s.mdue
-  IN IF at < due - Tolerance THEN "early" ELSE IF at > due + Tolerance THEN "late" ELSE "on_time"
-Score(s, gov) == ScoreOn(s, IF Mutant = "score_on_calendar" /\ HasTime THEN "time" ELSE gov)
+  IF gov = "time" THEN Within(s.day, s.due, TimeWindow) ELSE Within(s.r, s.mdue, MeterWindow)
 
 \* advanceAfterCompletion (PM rule 3, Never behind). `last` is the last confirmed reading, which
 \* is past the completion's own when the work was finished offline and synced late: a due reading
@@ -295,7 +317,9 @@ StopOutcomes(s, gov, decs) ==
             ELSE IF decs[x] = StopSkipped THEN "skipped"
             ELSE IF Mutant = "checkpoint_scored_by_close" THEN Score(s, gov)
             ELSE Score([s EXCEPT !.day = IF Mutant = "checkpoint_day_unheld" THEN decs[x]
-                                         ELSE Min(s.day, Max(s.open.from, decs[x]))], gov)]
+                                         ELSE Min(s.day, Max(s.open.from, decs[x])),
+                                 !.open.win = IF Mutant = "checkpoint_share_window"
+                                              THEN (Share * Interval) \div 100 ELSE @], gov)]
      : x \in {y \in s.open.cps : s.assets[y] # "retired"}}
 
 \* complete, at the reading in force then
@@ -524,8 +548,8 @@ RuleStop(r, a) ==
   ELSE LET at == CASE r.decs[a] < r.from -> r.from
                    [] r.decs[a] > r.s0.day -> r.s0.day
                    [] OTHER -> r.decs[a]
-       IN CASE at < r.s0.due - Tolerance -> "early"
-            [] at > r.s0.due + Tolerance -> "late"
+       IN CASE at < r.s0.due - TimeWindow -> "early"
+            [] at > r.s0.due + TimeWindow -> "late"
             [] OTHER -> "on_time"
 
 \* The rules one record breaks; `made0` holds the cycles with a work order so far.
@@ -548,6 +572,12 @@ Breaks(r, made0) ==
   \cup (IF r.rk = "done" /\ r.out = "skipped" THEN {"StopSkipIsNotCycleSkip"} ELSE {})
   \cup (IF Edits /\ r.rk = "done" /\ \E cp \in r.cps : cp.out # RuleStop(r, cp.a)
         THEN {"CheckpointScoredOnItsDay"} ELSE {})
+  \* PM rule 7 in the ticket's words (#1042), not through TimeWindow: a completion the calendar
+  \* governed, every 7 days or longer at a share above 0%, from the day before to the day after
+  \* its due day is on time.
+  \cup (IF /\ r.rk = "done" /\ r.rgov = "time" /\ Interval >= 7 /\ Share > 0
+           /\ r.s0.day >= r.s0.due - 1 /\ r.s0.day <= r.s0.due + 1 /\ r.out # "on_time"
+        THEN {"WeeklyWindowAtLeastADay"} ELSE {})
 
 Ix(seq) == 1..Len(seq)
 Upto(D, d) == {x \in D : x < d}
@@ -942,6 +972,9 @@ CatchUpKeepsUp ==
 GoverningTriggerMovesOn == "GoverningTriggerMovesOn" \notin h.broken
 \* A cycle is scored on the window of the trigger that governed it (PM rule 7).
 ScoredOnGoverningTrigger == "ScoredOnGoverningTrigger" \notin h.broken
+\* A weekly PM is on time from the day before to the day after its due day, unless its share is 0%
+\* (PM rule 7, #1042).
+WeeklyWindowAtLeastADay == "WeeklyWindowAtLeastADay" \notin h.broken
 \* A due reading still ahead never moves but by a completion, a skip, a cycle the meter ended, a
 \* correction or a rollover: a pause keeps it, also when the calendar passed (PM rule 9).
 MeterDueKept == "MeterDueKept" \notin h.broken
@@ -1016,6 +1049,17 @@ NeverFloatingOpensDue == ~(Shape = "meter" /\ mode = "floating" /\ OpensDue)
 NeverCombinedOpensDue ==
   ~(/\ Shape = "both" /\ mode = "fixed" /\ OpensDue /\ pm.done.gov = "meter"
     /\ pm.open.mdue = pm.done.mdue + MInterval /\ pm.open.mdue # pm.lcr + MInterval)
+\* A weekly completion on time the day before its due day, and one the day after (PM rule 7,
+\* #1042). A fixed PM completed within a day of its due day is next due one interval on.
+WeeklyOnTime(d) ==
+  /\ Interval >= 7 /\ mode = "fixed" /\ pm.lcd = pm.day /\ pm.day = pm.due - Interval + d
+  /\ \E x \in h.last : x.rk = "done" /\ x.gov = "time" /\ x.out = "on_time"
+NeverWeeklyOnTimeDayBefore == ~WeeklyOnTime(-1)
+NeverWeeklyOnTimeDayAfter == ~WeeklyOnTime(1)
+\* A stop on time on a cycle closed the day before its due day, so the stop was done before that
+\* day too: it has the order's window, not the plain share (#522).
+NeverStopOnTimeBeforeDue ==
+  ~(WeeklyOnTime(-1) /\ \E x \in h.last : x.rk = "done" /\ "on_time" \in x.cps)
 \* A rollover and a late confirmation, each with a work order open.
 NeverShiftedWhileOpen == ~(h.act = "shift" /\ pm.open.on)
 NeverCorrectedWhileOpen == ~(h.act = "correct" /\ pm.open.on)

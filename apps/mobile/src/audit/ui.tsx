@@ -4,6 +4,7 @@ import {
   auditEntryTitle,
   auditProposedBy,
   auditSourceName,
+  auditUnderGrant,
   commentActivity,
   humMarkTiles,
   spokenText,
@@ -87,6 +88,8 @@ export interface AuditAccess {
   writes: number;
   /** Manager and Admin: `Open in audit trail` on a record. */
   onOpenTrail: ((record: RecordPick) => void) | null;
+  /** Admin: an agent's `Open in audit trail`, filtered to the agent (#573). */
+  onOpenAgentTrail?: ((agent: { id: string; name: string }) => void) | null;
   /** Opens the record through the shell, if it is available here. */
   openRecord?: (entry: AuditEntryView) => (() => void) | undefined;
   /** This phone's queued and refused changes to one record; a new function when they change. */
@@ -408,6 +411,7 @@ export function EntryRow({
   const { shown, more } = shownFields(fields);
   const several = fields.length > 1;
   const proposedBy = auditProposedBy(entry);
+  const underGrant = auditUnderGrant(entry);
   const record = [entry.code, entry.name].filter(Boolean).join(" ");
   const codeLead = `${entry.code} `;
   const quoted = entryCopy.quoted(entry.reason ?? "");
@@ -423,6 +427,7 @@ export function EntryRow({
     meta,
     entry.ai?.line,
     proposedBy,
+    underGrant,
     ...fields.map((field) => {
       const before = auditFieldHasBefore(field, entry.clash === true)
         ? `${entry.clash ? entryCopy.alreadyInHum : entryCopy.was} ${field.before ?? entryCopy.empty}, `
@@ -491,6 +496,11 @@ export function EntryRow({
         {proposedBy ? (
           <HumText type="body" color={colors.textSecondary}>
             {proposedBy}
+          </HumText>
+        ) : null}
+        {underGrant ? (
+          <HumText type="body" color={colors.textSecondary}>
+            {underGrant}
           </HumText>
         ) : null}
         {shown.map((field) => (
@@ -1304,6 +1314,7 @@ export function EntryScreen({
     ios || scheme === "dark" ? colors.canvas : colors.surfaceElevated;
   const openLabel = entryCopy.open(entry.name);
   const proposedBy = auditProposedBy(entry);
+  const underGrant = auditUnderGrant(entry);
   const codeLead = `${entry.code} `;
   const quoted = entryCopy.quoted(entry.reason ?? "");
   return (
@@ -1401,6 +1412,11 @@ export function EntryScreen({
           {proposedBy ? (
             <HumText type="body" color={colors.textSecondary}>
               {proposedBy}
+            </HumText>
+          ) : null}
+          {underGrant ? (
+            <HumText type="body" color={colors.textSecondary}>
+              {underGrant}
             </HumText>
           ) : null}
           {auditDisplayFields(entry).length > 0 ? (
