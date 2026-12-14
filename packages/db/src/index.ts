@@ -16,6 +16,7 @@ export {
   withActor,
 } from "./records.ts";
 export {
+  BOOKKEEPING_TABLES,
   checkSchemaContract,
   EXEMPT_TABLES,
   formatViolations,

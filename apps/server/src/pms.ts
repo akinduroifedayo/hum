@@ -70,6 +70,7 @@ import { asSystem } from "./close-out.ts";
 import { emitEvent } from "./events.ts";
 import { type Meter, readMeterHistory } from "./meter-history.ts";
 import { aiMarksOf, linkedProcedures } from "./pm-ai-marks.ts";
+import { INTERVAL_APPROVAL_SQL } from "./pm-interval-proposal.ts";
 import {
   createCheckpoints,
   routeDecisions,
@@ -2292,12 +2293,19 @@ export function createPmsService(pool: Pool, now = Date.now) {
         return { error: "not_found" };
       const pm = await readPm(pool, site, id);
       if (!pm) return { error: "not_found" };
-      const result = await pool.query<PmVersion>(
-        `SELECT id, number, created_at, created_by, created_by_name
-          FROM pm_version WHERE pm_id=$1 ORDER BY number DESC`,
+      const result = await pool.query<
+        PmVersion & { interval_proposal: object | null }
+      >(
+        `SELECT v.id, v.number, v.created_at, v.created_by, v.created_by_name,
+            ${INTERVAL_APPROVAL_SQL} AS interval_proposal
+          FROM pm_version v WHERE v.pm_id=$1 ORDER BY v.number DESC`,
         [pm.id],
       );
-      return { versions: result.rows };
+      return {
+        versions: result.rows.map(({ interval_proposal, ...row }) =>
+          interval_proposal ? { ...row, interval_proposal } : row,
+        ),
+      };
     },
 
     async version(person: string, site: string, id: string, number: string) {

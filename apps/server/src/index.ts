@@ -51,6 +51,8 @@ import { createNotificationSettingsService } from "./notification-settings.ts";
 import { dispatchEvents, pruneNotifications } from "./notifications.ts";
 import { createPeopleService } from "./people.ts";
 import { createPmDraftsService } from "./pm-ai-draft.ts";
+import { sweepIntervalProposals } from "./pm-interval-look.ts";
+import { createPmIntervalProposalsService } from "./pm-interval-proposal.ts";
 import { createRoutesService } from "./pm-routes.ts";
 import { sweepPmSummaries } from "./pm-summary.ts";
 import { createPmsService, runPmSweep } from "./pms.ts";
@@ -216,6 +218,10 @@ const siteMail = notificationMailer
   : undefined;
 // The SMTP sender connects only to the address resolved here, once.
 const mailTarget = async (host: string) => (await lookup(host)).address;
+const intervalGateway = createAiGateway({
+  pool,
+  ...(devAi ?? { config: aiConfig }),
+});
 const push =
   aiConfig.install === "self_host"
     ? createPushService({ pool, notifications, relay })
@@ -262,6 +268,11 @@ const services = databaseUrl
         }),
         pms: createPmsService(pool),
         pagesOf: createDocumentPages({ pool }),
+      }),
+      pmIntervalProposals: createPmIntervalProposalsService({
+        pool,
+        gateway: intervalGateway,
+        pms: createPmsService(pool),
       }),
       aiAcceptance: createAiAcceptance(
         pool,
@@ -441,6 +452,23 @@ const pmSummarySweep = services
   : undefined;
 void sweepPmSummary();
 
+let sweepingIntervalProposals = false;
+const sweepIntervalProposal = async () => {
+  if (!services || sweepingIntervalProposals) return;
+  sweepingIntervalProposals = true;
+  try {
+    await sweepIntervalProposals(pool, intervalGateway, new Date());
+  } catch (err) {
+    console.error("could not look at PM intervals:", err);
+  } finally {
+    sweepingIntervalProposals = false;
+  }
+};
+const intervalProposalSweep = services
+  ? setInterval(sweepIntervalProposal, 60 * 1000).unref()
+  : undefined;
+void sweepIntervalProposal();
+
 // Notifications (#413): events become inbox rows within a second, and
 // rows past their 90 days go once at start, then daily (rule 11). New rows
 // that may push go to the relay on a self-hosted server (#414); Hum Cloud's
@@ -535,6 +563,7 @@ function shutdown() {
   clearInterval(pmSweep);
   clearInterval(dueWorkSweep);
   clearInterval(pmSummarySweep);
+  clearInterval(intervalProposalSweep);
   clearInterval(notificationDispatch);
   clearInterval(notificationPrune);
   clearInterval(mailDispatch);

@@ -15,19 +15,35 @@ export interface AiKept {
   cleared: number;
 }
 
+/** What people did with Hum's interval proposals over the last `days` (#526). */
+export interface AiProposalsDecided {
+  days: number;
+  /** Approved as Hum proposed them: approval saves the proposal unchanged. */
+  approved: number;
+  dismissed: number;
+}
+
 export type AiAcceptance = ReturnType<typeof createAiAcceptance>;
 
 /**
  * Each AI feature at a site, whether it is on, and how often its drafts are
  * kept unchanged (AI rule 6), for Managers and Admins. A field counts once
- * its draft is approved, by the last decision on it.
+ * its draft is approved, by the last decision on it. Interval proposals count
+ * as approved or dismissed (#526).
  */
 export function createAiAcceptance(pool: Pool, gateway: AiGateway) {
   return async (
     person: string,
     site: string,
   ): Promise<
-    | { features: { feature: AiFeature; on: boolean; kept: AiKept | null }[] }
+    | {
+        features: {
+          feature: AiFeature;
+          on: boolean;
+          kept: AiKept | null;
+          proposals?: AiProposalsDecided;
+        }[];
+      }
     | { error: "not_found" | "role_refused" }
   > => {
     const visible = await pool.query(
@@ -52,6 +68,15 @@ export function createAiAcceptance(pool: Pool, gateway: AiGateway) {
       [site, DAYS],
     );
     const drafts = counted.rows[0];
+    const decided = await pool.query<Omit<AiProposalsDecided, "days">>(
+      `SELECT count(*) FILTER (WHERE state = 'approved')::int AS approved,
+          count(*) FILTER (WHERE state = 'dismissed')::int AS dismissed
+        FROM pm_interval_proposal
+        WHERE site_id = $1 AND state <> 'ready'
+          AND decided_at > now() - make_interval(days => $2)`,
+      [site, DAYS],
+    );
+    const proposals = decided.rows[0];
     return {
       features: await Promise.all(
         aiFeatures.map(async (feature) => ({
@@ -61,6 +86,8 @@ export function createAiAcceptance(pool: Pool, gateway: AiGateway) {
             feature === "pm_drafts" && drafts
               ? { days: DAYS, ...drafts }
               : null,
+          ...(feature === "pm_interval_proposals" &&
+            proposals && { proposals: { days: DAYS, ...proposals } }),
         })),
       ),
     };
