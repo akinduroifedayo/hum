@@ -347,6 +347,14 @@ export function SignedIn({
     null,
   );
   const [auditRecord, setAuditRecord] = useState<RecordPick | null>(null);
+  // `View <Type> defaults` on an asset: the type's Back returns to the asset.
+  const [typeFrom, setTypeFrom] = useState<{
+    typeId: string;
+    assetName: string;
+  } | null>(null);
+  useEffect(() => {
+    if (screen !== "asset-types") setTypeFrom(null);
+  }, [screen]);
   const [labelScreen, setLabelScreen] = useState<
     | {
         kind: "print";
@@ -2337,6 +2345,15 @@ export function SignedIn({
             syncedAt={profile.syncedAt}
             workOrders={workOrders}
             pms={pms}
+            onViewTypeDefaults={
+              offered.includes("asset-types")
+                ? (typeId, assetName) => {
+                    setAuditRecord(null);
+                    setTypeFrom({ typeId, assetName });
+                    setScreen("asset-types");
+                  }
+                : undefined
+            }
             ownRequests={
               opened &&
               (requester || myRequests?.length || myQueuedRequests.length)
@@ -2513,8 +2530,12 @@ export function SignedIn({
               connection={connection}
               audit={recordAudit}
               initialTypeId={
-                auditRecord?.table === "asset_type" ? auditRecord.id : undefined
+                typeFrom?.typeId ??
+                (auditRecord?.table === "asset_type"
+                  ? auditRecord.id
+                  : undefined)
               }
+              typeBack={typeFrom?.assetName}
               onCount={() =>
                 setCatalog({
                   scope: typesScope,

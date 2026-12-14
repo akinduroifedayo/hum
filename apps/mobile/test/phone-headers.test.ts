@@ -172,6 +172,7 @@ describe("one pushed-screen header on iPhone and Android (#672, #673)", () => {
       {
         "work-orders/TodayScreen.tsx": 1, // a card's More, not a bar's
         "asset-types/ui.tsx": 1, // a field row's menu, not a bar's
+        "asset-types/DefaultPmSheet.tsx": 2, // a default PM step's menu, ⋯ on iOS and ⋮ on Android
         "inbox/NotificationFeed.tsx": 1, // a feed row's Mark read menu (#824 G2)
         "meters/MeterPage.tsx": 1, // a reading row's Void menu (#517)
       },

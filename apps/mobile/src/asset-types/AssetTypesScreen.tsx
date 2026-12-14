@@ -71,6 +71,8 @@ interface AssetTypesScreenProps {
   /** Hum's audit trail at this site, for each type's Activity. */
   audit?: AuditAccess | null;
   initialTypeId?: string;
+  /** Opened from an asset on its type: the type's Back names the asset and leaves. */
+  typeBack?: string;
   onCount: (count: number) => void;
   onLost: (error: "signed_out" | "session_ended") => void;
   onClose: () => void;
@@ -93,6 +95,7 @@ function SiteAssetTypes({
   connection,
   audit = null,
   initialTypeId,
+  typeBack,
   onCount,
   onLost,
   onClose,
@@ -212,7 +215,12 @@ function SiteAssetTypes({
       }}
       onUnreachable={unreachable}
       onLost={onLost}
-      onBack={() => setOpenId(null)}
+      backLabel={typeBack}
+      onBack={typeBack ? onClose : () => setOpenId(null)}
+      onNewType={() => {
+        setOpenId(null);
+        setCreating("");
+      }}
       audit={audit}
     />
   ) : null;

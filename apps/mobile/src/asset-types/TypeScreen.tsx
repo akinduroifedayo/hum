@@ -11,6 +11,7 @@ import {
 import { spacing } from "@hum/tokens";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  AccessibilityInfo,
   Alert,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
@@ -47,6 +48,17 @@ import {
   typePage,
   typesScreen,
 } from "./copy.ts";
+import { DefaultPmSheet } from "./DefaultPmSheet";
+import { DefaultPmsSection } from "./DefaultPmsSection";
+import {
+  type DefaultPmSheetOpen,
+  defaultPmGone,
+  defaultPmMenu,
+  defaultPmMovedSpoken,
+  defaultPmSheetNow,
+  defaultPmsLook,
+  openDefaultPmSheet,
+} from "./default-pms.ts";
 import { FieldSheet } from "./FieldSheet";
 import { type Refusal, refusal } from "./form.ts";
 import { showMenu } from "./menu";
@@ -61,12 +73,20 @@ import {
   moves,
   timeLabel,
 } from "./page.ts";
+import { RemoveDefaultPmSheet } from "./RemoveDefaultPmSheet";
 import { RemoveFieldSheet } from "./RemoveFieldSheet";
+import {
+  SparePartsRow,
+  TypeRows,
+  type TypeSubPage,
+  typeSubPageTitle,
+} from "./TypeSubPages";
 import {
   CritChip,
   Fab,
   InfoRow,
   OptionSheet,
+  SecondaryAction,
   Section,
   SkeletonRows,
   Tabs,
@@ -89,7 +109,10 @@ type Overlay =
   | { kind: "field-menu"; fieldId: string }
   | { kind: "more" }
   | { kind: "criticality" }
-  | { kind: "edit-type" };
+  | { kind: "edit-type" }
+  | DefaultPmSheetOpen
+  | { kind: "default-pm-menu"; pmId: string }
+  | { kind: "remove-default-pm"; pmId: string };
 
 type Load = "asking" | "answered" | "unreachable" | "failed";
 
@@ -108,6 +131,8 @@ export function TypeScreen({
   onUnreachable,
   onLost,
   onBack,
+  backLabel = typePage.back,
+  onNewType,
   audit = null,
 }: {
   id: string;
@@ -126,6 +151,9 @@ export function TypeScreen({
   onUnreachable: () => void;
   onLost: (error: "signed_out" | "session_ended") => void;
   onBack: () => void;
+  /** Where Back goes, when it is not the list of asset types. */
+  backLabel?: string;
+  onNewType?: () => void;
   /** Hum's audit trail at this site: Activity uses its one entry layout. */
   audit?: AuditAccess | null;
 }) {
@@ -141,6 +169,7 @@ export function TypeScreen({
   const activity = useRecordActivity(audit, "asset_type", id);
   const trailActivity = audit?.maySee === true;
   const [overlay, setOverlay] = useState<Overlay | null>(null);
+  const [page, setPage] = useState<TypeSubPage | null>(null);
   const [problem, setProblem] = useState<{
     text: string;
     retry?: () => void;
@@ -217,8 +246,9 @@ export function TypeScreen({
 
   const close = useCallback(() => {
     if (overlay) setOverlay(null);
+    else if (page) setPage(null);
     else onBack();
-  }, [overlay, onBack]);
+  }, [overlay, page, onBack]);
   useBack(close);
 
   /** Sends one change on the version shown. Edits never wait offline. */
@@ -260,13 +290,14 @@ export function TypeScreen({
   );
 
   /** A change sent from the page itself (move, archive, bring back). */
-  const runHere = (command: AssetTypeCommand) => {
+  const runHere = (command: AssetTypeCommand, onOk?: () => void) => {
     setBusy(true);
     setProblem(null);
     run(command).then((outcome) => {
       if (!live.current) return;
       setBusy(false);
-      if (outcome.kind === "unreachable")
+      if (outcome.kind === "ok") onOk?.();
+      else if (outcome.kind === "unreachable")
         setProblem({ text: saveError.noConnection });
       else if (outcome.kind === "refused") {
         const r = outcome.refusal;
@@ -277,15 +308,31 @@ export function TypeScreen({
           retry:
             r.kind === "conflict" || r.kind === "field"
               ? undefined
-              : () => runHere(command),
+              : () => runHere(command, onOk),
         });
       }
     });
   };
 
+  // A remove confirm or menu about a PM someone else removed closes; the
+  // add or edit sheet stays, on the PM it opened with.
+  const gone =
+    type &&
+    (overlay?.kind === "remove-default-pm" ||
+      overlay?.kind === "default-pm-menu") &&
+    defaultPmGone(type.defaultPms, overlay.pmId);
+  useEffect(() => {
+    if (gone) setOverlay(null);
+  }, [gone]);
+
   if (!type)
     return (
-      <Frame title={typePage.back} onBack={onBack} menu={null}>
+      <Frame
+        title={typePage.back}
+        backLabel={backLabel}
+        onBack={onBack}
+        menu={null}
+      >
         <View style={styles.pad}>
           {load === "asking" ? (
             <SkeletonRows rows={5} />
@@ -303,9 +350,10 @@ export function TypeScreen({
 
   const fieldById = (fid: string) => type.fields.find((f) => f.id === fid);
   const archive = archiveAction(type, mayEdit && online);
+  const pinnedEdit = ios && editable && page === null;
   const moreActions = editable
     ? [
-        { id: "edit-type", label: typePage.editType },
+        ...(pinnedEdit ? [] : [{ id: "edit-type", label: typePage.editType }]),
         ...(archive === "hidden"
           ? []
           : [{ id: "archive", label: typePage.archive }]),
@@ -377,6 +425,36 @@ export function TypeScreen({
     )
       setOverlay({ kind: "field-menu", fieldId: field.id });
   };
+
+  const pmById = (pid: string) => type.defaultPms.find((p) => p.id === pid);
+  const pmActions = (pid: string) =>
+    defaultPmMenu(
+      type.defaultPms,
+      type.defaultPms.findIndex((p) => p.id === pid),
+    );
+  const moveDefaultPm = (pid: string, direction: "up" | "down") => {
+    const spoken = defaultPmMovedSpoken(type.defaultPms, pid, direction);
+    runHere({ kind: "move-default-pm", defaultPmId: pid, direction }, () => {
+      if (spoken) AccessibilityInfo.announceForAccessibility(spoken);
+    });
+  };
+  const pickDefaultPm = (pid: string, choice: string) => {
+    setOverlay(null);
+    if (choice === "edit")
+      setOverlay(openDefaultPmSheet(pmById(pid) ?? null, editable));
+    else if (choice === "remove")
+      setOverlay({ kind: "remove-default-pm", pmId: pid });
+    else if (choice === "up" || choice === "down") moveDefaultPm(pid, choice);
+  };
+  const openDefaultPmMenu = (pid: string, title: string) => {
+    if (
+      !showMenu(title, pmActions(pid), typePage.cancel, (choice) =>
+        pickDefaultPm(pid, choice),
+      )
+    )
+      setOverlay({ kind: "default-pm-menu", pmId: pid });
+  };
+  const changed = detail?.defaultPmsChanged ?? null;
 
   const crit = critSummary(type.defaults);
   const drawingName =
@@ -456,6 +534,7 @@ export function TypeScreen({
           : typePage.extraFieldsShort
       }
       count={type.fields.length}
+      bare
       action={
         !ios && editable
           ? {
@@ -580,7 +659,7 @@ export function TypeScreen({
   ) : (
     <Section
       title={typePage.criticalityGroup}
-      bare={type.drawing !== null || type.starter}
+      bare
       action={
         editable
           ? {
@@ -644,53 +723,67 @@ export function TypeScreen({
     </Section>
   );
 
-  const laterSection = archived ? null : ios ? (
-    <Section>
-      <InfoRow label={typePage.spareParts} detail={typePage.laterParts} />
-    </Section>
-  ) : (
-    <Section>
-      <HumText
-        type="meta"
-        color={colors.textSecondary}
-        style={styles.laterNote}
-      >
-        {typePage.laterPartsNote}
-      </HumText>
-    </Section>
+  const defaultPms = (
+    <DefaultPmsSection
+      type={type}
+      look={defaultPmsLook({
+        answered: detail !== null,
+        load,
+        count: type.defaultPms.length,
+      })}
+      mayEdit={mayEdit}
+      editable={editable}
+      changed={
+        changed
+          ? { day: dayLabel(changed.at, site.time_zone), by: changed.by }
+          : null
+      }
+      onOpen={(pm) => setOverlay(openDefaultPmSheet(pm, editable))}
+      onMenu={(pm) => openDefaultPmMenu(pm.id, pm.title)}
+      onMove={(pm, direction) => moveDefaultPm(pm.id, direction)}
+      onAdd={() => setOverlay(openDefaultPmSheet(null, editable))}
+      onRetry={fetchPage}
+    />
   );
 
-  const details = (
-    <>
-      {!type.starter && !archived ? (
-        ios ? (
-          <Section title={typePage.drawingGroup}>{drawingRow}</Section>
-        ) : (
-          <Section bare>{drawingRow}</Section>
-        )
-      ) : null}
-      {ios ? (
-        <>
-          {fieldsSection}
-          {removedSection}
-          {critSection}
-        </>
-      ) : (
-        <>
-          {critSection}
-          {fieldsSection}
-          {removedSection}
-        </>
-      )}
-      {aboutSection}
-      {archived ? null : (
-        <Section bare>
-          <DocumentsEntry owner={{ kind: "asset_type", id, name: type.name }} />
-        </Section>
-      )}
-      {laterSection}
-    </>
-  );
+  const details =
+    page === null ? (
+      <>
+        {defaultPms}
+        <TypeRows
+          fields={type.fields.length}
+          level={crit?.level ?? null}
+          archived={archived}
+          onOpen={setPage}
+        />
+      </>
+    ) : page === "fields" ? (
+      <>
+        {fieldsSection}
+        {removedSection}
+      </>
+    ) : page === "criticality" ? (
+      critSection
+    ) : (
+      <>
+        {!type.starter && !archived ? (
+          ios ? (
+            <Section title={typePage.drawingGroup}>{drawingRow}</Section>
+          ) : (
+            <Section bare>{drawingRow}</Section>
+          )
+        ) : null}
+        {aboutSection}
+        {archived ? null : (
+          <Section bare>
+            <DocumentsEntry
+              owner={{ kind: "asset_type", id, name: type.name }}
+            />
+          </Section>
+        )}
+        {archived ? null : <SparePartsRow />}
+      </>
+    );
 
   const activityList =
     trailActivity && audit ? (
@@ -803,59 +896,54 @@ export function TypeScreen({
   const bringBack = archived && mayEdit && online;
   const field =
     overlay && "fieldId" in overlay ? fieldById(overlay.fieldId) : undefined;
+  const pm =
+    overlay && "pmId" in overlay && overlay.pmId !== null
+      ? pmById(overlay.pmId)
+      : undefined;
+  const sheet =
+    overlay?.kind === "default-pm"
+      ? defaultPmSheetNow({
+          pms: type.defaultPms,
+          opened: overlay.opened,
+          mayEdit,
+          archived,
+        })
+      : null;
 
-  return (
-    <Frame
-      title={null}
-      onBack={onBack}
-      onScroll={tab === "activity" ? activity.onScroll : undefined}
-      menu={moreActions.length > 0 ? openMore : null}
-      bottomPad={bringBack && !ios ? spacing["3xl"] * 2 : 0}
-      bar={
-        bringBack && ios ? (
-          <PinnedActionBar>
-            <WideButton
-              label={typePage.bringBack}
-              icon="history"
-              busy={busy}
-              onPress={() => runHere({ kind: "restore" })}
-            />
-          </PinnedActionBar>
-        ) : null
-      }
-      pinned={
-        bringBack && !ios ? (
-          <View style={[styles.fabSlot, { bottom: bottomInset + spacing.lg }]}>
-            <Fab
-              label={typePage.bringBack}
-              icon="history"
-              onPress={() => runHere({ kind: "restore" })}
-            />
-          </View>
-        ) : null
-      }
-    >
-      {nameplate}
-      <View style={ios ? null : styles.tabsEdge}>
-        <Tabs
-          value={tab}
-          onChange={setTab}
-          tabs={[
-            { value: "details", label: typePage.details },
-            {
-              value: "activity",
-              label: trailActivity
-                ? activityTabLabel(activity)
-                : activityCount === undefined
-                  ? typePage.activity
-                  : typePage.activityCount(activityCount),
-            },
-          ]}
+  const overlays = (
+    <>
+      {overlay?.kind === "default-pm" && sheet ? (
+        <DefaultPmSheet
+          type={type}
+          pm={sheet.pm}
+          read={overlay.read}
+          block={sheet.block}
+          organisation={view.organisation.name}
+          run={run}
+          online={online}
+          onDone={() => setOverlay(null)}
+          onClose={() => setOverlay(null)}
         />
-      </View>
-      {banners}
-      {tab === "details" ? details : activityList}
-
+      ) : null}
+      {overlay?.kind === "remove-default-pm" && pm ? (
+        <RemoveDefaultPmSheet
+          type={type}
+          pm={pm}
+          organisation={view.organisation.name}
+          run={run}
+          online={online}
+          onDone={() => setOverlay(null)}
+          onClose={() => setOverlay(null)}
+        />
+      ) : null}
+      {overlay?.kind === "default-pm-menu" && pm ? (
+        <OptionSheet
+          title={pm.title}
+          options={pmActions(pm.id)}
+          onPick={(choice) => pickDefaultPm(pm.id, choice)}
+          onClose={() => setOverlay(null)}
+        />
+      ) : null}
       {overlay?.kind === "add-field" ||
       (overlay?.kind === "edit-field" && field) ? (
         <FieldSheet
@@ -920,12 +1008,98 @@ export function TypeScreen({
           {typePage.moving}
         </HumText>
       ) : null}
+    </>
+  );
+
+  if (page)
+    return (
+      <Frame
+        title={typeSubPageTitle(page)}
+        backLabel={type.name}
+        onBack={() => setPage(null)}
+        menu={null}
+      >
+        {banners}
+        {details}
+        {overlays}
+      </Frame>
+    );
+
+  return (
+    <Frame
+      title={null}
+      backLabel={backLabel}
+      onBack={onBack}
+      onScroll={tab === "activity" ? activity.onScroll : undefined}
+      menu={moreActions.length > 0 ? openMore : null}
+      bottomPad={bringBack && !ios ? spacing["3xl"] * 2 : 0}
+      bar={
+        bringBack && ios ? (
+          <PinnedActionBar>
+            <WideButton
+              label={typePage.bringBack}
+              icon="history"
+              busy={busy}
+              onPress={() => runHere({ kind: "restore" })}
+            />
+          </PinnedActionBar>
+        ) : pinnedEdit ? (
+          <PinnedActionBar>
+            <SecondaryAction
+              label={typePage.editType}
+              align="stretch"
+              onPress={() => setOverlay({ kind: "edit-type" })}
+            />
+            {onNewType ? (
+              <WideButton
+                label={typesScreen.newType}
+                icon="plus"
+                onPress={onNewType}
+              />
+            ) : null}
+          </PinnedActionBar>
+        ) : null
+      }
+      pinned={
+        bringBack && !ios ? (
+          <View style={[styles.fabSlot, { bottom: bottomInset + spacing.lg }]}>
+            <Fab
+              label={typePage.bringBack}
+              icon="history"
+              onPress={() => runHere({ kind: "restore" })}
+            />
+          </View>
+        ) : null
+      }
+    >
+      {nameplate}
+      <View style={ios ? null : styles.tabsEdge}>
+        <Tabs
+          value={tab}
+          onChange={setTab}
+          tabs={[
+            { value: "details", label: typePage.details },
+            {
+              value: "activity",
+              label: trailActivity
+                ? activityTabLabel(activity)
+                : activityCount === undefined
+                  ? typePage.activity
+                  : typePage.activityCount(activityCount),
+            },
+          ]}
+        />
+      </View>
+      {banners}
+      {tab === "details" ? details : activityList}
+      {overlays}
     </Frame>
   );
 }
 
 function Frame({
   title,
+  backLabel,
   onBack,
   menu,
   bar = null,
@@ -935,6 +1109,7 @@ function Frame({
   children,
 }: {
   title: string | null;
+  backLabel: string;
   onBack: () => void;
   menu: (() => void) | null;
   onScroll?: (e: NativeSyntheticEvent<NativeScrollEvent>) => void;
@@ -955,7 +1130,7 @@ function Frame({
       <ScreenBar
         kind="screen"
         title={title}
-        back={{ label: typePage.back, onPress: onBack }}
+        back={{ label: backLabel, onPress: onBack }}
         trailing={
           menu ? (
             <MoreControl label={typePage.more} onPress={menu} />
@@ -1069,7 +1244,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.md,
   },
-  laterNote: { paddingHorizontal: spacing.lg, paddingVertical: spacing.md },
   level: {
     flexDirection: "row",
     alignItems: "center",

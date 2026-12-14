@@ -470,6 +470,7 @@ export function Press({
   onPressOut,
   hitSlop,
   largeContentTitle,
+  actions,
   style,
   pressedStyle,
   ref,
@@ -485,6 +486,11 @@ export function Press({
   onPressOut?: () => void;
   hitSlop?: number;
   largeContentTitle?: string;
+  /** Custom actions for VoiceOver and TalkBack, by name. */
+  actions?: {
+    list: { name: string; label: string }[];
+    on: (name: string) => void;
+  };
   style?: StyleProp<ViewStyle>;
   pressedStyle?: StyleProp<ViewStyle>;
   /** For moving screen reader focus to the button. */
@@ -526,6 +532,10 @@ export function Press({
       hitSlop={hitSlop}
       accessibilityShowsLargeContentViewer={largeContentTitle !== undefined}
       accessibilityLargeContentTitle={largeContentTitle}
+      accessibilityActions={actions?.list}
+      onAccessibilityAction={
+        actions ? (e) => actions.on(e.nativeEvent.actionName) : undefined
+      }
       style={[style, pressed && pressedStyle, { transform: [{ scale }] }]}
     >
       {children}

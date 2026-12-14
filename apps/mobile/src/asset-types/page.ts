@@ -149,6 +149,12 @@ const actionLabels: Record<string, string> = {
   "edit-field": t("mobile.asset-types.page.actionLabels.edit-field"),
   "move-field": t("mobile.asset-types.page.actionLabels.move-field"),
   "remove-field": t("mobile.asset-types.page.actionLabels.remove-field"),
+  "add-default-pm": t("mobile.asset-types.page.actionLabels.add-default-pm"),
+  "edit-default-pm": t("mobile.asset-types.page.actionLabels.edit-default-pm"),
+  "move-default-pm": t("mobile.asset-types.page.actionLabels.move-default-pm"),
+  "remove-default-pm": t(
+    "mobile.asset-types.page.actionLabels.remove-default-pm",
+  ),
   archive: t("mobile.asset-types.page.actionLabels.archive"),
   restore: t("mobile.asset-types.page.actionLabels.restore"),
   update: t("mobile.asset-types.page.actionLabels.update"),
@@ -231,6 +237,10 @@ export function activityChanges(entry: AssetTypeActivity): string[] {
         : [];
     case "archive":
     case "restore":
+    case "add-default-pm":
+    case "edit-default-pm":
+    case "move-default-pm":
+    case "remove-default-pm":
       return [];
   }
   const lines: string[] = [];

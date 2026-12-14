@@ -7,7 +7,13 @@ import {
   shadows,
   spacing,
 } from "@hum/tokens";
-import { Children, Fragment, isValidElement, type ReactNode } from "react";
+import {
+  Children,
+  type ComponentProps,
+  Fragment,
+  isValidElement,
+  type ReactNode,
+} from "react";
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -24,9 +30,9 @@ import { buttonLook, segmentedLook, segmentsStack } from "../primitives.ts";
 import { useBack } from "../shell/back-handler.ts";
 import { Screen, useBottomInset, useTopInset } from "../shell/frame";
 import { Icon, type IconName } from "../shell/icons";
-import { largeTextScale, touchTarget } from "../shell/layout.ts";
+import { type Lines, largeTextScale, touchTarget } from "../shell/layout.ts";
 import { HumText, Press, useSegmentStack, useShell } from "../shell/ui";
-import { SheetDismiss } from "../sites/ui";
+import { BackControl, SheetDismiss } from "../sites/ui";
 import { fieldForm, saveError, typePage, typesScreen } from "./copy.ts";
 
 export function TypeTile({
@@ -139,6 +145,7 @@ export function Section({
   action,
   foot,
   bare = false,
+  inset = false,
   children,
 }: {
   title?: string;
@@ -147,11 +154,13 @@ export function Section({
   foot?: string;
   /** Android: no hairline above (the first section under tabs). */
   bare?: boolean;
+  /** Android: the rows in an inset white group with hairlines, as on iOS. */
+  inset?: boolean;
   children?: ReactNode;
 }) {
   const { colors, platform, scheme } = useShell();
   const rows = Children.toArray(children).filter(isValidElement);
-  if (platform === "android")
+  if (platform === "android" && !inset)
     return (
       <View
         style={[
@@ -202,9 +211,21 @@ export function Section({
         ))}
       </View>
     );
+  const android = platform === "android";
   return (
-    <View style={styles.section}>
-      {title ? (
+    <View style={[styles.section, android && styles.insetSection]}>
+      {title && android ? (
+        <HumText
+          type="body-large"
+          color={colors.textPrimary}
+          accessibilityRole="header"
+          style={styles.strong}
+        >
+          {count === undefined
+            ? title
+            : `${title} · ${count.toLocaleString("en-US")}`}
+        </HumText>
+      ) : title ? (
         <View style={styles.iosHead}>
           <HumText
             type="meta"
@@ -298,8 +319,8 @@ export function SecondaryAction({
   label: string;
   spoken?: string;
   onPress: () => void;
-  /** Centered under a centered empty state (#822). */
-  align?: "start" | "center";
+  /** Centered under a centered empty state (#822); `stretch` runs full width. */
+  align?: "start" | "center" | "stretch";
 }) {
   const { colors, platform, scheme, motion } = useShell();
   const look = buttonLook(colors, scheme, "secondary", "default", motion);
@@ -310,7 +331,12 @@ export function SecondaryAction({
       style={[
         styles.secondaryAction,
         {
-          alignSelf: align === "center" ? "center" : "flex-start",
+          alignSelf:
+            align === "center"
+              ? "center"
+              : align === "stretch"
+                ? "stretch"
+                : "flex-start",
           minHeight: touchTarget[platform].size,
           backgroundColor: look.backgroundColor,
           borderColor: look.borderColor,
@@ -368,6 +394,9 @@ export function InfoRow({
   menu,
   spoken,
   onPress,
+  onLongPress,
+  actions,
+  labelLines,
   plain = false,
 }: {
   label: string;
@@ -378,6 +407,10 @@ export function InfoRow({
   menu?: { label: string; onPress: () => void };
   spoken?: string;
   onPress?: () => void;
+  /** iOS: the row's menu on a long press. */
+  onLongPress?: () => void;
+  actions?: ComponentProps<typeof Press>["actions"];
+  labelLines?: Lines;
   /**
    * Text only (#304): no press state and no button for VoiceOver or
    * TalkBack, read as its label and value. For a row nothing can act on.
@@ -390,7 +423,11 @@ export function InfoRow({
   const body = (
     <>
       <View style={styles.fill}>
-        <HumText type="body-large" color={colors.textPrimary}>
+        <HumText
+          type="body-large"
+          color={colors.textPrimary}
+          lines={labelLines}
+        >
           {label}
         </HumText>
         {detail ? (
@@ -438,6 +475,8 @@ export function InfoRow({
       <Press
         label={label_}
         onPress={onPress}
+        onLongPress={onLongPress}
+        actions={actions}
         style={[
           styles.row,
           styles.fill,
@@ -917,10 +956,12 @@ export function OptionSheet({
 function SheetBar({
   title,
   cancel,
+  dismiss,
   confirm,
 }: {
   title: string;
   cancel: () => void;
+  dismiss?: SheetDismissal;
   confirm?: {
     label: string;
     disabled: boolean;
@@ -938,11 +979,15 @@ function SheetBar({
       />
       <View style={[styles.sheetBar, { borderBottomColor: colors.hairline }]}>
         <View style={styles.barSide}>
-          <SheetDismiss
-            cancel={typePage.cancel}
-            close={fieldForm.close}
-            onPress={cancel}
-          />
+          {dismiss?.back ? (
+            <BackControl label={dismiss.label} onPress={cancel} />
+          ) : (
+            <SheetDismiss
+              cancel={dismiss?.label ?? typePage.cancel}
+              close={dismiss?.label ?? fieldForm.close}
+              onPress={cancel}
+            />
+          )}
         </View>
         <HumText
           type="title-section"
@@ -984,6 +1029,11 @@ function SheetBar({
 }
 
 /**
+ * How a sheet is left: `Cancel` (Android `×`) by default; a single `Close`
+ * for a sheet that only shows; `back` for a list pushed inside the sheet.
+ */
+export type SheetDismissal = { label: string; back?: boolean };
+/**
  * The No connection note inside an open form (DESIGN.md Actions that need a
  * connection): the primary stays at 45% disabled and what was typed stays.
  */
@@ -1001,6 +1051,8 @@ export function OfflineFormNote() {
 export function FormSheet({
   title,
   confirm,
+  confirmLook = "filled",
+  dismiss,
   onClose,
   bottom = false,
   fullScreenOnIOS = false,
@@ -1016,6 +1068,9 @@ export function FormSheet({
     busy: boolean;
     onPress: () => void;
   };
+  /** Android: `text` for a dialog whose bar action is a text button. */
+  confirmLook?: "filled" | "text";
+  dismiss?: SheetDismissal;
   onClose: () => void;
   bottom?: boolean;
   fullScreenOnIOS?: boolean;
@@ -1030,6 +1085,8 @@ export function FormSheet({
   const ios = platform === "ios";
   const androidBottom = !ios && bottom;
   const bodyInset = androidBottom ? 0 : bottomInset;
+  const text = confirmLook === "text";
+  const confirmInk = text ? colors.textPrimary : colors.ctaPrimaryFg;
   useBack(onClose);
   const body = (
     <KeyboardAvoidingView
@@ -1087,7 +1144,12 @@ export function FormSheet({
             },
           ]}
         >
-          <SheetBar title={title} cancel={onClose} confirm={confirm} />
+          <SheetBar
+            title={title}
+            cancel={onClose}
+            dismiss={dismiss}
+            confirm={confirm}
+          />
           {body}
         </View>
       </Modal>
@@ -1159,11 +1221,15 @@ export function FormSheet({
         ]}
       >
         <View style={styles.androidBar}>
-          <SheetDismiss
-            cancel={typePage.cancel}
-            close={fieldForm.close}
-            onPress={onClose}
-          />
+          {dismiss?.back ? (
+            <BackControl label={dismiss.label} onPress={onClose} />
+          ) : (
+            <SheetDismiss
+              cancel={dismiss?.label ?? typePage.cancel}
+              close={dismiss?.label ?? fieldForm.close}
+              onPress={onClose}
+            />
+          )}
           <HumText
             type="title-section"
             color={colors.textPrimary}
@@ -1186,19 +1252,15 @@ export function FormSheet({
               style={[
                 styles.androidConfirm,
                 {
-                  backgroundColor: colors.ctaPrimaryBg,
+                  backgroundColor: text ? undefined : colors.ctaPrimaryBg,
                   opacity: confirm.disabled ? disabledOpacity : 1,
                 },
               ]}
             >
               {confirm.busy ? (
-                <ActivityIndicator size="small" color={colors.ctaPrimaryFg} />
+                <ActivityIndicator size="small" color={confirmInk} />
               ) : (
-                <HumText
-                  type="body"
-                  color={colors.ctaPrimaryFg}
-                  style={styles.strong}
-                >
+                <HumText type="body" color={confirmInk} style={styles.strong}>
                   {confirm.label}
                 </HumText>
               )}
@@ -1231,6 +1293,7 @@ const styles = StyleSheet.create({
   },
   iconChip: { flexDirection: "row", alignItems: "center", gap: 4 },
   section: { gap: spacing.sm },
+  insetSection: { marginHorizontal: spacing.lg, paddingVertical: spacing.sm },
   iosHead: {
     flexDirection: "row",
     alignItems: "flex-end",

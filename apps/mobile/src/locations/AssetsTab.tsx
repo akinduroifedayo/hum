@@ -311,6 +311,7 @@ export function AssetsTab({
   onFlagQuery,
   assetFlags,
   assetWork,
+  assetPms,
   assetCost,
   assetMeters,
   reportProblem,
@@ -335,6 +336,8 @@ export function AssetsTab({
   /** An asset's downtime panel and `From flags` section: kept photos and the flags behind it. */
   assetFlags?: (assetId: string) => ReactNode;
   assetWork?: (assetId: string) => ReactNode;
+  /** The asset's PMs section (#527). */
+  assetPms?: (assetId: string) => ReactNode;
   /** The asset's Cost readout (#416). */
   assetCost?: (assetId: string) => ReactNode;
   /** The asset's Meters group (#517); `openActivity` shows its Readings in Activity. */
@@ -711,6 +714,7 @@ export function AssetsTab({
   const assetDetails: Record<AssetDetailsPart, ReactNode> | null = asset
     ? {
         work: assetWork?.(asset.id),
+        pms: assetPms?.(asset.id),
         specification: (
           <AssetDetails
             asset={asset}
