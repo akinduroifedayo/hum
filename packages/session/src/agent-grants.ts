@@ -3,6 +3,7 @@ import { t } from "@hum/i18n/session";
 import {
   type AgentProposalField,
   isAgentProposalField,
+  type ProposalTarget,
   proposalFieldLabel,
   roleWithArticle,
 } from "./agent-proposals.ts";
@@ -25,11 +26,13 @@ import {
  * `parseAgentReadOnlyRequest`, which the server runs.
  */
 
-/** The rows an agent can write directly in V1, in DESIGN order (#575 adds its two). */
+/** The rows an agent can write directly in V1, in DESIGN order. */
 export const GRANT_ACTIONS = [
   "planWorkOrders",
   "editWorkOrders",
   "overridePriority",
+  "editAssetsAndLocations",
+  "triageRequests",
 ] as const satisfies readonly Action[];
 export type GrantAction = (typeof GRANT_ACTIONS)[number];
 
@@ -62,6 +65,8 @@ const KINDS: Partial<Record<Action, Exclude<AgentRowKind, "not_yet">>> = {
   planWorkOrders: "grant",
   editWorkOrders: "grant",
   overridePriority: "grant",
+  editAssetsAndLocations: "grant",
+  triageRequests: "grant",
   approveSafetyProcedure: "never",
   commentOnRecords: "never",
   messageRequester: "never",
@@ -251,7 +256,11 @@ export interface AgentActivityItem {
   kind: "wrote" | "proposed";
   /** The write's audit entry, or the proposal. */
   id: string;
-  /** Null for a proposed new work order. */
+  /** The record it is about; absent before #575, meaning a work order. */
+  target?: ProposalTarget;
+  /** That record; null for a proposed new one. Absent before #575. */
+  record_id?: string | null;
+  /** Set only for a work order. */
   work_order_id: string | null;
   code: string | null;
   fields: AgentProposalField[];
@@ -333,17 +342,35 @@ export function parseAgentReadOnly(
 }
 
 const OUTCOMES = ["confirmed", "edited", "rejected", "closed"] as const;
+const TARGETS = ["work_order", "asset", "location", "request"] as const;
+
+function proposalTarget(value: unknown, path: string): ProposalTarget {
+  const target = TARGETS.find((t) => t === value);
+  if (!target) throw new SessionViewError(`${path} is not a record kind`);
+  return target;
+}
 
 function activityItem(value: unknown, path: string): AgentActivityItem {
   const body = object(value, path);
   if (body.kind !== "wrote" && body.kind !== "proposed")
     throw new SessionViewError(`${path}.kind is not an activity`);
+  const workOrderId = nullable(body.work_order_id, (v) =>
+    str(v, `${path}.work_order_id`),
+  );
   return {
     kind: body.kind,
     id: str(body.id, `${path}.id`),
-    work_order_id: nullable(body.work_order_id, (v) =>
-      str(v, `${path}.work_order_id`),
-    ),
+    ...(body.target === undefined
+      ? {}
+      : { target: proposalTarget(body.target, `${path}.target`) }),
+    ...(body.record_id === undefined
+      ? {}
+      : {
+          record_id: nullable(body.record_id, (v) =>
+            str(v, `${path}.record_id`),
+          ),
+        }),
+    work_order_id: workOrderId,
     code: nullable(body.code, (v) => str(v, `${path}.code`)),
     fields: list(body.fields, `${path}.fields`, (f, fp) => {
       if (!isAgentProposalField(f))
@@ -384,8 +411,13 @@ export function parseAgentActivity(
  * 202 `{ proposal }` of a call that became a proposal.
  */
 export interface AgentWritten {
-  work_order_id: string;
-  code: string;
+  /** The record written; a work order in answers from before #575. */
+  target: ProposalTarget;
+  record_id: string;
+  /** Set only when the record is a work order. */
+  work_order_id: string | null;
+  /** Null for a location with no code. */
+  code: string | null;
   /** The fields the call wrote. */
   fields: AgentProposalField[];
   /** Every Role table row the call used. */
@@ -398,10 +430,21 @@ export interface AgentWrittenAnswer {
 
 export function parseAgentWrittenAnswer(value: unknown): AgentWrittenAnswer {
   const body = object(object(value, "answer").written, "written");
+  const workOrderId = nullable(body.work_order_id, (v) =>
+    str(v, "written.work_order_id"),
+  );
   return {
     written: {
-      work_order_id: str(body.work_order_id, "written.work_order_id"),
-      code: str(body.code, "written.code"),
+      target:
+        body.target === undefined
+          ? "work_order"
+          : proposalTarget(body.target, "written.target"),
+      record_id:
+        body.record_id === undefined && workOrderId
+          ? workOrderId
+          : str(body.record_id, "written.record_id"),
+      work_order_id: workOrderId,
+      code: nullable(body.code, (v) => str(v, "written.code")),
       fields: list(body.fields, "written.fields", (f, fp) => {
         if (!isAgentProposalField(f))
           throw new SessionViewError(`${fp} is not a field`);
@@ -462,6 +505,10 @@ export function agentGrantOnLine(
             name: grant.given_by_name,
             date,
           });
+    case "editAssetsAndLocations":
+      return t("session.agentGrants.on.assets");
+    case "triageRequests":
+      return t("session.agentGrants.on.triage");
   }
 }
 
@@ -487,6 +534,8 @@ export function agentGrantToast(
       return t("session.agentGrants.toast.plan", { agent, site });
     case "editWorkOrders":
       return t("session.agentGrants.toast.edit", { agent, site });
+    case "triageRequests":
+      return t("session.agentGrants.toast.triage", { agent, site });
     default:
       return t("session.agentGrants.toast.on", { agent, row, site });
   }
@@ -523,8 +572,22 @@ export function pausedLine(
 function activityWhat(item: AgentActivityItem): string {
   const [only] = item.fields;
   return item.fields.length === 1 && only
-    ? proposalFieldLabel(only)
+    ? proposalFieldLabel(
+        only,
+        item.target === "location" ? "location_change" : undefined,
+      )
     : t("session.agentGrants.fields", { count: item.fields.length });
+}
+
+function newRecord(target: ProposalTarget | undefined): string {
+  switch (target) {
+    case "asset":
+      return t("session.agentGrants.newAsset");
+    case "location":
+      return t("session.agentGrants.newLocation");
+    default:
+      return t("session.agentGrants.newWorkOrder");
+  }
 }
 
 /** `Wrote · Scheduled · WO-1051 · 09:12` or `Proposed · 3 fields · WO-1042 · 08:12`. */
@@ -532,7 +595,7 @@ export function agentActivityLine(
   item: AgentActivityItem,
   time: string,
 ): string {
-  const code = item.code ?? t("session.agentGrants.newWorkOrder");
+  const code = item.code ?? newRecord(item.target);
   const what = activityWhat(item);
   return item.kind === "wrote"
     ? t("session.agentGrants.wrote", { what, code, time })
@@ -552,7 +615,9 @@ export function agentActivityOutcome(item: AgentActivityItem): string | null {
     case "rejected":
       return t("session.agentGrants.outcome.rejected", { name });
     case "closed":
-      return t("session.agentGrants.outcome.closed");
+      return (item.target ?? "work_order") === "work_order"
+        ? t("session.agentGrants.outcome.closed")
+        : t("session.agentGrants.outcome.closedRecord");
   }
 }
 
@@ -562,8 +627,13 @@ export function agentLastChangeLine(
   time: string,
 ): string {
   if (!item) return t("session.agentGrants.lastChangeNone");
-  if (item.code === null)
+  if (item.code === null) {
+    if (item.target === "asset")
+      return t("session.agentGrants.last.proposedNewAsset", { time });
+    if (item.target === "location")
+      return t("session.agentGrants.last.proposedNewLocation", { time });
     return t("session.agentGrants.last.proposedNew", { time });
+  }
   return item.kind === "wrote"
     ? t("session.agentGrants.last.wrote", { code: item.code, time })
     : t("session.agentGrants.last.proposed", { code: item.code, time });

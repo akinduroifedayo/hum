@@ -9,7 +9,9 @@
  * - `write_allowed`: the writes an agent may make: three reads by effect
  *   (A1), the work order create, edit and priority override, each of
  *   which becomes a proposal for a person to confirm (#572) or is saved
- *   under an Admin's grant (#573), and the MCP endpoint (#574).
+ *   under an Admin's grant (#573), the asset and location create and edit
+ *   and a request's triage decision, the same way (#575), and the MCP
+ *   endpoint (#574).
  * - `person_only`: sign-in, a person's own account, devices and inbox, links,
  *   guests and requesters, managing people and agents, deciding a proposal,
  *   and what a person always does (AI rule 5): choosing or marking readiness
@@ -33,6 +35,16 @@ const WRITES_ALLOWED: ReadonlySet<string> = new Set([
   "PATCH /api/work-orders/:id",
   // i18n-ignore: a route; with an agent's key it makes a proposal (#572)
   "POST /api/work-orders/:id/priority",
+  // i18n-ignore: a route; with an agent's key it makes a proposal or, under a grant, saves the asset (#575)
+  "POST /api/sites/:siteId/assets",
+  // i18n-ignore: a route; with an agent's key it makes a proposal or, under a grant, saves the change (#575)
+  "PATCH /api/assets/:id",
+  // i18n-ignore: a route; with an agent's key it makes a proposal or, under a grant, saves the location (#575)
+  "POST /api/sites/:siteId/locations",
+  // i18n-ignore: a route; with an agent's key it makes a proposal or, under a grant, saves the change (#575)
+  "PATCH /api/locations/:id",
+  // i18n-ignore: a route; with an agent's key it makes a proposal, or under a grant saves a merge or reject (#575)
+  "POST /api/requests/:id/decision",
   // i18n-ignore: a route; the MCP endpoint writes nothing itself, and each tool call inside it is judged here as its own /api call (#574)
   "POST /api/mcp",
 ]);

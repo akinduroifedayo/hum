@@ -29,6 +29,7 @@ import {
   priorities,
   priorityChangedLine,
   proposalFieldLabel,
+  proposalTarget,
   proposedLine,
   type SiteCrew,
   type SitePerson,
@@ -141,6 +142,7 @@ export type QueueTarget =
       workOrderId: string;
       code: string;
     }
+  /** A create, or an asset, location or request proposal (#575): opened on its own. */
   | { kind: "create"; proposalId: string };
 
 export interface QueueRowView {
@@ -174,14 +176,15 @@ export function queueRowView(
     label: [code ?? queueCopy.newChip, title, what, meta]
       .filter(Boolean)
       .join(", "),
-    target: row.record
-      ? {
-          kind: "work_order",
-          proposalId: row.id,
-          workOrderId: row.record.id,
-          code: row.record.code,
-        }
-      : { kind: "create", proposalId: row.id },
+    target:
+      row.record && proposalTarget(row.kind) === "work_order"
+        ? {
+            kind: "work_order",
+            proposalId: row.id,
+            workOrderId: row.record.id,
+            code: row.record.code,
+          }
+        : { kind: "create", proposalId: row.id },
   };
 }
 
@@ -192,6 +195,12 @@ export function valueText(
 ): string {
   if (!value || value.value === null) return blockCopy.empty;
   if (value.names.length > 0) return value.names.join(", ");
+  if (value.parts)
+    return value.parts.length > 0
+      ? value.parts
+          .map((p) => [p.label, p.value, p.unit].filter(Boolean).join(" "))
+          .join(", ")
+      : blockCopy.empty;
   const v = value.value;
   if (Array.isArray(v)) return v.length > 0 ? v.join(", ") : blockCopy.empty;
   switch (field) {
@@ -442,6 +451,8 @@ export function editControl(field: AgentProposalField): EditControl {
       return "priority";
     case "assignee_ids":
       return "people";
+    default:
+      return "text";
   }
 }
 
@@ -841,7 +852,7 @@ export type ProvenanceFact =
   | "with"
   | "problem";
 
-const FACT_OF: Record<AgentProposalField, ProvenanceFact> = {
+const FACT_OF: Partial<Record<AgentProposalField, ProvenanceFact>> = {
   // i18n-ignore: a key
   title: "nameplate",
   work_type: "nameplate",

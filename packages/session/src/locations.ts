@@ -2,6 +2,11 @@ import { perLanguage } from "@hum/i18n";
 import { recordText, t } from "@hum/i18n/session";
 import { type CodeProblem, isCodeProblem } from "./labels.ts";
 import { isObject, SessionViewError, str } from "./parse.ts";
+import {
+  agentMarksOf,
+  type WorkOrderAgentField,
+  type WorkOrderGrantField,
+} from "./work-orders.ts";
 
 /** One live location of a site, as the locations API answers it. */
 export interface LocationRow {
@@ -15,6 +20,10 @@ export interface LocationRow {
   version: number;
   /** ISO 8601. */
   updated_at: string;
+  /** Fields whose value came from a confirmed agent proposal (#575); in the list only. */
+  agent_fields?: WorkOrderAgentField[];
+  /** Fields an outside agent wrote under a grant (#575); in the list only. */
+  agent_grant_fields?: WorkOrderGrantField[];
 }
 
 /** What `GET /api/sites/:siteId/locations` answers: every live location, flat. */
@@ -102,7 +111,10 @@ export function parseLocationRow(
   path = "location",
 ): LocationRow {
   if (!isObject(body)) throw new SessionViewError(`${path} is not an object`);
+  const marks = agentMarksOf(body);
+  if (!marks) throw new SessionViewError(`${path} has off-shape agent marks`);
   return {
+    ...marks,
     id: str(body.id, `${path}.id`),
     site_id: str(body.site_id, `${path}.site_id`),
     parent_id:

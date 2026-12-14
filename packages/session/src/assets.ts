@@ -35,6 +35,11 @@ import {
   parseNameplateLedger,
 } from "./nameplate.ts";
 import { bool, isObject, SessionViewError, str } from "./parse.ts";
+import {
+  agentMarksOf,
+  type WorkOrderAgentField,
+  type WorkOrderGrantField,
+} from "./work-orders.ts";
 
 export const assetStates = [
   "in_service",
@@ -147,6 +152,10 @@ export interface AssetDetail extends AssetRow, Nameplate, AssetCriticality {
   may_score: boolean;
   /** Which fields Hum drafted from a nameplate photo, and what became of each; null for any other add. */
   nameplate_ai?: NameplateLedger | null;
+  /** Fields whose value came from a confirmed agent proposal (#575); on the page and a person's edit. */
+  agent_fields?: WorkOrderAgentField[];
+  /** Fields an outside agent wrote under a grant (#575). */
+  agent_grant_fields?: WorkOrderGrantField[];
 }
 
 /**
@@ -472,7 +481,14 @@ export function parseAssetDetail(body: unknown, path = "asset"): AssetDetail {
     may_retire: bool(body.may_retire, `${path}.may_retire`),
     may_score: bool(body.may_score, `${path}.may_score`),
     nameplate_ai: parseNameplateLedger(body.nameplate_ai),
+    ...marksOf(body, path),
   };
+}
+
+function marksOf(body: Record<string, unknown>, path: string) {
+  const marks = agentMarksOf(body);
+  if (!marks) throw new SessionViewError(`${path} has off-shape agent marks`);
+  return marks;
 }
 
 const VALUE_PROBLEMS: readonly AssetValueProblem[] = [

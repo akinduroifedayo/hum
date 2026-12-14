@@ -6,6 +6,7 @@ import {
   type Action,
   type AgentOwnProposal,
   type AgentOwnProposals,
+  type AgentProposalClosedAs,
   type AgentProposalConfirm,
   type AgentProposalDecided,
   type AgentProposalDecision,
@@ -16,6 +17,7 @@ import {
   type AgentProposalKind,
   type AgentProposalPlace,
   type AgentProposalQueue,
+  type AgentProposalRecord,
   type AgentProposalRow,
   type AgentProposalSource,
   type AgentProposalSourceRef,
@@ -23,35 +25,59 @@ import {
   type AgentProposalUrgency,
   type AgentProposalView,
   type AgentProposeError,
+  type AgentTriageProposal,
   type AgentWritten,
+  type AssetChanges,
+  type AssetError,
+  type AssetFieldValue,
+  type AssetState,
   agentProposeReason,
   agentTextFields,
   closedLine,
   confirmedState,
+  formatAssetValue,
   GRANT_ACTIONS,
   type GrantAction,
-  isAgentProposalField,
+  isCreateProposal,
   isLocked,
   isPriority,
+  isProposalFieldOf,
+  isWorkType,
+  type LocationChanges,
+  type LocationError,
+  type LocationRow,
+  locationNameProblem,
+  locationProposalFields,
+  type NewAsset,
+  type NewLocation,
   optionalText,
   type PlanChanges,
   type Priority,
   type PriorityChange,
   type ProposalFieldValue,
   type ProposalOutcome,
+  type ProposalTarget,
   type ProposalValue,
+  type ProposalValuePart,
   planFields,
   proposalActions,
+  proposalNeedsUrgency,
   proposalOutcome,
+  proposalTarget,
+  type RecordProposals,
+  type RequestState,
   type Role,
   rolesThatConfirm,
   sortProposalFields,
+  type TriageDecision,
+  type TriageError,
   type Urgency,
   urgencies,
   type WorkOrderChanges,
   type WorkOrderError,
-  type WorkOrderProposals,
+  type WorkOrderProblem,
   type WorkOrderStatus,
+  type WorkType,
   workOrderFieldsProblem,
 } from "@hum/session";
 import pg, { type Pool, type PoolClient } from "pg";
@@ -64,14 +90,31 @@ import {
   personRoles,
   rolesAt,
   rolesOf,
+  siteVisibleTo,
 } from "./access.ts";
 import { proposalNames } from "./agent-fields.ts";
 import type { AgentCaller } from "./agents.ts";
+import {
+  applyAssetUpdate,
+  assetCreateValues,
+  assetRefusal,
+  readAssetChanges,
+  readNewAsset,
+  writeNewAsset,
+} from "./assets.ts";
 import { workOrderCreateAction } from "./checklists.ts";
 import { holdUndo, releaseUndo, undoLeft, undoWindow } from "./conflicts.ts";
 import { canOpenDocument } from "./documents.ts";
 import { emitEvent } from "./events.ts";
+import {
+  applyLocationUpdate,
+  readLocationFields,
+  treeRefusal,
+  writeNewLocation,
+} from "./locations.ts";
+import { processNameplateProofs } from "./nameplate.ts";
 import { canRead } from "./notifications.ts";
+import { applyTriageDecision, triageRefusal } from "./triage.ts";
 import { REVIEW_UNDO_GRACE_MS, REVIEW_UNDO_TRIP_MS } from "./undo-time.ts";
 import {
   applyPriorityChange,
@@ -114,6 +157,11 @@ interface Decision {
   priority?: Priority;
 }
 
+/** The record a proposal links, by its column (#575). */
+type Links = Partial<
+  Record<"work_order_id" | "asset_id" | "location_id" | "request_id", string>
+>;
+
 interface ProposalRow {
   id: string;
   site_id: string;
@@ -123,6 +171,9 @@ interface ProposalRow {
   acting_company: boolean;
   kind: AgentProposalKind;
   work_order_id: string | null;
+  asset_id: string | null;
+  location_id: string | null;
+  request_id: string | null;
   proposed: Record<string, ProposalFieldValue>;
   base: Record<string, ProposalFieldValue>;
   base_versions: Record<string, number>;
@@ -134,7 +185,7 @@ interface ProposalRow {
   decided_at: Date | null;
   decision: Decision | null;
   decision_reason: string | null;
-  closed_as: "closed" | "cancelled" | null;
+  closed_as: AgentProposalClosedAs | null;
   undo_until: Date | null;
   undo_held_until: Date | null;
   saved_versions: Record<string, number> | null;
@@ -149,12 +200,31 @@ interface ProposalRow {
   wo_code: string | null;
   wo_title: string | null;
   wo_status: WorkOrderStatus | null;
+  as_code: string | null;
+  as_name: string | null;
+  as_state: AssetState | null;
+  lo_code: string | null;
+  lo_name: string | null;
+  lo_key: string | null;
+  rq_state: RequestState | null;
+  rq_decided_by: string | null;
+  rq_decided_by_name: string | null;
+  rq_decided_at: Date | null;
+  rq_text: string | null;
+  rq_place: string | null;
+  rq_asset_id: string | null;
 }
 
 const PROPOSAL_SQL = `SELECT p.*, a.name AS agent_name, k.last_four AS key_ending,
     k.revoked_at AS key_revoked_at, ag.read_only_at, ro.name AS read_only_by_name,
     coalesce(s.code, s.name) AS site_code,
-    d.name AS decided_name, w.code AS wo_code, w.title AS wo_title, w.status AS wo_status
+    d.name AS decided_name, w.code AS wo_code, w.title AS wo_title, w.status AS wo_status,
+    sa.code AS as_code, sa.name AS as_name, sa.state AS as_state,
+    sl.code AS lo_code, sl.name AS lo_name, sl.name_message_key AS lo_key,
+    r.state AS rq_state, r.decided_by AS rq_decided_by,
+    r.decided_by_name AS rq_decided_by_name, r.decided_at AS rq_decided_at,
+    left(r.description, 120) AS rq_text, coalesce(ra.code, rl.code, rl.name) AS rq_place,
+    r.asset_id AS rq_asset_id
   FROM agent_proposal p
   JOIN person a ON a.id = p.agent_id
   JOIN agent ag ON ag.id = p.agent_id
@@ -162,7 +232,12 @@ const PROPOSAL_SQL = `SELECT p.*, a.name AS agent_name, k.last_four AS key_endin
   JOIN agent_key k ON k.id = p.agent_key_id
   JOIN site s ON s.id = p.site_id
   LEFT JOIN person d ON d.id = p.decided_by
-  LEFT JOIN work_order w ON w.id = p.work_order_id`;
+  LEFT JOIN work_order w ON w.id = p.work_order_id
+  LEFT JOIN asset sa ON sa.id = p.asset_id
+  LEFT JOIN location sl ON sl.id = p.location_id
+  LEFT JOIN request r ON r.id = p.request_id
+  LEFT JOIN asset ra ON ra.id = r.asset_id
+  LEFT JOIN location rl ON rl.id = r.location_id`;
 
 /** The work order's values a proposal can change, and their versions. */
 interface OrderRow {
@@ -200,6 +275,80 @@ async function readOrder(
   return res.rows[0] ?? null;
 }
 
+/** An asset's or location's values a change can propose, and their versions (#575). */
+interface RecordNow {
+  id: string;
+  site_id: string;
+  code: string | null;
+  /** An asset's state; null for a location. */
+  state: AssetState | null;
+  values: Record<string, ProposalFieldValue>;
+  field_versions: Record<string, number>;
+}
+
+const RECORD_NOW_SQL = {
+  asset: `SELECT a.id, a.site_id, a.code, a.state, a.field_versions,
+      jsonb_build_object(
+        'name', a.name, 'code', a.code, 'asset_type_id', a.asset_type_id,
+        'make', a.make, 'model', a.model, 'serial_number', a.serial_number,
+        'installed_on', a.installed_on::text, 'field_values', a.field_values
+      ) AS values
+    FROM asset a WHERE a.id = $1 AND a.deleted_at IS NULL`,
+  location: `SELECT l.id, l.site_id, l.code, NULL AS state, l.field_versions,
+      jsonb_build_object('name', l.name, 'code', l.code, 'parent_id', l.parent_id) AS values,
+      l.name_message_key AS key
+    FROM location l WHERE l.id = $1 AND l.deleted_at IS NULL`,
+} as const;
+
+// i18n-ignore: SQL
+const WRITE_RECORD = {
+  asset: "FOR NO KEY UPDATE OF a",
+  location: "FOR NO KEY UPDATE OF l",
+};
+
+/**
+ * An asset or location as a change reads it, or null when gone. Locked
+ * as the write itself locks it, so a confirm and a person's edit or
+ * retire queue behind each other rather than upgrade a share lock.
+ */
+async function readRecordNow(
+  db: Db,
+  target: "asset" | "location",
+  id: string,
+  lock = false,
+): Promise<RecordNow | null> {
+  const res = await db.query<RecordNow & { key?: string | null }>(
+    `${RECORD_NOW_SQL[target]} ${lock ? WRITE_RECORD[target] : ""}`,
+    [id],
+  );
+  const row = res.rows[0];
+  if (!row) return null;
+  // A starter location's name reads in the reader's language, as its edit compares it.
+  if (target === "location")
+    row.values.name = recordText(row.key ?? null, String(row.values.name));
+  return row;
+}
+
+/** What a change proposal is about now: a work order, asset or location; null for any other kind. */
+async function currentOf(
+  db: Db,
+  row: Pick<ProposalRow, "kind" | "work_order_id" | "asset_id" | "location_id">,
+): Promise<Pick<RecordNow, "id" | "values" | "field_versions"> | null> {
+  switch (row.kind) {
+    case "change":
+    case "priority":
+      return row.work_order_id ? readOrder(db, row.work_order_id) : null;
+    case "asset_change":
+      return row.asset_id ? readRecordNow(db, "asset", row.asset_id) : null;
+    case "location_change":
+      return row.location_id
+        ? readRecordNow(db, "location", row.location_id)
+        : null;
+    default:
+      return null;
+  }
+}
+
 async function readProposal(db: Db, id: string): Promise<ProposalRow | null> {
   const res = await db.query<ProposalRow>(`${PROPOSAL_SQL} WHERE p.id = $1`, [
     id,
@@ -219,9 +368,13 @@ async function lockProposal(
   return readProposal(db, id);
 }
 
-function fieldsOf(row: Pick<ProposalRow, "proposed">): AgentProposalField[] {
+/** The fields a proposal carries, in its kind's order; a create's urgency is not one. */
+function fieldsOf(
+  row: Pick<ProposalRow, "kind" | "proposed">,
+): AgentProposalField[] {
   return sortProposalFields(
-    Object.keys(row.proposed).filter(isAgentProposalField),
+    Object.keys(row.proposed).filter((f) => isProposalFieldOf(row.kind, f)),
+    row.kind,
   );
 }
 
@@ -253,15 +406,29 @@ function stored(
 
 const PLAN_LIST = `ARRAY[${planFields.map((f) => `'${f}'`).join(", ")}]`;
 
+/** Site lists, by the Role table row a person holds at each, for `confirmableSql`. */
+export interface ConfirmSites {
+  plan: string[];
+  edit: string[];
+  override: string[];
+  /** Where they may add and edit assets and locations (#575). */
+  assets: string[];
+  /** Where they may triage requests (#575). */
+  triage: string[];
+}
+
 /**
  * SQL: proposal `p` is one a person could confirm at sites `$plan`,
- * `$edit` and `$override` (uuid arrays where they may plan, edit or
- * override priority), as `proposalActions` decides.
+ * `$edit`, `$override`, `$assets` and `$triage` (uuid arrays where they
+ * hold each row), as `proposalActions` decides. A triage proposal whose
+ * request is no longer Sent counts as closed from that moment (#575).
  */
 export function confirmableSql(
   plan: string,
   edit: string,
   override: string,
+  assets: string,
+  triage: string,
 ): string {
   return `(
     (p.kind = 'create' AND p.site_id = ANY(${plan}))
@@ -270,7 +437,11 @@ export function confirmableSql(
         AND (p.site_id = ANY(${plan}) OR NOT EXISTS (
               SELECT 1 FROM jsonb_object_keys(p.proposed) k WHERE k = ANY(${PLAN_LIST})))
         AND (p.site_id = ANY(${edit}) OR NOT EXISTS (
-              SELECT 1 FROM jsonb_object_keys(p.proposed) k WHERE k <> ALL(${PLAN_LIST})))))`;
+              SELECT 1 FROM jsonb_object_keys(p.proposed) k WHERE k <> ALL(${PLAN_LIST}))))
+    OR (p.kind IN ('asset_create', 'asset_change', 'location_create', 'location_change')
+        AND p.site_id = ANY(${assets}))
+    OR (p.kind = 'triage' AND p.site_id = ANY(${triage})
+        AND EXISTS (SELECT 1 FROM request q WHERE q.id = p.request_id AND q.state = 'sent')))`;
 }
 
 /**
@@ -280,16 +451,24 @@ export function confirmableSql(
  */
 export async function waitingProposals(
   db: Db,
-  sites: { plan: string[]; edit: string[]; override: string[] },
+  sites: ConfirmSites,
 ): Promise<{ count: number; oldest: Date | null } | null> {
-  if (sites.plan.length + sites.edit.length + sites.override.length === 0)
+  const { plan, edit, override, assets, triage } = sites;
+  if (
+    plan.length +
+      edit.length +
+      override.length +
+      assets.length +
+      triage.length ===
+    0
+  )
     return null;
   const res = await db.query<{ count: number; oldest: Date | null }>(
     `SELECT count(*)::int AS count, min(p.created_at) AS oldest
      FROM agent_proposal p
      WHERE p.status = 'waiting' AND p.pending IS NULL
-       AND ${confirmableSql("$1::uuid[]", "$2::uuid[]", "$3::uuid[]")}`,
-    [sites.plan, sites.edit, sites.override],
+       AND ${confirmableSql("$1::uuid[]", "$2::uuid[]", "$3::uuid[]", "$4::uuid[]", "$5::uuid[]")}`,
+    [plan, edit, override, assets, triage],
   );
   return res.rows[0] ?? { count: 0, oldest: null };
 }
@@ -384,15 +563,139 @@ async function value(
   db: Db,
   field: AgentProposalField,
   v: ProposalFieldValue | undefined,
+  kind: AgentProposalKind,
+  typeId: string | null = null,
 ): Promise<ProposalValue> {
   const given = v ?? null;
-  return { value: given, names: await proposalNames(db, field, given) };
+  const shown: ProposalValue = {
+    value: given,
+    names: await proposalNames(db, field, given, kind),
+  };
+  if (field === "field_values")
+    shown.parts = await valueParts(db, typeId, given);
+  return shown;
 }
 
+/**
+ * An asset's extra field values as shown, one line each, as the asset page
+ * shows them (#575): the type's live fields in order, then its removed ones,
+ * newest removed first. A value for a field the type never had isn't shown.
+ */
+async function valueParts(
+  db: Db,
+  typeId: string | null,
+  values: ProposalFieldValue,
+): Promise<ProposalValuePart[]> {
+  if (!values || typeof values !== "object" || Array.isArray(values)) return [];
+  const res = typeId
+    ? await db.query<{
+        fields: Array<{
+          id: string;
+          name: string;
+          kind: "text" | "number" | "date" | "boolean" | "choice";
+          unit?: string;
+          options?: Array<{
+            id: string;
+            label: string;
+            removedAt?: string | null;
+          }>;
+          removedAt?: string | null;
+        }>;
+      }>("SELECT fields FROM asset_type WHERE id = $1", [typeId])
+    : null;
+  const all = res?.rows[0]?.fields ?? [];
+  const fields = [
+    ...all.filter((f) => !f.removedAt),
+    ...all
+      .filter((f) => f.removedAt)
+      .sort((a, b) => (b.removedAt ?? "").localeCompare(a.removedAt ?? "")),
+  ];
+  const parts: ProposalValuePart[] = [];
+  for (const field of fields) {
+    const v = values[field.id];
+    if (v === undefined) continue;
+    parts.push({
+      label: field.name,
+      unit: field.unit ?? null,
+      value: formatAssetValue(
+        {
+          kind: field.kind,
+          unit: field.unit,
+          options: field.options?.map((o) => ({
+            id: o.id,
+            label: o.label,
+            removed: !!o.removedAt,
+          })),
+        },
+        v as AssetFieldValue,
+      ),
+    });
+  }
+  return parts;
+}
+
+/**
+ * The asset type a set of values belongs to: the type they name, else
+ * `otherwise`. Each side of a proposal reads its values by its own type.
+ */
+function typeIn(
+  values: Record<string, ProposalFieldValue> | undefined,
+  otherwise: string | null,
+): string | null {
+  if (!values || !("asset_type_id" in values)) return otherwise;
+  const id = values.asset_type_id;
+  return typeof id === "string" ? id : null;
+}
+
+/** Location names from the top of the site down to `locationId`, with the last one. */
+async function locationPath(
+  db: Db,
+  locationId: string,
+): Promise<{
+  here: { id: string; code: string; name: string } | null;
+  path: string[];
+}> {
+  const path = await db.query<{
+    id: string;
+    code: string;
+    name: string;
+    key: string | null;
+  }>(
+    `WITH RECURSIVE up AS (
+       SELECT id, parent_id, code, name, name_message_key, 0 AS depth FROM location WHERE id = $1
+       UNION ALL
+       SELECT l.id, l.parent_id, l.code, l.name, l.name_message_key, up.depth + 1
+       FROM location l JOIN up ON l.id = up.parent_id)
+     SELECT id, code, name, name_message_key AS key FROM up ORDER BY depth DESC`,
+    [locationId],
+  );
+  const last = path.rows.at(-1);
+  return {
+    here: last
+      ? { id: last.id, code: last.code, name: recordText(last.key, last.name) }
+      : null,
+    path: path.rows.map((l) => recordText(l.key, l.name)),
+  };
+}
+
+/**
+ * Where a create would put its record: a work order's asset or location,
+ * an asset's location, a location's parent. Null for any other kind, and
+ * for a location at the top of the site.
+ */
 async function placeOf(
   db: Db,
   row: ProposalRow,
 ): Promise<AgentProposalPlace | null> {
+  if (row.kind === "asset_create" || row.kind === "location_create") {
+    const at =
+      row.kind === "asset_create"
+        ? row.proposed.location_id
+        : row.proposed.parent_id;
+    if (typeof at !== "string") return null;
+    const { here, path } = await locationPath(db, at);
+    return here ? { asset: null, location: here, path } : null;
+  }
   if (row.kind !== "create") return null;
   const assetId = row.proposed.asset_id as string | null;
   const asset = assetId
@@ -408,39 +711,25 @@ async function placeOf(
       ).rows[0] ?? null)
     : null;
   const locationId = asset?.location_id ?? (row.proposed.location_id as string);
-  const path = await db.query<{
-    id: string;
-    code: string;
-    name: string;
-    key: string | null;
-  }>(
-    `WITH RECURSIVE up AS (
-       SELECT id, parent_id, code, name, name_message_key, 0 AS depth FROM location WHERE id = $1
-       UNION ALL
-       SELECT l.id, l.parent_id, l.code, l.name, l.name_message_key, up.depth + 1
-       FROM location l JOIN up ON l.id = up.parent_id)
-     SELECT id, code, name, name_message_key AS key FROM up ORDER BY depth DESC`,
-    [locationId],
-  );
-  const here = path.rows.at(-1);
+  const { here, path } = await locationPath(db, locationId);
   if (!here) return null;
   return {
     asset: asset ? { id: asset.id, code: asset.code, name: asset.name } : null,
-    location: {
-      id: here.id,
-      code: here.code,
-      name: recordText(here.key, here.name),
-    },
-    path: path.rows.map((l) => recordText(l.key, l.name)),
+    location: here,
+    path,
   };
 }
 
+/** A work order create's or triage approve's urgency choice; null for any other kind. */
 async function urgencyOf(
   db: Db,
   row: ProposalRow,
 ): Promise<AgentProposalUrgency | null> {
-  if (row.kind !== "create") return null;
-  const assetId = (row.proposed.asset_id as string | null) ?? null;
+  if (!proposalNeedsUrgency(row.kind, row.proposed.decision)) return null;
+  const assetId =
+    row.kind === "triage"
+      ? row.rq_asset_id
+      : ((row.proposed.asset_id as string | null) ?? null);
   const options = [];
   for (const urgency of urgencies) {
     const given = await givenPriority(db, row.site_id, assetId, urgency, null);
@@ -463,15 +752,98 @@ async function urgencyOf(
         )
       ).rows[0]
     : undefined;
-  const suggested = row.proposed.urgency;
   return {
-    suggested: urgencies.includes(suggested as Urgency)
-      ? (suggested as Urgency)
-      : null,
+    suggested: suggestedUrgency(row),
     options,
     rescored: rescored
       ? { asset_code: rescored.asset_code, at: rescored.at.toISOString() }
       : null,
+  };
+}
+
+function suggestedUrgency(row: Pick<ProposalRow, "proposed">): Urgency | null {
+  const suggested = row.proposed.urgency;
+  return urgencies.includes(suggested as Urgency)
+    ? (suggested as Urgency)
+    : null;
+}
+
+/** The record a proposal is about, as a person reads it; null for a create not yet confirmed. */
+function recordOf(row: ProposalRow): AgentProposalRecord | null {
+  switch (proposalTarget(row.kind)) {
+    case "work_order":
+      return row.work_order_id && row.wo_code !== null
+        ? {
+            id: row.work_order_id,
+            code: row.wo_code,
+            title: row.wo_title ?? "",
+            status: row.wo_status as WorkOrderStatus,
+            target: "work_order",
+          }
+        : null;
+    case "asset":
+      return row.asset_id && row.as_code !== null
+        ? {
+            id: row.asset_id,
+            code: row.as_code,
+            title: row.as_name ?? "",
+            status: row.as_state,
+            target: "asset",
+          }
+        : null;
+    case "location": {
+      if (!row.location_id || row.lo_name === null) return null;
+      const name = recordText(row.lo_key, row.lo_name);
+      return {
+        id: row.location_id,
+        code: row.lo_code ?? name,
+        title: name,
+        status: null,
+        target: "location",
+      };
+    }
+    case "request":
+      return row.request_id
+        ? {
+            id: row.request_id,
+            code: row.rq_place ?? "",
+            title: row.rq_text ?? "",
+            status: row.rq_state,
+            target: "request",
+          }
+        : null;
+  }
+}
+
+/**
+ * A triage proposal still waiting (or confirmed inside its Undo) whose
+ * request a person decided another way: closed from that moment, before
+ * `finalizeDue` stores it (#575).
+ */
+function closedByRequest(row: ProposalRow): boolean {
+  return (
+    row.kind === "triage" &&
+    row.status === "waiting" &&
+    row.pending !== "reject" &&
+    row.rq_state !== null &&
+    row.rq_state !== "sent"
+  );
+}
+
+/** A proposal as it reads: one closed by its request's decision reads closed, by who decided the request. */
+function asShown(row: ProposalRow): ProposalRow {
+  if (!closedByRequest(row)) return row;
+  return {
+    ...row,
+    status: "closed",
+    pending: null,
+    closed_as: "request_decided",
+    decided_by: row.rq_decided_by,
+    decided_at: row.rq_decided_at,
+    decided_name: row.rq_decided_by_name,
+    decision: null,
+    undo_until: null,
+    undo_held_until: null,
   };
 }
 
@@ -514,11 +886,13 @@ async function accessTo(
 ): Promise<Access | null> {
   const held = heldAt(await personRoles(db, personId), row.site_id);
   if (!mayDo(held, "readSiteRecords")) return null;
-  if (
-    row.work_order_id &&
-    !(await canRead(db, personId, "work_order", row.work_order_id))
-  )
-    return null;
+  // A location is on its site (the trigger keeps it so): reading the site's records is enough.
+  for (const [table, id] of [
+    ["work_order", row.work_order_id],
+    ["asset", row.asset_id],
+    ["request", row.request_id],
+  ] as const)
+    if (id && !(await canRead(db, personId, table, id))) return null;
   const agent = await isAgent(db, personId);
   return { held, agent, mayDecide: !agent && mayDoAll(held, actionsOf(row)) };
 }
@@ -526,38 +900,76 @@ async function accessTo(
 /** A create not confirmed has no record to read: only those who could confirm it see it. */
 function mayReadProposal(row: ProposalRow, access: Access): boolean {
   return (
-    row.kind !== "create" || row.status === "confirmed" || access.mayDecide
+    !isCreateProposal(row.kind) ||
+    row.status === "confirmed" ||
+    access.mayDecide
   );
+}
+
+/** The proposal column that links each kind of record. */
+const RECORD_LINK = {
+  work_order: "work_order_id",
+  asset: "asset_id",
+  location: "location_id",
+  request: "request_id",
+} as const satisfies Record<ProposalTarget, string>;
+
+/**
+ * Whether the person reads the record as its own route does: a guest their
+ * assigned work order only, a Requester none of these (#575).
+ */
+async function mayReadRecord(
+  db: Db,
+  personId: string,
+  target: ProposalTarget,
+  id: string,
+): Promise<boolean> {
+  if (target !== "location") return canRead(db, personId, target, id);
+  const res = await db.query<{ site_id: string }>(
+    `SELECT l.site_id FROM location l JOIN site s ON s.id = l.site_id
+     WHERE l.id = $1 AND l.deleted_at IS NULL AND s.deleted_at IS NULL`,
+    [id],
+  );
+  const row = res.rows[0];
+  if (!row) return false;
+  const held = heldAt(await personRoles(db, personId), row.site_id);
+  return mayDo(held, "readSiteRecords");
 }
 
 /** One proposal as the person reads it; they may read the record (or, for a create, decide it). */
 async function viewOf(
   db: Db,
   personId: string,
-  row: ProposalRow,
+  stored: ProposalRow,
   access: Access,
 ): Promise<AgentProposalView> {
+  const row = asShown(stored);
   const fields = fieldsOf(row);
-  const order =
-    row.kind === "create" || !row.work_order_id
-      ? null
-      : await readOrder(db, row.work_order_id);
+  const current = await currentOf(db, row);
   const decision = row.decision;
+  const nowType = typeIn(current?.values, null);
+  const proposedType = typeIn(row.proposed, nowType);
+  const types = {
+    base: typeIn(row.base, nowType),
+    now: nowType,
+    proposed: proposedType,
+    saved: typeIn(decision?.values, proposedType),
+  };
   const mine = row.decided_by === personId;
   // Once confirmed, the record holds the proposed values: show what they replaced.
   const written = row.status === "confirmed";
   const rows: AgentProposalRow[] = [];
   for (const field of fields) {
     let changed: AgentProposalRow["changed_since"] = null;
-    const version = order?.field_versions[field] ?? 0;
-    if (order && !written && version > (row.base_versions[field] ?? 0)) {
+    const version = current?.field_versions[field] ?? 0;
+    if (current && !written && version > (row.base_versions[field] ?? 0)) {
       // Later edits to other fields carry this version too: the first entry made it.
       const by = await db.query<{ by_name: string | null; at: Date }>(
         `SELECT e.actor_name AS by_name, e.created_at AS at FROM audit_entry e
-         WHERE e.table_name = 'work_order' AND e.record_id = $1
+         WHERE e.table_name = $4 AND e.record_id = $1
            AND (e.after_value -> 'field_versions' ->> $2::text)::int = $3
          ORDER BY e.created_at, e.id LIMIT 1`,
-        [order.id, field, version],
+        [current.id, field, version, proposalTarget(row.kind)],
       );
       const found = by.rows[0];
       changed = found
@@ -565,15 +977,19 @@ async function viewOf(
         : { by_name: null, at: row.created_at.toISOString() };
     }
     const shown = decision && (row.status === "confirmed" || mine);
-    const base = order ? await value(db, field, row.base[field]) : null;
+    const show = (
+      v: ProposalFieldValue | undefined,
+      side: keyof typeof types,
+    ) => value(db, field, v, row.kind, types[side]);
+    const base = current ? await show(row.base[field], "base") : null;
     rows.push({
       field,
       base,
       now:
-        order && !written ? await value(db, field, order.values[field]) : base,
-      proposed: await value(db, field, row.proposed[field]),
+        current && !written ? await show(current.values[field], "now") : base,
+      proposed: await show(row.proposed[field], "proposed"),
       changed_since: changed,
-      saved: shown ? await value(db, field, decision.values[field]) : null,
+      saved: shown ? await show(decision.values[field], "saved") : null,
       outcome: shown ? (decision.outcomes[field] ?? null) : null,
     });
   }
@@ -603,15 +1019,7 @@ async function viewOf(
           }
         : null,
     },
-    record:
-      row.work_order_id && row.wo_code !== null
-        ? {
-            id: row.work_order_id,
-            code: row.wo_code,
-            title: row.wo_title ?? "",
-            status: row.wo_status as WorkOrderStatus,
-          }
-        : null,
+    record: recordOf(row),
     place: await placeOf(db, row),
     rows,
     reason: row.reason,
@@ -633,18 +1041,60 @@ async function viewOf(
         ? row.decision_reason
         : null,
     closed_as: row.closed_as,
-    seen: order ? versionsOf(fields, order.field_versions) : {},
+    seen: current ? versionsOf(fields, current.field_versions) : {},
     urgency: await urgencyOf(db, row),
+    ...(row.kind === "triage"
+      ? { request_decision: requestDecisionOf(row) }
+      : {}),
   };
 }
 
+/** How a person decided the request while its triage proposal waited; null otherwise. */
+function requestDecisionOf(
+  row: ProposalRow,
+): AgentProposalView["request_decision"] {
+  if (
+    row.closed_as !== "request_decided" ||
+    !row.rq_state ||
+    row.rq_state === "sent"
+  )
+    return null;
+  return {
+    state: row.rq_state,
+    by_name: row.rq_decided_by_name,
+    at: (row.rq_decided_at ?? row.created_at).toISOString(),
+  };
+}
+
+/** The record an agent's proposal is about, once it exists, as the agent reads it. */
+function ownRecordOf(row: ProposalRow): AgentOwnProposal["record"] {
+  switch (proposalTarget(row.kind)) {
+    case "work_order":
+      return row.work_order_id && row.wo_code !== null
+        ? { id: row.work_order_id, code: row.wo_code }
+        : null;
+    case "asset":
+      return row.asset_id ? { id: row.asset_id, code: row.as_code } : null;
+    case "location":
+      return row.location_id
+        ? { id: row.location_id, code: row.lo_code }
+        : null;
+    case "request":
+      return row.request_id ? { id: row.request_id, code: null } : null;
+  }
+}
+
 /** What the agent reads back of its own proposal. */
-function ownOf(row: ProposalRow): AgentOwnProposal {
+function ownOf(stored: ProposalRow): AgentOwnProposal {
+  const row = asShown(stored);
   const confirmed = row.status === "confirmed" ? row.decision : null;
+  const record = ownRecordOf(row);
   return {
     id: row.id,
     kind: row.kind,
     site_id: row.site_id,
+    target: proposalTarget(row.kind),
+    record,
     work_order_id: row.work_order_id,
     work_order_code: row.wo_code,
     state: stateOf(row),
@@ -657,22 +1107,35 @@ function ownOf(row: ProposalRow): AgentOwnProposal {
       saved: confirmed ? (confirmed.values[field] ?? null) : null,
       outcome: confirmed ? (confirmed.outcomes[field] ?? null) : null,
     })),
-    urgency:
-      row.kind === "create"
-        ? {
-            suggested: urgencies.includes(row.proposed.urgency as Urgency)
-              ? (row.proposed.urgency as Urgency)
-              : null,
-            picked: confirmed?.urgency ?? null,
-          }
-        : null,
+    urgency: proposalNeedsUrgency(row.kind, row.proposed.decision)
+      ? { suggested: suggestedUrgency(row), picked: confirmed?.urgency ?? null }
+      : null,
     decided: row.status === "waiting" ? null : decidedOf(row),
     reject_reason: row.status === "rejected" ? row.decision_reason : null,
     closed_reason:
-      row.status === "closed" && row.closed_as && row.wo_code
-        ? closedLine(row.wo_code, row.closed_as)
+      row.status === "closed" && row.closed_as
+        ? closedLine(
+            row.wo_code ?? record?.code ?? "",
+            row.closed_as,
+            row.rq_decided_by_name,
+          )
         : null,
   };
+}
+
+/** The records a proposal links, for its events' payload. */
+function linksOf(row: ProposalRow): Links {
+  const links: Links = {};
+  for (const column of [
+    "work_order_id",
+    "asset_id",
+    "location_id",
+    "request_id",
+  ] as const) {
+    const id = row[column];
+    if (id) links[column] = id;
+  }
+  return links;
 }
 
 /** A proposing call, split from the person's body at the route. */
@@ -687,18 +1150,38 @@ export type ProposeCall = {
       changes: WorkOrderChanges & PlanChanges;
     }
   | { kind: "priority"; workOrderId: string; change: PriorityChange }
+  | { kind: "asset_create"; siteId: string; input: NewAsset }
+  | { kind: "asset_change"; assetId: string; changes: AssetChanges }
+  | { kind: "location_create"; siteId: string; input: NewLocation }
+  | { kind: "location_change"; locationId: string; changes: LocationChanges }
+  | { kind: "triage"; requestId: string; triage: AgentTriageProposal }
 );
+
+/** What the record's own rules refuse, for any kind of proposal. */
+export type TargetError =
+  | WorkOrderError
+  | AssetError
+  | LocationError
+  | TriageError;
+
+/** An agent's requester reason that breaks the rule: named apart from its own `reason`. */
+export type RequesterReasonError = {
+  error: "invalid";
+  field: "requester_reason";
+  problem: WorkOrderProblem;
+};
 
 export type ProposeResult =
   | { proposal: AgentOwnProposal; created: boolean }
   | { written: AgentWritten }
   | AgentProposeError
-  | WorkOrderError;
+  | TargetError
+  | RequesterReasonError;
 
 export type UndoHold = { left_ms: number; held: boolean };
 
 export interface AgentProposalsService {
-  /** An agent's create, edit or priority call: never a change to the work order. */
+  /** An agent's create, edit, priority or triage call: never a change to the record, unless granted. */
   propose(caller: AgentCaller, call: ProposeCall): Promise<ProposeResult>;
   mine(
     agentId: string,
@@ -712,10 +1195,12 @@ export interface AgentProposalsService {
     personId: string,
     id: string,
   ): Promise<AgentProposalDetail | AgentProposalError>;
-  onWorkOrder(
+  /** A record's proposals for its readers; a request's ends with its newest closed by a hand decision (#575). */
+  onRecord(
     personId: string,
-    workOrderId: string,
-  ): Promise<WorkOrderProposals | WorkOrderError>;
+    target: ProposalTarget,
+    id: string,
+  ): Promise<RecordProposals | { error: "not_found" }>;
   confirm(
     personId: string,
     id: string,
@@ -735,7 +1220,7 @@ export interface AgentProposalsService {
     id: string,
     hold: boolean,
   ): Promise<UndoHold | AgentProposalError>;
-  /** Writes each decision whose Undo has closed; the count written or sent back. */
+  /** Writes each decision whose Undo has closed, and closes each triage proposal whose request was decided; the count. */
   finalizeDue(): Promise<number>;
 }
 
@@ -748,16 +1233,27 @@ class Refused extends Error {
   }
 }
 
+/** A rule the database refused, for whichever record it was. */
+function refusalOf(err: unknown): TargetError | null {
+  const order = refusal(err);
+  if (order) return order;
+  const asset = assetRefusal(err);
+  if (asset) return { error: asset };
+  const tree = treeRefusal(err);
+  if (tree) return { error: tree };
+  return triageRefusal(err);
+}
+
 /** Runs `fn` in a savepoint that always rolls back: a refusal, or what it returned. */
 async function dryRun<T>(
   tx: ActorTx,
   fn: () => Promise<T>,
-): Promise<T | WorkOrderError> {
+): Promise<T | TargetError> {
   await tx.client.query("SAVEPOINT agent_proposal_try");
   try {
     return await fn();
   } catch (err) {
-    const refused = refusal(err);
+    const refused = refusalOf(err);
     if (refused) return refused;
     throw err;
   } finally {
@@ -768,7 +1264,7 @@ async function dryRun<T>(
 /** Runs `fn` in a savepoint kept when it succeeds and rolled back when it refuses. */
 async function attempt<T extends object>(
   tx: ActorTx,
-  fn: () => Promise<T | WorkOrderError | { error: "wrong_site" }>,
+  fn: () => Promise<T | { error: string }>,
 ): Promise<T | null> {
   await tx.client.query("SAVEPOINT agent_proposal_write");
   try {
@@ -780,10 +1276,74 @@ async function attempt<T extends object>(
     await tx.client.query("RELEASE SAVEPOINT agent_proposal_write");
     return done as T;
   } catch (err) {
-    if (!refusal(err)) throw err;
+    if (!refusalOf(err)) throw err;
     await tx.client.query("ROLLBACK TO SAVEPOINT agent_proposal_write");
     return null;
   }
+}
+
+/**
+ * Writes as the agent with the grant rows it used on its audit entry
+ * (#553), in a savepoint: a refusal now (the record changed since the dry
+ * run) writes nothing.
+ */
+async function underGrant<T extends object>(
+  tx: ActorTx,
+  granted: readonly GrantAction[],
+  fn: () => Promise<T>,
+): Promise<T> {
+  await tx.client.query("SAVEPOINT agent_grant_write");
+  await tx.client.query("SELECT set_config('hum.grant_actions', $1, true)", [
+    granted.join(","),
+  ]);
+  const done = await fn();
+  if ("error" in done) {
+    await tx.client.query("ROLLBACK TO SAVEPOINT agent_grant_write");
+    return done;
+  }
+  await tx.client.query("SELECT set_config('hum.grant_actions', '', true)");
+  await tx.client.query("RELEASE SAVEPOINT agent_grant_write");
+  return done;
+}
+
+/** A triage proposal's values as the decision `applyTriageDecision` takes. */
+function triageOf(
+  values: Record<string, ProposalFieldValue>,
+  workOrderId: string,
+  urgency: Urgency,
+): TriageDecision {
+  switch (values.decision) {
+    case "approve":
+      return {
+        kind: "approve",
+        work_order_id: workOrderId,
+        title: String(values.title ?? ""),
+        work_type: values.work_type as WorkType,
+        urgency,
+      };
+    case "merge":
+      return { kind: "merge", work_order_id: String(values.merge_into ?? "") };
+    default:
+      return { kind: "reject", reason: String(values.requester_reason ?? "") };
+  }
+}
+
+/** The requester's reason is `requester_reason` to an agent and in a proposal; `reason` is the agent's own. */
+function asProposalError<E extends { error: string }>(
+  err: E,
+): E | RequesterReasonError {
+  if (
+    err.error === "invalid" &&
+    "field" in err &&
+    err.field === "reason" &&
+    "problem" in err
+  )
+    return {
+      error: "invalid",
+      field: "requester_reason",
+      problem: err.problem as WorkOrderProblem,
+    };
+  return err;
 }
 
 /**
@@ -878,7 +1438,7 @@ export function createAgentProposalsService({
       return await withActor(pool, actor, fn);
     } catch (err) {
       if (err instanceof Refused) return err.refusal;
-      const refused = refusal(err);
+      const refused = refusalOf(err);
       if (refused) return refused;
       throw err;
     }
@@ -912,9 +1472,11 @@ export function createAgentProposalsService({
     return null;
   }
 
-  async function earlierCreate(
+  /** A create sent again with its id: the same proposal again, or id_taken. */
+  async function earlierProposal(
     caller: AgentCaller,
     id: string,
+    kind: AgentProposalKind,
     call: {
       proposed: Record<string, unknown>;
       reason: string;
@@ -925,7 +1487,7 @@ export function createAgentProposalsService({
     if (!row) return null;
     if (
       row.agent_id !== caller.agentId ||
-      row.kind !== "create" ||
+      row.kind !== kind ||
       !sameProposal(row, call)
     )
       return { error: "id_taken" };
@@ -975,7 +1537,7 @@ export function createAgentProposalsService({
       urgency: input.urgency,
     };
     const sent = { proposed, reason: call.reason, sources: call.sources };
-    const earlier = await earlierCreate(caller, id, sent);
+    const earlier = await earlierProposal(caller, id, "create", sent);
     if (earlier) return earlier;
     const taken = await pool.query("SELECT 1 FROM work_order WHERE id = $1", [
       id,
@@ -1014,7 +1576,7 @@ export function createAgentProposalsService({
           id,
           site_id: siteId,
           kind: "create",
-          work_order_id: null,
+          links: {},
           proposed,
           base: {},
           base_versions: {},
@@ -1030,7 +1592,11 @@ export function createAgentProposalsService({
         err instanceof pg.DatabaseError &&
         err.constraint === "agent_proposal_pkey"
       )
-        return (await earlierCreate(caller, id, sent)) ?? { error: "id_taken" };
+        return (
+          (await earlierProposal(caller, id, "create", sent)) ?? {
+            error: "id_taken",
+          }
+        );
       throw err;
     }
   }
@@ -1043,7 +1609,8 @@ export function createAgentProposalsService({
       id?: string;
       site_id: string;
       kind: AgentProposalKind;
-      work_order_id: string | null;
+      /** The record it is about, by its column; none for a create. */
+      links: Links;
       proposed: Record<string, unknown>;
       base: Record<string, unknown>;
       base_versions: Record<string, number>;
@@ -1063,7 +1630,7 @@ export function createAgentProposalsService({
       acting_role: acting.role,
       acting_company: acting.company,
       kind: p.kind,
-      work_order_id: p.work_order_id,
+      ...p.links,
       proposed: JSON.stringify(p.proposed),
       base: JSON.stringify(p.base),
       base_versions: JSON.stringify(p.base_versions),
@@ -1074,14 +1641,14 @@ export function createAgentProposalsService({
       kind: "agent_proposal_made",
       siteId: p.site_id,
       recordId: made.id,
-      payload: p.work_order_id ? { work_order_id: p.work_order_id } : {},
+      payload: p.links,
     });
     return (await readProposal(tx.client, made.id)) as ProposalRow;
   }
 
   async function proposeOnOrder(
     caller: AgentCaller,
-    call: Exclude<ProposeCall, { kind: "create" }>,
+    call: Extract<ProposeCall, { kind: "change" | "priority" }>,
   ): Promise<ProposeResult> {
     const result = await write(caller.agentId, async (tx) => {
       const readOnly = await lockAgent(tx, caller.agentId);
@@ -1114,7 +1681,7 @@ export function createAgentProposalsService({
       else {
         proposed = {};
         for (const [field, v] of Object.entries(call.changes)) {
-          if (!isAgentProposalField(field)) continue;
+          if (!isProposalFieldOf(call.kind, field)) continue;
           const next = stored(field, (v ?? null) as ProposalFieldValue);
           if (!isDeepStrictEqual(order.values[field] ?? null, next))
             proposed[field] = next;
@@ -1160,6 +1727,8 @@ export function createAgentProposalsService({
         if ("error" in written) return written;
         return {
           written: {
+            target: "work_order" as const,
+            record_id: order.id,
             work_order_id: order.id,
             code: order.code,
             fields,
@@ -1171,7 +1740,7 @@ export function createAgentProposalsService({
       return insertProposal(tx, caller, held, {
         site_id: order.site_id,
         kind: call.kind,
-        work_order_id: order.id,
+        links: { work_order_id: order.id },
         proposed,
         base: Object.fromEntries(
           fields.map((f) => [f, order.values[f] ?? null]),
@@ -1189,36 +1758,387 @@ export function createAgentProposalsService({
 
   /**
    * The call as a person's same change, through the same functions, with
-   * the rows it used on its audit entry (#553). A refusal now (the record
-   * changed since the dry run) writes nothing.
+   * the rows it used on its audit entry (#553).
    */
   async function writeUnderGrant(
     tx: ActorTx,
     agentId: string,
-    call: Exclude<ProposeCall, { kind: "create" }>,
+    call: Extract<ProposeCall, { kind: "change" | "priority" }>,
     granted: readonly GrantAction[],
   ): Promise<{ ok: true } | WorkOrderError> {
-    await tx.client.query("SAVEPOINT agent_grant_write");
-    await tx.client.query("SELECT set_config('hum.grant_actions', $1, true)", [
-      granted.join(","),
-    ]);
-    const done =
+    const done = await underGrant(tx, granted, () =>
       call.kind === "change"
-        ? await applyWorkOrderUpdate(
+        ? applyWorkOrderUpdate(
             tx,
             agentId,
             call.workOrderId,
             call.changes,
             call.reason,
           )
-        : await applyPriorityChange(tx, agentId, call.workOrderId, call.change);
-    if ("error" in done) {
-      await tx.client.query("ROLLBACK TO SAVEPOINT agent_grant_write");
+        : applyPriorityChange(tx, agentId, call.workOrderId, call.change),
+    );
+    if ("error" in done)
       return done.error === "wrong_site" ? { error: "not_found" } : done;
-    }
-    await tx.client.query("SELECT set_config('hum.grant_actions', '', true)");
-    await tx.client.query("RELEASE SAVEPOINT agent_grant_write");
     return { ok: true };
+  }
+
+  /** Who made a record with this id, and its code: null when there is none (#575). */
+  async function madeBy(
+    db: Db,
+    target: "asset" | "location",
+    id: string,
+  ): Promise<{ by: string; code: string | null } | null> {
+    const res = await db.query<{ by: string; code: string | null }>(
+      target === "asset"
+        ? "SELECT created_by AS by, code FROM asset WHERE id = $1"
+        : "SELECT created_by AS by, code FROM location WHERE id = $1",
+      [id],
+    );
+    return res.rows[0] ?? null;
+  }
+
+  /**
+   * An agent's new asset or location (#575): tried as the agent exactly as
+   * a person's create, then written under a live grant or kept for a
+   * person. Sent again with its id, the same answer again.
+   */
+  async function proposeRecordCreate(
+    caller: AgentCaller,
+    call: Extract<ProposeCall, { kind: "asset_create" | "location_create" }>,
+  ): Promise<ProposeResult> {
+    const { siteId } = call;
+    const target: ProposalTarget =
+      call.kind === "asset_create" ? "asset" : "location";
+    const site = await pool.query<{ organisation_id: string }>(
+      `SELECT s.organisation_id FROM site s WHERE s.id = $2::uuid AND ${siteVisibleTo("$1")}`,
+      [caller.agentId, siteId],
+    );
+    const organisationId = site.rows[0]?.organisation_id;
+    const held = await rolesAt(pool, caller.agentId, siteId);
+    if (!organisationId || !mayDo(held, "readSiteRecords"))
+      return { error: "not_found" };
+    if (!mayDo(held, "editAssetsAndLocations"))
+      return { error: "role_refused" };
+    const id = call.input.id ?? randomUUID();
+    let proposed: Record<string, ProposalFieldValue>;
+    let writeIt: (tx: ActorTx) => Promise<{ code: string | null } | AssetError>;
+    if (call.kind === "asset_create") {
+      const values = assetCreateValues(siteId, call.input);
+      if ("error" in values) return values;
+      proposed = {
+        name: values.name,
+        asset_type_id: values.asset_type_id,
+        state: values.state,
+        location_id: values.location_id,
+        parent_id: values.parent_id,
+        make: values.make,
+        model: values.model,
+        serial_number: values.serial_number,
+        installed_on: values.installed_on,
+        field_values: values.field_values,
+      };
+      writeIt = async (tx) => {
+        const made = await writeNewAsset(
+          tx,
+          caller.agentId,
+          held,
+          organisationId,
+          values,
+          processNameplateProofs,
+          id,
+        );
+        return "error" in made
+          ? (made as AssetError)
+          : { code: (made as { code?: string }).code ?? null };
+      };
+    } else {
+      const problem = locationNameProblem(call.input.name);
+      if (problem) return { error: "invalid", field: "name", problem };
+      const input = {
+        id,
+        name: call.input.name.trim(),
+        parent_id: call.input.parent_id,
+      };
+      proposed = { name: input.name, parent_id: input.parent_id };
+      writeIt = async (tx) => ({
+        code: (await writeNewLocation(tx, held, siteId, input)).code,
+      });
+    }
+    const fields = fieldsOf({ kind: call.kind, proposed });
+    const sent = { proposed, reason: call.reason, sources: call.sources };
+    const written = (code: string | null, grants: GrantAction[]) => ({
+      written: {
+        target,
+        record_id: id,
+        work_order_id: null,
+        code,
+        fields,
+        under_grants: grants,
+      },
+    });
+    const earlier = await earlierProposal(caller, id, call.kind, sent);
+    if (earlier) return earlier;
+    const made = await madeBy(pool, target, id);
+    // A granted create sent again: its own record answers again.
+    if (made)
+      return made.by === caller.agentId
+        ? written(made.code, ["editAssetsAndLocations"])
+        : { error: "id_taken" };
+    try {
+      const result = await write(caller.agentId, async (tx) => {
+        const readOnly = await lockAgent(tx, caller.agentId);
+        const tried = await dryRun(tx, () => writeIt(tx));
+        if ("error" in tried) return tried;
+        if (readOnly) return readOnlyRefusal();
+        const source = await checkSources(
+          tx.client,
+          caller.agentId,
+          call.sources,
+        );
+        if (source) return source;
+        const granted = await liveGrants(tx.client, caller.agentId, siteId, [
+          "editAssetsAndLocations",
+        ]);
+        if (granted.includes("editAssetsAndLocations")) {
+          const done = await underGrant(tx, granted, () => writeIt(tx));
+          if ("error" in done) return done;
+          return written(done.code, granted);
+        }
+        return insertProposal(tx, caller, held, {
+          id,
+          site_id: siteId,
+          kind: call.kind,
+          links: {},
+          proposed,
+          base: {},
+          base_versions: {},
+          reason: call.reason,
+          sources: call.sources,
+          action: "editAssetsAndLocations",
+        });
+      });
+      if ("error" in result) return result as ProposeResult;
+      if ("written" in result) return result;
+      return { proposal: ownOf(result), created: true };
+    } catch (err) {
+      if (
+        err instanceof pg.DatabaseError &&
+        err.constraint === "agent_proposal_pkey"
+      )
+        return (
+          (await earlierProposal(caller, id, call.kind, sent)) ?? {
+            error: "id_taken",
+          }
+        );
+      throw err;
+    }
+  }
+
+  /**
+   * An agent's edit of an asset or location (#575): tried as the agent
+   * exactly as a person's edit, so it is refused as theirs would be, then
+   * written under a live grant or kept for a person. The main photo is a
+   * person's to set in every case.
+   */
+  async function proposeRecordChange(
+    caller: AgentCaller,
+    call: Extract<ProposeCall, { kind: "asset_change" | "location_change" }>,
+  ): Promise<ProposeResult> {
+    if (call.kind === "asset_change" && call.changes.main_photo !== undefined)
+      return {
+        error: "person_only",
+        reason: agentProposeReason("person_only"),
+      };
+    const target =
+      call.kind === "asset_change" ? ("asset" as const) : ("location" as const);
+    const id = call.kind === "asset_change" ? call.assetId : call.locationId;
+    const apply = (
+      tx: ActorTx,
+    ): Promise<
+      | { row: { code: string | null }; changed: string[] }
+      | { location: LocationRow }
+      | AssetError
+      | LocationError
+    > =>
+      call.kind === "asset_change"
+        ? applyAssetUpdate(tx, caller.agentId, id, call.changes)
+        : applyLocationUpdate(tx, caller.agentId, id, call.changes);
+    const result = await write(caller.agentId, async (tx) => {
+      const readOnly = await lockAgent(tx, caller.agentId);
+      const tried = await dryRun(tx, () => apply(tx));
+      if ("error" in tried) return tried;
+      const now = (await readRecordNow(
+        tx.client,
+        target,
+        id,
+        true,
+      )) as RecordNow;
+      const proposed: Record<string, ProposalFieldValue> = {};
+      if ("changed" in tried) {
+        const row = tried.row as unknown as Record<string, ProposalFieldValue>;
+        for (const column of tried.changed) {
+          if (!isProposalFieldOf(call.kind, column)) continue;
+          proposed[column] =
+            column === "field_values"
+              ? (call.kind === "asset_change" && call.changes.field_values) ||
+                {}
+              : (row[column] ?? null);
+        }
+      } else if ("location" in tried) {
+        for (const field of locationProposalFields) {
+          const next = tried.location[field] ?? null;
+          if (!isDeepStrictEqual(now.values[field] ?? null, next))
+            proposed[field] = next;
+        }
+      }
+      const fields = fieldsOf({ kind: call.kind, proposed });
+      if (fields.length === 0) return { error: "bad_request" } as const;
+      if (readOnly) return readOnlyRefusal();
+      const source = await checkSources(
+        tx.client,
+        caller.agentId,
+        call.sources,
+      );
+      if (source) return source;
+      const held = await rolesAt(tx.client, caller.agentId, now.site_id);
+      const granted = await liveGrants(tx.client, caller.agentId, now.site_id, [
+        "editAssetsAndLocations",
+      ]);
+      if (
+        granted.includes("editAssetsAndLocations") &&
+        mayDo(held, "editAssetsAndLocations")
+      ) {
+        const done = await underGrant(tx, granted, () => apply(tx));
+        if ("error" in done) return done;
+        return {
+          written: {
+            target,
+            record_id: id,
+            work_order_id: null,
+            code: "row" in done ? done.row.code : done.location.code,
+            fields,
+            under_grants: granted,
+          },
+        };
+      }
+      return insertProposal(tx, caller, held, {
+        site_id: now.site_id,
+        kind: call.kind,
+        links: target === "asset" ? { asset_id: id } : { location_id: id },
+        proposed,
+        base: Object.fromEntries(fields.map((f) => [f, now.values[f] ?? null])),
+        base_versions: versionsOf(fields, now.field_versions),
+        reason: call.reason,
+        sources: call.sources,
+        action: "editAssetsAndLocations",
+      });
+    });
+    if ("error" in result) return result as ProposeResult;
+    if ("written" in result) return result;
+    return { proposal: ownOf(result), created: true };
+  }
+
+  /**
+   * An agent's triage of a request (#575): tried as the agent exactly as a
+   * person's decision. A merge or reject is written under a live grant; an
+   * approve always waits, since a person picks its urgency (WO rule 6).
+   */
+  async function proposeTriage(
+    caller: AgentCaller,
+    call: Extract<ProposeCall, { kind: "triage" }>,
+  ): Promise<ProposeResult> {
+    const t = call.triage;
+    const decision: TriageDecision =
+      t.decision === "approve"
+        ? {
+            kind: "approve",
+            work_order_id: randomUUID(),
+            title: t.title,
+            work_type: t.work_type,
+            urgency: t.urgency ?? "normal",
+          }
+        : t.decision === "merge"
+          ? { kind: "merge", work_order_id: t.merge_into }
+          : { kind: "reject", reason: t.requester_reason };
+    const decide = (tx: ActorTx) =>
+      applyTriageDecision(tx, caller.agentId, call.requestId, decision);
+    const result = await write(caller.agentId, async (tx) => {
+      const readOnly = await lockAgent(tx, caller.agentId);
+      const tried = await dryRun(tx, () => decide(tx));
+      if ("error" in tried)
+        return tried.error === "wrong_site"
+          ? ({ error: "not_found" } as const)
+          : asProposalError(tried);
+      const request = await tx.client.query<{ site_id: string }>(
+        "SELECT site_id FROM request WHERE id = $1",
+        [call.requestId],
+      );
+      const siteId = request.rows[0]?.site_id as string;
+      const proposed: Record<string, ProposalFieldValue> =
+        t.decision === "approve"
+          ? {
+              decision: "approve",
+              title: t.title.trim(),
+              work_type: t.work_type,
+              urgency: t.urgency,
+            }
+          : t.decision === "merge"
+            ? { decision: "merge", merge_into: t.merge_into }
+            : {
+                decision: "reject",
+                requester_reason: t.requester_reason.trim(),
+              };
+      const fields = fieldsOf({ kind: "triage", proposed });
+      const written = (grants: GrantAction[]) => ({
+        written: {
+          target: "request" as const,
+          record_id: call.requestId,
+          work_order_id: t.decision === "merge" ? t.merge_into : null,
+          code: null,
+          fields,
+          under_grants: grants,
+        },
+      });
+      if (tried.repeated) return written(["triageRequests"]);
+      if (readOnly) return readOnlyRefusal();
+      const source = await checkSources(
+        tx.client,
+        caller.agentId,
+        call.sources,
+      );
+      if (source) return source;
+      const held = await rolesAt(tx.client, caller.agentId, siteId);
+      if (t.decision !== "approve") {
+        const granted = await liveGrants(tx.client, caller.agentId, siteId, [
+          "triageRequests",
+        ]);
+        if (
+          granted.includes("triageRequests") &&
+          mayDo(held, "triageRequests")
+        ) {
+          const done = await underGrant(tx, granted, () => decide(tx));
+          if ("error" in done)
+            return done.error === "wrong_site"
+              ? ({ error: "not_found" } as const)
+              : asProposalError(done);
+          return written(granted);
+        }
+      }
+      return insertProposal(tx, caller, held, {
+        site_id: siteId,
+        kind: "triage",
+        links: { request_id: call.requestId },
+        proposed,
+        base: {},
+        base_versions: {},
+        reason: call.reason,
+        sources: call.sources,
+        action: "triageRequests",
+      });
+    });
+    if ("error" in result) return result as ProposeResult;
+    if ("written" in result) return result;
+    return { proposal: ownOf(result), created: true };
   }
 
   /** Locks a proposal a person is deciding, or refuses as its reader sees it. */
@@ -1255,10 +2175,26 @@ export function createAgentProposalsService({
     id: string,
   ): Promise<AgentProposalDecision> {
     const proposal = await freshView(db, personId, id);
-    return proposal.record && proposal.kind === "create"
+    const row = (await readProposal(db, id)) as ProposalRow;
+    if (row.status !== "confirmed") return { proposal };
+    if (
+      (row.kind === "create" || row.kind === "triage") &&
+      row.work_order_id &&
+      row.wo_code !== null
+    )
+      return {
+        proposal,
+        work_order: { id: row.work_order_id, code: row.wo_code },
+      };
+    const record = isCreateProposal(row.kind) ? recordOf(row) : null;
+    return record
       ? {
           proposal,
-          work_order: { id: proposal.record.id, code: proposal.record.code },
+          record: {
+            target: proposalTarget(row.kind),
+            id: record.id,
+            code: record.code,
+          },
         }
       : { proposal };
   }
@@ -1509,6 +2445,441 @@ export function createAgentProposalsService({
     return "error" in done ? done : { written };
   }
 
+  /** The values a person confirms: the agent's, or their edit of each field it may take. */
+  function editedValues(
+    row: ProposalRow,
+    body: AgentProposalConfirm,
+    editable: readonly AgentProposalField[],
+  ): {
+    values: Record<string, ProposalFieldValue>;
+    outcomes: Record<string, ProposalOutcome>;
+  } {
+    if (
+      Object.keys(body.edits ?? {}).some(
+        (f) => !editable.includes(f as AgentProposalField),
+      )
+    )
+      throw new Refused({ error: "bad_request" });
+    const values: Record<string, ProposalFieldValue> = {};
+    const outcomes: Record<string, ProposalOutcome> = {};
+    for (const field of fieldsOf(row)) {
+      const proposed = row.proposed[field] ?? null;
+      const edit = body.edits?.[field];
+      values[field] = edit === undefined ? proposed : edit;
+      outcomes[field] = proposalOutcome(proposed, values[field], undefined);
+    }
+    return { values, outcomes };
+  }
+
+  /**
+   * Confirms an asset or location create (#575): the values, with any edit,
+   * go through the person's own create, its checks and its default PMs,
+   * and are written at once. No urgency: nothing here is a work order.
+   */
+  async function confirmRecordCreate(
+    tx: ActorTx,
+    personId: string,
+    row: ProposalRow,
+    access: Access,
+    body: AgentProposalConfirm,
+  ): Promise<AgentProposalDecision> {
+    const { values, outcomes } = editedValues(row, body, fieldsOf(row));
+    let link: Links;
+    if (row.kind === "asset_create") {
+      const read = readNewAsset({ ...values, id: row.id });
+      if ("error" in read) throw new Refused(read);
+      const stored = assetCreateValues(row.site_id, read);
+      if ("error" in stored) throw new Refused(stored);
+      const site = await tx.client.query<{ organisation_id: string }>(
+        "SELECT organisation_id FROM site WHERE id = $1",
+        [row.site_id],
+      );
+      const made = await writeNewAsset(
+        tx,
+        personId,
+        access.held,
+        site.rows[0]?.organisation_id as string,
+        stored,
+        processNameplateProofs,
+        row.id,
+      );
+      if ("error" in made) throw new Refused(made as AssetError);
+      link = { asset_id: row.id };
+    } else {
+      const read = readLocationFields(values, ["name", "parent_id"]);
+      if ("error" in read) throw new Refused(read);
+      const name = read.name ?? "";
+      const problem = locationNameProblem(name);
+      if (problem)
+        throw new Refused({ error: "invalid", field: "name", problem });
+      await writeNewLocation(tx, access.held, row.site_id, {
+        id: row.id,
+        name,
+        parent_id: read.parent_id ?? null,
+      });
+      link = { location_id: row.id };
+    }
+    const decision: Decision = { values, outcomes, versions: {} };
+    await updateRecord(tx, "agent_proposal", row.id, {
+      status: "confirmed",
+      ...link,
+      decided_by: personId,
+      decided_at: new Date(now()),
+      decision: JSON.stringify(decision),
+      saved_versions: JSON.stringify(
+        Object.fromEntries(
+          fieldsOf(row)
+            .filter((f) => values[f] !== null)
+            .map((f) => [f, 0]),
+        ),
+      ),
+    });
+    await emitEvent(tx, {
+      kind: "agent_proposal_decided",
+      siteId: row.site_id,
+      recordId: row.id,
+      payload: link,
+    });
+    return decisionAnswer(tx.client, personId, row.id);
+  }
+
+  /** Closes a proposal whose record can't take it now; it reads closed by `closedAs`. */
+  async function closeProposal(
+    tx: ActorTx,
+    row: ProposalRow,
+    closedAs: AgentProposalClosedAs,
+    by: { id: string; at: Date },
+  ): Promise<void> {
+    await updateRecord(tx, "agent_proposal", row.id, {
+      status: "closed",
+      closed_as: closedAs,
+      pending: null,
+      decision: null,
+      decision_reason: null,
+      undo_until: null,
+      undo_held_until: null,
+      decided_by: by.id,
+      decided_at: by.at,
+    });
+    await emitEvent(tx, {
+      kind: "agent_proposal_decided",
+      siteId: row.site_id,
+      recordId: row.id,
+      payload: linksOf(row),
+    });
+  }
+
+  /**
+   * Records a confirm of an asset or location change (#575); it is written
+   * when its Undo closes. A Retired asset closes it.
+   */
+  async function confirmRecordChange(
+    tx: ActorTx,
+    personId: string,
+    row: ProposalRow,
+    access: Access,
+    body: AgentProposalConfirm,
+  ): Promise<AgentProposalDecision | AgentProposalError> {
+    const target = row.kind === "asset_change" ? "asset" : "location";
+    const current = await readRecordNow(
+      tx.client,
+      target,
+      (row.asset_id ?? row.location_id) as string,
+      true,
+    );
+    if (!current) throw new Refused({ error: "not_found" });
+    if (current.state === "retired") {
+      await actAs(tx, access.held, actionsOf(row));
+      await closeProposal(tx, row, "retired", {
+        id: personId,
+        at: new Date(now()),
+      });
+      // Answered, not thrown: the proposal stays closed.
+      return {
+        error: "asset_retired",
+        proposal: await freshView(tx.client, personId, row.id),
+      };
+    }
+    const fields = fieldsOf(row);
+    const seen = versionsOf(fields, current.field_versions);
+    if (!isDeepStrictEqual(seen, versionsOf(fields, body.seen)))
+      throw new Refused({
+        error: "proposal_changed",
+        proposal: await viewOf(tx.client, personId, row, access),
+      });
+    if (
+      Object.keys(body.edits ?? {}).some(
+        (f) => !fields.includes(f as AgentProposalField),
+      )
+    )
+      throw new Refused({ error: "bad_request" });
+    const values: Record<string, ProposalFieldValue> = {};
+    const outcomes: Record<string, ProposalOutcome> = {};
+    for (const field of fields) {
+      const stale = (seen[field] ?? 0) > (row.base_versions[field] ?? 0);
+      const edit = body.edits?.[field];
+      const choice = stale ? body.choices?.[field] : undefined;
+      if (stale && edit === undefined && choice === undefined)
+        throw new Refused({
+          error: "invalid",
+          field: "choices",
+          problem: "required",
+        });
+      const proposed = row.proposed[field] ?? null;
+      if (edit !== undefined) {
+        const read =
+          target === "asset"
+            ? readAssetChanges({ [field]: edit })
+            : readLocationFields({ [field]: edit }, locationProposalFields);
+        if ("error" in read) throw new Refused(read);
+        values[field] = edit;
+        outcomes[field] = proposalOutcome(proposed, edit, undefined);
+      } else if (choice === "now") {
+        values[field] = current.values[field] ?? null;
+        outcomes[field] = "kept_now";
+      } else {
+        values[field] = proposed;
+        outcomes[field] = "unchanged";
+      }
+    }
+    const tried = await dryRun(tx, () =>
+      applyRecordDecision(tx, personId, row, current, values, outcomes),
+    );
+    if ("error" in tried) throw new Refused(tried);
+    await actAs(tx, access.held, actionsOf(row));
+    const decision: Decision = { values, outcomes, versions: seen };
+    await updateRecord(tx, "agent_proposal", row.id, {
+      pending: "confirm",
+      decided_by: personId,
+      decided_at: new Date(now()),
+      decision: JSON.stringify(decision),
+      undo_until: new Date(now() + REVIEW_UNDO_GRACE_MS),
+    });
+    return decisionAnswer(tx.client, personId, row.id);
+  }
+
+  /**
+   * Writes a decided asset or location change as the person, through their
+   * own edit (#575); fields they kept as they were are left. A new asset
+   * type brings its extra field values with it.
+   */
+  async function applyRecordDecision(
+    tx: ActorTx,
+    personId: string,
+    row: ProposalRow,
+    current: RecordNow,
+    values: Record<string, ProposalFieldValue>,
+    outcomes: Record<string, ProposalOutcome>,
+  ): Promise<{ written: string[] } | AssetError | LocationError> {
+    const asked = fieldsOf(row).filter(
+      (f) =>
+        outcomes[f] !== "kept_now" &&
+        !isDeepStrictEqual(current.values[f] ?? null, values[f] ?? null),
+    );
+    if (asked.length === 0) return { written: asked };
+    const changes: Record<string, unknown> = Object.fromEntries(
+      asked.map((f) => [f, values[f]]),
+    );
+    if (row.kind === "location_change") {
+      const done = await applyLocationUpdate(
+        tx,
+        personId,
+        current.id,
+        changes as LocationChanges,
+      );
+      return "error" in done ? done : { written: asked };
+    }
+    if ("asset_type_id" in changes && !("field_values" in changes))
+      changes.field_values = values.field_values ?? {};
+    const done = await applyAssetUpdate(
+      tx,
+      personId,
+      current.id,
+      changes as AssetChanges,
+    );
+    if ("error" in done) return done;
+    // The edit judges extra field values with the removed fields' saved
+    // values merged in: an equal set writes nothing, so it marks nothing.
+    return { written: asked.filter((f) => done.changed.includes(f)) };
+  }
+
+  /** A triage proposal's request, locked as a decision locks it; its state. */
+  async function lockRequest(
+    tx: ActorTx,
+    row: ProposalRow,
+  ): Promise<RequestState | null> {
+    const res = await tx.client.query<{ state: RequestState }>(
+      "SELECT state FROM request WHERE id = $1 FOR NO KEY UPDATE",
+      [row.request_id],
+    );
+    return res.rows[0]?.state ?? null;
+  }
+
+  /**
+   * Closes a triage proposal whose request a person decided another way,
+   * as decided by them (#575). False when the request names no person.
+   */
+  async function closeForRequest(
+    tx: ActorTx,
+    row: ProposalRow,
+  ): Promise<boolean> {
+    const res = await tx.client.query<{ id: string | null; at: Date | null }>(
+      `SELECT p.id, r.decided_at AS at FROM request r
+       LEFT JOIN person p ON p.id::text = r.decided_by WHERE r.id = $1`,
+      [row.request_id],
+    );
+    const by = res.rows[0];
+    if (!by?.id) return false;
+    await closeProposal(tx, row, "request_decided", {
+      id: by.id,
+      at: by.at ?? new Date(now()),
+    });
+    return true;
+  }
+
+  /** The answer when the request was decided while the proposal waited: it closed. */
+  async function requestDecided(
+    tx: ActorTx,
+    personId: string,
+    row: ProposalRow,
+    access: Access,
+  ): Promise<AgentProposalError> {
+    await actAs(tx, access.held, actionsOf(row));
+    await closeForRequest(tx, row);
+    return {
+      error: "request_decided",
+      proposal: await freshView(tx.client, personId, row.id),
+    };
+  }
+
+  /**
+   * Confirms a triage approve (#575): the work order, the request's
+   * decision and the proposal in one transaction, written at once with no
+   * Undo, as a person's own approve. The person picks urgency and sees its
+   * priority; a changed priority table refuses it.
+   */
+  async function confirmTriageApprove(
+    tx: ActorTx,
+    personId: string,
+    row: ProposalRow,
+    access: Access,
+    body: AgentProposalConfirm,
+  ): Promise<AgentProposalDecision | AgentProposalError> {
+    if (!body.urgency)
+      throw new Refused({
+        error: "invalid",
+        field: "urgency",
+        problem: "required",
+      });
+    if (body.priority === undefined)
+      throw new Refused({
+        error: "invalid",
+        field: "priority",
+        problem: "required",
+      });
+    const { values, outcomes } = editedValues(row, body, [
+      "title",
+      "work_type",
+    ]);
+    if (typeof values.title !== "string" || !isWorkType(values.work_type))
+      throw new Refused({ error: "bad_request" });
+    if ((await lockRequest(tx, row)) !== "sent")
+      return requestDecided(tx, personId, row, access);
+    const done = await applyTriageDecision(
+      tx,
+      personId,
+      row.request_id as string,
+      {
+        kind: "approve",
+        work_order_id: row.id,
+        title: values.title,
+        work_type: values.work_type,
+        urgency: body.urgency,
+      },
+    );
+    if ("error" in done)
+      throw new Refused(
+        done.error === "wrong_site" ? { error: "not_found" } : done,
+      );
+    const saved = await tx.client.query<{
+      priority: Priority;
+      field_versions: Record<string, number>;
+    }>("SELECT priority, field_versions FROM work_order WHERE id = $1", [
+      row.id,
+    ]);
+    const order = saved.rows[0];
+    if (order?.priority !== body.priority)
+      throw new Refused({
+        error: "priority_changed",
+        proposal: await viewOf(tx.client, personId, row, access),
+      });
+    values.title = values.title.trim();
+    const decision: Decision = {
+      values,
+      outcomes,
+      versions: {},
+      urgency: body.urgency,
+      priority: body.priority,
+    };
+    await actAs(tx, access.held, actionsOf(row));
+    await updateRecord(tx, "agent_proposal", row.id, {
+      status: "confirmed",
+      work_order_id: row.id,
+      decided_by: personId,
+      decided_at: new Date(now()),
+      decision: JSON.stringify(decision),
+      // The work order's title and work type are the agent's: its marks read these.
+      saved_versions: JSON.stringify(
+        versionsOf(["title", "work_type"], order.field_versions),
+      ),
+    });
+    await emitEvent(tx, {
+      kind: "agent_proposal_decided",
+      siteId: row.site_id,
+      recordId: row.id,
+      payload: { request_id: row.request_id, work_order_id: row.id },
+    });
+    return decisionAnswer(tx.client, personId, row.id);
+  }
+
+  /**
+   * Records a confirm of a triage merge or reject (#575); the request is
+   * decided when its Undo closes, so Undo leaves it Sent with no event.
+   */
+  async function confirmTriageDecision(
+    tx: ActorTx,
+    personId: string,
+    row: ProposalRow,
+    access: Access,
+    body: AgentProposalConfirm,
+  ): Promise<AgentProposalDecision | AgentProposalError> {
+    const merge = row.proposed.decision === "merge";
+    const { values, outcomes } = editedValues(row, body, [
+      merge ? "merge_into" : "requester_reason",
+    ]);
+    if (typeof values[merge ? "merge_into" : "requester_reason"] !== "string")
+      throw new Refused({ error: "bad_request" });
+    if ((await lockRequest(tx, row)) !== "sent")
+      return requestDecided(tx, personId, row, access);
+    const decision = triageOf(values, "", "normal");
+    const tried = await dryRun(tx, () =>
+      applyTriageDecision(tx, personId, row.request_id as string, decision),
+    );
+    if ("error" in tried)
+      throw new Refused(
+        tried.error === "wrong_site" ? { error: "not_found" } : tried,
+      );
+    await actAs(tx, access.held, actionsOf(row));
+    await updateRecord(tx, "agent_proposal", row.id, {
+      pending: "confirm",
+      decided_by: personId,
+      decided_at: new Date(now()),
+      decision: JSON.stringify({ values, outcomes, versions: {} }),
+      undo_until: new Date(now() + REVIEW_UNDO_GRACE_MS),
+    });
+    return decisionAnswer(tx.client, personId, row.id);
+  }
+
   async function backToWaiting(tx: ActorTx, id: string): Promise<void> {
     await tx.client.query(
       `SELECT set_config('hum.actor', $1, true), set_config('hum.actor_role', '', true),
@@ -1524,6 +2895,158 @@ export function createAgentProposalsService({
       undo_until: null,
       undo_held_until: null,
     });
+  }
+
+  /** Writes a decided asset or location change whose Undo closed (#575). */
+  async function finalizeRecord(
+    tx: ActorTx,
+    row: ProposalRow,
+    decider: string,
+    holds: boolean,
+  ): Promise<boolean> {
+    const target = row.kind === "asset_change" ? "asset" : "location";
+    const id = (row.asset_id ?? row.location_id) as string;
+    const current = await readRecordNow(tx.client, target, id, true);
+    if (current?.state === "retired") {
+      await closeProposal(tx, row, "retired", {
+        id: decider,
+        at: row.decided_at ?? new Date(now()),
+      });
+      return true;
+    }
+    const decision = row.decision as Decision;
+    const fields = fieldsOf(row);
+    // The person decided on these values: a field changed inside Undo sends it back.
+    const still =
+      holds &&
+      current !== null &&
+      isDeepStrictEqual(
+        versionsOf(fields, current.field_versions),
+        versionsOf(fields, decision.versions),
+      );
+    const done =
+      still && current
+        ? await attempt<{ written: string[] }>(tx, () =>
+            applyRecordDecision(
+              tx,
+              decider,
+              row,
+              current,
+              decision.values,
+              decision.outcomes,
+            ),
+          )
+        : null;
+    if (!done) {
+      await backToWaiting(tx, row.id);
+      return true;
+    }
+    const after = (await readRecordNow(tx.client, target, id)) as RecordNow;
+    await updateRecord(tx, "agent_proposal", row.id, {
+      status: "confirmed",
+      pending: null,
+      undo_until: null,
+      undo_held_until: null,
+      saved_versions: JSON.stringify(
+        versionsOf(done.written, after.field_versions),
+      ),
+    });
+    await emitEvent(tx, {
+      kind: "agent_proposal_decided",
+      siteId: row.site_id,
+      recordId: row.id,
+      payload: linksOf(row),
+    });
+    return true;
+  }
+
+  /**
+   * Decides the request of a confirmed triage merge or reject whose Undo
+   * closed (#575): its one `request_decided` event is written here. A
+   * request decided another way meanwhile closes the proposal.
+   */
+  async function finalizeTriage(
+    tx: ActorTx,
+    row: ProposalRow,
+    decider: string,
+    holds: boolean,
+  ): Promise<boolean> {
+    if ((await lockRequest(tx, row)) !== "sent") {
+      if (!(await closeForRequest(tx, row))) await backToWaiting(tx, row.id);
+      return true;
+    }
+    const decision = row.decision as Decision;
+    const done = holds
+      ? await attempt<{
+          row: { version: number; field_versions: Record<string, number> };
+        }>(tx, () =>
+          applyTriageDecision(
+            tx,
+            decider,
+            row.request_id as string,
+            triageOf(decision.values, "", "normal"),
+          ),
+        )
+      : null;
+    if (!done) {
+      await backToWaiting(tx, row.id);
+      return true;
+    }
+    await updateRecord(tx, "agent_proposal", row.id, {
+      status: "confirmed",
+      pending: null,
+      undo_until: null,
+      undo_held_until: null,
+      saved_versions: JSON.stringify({
+        state: done.row.field_versions.state ?? done.row.version,
+      }),
+    });
+    await emitEvent(tx, {
+      kind: "agent_proposal_decided",
+      siteId: row.site_id,
+      recordId: row.id,
+      payload: linksOf(row),
+    });
+    return true;
+  }
+
+  /**
+   * Closes waiting triage proposals whose request a person decided by hand
+   * (#575), as the system; the count. A request that names no person is
+   * left out: a closed proposal names its decider, and it would come back
+   * every round and fill the batch.
+   */
+  async function closeDecidedRequests(): Promise<number> {
+    const due = await pool.query<{ id: string }>(
+      `SELECT p.id FROM agent_proposal p JOIN request r ON r.id = p.request_id
+       JOIN person d ON d.id::text = r.decided_by
+       WHERE p.kind = 'triage' AND p.status = 'waiting' AND p.pending IS NULL
+         AND r.state <> 'sent'
+       ORDER BY p.created_at, p.id LIMIT $1`,
+      [FINALIZE_BATCH],
+    );
+    let done = 0;
+    for (const { id } of due.rows) {
+      const closed = await withActor(
+        pool,
+        AGENT_PROPOSALS_ACTOR,
+        async (tx) => {
+          const row = await lockProposal(tx.client, id);
+          if (row?.status !== "waiting" || row.pending) return false;
+          if ((await lockRequest(tx, row)) === "sent") return false;
+          await tx.client.query(
+            `SELECT set_config('hum.actor_role', '', true),
+                  set_config('hum.actor_company_role', '', true)`,
+          );
+          return closeForRequest(tx, row);
+        },
+      ).catch((err: unknown) => {
+        console.error(`could not close agent proposal ${id}:`, err);
+        return false;
+      });
+      if (closed) done++;
+    }
+    return done;
   }
 
   async function finalize(id: string): Promise<boolean> {
@@ -1547,9 +3070,7 @@ export function createAgentProposalsService({
           kind: "agent_proposal_decided",
           siteId: row.site_id,
           recordId: row.id,
-          payload: row.work_order_id
-            ? { work_order_id: row.work_order_id }
-            : {},
+          payload: linksOf(row),
         });
       const held = await rolesAt(tx.client, decider, row.site_id);
       // A decider who lost the role inside Undo no longer decides it (Foundation rule 10).
@@ -1570,6 +3091,9 @@ export function createAgentProposalsService({
         await decided();
         return true;
       }
+      if (row.kind === "triage") return finalizeTriage(tx, row, decider, holds);
+      if (proposalTarget(row.kind) !== "work_order")
+        return finalizeRecord(tx, row, decider, holds);
       const order = (await readOrder(
         tx.client,
         row.work_order_id as string,
@@ -1597,7 +3121,7 @@ export function createAgentProposalsService({
           versionsOf(fields, decision.versions),
         );
       const done = still
-        ? await attempt(tx, () =>
+        ? await attempt<{ written: string[] }>(tx, () =>
             applyDecision(
               tx,
               decider,
@@ -1643,16 +3167,28 @@ export function createAgentProposalsService({
       });
       if (final) done++;
     }
-    return done;
+    return done + (await closeDecidedRequests());
   }
 
   return {
     finalizeDue,
 
     propose(caller, call) {
-      return call.kind === "create"
-        ? proposeCreate(caller, call)
-        : proposeOnOrder(caller, call);
+      switch (call.kind) {
+        case "create":
+          return proposeCreate(caller, call);
+        case "change":
+        case "priority":
+          return proposeOnOrder(caller, call);
+        case "asset_create":
+        case "location_create":
+          return proposeRecordCreate(caller, call);
+        case "asset_change":
+        case "location_change":
+          return proposeRecordChange(caller, call);
+        case "triage":
+          return proposeTriage(caller, call);
+      }
     },
 
     async mine(agentId, before) {
@@ -1685,7 +3221,13 @@ export function createAgentProposalsService({
       const may = (a: Action) => (mayDo(held, a) ? [siteId] : []);
       if (
         (await isAgent(pool, personId)) ||
-        !mayDo(held, ["planWorkOrders", "editWorkOrders", "overridePriority"])
+        !mayDo(held, [
+          "planWorkOrders",
+          "editWorkOrders",
+          "overridePriority",
+          "editAssetsAndLocations",
+          "triageRequests",
+        ])
       )
         return { error: "role_refused" };
       await finalizeDue();
@@ -1693,34 +3235,30 @@ export function createAgentProposalsService({
         `${PROPOSAL_SQL}
          WHERE p.site_id = $1 AND p.status = 'waiting'
            AND p.pending IS NULL
-           AND ${confirmableSql("$2::uuid[]", "$3::uuid[]", "$4::uuid[]")}
+           AND ${confirmableSql("$2::uuid[]", "$3::uuid[]", "$4::uuid[]", "$5::uuid[]", "$6::uuid[]")}
          ORDER BY p.created_at, p.id`,
         [
           siteId,
           may("planWorkOrders"),
           may("editWorkOrders"),
           may("overridePriority"),
+          may("editAssetsAndLocations"),
+          may("triageRequests"),
         ],
       );
       const proposals = [];
       for (const row of res.rows) {
-        if (
-          row.work_order_id &&
-          !(await canRead(pool, personId, "work_order", row.work_order_id))
-        )
-          continue;
-        const place = row.kind === "create" ? await placeOf(pool, row) : null;
+        if (!(await accessTo(pool, personId, row))) continue;
+        const place = isCreateProposal(row.kind)
+          ? await placeOf(pool, row)
+          : null;
+        const record = recordOf(row);
         proposals.push({
           id: row.id,
           kind: row.kind,
-          record:
-            row.work_order_id && row.wo_code
-              ? {
-                  id: row.work_order_id,
-                  code: row.wo_code,
-                  title: row.wo_title ?? "",
-                }
-              : null,
+          record: record
+            ? { id: record.id, code: record.code, title: record.title }
+            : null,
           place_name: place ? (place.asset?.name ?? place.location.name) : null,
           fields: fieldsOf(row),
           agent: { id: row.agent_id, name: row.agent_name },
@@ -1747,12 +3285,10 @@ export function createAgentProposalsService({
         if (earlier.length === EARLIER) break;
         const read = await accessTo(pool, personId, e);
         if (!read || !mayReadProposal(e, read)) continue;
+        const record = recordOf(e);
         earlier.push({
           id: e.id,
-          record:
-            e.work_order_id && e.wo_code
-              ? { id: e.work_order_id, code: e.wo_code }
-              : null,
+          record: record ? { id: record.id, code: record.code } : null,
           fields: fieldsOf(e),
           state: stateOf(e) as AgentProposalEarlier["state"],
           at: (e.decided_at ?? e.created_at).toISOString(),
@@ -1761,18 +3297,26 @@ export function createAgentProposalsService({
       return { proposal: await viewOf(pool, personId, row, access), earlier };
     },
 
-    async onWorkOrder(personId, workOrderId) {
-      if (!(await canRead(pool, personId, "work_order", workOrderId)))
+    async onRecord(personId, target, id) {
+      if (!(await mayReadRecord(pool, personId, target, id)))
         return { error: "not_found" };
       await finalizeDue();
       const res = await pool.query<ProposalRow>(
-        `${PROPOSAL_SQL} WHERE p.work_order_id = $1 AND p.status = 'waiting'
+        `${PROPOSAL_SQL} WHERE p.${RECORD_LINK[target]} = $1
+           AND (p.status = 'waiting' OR p.closed_as = 'request_decided')
          ORDER BY p.created_at, p.id`,
-        [workOrderId],
+        [id],
       );
+      const waiting = res.rows.filter(
+        (row) => asShown(row).status === "waiting",
+      );
+      const closed = res.rows.filter(
+        (row) => asShown(row).closed_as === "request_decided",
+      );
+      const shown = [...waiting, ...closed.slice(-1)];
       // A contractor guest reads the order but gets an empty list, as if none waited (Ife, 2026-12-13).
       const proposals: AgentProposalView[] = [];
-      for (const row of res.rows) {
+      for (const row of shown) {
         const access = await accessTo(pool, personId, row);
         if (access) proposals.push(await viewOf(pool, personId, row, access));
       }
@@ -1784,9 +3328,23 @@ export function createAgentProposalsService({
         const { row, access } = await lockFor(tx, personId, id);
         if (row.status !== "waiting" || row.pending) throw alreadyDecided(row);
         if (!access.mayDecide) throw new Refused({ error: "role_refused" });
-        return row.kind === "create"
-          ? confirmCreate(tx, personId, row, access, body)
-          : confirmChange(tx, personId, row, access, body);
+        switch (row.kind) {
+          case "create":
+            return confirmCreate(tx, personId, row, access, body);
+          case "change":
+          case "priority":
+            return confirmChange(tx, personId, row, access, body);
+          case "asset_create":
+          case "location_create":
+            return confirmRecordCreate(tx, personId, row, access, body);
+          case "asset_change":
+          case "location_change":
+            return confirmRecordChange(tx, personId, row, access, body);
+          case "triage":
+            return row.proposed.decision === "approve"
+              ? confirmTriageApprove(tx, personId, row, access, body)
+              : confirmTriageDecision(tx, personId, row, access, body);
+        }
       });
     },
 
@@ -1795,6 +3353,8 @@ export function createAgentProposalsService({
         const { row, access } = await lockFor(tx, personId, id);
         if (row.status !== "waiting" || row.pending) throw alreadyDecided(row);
         if (!access.mayDecide) throw new Refused({ error: "role_refused" });
+        if (row.kind === "triage" && (await lockRequest(tx, row)) !== "sent")
+          return requestDecided(tx, personId, row, access);
         await actAs(tx, access.held, actionsOf(row));
         await updateRecord(tx, "agent_proposal", row.id, {
           pending: "reject",

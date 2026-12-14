@@ -3,9 +3,15 @@ import {
   type AgentActivityItem,
   type AgentActivityOutcome,
   type AgentProposalField,
-  isAgentProposalField,
+  type AgentProposalKind,
+  assetProposalFields,
+  isProposalFieldOf,
+  locationProposalFields,
   type ProposalOutcome,
+  type ProposalTarget,
+  proposalTarget,
   sortProposalFields,
+  workOrderProposalFields,
 } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
 import { heldAt, mayDo, type PersonRoles } from "./access.ts";
@@ -23,11 +29,48 @@ function readerSites(viewer: PersonRoles) {
     read: sites.filter((s) => mayDo(heldAt(viewer, s), "readSiteRecords")),
     allCreates: mayDo(company, "planWorkOrders"),
     creates: sites.filter((s) => mayDo(heldAt(viewer, s), "planWorkOrders")),
+    // An asset or location not yet made waits for those who edit them (#575).
+    allRecordCreates: mayDo(company, "editAssetsAndLocations"),
+    recordCreates: sites.filter((s) =>
+      mayDo(heldAt(viewer, s), "editAssetsAndLocations"),
+    ),
   };
 }
 
-function fieldsOf(keys: readonly string[]): AgentProposalField[] {
-  return sortProposalFields(keys.filter(isAgentProposalField));
+const FIELDS: Record<
+  Exclude<ProposalTarget, "request">,
+  readonly AgentProposalField[]
+> = {
+  work_order: workOrderProposalFields,
+  asset: assetProposalFields,
+  location: locationProposalFields,
+};
+
+/** A granted write's changed columns, as the fields its record shows. */
+function wroteFields(
+  target: ProposalTarget,
+  keys: readonly string[],
+): AgentProposalField[] {
+  // A request changes as one decision: what it carries is named beside it.
+  if (target === "request")
+    return [
+      "decision",
+      ...(keys.includes("work_order_id") ? (["merge_into"] as const) : []),
+      ...(keys.includes("reject_reason")
+        ? (["requester_reason"] as const)
+        : []),
+    ];
+  return FIELDS[target].filter((f) => keys.includes(f));
+}
+
+function proposedFields(
+  kind: AgentProposalKind,
+  keys: readonly string[],
+): AgentProposalField[] {
+  return sortProposalFields(
+    keys.filter((k): k is AgentProposalField => isProposalFieldOf(kind, k)),
+    kind,
+  );
 }
 
 function outcomeOf(row: {
@@ -64,32 +107,42 @@ export async function agentActivity(
   agentId: string,
 ): Promise<AgentActivity> {
   const sites = readerSites(viewer);
+  // Only the granted record itself (#573, #575), not what its write touches
+  // on the way, such as an asset's copied PMs.
   const wrote = await db.query<{
     id: string;
+    table_name: ProposalTarget;
     record_id: string;
-    code: string;
+    code: string | null;
     at: Date;
     changed: string[] | null;
   }>(
-    `SELECT g.id::text, g.record_id, g.code, g.at, g.changed FROM (
-       SELECT min(e.id) AS id, e.record_id, w.code, min(e.created_at) AS at,
+    `SELECT g.id::text, g.table_name, g.record_id, g.code, g.at, g.changed FROM (
+       SELECT min(e.id) AS id, e.table_name, e.record_id,
+              coalesce(w.code, a.code, l.code) AS code, min(e.created_at) AS at,
               array_agg(DISTINCT k.key) FILTER (WHERE k.key IS NOT NULL) AS changed
        FROM audit_entry e
-       JOIN work_order w ON w.id = e.record_id
-       JOIN site s ON s.id = w.site_id
+       LEFT JOIN work_order w ON e.table_name = 'work_order' AND w.id = e.record_id
+       LEFT JOIN asset a ON e.table_name = 'asset' AND a.id = e.record_id
+       LEFT JOIN location l ON e.table_name = 'location' AND l.id = e.record_id
+       LEFT JOIN request q ON e.table_name = 'request' AND q.id = e.record_id
+       JOIN site s ON s.id = coalesce(w.site_id, a.site_id, l.site_id, q.site_id)
        LEFT JOIN LATERAL jsonb_each(e.after_value -> 'field_versions') k
          ON (e.before_value -> 'field_versions' -> k.key) IS DISTINCT FROM k.value
        WHERE e.created_by = $1 AND e.grant_actions IS NOT NULL
-         AND e.table_name = 'work_order'
-         AND w.deleted_at IS NULL AND s.deleted_at IS NULL
-         AND ($2::boolean OR w.site_id = ANY($3::uuid[]))
-       GROUP BY e.sync_txid, e.record_id, w.code
+         AND e.table_name IN ('work_order', 'asset', 'location', 'request')
+         AND coalesce(w.deleted_at, a.deleted_at, l.deleted_at, q.deleted_at) IS NULL
+         AND s.deleted_at IS NULL
+         AND ($2::boolean OR s.id = ANY($3::uuid[]))
+       GROUP BY e.sync_txid, e.table_name, e.record_id, w.code, a.code, l.code
      ) g
      ORDER BY g.at DESC, g.id DESC LIMIT ${RECENT}`,
     [agentId, sites.all, sites.read],
   );
   const proposed = await db.query<{
     id: string;
+    kind: AgentProposalKind;
+    record_id: string | null;
     work_order_id: string | null;
     code: string | null;
     at: Date;
@@ -98,29 +151,50 @@ export async function agentActivity(
     outcomes: Record<string, ProposalOutcome> | null;
     by_name: string | null;
   }>(
-    `SELECT p.id, p.work_order_id, w.code, p.created_at AS at, p.proposed, p.status,
+    `SELECT p.id, p.kind,
+            coalesce(p.request_id, p.asset_id, p.location_id, p.work_order_id)::text AS record_id,
+            p.work_order_id, coalesce(w.code, a.code, l.code) AS code,
+            p.created_at AS at, p.proposed, p.status,
             p.decision -> 'outcomes' AS outcomes, d.name AS by_name
      FROM agent_proposal p
      JOIN site s ON s.id = p.site_id
      LEFT JOIN work_order w ON w.id = p.work_order_id
+     LEFT JOIN asset a ON a.id = p.asset_id
+     LEFT JOIN location l ON l.id = p.location_id
+     LEFT JOIN request q ON q.id = p.request_id
      LEFT JOIN person d ON d.id = p.decided_by
      WHERE p.agent_id = $1 AND s.deleted_at IS NULL
        AND (p.work_order_id IS NULL OR w.deleted_at IS NULL)
+       AND (p.asset_id IS NULL OR a.deleted_at IS NULL)
+       AND (p.location_id IS NULL OR l.deleted_at IS NULL)
+       AND (p.request_id IS NULL OR q.deleted_at IS NULL)
        AND ($2::boolean OR p.site_id = ANY($3::uuid[]))
        -- A create not confirmed has no record: only those who could confirm it see it.
        AND (p.kind <> 'create' OR p.status = 'confirmed'
             OR $4::boolean OR p.site_id = ANY($5::uuid[]))
+       AND (p.kind NOT IN ('asset_create', 'location_create') OR p.status = 'confirmed'
+            OR $6::boolean OR p.site_id = ANY($7::uuid[]))
      ORDER BY p.created_at DESC, p.id DESC LIMIT ${RECENT}`,
-    [agentId, sites.all, sites.read, sites.allCreates, sites.creates],
+    [
+      agentId,
+      sites.all,
+      sites.read,
+      sites.allCreates,
+      sites.creates,
+      sites.allRecordCreates,
+      sites.recordCreates,
+    ],
   );
   const recent: AgentActivityItem[] = [
     ...wrote.rows.map(
       (r): AgentActivityItem => ({
         kind: "wrote",
         id: r.id,
-        work_order_id: r.record_id,
+        target: r.table_name,
+        record_id: r.record_id,
+        work_order_id: r.table_name === "work_order" ? r.record_id : null,
         code: r.code,
-        fields: fieldsOf(r.changed ?? []),
+        fields: wroteFields(r.table_name, r.changed ?? []),
         at: r.at.toISOString(),
         outcome: null,
       }),
@@ -129,9 +203,11 @@ export async function agentActivity(
       (r): AgentActivityItem => ({
         kind: "proposed",
         id: r.id,
+        target: proposalTarget(r.kind),
+        record_id: r.record_id,
         work_order_id: r.work_order_id,
         code: r.code,
-        fields: fieldsOf(Object.keys(r.proposed)),
+        fields: proposedFields(r.kind, Object.keys(r.proposed)),
         at: r.at.toISOString(),
         outcome: outcomeOf(r),
       }),

@@ -5,6 +5,8 @@
 // keys are thrown away unread: issue a new one on the agent page to try one.
 // Then proposals for D02 (#572), each made with a key issued for it, kept in
 // memory and revoked when done. Then direct-write grants and read-only (#573).
+// Then asset, location and triage proposals and grants (#575).
+import { createHash, randomUUID } from "node:crypto";
 import pg from "pg";
 
 const { createRecord, updateRecord, withActor } = await import(
@@ -501,4 +503,210 @@ if (!agentNamed("Parts Sync") && ids.orders.length > 0) {
     body: { on: true },
   });
   console.log(`Switched Parts Sync to read-only: ${paused.status}`);
+}
+
+// Assets, locations and requests (#575). Plant Copilot proposes one of each
+// new kind and each triage decision at D02, then gets the two grants and
+// writes an asset and a location change directly. Priya Nair decides one
+// request by hand while its triage proposal waits, so that one closes.
+const ran575 = await (async () => {
+  const pool = new pg.Pool({ connectionString: databaseUrl });
+  try {
+    const found = await pool.query(
+      "SELECT 1 FROM agent_proposal WHERE kind = 'triage' LIMIT 1",
+    );
+    if (found.rowCount > 0) return null;
+    const locations = (
+      await pool.query(
+        `SELECT id FROM location WHERE site_id = $1 AND deleted_at IS NULL
+         ORDER BY code LIMIT 2`,
+        [d02.id],
+      )
+    ).rows.map((r) => r.id);
+    const asset = (
+      await pool.query(
+        `SELECT id, location_id FROM asset WHERE site_id = $1
+           AND deleted_at IS NULL AND state <> 'retired'
+         ORDER BY code LIMIT 2`,
+        [d02.id],
+      )
+    ).rows;
+    if (locations.length < 2 || asset.length < 2) return null;
+    // Five requests sent by the public form, nobody signed in.
+    const hash = () => createHash("sha256").update(randomUUID()).digest("hex");
+    const requests = [];
+    for (const description of [
+      "Guard on the labeller is loose and rattles at speed",
+      "Oil drip under the capper gearbox",
+      "Same oil drip under the capper, getting worse",
+      "Light flickers over the packing bench",
+      "Floor drain by the washdown bay is slow",
+    ]) {
+      const id = randomUUID();
+      await withActor(pool, `request:${id}`, (tx) =>
+        createRecord(tx, "request", {
+          id,
+          site_id: d02.id,
+          asset_id: asset[0].id,
+          location_id: asset[0].location_id,
+          description,
+          token_hash: hash(),
+          device_hash: hash(),
+          ip_hash: hash(),
+        }),
+      );
+      requests.push(id);
+    }
+    return { locations, assets: asset.map((a) => a.id), requests };
+  } finally {
+    await pool.end();
+  }
+})();
+
+if (copilot && ran575 && ids.orders.length > 0) {
+  const { locations, assets, requests } = ran575;
+  const [approve, merge, reject, decidedByHand, granted] = requests;
+  const why = (reason) => ({ reason });
+  await withKey(copilot, [
+    [
+      "a new asset",
+      `/api/sites/${d02.id}/assets`,
+      {
+        id: randomUUID(),
+        name: "Labeller L-4",
+        location_id: locations[0],
+        make: "Krones",
+        ...why("The new labeller was fitted on Line 2 last week."),
+      },
+    ],
+    [
+      "an asset's nameplate",
+      `/api/assets/${assets[0]}`,
+      {
+        make: "SKF",
+        serial_number: "SN-40211",
+        ...why("The nameplate photo from the last round shows a new serial."),
+      },
+      "PATCH",
+    ],
+    [
+      "a new location",
+      `/api/sites/${d02.id}/locations`,
+      {
+        id: randomUUID(),
+        name: "Washdown Bay",
+        parent_id: locations[0],
+        ...why("Requests keep naming the washdown bay, which has no location."),
+      },
+    ],
+    [
+      "a location's name",
+      `/api/locations/${locations[0]}`,
+      {
+        name: "Packing Hall North",
+        ...why("The plant map renamed it at the last layout change."),
+      },
+      "PATCH",
+    ],
+    [
+      "a request approve",
+      `/api/requests/${approve}/decision`,
+      {
+        kind: "approve",
+        title: "Refit labeller guard",
+        work_type: "corrective",
+        urgency: "high",
+        ...why("A loose guard at speed is a safety risk."),
+      },
+    ],
+    [
+      "a request merge",
+      `/api/requests/${merge}/decision`,
+      {
+        kind: "merge",
+        work_order_id: order(0).id,
+        ...why("The open work order already covers this machine."),
+      },
+    ],
+    [
+      "a request reject",
+      `/api/requests/${reject}/decision`,
+      {
+        kind: "reject",
+        requester_reason: "The lighting contractor has this on their list.",
+        ...why("Building lighting is not on the maintenance plan."),
+      },
+    ],
+    [
+      "a request approve a person then decides",
+      `/api/requests/${decidedByHand}/decision`,
+      {
+        kind: "approve",
+        title: "Clear washdown floor drain",
+        work_type: "corrective",
+        ...why("Standing water by the washdown bay is a slip risk."),
+      },
+    ],
+  ]);
+
+  // A person decides one request by hand: its waiting proposal closes.
+  const priya = await api("/api/auth/sign-in", {
+    body: {
+      email: "priya.nair@example.test",
+      password,
+      client: "phone",
+      device_id: "0b0a7c4e-5eed-4ba7-8c0d-10b000000575",
+    },
+  });
+  if (priya.status === 200) {
+    const decided = await api(`/api/requests/${decidedByHand}/decision`, {
+      token: priya.json.token,
+      body: {
+        kind: "approve",
+        work_order_id: randomUUID(),
+        title: "Clear washdown floor drain",
+        work_type: "corrective",
+        urgency: "normal",
+      },
+    });
+    console.log(`Priya Nair approved a request by hand: ${decided.status}`);
+  }
+
+  for (const action of ["editAssetsAndLocations", "triageRequests"]) {
+    const given = await api(`/api/agents/${copilot.id}/grants`, {
+      token,
+      method: "PUT",
+      body: { site_id: d02.id, action, on: true },
+    });
+    console.log(`Gave Plant Copilot ${action} at D02: ${given.status}`);
+  }
+  await withKey(copilot, [
+    [
+      "an asset's model",
+      `/api/assets/${assets[1]}`,
+      {
+        model: "Series 4 rebuild",
+        ...why("The rebuild report lists the new model number."),
+      },
+      "PATCH",
+    ],
+    [
+      "a location's name",
+      `/api/locations/${locations[1]}`,
+      {
+        name: "Goods In",
+        ...why("The plant map names it Goods In since the layout change."),
+      },
+      "PATCH",
+    ],
+    [
+      "a request reject",
+      `/api/requests/${granted}/decision`,
+      {
+        kind: "reject",
+        requester_reason: "This was fixed on the night shift.",
+        ...why("The night shift log shows the drain cleared."),
+      },
+    ],
+  ]);
 }
