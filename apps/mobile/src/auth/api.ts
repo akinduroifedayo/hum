@@ -77,6 +77,9 @@ export function apiCaller<E>(
     },
     parse: (body: unknown) => T,
   ): Promise<Answer<T, E | F>> {
+    // A phone sends no Origin, so Hum refuses a write that doesn't say it is JSON.
+    const sent =
+      init.body === undefined && init.method !== "GET" ? {} : init.body;
     const abort = new AbortController();
     const timer = setTimeout(() => abort.abort(), timeoutMs);
     const stop = () => abort.abort();
@@ -87,9 +90,7 @@ export function apiCaller<E>(
         method: init.method,
         signal: abort.signal,
         headers: {
-          ...(init.body === undefined
-            ? {}
-            : { "content-type": "application/json" }),
+          ...(sent === undefined ? {} : { "content-type": "application/json" }),
           ...(init.token
             ? {
                 // i18n-ignore: HTTP authorization scheme
@@ -97,7 +98,7 @@ export function apiCaller<E>(
               }
             : {}),
         },
-        body: init.body === undefined ? undefined : JSON.stringify(init.body),
+        body: sent === undefined ? undefined : JSON.stringify(sent),
       });
       const body: unknown = await res.json().catch(() => undefined);
       if (res.ok) return { kind: "ok", value: parse(body) };
