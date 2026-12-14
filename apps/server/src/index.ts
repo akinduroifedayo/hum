@@ -53,6 +53,7 @@ import { createPeopleService } from "./people.ts";
 import { createPmDraftsService } from "./pm-ai-draft.ts";
 import { sweepIntervalProposals } from "./pm-interval-look.ts";
 import { createPmIntervalProposalsService } from "./pm-interval-proposal.ts";
+import { createRoutesService } from "./pm-routes.ts";
 import { sweepPmSummaries } from "./pm-summary.ts";
 import { createPmsService, runPmSweep } from "./pms.ts";
 import { createHttpRelayClient, createPushService } from "./push.ts";
@@ -240,6 +241,7 @@ const services = databaseUrl
       assetTypes: createAssetTypesService({ pool }),
       meters: createMetersService(pool),
       pms: createPmsService(pool),
+      routes: createRoutesService(pool),
       assets: createAssetsService({ pool, proofs: nameplateProofs }),
       audit: createAuditService({ pool }),
       conflicts: createConflictsService({ pool }),

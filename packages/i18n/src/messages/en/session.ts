@@ -502,6 +502,7 @@ export const session = {
   "session.records.unplacedAssets": "Unplaced assets",
   "session.records.automaticClose": "Closed automatically",
   "session.records.assetRetired": "Asset retired",
+  "session.records.routePaused": "Every asset on the route is paused",
   "session.review.LATE_ENTRY_REOPEN_REASON": "Late offline entry",
   "session.review.COMMAND_LABELS.state": "State",
   "session.review.COMMAND_LABELS.location_id": "Location",
@@ -534,6 +535,10 @@ export const session = {
   "session.review.wasNowOf.now.timeAdded": "{minutes} min added",
   "session.review.wasNowOf.now.photo": "Photo attached",
   "session.review.wasNowOf.now.recording": "Recording attached",
+  "session.review.wasNowOf.field.checkpoint": "Checkpoint",
+  "session.review.wasNowOf.now.checkpointDone": "Done",
+  "session.review.wasNowOf.now.checkpointSkipped": "Skipped: {reason}",
+  "session.routes.reviewName": "Checkpoint {number} · {name} {code}",
   "session.role-matrix.roleMatrixCopy.people": "People",
   "session.role-matrix.roleMatrixCopy.title": "What each role may do",
   "session.role-matrix.roleMatrixCopy.description":

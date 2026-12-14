@@ -311,6 +311,12 @@ export const WORK_ORDER_REFUSALS = [
   "checklist_template_kept",
   "checklist_template_retired",
   "checklist_template_name_taken",
+  // Routes (#522).
+  "work_order_checkpoints_undecided",
+  "work_order_checkpoint_invalid",
+  "checkpoint_result_invalid",
+  "checkpoint_incomplete",
+  "checkpoint_left_out",
   // Other cost (#416).
   "other_cost_invalid",
   "other_cost_category_invalid",
@@ -538,8 +544,10 @@ export function workOrderOf(row: unknown): WorkOrder | null {
     isDay(pmDue) && typeof pmWindow === "number"
       ? pmOnTimeWindow(pmDue, pmWindow)
       : null;
+  // A route's order names its location and no asset.
+  const pmPlace = asset ?? id(row.location_id);
   const pm =
-    asset &&
+    pmPlace &&
     pmId &&
     isDay(pmDue) &&
     window &&
@@ -554,7 +562,7 @@ export function workOrderOf(row: unknown): WorkOrder | null {
           tolerance_days: pmWindow,
           on_time_from: window.from,
           on_time_through: window.through,
-          group_key: pmGroupKey(asset, pmDue),
+          group_key: pmGroupKey(pmPlace, pmDue),
           ...(pmCode && { code: pmCode }),
           ...(pmTitle && { title: pmTitle }),
           ...(pmPaused && { asset_paused: true as const }),

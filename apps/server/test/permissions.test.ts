@@ -25,6 +25,7 @@ const everyService: Record<keyof Services, never> = {
   assets: unused,
   meters: unused,
   pms: unused,
+  routes: unused,
   audit: unused,
   labels: unused,
   conflicts: unused,

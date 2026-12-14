@@ -215,6 +215,8 @@ export function parseReviewRow(row: unknown): ReviewRow | null {
 export const CHECKLIST_TABLES: readonly string[] = [
   "checklist_result",
   "checklist_signoff",
+  // A route stop's done or skipped (#522), judged the same way.
+  "checkpoint_result",
 ];
 
 /**
@@ -480,6 +482,19 @@ export function wasNowOf(entry: ReviewDetail): WasNow[] {
           entry.fields.kind === "recording"
             ? t("session.review.wasNowOf.now.recording")
             : t("session.review.wasNowOf.now.photo"),
+      },
+    ];
+  if (entry.table_name === "checkpoint_result")
+    return [
+      {
+        field: t("session.review.wasNowOf.field.checkpoint"),
+        was: null,
+        now:
+          entry.fields.status === "skipped"
+            ? t("session.review.wasNowOf.now.checkpointSkipped", {
+                reason: String(entry.fields.reason ?? ""),
+              })
+            : t("session.review.wasNowOf.now.checkpointDone"),
       },
     ];
   if (entry.table_name === "checklist_signoff")

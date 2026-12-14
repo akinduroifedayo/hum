@@ -38,6 +38,7 @@ import {
   nextStatus,
   optionalText,
   type PlanChanges,
+  PmScheduleError,
   type Priority,
   type PriorityChange,
   type PrioritySetting,
@@ -447,7 +448,10 @@ class CreateRefused extends Error {
   }
 }
 
+/** The refusal behind a thrown error: the database's, or the PM engine's on Complete (PM rule 1). */
 export function refusal(err: unknown): WorkOrderError | null {
+  if (err instanceof PmScheduleError && err.code === "checkpoint_undecided")
+    return { error: "work_order_checkpoints_undecided" };
   if (!(err instanceof pg.DatabaseError) || err.code !== "P0001") return null;
   return isWorkOrderRefusal(err.message) ? { error: err.message } : null;
 }
@@ -714,7 +718,7 @@ export async function applyWorkOrderCommand(
 
   await actAs(tx, held, action, { siteId: current.site_id, madeAt });
   const endPm = async (reason: string | null) => {
-    if (current.pm_id && current.pm_cycle_index && !current.pm_cycle_ended)
+    if (current.pm_id && current.pm_cycle_index)
       await endPmWorkOrder(
         tx,
         current.site_id,
@@ -724,6 +728,7 @@ export async function applyWorkOrderCommand(
           status: current.status,
           pm_cycle_index: current.pm_cycle_index,
           pm_tolerance_days: current.pm_tolerance_days,
+          pm_cycle_ended: current.pm_cycle_ended,
         },
         reason,
         madeAt,

@@ -2,7 +2,14 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, it } from "node:test";
 import { createRecord, withActor } from "@hum/db";
-import type { HeldPm, Proposal, Role, WeekPm, WorkOrder } from "@hum/session";
+import {
+  type HeldPm,
+  type Proposal,
+  type Role,
+  type WeekPm,
+  type WorkOrder,
+  weekPmGroups,
+} from "@hum/session";
 import type { AiGateway, AiSendResult } from "../src/ai.ts";
 import { createApp } from "../src/app.ts";
 import { runPmSweep } from "../src/pms.ts";
@@ -481,6 +488,80 @@ it("lets the Planner confirm a PM outside its window by hand", async () => {
       pump?.window?.kind === "days" && pump.window.from,
     ],
     [true, "2026-12-19", "2026-12-17"],
+  );
+});
+
+it("never groups a route's work order, on a location whose asset has a group due the same days", async () => {
+  const { work_order: belt } = await api<WorkOrderAnswer>(
+    "Planner",
+    "GET",
+    `/api/work-orders/${orders.belt}`,
+  );
+  // Two weekly routes past the mixer, both due Wed 16 like its belt check.
+  const makeRoute = async (title: string) => {
+    const { pm } = await api<{ pm: { id: string } }>(
+      "Planner",
+      "POST",
+      `/api/sites/${site}/routes`,
+      {
+        location_id: belt.location_id,
+        title,
+        start_on: "2026-12-09",
+        interval_days: 7,
+        lead_days: 4,
+        checkpoints: [{ asset_id: mixer }],
+      },
+      201,
+    );
+    return pm.id;
+  };
+  const north = await makeRoute("North round");
+  const south = await makeRoute("South round");
+  await runPmSweep(h.appPool, clock);
+  const routes = [await plannedOrder(north), await plannedOrder(south)];
+
+  const { pms } = await api<WeekAnswer>("Planner", "GET", `${week()}/pms`);
+  assert.deepEqual(
+    pms
+      .filter((pm) => routes.includes(pm.work_order_id))
+      .map((pm) => [pm.asset_id, pm.day, pm.due_this_week, pm.group_key]),
+    [
+      [null, "2026-12-16", true, null],
+      [null, "2026-12-16", true, null],
+    ],
+  );
+  assert.deepEqual(
+    weekPmGroups(pms).map((g) => g.members.map((m) => m.work_order_id)),
+    [[orders.belt, orders.grease]],
+  );
+
+  const days = new Map([
+    [orders.belt, "2026-12-16"],
+    [orders.grease, "2026-12-16"],
+    [routes[0], "2026-12-15"],
+    [routes[1], "2026-12-17"],
+  ]);
+  answer = () => ({
+    sent: true,
+    status: 200,
+    body: {
+      placements: [...days].map(([id, day]) => ({
+        work_order_id: id,
+        day,
+        shift_id: shift,
+        crew_id: crew,
+        reason: "Crew A has room",
+      })),
+    },
+  });
+  const { proposal } = await api<{ proposal: Proposal }>(
+    "Planner",
+    "POST",
+    `${week()}/draft`,
+  );
+  assert.deepEqual(
+    new Map(proposal.rows.map((r) => [r.order.id, r.day])),
+    days,
   );
 });
 
