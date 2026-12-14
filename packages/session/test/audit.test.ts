@@ -110,7 +110,7 @@ describe("audit display fields", () => {
   const checkpoint = (reason: string | null, status: string) => ({
     ...created,
     table: "checkpoint_result",
-    action: "Checkpoint recorded",
+    action: `Checkpoint ${status.toLowerCase()}`,
     fields: [
       field(label.checkpoint, "AST-0032 VC pump"),
       field(label.reason, reason),
@@ -152,22 +152,25 @@ describe("audit display fields", () => {
     );
   });
 
-  it("shows the step, its result and its note when a step fails", () => {
+  it("shows the step and its result when a step is passed or failed", () => {
     assert.deepEqual(
-      auditDisplayFields(
-        step("Guard bolt loose, tightened", "Fail", null, "Check guard"),
-      ),
-      [
-        field(label.step, "Check guard"),
-        field(label.result, "Fail"),
-        field(label.note, "Guard bolt loose, tightened"),
-      ],
+      auditDisplayFields(step(null, "Fail", null, "Check guard")),
+      [field(label.step, "Check guard"), field(label.result, "Fail")],
     );
   });
 
-  it("shows the step and its reading when a reading step has no note", () => {
+  it("shows the step and its note when a note is written", () => {
     assert.deepEqual(
-      auditDisplayFields(step("", null, "4.2 bar", "Read discharge pressure")),
+      auditDisplayFields(step("Bolt tightened", null, null, "Note any wear")),
+      [field(label.step, "Note any wear"), field(label.note, "Bolt tightened")],
+    );
+  });
+
+  it("shows the step and its reading when a reading is taken", () => {
+    assert.deepEqual(
+      auditDisplayFields(
+        step(null, null, "4.2 bar", "Read discharge pressure"),
+      ),
       [
         field(label.step, "Read discharge pressure"),
         field(label.reading, "4.2 bar"),
