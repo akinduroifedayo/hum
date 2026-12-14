@@ -283,9 +283,13 @@ export function modeHelp(
         ? "session.pm-meter.mode.fixedBoth"
         : "session.pm-meter.mode.floatingBoth",
     );
-  return trigger === "meter" && mode === "fixed"
-    ? sessionText("session.pm-meter.mode.fixedMeter")
-    : null;
+  if (trigger === "meter")
+    return sessionText(
+      mode === "fixed"
+        ? "session.pm-meter.mode.fixedMeter"
+        : "session.pm-meter.mode.floatingMeter",
+    );
+  return null;
 }
 
 /** The tolerance help for a meter trigger; null keeps the #518 words. */

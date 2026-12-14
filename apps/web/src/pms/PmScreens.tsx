@@ -14,6 +14,7 @@ import {
   type PmView,
   pmAfterSave,
   pmDraftOf,
+  pmFailedStepsText,
   pmGovernedText,
   pmHasTime,
   pmList,
@@ -662,6 +663,12 @@ function PmRecord({
     pmHasTime(pm) && !pm.meter_id
       ? pmSkipTarget({ ...view, pm })
       : pmRowSkipTarget(view, detail.open);
+  const failed =
+    view.last &&
+    pmFailedStepsText(view.last, {
+      word: outcomeText(view.last.outcome),
+      reading: pointFormat(today, cycleUnit(view.last)).reading,
+    });
   const openText = detail.open ? pmOpenOrderText(detail.open, points) : null;
   const mayEdit = pms.may.build && pms.online && view.state !== "ended";
   const maySkip = pms.may.skip && pms.online && target !== null;
@@ -833,12 +840,21 @@ function PmRecord({
           </div>
           <div className="pm-readout-cell">
             <p className="pm-eyebrow">{t("web.pms.cardLast")}</p>
-            <OutcomeBadge outcome={view.last} />
-            {view.last ? (
-              <p className="pm-meta">
-                {cycleHappenedText(view.last, today, cycleUnit(view.last))}
-              </p>
-            ) : null}
+            {failed ? (
+              <>
+                <p className="pm-readout-words">{failed.title}</p>
+                <p className="pm-meta">{failed.line}</p>
+              </>
+            ) : (
+              <>
+                <OutcomeBadge outcome={view.last} />
+                {view.last ? (
+                  <p className="pm-meta">
+                    {cycleHappenedText(view.last, today, cycleUnit(view.last))}
+                  </p>
+                ) : null}
+              </>
+            )}
             {view.last ? (
               <Governed className="pm-meta" outcome={view.last} today={today} />
             ) : null}

@@ -221,6 +221,8 @@ interface Outcome {
   switched_off_at: Date | null;
   work_order_id: string | null;
   work_order_code: string | null;
+  /** On the newest outcome in the PM detail only. */
+  failed_steps?: number;
 }
 
 export interface PmSkip {
@@ -702,7 +704,23 @@ async function history(db: Db, pmId: string) {
     `${OUTCOME_SELECT} WHERE o.pm_id=$1 ORDER BY o.cycle_index DESC`,
     [pmId],
   );
-  return result.rows.map(outcomeOf);
+  const outcomes = result.rows.map(outcomeOf);
+  const newest = outcomes[0];
+  if (newest?.work_order_id)
+    newest.failed_steps = await failedSteps(db, newest.work_order_id);
+  return outcomes;
+}
+
+/** Steps whose counted result, the first to reach Hum, is a Fail. */
+async function failedSteps(db: Db, workOrder: string) {
+  const { rows } = await db.query<{ failed: number }>(
+    `SELECT count(*)::int AS failed FROM checklist_step s
+      WHERE s.work_order_id=$1 AND s.deleted_at IS NULL AND s.kind='pass_fail'
+        AND (SELECT r.outcome FROM checklist_result r
+          WHERE r.step_id=s.id ORDER BY r.sync_seq LIMIT 1)='fail'`,
+    [workOrder],
+  );
+  return rows[0]?.failed ?? 0;
 }
 
 async function lockOpenOrder(db: PoolClient, site: string, pmId: string) {
