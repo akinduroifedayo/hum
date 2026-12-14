@@ -189,7 +189,7 @@ function VersionCrumbs({
   current: string;
   onHistory?: () => void;
 }) {
-  const id = pms.screen.kind === "list" ? null : pms.screen.id;
+  const id = "id" in pms.screen ? pms.screen.id : null;
   return (
     <header className="sheet-head pm-head">
       <ol className="sheet-crumbs is-chevron at-crumbs pm-crumbs">

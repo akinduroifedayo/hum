@@ -5,12 +5,16 @@ import {
   type PmIssuedInstruction,
   type PmOpenOrder,
   type PmOutcome,
+  type PmRow,
+  type PmRowOpenOrder,
   type PmVersion,
   type PmVersionEntry,
   readPm,
   readPmIssuedInstructions,
   readPmOpenOrder,
   readPmOutcome,
+  readPmRow,
+  readPmRowOpenOrder,
   readPmVersion,
   readPmVersionEntry,
   readPmVersions,
@@ -36,13 +40,22 @@ export interface PmDetail {
   open: PmOpenOrder | null;
 }
 
+export interface PmRaised {
+  pm: PmRow;
+  open: PmRowOpenOrder | null;
+}
+
 export interface PmsApi {
+  list(): Promise<PmAnswer<PmRow[]>>;
   detail(id: string): Promise<PmAnswer<PmDetail>>;
   create(body: Record<string, unknown>): Promise<PmAnswer<PmDetail>>;
   update(
     id: string,
     body: Record<string, unknown>,
   ): Promise<PmAnswer<PmDetail>>;
+  switchOff(id: string, reason: string): Promise<PmAnswer<PmDetail>>;
+  switchOn(id: string): Promise<PmAnswer<PmDetail>>;
+  raise(id: string): Promise<PmAnswer<PmRaised>>;
   versions(id: string): Promise<PmAnswer<PmVersionEntry[]>>;
   version(id: string, number: number): Promise<PmAnswer<PmVersion>>;
   /** Puts the saved version on the PM's one open, never-started order. */
@@ -73,6 +86,22 @@ function parsePmDetail(body: unknown): PmDetail {
       : [],
     open: readPmOpenOrder(raw.open_work_order),
   };
+}
+
+function parsePmRows(body: unknown): PmRow[] {
+  const rows = (body as { pms?: unknown } | null)?.pms;
+  if (!Array.isArray(rows)) throw new Error("not PMs");
+  return rows.flatMap((row) => {
+    const pm = readPmRow(row);
+    return pm ? [pm] : [];
+  });
+}
+
+function parsePmRaised(body: unknown): PmRaised {
+  const raw = (body ?? {}) as Record<string, unknown>;
+  const pm = readPmRow(raw.pm);
+  if (!pm) throw new Error("not a PM");
+  return { pm, open: readPmRowOpenOrder(raw.open_work_order) };
 }
 
 function parseVersions(body: unknown): PmVersionEntry[] {
@@ -112,6 +141,8 @@ export function pmsApi(
   const call = apiCaller(baseUrl, parsePmApiError, options);
   const site = `/api/sites/${encodeURIComponent(siteId)}`;
   return {
+    list: () =>
+      call(`${site}/pms`, { method: "GET", secret: true, token }, parsePmRows),
     detail: (id) =>
       call(
         `${site}/pms/${encodeURIComponent(id)}`,
@@ -129,6 +160,24 @@ export function pmsApi(
         `${site}/pms/${encodeURIComponent(id)}`,
         { method: "PATCH", secret: true, token, body },
         parsePmDetail,
+      ),
+    switchOff: (id, reason) =>
+      call(
+        `${site}/pms/${encodeURIComponent(id)}/switch-off`,
+        { method: "POST", secret: true, token, body: { reason } },
+        parsePmDetail,
+      ),
+    switchOn: (id) =>
+      call(
+        `${site}/pms/${encodeURIComponent(id)}/switch-on`,
+        { method: "POST", secret: true, token },
+        parsePmDetail,
+      ),
+    raise: (id) =>
+      call(
+        `${site}/pms/${encodeURIComponent(id)}/raise`,
+        { method: "POST", secret: true, token },
+        parsePmRaised,
       ),
     versions: (id) =>
       call(

@@ -735,6 +735,25 @@ async function meterNote(db: Db, pm: PmRow): Promise<PmMeterNote | null> {
   };
 }
 
+interface OpenOrderRow {
+  id: string;
+  pm_id: string;
+  code: string;
+  status: WorkOrderStatus;
+  pm_cycle_index: number;
+  pm_due_on: string | null;
+  pm_due_reading: number | null;
+}
+
+async function openOrdersOf(db: Db, site: string, pms: string[]) {
+  const { rows } = await db.query<OpenOrderRow>(
+    `SELECT id, pm_id, code, status, pm_cycle_index, pm_due_on::text, pm_due_reading
+      FROM work_order WHERE site_id=$1 AND pm_id = ANY($2::uuid[]) AND ${OPEN_ORDER}`,
+    [site, pms],
+  );
+  return new Map(rows.map(({ pm_id, ...order }) => [pm_id, order]));
+}
+
 async function detail(db: Db, pm: PmRow, now: Date) {
   const [outcomes, work, latest, aiDrafted, linked, meter, note] =
     await Promise.all([
@@ -1755,6 +1774,11 @@ export function createPmsService(pool: Pool, now = Date.now) {
       for (const pm of rows.rows)
         if (pm.meter_id !== null && !meters.has(pm.meter_id))
           meters.set(pm.meter_id, await meterInfoOf(pool, pm, clock));
+      const orders = await openOrdersOf(
+        pool,
+        site,
+        rows.rows.map((pm) => pm.id),
+      );
       const pms = await Promise.all(
         rows.rows.map(async (pm) => {
           const last = await pool.query<Outcome & Record<string, unknown>>(
@@ -1766,6 +1790,7 @@ export function createPmsService(pool: Pool, now = Date.now) {
           const row = last.rows[0];
           return {
             ...view(pm, today(pm), meter),
+            open_work_order: orders.get(pm.id) ?? null,
             last_outcome: row ? outcomeOf(row) : null,
           };
         }),

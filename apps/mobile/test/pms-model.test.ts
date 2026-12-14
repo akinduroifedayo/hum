@@ -32,7 +32,7 @@ import {
   skipOffer,
   skipUndoable,
   skipWords,
-  stateNote,
+  stateNotes,
   statePill,
   toleranceText,
   weekBandText,
@@ -138,6 +138,15 @@ function entries(nodes: PmNode[], extra: { orders?: WorkOrder[] } = {}) {
   });
 }
 
+const notes = (entry: PmEntry | undefined) =>
+  entry
+    ? stateNotes(entry, "UTC").map(({ key, title, body }) => ({
+        key,
+        title,
+        body,
+      }))
+    : [];
+
 const planner = pmCapabilities(["Planner"]);
 const teamLead = pmCapabilities(["Team lead"]);
 const viewer = pmCapabilities(["Viewer"]);
@@ -236,7 +245,13 @@ describe("the PM list on the phone (#518)", () => {
       tone: "slate",
       icon: "pause",
     });
-    assert.match(stateNote(pump) ?? "", /Coolant pump is Out of service/);
+    assert.deepEqual(notes(pump), [
+      {
+        key: "paused",
+        title: "Paused · Out of service",
+        body: "This PM resumes when the asset returns to In service. Hum creates no new work orders until then.",
+      },
+    ]);
   });
 });
 
@@ -253,10 +268,9 @@ describe("a PM's states (#518)", () => {
       "After completion",
     );
     assert.equal(entry?.view.open?.code, "WO-0042");
-    assert.match(
-      stateNote(entry as PmEntry) ?? "",
-      /set when the open work order/,
-    );
+    const [waiting, ...more] = notes(entry);
+    assert.match(waiting?.body ?? "", /set when the open work order/);
+    assert.equal(more.length, 0);
   });
 
   it("explains an imported switch-off and a retired asset", () => {
@@ -267,7 +281,13 @@ describe("a PM's states (#518)", () => {
       nextText(off?.view.next ?? { kind: "ended" }),
       "Imported switched off for review",
     );
-    assert.match(stateNote(off as PmEntry) ?? "", /no new work orders/);
+    assert.deepEqual(notes(off), [
+      {
+        key: "switched_off",
+        title: "Imported switched off for review",
+        body: "Hum creates no new work orders while this PM is switched off.",
+      },
+    ]);
     const retired = pmEntries({
       nodes: [node(pm())],
       outcomes: [],
@@ -276,7 +296,11 @@ describe("a PM's states (#518)", () => {
       siteShare: 0.1,
     })[0] as PmEntry;
     assert.equal(retired.view.state, "ended");
-    assert.match(stateNote(retired) ?? "", /Press 4 is retired/);
+    assert.deepEqual(
+      notes(retired).map((note) => note.key),
+      ["ended"],
+    );
+    assert.match(notes(retired)[0]?.body ?? "", /Press 4 is retired/);
     assert.equal(
       mayEdit(retired, planner, true),
       false,
@@ -297,10 +321,13 @@ describe("a PM's states (#518)", () => {
       ),
     ]);
     assert.equal(nextText(off?.view.next ?? { kind: "ended" }), "Switched off");
-    assert.equal(
-      stateNote(off as PmEntry),
-      "Hum makes no new work orders for this PM. Switched off by Sample Planner: Line rebuilt, new plan coming",
-    );
+    assert.deepEqual(notes(off), [
+      {
+        key: "switched_off",
+        title: "Switched off by Sample Planner",
+        body: "Line rebuilt, new plan coming. Hum creates no new work orders while this PM is switched off.",
+      },
+    ]);
   });
 
   it("uses the newest cycle as the last outcome", () => {
@@ -328,12 +355,12 @@ describe("a PM's states (#518)", () => {
 });
 
 describe("state and outcome pills, in web's words and icons (#518)", () => {
-  it("says Next due, not On, for a PM with a due date", () => {
+  it("says On for a PM with a due date", () => {
     const [entry] = entries([node(pm())]);
     assert.deepEqual(entry && statePill(entry.view), {
-      label: "Next due",
-      tone: "slate",
-      icon: "clock",
+      label: "On",
+      tone: "clear",
+      icon: "check",
     });
   });
 

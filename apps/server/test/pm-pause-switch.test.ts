@@ -334,7 +334,12 @@ it("lists a PM whose last completion is more than one interval old and lets a Pl
   const raise = (role: Role, status: number) =>
     api(role, "POST", `${pmPath(id)}/raise`, undefined, status);
   assert.equal((await raise("Planner", 409)).error, "pm_work_order_open");
+  const { open_work_order: listed } = await row();
+  assert.equal(listed.id, await orderOf(id));
+  assert.match(listed.code, /^WO-/);
+  assert.equal(listed.pm_due_on, on(10));
   await complete(await orderOf(id), 10);
+  assert.equal((await row()).open_work_order, null);
   assert.equal((await row()).last_completed_on, on(10));
   assert.equal((await row()).needs_attention, false);
   assert.equal(

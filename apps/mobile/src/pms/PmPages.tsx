@@ -276,7 +276,11 @@ export function RemoteState({
     case "gone":
       return (
         <View style={pad}>
-          <Note tone="redline" icon="alert" body={pmCopy.goneBody} />
+          <Note
+            tone="redline"
+            icon="alert"
+            body={subject === "stale" ? pmCopy.goneList : pmCopy.goneBody}
+          />
         </View>
       );
   }
