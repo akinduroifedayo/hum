@@ -1,5 +1,5 @@
 import type { AgentProposalsApi } from "./api.ts";
-import type { EditLists, QueueTarget } from "./model.ts";
+import type { CreatedRecord, EditLists, QueueTarget } from "./model.ts";
 import type { AgentProposals } from "./useAgentProposals.ts";
 
 /** What the work order page and the Inbox need from SignedIn to show and decide proposals. */
@@ -29,6 +29,8 @@ export interface InboxProposals {
   toast: (toast: PreviewToast | null) => void;
   onOpen: (target: QueueTarget) => void;
   onOpenWorkOrder: (workOrder: { id: string; code: string }) => void;
+  /** A confirmed asset or location create's record (#575). */
+  onOpenRecord: (record: Required<CreatedRecord>) => void;
 }
 
 const ITEM = "agent-proposal:";

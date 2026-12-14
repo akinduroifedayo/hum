@@ -8,6 +8,7 @@ import {
   type LabelKind,
   type LabelRecord,
   mayHere,
+  type ProposalTarget,
   type Session,
   type Site,
 } from "@hum/session";
@@ -32,7 +33,7 @@ import {
   workOrdersKey,
 } from "../activity-return.ts";
 import type { AgentProposalsApi } from "../agent-proposals-api.ts";
-import { inboxBadge } from "../agent-proposals-model.ts";
+import { inboxBadge, mayReadProposals } from "../agent-proposals-model.ts";
 import type { PeopleKind } from "../agents-model.ts";
 import { AiSettingsPage } from "../ai/AiSettingsPage.tsx";
 import type { AiApi } from "../ai-api.ts";
@@ -60,6 +61,7 @@ import {
   isCommandShortcut,
 } from "../command-menu-model.ts";
 import { ConflictInboxPage } from "../conflicts/ConflictInboxPage.tsx";
+import { RecordProposals } from "../conflicts/RecordProposals.tsx";
 import {
   ReviewContext,
   type ReviewContextValue,
@@ -1714,17 +1716,47 @@ export function Shell({
     />
   );
 
+  const proposalsApi = mayReadProposals(session)
+    ? workOrders?.proposals
+    : undefined;
   const openConflictRecord = (table: string, id: string) => {
-    if (table === "work_order") {
-      openWorkOrder(id);
+    if (table === "work_order" || table === "request" || table === "document") {
+      openTarget({ kind: table, id });
       return;
     }
     setPage("assets");
     if (table === "asset") {
       const row = assets.tree.get(id);
       if (row) assets.openAsset(row);
+      // One an agent's proposal just made is not in the loaded list (#575).
+      else reopenAsset(id);
     } else assets.openLocation(id);
   };
+  const recordProposals = (
+    api: AgentProposalsApi,
+    target: ProposalTarget,
+    recordId: string,
+    record: unknown,
+    code: string,
+    onChanged: () => void,
+  ) => (
+    <RecordProposals
+      key={`proposals:${recordId}`}
+      api={api}
+      target={target}
+      recordId={recordId}
+      record={record}
+      code={code}
+      timeZone={site.time_zone}
+      online={sites.online}
+      options={null}
+      notify={notify}
+      onChanged={onChanged}
+      onCountsChanged={notifications.reloadCounts}
+      onOpenSource={(source) => openConflictRecord(source.kind, source.id)}
+      canOpen={(s) => s.kind === "work_order" || s.kind === "asset"}
+    />
+  );
 
   const statusBar = (
     <StatusBar
@@ -1865,6 +1897,19 @@ export function Shell({
                 ? { replay: requestView.source }
                 : {})}
               readAsset={assetsApi.detail}
+              proposals={
+                proposalsApi
+                  ? (request, place, onChanged) =>
+                      recordProposals(
+                        proposalsApi,
+                        "request",
+                        request.id,
+                        request,
+                        place,
+                        onChanged,
+                      )
+                  : undefined
+              }
               onBack={() => {
                 if (activityHistory.back()) return;
                 const { source, from } = requestView;
@@ -1908,9 +1953,9 @@ export function Shell({
               onDowntimeChanged={assets.reload}
               onCrews={mayCrews ? () => setPage("crews") : undefined}
               {...(documents ? { documents: documents.api } : {})}
-              {...(workOrders.proposals
+              {...(proposalsApi
                 ? {
-                    proposals: workOrders.proposals,
+                    proposals: proposalsApi,
                     onProposalCountsChanged: notifications.reloadCounts,
                   }
                 : {})}
@@ -2571,6 +2616,43 @@ export function Shell({
                 leadOf: (retired) => assetLeadOf(session, retired),
                 api: requestsApi,
               }}
+              assetProposals={
+                proposalsApi
+                  ? (asset) =>
+                      recordProposals(
+                        proposalsApi,
+                        "asset",
+                        asset.id,
+                        asset,
+                        asset.code,
+                        () => {
+                          assets.reload();
+                          assets.reloadDetail();
+                        },
+                      )
+                  : undefined
+              }
+              locationProposals={
+                proposalsApi
+                  ? (locationId) => {
+                      const row =
+                        load.kind === "loaded"
+                          ? load.rows.find((r) => r.id === locationId)
+                          : undefined;
+                      return recordProposals(
+                        proposalsApi,
+                        "location",
+                        locationId,
+                        row,
+                        row?.code ?? "",
+                        () => {
+                          locations.dispatch({ type: "reload" });
+                          assets.reload();
+                        },
+                      );
+                    }
+                  : undefined
+              }
               locationDocuments={
                 documents
                   ? (locationId) => (

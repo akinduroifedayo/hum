@@ -63,8 +63,14 @@ const agentKey = {
 const read = { kind: "action", action: "readSiteRecords" } as const;
 const proposals = {
   kind: "anyOf",
-  actions: ["planWorkOrders", "editWorkOrders", "overridePriority"],
-  why: "the same actions as the change by hand: planWorkOrders to create or plan, editWorkOrders for fields, overridePriority for priority (issue 572)",
+  actions: [
+    "planWorkOrders",
+    "editWorkOrders",
+    "overridePriority",
+    "editAssetsAndLocations",
+    "triageRequests",
+  ],
+  why: "the same actions as the change by hand: planWorkOrders to create or plan, editWorkOrders for fields, overridePriority for priority (issue 572), editAssetsAndLocations for an asset or location, triageRequests for a request (issue 575)",
 } as const;
 const proposalRead = {
   kind: "anyOf",
@@ -411,6 +417,10 @@ export const ROUTE_RULES = {
   "GET /api/sites/:siteId/agent-proposals": proposals,
   "GET /api/agent-proposals/:id": proposalRead,
   "GET /api/work-orders/:id/agent-proposals": readAssigned,
+  // A record's waiting proposals to its readers (issue 575); never a Requester's own-requests view.
+  "GET /api/assets/:id/agent-proposals": read,
+  "GET /api/locations/:id/agent-proposals": read,
+  "GET /api/requests/:id/agent-proposals": read,
   "POST /api/agent-proposals/:id/confirm": proposals,
   "POST /api/agent-proposals/:id/reject": proposals,
   "POST /api/agent-proposals/:id/undo": proposals,

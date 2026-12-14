@@ -4,14 +4,15 @@ import {
   type AgentProposalDetail,
   type AgentProposalError,
   type AgentProposalQueue,
+  type ProposalTarget,
   parseAgentProposalDecision,
   parseAgentProposalDetail,
   parseAgentProposalError,
   parseAgentProposalQueue,
-  parseWorkOrderProposals,
+  parseRecordProposals,
+  type RecordProposals,
   SessionViewError,
   UNDO_HOLD_MS,
-  type WorkOrderProposals,
 } from "@hum/session";
 import * as api from "./api-call.ts";
 import type { UndoAnswer } from "./conflicts-model.ts";
@@ -25,7 +26,11 @@ export type ProposalResult<T> = api.Result<T, AgentProposalError>;
 export interface AgentProposalsApi {
   queue(siteId: string): Promise<ProposalResult<AgentProposalQueue>>;
   detail(id: string): Promise<ProposalResult<AgentProposalDetail>>;
-  onWorkOrder(id: string): Promise<ProposalResult<WorkOrderProposals>>;
+  /** The proposals on a work order, asset, location or request (#575). */
+  onRecord(
+    target: ProposalTarget,
+    id: string,
+  ): Promise<ProposalResult<RecordProposals>>;
   confirm(
     id: string,
     body: AgentProposalConfirm,
@@ -37,6 +42,13 @@ export interface AgentProposalsApi {
   undo(id: string): Promise<ProposalResult<AgentProposalDecision>>;
   holdUndo(id: string, hold: boolean): Promise<UndoAnswer>;
 }
+
+const RECORD_PATH: Record<ProposalTarget, string> = {
+  work_order: "work-orders",
+  asset: "assets",
+  location: "locations",
+  request: "requests",
+};
 
 export function createAgentProposalsApi(
   fetchImpl: api.Fetch = api.humFetch,
@@ -53,11 +65,11 @@ export function createAgentProposalsApi(
       ),
     detail: (id) =>
       call(proposal(id), { method: "GET" }, parseAgentProposalDetail),
-    onWorkOrder: (id) =>
+    onRecord: (target, id) =>
       call(
-        `/api/work-orders/${encodeURIComponent(id)}/agent-proposals`,
+        `/api/${RECORD_PATH[target]}/${encodeURIComponent(id)}/agent-proposals`,
         { method: "GET" },
-        parseWorkOrderProposals,
+        parseRecordProposals,
       ),
     confirm: (id, body) =>
       call(

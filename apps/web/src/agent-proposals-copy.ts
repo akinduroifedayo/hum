@@ -11,6 +11,18 @@ export const proposalsCopy = {
   newWorkOrderAt: (place: string) =>
     t("web.agent-proposals-copy.proposalsCopy.newWorkOrderAt", { place }),
   openWorkOrder: t("web.agent-proposals-copy.proposalsCopy.openWorkOrder"),
+  newAsset: t("web.agent-proposals-copy.proposalsCopy.newAsset"),
+  newAssetAt: (place: string) =>
+    t("web.agent-proposals-copy.proposalsCopy.newAssetAt", { place }),
+  newLocation: t("web.agent-proposals-copy.proposalsCopy.newLocation"),
+  newLocationAt: (place: string) =>
+    t("web.agent-proposals-copy.proposalsCopy.newLocationAt", { place }),
+  openAsset: t("web.agent-proposals-copy.proposalsCopy.openAsset"),
+  openLocation: t("web.agent-proposals-copy.proposalsCopy.openLocation"),
+  openRequest: t("web.agent-proposals-copy.proposalsCopy.openRequest"),
+  proposalWaiting: t("web.agent-proposals-copy.proposalsCopy.proposalWaiting"),
+  agentsWords: (agent: string) =>
+    t("web.agent-proposals-copy.proposalsCopy.agentsWords", { agent }),
   aboutAgent: t("web.agent-proposals-copy.proposalsCopy.aboutAgent"),
   agent: t("web.agent-proposals-copy.proposalsCopy.agent"),
   role: t("web.agent-proposals-copy.proposalsCopy.role"),

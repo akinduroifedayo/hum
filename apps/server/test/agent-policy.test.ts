@@ -20,6 +20,7 @@ const SERVICES = [
   "assets",
   "meters",
   "pms",
+  "routes",
   "audit",
   "labels",
   "conflicts",
@@ -93,8 +94,8 @@ function servedRoutes(app: ReturnType<typeof createApp>) {
 const concrete = (pattern: string) =>
   pattern.replace(/:[A-Za-z]+/g, () => randomUUID());
 
-// Three of these answer an agent with a proposal for a person (#572); the MCP
-// endpoint judges each tool call inside it as its own call (#574).
+// Eight of these answer an agent with a proposal for a person (#572, #575);
+// the MCP endpoint judges each tool call inside it as its own call (#574).
 const ALLOWED = [
   "POST /api/sites/:siteId/audit/exports",
   "POST /api/sites/:siteId/labels",
@@ -102,11 +103,16 @@ const ALLOWED = [
   "POST /api/sites/:siteId/work-orders",
   "PATCH /api/work-orders/:id",
   "POST /api/work-orders/:id/priority",
+  "POST /api/sites/:siteId/assets",
+  "PATCH /api/assets/:id",
+  "POST /api/sites/:siteId/locations",
+  "PATCH /api/locations/:id",
+  "POST /api/requests/:id/decision",
   "POST /api/mcp",
 ];
 
 describe("what a call made with an agent's key may do (#571, AI rule 7)", () => {
-  it("refuses every registered write but the seven, through the app, before any service runs", async () => {
+  it("refuses every registered write but the twelve, through the app, before any service runs", async () => {
     const app = fullApp();
     const writes = servedRoutes(app).filter((r) => r.method !== "GET");
     assert.ok(writes.length > 100, "the walk saw the whole app");
@@ -209,6 +215,11 @@ describe("what a call made with an agent's key may do (#571, AI rule 7)", () => 
     for (const path of [
       "/api/sites/:siteId/pms/:id/interval-proposal",
       "/api/sites/:siteId/ai-acceptance",
+      // A record's proposals read as the work order's do (#575).
+      "/api/work-orders/:id/agent-proposals",
+      "/api/assets/:id/agent-proposals",
+      "/api/locations/:id/agent-proposals",
+      "/api/requests/:id/agent-proposals",
     ])
       assert.ok(
         reads.some((r) => r.path === path),
