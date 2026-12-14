@@ -3,6 +3,8 @@ import {
   type AgentAnswer,
   type AgentDetail,
   type AgentError,
+  type AgentGrantRequest,
+  type AgentReadOnlyRequest,
   type AgentWithKey,
   parseAgentAnswer,
   parseAgentDetail,
@@ -30,6 +32,15 @@ export interface AgentsApi {
   ): Promise<AgentResult<AgentAnswer>>;
   issueKey(id: string): Promise<AgentResult<AgentWithKey>>;
   revokeKey(id: string, keyId: string): Promise<AgentResult<AgentAnswer>>;
+  /** One grant switch (#573); answers the agent as it now stands. */
+  setGrant(
+    id: string,
+    request: AgentGrantRequest,
+  ): Promise<AgentResult<AgentAnswer>>;
+  setReadOnly(
+    id: string,
+    request: AgentReadOnlyRequest,
+  ): Promise<AgentResult<AgentAnswer>>;
 }
 
 export function createAgentsApi(
@@ -55,6 +66,18 @@ export function createAgentsApi(
       call(
         agent(id, `/keys/${encodeURIComponent(keyId)}/revoke`),
         { method: "POST" },
+        parseAgentAnswer,
+      ),
+    setGrant: (id, request) =>
+      call(
+        agent(id, "/grants"),
+        { method: "PUT", body: request },
+        parseAgentAnswer,
+      ),
+    setReadOnly: (id, request) =>
+      call(
+        agent(id, "/read-only"),
+        { method: "PUT", body: request },
         parseAgentAnswer,
       ),
   };

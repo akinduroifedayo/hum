@@ -156,6 +156,13 @@ export interface WorkOrder extends WorkOrderPlan {
     tolerance_reading: number;
     reading_from: number;
     reading_through: number;
+    /** The PM version that made the order. */
+    version?: number;
+    /** The PM's number and title, when the reader has them. */
+    code?: string;
+    title?: string;
+    /** The meter's unit in that version, when the reader has it. */
+    unit?: string;
     asset_paused?: true;
   };
   pm_version_id?: string;
@@ -488,20 +495,25 @@ export function workOrderOf(row: unknown): WorkOrder | null {
   const code = text(row.code);
   const asset = id(row.asset_id);
   const nested = isObject(row.pm) ? row.pm : null;
-  const pmId = id(nested ? nested.id : row.pm_id);
+  const nestedMeter = isObject(row.pm_meter) ? row.pm_meter : null;
+  // An API answer nests what a synced row keeps flat.
+  const made = nested ?? nestedMeter;
+  const pmId = id(nested ? nested.id : (nestedMeter?.pm_id ?? row.pm_id));
   const pmDue = nested ? nested.due_on : row.pm_due_on;
   const pmWindow = nested ? nested.tolerance_days : row.pm_tolerance_days;
-  const pmVersion = nested ? nested.version : row.pm_version;
-  const pmCycle = nested ? nested.cycle_index : row.pm_cycle_index;
+  const pmVersion = made ? made.version : row.pm_version;
+  const pmCycle = made ? made.cycle_index : row.pm_cycle_index;
   const pmVersionId = id(row.pm_version_id);
   const plannedParts = readPlannedParts(row.planned_parts);
-  const pmCode = text(nested ? nested.code : row.pm_code);
-  const pmTitle = text(nested ? nested.title : row.pm_title);
-  const pmPaused =
-    (nested ? nested.asset_paused : row.pm_asset_paused) === true;
-  const pmReading = hours(nested ? nested.due_reading : row.pm_due_reading);
+  const pmCode = text(made ? made.code : row.pm_code);
+  const pmTitle = text(made ? made.title : row.pm_title);
+  const pmUnit = text(nestedMeter ? nestedMeter.unit : row.pm_meter_unit);
+  const pmPaused = (made ? made.asset_paused : row.pm_asset_paused) === true;
+  const pmReading = hours(
+    nestedMeter ? nestedMeter.due_reading : row.pm_due_reading,
+  );
   const pmReadingWindow = hours(
-    nested ? nested.tolerance_reading : row.pm_tolerance_reading,
+    nestedMeter ? nestedMeter.tolerance_reading : row.pm_tolerance_reading,
   );
   const pmMeter =
     pmId &&
@@ -515,6 +527,10 @@ export function workOrderOf(row: unknown): WorkOrder | null {
           tolerance_reading: pmReadingWindow,
           reading_from: pmReading - pmReadingWindow,
           reading_through: pmReading + pmReadingWindow,
+          ...(typeof pmVersion === "number" && { version: pmVersion }),
+          ...(pmCode && { code: pmCode }),
+          ...(pmTitle && { title: pmTitle }),
+          ...(pmUnit && { unit: pmUnit }),
           ...(pmPaused && { asset_paused: true as const }),
         }
       : null;
@@ -705,6 +721,31 @@ export interface WorkOrderDetail {
   closeout_ai_fields?: CloseOutAiField[];
   /** Fields whose value came from a confirmed agent proposal (#572). */
   agent_fields?: WorkOrderAgentField[];
+  /** Fields an outside agent wrote under a grant (#573). */
+  agent_grant_fields?: WorkOrderGrantField[];
+}
+
+/**
+ * A field still holding the value an outside agent wrote under a grant:
+ * `Written by Plant Copilot under grant · 09:12`. It goes once anyone
+ * changes the field. Never on the same field as a `WorkOrderAgentField`.
+ */
+export interface WorkOrderGrantField {
+  field: string;
+  agent_id: string;
+  agent_name: string;
+  at: string;
+}
+
+function grantFieldOf(value: unknown): WorkOrderGrantField | null {
+  if (!isObject(value)) return null;
+  const { field, agent_id, agent_name, at } = value;
+  return typeof field === "string" &&
+    typeof agent_id === "string" &&
+    typeof agent_name === "string" &&
+    typeof at === "string"
+    ? { field, agent_id, agent_name, at }
+    : null;
 }
 
 /**
@@ -766,6 +807,7 @@ export function parseWorkOrderDetail(body: unknown): WorkOrderDetail | null {
   if (body.closeout_draft && !draft) return null;
   const aiFields = listOf(body.closeout_ai_fields ?? [], closeOutAiFieldOf);
   const agentFields = listOf(body.agent_fields ?? [], agentFieldOf);
+  const grantFields = listOf(body.agent_grant_fields ?? [], grantFieldOf);
   const guestRejections =
     body.guest_rejections === undefined
       ? undefined
@@ -785,6 +827,7 @@ export function parseWorkOrderDetail(body: unknown): WorkOrderDetail | null {
     lateCloseOut &&
     aiFields &&
     agentFields &&
+    grantFields &&
     guestRejections !== null
     ? {
         work_order: order,
@@ -799,6 +842,9 @@ export function parseWorkOrderDetail(body: unknown): WorkOrderDetail | null {
         closeout_ai_fields: aiFields,
         ...(body.agent_fields !== undefined
           ? { agent_fields: agentFields }
+          : {}),
+        ...(body.agent_grant_fields !== undefined
+          ? { agent_grant_fields: grantFields }
           : {}),
         ...(guestRejections ? { guest_rejections: guestRejections } : {}),
       }

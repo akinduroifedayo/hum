@@ -127,11 +127,17 @@ export const web = {
     one: "1 other site",
     other: "{count} other sites",
   },
-  "web.agents-copy.agentsCopy.onlyAdminAt":
-    "Only an Admin at {sites} can change {name}’s key.",
-  "web.agents-copy.agentsCopy.onlyCompanyAdmin":
-    "Only a company-level Admin can change {name}’s key.",
+  "web.agents-copy.agentsCopy.onlyAdminAtSettings":
+    "Only an Admin at {sites} can change {name}’s key and read-only.",
+  "web.agents-copy.agentsCopy.onlyCompanyAdminSettings":
+    "Only a company-level Admin can change {name}’s key and read-only.",
   "web.agents-copy.agentsCopy.youreAdminAt": "You’re Admin at {sites}.",
+  "web.agents-copy.agentsCopy.readOnlyOn": "On",
+  "web.agents-copy.agentsCopy.readOnlyOff": "Off",
+  "web.agents-copy.agentsCopy.neverGranted": "Never granted",
+  "web.agents-copy.agentsCopy.refusedGrants": "change this agent’s grants",
+  "web.agents-copy.agentsCopy.refusedReadOnly":
+    "change this agent’s key and read-only",
   "web.agent-proposals-copy.proposalsCopy.segment": "Agent proposals",
   "web.agent-proposals-copy.proposalsCopy.intro":
     "Changes outside agents want to make at {site}. Nothing is saved until a person confirms.",
@@ -251,6 +257,8 @@ export const web = {
   "web.ai-copy.aiCopy.useFeature.triage_suggestions":
     "Use AI for triage suggestions",
   "web.ai-copy.aiCopy.useFeature.pm_drafts": "Use AI for PM drafts",
+  "web.ai-copy.aiCopy.useFeature.pm_interval_proposals":
+    "Use AI for PM interval proposals",
   "web.ai-copy.aiCopy.useFeature.week_drafts": "Use AI for week drafts",
   "web.ai-copy.aiCopy.useFeature.purchase_suggestions":
     "Use AI for purchase suggestions",
@@ -743,6 +751,14 @@ export const web = {
   "web.asset-types-copy.assetTypesCopy.activityActions.archived": "Archived",
   "web.asset-types-copy.assetTypesCopy.activityActions.restored":
     "Brought back",
+  "web.asset-types-copy.assetTypesCopy.activityActions.defaultPmAdded":
+    "Added default PM",
+  "web.asset-types-copy.assetTypesCopy.activityActions.defaultPmEdited":
+    "Edited default PM",
+  "web.asset-types-copy.assetTypesCopy.activityActions.defaultPmMoved":
+    "Moved default PM",
+  "web.asset-types-copy.assetTypesCopy.activityActions.defaultPmRemoved":
+    "Removed default PM",
   "web.asset-types-copy.assetTypesCopy.systemActor": "Hum",
   "web.asset-types-copy.assetTypesCopy.activityValuesKept": "Saved values kept",
   "web.asset-types-copy.assetTypesCopy.activityOrder": "New order: {join}",
@@ -6063,6 +6079,22 @@ export const web = {
   "web.pms.problem.not_hours": "Enter hours above 0, like 1.5.",
   "web.pms.problem.share_out_of_range": "Enter a percent from 0 to 99.99.",
   "web.pms.problem.field": "Check this field.",
+  "web.pm-meter.optionNone": "{name} · {state}",
+  "web.pm-meter.pickMeter": "Choose a meter",
+  "web.pm-meter.intervalName": "Meter interval, {unit}",
+  "web.pm-meter.startName": "Start reading, {unit}",
+  "web.pm-meter.leadName": "Meter lead, percent",
+  "web.pm-meter.percent": "%",
+  "web.pm-meter.readingRange": "{from}–{to}",
+  "web.pm-meter.loadingPreview": "Loading preview…",
+  "web.pm-meter.intervalBoth": "{days} or {reading}",
+  "web.pm-meter.meterEvery": "{meter} · every {reading}",
+  "web.pm-meter.every": "Every {reading}",
+  "web.pm-meter.startThisCycle": "{reading} · this cycle",
+  "web.pm-meter.lead": "Lead",
+  "web.pm-meter.leadShare": "{percent}% ({reading})",
+  "web.pm-meter.leadPercent": "{percent}%",
+  "web.pm-meter.leadBoth": "{days} · {meter}",
   "web.pms.saveFailedTitle": "PM didn’t save",
   "web.pms.saveFailedBody": "Your changes are still here. Try saving again.",
   "web.pms.offlineSaveTitle": "Connect to save this PM",
@@ -6265,4 +6297,22 @@ export const web = {
   "web.pm-drafts.unlinkName": "Remove the link to {title}",
   "web.pm-drafts.unlinked": "Procedure link removed",
   "web.pm-drafts.unlinkFailed": "Couldn’t remove the link. Try again.",
+  "web.default-pms.back": "Back to {type}",
+  "web.default-pms.more": "More about {type}",
+  "web.default-pms.toastAdded": "{title} added to the {type} defaults.",
+  "web.default-pms.toastSaved": "{title} saved.",
+  "web.default-pms.toastRemoved": "{title} removed from the {type} defaults.",
+  "web.default-pms.leaveIntro":
+    "Your changes to this default PM aren’t saved. Leaving discards them.",
+  "web.default-pms.changedTitle": "This default PM changed",
+  "web.default-pms.changedBody":
+    "Someone else saved it first. What you typed is kept, and the current values are shown below. Saving applies your edits to it.",
+  "web.default-pms.goneTitle": "This default PM was removed",
+  "web.default-pms.goneBody":
+    "Someone else removed it first. What you typed is kept here, but it can’t be saved.",
+  "web.default-pms.current": "Current default PM",
+  "web.default-pms.stepActions": "Actions for step {place}",
+  "web.asset-pms.heading": "PMs",
+  "web.asset-pms.none": "No PMs on this asset yet.",
+  "web.asset-pms.loadFailed": "Couldn’t load this asset’s PMs",
 } as const satisfies Catalog;

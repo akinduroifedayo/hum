@@ -11,6 +11,7 @@ import {
   parseWorkOrderDetail,
   parseWorkOrderProposals,
   type WorkOrderAgentField,
+  type WorkOrderGrantField,
   type WorkOrderProposals,
 } from "@hum/session";
 import { type Answer, type ApiOptions, apiCaller } from "../auth/api.ts";
@@ -28,10 +29,16 @@ export interface AgentProposalsApi {
   onWorkOrder(
     workOrderId: string,
   ): Promise<ProposalsAnswer<WorkOrderProposals>>;
-  /** The work order's fields still holding a confirmed agent value, for the provenance lines. */
-  agentFields(
-    workOrderId: string,
-  ): Promise<ProposalsAnswer<WorkOrderAgentField[]>>;
+  /**
+   * The work order's fields still holding a confirmed agent value, and those
+   * an agent wrote under a grant (#573), for the provenance lines.
+   */
+  agentFields(workOrderId: string): Promise<
+    ProposalsAnswer<{
+      confirmed: WorkOrderAgentField[];
+      granted: WorkOrderGrantField[];
+    }>
+  >;
   confirm(
     id: string,
     body: AgentProposalConfirm,
@@ -89,7 +96,10 @@ export function agentProposalsApi(
         (body) => {
           const detail = parseWorkOrderDetail(body);
           if (!detail) throw new Error("not a work order");
-          return detail.agent_fields ?? [];
+          return {
+            confirmed: detail.agent_fields ?? [],
+            granted: detail.agent_grant_fields ?? [],
+          };
         },
       ),
     confirm: (id, body) =>

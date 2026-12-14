@@ -68,6 +68,7 @@ import { asSystem } from "./close-out.ts";
 import { emitEvent } from "./events.ts";
 import { type Meter, readMeterHistory } from "./meter-history.ts";
 import { aiMarksOf, linkedProcedures } from "./pm-ai-marks.ts";
+import { INTERVAL_APPROVAL_SQL } from "./pm-interval-proposal.ts";
 import { cancelWorkOrder, insertWorkOrder } from "./work-orders.ts";
 
 const SYSTEM_PM = "system:pm";
@@ -571,11 +572,18 @@ async function meterFacts(db: Db, meter: Meter, at: Date) {
   return { info, history, last: last?.value ?? null };
 }
 
+// A cycle's readings keep the unit of the meter its PM version used, also after
+// the PM moves to another meter.
 const OUTCOME_SELECT = `SELECT o.id, o.cycle_index, o.due_on::text, o.ended_on::text,
     o.outcome, o.reason, o.switched_off_by, o.switched_off_by_name,
     o.switched_off_at, o.work_order_id, w.code AS work_order_code,
     o.due_reading, o.ended_reading, o.governing, o.time_share, o.meter_share,
-    o.time_interval_days, o.meter_interval
+    o.time_interval_days, o.meter_interval,
+    (SELECT m.unit FROM meter m WHERE m.id=(
+      SELECT (v.snapshot->>'meter_id')::uuid FROM pm_version v
+        WHERE v.pm_id=o.pm_id AND (v.id=w.pm_version_id
+          OR (w.id IS NULL AND v.created_at<=o.created_at))
+        ORDER BY v.number DESC LIMIT 1)) AS meter_unit
   FROM pm_cycle_outcome o LEFT JOIN work_order w ON w.id=o.work_order_id`;
 
 const OUTCOME_METER = [
@@ -586,6 +594,7 @@ const OUTCOME_METER = [
   "meter_share",
   "time_interval_days",
   "meter_interval",
+  "meter_unit",
 ] as const;
 
 function outcomeOf(row: Outcome & Record<string, unknown>): Outcome {
@@ -2064,12 +2073,19 @@ export function createPmsService(pool: Pool, now = Date.now) {
         return { error: "not_found" };
       const pm = await readPm(pool, site, id);
       if (!pm) return { error: "not_found" };
-      const result = await pool.query<PmVersion>(
-        `SELECT id, number, created_at, created_by, created_by_name
-          FROM pm_version WHERE pm_id=$1 ORDER BY number DESC`,
+      const result = await pool.query<
+        PmVersion & { interval_proposal: object | null }
+      >(
+        `SELECT v.id, v.number, v.created_at, v.created_by, v.created_by_name,
+            ${INTERVAL_APPROVAL_SQL} AS interval_proposal
+          FROM pm_version v WHERE v.pm_id=$1 ORDER BY v.number DESC`,
         [pm.id],
       );
-      return { versions: result.rows };
+      return {
+        versions: result.rows.map(({ interval_proposal, ...row }) =>
+          interval_proposal ? { ...row, interval_proposal } : row,
+        ),
+      };
     },
 
     async version(person: string, site: string, id: string, number: string) {

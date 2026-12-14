@@ -1,8 +1,14 @@
 import {
+  type AgentActivityItem,
   type AgentAdmins,
   type AgentDetail,
   type AgentKey,
   type AgentRow,
+  agentActivityLine,
+  agentActivityOutcome,
+  agentGrantCopy,
+  agentGrantCount,
+  agentLastChangeLine,
   dayText,
   type PersonRef,
   type Role,
@@ -61,6 +67,26 @@ export function rowKey(row: Pick<AgentRow, "key_endings">): {
   return newest
     ? { ending: keyEnding(newest), revoked: false }
     : { ending: agentRow.noKey, revoked: true };
+}
+
+/**
+ * A row's trailing meta before the key ending (DESIGN *People rows for
+ * agents*): one pill, `Key revoked` before `Read-only`, else the grant
+ * count when the reader is Admin at the listed site.
+ */
+export function rowMeta(
+  row: Pick<AgentRow, "key_endings" | "read_only" | "grant_count">,
+):
+  | { kind: "pill"; icon: "lock" | "hold"; label: string }
+  | { kind: "text"; label: string }
+  | null {
+  if (rowKey(row).revoked)
+    return { kind: "pill", icon: "lock", label: agentRow.keyRevoked };
+  if (row.read_only)
+    return { kind: "pill", icon: "hold", label: agentGrantCopy.readOnly };
+  return row.grant_count == null
+    ? null
+    : { kind: "text", label: agentGrantCount(row.grant_count) };
 }
 
 /** Its roles at the listed site: `Planner · Storekeeper`, `Planner · Viewer · Every site`. */
@@ -184,7 +210,9 @@ export function andList(items: readonly string[]): string {
  * can't see is counted, never named. Null when they may act.
  */
 export function onlyAdminLine(
-  detail: Pick<AgentDetail, "name" | "may_act"> & { admins: AgentAdmins },
+  detail: Pick<AgentDetail, "name" | "may_act" | "read_only"> & {
+    admins: AgentAdmins;
+  },
 ): string | null {
   if (detail.may_act) return null;
   const { sites, hidden_sites, company, yours } = detail.admins;
@@ -196,9 +224,16 @@ export function onlyAdminLine(
         ? [onlyAdmin.hiddenMany(hidden_sites)]
         : []),
   ];
+  // An older server sends no read-only, so the line names the key alone.
+  const withReadOnly = detail.read_only !== undefined;
   // A company-level Admin is Admin at every site, so that alone is enough.
-  if (company || where.length === 0) return onlyAdmin.company(detail.name);
-  const line = onlyAdmin.sites(andList(where), detail.name);
+  if (company || where.length === 0)
+    return withReadOnly
+      ? onlyAdmin.companyReadOnly(detail.name)
+      : onlyAdmin.company(detail.name);
+  const line = withReadOnly
+    ? onlyAdmin.sitesReadOnly(andList(where), detail.name)
+    : onlyAdmin.sites(andList(where), detail.name);
   return yours.length > 0
     ? `${line} ${onlyAdmin.yours(andList(yours.map((s) => s.code)))}`
     : line;
@@ -226,4 +261,71 @@ export function revokeConfirm(name: string): {
     keep: revokeKey.keep,
     revoke: revokeKey.revoke,
   };
+}
+
+/**
+ * The `Read-only` row: a switch for an Admin who may act, else the saved
+ * position as text. Null when the server sends no read-only.
+ */
+export function readOnlyRow(
+  detail: Pick<AgentDetail, "may_act" | "read_only">,
+  live: boolean,
+): { on: boolean; control: "switch" | "text"; disabled: boolean } | null {
+  if (detail.read_only === undefined) return null;
+  return {
+    on: detail.read_only !== null,
+    control: detail.may_act ? "switch" : "text",
+    // Settings never queue: offline the switch is shown, not used.
+    disabled: !live,
+  };
+}
+
+/**
+ * Last activity, the detail's last group (#553): `Last change`, `Key last
+ * used` per active key, then `Recent` with each decided proposal's outcome.
+ * An older server sends no activity, so only the keys show.
+ */
+export function lastActivity(
+  detail: Pick<AgentDetail, "keys" | "activity">,
+  timeZone: string,
+  now: Date,
+): {
+  /** No title when there is none: `Last change: none yet` says it. */
+  lastChange: { title: string | null; line: string } | null;
+  keys: string[];
+  recent: { id: string; line: string; outcome: string | null }[];
+} | null {
+  const activity = detail.activity;
+  if (!activity && detail.keys.length === 0) return null;
+  const when = (item: AgentActivityItem) => whenText(item.at, timeZone, now);
+  const last = activity?.last_change ?? null;
+  return {
+    lastChange: !activity
+      ? null
+      : last
+        ? {
+            title: agentGrantCopy.lastChange,
+            line: agentLastChangeLine(last, when(last)),
+          }
+        : { title: null, line: agentLastChangeLine(null, "") },
+    keys: detail.keys.map((key) => keyLastUsed(key, timeZone, now)),
+    recent: (activity?.recent ?? []).map((item) => ({
+      id: `${item.kind}:${item.id}`,
+      line: agentActivityLine(item, when(item)),
+      outcome: agentActivityOutcome(item),
+    })),
+  };
+}
+
+/**
+ * `Open in audit trail` sits under `Recent` and opens the trail filtered to
+ * this agent: online, when the reader has the trail, and there is something
+ * to see.
+ */
+export function mayOpenAgentTrail(
+  detail: Pick<AgentDetail, "activity">,
+  live: boolean,
+  hasTrail: boolean,
+): boolean {
+  return live && hasTrail && (detail.activity?.recent.length ?? 0) > 0;
 }

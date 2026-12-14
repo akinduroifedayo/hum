@@ -3,6 +3,8 @@ import {
   type ActorTx,
   createRecord,
   type RecordFields,
+  removeRecord,
+  restoreRecord,
   updateRecord,
   withActor,
 } from "@hum/db";
@@ -13,13 +15,23 @@ import {
   type AgentAnswer,
   type AgentDetail,
   type AgentError,
+  type AgentGrantCode,
+  type AgentGrantRequest,
+  type AgentReadOnlyRequest,
   type AgentRow,
+  type AgentSiteGrants,
   type AgentWithKey,
+  agentGrantReason,
+  agentHolds,
   agentKeyLastFour,
+  agentRowKind,
+  GRANT_ACTIONS,
+  type GrantAction,
   type IssuedAgentKey,
   isRole,
   nameProblem,
   type PeopleError,
+  type PersonSite,
   type Role,
   type RoleChange,
   rolesProblem,
@@ -37,6 +49,7 @@ import {
   rolesOf,
   siteVisibleTo,
 } from "./access.ts";
+import { agentActivity } from "./agent-activity.ts";
 import { hashToken } from "./auth.ts";
 import { emitEvent } from "./events.ts";
 import {
@@ -65,6 +78,11 @@ import {
 export interface AgentCaller {
   agentId: string;
   keyId: string;
+  /**
+   * Read-only when the call came in (#573), for the key check's answer to a
+   * write outside the first set. A first-set write reads it again under lock.
+   */
+  readOnly?: boolean;
 }
 
 /** A key's call: who it acts as, over the limit, or refused (revoked or unknown). */
@@ -99,6 +117,22 @@ export interface AgentsService {
     actorId: string,
     agentId: string,
     keyId: string,
+  ): Promise<AgentAnswer | AgentError>;
+  /**
+   * Gives or removes one grant at one site, by an Admin of that site (#573).
+   * Sending the state it is in changes nothing; removing works whatever its
+   * role now.
+   */
+  setGrant(
+    actorId: string,
+    agentId: string,
+    request: AgentGrantRequest,
+  ): Promise<AgentAnswer | AgentError>;
+  /** As revoking a key: whoever may act on the agent. Sending the state it is in changes nothing. */
+  setReadOnly(
+    actorId: string,
+    agentId: string,
+    request: AgentReadOnlyRequest,
   ): Promise<AgentAnswer | AgentError>;
 }
 
@@ -149,6 +183,8 @@ interface AgentRecord extends RoleHolder {
   acts_for_name: string | null;
   added_by: string | null;
   added_at: Date;
+  read_only_at: Date | null;
+  read_only_by_name: string | null;
 }
 
 /** The agent in the actor's organisation, or undefined. */
@@ -160,11 +196,13 @@ async function readAgent(
   const res = await db.query<AgentRecord>(
     `SELECT p.id, p.name, p.company_role, p.access_ended_at, a.organisation_id,
             a.acts_for_id, f.name AS acts_for_name,
-            adder.name AS added_by, a.created_at AS added_at
+            adder.name AS added_by, a.created_at AS added_at,
+            a.read_only_at, ro.name AS read_only_by_name
      FROM agent a
      JOIN person p ON p.id = a.id AND p.deleted_at IS NULL
      LEFT JOIN person f ON f.id = a.acts_for_id
      LEFT JOIN person adder ON adder.id::text = a.created_by
+     LEFT JOIN person ro ON ro.id = a.read_only_by
      WHERE a.id = $2::uuid
        AND a.organisation_id = (SELECT organisation_id FROM person WHERE id = $1::uuid)`,
     [actorId, agentId],
@@ -197,6 +235,65 @@ async function visibleAgent(db: Db, actorId: string, agentId: string) {
   const sites = await sitesOf(db, actorId, actor, agentId);
   if (!mayViewPerson(actor, companyRoleOf(record), sites)) return NOT_FOUND;
   return { actor, record, sites, target: await personRoles(db, agentId) };
+}
+
+/**
+ * Live grants at each site where the agent holds a role and the actor is
+ * Admin; no other site's are sent. A grant whose row the agent's role there
+ * no longer holds does nothing, so it isn't listed.
+ */
+async function grantsOf(
+  db: Db,
+  actorId: string,
+  actor: PersonRoles,
+  target: PersonRoles,
+  agentId: string,
+  sites: readonly PersonSite[],
+): Promise<AgentSiteGrants[]> {
+  const theirs = sites.filter(
+    (s) =>
+      mayManagePeople(heldAt(actor, s.id)) &&
+      (s.roles.length > 0 || target.company !== null),
+  );
+  if (theirs.length === 0) return [];
+  const res = await db.query<{
+    site_id: string;
+    action: string;
+    given_at: Date;
+    given_by: string;
+    given_by_name: string | null;
+  }>(
+    `SELECT g.site_id, g.action, g.updated_at AS given_at, g.updated_by AS given_by,
+            giver.name AS given_by_name
+     FROM agent_grant g
+     LEFT JOIN person giver ON giver.id::text = g.updated_by
+     WHERE g.agent_id = $1 AND g.site_id = ANY($2::uuid[]) AND g.deleted_at IS NULL`,
+    [agentId, theirs.map((s) => s.id)],
+  );
+  return theirs.map((site) => {
+    const held = heldAt(target, site.id);
+    return {
+      site_id: site.id,
+      code: site.code,
+      grants: GRANT_ACTIONS.filter((a) => agentHolds(held, a)).flatMap(
+        (action) => {
+          const g = res.rows.find(
+            (r) => r.site_id === site.id && r.action === action,
+          );
+          return g
+            ? [
+                {
+                  action,
+                  given_at: g.given_at.toISOString(),
+                  given_by_name: g.given_by_name,
+                  given_by_you: g.given_by === actorId,
+                },
+              ]
+            : [];
+        },
+      ),
+    };
+  });
 }
 
 async function readDetail(
@@ -271,7 +368,19 @@ async function readDetail(
         .filter((s) => mayManagePeople(heldAt(actor, s.id)))
         .map(({ id, code, name }) => ({ id, code, name })),
     },
+    read_only: record.read_only_at
+      ? {
+          at: record.read_only_at.toISOString(),
+          by_name: record.read_only_by_name,
+        }
+      : null,
+    grants: await grantsOf(db, actorId, actor, target, agentId, sites),
+    activity: await agentActivity(db, actor, agentId),
   };
+}
+
+function grantRefusal(code: AgentGrantCode): AgentError {
+  return { error: code, reason: agentGrantReason(code) };
 }
 
 async function createKey(
@@ -304,9 +413,12 @@ async function createKey(
 export function createAgentsService({
   pool,
   callsPerMinute = AGENT_CALLS_PER_MINUTE,
+  now = () => new Date(),
 }: {
   pool: Pool;
   callsPerMinute?: number;
+  /** When read-only was switched on. */
+  now?: () => Date;
 }): AgentsService {
   async function withKey(
     actorId: string,
@@ -336,6 +448,7 @@ export function createAgentsService({
           agent_id: string;
           calls: number;
           retry_after: number;
+          read_only: boolean;
         }>(
           `WITH now AS (SELECT clock_timestamp() AS at)
            UPDATE agent_key k SET
@@ -346,10 +459,12 @@ export function createAgentsService({
              window_calls = CASE
                WHEN k.window_started_at IS NULL OR k.window_started_at <= now.at - interval '1 minute'
                THEN 1 ELSE least(k.window_calls + 1, $2::int + 1) END
-           FROM now, person p
+           FROM now, person p, agent ag
            WHERE k.key_hash = $1 AND k.revoked_at IS NULL AND k.deleted_at IS NULL
              AND p.id = k.agent_id AND p.deleted_at IS NULL AND p.access_ended_at IS NULL
+             AND ag.id = k.agent_id
            RETURNING k.id, k.agent_id, k.window_calls AS calls,
+             ag.read_only_at IS NOT NULL AS read_only,
              greatest(1, ceil(extract(epoch FROM
                k.window_started_at + interval '1 minute' - now.at)))::int AS retry_after`,
           [hashToken(key), callsPerMinute],
@@ -358,7 +473,11 @@ export function createAgentsService({
         if (!used) return null;
         return used.calls > callsPerMinute
           ? { retryAfter: used.retry_after }
-          : { agentId: used.agent_id, keyId: used.id };
+          : {
+              agentId: used.agent_id,
+              keyId: used.id,
+              readOnly: used.read_only,
+            };
       });
     },
 
@@ -372,12 +491,18 @@ export function createAgentsService({
         acts_for_id: string | null;
         acts_for_name: string | null;
         key_endings: string[];
+        read_only: boolean;
+        grants: string[];
       }>(
         `SELECT p.id, p.name, p.company_role, m.roles AS site_roles,
                 a.acts_for_id, f.name AS acts_for_name,
                 ARRAY(SELECT k.last_four FROM agent_key k
                       WHERE k.agent_id = a.id AND k.revoked_at IS NULL
-                      ORDER BY k.created_at, k.id) AS key_endings
+                      ORDER BY k.created_at, k.id) AS key_endings,
+                a.read_only_at IS NOT NULL AS read_only,
+                ARRAY(SELECT g.action FROM agent_grant g
+                      WHERE g.agent_id = a.id AND g.site_id = $2::uuid
+                        AND g.deleted_at IS NULL) AS grants
          FROM agent a
          JOIN person p ON p.id = a.id AND p.deleted_at IS NULL
          LEFT JOIN person f ON f.id = a.acts_for_id
@@ -394,6 +519,8 @@ export function createAgentsService({
         pool,
         res.rows.map((r) => r.id),
       );
+      // Grants at a site are its Admins' to see (#573).
+      const seesGrants = mayManagePeople(heldAt(actor, siteId));
       return (
         res.rows
           .map((row) => {
@@ -410,6 +537,15 @@ export function createAgentsService({
               roles: (row.site_roles ?? []).filter(isRole),
               key_endings: row.key_endings,
               may_act: target !== undefined && mayActOn(actor, target),
+              read_only: row.read_only,
+              grant_count:
+                seesGrants && target
+                  ? GRANT_ACTIONS.filter(
+                      (a) =>
+                        row.grants.includes(a) &&
+                        agentHolds(heldAt(target, siteId), a),
+                    ).length
+                  : null,
             };
           })
           // An agent left with no role is listed at every site, for those who
@@ -611,6 +747,111 @@ export function createAgentsService({
             organisationId: record.organisation_id,
             recordId: agentId,
             payload: { key_id: keyId },
+          });
+          return null;
+        },
+      );
+      return done ?? answer(actorId, agentId);
+    },
+    async setGrant(actorId, agentId, request) {
+      const done = await withActor(
+        pool,
+        actorId,
+        async (tx): Promise<AgentError | null> => {
+          // An agent never gives a grant, whatever its role (Foundation rule 10).
+          if (await isAgent(tx.client, actorId)) return NOT_ALLOWED;
+          await lockPerson(tx, agentId);
+          const seen = await visibleAgent(tx.client, actorId, agentId);
+          if ("error" in seen) return seen;
+          const { actor, record, target } = seen;
+          if (!mayManagePeople(heldAt(actor, request.site_id)))
+            return NOT_ALLOWED;
+          const site = await tx.client.query(
+            "SELECT 1 FROM site WHERE id = $1 AND organisation_id = $2 AND deleted_at IS NULL",
+            [request.site_id, record.organisation_id],
+          );
+          if (!site.rowCount) return NOT_FOUND;
+          switch (agentRowKind(request.action)) {
+            case "never":
+              return grantRefusal("never_for_agents");
+            case "not_yet":
+              return grantRefusal("not_yet_for_agents");
+            case "read":
+              return grantRefusal("no_grant_needed");
+          }
+          const action = request.action as GrantAction;
+          const found = await tx.client.query<{
+            id: string;
+            deleted_at: Date | null;
+          }>(
+            `SELECT id, deleted_at FROM agent_grant
+             WHERE agent_id = $1 AND site_id = $2 AND action = $3 FOR UPDATE`,
+            [agentId, request.site_id, action],
+          );
+          const grant = found.rows[0];
+          const live = grant !== undefined && grant.deleted_at === null;
+          if (
+            request.on &&
+            !agentHolds(heldAt(target, request.site_id), action)
+          )
+            return grantRefusal("role_refused");
+          if (live === request.on) return null;
+          await actOnPeople(tx, actor, [request.site_id]);
+          let id: string;
+          if (!request.on && grant) {
+            await removeRecord(tx, "agent_grant", grant.id);
+            id = grant.id;
+          } else if (grant) {
+            await restoreRecord(tx, "agent_grant", grant.id);
+            id = grant.id;
+          } else {
+            const made = await createRecord<RecordFields>(tx, "agent_grant", {
+              site_id: request.site_id,
+              agent_id: agentId,
+              action,
+            });
+            id = made.id;
+          }
+          await emitEvent(tx, {
+            kind: request.on ? "agent_grant_given" : "agent_grant_removed",
+            siteId: request.site_id,
+            recordId: id,
+            payload: { agent_id: agentId, action },
+          });
+          return null;
+        },
+      );
+      return done ?? answer(actorId, agentId);
+    },
+
+    async setReadOnly(actorId, agentId, request) {
+      const done = await withActor(
+        pool,
+        actorId,
+        async (tx): Promise<AgentError | null> => {
+          if (await isAgent(tx.client, actorId)) return NOT_ALLOWED;
+          // A write in flight holds the agent row: this waits for it, and
+          // one that starts after this commits reads read-only.
+          await lockPerson(tx, agentId);
+          const seen = await visibleAgent(tx.client, actorId, agentId);
+          if ("error" in seen) return seen;
+          const { actor, record, target } = seen;
+          if (!mayActOn(actor, target)) return NOT_ALLOWED;
+          if ((record.read_only_at !== null) === request.on) return null;
+          await actOnPeople(tx, actor, keySites(target));
+          await updateRecord(
+            tx,
+            "agent",
+            agentId,
+            request.on
+              ? { read_only_at: now(), read_only_by: actorId }
+              : { read_only_at: null, read_only_by: null },
+          );
+          await emitEvent(tx, {
+            kind: request.on ? "agent_read_only_on" : "agent_read_only_off",
+            siteId: null,
+            organisationId: record.organisation_id,
+            recordId: agentId,
           });
           return null;
         },

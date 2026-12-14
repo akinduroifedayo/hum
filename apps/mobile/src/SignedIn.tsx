@@ -175,6 +175,8 @@ import { shareLink } from "./people/ui";
 import { pmsApi } from "./pms/api.ts";
 import { pmReadCache } from "./pms/contents.ts";
 import { pmDraftsApi } from "./pms/drafts/api.ts";
+import { pmMetersOf } from "./pms/meter-facts.ts";
+import { pmSetupMeters } from "./pms/meter-setup.ts";
 import { refusalText as pmRefusalText } from "./pms/model.ts";
 import type { PhonePms } from "./pms/PmsScreen";
 import {
@@ -347,6 +349,13 @@ export function SignedIn({
     null,
   );
   const [auditRecord, setAuditRecord] = useState<RecordPick | null>(null);
+  const [typeFrom, setTypeFrom] = useState<{
+    typeId: string;
+    assetName: string;
+  } | null>(null);
+  useEffect(() => {
+    if (screen !== "asset-types") setTypeFrom(null);
+  }, [screen]);
   const [labelScreen, setLabelScreen] = useState<
     | {
         kind: "print";
@@ -362,11 +371,17 @@ export function SignedIn({
     (OpenedLabel & { siteId: string }) | null
   >(null);
   const [shownScan, setShownScan] = useState<OpenedLabel | null>(null);
-  /** Opened from a record's `Open in audit trail`: that record, and where to go back to. */
+  /**
+   * Opened from a record's `Open in audit trail`: that record, and where to
+   * go back to. An agent's opens the trail filtered to the agent (#573).
+   */
   const [auditFrom, setAuditFrom] = useState<{
-    record: RecordPick;
+    record: RecordPick | null;
+    actor?: { id: string; name: string };
     back: ManageOverlay | null;
   } | null>(null);
+  /** Back from an agent's trail: that agent's page opens again. */
+  const [auditAgent, setAuditAgent] = useState<string | null>(null);
   const people = useRef(newPeopleMemory());
   /** A background export left preparing on the Audit trail, followed while away (#74). */
   const [awayExport, setAwayExport] = useState<AwayExport | null>(null);
@@ -761,12 +776,25 @@ export function SignedIn({
         }
       : null;
   }, [ready, mayReadRecords, siteId, revision]);
+  const pmMeters = useMemo(
+    () =>
+      pmRecords && siteId && store.current
+        ? pmMetersOf(
+            store.current,
+            siteId,
+            pmRecords.nodes.map((node) => node.pm),
+            meterMe,
+          )
+        : undefined,
+    [pmRecords, siteId, meterMe],
+  );
   const pmFacts = useMemo(
     () =>
       pmRecords && {
         nodes: pmRecords.nodes,
         outcomes: pmRecords.outcomes,
         siteShare: pmRecords.siteShare,
+        ...(pmMeters && { meters: pmMeters }),
         orders: workOrderData.orders,
         assets: assetNodes.map((asset) => ({
           id: asset.id,
@@ -776,7 +804,7 @@ export function SignedIn({
           state: asset.state,
         })),
       },
-    [pmRecords, workOrderData.orders, assetNodes, placeNames],
+    [pmRecords, pmMeters, workOrderData.orders, assetNodes, placeNames],
   );
   const pmApi = useMemo(
     () => (siteId ? pmsApi(server, token, siteId) : null),
@@ -1120,6 +1148,12 @@ export function SignedIn({
           )
             setAuditRecord(record);
           setAuditFrom({ record, back: screen });
+          setScreen("audit");
+        }
+      : null,
+    onOpenAgentTrail: mayOpenTrail
+      ? (actor) => {
+          setAuditFrom({ record: null, actor, back: screen });
           setScreen("audit");
         }
       : null,
@@ -1678,6 +1712,33 @@ export function SignedIn({
     timeZone: currentSite(shown).time_zone,
     now,
   });
+  const meterContext =
+    siteId && opened && meterApi
+      ? (notify: MetersContext["notify"]): MetersContext => {
+          const online = connection === "online" && !networkDown;
+          return {
+            store: opened,
+            session,
+            siteId,
+            me: meterMe,
+            timeZone: currentSite(session).time_zone,
+            online,
+            api: meterApi,
+            load: meterLoad({
+              syncedAt: profile.syncedAt,
+              failed: syncStatus.failureId !== null,
+              online,
+            }),
+            savedAt: profile.syncedAt,
+            revision,
+            scan: meterScan,
+            retry: () => lane.current?.sync("try-again"),
+            wrote: onLocalWrite,
+            synced: () => lane.current?.sync(),
+            notify,
+          };
+        }
+      : null;
   const pmMay = pmCapabilities(workRoles, guest);
   const pms: PhonePms | undefined =
     opened &&
@@ -1718,6 +1779,7 @@ export function SignedIn({
           },
           refresh: onLocalWrite,
           onLost,
+          meters: pmSetupMeters(opened, siteId, meterMe, meterContext),
         }
       : undefined;
   const phoneProposals: PhoneProposals = {
@@ -2279,31 +2341,10 @@ export function SignedIn({
                 : undefined
             }
             assetMeters={
-              siteId && opened && meterApi
+              meterContext
                 ? (id, page, notify) => {
-                    const online = connection === "online" && !networkDown;
                     const node = flagTree.get(id);
-                    const context: MetersContext = {
-                      store: opened,
-                      session,
-                      siteId,
-                      me: meterMe,
-                      timeZone: currentSite(session).time_zone,
-                      online,
-                      api: meterApi,
-                      load: meterLoad({
-                        syncedAt: profile.syncedAt,
-                        failed: syncStatus.failureId !== null,
-                        online,
-                      }),
-                      savedAt: profile.syncedAt,
-                      revision,
-                      scan: meterScan,
-                      retry: () => lane.current?.sync("try-again"),
-                      wrote: onLocalWrite,
-                      synced: () => lane.current?.sync(),
-                      notify,
-                    };
+                    const context = meterContext(notify);
                     return (
                       <MetersGroup
                         key={`${siteId}/${personId}/${id}`}
@@ -2337,6 +2378,15 @@ export function SignedIn({
             syncedAt={profile.syncedAt}
             workOrders={workOrders}
             pms={pms}
+            onViewTypeDefaults={
+              offered.includes("asset-types")
+                ? (typeId, assetName) => {
+                    setAuditRecord(null);
+                    setTypeFrom({ typeId, assetName });
+                    setScreen("asset-types");
+                  }
+                : undefined
+            }
             ownRequests={
               opened &&
               (requester || myRequests?.length || myQueuedRequests.length)
@@ -2513,8 +2563,12 @@ export function SignedIn({
               connection={connection}
               audit={recordAudit}
               initialTypeId={
-                auditRecord?.table === "asset_type" ? auditRecord.id : undefined
+                typeFrom?.typeId ??
+                (auditRecord?.table === "asset_type"
+                  ? auditRecord.id
+                  : undefined)
               }
+              typeBack={typeFrom?.assetName}
               onCount={() =>
                 setCatalog({
                   scope: typesScope,
@@ -2571,10 +2625,14 @@ export function SignedIn({
               initialPersonId={
                 auditRecord?.table === "person" ? auditRecord.id : undefined
               }
+              initialAgentId={auditAgent ?? undefined}
               memory={people.current}
               onChanged={() => refresh.current()}
               onLost={onLost}
-              onClose={() => setScreen(null)}
+              onClose={() => {
+                setAuditAgent(null);
+                setScreen(null);
+              }}
             />
           ) : null}
           {visibleManageScreen === "settings" ? (
@@ -2639,13 +2697,15 @@ export function SignedIn({
           ) : null}
           {visibleManageScreen === "audit" && recordAudit ? (
             <AuditTrailScreen
-              key={`${recordAudit.scope.siteId}|${auditFrom?.record.id ?? ""}`}
+              key={`${recordAudit.scope.siteId}|${auditFrom?.record?.id ?? auditFrom?.actor?.id ?? ""}`}
               access={recordAudit}
               mayExport={mayOpenTrail}
               maySeeEmails={mayHere(session, "managePeople")}
               record={auditFrom?.record ?? null}
+              actor={auditFrom?.actor ?? null}
               onAway={setAwayExport}
               onClose={() => {
+                setAuditAgent(auditFrom?.actor?.id ?? null);
                 setScreen(auditFrom?.back ?? null);
                 setAuditFrom(null);
               }}

@@ -135,6 +135,9 @@ export function ProposalBlock({
         {header.revoked ? (
           <Note tone="neutral" icon="lock" body={header.revoked} />
         ) : null}
+        {header.paused ? (
+          <Note tone="neutral" icon="hold" body={header.paused} />
+        ) : null}
         {stale ? <Note tone="amber" icon="alert" body={stale} /> : null}
         {create ? (
           <View style={styles.field}>

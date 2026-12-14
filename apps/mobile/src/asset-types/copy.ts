@@ -138,6 +138,7 @@ export const typePage = {
       : t("mobile.asset-types.copy.typePage.usageSpoken.5", { used, total }),
   criticalityGroup: t("mobile.asset-types.copy.typePage.criticalityGroup"),
   criticalityRow: t("mobile.asset-types.copy.typePage.criticalityRow"),
+  criticalityAnswers: t("mobile.asset-types.copy.typePage.criticalityAnswers"),
   criticalityFoot: (type: string) =>
     t("mobile.asset-types.copy.typePage.criticalityFoot", { type }),
   notScoredTitle: t("mobile.asset-types.copy.typePage.notScoredTitle"),
@@ -192,9 +193,18 @@ export const typePage = {
         }),
   removedFoot: (type: string) =>
     t("mobile.asset-types.copy.typePage.removedFoot", { type }),
-  laterPartsNote: t("mobile.asset-types.copy.typePage.laterPartsNote"),
   about: t("mobile.asset-types.copy.typePage.about"),
   moving: t("mobile.asset-types.copy.typePage.moving"),
+};
+
+export const defaultPmsCopy = {
+  tapToRead: t("mobile.asset-types.copy.defaultPms.tapToRead"),
+  remove: t("mobile.asset-types.copy.defaultPms.remove"),
+  save: t("mobile.asset-types.copy.defaultPms.save"),
+  newPm: t("mobile.asset-types.copy.defaultPms.newPm"),
+  goneTitle: t("mobile.asset-types.copy.defaultPms.goneTitle"),
+  goneBody: t("mobile.asset-types.copy.defaultPms.goneBody"),
+  assetNone: t("mobile.asset-types.copy.defaultPms.assetNone"),
 };
 
 export const criticality = {

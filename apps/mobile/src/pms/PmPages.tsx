@@ -37,6 +37,11 @@ import {
   versionByLine,
 } from "./contents.ts";
 import { pmCopy } from "./copy.ts";
+import {
+  type MeterName,
+  meterSettingRows,
+  versionMeter,
+} from "./meter-page.ts";
 import { toleranceSource, toleranceText, workTypeText } from "./model.ts";
 import type { PhonePms } from "./PmsScreen";
 
@@ -379,11 +384,14 @@ function IssuedRows({
 
 function ScheduleRows({
   snapshot,
+  meter,
   data,
 }: {
   snapshot: PmSnapshot;
+  meter: MeterName | null;
   data: Pick<PhonePms, "subTypes" | "crews" | "facts">;
 }) {
+  const meterRows = meterSettingRows(snapshot, { meter, cycleStart: null });
   const subType = data.subTypes.find((s) => s.id === snapshot.sub_type_id);
   const crew = data.crews.find((c) => c.id === snapshot.default_crew_id);
   const tolerance = pmTolerance(
@@ -393,29 +401,43 @@ function ScheduleRows({
   return (
     <Section title={pmCopy.scheduleAndDefaults}>
       <InfoRow label={pmCopy.titleLabel} value={snapshot.title} plain />
-      <InfoRow
-        label={pmCopy.interval}
-        value={pmCopy.every(snapshot.interval_days)}
-        plain
-      />
+      {meterRows ? (
+        meterRows.top.map((row) => (
+          <InfoRow key={row.label} label={row.label} value={row.value} plain />
+        ))
+      ) : snapshot.interval_days !== null ? (
+        <InfoRow
+          label={pmCopy.interval}
+          value={pmCopy.every(snapshot.interval_days)}
+          plain
+        />
+      ) : null}
       <InfoRow
         label={pmCopy.mode}
         value={snapshot.mode === "fixed" ? pmCopy.fixed : pmCopy.floating}
         plain
       />
-      <InfoRow
-        label={pmCopy.startDate}
-        value={dayWithYear(snapshot.start_on)}
-        plain
-      />
-      <InfoRow
-        label={pmCopy.leadDays}
-        value={pmCopy.days(snapshot.lead_days)}
-        plain
-      />
+      {meterRows ? (
+        meterRows.rest.map((row) => (
+          <InfoRow key={row.label} label={row.label} value={row.value} plain />
+        ))
+      ) : snapshot.start_on !== null && snapshot.lead_days !== null ? (
+        <>
+          <InfoRow
+            label={pmCopy.startDate}
+            value={dayWithYear(snapshot.start_on)}
+            plain
+          />
+          <InfoRow
+            label={pmCopy.leadDays}
+            value={pmCopy.days(snapshot.lead_days)}
+            plain
+          />
+        </>
+      ) : null}
       <InfoRow
         label={pmCopy.tolerance}
-        value={toleranceText(tolerance)}
+        value={toleranceText(tolerance, snapshot.interval_days !== null)}
         detail={toleranceSource(tolerance)}
         plain
       />
@@ -610,7 +632,15 @@ export function VersionPage({
       />
       {version ? (
         <>
-          <ScheduleRows snapshot={version.snapshot} data={data} />
+          <ScheduleRows
+            snapshot={version.snapshot}
+            meter={versionMeter(
+              version.snapshot.meter_id,
+              data.reads.get<PmDetail>(`detail:${pmId}`)?.value.pm.meter,
+              data.facts.meters,
+            )}
+            data={data}
+          />
           <ChecklistRows steps={version.snapshot.checklist} />
           <IssuedRows
             instructions={version.snapshot.instructions}
