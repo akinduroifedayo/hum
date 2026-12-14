@@ -4,14 +4,17 @@ import {
   type AgentProposalView,
   closedLine,
   confirmedState,
+  keyOffLine,
   mayConfirm,
   parseAgentProposalBody,
   parseAgentProposalError,
+  parseAgentProposalView,
   parseConfirmRequest,
   parseRejectRequest,
   proposalActions,
   proposalOutcome,
   rolesThatConfirm,
+  SessionViewError,
   waitsForLine,
   whatChanges,
 } from "../src/index.ts";
@@ -281,5 +284,45 @@ describe("an outside agent's proposals (#572)", () => {
     for (const error of ["work_order_lead_twice", "work_order_locked"])
       assert.deepEqual(parseAgentProposalError({ error }), { error });
     assert.equal(parseAgentProposalError({ error: "no_such_code" }), null);
+  });
+});
+
+describe("a proposal from an agent whose person's access ended (#1008)", () => {
+  const keyOff = {
+    person_name: "Lena Okafor",
+    ended_at: "2027-01-12T09:00:00Z",
+    many_keys: false,
+  };
+
+  it("reads key_off, null, and nothing from a server before #1008", () => {
+    const sent = (agent: object) =>
+      parseAgentProposalView(
+        JSON.parse(
+          JSON.stringify({ ...view(), agent: { ...view().agent, ...agent } }),
+        ),
+      ).agent;
+    assert.deepEqual(sent({ key_off: keyOff }).key_off, keyOff);
+    assert.equal(sent({ key_off: null }).key_off, null);
+    assert.equal(sent({}).key_off, undefined);
+    assert.throws(
+      () => sent({ key_off: { ...keyOff, many_keys: "no" } }),
+      SessionViewError,
+    );
+  });
+
+  it("says the key or keys are off, and waits for a decider", () => {
+    assert.equal(
+      keyOffLine("Plant Copilot", keyOff, "12 Jan", true),
+      "Plant Copilot’s key is off because Lena Okafor’s access ended 12 Jan. This proposal came before, so it waits for you.",
+    );
+    assert.equal(
+      keyOffLine(
+        "Plant Copilot",
+        { ...keyOff, many_keys: true },
+        "12 Jan",
+        false,
+      ),
+      "Plant Copilot’s keys are off because Lena Okafor’s access ended 12 Jan. This proposal came before.",
+    );
   });
 });

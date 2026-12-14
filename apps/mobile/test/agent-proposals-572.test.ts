@@ -415,6 +415,38 @@ describe("the proposal block (#572)", () => {
     assert.equal(h.time, "06:00");
     assert.equal(h.meta, "proposed 06:00 · acting as Planner at D02");
     assert.equal(h.revoked, null);
+    assert.equal(h.keyOff, null);
+  });
+
+  it("keeps the buttons with a neutral note while the person it acts for has no access (#1008)", () => {
+    const key_off = {
+      person_name: "Lena Okafor",
+      ended_at: "2026-12-10T15:00:00Z",
+      many_keys: false,
+    };
+    const v = view({ agent: { ...agent, key_off } });
+    assert.equal(
+      blockHeader(v, TZ).keyOff,
+      "Plant Copilot’s key is off because Lena Okafor’s access ended 10 Dec. This proposal came before, so it waits for you.",
+    );
+    assert.equal(
+      blockHeader(
+        view({
+          agent: { ...agent, key_off: { ...key_off, many_keys: true } },
+          may_decide: false,
+        }),
+        TZ,
+      ).keyOff,
+      "Plant Copilot’s keys are off because Lena Okafor’s access ended 10 Dec. This proposal came before.",
+    );
+    assert.equal(
+      blockHeader(
+        view({ agent: { ...agent, key_off, key_revoked_at: ago(30) } }),
+        TZ,
+      ).keyOff,
+      null,
+    );
+    assert.deepEqual(blockFooter(v, input), { kind: "buttons" });
   });
 
   it("keeps the buttons with a neutral note when the key was revoked", () => {

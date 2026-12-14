@@ -41,6 +41,7 @@ import type { AgentsApi } from "./api.ts";
 import { askRevoke } from "./ask-revoke";
 import { agentScreen, readOnly, revokeKey } from "./copy.ts";
 import {
+  agentKeyOffNote,
   agentOutcome,
   agentRoles,
   agentSubLine,
@@ -246,6 +247,9 @@ export function AgentScreen({
             </View>
           </View>
         ) : null}
+        {detail ? (
+          <KeyOffNote detail={detail} timeZone={site.time_zone} />
+        ) : null}
         {live ? null : (
           <Banner
             icon="no-connection"
@@ -287,6 +291,45 @@ export function AgentScreen({
           <Skeleton />
         ) : null}
       </ScrollView>
+    </View>
+  );
+}
+
+/** Key off (#1008): the neutral note of an `Access ended` person page, never a warning. */
+function KeyOffNote({
+  detail,
+  timeZone,
+}: {
+  detail: AgentDetail;
+  timeZone: string;
+}) {
+  const { colors, scheme } = useShell();
+  const note = agentKeyOffNote(detail, timeZone);
+  if (!note) return null;
+  return (
+    <View
+      accessible
+      style={[
+        styles.note,
+        {
+          backgroundColor: colors.surface,
+          borderColor: scheme === "dark" ? colors.hairline : "transparent",
+        },
+      ]}
+    >
+      <Icon
+        name="people"
+        size={iconSize.standard}
+        color={colors.textSecondary}
+      />
+      <View style={styles.fill}>
+        <HumText type="body" color={colors.textPrimary} style={styles.strong}>
+          {note.title}
+        </HumText>
+        <HumText type="body" color={colors.textSecondary}>
+          {note.body}
+        </HumText>
+      </View>
     </View>
   );
 }
@@ -393,7 +436,7 @@ function Sections({
         {readOnlyAt ? null : onlyAdminText}
         <Card>
           {detail.keys.map((key) => {
-            const line = keyLine(key, timeZone, now);
+            const line = keyLine(key, timeZone, now, detail);
             return (
               <View key={key.id} style={styles.keyRow}>
                 <View accessible style={styles.keyLines}>
@@ -403,6 +446,11 @@ function Sections({
                       {line.lastFour}
                     </HumText>
                   </HumText>
+                  {line.off ? (
+                    <HumText type="body" color={colors.textPrimary}>
+                      {line.off}
+                    </HumText>
+                  ) : null}
                   <HumText type="body" color={colors.textSecondary}>
                     {line.meta}
                   </HumText>
@@ -597,6 +645,13 @@ const styles = StyleSheet.create({
     paddingTop: spacing.sm,
   },
   header: { flexDirection: "row", alignItems: "flex-start", gap: spacing.lg },
+  note: {
+    flexDirection: "row",
+    gap: spacing.md,
+    padding: spacing.lg,
+    borderRadius: radius.sheet,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
   section: { gap: spacing.sm },
   roleRow: {
     flexDirection: "row",

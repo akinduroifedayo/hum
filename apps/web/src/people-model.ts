@@ -5,6 +5,7 @@ import {
   COMPANY_ROLES,
   can,
   type Emailing,
+  endAccessAgentsLine,
   type IssuedLink,
   level,
   mayEditRoles,
@@ -28,6 +29,7 @@ import {
   type TakenPerson,
   toggleSiteRole,
 } from "@hum/session";
+import { firstName } from "./device.ts";
 import type { PeopleFailure, PeopleResult } from "./people-api.ts";
 import { peopleCopy } from "./people-copy.ts";
 
@@ -154,6 +156,13 @@ export function rolesThatEnd(person: PersonDetail): string[] {
   if (person.company_role)
     lines.push(`${roleName(person.company_role)} · ${peopleCopy.everySite}`);
   return lines;
+}
+
+/** The End access confirm's text, with the agents that stop working too (#1008). */
+export function endAccessIntro(person: PersonDetail): string {
+  const agents = endAccessAgentsLine(person.name, person.agents ?? []);
+  const body = peopleCopy.endBody(firstName(person.name));
+  return agents ? `${body} ${agents}` : body;
 }
 
 /** `Technician at Dallas Plant 02`, for the Person added header. */
