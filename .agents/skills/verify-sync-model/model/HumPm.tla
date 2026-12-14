@@ -504,7 +504,7 @@ MovesOn(r, e) ==
      THEN governed(r.s0.day, r.s0.due, e.due) /\ (HasMeter => mFull)
      ELSE governed(r.s0.r, r.s0.mdue, e.mdue) /\ (HasTime => tFull)
 
-\* A due reading a completion may leave behind `last`, the last confirmed reading (PM rule 3; ruled
+\* A due reading a completion may leave at or behind `last`, the last confirmed reading (PM rule 3; ruled
 \* on #516): a floating or combined PM's, when the work was finished at a lower reading, still
 \* ahead of that reading, and exactly the one rule 3 gives. A fixed meter-only PM has none.
 LateSyncDue(r, mdue, last) ==
@@ -578,13 +578,12 @@ Hist(R, h0, s0, act) ==
               THEN {"OneOpenWorkOrder"} ELSE {})
         \cup (IF \E e \in creates : e.off THEN {"OffMakesNoWorkOrder"} ELSE {})
         \* A new reading can jump past a due point that was still ahead. A completion brings no new
-        \* reading: LateSyncDue names the due readings it may leave behind the last confirmed one.
+        \* reading, so the next due reading is ahead of the last confirmed one, or is LateSyncDue.
         \cup (IF \E e \in creates :
                    \/ HasTime /\ e.due < e.day
                    \/ /\ HasMeter
                       /\ IF act = "complete"
-                         THEN \E i \in ended : \/ e.mdue <= recs[i].s0.r
-                                               \/ e.mdue < s0.r /\ ~LateSyncDue(recs[i], e.mdue, s0.r)
+                         THEN \E i \in ended : e.mdue <= s0.r /\ ~LateSyncDue(recs[i], e.mdue, s0.r)
                          ELSE e.mdue < e.r /\ e.mdue <= e.rb
               THEN {"NeverBehind"} ELSE {})
         \* A cycle the meter ended while paused or switched off restarts a fixed PM's calendar.

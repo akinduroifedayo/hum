@@ -411,7 +411,8 @@ const WITNESSES = {
   NeverCalendarEndsPaused: "pm_both",
 };
 
-// The files that hold a modelled step. SKILL.md's coverage tables name the functions, and
+// The files that hold a modelled step: they work out, write or refuse a value a model variable
+// stands for. SKILL.md's coverage tables name the functions, and
 // "What --touches covers" says why the close calls are left out.
 const COVERED = [
   "apps/server/src/sync.ts",
@@ -445,6 +446,7 @@ const COVERED = [
   "packages/session/src/meters.ts",
   "packages/session/src/meter-forecast.ts",
   "apps/server/src/pms.ts",
+  "apps/server/src/assets.ts",
 ];
 
 // The modelled steps the database holds. An applied migration never changes, so a new one
@@ -466,6 +468,10 @@ const COVERED_SQL = [
   "work_order_pm_cycle",
   "hum_work_order_pm_stamp",
   "pm_cycle_outcome",
+  "hum_accepting",
+  "hum_guest_on_work",
+  // Every new table's triggers call these, so only a new definition counts.
+  "(?:CREATE|REPLACE) FUNCTION hum_(?:record_stamp|add_only_stamp|current_actor|record_audit)",
 ];
 const MIGRATIONS = "packages/db/migrations";
 

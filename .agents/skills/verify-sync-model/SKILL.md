@@ -17,7 +17,16 @@ It lists the covered files the branch changed since it left main. `AGENTS.md` sa
 
 ### What `--touches` covers
 
-A file is on the list (`COVERED` in `scripts/check.mjs`) when its code decides whether or when a modelled step happens, or whether an id was already written. An applied migration never changes, so for the steps the database holds the list also takes any new or changed migration that names one of them (`COVERED_SQL`). When a PR moves a modelled step into another file, it adds that file in the same PR; `--touches` stops with an error when a listed file is gone.
+A file is on the list (`COVERED` in `scripts/check.mjs`) when it holds a modelled step: its code works out, writes or refuses a value that a model variable stands for. Those values are:
+
+- a change's id, result and author, its late entry and the decision on it, and its state on the phone;
+- a person's access, roles and sessions;
+- a work order's status, its files' parts, Missing marks and their audit entries;
+- an asset's state, and a PM's readings, due points, work order and outcomes.
+
+Code that only calls a listed file, passes its answer on, or checks something the models take as given is a close call, left out with its reason below; a helper goes with the function that calls it. The line is there on purpose: every caller and helper decides something about when a step happens, so a list of those has no end.
+
+An applied migration never changes, so for the steps the database holds the list also takes any new or changed migration that names one of them (`COVERED_SQL`). When a PR moves a modelled step into another file, it adds that file in the same PR; `--touches` stops with an error when a listed file is gone.
 
 To check the list after a larger change, sweep it three ways: (1) resolve every function and constant the listed files import to the file that defines it, through `index.ts` re-exports too; (2) find every file under `apps/server/src` that writes a table the models track or imports a listed server file; (3) read every unique index, trigger, function and added constraint on those tables in `packages/db/migrations`. Each hit goes on the list, or in the table below with its reason.
 
@@ -27,13 +36,14 @@ Close calls left out, so a change there needs no run:
 | --- | --- |
 | `apps/server/src/permissions.ts`, `apps/server/src/access.ts` | Which role may call an endpoint, and a person's roles. The models check when the role is read (`sync.ts`), not the policy. The one role rule they hold, who marks a file Missing, is in `packages/session/src/media.ts`. |
 | `apps/server/src/app.ts` | Routes requests to the covered functions; the ended-access checks are in `auth.ts` and `sync.ts`. |
-| `apps/server/src/assets.ts`, `asset-downtime.ts`, `flags.ts`, `triage.ts`, `nameplate.ts` | They write a record's own fields after `sync.ts` decided that the change applies. For PMs, `assets.ts` only calls `pms.ts`. |
-| `apps/server/src/requests.ts` | A report sent online, with its own check on the request id. Not in the models; its endpoint tests cover it. |
+| `apps/server/src/asset-downtime.ts`, `flags.ts`, `triage.ts`, `nameplate.ts` | They write a record's own fields after `sync.ts` decided that the change applies. None of those fields is in a model. |
+| `apps/server/src/requests.ts` | A report sent online, with its own check on the request id. Its photos hang on the request, not on the work order file `HumMedia.tla` models. Its endpoint tests cover it. |
 | `apps/server/src/agent-proposals.ts` | An outside agent's proposal (#572), online only, with its own check on the proposal id. A person's accept writes through `work-orders.ts`, as any edit on the web does. |
 | `apps/server/src/close-out-draft.ts` | Calls `closeIfAutomatic`; the wait for files is in `close-out.ts`. |
 | `apps/server/src/index.ts` | Starts the PM sweep; its steps are in `pms.ts`. |
 | `packages/session/src/pms.ts` | Previews a PM's dates with the engine and stores nothing. |
-| `packages/sync/src/registry.ts`, `packages/sync/src/device/transport.ts` | Field lists and HTTP calls. What an answer does to the queue is in `engine.ts` and `store.ts`. |
+| `packages/sync/src/registry.ts` | Which tables, operations and fields may be pushed, and which permission each needs. This can refuse a push, but it is policy, like `permissions.ts`: the models take "the role allows this edit" as given and check when `sync.ts` reads it. Which work an ended guest may send is `endedGuestMay` in `sync.ts`. |
+| `packages/sync/src/device/transport.ts` | Sends a request and turns a failed one into a `TransportError` with the HTTP status and Hum's error code, which the queue and the sign-out read. It passes the answer on. What the phone then does is in `engine.ts`, `store.ts`, `person-store.ts` and `SignedIn.tsx`. A wrong status here would mislead them, and the models don't check that. |
 | `apps/server/src/agents.ts`, `sites.ts` | Add agents, their keys and members. Ending a Requester's access is `endRequesterRoles` in `people.ts`. |
 | `apps/server/src/audit.ts` | Reads what the covered files wrote. |
 | `apps/server/src/default-pm-copies.ts` | Makes PMs that are switched off and have no schedule yet. The schedule starts in `pms.ts`. |
@@ -43,8 +53,10 @@ Close calls left out, so a change there needs no run:
 | `packages/session/src/schedule.ts` | `siteToday` turns a time into the site's day. The model takes the day as given. |
 | `hum_site_guest`, `hum_guest_ends_at`, `hum_is_guest`, `hum_work_order_closes_guests` | When a guest's access ends. The model lets it end at any time; the end itself is `hum_end_guest_access`, on the list. |
 | `hum_conflict_view`, `hum_pm_import_state`, `hum_pm_switch`, `hum_pm_outcome_switch`, `hum_pm_meter`, `hum_add_only_no_change` | What a person sees of a clash, an imported PM's start state, who switched a PM off and when, that the meter is on the PM's asset, and that add-only rows stay as written. None decides a modelled step. |
+| `hum_sync_change_audit`, `hum_meter_fact_audit`, `hum_work_order_event`, `hum_planner_week_change`, `hum_pm_version_of_pm`, `hum_quiet_columns`, `hum_redacted_columns` | History no model holds: audit entries for refusals, discards and meters, work order and week events, a PM's versions, and which columns the audit trail skips or hides (none is the Missing mark). The audit entry for a Missing mark is `hum_record_audit`, on the list. |
+| `hum_media_main_photo_gone`, `hum_media_peaks_rules`, `hum_work_order_follow_up_rules`, `hum_work_order_plan_rules`, `hum_meter_place`, `hum_meter_reading_work_order`, `hum_pm_code`, `hum_login_kind_rules`, `hum_login_not_agent`, `hum_person_guest_rules`, `hum_site_guest_rules`; unique codes and sign-in links | Checks on fields no model holds: a main photo, a waveform, a follow-up, who and which shift work is planned for, where a meter sits, a code, and who may have which sign-in. |
 | `apps/mobile/src/sync/index.ts`, `shell/sync.ts` and the screens' own stores (`work-orders`, `pms`, `flags`, `assets`, `locations`, `requests`) | Which fields a screen queues and how they show. Queueing, withdraw and discard are in `packages/sync/src/device/store.ts`. |
-| Checks on a field's value, labels, mail, passwords, events, translations and hashing in `packages/session`, `packages/i18n`, `packages/sync/src/sha256.ts` and `apps/server/src` | Helpers the covered files call. None decides when a modelled step happens. |
+| Checks on a field's value, labels, mail, passwords, events, translations and hashing in `packages/session`, `packages/i18n`, `packages/sync/src/sha256.ts` and `apps/server/src` | Helpers the covered files call. None holds a modelled step. |
 | `apps/mobile/src/work-orders/media.ts` | Plans and labels a file before its upload. The upload and its resume are in `packages/sync/src/device/media.ts`. |
 
 ## Run it
@@ -159,13 +171,13 @@ Sync commit: `3b7b2aa330f816eae6d5dfe6e5149836e956080f`. All three models were l
 | `LanePulls`, `PullGetsNoAnswer` | `SyncEngine.pull`, `DeviceStore.applyPull` (`sync_meta` access, pulled copies); `awaitingCopy` in `toEntry` |
 | `AppRestarts`, `YouSignIn` | `DeviceStore.open` (`requeueInterruptedUploads`; `sending` is in memory); `SignedIn.tsx` reopens the store per token |
 | `HumSignsOutPush` | `pushOne` in `apps/server/src/sync.ts`: person row `FOR SHARE`, session row, `AccessEnded` |
-| `HumReplaysReceipt` | `pushOne`: `lockChange`, `storedChange`. Each server action is one transaction, kept or rolled back whole, through `withActor` in `packages/db/src/records.ts` |
+| `HumReplaysReceipt` | `pushOne`: `lockChange`, `storedChange`. Each server action is one transaction, kept or rolled back whole, through `withActor` in `packages/db/src/records.ts`; `hum_record_stamp` (now in `0002`) and `hum_add_only_stamp` (`0004`) stamp the author that `hum_current_actor` gives |
 | `HumAppliesEdit`, `HumRefusesEdit` | `decide` (role check before `lateness`), `apply`; an add-only checklist result or sign-off (#171) is one insert under its client id in `checklistEntry` (`applyChecklistResult`/`applyChecklistSignoff` in `apps/server/src/checklists.ts`), the same receipt as any create; the other add-only creates follow the same step, each with its own check that the id is new: other costs (`applyOtherCost` in `apps/server/src/other-cost.ts`), comments (`applyComment` and `applyCommentVersion` in `comments.ts`), time (`applyTimeEntry` in `work-order-time.ts`) and meter readings (`recordMeterReading` in `meters.ts`); a work order create also runs `workOrderCreateAction` as its author |
 | `HumDiscardsRefusal` | `discard` and `waitingRefusal` in `sync.ts` (no role check); `hum_refusal_target` (`0013`) picks the refusal a discard ends; the author's own refusals in `list` (`apps/server/src/conflicts.ts`), `inboxOf` (`apps/mobile/src/inbox/model.ts`, `discardOnly`) for the Viewer exception, and the Requester’s own request |
 | `HumQueuesLateEntry` | `lateness` (including a checklist result after the sign-off, `signed_off`), `queuedBeforeAccessEnded`, `routeToReview`; `choiceIsLate`, `routeLateChoice`; `sync_conflict_review_once` (`0016`) keeps one review entry per change |
 | `HumSettlesClash`, `HumRefusesSettledFirst` | `conflictCommand` (`sync_conflict` `FOR UPDATE`), `settle`, `settleWith` |
 | `ReviewerAccepts`, `ReviewerRejects`, `ReviewerUndoes` | `review`, `undoReview` |
-| `HumFinalizesAccept`, `HumReopensEntry`, `HumFinalizesReject` | `finalize`, `applyDecision`, `applyAsAuthor`, `settleAsAuthor`, `reopenForLateEntry`; a held meter reading with `settleLateReading` (`apps/server/src/meters.ts`). `acceptEffect` in `packages/session/src/review.ts` decides whether an accept applies the entry, reopens the work order first or keeps a note |
+| `HumFinalizesAccept`, `HumReopensEntry`, `HumFinalizesReject` | `finalize`, `applyDecision`, `applyAsAuthor`, `settleAsAuthor`, `reopenForLateEntry`; `hum_accepting` and `hum_guest_on_work` (`0053`) let the accepted entry past the database checks that stop a late one; a held meter reading with `settleLateReading` (`apps/server/src/meters.ts`). `acceptEffect` in `packages/session/src/review.ts` decides whether an accept applies the entry, reopens the work order first or keeps a note |
 | `AdminEndsAccess`, `AdminRestoresAccess`, `AdminChangesRole` | `endAccess` and `endRequesterRoles` (generation + 1, every session ended), `restore`, `changeRoles` in `apps/server/src/people.ts`; for a guest also `hum_end_guest_access` (`0052_contractor_guests.sql`). `closedBy` is the end that closed each session |
 | `HumKeepsForReview` | `POST /api/sync/ended-guest` (`apps/server/src/app.ts`), `auth.endedGuest` (`apps/server/src/auth.ts`), `pushEndedGuest`, `pushEndedOne` and `endedGuestMay` in `sync.ts`, `hum_ended_guest_site` (`0053_late_work_order_entries.sql`): the session the end now in force closed, a guest's work still assigned at their site, `Change.access` older than the generation, then `routeToReview` |
 | `PhoneKeepsReviewReceipt` | `keepForReview` (`packages/sync/src/device/engine.ts`), `DeviceStore.unansweredChanges`, `applyReceipts`; called from `SignedIn.tsx` when the session check answers `guest_access_ended` |
@@ -179,7 +191,7 @@ Sync commit: `3b7b2aa330f816eae6d5dfe6e5149836e956080f`. All three models were l
 | `HumStoresPart`, `HumVerifiesFile` | `PUT /api/media/:id/parts/:index` in `apps/server/src/media.ts` (idempotent; the last part checks the digest, stamps `verified_at`, and clears any Missing mark in the same audited update); `hum_media_part_rules` and `media_part_once` (`0021`) take each part once and none after the file is verified; an already attached Missing file accepts bytes after Close without reopening the work order |
 | `TechCompletes` | the move to Complete in `applyWorkOrderCommand` (`apps/server/src/work-orders.ts`), allowed by `nextStatus` (`packages/session/src/work-order-lifecycle.ts`), `hum_work_order_rules` and `hum_work_order_move_allowed` (now in `0051`), then `closeIfAutomatic` (`apps/server/src/close-out.ts`, #162) in the same transaction; `HumVerifiesFile` and `SomeoneMarksMissing` end with it too |
 | `SupervisorCloses` | `applyWorkOrderCommand`'s Close gate (`apps/server/src/work-orders.ts`) and the `hum_b_work_order_media_gate` trigger (`hum_work_order_media_gate`, now in `0056_comments.sql`), waiting only for live files neither verified nor Missing |
-| `SomeoneMarksMissing` | `POST /api/media/:id/missing` (`markMissing` in `apps/server/src/media.ts`, `mayMarkMediaMissing` in `packages/session/src/media.ts`) and `hum_media_rules` (now in `packages/db/migrations/0056_comments.sql`); `media_missing_unverified` (`0022`) keeps a verified file from being Missing |
+| `SomeoneMarksMissing` | `POST /api/media/:id/missing` (`markMissing` in `apps/server/src/media.ts`, `mayMarkMediaMissing` in `packages/session/src/media.ts`) and `hum_media_rules` (now in `packages/db/migrations/0056_comments.sql`); `media_missing_unverified` (`0022`) keeps a verified file from being Missing; `hum_record_audit` (now in `0012`) writes the audit entry for the mark and for clearing it |
 
 `HumPm.tla` describes the PM engine, `packages/session/src/pm-schedule.ts`, and the order in which `settlePmMeter` (`packages/session/src/pm-meter.ts`) and `apps/server/src/pms.ts` chain its steps. Each action is one transaction on the PM's current day. When the server reaches a step on a later day, `advanceTo` evaluates every day between first, which is `Tick`s and then the step. A late reading is the one exception: `settlePmMeter` corrects on the day the PM stands at and then advances to today, which is `Correct` and then `Tick`s. On a meter PM the server settles to the last confirmed reading before every other step (`settleWith` in `pms.ts`); the model does the same (`Settled`). When one reading jumps past several due points, its step makes the order for the first, and the next settle records the others.
 
@@ -190,7 +202,7 @@ Sync commit: `3b7b2aa330f816eae6d5dfe6e5149836e956080f`. All three models were l
 | `Complete` | `complete`, `score`, `pmGoverning`, `advanceAfterCompletion` (`stepAhead`); `endPmWorkOrder` and `endCycle` in `pms.ts`, which then settle to the last reading |
 | `Skip` | `skip`, `advanceAfterSkip`; `applyPmSkip`, which refuses a PM that is switched off, and `endPmWorkOrder`, which ends the cycle when a person cancels its open work order, switched off or not |
 | `RaiseNow` | `raiseNow`, `pmNeedsAttention` |
-| `SetAsset` | `assetState`, `cancelAsPaused`, `cancelRouteAsPaused`, `resume`; `applyAssetStateToPms` |
+| `SetAsset` | `assetState`, `cancelAsPaused`, `cancelRouteAsPaused`, `resume`; `applyAssetStateToPms`, called by the asset command in `apps/server/src/assets.ts`, which writes the new state and refuses to change a Retired asset |
 | `SwitchOff`, `SwitchOn` | `switchOff`, `switchOn`, `resume` |
 | `Reading` | `settleMeterPms` after a reading is confirmed or voided: `settlePmMeter`, `advanceTo` with the last confirmed reading. `readMeterHistory` (`apps/server/src/meter-history.ts`) and `foldMeterHistory` (`packages/session/src/meters.ts`) work out which readings are confirmed and which is last; `meterCheck` there flags a reading, which then waits for a person |
 | `Correct` | `settlePmMeter` when the reading at the last completion changed: `completionReadingConfirmed`, `completionStart`. The reading at the completion is `pmReadingAt`, from `comparisonPoint` (`packages/session/src/meter-forecast.ts`) |
@@ -218,7 +230,7 @@ The server can do several of these steps in one transaction. The model takes the
 Two cases the rules allow, both ruled correct on #516 ([lower reading](https://github.com/akinduroifedayo/hum/issues/516#issuecomment-7688122286), [already due](https://github.com/akinduroifedayo/hum/issues/516#issuecomment-7690173246)):
 
 - **A due point that comes back after a lower reading (PM rule 10).** A fixed meter PM records due reading 4 as overdue while its work order for 2 is open. A lower reading of 1 is confirmed, and the work is completed at 1. The next due reading is 4 again, as a new cycle with its own outcome; the overdue one stays. `FixedGridOnce` allows this only for a point above the lower reading.
-- **A next work order that opens already due (PM rule 3).** Work is finished offline, and a higher reading is confirmed before the phone syncs. `NeverBehind` allows the next due reading behind that higher one only when all of these hold (`LateSyncDue`):
+- **A next work order that opens already due (PM rule 3).** Work is finished offline, and a higher reading is confirmed before the phone syncs. `NeverBehind` allows the next due reading at or behind that higher one only when all of these hold (`LateSyncDue`):
   - the PM is floating with a meter, or combined;
   - the reading at completion is lower than the last confirmed one;
   - the next due reading is ahead of the reading at completion, and is the one rule 3 gives: the reading at completion plus one interval, or, on a fixed combined PM where the meter governs, the old due reading plus one interval when that is still ahead of the reading at completion.
