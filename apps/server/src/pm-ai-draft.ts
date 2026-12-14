@@ -3,17 +3,23 @@ import { createRecord, removeRecord, updateRecord, withActor } from "@hum/db";
 import {
   isDay,
   isPmDraftKey,
+  MAX_PARTS,
   MAX_PM_DESCRIPTION,
+  MAX_TEMPLATE_STEPS,
   moveReasonProblem,
   type PmDraftDecided,
   type PmDraftEvidence,
+  type PmDraftKey,
   type PmDraftPage,
+  type PmDraftPlanKey,
   type PmDraftProposal,
   parsePmDraftAnswer,
   pmDraftCounts,
   pmDraftDecision,
   pmDraftFields,
   pmDraftInput,
+  pmDraftPlanKeys,
+  pmDraftValue,
 } from "@hum/session";
 import pg, { type Pool, type PoolClient } from "pg";
 import {
@@ -154,11 +160,47 @@ const uuid = (value: unknown): value is string =>
   typeof value === "string" && UUID.test(value);
 const bad = (field: string): PmDraftError => ({ error: "bad_request", field });
 
+/** A value the planner typed on New PM before asking Hum. */
+interface Typed {
+  key: PmDraftKey;
+  value: unknown;
+}
+
 interface NewDraft {
   asset_id: string;
   document_id: string | null;
   description: string | null;
   start_on: string | null;
+  typed: Typed[];
+}
+
+function readTyped(raw: unknown): Typed[] | PmDraftError {
+  if (!object(raw)) return bad("typed");
+  const { checklist = [], parts = [], ...plan } = raw;
+  if (!Array.isArray(checklist) || checklist.length > MAX_TEMPLATE_STEPS)
+    return bad("typed.checklist");
+  if (!Array.isArray(parts) || parts.length > MAX_PARTS)
+    return bad("typed.parts");
+  const typed: Typed[] = [];
+  for (const [key, value] of Object.entries(plan)) {
+    if (!(pmDraftPlanKeys as readonly string[]).includes(key))
+      return bad("typed");
+    if (value === null) continue;
+    const kept = pmDraftValue(key as PmDraftPlanKey, value);
+    if (kept === undefined) return bad(`typed.${key}`);
+    typed.push({ key: key as PmDraftPlanKey, value: kept });
+  }
+  for (const [group, items] of [
+    ["checklist", checklist],
+    ["parts", parts],
+  ] as const)
+    for (const [at, item] of items.entries()) {
+      const key: PmDraftKey = `${group}.${at + 1}`;
+      const kept = pmDraftValue(key, item);
+      if (kept === undefined) return bad(`typed.${group}`);
+      typed.push({ key, value: kept });
+    }
+  return typed;
 }
 
 function readNewDraft(raw: unknown): NewDraft | PmDraftError {
@@ -166,16 +208,66 @@ function readNewDraft(raw: unknown): NewDraft | PmDraftError {
   const { asset_id, document_id, description, start_on = null } = raw;
   if (!uuid(asset_id)) return bad("asset_id");
   if (start_on !== null && !isDay(start_on)) return bad("start_on");
+  const typed = raw.typed === undefined ? [] : readTyped(raw.typed);
+  if ("error" in typed) return typed;
   if ((document_id === undefined) === (description === undefined))
     return bad("source");
   if (document_id !== undefined)
     return uuid(document_id)
-      ? { asset_id, document_id, description: null, start_on }
+      ? { asset_id, document_id, description: null, start_on, typed }
       : bad("document_id");
   const text = typeof description === "string" ? description.trim() : "";
   return text === "" || [...text].length > MAX_PM_DESCRIPTION
     ? bad("description")
-    : { asset_id, document_id: null, description: text, start_on };
+    : { asset_id, document_id: null, description: text, start_on, typed };
+}
+
+/**
+ * Hum's proposal around what the planner typed first: their plan values stand
+ * in place of Hum's, and Hum's steps and parts follow theirs, within the
+ * limits. A lead Hum drafted that the typed interval can't hold is dropped,
+ * and the other way round.
+ */
+function afterTyped(
+  proposal: PmDraftProposal,
+  typed: readonly Typed[],
+): PmDraftProposal {
+  const own = new Set(typed.map((t) => t.key));
+  const most = { checklist: MAX_TEMPLATE_STEPS, parts: MAX_PARTS };
+  const empty = (key: PmDraftKey) => ({
+    key,
+    value: null,
+    why: null,
+    source: null,
+  });
+  const fields = proposal.fields.flatMap((field) => {
+    const [group, place] = field.key.split(".") as [
+      keyof typeof most,
+      string | undefined,
+    ];
+    if (place === undefined)
+      return [own.has(field.key) ? empty(field.key) : field];
+    const moved =
+      Number(place) + typed.filter((t) => t.key.startsWith(`${group}.`)).length;
+    return moved > most[group]
+      ? []
+      : [{ ...field, key: `${group}.${moved}` as PmDraftKey }];
+  });
+  const value = (key: PmDraftPlanKey) =>
+    typed.find((t) => t.key === key)?.value ??
+    fields.find((f) => f.key === key)?.value;
+  const [interval, lead] = [value("interval_days"), value("lead_days")];
+  if (
+    typeof interval === "number" &&
+    typeof lead === "number" &&
+    lead >= interval
+  )
+    for (const key of ["interval_days", "lead_days"] as const)
+      if (!own.has(key)) {
+        const at = fields.findIndex((f) => f.key === key);
+        if (at >= 0) fields[at] = empty(key);
+      }
+  return { ...proposal, fields };
 }
 
 export type PmDraftsService = ReturnType<typeof createPmDraftsService>;
@@ -389,11 +481,12 @@ export function createPmDraftsService({
             ? "ai_off"
             : "unavailable",
         );
-      const proposal =
+      const parsed =
         answer.status >= 200 && answer.status < 300
           ? parsePmDraftAnswer(answer.body, evidence)
           : null;
-      if (!proposal || stopped()) return none("unavailable");
+      if (!parsed || stopped()) return none("unavailable");
+      const proposal = afterTyped(parsed, input.typed);
 
       const cited = new Set(
         proposal.fields.flatMap(({ source }) =>
@@ -429,6 +522,23 @@ export function createPmDraftsService({
             procedure_id: own.length === 1 ? own[0]?.document_id : null,
             requested_by: person,
           });
+          if (input.typed.length > 0) {
+            // What the planner typed is their own decision, never Hum's: it
+            // carries no AI mark and stays out of the confirmed rate.
+            const own = { actor: person, client: tx.client };
+            await tx.client.query("SELECT set_config('hum.actor', $1, true)", [
+              person,
+            ]);
+            await actAs(own, who.held, "buildPms");
+            for (const { key, value } of input.typed)
+              await createRecord(own, "pm_ai_field", {
+                site_id: site,
+                draft_id: made.id,
+                field: key,
+                decision: "edited",
+                saved_value: JSON.stringify(value),
+              });
+          }
           return made.id;
         });
         return this.detail(person, site, id);
@@ -492,7 +602,13 @@ export function createPmDraftsService({
           const who = await builder(tx.client, person, site);
           if ("error" in who) throw new Refused(who);
           if (!object(raw)) throw new Refused(bad("draft"));
-          const { revision, procedure_id, sub_type_id, default_crew_id } = raw;
+          const {
+            revision,
+            procedure_id,
+            sub_type_id,
+            default_crew_id,
+            tolerance_share,
+          } = raw;
           if (procedure_id !== null && !uuid(procedure_id))
             throw new Refused(bad("procedure_id"));
           const locked = await lockDraft(tx.client, site, id, revision);
@@ -516,6 +632,7 @@ export function createPmDraftsService({
               start_on: raw.start_on ?? row.start_on,
               ...(sub_type_id !== undefined && { sub_type_id }),
               ...(default_crew_id !== undefined && { default_crew_id }),
+              ...(tolerance_share !== undefined && { tolerance_share }),
             },
             { tx, id: pmId },
           );
