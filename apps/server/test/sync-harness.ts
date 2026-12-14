@@ -53,6 +53,7 @@ import { siteHasMail } from "../src/push-rules.ts";
 import { createRequestsService } from "../src/requests.ts";
 import { createSitesService } from "../src/sites.ts";
 import { createSyncService } from "../src/sync.ts";
+import { createWeekPmsService } from "../src/week-pms.ts";
 import { createWorkOrdersService } from "../src/work-orders.ts";
 
 export const PASSWORD = "sample password for tests";
@@ -168,6 +169,7 @@ export function services(
     }),
     nameplate: createNameplateService({ pool }),
     labour: createLabourService({ pool }),
+    weekPms: createWeekPmsService({ pool, now }),
     notifications,
     deliveryLog: createDeliveryLogService({ pool }),
     notificationSettings: createNotificationSettingsService({

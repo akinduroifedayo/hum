@@ -64,6 +64,7 @@ import { createSmtpSender, createSmtpTestSender } from "./smtp-test.ts";
 import { createSyncService } from "./sync.ts";
 import { createTimeSheetExports } from "./time-sheet-exports.ts";
 import { createWeekDrafts } from "./week-draft.ts";
+import { createWeekPmsService } from "./week-pms.ts";
 import { createWorkOrdersService } from "./work-orders.ts";
 
 const port = Number(process.env.PORT ?? 4000);
@@ -283,6 +284,7 @@ const services = databaseUrl
           ...(devAi ?? { config: aiConfig }),
         }),
       }),
+      weekPms: createWeekPmsService({ pool }),
       nameplate: createNameplateService({
         pool,
         proofs: nameplateProofs,
