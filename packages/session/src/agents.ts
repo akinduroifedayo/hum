@@ -9,6 +9,7 @@ import {
   parseAgentReadOnly,
   parseAgentSiteGrants,
 } from "./agent-grants.ts";
+import { firstNameOf } from "./nameplate.ts";
 import { bool, isObject, role, SessionViewError, str } from "./parse.ts";
 import {
   type AddPersonRequest,
@@ -52,12 +53,21 @@ export interface PersonRef {
   name: string;
 }
 
+/** The person an agent acts for. */
+export interface AgentActsFor extends PersonRef {
+  /**
+   * When their access ended; every key of the agent is off until it is
+   * restored (#1008). Absent from a server before #1008.
+   */
+  access_ended_at?: string | null;
+}
+
 /** One agent in `GET /api/people?site=`'s `agents`, beside the people. */
 export interface AgentRow {
   id: string;
   name: string;
   /** Null: a service account. */
-  acts_for: PersonRef | null;
+  acts_for: AgentActsFor | null;
   company_role: Role | null;
   /** Its roles at the listed site. */
   roles: Role[];
@@ -108,7 +118,7 @@ export interface AgentAdmins {
 export interface AgentDetail {
   id: string;
   name: string;
-  acts_for: PersonRef | null;
+  acts_for: AgentActsFor | null;
   /** Null when no person added it. */
   added_by: string | null;
   added_at: string;
@@ -137,6 +147,10 @@ export interface AgentDetail {
   grants?: AgentSiteGrants[];
   /** Last activity (#553), from what the signed-in person can read. */
   activity?: AgentActivity;
+  /** A revoked key is listed beside active ones (#1008). */
+  revoked_keys?: boolean;
+  /** Its waiting proposals the signed-in person can read (#1008). */
+  waiting_proposals?: number;
 }
 
 /** The body of `POST /api/agents`. */
@@ -193,7 +207,9 @@ export type AgentCallCode =
   /** 403: agents can't do this through the API yet. */
   | "not_yet_for_agents"
   /** 403: an Admin switched the agent read-only; reads still work (#573). */
-  | "agent_read_only";
+  | "agent_read_only"
+  /** 401: the person the agent acts for no longer has access (#1008). */
+  | "person_access_ended";
 
 export interface AgentCallError {
   error: AgentCallCode;
@@ -212,7 +228,71 @@ export function agentCallReason(code: AgentCallCode): string {
       return t("session.agents.call.notYet");
     case "agent_read_only":
       return t("session.agents.call.readOnly");
+    case "person_access_ended":
+      return t("session.agents.call.personAccessEnded");
   }
+}
+
+/** The person an agent acts for while their access is ended, else null: its keys are off (#1008). */
+export function keysOffFor(agent: {
+  acts_for?: AgentActsFor | null;
+}): { name: string; ended_at: string } | null {
+  const ended = agent.acts_for?.access_ended_at;
+  return agent.acts_for && ended
+    ? { name: agent.acts_for.name, ended_at: ended }
+    : null;
+}
+
+/**
+ * The Agent detail's Key off note (#1008), or null when its keys aren't off
+ * or every key is already revoked. `day` writes the date the platform's way.
+ */
+export function keyOffNote(
+  agent: AgentDetail,
+  day: (iso: string) => string,
+): { title: string; body: string } | null {
+  const person = keysOffFor(agent);
+  if (!person || agent.keys.length === 0) return null;
+  const count = agent.keys.length;
+  const first = firstNameOf(person.name);
+  const waiting = agent.waiting_proposals ?? 0;
+  return {
+    title: t("session.agents.keyOff.title", {
+      count,
+      name: person.name,
+      date: day(person.ended_at),
+    }),
+    body: [
+      t("session.agents.keyOff.refused", { agent: agent.name }),
+      t("session.agents.keyOff.restore", { count, first }),
+      agent.revoked_keys ? t("session.agents.keyOff.revokedStay") : null,
+      waiting > 0
+        ? t("session.agents.keyOff.waiting", { count: waiting })
+        : null,
+    ]
+      .filter((line) => line !== null)
+      .join(" "),
+  };
+}
+
+/**
+ * End access's sentence about the agents that act for the person and have
+ * a working key (#1008), by name; null when there are none.
+ */
+export function endAccessAgentsLine(
+  personName: string,
+  agents: readonly string[],
+): string | null {
+  const [one, two] = agents;
+  if (one === undefined) return null;
+  if (two === undefined)
+    return t("session.agents.endAccess.one", { agent: one });
+  return agents.length === 2
+    ? t("session.agents.endAccess.two", { first: one, second: two })
+    : t("session.agents.endAccess.many", {
+        count: agents.length,
+        name: firstNameOf(personName),
+      });
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -277,13 +357,28 @@ function personRef(value: unknown, path: string): PersonRef {
   };
 }
 
+function actsFor(value: unknown, path: string): AgentActsFor {
+  const body = object(value, path);
+  return {
+    ...personRef(body, path),
+    // A server before #1008 doesn't send it.
+    ...(body.access_ended_at === undefined
+      ? {}
+      : {
+          access_ended_at: nullable(body.access_ended_at, (at) =>
+            str(at, `${path}.access_ended_at`),
+          ),
+        }),
+  };
+}
+
 /** Reads one of `GET /api/people?site=`'s `agents`, or throws SessionViewError. */
 export function parseAgentRow(value: unknown, path = "agent"): AgentRow {
   const body = object(value, path);
   return {
     id: str(body.id, `${path}.id`),
     name: str(body.name, `${path}.name`),
-    acts_for: nullable(body.acts_for, (v) => personRef(v, `${path}.acts_for`)),
+    acts_for: nullable(body.acts_for, (v) => actsFor(v, `${path}.acts_for`)),
     company_role: nullable(body.company_role, (r) =>
       role(r, `${path}.company_role`),
     ),
@@ -333,7 +428,7 @@ export function parseAgentDetail(value: unknown, path = "agent"): AgentDetail {
   return {
     id: str(body.id, `${path}.id`),
     name: str(body.name, `${path}.name`),
-    acts_for: nullable(body.acts_for, (v) => personRef(v, `${path}.acts_for`)),
+    acts_for: nullable(body.acts_for, (v) => actsFor(v, `${path}.acts_for`)),
     added_by: nullable(body.added_by, (n) => str(n, `${path}.added_by`)),
     added_at: str(body.added_at, `${path}.added_at`),
     company_role: nullable(body.company_role, (r) =>
@@ -373,6 +468,18 @@ export function parseAgentDetail(value: unknown, path = "agent"): AgentDetail {
     ...(body.activity === undefined
       ? {}
       : { activity: parseAgentActivity(body.activity, `${path}.activity`) }),
+    // A server before #1008 sends neither.
+    ...(body.revoked_keys === undefined
+      ? {}
+      : { revoked_keys: bool(body.revoked_keys, `${path}.revoked_keys`) }),
+    ...(body.waiting_proposals === undefined
+      ? {}
+      : {
+          waiting_proposals: count(
+            body.waiting_proposals,
+            `${path}.waiting_proposals`,
+          ),
+        }),
   };
 }
 
@@ -450,6 +557,7 @@ export function parseAgentCallError(body: unknown): AgentCallError | null {
     case "person_only":
     case "not_yet_for_agents":
     case "agent_read_only":
+    case "person_access_ended":
       return { error: body.error, reason: body.reason };
     default:
       return null;

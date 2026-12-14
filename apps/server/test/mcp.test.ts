@@ -559,6 +559,70 @@ describe("Hum's MCP server on the agent key (#574)", () => {
       assert.deepEqual(await api(who, "GET", "/api/mcp"), refused);
   });
 
+  it("refuses every MCP call while the person the agent acts for has no access, and serves it again after a restore (#1008)", async () => {
+    people.set("Nia", await h.person("Nia Sample"));
+    await member(north, "Nia", ["Technician"]);
+    const added = await api(ada, "POST", "/api/agents", {
+      name: "Nia helper",
+      acts_for_id: id("Nia"),
+      sites: [{ site_id: north, roles: ["Planner"] }],
+      company_role: null,
+    });
+    assert.equal(added.status, 201);
+    const bot = {
+      authorization: `Bearer ${parseAgentWithKey(added.body).key.key}`,
+    };
+    assert.equal((await modern(bot, "tools/list")).status, 200);
+    const nia = (action: string) =>
+      api(ada, "POST", `/api/people/${id("Nia")}/${action}`, {});
+    assert.equal((await nia("end-access")).status, 200);
+
+    const off = {
+      status: 401,
+      retryAfter: null,
+      body: {
+        error: "person_access_ended",
+        reason: agentCallReason("person_access_ended"),
+      },
+    };
+    const hello = await post(
+      bot,
+      JSON.stringify({
+        jsonrpc: "2.0",
+        id: 7,
+        method: "initialize",
+        params: {
+          protocolVersion: LEGACY,
+          capabilities: {},
+          clientInfo: { name: "Test Client", version: "1.0.0" },
+        },
+      }),
+      { accept: "application/json, text/event-stream" },
+    );
+    assert.equal(hello.status, 401);
+    assert.deepEqual(await hello.json(), off.body);
+    assert.deepEqual(await modern(bot, "tools/list"), off);
+    assert.deepEqual(
+      await modern(bot, "tools/call", { name: "list_sites" }),
+      off,
+    );
+    assert.deepEqual(
+      await modern(bot, "tools/call", {
+        name: "propose_priority",
+        arguments: { ...why },
+      }),
+      off,
+    );
+    assert.deepEqual(await api(bot, "GET", "/api/sites"), off);
+
+    assert.equal((await nia("restore")).status, 200);
+    assert.equal((await modern(bot, "tools/list")).status, 200);
+    assert.equal(
+      (await modern(bot, "tools/call", { name: "list_sites" })).status,
+      200,
+    );
+  });
+
   it("shares the key's limit with the API and answers it the same way, Retry-After included", async () => {
     await addAgent("Busy Bot", [{ site_id: north, roles: ["Planner"] }]);
     const bot = as("Busy Bot");

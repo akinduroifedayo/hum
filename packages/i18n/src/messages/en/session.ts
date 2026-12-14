@@ -1151,6 +1151,16 @@ export const session = {
     "{name}’s key was revoked at {time}. This proposal came before, so it waits for you.",
   "session.agentProposals.keyRevokedReader":
     "{name}’s key was revoked at {time}. This proposal came before.",
+  "session.agentProposals.keyOff": {
+    one: "{agent}’s key is off because {name}’s access ended {date}. This proposal came before, so it waits for you.",
+    other:
+      "{agent}’s keys are off because {name}’s access ended {date}. This proposal came before, so it waits for you.",
+  },
+  "session.agentProposals.keyOffReader": {
+    one: "{agent}’s key is off because {name}’s access ended {date}. This proposal came before.",
+    other:
+      "{agent}’s keys are off because {name}’s access ended {date}. This proposal came before.",
+  },
   "session.agentProposals.staleLine":
     "Changed since the proposal. {name} {change} at {time}, after {agent} proposed at {proposed}.",
   "session.agentProposals.closed.closed":
@@ -1190,6 +1200,28 @@ export const session = {
   "session.agents.call.notYet": "Not yet for agents.",
   "session.agents.call.readOnly":
     "This agent is read-only, so it makes no new changes or proposals. Reads still work.",
+  "session.agents.call.personAccessEnded":
+    "The person this agent acts for no longer has access to Hum. This key works again if an Admin restores their access.",
+  "session.agents.keyOff.title": {
+    one: "Key off: {name}’s access ended {date}",
+    other: "Keys off: {name}’s access ended {date}",
+  },
+  "session.agents.keyOff.refused": "Calls from {agent} are refused.",
+  "session.agents.keyOff.restore": {
+    one: "The same key works again if an Admin restores {first}’s access.",
+    other: "The same keys work again if an Admin restores {first}’s access.",
+  },
+  "session.agents.keyOff.revokedStay": "Revoked keys stay revoked.",
+  "session.agents.keyOff.waiting": {
+    one: "{count} proposal still waits for a person.",
+    other: "{count} proposals still wait for a person.",
+  },
+  "session.agents.endAccess.one":
+    "{agent} stops working too, until access is restored.",
+  "session.agents.endAccess.two":
+    "{first} and {second} stop working too, until access is restored.",
+  "session.agents.endAccess.many":
+    "{count} agents that act for {name} stop working too, until access is restored.",
   "session.agentGrants.approveDocument": "Approve a document",
   "session.agentGrants.refused.never":
     "A person always does this, so it can’t be granted.",
