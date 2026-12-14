@@ -1268,9 +1268,7 @@ export interface PmSkipTarget {
   pausedBy: PmPausedBy | null;
 }
 
-export function pmSkipTarget(
-  view: PmView<PmRow>,
-): PmSkipTarget | null {
+export function pmSkipTarget(view: PmView<PmRow>): PmSkipTarget | null {
   if (view.state === "ended" || view.pm.switched_off) return null;
   const due =
     view.open?.due_on ?? (view.next.kind === "date" ? view.next.due_on : null);
