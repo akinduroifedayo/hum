@@ -177,7 +177,7 @@ test("a two-device offline clash against a granted write: a different value goes
         server_value: 6,
       },
     ],
-    "the same value is no conflict",
+    "one conflict, from the different value only",
   );
   const now = await s.h.pool.query<{ estimated_hours: string }>(
     "SELECT estimated_hours FROM work_order WHERE id = $1",
@@ -235,7 +235,11 @@ test("a late entry after a granted write goes to review only, and a refused chan
   const refused = techPhone.store
     .notApplied()
     .filter((r) => r.change.record_id === id);
-  assert.equal(refused.length, 1, "the refused change stays on the phone");
+  assert.deepEqual(
+    refused.map((r) => [r.reason, r.change.op, r.change.fields]),
+    [["not_allowed", "update", { estimated_hours: 9 }]],
+    "the refused change stays on the phone with its reason",
+  );
   const kept = await s.h.pool.query<{ estimated_hours: string }>(
     "SELECT estimated_hours FROM work_order WHERE id = $1",
     [id],
