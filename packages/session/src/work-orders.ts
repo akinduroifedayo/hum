@@ -786,6 +786,29 @@ function agentFieldOf(value: unknown): WorkOrderAgentField | null {
     : null;
 }
 
+/**
+ * An asset page's or location's agent marks (#575): a missing key stays
+ * missing; null when either is off-shape.
+ */
+export function agentMarksOf(body: Record<string, unknown>): {
+  agent_fields?: WorkOrderAgentField[];
+  agent_grant_fields?: WorkOrderGrantField[];
+} | null {
+  const fields =
+    body.agent_fields === undefined
+      ? undefined
+      : listOf(body.agent_fields, agentFieldOf);
+  const granted =
+    body.agent_grant_fields === undefined
+      ? undefined
+      : listOf(body.agent_grant_fields, grantFieldOf);
+  if (fields === null || granted === null) return null;
+  return {
+    ...(fields ? { agent_fields: fields } : {}),
+    ...(granted ? { agent_grant_fields: granted } : {}),
+  };
+}
+
 export function parseWorkOrderDetail(body: unknown): WorkOrderDetail | null {
   if (!isObject(body)) return null;
   const order = workOrderOf(body.work_order);

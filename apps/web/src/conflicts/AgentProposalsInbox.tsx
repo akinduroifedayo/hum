@@ -3,6 +3,7 @@ import {
   type AgentProposalQueueRow,
   type AgentProposalSource,
   type AgentProposalView,
+  proposalTarget,
   siteClock,
   type WorkOrdersView,
   whatChanges,
@@ -487,7 +488,7 @@ export function AgentProposalsInbox({
           offline={!online}
           onRetry={() => loadDetail(row.id)}
           actions={
-            row.record ? (
+            row.record && proposalTarget(row.kind) === "work_order" ? (
               <button
                 type="button"
                 className="inbox-link"
@@ -652,7 +653,8 @@ function RecordHeader({
           </SheetTitle>
         </span>
         <span className="inbox-meta">{path}</span>
-        {view.record ? (
+        {view.record &&
+        (view.record.target ?? "work_order") === "work_order" ? (
           <button
             type="button"
             className="inbox-link"
