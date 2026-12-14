@@ -51,6 +51,7 @@ import { createNotificationSettingsService } from "./notification-settings.ts";
 import { dispatchEvents, pruneNotifications } from "./notifications.ts";
 import { createPeopleService } from "./people.ts";
 import { createPmDraftsService } from "./pm-ai-draft.ts";
+import { createPmComplianceService } from "./pm-compliance.ts";
 import { sweepIntervalProposals } from "./pm-interval-look.ts";
 import { createPmIntervalProposalsService } from "./pm-interval-proposal.ts";
 import { createRoutesService } from "./pm-routes.ts";
@@ -287,6 +288,7 @@ const services = databaseUrl
         }),
       }),
       weekPms: createWeekPmsService({ pool }),
+      pmCompliance: createPmComplianceService({ pool }),
       nameplate: createNameplateService({
         pool,
         proofs: nameplateProofs,

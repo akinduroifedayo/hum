@@ -136,6 +136,7 @@ Exit 0 means every slice passed, every mutant was caught and every witness was r
 | `OffNeverOverdue` | A due point passing while switched off is switched off, never overdue. | `off_overdue` |
 | `FloatingQuietWhileOpen` | A floating PM records nothing while its work order is open (PM rule 5). | `floating_catch_up` |
 | `OffLeftOutOfCompliance` | Paused and switched-off cycles, cycles cancelled as paused, skips as asset not in service while paused, and checkpoints on a paused asset are left out of compliance's `due`; everything else is in it (PM rule 7). | `compliance_counts_paused`, `skip_not_in_service_counts` |
+| `OpenLateScoredOnce` | A work order still open when its window has passed puts its cycle in compliance's number, late, once, also when its asset is taken out of service since; a later due point on a fixed PM is its own cycle, recorded overdue. Skipped then because the asset is not in service, the cycle is paused and leaves the number (#523). | `open_late_per_due` |
 | `EndedHasNoWorkOrder` | A PM ends, its asset or every route asset Retired, with its work order cancelled (PM rule 9). | `retire_keeps_wo` |
 | `CatchUpKeepsUp` | While a fixed PM's work order is open, every due point passed has been recorded and the next one is ahead; a combined PM counts them on its calendar (PM rule 5). | `meter_no_catch_up`, `both_no_catch_up` |
 | `GoverningTriggerMovesOn` | The trigger further through its interval governs, time on a tie, and moves past its due point; the other starts one whole interval from the day or reading the cycle ended at (PM rules 3, 8). | `tie_to_meter`, `raw_amounts`, `other_trigger_keeps_due`, `off_keeps_time` |
@@ -239,6 +240,7 @@ Sync commit: `bf9684a534a49964553d659212dc45c535d9e476`. All three models were l
 | one open work order, one per cycle | `work_order_one_open_pm` and `work_order_pm_cycle` (`0063`), with the cycle's end stamped by `hum_work_order_pm_stamp` (now in `0085`) |
 | one outcome per cycle | `pm_cycle_outcome`'s `UNIQUE (pm_id, cycle_index)` (`0063`). `0085` dropped the one on the due date, since a combined PM may reach a date again |
 | the records' outcomes | `offOutcome`, `routeOutcomes`, `record`; compliance's `due` is `pmCompliance` |
+| `OpenScores`, the open-and-late score | `pmOpenCycle` in `pm-schedule.ts`; `cyclesOf` in `packages/session/src/pm-compliance.ts`, which counts it only while no record has that cycle |
 
 ## Scope
 
