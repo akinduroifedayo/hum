@@ -207,6 +207,7 @@ import {
   pictureSizeOf,
 } from "./picture-rendition.ts";
 import type { PmDraftsService } from "./pm-ai-draft.ts";
+import type { PmIntervalProposalsService } from "./pm-interval-proposal.ts";
 import type { createPmsService } from "./pms.ts";
 import {
   isPushMode,
@@ -1029,6 +1030,8 @@ export function createApp({
     /** Without it, the Draft week routes don't exist. */
     weekDrafts?: WeekDraftsService;
     pmDrafts?: PmDraftsService;
+    /** Without it, the PM interval proposal routes don't exist (#526). */
+    pmIntervalProposals?: PmIntervalProposalsService;
     aiAcceptance?: AiAcceptance;
     /** Without it, the labour cost routes don't exist (#416). */
     labour?: LabourService;
@@ -1085,6 +1088,7 @@ export function createApp({
     requestSuggestions,
     weekDrafts,
     pmDrafts,
+    pmIntervalProposals,
     aiAcceptance,
     nameplate,
     labour,
@@ -1901,6 +1905,29 @@ export function createApp({
         `${detail}/procedures/:documentId`,
         pmRoute((person, site, id, _, param) =>
           pmDrafts.unlink(person, site, id, param("documentId")),
+        ),
+      );
+    }
+    if (pmIntervalProposals) {
+      const proposal = "/api/sites/:siteId/pms/:id/interval-proposal";
+      const decide = "/api/sites/:siteId/pms/:id/interval-proposal/:proposalId";
+      app.get(proposal, pmRoute(pmIntervalProposals.waiting));
+      app.post(
+        `${decide}/approve`,
+        pmRoute((person, site, id, _, param) =>
+          pmIntervalProposals.approve(person, site, id, param("proposalId")),
+        ),
+      );
+      app.post(
+        `${decide}/dismiss`,
+        pmRoute((person, site, id, body, param) =>
+          pmIntervalProposals.dismiss(
+            person,
+            site,
+            id,
+            param("proposalId"),
+            body,
+          ),
         ),
       );
     }

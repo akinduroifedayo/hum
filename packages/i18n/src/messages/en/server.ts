@@ -128,6 +128,10 @@ export const server = {
   "server.audit.pmDraft.words": "From the description: “{quote}”",
   "server.audit.pmDraft.notInPm": "Not in the PM",
   "server.audit.pmDraft.asDrafted": "Back to Hum’s value",
+  "server.audit.intervalProposal.approved":
+    "Interval proposal approved, PM saved",
+  "server.audit.intervalProposal.dismissed": "Interval proposal dismissed",
+  "server.audit.intervalProposal.evidence": "Evidence records",
   "server.week-draft.LEAD_WORDS.notWorker":
     "Pick a lead who can work at this site",
   "server.week-draft.LEAD_WORDS.twice": "The lead is already one of the others",

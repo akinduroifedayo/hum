@@ -209,6 +209,7 @@ const SUBJECT_IS_ANOTHER_RECORD = [
   "pm_ai_draft",
   "pm_ai_field",
   "pm_procedure",
+  "pm_interval_proposal",
   "site_ai_setting",
   "site_mail_setting",
   "site_priority_setting",
@@ -301,7 +302,7 @@ const KIND_SQL = `CASE e.table_name WHEN 'asset' THEN 'Assets' WHEN 'label_print
   WHEN 'checklist_signoff' THEN 'Work orders' WHEN 'checklist_template' THEN 'Work orders'
   WHEN 'closeout_draft' THEN 'Work orders' WHEN 'closeout_ai_field' THEN 'Work orders'
   WHEN 'pm_ai_draft' THEN 'Work orders' WHEN 'pm_ai_field' THEN 'Work orders'
-  WHEN 'pm_procedure' THEN 'Work orders'
+  WHEN 'pm_procedure' THEN 'Work orders' WHEN 'pm_interval_proposal' THEN 'Work orders'
   WHEN 'meter' THEN 'Readings' WHEN 'meter_reading' THEN 'Readings' WHEN 'meter_decision' THEN 'Readings'
   WHEN 'asset_downtime' THEN 'Assets'
   WHEN 'request' THEN 'Work orders' WHEN 'planner_week' THEN 'Work orders'
@@ -315,7 +316,7 @@ const ACTIVITY_SQL = `CASE
   WHEN e.table_name IN ('meter','meter_reading','meter_decision') THEN 'Readings'
   WHEN e.table_name = 'equipment_flag' THEN 'Flags'
   WHEN e.table_name IN ('comment', 'comment_version') THEN 'Comments'
-  WHEN e.table_name IN ('pm', 'pm_cycle_outcome', 'pm_ai_draft', 'pm_ai_field', 'pm_procedure', 'work_order', 'media', 'work_order_time', 'work_order_closeout', 'asset_downtime', 'request',
+  WHEN e.table_name IN ('pm', 'pm_cycle_outcome', 'pm_ai_draft', 'pm_ai_field', 'pm_procedure', 'pm_interval_proposal', 'work_order', 'media', 'work_order_time', 'work_order_closeout', 'asset_downtime', 'request',
                         'checklist_step', 'checklist_result', 'checklist_signoff',
                         'closeout_draft', 'closeout_ai_field', 'work_order_time_cost',
                         'work_order_other_cost', 'agent_proposal') THEN 'Work'
@@ -491,7 +492,7 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
                                  'closeout_draft', 'closeout_ai_field', 'work_order_time_cost',
                                  'work_order_other_cost') THEN 'work_order'
            WHEN e.table_name IN ('asset_downtime','meter','meter_reading','meter_decision') THEN 'asset'
-           WHEN e.table_name IN ('pm_cycle_outcome', 'pm_procedure') THEN 'pm'
+           WHEN e.table_name IN ('pm_cycle_outcome', 'pm_procedure', 'pm_interval_proposal') THEN 'pm'
            WHEN e.table_name IN ${PM_DRAFT_TABLES_SQL} THEN (${PM_DRAFT_SUBJECT_SQL}).kind
            WHEN e.table_name = 'request' AND e.after_value ->> 'work_order_id' IS NOT NULL
              THEN 'work_order'
@@ -525,7 +526,7 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
                                  'work_order_other_cost')
              THEN e.after_value ->> 'work_order_id'
            WHEN e.table_name IN ('asset_downtime','meter') THEN e.after_value ->> 'asset_id'
-           WHEN e.table_name IN ('pm_cycle_outcome', 'pm_procedure') THEN e.after_value ->> 'pm_id'
+           WHEN e.table_name IN ('pm_cycle_outcome', 'pm_procedure', 'pm_interval_proposal') THEN e.after_value ->> 'pm_id'
            WHEN e.table_name IN ${PM_DRAFT_TABLES_SQL} THEN (${PM_DRAFT_SUBJECT_SQL}).id::text
            WHEN e.table_name IN ('meter_reading','meter_decision') THEN
              (SELECT m.asset_id::text FROM meter m WHERE m.id=(e.after_value ->> 'meter_id')::uuid AND m.site_id=e.site_id)
@@ -582,7 +583,9 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
             OR (e.site_id = ${site}::uuid AND e.table_name = 'closeout_draft' AND e.action = 'update'
                 AND e.after_value ->> 'state' = 'dismissed'
                 AND e.before_value ->> 'state' IS DISTINCT FROM 'dismissed')
-            OR (e.site_id = ${site}::uuid AND e.table_name = 'pm_ai_draft' AND e.action = 'update'))
+            OR (e.site_id = ${site}::uuid AND e.table_name = 'pm_ai_draft' AND e.action = 'update')
+            -- An interval proposal shows when a person decides it (issue 526).
+            OR (e.site_id = ${site}::uuid AND e.table_name = 'pm_interval_proposal' AND e.action = 'update'))
         OR (e.site_id = ${site}::uuid AND e.table_name IN ('comment', 'comment_version')
             AND ${comments}::boolean)
         -- A grant is that site's Admins' business only.
@@ -1205,6 +1208,32 @@ function nameplateFields(
   return fields;
 }
 
+function intervalProposalFields(
+  row: Row,
+  show: (column: string, value: unknown) => string | null,
+): AuditField[] {
+  const values = row.after_value;
+  const fields: AuditField[] = [];
+  for (const [from, to] of [
+    ["from_interval_days", "to_interval_days"],
+    ["from_meter_interval", "to_meter_interval"],
+  ] as const)
+    if (values[to] !== null && values[to] !== undefined)
+      fields.push({
+        name: columnName(row.table_name, to),
+        before: show(from, values[from]),
+        after: show(to, values[to]),
+      });
+  for (const column of ["evidence_count", "dismiss_reason"])
+    if (values[column] !== null && values[column] !== undefined)
+      fields.push({
+        name: columnName(row.table_name, column),
+        before: null,
+        after: show(column, values[column]),
+      });
+  return fields;
+}
+
 const objectOf = (value: unknown): Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value)
     ? (value as Record<string, unknown>)
@@ -1321,6 +1350,8 @@ function fieldsOf(row: Row, context: ShowContext, emails: boolean) {
         before: null,
         after: show(column, row.after_value[column]),
       }));
+  if (row.table_name === "pm_interval_proposal")
+    return intervalProposalFields(row, show);
   if (row.table_name === "pm_procedure") {
     const name = show("document_id", row.after_value.document_id);
     const removed = row.action === "remove";
@@ -2459,6 +2490,10 @@ function actionOf(row: Row, viewer: Viewer): string {
           return t("server.audit.pmDraft.undone", params);
       }
     }
+    case "pm_interval_proposal":
+      return after.state === "approved"
+        ? t("server.audit.intervalProposal.approved")
+        : t("server.audit.intervalProposal.dismissed");
     case "pm_procedure":
       return row.action === "remove"
         ? t("server.audit.pmDraft.unlinked")
