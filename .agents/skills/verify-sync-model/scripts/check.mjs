@@ -262,6 +262,11 @@ const MUTANTS = {
     mutant: "skip_not_in_service_counts",
     breaks: ["OffLeftOutOfCompliance"],
   },
+  pm_open_late_per_due: {
+    instance: "pm",
+    mutant: "open_late_per_due",
+    breaks: ["OpenLateScoredOnce"],
+  },
   pm_retire_keeps_wo: {
     instance: "pm",
     mutant: "retire_keeps_wo",
@@ -564,6 +569,7 @@ const COVERED = [
   "apps/server/src/close-out.ts",
   "packages/sync/src/device/media.ts",
   "packages/session/src/media.ts",
+  "packages/session/src/pm-compliance.ts",
   "packages/session/src/pm-schedule.ts",
   "packages/session/src/pm-meter.ts",
   "packages/session/src/pm-plan-edit.ts",

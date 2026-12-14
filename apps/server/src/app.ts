@@ -213,6 +213,7 @@ import {
   pictureSizeOf,
 } from "./picture-rendition.ts";
 import type { PmDraftsService } from "./pm-ai-draft.ts";
+import type { PmComplianceService } from "./pm-compliance.ts";
 import type { PmIntervalProposalsService } from "./pm-interval-proposal.ts";
 import type { createRoutesService } from "./pm-routes.ts";
 import type { createPmsService } from "./pms.ts";
@@ -1016,6 +1017,7 @@ export function createApp({
     weekDrafts?: WeekDraftsService;
     /** Without it, the week's PMs route doesn't exist (#533). */
     weekPms?: WeekPmsService;
+    pmCompliance?: PmComplianceService;
     pmDrafts?: PmDraftsService;
     /** Without it, the PM interval proposal routes don't exist (#526). */
     pmIntervalProposals?: PmIntervalProposalsService;
@@ -1076,6 +1078,7 @@ export function createApp({
     requestSuggestions,
     weekDrafts,
     weekPms,
+    pmCompliance,
     pmDrafts,
     pmIntervalProposals,
     aiAcceptance,
@@ -3444,6 +3447,46 @@ export function createApp({
       );
       return "error" in result ? c.json(result, 404) : c.json(result);
     });
+  }
+
+  if (pmCompliance) {
+    const complianceRoute =
+      (run: (person: string, site: string, c: Context) => Promise<object>) =>
+      async (c: Context) => {
+        const who = await identify(c);
+        if (!who.ok) return deny(c, who.error, 401);
+        const site = c.req.param("siteId") ?? "";
+        if (!UUID.test(site)) return c.json({ error: "not_found" }, 404);
+        const result = await run(who.identity.person_id, site.toLowerCase(), c);
+        if ("error" in result)
+          return c.json(
+            result,
+            result.error === "role_refused"
+              ? 403
+              : result.error === "not_found"
+                ? 404
+                : 400,
+          );
+        return c.json(result);
+      };
+    app.get(
+      "/api/sites/:siteId/pm-compliance",
+      complianceRoute((person, site, c) =>
+        pmCompliance.summary(person, site, c.req.query()),
+      ),
+    );
+    app.get(
+      "/api/sites/:siteId/pm-compliance/cycles",
+      complianceRoute((person, site, c) =>
+        pmCompliance.cycles(person, site, c.req.query()),
+      ),
+    );
+    app.put(
+      "/api/sites/:siteId/pm-compliance-target",
+      complianceRoute(async (person, site, c) =>
+        pmCompliance.saveTarget(person, site, await readBody(c)),
+      ),
+    );
   }
 
   if (weekDrafts) {

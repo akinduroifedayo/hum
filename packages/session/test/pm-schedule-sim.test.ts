@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
+import { pmCompliance } from "../src/pm-compliance.ts";
 import {
   type PmAssetState,
   type PmCycleOutcome,
@@ -9,7 +10,6 @@ import {
   PmScheduleError,
   type PmState,
   type PmStep,
-  pmCompliance,
   startPm,
   stepPm,
 } from "../src/pm-schedule.ts";
