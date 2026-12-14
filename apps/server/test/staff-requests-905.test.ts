@@ -6,6 +6,7 @@ import {
   type LabelRef,
   labelToken,
   type NewRequest,
+  permissions,
   type Role,
 } from "@hum/session";
 import type { Change, Receipt } from "@hum/sync";
@@ -231,43 +232,7 @@ describe("who may send a request from the app (Roles rule 7, #905)", () => {
   });
 
   it("refuses a Viewer at the site, a company-level Viewer and a contractor guest", async () => {
-    const guestEmail = "kai.brandt@northside.example";
-    const invited = await h.app.request(
-      `http://hum.test/api/sites/${open.id}/guests`,
-      {
-        method: "POST",
-        headers: {
-          ...h.bearer((atSite.get("Planner") as SignedIn).token),
-          "content-type": "application/json",
-        },
-        body: JSON.stringify({
-          name: "Kai Brandt",
-          email: guestEmail,
-          ends_on: "2099-12-31",
-        }),
-      },
-    );
-    const invite = (await invited.json()) as { link: { token: string } };
-    assert.equal(invited.status, 201, JSON.stringify(invite));
-    const used = await h.app.request(
-      `http://hum.test/api/links/${invite.link.token}`,
-      {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          password: PASSWORD,
-          client: "phone",
-          device_id: randomUUID(),
-        }),
-      },
-    );
-    const guestSession = (await used.json()) as { token: string };
-    assert.equal(used.status, 200, JSON.stringify(guestSession));
-    const guest = {
-      person_id: "",
-      device_id: "",
-      token: guestSession.token,
-    };
+    const guest = await guestAt(open, "kai.brandt@northside.example");
 
     const refused: string[] = [];
     for (const p of [open, signIn])
@@ -317,6 +282,146 @@ describe("who may send a request from the app (Roles rule 7, #905)", () => {
       assert.equal(await lookup(p.asset, viewer), "no_access");
       assert.equal(await lookup(p.asset, companyViewer), "no_access");
     }
+  });
+});
+
+/** One person signed in as a contractor guest of the site, with no role there. */
+async function guestAt(p: Plant, email: string): Promise<SignedIn> {
+  const invited = await h.app.request(
+    `http://hum.test/api/sites/${p.id}/guests`,
+    {
+      method: "POST",
+      headers: {
+        ...h.bearer((atSite.get("Planner") as SignedIn).token),
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({
+        name: "Kai Brandt",
+        email,
+        ends_on: "2099-12-31",
+      }),
+    },
+  );
+  const invite = (await invited.json()) as { link: { token: string } };
+  assert.equal(invited.status, 201, JSON.stringify(invite));
+  const used = await h.app.request(
+    `http://hum.test/api/links/${invite.link.token}`,
+    {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        password: PASSWORD,
+        client: "phone",
+        device_id: randomUUID(),
+      }),
+    },
+  );
+  const session = (await used.json()) as { token: string };
+  assert.equal(used.status, 200, JSON.stringify(session));
+  return { person_id: "", device_id: "", token: session.token };
+}
+
+async function saved(id: string): Promise<number> {
+  return count(
+    h.pool,
+    `SELECT (SELECT count(*) FROM request WHERE id = $1)
+          + (SELECT count(*) FROM audit_entry WHERE record_id = $1)
+          + (SELECT count(*) FROM hum_event WHERE record_id = $1) AS n`,
+    [id],
+  );
+}
+
+// Roles rule 7: where a site requires sign-in, the open link is no way round
+// the app route's check on who may send.
+describe("the open link where the site requires sign-in (#905)", () => {
+  /** Sends by both routes; both must accept, or both refuse and save nothing. */
+  async function bothRoutes(p: Plant, sender: SignedIn, may: boolean) {
+    for (const kind of ["requester", "public"] as const) {
+      const input = report(p.asset);
+      await sent(
+        await send(input, sender, kind),
+        may ? 201 : 403,
+        may ? undefined : "no_access",
+      );
+      if (!may) assert.equal(await saved(input.id), 0, kind);
+    }
+  }
+
+  it("refuses a Viewer, at the site or at company level, and saves nothing", async () => {
+    await bothRoutes(signIn, viewer, false);
+    await bothRoutes(signIn, companyViewer, false);
+  });
+
+  it("refuses a contractor guest and saves nothing", async () => {
+    const guest = await guestAt(signIn, "kai.gated@northside.example");
+    await bothRoutes(signIn, guest, false);
+  });
+
+  it("accepts a Requester, each staff role, and a Viewer who is also a Requester", async () => {
+    // Its own site, so the sends stay inside the open link limits.
+    const p = await plant("Quarry Road Plant", true);
+    await limits(p, 100, 100);
+    await member(requester, [p], ["Requester"]);
+    await bothRoutes(p, requester, true);
+    for (const role of STAFF)
+      await bothRoutes(p, atCompany.get(role) as SignedIn, true);
+    const both = await h.signIn(await h.person("Remy Both"));
+    await member(both, [p], ["Viewer", "Requester"]);
+    await bothRoutes(p, both, true);
+  });
+
+  it("follows the role table's send row, so a custom role comes out the same on both routes", async () => {
+    // Custom roles aren't built yet; changing a built-in role's row stands in.
+    const p = await plant("Canal Street Plant", true);
+    const row = permissions.sendAppRequest as { allowed: readonly Role[] };
+    const before = row.allowed;
+    const technician = atCompany.get("Technician") as SignedIn;
+    try {
+      row.allowed = before.filter((role) => role !== "Technician");
+      await bothRoutes(p, technician, false);
+      row.allowed = [...before, "Viewer"];
+      await bothRoutes(p, companyViewer, true);
+    } finally {
+      row.allowed = before;
+    }
+    await bothRoutes(p, technician, true);
+    await bothRoutes(p, companyViewer, false);
+  });
+
+  it("refuses a Viewer's send that meets an Admin turning sign-in on", async () => {
+    const p = await plant("Mill Lane Depot", false);
+    const input = report(p.asset);
+    let sending: Promise<Response> | undefined;
+    await withActor(h.pool, h.admin, async (tx) => {
+      await updateRecord(tx, "site", p.id, { request_sign_in_required: true });
+      // The link still reads as open here; the send must wait for the Admin.
+      sending = Promise.resolve(send(input, companyViewer, "public"));
+      const answered = sending.then(() => true);
+      const until = Date.now() + 5000;
+      for (;;) {
+        const waiting = await h.pool.query(
+          `SELECT 1 FROM pg_stat_activity
+           WHERE datname = current_database() AND wait_event_type = 'Lock'`,
+        );
+        if (waiting.rows.length > 0) break;
+        const early = await Promise.race([
+          answered,
+          new Promise<false>((done) => setTimeout(() => done(false), 20)),
+        ]);
+        assert.equal(early, false, "answered before the setting was saved");
+        assert.ok(Date.now() < until, "the send never waited");
+      }
+    });
+    await sent(await (sending as Promise<Response>), 403, "no_access");
+    assert.equal(await saved(input.id), 0);
+  });
+
+  it("still opens the record, not the form, for a Viewer who scans", async () => {
+    const res = await h.app.request(
+      `http://hum.test/api/public/labels/${labelToken(signIn.asset)}`,
+      { headers: h.bearer(viewer.token) },
+    );
+    assert.deepEqual(await res.json(), { outcome: "open" });
   });
 });
 
