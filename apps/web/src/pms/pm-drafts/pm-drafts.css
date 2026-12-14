@@ -1,0 +1,675 @@
+/* AI PM drafts (#525, DESIGN.md › AI PM drafts, review layout A). AI marks
+   reuse the #154 nameplate chip, field and banner; no new token. */
+
+.pm-sheet,
+.pmd-dialog {
+  --plate-ai-border: color-mix(in srgb, var(--signal-focus) 30%, transparent);
+  --plate-ai-field-border: color-mix(
+    in srgb,
+    var(--signal-focus) 40%,
+    transparent
+  );
+}
+.pm-sheet[hidden] {
+  display: none;
+}
+
+.pmd-muted {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--type-meta-size);
+}
+.pmd-strong {
+  margin: 0;
+  font-weight: 600;
+}
+.pmd-note,
+.pmd-why {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--type-meta-size);
+  line-height: var(--helper-line-height);
+}
+.pmd-quiet {
+  margin: 0;
+  padding: var(--space-md) var(--space-lg);
+  color: var(--text-secondary);
+}
+.pmd-quiet-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+  padding-right: var(--space-lg);
+}
+.pmd-text-button,
+.pmd-source-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-primary);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.pmd-source-link {
+  justify-self: start;
+  font-size: var(--type-meta-size);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .pmd-text-button:hover {
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+}
+.pmd-source-plain {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: var(--type-meta-size);
+  font-weight: 600;
+}
+.pmd-open {
+  gap: var(--space-sm);
+}
+
+/* The panel beside New PM: wider than the setup side card. */
+.pm-setup-side:has(> .pmd-panel.is-wide) {
+  max-width: 440px;
+}
+.pmd-panel {
+  gap: 0;
+  padding: 0;
+  overflow: hidden;
+}
+.pmd-panel-head,
+.pmd-panel-group,
+.pmd-panel-foot,
+.pmd-panel-state {
+  display: grid;
+  gap: var(--space-sm);
+  padding: var(--space-lg);
+}
+.pmd-panel-head h2 {
+  margin: 0;
+}
+.pmd-panel-group,
+.pmd-panel-foot,
+.pmd-panel-state {
+  border-top: 1px solid var(--border-hairline);
+}
+.pmd-panel-group:has(.pmd-documents) {
+  padding-inline: 0;
+}
+.pmd-group-title {
+  margin: 0;
+  font-size: var(--type-body-size);
+  font-weight: 600;
+}
+.pmd-panel-group:has(.pmd-documents) > .pmd-group-title {
+  padding-inline: var(--space-lg);
+}
+.pmd-documents {
+  display: grid;
+}
+.pmd-document {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-md);
+  padding: var(--space-md) var(--space-lg);
+  cursor: pointer;
+}
+.pmd-document:has(input:focus-visible) {
+  outline: var(--focus-width) solid var(--focus-ring);
+  outline-offset: -2px;
+}
+.pmd-document > span {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.pmd-document.is-picked {
+  background: var(--bg-tray);
+}
+.pmd-document-title {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.pmd-document-place {
+  color: var(--text-secondary);
+  font-size: var(--type-meta-size);
+}
+.modal .pmd-documents,
+.meter-dialog .pmd-documents {
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-md);
+}
+.pmd-words {
+  width: 100%;
+  min-height: 96px;
+  resize: vertical;
+}
+.pmd-panel-foot {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-md);
+}
+.pmd-panel-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-sm);
+}
+.pmd-panel-actions.is-start {
+  justify-content: flex-start;
+}
+.pmd-offline {
+  margin: var(--space-lg) var(--space-lg) 0;
+}
+/* Drafting is still: no spinner and no progress bar. */
+.pmd-drafting {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-md);
+}
+.pmd-drafting > div {
+  display: grid;
+  flex: 1;
+  gap: var(--space-unit);
+}
+.pmd-still {
+  display: grid;
+  gap: var(--space-sm);
+  padding-top: var(--space-sm);
+}
+.pmd-back {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-unit);
+  min-height: 44px;
+  margin: var(--space-sm) var(--space-lg) 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--tab-current-fg);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.pmd-back:disabled {
+  opacity: var(--opacity-disabled);
+  cursor: not-allowed;
+}
+.pmd-text-button:focus-visible,
+.pmd-source-link:focus-visible,
+.pmd-back:focus-visible {
+  outline: var(--focus-width) solid var(--focus-ring);
+  outline-offset: 2px;
+  border-radius: var(--radius-xs);
+}
+
+/* Below 1280px the panel is a 440px right sheet over the form; below 768px
+   it takes the whole screen. */
+.pmd-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  background: var(--scrim);
+}
+.pmd-panel.is-middle,
+.pmd-panel.is-narrow {
+  position: fixed;
+  z-index: 41;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  align-content: start;
+  overflow: auto;
+  border-radius: 0;
+  box-shadow: var(--shadow-modal);
+}
+.pmd-panel.is-middle {
+  width: min(440px, 100vw);
+}
+.pmd-panel.is-narrow {
+  left: 0;
+  border: 0;
+}
+
+/* The review over New PM. */
+.pmd-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-md) var(--space-xl);
+}
+.pmd-head-text {
+  min-width: 0;
+}
+.pmd-head-text h1 {
+  margin: 0;
+}
+.pmd-head-text .pm-list-site {
+  margin: var(--space-unit) 0 0;
+}
+.pmd-actions {
+  display: grid;
+  justify-items: end;
+  gap: var(--space-sm);
+  max-width: 420px;
+  /* Wrapped under a long subtitle, the buttons still sit at the right. */
+  margin-inline-start: auto;
+}
+.pmd-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-sm);
+}
+.pmd-approving {
+  display: grid;
+  gap: var(--space-unit);
+  color: var(--text-secondary);
+  font-size: var(--type-meta-size);
+  text-align: right;
+}
+.pmd-approving p {
+  margin: 0;
+}
+.pmd-body > .pm-form-note,
+.pmd-body > .pmd-offline {
+  margin: var(--space-md) 0 0;
+}
+.pmd-banner-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+  font-weight: 600;
+}
+.pmd-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  align-items: start;
+  gap: var(--space-xl);
+}
+.pmd-draft,
+.pmd-group {
+  display: grid;
+  gap: var(--space-lg);
+  min-width: 0;
+}
+.pmd-draft {
+  gap: 0;
+}
+.pmd-group:empty {
+  display: none;
+}
+.pmd-group + .pmd-group {
+  margin-top: var(--space-lg);
+}
+.pmd-section {
+  gap: 0;
+  padding: 0;
+}
+.pmd-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-sm) var(--space-lg);
+  padding: var(--space-lg);
+  border-bottom: 1px solid var(--border-hairline);
+}
+.pmd-section-head h2 {
+  margin: 0;
+}
+
+/* A field: label | value, link, why and note | its buttons. */
+.pmd-row {
+  display: grid;
+  min-inline-size: 0;
+  margin: 0;
+  border: 0;
+  grid-template-columns: minmax(120px, 160px) minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--space-sm) var(--space-lg);
+  padding: var(--space-md) var(--space-lg);
+  border-bottom: 1px solid var(--border-hairline);
+}
+.pmd-row:last-child {
+  border-bottom: 0;
+}
+.pmd-row.is-selected {
+  background: var(--bg-tray);
+}
+.pmd-row-label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--compact-space);
+  min-height: var(--height-btn-primary);
+  color: var(--text-secondary);
+}
+.pmd-row-value {
+  display: grid;
+  gap: var(--space-unit);
+  min-width: 0;
+}
+.pmd-value {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--height-btn-primary);
+  height: auto;
+  overflow-wrap: anywhere;
+  transition:
+    background-color var(--duration-fade) var(--ease-out),
+    border-color var(--duration-fade) var(--ease-out);
+}
+.pmd-hint {
+  color: var(--text-muted);
+}
+.pmd-struck {
+  display: flex;
+  align-items: center;
+  min-height: var(--height-btn-primary);
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+.pmd-row-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-sm);
+}
+.pmd-control {
+  display: grid;
+  gap: var(--space-sm);
+}
+.pmd-control .hum-input {
+  width: 100%;
+  min-width: 0;
+}
+.pmd-control-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+}
+.pmd-part {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 96px;
+  gap: var(--space-sm);
+}
+.pmd-quantity {
+  text-align: right;
+}
+
+/* The safety procedure: shown as approved, never edited. */
+.pmd-safety {
+  display: grid;
+  gap: var(--space-md);
+  padding: var(--space-lg);
+}
+.pmd-safety-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+}
+.pmd-safety-head > .pmd-text-button {
+  margin-left: auto;
+}
+.pmd-version {
+  padding: 0 var(--compact-space);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-xs);
+  font-family: var(--font-mono);
+  font-size: var(--type-meta-size);
+}
+.pmd-safety-file {
+  max-height: 360px;
+  overflow: auto;
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-md);
+  background: var(--bg-sheet);
+}
+.pmd-safety-file > .pmd-muted {
+  padding: var(--space-md);
+}
+.pmd-safety-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+}
+
+/* The source plate stays in view; a tall page scrolls inside it. */
+.pmd-aside {
+  position: sticky;
+  top: var(--space-lg);
+  gap: 0;
+  padding: 0;
+  max-height: calc(100vh - var(--space-2xl));
+  overflow: hidden;
+}
+.pmd-plate {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  max-height: inherit;
+}
+.pmd-plate-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-md);
+  padding: var(--space-lg);
+  border-bottom: 1px solid var(--border-hairline);
+}
+.pmd-plate-head > div {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.pmd-plate-head h2 {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.pmd-page-of {
+  flex-shrink: 0;
+  color: var(--text-secondary);
+}
+.pmd-plate-page {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  padding: var(--space-lg);
+  background: var(--bg-tray);
+}
+.pmd-page-text {
+  margin: 0;
+  padding: var(--space-lg);
+  border-radius: var(--radius-md);
+  background: var(--bg-sheet);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.pmd-page-text mark {
+  border-radius: var(--radius-xs);
+  background: var(--signal-focus-bg);
+  box-shadow: 0 0 0 1px var(--plate-ai-field-border);
+  color: inherit;
+}
+.pmd-plate-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-md);
+  padding: var(--space-md) var(--space-lg);
+  border-top: 1px solid var(--border-hairline);
+}
+.pmd-plate-foot > .pmd-muted {
+  flex: 1 1 220px;
+}
+
+/* The cited page below 1280px: a 440px right sheet, full screen below 768px. */
+.pmd-sheet {
+  box-sizing: border-box;
+  position: fixed;
+  inset: 0 0 0 auto;
+  width: min(440px, 100vw);
+  max-width: 100vw;
+  height: 100vh;
+  max-height: 100vh;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-left: var(--hairline-width) solid var(--border-strong);
+  background: var(--bg-sheet);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-modal);
+}
+.pmd-sheet[open] {
+  display: flex;
+  flex-direction: column;
+}
+.pmd-sheet::backdrop {
+  background: var(--scrim);
+}
+.pmd-sheet.is-narrow {
+  width: 100vw;
+  border-left: 0;
+}
+.pmd-sheet > .pmd-plate {
+  flex: 1 1 auto;
+  max-height: none;
+}
+.pmd-sheet-bar {
+  display: flex;
+  justify-content: flex-end;
+  padding: var(--space-sm) var(--space-sm) 0;
+}
+.pmd-sheet.is-narrow .pmd-sheet-bar {
+  justify-content: flex-start;
+}
+.pmd-sheet.is-narrow .pmd-back {
+  margin: 0 var(--space-sm);
+}
+
+/* The saved PM: plain rows, no AI chip or tint. */
+.pmd-saved {
+  display: grid;
+  gap: var(--space-md);
+}
+.pmd-saved > h2,
+.pmd-saved > p {
+  margin: 0;
+}
+.pmd-saved-note {
+  display: block;
+  color: var(--text-secondary);
+  font-size: var(--type-meta-size);
+}
+.pmd-saved-procedures {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pmd-saved-procedures > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm) var(--space-lg);
+  padding: var(--space-sm) 0;
+  border-bottom: 1px solid var(--border-hairline);
+}
+.pmd-saved-procedures > li > div {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+/* AI settings: how often each feature's drafts were kept. */
+.ai-acceptance-note {
+  margin: 0 0 var(--space-sm);
+}
+
+@media (width < 1280px) {
+  .pmd-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (width < 768px) {
+  .pmd-head {
+    flex-direction: column;
+  }
+  .pmd-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-sm);
+  }
+  .pmd-row-label {
+    min-height: 0;
+  }
+  .pmd-row-actions {
+    display: grid;
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
+  }
+  .pmd-review .hum-btn,
+  .pmd-review .hum-input,
+  .pmd-panel .hum-btn,
+  .pmd-panel .hum-input,
+  .pmd-sheet .hum-btn,
+  .pmd-value,
+  .pmd-struck {
+    min-height: 44px;
+  }
+  .pmd-source-link,
+  .pmd-text-button,
+  .pmd-review .at-crumb {
+    min-height: 44px;
+  }
+  .pmd-panel-foot {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .pmd-panel-actions > .hum-btn {
+    flex: 1;
+  }
+  /* The count line, then both buttons side by side, pinned at the foot. */
+  .pmd-foot {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    margin: var(--space-lg) calc(-1 * var(--space-lg))
+      calc(-1 * var(--space-lg));
+    padding: var(--space-md) var(--space-lg);
+    border-top: 1px solid var(--border-hairline);
+    background: var(--bg-sheet);
+  }
+  .pmd-foot .pmd-actions {
+    justify-items: stretch;
+    max-width: none;
+  }
+  .pmd-foot .pmd-approving {
+    order: -1;
+    text-align: left;
+  }
+  .pmd-foot .pmd-buttons {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pmd-value {
+    transition: none;
+  }
+}

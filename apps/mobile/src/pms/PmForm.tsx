@@ -48,6 +48,7 @@ import { BarButton, ScreenBar } from "../sites/ui";
 import type { PmDetail } from "./api.ts";
 import { contentsProblem } from "./contents.ts";
 import { pmCopy, pmFieldProblemText } from "./copy.ts";
+import { useDraftWithHum } from "./drafts/DraftWithHum";
 import {
   draftChanged,
   lastRecordedDue,
@@ -115,6 +116,13 @@ export function PmForm({
   const [choosingDay, setChoosingDay] = useState(false);
   const [setup, setSetup] = useState<Setup>(null);
   const [instructionsChanged, setInstructionsChanged] = useState(false);
+  const hum = useDraftWithHum({
+    data,
+    form: draft,
+    enabled: !entry,
+    onSaved: (detail) => onSaved(detail, true),
+    onGone,
+  });
 
   const base = savedFirst ?? entry?.node.pm;
   const siteShare = data.facts.siteShare ?? PM_DEFAULT_SHARE;
@@ -230,7 +238,7 @@ export function PmForm({
       onAccessibilityEscape={close}
       style={[StyleSheet.absoluteFill, { backgroundColor: background }]}
     >
-      <Layer covered={setup !== null}>
+      <Layer covered={setup !== null || hum.covers}>
         <ScreenBar
           kind="sheet"
           title={entry ? pmCopy.editPm : pmCopy.newPm}
@@ -319,6 +327,7 @@ export function PmForm({
                   autoCapitalize="sentences"
                 />
               </FieldGroup>
+              {hum.entry}
               <FieldGroup>
                 <Field
                   label={pmCopy.interval}
@@ -526,6 +535,7 @@ export function PmForm({
           onChanged={() => setInstructionsChanged(true)}
         />
       ) : null}
+      {hum.pages}
       {picking === "asset" ? (
         <OptionSheet
           title={pmCopy.chooseAsset}

@@ -12,6 +12,7 @@ import {
   aiSummary,
   currentSite,
   isAiSetupMode,
+  pmDraftReviewCopy,
   type Session,
   siteToggleRequest,
 } from "@hum/session";
@@ -51,6 +52,13 @@ import type { SitesApi } from "../sites-api.ts";
 import { sitesCopy } from "../sites-copy.ts";
 import { statesCopy } from "../states-copy.ts";
 import { loadFailureBody } from "../states-model.ts";
+import {
+  type AiAcceptanceLoad,
+  AiFeaturesReadOnly,
+  KeptLines,
+  keptRow,
+  useAiAcceptance,
+} from "./AiAcceptance.tsx";
 import { RecordingSettings } from "./RecordingSettings.tsx";
 
 const skeletonRows = [0, 1, 2, 3, 4, 5];
@@ -75,12 +83,16 @@ export interface AiSettingsPageProps {
     onCloseOut?: () => void;
     onRequestLinks?: () => void;
     onCrews?: () => void;
+    onLabour?: () => void;
   };
   /** An unsaved setup, feature sheet or recording rows; the Shell asks before leaving (#669). */
   onDirty: (dirty: boolean) => void;
   onSignedOut: () => void;
   /** The server refused: the person's roles changed; refresh the session. */
   onRefused: () => void;
+  /** False for a Manager: the Features list as text, with no switch (#525). */
+  mayEdit?: boolean;
+  acceptanceApi?: Parameters<typeof useAiAcceptance>[0]["api"];
 }
 
 /** Settings › AI for the open site (#164). Mount it per site so no answer crosses sites. */
@@ -97,6 +109,8 @@ export function AiSettingsPage({
   onDirty,
   onSignedOut,
   onRefused,
+  mayEdit = true,
+  acceptanceApi,
 }: AiSettingsPageProps) {
   const compact = layout === "compact";
   const site = currentSite(session);
@@ -167,7 +181,19 @@ export function AiSettingsPage({
       setLoad((was) => (was.kind === "loaded" ? was : { kind: "failed" }));
     });
   }, [api, site.id, onFailure]);
-  useEffect(fetchView, [fetchView]);
+  useEffect(() => {
+    if (mayEdit) fetchView();
+  }, [fetchView, mayEdit]);
+  const acceptanceRefused = useCallback(() => {
+    setRefused(true);
+    onRefused();
+  }, [onRefused]);
+  const acceptance = useAiAcceptance({
+    siteId: site.id,
+    onSignedOut,
+    onRefused: acceptanceRefused,
+    api: acceptanceApi,
+  });
 
   const view = load.kind === "loaded" && !refused ? load.view : null;
   const accept = useCallback(
@@ -273,6 +299,7 @@ export function AiSettingsPage({
       onCloseOut={navigate(nav.onCloseOut)}
       onRequestLinks={navigate(nav.onRequestLinks)}
       onCrews={navigate(nav.onCrews)}
+      onLabour={navigate(nav.onLabour)}
       onClose={compact ? closeDrawer : undefined}
     />
   );
@@ -365,7 +392,14 @@ export function AiSettingsPage({
               </div>
             </div>
           ) : null}
-          {refused ? null : load.kind === "failed" && !view ? (
+          {refused ? null : !mayEdit ? (
+            <AiFeaturesReadOnly
+              siteName={site.name}
+              online={online}
+              load={acceptance.load}
+              onRetry={acceptance.retry}
+            />
+          ) : load.kind === "failed" && !view ? (
             <div className="sites-failed ai-failed">
               <LoadFailed
                 title={aiCopy.loadFailed}
@@ -416,6 +450,8 @@ export function AiSettingsPage({
               <Overview
                 id={overviewId}
                 view={view}
+                siteName={site.name}
+                acceptance={acceptance.load}
                 online={online}
                 pending={pending}
                 failed={failed}
@@ -491,6 +527,8 @@ export function AiSwitch({
 function Overview({
   id,
   view,
+  siteName,
+  acceptance,
   online,
   pending,
   failed,
@@ -502,6 +540,8 @@ function Overview({
 }: {
   id: string;
   view: AiSettingsView | null;
+  siteName: string;
+  acceptance: AiAcceptanceLoad;
   online: boolean;
   pending: AiFeature | "site" | null;
   failed: string | null;
@@ -599,6 +639,11 @@ function Overview({
           </p>
         ) : null}
         <h2 className="ai-group">{aiCopy.features}</h2>
+        {Array.isArray(acceptance) ? (
+          <p className="ai-row-detail ai-acceptance-note">
+            {pmDraftReviewCopy.acceptanceNote(siteName)}
+          </p>
+        ) : null}
         <ul className="ai-features">
           {view
             ? aiFeatureRows(view).map((row) => (
@@ -618,6 +663,7 @@ function Overview({
                     >
                       {row.detail}
                     </span>
+                    <KeptLines row={keptRow(acceptance, row.feature)} />
                   </button>
                   <div className="ai-lane">
                     <AiSwitch
