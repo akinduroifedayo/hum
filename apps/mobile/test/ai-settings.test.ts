@@ -187,8 +187,10 @@ describe("Manage › AI settings", () => {
     assert.equal(aiRows("Admin").length, 1);
   });
 
-  it("isn't offered to any other role", () => {
-    for (const role of roles.filter((r) => r !== "Admin"))
+  // A Manager reads the features and how often drafts are kept (#525).
+  it("is offered to a Manager and to no other role", () => {
+    assert.equal(aiRows("Manager").length, 1);
+    for (const role of roles.filter((r) => r !== "Admin" && r !== "Manager"))
       assert.deepEqual(aiRows(role), [], role);
   });
 });

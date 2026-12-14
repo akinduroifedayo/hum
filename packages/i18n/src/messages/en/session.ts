@@ -1370,4 +1370,293 @@ export const session = {
   "session.pm-state.stale.emptyBody":
     "A PM appears here when more than one interval has passed since its last completed cycle.",
   "session.pm-state.stale.back": "Back to PMs",
+  "session.pm-draft-review.draftWithHum": "Draft with Hum",
+  "session.pm-draft-review.entryHead":
+    "Hum drafts the trigger, interval, checklist and parts as a proposal. Nothing is a PM until you approve it.",
+  "session.pm-draft-review.fromDocument": "From a technical document",
+  "session.pm-draft-review.fromWords": "Or from your words",
+  "session.pm-draft-review.pickAsset": "Pick an asset to see its documents.",
+  "session.pm-draft-review.noDocuments":
+    "No technical document on this asset or its type.",
+  "session.pm-draft-review.wordsPlaceholder":
+    "Say what the PM should cover, for example “quarterly filter and belt check”.",
+  "session.pm-draft-review.entryFoot":
+    "A safety step is never drafted. Hum links your approved procedure as it is.",
+  "session.pm-draft-review.cancel": "Cancel",
+  "session.pm-draft-review.createDraft": "Create draft",
+  "session.pm-draft-review.emptyChecklist":
+    "No steps yet. Add the first step, or draft the PM from a document.",
+  "session.pm-draft-review.emptyChecklistAiOff":
+    "No steps yet. Add the first step.",
+  "session.pm-draft-review.drafting": "Proposal · Hum is drafting…",
+  "session.pm-draft-review.reading": {
+    one: "Reading “{title}”, {count} page. You can keep building by hand.",
+    other: "Reading “{title}”, {count} pages. You can keep building by hand.",
+  },
+  "session.pm-draft-review.readingNoPages":
+    "Reading “{title}”. You can keep building by hand.",
+  "session.pm-draft-review.stopDrafting": "Stop drafting",
+  "session.pm-draft-review.onAsset": "On {name}",
+  "session.pm-draft-review.onAssetType": "On the asset type {name}",
+  "session.pm-draft-review.withPages": {
+    one: "{on} · {count} page",
+    other: "{on} · {count} pages",
+  },
+  "session.pm-draft-review.reviewTitle": "New PM · draft to review",
+  "session.pm-draft-review.reviewTitleShort": "Draft to review",
+  "session.pm-draft-review.backToForm": "New PM",
+  "session.pm-draft-review.backToReview": "Draft to review",
+  "session.pm-draft-review.subtitle": {
+    one: "{asset} · drafted from “{title}”, {count} page",
+    other: "{asset} · drafted from “{title}”, {count} pages",
+  },
+  "session.pm-draft-review.subtitleNoPages": "{asset} · drafted from “{title}”",
+  "session.pm-draft-review.subtitleShort": "{asset} · from “{title}”",
+  "session.pm-draft-review.subtitleWords":
+    "{asset} · drafted from your description",
+  "session.pm-draft-review.approve": "Approve and save PM",
+  "session.pm-draft-review.reject": "Reject draft",
+  "session.pm-draft-review.confirm": "Confirm",
+  "session.pm-draft-review.edit": "Edit",
+  "session.pm-draft-review.clear": "Clear",
+  "session.pm-draft-review.undo": "Undo",
+  "session.pm-draft-review.aiChip": "AI",
+  "session.pm-draft-review.chip": "AI · {n}",
+  "session.pm-draft-review.bannerManual": {
+    one: "Hum drafted {count} field from the manual",
+    other: "Hum drafted {count} fields from the manual",
+  },
+  "session.pm-draft-review.bannerWords": {
+    one: "Hum drafted {count} field from your description",
+    other: "Hum drafted {count} fields from your description",
+  },
+  "session.pm-draft-review.bannerShort": {
+    one: "Hum drafted {count} field",
+    other: "Hum drafted {count} fields",
+  },
+  "session.pm-draft-review.proposalManual":
+    "They’re a proposal, marked AI. Check each against its page and fix any that’s wrong. Nothing is a PM until you approve.",
+  "session.pm-draft-review.proposalWords":
+    "They’re a proposal, marked AI. Check each against your words and fix any that’s wrong. Nothing is a PM until you approve.",
+  "session.pm-draft-review.count.ai": "{n} still marked AI",
+  "session.pm-draft-review.count.confirmed": "{n} confirmed",
+  "session.pm-draft-review.count.edited": "{n} edited",
+  "session.pm-draft-review.count.cleared": "{n} cleared",
+  "session.pm-draft-review.countsShort":
+    "{counts}. Nothing is a PM until you approve.",
+  "session.pm-draft-review.nothingYet": "Nothing is a PM until you approve.",
+  "session.pm-draft-review.schedule": "Schedule",
+  "session.pm-draft-review.scheduleNote":
+    "Asset and start date are yours · {asset} · starts {day}",
+  "session.pm-draft-review.scheduleNoteNoDay":
+    "Asset and start date are yours · {asset}",
+  "session.pm-draft-review.safety": "Safety procedure",
+  "session.pm-draft-review.safetyShort":
+    "Safety procedure · not drafted by Hum",
+  "session.pm-draft-review.notDrafted": "Not drafted by Hum",
+  "session.pm-draft-review.checklist": "Checklist",
+  "session.pm-draft-review.inPm": {
+    one: "{count} in the PM",
+    other: "{count} in the PM",
+  },
+  "session.pm-draft-review.inPmCleared": "{inPm} · {cleared} cleared",
+  "session.pm-draft-review.parts": "Planned parts",
+  "session.pm-draft-review.label.title": "Title",
+  "session.pm-draft-review.label.mode": "Trigger",
+  "session.pm-draft-review.label.interval_days": "Interval",
+  "session.pm-draft-review.label.lead_days": "Lead days",
+  "session.pm-draft-review.label.estimated_hours": "Estimated hours",
+  "session.pm-draft-review.label.urgency": "Urgency",
+  "session.pm-draft-review.label.step": "Step {place}",
+  "session.pm-draft-review.label.part": "Part {place}",
+  "session.pm-draft-review.fixed": "Fixed",
+  "session.pm-draft-review.floating": "Floating",
+  "session.pm-draft-review.everyDays": {
+    one: "Every day",
+    other: "Every {count} days",
+  },
+  "session.pm-draft-review.days": {
+    one: "{count} day",
+    other: "{count} days",
+  },
+  "session.pm-draft-review.hours": {
+    one: "{count} hour",
+    other: "{count} hours",
+  },
+  "session.pm-draft-review.stepWithLimits": "{title} · {limits}",
+  "session.pm-draft-review.why": "Why: {why}",
+  "session.pm-draft-review.page": "Page {page}",
+  "session.pm-draft-review.pageHeading": "Page {page} · {heading}",
+  "session.pm-draft-review.fromDescription": "From your description",
+  "session.pm-draft-review.shownOnRight": "{link} · shown on the right",
+  "session.pm-draft-review.fromPage": "from page {page}",
+  "session.pm-draft-review.fromYourDescription": "from your description",
+  "session.pm-draft-review.confirmedByYou":
+    "Confirmed by you. Drafted by Hum {from}.",
+  "session.pm-draft-review.confirmedBy":
+    "Confirmed by {name}. Drafted by Hum {from}.",
+  "session.pm-draft-review.editedByYou":
+    "Edited by you. Hum drafted “{drafted}” {from}.",
+  "session.pm-draft-review.editedBy":
+    "Edited by {name}. Hum drafted “{drafted}” {from}.",
+  "session.pm-draft-review.clearedByYou":
+    "Cleared by you. Not in the PM. Hum drafted it {from}.",
+  "session.pm-draft-review.clearedBy":
+    "Cleared by {name}. Not in the PM. Hum drafted it {from}.",
+  "session.pm-draft-review.noSupportChip": "No support found",
+  "session.pm-draft-review.noSupportHint":
+    "Type it yourself, or leave it empty",
+  "session.pm-draft-review.noSupport": "{gap} Hum doesn’t guess.",
+  "session.pm-draft-review.gap.manual.title":
+    "The manual gives no name for this job.",
+  "session.pm-draft-review.gap.manual.mode":
+    "The manual doesn’t say whether the schedule is fixed or floating.",
+  "session.pm-draft-review.gap.manual.interval_days":
+    "The manual gives no interval for this job.",
+  "session.pm-draft-review.gap.manual.lead_days":
+    "The manual gives no lead time for this job.",
+  "session.pm-draft-review.gap.manual.estimated_hours":
+    "The manual gives no time for this job.",
+  "session.pm-draft-review.gap.manual.urgency":
+    "The manual gives no urgency for this job.",
+  "session.pm-draft-review.gap.words.title":
+    "Your description gives no name for this job.",
+  "session.pm-draft-review.gap.words.mode":
+    "Your description doesn’t say whether the schedule is fixed or floating.",
+  "session.pm-draft-review.gap.words.interval_days":
+    "Your description gives no interval for this job.",
+  "session.pm-draft-review.gap.words.lead_days":
+    "Your description gives no lead time for this job.",
+  "session.pm-draft-review.gap.words.estimated_hours":
+    "Your description gives no time for this job.",
+  "session.pm-draft-review.gap.words.urgency":
+    "Your description gives no urgency for this job.",
+  "session.pm-draft-review.aiName": "{label}, drafted by Hum, not confirmed",
+  "session.pm-draft-review.openDocument": "Open document",
+  "session.pm-draft-review.yourDescription": "Your description",
+  "session.pm-draft-review.plateDocument":
+    "Technical document on {asset} · showing the page for {label}",
+  "session.pm-draft-review.plateWordsYou":
+    "Typed by you on New PM · showing the words for {label}",
+  "session.pm-draft-review.plateWords":
+    "Typed by {name} on New PM · showing the words for {label}",
+  "session.pm-draft-review.pageOf": "{page} / {total}",
+  "session.pm-draft-review.plateFootPage":
+    "The marked row is what Hum read for {label}. Pick another field and its page opens here.",
+  "session.pm-draft-review.plateFootWords":
+    "The marked words are what Hum read for {label}. Pick another field and its words are marked here.",
+  "session.pm-draft-review.announcePage": "Showing page {page} for {label}",
+  "session.pm-draft-review.announceWords": "Showing the words for {label}",
+  "session.pm-draft-review.openProcedure": "Open procedure",
+  "session.pm-draft-review.removeLink": "Remove link",
+  "session.pm-draft-review.pickAnother": "Pick another",
+  "session.pm-draft-review.version": "Version {number}",
+  "session.pm-draft-review.safetyApproved":
+    "Your approved procedure, word for word. Approved by {name} on {day}.",
+  "session.pm-draft-review.safetyBecause":
+    "Hum linked it because page {page} calls for isolation before service.",
+  "session.pm-draft-review.safetyNever":
+    "Hum never writes, shortens or changes a safety step, so there is nothing here to confirm or edit. You can remove the link or pick another approved procedure.",
+  "session.pm-draft-review.noProcedureWords":
+    "No procedure is linked. Your description names no lockout or isolation, and Hum never writes a safety step. Pick one of your approved procedures if this job needs one.",
+  "session.pm-draft-review.noProcedureWordsNamed":
+    "No procedure is linked. Pick one of your approved procedures if this job needs one.",
+  "session.pm-draft-review.noProcedure":
+    "No procedure is linked. Hum never writes a safety step. Pick one of your approved procedures if this job needs one.",
+  "session.pm-draft-review.stillMarked": {
+    one: "{count} field still marked AI. Approve and save PM confirms it as you see it, in your name.",
+    other:
+      "{count} fields still marked AI. Approve and save PM confirms them as you see them, in your name.",
+  },
+  "session.pm-draft-review.noneMarked": "No field is marked AI. {counts}.",
+  "session.pm-draft-review.noneMarkedNothing": "No field is marked AI.",
+  "session.pm-draft-review.missing": {
+    one: "{fields} is still empty. Fill it in before you approve.",
+    other: "{fields} are still empty. Fill them in before you approve.",
+  },
+  "session.pm-draft-review.listTwo": "{first} and {last}",
+  "session.pm-draft-review.listMany": "{rest} and {last}",
+  "session.pm-draft-review.rejectTitle": "Reject this draft?",
+  "session.pm-draft-review.rejectBody":
+    "The draft is discarded and no PM is saved. Your reason goes in the audit trail with your name.",
+  "session.pm-draft-review.rejectReason": "Reason",
+  "session.pm-draft-review.keepReviewing": "Keep reviewing",
+  "session.pm-draft-review.failedChip": "Draft failed",
+  "session.pm-draft-review.failedTitle": "Couldn’t draft this PM",
+  "session.pm-draft-review.failedBody":
+    "Nothing changed. Your form is as you left it.",
+  "session.pm-draft-review.loadFailedChip": "Load failed",
+  "session.pm-draft-review.loadFailedTitle": "Couldn’t load this draft",
+  "session.pm-draft-review.tryAgain": "Try again",
+  "session.pm-draft-review.dismiss": "Dismiss",
+  "session.pm-draft-review.offlineTitle": "No connection",
+  "session.pm-draft-review.offlineBody":
+    "Connect to draft with Hum. Connect to save this PM.",
+  "session.pm-draft-review.aiOffTitle": "Drafting with Hum is off",
+  "session.pm-draft-review.aiOff":
+    "Drafting with Hum is off at {site}. Build the PM by hand; everything here works. An Admin can turn it on in Manage › AI settings.",
+  "session.pm-draft-review.noTextTitle":
+    "Hum found nothing it could use in this document",
+  "session.pm-draft-review.noText":
+    "The pages are scans Hum couldn’t read. No field is filled. Type the PM yourself, or pick another document.",
+  "session.pm-draft-review.notPdfTitle": "Hum can’t read this document",
+  "session.pm-draft-review.notPdf":
+    "Hum reads only PDF documents. No field is filled. Type the PM yourself, or pick another document.",
+  "session.pm-draft-review.unreadableTitle": "Hum can’t read this document",
+  "session.pm-draft-review.unreadable":
+    "The file is damaged or isn’t a whole PDF. No field is filled. Type the PM yourself, or pick another document.",
+  "session.pm-draft-review.lockedTitle": "This document is locked",
+  "session.pm-draft-review.locked":
+    "The PDF needs a password, so Hum can’t open it. No field is filled. Type the PM yourself, or pick another document.",
+  "session.pm-draft-review.tooLargeTitle": "This document is too large",
+  "session.pm-draft-review.tooLarge":
+    "It has more pages than Hum reads for one draft. No field is filled. Type the PM yourself, or pick another document.",
+  "session.pm-draft-review.draftFromWords": "Describe it in your words",
+  "session.pm-draft-review.error.changed":
+    "Someone changed this draft meanwhile. It now shows as it stands; nothing you did is lost.",
+  "session.pm-draft-review.error.decided":
+    "This draft was already approved or rejected. Nothing was saved.",
+  "session.pm-draft-review.error.unapproved":
+    "That procedure is no longer approved. Pick another approved procedure, or remove the link.",
+  "session.pm-draft-review.error.retired":
+    "This asset was retired meanwhile, so no PM can be saved on it.",
+  "session.pm-draft-review.error.gone": "You can no longer open this draft.",
+  "session.pm-draft-review.error.field":
+    "This PM can’t be saved as it is. Check the fields and try again.",
+  "session.pm-draft-review.procedureNote":
+    "Your approved procedure · not drafted",
+  "session.pm-draft-review.savedPlate": {
+    one: "{count} field drafted by Hum · {decided} by {name} on {day}",
+    other: "{count} fields drafted by Hum · {decided} by {name} on {day}",
+  },
+  "session.pm-draft-review.savedConfirmedCount": "{n} confirmed",
+  "session.pm-draft-review.savedEditedCount": "{n} edited",
+  "session.pm-draft-review.savedConfirmed":
+    "Drafted by Hum · confirmed by {name} · {where}",
+  "session.pm-draft-review.savedEdited":
+    "Drafted by Hum · edited by {name} · {where}",
+  "session.pm-draft-review.savedTyped": "Typed by {name}",
+  "session.pm-draft-review.savedPage": "page {page}",
+  "session.pm-draft-review.savedWords": "from the description",
+  "session.pm-draft-review.savedClearedStep":
+    "The step Hum drafted {from} was cleared and is not in this PM.",
+  "session.pm-draft-review.savedClearedPart":
+    "The part Hum drafted {from} was cleared and is not in this PM.",
+  "session.pm-draft-review.savedClearedField":
+    "{label}: what Hum drafted {from} was cleared and is not in this PM.",
+  "session.pm-draft-review.savedAudit":
+    "The audit trail keeps what was confirmed, edited and cleared, and by whom.",
+  "session.pm-draft-review.kept": {
+    one: "{confirmed} of {count} drafted field confirmed unchanged · {percent}%",
+    other:
+      "{confirmed} of {count} drafted fields confirmed unchanged · {percent}%",
+  },
+  "session.pm-draft-review.keptDays": "Last {days} days",
+  "session.pm-draft-review.keptNothing":
+    "Nothing decided in the last {days} days",
+  "session.pm-draft-review.keptWhere": "Draft with Hum on New PM",
+  "session.pm-draft-review.acceptanceNote":
+    "{site} · seen by Managers and Admins",
+  "session.pm-draft-review.on": "On",
+  "session.pm-draft-review.off": "Off",
 } as const satisfies Catalog;

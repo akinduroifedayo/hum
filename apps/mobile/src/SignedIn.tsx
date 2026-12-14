@@ -50,6 +50,7 @@ import { Alert, AppState, Linking, StyleSheet, View } from "react-native";
 import { actorOf } from "./actor.ts";
 import type { PhoneProposals } from "./agent-proposals/phone.ts";
 import { useAgentProposals } from "./agent-proposals/useAgentProposals.ts";
+import { AiFeaturesScreen } from "./ai/AiFeaturesScreen";
 import { AiSettingsScreen } from "./ai/AiSettingsScreen";
 import { AssetTypesScreen } from "./asset-types/AssetTypesScreen";
 import { assetTypesApi } from "./asset-types/api.ts";
@@ -173,6 +174,7 @@ import { PeopleScreen } from "./people/PeopleScreen";
 import { shareLink } from "./people/ui";
 import { pmsApi } from "./pms/api.ts";
 import { pmReadCache } from "./pms/contents.ts";
+import { pmDraftsApi } from "./pms/drafts/api.ts";
 import { pmMetersOf } from "./pms/meter-facts.ts";
 import { pmSetupMeters } from "./pms/meter-setup.ts";
 import { refusalText as pmRefusalText } from "./pms/model.ts";
@@ -796,6 +798,10 @@ export function SignedIn({
     [server, token, siteId],
   );
   const pmReads = useMemo(() => (pmApi ? pmReadCache() : null), [pmApi]);
+  const draftsApi = useMemo(
+    () => (siteId ? pmDraftsApi(server, token, siteId) : null),
+    [server, token, siteId],
+  );
   const heldKey = held.join();
   const timeZone = session ? currentSite(session).time_zone : null;
   const requestsData = useMemo(() => {
@@ -1716,7 +1722,14 @@ export function SignedIn({
       : null;
   const pmMay = pmCapabilities(workRoles, guest);
   const pms: PhonePms | undefined =
-    opened && pmRecords && pmFacts && pmApi && pmReads && siteId && pmMay.read
+    opened &&
+    pmRecords &&
+    pmFacts &&
+    pmApi &&
+    draftsApi &&
+    pmReads &&
+    siteId &&
+    pmMay.read
       ? {
           siteId,
           siteName: currentSite(shown).name,
@@ -1730,6 +1743,8 @@ export function SignedIn({
           crews: schedule.crews.filter((crew) => crew.archived_at === null),
           subTypes: subTypesFor(subTypes, "preventive"),
           api: pmApi,
+          drafts: draftsApi,
+          me: shown.person.name,
           reads: pmReads,
           audit: recordAudit,
           skip: (pmId, target, reason, becausePaused) =>
@@ -2610,7 +2625,17 @@ export function SignedIn({
               onLost={onLost}
             />
           ) : null}
-          {visibleManageScreen === "ai" ? (
+          {visibleManageScreen === "ai" && !mayHere(session, "editSites") ? (
+            <AiFeaturesScreen
+              key={currentSite(session).id}
+              site={currentSite(session)}
+              server={server}
+              token={token}
+              connection={networkDown ? "offline" : connection}
+              onLost={onLost}
+              onClose={() => setScreen(null)}
+            />
+          ) : visibleManageScreen === "ai" ? (
             <AiSettingsScreen
               key={currentSite(session).id}
               site={currentSite(session)}

@@ -83,6 +83,8 @@ import {
   versionByLine,
 } from "./contents.ts";
 import { pmCopy } from "./copy.ts";
+import type { PmDraftsApi } from "./drafts/api.ts";
+import { SavedProvenance } from "./drafts/SavedProvenance";
 import {
   cycleRowText,
   meterSettingRows,
@@ -160,6 +162,10 @@ export interface PhonePms {
   /** Preventive sub-types only. */
   subTypes: readonly WorkSubType[];
   api: PmsApi;
+  /** Hum's PM drafts (#525), online only. */
+  drafts: PmDraftsApi;
+  /** The reader's name, for `by you` on a draft's decisions. */
+  me: string;
   reads: PmReadCache;
   audit: AuditAccess | null;
   skip: (
@@ -1424,6 +1430,9 @@ function ContentsSections({
           onPress={() => onPush({ kind: "parts" })}
         />
       </Section>
+      {detail ? (
+        <SavedProvenance detail={detail} timeZone={data.timeZone} />
+      ) : null}
       <Section
         title={pmCopy.currentVersion}
         foot={

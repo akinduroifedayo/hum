@@ -460,7 +460,6 @@ export function Inert({ children }: { children: ReactNode }) {
 }
 
 export function Press({
-  ref,
   label,
   hint,
   role = "button",
@@ -473,9 +472,9 @@ export function Press({
   largeContentTitle,
   style,
   pressedStyle,
+  ref,
   children,
 }: {
-  ref?: Ref<HostInstance>;
   label: string;
   hint?: string;
   role?: AccessibilityRole;
@@ -488,6 +487,8 @@ export function Press({
   largeContentTitle?: string;
   style?: StyleProp<ViewStyle>;
   pressedStyle?: StyleProp<ViewStyle>;
+  /** For moving screen reader focus to the button. */
+  ref?: Ref<HostInstance>;
   children: ReactNode;
 }) {
   const { motion } = useShell();

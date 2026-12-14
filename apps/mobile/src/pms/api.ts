@@ -1,6 +1,7 @@
 import {
   type ChecklistTemplate,
   checklistTemplateOf,
+  type PmAiMarks,
   type PmIssuedInstruction,
   type PmMeterNote,
   type PmOutcome,
@@ -8,6 +9,8 @@ import {
   type PmRowOpenOrder,
   type PmVersion,
   type PmVersionEntry,
+  parseLinkedProcedures,
+  parsePmAiMarks,
   readPmIssuedInstructions,
   readPmMeterNote,
   readPmOutcome,
@@ -37,6 +40,10 @@ export interface PmDetail {
   outcomes: PmOutcome[];
   open: PmRowOpenOrder | null;
   meter_note: PmMeterNote | null;
+  /** What Hum drafted and who decided each field (#525); null for a hand-built PM. */
+  ai_drafted: PmAiMarks | null;
+  /** The approved procedures linked to the PM, as document ids. */
+  linked_procedures: string[];
 }
 
 export interface PmRaised {
@@ -69,7 +76,24 @@ export interface PmsApi {
   saveTolerance(share: number): Promise<PmAnswer<number>>;
 }
 
-function parsePmDetail(body: unknown): PmDetail {
+// A PM still opens when its AI marks don't read: they only add notes.
+function aiMarksOf(raw: unknown): PmAiMarks | null {
+  try {
+    return parsePmAiMarks(raw);
+  } catch {
+    return null;
+  }
+}
+
+function linkedOf(raw: unknown): string[] {
+  try {
+    return parseLinkedProcedures(raw);
+  } catch {
+    return [];
+  }
+}
+
+export function parsePmDetail(body: unknown): PmDetail {
   const raw = (body ?? {}) as Record<string, unknown>;
   const pm = readPmRow(raw.pm);
   if (!pm) throw new Error("not a PM");
@@ -85,6 +109,8 @@ function parsePmDetail(body: unknown): PmDetail {
       : [],
     open: readPmRowOpenOrder(raw.open_work_order),
     meter_note: readPmMeterNote(raw.meter_note),
+    ai_drafted: aiMarksOf(raw.ai_drafted),
+    linked_procedures: linkedOf(raw.linked_procedures),
   };
 }
 

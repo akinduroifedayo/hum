@@ -4837,4 +4837,21 @@ export const mobile = {
   "mobile.pms.meter.leadShare": "{percent}% ({reading})",
   "mobile.pms.meter.leadBoth": "{days} · {meter}",
   "mobile.pms.meter.readingRange": "{from}–{to}",
+  "mobile.pm-drafts.copy.actionName": "{action} {label}",
+  "mobile.pm-drafts.copy.save": "Save",
+  "mobile.pm-drafts.copy.unreachable":
+    "Couldn’t reach Hum. The draft is as it was.",
+  "mobile.pm-drafts.copy.invalid":
+    "Hum can’t save this value. Check it and try again.",
+  "mobile.pm-drafts.copy.notAllowed":
+    "Your role here no longer lets you set up PMs. Nothing was saved.",
+  "mobile.pm-drafts.copy.documentsFailed":
+    "Couldn’t load this asset’s documents. You can still describe the PM in your words.",
+  "mobile.pm-drafts.copy.readOnly":
+    "Only someone who sets up PMs here can decide on this draft.",
+  "mobile.pm-drafts.copy.noPageText": "Hum kept no text for this page.",
+  "mobile.pm-drafts.copy.loadingDocuments": "Loading documents",
+  "mobile.pm-drafts.copy.loadingDocument": "Loading document",
+  "mobile.pm-drafts.copy.marked": "Marked: {quote}. End of marked words.",
+  "mobile.pm-drafts.copy.savedTitle": "Drafted by Hum",
 } as const satisfies Catalog;

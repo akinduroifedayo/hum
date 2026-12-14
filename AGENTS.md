@@ -53,4 +53,17 @@ Hum is an open-source CMMS (maintenance management) for plant maintenance teams,
 
 Merge authority: any agent that ships its own PR by the pstack Shipping playbook (`poteto-mode`, `playbooks/shipping.md`) may merge it to `main` after an independent Shipping PASS (Ife, 2026-12-11).
 
-While GitHub Actions is off, run `pnpm check` on each PR head before merging; a docs-only or test-data PR runs `pnpm lint` and `pnpm typecheck` instead. PRs that passed review may merge as a batch, followed by one `pnpm check` on `main`; if `main` is red, find the PR that broke it and fix `main` before the next merge. Remove this line once CI runs again (Ife, 2026-12-09; batching and docs-only Ife, 2026-12-10).
+### While GitHub Actions is off
+
+Remove this section once CI runs again (Ife, 2026-12-13; docs-only, 2026-12-10).
+
+- **Ordinary PR.** Before merge: `pnpm lint`, `pnpm typecheck`, the tests for what changed and for code that depends on it, and one independent PASS. No full `pnpm check` on each head. Merge one PR at a time, bottom-up.
+- **Risky PR:** anything that changes how offline sync, photo or file upload, or PM scheduling behaves. When unsure, it's risky. Before merge, with `main` merged in, the final version needs a full `pnpm check`, the [verify-sync-model](.agents/skills/verify-sync-model/SKILL.md) run and an independent PASS. Save the full run for that version.
+- **Any PR that touches a file verify-sync-model covers** still needs that skill's run before merge, ordinary or not.
+- **Docs-only or test-only PR:** `pnpm lint`, `pnpm typecheck`, any tests it changes, and one short independent verdict.
+- **`DESIGN.md` edits,** docs-only PRs included: run the tests that read it before merging. `git grep -lE '/DESIGN\.md"|/(glossary|design-md)\.ts"' -- '*.test.ts'` lists them.
+- **Batch run.** A batch is the code PRs merged since the last `main` commit that passed a full `pnpm check`; docs-only PRs don't count. Run one full `pnpm check` on a fixed copy of `main` at the first of these: the 4th code PR merges (the lane that merges it starts the run); 2 hours after the batch's first merge; the end of the day's work; the end of a milestone, before final QA, or before any release. Only one full run goes at a time. Other ordinary PRs may merge while it runs and count in the next batch.
+- **Record each batch run** as a comment on the exact commit it ran on: pass or fail, and the PRs it covers.
+- **If a batch run fails,** every lane stops merging. Rerun only the failing test, to rule out a machine glitch. If it still fails, one lane finds the PR and fixes it quickly or reverts it with a normal revert PR, never a force-push. Merging restarts when another full run passes.
+- **Reviews.** Every PR gets an independent verdict. Don't request or wait for the Codex review on GitHub.
+- **On the shared build Mac,** lint and small test files that start no database, server or browser run without `slot`, one at a time per lane. Typecheck, database tests, builds, installs and full runs go through `slot`.

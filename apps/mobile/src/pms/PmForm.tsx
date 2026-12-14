@@ -50,6 +50,7 @@ import { BarButton, ScreenBar } from "../sites/ui";
 import type { PmDetail } from "./api.ts";
 import { contentsProblem } from "./contents.ts";
 import { pmCopy, pmFieldProblemText } from "./copy.ts";
+import { useDraftWithHum } from "./drafts/DraftWithHum";
 import {
   type AwaitedMeter,
   awaitedMeter,
@@ -137,6 +138,13 @@ export function PmForm({
   const [setup, setSetup] = useState<Setup>(null);
   const [awaited, setAwaited] = useState<AwaitedMeter | null>(null);
   const [instructionsChanged, setInstructionsChanged] = useState(false);
+  const hum = useDraftWithHum({
+    data,
+    form: draft,
+    enabled: !entry,
+    onSaved: (detail) => onSaved(detail, true),
+    onGone,
+  });
 
   // With this phone's due facts: the preview shows the PM's current next due.
   const base = savedFirst ?? entry?.view.pm;
@@ -302,7 +310,7 @@ export function PmForm({
       onAccessibilityEscape={close}
       style={[StyleSheet.absoluteFill, { backgroundColor: background }]}
     >
-      <Layer covered={setup !== null}>
+      <Layer covered={setup !== null || hum.covers}>
         <ScreenBar
           kind="sheet"
           title={entry ? pmCopy.editPm : pmCopy.newPm}
@@ -402,6 +410,7 @@ export function PmForm({
                   autoCapitalize="sentences"
                 />
               </FieldGroup>
+              {hum.entry}
               <PmTriggerSetup
                 draft={draft}
                 block={block}
@@ -652,6 +661,7 @@ export function PmForm({
           onChanged={() => setInstructionsChanged(true)}
         />
       ) : null}
+      {hum.pages}
       {picking === "asset" ? (
         <OptionSheet
           title={pmCopy.chooseAsset}
