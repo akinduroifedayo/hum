@@ -26,7 +26,13 @@ import {
 } from "@hum/session";
 import type { IconName } from "../shell/icons";
 import { pmCopy } from "./copy.ts";
-import { nextText, type PmPill, pmListScreen } from "./model.ts";
+import {
+  nextText,
+  type PmPill,
+  type PmStateNote,
+  pmListScreen,
+  stateNotes,
+} from "./model.ts";
 import { routeCopy } from "./route-copy.ts";
 import type { RouteNode } from "./route-store.ts";
 
@@ -116,18 +122,36 @@ export function routeNextText(next: PmView<RouteRow>["next"]): string {
   return nextText(next);
 }
 
-/** `Next due Mon 14 Dec · WO-2531 open`. */
+/** `Next due Mon 21 Dec`: the next cycle, whatever work order is open. */
 export function routeRowNext(view: PmView<RouteRow>): string {
-  const { open_work_order: open } = view.pm;
-  return [
-    view.next.kind === "date"
-      ? routeCopy.nextDueOn(routeNextText(view.next))
-      : routeNextText(view.next),
-    open &&
-      (open.code ? routeCopy.orderOpen(open.code) : routeCopy.orderOpenNoCode),
-  ]
-    .filter(Boolean)
-    .join(" · ");
+  return view.next.kind === "date"
+    ? routeCopy.nextDueOn(routeNextText(view.next))
+    : routeNextText(view.next);
+}
+
+/** `WO-2531 open · due Mon 14 Dec`, with the order's own due date. */
+export function routeRowOrder({ pm }: PmView<RouteRow>): string | null {
+  const open = pm.open_work_order;
+  if (!open) return null;
+  const order = open.code
+    ? routeCopy.orderOpen(open.code)
+    : routeCopy.orderOpenNoCode;
+  return open.due_on
+    ? routeCopy.orderOpenDue(order, routeDayText(open.due_on))
+    : order;
+}
+
+/** The PM state notes; the readout already says every asset is paused. */
+export function routeStateNotes(
+  view: PmView<RouteRow>,
+  timeZone: string,
+): PmStateNote[] {
+  return stateNotes(
+    { view: { ...view, pausedBy: null }, asset: { name: "" } },
+    timeZone,
+  ).map((note) =>
+    note.key === "ended" ? { ...note, body: routeCopy.endedNote } : note,
+  );
 }
 
 /** A row's extra line, when the switched-off route's order needs a decision. */
@@ -200,13 +224,16 @@ export function routeNextDetail(
   return weekday ? `${when} · ${routeCopy.everyWeekday(weekday)}` : when;
 }
 
-/** Who has the open order and how far it is, or what became of the last. */
+/** When the open order is due, who has it and how far it is, or what became of the last. */
 export function routeOrderDetail(view: PmView<RouteRow>): string | null {
   const { open_work_order: open, last_outcome: last } = view.pm;
   if (open) {
     const done = open.progress && routeDoneOf(open.progress);
     return (
-      [open.assigned_to, done && routeCopy.doneOf(done.done, done.of)]
+      [
+        open.due_on && routeCopy.orderDue(routeDayText(open.due_on)),
+        done && routeCopy.doneOf(done.done, done.of),
+      ]
         .filter(Boolean)
         .join(" · ") || null
     );

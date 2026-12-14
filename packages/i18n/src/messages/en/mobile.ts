@@ -4916,7 +4916,12 @@ export const mobile = {
   "mobile.routes.nextDueOn": "Next due {date}",
   "mobile.routes.noNextDue": "No next due",
   "mobile.routes.orderOpen": "{code} open",
+  "mobile.routes.orderOpenDue": "{order} · due {date}",
   "mobile.routes.orderOpenNoCode": "Work order open",
+  "mobile.routes.orderDue": "Due {date}",
+  "mobile.routes.endedNote":
+    "Every asset on this route is retired. It keeps its history and makes no more work.",
+  "mobile.routes.assigned": "Assigned",
   "mobile.routes.noOutcome": "No outcome yet",
   "mobile.routes.inDays": { one: "In {count} day", other: "In {count} days" },
   "mobile.routes.today": "Today",

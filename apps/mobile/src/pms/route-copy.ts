@@ -26,7 +26,12 @@ export const routeCopy = {
   nextDueOn: (date: string) => t("mobile.routes.nextDueOn", { date }),
   noNextDue: t("mobile.routes.noNextDue"),
   orderOpen: (code: string) => t("mobile.routes.orderOpen", { code }),
+  orderOpenDue: (order: string, date: string) =>
+    t("mobile.routes.orderOpenDue", { order, date }),
   orderOpenNoCode: t("mobile.routes.orderOpenNoCode"),
+  orderDue: (date: string) => t("mobile.routes.orderDue", { date }),
+  endedNote: t("mobile.routes.endedNote"),
+  assigned: t("mobile.routes.assigned"),
   noOutcome: t("mobile.routes.noOutcome"),
   inDays: (count: number) => t("mobile.routes.inDays", { count }),
   today: t("mobile.routes.today"),

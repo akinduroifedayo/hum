@@ -179,6 +179,7 @@ import { pmMetersOf } from "./pms/meter-facts.ts";
 import { pmSetupMeters } from "./pms/meter-setup.ts";
 import { refusalText as pmRefusalText } from "./pms/model.ts";
 import type { PhonePms } from "./pms/PmsScreen";
+import { routeNodesOf } from "./pms/route-store.ts";
 import {
   discardSkip,
   pmNodesOf,
@@ -893,6 +894,38 @@ export function SignedIn({
     () => buildAssetTree(nodes, assetNodes),
     [nodes, assetNodes],
   );
+  const pmRoutes = useMemo(() => {
+    void revision;
+    if (!pmRecords || !siteId || !store.current) return [];
+    const retiredAt = new Map<string, string>();
+    for (const event of assetEvents)
+      if (event.to_state === "retired" && !retiredAt.has(event.asset_id))
+        retiredAt.set(event.asset_id, event.created_at);
+    return routeNodesOf(store.current, siteId, {
+      path: (id) => {
+        const path = flagTree.locations.path(id);
+        return path.length > 0 ? path.map((place) => place.name) : null;
+      },
+      assets: assetNodes,
+      places: placeNames,
+      retiredAt,
+      orders: workOrderData.orders,
+      people: schedule.people,
+      crews: schedule.crews,
+      me: meterMe,
+    });
+  }, [
+    pmRecords,
+    siteId,
+    revision,
+    assetEvents,
+    flagTree,
+    assetNodes,
+    placeNames,
+    workOrderData.orders,
+    schedule,
+    meterMe,
+  ]);
   const scannedRecord =
     pendingScan?.siteId === siteId && mayReadRecords
       ? pendingScan.record.kind === "asset"
@@ -1758,6 +1791,7 @@ export function SignedIn({
           online: connection === "online" && !networkDown,
           failed: syncStatus.failureId !== null,
           facts: pmFacts,
+          routes: pmRoutes,
           may: pmMay,
           crews: schedule.crews.filter((crew) => crew.archived_at === null),
           subTypes: subTypesFor(subTypes, "preventive"),

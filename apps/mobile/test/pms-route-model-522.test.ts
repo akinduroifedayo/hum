@@ -11,6 +11,7 @@ import {
   routeOutcomeText,
   routeRetiredNotes,
   routeRowNext,
+  routeRowOrder,
   routeSkipOffer,
   routeStopLines,
 } from "../src/pms/route-model.ts";
@@ -72,8 +73,12 @@ it("gives a row its place, due day, open order and outcome", () => {
     routeLineText(view.pm),
     "Packaging › Line 3 · 4 checkpoints · Every 7 days",
   );
-  assert.match(routeRowNext(view), /^Next due Mon \d+ Dec · WO-2531 open$/);
-  assert.equal(routeOrderDetail(view), "Dana Reyes · 0 of 3 checkpoints done");
+  assert.match(routeRowNext(view), /^Next due Mon \d+ Dec$/);
+  assert.match(routeRowOrder(view) ?? "", /^WO-2531 open · due Mon \d+ Dec$/);
+  assert.match(
+    routeOrderDetail(view) ?? "",
+    /^Due Mon \d+ Dec · 0 of 3 checkpoints done$/,
+  );
   assert.ok(view.pm.last_outcome);
   const said = routeOutcomeText(view.pm.last_outcome, view.pm.stops);
   assert.deepEqual(said.pill, {

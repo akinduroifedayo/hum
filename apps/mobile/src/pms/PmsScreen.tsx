@@ -23,6 +23,7 @@ import {
   pmSwitchLabel,
   pmSwitchOffer,
   pmTriggerChoice,
+  routesByAsset,
   spokenText,
   type WorkSubType,
 } from "@hum/session";
@@ -44,6 +45,7 @@ import {
   SearchEmpty,
   SecondaryAction,
   Section,
+  Segments,
   SkeletonRows,
 } from "../asset-types/ui";
 import {
@@ -100,7 +102,6 @@ import {
   type PmFacts,
   pausedLine,
   pmEntries,
-  pmListScreen,
   refusalText,
   settledSkips,
   skipOffer,
@@ -128,6 +129,15 @@ import {
 import { PmStaleList } from "./PmStaleList";
 import { PmSwitchSheet } from "./PmSwitchSheet";
 import { SkipSheet, StatusPill, useBackground } from "./parts";
+import { NoRoutes, RouteListRow, RoutePage } from "./RouteParts";
+import { routeCopy } from "./route-copy.ts";
+import {
+  type PmKind,
+  pmsListScreen,
+  type RouteEntry,
+  routeEntries,
+} from "./route-model.ts";
+import type { RouteNode } from "./route-store.ts";
 import {
   mergePm,
   type PmControlOutcome,
@@ -150,6 +160,8 @@ export interface PhonePms {
   /** The last sync failed while online. */
   failed: boolean;
   facts: PmFacts;
+  /** The site's routes: one PM, many assets (#522). */
+  routes: readonly RouteNode[];
   may: PmCapabilities;
   crews: readonly { id: string; name: string }[];
   /** Preventive sub-types only. */
@@ -227,21 +239,26 @@ export function PmsScreen({
       }),
     [data.facts, data.today, answers],
   );
+  const routes = useMemo(
+    () => routeEntries(data.routes, data.facts.siteShare),
+    [data.routes, data.facts.siteShare],
+  );
   const heldIds = useMemo(
-    () => new Set(entries.map((e) => e.node.pm.id)),
-    [entries],
+    () => new Set([...entries, ...routes].map((e) => e.node.pm.id)),
+    [entries, routes],
   );
   const entry = pmId ? entries.find((e) => e.node.pm.id === pmId) : undefined;
+  const route = pmId ? routes.find((e) => e.node.pm.id === pmId) : undefined;
 
   useEffect(() => {
     const { now, synced: done } = settledSkips(
       seen.current,
-      data.facts.nodes,
+      [...data.facts.nodes, ...data.routes],
       withdrawn.current,
     );
     seen.current = now;
     if (done.length > 0) setSynced((was) => new Set([...was, ...done]));
-  }, [data.facts.nodes]);
+  }, [data.facts.nodes, data.routes]);
 
   useEffect(() => {
     if (!message) return;
@@ -249,7 +266,8 @@ export function PmsScreen({
     return () => clearTimeout(timer);
   }, [message]);
 
-  const missing = pmId !== null && data.held && entry === undefined;
+  const missing =
+    pmId !== null && data.held && entry === undefined && route === undefined;
   useEffect(() => {
     if (!missing) return;
     setForm(null);
@@ -263,11 +281,10 @@ export function PmsScreen({
   }, [form, data.may.build]);
 
   useEffect(() => {
-    if (!openWhenHeld || !entries.some((e) => e.node.pm.id === openWhenHeld))
-      return;
+    if (!openWhenHeld || !heldIds.has(openWhenHeld)) return;
     setOpenWhenHeld(null);
     setPmId(openWhenHeld);
-  }, [openWhenHeld, entries]);
+  }, [openWhenHeld, heldIds]);
 
   const apply = async (
     outcome: Extract<ReturnType<typeof pmAfterSave>, { kind: "ask" }>,
@@ -355,28 +372,41 @@ export function PmsScreen({
     form?.kind === "edit"
       ? entries.find((e) => e.node.pm.id === form.pmId)
       : undefined;
-  const page = pmId ? (
+  const pageBack = asset
+    ? asset.name
+    : startAt
+      ? backLabelFor(from)
+      : stale
+        ? pmStaleText.entry()
+        : pmCopy.back;
+  const leavePage = startAt ? () => onClose() : () => setPmId(null);
+  const undoSkip = (changeId: string) => {
+    withdrawn.current.add(changeId);
+    data.withdraw(changeId);
+  };
+  const page = route ? (
+    <RoutePage
+      key={route.node.pm.id}
+      data={data}
+      entry={route}
+      synced={synced.has(route.node.pm.id)}
+      backLabel={pageBack}
+      onBack={leavePage}
+      onOpenWorkOrder={(id, label) => openOrder(id, label, null)}
+      onUndo={undoSkip}
+      onMessage={setMessage}
+    />
+  ) : pmId ? (
     <PmPage
       key={pmId}
       data={data}
       entry={entry ?? null}
       synced={synced.has(pmId)}
-      backLabel={
-        asset
-          ? asset.name
-          : startAt
-            ? backLabelFor(from)
-            : stale
-              ? pmStaleText.entry()
-              : pmCopy.back
-      }
-      onBack={startAt ? () => onClose() : () => setPmId(null)}
+      backLabel={pageBack}
+      onBack={leavePage}
       onOpenWorkOrder={(id, label) => openOrder(id, label, null)}
       onEdit={() => setForm({ kind: "edit", pmId })}
-      onUndo={(changeId) => {
-        withdrawn.current.add(changeId);
-        data.withdraw(changeId);
-      }}
+      onUndo={undoSkip}
       onServerCopy={(detail) => {
         data.reads.put(`detail:${detail.pm.id}`, detail, new Date());
         keepServerCopy(detail.pm);
@@ -406,6 +436,7 @@ export function PmsScreen({
           <PmList
             data={data}
             entries={entries}
+            routes={routes}
             backLabel={backLabelFor(from)}
             onBack={() => onClose()}
             onOpen={(id) => {
@@ -497,6 +528,7 @@ function backLabelFor(from: "more" | "work"): string {
 function PmList({
   data,
   entries,
+  routes,
   backLabel,
   onBack,
   onOpen,
@@ -505,6 +537,7 @@ function PmList({
 }: {
   data: PhonePms;
   entries: readonly PmEntry[];
+  routes: readonly RouteEntry[];
   backLabel: string;
   onBack: () => void;
   onOpen: (id: string) => void;
@@ -517,13 +550,16 @@ function PmList({
   const ios = platform === "ios";
   const [query, setQuery] = useState("");
   const [state, setState] = useState<PmStateFilter>("all");
+  const [kind, setKind] = useState<PmKind>("all");
   const [picking, setPicking] = useState(false);
   useBack(onBack);
-  const { screen, notice } = pmListScreen({
+  const { screen, notice } = pmsListScreen({
     held: data.held,
     online: data.online,
     failed: data.failed,
     entries,
+    routes,
+    kind,
     filter: { query, state },
     may: data.may,
   });
@@ -533,7 +569,18 @@ function PmList({
   );
   const showNew = data.may.build && data.online && data.held;
   const filtering = screen.kind === "list" || screen.kind === "no_matches";
-  const total = screen.kind === "list" ? screen.list.total : entries.length;
+  const onRoutes = useMemo(
+    () => routesByAsset(routes.map((e) => e.view.pm)),
+    [routes],
+  );
+  const total = screen.kind === "list" ? (screen.list?.total ?? 0) : null;
+  const assetPms = kind === "routes" ? 0 : (total ?? entries.length);
+  const shownRoutes =
+    kind === "assets"
+      ? 0
+      : screen.kind === "list"
+        ? screen.routes.length
+        : routes.length;
 
   let body: React.ReactNode;
   switch (screen.kind) {
@@ -588,6 +635,9 @@ function PmList({
         </View>
       );
       break;
+    case "no_routes":
+      body = <NoRoutes />;
+      break;
     case "no_matches":
       body = (
         <View style={ios ? null : styles.margin}>
@@ -597,7 +647,9 @@ function PmList({
                 ? pmCopy.noMatchTitle(screen.query.trim())
                 : pmCopy.noStateTitle(pmCopy.filters[screen.state])
             }
-            body={pmCopy.noMatchBody}
+            body={
+              routes.length > 0 ? routeCopy.noMatchesBody : pmCopy.noMatchBody
+            }
             reset={{
               label: pmCopy.resetSearch,
               onPress: () => {
@@ -610,25 +662,41 @@ function PmList({
       );
       break;
     case "list":
-      body = screen.list.groups.map((group) => (
-        <Section
-          key={group.asset.id}
-          title={
-            group.asset.code
-              ? `${group.asset.name} · ${group.asset.code}`
-              : group.asset.name
-          }
-        >
-          {group.items.map((item) => (
-            <ListItem
-              key={itemKey(item)}
-              item={item}
-              byId={byId}
-              onOpen={onOpen}
-            />
+      body = (
+        <>
+          {screen.routes.length > 0 ? (
+            <Section title={routeCopy.group} count={screen.routes.length}>
+              {screen.routes.map((route) => (
+                <RouteListRow
+                  key={route.node.pm.id}
+                  entry={route}
+                  onPress={() => onOpen(route.node.pm.id)}
+                />
+              ))}
+            </Section>
+          ) : null}
+          {screen.list?.groups.map((group) => (
+            <Section
+              key={group.asset.id}
+              note={alsoOn(onRoutes.get(group.asset.id))}
+              title={
+                group.asset.code
+                  ? `${group.asset.name} · ${group.asset.code}`
+                  : group.asset.name
+              }
+            >
+              {group.items.map((item) => (
+                <ListItem
+                  key={itemKey(item)}
+                  item={item}
+                  byId={byId}
+                  onOpen={onOpen}
+                />
+              ))}
+            </Section>
           ))}
-        </Section>
-      ));
+        </>
+      );
   }
 
   return (
@@ -664,9 +732,16 @@ function PmList({
             >
               {pmCopy.title}
             </HumText>
-            {data.held && total > 0 ? (
+            {data.held && assetPms + shownRoutes > 0 ? (
               <HumText type="body" color={colors.textSecondary}>
-                {pmCopy.count(total)}
+                {routes.length === 0
+                  ? pmCopy.count(assetPms)
+                  : [
+                      assetPms > 0 && routeCopy.assetPmCount(assetPms),
+                      shownRoutes > 0 && routeCopy.routeCount(shownRoutes),
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
               </HumText>
             ) : null}
           </View>
@@ -687,9 +762,24 @@ function PmList({
             action={{ label: pmCopy.tryAgain, onPress: data.refresh }}
           />
         ) : null}
+        {filtering || screen.kind === "no_routes" ? (
+          <View style={ios ? null : styles.margin}>
+            <Segments
+              label={routeCopy.kind}
+              choices={kindChoices}
+              value={kind}
+              onChange={setKind}
+              stackLarge
+            />
+          </View>
+        ) : null}
         {filtering ? (
           <>
-            <SearchField value={query} onChange={setQuery} />
+            <SearchField
+              placeholder={routes.length > 0 ? routeCopy.search : pmCopy.search}
+              value={query}
+              onChange={setQuery}
+            />
             <View style={[styles.filterRow, ios ? null : styles.margin]}>
               <Chip
                 label={`${pmCopy.filterLabel}, ${pmCopy.filters[state]}`}
@@ -728,6 +818,14 @@ function PmList({
     </View>
   );
 }
+
+const kindChoices = (["all", "assets", "routes"] as const).map((value) => ({
+  value,
+  label: routeCopy.kinds[value],
+}));
+
+const alsoOn = (count: number | undefined) =>
+  count ? routeCopy.alsoOn(count) : undefined;
 
 const itemKey = (item: PmListItem<PmEntry["node"]["pm"]>) =>
   item.kind === "row" ? item.row.pm.id : `week:${item.week_start}`;
@@ -869,9 +967,11 @@ function PmRow({
 }
 
 function SearchField({
+  placeholder,
   value,
   onChange,
 }: {
+  placeholder: string;
   value: string;
   onChange: (value: string) => void;
 }) {
@@ -895,10 +995,10 @@ function SearchField({
       <TextInput
         value={value}
         onChangeText={onChange}
-        placeholder={pmCopy.search}
+        placeholder={placeholder}
         placeholderTextColor={colors.textMuted}
         selectionColor={colors.focus}
-        accessibilityLabel={spokenText(pmCopy.search)}
+        accessibilityLabel={spokenText(placeholder)}
         autoCorrect={false}
         spellCheck={false}
         returnKeyType="search"
