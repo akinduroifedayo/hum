@@ -1167,6 +1167,16 @@ export const session = {
     "{name}’s key was revoked at {time}. This proposal came before, so it waits for you.",
   "session.agentProposals.keyRevokedReader":
     "{name}’s key was revoked at {time}. This proposal came before.",
+  "session.agentProposals.keyOff": {
+    one: "{agent}’s key is off because {name}’s access ended {date}. This proposal came before, so it waits for you.",
+    other:
+      "{agent}’s keys are off because {name}’s access ended {date}. This proposal came before, so it waits for you.",
+  },
+  "session.agentProposals.keyOffReader": {
+    one: "{agent}’s key is off because {name}’s access ended {date}. This proposal came before.",
+    other:
+      "{agent}’s keys are off because {name}’s access ended {date}. This proposal came before.",
+  },
   "session.agentProposals.staleLine":
     "Changed since the proposal. {name} {change} at {time}, after {agent} proposed at {proposed}.",
   "session.agentProposals.closed.closed":
@@ -1206,6 +1216,28 @@ export const session = {
   "session.agents.call.notYet": "Not yet for agents.",
   "session.agents.call.readOnly":
     "This agent is read-only, so it makes no new changes or proposals. Reads still work.",
+  "session.agents.call.personAccessEnded":
+    "The person this agent acts for no longer has access to Hum. This key works again if an Admin restores their access.",
+  "session.agents.keyOff.title": {
+    one: "Key off: {name}’s access ended {date}",
+    other: "Keys off: {name}’s access ended {date}",
+  },
+  "session.agents.keyOff.refused": "Calls from {agent} are refused.",
+  "session.agents.keyOff.restore": {
+    one: "The same key works again if an Admin restores {first}’s access.",
+    other: "The same keys work again if an Admin restores {first}’s access.",
+  },
+  "session.agents.keyOff.revokedStay": "Revoked keys stay revoked.",
+  "session.agents.keyOff.waiting": {
+    one: "{count} proposal still waits for a person.",
+    other: "{count} proposals still wait for a person.",
+  },
+  "session.agents.endAccess.one":
+    "{agent} stops working too, until access is restored.",
+  "session.agents.endAccess.two":
+    "{first} and {second} stop working too, until access is restored.",
+  "session.agents.endAccess.many":
+    "{count} agents that act for {name} stop working too, until access is restored.",
   "session.agentGrants.approveDocument": "Approve a document",
   "session.agentGrants.refused.never":
     "A person always does this, so it can’t be granted.",
@@ -2166,4 +2198,62 @@ export const session = {
   },
   "session.pm-interval-proposal.rateDismissed": "{n} dismissed",
   "session.pm-interval-proposal.rateWhere": "Proposal card on the PM page",
+  "session.week-pm-view.range": "{from} – {through}",
+  "session.week-pm-view.kind.pm": "PM",
+  "session.week-pm-view.kind.route": "Route PM",
+  "session.week-pm-view.kind.meter": "Meter PM",
+  "session.week-pm-view.kind.group": {
+    one: "{count} PM",
+    other: "{count} PMs",
+  },
+  "session.week-pm-view.kind.groupOnAsset": {
+    one: "{count} PM on one asset",
+    other: "{count} PMs on one asset",
+  },
+  "session.week-pm-view.reading.on_time": "On time",
+  "session.week-pm-view.reading.early": "Early here",
+  "session.week-pm-view.reading.late": "Late here",
+  "session.week-pm-view.lead.due": "Due {day}",
+  "session.week-pm-view.lead.forecast": "Forecast {day}",
+  "session.week-pm-view.reason": "{lead} · {window}",
+  "session.week-pm-view.window.days": "window {range}",
+  "session.week-pm-view.window.onTime": "on time {range}",
+  "session.week-pm-view.window.only": "on time {day} only",
+  "session.week-pm-view.window.from": "on time from {day}",
+  "session.week-pm-view.window.through": "on time through {day}",
+  "session.week-pm-view.window.open": "window open",
+  "session.week-pm-view.window.endedOn": "window ended {day}",
+  "session.week-pm-view.window.ended": "window ended",
+  "session.week-pm-view.dueAt": "due at {reading}",
+  "session.week-pm-view.dueOn": "due {day}",
+  "session.week-pm-view.shared": "Shared window {range}",
+  "session.week-pm-view.noShared": "No shared window this week",
+  "session.week-pm-view.group.bothOnTime": "Both on time",
+  "session.week-pm-view.group.allOnTime": "All {count} on time",
+  "session.week-pm-view.group.count.on_time": {
+    one: "{count} on time",
+    other: "{count} on time",
+  },
+  "session.week-pm-view.group.count.early": {
+    one: "{count} early here",
+    other: "{count} early here",
+  },
+  "session.week-pm-view.group.count.late": {
+    one: "{count} late here",
+    other: "{count} late here",
+  },
+  "session.week-pm-view.group.joiner": ", ",
+  "session.week-pm-view.sheet.dueAt": "Due at {reading}",
+  "session.week-pm-view.sheet.dueAtForecast":
+    "Due at {reading} · forecast {day}",
+  "session.week-pm-view.sheet.onTime": "On time {range}",
+  "session.week-pm-view.sheet.onTimeOnly": "On time {day} only",
+  "session.week-pm-view.sheet.onTimeReading": "On time {points} · {window}",
+  "session.week-pm-view.sheet.forecastRange": "forecast {range}",
+  "session.week-pm-view.sheet.forecastFrom": "forecast from {day}",
+  "session.week-pm-view.sheet.forecastThrough": "forecast through {day}",
+  "session.week-pm-view.hold.no_shared_window": "No shared window this week",
+  "session.week-pm-view.hold.noOnTimeShift":
+    "The draft has no on-time shift for this PM",
+  "session.week-pm-view.hold.chooseYourself": "{why}. Choose a shift yourself.",
 } as const satisfies Catalog;

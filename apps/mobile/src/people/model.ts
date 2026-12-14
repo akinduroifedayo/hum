@@ -3,6 +3,7 @@ import {
   type AgentDetail,
   can,
   type Emailing,
+  endAccessAgentsLine,
   type IssuedLink,
   type LinkKind,
   type PeopleAndAgentsView,
@@ -15,7 +16,13 @@ import {
   signInLockedUntil,
 } from "@hum/session";
 import type { PeopleAnswer } from "./api.ts";
-import { addPerson, linkStep, peopleScreen, personScreen } from "./copy.ts";
+import {
+  addPerson,
+  endAccess,
+  linkStep,
+  peopleScreen,
+  personScreen,
+} from "./copy.ts";
 
 /**
  * What a people answer means for a screen. `refused`: the person's roles no
@@ -209,6 +216,15 @@ export function siteChips(
         ]
       : []),
   ];
+}
+
+/** The End access sheet's text, with the agents that stop working too (#1008). */
+export function endAccessBody(
+  detail: Pick<PersonDetail, "name" | "agents">,
+): string {
+  const agents = endAccessAgentsLine(detail.name, detail.agents ?? []);
+  const body = endAccess.body(firstName(detail.name));
+  return agents ? `${body} ${agents}` : body;
 }
 
 /** `Manager · Every site`, then `Planner · Dallas Plant 02`, one line per role. */

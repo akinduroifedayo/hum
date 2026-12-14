@@ -320,6 +320,7 @@ import type { StartResult, TodayList } from "./today.ts";
 import { BreakInPill } from "./WeekParts";
 import type { WeekApi } from "./week-api.ts";
 import type { WeekAnswer, WeekLockView, WeekRows } from "./week-lock.ts";
+import type { WeekPmsCache } from "./week-pms-saved.ts";
 
 export interface WorkAssetRef {
   id: string;
@@ -446,6 +447,8 @@ export interface PhoneWorkOrders {
     api: WeekApi | null;
     /** After a call Hum answered: sync, so the phone pulls what changed. */
     refresh: () => void;
+    /** The week's PM answers this phone saved for the person and site (#533). */
+    saved?: { cache: WeekPmsCache; siteId: string } | null;
   };
   revision: number;
   /** The site's PMs, to name a PM work order's PM, and Open PM when PMs may be read (#518). */

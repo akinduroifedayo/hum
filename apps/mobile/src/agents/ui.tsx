@@ -10,7 +10,7 @@ import { HumText, Press, useShell } from "../shell/ui";
 import { agentRow, agentsEmpty, kindFilter } from "./copy.ts";
 import {
   agentRowRoles,
-  agentSubLine,
+  agentRowSubLine,
   type Kind,
   rowKey,
   rowMeta,
@@ -102,15 +102,18 @@ export function KindChips({
 /** An agent in People: tile, badge and name, who it acts for, roles, key. */
 export function AgentRowView({
   row,
+  timeZone,
   onPress,
 }: {
   row: AgentRow;
+  /** The listed site's, for the day access ended. */
+  timeZone: string;
   onPress?: () => void;
 }) {
   const { colors, platform, fontScale } = useShell();
   const ios = platform === "ios";
   const large = fontScale >= largeTextScale;
-  const sub = agentSubLine(row);
+  const sub = agentRowSubLine(row, timeZone);
   const roles = agentRowRoles(row);
   const key = rowKey(row);
   const meta = rowMeta(row);

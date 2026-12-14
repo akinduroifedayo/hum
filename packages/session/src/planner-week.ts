@@ -20,6 +20,11 @@ import {
   workingRunsAround,
 } from "./schedule.ts";
 import {
+  type WeekPm,
+  type WeekPmDaysWindow,
+  weekPmGroups,
+} from "./week-pms.ts";
+import {
   type ReadinessCheckName,
   readinessCheckLabels,
   unmetChecks,
@@ -31,9 +36,9 @@ import type { WorkOrder } from "./work-orders.ts";
  *
  * Groups a site's open unscheduled work into the Backlog, maps scheduled work
  * onto a 7-day Mon–Sun grid of crews within shifts, computes planned vs
- * available hours per cell, crew, day and week, groups same-asset Preventive
- * work orders due on the same crew/day without merging their records, and
- * validates/previews placements before explicit confirmation.
+ * available hours per cell, crew, day and week, groups PM work orders due
+ * the same week on one asset (#533, PM rule 6) without merging their records,
+ * and validates/previews placements before explicit confirmation.
  */
 
 export type BacklogReadinessFilter = "all" | "ready" | "not_ready";
@@ -62,7 +67,28 @@ export interface BacklogCard {
   /** True when status is `approved` (must save as `planned` before scheduling). */
   needsPlanFirst: boolean;
   placeLabel: string;
+  /** The week's facts for a PM work order; null for other work, or with no answer. */
+  pm: WeekPm | null;
 }
+
+/** PM work orders on one asset due the same week, waiting in the backlog (#533). */
+export interface BacklogPmGroup {
+  kind: "pm_group";
+  id: string;
+  key: string;
+  assetId: string;
+  assetCode: string | null;
+  assetName: string;
+  cards: BacklogCard[];
+  pms: WeekPm[];
+  /** The days inside every member's window. */
+  shared: WeekPmDaysWindow | null;
+  hours: number;
+}
+
+export type BacklogEntry =
+  | { kind: "single"; card: BacklogCard }
+  | BacklogPmGroup;
 
 export interface WeekSingleTile {
   kind: "single";
@@ -73,15 +99,21 @@ export interface WeekSingleTile {
   unmet: ReadinessCheckName[];
   unmetLabels: string[];
   placeLabel: string;
+  pm: WeekPm | null;
 }
 
+/** PM work orders on one asset due the same week, placed in one cell (#533). */
 export interface WeekGroupedPmTile {
   kind: "pm_group";
   id: string;
+  key: string;
   assetId: string;
   assetCode: string | null;
   assetName: string;
   orders: WorkOrder[];
+  /** Each order's facts, in the order of `orders`. */
+  pms: WeekPm[];
+  shared: WeekPmDaysWindow | null;
   hours: number;
   ready: boolean;
   unmetLabels: string[];
@@ -137,11 +169,15 @@ export interface PlannerWeekModel {
   rows: WeekRow[];
   backlogAll: BacklogCard[];
   backlog: BacklogCard[];
+  /** `backlog` with its same-week PM groups as one entry each (#533). */
+  backlogEntries: BacklogEntry[];
   backlogHours: number;
   plannedHours: number;
   availableHours: number;
   excessHours: number;
   crewCount: number;
+  /** Work is placed this week, also when a filter hides its row. */
+  hasPlacedWork: boolean;
   overloadedDays: WeekDaySummary[];
 }
 
@@ -177,6 +213,8 @@ export type PlacementPreview =
   | {
       ok: true;
       order: WorkOrder;
+      /** Every order placed together; `order` is the first. */
+      members: WorkOrder[];
       day: string;
       dayLabel: string;
       shift: SiteShift;
@@ -320,58 +358,98 @@ function isScheduledOnWeek(
   return daySet.has(order.scheduled_day);
 }
 
+function assetName(
+  assetId: string,
+  assets: ReadonlyMap<string, PlannerPlaceRef>,
+): { assetCode: string | null; assetName: string } {
+  const asset = assets.get(assetId);
+  return {
+    assetCode: asset?.code ?? null,
+    assetName: asset?.name ?? t("session.planner-week.buildTiles.assetName"),
+  };
+}
+
+/**
+ * Each item alone, or with the others of its same-week PM group (#533) as
+ * one entry at the first member's place. Groups come from the PM answer
+ * only: with none, every order stands alone.
+ */
+type Grouped<T> =
+  | { kind: "single"; item: T }
+  | {
+      kind: "group";
+      key: string;
+      assetId: string;
+      items: T[];
+      pms: WeekPm[];
+      shared: WeekPmDaysWindow | null;
+    };
+
+function grouped<T extends { order: WorkOrder }>(
+  items: readonly T[],
+  pmOf: ReadonlyMap<string, WeekPm>,
+): Grouped<T>[] {
+  const pms = items.flatMap(({ order }) => pmOf.get(order.id) ?? []);
+  const groupOf = new Map<string, ReturnType<typeof weekPmGroups>[number]>();
+  for (const group of weekPmGroups(pms))
+    for (const member of group.members)
+      groupOf.set(member.work_order_id, group);
+  const emitted = new Set<string>();
+  return items.flatMap((item): Grouped<T>[] => {
+    const group = groupOf.get(item.order.id);
+    if (!group) return [{ kind: "single" as const, item }];
+    if (emitted.has(group.key)) return [];
+    emitted.add(group.key);
+    const members = items.filter((i) => groupOf.get(i.order.id) === group);
+    return [
+      {
+        kind: "group" as const,
+        key: group.key,
+        assetId: group.asset_id,
+        items: members,
+        pms: members.flatMap((m) => pmOf.get(m.order.id) ?? []),
+        shared: group.shared,
+      },
+    ];
+  });
+}
+
 function buildTiles(
   orders: readonly WorkOrder[],
   assets: ReadonlyMap<string, PlannerPlaceRef>,
   places: ReadonlyMap<string, PlannerPlaceRef>,
+  pmOf: ReadonlyMap<string, WeekPm>,
 ): WeekTile[] {
-  // Group same-asset Preventive work orders in the same cell (DESIGN.md #150).
-  const pmByAsset = new Map<string, WorkOrder[]>();
-  for (const o of orders) {
-    if (o.work_type === "preventive" && o.asset_id) {
-      const list = pmByAsset.get(o.asset_id) ?? [];
-      list.push(o);
-      pmByAsset.set(o.asset_id, list);
+  return grouped(
+    orders.map((order) => ({ order })),
+    pmOf,
+  ).map((entry): WeekTile => {
+    if (entry.kind === "group") {
+      const members = entry.items.map((i) => i.order);
+      const unmetLabels = [
+        ...new Set(
+          members.flatMap((m) =>
+            unmetChecks(m.readiness).map((c) => readinessCheckLabels[c]),
+          ),
+        ),
+      ];
+      return {
+        kind: "pm_group",
+        id: `pm-group:${entry.key}:${members.map((m) => m.id).join(",")}`,
+        key: entry.key,
+        assetId: entry.assetId,
+        ...assetName(entry.assetId, assets),
+        orders: members,
+        pms: entry.pms,
+        shared: entry.shared,
+        hours: members.reduce((sum, m) => sum + orderHours(m), 0),
+        ready: unmetLabels.length === 0,
+        unmetLabels,
+      };
     }
-  }
-
-  const emittedAssets = new Set<string>();
-  const tiles: WeekTile[] = [];
-
-  for (const o of orders) {
-    if (o.work_type === "preventive" && o.asset_id) {
-      const group = pmByAsset.get(o.asset_id);
-      if (group && group.length >= 2) {
-        if (emittedAssets.has(o.asset_id)) continue;
-        emittedAssets.add(o.asset_id);
-        const asset = assets.get(o.asset_id);
-        const unmetSet = new Set<string>();
-        let hours = 0;
-        for (const member of group) {
-          hours += orderHours(member);
-          for (const check of unmetChecks(member.readiness)) {
-            unmetSet.add(readinessCheckLabels[check]);
-          }
-        }
-        const unmetLabels = [...unmetSet];
-        tiles.push({
-          kind: "pm_group",
-          id: `pm-group:${o.asset_id}:${group.map((m) => m.id).join(",")}`,
-          assetId: o.asset_id,
-          assetCode: asset?.code ?? null,
-          assetName:
-            asset?.name ?? t("session.planner-week.buildTiles.assetName"),
-          orders: group,
-          hours,
-          ready: unmetLabels.length === 0,
-          unmetLabels,
-        });
-        continue;
-      }
-    }
-
+    const o = entry.item.order;
     const unmet = unmetChecks(o.readiness);
-    tiles.push({
+    return {
       kind: "single",
       id: o.id,
       order: o,
@@ -380,10 +458,9 @@ function buildTiles(
       unmet,
       unmetLabels: unmet.map((c) => readinessCheckLabels[c]),
       placeLabel: placeLabelFor(o, assets, places),
-    });
-  }
-
-  return tiles;
+      pm: pmOf.get(o.id) ?? null,
+    };
+  });
 }
 
 export interface BuildPlannerWeekInput {
@@ -395,6 +472,11 @@ export interface BuildPlannerWeekInput {
   assets?: readonly PlannerPlaceRef[];
   places?: readonly PlannerPlaceRef[];
   filters?: PlannerWeekFilters;
+  /**
+   * The week's PM answer (#533). It alone forms groups and readings; null
+   * or absent shows every PM work order as an ordinary tile.
+   */
+  pms?: readonly WeekPm[] | null;
 }
 
 /** Build the complete 7-day planner week grid, totals and backlog. */
@@ -406,6 +488,7 @@ export function buildPlannerWeek({
   assets = [],
   places = [],
   filters = {},
+  pms = null,
 }: BuildPlannerWeekInput): PlannerWeekModel {
   const monday = weekStartOf(weekStart);
   const days = weekDaysOf(monday);
@@ -415,6 +498,7 @@ export function buildPlannerWeek({
   const shiftById = new Map(shifts.map((s) => [s.id, s]));
   const assetById = new Map(assets.map((a) => [a.id, a]));
   const placeById = new Map(places.map((p) => [p.id, p]));
+  const pmOf = new Map((pms ?? []).map((pm) => [pm.work_order_id, pm]));
 
   const activeShifts = liveShifts(shifts);
   const activeCrews = liveCrews(crews);
@@ -511,6 +595,8 @@ export function buildPlannerWeek({
     }
   }
 
+  const hasPlacedWork = [...rowOrders.values()].some((l) => l.length > 0);
+
   const dayPlanned = new Array<number>(7).fill(0);
   const dayAvailable = new Array<number>(7).fill(0);
 
@@ -554,7 +640,7 @@ export function buildPlannerWeek({
         excessHours: cellExcess,
         overloaded: working && cellPlanned > cellAvailable,
         orders: cellOrders,
-        tiles: buildTiles(cellOrders, assetById, placeById),
+        tiles: buildTiles(cellOrders, assetById, placeById, pmOf),
       };
     });
 
@@ -613,6 +699,7 @@ export function buildPlannerWeek({
         canScheduleDirectly: order.status === "planned",
         needsPlanFirst: order.status === "approved",
         placeLabel: placeLabelFor(order, assetById, placeById),
+        pm: pmOf.get(order.id) ?? null,
       };
     });
 
@@ -647,11 +734,26 @@ export function buildPlannerWeek({
     rows,
     backlogAll,
     backlog,
+    backlogEntries: grouped(backlog, pmOf).map((entry): BacklogEntry => {
+      if (entry.kind === "single") return { kind: "single", card: entry.item };
+      return {
+        kind: "pm_group",
+        id: `pm-group:${entry.key}:${entry.items.map((c) => c.order.id).join(",")}`,
+        key: entry.key,
+        assetId: entry.assetId,
+        ...assetName(entry.assetId, assetById),
+        cards: entry.items,
+        pms: entry.pms,
+        shared: entry.shared,
+        hours: entry.items.reduce((sum, c) => sum + c.hours, 0),
+      };
+    }),
     backlogHours: backlogAll.reduce((sum, c) => sum + c.hours, 0),
     plannedHours: totalPlanned,
     availableHours: totalAvailable,
     excessHours: Math.max(0, totalPlanned - totalAvailable),
     crewCount: rows.length,
+    hasPlacedWork,
     overloadedDays: daySummaries.filter((d) => d.overloaded),
   };
 }
@@ -723,7 +825,8 @@ export function defaultAgendaDay(
 }
 
 export interface PreviewPlacementInput {
-  order: WorkOrder;
+  /** One work order, or several placed together (a #533 group). */
+  order: WorkOrder | readonly [WorkOrder, ...WorkOrder[]];
   day: string;
   shiftId: string | null;
   crewId: string | null;
@@ -732,9 +835,12 @@ export interface PreviewPlacementInput {
   orders: readonly WorkOrder[];
 }
 
-/** Validate and preview placing or moving a work order onto a (day, shift, crew). */
+/**
+ * Validate and preview placing or moving a work order, or several together,
+ * onto a (day, shift, crew). Several count their estimates summed.
+ */
 export function previewPlacement({
-  order,
+  order: placing,
   day,
   shiftId,
   crewId,
@@ -742,6 +848,11 @@ export function previewPlacement({
   crews,
   orders,
 }: PreviewPlacementInput): PlacementPreview {
+  const members: WorkOrder[] = Array.isArray(placing)
+    ? [...placing]
+    : [placing as WorkOrder];
+  const order = members[0] as WorkOrder;
+  const ids = new Set(members.map((m) => m.id));
   if (!isDay(day)) {
     return {
       ok: false,
@@ -792,9 +903,9 @@ export function previewPlacement({
     };
   }
 
-  // Compute target cell's current planned hours excluding this order (if moving within same cell).
+  // Compute target cell's current planned hours excluding these orders (if moving within same cell).
   const cellOrders = orders.filter((o) => {
-    if (o.id === order.id) return false;
+    if (ids.has(o.id)) return false;
     if (o.status === "cancelled") return false;
     if (o.scheduled_day !== day) return false;
     if (crew) return o.crew_id === crew.id;
@@ -805,23 +916,24 @@ export function previewPlacement({
     (sum, o) => sum + orderHours(o),
     0,
   );
-  const alreadyInCell =
-    order.scheduled_day === day &&
+  const alreadyInCell = (m: WorkOrder) =>
+    m.scheduled_day === day &&
     (crew
-      ? order.crew_id === crew.id
-      : order.crew_id === null && order.scheduled_shift_id === shift.id);
-  const hours = orderHours(order);
-  const beforePlanned = alreadyInCell
-    ? existingWithoutOrder + hours
-    : existingWithoutOrder;
+      ? m.crew_id === crew.id
+      : m.crew_id === null && m.scheduled_shift_id === shift.id);
+  const hours = members.reduce((sum, m) => sum + orderHours(m), 0);
+  const beforePlanned =
+    existingWithoutOrder +
+    members.reduce((sum, m) => sum + (alreadyInCell(m) ? orderHours(m) : 0), 0);
   const afterPlanned = existingWithoutOrder + hours;
   const availableHours = shiftDurationHours(shift);
   const excessAfter = Math.max(0, afterPlanned - availableHours);
-  const unmet = unmetChecks(order.readiness);
+  const unmet = [...new Set(members.flatMap((m) => unmetChecks(m.readiness)))];
 
   return {
     ok: true,
     order,
+    members,
     day,
     dayLabel: dayLabel(day),
     shift,
@@ -835,8 +947,8 @@ export function previewPlacement({
     ready: unmet.length === 0,
     unmet,
     unmetLabels: unmet.map((c) => readinessCheckLabels[c]),
-    needsPlanFirst: order.status === "approved",
-    alreadyScheduled: order.status === "scheduled",
+    needsPlanFirst: members.some((m) => m.status === "approved"),
+    alreadyScheduled: members.every((m) => m.status === "scheduled"),
   };
 }
 

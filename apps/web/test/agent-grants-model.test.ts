@@ -282,6 +282,36 @@ describe("an agent's People row (#573)", () => {
     );
     assert.equal(agentRowMeta({ key_endings: ["7Q2m"] }, "Key revoked"), null);
   });
+
+  it("shows Key off or Keys off while the person's access has ended, after Key revoked and before Read-only (#1008)", () => {
+    const acts_for = {
+      id: "p1",
+      name: "Lena Okafor",
+      access_ended_at: "2026-12-08T15:00:00.000Z",
+    };
+    assert.deepEqual(
+      agentRowMeta({ ...row, acts_for, read_only: true }, "Key revoked"),
+      { kind: "pill", icon: "person", text: "Key off" },
+    );
+    assert.deepEqual(
+      agentRowMeta(
+        { ...row, acts_for, key_endings: ["7Q2m", "4KdW"] },
+        "Key revoked",
+      ),
+      { kind: "pill", icon: "person", text: "Keys off" },
+    );
+    assert.deepEqual(
+      agentRowMeta({ ...row, acts_for, key_endings: [] }, "Key revoked"),
+      { kind: "pill", icon: "lock", text: "Key revoked" },
+    );
+    assert.deepEqual(
+      agentRowMeta(
+        { ...row, acts_for: { ...acts_for, access_ended_at: null } },
+        "Key revoked",
+      ),
+      { kind: "text", text: "2 direct-write grants" },
+    );
+  });
 });
 
 describe("Last activity (#553, #573)", () => {

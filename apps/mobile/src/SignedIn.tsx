@@ -310,6 +310,7 @@ import {
   weekRowsOf,
   withAnswer,
 } from "./work-orders/week-lock.ts";
+import { phoneWeekPms } from "./work-orders/week-pms-storage.ts";
 
 const next = <T,>(items: readonly T[], item: T) =>
   items[(items.indexOf(item) + 1) % items.length] as T;
@@ -715,6 +716,17 @@ export function SignedIn({
   const typesScope = `${server}|${personId}|${siteId}`;
   const typeCache = useMemo(
     () => (siteId ? phoneTypesCache({ server, personId, siteId }) : null),
+    [server, personId, siteId],
+  );
+  // The week's PM answers saved for this person and site (#533).
+  const weekPmsSaved = useMemo(
+    () =>
+      siteId
+        ? {
+            cache: phoneWeekPms.cache({ server, personId, siteId }),
+            siteId,
+          }
+        : null,
     [server, personId, siteId],
   );
   const diskCatalog = useMemo(() => typeCache?.list() ?? null, [typeCache]);
@@ -2236,6 +2248,7 @@ export function SignedIn({
             },
             api: connection === "online" && !networkDown ? weekCalls : null,
             refresh: onLocalWrite,
+            saved: weekPmsSaved,
           },
           ...(proposalsShown && { proposals: phoneProposals }),
           revision,

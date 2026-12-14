@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
 import { after, before, describe, it } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
-import { createRecord, withActor } from "@hum/db";
+import { createRecord, updateRecord, withActor } from "@hum/db";
 import {
   type AddAgentRequest,
   type AgentDetail,
@@ -15,6 +15,7 @@ import {
   parseAgentDetail,
   parseAgentWithKey,
   parsePeopleAndAgentsView,
+  parsePersonDetail,
   type RoleChange,
 } from "@hum/session";
 import type { PullResponse } from "@hum/sync";
@@ -154,7 +155,11 @@ describe("outside agents with their own keys (#571, AI rule 7)", () => {
     assert.ok(isAgentKey(issued.key));
     assert.equal(issued.last_four, issued.key.slice(-4));
     assert.equal(agent.name, "Report Bot");
-    assert.deepEqual(agent.acts_for, { id: h.admin, name: "Ada Admin" });
+    assert.deepEqual(agent.acts_for, {
+      id: h.admin,
+      name: "Ada Admin",
+      access_ended_at: null,
+    });
     assert.equal(agent.added_by, "Ada Admin");
     assert.deepEqual(
       agent.keys.map((k) => [
@@ -927,5 +932,168 @@ describe("outside agents with their own keys (#571, AI rule 7)", () => {
     assert.equal(worker.rows[0]?.ok, false);
     const reread = parseAgentDetail((await detail(ada, agent.id)).body);
     assert.deepEqual(reread.sites[0]?.roles, ["Technician"]);
+  });
+
+  describe("keys off while the person an agent acts for has no access (#1008)", () => {
+    const sites = (who: Headers, app: App = h.app) =>
+      call("GET", "/api/sites", who, undefined, app);
+    const personAt = async (id: string) => {
+      const res = await call("GET", `/api/people/${id}`, ada);
+      assert.equal(res.status, 200, await res.clone().text());
+      return parsePersonDetail(await res.json());
+    };
+    const act = async (id: string, action: "end-access" | "restore") =>
+      assert.equal(
+        (await call("POST", `/api/people/${id}/${action}`, ada, {})).status,
+        200,
+        action,
+      );
+    const issue = async (agentId: string) => {
+      const res = await call("POST", `/api/agents/${agentId}/keys`, ada);
+      assert.equal(res.status, 201, await res.clone().text());
+      return parseAgentWithKey(await res.json()).key;
+    };
+    const offAnswer = {
+      error: "person_access_ended",
+      reason:
+        "The person this agent acts for no longer has access to Hum. This key works again if an Admin restores their access.",
+    };
+    async function refusedOff(res: Response) {
+      assert.equal(res.status, 401);
+      assert.deepEqual(parseAgentCallError(await res.json()), offAnswer);
+    }
+
+    async function staff(name: string) {
+      const id = await h.person(name);
+      const members = await withActor(h.pool, h.admin, async (tx) => [
+        await createRecord(tx, "site_member", {
+          site_id: home,
+          person_id: id,
+          roles: ["Technician"],
+        }),
+        await createRecord(tx, "site_member", {
+          site_id: east,
+          person_id: id,
+          roles: ["Technician"],
+        }),
+      ]);
+      return { id, eastMember: members[1]?.id as string };
+    }
+
+    it("refuses every key of the agents acting for her on reads and writes, counts the call, and turns the same keys back on at a restore", async () => {
+      const lena = (await staff("Lena Sample")).id;
+      const helper = await added({ name: "Lena helper", acts_for_id: lena });
+      const second = await issue(helper.agent.id);
+      const gone = await issue(helper.agent.id);
+      assert.equal(
+        (
+          await call(
+            "POST",
+            `/api/agents/${helper.agent.id}/keys/${gone.id}/revoke`,
+            ada,
+          )
+        ).status,
+        200,
+      );
+      const scheduler = await added({
+        name: "Lena scheduler",
+        acts_for_id: lena,
+      });
+      const service = await added({ name: "Plain service bot" });
+      const others = await added({ name: "Tia helper", acts_for_id: tia });
+      const lenaKeys = [helper.key, second, scheduler.key];
+      for (const k of lenaKeys)
+        assert.equal((await sites(key(k.key))).status, 200);
+      assert.deepEqual((await personAt(lena)).agents, [
+        "Lena helper",
+        "Lena scheduler",
+      ]);
+
+      await act(lena, "end-access");
+      for (const k of lenaKeys) {
+        const before = await keyRow(k.id);
+        await refusedOff(await sites(key(k.key)));
+        await refusedOff(
+          await call("PATCH", `/api/work-orders/${randomUUID()}`, key(k.key), {
+            reason: "A write it could make",
+          }),
+        );
+        const counted = await keyRow(k.id);
+        assert.equal(counted?.window_calls, (before?.window_calls ?? 0) + 2);
+        assert.ok(counted?.last_used_at);
+      }
+      // Off wins over the limit, however often the key calls.
+      for (let i = 0; i < 5; i++)
+        await refusedOff(await sites(key(scheduler.key.key), low));
+      assert.equal(
+        parseAgentCallError(await (await sites(key(gone.key))).json())?.error,
+        "key_refused",
+      );
+      for (const k of [service.key, others.key])
+        assert.equal((await sites(key(k.key))).status, 200);
+
+      const shown = parseAgentDetail((await detail(ada, helper.agent.id)).body);
+      assert.equal(shown.acts_for?.name, "Lena Sample");
+      assert.ok(shown.acts_for?.access_ended_at);
+      assert.equal(shown.revoked_keys, true);
+      assert.equal(shown.waiting_proposals, 0);
+      const plain = parseAgentDetail(
+        (await detail(ada, service.agent.id)).body,
+      );
+      assert.equal(plain.revoked_keys, false);
+      const listed = parsePeopleAndAgentsView(
+        await (await call("GET", `/api/people?site=${home}`, ada)).json(),
+      );
+      assert.ok(
+        listed.agents.find((a) => a.id === scheduler.agent.id)?.acts_for
+          ?.access_ended_at,
+      );
+      assert.equal(
+        listed.agents.find((a) => a.id === others.agent.id)?.acts_for
+          ?.access_ended_at,
+        null,
+      );
+      // No new key while she is ended: it would be off from its first call.
+      const refused = await call(
+        "POST",
+        `/api/agents/${helper.agent.id}/keys`,
+        ada,
+      );
+      assert.deepEqual(
+        [refused.status, await refused.json()],
+        [409, { error: "access_ended" }],
+      );
+
+      await act(lena, "restore");
+      for (const k of lenaKeys)
+        assert.equal((await sites(key(k.key))).status, 200);
+      assert.equal((await sites(key(gone.key))).status, 401);
+      assert.equal(
+        parseAgentDetail((await detail(ada, helper.agent.id)).body).acts_for
+          ?.access_ended_at,
+        null,
+      );
+      for (const k of [helper.key, second])
+        await call(
+          "POST",
+          `/api/agents/${helper.agent.id}/keys/${k.id}/revoke`,
+          ada,
+        );
+      assert.deepEqual((await personAt(lena)).agents, ["Lena scheduler"]);
+    });
+
+    it("keeps an agent working when its person loses a role at one site", async () => {
+      const ivo = await staff("Ivo Sample");
+      const bot = await added({ name: "Ivo helper", acts_for_id: ivo.id });
+      await withActor(h.pool, h.admin, (tx) =>
+        updateRecord(tx, "site_member", ivo.eastMember, { roles: [] }),
+      );
+      assert.equal((await sites(key(bot.key.key))).status, 200);
+      assert.equal(
+        parseAgentDetail((await detail(ada, bot.agent.id)).body).acts_for
+          ?.access_ended_at,
+        null,
+      );
+    });
   });
 });

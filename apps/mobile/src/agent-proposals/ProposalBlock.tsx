@@ -156,6 +156,9 @@ export function ProposalBlock({
         {header.revoked ? (
           <Note tone="neutral" icon="lock" body={header.revoked} />
         ) : null}
+        {header.keyOff ? (
+          <Note tone="neutral" icon="people" body={header.keyOff} />
+        ) : null}
         {header.paused ? (
           <Note tone="neutral" icon="hold" body={header.paused} />
         ) : null}

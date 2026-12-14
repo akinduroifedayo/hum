@@ -57,6 +57,7 @@ import { GuestEndDate } from "./GuestEndDate";
 import {
   companyRequesterRefused,
   companyRequesterText,
+  endAccessBody,
   endingRoles,
   expiredInvite,
   firstName,
@@ -1023,7 +1024,7 @@ function EndAccessBody({
           {endAccess.title(detail.name)}
         </HumText>
         <HumText type="body" color={colors.textSecondary}>
-          {endAccess.body(firstName(detail.name))}
+          {endAccessBody(detail)}
         </HumText>
         {lines.length > 0 ? (
           <ScrollView

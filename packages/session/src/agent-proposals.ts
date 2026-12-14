@@ -303,6 +303,18 @@ export interface AgentProposalAgent {
   key_revoked_at: string | null;
   /** When the agent was switched read-only, and by whom; the proposal still waits (#573). */
   read_only?: { at: string; by_name: string | null } | null;
+  /**
+   * Its keys are off because the person it acts for has no access; null
+   * when they aren't, or when the key it proposed with is revoked (#1008).
+   */
+  key_off?: AgentKeyOff | null;
+}
+
+export interface AgentKeyOff {
+  person_name: string;
+  ended_at: string;
+  /** Two or more unrevoked keys: `keys are off`. */
+  many_keys: boolean;
 }
 
 /**
@@ -810,6 +822,24 @@ export function keyRevokedLine(
   return mayDecide
     ? t("session.agentProposals.keyRevoked", { name: agentName, time })
     : t("session.agentProposals.keyRevokedReader", { name: agentName, time });
+}
+
+/** `Lena’s assistant’s key is off because Lena Okafor’s access ended 13 Dec. This proposal came before, so it waits for you.` `date` is the platform's short day. */
+export function keyOffLine(
+  agentName: string,
+  keyOff: AgentKeyOff,
+  date: string,
+  mayDecide: boolean,
+): string {
+  const params = {
+    count: keyOff.many_keys ? 2 : 1,
+    agent: agentName,
+    name: keyOff.person_name,
+    date,
+  };
+  return mayDecide
+    ? t("session.agentProposals.keyOff", params)
+    : t("session.agentProposals.keyOffReader", params);
 }
 
 /** `Changed since the proposal. Sam Kim moved the scheduled date at 08:40, after Plant Copilot proposed at 08:12.` */
@@ -1417,6 +1447,25 @@ export function parseAgentProposalView(
           ),
         };
       }),
+      // A server before #1008 doesn't send it.
+      ...(agent.key_off === undefined
+        ? {}
+        : {
+            key_off: nullable(agent.key_off, (v) => {
+              const off = object(v, `${path}.agent.key_off`);
+              return {
+                person_name: str(
+                  off.person_name,
+                  `${path}.agent.key_off.person_name`,
+                ),
+                ended_at: str(off.ended_at, `${path}.agent.key_off.ended_at`),
+                many_keys: bool(
+                  off.many_keys,
+                  `${path}.agent.key_off.many_keys`,
+                ),
+              };
+            }),
+          }),
     },
     record: nullable(body.record, (v) =>
       proposalRecord(v, `${path}.record`, kind),

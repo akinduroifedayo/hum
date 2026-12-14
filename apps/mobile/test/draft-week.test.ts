@@ -4,6 +4,7 @@ import {
   proposeWeekDraft,
   type SiteCrew,
   type SiteShift,
+  type WeekPm,
   type WorkOrder,
 } from "@hum/session";
 import {
@@ -413,5 +414,160 @@ describe("confirming a Draft week", () => {
       confirmedText(1, 1),
       "Draft week confirmed · 1 work order scheduled · 1 stays in the backlog",
     );
+  });
+});
+
+describe("PMs in the Proposal (#533)", () => {
+  // Two PMs on Conveyor C-2 drafted together, a meter PM Hum couldn't date.
+  const GREASE = order({
+    id: "wo-grease",
+    code: "WO-2556",
+    title: "Monthly grease",
+    work_type: "preventive",
+    estimated_hours: 2,
+  });
+  const OIL = order({
+    id: "wo-oil",
+    code: "WO-2557",
+    title: "Oil sample",
+    work_type: "preventive",
+    estimated_hours: 1.5,
+  });
+  const HOURS = order({
+    id: "wo-hours",
+    code: "WO-2558",
+    title: "Gearbox service",
+    work_type: "preventive",
+  });
+  const pm = (id: string, over: Partial<WeekPm> = {}): WeekPm => ({
+    work_order_id: id,
+    asset_id: "a-1",
+    due_this_week: true,
+    due_on: "2026-12-08",
+    due_reading: null,
+    forecast: null,
+    governing: "time",
+    day: "2026-12-08",
+    window: {
+      kind: "days",
+      from: "2026-12-07",
+      through: "2026-12-09",
+      forecast: false,
+      opened: false,
+    },
+    no_forecast: null,
+    group_key: "a-1:2026-W50",
+    ...over,
+  });
+  const pms = [
+    pm(GREASE.id),
+    pm(OIL.id),
+    pm(HOURS.id, {
+      due_on: null,
+      due_reading: { value: 3250, unit: "hr", from: 3200, through: 3300 },
+      governing: "meter",
+      day: null,
+      window: null,
+      no_forecast: "no_readings",
+      group_key: null,
+    }),
+  ];
+  const pmCtx = { ...ctx, orders: [GREASE, OIL, HOURS, VALVE] };
+  const placed = (id: string) => ({
+    work_order_id: id,
+    day: "2026-12-08",
+    shift_id: "s-day",
+    crew_id: "c-a",
+    reason: null,
+  });
+  const drafted = draftReducer(draftReducer(idleDraft, { type: "start" }), {
+    type: "received",
+    proposal: proposeWeekDraft({
+      ...pmCtx,
+      placements: [placed(GREASE.id), placed(OIL.id)],
+    }),
+    held: [
+      {
+        work_order_id: HOURS.id,
+        reason: { kind: "no_forecast", reason: "no_readings" },
+      },
+    ],
+  }) as Extract<DraftState, { kind: "open" }>;
+  const draftPms = {
+    pms,
+    weekStart: WEEK,
+    assetName: (id: string) => (id === "a-1" ? "Conveyor C-2" : id),
+  };
+  const viewOf = (state: Extract<DraftState, { kind: "open" }>) =>
+    draftViewOf(state, { shifts: [day], crews, people }, draftPms);
+
+  it("counts PMs inside their window and reads each PM row", () => {
+    const view = viewOf(drafted);
+    assert.equal(
+      view.summary,
+      "2 placements · 3.5 h · 2 PMs inside their window",
+    );
+    assert.deepEqual(
+      view.rows.map((r) => r.reading?.status),
+      ["On time", "On time"],
+    );
+  });
+
+  it("heads PMs placed together with the asset and summed hours", () => {
+    const [first, second] = viewOf(drafted).rows;
+    assert.deepEqual(first?.groupHead, {
+      text: "Conveyor C-2 · 2 PMs placed together",
+      hours: "3.5 h",
+    });
+    assert.equal(second?.groupHead, null);
+  });
+
+  it("says why Hum left a PM in the backlog, with its icon", () => {
+    const left = viewOf(drafted).left;
+    const hours = left.find((l) => l.order.id === HOURS.id);
+    assert.equal(hours?.icon, "no-forecast");
+    assert.match(hours?.reason ?? "", /^No forecast/);
+    assert.match(hours?.reason ?? "", /Choose a shift yourself\.$/);
+    // Other work keeps the #150 readiness reason.
+    assert.equal(left.find((l) => l.order.id === VALVE.id)?.icon, "warning");
+    const outside = draftReducer(draftReducer(idleDraft, { type: "start" }), {
+      type: "received",
+      proposal: drafted.proposal,
+      held: [{ work_order_id: VALVE.id, reason: { kind: "outside_window" } }],
+    }) as Extract<DraftState, { kind: "open" }>;
+    assert.equal(
+      viewOf(outside).left.find((l) => l.order.id === VALVE.id)?.icon,
+      "pm-schedule",
+    );
+  });
+
+  it("reads an edit's new day, and recounts after Update", () => {
+    const to = { day: "2026-12-10", shiftId: "s-day", crewId: "c-a" };
+    const { reading, preview } = editPreviewOf(
+      drafted.proposal,
+      OIL.id,
+      to,
+      pmCtx,
+      pms[1],
+    );
+    // Late here warns; the move stays allowed.
+    assert.equal(preview?.ok, true);
+    assert.equal(reading?.reading, "late");
+    assert.equal(reading?.status, "Late here");
+    const moved = draftReducer(drafted, {
+      type: "update",
+      id: OIL.id,
+      to,
+      ctx: pmCtx,
+    }) as Extract<DraftState, { kind: "open" }>;
+    const view = viewOf(moved);
+    assert.equal(view.summary, "2 placements · 3.5 h · 1 PM inside its window");
+    assert.ok(view.rows.every((r) => r.groupHead === null));
+  });
+
+  it("shows no reading or count without the week's answer", () => {
+    const view = draftViewOf(drafted, { shifts: [day], crews, people });
+    assert.equal(view.summary, "2 placements · 3.5 h");
+    assert.ok(view.rows.every((r) => r.reading === null));
   });
 });
