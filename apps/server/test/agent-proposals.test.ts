@@ -851,6 +851,13 @@ describe("outside agents' proposals (#572)", () => {
     assert.deepEqual(late, { status: 409, body: { error: "undo_too_late" } });
     assert.equal(await proposals.finalizeDue(), 1);
     assert.equal((await stored(wo)).estimated_hours, 1.5);
+    const kept = (await viewOf("Lena", proposal)).rows[0];
+    assert.deepEqual(
+      [kept?.now, kept?.changed_since],
+      [kept?.base, null],
+      "a confirmed proposal still shows what it replaced",
+    );
+    assert.notDeepEqual(kept?.now, kept?.proposed);
     const again = await call(
       as("Priya"),
       "POST",

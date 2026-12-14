@@ -536,11 +536,13 @@ async function viewOf(
       : await readOrder(db, row.work_order_id);
   const decision = row.decision;
   const mine = row.decided_by === personId;
+  // Once confirmed, the record holds the proposed values: show what they replaced.
+  const written = row.status === "confirmed";
   const rows: AgentProposalRow[] = [];
   for (const field of fields) {
     let changed: AgentProposalRow["changed_since"] = null;
     const version = order?.field_versions[field] ?? 0;
-    if (order && version > (row.base_versions[field] ?? 0)) {
+    if (order && !written && version > (row.base_versions[field] ?? 0)) {
       // Later edits to other fields carry this version too: the first entry made it.
       const by = await db.query<{ by_name: string | null; at: Date }>(
         `SELECT e.actor_name AS by_name, e.created_at AS at FROM audit_entry e
@@ -555,10 +557,12 @@ async function viewOf(
         : { by_name: null, at: row.created_at.toISOString() };
     }
     const shown = decision && (row.status === "confirmed" || mine);
+    const base = order ? await value(db, field, row.base[field]) : null;
     rows.push({
       field,
-      base: order ? await value(db, field, row.base[field]) : null,
-      now: order ? await value(db, field, order.values[field]) : null,
+      base,
+      now:
+        order && !written ? await value(db, field, order.values[field]) : base,
       proposed: await value(db, field, row.proposed[field]),
       changed_since: changed,
       saved: shown ? await value(db, field, decision.values[field]) : null,
