@@ -581,7 +581,8 @@ describe("agents words on phones (#573)", () => {
   });
 
   it("offers no grant switch, new key, key off or send back", () => {
-    for (const text of all)
+    // The Key off pill (#1008) names a state the phone shows, not an action.
+    for (const text of all.filter((t) => !/^Keys? off$/.test(t)))
       assert.doesNotMatch(
         text,
         /never granted|not yet for agents|end access|remove agent|issue new key|add agent|key off|keys off|send back/i,

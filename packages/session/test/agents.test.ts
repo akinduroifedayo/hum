@@ -4,7 +4,10 @@ import {
   AGENT_KEY_PREFIX,
   agentCallReason,
   agentKeyLastFour,
+  endAccessAgentsLine,
   isAgentKey,
+  keyOffNote,
+  keysOffFor,
   parseAddAgentRequest,
   parseAgentAnswer,
   parseAgentCallError,
@@ -193,6 +196,7 @@ describe("outside agent shapes (#571)", () => {
       "too_many_requests",
       "person_only",
       "not_yet_for_agents",
+      "person_access_ended",
     ] as const) {
       const reason = agentCallReason(code);
       assert.ok(reason.length > 0 && !reason.startsWith("session."), code);
@@ -216,5 +220,114 @@ describe("outside agent shapes (#571)", () => {
         role,
       );
     assert.equal(level("connectAgents"), level("managePeople"));
+  });
+});
+
+describe("an agent whose person's access ended (#1008)", () => {
+  const ENDED = "2026-12-13T09:00:00.000Z";
+  const key = detail.keys[0];
+  const off = (more: object = {}) =>
+    parseAgentDetail({
+      ...detail,
+      acts_for: { ...detail.acts_for, access_ended_at: ENDED },
+      ...more,
+    });
+  const day = (iso: string) => `day ${iso.slice(0, 10)}`;
+
+  it("reads when the person's access ended, and nothing from a server before #1008", () => {
+    const parsed = off({ revoked_keys: true, waiting_proposals: 3 });
+    assert.equal(parsed.acts_for?.access_ended_at, ENDED);
+    assert.equal(parsed.revoked_keys, true);
+    assert.equal(parsed.waiting_proposals, 3);
+    const old = parseAgentDetail(detail);
+    assert.equal(old.acts_for?.access_ended_at, undefined);
+    assert.equal(old.revoked_keys, undefined);
+    assert.equal(old.waiting_proposals, undefined);
+    assert.equal(keysOffFor(old), null);
+    assert.equal(keyOffNote(old, day), null);
+    assert.equal(
+      parseAgentDetail({
+        ...detail,
+        acts_for: { ...detail.acts_for, access_ended_at: null },
+      }).acts_for?.access_ended_at,
+      null,
+    );
+    for (const bad of [
+      { acts_for: { ...detail.acts_for, access_ended_at: 3 } },
+      { revoked_keys: "yes" },
+      { waiting_proposals: -1 },
+      { waiting_proposals: 1.5 },
+    ])
+      assert.throws(() => off(bad), SessionViewError, JSON.stringify(bad));
+    const view = parsePeopleAndAgentsView({
+      people: [],
+      may_give_company_role: false,
+      sign_in_sites: [],
+      agents: [
+        {
+          id: "a1",
+          name: "Parts Bot",
+          acts_for: { ...detail.acts_for, access_ended_at: ENDED },
+          company_role: null,
+          roles: ["Planner"],
+          key_endings: ["x9Q_"],
+          may_act: false,
+        },
+      ],
+    });
+    assert.deepEqual(keysOffFor(view.agents[0] ?? {}), {
+      name: "Tia Sample",
+      ended_at: ENDED,
+    });
+  });
+
+  it("says one key is off, and nothing more with no revoked key or waiting proposal", () => {
+    assert.deepEqual(keyOffNote(off(), day), {
+      title: "Key off: Tia Sample’s access ended day 2026-12-13",
+      body: "Calls from Parts Bot are refused. The same key works again if an Admin restores Tia’s access.",
+    });
+  });
+
+  it("says many keys are off, that revoked ones stay revoked, and how many proposals wait", () => {
+    const keys = [key, { ...key, id: "k2", last_four: "a1B2" }];
+    assert.deepEqual(
+      keyOffNote(off({ keys, revoked_keys: true, waiting_proposals: 3 }), day),
+      {
+        title: "Keys off: Tia Sample’s access ended day 2026-12-13",
+        body: "Calls from Parts Bot are refused. The same keys work again if an Admin restores Tia’s access. Revoked keys stay revoked. 3 proposals still wait for a person.",
+      },
+    );
+    assert.equal(
+      keyOffNote(off({ waiting_proposals: 1 }), day)?.body,
+      "Calls from Parts Bot are refused. The same key works again if an Admin restores Tia’s access. 1 proposal still waits for a person.",
+    );
+    assert.equal(
+      keyOffNote(off({ waiting_proposals: 0 }), day)?.body,
+      "Calls from Parts Bot are refused. The same key works again if an Admin restores Tia’s access.",
+    );
+  });
+
+  it("gives no note once every key is revoked, or for an agent that acts for no one", () => {
+    assert.equal(
+      keyOffNote(off({ keys: [], waiting_proposals: 2 }), day),
+      null,
+    );
+    assert.equal(keyOffNote(off({ acts_for: null }), day), null);
+  });
+
+  it("names the agents that stop working when access ends", () => {
+    assert.equal(endAccessAgentsLine("Tia Sample", []), null);
+    assert.equal(
+      endAccessAgentsLine("Tia Sample", ["Parts Bot"]),
+      "Parts Bot stops working too, until access is restored.",
+    );
+    assert.equal(
+      endAccessAgentsLine("Tia Sample", ["Parts Bot", "Shift helper"]),
+      "Parts Bot and Shift helper stop working too, until access is restored.",
+    );
+    assert.equal(
+      endAccessAgentsLine("Tia Sample", ["A bot", "B bot", "C bot"]),
+      "3 agents that act for Tia stop working too, until access is restored.",
+    );
   });
 });

@@ -387,6 +387,7 @@ export function PeopleScreen({
                           ) : null}
                           <AgentRowView
                             row={row}
+                            timeZone={site.time_zone}
                             onPress={
                               mayOpenAgent(row.id, live, memory.agents)
                                 ? () => push({ kind: "agent", id: row.id, row })

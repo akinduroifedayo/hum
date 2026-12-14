@@ -4530,6 +4530,9 @@ export const mobile = {
     "Service account · acts for nobody",
   "mobile.agents.copy.agentRow.actsFor": "Acts for {name} · own key",
   "mobile.agents.copy.agentRow.keyRevoked": "Key revoked",
+  "mobile.agents.copy.agentRow.actsForEnded":
+    "Acts for {name} · access ended {day}",
+  "mobile.agents.copy.agentRow.keyOff": { one: "Key off", other: "Keys off" },
   "mobile.agents.copy.agentRow.keyEnding": "…{lastFour}",
   "mobile.agents.copy.agentRow.noKey": "—",
   "mobile.agents.copy.agentRow.everySite": "{role} · Every site",
@@ -4550,6 +4553,8 @@ export const mobile = {
     "works for the API and the MCP server",
   "mobile.agents.copy.agentScreen.lastUsed": "Last used {time}",
   "mobile.agents.copy.agentScreen.notUsedYet": "Not used yet",
+  "mobile.agents.copy.agentScreen.offUntil":
+    "Off until {first}’s access is restored",
   "mobile.agents.copy.agentScreen.revoke": "Revoke key",
   "mobile.agents.copy.agentScreen.revoked":
     "Key revoked · {time} · its calls are refused.",

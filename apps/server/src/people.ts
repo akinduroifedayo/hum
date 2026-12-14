@@ -438,6 +438,7 @@ async function readDetail(
   // A guest holds no role, so none is given or changed here (#176).
   const editable =
     record.access_ended_at === null && record.login_kind === "staff";
+  const mayEnd = mayAct && personId !== actorId;
   return {
     ...rowFields(record, actorId, mayAct),
     // Roles change after a restore (Foundation rule 10).
@@ -448,7 +449,7 @@ async function readDetail(
           by_name: record.ended_by_name,
         }
       : null,
-    may_end: mayAct && personId !== actorId,
+    may_end: mayEnd,
     may_edit_company_role: editable && mayGiveCompanyRole(heldAt(actor, null)),
     addable_sites: editable
       ? await addableSites(db, actorId, actor, sites)
@@ -464,7 +465,22 @@ async function readDetail(
               : null,
           }
         : null,
+    ...(mayEnd ? { agents: await workingAgentsFor(db, personId) } : {}),
   };
+}
+
+/** Agents acting for the person with a working key, at every site: End access stops them (#1008). */
+async function workingAgentsFor(db: Db, personId: string): Promise<string[]> {
+  const res = await db.query<{ name: string }>(
+    `SELECT p.name FROM agent a
+     JOIN person p ON p.id = a.id AND p.deleted_at IS NULL AND p.access_ended_at IS NULL
+     WHERE a.acts_for_id = $1
+       AND EXISTS (SELECT 1 FROM agent_key k WHERE k.agent_id = a.id
+                     AND k.revoked_at IS NULL AND k.deleted_at IS NULL)
+     ORDER BY p.name, p.id`,
+    [personId],
+  );
+  return res.rows.map((r) => r.name);
 }
 
 async function visibleSite(

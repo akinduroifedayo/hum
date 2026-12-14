@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import type {
-  AgentDetail,
-  AgentKey,
-  AgentRow,
-  AgentWithKey,
-  PersonRow,
+import {
+  type AgentDetail,
+  type AgentKey,
+  type AgentRow,
+  type AgentWithKey,
+  keyOffNote,
+  type PersonRow,
 } from "@hum/session";
 import {
   actsForChoices,
@@ -16,8 +17,10 @@ import {
   agentProblemMessage,
   agentRequest,
   agentRoles,
+  agentRowSubLine,
   agentSubLine,
   filterAgents,
+  issueKeyBlocked,
   keyDetail,
   keyLastUsed,
   mayUseKeys,
@@ -28,6 +31,7 @@ import {
   rowKeyEnding,
   staleRolesMessage,
 } from "../src/agents-model.ts";
+import { shortDay } from "../src/people-model.ts";
 
 const D02 = "00000000-0000-4000-8000-000000000d02";
 const FW1 = "00000000-0000-4000-8000-000000000f01";
@@ -488,5 +492,80 @@ describe("agent page", () => {
       staleRolesMessage({ error: "no_connection" }, "Plant Copilot"),
       null,
     );
+  });
+});
+
+describe("an agent whose person's access ended (#1008)", () => {
+  const ENDED = "2026-12-08T15:00:00.000Z";
+  const lenaEnded = { id: LENA, name: "Lena Okafor", access_ended_at: ENDED };
+  const offDetail = (over: Partial<AgentDetail> = {}): AgentDetail => ({
+    ...detail,
+    name: "Lena’s assistant",
+    acts_for: lenaEnded,
+    ...over,
+  });
+  const day = (iso: string) => shortDay(iso, NOW);
+
+  it("says on the People row when access ended, and nothing new otherwise", () => {
+    assert.equal(
+      agentRowSubLine({ acts_for: lenaEnded }, NOW),
+      "Acts for Lena Okafor · access ended Dec 8",
+    );
+    assert.equal(agentRowSubLine(assistant, NOW), agentSubLine(assistant));
+    assert.equal(agentRowSubLine(copilot, NOW), agentSubLine(copilot));
+    assert.equal(
+      agentRowSubLine(
+        { acts_for: { ...lenaEnded, access_ended_at: null } },
+        NOW,
+      ),
+      "Acts for Lena Okafor · own key",
+    );
+  });
+
+  it("writes a key as off until the person's access is restored", () => {
+    assert.equal(
+      keyDetail(usedKey, NOW, TZ, offDetail()),
+      "Issued Dec 2 by Priya Natarajan · no expiry · off until Lena’s access is restored · Last used 09:12",
+    );
+    assert.equal(
+      keyDetail(usedKey, NOW, TZ, detail),
+      keyDetail(usedKey, NOW, TZ),
+    );
+  });
+
+  it("replaces Issue new key with when it can be issued", () => {
+    assert.equal(
+      issueKeyBlocked(offDetail()),
+      "You can issue a new key once Lena’s access is restored.",
+    );
+    assert.equal(issueKeyBlocked(detail), null);
+    assert.equal(issueKeyBlocked({ acts_for: assistant.acts_for }), null);
+  });
+
+  it("writes the page's note for one key, many keys, a revoked key and waiting proposals", () => {
+    assert.deepEqual(keyOffNote(offDetail(), day), {
+      title: "Key off: Lena Okafor’s access ended Dec 8",
+      body: "Calls from Lena’s assistant are refused. The same key works again if an Admin restores Lena’s access.",
+    });
+    assert.deepEqual(
+      keyOffNote(
+        offDetail({
+          keys: [usedKey, freshKey],
+          revoked_keys: true,
+          waiting_proposals: 3,
+        }),
+        day,
+      ),
+      {
+        title: "Keys off: Lena Okafor’s access ended Dec 8",
+        body: "Calls from Lena’s assistant are refused. The same keys work again if an Admin restores Lena’s access. Revoked keys stay revoked. 3 proposals still wait for a person.",
+      },
+    );
+    assert.equal(
+      keyOffNote(offDetail({ waiting_proposals: 1 }), day)?.body,
+      "Calls from Lena’s assistant are refused. The same key works again if an Admin restores Lena’s access. 1 proposal still waits for a person.",
+    );
+    assert.equal(keyOffNote(offDetail({ keys: [] }), day), null);
+    assert.equal(keyOffNote(detail, day), null);
   });
 });
