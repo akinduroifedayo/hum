@@ -254,6 +254,16 @@ const MUTANTS = {
     mutant: "complete_repeats_recorded",
     breaks: ["FixedGridOnce"],
   },
+  pm_complete_opens_behind: {
+    instance: "pm_meter",
+    mutant: "complete_repeats_recorded",
+    breaks: ["NeverBehind"],
+  },
+  pm_correct_repeats_completed: {
+    instance: "pm_meter",
+    mutant: "correct_repeats_completed",
+    breaks: ["FixedGridOnce"],
+  },
   pm_correct_by_cycle: {
     instance: "pm_meter",
     mutant: "correct_by_cycle",

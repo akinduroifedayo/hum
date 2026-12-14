@@ -412,7 +412,11 @@ ConfirmR(R, c, v) ==
       cyc == IF s.open.on THEN s.open.c ELSE s.cycle
       current == \/ Mutant = "correct_after_skip"
                  \/ s.done # NoDone /\ cyc = s.done.to /\ ~(Mutant = "correct_by_cycle" /\ s.done.late)
-      due == StepAhead(CompletionStart(s, c), MInterval, v)
+      ahead == StepAhead(CompletionStart(s, c), MInterval, v)
+      \* correct_repeats_completed: a correction that moves the due reading down counts from before
+      \* the completed order's own due reading, and only past the completion's reading.
+      due == IF Mutant = "correct_repeats_completed" /\ ahead < s.mdue
+             THEN StepAhead(s.done.mdue - MInterval, MInterval, c) ELSE ahead
       moves == current /\ Mutant # "correct_ignored" /\ due # s.mdue
       s1 == IF ~moves THEN s
             ELSE IF ~s.open.on \/ Mutant = "correct_skips_open" THEN [s EXCEPT !.mdue = due]
@@ -506,7 +510,7 @@ CorrectedDue(done, c, r) ==
        /\ \A y \in first..(x - 1) : (y - first) % MInterval = 0 => y <= r
 
 \* The caller stores what one step gives back; h0 is what the rules kept so far, s0 the PM
-\* before the step, and act what happened: "shift", "correct", "raise" or "other".
+\* before the step, and act what happened: "shift", "correct", "raise", "complete" or "other".
 Hist(R, h0, s0, act) ==
   LET recs == R.recs
       s1 == R.s
@@ -532,11 +536,17 @@ Hist(R, h0, s0, act) ==
                THEN Upto(fold.T, s1.due) ELSE fold.T
       mdues1 == IF corrects /\ s1.mdue # Null THEN Upto(fold.M, s1.mdue) ELSE fold.M
       clock(r) == IF HasTime THEN r.due ELSE r.mdue
-      ever0 == IF Shape = "both" \/ (corrects /\ CorrectedDue(s0.done, s1.lcr, s1.r) # s0.mdue) THEN {}
-               ELSE LET kept == {d + shift : d \in h0.ever} IN
-                    \* Ending a cycle works out again the points only a voided reading had passed.
-                    IF HasMeter /\ ended # {} /\ s1.mdue # Null
-                    THEN {d \in kept : d < s1.mdue \/ d <= s1.r} ELSE kept
+      moved == corrects /\ CorrectedDue(s0.done, s1.lcr, s1.r) # s0.mdue
+      ever0 == LET kept == {d + shift : d \in h0.ever} IN
+               \* Ending a cycle, or correcting its reading, works out the due points again. One above
+               \* a lower reading confirmed since can come due again; one the meter has reached cannot.
+               IF HasMeter /\ (moved \/ ended # {}) /\ s1.mdue # Null
+               THEN {d \in kept : d < s1.mdue \/ d <= s1.r} ELSE kept
+      \* Where the count of grid points starts: at the corrected due reading after a correction.
+      from1 == LET f == IF h0.from = Null THEN Null ELSE h0.from + shift IN
+               IF Shape # "meter" \/ mode # "fixed" THEN Null
+               ELSE IF moved THEN s1.mdue
+               ELSE IF f # Null /\ s1.mdue # Null /\ s1.mdue < f THEN s1.mdue ELSE f
       ever1 == IF Shape = "both" THEN {}
                ELSE ever0 \cup {clock(recs[i]) : i \in {j \in Ix(recs) : clock(recs[j]) # Null}}
       meterMoved == \/ corrects \/ act = "shift" \/ s0.mdue = Null \/ s0.mdue <= s1.r \/ ended # {}
@@ -549,9 +559,16 @@ Hist(R, h0, s0, act) ==
         \cup (IF \E e \in creates : e.c \in h0.made \/ e.c \in h0.scored \/ e.c \in cs
               THEN {"OneOpenWorkOrder"} ELSE {})
         \cup (IF \E e \in creates : e.off THEN {"OffMakesNoWorkOrder"} ELSE {})
-        \* A reading can jump past a due point that was still ahead; nothing else is made behind.
-        \cup (IF \E e \in creates : \/ HasTime /\ e.due < e.day
-                                    \/ HasMeter /\ e.mdue < e.r /\ e.mdue <= e.rb
+        \* A new reading can jump past a due point that was still ahead. A completion brings no new
+        \* reading, so the only one it may leave behind is a combined PM's, whose meter restarted
+        \* from the reading at completion with a later one already confirmed (PM rule 3, #516).
+        \cup (IF \E e \in creates :
+                   \/ HasTime /\ e.due < e.day
+                   \/ /\ HasMeter /\ e.mdue < e.r
+                      /\ ~IF act = "complete"
+                          THEN Shape = "both" /\ \E i \in ended : /\ e.mdue = recs[i].s0.r + MInterval
+                                                                /\ recs[i].s0.r < s0.r
+                          ELSE e.mdue > e.rb
               THEN {"NeverBehind"} ELSE {})
         \* A cycle the meter ended while paused or switched off restarts a fixed PM's calendar.
         \cup (IF \/ \E i \in ended, e \in effs("moved") : ~MovesOn(recs[i], e)
@@ -585,6 +602,7 @@ Hist(R, h0, s0, act) ==
       dues |-> dues1,
       mdues |-> mdues1,
       ever |-> ever1,
+      from |-> from1,
       \* Whether a cycle ended since the last completion; one recorded while an order is open has not.
       since |-> IF nDone > 0 THEN recs[Len(recs)].rk # "done"
                 ELSE h0.since \/ \E i \in Ix(recs) : ~(recs[i].rk = "due" /\ recs[i].whileOpen),
@@ -595,7 +613,7 @@ Hist(R, h0, s0, act) ==
       broken |-> h0.broken \cup stepBreaks
                  \cup UNION {Breaks(recs[i], made1) : i \in Ix(recs)},
       last |-> {[out |-> recs[i].out, rk |-> recs[i].rk, gov |-> recs[i].gov] : i \in Ix(recs)},
-      act |-> IF act = "correct" /\ ~corrects THEN "other" ELSE act,
+      act |-> IF act = "complete" \/ (act = "correct" /\ ~corrects) THEN "other" ELSE act,
       fresh |-> Shape = "meter" /\ creates # {},
       overdues |-> IF overdue1 >= 2 THEN 2 ELSE overdue1,
       pause |-> CASE h0.pause = 0 /\ pausedNow -> 1
@@ -611,7 +629,7 @@ Apply(R, act) ==
 (* --- The spec --- *)
 
 NoHistory == [woCount |-> 0, made |-> {}, scored |-> {}, dues |-> {}, mdues |-> {}, broken |-> {},
-              last |-> {}, overdues |-> 0, ever |-> {}, fresh |-> FALSE, since |-> TRUE, shift |-> 0, act |-> "other",
+              last |-> {}, overdues |-> 0, ever |-> {}, from |-> Null, fresh |-> FALSE, since |-> TRUE, shift |-> 0, act |-> "other",
               skipBack |-> FALSE, skipPaused |-> FALSE, pause |-> 0]
 
 \* startPmSchedule on day 0: startPm, then evaluate; a PM that starts switched off (an imported one,
@@ -643,7 +661,7 @@ Tick == HasTime /\ pm.day < MaxDay /\ Apply(Evaluate(Start([pm EXCEPT !.day = @ 
 Complete ==
   /\ ~pm.ended /\ pm.open.on
   /\ \E c \in (IF HasMeter THEN h.shift..pm.r ELSE {pm.r}) :
-       LET R == CompleteR(Settled, c) IN Apply(IF HasMeter THEN AdvanceR(R, pm.r) ELSE R, "other")
+       LET R == CompleteR(Settled, c) IN Apply(IF HasMeter THEN AdvanceR(R, pm.r) ELSE R, "complete")
 
 \* skip. On a PM switched off, applyPmSkip refuses every skip (pm_cycle_changed); only cancelling
 \* its open work order still ends the cycle (endPmWorkOrder), and a cancel is always a person's.
@@ -713,8 +731,9 @@ OneOutcomePerCycle ==
 \* A cycle with a work order is scored with it, never as one without.
 WorkOrderCycleScoredWithIt == "WorkOrderCycleScoredWithIt" \notin h.broken
 
-\* Never behind (PM rule 3): no work order is made for a due point already passed, unless one
-\* reading jumped past it, and with none open each trigger's due point is still ahead of its lead
+\* Never behind (PM rule 3): no work order is made for a due point already passed, unless a new
+\* reading jumped past it or a combined PM's meter restarted from an offline completion's earlier
+\* reading, and with none open each trigger's due point is still ahead of its lead
 \* point (either one makes the order, PM rule 4), or ahead of now while paused or switched off;
 \* only a floating PM paused or switched off waits for a due point to be set on resume. A PM set up
 \* switched off right at a due point keeps it: startAt drops the order startPm made and records
@@ -738,16 +757,17 @@ DueEndsOneCycle == "DueEndsOneCycle" \notin h.broken
 \* Fixed catch-up (PM rules 3, 5) on one trigger: every grid point from the first scored one up to
 \* the next due point (or the open work order's next grid point) is recorded once, or is the
 \* open work order's own; no gaps, no doubles, nothing off the grid. On a meter the grid shifts
-\* with a rollover, and the count starts again when a corrected completion moves the due reading. A
-\* point that only a voided reading passed may be recorded again once a cycle ends; one the meter
-\* has passed may not.
+\* with a rollover, and the count of gaps starts again when a corrected completion moves the due
+\* reading. A point above a lower reading confirmed since, by a void or not, may be recorded again
+\* once a cycle ends or its reading is corrected; one at or below the last reading may not (PM
+\* rule 10, #516).
 OnGrid(d) == IF HasTime THEN (d - anchor) % Interval = 0 ELSE (d - h.shift) % MInterval = 0
 FixedGridOnce ==
   Shape # "both" /\ mode = "fixed" /\ ~pm.ended /\ (h.ever # {} \/ pm.open.on) =>
     LET own == IF HasTime THEN pm.open.due ELSE pm.open.mdue
         D == h.ever \cup (IF pm.open.on THEN {own} ELSE {})
         until == IF pm.open.on THEN pm.open.next ELSE IF HasTime THEN pm.due ELSE pm.mdue
-        from == CHOOSE m \in D : \A d \in D : m <= d
+        from == IF h.from # Null THEN h.from ELSE CHOOSE m \in D : \A d \in D : m <= d
     IN /\ pm.open.on => own \notin h.ever
        /\ \A d \in D : OnGrid(d) /\ d < until
        /\ \A g \in from..(until - 1) : OnGrid(g) => g \in D
