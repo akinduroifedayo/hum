@@ -313,6 +313,15 @@ describe("PM page: meter-only", () => {
     const [note] = named(drawn, "Note");
     assert.match(String(note?.body), /WO-1240/);
     assert.match(String(note?.body), /14,540 hr/);
+
+    const waiting = page(
+      entryOf(synced({ ...noTime, mode: "floating", next_due_reading: null }), {
+        orders: [order()],
+      }),
+      detail,
+    ).drawn;
+    assert.equal(row(waiting, "Next due")?.[1], pmCopy.afterCompletion);
+    assert.match(String(named(waiting, "Note")[0]?.body), /14,540 hr/);
   });
 
   it("names the reading and how the cycle ended in history", () => {

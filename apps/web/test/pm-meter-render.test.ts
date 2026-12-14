@@ -291,6 +291,7 @@ describe("PM page and register (#519)", () => {
         today,
         timeZone,
         openCode: null,
+        noPoint: "",
       }),
     );
     assert.equal(html.match(/class="pm-due-row"/g)?.length, 2);

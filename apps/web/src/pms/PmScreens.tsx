@@ -751,6 +751,7 @@ function PmRecord({
                 today={today}
                 timeZone={timeZone}
                 openCode={detail.open?.code ?? null}
+                noPoint={nextText(view.next, today)}
               />
             ) : (
               <p

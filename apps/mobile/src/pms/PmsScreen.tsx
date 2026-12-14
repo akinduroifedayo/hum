@@ -1265,27 +1265,21 @@ function PageBody({
           />
         </View>
       ) : null}
-      {entry.due.rows.length > 0 ? (
-        <PmNextDue
-          view={entry.due}
-          timeZone={data.timeZone}
-          openCode={anyOpen?.code ?? null}
-          note={
-            meterNote && meter
-              ? {
-                  note: meterNote,
-                  meter: meter.name,
-                  unit: meter.unit,
-                  pm: pm.code ?? pm.title,
-                }
-              : null
-          }
-        >
-          {openRow}
-          <LastOutcomeRow last={view.last} unit={cycleUnit} />
-        </PmNextDue>
-      ) : (
-        <Section>
+      <PmNextDue
+        view={entry.due}
+        timeZone={data.timeZone}
+        openCode={anyOpen?.code ?? null}
+        note={
+          meterNote && meter
+            ? {
+                note: meterNote,
+                meter: meter.name,
+                unit: meter.unit,
+                pm: pm.code ?? pm.title,
+              }
+            : null
+        }
+        noPoint={
           <InfoRow
             label={pmCopy.nextDue}
             value={nextText(view.next)}
@@ -1297,10 +1291,11 @@ function PageBody({
             trailing={<StatusPill pill={statePill(view)} />}
             plain
           />
-          {openRow}
-          <LastOutcomeRow last={view.last} unit={cycleUnit} />
-        </Section>
-      )}
+        }
+      >
+        {openRow}
+        <LastOutcomeRow last={view.last} unit={cycleUnit} />
+      </PmNextDue>
       {skipTarget || editable || offer ? (
         <View style={[styles.actions, pad]}>
           {skipTarget ? (

@@ -578,7 +578,8 @@ export function pmView<P extends PmRow = Pm>(
               group_key:
                 pm.group_key ?? pmGroupKey(pm.asset_id, pm.next_due_on),
             }
-          : pm.mode === "floating" && (facts.open || pm.open_due_on)
+          : pm.mode === "floating" &&
+              (facts.open || pm.open_due_on || pm.open_due_reading != null)
             ? { kind: "after_completion" }
             : { kind: "not_scheduled" };
   return {

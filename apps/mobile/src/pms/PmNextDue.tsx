@@ -28,6 +28,7 @@ export function PmNextDue({
   timeZone,
   openCode,
   note,
+  noPoint,
   children,
 }: {
   view: PmDueView;
@@ -41,6 +42,8 @@ export function PmNextDue({
     unit: string;
     pm: string;
   } | null;
+  /** The row to show when there is no next due point: `After completion`, or why it ended. */
+  noPoint: ReactNode;
   children?: ReactNode;
 }) {
   const rows = nextDueRows(view, { timeZone });
@@ -58,10 +61,10 @@ export function PmNextDue({
           body={shown.body}
         />
       ) : null}
-      <Section title={pmCopy.nextDue}>
-        {rows.map((row) => (
-          <DueRow key={row.key} row={row} />
-        ))}
+      <Section {...(rows.length > 0 ? { title: pmCopy.nextDue } : {})}>
+        {rows.length > 0
+          ? rows.map((row) => <DueRow key={row.key} row={row} />)
+          : noPoint}
         {children}
       </Section>
       {footer ? <Footnote>{footer}</Footnote> : null}

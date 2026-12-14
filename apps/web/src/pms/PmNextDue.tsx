@@ -19,16 +19,22 @@ export function PmNextDue({
   today,
   timeZone,
   openCode,
+  noPoint,
 }: {
   view: PmDueView;
   today: string;
   timeZone: string;
+  /** What to read when there is no next due point: `After completion`, or why it ended. */
+  noPoint: string;
   /** The open work order's code, for the footer and the held line. */
   openCode: string | null;
 }) {
   const footer = dueFooterText(view, openCode);
   return (
     <>
+      {view.rows.length === 0 ? (
+        <p className="pm-readout-words">{noPoint}</p>
+      ) : null}
       <ul className="pm-due-rows">
         {view.rows.map((row) => {
           const text = dueRowText(row, today, timeZone);

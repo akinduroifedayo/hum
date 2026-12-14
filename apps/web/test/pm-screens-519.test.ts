@@ -378,6 +378,34 @@ describe("PM page with meter triggers (#519)", () => {
     assert.match(next, /12 Feb 2027/);
   });
 
+  it("says why a floating or ended meter PM has no next due point", () => {
+    const next = (html: string) =>
+      html.slice(html.indexOf("Next due"), html.indexOf("Open work order"));
+    const floating = meterOnlyRow({
+      mode: "floating",
+      next_due_reading: null,
+      open_due_reading: 14_520,
+      triggers: null,
+    });
+    const page = { kind: "page", id: PM } as const;
+    assert.match(
+      next(render(page, { detail: detailOf(floating, { open: meterOrder }) })),
+      /After completion/,
+    );
+    assert.match(
+      next(
+        render(page, {
+          detail: detailOf(meterOnlyRow({ state: "ended", triggers: null })),
+        }),
+      ),
+      /Ended/,
+    );
+    assert.match(
+      render({ kind: "list" }, { list: [floating] }),
+      /After completion/,
+    );
+  });
+
   it("says why there is no forecast and gives no chip", () => {
     const pm = meterOnlyRow({
       triggers: {
