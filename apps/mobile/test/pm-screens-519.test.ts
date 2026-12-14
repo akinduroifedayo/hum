@@ -5,6 +5,9 @@ import { t as sessionText } from "@hum/i18n/session";
 import type { PmOutcome, PmRow, WorkOrder } from "@hum/session";
 import * as session from "@hum/session";
 import { spacing } from "@hum/tokens";
+import { defaultPmsCopy } from "../src/asset-types/copy.ts";
+import { readingText } from "../src/meters/copy.ts";
+import { assetPmsFoot, assetPmsLook } from "../src/pms/asset-pms-look.ts";
 import * as contents from "../src/pms/contents.ts";
 import { pmCopy, pmFieldProblemText } from "../src/pms/copy.ts";
 import * as meterForm from "../src/pms/meter-form.ts";
@@ -891,5 +894,76 @@ describe("a meter or combined PM that is paused or switched (#519 with #520)", (
       orders: [order()],
     });
     assert.deepEqual(model.stateNotes(entry, "UTC"), []);
+  });
+});
+
+describe("the asset's page: PM rows (#1057)", () => {
+  const drawnRow = (
+    pm: PmRow,
+    meters = new Map([[RUN_HOURS, info(14_280, 11.3)]]),
+  ) => {
+    const drawn = last(
+      mount(world, "pms/AssetPmsSection.tsx", "AssetPmsSection", {
+        ...extra,
+        assetPmsLook,
+        assetPmsFoot,
+        defaultPmsCopy,
+        readingText,
+      }).show(() => ({
+        data: {
+          ...data(),
+          today,
+          held: true,
+          facts: {
+            nodes: [node(pm)],
+            outcomes: [],
+            orders: [],
+            assets: [asset],
+            siteShare: 0.1,
+            meters,
+            today,
+          },
+        },
+        asset: { id: ASSET, name: "Air Compressor AC-2" },
+        types: [],
+        onOpen: () => {},
+        onOpenWorkOrder: () => {},
+        onMessage: () => {},
+      })),
+    );
+    const spoken = drawn.parts
+      .filter((p) => p.type === "Press")
+      .map((p) => String(p.props.label));
+    const line = drawn.parts.find(
+      (p) =>
+        p.type === "HumText" && words(p.props.children).startsWith("Every"),
+    );
+    assert.equal(line?.props.lines, undefined, "the line wraps");
+    return { line: words(line?.props.children), spoken };
+  };
+
+  it("works out a synced meter or combined PM's timing from this phone's readings", () => {
+    const meterLine = "Every 500 hr · Next due 14,520 hr · about 29 Dec";
+    const only = drawnRow(synced(noTime));
+    assert.equal(only.line, meterLine);
+    assert.ok(only.spoken.some((label) => label.endsWith(meterLine)));
+    assert.equal(
+      drawnRow(synced()).line,
+      "Every 90 days or 500 hr · Next due 14,520 hr · about 29 Dec, or 12 Feb 2027",
+    );
+    assert.equal(
+      drawnRow(
+        synced(),
+        new Map([[RUN_HOURS, info(null, null, "no_readings")]]),
+      ).line,
+      "Every 90 days or 500 hr · Next due 12 Feb 2027, or 14,520 hr · No forecast · No readings yet",
+    );
+  });
+
+  it("keeps a time-only PM's line, with the year when it isn't this one", () => {
+    assert.equal(
+      drawnRow(timeOnly()).line,
+      "Every 90 days · Next due Fri 12 Feb 2027",
+    );
   });
 });

@@ -3,7 +3,6 @@ import {
   assetPmDetail,
   assetPmSwitchLabel,
   assetPms,
-  dayLabel,
   defaultPmText,
   type PmSwitchMove,
   pmSwitchLabel,
@@ -15,6 +14,7 @@ import { StyleSheet, View } from "react-native";
 import { defaultPmsCopy } from "../asset-types/copy.ts";
 import { SecondaryAction, Section, TextAction } from "../asset-types/ui";
 import { RowPill } from "../locations/LocationRow";
+import { readingText } from "../meters/copy.ts";
 import { Icon } from "../shell/icons";
 import type { PmsOpen } from "../shell/pm-trail.ts";
 import { HumText, Press, useShell } from "../shell/ui";
@@ -146,7 +146,10 @@ export function AssetPmsSection({
           {section.rows.map((entry) => {
             const pm = entry.node.pm;
             const pill = statePill(entry.view);
-            const detail = assetPmDetail(pm, dayLabel);
+            const detail = assetPmDetail(entry.view.pm, entry.due, {
+              today: data.today,
+              reading: readingText,
+            });
             const move = denied
               ? null
               : pmSwitchOffer(entry.view, data.may, data.online);

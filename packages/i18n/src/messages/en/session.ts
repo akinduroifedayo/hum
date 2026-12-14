@@ -1350,6 +1350,8 @@ export const session = {
   "session.pm-meter.register.sameDay": "or {reading} · about the same day",
   "session.pm-meter.register.orAbout": "or {reading} · about {date}",
   "session.pm-meter.register.about": "About {date}",
+  "session.pm-meter.asset.every": "Every {reading}",
+  "session.pm-meter.asset.points": "{first}, {second}",
   "session.pm-meter.compact.no_readings": "No forecast · No readings yet",
   "session.pm-meter.compact.no_confirmed":
     "No forecast · No confirmed reading yet",

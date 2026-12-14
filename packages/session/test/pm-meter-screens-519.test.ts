@@ -100,6 +100,31 @@ describe("pmPreview for meter and combined drafts", () => {
     assert.equal(p.tolerance.reading, 50);
   });
 
+  it("gives a weekly time trigger a day each side and leaves the meter's window", () => {
+    const weekly = (siteShare: number) =>
+      ready(
+        pmPreview(
+          draft({ trigger: "both", interval_days: "7", lead_days: "0" }),
+          { today, siteShare, meter: info(14_280, 11.3) },
+        ),
+      );
+    const p = weekly(0.1);
+    assert.deepEqual(p.time, {
+      due_on: "2026-12-15",
+      order_on: "2026-12-15",
+      on_time_from: "2026-12-14",
+      on_time_through: "2026-12-16",
+    });
+    assert.equal(p.tolerance.days, 1);
+    assert.equal(p.meter.on_time_from, 14_730);
+    assert.equal(p.meter.on_time_through, 14_830);
+    assert.equal(p.tolerance.reading, 50);
+    const none = weekly(0);
+    assert.equal(none.time?.on_time_from, "2026-12-15");
+    assert.equal(none.time?.on_time_through, "2026-12-15");
+    assert.equal(none.tolerance.days, 0);
+  });
+
   it("names time first when the meter's forecast date is later", () => {
     const p = ready(
       pmPreview(draft({ trigger: "both" }), {

@@ -8,6 +8,7 @@ import pg from "pg";
 import { dispatchEvents } from "../src/notifications.ts";
 import { runPmSweep } from "../src/pms.ts";
 import { REVIEW_UNDO_GRACE_MS } from "../src/sync.ts";
+import { insertWorkOrder } from "../src/work-orders.ts";
 import {
   noCloseOutRequired,
   readyToSchedule,
@@ -369,6 +370,105 @@ it("uses floating schedules and keeps the issued work order's tolerance", async 
   const order = await api("Viewer", "GET", `/api/work-orders/${wo}`);
   assert.equal(order.work_order.pm.on_time_from, on(9));
   assert.equal(order.work_order.pm.on_time_through, on(11));
+});
+
+it("a 7-day PM's work order records one day each side, shows the day before to the day after, and is scored on it (PM rule 7, #1042)", async () => {
+  for (const scenario of [
+    { day: 8, outcome: "on_time" },
+    { day: 9, outcome: "late" },
+  ]) {
+    clock = date(6);
+    const { pm } = await make(await makeAsset(`Weekly ${scenario.day}`), {
+      interval_days: 7,
+      lead_days: 3,
+    });
+    const detail = await api("Viewer", "GET", path(pm.id));
+    assert.equal(detail.open_work_order.pm_due_on, on(7));
+    assert.equal(detail.open_work_order.pm_tolerance_days, 1);
+    const id = detail.open_work_order.id;
+    const order = (await api("Viewer", "GET", `/api/work-orders/${id}`))
+      .work_order;
+    assert.equal(order.pm.on_time_from, on(6));
+    assert.equal(order.pm.on_time_through, on(8));
+    await start(id);
+    await sweep(scenario.day);
+    await move(id, "complete", "in_progress", "Technician");
+    const after = await api("Viewer", "GET", path(pm.id));
+    assert.deepEqual(
+      after.outcomes.map((o: { outcome: string }) => o.outcome),
+      [scenario.outcome],
+    );
+  }
+});
+
+it("a work order that recorded 0.7 days before #1042 keeps its due day only and is scored late the day after", async () => {
+  clock = date(2);
+  const asset = await makeAsset("Weekly before");
+  const { pm } = await make(asset, { interval_days: 7, lead_days: 3 });
+  assert.equal((await api("Viewer", "GET", path(pm.id))).open_work_order, null);
+  const id = await withActor(h.appPool, h.admin, async (tx) => {
+    const found = await tx.client.query(
+      `SELECT p.schedule, a.location_id, v.id AS version_id, v.number
+        FROM pm p JOIN asset a ON a.id = p.asset_id
+        JOIN pm_version v ON v.pm_id = p.id
+        WHERE p.id=$1 ORDER BY v.number DESC LIMIT 1`,
+      [pm.id],
+    );
+    const { schedule, location_id, version_id, number } = found.rows[0];
+    const made = await insertWorkOrder(
+      tx,
+      people.get("Planner")?.id ?? "",
+      site,
+      {
+        asset_id: asset,
+        location_id,
+        title: pm.title,
+        work_type: "preventive",
+        sub_type_id: null,
+        description: null,
+        estimated_hours: null,
+        urgency: "normal",
+      },
+      null,
+      {
+        pm_id: pm.id,
+        pm_cycle_index: 1,
+        pm_due_on: on(7),
+        pm_version: number,
+        pm_version_id: version_id,
+        pm_tolerance_days: 0.1 * 7,
+        planned_parts: "[]",
+        crew_id: null,
+      },
+    );
+    await updateRecord(tx, "pm", pm.id, {
+      schedule: JSON.stringify({
+        ...schedule,
+        open: {
+          cycle: 1,
+          created_day: schedule.day,
+          due_day: schedule.time_due,
+          due_reading: null,
+          next_grid: schedule.time_due + 7,
+          asset_paused: false,
+          checkpoints: [],
+        },
+      }),
+    });
+    return made.id;
+  });
+  const order = (await api("Viewer", "GET", `/api/work-orders/${id}`))
+    .work_order;
+  assert.equal(order.pm.on_time_from, on(7));
+  assert.equal(order.pm.on_time_through, on(7));
+  await start(id);
+  await sweep(8);
+  await move(id, "complete", "in_progress", "Technician");
+  const after = await api("Viewer", "GET", path(pm.id));
+  assert.deepEqual(
+    after.outcomes.map((o: { outcome: string }) => o.outcome),
+    ["late"],
+  );
 });
 
 it("records a person cancelling as skipped and a skip cancels the issued order", async () => {
