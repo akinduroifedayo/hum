@@ -62,8 +62,11 @@
   grid-template-columns: auto minmax(0, 1fr);
   gap: 2px var(--space-sm);
 }
+.pm-due-row > * {
+  grid-column: 2;
+}
 .pm-due-row > svg {
-  grid-row: span 4;
+  grid-area: 1 / 1;
   color: var(--text-secondary);
 }
 .pm-due-point {
