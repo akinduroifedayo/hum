@@ -120,7 +120,7 @@ export function whenText(at: string, timeZone: string, now: Date): string {
 
 /**
  * One active key: `Key ending in` + the mono four, then
- * `Issued 2 Dec by Priya Natarajan · no expiry · works for the API · Last used 09:12`.
+ * `Issued 2 Dec by Priya Natarajan · no expiry · works for the API and the MCP server · Last used 09:12`.
  */
 export function keyLine(
   key: AgentKey,

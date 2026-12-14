@@ -95,7 +95,7 @@ export function whenShort(iso: string, now: Date, timeZone: string): string {
     : shortDay(iso, now, undefined, timeZone);
 }
 
-/** The key line's detail: `Issued Dec 2 by Priya Natarajan · no expiry · works for the API · Last used 09:12`. */
+/** The key line's detail: `Issued Dec 2 by Priya Natarajan · no expiry · works for the API and the MCP server · Last used 09:12`. */
 export function keyDetail(key: AgentKey, now: Date, timeZone: string): string {
   const day = shortDay(key.issued_at, now, undefined, timeZone);
   return [

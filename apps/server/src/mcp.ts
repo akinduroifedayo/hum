@@ -1,0 +1,426 @@
+import {
+  agentProposalSourceKinds,
+  COMMENT_TABLES,
+  type editableWorkOrderFields,
+  MAX_PROPOSAL_REASON_LENGTH,
+  type planFields,
+  priorities,
+  urgencies,
+  workTypes,
+} from "@hum/session";
+import {
+  createMcpHandler,
+  fromJsonSchema,
+  type JsonSchemaType,
+  type JsonSchemaValidator,
+  type jsonSchemaValidator,
+  McpServer,
+} from "@modelcontextprotocol/server";
+
+/**
+ * Hum's MCP server (#574). Each tool is one existing `/api` call, made by
+ * `callApi` as the same agent, so the API's own rules and answers apply.
+ */
+export type CallApi = (
+  method: "GET" | "POST" | "PATCH",
+  path: string,
+  body?: unknown,
+) => Promise<Response>;
+
+type Args = Record<string, unknown>;
+type ApiCall = { method: "GET" | "POST" | "PATCH"; path: string; body?: Args };
+
+interface Tool {
+  name: string;
+  title: string;
+  description: string;
+  input: JsonSchemaType;
+  read: boolean;
+  call: (args: Args) => ApiCall;
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+// Anything but a UUID becomes one segment the API answers with its own not_found.
+const pathId = (value: unknown) =>
+  typeof value === "string" && UUID.test(value) ? value : "not-a-uuid";
+
+function withQuery(path: string, params: Args) {
+  const query = new URLSearchParams();
+  for (const [name, value] of Object.entries(params))
+    if (value !== undefined && value !== null) query.set(name, String(value));
+  const text = query.toString();
+  return text ? `${path}?${text}` : path;
+}
+
+// i18n-ignore: protocol text for a program, not words for a person
+const uuid = { type: "string", format: "uuid" } as const;
+
+function object(
+  properties: Record<string, JsonSchemaType>,
+  required: string[] = [],
+): JsonSchemaType {
+  return { type: "object", properties, required, additionalProperties: false };
+}
+
+// i18n-ignore: protocol text for a program, not words for a person
+const siteId = { ...uuid, description: "The site's id, from list_sites." };
+
+// i18n-ignore: protocol text for a program, not words for a person
+const workOrderId = { ...uuid, description: "The work order's id." };
+
+// i18n-ignore: protocol text for a program, not words for a person
+const why: Record<string, JsonSchemaType> = {
+  reason: {
+    type: "string",
+    minLength: 1,
+    maxLength: MAX_PROPOSAL_REASON_LENGTH,
+    description:
+      "Why you propose this, for the person who decides. Every proposal needs one.",
+  },
+  sources: {
+    type: "array",
+    maxItems: 20,
+    description: "Optional records you based this on.",
+    items: object(
+      {
+        kind: { type: "string", enum: [...agentProposalSourceKinds] },
+        id: uuid,
+      },
+      ["kind", "id"],
+    ),
+  },
+};
+
+const nullable = (schema: JsonSchemaType): JsonSchemaType => ({
+  anyOf: [schema, { type: "null" }],
+});
+
+// i18n-ignore: protocol text for a program, not words for a person
+const workOrderFields: Record<
+  (typeof editableWorkOrderFields)[number],
+  JsonSchemaType
+> = {
+  title: { type: "string" },
+  work_type: { type: "string", enum: [...workTypes] },
+  sub_type_id: nullable({
+    ...uuid,
+    description: "A sub-type of the work type, from list_work_orders.",
+  }),
+  description: nullable({ type: "string" }),
+  estimated_hours: nullable({ type: "number" }),
+};
+
+// i18n-ignore: protocol text for a program, not words for a person
+const planFieldSchemas: Record<(typeof planFields)[number], JsonSchemaType> = {
+  lead_id: nullable({
+    ...uuid,
+    description: "A person, from list_work_orders.",
+  }),
+  assignee_ids: {
+    type: "array",
+    items: uuid,
+    description: "People, from list_work_orders.",
+  },
+  crew_id: nullable({ ...uuid, description: "A crew, from list_work_orders." }),
+  scheduled_day: nullable({ type: "string", format: "date" }),
+  scheduled_shift_id: nullable({
+    ...uuid,
+    description: "A shift, from list_work_orders.",
+  }),
+  scheduled_start_time: nullable({
+    type: "string",
+    pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+    description: "HH:MM",
+  }),
+};
+
+function bodyOf(args: Args, pathArg: string) {
+  const { [pathArg]: _, ...body } = args;
+  return body;
+}
+
+// i18n-ignore: protocol text for a program, not words for a person
+const TOOLS: readonly Tool[] = [
+  {
+    name: "list_sites",
+    title: "List sites",
+    description: "The sites this agent can read, with their ids.",
+    input: object({}),
+    read: true,
+    call: () => ({ method: "GET", path: "/api/sites" }),
+  },
+  {
+    name: "list_work_orders",
+    title: "List work orders",
+    description:
+      "A site's work orders. Also returns the site's shifts, crews, people and sub-types, for planning proposals.",
+    input: object({ site_id: siteId }, ["site_id"]),
+    read: true,
+    call: (a) => ({
+      method: "GET",
+      path: `/api/sites/${pathId(a.site_id)}/work-orders`,
+    }),
+  },
+  {
+    name: "get_work_order",
+    title: "Get a work order",
+    description: "One work order in full.",
+    input: object({ work_order_id: workOrderId }, ["work_order_id"]),
+    read: true,
+    call: (a) => ({
+      method: "GET",
+      path: `/api/work-orders/${pathId(a.work_order_id)}`,
+    }),
+  },
+  {
+    name: "get_work_order_labour",
+    title: "Get a work order's labour",
+    description:
+      "Time logged on a work order. Labour cost shows only where this agent's role may see money at the site.",
+    input: object({ work_order_id: workOrderId }, ["work_order_id"]),
+    read: true,
+    call: (a) => ({
+      method: "GET",
+      path: `/api/work-orders/${pathId(a.work_order_id)}/labour`,
+    }),
+  },
+  {
+    name: "list_assets",
+    title: "List assets",
+    description: "A site's assets.",
+    input: object({ site_id: siteId }, ["site_id"]),
+    read: true,
+    call: (a) => ({
+      method: "GET",
+      path: `/api/sites/${pathId(a.site_id)}/assets`,
+    }),
+  },
+  {
+    name: "get_asset",
+    title: "Get an asset",
+    description: "One asset in full.",
+    input: object({ asset_id: { ...uuid, description: "The asset's id." } }, [
+      "asset_id",
+    ]),
+    read: true,
+    call: (a) => ({ method: "GET", path: `/api/assets/${pathId(a.asset_id)}` }),
+  },
+  {
+    name: "list_locations",
+    title: "List locations",
+    description: "A site's locations.",
+    input: object({ site_id: siteId }, ["site_id"]),
+    read: true,
+    call: (a) => ({
+      method: "GET",
+      path: `/api/sites/${pathId(a.site_id)}/locations`,
+    }),
+  },
+  {
+    name: "list_requests",
+    title: "List requests",
+    description: "A site's maintenance requests.",
+    input: object({ site_id: siteId }, ["site_id"]),
+    read: true,
+    call: (a) => ({
+      method: "GET",
+      path: `/api/sites/${pathId(a.site_id)}/requests`,
+    }),
+  },
+  {
+    name: "list_comments",
+    title: "List comments",
+    description: "The comments on one record.",
+    input: object(
+      {
+        record_type: { type: "string", enum: [...COMMENT_TABLES] },
+        record_id: { ...uuid, description: "The record's id." },
+      },
+      ["record_type", "record_id"],
+    ),
+    read: true,
+    call: (a) => ({
+      method: "GET",
+      path: withQuery("/api/comments", {
+        table: a.record_type,
+        record: a.record_id,
+      }),
+    }),
+  },
+  {
+    name: "list_my_proposals",
+    title: "List my proposals",
+    description:
+      "This agent's own proposals, newest first, each with its outcome once a person decides.",
+    input: object({
+      before: {
+        ...uuid,
+        description: "For the next page: the id of the last proposal you have.",
+      },
+    }),
+    read: true,
+    call: (a) => ({
+      method: "GET",
+      path: withQuery("/api/agent-proposals/mine", { before: a.before }),
+    }),
+  },
+  {
+    name: "propose_work_order",
+    title: "Propose a work order",
+    description:
+      "Proposes a new work order at a site. Nothing is created until a person confirms it; the person also picks the urgency.",
+    input: object(
+      {
+        site_id: siteId,
+        id: {
+          ...uuid,
+          description:
+            "Optional. The proposal's id, and the work order's id once confirmed. Sending the same id and content again returns the same proposal, so a retry is safe.",
+        },
+        asset_id: nullable({
+          ...uuid,
+          description: "Give an asset or a location.",
+        }),
+        location_id: nullable({
+          ...uuid,
+          description: "Give an asset or a location.",
+        }),
+        ...workOrderFields,
+        urgency: {
+          type: "string",
+          enum: [...urgencies],
+          description: "Your suggestion; a person picks the urgency.",
+        },
+        ...why,
+      },
+      ["site_id", "title", "work_type", "urgency", "reason"],
+    ),
+    read: false,
+    call: (a) => ({
+      method: "POST",
+      path: `/api/sites/${pathId(a.site_id)}/work-orders`,
+      body: bodyOf(a, "site_id"),
+    }),
+  },
+  {
+    name: "propose_work_order_changes",
+    title: "Propose work order changes",
+    description:
+      "Proposes changes to a work order's details, assignment or schedule. Nothing changes until a person confirms.",
+    input: object(
+      {
+        work_order_id: workOrderId,
+        ...workOrderFields,
+        ...planFieldSchemas,
+        ...why,
+      },
+      ["work_order_id", "reason"],
+    ),
+    read: false,
+    call: (a) => ({
+      method: "PATCH",
+      path: `/api/work-orders/${pathId(a.work_order_id)}`,
+      body: bodyOf(a, "work_order_id"),
+    }),
+  },
+  {
+    name: "propose_priority",
+    title: "Propose a priority",
+    description:
+      "Proposes overriding a work order's priority. Nothing changes until a person confirms.",
+    input: object(
+      {
+        work_order_id: workOrderId,
+        from: {
+          type: "integer",
+          enum: [...priorities],
+          description: "The priority the work order has now.",
+        },
+        to: { type: "integer", enum: [...priorities] },
+        ...why,
+      },
+      ["work_order_id", "from", "to", "reason"],
+    ),
+    read: false,
+    call: (a) => ({
+      method: "POST",
+      path: `/api/work-orders/${pathId(a.work_order_id)}/priority`,
+      body: bodyOf(a, "work_order_id"),
+    }),
+  },
+];
+
+// i18n-ignore: protocol text for a program, not words for a person
+const INSTRUCTIONS =
+  "Hum is a maintenance management system (CMMS) for plant maintenance teams: sites, work orders, assets, locations, requests and comments. Each tool makes one Hum API call as this agent, within its roles at each site, and returns the API's JSON answer. A write never changes a record: it becomes a proposal that a person confirms or rejects, and list_my_proposals shows the outcome. Every proposal needs a reason; sources are optional. Other writes are not yet for agents.";
+
+// Hum's API judges every argument, so a missing reason gets its own reason_required.
+const acceptAll: jsonSchemaValidator = {
+  getValidator<T>(): JsonSchemaValidator<T> {
+    return (input) => ({
+      valid: true,
+      data: input as T,
+      errorMessage: undefined,
+    });
+  },
+};
+
+const argsOf = (value: unknown): Args =>
+  value !== null && typeof value === "object" && !Array.isArray(value)
+    ? (value as Args)
+    : {};
+
+async function resultText(res: Response) {
+  const text = await res.text();
+  try {
+    JSON.parse(text);
+    return text;
+  } catch {
+    // i18n-ignore: protocol text for a program, not words for a person
+    return `Hum answered HTTP ${res.status} with no JSON body.`;
+  }
+}
+
+function server(callApi: CallApi) {
+  const mcp = new McpServer(
+    { name: "hum", version: "0.0.0" },
+    { instructions: INSTRUCTIONS },
+  );
+  for (const tool of TOOLS)
+    mcp.registerTool(
+      tool.name,
+      {
+        title: tool.title,
+        description: tool.description,
+        inputSchema: fromJsonSchema<Args>(tool.input, acceptAll),
+        annotations: tool.read
+          ? { readOnlyHint: true }
+          : { readOnlyHint: false, destructiveHint: false },
+      },
+      async (args) => {
+        const { method, path, body } = tool.call(argsOf(args));
+        const res = await callApi(method, path, body);
+        return {
+          content: [{ type: "text", text: await resultText(res) }],
+          isError: !res.ok,
+        };
+      },
+    );
+  return mcp;
+}
+
+/** One HTTP request, served statelessly; `body` is the parsed JSON-RPC message. */
+export function serveMcp(
+  request: Request,
+  body: unknown,
+  callApi: CallApi,
+): Promise<Response> {
+  const handler = createMcpHandler(() => server(callApi), {
+    responseMode: "json",
+    maxSubscriptions: 0,
+    logger: {},
+    onerror: (error) => console.error(`mcp: ${error.name}`),
+  });
+  return handler.fetch(request, { parsedBody: body });
+}

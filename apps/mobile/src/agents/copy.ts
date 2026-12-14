@@ -41,7 +41,7 @@ export const agentScreen = {
   issuedBy: (day: string, name: string) =>
     t("mobile.agents.copy.agentScreen.issuedBy", { day, name }),
   noExpiry: t("mobile.agents.copy.agentScreen.noExpiry"),
-  worksFor: t("mobile.agents.copy.agentScreen.worksFor"),
+  worksFor: t("mobile.agents.copy.agentScreen.worksForV2"),
   lastUsed: (time: string) =>
     t("mobile.agents.copy.agentScreen.lastUsed", { time }),
   notUsedYet: t("mobile.agents.copy.agentScreen.notUsedYet"),
@@ -73,7 +73,7 @@ export const onlyAdmin = {
 
 export const revokeKey = {
   title: (name: string) => t("mobile.agents.copy.revokeKey.title", { name }),
-  body: t("mobile.agents.copy.revokeKey.body"),
+  body: t("mobile.agents.copy.revokeKey.bodyV2"),
   keep: t("mobile.agents.copy.revokeKey.keep"),
   revoke: t("mobile.agents.copy.revokeKey.revoke"),
   /** For "Your roles at <site> no longer let you …". */

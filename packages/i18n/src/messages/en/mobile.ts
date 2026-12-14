@@ -4549,7 +4549,8 @@ export const mobile = {
   "mobile.agents.copy.agentScreen.issued": "Issued {day}",
   "mobile.agents.copy.agentScreen.issuedBy": "Issued {day} by {name}",
   "mobile.agents.copy.agentScreen.noExpiry": "no expiry",
-  "mobile.agents.copy.agentScreen.worksFor": "works for the API",
+  "mobile.agents.copy.agentScreen.worksForV2":
+    "works for the API and the MCP server",
   "mobile.agents.copy.agentScreen.lastUsed": "Last used {time}",
   "mobile.agents.copy.agentScreen.notUsedYet": "Not used yet",
   "mobile.agents.copy.agentScreen.revoke": "Revoke key",
@@ -4571,7 +4572,8 @@ export const mobile = {
   "mobile.agents.copy.onlyAdmin.listTwo": "{first} and {last}",
   "mobile.agents.copy.onlyAdmin.listMany": "{rest} and {last}",
   "mobile.agents.copy.revokeKey.title": "Revoke {name}’s key?",
-  "mobile.agents.copy.revokeKey.body": "Its next call is refused.",
+  "mobile.agents.copy.revokeKey.bodyV2":
+    "Its next call is refused, on the API and the MCP server.",
   "mobile.agents.copy.revokeKey.keep": "Keep key",
   "mobile.agents.copy.revokeKey.revoke": "Revoke key",
   "mobile.agents.copy.revokeKey.refused": "revoke this agent’s key",
