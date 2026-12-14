@@ -123,12 +123,12 @@ export function PmMeterNoteView({
   timeZone: string;
 }) {
   const text = meterNoteText(note, { pm, meter, unit, timeZone });
-  if (!text || (!text.title && !text.body)) return null;
+  if (!text) return null;
   return (
     <div className="pm-state-note" role="note">
       <Icon id="reading" size={16} />
       <p>
-        {text.title ? <strong>{text.title}. </strong> : null}
+        <strong>{text.title}. </strong>
         {text.body}
       </p>
     </div>

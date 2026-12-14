@@ -459,6 +459,29 @@ describe("PM page with meter triggers (#519)", () => {
     assert.doesNotMatch(shown, /14,000 hr|at 14,020 hr|% of 500 hr/);
   });
 
+  it("leads Last outcome with the failed steps of a completed cycle (#1059)", () => {
+    const ran = { ...metered, outcome: "late", ended_on: "2026-11-03" };
+    const cell = (outcome: object) => {
+      const shown = render(
+        { kind: "page", id: PM },
+        { detail: detailOf(pmRow(), { outcomes: [outcome] }) },
+      );
+      const from = shown.indexOf("Last recorded outcome");
+      return shown.slice(from, from + 220);
+    };
+    const failed = cell({ ...ran, failed_steps: 3 });
+    assert.match(
+      failed,
+      /^Last recorded outcome Complete with 3 failed steps Late · /,
+    );
+    assert.match(failed, /Tue 3 Nov 2026 at 14,020 hr/);
+    assert.match(failed, /governed: /);
+    assert.equal(cell({ ...ran, failed_steps: 0 }), cell(ran));
+    assert.doesNotMatch(cell(ran), /failed step/);
+    const skipped = { ...ran, outcome: "skipped", reason: "Line down" };
+    assert.equal(cell({ ...skipped, failed_steps: 1 }), cell(skipped));
+  });
+
   it("titles a meter-only PM's skip by its reading", () => {
     const pm = meterOnlyRow({ next_due_reading: 14_520 });
     const view = { pm, open: null, last: null, state: "on" };

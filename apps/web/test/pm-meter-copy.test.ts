@@ -818,6 +818,41 @@ describe("settings rows and meter notes (#519 Meter states)", () => {
     );
     assert.equal(meterNoteText(null, at), null);
   });
+
+  it("titles a rollover, and a corrected start with no work order (#1059)", () => {
+    assert.deepEqual(
+      meterNoteText(
+        {
+          kind: "meter_reset",
+          reset: "rollover",
+          on: "2026-12-03T15:00:00.000Z",
+          due_reading: 240,
+          use_left: 240,
+        },
+        at,
+      ),
+      {
+        title: "Meter rolled over on 3 Dec",
+        body: "Every due point on Run hours moved by the difference. PM-0215 now falls due at 240 hr, with the same 240 hr of use left.",
+      },
+    );
+    assert.deepEqual(
+      meterNoteText(
+        {
+          kind: "start_corrected",
+          work_order: null,
+          reading: 14_020,
+          confirmed_at: "2026-11-16T15:00:00.000Z",
+          next_due_reading: 14_520,
+        },
+        at,
+      ),
+      {
+        title: "Start point corrected",
+        body: "The completion reading, 14,020 hr, was confirmed on 16 Nov. The next cycle now counts from it.",
+      },
+    );
+  });
 });
 
 describe("switching a PM on, from its page or its asset's page (#519, #527)", () => {

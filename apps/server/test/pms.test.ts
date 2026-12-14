@@ -791,3 +791,140 @@ it("numbers PMs per site, fixed once given, and shows the number on its work", a
   await device.engine.pull();
   assert.equal(device.store.record("pm", first.id)?.data.code, first.code);
 });
+
+const check = (title: string, reading = false) => ({
+  section: "Checks",
+  kind: reading ? "reading" : "pass_fail",
+  title,
+  required: false,
+  reading_min: null,
+  reading_max: reading ? 50 : null,
+  reading_unit: reading ? "mbar" : null,
+});
+type Results = [title: string, result: "pass" | "fail" | number][];
+
+/** A PM whose order is in progress with `results` posted in this order. */
+async function worked(name: string, results: Results) {
+  clock = date(6);
+  const { pm } = await make(await makeAsset(name), {
+    checklist: [
+      check("Seal leak"),
+      check("Coupling guard"),
+      check("Base bolts"),
+      check("Strainer pressure drop", true),
+    ],
+  });
+  const order = await orderOf(pm.id);
+  await start(order);
+  const steps = new Map(
+    (
+      await h.pool.query<{ id: string; title: string }>(
+        "SELECT id, title FROM checklist_step WHERE work_order_id=$1",
+        [order],
+      )
+    ).rows.map((s) => [s.title, s.id]),
+  );
+  for (const [title, result] of results)
+    await api(
+      "Technician",
+      "POST",
+      `/api/work-orders/${order}/checklist/results`,
+      {
+        id: randomUUID(),
+        step_id: steps.get(title),
+        ...(typeof result === "number"
+          ? { reading: result }
+          : { outcome: result }),
+        recorded_at: clock.toISOString(),
+      },
+      201,
+    );
+  return { pm: pm.id as string, order, steps };
+}
+const complete = (order: string) =>
+  move(order, "complete", "in_progress", "Technician");
+const outcomes = async (pm: string): Promise<Answer[]> =>
+  (await api("Viewer", "GET", path(pm))).outcomes;
+
+it("sends how many checklist steps failed on the newest outcome's work order (#1059)", async () => {
+  const cases: [string, Results, number][] = [
+    ["one", [["Seal leak", "fail"]], 1],
+    [
+      "three",
+      [
+        ["Seal leak", "fail"],
+        ["Coupling guard", "fail"],
+        ["Base bolts", "fail"],
+      ],
+      3,
+    ],
+    ["none", [["Seal leak", "pass"]], 0],
+    ["reading outside its limits", [["Strainer pressure drop", 80]], 0],
+    [
+      "first result counts",
+      [
+        ["Seal leak", "pass"],
+        ["Seal leak", "fail"],
+        ["Coupling guard", "fail"],
+        ["Coupling guard", "pass"],
+      ],
+      1,
+    ],
+  ];
+  for (const [name, results, failed] of cases) {
+    const { pm, order } = await worked(`Failed steps: ${name}`, results);
+    await sweep(10);
+    await complete(order);
+    const [last] = await outcomes(pm);
+    assert.equal(last?.outcome, "on_time", name);
+    assert.equal(last?.failed_steps, failed, name);
+  }
+});
+
+it("does not count a deleted step (#1059)", async () => {
+  const { pm, order, steps } = await worked("Failed steps: deleted", [
+    ["Seal leak", "fail"],
+    ["Coupling guard", "fail"],
+  ]);
+  const client = await h.pool.connect();
+  try {
+    await client.query("BEGIN");
+    // A started checklist is frozen, so the delete goes past its triggers.
+    await client.query("SET LOCAL session_replication_role = replica");
+    await client.query(
+      "UPDATE checklist_step SET deleted_at=now() WHERE id=$1",
+      [steps.get("Seal leak")],
+    );
+    await client.query("COMMIT");
+  } finally {
+    client.release();
+  }
+  await complete(order);
+  assert.equal((await outcomes(pm))[0]?.failed_steps, 1);
+});
+
+it("sends failed steps on the newest outcome only, and only with a work order (#1059)", async () => {
+  const { pm, order } = await worked("Failed steps: newest", [
+    ["Seal leak", "fail"],
+  ]);
+  await sweep(10);
+  await complete(order);
+  const skip = { kind: "skip", cycle_index: 2, reason: "Waiting for access" };
+  await api("Team lead", "POST", `${path(pm)}/skip`, skip);
+  const [skipped, completed] = await outcomes(pm);
+  assert.equal(skipped?.outcome, "skipped");
+  assert.equal(skipped?.work_order_id, null);
+  assert.equal("failed_steps" in (skipped ?? {}), false);
+  assert.equal(completed?.work_order_id, order);
+  assert.equal("failed_steps" in (completed ?? {}), false);
+});
+
+it("counts a cancelled order's failed steps but keeps its outcome skipped (#1059)", async () => {
+  const { pm, order } = await worked("Failed steps: cancelled", [
+    ["Seal leak", "fail"],
+  ]);
+  await move(order, "cancel", "in_progress", "Planner", "Production run");
+  const [last] = await outcomes(pm);
+  assert.equal(last?.outcome, "skipped");
+  assert.equal(last?.failed_steps, 1);
+});

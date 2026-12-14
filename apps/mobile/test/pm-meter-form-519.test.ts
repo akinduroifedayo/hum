@@ -467,8 +467,9 @@ describe("the preview and copy around the blocks", () => {
       "Both restart from the completion date and reading.",
     );
     assert.equal(modeHelp("meter", "fixed"), "Keep the original due readings.");
-    assert.equal(modeHelp("meter", "floating"), null);
+    assert.equal(modeHelp("meter", "floating"), "Count from completion.");
     assert.equal(modeHelp("time", "fixed"), null);
+    assert.equal(modeHelp("time", "floating"), null);
   });
 
   it("gives the tolerance help for each trigger and editor", () => {

@@ -460,24 +460,21 @@ export function checkText(
     : null;
 }
 
-/** The detail's `meter_note`, as a neutral note. Null where the catalog has no words for it. */
+/** The detail's `meter_note`, as a neutral note. */
 export function meterNoteText(
   note: PmMeterNote,
   at: { meter: string; unit: string; pm: string; timeZone: string },
-): { title: string | null; body: string } | null {
+): { title: string; body: string } {
   const reading = (n: number) => readingText(n, at.unit);
   switch (note.kind) {
     case "meter_reset":
       return {
-        title:
+        title: sessionText(
           note.reset === "replacement"
-            ? sessionText(
-                "session.pm-meter.note.meter_reset.replacement.title",
-                {
-                  date: meterDate(note.on, at.timeZone, false),
-                },
-              )
-            : null,
+            ? "session.pm-meter.note.meter_reset.replacement.title"
+            : "session.pm-meter.note.meter_reset.rollover.title",
+          { date: meterDate(note.on, at.timeZone, false) },
+        ),
         body: sessionText("session.pm-meter.note.meter_reset.body", {
           meter: at.meter,
           pm: at.pm,
@@ -495,18 +492,21 @@ export function meterNoteText(
         }),
       };
     case "start_corrected":
-      return note.work_order
-        ? {
-            title: sessionText("session.pm-meter.note.start_corrected.title"),
-            body: sessionText("session.pm-meter.note.start_corrected.body", {
+      return {
+        title: sessionText("session.pm-meter.note.start_corrected.title"),
+        body: note.work_order
+          ? sessionText("session.pm-meter.note.start_corrected.body", {
               order: note.work_order.code,
               reading: reading(note.reading),
               date: meterDate(note.confirmed_at, at.timeZone, false),
               outcome: outcomePill(note.work_order.outcome as PmCycleOutcome)
                 .label,
+            })
+          : sessionText("session.pm-meter.note.start_corrected.bodyNoOrder", {
+              reading: reading(note.reading),
+              date: meterDate(note.confirmed_at, at.timeZone, false),
             }),
-          }
-        : null;
+      };
   }
 }
 
