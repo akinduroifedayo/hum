@@ -6289,7 +6289,6 @@ export const web = {
   "web.default-pms.current": "Current default PM",
   "web.default-pms.stepActions": "Actions for step {place}",
   "web.asset-pms.heading": "PMs",
-  "web.asset-pms.newPm": "+ New PM",
   "web.asset-pms.none": "No PMs on this asset yet.",
   "web.asset-pms.loadFailed": "Couldn’t load this asset’s PMs",
 } as const satisfies Catalog;

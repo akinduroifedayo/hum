@@ -604,9 +604,9 @@ export function AssetTypesPage({
                   type={type}
                   organisation={organisation}
                   timeZone={site.time_zone}
-                  mayEdit={Boolean(view?.mayEdit)}
-                  canEdit={editable && type.archivedAt === null}
-                  online={reachable}
+                  roleMayEdit={Boolean(view?.mayEdit)}
+                  showControls={editable && type.archivedAt === null}
+                  reachable={reachable}
                   narrow={narrow}
                   changed={
                     (detailState?.kind === "loaded"
@@ -615,8 +615,8 @@ export function AssetTypesPage({
                     )?.defaultPmsChanged ?? null
                   }
                   send={(command) => types.change(type.id, command)}
-                  change={(command, what, done) =>
-                    change(type, command, what, done)
+                  change={(command, what, toast) =>
+                    change(type, command, what, toast)
                   }
                   notify={notify}
                   scrollTo={openDefaults && openType === type.id}

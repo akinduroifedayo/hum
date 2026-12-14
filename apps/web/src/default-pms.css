@@ -67,6 +67,11 @@
 .dpm-row-line {
   color: var(--text-secondary);
 }
+.hum-btn.dpm-more {
+  flex-shrink: 0;
+  width: var(--height-btn-secondary);
+  padding: 0;
+}
 .dpm-row.is-more {
   padding: var(--space-sm) 0;
 }
@@ -95,6 +100,7 @@
 .dpm-timing {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
   gap: var(--space-lg);
 }
 .dpm-days {
@@ -244,12 +250,11 @@
 }
 
 @media (max-width: 767px) {
-  .dpm-section :is(.hum-btn, .hum-input, .loc-row-more),
-  .dpm-form :is(.hum-input, .loc-row-more, .at-link) {
+  .dpm-section :is(.hum-btn, .hum-input),
+  .dpm-form :is(.hum-input, .dpm-more, .at-link) {
     min-height: 44px;
   }
-  .dpm-section .loc-row-more,
-  .dpm-form .loc-row-more {
+  .hum-btn.dpm-more {
     width: 44px;
   }
   .dpm-form.at-dialog,

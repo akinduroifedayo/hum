@@ -26,11 +26,9 @@ import {
   undoDefaultPmStepRemoval,
 } from "@hum/session";
 import { type FormEvent, useId, useRef, useState } from "react";
-import { ContextMenu, type MenuPoint } from "@/context-menu.tsx";
 import { MenuItem } from "@/menu.tsx";
 import { assetTypesCopy as words } from "../asset-types-copy.ts";
 import { defaultPmsCopy as copy } from "../default-pms-copy.ts";
-import { arrowDownOpens, underMore } from "../locations/menu-point.ts";
 import { LeaveDialog } from "../priority/PrioritySettingsPage.tsx";
 import { Icon } from "../shell/Icon.tsx";
 import { TryAgain } from "../shell/States.tsx";
@@ -38,6 +36,7 @@ import {
   type DefaultPmFormAfter,
   defaultPmFormAfter,
 } from "./default-pms-model.ts";
+import { RowMore } from "./RowMore.tsx";
 import { Modal, Row } from "./TypeDialogs.tsx";
 import type { WriteOutcome } from "./useAssetTypes.ts";
 
@@ -77,7 +76,7 @@ export function DefaultPmFormDialog({
   type,
   organisation,
   pm,
-  online,
+  canSave,
   narrow,
   send,
   onSaved,
@@ -87,7 +86,7 @@ export function DefaultPmFormDialog({
   type: AssetType;
   organisation: string;
   pm: DefaultPm | null;
-  online: boolean;
+  canSave: boolean;
   narrow: boolean;
   send: (command: AssetTypeCommand) => Promise<WriteOutcome>;
   onSaved: (title: string, adding: boolean) => void;
@@ -103,10 +102,6 @@ export function DefaultPmFormDialog({
   const [busy, setBusy] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const [stepsShown, setStepsShown] = useState(NARROW_STEPS);
-  const [stepMenu, setStepMenu] = useState<{
-    key: string;
-    at: MenuPoint;
-  } | null>(null);
   const sending = useRef(false);
   const summaryRef = useRef<HTMLDivElement>(null);
   const stepsRef = useRef<HTMLOListElement>(null);
@@ -147,7 +142,7 @@ export function DefaultPmFormDialog({
     after?.kind === "refused" ||
     after?.kind === "stale" ||
     (after?.kind === "conflict" && after.gone);
-  const mayPress = online && !blocked;
+  const mayPress = canSave && !blocked;
 
   const edit = (next: DefaultPmForm) => {
     setForm(next);
@@ -209,9 +204,6 @@ export function DefaultPmFormDialog({
   const steps = narrow
     ? showMore(form.steps, stepsShown, Number.POSITIVE_INFINITY)
     : { visible: form.steps, more: 0 };
-  const menuStep = stepMenu
-    ? form.steps.findIndex((s) => s.key === stepMenu.key)
-    : -1;
 
   const note =
     after?.kind === "failed" ? (
@@ -258,7 +250,7 @@ export function DefaultPmFormDialog({
           <p>{after.kind === "refused" ? words.refusedBody : words.goneBody}</p>
         </div>
       </div>
-    ) : !online ? (
+    ) : !canSave ? (
       <div className="at-note dpm-form-note" role="status">
         <Icon id="wifi-off" size={16} />
         <div>
@@ -281,7 +273,7 @@ export function DefaultPmFormDialog({
           <span className="hum-spinner" aria-hidden="true" />
           {adding ? words.addingField : words.savingField}
         </>
-      ) : !online ? (
+      ) : !canSave ? (
         defaultPmFormText.connectToSave()
       ) : adding ? (
         defaultPmFormText.saveAdd()
@@ -428,23 +420,44 @@ export function DefaultPmFormDialog({
                         edit(editDefaultPmStep(form, step.key, e.target.value))
                       }
                     />
-                    <button
-                      type="button"
-                      className="loc-row-more at-more dpm-more"
-                      aria-label={copy.stepActions(i + 1)}
-                      aria-haspopup="menu"
-                      onClick={(e) =>
-                        setStepMenu({
-                          key: step.key,
-                          at: underMore(e.currentTarget),
-                        })
-                      }
-                      onKeyDown={arrowDownOpens((at) =>
-                        setStepMenu({ key: step.key, at }),
-                      )}
-                    >
-                      <Icon id="more" size={14} />
-                    </button>
+                    <RowMore label={copy.stepActions(i + 1)}>
+                      <MenuItem
+                        id="up"
+                        icon="arrow-up"
+                        isDisabled={i === 0}
+                        onAction={() => {
+                          edit(moveDefaultPmStep(form, step.key, "up"));
+                          focusStep(step.key);
+                        }}
+                      >
+                        {defaultPmFormText.moveUp()}
+                      </MenuItem>
+                      <MenuItem
+                        id="down"
+                        icon="arrow-down"
+                        isDisabled={i === form.steps.length - 1}
+                        onAction={() => {
+                          edit(moveDefaultPmStep(form, step.key, "down"));
+                          focusStep(step.key);
+                        }}
+                      >
+                        {defaultPmFormText.moveDown()}
+                      </MenuItem>
+                      <MenuItem
+                        id="remove"
+                        icon="close"
+                        onAction={() => {
+                          const next = removeDefaultPmStep(form, step.key);
+                          const neighbour =
+                            next.steps[i] ?? next.steps[i - 1] ?? null;
+                          edit(next);
+                          if (neighbour) focusStep(neighbour.key);
+                          else stepsRef.current?.focus();
+                        }}
+                      >
+                        {defaultPmFormText.removeStep()}
+                      </MenuItem>
+                    </RowMore>
                   </li>
                 ))}
               </ol>
@@ -506,7 +519,7 @@ export function DefaultPmFormDialog({
         actions={
           narrow ? (
             <>
-              {pm && online ? (
+              {pm && canSave ? (
                 <button
                   type="button"
                   className="hum-btn hum-btn--secondary"
@@ -533,50 +546,6 @@ export function DefaultPmFormDialog({
           )
         }
       />
-      {stepMenu && menuStep >= 0 ? (
-        <ContextMenu
-          at={stepMenu.at}
-          onClose={() => setStepMenu(null)}
-          aria-label={copy.stepActions(menuStep + 1)}
-        >
-          <MenuItem
-            id="up"
-            icon="arrow-up"
-            isDisabled={menuStep === 0}
-            onAction={() => {
-              edit(moveDefaultPmStep(form, stepMenu.key, "up"));
-              focusStep(stepMenu.key);
-            }}
-          >
-            {defaultPmFormText.moveUp()}
-          </MenuItem>
-          <MenuItem
-            id="down"
-            icon="arrow-down"
-            isDisabled={menuStep === form.steps.length - 1}
-            onAction={() => {
-              edit(moveDefaultPmStep(form, stepMenu.key, "down"));
-              focusStep(stepMenu.key);
-            }}
-          >
-            {defaultPmFormText.moveDown()}
-          </MenuItem>
-          <MenuItem
-            id="remove"
-            icon="close"
-            onAction={() => {
-              const next = removeDefaultPmStep(form, stepMenu.key);
-              const neighbour =
-                next.steps[menuStep] ?? next.steps[menuStep - 1] ?? null;
-              edit(next);
-              if (neighbour) focusStep(neighbour.key);
-              else stepsRef.current?.focus();
-            }}
-          >
-            {defaultPmFormText.removeStep()}
-          </MenuItem>
-        </ContextMenu>
-      ) : null}
       {leaving ? (
         <LeaveDialog
           intro={copy.leaveIntro()}

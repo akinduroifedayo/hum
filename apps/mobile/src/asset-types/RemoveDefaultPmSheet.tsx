@@ -7,11 +7,12 @@ import {
   defaultPmText,
 } from "@hum/session";
 import { radius, spacing } from "@hum/tokens";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { Note } from "../auth/ui";
 import { HumText, useShell } from "../shell/ui";
 import { saveError } from "./copy.ts";
+import { useFailedSave } from "./failed-save.ts";
 import type { Outcome } from "./TypeScreen";
 import { FormSheet, OfflineFormNote, WideButton } from "./ui";
 
@@ -34,10 +35,7 @@ export function RemoveDefaultPmSheet({
 }) {
   const { colors } = useShell();
   const [saving, setSaving] = useState(false);
-  const [failed, setFailed] = useState<string | null>(null);
-  useEffect(() => {
-    if (!online) setFailed(null);
-  }, [online]);
+  const [failed, setFailed] = useFailedSave<string>(online);
 
   const remove = () => {
     setSaving(true);

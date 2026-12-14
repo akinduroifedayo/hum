@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import type { AssetType, AssetTypeDetail, DefaultPm } from "@hum/session";
 import {
@@ -316,10 +317,35 @@ describe("default PMs copy", () => {
 
   it("keeps the drawn lines", () => {
     assert.equal(defaultPmsCopy.assetHeading(), "PMs");
-    assert.equal(defaultPmsCopy.newPm(), "+ New PM");
+    assert.equal(defaultPmsCopy.newPm(), "New PM");
     assert.equal(
       defaultPmsCopy.toastRemoved(belt.title, "Conveyor"),
       "Monthly belt and guard check removed from the Conveyor defaults.",
+    );
+  });
+});
+
+describe("default PM row menus", () => {
+  const read = (path: string) =>
+    readFileSync(new URL(`../src/${path}`, import.meta.url), "utf8");
+  const menus = [
+    "asset-types/DefaultPms.tsx",
+    "asset-types/DefaultPmDialog.tsx",
+  ];
+
+  it("open from the bordered `⋯`, through the menu that sits above a dialog", () => {
+    for (const file of menus) {
+      const code = read(file);
+      assert.doesNotMatch(code, /context-menu|loc-row-more/, file);
+      assert.match(code, /<RowMore\b/, file);
+    }
+    assert.match(read("asset-types/RowMore.tsx"), /hum-btn hum-btn--secondary/);
+  });
+
+  it("keeps the timing fields lined up when one shows an error", () => {
+    assert.match(
+      read("default-pms.css"),
+      /\.dpm-timing \{[^}]*align-items: start;/,
     );
   });
 });

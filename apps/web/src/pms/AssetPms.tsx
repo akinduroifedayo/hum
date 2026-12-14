@@ -138,6 +138,7 @@ export function AssetPms({
             className="hum-btn hum-btn--secondary"
             onClick={() => onNewPm(asset.id)}
           >
+            <Icon id="plus" size={14} />
             {copy.newPm()}
           </button>
         ) : null}

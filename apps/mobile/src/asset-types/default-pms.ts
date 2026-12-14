@@ -107,11 +107,11 @@ export function defaultPmGone(
 export type DefaultPmsLook = "loading" | "failed" | "empty" | "list";
 
 export function defaultPmsLook(at: {
-  answered: boolean;
+  hasPage: boolean;
   load: "asking" | "answered" | "unreachable" | "failed";
   count: number;
 }): DefaultPmsLook {
-  if (!at.answered && at.load === "asking") return "loading";
-  if (!at.answered && at.load === "failed") return "failed";
+  if (!at.hasPage && at.load === "asking") return "loading";
+  if (!at.hasPage && at.load === "failed") return "failed";
   return at.count === 0 ? "empty" : "list";
 }

@@ -16,7 +16,7 @@ export const defaultPmsCopy = {
   current: () => t("web.default-pms.current"),
   stepActions: (place: number) => t("web.default-pms.stepActions", { place }),
   assetHeading: () => t("web.asset-pms.heading"),
-  newPm: () => t("web.asset-pms.newPm"),
+  newPm: () => t("web.pms.newPm"),
   assetNone: () => t("web.asset-pms.none"),
   assetLoadFailed: () => t("web.asset-pms.loadFailed"),
 };

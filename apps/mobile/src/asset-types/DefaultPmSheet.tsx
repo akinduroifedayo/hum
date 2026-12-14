@@ -24,7 +24,7 @@ import {
   undoDefaultPmStepRemoval,
 } from "@hum/session";
 import { spacing } from "@hum/tokens";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { AccessibilityInfo, StyleSheet, View } from "react-native";
 import { ChoiceField, Field, FieldGroup, Note } from "../auth/ui";
 import { pmCopy } from "../pms/copy.ts";
@@ -34,6 +34,7 @@ import { HumText, Press, useShell } from "../shell/ui";
 import { showDiscardSheet } from "../sites/ask-discard";
 import { defaultPmsCopy, saveError } from "./copy.ts";
 import type { DefaultPmBlock } from "./default-pms.ts";
+import { useFailedSave } from "./failed-save.ts";
 import { showMenu } from "./menu";
 import { ChangesBox, RemoveDefaultPmSheet } from "./RemoveDefaultPmSheet";
 import type { Outcome } from "./TypeScreen";
@@ -166,8 +167,8 @@ function EditSheet({
     field: DefaultPmFormField;
     text: string;
   } | null>(null);
-  const [failed, setFailed] = useState<{ text: string; retry: boolean } | null>(
-    null,
+  const [failed, setFailed] = useFailedSave<{ text: string; retry: boolean }>(
+    online,
   );
   const [conflict, setConflict] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -175,9 +176,6 @@ function EditSheet({
   const [removing, setRemoving] = useState(false);
   const [stepMenu, setStepMenu] = useState<string | null>(null);
   const [focusKey, setFocusKey] = useState<string | null>(null);
-  useEffect(() => {
-    if (!online) setFailed(null);
-  }, [online]);
 
   const change = (next: DefaultPmForm) => {
     setForm(next);

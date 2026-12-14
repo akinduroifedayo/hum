@@ -9,12 +9,10 @@ import {
   showMore,
 } from "@hum/session";
 import { useEffect, useRef, useState } from "react";
-import { ContextMenu, type MenuPoint } from "@/context-menu.tsx";
 import { MenuItem } from "@/menu.tsx";
 import { assetTypesCopy as words } from "../asset-types-copy.ts";
 import { formatDay } from "../asset-types-model.ts";
 import { defaultPmsCopy as copy } from "../default-pms-copy.ts";
-import { arrowDownOpens, underMore } from "../locations/menu-point.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { LoadFailed } from "../shell/States.tsx";
 import "../default-pms.css";
@@ -28,6 +26,7 @@ import {
   defaultPmsFoot,
   focusAfterRemoval,
 } from "./default-pms-model.ts";
+import { RowMore } from "./RowMore.tsx";
 import type { WriteOutcome } from "./useAssetTypes.ts";
 
 type Open =
@@ -40,9 +39,9 @@ export function DefaultPms({
   type,
   organisation,
   timeZone,
-  mayEdit,
-  canEdit,
-  online,
+  roleMayEdit,
+  showControls,
+  reachable,
   narrow,
   changed,
   send,
@@ -56,16 +55,16 @@ export function DefaultPms({
   type: AssetType;
   organisation: string;
   timeZone: string;
-  mayEdit: boolean;
-  canEdit: boolean;
-  online: boolean;
+  roleMayEdit: boolean;
+  showControls: boolean;
+  reachable: boolean;
   narrow: boolean;
   changed: { at: string; by: string } | null;
   send: (command: AssetTypeCommand) => Promise<WriteOutcome>;
   change: (
     command: AssetTypeCommand,
     what: string,
-    done: string | null,
+    toast: string | null,
   ) => Promise<WriteOutcome>;
   notify: (message: string, done?: boolean) => void;
   scrollTo?: boolean;
@@ -76,7 +75,6 @@ export function DefaultPms({
   const pms = type.defaultPms;
   const [shown, setShown] = useState(10);
   const [open, setOpen] = useState<Open | null>(null);
-  const [menu, setMenu] = useState<{ id: string; at: MenuPoint } | null>(null);
   const [placed, setPlaced] = useState("");
   const sectionRef = useRef<HTMLElement>(null);
   const addRef = useRef<HTMLButtonElement>(null);
@@ -90,11 +88,8 @@ export function DefaultPms({
   }, [scrollTo, onScrolled]);
 
   useEffect(() => {
-    if (!canEdit) {
-      setMenu(null);
-      setOpen((o) => (o?.kind === "remove" ? null : o));
-    }
-  }, [canEdit]);
+    if (!showControls) setOpen((o) => (o?.kind === "remove" ? null : o));
+  }, [showControls]);
 
   const focusLater = (find: () => HTMLElement | null | undefined) =>
     requestAnimationFrame(() => find()?.focus());
@@ -108,7 +103,6 @@ export function DefaultPms({
       document.activeElement instanceof HTMLElement
         ? document.activeElement
         : null;
-    setMenu(null);
     setOpen(next);
   };
   const close = () => {
@@ -118,7 +112,6 @@ export function DefaultPms({
   };
 
   const move = async (pm: DefaultPm, direction: "up" | "down") => {
-    setMenu(null);
     const outcome = await change(
       { kind: "move-default-pm", defaultPmId: pm.id, direction },
       pm.title,
@@ -158,8 +151,6 @@ export function DefaultPms({
     );
 
   const list = showMore(pms, shown);
-  const menuPm = menu ? pms.find((p) => p.id === menu.id) : undefined;
-  const moves = menuPm ? defaultPmMoves(pms, menuPm.id) : null;
 
   return (
     <section
@@ -173,15 +164,24 @@ export function DefaultPms({
             {defaultPmText.heading()}
             <span className="at-count">{words.number(pms.length)}</span>
           </h2>
+          {pms.length > 0 ? (
+            <>
+              <p className="at-section-note">
+                {defaultPmText.intro(type.name, { phone: false })}
+              </p>
+              <p className="dpm-starting">{defaultPmText.startingPoints()}</p>
+            </>
+          ) : null}
         </div>
-        {canEdit ? (
+        {showControls ? (
           <button
             ref={addRef}
             type="button"
             className="hum-btn hum-btn--secondary"
             onClick={() => show({ kind: "add" })}
           >
-            {defaultPmText.add()}
+            <Icon id="plus" size={14} />
+            {defaultPmFormText.saveAdd()}
           </button>
         ) : null}
       </div>
@@ -189,17 +189,10 @@ export function DefaultPms({
         <div className="dpm-empty">
           <p className="dpm-empty-title">{defaultPmText.emptyTitle()}</p>
           <p className="at-section-note">
-            {defaultPmText.emptyBody(type.name, { mayEdit })}
+            {defaultPmText.emptyBody(type.name, { mayEdit: roleMayEdit })}
           </p>
         </div>
-      ) : (
-        <>
-          <p className="at-section-note">
-            {defaultPmText.intro(type.name, { phone: false })}
-          </p>
-          <p className="dpm-starting">{defaultPmText.startingPoints()}</p>
-        </>
-      )}
+      ) : null}
       {pms.length > 0 || type.frequentCheck ? (
         <ul className="dpm-rows">
           {list.visible.map((pm) => (
@@ -209,7 +202,9 @@ export function DefaultPms({
                 className="dpm-row-open"
                 data-dpm-row={pm.id}
                 onClick={() =>
-                  show(canEdit ? { kind: "edit", pm } : { kind: "read", pm })
+                  show(
+                    showControls ? { kind: "edit", pm } : { kind: "read", pm },
+                  )
                 }
               >
                 <span className="dpm-row-title">{pm.title}</span>
@@ -217,20 +212,14 @@ export function DefaultPms({
                   {narrow ? defaultPmShortLine(pm) : defaultPmTimingLine(pm)}
                 </span>
               </button>
-              {canEdit ? (
-                <button
-                  type="button"
-                  className="loc-row-more at-more dpm-more"
-                  data-dpm-more={pm.id}
-                  aria-label={defaultPmFormText.rowActions(pm.title)}
-                  aria-haspopup="menu"
-                  onClick={(e) =>
-                    setMenu({ id: pm.id, at: underMore(e.currentTarget) })
-                  }
-                  onKeyDown={arrowDownOpens((at) => setMenu({ id: pm.id, at }))}
-                >
-                  <Icon id="more" size={14} />
-                </button>
+              {showControls ? (
+                <PmMenu
+                  pm={pm}
+                  moves={defaultPmMoves(pms, pm.id)}
+                  onEdit={() => show({ kind: "edit", pm })}
+                  onMove={(direction) => void move(pm, direction)}
+                  onRemove={() => show({ kind: "remove", pm })}
+                />
               ) : null}
             </li>
           ))}
@@ -261,51 +250,13 @@ export function DefaultPms({
       <p className="sr-only" aria-live="polite">
         {placed}
       </p>
-      {menu && menuPm && moves && canEdit ? (
-        <ContextMenu
-          at={menu.at}
-          onClose={() => setMenu(null)}
-          aria-label={defaultPmFormText.rowActions(menuPm.title)}
-        >
-          <MenuItem
-            id="edit"
-            icon="pencil"
-            onAction={() => show({ kind: "edit", pm: menuPm })}
-          >
-            {defaultPmFormText.edit()}
-          </MenuItem>
-          <MenuItem
-            id="up"
-            icon="arrow-up"
-            isDisabled={!moves.up}
-            onAction={() => void move(menuPm, "up")}
-          >
-            {defaultPmFormText.moveUp()}
-          </MenuItem>
-          <MenuItem
-            id="down"
-            icon="arrow-down"
-            isDisabled={!moves.down}
-            onAction={() => void move(menuPm, "down")}
-          >
-            {defaultPmFormText.moveDown()}
-          </MenuItem>
-          <MenuItem
-            id="remove"
-            icon="close"
-            onAction={() => show({ kind: "remove", pm: menuPm })}
-          >
-            {defaultPmText.remove()}
-          </MenuItem>
-        </ContextMenu>
-      ) : null}
       {open?.kind === "add" || open?.kind === "edit" ? (
         <DefaultPmFormDialog
           key={open.kind === "edit" ? open.pm.id : "add"}
           type={type}
           organisation={organisation}
           pm={open.kind === "edit" ? open.pm : null}
-          online={online}
+          canSave={reachable}
           narrow={narrow}
           send={send}
           onSaved={(title, adding) => {
@@ -332,12 +283,56 @@ export function DefaultPms({
           type={type}
           organisation={organisation}
           pm={open.pm}
-          online={online}
+          online={reachable}
           onRemove={() => remove(open.pm)}
           onClose={close}
         />
       ) : null}
     </section>
+  );
+}
+
+function PmMenu({
+  pm,
+  moves,
+  onEdit,
+  onMove,
+  onRemove,
+}: {
+  pm: DefaultPm;
+  moves: { up: boolean; down: boolean };
+  onEdit: () => void;
+  onMove: (direction: "up" | "down") => void;
+  onRemove: () => void;
+}) {
+  return (
+    <RowMore
+      label={defaultPmFormText.rowActions(pm.title)}
+      data-dpm-more={pm.id}
+    >
+      <MenuItem id="edit" icon="pencil" onAction={onEdit}>
+        {defaultPmFormText.edit()}
+      </MenuItem>
+      <MenuItem
+        id="up"
+        icon="arrow-up"
+        isDisabled={!moves.up}
+        onAction={() => onMove("up")}
+      >
+        {defaultPmFormText.moveUp()}
+      </MenuItem>
+      <MenuItem
+        id="down"
+        icon="arrow-down"
+        isDisabled={!moves.down}
+        onAction={() => onMove("down")}
+      >
+        {defaultPmFormText.moveDown()}
+      </MenuItem>
+      <MenuItem id="remove" icon="close" onAction={onRemove}>
+        {defaultPmText.remove()}
+      </MenuItem>
+    </RowMore>
   );
 }
 

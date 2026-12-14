@@ -313,14 +313,14 @@ export function TypeScreen({
     });
   };
 
-  const gone =
+  const confirmOrMenuGone =
     type &&
     (overlay?.kind === "remove-default-pm" ||
       overlay?.kind === "default-pm-menu") &&
     defaultPmGone(type.defaultPms, overlay.pmId);
   useEffect(() => {
-    if (gone) setOverlay(null);
-  }, [gone]);
+    if (confirmOrMenuGone) setOverlay(null);
+  }, [confirmOrMenuGone]);
 
   if (!type)
     return (
@@ -724,7 +724,7 @@ export function TypeScreen({
     <DefaultPmsSection
       type={type}
       look={defaultPmsLook({
-        answered: detail !== null,
+        hasPage: detail !== null,
         load,
         count: type.defaultPms.length,
       })}

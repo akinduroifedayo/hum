@@ -101,23 +101,23 @@ describe("the line under the list", () => {
 describe("the section's look", () => {
   it("waits, then fails, only while nothing has answered", () => {
     assert.equal(
-      defaultPmsLook({ answered: false, load: "asking", count: 0 }),
+      defaultPmsLook({ hasPage: false, load: "asking", count: 0 }),
       "loading",
     );
     assert.equal(
-      defaultPmsLook({ answered: false, load: "failed", count: 0 }),
+      defaultPmsLook({ hasPage: false, load: "failed", count: 0 }),
       "failed",
     );
     assert.equal(
-      defaultPmsLook({ answered: false, load: "unreachable", count: 2 }),
+      defaultPmsLook({ hasPage: false, load: "unreachable", count: 2 }),
       "list",
     );
     assert.equal(
-      defaultPmsLook({ answered: true, load: "failed", count: 0 }),
+      defaultPmsLook({ hasPage: true, load: "failed", count: 0 }),
       "empty",
     );
     assert.equal(
-      defaultPmsLook({ answered: true, load: "answered", count: 3 }),
+      defaultPmsLook({ hasPage: true, load: "answered", count: 3 }),
       "list",
     );
   });
