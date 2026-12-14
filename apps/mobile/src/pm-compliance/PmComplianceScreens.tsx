@@ -413,11 +413,11 @@ export function PmComplianceReport({
   const copy = summary.saved?.value ?? null;
   const open = (page: CompliancePage) => setTrail((was) => openPage(was, page));
   const titleOf = (page: CompliancePage | null) =>
-    page === null
-      ? complianceCopy.title
-      : page.kind === "list"
+    page?.kind === "cycles"
+      ? cyclesTitle(page.scope.number)
+      : page?.kind === "list" && copy
         ? groupName(page.group)
-        : cyclesTitle(page.scope.number);
+        : complianceCopy.title;
 
   return (
     <>
@@ -1087,7 +1087,7 @@ function ListPage({
         : (copy.assets.find((row) => row.asset.id === group.asset.id) ?? null);
   return (
     <PushedPage
-      title={groupName(group)}
+      title={copy ? groupName(group) : complianceCopy.title}
       detail={totals ? groupDetail(totals) : undefined}
       back={back}
     >

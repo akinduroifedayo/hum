@@ -313,15 +313,28 @@ describe("the PM compliance report on a phone", () => {
     assert.equal(store.summary(PM_COMPLIANCE_START).status, "gone");
   });
 
-  it("keeps the report when only one list of cycles is refused", async () => {
-    const { store, replies } = phone();
+  it("hides the report and crew details on a cycle refusal alone", async () => {
+    const { store, replies, saved } = phone();
     const show = opened(store);
-    const first = await show();
+    openCrew(await show());
+    const crew = await show();
     replies.cycles = refused;
-    openDue(first);
+    openDue({
+      ...crew,
+      parts: crew.parts.filter((p) => p.path.includes("ListPage")),
+    });
     const drawn = await show();
-    assert.equal(named(drawn, "ReportBody").length, 1);
-    assert.equal(store.summary(PM_COMPLIANCE_START).status, "ok");
+    assert.equal(named(drawn, "ReportBody").length, 0);
+    assert.equal(named(drawn, "GroupNumbers").length, 0);
+    assert.equal(named(drawn, "CycleRow").length, 0);
+    assert.equal(saved.size, 0);
+    assert.equal(store.summary(PM_COMPLIANCE_START).status, "gone");
+    const pages = named(drawn, "PushedPage");
+    assert.ok(pages.every((page) => page.title !== "Packaging crew"));
+    assert.partialDeepStrictEqual(
+      pages.find((page) => page.title === copy.cyclesTitle("due"))?.back,
+      { label: copy.complianceCopy.title },
+    );
   });
 
   it("says a first load failed, for the report and for its cycles", async () => {

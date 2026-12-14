@@ -52,10 +52,21 @@ export function complianceStore({
   const listeners = new Set<() => void>();
   let version = 0;
   let closed = false;
-  const set = (key: string, slot: Slot<unknown>) => {
-    slots.set(key, slot);
+  const notify = () => {
     version += 1;
     for (const listener of listeners) listener();
+  };
+  const set = (key: string, slot: Slot<unknown>) => {
+    slots.set(key, slot);
+    notify();
+  };
+  // Hum refused the report, so every copy read before that goes too.
+  const reportGone = () => {
+    running.clear();
+    cache.forget();
+    for (const key of slots.keys())
+      slots.set(key, { saved: null, status: "gone" });
+    notify();
   };
   const slot = <T>(key: string, saved: () => Saved<T> | null): Slot<T> => {
     let found = slots.get(key);
@@ -70,7 +81,6 @@ export function complianceStore({
     read: () => Slot<T>,
     ask: () => Promise<Answer<T, ComplianceError>>,
     save: (value: T, at: number) => void,
-    gone: () => void = () => {},
   ): Promise<LoadStatus> => {
     const already = running.get(key);
     if (already) return already;
@@ -78,8 +88,9 @@ export function complianceStore({
     if (before.status === "idle" || before.status === "failed")
       set(key, { ...before, status: "loading" });
     const done = ask().then((answer): LoadStatus => {
-      running.delete(key);
       if (closed) return "idle";
+      if (running.get(key) !== done) return "gone";
+      running.delete(key);
       const status = readStatus(answer);
       if (answer.kind === "ok") {
         const savedAt = now();
@@ -94,8 +105,7 @@ export function complianceStore({
             : "signed_out",
         );
       if (status === "gone") {
-        gone();
-        set(key, { saved: null, status: "gone" });
+        reportGone();
         return "gone";
       }
       set(key, { saved: read().saved, status: "failed" });
@@ -103,12 +113,6 @@ export function complianceStore({
     });
     running.set(key, done);
     return done;
-  };
-  // Hum refused the report, so every copy read before that goes too.
-  const reportGone = () => {
-    cache.forget();
-    for (const key of slots.keys())
-      slots.set(key, { saved: null, status: "gone" });
   };
   const summaryKey = (range: PmComplianceRange) => `summary:${rangeKey(range)}`;
   const cyclesKey = (range: PmComplianceRange, scope: PmComplianceScope) =>
@@ -119,18 +123,16 @@ export function complianceStore({
     slot(cyclesKey(range, scope), () =>
       cache.cycles(rangeKey(range), scopeKey(scope)),
     );
-  const loadSummary = (range: PmComplianceRange) =>
-    load(
-      summaryKey(range),
-      () => summary(range),
-      () => api.summary(range),
-      (value, at) => cache.saveSummary(rangeKey(range), value, at),
-      reportGone,
-    );
   return {
     summary,
     cycles,
-    loadSummary,
+    loadSummary: (range) =>
+      load(
+        summaryKey(range),
+        () => summary(range),
+        () => api.summary(range),
+        (value, at) => cache.saveSummary(rangeKey(range), value, at),
+      ),
     loadCycles: (range, scope) =>
       load(
         cyclesKey(range, scope),
@@ -138,8 +140,6 @@ export function complianceStore({
         () => api.cycles(range, scope),
         (value, at) =>
           cache.saveCycles(rangeKey(range), scopeKey(scope), value, at),
-        // The report has the same access, so ask whether it is refused too.
-        () => void loadSummary(range),
       ),
     subscribe: (listener) => {
       listeners.add(listener);
@@ -150,6 +150,7 @@ export function complianceStore({
     version: () => version,
     close: () => {
       closed = true;
+      running.clear();
       listeners.clear();
     },
   };
