@@ -23,6 +23,7 @@
     "@hum/session": "workspace:*",
     "@hum/sync": "workspace:*",
     "@hum/tokens": "workspace:*",
+    "@modelcontextprotocol/server": "2.5.0",
     "hono": "^4.13.23",
     "nodemailer": "10.6.5",
     "pdfjs-dist": "6.5.438",

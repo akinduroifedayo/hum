@@ -171,11 +171,11 @@ describe("agent keys (#557)", () => {
   it("writes a key's line with when it was issued and last used", () => {
     assert.equal(
       keyDetail(usedKey, NOW, TZ),
-      "Issued Dec 2 by Priya Natarajan · no expiry · works for the API · Last used 09:12",
+      "Issued Dec 2 by Priya Natarajan · no expiry · works for the API and the MCP server · Last used 09:12",
     );
     assert.equal(
       keyDetail(freshKey, NOW, TZ),
-      "Issued Dec 9 · no expiry · works for the API · Not used yet",
+      "Issued Dec 9 · no expiry · works for the API and the MCP server · Not used yet",
     );
   });
 

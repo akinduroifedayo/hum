@@ -103,7 +103,8 @@ export const web = {
   "web.agents-copy.agentsCopy.issuedBy": "Issued {day} by {name}",
   "web.agents-copy.agentsCopy.issuedOn": "Issued {day}",
   "web.agents-copy.agentsCopy.noExpiry": "no expiry",
-  "web.agents-copy.agentsCopy.worksForApi": "works for the API",
+  "web.agents-copy.agentsCopy.worksForApiV2":
+    "works for the API and the MCP server",
   "web.agents-copy.agentsCopy.lastUsed": "Last used {time}",
   "web.agents-copy.agentsCopy.notUsedYet": "Not used yet",
   "web.agents-copy.agentsCopy.revokeKey": "Revoke key",
@@ -113,12 +114,12 @@ export const web = {
   "web.agents-copy.agentsCopy.revokedAt": "{time} · its calls are refused.",
   "web.agents-copy.agentsCopy.onceTitle":
     "Copy {name}’s key now. You won’t see it again.",
-  "web.agents-copy.agentsCopy.onceHelp":
-    "Works for the API. It has no expiry. Revoke it here at any time; its next call is then refused. Hum keeps only the last 4 characters.",
+  "web.agents-copy.agentsCopy.onceHelpV2":
+    "Works for the API and the MCP server. It has no expiry. Revoke it here at any time; its next call is then refused. Hum keeps only the last 4 characters.",
   "web.agents-copy.agentsCopy.copy": "Copy",
   "web.agents-copy.agentsCopy.revokeTitle": "Revoke {name}’s key?",
-  "web.agents-copy.agentsCopy.revokeBody":
-    "Its next call is refused. You can issue a new key later.",
+  "web.agents-copy.agentsCopy.revokeBodyV2":
+    "Its next call is refused, on the API and the MCP server. You can issue a new key later.",
   "web.agents-copy.agentsCopy.keepKey": "Keep key",
   "web.agents-copy.agentsCopy.lastActivity": "Last activity",
   "web.agents-copy.agentsCopy.keyLastUsed": "Key last used",
