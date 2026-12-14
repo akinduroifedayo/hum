@@ -261,6 +261,21 @@
   .hum-btn.dpm-more {
     width: 44px;
   }
+  .dpm-section .at-section-head {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+  }
+  .dpm-section .at-section-head > div {
+    display: contents;
+  }
+  .dpm-section .at-section-head p {
+    grid-column: 1 / -1;
+    margin: 0;
+  }
+  .dpm-section .at-section-head > .hum-btn {
+    grid-area: 1 / 2;
+  }
   .dpm-form.at-dialog,
   .dpm-form.at-dialog[class*="is-4"] {
     width: 100vw;
