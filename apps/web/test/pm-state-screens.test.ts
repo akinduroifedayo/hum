@@ -192,6 +192,7 @@ function page({
   return renderToStaticMarkup(
     createElement(PmsPage, {
       pms,
+      pmMeters: {} as Parameters<typeof PmsPage>[0]["pmMeters"],
       siteName: "Sample Plant",
       timeZone: "UTC",
       notify: none,

@@ -1,21 +1,50 @@
 import { t } from "@hum/i18n/web";
 import {
   type PmAfterSave as Outcome,
-  type PmOpenOrder,
+  type PmAnyOpenOrder,
+  type PmRowOpenOrder,
   pmApplyBody,
   pmApplyRefusal,
+  pmPointsText,
+  pmSavedOrderText,
   workOrderStatusLabels,
 } from "@hum/session";
 import { useState } from "react";
 import { Modal } from "../asset-types/TypeDialogs.tsx";
 import { pmApplyRefusalText } from "../pm-contents-model.ts";
+import { pointFormat } from "../pm-meter-copy.ts";
 import type { createPmsApi, PmDetail } from "../pms-api.ts";
-import { pmDayText } from "../pms-model.ts";
 import { Icon } from "../shell/Icon.tsx";
 
 const SIGNED_OUT = ["signed_out", "session_ended", "access_ended"];
 
-function OrderCard({ order, line }: { order: PmOpenOrder; line: string }) {
+/** `PM saved` / `WO-1240 stays open and keeps its due reading, 14,520 hr.`, for an order with a due reading. */
+function SavedNote({
+  order,
+  today,
+  unit,
+}: {
+  order: PmAnyOpenOrder;
+  today: string;
+  unit: string;
+}) {
+  const text =
+    "due_reading" in order && order.due_reading !== null
+      ? pmSavedOrderText(order, pointFormat(today, unit))
+      : null;
+  if (!text) return null;
+  return (
+    <div className="pm-form-note" role="note">
+      <Icon id="reading" size={16} />
+      <p>
+        <strong>{text.title}. </strong>
+        {text.body}
+      </p>
+    </div>
+  );
+}
+
+function OrderCard({ order, line }: { order: PmAnyOpenOrder; line: string }) {
   const code = order.code ?? t("web.pms.openOrder");
   return (
     <div className="pm-order-card">
@@ -48,6 +77,7 @@ export function PmAfterSave({
   pmId,
   online,
   today,
+  unit = "",
   onApplied,
   onRefreshed,
   onSignedOut,
@@ -59,6 +89,8 @@ export function PmAfterSave({
   pmId: string;
   online: boolean;
   today: string;
+  /** The PM's meter unit, for an order due at a reading. */
+  unit?: string;
   onApplied: (detail: PmDetail) => void;
   onRefreshed: (detail: PmDetail) => void;
   onSignedOut: () => void;
@@ -67,11 +99,11 @@ export function PmAfterSave({
   const [busy, setBusy] = useState(false);
   const [refused, setRefused] = useState<{
     text: string;
-    now?: PmOpenOrder | null;
+    now?: PmRowOpenOrder | null;
   } | null>(null);
-  const order = outcome.order;
+  const { order } = outcome;
   const code = order.code ?? t("web.pms.openOrder");
-  const due = pmDayText(order.due_on, today);
+  const due = pmPointsText(order, pointFormat(today, unit)) ?? "";
 
   async function update() {
     if (outcome.kind !== "ask" || busy || !online) return;
@@ -114,17 +146,20 @@ export function PmAfterSave({
           onClose();
         }}
         body={
-          <OrderCard
-            order={order}
-            line={
-              outcome.keeps === null
-                ? t("web.pm-contents.keepsLineNone", { date: due })
-                : t("web.pm-contents.keepsLine", {
-                    number: outcome.keeps,
-                    date: due,
-                  })
-            }
-          />
+          <>
+            <OrderCard
+              order={order}
+              line={
+                outcome.keeps === null
+                  ? t("web.pm-contents.keepsLineNone", { date: due })
+                  : t("web.pm-contents.keepsLine", {
+                      number: outcome.keeps,
+                      date: due,
+                    })
+              }
+            />
+            <SavedNote order={order} today={today} unit={unit} />
+          </>
         }
         note={null}
         actions={
@@ -176,6 +211,7 @@ export function PmAfterSave({
                   })
             }
           />
+          <SavedNote order={order} today={today} unit={unit} />
           {refused ? (
             <div className="pm-form-note is-alert" role="alert">
               <Icon id="alert" size={16} />

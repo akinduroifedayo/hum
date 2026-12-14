@@ -156,15 +156,17 @@ interface LocalReading {
 export function metersOf(
   store: DeviceStore,
   siteId: string,
-  assetId: string,
+  /** One asset, or several at once so a list reads the store one time. */
+  assetId: string | ReadonlySet<string>,
   me: Me,
   at: Date = new Date(),
 ): MeterView[] {
+  const wanted = typeof assetId === "string" ? new Set([assetId]) : assetId;
   const meters = store
     .records("meter")
     .filter((r) => r.site_id === siteId)
     .map(meterOf)
-    .filter((m): m is Meter => m?.asset_id === assetId);
+    .filter((m): m is Meter => m !== null && wanted.has(m.asset_id));
   if (!meters.length) return [];
   const ids = new Set(meters.map((m) => m.id));
   const names = namesAt(store, siteId);

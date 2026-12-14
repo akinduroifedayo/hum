@@ -1,12 +1,14 @@
 import {
   addDays,
   PM_DEFAULT_SHARE,
-  type Pm,
   type PmCycleOutcome,
   type PmListAsset,
   type PmOutcome,
+  type PmRow,
   type PmShownState,
   type PmView,
+  pmDueView,
+  pmHasTime,
   pmView,
 } from "@hum/session";
 import type { BadgeColor } from "@/badge.tsx";
@@ -87,7 +89,7 @@ export const stateChips: Record<PmShownState, PmChip> = {
 };
 
 /** The asset a PM row groups under, from the names the REST row carries. */
-export function pmListAsset(pm: Pm): PmListAsset {
+export function pmListAsset(pm: PmRow): PmListAsset {
   return {
     id: pm.asset_id,
     name: pm.asset_name ?? "",
@@ -96,24 +98,23 @@ export function pmListAsset(pm: Pm): PmListAsset {
   };
 }
 
-function siteShareOf(pm: Pm) {
+function siteShareOf(pm: PmRow) {
   return pm.tolerance_share === null
     ? (pm.effective_tolerance_share ?? PM_DEFAULT_SHARE)
     : PM_DEFAULT_SHARE;
 }
 
-/** An order due only on a meter has no due date to show. */
-export function pmRowView(pm: Pm): PmView {
-  const open = pm.open_work_order;
+/** A list row's view. */
+export function pmRowView(pm: PmRow): PmView<PmRow> {
   return pmView(pm, {
     assetState: pm.asset_state ?? "in_service",
     siteShare: siteShareOf(pm),
-    open: open?.due_on ? { ...open, due_on: open.due_on } : null,
+    open: pm.open_work_order ?? null,
     last: pm.last_outcome ?? null,
   });
 }
 
-export function pmDetailView(detail: PmDetail): PmView {
+export function pmDetailView(detail: PmDetail): PmView<PmRow> {
   return pmView(detail.pm, {
     assetState: detail.pm.asset_state ?? "in_service",
     siteShare: siteShareOf(detail.pm),
@@ -182,6 +183,15 @@ export function pmFailure(error: { error: string; field?: string }): PmFailure {
   }
 }
 
-export function pmLateFloating(view: PmView) {
-  return view.pm.mode === "floating" && view.last?.outcome === "late";
+/** A meter or combined PM's due points; null keeps a time-only PM as on main. */
+export function pmDueOf(pm: PmRow, now: Date, today: string) {
+  return pm.meter_id ? pmDueView(pm, now.toISOString(), today) : null;
+}
+
+export function pmLateFloating(view: PmView<PmRow>) {
+  return (
+    view.pm.mode === "floating" &&
+    view.last?.outcome === "late" &&
+    pmHasTime(view.pm)
+  );
 }

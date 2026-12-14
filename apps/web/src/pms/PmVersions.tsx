@@ -17,6 +17,8 @@ import { type ReactNode, useEffect, useRef } from "react";
 import { checklistCopy } from "../checklist-copy.ts";
 import { kindIcons } from "../checklist-model.ts";
 import { pmSavedAt, pmVersionStamp } from "../pm-contents-model.ts";
+import { snapshotMeterRows } from "../pm-meter-copy.ts";
+import { pmSnapshotMeter } from "../pm-meter-model.ts";
 import { daysText, hoursText, toleranceText } from "../pms-copy.ts";
 import { pmDayText } from "../pms-model.ts";
 import { Icon } from "../shell/Icon.tsx";
@@ -28,6 +30,7 @@ import {
   TryAgain,
 } from "../shell/States.tsx";
 import type { IconId } from "../shell-model.ts";
+import type { PmMeters } from "./usePmMeters.ts";
 import type { Pms } from "./usePms.ts";
 
 function useHeading() {
@@ -412,9 +415,11 @@ export function PmVersionHistory({
 function SnapshotSettings({
   snapshot,
   pms,
+  meter,
 }: {
   snapshot: PmSnapshot;
   pms: Pms;
+  meter: { name: string; unit: string } | null;
 }) {
   const share = snapshot.tolerance_share ?? pms.siteShare ?? PM_DEFAULT_SHARE;
   const subType = snapshot.sub_type_id
@@ -423,21 +428,41 @@ function SnapshotSettings({
   const crew = snapshot.default_crew_id
     ? pms.lookups?.crews.find((c) => c.id === snapshot.default_crew_id)?.name
     : null;
+  const schedule: [string, string] = [
+    t("web.pms.schedule"),
+    snapshot.mode === "fixed"
+      ? t("web.pms.mode.fixed")
+      : t("web.pms.mode.floating"),
+  ];
+  const meterRows = snapshotMeterRows(snapshot, meter);
+  const { interval_days, start_on, lead_days } = snapshot;
   const rows: [string, string, boolean?][] = [
-    [t("web.pms.trigger"), t("web.pms.triggerTime")],
-    [t("web.pms.interval"), daysText(snapshot.interval_days), true],
-    [
-      t("web.pms.schedule"),
-      snapshot.mode === "fixed"
-        ? t("web.pms.mode.fixed")
-        : t("web.pms.mode.floating"),
-    ],
-    [
-      t("web.pms.startDate"),
-      pmDayText(snapshot.start_on, undefined, true),
-      true,
-    ],
-    [t("web.pms.leadTime"), daysText(snapshot.lead_days), true],
+    ...(meterRows
+      ? [...meterRows, schedule]
+      : interval_days !== null && start_on !== null && lead_days !== null
+        ? [
+            [t("web.pms.trigger"), t("web.pms.triggerTime")] as [
+              string,
+              string,
+            ],
+            [t("web.pms.interval"), daysText(interval_days), true] as [
+              string,
+              string,
+              boolean,
+            ],
+            schedule,
+            [
+              t("web.pms.startDate"),
+              pmDayText(start_on, undefined, true),
+              true,
+            ] as [string, string, boolean],
+            [t("web.pms.leadTime"), daysText(lead_days), true] as [
+              string,
+              string,
+              boolean,
+            ],
+          ]
+        : [schedule]),
     [
       t("web.pms.toleranceWindow"),
       toleranceText({
@@ -480,6 +505,7 @@ export function PmVersionPage({
   id,
   number,
   from,
+  pmMeters,
   timeZone,
   onOpenWorkOrder,
 }: {
@@ -487,11 +513,27 @@ export function PmVersionPage({
   id: string;
   number: number;
   from: { workOrderId: string; code: string } | undefined;
+  /** For the meter a version names, when the PM's own meter is another. */
+  pmMeters: PmMeters;
   timeZone: string;
   onOpenWorkOrder: (id: string) => void;
 }) {
   const heading = useHeading();
   const version = pms.version.saved?.value ?? null;
+  const detail = pms.detail.saved?.value ?? null;
+  const pm = detail?.pm.id === id ? detail.pm : null;
+  const assetId = pm?.asset_id ?? "";
+  const { setAssetId } = pmMeters;
+  useEffect(() => setAssetId(assetId), [assetId, setAssetId]);
+  const meter = version
+    ? pmSnapshotMeter(
+        version.snapshot.meter_id,
+        pm,
+        pmMeters.assetId === assetId
+          ? pmMeters.meters.list.saved?.value
+          : undefined,
+      )
+    : null;
   const title =
     version?.snapshot.title ?? pms.detail.saved?.value.pm.title ?? null;
   const name = t("web.pm-contents.versionRow", { number });
@@ -549,7 +591,11 @@ export function PmVersionPage({
               <h2 id="pm-v-schedule" className="hum-type-title-section">
                 {t("web.pm-contents.scheduleAndDefaults")}
               </h2>
-              <SnapshotSettings snapshot={version.snapshot} pms={pms} />
+              <SnapshotSettings
+                snapshot={version.snapshot}
+                pms={pms}
+                meter={meter}
+              />
             </section>
             <section className="pm-section" aria-labelledby="pm-v-contents">
               <h2 id="pm-v-contents" className="hum-type-title-section">
