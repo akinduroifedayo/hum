@@ -455,56 +455,6 @@ export function stepPm(state: PmState, event: PmEvent): PmStep {
   return out;
 }
 
-/** PM compliance (PM rule 7; GLOSSARY): on-time cycles over due cycles, paused and switched-off left out. */
-export interface PmCompliance {
-  on_time: number;
-  early: number;
-  late: number;
-  overdue: number;
-  skipped: number;
-  paused: number;
-  switched_off: number;
-  /** Cycles that count: all but paused and switched off. */
-  due: number;
-  /** Null with nothing due. */
-  rate: number | null;
-}
-
-/**
- * Compliance over ended cycles. A route's cycle is scored per checkpoint;
- * `assetId` keeps only that asset's cycles and checkpoints.
- */
-export function pmCompliance(
-  records: readonly PmCycleRecord[],
-  assetId?: string,
-  assetOf?: (record: PmCycleRecord) => string | null,
-): PmCompliance {
-  const c: PmCompliance = {
-    on_time: 0,
-    early: 0,
-    late: 0,
-    overdue: 0,
-    skipped: 0,
-    paused: 0,
-    switched_off: 0,
-    due: 0,
-    rate: null,
-  };
-  const bump = (o: PmCycleOutcome) => {
-    c[o] += 1;
-  };
-  for (const r of records) {
-    if (r.checkpoints.length > 0) {
-      for (const cp of r.checkpoints)
-        if (assetId === undefined || cp.asset_id === assetId) bump(cp.outcome);
-    } else if (assetId === undefined || assetOf?.(r) === assetId)
-      bump(r.outcome);
-  }
-  c.due = c.on_time + c.early + c.late + c.overdue + c.skipped;
-  c.rate = c.due > 0 ? c.on_time / c.due : null;
-  return c;
-}
-
 /**
  * PM rule 6: open PM work orders on one asset due in the same week stay
  * separate and show grouped. The groups of two or more, by week starting
@@ -924,6 +874,74 @@ function score(
   if (at < due - window) return "early";
   if (at > due + window) return "late";
   return "on_time";
+}
+
+/** What an open work order's cycle has counted as by `day`, for PM compliance (#523). */
+export interface PmOpenCycleFacts {
+  day: number;
+  /** Days each side the work order recorded (PM rule 7); absent, the plan's. */
+  window_days?: number;
+  /** A route's done and skipped stops so far. */
+  checkpoints?: readonly Omit<PmCheckpointDecision, "reason">[];
+  /** The day each left-out stop's asset stopped being in service. */
+  left_out_days?: Readonly<Record<string, number>>;
+}
+
+/**
+ * The open work order's cycle once its window has passed: late, as Complete
+ * would score it that day, whether or not the asset is now paused (PM rule 7;
+ * #523). A route's stops count on their own: done ones by their day, skipped
+ * ones as skipped, undecided ones as late, and left-out ones as late only if
+ * left out after the window passed, else paused. Null before then.
+ */
+export function pmOpenCycle(
+  s: PmState,
+  facts: PmOpenCycleFacts,
+): PmCycleRecord | null {
+  const open = s.open;
+  if (!open || s.ended) return null;
+  const { day, window_days: window } = facts;
+  const gov = governing(s, day);
+  if (score(s, gov, day, window) !== "late") return null;
+  const decided = new Map(facts.checkpoints?.map((d) => [d.asset_id, d]));
+  const checkpoints = open.checkpoints.flatMap((asset_id) => {
+    const stop = pmStopState(s, asset_id);
+    if (stop === "dropped") return [];
+    let outcome: PmCycleOutcome = "late";
+    const d = decided.get(asset_id);
+    if (stop === "left_out") {
+      const since = facts.left_out_days?.[asset_id];
+      const lateFirst =
+        since !== undefined && score(s, gov, since, window) === "late";
+      outcome = lateFirst ? "late" : "paused";
+    } else if (d?.status === "skipped") outcome = "skipped";
+    else if (d?.day !== undefined)
+      outcome = score(
+        s,
+        gov,
+        Math.min(day, Math.max(open.created_day, d.day)),
+        window,
+      );
+    return [{ asset_id, outcome }];
+  });
+  const used = pmShares(s, day);
+  return {
+    cycle: open.cycle,
+    due_day: open.due_day,
+    due_reading: open.due_reading,
+    governing: gov,
+    time_share: used.time,
+    meter_share: used.meter,
+    time_interval_days: s.plan.time?.interval_days ?? null,
+    meter_interval: s.plan.meter?.interval ?? null,
+    outcome: "late",
+    cause: "work_order",
+    reason: null,
+    day,
+    reading: s.reading,
+    work_order: true,
+    checkpoints,
+  };
 }
 
 /** A new PM's first due point: one interval from its start, moved on by whole intervals until it is not behind `now`. */
