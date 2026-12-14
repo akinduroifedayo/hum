@@ -137,12 +137,14 @@ function send(
   sender?: SignedIn,
   kind: "requester" | "public" = "requester",
   address = "192.0.2.10",
+  headers: Record<string, string> = {},
 ) {
   return h.app.request(
     `http://hum.test/api/${kind}/requests`,
     {
       method: "POST",
       headers: {
+        ...headers,
         ...(sender && h.bearer(sender.token)),
         "content-type": "application/json",
       },
@@ -292,7 +294,7 @@ async function guestAt(p: Plant, email: string): Promise<SignedIn> {
     {
       method: "POST",
       headers: {
-        ...h.bearer((atSite.get("Planner") as SignedIn).token),
+        ...h.bearer((atCompany.get("Planner") as SignedIn).token),
         "content-type": "application/json",
       },
       body: JSON.stringify({
@@ -422,6 +424,45 @@ describe("the open link where the site requires sign-in (#905)", () => {
       { headers: h.bearer(viewer.token) },
     );
     assert.deepEqual(await res.json(), { outcome: "open" });
+  });
+});
+
+describe("the open link where the site doesn't require sign-in (#905)", () => {
+  it("takes a Viewer's and a contractor guest's report like anyone else's, within the link's limits", async () => {
+    const p = await plant("Orchard Road Plant", false);
+    await limits(p, 1, 100);
+    const guest = await guestAt(p, "kai.open@northside.example");
+    const senders = { viewer: companyViewer, guest, "signed out": undefined };
+    for (const [who, sender] of Object.entries(senders)) {
+      const place = await withActor(h.pool, h.admin, (tx) =>
+        createRecord(tx, "location", { site_id: p.id, name: `Bay ${who}` }),
+      );
+      const ref: LabelRef = { kind: "location", id: place.id };
+      const first = report(ref);
+      await sent(await send(first, sender, "public"), 201);
+      assert.equal(await fromStaff(first.id), false, who);
+      const second = report(ref);
+      await sent(await send(second, sender, "public"), 429, "label_limit");
+      assert.equal(await saved(second.id), 0, who);
+    }
+  });
+
+  it("counts a Viewer's and a contractor guest's sends against their device", async () => {
+    const p = await plant("Station Road Plant", false);
+    await limits(p, 100, 1);
+    const guest = await guestAt(p, "kai.device@northside.example");
+    for (const sender of [companyViewer, guest]) {
+      const first = await send(report(p.asset), sender, "public");
+      const cookie = first.headers.get("set-cookie")?.split(";")[0] ?? "";
+      await sent(first, 201);
+      const second = report(p.location);
+      await sent(
+        await send(second, sender, "public", undefined, { cookie }),
+        429,
+        "device_limit",
+      );
+      assert.equal(await saved(second.id), 0);
+    }
   });
 });
 
