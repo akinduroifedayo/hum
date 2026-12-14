@@ -14,6 +14,10 @@ import {
   readPlannedParts,
   readPmChecklist,
 } from "./pm-carries.ts";
+import {
+  type PmTriggerSettings,
+  readPmTriggerSettings,
+} from "./pm-meter-read.ts";
 import type { PmOpenOrder } from "./pms.ts";
 import { isUrgency, type Urgency } from "./work-order-priority.ts";
 
@@ -296,13 +300,10 @@ export interface PmIssuedInstruction {
 }
 
 /** What one version holds: schedule, defaults and what it carries. */
-export interface PmSnapshot {
+export interface PmSnapshot extends PmTriggerSettings {
   title: string;
   sub_type_id: string | null;
   mode: "fixed" | "floating";
-  interval_days: number;
-  start_on: string;
-  lead_days: number;
   estimated_hours: number | null;
   default_crew_id: string | null;
   urgency: Urgency;
@@ -383,15 +384,11 @@ export function readPmIssuedInstructions(
 function readPmSnapshot(value: unknown): PmSnapshot | null {
   if (!isObject(value)) return null;
   const title = str(value.title);
-  const interval = num(value.interval_days);
-  const lead = num(value.lead_days);
-  const start = str(value.start_on);
+  const trigger = readPmTriggerSettings(value);
   if (
     title === null ||
     (value.mode !== "fixed" && value.mode !== "floating") ||
-    interval === null ||
-    lead === null ||
-    !start ||
+    !trigger ||
     !isUrgency(value.urgency)
   )
     return null;
@@ -399,9 +396,7 @@ function readPmSnapshot(value: unknown): PmSnapshot | null {
     title,
     sub_type_id: str(value.sub_type_id),
     mode: value.mode,
-    interval_days: interval,
-    start_on: start.slice(0, 10),
-    lead_days: lead,
+    ...trigger,
     estimated_hours: num(value.estimated_hours),
     default_crew_id: str(value.default_crew_id),
     urgency: value.urgency,

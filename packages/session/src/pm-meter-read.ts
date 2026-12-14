@@ -245,3 +245,62 @@ export function readPmMeterNote(v: unknown): PmMeterNote | null {
       return null;
   }
 }
+
+/** The trigger a PM or one of its versions is saved with: time, meter or both. */
+export interface PmTriggerSettings {
+  interval_days: number | null;
+  start_on: string | null;
+  lead_days: number | null;
+  meter_id: string | null;
+  meter_interval: number | null;
+  start_reading: number | null;
+  /** Whole percent of the meter interval before the due reading. */
+  meter_lead_percent: number | null;
+}
+
+const asNumber = (v: unknown): number | null => {
+  const n = typeof v === "string" && v.trim() !== "" ? Number(v) : v;
+  return num(n) ? n : null;
+};
+const asWhole = (v: unknown): number | null => {
+  const n = asNumber(v);
+  return n !== null && Number.isInteger(n) ? n : null;
+};
+const asDay = (v: unknown): string | null => {
+  const head = (v instanceof Date ? v.toISOString() : v) ?? null;
+  if (typeof head !== "string") return null;
+  return isDay(head.slice(0, 10)) ? head.slice(0, 10) : null;
+};
+
+/** Null without a whole trigger, or with a half-set one. */
+export function readPmTriggerSettings(
+  row: Record<string, unknown>,
+): PmTriggerSettings | null {
+  const interval = asWhole(row.interval_days);
+  const start = asDay(row.start_on);
+  const lead = asWhole(row.lead_days);
+  const timed = interval !== null && start !== null && lead !== null;
+  const meterInterval = asNumber(row.meter_interval);
+  const startReading = asNumber(row.start_reading);
+  const meterId = uuid(row.meter_id) ? row.meter_id.toLowerCase() : null;
+  const metered =
+    meterId !== null && meterInterval !== null && startReading !== null;
+  const halfTimed =
+    !timed &&
+    (row.interval_days != null ||
+      row.start_on != null ||
+      row.lead_days != null);
+  const halfMetered = !metered && row.meter_id != null;
+  if (halfTimed || halfMetered || (!timed && !metered)) return null;
+  return {
+    interval_days: timed ? interval : null,
+    start_on: timed ? start : null,
+    lead_days: timed ? lead : null,
+    meter_id: metered ? meterId : null,
+    meter_interval: metered ? meterInterval : null,
+    start_reading: metered ? startReading : null,
+    meter_lead_percent: metered
+      ? (asWhole(row.meter_lead_percent) ?? 10)
+      : null,
+  };
+}

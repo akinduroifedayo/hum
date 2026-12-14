@@ -23,7 +23,7 @@ import {
   pmPreviewWait,
   pmTriggerPreview,
 } from "./pm-meter-preview.ts";
-import { readPmMeterFields } from "./pm-meter-read.ts";
+import { readPmMeterFields, readPmTriggerSettings } from "./pm-meter-read.ts";
 import {
   PM_DEFAULT_SHARE,
   type PmAssetState,
@@ -193,29 +193,16 @@ export function readPmRow(row: unknown): PmRow | null {
   const site = id(row.site_id);
   const asset = id(row.asset_id);
   const title = text(row.title);
-  const interval = whole(row.interval_days);
-  const lead = whole(row.lead_days);
-  const start = day(row.start_on);
-  const meterId = id(row.meter_id);
-  const meterInterval = number(row.meter_interval);
-  const startReading = number(row.start_reading);
+  const trigger = readPmTriggerSettings(row);
   const cycle = whole(row.cycle_index);
   const version = whole(row.version);
-  const timed = interval !== null && lead !== null && start !== null;
-  const metered =
-    meterId !== null && meterInterval !== null && startReading !== null;
   if (
     !pmId ||
     !site ||
     !asset ||
     title === null ||
     (row.mode !== "fixed" && row.mode !== "floating") ||
-    (!timed &&
-      (row.interval_days != null ||
-        row.lead_days != null ||
-        row.start_on != null)) ||
-    (!metered && row.meter_id != null) ||
-    (!timed && !metered) ||
+    !trigger ||
     !isUrgency(row.urgency) ||
     cycle === null ||
     version === null
@@ -231,9 +218,9 @@ export function readPmRow(row: unknown): PmRow | null {
     title,
     sub_type_id: id(row.sub_type_id),
     mode: row.mode,
-    interval_days: timed ? interval : null,
-    start_on: timed ? start : null,
-    lead_days: timed ? lead : null,
+    interval_days: trigger.interval_days,
+    start_on: trigger.start_on,
+    lead_days: trigger.lead_days,
     estimated_hours: number(row.estimated_hours),
     default_crew_id: id(row.default_crew_id),
     urgency: row.urgency,
@@ -244,11 +231,11 @@ export function readPmRow(row: unknown): PmRow | null {
     version,
     group_key: next ? pmGroupKey(asset, next) : null,
   };
-  if (metered) {
-    pm.meter_id = meterId;
-    pm.meter_interval = meterInterval;
-    pm.start_reading = startReading;
-    pm.meter_lead_percent = whole(row.meter_lead_percent) ?? 10;
+  if (trigger.meter_id !== null) {
+    pm.meter_id = trigger.meter_id;
+    pm.meter_interval = trigger.meter_interval;
+    pm.start_reading = trigger.start_reading;
+    pm.meter_lead_percent = trigger.meter_lead_percent ?? 10;
     pm.next_due_reading = number(row.next_due_reading);
   }
   if (isPmAssetState(row.asset_state)) pm.asset_state = row.asset_state;
