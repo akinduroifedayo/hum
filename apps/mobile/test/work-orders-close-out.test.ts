@@ -283,10 +283,11 @@ describe("close-out on the phone, with no signal (#162)", () => {
 
     // Made from a PM, date or meter: time is all it needs (WO rule 11).
     const made = { pm_id: "5a1e0000-0000-4000-8000-000000000501" };
-    for (const trigger of [
+    const triggers: Record<string, string | number>[] = [
       { pm_due_on: DAY, pm_tolerance_days: 2 },
       { pm_due_reading: 500, pm_tolerance_reading: 50 },
-    ]) {
+    ];
+    for (const trigger of triggers) {
       const fromPm = phone([
         {
           ...routine,
