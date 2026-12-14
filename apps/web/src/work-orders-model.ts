@@ -509,6 +509,9 @@ export function refusalText(
       return words.refused.role_refused;
     case "role_refused":
       return words.refused.role_refused;
+    // A route's order: the run is on the phones (#522).
+    case "work_order_checkpoints_undecided":
+      return t("web.routes.checkpointsUndecided");
     case "work_order_sub_type_invalid":
       return words.refused.sub_type;
     case "work_order_asset_missing":

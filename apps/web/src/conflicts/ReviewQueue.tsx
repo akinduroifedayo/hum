@@ -16,6 +16,10 @@ import { AssetStatePill } from "../locations/AssetStatePill.tsx";
 import {
   acceptLabel,
   acceptsAsNote,
+  isLateCheckpoint,
+  lateCheckpointLine,
+  lateCheckpointNote,
+  openTarget,
   type RecordFilter,
   type ReviewItem,
   type WhyLateFilter,
@@ -36,6 +40,7 @@ function clock(iso: string | null, timeZone: string): string {
 }
 
 function recordIcon(table: string): IconId {
+  if (table === "checkpoint_result") return "route";
   return table === "location" ? "pin" : table === "work_order" ? "doc" : "cube";
 }
 
@@ -97,6 +102,11 @@ function recordName(item: ReviewItem): string {
   return (
     item.record?.name ?? (typeof sent === "string" ? sent : copy.newRecord)
   );
+}
+
+/** What was closed or cancelled: the work order, also for one of its checkpoints. */
+function lockedName(item: ReviewItem): string {
+  return (isLateCheckpoint(item) && item.record?.code) || recordName(item);
 }
 
 export function ReviewRows({
@@ -184,6 +194,7 @@ export function ReviewRows({
 
 function edited(item: ReviewItem): string {
   const rows = wasNowOf(item.entry);
+  if (isLateCheckpoint(item) && rows[0]) return String(rows[0].now);
   if (item.entry.op === "create") return copy.newRecord;
   const first = rows[0];
   if (item.entry.op === "choice" && first) return copy.valuePicked(first.field);
@@ -235,11 +246,11 @@ export function ReviewTimeline({
               ? copy.byRetirer(retirement.actor, recordName(item))
               : copy.assetWasRetired(recordName(item))
           : entry.late_reason === "closed"
-            ? copy.workOrderWas(recordName(item), "closed")
+            ? copy.workOrderWas(lockedName(item), "closed")
             : entry.late_reason === "cancelled"
-              ? copy.workOrderWas(recordName(item), "cancelled")
+              ? copy.workOrderWas(lockedName(item), "cancelled")
               : entry.late_reason === "completed"
-                ? copy.workOrderCompleted(recordName(item))
+                ? copy.workOrderCompleted(lockedName(item))
                 : copy.authorAccessEnded(name),
       detail: retirement?.reason ? `“${retirement.reason}”` : null,
     },
@@ -343,8 +354,10 @@ export function ReviewSheet({
     };
   }, [comparisonField]);
   const note = acceptsAsNote(item);
+  const checkpointNote = lateCheckpointNote(item);
   const record = recordName(item);
-  const noun = copy.noun(entry.table_name);
+  const target = openTarget(item);
+  const noun = copy.noun(target?.table ?? entry.table_name);
   const field = Object.keys(entry.fields)[0];
   const current = item.record?.current_fields;
   const showCurrent =
@@ -369,8 +382,11 @@ export function ReviewSheet({
   ]
     .filter(Boolean)
     .join(" ");
+  // A skipped checkpoint's reason is already in its own row.
   const authorNote =
-    typeof entry.fields.reason === "string" ? entry.fields.reason : null;
+    typeof entry.fields.reason === "string" && !isLateCheckpoint(item)
+      ? entry.fields.reason
+      : null;
   return (
     <article className="inbox-sheet-body" aria-labelledby={`late-${entry.id}`}>
       {headless ? null : (
@@ -395,13 +411,13 @@ export function ReviewSheet({
             ) : null}
           </span>
           {path ? <span className="inbox-meta">{path}</span> : null}
-          {item.record && entry.table_name !== "request" ? (
+          {target ? (
             <button
               type="button"
               className="inbox-link"
-              onClick={() => onOpenRecord(entry.table_name, entry.record_id)}
+              onClick={() => onOpenRecord(target.table, target.id)}
             >
-              {copy.openRecord(copy.noun(entry.table_name))}
+              {copy.openRecord(noun)}
             </button>
           ) : null}
         </span>
@@ -429,7 +445,8 @@ export function ReviewSheet({
               at(entry.client_received_at),
               true,
             )
-          : copy.lateBody(name, at(madeLater), at(entry.client_received_at))}
+          : (lateCheckpointLine(item, timeZone) ??
+            copy.lateBody(name, at(madeLater), at(entry.client_received_at)))}
       </p>
       <section
         className="review-wasnow"
@@ -481,19 +498,22 @@ export function ReviewSheet({
         <div className="review-decisions">
           <section className="inbox-card review-decision">
             <div>
-              <h3>{note ? copy.keepNoteTitle : copy.accept}</h3>
+              <h3>
+                {note && !checkpointNote ? copy.keepNoteTitle : copy.accept}
+              </h3>
               <p>
-                {note
-                  ? [stays, unchanged, copy.noteHelp(name)]
-                      .filter(Boolean)
-                      .join(" ")
-                  : picked
-                    ? copy.acceptChoiceHelp(
-                        name,
-                        picked.field,
-                        show(picked.now),
-                      )
-                    : copy.acceptHelp(name)}
+                {checkpointNote ??
+                  (note
+                    ? [stays, unchanged, copy.noteHelp(name)]
+                        .filter(Boolean)
+                        .join(" ")
+                    : picked
+                      ? copy.acceptChoiceHelp(
+                          name,
+                          picked.field,
+                          show(picked.now),
+                        )
+                      : copy.acceptHelp(name))}
               </p>
             </div>
             <button type="button" className="hum-btn" onClick={onAccept}>
