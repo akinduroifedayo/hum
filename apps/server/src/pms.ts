@@ -1398,7 +1398,7 @@ export async function endPmWorkOrder(
   tx: ActorTx,
   site: string,
   pmId: string,
-  order: CurrentOrder,
+  order: CurrentOrder & { pm_tolerance_days: number | null },
   reason: string | null,
   madeAt: Date | null,
   now: Date,
@@ -1422,6 +1422,9 @@ export async function endPmWorkOrder(
           type: "complete" as const,
           day,
           ...(reading !== null && state.plan.meter && { reading }),
+          ...(order.pm_tolerance_days !== null && {
+            window_days: order.pm_tolerance_days,
+          }),
         }
       : { type: "skip" as const, day, reason };
   const settled = settleWith(pm, state, facts, day);

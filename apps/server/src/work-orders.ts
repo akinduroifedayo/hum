@@ -605,6 +605,7 @@ export async function applyWorkOrderCommand(
     pm_id: string | null;
     pm_cycle_index: number | null;
     pm_cycle_ended: boolean;
+    pm_tolerance_days: number | null;
     work_type: WorkOrder["work_type"];
     lead_id: string | null;
     assignee_ids: string[];
@@ -614,7 +615,7 @@ export async function applyWorkOrderCommand(
   }>(
     `SELECT w.site_id, w.status, w.readiness, w.work_type, w.lead_id, w.assignee_ids, w.crew_id,
        w.scheduled_day::text AS scheduled_day, w.scheduled_shift_id,
-       w.asset_id, w.pm_id, w.pm_cycle_index, w.pm_cycle_ended
+       w.asset_id, w.pm_id, w.pm_cycle_index, w.pm_cycle_ended, w.pm_tolerance_days
      FROM work_order w JOIN site s ON s.id = w.site_id
      WHERE w.id = $2::uuid AND ${workOrderVisibleTo("$1")}
      FOR NO KEY UPDATE OF w`,
@@ -717,6 +718,7 @@ export async function applyWorkOrderCommand(
           id,
           status: current.status,
           pm_cycle_index: current.pm_cycle_index,
+          pm_tolerance_days: current.pm_tolerance_days,
         },
         reason,
         madeAt,
