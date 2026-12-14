@@ -1816,22 +1816,23 @@ export function createApp({
       );
     }
     if (pmIntervalProposals) {
-      const proposal = `${detail}/interval-proposal`;
+      const proposal = "/api/sites/:siteId/pms/:id/interval-proposal";
+      const decide = "/api/sites/:siteId/pms/:id/interval-proposal/:proposalId";
       app.get(proposal, pmRoute(pmIntervalProposals.waiting));
       app.post(
-        `${proposal}/:proposal/approve`,
+        `${decide}/approve`,
         pmRoute((person, site, id, _, param) =>
-          pmIntervalProposals.approve(person, site, id, param("proposal")),
+          pmIntervalProposals.approve(person, site, id, param("proposalId")),
         ),
       );
       app.post(
-        `${proposal}/:proposal/dismiss`,
+        `${decide}/dismiss`,
         pmRoute((person, site, id, body, param) =>
           pmIntervalProposals.dismiss(
             person,
             site,
             id,
-            param("proposal"),
+            param("proposalId"),
             body,
           ),
         ),
