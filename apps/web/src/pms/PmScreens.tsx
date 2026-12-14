@@ -1167,7 +1167,12 @@ function PmSetupForm({
   /** The PM the draft is saved over: the one opened, or the current one after a refused save. */
   const [base, setBase] = useState(opened);
   const [start] = useState<PmDraft>(() =>
-    opened ? pmDraftOf(opened.pm) : newPmDraft(today),
+    opened
+      ? pmDraftOf(opened.pm)
+      : newPmDraft(
+          today,
+          pms.screen.kind === "setup" ? (pms.screen.asset ?? "") : "",
+        ),
   );
   const [draft, setDraft] = useState(start);
   const [touched, setTouched] = useState<ReadonlySet<PmFormField>>(new Set());

@@ -188,6 +188,7 @@ export function PmsScreen({
   data,
   startAt,
   from,
+  asset,
   onOpenWorkOrder,
   onClose,
 }: {
@@ -195,12 +196,15 @@ export function PmsScreen({
   /** Open straight on a PM's page: Back then leaves the PM screens. */
   startAt: string | null;
   from: "more" | "work";
+  asset?: { id: string; name: string; create: boolean };
   /** With the code of the PM page it opens from, for its Back. */
   onOpenWorkOrder: (id: string, pmCode: string) => void;
-  onClose: () => void;
+  onClose: (message?: string) => void;
 }) {
   const [pmId, setPmId] = useState<string | null>(startAt);
-  const [form, setForm] = useState<FormOpen | null>(null);
+  const [form, setForm] = useState<FormOpen | null>(
+    asset?.create ? { kind: "new" } : null,
+  );
   const [stale, setStale] = useState(false);
   const [answers, setAnswers] = useState<ReadonlyMap<string, PmRecord>>(
     new Map(),
@@ -211,6 +215,12 @@ export function PmsScreen({
   } | null>(null);
   const setMessage = (text: string | null, order?: PmOrderLink | null) =>
     setWords(text === null ? null : { text, order: order ?? null });
+  const formAlone = asset !== undefined && pmId === null;
+  const closeForm = (text?: string) => {
+    if (formAlone) return onClose(text);
+    setForm(null);
+    if (text) setMessage(text);
+  };
   const [openWhenHeld, setOpenWhenHeld] = useState<string | null>(null);
   const [synced, setSynced] = useState<ReadonlySet<string>>(new Set());
   const seen = useRef(new Map<string, string>());
@@ -251,15 +261,12 @@ export function PmsScreen({
     if (!missing) return;
     setForm(null);
     setMessage(pmCopy.notFound);
-    if (startAt) onClose();
+    if (startAt) onClose(asset ? pmCopy.notFound : undefined);
     else setPmId(null);
-  }, [missing, startAt, onClose]);
+  }, [missing, startAt, onClose, asset]);
 
   useEffect(() => {
-    if (form && !data.may.build) {
-      setForm(null);
-      setMessage(pmCopy.notAllowed);
-    }
+    if (form && !data.may.build) closeForm(pmCopy.notAllowed);
   }, [form, data.may.build]);
 
   useEffect(() => {
@@ -322,6 +329,11 @@ export function PmsScreen({
     ]);
   };
   const saved = (detail: PmDetail, isNew: boolean) => {
+    if (formAlone) {
+      data.refresh();
+      afterSave(detail);
+      return onClose(pmCopy.created);
+    }
     setForm(null);
     setMessage(isNew ? pmCopy.created : pmCopy.saved);
     if (isNew) setOpenWhenHeld(detail.pm.id);
@@ -357,9 +369,15 @@ export function PmsScreen({
       entry={entry ?? null}
       synced={synced.has(pmId)}
       backLabel={
-        startAt ? backLabelFor(from) : stale ? pmStaleText.entry() : pmCopy.back
+        asset
+          ? asset.name
+          : startAt
+            ? backLabelFor(from)
+            : stale
+              ? pmStaleText.entry()
+              : pmCopy.back
       }
-      onBack={startAt ? onClose : () => setPmId(null)}
+      onBack={startAt ? () => onClose() : () => setPmId(null)}
       onOpenWorkOrder={(id, label) => openOrder(id, label, null)}
       onEdit={() => setForm({ kind: "edit", pmId })}
       onUndo={(changeId) => {
@@ -378,7 +396,7 @@ export function PmsScreen({
 
   return (
     <View style={StyleSheet.absoluteFill}>
-      {startAt ? null : (
+      {startAt || asset ? null : (
         <View
           style={StyleSheet.absoluteFill}
           pointerEvents={covered || stale ? "none" : "auto"}
@@ -391,7 +409,7 @@ export function PmsScreen({
             data={data}
             entries={entries}
             backLabel={backLabelFor(from)}
-            onBack={onClose}
+            onBack={() => onClose()}
             onOpen={(id) => {
               Keyboard.dismiss();
               setPmId(id);
@@ -434,17 +452,18 @@ export function PmsScreen({
         <PmForm
           data={data}
           entry={formEntry ?? null}
+          assetId={asset?.id}
           onSaved={saved}
           onGone={(text) => {
-            setForm(null);
-            setMessage(text);
             data.refresh();
+            closeForm(text);
           }}
           onClose={(changed) => {
-            setForm(null);
-            if (!changed) return;
-            data.refresh();
-            afterSave(changed);
+            if (changed) {
+              data.refresh();
+              afterSave(changed);
+            }
+            closeForm();
           }}
         />
       ) : null}

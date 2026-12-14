@@ -101,6 +101,7 @@ function calendarDay(date: Date): string {
 export function PmForm({
   data,
   entry,
+  assetId,
   onSaved,
   onGone,
   onClose,
@@ -108,6 +109,7 @@ export function PmForm({
   data: PhonePms;
   /** The PM being edited; null for `New PM`. */
   entry: PmEntry | null;
+  assetId?: string;
   onSaved: (detail: PmDetail, created: boolean) => void;
   /** The PM, its asset or the permission went away: close with this. */
   onGone: (message: string) => void;
@@ -123,7 +125,7 @@ export function PmForm({
   const problem = useProblemFocus();
   const background = useBackground();
   const [start] = useState<PmDraft>(() =>
-    entry ? pmDraftOf(entry.node.pm) : newPmDraft(data.today),
+    entry ? pmDraftOf(entry.node.pm) : newPmDraft(data.today, assetId),
   );
   const [draft, setDraft] = useState(start);
   const [touched, setTouched] = useState<ReadonlySet<PmField | PmMeterField>>(

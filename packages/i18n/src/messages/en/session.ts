@@ -1755,6 +1755,135 @@ export const session = {
     "{site} · seen by Managers and Admins",
   "session.pm-draft-review.on": "On",
   "session.pm-draft-review.off": "Off",
+  "session.default-pm-form.title": "PM title",
+  "session.default-pm-form.interval": "Repeats every",
+  "session.default-pm-form.lead": "Work order opens",
+  "session.default-pm-form.steps": "Steps",
+  "session.default-pm-form.summary": {
+    one: "{count} thing to fix: {fields}",
+    other: "{count} things to fix: {fields}",
+  },
+  "session.default-pm-form.addTitle": "Add a default PM",
+  "session.default-pm-form.editTitle": "Edit default PM",
+  "session.default-pm-form.forType":
+    "For the {type} type · Shared across {organisation}",
+  "session.default-pm-form.titlePlaceholder": "For example, Monthly check",
+  "session.default-pm-form.days": "days",
+  "session.default-pm-form.daysBefore": "days before it is due",
+  "session.default-pm-form.addStep": "+ Add step",
+  "session.default-pm-form.stepPlace": "Step {place}",
+  "session.default-pm-form.removeStep": "Remove step",
+  "session.default-pm-form.undo": "Undo",
+  "session.default-pm-form.moveUp": "Move up",
+  "session.default-pm-form.moveDown": "Move down",
+  "session.default-pm-form.edit": "Edit",
+  "session.default-pm-form.cancel": "Cancel",
+  "session.default-pm-form.close": "Close",
+  "session.default-pm-form.saveAdd": "Add default PM",
+  "session.default-pm-form.saveEdit": "Save changes",
+  "session.default-pm-form.offlineTitle":
+    "No connection · Connect to save this default PM",
+  "session.default-pm-form.offlineBody":
+    "What you typed stays in this form until you are back online.",
+  "session.default-pm-form.connectToSave": "Connect to save",
+  "session.default-pm-form.listOffline":
+    "No connection · Asset types are read-only",
+  "session.default-pm-form.loadFailedTitle": "Couldn’t load default PMs",
+  "session.default-pm-form.loadFailedBody":
+    "The rest of the {type} type loaded. Nothing was changed.",
+  "session.default-pm-form.loadFailedPill": "Load failed",
+  "session.default-pm-form.rowActions": "Actions for {title}",
+  "session.default-pm-form.placeIn": "{title}, {place} of {count}",
+  "session.default-pms.heading": "Default PMs",
+  "session.default-pms.add": "+ Add default PM",
+  "session.default-pms.every": {
+    one: "Every day",
+    other: "Every {count} days",
+  },
+  "session.default-pms.opens": {
+    one: "Work order opens {count} day before it is due",
+    other: "Work order opens {count} days before it is due",
+  },
+  "session.default-pms.opensShort": {
+    one: "Opens {count} day before",
+    other: "Opens {count} days before",
+  },
+  "session.default-pms.sharedAcross": "Shared across {organisation}",
+  "session.default-pms.intro":
+    "Each new {type} asset gets a copy of these PMs, switched off. A planner switches on the ones that asset needs. Default PMs repeat by time only.",
+  "session.default-pms.introPhone":
+    "Each new {type} asset gets a copy of these PMs, switched off. A planner switches on the ones that asset needs.",
+  "session.default-pms.startingPoints":
+    "These are starting points, not requirements. A planner sets each one to the maker’s schedule before switching it on.",
+  "session.default-pms.frequentCheck":
+    "Daily, per-shift or weekly checks may also be required for this type. Set these up for your site.",
+  "session.default-pms.readOnly":
+    "Read-only · Company-level Manager or Admin can edit",
+  "session.default-pms.emptyTitle": "No default PMs yet",
+  "session.default-pms.emptyBody":
+    "New {type} assets start with no PMs. Add one here and every new {type} asset gets a copy, switched off.",
+  "session.default-pms.emptyBodyReadOnly":
+    "New {type} assets start with no PMs.",
+  "session.default-pms.foot":
+    "Changing this list changes no existing asset’s PMs",
+  "session.default-pms.lastChanged": "Last changed {day} by {by}",
+  "session.default-pms.meterNote":
+    "Default PMs repeat by time only. A PM that repeats by meter reading is set up on the asset itself.",
+  "session.default-pms.whatChanges": "What this changes",
+  "session.default-pms.change.addFuture":
+    "Every {type} asset added from now on gets a copy of this PM, switched off. Nothing is due until a planner switches it on.",
+  "session.default-pms.change.addExisting": {
+    one: "The {count} {type} asset across {organisation} keeps the PMs it has. Nothing is added to it.",
+    other:
+      "The {count} {type} assets across {organisation} keep the PMs they have. Nothing is added to them.",
+  },
+  "session.default-pms.change.editFuture":
+    "{type} assets added from now on get this PM as saved here, switched off.",
+  "session.default-pms.change.editExisting": {
+    one: "A copy already on the {count} {type} asset across {organisation} keeps its own title, timing and steps.",
+    other:
+      "Copies already on the {count} {type} assets across {organisation} keep their own title, timing and steps.",
+  },
+  "session.default-pms.change.removeFuture":
+    "{type} assets added from now on no longer get this PM.",
+  "session.default-pms.change.removeExisting": {
+    one: "A copy already on the {count} {type} asset across {organisation} stays as it is, switched on or off. No work order is closed or removed.",
+    other:
+      "Copies already on the {count} {type} assets across {organisation} stay as they are, switched on or off. No work order is closed or removed.",
+  },
+  "session.default-pms.removeTitle":
+    "Remove “{title}” from the {type} defaults?",
+  "session.default-pms.keep": "Keep default PM",
+  "session.default-pms.remove": "Remove default PM",
+  "session.default-pms.assetIntro":
+    "Copied from the {type} type’s default PMs when this asset was added. They start switched off, so nothing is due until you switch one on. Changes you make here stay on this asset.",
+  "session.default-pms.assetIntroPhone":
+    "Copied from the {type} type’s default PMs when this asset was added. They start switched off, so nothing is due until you switch one on.",
+  "session.default-pms.assetStartingPoints":
+    "These are starting points, not requirements. Set each one to the maker’s schedule before you switch it on.",
+  "session.default-pms.viewDefaults": "View {type} defaults",
+  "session.default-pms.countOn": {
+    one: "{count} on",
+    other: "{count} on",
+  },
+  "session.default-pms.countOff": {
+    one: "{count} switched off",
+    other: "{count} switched off",
+  },
+  "session.default-pms.switchHint":
+    "Switching on asks you to confirm with the PM title and ID",
+  "session.default-pms.nextDue": "Next due {day}",
+  "session.default-pms.titleAndCode": "{title}, {code}",
+  "session.default-pms.switchOnFor": "Switch on {pm}",
+  "session.default-pms.switchOffFor": "Switch off {pm}",
+  "session.default-pms.showMore": {
+    one: "Show {count} more",
+    other: "Show {count} more",
+  },
+  "session.default-pms.showMoreSteps": {
+    one: "Show {count} more step",
+    other: "Show {count} more steps",
+  },
   "session.pm-interval-proposal.listTwo": "{first} and {second}",
   "session.pm-interval-proposal.listMany": "{rest} and {last}",
   "session.pm-interval-proposal.listJoin": ", ",
