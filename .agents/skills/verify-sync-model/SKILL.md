@@ -13,7 +13,12 @@ description: "Model-check Hum's offline sync with TLA+ (TLC): each change applie
 node .agents/skills/verify-sync-model/scripts/check.mjs --touches origin/main
 ```
 
-It lists the covered files the branch changed since it left main. `AGENTS.md` says when a PR with files on the list needs a run before it merges. When the PR changes a modelled step, update the model first (see "Change the model"). To tell, read the diff against the coverage tables below. A PR with nothing on the list needs no run.
+It lists the covered files the branch changed since it left main. A PR with nothing on the list needs no run. For a PR with files on the list, compare the diff with the model and its coverage tables below, and write the result on the PR:
+
+- **No effect.** Every modelled step does what it did and its writes still commit together, for example because the PR only adds a field to an answer or moves code. Say why and don't rerun. The independent verifier confirms it.
+- **Affects sync, media or PM.** A modelled step changes, or the PR adds or fixes a case of it that the model doesn't hold yet, as when #1027 added meter triggers to a model with time triggers only. Update the model in the same PR if needed (see "Change the model"), then rerun that model with its mutants and witnesses.
+
+`AGENTS.md` says what a risky PR needs. Run `/maintain-formal-verification-skill` at the end of each milestone and before final QA.
 
 ### What `--touches` covers
 
@@ -72,7 +77,7 @@ node .agents/skills/verify-sync-model/scripts/check.mjs --mutants    # each brok
 node .agents/skills/verify-sync-model/scripts/check.mjs --witnesses  # the model reaches each case the rules guard, about 2 minutes
 ```
 
-Exit 0 means every slice passed, every mutant was caught and every witness was reached. A mutant runs with only the rule it must break, so another rule that it also breaks can't stand in for it. `--out DIR` keeps TLC's output (`<slice>/tlc.out`). Post the three summaries on the PR. `--instance full` runs all four changes on two phones at once; it takes hours, so run it only for a sync redesign.
+Exit 0 means every slice passed, every mutant was caught and every witness was reached. A mutant runs with only the rule it must break, so another rule that it also breaks can't stand in for it. `--out DIR` keeps TLC's output (`<slice>/tlc.out`). Post the summaries on the PR. To rerun one model, pass each of its slices to `--instance`: `phones`, `access`, `clash` and `guest` for `HumSync`, `media` for `HumMedia`, and the four `pm` slices for `HumPm`. `--mutants` and `--witnesses` always run for all three models. `--instance full` runs all four changes on two phones at once; it takes hours, so run it only for a sync redesign.
 
 | Slice | Changes | What moves | Bounds |
 | --- | --- | --- | --- |
@@ -147,7 +152,7 @@ Read every TLC result with the pstack `statechart` skill, run on `model/HumSync.
 
 1. Replay the path against the code, one step per action, with the server sync harness (`apps/server/test/sync-harness.ts`; the `sync-hostile*` tests show phones, faults and restarts) or a device store test (`packages/sync/test/`).
 2. If the code does the same, it is a bug. Leave the rule as it is. File an issue with the rule, its sentence above, the numbered path and the replay, and label it `formal-model`.
-3. If the code does not do the same, the model is wrong. Fix the action to match the coverage table's code and rerun all three commands.
+3. If the code does not do the same, the model is wrong. Fix the action to match the coverage table's code and rerun that model with its mutants and witnesses.
 
 Never weaken a rule or add a guard to the model to make a run pass.
 
@@ -157,9 +162,9 @@ When a PR changes what a covered step does on purpose:
 
 1. Change the matching action in the model. One action is one database transaction on Hum or one store write on the phone.
 2. Add a rule for a new promise, and a mutant in `scripts/check.mjs` (`MUTANTS`) that breaks it. Add a witness (`WITNESSES`) for a new case.
-3. Run the rules, `--mutants` and `--witnesses`. All three must exit 0.
+3. Run the model's slices, `--mutants` and `--witnesses`. Each must exit 0.
 4. Regenerate the chart (below) when a step the person sees changed.
-5. Update the coverage table and move the sync commit to the PR's head once the model describes the code there.
+5. Update the coverage table. The sync commit stands for all three models, so move it to the PR's head only when all three describe the code there. Otherwise leave it for `/maintain-formal-verification-skill`.
 
 ## Coverage
 

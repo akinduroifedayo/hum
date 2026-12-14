@@ -681,7 +681,7 @@ if (process.argv.includes("--touches")) {
     );
   console.log(
     files.length
-      ? `Covered code changed since ${rev}; rerun the model:\n${files.join("\n")}`
+      ? `Covered code changed since ${rev}; compare the diff with the model (SKILL.md, "When a change needs it"):\n${files.join("\n")}`
       : `No covered code changed since ${rev}.`,
   );
   process.exit(0);
