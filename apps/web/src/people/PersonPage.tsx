@@ -44,6 +44,7 @@ import {
 import {
   abilities,
   editAtSite,
+  endAccessIntro,
   type LinkStep,
   linkStep,
   openPersonPage,
@@ -509,7 +510,7 @@ function EndConfirm({
       width={480}
       className="end-confirm"
       title={peopleCopy.endTitle(person.name)}
-      intro={peopleCopy.endBody(firstName(person.name))}
+      intro={endAccessIntro(person)}
       busy={busy}
       onClose={onKeep}
       onSubmit={(e) => {

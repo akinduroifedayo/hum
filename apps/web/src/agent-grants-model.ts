@@ -15,6 +15,7 @@ import {
   agentNotYetSummary,
   type GrantAction,
   isAgentGrantCode,
+  keysOffFor,
   type SiteRequest,
   type WorkOrderAgentField,
   type WorkOrderGrantField,
@@ -23,6 +24,7 @@ import {
 import { proposalsCopy } from "./agent-proposals-copy.ts";
 import { provenanceLine, whenText } from "./agent-proposals-model.ts";
 import type { AgentFailure } from "./agents-api.ts";
+import { agentsCopy } from "./agents-copy.ts";
 import { whenShort } from "./agents-model.ts";
 import { shortDay } from "./people-model.ts";
 
@@ -171,16 +173,23 @@ export function grantRefusal(failure: AgentFailure): string | null {
 
 /** A People row's one trailing pill or count (DESIGN: show one pill). */
 export type AgentRowMeta =
-  | { kind: "pill"; icon: "lock" | "hold"; text: string }
+  | { kind: "pill"; icon: "lock" | "person" | "hold"; text: string }
   | { kind: "text"; text: string }
   | null;
 
 export function agentRowMeta(
-  row: Pick<AgentRow, "key_endings" | "read_only" | "grant_count">,
+  row: Pick<AgentRow, "key_endings" | "read_only" | "grant_count"> &
+    Partial<Pick<AgentRow, "acts_for">>,
   keyRevoked: string,
 ): AgentRowMeta {
   if (row.key_endings.length === 0)
     return { kind: "pill", icon: "lock", text: keyRevoked };
+  if (keysOffFor(row))
+    return {
+      kind: "pill",
+      icon: "person",
+      text: agentsCopy.keyOff(row.key_endings.length),
+    };
   if (row.read_only)
     return { kind: "pill", icon: "hold", text: agentGrantCopy.readOnly };
   if (row.grant_count == null) return null;
