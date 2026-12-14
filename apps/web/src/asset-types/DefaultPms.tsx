@@ -32,8 +32,7 @@ import type { WriteOutcome } from "./useAssetTypes.ts";
 type Open =
   | { kind: "add" }
   | { kind: "edit"; pm: DefaultPm }
-  | { kind: "read"; pm: DefaultPm }
-  | { kind: "remove"; pm: DefaultPm };
+  | { kind: "read"; pm: DefaultPm };
 
 export function DefaultPms({
   type,
@@ -75,6 +74,7 @@ export function DefaultPms({
   const pms = type.defaultPms;
   const [shown, setShown] = useState(10);
   const [open, setOpen] = useState<Open | null>(null);
+  const [removing, setRemoving] = useState<DefaultPm | null>(null);
   const [placed, setPlaced] = useState("");
   const sectionRef = useRef<HTMLElement>(null);
   const addRef = useRef<HTMLButtonElement>(null);
@@ -88,7 +88,7 @@ export function DefaultPms({
   }, [scrollTo, onScrolled]);
 
   useEffect(() => {
-    if (!showControls) setOpen((o) => (o?.kind === "remove" ? null : o));
+    if (!showControls) setRemoving(null);
   }, [showControls]);
 
   const focusLater = (find: () => HTMLElement | null | undefined) =>
@@ -98,17 +98,28 @@ export function DefaultPms({
   const rowOf = (id: string) =>
     sectionRef.current?.querySelector<HTMLElement>(`[data-dpm-row="${id}"]`);
 
-  const show = (next: Open) => {
+  const keepPlace = () => {
     returnTo.current =
       document.activeElement instanceof HTMLElement
         ? document.activeElement
         : null;
+  };
+  const goBack = () => {
+    const back = returnTo.current;
+    focusLater(() => (back?.isConnected ? back : addRef.current));
+  };
+  const show = (next: Open) => {
+    keepPlace();
     setOpen(next);
   };
   const close = () => {
     setOpen(null);
-    const back = returnTo.current;
-    focusLater(() => (back?.isConnected ? back : addRef.current));
+    goBack();
+  };
+  // The narrow form stays open under the confirm, so keeping the PM keeps what was typed.
+  const keep = () => {
+    setRemoving(null);
+    if (open === null) goBack();
   };
 
   const move = async (pm: DefaultPm, direction: "up" | "down") => {
@@ -132,6 +143,7 @@ export function DefaultPms({
       pm.title,
       copy.toastRemoved(pm.title, type.name),
     );
+    setRemoving(null);
     setOpen(null);
     if (outcome.kind === "saved")
       focusLater(() => (next.kind === "row" ? rowOf(next.id) : addRef.current));
@@ -218,7 +230,10 @@ export function DefaultPms({
                   moves={defaultPmMoves(pms, pm.id)}
                   onEdit={() => show({ kind: "edit", pm })}
                   onMove={(direction) => void move(pm, direction)}
-                  onRemove={() => show({ kind: "remove", pm })}
+                  onRemove={() => {
+                    keepPlace();
+                    setRemoving(pm);
+                  }}
                 />
               ) : null}
             </li>
@@ -268,7 +283,7 @@ export function DefaultPms({
             );
             close();
           }}
-          onRemove={(pm) => setOpen({ kind: "remove", pm })}
+          onRemove={setRemoving}
           onClose={close}
         />
       ) : open?.kind === "read" ? (
@@ -278,14 +293,15 @@ export function DefaultPms({
           pm={open.pm}
           onClose={close}
         />
-      ) : open?.kind === "remove" ? (
+      ) : null}
+      {removing ? (
         <RemoveDefaultPmDialog
           type={type}
           organisation={organisation}
-          pm={open.pm}
+          pm={removing}
           online={reachable}
-          onRemove={() => remove(open.pm)}
-          onClose={close}
+          onRemove={() => remove(removing)}
+          onClose={keep}
         />
       ) : null}
     </section>
