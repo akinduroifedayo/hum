@@ -359,6 +359,23 @@ describe("same asset, same week (#533; PM rule 6)", () => {
     );
   });
 
+  it("keeps a dated member's early days out of the shared window when a meter member's window is already open", () => {
+    const pms = [
+      ...read(
+        [
+          dated("wo-a", "2026-12-14", ["2026-12-13", "2026-12-15"]),
+          metered("wo-m"),
+        ],
+        { "wo-m": meter(920, 40) },
+      ).values(),
+    ];
+    const [group] = weekPmGroups(pms);
+    assert.deepEqual(group?.shared, days(TODAY, "2026-12-15"));
+    const shared = { window: group?.shared ?? null };
+    assert.equal(pmPlacementReading(shared, "2026-12-12"), "early");
+    assert.equal(pmPlacementReading(shared, TODAY), "on_time");
+  });
+
   it("has no shared window when the members' windows don't meet, and each member still reads on its own", () => {
     const pms = [
       ...read([

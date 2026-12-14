@@ -223,7 +223,7 @@ function sharedWindow(members: readonly WeekPm[]): DaysWindow | null {
     from,
     through,
     forecast: windows.some((w) => w.forecast),
-    opened: windows.filter((w) => w.from === from).every((w) => w.opened),
+    opened: windows.every((w) => w.opened),
   };
 }
 
