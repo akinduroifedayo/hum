@@ -6,7 +6,7 @@
 //   node .agents/skills/verify-sync-model/scripts/check.mjs --mutants  each broken variant must break its rule
 //   node .agents/skills/verify-sync-model/scripts/check.mjs --witnesses  the model reaches each case the rules guard
 //   node .agents/skills/verify-sync-model/scripts/check.mjs --instance full   the slow, whole-system run
-//   node .agents/skills/verify-sync-model/scripts/check.mjs --touches REV  covered files changed since REV
+//   node .agents/skills/verify-sync-model/scripts/check.mjs --touches REV  covered files the branch changed since REV
 //   --out DIR keeps TLC's output there (default: a new folder under the system temp dir)
 //
 // Needs Java 11 or later on PATH (or JAVA). Downloads the pinned TLC once into
@@ -39,11 +39,54 @@ const INSTANCES = {
   media: { spec: "HumMedia" },
   // One PM on a time trigger: asset or route, fixed or floating (#516).
   pm: { spec: "HumPm" },
+  // An asset PM on a meter: confirmed, voided and late readings, and a rollover.
+  pm_meter: {
+    spec: "HumPm",
+    constants: {
+      Shape: '"meter"',
+      MBack: "{0, 2, 3}",
+      MaxReading: "6",
+      MaxCycle: "3",
+    },
+  },
+  // An asset PM on time or meter, whichever comes first.
+  pm_both: {
+    spec: "HumPm",
+    constants: {
+      Shape: '"both"',
+      Back: "{0, 6}",
+      MaxDay: "4",
+      MaxReading: "3",
+      MaxCycle: "3",
+    },
+  },
+  // The same over fewer days and more readings: a late sync on a meter that governs.
+  pm_both_late: {
+    spec: "HumPm",
+    constants: {
+      Shape: '"both"',
+      Back: "{0, 6}",
+      MaxDay: "2",
+      MaxReading: "5",
+      MaxCycle: "2",
+    },
+  },
   full: { spec: "HumSync", maxPushes: 3, maxGen: 1 },
 };
-const DEFAULT_INSTANCES = ["phones", "access", "clash", "guest", "media", "pm"];
+const DEFAULT_INSTANCES = [
+  "phones",
+  "access",
+  "clash",
+  "guest",
+  "media",
+  "pm",
+  "pm_meter",
+  "pm_both",
+  "pm_both_late",
+];
 
-// Each broken variant of the code, the slice that shows it, and the rule it must break.
+// Each broken variant of the code, the slice that shows it, and the rule it must break. TLC
+// checks only the rules named here: with more of them broken, which one it reports first varies.
 const MUTANTS = {
   no_dedupe_or_key: { instance: "phones", breaks: ["AppliedOnce"] },
   no_access_check: { instance: "access", breaks: ["EndedUploadsNothing"] },
@@ -198,6 +241,131 @@ const MUTANTS = {
     mutant: "resume_undoes_skip",
     breaks: ["DueEndsOneCycle"],
   },
+  pm_raise_any: {
+    instance: "pm",
+    mutant: "raise_any",
+    breaks: ["RaisedOnlyWhenOverdue"],
+  },
+  pm_raise_while_off: {
+    instance: "pm",
+    mutant: "raise_while_off",
+    breaks: ["OffMakesNoWorkOrder"],
+  },
+  pm_meter_no_catch_up: {
+    instance: "pm_meter",
+    mutant: "no_catch_up",
+    breaks: ["CatchUpKeepsUp"],
+  },
+  pm_shift_skips_open: {
+    instance: "pm_meter",
+    mutant: "shift_skips_open",
+    breaks: ["ShiftKeepsUseLeft"],
+  },
+  pm_complete_repeats_recorded: {
+    instance: "pm_meter",
+    mutant: "complete_repeats_recorded",
+    breaks: ["FixedGridOnce"],
+  },
+  pm_complete_opens_behind: {
+    instance: "pm_meter",
+    mutant: "complete_repeats_recorded",
+    breaks: ["NeverBehind"],
+  },
+  pm_floating_leaves_due: {
+    instance: "pm_meter",
+    mutant: "complete_leaves_due",
+    breaks: ["NeverBehind"],
+  },
+  pm_both_leaves_due: {
+    instance: "pm_both",
+    mutant: "complete_leaves_due",
+    breaks: ["NeverBehind"],
+  },
+  pm_other_trigger_keeps_grid: {
+    instance: "pm_both",
+    mutant: "other_trigger_keeps_grid",
+    breaks: ["NeverBehind"],
+  },
+  pm_correct_repeats_completed: {
+    instance: "pm_meter",
+    mutant: "correct_repeats_completed",
+    breaks: ["FixedGridOnce"],
+  },
+  pm_correct_by_cycle: {
+    instance: "pm_meter",
+    mutant: "correct_by_cycle",
+    breaks: ["LateReadingCorrectsNextDue"],
+  },
+  pm_both_correct_by_cycle: {
+    instance: "pm_both",
+    mutant: "correct_by_cycle",
+    breaks: ["LateReadingCorrectsNextDue"],
+  },
+  pm_correct_ignored: {
+    instance: "pm_meter",
+    mutant: "correct_ignored",
+    breaks: ["LateReadingCorrectsNextDue"],
+  },
+  pm_correct_skips_open: {
+    instance: "pm_meter",
+    mutant: "correct_skips_open",
+    breaks: ["LateReadingCorrectsNextDue"],
+  },
+  pm_correct_recreates: {
+    instance: "pm_meter",
+    mutant: "correct_recreates",
+    breaks: ["LateReadingCorrectsNextDue"],
+  },
+  pm_correct_after_skip: {
+    instance: "pm_meter",
+    mutant: "correct_after_skip",
+    breaks: ["MeterDueKept"],
+  },
+  pm_resume_restarts_meter: {
+    instance: "pm_both",
+    mutant: "resume_restarts_meter",
+    breaks: ["MeterDueKept"],
+  },
+  pm_off_moves_meter: {
+    instance: "pm_both",
+    mutant: "off_moves_meter",
+    breaks: ["MeterDueKept"],
+  },
+  pm_tie_to_meter: {
+    instance: "pm_both",
+    mutant: "tie_to_meter",
+    breaks: ["GoverningTriggerMovesOn"],
+  },
+  pm_raw_amounts: {
+    instance: "pm_both",
+    mutant: "raw_amounts",
+    breaks: ["GoverningTriggerMovesOn"],
+  },
+  pm_other_trigger_keeps_due: {
+    instance: "pm_both",
+    mutant: "other_trigger_keeps_due",
+    breaks: ["GoverningTriggerMovesOn"],
+  },
+  pm_off_keeps_time: {
+    instance: "pm_both",
+    mutant: "off_keeps_time",
+    breaks: ["GoverningTriggerMovesOn"],
+  },
+  pm_score_on_calendar: {
+    instance: "pm_both",
+    mutant: "score_on_calendar",
+    breaks: ["ScoredOnGoverningTrigger"],
+  },
+  pm_wait_for_both: {
+    instance: "pm_both",
+    mutant: "wait_for_both",
+    breaks: ["NeverBehind"],
+  },
+  pm_both_no_catch_up: {
+    instance: "pm_both",
+    mutant: "no_catch_up",
+    breaks: ["CatchUpKeepsUp"],
+  },
 };
 
 // Each witness says something interesting never happens; TLC must find it happening, so the
@@ -231,15 +399,35 @@ const WITNESSES = {
   NeverResumedAfterPause: "pm",
   NeverDueOnStartDay: "pm",
   NeverResumedAfterPausedSkip: "pm",
+  NeverStartedSwitchedOff: "pm",
+  NeverRaisedNow: "pm",
+  NeverShiftedWhileOpen: "pm_meter",
+  NeverCorrectedWhileOpen: "pm_meter",
+  NeverCorrectedAfterCatchUp: "pm_meter",
+  NeverFloatingOpensDue: "pm_meter",
+  NeverCombinedOpensDue: "pm_both_late",
+  NeverMeterGoverns: "pm_both",
+  NeverMeterEndsPaused: "pm_both",
+  NeverCalendarEndsPaused: "pm_both",
 };
 
-// The code the model describes (SKILL.md's coverage table names the functions).
+// The files that hold a modelled step: they work out, write or refuse a value a model variable
+// stands for. SKILL.md's coverage tables name the functions, and
+// "What --touches covers" says why the close calls are left out.
 const COVERED = [
   "apps/server/src/sync.ts",
   "apps/server/src/people.ts",
   "apps/server/src/auth.ts",
-  "packages/db/migrations/0053_late_work_order_entries.sql",
   "apps/server/src/conflicts.ts",
+  "apps/server/src/checklists.ts",
+  "apps/server/src/other-cost.ts",
+  "apps/server/src/comments.ts",
+  "apps/server/src/work-order-time.ts",
+  "apps/server/src/meters.ts",
+  "apps/server/src/meter-history.ts",
+  "packages/db/src/records.ts",
+  "packages/session/src/review.ts",
+  "packages/session/src/work-order-lifecycle.ts",
   "apps/mobile/src/inbox/model.ts",
   "packages/sync/src/protocol.ts",
   "packages/sync/src/device/store.ts",
@@ -250,9 +438,45 @@ const COVERED = [
   "apps/server/src/media.ts",
   "apps/server/src/work-orders.ts",
   "apps/server/src/close-out.ts",
-  "apps/mobile/src/work-orders/media.ts",
+  "packages/sync/src/device/media.ts",
+  "packages/session/src/media.ts",
   "packages/session/src/pm-schedule.ts",
+  "packages/session/src/pm-meter.ts",
+  "packages/session/src/pm-plan-edit.ts",
+  "packages/session/src/meters.ts",
+  "packages/session/src/meter-forecast.ts",
+  "apps/server/src/pms.ts",
+  "apps/server/src/assets.ts",
 ];
+
+// The modelled steps the database holds. An applied migration never changes, so a new one
+// that names one of these is what can change the step.
+const COVERED_SQL = [
+  "sync_change",
+  "sync_conflict_review_once",
+  "hum_refusal_target",
+  "hum_end_guest_access",
+  "hum_ended_guest_site",
+  "hum_work_order_rules",
+  "hum_work_order_move_allowed",
+  "hum_media_rules",
+  "hum_media_part_rules",
+  "media_part_once",
+  "media_missing_unverified",
+  "hum_work_order_media_gate",
+  "work_order_one_open_pm",
+  "work_order_pm_cycle",
+  "hum_work_order_pm_stamp",
+  "pm_cycle_outcome",
+  "hum_accepting",
+  "hum_guest_on_work",
+  "hum_work_order_time_rules",
+  "hum_asset_place",
+  "hum_asset_tree_check",
+  // Every new table's triggers call these, so only a new definition counts.
+  "(?:CREATE|REPLACE) FUNCTION hum_(?:record_stamp|add_only_stamp|current_actor|record_audit)",
+];
+const MIGRATIONS = "packages/db/migrations";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const modelDir = path.join(here, "..", "model");
@@ -285,24 +509,42 @@ async function tlcJar() {
   return jar;
 }
 
-function config(instance, mutant, witness) {
-  const { spec, maxPushes, maxGen } = INSTANCES[instance];
-  const base = readFileSync(path.join(modelDir, `${spec}.cfg`), "utf8");
-  return (
-    witness
-      ? base.replace(
-          /INVARIANTS[\s\S]*?(?=CHECK_DEADLOCK)/,
-          `INVARIANTS\n  ${witness}\n`,
-        )
-      : base
-  )
+function onlyRules(text, rules) {
+  const start = text.indexOf("INVARIANTS");
+  const end = text.indexOf("CHECK_DEADLOCK");
+  const kept = [];
+  for (const section of text.slice(start, end).split(/^(?=\w)/m)) {
+    const [head, ...lines] = section.trimEnd().split("\n");
+    const named = lines.filter((line) => rules.includes(line.trim()));
+    if (named.length) kept.push(head, ...named);
+  }
+  for (const rule of rules)
+    if (!kept.includes(`  ${rule}`)) throw new Error(`no rule ${rule}`);
+  return `${text.slice(0, start)}${kept.join("\n")}\n${text.slice(end)}`;
+}
+
+function config(instance, mutant, witness, rules) {
+  const { spec, maxPushes, maxGen, constants = {} } = INSTANCES[instance];
+  let base = readFileSync(path.join(modelDir, `${spec}.cfg`), "utf8");
+  for (const [name, value] of Object.entries(constants)) {
+    const line = new RegExp(`^  ${name} = .*$`, "m");
+    if (!line.test(base)) throw new Error(`${spec}.cfg has no ${name}`);
+    base = base.replace(line, `  ${name} = ${value}`);
+  }
+  if (witness)
+    base = base.replace(
+      /INVARIANTS[\s\S]*?(?=CHECK_DEADLOCK)/,
+      `INVARIANTS\n  ${witness}\n`,
+    );
+  else if (rules) base = onlyRules(base, rules);
+  return base
     .replace(/Instance = "\w+"/, `Instance = "${instance}"`)
     .replace(/MaxPushes = \d+/, `MaxPushes = ${maxPushes}`)
     .replace(/MaxGen = \d+/, `MaxGen = ${maxGen}`)
     .replace(/Mutant = "\w+"/, `Mutant = "${mutant}"`);
 }
 
-function run(jar, out, instance, mutant, witness) {
+function run(jar, out, instance, mutant, { witness, rules } = {}) {
   const name = witness
     ? `${instance}-${witness}`
     : mutant === "none"
@@ -317,7 +559,7 @@ function run(jar, out, instance, mutant, witness) {
   );
   writeFileSync(
     path.join(dir, `${spec}.cfg`),
-    config(instance, mutant, witness),
+    config(instance, mutant, witness, rules),
   );
   mkdirSync(path.join(dir, "tmp"), { recursive: true });
   const started = Date.now();
@@ -377,16 +619,27 @@ function run(jar, out, instance, mutant, witness) {
 if (process.argv.includes("--touches")) {
   const rev = arg("--touches");
   if (!rev) throw new Error("--touches needs a revision, such as origin/main");
+  const gone = COVERED.filter((file) => !existsSync(path.join(repo, file)));
+  if (gone.length)
+    throw new Error(
+      `COVERED names files that are gone; find where their steps moved:\n${gone.join("\n")}`,
+    );
   const changed = spawnSync(
     "git",
-    ["diff", "--name-only", rev, "--", ...COVERED],
-    {
-      cwd: repo,
-      encoding: "utf8",
-    },
+    ["diff", "--name-only", "--merge-base", rev, "--", ...COVERED, MIGRATIONS],
+    { cwd: repo, encoding: "utf8" },
   );
   if (changed.status !== 0) throw new Error(changed.stderr);
-  const files = changed.stdout.split("\n").filter(Boolean);
+  const names = new RegExp(`\\b(${COVERED_SQL.join("|")})\\b`);
+  const files = changed.stdout
+    .split("\n")
+    .filter(Boolean)
+    .filter(
+      (file) =>
+        COVERED.includes(file) ||
+        !existsSync(path.join(repo, file)) ||
+        names.test(readFileSync(path.join(repo, file), "utf8")),
+    );
   console.log(
     files.length
       ? `Covered code changed since ${rev}; rerun the model:\n${files.join("\n")}`
@@ -404,7 +657,7 @@ let failed = false;
 
 if (process.argv.includes("--witnesses")) {
   for (const [witness, instance] of Object.entries(WITNESSES)) {
-    const r = run(jar, out, instance, "none", witness);
+    const r = run(jar, out, instance, "none", { witness });
     const reached = r.broken === witness;
     if (!reached) failed = true;
     console.log(
@@ -415,7 +668,9 @@ if (process.argv.includes("--witnesses")) {
   for (const [mutant, { instance, breaks, ...rest }] of Object.entries(
     MUTANTS,
   )) {
-    const r = run(jar, out, instance, rest.mutant ?? mutant);
+    const r = run(jar, out, instance, rest.mutant ?? mutant, {
+      rules: breaks,
+    });
     const caught = breaks.includes(r.broken);
     if (!caught) failed = true;
     console.log(

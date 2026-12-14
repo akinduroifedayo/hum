@@ -57,6 +57,8 @@ export function pmDetail(
     pm: pmRow(extra),
     version: null,
     instructions: [],
+    ai_drafted: null,
+    linked_procedures: [],
     outcomes: [],
     open,
   };

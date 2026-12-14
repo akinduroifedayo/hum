@@ -499,7 +499,7 @@ type Zoom = number | "fit";
  * still loads. `report` hears when this version opens, is drawn on screen,
  * or fails; the browser's PDF viewer never says drawn.
  */
-function Viewer({
+export function Viewer({
   file,
   reading,
   report,

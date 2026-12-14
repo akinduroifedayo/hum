@@ -91,7 +91,9 @@ describe("every server action has an explicit permission rule (#67)", () => {
         // window has passed (Conflict Inbox "Undo"; the server timer does the
         // same, and the reviewer already made the choice), and it refreshes
         // the session's last-seen time as every signed-in route does.
-        route === "POST /api/sync/pull";
+        route === "POST /api/sync/pull" ||
+        // Writes nothing itself: each tool call is its own /api call (#574).
+        route === "POST /api/mcp";
       assert.ok(exempt, `${route} writes with no role rule`);
     }
   });

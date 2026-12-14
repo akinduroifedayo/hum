@@ -199,7 +199,10 @@ describe("site & account sheet", () => {
         ["Planner", ["Locations"]],
         ["Storekeeper", ["Locations"]],
         ["Supervisor", ["Locations"]],
-        ["Manager", ["Locations", "Audit trail", "Labour and cost"]],
+        [
+          "Manager",
+          ["Locations", "Audit trail", "Labour and cost", "AI settings"],
+        ],
         [
           "Admin",
           [

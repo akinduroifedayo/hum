@@ -103,7 +103,8 @@ export const web = {
   "web.agents-copy.agentsCopy.issuedBy": "Issued {day} by {name}",
   "web.agents-copy.agentsCopy.issuedOn": "Issued {day}",
   "web.agents-copy.agentsCopy.noExpiry": "no expiry",
-  "web.agents-copy.agentsCopy.worksForApi": "works for the API",
+  "web.agents-copy.agentsCopy.worksForApiV2":
+    "works for the API and the MCP server",
   "web.agents-copy.agentsCopy.lastUsed": "Last used {time}",
   "web.agents-copy.agentsCopy.notUsedYet": "Not used yet",
   "web.agents-copy.agentsCopy.revokeKey": "Revoke key",
@@ -113,12 +114,12 @@ export const web = {
   "web.agents-copy.agentsCopy.revokedAt": "{time} · its calls are refused.",
   "web.agents-copy.agentsCopy.onceTitle":
     "Copy {name}’s key now. You won’t see it again.",
-  "web.agents-copy.agentsCopy.onceHelp":
-    "Works for the API. It has no expiry. Revoke it here at any time; its next call is then refused. Hum keeps only the last 4 characters.",
+  "web.agents-copy.agentsCopy.onceHelpV2":
+    "Works for the API and the MCP server. It has no expiry. Revoke it here at any time; its next call is then refused. Hum keeps only the last 4 characters.",
   "web.agents-copy.agentsCopy.copy": "Copy",
   "web.agents-copy.agentsCopy.revokeTitle": "Revoke {name}’s key?",
-  "web.agents-copy.agentsCopy.revokeBody":
-    "Its next call is refused. You can issue a new key later.",
+  "web.agents-copy.agentsCopy.revokeBodyV2":
+    "Its next call is refused, on the API and the MCP server. You can issue a new key later.",
   "web.agents-copy.agentsCopy.keepKey": "Keep key",
   "web.agents-copy.agentsCopy.lastActivity": "Last activity",
   "web.agents-copy.agentsCopy.keyLastUsed": "Key last used",
@@ -6220,4 +6221,48 @@ export const web = {
   "web.pm-contents.checking": "Checking the work order…",
   "web.pm-contents.done": "Done",
   "web.pm-contents.plannedParts": "Planned parts",
+  "web.pm-drafts.documentsLoading": "Loading documents",
+  "web.pm-drafts.documentsFailed": "Couldn’t load the documents.",
+  "web.pm-drafts.readingWords":
+    "Reading your words. You can keep building by hand.",
+  "web.pm-drafts.wordsTooLong": "Keep it under 4,000 characters.",
+  "web.pm-drafts.regionDraft": "Draft",
+  "web.pm-drafts.regionSource": "Source",
+  "web.pm-drafts.confirmName": "Confirm {label}",
+  "web.pm-drafts.clearName": "Clear {label}",
+  "web.pm-drafts.undoName": "Undo {label}",
+  "web.pm-drafts.editName": "Edit {label}",
+  "web.pm-drafts.save": "Save",
+  "web.pm-drafts.cancelEdit": "Cancel",
+  "web.pm-drafts.partName": "{label} name",
+  "web.pm-drafts.quantity": "{label} quantity",
+  "web.pm-drafts.invalid": "Check this value.",
+  "web.pm-drafts.saveFailed": "Couldn’t save. Try again.",
+  "web.pm-drafts.formRefused":
+    "Hum couldn’t save the PM with the form’s start date, sub type or crew. Leave the draft to change them.",
+  "web.pm-drafts.approving": "Saving…",
+  "web.pm-drafts.closeSheet": "Close the page",
+  "web.pm-drafts.quoteStart": "Start of what Hum read.",
+  "web.pm-drafts.quoteEnd": "End of what Hum read.",
+  "web.pm-drafts.noPageText":
+    "Hum has no text for this page. Open the document to see it.",
+  "web.pm-drafts.procedureLoading": "Loading the procedure",
+  "web.pm-drafts.procedureFailed":
+    "Couldn’t show the procedure here. Open it to read it.",
+  "web.pm-drafts.pickProcedure": "Pick an approved procedure",
+  "web.pm-drafts.pickTitle": "Pick an approved procedure",
+  "web.pm-drafts.pickIntro":
+    "Hum links the procedure as it was approved. It never changes a safety step.",
+  "web.pm-drafts.pickPlace": "On {asset} · {number}",
+  "web.pm-drafts.pickUse": "Link procedure",
+  "web.pm-drafts.rejecting": "Rejecting…",
+  "web.pm-drafts.rejectFailed": "Couldn’t reject the draft. Try again.",
+  "web.pm-drafts.reasonBlank": "Say why you’re rejecting it.",
+  "web.pm-drafts.reasonTooLong": "Keep the reason under 500 characters.",
+  "web.pm-drafts.savedTitle": "Schedule and checklist",
+  "web.pm-drafts.savedStep": "Step {place}",
+  "web.pm-drafts.savedPart": "Part {place}",
+  "web.pm-drafts.unlinkName": "Remove the link to {title}",
+  "web.pm-drafts.unlinked": "Procedure link removed",
+  "web.pm-drafts.unlinkFailed": "Couldn’t remove the link. Try again.",
 } as const satisfies Catalog;
