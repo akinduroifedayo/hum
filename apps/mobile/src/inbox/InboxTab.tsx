@@ -123,7 +123,7 @@ interface Props {
   swipeRead?: SwipeRead | undefined;
   /** A feed row was tapped: open its record, or wait for it to arrive. */
   onTarget: (target: RowTarget) => void;
-  /** Outside agents' proposals (#572); left out where the person has none to decide. */
+  /** Outside agents' proposals (#572); its queue is hidden where the person has none to decide. */
   proposals?: InboxProposals | undefined;
 }
 
@@ -294,7 +294,7 @@ export function InboxTab({
     );
 
   if (list === "agent_proposals") {
-    if (!proposals) return null;
+    if (!proposals || proposals.queue.state.hidden) return null;
     const opened = proposalOfItem(openId);
     return opened ? (
       <View style={styles.page}>

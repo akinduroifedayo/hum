@@ -1052,7 +1052,7 @@ export interface PhoneShellProps {
     requests?: PhoneRequests | undefined;
     /** The notification feed (#409); left out for anyone without one. */
     feed?: PhoneNotifications | undefined;
-    /** Outside agents' proposals (#572); left out where the person decides none. */
+    /** Outside agents' proposals (#572); the queue is hidden where the person decides none. */
     proposals?: { queue: AgentProposals; phone: PhoneProposals } | undefined;
   };
   sheetFooter?: ReactNode;
@@ -1530,7 +1530,7 @@ function Frame({
       ].some((item) => item.id === inboxId)) ||
     (tab === "inbox" &&
       inboxList === "agent_proposals" &&
-      inbox.proposals !== undefined &&
+      inbox.proposals?.queue.state.hidden === false &&
       proposalOfItem(inboxId) !== null);
   const inboxBack = !inboxDetail
     ? notificationCopy.inbox

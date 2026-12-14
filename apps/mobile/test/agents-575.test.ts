@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import {
   type AgentProposalQueueRow,
@@ -24,9 +25,11 @@ import {
   editControl,
   editStart,
   editsOf,
+  emptyQueue,
   mergeNote,
   needsUrgency,
   newRecordTitle,
+  proposalsWaiting,
   provenanceByField,
   type QueueState,
   queueRowView,
@@ -695,6 +698,54 @@ describe("a decision on an asset, location or request (#575)", () => {
     const lines = provenanceByField([field, { ...field }] as never);
     assert.deepEqual(Object.keys(lines), ["make"]);
     assert.equal(lines.make?.length, 1);
+  });
+});
+
+describe("a reader who can confirm none (#575)", () => {
+  const source = (file: string) =>
+    readFileSync(new URL(`../src/${file}`, import.meta.url), "utf8");
+
+  it("sees the blocks on records, whose queue Hum refuses", () => {
+    assert.match(
+      source("SignedIn.tsx"),
+      /proposals: proposalsShown\s*\? \{ queue: agentProposals, phone: phoneProposals \}/,
+    );
+    const view = parseAgentProposalView(
+      olderView({
+        kind: "asset_change",
+        record: {
+          id: "as-1",
+          code: "AST-0300",
+          title: "Filler F-12",
+          status: "in_service",
+          target: "asset",
+        },
+        may_decide: false,
+        waits_for: { names: ["Priya Nair"], more: 0 },
+      }),
+    );
+    const footer = blockFooter(view, {
+      online: true,
+      offlineSince: null,
+      timeZone: TZ,
+      now: NOW,
+    });
+    assert.notEqual(footer.kind, "buttons");
+    assert.match(JSON.stringify(footer), /waits for Priya Nair/);
+  });
+
+  it("gets no Agent proposals list, count or preview", () => {
+    const hidden = { ...emptyQueue, rows: [queueRow()], hidden: true };
+    assert.equal(proposalsWaiting(hidden), null);
+    assert.equal(waitingRequestIds(hidden).size, 0);
+    assert.match(
+      source("inbox/InboxTab.tsx"),
+      /if \(!proposals \|\| proposals\.queue\.state\.hidden\) return null;/,
+    );
+    assert.match(
+      source("shell/PhoneShell.tsx"),
+      /inbox\.proposals\?\.queue\.state\.hidden === false &&/,
+    );
   });
 });
 
