@@ -2,12 +2,14 @@ import {
   type AiFeatureRow,
   type AiSettingsView,
   afterFeatureSave,
+  aiAcceptanceRows,
   aiFeatureRows,
   aiOverviewCopy,
   aiSummary,
   languageLabel,
   languageOptions,
   MAX_RECORDING_KEEP_DAYS,
+  pmDraftReviewCopy,
   type RecordingDraft,
   recordingChanges,
   recordingDraftOf,
@@ -45,7 +47,7 @@ import { HumText, LargeTitle, useShell } from "../shell/ui";
 import { sitesApi } from "../sites/api.ts";
 import { RETRY_MS, type Reach } from "../sites/list.ts";
 import { Banner, NoConnectionBanner, ScreenBar } from "../sites/ui";
-import { aiApi } from "./api.ts";
+import { aiAcceptanceApi, aiApi } from "./api.ts";
 import { aiCopy } from "./copy.ts";
 import {
   type AiLoad,
@@ -62,6 +64,8 @@ const languages = languageOptions();
 const languageValues = languages.map((l) => l.value);
 
 type Line = { text: string; tone: "info" | "error" };
+
+export type Kept = { line: string; detail: string | null };
 
 /**
  * Manage › AI settings (#407): the web page's overview (#164) and its
@@ -93,6 +97,11 @@ export function AiSettingsScreen({
   const large = fontScale >= largeTextScale;
   const api = useMemo(() => aiApi(server, token), [server, token]);
   const sites = useMemo(() => sitesApi(server, token), [server, token]);
+  const acceptance = useMemo(
+    () => aiAcceptanceApi(server, token),
+    [server, token],
+  );
+  const [kept, setKept] = useState<ReadonlyMap<string, Kept>>(new Map());
   const [load, setLoad] = useState<AiLoad>({ kind: "loading" });
   const [reach, setReach] = useState<Reach>("asking");
   const [pending, setPending] = useState<string | null>(null);
@@ -184,6 +193,20 @@ export function AiSettingsScreen({
     });
   }, [sites, site.id, refuse]);
 
+  // How often drafts are kept (#525): without it the rows still work.
+  const readKept = useCallback(() => {
+    acceptance(site.id).then((answer) => {
+      if (!live.current || answer.kind !== "ok") return;
+      setKept(
+        new Map(
+          aiAcceptanceRows(answer.value).flatMap((row) =>
+            row.kept ? [[row.feature, row.kept] as const] : [],
+          ),
+        ),
+      );
+    });
+  }, [acceptance, site.id]);
+
   const retry = useCallback(() => {
     fetchView();
     if (recordings.kind !== "loaded") readRecordings();
@@ -193,7 +216,8 @@ export function AiSettingsScreen({
     if (connection !== "online") return;
     fetchView();
     readRecordings();
-  }, [connection, fetchView, readRecordings]);
+    readKept();
+  }, [connection, fetchView, readRecordings, readKept]);
   useEffect(() => {
     if (connection !== "online" || reach !== "unreachable") return;
     const timer = setInterval(retry, RETRY_MS);
@@ -402,12 +426,18 @@ export function AiSettingsScreen({
                 detail={aiCopy.noTraining}
               />
             </SheetSection>
-            <SheetSection title={aiCopy.features}>
+            <SheetSection
+              title={aiCopy.features}
+              {...(kept.size > 0 && {
+                foot: pmDraftReviewCopy.acceptanceNote(site.name),
+              })}
+            >
               {aiFeatureRows(view).map((row) => (
                 <SwitchRow
                   key={row.feature}
                   label={row.label}
                   detail={row.detail}
+                  kept={kept.get(row.feature) ?? null}
                   value={row.on}
                   disabled={busy || !row.editable}
                   stacked={large}
@@ -544,6 +574,7 @@ function LineText({ line }: { line: Line }) {
 function SwitchRow({
   label,
   detail,
+  kept = null,
   value,
   disabled,
   stacked,
@@ -551,6 +582,7 @@ function SwitchRow({
 }: {
   label: string;
   detail?: string;
+  kept?: Kept | null;
   value: boolean;
   disabled: boolean;
   stacked: boolean;
@@ -573,6 +605,7 @@ function SwitchRow({
             {detail}
           </HumText>
         ) : null}
+        {kept ? <KeptLines kept={kept} /> : null}
       </View>
       <Switch
         accessibilityLabel={spokenText(label)}
@@ -586,6 +619,23 @@ function SwitchRow({
         ios_backgroundColor={colors.hairlineStrong}
       />
     </View>
+  );
+}
+
+/** `14 of 22 drafted fields confirmed unchanged · 64%`, then the days and the rest. */
+export function KeptLines({ kept }: { kept: Kept }) {
+  const { colors } = useShell();
+  return (
+    <>
+      <HumText type="body" color={colors.textPrimary}>
+        {kept.line}
+      </HumText>
+      {kept.detail ? (
+        <HumText type="body" color={colors.textSecondary}>
+          {kept.detail}
+        </HumText>
+      ) : null}
+    </>
   );
 }
 

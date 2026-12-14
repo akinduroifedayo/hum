@@ -72,11 +72,16 @@ export function apiCaller<E>(
       token?: string;
       body?: unknown;
       fallbackHttpError?: F;
+      /** Stops the call early, as the person's `Stop` does; it answers unreachable. */
+      signal?: AbortSignal;
     },
     parse: (body: unknown) => T,
   ): Promise<Answer<T, E | F>> {
     const abort = new AbortController();
     const timer = setTimeout(() => abort.abort(), timeoutMs);
+    const stop = () => abort.abort();
+    if (init.signal?.aborted) abort.abort();
+    init.signal?.addEventListener("abort", stop);
     try {
       const res = await (init.secret ? sendSecret : send)(`${baseUrl}${path}`, {
         method: init.method,
@@ -103,6 +108,7 @@ export function apiCaller<E>(
       return { kind: "unreachable" };
     } finally {
       clearTimeout(timer);
+      init.signal?.removeEventListener("abort", stop);
     }
   };
 }
