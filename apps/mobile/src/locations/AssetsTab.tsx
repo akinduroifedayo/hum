@@ -1,5 +1,6 @@
 import { t } from "@hum/i18n/mobile";
 import {
+  type AgentProposalField,
   type AppRequestSender,
   type AssetCommand,
   type AssetEvent,
@@ -10,6 +11,7 @@ import {
   fieldReviewFor,
   labelRecordsUnder,
   type PlaceRef,
+  proposalFieldLabel,
   spokenText,
 } from "@hum/session";
 import { radius, spacing } from "@hum/tokens";
@@ -34,6 +36,13 @@ import {
   View,
   type ViewInstance,
 } from "react-native";
+import { provenanceByField } from "../agent-proposals/model.ts";
+import { ProvenanceLines } from "../agent-proposals/Provenance";
+import type { InboxProposals } from "../agent-proposals/phone.ts";
+import {
+  RecordProposals,
+  useRecordProposals,
+} from "../agent-proposals/WorkOrderProposals";
 import {
   OptionSheet,
   SearchEmpty,
@@ -317,6 +326,7 @@ export function AssetsTab({
   reportProblem,
   flagTip,
   onLeadFrame,
+  proposals,
 }: {
   assets: Assets;
   data: AssetsData;
@@ -354,6 +364,8 @@ export function AssetsTab({
   flagTip?: FlagTipNoteProps | null;
   /** Where the primary action's bottom is on screen, null when the page has none (#979). */
   onLeadFrame?: (report: LeadReport) => void;
+  /** Agents' waiting proposals on the open asset or location, and its agent-set fields (#575). */
+  proposals?: Pick<InboxProposals, "phone" | "lists" | "toast">;
 }) {
   const { platform, colors, reduceMotion } = useShell();
   const leadRef = useRef<ViewInstance>(null);
@@ -496,6 +508,51 @@ export function AssetsTab({
       </View>
     );
   };
+  const agent = useRecordProposals(
+    proposals?.phone,
+    placeRef?.kind ?? "asset",
+    placeRef?.id ?? null,
+    asset?.version ?? 0,
+    site.id,
+  );
+  const agentSet = provenanceByField(agent.fields, {
+    fields: agent.grantFields,
+    timeZone: data.timeZone,
+    now: new Date(),
+  });
+  // Who proposed or wrote each field, as under a work order's values.
+  const agentMarks = (fields: readonly AgentProposalField[]) => {
+    const shown = fields.filter((f) => agentSet[f]?.length);
+    if (!placeRef || shown.length === 0) return null;
+    const kind = placeRef.kind === "asset" ? "asset_change" : "location_change";
+    return (
+      <View style={styles.titleMarks}>
+        {shown.map((field) => (
+          <View key={field} style={styles.titleMark}>
+            <HumText type="body" color={colors.textSecondary}>
+              {proposalFieldLabel(field, kind)}
+            </HumText>
+            <ProvenanceLines lines={agentSet[field]} />
+          </View>
+        ))}
+      </View>
+    );
+  };
+  const shownRecord = asset ?? level.location;
+  const recordCode = shownRecord?.code ?? shownRecord?.name ?? "";
+  const agentBlocks =
+    proposals && placeRef ? (
+      <View style={styles.titleMarks}>
+        <RecordProposals
+          proposals={proposals.phone}
+          state={agent}
+          code={recordCode}
+          timeZone={data.timeZone}
+          lists={proposals.lists}
+          toast={proposals.toast}
+        />
+      </View>
+    ) : null;
   const type = asset?.asset_type_id
     ? types.get(asset.asset_type_id)
     : undefined;
@@ -831,6 +888,19 @@ export function AssetsTab({
               onSettle={onSettle}
             />
             {titleMarks(["name", "code", "asset_type_id", "field_values"])}
+            {agentMarks([
+              "name",
+              "code",
+              "asset_type_id",
+              "state",
+              "location_id",
+              "parent_id",
+              "make",
+              "model",
+              "serial_number",
+              "installed_on",
+              "field_values",
+            ])}
             {asset.state === "retired" ? (
               <RetiredBanner
                 asset={asset}
@@ -851,6 +921,7 @@ export function AssetsTab({
                 timeZone={data.timeZone}
               />
             )}
+            {agentBlocks}
           </>
         ),
         lead:
@@ -1004,6 +1075,10 @@ export function AssetsTab({
                   {level.location
                     ? titleMarks(["name", "code", "parent_id"])
                     : null}
+                  {level.location
+                    ? agentMarks(["name", "code", "parent_id"])
+                    : null}
+                  {level.location ? agentBlocks : null}
                   {level.location ? (
                     <OpenedLabel
                       labels={data.labels}

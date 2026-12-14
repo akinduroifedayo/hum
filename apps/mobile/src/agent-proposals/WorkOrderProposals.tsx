@@ -1,5 +1,7 @@
 import {
   type AgentProposalView,
+  type Priority,
+  type ProposalTarget,
   UNDO_MS,
   type WorkOrderAgentField,
   type WorkOrderGrantField,
@@ -11,19 +13,22 @@ import { Note, TextButton } from "../auth/ui";
 import { PhoneHoldUndoBar } from "../work-orders/HoldSection";
 import { blockCopy, decisionCopy } from "./copy.ts";
 import {
+  approvedToast,
+  type CreatedRecord,
   confirmBody,
   confirmedToast,
   type DecisionOutcome,
   decisionOutcome,
   type EditLists,
+  mergeNote,
   type ProposalPick,
   refreshAfterUndo,
   withDecision,
 } from "./model.ts";
 import { ProposalBlock } from "./ProposalBlock";
-import type { PhoneProposals } from "./phone.ts";
+import type { PhoneProposals, PreviewToast } from "./phone.ts";
 
-export interface WorkOrderProposalsState {
+export interface RecordProposalsState {
   views: AgentProposalView[];
   fields: WorkOrderAgentField[];
   /** Fields an agent wrote under a grant (#573). */
@@ -32,20 +37,35 @@ export interface WorkOrderProposalsState {
   reload: () => void;
 }
 
-/**
- * The open work order's waiting proposals and its agent-set fields (#572,
- * #573).
- * Read online only, again after each sync; the phone keeps no copy.
- */
+export type WorkOrderProposalsState = RecordProposalsState;
+
+type WithSetViews = RecordProposalsState & {
+  setViews: (
+    update: (views: AgentProposalView[]) => AgentProposalView[],
+  ) => void;
+};
+
+/** The open work order's waiting proposals and its agent-set fields (#572, #573). */
 export function useWorkOrderProposals(
   proposals: PhoneProposals | undefined,
   workOrderId: string,
   version: number,
-): WorkOrderProposalsState & {
-  setViews: (
-    update: (views: AgentProposalView[]) => AgentProposalView[],
-  ) => void;
-} {
+): WithSetViews {
+  return useRecordProposals(proposals, "work_order", workOrderId, version);
+}
+
+/**
+ * A record's waiting proposals and its agent-set fields (#575): a work
+ * order's, an asset's, a location's or a request's. No id reads nothing.
+ * Read online only, again after each sync; the phone keeps no copy.
+ */
+export function useRecordProposals(
+  proposals: PhoneProposals | undefined,
+  target: ProposalTarget,
+  id: string | null,
+  version: number,
+  siteId = "",
+): WithSetViews {
   const [views, show] = useState<AgentProposalView[]>([]);
   const [fields, setFields] = useState<WorkOrderAgentField[]>([]);
   const [grantFields, setGrantFields] = useState<WorkOrderGrantField[]>([]);
@@ -62,22 +82,34 @@ export function useWorkOrderProposals(
     [],
   );
   const reload = useCallback(() => {
-    if (!api || !online) return;
+    if (!api || !online || !id) return;
     const ask = ++asked.current;
     void Promise.all([
-      api.onWorkOrder(workOrderId),
-      api.agentFields(workOrderId),
+      api.onRecord(target, id),
+      target === "work_order"
+        ? api.agentFields(id)
+        : target === "request"
+          ? null
+          : api.recordMarks(target, id, siteId),
     ]).then(([waiting, agent]) => {
       if (!live.current || ask !== asked.current) return;
       if (waiting.kind === "ok") show(waiting.value.proposals);
       else if (waiting.kind === "refused") show([]);
       setFailed(waiting.kind === "unreachable");
-      if (agent.kind === "ok") {
+      if (agent?.kind === "ok") {
         setFields(agent.value.confirmed);
         setGrantFields(agent.value.granted);
       }
     });
-  }, [api, online, workOrderId]);
+  }, [api, online, target, id, siteId]);
+  // Another record's blocks never show on this one.
+  useEffect(() => {
+    asked.current += 1;
+    show([]);
+    setFields([]);
+    setGrantFields([]);
+    setFailed(false);
+  }, [target, id]);
   // A decision here outranks a read that left before it.
   const setViews = useCallback(
     (update: (views: AgentProposalView[]) => AgentProposalView[]) => {
@@ -92,29 +124,38 @@ export function useWorkOrderProposals(
 }
 
 /**
- * The proposal blocks under the work order's header and status, oldest
- * first, with the in-page Undo: the page is a full-screen sheet, above the
- * shell's toasts.
+ * The proposal blocks under a record's header and status, oldest first. A
+ * work order's page is a full-screen sheet, above the shell's toasts, so its
+ * Undo shows in the page; an asset, location or request uses the shell's.
  */
-export function WorkOrderProposals({
+export function RecordProposals({
   proposals,
   state,
   code,
   timeZone,
   lists,
-  reveal,
+  reveal = false,
   onReveal,
   onOpenWorkOrder,
+  toast,
+  priorityOf,
+  onOpenMade,
 }: {
   proposals: PhoneProposals;
-  state: ReturnType<typeof useWorkOrderProposals>;
+  state: WithSetViews;
   code: string;
   timeZone: string;
   lists: EditLists;
   /** Opened from the Agent proposals list: scroll to the blocks once they show. */
-  reveal: boolean;
-  onReveal: (y: number) => void;
-  onOpenWorkOrder: (id: string) => void;
+  reveal?: boolean;
+  onReveal?: (y: number) => void;
+  onOpenWorkOrder?: (id: string) => void;
+  /** The shell's toast, for a page under no sheet. */
+  toast?: (toast: PreviewToast | null) => void;
+  /** A merge target's priority, for the note under a merge proposal. */
+  priorityOf?: (workOrderId: string) => Priority | null;
+  /** The work order a triage approve made, from its toast. */
+  onOpenMade?: (made: CreatedRecord) => void;
 }) {
   const { views, failed, reload, setViews } = state;
   const [busy, setBusy] = useState<string | null>(null);
@@ -154,12 +195,30 @@ export function WorkOrderProposals({
       case "done": {
         replace(outcome.view);
         const until = outcome.view.undo_until;
-        if (until) {
+        if (outcome.created) {
+          // A triage approve made a work order: final, so no Undo.
+          proposals.decided(view.id, Date.now());
+          showMade(text, outcome.created);
+        } else if (until) {
           proposals.decided(view.id, Date.parse(until));
-          setUndo({ id: view.id, text });
-          later(UNDO_MS, () =>
-            setUndo((was) => (was?.id === view.id ? null : was)),
-          );
+          if (toast)
+            toast({
+              text,
+              ms: UNDO_MS,
+              action: {
+                label: decisionCopy.undo,
+                onPress: () => {
+                  toast(null);
+                  void undoNow(view.id);
+                },
+              },
+            });
+          else {
+            setUndo({ id: view.id, text });
+            later(UNDO_MS, () =>
+              setUndo((was) => (was?.id === view.id ? null : was)),
+            );
+          }
         }
         const after = refreshAfterUndo(outcome.view, Date.now());
         later(after ?? 0, () => {
@@ -173,8 +232,12 @@ export function WorkOrderProposals({
         reload();
         return;
       case "changed":
+        replace(outcome.view);
+        return;
       case "closed":
         replace(outcome.view);
+        proposals.decided(view.id, Date.now());
+        toast?.({ text: outcome.line });
         return;
       case "reload":
         reload();
@@ -188,6 +251,17 @@ export function WorkOrderProposals({
     }
   };
 
+  const showMade = (text: string, made: CreatedRecord) =>
+    toast?.({
+      text,
+      action: {
+        label: decisionCopy.open(made.code),
+        onPress: () => {
+          toast(null);
+          onOpenMade?.(made);
+        },
+      },
+    });
   const confirm = async (view: AgentProposalView, pick: ProposalPick) => {
     setBusy(view.id);
     const answer = await proposals.api.confirm(
@@ -195,7 +269,14 @@ export function WorkOrderProposals({
       confirmBody(view, pick),
     );
     setBusy(null);
-    settle(view, decisionOutcome(answer), confirmedToast(view, pick));
+    const outcome = decisionOutcome(answer, timeZone);
+    settle(
+      view,
+      outcome,
+      outcome.kind === "done" && outcome.created
+        ? approvedToast(view, pick, outcome.created.code)
+        : confirmedToast(view, pick),
+    );
   };
   const reject = async (view: AgentProposalView, reason: string) => {
     setBusy(view.id);
@@ -203,7 +284,7 @@ export function WorkOrderProposals({
     setBusy(null);
     settle(
       view,
-      decisionOutcome(answer),
+      decisionOutcome(answer, timeZone),
       decisionCopy.rejected(view.agent.name),
     );
   };
@@ -223,7 +304,7 @@ export function WorkOrderProposals({
       onLayout={(e) => {
         if (!reveal || revealed.current || views.length === 0) return;
         revealed.current = true;
-        onReveal(e.nativeEvent.layout.y);
+        onReveal?.(e.nativeEvent.layout.y);
       }}
     >
       {undo ? (
@@ -262,12 +343,51 @@ export function WorkOrderProposals({
           busy={busy === view.id}
           lists={lists}
           problem={refused?.id === view.id ? refused.line : null}
+          note={priorityOf ? mergeNote(view, priorityOf) : null}
           onConfirm={(pick) => void confirm(view, pick)}
           onReject={(reason) => void reject(view, reason)}
           onOpenWorkOrder={onOpenWorkOrder}
         />
       ))}
     </View>
+  );
+}
+
+/** The work order page's blocks (#572). */
+export const WorkOrderProposals = RecordProposals;
+
+/** A request's triage proposals in Request triage, above its actions (#575). */
+export function RequestProposals({
+  proposals,
+  requestId,
+  code,
+  timeZone,
+  lists,
+  toast,
+  priorityOf,
+  onOpenMade,
+}: {
+  proposals: PhoneProposals;
+  requestId: string;
+  code: string;
+  timeZone: string;
+  lists: EditLists;
+  toast: (toast: PreviewToast | null) => void;
+  priorityOf: (workOrderId: string) => Priority | null;
+  onOpenMade: (made: CreatedRecord) => void;
+}) {
+  const state = useRecordProposals(proposals, "request", requestId, 0);
+  return (
+    <RecordProposals
+      proposals={proposals}
+      state={state}
+      code={code}
+      timeZone={timeZone}
+      lists={lists}
+      toast={toast}
+      priorityOf={priorityOf}
+      onOpenMade={onOpenMade}
+    />
   );
 }
 
