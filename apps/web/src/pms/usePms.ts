@@ -1,5 +1,6 @@
 import {
   type AssetRow,
+  type PmAfterSave,
   type PmStateFilter,
   pmCapabilities,
   type Session,
@@ -8,6 +9,7 @@ import {
 } from "@hum/session";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { AssetsApi } from "../assets-api.ts";
+import type { DocumentsApi } from "../documents-api.ts";
 import { createPmsApi, type PmResult } from "../pms-api.ts";
 import type { PmScreen } from "../pms-model.ts";
 import type { WorkOrdersApi } from "../work-orders-api.ts";
@@ -106,6 +108,7 @@ export function usePms({
   onSignedOut,
   assetsApi,
   workOrdersApi,
+  documentsApi,
 }: {
   session: Session;
   siteId: string;
@@ -113,12 +116,22 @@ export function usePms({
   online: boolean;
   onSignedOut: () => void;
   assetsApi: Pick<AssetsApi, "list">;
-  workOrdersApi?: Pick<WorkOrdersApi, "list">;
+  workOrdersApi?: Pick<WorkOrdersApi, "list" | "checklistTemplates">;
+  /** A PM's work instructions, where documents are on. */
+  documentsApi?: DocumentsApi;
 }) {
-  const may = pmCapabilities(
+  const allowed = pmCapabilities(
     session.rolesAt[session.currentSiteCode] ?? [],
     session.guest !== undefined,
   );
+  const [denied, setDenied] = useState<{
+    session: Session;
+    right: "build" | "apply";
+  } | null>(null);
+  const may =
+    denied?.session === session
+      ? { ...allowed, [denied.right]: false }
+      : allowed;
   const [screen, setScreen] = useState<PmScreen>({ kind: "list" });
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<PmStateFilter>("all");
@@ -152,10 +165,9 @@ export function usePms({
     }
   }, [active, screen.kind, setupFrom]);
 
-  const pmId =
-    screen.kind === "page" || (screen.kind === "setup" && screen.id)
-      ? (screen.id ?? "")
-      : "";
+  const onList = screen.kind === "list" || screen.kind === "stale";
+  const pmId = onList ? "" : (screen.id ?? "");
+  const versionNumber = screen.kind === "version" ? screen.number : 0;
   const enabled = active && may.read;
   const loadList = useCallback(() => api.list(siteId), [siteId]);
   const loadDetail = useCallback(
@@ -172,8 +184,34 @@ export function usePms({
     onSignedOut,
   );
   const share = usePmRead(siteId, enabled, online, loadShare, onSignedOut);
+  const loadVersions = useCallback(
+    () => api.versions(siteId, pmId),
+    [siteId, pmId],
+  );
+  const loadVersion = useCallback(
+    () => api.version(siteId, pmId, versionNumber),
+    [siteId, pmId, versionNumber],
+  );
+  const versions = usePmRead(
+    `${siteId}/${pmId}`,
+    enabled && screen.kind === "versions",
+    online,
+    loadVersions,
+    onSignedOut,
+  );
+  const version = usePmRead(
+    `${siteId}/${pmId}/${versionNumber}`,
+    enabled && screen.kind === "version",
+    online,
+    loadVersion,
+    onSignedOut,
+  );
+  const [afterSave, setAfterSave] = useState<{
+    pmId: string;
+    outcome: Exclude<PmAfterSave, { kind: "none" }>;
+  } | null>(null);
 
-  const needsLookups = enabled && screen.kind !== "list";
+  const needsLookups = enabled && !onList;
   useEffect(() => {
     void lookupAttempt;
     if (!needsLookups || !online) return;
@@ -208,6 +246,10 @@ export function usePms({
     setSkipping(false);
     setScreen({ kind: "list" });
   }, []);
+  const openStale = useCallback(() => {
+    setSkipping(false);
+    setScreen({ kind: "stale" });
+  }, []);
   const openPm = useCallback((id: string) => {
     setSkipping(false);
     setScreen({ kind: "page", id });
@@ -221,17 +263,39 @@ export function usePms({
     [screen],
   );
   const closeSetup = useCallback(() => setScreen(setupFrom), [setupFrom]);
+  const openVersions = useCallback(
+    (id: string) => setScreen({ kind: "versions", id }),
+    [],
+  );
+  const openVersion = useCallback(
+    (
+      id: string,
+      number: number,
+      from?: { workOrderId: string; code: string },
+    ) => setScreen({ kind: "version", id, number, ...(from ? { from } : {}) }),
+    [],
+  );
 
   return {
     api,
+    workOrdersApi,
+    documentsApi,
     siteId,
     online,
     may,
+    deny: (right: "build" | "apply") => setDenied({ session, right }),
     screen,
     openList,
+    openStale,
     openPm,
     openSetup,
     closeSetup,
+    openVersions,
+    openVersion,
+    versions,
+    version,
+    afterSave: afterSave?.pmId === pmId ? afterSave.outcome : null,
+    setAfterSave,
     query,
     setQuery,
     filter,

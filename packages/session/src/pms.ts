@@ -1,5 +1,15 @@
+import type { ChecklistStepFields } from "./checklist.ts";
+import type { PartUsed } from "./close-out.ts";
 import { numberInput } from "./meters.ts";
 import { isObject } from "./parse.ts";
+import type { PmCarriesRefusal } from "./pm-carries.ts";
+import {
+  type PmPartDraft,
+  pmContentsOf,
+  pmPartDraftsOf,
+  readPmPlannedParts,
+  readPmSavedChecklist,
+} from "./pm-contents.ts";
 import {
   type PmDueSortable,
   type PmMeterInfo,
@@ -127,7 +137,14 @@ export interface PmRow {
   /** Why it was switched off: `import`, or a person's reason (#520). */
   switched_off_reason?: string | null;
   switched_off_by_name?: string | null;
+  switched_off_at?: string | null;
   switched_off_by_import?: boolean;
+  /** REST rows only (#520): the list and detail hold these, synced rows don't. */
+  needs_attention?: boolean;
+  last_completed_on?: string | null;
+  open_asset_paused?: boolean;
+  /** The list names the open order; the detail sends its own. */
+  open_work_order?: PmRowOpenOrder | null;
   /** The asset type whose default PM this copies; set once, at the asset's create (#527). */
   copied_from_type_id?: string | null;
   copied_from_type_name?: string | null;
@@ -138,6 +155,9 @@ export interface PmRow {
   /** False on a copy until someone sets its start date. */
   start_on_chosen?: boolean;
   last_outcome?: PmOutcome | null;
+  /** What each work order it makes carries (#521); REST and synced rows hold both. */
+  checklist?: ChecklistStepFields[];
+  parts?: PartUsed[];
 }
 
 export interface Pm extends PmRow {
@@ -243,8 +263,19 @@ export function readPmRow(row: unknown): PmRow | null {
     pm.switched_off_reason = text(row.switched_off_reason);
   if ("switched_off_by_name" in row)
     pm.switched_off_by_name = text(row.switched_off_by_name);
+  if ("switched_off_at" in row) pm.switched_off_at = text(row.switched_off_at);
   if (typeof row.switched_off_by_import === "boolean")
     pm.switched_off_by_import = row.switched_off_by_import;
+  if (typeof row.needs_attention === "boolean")
+    pm.needs_attention = row.needs_attention;
+  if ("last_completed_on" in row)
+    pm.last_completed_on = day(row.last_completed_on);
+  if (typeof row.open_asset_paused === "boolean")
+    pm.open_asset_paused = row.open_asset_paused;
+  if ("open_work_order" in row)
+    pm.open_work_order = readPmRowOpenOrder(row.open_work_order);
+  if ("checklist" in row) pm.checklist = readPmSavedChecklist(row.checklist);
+  if ("parts" in row) pm.parts = readPmPlannedParts(row.parts);
   if ("copied_from_type_id" in row)
     pm.copied_from_type_id = id(row.copied_from_type_id);
   if ("copied_from_type_name" in row)
@@ -334,9 +365,9 @@ export function pmHistory(outcomes: readonly PmOutcome[]): PmOutcome[] {
   return [...outcomes].sort((a, b) => b.cycle_index - a.cycle_index);
 }
 
-function isImportSwitchOff(
+export function pmImportedOff(
   pm: Pick<
-    Pm,
+    PmRow,
     "switched_off" | "switched_off_reason" | "switched_off_by_import"
   >,
 ) {
@@ -347,7 +378,7 @@ function isImportSwitchOff(
 }
 
 export function pmNotSwitchedOnYet(
-  pm: Pick<Pm, "switched_off" | "not_switched_on_yet">,
+  pm: Pick<PmRow, "switched_off" | "not_switched_on_yet">,
 ): boolean {
   return pm.switched_off && pm.not_switched_on_yet === true;
 }
@@ -362,6 +393,8 @@ export interface PmOpenOrder {
   on_time_from: string | null;
   on_time_through: string | null;
   group_key: string | null;
+  /** Work ever started on it, even if it is back in Scheduled (REST detail only). */
+  started?: boolean;
 }
 
 const ENDED_STATUSES: readonly WorkOrderStatus[] = [
@@ -388,6 +421,7 @@ export function readPmOpenOrder(row: unknown): PmOpenOrder | null {
     on_time_from: window?.from ?? null,
     on_time_through: window?.through ?? null,
     group_key: text(row.group_key),
+    ...(typeof row.started === "boolean" && { started: row.started }),
   };
 }
 
@@ -416,6 +450,7 @@ export function readPmRowOpenOrder(row: unknown): PmRowOpenOrder | null {
       on_time_from: null,
       on_time_through: null,
       group_key: null,
+      ...(typeof row.started === "boolean" && { started: row.started }),
     }),
     due_on: dated?.due_on ?? null,
     due_reading: reading,
@@ -537,7 +572,7 @@ export function pmView<P extends PmRow = Pm>(
     state === "ended"
       ? { kind: "ended" }
       : pm.switched_off
-        ? { kind: "switched_off", imported: isImportSwitchOff(pm) }
+        ? { kind: "switched_off", imported: pmImportedOff(pm) }
         : pm.next_due_on
           ? {
               kind: "date",
@@ -567,6 +602,10 @@ export interface PmCapabilities {
   skip: boolean;
   /** Set the site default and a PM's override (Admin). */
   editTolerance: boolean;
+  /** Update the open work order to the saved version (Planner). */
+  apply: boolean;
+  /** Save a PM's checklist as a site template (Planner). */
+  templates: boolean;
 }
 
 /** What a person may do with PMs at a site. A guest sees none. */
@@ -581,6 +620,8 @@ export function pmCapabilities(
     build: any("buildPms"),
     skip: any("skipPmCycle"),
     editTolerance: any("editSites"),
+    apply: any("planWorkOrders"),
+    templates: any("buildChecklists"),
   };
 }
 
@@ -731,6 +772,9 @@ export interface PmDraft {
   /** Admin only: inherit the site's share, or set this PM's own. */
   tolerance: "site" | "pm";
   tolerance_percent: string;
+  /** What each work order carries; kept grouped by section (`addPmStep`). */
+  checklist: ChecklistStepFields[];
+  parts: PmPartDraft[];
   /** #519: the triggers picked; absent reads as time. */
   trigger?: PmTriggerChoice;
   meter_id?: string;
@@ -762,6 +806,8 @@ export function newPmDraft(today: string, assetId = ""): PmDraft {
     urgency: "normal",
     tolerance: "site",
     tolerance_percent: "",
+    checklist: [],
+    parts: [],
     trigger: "time",
     meter_id: "",
     meter_interval: "",
@@ -787,6 +833,8 @@ export function pmDraftOf(pm: PmRow): PmDraft {
     tolerance: pm.tolerance_share === null ? "site" : "pm",
     tolerance_percent:
       pm.tolerance_share === null ? "" : String(pmPercent(pm.tolerance_share)),
+    checklist: pm.checklist ?? [],
+    parts: pmPartDraftsOf(pm.parts ?? []),
     trigger: pmTriggerChoice(pm),
     meter_id: pm.meter_id ?? "",
     meter_interval: text(pm.meter_interval),
@@ -836,6 +884,8 @@ export interface PmDraftCheck {
   leadMax: number | null;
   /** The plan the engine checks, once the schedule fields read. */
   plan: PmPlan | null;
+  /** The checklist's or parts' first problem, and at which step or part. */
+  contents: PmCarriesRefusal | null;
   ok: boolean;
 }
 
@@ -998,15 +1048,18 @@ export function checkPmDraft(
       }
     }
   }
-  const ok =
+  const carried = pmContentsOf(draft);
+  const contents = "problem" in carried ? carried : null;
+  const scheduled =
     Object.keys(problems).length === 0 &&
     Object.keys(meterProblems).length === 0;
   return {
     problems,
     meterProblems,
     leadMax,
-    plan: ok ? plan : null,
-    ok,
+    plan: scheduled ? plan : null,
+    contents,
+    ok: scheduled && contents === null,
   };
 }
 
@@ -1033,6 +1086,11 @@ export function pmSaveBody(
     default_crew_id: draft.default_crew_id || null,
     urgency: draft.urgency,
   };
+  const carried = pmContentsOf(draft);
+  if (!("problem" in carried)) {
+    body.checklist = carried.checklist;
+    body.parts = carried.parts;
+  }
   if (at.editTolerance) {
     const share =
       draft.tolerance === "site" ? null : pmShareOf(draft.tolerance_percent);

@@ -511,16 +511,21 @@ const hosts: Record<string, Host[]> = {
   "shell/WorkSheet.tsx": [
     sheet("Work sheet", ["shell/WorkSheet.tsx", /shell-sheet|loc-sheet/]),
   ],
-  "pms/PmScreens.tsx": [
+  "pms/PmListStates.tsx": [
     own(
       "PM list, in its card on the wash",
       [
         paint(".wash-card", "bg-sheet"),
-        ["pms/PmScreens.tsx", /pm-table-wrap wash-card pm-skeleton/],
+        ["pms/PmListStates.tsx", /pm-table-wrap wash-card pm-skeleton/],
       ],
       ["bg-sheet"],
     ),
+  ],
+  "pms/PmScreens.tsx": [
     sheet("PM page and setup", ["pms/PmScreens.tsx", /shell-sheet pm-sheet/]),
+  ],
+  "pms/PmVersions.tsx": [
+    sheet("PM versions", ["pms/PmVersions.tsx", /shell-sheet pm-sheet/]),
   ],
   "sites/SitesPage.tsx": [
     own("Sites", [RAIL_PAINT, SHEET_PAINT], ["bg-sheet"]),

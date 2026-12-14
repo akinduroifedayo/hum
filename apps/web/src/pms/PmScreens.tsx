@@ -4,18 +4,25 @@ import {
   newPmDraft,
   PM_DEFAULT_SHARE,
   type Pm,
+  type PmCarriesRefusal,
   type PmDraft,
   type PmField,
   type PmPreview,
   type PmStateFilter,
+  type PmSwitchMove,
   type PmView,
+  pmAfterSave,
   pmDraftOf,
   pmList,
   pmPercent,
   pmPreview,
   pmSaveBody,
   pmSkipTarget,
+  pmStaleText,
   pmStateFilters,
+  pmSwitchedText,
+  pmSwitchLabel,
+  pmSwitchOffer,
   siteClock,
   siteToday,
   urgencies,
@@ -33,6 +40,11 @@ import { Badge } from "@/badge.tsx";
 import { RadioChoice, RadioDot, RadioGroup } from "@/radio.tsx";
 import { Row } from "../asset-types/TypeDialogs.tsx";
 import { RecordActivity, useRecordActivity } from "../audit/RecordActivity.tsx";
+import {
+  pmContentsFailure,
+  pmContentsProblemText,
+} from "../pm-contents-model.ts";
+import { pmRowNotes } from "../pm-state-model.ts";
 import type { PmDetail } from "../pms-api.ts";
 import {
   countText,
@@ -43,7 +55,6 @@ import {
   intervalText,
   nextText,
   outcomeText,
-  pausedText,
   problemText,
   stateText,
   toleranceText,
@@ -55,11 +66,9 @@ import {
   pmDetailView,
   pmFailure,
   pmHappened,
-  pmLateFloating,
   pmListAsset,
   pmRangeText,
   pmRowView,
-  pmStateKind,
   pmWeekRange,
   stateChips,
 } from "../pms-model.ts";
@@ -72,7 +81,18 @@ import {
   SkeletonLines,
   TryAgain,
 } from "../shell/States.tsx";
+import { PmAfterSave } from "./PmAfterSave.tsx";
+import { PmContents } from "./PmContents.tsx";
 import { SkipDialog } from "./PmDialogs.tsx";
+import { PmListMissing, PmListNotes } from "./PmListStates.tsx";
+import { PmStaleList } from "./PmStaleList.tsx";
+import { PmStateNotes, SwitchDialog } from "./PmSwitch.tsx";
+import {
+  PmCarries,
+  PmVersionHistory,
+  PmVersionPage,
+  PmVersionRow,
+} from "./PmVersions.tsx";
 import type { Pms } from "./usePms.ts";
 import "../pms.css";
 
@@ -103,6 +123,28 @@ export function PmsPage(props: PageProps) {
     return <PmRecord key={screen.id} id={screen.id} {...props} />;
   if (screen.kind === "setup")
     return <PmSetup key={screen.id ?? "new"} id={screen.id} {...props} />;
+  if (screen.kind === "versions")
+    return (
+      <PmVersionHistory
+        key={screen.id}
+        pms={pms}
+        id={screen.id}
+        timeZone={props.timeZone}
+      />
+    );
+  if (screen.kind === "version")
+    return (
+      <PmVersionPage
+        key={`${screen.id}/${screen.number}`}
+        pms={pms}
+        id={screen.id}
+        number={screen.number}
+        from={screen.from}
+        timeZone={props.timeZone}
+        onOpenWorkOrder={props.onOpenWorkOrder}
+      />
+    );
+  if (screen.kind === "stale") return <PmStaleList {...props} />;
   return <PmRegister {...props} />;
 }
 
@@ -126,11 +168,10 @@ function OutcomeBadge({ outcome }: { outcome: PmView["last"] }) {
 }
 
 function StateBadge({ view }: { view: PmView }) {
-  const kind = pmStateKind(view);
-  const chip = stateChips[kind];
+  const chip = stateChips[view.state];
   return (
     <Badge color={chip.color} icon={chip.icon}>
-      {stateText(kind)}
+      {stateText(view.state)}
     </Badge>
   );
 }
@@ -246,34 +287,17 @@ function PmRegister({ pms, siteName, timeZone }: PageProps) {
               {countText(list.shown === list.total ? list.total : list.shown)}
             </p>
           ) : null}
+          <button
+            type="button"
+            className="hum-btn hum-btn--secondary"
+            onClick={pms.openStale}
+          >
+            {pmStaleText.entry()}
+          </button>
         </div>
       )}
       {list === null ? (
-        !pms.online ? (
-          <LoadFailed
-            className="pm-empty"
-            offline
-            title={t("web.pms.offlineNoneTitle")}
-            body={t("web.pms.offlineNoneBody")}
-            onRetry={pms.list.reload}
-          />
-        ) : pms.list.failed ? (
-          <LoadFailed
-            className="pm-empty"
-            title={t("web.pms.loadFailedTitle")}
-            body={t("web.pms.loadFailedBody")}
-            onRetry={pms.list.reload}
-            busy={pms.list.busy}
-          />
-        ) : (
-          <div className="pm-table-wrap wash-card pm-skeleton">
-            <SkeletonLines
-              rows={6}
-              widths={["88%", "72%", "80%", "64%", "76%", "58%"]}
-              label={t("web.pms.loading")}
-            />
-          </div>
-        )
+        <PmListMissing pms={pms} />
       ) : empty ? (
         <EmptyView
           className="pm-empty"
@@ -318,26 +342,7 @@ function PmRegister({ pms, siteName, timeZone }: PageProps) {
         />
       ) : (
         <div className="pm-table-wrap wash-card">
-          {!pms.online ? (
-            <OfflineNote
-              className="pm-note"
-              body={
-                saved
-                  ? t("web.pms.offlineSavedAt", {
-                      time: siteClock(saved.at, timeZone),
-                    })
-                  : t("web.pms.offlineSaved")
-              }
-            />
-          ) : pms.list.failed ? (
-            <div className="wo-note pm-note" role="status">
-              <Icon id="alert" size={16} />
-              <p>
-                {t("web.pms.refreshFailed")}. {t("web.pms.refreshFailedBody")}
-              </p>
-              <TryAgain onClick={pms.list.reload} busy={pms.list.busy} />
-            </div>
-          ) : null}
+          <PmListNotes pms={pms} timeZone={timeZone} />
           <table className="pm-table">
             <thead>
               <tr>
@@ -420,6 +425,7 @@ function PmRow({
   onOpen: (id: string) => void;
 }) {
   const { pm } = view;
+  const notes = pmRowNotes(view);
   return (
     <tr className="pm-row">
       <td className="pm-row-main">
@@ -430,6 +436,9 @@ function PmRow({
         >
           <span className="pm-row-title">{pm.title}</span>
           {pm.code ? <span className="hum-tag-id">{pm.code}</span> : null}
+          {notes.length ? (
+            <span className="pm-row-notes">{notes.join(" · ")}</span>
+          ) : null}
         </button>
       </td>
       <td className="pm-row-interval wo-mono-reading">
@@ -573,6 +582,8 @@ function PmRecord({
     detail !== null,
   );
   const skipButton = useRef<HTMLButtonElement>(null);
+  const switchButton = useRef<HTMLButtonElement>(null);
+  const [switching, setSwitching] = useState<PmSwitchMove | null>(null);
   if (!detail)
     return (
       <section className="shell-sheet pm-sheet">
@@ -587,6 +598,7 @@ function PmRecord({
   const target = pmSkipTarget(view);
   const mayEdit = pms.may.build && pms.online && view.state !== "ended";
   const maySkip = pms.may.skip && pms.online && target !== null;
+  const offer = pmSwitchOffer(view, pms.may, pms.online);
 
   return (
     <section className="shell-sheet pm-sheet">
@@ -618,7 +630,7 @@ function PmRecord({
               ) : null}
             </p>
           </div>
-          {mayEdit || maySkip ? (
+          {mayEdit || maySkip || offer ? (
             <div className="pm-actions">
               {mayEdit ? (
                 <button
@@ -628,6 +640,16 @@ function PmRecord({
                 >
                   <Icon id="gear" size={14} />
                   {t("web.pms.editPm")}
+                </button>
+              ) : null}
+              {offer ? (
+                <button
+                  ref={switchButton}
+                  type="button"
+                  className="hum-btn hum-btn--secondary"
+                  onClick={() => setSwitching(offer)}
+                >
+                  {pmSwitchLabel(offer)}
                 </button>
               ) : null}
               {maySkip ? (
@@ -644,7 +666,11 @@ function PmRecord({
           ) : null}
         </div>
         <DetailNotes pms={pms} timeZone={timeZone} />
-        <StateNote view={view} />
+        <PmStateNotes
+          view={view}
+          timeZone={timeZone}
+          onOpenWorkOrder={onOpenWorkOrder}
+        />
         <div className="pm-readout">
           <div className="pm-readout-cell">
             <p className="pm-eyebrow">{t("web.pms.cardNext")}</p>
@@ -703,6 +729,16 @@ function PmRecord({
         </div>
         <div className="pm-columns">
           <div className="pm-main">
+            <section className="pm-section" aria-labelledby="pm-contents">
+              <h2 id="pm-contents" className="hum-type-title-section">
+                {t("web.pm-contents.contents")}
+              </h2>
+              <PmCarries
+                checklist={pm.checklist ?? []}
+                instructions={detail.instructions}
+                parts={pm.parts ?? []}
+              />
+            </section>
             <section className="pm-section" aria-labelledby="pm-history">
               <h2 id="pm-history" className="hum-type-title-section">
                 {t("web.pms.history")}
@@ -761,16 +797,97 @@ function PmRecord({
             <h2 id="pm-settings" className="hum-type-title-section">
               {t("web.pms.settings")}
             </h2>
+            {detail.version ? (
+              <PmVersionRow
+                version={detail.version}
+                timeZone={timeZone}
+                onOpen={() => pms.openVersions(pm.id)}
+              />
+            ) : null}
             <SettingsReadout
               pm={pm}
               tolerance={toleranceText(view.tolerance)}
-              version={detail.version?.number ?? pm.version}
               today={today}
               pms={pms}
             />
           </aside>
         </div>
       </div>
+      {pms.afterSave ? (
+        <PmAfterSave
+          outcome={pms.afterSave}
+          api={pms.api}
+          siteId={pms.siteId}
+          pmId={pm.id}
+          online={pms.online}
+          today={today}
+          onApplied={(next) => {
+            pms.detail.put(next);
+            pms.list.reload();
+            pms.setAfterSave(null);
+            if (next.open?.code && next.version)
+              notify(
+                t("web.pm-contents.updated", {
+                  code: next.open.code,
+                  number: next.version.number,
+                }),
+              );
+            heading.current?.focus();
+          }}
+          onRefreshed={(next) => pms.detail.put(next)}
+          onSignedOut={pms.onSignedOut}
+          onClose={() => {
+            pms.setAfterSave(null);
+            heading.current?.focus();
+          }}
+        />
+      ) : null}
+      {switching ? (
+        <SwitchDialog
+          move={switching}
+          view={view}
+          today={today}
+          online={pms.online}
+          send={(reason) =>
+            switching === "off"
+              ? pms.api.switchOff(pms.siteId, pm.id, reason)
+              : pms.api.switchOn(pms.siteId, pm.id)
+          }
+          read={() => pms.api.detail(pms.siteId, pm.id)}
+          onDone={(next) => {
+            pms.detail.put(next);
+            pms.list.reload();
+            setSwitching(null);
+            const shown = pmDetailView(next);
+            notify(
+              pmSwitchedText(switching, {
+                pausedBy: shown.pausedBy,
+                next:
+                  shown.next.kind === "date"
+                    ? pmDayText(shown.next.due_on, today)
+                    : null,
+              }),
+            );
+            heading.current?.focus();
+          }}
+          onRead={(now) => {
+            pms.detail.put(now);
+            pms.list.reload();
+          }}
+          onLeft={(answer) => {
+            setSwitching(null);
+            if (answer.kind === "signed_out") return pms.onSignedOut();
+            if (answer.role) pms.deny("build");
+            pms.detail.reload();
+            heading.current?.focus();
+          }}
+          onOpenWorkOrder={onOpenWorkOrder}
+          onClose={() => {
+            setSwitching(null);
+            (switchButton.current ?? heading.current)?.focus();
+          }}
+        />
+      ) : null}
       {pms.skipping && target ? (
         <SkipDialog
           target={target}
@@ -799,58 +916,14 @@ function PmRecord({
   );
 }
 
-function StateNote({ view }: { view: PmView }) {
-  const note: {
-    icon: "pause-bars" | "lock" | "archive" | "timer";
-    title: string | null;
-    body: string;
-  } | null =
-    view.state === "ended"
-      ? {
-          icon: "archive",
-          title: t("web.pms.retiredTitle"),
-          body: t("web.pms.retiredBody"),
-        }
-      : view.state === "switched_off"
-        ? {
-            icon: "lock",
-            title: t("web.pms.switchedOffTitle"),
-            body:
-              view.next.kind === "switched_off" && view.next.imported
-                ? t("web.pms.switchedOffImport")
-                : t("web.pms.switchedOffOther"),
-          }
-        : view.pausedBy
-          ? {
-              icon: "pause-bars",
-              title: t("web.pms.pausedTitle"),
-              body: pausedText(view.pausedBy),
-            }
-          : pmLateFloating(view)
-            ? { icon: "timer", title: null, body: t("web.pms.lateNote") }
-            : null;
-  if (!note) return null;
-  return (
-    <div className="pm-state-note" role="note">
-      <Icon id={note.icon} size={16} />
-      <p>
-        {note.title ? <strong>{note.title}. </strong> : null}
-        {note.body}
-      </p>
-    </div>
-  );
-}
-
 function SettingsReadout({
   pm,
   tolerance,
-  version,
   today,
   pms,
 }: {
   pm: Pm;
   tolerance: string;
-  version: number;
   today: string;
   pms: Pms;
 }) {
@@ -886,10 +959,6 @@ function SettingsReadout({
   else if (crew) rows.push([t("web.pms.defaultCrew"), crew]);
   rows.push([t("web.pms.workType"), t("web.pms.workTypePreventive")]);
   if (subType) rows.push([t("web.pms.subType"), subType]);
-  rows.push([
-    t("web.pms.version"),
-    t("web.pms.versionNumber", { number: version }),
-  ]);
   return (
     <dl className="pm-settings">
       {rows.map(([term, value, mono]) => (
@@ -955,6 +1024,10 @@ function PmSetupForm({
   const [currentBusy, setCurrentBusy] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const [previewTry, setPreviewTry] = useState(0);
+  const [refusedContents, setRefusedContents] =
+    useState<PmCarriesRefusal | null>(null);
+  const [stopped, setStopped] = useState<PmCarriesRefusal | null>(null);
+  const [instructionsChanged, setInstructionsChanged] = useState(false);
   const dirty = JSON.stringify(draft) !== JSON.stringify(start);
 
   useEffect(() => {
@@ -1013,17 +1086,21 @@ function PmSetupForm({
   };
 
   async function save(event: FormEvent) {
+    // A dialog's own form inside the setup bubbles its submit here.
+    if (event.target !== event.currentTarget) return;
     event.preventDefault();
     if (busy) return;
     setTried(true);
     if (!check.ok) {
       const first = FIELD_ORDER.find((f) => check.problems[f]);
       if (first) document.getElementById(`pm-${first}`)?.focus();
+      else if (check.contents) setStopped({ ...check.contents });
       return;
     }
     if (!pms.online) return;
     setBusy(true);
     setFailure(null);
+    setRefusedContents(null);
     const result = await pms.api.save(
       pms.siteId,
       id,
@@ -1044,12 +1121,18 @@ function PmSetupForm({
               code: result.value.pm.code ?? result.value.pm.title,
             }),
       );
-      pms.openPm(result.value.pm.id);
+      afterSaved(result.value);
       return;
     }
     const kind = pmFailure(result.error);
     if (kind === "signed_out") {
       pms.onSignedOut();
+      return;
+    }
+    const contents = pmContentsFailure(result.error);
+    if (contents) {
+      setRefusedContents(contents);
+      setStopped(contents);
       return;
     }
     const field = "field" in result.error ? result.error.field : undefined;
@@ -1075,7 +1158,25 @@ function PmSetupForm({
     else setFailure({ kind });
   }
 
-  const cancel = () => (dirty ? setLeaving(true) : pms.closeSetup());
+  function afterSaved(saved: PmDetail) {
+    const outcome = pmAfterSave(saved, { apply: pms.may.apply });
+    pms.setAfterSave(
+      outcome.kind === "none" ? null : { pmId: saved.pm.id, outcome },
+    );
+    pms.openPm(saved.pm.id);
+  }
+
+  async function close() {
+    if (!id || !instructionsChanged) return pms.closeSetup();
+    const result = await pms.api.detail(pms.siteId, id);
+    if (!result.ok) return pms.closeSetup();
+    pms.detail.put(result.value);
+    pms.list.reload();
+    afterSaved(result.value);
+  }
+
+  const cancel = () => (dirty ? setLeaving(true) : void close());
+  const contentsProblem = refusedContents ?? (tried ? check.contents : null);
   const lookups = pms.lookups;
   const lookupsLoading = lookups === null && pms.online;
 
@@ -1116,8 +1217,13 @@ function PmSetupForm({
     ) : !pms.online || failure?.kind === "offline" ? (
       <OfflineNote
         className="pm-form-offline"
-        body={`${t("web.pms.offlineSaveTitle")}. ${t("web.pms.offlineSaveBody")}`}
+        body={`${t("web.pms.offlineSaveTitle")}. ${t("web.pm-contents.offlineDraftBody")}`}
       />
+    ) : refusedContents ? (
+      <div className="pm-form-note is-alert" role="alert">
+        <Icon id="alert" size={16} />
+        <p>{pmContentsProblemText(refusedContents)}</p>
+      </div>
     ) : current ? (
       <div className="pm-form-note" role="status">
         <Icon id="info" size={16} />
@@ -1383,6 +1489,28 @@ function PmSetupForm({
               </div>
             )}
           </fieldset>
+          <PmContents
+            pms={pms}
+            id={id}
+            siteName={siteName}
+            checklist={draft.checklist}
+            parts={draft.parts}
+            savedChecklist={base ? (base.pm.checklist ?? []) : null}
+            problem={contentsProblem}
+            stopped={stopped}
+            disabled={busy || !mayBuild}
+            notify={notify}
+            onChecklist={(steps) => {
+              set("checklist", steps);
+              if (refusedContents?.field === "checklist")
+                setRefusedContents(null);
+            }}
+            onParts={(parts) => {
+              set("parts", parts);
+              if (refusedContents?.field === "parts") setRefusedContents(null);
+            }}
+            onInstructionChanged={() => setInstructionsChanged(true)}
+          />
         </div>
         <div className="pm-setup-side">
           <fieldset className="pm-card" disabled={busy || !mayBuild}>
@@ -1501,6 +1629,23 @@ function PmSetupForm({
             today={today}
             onRetry={() => setPreviewTry((n) => n + 1)}
           />
+          {base?.version ? (
+            <div className="pm-form-note" role="note">
+              <Icon id="info" size={16} />
+              <div>
+                <p className="pm-form-note-title">
+                  {t("web.pm-contents.currentVersion", {
+                    number: base.version.number,
+                  })}
+                </p>
+                <p>
+                  {base.open
+                    ? t("web.pm-contents.currentVersionOpen")
+                    : t("web.pm-contents.currentVersionBody")}
+                </p>
+              </div>
+            </div>
+          ) : null}
           {current ? (
             <section
               className="pm-card pm-current"
@@ -1512,7 +1657,6 @@ function PmSetupForm({
               <SettingsReadout
                 pm={current.pm}
                 tolerance={toleranceText(pmDetailView(current).tolerance)}
-                version={current.version?.number ?? current.pm.version}
                 today={today}
                 pms={pms}
               />
@@ -1547,7 +1691,7 @@ function PmSetupForm({
           onLeave={() => {
             setLeaving(false);
             onDirty(false);
-            pms.closeSetup();
+            void close();
           }}
         />
       ) : null}

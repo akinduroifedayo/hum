@@ -291,10 +291,12 @@ export function TextAction({
  */
 export function SecondaryAction({
   label,
+  spoken,
   onPress,
   align = "start",
 }: {
   label: string;
+  spoken?: string;
   onPress: () => void;
   /** Centered under a centered empty state (#822). */
   align?: "start" | "center";
@@ -303,7 +305,7 @@ export function SecondaryAction({
   const look = buttonLook(colors, scheme, "secondary", "default", motion);
   return (
     <Press
-      label={label}
+      label={spoken ?? label}
       onPress={onPress}
       style={[
         styles.secondaryAction,

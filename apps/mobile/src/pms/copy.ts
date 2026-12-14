@@ -1,11 +1,12 @@
 import { t } from "@hum/i18n/mobile";
-import type {
-  PmCycleOutcome,
-  PmField,
-  PmFieldProblem,
-  PmStateFilter,
+import {
+  type PmCycleOutcome,
+  type PmField,
+  type PmFieldProblem,
+  type PmShownState,
+  type PmStateFilter,
+  pmControlText,
 } from "@hum/session";
-import type { PmStateKind } from "./model.ts";
 
 /** Every word the phone shows for asset PMs (DESIGN.md, PM list and PM page; PM setup). */
 export const pmCopy = {
@@ -26,14 +27,12 @@ export const pmCopy = {
     switched_off: t("mobile.pms.copy.filters.switched_off"),
     ended: t("mobile.pms.copy.filters.ended"),
   } as Record<PmStateFilter, string>,
-  stateKinds: {
-    next_due: t("mobile.pms.copy.stateKinds.next_due"),
-    awaiting_completion: t("mobile.pms.copy.stateKinds.awaiting_completion"),
-    not_scheduled: t("mobile.pms.copy.stateKinds.not_scheduled"),
+  states: {
+    on: pmControlText.on(),
     paused: t("mobile.pms.copy.stateKinds.paused"),
     switched_off: t("mobile.pms.copy.stateKinds.switched_off"),
     ended: t("mobile.pms.copy.stateKinds.ended"),
-  } as Record<PmStateKind, string>,
+  } as Record<PmShownState, string>,
   outcomes: {
     on_time: t("mobile.pms.copy.outcomes.on_time"),
     early: t("mobile.pms.copy.outcomes.early"),
@@ -118,14 +117,9 @@ export const pmCopy = {
   happenedSwitchedOff: t("mobile.pms.copy.happenedSwitchedOff"),
   noHistoryTitle: t("mobile.pms.copy.noHistoryTitle"),
   noHistoryBody: t("mobile.pms.copy.noHistoryBody"),
-  pausedNote: (asset: string, state: string) =>
-    t("mobile.pms.copy.pausedNote", { asset, state }),
-  importedNote: t("mobile.pms.copy.importedNote"),
-  switchedOffNote: t("mobile.pms.copy.switchedOffNote"),
-  switchedOffReasonNote: (reason: string, name: string | null) =>
-    name
-      ? t("mobile.pms.copy.switchedOffReasonNoteBy", { reason, name })
-      : t("mobile.pms.copy.switchedOffReasonNote", { reason }),
+  accessLost: t("mobile.pms.copy.accessLost"),
+  orderArriving: t("mobile.pms.copy.orderArriving"),
+  uncertainUnread: t("mobile.pms.copy.uncertainUnread"),
   endedNote: (asset: string) => t("mobile.pms.copy.endedNote", { asset }),
   afterCompletionNote: t("mobile.pms.copy.afterCompletionNote"),
   version: (n: number) => t("mobile.pms.copy.version", { n }),
@@ -249,6 +243,168 @@ export const pmCopy = {
   siteToleranceRefused: t("mobile.pms.copy.siteToleranceRefused"),
   siteToleranceUnreachable: t("mobile.pms.copy.siteToleranceUnreachable"),
   siteToleranceFailed: t("mobile.pms.copy.siteToleranceFailed"),
+
+  contents: t("mobile.pms.copy.contents"),
+  checklist: t("mobile.pms.copy.checklist"),
+  instructions: t("mobile.pms.copy.instructions"),
+  parts: t("mobile.pms.copy.parts"),
+  done: t("mobile.pms.copy.done"),
+  pmBack: t("mobile.pms.copy.pmBack"),
+  checklistRefused: t("mobile.pms.copy.checklistRefused"),
+  partsRefused: t("mobile.pms.copy.partsRefused"),
+  addStep: t("mobile.pms.copy.addStep"),
+  fromTemplate: t("mobile.pms.copy.fromTemplate"),
+  templatesOffline: t("mobile.pms.copy.templatesOffline"),
+  templatesEmpty: t("mobile.pms.copy.templatesEmpty"),
+  templatesFailed: t("mobile.pms.copy.templatesFailed"),
+  templateTooMany: (max: number) =>
+    t("mobile.pms.copy.templateTooMany", { max }),
+  templateAdded: (count: number, name: string) =>
+    t("mobile.pms.copy.templateAdded", { count, name }),
+  noStepsTitle: t("mobile.pms.copy.noStepsTitle"),
+  noStepsBody: t("mobile.pms.copy.noStepsBody"),
+  newStep: t("mobile.pms.copy.newStep"),
+  editStep: t("mobile.pms.copy.editStep"),
+  stepType: t("mobile.pms.copy.stepType"),
+  stepLabel: t("mobile.pms.copy.stepLabel"),
+  requiredLabel: t("mobile.pms.copy.requiredLabel"),
+  required: t("mobile.pms.copy.required"),
+  optional: t("mobile.pms.copy.optional"),
+  section: t("mobile.pms.copy.section"),
+  sectionHelp: t("mobile.pms.copy.sectionHelp"),
+  noSection: t("mobile.pms.copy.noSection"),
+  minimum: t("mobile.pms.copy.minimum"),
+  maximum: t("mobile.pms.copy.maximum"),
+  unit: t("mobile.pms.copy.unit"),
+  limitsHelp: t("mobile.pms.copy.limitsHelp"),
+  moveUp: t("mobile.pms.copy.moveUp"),
+  moveDown: t("mobile.pms.copy.moveDown"),
+  removeStep: t("mobile.pms.copy.removeStep"),
+  renameSection: t("mobile.pms.copy.renameSection"),
+  sectionSheet: t("mobile.pms.copy.sectionSheet"),
+  sectionCount: (count: number) => t("mobile.pms.copy.sectionCount", { count }),
+  stepProblems: {
+    blank: t("mobile.pms.copy.stepProblems.blank"),
+    out_of_range: t("mobile.pms.copy.stepProblems.out_of_range"),
+    limits_reversed: t("mobile.pms.copy.stepProblems.limits_reversed"),
+    reading_only: t("mobile.pms.copy.stepProblems.reading_only"),
+    not_number: t("mobile.pms.copy.stepProblems.not_number"),
+    titleTooLong: t("mobile.pms.copy.stepProblems.titleTooLong"),
+    sectionTooLong: t("mobile.pms.copy.stepProblems.sectionTooLong"),
+    unitTooLong: t("mobile.pms.copy.stepProblems.unitTooLong"),
+  },
+  carriedStep: {
+    invalid: t("mobile.pms.copy.carriedStep.invalid"),
+    too_many_steps: t("mobile.pms.copy.carriedStep.too_many_steps"),
+    blank: t("mobile.pms.copy.carriedStep.blank"),
+    too_long: t("mobile.pms.copy.carriedStep.too_long"),
+    out_of_range: t("mobile.pms.copy.carriedStep.out_of_range"),
+    limits_reversed: t("mobile.pms.copy.carriedStep.limits_reversed"),
+    reading_only: t("mobile.pms.copy.carriedStep.reading_only"),
+  },
+  partName: t("mobile.pms.copy.partName"),
+  quantity: t("mobile.pms.copy.quantity"),
+  addPart: t("mobile.pms.copy.addPart"),
+  removePart: (name: string) => t("mobile.pms.copy.removePart", { name }),
+  removeThisPart: t("mobile.pms.copy.removeThisPart"),
+  partsHelp: (max: number) => t("mobile.pms.copy.partsHelp", { max }),
+  noPartsTitle: t("mobile.pms.copy.noPartsTitle"),
+  noPartsBody: t("mobile.pms.copy.noPartsBody"),
+  carriedPart: {
+    invalid: t("mobile.pms.copy.carriedPart.invalid"),
+    too_many_parts: t("mobile.pms.copy.carriedPart.too_many_parts"),
+    part_name_blank: t("mobile.pms.copy.carriedPart.part_name_blank"),
+    too_long: t("mobile.pms.copy.carriedPart.too_long"),
+    quantity: t("mobile.pms.copy.carriedPart.quantity"),
+  },
+  saveFirstTitle: t("mobile.pms.copy.saveFirstTitle"),
+  saveFirstBody: t("mobile.pms.copy.saveFirstBody"),
+  saveOwn: t("mobile.pms.copy.saveOwn"),
+  notIssuedTitle: t("mobile.pms.copy.notIssuedTitle"),
+  notIssuedBody: t("mobile.pms.copy.notIssuedBody"),
+  addInstruction: t("mobile.pms.copy.addInstruction"),
+  noInstructionsTitle: t("mobile.pms.copy.noInstructionsTitle"),
+  noInstructionsBody: t("mobile.pms.copy.noInstructionsBody"),
+  instructionsOffline: t("mobile.pms.copy.instructionsOffline"),
+  waitingLine: (state: string, n: number) =>
+    t("mobile.pms.copy.waitingLine", { state, n }),
+  instructionAdded: t("mobile.pms.copy.instructionAdded"),
+  instructionApproved: (n: number) =>
+    t("mobile.pms.copy.instructionApproved", { n }),
+  issuedNone: t("mobile.pms.copy.issuedNone"),
+  currentVersion: t("mobile.pms.copy.currentVersion"),
+  versionHistory: t("mobile.pms.copy.versionHistory"),
+  versionNote: t("mobile.pms.copy.versionNote"),
+  historyAsideTitle: t("mobile.pms.copy.historyAsideTitle"),
+  historyAsideBody: t("mobile.pms.copy.historyAsideBody"),
+  scheduleAndDefaults: t("mobile.pms.copy.scheduleAndDefaults"),
+  byAt: (name: string, when: string) =>
+    t("mobile.pms.copy.byAt", { name, when }),
+  quantityLine: (quantity: string) =>
+    t("mobile.pms.copy.quantityLine", { quantity }),
+  noChecklist: t("mobile.pms.copy.noChecklist"),
+  noParts: t("mobile.pms.copy.noParts"),
+  noVersionsTitle: t("mobile.pms.copy.noVersionsTitle"),
+  noVersionsBody: t("mobile.pms.copy.noVersionsBody"),
+  noConnection: t("mobile.pms.copy.noConnection"),
+  notRefreshed: {
+    history: t("mobile.pms.copy.notRefreshed.history"),
+    version: t("mobile.pms.copy.notRefreshed.version"),
+    instructions: t("mobile.pms.copy.notRefreshed.instructions"),
+    stale: t("mobile.pms.copy.notRefreshed.stale"),
+  },
+  showingFrom: {
+    history: (when: string) =>
+      t("mobile.pms.copy.showingFrom.history", { when }),
+    version: (when: string) =>
+      t("mobile.pms.copy.showingFrom.version", { when }),
+    instructions: (when: string) =>
+      t("mobile.pms.copy.showingFrom.instructions", { when }),
+    stale: (when: string) => t("mobile.pms.copy.showingFrom.stale", { when }),
+  },
+  needsConnectionTitle: t("mobile.pms.copy.needsConnectionTitle"),
+  needsConnectionBody: t("mobile.pms.copy.needsConnectionBody"),
+  loadFailedTitle: t("mobile.pms.copy.loadFailedTitle"),
+  loadFailedBody: t("mobile.pms.copy.loadFailedBody"),
+  goneBody: t("mobile.pms.copy.goneBody"),
+  goneList: t("mobile.pms.copy.goneList"),
+  issuedVersion: t("mobile.pms.copy.issuedVersion"),
+  applyTitle: t("mobile.pms.copy.applyTitle"),
+  applyBody: (from: number, to: number) =>
+    t("mobile.pms.copy.applyBody", { to, from }),
+  applyBodyNew: (to: number) => t("mobile.pms.copy.applyBodyNew", { to }),
+  orderStatus: (code: string, status: string) =>
+    t("mobile.pms.copy.orderStatus", { code, status }),
+  versionChange: (from: number, to: number) =>
+    t("mobile.pms.copy.versionChange", { from, to }),
+  keepCurrent: t("mobile.pms.copy.keepCurrent"),
+  updateOrder: t("mobile.pms.copy.updateOrder"),
+  keepsTitle: t("mobile.pms.copy.keepsTitle"),
+  keepsBody: t("mobile.pms.copy.keepsBody"),
+  keepsVersion: (n: number) => t("mobile.pms.copy.keepsVersion", { n }),
+  notAllowedKeeps: (code: string) =>
+    t("mobile.pms.copy.notAllowedKeeps", { code }),
+  notAllowedKeepsVersion: (code: string, n: number) =>
+    t("mobile.pms.copy.notAllowedKeepsVersion", { code, n }),
+  applied: (code: string, n: number) =>
+    t("mobile.pms.copy.applied", { code, n }),
+  applyRefusedTitle: t("mobile.pms.copy.applyRefusedTitle"),
+  applyRefused: {
+    started: (code: string) =>
+      t("mobile.pms.copy.applyRefused.started", { code }),
+    order_changed: t("mobile.pms.copy.applyRefused.order_changed"),
+    pm_changed: t("mobile.pms.copy.applyRefused.pm_changed"),
+    not_allowed: t("mobile.pms.copy.applyRefused.not_allowed"),
+    unreachable: t("mobile.pms.copy.applyRefused.unreachable"),
+    failed: t("mobile.pms.copy.applyRefused.failed"),
+  },
+  orderHasVersion: (code: string, n: number) =>
+    t("mobile.pms.copy.orderHasVersion", { code, n }),
+  versionCurrent: (n: number) => t("mobile.pms.copy.versionCurrent", { n }),
+  checklistProblem: t("mobile.pms.copy.checklistProblem"),
+  partsProblem: t("mobile.pms.copy.partsProblem"),
+  editSection: t("mobile.pms.copy.editSection"),
+  openVersion: (n: number) => t("mobile.pms.copy.openVersion", { n }),
 };
 
 export function pmFieldProblemText(

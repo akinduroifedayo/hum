@@ -1,0 +1,632 @@
+import {
+  type ChecklistStepFields,
+  dayWithYear,
+  type PartUsed,
+  PM_DEFAULT_SHARE,
+  type PmIssuedInstruction,
+  type PmSnapshot,
+  type PmVersion,
+  type PmVersionEntry,
+  pmChecklistSections,
+  pmInstructionState,
+  pmPartLine,
+  pmTolerance,
+  urgencyLabels,
+} from "@hum/session";
+import { spacing } from "@hum/tokens";
+import { type ReactNode, useEffect, useRef, useState } from "react";
+import { ScrollView, StyleSheet, View } from "react-native";
+import { InfoRow, Section, SkeletonRows } from "../asset-types/ui";
+import type { Answer } from "../auth/api.ts";
+import { Note, TextButton, useBackground } from "../auth/ui";
+import { useBack } from "../shell/back-handler.ts";
+import { useBottomInset } from "../shell/frame";
+import { barShowsTitle } from "../shell/layout.ts";
+import { LoadFailedNote } from "../shell/states";
+import { HumText, useShell } from "../shell/ui";
+import { Banner, BarButton, ScreenBar } from "../sites/ui";
+import type { PmDetail } from "./api.ts";
+import {
+  cachedNote,
+  type RemoteStatus,
+  type RemoteSubject,
+  type RemoteView,
+  readStatus,
+  remoteView,
+  stepLine,
+  versionByLine,
+} from "./contents.ts";
+import { pmCopy } from "./copy.ts";
+import { toleranceSource, toleranceText, workTypeText } from "./model.ts";
+import type { PhonePms } from "./PmsScreen";
+
+/** A layer under a pushed page: still drawn, but out of reach and unread. */
+export function Layer({
+  covered,
+  children,
+}: {
+  covered: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <View
+      style={StyleSheet.absoluteFill}
+      pointerEvents={covered ? "none" : "auto"}
+      accessibilityElementsHidden={covered}
+      importantForAccessibility={covered ? "no-hide-descendants" : "auto"}
+    >
+      {children}
+    </View>
+  );
+}
+
+const swallowBack = () => {};
+
+/**
+ * A page pushed over the PM page or PM setup (board 06): Back names the page
+ * underneath, and Android back steps back to it, one page at a time.
+ */
+export function PushedPage({
+  title,
+  detail,
+  back,
+  done,
+  children,
+}: {
+  title: string;
+  detail?: string;
+  back: { label: string; onPress: () => void; disabled?: boolean };
+  /** Setup pages: `Done` returns to the draft, as Back does. */
+  done?: () => void;
+  children: ReactNode;
+}) {
+  const { colors, platform, fontScale } = useShell();
+  const ios = platform === "ios";
+  const bottomInset = useBottomInset();
+  const background = useBackground();
+  const titleInBar = !ios && barShowsTitle(platform, fontScale);
+  useBack(back.disabled ? swallowBack : back.onPress);
+  return (
+    <View
+      accessibilityViewIsModal
+      onAccessibilityEscape={back.onPress}
+      style={[StyleSheet.absoluteFill, { backgroundColor: background }]}
+    >
+      <ScreenBar
+        kind="screen"
+        title={titleInBar ? title : null}
+        back={back}
+        trailing={
+          done ? (
+            <BarButton label={pmCopy.done} strong align="end" onPress={done} />
+          ) : undefined
+        }
+      />
+      <ScrollView
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={[
+          ios ? styles.iosBody : styles.androidBody,
+          { paddingBottom: bottomInset + spacing["3xl"] },
+        ]}
+      >
+        {titleInBar ? (
+          detail ? (
+            <View style={[styles.titleBlock, styles.margin]}>
+              <HumText type="body" color={colors.textSecondary}>
+                {detail}
+              </HumText>
+            </View>
+          ) : null
+        ) : (
+          <View style={[styles.titleBlock, ios ? null : styles.margin]}>
+            <HumText
+              type="title-page"
+              color={colors.textPrimary}
+              accessibilityRole="header"
+            >
+              {title}
+            </HumText>
+            {detail ? (
+              <HumText type="body" color={colors.textSecondary}>
+                {detail}
+              </HumText>
+            ) : null}
+          </View>
+        )}
+        {children}
+      </ScrollView>
+    </View>
+  );
+}
+
+/** Side padding for blocks that are not inset rows (Android rows run edge to edge). */
+export function usePad() {
+  const { platform } = useShell();
+  return platform === "ios" ? null : styles.margin;
+}
+
+export function EmptyBlock({ title, body }: { title: string; body: string }) {
+  const { colors } = useShell();
+  const pad = usePad();
+  return (
+    <View style={[styles.empty, pad]}>
+      <HumText type="body-large" color={colors.textPrimary}>
+        {title}
+      </HumText>
+      <HumText type="body" color={colors.textSecondary}>
+        {body}
+      </HumText>
+    </View>
+  );
+}
+
+/**
+ * A REST read the phone keeps in memory (versions, issued instructions,
+ * templates are not synced): the kept copy at once, then a fresh one.
+ */
+export function useRemote<T>(
+  data: Pick<PhonePms, "reads" | "online" | "onLost">,
+  key: string,
+  load: () => Promise<Answer<T, { error: string }>>,
+): { view: RemoteView<T>; retry: () => void; loaded: T | null } {
+  const [status, setStatus] = useState<RemoteStatus>("loading");
+  const loadNow = useRef(load);
+  loadNow.current = load;
+  const { reads, online, onLost } = data;
+  const request = useRef(0);
+  const run = useRef(() => {});
+  run.current = () => {
+    const sequence = ++request.current;
+    setStatus("loading");
+    void loadNow.current().then((answer) => {
+      if (sequence !== request.current) return;
+      const next = readStatus(answer);
+      if (answer.kind === "ok") reads.put(key, answer.value, new Date());
+      if (next === "signed_out")
+        return onLost(
+          answer.kind === "refused" && answer.error.error === "session_ended"
+            ? "session_ended"
+            : "signed_out",
+        );
+      setStatus(next);
+    });
+  };
+
+  useEffect(() => {
+    if (online && key) run.current();
+    return () => {
+      request.current++;
+    };
+  }, [key, online]);
+
+  const kept = reads.get<T>(key);
+  return {
+    view: remoteView(kept, status, online),
+    retry: () => run.current(),
+    loaded: kept?.value ?? null,
+  };
+}
+
+/**
+ * Every state of a REST read but `ready`: loading rows, the kept copy's
+ * note, needs a connection, failed with retry, and access lost.
+ */
+export function RemoteState({
+  view,
+  subject,
+  timeZone,
+  retry,
+  rows = 4,
+}: {
+  view: RemoteView<unknown>;
+  subject: RemoteSubject;
+  timeZone: string;
+  retry: () => void;
+  rows?: number;
+}) {
+  const { platform } = useShell();
+  const pad = usePad();
+  switch (view.kind) {
+    case "ready":
+      return null;
+    case "loading":
+      return <SkeletonRows rows={rows} />;
+    case "cached": {
+      const note = cachedNote(view, subject, timeZone);
+      return (
+        <View style={pad}>
+          <Note
+            tone="neutral"
+            icon={view.offline ? "no-connection" : "alert"}
+            title={note.title}
+            body={note.body}
+            action={
+              view.offline ? undefined : (
+                <TextButton
+                  align="start"
+                  label={pmCopy.tryAgain}
+                  onPress={retry}
+                />
+              )
+            }
+          />
+        </View>
+      );
+    }
+    case "needs_connection":
+      return (
+        <Banner
+          icon="no-connection"
+          lead={pmCopy.needsConnectionTitle}
+          body={pmCopy.needsConnectionBody}
+          inset={platform === "ios"}
+          stacked
+        />
+      );
+    case "failed":
+      return (
+        <View style={pad}>
+          <LoadFailedNote
+            title={pmCopy.loadFailedTitle}
+            body={pmCopy.loadFailedBody}
+            action={{ label: pmCopy.tryAgain, onPress: retry }}
+          />
+        </View>
+      );
+    case "gone":
+      return (
+        <View style={pad}>
+          <Note
+            tone="redline"
+            icon="alert"
+            body={subject === "stale" ? pmCopy.goneList : pmCopy.goneBody}
+          />
+        </View>
+      );
+  }
+}
+
+/** The value a view can show: ready, or an older copy under its note. */
+export function shown<T>(view: RemoteView<T>): T | null {
+  return view.kind === "ready" || view.kind === "cached" ? view.value : null;
+}
+
+function ChecklistRows({ steps }: { steps: readonly ChecklistStepFields[] }) {
+  const sections = pmChecklistSections(steps);
+  if (sections.length === 0)
+    return (
+      <Section title={pmCopy.checklist}>
+        <InfoRow label={pmCopy.noChecklist} plain />
+      </Section>
+    );
+  return (
+    <>
+      {sections.map((section, at) => (
+        <Section
+          key={section.name}
+          title={
+            section.name ||
+            (sections.length > 1 || at > 0
+              ? pmCopy.noSection
+              : pmCopy.checklist)
+          }
+          count={section.steps.length}
+        >
+          {section.steps.map(({ index, step }) => (
+            <InfoRow
+              key={index}
+              label={step.title}
+              detail={stepLine(step)}
+              plain
+            />
+          ))}
+        </Section>
+      ))}
+    </>
+  );
+}
+
+function PartRows({ parts }: { parts: readonly PartUsed[] }) {
+  return (
+    <Section title={pmCopy.parts} count={parts.length || undefined}>
+      {parts.length === 0 ? (
+        <InfoRow label={pmCopy.noParts} plain />
+      ) : (
+        parts
+          .map((part, at) => ({ part, id: String(at) }))
+          .map(({ part, id }) => (
+            <InfoRow
+              key={id}
+              label={part.name}
+              detail={pmCopy.quantityLine(String(part.quantity))}
+              spoken={pmPartLine(part)}
+              plain
+            />
+          ))
+      )}
+    </Section>
+  );
+}
+
+/** Issued instructions as plain rows: the exact version each order is given. */
+function IssuedRows({
+  instructions,
+  empty,
+}: {
+  instructions: readonly PmIssuedInstruction[];
+  empty: string;
+}) {
+  return (
+    <Section
+      title={pmCopy.instructions}
+      count={instructions.length || undefined}
+    >
+      {instructions.length === 0 ? (
+        <InfoRow label={empty} plain />
+      ) : (
+        instructions.map((item) => (
+          <InfoRow
+            key={item.document_id}
+            label={item.title}
+            detail={pmInstructionState(item)}
+            plain
+          />
+        ))
+      )}
+    </Section>
+  );
+}
+
+function ScheduleRows({
+  snapshot,
+  data,
+}: {
+  snapshot: PmSnapshot;
+  data: Pick<PhonePms, "subTypes" | "crews" | "facts">;
+}) {
+  const subType = data.subTypes.find((s) => s.id === snapshot.sub_type_id);
+  const crew = data.crews.find((c) => c.id === snapshot.default_crew_id);
+  const tolerance = pmTolerance(
+    snapshot,
+    data.facts.siteShare ?? PM_DEFAULT_SHARE,
+  );
+  return (
+    <Section title={pmCopy.scheduleAndDefaults}>
+      <InfoRow label={pmCopy.titleLabel} value={snapshot.title} plain />
+      <InfoRow
+        label={pmCopy.interval}
+        value={pmCopy.every(snapshot.interval_days)}
+        plain
+      />
+      <InfoRow
+        label={pmCopy.mode}
+        value={snapshot.mode === "fixed" ? pmCopy.fixed : pmCopy.floating}
+        plain
+      />
+      <InfoRow
+        label={pmCopy.startDate}
+        value={dayWithYear(snapshot.start_on)}
+        plain
+      />
+      <InfoRow
+        label={pmCopy.leadDays}
+        value={pmCopy.days(snapshot.lead_days)}
+        plain
+      />
+      <InfoRow
+        label={pmCopy.tolerance}
+        value={toleranceText(tolerance)}
+        detail={toleranceSource(tolerance)}
+        plain
+      />
+      <InfoRow
+        label={pmCopy.workType}
+        value={workTypeText(subType?.name ?? null)}
+        plain
+      />
+      <InfoRow
+        label={pmCopy.urgency}
+        value={urgencyLabels[snapshot.urgency]}
+        plain
+      />
+      <InfoRow
+        label={pmCopy.estimatedHours}
+        value={
+          snapshot.estimated_hours === null
+            ? pmCopy.none
+            : pmCopy.hours(snapshot.estimated_hours)
+        }
+        plain
+      />
+      <InfoRow
+        label={pmCopy.defaultCrew}
+        value={crew?.name ?? pmCopy.none}
+        plain
+      />
+    </Section>
+  );
+}
+
+export type ContentsKind = "checklist" | "instructions" | "parts";
+
+export function ContentsPage({
+  data,
+  pmId,
+  kind,
+  steps,
+  parts,
+  back,
+}: {
+  data: PhonePms;
+  pmId: string;
+  kind: ContentsKind;
+  steps: readonly ChecklistStepFields[];
+  parts: readonly PartUsed[];
+  back: { label: string; onPress: () => void };
+}) {
+  if (kind === "instructions")
+    return <IssuedPage data={data} pmId={pmId} back={back} />;
+  return (
+    <PushedPage
+      title={kind === "checklist" ? pmCopy.checklist : pmCopy.parts}
+      back={back}
+    >
+      {kind === "checklist" ? (
+        <ChecklistRows steps={steps} />
+      ) : (
+        <PartRows parts={parts} />
+      )}
+    </PushedPage>
+  );
+}
+
+function IssuedPage({
+  data,
+  pmId,
+  back,
+}: {
+  data: PhonePms;
+  pmId: string;
+  back: { label: string; onPress: () => void };
+}) {
+  const { view, retry } = useRemote<PmDetail>(data, `detail:${pmId}`, () =>
+    data.api.detail(pmId),
+  );
+  const detail = shown(view);
+  return (
+    <PushedPage title={pmCopy.instructions} back={back}>
+      <RemoteState
+        view={view}
+        subject="instructions"
+        timeZone={data.timeZone}
+        retry={retry}
+        rows={3}
+      />
+      {detail ? (
+        <IssuedRows
+          instructions={detail.instructions}
+          empty={pmCopy.issuedNone}
+        />
+      ) : null}
+    </PushedPage>
+  );
+}
+
+export function VersionHistoryPage({
+  data,
+  pmId,
+  back,
+  onOpen,
+}: {
+  data: PhonePms;
+  pmId: string;
+  back: { label: string; onPress: () => void };
+  onOpen: (number: number) => void;
+}) {
+  const { view, retry } = useRemote<PmVersionEntry[]>(
+    data,
+    `versions:${pmId}`,
+    () => data.api.versions(pmId),
+  );
+  const versions = shown(view);
+  const newest = versions?.[0]?.number;
+  return (
+    <PushedPage title={pmCopy.versionHistory} back={back}>
+      <RemoteState
+        view={view}
+        subject="history"
+        timeZone={data.timeZone}
+        retry={retry}
+      />
+      {versions && versions.length === 0 ? (
+        <EmptyBlock
+          title={pmCopy.noVersionsTitle}
+          body={pmCopy.noVersionsBody}
+        />
+      ) : versions ? (
+        <Section
+          title={pmCopy.versionHistory}
+          count={versions.length}
+          foot={`${pmCopy.historyAsideTitle}. ${pmCopy.historyAsideBody}`}
+        >
+          {versions.map((v) => (
+            <InfoRow
+              key={v.id}
+              label={
+                v.number === newest
+                  ? pmCopy.versionCurrent(v.number)
+                  : pmCopy.version(v.number)
+              }
+              detail={versionByLine(v, data.timeZone)}
+              onPress={() => onOpen(v.number)}
+            />
+          ))}
+        </Section>
+      ) : null}
+    </PushedPage>
+  );
+}
+
+/** One version's read-only snapshot; also what a work order's version link opens. */
+export function VersionPage({
+  data,
+  pmId,
+  number,
+  back,
+}: {
+  data: Pick<
+    PhonePms,
+    | "api"
+    | "reads"
+    | "online"
+    | "onLost"
+    | "timeZone"
+    | "subTypes"
+    | "crews"
+    | "facts"
+  >;
+  pmId: string;
+  number: number;
+  back: { label: string; onPress: () => void };
+}) {
+  const { view, retry } = useRemote<PmVersion>(
+    data,
+    `version:${pmId}:${number}`,
+    () => data.api.version(pmId, number),
+  );
+  const version = shown(view);
+  return (
+    <PushedPage
+      title={pmCopy.version(number)}
+      detail={version ? versionByLine(version, data.timeZone) : undefined}
+      back={back}
+    >
+      <RemoteState
+        view={view}
+        subject="version"
+        timeZone={data.timeZone}
+        retry={retry}
+        rows={8}
+      />
+      {version ? (
+        <>
+          <ScheduleRows snapshot={version.snapshot} data={data} />
+          <ChecklistRows steps={version.snapshot.checklist} />
+          <IssuedRows
+            instructions={version.snapshot.instructions}
+            empty={pmCopy.issuedNone}
+          />
+          <PartRows parts={version.snapshot.parts} />
+        </>
+      ) : null}
+    </PushedPage>
+  );
+}
+
+const styles = StyleSheet.create({
+  iosBody: { paddingHorizontal: spacing.lg, gap: spacing.lg },
+  androidBody: { paddingTop: spacing.sm, gap: spacing.md },
+  titleBlock: { gap: spacing.unit, paddingHorizontal: spacing.unit },
+  margin: { marginHorizontal: spacing.lg },
+  empty: { gap: spacing.unit, paddingVertical: spacing.lg },
+});

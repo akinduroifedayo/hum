@@ -25,6 +25,7 @@ import {
   NEEDS_DAY_AND_SHIFT,
   needsDayAndShift,
   type Priority,
+  pmPartLine,
   priorities,
   type ReadinessCheckName,
   readinessCheckLabels,
@@ -220,6 +221,8 @@ import {
   SegmentedControl,
   SegmentedControlItem,
 } from "@/segmented-control.tsx";
+import { pmOrderPausedBy } from "../pm-state-model.ts";
+import { PmOrderFlag } from "../pms/PmSwitch.tsx";
 import { pmDayText, pmRangeText } from "../pms-model.ts";
 import { onChoice } from "../segments.ts";
 import {
@@ -278,6 +281,12 @@ export interface WorkOrdersPageProps {
   onOpenAsset: (id: string) => void;
   /** Opens the PM a work order was made from (#518). */
   onOpenPm?: (id: string) => void;
+  /** Opens the exact PM version an order carries, with Back to the order (#521). */
+  onOpenPmVersion?: (
+    id: string,
+    number: number,
+    from: { workOrderId: string; code: string },
+  ) => void;
   onDowntimeChanged: () => void;
   /** Opens Settings › Crews & shifts, read-only for most roles (#157). */
   onCrews?: () => void;
@@ -309,6 +318,7 @@ export function WorkOrdersPage({
   onWorkOrdersOpened,
   onOpenAsset,
   onOpenPm,
+  onOpenPmVersion,
   onDowntimeChanged,
   onCrews,
   documents,
@@ -1746,6 +1756,11 @@ export function WorkOrdersPage({
                   subTypes={subTypes}
                   timeZone={site.time_zone}
                   placeText={placeText(order)}
+                  assetState={
+                    order.asset_id
+                      ? assetById.get(order.asset_id)?.state
+                      : undefined
+                  }
                   assetPlate={
                     asset ? (
                       <div className="wo-asset-plate">
@@ -1822,6 +1837,7 @@ export function WorkOrdersPage({
                       : undefined
                   }
                   {...(onOpenPm ? { onOpenPm } : {})}
+                  {...(onOpenPmVersion ? { onOpenPmVersion } : {})}
                   onActivity={() => setRailTab("activity")}
                   onCrews={onCrews}
                   holdPanel={holdPanel}
@@ -2497,6 +2513,7 @@ function WorkOrderSheet({
   subTypes,
   timeZone,
   placeText,
+  assetState,
   assetPlate,
   plan,
   planner,
@@ -2511,6 +2528,7 @@ function WorkOrderSheet({
   onMarkMissing,
   onOpenAsset,
   onOpenPm,
+  onOpenPmVersion,
   onActivity,
   onCrews,
   holdPanel,
@@ -2549,6 +2567,7 @@ function WorkOrderSheet({
   subTypes: readonly WorkSubType[];
   timeZone: string;
   placeText: string;
+  assetState: string | undefined;
   assetPlate: ReactNode;
   viewer: Viewer;
   may: (action: Action) => boolean;
@@ -2560,6 +2579,11 @@ function WorkOrderSheet({
   onMarkMissing: (mediaId: string, kind: MediaKind) => void;
   onOpenAsset?: () => void;
   onOpenPm?: (id: string) => void;
+  onOpenPmVersion?: (
+    id: string,
+    number: number,
+    from: { workOrderId: string; code: string },
+  ) => void;
   onActivity: () => void;
   onCrews?: () => void;
   holdPanel: HoldPanelView | null;
@@ -2797,7 +2821,37 @@ function WorkOrderSheet({
                     </dd>
                   </div>
                   {order.pm ? (
-                    <PmProvenance pm={order.pm} onOpen={onOpenPm} />
+                    <PmProvenance
+                      pm={order.pm}
+                      assetState={assetState}
+                      onOpen={onOpenPm}
+                      onOpenVersion={
+                        onOpenPmVersion && order.pm
+                          ? (number) =>
+                              order.pm &&
+                              onOpenPmVersion(order.pm.id, number, {
+                                workOrderId: order.id,
+                                code: order.code ?? words.columns.workOrder,
+                              })
+                          : undefined
+                      }
+                    />
+                  ) : order.pm_meter?.asset_paused ? (
+                    <PmOrderFlag by={pmOrderPausedBy(assetState)} />
+                  ) : null}
+                  {order.planned_parts?.length ? (
+                    <div className="wo-plan-wide">
+                      <dt>{t("web.pm-contents.plannedParts")}</dt>
+                      <dd>
+                        <ul className="wo-planned-parts">
+                          {order.planned_parts.map((part) => (
+                            <li key={`${part.name}-${part.quantity}`}>
+                              {pmPartLine(part)}
+                            </li>
+                          ))}
+                        </ul>
+                      </dd>
+                    </div>
                   ) : null}
                   <div className="wo-plan-wide">
                     <dt>{words.problem}</dt>
@@ -3354,14 +3408,21 @@ function OpenFailed({
  */
 function PmProvenance({
   pm,
+  assetState,
   onOpen,
+  onOpenVersion,
 }: {
   pm: NonNullable<WorkOrder["pm"]>;
+  assetState: string | undefined;
   onOpen?: ((id: string) => void) | undefined;
+  onOpenVersion?: ((number: number) => void) | undefined;
 }) {
   const name = pm.title ?? t("web.pms.woPmLink");
   return (
     <>
+      {pm.asset_paused ? (
+        <PmOrderFlag by={pmOrderPausedBy(assetState)} />
+      ) : null}
       <div className="wo-plan-wide">
         <dt>{t("web.pms.woPm")}</dt>
         <dd className="wo-pm-line">
@@ -3381,7 +3442,19 @@ function PmProvenance({
       </div>
       <div>
         <dt>{t("web.pms.woPmVersion")}</dt>
-        <dd>{t("web.pms.versionNumber", { number: pm.version })}</dd>
+        <dd>
+          {onOpenVersion ? (
+            <button
+              type="button"
+              className="wo-link"
+              onClick={() => onOpenVersion(pm.version)}
+            >
+              {t("web.pms.versionNumber", { number: pm.version })}
+            </button>
+          ) : (
+            t("web.pms.versionNumber", { number: pm.version })
+          )}
+        </dd>
       </div>
       <div>
         <dt>{t("web.pms.woDuePoint")}</dt>

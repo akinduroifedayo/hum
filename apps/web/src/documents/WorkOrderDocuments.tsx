@@ -295,7 +295,7 @@ export function WorkOrderDocuments({
   );
 }
 
-function Instruction({
+export function Instruction({
   row,
   online,
   code,
