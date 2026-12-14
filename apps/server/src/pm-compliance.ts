@@ -206,22 +206,9 @@ async function loadFacts(
     });
   };
 
-  // Every stop asset of the open order and the loaded cycles: the session
-  // decides which histories it needs.
-  const stopAssets = (pm: string, o: { id: string } | undefined) => [
-    ...new Set([
-      ...checkpoints.rows
-        .filter((c) => c.work_order_id === o?.id)
-        .map((c) => c.asset_id),
-      ...outcomes.rows
-        .filter((e) => e.pm_id === pm)
-        .flatMap((e) => e.checkpoints.map((c) => c.asset_id)),
-    ]),
-  ];
-  const openOf = (p: (typeof pms)[number]) =>
-    open.rows.find(
-      (w) => w.pm_id === p.id && w.pm_cycle_index === p.schedule?.open?.cycle,
-    );
+  const stopAssets = checkpoints.rows
+    .filter((c) => open.rows.some((o) => o.id === c.work_order_id))
+    .map((c) => c.asset_id);
   const changes = await db.query<{
     asset_id: string;
     to_state: PmAssetState;
@@ -230,7 +217,7 @@ async function loadFacts(
     `SELECT asset_id, to_state, created_at FROM asset_event
      WHERE asset_id = ANY($1::uuid[]) AND from_state <> to_state
      ORDER BY created_at, sync_seq`,
-    [pms.flatMap((p) => stopAssets(p.id, openOf(p)))],
+    [stopAssets],
   );
 
   const switches = await db.query<SwitchRow>(
@@ -257,13 +244,17 @@ async function loadFacts(
 
   return {
     pms: pms.map((p): PmCompliancePmFacts => {
-      const o = openOf(p);
+      const o = open.rows.find(
+        (w) => w.pm_id === p.id && w.pm_cycle_index === p.schedule?.open?.cycle,
+      );
       const asset_changes: Record<string, { day: number; to: PmAssetState }[]> =
         {};
-      for (const asset of stopAssets(p.id, o))
-        asset_changes[asset] = changes.rows
-          .filter((e) => e.asset_id === asset)
-          .map((e) => ({ day: dayOf(e.created_at), to: e.to_state }));
+      if (o)
+        for (const c of checkpoints.rows)
+          if (c.work_order_id === o.id)
+            asset_changes[c.asset_id] = changes.rows
+              .filter((e) => e.asset_id === c.asset_id)
+              .map((e) => ({ day: dayOf(e.created_at), to: e.to_state }));
       return {
         id: p.id,
         number: p.code,
@@ -280,9 +271,9 @@ async function loadFacts(
                 window_days: o.window_days,
               },
               stops: stopsOf(o.id),
+              asset_changes,
             }
           : null,
-        asset_changes,
         versions: versions.rows
           .filter((v) => v.pm_id === p.id)
           .map((v) => ({ day: dayOf(v.created_at), default_crew_id: v.crew })),

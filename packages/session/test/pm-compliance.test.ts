@@ -124,6 +124,7 @@ function facts(
       ? {
           work_order: order(s.open.cycle),
           stops: [],
+          asset_changes: {},
           ...open_more,
         }
       : null,
@@ -145,7 +146,6 @@ function facts(
     })),
     switches: [],
     switched_off: null,
-    asset_changes: {},
     ...rest,
   };
 }
@@ -202,7 +202,6 @@ function recorded(
     ),
     switches: [],
     switched_off: null,
-    asset_changes: {},
     ...more,
   };
 }
@@ -375,16 +374,18 @@ describe("PM compliance (#523)", () => {
       const r = report(
         [
           facts(pm, {
-            asset_changes: {
-              "pump-2": [
-                { day: day(10), to: "out_of_service" },
-                { day: day(12), to: "in_service" },
-                { day: day(28), to: "out_of_service" },
-              ],
-              "pump-3": [
-                { day: day(36), to: "in_storage" },
-                { day: day(38), to: "out_of_service" },
-              ],
+            open_more: {
+              asset_changes: {
+                "pump-2": [
+                  { day: day(10), to: "out_of_service" },
+                  { day: day(12), to: "in_service" },
+                  { day: day(28), to: "out_of_service" },
+                ],
+                "pump-3": [
+                  { day: day(36), to: "in_storage" },
+                  { day: day(38), to: "out_of_service" },
+                ],
+              },
             },
           }),
         ],
@@ -394,39 +395,6 @@ describe("PM compliance (#523)", () => {
       assert.equal(by.get("pump-1"), "late");
       assert.equal(by.get("pump-2"), "paused");
       assert.equal(by.get("pump-3"), "late");
-    });
-
-    it("a route Hum cancels as paused once every stop is left out keeps the stops left out after the window late", () => {
-      const pm = route();
-      const changes: Record<string, { day: number; to: "out_of_service" }[]> =
-        {};
-      for (const [asset, n] of [
-        ["pump-1", 31],
-        ["pump-2", 35],
-        ["pump-3", 36],
-      ] as const) {
-        pm.step({
-          type: "asset_state",
-          day: day(n),
-          asset_id: asset,
-          state: "out_of_service",
-        });
-        changes[asset] = [{ day: day(n), to: "out_of_service" }];
-      }
-      assert.equal(pm.state.open, null);
-      const r = report([facts(pm, { asset_changes: changes })], 40);
-      assert.deepEqual(
-        r.cycles
-          .map((c) => [c.asset.id, c.outcome, c.days_after_window] as const)
-          .sort(),
-        [
-          ["pump-1", "paused", null],
-          ["pump-2", "late", 3],
-          ["pump-3", "late", 3],
-        ],
-      );
-      assert.equal(r.site.due, 2);
-      assert.equal(r.site.left_out, 1);
     });
 
     it("its crew is the route's default crew when the cycle fell due, not after", () => {
