@@ -94,7 +94,7 @@ const report = session.parsePmComplianceAnswer({
     state: "no_target_set",
     more_on_time_needed: null,
   },
-  crews: [],
+  crews: [{ crew: { id: "c1", name: "Packaging crew" }, ...totals }],
   assets: [],
   switched_off: { pms: 0, cycles: 0, list: [] },
   assets_with_cycles: 0,
@@ -143,6 +143,7 @@ const parts = [
   "FormSheet",
   "InfoRow",
   "Layer",
+  "LoadFailedNote",
   "MetaLine",
   "Note",
   "OptionSheet",
@@ -155,6 +156,7 @@ const parts = [
 ];
 const extra = {
   iconSize: { small: 16 },
+  useBottomInset: () => 24,
   ...session,
   ...copy,
   ...model,
@@ -204,9 +206,13 @@ function failedLoad(drawn: Drawn) {
   };
 }
 
-function opened(store: ReturnType<typeof phone>["store"], online = true) {
+function opened(
+  store: ReturnType<typeof phone>["store"],
+  online = true,
+  platform: World["platform"] = "ios",
+) {
   const m = mount(
-    world,
+    { ...world, platform },
     "pm-compliance/PmComplianceScreens.tsx",
     "PmComplianceReport",
     extra,
@@ -220,7 +226,8 @@ function opened(store: ReturnType<typeof phone>["store"], online = true) {
     onClose: () => {},
     onOpenPm: () => {},
   };
-  return async () => {
+  return async (now = online) => {
+    props.online = now;
     m.show(() => props);
     await new Promise((done) => setImmediate(done));
     const drawn = m.show(() => props).at(-1);
@@ -233,6 +240,12 @@ const openDue = (drawn: Drawn) => {
   const row = named(drawn, "InfoRow").find(
     (p) => p.label === copy.cyclesTitle("due"),
   );
+  assert.ok(row);
+  (row.onPress as () => void)();
+};
+
+const openCrew = (drawn: Drawn) => {
+  const row = named(drawn, "InfoRow").find((p) => p.label === "Packaging crew");
   assert.ok(row);
   (row.onPress as () => void)();
 };
@@ -346,6 +359,68 @@ describe("the PM compliance report on a phone", () => {
       "Connect to Hum to load these cycles.",
     ]);
     assert.deepEqual(cycles.icons, ["no-connection"]);
+  });
+
+  it("keeps a crew's numbers offline under when they loaded", async () => {
+    const show = opened(phone().store);
+    openCrew(await show());
+    const list = (drawn: Drawn) =>
+      drawn.parts.filter((p) => p.path.includes("ListPage"));
+    const online = await show();
+    assert.equal(
+      named({ ...online, parts: list(online) }, "OfflineLines").length,
+      0,
+    );
+    const offline = await show(false);
+    const parts = { ...offline, parts: list(offline) };
+    assert.equal(named(parts, "OfflineLines")[0]?.savedAt, 1);
+    assert.equal(named(parts, "GroupNumbers").length, 1);
+  });
+
+  it("says access ended on a crew's page too", async () => {
+    const { store, replies } = phone();
+    const show = opened(store);
+    openCrew(await show());
+    replies.summary = refused;
+    await store.loadSummary(PM_COMPLIANCE_START);
+    const drawn = await show();
+    const parts = drawn.parts.filter((p) => p.path.includes("ListPage"));
+    assert.equal(named({ ...drawn, parts }, "AccessEnded").length, 1);
+    assert.equal(named({ ...drawn, parts }, "EmptyBlock").length, 0);
+  });
+
+  it("closes the range menu when the connection drops", async () => {
+    const show = opened(phone().store);
+    const button = named(await show(), "RangeButton")[0];
+    assert.ok(button);
+    (button.onPress as () => void)();
+    assert.equal(named(await show(), "OptionSheet").length, 1);
+    await show(false);
+    assert.equal(named(await show(false), "OptionSheet").length, 0);
+    assert.equal(named(await show(true), "OptionSheet").length, 0);
+  });
+
+  it("says a failed refresh in Android's Snackbar, and a failed first load on the page", async () => {
+    const { store, replies } = phone();
+    replies.summary = { kind: "unreachable" };
+    const show = opened(store, true, "android");
+    const first = await show();
+    assert.equal(named(first, "RefreshFailed").length, 0);
+    const { retry } = failedLoad(first);
+    replies.summary = { kind: "ok", value: report };
+    retry();
+    await show();
+    replies.summary = { kind: "unreachable" };
+    await store.loadSummary(PM_COMPLIANCE_START);
+    const drawn = await show();
+    assert.equal(named(drawn, "LoadFailed").length, 0);
+    assert.equal(named(drawn, "ReportBody").length, 1);
+    const bar = named(drawn, "LoadFailedNote")[0];
+    assert.equal(bar?.title, "Couldn’t load PM compliance");
+    assert.equal(typeof bar?.snackbarBottom, "number");
+    // Outside the page, whose content scrolls.
+    const at = drawn.parts.find((p) => p.path.endsWith("/RefreshFailed"));
+    assert.ok(at && !at.path.includes("PushedPage"));
   });
 
   it("names the site under the title", async () => {

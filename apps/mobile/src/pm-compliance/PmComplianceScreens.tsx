@@ -34,9 +34,10 @@ import {
 import { ChoiceField, FieldGroup, Note, PrimaryButton } from "../auth/ui";
 import { EmptyBlock, Layer, PushedPage, usePad } from "../pms/PmPages";
 import { tabLabels } from "../shell/copy.ts";
+import { useBottomInset } from "../shell/frame";
 import { Icon } from "../shell/icons";
 import { touchTarget } from "../shell/layout.ts";
-import { SkeletonBars } from "../shell/states";
+import { LoadFailedNote, SkeletonBars } from "../shell/states";
 import { HumText, Press, useShell } from "../shell/ui";
 import { MetaLine } from "../work-orders/MetaLine";
 import {
@@ -90,7 +91,7 @@ import {
   rangeKey,
   startPick,
 } from "./model.ts";
-import type { ComplianceStore } from "./store.ts";
+import type { ComplianceStore, Slot } from "./store.ts";
 
 const noStore = { subscribe: () => () => {}, version: () => 0 };
 
@@ -314,6 +315,27 @@ function LoadFailed({
   );
 }
 
+/** Android says a refresh failed in the Snackbar, over the numbers it kept. */
+function RefreshFailed({
+  title,
+  body,
+  onRetry,
+}: {
+  title: string;
+  body: string;
+  onRetry: () => void;
+}) {
+  const bottom = useBottomInset() + spacing.sm;
+  return (
+    <LoadFailedNote
+      title={title}
+      body={body}
+      action={{ label: complianceCopy.tryAgain, onPress: onRetry }}
+      snackbarBottom={bottom}
+    />
+  );
+}
+
 /** The report's shape while it first loads: its card, then its rows. */
 function ReportSkeleton() {
   const { colors } = useShell();
@@ -382,7 +404,8 @@ export function PmComplianceReport({
     });
   };
 
-  const copy = store.summary(pick.shown).saved?.value ?? null;
+  const summary = store.summary(pick.shown);
+  const copy = summary.saved?.value ?? null;
   const open = (page: CompliancePage) => setTrail((was) => openPage(was, page));
   const titleOf = (page: CompliancePage | null) =>
     page === null
@@ -418,7 +441,9 @@ export function PmComplianceReport({
             {page.kind === "list" ? (
               <ListPage
                 group={page.group}
-                copy={copy}
+                slot={summary}
+                timeZone={timeZone}
+                online={online}
                 back={back}
                 onOpen={open}
               />
@@ -441,6 +466,20 @@ export function PmComplianceReport({
   );
 }
 
+function AccessEnded() {
+  const pad = usePad();
+  return (
+    <View style={pad}>
+      <Note
+        tone="redline"
+        icon="alert"
+        title={complianceCopy.accessTitle}
+        body={complianceCopy.accessBody}
+      />
+    </View>
+  );
+}
+
 function ReportPage({
   store,
   siteName,
@@ -460,8 +499,13 @@ function ReportPage({
   onBack: () => void;
   onOpen: (page: CompliancePage) => void;
 }) {
+  const { platform } = useShell();
   const pad = usePad();
   const [sheet, setSheet] = useState<"menu" | "dates" | null>(null);
+  // The range can't change without a connection, so its sheet closes too.
+  useEffect(() => {
+    if (!online) setSheet(null);
+  }, [online]);
   const [allAssets, setAllAssets] = useState(false);
   const slot = store.summary(pick.shown);
   const copy = slot.saved?.value ?? null;
@@ -470,116 +514,121 @@ function ReportPage({
   const failed =
     slot.status !== "gone" &&
     (failedRange !== null || slot.status === "failed");
+  const snackbar = platform === "android" && copy !== null;
   const retry = () =>
     failedRange ? onChoose(failedRange) : void store.loadSummary(pick.shown);
   const openCycles = (scope: PmComplianceScope) =>
     onOpen({ kind: "cycles", scope });
 
   return (
-    <PushedPage
-      title={complianceCopy.title}
-      detail={siteText(siteName)}
-      back={{ label: tabLabels.home, onPress: onBack }}
-    >
-      {online && slot.status !== "gone" ? (
-        <RangeButton
-          range={pick.shown}
-          dates={copy?.range ?? null}
-          onPress={() => setSheet("menu")}
-        />
-      ) : null}
-      {!online && copy ? (
-        <View style={pad}>
-          <OfflineLines
-            savedAt={slot.saved?.savedAt ?? null}
-            timeZone={timeZone}
+    <>
+      <PushedPage
+        title={complianceCopy.title}
+        detail={siteText(siteName)}
+        back={{ label: tabLabels.home, onPress: onBack }}
+      >
+        {online && slot.status !== "gone" ? (
+          <RangeButton
+            range={pick.shown}
+            dates={copy?.range ?? null}
+            onPress={() => setSheet("menu")}
           />
-        </View>
-      ) : null}
-      {failed && online ? (
-        <View style={pad}>
-          <LoadFailed
-            title={complianceCopy.loadFailed}
-            body={complianceCopy.errorBody(rangeText(pick.shown))}
-            onRetry={retry}
-          />
-        </View>
-      ) : null}
-      {slot.status === "gone" ? (
-        <View style={pad}>
-          <Note
-            tone="redline"
-            icon="alert"
-            title={complianceCopy.accessTitle}
-            body={complianceCopy.accessBody}
-          />
-        </View>
-      ) : copy === null ? (
-        online ? (
-          failed ? null : (
-            <ReportSkeleton />
-          )
-        ) : (
+        ) : null}
+        {!online && copy ? (
+          <View style={pad}>
+            <OfflineLines
+              savedAt={slot.saved?.savedAt ?? null}
+              timeZone={timeZone}
+            />
+          </View>
+        ) : null}
+        {failed && online && !snackbar ? (
           <View style={pad}>
             <LoadFailed
               title={complianceCopy.loadFailed}
-              body={complianceCopy.offlineNothing}
+              body={complianceCopy.errorBody(rangeText(pick.shown))}
+              onRetry={retry}
             />
           </View>
-        )
-      ) : (
-        <ReportBody
-          copy={copy}
-          fresh={fresh}
-          online={online}
-          timeZone={timeZone}
-          allAssets={allAssets}
-          onShowAll={() => setAllAssets(true)}
-          onChangeRange={() => setSheet("menu")}
-          onOpenCycles={openCycles}
-          onOpenGroup={(group) => onOpen({ kind: "list", group })}
-        />
-      )}
-      {sheet === "menu" ? (
-        <OptionSheet
-          title={complianceCopy.rangeTitle}
-          options={[
-            ...PM_COMPLIANCE_MENU.map((days) => ({
-              id: rangeKey({ kind: "days", days }),
-              label: rangeText({ kind: "days", days }),
-            })),
-            { id: "dates", label: complianceCopy.chooseDates },
-          ]}
-          selected={pick.shown.kind === "days" ? rangeKey(pick.shown) : "dates"}
-          onPick={(id) => {
-            const days = PM_COMPLIANCE_MENU.find(
-              (d) => rangeKey({ kind: "days", days: d }) === id,
-            );
-            if (days === undefined) return setSheet("dates");
-            setSheet(null);
-            onChoose({ kind: "days", days });
-          }}
-          onClose={() => setSheet(null)}
+        ) : null}
+        {slot.status === "gone" ? (
+          <AccessEnded />
+        ) : copy === null ? (
+          online ? (
+            failed ? null : (
+              <ReportSkeleton />
+            )
+          ) : (
+            <View style={pad}>
+              <LoadFailed
+                title={complianceCopy.loadFailed}
+                body={complianceCopy.offlineNothing}
+              />
+            </View>
+          )
+        ) : (
+          <ReportBody
+            copy={copy}
+            fresh={fresh}
+            online={online}
+            timeZone={timeZone}
+            allAssets={allAssets}
+            onShowAll={() => setAllAssets(true)}
+            onChangeRange={() => setSheet("menu")}
+            onOpenCycles={openCycles}
+            onOpenGroup={(group) => onOpen({ kind: "list", group })}
+          />
+        )}
+        {sheet === "menu" ? (
+          <OptionSheet
+            title={complianceCopy.rangeTitle}
+            options={[
+              ...PM_COMPLIANCE_MENU.map((days) => ({
+                id: rangeKey({ kind: "days", days }),
+                label: rangeText({ kind: "days", days }),
+              })),
+              { id: "dates", label: complianceCopy.chooseDates },
+            ]}
+            selected={
+              pick.shown.kind === "days" ? rangeKey(pick.shown) : "dates"
+            }
+            onPick={(id) => {
+              const days = PM_COMPLIANCE_MENU.find(
+                (d) => rangeKey({ kind: "days", days: d }) === id,
+              );
+              if (days === undefined) return setSheet("dates");
+              setSheet(null);
+              onChoose({ kind: "days", days });
+            }}
+            onClose={() => setSheet(null)}
+          />
+        ) : null}
+        {sheet === "dates" ? (
+          <DatesSheet
+            start={
+              pick.shown.kind === "dates"
+                ? pick.shown
+                : copy
+                  ? { from: copy.range.from, to: copy.range.to }
+                  : null
+            }
+            today={copy?.range.today ?? siteToday(new Date(), timeZone)}
+            onClose={() => setSheet(null)}
+            onApply={(from, to) => {
+              setSheet(null);
+              onChoose({ kind: "dates", from, to });
+            }}
+          />
+        ) : null}
+      </PushedPage>
+      {failed && online && snackbar ? (
+        <RefreshFailed
+          title={complianceCopy.loadFailed}
+          body={complianceCopy.errorBody(rangeText(pick.shown))}
+          onRetry={retry}
         />
       ) : null}
-      {sheet === "dates" ? (
-        <DatesSheet
-          start={
-            pick.shown.kind === "dates"
-              ? pick.shown
-              : copy
-                ? { from: copy.range.from, to: copy.range.to }
-                : null
-          }
-          today={copy?.range.today ?? siteToday(new Date(), timeZone)}
-          onClose={() => setSheet(null)}
-          onApply={(from, to) => {
-            setSheet(null);
-            onChoose({ kind: "dates", from, to });
-          }}
-        />
-      ) : null}
-    </PushedPage>
+    </>
   );
 }
 
@@ -1010,15 +1059,21 @@ function SwitchedOffRow({
 
 function ListPage({
   group,
-  copy,
+  slot,
+  timeZone,
+  online,
   back,
   onOpen,
 }: {
   group: Exclude<PmComplianceGroup, { kind: "site" }>;
-  copy: PmComplianceAnswer | null;
+  slot: Slot<PmComplianceAnswer>;
+  timeZone: string;
+  online: boolean;
   back: { label: string; onPress: () => void };
   onOpen: (page: CompliancePage) => void;
 }) {
+  const pad = usePad();
+  const copy = slot.saved?.value ?? null;
   const totals =
     copy === null
       ? null
@@ -1033,7 +1088,17 @@ function ListPage({
       detail={totals ? groupDetail(totals) : undefined}
       back={back}
     >
-      {totals ? (
+      {!online && copy ? (
+        <View style={pad}>
+          <OfflineLines
+            savedAt={slot.saved?.savedAt ?? null}
+            timeZone={timeZone}
+          />
+        </View>
+      ) : null}
+      {slot.status === "gone" ? (
+        <AccessEnded />
+      ) : totals ? (
         <GroupNumbers
           totals={totals}
           group={group}
@@ -1074,7 +1139,7 @@ function CyclesPage({
   back: { label: string; onPress: () => void };
   onOpenPm: ((pmId: string) => void) | null;
 }) {
-  const { colors } = useShell();
+  const { colors, platform } = useShell();
   const pad = usePad();
   useEffect(() => {
     if (online) void store.loadCycles(range, scope);
@@ -1083,76 +1148,82 @@ function CyclesPage({
   const answer = slot.saved?.value ?? null;
   const cycles = pmComplianceScopeCycles(answer?.cycles ?? [], scope.number);
   const retry = () => void store.loadCycles(range, scope);
+  const failed = online && slot.status === "failed";
+  const snackbar = platform === "android" && answer !== null;
   return (
-    <PushedPage
-      title={cyclesTitle(scope.number)}
-      detail={
-        answer ? cyclesSub(cycles.length, scope.group, answer.range) : undefined
-      }
-      back={back}
-    >
-      <View style={pad}>
-        <HumText type="body" color={colors.textSecondary}>
-          {cyclesNote(scope.number, answer?.definition.metric ?? metric)}
-        </HumText>
-      </View>
-      {!online && answer ? (
+    <>
+      <PushedPage
+        title={cyclesTitle(scope.number)}
+        detail={
+          answer
+            ? cyclesSub(cycles.length, scope.group, answer.range)
+            : undefined
+        }
+        back={back}
+      >
         <View style={pad}>
-          <OfflineLines
-            savedAt={slot.saved?.savedAt ?? null}
-            timeZone={timeZone}
-          />
+          <HumText type="body" color={colors.textSecondary}>
+            {cyclesNote(scope.number, answer?.definition.metric ?? metric)}
+          </HumText>
         </View>
-      ) : null}
-      {online && slot.status === "failed" ? (
-        <View style={pad}>
-          <LoadFailed
-            title={complianceCopy.cyclesFailed}
-            body={complianceCopy.cyclesFailedBody}
-            onRetry={retry}
-          />
-        </View>
-      ) : null}
-      {slot.status === "gone" ? (
-        <View style={pad}>
-          <Note
-            tone="redline"
-            icon="alert"
-            title={complianceCopy.accessTitle}
-            body={complianceCopy.accessBody}
-          />
-        </View>
-      ) : answer === null ? (
-        online ? (
-          slot.status === "failed" ? null : (
-            <SkeletonRows rows={4} />
-          )
-        ) : (
+        {!online && answer ? (
+          <View style={pad}>
+            <OfflineLines
+              savedAt={slot.saved?.savedAt ?? null}
+              timeZone={timeZone}
+            />
+          </View>
+        ) : null}
+        {failed && !snackbar ? (
           <View style={pad}>
             <LoadFailed
               title={complianceCopy.cyclesFailed}
-              body={complianceCopy.cyclesOffline}
+              body={complianceCopy.cyclesFailedBody}
+              onRetry={retry}
             />
           </View>
-        )
-      ) : cycles.length === 0 ? (
-        <EmptyBlock
-          title={cyclesTitle(scope.number)}
-          body={complianceCopy.cyclesNone}
+        ) : null}
+        {slot.status === "gone" ? (
+          <AccessEnded />
+        ) : answer === null ? (
+          online ? (
+            failed ? null : (
+              <SkeletonRows rows={4} />
+            )
+          ) : (
+            <View style={pad}>
+              <LoadFailed
+                title={complianceCopy.cyclesFailed}
+                body={complianceCopy.cyclesOffline}
+              />
+            </View>
+          )
+        ) : cycles.length === 0 ? (
+          <EmptyBlock
+            title={cyclesTitle(scope.number)}
+            body={complianceCopy.cyclesNone}
+          />
+        ) : (
+          <Section foot={onOpenPm ? complianceCopy.foot : undefined}>
+            {cycles.map((c) => (
+              <CycleRow
+                key={`${c.pm.id}:${c.asset.id}:${c.cycle}`}
+                cycle={c}
+                timeZone={timeZone}
+                onOpen={onOpenPm ? () => onOpenPm(c.pm.id) : null}
+              />
+            ))}
+          </Section>
+        )}
+      </PushedPage>
+      {failed && snackbar ? (
+        <RefreshFailed
+          title={complianceCopy.cyclesFailed}
+          body={complianceCopy.cyclesFailedBody}
+          onRetry={retry}
         />
-      ) : (
-        <Section foot={onOpenPm ? complianceCopy.foot : undefined}>
-          {cycles.map((c) => (
-            <CycleRow
-              key={`${c.pm.id}:${c.asset.id}:${c.cycle}`}
-              cycle={c}
-              timeZone={timeZone}
-              onOpen={onOpenPm ? () => onOpenPm(c.pm.id) : null}
-            />
-          ))}
-        </Section>
-      )}
-    </PushedPage>
+      ) : null}
+    </>
   );
 }
 
