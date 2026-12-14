@@ -48,6 +48,7 @@ const preview = (over: Partial<PmTriggerPreview> = {}): PmTriggerPreview => ({
   outlook: { kind: "likely_first", trigger: "meter" },
   current: null,
   tolerance: { share: 0.05, source: "site", days: 4.5, reading: 25 },
+  opens_order: null,
   ...over,
 });
 

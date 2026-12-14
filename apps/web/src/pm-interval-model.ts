@@ -62,7 +62,8 @@ export function intervalNextDueAt(
     assetState: pm.asset_state ?? "in_service",
     state: pmDetailView(detail).state,
     open,
-    lastDue: outcomes[0]?.due_on ?? null,
+    meter: pm.meter ?? null,
+    lastDue: outcomes.find((outcome) => outcome.due_on)?.due_on ?? null,
   });
 }
 

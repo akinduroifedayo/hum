@@ -54,12 +54,13 @@ export function intervalNextDue(
   data: { today: string; facts: Pick<PmFacts, "siteShare"> },
 ): IntervalNextDue | null {
   return intervalNextDueOf(proposal, {
-    pm: entry.node.pm,
+    pm: entry.view.pm,
     today: data.today,
     siteShare: data.facts.siteShare ?? PM_DEFAULT_SHARE,
     assetState: entry.asset.state,
     state: entry.view.state,
-    open: entry.view.open,
+    open: entry.open,
+    meter: entry.view.pm.meter ?? null,
     lastDue: lastRecordedDue(entry.history),
   });
 }

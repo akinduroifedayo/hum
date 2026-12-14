@@ -30,6 +30,7 @@ import {
   rereadPm,
 } from "../src/pms/interval-proposal.ts";
 import { type PmAsset, pmEntries } from "../src/pms/model.ts";
+import * as meter519 from "./pm-meter-519-samples.ts";
 
 const SERVER = "https://hum.example.test";
 const SITE = "6f1c2a52-0d0e-4b65-9a57-1f0d7c3b9a01";
@@ -296,6 +297,72 @@ describe("the next due line from the phone's PM (#526)", () => {
       lines(pm(), "in_service", [order])?.[0] ?? "",
       /^WO-2412 stays open and keeps its due date, 1 Feb 2027\./,
     );
+  });
+
+  it("moves a combined PM's due reading, from the readings the phone holds", () => {
+    const {
+      meter: _meter,
+      triggers: _triggers,
+      opens_at: _opens,
+      ...synced
+    } = meter519.pmRow();
+    const due = (
+      last: number,
+      orders: WorkOrder[] = [],
+      known = meter519.info(last, 11.3),
+    ) => {
+      const [entry] = pmEntries({
+        nodes: [{ pm: synced, sync: "synced", skip: null, refusal: null }],
+        outcomes: [],
+        orders,
+        assets: [
+          {
+            id: meter519.ASSET,
+            name: "Air Compressor AC-2",
+            code: null,
+            location: null,
+            state: "in_service",
+          },
+        ],
+        siteShare: null,
+        meters: new Map([[known.id, known]]),
+        today: meter519.today,
+      });
+      assert.ok(entry);
+      const next = intervalNextDue(
+        {
+          ...proposal,
+          from_interval_days: null,
+          to_interval_days: null,
+          from_meter_interval: 500,
+          to_meter_interval: 400,
+        },
+        entry,
+        { today: meter519.today, facts: { siteShare: null } },
+      );
+      return next && intervalNextDueLines(next, known);
+    };
+    assert.deepEqual(due(14_280), [
+      "Next due moves from 14,520 hr to 14,420 hr",
+    ]);
+    assert.deepEqual(due(14_400), [
+      "Next due moves from 14,520 hr to 14,420 hr. Approving opens its work order right away.",
+    ]);
+    const open = {
+      id: ORDER,
+      code: "WO-2412",
+      status: "scheduled",
+      pm: {
+        id: meter519.PM,
+        cycle_index: 1,
+        due_on: "2027-02-12",
+        version: 1,
+      },
+      pm_meter: { due_reading: 14_520 },
+    } as WorkOrder;
+    assert.deepEqual(due(14_480, [open]), [
+      "WO-2412 stays open and keeps its due point, 14,520 hr or 12 Feb 2027. The new interval applies after it.",
+    ]);
   });
 
   it("says nothing for a PM switched off or paused", () => {

@@ -320,6 +320,35 @@ describe("pmPreview for meter and combined drafts", () => {
     assert.equal(p.current.triggers.meter?.due, 15_020);
   });
 
+  it("counts a changed meter interval from the running start, as the save does", () => {
+    const running = { ...saved, next_due_reading: 15_020 };
+    const edit = (over: Partial<PmDraft>, last = 14_600) =>
+      ready(
+        pmPreview(
+          draft({
+            trigger: "meter",
+            start_reading: "14020",
+            interval_days: "",
+            lead_days: "",
+            ...over,
+          }),
+          { ...at, meter: info(last, 11.3), current: running },
+        ),
+      );
+    const p = edit({ meter_interval: "400" });
+    assert.ok(p.current?.kind === "points");
+    assert.equal(p.current.triggers.meter?.due, 14_920);
+    assert.equal(p.current.floor, null);
+    assert.equal(p.opens_order, null);
+    assert.deepEqual(edit({ meter_interval: "400" }, 14_900).opens_order, {
+      due_on: null,
+      due_reading: 14_920,
+    });
+    const restarted = edit({ start_reading: "14100" });
+    assert.equal(restarted.meter.due, 14_600);
+    assert.equal(restarted.current, null);
+  });
+
   it("follows the open order when an edit changes the schedule", () => {
     const d = draft({
       trigger: "meter",

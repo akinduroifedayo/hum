@@ -1987,6 +1987,8 @@ export const session = {
     "Next due moves from {from} to {to}",
   "session.pm-interval-proposal.nextDue.stays": "Next due stays {due}",
   "session.pm-interval-proposal.nextDue.either": "{reading} or {day}",
+  "session.pm-interval-proposal.nextDue.opens":
+    "{line}. Approving opens its work order right away.",
   "session.pm-interval-proposal.nextDue.openDate":
     "{code} stays open and keeps its due date, {due}. The new interval applies after it.",
   "session.pm-interval-proposal.nextDue.openReading":

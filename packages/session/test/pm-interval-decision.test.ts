@@ -17,6 +17,7 @@ import {
   intervalNoLongerApplies,
   intervalOffline,
   intervalShortRows,
+  type PmMeterInfo,
   type PmOpenOrder,
   type PmRow,
   readIntervalProposalAnswer,
@@ -100,6 +101,15 @@ const longer: IntervalProposalView = {
   visits_saved: 4,
 };
 
+const METER = "66666666-6666-4666-8666-666666666666";
+const meterProposal: IntervalProposalView = {
+  ...proposal,
+  from_interval_days: null,
+  to_interval_days: null,
+  from_meter_interval: 500,
+  to_meter_interval: 333,
+};
+
 const runHours: IntervalMeter = {
   name: "Run hours",
   unit: "hr",
@@ -149,6 +159,7 @@ const at = (over: Partial<At> = {}): At => ({
   assetState: "in_service",
   state: "on",
   open: null,
+  meter: null,
   lastDue: null,
   ...over,
 });
@@ -160,7 +171,8 @@ const point = (due_on: string | null, due_reading: number | null = null) => ({
 const points = (
   from: ReturnType<typeof point>,
   to: ReturnType<typeof point>,
-): IntervalNextDue => ({ kind: "points", from, to });
+  opens = false,
+): IntervalNextDue => ({ kind: "points", from, to, opens });
 
 describe("reading Hum's answer (#526)", () => {
   it("reads a proposal, and none", () => {
@@ -274,7 +286,7 @@ describe("the next due after approving (#526)", () => {
     );
     assert.ok(next);
     assert.deepEqual(intervalNextDueLines(next, null), [
-      "Next due moves from Thu 31 Dec 2026 to Wed 16 Dec 2026",
+      "Next due moves from Thu 31 Dec 2026 to Wed 16 Dec 2026. Approving opens its work order right away.",
     ]);
   });
 
@@ -315,7 +327,9 @@ describe("the next due after approving (#526)", () => {
       "asset retired": { assetState: "retired" },
       "no saved due point": { pm: pm({ next_due_on: null }) },
       "an open order without a code": { open: { ...openOrder, code: null } },
-      "a meter trigger": { pm: pm({ meter_id: "m1", meter_interval: 500 }) },
+      "a meter trigger with no due reading": {
+        pm: pm({ meter_id: METER, meter_interval: 500, start_reading: 1000 }),
+      },
       "a preview that isn't ready": { pm: pm({ lead_days: 75 }) },
       "a PM already on another interval": { pm: pm({ interval_days: 45 }) },
     };
@@ -335,6 +349,85 @@ describe("the next due after approving (#526)", () => {
       null,
       "only the meter interval changes",
     );
+  });
+
+  it("counts a meter from its running start, not the PM's start reading", () => {
+    const row = pm({
+      interval_days: null,
+      lead_days: null,
+      start_on: null,
+      next_due_on: null,
+      meter_id: METER,
+      meter_interval: 500,
+      start_reading: 1000,
+      next_due_reading: 3000,
+    });
+    const meter = (value: number): PmMeterInfo => ({
+      id: METER,
+      name: "Run hours",
+      unit: "hr",
+      kind: "hours",
+      last_confirmed: { value, at: "2026-12-10T09:00:00.000Z" },
+      average_per_day: null,
+      no_forecast: "few_readings",
+      readings_to_check: 0,
+    });
+    const due = (value: number) =>
+      intervalNextDueOf(meterProposal, at({ pm: row, meter: meter(value) }));
+    const [from, to] = [point(null, 3000), point(null, 2833)];
+    assert.deepEqual(due(2510), points(from, to));
+    assert.deepEqual(due(2800), points(from, to, true));
+    assert.deepEqual(
+      intervalNextDueOf(
+        meterProposal,
+        at({
+          pm: row,
+          meter: meter(2510),
+          open: { ...openOrder, due_on: null, due_reading: 3000 } as At["open"],
+        }),
+      ),
+      { kind: "open_order", code: "WO-2412", at: from },
+    );
+    assert.equal(
+      intervalNextDueOf(meterProposal, at({ pm: row })),
+      null,
+      "its last reading isn't known",
+    );
+  });
+
+  it("says once, after the last line, that approving opens the work order", () => {
+    const both = point("2027-02-12", 14520);
+    const opens = "Approving opens its work order right away.";
+    const cases: [IntervalNextDue, string[], string][] = [
+      [
+        points(point("2026-12-31"), point("2026-12-16"), true),
+        [`Next due moves from Thu 31 Dec 2026 to Wed 16 Dec 2026. ${opens}`],
+        `Next due moves from Thu 31 Dec 2026 to Wed 16 Dec 2026. ${opens}`,
+      ],
+      [
+        points(point(null, 14520), point(null, 14520), true),
+        [`Next due stays 14,520 hr. ${opens}`],
+        `Next due stays 14,520 hr. ${opens}`,
+      ],
+      [
+        points(both, point("2027-01-13", 14270), true),
+        [
+          "Next due moves from 14,520 hr to 14,270 hr",
+          `Next due moves from Fri 12 Feb 2027 to Wed 13 Jan 2027. ${opens}`,
+        ],
+        `Next due moves from 14,520 hr to 14,270 hr. Next due moves from Fri 12 Feb 2027 to Wed 13 Jan 2027. ${opens}`,
+      ],
+    ];
+    const withMeter = {
+      ...proposal,
+      evidence: { ...evidence, meter: runHours },
+    };
+    for (const [next, lines, dialog] of cases) {
+      assert.deepEqual(intervalNextDueLines(next, runHours), lines);
+      const { body } = intervalApproveDialog(withMeter, next);
+      assert.ok(body.includes(` ${dialog} Version 4 is saved`), body);
+      assert.equal(body.split(opens).length, 2);
+    }
   });
 
   it("words every case, meter and combined included", () => {

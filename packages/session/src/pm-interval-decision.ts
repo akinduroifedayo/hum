@@ -16,13 +16,15 @@ import {
   readIntervalChange,
   readIntervalMeter,
 } from "./pm-interval-proposal.ts";
+import type { PmMeterInfo } from "./pm-meter.ts";
+import type { PmDuePoint } from "./pm-meter-preview.ts";
 import type { PmAssetState } from "./pm-schedule.ts";
 import {
-  type PmOpenOrder,
+  type PmAnyOpenOrder,
+  type PmPreview,
   type PmRow,
   type PmShownState,
   pmDraftOf,
-  pmHasTime,
   pmPreview,
 } from "./pms.ts";
 import { isDay } from "./schedule.ts";
@@ -193,20 +195,40 @@ export function readIntervalProposalAnswer(
   return proposal && { proposal };
 }
 
-export interface IntervalDuePoint {
-  due_on: string | null;
-  due_reading: number | null;
-}
-
 export type IntervalNextDue =
-  | { kind: "points"; from: IntervalDuePoint; to: IntervalDuePoint }
+  | {
+      kind: "points";
+      from: PmDuePoint;
+      to: PmDuePoint;
+      /** Approving opens the work order due at `to` at once. */
+      opens: boolean;
+    }
   /** The open work order keeps its due point; the new interval follows it. */
-  | { kind: "open_order"; code: string; at: IntervalDuePoint };
+  | { kind: "open_order"; code: string; at: PmDuePoint };
+
+function promised(
+  preview: Extract<PmPreview, { kind: "ready" | "triggers" }>,
+): PmDuePoint {
+  if (preview.opens_order) return preview.opens_order;
+  if (preview.kind === "ready")
+    return {
+      due_on:
+        preview.current?.kind === "date"
+          ? preview.current.due_on
+          : preview.first.due_on,
+      due_reading: null,
+    };
+  const now =
+    preview.current?.kind === "points" ? preview.current.triggers : null;
+  return {
+    due_on: (now ?? preview).time?.due_on ?? null,
+    due_reading: (now ?? preview).meter?.due ?? null,
+  };
+}
 
 /**
  * What approving does to the PM's next due point, from the preview the PM
- * form shows, or null when there is nothing true to say. A PM with a meter
- * trigger has no line yet: `pmPreview` works out days only.
+ * form shows, or null when there is nothing true to say.
  */
 export function intervalNextDueOf(
   proposal: IntervalProposalView,
@@ -217,44 +239,54 @@ export function intervalNextDueOf(
     siteShare: number;
     assetState: PmAssetState;
     state: PmShownState;
-    open: PmOpenOrder | null;
+    open: PmAnyOpenOrder | null;
+    /** The PM's meter with its confirmed readings; null without one. */
+    meter: PmMeterInfo | null;
     /** The newest recorded cycle's due day. */
     lastDue: string | null;
   },
 ): IntervalNextDue | null {
-  const { pm, today, siteShare, assetState, open, lastDue } = at;
-  if (at.state !== "on" || pm.switched_off || assetState !== "in_service")
+  const { pm, open, state, ...facts } = at;
+  if (state !== "on" || pm.switched_off || at.assetState !== "in_service")
     return null;
-  if (pm.meter_id || !pmHasTime(pm)) return null;
-  if (
-    proposal.to_interval_days === null ||
-    proposal.from_interval_days !== pm.interval_days
-  )
+  if (pm.meter_id && !at.meter) return null;
+  const { to_interval_days: days, to_meter_interval: reading } = proposal;
+  if (days !== null && proposal.from_interval_days !== pm.interval_days)
+    return null;
+  if (reading !== null && proposal.from_meter_interval !== pm.meter_interval)
     return null;
   const preview = pmPreview(
-    { ...pmDraftOf(pm), interval_days: String(proposal.to_interval_days) },
-    { today, siteShare, assetState, current: pm, open, lastDue },
+    {
+      ...pmDraftOf(pm),
+      ...(days !== null && { interval_days: String(days) }),
+      ...(reading !== null && { meter_interval: String(reading) }),
+    },
+    { ...facts, current: pm, open },
   );
-  if (preview.kind !== "ready") return null;
-  const day = (due_on: string): IntervalDuePoint => ({
-    due_on,
-    due_reading: null,
-  });
-  const { current, first } = preview;
-  if (current?.kind === "after_open_order")
+  if (preview.kind !== "ready" && preview.kind !== "triggers") return null;
+  const { current } = preview;
+  if (current?.kind === "after_open_order") {
+    const { due_on, due_reading } = { due_reading: null, ...current };
     return open?.code
-      ? { kind: "open_order", code: open.code, at: day(current.due_on) }
+      ? { kind: "open_order", code: open.code, at: { due_on, due_reading } }
       : null;
-  if (current?.kind === "after_completion" || !pm.next_due_on) return null;
-  return {
-    kind: "points",
-    from: day(pm.next_due_on),
-    to: day((current ?? first).due_on),
+  }
+  if (current?.kind === "after_completion") return null;
+  const from: PmDuePoint = {
+    due_on: pm.next_due_on,
+    due_reading: pm.next_due_reading ?? null,
   };
+  const to = promised(preview);
+  if (
+    (from.due_on === null) !== (to.due_on === null) ||
+    (from.due_reading === null) !== (to.due_reading === null)
+  )
+    return null;
+  return { kind: "points", from, to, opens: preview.opens_order !== null };
 }
 
 function dueWords(
-  at: IntervalDuePoint,
+  at: PmDuePoint,
   meter: IntervalMeter | null,
   { weekday }: { weekday: boolean },
 ): { day: string | null; reading: string | null } {
@@ -269,8 +301,39 @@ function dueWords(
   };
 }
 
-/** The next due lines, with no full stop after a move or a stay. */
+/**
+ * The next due lines on the card. A move or a stay has no full stop, unless
+ * approving opens the work order: the last line then says so.
+ */
 export function intervalNextDueLines(
+  next: IntervalNextDue,
+  meter: IntervalMeter | null,
+): string[] {
+  const lines = dueLines(next, meter);
+  return next.kind === "points" && next.opens
+    ? lines.map((line, i) =>
+        i === lines.length - 1
+          ? t("session.pm-interval-proposal.nextDue.opens", { line })
+          : line,
+      )
+    : lines;
+}
+
+/** The same lines as sentences, for the approve dialog. */
+function dueSentences(
+  next: IntervalNextDue,
+  meter: IntervalMeter | null,
+): string[] {
+  const lines = dueLines(next, meter);
+  if (next.kind === "open_order") return lines;
+  return lines.map((line, i) =>
+    next.opens && i === lines.length - 1
+      ? t("session.pm-interval-proposal.nextDue.opens", { line })
+      : t("session.pm-interval-proposal.approveDialog.nextDue", { line }),
+  );
+}
+
+function dueLines(
   next: IntervalNextDue,
   meter: IntervalMeter | null,
 ): string[] {
@@ -483,7 +546,6 @@ export function intervalApproveDialog(
   next: IntervalNextDue | null,
 ): IntervalDialogWords {
   const { meter } = proposal.evidence;
-  const lines = next ? intervalNextDueLines(next, meter) : [];
   return {
     title: t("session.pm-interval-proposal.approveDialog.title", {
       version: proposal.next_version,
@@ -493,11 +555,7 @@ export function intervalApproveDialog(
         "session.pm-interval-proposal.approveDialog.change",
         intervalSides(proposal, meter, { inside: true }),
       ),
-      ...(next?.kind === "points"
-        ? lines.map((line) =>
-            t("session.pm-interval-proposal.approveDialog.nextDue", { line }),
-          )
-        : lines),
+      ...(next ? dueSentences(next, meter) : []),
       t("session.pm-interval-proposal.approveDialog.saved", {
         next: proposal.next_version,
         version: proposal.version,

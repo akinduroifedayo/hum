@@ -20,6 +20,7 @@ import {
   PM_ID,
   pmBody,
   pmDetail,
+  pmRow,
   SITE,
 } from "./pm-state-samples.ts";
 
@@ -232,8 +233,51 @@ describe("the next due change", () => {
         kind: "points",
         from: { due_on: "2026-12-14", due_reading: null },
         to: { due_on: "2026-12-04", due_reading: null },
+        opens: false,
       },
     );
+  });
+  it("moves a meter PM's due reading from its last confirmed reading", () => {
+    const meter = (value: number) => ({
+      interval_days: null,
+      start_on: null,
+      lead_days: null,
+      next_due_on: null,
+      meter_id: "66666666-6666-4666-8666-666666666666",
+      meter_interval: 500,
+      start_reading: 1000,
+      next_due_reading: 3000,
+      meter: {
+        id: "66666666-6666-4666-8666-666666666666",
+        name: "Run hours",
+        unit: "hr",
+        kind: "hours",
+        last_confirmed: { value, at: "2026-12-10T09:00:00.000Z" },
+        average_per_day: null,
+        no_forecast: "few_readings",
+        readings_to_check: 0,
+      } as const,
+    });
+    const due = (value: number) =>
+      intervalNextDueAt(
+        {
+          ...PROPOSAL,
+          from_interval_days: null,
+          to_interval_days: null,
+          from_meter_interval: 500,
+          to_meter_interval: 333,
+        },
+        { ...pmDetail(), pm: { ...pmRow(), ...meter(value) } },
+        at("2026-12-10"),
+      );
+    const moved = {
+      kind: "points",
+      from: { due_on: null, due_reading: 3000 },
+      to: { due_on: null, due_reading: 2833 },
+      opens: false,
+    };
+    assert.deepEqual(due(2510), moved);
+    assert.deepEqual(due(2810), { ...moved, opens: true });
   });
   it("is worked out again for the day the dialog opens", () => {
     const due = (day: string) =>
