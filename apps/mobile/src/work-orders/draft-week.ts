@@ -5,6 +5,7 @@ import {
   dayLabel,
   editDraftPlacement,
   formatHours,
+  type HeldPm,
   isoWeekNumber,
   type PlacementPreview,
   type Proposal,
@@ -13,7 +14,11 @@ import {
   type SitePerson,
   unmetChecks,
   type WeekDraftContext,
+  type WeekPm,
+  type WeekPmLines,
   type WorkOrder,
+  weekPmHoldText,
+  weekPmLines,
 } from "@hum/session";
 import type { ConfirmPlacement, DraftRowRefusal } from "./week-api.ts";
 
@@ -34,6 +39,8 @@ export type DraftState =
       proposal: Proposal;
       /** Work orders the Planner left in the backlog. */
       left: readonly string[];
+      /** PMs Hum left in the backlog, and why (#533). */
+      held: readonly HeldPm[];
       /** Why each row can't be scheduled now, from the last confirm. */
       flags: Readonly<Record<string, string>>;
       edited: boolean;
@@ -55,7 +62,7 @@ export type DraftAction =
   | { type: "start" }
   | { type: "stop" }
   | { type: "dismiss" }
-  | { type: "received"; proposal: Proposal }
+  | { type: "received"; proposal: Proposal; held?: readonly HeldPm[] }
   | { type: "nothing" }
   | { type: "failed" }
   | { type: "edit"; id: string | null }
@@ -90,6 +97,7 @@ export function draftReducer(
         kind: "open",
         proposal: action.proposal,
         left: [],
+        held: action.held ?? [],
         flags: {},
         edited: false,
         editing: null,
@@ -214,11 +222,15 @@ export interface DraftRowView {
   notReady: string | null;
   /** Why it can't be scheduled now; flagged rows come first. */
   problem: string | null;
+  /** A PM's reading on its drafted day (#533). */
+  reading: WeekPmLines | null;
+  /** On the first of PMs placed together: `Drive Motor M-304 · 2 PMs placed together`. */
+  groupHead: { text: string; hours: string } | null;
 }
 
 export interface LeftRowView {
   order: WorkOrder;
-  icon: "crew" | "warning" | "history";
+  icon: "crew" | "warning" | "history" | "no-forecast" | "pm-schedule";
   reason: string;
 }
 
@@ -275,16 +287,28 @@ export function preparingLine(weekStart: string): string {
   });
 }
 
+/** The week's PM answer, for the Proposal's readings and groups (#533). */
+export interface DraftPms {
+  pms: readonly WeekPm[] | null;
+  weekStart: string;
+  assetName: (assetId: string) => string;
+}
+
 export function draftViewOf(
   state: Extract<DraftState, { kind: "open" }>,
   ctx: Pick<WeekDraftContext, "shifts" | "crews"> & {
     people: readonly SitePerson[];
   },
+  draftPms: DraftPms | null = null,
 ): DraftView {
   const { proposal, flags } = state;
+  const pmOf = new Map(
+    (draftPms?.pms ?? []).map((pm) => [pm.work_order_id, pm]),
+  );
   const rows = proposal.rows.map((row): DraftRowView => {
     const lead = ctx.people.find((p) => p.id === row.lead_id);
     const unmet = row.preview.ok ? row.preview.unmetLabels : [];
+    const pm = pmOf.get(row.order.id);
     return {
       row,
       line: [
@@ -308,17 +332,29 @@ export function draftViewOf(
             })
           : null,
       problem: flags[row.order.id] ?? null,
+      reading:
+        pm && draftPms
+          ? weekPmLines(pm, row.day, { weekStart: draftPms.weekStart })
+          : null,
+      groupHead: null,
     };
   });
   const flaggedCount = rows.filter((r) => r.problem).length;
   const hours = proposal.rows.reduce((sum, r) => sum + hoursOf(r), 0);
+  const summary = t("mobile.work-orders.draft-week.draftViewOf.summary", {
+    length: proposal.rows.length,
+    s: s(proposal.rows.length),
+    formatHours: formatHours(hours),
+  });
+  // An edit that moves a PM outside its window recounts this.
+  const pmRows = rows.filter((r) => r.reading !== null);
+  const inside = pmRows.filter((r) => r.reading?.reading === "on_time").length;
   return {
     title: draftCopy.title,
-    summary: t("mobile.work-orders.draft-week.draftViewOf.summary", {
-      length: proposal.rows.length,
-      s: s(proposal.rows.length),
-      formatHours: formatHours(hours),
-    }),
+    summary:
+      pmRows.length === 0
+        ? summary
+        : `${summary} · ${t("mobile.week-pm.insideWindow", { count: inside })}`,
     flagged:
       flaggedCount === 0
         ? null
@@ -328,11 +364,23 @@ export function draftViewOf(
             value: flaggedCount === 1 ? "it" : "them",
             value2: flaggedCount === 1 ? "it" : "them",
           }),
-    rows: [...rows.filter((r) => r.problem), ...rows.filter((r) => !r.problem)],
+    rows: placedTogether(
+      [...rows.filter((r) => r.problem), ...rows.filter((r) => !r.problem)],
+      pmOf,
+      draftPms,
+    ),
     left: proposal.leftInBacklog.map((order): LeftRowView => {
       const unmet = unmetChecks(order.readiness);
       if (state.left.includes(order.id))
         return { order, icon: "history", reason: draftCopy.leftByYou };
+      const held = state.held.find((h) => h.work_order_id === order.id);
+      if (held)
+        return {
+          order,
+          icon:
+            held.reason.kind === "no_forecast" ? "no-forecast" : "pm-schedule",
+          reason: weekPmHoldText(held.reason),
+        };
       if (unmet.length > 0)
         return {
           order,
@@ -347,6 +395,49 @@ export function draftViewOf(
 }
 
 /**
+ * PMs on one asset drafted onto the same day, shift and crew sit together
+ * under one head (PM rule 6), at the first member's place in the list. A
+ * route PM carries no group key, so it never joins.
+ */
+function placedTogether(
+  rows: readonly DraftRowView[],
+  pmOf: ReadonlyMap<string, WeekPm>,
+  draftPms: DraftPms | null,
+): DraftRowView[] {
+  const keyOf = (view: DraftRowView) => {
+    const pm = pmOf.get(view.row.order.id);
+    if (!pm?.group_key) return null;
+    const { day, shift_id, crew_id } = view.row;
+    return `${pm.group_key}|${day}|${shift_id}|${crew_id ?? ""}`;
+  };
+  const members = new Map<string, DraftRowView[]>();
+  for (const view of rows) {
+    const key = keyOf(view);
+    if (key) members.set(key, [...(members.get(key) ?? []), view]);
+  }
+  const done = new Set<string>();
+  return rows.flatMap((view) => {
+    const key = keyOf(view);
+    const group = key ? members.get(key) : undefined;
+    if (!key || !group || group.length < 2) return [view];
+    if (done.has(key)) return [];
+    done.add(key);
+    const pm = pmOf.get(view.row.order.id);
+    const hours = group.reduce((sum, member) => sum + hoursOf(member.row), 0);
+    const head = {
+      text: t("mobile.week-pm.placedTogether", {
+        asset: pm?.asset_id && draftPms ? draftPms.assetName(pm.asset_id) : "",
+        count: group.length,
+      }),
+      hours: `${formatHours(hours)} h`,
+    };
+    return group.map((member, i) =>
+      i === 0 ? { ...member, groupHead: head } : member,
+    );
+  });
+}
+
+/**
  * The editor's preview for moving one row: the target cell with every
  * other placement of the proposal counted in, so it reads like the cell
  * will after confirming.
@@ -356,7 +447,13 @@ export function editPreviewOf(
   id: string,
   to: DraftTarget,
   ctx: WeekDraftContext,
-): { preview: PlacementPreview | null; lines: string[] } {
+  pm: WeekPm | null = null,
+): {
+  preview: PlacementPreview | null;
+  lines: string[];
+  /** A PM's reading on the edited day: early or late shows, never blocks (#533). */
+  reading: WeekPmLines | null;
+} {
   const others = new Map(
     proposal.rows
       .filter((r) => r.valid && r.order.id !== id)
@@ -377,7 +474,7 @@ export function editPreviewOf(
   const order =
     proposal.rows.find((r) => r.order.id === id)?.order ??
     ctx.orders.find((o) => o.id === id);
-  if (!order) return { preview: null, lines: [] };
+  if (!order) return { preview: null, lines: [], reading: null };
   const preview = previewPlacement({
     order,
     day: to.day,
@@ -390,6 +487,7 @@ export function editPreviewOf(
   if (!preview.ok)
     return {
       preview,
+      reading: null,
       lines: [
         preview.message,
         ...(preview.availableShifts.length > 0
@@ -403,6 +501,7 @@ export function editPreviewOf(
     };
   return {
     preview,
+    reading: pm ? weekPmLines(pm, to.day, { weekStart: ctx.weekStart }) : null,
     lines: [
       `${preview.crew?.name ?? preview.shift.name} · ${shortDay(preview.day)} · ${capacityRatioText(preview.beforePlanned, preview.availableHours)} → ${capacityRatioText(preview.afterPlanned, preview.availableHours)}`,
       ...(preview.ready

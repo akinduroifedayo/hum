@@ -3,14 +3,14 @@ import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 
 const screen = readFileSync(
-  new URL("../src/work-orders/PlannerWeekScreen.tsx", import.meta.url),
+  new URL("../src/work-orders/WeekBacklogSheet.tsx", import.meta.url),
   "utf8",
 );
 
 function backlogCard(): string {
-  const start = screen.indexOf("week.backlogAll.map((card)");
-  assert.ok(start > 0, "Backlog card map not found");
-  return screen.slice(start, screen.indexOf("</Modal>", start));
+  const start = screen.indexOf("function BacklogCardView(");
+  assert.ok(start > 0, "Backlog card not found");
+  return screen.slice(start, screen.indexOf("\n}\n", start));
 }
 
 function openRowComponent(): string {
