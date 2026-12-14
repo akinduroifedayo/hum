@@ -71,6 +71,8 @@ export interface WaitingCounts {
   conflicts: WaitingRow | null;
   /** The review queue, for Supervisors, Managers and Admins. */
   review: WaitingRow | null;
+  /** Outside agents' proposals the person could confirm (#572); null hides the segment. */
+  agent_proposals?: WaitingRow | null;
 }
 
 export type NotificationsError = {
@@ -220,6 +222,7 @@ export function parseWaitingCounts(v: unknown): WaitingCounts {
     requests: parseWaitingRow(v.requests),
     conflicts: parseWaitingRow(v.conflicts),
     review: parseWaitingRow(v.review),
+    agent_proposals: parseWaitingRow(v.agent_proposals),
   };
 }
 

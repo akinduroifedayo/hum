@@ -1,0 +1,91 @@
+import { t } from "@hum/i18n/web";
+
+/** Every word the web shows for outside agents' proposals (DESIGN.md "Outside agents: proposals and agent settings"). */
+export const proposalsCopy = {
+  segment: t("web.agent-proposals-copy.proposalsCopy.segment"),
+  intro: (site: string) =>
+    t("web.agent-proposals-copy.proposalsCopy.intro", { site }),
+  allAgents: t("web.agent-proposals-copy.proposalsCopy.allAgents"),
+  newChip: t("web.agent-proposals-copy.proposalsCopy.newChip"),
+  newWorkOrder: t("web.agent-proposals-copy.proposalsCopy.newWorkOrder"),
+  newWorkOrderAt: (place: string) =>
+    t("web.agent-proposals-copy.proposalsCopy.newWorkOrderAt", { place }),
+  openWorkOrder: t("web.agent-proposals-copy.proposalsCopy.openWorkOrder"),
+  aboutAgent: t("web.agent-proposals-copy.proposalsCopy.aboutAgent"),
+  agent: t("web.agent-proposals-copy.proposalsCopy.agent"),
+  role: t("web.agent-proposals-copy.proposalsCopy.role"),
+  roleAt: (role: string, site: string) =>
+    t("web.agent-proposals-copy.proposalsCopy.roleAt", { role, site }),
+  canWrite: t("web.agent-proposals-copy.proposalsCopy.canWrite"),
+  proposalsOnly: t("web.agent-proposals-copy.proposalsCopy.proposalsOnly"),
+  key: t("web.agent-proposals-copy.proposalsCopy.key"),
+  keyEnding: (ending: string) =>
+    t("web.agent-proposals-copy.proposalsCopy.keyEnding", { ending }),
+  earlier: t("web.agent-proposals-copy.proposalsCopy.earlier"),
+  confirmedWord: t("web.agent-proposals-copy.proposalsCopy.confirmedWord"),
+  editedWord: t("web.agent-proposals-copy.proposalsCopy.editedWord"),
+  rejectedWord: t("web.agent-proposals-copy.proposalsCopy.rejectedWord"),
+  keyConfirm: t("web.agent-proposals-copy.proposalsCopy.keyConfirm"),
+  keyEdit: t("web.agent-proposals-copy.proposalsCopy.keyEdit"),
+  field: t("web.agent-proposals-copy.proposalsCopy.field"),
+  now: t("web.agent-proposals-copy.proposalsCopy.now"),
+  proposed: t("web.agent-proposals-copy.proposalsCopy.proposed"),
+  basedOn: t("web.agent-proposals-copy.proposalsCopy.basedOn"),
+  changed: t("web.agent-proposals-copy.proposalsCopy.changed"),
+  notChanged: t("web.agent-proposals-copy.proposalsCopy.notChanged"),
+  keepFor: (field: string) =>
+    t("web.agent-proposals-copy.proposalsCopy.keepFor", { field }),
+  keepNow: (value: string) =>
+    t("web.agent-proposals-copy.proposalsCopy.keepNow", { value }),
+  keepProposed: (value: string) =>
+    t("web.agent-proposals-copy.proposalsCopy.keepProposed", { value }),
+  why: t("web.agent-proposals-copy.proposalsCopy.why"),
+  noSources: t("web.agent-proposals-copy.proposalsCopy.noSources"),
+  noSupport: t("web.agent-proposals-copy.proposalsCopy.noSupport"),
+  noSupportReader: t("web.agent-proposals-copy.proposalsCopy.noSupportReader"),
+  confirm: t("web.agent-proposals-copy.proposalsCopy.confirm"),
+  confirmChoices: t("web.agent-proposals-copy.proposalsCopy.confirmChoices"),
+  edit: t("web.agent-proposals-copy.proposalsCopy.edit"),
+  reject: t("web.agent-proposals-copy.proposalsCopy.reject"),
+  nothingSaved: t("web.agent-proposals-copy.proposalsCopy.nothingSaved"),
+  saveAndConfirm: t("web.agent-proposals-copy.proposalsCopy.saveAndConfirm"),
+  cancel: t("web.agent-proposals-copy.proposalsCopy.cancel"),
+  editedNote: (agent: string, value: string) =>
+    t("web.agent-proposals-copy.proposalsCopy.editedNote", { agent, value }),
+  urgency: t("web.agent-proposals-copy.proposalsCopy.urgency"),
+  suggests: (agent: string, urgency: string) =>
+    t("web.agent-proposals-copy.proposalsCopy.suggests", { agent, urgency }),
+  setFromUrgency: t("web.agent-proposals-copy.proposalsCopy.setFromUrgency"),
+  prioritySaved: t("web.agent-proposals-copy.proposalsCopy.prioritySaved"),
+  offline: (time: string) =>
+    t("web.agent-proposals-copy.proposalsCopy.offline", { time }),
+  confirmedToast: (count: number, code: string) =>
+    t("web.agent-proposals-copy.proposalsCopy.confirmedToast", { count, code }),
+  rejectedToast: (agent: string) =>
+    t("web.agent-proposals-copy.proposalsCopy.rejectedToast", { agent }),
+  createdToast: (code: string, agent: string) =>
+    t("web.agent-proposals-copy.proposalsCopy.createdToast", { code, agent }),
+  openCode: (code: string) =>
+    t("web.agent-proposals-copy.proposalsCopy.openCode", { code }),
+  rejectTitle: (agent: string) =>
+    t("web.agent-proposals-copy.proposalsCopy.rejectTitle", { agent }),
+  rejectReason: (agent: string) =>
+    t("web.agent-proposals-copy.proposalsCopy.rejectReason", { agent }),
+  rejectTooLong: t("web.agent-proposals-copy.proposalsCopy.rejectTooLong"),
+  reasonCount: (count: number, max: number) => `${count} / ${max}`,
+  keepProposal: t("web.agent-proposals-copy.proposalsCopy.keepProposal"),
+  rejectProposal: t("web.agent-proposals-copy.proposalsCopy.rejectProposal"),
+  emptyTitle: t("web.agent-proposals-copy.proposalsCopy.emptyTitle"),
+  emptyBody: t("web.agent-proposals-copy.proposalsCopy.emptyBody"),
+  queueFailed: t("web.agent-proposals-copy.proposalsCopy.queueFailed"),
+  tryAgain: t("web.agent-proposals-copy.proposalsCopy.tryAgain"),
+  oneFailed: t("web.agent-proposals-copy.proposalsCopy.oneFailed"),
+  oneFailedRecord: (code: string) =>
+    t("web.agent-proposals-copy.proposalsCopy.oneFailedRecord", { code }),
+  oneFailedCreate: t("web.agent-proposals-copy.proposalsCopy.oneFailedCreate"),
+  confirmedBy: (agent: string, name: string) =>
+    t("web.agent-proposals-copy.proposalsCopy.confirmedBy", { agent, name }),
+  editedBy: (agent: string, name: string) =>
+    t("web.agent-proposals-copy.proposalsCopy.editedBy", { agent, name }),
+  someone: t("web.agent-proposals-copy.proposalsCopy.someone"),
+} as const;

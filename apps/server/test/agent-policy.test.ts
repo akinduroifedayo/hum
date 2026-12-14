@@ -40,6 +40,7 @@ const SERVICES = [
   "deliveryLog",
   "mailSetup",
   "push",
+  "agentProposals",
 ] as const;
 
 /** Fails the test if a refused call reaches any service but the key check. */
@@ -87,14 +88,18 @@ function servedRoutes(app: ReturnType<typeof createApp>) {
 const concrete = (pattern: string) =>
   pattern.replace(/:[A-Za-z]+/g, () => randomUUID());
 
+// The last three answer an agent with a proposal for a person (#572).
 const ALLOWED = [
   "POST /api/sites/:siteId/audit/exports",
   "POST /api/sites/:siteId/labels",
   "POST /api/sync/pull",
+  "POST /api/sites/:siteId/work-orders",
+  "PATCH /api/work-orders/:id",
+  "POST /api/work-orders/:id/priority",
 ];
 
 describe("what a call made with an agent's key may do (#571, AI rule 7)", () => {
-  it("refuses every registered write but the three, through the app, before any service runs", async () => {
+  it("refuses every registered write but the six, through the app, before any service runs", async () => {
     const app = fullApp();
     const writes = servedRoutes(app).filter((r) => r.method !== "GET");
     assert.ok(writes.length > 100, "the walk saw the whole app");
@@ -127,11 +132,18 @@ describe("what a call made with an agent's key may do (#571, AI rule 7)", () => 
       [
         "DELETE /api/push/device",
         "PATCH /api/agents/:id/roles",
+        "POST /api/agent-proposals/:id/confirm",
+        "POST /api/agent-proposals/:id/reject",
+        "POST /api/agent-proposals/:id/undo",
+        "POST /api/agent-proposals/:id/undo-hold",
         "POST /api/agents",
         "POST /api/agents/:id/keys",
         "POST /api/agents/:id/keys/:keyId/revoke",
         "POST /api/auth/sign-in",
         "POST /api/auth/sign-out",
+        "POST /api/comments",
+        "POST /api/comments/:id/versions",
+        "POST /api/document-versions/:id/approve",
         "POST /api/links/:token",
         "POST /api/notifications/read",
         "POST /api/people",
@@ -144,7 +156,9 @@ describe("what a call made with an agent's key may do (#571, AI rule 7)", () => 
         "POST /api/setup",
         "POST /api/sites/:siteId/guests",
         "POST /api/sync/ended-guest",
+        "POST /api/work-orders/:id/readiness/:check/mark",
         "PUT /api/notification-settings",
+        "PUT /api/work-orders/:id/readiness/:check",
       ],
     );
     assert.ok(
@@ -173,6 +187,7 @@ describe("what a call made with an agent's key may do (#571, AI rule 7)", () => 
       "/api/notifications/:id": "person_only",
       "/api/notification-settings": "person_only",
       "/api/push/wakes/:wakeId": "person_only",
+      "/api/sites/:siteId/agent-proposals": "person_only",
     });
     assert.equal(agentCall("HEAD", "/api/sites"), "read");
     assert.equal(agentCall("HEAD", "/api/session"), "person_only");

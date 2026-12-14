@@ -31,6 +31,7 @@ const entry: AuditEntryView = {
   clockAhead: false,
   source: "Person",
   reason: null,
+  proposedBy: "Plant Copilot",
 };
 
 const page = {

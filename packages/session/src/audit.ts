@@ -162,6 +162,8 @@ export interface AuditEntryView {
   clockAhead: boolean;
   source: AuditSource;
   reason: string | null;
+  /** A work order change confirmed from an agent's proposal: the agent's name (#572). */
+  proposedBy?: string;
   /**
    * An add from a nameplate photo (#178): the AI line (`Hum read 8 fields.
    * Priya confirmed all 8 as read.`) and the ledger's `Hum read 8 ·
@@ -203,6 +205,13 @@ export function auditEntryTitle(entry: AuditEntryView, ledger = false): string {
       ? t("session.audit.auditEntryTitle", { name: field.name })
       : t("session.audit.auditEntryTitle.2", { name: field.name });
   return t("session.audit.auditEntryTitle.3", { length: entry.fields.length });
+}
+
+/** `Proposed by Plant Copilot`, the detail line of a confirmed proposal. */
+export function auditProposedBy(entry: AuditEntryView): string | null {
+  return entry.proposedBy
+    ? t("session.audit.auditProposedBy", { agent: entry.proposedBy })
+    : null;
 }
 
 export function auditDisplayFields(
