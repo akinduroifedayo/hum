@@ -7,6 +7,10 @@ import {
 import type { CacheScope, KeyValue, Saved } from "../asset-types/cache.ts";
 import { storeFileName } from "../sync/person-store.ts";
 
+export interface ComplianceFile extends KeyValue {
+  clear(): void;
+}
+
 export interface ComplianceCache {
   summary(range: string): Saved<PmComplianceAnswer> | null;
   saveSummary(range: string, answer: PmComplianceAnswer, at: number): void;
@@ -17,6 +21,8 @@ export interface ComplianceCache {
     answer: PmComplianceCyclesAnswer,
     at: number,
   ): void;
+  /** Empties the person's file: Hum refused them a report it holds. */
+  forget(): void;
 }
 
 export function complianceFileName(server: string, personId: string): string {
@@ -27,7 +33,7 @@ export function complianceFileName(server: string, personId: string): string {
 }
 
 export function complianceCache(
-  kv: KeyValue,
+  kv: ComplianceFile,
   scope: CacheScope,
 ): ComplianceCache {
   const prefix = `pm-compliance:${scope.siteId}`;
@@ -59,11 +65,8 @@ export function complianceCache(
       read(`${prefix}:cycles:${range}:${key}`, parsePmComplianceCyclesAnswer),
     saveCycles: (range, key, answer, at) =>
       write(`${prefix}:cycles:${range}:${key}`, answer, at),
+    forget: () => kv.clear(),
   };
-}
-
-export interface ComplianceFile extends KeyValue {
-  clear(): void;
 }
 
 /**
@@ -82,6 +85,9 @@ export function complianceShelf(open: (name: string) => ComplianceFile | null) {
           get: (key) => open(name)?.get(key) ?? null,
           set: (key, value) => {
             if (cleared.get(name) === since) open(name)?.set(key, value);
+          },
+          clear: () => {
+            if (cleared.get(name) === since) open(name)?.clear();
           },
         },
         scope,

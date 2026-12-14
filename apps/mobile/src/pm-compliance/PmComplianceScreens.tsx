@@ -371,7 +371,8 @@ function ReportPage({
   const fresh = online && slot.status === "ok";
   const failedRange = pick.failed;
   const failed =
-    failedRange !== null || (copy === null && slot.status === "failed");
+    slot.status !== "gone" &&
+    (failedRange !== null || (copy === null && slot.status === "failed"));
   const retry = () =>
     failedRange ? onChoose(failedRange) : void store.loadSummary(pick.shown);
   const openCycles = (scope: PmComplianceScope) =>

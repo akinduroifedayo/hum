@@ -70,6 +70,7 @@ export function complianceStore({
     read: () => Slot<T>,
     ask: () => Promise<Answer<T, ComplianceError>>,
     save: (value: T, at: number) => void,
+    gone: () => void = () => {},
   ): Promise<LoadStatus> => {
     const already = running.get(key);
     if (already) return already;
@@ -93,6 +94,7 @@ export function complianceStore({
             : "signed_out",
         );
       if (status === "gone") {
+        gone();
         set(key, { saved: null, status: "gone" });
         return "gone";
       }
@@ -101,6 +103,12 @@ export function complianceStore({
     });
     running.set(key, done);
     return done;
+  };
+  // Hum refused the report, so every copy read before that goes too.
+  const reportGone = () => {
+    cache.forget();
+    for (const key of slots.keys())
+      slots.set(key, { saved: null, status: "gone" });
   };
   const summaryKey = (range: PmComplianceRange) => `summary:${rangeKey(range)}`;
   const cyclesKey = (range: PmComplianceRange, scope: PmComplianceScope) =>
@@ -120,6 +128,7 @@ export function complianceStore({
         () => summary(range),
         () => api.summary(range),
         (value, at) => cache.saveSummary(rangeKey(range), value, at),
+        reportGone,
       ),
     loadCycles: (range, scope) =>
       load(

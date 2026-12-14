@@ -480,6 +480,32 @@ describe("the PM compliance store", () => {
     });
   });
 
+  it("drops every range's copy, on screen and on the phone, when the report is refused", async () => {
+    const week = { kind: "days", days: 7 } as const;
+    const late: PmComplianceScope = { number: "late", group: { kind: "site" } };
+    const cache = complianceCache(memory(), SCOPE);
+    const { store, asked } = storeWith(cache);
+    const month = store.loadSummary(PM_COMPLIANCE_START);
+    asked[0]?.pending.resolve({ kind: "ok", value: answer("on_target") });
+    await month;
+    store.cycles(PM_COMPLIANCE_START, late);
+    const refused = store.loadSummary(week);
+    asked[1]?.pending.resolve({
+      kind: "refused",
+      error: { error: "not_found" },
+    });
+    assert.equal(await refused, "gone");
+    const gone = { saved: null, status: "gone" };
+    assert.deepEqual(store.summary(PM_COMPLIANCE_START), gone);
+    assert.deepEqual(store.cycles(PM_COMPLIANCE_START, late), gone);
+    assert.equal(cache.summary("d30"), null);
+
+    const again = store.loadSummary(PM_COMPLIANCE_START);
+    asked[2]?.pending.resolve({ kind: "ok", value: answer("on_target") });
+    assert.equal(await again, "ok");
+    assert.equal(cache.summary("d30")?.value.site.state, "on_target");
+  });
+
   it("signs out when the session ended", async () => {
     const { store, asked, lost } = storeWith();
     const done = store.loadSummary(PM_COMPLIANCE_START);
