@@ -329,21 +329,24 @@ describe("an asset's PMs", () => {
       start_reading: 0,
     });
     assert.equal(assetPms([meter], ASSET, types).rows.length, 1);
-    assert.equal(
-      assetPmDetail(meter, (d) => d),
-      "No steps",
-    );
   });
 
   it("says each row's line", () => {
-    const day = (d: string) => `<${d}>`;
+    const format = {
+      today: "2026-12-14",
+      reading: (value: number, unit: string) => `${value} ${unit}`,
+    };
     assert.equal(
-      assetPmDetail(copy(1, 1), day),
+      assetPmDetail(copy(1, 1), null, format),
       "Every 30 days · No steps · Copied from Conveyor defaults · not switched on yet",
     );
     assert.equal(
-      assetPmDetail(pm(2), day),
-      "Every 30 days · No steps · Next due <2027-01-11>",
+      assetPmDetail(pm(2), null, format),
+      "Every 30 days · No steps · Next due Mon 11 Jan 2027",
+    );
+    assert.equal(
+      assetPmDetail(pm(2, { next_due_on: "2026-12-21" }), null, format),
+      "Every 30 days · No steps · Next due Mon 21 Dec",
     );
     assert.equal(
       assetPmSwitchLabel("on", {

@@ -13,11 +13,11 @@ import {
 } from "@hum/session";
 import { useEffect, useRef, useState } from "react";
 import { Badge } from "@/badge.tsx";
-import { nextDueDay } from "../asset-types/default-pms-model.ts";
 import { defaultPmsCopy as copy } from "../default-pms-copy.ts";
+import { readingText } from "../meters-copy.ts";
 import { switchedText } from "../pm-meter-copy.ts";
 import { stateText } from "../pms-copy.ts";
-import { pmRowView, stateChips } from "../pms-model.ts";
+import { pmDueOf, pmRowView, stateChips } from "../pms-model.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { TryAgain } from "../shell/States.tsx";
 import { statesCopy } from "../states-copy.ts";
@@ -190,7 +190,10 @@ export function AssetPms({
                         </Badge>
                       </span>
                       <span className="dpm-row-line">
-                        {assetPmDetail(pm, (iso) => nextDueDay(iso, today))}
+                        {assetPmDetail(pm, pmDueOf(pm, new Date(), today), {
+                          today,
+                          reading: readingText,
+                        })}
                       </span>
                     </button>
                     {move ? (
