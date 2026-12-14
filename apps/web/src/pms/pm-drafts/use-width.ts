@@ -7,7 +7,6 @@ const NARROW = "(width < 768px)";
 const MIDDLE = "(width < 1280px)";
 
 function widthNow(): PmDraftWidth {
-  if (typeof window === "undefined" || !window.matchMedia) return "wide";
   if (window.matchMedia(NARROW).matches) return "narrow";
   return window.matchMedia(MIDDLE).matches ? "middle" : "wide";
 }
@@ -15,7 +14,6 @@ function widthNow(): PmDraftWidth {
 export function useWidth(): PmDraftWidth {
   const [width, setWidth] = useState(widthNow);
   useEffect(() => {
-    if (!window.matchMedia) return;
     const queries = [window.matchMedia(NARROW), window.matchMedia(MIDDLE)];
     const sync = () => setWidth(widthNow());
     for (const mq of queries) mq.addEventListener("change", sync);

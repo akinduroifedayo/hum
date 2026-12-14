@@ -42,13 +42,11 @@ export type PmDraftPanel =
   | { kind: "failed"; pick: PmDraftPick; text: string | null }
   | { kind: "review"; view: PmDraftView };
 
-/** Choosing a document clears the words. */
 export const pickDocument = (id: string): PmDraftPick => ({
   document: id,
   words: "",
 });
 
-/** Typing words clears the document. */
 export const pickWords = (pick: PmDraftPick, words: string): PmDraftPick => ({
   document: words.trim() === "" ? pick.document : null,
   words,
@@ -161,7 +159,7 @@ export function pmDraftControlValue(
     case "estimated_hours":
       return estimateValue(text) ?? text;
   }
-  const step = (current ?? null) as ChecklistStepFields | null;
+  const step = current as ChecklistStepFields | null;
   return step
     ? { ...step, title: text }
     : newStepFields({ kind: "pass_fail", title: text });

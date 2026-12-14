@@ -11,7 +11,7 @@ import { HumText, Press, useShell } from "../../shell/ui";
 // #154, the dashed empty field, a row's buttons and its source link.
 
 /** `#2563EB` at `alpha`, for the AI chip's border and field outline. */
-export function withAlpha(hex: string, alpha: number): string {
+function withAlpha(hex: string, alpha: number): string {
   const [r, g, b] = [1, 3, 5].map((i) =>
     Number.parseInt(hex.slice(i, i + 2), 16),
   );

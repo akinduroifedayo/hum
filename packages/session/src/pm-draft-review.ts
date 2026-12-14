@@ -471,8 +471,6 @@ export function parseAiAcceptance(body: unknown): AiAcceptance {
   };
 }
 
-// Words
-
 /** The words both surfaces show that take nothing from the draft. */
 export const pmDraftReviewCopy = perLanguage(() => ({
   draftWithHum: t("session.pm-draft-review.draftWithHum"),
@@ -589,8 +587,6 @@ export function pmDraftValueText(
     ? t("session.pm-draft-review.stepWithLimits", { title: step.title, limits })
     : step.title;
 }
-
-// The review
 
 export type PmDraftAction = "confirm" | "edit" | "clear" | "undo";
 
@@ -739,7 +735,7 @@ const gapKeys: Record<PmDraftPlanKey, () => [manual: string, words: string]> = {
 };
 
 /** `The manual gives no time for this job. Hum doesn't guess.` */
-export function pmDraftNoSupportNote(
+function pmDraftNoSupportNote(
   at: PmDraftPlanKey,
   origin: PmDraftOrigin["kind"],
 ): string {
@@ -1313,8 +1309,6 @@ export function pmDraftErrorText(error: PmDraftError): string | null {
   }
 }
 
-// Requests
-
 const UNSET: unique symbol = Symbol("unset");
 
 function typedOf(form: PmDraft, fresh: PmDraft): Record<string, unknown> {
@@ -1455,8 +1449,6 @@ export function pmDraftApproveBody(
   };
 }
 
-// The saved PM
-
 export interface PmSavedProvenance {
   /** `9 fields drafted by Hum · 7 confirmed, 2 edited by Priya Nair on 12 Dec 2026`. */
   plate: string | null;
@@ -1582,8 +1574,6 @@ export function pmSavedProvenance(
     foot: [...cleared, t("session.pm-draft-review.savedAudit")].join(" "),
   };
 }
-
-// How often drafts are kept
 
 /** `14 of 22 drafted fields confirmed unchanged · 64%`, then the rest. */
 export function aiKeptLines(kept: AiKept): {
