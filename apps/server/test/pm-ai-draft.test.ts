@@ -865,6 +865,197 @@ describe("deciding a PM draft (#525)", () => {
   });
 });
 
+describe("what the planner typed before drafting (#525)", () => {
+  const typed = {
+    title: "Change the inlet filter",
+    lead_days: 5,
+    checklist: [
+      {
+        section: "",
+        kind: "pass_fail",
+        title: "Wipe the filter housing",
+        required: true,
+        reading_min: null,
+        reading_max: null,
+        reading_unit: null,
+      },
+    ],
+    parts: [{ name: "Hose clamp", quantity: 2 }],
+  };
+
+  it("keeps it as the planner's own: no AI mark, outside the rate, saved as typed", async () => {
+    const site = await freshSite();
+    let draft = await draftOf(site, { typed });
+    const title = field(draft, "title");
+    assert.equal(title.state, "added");
+    assert.equal(title.value, "Change the inlet filter");
+    assert.equal(title.ai_value, null);
+    assert.equal(title.why, null);
+    assert.equal(title.source, null);
+    assert.equal(title.decided_by_name, "Priya Nair");
+    assert.equal(field(draft, "lead_days").value, 5);
+    assert.equal(field(draft, "interval_days").state, "ai");
+    assert.deepEqual(
+      draft.fields
+        .filter((f: Body) => /^(checklist|parts)\./.test(f.key))
+        .map((f: Body) => [f.key, f.state, f.value.title ?? f.value.name]),
+      [
+        ["checklist.1", "added", "Wipe the filter housing"],
+        ["checklist.2", "ai", "Check drive belt tension"],
+        ["checklist.3", "ai", "Fit filter element AF-220"],
+        ["parts.1", "added", "Hose clamp"],
+        ["parts.2", "ai", "AF-220 filter element"],
+      ],
+    );
+    assert.deepEqual(draft.counts, {
+      drafted: 4,
+      ai: 4,
+      confirmed: 0,
+      edited: 0,
+      cleared: 0,
+    });
+    assert.equal(draft.revision, 4);
+
+    // Nothing of Hum's to take back or confirm; it stays editable.
+    const path = `${site.drafts}/${draft.id}/fields`;
+    for (const decision of ["undo", "confirm"])
+      await api(
+        "planner",
+        "POST",
+        path,
+        { revision: draft.revision, field: "title", decision },
+        400,
+      );
+    draft = await decide(site, draft, "title", "edit", "Change the air filter");
+    assert.equal(field(draft, "title").state, "added");
+
+    const saved = await approve(site, draft);
+    assert.equal(saved.pm.title, "Change the air filter");
+    assert.equal(saved.pm.lead_days, 5);
+    assert.equal(saved.pm.interval_days, 90);
+    assert.deepEqual(
+      saved.pm.checklist.map((s: Body) => s.title),
+      [
+        "Wipe the filter housing",
+        "Check drive belt tension",
+        "Fit filter element AF-220",
+      ],
+    );
+    assert.deepEqual(saved.pm.parts, [
+      { name: "Hose clamp", quantity: 2 },
+      { name: "AF-220 filter element", quantity: 1 },
+    ]);
+    const marks = Object.fromEntries(
+      saved.ai_drafted.fields.map((f: Body) => [f.key, f]),
+    );
+    for (const key of ["title", "lead_days", "checklist.1", "parts.1"]) {
+      assert.equal(marks[key].ai_value, null, key);
+      assert.equal(marks[key].decided_by_name, "Priya Nair", key);
+      assert.equal(marks[key].current, true, key);
+    }
+    assert.equal(
+      marks["checklist.2"].ai_value.title,
+      "Check drive belt tension",
+    );
+    assert.equal(marks["checklist.2"].decision, "confirmed");
+
+    const { features } = await api(
+      "manager",
+      "GET",
+      `/api/sites/${site.id}/ai-acceptance`,
+    );
+    assert.deepEqual(
+      features.find((f: Body) => f.feature === "pm_drafts").kept,
+      { days: 90, drafted: 4, confirmed: 4, edited: 0, cleared: 0 },
+    );
+  });
+
+  it("drops a lead Hum drafted that the typed interval can't hold", async () => {
+    const site = await freshSite();
+    answer = () => {
+      const made = fromManual() as Body;
+      made.body.fields.lead_days = {
+        value: 30,
+        ...cite(42, "every 3 months", "Hum leaves a month to plan."),
+      };
+      return made;
+    };
+    try {
+      const draft = await draftOf(site, { typed: { interval_days: 14 } });
+      assert.equal(field(draft, "interval_days").state, "added");
+      assert.equal(field(draft, "lead_days").state, "no_support");
+      const kept = await draftOf(site, { typed: { interval_days: 60 } });
+      assert.equal(field(kept, "lead_days").value, 30);
+    } finally {
+      answer = fromManual;
+    }
+  });
+
+  it("refuses a typed value Hum can't save, and asks no AI", async () => {
+    const site = await freshSite();
+    sends = [];
+    for (const [body, name] of [
+      [{ interval_days: 0 }, "typed.interval_days"],
+      [{ start_on: START }, "typed"],
+      [{ parts: [{ name: "Hose clamp", quantity: 0 }] }, "typed.parts"],
+      [{ checklist: "Wipe it" }, "typed.checklist"],
+    ] as const) {
+      const refused = await api(
+        "planner",
+        "POST",
+        site.drafts,
+        { asset_id: site.asset, document_id: site.manual, typed: body },
+        400,
+      );
+      assert.equal(refused.field, name);
+    }
+    assert.deepEqual(sends, []);
+  });
+
+  it("still rejects, and a cleared typed value stays cleared", async () => {
+    const site = await freshSite();
+    let draft = await draftOf(site, { typed });
+    draft = await decide(site, draft, "parts.1", "clear");
+    assert.equal(field(draft, "parts.1").state, "no_support");
+    assert.equal(field(draft, "parts.1").decided_by_name, "Priya Nair");
+    await api(
+      "planner",
+      "POST",
+      `${site.drafts}/${draft.id}/fields`,
+      { revision: draft.revision, field: "parts.1", decision: "undo" },
+      400,
+    );
+    const { draft: ended } = await api(
+      "planner",
+      "POST",
+      `${site.drafts}/${draft.id}/reject`,
+      { revision: draft.revision, reason: "Wrong manual for this unit" },
+    );
+    assert.equal(ended.state, "rejected");
+    assert.equal(await pmCount(site), 0);
+  });
+
+  it("carries sub type, crew and own tolerance through approval", async () => {
+    const site = await freshSite();
+    const draft = await draftOf(site, { typed: { lead_days: 7 } });
+    const missing = randomUUID();
+    for (const key of ["sub_type_id", "default_crew_id"])
+      assert.equal(
+        (await approve(site, draft, { [key]: missing }, 400)).field,
+        key,
+      );
+    await approve(site, draft, { tolerance_share: 0.3 }, 403);
+    const saved = await approve(
+      site,
+      draft,
+      { tolerance_share: 0.3 },
+      200,
+      "admin",
+    );
+    assert.equal(saved.pm.tolerance_share, 0.3);
+  });
+});
+
 describe("what a PM draft reads and never writes (#525)", () => {
   it("learns from this site's corrections and PMs only", async () => {
     const site = await freshSite();

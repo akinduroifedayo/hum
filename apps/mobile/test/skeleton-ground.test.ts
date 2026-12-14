@@ -46,6 +46,11 @@ function barColour(scheme: Scheme, platform: World["platform"]): string {
 // Declaration, then the paint that uses it: changing either goes red.
 const pageGround =
   /const background =\s*ios \|\| scheme === "dark" \? colors\.canvas : colors\.surfaceElevated;[\s\S]*\{ backgroundColor: background \}/;
+// The PM pages' ground: PushedPage paints what useBackground returns.
+const sharedGround =
+  /export function useBackground[\s\S]*?if \(scheme === "dark" \|\| platform === "ios"\) return colors\.canvas;\s*return colors\.surfaceElevated;/;
+const pushedPage =
+  /const background = useBackground\(\);[\s\S]*\{ backgroundColor: background \}/;
 const androidLightElevated = (s: Scheme, p: World["platform"]): ThemeKey[] =>
   p === "ios" || s === "dark" ? ["canvas"] : ["surfaceElevated"];
 const workOrderPage = /styles\.fill, \{ backgroundColor: colors\.canvas \}/;
@@ -67,6 +72,12 @@ const screens: {
   {
     file: "ai/AiSettingsScreen.tsx",
     name: "AI settings",
+    proof: pageGround,
+    ground: androidLightElevated,
+  },
+  {
+    file: "ai/AiFeaturesScreen.tsx",
+    name: "AI settings for a Manager",
     proof: pageGround,
     ground: androidLightElevated,
   },
@@ -132,6 +143,28 @@ const screens: {
     chain: [
       ["inbox/InboxTab.tsx", /<CreatePreview\b/],
       ["shell/PhoneShell.tsx", /<InboxTab\b/],
+    ],
+    ground: androidLightElevated,
+  },
+  {
+    file: "pms/drafts/DraftWithHum.tsx",
+    name: "Draft with Hum documents",
+    groundAt: "auth/ui.tsx",
+    proof: sharedGround,
+    chain: [
+      ["pms/drafts/DraftWithHum.tsx", /<PushedPage\b/],
+      ["pms/PmPages.tsx", pushedPage],
+    ],
+    ground: androidLightElevated,
+  },
+  {
+    file: "pms/drafts/DraftReview.tsx",
+    name: "PM draft source document",
+    groundAt: "auth/ui.tsx",
+    proof: sharedGround,
+    chain: [
+      ["pms/drafts/DraftReview.tsx", /<PushedPage\b/],
+      ["pms/PmPages.tsx", pushedPage],
     ],
     ground: androidLightElevated,
   },

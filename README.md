@@ -271,4 +271,4 @@ pnpm build        # server to apps/server/dist, web to apps/web/dist
 pnpm test         # app tests, then the four proofs under proofs/
 ```
 
-CI runs `pnpm check` on every push to `main`. It doesn't run on pull requests, so run `pnpm check` yourself before you merge.
+CI runs `pnpm check` on every push to `main`, not on pull requests. `AGENTS.md`, *Merge authority*, says which checks to run yourself before you merge.

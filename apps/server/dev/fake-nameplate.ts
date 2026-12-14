@@ -1,3 +1,4 @@
+import { readsAsSafety } from "@hum/session";
 import { type AiConfig, parseAiConfig } from "../src/ai.ts";
 
 /**
@@ -10,8 +11,12 @@ import { type AiConfig, parseAiConfig } from "../src/ai.ts";
  * a follow-up from a sample Spanish note; a recording under 2 KB gets a
  * malformed answer, so the failure state shows. A draft week (#175) puts
  * every open work order on the week's first working shift. A PM draft (#525)
- * takes its title from the first line it was sent and its interval from the
- * first "every N days, weeks or months", and finds no support for the rest.
+ * takes its title from the first line of the page with "every N days, weeks
+ * or months", its interval from that, lead days from "N days ahead", hours
+ * from "takes N hours", a step from each bullet (a reading where it says "at
+ * most" or "at least"), a part from each "use … (N off)", and finds no
+ * support for the rest. `dev/sample-manual.ts` has a manual and words that
+ * show each.
  * An interval look (#526) proposes a third shorter when a check failed or a
  * reading fell outside its limits on 2 or more cycles, half again longer
  * when nothing went wrong, and nothing otherwise.
@@ -168,42 +173,107 @@ function weekDraftFor(data: Record<string, unknown>): unknown {
 
 const DAYS = { day: 1, week: 7, month: 30 } as const;
 
+interface SentPage {
+  page: number | null;
+  /** The page's first line; null for typed words. */
+  heading: string | null;
+  text: string;
+}
+
 /** A PM draft citing the words it was sent, in the provider contract README documents. */
 function pmDraftFor(data: Record<string, unknown>): unknown {
-  const pages = (data.manual_pages as string[] | undefined)?.map((sent) => {
-    const [head = "", ...lines] = sent.split("\n");
-    return { page: Number(head.slice(3)), text: lines.join("\n") };
-  }) ?? [{ page: null, text: String(data.description) }];
-  const every = /every (?:(\d+) )?(day|week|month)s?/i;
-  const found = pages.find(({ text }) => every.test(text)) ?? pages[0];
-  if (!found) return { fields: {}, checklist: [], parts: [] };
-  const cite = (quote: string, why: string) => ({
-    page: found.page,
+  const pages: SentPage[] = (data.manual_pages as string[] | undefined)?.map(
+    (sent) => {
+      const [head = "", ...lines] = sent.split("\n");
+      const text = lines.join("\n");
+      return {
+        page: Number(head.slice(3)),
+        heading: lines[0]?.trim() || null,
+        text,
+      };
+    },
+  ) ?? [{ page: null, heading: null, text: String(data.description) }];
+  const cite = (on: SentPage, quote: string, why: string) => ({
+    page: on.page,
     quote,
-    heading: null,
+    heading: on.heading,
     why,
   });
-  const line = (found.text.split(/[\n.]/)[0] ?? "").trim().slice(0, 120);
-  const match = every.exec(found.text);
-  const days =
-    Number(match?.[1] ?? 1) *
-    DAYS[(match?.[2]?.toLowerCase() ?? "day") as keyof typeof DAYS];
-  return {
-    fields: {
-      title: { value: line, ...cite(line, "The source names this job.") },
-      ...(match && {
-        interval_days: {
-          value: days,
-          ...cite(
-            match[0],
-            `The source says “${match[0]}”. Hum wrote it as ${days} days.`,
-          ),
-        },
-      }),
-    },
-    checklist: [],
-    parts: [],
+  /** The first match on any page, with the page it is on. */
+  const first = (pattern: RegExp) => {
+    for (const on of pages) {
+      const match = pattern.exec(on.text);
+      if (match) return { on, match };
+    }
+    return null;
   };
+
+  const fields: Record<string, unknown> = {};
+  const every = first(/every (?:(\d+) )?(day|week|month)s?/i);
+  const named = every?.on ?? pages[0];
+  const line = (named?.text.split(/[\n.:]/)[0] ?? "").trim().slice(0, 120);
+  if (named && line.length >= 3)
+    fields.title = {
+      value: line,
+      ...cite(named, line, "The source names this job."),
+    };
+  if (every) {
+    const [said, n, unit = "day"] = every.match;
+    const days = Number(n ?? 1) * DAYS[unit.toLowerCase() as keyof typeof DAYS];
+    fields.interval_days = {
+      value: days,
+      ...cite(
+        every.on,
+        said,
+        `The source says “${said}”. Hum wrote it as ${days} days.`,
+      ),
+    };
+  }
+  const lead = first(/(\d+) days? (?:ahead|before)/i);
+  if (lead)
+    fields.lead_days = {
+      value: Number(lead.match[1]),
+      ...cite(lead.on, lead.match[0], `The source says “${lead.match[0]}”.`),
+    };
+  const hours = first(/takes (?:about )?(\d+(?:\.\d+)?) hours?/i);
+  if (hours)
+    fields.estimated_hours = {
+      value: Number(hours.match[1]),
+      ...cite(hours.on, hours.match[0], `The source says “${hours.match[0]}”.`),
+    };
+
+  // Each bullet is a step; one with "at most" or "at least" is a reading.
+  const checklist = pages.flatMap((on) =>
+    [...on.text.matchAll(/^\s*(?:[-•*]|\d+[.)])\s+(.+?)\s*$/gm)].map(
+      ([, said = ""]) => {
+        const limit = /,?\s*at (most|least) (\d+(?:\.\d+)?) ?([^\s.,]+)?/i.exec(
+          said,
+        );
+        const bound = limit ? Number(limit[2]) : null;
+        return {
+          section: "",
+          kind: limit ? "reading" : "pass_fail",
+          title: limit ? said.slice(0, limit.index).trim() : said,
+          required: true,
+          reading_min: limit?.[1]?.toLowerCase() === "least" ? bound : null,
+          reading_max: limit?.[1]?.toLowerCase() === "most" ? bound : null,
+          reading_unit: limit?.[3] ?? null,
+          safety: readsAsSafety(said),
+          ...cite(on, said, "The source lists this step."),
+        };
+      },
+    ),
+  );
+  const parts = pages.flatMap((on) =>
+    [
+      ...on.text.matchAll(/(?:use|and) ([^()\n.]+?) \((\d+(?:\.\d+)?) off\)/gi),
+    ].map(([said = "", name = "", quantity]) => ({
+      name,
+      quantity: Number(quantity),
+      ...cite(on, said.replace(/^(?:use|and) /i, ""), "The source names it."),
+    })),
+  );
+  return { fields, checklist, parts };
 }
 
 interface SentStep {

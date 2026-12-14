@@ -644,7 +644,13 @@ describe("Asset types in the site & account sheet", () => {
     assert.deepEqual(rows(manager).slice(1), [
       [
         "manage",
-        ["Locations", "Asset types", "Audit trail", "Labour and cost"],
+        [
+          "Locations",
+          "Asset types",
+          "Audit trail",
+          "Labour and cost",
+          "AI settings",
+        ],
         "Company-level Manager and Admin can create and change asset types.",
       ],
       ["account", ["Settings", "Sign out"], null],

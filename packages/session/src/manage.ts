@@ -21,7 +21,9 @@ export function manageGroup(held: readonly Role[]): ManageItem[] {
   if (may("exportAuditTrail")) items.push("Audit trail");
   // i18n-ignore: Manage item id. The phone renders the label from its catalog.
   if (may("seeLabourCost")) items.push("Labour and cost");
+  // Managers read it, Admins change it: the same roles as the server's
+  // AI acceptance check. Only `editSites` may open the settings themselves.
   // i18n-ignore: Manage item id. The phone renders the label from its catalog.
-  if (may("editSites")) items.push("AI settings");
+  if (may("exportAuditTrail")) items.push("AI settings");
   return items;
 }
