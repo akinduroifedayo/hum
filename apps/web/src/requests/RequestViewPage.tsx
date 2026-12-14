@@ -137,7 +137,11 @@ export interface RequestViewPageProps {
   onOpenMySite: () => void;
   onOpenOrder: (id: string) => void;
   /** An outside agent's proposal on the request (#575): the closed line once decided by hand. */
-  proposals?: (request: SiteRequest, place: string) => ReactNode;
+  proposals?: (
+    request: SiteRequest,
+    place: string,
+    onChanged: () => void,
+  ) => ReactNode;
 }
 
 export function RequestViewPage(props: RequestViewPageProps) {
@@ -623,6 +627,7 @@ function RequestView({
       proposals={proposals?.(
         kept.request,
         placeName(kept.request, assetById, placeById),
+        reload,
       )}
     />
   );

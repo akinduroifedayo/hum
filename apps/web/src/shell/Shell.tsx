@@ -1728,7 +1728,8 @@ export function Shell({
     if (table === "asset") {
       const row = assets.tree.get(id);
       if (row) assets.openAsset(row);
-      else openTarget({ kind: "asset", id });
+      // One an agent's proposal just made is not in the loaded list (#575).
+      else reopenAsset(id);
     } else assets.openLocation(id);
   };
   const recordProposals = (
@@ -1898,14 +1899,14 @@ export function Shell({
               readAsset={assetsApi.detail}
               proposals={
                 proposalsApi
-                  ? (request, place) =>
+                  ? (request, place, onChanged) =>
                       recordProposals(
                         proposalsApi,
                         "request",
                         request.id,
                         request,
                         place,
-                        () => undefined,
+                        onChanged,
                       )
                   : undefined
               }
