@@ -307,9 +307,9 @@ export function usePms({
     setSkipping(false);
     setScreen({ kind: "stale" });
   }, []);
-  const openPm = useCallback((id: string) => {
+  const openPm = useCallback((id: string, from?: "pm-compliance") => {
     setSkipping(false);
-    setScreen({ kind: "page", id });
+    setScreen({ kind: "page", id, ...(from ? { from } : {}) });
   }, []);
   const openSetup = useCallback(
     (id: string | null, asset?: string) => {

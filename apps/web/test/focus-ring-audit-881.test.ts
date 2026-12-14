@@ -34,6 +34,7 @@ const AUDITED: Record<string, number> = {
   "close-out.css": 1,
   "delivery-log.css": 1,
   "notifications.css": 2,
+  "pm-compliance.css": 1,
   // .loc-tree: the selected row draws the ring on :focus-visible.
   "locations.css": 1,
   // .req-photo-remove: the ring moves to ::before.

@@ -486,6 +486,23 @@ const hosts: Record<string, Host[]> = {
       /shell-sheet/,
     ]),
   ],
+  "reports/CyclesSheet.tsx": [
+    own(
+      "PM compliance cycles sheet",
+      [cssPaint("week.css", ".wk-sheet", "bg-sheet")],
+      ["bg-sheet"],
+    ),
+  ],
+  "reports/PmComplianceLoading.tsx": [
+    own(
+      "PM compliance report, in its card on the wash",
+      [
+        paint(".wash-card", "bg-sheet"),
+        ["reports/PmComplianceLoading.tsx", /pmc-skeleton wash-card/],
+      ],
+      ["bg-sheet"],
+    ),
+  ],
   "requests/AssetReport.tsx": [
     own(
       "Report a problem on an asset page (#905)",
