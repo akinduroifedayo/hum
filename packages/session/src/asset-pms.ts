@@ -52,7 +52,7 @@ export function assetPms<P extends PmRow>(
 }
 
 /** `Mon 14 Dec`, or `Mon 11 Jan 2027` when the day is in another year. */
-export function nextDueDay(iso: string, today: string): string {
+function nextDueDay(iso: string, today: string): string {
   return iso.slice(0, 4) === today.slice(0, 4)
     ? dayLabel(iso)
     : dayWithYear(iso);
