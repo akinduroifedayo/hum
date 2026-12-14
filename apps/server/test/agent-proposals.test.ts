@@ -646,13 +646,24 @@ describe("outside agents' proposals (#572)", () => {
     );
     assert.equal(tab.status, 200);
     assert.ok(tab.body.proposals.some((p: Answer) => p.id === proposal));
+    // A Supervisor edits assets and locations, so has the tab (#575),
+    // without the work order proposals it can't confirm.
+    const samTab = await call(
+      as("Sam"),
+      "GET",
+      `/api/sites/${north}/agent-proposals`,
+    );
+    assert.equal(samTab.status, 200);
+    assert.ok(!samTab.body.proposals.some((p: Answer) => p.id === proposal));
     for (const who of ["Dana", "Vic", "Sam"]) {
-      const refused = await call(
-        as(who),
-        "GET",
-        `/api/sites/${north}/agent-proposals`,
-      );
-      assert.equal(refused.status, 403, who);
+      if (who !== "Sam") {
+        const refused = await call(
+          as(who),
+          "GET",
+          `/api/sites/${north}/agent-proposals`,
+        );
+        assert.equal(refused.status, 403, who);
+      }
       const decide = await call(
         as(who),
         "POST",
@@ -683,8 +694,13 @@ describe("outside agents' proposals (#572)", () => {
       tab.body.proposals.length,
       "the count is the tab",
     );
-    for (const who of ["Dana", "Vic", "Sam"])
+    for (const who of ["Dana", "Vic"])
       assert.equal(await count(who), null, who);
+    assert.equal(
+      (await count("Sam")).count,
+      samTab.body.proposals.length,
+      "a Supervisor's count is its tab",
+    );
   });
 
   it("hides a two-site agent's source on the other site from a one-site reader, and refuses a source the agent can't read", async () => {
@@ -1273,7 +1289,13 @@ describe("outside agents' proposals (#572)", () => {
         "GET",
         `/api/sites/${north}/agent-proposals`,
       );
-      assert.equal(queue.status, 403, who);
+      if (who === "Sam")
+        // A Supervisor's tab holds asset and location proposals only (#575).
+        assert.ok(
+          !queue.body.proposals.some((p: Answer) => p.id === newId),
+          who,
+        );
+      else assert.equal(queue.status, 403, who);
     }
     const tess = await call(as("Tess"), "GET", `/api/agent-proposals/${newId}`);
     assert.equal(tess.status, 404, "a Planner at another site");

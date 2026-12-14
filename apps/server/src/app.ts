@@ -41,7 +41,6 @@ import {
   isWeekStart,
   type LabelError,
   type LinkError,
-  type LocationChanges,
   type LocationError,
   MAX_MEDIA_PART_BYTES,
   MAX_NAMEPLATE_PHOTO_CHARS,
@@ -60,6 +59,7 @@ import {
   parseAgentGrantRequest,
   parseAgentProposalBody,
   parseAgentReadOnlyRequest,
+  parseAgentTriageBody,
   parseAssetCommand,
   parseAuditFilter,
   parseCategoryCorrection,
@@ -139,7 +139,12 @@ import { matchedRoutes } from "hono/route";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import type { Pool } from "pg";
 import { agentCall } from "./agent-policy.ts";
-import type { AgentProposalsService, ProposeCall } from "./agent-proposals.ts";
+import type {
+  AgentProposalsService,
+  ProposeCall,
+  RequesterReasonError,
+  TargetError,
+} from "./agent-proposals.ts";
 import type { AgentCaller, AgentsService } from "./agents.ts";
 import type { AiService } from "./ai.ts";
 import type { AiAcceptance } from "./ai-acceptance.ts";
@@ -183,7 +188,7 @@ import {
   parseCostPeriod,
   parseTimeSheetQuery,
 } from "./labour.ts";
-import type { LocationsService } from "./locations.ts";
+import { type LocationsService, readLocationFields } from "./locations.ts";
 import type { MailSetup } from "./mail-setup.ts";
 import type { MainPhotoFile } from "./main-photo.ts";
 import { serveMcp } from "./mcp.ts";
@@ -440,26 +445,6 @@ const WORK_ORDER_STATUS = {
   not_found: 404,
 } as const satisfies Record<WorkOrderError["error"], ContentfulStatusCode>;
 
-const AGENT_PROPOSAL_STATUS = {
-  ...WORK_ORDER_STATUS,
-  already_decided: 409,
-  proposal_changed: 409,
-  priority_changed: 409,
-  undo_too_late: 409,
-  undo_unavailable: 409,
-  person_only: 403,
-} as const satisfies Record<AgentProposalError["error"], ContentfulStatusCode>;
-
-const AGENT_PROPOSE_STATUS = {
-  reason_required: 400,
-  override_not_allowed: 400,
-  source_refused: 400,
-  person_only: 403,
-  not_yet_for_agents: 403,
-  role_refused: 403,
-  agent_read_only: 403,
-} as const satisfies Record<AgentProposeError["error"], ContentfulStatusCode>;
-
 const HOLD_REASONS_STATUS = {
   hold_reasons_changed: 409,
   hold_reason_kept: 409,
@@ -543,6 +528,31 @@ const TRIAGE_STATUS = {
   ...Object.fromEntries(TRIAGE_REFUSALS.map((r) => [r, 409])),
   ...Object.fromEntries(WORK_ORDER_REFUSALS.map((r) => [r, 409])),
 } as Record<TriageError["error"], ContentfulStatusCode>;
+
+const AGENT_PROPOSAL_STATUS = {
+  ...WORK_ORDER_STATUS,
+  ...ASSET_STATUS,
+  ...LOCATION_STATUS,
+  ...TRIAGE_STATUS,
+  already_decided: 409,
+  proposal_changed: 409,
+  priority_changed: 409,
+  undo_too_late: 409,
+  undo_unavailable: 409,
+  asset_retired: 409,
+  request_decided: 409,
+  person_only: 403,
+} as const satisfies Record<AgentProposalError["error"], ContentfulStatusCode>;
+
+const AGENT_PROPOSE_STATUS = {
+  reason_required: 400,
+  override_not_allowed: 400,
+  source_refused: 400,
+  person_only: 403,
+  not_yet_for_agents: 403,
+  role_refused: 403,
+  agent_read_only: 403,
+} as const satisfies Record<AgentProposeError["error"], ContentfulStatusCode>;
 
 const REQUEST_SEND_STATUS = {
   invalid: 400,
@@ -852,36 +862,6 @@ function readSiteText(
     input[name] = value;
   }
   return input;
-}
-
-/** A location body: `id` (create only), `name`, `code` (edit only) and `parent_id`, each optional here. */
-function readLocationFields(
-  body: unknown,
-  keys: readonly string[],
-): (LocationChanges & { id?: string }) | LocationError {
-  const bad = { error: "bad_request" } as const;
-  if (!isObject(body)) return bad;
-  if ("code" in body && !keys.includes("code"))
-    return { error: "invalid", field: "code", problem: "server_assigned" };
-  if (Object.keys(body).some((k) => !keys.includes(k))) return bad;
-  const { id, name, code, parent_id } = body;
-  const isId = (v: unknown): v is string =>
-    typeof v === "string" && UUID.test(v);
-  if (id !== undefined && !isId(id)) return bad;
-  if (name !== undefined && (typeof name !== "string" || name.includes("\0")))
-    return bad;
-  if (code !== undefined && (typeof code !== "string" || code.includes("\0")))
-    return bad;
-  if (parent_id !== undefined && parent_id !== null && !isId(parent_id))
-    return bad;
-  return {
-    ...(id === undefined ? {} : { id: id.toLowerCase() }),
-    ...(name === undefined ? {} : { name }),
-    ...(code === undefined ? {} : { code }),
-    ...(parent_id === undefined
-      ? {}
-      : { parent_id: parent_id === null ? null : parent_id.toLowerCase() }),
-  };
 }
 
 async function readBody(c: Context): Promise<unknown> {
@@ -1689,6 +1669,55 @@ export function createApp({
     return c.json(result.error, LINK_STATUS[result.error.error]);
   });
 
+  type ProposeRefusal =
+    | AgentProposeError
+    | TargetError
+    | RequesterReasonError
+    | { error: "invalid"; field: "reason"; problem: string };
+  const proposeError = (c: Context, error: ProposeRefusal) =>
+    error.error in AGENT_PROPOSE_STATUS
+      ? c.json(
+          error.error === "role_refused"
+            ? { ...error, reason: agentProposeReason("role_refused") }
+            : error,
+          AGENT_PROPOSE_STATUS[error.error as AgentProposeError["error"]],
+        )
+      : c.json(
+          error,
+          AGENT_PROPOSAL_STATUS[error.error as TargetError["error"]],
+        );
+
+  /**
+   * An agent's create, edit, priority or triage call becomes a proposal, or
+   * under an Admin's grant is saved at once; an agent never changes a record
+   * otherwise (#572, #573, #575).
+   */
+  const propose = async (
+    c: Context,
+    caller: AgentCaller,
+    read: (
+      rest: Record<string, unknown>,
+      why: Pick<ProposeCall, "reason" | "sources">,
+    ) => ProposeCall | ProposeRefusal,
+  ) => {
+    if (!agentProposals)
+      return proposeError(c, {
+        error: "not_yet_for_agents",
+        reason: agentProposeReason("not_yet_for_agents"),
+      });
+    const split = parseAgentProposalBody(await readBody(c));
+    if ("error" in split) return proposeError(c, split);
+    const call = read(split.rest, {
+      reason: split.reason,
+      sources: split.sources,
+    });
+    if ("error" in call) return proposeError(c, call);
+    const result = await agentProposals.propose(caller, call);
+    if ("error" in result) return proposeError(c, result);
+    if ("written" in result) return c.json({ written: result.written }, 200);
+    return c.json({ proposal: result.proposal }, result.created ? 202 : 200);
+  };
+
   const locationError = (c: Context, error: LocationError) =>
     c.json(error, LOCATION_STATUS[error.error]);
 
@@ -1706,6 +1735,22 @@ export function createApp({
     if (!who.ok) return deny(c, who.error, 401);
     const siteId = c.req.param("siteId");
     if (!UUID.test(siteId)) return locationError(c, { error: "not_found" });
+    const caller = agentCallers.get(c.req.raw);
+    if (caller)
+      return propose(c, caller, (rest, why) => {
+        const fields = readLocationFields(rest, ["id", "name", "parent_id"]);
+        if ("error" in fields) return fields;
+        return {
+          kind: "location_create",
+          siteId: siteId.toLowerCase(),
+          input: {
+            ...fields,
+            name: fields.name ?? "",
+            parent_id: fields.parent_id ?? null,
+          },
+          ...why,
+        };
+      });
     const fields = readLocationFields(await readBody(c), [
       "id",
       "name",
@@ -1726,6 +1771,18 @@ export function createApp({
     if (!who.ok) return deny(c, who.error, 401);
     const id = c.req.param("id");
     if (!UUID.test(id)) return locationError(c, { error: "not_found" });
+    const caller = agentCallers.get(c.req.raw);
+    if (caller)
+      return propose(c, caller, (rest, why) => {
+        const changes = readLocationFields(rest, ["name", "code", "parent_id"]);
+        if ("error" in changes) return changes;
+        return {
+          kind: "location_change",
+          locationId: id.toLowerCase(),
+          changes,
+          ...why,
+        };
+      });
     const fields = readLocationFields(await readBody(c), [
       "name",
       "code",
@@ -2015,6 +2072,15 @@ export function createApp({
     app.post("/api/sites/:siteId/assets", async (c) => {
       const req = await assetRequest(c, "siteId");
       if ("answer" in req) return req.answer;
+      const caller = agentCallers.get(c.req.raw);
+      if (caller)
+        return propose(c, caller, (rest, why) => {
+          // A nameplate reading is a person's photo: an agent sends the fields.
+          if ("nameplate" in rest) return { error: "bad_request" };
+          const input = readNewAsset(rest);
+          if ("error" in input) return input;
+          return { kind: "asset_create", siteId: req.id, input, ...why };
+        });
       const input = readNewAsset(await readBody(c));
       if ("error" in input) return assetError(c, input);
       const result = await assets.create(req.personId, req.id, input);
@@ -2032,6 +2098,13 @@ export function createApp({
     app.patch("/api/assets/:id", async (c) => {
       const req = await assetRequest(c, "id");
       if ("answer" in req) return req.answer;
+      const caller = agentCallers.get(c.req.raw);
+      if (caller)
+        return propose(c, caller, (rest, why) => {
+          const changes = readAssetChanges(rest);
+          if ("error" in changes) return changes;
+          return { kind: "asset_change", assetId: req.id, changes, ...why };
+        });
       const changes = readAssetChanges(await readBody(c));
       if ("error" in changes) return assetError(c, changes);
       const result = await assets.update(req.personId, req.id, changes);
@@ -2217,12 +2290,22 @@ export function createApp({
       return "error" in result ? proposalError(c, result) : c.json(result);
     });
 
-    app.get("/api/work-orders/:id/agent-proposals", async (c) => {
-      const req = await proposalRequest(c, "id");
-      if ("answer" in req) return req.answer;
-      const result = await agentProposals.onWorkOrder(req.personId, req.id);
-      return "error" in result ? proposalError(c, result) : c.json(result);
-    });
+    for (const [path, target] of [
+      ["/api/work-orders/:id/agent-proposals", "work_order"],
+      ["/api/assets/:id/agent-proposals", "asset"],
+      ["/api/locations/:id/agent-proposals", "location"],
+      ["/api/requests/:id/agent-proposals", "request"],
+    ] as const)
+      app.get(path, async (c) => {
+        const req = await proposalRequest(c, "id");
+        if ("answer" in req) return req.answer;
+        const result = await agentProposals.onRecord(
+          req.personId,
+          target,
+          req.id,
+        );
+        return "error" in result ? proposalError(c, result) : c.json(result);
+      });
 
     app.post("/api/agent-proposals/:id/confirm", async (c) => {
       const req = await proposalRequest(c, "id");
@@ -2283,50 +2366,6 @@ export function createApp({
       if (!UUID.test(id))
         return { answer: workOrderError(c, { error: "not_found" }) };
       return { personId: who.identity.person_id, id: id.toLowerCase() };
-    };
-
-    type ProposeRefusal =
-      | AgentProposeError
-      | WorkOrderError
-      | { error: "invalid"; field: "reason"; problem: string };
-    const proposeError = (c: Context, error: ProposeRefusal) =>
-      error.error in AGENT_PROPOSE_STATUS
-        ? c.json(
-            error.error === "role_refused"
-              ? { ...error, reason: agentProposeReason("role_refused") }
-              : error,
-            AGENT_PROPOSE_STATUS[error.error as AgentProposeError["error"]],
-          )
-        : c.json(
-            error,
-            WORK_ORDER_STATUS[error.error as WorkOrderError["error"]],
-          );
-
-    /** An agent's create, edit or priority call becomes a proposal; an agent never changes the work order (#572). */
-    const propose = async (
-      c: Context,
-      caller: AgentCaller,
-      read: (
-        rest: Record<string, unknown>,
-        why: Pick<ProposeCall, "reason" | "sources">,
-      ) => ProposeCall | ProposeRefusal,
-    ) => {
-      if (!agentProposals)
-        return proposeError(c, {
-          error: "not_yet_for_agents",
-          reason: agentProposeReason("not_yet_for_agents"),
-        });
-      const split = parseAgentProposalBody(await readBody(c));
-      if ("error" in split) return proposeError(c, split);
-      const call = read(split.rest, {
-        reason: split.reason,
-        sources: split.sources,
-      });
-      if ("error" in call) return proposeError(c, call);
-      const result = await agentProposals.propose(caller, call);
-      if ("error" in result) return proposeError(c, result);
-      if ("written" in result) return c.json({ written: result.written }, 200);
-      return c.json({ proposal: result.proposal }, result.created ? 202 : 200);
     };
 
     app.get("/api/sites/:siteId/work-orders", async (c) => {
@@ -3841,6 +3880,18 @@ export function createApp({
       if (!who.ok) return deny(c, who.error, 401);
       const id = c.req.param("id");
       if (!UUID.test(id)) return c.json({ error: "not_found" }, 404);
+      const caller = agentCallers.get(c.req.raw);
+      if (caller)
+        return propose(c, caller, (rest, why) => {
+          const triage = parseAgentTriageBody(rest);
+          if (!triage) return { error: "bad_request" };
+          return {
+            kind: "triage",
+            requestId: id.toLowerCase(),
+            triage,
+            ...why,
+          };
+        });
       const decision = parseTriageDecision(await readBody(c));
       if (!decision) return c.json({ error: "bad_request" }, 400);
       const result = await requests.decide(

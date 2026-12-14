@@ -634,8 +634,8 @@ describe("outside agents with their own keys (#571, AI rule 7)", () => {
     const { key: issued } = await added({ name: "Writer Bot" });
     const k = key(issued.key);
     const before = await keyRow(issued.id);
-    const write = await call("POST", `/api/sites/${home}/locations`, k, {
-      name: "Agent room",
+    const write = await call("POST", `/api/sites/${home}/asset-types`, k, {
+      name: "Agent type",
     });
     assert.equal(write.status, 403);
     assert.deepEqual(parseAgentCallError(await write.json()), {

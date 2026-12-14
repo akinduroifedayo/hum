@@ -875,8 +875,8 @@ describe("what an outside agent reads with its key (#571, AI rule 7)", () => {
         assert.equal((await read(key(k), "/api/sites")).status, 200);
         assert.equal(
           (
-            await call("POST", `/api/sites/${north}/locations`, key(k), {
-              name: "Agent bay",
+            await call("POST", `/api/sites/${north}/asset-types`, key(k), {
+              name: "Agent type",
             })
           ).status,
           403,
