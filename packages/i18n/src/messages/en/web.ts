@@ -6003,6 +6003,8 @@ export const web = {
   "web.pms.loading": "Loading PMs",
   "web.pms.controlUnread":
     "Hum’s answer didn’t arrive, and this PM couldn’t be read again. Check it before you try again.",
+  "web.pms.intervalDismissed": "Proposal dismissed",
+  "web.pms.intervalNotAllowed": "You can’t approve or dismiss this proposal.",
   "web.pms.loadingPm": "Loading PM",
   "web.pms.accessTitle": "You can’t open this PM",
   "web.pms.accessBody": "Your access to this site has changed.",

@@ -1,6 +1,9 @@
 import {
   type ChecklistTemplate,
   checklistTemplateOf,
+  type IntervalDecisionRefusal,
+  type IntervalProposalView,
+  intervalDecisionRefusal,
   type Pm,
   type PmAiMarks,
   type PmIssuedInstruction,
@@ -11,6 +14,7 @@ import {
   parseLinkedProcedures,
   parsePmAiMarks,
   pmHistory,
+  readIntervalProposalAnswer,
   readPm,
   readPmIssuedInstructions,
   readPmOpenOrder,
@@ -29,6 +33,14 @@ export interface PmError {
 }
 
 export type PmResult<T> = Result<T, PmError>;
+
+export type IntervalDecisionError =
+  | { error: "refused"; refusal: IntervalDecisionRefusal }
+  | { error: "signed_out" };
+
+export type IntervalDecisionResult<T> = Result<T, IntervalDecisionError>;
+
+const SIGNED_OUT = ["signed_out", "session_ended", "access_ended"];
 
 /** The PM's current version, as the page names it. */
 interface PmVersion {
@@ -100,6 +112,12 @@ function shareOf(body: unknown): number {
   return share;
 }
 
+function readIntervalProposal(body: unknown): IntervalProposalView | null {
+  const answer = readIntervalProposalAnswer(body);
+  if (!answer) throw new Error("pm interval proposal");
+  return answer.proposal;
+}
+
 export type { PmVersionEntry };
 
 export function createPmsApi(fetchImpl: Fetch = humFetch) {
@@ -113,9 +131,33 @@ export function createPmsApi(fetchImpl: Fetch = humFetch) {
         }
       : null,
   );
+  const decide = <T>(
+    path: string,
+    body: Record<string, unknown>,
+    parse: (body: unknown) => T,
+  ): Promise<IntervalDecisionResult<T>> => {
+    let status = 0;
+    const send = createCaller(
+      async (input, init) => {
+        const res = await fetchImpl(input, init);
+        status = res.status;
+        return res;
+      },
+      (answer): IntervalDecisionError | null => {
+        const refusal = intervalDecisionRefusal(answer, status);
+        if (refusal) return { error: "refused", refusal };
+        return isObject(answer) && SIGNED_OUT.includes(String(answer.error))
+          ? { error: "signed_out" }
+          : null;
+      },
+    );
+    return send(path, { method: "POST", body }, parse);
+  };
   const pms = (site: string) => `/api/sites/${encodeURIComponent(site)}/pms`;
   const pm = (site: string, id: string) =>
     `${pms(site)}/${encodeURIComponent(id)}`;
+  const proposal = (site: string, id: string, proposalId: string) =>
+    `${pm(site, id)}/interval-proposal/${encodeURIComponent(proposalId)}`;
   const tolerance = (site: string) =>
     `/api/sites/${encodeURIComponent(site)}/pm-tolerance`;
   return {
@@ -164,6 +206,29 @@ export function createPmsApi(fetchImpl: Fetch = humFetch) {
       id: string,
       body: { pm_version: number; work_order_id: string },
     ) => call(`${pm(site, id)}/apply`, { method: "POST", body }, readPmDetail),
+    /** #526: Hum's waiting proposal for the PM's interval, or null. */
+    intervalProposal: (site: string, id: string) =>
+      call(
+        `${pm(site, id)}/interval-proposal`,
+        { method: "GET" },
+        readIntervalProposal,
+      ),
+    approveInterval: (site: string, id: string, proposalId: string) =>
+      decide(`${proposal(site, id, proposalId)}/approve`, {}, readPmDetail),
+    dismissInterval: (
+      site: string,
+      id: string,
+      proposalId: string,
+      reason: string,
+    ) =>
+      decide(
+        `${proposal(site, id, proposalId)}/dismiss`,
+        { reason },
+        (body) => {
+          readIntervalProposal(body);
+          return null;
+        },
+      ),
     /** Saves the PM's saved checklist as a site template. */
     saveTemplate: (site: string, id: string, name: string) =>
       call(
