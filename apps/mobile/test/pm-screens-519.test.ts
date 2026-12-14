@@ -573,11 +573,15 @@ describe("PM form on a meter PM", () => {
       meters?: readonly (typeof runHours)[];
       answer?: unknown;
       online?: boolean;
+      pm?: PmRow;
+      open?: WorkOrder;
     } = {},
   ) {
     const sent: unknown[] = [];
     const add = { context: {}, asset: {}, actions: {} };
-    const entry = entryOf(synced(noTime));
+    const entry = entryOf(over.pm ?? synced(noTime), {
+      orders: over.open ? [over.open] : [],
+    });
     const pms = {
       today,
       timeZone: "America/Chicago",
@@ -685,6 +689,27 @@ describe("PM form on a meter PM", () => {
     await savePm(refs(f.show()));
     refs(f.show());
     assert.deepEqual(focused.at(-1), [meter, "focus"]);
+  });
+
+  it("previews the PM's current next due on an edit that keeps the schedule", () => {
+    type Preview = { kind: string; current: Record<string, unknown> | null };
+    const previewOf = (f: ReturnType<typeof form>) =>
+      named(f.show(), "PmMeterPreview")[0]?.preview as Preview;
+    const moved = synced({ ...noTime, next_due_reading: 15_020 });
+    const { current } = previewOf(form({ pm: moved }));
+    assert.ok(current);
+    assert.equal(current.kind, "points");
+    assert.equal(
+      (current.triggers as { meter: { due: number } }).meter.due,
+      15_020,
+    );
+    const floating = synced({
+      ...noTime,
+      mode: "floating",
+      next_due_reading: null,
+    });
+    const open = previewOf(form({ pm: floating, open: order() }));
+    assert.deepEqual(open.current, { kind: "after_completion" });
   });
 
   it("shows a server refusal at its meter field", async () => {

@@ -138,7 +138,8 @@ export function PmForm({
   const [awaited, setAwaited] = useState<AwaitedMeter | null>(null);
   const [instructionsChanged, setInstructionsChanged] = useState(false);
 
-  const base = savedFirst ?? entry?.node.pm;
+  // With this phone's due facts: the preview shows the PM's current next due.
+  const base = savedFirst ?? entry?.view.pm;
   const siteShare = data.facts.siteShare ?? PM_DEFAULT_SHARE;
   const trigger = draft.trigger ?? "time";
   const meters = data.meters.of(draft.asset_id);
