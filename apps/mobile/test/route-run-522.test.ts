@@ -6,6 +6,8 @@ import { it } from "node:test";
 import type { Json, SyncedRow } from "@hum/sync";
 import { DeviceStore } from "@hum/sync/device";
 import { nodeSqliteDriver } from "@hum/sync/node-sqlite";
+import { notAppliedReason, noun } from "../src/inbox/copy.ts";
+import { notAppliedChoices } from "../src/inbox/model.ts";
 import { checklistOf, recordResult } from "../src/work-orders/checklist.ts";
 import {
   checkpointLeft,
@@ -363,4 +365,36 @@ it("records nothing once the work order is Closed, and nothing for other work or
     null,
   );
   store.close();
+});
+
+it("says why Hum refused a checkpoint, and offers nothing to correct", () => {
+  for (const [detail, text] of [
+    ["checkpoint_left_out", /left out/],
+    ["checkpoint_incomplete", /still missing/],
+    ["work_order_locked", /closed or cancelled/],
+  ] as const) {
+    const store = open();
+    seed(store);
+    assert.ok(complete(store, 4).ok);
+    const [entry] = store.outbox();
+    assert.ok(entry);
+    store.applyReceipts([
+      {
+        change_id: entry.change.change_id,
+        outcome: "refused",
+        reason: "invalid",
+        detail,
+      },
+    ]);
+    assert.ok(stop(store, 4).refused);
+    const change = {
+      change: entry.change,
+      reason: "invalid" as const,
+      detail,
+    } as Parameters<typeof notAppliedReason>[0];
+    assert.match(notAppliedReason(change), text);
+    assert.deepEqual(notAppliedChoices(change), { correct: false });
+    store.close();
+  }
+  assert.equal(noun("checkpoint_result"), "checkpoint");
 });

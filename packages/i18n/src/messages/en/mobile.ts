@@ -4954,4 +4954,99 @@ export const mobile = {
   "mobile.routes.noWorkOrder": "No work order",
   "mobile.routes.skipCycle": "Skip cycle",
   "mobile.routes.activity": "Activity",
+  "mobile.route-run.line": "Route · {location} · Due {date}",
+  "mobile.route-run.lineNoDate": "Route · {location}",
+  "mobile.route-run.next": "Next · Checkpoint {number} of {total}",
+  "mobile.route-run.position": "Checkpoint {number} of {total}",
+  "mobile.route-run.work": "{steps} · {readings}",
+  "mobile.route-run.noSteps": "No steps",
+  "mobile.route-run.noReadings": "no readings",
+  "mobile.route-run.doneOf": "{done} of {total} done",
+  "mobile.route-run.doneCount": { one: "{count} done", other: "{count} done" },
+  "mobile.route-run.skippedCount": {
+    one: "{count} skipped",
+    other: "{count} skipped",
+  },
+  "mobile.route-run.leftOutCount": {
+    one: "{count} left out",
+    other: "{count} left out",
+  },
+  "mobile.route-run.allHandled": "All checkpoints handled",
+  "mobile.route-run.allCheckpoints": "All checkpoints",
+  "mobile.route-run.toDo": "To do",
+  "mobile.route-run.done": "Done",
+  "mobile.route-run.stepsFailed": {
+    one: "{count} step failed",
+    other: "{count} steps failed",
+  },
+  "mobile.route-run.readingsOutside": {
+    one: "reading outside limits",
+    other: "{count} readings outside limits",
+  },
+  "mobile.route-run.readingSaved": "{reading} saved on device",
+  "mobile.route-run.skipped": "Skipped",
+  "mobile.route-run.dropped": "Dropped · asset retired",
+  "mobile.route-run.notSaved": "Not saved in Hum",
+  "mobile.route-run.continue": "Continue route",
+  "mobile.route-run.complete": "Complete checkpoint",
+  "mobile.route-run.completeOrder": "Complete work order",
+  "mobile.route-run.skip": "Skip checkpoint",
+  "mobile.route-run.skipBody":
+    "{asset} will be marked skipped on this work order. The other checkpoints stay as they are.",
+  "mobile.route-run.reason": "Reason",
+  "mobile.route-run.reasonRequired": "Required",
+  "mobile.route-run.reasonTooLong": "Use {max} characters or fewer.",
+  "mobile.route-run.requiredLeft": {
+    one: "{count} required step left",
+    other: "{count} required steps left",
+  },
+  "mobile.route-run.offline":
+    "Steps and readings save on this phone and send when you’re back online.",
+  "mobile.route-run.queued": "Queued · {count}",
+  "mobile.route-run.lastConfirmed": "Last confirmed {reading} on {date}",
+  "mobile.route-run.meterMissing": "This meter isn’t on this phone yet.",
+  "mobile.route-run.stepFailed":
+    "This step failed. Raise the repair as its own work order.",
+  "mobile.route-run.followUp": "Create follow-up work order",
+  "mobile.route-run.savedAndFlagged":
+    "Saved and flagged. You can still complete the checkpoint.",
+  "mobile.route-run.lateEntry": "Late entry",
+  "mobile.route-run.lateWaiting": "Waiting for a Supervisor",
+  "mobile.route-run.lateBody":
+    "You recorded this checkpoint offline and it arrived late, so a Supervisor reviews it before it counts.",
+  "mobile.route-run.lateBodyOther":
+    "{name} recorded this checkpoint offline and it arrived late, so a Supervisor reviews it before it counts.",
+  "mobile.route-run.lateRejected": "Late entry rejected",
+  "mobile.route-run.rejectReason": "“{reason}”",
+  "mobile.route-run.lateKept":
+    "Your entry is kept in the activity but does not count for this checkpoint.",
+  "mobile.route-run.lateKeptOther":
+    "The entry is kept in the activity but does not count for this checkpoint.",
+  "mobile.route-run.recordedAt": "Recorded {when}",
+  "mobile.route-run.sentAt": "Sent {when}",
+  "mobile.route-run.loading": "Loading checkpoint",
+  "mobile.route-run.errorTitle": "Couldn’t load checkpoint",
+  "mobile.route-run.errorBody":
+    "What you already entered is safe on this phone.",
+  "mobile.route-run.savedDone": "{asset} done",
+  "mobile.route-run.savedSkipped": "{asset} skipped",
+  "mobile.route-run.problemLocked":
+    "This work order is closed, so its checkpoints can’t change.",
+  "mobile.route-run.problemHandled":
+    "This checkpoint was already done, skipped or left out.",
+  "mobile.route-run.problemRecorded":
+    "This reading is already in Hum. Correct it on the asset’s Meters page.",
+  "mobile.route-run.recorded": "{what}: {value}",
+  "mobile.route-run.changeReading": "Change reading",
+  "mobile.route-run.unnamedAsset": "Asset not on this phone",
+  "mobile.route-run.assigned": "Assigned",
+  "mobile.route-run.fromPm": "From PM",
+  "mobile.route-run.fromPmValue": "Route {code}",
+  "mobile.inbox.copy.NOUNS.checkpoint_result": "checkpoint",
+  "mobile.inbox.copy.notAppliedReason.checkpointLeftOut":
+    "This checkpoint was left out of the work order, so it couldn’t be recorded.",
+  "mobile.inbox.copy.notAppliedReason.checkpointIncomplete":
+    "A required step or reading was still missing.",
+  "mobile.inbox.copy.notAppliedReason.checkpointLocked":
+    "The work order was already closed or cancelled.",
 } as const satisfies Catalog;

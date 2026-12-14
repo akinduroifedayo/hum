@@ -251,6 +251,12 @@ import { emptySchedule } from "./work-orders/model.ts";
 import { addOtherCost, otherCostChoices } from "./work-orders/other-cost.ts";
 import { peaksApi } from "./work-orders/peaks-api.ts";
 import {
+  completeCheckpoint,
+  recordRouteReading,
+  routeRunOf,
+  skipCheckpoint,
+} from "./work-orders/route-run.ts";
+import {
   changeReadiness,
   closeOutDraftShown,
   closeOutLedgerOf,
@@ -2056,6 +2062,50 @@ export function SignedIn({
               inbox.review.some((item) => item.id === id) ||
               inbox.sent.some((item) => item.id === id),
           },
+          route: {
+            read: (order, checklist) =>
+              routeRunOf(opened, order, checklist, {
+                id: personId,
+                name: session.person.name,
+              }),
+            complete: (order, checkpointId) => {
+              const me = { id: personId, name: session.person.name };
+              return written(
+                completeCheckpoint(
+                  opened,
+                  order,
+                  checklistOf(opened, order, me),
+                  checkpointId,
+                  new Date().toISOString(),
+                  me,
+                ),
+              );
+            },
+            skip: (order, checkpointId, reason) => {
+              const me = { id: personId, name: session.person.name };
+              return written(
+                skipCheckpoint(
+                  opened,
+                  order,
+                  checklistOf(opened, order, me),
+                  checkpointId,
+                  reason,
+                  new Date().toISOString(),
+                  me,
+                ),
+              );
+            },
+            recordReading: (order, meterId, value) =>
+              written(
+                recordRouteReading(
+                  opened,
+                  order,
+                  meterId,
+                  value,
+                  new Date().toISOString(),
+                ),
+              ),
+          },
           closeOut: {
             draft: (id) => closeOutDraftShown(opened, id),
             offlineRecording: (id) => wasRecordingOffline(server, id),
@@ -2255,6 +2305,7 @@ export function SignedIn({
           item.kind === "not_applied" &&
           (item.refusal.change.table === "checklist_result" ||
             item.refusal.change.table === "checklist_signoff" ||
+            item.refusal.change.table === "checkpoint_result" ||
             item.refusal.change.table === "work_order_other_cost"),
       ).length,
     syncedAt: profile.syncedAt,

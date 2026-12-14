@@ -39,6 +39,7 @@ import {
   type Role,
   readinessCheckLabels,
   readinessCount,
+  routeDayText,
   type SiteGuest,
   type SitePerson,
   searchWorkOrders,
@@ -115,6 +116,7 @@ import {
 import { showMenu } from "../asset-types/menu";
 import { LevelBanner } from "../asset-types/TypeScreen";
 import {
+  InfoRow,
   OptionSheet,
   SecondaryAction,
   Section,
@@ -144,6 +146,7 @@ import { GuestEndDate } from "../people/GuestEndDate";
 import { OutlineButton } from "../people/ui";
 import { pmCopy } from "../pms/copy.ts";
 import { orderProvenance } from "../pms/meter-page.ts";
+import { routeCopy } from "../pms/route-copy.ts";
 import { orderFlag } from "../pms/state-controls.ts";
 import { useBack } from "../shell/back-handler.ts";
 import { ActivityLink, BarPrimary, PinnedAction } from "../shell/bar-actions";
@@ -266,6 +269,15 @@ import {
 } from "./model.ts";
 import { PlannerWeekScreen } from "./PlannerWeekScreen";
 import {
+  CheckpointScreen,
+  CheckpointsScreen,
+  type PhoneRouteRun,
+  RouteCard,
+  type RunScreen,
+  SkipCheckpointSheet,
+  skipProblem,
+} from "./RouteRun";
+import {
   checkChoicesOf,
   choiceCommandsOf,
   mayChooseChecksOf,
@@ -284,6 +296,13 @@ import {
   WORK_ORDER_PAGE,
   type WorkOrderPagePart,
 } from "./record-page.ts";
+import { routeRunCopy } from "./route-copy.ts";
+import { nextCheckpoint } from "./route-run.ts";
+import {
+  assetText,
+  type CheckpointAsset,
+  runActionOf,
+} from "./route-run-view.ts";
 import { StatusChip } from "./StatusChip";
 import type {
   CrewTime,
@@ -415,6 +434,8 @@ export interface PhoneWorkOrders {
   /** Close-out by hand (#162): Complete goes through its sheet. */
   closeOut?: PhoneCloseOut;
   checklist?: PhoneChecklist;
+  /** A route's checkpoints on its work order (#522). */
+  route?: PhoneRouteRun;
   /** Locked weeks and Draft week (#175): the synced week rows, and the online-only calls. */
   week?: {
     breakIn?: ReadonlySet<string>;
@@ -773,6 +794,11 @@ export function WorkOrderScreens({
   );
 }
 
+/** `all`: opened from `All checkpoints`, where Back returns. */
+type RouteStep =
+  | { kind: "checkpoints" }
+  | { kind: "checkpoint"; id: string; all?: true };
+
 type Step =
   | { kind: "page" }
   | { kind: "sheet" }
@@ -788,7 +814,10 @@ type Step =
   | { kind: "manualTime" }
   | { kind: "stopTimer"; startedAt: string }
   | { kind: "otherCost" }
-  | { kind: "activity" }
+  /** `from`: the route screen it was opened on, where Back returns. */
+  | { kind: "activity"; from?: RouteStep }
+  | RouteStep
+  | { kind: "skipCheckpoint"; id: string; all?: true }
   | { kind: "closeOut" }
   | { kind: "pmVersion"; pmId: string; number: number }
   | {
@@ -891,8 +920,15 @@ function WorkOrderPage({
         animated: !reduceMotion,
       });
   };
-  const back = () =>
-    step.kind === "page" ? onClose() : setStep({ kind: "page" });
+  const back = () => {
+    if (step.kind === "page") onClose();
+    else if (step.kind === "skipCheckpoint")
+      setStep({ ...step, kind: "checkpoint" });
+    else if (step.kind === "checkpoint" && step.all)
+      setStep({ kind: "checkpoints" });
+    else if (step.kind === "activity" && step.from) setStep(step.from);
+    else setStep({ kind: "page" });
+  };
   useBack(back);
   const events = data.eventsOf(order.id);
   const agentProposals = useWorkOrderProposals(
@@ -943,6 +979,7 @@ function WorkOrderPage({
     id: `part-${at}`,
   }));
   const checklist = data.checklist?.read(order);
+  const run = checklist ? (data.route?.read(order, checklist) ?? null) : null;
   const canRunChecklist = mayRecordChecklist(
     order,
     data.personId,
@@ -968,6 +1005,16 @@ function WorkOrderPage({
           checklistCopy.missingAnnounce(remaining, number),
         );
     });
+  };
+  const assetOfCheckpoint = (id: string): CheckpointAsset => {
+    const found = data.assets.find((other) => other.id === id);
+    const parent = data.assets.find((other) => other.id === found?.parent_id);
+    const path = data.places.find((p) => p.id === found?.location_id)?.path;
+    return {
+      name: found?.name ?? routeRunCopy.unnamedAsset,
+      code: found?.code ?? null,
+      place: [path, parent?.name].filter(Boolean).join(" · ") || null,
+    };
   };
   const followUps = data.orders.filter(
     (other) => other.follow_up_of === order.id && !other.follow_up_step_id,
@@ -1299,7 +1346,10 @@ function WorkOrderPage({
     }
     // WO rule 11: Complete goes through the close-out sheet (#162).
     if (row.kind === "complete" && closing) {
-      setStep({ kind: "closeOut" });
+      // A route closes out once every checkpoint is done or skipped (#522).
+      setStep({
+        kind: run && run.progress.to_do > 0 ? "checkpoints" : "closeOut",
+      });
       return;
     }
     if (row.kind === "close") {
@@ -1371,15 +1421,33 @@ function WorkOrderPage({
       availableRows.some((row) => row.kind === "close") || closeNote !== null,
     myTimer: timeStrip.myTimer,
     hasStatusMoves,
-    checklist: checklist?.state ?? null,
+    // A route's own card gives the next checkpoint instead.
+    checklist: run ? null : (checklist?.state ?? null),
   });
-  const nextStep = nextStepSentence(lead);
+  const nextStep =
+    run && lead.kind === "inProgress" ? null : nextStepSentence(lead);
+  const canRunRoute = canRunChecklist && !isLocked(order.status);
+  const canCompleteRoute = canCloseOut && closing !== null;
+  const routeAction =
+    run &&
+    runActionOf({
+      run,
+      checkpoint: null,
+      canRecord: canRunRoute,
+      canComplete: canCompleteRoute,
+    });
   const recordBar = recordBarOf(lead, {
     myTimer: timeStrip.myTimer,
     hasStatusMoves,
     reopenable,
     mayResume: holdPanel?.canResume === true,
     showActivity,
+    route:
+      routeAction === "continue"
+        ? "continueRoute"
+        : routeAction
+          ? "completeRoute"
+          : null,
   });
   const pinnedLayout = pinnedAt(recordBar, large);
   const startNote =
@@ -1391,6 +1459,10 @@ function WorkOrderPage({
   const underBar =
     recordBar.primary === "startBlocked" ? recordCopy.startBlocked : startNote;
   const openActivity = () => setStep({ kind: "activity" });
+  const continueRoute = (from: string | null) => {
+    const next = run && nextCheckpoint(run, from);
+    if (next) setStep({ kind: "checkpoint", id: next.id });
+  };
   // WO rule 24: a held start shows why.
   const showStartHeld = () => {
     const alert = startAlertOf(order, code);
@@ -1423,18 +1495,30 @@ function WorkOrderPage({
             spoken: recordCopy.startTimer,
             onPress: startGuarded ? undefined : handleStartTimer,
           }
-        : kind === "startBlocked"
+        : kind === "continueRoute"
           ? {
-              label: words.startWork,
-              spoken: `${words.startWork}. ${recordCopy.startBlocked}`,
-              dimmed: true,
-              onPress: showStartHeld,
+              label: routeRunCopy.continueRoute,
+              spoken: routeRunCopy.continueRoute,
+              onPress: () => continueRoute(null),
             }
-          : {
-              label: words.startWork,
-              spoken: words.startWork,
-              onPress: startWork,
-            };
+          : kind === "completeRoute"
+            ? {
+                label: routeRunCopy.completeOrder,
+                spoken: routeRunCopy.completeOrder,
+                onPress: () => setStep({ kind: "closeOut" }),
+              }
+            : kind === "startBlocked"
+              ? {
+                  label: words.startWork,
+                  spoken: `${words.startWork}. ${recordCopy.startBlocked}`,
+                  dimmed: true,
+                  onPress: showStartHeld,
+                }
+              : {
+                  label: words.startWork,
+                  spoken: words.startWork,
+                  onPress: startWork,
+                };
   const secondaryOf = (kind: BarSecondary) =>
     kind === "reopen"
       ? {
@@ -1556,13 +1640,19 @@ function WorkOrderPage({
             style={styles.shrink}
           >
             {unbroken(
-              metaLine(
-                [
-                  ...placeParts(order, data.assets, data.places),
-                  ...priorityParts(order, data.timeZone),
-                ],
-                large,
-              ),
+              run
+                ? routeRunCopy.line(
+                    data.places.find(({ id }) => id === order.location_id)
+                      ?.path ?? routeCopy.locationUnknown,
+                    order.pm?.due_on ? routeDayText(order.pm.due_on) : null,
+                  )
+                : metaLine(
+                    [
+                      ...placeParts(order, data.assets, data.places),
+                      ...priorityParts(order, data.timeZone),
+                    ],
+                    large,
+                  ),
             )}
           </HumText>
         </WorkAssetPlate>
@@ -1624,6 +1714,33 @@ function WorkOrderPage({
             lifted={timeStrip.myTimer.running}
           />
         ) : null}
+        {run ? (
+          <>
+            <RouteCard
+              run={run}
+              open={!isLocked(order.status)}
+              lifted={timeStrip.myTimer.running}
+              assetOf={assetOfCheckpoint}
+            />
+            <Section inset>
+              <InfoRow
+                label={routeRunCopy.allCheckpoints}
+                value={String(run.progress.total)}
+                spoken={`${routeRunCopy.allCheckpoints}, ${run.progress.total}`}
+                onPress={() => setStep({ kind: "checkpoints" })}
+              />
+              <InfoRow plain label={routeRunCopy.assigned} value={plan.lead} />
+              {order.pm?.code ? (
+                <InfoRow
+                  plain={!openPm}
+                  label={routeRunCopy.fromPm}
+                  value={routeRunCopy.fromPmValue(order.pm.code)}
+                  onPress={openPm && pmId ? () => openPm(pmId) : undefined}
+                />
+              ) : null}
+            </Section>
+          </>
+        ) : null}
       </>
     ),
     status: (
@@ -1654,7 +1771,7 @@ function WorkOrderPage({
     ),
     checklist: (
       <>
-        {data.checklist && checklist ? (
+        {data.checklist && checklist && !run ? (
           <ChecklistSection
             checklist={checklist}
             data={data.checklist}
@@ -1988,6 +2105,58 @@ function WorkOrderPage({
   };
   const showingActivity =
     step.kind === "activity" && (data.audit || activity.thread);
+  const openCheckpoint =
+    run && (step.kind === "checkpoint" || step.kind === "skipCheckpoint")
+      ? [...run.checkpoints, ...run.dropped].find(({ id }) => id === step.id)
+      : undefined;
+  const activityFrom = step.kind === "activity" ? step.from : undefined;
+  const fromCheckpoint =
+    activityFrom?.kind === "checkpoint"
+      ? run?.checkpoints.find(({ id }) => id === activityFrom.id)
+      : undefined;
+  const routeScreen: RunScreen | null =
+    run && checklist && data.checklist && data.route
+      ? {
+          order,
+          run,
+          checklist,
+          data: data.checklist,
+          route: data.route,
+          connection: status.connection,
+          timeZone: data.timeZone,
+          personId: data.personId,
+          canRecord: canRunRoute,
+          canComplete: canCompleteRoute,
+          activity: showActivity
+            ? {
+                label: activityTabLabel(activity),
+                onPress: () =>
+                  setStep({
+                    kind: "activity",
+                    from:
+                      step.kind === "checkpoint"
+                        ? step
+                        : { kind: "checkpoints" },
+                  }),
+              }
+            : null,
+          assetOf: assetOfCheckpoint,
+          roleOf: (id) =>
+            data.schedule.people.find((person) => person.id === id)?.roles[0] ??
+            null,
+          onContinue: continueRoute,
+          onCompleteOrder: () => setStep({ kind: "closeOut" }),
+        }
+      : null;
+  /** The next to do, else the list that says every checkpoint is handled. */
+  const afterCheckpoint = (id: string) => {
+    const next = run && nextCheckpoint(run, id);
+    setStep(
+      next && next.id !== id
+        ? { kind: "checkpoint", id: next.id }
+        : { kind: "checkpoints" },
+    );
+  };
   return (
     <Modal
       animationType="slide"
@@ -2003,6 +2172,9 @@ function WorkOrderPage({
           step.kind === "plan" ||
           step.kind === "confirmFor" ||
           step.kind === "otherCost" ||
+          step.kind === "checkpoints" ||
+          step.kind === "checkpoint" ||
+          step.kind === "skipCheckpoint" ||
           step.kind === "pmVersion"
             ? "no-hide-descendants"
             : "auto"
@@ -2016,7 +2188,17 @@ function WorkOrderPage({
           title={null}
           back={
             step.kind === "activity"
-              ? { label: unbroken(barCodeOf(order)), onPress: back }
+              ? {
+                  label: fromCheckpoint
+                    ? routeRunCopy.position(
+                        fromCheckpoint.number,
+                        run?.progress.total ?? 0,
+                      )
+                    : activityFrom
+                      ? routeRunCopy.allCheckpoints
+                      : unbroken(barCodeOf(order)),
+                  onPress: back,
+                }
               : {
                   label: backLabelOf({ fromToday, fromInbox, fromPm }),
                   onPress: onClose,
@@ -2075,6 +2257,70 @@ function WorkOrderPage({
           }}
         </PinnedBarScope>
       </View>
+      {routeScreen && step.kind === "checkpoints" ? (
+        <CheckpointsScreen
+          screen={routeScreen}
+          backLabel={unbroken(barCodeOf(order))}
+          onBack={back}
+          onOpen={(id) => setStep({ kind: "checkpoint", id, all: true })}
+        />
+      ) : null}
+      {routeScreen && openCheckpoint ? (
+        <CheckpointScreen
+          key={openCheckpoint.id}
+          screen={routeScreen}
+          checkpoint={openCheckpoint}
+          covered={step.kind === "skipCheckpoint"}
+          orders={data.orders}
+          canFollowUp={canRunChecklist && order.status !== "cancelled"}
+          backLabel={
+            "all" in step && step.all
+              ? routeRunCopy.allCheckpoints
+              : unbroken(barCodeOf(order))
+          }
+          onBack={back}
+          onAll={() => setStep({ kind: "checkpoints" })}
+          onSkip={() =>
+            setStep({
+              kind: "skipCheckpoint",
+              id: openCheckpoint.id,
+              ...("all" in step && step.all ? { all: true as const } : {}),
+            })
+          }
+          onDone={(name) => {
+            onMessage(routeRunCopy.savedDone(name));
+            afterCheckpoint(openCheckpoint.id);
+          }}
+          onMessage={onMessage}
+          onFollowUp={(checklistFollowUp) =>
+            onOpen({ kind: "new", source: order, checklistFollowUp })
+          }
+          onOpenOrder={(id) => onOpen({ kind: "page", id })}
+          onOpenInbox={onSettle}
+        />
+      ) : null}
+      {routeScreen && openCheckpoint && step.kind === "skipCheckpoint" ? (
+        <SkipCheckpointSheet
+          asset={assetText(assetOfCheckpoint(openCheckpoint.asset_id))}
+          onSkip={(reason) => {
+            const result = routeScreen.route.skip(
+              order,
+              openCheckpoint.id,
+              reason,
+            );
+            if (result.ok) {
+              onMessage(
+                routeRunCopy.savedSkipped(
+                  assetText(assetOfCheckpoint(openCheckpoint.asset_id)),
+                ),
+              );
+              back();
+            }
+            return skipProblem(result);
+          }}
+          onClose={back}
+        />
+      ) : null}
       {step.kind === "otherCost" ? (
         <AddOtherCostSheet
           order={order}
@@ -2135,7 +2381,9 @@ function WorkOrderPage({
           }
           media={data.media}
           checklist={checklist}
-          onGoToChecklist={goToChecklist}
+          onGoToChecklist={
+            run ? () => setStep({ kind: "checkpoints" }) : goToChecklist
+          }
           onChecklistBlocked={() => setShowMissingSteps(true)}
           mayDecideDraft={draftDecision.kind === "own"}
           onConfirmForDraft={openDraftStandIn}

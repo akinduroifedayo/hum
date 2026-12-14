@@ -29,6 +29,9 @@ export interface LateCheckpoint {
   status: "done" | "skipped";
   reason: string | null;
   recorded_at: string;
+  /** Who recorded it: a Supervisor reading this page isn't always the one. */
+  recorded_by: string;
+  recorded_by_name: string | null;
   /** When Hum got it; null until the review entry is pulled. */
   sent_at: string | null;
   decision: "waiting" | "accepted" | "rejected";
@@ -66,6 +69,8 @@ function lateFromReview(row: ReviewRow): LateCheckpoint | null {
     status,
     reason: textOf(row.fields.reason),
     recorded_at: recorded,
+    recorded_by: row.client_person_id,
+    recorded_by_name: row.client_name,
     sent_at: row.client_received_at ?? row.late_at,
     decision:
       row.status === "open"
@@ -138,6 +143,8 @@ export function routeRowsOf(
       status,
       reason: textOf(change.fields.reason),
       recorded_at,
+      recorded_by: me.id,
+      recorded_by_name: me.name,
       sent_at: null,
       decision: "waiting",
       reject_reason: null,

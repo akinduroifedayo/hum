@@ -3,6 +3,7 @@ import {
   type PmRowSkipTarget,
   type RouteRow,
   routeDayText,
+  spokenText,
 } from "@hum/session";
 import { spacing } from "@hum/tokens";
 import { useState } from "react";
@@ -457,15 +458,17 @@ function StopRow({ stop }: { stop: RouteStopLine }) {
   return (
     <View
       accessible
-      accessibilityLabel={[
-        stop.number,
-        stop.name,
-        stop.code,
-        stop.work,
-        stop.paused && routeCopy.leftOut,
-      ]
-        .filter(Boolean)
-        .join(", ")}
+      accessibilityLabel={spokenText(
+        [
+          stop.number,
+          stop.name,
+          stop.code,
+          stop.work,
+          stop.paused && routeCopy.leftOut,
+        ]
+          .filter(Boolean)
+          .join(" · "),
+      )}
       style={styles.stop}
     >
       <HumText
