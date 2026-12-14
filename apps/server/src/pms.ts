@@ -1614,10 +1614,21 @@ function assetEvents(
       },
     ];
   const now = assetsNow(pm, Object.keys(state.assets), state);
+  const ids = stopIds(pm);
+  const waiting = Object.values(assetsNow(pm, ids, state));
+  const new_stops_waiting = waiting.some((s) => s !== "retired");
   return assetIds.flatMap((id): PmEvent[] => {
     const to = now[id];
     return to && state.assets[id] !== "retired"
-      ? [{ type: "asset_state", day, asset_id: id, state: to }]
+      ? [
+          {
+            type: "asset_state",
+            day,
+            asset_id: id,
+            state: to,
+            new_stops_waiting,
+          },
+        ]
       : [];
   });
 }

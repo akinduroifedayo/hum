@@ -788,6 +788,87 @@ describe("a route's work order (#522)", () => {
     assert.equal(done.open_work_order, null);
   });
 
+  it("moves a meter PM on the stop's asset by the reading taken at the stop, and leaves that asset's default PM alone", async () => {
+    clock = date(6);
+    const line = await place("Line 18");
+    const type = (
+      await h.pool.query<{ id: string }>(
+        "SELECT id FROM asset_type WHERE name = 'Pump' LIMIT 1",
+      )
+    ).rows[0]?.id;
+    assert.ok(type);
+    const pump = (
+      await api(
+        "Admin",
+        "POST",
+        `/api/sites/${site}/assets`,
+        { name: "Line 18 pump", location_id: line.id, asset_type_id: type },
+        201,
+      )
+    ).asset as Answer;
+    const hours = await meter(pump);
+    const oil = (
+      await api(
+        "Planner",
+        "POST",
+        `/api/sites/${site}/pms`,
+        {
+          asset_id: pump.id,
+          title: "Change the oil",
+          meter_id: hours.id,
+          meter_interval: 500,
+          start_reading: 0,
+          meter_lead_percent: 10,
+        },
+        201,
+      )
+    ).pm;
+    const copies = async () =>
+      (
+        await h.pool.query<{ schedule: unknown; switched_off: boolean }>(
+          `SELECT id, schedule, switched_off, version FROM pm
+            WHERE asset_id = $1 AND copied_from_type_id IS NOT NULL ORDER BY id`,
+          [pump.id],
+        )
+      ).rows;
+    const copied = await copies();
+    assert.ok(copied.length > 0 && copied.every((pm) => pm.switched_off));
+
+    const id = (
+      await makeRoute(line.id, [
+        stop(pump, { readings: [{ meter_id: hours.id, required: true }] }),
+      ])
+    ).pm.id;
+    const order = await orderOf(id);
+    await started(order);
+    const [atPump] = await checkpointIds(order);
+    applied(
+      await push("Technician", {
+        table: "meter_reading",
+        record_id: randomUUID(),
+        op: "create",
+        fields: {
+          meter_id: hours.id,
+          work_order_id: order,
+          value: 460,
+          source: "typed",
+        },
+      }),
+    );
+    const page = await api("Viewer", "GET", pmPath(oil.id));
+    assert.equal(page.open_work_order?.pm_due_reading, 500);
+    assert.notEqual(page.open_work_order.id, order);
+
+    await decide("Technician", order, atPump as string, { status: "done" });
+    await move("Technician", order, "complete", "in_progress");
+    assert.equal((await read(id)).outcomes[0].checkpoints[0].asset_id, pump.id);
+    assert.ok(
+      (await api("Viewer", "GET", pmPath(oil.id))).open_work_order,
+      "completing the route leaves the meter PM's order open",
+    );
+    assert.deepEqual(await copies(), copied);
+  });
+
   it("raises a follow-up from a failed step at a stop for that stop's asset", async () => {
     clock = date(6);
     const line = await place("Line 8");
@@ -1155,6 +1236,50 @@ describe("a route's cycles (#522, PM rules 7 to 9)", () => {
     await setState(fan, "out_of_service", "in_service", 12);
     await sweep(16);
     assert.notEqual(await orderOf(id), order);
+  });
+
+  it("goes on with its new stops when every old one is Retired while the order is open", async () => {
+    clock = date(6);
+    const line = await place("Line 17");
+    const pump = await asset("Line 17 pump", line.id);
+    const fan = await asset("Line 17 fan", line.id);
+    const id = (await makeRoute(line.id, [stop(pump)])).pm.id;
+    const order = await orderOf(id);
+    await api("Planner", "PATCH", `${routes()}/${id}`, {
+      version: (await read(id)).pm.version,
+      checkpoints: [stop(fan)],
+    });
+    await retire(pump, 7);
+
+    const page = await read(id);
+    assert.equal(page.open_work_order, null);
+    assert.equal(page.pm.state, "on");
+    assert.deepEqual(
+      page.outcomes.map((o: Answer) => [o.due_on, o.outcome]),
+      [[on(10), "paused"]],
+    );
+    const cancelled = await h.pool.query(
+      `SELECT w.status, e.reason FROM work_order w
+       JOIN work_order_event e ON e.work_order_id = w.id AND e.kind = 'cancelled'
+       WHERE w.id = $1`,
+      [order],
+    );
+    assert.deepEqual(cancelled.rows, [
+      { status: "cancelled", reason: "Asset retired" },
+    ]);
+    await sweep(16);
+    const next = await orderOf(id);
+    assert.notEqual(next, order);
+    assert.deepEqual(
+      (await checklist(next)).checkpoints.map((c: Answer) => c.asset_id),
+      [fan.id],
+    );
+
+    // With every stop it holds Retired, the route ends.
+    await retire(fan, 17);
+    const ended = await read(id);
+    assert.equal(ended.pm.state, "ended");
+    assert.equal(ended.open_work_order, null);
   });
 
   it("does not count a reading that waits for review as a stop's required reading until it is released", async () => {

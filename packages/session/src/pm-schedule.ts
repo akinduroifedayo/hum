@@ -238,6 +238,12 @@ export type PmEvent =
       day: number;
       asset_id: string;
       state: PmAssetState;
+      /**
+       * A route edited while its work order was open has a stop to go on with.
+       * Its last old stop Retired then ends the order, not the route; send
+       * `route_assets` next.
+       */
+      new_stops_waiting?: boolean;
     }
   | { type: "switch_off"; day: number; reason: string }
   | { type: "switch_on"; day: number }
@@ -423,7 +429,7 @@ export function stepPm(state: PmState, event: PmEvent): PmStep {
       skip(out, event);
       break;
     case "asset_state":
-      assetState(out, event.day, event.asset_id, event.state);
+      assetState(out, event);
       break;
     case "switch_off":
       switchOff(out, event.day, event.reason);
@@ -537,10 +543,12 @@ function liveAssets(s: PmState): string[] {
   return s.plan.asset_ids.filter((id) => s.assets[id] !== "retired");
 }
 
-/** The asset, or every asset left on the route, is paused. */
+/**
+ * The asset, or every asset left on the route, is paused. With none left, a
+ * route that has not ended makes nothing until its new stops arrive.
+ */
 function assetsPaused(s: PmState): boolean {
-  const live = liveAssets(s);
-  return live.length > 0 && live.every((id) => isPaused(s.assets[id]));
+  return liveAssets(s).every((id) => isPaused(s.assets[id]));
 }
 
 /** What a cycle falling due now is recorded as, if not a work order. Paused wins over switched off. */
@@ -1252,10 +1260,9 @@ function cancelAsPaused(
 
 function assetState(
   out: PmStep,
-  day: number,
-  assetId: string,
-  next: PmAssetState,
+  event: Extract<PmEvent, { type: "asset_state" }>,
 ) {
+  const { day, asset_id: assetId, state: next } = event;
   advanceTo(out, day);
   const s = out.state;
   const was = s.assets[assetId];
@@ -1272,6 +1279,10 @@ function assetState(
 
   if (next === "retired") {
     if (liveAssets(s).length === 0) {
+      if (s.open && event.new_stops_waiting) {
+        cancelRouteAsPaused(out, "asset_retired");
+        return;
+      }
       // PMs end when the asset, or every asset on the route, is Retired.
       s.ended = true;
       cancelAsPaused(out, "asset_retired");
@@ -1365,13 +1376,17 @@ function routeAssets(
 }
 
 /**
- * Hum cancelled a route's work order because every asset on it is paused:
- * that cycle is recorded as paused, and the next due point is the first one
- * not yet recorded (fixed) or set on resume (floating).
+ * Hum cancelled a route's work order because every asset on it is paused, or
+ * Retired with new stops waiting: that cycle is recorded as paused, and the
+ * next due point is the first one not yet recorded (fixed) or set on resume
+ * (floating).
  */
-function cancelRouteAsPaused(out: PmStep) {
+function cancelRouteAsPaused(
+  out: PmStep,
+  cause: "route_paused" | "asset_retired" = "route_paused",
+) {
   const s = out.state;
-  const open = cancelAsPaused(out, "route_paused");
+  const open = cancelAsPaused(out, cause);
   const time = s.plan.time;
   if (!open || !time) return;
   s.missed_while_off = true;

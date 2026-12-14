@@ -371,6 +371,53 @@ describe("PM scheduling rules (#516, ported from the proof)", () => {
     );
   });
 
+  it("a route edited while its work order is open goes on with its new stops when its last old one is Retired", () => {
+    const p = new Plant();
+    for (const id of ["fan-1", "fan-2"]) p.asset(id);
+    p.add("roof", {
+      kind: "route",
+      time: monthly(0),
+      meter: null,
+      asset_ids: ["fan-1"],
+    });
+    p.tick(26);
+    const wo = p.pm("roof").open;
+    const retired = p.step("roof", {
+      type: "asset_state",
+      day: 27,
+      asset_id: "fan-1",
+      state: "retired",
+      new_stops_waiting: true,
+    });
+    assert.deepEqual(retired.effects, [
+      {
+        type: "cancel_work_order",
+        cycle: wo?.cycle,
+        cause: "asset_retired",
+        reason: null,
+      },
+    ]);
+    assert.equal(p.pm("roof").ended, false);
+    p.step("roof", {
+      type: "route_assets",
+      day: 27,
+      asset_ids: ["fan-2"],
+      assets: p.assets,
+    });
+    p.tick(55);
+    assert.deepEqual(p.pm("roof").open?.checkpoints, ["fan-2"]);
+    assert.equal(p.pm("roof").open?.cycle, (wo?.cycle ?? 0) + 1);
+
+    // Nothing waiting: the route ends, as PM rule 1 says.
+    p.step("roof", {
+      type: "asset_state",
+      day: 56,
+      asset_id: "fan-2",
+      state: "retired",
+    });
+    assert.equal(p.pm("roof").ended, true);
+  });
+
   it("PM rule 3: whichever comes first, tie to time; a fixed meter-only PM never falls behind", () => {
     const p = new Plant();
     p.asset("compressor-1", 0);
