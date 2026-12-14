@@ -1,36 +1,93 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { after, before, it } from "node:test";
 import { createRecord, withActor } from "@hum/db";
 import type { Role } from "@hum/session";
+import type { Receipt } from "@hum/sync";
 import { columnName } from "../src/audit-columns.ts";
+import { runPmSweep } from "../src/pms.ts";
 import {
   noCloseOutRequired,
+  readyToSchedule,
   type SyncHarness,
   startSyncHarness,
 } from "./sync-harness.ts";
 
 // PM compliance by asset, crew and site (#523): real rows through the real
-// API. The site is on Kiritimati (UTC+14), so its day runs ahead of UTC.
+// API. Sites are on Kiritimati (UTC+14), so a site day runs ahead of UTC.
+// Day n is local noon on 1 October 2025 plus n days.
 
 const ZONE = "Pacific/Kiritimati";
+const HOUR = 3_600_000;
+const date = (n: number) => new Date(Date.UTC(2025, 9, 1 + n, 12) - 14 * HOUR);
+const on = (n: number) =>
+  new Date(Date.UTC(2025, 9, 1 + n)).toISOString().slice(0, 10);
+// Every test day is before this; the database's own clock is after it.
+const HORIZON = new Date("2026-01-01T00:00:00.000Z");
+
+const OUTCOMES = [
+  "on_time",
+  "early",
+  "late",
+  "overdue",
+  "skipped",
+  "paused",
+  "switched_off",
+] as const;
 
 let h: SyncHarness;
 let site: string;
-const clock = new Date("2026-10-01T00:00:00.000Z");
+let line: string;
+let clock = date(0);
 
 type Who = Role | "Outsider";
 const people = new Map<Who, { id: string; token: string }>();
+const MEMBERS: [Who, Role[]][] = [
+  // Only an Admin sets a meter's flag multiple.
+  ["Admin", ["Admin", "Planner"]],
+  ["Manager", ["Manager"]],
+  ["Planner", ["Planner"]],
+  ["Supervisor", ["Supervisor"]],
+  ["Team lead", ["Team lead"]],
+  ["Technician", ["Technician"]],
+  ["Viewer", ["Viewer"]],
+  ["Requester", ["Requester"]],
+];
+const person = (who: Who) => people.get(who)?.id ?? "";
 
 // biome-ignore lint/suspicious/noExplicitAny: the helper reads several response shapes
 type Answer = Record<string, any>;
 
-async function api(
-  who: Who,
-  method: string,
-  path: string,
-  body?: unknown,
-  status = 200,
-): Promise<Answer> {
+/**
+ * The database stamps rows by its own clock, later than every test day.
+ * Rows a step just wrote are dated to the test clock, as they would be when
+ * the step really happened then.
+ */
+async function madeOn(at: Date) {
+  const client = await h.pool.connect();
+  try {
+    await client.query("BEGIN");
+    await client.query("SET LOCAL session_replication_role = replica");
+    for (const sql of [
+      "UPDATE asset_event SET created_at = $1 WHERE created_at > $2",
+      "UPDATE pm_version SET created_at = $1 WHERE created_at > $2",
+      "UPDATE pm SET switched_off_at = $1 WHERE switched_off_at > $2",
+      "UPDATE pm_cycle_outcome SET created_at = $1 WHERE created_at > $2",
+      "UPDATE pm_cycle_outcome SET switched_off_at = $1 WHERE switched_off_at > $2",
+      `UPDATE audit_entry SET created_at = $1,
+         after_value = CASE WHEN (after_value->>'switched_off_at')::timestamptz > $2
+           THEN jsonb_set(after_value, '{switched_off_at}', to_jsonb($1::timestamptz))
+           ELSE after_value END
+       WHERE created_at > $2 AND table_name IN ('pm', 'pm_cycle_outcome')`,
+    ])
+      await client.query(sql, [at, HORIZON]);
+    await client.query("COMMIT");
+  } finally {
+    client.release();
+  }
+}
+
+async function call(who: Who, method: string, path: string, body?: unknown) {
   const res = await h.app.request(path, {
     method,
     headers: {
@@ -40,43 +97,932 @@ async function api(
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
   const data = (await res.json()) as Answer;
-  assert.equal(res.status, status, `${method} ${path} ${JSON.stringify(data)}`);
-  return data;
+  if (method !== "GET") await madeOn(clock);
+  return { status: res.status, data };
+}
+
+async function api(
+  who: Who,
+  method: string,
+  path: string,
+  body?: unknown,
+  status = 200,
+): Promise<Answer> {
+  const res = await call(who, method, path, body);
+  assert.equal(
+    res.status,
+    status,
+    `${method} ${path} ${JSON.stringify(res.data)}`,
+  );
+  return res.data;
 }
 
 const target = (at = site) => `/api/sites/${at}/pm-compliance-target`;
+const pmPath = (id: string) => `/api/sites/${site}/pms/${id}`;
+const routePath = (id: string) => `/api/sites/${site}/routes/${id}`;
+
+function query(params: Record<string, string | number> = {}) {
+  const q = new URLSearchParams(
+    Object.entries(params).map(([k, v]): [string, string] => [k, String(v)]),
+  ).toString();
+  return q ? `?${q}` : "";
+}
+
+const summary = (
+  params: Record<string, string | number> = {},
+  who: Who = "Viewer",
+) => api(who, "GET", `/api/sites/${site}/pm-compliance${query(params)}`);
+const cyclesOf = async (
+  params: Record<string, string | number> = {},
+): Promise<Answer[]> =>
+  (
+    await api(
+      "Viewer",
+      "GET",
+      `/api/sites/${site}/pm-compliance/cycles${query(params)}`,
+    )
+  ).cycles;
+async function oneCycle(params: Record<string, string | number> = {}) {
+  const rows = await cyclesOf(params);
+  assert.equal(rows.length, 1, JSON.stringify(params));
+  return rows[0] as Answer;
+}
+
+const tally = (rows: Answer[]) =>
+  Object.fromEntries(
+    OUTCOMES.map((o) => [o, rows.filter((r) => r.outcome === o).length]),
+  );
+
+/** The summary, after checking each of its numbers against the cycles behind it. */
+async function checked(params: Record<string, string | number> = {}) {
+  const s = await summary(params);
+  assert.deepEqual(tally(await cyclesOf(params)), s.site.counts);
+  for (const o of OUTCOMES)
+    assert.equal(
+      (await cyclesOf({ ...params, outcome: o })).length,
+      s.site.counts[o],
+      o,
+    );
+  for (const row of s.crews)
+    assert.deepEqual(
+      tally(await cyclesOf({ ...params, crew: row.crew?.id ?? "none" })),
+      row.counts,
+    );
+  for (const row of s.assets)
+    assert.deepEqual(
+      tally(await cyclesOf({ ...params, asset: row.asset.id })),
+      row.counts,
+    );
+  assert.equal(s.assets_with_cycles, s.assets.length);
+  return s;
+}
+
+/** A site on Kiritimati with every role, and a location for its assets. */
+async function newSite(name: string, zone = ZONE) {
+  site = (await h.createSite(name, [], ["Viewer"], zone)).id;
+  await noCloseOutRequired(h.appPool, site);
+  line = await withActor(h.appPool, h.admin, async (tx) => {
+    for (const [who, roles] of MEMBERS)
+      await createRecord(tx, "site_member", {
+        site_id: site,
+        person_id: person(who),
+        roles,
+      });
+    return (
+      await createRecord(tx, "location", { site_id: site, name: "Line 3" })
+    ).id as string;
+  });
+  return site;
+}
+
+const makeAsset = (name: string) =>
+  withActor(
+    h.appPool,
+    h.admin,
+    async (tx): Promise<Answer> =>
+      createRecord(tx, "asset", { site_id: site, location_id: line, name }),
+  );
+
+const makeCrew = (name: string) =>
+  withActor(
+    h.appPool,
+    h.admin,
+    async (tx): Promise<Answer> =>
+      createRecord(tx, "site_crew", { site_id: site, name }),
+  );
+
+async function makePm(asset: Answer, over: Answer = {}): Promise<string> {
+  const made = await api(
+    "Planner",
+    "POST",
+    `/api/sites/${site}/pms`,
+    {
+      asset_id: asset.id,
+      title: "Inspect seals",
+      interval_days: 10,
+      start_on: on(0),
+      lead_days: 4,
+      ...over,
+    },
+    201,
+  );
+  return made.pm.id;
+}
+
+async function makeRoute(stops: Answer[], over: Answer = {}) {
+  const made = await api(
+    "Planner",
+    "POST",
+    `/api/sites/${site}/routes`,
+    {
+      location_id: line,
+      title: "Line 3 round",
+      interval_days: 10,
+      start_on: on(0),
+      lead_days: 4,
+      checkpoints: stops.map((s) => ({ asset_id: s.id })),
+      ...over,
+    },
+    201,
+  );
+  return made.pm.id as string;
+}
+
+async function orderOf(pm: string): Promise<string> {
+  const { open_work_order } = await api("Viewer", "GET", pmPath(pm));
+  assert.ok(open_work_order?.id, "the PM has an open work order");
+  return open_work_order.id;
+}
+
+async function sweep(day: number) {
+  clock = date(day);
+  await runPmSweep(h.appPool, clock);
+  await madeOn(clock);
+}
+
+async function setState(asset: Answer, from: string, to: string, day: number) {
+  clock = date(day);
+  await api("Planner", "POST", `/api/assets/${asset.id}/state`, { from, to });
+}
+
+const move = (
+  order: string,
+  kind: string,
+  from: string,
+  who: Who = "Planner",
+) => api(who, "POST", `/api/work-orders/${order}/${kind}`, { from });
+
+async function started(order: string) {
+  await api("Planner", "PATCH", `/api/work-orders/${order}`, {
+    lead_id: person("Technician"),
+    assignee_ids: [],
+  });
+  await move(order, "plan", "approved");
+  await readyToSchedule(h.appPool, person("Planner"), order);
+  await move(order, "schedule", "planned");
+  await move(order, "start", "scheduled", "Technician");
+}
+
+async function complete(order: string, day: number) {
+  clock = date(day);
+  await started(order);
+  await move(order, "complete", "in_progress", "Technician");
+}
+
+async function stopDone(order: string, asset: Answer, day: number) {
+  const { checkpoints } = await api(
+    "Viewer",
+    "GET",
+    `/api/work-orders/${order}/checklist`,
+  );
+  const checkpoint = checkpoints.find((c: Answer) => c.asset_id === asset.id);
+  const { receipts } = await api("Technician", "POST", "/api/sync/push", {
+    changes: [
+      {
+        change_id: randomUUID(),
+        base: {},
+        site_id: site,
+        table: "checkpoint_result",
+        record_id: randomUUID(),
+        op: "create",
+        made_at: date(day).toISOString(),
+        fields: {
+          work_order_id: order,
+          checkpoint_id: checkpoint.id,
+          status: "done",
+          recorded_at: date(day).toISOString(),
+        },
+      },
+    ],
+  });
+  assert.equal((receipts as Receipt[])[0]?.outcome, "applied");
+}
+
+async function skip(pm: string, day: number, reason: string, because?: string) {
+  clock = date(day);
+  await api("Team lead", "POST", `${pmPath(pm)}/skip`, {
+    kind: "skip",
+    cycle_index: 1,
+    reason,
+    ...(because && { because }),
+  });
+}
+
+async function switchOff(pm: string, who: Who, reason: string, day: number) {
+  clock = date(day);
+  await api(who, "POST", `${pmPath(pm)}/switch-off`, { reason });
+}
+
+async function switchOn(pm: string, who: Who, day: number) {
+  clock = date(day);
+  await api(who, "POST", `${pmPath(pm)}/switch-on`);
+}
+
+const rowsOf = (cycles: Answer[]) =>
+  cycles.map((c) => [c.asset.name, c.due_on, c.outcome]);
 
 before(async () => {
   h = await startSyncHarness({ now: () => clock.getTime() });
-  site = (await h.createSite("Example Bottling", [], ["Viewer"], ZONE)).id;
-  await noCloseOutRequired(h.appPool, site);
-  const members: [Who, Role[] | null][] = [
-    ["Admin", ["Admin"]],
-    ["Manager", ["Manager"]],
-    ["Planner", ["Planner"]],
-    ["Supervisor", ["Supervisor"]],
-    ["Team lead", ["Team lead"]],
-    ["Technician", ["Technician"]],
-    ["Viewer", ["Viewer"]],
-    ["Requester", ["Requester"]],
-    ["Outsider", null],
-  ];
-  for (const [who, roles] of members) {
+  for (const [who] of [...MEMBERS, ["Outsider", []] as [Who, Role[]]]) {
     const id = await h.person(`Sample ${who}`);
-    if (roles)
-      await withActor(h.appPool, h.admin, (tx) =>
-        createRecord(tx, "site_member", {
-          site_id: site,
-          person_id: id,
-          roles,
-        }),
-      );
     people.set(who, { id, token: (await h.signIn(id)).token });
   }
 });
 after(() => h?.close());
 
+it("rule 1: an open order past its window is due and late once, fixed and floating; a fixed PM's later due points are overdue; completing it does not count it again", async () => {
+  await newSite("Example Bottling 1");
+  clock = date(6);
+  const filler = await makeAsset("Filler F-1");
+  const capper = await makeAsset("Capper C-2");
+  const fixed = await makePm(filler, { mode: "fixed" });
+  const floating = await makePm(capper, {
+    title: "Check torque",
+    mode: "floating",
+  });
+  const fixedOrder = await orderOf(fixed);
+  const floatingOrder = await orderOf(floating);
+
+  clock = date(11);
+  assert.deepEqual(await cyclesOf(), [], "inside its window: not due yet");
+
+  clock = date(12);
+  let s = await checked();
+  assert.equal(s.site.counts.late, 2);
+  assert.equal(s.site.due, 2);
+  for (const c of await cyclesOf())
+    assert.deepEqual(
+      [
+        c.due_on,
+        c.on,
+        c.still_open,
+        c.window_closed_on,
+        c.days_after_window,
+        c.done_on,
+      ],
+      [on(10), on(10), true, on(11), 1, null],
+    );
+
+  await sweep(31);
+  s = await checked();
+  assert.deepEqual(
+    [s.site.counts.late, s.site.counts.overdue, s.site.due, s.site.rate],
+    [2, 2, 4, 0],
+  );
+  assert.deepEqual(rowsOf(await cyclesOf({ asset: capper.id })), [
+    ["Capper C-2", on(10), "late"],
+  ]);
+  assert.deepEqual(rowsOf(await cyclesOf({ asset: filler.id })), [
+    ["Filler F-1", on(30), "overdue"],
+    ["Filler F-1", on(20), "overdue"],
+    ["Filler F-1", on(10), "late"],
+  ]);
+  const open = await oneCycle({ asset: filler.id, outcome: "late" });
+  assert.equal(open.days_after_window, 20);
+  assert.equal(open.work_order.id, fixedOrder);
+
+  await complete(fixedOrder, 32);
+  await complete(floatingOrder, 32);
+  s = await checked();
+  assert.deepEqual(
+    [s.site.counts.late, s.site.counts.overdue, s.site.due],
+    [2, 2, 4],
+    "the completed cycles count once",
+  );
+  const done = await oneCycle({ asset: filler.id, outcome: "late" });
+  assert.deepEqual(
+    [done.still_open, done.done_on, done.days_after_window, done.work_order.id],
+    [false, on(32), 21, fixedOrder],
+  );
+});
+
+it("rule 2: a late cycle stays late when its asset goes out of service; skipped as not in service it is paused and leaves the number; an empty range judges nothing", async () => {
+  await newSite("Example Bottling 2");
+  await api("Admin", "PUT", target(), { target_percent: 90 });
+  clock = date(6);
+  const mixer = await makeAsset("Mixer M-3");
+  const pm = await makePm(mixer);
+  clock = date(12);
+  assert.equal((await checked()).site.counts.late, 1);
+  await setState(mixer, "in_service", "out_of_service", 13);
+  let s = await checked();
+  assert.deepEqual([s.site.counts.late, s.site.due], [1, 1]);
+  assert.equal(s.site.state, "below_target");
+
+  await skip(pm, 13, "Mixer is off the line", "asset_not_in_service");
+  s = await checked();
+  assert.deepEqual(
+    [s.site.due, s.site.left_out, s.site.counts.paused, s.site.rate],
+    [0, 1, 1, null],
+  );
+  assert.deepEqual(
+    [s.site.state, s.site.target, s.site.more_on_time_needed],
+    ["no_data", 90, null],
+  );
+  assert.deepEqual(Object.values(s.site.shares), [
+    null,
+    null,
+    null,
+    null,
+    null,
+  ]);
+  const paused = await oneCycle();
+  assert.deepEqual(
+    [paused.outcome, paused.reason, paused.by, paused.at],
+    [
+      "paused",
+      "Mixer is off the line",
+      { name: "Sample Team lead", role: "Team lead" },
+      date(13).toISOString(),
+    ],
+  );
+
+  s = await checked({ from: on(1), to: on(5) });
+  assert.deepEqual(
+    [s.site.due, s.site.left_out, s.site.rate, s.site.state, s.site.target],
+    [0, 0, null, "no_data", 90],
+  );
+  assert.equal(s.definition.target, "Target: at least 90%.");
+  assert.deepEqual([s.crews, s.assets, s.assets_with_cycles], [[], [], 0]);
+});
+
+it("rule 3: route checkpoints count on their own asset by the day done, with the crew at due; a stop left out after the window is late, before it paused, also after a version is applied", async () => {
+  await newSite("Example Bottling 3");
+  const day = await makeCrew("Day crew");
+  const night = await makeCrew("Night crew");
+  const pump = await makeAsset("Feed pump");
+  const gearbox = await makeAsset("Gearbox GB-12");
+  const motor = await makeAsset("Drive motor");
+  const fan = await makeAsset("Cooling fan");
+  const valve = await makeAsset("Inlet valve");
+  clock = date(6);
+  const line3 = await makeRoute([pump, gearbox], {
+    default_crew_id: day.id,
+    mode: "fixed",
+  });
+  const boiler = await makeRoute([motor, fan, valve], {
+    title: "Boiler round",
+    default_crew_id: day.id,
+  });
+  const grease = await makePm(pump, {
+    title: "Grease bearings",
+    default_crew_id: night.id,
+  });
+  const lineOrder = await orderOf(line3);
+  const boilerOrder = await orderOf(boiler);
+
+  await setState(fan, "in_service", "out_of_service", 8);
+  clock = date(8);
+  await started(lineOrder);
+  await stopDone(lineOrder, pump, 9);
+  await complete(await orderOf(grease), 10);
+  await stopDone(lineOrder, gearbox, 13);
+  clock = date(13);
+  await move(lineOrder, "complete", "in_progress", "Technician");
+  await setState(valve, "in_service", "out_of_service", 13);
+
+  clock = date(14);
+  const { pm: before } = await api("Viewer", "GET", routePath(line3));
+  await api("Planner", "PATCH", routePath(line3), {
+    version: before.version,
+    default_crew_id: night.id,
+  });
+
+  const expected = [
+    ["Gearbox GB-12", "Line 3 round", "Day crew", "late", on(13), false],
+    ["Feed pump", "Line 3 round", "Day crew", "on_time", on(9), false],
+    ["Feed pump", "Grease bearings", "Night crew", "on_time", on(10), false],
+    ["Cooling fan", "Boiler round", "Day crew", "paused", null, true],
+    ["Drive motor", "Boiler round", "Day crew", "late", null, true],
+    ["Inlet valve", "Boiler round", "Day crew", "late", null, true],
+  ];
+  const shown = async () =>
+    (await cyclesOf())
+      .map((c) => [
+        c.asset.name,
+        c.pm.name,
+        c.crew?.name ?? null,
+        c.outcome,
+        c.done_on,
+        c.still_open,
+      ])
+      .sort((a, b) => `${a[1]}${a[0]}`.localeCompare(`${b[1]}${b[0]}`));
+  const sorted = (rows: unknown[][]) =>
+    [...rows].sort((a, b) => `${a[1]}${a[0]}`.localeCompare(`${b[1]}${b[0]}`));
+  assert.deepEqual(await shown(), sorted(expected));
+
+  const s = await checked();
+  assert.deepEqual(
+    [s.site.counts.on_time, s.site.counts.late, s.site.left_out, s.site.rate],
+    [2, 3, 1, 40],
+  );
+  const pumpRow = s.assets.find((a: Answer) => a.asset.id === pump.id);
+  assert.deepEqual(
+    [pumpRow.asset, pumpRow.due, pumpRow.counts.on_time],
+    [{ id: pump.id, name: "Feed pump", code: pump.code }, 2, 2],
+  );
+  assert.deepEqual(
+    s.crews.map((c: Answer) => [c.crew?.name, c.due, c.rate]),
+    [
+      ["Day crew", 4, 25],
+      ["Night crew", 1, 100],
+    ],
+  );
+  const late = await oneCycle({ asset: gearbox.id });
+  assert.deepEqual(
+    [late.window_closed_on, late.days_after_window],
+    [on(11), 2],
+  );
+
+  const checkpointIds = async () =>
+    (
+      await h.pool.query(
+        "SELECT id FROM work_order_checkpoint WHERE work_order_id=$1 AND deleted_at IS NULL ORDER BY id",
+        [boilerOrder],
+      )
+    ).rows.map((r) => r.id);
+  const was = await checkpointIds();
+  const { pm: boilerNow } = await api("Viewer", "GET", routePath(boiler));
+  const edited = await api("Planner", "PATCH", routePath(boiler), {
+    version: boilerNow.version,
+    title: "Boiler room round",
+  });
+  await api("Planner", "POST", `${pmPath(boiler)}/apply`, {
+    pm_version: edited.version.number,
+    work_order_id: boilerOrder,
+  });
+  const now = await checkpointIds();
+  assert.equal(now.length, 3);
+  assert.ok(
+    now.every((id) => !was.includes(id)),
+    "the stops were recreated",
+  );
+  assert.deepEqual(
+    await shown(),
+    sorted(
+      expected.map((r) =>
+        r[1] === "Boiler round"
+          ? [r[0], "Boiler room round", ...r.slice(2)]
+          : r,
+      ),
+    ),
+  );
+});
+
+it("rule 4: early and late are apart from on time, skipped and overdue are missed, paused is left out; crews lowest rate first, No crew a row, nothing due last; the target", async () => {
+  await newSite("Example Bottling 4");
+  const day = await makeCrew("Day crew");
+  const night = await makeCrew("Night crew");
+  const weekend = await makeCrew("Weekend crew");
+  clock = date(5);
+  const press = await makeAsset("Press P-4");
+  const labeler = await makeAsset("Labeler L-5");
+  const wrapper = await makeAsset("Wrapper W-6");
+  const sealer = await makeAsset("Sealer S-7");
+  const conveyor = await makeAsset("Conveyor K-8");
+  const early = await makePm(press, { default_crew_id: day.id });
+  const onTime = await makePm(labeler, { default_crew_id: night.id });
+  const skipped = await makePm(wrapper);
+  await makePm(sealer, { default_crew_id: day.id });
+  await makePm(conveyor, { default_crew_id: weekend.id });
+  await setState(conveyor, "in_service", "out_of_service", 5);
+  await sweep(6);
+  await complete(await orderOf(early), 7);
+  await complete(await orderOf(onTime), 10);
+  await skip(skipped, 10, "Line stopped for cleaning");
+  await sweep(12);
+
+  let s = await checked({ days: 7 });
+  assert.deepEqual(s.site.counts, {
+    on_time: 1,
+    early: 1,
+    late: 1,
+    overdue: 0,
+    skipped: 1,
+    paused: 1,
+    switched_off: 0,
+  });
+  assert.deepEqual(
+    [s.site.due, s.site.left_out, s.site.rate, s.site.state],
+    [4, 1, 25, "no_target_set"],
+  );
+  assert.deepEqual(s.site.shares, {
+    on_time: 25,
+    early: 25,
+    late: 25,
+    overdue: 0,
+    skipped: 25,
+  });
+  assert.deepEqual(
+    s.crews.map((c: Answer) => [c.crew?.name ?? null, c.due, c.rate]),
+    [
+      ["Day crew", 2, 0],
+      [null, 1, 0],
+      ["Night crew", 1, 100],
+      ["Weekend crew", 0, null],
+    ],
+  );
+  const missed = await oneCycle({ outcome: "skipped" });
+  assert.deepEqual(
+    [missed.reason, missed.by, missed.crew],
+    [
+      "Line stopped for cleaning",
+      { name: "Sample Team lead", role: "Team lead" },
+      null,
+    ],
+  );
+  assert.deepEqual(s.definition, {
+    metric:
+      "PM compliance is the share of due PM cycles completed inside their tolerance window. Early, late, skipped and overdue cycles do not count as on time; paused and switched-off cycles are left out.",
+    target: null,
+    route:
+      "A route checkpoint counts against the asset it checks, not against the route.",
+  });
+
+  await api("Admin", "PUT", target(), { target_percent: 75 });
+  s = await summary({ days: 7 });
+  assert.deepEqual(
+    [s.site.target, s.site.state, s.site.more_on_time_needed],
+    [75, "below_target", 2],
+  );
+  assert.equal(s.definition.target, "Target: at least 75%.");
+  await api("Admin", "PUT", target(), { target_percent: 25 });
+  s = await summary({ days: 7 });
+  assert.deepEqual(
+    [s.site.state, s.site.more_on_time_needed],
+    ["on_target", null],
+  );
+});
+
+it("rule 5: the switched-off list has one row per PM with its periods newest first, who, their role, when and why, and the cycles each left out; a waiting copy is not listed", async () => {
+  await newSite("Example Bottling 5");
+  clock = date(5);
+  const boilerAsset = await makeAsset("Boiler B-9");
+  const chiller = await makeAsset("Chiller H-10");
+  const dryer = await makeAsset("Dryer D-11");
+  const boiler = await makePm(boilerAsset);
+  const chilled = await makePm(chiller, { title: "Clean coils" });
+  await switchOff(boiler, "Planner", "Line rebuilt, new plan coming", 5);
+  await setState(chiller, "in_service", "out_of_service", 5);
+  await switchOff(chilled, "Planner", "Chiller replaced", 6);
+  clock = date(5);
+  const imported = await withActor(h.appPool, h.admin, async (tx) => {
+    await tx.client.query("SELECT set_config('hum.source', 'import', true)");
+    return createRecord(tx, "pm", {
+      site_id: site,
+      asset_id: dryer.id,
+      title: "Drain condensate",
+      interval_days: 10,
+      start_on: on(0),
+      lead_days: 4,
+    });
+  });
+  await sweep(5);
+  const pumpType = (
+    await h.pool.query("SELECT id FROM asset_type WHERE name = 'Pump'")
+  ).rows[0]?.id;
+  await api(
+    "Admin",
+    "POST",
+    `/api/sites/${site}/assets`,
+    {
+      id: randomUUID(),
+      name: "Feed pump",
+      location_id: line,
+      parent_id: null,
+      asset_type_id: pumpType,
+      field_values: {},
+    },
+    201,
+  );
+  const waiting = await h.pool.query(
+    "SELECT count(*)::int AS n FROM pm WHERE site_id=$1 AND not_switched_on_yet",
+    [site],
+  );
+  assert.ok(waiting.rows[0].n > 0, "the new pump has copies waiting");
+
+  await sweep(11);
+  await switchOn(boiler, "Manager", 13);
+  await switchOff(boiler, "Manager", "Waiting for parts", 14);
+  await sweep(21);
+
+  clock = date(22);
+  const s = await checked();
+  const list = s.switched_off.list;
+  assert.deepEqual(
+    list.map((r: Answer) => [r.pm.id, r.asset?.name, r.cycles]),
+    [
+      [boiler, "Boiler B-9", 2],
+      [chilled, "Chiller H-10", 2],
+      [imported.id, "Dryer D-11", 2],
+    ],
+  );
+  assert.deepEqual([s.switched_off.pms, s.switched_off.cycles], [3, 6]);
+  const period = (p: Answer) => [
+    p.from,
+    p.to,
+    p.by,
+    p.reason,
+    p.imported,
+    p.at,
+    p.cycles.map((c: Answer) => [c.due_on, c.outcome]),
+  ];
+  assert.deepEqual(list[0].periods.map(period), [
+    [
+      on(14),
+      null,
+      { name: "Sample Manager", role: "Manager" },
+      "Waiting for parts",
+      false,
+      date(14).toISOString(),
+      [[on(20), "switched_off"]],
+    ],
+    [
+      on(5),
+      on(13),
+      { name: "Sample Planner", role: "Planner" },
+      "Line rebuilt, new plan coming",
+      false,
+      date(5).toISOString(),
+      [[on(10), "switched_off"]],
+    ],
+  ]);
+  assert.deepEqual(list[1].periods.map(period), [
+    [
+      on(6),
+      null,
+      { name: "Sample Planner", role: "Planner" },
+      "Chiller replaced",
+      false,
+      date(6).toISOString(),
+      [
+        [on(20), "paused"],
+        [on(10), "paused"],
+      ],
+    ],
+  ]);
+  assert.deepEqual(
+    [
+      list[2].periods.length,
+      list[2].periods[0].imported,
+      list[2].periods[0].from,
+    ],
+    [1, true, on(5)],
+  );
+  const offCycles = await cyclesOf({ outcome: "switched_off" });
+  const latest = offCycles.find(
+    (c) => c.pm.id === boiler && c.due_on === on(20),
+  );
+  assert.deepEqual(
+    [latest?.reason, latest?.by, latest?.at],
+    [
+      "Waiting for parts",
+      { name: "Sample Manager", role: "Manager" },
+      date(14).toISOString(),
+    ],
+  );
+
+  const before = await summary({ from: on(14), to: on(22) });
+  assert.deepEqual(
+    before.switched_off.list.map((r: Answer) => [r.pm.id, r.periods.length]),
+    [
+      [boiler, 1],
+      [chilled, 1],
+      [imported.id, 1],
+    ],
+    "only periods that overlap the range",
+  );
+});
+
+it("rule 7: readers see only sites their role reads, nothing from another site, and no labour hours, rates or cost", async () => {
+  const other = await newSite("Example Canning", "Europe/Berlin");
+  clock = date(6);
+  await makePm(await makeAsset("Canner Z-1"));
+  const mine = await newSite("Example Bottling 7");
+  clock = date(6);
+  const own = await makeAsset("Filler F-7");
+  await makePm(own, { estimated_hours: 2 });
+  clock = date(12);
+  const s = await checked();
+  assert.deepEqual(
+    s.assets.map((a: Answer) => a.asset.id),
+    [own.id],
+  );
+  assert.deepEqual(
+    (await cyclesOf()).map((c) => c.asset.id),
+    [own.id],
+  );
+  const keys = new Set<string>();
+  const walk = (v: unknown) => {
+    if (Array.isArray(v)) v.forEach(walk);
+    else if (v && typeof v === "object")
+      for (const [k, x] of Object.entries(v)) {
+        keys.add(k);
+        walk(x);
+      }
+  };
+  walk(s);
+  walk(await cyclesOf());
+  assert.deepEqual(
+    [...keys].filter((k) => /hour|labou?r|cost|wage|pay/i.test(k)),
+    [],
+  );
+
+  for (const path of [
+    `/api/sites/${mine}/pm-compliance`,
+    `/api/sites/${mine}/pm-compliance/cycles`,
+  ]) {
+    for (const who of ["Requester", "Outsider"] as const)
+      assert.equal((await call(who, "GET", path)).status, 404, who);
+    for (const who of ["Technician", "Team lead", "Manager"] as const)
+      assert.equal((await call(who, "GET", path)).status, 200, who);
+  }
+  await withActor(h.appPool, h.admin, (tx) =>
+    tx.client.query(
+      "UPDATE site_member SET deleted_at = now() WHERE site_id=$1 AND person_id=$2",
+      [other, person("Viewer")],
+    ),
+  );
+  assert.equal(
+    (await call("Viewer", "GET", `/api/sites/${other}/pm-compliance`)).status,
+    404,
+  );
+});
+
+it("the range: the last 30 days by default on the site calendar, both ends included, and refusals for bad ranges and filters", async () => {
+  await newSite("Example Bottling 8");
+  clock = date(6);
+  const pm = await makePm(await makeAsset("Filler F-8"));
+  await complete(await orderOf(pm), 10);
+
+  // 11:00 UTC on 21 Oct is already 01:00 on 22 Oct (day 21) on Kiritimati.
+  clock = new Date("2025-10-21T11:00:00.000Z");
+  const s = await summary();
+  assert.deepEqual(s.range, { from: on(-8), to: on(21), today: on(21) });
+  assert.equal(s.site.counts.on_time, 1);
+  assert.deepEqual(
+    (await summary({ to: on(21), from: on(21) })).range.to,
+    on(21),
+  );
+  assert.deepEqual((await summary({ days: 7 })).range.from, on(15));
+  assert.equal((await summary({ days: 90 })).range.from, on(-68));
+
+  for (const [params, due] of [
+    [{ from: on(10), to: on(10) }, 1],
+    [{ from: on(11), to: on(21) }, 0],
+    [{ from: on(1), to: on(9) }, 0],
+  ] as const)
+    assert.equal((await summary(params)).site.due, due, JSON.stringify(params));
+
+  for (const [params, field, problem] of [
+    [{ to: on(22), from: on(1) }, "to", "after_today"],
+    [{ from: on(12), to: on(11) }, "from", "after_to"],
+    [{ from: "2025-02-30", to: on(1) }, "from", "not_a_date"],
+    [{ from: on(1) }, "to", "missing"],
+    [{ days: 14 }, "days", "not_allowed"],
+    [{ days: 7, from: on(1), to: on(2) }, "days", "two_ranges"],
+  ] as const) {
+    const refused = await api(
+      "Viewer",
+      "GET",
+      `/api/sites/${site}/pm-compliance${query(params)}`,
+      undefined,
+      400,
+    );
+    assert.deepEqual(refused, { error: "bad_request", field, problem });
+  }
+  for (const [params, field] of [
+    [{ outcome: "fine" }, "outcome"],
+    [{ crew: "day" }, "crew"],
+    [{ asset: "F-8" }, "asset"],
+  ] as const) {
+    const refused = await api(
+      "Viewer",
+      "GET",
+      `/api/sites/${site}/pm-compliance/cycles${query(params)}`,
+      undefined,
+      400,
+    );
+    assert.deepEqual(refused, {
+      error: "bad_request",
+      field,
+      problem: "not_allowed",
+    });
+  }
+});
+
+it("meter and combined PMs: a meter cycle counts on the day it ended, an open one past its window today; a combined one on its due day when time governed", async () => {
+  await newSite("Example Bottling 9");
+  clock = date(5);
+  const compressor = await makeAsset("Compressor A-12");
+  const pump = await makeAsset("Pump P-13");
+  const meterOf = async (asset: Answer, start: number) =>
+    (
+      await api(
+        "Admin",
+        "POST",
+        `/api/sites/${site}/assets/${asset.id}/meters`,
+        {
+          name: "Run hours",
+          kind: "counter",
+          unit: "hr",
+          flag_multiple: 1000,
+          starting_reading: {
+            id: randomUUID(),
+            value: start,
+            source: "typed",
+            recorded_at: clock.toISOString(),
+          },
+        },
+      )
+    ).meter.id as string;
+  const read = (meter: string, value: number, day: number) => {
+    clock = date(day);
+    return api(
+      "Technician",
+      "POST",
+      `/api/sites/${site}/meters/${meter}/readings`,
+      {
+        id: randomUUID(),
+        value,
+        source: "typed",
+        recorded_at: clock.toISOString(),
+      },
+    );
+  };
+  const hours = await meterOf(compressor, 1000);
+  const oil = await makePm(compressor, {
+    title: "Change oil",
+    mode: "fixed",
+    interval_days: undefined,
+    start_on: undefined,
+    lead_days: undefined,
+    meter_id: hours,
+    meter_interval: 500,
+    start_reading: 1000,
+  });
+  const pumpHours = await meterOf(pump, 0);
+  clock = date(6);
+  const combined = await makePm(pump, {
+    title: "Service pump",
+    mode: "fixed",
+    meter_id: pumpHours,
+    meter_interval: 5000,
+    start_reading: 0,
+  });
+
+  await read(hours, 1460, 8);
+  await read(hours, 1500, 9);
+  await complete(await orderOf(oil), 9);
+  await read(pumpHours, 40, 10);
+  await complete(await orderOf(combined), 10);
+  await read(hours, 2100, 12);
+
+  const shown = (await cyclesOf())
+    .map((c) => [
+      c.pm.name,
+      c.due_on,
+      c.due_reading,
+      c.on,
+      c.outcome,
+      c.still_open,
+    ])
+    .sort((a, b) => `${a[0]}${a[2]}`.localeCompare(`${b[0]}${b[2]}`));
+  assert.deepEqual(
+    shown.map((r) =>
+      r[0] === "Service pump" ? [r[0], r[1], r[3], r[4], r[5]] : r,
+    ),
+    [
+      ["Change oil", null, 1500, on(9), "on_time", false],
+      ["Change oil", null, 2000, on(12), "late", true],
+      ["Service pump", on(10), on(10), "on_time", false],
+    ],
+  );
+  await checked();
+});
+
 it("target: an Admin sets a whole percent from 1 to 100 or clears it, audited; other values and other roles are refused", async () => {
+  await newSite("Example Bottling 10");
   const stored = async () =>
     (
       await h.pool.query<{ t: number | null }>(
@@ -125,10 +1071,11 @@ it("target: an Admin sets a whole percent from 1 to 100 or clears it, audited; o
   );
   assert.deepEqual(
     trail.rows.map((r) => [r.by, r.to]),
-    [1, 100, null, 95].map((v) => [people.get("Admin")?.id, v]),
+    [1, 100, null, 95].map((v) => [person("Admin"), v]),
   );
   assert.equal(
     columnName("site", "pm_compliance_target"),
     "PM compliance target",
   );
+  assert.equal((await summary()).site.target, 95);
 });

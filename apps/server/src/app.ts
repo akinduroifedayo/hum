@@ -3417,7 +3417,7 @@ export function createApp({
         if (!who.ok) return deny(c, who.error, 401);
         const site = c.req.param("siteId") ?? "";
         if (!UUID.test(site)) return c.json({ error: "not_found" }, 404);
-        const result = await run(who.identity.person_id, site, c);
+        const result = await run(who.identity.person_id, site.toLowerCase(), c);
         if ("error" in result)
           return c.json(
             result,
@@ -3429,6 +3429,18 @@ export function createApp({
           );
         return c.json(result);
       };
+    app.get(
+      "/api/sites/:siteId/pm-compliance",
+      complianceRoute((person, site, c) =>
+        pmCompliance.summary(person, site, c.req.query()),
+      ),
+    );
+    app.get(
+      "/api/sites/:siteId/pm-compliance/cycles",
+      complianceRoute((person, site, c) =>
+        pmCompliance.cycles(person, site, c.req.query()),
+      ),
+    );
     app.put(
       "/api/sites/:siteId/pm-compliance-target",
       complianceRoute(async (person, site, c) =>

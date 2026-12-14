@@ -707,7 +707,8 @@ export function pmComplianceReport(
   );
 
   const list: PmComplianceSwitchedOff[] = [];
-  for (const { pm, cycles: own } of perPm) {
+  for (const { pm } of perPm) {
+    const own = cycles.filter((c) => c.pm.id === pm.id);
     const periods = offPeriods(pm)
       .filter(
         (p) =>
