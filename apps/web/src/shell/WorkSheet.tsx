@@ -141,6 +141,7 @@ export function WorkSheet({
   labels,
   onFlag,
   assetWork,
+  assetPms,
   assetCost,
   assetDocuments,
   locationDocuments,
@@ -177,6 +178,7 @@ export function WorkSheet({
     near_asset_id: string | null;
   }) => void;
   assetWork?: (asset: AssetRow) => ReactNode;
+  assetPms?: (asset: AssetRow) => ReactNode;
   assetCost?: (asset: AssetRow, place?: AssetCostPlace) => ReactNode;
   assetDocuments?: (asset: AssetRow) => ReactNode;
   locationDocuments?: (locationId: string) => ReactNode;
@@ -670,6 +672,7 @@ export function WorkSheet({
             labelSelection={labels?.selection}
             documents={assetDocuments?.(asset)}
             work={assetWork?.(asset)}
+            pms={assetPms?.(asset)}
             cost={assetCost ? (place) => assetCost(asset, place) : undefined}
             meters={
               meters.actions.read && meterProps ? (

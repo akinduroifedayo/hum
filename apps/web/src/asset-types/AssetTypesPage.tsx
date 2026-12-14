@@ -43,16 +43,20 @@ import {
 } from "../asset-types-model.ts";
 import type { KeyValueStore } from "../device.ts";
 import { arrowDownOpens, underMore } from "../locations/menu-point.ts";
+import { useWidth } from "../pms/pm-drafts/use-width.ts";
 import { onChoice } from "../segments.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { LoadFailed, TryAgain } from "../shell/States.tsx";
 import type { Layout } from "../shell-model.ts";
 import { statesCopy } from "../states-copy.ts";
 import { loadFailureBody } from "../states-model.ts";
+import { DefaultPms, DefaultPmsSkeleton } from "./DefaultPms.tsx";
 import { Drawing } from "./Drawing.tsx";
+import { defaultPmsLook, type TypeSubPage } from "./default-pms-model.ts";
 import { FieldMenu, type FieldMenuAt } from "./FieldMenu.tsx";
 import { TypeDialog, type TypeDialogMode } from "./TypeDialogs.tsx";
 import { TypeRail, TypeRailSkeleton } from "./TypeRail.tsx";
+import { TypeSubPages } from "./TypeSubPages.tsx";
 import { useAssetTypes, type WriteOutcome } from "./useAssetTypes.ts";
 
 const focusable =
@@ -90,6 +94,9 @@ export interface AssetTypesPageProps {
   openType?: string | null;
   /** Technical documents (#172) for the open asset type. */
   documents?: (typeId: string) => ReactNode;
+  /** Scroll to the open type's `Default PMs`, when an asset page asked. */
+  openDefaults?: boolean;
+  onDefaultsShown?: () => void;
 }
 
 export function AssetTypesPage({
@@ -107,9 +114,12 @@ export function AssetTypesPage({
   onManage,
   openType = null,
   documents,
+  openDefaults = false,
+  onDefaultsShown,
 }: AssetTypesPageProps) {
   const site = currentSite(session);
   const compact = layout === "compact";
+  const narrow = useWidth() === "narrow";
   const types = useAssetTypes({
     api,
     identity,
@@ -133,6 +143,10 @@ export function AssetTypesPage({
   const [banner, setBanner] = useState<Banner | null>(null);
   const [retrying, setRetrying] = useState(false);
   const [menu, setMenu] = useState<FieldMenuAt | null>(null);
+  const [subPage, setSubPage] = useState<{
+    typeId: string;
+    page: TypeSubPage;
+  } | null>(null);
   const returnTo = useRef<HTMLElement | null>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const drawerRef = useRef<HTMLElement>(null);
@@ -142,6 +156,7 @@ export function AssetTypesPage({
   const shownId = shownTypeId(rows, chosen);
   const type = all.find((t) => t.id === shownId) ?? null;
   const starters = starterCount(all);
+  const openSub = narrow && subPage?.typeId === shownId ? subPage.page : null;
 
   useEffect(() => {
     if (shownId !== null) loadDetail(shownId);
@@ -210,7 +225,7 @@ export function AssetTypesPage({
       target: AssetType,
       command: AssetTypeCommand,
       what: string,
-      done: string,
+      done: string | null,
     ): Promise<WriteOutcome> => {
       const run = async (): Promise<WriteOutcome> => {
         const outcome = await types.change(target.id, command);
@@ -220,7 +235,7 @@ export function AssetTypesPage({
         });
         if (outcome.kind === "saved") {
           setChosen(target.id);
-          notify(done, true);
+          if (done) notify(done, true);
         }
         return outcome;
       };
@@ -257,6 +272,7 @@ export function AssetTypesPage({
 
   const choose = (id: string) => {
     setChosen(id);
+    setSubPage(null);
     setBanner(null);
     if (compact) closeTypes();
   };
@@ -309,6 +325,14 @@ export function AssetTypesPage({
       onChoose={choose}
       onReset={resetSearch}
       onNewNamed={(name) => openDialog({ kind: "new", name })}
+      onNew={
+        narrow && editable
+          ? () => {
+              closeTypes();
+              openDialog({ kind: "new" });
+            }
+          : undefined
+      }
       onClose={compact ? closeTypes : undefined}
     />
   );
@@ -368,7 +392,19 @@ export function AssetTypesPage({
       )}
       <main className="shell-sheet at-sheet">
         <header className="sheet-head at-head">
-          {compact ? (
+          {openSub ? null : narrow && type ? (
+            <button
+              ref={triggerRef}
+              type="button"
+              className="dpm-back"
+              aria-expanded={drawer.open}
+              aria-controls={drawerId}
+              onClick={drawer.onOpen}
+            >
+              <Icon id="chevron-right" size={16} />
+              {words.assetTypes}
+            </button>
+          ) : compact ? (
             <button
               ref={triggerRef}
               type="button"
@@ -409,7 +445,7 @@ export function AssetTypesPage({
               ) : null}
             </ol>
           </nav>
-          {editable && type ? (
+          {editable && type && !openSub ? (
             <div className="at-actions">
               {type.archivedAt !== null ? (
                 <button
@@ -452,14 +488,16 @@ export function AssetTypesPage({
                     <Icon id="pencil" size={14} />
                     {words.editType}
                   </button>
-                  <button
-                    type="button"
-                    className="hum-btn hum-btn--primary"
-                    onClick={() => openDialog({ kind: "new" })}
-                  >
-                    <Icon id="plus" size={14} />
-                    {words.newAssetType}
-                  </button>
+                  {narrow ? null : (
+                    <button
+                      type="button"
+                      className="hum-btn hum-btn--primary"
+                      onClick={() => openDialog({ kind: "new" })}
+                    >
+                      <Icon id="plus" size={14} />
+                      {words.newAssetType}
+                    </button>
+                  )}
                 </>
               )}
             </div>
@@ -556,9 +594,41 @@ export function AssetTypesPage({
               }
               onMenu={(fieldId, at) => setMenu({ fieldId, at })}
               documents={documents?.(type.id)}
+              narrow={narrow}
+              subPage={openSub}
+              onSubPage={(page) =>
+                setSubPage(page ? { typeId: type.id, page } : null)
+              }
+              details={rail}
+              defaultPms={
+                <DefaultPms
+                  type={type}
+                  organisation={organisation}
+                  timeZone={site.time_zone}
+                  mayEdit={Boolean(view?.mayEdit)}
+                  canEdit={editable && type.archivedAt === null}
+                  online={reachable}
+                  narrow={narrow}
+                  changed={
+                    (detailState?.kind === "loaded"
+                      ? detailState.detail
+                      : detailState?.saved
+                    )?.defaultPmsChanged ?? null
+                  }
+                  send={(command) => types.change(type.id, command)}
+                  change={(command, what, done) =>
+                    change(type, command, what, done)
+                  }
+                  notify={notify}
+                  scrollTo={openDefaults && openType === type.id}
+                  onScrolled={onDefaultsShown}
+                  look={defaultPmsLook(detailState, reachable)}
+                  onRetry={() => loadDetail(type.id)}
+                />
+              }
             />
           ) : null}
-          {compact ? rail : null}
+          {compact && !narrow ? rail : null}
         </div>
       </main>
       {compact ? null : (
@@ -682,6 +752,7 @@ function TypesTray({
   onChoose,
   onReset,
   onNewNamed,
+  onNew,
   onClose,
 }: {
   list: ReturnType<typeof useAssetTypes>["state"]["list"];
@@ -700,6 +771,8 @@ function TypesTray({
   onChoose: (id: string) => void;
   onReset: () => void;
   onNewNamed: (name: string) => void;
+  /** Below 768px `+ New asset type` lives here, off the type's page. */
+  onNew?: () => void;
   onClose?: () => void;
 }) {
   const loaded = list.kind === "loaded";
@@ -804,6 +877,16 @@ function TypesTray({
             </button>
           )}
         </div>
+        {onNew ? (
+          <button
+            type="button"
+            className="hum-btn hum-btn--primary at-tray-new"
+            onClick={onNew}
+          >
+            <Icon id="plus" size={14} />
+            {words.newAssetType}
+          </button>
+        ) : null}
       </div>
       <div className="at-tray-body">
         {list.kind === "loading" ? (
@@ -889,6 +972,11 @@ function TypePage({
   onDefaults,
   onMenu,
   documents,
+  narrow,
+  subPage,
+  onSubPage,
+  defaultPms,
+  details,
 }: {
   type: AssetType;
   organisation: string;
@@ -901,15 +989,27 @@ function TypePage({
   onDefaults: () => void;
   onMenu: (fieldId: string, at: MenuPoint) => void;
   documents?: ReactNode;
+  narrow: boolean;
+  subPage: TypeSubPage | null;
+  onSubPage: (page: TypeSubPage | null) => void;
+  defaultPms: ReactNode;
+  /** The rail's content, shown inside `Details` below 768px. */
+  details: ReactNode;
 }) {
   const archived = type.archivedAt !== null;
   const canEdit = editable && !archived;
   const summary = levelSummary(type.defaults);
   const shown = detail?.kind === "loaded" ? detail.detail : detail?.saved;
   const { archivedBy } = activityPeople(shown?.activity ?? []);
+  const readOnly = mayEdit ? null : (
+    <p className="dpm-readonly">
+      <Icon id="lock" size={14} />
+      {words.readOnly}
+    </p>
+  );
 
-  return (
-    <article className={`at-page${archived ? " is-archived" : ""}`}>
+  const header = (
+    <>
       {archived && type.archivedAt ? (
         <div className="at-archived" role="note">
           <Icon id="archive" size={16} />
@@ -940,6 +1040,7 @@ function TypePage({
               siteName,
             )}
           </p>
+          {narrow ? readOnly : null}
           <ul className="at-chips">
             <li className="at-chip">
               {type.starter ? words.starterType : words.customType}
@@ -967,11 +1068,15 @@ function TypePage({
                 <li className="at-chip-note">{words.treatedAsC}</li>
               </>
             )}
-            {mayEdit ? null : <li className="at-chip">{words.readOnly}</li>}
           </ul>
+          {narrow ? null : readOnly}
         </div>
       </section>
+    </>
+  );
 
+  const fields = (
+    <>
       <section className="at-section" aria-labelledby={`at-fields-${type.id}`}>
         <div className="at-section-head">
           <div>
@@ -1132,85 +1237,117 @@ function TypePage({
           </ul>
         </section>
       ) : null}
+    </>
+  );
 
-      <section
-        className="at-section"
-        aria-labelledby={`at-defaults-${type.id}`}
-      >
-        <div className="at-section-head">
-          <div>
-            <h2
-              id={`at-defaults-${type.id}`}
-              className="hum-type-title-section"
-            >
-              {words.defaultsTitle}
-            </h2>
-            <p className="at-section-note">{words.defaultsNote(type.name)}</p>
-          </div>
-          {canEdit ? (
-            <button
-              type="button"
-              className="hum-btn hum-btn--secondary"
-              onClick={onDefaults}
-            >
-              <Icon id="pencil" size={14} />
-              {words.editDefaults}
-            </button>
-          ) : null}
+  const criticality = (
+    <section className="at-section" aria-labelledby={`at-defaults-${type.id}`}>
+      <div className="at-section-head">
+        <div>
+          <h2 id={`at-defaults-${type.id}`} className="hum-type-title-section">
+            {words.defaultsTitle}
+          </h2>
+          <p className="at-section-note">{words.defaultsNote(type.name)}</p>
         </div>
-        {summary && type.defaults ? (
-          <>
-            <div className="at-level">
-              <span className="at-level-tile">{summary.level}</span>
-              <div>
-                <p className="at-level-title">
-                  {words.levelTitle(summary.level)}
-                </p>
-                <p>{words.levelBody(summary.question, summary.answer)}</p>
-              </div>
-            </div>
-            <dl className="at-answers">
-              {criticalityQuestions.map((q) => (
-                <div
-                  key={q}
-                  className={q === summary.setBy ? "is-top" : undefined}
-                >
-                  <dt>
-                    {criticalityLabels[q]}
-                    {q === summary.setBy ? (
-                      <span className="at-tag">{words.levelSetsTag}</span>
-                    ) : null}
-                  </dt>
-                  <dd>
-                    <span className="at-answer">{type.defaults?.[q]}</span>
-                    <span className="at-out-of">{words.outOfFive}</span>
-                  </dd>
-                </div>
-              ))}
-            </dl>
-          </>
-        ) : (
-          <div className="at-unscored">
-            <Icon id="alert" size={18} />
+        {canEdit ? (
+          <button
+            type="button"
+            className="hum-btn hum-btn--secondary"
+            onClick={onDefaults}
+          >
+            <Icon id="pencil" size={14} />
+            {words.editDefaults}
+          </button>
+        ) : null}
+      </div>
+      {summary && type.defaults ? (
+        <>
+          <div className="at-level">
+            <span className="at-level-tile">{summary.level}</span>
             <div>
-              <p className="at-level-title">{words.noDefaultsTitle}</p>
-              <p>{words.noDefaultsBody(type.name)}</p>
+              <p className="at-level-title">
+                {words.levelTitle(summary.level)}
+              </p>
+              <p>{words.levelBody(summary.question, summary.answer)}</p>
             </div>
           </div>
-        )}
-      </section>
+          <dl className="at-answers">
+            {criticalityQuestions.map((q) => (
+              <div
+                key={q}
+                className={q === summary.setBy ? "is-top" : undefined}
+              >
+                <dt>
+                  {criticalityLabels[q]}
+                  {q === summary.setBy ? (
+                    <span className="at-tag">{words.levelSetsTag}</span>
+                  ) : null}
+                </dt>
+                <dd>
+                  <span className="at-answer">{type.defaults?.[q]}</span>
+                  <span className="at-out-of">{words.outOfFive}</span>
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </>
+      ) : (
+        <div className="at-unscored">
+          <Icon id="alert" size={18} />
+          <div>
+            <p className="at-level-title">{words.noDefaultsTitle}</p>
+            <p>{words.noDefaultsBody(type.name)}</p>
+          </div>
+        </div>
+      )}
+    </section>
+  );
 
-      {documents}
+  const spareParts = (
+    <section className="at-section at-later" aria-label={words.spareParts}>
+      <ul className="at-later-rows">
+        <li>
+          <Icon id="gear" size={16} />
+          <span>{words.spareParts}</span>
+          <span className="at-later-value">{words.laterParts}</span>
+        </li>
+      </ul>
+    </section>
+  );
 
-      <section className="at-section at-later" aria-label={words.spareParts}>
-        <ul className="at-later-rows">
-          <li>
-            <Icon id="gear" size={16} />
-            <span>{words.spareParts}</span>
-            <span className="at-later-value">{words.laterParts}</span>
-          </li>
-        </ul>
-      </section>
+  return (
+    <article className={`at-page${archived ? " is-archived" : ""}`}>
+      {narrow ? (
+        <TypeSubPages
+          key={type.id}
+          type={type}
+          open={subPage}
+          onOpen={onSubPage}
+          pages={{
+            fields,
+            criticality,
+            details: (
+              <>
+                {details}
+                {documents}
+                {spareParts}
+              </>
+            ),
+          }}
+        >
+          {header}
+          {defaultPms}
+        </TypeSubPages>
+      ) : (
+        <>
+          {header}
+          {fields}
+          {criticality}
+          {defaultPms}
+          {documents}
+          {spareParts}
+        </>
+      )}
     </article>
   );
 }
@@ -1265,6 +1402,7 @@ function SheetSkeleton() {
           ))}
         </div>
       </div>
+      <DefaultPmsSkeleton />
     </div>
   );
 }

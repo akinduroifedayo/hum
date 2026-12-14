@@ -140,6 +140,7 @@ export function Modal({
   note,
   actions,
   headerActions,
+  cancel,
 }: {
   width: 480 | 500 | 520 | 540 | 560 | 580 | 640 | 1010;
   className?: string;
@@ -152,6 +153,8 @@ export function Modal({
   note: ReactNode;
   actions: ReactNode;
   headerActions?: ReactNode;
+  /** A text `Cancel` leads the header in place of the close button. */
+  cancel?: string;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
@@ -180,6 +183,16 @@ export function Modal({
       {/* The browser never submits it itself; handlers need no stop (#969). */}
       <form onSubmit={submitInPlace(onSubmit)} noValidate>
         <header className="at-dialog-head" ref={openFirst}>
+          {cancel ? (
+            <button
+              type="button"
+              className="at-link at-dialog-cancel"
+              disabled={busy}
+              onClick={onClose}
+            >
+              {cancel}
+            </button>
+          ) : null}
           <div>
             <h2 id={titleId} className="hum-type-title-section at-dialog-title">
               {title}
@@ -188,15 +201,17 @@ export function Modal({
               {intro}
             </p>
           </div>
-          <button
-            type="button"
-            className="site-form-close"
-            aria-label={words.close}
-            disabled={busy}
-            onClick={onClose}
-          >
-            <Icon id="close" size={16} />
-          </button>
+          {cancel ? null : (
+            <button
+              type="button"
+              className="site-form-close"
+              aria-label={words.close}
+              disabled={busy}
+              onClick={onClose}
+            >
+              <Icon id="close" size={16} />
+            </button>
+          )}
           {headerActions}
         </header>
         {body === null ? null : (

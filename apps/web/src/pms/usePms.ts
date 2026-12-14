@@ -109,6 +109,7 @@ export function usePms({
   assetsApi,
   workOrdersApi,
   documentsApi,
+  onSetupLeft,
 }: {
   session: Session;
   siteId: string;
@@ -119,6 +120,8 @@ export function usePms({
   workOrdersApi?: Pick<WorkOrdersApi, "list" | "checklistTemplates">;
   /** A PM's work instructions, where documents are on. */
   documentsApi?: DocumentsApi;
+  /** A new PM started from an asset's page goes back there when left. */
+  onSetupLeft?: (assetId: string) => void;
 }) {
   const allowed = pmCapabilities(
     session.rolesAt[session.currentSiteCode] ?? [],
@@ -255,14 +258,17 @@ export function usePms({
     setScreen({ kind: "page", id });
   }, []);
   const openSetup = useCallback(
-    (id: string | null) => {
+    (id: string | null, asset?: string) => {
       setSkipping(false);
       setSetupFrom(id ? { kind: "page", id } : screen);
-      setScreen({ kind: "setup", id });
+      setScreen({ kind: "setup", id, ...(asset ? { asset } : {}) });
     },
     [screen],
   );
-  const closeSetup = useCallback(() => setScreen(setupFrom), [setupFrom]);
+  const closeSetup = useCallback(() => {
+    setScreen(setupFrom);
+    if (screen.kind === "setup" && screen.asset) onSetupLeft?.(screen.asset);
+  }, [setupFrom, screen, onSetupLeft]);
   const openVersions = useCallback(
     (id: string) => setScreen({ kind: "versions", id }),
     [],

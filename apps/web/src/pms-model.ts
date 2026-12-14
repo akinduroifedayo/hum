@@ -17,7 +17,8 @@ export type PmScreen =
   | { kind: "list" }
   | { kind: "stale" }
   | { kind: "page"; id: string }
-  | { kind: "setup"; id: string | null }
+  /** `asset` is chosen up front on a new PM opened from an asset's page. */
+  | { kind: "setup"; id: string | null; asset?: string }
   | { kind: "versions"; id: string }
   | {
       kind: "version";

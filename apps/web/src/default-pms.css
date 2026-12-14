@@ -1,0 +1,343 @@
+/* A type's Default PMs (#527), on top of the asset-types styles. */
+
+.dpm-readonly {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  margin: var(--space-sm) 0 0;
+  color: var(--text-secondary);
+}
+.dpm-readonly > .shell-icon {
+  flex-shrink: 0;
+  color: var(--text-muted);
+}
+
+.dpm-starting {
+  margin: var(--space-sm) 0 0;
+  color: var(--text-primary);
+  font-weight: 500;
+}
+.dpm-empty {
+  display: grid;
+  gap: var(--space-unit);
+}
+.dpm-empty-title {
+  margin: 0;
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.dpm-rows {
+  margin: var(--space-md) 0 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--border-hairline);
+}
+.dpm-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  min-height: 44px;
+  border-bottom: 1px solid var(--border-hairline);
+}
+.dpm-row-open {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+  padding: var(--space-sm) 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.dpm-row-open:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+/* The full title shows when the PM opens. */
+.dpm-row-title {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--text-primary);
+  font-weight: 500;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+.dpm-row-line {
+  color: var(--text-secondary);
+}
+.dpm-row.is-more {
+  padding: var(--space-sm) 0;
+}
+.dpm-frequent {
+  align-items: flex-start;
+  padding: var(--space-sm) 0;
+  color: var(--text-secondary);
+}
+.dpm-frequent > .shell-icon {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--text-secondary);
+}
+.dpm-foot {
+  margin: var(--space-sm) 0 0;
+  color: var(--text-muted);
+  font-size: var(--type-meta-size);
+}
+.dpm-skeleton-row {
+  display: grid;
+  gap: var(--space-unit);
+  padding: var(--space-sm) 0;
+  border-bottom: 1px solid var(--border-hairline);
+}
+
+/* The add and edit form. */
+.dpm-timing {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-lg);
+}
+.dpm-days {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+}
+.dpm-number {
+  width: 72px;
+  flex-shrink: 0;
+}
+.dpm-unit {
+  color: var(--text-secondary);
+}
+.dpm-meter-note {
+  margin: 0;
+}
+.dpm-steps-field {
+  display: grid;
+  gap: var(--space-sm);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.dpm-steps-field legend {
+  padding: 0;
+  margin-bottom: var(--space-sm);
+}
+.dpm-steps {
+  display: grid;
+  gap: var(--space-sm);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.dpm-steps:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+.dpm-steps li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+}
+.dpm-step-place {
+  width: 20px;
+  flex-shrink: 0;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  text-align: right;
+}
+.dpm-step-input {
+  flex: 1;
+  min-width: 0;
+}
+.dpm-step-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-lg);
+}
+.dpm-show-more {
+  justify-self: start;
+}
+.dpm-current {
+  display: grid;
+  gap: var(--space-unit);
+  padding: var(--space-md) var(--space-lg);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-lg);
+  background: var(--bg-elevated);
+}
+.dpm-current p {
+  margin: 0;
+}
+.dpm-current-title {
+  font-weight: 500;
+}
+.dpm-read-steps {
+  margin: 0;
+  padding-left: var(--space-xl);
+}
+.dpm-read-facts {
+  display: grid;
+  gap: var(--space-lg);
+  margin: 0;
+}
+.dpm-read-facts dt {
+  color: var(--text-secondary);
+}
+.dpm-read-facts dd {
+  margin: 2px 0 0;
+}
+
+/* Below 768px: rows for the type's other parts, each a page of its own. */
+.dpm-sub-rows {
+  margin: var(--space-lg) 0 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--border-hairline);
+}
+.dpm-sub-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  width: 100%;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  border-bottom: 1px solid var(--border-hairline);
+  background: none;
+  color: var(--text-primary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.dpm-sub-label {
+  flex: 1;
+  min-width: 0;
+}
+.dpm-sub-value {
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+}
+.dpm-sub-row > .shell-icon {
+  flex-shrink: 0;
+  color: var(--text-muted);
+}
+.dpm-back {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-unit);
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-primary);
+  font: inherit;
+  cursor: pointer;
+}
+.dpm-sub-row:focus-visible,
+.dpm-back:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+/* No left chevron in the icon set. */
+.dpm-back > .shell-icon {
+  transform: scaleX(-1);
+}
+
+@media (max-width: 767px) {
+  .dpm-section :is(.hum-btn, .hum-input, .loc-row-more),
+  .dpm-form :is(.hum-input, .loc-row-more, .at-link) {
+    min-height: 44px;
+  }
+  .dpm-section .loc-row-more,
+  .dpm-form .loc-row-more {
+    width: 44px;
+  }
+  .dpm-form.at-dialog,
+  .dpm-form.at-dialog[class*="is-4"] {
+    width: 100vw;
+    max-width: 100vw;
+    height: 100dvh;
+    max-height: 100dvh;
+    margin: 0;
+    border-radius: 0;
+  }
+  .dpm-form form {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+  }
+  .dpm-form .at-dialog-body {
+    flex: 1;
+    padding-inline: var(--space-lg);
+  }
+  .dpm-form :is(.at-dialog-head, .at-dialog-foot) {
+    padding-inline: var(--space-lg);
+    border-radius: 0;
+  }
+  /* The pinned foot's buttons are 48px, as drawn. */
+  .dpm-form .at-dialog-foot .hum-btn {
+    flex: 1;
+    height: 48px;
+  }
+  .at-head .at-actions .hum-btn {
+    min-height: 44px;
+  }
+  .at-head .at-actions .hum-btn:not(:only-child) {
+    width: 44px;
+  }
+  .at-tray-new {
+    min-height: 44px;
+    justify-content: center;
+  }
+  .dpm-form .at-dialog-cancel {
+    flex-shrink: 0;
+    align-self: flex-start;
+  }
+  .dpm-form .at-dialog-note:empty {
+    display: none;
+  }
+  .dpm-timing {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* An asset's PMs. */
+.apm-head {
+  justify-content: space-between;
+}
+.apm-head h2 {
+  display: flex;
+  align-items: baseline;
+}
+.apm-defaults {
+  margin-top: var(--space-sm);
+}
+.apm-row-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+}
+.apm-code {
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+}
+.apm-switch {
+  flex-shrink: 0;
+}
+@media (max-width: 767px) {
+  .apm-row {
+    flex-direction: column;
+    align-items: stretch;
+    padding-bottom: var(--space-sm);
+  }
+  .apm-section :is(.hum-btn, .at-link) {
+    min-height: 44px;
+  }
+}
