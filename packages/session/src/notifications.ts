@@ -32,7 +32,8 @@ export type NotificationRecord =
   | "sync_conflict"
   | "asset"
   | "agent"
-  | "site";
+  | "site"
+  | "agent_proposal";
 
 /** The Waiting for you row a queue event counts under (rule 4). */
 export type NotificationQueue = "requests" | "conflicts" | "review";
@@ -363,6 +364,24 @@ export const NOTIFICATION_EVENTS = {
     channels: noInbox,
     tell: { kind: "none" },
     what: "session.notifications.what.agentKeyRevoked",
+  },
+  /**
+   * #572: an agent's proposal, made and decided. They tell nobody and carry
+   * ids only; a confirm's own changes send the ordinary work order events.
+   */
+  agent_proposal_made: {
+    record: "agent_proposal",
+    queue: null,
+    channels: noInbox,
+    tell: { kind: "none" },
+    what: "session.notifications.what.agentProposalMade",
+  },
+  agent_proposal_decided: {
+    record: "agent_proposal",
+    queue: null,
+    channels: noInbox,
+    tell: { kind: "none" },
+    what: "session.notifications.what.agentProposalDecided",
   },
 } as const satisfies Record<string, NotificationEvent>;
 

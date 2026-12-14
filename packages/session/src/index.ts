@@ -1,3 +1,4 @@
+export * from "./agent-proposals.ts";
 export * from "./agents.ts";
 export * from "./ai.ts";
 export * from "./ai-overview.ts";

@@ -61,23 +61,26 @@ export function startDecided(
   };
 }
 
-export function decidedHeld(d: Decided): boolean {
+/** The timing part of an Undo, shared by agent proposals (#572). */
+export type UndoTimer = Pick<Decided, "left" | "startedAt" | "holds">;
+
+export function decidedHeld(d: UndoTimer): boolean {
   return d.holds.hover || d.holds.focus;
 }
 
-export function decidedLeft(d: Decided, now: number): number {
+export function decidedLeft(d: UndoTimer, now: number): number {
   return d.startedAt === null
     ? d.left
     : Math.max(0, d.left - (now - d.startedAt));
 }
 
 /** Hover or focus starts or ends; the time runs only while neither holds it. */
-export function holdDecided(
-  d: Decided,
+export function holdDecided<D extends UndoTimer>(
+  d: D,
   hold: Hold,
   on: boolean,
   now: number,
-): Decided {
+): D {
   if (d.holds[hold] === on) return d;
   const holds = { ...d.holds, [hold]: on };
   const held = holds.hover || holds.focus;
@@ -91,11 +94,11 @@ export function holdDecided(
 }
 
 /** Takes Hum's time; null once Hum no longer takes the undo. */
-export function answerDecided(
-  d: Decided,
+export function answerDecided<D extends UndoTimer>(
+  d: D,
   answer: UndoAnswer,
   now: number,
-): Decided | null {
+): D | null {
   if (answer === "no_answer") return decidedHeld(d) ? null : d;
   if (answer === "unavailable" || answer.left_ms <= 0) return null;
   return {

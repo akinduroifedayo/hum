@@ -7,6 +7,7 @@ import {
   type NotificationEvent,
   type NotificationKind,
   type NotificationRecord,
+  proposalActions,
   type RecipientRule,
   type Role,
 } from "@hum/session";
@@ -244,6 +245,7 @@ const RECORD_TABLES: Record<NotificationRecord, string> = {
   asset: "asset",
   agent: "agent",
   site: "site",
+  agent_proposal: "agent_proposal",
 };
 
 function tableOf(table: string): string {
@@ -342,6 +344,31 @@ export async function canRead(
       );
       return (
         !!res.rowCount && mayActOn(person, await personRoles(db, recordId))
+      );
+    }
+    case "agent_proposal": {
+      // A site's Admins, and the people who could confirm it (#572); never an agent.
+      const res = await db.query<{
+        site_id: string;
+        kind: "create" | "change" | "priority";
+        fields: string[];
+      }>(
+        `SELECT p.site_id, p.kind, ARRAY(SELECT jsonb_object_keys(p.proposed)) AS fields
+         FROM agent_proposal p JOIN site s ON s.id = p.site_id
+         WHERE p.id = $2 AND s.deleted_at IS NULL
+           AND NOT EXISTS (SELECT 1 FROM agent a WHERE a.id = $1)`,
+        [personId, recordId],
+      );
+      const proposal = res.rows[0];
+      if (!proposal) return false;
+      const held = heldAt(person, proposal.site_id);
+      if (!mayDo(held, "readSiteRecords")) return false;
+      return (
+        held.company === "Admin" ||
+        held.site.includes("Admin") ||
+        proposalActions(proposal.kind, proposal.fields).every((a) =>
+          mayDo(held, a),
+        )
       );
     }
     case "sync_conflict": {
