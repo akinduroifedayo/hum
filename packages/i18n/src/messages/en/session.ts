@@ -1383,6 +1383,8 @@ export const session = {
     "This reading doesn't count toward the meter lead point.",
   "session.pm-meter.note.meter_reset.replacement.title":
     "Meter replaced on {date}",
+  "session.pm-meter.note.meter_reset.rollover.title":
+    "Meter rolled over on {date}",
   "session.pm-meter.note.meter_reset.body":
     "Every due point on {meter} moved by the difference. {pm} now falls due at {reading}, with the same {left} of use left.",
   "session.pm-meter.note.due_point_updated.title": "Due point updated",
@@ -1391,6 +1393,8 @@ export const session = {
   "session.pm-meter.note.start_corrected.title": "Start point corrected",
   "session.pm-meter.note.start_corrected.body":
     "{order}'s completion reading, {reading}, was confirmed on {date}. The next cycle now counts from it. {order} keeps its {outcome} outcome.",
+  "session.pm-meter.note.start_corrected.bodyNoOrder":
+    "The completion reading, {reading}, was confirmed on {date}. The next cycle now counts from it.",
   "session.pm-state.on": "On",
   "session.pm-state.named": "{title} · {code}",
   "session.pm-state.importTitle": "Imported switched off for review",

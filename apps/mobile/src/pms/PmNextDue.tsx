@@ -57,7 +57,7 @@ export function PmNextDue({
         <Note
           tone="neutral"
           icon="information"
-          {...(shown.title ? { title: shown.title } : {})}
+          title={shown.title}
           body={shown.body}
         />
       ) : null}

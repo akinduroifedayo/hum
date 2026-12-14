@@ -809,18 +809,18 @@ export function meterSettingRows(
 export function meterNoteText(
   note: PmMeterNote | null,
   at: { pm: string; meter: string; unit: string; timeZone: string },
-): { title: string | null; body: string | null } | null {
+): { title: string; body: string } | null {
   if (!note) return null;
   const reading = (n: number) => readingText(tidy(n), at.unit);
   switch (note.kind) {
     case "meter_reset":
       return {
-        title:
+        title: session.t(
           note.reset === "replacement"
-            ? session.t("session.pm-meter.note.meter_reset.replacement.title", {
-                date: meterDate(note.on, at.timeZone, false),
-              })
-            : null,
+            ? "session.pm-meter.note.meter_reset.replacement.title"
+            : "session.pm-meter.note.meter_reset.rollover.title",
+          { date: meterDate(note.on, at.timeZone, false) },
+        ),
         body: session.t("session.pm-meter.note.meter_reset.body", {
           meter: at.meter,
           pm: at.pm,
@@ -847,7 +847,10 @@ export function meterNoteText(
               date: meterDate(note.confirmed_at, at.timeZone, false),
               outcome: outcomeText(note.work_order.outcome as PmCycleOutcome),
             })
-          : null,
+          : session.t("session.pm-meter.note.start_corrected.bodyNoOrder", {
+              reading: reading(note.reading),
+              date: meterDate(note.confirmed_at, at.timeZone, false),
+            }),
       };
   }
 }
