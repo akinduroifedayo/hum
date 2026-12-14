@@ -18,6 +18,7 @@ import {
   type PmComplianceRange,
   type PmComplianceScope,
   pmComplianceRangeKey,
+  pmComplianceRefused,
   pmComplianceScopeKey,
   pmComplianceSheetNext,
 } from "../pm-compliance-model.ts";
@@ -81,17 +82,26 @@ export function usePmCompliance({
     lastAnnounced.current = key;
   }, [saved, siteId, range]);
 
-  // A failed change of range keeps the last range and its numbers.
   const failed = summary.failed;
+  // Numbers kept from before access ended go, and the sheet over them closes.
+  const refused = pmComplianceRefused(failed);
   useEffect(() => {
-    if (!failed || !shown || shown.site !== siteId) return;
+    if (!refused) return;
+    setShown(null);
+    setRangeFailed(null);
+    sheetTo({ kind: "close" });
+  }, [refused]);
+
+  // A failed change of range keeps the last range and its numbers.
+  useEffect(() => {
+    if (!failed || refused || !shown || shown.site !== siteId) return;
     if (pmComplianceRangeKey(shown.range) === pmComplianceRangeKey(range))
       return;
     setRangeFailed(range);
     setRange(shown.range);
-  }, [failed, shown, siteId, range]);
+  }, [failed, refused, shown, siteId, range]);
 
-  const report = shown?.site === siteId ? shown : null;
+  const report = !refused && shown?.site === siteId ? shown : null;
   // A failed refresh of the same range keeps its numbers, no longer fresh.
   const refreshFailed =
     report &&
@@ -127,7 +137,7 @@ export function usePmCompliance({
   );
 
   return {
-    may,
+    may: may && !refused,
     online,
     /** The range asked for; while it loads, `report` still shows the last one. */
     range,

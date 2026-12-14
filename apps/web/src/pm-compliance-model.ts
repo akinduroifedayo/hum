@@ -217,6 +217,11 @@ export function pmComplianceShown({
   return { fresh: true, failure: null };
 }
 
+/** Hum refused the report itself: this person can't read PMs here any more. */
+export function pmComplianceRefused(error: string | null): boolean {
+  return error === "role_refused" || error === "not_found";
+}
+
 export const PM_COMPLIANCE_ASSETS_SHOWN = 8;
 
 /** The first rows of `By asset`, or all of them; the API's order stays. */
