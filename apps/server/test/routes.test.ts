@@ -864,6 +864,33 @@ describe("a route's work order (#522)", () => {
     assert.equal(done.open_work_order, null);
   });
 
+  it("names the stop's asset in the audit trail when a stop is done or skipped", async () => {
+    clock = date(6);
+    const line = await place("Line 8");
+    const pump = await asset("Line 8 pump", line.id, "L8-PMP");
+    const fan = await asset("Line 8 fan", line.id, "L8-FAN");
+    const { pm } = await makeRoute(line.id, [stop(pump), stop(fan)]);
+    const order = await orderOf(pm.id);
+    const [atPump, atFan] = (await checkpointIds(order)) as [string, string];
+    await started(order);
+    await decide("Technician", order, atPump, { status: "done" });
+    await decide("Technician", order, atFan, {
+      status: "skipped",
+      reason: "Guard locked out",
+    });
+    const filter = new URLSearchParams({ table: "work_order", record: order });
+    const { entries } = await api(
+      "Viewer",
+      "GET",
+      `/api/sites/${site}/audit?${filter}`,
+    );
+    const stops = entries
+      .flatMap((e: Answer) => e.fields)
+      .filter((c: Answer) => c.name === "Checkpoint")
+      .map((c: Answer) => c.after);
+    assert.deepEqual(stops.sort(), ["L8-FAN Line 8 fan", "L8-PMP Line 8 pump"]);
+  });
+
   it("moves a meter PM on the stop's asset by the reading taken at the stop, and leaves that asset's default PM alone", async () => {
     clock = date(6);
     const line = await place("Line 18");
