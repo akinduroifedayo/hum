@@ -4,7 +4,12 @@ import { readdirSync, readFileSync } from "node:fs";
 import { after, before, describe, it } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { createRecord, updateRecord, withActor } from "@hum/db";
-import { dayIn, pmCompliance, routeCycleRecordOf } from "@hum/session";
+import {
+  DEFAULT_CLOSE_OUT_RULES,
+  dayIn,
+  pmCompliance,
+  routeCycleRecordOf,
+} from "@hum/session";
 import type { Change, Receipt } from "@hum/sync";
 import { runPmSweep } from "../src/pms.ts";
 import {
@@ -1694,6 +1699,355 @@ describe("a route's cycles (#522, PM rules 7 to 9)", () => {
         ...rule,
         required: [],
       });
+    }
+  });
+
+  /** Hum's own rule for Preventive work, or its automatic Close, for one test. */
+  async function underDefault(
+    close_automatically: boolean,
+    body: () => Promise<void>,
+  ) {
+    const { required } = DEFAULT_CLOSE_OUT_RULES.preventive;
+    assert.deepEqual([...required].sort(), ["checklist", "time"]);
+    await closeOutRuleAt(h.appPool, site, "preventive", {
+      required,
+      close_automatically,
+    });
+    try {
+      await body();
+    } finally {
+      await closeOutRuleAt(h.appPool, site, "preventive", {
+        required: [],
+        close_automatically: false,
+      });
+    }
+  }
+
+  /** A started route of two stops with no steps: a pump with a required reading and a bare fan. */
+  async function readingsOnly(name: string) {
+    clock = date(6);
+    const line = await place(name);
+    const pump = await asset(`${name} pump`, line.id);
+    const fan = await asset(`${name} fan`, line.id);
+    const hours = await meter(pump);
+    const { pm } = await makeRoute(line.id, [
+      stop(pump, { readings: [{ meter_id: hours.id, required: true }] }),
+      stop(fan),
+    ]);
+    const order = await orderOf(pm.id);
+    await started(order);
+    assert.deepEqual((await checklist(order)).steps, []);
+    const [atPump, atFan] = (await checkpointIds(order)) as [string, string];
+    return { order, atPump, atFan, hours: hours.id as string };
+  }
+
+  type Walk = Awaited<ReturnType<typeof readingsOnly>>;
+
+  /** What the phone sends for the walk: the reading, then the stop done. */
+  async function readPump(w: Walk, offline: Partial<Change> = {}) {
+    applied(
+      await push("Technician", {
+        table: "meter_reading",
+        record_id: randomUUID(),
+        op: "create",
+        ...offline,
+        fields: {
+          meter_id: w.hours,
+          work_order_id: w.order,
+          value: 1200,
+          source: "typed",
+        },
+      }),
+    );
+    applied(
+      await push("Technician", {
+        table: "checkpoint_result",
+        record_id: randomUUID(),
+        op: "create",
+        ...offline,
+        fields: {
+          work_order_id: w.order,
+          checkpoint_id: w.atPump,
+          status: "done",
+        },
+      }),
+    );
+  }
+
+  const skipFan = (w: Walk) =>
+    decide("Technician", w.order, w.atFan, {
+      status: "skipped",
+      reason: "Guard locked, no key on shift",
+    });
+
+  const hour = (n: number) =>
+    new Date(clock.getTime() + n * 3_600_000).toISOString();
+  const worked = () => ({
+    kind: "manual",
+    started_at: hour(-2),
+    ended_at: hour(-1),
+  });
+  const logTime = (order: string) =>
+    api("Technician", "POST", `/api/work-orders/${order}/time`, worked(), 201);
+  const statusOf = async (order: string) =>
+    (await h.pool.query("SELECT status FROM work_order WHERE id = $1", [order]))
+      .rows[0]?.status;
+
+  /** What the database's own close-out gate says, apart from the server's. */
+  const gateOf = async (order: string) =>
+    (
+      await h.pool.query(
+        "SELECT hum_closeout_refusal(w) AS refusal FROM work_order w WHERE id = $1",
+        [order],
+      )
+    ).rows[0]?.refusal;
+
+  const pushComplete = (order: string, offline: Partial<Change> = {}) =>
+    push("Technician", {
+      table: "work_order",
+      record_id: order,
+      op: "command",
+      ...offline,
+      fields: { kind: "complete", from: "in_progress" },
+    });
+
+  /** Complete is refused with this on web's path and on the phone's. */
+  async function refusesComplete(order: string, error: string) {
+    assert.equal(
+      (await move("Technician", order, "complete", "in_progress", 409)).error,
+      error,
+    );
+    const sent = await pushComplete(order);
+    assert.deepEqual(
+      sent.outcome === "refused" && [sent.reason, sent.detail],
+      ["invalid", error],
+      JSON.stringify(sent),
+    );
+    assert.equal(await statusOf(order), "in_progress");
+  }
+
+  const requiredStep = (order: string) =>
+    withActor(h.appPool, person("Planner"), (tx) =>
+      createRecord(tx, "checklist_step", {
+        site_id: site,
+        work_order_id: order,
+        position: 1,
+        kind: "pass_fail",
+        title: "Area left clean",
+        required: true,
+      }),
+    );
+
+  it("completes and closes a route with only meter readings under Hum's default close-out (WO rule 11)", () =>
+    underDefault(false, async () => {
+      const w = await readingsOnly("Line 31");
+      await readPump(w);
+      await skipFan(w);
+      await logTime(w.order);
+      await move("Technician", w.order, "complete", "in_progress");
+      assert.equal(await statusOf(w.order), "complete");
+      await move("Supervisor", w.order, "close", "complete");
+      assert.equal(await statusOf(w.order), "closed");
+    }));
+
+  it("completes that route from a phone that walked it offline and sent it later", () =>
+    underDefault(false, async () => {
+      const w = await readingsOnly("Line 32");
+      const offline = { made_at: hour(-1), made_offline: true };
+      await readPump(w, offline);
+      applied(
+        await push("Technician", {
+          table: "checkpoint_result",
+          record_id: randomUUID(),
+          op: "create",
+          ...offline,
+          fields: {
+            work_order_id: w.order,
+            checkpoint_id: w.atFan,
+            status: "skipped",
+            reason: "Guard locked, no key on shift",
+          },
+        }),
+      );
+      applied(
+        await push("Technician", {
+          table: "work_order_time",
+          record_id: randomUUID(),
+          op: "create",
+          ...offline,
+          fields: {
+            work_order_id: w.order,
+            person_id: person("Technician"),
+            ...worked(),
+          },
+        }),
+      );
+      applied(await pushComplete(w.order, offline));
+      assert.equal(await statusOf(w.order), "complete");
+    }));
+
+  it("closes that route by itself where the site has that on", () =>
+    underDefault(true, async () => {
+      const w = await readingsOnly("Line 33");
+      await readPump(w);
+      await skipFan(w);
+      await logTime(w.order);
+      await move("Technician", w.order, "complete", "in_progress");
+      assert.equal(await statusOf(w.order), "closed");
+    }));
+
+  it("still refuses that route with no time, a stop undecided or a blank required step", () =>
+    underDefault(false, async () => {
+      const w = await readingsOnly("Line 34");
+      const refused = (error: string) => refusesComplete(w.order, error);
+      await readPump(w);
+      assert.equal(await gateOf(w.order), "work_order_closeout_incomplete");
+      await refused("work_order_closeout_incomplete");
+      await logTime(w.order);
+      assert.equal(await gateOf(w.order), null);
+      await refused("work_order_checkpoints_undecided");
+      await skipFan(w);
+      const added = await requiredStep(w.order);
+      assert.equal(await gateOf(w.order), "work_order_closeout_incomplete");
+      await refused("work_order_closeout_incomplete");
+      applied(
+        await push("Technician", {
+          table: "checklist_result",
+          record_id: randomUUID(),
+          op: "create",
+          fields: {
+            work_order_id: w.order,
+            step_id: added.id,
+            outcome: "pass",
+          },
+        }),
+      );
+      await move("Technician", w.order, "complete", "in_progress");
+    }));
+
+  /** A started work order from an asset PM with no steps. */
+  async function bareAssetPm(name: string) {
+    clock = date(6);
+    const line = await place(name);
+    const pump = await asset(`${name} pump`, line.id);
+    const made = await api(
+      "Planner",
+      "POST",
+      `/api/sites/${site}/pms`,
+      {
+        asset_id: pump.id,
+        title: "Grease the bearings",
+        interval_days: 10,
+        start_on: on(0),
+        lead_days: 4,
+      },
+      201,
+    );
+    const [row] = (
+      await h.pool.query("SELECT id FROM work_order WHERE pm_id = $1", [
+        made.pm.id,
+      ])
+    ).rows;
+    const order = row?.id as string;
+    assert.ok(order, "the asset PM has a work order");
+    await started(order);
+    assert.deepEqual((await checklist(order)).steps, []);
+    return order;
+  }
+
+  it("completes and closes an asset PM with no steps once time is recorded (WO rule 11)", () =>
+    underDefault(false, async () => {
+      const order = await bareAssetPm("Line 35");
+      await logTime(order);
+      assert.equal(await gateOf(order), null);
+      await move("Technician", order, "complete", "in_progress");
+      assert.equal(await statusOf(order), "complete");
+      await move("Supervisor", order, "close", "complete");
+      assert.equal(await statusOf(order), "closed");
+    }));
+
+  it("completes that asset PM from a phone that did it offline and sent it later", () =>
+    underDefault(false, async () => {
+      const order = await bareAssetPm("Line 36");
+      const offline = { made_at: hour(-1), made_offline: true };
+      applied(
+        await push("Technician", {
+          table: "work_order_time",
+          record_id: randomUUID(),
+          op: "create",
+          ...offline,
+          fields: {
+            work_order_id: order,
+            person_id: person("Technician"),
+            ...worked(),
+          },
+        }),
+      );
+      applied(await pushComplete(order, offline));
+      assert.equal(await statusOf(order), "complete");
+    }));
+
+  it("closes that asset PM by itself where the site has that on", () =>
+    underDefault(true, async () => {
+      const order = await bareAssetPm("Line 37");
+      await logTime(order);
+      await move("Technician", order, "complete", "in_progress");
+      assert.equal(await statusOf(order), "closed");
+    }));
+
+  it("still refuses that asset PM with no time or a blank required step", () =>
+    underDefault(false, async () => {
+      const order = await bareAssetPm("Line 38");
+      assert.equal(await gateOf(order), "work_order_closeout_incomplete");
+      await refusesComplete(order, "work_order_closeout_incomplete");
+      await logTime(order);
+      await requiredStep(order);
+      assert.equal(await gateOf(order), "work_order_closeout_incomplete");
+      await refusesComplete(order, "work_order_closeout_incomplete");
+    }));
+
+  it("still refuses Preventive and Inspection work made by hand with no checklist", async () => {
+    for (const work_type of ["preventive", "inspection"] as const) {
+      assert.ok(
+        DEFAULT_CLOSE_OUT_RULES[work_type].required.includes("checklist"),
+      );
+      await closeOutRuleAt(
+        h.appPool,
+        site,
+        work_type,
+        DEFAULT_CLOSE_OUT_RULES[work_type],
+      );
+      try {
+        clock = date(6);
+        const line = await place(`Line 39 ${work_type}`);
+        const pump = await asset(`Line 39 ${work_type} pump`, line.id);
+        const made = await api(
+          "Planner",
+          "POST",
+          `/api/sites/${site}/work-orders`,
+          {
+            asset_id: pump.id,
+            location_id: null,
+            title: "Grease the bearings",
+            work_type,
+            sub_type_id: null,
+            description: null,
+            estimated_hours: 1,
+            urgency: "normal",
+          },
+          201,
+        );
+        const order = made.work_order.id as string;
+        await started(order);
+        await logTime(order);
+        assert.equal(await gateOf(order), "work_order_closeout_no_checklist");
+        await refusesComplete(order, "work_order_closeout_no_checklist");
+      } finally {
+        await closeOutRuleAt(h.appPool, site, work_type, {
+          required: [],
+          close_automatically: false,
+        });
+      }
     }
   });
 

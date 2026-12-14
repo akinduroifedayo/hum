@@ -281,6 +281,55 @@ describe("close-out on the phone, with no signal (#162)", () => {
     assert.equal(stateOf(listed).ready, true);
     assert.equal(stateOf(listed).checklistGap, null);
 
+    // Made from a PM, date or meter: time is all it needs (WO rule 11).
+    const made = { pm_id: "5a1e0000-0000-4000-8000-000000000501" };
+    const triggers: Record<string, string | number>[] = [
+      { pm_due_on: DAY, pm_tolerance_days: 2 },
+      { pm_due_reading: 500, pm_tolerance_reading: 50 },
+    ];
+    for (const trigger of triggers) {
+      const fromPm = phone([
+        {
+          ...routine,
+          row: {
+            ...routine.row,
+            ...made,
+            pm_cycle_index: 1,
+            pm_version: 1,
+            ...trigger,
+          },
+        },
+      ]);
+      assert.deepEqual(stateOf(fromPm).missing, ["time"]);
+      timed(fromPm);
+      assert.equal(stateOf(fromPm).ready, true);
+      assert.deepEqual(
+        moveWithCloseOut(fromPm, pm, complete, holds(fromPm), now()),
+        { ok: true, id: PM },
+      );
+    }
+
+    // With a blank required step it waits, as any work order does.
+    const blank = phone([
+      { ...routine, row: { ...routine.row, ...made } },
+      row("checklist_step", {
+        id: "5a1e0000-0000-4000-8000-000000000102",
+        site_id: SITE,
+        work_order_id: PM,
+        position: 1,
+        section: "",
+        title: "Guard in place",
+        kind: "pass_fail",
+        required: true,
+      }),
+    ]);
+    timed(blank);
+    assert.equal(stateOf(blank).checklistGap, "blank_required");
+    assert.equal(
+      moveWithCloseOut(blank, pm, complete, holds(blank), now()).ok,
+      false,
+    );
+
     // Hum's refusal of a queued Complete reads the same as the phone's own.
     const why = refusalWhy(
       { reason: "invalid", detail: "work_order_closeout_no_checklist" },

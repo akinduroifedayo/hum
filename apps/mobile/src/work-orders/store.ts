@@ -35,6 +35,7 @@ import {
   isUrgency,
   type LabourSetting,
   liveHoldReasons,
+  madeFromPm,
   moveNeedsDayAndShift,
   moveReasonProblem,
   type NewWorkOrder,
@@ -1257,12 +1258,12 @@ export function dismissCloseOutDraft(
  * What the work order still needs before Complete, as the phone shows it:
  * required fields, the time people logged, a confirm, a result on every
  * required checklist step, queued ones included (WO rule 22), and a
- * checklist when the work type requires one (#400). A queued confirm counts
- * while the close-out is still what it saw. An AI draft drafting or ready,
- * queued decisions included, holds Close (#165). Steps come with the site's
- * pull, so before it (or while the site downloads again) the phone can't
- * tell no checklist from one it hasn't got: it holds nothing for that and
- * Hum judges.
+ * checklist when the work type requires one and no PM made the work order
+ * (#400, WO rule 11). A queued confirm counts while the close-out is still
+ * what it saw. An AI draft drafting or ready, queued decisions included,
+ * holds Close (#165). Steps come with the site's pull, so before it (or
+ * while the site downloads again) the phone can't tell no checklist from
+ * one it hasn't got: it holds nothing for that and Hum judges.
  */
 export function closeOutStateOf(
   store: DeviceStore,
@@ -1302,6 +1303,7 @@ export function closeOutStateOf(
     ),
     workedMs: timeSheetOf(store, order.id, holds, now).worked_ms,
     checklist: checklist.known ? checklistGate(checklist.state) : null,
+    fromPm: madeFromPm(store.record("work_order", order.id)?.data ?? {}),
     draftPending: draftPendingFor({
       drafting: store.closeOutDrafting(order.site_id),
       recording: hasLiveRecording(store, order.id),

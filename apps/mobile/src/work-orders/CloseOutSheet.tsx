@@ -14,8 +14,6 @@ import {
   type CloseOutView,
   type ConfirmReason,
   checklistCountLine,
-  checklistGap,
-  checklistGate,
   closeOutChangesProblem,
   closeOutRuleFor,
   closeOutValueFields,
@@ -300,12 +298,8 @@ export function CloseOutSheet({
     .flatMap((section) => section.steps)
     .find((step) => step.missing);
   const checklistUnknown = checklist?.known === false;
-  // The work type requires a checklist and the phone holds none (#400).
-  const noChecklist =
-    checklistGap(
-      rule,
-      checklist?.known ? checklistGate(checklist.state) : null,
-    ) === "none";
+  // Complete waits for a checklist and the phone holds none (#400).
+  const noChecklist = view.state.checklistGap === "none";
   const needsChecklist = words.needsChecklist(typeLabel(order.work_type));
   const goToChecklist = () => {
     keepTyped();

@@ -14,6 +14,7 @@ import {
   defaultCloseOutSetting,
   draftHoldsClose,
   isLocked,
+  madeFromPm,
   moveFrom,
   OTHER_KEY,
   type PickList,
@@ -217,6 +218,7 @@ export function CloseOutEditor({
         workedMs,
         workType: order.work_type,
         checklist,
+        fromPm: madeFromPm(order),
         mayBuildChecklists,
         draftPending: pending,
       })

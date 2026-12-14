@@ -350,7 +350,7 @@ function formatError(
  * (`closeOutMissing`; an explicit "No parts used" counts, time is what
  * people logged), each value well formed for the site's lists, every
  * required checklist step with a result, and a checklist when the work type
- * requires one (`checklistGate`).
+ * requires one and no PM made the work order (`checklistGap`).
  */
 export function checkCloseOut({
   draft,
@@ -359,6 +359,7 @@ export function checkCloseOut({
   workedMs,
   workType,
   checklist = null,
+  fromPm = false,
   mayBuildChecklists = false,
   draftPending = false,
 }: {
@@ -369,6 +370,8 @@ export function checkCloseOut({
   workType: WorkType;
   /** The work order's checklist as read (no steps when it has none); null when it isn't read yet, which holds nothing here. */
   checklist?: ChecklistState | null;
+  /** A PM made the work order (`madeFromPm`). */
+  fromPm?: boolean;
   /** The viewer may add a checklist here (`buildChecklists`). */
   mayBuildChecklists?: boolean;
   /** An AI draft is on its way (#165): Complete waits for no typed field. */
@@ -393,6 +396,7 @@ export function checkCloseOut({
     rule,
     workedMs,
     checklist: checklist ? checklistGate(checklist) : null,
+    fromPm,
     draftPending,
   });
   const nouns: string[] = [];
