@@ -236,7 +236,10 @@ const outcomeIcons: Record<PmCycleOutcome, Pick<PmPill, "tone" | "icon">> = {
 };
 
 /** Web's state badge, in its words and icons (apps/web/src/pms-model.ts). */
-export function statePill(view: Pick<PmView, "state" | "next">): PmPill {
+export function statePill(
+  view: Pick<PmView, "state" | "next">,
+  due?: Pick<PmDueView, "rows">,
+): PmPill {
   const kind: PmStateKind =
     view.state !== "on"
       ? view.state
@@ -244,7 +247,9 @@ export function statePill(view: Pick<PmView, "state" | "next">): PmPill {
         ? "next_due"
         : view.next.kind === "after_completion"
           ? "awaiting_completion"
-          : "not_scheduled";
+          : (due?.rows.length ?? 0) > 0
+            ? "next_due"
+            : "not_scheduled";
   return { label: pmCopy.stateKinds[kind], ...stateIcons[kind] };
 }
 

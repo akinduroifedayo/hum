@@ -1,0 +1,641 @@
+import assert from "node:assert/strict";
+import { afterEach, beforeEach, describe, it, mock } from "node:test";
+import { t } from "@hum/i18n/mobile";
+import { t as sessionText } from "@hum/i18n/session";
+import type { PmOutcome, PmRow, WorkOrder } from "@hum/session";
+import * as session from "@hum/session";
+import * as contents from "../src/pms/contents.ts";
+import { pmCopy, pmFieldProblemText } from "../src/pms/copy.ts";
+import * as meterForm from "../src/pms/meter-form.ts";
+import * as meterPage from "../src/pms/meter-page.ts";
+import * as text from "../src/pms/meter-text.ts";
+import * as model from "../src/pms/model.ts";
+import type { PmNode } from "../src/pms/store.ts";
+import {
+  ASSET,
+  info,
+  noTime,
+  now,
+  PM,
+  pmRow,
+  RUN_HOURS,
+  runHours,
+  today,
+} from "./pm-meter-519-samples.ts";
+import { type Drawn, h, mount, type World } from "./render-bar.ts";
+
+// The #519 wiring drawn at screen level: the PM page body, a list row and a
+// version's settings, each from `pmEntries` over synced rows as the phone
+// reads them. Shared parts (rows, sections, notes, pills) are stand-ins
+// that keep their props, so a test reads what each is given.
+
+const stub = (name: string) =>
+  ({
+    [name]: (props: Record<string, unknown>) =>
+      h("View", { children: props.children ?? [] }),
+  })[name];
+
+const parts = [
+  "InfoRow",
+  "Section",
+  "Note",
+  "Footnote",
+  "TextButton",
+  "RowPill",
+  "StatusPill",
+  "SecondaryAction",
+  "ContentsSections",
+];
+
+const extra = {
+  ...session,
+  ...contents,
+  ...model,
+  ...meterPage,
+  ...text,
+  t,
+  sessionText,
+  pmCopy,
+  ...Object.fromEntries(parts.map((name) => [name, stub(name)])),
+};
+
+const world: World = {
+  platform: "ios",
+  fontScale: 1,
+  width: 390,
+  sync: { kind: "synced" } as never,
+};
+
+const words = (children: unknown): string =>
+  Array.isArray(children)
+    ? children.map(words).join("")
+    : typeof children === "string" || typeof children === "number"
+      ? String(children)
+      : "";
+
+const said = (drawn: Drawn) =>
+  drawn.parts
+    .filter((p) => p.type === "HumText")
+    .map((p) => words(p.props.children));
+
+const named = (drawn: Drawn, name: string) =>
+  drawn.parts
+    .filter((p) => typeof p.type === "function" && p.type.name === name)
+    .map((p) => p.props);
+
+const rows = (drawn: Drawn) =>
+  named(drawn, "InfoRow").map((r) => [
+    r.label,
+    r.value ?? null,
+    r.detail ?? null,
+  ]);
+
+const row = (drawn: Drawn, label: string) =>
+  rows(drawn).find((r) => r[0] === label);
+
+const last = (frames: Drawn[]) => frames.at(-1) as Drawn;
+
+/** As a synced row reads: the scheduler's facts come from this phone. */
+const synced = (over: Partial<PmRow> = {}): PmRow => {
+  const { meter: _m, triggers: _t, opens_at: _o, ...pm } = pmRow(over);
+  return pm;
+};
+
+const timeOnly = (): PmRow =>
+  synced({
+    meter_id: null,
+    meter_interval: null,
+    start_reading: null,
+    next_due_reading: null,
+  });
+
+const node = (pm: PmRow): PmNode => ({
+  pm,
+  sync: "synced",
+  skip: null,
+  refusal: null,
+});
+
+const asset = {
+  id: ASSET,
+  name: "Air Compressor AC-2",
+  code: "AC-2",
+  location: null,
+  state: "in_service" as const,
+};
+
+const order = (over: Record<string, unknown> = {}) =>
+  ({
+    id: "e0000000-0000-4000-8000-000000000001",
+    code: "WO-1240",
+    status: "scheduled",
+    pm_meter: {
+      pm_id: PM,
+      cycle_index: 1,
+      due_reading: 14_520,
+      tolerance_reading: 50,
+      reading_from: 14_470,
+      reading_through: 14_570,
+    },
+    ...over,
+  }) as unknown as WorkOrder;
+
+const outcome = (over: Partial<PmOutcome> = {}): PmOutcome => ({
+  id: "f0000000-0000-4000-8000-000000000001",
+  pm_id: PM,
+  cycle_index: 0,
+  due_on: null,
+  outcome: "on_time",
+  ended_on: "2026-11-14",
+  work_order_id: "e0000000-0000-4000-8000-000000000009",
+  work_order_code: "WO-1101",
+  reason: null,
+  ...over,
+});
+
+function entryOf(
+  pm: PmRow,
+  more: {
+    orders?: WorkOrder[];
+    outcomes?: PmOutcome[];
+    meters?: Map<string, ReturnType<typeof info>>;
+  } = {},
+) {
+  const [entry] = model.pmEntries({
+    nodes: [node(pm)],
+    outcomes: more.outcomes ?? [],
+    orders: more.orders ?? [],
+    assets: [asset],
+    siteShare: 0.1,
+    meters: more.meters ?? new Map([[RUN_HOURS, info(14_280, 11.3)]]),
+    today,
+  });
+  assert.ok(entry);
+  return entry;
+}
+
+const data = (detail: unknown = null) => ({
+  subTypes: [],
+  crews: [],
+  may: { build: true, skip: true, apply: true, editTolerance: false },
+  online: true,
+  timeZone: "America/Chicago",
+  facts: { siteShare: 0.1 },
+  reads: { get: () => null, put: () => {} },
+  api: { detail: async () => ({ kind: "ok", value: detail }) },
+  discard: () => {},
+});
+
+function page(entry: ReturnType<typeof entryOf>, detail: unknown = null) {
+  const skips: unknown[] = [];
+  const drawn = last(
+    mount(
+      world,
+      "pms/PmsScreen.tsx",
+      "PageBody",
+      {
+        ...extra,
+        useRemote: () => ({
+          view: detail
+            ? { kind: "fresh", value: detail }
+            : { kind: "needs_connection" },
+        }),
+        shown: (view: { kind: string; value?: unknown }) =>
+          view.kind === "fresh" ? view.value : null,
+      },
+      ["pms/PmNextDue.tsx"],
+    ).show(() => ({
+      data: data(detail),
+      entry,
+      synced: false,
+      onOpenWorkOrder: () => {},
+      onSkip: (target: unknown) => skips.push(target),
+      onEdit: () => {},
+      onUndo: () => {},
+      onPush: () => {},
+    })),
+  );
+  return { drawn, skips };
+}
+
+beforeEach(() => {
+  mock.timers.enable({ apis: ["Date"], now: new Date(now) });
+});
+afterEach(() => {
+  mock.timers.reset();
+});
+
+describe("PM page: meter-only", () => {
+  it("draws Next due from this phone's readings, Opens at under None, and the meter settings", () => {
+    const { drawn } = page(entryOf(synced(noTime)));
+    const s = said(drawn);
+    assert.ok(s.includes("14,520 hr"), s.join(" | "));
+    assert.deepEqual(row(drawn, "Open work order"), [
+      "Open work order",
+      "None open",
+      "Opens at a confirmed 14,470 hr.",
+    ]);
+    assert.deepEqual(row(drawn, "Trigger"), ["Trigger", "Meter reading", null]);
+    assert.deepEqual(row(drawn, "Interval"), [
+      "Interval",
+      "Every 500 hr",
+      null,
+    ]);
+    assert.deepEqual(row(drawn, "Meter"), [
+      "Meter",
+      "Run hours · every 500 hr",
+      null,
+    ]);
+    assert.deepEqual(row(drawn, "Start reading"), [
+      "Start reading",
+      "14,020 hr",
+      null,
+    ]);
+    assert.deepEqual(row(drawn, "Lead"), ["Lead", "10% (50 hr)", null]);
+    assert.equal(row(drawn, "Start date"), undefined);
+    assert.equal(row(drawn, "Lead days"), undefined);
+    assert.equal(row(drawn, "Tolerance")?.[1], "10% each side");
+  });
+
+  it("shows the open order's reading and window, and offers its skip with the due reading", () => {
+    const { drawn, skips } = page(
+      entryOf(synced(noTime), { orders: [order()] }),
+    );
+    const open = row(drawn, "Open work order");
+    assert.equal(open?.[1], "WO-1240");
+    assert.match(String(open?.[2]), /14,520 hr/);
+    assert.match(String(open?.[2]), /14,470–14,570 hr/);
+    const skip = named(drawn, "SecondaryAction").find(
+      (a) => a.label === pmCopy.skip,
+    );
+    assert.ok(skip, "no Skip");
+    (skip.onPress as () => void)();
+    const [target] = skips as { due_reading: number; order: unknown }[];
+    assert.equal(target?.due_reading, 14_520);
+    assert.ok(target?.order);
+    assert.deepEqual(
+      model.skipWords(target as never, meterPage.readingOf("hr")).question,
+      "Skip cycle due 14,520 hr?",
+    );
+  });
+
+  it("shows no unit and no invented name when the meter isn't on this phone", () => {
+    const { drawn } = page(entryOf(synced(noTime), { meters: new Map() }));
+    assert.deepEqual(row(drawn, "Meter"), ["Meter", "Every 500", null]);
+    assert.deepEqual(row(drawn, "Lead"), ["Lead", "10% (50)", null]);
+    assert.ok(!said(drawn).some((s) => s.includes("Run hours")));
+  });
+
+  it("shows the server's meter note on Next due", () => {
+    const detail = {
+      meter_note: {
+        kind: "due_point_updated",
+        work_order: {
+          id: "e0000000-0000-4000-8000-000000000001",
+          code: "WO-1240",
+        },
+        from: 14_520,
+        to: 14_540,
+        confirmed_at: "2026-12-07T15:00:00.000Z",
+      },
+    };
+    const { drawn } = page(entryOf(synced(noTime)), detail);
+    const [note] = named(drawn, "Note");
+    assert.match(String(note?.body), /WO-1240/);
+    assert.match(String(note?.body), /14,540 hr/);
+  });
+
+  it("names the reading and how the cycle ended in history", () => {
+    const { drawn } = page(
+      entryOf(synced(noTime), {
+        outcomes: [
+          outcome({
+            due_reading: 14_020,
+            ended_reading: 14_010,
+          }),
+        ],
+      }),
+    );
+    const cycle = rows(drawn).find((r) => String(r[0]).includes("14,020 hr"));
+    assert.ok(cycle, JSON.stringify(rows(drawn)));
+    assert.match(String(cycle?.[2]), /WO-1101/);
+  });
+});
+
+describe("PM page: whichever comes first", () => {
+  it("lists both triggers with the combined lead and start date", () => {
+    const { drawn } = page(entryOf(synced()));
+    assert.deepEqual(row(drawn, "Trigger"), [
+      "Trigger",
+      "Whichever comes first",
+      null,
+    ]);
+    assert.deepEqual(row(drawn, "Interval"), [
+      "Interval",
+      "Every 90 days or 500 hr",
+      null,
+    ]);
+    assert.deepEqual(row(drawn, "Start date")?.[1], "Sat 14 Nov 2026");
+    assert.deepEqual(row(drawn, "Lead"), [
+      "Lead",
+      "7 days · 10% (50 hr)",
+      null,
+    ]);
+    assert.deepEqual(
+      row(drawn, "Open work order")?.[2],
+      "Opens at a confirmed 14,470 hr or on Fri 5 Feb, whichever comes first.",
+    );
+    const s = said(drawn);
+    assert.ok(s.includes("14,520 hr"), s.join(" | "));
+    assert.ok(
+      s.some((line) => line.includes("12 Feb")),
+      s.join(" | "),
+    );
+  });
+
+  it("sets the meter point when the cycle ends while a fixed order is open", () => {
+    const due = order({
+      pm: {
+        id: PM,
+        cycle_index: 1,
+        version: 1,
+        due_on: "2027-02-12",
+        tolerance_days: 9,
+        group_key: null,
+      },
+      pm_meter: undefined,
+    });
+    const { drawn } = page(
+      entryOf(synced({ next_due_reading: null, open_due_on: "2027-02-12" }), {
+        orders: [due],
+      }),
+    );
+    const s = said(drawn);
+    assert.ok(
+      s.includes(sessionText("session.pm-meter.next.meterLater")),
+      s.join(" | "),
+    );
+    assert.equal(row(drawn, "Open work order")?.[1], "WO-1240");
+  });
+
+  it("names the trigger that governed in history", () => {
+    const { drawn } = page(
+      entryOf(synced(), {
+        outcomes: [
+          outcome({
+            due_on: "2026-11-14",
+            due_reading: 14_020,
+            ended_reading: 14_010,
+            governing: "meter",
+            meter_share: 0.94,
+            time_share: 0.67,
+            meter_interval: 500,
+            time_interval_days: 90,
+          }),
+        ],
+      }),
+    );
+    const cycle = rows(drawn).find((r) => String(r[0]).includes("14,020 hr"));
+    assert.match(
+      String(cycle?.[2]),
+      /Meter governed: 94% of 500 hr vs 67% of 90 days/,
+    );
+  });
+});
+
+describe("PM page: time only reads as before", () => {
+  it("keeps the #518 Next due, None and schedule rows", () => {
+    const { drawn } = page(entryOf(timeOnly()));
+    assert.deepEqual(row(drawn, "Open work order"), [
+      "Open work order",
+      "None open",
+      null,
+    ]);
+    assert.deepEqual(row(drawn, "Trigger"), ["Trigger", "Time interval", null]);
+    assert.deepEqual(row(drawn, "Interval"), [
+      "Interval",
+      "Every 90 days",
+      null,
+    ]);
+    assert.equal(row(drawn, "Start date")?.[1], "Sat 14 Nov 2026");
+    assert.equal(row(drawn, "Lead days")?.[1], "7 days");
+    assert.equal(row(drawn, "Meter"), undefined);
+    assert.equal(row(drawn, "Next due")?.[0], "Next due");
+  });
+});
+
+describe("PM list row", () => {
+  const draw = (entry: ReturnType<typeof entryOf>) =>
+    last(
+      mount(world, "pms/PmsScreen.tsx", "PmRow", extra, [
+        "pms/PmDueLine.tsx",
+      ]).show(() => ({ view: entry.view, entry, onPress: () => {} })),
+    );
+  const label = (drawn: Drawn) =>
+    String(drawn.parts.find((p) => p.type === "Press")?.props.label);
+
+  it("reads a meter-only PM's interval, due reading and lead", () => {
+    const drawn = draw(entryOf(synced(noTime)));
+    assert.ok(said(drawn).includes("PM-0042 · Every 500 hr"));
+    assert.match(label(drawn), /Every 500 hr/);
+    assert.match(label(drawn), /14,520 hr/);
+    assert.doesNotMatch(label(drawn), /Not scheduled/);
+  });
+
+  it("names the likely first trigger on a combined PM, and none with no forecast", () => {
+    const likely = sessionText("session.pm-meter.likelyFirst");
+    assert.match(label(draw(entryOf(synced()))), new RegExp(likely));
+    const blind = draw(
+      entryOf(synced(), {
+        meters: new Map([[RUN_HOURS, info(14_280, null)]]),
+      }),
+    );
+    assert.doesNotMatch(label(blind), new RegExp(likely));
+    assert.match(label(blind), /14,520 hr/);
+  });
+
+  it("reads a time-only PM as on main", () => {
+    const entry = entryOf(timeOnly());
+    const drawn = draw(entry);
+    assert.ok(said(drawn).includes("PM-0042 · Every 90 days"));
+    assert.ok(said(drawn).includes(model.nextText(entry.view.next)));
+  });
+});
+
+describe("Version page settings", () => {
+  const draw = (snapshot: PmRow, meter: meterPage.MeterName | null) =>
+    last(
+      mount(world, "pms/PmPages.tsx", "ScheduleRows", extra).show(() => ({
+        snapshot,
+        meter,
+        data: { subTypes: [], crews: [], facts: { siteShare: 0.1 } },
+      })),
+    );
+  const assetMeters = new Map([[RUN_HOURS, { name: "Run hours", unit: "hr" }]]);
+
+  it("names the meter from the detail when its id matches, and shows the stored start reading", () => {
+    const meter = meterPage.versionMeter(
+      RUN_HOURS,
+      { id: RUN_HOURS, name: "Run hours (new)", unit: "hr" },
+      assetMeters,
+    );
+    const drawn = draw(synced({ ...noTime, start_reading: 13_900 }), meter);
+    assert.equal(row(drawn, "Meter")?.[1], "Run hours (new) · every 500 hr");
+    assert.equal(row(drawn, "Start reading")?.[1], "13,900 hr");
+    assert.equal(row(drawn, "Trigger")?.[1], "Meter reading");
+  });
+
+  it("falls back to the asset's meter, then to bare numbers", () => {
+    const old = "b0000000-0000-4000-8000-0000000000ff";
+    const fromAsset = meterPage.versionMeter(
+      RUN_HOURS,
+      { id: old, name: "Old meter", unit: "cycles" },
+      assetMeters,
+    );
+    assert.deepEqual(fromAsset, { name: "Run hours", unit: "hr" });
+    const gone = meterPage.versionMeter(old, null, assetMeters);
+    assert.equal(gone, null);
+    const drawn = draw(synced({ meter_id: old }), gone);
+    assert.equal(row(drawn, "Meter")?.[1], "Every 500");
+    assert.equal(row(drawn, "Lead")?.[1], "7 days · 10% (50)");
+    assert.equal(row(drawn, "Interval")?.[1], "Every 90 days or 500");
+  });
+
+  it("keeps a time-only version's rows", () => {
+    const drawn = draw(timeOnly(), null);
+    assert.equal(row(drawn, "Interval")?.[1], "Every 90 days");
+    assert.equal(row(drawn, "Lead days")?.[1], "7 days");
+    assert.equal(row(drawn, "Trigger"), undefined);
+  });
+});
+
+describe("PM form on a meter PM", () => {
+  const formParts = [
+    "ScreenBar",
+    "BarButton",
+    "KeyboardAvoidingView",
+    "BusyForm",
+    "ScrollView",
+    "Layer",
+    "FieldGroup",
+    "Field",
+    "ChoiceField",
+    "SegmentedField",
+    "PmTriggerSetup",
+    "PmMeterPreview",
+  ];
+  const announced: string[] = [];
+  const formExtra = {
+    ...extra,
+    ...meterForm,
+    pmFieldProblemText,
+    ...Object.fromEntries(formParts.map((name) => [name, stub(name)])),
+    useBottomInset: () => 0,
+    useBackground: () => "#fff",
+    useBack: () => {},
+    Keyboard: { dismiss: () => {} },
+    AccessibilityInfo: {
+      announceForAccessibility: (words: string) => announced.push(words),
+    },
+  };
+
+  function form(
+    over: {
+      meters?: readonly (typeof runHours)[];
+      answer?: unknown;
+      online?: boolean;
+    } = {},
+  ) {
+    const sent: unknown[] = [];
+    const add = { context: {}, asset: {}, actions: {} };
+    const entry = entryOf(synced(noTime));
+    const pms = {
+      today,
+      timeZone: "America/Chicago",
+      online: over.online ?? true,
+      facts: { siteShare: 0.1, assets: [asset] },
+      meters: {
+        of: () => over.meters ?? [runHours],
+        failed: false,
+        retry: () => {},
+        add: () => add,
+      },
+      may: { build: true, skip: true, apply: true, editTolerance: false },
+      api: {
+        update: async (_id: string, body: unknown) => {
+          sent.push(body);
+          return over.answer ?? { kind: "ok", value: {} };
+        },
+        create: async () => ({ kind: "unreachable" }),
+        detail: async () => ({ kind: "unreachable" }),
+      },
+      reads: { get: () => null },
+      subTypes: [],
+      crews: [],
+      onLost: () => {},
+    };
+    const saved: unknown[] = [];
+    const m = mount(world, "pms/PmForm.tsx", "PmForm", formExtra);
+    const props = () => ({
+      data: pms,
+      entry,
+      onSaved: (detail: unknown) => saved.push(detail),
+      onGone: () => {},
+      onClose: () => {},
+    });
+    const show = () => last(m.show(props));
+    return { show, sent, saved, add };
+  }
+
+  const setup = (drawn: Drawn) => named(drawn, "PmTriggerSetup")[0] ?? {};
+  const savePm = async (drawn: Drawn) => {
+    const bar = named(drawn, "ScreenBar")[0] as {
+      trailing: { props: { label: string; onPress: () => Promise<void> } };
+    };
+    assert.equal(bar.trailing.props.label, pmCopy.savePm);
+    await bar.trailing.props.onPress();
+  };
+
+  it("posts the meter trigger's settings and no time fields", async () => {
+    const f = form();
+    await savePm(f.show());
+    const [body] = f.sent as Record<string, unknown>[];
+    assert.ok(body, "nothing sent");
+    assert.equal(body.meter_id, RUN_HOURS);
+    assert.equal(body.meter_interval, 500);
+    assert.equal(body.start_reading, 14_020);
+    assert.equal(body.meter_lead_percent, 10);
+    assert.equal(body.interval_days ?? null, null);
+    assert.equal(f.saved.length, 1);
+  });
+
+  it("shows a server refusal at its meter field", async () => {
+    const f = form({
+      answer: {
+        kind: "refused",
+        error: { error: "bad_request", field: "meter_interval" },
+      },
+    });
+    await savePm(f.show());
+    const block = setup(f.show()).block as {
+      kind: string;
+      errors: Record<string, string>;
+    };
+    assert.equal(block.kind, "ready");
+    assert.equal(block.errors.meter_interval, pmCopy.fieldRefused);
+  });
+
+  it("offers Add meter for an asset with no meter, and holds the save", async () => {
+    const f = form({ meters: [] });
+    const drawn = f.show();
+    assert.equal((setup(drawn).block as { kind: string }).kind, "none");
+    assert.equal(setup(drawn).addMeter, f.add);
+    await savePm(drawn);
+    assert.equal(f.sent.length, 0);
+  });
+
+  it("offers no Add meter offline", () => {
+    const drawn = form({ meters: [], online: false }).show();
+    assert.equal(setup(drawn).addMeter, null);
+  });
+});

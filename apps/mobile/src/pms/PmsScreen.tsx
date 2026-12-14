@@ -670,7 +670,7 @@ function PmRow({
   const sync = entry?.node.sync ?? "synced";
   const interval = intervalText(view.pm);
   const due = entry ? dueLine(entry.due) : null;
-  const state = statePill(view);
+  const state = statePill(view, entry?.due);
   const last = view.last ? outcomePill(view.last.outcome) : null;
   const pill = sync === "synced" ? null : { ...stateTag(sync), reason: null };
   return (
@@ -1348,9 +1348,13 @@ function LastOutcomeRow({ last }: { last: PmOutcome | null }) {
 }
 
 function SettingRows({ rows }: { rows: readonly SettingRow[] }) {
-  return rows.map((row) => (
-    <InfoRow key={row.label} label={row.label} value={row.value} plain />
-  ));
+  return (
+    <>
+      {rows.map((row) => (
+        <InfoRow key={row.label} label={row.label} value={row.value} plain />
+      ))}
+    </>
+  );
 }
 
 function SkipSheet({
