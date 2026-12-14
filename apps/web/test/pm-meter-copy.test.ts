@@ -9,7 +9,6 @@ import {
 import {
   dueFooterText,
   dueRowText,
-  meterLastText,
   meterNoteText,
   meterOptionText,
   meterSettingRows,
@@ -58,7 +57,6 @@ describe("setup words (#519 Meter block)", () => {
     assert.equal(meterOptionText(run), "Run hours · last 14,280 hr");
     assert.equal(meterOptionText(starts), "Motor starts · No readings yet");
     assert.equal(meterOptionText(b), "Hour meter B · No confirmed reading yet");
-    assert.equal(meterLastText(run), "last 14,280 hr");
   });
 
   it("explains the start reading", () => {

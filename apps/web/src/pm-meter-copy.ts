@@ -85,15 +85,6 @@ export function meterOptionText(choice: PmMeterChoice) {
       });
 }
 
-/** The line under a closed select whose long name truncates: `last 14,280 hr`. */
-export function meterLastText(choice: PmMeterChoice) {
-  return choice.reading.kind === "confirmed"
-    ? session.t("session.pm-meter.lastShort", {
-        reading: readingText(choice.reading.value, choice.unit),
-      })
-    : noneText(choice.reading);
-}
-
 export function startHelpText(
   state: PmMeterReadingState | null,
   unit: string,
@@ -623,10 +614,6 @@ export function opensAtText(
 
 export function needsCheckText(count: number) {
   return t("web.meters.needsCheck", { count });
-}
-
-export function flaggedLeadText() {
-  return session.t("session.pm-meter.flagged.lead");
 }
 
 export function compactText(reason: PmNoForecast) {
