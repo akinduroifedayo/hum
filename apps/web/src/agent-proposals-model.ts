@@ -442,6 +442,21 @@ export function trayRows(
 }
 
 /**
+ * The queue just read, with the open proposal kept when someone else decided
+ * it: the block says who, and the person moves on when they're ready.
+ */
+export function keepOpen(
+  before: readonly AgentProposalQueueRow[],
+  read: readonly AgentProposalQueueRow[],
+  openId: string | null,
+): AgentProposalQueueRow[] {
+  const open = before.find((r) => r.id === openId);
+  return open && !read.some((r) => r.id === open.id)
+    ? [...read, open]
+    : [...read];
+}
+
+/**
  * My decisions the list still hides. One stays listed for me until its Undo
  * closes; one listed after that went back to waiting, so it shows again.
  */

@@ -192,16 +192,23 @@ async function readOrder(
   return res.rows[0] ?? null;
 }
 
-async function readProposal(
-  db: Db,
-  id: string,
-  lock = "",
-): Promise<ProposalRow | null> {
-  const res = await db.query<ProposalRow>(
-    `${PROPOSAL_SQL} WHERE p.id = $1 ${lock}`,
-    [id],
-  );
+async function readProposal(db: Db, id: string): Promise<ProposalRow | null> {
+  const res = await db.query<ProposalRow>(`${PROPOSAL_SQL} WHERE p.id = $1`, [
+    id,
+  ]);
   return res.rows[0] ?? null;
+}
+
+/**
+ * Locks a proposal, then reads it. One locking read isn't enough: after a wait
+ * Postgres re-reads the proposal but not the joined name of who decided it.
+ */
+async function lockProposal(
+  db: PoolClient,
+  id: string,
+): Promise<ProposalRow | null> {
+  await db.query("SELECT 1 FROM agent_proposal WHERE id = $1 FOR UPDATE", [id]);
+  return readProposal(db, id);
 }
 
 function fieldsOf(row: Pick<ProposalRow, "proposed">): AgentProposalField[] {
@@ -534,11 +541,12 @@ async function viewOf(
     let changed: AgentProposalRow["changed_since"] = null;
     const version = order?.field_versions[field] ?? 0;
     if (order && version > (row.base_versions[field] ?? 0)) {
+      // Later edits to other fields carry this version too: the first entry made it.
       const by = await db.query<{ by_name: string | null; at: Date }>(
         `SELECT e.actor_name AS by_name, e.created_at AS at FROM audit_entry e
          WHERE e.table_name = 'work_order' AND e.record_id = $1
            AND (e.after_value -> 'field_versions' ->> $2::text)::int = $3
-         ORDER BY e.created_at DESC, e.id DESC LIMIT 1`,
+         ORDER BY e.created_at, e.id LIMIT 1`,
         [order.id, field, version],
       );
       const found = by.rows[0];
@@ -1089,7 +1097,7 @@ export function createAgentProposalsService({
     personId: string,
     id: string,
   ): Promise<{ row: ProposalRow; access: Access }> {
-    const row = await readProposal(tx.client, id, "FOR UPDATE OF p");
+    const row = await lockProposal(tx.client, id);
     const access = row ? await accessTo(tx.client, personId, row) : null;
     if (!row || !access) throw new Refused({ error: "not_found" });
     if (access.agent)
@@ -1396,7 +1404,7 @@ export function createAgentProposalsService({
     const decider = first.rows[0]?.decided_by;
     if (!decider) return false;
     return withActor(pool, decider, async (tx) => {
-      const row = await readProposal(tx.client, id, "FOR UPDATE OF p");
+      const row = await lockProposal(tx.client, id);
       if (
         !row?.pending ||
         row.decided_by !== decider ||

@@ -28,6 +28,7 @@ import {
   confirmBody,
   decisionToast,
   earlierWord,
+  keepOpen,
   nextAfter,
   type PriorityChange,
   type ProposalPick,
@@ -141,16 +142,20 @@ export function AgentProposalsInbox({
 
   const queueAsked = useRef(0);
   const closed = useRef(new Set<string>());
+  const openId = useRef<string | null>(null);
+  openId.current = compact && !pushed ? null : (row?.id ?? null);
   const reloadQueue = useCallback(() => {
     const ask = ++queueAsked.current;
     void api.queue(siteId).then((result) => {
       if (ask !== queueAsked.current) return;
       if (result.ok) {
-        setQueue({
+        const read = result.value.proposals;
+        const open = openId.current;
+        setQueue((was) => ({
           kind: "loaded",
-          rows: result.value.proposals,
+          rows: was.kind === "loaded" ? keepOpen(was.rows, read, open) : read,
           at: Date.now(),
-        });
+        }));
         setGone((was) =>
           stillHidden(was, result.value.proposals, closed.current),
         );

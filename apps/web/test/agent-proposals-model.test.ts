@@ -16,6 +16,7 @@ import {
   earlierWord,
   editsOf,
   inboxBadge,
+  keepOpen,
   latestStaleRow,
   nextAfter,
   type ProposalPick,
@@ -602,6 +603,16 @@ describe("the Agent proposals tray", () => {
     assert.equal(nextAfter(shown, "b"), "c");
     assert.equal(nextAfter(shown, "c"), "b");
     assert.equal(nextAfter([shown[0] as AgentProposalQueueRow], "a"), null);
+  });
+
+  it("keeps the open proposal listed when someone else decides it", () => {
+    const left = rows.filter((r) => r.id !== "a");
+    const ids = (open: string | null, read = left) =>
+      trayRows(keepOpen(rows, read, open), null, new Set()).map((r) => r.id);
+    assert.deepEqual(ids("a"), ["a", "b", "c"]);
+    assert.deepEqual(ids("b"), ["b", "c"]);
+    assert.deepEqual(ids(null), ["b", "c"]);
+    assert.deepEqual(ids("a", rows), ["a", "b", "c"]);
   });
 
   it("titles a create with its place", () => {

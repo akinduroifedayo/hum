@@ -933,9 +933,14 @@ describe("outside agents' proposals (#572)", () => {
       }),
     ]);
     assert.deepEqual(answers.map((a) => a.status).sort(), [200, 409]);
+    const [won, lost] = [200, 409].map((s) =>
+      answers.findIndex((a) => a.status === s),
+    );
+    const late = answers[lost as number]?.body;
+    assert.equal(late?.error, "already_decided");
     assert.equal(
-      answers.find((a) => a.status === 409)?.body.error,
-      "already_decided",
+      late?.decided.by_name,
+      won === 0 ? "Priya Nair" : "Lena Okafor",
     );
     const updates = async () =>
       (
@@ -982,6 +987,11 @@ describe("outside agents' proposals (#572)", () => {
       scheduled_day: DAY_3,
     });
     assert.equal(moved.status, 200);
+    // A later edit to another field doesn't take over the name.
+    const other = await call(as("Priya"), "PATCH", `/api/work-orders/${wo}`, {
+      estimated_hours: 3,
+    });
+    assert.equal(other.status, 200);
 
     const stale = await call(
       as("Priya"),
