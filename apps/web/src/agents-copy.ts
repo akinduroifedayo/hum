@@ -3,7 +3,8 @@ import { t } from "@hum/i18n/web";
 /**
  * Every word outside agents show in People (DESIGN.md "Outside agents:
  * proposals and agent settings", #554), in their A1 form (#571): a key
- * works for the API only, and nothing about proposals, grants or read-only.
+ * works for the API and the MCP server (#574), and nothing about proposals,
+ * grants or read-only.
  */
 export const agentsCopy = {
   agents: t("web.agents-copy.agentsCopy.agents"),
@@ -40,7 +41,7 @@ export const agentsCopy = {
     t("web.agents-copy.agentsCopy.issuedBy", { day, name }),
   issuedOn: (day: string) => t("web.agents-copy.agentsCopy.issuedOn", { day }),
   noExpiry: t("web.agents-copy.agentsCopy.noExpiry"),
-  worksForApi: t("web.agents-copy.agentsCopy.worksForApi"),
+  worksForApi: t("web.agents-copy.agentsCopy.worksForApiV2"),
   lastUsed: (time: string) =>
     t("web.agents-copy.agentsCopy.lastUsed", { time }),
   notUsedYet: t("web.agents-copy.agentsCopy.notUsedYet"),
@@ -53,12 +54,12 @@ export const agentsCopy = {
 
   onceTitle: (name: string) =>
     t("web.agents-copy.agentsCopy.onceTitle", { name }),
-  onceHelp: t("web.agents-copy.agentsCopy.onceHelp"),
+  onceHelp: t("web.agents-copy.agentsCopy.onceHelpV2"),
   copy: t("web.agents-copy.agentsCopy.copy"),
 
   revokeTitle: (name: string) =>
     t("web.agents-copy.agentsCopy.revokeTitle", { name }),
-  revokeBody: t("web.agents-copy.agentsCopy.revokeBody"),
+  revokeBody: t("web.agents-copy.agentsCopy.revokeBodyV2"),
   keepKey: t("web.agents-copy.agentsCopy.keepKey"),
 
   lastActivity: t("web.agents-copy.agentsCopy.lastActivity"),
