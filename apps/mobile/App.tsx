@@ -35,6 +35,7 @@ import {
   saveSignIn,
   sendPendingSignOut,
 } from "./src/auth/storage";
+import { phoneCompliance } from "./src/pm-compliance/storage.ts";
 import { clearPushAccess, endPush } from "./src/push/phone";
 import { SignedIn } from "./src/SignedIn";
 import { ShellProvider } from "./src/shell/ui";
@@ -108,7 +109,10 @@ export function App() {
     dispatch({ type: "session-lost", error });
     void forgetToken();
     const lost = signedInAs.current;
-    if (lost) phoneWeekPms.clear(lost.server, lost.view.person.id);
+    if (lost) {
+      phoneCompliance.clear(lost.server, lost.view.person.id);
+      phoneWeekPms.clear(lost.server, lost.view.person.id);
+    }
     // Hum ended the push device with the session; the extension lets it go.
     void clearPushAccess();
   }, []);
@@ -223,6 +227,10 @@ export function App() {
             onSignOut={() => {
               const leave = async () => {
                 await endPush(platform, state.profile.server, state.token);
+                phoneCompliance.clear(
+                  state.profile.server,
+                  state.profile.view.person.id,
+                );
                 await holdSignOut(state.profile, state.token);
                 phoneWeekPms.clear(
                   state.profile.server,
@@ -255,6 +263,10 @@ export function App() {
             onLost={loseSession}
             onSignOut={async () => {
               await endPush(platform, state.profile.server, state.token);
+              phoneCompliance.clear(
+                state.profile.server,
+                state.profile.view.person.id,
+              );
               await holdSignOut(state.profile, state.token);
               phoneWeekPms.clear(
                 state.profile.server,

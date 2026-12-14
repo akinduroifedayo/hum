@@ -60,7 +60,7 @@ import {
   leadOn,
 } from "../flags/tip.ts";
 import { RoleSections, RoleTodayScreen } from "../home/RoleTodayScreen";
-import { roleTodayOf } from "../home/role-today.ts";
+import { type RoleTodayInput, roleTodayOf } from "../home/role-today.ts";
 import { inboxCopy, notificationCopy } from "../inbox/copy.ts";
 import { type InboxActions, InboxTab } from "../inbox/InboxTab";
 import type { Inbox, RecordRef } from "../inbox/model.ts";
@@ -78,6 +78,12 @@ import {
 import type { SwipeRead } from "../inbox/swipe-read.ts";
 import { useReadUndo } from "../inbox/use-read-undo.ts";
 import { type AssetsData, AssetsTab, useAssets } from "../locations/AssetsTab";
+import { PM_COMPLIANCE_START } from "../pm-compliance/model.ts";
+import {
+  PmComplianceReport,
+  useComplianceStore,
+} from "../pm-compliance/PmComplianceScreens";
+import type { ComplianceStore } from "../pm-compliance/store.ts";
 import { AssetPmsSection } from "../pms/AssetPmsSection";
 import { pmCopy } from "../pms/copy.ts";
 import { orderUnit } from "../pms/meter-page.ts";
@@ -1067,6 +1073,8 @@ export interface PhoneShellProps {
   ownRequests?: PhoneMyRequests | null;
   /** When this phone last pulled, for Today's saved-copy note (#861). */
   syncedAt?: number | null;
+  /** PM compliance at the open site, for a Manager who reads site records (#523). */
+  compliance?: ComplianceStore | null;
 }
 
 export function PhoneShell(props: PhoneShellProps) {
@@ -1106,6 +1114,7 @@ function Frame({
   onViewTypeDefaults,
   ownRequests,
   syncedAt = null,
+  compliance = null,
 }: PhoneShellProps) {
   const { colors, scheme, platform, fontScale } = useShell();
   const status = useShellStatus();
@@ -1169,6 +1178,8 @@ function Frame({
     siteId: string;
     pms: PmsOpen[];
   } | null>(null);
+  const [complianceSite, setComplianceSite] = useState<string | null>(null);
+  useComplianceStore(compliance);
 
   const site = currentSite(session);
   const held = session.rolesAt[session.currentSiteCode] ?? [];
@@ -1258,6 +1269,7 @@ function Frame({
     setWorkOrderOpenIn((was) => (was && was.siteId !== site.id ? null : was));
   }, [site.id]);
   const pmTrail = pms && pmTrailIn?.siteId === site.id ? pmTrailIn.pms : [];
+  const complianceOpen = compliance !== null && complianceSite === site.id;
   const pmList = pms?.facts.nodes;
   const workData = useMemo(
     () =>
@@ -1444,7 +1456,8 @@ function Frame({
     accessibilityHidden ||
     flagsOpen !== null ||
     workOrderOpen !== null ||
-    pmTrail.length > 0;
+    pmTrail.length > 0 ||
+    complianceOpen;
   const tipAnchored = flagTipShows({
     onAssetPage,
     slotIsFlag,
@@ -1833,9 +1846,9 @@ function Frame({
     />
   ) : null;
   // Today by role (#861): each duty's groups, from what the phone holds.
-  const roleToday =
+  const roleInput: RoleTodayInput | null =
     tab === "home"
-      ? roleTodayOf({
+      ? {
           shown: session,
           guest: Boolean(guest),
           personId: workOrders?.personId ?? "",
@@ -1875,8 +1888,10 @@ function Frame({
                   opens: true,
                 }
               : null,
-        })
+          pmCompliance: compliance?.summary(PM_COMPLIANCE_START) ?? null,
+        }
       : null;
+  const roleToday = roleInput ? roleTodayOf(roleInput) : null;
   const roleFrame = roleToday?.frame === "role" ? roleToday : null;
   const roleActions = {
     onOpenWorkOrder: (id: string) =>
@@ -1887,6 +1902,10 @@ function Frame({
       setMyRequestsSite(site.id);
     },
     onRetry: refreshToday,
+    onOpenCompliance: () => setComplianceSite(site.id),
+    onRetryCompliance: () => {
+      void compliance?.loadSummary(PM_COMPLIANCE_START);
+    },
   };
   const badges = tabBadges(layout, tabBadge);
   const openScreen = (id: ScreenId) => {
@@ -2234,16 +2253,20 @@ function Frame({
                   todaySource ? (
                     <TodayScreen
                       underTitle={myRequests}
-                      underPlate={
-                        roleToday && roleToday.sections.length > 0 ? (
+                      underPlate={(plateInProgress) => {
+                        const under = roleInput
+                          ? roleTodayOf({ ...roleInput, plateInProgress })
+                          : null;
+                        return under && under.sections.length > 0 ? (
                           <RoleSections
-                            key={roleToday.key}
-                            sections={roleToday.sections}
+                            key={under.key}
+                            sections={under.sections}
+                            timeZone={site.time_zone}
                             existing={null}
                             {...roleActions}
                           />
-                        ) : null
-                      }
+                        ) : null;
+                      }}
                       data={workOrders}
                       source={todaySource}
                       starting={startingAtSite === site.id}
@@ -2485,6 +2508,29 @@ function Frame({
           }
         />
       ) : null}
+      {compliance && complianceOpen ? (
+        <PmComplianceReport
+          key={site.id}
+          store={compliance}
+          siteName={site.name}
+          timeZone={site.time_zone}
+          online={status.connection === "online"}
+          covered={pmTrail.length > 0 || workOrderOpen !== null}
+          onClose={() => setComplianceSite(null)}
+          onOpenPm={
+            pms
+              ? (pmId, back) =>
+                  setPmTrailIn((was) => ({
+                    siteId: site.id,
+                    pms: [
+                      ...(was?.siteId === site.id ? was.pms : []),
+                      { pmId, order: null, back },
+                    ],
+                  }))
+              : null
+          }
+        />
+      ) : null}
       {pms
         ? pmTrail.map((open, at) => (
             <Layer
@@ -2495,6 +2541,7 @@ function Frame({
                 data={pms}
                 startAt={open.pmId}
                 from={open.order ? "work" : "more"}
+                back={open.back}
                 asset={open.asset}
                 onOpenWorkOrder={(id, pmCode) =>
                   setWorkOrderOpen({ kind: "page", id, fromPm: pmCode })

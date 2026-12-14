@@ -172,6 +172,10 @@ import { meterLoad, type Scan, scanOf } from "./meters/view.ts";
 import { newPeopleMemory } from "./people/model.ts";
 import { PeopleScreen } from "./people/PeopleScreen";
 import { shareLink } from "./people/ui";
+import { complianceApi } from "./pm-compliance/api.ts";
+import { PM_COMPLIANCE_START } from "./pm-compliance/model.ts";
+import { phoneCompliance } from "./pm-compliance/storage.ts";
+import { complianceStore } from "./pm-compliance/store.ts";
 import { pmsApi } from "./pms/api.ts";
 import { pmReadCache } from "./pms/contents.ts";
 import { pmDraftsApi } from "./pms/drafts/api.ts";
@@ -730,6 +734,33 @@ export function SignedIn({
     [server, personId, siteId],
   );
   const diskCatalog = useMemo(() => typeCache?.list() ?? null, [typeCache]);
+  const readsCompliance =
+    session !== null &&
+    !guest &&
+    held.includes("Manager") &&
+    mayHere(session, "readSiteRecords");
+  const compliance = useMemo(
+    () =>
+      siteId && readsCompliance
+        ? complianceStore({
+            api: complianceApi(server, token, siteId),
+            cache: phoneCompliance.cache({ server, personId, siteId }),
+            now: Date.now,
+            onLost: (error) => callbacks.current.onLost(error),
+          })
+        : null,
+    [server, token, personId, siteId, readsCompliance],
+  );
+  useEffect(() => () => compliance?.close(), [compliance]);
+  useEffect(() => {
+    if (!compliance || connection !== "online" || networkDown) return;
+    const load = () => void compliance.loadSummary(PM_COMPLIANCE_START);
+    load();
+    const foreground = AppState.addEventListener("change", (now) => {
+      if (now === "active") load();
+    });
+    return () => foreground.remove();
+  }, [compliance, connection, networkDown]);
   const cached = catalog?.scope === typesScope ? catalog.saved : diskCatalog;
   const types = mayReadRecords ? (cached?.value.types ?? null) : null;
   const typesCount = types ? pickableAssetTypes(types).length : null;
@@ -2474,6 +2505,7 @@ export function SignedIn({
             }}
             flags={flags}
             syncedAt={profile.syncedAt}
+            compliance={compliance}
             workOrders={workOrders}
             pms={pms}
             onViewTypeDefaults={

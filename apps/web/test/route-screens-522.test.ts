@@ -156,7 +156,7 @@ const text = (html: string) =>
 function html(
   screen:
     | { kind: "list" | "new_route" }
-    | { kind: "page" | "setup"; id: string },
+    | { kind: "page" | "setup"; id: string; from?: "pm-compliance" },
   at: At = {},
 ): string {
   const pms = {
@@ -229,6 +229,7 @@ function html(
       onOpenWorkOrder: none,
       onOpenAsset: none,
       onDirty: none,
+      onBackToReport: none,
       // biome-ignore lint/suspicious/noExplicitAny: a fake of the hooks' state
     } as any),
   );
@@ -345,6 +346,16 @@ describe("the route page (#522)", () => {
       /Route · Packaging › Line 3 · 4 checkpoints · Every 7 days/,
     );
     assert.match(shown, /Walked in this order · one work order per cycle/);
+  });
+
+  it("leads back to the PM compliance report when it was opened there (#523)", () => {
+    const from = "pm-compliance" as const;
+    const route = routeDetail();
+    const opened = show({ kind: "page", id: ROUTE, from }, { route });
+    assert.match(opened, /^PM compliance Line 3 weekly walk/);
+    assert.match(page(route), /^PMs Line 3 weekly walk/);
+    const loading = show({ kind: "page", id: ROUTE, from });
+    assert.match(loading, /^PM compliance/);
   });
 
   it("counts the open order without what was left out", () => {

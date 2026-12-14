@@ -22,7 +22,12 @@ import type { IconId } from "./shell-model.ts";
 export type PmScreen =
   | { kind: "list" }
   | { kind: "stale" }
-  | { kind: "page"; id: string }
+  | {
+      kind: "page";
+      id: string;
+      /** Opened from the PM compliance report: Back returns to it. */
+      from?: "pm-compliance";
+    }
   | { kind: "setup"; id: string | null; asset?: string }
   /** A route's own page is `page`: its PM id alone opens it (#522). */
   | { kind: "new_route" }

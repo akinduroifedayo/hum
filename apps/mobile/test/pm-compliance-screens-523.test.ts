@@ -1,0 +1,651 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import type { PmComplianceCyclesAnswer, PmCycleOutcome } from "@hum/session";
+import * as session from "@hum/session";
+import type { Answer } from "../src/auth/api.ts";
+import type { ComplianceError } from "../src/pm-compliance/api.ts";
+import { complianceCache } from "../src/pm-compliance/cache.ts";
+import * as copy from "../src/pm-compliance/copy.ts";
+import * as model from "../src/pm-compliance/model.ts";
+import { complianceStore } from "../src/pm-compliance/store.ts";
+import { type Drawn, h, mount, type World } from "./render-bar.ts";
+
+// The #523 phone report drawn over its real store, with the API answering as
+// the server does: `due` asks for no outcome, so left-out cycles come too.
+
+const { PM_COMPLIANCE_START } = model;
+
+const cycle = (
+  outcome: PmCycleOutcome,
+  over: Record<string, unknown> = {},
+) => ({
+  pm: {
+    id: `pm-${outcome}`,
+    number: "PM-0121",
+    name: `Service ${outcome}`,
+    kind: "asset",
+    mode: "fixed",
+  },
+  asset: { id: "as1", name: "Case Sealer CS-3", code: "CS-3" },
+  crew: { id: "c1", name: "Packaging crew" },
+  cycle: 1,
+  due_on: "2026-11-20",
+  due_reading: null,
+  on: "2026-11-20",
+  outcome,
+  still_open: false,
+  work_order: null,
+  done_on: null,
+  window_closed_on: null,
+  days_after_window: null,
+  reason: null,
+  by: null,
+  at: null,
+  ...over,
+});
+
+const route = (asset: string) =>
+  cycle("on_time", {
+    pm: {
+      id: "route",
+      number: "PM-0300",
+      name: "Compressor round",
+      kind: "route",
+      mode: "fixed",
+    },
+    asset: { id: asset, name: `Air Compressor ${asset}`, code: asset },
+    done_on: "2026-11-20",
+  });
+
+const range = { from: "2026-11-13", to: "2026-12-12", today: "2026-12-12" };
+const definition = { metric: "Metric words.", target: null, route: "Route." };
+const everyCycle = session.parsePmComplianceCyclesAnswer({
+  range,
+  definition,
+  cycles: [
+    route("AC-1"),
+    route("AC-2"),
+    cycle("late", { done_on: "2026-11-24", still_open: true }),
+    cycle("paused"),
+    cycle("switched_off"),
+  ],
+});
+
+const totals = {
+  due: 3,
+  left_out: 2,
+  rate: 67,
+  counts: {
+    on_time: 2,
+    early: 0,
+    late: 1,
+    overdue: 0,
+    skipped: 0,
+    paused: 1,
+    switched_off: 1,
+  },
+  shares: { on_time: 67, early: 0, late: 33, overdue: 0, skipped: 0 },
+};
+const report = session.parsePmComplianceAnswer({
+  range,
+  site: {
+    ...totals,
+    target: null,
+    state: "no_target_set",
+    more_on_time_needed: null,
+  },
+  crews: [{ crew: { id: "c1", name: "Packaging crew" }, ...totals }],
+  assets: [],
+  switched_off: { pms: 0, cycles: 0, list: [] },
+  assets_with_cycles: 0,
+  definition,
+});
+
+type Reply<T> = Answer<T, ComplianceError>;
+const refused = { kind: "refused", error: { error: "not_found" } } as const;
+
+function phone() {
+  const saved = new Map<string, string>();
+  const cache = complianceCache(
+    {
+      get: (key) => saved.get(key) ?? null,
+      set: (key, value) => void saved.set(key, value),
+      clear: () => saved.clear(),
+    },
+    { server: "https://hum.example.test", personId: "p1", siteId: "s1" },
+  );
+  const replies = {
+    summary: { kind: "ok", value: report } as Reply<typeof report>,
+    cycles: {
+      kind: "ok",
+      value: everyCycle,
+    } as Reply<PmComplianceCyclesAnswer>,
+  };
+  const store = complianceStore({
+    api: {
+      summary: async () => replies.summary,
+      cycles: async () => replies.cycles,
+    },
+    cache,
+    now: () => 1,
+    onLost: () => assert.fail("no session ends here"),
+  });
+  return { store, replies, saved };
+}
+
+const stub = (name: string) =>
+  ({
+    [name]: (props: Record<string, unknown>) =>
+      h("View", { children: props.children ?? [] }),
+  })[name];
+const parts = [
+  "EmptyBlock",
+  "FormSheet",
+  "InfoRow",
+  "Layer",
+  "LoadFailedNote",
+  "MetaLine",
+  "Note",
+  "OptionSheet",
+  "PrimaryButton",
+  "PushedPage",
+  "SecondaryAction",
+  "Section",
+  "SkeletonBars",
+  "SkeletonRows",
+];
+const extra = {
+  iconSize: { small: 16 },
+  useBottomInset: () => 24,
+  ...session,
+  ...copy,
+  ...model,
+  LEFT_OUT: ["paused", "switched_off"],
+  noStore: {},
+  nativeLift: () => ({}),
+  tabLabels: { home: "Home" },
+  usePad: () => ({}),
+  useSyncExternalStore: (_: unknown, version: () => number) => version(),
+  ...Object.fromEntries(parts.map((name) => [name, stub(name)])),
+};
+const world: World = {
+  platform: "ios",
+  fontScale: 1,
+  width: 390,
+  sync: { kind: "synced" } as never,
+};
+
+const named = (drawn: Drawn, name: string) =>
+  drawn.parts
+    .filter((p) => typeof p.type === "function" && p.type.name === name)
+    .map((p) => p.props);
+
+const said = (drawn: Drawn) =>
+  drawn.parts
+    .filter((p) => p.type === "HumText")
+    .map((p) => p.props.children)
+    .filter((words) => typeof words === "string");
+
+/** The state in place of what didn't load, top to bottom. */
+function failedLoad(drawn: Drawn) {
+  const pages = drawn.parts.filter((p) => p.path.endsWith("/LoadFailed"));
+  assert.equal(pages.length, 1);
+  const at = `${pages[0]?.path}>`;
+  const inside = drawn.parts.filter((p) => p.path.startsWith(at));
+  const button = named({ ...drawn, parts: inside }, "PrimaryButton")[0];
+  return {
+    words: [
+      ...said({ ...drawn, parts: inside }),
+      ...(button ? [button.label] : []),
+    ],
+    icons: inside.filter((p) => p.type === "Icon").map((p) => p.props.name),
+    retry: () => {
+      assert.ok(button);
+      (button.onPress as () => void)();
+    },
+  };
+}
+
+function opened(
+  store: ReturnType<typeof phone>["store"],
+  online = true,
+  platform: World["platform"] = "ios",
+  more: Record<string, unknown> = {},
+) {
+  const m = mount(
+    { ...world, platform },
+    "pm-compliance/PmComplianceScreens.tsx",
+    "PmComplianceReport",
+    { ...extra, ...more },
+  );
+  const props = {
+    store,
+    siteName: "Dallas Plant 02",
+    timeZone: "America/Chicago",
+    online,
+    covered: false,
+    onClose: () => {},
+    onOpenPm: () => {},
+  };
+  return async (now = online) => {
+    props.online = now;
+    m.show(() => props);
+    await new Promise((done) => setImmediate(done));
+    const drawn = m.show(() => props).at(-1);
+    assert.ok(drawn);
+    return drawn;
+  };
+}
+
+const openDue = (drawn: Drawn) => {
+  const row = named(drawn, "InfoRow").find(
+    (p) => p.label === copy.cyclesTitle("due"),
+  );
+  assert.ok(row);
+  (row.onPress as () => void)();
+};
+
+const openCrew = (drawn: Drawn) => {
+  const row = named(drawn, "InfoRow").find((p) => p.label === "Packaging crew");
+  assert.ok(row);
+  (row.onPress as () => void)();
+};
+
+describe("the PM compliance report on a phone", () => {
+  it("opens only the due cycles from Due cycles, as many as its count", async () => {
+    const { store } = phone();
+    const show = opened(store);
+    openDue(await show());
+    const drawn = await show();
+    const rows = named(drawn, "CycleRow").map(
+      (p) => (p.cycle as { outcome: string }).outcome,
+    );
+    assert.deepEqual(rows, ["on_time", "on_time", "late"]);
+    assert.equal(rows.length, report.site.due);
+    const page = named(drawn, "PushedPage").find(
+      (p) => p.title === copy.cyclesTitle("due"),
+    );
+    assert.match(String(page?.detail), /^3 cycles/);
+  });
+
+  it("keeps two stops of one route cycle apart", async () => {
+    const { store } = phone();
+    const show = opened(store);
+    openDue(await show());
+    const keys = named(await show(), "CycleRow").map((p) => p.key);
+    assert.equal(new Set(keys).size, keys.length);
+  });
+
+  it("says a refresh failed above the numbers it keeps, and tries again", async () => {
+    const { store, replies } = phone();
+    await store.loadSummary(PM_COMPLIANCE_START);
+    replies.summary = { kind: "unreachable" };
+    const show = opened(store);
+    const failed = await show();
+    assert.equal(named(failed, "ReportBody").length, 1);
+    const { words, icons, retry } = failedLoad(failed);
+    assert.deepEqual(words, [
+      "Load failed",
+      "Couldn’t load PM compliance",
+      "Nothing was changed. The range stays at Last 30 days.",
+      "Try again",
+    ]);
+    assert.deepEqual(icons, ["alert"]);
+    replies.summary = { kind: "ok", value: report };
+    retry();
+    const back = await show();
+    assert.equal(named(back, "LoadFailed").length, 0);
+    assert.equal(named(back, "ReportBody").length, 1);
+  });
+
+  it("drops the report and every copy when Hum refuses its cycles", async () => {
+    const { store, replies, saved } = phone();
+    const show = opened(store);
+    const first = await show();
+    assert.ok(saved.size > 0);
+    replies.summary = refused;
+    replies.cycles = refused;
+    openDue(first);
+    const drawn = await show();
+    assert.equal(named(drawn, "ReportBody").length, 0);
+    assert.equal(named(drawn, "CycleRow").length, 0);
+    assert.equal(saved.size, 0);
+    assert.equal(store.summary(PM_COMPLIANCE_START).status, "gone");
+  });
+
+  it("keeps the report when only one list of cycles is refused", async () => {
+    const { store, replies } = phone();
+    const show = opened(store);
+    const first = await show();
+    replies.cycles = refused;
+    openDue(first);
+    const drawn = await show();
+    assert.equal(named(drawn, "ReportBody").length, 1);
+    assert.equal(store.summary(PM_COMPLIANCE_START).status, "ok");
+  });
+
+  it("says a first load failed, for the report and for its cycles", async () => {
+    const { store, replies } = phone();
+    replies.summary = { kind: "unreachable" };
+    const show = opened(store);
+    const first = await show();
+    assert.equal(named(first, "ReportSkeleton").length, 0);
+    const { retry } = failedLoad(first);
+    replies.summary = { kind: "ok", value: report };
+    replies.cycles = { kind: "unreachable" };
+    retry();
+    openDue(await show());
+    assert.deepEqual(failedLoad(await show()).words.slice(0, 2), [
+      "Load failed",
+      "Couldn’t load these cycles",
+    ]);
+  });
+
+  it("says offline what loads once there is a connection", async () => {
+    const { store } = phone();
+    const cold = await opened(store, false)();
+    const { words, icons } = failedLoad(cold);
+    assert.deepEqual(words, [
+      "Couldn’t load PM compliance",
+      "Connect to Hum to load PM compliance.",
+    ]);
+    assert.deepEqual(icons, ["no-connection"]);
+    assert.equal(named(cold, "OfflineLines").length, 0);
+    await store.loadSummary(PM_COMPLIANCE_START);
+    const show = opened(store, false);
+    openDue(await show());
+    const cycles = failedLoad(await show());
+    assert.deepEqual(cycles.words, [
+      "Couldn’t load these cycles",
+      "Connect to Hum to load these cycles.",
+    ]);
+    assert.deepEqual(cycles.icons, ["no-connection"]);
+  });
+
+  it("keeps a crew's numbers offline under when they loaded", async () => {
+    const show = opened(phone().store);
+    openCrew(await show());
+    const list = (drawn: Drawn) =>
+      drawn.parts.filter((p) => p.path.includes("ListPage"));
+    const online = await show();
+    assert.equal(
+      named({ ...online, parts: list(online) }, "OfflineLines").length,
+      0,
+    );
+    const offline = await show(false);
+    const parts = { ...offline, parts: list(offline) };
+    assert.equal(named(parts, "OfflineLines")[0]?.savedAt, 1);
+    assert.equal(named(parts, "GroupNumbers").length, 1);
+  });
+
+  it("says access ended on a crew's page too", async () => {
+    const { store, replies } = phone();
+    const show = opened(store);
+    openCrew(await show());
+    replies.summary = refused;
+    await store.loadSummary(PM_COMPLIANCE_START);
+    const drawn = await show();
+    const parts = drawn.parts.filter((p) => p.path.includes("ListPage"));
+    assert.equal(named({ ...drawn, parts }, "AccessEnded").length, 1);
+    assert.equal(named({ ...drawn, parts }, "EmptyBlock").length, 0);
+  });
+
+  it("closes the range menu when the connection drops", async () => {
+    const show = opened(phone().store);
+    const button = named(await show(), "RangeButton")[0];
+    assert.ok(button);
+    (button.onPress as () => void)();
+    assert.equal(named(await show(), "OptionSheet").length, 1);
+    await show(false);
+    assert.equal(named(await show(false), "OptionSheet").length, 0);
+    assert.equal(named(await show(true), "OptionSheet").length, 0);
+  });
+
+  it("says a failed refresh in Android's Snackbar, and a failed first load on the page", async () => {
+    const { store, replies } = phone();
+    replies.summary = { kind: "unreachable" };
+    const show = opened(store, true, "android");
+    const first = await show();
+    assert.equal(named(first, "RefreshFailed").length, 0);
+    const { retry } = failedLoad(first);
+    replies.summary = { kind: "ok", value: report };
+    retry();
+    await show();
+    replies.summary = { kind: "unreachable" };
+    await store.loadSummary(PM_COMPLIANCE_START);
+    const drawn = await show();
+    assert.equal(named(drawn, "LoadFailed").length, 0);
+    assert.equal(named(drawn, "ReportBody").length, 1);
+    const bar = named(drawn, "LoadFailedNote")[0];
+    assert.equal(bar?.title, "Couldn’t load PM compliance");
+    assert.equal(typeof bar?.snackbarBottom, "number");
+    // Outside the page, whose content scrolls.
+    const at = drawn.parts.find((p) => p.path.endsWith("/RefreshFailed"));
+    assert.ok(at && !at.path.includes("PushedPage"));
+  });
+
+  it("names the site under the title", async () => {
+    const page = named(await opened(phone().store)(), "PushedPage")[0];
+    assert.equal(page?.detail, "Dallas Plant 02 · Whole site");
+  });
+});
+
+const noCounts = {
+  on_time: 0,
+  early: 0,
+  late: 0,
+  overdue: 0,
+  skipped: 0,
+  paused: 0,
+  switched_off: 0,
+};
+const compressor = { id: "as1", name: "Air Compressor AC-2", code: "AC-2" };
+
+/** A report whose site, one crew and one asset all have the same totals. */
+const reportOf = (over: Record<string, unknown>, target: number | null) => {
+  const all = { ...totals, ...over };
+  return session.parsePmComplianceAnswer({
+    range,
+    site: {
+      ...all,
+      target,
+      state:
+        target === null
+          ? "no_target_set"
+          : all.rate === null
+            ? "no_data"
+            : "below_target",
+      more_on_time_needed: null,
+    },
+    crews: [{ crew: { id: "c1", name: "Packaging crew" }, ...all }],
+    assets: [{ asset: compressor, ...all }],
+    switched_off: { pms: 0, cycles: 0, list: [] },
+    assets_with_cycles: 1,
+    definition,
+  });
+};
+const zeroLeft = { ...totals.counts, paused: 0, switched_off: 0 };
+const loaded = reportOf({}, null);
+const withZeros = reportOf({ left_out: 0, counts: zeroLeft }, null);
+const nothingDue = (target: number | null, paused = 1) =>
+  reportOf(
+    {
+      due: 0,
+      left_out: paused,
+      rate: null,
+      counts: { ...noCounts, paused },
+      shares: {
+        on_time: null,
+        early: null,
+        late: null,
+        overdue: null,
+        skipped: null,
+      },
+    },
+    target,
+  );
+
+/** The parts drawn inside the first component called `name`. */
+function within(drawn: Drawn, name: string): Drawn {
+  const at = drawn.parts.find(
+    (p) => typeof p.type === "function" && p.type.name === name,
+  )?.path;
+  assert.ok(at, `${name} is drawn`);
+  return { ...drawn, parts: drawn.parts.filter((p) => p.path.startsWith(at)) };
+}
+
+const outcomeRows = (drawn: Drawn) =>
+  drawn.parts
+    .filter((p) => typeof p.type === "function" && p.type.name === "OutcomeRow")
+    .map((row) => {
+      const inside = drawn.parts.filter((p) =>
+        p.path.startsWith(`${row.path}>`),
+      );
+      return {
+        outcome: row.props.outcome as string,
+        count: row.props.count as number,
+        ink: inside.find((p) => p.type === "HumText")?.props.color,
+        press: inside.find((p) => p.type === "Press")?.props.onPress as
+          | (() => void)
+          | undefined,
+      };
+    });
+
+const everyOutcome = [
+  "on_time",
+  "early",
+  "late",
+  "overdue",
+  "skipped",
+  "paused",
+  "switched_off",
+];
+
+/** All seven rows show; the ones in `live` open, the others are muted. */
+function assertRows(drawn: Drawn, live: string[]) {
+  const rows = outcomeRows(drawn);
+  assert.deepEqual(
+    rows.map((r) => r.outcome),
+    everyOutcome,
+  );
+  for (const row of rows) {
+    const opens = live.includes(row.outcome);
+    assert.equal(row.count > 0, opens, row.outcome);
+    assert.equal(row.press !== undefined, opens, row.outcome);
+    assert.equal(row.ink, opens ? "textPrimary" : "textMuted", row.outcome);
+  }
+}
+
+/** The shell with each colour as its own name, so a row's ink can be read. */
+const inks = (platform: World["platform"]) => ({
+  useShell: () => ({
+    colors: new Proxy({}, { get: (_, name) => name }),
+    platform,
+    scheme: "light",
+  }),
+});
+
+/** Opens the report, then its crew's, its asset's and one number's page. */
+async function walk(
+  platform: World["platform"],
+  answer: typeof report,
+  number: PmCycleOutcome,
+  online = true,
+) {
+  const { store, replies } = phone();
+  replies.summary = { kind: "ok", value: answer };
+  replies.cycles = {
+    kind: "ok",
+    value: {
+      ...everyCycle,
+      cycles: everyCycle.cycles.filter((c) => c.outcome === number),
+    },
+  };
+  if (!online) {
+    await store.loadSummary(PM_COMPLIANCE_START);
+    await store.loadCycles(PM_COMPLIANCE_START, {
+      number,
+      group: { kind: "site" },
+    });
+  }
+  const start = async () => {
+    const show = opened(store, online, platform, inks(platform));
+    return { show, first: await show() };
+  };
+  const group = async (name: string) => {
+    const { show, first } = await start();
+    const row = named(first, "InfoRow").find((p) => p.label === name);
+    assert.ok(row, name);
+    (row.onPress as () => void)();
+    return within(await show(), "ListPage");
+  };
+  const { show, first } = await start();
+  const row = outcomeRows(first).find((r) => r.outcome === number);
+  assert.ok(row?.press, number);
+  row.press();
+  return {
+    report: first,
+    crew: await group("Packaging crew"),
+    asset: await group(compressor.name),
+    cycles: within(await show(), "CyclesPage"),
+  };
+}
+
+const counted = ["on_time", "late"];
+
+for (const platform of ["ios", "android"] as const)
+  describe(`every page of the report on ${platform}`, () => {
+    it("shows its numbers once loaded", async () => {
+      const pages = await walk(platform, loaded, "late");
+      for (const page of [pages.report, pages.crew, pages.asset]) {
+        assertRows(page, [...counted, "paused", "switched_off"]);
+        assert.equal(named(page, "OfflineLines").length, 0);
+      }
+      assert.ok(said(pages.report).includes("67%"));
+      assert.ok(said(pages.report).includes("No target set"));
+      assert.equal(named(pages.cycles, "CycleRow").length, 1);
+      assert.ok(said(pages.cycles).includes("Late · done 24 Nov"));
+    });
+
+    it("keeps Paused and Switched off, muted, when nothing was left out", async () => {
+      const pages = await walk(platform, withZeros, "late");
+      for (const page of [pages.report, pages.crew, pages.asset])
+        assertRows(page, counted);
+      assert.equal(named(pages.cycles, "CycleRow").length, 1);
+    });
+
+    it("says No target set when nothing fell due, and never a share", async () => {
+      const pages = await walk(platform, nothingDue(null), "paused");
+      const words = said(within(pages.report, "NumberCard"));
+      assert.equal(words[0], "No PM cycles fell due");
+      assert.equal(words.filter((w) => w === "No target set").length, 1);
+      assert.ok(!said(pages.report).some((w) => String(w).includes("%")));
+      for (const page of [pages.report, pages.crew, pages.asset])
+        assertRows(page, ["paused"]);
+      for (const page of [pages.crew, pages.asset])
+        assert.ok(!said(page).includes("No target set"));
+      assert.equal(named(pages.cycles, "CycleRow").length, 1);
+
+      const { store, replies } = phone();
+      replies.summary = { kind: "ok", value: nothingDue(95, 0) };
+      const aimed = await opened(store, true, platform)();
+      const card = said(within(aimed, "NumberCard"));
+      assert.ok(card.includes("target at least 95%"));
+      assert.ok(!card.includes("No target set"));
+      assert.deepEqual(
+        outcomeRows(aimed).map((r) => [r.outcome, r.press]),
+        everyOutcome.map((outcome) => [outcome, undefined]),
+      );
+    });
+
+    it("keeps saved numbers offline under when they loaded", async () => {
+      const pages = await walk(platform, loaded, "late", false);
+      for (const page of Object.values(pages))
+        assert.equal(named(page, "OfflineLines")[0]?.savedAt, 1);
+      for (const page of [pages.report, pages.crew, pages.asset])
+        assertRows(page, [...counted, "paused", "switched_off"]);
+      assert.ok(said(pages.report).includes("67%"));
+      assert.equal(named(pages.report, "RangeButton").length, 0);
+      assert.equal(named(pages.cycles, "CycleRow").length, 1);
+    });
+  });

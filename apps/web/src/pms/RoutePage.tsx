@@ -53,7 +53,8 @@ export function RoutePage({
   timeZone,
   notify,
   onOpenWorkOrder,
-}: PageProps & { detail: RouteDetail }) {
+  onBack,
+}: PageProps & { detail: RouteDetail; onBack?: () => void }) {
   const heading = useHeading<HTMLHeadingElement>();
   const today = siteToday(new Date(), timeZone);
   const view = routeDetailView(detail);
@@ -78,7 +79,7 @@ export function RoutePage({
 
   return (
     <section className="shell-sheet pm-sheet route-page">
-      <Crumbs pms={pms} current={pm.title} />
+      <Crumbs pms={pms} current={pm.title} onBack={onBack} />
       <div className="pm-body">
         <div className="pm-nameplate">
           <div className="pm-nameplate-text">

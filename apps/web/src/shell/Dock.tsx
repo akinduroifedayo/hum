@@ -491,7 +491,12 @@ export function Dock({
     go: () => {
       const message = moduleMessage(m);
       if (message) notify(message);
-      else if (m.id === "work-orders" || m.id === "assets" || m.id === "pms")
+      else if (
+        m.id === "work-orders" ||
+        m.id === "assets" ||
+        m.id === "pms" ||
+        m.id === "reports"
+      )
         onPage(m.id);
     },
   });

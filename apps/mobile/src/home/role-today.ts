@@ -3,6 +3,7 @@ import {
   type Action,
   addDays,
   dayLabel,
+  type PmComplianceAnswer,
   type Role,
   readinessCheckLabels,
   type Session,
@@ -16,6 +17,9 @@ import {
   weekStartOf,
   workOrderStatusLabels,
 } from "@hum/session";
+import { complianceCopy, rangeText } from "../pm-compliance/copy.ts";
+import { look, PM_COMPLIANCE_START } from "../pm-compliance/model.ts";
+import type { Slot } from "../pm-compliance/store.ts";
 import {
   codeOf,
   type PhoneSchedule,
@@ -157,6 +161,16 @@ export type RoleSection =
       rows: ReviewRow[];
       quiet: string | null;
     }
+  | {
+      kind: "pmCompliance";
+      state: SectionState;
+      answer: PmComplianceAnswer | null;
+      savedAt: number | null;
+      lifted: boolean;
+      tone: "amber" | "clear" | null;
+      note: "offline" | "failed" | null;
+      period: string | null;
+    }
   | { kind: "existing" };
 
 export type RoleSectionKind = RoleSection["kind"];
@@ -202,6 +216,8 @@ export interface RoleTodayInput {
   };
   /** The #820 plate's work order is in progress. */
   plateInProgress?: boolean;
+  /** PM compliance at the start range (#523), where the phone reads it. */
+  pmCompliance?: Slot<PmComplianceAnswer> | null;
   workOrders: {
     orders: readonly WorkOrder[];
     schedule: PhoneSchedule;
@@ -298,7 +314,8 @@ export function roleTodayOf(input: RoleTodayInput): RoleToday {
     gates.filter((action) => may(action)).join(","),
   ].join("|");
   const mine = guest ? [] : duties.filter((duty) => held.includes(duty));
-  const lift = liftOf(plate && input.plateInProgress ? ["personalWork"] : []);
+  const personal: LiftKind[] =
+    plate && input.plateInProgress ? ["personalWork"] : [];
   if (mine.length === 0)
     return {
       key,
@@ -306,7 +323,7 @@ export function roleTodayOf(input: RoleTodayInput): RoleToday {
       facts: [],
       entry: true,
       sections: [],
-      lift,
+      lift: liftOf(personal),
     };
 
   const today = siteToday(input.now, input.timeZone);
@@ -357,17 +374,38 @@ export function roleTodayOf(input: RoleTodayInput): RoleToday {
       quiet: !state && rows.length === 0 ? words.noReview : null,
     });
   }
-  // Manager's measures and approvals and the Storekeeper's stores have no
-  // data on the phone yet: their Home keeps what it showed (DESIGN.md).
+  // Manager's other measures and approvals and the Storekeeper's stores have
+  // no data on the phone yet: their Home keeps what it showed (DESIGN.md).
   if (mine.includes("Manager") || mine.includes("Storekeeper"))
     sections.push({ kind: "existing" });
+
+  const slot =
+    mine.includes("Manager") && reads && input.pmCompliance?.status !== "gone"
+      ? (input.pmCompliance ?? null)
+      : null;
+  const compliance = slot ? complianceOf(slot, input.sync.online) : null;
+  const lift = liftOf(
+    compliance?.lifted ? [...personal, "offTarget"] : personal,
+  );
+  const dated =
+    planner || sections.some((s) => s.kind === "crew" || s.kind === "review");
+  const period = rangeText(PM_COMPLIANCE_START);
+  if (compliance)
+    sections.splice(plate && sections[0]?.kind === "crew" ? 1 : 0, 0, {
+      ...compliance,
+      lifted: lift === "offTarget",
+      tone: lift === "personalWork" ? null : compliance.tone,
+      period: dated ? period : null,
+    });
 
   const facts = [
     input.siteName,
     mine.some((duty) => duty !== "Requester")
       ? planner
         ? weekRangeLabel(weekStartOf(today))
-        : dayLabel(today)
+        : compliance && !dated
+          ? period
+          : dayLabel(today)
       : null,
     shift,
     requests ? words.myRequests : null,
@@ -379,6 +417,37 @@ export function roleTodayOf(input: RoleTodayInput): RoleToday {
     entry: requests === null,
     sections,
     lift,
+  };
+}
+
+function complianceOf(
+  slot: Slot<PmComplianceAnswer>,
+  online: boolean,
+): Extract<RoleSection, { kind: "pmCompliance" }> {
+  const saved = slot.saved;
+  const failed = slot.status === "failed";
+  if (!saved)
+    return {
+      kind: "pmCompliance",
+      state: !online ? "unavailable" : failed ? "error" : "loading",
+      answer: null,
+      savedAt: null,
+      lifted: false,
+      tone: null,
+      note: null,
+      period: null,
+    };
+  const fresh = online && slot.status === "ok";
+  const shown = look(saved.value.site.state, fresh);
+  return {
+    kind: "pmCompliance",
+    state: fresh ? "ready" : "offline-cached",
+    answer: saved.value,
+    savedAt: saved.savedAt,
+    lifted: shown.lifted,
+    tone: shown.tone,
+    note: !online ? "offline" : failed ? "failed" : null,
+    period: null,
   };
 }
 
@@ -412,6 +481,10 @@ const pendingWords = {
     failed: t("mobile.home.roleToday.workOrdersFailed"),
     offline: t("mobile.home.roleToday.workOrdersOffline"),
   },
+  pmCompliance: {
+    failed: complianceCopy.loadFailed,
+    offline: complianceCopy.offlineNothing,
+  },
 };
 
 export interface PendingText {
@@ -436,7 +509,9 @@ export function pendingText(
       ? pendingWords.crew
       : kind === "requests"
         ? pendingWords.requests
-        : pendingWords.workOrders;
+        : kind === "pmCompliance"
+          ? pendingWords.pmCompliance
+          : pendingWords.workOrders;
   if (state === "error")
     return { title: thing.failed, body: null, retry: true };
   if (state === "unavailable")
