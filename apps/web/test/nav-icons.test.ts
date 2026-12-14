@@ -76,6 +76,9 @@ describe("web nav icons (#678)", () => {
     "inbox",
     "manage",
     "notifications",
+    "early",
+    "late",
+    "no-forecast",
   ])
     it(`Icon.tsx draws "${file}" exactly as brand/icons/${file}.svg`, () => {
       const svg = source(`../../../brand/icons/${file}.svg`);

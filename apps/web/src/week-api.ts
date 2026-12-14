@@ -1,5 +1,7 @@
 import {
   type DraftPlacement,
+  type HeldPm,
+  heldPmsOf,
   isClock,
   type NumberedBaseline,
   type PlannerWeekLock,
@@ -7,11 +9,13 @@ import {
   SessionViewError,
   type WeekBaseline,
   type WeekLockEvent,
+  type WeekPm,
   type WeekReport,
   type WeekScheduleChange,
   weekBaselineOf,
   weekDraftOf,
   weekLockEventOf,
+  weekPmsAnswerOf,
   weekScheduleChangeOf,
 } from "@hum/session";
 import * as api from "./api-call.ts";
@@ -54,13 +58,15 @@ export type WeekError =
 export type WeekFailure = api.Failure<WeekError>;
 export type WeekResult<T> = api.Result<T, WeekError>;
 
-/** Hum's draft: the placements it proposed, or why there is none. */
+/** Hum's draft: the placements it proposed and the PMs it held, or why there is none. */
 export type DraftAnswer =
-  | { placements: DraftPlacement[] }
+  | { placements: DraftPlacement[]; held_pms: HeldPm[] }
   | { placements: null; reason: "ai_off" | "unavailable" };
 
 export interface WeekApi {
   week(siteId: string, weekStart: string): Promise<WeekResult<WeekView>>;
+  /** The week's PM work orders with their due points and windows (#533). */
+  pms(siteId: string, weekStart: string): Promise<WeekResult<WeekPm[]>>;
   lock(siteId: string, weekStart: string): Promise<WeekResult<WeekView>>;
   unlock(
     siteId: string,
@@ -216,7 +222,15 @@ function draftAnswerOf(body: unknown): DraftAnswer {
       throw new SessionViewError("answer is not a draft row");
     return { ...placement, lead_id, start_time };
   });
-  return { placements };
+  const held_pms = heldPmsOf(body.held_pms);
+  if (!held_pms) throw new SessionViewError("answer is not a draft");
+  return { placements, held_pms };
+}
+
+function weekPmsOf(body: unknown): WeekPm[] {
+  const pms = weekPmsAnswerOf(body);
+  if (!pms) throw new SessionViewError("answer is not the week's PMs");
+  return pms;
 }
 
 /** Locked weeks and Draft week (#175), online only: none of these queue. */
@@ -227,6 +241,8 @@ export function createWeekApi(fetchImpl: api.Fetch = api.humFetch): WeekApi {
   return {
     week: (siteId, weekStart) =>
       call(path(siteId, weekStart), { method: "GET" }, weekViewOf),
+    pms: (siteId, weekStart) =>
+      call(`${path(siteId, weekStart)}/pms`, { method: "GET" }, weekPmsOf),
     // The CSRF guard refuses an empty body, so the lock sends `{}`.
     lock: (siteId, weekStart) =>
       call(

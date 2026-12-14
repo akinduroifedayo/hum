@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import type { DraftPlacement } from "@hum/session";
+import type { DraftPlacement, HeldPm, WeekPm } from "@hum/session";
 import {
   confirmRequest,
   type DraftState,
@@ -51,10 +51,15 @@ const at = (
   reason: null,
 });
 
-function opened(placements: DraftPlacement[], context = ctx) {
+function opened(
+  placements: DraftPlacement[],
+  context = ctx,
+  held: readonly HeldPm[] = [],
+) {
   const state = draftReducer(draftReducer(idleDraft, { type: "start" }), {
     type: "drafted",
     placements,
+    held,
     ctx: context,
   });
   assert.equal(state.kind, "open");
@@ -82,6 +87,7 @@ describe("drafting", () => {
       {
         type: "drafted",
         placements: [],
+        held: [],
         ctx: { ...ctx, orders: [DRAFTY] },
       },
     );
@@ -102,6 +108,7 @@ describe("drafting", () => {
       draftReducer(stopped, {
         type: "drafted",
         placements: [at(BELT, "2026-12-08")],
+        held: [],
         ctx,
       }),
       idleDraft,
@@ -329,5 +336,151 @@ describe("the proposal sheet", () => {
       shiftCrewChoices([DAY_SHIFT], [CREW_A, CREW_B]).map((c) => c.label),
       ["Crew A · Day shift", "Crew B · Day shift", "Day shift · No crew"],
     );
+  });
+});
+
+describe("PMs in the Proposal (#533)", () => {
+  const pm = (o: { id: string }, change: Partial<WeekPm> = {}): WeekPm => ({
+    work_order_id: o.id,
+    asset_id: "asset-1",
+    due_this_week: true,
+    due_on: "2026-12-10",
+    due_reading: null,
+    forecast: null,
+    governing: "time",
+    day: "2026-12-10",
+    window: {
+      kind: "days",
+      from: "2026-12-08",
+      through: "2026-12-12",
+      forecast: false,
+      opened: false,
+    },
+    no_forecast: null,
+    group_key: null,
+    ...change,
+  });
+  const pms = (list: WeekPm[]) => ({
+    pms: list,
+    assetName: (id: string) => (id === "asset-1" ? "Drive Motor M-304" : ""),
+  });
+
+  it("counts PMs inside their window, and recounts after an edit", () => {
+    const open = opened([at(BELT, "2026-12-09"), at(VALVE, "2026-12-10")]);
+    const both = pms([pm(BELT), pm(VALVE)]);
+    assert.equal(
+      draftSheetOf(open, ctx, [], both).summary,
+      "2 placements · 10 h · 2 PMs inside their window",
+    );
+    const editing = draftReducer(open, {
+      type: "edit",
+      editor: {
+        workOrderId: VALVE.id,
+        day: "2026-12-07",
+        shiftId: DAY_SHIFT.id,
+        crewId: CREW_A.id,
+        leadId: null,
+        startTime: null,
+      },
+    });
+    const moved = draftReducer(editing, { type: "update", ctx });
+    assert.equal(moved.kind, "open");
+    if (moved.kind !== "open") return;
+    const sheet = draftSheetOf(moved, ctx, [], both);
+    assert.equal(sheet.summary, "2 placements · 10 h · 1 PM inside its window");
+    const valve = sheet.rows.find((r) => r.row.order.id === VALVE.id);
+    assert.equal(valve?.reading?.reading, "early");
+    assert.equal(valve?.reading?.status, "Early here");
+  });
+
+  it("leaves the summary as it was with no PM, or before the week's answer", () => {
+    const open = opened([at(BELT, "2026-12-09")]);
+    assert.equal(
+      draftSheetOf(open, ctx, [], null).summary,
+      "1 placement · 8 h",
+    );
+    assert.equal(
+      draftSheetOf(open, ctx, [], pms([])).summary,
+      "1 placement · 8 h",
+    );
+  });
+
+  it("puts PMs on one asset placed together under one head", () => {
+    const open = opened([
+      at(BELT, "2026-12-09"),
+      at(PUMP, "2026-12-09"),
+      at(VALVE, "2026-12-09"),
+    ]);
+    const sheet = draftSheetOf(
+      open,
+      ctx,
+      [],
+      pms([pm(BELT, { group_key: "g" }), pm(VALVE, { group_key: "g" })]),
+    );
+    assert.deepEqual(
+      sheet.rows.map((r) => r.row.order.id),
+      [BELT.id, VALVE.id, PUMP.id],
+    );
+    assert.deepEqual(sheet.rows[0]?.groupHead, {
+      text: "Drive Motor M-304 · 2 PMs placed together",
+      hours: "10 h",
+    });
+    assert.equal(sheet.rows[1]?.groupHead, null);
+  });
+
+  it("keeps a group apart when its members land on different days", () => {
+    const open = opened([at(BELT, "2026-12-09"), at(VALVE, "2026-12-10")]);
+    const sheet = draftSheetOf(
+      open,
+      ctx,
+      [],
+      pms([pm(BELT, { group_key: "g" }), pm(VALVE, { group_key: "g" })]),
+    );
+    assert.ok(sheet.rows.every((r) => r.groupHead === null));
+  });
+
+  it("says why Hum held a PM back", () => {
+    const open = opened([at(BELT, "2026-12-09")], ctx, [
+      {
+        work_order_id: VALVE.id,
+        reason: { kind: "no_forecast", reason: "few_readings" },
+      },
+    ]);
+    const valve = draftSheetOf(open, ctx, []).left.find(
+      (l) => l.order.id === VALVE.id,
+    );
+    assert.equal(valve?.icon, "no-forecast");
+    assert.match(
+      valve?.reason ?? "",
+      /^No forecast · .*\. Choose a shift yourself\.$/,
+    );
+  });
+
+  it("reads the edited day in the editor preview", () => {
+    const open = opened([at(BELT, "2026-12-09")]);
+    const preview = editorPreview(
+      open.proposal,
+      {
+        workOrderId: BELT.id,
+        day: "2026-12-10",
+        shiftId: DAY_SHIFT.id,
+        crewId: CREW_A.id,
+        leadId: null,
+        startTime: null,
+      },
+      ctx,
+      pm(BELT, {
+        window: {
+          kind: "days",
+          from: "2026-12-07",
+          through: "2026-12-09",
+          forecast: false,
+          opened: false,
+        },
+      }),
+    );
+    assert.ok(preview?.ok);
+    if (!preview?.ok) return;
+    assert.equal(preview.reading?.status, "Late here");
   });
 });

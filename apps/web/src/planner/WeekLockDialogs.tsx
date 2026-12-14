@@ -8,7 +8,7 @@ import type { LockPreview } from "../week-model.ts";
 type Sending = "idle" | "sending" | "failed";
 
 /** A 440px modal on web; full width under 768px or at 200% zoom. */
-function WeekDialog({
+export function WeekDialog({
   labelledBy,
   busy,
   onClose,

@@ -399,6 +399,30 @@ summary.wk-section-title {
     text-decoration: underline;
   }
 }
+/* PMs on one asset placed together in a Proposal (#533). */
+.wk-draft-group-head {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-sm);
+  padding-top: var(--space-md);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+  overflow-wrap: break-word;
+}
+/* The head belongs to its first row: no line between them. */
+.wk-list > .wk-draft-group-head + li {
+  border-top: 0;
+}
+/* On a draft row the reading is one line with no rule above it. */
+.wk-draft-row .pw-pm-reading {
+  flex-flow: row wrap;
+  align-items: center;
+  column-gap: var(--space-sm);
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
 .wk-left-reason {
   display: inline-flex;
   align-items: center;
