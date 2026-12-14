@@ -144,6 +144,7 @@ import { AgentsTrayContext } from "../people/AgentsTray.tsx";
 import { PeoplePage } from "../people/PeoplePage.tsx";
 import type { PeopleApi } from "../people-api.ts";
 import { peopleCopy } from "../people-copy.ts";
+import { AssetPms } from "../pms/AssetPms.tsx";
 import { PmsPage } from "../pms/PmScreens.tsx";
 import { usePms } from "../pms/usePms.ts";
 import {
@@ -383,12 +384,14 @@ export function Shell({
   const [trayOpen, setTrayOpen] = useState(false);
   // A record opened from the audit trail is asked for once, on that visit only.
   const [openType, setOpenType] = useState<string | null>(null);
+  const [openDefaults, setOpenDefaults] = useState(false);
   const [openPerson, setOpenPerson] = useState<string | null>(null);
   // Manage › Agents opens People with `Kind` set to `Agents` (#552).
   const [peopleKind, setPeopleKind] = useState<PeopleKind>("people");
   const setPage = useCallback((next: ShellPage) => {
     setTrayOpen(false);
     setOpenType(null);
+    setOpenDefaults(false);
     setOpenPerson(null);
     setPeopleKind("people");
     setRequestView(null);
@@ -792,6 +795,7 @@ export function Shell({
     assetsApi,
     ...(workOrders ? { workOrdersApi: workOrders.api } : {}),
     ...(documents ? { documentsApi: documents.api } : {}),
+    onSetupLeft: (assetId) => reopenAsset(assetId),
   });
   const openPm = (id: string) => {
     pms.openPm(id);
@@ -2388,6 +2392,8 @@ export function Shell({
               notify={notify}
               onSignedOut={sites.onSitesChanged}
               openType={openType}
+              openDefaults={openDefaults}
+              onDefaultsShown={() => setOpenDefaults(false)}
               documents={
                 documents
                   ? (typeId) => (
@@ -2495,6 +2501,27 @@ export function Shell({
                     )
                   : undefined
               }
+              assetPms={(asset) => (
+                <AssetPms
+                  key={asset.id}
+                  asset={asset}
+                  types={assets.assetTypes}
+                  pms={pms}
+                  timeZone={site.time_zone}
+                  notify={notify}
+                  onOpenPm={openPm}
+                  onNewPm={(assetId) => {
+                    pms.openSetup(null, assetId);
+                    setPage("pms");
+                  }}
+                  onViewDefaults={(typeId) => {
+                    setPage("asset-types");
+                    setOpenType(typeId);
+                    setOpenDefaults(true);
+                  }}
+                  onOpenWorkOrder={openWorkOrder}
+                />
+              )}
               assetCost={
                 workOrders
                   ? (asset, place) => (

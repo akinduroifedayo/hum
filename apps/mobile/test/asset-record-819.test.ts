@@ -84,10 +84,10 @@ describe("the asset record's order (#819)", () => {
     );
   });
 
-  it("leads Details with Open work and Work history, then the specification", () => {
+  it("leads Details with Open work and Work history, then PMs and the specification", () => {
     assert.deepEqual(
       [...assetDetailsOrder],
-      ["work", "specification", "meters", "flags", "labels"],
+      ["work", "pms", "specification", "meters", "flags", "labels"],
     );
   });
 
@@ -97,6 +97,7 @@ describe("the asset record's order (#819)", () => {
     assert.match(tab, /assetDetailsOrder\.map\(\(part\) =>/);
     assert.match(tab, /strip: assetCost\?\.\(asset\.id\) \?\? null,/);
     assert.match(tab, /work: assetWork\?\.\(asset\.id\),/);
+    assert.match(tab, /pms: assetPms\?\.\(asset\.id\),/);
     assert.match(tab, /flags: assetFlags\?\.\(asset\.id\),/);
   });
 

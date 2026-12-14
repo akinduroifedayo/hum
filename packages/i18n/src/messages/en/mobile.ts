@@ -157,6 +157,8 @@ export const mobile = {
     "{used} of {total} assets have a value",
   "mobile.asset-types.copy.typePage.criticalityGroup": "Default criticality",
   "mobile.asset-types.copy.typePage.criticalityRow": "Default criticality",
+  "mobile.asset-types.copy.typePage.criticalityAnswers":
+    "Default criticality answers",
   "mobile.asset-types.copy.typePage.criticalityFoot":
     "Used for new {type} assets with no parent asset. Child assets start from their parent’s answers.",
   "mobile.asset-types.copy.typePage.notScoredTitle":
@@ -205,8 +207,14 @@ export const mobile = {
     "{plural} keep saved values",
   "mobile.asset-types.copy.typePage.removedFoot":
     "Removed fields no longer show on {type} forms. Assets with a saved value keep it read-only, in exports and in the audit trail.",
-  "mobile.asset-types.copy.typePage.laterPartsNote":
-    "Spare parts list · Nothing yet · Added in a later version of Hum",
+  "mobile.asset-types.copy.defaultPms.tapToRead": "Tap a PM to read its steps",
+  "mobile.asset-types.copy.defaultPms.remove": "Remove",
+  "mobile.asset-types.copy.defaultPms.save": "Save",
+  "mobile.asset-types.copy.defaultPms.newPm": "+ New PM",
+  "mobile.asset-types.copy.defaultPms.goneTitle": "This default PM was removed",
+  "mobile.asset-types.copy.defaultPms.goneBody":
+    "Someone else removed it first. What you typed is kept here, but it can't be saved.",
+  "mobile.asset-types.copy.defaultPms.assetNone": "No PMs on this asset yet.",
   "mobile.asset-types.copy.typePage.about": "About this type",
   "mobile.asset-types.copy.typePage.moving": "Moving…",
   "mobile.asset-types.copy.criticality.title": "Default criticality",
@@ -372,6 +380,11 @@ export const mobile = {
   "mobile.asset-types.page.actionLabels.edit-field": "Changed a field",
   "mobile.asset-types.page.actionLabels.move-field": "Reordered fields",
   "mobile.asset-types.page.actionLabels.remove-field": "Removed a field",
+  "mobile.asset-types.page.actionLabels.add-default-pm": "Added default PM",
+  "mobile.asset-types.page.actionLabels.edit-default-pm": "Edited default PM",
+  "mobile.asset-types.page.actionLabels.move-default-pm": "Moved default PM",
+  "mobile.asset-types.page.actionLabels.remove-default-pm":
+    "Removed default PM",
   "mobile.asset-types.page.actionLabels.archive": "Archived the type",
   "mobile.asset-types.page.actionLabels.restore": "Brought the type back",
   "mobile.asset-types.page.actionLabels.update": "Changed the type",

@@ -78,6 +78,7 @@ import {
 import type { SwipeRead } from "../inbox/swipe-read.ts";
 import { useReadUndo } from "../inbox/use-read-undo.ts";
 import { type AssetsData, AssetsTab, useAssets } from "../locations/AssetsTab";
+import { AssetPmsSection } from "../pms/AssetPmsSection";
 import { pmCopy } from "../pms/copy.ts";
 import { Layer, VersionPage } from "../pms/PmPages";
 import { type PhonePms, PmsScreen } from "../pms/PmsScreen";
@@ -1061,6 +1062,7 @@ export interface PhoneShellProps {
   workOrders?: PhoneWorkOrders;
   /** Asset PMs at the open site (#518); left out for anyone who may not read them. */
   pms?: PhonePms;
+  onViewTypeDefaults?: (typeId: string, assetName: string) => void;
   ownRequests?: PhoneMyRequests | null;
   /** When this phone last pulled, for Today's saved-copy note (#861). */
   syncedAt?: number | null;
@@ -1100,6 +1102,7 @@ function Frame({
   keptPhotos,
   workOrders,
   pms,
+  onViewTypeDefaults,
   ownRequests,
   syncedAt = null,
 }: PhoneShellProps) {
@@ -2001,6 +2004,25 @@ function Frame({
               setInboxDetail(itemId);
               selectTab("inbox");
             }}
+            assetPms={
+              pms
+                ? (assetId) => (
+                    <AssetPmsSection
+                      data={pms}
+                      asset={{ id: assetId, name: assets.asset?.name ?? "" }}
+                      types={locations.types ?? []}
+                      onOpen={(open) =>
+                        setPmTrailIn({ siteId: site.id, pms: [open] })
+                      }
+                      onViewDefaults={onViewTypeDefaults}
+                      onOpenWorkOrder={(id) =>
+                        setWorkOrderOpen({ kind: "page", id })
+                      }
+                      onMessage={showMessage}
+                    />
+                  )
+                : undefined
+            }
             assetWork={
               workOrders
                 ? (assetId) => (
@@ -2441,13 +2463,15 @@ function Frame({
                 data={pms}
                 startAt={open.pmId}
                 from={open.order ? "work" : "more"}
+                asset={open.asset}
                 onOpenWorkOrder={(id, pmCode) =>
                   setWorkOrderOpen({ kind: "page", id, fromPm: pmCode })
                 }
-                onClose={() => {
+                onClose={(message) => {
                   const left = closePmAt(pmTrail, at);
                   setPmTrailIn({ siteId: site.id, pms: left.trail });
                   if (left.order) setWorkOrderOpen(left.order);
+                  if (message) showMessage(message);
                 }}
               />
             </Layer>

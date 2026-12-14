@@ -17,7 +17,7 @@ export type PmScreen =
   | { kind: "list" }
   | { kind: "stale" }
   | { kind: "page"; id: string }
-  | { kind: "setup"; id: string | null }
+  | { kind: "setup"; id: string | null; asset?: string }
   | { kind: "versions"; id: string }
   | {
       kind: "version";

@@ -7,6 +7,7 @@ export type PmsOpen = {
   pmId: string | null;
   /** The work order page `Open PM` closed, for Back to open again. */
   order: OrderPage | null;
+  asset?: { id: string; name: string; create: boolean };
 };
 
 /**
