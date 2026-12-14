@@ -110,13 +110,10 @@ export function PmComplianceReport({
     rangeFailed: pmc.rangeFailed !== null,
     refreshFailed: pmc.refreshFailed !== null,
   });
-  const rangeMenu = (trigger: ReactNode) => (
-    <RangeMenu
-      trigger={trigger}
-      onDays={(days) => pmc.choose({ kind: "days", days })}
-      onDates={() => setChoosing(true)}
-    />
-  );
+  const chooseRange = {
+    onDays: (days: MenuDays) => pmc.choose({ kind: "days", days }),
+    onDates: () => setChoosing(true),
+  };
 
   if (!pmc.may)
     return (
@@ -138,15 +135,21 @@ export function PmComplianceReport({
           </h1>
           <p className="pmc-facts">{facts}</p>
         </div>
-        {pmc.online
-          ? rangeMenu(
-              <RangeButton
-                range={pmc.range}
-                dates={shown?.value.range ?? null}
-                narrow={narrow}
-              />,
-            )
-          : null}
+        {pmc.online ? (
+          <RangeMenu
+            {...chooseRange}
+            className="pmc-range"
+            label={t("web.pm-compliance.rangeLabel", {
+              range: pmComplianceRangeText(pmc.range),
+            })}
+          >
+            <RangeFace
+              range={pmc.range}
+              dates={shown?.value.range ?? null}
+              narrow={narrow}
+            />
+          </RangeMenu>
+        ) : null}
       </header>
       <p className="sr-only" role="status">
         {pmc.announced}
@@ -177,16 +180,11 @@ export function PmComplianceReport({
             open={open}
             openList={pmc.openList}
             changeRange={
-              pmc.online
-                ? rangeMenu(
-                    <button
-                      type="button"
-                      className="hum-btn hum-btn--secondary"
-                    >
-                      {t("web.pm-compliance.changeRange")}
-                    </button>,
-                  )
-                : null
+              pmc.online ? (
+                <RangeMenu {...chooseRange}>
+                  {t("web.pm-compliance.changeRange")}
+                </RangeMenu>
+              ) : null
             }
           />
         ) : pmc.failed ? (
@@ -248,7 +246,7 @@ export function PmComplianceReport({
   );
 }
 
-function RangeButton({
+function RangeFace({
   range,
   dates,
   narrow,
@@ -257,39 +255,47 @@ function RangeButton({
   dates: { from: string; to: string } | null;
   narrow: boolean;
 }) {
-  const label = pmComplianceRangeText(range);
   const second =
     narrow && range.kind === "days" && dates
       ? pmComplianceDatesText(dates.from, dates.to)
       : null;
   return (
-    <button
-      type="button"
-      className="hum-btn hum-btn--secondary pmc-range"
-      aria-label={t("web.pm-compliance.rangeLabel", { range: label })}
-    >
+    <>
       {narrow ? null : <Icon id="calendar" size={14} />}
       <span className="pmc-range-text">
-        <span>{label}</span>
+        <span>{pmComplianceRangeText(range)}</span>
         {second ? <span className="pmc-range-dates">{second}</span> : null}
       </span>
       <Icon id="chevron-down" size={14} />
-    </button>
+    </>
   );
 }
 
+type MenuDays = (typeof PM_COMPLIANCE_MENU)[number];
+
+/** Draws its own button: MenuTrigger wires a plain `<button>`, not a component around one. */
 function RangeMenu({
-  trigger,
+  className = "",
+  label,
+  children,
   onDays,
   onDates,
 }: {
-  trigger: ReactNode;
-  onDays: (days: (typeof PM_COMPLIANCE_MENU)[number]) => void;
+  className?: string;
+  label?: string;
+  children: ReactNode;
+  onDays: (days: MenuDays) => void;
   onDates: () => void;
 }) {
   return (
     <MenuTrigger>
-      {trigger}
+      <button
+        type="button"
+        className={`hum-btn hum-btn--secondary ${className}`}
+        aria-label={label}
+      >
+        {children}
+      </button>
       <Menu placement="bottom end" aria-label={t("web.pm-compliance.title")}>
         {PM_COMPLIANCE_MENU.map((days) => (
           <MenuItem key={days} id={`d${days}`} onAction={() => onDays(days)}>
