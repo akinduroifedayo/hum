@@ -1,4 +1,5 @@
 import {
+  isPmAssetPaused,
   type PmAssetState,
   type PmCheckpointDecision,
   type PmCycleOutcome,
@@ -13,15 +14,6 @@ import {
   pmTimeWindow,
 } from "./pm-schedule.ts";
 import { isDay } from "./schedule.ts";
-
-/**
- * PM compliance (#523; PM rules 1, 5, 7 and 9, Metric target rules 13 and
- * 18; GLOSSARY "PM compliance"). The server loads a site's recorded PM facts;
- * everything a number needs is decided here: which day places a cycle in a
- * range, a still-open cycle's lateness, the crew when it fell due, the
- * grouping, order, shares and state. The report and Manager Home read the
- * same answer.
- */
 
 /** PM compliance (PM rule 7; GLOSSARY): on-time cycles over due cycles, paused and switched-off left out. */
 export interface PmCompliance {
@@ -108,8 +100,6 @@ export function pmComplianceTargetProblem(
   return value < 1 || value > 100 ? "out_of_range" : null;
 }
 
-// ——— the range ———
-
 export const PM_COMPLIANCE_DAYS = [7, 30, 90] as const;
 
 export interface PmComplianceRangeError {
@@ -157,15 +147,12 @@ export function pmComplianceRange(
   return { from: ends[0], to: ends[1] };
 }
 
-// ——— recorded facts in ———
-
 export interface PmCompliancePerson {
   name: string;
   /** Their role when they did it, as Hum recorded it. */
   role: string | null;
 }
 
-/** Why, who and when, as recorded. */
 export interface PmComplianceAct {
   reason: string | null;
   by: PmCompliancePerson | null;
@@ -179,11 +166,9 @@ export interface PmComplianceOrder {
   window_days: number | null;
 }
 
-/** A stop's counted result: a done one with the day it was done. */
 export type PmComplianceStop = Omit<PmCheckpointDecision, "reason"> &
   PmComplianceAct;
 
-/** A cycle as `pm_cycle_outcome` recorded it. */
 export interface PmComplianceEnded extends PmComplianceAct {
   cycle: number;
   due_day: number | null;
@@ -193,7 +178,6 @@ export interface PmComplianceEnded extends PmComplianceAct {
   outcome: PmCycleOutcome;
   ended_day: number;
   work_order: PmComplianceOrder | null;
-  /** A route's outcome per stop. */
   checkpoints: readonly { asset_id: string; outcome: PmCycleOutcome }[];
   /** A route's counted stop results, where its work order kept them. */
   stops: readonly PmComplianceStop[];
@@ -201,7 +185,6 @@ export interface PmComplianceEnded extends PmComplianceAct {
   switched_off_at: string | null;
 }
 
-/** The PM's one open work order. */
 export interface PmComplianceOpen {
   work_order: PmComplianceOrder;
   stops: readonly PmComplianceStop[];
@@ -270,8 +253,6 @@ export interface PmComplianceFacts {
   crews: readonly PmComplianceCrew[];
 }
 
-// ——— the report out ———
-
 export interface PmComplianceCycle extends PmComplianceAct {
   pm: {
     id: string;
@@ -290,7 +271,6 @@ export interface PmComplianceCycle extends PmComplianceAct {
   /** The day that places it in a range. */
   on: string;
   outcome: PmCycleOutcome;
-  /** Its work order is still open. */
   still_open: boolean;
   work_order: { id: string; number: string } | null;
   done_on: string | null;
@@ -360,10 +340,6 @@ const scored = (o: PmCycleOutcome) =>
 const leftOut = (o: PmCycleOutcome) => o === "paused" || o === "switched_off";
 const NO_ACT: PmComplianceAct = { reason: null, by: null, at: null };
 
-/**
- * The day a cycle counts on: its due day when time governs, else the day it
- * ended, which for a still-open late one is today.
- */
 function placingDay(
   dueDay: number | null,
   governing: PmTrigger | null,
@@ -372,7 +348,6 @@ function placingDay(
   return governing !== "meter" && dueDay !== null ? dueDay : endedDay;
 }
 
-/** The last day inside the window the work order recorded, else the plan's, when a due date governs. */
 function windowClose(
   dueDay: number | null,
   governing: PmTrigger | null,
@@ -386,27 +361,23 @@ function windowClose(
     : null;
 }
 
-/** The default crew of the version in force on `day`: the last made on or before it, else the first. */
 function crewOn(pm: PmCompliancePmFacts, day: number): string | null {
   let crew = pm.versions[0]?.default_crew_id ?? null;
   for (const v of pm.versions) if (v.day <= day) crew = v.default_crew_id;
   return crew;
 }
 
-/** The day an asset last stopped being in service, if it still isn't. */
 function leftOutSince(
   changes: readonly { day: number; to: PmAssetState }[],
 ): number | undefined {
   let since: number | undefined;
   for (const c of changes) {
-    const paused = c.to === "out_of_service" || c.to === "in_storage";
-    if (!paused) since = undefined;
+    if (!isPmAssetPaused(c.to)) since = undefined;
     else since ??= c.day;
   }
   return since;
 }
 
-/** A PM's off periods, oldest first; the current one takes the PM's own columns. */
 function offPeriods(pm: PmCompliancePmFacts) {
   const periods: (Omit<PmComplianceSwitch, "off" | "day"> & {
     from: number;
@@ -447,7 +418,6 @@ interface Names {
   crew: (id: string | null) => PmComplianceCrew | null;
 }
 
-/** Every cycle row of one PM: each ended cycle, then the open one once it counts. */
 function cyclesOf(pm: PmCompliancePmFacts, names: Names): PmComplianceCycle[] {
   const periods = offPeriods(pm);
   const head = {
@@ -559,7 +529,6 @@ function cyclesOf(pm: PmCompliancePmFacts, names: Names): PmComplianceCycle[] {
     checkpoints: open.stops,
     left_out_days,
   });
-  // A cycle scores once: once it has ended, its record counts, not the order.
   if (!r || pm.ended.some((e) => e.cycle === r.cycle)) return rows;
   const stops = new Map(open.stops.map((s) => [s.asset_id, s]));
   const parts: Part[] =
@@ -613,21 +582,18 @@ function totals(rows: readonly PmComplianceCycle[]): PmComplianceTotals {
   };
 }
 
-/** Metric target rule 13: the shown number against the target; no target wins over no data. */
 function stateOf(t: PmComplianceTotals, target: number | null) {
   if (target === null) return "no_target_set";
   if (t.rate === null) return "no_data";
   return t.rate >= target ? "on_target" : "below_target";
 }
 
-/** The fewest more on-time cycles whose shown share meets the target. */
 function moreNeeded(t: PmComplianceTotals, target: number): number {
   let k = 0;
   while ((pmComplianceShare(t.counts.on_time + k, t.due) ?? 0) < target) k += 1;
   return k;
 }
 
-/** Lowest rate first, nothing due last, then by name and id; a nameless row after named ones. */
 function byRate<T extends PmComplianceTotals>(
   rows: readonly T[],
   key: (row: T) => { name: string; id: string } | null,
@@ -659,7 +625,6 @@ function groups<K>(
   return out;
 }
 
-/** The whole report for a site and range, from its recorded facts. One pass, pure. */
 export function pmComplianceReport(
   facts: PmComplianceFacts,
 ): PmComplianceReport {
@@ -787,7 +752,6 @@ export interface PmComplianceFilter {
   asset?: string;
 }
 
-/** The cycles behind a number: the report's own, narrowed. */
 export function pmComplianceCycles(
   report: Pick<PmComplianceReport, "cycles">,
   filter: PmComplianceFilter,

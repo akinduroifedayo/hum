@@ -488,7 +488,7 @@ function run(state: PmState): PmStep {
   return { state, records: [], effects: [] };
 }
 
-const isPaused = (s: PmAssetState | undefined) =>
+export const isPmAssetPaused = (s: PmAssetState | undefined) =>
   s === "out_of_service" || s === "in_storage";
 
 function liveAssets(s: PmState): string[] {
@@ -500,7 +500,7 @@ function liveAssets(s: PmState): string[] {
  * route that has not ended makes nothing until its new stops arrive.
  */
 function assetsPaused(s: PmState): boolean {
-  return liveAssets(s).every((id) => isPaused(s.assets[id]));
+  return liveAssets(s).every((id) => isPmAssetPaused(s.assets[id]));
 }
 
 /** What a cycle falling due now is recorded as, if not a work order. Paused wins over switched off. */
@@ -522,7 +522,7 @@ function routeOutcomes(
   return liveAssets(s).map((asset_id) => ({
     asset_id,
     // Paused wins over switched off (PM rule 9).
-    outcome: isPaused(s.assets[asset_id]) ? "paused" : outcome,
+    outcome: isPmAssetPaused(s.assets[asset_id]) ? "paused" : outcome,
   }));
 }
 
@@ -810,7 +810,7 @@ export function pmDecidedStops(
 export function pmStopState(s: PmState, assetId: string): PmStopState {
   if (!s.open?.checkpoints.includes(assetId) || s.assets[assetId] === "retired")
     return "dropped";
-  return isPaused(s.assets[assetId]) ? "left_out" : "active";
+  return isPmAssetPaused(s.assets[assetId]) ? "left_out" : "active";
 }
 
 /**
@@ -819,7 +819,7 @@ export function pmStopState(s: PmState, assetId: string): PmStopState {
  */
 export function pmAssetsState(states: readonly PmAssetState[]): PmAssetState {
   if (states.includes("in_service")) return "in_service";
-  return states.filter(isPaused).sort()[0] ?? "retired";
+  return states.filter(isPmAssetPaused).sort()[0] ?? "retired";
 }
 
 /**
@@ -876,12 +876,10 @@ function score(
   return "on_time";
 }
 
-/** What an open work order's cycle has counted as by `day`, for PM compliance (#523). */
 export interface PmOpenCycleFacts {
   day: number;
   /** Days each side the work order recorded (PM rule 7); absent, the plan's. */
   window_days?: number;
-  /** A route's done and skipped stops so far. */
   checkpoints?: readonly Omit<PmCheckpointDecision, "reason">[];
   /** The day each left-out stop's asset stopped being in service. */
   left_out_days?: Readonly<Record<string, number>>;
@@ -1251,7 +1249,7 @@ function complete(out: PmStep, event: Extract<PmEvent, { type: "complete" }>) {
   }[] = [];
   for (const asset_id of open.checkpoints) {
     if (s.assets[asset_id] === "retired") continue;
-    if (isPaused(s.assets[asset_id])) {
+    if (isPmAssetPaused(s.assets[asset_id])) {
       steps.push({ asset_id, paused: true, skipped: null });
       continue;
     }

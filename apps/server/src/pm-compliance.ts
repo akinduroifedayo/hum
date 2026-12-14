@@ -30,10 +30,6 @@ import type { Pool, PoolClient } from "pg";
 import { actAs, mayDo } from "./access.ts";
 import { type PmError, pmShared } from "./pms.ts";
 
-// PM compliance by asset, crew and site (#523; PM rules 1, 5, 7 and 9,
-// Metric target rules). SQL here only loads a site's recorded PM facts;
-// `pmComplianceReport` in `@hum/session` decides every number from them.
-
 const { readablePmSite } = pmShared;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -91,7 +87,6 @@ interface SwitchRow {
 
 const asIso = (at: Date | string) => new Date(at).toISOString();
 
-/** The recorded PM facts of a site, as `pmComplianceReport` reads them. */
 async function loadFacts(
   db: Pool | PoolClient,
   site: string,
@@ -120,10 +115,7 @@ async function loadFacts(
     [ids],
   );
 
-  // Coarse bound: a cycle counts on its due day or the day it ended, so one
-  // with neither in range can't be placed in it. The open cycle's own record,
-  // if any, comes too, so the session can count that cycle once.
-  const outcomes = await db.query<OutcomeRow>(
+  const outcomesThatMayCount = await db.query<OutcomeRow>(
     `SELECT o.pm_id, o.cycle_index, o.due_on::text, o.ended_on::text, o.outcome,
        o.reason, o.switched_off_at, o.work_order_id, w.code AS work_order_code,
        w.pm_tolerance_days AS window_days, o.due_reading::float8, o.governing,
@@ -158,7 +150,7 @@ async function loadFacts(
     pms.filter((p) => p.kind === "route").map((p) => p.id),
   );
   const routeOrders = [
-    ...outcomes.rows
+    ...outcomesThatMayCount.rows
       .filter((o) => routes.has(o.pm_id))
       .map((o) => o.work_order_id),
     ...open.rows.filter((o) => routes.has(o.pm_id)).map((o) => o.id),
@@ -272,7 +264,7 @@ async function loadFacts(
         versions: versions.rows
           .filter((v) => v.pm_id === p.id)
           .map((v) => ({ day: dayOf(v.created_at), default_crew_id: v.crew })),
-        ended: outcomes.rows
+        ended: outcomesThatMayCount.rows
           .filter((e) => e.pm_id === p.id)
           .map(
             (e): PmComplianceEnded => ({
@@ -369,10 +361,8 @@ export function createPmComplianceService({
   now = Date.now,
 }: {
   pool: Pool;
-  /** The server's clock, for today at the site. */
   now?: () => number;
 }) {
-  /** The whole report for a reader, or why not. */
   async function reportFor(
     person: string,
     site: string,
@@ -417,7 +407,6 @@ export function createPmComplianceService({
   });
 
   return {
-    /** GET /api/sites/:siteId/pm-compliance: the site, crews, assets and switched-off list. */
     async summary(person: string, site: string, query: Query) {
       const report = await reportFor(person, site, query);
       if ("error" in report) return report;
@@ -429,7 +418,6 @@ export function createPmComplianceService({
       };
     },
 
-    /** GET /api/sites/:siteId/pm-compliance/cycles: the cycles behind a number. */
     async cycles(person: string, site: string, query: Query) {
       const filter = filterOf(query);
       if ("error" in filter) return filter;

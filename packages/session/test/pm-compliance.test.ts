@@ -23,10 +23,6 @@ import {
   stepPm,
 } from "../src/index.ts";
 
-// PM compliance by asset, crew and site (#523): the open-and-late score, the
-// left-out rules, the switched-off list and the report's numbers, from the
-// facts a site recorded. Northgate Bottling's feed pumps and filler line.
-
 const B = pmDay("2026-01-01");
 const day = (n: number) => B + n;
 const iso = (n: number) =>
@@ -50,7 +46,6 @@ const monthly = (start: number) => ({
   tolerance_share: 0.1,
 });
 
-/** One PM run through the engine; its first cycle falls due on day 30, its window 3 days each side. */
 class Pm {
   id: string;
   state: PmState;
@@ -167,7 +162,6 @@ function report(
   });
 }
 
-/** A PM with cycles made by hand: one per outcome, each due on its day. */
 function recorded(
   id: string,
   assetId: string,

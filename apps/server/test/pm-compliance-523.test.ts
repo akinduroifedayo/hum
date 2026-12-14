@@ -13,16 +13,11 @@ import {
   startSyncHarness,
 } from "./sync-harness.ts";
 
-// PM compliance by asset, crew and site (#523): real rows through the real
-// API. Sites are on Kiritimati (UTC+14), so a site day runs ahead of UTC.
-// Day n is local noon on 1 October 2025 plus n days.
-
 const ZONE = "Pacific/Kiritimati";
 const HOUR = 3_600_000;
 const date = (n: number) => new Date(Date.UTC(2025, 9, 1 + n, 12) - 14 * HOUR);
 const on = (n: number) =>
   new Date(Date.UTC(2025, 9, 1 + n)).toISOString().slice(0, 10);
-// Every test day is before this; the database's own clock is after it.
 const HORIZON = new Date("2026-01-01T00:00:00.000Z");
 
 const OUTCOMES = [
@@ -43,7 +38,6 @@ let clock = date(0);
 type Who = Role | "Outsider";
 const people = new Map<Who, { id: string; token: string }>();
 const MEMBERS: [Who, Role[]][] = [
-  // Only an Admin sets a meter's flag multiple.
   ["Admin", ["Admin", "Planner"]],
   ["Manager", ["Manager"]],
   ["Planner", ["Planner"]],
@@ -58,11 +52,6 @@ const person = (who: Who) => people.get(who)?.id ?? "";
 // biome-ignore lint/suspicious/noExplicitAny: the helper reads several response shapes
 type Answer = Record<string, any>;
 
-/**
- * The database stamps rows by its own clock, later than every test day.
- * Rows a step just wrote are dated to the test clock, as they would be when
- * the step really happened then.
- */
 async function madeOn(at: Date) {
   const client = await h.pool.connect();
   try {
@@ -153,7 +142,6 @@ const tally = (rows: Answer[]) =>
     OUTCOMES.map((o) => [o, rows.filter((r) => r.outcome === o).length]),
   );
 
-/** The summary, after checking each of its numbers against the cycles behind it. */
 async function checked(params: Record<string, string | number> = {}) {
   const s = await summary(params);
   assert.deepEqual(tally(await cyclesOf(params)), s.site.counts);
@@ -177,7 +165,6 @@ async function checked(params: Record<string, string | number> = {}) {
   return s;
 }
 
-/** A site on Kiritimati with every role, and a location for its assets. */
 async function newSite(name: string, zone = ZONE) {
   site = (await h.createSite(name, [], ["Viewer"], zone)).id;
   await noCloseOutRequired(h.appPool, site);
@@ -896,8 +883,8 @@ it("the range: the last 30 days by default on the site calendar, both ends inclu
   const pm = await makePm(await makeAsset("Filler F-8"));
   await complete(await orderOf(pm), 10);
 
-  // 11:00 UTC on 21 Oct is already 01:00 on 22 Oct (day 21) on Kiritimati.
-  clock = new Date("2025-10-21T11:00:00.000Z");
+  const day21AtSiteStillDay20InUtc = new Date("2025-10-21T11:00:00.000Z");
+  clock = day21AtSiteStillDay20InUtc;
   const s = await summary();
   assert.deepEqual(s.range, { from: on(-8), to: on(21), today: on(21) });
   assert.equal(s.site.counts.on_time, 1);

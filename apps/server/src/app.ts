@@ -1017,7 +1017,6 @@ export function createApp({
     weekDrafts?: WeekDraftsService;
     /** Without it, the week's PMs route doesn't exist (#533). */
     weekPms?: WeekPmsService;
-    /** Without it, the PM compliance routes don't exist (#523). */
     pmCompliance?: PmComplianceService;
     pmDrafts?: PmDraftsService;
     /** Without it, the PM interval proposal routes don't exist (#526). */
