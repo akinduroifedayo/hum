@@ -1,20 +1,22 @@
 import {
   type ChecklistTemplate,
   checklistTemplateOf,
-  type Pm,
   type PmAiMarks,
   type PmIssuedInstruction,
-  type PmOpenOrder,
+  type PmMeterNote,
   type PmOutcome,
+  type PmRow,
+  type PmRowOpenOrder,
   type PmVersionEntry,
   type PmVersion as PmVersionRecord,
   parseLinkedProcedures,
   parsePmAiMarks,
   pmHistory,
-  readPm,
   readPmIssuedInstructions,
-  readPmOpenOrder,
+  readPmMeterNote,
   readPmOutcome,
+  readPmRow,
+  readPmRowOpenOrder,
   readPmVersion,
   readPmVersions,
 } from "@hum/session";
@@ -40,7 +42,7 @@ interface PmVersion {
 
 /** `GET /pms/:id`, and what every change to the PM answers. */
 export interface PmDetail {
-  pm: Pm;
+  pm: PmRow;
   version: PmVersion | null;
   /** The work instructions the current version issues. */
   instructions: PmIssuedInstruction[];
@@ -49,7 +51,8 @@ export interface PmDetail {
   linked_procedures: string[];
   /** Newest cycle first. */
   outcomes: PmOutcome[];
-  open: PmOpenOrder | null;
+  open: PmRowOpenOrder | null;
+  meter_note: PmMeterNote | null;
 }
 
 function isObject(value: unknown): value is Record<string, unknown> {
@@ -69,7 +72,7 @@ function versionOf(value: unknown): PmVersion | null {
 
 export function readPmDetail(body: unknown): PmDetail {
   if (!isObject(body)) throw new Error("pm");
-  const pm = readPm(body.pm);
+  const pm = readPmRow(body.pm);
   if (!pm || !Array.isArray(body.outcomes)) throw new Error("pm");
   const outcomes = body.outcomes.map(readPmOutcome);
   if (outcomes.some((o) => o === null)) throw new Error("pm outcome");
@@ -83,15 +86,16 @@ export function readPmDetail(body: unknown): PmDetail {
     open:
       body.open_work_order == null
         ? null
-        : readPmOpenOrder(body.open_work_order),
+        : readPmRowOpenOrder(body.open_work_order),
+    meter_note: readPmMeterNote(body.meter_note),
   };
 }
 
-function readPmList(body: unknown): Pm[] {
+function readPmList(body: unknown): PmRow[] {
   if (!isObject(body) || !Array.isArray(body.pms)) throw new Error("pms");
-  const pms = body.pms.map(readPm);
+  const pms = body.pms.map(readPmRow);
   if (pms.some((p) => p === null)) throw new Error("pm row");
-  return pms as Pm[];
+  return pms as PmRow[];
 }
 
 function shareOf(body: unknown): number {

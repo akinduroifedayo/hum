@@ -194,3 +194,20 @@ it("explains every refusal about the PM's state, and leaves the rest to the clie
   assert.equal(pmControlRefusal("toString"), null);
   assert.match(pmControlRefusalText("paused"), /asset isn’t in service/);
 });
+
+it("offers no raise on a stale meter PM whose order the reader can't see (#519)", () => {
+  const meter = {
+    interval_days: null,
+    lead_days: null,
+    start_on: null,
+    meter_id: uuid(600),
+    meter_interval: 500,
+    start_reading: 0,
+  };
+  const at = { may: { apply: true }, online: true };
+  const action = (over: Record<string, unknown>) =>
+    pmStaleRows([row(1, { ...meter, next_due_on: null, ...over })], at)[0]
+      ?.action.kind;
+  assert.equal(action({ open_due_reading: 500 }), "none");
+  assert.equal(action({ open_due_reading: null }), "raise");
+});

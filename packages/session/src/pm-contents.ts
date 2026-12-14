@@ -14,7 +14,11 @@ import {
   readPlannedParts,
   readPmChecklist,
 } from "./pm-carries.ts";
-import type { PmOpenOrder } from "./pms.ts";
+import {
+  type PmTriggerSettings,
+  readPmTriggerSettings,
+} from "./pm-meter-read.ts";
+import type { PmAnyOpenOrder } from "./pms.ts";
 import { isUrgency, type Urgency } from "./work-order-priority.ts";
 
 // What a PM carries, as both clients edit and show it (#521): the checklist,
@@ -296,13 +300,10 @@ export interface PmIssuedInstruction {
 }
 
 /** What one version holds: schedule, defaults and what it carries. */
-export interface PmSnapshot {
+export interface PmSnapshot extends PmTriggerSettings {
   title: string;
   sub_type_id: string | null;
   mode: "fixed" | "floating";
-  interval_days: number;
-  start_on: string;
-  lead_days: number;
   estimated_hours: number | null;
   default_crew_id: string | null;
   urgency: Urgency;
@@ -383,15 +384,11 @@ export function readPmIssuedInstructions(
 function readPmSnapshot(value: unknown): PmSnapshot | null {
   if (!isObject(value)) return null;
   const title = str(value.title);
-  const interval = num(value.interval_days);
-  const lead = num(value.lead_days);
-  const start = str(value.start_on);
+  const trigger = readPmTriggerSettings(value);
   if (
     title === null ||
     (value.mode !== "fixed" && value.mode !== "floating") ||
-    interval === null ||
-    lead === null ||
-    !start ||
+    !trigger ||
     !isUrgency(value.urgency)
   )
     return null;
@@ -399,9 +396,7 @@ function readPmSnapshot(value: unknown): PmSnapshot | null {
     title,
     sub_type_id: str(value.sub_type_id),
     mode: value.mode,
-    interval_days: interval,
-    start_on: start.slice(0, 10),
-    lead_days: lead,
+    ...trigger,
     estimated_hours: num(value.estimated_hours),
     default_crew_id: str(value.default_crew_id),
     urgency: value.urgency,
@@ -434,11 +429,11 @@ export type PmAfterSave =
   /** No open order, or it already carries the saved version. */
   | { kind: "none" }
   /** `Update this work order?`: from the order's version to the saved one. */
-  | { kind: "ask"; order: PmOpenOrder; from: number | null; to: number }
+  | { kind: "ask"; order: PmAnyOpenOrder; from: number | null; to: number }
   /** It has started, even if back in Scheduled: it keeps its version. */
-  | { kind: "started"; order: PmOpenOrder; keeps: number | null }
+  | { kind: "started"; order: PmAnyOpenOrder; keeps: number | null }
   /** Saved by someone who may not update orders: it keeps its version. */
-  | { kind: "not_allowed"; order: PmOpenOrder; keeps: number | null };
+  | { kind: "not_allowed"; order: PmAnyOpenOrder; keeps: number | null };
 
 /**
  * What follows a save (or closing setup after an instruction made a newer
@@ -446,7 +441,7 @@ export type PmAfterSave =
  * work orders.
  */
 export function pmAfterSave(
-  detail: { version: { number: number } | null; open: PmOpenOrder | null },
+  detail: { version: { number: number } | null; open: PmAnyOpenOrder | null },
   may: { apply: boolean },
 ): PmAfterSave {
   const order = detail.open;

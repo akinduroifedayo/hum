@@ -175,6 +175,8 @@ import { shareLink } from "./people/ui";
 import { pmsApi } from "./pms/api.ts";
 import { pmReadCache } from "./pms/contents.ts";
 import { pmDraftsApi } from "./pms/drafts/api.ts";
+import { pmMetersOf } from "./pms/meter-facts.ts";
+import { pmSetupMeters } from "./pms/meter-setup.ts";
 import { refusalText as pmRefusalText } from "./pms/model.ts";
 import type { PhonePms } from "./pms/PmsScreen";
 import {
@@ -774,12 +776,25 @@ export function SignedIn({
         }
       : null;
   }, [ready, mayReadRecords, siteId, revision]);
+  const pmMeters = useMemo(
+    () =>
+      pmRecords && siteId && store.current
+        ? pmMetersOf(
+            store.current,
+            siteId,
+            pmRecords.nodes.map((node) => node.pm),
+            meterMe,
+          )
+        : undefined,
+    [pmRecords, siteId, meterMe],
+  );
   const pmFacts = useMemo(
     () =>
       pmRecords && {
         nodes: pmRecords.nodes,
         outcomes: pmRecords.outcomes,
         siteShare: pmRecords.siteShare,
+        ...(pmMeters && { meters: pmMeters }),
         orders: workOrderData.orders,
         assets: assetNodes.map((asset) => ({
           id: asset.id,
@@ -789,7 +804,7 @@ export function SignedIn({
           state: asset.state,
         })),
       },
-    [pmRecords, workOrderData.orders, assetNodes, placeNames],
+    [pmRecords, pmMeters, workOrderData.orders, assetNodes, placeNames],
   );
   const pmApi = useMemo(
     () => (siteId ? pmsApi(server, token, siteId) : null),
@@ -1697,6 +1712,33 @@ export function SignedIn({
     timeZone: currentSite(shown).time_zone,
     now,
   });
+  const meterContext =
+    siteId && opened && meterApi
+      ? (notify: MetersContext["notify"]): MetersContext => {
+          const online = connection === "online" && !networkDown;
+          return {
+            store: opened,
+            session,
+            siteId,
+            me: meterMe,
+            timeZone: currentSite(session).time_zone,
+            online,
+            api: meterApi,
+            load: meterLoad({
+              syncedAt: profile.syncedAt,
+              failed: syncStatus.failureId !== null,
+              online,
+            }),
+            savedAt: profile.syncedAt,
+            revision,
+            scan: meterScan,
+            retry: () => lane.current?.sync("try-again"),
+            wrote: onLocalWrite,
+            synced: () => lane.current?.sync(),
+            notify,
+          };
+        }
+      : null;
   const pmMay = pmCapabilities(workRoles, guest);
   const pms: PhonePms | undefined =
     opened &&
@@ -1737,6 +1779,7 @@ export function SignedIn({
           },
           refresh: onLocalWrite,
           onLost,
+          meters: pmSetupMeters(opened, siteId, meterMe, meterContext),
         }
       : undefined;
   const phoneProposals: PhoneProposals = {
@@ -2298,31 +2341,10 @@ export function SignedIn({
                 : undefined
             }
             assetMeters={
-              siteId && opened && meterApi
+              meterContext
                 ? (id, page, notify) => {
-                    const online = connection === "online" && !networkDown;
                     const node = flagTree.get(id);
-                    const context: MetersContext = {
-                      store: opened,
-                      session,
-                      siteId,
-                      me: meterMe,
-                      timeZone: currentSite(session).time_zone,
-                      online,
-                      api: meterApi,
-                      load: meterLoad({
-                        syncedAt: profile.syncedAt,
-                        failed: syncStatus.failureId !== null,
-                        online,
-                      }),
-                      savedAt: profile.syncedAt,
-                      revision,
-                      scan: meterScan,
-                      retry: () => lane.current?.sync("try-again"),
-                      wrote: onLocalWrite,
-                      synced: () => lane.current?.sync(),
-                      notify,
-                    };
+                    const context = meterContext(notify);
                     return (
                       <MetersGroup
                         key={`${siteId}/${personId}/${id}`}

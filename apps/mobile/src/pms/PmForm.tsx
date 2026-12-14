@@ -3,16 +3,17 @@ import {
   dayWithYear,
   newPmDraft,
   PM_DEFAULT_SHARE,
-  type Pm,
   type PmDraft,
   type PmField,
+  type PmMeterField,
+  type PmRow,
   pmChecklistLine,
   pmDraftOf,
+  pmHasTime,
   pmInstructionsLine,
   pmPartsLine,
   pmPercent,
   pmPreview,
-  pmSaveBody,
   pmTolerance,
   urgencies,
   urgencyLabels,
@@ -21,8 +22,9 @@ import { spacing } from "@hum/tokens";
 import DateTimePicker, {
   DateTimePickerAndroid,
 } from "@react-native-community/datetimepicker";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
+  AccessibilityInfo,
   Keyboard,
   KeyboardAvoidingView,
   ScrollView,
@@ -50,6 +52,19 @@ import { contentsProblem } from "./contents.ts";
 import { pmCopy, pmFieldProblemText } from "./copy.ts";
 import { useDraftWithHum } from "./drafts/DraftWithHum";
 import {
+  type AwaitedMeter,
+  awaitedMeter,
+  meterBlock,
+  meterPreview,
+  meterSave,
+  modeHelp,
+  pickMeter,
+  pickTrigger,
+  toleranceHelp,
+  withRefusal,
+} from "./meter-form.ts";
+import { intervalText } from "./meter-text.ts";
+import {
   draftChanged,
   lastRecordedDue,
   nextText,
@@ -63,8 +78,11 @@ import {
   toleranceText,
 } from "./model.ts";
 import { ChecklistSetup, InstructionsSetup, PartsSetup } from "./PmContents";
+import { PmMeterPreview } from "./PmMeterPreview";
 import { Layer } from "./PmPages";
 import type { PhonePms } from "./PmsScreen";
+import { PmTriggerSetup } from "./PmTriggerSetup";
+import { useProblemFocus } from "./problem-focus.ts";
 
 type Setup = "checklist" | "instructions" | "parts" | null;
 
@@ -104,19 +122,23 @@ export function PmForm({
   const { platform } = useShell();
   const ios = platform === "ios";
   const bottomInset = useBottomInset();
+  const problem = useProblemFocus();
   const background = useBackground();
   const [start] = useState<PmDraft>(() =>
     entry ? pmDraftOf(entry.node.pm) : newPmDraft(data.today, assetId),
   );
   const [draft, setDraft] = useState(start);
-  const [touched, setTouched] = useState<ReadonlySet<PmField>>(new Set());
+  const [touched, setTouched] = useState<ReadonlySet<PmField | PmMeterField>>(
+    new Set(),
+  );
   const [attempted, setAttempted] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<PmSaveFailure | null>(null);
-  const [savedFirst, setSavedFirst] = useState<Pm | null>(null);
+  const [savedFirst, setSavedFirst] = useState<PmRow | null>(null);
   const [picking, setPicking] = useState<Picking>(null);
   const [choosingDay, setChoosingDay] = useState(false);
   const [setup, setSetup] = useState<Setup>(null);
+  const [awaited, setAwaited] = useState<AwaitedMeter | null>(null);
   const [instructionsChanged, setInstructionsChanged] = useState(false);
   const hum = useDraftWithHum({
     data,
@@ -126,17 +148,51 @@ export function PmForm({
     onGone,
   });
 
-  const base = savedFirst ?? entry?.node.pm;
+  // With this phone's due facts: the preview shows the PM's current next due.
+  const base = savedFirst ?? entry?.view.pm;
   const siteShare = data.facts.siteShare ?? PM_DEFAULT_SHARE;
-  const check = checkPmDraft(draft, { today: data.today, siteShare });
-  const asset = data.facts.assets.find((a) => a.id === draft.asset_id);
-  const preview = pmPreview(draft, {
+  const trigger = draft.trigger ?? "time";
+  const meters = data.meters.of(draft.asset_id);
+  // `Add meter` saved: its meter reaches the phone with the next pull.
+  useEffect(() => {
+    if (!awaited || !meters) return;
+    const next = awaitedMeter(draft, awaited, meters);
+    if (next === "waiting") return;
+    setAwaited(null);
+    setDraft(next);
+  }, [awaited, draft, meters]);
+  const at = {
+    today: data.today,
+    now: new Date().toISOString(),
+    timeZone: data.timeZone,
+    siteShare,
+    meters,
+  };
+  const check = checkPmDraft(draft, {
     today: data.today,
     siteShare,
+    ...(meters && { meters }),
+  });
+  const asset = data.facts.assets.find((a) => a.id === draft.asset_id);
+  const previewAt = {
     ...(asset && { assetState: asset.state }),
     ...(base && { current: base }),
-    open: entry?.view.open ?? null,
+    open: entry?.open ?? null,
     lastDue: lastRecordedDue(entry?.history ?? []),
+  };
+  const preview =
+    trigger === "time"
+      ? pmPreview(draft, { today: data.today, siteShare, ...previewAt })
+      : meterPreview(draft, { ...at, ...previewAt });
+  const block = withRefusal(
+    meterBlock(draft, at, { touched: [...touched], attempted }),
+    failure?.kind === "field" ? failure.field : null,
+    pmCopy.fieldRefused,
+  );
+  const gate = meterSave(draft, {
+    ...at,
+    editTolerance: data.may.editTolerance,
+    ...(base && { current: base }),
   });
   const save = saveState(check, data.online, busy);
 
@@ -145,7 +201,7 @@ export function PmForm({
     if (failure?.kind === "field" || failure?.kind === "contents")
       setFailure(null);
   };
-  const touch = (field: PmField) => () =>
+  const touch = (field: PmField | PmMeterField) => () =>
     setTouched((was) => new Set([...was, field]));
   const errorFor = (field: PmField): string | undefined => {
     const problem = check.problems[field];
@@ -176,14 +232,15 @@ export function PmForm({
 
   const submit = async () => {
     setAttempted(true);
-    if (!save.enabled) return;
+    if (gate.kind === "fix") {
+      AccessibilityInfo.announceForAccessibility(gate.title);
+      problem.focus(gate.fields[0]);
+    }
+    if (gate.kind !== "save" || !save.enabled) return;
     Keyboard.dismiss();
     setBusy(true);
     setFailure(null);
-    const body = pmSaveBody(draft, {
-      editTolerance: data.may.editTolerance,
-      ...(base && { current: base }),
-    });
+    const body = gate.body;
     const answer = base
       ? await data.api.update(base.id, body)
       : await data.api.create(body);
@@ -227,6 +284,21 @@ export function PmForm({
     siteShare,
   );
   const rows = previewRows(preview);
+  const modeField = (
+    <SegmentedField
+      label={pmCopy.mode}
+      value={draft.mode}
+      onChange={(mode) => set("mode", mode)}
+      help={
+        modeHelp(trigger, draft.mode) ??
+        (draft.mode === "fixed" ? pmCopy.fixedLine : pmCopy.floatingLine)
+      }
+      choices={[
+        { value: "fixed", label: pmCopy.fixed },
+        { value: "floating", label: pmCopy.floating },
+      ]}
+    />
+  );
   const carried = contentsProblem(check.contents, failure, attempted);
   const cachedDetail = pmId ? data.reads.get<PmDetail>(`detail:${pmId}`) : null;
   const toForm = {
@@ -262,6 +334,7 @@ export function PmForm({
         <KeyboardAvoidingView behavior="padding" style={styles.fill}>
           <BusyForm value={busy}>
             <ScrollView
+              ref={problem.scroll}
               keyboardShouldPersistTaps="handled"
               contentContainerStyle={[
                 styles.body,
@@ -304,6 +377,14 @@ export function PmForm({
                   }
                 />
               ) : null}
+              {attempted && gate.kind === "fix" ? (
+                <Note
+                  tone="redline"
+                  icon="alert"
+                  title={gate.title}
+                  body={gate.body}
+                />
+              ) : null}
               {savedFirst ? <CurrentPm pm={savedFirst} /> : null}
               <FieldGroup>
                 {entry ? (
@@ -314,6 +395,7 @@ export function PmForm({
                   />
                 ) : (
                   <ChoiceField
+                    ref={problem.choice("asset_id")}
                     label={pmCopy.asset}
                     value={asset?.name ?? pmCopy.chooseAsset}
                     error={errorFor("asset_id")}
@@ -321,6 +403,7 @@ export function PmForm({
                   />
                 )}
                 <Field
+                  ref={problem.input("title")}
                   label={pmCopy.titleLabel}
                   value={draft.title}
                   onChangeText={(text) => set("title", text)}
@@ -330,70 +413,93 @@ export function PmForm({
                 />
               </FieldGroup>
               {hum.entry}
-              <FieldGroup>
-                <Field
-                  label={pmCopy.interval}
-                  spoken={pmCopy.intervalLabel}
-                  value={draft.interval_days}
-                  onChangeText={(text) => set("interval_days", text)}
-                  onEndEditing={touch("interval_days")}
-                  error={errorFor("interval_days")}
-                  help={pmCopy.intervalHelp}
-                  keyboardType="number-pad"
-                />
-              </FieldGroup>
-              <FieldGroup>
-                <ChoiceField
-                  label={pmCopy.startDate}
-                  value={
-                    draft.start_on
-                      ? dayWithYear(draft.start_on)
-                      : pmCopy.startDate
-                  }
-                  error={errorFor("start_on")}
-                  help={pmCopy.startHelp}
-                  onPress={chooseDay}
-                />
-              </FieldGroup>
-              {ios && choosingDay ? (
-                <DateTimePicker
-                  mode="date"
-                  display="inline"
-                  value={new Date(`${draft.start_on || data.today}T12:00:00`)}
-                  onValueChange={(_, date) =>
-                    set("start_on", calendarDay(date))
-                  }
-                />
-              ) : null}
-              <SegmentedField
-                label={pmCopy.mode}
-                value={draft.mode}
-                onChange={(mode) => set("mode", mode)}
-                help={
-                  draft.mode === "fixed"
-                    ? pmCopy.fixedLine
-                    : pmCopy.floatingLine
+              <PmTriggerSetup
+                draft={draft}
+                block={block}
+                problem={problem}
+                failed={data.meters.failed}
+                addMeter={
+                  data.online && asset
+                    ? data.meters.add({
+                        id: asset.id,
+                        name: asset.name,
+                        code: asset.code,
+                      })
+                    : null
                 }
-                choices={[
-                  { value: "fixed", label: pmCopy.fixed },
-                  { value: "floating", label: pmCopy.floating },
-                ]}
-              />
-              <FieldGroup>
-                <Field
-                  label={pmCopy.leadDays}
-                  value={draft.lead_days}
-                  onChangeText={(text) => set("lead_days", text)}
-                  onEndEditing={touch("lead_days")}
-                  error={errorFor("lead_days")}
-                  help={
-                    check.leadMax === null
-                      ? pmCopy.leadHelpNoMax
-                      : pmCopy.leadHelp(check.leadMax)
-                  }
-                  keyboardType="number-pad"
-                />
-              </FieldGroup>
+                onPickTrigger={(next) =>
+                  setDraft((was) => pickTrigger(was, next))
+                }
+                onPickMeter={(id) =>
+                  setDraft((was) => pickMeter(was, meters ?? [], id))
+                }
+                onChange={(field, text) => set(field, text)}
+                onTouch={(field) => touch(field)()}
+                onRetry={data.meters.retry}
+                onMeterAdded={() =>
+                  setAwaited({
+                    asset_id: draft.asset_id,
+                    meter_id: draft.meter_id,
+                    before: meters ?? [],
+                  })
+                }
+              >
+                <FieldGroup>
+                  <Field
+                    ref={problem.input("interval_days")}
+                    label={pmCopy.interval}
+                    spoken={pmCopy.intervalLabel}
+                    value={draft.interval_days}
+                    onChangeText={(text) => set("interval_days", text)}
+                    onEndEditing={touch("interval_days")}
+                    error={errorFor("interval_days")}
+                    help={pmCopy.intervalHelp}
+                    keyboardType="number-pad"
+                  />
+                </FieldGroup>
+                <FieldGroup>
+                  <ChoiceField
+                    ref={problem.choice("start_on")}
+                    label={pmCopy.startDate}
+                    value={
+                      draft.start_on
+                        ? dayWithYear(draft.start_on)
+                        : pmCopy.startDate
+                    }
+                    error={errorFor("start_on")}
+                    help={pmCopy.startHelp}
+                    onPress={chooseDay}
+                  />
+                </FieldGroup>
+                {ios && choosingDay ? (
+                  <DateTimePicker
+                    mode="date"
+                    display="inline"
+                    value={new Date(`${draft.start_on || data.today}T12:00:00`)}
+                    onValueChange={(_, date) =>
+                      set("start_on", calendarDay(date))
+                    }
+                  />
+                ) : null}
+                {modeField}
+                <FieldGroup>
+                  <Field
+                    ref={problem.input("lead_days")}
+                    label={pmCopy.leadDays}
+                    value={draft.lead_days}
+                    onChangeText={(text) => set("lead_days", text)}
+                    onEndEditing={touch("lead_days")}
+                    error={errorFor("lead_days")}
+                    help={
+                      check.leadMax === null
+                        ? pmCopy.leadHelpNoMax
+                        : pmCopy.leadHelp(check.leadMax)
+                    }
+                    keyboardType="number-pad"
+                  />
+                </FieldGroup>
+              </PmTriggerSetup>
+              {trigger === "meter" ? modeField : null}
               <FieldGroup>
                 <Field
                   label={pmCopy.workType}
@@ -406,6 +512,7 @@ export function PmForm({
                   onPress={() => setPicking("sub_type")}
                 />
                 <Field
+                  ref={problem.input("estimated_hours")}
                   label={pmCopy.hoursShort}
                   spoken={pmCopy.estimatedHours}
                   value={draft.estimated_hours}
@@ -450,12 +557,15 @@ export function PmForm({
                   {draft.tolerance === "pm" ? (
                     <FieldGroup>
                       <Field
+                        ref={problem.input("tolerance_share")}
                         label={pmCopy.tolerancePercent}
                         value={draft.tolerance_percent}
                         onChangeText={(text) => set("tolerance_percent", text)}
                         onEndEditing={touch("tolerance_share")}
                         error={errorFor("tolerance_share")}
-                        help={pmCopy.toleranceHelp}
+                        help={
+                          toleranceHelp(trigger, true) ?? pmCopy.toleranceHelp
+                        }
                         keyboardType="decimal-pad"
                       />
                     </FieldGroup>
@@ -466,7 +576,10 @@ export function PmForm({
                   <Field
                     label={pmCopy.tolerance}
                     value={toleranceText(tolerance, hasInterval)}
-                    help={toleranceSource(tolerance)}
+                    help={
+                      toleranceHelp(trigger, false) ??
+                      toleranceSource(tolerance)
+                    }
                     editable={false}
                   />
                 </FieldGroup>
@@ -494,20 +607,33 @@ export function PmForm({
                   onPress={() => setSetup("parts")}
                 />
               </Section>
-              <Section title={pmCopy.preview}>
-                {rows.map((row) => (
-                  <InfoRow
-                    key={row.label}
-                    label={row.label}
-                    value={row.value}
-                    plain
-                  />
-                ))}
-              </Section>
-              {preview.kind === "none" ? (
-                <Footnote>{pmCopy.previewNone}</Footnote>
-              ) : preview.kind === "failed" ? (
-                <Note tone="redline" icon="alert" body={pmCopy.previewFailed} />
+              {trigger === "time" ? (
+                <>
+                  <Section title={pmCopy.preview}>
+                    {rows.map((row) => (
+                      <InfoRow
+                        key={row.label}
+                        label={row.label}
+                        value={row.value}
+                        plain
+                      />
+                    ))}
+                  </Section>
+                  {preview.kind === "none" ? (
+                    <Footnote>{pmCopy.previewNone}</Footnote>
+                  ) : preview.kind === "failed" ? (
+                    <Note
+                      tone="redline"
+                      icon="alert"
+                      body={pmCopy.previewFailed}
+                    />
+                  ) : null}
+                </>
+              ) : preview.kind !== "ready" ? (
+                <PmMeterPreview
+                  preview={preview}
+                  unit={block.kind === "ready" ? block.unit : null}
+                />
               ) : null}
             </ScrollView>
           </BusyForm>
@@ -603,30 +729,30 @@ export function PmForm({
   );
 }
 
-function CurrentPm({ pm }: { pm: Pm }) {
+function CurrentPm({ pm }: { pm: PmRow }) {
   return (
     <Section title={pmCopy.current}>
       <InfoRow label={pmCopy.titleLabel} value={pm.title} plain />
-      <InfoRow
-        label={pmCopy.interval}
-        value={pmCopy.every(pm.interval_days)}
-        plain
-      />
+      <InfoRow label={pmCopy.interval} value={intervalText(pm)} plain />
       <InfoRow
         label={pmCopy.mode}
         value={pm.mode === "fixed" ? pmCopy.fixed : pmCopy.floating}
         plain
       />
-      <InfoRow
-        label={pmCopy.startDate}
-        value={dayWithYear(pm.start_on)}
-        plain
-      />
-      <InfoRow
-        label={pmCopy.leadDays}
-        value={pmCopy.days(pm.lead_days)}
-        plain
-      />
+      {pmHasTime(pm) ? (
+        <>
+          <InfoRow
+            label={pmCopy.startDate}
+            value={dayWithYear(pm.start_on)}
+            plain
+          />
+          <InfoRow
+            label={pmCopy.leadDays}
+            value={pmCopy.days(pm.lead_days)}
+            plain
+          />
+        </>
+      ) : null}
       <InfoRow
         label={pmCopy.nextDue}
         value={

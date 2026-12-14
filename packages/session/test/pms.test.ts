@@ -160,6 +160,16 @@ describe("reading PM rows", () => {
       [2, 1],
     );
     assert.equal(readPmOutcome({ ...a, outcome: "done" }), null);
+    const metered = { ...a, governing: "meter", due_reading: 1_000 };
+    assert.equal(
+      readPmOutcome({ ...metered, meter_unit: "hr" })?.meter_unit,
+      "hr",
+    );
+    assert.equal(readPmOutcome(metered)?.meter_unit, null);
+    assert.equal(
+      "meter_unit" in (readPmOutcome({ ...a, meter_unit: "hr" }) ?? {}),
+      false,
+    );
   });
 });
 
@@ -184,6 +194,10 @@ describe("the state a PM shows", () => {
       open_due_on: "2026-12-14",
     });
     assert.deepEqual(view(floating).next, { kind: "after_completion" });
+    const byReading = { ...floating, open_due_on: null };
+    assert.deepEqual(view({ ...byReading, open_due_reading: 14_520 }).next, {
+      kind: "after_completion",
+    });
     assert.deepEqual(view(pm({ next_due_on: null })).next, {
       kind: "not_scheduled",
     });
