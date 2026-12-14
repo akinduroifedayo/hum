@@ -23,21 +23,22 @@ const timePm: IntervalFacts = {
   lead_days: 7,
   meter_interval: null,
   average_per_day: null,
+  cycles: 4,
   checks: new Map([
-    ["c1", { bad: 3 }],
-    ["c2", { bad: 0 }],
+    ["c1", { bad: 3, total: 4 }],
+    ["c2", { bad: 0, total: 4 }],
   ]),
   readings: new Map([
-    ["r1", { bad: 1 }],
-    ["r2", { bad: 0 }],
+    ["r1", { bad: 1, total: 4 }],
+    ["r2", { bad: 0, total: 4 }],
   ]),
   work_orders: new Set(["w1", "w2"]),
   anything_bad: true,
 };
 const calm: IntervalFacts = {
   ...timePm,
-  checks: new Map([["c2", { bad: 0 }]]),
-  readings: new Map([["r2", { bad: 0 }]]),
+  checks: new Map([["c2", { bad: 0, total: 4 }]]),
+  readings: new Map([["r2", { bad: 0, total: 4 }]]),
   work_orders: new Set(),
   anything_bad: false,
 };
@@ -105,6 +106,35 @@ describe("judging the model's answer (#526)", () => {
     );
   });
 
+  it("takes a longer interval only on a check or reading answered every cycle", () => {
+    const gap: IntervalFacts = {
+      ...calm,
+      checks: new Map([["c2", { bad: 0, total: 3 }]]),
+    };
+    assert.equal(
+      judgeIntervalAnswer(
+        answer({ ...cites, interval_days: 120, check: "c2" }),
+        gap,
+      ),
+      null,
+      "a cycle with no result is no support",
+    );
+    assert.equal(
+      judgeIntervalAnswer(
+        answer({ ...cites, interval_days: 120, check: "c2", reading: "r2" }),
+        gap,
+      ),
+      null,
+      "every cited record needs a result each cycle",
+    );
+    assert.ok(
+      judgeIntervalAnswer(
+        answer({ ...cites, interval_days: 120, reading: "r2" }),
+        gap,
+      ),
+    );
+  });
+
   it("keeps the change within half to double, past the lead time", () => {
     const shorter = { ...cites, check: "c1", work_orders: ["w1"] };
     for (const days of [44, 7, 181])
@@ -169,6 +199,32 @@ describe("judging the model's answer (#526)", () => {
         combined,
       ),
       null,
+    );
+  });
+
+  it("shortens a combined PM only when it brings visits sooner", () => {
+    // Every 90 days or 2,000 run hours at 20 a day (100 days): time comes first.
+    const combined: IntervalFacts = {
+      ...timePm,
+      meter_interval: 2000,
+      average_per_day: 20,
+    };
+    const cited = { ...cites, check: "c1", work_orders: ["w1"] };
+    assert.equal(
+      judgeIntervalAnswer(answer({ ...cited, meter_interval: 1900 }), combined),
+      null,
+      "1,900 run hours is 95 days: still after 90 days, so no visit sooner",
+    );
+    assert.ok(
+      judgeIntervalAnswer(answer({ ...cited, meter_interval: 1500 }), combined),
+      "1,500 run hours is 75 days: sooner than 90",
+    );
+    assert.ok(
+      judgeIntervalAnswer(answer({ ...cited, meter_interval: 1900 }), {
+        ...combined,
+        average_per_day: null,
+      }),
+      "without a usable average Hum can't tell, and leaves it",
     );
   });
 
@@ -290,6 +346,7 @@ const evidence: IntervalEvidence = {
       problem: null,
     },
   ],
+  breakdowns: 2,
 };
 const shorter = {
   from_interval_days: 90,
@@ -342,7 +399,7 @@ describe("the words of a proposal (#526)", () => {
     );
     assert.equal(
       intervalWhy({ direction: "shorter", evidence, visits_saved: null }),
-      "Why: the check “Inlet filter condition” failed on 3 of the last 4 cycles, the reading “Filter pressure drop” was outside its limits 3 of the last 3 times and 2 Breakdown work orders between cycles named “Inlet filter clogged”. A shorter interval would reach the problem sooner.",
+      "Why: the check “Inlet filter condition” failed on 3 of the last 4 cycles, the reading “Filter pressure drop” was outside its limits 3 of the last 3 times and 2 Breakdown work orders were reported between cycles, such as “Inlet filter clogged”. A shorter interval would reach the problem sooner.",
     );
     const rows = intervalEvidenceRows(evidence);
     assert.deepEqual(
@@ -360,7 +417,7 @@ describe("the words of a proposal (#526)", () => {
         ],
         [
           "Work orders",
-          "2 Breakdown work orders between cycles · “Inlet filter clogged”",
+          "2 Breakdown work orders between cycles · such as “Inlet filter clogged”",
           null,
         ],
       ],
@@ -371,12 +428,67 @@ describe("the words of a proposal (#526)", () => {
     );
   });
 
+  it("quotes a problem for all the Breakdown work orders only when they all name it", () => {
+    const clogged = evidence.work_orders.map((order) => ({
+      ...order,
+      problem: "Inlet filter clogged",
+    }));
+    const same: IntervalEvidence = { ...evidence, work_orders: clogged };
+    assert.match(
+      intervalWhy({ direction: "shorter", evidence: same, visits_saved: null }),
+      /2 Breakdown work orders between cycles named “Inlet filter clogged”\./,
+    );
+    assert.equal(
+      intervalEvidenceRows(same)[2]?.line,
+      "2 Breakdown work orders between cycles · “Inlet filter clogged”",
+    );
+    const titled: IntervalEvidence = {
+      ...evidence,
+      work_orders: evidence.work_orders.map((o) => ({ ...o, problem: null })),
+    };
+    assert.match(
+      intervalWhy({
+        direction: "shorter",
+        evidence: titled,
+        visits_saved: null,
+      }),
+      /2 Breakdown work orders were reported between cycles\./,
+    );
+    assert.equal(
+      intervalEvidenceRows(titled)[2]?.line,
+      "2 Breakdown work orders between cycles · such as “Low air pressure”",
+    );
+  });
+
+  it("counts a failed check against every cycle looked at, answered or not", () => {
+    const gap: IntervalEvidence = {
+      ...evidence,
+      check: {
+        ...filterCheck,
+        bad: 2,
+        total: 3,
+        results: filterCheck.results.slice(0, 3),
+      },
+      reading: null,
+      work_orders: [],
+    };
+    assert.match(
+      intervalWhy({ direction: "shorter", evidence: gap, visits_saved: null }),
+      /failed on 2 of the last 4 cycles/,
+    );
+    assert.equal(
+      intervalEvidenceRows(gap)[0]?.line,
+      "Inlet filter condition · Fail on 2 of the last 4 cycles",
+    );
+  });
+
   it("says a longer interval's saving, and that no Breakdown was found", () => {
     const quiet: IntervalEvidence = {
       ...evidence,
       check: { ...filterCheck, bad: 0 },
       reading: null,
       work_orders: [],
+      breakdowns: 0,
     };
     assert.equal(
       intervalWhy({ direction: "longer", evidence: quiet, visits_saved: 4 }),

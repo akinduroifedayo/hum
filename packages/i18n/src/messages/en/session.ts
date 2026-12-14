@@ -1156,6 +1156,11 @@ export const session = {
     one: "1 Breakdown work order between cycles named “{quote}”",
     other: "{count} Breakdown work orders between cycles named “{quote}”",
   },
+  "session.pm-interval-proposal.why.breakdownsSuchAs": {
+    one: "1 Breakdown work order was reported between cycles, “{quote}”",
+    other:
+      "{count} Breakdown work orders were reported between cycles, such as “{quote}”",
+  },
   "session.pm-interval-proposal.why.shorter":
     "Why: {reasons}. A shorter interval would reach the problem sooner.",
   "session.pm-interval-proposal.why.checkPassed":
@@ -1196,6 +1201,10 @@ export const session = {
   "session.pm-interval-proposal.row.breakdowns": {
     one: "1 Breakdown work order between cycles · “{quote}”",
     other: "{count} Breakdown work orders between cycles · “{quote}”",
+  },
+  "session.pm-interval-proposal.row.breakdownsSuchAs": {
+    one: "1 Breakdown work order between cycles · “{quote}”",
+    other: "{count} Breakdown work orders between cycles · such as “{quote}”",
   },
   "session.pm-interval-proposal.row.noBreakdown":
     "No Breakdown work order on {asset} between cycles since {day}",

@@ -37,7 +37,10 @@ interface EvidenceResultOf {
 export interface IntervalEvidenceCheck {
   title: string;
   section: string | null;
-  /** Cycles where the check failed, of `total` cycles it was answered in. */
+  /**
+   * Cycles where the check failed, of `total` cycles it was answered in. The
+   * words count failures against every cycle looked at (`cycles`).
+   */
   bad: number;
   total: number;
   /** Newest first. */
@@ -49,7 +52,7 @@ export interface IntervalEvidenceReading {
   unit: string | null;
   min: number | null;
   max: number | null;
-  /** Readings outside the limits. */
+  /** Readings outside the limits shown: the newest step's. */
   bad: number;
   /** Newest first. */
   results: (EvidenceResultOf & { value: number; outside: boolean })[];
@@ -77,8 +80,10 @@ export interface IntervalEvidence {
   meter: IntervalMeter | null;
   check: IntervalEvidenceCheck | null;
   reading: IntervalEvidenceReading | null;
-  /** Breakdown work orders on the asset reported in the period. */
+  /** The Breakdown work orders cited, of those on the asset reported in the period. */
   work_orders: IntervalEvidenceWorkOrder[];
+  /** How many Breakdown work orders the asset had in the period. */
+  breakdowns: number;
 }
 
 /** The records a proposal cites: each check result, reading and work order. */
@@ -98,8 +103,9 @@ export interface IntervalProposalView extends IntervalChange {
   evidence: IntervalEvidence;
   evidence_count: number;
   visits_saved: number | null;
-  /** When Hum proposed it. */
+  /** When Hum proposed it, and the site's time zone its day is told in. */
   proposed_at: string;
+  time_zone: string;
   /** The PM version it is based on, now current, and the one approving makes. */
   version: number;
   next_version: number;
@@ -120,9 +126,14 @@ export interface IntervalFacts {
   meter_interval: number | null;
   /** Average meter use a day, or null without a usable average. */
   average_per_day: number | null;
-  /** Each ref sent, with how many of its results were bad. */
-  checks: ReadonlyMap<string, { bad: number }>;
-  readings: ReadonlyMap<string, { bad: number }>;
+  /** Completed cycles looked at. */
+  cycles: number;
+  /**
+   * Each ref sent, with how many of its results were bad, of `total` cycles
+   * it has a result in.
+   */
+  checks: ReadonlyMap<string, { bad: number; total: number }>;
+  readings: ReadonlyMap<string, { bad: number; total: number }>;
   work_orders: ReadonlySet<string>;
   /**
    * A failed step, a reading outside its limits or a Breakdown work order in
@@ -205,10 +216,27 @@ export function judgeIntervalAnswer(
     const bad =
       cited.reduce((sum, ref) => sum + ref.bad, 0) + answer.work_orders.length;
     if (bad < 2 || cited.some((ref) => ref.bad === 0)) return null;
+    // On a combined PM, shortening the trigger that isn't reached first
+    // brings no visit sooner. Without a usable average Hum can't tell.
+    if (facts.average_per_day !== null && facts.average_per_day > 0) {
+      const now = visitsAYear(
+        facts.interval_days,
+        facts.meter_interval,
+        facts.average_per_day,
+      );
+      const then = visitsAYear(
+        change.to_interval_days ?? facts.interval_days,
+        change.to_meter_interval ?? facts.meter_interval,
+        facts.average_per_day,
+      );
+      if (now === null || then === null || then <= now) return null;
+    }
     return { answer, change, direction, visits_saved: null };
   }
 
   if (answer.work_orders.length > 0 || cited.length === 0) return null;
+  // A cycle with no result is no support for a longer interval.
+  if (cited.some((ref) => ref.total < facts.cycles)) return null;
   if (cited.some((ref) => ref.bad > 0) || facts.anything_bad) return null;
   const saved = visitsSaved(facts, change);
   if (saved === null || saved < 1) return null;
@@ -478,6 +506,20 @@ function checkName(check: IntervalEvidenceCheck): string {
     : check.title;
 }
 
+/**
+ * The words quoted for the Breakdown work orders: the first one's, and
+ * whether every order says the same, so a quote is never put on them all
+ * when they differ.
+ */
+function quoteOf(
+  orders: readonly IntervalEvidenceWorkOrder[],
+  words: (order: IntervalEvidenceWorkOrder) => string | null,
+): { quote: string; all: boolean } | null {
+  const quote = orders.map(words).find((said) => said);
+  if (!quote) return null;
+  return { quote, all: orders.every((order) => words(order) === quote) };
+}
+
 /** The asset as rows name it: its code, else its name. */
 function assetName(evidence: IntervalEvidence): string {
   return evidence.asset.code ?? evidence.asset.name;
@@ -504,7 +546,7 @@ export function intervalWhy(
         t("session.pm-interval-proposal.why.checkFailed", {
           check: checkName(check),
           bad: check.bad,
-          total: check.total,
+          total: evidence.cycles,
         }),
       );
     if (reading)
@@ -516,17 +558,22 @@ export function intervalWhy(
         }),
       );
     const orders = evidence.work_orders;
-    const quote = orders.find((order) => order.problem)?.problem;
+    const quoted = quoteOf(orders, (order) => order.problem);
     if (orders.length > 0)
       parts.push(
-        quote
-          ? t("session.pm-interval-proposal.why.breakdownsNamed", {
+        !quoted
+          ? t("session.pm-interval-proposal.why.breakdowns", {
               count: orders.length,
-              quote,
             })
-          : t("session.pm-interval-proposal.why.breakdowns", {
-              count: orders.length,
-            }),
+          : quoted.all
+            ? t("session.pm-interval-proposal.why.breakdownsNamed", {
+                count: orders.length,
+                quote: quoted.quote,
+              })
+            : t("session.pm-interval-proposal.why.breakdownsSuchAs", {
+                count: orders.length,
+                quote: quoted.quote,
+              }),
       );
     return t("session.pm-interval-proposal.why.shorter", {
       reasons: intervalList(parts),
@@ -536,7 +583,7 @@ export function intervalWhy(
     parts.push(
       t("session.pm-interval-proposal.why.checkPassed", {
         check: checkName(check),
-        total: check.total,
+        total: evidence.cycles,
       }),
     );
   if (reading)
@@ -610,7 +657,8 @@ function limitsOf(reading: IntervalEvidenceReading): string | null {
 
 /**
  * The evidence rows as DESIGN.md words them, up to three; a kind with no
- * records has no row, except work orders, which say there were none.
+ * records has no row, except work orders when the asset had none in the
+ * period, which says so.
  */
 export function intervalEvidenceRows(
   evidence: IntervalEvidence,
@@ -630,11 +678,11 @@ export function intervalEvidenceRows(
           ? t("session.pm-interval-proposal.row.checkFailed", {
               check: checkName(check),
               bad: check.bad,
-              total: check.total,
+              total: evidence.cycles,
             })
           : t("session.pm-interval-proposal.row.checkPassed", {
               check: checkName(check),
-              total: check.total,
+              total: evidence.cycles,
             }),
       records,
       ...chipsOf(records),
@@ -675,19 +723,26 @@ export function intervalEvidenceRows(
   }
   const orders = evidence.work_orders;
   const records = orders.map((o) => ({ id: o.id, code: o.code }));
-  const first = orders[0];
+  const quoted =
+    quoteOf(orders, (o) => o.problem) ?? quoteOf(orders, (o) => o.title);
+  if (!quoted && evidence.breakdowns > 0) return rows;
   rows.push({
     kind: "work_orders",
     label: t("session.pm-interval-proposal.row.workOrders"),
-    line: first
-      ? t("session.pm-interval-proposal.row.breakdowns", {
-          count: orders.length,
-          quote: orders.find((o) => o.problem)?.problem ?? first.title,
-        })
-      : t("session.pm-interval-proposal.row.noBreakdown", {
+    line: !quoted
+      ? t("session.pm-interval-proposal.row.noBreakdown", {
           asset: assetName(evidence),
           day: intervalDay(evidence.since),
-        }),
+        })
+      : quoted.all
+        ? t("session.pm-interval-proposal.row.breakdowns", {
+            count: orders.length,
+            quote: quoted.quote,
+          })
+        : t("session.pm-interval-proposal.row.breakdownsSuchAs", {
+            count: orders.length,
+            quote: quoted.quote,
+          }),
     records,
     ...chipsOf(records),
     open: null,
