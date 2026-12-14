@@ -470,6 +470,9 @@ const COVERED_SQL = [
   "pm_cycle_outcome",
   "hum_accepting",
   "hum_guest_on_work",
+  "hum_work_order_time_rules",
+  "hum_asset_place",
+  "hum_asset_tree_check",
   // Every new table's triggers call these, so only a new definition counts.
   "(?:CREATE|REPLACE) FUNCTION hum_(?:record_stamp|add_only_stamp|current_actor|record_audit)",
 ];
