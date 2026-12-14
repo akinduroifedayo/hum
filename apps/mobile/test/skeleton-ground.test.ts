@@ -122,10 +122,10 @@ const screens: {
         "pms/PmForm.tsx",
         /const background = useBackground\(\);[\s\S]*\{ backgroundColor: background \}[\s\S]*<PmTriggerSetup\b/,
       ],
-      ],
-      ground: androidLightElevated,
-    },
-    {
+    ],
+    ground: androidLightElevated,
+  },
+  {
     file: "agent-proposals/ProposalsList.tsx",
     name: "Agent proposals",
     groundAt: "shell/PhoneShell.tsx",
