@@ -920,8 +920,9 @@ export function provenanceByFact(
     out[fact] = lines;
   };
   for (const f of fields) add(f.field, provenanceLine(f));
-  for (const f of granted?.fields ?? [])
-    if (granted) add(f.field, grantLine(f, granted.timeZone, granted.now));
+  if (granted)
+    for (const f of granted.fields)
+      add(f.field, grantLine(f, granted.timeZone, granted.now));
   return out;
 }
 

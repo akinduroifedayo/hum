@@ -181,7 +181,7 @@ export function agentRowMeta(
     return { kind: "pill", icon: "lock", text: keyRevoked };
   if (row.read_only)
     return { kind: "pill", icon: "hold", text: agentGrantCopy.readOnly };
-  if (row.grant_count === null || row.grant_count === undefined) return null;
+  if (row.grant_count == null) return null;
   return { kind: "text", text: agentGrantCount(row.grant_count) };
 }
 

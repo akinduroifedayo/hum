@@ -501,11 +501,6 @@ function Sections({
   );
 }
 
-/**
- * The `Read-only` row: the ink-track switch for an Admin who may act, else
- * the saved position as text (no disabled switch), the `Read-only` pill
- * when on. Settings never queue, so offline the switch is disabled.
- */
 function ReadOnlyRow({
   on,
   control,
@@ -559,7 +554,6 @@ function ReadOnlyRow({
   );
 }
 
-/** `Open in audit trail`, drawn as on a record's Activity. */
 function OpenTrail({ onPress }: { onPress: () => void }) {
   const { colors, platform } = useShell();
   return (

@@ -130,7 +130,7 @@ export function parseAuditEntry(
     ...(typeof o.proposedBy === "string" ? { proposedBy: o.proposedBy } : {}),
     ...(Array.isArray(o.underGrant) &&
     o.underGrant.every((row) => typeof row === "string")
-      ? { underGrant: o.underGrant as string[] }
+      ? { underGrant: o.underGrant }
       : {}),
     companyWide: bool(o, "companyWide"),
     madeAt: str(o, "madeAt", path),

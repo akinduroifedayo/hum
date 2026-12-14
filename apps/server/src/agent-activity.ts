@@ -56,8 +56,7 @@ function outcomeOf(row: {
  * Last activity on the agent page (#553): its granted writes, from the audit
  * trail, and its proposals, each once and newest first. Only what `viewer`
  * can read is taken, before the newest are picked, so an entry at a site
- * they can't read never pushes out one they can. Two queries; no reads are
- * kept.
+ * they can't read never pushes out one they can.
  */
 export async function agentActivity(
   db: Db,

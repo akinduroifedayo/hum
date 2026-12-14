@@ -33,7 +33,7 @@ export const GRANT_ACTIONS = [
 ] as const satisfies readonly Action[];
 export type GrantAction = (typeof GRANT_ACTIONS)[number];
 
-export function isGrantAction(value: unknown): value is GrantAction {
+function isGrantAction(value: unknown): value is GrantAction {
   return (GRANT_ACTIONS as readonly unknown[]).includes(value);
 }
 
@@ -434,11 +434,8 @@ export const agentGrantCopy = perLanguage(
       noSite: (agent: string) => t("session.agentGrants.noSite", { agent }),
       readOnly: t("session.agentGrants.readOnly"),
       readOnlyHelp: t("session.agentGrants.readOnlyHelp"),
-      lastActivity: t("session.agentGrants.lastActivity"),
       lastChange: t("session.agentGrants.lastChange"),
       lastChangeNone: t("session.agentGrants.lastChangeNone"),
-      keyLastUsed: t("session.agentGrants.keyLastUsed"),
-      notUsedYet: t("session.agentGrants.notUsedYet"),
       recent: t("session.agentGrants.recent"),
       openInAuditTrail: t("session.agentGrants.openInAuditTrail"),
     }) as const,
@@ -500,19 +497,6 @@ export function agentGrantCount(count: number): string {
   return count === 0
     ? t("session.agentGrants.proposalsOnly")
     : t("session.agentGrants.count", { count });
-}
-
-/** The roles line's count: `D02 · Planner · 2`. */
-export function agentRolesLine(
-  site: string,
-  roleNames: readonly string[],
-  count: number,
-): string {
-  return t("session.agentGrants.rolesLine", {
-    site,
-    roles: roleNames.join(", "),
-    count,
-  });
 }
 
 /** `Written by Plant Copilot under grant · 09:12`; `time` is in the site's clock. */
@@ -583,11 +567,4 @@ export function agentLastChangeLine(
   return item.kind === "wrote"
     ? t("session.agentGrants.last.wrote", { code: item.code, time })
     : t("session.agentGrants.last.proposed", { code: item.code, time });
-}
-
-/** `…7Q2m · 09:12`, or `…7Q2m · Not used yet`. */
-export function keyLastUsedLine(lastFour: string, time: string | null): string {
-  return time === null
-    ? t("session.agentGrants.keyNotUsed", { key: lastFour })
-    : t("session.agentGrants.keyUsed", { key: lastFour, time });
 }

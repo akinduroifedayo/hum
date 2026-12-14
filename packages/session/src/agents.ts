@@ -425,7 +425,7 @@ export function parseAgentError(body: unknown): AgentError | null {
     case "not_yet_for_agents":
     case "no_grant_needed":
     case "role_refused":
-      return isAgentGrantCode(body.error) && typeof body.reason === "string"
+      return typeof body.reason === "string"
         ? { error: body.error, reason: body.reason }
         : null;
     case "invalid":
