@@ -23,6 +23,7 @@ import {
   readoutText,
   registerDue,
   startHelpText,
+  switchedText,
   timeLeadHelp,
   toleranceReadout,
 } from "../src/pm-meter-copy.ts";
@@ -815,5 +816,34 @@ describe("settings rows and meter notes (#519 Meter states)", () => {
       },
     );
     assert.equal(meterNoteText(null, at), null);
+  });
+});
+
+describe("switching a PM on, from its page or its asset's page (#519, #527)", () => {
+  const detail = (pm: Parameters<typeof pmRow>[0]) => ({
+    pm: pmRow({ open_work_order: null, switched_off: false, ...pm }),
+    version: null,
+    instructions: [],
+    ai: null,
+    linked_procedures: [],
+    outcomes: [],
+    open: null,
+    meter_note: null,
+  });
+
+  it("names the due reading of a meter-only PM, and both points of a combined one", () => {
+    const due = { next_due_on: "2027-02-12", next_due_reading: 14_520 };
+    assert.equal(
+      switchedText(
+        "on",
+        detail({ ...due, interval_days: null, next_due_on: null }),
+        today,
+      ),
+      "PM switched on · Next due 14,520 hr",
+    );
+    const both = switchedText("on", detail(due), today);
+    assert.match(both, /14,520 hr/);
+    assert.match(both, /12 Feb/);
+    assert.equal(switchedText("off", detail(due), today), "PM switched off");
   });
 });

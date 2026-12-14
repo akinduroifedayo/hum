@@ -30,7 +30,6 @@ import {
   pmSkipTitle,
   pmStaleText,
   pmStateFilters,
-  pmSwitchedText,
   pmSwitchLabel,
   pmSwitchOffer,
   siteClock,
@@ -61,6 +60,7 @@ import {
   pmIntervalText,
   pointFormat,
   registerDue,
+  switchedText,
   toleranceHelp,
   toleranceReadout,
 } from "../pm-meter-copy.ts";
@@ -982,19 +982,7 @@ function PmRecord({
             pms.detail.put(next);
             pms.list.reload();
             setSwitching(null);
-            const shown = pmDetailView(next);
-            notify(
-              pmSwitchedText(switching, {
-                pausedBy: shown.pausedBy,
-                next: pmPointsText(
-                  {
-                    due_on: shown.pm.next_due_on,
-                    due_reading: shown.pm.next_due_reading,
-                  },
-                  pointFormat(today, shown.pm.meter?.unit ?? ""),
-                ),
-              }),
-            );
+            notify(switchedText(switching, next, today));
             heading.current?.focus();
           }}
           onRead={(now) => {

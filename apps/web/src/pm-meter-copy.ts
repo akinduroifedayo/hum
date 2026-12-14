@@ -15,6 +15,7 @@ import {
   type PmOutcome,
   type PmPreviewWait,
   type PmRow,
+  type PmSwitchMove,
   type PmTolerance,
   type PmTrigger,
   type PmTriggerChoice,
@@ -22,6 +23,8 @@ import {
   type PmTriggerSettings,
   pmEndedText,
   pmOpenOrderText,
+  pmPointsText,
+  pmSwitchedText,
 } from "@hum/session";
 import {
   meterDate,
@@ -31,6 +34,7 @@ import {
   rateText,
   readingText,
 } from "./meters-copy.ts";
+import type { PmDetail } from "./pms-api.ts";
 import {
   daysText,
   happenedText,
@@ -38,7 +42,12 @@ import {
   outcomeText,
   withOrder,
 } from "./pms-copy.ts";
-import { pmDayText, pmHappened, pmRangeText } from "./pms-model.ts";
+import {
+  pmDayText,
+  pmDetailView,
+  pmHappened,
+  pmRangeText,
+} from "./pms-model.ts";
 import type { IconId } from "./shell-model.ts";
 
 const tidy = (n: number) => Math.round(n * 1e9) / 1e9;
@@ -854,6 +863,22 @@ export function pointFormat(today: string, unit: string) {
     readingRange: (from: number, through: number) =>
       readingRangeText(from, through, unit),
   };
+}
+
+/** What a switch off or on did, with the due points it goes on from. */
+export function switchedText(
+  move: PmSwitchMove,
+  detail: PmDetail,
+  today: string,
+) {
+  const { pm } = detail;
+  return pmSwitchedText(move, {
+    pausedBy: pmDetailView(detail).pausedBy,
+    next: pmPointsText(
+      { due_on: pm.next_due_on, due_reading: pm.next_due_reading },
+      pointFormat(today, pm.meter?.unit ?? ""),
+    ),
+  });
 }
 
 /** A cycle history row's `Happened`: `Completed 3 Feb at 14,990 hr · WO-1240` when the cycle ended at a reading. */
