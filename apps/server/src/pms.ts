@@ -745,7 +745,6 @@ interface OpenOrderRow {
   pm_due_reading: number | null;
 }
 
-/** Each listed PM's open work order, so the list can name and link it (#520). */
 async function openOrdersOf(db: Db, site: string, pms: string[]) {
   const { rows } = await db.query<OpenOrderRow>(
     `SELECT id, pm_id, code, status, pm_cycle_index, pm_due_on::text, pm_due_reading

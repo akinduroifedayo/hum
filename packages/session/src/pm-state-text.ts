@@ -11,19 +11,16 @@ import {
   workOrderStatusLabels,
 } from "./work-order-lifecycle.ts";
 
-/** The words web and phone share for a PM's state and its controls (#520). */
 export interface PmWords {
   title: string;
   body: string;
 }
 
-/** `lubricate coupling · PM-0007`: how a confirm names its PM. */
 export const pmNamed = (pm: Pick<PmRow, "title" | "code">) =>
   pm.code
     ? t("session.pm-state.named", { title: pm.title, code: pm.code })
     : pm.title;
 
-/** The switch-off as a note; `at` is the client's site-local date and time. */
 export function pmSwitchedOffText(
   off: PmSwitchedOff,
   at: string | null,
@@ -59,7 +56,6 @@ export const pmPausedText = (by: PmPausedBy): PmWords => ({
   body: t("session.pm-state.pausedBody"),
 });
 
-/** The flag on the PM: its open order waits on a paused asset. */
 export const pmFlagText = (code: string | null): PmWords => ({
   title: code
     ? t("session.pm-state.flag", { code })
@@ -67,7 +63,6 @@ export const pmFlagText = (code: string | null): PmWords => ({
   body: t("session.pm-state.flagBody"),
 });
 
-/** The flag on the order itself. `by` is null when the client doesn't hold the asset's state. */
 export const pmOrderFlagText = (by: PmPausedBy | null): PmWords => ({
   title: by
     ? t("session.pm-state.orderFlag", { state: assetStateLabels[by] })
@@ -75,7 +70,6 @@ export const pmOrderFlagText = (by: PmPausedBy | null): PmWords => ({
   body: t("session.pm-state.orderFlagBody"),
 });
 
-/** The short flag under a PM's title in the list. */
 export const pmRowFlagText = (code: string | null) =>
   code
     ? t("session.pm-state.rowFlag", { code })
@@ -89,17 +83,15 @@ export const pmSwitchLabel = (move: PmSwitchMove) =>
 export interface PmSwitchOrder {
   code: string | null;
   status: WorkOrderStatus | null;
-  /** The due point in the client's words. */
   due: string;
 }
 
-/** What the confirm says, one paragraph each. */
 export function pmSwitchConfirm(
   move: PmSwitchMove,
   at: {
     order: PmSwitchOrder | null;
     pausedBy: PmPausedBy | null;
-    /** A copy from the type's defaults that has no start date of its own yet. */
+    /** The server starts a default copy with no chosen start date on switch-on day. */
     startsToday: boolean;
   },
 ): { title: string; body: string[] } {
@@ -145,7 +137,6 @@ export function pmSwitchConfirm(
   };
 }
 
-/** What the server answered. `next` is the next due point in the client's words, or null. */
 export function pmSwitchedText(
   move: PmSwitchMove,
   at: { pausedBy: PmPausedBy | null; next: string | null },
@@ -216,7 +207,6 @@ export const pmControlText = {
       : move === "on"
         ? t("session.pm-state.offlineOn")
         : t("session.pm-state.offlineRaise"),
-  /** No answer came back, so it may or may not have happened. */
   uncertain: () => t("session.pm-state.uncertain"),
   failed: () => t("session.pm-state.failed"),
 };

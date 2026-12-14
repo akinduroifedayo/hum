@@ -10,7 +10,6 @@ import { pmImportedOff, pmNotSwitchedOnYet, pmShownState } from "./pms.ts";
 
 export type PmSwitchMove = "off" | "on";
 
-/** The switch a person may make on this PM now, or null. Both need a connection. */
 export function pmSwitchOffer(
   view: Pick<PmView<PmRow>, "state" | "pm">,
   may: Pick<PmCapabilities, "build">,
@@ -20,10 +19,8 @@ export function pmSwitchOffer(
   return view.pm.switched_off ? "on" : "off";
 }
 
-/** Why a PM is switched off. Only a person's switch-off names a person. */
 export type PmSwitchedOff =
   | { kind: "import" }
-  /** Hum copied it from the asset type's defaults; nobody has switched it on. */
   | { kind: "copied"; type: string | null }
   | {
       kind: "person";
@@ -32,7 +29,6 @@ export type PmSwitchedOff =
       reason: string | null;
     };
 
-/** Null when the switch is on. Still answered while the asset pauses the PM. */
 export function pmSwitchedOff(pm: PmRow): PmSwitchedOff | null {
   if (!pm.switched_off) return null;
   if (pmNotSwitchedOnYet(pm))
@@ -46,7 +42,6 @@ export function pmSwitchedOff(pm: PmRow): PmSwitchedOff | null {
   };
 }
 
-/** The asset state that flags this PM's open order to the planner, or null (PM rule 9). */
 export function pmPlannerFlag(
   view: Pick<PmView<PmRow>, "open" | "pausedBy">,
 ): PmPausedBy | null {
@@ -56,7 +51,6 @@ export function pmPlannerFlag(
 export type PmStaleAction =
   | { kind: "open_order"; order: PmRowOpenOrder }
   | { kind: "raise" }
-  /** Nothing to do here; the row's state or the person's role says why. */
   | { kind: "none" };
 
 export interface PmStaleRow<P extends PmRow = PmRow> {
@@ -65,10 +59,7 @@ export interface PmStaleRow<P extends PmRow = PmRow> {
   action: PmStaleAction;
 }
 
-/**
- * `Last done more than one interval ago`: the PMs the server flags, longest
- * wait first. The server decides who is on it and checks again on the raise.
- */
+/** The server decides which PMs are stale, and checks again on the raise. */
 export function pmStaleRows<P extends PmRow>(
   pms: readonly P[],
   at: { may: Pick<PmCapabilities, "apply">; online: boolean },
@@ -103,10 +94,8 @@ const refusals = {
   pm_asset_retired: "retired",
 } as const;
 
-/** Why the server refused a switch or a raise because the PM has moved on. */
 export type PmControlRefusal = (typeof refusals)[keyof typeof refusals];
 
-/** Null for an error that isn't about the PM's state: access, sign-in, a field, no answer. */
 export function pmControlRefusal(error: string): PmControlRefusal | null {
   return Object.hasOwn(refusals, error)
     ? refusals[error as keyof typeof refusals]

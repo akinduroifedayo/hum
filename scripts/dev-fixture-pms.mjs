@@ -25,9 +25,22 @@
  * - "Drain compressor receiver": what it carries, and no open order yet
  * - "Check cooling fan vibration": its work order is In progress with Dana,
  *   for running a PM checklist on a phone
+ * and, for a PM's state and early raise (#520):
+ * - "Tighten case sealer belts": paused, with its open work order flagged
+ * - "Check dock leveller safety legs": paused and switched off by Priya
+ * - "Test compressor relief valve": switched off by Priya, its work order open
+ * - "Inspect compressor belt guard": imported switched off for review
+ * - every PM on Conveyor C-14: copied from the Conveyor type's defaults and
+ *   not switched on yet
+ * - "Grease tray former bearings": last done more than one interval ago with
+ *   no open work order, so Priya can raise one early (for three weeks after
+ *   the run that adds it)
+ * - "Check label applicator rollers": last done more than one interval ago,
+ *   with its next work order open
  * and adds Hana Kowalczyk, a Viewer at D02.
  */
 
+import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import { fileURLToPath } from "node:url";
 import pg from "pg";
@@ -37,6 +50,11 @@ const { createRecord, updateRecord, withActor } = await import(
   "../packages/db/src/index.ts"
 );
 const { hashPassword } = await import("../apps/server/src/passwords.ts");
+const { applyAssetCommand } = await import("../apps/server/src/assets.ts");
+const { createPmsService } = await import("../apps/server/src/pms.ts");
+const { applyWorkOrderCommand } = await import(
+  "../apps/server/src/work-orders.ts"
+);
 
 const server = process.env.HUM_URL ?? "http://localhost:4000";
 const databaseUrl =
@@ -78,6 +96,12 @@ async function tokenFor(email) {
 const dayFrom = (days) =>
   new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
 
+/** Day shift works Monday to Friday. */
+const weekdayFrom = (days) =>
+  [0, 1, 2]
+    .map((n) => dayFrom(days + n))
+    .find((day) => new Date(day).getUTCDay() % 6 !== 0);
+
 const one = async (client, sql, params) =>
   (await client.query(sql, params)).rows[0];
 
@@ -93,7 +117,13 @@ export async function seedPms(pool) {
   const { admin, organisation_id: organisation, site } = found;
 
   const wrapper = "Stretch Wrapper SW-2";
-  for (const name of [wrapper, "Air Compressor AC-2"])
+  for (const name of [
+    wrapper,
+    "Air Compressor AC-2",
+    "Case Sealer CS-1",
+    "Tray Former TF-1",
+    "Label Applicator LA-1",
+  ])
     await withActor(pool, admin, async (tx) => {
       if (
         await one(
@@ -185,10 +215,7 @@ export async function seedPms(pool) {
     await must("planning", `${wo}/plan`, priya, { from: "approved" });
     await withActor(pool, priyaId, async (tx) =>
       updateRecord(tx, "work_order", orderId, {
-        // Day shift works Monday to Friday.
-        scheduled_day: [0, 1, 2]
-          .map(dayFrom)
-          .find((day) => new Date(day).getUTCDay() % 6 !== 0),
+        scheduled_day: weekdayFrom(0),
         scheduled_shift_id: (
           await one(
             tx.client,
@@ -202,6 +229,59 @@ export async function seedPms(pool) {
     await must("scheduling", `${wo}/schedule`, priya, { from: "planned" });
     await must("starting", `${wo}/start`, dana, { from: "scheduled" });
     return wo;
+  };
+
+  /**
+   * Preventive close-out needs a checklist and fields this fixture doesn't
+   * fill, so Ada lifts the site's rule for one completion and puts it back.
+   */
+  const withoutCloseOut = async (complete) => {
+    const settingPath = `/api/sites/${site}/close-out-settings`;
+    const setting = await must(
+      "reading close-out",
+      settingPath,
+      ada,
+      undefined,
+      "GET",
+    );
+    const lists = Object.fromEntries(
+      Object.entries(setting.lists).map(([type, three]) => [
+        type,
+        Object.fromEntries(
+          Object.entries(three).map(([list, entries]) => [
+            list,
+            entries.map((e) => ({
+              key: e.key,
+              name: e.name,
+              retired: e.retired_at !== null,
+            })),
+          ]),
+        ),
+      ]),
+    );
+    const save = async (rules) =>
+      await must(
+        "saving close-out",
+        settingPath,
+        ada,
+        {
+          version: (
+            await must("reading close-out", settingPath, ada, undefined, "GET")
+          ).version,
+          rules,
+          lists,
+        },
+        "PUT",
+      );
+    await save({
+      ...setting.rules,
+      preventive: { required: [], close_automatically: false },
+    });
+    try {
+      await complete();
+    } finally {
+      await save(setting.rules);
+    }
   };
 
   const add = async (token, asset, fields) => {
@@ -248,56 +328,9 @@ export async function seedPms(pool) {
       [terminal.pm.id],
     );
     const wo = await startOrder(order.id);
-    // Preventive close-out needs a checklist and fields this fixture doesn't
-    // fill, so Ada lifts the site's rule for the one completion and puts it back.
-    const settingPath = `/api/sites/${site}/close-out-settings`;
-    const setting = await must(
-      "reading close-out",
-      settingPath,
-      ada,
-      undefined,
-      "GET",
+    await withoutCloseOut(() =>
+      must("completing", `${wo}/complete`, dana, { from: "in_progress" }),
     );
-    const lists = Object.fromEntries(
-      Object.entries(setting.lists).map(([type, three]) => [
-        type,
-        Object.fromEntries(
-          Object.entries(three).map(([list, entries]) => [
-            list,
-            entries.map((e) => ({
-              key: e.key,
-              name: e.name,
-              retired: e.retired_at !== null,
-            })),
-          ]),
-        ),
-      ]),
-    );
-    const save = async (rules) =>
-      await must(
-        "saving close-out",
-        settingPath,
-        ada,
-        {
-          version: (
-            await must("reading close-out", settingPath, ada, undefined, "GET")
-          ).version,
-          rules,
-          lists,
-        },
-        "PUT",
-      );
-    await save({
-      ...setting.rules,
-      preventive: { required: [], close_automatically: false },
-    });
-    try {
-      await must("completing", `${wo}/complete`, dana, {
-        from: "in_progress",
-      });
-    } finally {
-      await save(setting.rules);
-    }
   }
   await add(priya, "Cooling Fan F-304", {
     title: "Change cooling fan filter",
@@ -379,12 +412,248 @@ export async function seedPms(pool) {
     startOrder,
     danaId,
   });
+  await seedStates({
+    pool,
+    site,
+    admin,
+    priya,
+    priyaId,
+    pmPath,
+    have,
+    add,
+    must,
+    assetId,
+    withoutCloseOut,
+  });
 
   console.log(
     `PMs at D02: six on five assets, one open work order made by a PM, ` +
       `one cycle done early, one skipped, one paused, one ended; ` +
       `four more carry checklists, instructions and parts. ` +
+      `States: paused with a flagged order on CS-1, paused and switched off ` +
+      `on DL-1, switched off and imported on AC-2, copied from defaults on ` +
+      `C-14, last done over one interval ago on TF-1 (raise it) and LA-1 ` +
+      `(order open). ` +
       `${viewer[0]} (${viewer[1]}) is a Viewer.`,
+  );
+}
+
+/** A fixed PM is first due one interval after its start date. */
+async function seedStates({
+  pool,
+  site,
+  admin,
+  priya,
+  priyaId,
+  pmPath,
+  have,
+  add,
+  must,
+  assetId,
+  withoutCloseOut,
+}) {
+  const setState = (id, from, to, reason) =>
+    must(`moving an asset to ${to}`, `/api/assets/${id}/state`, priya, {
+      from,
+      to,
+      reason,
+    });
+  const switchOff = (made, reason) =>
+    must(
+      `switching off ${made.pm.title}`,
+      `${pmPath}/${made.pm.id}/switch-off`,
+      priya,
+      { reason },
+    );
+
+  const sealer = await add(priya, "Case Sealer CS-1", {
+    title: "Tighten case sealer belts",
+    interval_days: 30,
+    start_on: dayFrom(2 - 30),
+    lead_days: 7,
+  });
+  if (sealer)
+    await setState(
+      sealer.pm.asset_id,
+      "in_service",
+      "out_of_service",
+      "Waiting for a replacement drive belt.",
+    );
+
+  const legs = await add(priya, "Dock Leveller DL-1", {
+    title: "Check dock leveller safety legs",
+    interval_days: 30,
+    start_on: dayFrom(6 - 30),
+    lead_days: 3,
+  });
+  if (legs)
+    await switchOff(legs, "The safety legs are replaced with the pump.");
+
+  const valve = await add(priya, "Air Compressor AC-2", {
+    title: "Test compressor relief valve",
+    interval_days: 90,
+    start_on: dayFrom(4 - 90),
+    lead_days: 10,
+  });
+  if (valve) await switchOff(valve, "The insurer's engineer tests it now.");
+
+  const imported = "Inspect compressor belt guard";
+  if (!have.has(imported)) {
+    const { id: asset_id } = await assetId("Air Compressor AC-2");
+    await withActor(pool, admin, async (tx) => {
+      await tx.client.query("SELECT set_config('hum.source', 'import', true)");
+      await createRecord(tx, "pm", {
+        site_id: site,
+        asset_id,
+        title: imported,
+        interval_days: 30,
+        start_on: dayFrom(12 - 30),
+        lead_days: 5,
+      });
+    });
+  }
+
+  const conveyor = "Conveyor C-14";
+  const there = await one(
+    pool,
+    "SELECT 1 FROM asset WHERE site_id = $1 AND name = $2",
+    [site, conveyor],
+  );
+  if (!there) {
+    const refs = await one(
+      pool,
+      `SELECT (SELECT location_id FROM asset WHERE site_id = $1 AND name = 'Drive Motor M-304') AS location,
+              (SELECT t.id FROM asset_type t JOIN site s ON s.organisation_id = t.organisation_id
+                WHERE s.id = $1 AND t.name = 'Conveyor' AND t.deleted_at IS NULL) AS type`,
+      [site],
+    );
+    // Only the API copies a type's default PMs to a new asset.
+    const made = await api(`/api/sites/${site}/assets`, {
+      token: priya,
+      body: {
+        id: randomUUID(),
+        name: conveyor,
+        location_id: refs.location,
+        parent_id: null,
+        asset_type_id: refs.type,
+        field_values: {},
+      },
+    });
+    if (made.status !== 201)
+      throw new Error(
+        `adding ${conveyor}: ${made.status} ${JSON.stringify(made.json)}`,
+      );
+  }
+
+  // One transaction, so the running server's sweep can't open the next order
+  // half way.
+  const finishedBefore = async (asset, fields, done, after) => {
+    if (have.has(fields.title)) return null;
+    const { id: asset_id } = await assetId(asset);
+    const at = new Date(Date.now() + done * 86_400_000);
+    const now = () => at.getTime();
+    const ok = (what, result) => {
+      if ("error" in result)
+        throw new Error(`${what} ${fields.title}: ${JSON.stringify(result)}`);
+      return result;
+    };
+    await withoutCloseOut(() =>
+      withActor(pool, priyaId, async (tx) => {
+        const made = ok(
+          "adding",
+          await createPmsService(pool, now).save(
+            priyaId,
+            site,
+            null,
+            {
+              asset_id,
+              mode: "fixed",
+              sub_type_id: null,
+              estimated_hours: null,
+              default_crew_id: null,
+              urgency: "normal",
+              ...fields,
+            },
+            { tx, id: randomUUID() },
+          ),
+        );
+        const order = made.open_work_order.id;
+        const move = async (kind, from) =>
+          ok(
+            kind,
+            await applyWorkOrderCommand(
+              tx,
+              priyaId,
+              order,
+              { kind, from },
+              site,
+              null,
+              now,
+            ),
+          );
+        await move("plan", "approved");
+        const shift = await one(
+          tx.client,
+          "SELECT id FROM site_shift WHERE site_id = $1 AND name = 'Day shift'",
+          [site],
+        );
+        await updateRecord(tx, "work_order", order, {
+          // The fixture's shifts start later than that day, so it can't go there.
+          scheduled_day: weekdayFrom(0),
+          scheduled_shift_id: shift.id,
+        });
+        await move("schedule", "planned");
+        await move("start", "scheduled");
+        await move("complete", "in_progress");
+        if (after) ok("after", await after(tx, asset_id, at));
+      }),
+    );
+    return asset_id;
+  };
+
+  const former = await finishedBefore(
+    "Tray Former TF-1",
+    {
+      title: "Grease tray former bearings",
+      interval_days: 30,
+      start_on: dayFrom(-62 - 30),
+      lead_days: 5,
+    },
+    -62,
+    // Out of service since, so no cycle in between opened a work order.
+    (tx, id, at) =>
+      applyAssetCommand(
+        tx,
+        priyaId,
+        id,
+        {
+          kind: "state",
+          from: "in_service",
+          to: "out_of_service",
+          reason: "The tray line stopped for the season.",
+        },
+        undefined,
+        null,
+        at,
+      ),
+  );
+  if (former)
+    await setState(
+      former,
+      "out_of_service",
+      "in_service",
+      "The tray line runs again.",
+    );
+
+  await finishedBefore(
+    "Label Applicator LA-1",
+    {
+      title: "Check label applicator rollers",
+      interval_days: 30,
+      start_on: dayFrom(-28 - 30),
+      lead_days: 10,
+    },
+    -34,
   );
 }
 
