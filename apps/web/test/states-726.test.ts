@@ -526,10 +526,7 @@ describe("copy (#726 #735 #743)", () => {
         "web.flags-copy.flagsCopy.loadOfflineBody",
         "Connect to Hum to load flags.",
       ],
-      [
-        "web.planner-week-copy.plannerWeekCopy.loadOfflineBody",
-        "Connect to Hum to load the planner’s week.",
-      ],
+      ["web.week-pm.loadOfflineBody", "Connect to Hum to load the week."],
     ] as const)
       assert.equal(t(key), text, key);
     assert.equal(

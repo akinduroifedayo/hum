@@ -31,6 +31,7 @@ export type WeekPmWindow =
   | { kind: "ended" };
 
 type DaysWindow = Extract<WeekPmWindow, { kind: "days" }>;
+export type WeekPmDaysWindow = DaysWindow;
 
 export interface WeekPm {
   work_order_id: string;

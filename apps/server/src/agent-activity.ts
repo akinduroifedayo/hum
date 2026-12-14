@@ -95,6 +95,55 @@ function outcomeOf(row: {
   }
 }
 
+/** The agent's proposals `viewer` can read: $1 is the agent, $2–$7 from `readableParams`. */
+const READABLE_PROPOSALS = `FROM agent_proposal p
+     JOIN site s ON s.id = p.site_id
+     LEFT JOIN work_order w ON w.id = p.work_order_id
+     LEFT JOIN asset a ON a.id = p.asset_id
+     LEFT JOIN location l ON l.id = p.location_id
+     LEFT JOIN request q ON q.id = p.request_id
+     LEFT JOIN person d ON d.id = p.decided_by
+     WHERE p.agent_id = $1 AND s.deleted_at IS NULL
+       AND (p.work_order_id IS NULL OR w.deleted_at IS NULL)
+       AND (p.asset_id IS NULL OR a.deleted_at IS NULL)
+       AND (p.location_id IS NULL OR l.deleted_at IS NULL)
+       AND (p.request_id IS NULL OR q.deleted_at IS NULL)
+       AND ($2::boolean OR p.site_id = ANY($3::uuid[]))
+       -- A create not confirmed has no record: only those who could confirm it see it.
+       AND (p.kind <> 'create' OR p.status = 'confirmed'
+            OR $4::boolean OR p.site_id = ANY($5::uuid[]))
+       AND (p.kind NOT IN ('asset_create', 'location_create') OR p.status = 'confirmed'
+            OR $6::boolean OR p.site_id = ANY($7::uuid[]))`;
+
+function readableParams(viewer: PersonRoles, agentId: string) {
+  const sites = readerSites(viewer);
+  return [
+    agentId,
+    sites.all,
+    sites.read,
+    sites.allCreates,
+    sites.creates,
+    sites.allRecordCreates,
+    sites.recordCreates,
+  ];
+}
+
+/** How many readable proposals still wait for a person (#1008), as in Waiting for you. */
+export async function waitingAgentProposals(
+  db: Db,
+  viewer: PersonRoles,
+  agentId: string,
+): Promise<number> {
+  const res = await db.query<{ count: number }>(
+    `SELECT count(*)::int AS count
+     ${READABLE_PROPOSALS}
+       AND p.status = 'waiting' AND p.pending IS NULL
+       AND (p.kind <> 'triage' OR q.state = 'sent')`,
+    readableParams(viewer, agentId),
+  );
+  return res.rows[0]?.count ?? 0;
+}
+
 /**
  * Last activity on the agent page (#553): its granted writes, from the audit
  * trail, and its proposals, each once and newest first. Only what `viewer`
@@ -156,34 +205,9 @@ export async function agentActivity(
             p.work_order_id, coalesce(w.code, a.code, l.code) AS code,
             p.created_at AS at, p.proposed, p.status,
             p.decision -> 'outcomes' AS outcomes, d.name AS by_name
-     FROM agent_proposal p
-     JOIN site s ON s.id = p.site_id
-     LEFT JOIN work_order w ON w.id = p.work_order_id
-     LEFT JOIN asset a ON a.id = p.asset_id
-     LEFT JOIN location l ON l.id = p.location_id
-     LEFT JOIN request q ON q.id = p.request_id
-     LEFT JOIN person d ON d.id = p.decided_by
-     WHERE p.agent_id = $1 AND s.deleted_at IS NULL
-       AND (p.work_order_id IS NULL OR w.deleted_at IS NULL)
-       AND (p.asset_id IS NULL OR a.deleted_at IS NULL)
-       AND (p.location_id IS NULL OR l.deleted_at IS NULL)
-       AND (p.request_id IS NULL OR q.deleted_at IS NULL)
-       AND ($2::boolean OR p.site_id = ANY($3::uuid[]))
-       -- A create not confirmed has no record: only those who could confirm it see it.
-       AND (p.kind <> 'create' OR p.status = 'confirmed'
-            OR $4::boolean OR p.site_id = ANY($5::uuid[]))
-       AND (p.kind NOT IN ('asset_create', 'location_create') OR p.status = 'confirmed'
-            OR $6::boolean OR p.site_id = ANY($7::uuid[]))
+     ${READABLE_PROPOSALS}
      ORDER BY p.created_at DESC, p.id DESC LIMIT ${RECENT}`,
-    [
-      agentId,
-      sites.all,
-      sites.read,
-      sites.allCreates,
-      sites.creates,
-      sites.allRecordCreates,
-      sites.recordCreates,
-    ],
+    readableParams(viewer, agentId),
   );
   const recent: AgentActivityItem[] = [
     ...wrote.rows.map(

@@ -12,6 +12,7 @@ import {
   type AddAgentRequest,
   AGENT_KEY_BYTES,
   AGENT_KEY_PREFIX,
+  type AgentActsFor,
   type AgentAnswer,
   type AgentDetail,
   type AgentError,
@@ -49,7 +50,7 @@ import {
   rolesOf,
   siteVisibleTo,
 } from "./access.ts";
-import { agentActivity } from "./agent-activity.ts";
+import { agentActivity, waitingAgentProposals } from "./agent-activity.ts";
 import { hashToken } from "./auth.ts";
 import { emitEvent } from "./events.ts";
 import {
@@ -85,8 +86,15 @@ export interface AgentCaller {
   readOnly?: boolean;
 }
 
-/** A key's call: who it acts as, over the limit, or refused (revoked or unknown). */
-export type AgentUse = AgentCaller | { retryAfter: number } | null;
+/**
+ * A key's call: who it acts as, over the limit, off while the person it acts
+ * for has no access (#1008), or refused (revoked or unknown).
+ */
+export type AgentUse =
+  | AgentCaller
+  | { retryAfter: number }
+  | { personAccessEnded: true }
+  | null;
 
 export interface AgentsService {
   /**
@@ -181,6 +189,7 @@ interface AgentRecord extends RoleHolder {
   organisation_id: string;
   acts_for_id: string | null;
   acts_for_name: string | null;
+  acts_for_ended_at: Date | null;
   added_by: string | null;
   added_at: Date;
   read_only_at: Date | null;
@@ -195,7 +204,7 @@ async function readAgent(
 ): Promise<AgentRecord | undefined> {
   const res = await db.query<AgentRecord>(
     `SELECT p.id, p.name, p.company_role, p.access_ended_at, a.organisation_id,
-            a.acts_for_id, f.name AS acts_for_name,
+            a.acts_for_id, f.name AS acts_for_name, f.access_ended_at AS acts_for_ended_at,
             adder.name AS added_by, a.created_at AS added_at,
             a.read_only_at, ro.name AS read_only_by_name
      FROM agent a
@@ -332,10 +341,7 @@ async function readDetail(
   return {
     id: record.id,
     name: record.name,
-    acts_for:
-      record.acts_for_id && record.acts_for_name !== null
-        ? { id: record.acts_for_id, name: record.acts_for_name }
-        : null,
+    acts_for: actsFor(record),
     added_by: record.added_by,
     added_at: record.added_at.toISOString(),
     company_role: companyRoleOf(record),
@@ -376,7 +382,23 @@ async function readDetail(
       : null,
     grants: await grantsOf(db, actorId, actor, target, agentId, sites),
     activity: await agentActivity(db, actor, agentId),
+    revoked_keys: active.length > 0 && active.length < keys.rows.length,
+    waiting_proposals: await waitingAgentProposals(db, actor, agentId),
   };
+}
+
+function actsFor(row: {
+  acts_for_id: string | null;
+  acts_for_name: string | null;
+  acts_for_ended_at: Date | null;
+}): AgentActsFor | null {
+  return row.acts_for_id && row.acts_for_name !== null
+    ? {
+        id: row.acts_for_id,
+        name: row.acts_for_name,
+        access_ended_at: row.acts_for_ended_at?.toISOString() ?? null,
+      }
+    : null;
 }
 
 function grantRefusal(code: AgentGrantCode): AgentError {
@@ -449,6 +471,7 @@ export function createAgentsService({
           calls: number;
           retry_after: number;
           read_only: boolean;
+          person_ended: boolean;
         }>(
           `WITH now AS (SELECT clock_timestamp() AS at)
            UPDATE agent_key k SET
@@ -460,17 +483,21 @@ export function createAgentsService({
                WHEN k.window_started_at IS NULL OR k.window_started_at <= now.at - interval '1 minute'
                THEN 1 ELSE least(k.window_calls + 1, $2::int + 1) END
            FROM now, person p, agent ag
+             LEFT JOIN person f ON f.id = ag.acts_for_id
            WHERE k.key_hash = $1 AND k.revoked_at IS NULL AND k.deleted_at IS NULL
              AND p.id = k.agent_id AND p.deleted_at IS NULL AND p.access_ended_at IS NULL
              AND ag.id = k.agent_id
            RETURNING k.id, k.agent_id, k.window_calls AS calls,
              ag.read_only_at IS NOT NULL AS read_only,
+             f.access_ended_at IS NOT NULL AS person_ended,
              greatest(1, ceil(extract(epoch FROM
                k.window_started_at + interval '1 minute' - now.at)))::int AS retry_after`,
           [hashToken(key), callsPerMinute],
         );
         const used = res.rows[0];
         if (!used) return null;
+        // The call still counts: off says more than over the limit.
+        if (used.person_ended) return { personAccessEnded: true };
         return used.calls > callsPerMinute
           ? { retryAfter: used.retry_after }
           : {
@@ -490,12 +517,13 @@ export function createAgentsService({
         site_roles: string[] | null;
         acts_for_id: string | null;
         acts_for_name: string | null;
+        acts_for_ended_at: Date | null;
         key_endings: string[];
         read_only: boolean;
         grants: string[];
       }>(
         `SELECT p.id, p.name, p.company_role, m.roles AS site_roles,
-                a.acts_for_id, f.name AS acts_for_name,
+                a.acts_for_id, f.name AS acts_for_name, f.access_ended_at AS acts_for_ended_at,
                 ARRAY(SELECT k.last_four FROM agent_key k
                       WHERE k.agent_id = a.id AND k.revoked_at IS NULL
                       ORDER BY k.created_at, k.id) AS key_endings,
@@ -529,10 +557,7 @@ export function createAgentsService({
               roleless: !row.site_roles?.length && row.company_role === null,
               id: row.id,
               name: row.name,
-              acts_for:
-                row.acts_for_id && row.acts_for_name !== null
-                  ? { id: row.acts_for_id, name: row.acts_for_name }
-                  : null,
+              acts_for: actsFor(row),
               company_role: companyRoleOf(row),
               roles: (row.site_roles ?? []).filter(isRole),
               key_endings: row.key_endings,
@@ -712,7 +737,9 @@ export function createAgentsService({
           const { actor, record, target } = seen;
           if (!mayActOn(actor, target)) return NOT_ALLOWED;
           await actOnPeople(tx, actor, keySites(target));
-          if (record.access_ended_at) return { error: "access_ended" };
+          // A new key would be off from its first call (#1008).
+          if (record.access_ended_at || record.acts_for_ended_at)
+            return { error: "access_ended" };
           return createKey(tx, record.organisation_id, agentId);
         },
       );

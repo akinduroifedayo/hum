@@ -17,6 +17,13 @@ export const agentsCopy = {
   serviceAccount: t("web.agents-copy.agentsCopy.serviceAccount"),
   actsFor: (name: string) => t("web.agents-copy.agentsCopy.actsFor", { name }),
   keyRevoked: t("web.agents-copy.agentsCopy.keyRevoked"),
+  actsForEnded: (name: string, day: string) =>
+    t("web.agents-copy.agentsCopy.actsForEnded", { name, day }),
+  keyOff: (count: number) => t("web.agents-copy.agentsCopy.keyOff", { count }),
+  offUntil: (first: string) =>
+    t("web.agents-copy.agentsCopy.offUntil", { first }),
+  issueOnceRestored: (first: string) =>
+    t("web.agents-copy.agentsCopy.issueOnceRestored", { first }),
   noKey: t("web.agents-copy.agentsCopy.noKey"),
   ending: (last: string) => t("web.agents-copy.agentsCopy.ending", { last }),
 
