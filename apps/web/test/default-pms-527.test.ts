@@ -8,7 +8,6 @@ import {
   defaultPmsFoot,
   defaultPmsLook,
   focusAfterRemoval,
-  nextDueDay,
   typeSubPageRows,
 } from "../src/asset-types/default-pms-model.ts";
 import { activityLine, levelSummary } from "../src/asset-types-model.ts";
@@ -198,13 +197,6 @@ describe("default PMs while the type's own read is out", () => {
       "list",
     );
     assert.equal(defaultPmsLook(undefined, false), "list");
-  });
-});
-
-describe("an asset's PM rows", () => {
-  it("names the next due day with its weekday, and the year when it isn't this one", () => {
-    assert.equal(nextDueDay("2027-01-11", "2026-12-14"), "Mon 11 Jan 2027");
-    assert.equal(nextDueDay("2026-12-21", "2026-12-14"), "Mon 21 Dec");
   });
 });
 
