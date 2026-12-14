@@ -76,7 +76,7 @@ const why: Record<string, JsonSchemaType> = {
     minLength: 1,
     maxLength: MAX_PROPOSAL_REASON_LENGTH,
     description:
-      "Why you propose this, for the person who decides. Every proposal needs one.",
+      "Why you want this, for the people who read or decide it. Every write needs one.",
   },
   sources: {
     type: "array",
@@ -307,7 +307,7 @@ const TOOLS: readonly Tool[] = [
     name: "propose_work_order_changes",
     title: "Propose work order changes",
     description:
-      "Proposes changes to a work order's details, assignment or schedule. Nothing changes until a person confirms.",
+      "Proposes changes to a work order's details, assignment or schedule. Nothing changes until a person confirms, except where an Admin granted this agent direct writes: then the change is saved at once and the answer is `written`. A title or description always waits for a person.",
     input: object(
       {
         work_order_id: workOrderId,
@@ -328,7 +328,7 @@ const TOOLS: readonly Tool[] = [
     name: "propose_priority",
     title: "Propose a priority",
     description:
-      "Proposes overriding a work order's priority. Nothing changes until a person confirms.",
+      "Proposes overriding a work order's priority. Nothing changes until a person confirms, except where an Admin granted this agent direct writes: then the change is saved at once and the answer is `written`.",
     input: object(
       {
         work_order_id: workOrderId,
@@ -353,7 +353,7 @@ const TOOLS: readonly Tool[] = [
 
 // i18n-ignore: protocol text for a program, not words for a person
 const INSTRUCTIONS =
-  "Hum is a maintenance management system (CMMS) for plant maintenance teams: sites, work orders, assets, locations, requests and comments. Each tool makes one Hum API call as this agent, within its roles at each site, and returns the API's JSON answer. A write never changes a record: it becomes a proposal that a person confirms or rejects, and list_my_proposals shows the outcome. Every proposal needs a reason; sources are optional. Other writes are not yet for agents.";
+  "Hum is a maintenance management system (CMMS) for plant maintenance teams: sites, work orders, assets, locations, requests and comments. Each tool makes one Hum API call as this agent, within its roles at each site, and returns the API's JSON answer. A write becomes a proposal that a person confirms or rejects, and list_my_proposals shows the outcome. Where an Admin granted this agent direct writes for that kind of change at that site, it is saved at once instead. While an Admin has set this agent to read-only, every write is refused. Every write needs a reason; sources are optional. Other writes are not yet for agents.";
 
 // Hum's API judges every argument, so a missing reason gets its own reason_required.
 const acceptAll: jsonSchemaValidator = {

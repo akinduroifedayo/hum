@@ -6,6 +6,7 @@ import {
   keyRevokedLine,
   MAX_PROPOSAL_REASON_LENGTH,
   type Priority,
+  pausedLine,
   priorities,
   proposalFieldLabel,
   proposedLine,
@@ -223,6 +224,19 @@ export function ProposalBlock({
             {keyRevokedLine(
               view.agent.name,
               at(view.agent.key_revoked_at),
+              view.may_decide,
+            )}
+          </span>
+        </p>
+      ) : null}
+      {view.agent.read_only ? (
+        <p className="inbox-note ap-note">
+          <Icon id="hold" size={16} />
+          <span>
+            {pausedLine(
+              view.agent.name,
+              view.agent.read_only,
+              at(view.agent.read_only.at),
               view.may_decide,
             )}
           </span>

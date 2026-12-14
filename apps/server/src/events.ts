@@ -11,10 +11,12 @@ import type { Pool, PoolClient } from "pg";
  * The one event list's writer (#413, Notifications rules 2, 12 and 13).
  * `emitEvent` writes a `hum_event` inside the authority function's own
  * transaction, so an event exists exactly when its change does, and a change
- * that rolls back raises nothing. Imports raise none (rule 12). AI-sourced
- * writes ('agent') raise only what the registry lists, which is rule 3's
- * list (rule 13). The dispatcher in `./notifications.ts` turns events into
- * notifications.
+ * that rolls back raises nothing. Imports raise none (rule 12). Source
+ * 'agent' is an outside agent acting with its key (#571), never Hum's own
+ * AI, whose writes are a person's confirm or Hum's ('hum'); an outside
+ * agent's granted write raises what a person's same change would, and its
+ * own events tell nobody (rule 13). The dispatcher in `./notifications.ts`
+ * turns events into notifications.
  */
 
 type Db = Pool | PoolClient;

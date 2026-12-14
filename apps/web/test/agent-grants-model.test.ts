@@ -1,0 +1,365 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import type { AgentActivityItem, AgentDetail } from "@hum/session";
+import {
+  agentRowMeta,
+  fieldMarkOf,
+  grantRefusal,
+  grantRows,
+  grantSites,
+  grantsTitle,
+  holdsAnyRole,
+  lastActivity,
+  neverRows,
+  notYetSummary,
+  pickedGrantSite,
+  readOnlyOn,
+  siteGrantCount,
+} from "../src/agent-grants-model.ts";
+
+const D02 = "00000000-0000-4000-8000-000000000d02";
+const FW1 = "00000000-0000-4000-8000-000000000f01";
+const TZ = "America/Chicago";
+const NOW = new Date("2026-12-09T18:00:00.000Z");
+
+const copilot: AgentDetail = {
+  id: "00000000-0000-4000-8000-00000000a601",
+  name: "Plant Copilot",
+  acts_for: null,
+  added_by: "Priya Natarajan",
+  added_at: "2026-12-02T15:00:00.000Z",
+  company_role: null,
+  sites: [
+    {
+      id: D02,
+      code: "D02",
+      name: "Dallas Plant 02",
+      roles: ["Planner"],
+      may_edit: true,
+    },
+    {
+      id: FW1,
+      code: "FW1",
+      name: "Fort Worth 1",
+      roles: ["Planner"],
+      may_edit: true,
+    },
+  ],
+  keys: [],
+  revoked: null,
+  may_act: true,
+  may_edit_company_role: false,
+  addable_sites: [],
+  sign_in_sites: [],
+  admins: { sites: [], hidden_sites: 0, company: false, yours: [] },
+  read_only: null,
+  grants: [
+    {
+      site_id: D02,
+      code: "D02",
+      grants: [
+        {
+          action: "planWorkOrders",
+          given_at: "2026-12-02T15:00:00.000Z",
+          given_by_name: "Priya Natarajan",
+          given_by_you: true,
+        },
+        {
+          action: "overridePriority",
+          given_at: "2026-12-02T15:00:00.000Z",
+          given_by_name: "Priya Natarajan",
+          given_by_you: true,
+        },
+      ],
+    },
+    { site_id: FW1, code: "FW1", grants: [] },
+  ],
+};
+
+const d02 = () => {
+  const [site] = grantSites(copilot);
+  assert.ok(site);
+  return site;
+};
+
+describe("direct-write grants on the agent page (#573)", () => {
+  it("lists each site the server sent, by name, with the agent's rows there", () => {
+    const sites = grantSites(copilot);
+    assert.deepEqual(
+      sites.map((s) => [s.code, s.name]),
+      [
+        ["D02", "Dallas Plant 02"],
+        ["FW1", "Fort Worth 1"],
+      ],
+    );
+    assert.deepEqual(
+      d02().list.grants.map((g) => g.label),
+      [
+        "Create, assign and schedule work orders",
+        "Edit a work order’s title, work type, sub-type, description and estimate",
+        "Override a work order’s priority with a reason",
+      ],
+    );
+    assert.deepEqual(grantSites({ ...copilot, grants: undefined }), []);
+  });
+
+  it("keeps the picked site while it is there, else shows the first", () => {
+    const sites = grantSites(copilot);
+    assert.equal(pickedGrantSite(sites, FW1)?.code, "FW1");
+    assert.equal(pickedGrantSite(sites, "gone")?.code, "D02");
+    assert.equal(pickedGrantSite([], null), null);
+  });
+
+  it("names the site in the title when it is the only one", () => {
+    const sites = grantSites(copilot);
+    assert.equal(grantsTitle(sites, sites[0] ?? null), "Direct-write grants");
+    const one = sites.slice(0, 1);
+    assert.equal(
+      grantsTitle(one, one[0] ?? null),
+      "Direct-write grants at Dallas Plant 02",
+    );
+  });
+
+  it("says what a switched-on row does, with the reader's name or the Admin's", () => {
+    const rows = grantRows(d02(), copilot, null, NOW, TZ);
+    assert.deepEqual(
+      rows.map((r) => [r.on, r.line]),
+      [
+        [
+          true,
+          "Assigns and schedules directly. New work orders are still proposals.",
+        ],
+        [false, "Proposals only"],
+        [true, "Writes directly. Recorded with your name, 2 Dec."],
+      ],
+    );
+    const theirs = grantSites({
+      ...copilot,
+      grants: [
+        {
+          site_id: D02,
+          code: "D02",
+          grants: [
+            {
+              action: "overridePriority",
+              given_at: "2026-12-02T15:00:00.000Z",
+              given_by_name: "Sam Kim",
+              given_by_you: false,
+            },
+          ],
+        },
+      ],
+    })[0];
+    assert.ok(theirs);
+    assert.equal(
+      grantRows(theirs, copilot, null, NOW, TZ)[2]?.line,
+      "Writes directly. Recorded with Sam Kim’s name, 2 Dec.",
+    );
+  });
+
+  it("shows a running save in its new position on that row only", () => {
+    const rows = grantRows(
+      d02(),
+      copilot,
+      { kind: "grant", site_id: D02, action: "editWorkOrders", on: true },
+      NOW,
+      TZ,
+    );
+    assert.deepEqual(
+      rows.map((r) => [r.on, r.saving]),
+      [
+        [true, false],
+        [true, true],
+        [true, false],
+      ],
+    );
+    assert.equal(
+      rows[1]?.line,
+      "Writes work type, sub-type and estimate directly. Titles and descriptions are still proposals.",
+    );
+    const elsewhere = grantRows(
+      d02(),
+      copilot,
+      { kind: "grant", site_id: FW1, action: "editWorkOrders", on: true },
+      NOW,
+      TZ,
+    );
+    assert.equal(elsewhere[1]?.on, false);
+  });
+
+  it("keeps each saved position while read-only, every row Paused", () => {
+    const paused = { read_only: { at: NOW.toISOString(), by_name: "Sam Kim" } };
+    const rows = grantRows(d02(), paused, null, NOW, TZ);
+    assert.deepEqual(
+      rows.map((r) => [r.on, r.line]),
+      [
+        [true, "Paused"],
+        [false, "Paused"],
+        [true, "Paused"],
+      ],
+    );
+    assert.equal(readOnlyOn(paused, null), true);
+    assert.equal(readOnlyOn(paused, { kind: "read_only", on: false }), false);
+    assert.equal(
+      grantRows(d02(), copilot, { kind: "read_only", on: true }, NOW, TZ)[0]
+        ?.line,
+      "Paused",
+    );
+  });
+
+  it("counts the writes agents can't make yet, from the agent's role", () => {
+    assert.match(
+      notYetSummary(d02()) ?? "",
+      /^\d+ more a Planner can do · not yet for agents$/,
+    );
+  });
+
+  it("always lists the never-granted rows, Approve a document last", () => {
+    const never = neverRows().map((r) => r.label);
+    assert.equal(never.length, 8);
+    assert.equal(never[0], "Approve a safety procedure");
+    assert.equal(never.at(-1), "Approve a document");
+  });
+
+  it("counts grants on the roles row only where the reader sees them", () => {
+    assert.equal(siteGrantCount(copilot, D02), "2 direct-write grants");
+    assert.equal(siteGrantCount(copilot, FW1), "Proposals only");
+    assert.equal(siteGrantCount(copilot, "elsewhere"), null);
+  });
+
+  it("knows an agent with no roles left from one whose sites the reader can't grant at", () => {
+    assert.equal(holdsAnyRole(copilot), true);
+    assert.equal(holdsAnyRole({ company_role: null, sites: [] }), false);
+    assert.equal(holdsAnyRole({ company_role: "Planner", sites: [] }), true);
+  });
+
+  it("says why Hum refused a grant, and nothing for other failures", () => {
+    assert.equal(
+      grantRefusal({ error: "role_refused", reason: "server words" }),
+      "The agent’s role at this site can’t do this. A grant never goes past the agent’s role.",
+    );
+    assert.equal(grantRefusal({ error: "not_allowed" }), null);
+  });
+});
+
+describe("an agent's People row (#573)", () => {
+  const row = { key_endings: ["7Q2m"], read_only: false, grant_count: 2 };
+
+  it("shows one pill: Key revoked, then Read-only; else its grant count", () => {
+    assert.deepEqual(agentRowMeta(row, "Key revoked"), {
+      kind: "text",
+      text: "2 direct-write grants",
+    });
+    assert.deepEqual(agentRowMeta({ ...row, grant_count: 0 }, "Key revoked"), {
+      kind: "text",
+      text: "Proposals only",
+    });
+    assert.deepEqual(agentRowMeta({ ...row, read_only: true }, "Key revoked"), {
+      kind: "pill",
+      icon: "hold",
+      text: "Read-only",
+    });
+    assert.deepEqual(
+      agentRowMeta({ ...row, read_only: true, key_endings: [] }, "Key revoked"),
+      { kind: "pill", icon: "lock", text: "Key revoked" },
+    );
+  });
+
+  it("shows no count to a reader who isn't Admin at the site", () => {
+    assert.equal(
+      agentRowMeta({ ...row, grant_count: null }, "Key revoked"),
+      null,
+    );
+    assert.equal(agentRowMeta({ key_endings: ["7Q2m"] }, "Key revoked"), null);
+  });
+});
+
+describe("Last activity (#553, #573)", () => {
+  const wrote: AgentActivityItem = {
+    kind: "wrote",
+    id: "e1",
+    work_order_id: "w1",
+    code: "WO-1051",
+    fields: ["scheduled_day"],
+    at: "2026-12-09T15:12:00.000Z",
+    outcome: null,
+  };
+  const proposed: AgentActivityItem = {
+    kind: "proposed",
+    id: "p1",
+    work_order_id: "w2",
+    code: "WO-1042",
+    fields: ["estimated_hours", "scheduled_day", "lead_id"],
+    at: "2026-12-09T14:12:00.000Z",
+    outcome: { state: "confirmed", by_name: "Priya Nair" },
+  };
+
+  it("reads the last change and the recent entries with their outcomes", () => {
+    const view = lastActivity(
+      { activity: { last_change: wrote, recent: [wrote, proposed] } },
+      NOW,
+      TZ,
+    );
+    assert.equal(view.lastChange, "Wrote a change to WO-1051 · 09:12");
+    assert.deepEqual(view.recent, [
+      {
+        id: "e1",
+        line: "Wrote · Scheduled · WO-1051 · 09:12",
+        outcome: null,
+      },
+      {
+        id: "p1",
+        line: "Proposed · 3 fields · WO-1042 · 08:12",
+        outcome: "Confirmed by Priya Nair",
+      },
+    ]);
+  });
+
+  it("has no last change yet for an agent that only reads", () => {
+    assert.deepEqual(lastActivity({}, NOW, TZ), {
+      lastChange: null,
+      recent: [],
+    });
+  });
+});
+
+describe("a work order field an agent set (#573)", () => {
+  const granted = [
+    {
+      field: "estimated_hours",
+      agent_id: "a1",
+      agent_name: "Plant Copilot",
+      at: "2026-12-09T15:12:00.000Z",
+    },
+  ];
+
+  it("reads Written by … under grant, with the time apart", () => {
+    assert.deepEqual(
+      fieldMarkOf(undefined, granted, ["estimated_hours"], NOW, TZ),
+      { text: "Written by Plant Copilot under grant · ", time: "09:12" },
+    );
+    assert.equal(fieldMarkOf(undefined, granted, ["title"], NOW, TZ), null);
+  });
+
+  it("keeps a confirmed proposal's line where a proposal set the field", () => {
+    const mark = fieldMarkOf(
+      [
+        {
+          field: "scheduled_day",
+          proposal_id: "p1",
+          agent_name: "Plant Copilot",
+          by_name: "Priya Nair",
+          edited: false,
+          proposed: { value: "2026-12-11", names: [] },
+        },
+      ],
+      granted,
+      ["scheduled_day", "estimated_hours"],
+      NOW,
+      TZ,
+    );
+    assert.equal(mark?.time, null);
+    assert.match(mark?.text ?? "", /Plant Copilot/);
+    assert.doesNotMatch(mark?.text ?? "", /under grant/);
+  });
+});

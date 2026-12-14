@@ -2,9 +2,9 @@ import { t } from "@hum/i18n/web";
 
 /**
  * Every word outside agents show in People (DESIGN.md "Outside agents:
- * proposals and agent settings", #554), in their A1 form (#571): a key
- * works for the API and the MCP server (#574), and nothing about proposals,
- * grants or read-only.
+ * proposals and agent settings", #554). A key works for the API and the MCP
+ * server (#574); the grant and read-only words are the session's
+ * (`agentGrantCopy`, #573).
  */
 export const agentsCopy = {
   agents: t("web.agents-copy.agentsCopy.agents"),
@@ -68,9 +68,15 @@ export const agentsCopy = {
   otherSites: (count: number) =>
     t("web.agents-copy.agentsCopy.otherSites", { count }),
   onlyAdminAt: (sites: string, name: string) =>
-    t("web.agents-copy.agentsCopy.onlyAdminAt", { sites, name }),
+    t("web.agents-copy.agentsCopy.onlyAdminAtSettings", { sites, name }),
   onlyCompanyAdmin: (name: string) =>
-    t("web.agents-copy.agentsCopy.onlyCompanyAdmin", { name }),
+    t("web.agents-copy.agentsCopy.onlyCompanyAdminSettings", { name }),
   youreAdminAt: (sites: string) =>
     t("web.agents-copy.agentsCopy.youreAdminAt", { sites }),
+
+  readOnlyOn: t("web.agents-copy.agentsCopy.readOnlyOn"),
+  readOnlyOff: t("web.agents-copy.agentsCopy.readOnlyOff"),
+  neverGranted: t("web.agents-copy.agentsCopy.neverGranted"),
+  refusedGrants: t("web.agents-copy.agentsCopy.refusedGrants"),
+  refusedReadOnly: t("web.agents-copy.agentsCopy.refusedReadOnly"),
 } as const;

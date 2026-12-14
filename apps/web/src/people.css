@@ -1108,3 +1108,109 @@
 .is-compact .agent-key-row {
   flex-wrap: wrap;
 }
+
+/* Read-only and direct-write grants (#573, DESIGN.md "Agent detail"). */
+.agent-role-cell {
+  grid-column: var(--people-role-chips-column);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm) var(--space-md);
+  min-width: 0;
+}
+.agent-grant-count {
+  margin-left: auto;
+  color: var(--text-secondary);
+  font-size: var(--helper-size);
+  white-space: nowrap;
+}
+.agent-grant-row {
+  justify-content: space-between;
+}
+.agent-grant-row.is-locked {
+  justify-content: flex-start;
+  gap: var(--space-md);
+}
+.agent-grant-row.is-locked > .shell-icon {
+  flex-shrink: 0;
+  color: var(--text-muted);
+}
+.agent-grant-heading {
+  margin: 0;
+  font-size: var(--type-body-size);
+}
+.agent-grant-word {
+  flex-shrink: 0;
+  color: var(--text-muted);
+  font-size: var(--helper-size);
+}
+.agent-grants > .access-row-help {
+  margin: 0;
+}
+.agent-grants .person-section-head {
+  align-items: center;
+}
+.agent-not-yet > summary {
+  padding: var(--space-md) 0;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+.agent-not-yet[open] > summary {
+  border-bottom: var(--hairline-width) solid var(--border-hairline);
+}
+.agent-row-writes {
+  font-family: inherit;
+}
+/* A grant count leaves too little room for the role: the key ending wraps
+   rather than cutting the role short. */
+.agent-row-foot {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+.agent-row-roles {
+  flex: 0 1 auto;
+}
+.agent-row-foot > .agent-row-key:last-child {
+  margin-left: auto;
+}
+.agent-activity dd + dt {
+  margin-top: var(--space-sm);
+}
+.agent-activity-body {
+  display: grid;
+  align-content: start;
+  gap: var(--space-lg);
+}
+.agent-activity-none {
+  color: var(--text-secondary);
+}
+.agent-recent {
+  display: grid;
+  gap: var(--space-sm);
+}
+.agent-recent-title {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--helper-size);
+  font-weight: 600;
+}
+.agent-recent-list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.agent-recent-row {
+  padding: var(--space-sm) 0;
+  border-bottom: var(--hairline-width) solid var(--border-hairline);
+}
+.agent-recent-list p {
+  margin: 0;
+}
+.agent-recent-outcome {
+  color: var(--text-secondary);
+  font-size: var(--helper-size);
+}
+.agent-trail-link {
+  justify-self: start;
+}

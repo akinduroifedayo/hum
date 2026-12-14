@@ -3,6 +3,7 @@ import { describe, it } from "node:test";
 import { t } from "@hum/i18n/mobile";
 import * as session from "@hum/session";
 import * as typesCopy from "../src/asset-types/copy.ts";
+import * as defaultPms from "../src/asset-types/default-pms.ts";
 import * as typesPage from "../src/asset-types/page.ts";
 import * as model from "../src/documents/model.ts";
 import { workOrderDocumentsCopy } from "../src/documents/work-order-documents.ts";
@@ -1219,6 +1220,8 @@ const assetType = (name: string) => ({
   fields: [],
   removedFields: [],
   defaults: null,
+  defaultPms: [],
+  frequentCheck: false,
 });
 
 function typeScreen({
@@ -1265,6 +1268,7 @@ function typeScreen({
       ...session,
       ...typesCopy,
       ...typesPage,
+      ...defaultPms,
       Alert: { alert: () => {} },
       useBack: () => {},
       useBottomInset: () => 0,
@@ -1283,9 +1287,15 @@ function typeScreen({
         "DocumentsEntry",
         "PinnedActionBar",
         "CriticalitySheet",
+        "DefaultPmSheet",
+        "DefaultPmsSection",
         "FieldSheet",
         "NewTypeSheet",
+        "RemoveDefaultPmSheet",
         "RemoveFieldSheet",
+        "SecondaryAction",
+        "SparePartsRow",
+        "TypeRows",
         "CritChip",
         "Fab",
         "InfoRow",
