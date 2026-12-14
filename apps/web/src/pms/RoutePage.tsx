@@ -304,6 +304,11 @@ function RouteReadout({
               </button>
               {open.status ? <StatusPill status={open.status} /> : null}
             </p>
+            {open.due_on ? (
+              <p className="route-second">
+                {t("web.routes.orderDue", { date: routeDayText(open.due_on) })}
+              </p>
+            ) : null}
             {done ? (
               <p className="route-second">
                 {[

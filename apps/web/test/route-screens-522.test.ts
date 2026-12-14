@@ -260,7 +260,7 @@ describe("routes in the PM list (#522)", () => {
     assert.match(shown, /Packaging › Line 3 · 3 checkpoints/);
     assert.match(shown, /Every 7 days/);
     assert.match(shown, /Mon 21 Dec/);
-    assert.match(shown, /WO-2531 open/);
+    assert.match(shown, /WO-2531 open · due Mon 14 Dec/);
     assert.match(shown, /2 of 3 on time 1 late/);
     assert.ok(
       shown.indexOf("Line 3 weekly walk") < shown.indexOf("Lubricate chain"),
@@ -349,8 +349,11 @@ describe("the route page (#522)", () => {
 
   it("counts the open order without what was left out", () => {
     const shown = page(routeDetail({}, { open_work_order: openOrder }));
-    assert.match(shown, /WO-2531/);
-    assert.match(shown, /Marco Vélez · 2 of 7 checkpoints done/);
+    assert.match(shown, /Next due Mon 21 Dec/);
+    assert.match(
+      shown,
+      /WO-2531 .*Due Mon 14 Dec Marco Vélez · 2 of 7 checkpoints done/,
+    );
   });
 
   it("shows a paused asset's checkpoint in its place, as left out", () => {
