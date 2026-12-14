@@ -206,7 +206,15 @@ export function DefaultPmFormDialog({
     : { visible: form.steps, more: 0 };
 
   const note =
-    after?.kind === "failed" ? (
+    !canSave && !blocked ? (
+      <div className="at-note dpm-form-note" role="status">
+        <Icon id="wifi-off" size={16} />
+        <div>
+          <p className="at-note-title">{defaultPmFormText.offlineTitle()}</p>
+          <p>{defaultPmFormText.offlineBody()}</p>
+        </div>
+      </div>
+    ) : after?.kind === "failed" ? (
       <div className="at-banner is-redline dpm-form-note" role="alert">
         <Icon id="alert" size={18} />
         <div>
@@ -248,14 +256,6 @@ export function DefaultPmFormDialog({
             {after.kind === "refused" ? words.refusedTitle : words.goneTitle}
           </p>
           <p>{after.kind === "refused" ? words.refusedBody : words.goneBody}</p>
-        </div>
-      </div>
-    ) : !canSave ? (
-      <div className="at-note dpm-form-note" role="status">
-        <Icon id="wifi-off" size={16} />
-        <div>
-          <p className="at-note-title">{defaultPmFormText.offlineTitle()}</p>
-          <p>{defaultPmFormText.offlineBody()}</p>
         </div>
       </div>
     ) : null;
