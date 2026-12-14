@@ -462,6 +462,17 @@ export async function canSeeDocumentUpdate(
   return powers.open && powers.edit;
 }
 
+/** Whether the person may open the document, as an agent's cited source is read (#572). */
+export async function canOpenDocument(
+  db: Db,
+  personId: string,
+  documentId: string,
+): Promise<boolean> {
+  const row = await documentRow(db, documentId, "AND d.deleted_at IS NULL");
+  if (!row) return false;
+  return (await accessIn(db, personId, row)).powers.open;
+}
+
 const ownerOf = (row: DocumentRow): DocumentOwner => ({
   kind: row.owner_kind,
   id: row.owner_id,

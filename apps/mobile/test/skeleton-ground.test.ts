@@ -111,6 +111,30 @@ const screens: {
     ],
     ground: androidLightElevated,
   },
+  {
+    file: "agent-proposals/ProposalsList.tsx",
+    name: "Agent proposals",
+    groundAt: "shell/PhoneShell.tsx",
+    proof:
+      /const pageColor = ios \|\| dark \? colors\.canvas : colors\.surfaceElevated;[\s\S]*backgroundColor: pageColor/,
+    chain: [
+      ["inbox/InboxTab.tsx", /<ProposalsList\b/],
+      ["shell/PhoneShell.tsx", /<InboxTab\b/],
+    ],
+    ground: androidLightElevated,
+  },
+  {
+    file: "agent-proposals/CreatePreview.tsx",
+    name: "New work order preview",
+    groundAt: "shell/PhoneShell.tsx",
+    proof:
+      /const pageColor = ios \|\| dark \? colors\.canvas : colors\.surfaceElevated;[\s\S]*backgroundColor: pageColor/,
+    chain: [
+      ["inbox/InboxTab.tsx", /<CreatePreview\b/],
+      ["shell/PhoneShell.tsx", /<InboxTab\b/],
+    ],
+    ground: androidLightElevated,
+  },
 ];
 
 function sources(dir: URL, at = ""): string[] {

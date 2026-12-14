@@ -83,6 +83,8 @@ const eventLabels: Record<NotificationKind, string> = {
   agent_added: t("session.notifications.what.agentAdded"),
   agent_key_issued: t("session.notifications.what.agentKeyIssued"),
   agent_key_revoked: t("session.notifications.what.agentKeyRevoked"),
+  agent_proposal_made: t("session.notifications.what.agentProposalMade"),
+  agent_proposal_decided: t("session.notifications.what.agentProposalDecided"),
 };
 
 export function notificationEventLabel(kind: NotificationKind): string {

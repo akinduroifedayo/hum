@@ -1,0 +1,272 @@
+import assert from "node:assert/strict";
+import { after, before, describe, it } from "node:test";
+import type pg from "pg";
+import {
+  createRecord,
+  type Organisation,
+  type RecordFields,
+  readAuditTrail,
+  removeRecord,
+  type Site,
+  updateRecord,
+  withActor,
+} from "../src/records.ts";
+import { freshDatabase } from "../src/testing.ts";
+
+// Agent proposals in the database (#572; AI rules 2, 3 and 7). Invented
+// sample data only.
+
+const SETUP = "system:test-setup";
+
+interface Proposal extends RecordFields {
+  status: string;
+  work_order_id: string | null;
+}
+
+describe("agent proposals in the database (#572)", () => {
+  let pool: pg.Pool;
+  let close = async () => {};
+  let org = "";
+  let planner = "";
+  let bot = "";
+  let botKey = "";
+  let otherBot = "";
+  let otherKey = "";
+  let siteId = "";
+  let order = "";
+  let elsewhere = "";
+  let keys = 0;
+
+  const addAgent = (name: string) =>
+    withActor(pool, SETUP, async (tx) => {
+      const id = (
+        await createRecord(tx, "person", { organisation_id: org, name })
+      ).id;
+      await createRecord(tx, "agent", { id, organisation_id: org });
+      const key = await createRecord(tx, "agent_key", {
+        organisation_id: org,
+        agent_id: id,
+        key_hash: (++keys).toString(16).padStart(64, "0"),
+        last_four: "x9Q_",
+      });
+      return [id, key.id];
+    });
+
+  const propose = (
+    fields: Record<string, unknown> = {},
+    as = bot,
+    key = botKey,
+  ) =>
+    withActor(pool, as, (tx) =>
+      createRecord<Proposal>(tx, "agent_proposal", {
+        site_id: siteId,
+        agent_id: as,
+        agent_key_id: key,
+        acting_role: "Planner",
+        acting_company: false,
+        kind: "change",
+        work_order_id: order,
+        proposed: JSON.stringify({ estimated_hours: 3 }),
+        reason: "Bearing noise rose",
+        ...fields,
+      }),
+    );
+
+  const update = (id: string, fields: Record<string, unknown>) =>
+    withActor(pool, planner, (tx) =>
+      updateRecord(tx, "agent_proposal", id, fields),
+    );
+
+  const pendingConfirm = (undo = new Date(Date.now() + 10_000)) => ({
+    pending: "confirm",
+    decided_by: planner,
+    decided_at: new Date(),
+    decision: JSON.stringify({ fields: {} }),
+    undo_until: undo,
+  });
+
+  before(async () => {
+    ({ pool, close } = await freshDatabase());
+    await withActor(pool, SETUP, async (tx) => {
+      org = (
+        await createRecord<Organisation>(tx, "organisation", {
+          name: "Example Foods Ltd",
+        })
+      ).id;
+      planner = (
+        await createRecord(tx, "person", {
+          organisation_id: org,
+          name: "Priya Sample",
+        })
+      ).id;
+      const sites: string[] = [];
+      const orders: string[] = [];
+      for (const code of ["S1", "S2"]) {
+        const site = await createRecord<Site>(tx, "site", {
+          organisation_id: org,
+          name: `Sample Plant ${code}`,
+          code,
+          time_zone: "UTC",
+          currency: "EUR",
+        });
+        const hall = await createRecord(tx, "location", {
+          site_id: site.id,
+          name: "Hall 1",
+        });
+        sites.push(site.id);
+        orders.push(
+          (
+            await createRecord(tx, "work_order", {
+              site_id: site.id,
+              location_id: hall.id,
+              title: "Check guard",
+              work_type: "corrective",
+              status: "approved",
+              urgency: "normal",
+              priority: 3,
+              target_from: new Date(),
+              finish_by: new Date(),
+            })
+          ).id,
+        );
+      }
+      [siteId] = sites as [string];
+      [order, elsewhere] = orders as [string, string];
+    });
+    [bot, botKey] = (await addAgent("Plant Copilot")) as [string, string];
+    [otherBot, otherKey] = (await addAgent("Parts Bot")) as [string, string];
+  });
+  after(() => close());
+
+  it("is made only by an agent, as itself, with one of its own keys", async () => {
+    await assert.rejects(
+      propose({}, planner, botKey),
+      /agent_proposal_not_agent/,
+    );
+    await assert.rejects(
+      withActor(pool, planner, (tx) =>
+        createRecord(tx, "agent_proposal", {
+          site_id: siteId,
+          agent_id: bot,
+          agent_key_id: botKey,
+          acting_role: "Planner",
+          acting_company: false,
+          kind: "change",
+          work_order_id: order,
+          proposed: JSON.stringify({ estimated_hours: 3 }),
+          reason: "Bearing noise rose",
+        }),
+      ),
+      /agent_proposal_not_agent/,
+    );
+    await assert.rejects(
+      propose({}, bot, otherKey),
+      /agent_proposal_not_agent/,
+    );
+    const made = await propose({}, otherBot, otherKey);
+    assert.equal(made.status, "waiting");
+  });
+
+  it("starts waiting, needs a trimmed reason, and points at a work order of its own site", async () => {
+    await assert.rejects(
+      propose({ status: "confirmed" }),
+      /agent_proposal_starts_waiting|agent_proposal_decided|agent_proposal_saved/,
+    );
+    for (const reason of ["", " padded ", "x".repeat(501)])
+      await assert.rejects(propose({ reason }), /agent_proposal_reason_check/);
+    await assert.rejects(
+      propose({ work_order_id: elsewhere }),
+      /agent_proposal_wrong_site/,
+    );
+    await assert.rejects(
+      propose({ work_order_id: null }),
+      /agent_proposal_work_order/,
+    );
+    await assert.rejects(
+      propose({ kind: "create" }),
+      /agent_proposal_work_order/,
+    );
+    const create = await propose({ kind: "create", work_order_id: null });
+    assert.equal(create.work_order_id, null);
+  });
+
+  it("never changes what the agent proposed", async () => {
+    const made = await propose();
+    for (const fields of [
+      { proposed: JSON.stringify({ estimated_hours: 9 }) },
+      { reason: "Something else" },
+      { acting_role: "Admin" },
+      { sources: JSON.stringify([{ kind: "asset", id: order }]) },
+    ])
+      await assert.rejects(update(made.id, fields), /agent_proposal_fixed/);
+  });
+
+  it("records a decision whole: who and when, the values or the reason, and its Undo", async () => {
+    const made = await propose();
+    const { decision: _, ...noValues } = pendingConfirm();
+    await assert.rejects(update(made.id, noValues), /agent_proposal_decision/);
+    const { undo_until: __, ...noUndo } = pendingConfirm();
+    await assert.rejects(update(made.id, noUndo), /agent_proposal_undo/);
+    const { decided_by: ___, ...noDecider } = pendingConfirm();
+    await assert.rejects(update(made.id, noDecider), /agent_proposal_decided/);
+    await assert.rejects(
+      update(made.id, {
+        pending: "reject",
+        decided_by: planner,
+        decided_at: new Date(),
+        undo_until: new Date(),
+      }),
+      /agent_proposal_reject_reason/,
+    );
+    await assert.rejects(
+      update(made.id, { status: "closed" }),
+      /agent_proposal_decided|agent_proposal_closed_as/,
+    );
+    await update(made.id, pendingConfirm());
+  });
+
+  it("keeps a final proposal as decided and never removes one", async () => {
+    const waiting = await propose();
+    await assert.rejects(
+      withActor(pool, planner, (tx) =>
+        removeRecord(tx, "agent_proposal", waiting.id),
+      ),
+      /agent_proposal_kept/,
+    );
+    const made = await propose();
+    await update(made.id, {
+      status: "rejected",
+      decided_by: planner,
+      decided_at: new Date(),
+      decision_reason: "Checked on Monday",
+    });
+    await assert.rejects(
+      update(made.id, { decision_reason: "Checked on Tuesday" }),
+      /agent_proposal_decided/,
+    );
+    await assert.rejects(
+      update(made.id, {
+        status: "waiting",
+        decided_by: null,
+        decided_at: null,
+        decision_reason: null,
+      }),
+      /agent_proposal_decided/,
+    );
+  });
+
+  it("writes no audit entry when only the Undo clock moves", async () => {
+    const made = await propose();
+    await update(made.id, pendingConfirm());
+    const before = (await readAuditTrail(pool, "agent_proposal", made.id))
+      .length;
+    await update(made.id, {
+      undo_until: new Date(Date.now() + 25_000),
+      undo_held_until: new Date(Date.now() + 15_000),
+    });
+    assert.equal(
+      (await readAuditTrail(pool, "agent_proposal", made.id)).length,
+      before,
+    );
+  });
+});

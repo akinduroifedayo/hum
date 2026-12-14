@@ -31,6 +31,8 @@ import {
   screenOf,
   workOrdersKey,
 } from "../activity-return.ts";
+import type { AgentProposalsApi } from "../agent-proposals-api.ts";
+import { inboxBadge } from "../agent-proposals-model.ts";
 import type { PeopleKind } from "../agents-model.ts";
 import { AiSettingsPage } from "../ai/AiSettingsPage.tsx";
 import type { AiApi } from "../ai-api.ts";
@@ -314,6 +316,8 @@ export function Shell({
     api: WorkOrdersApi;
     triage?: TriageApi;
     schedule?: ScheduleApi;
+    /** Outside agents' proposals, decided by a person (#572). */
+    proposals?: AgentProposalsApi;
   };
   /** Technical documents (#172): asset, location and asset-type manuals and drawings. */
   documents?: { api: DocumentsApi };
@@ -479,7 +483,6 @@ export function Shell({
   });
   const [panelOpen, setPanelOpen] = useState(false);
   const notificationsShown = panelOpen || page === "notifications";
-  const mayInbox = maySettle || (conflicts.view?.refused.length ?? 0) > 0;
   // A Requester has no notification inbox (Notifications rule 1).
   const notifications = useNotifications({
     api: notificationsProp?.api,
@@ -489,6 +492,14 @@ export function Shell({
     online: sites.online,
     onSignedOut: sites.onSitesChanged,
   });
+  // Hum counts only proposals this person could confirm here; null hides them.
+  const proposalCount = workOrders?.proposals
+    ? (notifications.waiting?.agent_proposals?.count ?? null)
+    : null;
+  const mayInbox =
+    maySettle ||
+    (conflicts.view?.refused.length ?? 0) > 0 ||
+    proposalCount !== null;
   const mayNotificationSettings =
     notificationsProp !== undefined && notifications.inbox;
   const commands = useMemo(
@@ -1765,6 +1776,7 @@ export function Shell({
             }
             onSignOut={() => guard(() => leavePage(onSignOut))}
             inbox={mayInbox}
+            inboxBadge={inboxBadge(reviewCount, proposalCount)}
             onNotificationSettings={
               mayNotificationSettings ? openNotificationSettings : undefined
             }
@@ -1872,6 +1884,12 @@ export function Shell({
               onDowntimeChanged={assets.reload}
               onCrews={mayCrews ? () => setPage("crews") : undefined}
               {...(documents ? { documents: documents.api } : {})}
+              {...(workOrders.proposals
+                ? {
+                    proposals: workOrders.proposals,
+                    onProposalCountsChanged: notifications.reloadCounts,
+                  }
+                : {})}
               {...(pms.may.read
                 ? { onOpenPm: openPm, onOpenPmVersion: openPmVersion }
                 : {})}
@@ -1914,6 +1932,17 @@ export function Shell({
               }
               notify={notify}
               onOpenRecord={openConflictRecord}
+              {...(workOrders?.proposals
+                ? {
+                    proposals: {
+                      api: workOrders.proposals,
+                      count: proposalCount,
+                      siteId: site.id,
+                      workOrders: workOrders.api,
+                      onCountsChanged: notifications.reloadCounts,
+                    },
+                  }
+                : {})}
             />
           ) : settings === "notifications" ? (
             <NotificationsPage

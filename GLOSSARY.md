@@ -227,7 +227,7 @@ Confirmed on the server.
 The same field of the same record was changed to two different values from the same starting value, by anyone, including one person on two devices. A person must choose in the Conflict Inbox. It also covers a change the server could not accept (for example a value that is not valid, or a field the person may not change): the device keeps showing what the person entered, marked Needs review, until a person deals with it.
 
 **Conflict Inbox**:
-Where clashing edits wait for a person to keep one, the other, or enter a corrected value. Nothing is overwritten silently. Meter readings and other add-only entries never appear here.
+Where clashing edits wait for a person to keep one, the other, or enter a corrected value. Nothing is overwritten silently. Meter readings and other add-only entries never appear here. Outside agents' proposals wait here too, in the Agent proposals tab, for a person who could make the change to confirm, edit or reject.
 
 **Late entry**:
 An offline entry that arrived after its work order was Closed, Cancelled or marked Complete by someone else, after its asset was Retired, or after the author's guest access ended. It is kept and waits in the review queue; stock and meter readings are updated at once.
@@ -396,7 +396,7 @@ The record of every change: who, when, and the value before and after.
 ### AI
 
 **Proposal**:
-A change drafted by AI that does nothing until a person confirms it.
+A change drafted by Hum's AI or an outside agent that does nothing until a person confirms it.
 _Avoid_: Suggestion (for something that will change a record), auto-fill
 
 **Confirm**:
