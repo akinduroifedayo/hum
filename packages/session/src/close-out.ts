@@ -726,24 +726,38 @@ export interface CloseOutState extends CloseOutNeeds {
 }
 
 /**
- * `none`: the work type requires a checklist and the work order has none.
+ * `none`: the work type requires a checklist and the work order, not made
+ * from a PM, has none.
  * `blank_required`: a required step on its checklist has no result.
  */
 export type ChecklistGap = "none" | "blank_required";
 
 /**
+ * Whether a PM made the work order, for `closeOutMissing`: a row keeps
+ * `pm_id` (every PM sets it), a parsed work order its `pm` or `pm_meter`.
+ */
+export function madeFromPm(order: {
+  pm_id?: unknown;
+  pm?: unknown;
+  pm_meter?: unknown;
+}): boolean {
+  return (order.pm_id ?? order.pm ?? order.pm_meter ?? null) !== null;
+}
+
+/**
  * The checklist gap that holds Complete, or null: a blank required step
  * always does (WO rule 22); having no checklist does only when the work
- * type requires one (WO rule 11). A checklist not known here (null) holds
- * nothing: Hum judges it.
+ * type requires one and no PM made the work order (WO rule 11). A checklist
+ * not known here (null) holds nothing: Hum judges it.
  */
 export function checklistGap(
   rule: CloseOutRule,
   checklist: ChecklistGate | null,
+  fromPm: boolean,
 ): ChecklistGap | null {
   if (checklist === null) return null;
   if (!checklist.attached)
-    return rule.required.includes("checklist") ? "none" : null;
+    return rule.required.includes("checklist") && !fromPm ? "none" : null;
   return checklist.required_left > 0 ? "blank_required" : null;
 }
 
@@ -753,9 +767,10 @@ export function checklistGap(
  * an empty field never does; time worked is the time people logged), a
  * close-out with typed fields confirmed, every required checklist step with
  * a result whatever the work type's fields, and, when the work type
- * requires Checklist, at least one checklist attached (`checklistGate` from
- * `checklistState`; none given is a work order with no checklist, null is
- * one not known here, which only Hum judges). While an AI draft is pending
+ * requires Checklist and no PM made the work order (`fromPm`), at least one
+ * checklist attached (`checklistGate` from `checklistState`; none given is a
+ * work order with no checklist, null is one not known here, which only Hum
+ * judges). While an AI draft is pending
  * (`draftPending`, #165), Complete waits for none of the typed fields and
  * no confirm; time and the checklist still hold it, and Close waits for
  * everything. A draft not known to be pending or not (null) lets Complete
@@ -769,6 +784,7 @@ export function closeOutMissing({
   rule,
   workedMs,
   checklist = NO_CHECKLIST,
+  fromPm = false,
   draftPending = false,
   draftState = null,
 }: {
@@ -776,11 +792,13 @@ export function closeOutMissing({
   rule: CloseOutRule;
   workedMs: number;
   checklist?: ChecklistGate | null;
+  /** A PM made the work order (`madeFromPm`). */
+  fromPm?: boolean;
   draftPending?: boolean | null;
   /** The work order's AI draft as it stands, or null for none. */
   draftState?: DraftState | null;
 }): CloseOutState {
-  const gap = checklistGap(rule, checklist);
+  const gap = checklistGap(rule, checklist, fromPm);
   const filled: Record<CloseOutField, boolean> = {
     problem: closeOut?.problem != null,
     cause: closeOut?.cause != null,

@@ -25,6 +25,7 @@ import {
   draftPendingFor,
   isConfirmFor,
   isLocked,
+  madeFromPm,
   mayWorkOn,
   normaliseCloseOutChanges,
   parseCloseOutSetting,
@@ -589,6 +590,10 @@ async function dismissDraft(
   return { closeout };
 }
 
+type CloseOutOrder = Pick<WorkOrder, "site_id" | "work_type"> & {
+  pm_id: string | null;
+};
+
 /**
  * What a work order still needs before Complete or Close, judged on
  * everything Hum holds now (WO rules 10, 11 and 22), its AI draft included:
@@ -597,7 +602,7 @@ async function dismissDraft(
 export async function closeOutStateOf(
   db: Db,
   workOrderId: string,
-  order: Pick<WorkOrder, "site_id" | "work_type">,
+  order: CloseOutOrder,
   draftPending = false,
 ): Promise<CloseOutState> {
   const setting = await readCloseOutSetting(db, order.site_id);
@@ -611,6 +616,7 @@ export async function closeOutStateOf(
     rule: closeOutRuleFor(setting, order.work_type),
     workedMs: sheet.worked_ms,
     checklist: checklistGate(await checklistStateOf(db, workOrderId)),
+    fromPm: madeFromPm(order),
     draftPending,
     draftState: (await readDraft(db, workOrderId))?.state ?? null,
   });
@@ -730,9 +736,9 @@ export async function closeIfAutomatic(
   workOrderId: string,
 ): Promise<boolean> {
   const found = await tx.client.query<
-    Pick<WorkOrder, "site_id" | "status" | "work_type">
+    CloseOutOrder & Pick<WorkOrder, "status">
   >(
-    `SELECT site_id, status, work_type FROM work_order
+    `SELECT site_id, status, work_type, pm_id FROM work_order
      WHERE id = $1 FOR NO KEY UPDATE`,
     [workOrderId],
   );

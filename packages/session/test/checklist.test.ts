@@ -26,6 +26,7 @@ import {
   type CloseOutRule,
   closeOutMissing,
   DEFAULT_CLOSE_OUT_RULES,
+  madeFromPm,
 } from "../src/close-out.ts";
 import { acceptEffect, wasNowOf } from "../src/review.ts";
 
@@ -542,6 +543,11 @@ describe("close-out and review", () => {
     );
 
     // Made from a PM: no checklist is asked for; time still is (WO rule 11).
+    // A row says so with `pm_id`, a parsed work order with its PM's part.
+    for (const made of [{ pm_id: WO }, { pm: {} }, { pm_meter: {} }])
+      assert.equal(madeFromPm(made), true);
+    for (const byHand of [{}, { pm_id: null }])
+      assert.equal(madeFromPm(byHand), false);
     const fromPm = { closeOut: null, rule: preventive, fromPm: true };
     for (const checklist of [none, undefined]) {
       const pm = closeOutMissing({ ...fromPm, workedMs: hour, checklist });
