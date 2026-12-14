@@ -5,6 +5,7 @@ import {
   agentGrantCopy,
   agentGrantToast,
   type IssuedAgentKey,
+  keyOffNote,
   mayMakeRoleEdit,
   openRoleEdit,
   type RoleEdit,
@@ -26,6 +27,7 @@ import {
   agentFailureEffect,
   agentPageReducer,
   agentSubLine,
+  issueKeyBlocked,
   keyDetail,
   mayUseKeys,
   onlyAdminLine,
@@ -444,6 +446,13 @@ export function AgentPage({
     sending.current = true;
     dispatch({ type: "started", action: "issue" });
     api.issueKey(id).then((result) => {
+      // The person it acts for lost access since the page loaded (#1008).
+      if (!result.ok && result.error.error === "access_ended") {
+        sending.current = false;
+        dispatch({ type: "refused" });
+        load();
+        return;
+      }
       if (!result.ok) return failed(result.error);
       setShownKey(result.value.key);
       answered(result.value.agent);
@@ -468,6 +477,8 @@ export function AgentPage({
   const keysUsable = mayUseKeys(agent, online);
   const revoking = agent.keys.find((k) => k.id === page.revoking) ?? null;
   const addedDay = shortDay(agent.added_at, now, undefined, site.time_zone);
+  const keyOff = keyOffNote(agent, (iso) => shortDay(iso, now));
+  const issueBlocked = issueKeyBlocked(agent);
 
   return (
     <div className="person-page agent-page">
@@ -503,6 +514,16 @@ export function AgentPage({
           </Badge>
         ) : null}
       </header>
+
+      {keyOff ? (
+        <section className="ended-card">
+          <Icon id="person" />
+          <div>
+            <h2 className="ended-card-title">{keyOff.title}</h2>
+            <p className="ended-card-body">{keyOff.body}</p>
+          </div>
+        </section>
+      ) : null}
 
       <AgentRoles
         agent={agent}
@@ -558,7 +579,7 @@ export function AgentPage({
                   <span className="agent-mono">{k.last_four}</span>
                 </p>
                 <p className="access-row-help">
-                  {keyDetail(k, now, site.time_zone)}
+                  {keyDetail(k, now, site.time_zone, agent)}
                 </p>
               </div>
               {agent.may_act ? (
@@ -587,7 +608,9 @@ export function AgentPage({
             </li>
           ) : null}
         </ul>
-        {agent.may_act ? (
+        {agent.may_act && issueBlocked ? (
+          <p className="person-note">{issueBlocked}</p>
+        ) : agent.may_act ? (
           <div className="agent-key-actions">
             <button
               type="button"

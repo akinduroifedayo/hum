@@ -446,6 +446,18 @@ describe("people answers", () => {
   });
 });
 
+describe("the agents that stop with a person (#1008)", () => {
+  it("reads their names, and none from a server before #1008", () => {
+    const agents = ["Parts Bot", "Shift helper"];
+    assert.deepEqual(parsePersonDetail({ ...detail, agents }).agents, agents);
+    assert.equal(parsePersonDetail(detail).agents, undefined);
+    assert.throws(
+      () => parsePersonDetail({ ...detail, agents: [3] }),
+      SessionViewError,
+    );
+  });
+});
+
 describe("a locked sign-in (#191)", () => {
   const until = "2026-12-03T15:42:00.000Z";
 

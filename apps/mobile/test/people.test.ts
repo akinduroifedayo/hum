@@ -23,6 +23,7 @@ import {
   clock,
   companyRequesterNote,
   companyRequesterText,
+  endAccessBody,
   endingRoles,
   expiredInvite,
   filterPeople,
@@ -447,6 +448,25 @@ describe("person page (51-16, 51-26, 51-34)", () => {
       "Manager · Every site",
       "Planner · Dallas Plant 02",
     ]);
+  });
+
+  it("names the agents that stop when access ends: none, 1, 2 and 3 or more (#1008)", () => {
+    const body =
+      "Sam is signed out everywhere: at once on devices that are online, the next time the others connect. Unsynced work stays on the phone. Sam’s work and history stay.";
+    assert.equal(endAccessBody(sam), body);
+    assert.equal(endAccessBody({ ...sam, agents: [] }), body);
+    assert.equal(
+      endAccessBody({ ...sam, agents: ["Sam’s assistant"] }),
+      `${body} Sam’s assistant stops working too, until access is restored.`,
+    );
+    assert.equal(
+      endAccessBody({ ...sam, agents: ["Parts Bot", "Shift helper"] }),
+      `${body} Parts Bot and Shift helper stop working too, until access is restored.`,
+    );
+    assert.equal(
+      endAccessBody({ ...sam, agents: ["A bot", "B bot", "C bot"] }),
+      `${body} 3 agents that act for Sam stop working too, until access is restored.`,
+    );
   });
 
   it("offers a reset link to an active person and the invite again to an invited one", () => {

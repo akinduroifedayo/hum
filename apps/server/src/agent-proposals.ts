@@ -195,6 +195,9 @@ interface ProposalRow {
   key_revoked_at: Date | null;
   read_only_at: Date | null;
   read_only_by_name: string | null;
+  acts_for_name: string | null;
+  acts_for_ended_at: Date | null;
+  live_keys: number;
   site_code: string;
   decided_name: string | null;
   wo_code: string | null;
@@ -217,6 +220,9 @@ interface ProposalRow {
 
 const PROPOSAL_SQL = `SELECT p.*, a.name AS agent_name, k.last_four AS key_ending,
     k.revoked_at AS key_revoked_at, ag.read_only_at, ro.name AS read_only_by_name,
+    af.name AS acts_for_name, af.access_ended_at AS acts_for_ended_at,
+    (SELECT count(*) FROM agent_key lk WHERE lk.agent_id = p.agent_id
+       AND lk.revoked_at IS NULL AND lk.deleted_at IS NULL)::int AS live_keys,
     coalesce(s.code, s.name) AS site_code,
     d.name AS decided_name, w.code AS wo_code, w.title AS wo_title, w.status AS wo_status,
     sa.code AS as_code, sa.name AS as_name, sa.state AS as_state,
@@ -229,6 +235,7 @@ const PROPOSAL_SQL = `SELECT p.*, a.name AS agent_name, k.last_four AS key_endin
   JOIN person a ON a.id = p.agent_id
   JOIN agent ag ON ag.id = p.agent_id
   LEFT JOIN person ro ON ro.id = ag.read_only_by
+  LEFT JOIN person af ON af.id = ag.acts_for_id
   JOIN agent_key k ON k.id = p.agent_key_id
   JOIN site s ON s.id = p.site_id
   LEFT JOIN person d ON d.id = p.decided_by
@@ -1018,6 +1025,17 @@ async function viewOf(
             by_name: row.read_only_by_name,
           }
         : null,
+      // A revoked key's own line says more.
+      key_off:
+        row.acts_for_ended_at &&
+        row.acts_for_name !== null &&
+        !row.key_revoked_at
+          ? {
+              person_name: row.acts_for_name,
+              ended_at: row.acts_for_ended_at.toISOString(),
+              many_keys: row.live_keys > 1,
+            }
+          : null,
     },
     record: recordOf(row),
     place: await placeOf(db, row),

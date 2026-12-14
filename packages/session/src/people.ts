@@ -200,6 +200,11 @@ export interface PersonDetail extends Omit<PersonRow, "roles"> {
     ends_on: string;
     ended_reason: GuestEndReason | null;
   } | null;
+  /**
+   * Agents that act for them and have a working key, by name, sorted; sent
+   * only with `may_end`, from every site (#1008).
+   */
+  agents?: string[];
 }
 
 /**
@@ -825,6 +830,10 @@ export function parsePersonDetail(
     // A server from before #287 doesn't send it: Requester is offered nowhere.
     sign_in_sites: idList(body.sign_in_sites ?? [], `${path}.sign_in_sites`),
     ...(body.guest ? { guest: guestOf(body.guest, path) } : {}),
+    // A server before #1008 doesn't send it.
+    ...(body.agents === undefined
+      ? {}
+      : { agents: idList(body.agents, `${path}.agents`) }),
   };
 }
 

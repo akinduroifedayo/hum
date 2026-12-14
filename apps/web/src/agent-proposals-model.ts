@@ -17,6 +17,7 @@ import {
   estimateValue,
   hoursText,
   isCreateProposal,
+  keyOffLine,
   mayConfirm,
   type Priority,
   type ProposalFieldValue,
@@ -44,6 +45,7 @@ import type { ProposalFailure } from "./agent-proposals-api.ts";
 import { proposalsCopy as copy } from "./agent-proposals-copy.ts";
 import { conflictsCopy } from "./conflicts-copy.ts";
 import type { Hold } from "./conflicts-model.ts";
+import { shortDay } from "./people-model.ts";
 import type { UndoTimer } from "./review-undo.ts";
 import { triageCopy } from "./triage-copy.ts";
 import { workOrdersCopy as words } from "./work-orders-copy.ts";
@@ -752,6 +754,25 @@ export function whenText(at: string, now: Date, timeZone: string): string {
   return siteToday(new Date(at), timeZone) === siteToday(now, timeZone)
     ? siteClock(at, timeZone)
     : siteDayTime(at, timeZone);
+}
+
+/**
+ * The block's Key off note (#1008); null when its keys aren't off, or when
+ * the key it proposed with is revoked: that line says more.
+ */
+export function keyOffNote(
+  view: Pick<AgentProposalView, "agent" | "may_decide">,
+  now: Date,
+): string | null {
+  const off = view.agent.key_off;
+  return off && !view.agent.key_revoked_at
+    ? keyOffLine(
+        view.agent.name,
+        off,
+        shortDay(off.ended_at, now),
+        view.may_decide,
+      )
+    : null;
 }
 
 /** The rail's `Role` value: `Planner at D02`. */

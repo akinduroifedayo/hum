@@ -83,6 +83,13 @@ export const web = {
     "Service account · acts for nobody",
   "web.agents-copy.agentsCopy.actsFor": "Acts for {name} · own key",
   "web.agents-copy.agentsCopy.keyRevoked": "Key revoked",
+  "web.agents-copy.agentsCopy.actsForEnded":
+    "Acts for {name} · access ended {day}",
+  "web.agents-copy.agentsCopy.keyOff": { one: "Key off", other: "Keys off" },
+  "web.agents-copy.agentsCopy.offUntil":
+    "off until {first}’s access is restored",
+  "web.agents-copy.agentsCopy.issueOnceRestored":
+    "You can issue a new key once {first}’s access is restored.",
   "web.agents-copy.agentsCopy.noKey": "—",
   "web.agents-copy.agentsCopy.ending": "…{last}",
   "web.agents-copy.agentsCopy.emptyTitle": "No agents connected",

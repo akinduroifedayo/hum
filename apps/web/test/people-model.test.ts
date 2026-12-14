@@ -17,6 +17,7 @@ import {
   addRequest,
   clockTime,
   editAtSite,
+  endAccessIntro,
   failureEffect,
   filterPeople,
   filterRoles,
@@ -934,5 +935,27 @@ describe("changing roles on the person page (#67)", () => {
   it("reloads on a change made meanwhile and explains the last company Admin", () => {
     assert.equal(failureEffect({ error: "roles_changed" }), "stale");
     assert.equal(failureEffect({ error: "last_admin" }), "last_admin");
+  });
+});
+
+describe("End access names the agents that stop (#1008)", () => {
+  const body =
+    "Lena is signed out everywhere: at once on devices that are online, the next time the others connect. Unsynced work stays on the phone. Lena’s work and history stay.";
+
+  it("adds one sentence for 1, 2 and 3 or more agents, and none for none", () => {
+    assert.equal(endAccessIntro(lenaPage), body);
+    assert.equal(endAccessIntro({ ...lenaPage, agents: [] }), body);
+    assert.equal(
+      endAccessIntro({ ...lenaPage, agents: ["Lena’s assistant"] }),
+      `${body} Lena’s assistant stops working too, until access is restored.`,
+    );
+    assert.equal(
+      endAccessIntro({ ...lenaPage, agents: ["Parts Bot", "Shift helper"] }),
+      `${body} Parts Bot and Shift helper stop working too, until access is restored.`,
+    );
+    assert.equal(
+      endAccessIntro({ ...lenaPage, agents: ["A bot", "B bot", "C bot"] }),
+      `${body} 3 agents that act for Lena stop working too, until access is restored.`,
+    );
   });
 });

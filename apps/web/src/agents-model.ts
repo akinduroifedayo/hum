@@ -9,7 +9,9 @@ import {
   type AgentRow,
   type AgentWithKey,
   COMPANY_ROLES,
+  firstNameOf,
   isAgentGrantCode,
+  keysOffFor,
   nameProblem,
   type PersonDetail,
   type PersonRow,
@@ -70,6 +72,17 @@ export function agentSubLine(agent: Pick<AgentRow, "acts_for">): string {
     : agentsCopy.serviceAccount;
 }
 
+/** The People row's sub-line: `Acts for Lena Okafor · access ended Dec 13` while its keys are off (#1008). */
+export function agentRowSubLine(
+  agent: Pick<AgentRow, "acts_for">,
+  now: Date,
+): string {
+  const off = keysOffFor(agent);
+  return off
+    ? agentsCopy.actsForEnded(off.name, shortDay(off.ended_at, now))
+    : agentSubLine(agent);
+}
+
 /** The row's roles here, as a person row writes them. */
 export function agentRoles(agent: Pick<AgentRow, "roles" | "company_role">) {
   const parts: string[] = agent.roles.filter((r) => r !== agent.company_role);
@@ -98,19 +111,37 @@ export function whenShort(iso: string, now: Date, timeZone: string): string {
     : shortDay(iso, now, undefined, timeZone);
 }
 
-/** The key line's detail: `Issued Dec 2 by Priya Natarajan · no expiry · works for the API and the MCP server · Last used 09:12`. */
-export function keyDetail(key: AgentKey, now: Date, timeZone: string): string {
+/**
+ * The key line's detail: `Issued Dec 2 by Priya Natarajan · no expiry ·
+ * works for the API and the MCP server · Last used 09:12`; while its keys are
+ * off, `off until Lena’s access is restored` (#1008).
+ */
+export function keyDetail(
+  key: AgentKey,
+  now: Date,
+  timeZone: string,
+  agent?: Pick<AgentDetail, "acts_for">,
+): string {
   const day = shortDay(key.issued_at, now, undefined, timeZone);
+  const off = agent ? keysOffFor(agent) : null;
   return [
     key.issued_by_name
       ? agentsCopy.issuedBy(day, key.issued_by_name)
       : agentsCopy.issuedOn(day),
     agentsCopy.noExpiry,
-    agentsCopy.worksForApi,
+    off ? agentsCopy.offUntil(firstNameOf(off.name)) : agentsCopy.worksForApi,
     key.last_used_at
       ? agentsCopy.lastUsed(whenShort(key.last_used_at, now, timeZone))
       : agentsCopy.notUsedYet,
   ].join(" · ");
+}
+
+/** What replaces `Issue new key` while the person the agent acts for has no access (#1008); null otherwise. */
+export function issueKeyBlocked(
+  agent: Pick<AgentDetail, "acts_for">,
+): string | null {
+  const off = keysOffFor(agent);
+  return off ? agentsCopy.issueOnceRestored(firstNameOf(off.name)) : null;
 }
 
 /** Last activity's `Key last used`: one line per active key. */
