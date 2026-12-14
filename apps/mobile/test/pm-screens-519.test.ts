@@ -59,6 +59,7 @@ const extra = {
   ...session,
   ...contents,
   ...model,
+  ...meterForm,
   ...meterPage,
   ...text,
   t,
@@ -478,6 +479,46 @@ describe("PM page: Last outcome with failed steps (#1059)", () => {
     show([older, { ...done, cycle_index: older.cycle_index + 1 }]);
     assert.equal(reads, 2);
   });
+});
+
+describe("PM page: the Fixed and Floating help (#1059)", () => {
+  const noMeter = {
+    meter_id: null,
+    meter_interval: null,
+    meter_start_reading: null,
+    meter_lead_share: null,
+    next_due_reading: null,
+  };
+  const cases: [string, Partial<PmRow>, string, string][] = [
+    [
+      "meter only",
+      noTime,
+      "Keep the original due readings.",
+      "Count from completion.",
+    ],
+    [
+      "whichever comes first",
+      {},
+      "The trigger that governs moves on one interval. The other restarts from where the cycle ends.",
+      "Both restart from the completion date and reading.",
+    ],
+    [
+      "time only",
+      noMeter,
+      "Due dates stay on the calendar",
+      "The next due date counts from completion",
+    ],
+  ];
+  for (const [name, pm, fixed, floating] of cases)
+    it(`reads for ${name}`, () => {
+      for (const [mode, help] of [
+        ["fixed", fixed],
+        ["floating", floating],
+      ] as const) {
+        const { drawn } = page(entryOf(synced({ ...pm, mode })));
+        assert.equal(row(drawn, pmCopy.mode)?.[2], help, mode);
+      }
+    });
 });
 
 describe("PM page: whichever comes first", () => {

@@ -1254,6 +1254,7 @@ export const session = {
   "session.pm-meter.mode.floatingBoth":
     "Both restart from the completion date and reading.",
   "session.pm-meter.mode.fixedMeter": "Keep the original due readings.",
+  "session.pm-meter.mode.floatingMeter": "Count from completion.",
   "session.pm-meter.tolerance.bothHelp": "Applies to the trigger that governs.",
   "session.pm-meter.tolerance.meterAdmin":
     "Applies on each side of the due reading.",

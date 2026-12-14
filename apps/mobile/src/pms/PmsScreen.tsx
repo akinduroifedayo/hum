@@ -23,6 +23,7 @@ import {
   pmStateFilters,
   pmSwitchLabel,
   pmSwitchOffer,
+  pmTriggerChoice,
   spokenText,
   type WorkSubType,
 } from "@hum/session";
@@ -86,6 +87,7 @@ import { pmCopy } from "./copy.ts";
 import type { PmDraftsApi } from "./drafts/api.ts";
 import { SavedProvenance } from "./drafts/SavedProvenance";
 import { IntervalProposal } from "./IntervalProposal";
+import { modeHelp } from "./meter-form.ts";
 import {
   cycleRowText,
   lastOutcomeFailed,
@@ -1390,7 +1392,10 @@ function PageBody({
         <InfoRow
           label={pmCopy.mode}
           value={pm.mode === "fixed" ? pmCopy.fixed : pmCopy.floating}
-          detail={pm.mode === "fixed" ? pmCopy.fixedLine : pmCopy.floatingLine}
+          detail={
+            modeHelp(pmTriggerChoice(pm), pm.mode) ??
+            (pm.mode === "fixed" ? pmCopy.fixedLine : pmCopy.floatingLine)
+          }
           plain
         />
         {meterRows ? (
