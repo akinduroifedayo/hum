@@ -1,11 +1,11 @@
-import { useEffect, useRef, useState } from "react";
-import type { WeekApi } from "../week-api.ts";
 import {
   weekPmsAnswered,
   weekPmsKey,
   weekPmsShown,
   weekPmsStart,
-} from "../week-pms-load.ts";
+} from "@hum/session";
+import { useEffect, useRef, useState } from "react";
+import type { WeekApi } from "../week-api.ts";
 
 /**
  * The shown week's PM answer (#533). Read online only: it reloads with the
