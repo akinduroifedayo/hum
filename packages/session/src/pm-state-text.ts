@@ -37,7 +37,7 @@ export function pmSwitchedOffText(
         ? t("session.pm-state.copied", { type: off.type })
         : t("session.pm-state.notYet"),
     };
-  const why = [at, off.reason].filter(Boolean).join(" · ");
+  const why = [at, off.reason?.replace(/\.+$/, "")].filter(Boolean).join(" · ");
   return {
     title: off.name
       ? t("session.pm-state.offBy", { name: off.name })
