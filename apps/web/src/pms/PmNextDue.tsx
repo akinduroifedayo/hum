@@ -143,8 +143,14 @@ export function PmDueCell({ view, today }: { view: PmDueView; today: string }) {
     <span className="pm-due-cell">
       <span className="pm-due-point">
         <span className="wo-mono-reading">{due.lead}</span>
-        {due.chip ? <LikelyFirst /> : null}
+        {due.chip && !due.about ? <LikelyFirst /> : null}
       </span>
+      {due.about ? (
+        <span className="pm-due-point">
+          {due.chip ? <LikelyFirst /> : null}
+          <span className="pm-muted">{due.about}</span>
+        </span>
+      ) : null}
       {due.lines.map((line) => (
         <span key={line} className="pm-muted">
           {line}

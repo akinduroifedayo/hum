@@ -784,6 +784,7 @@ function PmRow({
           ? [
               due.lead,
               due.likely ? sessionText("session.pm-meter.likelyFirst") : null,
+              due.about,
               ...due.lines,
               due.check,
             ]

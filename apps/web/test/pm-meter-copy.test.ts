@@ -602,7 +602,8 @@ describe("register words (#519 PM register)", () => {
     assert.deepEqual(due(), {
       lead: "14,520 hr",
       chip: true,
-      lines: ["About 29 Dec", "or 12 Feb 2027"],
+      about: "About 29 Dec",
+      lines: ["or 12 Feb 2027"],
     });
   });
 

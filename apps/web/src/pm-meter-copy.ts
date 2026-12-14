@@ -632,6 +632,8 @@ export function compactText(reason: PmNoForecast) {
 export interface PmRegisterDue {
   lead: string;
   chip: boolean;
+  /** The leading reading's forecast, beside the chip on a combined row. */
+  about?: string;
   lines: string[];
 }
 
@@ -694,17 +696,23 @@ export function registerDue(
   });
   const f = meter?.forecast;
   const date = f?.kind === "date" ? pmDayText(f.on, today) : null;
-  const lines =
-    date === null
-      ? [or]
-      : first.kind === "meter"
-        ? [session.t("session.pm-meter.register.about", { date }), or]
-        : [session.t("session.pm-meter.register.orAbout", { reading, date })];
-  if (f?.kind === "no_forecast") lines.push(compactText(f.reason));
+  const row = { lead: pointText(first, today), chip: first.likely_first };
+  if (date !== null)
+    return first.kind === "meter"
+      ? {
+          ...row,
+          about: session.t("session.pm-meter.register.about", { date }),
+          lines: [or],
+        }
+      : {
+          ...row,
+          lines: [
+            session.t("session.pm-meter.register.orAbout", { reading, date }),
+          ],
+        };
   return {
-    lead: pointText(first, today),
-    chip: first.likely_first,
-    lines,
+    ...row,
+    lines: f?.kind === "no_forecast" ? [or, compactText(f.reason)] : [or],
   };
 }
 

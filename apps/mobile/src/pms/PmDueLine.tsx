@@ -9,30 +9,39 @@ import { dueLine } from "./meter-text.ts";
 
 /**
  * A meter or combined PM's due point in the phone PM list (DESIGN.md, PM
- * register): the earlier point with `Likely first`, the other on its own
- * line, and readings to check. Null on a time-only PM: the #518 line stays.
+ * register): the earlier point with `Likely first`, the meter's forecast date,
+ * the other point on its own line, and readings to check. Null on a time-only PM: the #518 line stays.
  */
 export function PmDueLine({ view }: { view: PmDueView }) {
   const { colors } = useShell();
   const line = dueLine(view);
   if (!line) return null;
+  const likely = line.likely ? (
+    <RowPill
+      pill={{
+        label: sessionText("session.pm-meter.likelyFirst"),
+        tone: "slate",
+        reason: null,
+      }}
+      fit
+    />
+  ) : null;
   return (
     <View style={styles.due}>
       <View style={styles.head}>
         <HumText type="body" mono color={colors.textPrimary}>
           {line.lead}
         </HumText>
-        {line.likely ? (
-          <RowPill
-            pill={{
-              label: sessionText("session.pm-meter.likelyFirst"),
-              tone: "slate",
-              reason: null,
-            }}
-            fit
-          />
-        ) : null}
+        {line.about ? null : likely}
       </View>
+      {line.about ? (
+        <View style={styles.head}>
+          {likely}
+          <HumText type="meta" color={colors.textSecondary}>
+            {line.about}
+          </HumText>
+        </View>
+      ) : null}
       {line.lines.map((text) => (
         <HumText key={text} type="meta" color={colors.textSecondary}>
           {text}

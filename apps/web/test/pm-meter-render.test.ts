@@ -365,6 +365,11 @@ describe("PM page and register (#519)", () => {
       text(both),
       "14,520 hr Likely first About 29 Dec or 12 Feb 2027",
     );
+    // Board 519-03: the date sits beside the chip, under the reading.
+    assert.match(
+      both,
+      /<span class="pm-due-point"><span class="pm-likely">Likely first<\/span><span class="pm-muted">About 29 Dec<\/span><\/span>/,
+    );
     const meterOnly = renderToStaticMarkup(
       createElement(PmDueCell, { view: view(meterOnlyRow()), today }),
     );

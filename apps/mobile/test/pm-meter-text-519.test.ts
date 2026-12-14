@@ -521,7 +521,8 @@ describe("the list row's due line", () => {
     assert.deepEqual(dueLine(view()), {
       lead: "Due 14,520 hr",
       likely: true,
-      lines: ["About Tue 29 Dec", "or Fri 12 Feb"],
+      about: "About Tue 29 Dec",
+      lines: ["or Fri 12 Feb"],
       check: null,
     });
     assert.deepEqual(
@@ -570,6 +571,7 @@ describe("the list row's due line", () => {
     assert.deepEqual(only(meter.forecast), {
       lead: "Due 14,520 hr",
       likely: false,
+      about: null,
       lines: ["About Tue 29 Dec"],
       check: null,
     });

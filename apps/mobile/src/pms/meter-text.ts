@@ -514,7 +514,9 @@ export interface DueLine {
   /** The earlier projected point. */
   lead: string;
   likely: boolean;
-  /** The meter's forecast, then the other point. */
+  /** The leading reading's forecast, beside the chip on a combined row. */
+  about: string | null;
+  /** The other point, or the meter-only forecast line. */
   lines: string[];
   /** `1 reading to check`, in amber. */
   check: string | null;
@@ -534,12 +536,6 @@ export function dueLine(view: PmDueView): DueLine | null {
   const about = (on: string) =>
     sessionText("session.pm-meter.register.about", { date: dayLabel(on) });
   const lines: string[] = [];
-  if (
-    first.kind === "meter" &&
-    first.forecast.kind === "date" &&
-    rest.length > 0
-  )
-    lines.push(about(first.forecast.on));
   for (const row of rest) {
     if (row.kind !== "meter") lines.push(or(point(row)));
     else if (row.forecast.kind === "zero_use")
@@ -576,6 +572,12 @@ export function dueLine(view: PmDueView): DueLine | null {
   return {
     lead: pmCopy.due(point(first)),
     likely: first.likely_first,
+    about:
+      first.kind === "meter" &&
+      first.forecast.kind === "date" &&
+      rest.length > 0
+        ? about(first.forecast.on)
+        : null,
     lines,
     check:
       view.readings_to_check > 0
