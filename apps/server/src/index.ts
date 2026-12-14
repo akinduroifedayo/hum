@@ -2,6 +2,7 @@ import { lookup } from "node:dns/promises";
 import { serve } from "@hono/node-server";
 import { nodeLabelFonts } from "@hum/labels/node-fonts";
 import pg from "pg";
+import { createAgentProposalsService } from "./agent-proposals.ts";
 import { AGENT_CALLS_PER_MINUTE, createAgentsService } from "./agents.ts";
 import {
   AiConfigError,
@@ -311,6 +312,7 @@ const services = databaseUrl
         pool,
         callsPerMinute: agentCallsPerMinute,
       }),
+      agentProposals: createAgentProposalsService({ pool }),
     }
   : undefined;
 
@@ -341,6 +343,18 @@ const finalizeDecisions = () =>
     .catch((err) => console.error("could not finalize review decisions:", err));
 const reviewFinalizer = services
   ? setInterval(finalizeDecisions, 1000).unref()
+  : undefined;
+
+// A person's decision on an agent's proposal is written when its Undo
+// closes (#572), even while nobody opens it.
+const finalizeProposals = () =>
+  services?.agentProposals
+    .finalizeDue()
+    .catch((err) =>
+      console.error("could not finalize agent proposal decisions:", err),
+    );
+const proposalFinalizer = services
+  ? setInterval(finalizeProposals, 1000).unref()
   : undefined;
 
 // Recordings past the time their site keeps them lose their bytes (AI
@@ -513,6 +527,7 @@ function shutdown() {
   clearInterval(auditCleanup);
   clearInterval(timeSheetExportSweep);
   clearInterval(reviewFinalizer);
+  clearInterval(proposalFinalizer);
   clearInterval(retentionSweep);
   clearInterval(guestSweep);
   clearInterval(pmSweep);

@@ -10,6 +10,7 @@ import {
 } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
 import { heldAt, mayDo, type PersonRoles, rolesOf } from "./access.ts";
+import { waitingProposals } from "./agent-proposals.ts";
 import {
   canRead,
   summaryReadable,
@@ -80,6 +81,8 @@ export interface WaitingCounts {
   conflicts: WaitingRow | null;
   /** Open review queue entries, for Supervisors, Managers and Admins. */
   review: WaitingRow | null;
+  /** Agents' proposals with no decision that the person could confirm (#572); null hides the row. */
+  agent_proposals: WaitingRow | null;
 }
 
 export type NotificationsError = { error: "no_inbox" | "bad_request" };
@@ -535,7 +538,19 @@ export function createNotificationsService({
       );
       const conflicts =
         ownsConflicts || Number(mine.count) > 0 ? row(mine) : null;
-      return { requests, conflicts, review };
+      const confirms = (action: Parameters<typeof mayDo>[1]) =>
+        reads.filter((site) => mayDo(heldAt(person, site), action));
+      const proposals = await waitingProposals(pool, {
+        plan: confirms("planWorkOrders"),
+        edit: confirms("editWorkOrders"),
+        override: confirms("overridePriority"),
+      });
+      return {
+        requests,
+        conflicts,
+        review,
+        agent_proposals: proposals && row(proposals),
+      };
     },
 
     async markRead(personId, which) {

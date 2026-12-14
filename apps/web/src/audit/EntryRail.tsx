@@ -1,6 +1,7 @@
 import {
   auditDisplayFields,
   auditEntryTitle,
+  auditProposedBy,
   auditSourceName,
 } from "@hum/session";
 import { iconSize } from "@hum/tokens";
@@ -50,6 +51,7 @@ export function EntryRail({
     if (overlay) closeRef.current?.focus();
   }, [overlay]);
   const role = roleText(entry);
+  const proposedBy = auditProposedBy(entry);
   const openLabel = words.open(entry.name);
   return (
     <aside
@@ -137,6 +139,7 @@ export function EntryRail({
         {entry.ai?.line ? (
           <p className="audit-reason">{entry.ai.line}</p>
         ) : null}
+        {proposedBy ? <p className="audit-reason">{proposedBy}</p> : null}
         <WasNow fields={auditDisplayFields(entry)} clash={entry.clash} />
         {entry.reason ? (
           <section className="audit-rail-section">

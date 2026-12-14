@@ -11,6 +11,7 @@ import {
   type WorkOrderStatus,
   whenParts,
 } from "@hum/session";
+import { queueCopy } from "../agent-proposals/copy.ts";
 import type { RequestsInbox } from "../requests/model.ts";
 import { notificationCopy as copy } from "./copy.ts";
 import { type Inbox, type InboxItem, lateShownAt, shownAt } from "./model.ts";
@@ -47,13 +48,14 @@ export type NotificationIcon =
   | "status-complete"
   | "status-closed"
   | "clock"
-  | "inbox";
+  | "inbox"
+  | "source-agent";
 
 // ---------------------------------------------------------------------------
 // Waiting for you
 
 export interface WaitingRowView {
-  id: "requests" | "conflicts";
+  id: "requests" | "conflicts" | "agent_proposals";
   icon: NotificationIcon;
   label: string;
   sub: string;
@@ -112,9 +114,11 @@ export function waitingRows(input: {
   held: readonly Role[];
   inbox: Inbox;
   requests: RequestsInbox | null | undefined;
+  /** Outside agents' proposals this person could confirm (#572); null or absent hides the row. */
+  agentProposals?: { count: number; oldestAt: string | null } | null;
   now: number;
 }): WaitingRowView[] {
-  const { held, inbox, requests, now } = input;
+  const { held, inbox, requests, agentProposals, now } = input;
   const rows: WaitingRowView[] = [];
   if (requests) {
     const open = requests.rows.filter((r) => !r.queued);
@@ -153,6 +157,17 @@ export function waitingRows(input: {
       tone: needs > 0 ? "crimson" : "neutral",
     });
   }
+  if (agentProposals) {
+    const { count, oldestAt } = agentProposals;
+    rows.push({
+      id: "agent_proposals",
+      icon: "source-agent",
+      label: queueCopy.title,
+      sub: line(count, oldestAt ? [oldestAt] : [], now),
+      count,
+      tone: "neutral",
+    });
+  }
   return rows;
 }
 
@@ -174,10 +189,13 @@ export function inboxBadge(input: {
   unread: number;
   /** Requests waiting for triage; 0 for a role that doesn't triage. */
   requestsWaiting: number;
+  /** Agent proposals waiting for this person (#572): neutral, like requests. */
+  agentProposals?: number;
 }): InboxBadge | null {
   if (input.needsReview > 0)
     return { count: input.needsReview, tone: "crimson" };
-  const count = input.unread + input.requestsWaiting;
+  const count =
+    input.unread + input.requestsWaiting + (input.agentProposals ?? 0);
   return count > 0 ? { count, tone: "neutral" } : null;
 }
 

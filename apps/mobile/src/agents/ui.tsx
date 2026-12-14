@@ -14,12 +14,13 @@ import { agentRowRoles, agentSubLine, type Kind, rowKey } from "./model.ts";
 const TILE = 36;
 
 /** The square agent tile: the #56 source glyph, never initials or an avatar. */
-export function AgentTile() {
+export function AgentTile({ size = TILE }: { size?: number } = {}) {
   const { colors, scheme } = useShell();
   return (
     <View
       style={[
         styles.tile,
+        size !== TILE && { width: size, height: size },
         {
           backgroundColor:
             scheme === "dark" ? colors.surfaceElevated : colors.surfaceSubtle,

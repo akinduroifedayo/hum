@@ -86,7 +86,7 @@ export interface PhoneNotifications {
   openSettings?: () => void;
 }
 
-export type InboxList = "requests" | "conflicts";
+export type InboxList = "requests" | "conflicts" | "agent_proposals";
 
 /**
  * The Inbox tab's first screen (DESIGN.md "Notifications (#409)"): the
@@ -96,6 +96,7 @@ export function InboxHome({
   held,
   inbox,
   requests,
+  agentProposals,
   timeZone,
   feed,
   swipeRead,
@@ -105,6 +106,7 @@ export function InboxHome({
   held: readonly Role[];
   inbox: Inbox;
   requests: RequestsInbox | null | undefined;
+  agentProposals?: { count: number; oldestAt: string | null } | null;
   timeZone: string;
   feed: PhoneNotifications | undefined;
   swipeRead?: SwipeRead | undefined;
@@ -112,7 +114,7 @@ export function InboxHome({
   onTarget: (target: RowTarget) => void;
 }) {
   const now = Date.now();
-  const rows = waitingRows({ held, inbox, requests, now });
+  const rows = waitingRows({ held, inbox, requests, agentProposals, now });
   return (
     <>
       {rows.length > 0 ? (
@@ -143,6 +145,8 @@ function WaitingRow({
 }) {
   const { colors, platform } = useShell();
   const crimson = row.tone === "crimson";
+  // An empty Agent proposals row reads `Nothing to review` with no count (#572).
+  const counted = row.id !== "agent_proposals" || row.count > 0;
   return (
     <Press
       label={[row.label, row.sub].join(", ")}
@@ -162,25 +166,27 @@ function WaitingRow({
           <HumText type="body" color={colors.textPrimary} style={styles.fill}>
             {row.label}
           </HumText>
-          <View
-            style={[
-              styles.count,
-              crimson && { backgroundColor: colors.redline },
-            ]}
-            importantForAccessibility="no-hide-descendants"
-            accessibilityElementsHidden
-          >
-            {crimson ? (
-              <Icon name="alert" size={12} color={colors.textOnFill} />
-            ) : null}
-            <HumText
-              type="meta"
-              mono
-              color={crimson ? colors.textOnFill : colors.textSecondary}
+          {counted ? (
+            <View
+              style={[
+                styles.count,
+                crimson && { backgroundColor: colors.redline },
+              ]}
+              importantForAccessibility="no-hide-descendants"
+              accessibilityElementsHidden
             >
-              {row.count.toLocaleString("en-US")}
-            </HumText>
-          </View>
+              {crimson ? (
+                <Icon name="alert" size={12} color={colors.textOnFill} />
+              ) : null}
+              <HumText
+                type="meta"
+                mono
+                color={crimson ? colors.textOnFill : colors.textSecondary}
+              >
+                {row.count.toLocaleString("en-US")}
+              </HumText>
+            </View>
+          ) : null}
           <Icon name="chevron-right" size={14} color={colors.textMuted} />
         </View>
         <HumText

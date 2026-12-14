@@ -66,6 +66,8 @@ import {
   keptChoices,
   restoreWorkOrderScroll,
 } from "../activity-return.ts";
+import type { AgentProposalsApi } from "../agent-proposals-api.ts";
+import { provenanceOf } from "../agent-proposals-model.ts";
 import {
   ChipMenu,
   ChipMenuRows,
@@ -84,6 +86,7 @@ import {
 import { draftConfirmation, draftOpen } from "../close-out-draft-model.ts";
 import { closeOutTimeRows } from "../close-out-model.ts";
 import { FieldMark, OpenClashes } from "../conflicts/FieldReview.tsx";
+import { RecordProposals } from "../conflicts/RecordProposals.tsx";
 import { ReviewBadge, ReviewBanner } from "../conflicts/ReviewBanner.tsx";
 import { CostSection, CostStrip } from "../cost/CostSection.tsx";
 import { createCostApi } from "../cost-api.ts";
@@ -294,6 +297,9 @@ export interface WorkOrdersPageProps {
   onCrews?: () => void;
   /** Instructions and documents (#173). */
   documents?: DocumentsApi;
+  /** Outside agents' waiting proposals, shown on the record (#572). */
+  proposals?: AgentProposalsApi;
+  onProposalCountsChanged?: () => void;
 }
 
 export function WorkOrdersPage({
@@ -324,6 +330,8 @@ export function WorkOrdersPage({
   onDowntimeChanged,
   onCrews,
   documents,
+  proposals,
+  onProposalCountsChanged,
 }: WorkOrdersPageProps) {
   const site = currentSite(session);
   const compact = layout === "compact";
@@ -1716,6 +1724,29 @@ export function WorkOrdersPage({
                       />
                     ) : null
                   }
+                  proposals={
+                    proposals ? (
+                      <RecordProposals
+                        key={`proposals-${order.id}`}
+                        api={proposals}
+                        workOrderId={order.id}
+                        record={order}
+                        code={codeOf(order)}
+                        timeZone={site.time_zone}
+                        online={online}
+                        options={view}
+                        notify={notify}
+                        onChanged={() => loadDetail(order.id)}
+                        onCountsChanged={onProposalCountsChanged}
+                        onOpenSource={(s) =>
+                          s.kind === "asset" ? onOpenAsset(s.id) : open(s.id)
+                        }
+                        canOpen={(s) =>
+                          s.kind === "work_order" || s.kind === "asset"
+                        }
+                      />
+                    ) : null
+                  }
                   breakIn={breakIn.has(order.id)}
                   source={orders.find(
                     (other) => other.id === order.follow_up_of,
@@ -2506,6 +2537,7 @@ function WorkOrderSheet({
   rail,
   checklist,
   documents,
+  proposals,
   breakIn,
   source,
   followUps,
@@ -2555,6 +2587,8 @@ function WorkOrderSheet({
   closeOut: ReactNode;
   checklist: ReactNode;
   documents: ReactNode;
+  /** Waiting agent proposals, under the header and status block. */
+  proposals?: ReactNode;
   plan: PlanContext;
   /** The person plans work here (they see controls, not the planner note). */
   planner: boolean;
@@ -2613,6 +2647,12 @@ function WorkOrderSheet({
       onOpen={onActivity}
     />
   );
+  const proposedBy = (fields: readonly string[]) => {
+    const line = provenanceOf(detail.agent_fields, fields);
+    return line ? (
+      <span className="wo-plan-sub ap-provenance">{line}</span>
+    ) : null;
+  };
   const two = layout.columns === 2;
   return (
     <article className={`wo-record${two ? " is-two" : ""}`}>
@@ -2629,13 +2669,16 @@ function WorkOrderSheet({
             {breakIn ? <BreakInPill /> : null}
             <span className="wo-priority-chip">{header.chip}</span>
           </p>
+          {proposedBy(["priority"])}
           <h1 className="wo-title">{order.title}</h1>
+          {proposedBy(["title"])}
           <p className="hum-type-meta wo-meta">
             <span>{workTypeLine(order, subTypes)}</span>
             {mark("work_type")}
             {mark("sub_type_id")}
             <span>{header.finish}</span>
           </p>
+          {proposedBy(["work_type", "sub_type_id"])}
           {creator ? (
             <p className="wo-row-meta">
               {t("web.workOrders.startedBy", {
@@ -2673,6 +2716,7 @@ function WorkOrderSheet({
               timeZone={timeZone}
             />
           )}
+          {proposals}
           {strip}
         </>
       )}
@@ -2731,6 +2775,11 @@ function WorkOrderSheet({
                       )}
                       {mark("scheduled_day")}
                       {mark("scheduled_shift_id")}
+                      {proposedBy([
+                        "scheduled_day",
+                        "scheduled_shift_id",
+                        "scheduled_start_time",
+                      ])}
                       {block.shiftLine ? (
                         <span className="wo-plan-sub wo-mono">
                           {block.shiftLine}
@@ -2743,6 +2792,7 @@ function WorkOrderSheet({
                     <dd className="wo-mono">
                       {block.hours}
                       {mark("estimated_hours")}
+                      {proposedBy(["estimated_hours"])}
                     </dd>
                   </div>
                   <div>
@@ -2754,6 +2804,7 @@ function WorkOrderSheet({
                     >
                       {block.lead}
                       {mark("lead_id")}
+                      {proposedBy(["lead_id"])}
                     </dd>
                   </div>
                   <div>
@@ -2762,6 +2813,7 @@ function WorkOrderSheet({
                       {block.with}
                       {mark("assignee_ids")}
                       {mark("crew_id")}
+                      {proposedBy(["assignee_ids", "crew_id"])}
                       <span className="wo-plan-sub">{words.eachLogs}</span>
                       {onCrews ? (
                         <button
@@ -2863,6 +2915,7 @@ function WorkOrderSheet({
                     <dd className="wo-problem-text">
                       {order.description ?? words.none}
                       {mark("description")}
+                      {proposedBy(["description"])}
                     </dd>
                   </div>
                 </dl>

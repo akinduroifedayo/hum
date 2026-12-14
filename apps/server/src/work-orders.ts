@@ -87,6 +87,7 @@ import {
   siteVisibleTo,
   workOrderVisibleTo,
 } from "./access.ts";
+import { agentFieldsOf } from "./agent-fields.ts";
 import { createDowntimeService } from "./asset-downtime.ts";
 import {
   type ChecklistsService,
@@ -344,6 +345,7 @@ async function readDetail(db: Db, id: string): Promise<WorkOrderDetail> {
     late_closeout: await lateCloseOutsOf(db, id),
     closeout_draft: await readDraft(db, id),
     closeout_ai_fields: await aiFieldsOf(db, id),
+    agent_fields: await agentFieldsOf(db, id),
   };
 }
 
@@ -382,6 +384,7 @@ async function readGuestDetail(
     time: full.time.filter((t) => t.person_id === guestId),
     late_time: full.late_time.filter((l) => l.person_id === guestId),
     late_closeout: full.late_closeout.filter((l) => l.person_id === guestId),
+    agent_fields: [],
   };
 }
 
