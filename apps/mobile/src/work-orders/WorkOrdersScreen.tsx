@@ -69,7 +69,6 @@ import {
   workTypes,
 } from "@hum/session";
 import {
-  disabledOpacity,
   iconSize,
   nativeLift,
   radius,
@@ -146,13 +145,12 @@ import { OutlineButton } from "../people/ui";
 import { pmCopy } from "../pms/copy.ts";
 import { orderProvenance } from "../pms/meter-page.ts";
 import { orderFlag } from "../pms/state-controls.ts";
-import { buttonLook } from "../primitives";
 import { useBack } from "../shell/back-handler.ts";
+import { ActivityLink, BarPrimary, PinnedAction } from "../shell/bar-actions";
 import { useBottomInset, useTopInset } from "../shell/frame";
 import { Icon, type IconName } from "../shell/icons";
 import {
   largeTextScale,
-  pinnedAction,
   recordTextMaxScale,
   screenMargin,
   sheetLayout,
@@ -2337,156 +2335,6 @@ function WorkOrderPage({
           })
         : null}
     </Modal>
-  );
-}
-
-/**
- * Activity in ink: beside the primary in the pinned bar, or at large text
- * sizes a full-width `row` with a chevron after the status block.
- */
-function ActivityLink({
-  label,
-  row = false,
-  iconOnly = false,
-  onPress,
-}: {
-  label: string;
-  row?: boolean;
-  iconOnly?: boolean;
-  onPress: () => void;
-}) {
-  const { colors } = useShell();
-  return (
-    <Press
-      label={label}
-      onPress={onPress}
-      style={
-        row
-          ? [
-              styles.activityRow,
-              { backgroundColor: colors.surface, borderColor: colors.hairline },
-            ]
-          : iconOnly
-            ? [
-                styles.activitySquare,
-                {
-                  backgroundColor: colors.surface,
-                  borderColor: colors.hairline,
-                },
-              ]
-            : styles.activityBar
-      }
-    >
-      {iconOnly ? (
-        <Icon name="history" size={20} color={colors.textPrimary} />
-      ) : (
-        <HumText
-          type="body"
-          color={colors.textPrimary}
-          style={[styles.strong, row && styles.shrink]}
-        >
-          {label}
-        </HumText>
-      )}
-      {row ? (
-        <Icon
-          name="chevron-right"
-          size={iconSize.compact}
-          color={colors.textSecondary}
-        />
-      ) : null}
-    </Press>
-  );
-}
-
-/** The pinned bar's one action at large text sizes. */
-function PinnedAction({
-  label,
-  accessibilityLabel,
-  tone = "primary",
-  dimmed = false,
-  onPress,
-}: {
-  label: string;
-  accessibilityLabel?: string;
-  tone?: "primary" | "secondary";
-  /** A held Start work: drawn disabled but still opens why. */
-  dimmed?: boolean;
-  onPress: (() => void) | undefined;
-}) {
-  const { colors, platform, scheme, motion } = useShell();
-  const secondary = buttonLook(colors, scheme, "secondary", "default", motion);
-  const look =
-    tone === "secondary"
-      ? {
-          backgroundColor: secondary.backgroundColor,
-          borderColor: secondary.borderColor,
-          borderWidth: secondary.borderWidth,
-        }
-      : { backgroundColor: colors.ctaPrimaryBg };
-  return (
-    <Press
-      label={accessibilityLabel ?? label}
-      largeContentTitle={label}
-      state={dimmed || !onPress ? { disabled: true } : undefined}
-      onPress={onPress}
-      style={[
-        styles.pinnedAction,
-        look,
-        {
-          borderRadius: platform === "ios" ? radius.lg : radius.pill,
-          opacity: dimmed || !onPress ? disabledOpacity : 1,
-        },
-      ]}
-    >
-      {/* A bar action keeps one line at its 1.6× cap; a long press shows it whole. */}
-      <HumText
-        type="body-large"
-        color={tone === "secondary" ? secondary.color : colors.ctaPrimaryFg}
-        maxScale={pinnedAction.maxScale}
-        lines={{ normal: 1, large: 1 }}
-        style={styles.pinnedLabel}
-      >
-        {label}
-      </HumText>
-    </Press>
-  );
-}
-
-function BarPrimary({
-  label,
-  spoken,
-  dimmed = false,
-  onPress,
-}: {
-  label: string;
-  spoken: string;
-  dimmed?: boolean;
-  onPress: (() => void) | undefined;
-}) {
-  const { colors } = useShell();
-  const off = dimmed || !onPress;
-  return (
-    <Press
-      label={spoken}
-      state={off ? { disabled: true } : undefined}
-      onPress={onPress}
-      style={[
-        styles.barPrimary,
-        {
-          backgroundColor: colors.ctaPrimaryBg,
-          opacity: off ? disabledOpacity : 1,
-        },
-      ]}
-    >
-      <HumText
-        type="body-large"
-        color={colors.ctaPrimaryFg}
-        style={styles.strong}
-      >
-        {label}
-      </HumText>
-    </Press>
   );
 }
 
@@ -4772,33 +4620,6 @@ const styles = StyleSheet.create({
   sheetHead: { paddingHorizontal: screenMargin },
   body: { padding: screenMargin, gap: spacing.lg },
   titleBlock: { gap: spacing.unit },
-  activityRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: spacing.sm,
-    minHeight: 48,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    borderRadius: radius.md,
-    borderWidth: StyleSheet.hairlineWidth,
-  },
-  activityBar: { justifyContent: "center", minHeight: 48 },
-  activitySquare: {
-    width: 56,
-    height: 56,
-    alignItems: "center",
-    justifyContent: "center",
-    borderRadius: radius.md,
-    borderWidth: StyleSheet.hairlineWidth,
-  },
-  pinnedAction: {
-    minHeight: pinnedAction.height,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: spacing.md,
-  },
-  pinnedLabel: { fontWeight: "600", textAlign: "center" },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
   // Gloved floor controls (#150): 50pt.
   floorRow: { minHeight: 50 },
@@ -4888,13 +4709,6 @@ const styles = StyleSheet.create({
   },
   history: { gap: spacing.sm },
   historyBox: { padding: spacing.md },
-  barPrimary: {
-    minHeight: pinnedAction.height,
-    borderRadius: 12,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: spacing.md,
-  },
   // The lift draws its own ring (`--lift-shadow`), so no hairline.
   lifted: { borderWidth: 0 },
   historyRow: {

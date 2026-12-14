@@ -1,6 +1,5 @@
 import { t as sessionText } from "@hum/i18n/session";
 import {
-  assetStateLabels,
   dayLabel,
   dayWithYear,
   type PmCapabilities,
@@ -39,7 +38,6 @@ import {
 } from "react-native";
 import {
   Fab,
-  FormSheet,
   fabHeight,
   InfoRow,
   OptionSheet,
@@ -55,14 +53,7 @@ import {
   Chip,
   useRecordActivity,
 } from "../audit/ui";
-import {
-  Field,
-  FieldGroup,
-  Footnote,
-  Note,
-  SegmentedField,
-  TextButton,
-} from "../auth/ui";
+import { Note, TextButton } from "../auth/ui";
 import { RowPill } from "../locations/LocationRow";
 import { stateTag } from "../locations/view.ts";
 import { useBack } from "../shell/back-handler.ts";
@@ -94,7 +85,6 @@ import {
   meterSettingRows,
   openOrderLines,
   orderUnit,
-  readingOf,
   type SettingRow,
   savedOrderWords,
 } from "./meter-page.ts";
@@ -108,7 +98,6 @@ import {
   outcomePill,
   type PmEntry,
   type PmFacts,
-  type PmPill,
   pausedLine,
   pmEntries,
   pmListScreen,
@@ -116,7 +105,6 @@ import {
   settledSkips,
   skipOffer,
   skipUndoable,
-  skipWords,
   stateNotes,
   statePill,
   toleranceSource,
@@ -139,6 +127,7 @@ import {
 } from "./PmPages";
 import { PmStaleList } from "./PmStaleList";
 import { PmSwitchSheet } from "./PmSwitchSheet";
+import { SkipSheet, StatusPill, useBackground } from "./parts";
 import {
   mergePm,
   type PmControlOutcome,
@@ -503,13 +492,6 @@ export function PmsScreen({
 
 function backLabelFor(from: "more" | "work"): string {
   return from === "work" ? pmCopy.workOrderBack : tabLabels.more;
-}
-
-function useBackground(): string {
-  const { colors, platform, scheme } = useShell();
-  return platform === "ios" || scheme === "dark"
-    ? colors.canvas
-    : colors.surfaceElevated;
 }
 
 function PmList({
@@ -1159,7 +1141,8 @@ function PmPage({
       {skipping && entry ? (
         <SkipSheet
           data={data}
-          entry={entry}
+          pmId={entry.node.pm.id}
+          unit={entry.view.pm.meter?.unit}
           target={skipping}
           onDone={(text) => {
             setSkipping(null);
@@ -1610,101 +1593,6 @@ function SettingRows({ rows }: { rows: readonly SettingRow[] }) {
   );
 }
 
-function SkipSheet({
-  data,
-  entry,
-  target,
-  onDone,
-  onClose,
-}: {
-  data: PhonePms;
-  entry: PmEntry;
-  target: PmRowSkipTarget;
-  onDone: (message: string) => void;
-  onClose: () => void;
-}) {
-  const { colors } = useShell();
-  const [reason, setReason] = useState("");
-  const [why, setWhy] = useState<"paused" | "other">(
-    target.pausedBy ? "paused" : "other",
-  );
-  const [problem, setProblem] = useState<"blank" | "too_long" | null>(null);
-  const words = skipWords(target, readingOf(entry.view.pm.meter?.unit ?? null));
-  const confirm = () => {
-    const result = data.skip(
-      entry.node.pm.id,
-      target,
-      reason,
-      why === "paused" && target.pausedBy !== null,
-    );
-    if (result.ok) return onDone(pmCopy.skipSaved);
-    if (result.problem === "pm_missing") return onDone(pmCopy.skipMissing);
-    setProblem(result.problem);
-  };
-  return (
-    <FormSheet
-      title={pmCopy.skip}
-      confirm={{
-        label: pmCopy.skip,
-        disabled: reason.trim() === "",
-        busy: false,
-        onPress: confirm,
-      }}
-      onClose={onClose}
-    >
-      <View style={styles.sheetBody}>
-        <HumText type="body-large" color={colors.textPrimary}>
-          {words.question}
-        </HumText>
-        <HumText type="body" color={colors.textSecondary}>
-          {words.order}
-        </HumText>
-        {why === "paused" && target.pausedBy ? null : (
-          <HumText type="body" color={colors.textSecondary}>
-            {pmCopy.skipMissed}
-          </HumText>
-        )}
-        {target.pausedBy ? (
-          <>
-            <SegmentedField
-              label={pmCopy.skipWhy}
-              value={why}
-              onChange={setWhy}
-              choices={[
-                {
-                  value: "paused",
-                  label: pmCopy.skipBecausePaused(
-                    assetStateLabels[target.pausedBy],
-                  ),
-                },
-                { value: "other", label: pmCopy.skipOtherReason },
-              ]}
-            />
-            <Footnote>{pmCopy.skipPausedNote}</Footnote>
-          </>
-        ) : null}
-        <FieldGroup>
-          <Field
-            label={pmCopy.reason}
-            value={reason}
-            onChangeText={(text) => {
-              setReason(text);
-              setProblem(null);
-            }}
-            help={pmCopy.reasonHelp}
-            error={problem ? pmCopy.reasonProblems[problem] : undefined}
-            multiline
-            autoFocus
-          />
-        </FieldGroup>
-        {data.online ? null : (
-          <Note tone="neutral" icon="no-connection" body={pmCopy.skipOffline} />
-        )}
-      </View>
-    </FormSheet>
-  );
-}
-
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   centre: { textAlign: "center" },
@@ -1757,17 +1645,5 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
   },
   actions: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
-  sheetBody: { gap: spacing.lg },
   fabSlot: { position: "absolute", right: spacing.lg },
 });
-
-/** A PM state or cycle outcome as web's badge: its icon and word, never its tone alone. */
-function StatusPill({ pill }: { pill: PmPill }) {
-  return (
-    <RowPill
-      pill={{ label: pill.label, tone: pill.tone, reason: null }}
-      icon={pill.icon}
-      fit
-    />
-  );
-}
