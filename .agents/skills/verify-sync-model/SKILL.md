@@ -160,7 +160,7 @@ When a PR changes what a covered step does on purpose:
 
 ## Coverage
 
-Sync commit: `9effa78983230afb7ff2633c7e44277c52f6f476`. All three models were last confirmed to describe the code below at this commit on main. `--touches <sync commit>` lists what changed since.
+Sync commit: `bf9684a534a49964553d659212dc45c535d9e476`. All three models were last confirmed to describe the code below at this commit on main. `--touches <sync commit>` lists what changed since.
 
 | Model action | Code |
 | --- | --- |
@@ -205,7 +205,7 @@ Sync commit: `9effa78983230afb7ff2633c7e44277c52f6f476`. All three models were l
 | `Complete` | `complete`, `score`, `pmGoverning`, `advanceAfterCompletion` (`stepAhead`); `endPmWorkOrder` and `endCycle` in `pms.ts`, which then settle to the last reading |
 | `Skip` | `skip`, `advanceAfterSkip`; `applyPmSkip`, which refuses a PM that is switched off, and `endPmWorkOrder`, which ends the cycle when a person cancels its open work order, switched off or not |
 | `RaiseNow` | `raiseNow`, `pmNeedsAttention` |
-| `SetAsset` | `assetState`, `cancelAsPaused`, `cancelRouteAsPaused`, `resume`; `applyAssetStateToPms`, called by the asset command in `apps/server/src/assets.ts`, which writes the new state and refuses every change to a Retired asset but a restore to In storage; in the database, `hum_asset_place` (`0011`) holds its state to the same, and `hum_asset_tree_check` (`0011`) refuses an asset in use under a Retired one |
+| `SetAsset` | `assetState`, `cancelAsPaused`, `cancelRouteAsPaused`, `resume`; `applyAssetStateToPms`, called by the asset command in `apps/server/src/assets.ts`, which writes the new state and lets a Retired asset's state change only by a restore to In storage; in the database, `hum_asset_place` (`0011`) holds its state to the same, and `hum_asset_tree_check` (`0011`) refuses an asset in use under a Retired one |
 | `SwitchOff`, `SwitchOn` | `switchOff`, `switchOn`, `resume` |
 | `Reading` | `settleMeterPms` after a reading is confirmed or voided: `settlePmMeter`, `advanceTo` with the last confirmed reading. `readMeterHistory` (`apps/server/src/meter-history.ts`) and `foldMeterHistory` (`packages/session/src/meters.ts`) work out which readings are confirmed and which is last; `meterCheck` there flags a reading, which then waits for a person |
 | `Correct` | `settlePmMeter` when the reading at the last completion changed: `completionReadingConfirmed`, `completionStart`. The reading at the completion is `pmReadingAt`, from `comparisonPoint` (`packages/session/src/meter-forecast.ts`) |
