@@ -390,6 +390,15 @@ p.route-none {
   align-items: start;
   gap: var(--space-xl);
 }
+.route-current {
+  display: grid;
+  gap: var(--space-md);
+  margin-top: var(--space-xl);
+}
+.route-current > h2,
+.route-current > p {
+  margin: 0;
+}
 
 /* The builder's list */
 .route-walk-item.is-selected > .route-walk-row {

@@ -554,7 +554,8 @@ function RouteSchedule({
   timeZone: string;
   subTypes: readonly { id: string; name: string }[];
   crews: readonly { id: string; name: string }[];
-  onVersions: () => void;
+  /** Absent in the builder, where leaving for a version would drop the draft. */
+  onVersions?: () => void;
 }) {
   const view = routeDetailView(detail);
   const { pm } = view;
@@ -600,24 +601,30 @@ function RouteSchedule({
     const date = version.created_at
       ? pmDayText(siteToday(new Date(version.created_at), timeZone), today)
       : null;
+    const text =
+      date && version.created_by_name
+        ? t("web.routes.versionChanged", {
+            number: version.number,
+            date,
+            name: version.created_by_name,
+          })
+        : date
+          ? t("web.routes.versionDated", { number: version.number, date })
+          : version.number;
     rows.push([
       t("web.routes.versionLabel"),
-      <button
-        key="version"
-        type="button"
-        className="audit-link"
-        onClick={onVersions}
-      >
-        {date && version.created_by_name
-          ? t("web.routes.versionChanged", {
-              number: version.number,
-              date,
-              name: version.created_by_name,
-            })
-          : date
-            ? t("web.routes.versionDated", { number: version.number, date })
-            : version.number}
-      </button>,
+      onVersions ? (
+        <button
+          key="version"
+          type="button"
+          className="audit-link"
+          onClick={onVersions}
+        >
+          {text}
+        </button>
+      ) : (
+        text
+      ),
     ]);
   }
   return (
@@ -631,5 +638,43 @@ function RouteSchedule({
         ))}
       </dl>
     </RoutePlate>
+  );
+}
+
+/** The route as someone else saved it, shown with a draft before it replaces it. */
+export function CurrentRoute({
+  detail,
+  today,
+  timeZone,
+  pms,
+}: {
+  detail: RouteDetail;
+  today: string;
+  timeZone: string;
+  pms: Pick<PageProps["pms"], "siteId" | "online" | "onSignedOut" | "lookups">;
+}) {
+  const meters = useRouteMeters({
+    siteId: pms.siteId,
+    assetIds: routeLiveStops(detail.pm)
+      .filter((stop) => stop.readings.length > 0)
+      .map((stop) => stop.asset_id),
+    online: pms.online,
+    onSignedOut: pms.onSignedOut,
+  });
+  return (
+    <section className="route-current" aria-labelledby="route-current">
+      <h2 id="route-current" className="hum-type-title-section">
+        {t("web.routes.currentRoute")}
+      </h2>
+      <p className="route-strong">{detail.pm.title}</p>
+      <RouteSchedule
+        detail={detail}
+        today={today}
+        timeZone={timeZone}
+        subTypes={pms.lookups?.subTypes ?? []}
+        crews={pms.lookups?.crews ?? []}
+      />
+      <RouteStops detail={detail} timeZone={timeZone} meters={meters} />
+    </section>
   );
 }

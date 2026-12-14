@@ -40,6 +40,7 @@ import {
   RemoveStopDialog,
 } from "./RouteDialogs.tsx";
 import { RouteFields, routeFieldId } from "./RouteFields.tsx";
+import { CurrentRoute } from "./RoutePage.tsx";
 import { ADD_ASSET_ID, RouteWalk, walkRowId } from "./RouteWalk.tsx";
 import { useRouteMeters } from "./useRouteMeters.ts";
 
@@ -397,6 +398,14 @@ export function RouteBuilder({
           </RouteWalk>
           {wide ? editor : null}
         </div>
+        {rebased && base ? (
+          <CurrentRoute
+            detail={base}
+            today={today}
+            timeZone={timeZone}
+            pms={pms}
+          />
+        ) : null}
       </form>
       {asking?.kind === "add" && location ? (
         <AddAssetsDialog

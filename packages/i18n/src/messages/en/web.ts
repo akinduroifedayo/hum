@@ -6512,7 +6512,8 @@ export const web = {
     "Someone else saved it first. Open the current route before saving your edits.",
   "web.routes.openCurrent": "Open current route",
   "web.routes.currentShown":
-    "Your edits are still here. Saving applies them over the current route, version {number}.",
+    "The current route, version {number}, is shown below your edits. Saving applies your edits to it.",
+  "web.routes.currentRoute": "Current route",
   "web.routes.ended":
     "Every asset on this route is Retired, so it can’t be edited.",
   "web.routes.saveFailed": "Route didn’t save",

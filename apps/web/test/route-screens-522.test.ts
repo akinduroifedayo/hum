@@ -70,6 +70,7 @@ react.useSyncExternalStore = (
 const { createElement } = react;
 const { renderToStaticMarkup } = await import("react-dom/server");
 const { PmsPage } = await import("../src/pms/PmScreens.tsx");
+const { CurrentRoute } = await import("../src/pms/RoutePage.tsx");
 const { createPmsApi } = await import("../src/pms-api.ts");
 const { pmCapabilities, readPmRow, readRouteRow } = await import(
   "@hum/session"
@@ -535,5 +536,30 @@ describe("the route builder (#522)", () => {
     } finally {
       narrow = false;
     }
+  });
+
+  // The same recovery as an asset PM: the draft stays, and the saved one is
+  // shown before a save can replace it.
+  it("shows the route someone else saved, its schedule and walk, with a draft", () => {
+    const shown = text(
+      renderToStaticMarkup(
+        createElement(CurrentRoute, {
+          detail: routeDetail({ title: "Line 3 morning walk", lead_days: 4 }),
+          today: "2026-12-12",
+          timeZone,
+          pms: {
+            siteId: SITE,
+            online: true,
+            onSignedOut: none,
+            lookups: null,
+          },
+        }),
+      ),
+    );
+    assert.match(shown, /^Current route Line 3 morning walk Schedule/);
+    assert.match(shown, /4 days before/);
+    assert.match(shown, /Checkpoints/);
+    for (const asset of routeDetail().pm.stops)
+      assert.ok(shown.includes(String(asset.asset_name)));
   });
 });
