@@ -146,6 +146,7 @@ import {
   applyWorkOrderOrPriority,
   givenPriority,
   type WorkOrderCommandError,
+  refusal as workOrderRefusal,
 } from "./work-orders.ts";
 
 /**
@@ -233,13 +234,16 @@ function inSite(entry: SyncedTable, site: string): string {
     : `x.${scopeColumn(entry)} = ${site}`;
 }
 
-function isDataError(err: unknown): err is pg.DatabaseError {
-  return (
-    err instanceof pg.DatabaseError &&
+/** Why the change's data or a rule stopped it, or null for a fault of Hum's own. */
+function refusedFor(err: unknown): string | null {
+  const refused = workOrderRefusal(err);
+  if (refused) return refused.error;
+  return err instanceof pg.DatabaseError &&
     (err.code?.startsWith("22") ||
       err.code?.startsWith("23") ||
       err.code === "P0001")
-  );
+    ? err.message
+    : null;
 }
 
 function refuse(
@@ -1676,9 +1680,10 @@ export function createSyncService({
         conflicts: [],
       };
     } catch (err) {
-      if (!isDataError(err)) throw err;
+      const why = refusedFor(err);
+      if (why === null) throw err;
       await tx.client.query("ROLLBACK TO SAVEPOINT apply_change");
-      return refuse(change, "invalid", err.message);
+      return refuse(change, "invalid", why);
     }
   }
 
@@ -1719,9 +1724,10 @@ export function createSyncService({
         conflicts: [],
       };
     } catch (err) {
-      if (!isDataError(err)) throw err;
+      const why = refusedFor(err);
+      if (why === null) throw err;
       await tx.client.query("ROLLBACK TO SAVEPOINT apply_change");
-      return refuse(change, "invalid", err.message);
+      return refuse(change, "invalid", why);
     }
   }
 
@@ -1896,9 +1902,10 @@ export function createSyncService({
       }
       await tx.client.query("RELEASE SAVEPOINT apply_change");
     } catch (err) {
-      if (!isDataError(err)) throw err;
+      const why = refusedFor(err);
+      if (why === null) throw err;
       await tx.client.query("ROLLBACK TO SAVEPOINT apply_change");
-      return refuse(change, "invalid", err.message);
+      return refuse(change, "invalid", why);
     }
     const now = await versionOf(tx, "sync_conflict", conflict.id);
     return {
@@ -2678,7 +2685,7 @@ export function createSyncService({
       await tx.client.query("RELEASE SAVEPOINT apply_decision");
       return true;
     } catch (err) {
-      if (!isDataError(err)) throw err;
+      if (refusedFor(err) === null) throw err;
       await tx.client.query("ROLLBACK TO SAVEPOINT apply_decision");
       return false;
     }
@@ -3227,13 +3234,10 @@ export function createSyncService({
       await tx.client.query("RELEASE SAVEPOINT apply_change");
       return receipt;
     } catch (err) {
-      if (!isDataError(err)) throw err;
+      const why = refusedFor(err);
+      if (why === null) throw err;
       await tx.client.query("ROLLBACK TO SAVEPOINT apply_change");
-      return refuse(
-        change,
-        "invalid",
-        requestCreate ? "bad_request" : err.message,
-      );
+      return refuse(change, "invalid", requestCreate ? "bad_request" : why);
     }
   }
 

@@ -292,24 +292,6 @@ LANGUAGE sql STABLE AS $$
           AND hum_checkpoint_status(c.id) IS DISTINCT FROM 'skipped')))
 $$;
 
--- Complete waits until every stop still on the route is done or skipped
--- (PM rule 1), also on a reopened work order.
-CREATE FUNCTION hum_work_order_checkpoints_gate() RETURNS trigger
-LANGUAGE plpgsql AS $$
-BEGIN
-  IF NEW.status = 'complete' AND EXISTS (
-    SELECT 1 FROM work_order_checkpoint c
-    WHERE c.work_order_id = NEW.id AND c.deleted_at IS NULL AND c.state = 'active'
-      AND NOT EXISTS (SELECT 1 FROM checkpoint_result r WHERE r.checkpoint_id = c.id)) THEN
-    RAISE EXCEPTION 'work_order_checkpoints_undecided';
-  END IF;
-  RETURN NEW;
-END;
-$$;
-CREATE TRIGGER hum_c_work_order_checkpoints_gate BEFORE UPDATE OF status ON work_order
-  FOR EACH ROW WHEN (NEW.status = 'complete' AND OLD.status IS DISTINCT FROM 'complete')
-  EXECUTE FUNCTION hum_work_order_checkpoints_gate();
-
 -- 0061's rule: a reading taken on a work order is of its asset's meter, or
 -- of a meter on one of its stops.
 CREATE OR REPLACE FUNCTION hum_meter_reading_work_order() RETURNS trigger LANGUAGE plpgsql AS $$

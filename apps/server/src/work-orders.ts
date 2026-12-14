@@ -38,6 +38,7 @@ import {
   nextStatus,
   optionalText,
   type PlanChanges,
+  PmScheduleError,
   type Priority,
   type PriorityChange,
   type PrioritySetting,
@@ -447,7 +448,10 @@ class CreateRefused extends Error {
   }
 }
 
+/** The refusal behind a thrown error: the database's, or the PM engine's on Complete (PM rule 1). */
 export function refusal(err: unknown): WorkOrderError | null {
+  if (err instanceof PmScheduleError && err.code === "checkpoint_undecided")
+    return { error: "work_order_checkpoints_undecided" };
   if (!(err instanceof pg.DatabaseError) || err.code !== "P0001") return null;
   return isWorkOrderRefusal(err.message) ? { error: err.message } : null;
 }

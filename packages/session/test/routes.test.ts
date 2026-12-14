@@ -16,7 +16,6 @@ import {
   routeOutcomeCount,
   routeProgress,
   stepsHoldingComplete,
-  undecidedCheckpoints,
   type WorkOrderCheckpoint,
   workOrderCheckpointOf,
 } from "../src/routes.ts";
@@ -251,21 +250,6 @@ describe("route progress", () => {
       total: 4,
       next: cpId(2),
     });
-  });
-
-  it("holds Complete for active stops with no result only", () => {
-    assert.deepEqual(
-      undecidedCheckpoints(stops, [result(1)]).map((c) => c.id),
-      [cpId(2), cpId(5)],
-    );
-    assert.deepEqual(
-      undecidedCheckpoints(stops, [
-        result(1),
-        result(2),
-        result(5, { status: "skipped", reason: "Locked out" }),
-      ]),
-      [],
-    );
   });
 
   it("lets a skipped, left-out or dropped stop's steps go, and holds the rest", () => {

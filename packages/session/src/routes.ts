@@ -348,15 +348,6 @@ export function routeProgress(
   return p;
 }
 
-/** Active checkpoints with no result yet: what Complete waits for (PM rule 1). */
-export function undecidedCheckpoints(
-  checkpoints: readonly WorkOrderCheckpoint[],
-  results: readonly CheckpointResult[],
-): WorkOrderCheckpoint[] {
-  const counted = countedCheckpointResults(results);
-  return checkpoints.filter((c) => c.state === "active" && !counted.has(c.id));
-}
-
 /**
  * The steps that hold Complete and the sign-off: every step not at a
  * checkpoint, and those at an active checkpoint not skipped.

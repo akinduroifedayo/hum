@@ -411,7 +411,7 @@ export function startPm(
     state.meter_start = first.start;
     state.meter_due = first.next;
   }
-  state.ended = liveAssets(state).length === 0;
+  state.ended = pmAssetsState(Object.values(assets)) === "retired";
   const out = run(state);
   evaluate(out, at.day);
   return out;
@@ -819,6 +819,52 @@ export function pmNextDue(s: PmState): {
         ? { start: s.meter_start, due: s.meter_due, lead: meterLead }
         : null,
   };
+}
+
+/**
+ * The next day a time trigger needs a look: where its work order is made, or
+ * the due day while one is open or the PM is off (PM rules 4 and 9).
+ */
+export function pmNextCheck(s: PmState): number | null {
+  const { time } = pmNextDue(s);
+  if (!time) return null;
+  return s.open || offOutcome(s) ? time.due : time.lead;
+}
+
+/** What an asset's stop is on the open work order: left out while paused, dropped once off the route. */
+export function pmStopState(
+  s: PmState,
+  assetId: string,
+): "active" | "left_out" | "dropped" {
+  if (!s.open?.checkpoints.includes(assetId) || s.assets[assetId] === "retired")
+    return "dropped";
+  return isPaused(s.assets[assetId]) ? "left_out" : "active";
+}
+
+/**
+ * One state for all the assets of a PM: in service while any is, Retired once
+ * all are, else paused (PM rules 1 and 9).
+ */
+export function pmAssetsState(states: readonly PmAssetState[]): PmAssetState {
+  if (states.includes("in_service")) return "in_service";
+  return states.filter(isPaused).sort()[0] ?? "retired";
+}
+
+/**
+ * The assets' states now, as the engine takes them: one it holds Retired
+ * stays Retired, and so does one that is gone.
+ */
+export function pmAssetsNow(
+  ids: readonly string[],
+  now: Readonly<Record<string, PmAssetState>>,
+  held: Readonly<Record<string, PmAssetState>> = {},
+): Record<string, PmAssetState> {
+  return Object.fromEntries(
+    ids.map((id) => [
+      id,
+      held[id] === "retired" ? "retired" : (now[id] ?? "retired"),
+    ]),
+  );
 }
 
 /** How far each side of the due point counts as on time (PM rule 7): days, and reading. */

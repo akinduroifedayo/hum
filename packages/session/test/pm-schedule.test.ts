@@ -8,15 +8,19 @@ import {
   type PmPlan,
   PmScheduleError,
   type PmState,
+  pmAssetsNow,
+  pmAssetsState,
   pmCompliance,
   pmDay,
   pmGoverning,
   pmIsoDay,
   pmMeterLeadPoint,
   pmNeedsAttention,
+  pmNextCheck,
   pmNextDue,
   pmPlanError,
   pmShares,
+  pmStopState,
   pmTimeLeadDay,
   pmTimeWindow,
   samePmWeek,
@@ -1381,6 +1385,73 @@ describe("the engine's shape (#516)", () => {
       }),
       "no_trigger",
     );
+  });
+
+  it("gives a PM's assets one state: in service while any is, Retired once all are", () => {
+    assert.equal(
+      pmAssetsState(["retired", "out_of_service", "in_service"]),
+      "in_service",
+    );
+    assert.equal(
+      pmAssetsState(["out_of_service", "retired", "in_storage"]),
+      "in_storage",
+    );
+    assert.equal(pmAssetsState(["retired", "retired"]), "retired");
+    assert.equal(pmAssetsState([]), "retired");
+  });
+
+  it("takes an asset as Retired once it holds it so, or once it is gone", () => {
+    assert.deepEqual(
+      pmAssetsNow(
+        ["pump-1", "pump-2", "fan-1"],
+        { "pump-1": "in_service", "pump-2": "out_of_service" },
+        { "pump-1": "retired", "pump-2": "in_service" },
+      ),
+      { "pump-1": "retired", "pump-2": "out_of_service", "fan-1": "retired" },
+    );
+  });
+
+  it("says what each stop is on the open work order, and the next day to look", () => {
+    const p = new Plant();
+    for (const id of ["pump-1", "pump-2", "fan-1"]) p.asset(id);
+    p.add("round", {
+      kind: "route",
+      time: monthly(0),
+      meter: null,
+      asset_ids: ["pump-1", "pump-2", "fan-1"],
+    });
+    const stops = () =>
+      ["pump-1", "pump-2", "fan-1"].map((id) => pmStopState(p.pm("round"), id));
+    assert.deepEqual(stops(), ["dropped", "dropped", "dropped"]);
+    assert.equal(pmNextCheck(p.pm("round")), 25);
+    p.tick(25);
+    assert.deepEqual(stops(), ["active", "active", "active"]);
+    assert.equal(
+      pmNextCheck(p.pm("round")),
+      pmNextDue(p.pm("round")).time?.due,
+    );
+    p.setAsset("pump-2", "out_of_service", 26);
+    p.setAsset("fan-1", "retired", 26);
+    assert.deepEqual(stops(), ["active", "left_out", "dropped"]);
+    p.setAsset("pump-2", "in_service", 27);
+    assert.deepEqual(stops(), ["active", "active", "dropped"]);
+    p.setAsset("pump-1", "retired", 28);
+    p.setAsset("pump-2", "retired", 28);
+    assert.equal(p.pm("round").ended, true);
+    assert.equal(pmNextCheck(p.pm("round")), null);
+  });
+
+  it("looks on the due day while every asset is paused", () => {
+    const p = new Plant();
+    p.asset("pump-1");
+    p.add("monthly", {
+      kind: "asset",
+      time: monthly(0),
+      meter: null,
+      asset_ids: ["pump-1"],
+    });
+    p.setAsset("pump-1", "in_storage", 2);
+    assert.equal(pmNextCheck(p.pm("monthly")), 30);
   });
 
   it("counts site days the same in every time zone", () => {

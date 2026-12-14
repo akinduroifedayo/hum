@@ -35,6 +35,8 @@ import {
   type PmScheduleErrorCode,
   type PmState,
   type PmStep,
+  pmAssetsNow,
+  pmAssetsState,
   pmDay,
   pmDueOrder,
   pmGroupKey,
@@ -42,6 +44,7 @@ import {
   pmMeterChange,
   pmMeterWindow,
   pmNeedsAttention,
+  pmNextCheck,
   pmNextDue,
   pmNoForecast,
   pmOpensAt,
@@ -165,7 +168,8 @@ export interface PmRow extends Omit<PmInputs, "asset_id"> {
   last_completed_at: Date | null;
   cycle_index: number;
   schedule: PmState | null;
-  asset_state: PmAssetState;
+  /** The asset's; null on a route, whose assets' states are in `assets`. */
+  asset_state: PmAssetState | null;
   asset_name: string | null;
   asset_code: string | null;
   location_id: string;
@@ -404,18 +408,14 @@ export function parsePmSkip(raw: unknown): PmSkip | null {
   };
 }
 
-// A route's state is its assets': in service while any is, Retired once all are.
 const PM_SELECT = `SELECT p.*, p.start_on::text, p.next_due_on::text,
     p.estimated_hours::float8, coalesce(p.location_id, a.location_id) AS location_id,
-    coalesce(a.state, r.state, 'retired') AS asset_state, r.assets,
+    a.state AS asset_state, r.assets,
     a.name AS asset_name, a.code AS asset_code, s.time_zone, s.pm_tolerance_share
   FROM pm p
   LEFT JOIN asset a ON a.id=p.asset_id AND a.site_id=p.site_id AND a.deleted_at IS NULL
   LEFT JOIN LATERAL (
-    SELECT jsonb_object_agg(x.id, x.state) AS assets,
-      CASE WHEN bool_and(x.state = 'retired') THEN 'retired'
-        WHEN bool_or(x.state = 'in_service') THEN 'in_service'
-        ELSE min(x.state) FILTER (WHERE x.state <> 'retired') END AS state
+    SELECT jsonb_object_agg(x.id, x.state) AS assets
     FROM asset x WHERE p.kind = 'route' AND x.site_id = p.site_id AND x.deleted_at IS NULL
       AND x.id IN (SELECT (c ->> 'asset_id')::uuid FROM jsonb_array_elements(p.checkpoints) c
         UNION SELECT k::uuid FROM jsonb_object_keys(coalesce(p.schedule -> 'assets', '{}')) k)
@@ -464,21 +464,28 @@ function stopIds(pm: PmRow): string[] {
     : [pm.asset_id ?? ""];
 }
 
-/** Each asset's state now; one the schedule holds Retired stays Retired. */
+/** The asset's state, or the engine's one state for a route's assets. */
+function assetStateOf(pm: PmRow): PmAssetState {
+  return pm.kind === "route"
+    ? pmAssetsState(Object.values(pm.assets ?? {}))
+    : (pm.asset_state ?? "retired");
+}
+
+/** Its asset, or every asset on the route, is Retired: the engine's word once the schedule has started. */
+function pmEnded(pm: PmRow): boolean {
+  if (pm.schedule && (pm.kind === "route" || pm.schedule.ended))
+    return pm.schedule.ended;
+  return assetStateOf(pm) === "retired";
+}
+
+/** Each asset's state now, as the engine takes it. */
 function assetsNow(
   pm: PmRow,
   ids: readonly string[],
   schedule?: PmState | null,
 ): Record<string, PmAssetState> {
-  if (pm.kind === "asset") return { [pm.asset_id ?? ""]: pm.asset_state };
-  return Object.fromEntries(
-    ids.map((id) => [
-      id,
-      schedule?.assets[id] === "retired"
-        ? "retired"
-        : (pm.assets?.[id] ?? "retired"),
-    ]),
-  );
+  if (pm.kind === "asset") return { [pm.asset_id ?? ""]: assetStateOf(pm) };
+  return pmAssetsNow(ids, pm.assets ?? {}, schedule?.assets);
 }
 
 function effectiveShare(pm: PmRow) {
@@ -569,17 +576,6 @@ function nextDue(state: PmState) {
   return pmNextDue(state).time?.due ?? null;
 }
 
-function nextCheck(state: PmState) {
-  if (state.ended) return null;
-  const time = pmNextDue(state).time;
-  if (!time) return null;
-  return state.open ||
-    state.switched_off ||
-    !state.plan.asset_ids.some((id) => state.assets[id] === "in_service")
-    ? time.due
-    : time.lead;
-}
-
 function dateOf(day: number | null) {
   return day === null ? null : pmIsoDay(day);
 }
@@ -607,9 +603,11 @@ function view(pm: PmRow, today: number, meter: PmMeterInfo | null = null) {
     pm_tolerance_share,
     ...row
   } = pm;
-  const shown = pmShownState(pm.switched_off, pm.asset_state, schedule?.ended);
+  const asset_state = assetStateOf(pm);
+  const shown = pmShownState(pm.switched_off, asset_state, pmEnded(pm));
   return {
     ...row,
+    asset_state,
     ...(kind === "route" && { kind, checkpoints }),
     effective_tolerance_share: pm.tolerance_share ?? pm_tolerance_share,
     state: shown,
@@ -1247,7 +1245,7 @@ async function persist(
     schedule: JSON.stringify(state),
     next_due_on: dateOf(nextDue(state)),
     next_due_reading: pmNextDue(state).meter?.due ?? null,
-    next_check_on: dateOf(nextCheck(state)),
+    next_check_on: dateOf(pmNextCheck(state)),
     cycle_index: activeCycle(state),
     switched_off: state.switched_off,
     switched_off_reason: state.switched_off_reason,
@@ -1609,7 +1607,7 @@ export async function lockPmsBeforeAssets(
   );
 }
 
-/** The engine's events for assets that changed state, each once; Retired never changes back. */
+/** The engine's events for assets that changed state, each once. */
 function assetEvents(
   pm: PmRow,
   state: PmState,
@@ -1622,16 +1620,16 @@ function assetEvents(
         type: "asset_state",
         day,
         asset_id: pm.asset_id ?? "",
-        state: pm.asset_state,
+        state: assetStateOf(pm),
       },
     ];
   const now = assetsNow(pm, Object.keys(state.assets), state);
   const ids = stopIds(pm);
   const waiting = Object.values(assetsNow(pm, ids, state));
-  const new_stops_waiting = waiting.some((s) => s !== "retired");
+  const new_stops_waiting = pmAssetsState(waiting) !== "retired";
   return assetIds.flatMap((id): PmEvent[] => {
     const to = now[id];
-    return to && state.assets[id] !== "retired"
+    return to
       ? [
           {
             type: "asset_state",
@@ -1750,8 +1748,7 @@ export async function applyPmSkip(
   const { order, meter } = await lockOrderAndMeter(tx, site, pmId);
   const pm = await readPm(tx.client, site, pmId, true);
   if (!pm) return { error: "not_found" };
-  if (pm.asset_state === "retired" || pm.schedule?.ended)
-    return { error: "pm_asset_retired" };
+  if (pmEnded(pm)) return { error: "pm_asset_retired" };
   const state = pm.schedule;
   if (
     !state ||
@@ -1843,11 +1840,10 @@ export async function runPmSweep(pool: Pool, now: Date): Promise<number> {
     const changed = await withActor(pool, SYSTEM_PM, async (tx) => {
       const { meter } = await lockOrderAndMeter(tx, id.site_id, id.id);
       const pm = await readPm(tx.client, id.site_id, id.id, true);
-      if (!pm || pm.asset_state === "retired" || pm.meter_id !== id.meter_id)
-        return false;
+      if (!pm || pmEnded(pm) || pm.meter_id !== id.meter_id) return false;
       const day = localDay(now, pm);
       const state = pm.schedule;
-      const check = state && nextCheck(state);
+      const check = state && pmNextCheck(state);
       if (state && (check === null || check > day || day <= state.day))
         return false;
       await tx.client.query("SELECT set_config('hum.source', 'hum', true)");
@@ -1966,7 +1962,7 @@ export function createPmsService(pool: Pool, now = Date.now) {
       const { order, meter } = await lockOrderAndMeter(tx, site, id);
       const pm = await readPm(tx.client, site, id, true);
       if (!pm) return { error: "not_found" };
-      if (pm.asset_state === "retired") return { error: "pm_asset_retired" };
+      if (pmEnded(pm)) return { error: "pm_asset_retired" };
       const clock = new Date(now());
       const day = Math.max(localDay(clock, pm), pm.schedule?.day ?? 0);
       const first = pm.not_switched_on_yet && eventOn(day).type === "switch_on";

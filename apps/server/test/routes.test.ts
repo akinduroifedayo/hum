@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { readdirSync, readFileSync } from "node:fs";
 import { after, before, describe, it } from "node:test";
+import { setTimeout as delay } from "node:timers/promises";
 import { createRecord, updateRecord, withActor } from "@hum/db";
 import { dayIn, pmCompliance, routeCycleRecordOf } from "@hum/session";
 import type { Change, Receipt } from "@hum/sync";
@@ -183,6 +185,62 @@ async function started(order: string) {
   await readyToSchedule(h.appPool, person("Planner"), order);
   await move("Planner", order, "schedule", "planned");
   await move("Technician", order, "start", "scheduled");
+}
+
+/** A route's answer whatever its status, for requests sent together. */
+async function raw(who: string, path: string, body: unknown) {
+  const res = await h.app.request(path, {
+    method: "POST",
+    headers: {
+      ...h.bearer(people.get(who)?.token ?? ""),
+      "content-type": "application/json",
+    },
+    body: JSON.stringify(body),
+  });
+  return { status: res.status, body: (await res.json()) as Answer };
+}
+
+/** Sends the requests while another writer holds the order, so they run in this order, one waiting on the other. */
+async function queued(
+  order: string,
+  send: [() => ReturnType<typeof raw>, () => ReturnType<typeof raw>],
+) {
+  const holder = await h.pool.connect();
+  const sent: ReturnType<typeof raw>[] = [];
+  try {
+    await holder.query("BEGIN");
+    await holder.query(
+      "SELECT 1 FROM work_order WHERE id = $1 FOR NO KEY UPDATE",
+      [order],
+    );
+    for (const one of send) {
+      sent.push(one());
+      for (let tries = 0; ; tries++) {
+        const { rows } = await h.pool.query<{ n: number }>(
+          `SELECT count(*)::int AS n FROM pg_stat_activity
+           WHERE datname = current_database() AND wait_event_type = 'Lock'`,
+        );
+        if (rows[0]?.n === sent.length) break;
+        assert.ok(tries < 100, "the request waits for the order's lock");
+        await delay(20);
+      }
+    }
+  } finally {
+    await holder.query("COMMIT");
+    holder.release();
+  }
+  return Promise.all(sent);
+}
+
+/** Its active stops with no result. */
+async function undecided(order: string) {
+  const { rows } = await h.pool.query(
+    `SELECT c.id FROM work_order_checkpoint c
+     WHERE c.work_order_id = $1 AND c.deleted_at IS NULL AND c.state = 'active'
+       AND NOT EXISTS (SELECT 1 FROM checkpoint_result r WHERE r.checkpoint_id = c.id)`,
+    [order],
+  );
+  return rows;
 }
 
 const checklist = (order: string) =>
@@ -1457,5 +1515,276 @@ describe("a route's cycles (#522, PM rules 7 to 9)", () => {
     const raised = await orderOf(id);
     assert.notEqual(raised, second);
     assert.equal((await checkpointIds(raised)).length, 1);
+  });
+
+  it("refuses Complete with a stop undecided the same from the API and phone sync, and takes every write of it back", async () => {
+    clock = date(6);
+    const line = await place("Line 18");
+    const pump = await asset("Line 18 pump", line.id);
+    const fan = await asset("Line 18 fan", line.id);
+    const id = (await makeRoute(line.id, [stop(pump), stop(fan)])).pm.id;
+    const order = await orderOf(id);
+    const [atPump, atFan] = (await checkpointIds(order)) as [string, string];
+    await started(order);
+    await decide("Technician", order, atPump, { status: "done" });
+    const stored = async () =>
+      (
+        await h.pool.query(
+          `SELECT to_jsonb(w) AS work_order, to_jsonb(p) AS pm,
+             (SELECT jsonb_agg(to_jsonb(t) ORDER BY t.id) FROM work_order_time t
+               WHERE t.work_order_id = w.id) AS time,
+             (SELECT count(*)::int FROM work_order_event e WHERE e.work_order_id = w.id) AS events,
+             (SELECT count(*)::int FROM pm_cycle_outcome o WHERE o.pm_id = p.id) AS outcomes
+           FROM work_order w JOIN pm p ON p.id = w.pm_id WHERE w.id = $1`,
+          [order],
+        )
+      ).rows[0];
+    const was = await stored();
+    assert.equal(was.work_order.status, "in_progress");
+    const complete = () =>
+      push("Technician", {
+        table: "work_order",
+        record_id: order,
+        op: "command",
+        fields: { kind: "complete", from: "in_progress" },
+      });
+
+    assert.equal(
+      (await move("Technician", order, "complete", "in_progress", 409)).error,
+      "work_order_checkpoints_undecided",
+    );
+    assert.deepEqual(await stored(), was);
+    const refused = await complete();
+    assert.equal(refused.outcome, "refused", JSON.stringify(refused));
+    assert.deepEqual(
+      refused.outcome === "refused" && [refused.reason, refused.detail],
+      ["invalid", "work_order_checkpoints_undecided"],
+    );
+    assert.deepEqual(await stored(), was);
+
+    await decide("Technician", order, atFan, { status: "done" });
+    applied(await complete());
+    assert.equal((await stored()).work_order.status, "complete");
+  });
+
+  it("leaves every Complete to applyWorkOrderCommand, where the PM engine judges the stops", () => {
+    const src = new URL("../src/", import.meta.url);
+    const writes: string[] = [];
+    for (const file of readdirSync(src).filter((f) => f.endsWith(".ts"))) {
+      const code = readFileSync(new URL(file, src), "utf8");
+      for (const call of code.matchAll(
+        /(?:updateRecord\(\s*\w+,\s*"work_order",|UPDATE work_order\s)[^;]*/g,
+      )) {
+        const status = /\bstatus\s*[:=]\s*([^,}\s]+)/.exec(call[0]);
+        if (status) writes.push(`${file} ${status[1]}`);
+      }
+    }
+    // `step.to` is the move `applyWorkOrderCommand` was given; a hold ends at
+    // the status it began from, which is never Complete.
+    assert.deepEqual(writes.sort(), [
+      'close-out.ts "closed"',
+      'work-order-time.ts "on_hold"',
+      "work-order-time.ts open.from_status",
+      "work-order-time.ts open.from_status",
+      'work-orders.ts "cancelled"',
+      "work-orders.ts step.to",
+    ]);
+  });
+
+  it("completes a reopened order again, its stops as they were decided", async () => {
+    clock = date(6);
+    const line = await place("Line 19");
+    const pump = await asset("Line 19 pump", line.id);
+    const fan = await asset("Line 19 fan", line.id);
+    const id = (await makeRoute(line.id, [stop(pump), stop(fan)])).pm.id;
+    const order = await orderOf(id);
+    const [atPump] = (await checkpointIds(order)) as [string, string];
+    await started(order);
+    await setState(fan, "in_service", "out_of_service", 7);
+    await decide("Technician", order, atPump, { status: "done" });
+    await move("Technician", order, "complete", "in_progress");
+    const outcomes = (await read(id)).outcomes;
+    await move("Supervisor", order, "close", "complete");
+    await api("Supervisor", "POST", `/api/work-orders/${order}/reopen`, {
+      from: "closed",
+      reason: "Wrong filter noted",
+    });
+
+    // The fan is back, but this order's cycle has ended: its stop stays left out.
+    await setState(fan, "out_of_service", "in_service", 8);
+    assert.deepEqual(await undecided(order), []);
+    assert.deepEqual(
+      (await checklist(order)).checkpoints.map((c: Answer) => c.state),
+      ["active", "left_out"],
+    );
+    await move("Technician", order, "complete", "in_progress");
+    assert.deepEqual(await undecided(order), []);
+    assert.deepEqual((await read(id)).outcomes, outcomes);
+  });
+
+  for (const first of ["Complete", "the stop's change"] as const)
+    for (const change of ["paused", "Retired"] as const)
+      it(`never leaves a Complete order with an undecided active stop when Complete and a stop's change arrive together: ${change === "paused" ? "its paused asset returns" : "its asset is Retired"}, ${first} first`, async () => {
+        clock = date(6);
+        const line = await place("Line 20");
+        const pump = await asset("Line 20 pump", line.id);
+        const fan = await asset("Line 20 fan", line.id);
+        const id = (await makeRoute(line.id, [stop(pump), stop(fan)])).pm.id;
+        const order = await orderOf(id);
+        const [atPump] = (await checkpointIds(order)) as [string, string];
+        await started(order);
+        await decide("Technician", order, atPump, { status: "done" });
+        clock = date(7);
+        if (change === "paused")
+          await setState(fan, "in_service", "out_of_service", 7);
+
+        const complete = () =>
+          raw("Technician", `/api/work-orders/${order}/complete`, {
+            from: "in_progress",
+          });
+        const other = () =>
+          change === "paused"
+            ? raw("Planner", `/api/assets/${fan.id}/state`, {
+                from: "out_of_service",
+                to: "in_service",
+              })
+            : raw("Admin", `/api/assets/${fan.id}/retire`, {
+                reason: "Scrapped",
+                children: "move_up",
+                child_ids: [],
+              });
+        const answers = await queued(
+          order,
+          first === "Complete" ? [complete, other] : [other, complete],
+        );
+        const [completed, changed] =
+          first === "Complete" ? answers : [...answers].reverse();
+        assert.equal(changed?.status, 200, JSON.stringify(changed));
+        // The fan's stop held Complete only while it was active.
+        const held = (change === "paused") === (first !== "Complete");
+        assert.equal(completed?.status, held ? 409 : 200);
+        if (held)
+          assert.equal(
+            completed?.body.error,
+            "work_order_checkpoints_undecided",
+          );
+        const status = (await api("Viewer", "GET", `/api/work-orders/${order}`))
+          .work_order.status;
+        assert.equal(status, held ? "in_progress" : "complete");
+        if (status === "complete") assert.deepEqual(await undecided(order), []);
+      });
+
+  it("counts a stop's result that reaches Hum with Complete, whichever is first", async () => {
+    for (const first of ["Complete", "the result"]) {
+      clock = date(6);
+      const line = await place(`Line 21 ${first}`);
+      const pump = await asset("Line 21 pump", line.id);
+      const id = (await makeRoute(line.id, [stop(pump)])).pm.id;
+      const order = await orderOf(id);
+      const [atPump] = (await checkpointIds(order)) as [string];
+      await started(order);
+      const complete = () =>
+        raw("Technician", `/api/work-orders/${order}/complete`, {
+          from: "in_progress",
+        });
+      const result = () =>
+        raw("Technician", `/api/work-orders/${order}/checkpoints/results`, {
+          id: randomUUID(),
+          checkpoint_id: atPump,
+          status: "done",
+        });
+      const answers = await queued(
+        order,
+        first === "Complete" ? [complete, result] : [result, complete],
+      );
+      assert.deepEqual(
+        answers.map((a) => a.status),
+        first === "Complete" ? [409, 201] : [201, 200],
+      );
+      assert.deepEqual(await undecided(order), []);
+    }
+  });
+
+  it("ends when its last asset is Retired before its first cycle, started or still switched off from an import", async () => {
+    clock = date(6);
+    const line = await place("Line 22");
+    const pump = await asset("Line 22 pump", line.id);
+    const fan = await asset("Line 22 fan", line.id);
+    const later = await makeRoute(line.id, [stop(pump), stop(fan)], {
+      start_on: on(30),
+    });
+    assert.equal(later.pm.open_due_on, null);
+    const imported = await withActor(h.appPool, h.admin, async (tx) => {
+      await tx.client.query("SELECT set_config('hum.source', 'import', true)");
+      return createRecord(tx, "pm", {
+        site_id: site,
+        kind: "route",
+        location_id: line.id,
+        title: "Imported round",
+        mode: "fixed",
+        interval_days: 10,
+        start_on: on(0),
+        lead_days: 4,
+        checkpoints: JSON.stringify([
+          { asset_id: pump.id, checklist: [], readings: [] },
+          { asset_id: fan.id, checklist: [], readings: [] },
+        ]),
+      });
+    });
+    const ids = [later.pm.id as string, imported.id];
+    const shown = async () =>
+      Promise.all(
+        ids.map(async (id) => {
+          const { pm } = await read(id);
+          return [pm.state, pm.asset_state];
+        }),
+      );
+    assert.deepEqual(await shown(), [
+      ["on", "in_service"],
+      ["switched_off", "in_service"],
+    ]);
+    await setState(pump, "in_service", "out_of_service", 6);
+    await setState(fan, "in_service", "in_storage", 6);
+    assert.deepEqual(await shown(), [
+      ["paused", "in_storage"],
+      ["paused", "in_storage"],
+    ]);
+    await retire(pump, 6);
+    assert.deepEqual(await shown(), [
+      ["paused", "in_storage"],
+      ["paused", "in_storage"],
+    ]);
+    await retire(fan, 6);
+    assert.deepEqual(await shown(), [
+      ["ended", "retired"],
+      ["ended", "retired"],
+    ]);
+    await sweep(41);
+    for (const id of ids) {
+      const page = await read(id);
+      assert.equal(page.open_work_order, null);
+      assert.deepEqual(page.outcomes, []);
+      for (const [path, body] of [
+        ["switch-on", undefined],
+        ["raise", undefined],
+        ["skip", { kind: "skip", cycle_index: 1, reason: "Shutdown week" }],
+      ] as const)
+        assert.equal(
+          (
+            await api(
+              path === "switch-on" ? "Manager" : "Planner",
+              "POST",
+              `${pmPath(id)}/${path}`,
+              body,
+              409,
+            )
+          ).error,
+          "pm_asset_retired",
+        );
+    }
+    const left = await h.pool.query("SELECT schedule FROM pm WHERE id = $1", [
+      imported.id,
+    ]);
+    assert.equal(left.rows[0].schedule, null);
   });
 });

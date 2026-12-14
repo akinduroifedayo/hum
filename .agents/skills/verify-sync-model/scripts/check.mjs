@@ -595,7 +595,6 @@ const COVERED_SQL = [
   "work_order_pm_cycle",
   "hum_work_order_pm_stamp",
   "pm_cycle_outcome",
-  "hum_work_order_checkpoints_gate",
   "hum_work_order_checkpoint_rules",
   "hum_checkpoint_result_rules",
   "work_order_checkpoint_asset_once",

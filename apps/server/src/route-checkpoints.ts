@@ -18,6 +18,7 @@ import {
   type PmCheckpointOutcome,
   type PmCycleOutcome,
   type PmState,
+  pmStopState,
   type ReviewResolution,
   type RouteStop,
   routeOutcomeCount,
@@ -114,7 +115,7 @@ export async function lateCheckpointResultsOf(
   return late.rows;
 }
 
-/** The counted results of the active checkpoints, for the engine's Complete. */
+/** The counted result of each checkpoint; the engine's Complete takes those it waits for. */
 export async function routeDecisions(
   db: Db,
   workOrderId: string,
@@ -126,7 +127,7 @@ export async function routeDecisions(
   );
   return checkpoints.flatMap((c): PmCheckpointDecision[] => {
     const result = counted.get(c.id);
-    if (c.state !== "active" || !result) return [];
+    if (!result) return [];
     return [
       result.status === "done"
         ? {
@@ -141,12 +142,6 @@ export async function routeDecisions(
           },
     ];
   });
-}
-
-/** What the engine says of a stop on the open work order. */
-function stateIn(state: PmState, assetId: string): CheckpointState {
-  if (!state.open?.checkpoints.includes(assetId)) return "dropped";
-  return state.assets[assetId] === "in_service" ? "active" : "left_out";
 }
 
 /**
@@ -171,7 +166,7 @@ export async function createCheckpoints(
       work_order_id: orderId,
       position: index + 1,
       asset_id: stop.asset_id,
-      state: stateIn(state, stop.asset_id),
+      state: pmStopState(state, stop.asset_id),
       readings: JSON.stringify(stop.readings),
     });
     for (const step of stop.checklist)
@@ -203,7 +198,7 @@ export async function syncCheckpointStates(
     [orderId],
   );
   for (const row of rows.rows) {
-    const to = stateIn(state, row.asset_id);
+    const to = pmStopState(state, row.asset_id);
     if (to !== row.state)
       await updateRecord(tx, "work_order_checkpoint", row.id, { state: to });
   }
