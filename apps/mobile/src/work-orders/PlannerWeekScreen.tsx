@@ -162,6 +162,7 @@ export function PlannerWeekScreen({
         people: data.schedule.people,
         assets: assetRefs,
         places: placeRefs,
+        pms: null,
       }),
     [weekStart, data.orders, data.schedule, assetRefs, placeRefs],
   );

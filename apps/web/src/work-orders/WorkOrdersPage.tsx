@@ -1092,6 +1092,7 @@ export function WorkOrdersPage({
             setSelected(id);
           }}
           onCrews={onCrews}
+          {...(onOpenPm ? { onOpenPm } : {})}
           onUpdateOrder={works.update}
           onMoveOrder={works.move}
           notify={notify}

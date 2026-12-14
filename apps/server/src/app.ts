@@ -1111,6 +1111,8 @@ export function createApp({
         return refuse("key_refused", 401);
       const used = await agents.authenticate(key);
       if (used === null) return refuse("key_refused", 401);
+      if ("personAccessEnded" in used)
+        return refuse("person_access_ended", 401);
       if ("retryAfter" in used) {
         c.header("Retry-After", String(used.retryAfter));
         return refuse("too_many_requests", 429);

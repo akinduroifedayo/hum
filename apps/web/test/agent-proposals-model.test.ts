@@ -18,6 +18,7 @@ import {
   editsOf,
   inboxBadge,
   keepOpen,
+  keyOffNote,
   latestStaleRow,
   madeRecord,
   makesRecord,
@@ -1038,5 +1039,36 @@ describe("who reads proposals on a record page (#575)", () => {
       mayReadProposals({ ...person, companyRole: "Admin", rolesAt: {} }),
       true,
     );
+  });
+});
+
+describe("a proposal whose agent's person lost access (#1008)", () => {
+  const NOW = new Date("2027-01-12T18:00:00Z");
+  const key_off = {
+    person_name: "Lena Okafor",
+    ended_at: "2027-01-12T15:00:00Z",
+    many_keys: false,
+  };
+  const off = (over: Partial<AgentProposalView["agent"]>, may_decide = true) =>
+    view({ agent: { ...view().agent, key_off, ...over }, may_decide });
+
+  it("says the key or keys are off, and that it still waits for a decider", () => {
+    assert.equal(
+      keyOffNote(off({}), NOW),
+      "Plant Copilot’s key is off because Lena Okafor’s access ended Jan 12. This proposal came before, so it waits for you.",
+    );
+    assert.equal(
+      keyOffNote(off({ key_off: { ...key_off, many_keys: true } }, false), NOW),
+      "Plant Copilot’s keys are off because Lena Okafor’s access ended Jan 12. This proposal came before.",
+    );
+  });
+
+  it("says nothing once the key is revoked, or with no key_off", () => {
+    assert.equal(
+      keyOffNote(off({ key_revoked_at: "2027-01-12T16:00:00Z" }), NOW),
+      null,
+    );
+    assert.equal(keyOffNote(off({ key_off: null }), NOW), null);
+    assert.equal(keyOffNote(view(), NOW), null);
   });
 });

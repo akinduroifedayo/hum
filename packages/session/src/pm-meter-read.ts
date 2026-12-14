@@ -42,7 +42,8 @@ const uuid = (v: unknown): v is string => typeof v === "string" && UUID.test(v);
 const isNoForecast = (v: unknown): v is PmNoForecast =>
   (NO_FORECAST as readonly unknown[]).includes(v);
 
-function readForecast(v: unknown): PmMeterForecast | null {
+/** A meter forecast as Hum answers it, or null when it isn't one. */
+export function readForecast(v: unknown): PmMeterForecast | null {
   if (!isObject(v)) return null;
   if (v.kind === "date" && day(v.on) && num(v.average))
     return { kind: "date", on: v.on, average: v.average };

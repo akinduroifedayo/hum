@@ -65,7 +65,8 @@ describe("a running timer shows the timer icon (#645)", () => {
 });
 
 describe("planner overload and not-ready marks use the warning icon (#646)", () => {
-  const planner = read("planner/PlannerWeekPage.tsx");
+  // The tiles and Backlog cards moved out of the page into WeekPmTiles (#533).
+  const planner = `${read("planner/PlannerWeekPage.tsx")}\n${read("planner/WeekPmTiles.tsx")}`;
 
   it("draws no text triangle", () => {
     assert.equal(planner.includes("▲"), false);
@@ -79,7 +80,8 @@ describe("planner overload and not-ready marks use the warning icon (#646)", () 
     const notReady = planner.match(
       /className="pw-not-ready">\s*<Icon\s+id="warning"\s+size=\{iconSize\.compact\}\s*\/>/g,
     );
-    assert.equal(notReady?.length, 4, "each pw-not-ready leads with the icon");
+    // The grid and the agenda share one tile, so one mark serves both.
+    assert.equal(notReady?.length, 3, "each pw-not-ready leads with the icon");
   });
 });
 

@@ -13,6 +13,7 @@ import {
   type SiteCrew,
   type SiteShift,
   shiftWeek,
+  type WeekPm,
   type WorkOrder,
   weekRangeLabel,
   weekStartOf,
@@ -156,7 +157,7 @@ describe("planner-week model (#174)", () => {
     assert.equal(shiftWeek("2026-12-07", -1), "2026-11-30");
   });
 
-  it("calculates Wednesday overload, crew deltas, off-shift line, and grouped PMs", () => {
+  it("calculates Wednesday overload, crew deltas and the off-shift line", () => {
     const orders: WorkOrder[] = [
       // Wednesday Crew A: two PMs on same asset P-218 totaling 14h over 12h shift (+2h)
       makeOrder({
@@ -270,12 +271,12 @@ describe("planner-week model (#174)", () => {
       excessDeltaText(agenda.workingCrews[0]?.excessHours ?? 0),
       "+2 h",
     );
-    assert.equal(agenda.workingCrews[0]?.tiles.length, 1);
-    assert.equal(agenda.workingCrews[0]?.tiles[0]?.kind, "pm_group");
-    if (agenda.workingCrews[0]?.tiles[0]?.kind === "pm_group") {
-      assert.equal(agenda.workingCrews[0].tiles[0].orders.length, 2);
-      assert.equal(agenda.workingCrews[0].tiles[0].hours, 14);
-    }
+    // #533: groups come from the week's PM answer only; with none, each
+    // PM work order is an ordinary tile.
+    assert.deepEqual(
+      agenda.workingCrews[0]?.tiles.map((tile) => tile.kind),
+      ["single", "single"],
+    );
 
     assert.equal(agenda.workingCrews[1]?.name, "Crew B");
     assert.equal(
@@ -397,5 +398,298 @@ describe("planner-week model (#174)", () => {
     });
     assert.equal(searched.backlog.length, 1);
     assert.equal(searched.backlog[0]?.order.code, "WO-1001");
+  });
+
+  it("knows work is placed when a filter hides its row", () => {
+    const week = (orders: WorkOrder[], filters = {}) =>
+      buildPlannerWeek({
+        weekStart: "2026-12-07",
+        orders,
+        shifts: [SHIFT_DAY_A, SHIFT_NIGHT_B],
+        crews: CREWS,
+        filters,
+      });
+    const placed = makeOrder({
+      id: "wo-1",
+      status: "scheduled",
+      crew_id: CREWS[0]!.id,
+      scheduled_day: "2026-12-09",
+      scheduled_shift_id: SHIFT_DAY_A.id,
+    });
+    const hidden = week([placed], { crewId: CREWS[1]!.id });
+    assert.ok(hidden.rows.every((r) => r.cells.every((c) => !c.tiles.length)));
+    assert.equal(hidden.hasPlacedWork, true);
+    assert.equal(week([]).hasPlacedWork, false);
+  });
+});
+
+// #533: the week's PM answer alone forms groups (PM rule 6).
+describe("PMs in the planner's week (#533)", () => {
+  const WEEK = "2026-12-14";
+  const SHIFTS = [SHIFT_DAY_A, SHIFT_NIGHT_B, SHIFT_DAY_C, SHIFT_NIGHT_D];
+
+  function pmOf(
+    id: string,
+    group: string | null,
+    over: Partial<WeekPm> = {},
+  ): WeekPm {
+    return {
+      work_order_id: id,
+      asset_id: "a-1",
+      due_this_week: true,
+      due_on: "2026-12-16",
+      due_reading: null,
+      forecast: null,
+      governing: "time",
+      day: "2026-12-16",
+      window: {
+        kind: "days",
+        from: "2026-12-14",
+        through: "2026-12-19",
+        forecast: false,
+        opened: false,
+      },
+      no_forecast: null,
+      group_key: group,
+      ...over,
+    };
+  }
+
+  function placed(id: string, day: string, hours: number): WorkOrder {
+    return makeOrder({
+      id,
+      code: id.toUpperCase(),
+      work_type: "preventive",
+      status: "scheduled",
+      estimated_hours: hours,
+      crew_id: "c-a",
+      scheduled_day: day,
+      scheduled_shift_id: SHIFT_DAY_A.id,
+    });
+  }
+
+  function tilesOn(model: ReturnType<typeof buildPlannerWeek>, day: string) {
+    return (
+      model.rows
+        .find((row) => row.crew?.id === "c-a")
+        ?.cells.find((cell) => cell.day === day)?.tiles ?? []
+    );
+  }
+
+  it("shows every PM as its own tile with no answer", () => {
+    const orders = [
+      placed("wo-a", "2026-12-16", 2),
+      placed("wo-b", "2026-12-16", 1.5),
+    ];
+    for (const pms of [null, undefined]) {
+      const model = buildPlannerWeek({
+        weekStart: WEEK,
+        orders,
+        shifts: SHIFTS,
+        crews: CREWS,
+        pms,
+      });
+      const tiles = tilesOn(model, "2026-12-16");
+      assert.deepEqual(
+        tiles.map((tile) => tile.kind),
+        ["single", "single"],
+      );
+      assert.deepEqual(
+        tiles.map((tile) => tile.kind === "single" && tile.pm),
+        [null, null],
+      );
+    }
+  });
+
+  it("groups members in one cell, sums their hours and carries their PMs", () => {
+    const orders = [
+      placed("wo-a", "2026-12-16", 2),
+      placed("wo-b", "2026-12-16", 1.5),
+      placed("wo-c", "2026-12-16", 1),
+      placed("wo-x", "2026-12-16", 3),
+    ];
+    const pms = [
+      pmOf("wo-a", "k1"),
+      pmOf("wo-b", "k1"),
+      pmOf("wo-c", "k1"),
+      pmOf("wo-x", "k2"),
+    ];
+    const model = buildPlannerWeek({
+      weekStart: WEEK,
+      orders,
+      shifts: SHIFTS,
+      crews: CREWS,
+      pms,
+    });
+    const tiles = tilesOn(model, "2026-12-16");
+    assert.deepEqual(
+      tiles.map((tile) => tile.kind),
+      ["pm_group", "single"],
+    );
+    const group = tiles[0];
+    assert.ok(group?.kind === "pm_group");
+    assert.equal(group.hours, 4.5);
+    assert.deepEqual(
+      group.orders.map((o) => o.id),
+      ["wo-a", "wo-b", "wo-c"],
+    );
+    assert.deepEqual(
+      group.pms.map((pm) => pm.work_order_id),
+      ["wo-a", "wo-b", "wo-c"],
+    );
+    assert.equal(group.key, "k1");
+    const single = tiles[1];
+    assert.ok(single?.kind === "single");
+    assert.equal(single.pm?.work_order_id, "wo-x");
+  });
+
+  it("shows members split over two cells as single tiles", () => {
+    const orders = [
+      placed("wo-a", "2026-12-15", 2),
+      placed("wo-b", "2026-12-16", 1.5),
+    ];
+    const pms = [pmOf("wo-a", "k1"), pmOf("wo-b", "k1")];
+    const model = buildPlannerWeek({
+      weekStart: WEEK,
+      orders,
+      shifts: SHIFTS,
+      crews: CREWS,
+      pms,
+    });
+    assert.deepEqual(
+      tilesOn(model, "2026-12-15").map((tile) => tile.kind),
+      ["single"],
+    );
+    assert.deepEqual(
+      tilesOn(model, "2026-12-16").map((tile) => tile.kind),
+      ["single"],
+    );
+  });
+
+  it("never groups a route PM", () => {
+    const orders = [
+      placed("wo-a", "2026-12-16", 2),
+      placed("wo-b", "2026-12-16", 1.5),
+    ];
+    const pms = [
+      pmOf("wo-a", null, { asset_id: null }),
+      pmOf("wo-b", null, { asset_id: null }),
+    ];
+    const model = buildPlannerWeek({
+      weekStart: WEEK,
+      orders,
+      shifts: SHIFTS,
+      crews: CREWS,
+      pms,
+    });
+    assert.deepEqual(
+      tilesOn(model, "2026-12-16").map((tile) => tile.kind),
+      ["single", "single"],
+    );
+  });
+
+  it("groups Backlog PMs by due week, and search acts on members", () => {
+    const backlog = (id: string, title: string, hours: number) =>
+      makeOrder({
+        id,
+        code: id.toUpperCase(),
+        title,
+        work_type: "preventive",
+        estimated_hours: hours,
+      });
+    const orders = [
+      backlog("wo-a", "Monthly vibration check", 1),
+      backlog("wo-b", "Belt tension", 1.5),
+      backlog("wo-c", "Oil sample", 1),
+    ];
+    const pms = [
+      pmOf("wo-a", "k1"),
+      pmOf("wo-b", "k1"),
+      pmOf("wo-c", "k-next"),
+    ];
+    const model = buildPlannerWeek({
+      weekStart: WEEK,
+      orders,
+      shifts: SHIFTS,
+      crews: CREWS,
+      pms,
+    });
+    assert.deepEqual(
+      model.backlogEntries.map((entry) => entry.kind),
+      ["pm_group", "single"],
+    );
+    const group = model.backlogEntries[0];
+    assert.ok(group?.kind === "pm_group");
+    assert.equal(group.hours, 2.5);
+    assert.deepEqual(
+      group.cards.map((card) => card.order.id),
+      ["wo-a", "wo-b"],
+    );
+    assert.equal(group.cards[0]?.pm?.work_order_id, "wo-a");
+
+    const searched = buildPlannerWeek({
+      weekStart: WEEK,
+      orders,
+      shifts: SHIFTS,
+      crews: CREWS,
+      pms,
+      filters: { query: "belt" },
+    });
+    assert.deepEqual(
+      searched.backlogEntries.map((entry) => entry.kind),
+      ["single"],
+    );
+    const only = searched.backlogEntries[0];
+    assert.equal(only?.kind === "single" && only.card.order.id, "wo-b");
+  });
+
+  it("previews a group's placement with its hours summed", () => {
+    const existing = placed("wo-existing", "2026-12-16", 3);
+    const a = makeOrder({
+      id: "wo-a",
+      estimated_hours: 2,
+      work_type: "preventive",
+    });
+    const b = makeOrder({
+      id: "wo-b",
+      estimated_hours: 1.5,
+      work_type: "preventive",
+    });
+    const preview = previewPlacement({
+      order: [a, b],
+      day: "2026-12-16",
+      shiftId: SHIFT_DAY_A.id,
+      crewId: "c-a",
+      shifts: SHIFTS,
+      crews: CREWS,
+      orders: [existing, a, b],
+    });
+    assert.equal(preview.ok, true);
+    if (preview.ok) {
+      assert.equal(preview.beforePlanned, 3);
+      assert.equal(preview.afterPlanned, 6.5);
+      assert.deepEqual(
+        preview.members.map((o) => o.id),
+        ["wo-a", "wo-b"],
+      );
+    }
+
+    // Moving a placed group within its own cell counts each estimate once.
+    const pa = placed("wo-a", "2026-12-16", 2);
+    const pb = placed("wo-b", "2026-12-16", 1.5);
+    const moved = previewPlacement({
+      order: [pa, pb],
+      day: "2026-12-16",
+      shiftId: SHIFT_DAY_A.id,
+      crewId: "c-a",
+      shifts: SHIFTS,
+      crews: CREWS,
+      orders: [existing, pa, pb],
+    });
+    assert.ok(moved.ok);
+    if (moved.ok) {
+      assert.equal(moved.beforePlanned, 6.5);
+      assert.equal(moved.afterPlanned, 6.5);
+    }
   });
 });

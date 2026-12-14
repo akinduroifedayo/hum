@@ -45,6 +45,7 @@ import {
   draftsOf,
   editsOf,
   isMonoField,
+  keyOffNote,
   latestStaleRow,
   mergeNote,
   type ProposalPick,
@@ -176,6 +177,7 @@ export function ProposalBlock({
 
   const stale = latestStaleRow(view);
   const at = (iso: string) => siteClock(iso, timeZone);
+  const keyOff = keyOffNote(view, new Date());
   const draftOf = (field: AgentProposalField) => drafts?.[field];
   const setDraft = (field: AgentProposalField, typed: Typed) =>
     setDrafts((was) => (was ? { ...was, [field]: typed } : was));
@@ -258,6 +260,12 @@ export function ProposalBlock({
               view.may_decide,
             )}
           </span>
+        </p>
+      ) : null}
+      {keyOff ? (
+        <p className="inbox-note ap-note">
+          <Icon id="person" size={16} />
+          <span>{keyOff}</span>
         </p>
       ) : null}
       {view.agent.read_only ? (

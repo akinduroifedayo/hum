@@ -42,7 +42,7 @@ import {
   agentFailureEffect,
   agentFilterRoles,
   agentRoles,
-  agentSubLine,
+  agentRowSubLine,
   filterAgents,
   type PeopleKind,
   rowKeyEnding,
@@ -195,7 +195,9 @@ function AgentListRow({
             <Badge variant="agent">{agentsCopy.badge}</Badge>
             <span className="person-row-full">{row.name}</span>
           </span>
-          <span className="person-row-meta">{agentSubLine(row)}</span>
+          <span className="person-row-meta">
+            {agentRowSubLine(row, new Date())}
+          </span>
           {/* The trailing meta rides the last line: in the narrow tray it
               would otherwise squeeze the name out. */}
           <span className="agent-row-foot">

@@ -540,6 +540,26 @@ const paths: Record<IconId, ReactNode> = {
       <path d="M10 21.25h4" />
     </>
   ),
+
+  // PM readings in the planner's week, copied from brand/icons (#533).
+  early: (
+    <>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M16 12H8.5M11.5 8.75 8.25 12l3.25 3.25" />
+    </>
+  ),
+  late: (
+    <>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M12 7.5V12l3 2" />
+    </>
+  ),
+  "no-forecast": (
+    <>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M8 12h8" />
+    </>
+  ),
 };
 
 /** Kit icons drawn at the heavier stroke (DESIGN.md, Notifications #409; brand/icons). */
@@ -549,6 +569,9 @@ const heavy = new Set<IconId>([
   "downtime",
   "at",
   "not-scored",
+  "early",
+  "late",
+  "no-forecast",
 ]);
 
 /** Every navigation icon, on the dock and the phone tab bar, draws at 1.75 (#678). */

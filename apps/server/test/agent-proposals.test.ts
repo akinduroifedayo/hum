@@ -1599,6 +1599,75 @@ describe("outside agents' proposals (#572)", () => {
     assert.equal((await stored(wo)).estimated_hours, 2.5);
   });
 
+  it("lets people decide an agent's waiting proposals while its person has no access, and says its key is off (#1008)", async () => {
+    people.set("Kit", await h.person("Kit Sample"));
+    await member(north, "Kit", ["Technician"]);
+    const added = await call(ada, "POST", "/api/agents", {
+      name: "Kit helper",
+      acts_for_id: id("Kit"),
+      sites: [{ site_id: north, roles: ["Planner"] }],
+      company_role: null,
+    });
+    assert.equal(added.status, 201, JSON.stringify(added.body));
+    const { agent, key } = parseAgentWithKey(added.body);
+    keys.set("Kit helper", { authorization: `Bearer ${key.key}` });
+    const proposed = [];
+    for (const title of ["Check guard A", "Check guard B", "Check guard C"])
+      proposed.push(
+        await proposeChange("Kit helper", await newOrder(title), {
+          estimated_hours: 3,
+        }),
+      );
+    const [first, second, third] = proposed as [string, string, string];
+    assert.equal((await viewOf("Priya", first)).agent.key_off, null);
+    const waiting = async () =>
+      (await call(ada, "GET", `/api/agents/${agent.id}`)).body
+        .waiting_proposals;
+    assert.equal(await waiting(), 3);
+    const spare = await call(ada, "POST", `/api/agents/${agent.id}/keys`);
+    assert.equal(spare.status, 201, JSON.stringify(spare.body));
+
+    const ended = await call(
+      ada,
+      "POST",
+      `/api/people/${id("Kit")}/end-access`,
+    );
+    assert.equal(ended.status, 200, JSON.stringify(ended.body));
+    const off = (await viewOf("Priya", first)).agent.key_off;
+    assert.equal(off?.person_name, "Kit Sample");
+    assert.equal(off?.many_keys, true);
+    assert.ok(off?.ended_at);
+    const refused = await call(
+      as("Kit helper"),
+      "GET",
+      "/api/agent-proposals/mine",
+    );
+    assert.equal(refused.status, 401);
+    assert.equal(refused.body.error, "person_access_ended");
+
+    assert.equal((await confirm("Priya", first)).status, 200);
+    const rejected = await call(
+      as("Priya"),
+      "POST",
+      `/api/agent-proposals/${second}/reject`,
+      { reason: "Guard was checked on Monday" },
+    );
+    assert.equal(rejected.status, 200, JSON.stringify(rejected.body));
+    assert.equal(await waiting(), 1);
+    assert.equal((await pastUndo()) >= 1, true);
+    assert.equal((await viewOf("Priya", third)).state, "waiting");
+
+    const revoked = await call(
+      ada,
+      "POST",
+      `/api/agents/${agent.id}/keys/${key.id}/revoke`,
+    );
+    assert.equal(revoked.status, 200, JSON.stringify(revoked.body));
+    const view = await viewOf("Priya", third);
+    assert.ok(view.agent.key_revoked_at);
+    assert.equal(view.agent.key_off, null);
+  });
+
   it("sends the assigned and rescheduled notifications on confirm, as the person who confirmed", async () => {
     const wo = await newOrder("Replace filler star wheel");
     const planned = await call(as("Priya"), "PATCH", `/api/work-orders/${wo}`, {
