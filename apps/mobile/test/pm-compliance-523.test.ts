@@ -26,6 +26,7 @@ import {
   type ComplianceCache,
   complianceCache,
   complianceFileName,
+  complianceShelf,
 } from "../src/pm-compliance/cache.ts";
 import {
   cycleMeta,
@@ -334,6 +335,36 @@ describe("the saved copy", () => {
     assert.equal(cache.summary("d30"), null);
     kv.set(key, "not json");
     assert.equal(cache.summary("d30"), null);
+  });
+
+  it("is gone when its person signs out, and a late answer can't bring it back", () => {
+    const files = new Map<string, ReturnType<typeof memory>>();
+    const shelf = complianceShelf((name) => {
+      const file = files.get(name) ?? memory();
+      files.set(name, file);
+      return file;
+    });
+    const other = {
+      ...SCOPE,
+      personId: "a0000000-0000-4000-8000-000000000009",
+    };
+    const before = shelf.cache(SCOPE);
+    before.saveSummary("d30", answer("on_target"), 1);
+    shelf.cache(other).saveSummary("d30", answer("on_target"), 2);
+    shelf.clear(SCOPE.server, SCOPE.personId);
+    before.saveSummary("d30", answer("on_target"), 3);
+    assert.equal(shelf.cache(SCOPE).summary("d30"), null);
+    assert.equal(shelf.cache(other).summary("d30")?.savedAt, 2);
+    shelf.cache(SCOPE).saveSummary("d30", answer("on_target"), 4);
+    assert.equal(shelf.cache(SCOPE).summary("d30")?.savedAt, 4);
+  });
+
+  it("works without a file", () => {
+    const shelf = complianceShelf(() => null);
+    const cache = shelf.cache(SCOPE);
+    cache.saveSummary("d30", answer("on_target"), 1);
+    assert.equal(cache.summary("d30"), null);
+    shelf.clear(SCOPE.server, SCOPE.personId);
   });
 
   it("lives in its own file beside the sync store", () => {

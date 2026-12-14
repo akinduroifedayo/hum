@@ -174,7 +174,7 @@ import { PeopleScreen } from "./people/PeopleScreen";
 import { shareLink } from "./people/ui";
 import { complianceApi } from "./pm-compliance/api.ts";
 import { PM_COMPLIANCE_START } from "./pm-compliance/model.ts";
-import { phoneComplianceCache } from "./pm-compliance/storage.ts";
+import { phoneCompliance } from "./pm-compliance/storage.ts";
 import { complianceStore } from "./pm-compliance/store.ts";
 import { pmsApi } from "./pms/api.ts";
 import { pmReadCache } from "./pms/contents.ts";
@@ -725,7 +725,7 @@ export function SignedIn({
       siteId && readsCompliance
         ? complianceStore({
             api: complianceApi(server, token, siteId),
-            cache: phoneComplianceCache({ server, personId, siteId }),
+            cache: phoneCompliance.cache({ server, personId, siteId }),
             now: Date.now,
             onLost: (error) => callbacks.current.onLost(error),
           })

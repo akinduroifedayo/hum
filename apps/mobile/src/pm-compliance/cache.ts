@@ -62,9 +62,35 @@ export function complianceCache(
   };
 }
 
-export const noComplianceCache: ComplianceCache = {
-  summary: () => null,
-  saveSummary: () => {},
-  cycles: () => null,
-  saveCycles: () => {},
-};
+export interface ComplianceFile extends KeyValue {
+  clear(): void;
+}
+
+/**
+ * One saved file per server and person. `clear` empties it when the session
+ * ends; a cache made before that saves nothing more, so a late answer can't
+ * bring the numbers back.
+ */
+export function complianceShelf(open: (name: string) => ComplianceFile | null) {
+  const cleared = new Map<string, number>();
+  return {
+    cache(scope: CacheScope): ComplianceCache {
+      const name = complianceFileName(scope.server, scope.personId);
+      const since = cleared.get(name);
+      return complianceCache(
+        {
+          get: (key) => open(name)?.get(key) ?? null,
+          set: (key, value) => {
+            if (cleared.get(name) === since) open(name)?.set(key, value);
+          },
+        },
+        scope,
+      );
+    },
+    clear(server: string, personId: string) {
+      const name = complianceFileName(server, personId);
+      cleared.set(name, (cleared.get(name) ?? 0) + 1);
+      open(name)?.clear();
+    },
+  };
+}
