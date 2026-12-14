@@ -1,11 +1,13 @@
 import {
   addDays,
   PM_DEFAULT_SHARE,
-  type Pm,
   type PmCycleOutcome,
+  type PmDueView,
   type PmListAsset,
   type PmOutcome,
+  type PmRow,
   type PmView,
+  pmDueView,
   pmView,
 } from "@hum/session";
 import type { BadgeColor } from "@/badge.tsx";
@@ -85,10 +87,16 @@ export type PmStateKind =
   | "switched_off"
   | "ended";
 
-export function pmStateKind(view: PmView): PmStateKind {
+export function pmStateKind(
+  view: PmView<PmRow>,
+  due: PmDueView | null = null,
+): PmStateKind {
   if (view.state === "ended") return "ended";
   if (view.state === "paused") return "paused";
   if (view.state === "switched_off") return "switched_off";
+  if (due?.next === "points") return "next_due";
+  if (due?.next === "after_completion") return "awaiting_completion";
+  if (due) return "not_scheduled";
   if (view.next.kind === "date") return "next_due";
   if (view.next.kind === "after_completion") return "awaiting_completion";
   return "not_scheduled";
@@ -104,7 +112,7 @@ export const stateChips: Record<PmStateKind, PmChip> = {
 };
 
 /** The asset a PM row groups under, from the names the REST row carries. */
-export function pmListAsset(pm: Pm): PmListAsset {
+export function pmListAsset(pm: PmRow): PmListAsset {
   return {
     id: pm.asset_id,
     name: pm.asset_name ?? "",
@@ -113,14 +121,14 @@ export function pmListAsset(pm: Pm): PmListAsset {
   };
 }
 
-function siteShareOf(pm: Pm) {
+function siteShareOf(pm: PmRow) {
   return pm.tolerance_share === null
     ? (pm.effective_tolerance_share ?? PM_DEFAULT_SHARE)
     : PM_DEFAULT_SHARE;
 }
 
 /** A list row's view. The list carries no open order, only its due point. */
-export function pmRowView(pm: Pm): PmView {
+export function pmRowView(pm: PmRow): PmView<PmRow> {
   return pmView(pm, {
     assetState: pm.asset_state ?? "in_service",
     siteShare: siteShareOf(pm),
@@ -129,11 +137,13 @@ export function pmRowView(pm: Pm): PmView {
   });
 }
 
-export function pmDetailView(detail: PmDetail): PmView {
+/** `open` keeps a dated order only; the page reads a meter order from `detail.open`. */
+export function pmDetailView(detail: PmDetail): PmView<PmRow> {
+  const open = detail.open;
   return pmView(detail.pm, {
     assetState: detail.pm.asset_state ?? "in_service",
     siteShare: siteShareOf(detail.pm),
-    open: detail.open,
+    open: open?.due_on ? { ...open, due_on: open.due_on } : null,
     last: detail.outcomes[0] ?? null,
   });
 }
@@ -198,6 +208,11 @@ export function pmFailure(error: { error: string; field?: string }): PmFailure {
   }
 }
 
-export function pmLateFloating(view: PmView) {
+/** A meter or combined PM's due points; null keeps a time-only PM as on main. */
+export function pmDueOf(pm: PmRow, now: Date, today: string) {
+  return pm.meter_id ? pmDueView(pm, now.toISOString(), today) : null;
+}
+
+export function pmLateFloating(view: PmView<PmRow>) {
   return view.pm.mode === "floating" && view.last?.outcome === "late";
 }

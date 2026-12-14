@@ -143,6 +143,7 @@ import { PeoplePage } from "../people/PeoplePage.tsx";
 import type { PeopleApi } from "../people-api.ts";
 import { peopleCopy } from "../people-copy.ts";
 import { PmsPage } from "../pms/PmScreens.tsx";
+import { usePmMeters } from "../pms/usePmMeters.ts";
 import { usePms } from "../pms/usePms.ts";
 import {
   LeaveDialog,
@@ -772,6 +773,16 @@ export function Shell({
     assetsApi,
     ...(workOrders ? { workOrdersApi: workOrders.api } : {}),
     ...(documents ? { documentsApi: documents.api } : {}),
+  });
+  const pmMeters = usePmMeters({
+    session,
+    available: hasMeters,
+    scope: `${assetTypes.identity.organisationId}/${assetTypes.identity.personId}`,
+    site: site.id,
+    assets: pms.lookups?.assets ?? [],
+    active: settings === "pms",
+    online: sites.online,
+    onSignedOut: sites.onSitesChanged,
   });
   const openPm = (id: string) => {
     pms.openPm(id);
@@ -1885,6 +1896,7 @@ export function Shell({
           ) : settings === "pms" ? (
             <PmsPage
               pms={pms}
+              pmMeters={pmMeters}
               siteName={site.name}
               timeZone={site.time_zone}
               notify={notify}
