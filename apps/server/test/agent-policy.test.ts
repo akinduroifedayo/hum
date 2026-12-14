@@ -20,6 +20,7 @@ const SERVICES = [
   "assets",
   "meters",
   "pms",
+  "routes",
   "audit",
   "labels",
   "conflicts",
