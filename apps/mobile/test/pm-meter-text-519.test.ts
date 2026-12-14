@@ -521,12 +521,12 @@ describe("the list row's due line", () => {
     assert.deepEqual(dueLine(view()), {
       lead: "Due 14,520 hr",
       likely: true,
-      lines: ["or Fri 12 Feb"],
+      lines: ["About Tue 29 Dec", "or Fri 12 Feb"],
       check: null,
     });
     assert.deepEqual(
       dueLine(view({ triggers: triggers({ likely_first: "time" }) }))?.lines,
-      ["or 14,520 hr"],
+      ["or 14,520 hr · about Tue 29 Dec"],
     );
   });
 

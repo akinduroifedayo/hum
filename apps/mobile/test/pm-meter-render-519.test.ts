@@ -516,7 +516,11 @@ describe("the PM list's due line", () => {
 
   it("leads with the likely first point and names the other", () => {
     const drawn = draw(pmDueView(pmRow(), now, today));
-    assert.deepEqual(said(drawn), ["Due 14,520 hr", "or Fri 12 Feb"]);
+    assert.deepEqual(said(drawn), [
+      "Due 14,520 hr",
+      "About Tue 29 Dec",
+      "or Fri 12 Feb",
+    ]);
     assert.equal(named(drawn, "RowPill").length, 1);
   });
 

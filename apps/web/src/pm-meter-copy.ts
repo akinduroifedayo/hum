@@ -689,13 +689,18 @@ export function registerDue(
       chip: false,
       lines: [session.t("session.pm-meter.register.sameDay", { reading })],
     };
-  const lines = [
-    session.t("session.pm-meter.register.or", {
-      point: pointText(other, today),
-    }),
-  ];
-  if (meter?.forecast.kind === "no_forecast")
-    lines.push(compactText(meter.forecast.reason));
+  const or = session.t("session.pm-meter.register.or", {
+    point: pointText(other, today),
+  });
+  const f = meter?.forecast;
+  const date = f?.kind === "date" ? pmDayText(f.on, today) : null;
+  const lines =
+    date === null
+      ? [or]
+      : first.kind === "meter"
+        ? [session.t("session.pm-meter.register.about", { date }), or]
+        : [session.t("session.pm-meter.register.orAbout", { reading, date })];
+  if (f?.kind === "no_forecast") lines.push(compactText(f.reason));
   return {
     lead: pointText(first, today),
     chip: first.likely_first,

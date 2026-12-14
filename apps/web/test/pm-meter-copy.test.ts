@@ -602,8 +602,30 @@ describe("register words (#519 PM register)", () => {
     assert.deepEqual(due(), {
       lead: "14,520 hr",
       chip: true,
-      lines: ["or 12 Feb 2027"],
+      lines: ["About 29 Dec", "or 12 Feb 2027"],
     });
+  });
+
+  it("keeps the forecast date on the meter point when time is likely first", () => {
+    assert.deepEqual(
+      due(
+        pmRow({
+          triggers: {
+            ...bothTriggers,
+            likely_first: "time",
+            meter: {
+              ...meterFacts,
+              forecast: { kind: "date", on: "2027-02-21", average: 3.2 },
+            },
+          },
+        }),
+      ),
+      {
+        lead: "12 Feb 2027",
+        chip: true,
+        lines: ["or 14,520 hr · about 21 Feb 2027"],
+      },
+    );
   });
 
   it("leads with time and no chip on no forecast, zero use and the same day", () => {

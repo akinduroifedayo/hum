@@ -361,7 +361,10 @@ describe("PM page and register (#519)", () => {
     const both = renderToStaticMarkup(
       createElement(PmDueCell, { view: view(), today }),
     );
-    assert.equal(text(both), "14,520 hr Likely first or 12 Feb 2027");
+    assert.equal(
+      text(both),
+      "14,520 hr Likely first About 29 Dec or 12 Feb 2027",
+    );
     const meterOnly = renderToStaticMarkup(
       createElement(PmDueCell, { view: view(meterOnlyRow()), today }),
     );

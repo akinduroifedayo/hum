@@ -514,7 +514,7 @@ export interface DueLine {
   /** The earlier projected point. */
   lead: string;
   likely: boolean;
-  /** The other point, or the meter-only forecast line. */
+  /** The meter's forecast, then the other point. */
   lines: string[];
   /** `1 reading to check`, in amber. */
   check: string | null;
@@ -531,7 +531,15 @@ export function dueLine(view: PmDueView): DueLine | null {
   // The meter point of an open combined PM isn't known yet; the page says so.
   const [first, ...rest] = rows.filter((r) => r.kind !== "meter_later");
   if (!first) return null;
+  const about = (on: string) =>
+    sessionText("session.pm-meter.register.about", { date: dayLabel(on) });
   const lines: string[] = [];
+  if (
+    first.kind === "meter" &&
+    first.forecast.kind === "date" &&
+    rest.length > 0
+  )
+    lines.push(about(first.forecast.on));
   for (const row of rest) {
     if (row.kind !== "meter") lines.push(or(point(row)));
     else if (row.forecast.kind === "zero_use")
@@ -546,19 +554,20 @@ export function dueLine(view: PmDueView): DueLine | null {
           reading: point(row),
         }),
       );
-    else {
-      lines.push(or(point(row)));
-      if (row.forecast.kind === "no_forecast")
-        lines.push(compact(row.forecast.reason));
-    }
+    else if (row.forecast.kind === "date")
+      lines.push(
+        sessionText("session.pm-meter.register.orAbout", {
+          reading: point(row),
+          date: dayLabel(row.forecast.on),
+        }),
+      );
+    else lines.push(or(point(row)), compact(row.forecast.reason));
   }
   if (first.kind === "meter" && rest.length === 0) {
     const f = first.forecast;
     lines.push(
       f.kind === "date"
-        ? sessionText("session.pm-meter.register.about", {
-            date: dayLabel(f.on),
-          })
+        ? about(f.on)
         : f.kind === "zero_use"
           ? sessionText("session.pm-meter.preview.noForecastDate")
           : compact(f.reason),
