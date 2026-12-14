@@ -590,6 +590,17 @@ const hosts: Record<string, Host[]> = {
       ["bg-sheet"],
     ),
   ],
+  "pms/RouteDialogs.tsx": [
+    own(
+      "Add assets to a route",
+      [
+        cssPaint("asset-types.css", ".at-dialog", "bg-sheet"),
+        ["asset-types/TypeDialogs.tsx", /`at-dialog is-/],
+        ["pms/RouteDialogs.tsx", /className="route-add"/],
+      ],
+      ["bg-sheet"],
+    ),
+  ],
   "pms/pm-drafts/PmDraftPanel.tsx": [
     own(
       "Draft with Hum panel, beside New PM or over it",

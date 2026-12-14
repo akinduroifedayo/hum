@@ -539,6 +539,22 @@ export const session = {
   "session.review.wasNowOf.now.checkpointDone": "Done",
   "session.review.wasNowOf.now.checkpointSkipped": "Skipped: {reason}",
   "session.routes.reviewName": "Checkpoint {number} · {name} {code}",
+  "session.routes.onTime": "{onTime} of {total} on time",
+  "session.routes.early": "{count} early",
+  "session.routes.late": "{count} late",
+  "session.routes.lateNamed": "{count} late, {assets}",
+  "session.routes.skipped": "{count} skipped",
+  "session.routes.overdue": "{count} overdue",
+  "session.routes.leftOut": {
+    one: "{count} left out, asset paused",
+    other: "{count} left out, assets paused",
+  },
+  "session.routes.offParts": "{count} switched off",
+  "session.routes.cycleSkipped": "Cycle skipped",
+  "session.routes.quoted": "“{reason}”",
+  "session.routes.paused": "Paused",
+  "session.routes.everyAssetPaused": "Every asset on the route is paused",
+  "session.routes.switchedOff": "Switched off",
   "session.role-matrix.roleMatrixCopy.people": "People",
   "session.role-matrix.roleMatrixCopy.title": "What each role may do",
   "session.role-matrix.roleMatrixCopy.description":
@@ -2237,6 +2253,7 @@ export const session = {
   "session.week-pm-view.sheet.forecastFrom": "forecast from {day}",
   "session.week-pm-view.sheet.forecastThrough": "forecast through {day}",
   "session.week-pm-view.hold.no_shared_window": "No shared window this week",
-  "session.week-pm-view.hold.outside_window": "Hum found no on-time shift",
+  "session.week-pm-view.hold.noOnTimeShift":
+    "The draft has no on-time shift for this PM",
   "session.week-pm-view.hold.chooseYourself": "{why}. Choose a shift yourself.",
 } as const satisfies Catalog;

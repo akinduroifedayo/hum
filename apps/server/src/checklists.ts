@@ -211,9 +211,11 @@ export async function checklistStateOf(
   db: Db,
   workOrderId: string,
 ): Promise<ChecklistState> {
+  const steps = await stepsOf(db, workOrderId);
   return checklistState({
+    attached: steps.length > 0,
     steps: stepsHoldingComplete(
-      await stepsOf(db, workOrderId),
+      steps,
       await checkpointsOf(db, workOrderId),
       await checkpointResultsOf(db, workOrderId),
     ),
@@ -237,6 +239,7 @@ async function view(
   const checkpoints = await checkpointsOf(tx.client, id);
   const checkpointResults = await checkpointResultsOf(tx.client, id);
   const state = checklistState({
+    attached: steps.length > 0,
     steps: stepsHoldingComplete(steps, checkpoints, checkpointResults),
     results,
     signoff,

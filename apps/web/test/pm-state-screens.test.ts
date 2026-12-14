@@ -181,6 +181,12 @@ function page({
     query: "",
     filter: "all",
     listScroll: { current: 0 },
+    kind: "all",
+    setKind: none,
+    openNewRoute: none,
+    pmId: "",
+    routes: { saved: undefined, failed: null, busy: false, reload: none },
+    route: undefined,
     list: {
       saved: rows ? { value: rows, at: "2026-12-13T09:42:00.000Z" } : undefined,
       failed,

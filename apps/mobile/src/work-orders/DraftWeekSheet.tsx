@@ -7,9 +7,10 @@ import {
   siteWorkers,
   spokenText,
   type WeekDraftContext,
+  type WeekPm,
 } from "@hum/session";
 import { radius, spacing } from "@hum/tokens";
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import {
   AccessibilityInfo,
   Alert,
@@ -26,6 +27,7 @@ import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
 import { HumText, Press, RecordTag, useShell } from "../shell/ui";
 import {
   type DraftAction,
+  type DraftPms,
   type DraftState,
   type DraftTarget,
   draftCopy,
@@ -33,6 +35,7 @@ import {
   editPreviewOf,
 } from "./draft-week.ts";
 import { ProposalMarker } from "./WeekParts";
+import { PmReading } from "./WeekPmParts";
 
 type OpenDraft = Extract<DraftState, { kind: "open" }>;
 
@@ -49,6 +52,7 @@ export function DraftWeekSheet({
   crews,
   dispatch,
   onConfirm,
+  draftPms = null,
 }: {
   state: OpenDraft;
   ctx: WeekDraftContext;
@@ -57,13 +61,15 @@ export function DraftWeekSheet({
   crews: readonly SiteCrew[];
   dispatch: (action: DraftAction) => void;
   onConfirm: () => void;
+  /** The week's PM answer: readings, groups and the inside-window count (#533). */
+  draftPms?: DraftPms | null;
 }) {
   const { colors, platform, reduceMotion } = useShell();
-  const view = draftViewOf(state, {
-    shifts: ctx.shifts,
-    crews: ctx.crews,
-    people,
-  });
+  const view = draftViewOf(
+    state,
+    { shifts: ctx.shifts, crews: ctx.crews, people },
+    draftPms,
+  );
   const flaggedRef = useRef<ViewInstance>(null);
 
   // Focus moves to the summary line when a confirm flags rows.
@@ -125,6 +131,11 @@ export function DraftWeekSheet({
             crews={crews}
             people={people}
             dispatch={dispatch}
+            pm={
+              draftPms?.pms?.find(
+                (pm) => pm.work_order_id === editing.order.id,
+              ) ?? null
+            }
           />
         ) : (
           <>
@@ -214,114 +225,138 @@ export function DraftWeekSheet({
                     })}
                   </HumText>
                   {view.rows.map((r) => (
-                    <View
-                      key={r.row.order.id}
-                      style={[
-                        styles.card,
-                        {
-                          backgroundColor: colors.surface,
-                          borderColor: r.problem
-                            ? colors.redline
-                            : colors.hairline,
-                        },
-                      ]}
-                    >
-                      <View
-                        accessible
-                        accessibilityLabel={spokenText(
-                          [
-                            r.row.order.code,
-                            r.row.order.title,
-                            r.line,
-                            r.hours,
-                            r.notReady,
-                            r.problem,
-                          ]
-                            .filter(Boolean)
-                            .join(", "),
-                        )}
-                        style={styles.cardText}
-                      >
-                        <View style={styles.titleLine}>
-                          {r.row.order.code ? (
-                            <RecordTag code={r.row.order.code} />
-                          ) : null}
+                    <Fragment key={r.row.order.id}>
+                      {r.groupHead ? (
+                        <View style={styles.groupHead}>
+                          <HumText
+                            type="body"
+                            color={colors.textPrimary}
+                            style={[styles.fill, styles.bold]}
+                          >
+                            {r.groupHead.text}
+                          </HumText>
+                          {/* The summed estimate stays whole beside the head. */}
                           <HumText
                             type="meta"
                             mono
                             color={colors.textSecondary}
-                            style={styles.push}
+                            lines={{ normal: 1, large: 1 }}
                           >
-                            {r.hours}
+                            {r.groupHead.hours}
                           </HumText>
                         </View>
-                        <HumText
-                          type="body"
-                          color={colors.textPrimary}
-                          lines={{ normal: 2, large: "wrap" }}
+                      ) : null}
+                      <View
+                        style={[
+                          styles.card,
+                          {
+                            backgroundColor: colors.surface,
+                            borderColor: r.problem
+                              ? colors.redline
+                              : colors.hairline,
+                          },
+                        ]}
+                      >
+                        <View
+                          accessible
+                          accessibilityLabel={spokenText(
+                            [
+                              r.row.order.code,
+                              r.row.order.title,
+                              r.line,
+                              r.hours,
+                              r.reading?.status,
+                              r.reading?.reason,
+                              r.notReady,
+                              r.problem,
+                            ]
+                              .filter(Boolean)
+                              .join(", "),
+                          )}
+                          style={styles.cardText}
                         >
-                          {r.row.order.title}
-                        </HumText>
-                        <HumText type="meta" color={colors.textSecondary}>
-                          {r.line}
-                        </HumText>
-                        {r.notReady ? (
-                          <View
-                            style={[
-                              styles.pill,
-                              { backgroundColor: colors.amberBg },
-                            ]}
-                          >
-                            <Icon
-                              name="warning"
-                              size={14}
-                              color={colors.amberText}
-                            />
-                            <HumText type="meta" color={colors.amberText}>
-                              {r.notReady}
-                            </HumText>
-                          </View>
-                        ) : null}
-                        {r.problem ? (
-                          <View style={styles.problem}>
-                            <Icon
-                              name="alert"
-                              size={16}
-                              color={colors.redlineText}
-                            />
+                          <View style={styles.titleLine}>
+                            {r.row.order.code ? (
+                              <RecordTag code={r.row.order.code} />
+                            ) : null}
                             <HumText
                               type="meta"
-                              color={colors.redlineText}
-                              style={styles.fill}
+                              mono
+                              color={colors.textSecondary}
+                              style={styles.push}
                             >
-                              {r.problem}
+                              {r.hours}
                             </HumText>
                           </View>
-                        ) : null}
-                      </View>
-                      <View style={styles.rowActions}>
-                        <TextButton
-                          label={draftCopy.editPlacement}
-                          align="start"
-                          onPress={() =>
-                            dispatch({ type: "edit", id: r.row.order.id })
-                          }
-                        />
-                        {r.problem ? (
+                          <HumText
+                            type="body"
+                            color={colors.textPrimary}
+                            lines={{ normal: 2, large: "wrap" }}
+                          >
+                            {r.row.order.title}
+                          </HumText>
+                          <HumText type="meta" color={colors.textSecondary}>
+                            {r.line}
+                          </HumText>
+                          {r.reading ? <PmReading {...r.reading} /> : null}
+                          {r.notReady ? (
+                            <View
+                              style={[
+                                styles.pill,
+                                { backgroundColor: colors.amberBg },
+                              ]}
+                            >
+                              <Icon
+                                name="warning"
+                                size={14}
+                                color={colors.amberText}
+                              />
+                              <HumText type="meta" color={colors.amberText}>
+                                {r.notReady}
+                              </HumText>
+                            </View>
+                          ) : null}
+                          {r.problem ? (
+                            <View style={styles.problem}>
+                              <Icon
+                                name="alert"
+                                size={16}
+                                color={colors.redlineText}
+                              />
+                              <HumText
+                                type="meta"
+                                color={colors.redlineText}
+                                style={styles.fill}
+                              >
+                                {r.problem}
+                              </HumText>
+                            </View>
+                          ) : null}
+                        </View>
+                        <View style={styles.rowActions}>
                           <TextButton
-                            label={draftCopy.leave}
+                            label={draftCopy.editPlacement}
                             align="start"
                             onPress={() =>
-                              dispatch({
-                                type: "leave",
-                                id: r.row.order.id,
-                                ctx,
-                              })
+                              dispatch({ type: "edit", id: r.row.order.id })
                             }
                           />
-                        ) : null}
+                          {r.problem ? (
+                            <TextButton
+                              label={draftCopy.leave}
+                              align="start"
+                              onPress={() =>
+                                dispatch({
+                                  type: "leave",
+                                  id: r.row.order.id,
+                                  ctx,
+                                })
+                              }
+                            />
+                          ) : null}
+                        </View>
                       </View>
-                    </View>
+                    </Fragment>
                   ))}
 
                   {view.left.length > 0 ? (
@@ -421,6 +456,7 @@ function EditPlacement({
   crews,
   people,
   dispatch,
+  pm,
 }: {
   state: OpenDraft;
   id: string;
@@ -430,12 +466,19 @@ function EditPlacement({
   crews: readonly SiteCrew[];
   people: readonly SitePerson[];
   dispatch: (action: DraftAction) => void;
+  pm: WeekPm | null;
 }) {
   const { colors } = useShell();
   const [to, setTo] = useState<DraftTarget>(initial);
   const [start, setStart] = useState(initial.startTime ?? "");
   const validStart = start.trim() === "" || isClock(start.trim());
-  const { preview, lines } = editPreviewOf(state.proposal, id, to, ctx);
+  const { preview, lines, reading } = editPreviewOf(
+    state.proposal,
+    id,
+    to,
+    ctx,
+    pm,
+  );
   const order = state.proposal.rows.find((r) => r.order.id === id)?.order;
   const choice = (selected: boolean) => [
     styles.choice,
@@ -650,6 +693,8 @@ function EditPlacement({
                   {line}
                 </HumText>
               ))}
+              {/* Early or late here warns; it never blocks Update. */}
+              {reading ? <PmReading {...reading} /> : null}
               <HumText type="meta" color={colors.textSecondary}>
                 {draftCopy.proposalOnly}
               </HumText>
@@ -693,6 +738,12 @@ const styles = StyleSheet.create({
   },
   cardText: { gap: spacing.unit },
   titleLine: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
+  groupHead: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: spacing.sm,
+    marginBottom: -spacing.unit,
+  },
   pill: {
     alignSelf: "flex-start",
     flexDirection: "row",

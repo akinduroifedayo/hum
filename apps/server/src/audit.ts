@@ -1024,6 +1024,9 @@ async function readNames(
        FROM meter_reading r JOIN meter m ON m.site_id=r.site_id AND m.id=r.meter_id
        WHERE r.id = ANY ($1::uuid[]) AND r.site_id = $2
      UNION ALL SELECT id::text, NULL, title, NULL, NULL FROM checklist_step WHERE id = ANY ($1::uuid[]) AND site_id = $2
+     UNION ALL SELECT c.id::text, a.code, a.name, NULL, NULL
+       FROM work_order_checkpoint c JOIN asset a ON a.site_id = c.site_id AND a.id = c.asset_id
+       WHERE c.id = ANY ($1::uuid[]) AND c.site_id = $2
      UNION ALL SELECT id::text, NULL, name, NULL, NULL FROM checklist_template WHERE id = ANY ($1::uuid[]) AND site_id = $2
      UNION ALL SELECT m.id::text, w.code, w.title, NULL, NULL
        FROM media m JOIN work_order w ON w.id = m.work_order_id

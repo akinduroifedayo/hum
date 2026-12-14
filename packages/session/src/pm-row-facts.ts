@@ -5,11 +5,11 @@ import {
   pmTriggersAt,
 } from "./pm-meter.ts";
 import { type PmPlan, pmDay, pmIsoDay } from "./pm-schedule.ts";
-import type { PmRow, PmShownState } from "./pms.ts";
+import type { PmRow, PmScheduleRow, PmShownState } from "./pms.ts";
 
 /** The triggers a synced PM row asks for, with the site's share or its own. */
 export function pmRowPlan(
-  pm: PmRow,
+  pm: PmScheduleRow,
   siteShare: number,
 ): Pick<PmPlan, "mode" | "time" | "meter"> {
   const share = pm.tolerance_share ?? siteShare;

@@ -367,7 +367,7 @@ export function visitsSaved(
 
 const FORMAT_LOCALE: Record<Locale, string> = { en: "en-GB", pseudo: "en-GB" };
 
-const formatLocale = () => FORMAT_LOCALE[currentLocale()];
+export const formatLocale = () => FORMAT_LOCALE[currentLocale()];
 
 /** `2,000`, `1,500.5`. */
 export function intervalNumber(value: number): string {

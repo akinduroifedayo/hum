@@ -5,14 +5,18 @@ import {
   type PmListAsset,
   type PmOutcome,
   type PmRow,
+  type PmScheduleRow,
   type PmShownState,
   type PmView,
   pmDueView,
   pmHasTime,
   pmView,
+  type RouteDetail,
+  type RouteRow,
+  routeView,
 } from "@hum/session";
 import type { BadgeColor } from "@/badge.tsx";
-import type { PmDetail } from "./pms-api.ts";
+import { isRouteDetail, type PmAnswer, type PmDetail } from "./pms-api.ts";
 import type { IconId } from "./shell-model.ts";
 
 export type PmScreen =
@@ -25,6 +29,8 @@ export type PmScreen =
       from?: "pm-compliance";
     }
   | { kind: "setup"; id: string | null; asset?: string }
+  /** A route's own page is `page`: its PM id alone opens it (#522). */
+  | { kind: "new_route" }
   | { kind: "versions"; id: string }
   | {
       kind: "version";
@@ -93,6 +99,19 @@ export const stateChips: Record<PmShownState, PmChip> = {
   ended: { color: "neutral", icon: "archive" },
 };
 
+/** The view of whatever an opened PM answered: an asset's, or a route's (#522). */
+export function pmAnswerView(answer: PmAnswer): PmView<PmScheduleRow> {
+  return isRouteDetail(answer) ? routeDetailView(answer) : pmDetailView(answer);
+}
+
+export function routeRowView(route: RouteRow): PmView<RouteRow> {
+  return routeView(route, siteShareOf(route));
+}
+
+export function routeDetailView(detail: RouteDetail): PmView<RouteRow> {
+  return routeView(detail.pm, siteShareOf(detail.pm), detail.open);
+}
+
 /** The asset a PM row groups under, from the names the REST row carries. */
 export function pmListAsset(pm: PmRow): PmListAsset {
   return {
@@ -103,7 +122,7 @@ export function pmListAsset(pm: PmRow): PmListAsset {
   };
 }
 
-function siteShareOf(pm: PmRow) {
+export function siteShareOf(pm: PmScheduleRow) {
   return pm.tolerance_share === null
     ? (pm.effective_tolerance_share ?? PM_DEFAULT_SHARE)
     : PM_DEFAULT_SHARE;
@@ -193,7 +212,7 @@ export function pmDueOf(pm: PmRow, now: Date, today: string) {
   return pm.meter_id ? pmDueView(pm, now.toISOString(), today) : null;
 }
 
-export function pmLateFloating(view: PmView<PmRow>) {
+export function pmLateFloating(view: PmView<PmScheduleRow>) {
   return (
     view.pm.mode === "floating" &&
     view.last?.outcome === "late" &&

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { it } from "node:test";
 import {
   type ChecklistStep,
+  checklistGate,
   DEFAULT_PICK_LISTS,
   followUpFor,
 } from "@hum/session";
@@ -13,6 +14,7 @@ import {
   parseChecklistRecord,
   resultOfDraft,
   stateOf,
+  stepsToDoOf,
 } from "../src/checklist-model.ts";
 import { checkCloseOut, draftOfCloseOut } from "../src/close-out-model.ts";
 import { createWorkOrdersApi } from "../src/work-orders-api.ts";
@@ -182,4 +184,68 @@ it("sends a stable client result ID and parses the checklist returned by the wri
   });
   assert.ok(response.ok);
   assert.equal(stateOf(response.value).done, 1);
+});
+
+it("lets a route's skipped or left-out stop hold nothing (#522)", () => {
+  const stop = (n: number, state = "active") => ({
+    id: `stop-${n}`,
+    site_id: step.site_id,
+    work_order_id: id,
+    position: n,
+    asset_id: `asset-${n}`,
+    state,
+    readings: [],
+  });
+  const at_ = (n: number) => ({
+    ...step,
+    id: `step-${n}`,
+    position: n,
+    checkpoint_id: `stop-${n}`,
+  });
+  const skipped = {
+    id: "skip-1",
+    site_id: step.site_id,
+    work_order_id: id,
+    checkpoint_id: "stop-1",
+    status: "skipped",
+    reason: "Guard locked, no key on shift",
+    recorded_at: at,
+    sync_seq: 4,
+  };
+  const route = {
+    ...body,
+    steps: [at_(1), at_(2), at_(3)],
+    checkpoints: [stop(1), stop(2, "left_out"), stop(3)],
+    checkpoint_results: [skipped],
+  };
+  const record = parseChecklistRecord(route);
+  assert.ok(record);
+  const state = stateOf(record);
+  assert.equal(state.total, 3, "every step still shows");
+  assert.equal(state.required_left, 1);
+  assert.equal(state.first_missing_step_id, "step-3");
+  assert.deepEqual(
+    stepsToDoOf(record).sections.flatMap((s) =>
+      s.steps.map((row) => [row.number, row.step.id]),
+    ),
+    [[3, "step-3"]],
+    "the next step keeps its number and is never at a decided stop",
+  );
+  const all = parseChecklistRecord({
+    ...route,
+    checkpoint_results: [1, 3].map((n) => ({
+      ...skipped,
+      id: `skip-${n}`,
+      checkpoint_id: `stop-${n}`,
+    })),
+  });
+  assert.ok(all);
+  assert.deepEqual(checklistGate(stateOf(all)), {
+    attached: true,
+    required_left: 0,
+    first_missing_step_id: null,
+  });
+  const none = parseChecklistRecord({ ...body, steps: [] });
+  assert.ok(none);
+  assert.deepEqual(checklistGate(stateOf(none)), { attached: false });
 });

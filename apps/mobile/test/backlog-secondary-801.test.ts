@@ -9,7 +9,7 @@ import { describe, it } from "node:test";
 // same secondary (surfaceElevated with a strong border), never a fill.
 
 const screen = readFileSync(
-  new URL("../src/work-orders/PlannerWeekScreen.tsx", import.meta.url),
+  new URL("../src/work-orders/WeekBacklogSheet.tsx", import.meta.url),
   "utf8",
 );
 
@@ -31,8 +31,9 @@ describe("Backlog cards have no Marigold primary (#801)", () => {
   });
 
   it("uses no Marigold or Porcelain fill on the cards", () => {
-    const start = screen.indexOf("week.backlogAll.map((card)");
-    const card = screen.slice(start, screen.indexOf("</Modal>", start));
+    const start = screen.indexOf("function BacklogCardView(");
+    assert.ok(start > 0, "Backlog card not found");
+    const card = screen.slice(start, screen.indexOf("\n}\n", start));
     assert.doesNotMatch(card, /ctaPrimaryBg|ctaPrimaryFg|porcelain/i);
     // Only the secondary-toned PrimaryButton draws in the card.
     for (const m of card.matchAll(/<PrimaryButton\b[\s\S]*?\/>/g))

@@ -2172,6 +2172,7 @@ Build spec for [#522](https://github.com/akinduroifedayo/hum/issues/522): routes
 - A checkpoint left out reads `Left out · asset paused` everywhere (one phone board draws `Out of service · left out while paused`).
 - `On` keeps the web’s neutral icon on phones too (the phone route page draws it green). Being switched on is not a result.
 - Every checkpoint of the sample shows the same checklist on every surface: Air Compressor `AC-2` has 4 steps and the `Run hours` reading.
+- `Next due` is the next cycle, as on an asset PM (*Schedule and cycle states*), and the open work order shows its own due date. The boards draw the open work order’s date under `Next due` ([decision on #522](https://github.com/akinduroifedayo/hum/issues/522#issuecomment-7707639846)). The samples here are a weekly `Fixed` route seen on Sat 12 Dec. A `Floating` route with an open work order reads `After completion`.
 - `Start date` and the `More schedule and work order fields` row in the builder are text only (*Setting a route up*).
 - So are the `Change location?` and `Remove from route?` dialogs, switching a route off or on, and the layout from `768` to `1279px`.
 
@@ -2185,7 +2186,7 @@ Build spec for [#522](https://github.com/akinduroifedayo/hum/issues/522): routes
 | --- | --- |
 | PM | Name and PM ID, then `Packaging › Line 3 · 8 checkpoints` |
 | Interval | `Every 7 days` |
-| Next due | `Mon 14 Dec`, then `WO-2531 open` when there is one. Every asset paused: `No next due` |
+| Next due | `Mon 21 Dec`, then `WO-2531 open · due Mon 14 Dec` when there is one. Every asset paused: `No next due` |
 | Schedule | The #520 states: `On`, `Paused`, `Switched off` or `Ended`, icon and word |
 | Last outcome | The count line below |
 
@@ -2197,7 +2198,7 @@ Build spec for [#522](https://github.com/akinduroifedayo/hum/issues/522): routes
 - The same two lines are the list’s `Last outcome`, the route page’s `Last outcome` and the row in `Cycle history`. Failed steps and readings outside limits are not on this line.
 
 **Route page (web).** Breadcrumb `PMs › Line 3 weekly checks`, the name with its PM ID, and `Route · Packaging › Line 3 · 8 checkpoints · Every 7 days`. `Skip cycle` and `Edit route` are secondary; the page has no filled button.
-- **Readout strip,** three cells: `Next due` (`Mon 14 Dec`, `In 2 days · every Monday`); `Open work order` (its ID and status, then `Marco Vélez · 2 of 7 checkpoints done`, where left-out checkpoints are not in the total); `Last outcome` (the count line, dated `Mon 7 Dec · …`).
+- **Readout strip,** three cells: `Next due` (`Mon 21 Dec`, `In 9 days · every Monday`); `Open work order` (its ID and status, then `Due Mon 14 Dec`, then `Marco Vélez · 2 of 7 checkpoints done`, where left-out checkpoints are not in the total); `Last outcome` (the count line, dated `Mon 7 Dec · …`).
 - **`Checkpoints · 8`,** noted `Walked in this order · one work order per cycle`. Each row: number, asset name and tag, `4 steps · 1 reading, Run hours`. An asset that is Out of service or In storage keeps its place, its name muted, with `2 steps · asset is Out of service` and the pause icon with `Left out · asset paused` at the right.
 - **`Cycle history`,** noted `Scored for each checkpoint`: date, outcome lines and work order ID; `Show all 14 cycles` opens the rest. Cycles where a checkpoint was late name it: `1 late, Palletizer PZ-1`.
 - **`Schedule`:** schedule state, `Repeats` (`Every 7 days, by time`), `Work order opens` (`2 days before it is due`), `Location`, and the #518 and #521 rows a PM page shows: start date, `Fixed` or `Floating`, tolerance and its source, default crew, urgency, estimated hours and `Version` (`3 · changed 2 Dec by Priya Nair`).
@@ -2226,7 +2227,7 @@ Build spec for [#522](https://github.com/akinduroifedayo/hum/issues/522): routes
 
 **Switch a route off or on (text only).** The #520 actions, dialogs and words apply to a route as to any PM, for the roles that may set one up. They are part of setup, so they are on the web only; the phone apps show the state and no action.
 
-**Phone list and route page.** `More › PMs` has the same segmented control and groups as the web, with no `New route`. A route row stacks its name and ID, `Packaging › Line 3 · 8 checkpoints · Every 7 days`, `Next due Mon 14 Dec · WO-2531 open`, then the schedule state and the outcome lines. The route page gives the name, ID and state, the location line, rows for `Next due`, `Open work order`, `Last outcome` and `Assigned`, then `Checkpoints, in walk order` and `Cycle history`. Its pinned bar holds `Activity · 12`, `Skip cycle` for the roles below, and the filled `Open work order` when there is one.
+**Phone list and route page.** `More › PMs` has the same segmented control and groups as the web, with no `New route`. A route row stacks its name and ID, `Packaging › Line 3 · 8 checkpoints · Every 7 days`, `Next due Mon 21 Dec`, then `WO-2531 open · due Mon 14 Dec`, then the schedule state and the outcome lines. The route page gives the name, ID and state, the location line, rows for `Next due`, `Open work order`, `Last outcome` and `Assigned`, then `Checkpoints, in walk order` and `Cycle history`. Its pinned bar holds `Activity · 12`, `Skip cycle` for the roles below, and the filled `Open work order` when there is one.
 
 **Who sees what.**
 
@@ -3748,7 +3749,7 @@ The colours are the ones the Complete State Matrix gives `On time`, `Early` and 
 - a summary line in mono, `3 placements · 3.5 h · 3 PMs inside their window`. The hours are the placed estimates summed (on the board `1 h + 1.5 h + 1 h`; its group is `2.5 h`, a different example from the opened group above);
 - a group head for PMs placed together, `Drive Motor M-304 · 2 PMs placed together`, with the summed estimate, over one row per work order;
 - on each PM row, the placement (`Thu 17 · Day shift · Crew B · Lead Marcus Bell`), then `On time` with `Due Thu 17 · window Mon 14 – Sun 20` or `Forecast Sat 19 · window Fri 18 – Sun 20`, then `Edit placement`;
-- under `Left in the backlog · 2`, the reason Hum placed nothing: the `no-forecast` icon with `No forecast · needs two confirmed readings in the last 30 days. Choose a shift yourself.` for a meter PM it cannot date, and the #150 readiness reason with its amber triangle (`Not ready · Parts`) for other work.
+- under `Left in the backlog · 2`, the reason Hum placed nothing: the `no-forecast` icon with `No forecast · needs two confirmed readings in the last 30 days. Choose a shift yourself.` for a meter PM it cannot date, the `pm-schedule` icon with `The draft has no on-time shift for this PM. Choose a shift yourself.` for a PM with no drafted placement inside its window, and the #150 readiness reason with its amber triangle (`Not ready · Parts`) for other work.
 
 A draft never proposes an early or late placement. If `Edit placement` moves a PM outside its window, the row shows `Early here` or `Late here` and the summary recounts. The Planner may still confirm: the reading informs and does not block.
 

@@ -172,6 +172,11 @@ export interface PmRow {
   parts?: PartUsed[];
 }
 
+/** A PM's schedule fields, whether it is for one asset or a route (#522), which has none. */
+export type PmScheduleRow = Omit<PmRow, "asset_id"> & {
+  asset_id: string | null;
+};
+
 export interface Pm extends PmRow {
   interval_days: number;
   start_on: string;
@@ -199,10 +204,19 @@ const day = (v: unknown): string | null => {
 };
 
 export function readPmRow(row: unknown): PmRow | null {
+  const asset = isObject(row) ? id(row.asset_id) : null;
+  const pm = asset ? readPmSchedule(row, asset) : null;
+  return pm && asset ? { ...pm, asset_id: asset } : null;
+}
+
+/** Every field but the asset; `groupBy` is what its week band is keyed on. */
+export function readPmSchedule(
+  row: unknown,
+  groupBy: string,
+): Omit<PmRow, "asset_id"> | null {
   if (!isObject(row)) return null;
   const pmId = id(row.id);
   const site = id(row.site_id);
-  const asset = id(row.asset_id);
   const title = text(row.title);
   const trigger = readPmTriggerSettings(row);
   const cycle = whole(row.cycle_index);
@@ -210,7 +224,6 @@ export function readPmRow(row: unknown): PmRow | null {
   if (
     !pmId ||
     !site ||
-    !asset ||
     title === null ||
     (row.mode !== "fixed" && row.mode !== "floating") ||
     !trigger ||
@@ -221,11 +234,10 @@ export function readPmRow(row: unknown): PmRow | null {
     return null;
   const next = day(row.next_due_on);
   const code = text(row.code);
-  const pm: PmRow = {
+  const pm: Omit<PmRow, "asset_id"> = {
     id: pmId,
     site_id: site,
     code: code ? code : null,
-    asset_id: asset,
     title,
     sub_type_id: id(row.sub_type_id),
     mode: row.mode,
@@ -240,7 +252,7 @@ export function readPmRow(row: unknown): PmRow | null {
     next_due_on: next,
     cycle_index: cycle,
     version,
-    group_key: next ? pmGroupKey(asset, next) : null,
+    group_key: next ? pmGroupKey(groupBy, next) : null,
   };
   if (trigger.meter_id !== null) {
     pm.meter_id = trigger.meter_id;
@@ -296,7 +308,9 @@ export function readPm(row: unknown): Pm | null {
   return pm && pmHasTime(pm) ? pm : null;
 }
 
-export function pmHasTime(pm: PmRow): pm is Pm {
+export function pmHasTime<P extends PmScheduleRow>(
+  pm: P,
+): pm is P & Pick<Pm, "interval_days" | "start_on" | "lead_days"> {
   return (
     pm.interval_days !== null && pm.start_on !== null && pm.lead_days !== null
   );
@@ -555,7 +569,7 @@ export function pmPercent(share: number): number {
   return Math.round(share * 10_000) / 100;
 }
 
-export interface PmView<P extends PmRow = Pm> {
+export interface PmView<P extends PmScheduleRow = Pm> {
   pm: P;
   state: PmShownState;
   pausedBy: PmPausedBy | null;
@@ -565,7 +579,7 @@ export interface PmView<P extends PmRow = Pm> {
   tolerance: PmTolerance;
 }
 
-export function pmView<P extends PmRow = Pm>(
+export function pmView<P extends PmScheduleRow = Pm>(
   pm: P,
   facts: {
     assetState: PmAssetState;
@@ -590,7 +604,8 @@ export function pmView<P extends PmRow = Pm>(
               kind: "date",
               due_on: pm.next_due_on,
               group_key:
-                pm.group_key ?? pmGroupKey(pm.asset_id, pm.next_due_on),
+                pm.group_key ??
+                pmGroupKey(pm.asset_id ?? pm.id, pm.next_due_on),
             }
           : pm.mode === "floating" &&
               (facts.open || pm.open_due_on || pm.open_due_reading != null)
@@ -674,19 +689,20 @@ export interface PmList<P extends PmRow = Pm> {
 const fold = (s: string) =>
   s.normalize("NFD").replace(/\p{M}/gu, "").toLocaleLowerCase();
 
-function matches<P extends PmRow>(
-  view: PmView<P>,
-  asset: PmListAsset,
-  words: string,
+/** Whether any of the fields holds what was typed, accents and case aside. */
+export function pmSearchFinds(
+  query: string,
+  fields: readonly (string | null)[],
 ): boolean {
-  if (!words) return true;
-  return [view.pm.title, view.pm.code, asset.name, asset.code].some(
-    (field) => field != null && fold(field).includes(words),
+  const words = fold(query.trim());
+  return (
+    !words ||
+    fields.some((field) => field != null && fold(field).includes(words))
   );
 }
 
 export function pmSortable(
-  pm: Pick<PmRow, "id" | "title" | "next_due_on" | "triggers">,
+  pm: Pick<PmScheduleRow, "id" | "title" | "next_due_on" | "triggers">,
   live: boolean,
 ): PmDueSortable {
   const forecast = pm.triggers?.meter?.forecast;
@@ -698,13 +714,14 @@ export function pmSortable(
   };
 }
 
-const viewSortable = <P extends PmRow>(view: PmView<P>) =>
+const viewSortable = <P extends PmScheduleRow>(view: PmView<P>) =>
   pmSortable(
     view.pm,
     view.next.kind !== "ended" && view.next.kind !== "switched_off",
   );
 
-const byDue = <P extends PmRow>(a: PmView<P>, b: PmView<P>) =>
+/** Dated PMs first by due point, undated ones after them. */
+export const pmByDue = <P extends PmScheduleRow>(a: PmView<P>, b: PmView<P>) =>
   pmDueOrder(viewSortable(a), viewSortable(b));
 
 /**
@@ -717,13 +734,13 @@ export function pmList<P extends PmRow = Pm>(
   assetOf: (pm: P) => PmListAsset,
   filter: { query: string; state: PmStateFilter },
 ): PmList<P> {
-  const words = fold(filter.query.trim());
   const byAsset = new Map<string, { asset: PmListAsset; views: PmView<P>[] }>();
   let shown = 0;
   for (const view of views) {
     const asset = assetOf(view.pm);
     if (filter.state !== "all" && view.state !== filter.state) continue;
-    if (!matches(view, asset, words)) continue;
+    const fields = [view.pm.title, view.pm.code, asset.name, asset.code];
+    if (!pmSearchFinds(filter.query, fields)) continue;
     shown += 1;
     const entry = byAsset.get(asset.id) ?? { asset, views: [] };
     entry.views.push(view);
@@ -738,7 +755,7 @@ export function pmList<P extends PmRow = Pm>(
     )
     .map(({ asset, views: rows }) => ({
       asset,
-      items: weekBands(rows.sort(byDue)),
+      items: weekBands(rows.sort(pmByDue)),
     }));
   return { groups, total: views.length, shown };
 }
@@ -770,6 +787,11 @@ function weekBands<P extends PmRow>(rows: PmView<P>[]): PmListItem<P>[] {
   return items;
 }
 
+/** A draft whose schedule is checked: an asset PM's, or a route's with no asset. */
+export type PmScheduleDraft = Omit<PmDraft, "asset_id"> & {
+  asset_id: string | null;
+};
+
 /** The setup form as typed. Numbers stay text until checked. */
 export interface PmDraft {
   asset_id: string;
@@ -799,7 +821,7 @@ export interface PmDraft {
 
 export type PmTriggerChoice = "time" | "meter" | "both";
 
-export function pmTriggerChoice(pm: PmRow): PmTriggerChoice {
+export function pmTriggerChoice(pm: PmScheduleRow): PmTriggerChoice {
   if (!pm.meter_id) return "time";
   return pmHasTime(pm) ? "both" : "meter";
 }
@@ -829,7 +851,9 @@ export function newPmDraft(today: string, assetId = ""): PmDraft {
   };
 }
 
-export function pmDraftOf(pm: PmRow): PmDraft {
+export function pmDraftOf<P extends PmScheduleRow>(
+  pm: P,
+): PmScheduleDraft & Pick<P, "asset_id"> {
   const text = (n: number | null | undefined) => (n == null ? "" : String(n));
   return {
     asset_id: pm.asset_id,
@@ -918,7 +942,7 @@ export function pmShareOf(typed: string): number | null {
   return Number(trimmed) / 100;
 }
 
-function draftShare(draft: PmDraft, siteShare: number): number | null {
+function draftShare(draft: PmScheduleDraft, siteShare: number): number | null {
   return draft.tolerance === "site"
     ? siteShare
     : pmShareOf(draft.tolerance_percent);
@@ -931,7 +955,7 @@ function draftShare(draft: PmDraft, siteShare: number): number | null {
  * the form has them.
  */
 export function checkPmMeter(
-  draft: PmDraft,
+  draft: PmScheduleDraft,
   meters?: readonly { id: string; asset_id: string }[],
 ): {
   problems: Partial<Record<PmMeterField, PmMeterFieldProblem>>;
@@ -988,7 +1012,7 @@ export function checkPmMeter(
  * (`pmPlanError`) for the schedule, so the lead limit shows before saving.
  */
 export function checkPmDraft(
-  draft: PmDraft,
+  draft: PmScheduleDraft,
   at: {
     today: string;
     siteShare: number;
@@ -997,7 +1021,8 @@ export function checkPmDraft(
 ): PmDraftCheck {
   const trigger = draft.trigger ?? "time";
   const problems: Partial<Record<PmField, PmFieldProblem>> = {};
-  if (!UUID.test(draft.asset_id)) problems.asset_id = "blank";
+  if (draft.asset_id !== null && !UUID.test(draft.asset_id))
+    problems.asset_id = "blank";
   const title = titleProblem(draft.title);
   if (title === "blank" || title === "too_long") problems.title = title;
   const hours = estimateProblem(draft.estimated_hours);
@@ -1083,8 +1108,8 @@ export function checkPmDraft(
  * changed.
  */
 export function pmSaveBody(
-  draft: PmDraft,
-  at: { editTolerance: boolean; current?: PmRow },
+  draft: PmScheduleDraft,
+  at: { editTolerance: boolean; current?: PmScheduleRow },
 ): Record<string, unknown> {
   const body: Record<string, unknown> = {
     ...(at.current && { version: at.current.version }),
@@ -1135,7 +1160,10 @@ export function pmSaveBody(
 }
 
 /** The schedule fields an edit changed, which make the server work it out again. */
-export function pmScheduleChanged(draft: PmDraft, pm: PmRow): boolean {
+export function pmScheduleChanged(
+  draft: PmScheduleDraft,
+  pm: PmScheduleRow,
+): boolean {
   const trigger = draft.trigger ?? "time";
   const meter = trigger !== "time";
   const time = trigger !== "meter";
@@ -1198,12 +1226,12 @@ export type PmPreview =
  * last recorded due point (`lastDue`), whichever is later.
  */
 export function pmPreview(
-  draft: PmDraft,
+  draft: PmScheduleDraft,
   at: {
     today: string;
     siteShare: number;
     assetState?: PmAssetState;
-    current?: PmRow;
+    current?: PmScheduleRow;
     open?: PmAnyOpenOrder | null;
     lastDue?: string | null;
     meter?: PmMeterInfo | null;
@@ -1305,7 +1333,7 @@ export interface PmSkipTarget {
   pausedBy: PmPausedBy | null;
 }
 
-export function pmSkipTarget(view: PmView<PmRow>): PmSkipTarget | null {
+export function pmSkipTarget(view: PmView<PmScheduleRow>): PmSkipTarget | null {
   if (view.state === "ended" || view.pm.switched_off) return null;
   const due =
     view.open?.due_on ?? (view.next.kind === "date" ? view.next.due_on : null);
