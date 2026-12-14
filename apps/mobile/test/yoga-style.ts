@@ -128,6 +128,7 @@ const paint = new Set([
   "backgroundColor",
   "borderColor",
   "borderRadius",
+  "borderStyle",
   "boxShadow",
   "color",
   "fontWeight",
@@ -140,6 +141,7 @@ const paint = new Set([
   // Text styles: a View or a Press drawn with an input's style ignores them.
   "fontFamily",
   "fontSize",
+  "fontVariant",
   "letterSpacing",
   "lineHeight",
   "textAlignVertical",

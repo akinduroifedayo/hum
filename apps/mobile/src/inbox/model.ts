@@ -656,6 +656,8 @@ export function notAppliedChoices(
     (change.op !== "create" && change.op !== "update")
   )
     return { correct: false };
+  // A checkpoint is done or skipped again on its work order (#522).
+  if (change.table === "checkpoint_result") return { correct: false };
   if (change.table === "checklist_result") {
     if (refusal.detail !== "checklist_result_invalid")
       return { correct: false };

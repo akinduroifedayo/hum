@@ -179,6 +179,7 @@ import { pmMetersOf } from "./pms/meter-facts.ts";
 import { pmSetupMeters } from "./pms/meter-setup.ts";
 import { refusalText as pmRefusalText } from "./pms/model.ts";
 import type { PhonePms } from "./pms/PmsScreen";
+import { routeNodesOf } from "./pms/route-store.ts";
 import {
   discardSkip,
   pmNodesOf,
@@ -249,6 +250,12 @@ import { attachFile, deleteFile, readPart } from "./work-orders/media-files.ts";
 import { emptySchedule } from "./work-orders/model.ts";
 import { addOtherCost, otherCostChoices } from "./work-orders/other-cost.ts";
 import { peaksApi } from "./work-orders/peaks-api.ts";
+import {
+  completeCheckpoint,
+  recordRouteReading,
+  routeRunOf,
+  skipCheckpoint,
+} from "./work-orders/route-run.ts";
 import {
   changeReadiness,
   closeOutDraftShown,
@@ -905,6 +912,38 @@ export function SignedIn({
     () => buildAssetTree(nodes, assetNodes),
     [nodes, assetNodes],
   );
+  const pmRoutes = useMemo(() => {
+    void revision;
+    if (!pmRecords || !siteId || !store.current) return [];
+    const retiredAt = new Map<string, string>();
+    for (const event of assetEvents)
+      if (event.to_state === "retired" && !retiredAt.has(event.asset_id))
+        retiredAt.set(event.asset_id, event.created_at);
+    return routeNodesOf(store.current, siteId, {
+      path: (id) => {
+        const path = flagTree.locations.path(id);
+        return path.length > 0 ? path.map((place) => place.name) : null;
+      },
+      assets: assetNodes,
+      places: placeNames,
+      retiredAt,
+      orders: workOrderData.orders,
+      people: schedule.people,
+      crews: schedule.crews,
+      me: meterMe,
+    });
+  }, [
+    pmRecords,
+    siteId,
+    revision,
+    assetEvents,
+    flagTree,
+    assetNodes,
+    placeNames,
+    workOrderData.orders,
+    schedule,
+    meterMe,
+  ]);
   const scannedRecord =
     pendingScan?.siteId === siteId && mayReadRecords
       ? pendingScan.record.kind === "asset"
@@ -1770,6 +1809,7 @@ export function SignedIn({
           online: connection === "online" && !networkDown,
           failed: syncStatus.failureId !== null,
           facts: pmFacts,
+          routes: pmRoutes,
           may: pmMay,
           crews: schedule.crews.filter((crew) => crew.archived_at === null),
           subTypes: subTypesFor(subTypes, "preventive"),
@@ -2034,6 +2074,50 @@ export function SignedIn({
               inbox.review.some((item) => item.id === id) ||
               inbox.sent.some((item) => item.id === id),
           },
+          route: {
+            read: (order, checklist) =>
+              routeRunOf(opened, order, checklist, {
+                id: personId,
+                name: session.person.name,
+              }),
+            complete: (order, checkpointId) => {
+              const me = { id: personId, name: session.person.name };
+              return written(
+                completeCheckpoint(
+                  opened,
+                  order,
+                  checklistOf(opened, order, me),
+                  checkpointId,
+                  new Date().toISOString(),
+                  me,
+                ),
+              );
+            },
+            skip: (order, checkpointId, reason) => {
+              const me = { id: personId, name: session.person.name };
+              return written(
+                skipCheckpoint(
+                  opened,
+                  order,
+                  checklistOf(opened, order, me),
+                  checkpointId,
+                  reason,
+                  new Date().toISOString(),
+                  me,
+                ),
+              );
+            },
+            recordReading: (order, meterId, value) =>
+              written(
+                recordRouteReading(
+                  opened,
+                  order,
+                  meterId,
+                  value,
+                  new Date().toISOString(),
+                ),
+              ),
+          },
           closeOut: {
             draft: (id) => closeOutDraftShown(opened, id),
             offlineRecording: (id) => wasRecordingOffline(server, id),
@@ -2234,6 +2318,7 @@ export function SignedIn({
           item.kind === "not_applied" &&
           (item.refusal.change.table === "checklist_result" ||
             item.refusal.change.table === "checklist_signoff" ||
+            item.refusal.change.table === "checkpoint_result" ||
             item.refusal.change.table === "work_order_other_cost"),
       ).length,
     syncedAt: profile.syncedAt,

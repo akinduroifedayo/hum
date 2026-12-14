@@ -25,6 +25,7 @@ import {
   type PmRow,
   type PmRowOpenOrder,
   type PmRowSkipTarget,
+  type PmScheduleRow,
   type PmShownState,
   type PmSkipTarget,
   type PmStateFilter,
@@ -55,7 +56,7 @@ import type { IconName } from "../shell/icons";
 import type { Tone } from "../shell/sync.ts";
 import { pmCopy } from "./copy.ts";
 import { withMeterFacts } from "./meter-facts.ts";
-import type { PmNode } from "./store.ts";
+import type { PmNode, PmSkipState } from "./store.ts";
 
 export interface PmAsset extends PmListAsset {
   state: AssetState;
@@ -365,7 +366,10 @@ export interface PmStateNote {
   order?: { id: string; code: string | null };
 }
 
-export function stateNotes(entry: PmEntry, timeZone: string): PmStateNote[] {
+export function stateNotes(
+  entry: { view: PmView<PmScheduleRow>; asset: { name: string } },
+  timeZone: string,
+): PmStateNote[] {
   const { view, asset } = entry;
   if (view.state === "ended")
     return [
@@ -491,7 +495,7 @@ export function skipWords(
 }
 
 /** `Undo` holds only until the skip starts uploading. */
-export function skipUndoable(node: PmNode): boolean {
+export function skipUndoable(node: PmSkipState): boolean {
   return (
     node.skip !== null &&
     node.refusal === null &&
@@ -506,7 +510,7 @@ export function skipUndoable(node: PmNode): boolean {
  */
 export function settledSkips(
   before: ReadonlyMap<string, string>,
-  nodes: readonly PmNode[],
+  nodes: readonly (PmSkipState & { pm: { id: string } })[],
   withdrawn: ReadonlySet<string>,
 ): { now: Map<string, string>; synced: string[] } {
   const now = new Map<string, string>();
