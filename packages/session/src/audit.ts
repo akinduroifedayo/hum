@@ -196,6 +196,32 @@ export const auditDisplayWords = {
   get installedOn() {
     return t("session.audit.display.installedOn");
   },
+  get checkpoint() {
+    return t("session.audit.display.checkpoint");
+  },
+  get reasonForSkipping() {
+    return t("session.audit.display.reasonForSkipping");
+  },
+  get step() {
+    return t("session.audit.display.step");
+  },
+  get result() {
+    return t("session.audit.display.result");
+  },
+  get reading() {
+    return t("session.audit.display.reading");
+  },
+  get note() {
+    return t("session.audit.display.note");
+  },
+};
+
+const auditCreatedFields: Partial<
+  Record<string, readonly (keyof typeof auditDisplayWords)[]>
+> = {
+  work_order: ["finishBy", "priorityGiven"],
+  checkpoint_result: ["checkpoint", "reasonForSkipping"],
+  checklist_result: ["step", "result", "reading", "note"],
 };
 
 export function auditEntryTitle(entry: AuditEntryView, ledger = false): string {
@@ -228,14 +254,12 @@ export function auditUnderGrant(entry: AuditEntryView): string | null {
 export function auditDisplayFields(
   entry: AuditEntryView,
 ): readonly AuditField[] {
-  if (entry.created && !entry.ai) {
-    if (entry.table !== "work_order") return [];
-    return entry.fields.filter(
-      (field) =>
-        field.name === auditDisplayWords.priorityGiven ||
-        field.name === auditDisplayWords.finishBy,
+  if (entry.created && !entry.ai)
+    return (auditCreatedFields[entry.table] ?? []).flatMap((word) =>
+      entry.fields.filter(
+        (field) => field.name === auditDisplayWords[word] && field.after,
+      ),
     );
-  }
   return entry.fields.map((field) => ({
     name: field.name,
     before: auditValueText(field.name, field.before),
