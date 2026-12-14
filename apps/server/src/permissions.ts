@@ -109,6 +109,40 @@ const editDocuments = { kind: "action", action: "editDocuments" } as const;
 
 const exportAudit = { kind: "action", action: "exportAuditTrail" } as const;
 
+const buildPms = { kind: "action", action: "buildPms" } as const;
+const siteSettings = { kind: "action", action: "editSites" } as const;
+const readMeter = { kind: "action", action: "recordMeterReading" } as const;
+const notificationDefaults = {
+  kind: "action",
+  action: "setNotificationDefaults",
+} as const;
+
+/** The public form: each answers about the one label or request its token names. */
+const requestLabel = {
+  kind: "public",
+  why: "the label's token stands in; a site that requires sign-in names nothing to an outsider (Roles rule 7)",
+} as const;
+const requestLink = {
+  kind: "public",
+  why: "the request's own token is the credential and reaches that request alone (Roles rule 7)",
+} as const;
+const ownInbox = {
+  kind: "identity",
+  why: "the person's own notifications, each on a record they may still read; never a Requester (Notifications rules 1 and 7)",
+} as const;
+const ownWaiting = {
+  kind: "identity",
+  why: "counts of what waits for the person at sites they can open, by what their roles may decide; never a Requester (Notifications rules 1 and 7)",
+} as const;
+const ownNotificationSettings = {
+  kind: "identity",
+  why: "the person's own push, email and quiet hours; never a Requester (Notifications rules 1 and 4)",
+} as const;
+const ownPhone = {
+  kind: "identity",
+  why: "the phone this session is signed in on; never a Requester (Notifications rule 1)",
+} as const;
+
 export const ROUTE_RULES = {
   "GET /api/sites/:siteId/pms": read,
   "POST /api/sites/:siteId/pms": { kind: "action", action: "buildPms" },
@@ -141,6 +175,18 @@ export const ROUTE_RULES = {
     action: "buildPms",
   },
   "POST /api/sites/:siteId/pms/:id/checklist/template": buildChecklists,
+  "GET /api/sites/:siteId/pms/:id/interval-proposal": read,
+  "POST /api/sites/:siteId/pms/:id/interval-proposal/:proposalId/approve":
+    buildPms,
+  "POST /api/sites/:siteId/pms/:id/interval-proposal/:proposalId/dismiss":
+    buildPms,
+  "DELETE /api/sites/:siteId/pms/:id/procedures/:documentId": buildPms,
+  "GET /api/sites/:siteId/pm-drafts": read,
+  "POST /api/sites/:siteId/pm-drafts": buildPms,
+  "GET /api/sites/:siteId/pm-drafts/:id": read,
+  "POST /api/sites/:siteId/pm-drafts/:id/fields": buildPms,
+  "POST /api/sites/:siteId/pm-drafts/:id/approve": buildPms,
+  "POST /api/sites/:siteId/pm-drafts/:id/reject": buildPms,
   "GET /api/sites/:siteId/pm-tolerance": read,
   "PUT /api/sites/:siteId/pm-tolerance": {
     kind: "action",
@@ -230,6 +276,25 @@ export const ROUTE_RULES = {
   // Restoring is the Retire row's too: a Manager or Admin (Foundation rule 11).
   "POST /api/assets/:id/restore": { kind: "action", action: "retireAsset" },
   "POST /api/assets/:id/score": { kind: "action", action: "scoreCriticality" },
+  // Reading a nameplate from a flag also needs handleEquipmentFlag (`flags.ts`).
+  "GET /api/sites/:siteId/nameplate-reads/availability": masterData,
+  "POST /api/sites/:siteId/nameplate-reads": masterData,
+  "GET /api/sites/:siteId/assets/:id/meters": read,
+  // A starting reading also needs recordMeterReading, and `flag_multiple` an
+  // Admin (PM rule 10), here and on the change below.
+  "POST /api/sites/:siteId/assets/:id/meters": masterData,
+  "POST /api/sites/:siteId/assets/:id/meters/readings": readMeter,
+  "GET /api/sites/:siteId/meters/:id": read,
+  "PATCH /api/sites/:siteId/meters/:id": masterData,
+  // A guest only on PM work assigned to them.
+  "POST /api/sites/:siteId/meters/:id/readings": {
+    ...readMeter,
+    guest: "assignedWorkOrder",
+  },
+  "POST /api/sites/:siteId/meters/:id/decisions": {
+    kind: "action",
+    action: "manageMeterReadings",
+  },
   "GET /api/assets/:id/activity": read,
   "GET /api/locations/:id/activity": read,
   // A record's Activity needs this row and access to the record; the whole
@@ -496,6 +561,36 @@ export const ROUTE_RULES = {
   },
   "GET /api/assets/:id/work-orders": read,
   "GET /api/sites/:siteId/ai": { kind: "action", action: "editSites" },
+  "GET /api/sites/:siteId/ai-acceptance": {
+    kind: "roles",
+    roles: ["Manager", "Admin"],
+    why: "AI rule 6: managers see how often AI drafts are accepted unchanged",
+  },
+  "GET /api/sites/:siteId/mail-service": siteSettings,
+  "GET /api/sites/:siteId/mail-service/waiting": siteSettings,
+  "PUT /api/sites/:siteId/mail-service": siteSettings,
+  "POST /api/sites/:siteId/mail-service/test": siteSettings,
+  "DELETE /api/sites/:siteId/mail-service": siteSettings,
+  "GET /api/notifications": ownInbox,
+  "GET /api/notifications/waiting": ownWaiting,
+  "GET /api/notifications/:id": ownInbox,
+  "POST /api/notifications/read": ownInbox,
+  "GET /api/notification-settings": ownNotificationSettings,
+  "PUT /api/notification-settings": ownNotificationSettings,
+  "GET /api/sites/:siteId/notification-defaults": read,
+  "PUT /api/sites/:siteId/notification-defaults": notificationDefaults,
+  "GET /api/sites/:siteId/delivery-log": notificationDefaults,
+  "GET /api/sites/:siteId/delivery-log/recipients": notificationDefaults,
+  "POST /api/push/device": ownPhone,
+  "DELETE /api/push/device": ownPhone,
+  "GET /api/push/wakes/:wakeId": {
+    kind: "identity",
+    why: "the phone session the wake was sent to, about a record its person may still read (Notifications rules 7 and 8)",
+  },
+  // The whole install's push: the row held at company level (`push.ts`).
+  "GET /api/push/mode": notificationDefaults,
+  "PUT /api/push/mode": notificationDefaults,
+  "GET /api/push/log": notificationDefaults,
   "PATCH /api/sites/:siteId/ai/features": {
     kind: "action",
     action: "editSites",
@@ -555,6 +650,24 @@ export const ROUTE_RULES = {
   "GET /api/phone-documents": {
     kind: "identity",
     why: "the signed-in person's own assigned work, at sites they read (Doc rule 7)",
+  },
+  "GET /api/public/labels/:token": requestLabel,
+  "GET /api/public/labels/:token/photo": requestLabel,
+  "POST /api/public/requests": requestLabel,
+  "GET /api/public/requests/:token": requestLink,
+  "POST /api/public/requests/:token/stop-emails": requestLink,
+  "GET /api/public/requests/:token/photos/:id/parts": requestLink,
+  "PUT /api/public/requests/:token/photos/:id/parts/:index": requestLink,
+  "GET /api/public/requests/:token/photos/:id/content": requestLink,
+  "GET /api/sites/:siteId/requests": { ...read, requestOwner: true },
+  // The spec has no row; DESIGN.md shows a requester's email to an Admin only.
+  "GET /api/sites/:siteId/requests/:id/email": siteSettings,
+  "GET /api/sites/:siteId/request-codes": siteSettings,
+  "PUT /api/assets/:id/requests-paused": siteSettings,
+  "PUT /api/locations/:id/requests-paused": siteSettings,
+  "POST /api/requests/:id/decision": {
+    kind: "action",
+    action: "triageRequests",
   },
   "GET /api/public/requests/:token/refusals": {
     kind: "identity",
