@@ -156,6 +156,10 @@ function server(replies: Record<string, Reply>) {
         call,
         body: init.body == null ? undefined : JSON.parse(String(init.body)),
       });
+      // As the real server does: a write that isn't JSON never reaches its route.
+      const type = new Headers(init.headers).get("content-type");
+      if (init.method !== "GET" && type !== "application/json")
+        return new Response("Forbidden", { status: 403 });
       const reply = replies[call] ?? "lost";
       if (reply === "lost") throw new Error("no answer");
       return new Response(JSON.stringify(reply.body), {
@@ -301,14 +305,14 @@ describe("the next due line from the phone's PM (#526)", () => {
 });
 
 describe("deciding an interval proposal (#526)", () => {
-  it("approves with no body and dismisses with the reason", async () => {
+  it("approves with an empty body and dismisses with the reason", async () => {
     const approved = await decide({
       [approveCall]: {
         body: { pm: pm({ version: 4 }), version: version(4, true) },
       },
     });
     assert.equal(approved.decided.kind, "approved");
-    assert.deepEqual(approved.sent, [{ call: approveCall, body: undefined }]);
+    assert.deepEqual(approved.sent, [{ call: approveCall, body: {} }]);
     const dismissed = await decide(
       { [dismissCall]: { body: { proposal: null } } },
       dismiss,

@@ -264,7 +264,8 @@ export function pmsApi(
     approveInterval: (id, proposalId) =>
       decide(
         `${interval(id)}/${encodeURIComponent(proposalId)}/approve`,
-        { method: "POST", secret: true, token },
+        // The server refuses a write that isn't JSON, so it carries an empty body.
+        { method: "POST", secret: true, token, body: {} },
         parsePmDetail,
       ),
     dismissInterval: (id, proposalId, reason) =>
