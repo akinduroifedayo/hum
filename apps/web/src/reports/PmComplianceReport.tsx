@@ -215,7 +215,7 @@ export function PmComplianceReport({
           />
         )}
       </div>
-      {pmc.sheet && shown ? (
+      {shown ? (
         <CyclesSheet
           sheet={pmc.sheet}
           value={shown.value}

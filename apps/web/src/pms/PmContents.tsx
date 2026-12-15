@@ -840,7 +840,7 @@ function InstructionsPanel({
           <p>{documentWords.offlineNote}</p>
         </div>
       ) : null}
-      {state.kind === "loading" ? <SkeletonRows /> : null}
+      {state.kind === "loading" ? <SkeletonRows issued /> : null}
       {state.kind === "failed" && list === null ? (
         <SectionLoadFailed
           title={documentWords.loadFailedTitle}

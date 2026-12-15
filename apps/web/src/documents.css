@@ -269,6 +269,24 @@
   height: 10px;
 }
 
+/* PM instructions use the issued row's text and compact badge line. */
+.doc-row--issued-skeleton {
+  padding: 0;
+}
+
+.doc-row--issued-skeleton .doc-title,
+.doc-row--issued-skeleton .doc-meta {
+  display: flex;
+  align-items: center;
+  min-height: 1lh;
+}
+
+.doc-row--issued-skeleton .doc-tag {
+  width: 54px;
+  background: var(--bg-skeleton);
+  box-shadow: none;
+}
+
 /* Dialogs: document viewer and add/new-version sheet */
 .doc-dialog {
   box-sizing: border-box;

@@ -6008,6 +6008,10 @@ export const web = {
   "web.pms.loading": "Loading PMs",
   "web.pms.controlUnread":
     "Hum’s answer didn’t arrive, and this PM couldn’t be read again. Check it before you try again.",
+  "web.pms.intervalFailedOffline":
+    "That didn’t save. Reconnect before you retry.",
+  "web.pms.intervalUncertainOffline":
+    "Hum’s answer didn’t arrive. Reconnect to check whether the proposal changed.",
   "web.pms.intervalDismissed": "Proposal dismissed",
   "web.pms.intervalNotAllowed": "You can’t approve or dismiss this proposal.",
   "web.pms.loadingPm": "Loading PM",
