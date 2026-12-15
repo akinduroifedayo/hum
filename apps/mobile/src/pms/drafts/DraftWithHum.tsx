@@ -431,8 +431,7 @@ function SourcePage({
           <Field
             label={copy.fromWords}
             stacked
-            wraps
-            multiline
+            wraps="always"
             value={words}
             placeholder={copy.wordsPlaceholder}
             autoCapitalize="sentences"

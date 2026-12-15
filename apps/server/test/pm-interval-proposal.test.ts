@@ -1160,7 +1160,7 @@ describe("deciding a proposal (#526)", () => {
     assert.deepEqual(
       dismissed.fields.map((f: Body) => [f.name, f.before, f.after]),
       [
-        ["Time interval in days", "10", "7"],
+        ["Time interval in days", null, "Kept 10 · Proposed 7"],
         ["Evidence records", null, "4"],
         ["Reason", null, "Filter supplier changed last month"],
       ],

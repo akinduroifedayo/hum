@@ -5,6 +5,7 @@ import { type ReactNode, useState } from "react";
 import {
   KeyboardAvoidingView,
   Modal,
+  type ModalProps,
   Platform,
   ScrollView,
   StyleSheet,
@@ -13,13 +14,34 @@ import {
 } from "react-native";
 import { SecondaryAction } from "../asset-types/ui";
 import { PrimaryButton, TextButton } from "../auth/ui";
-import { useBottomInset, useTopInset } from "../shell/frame";
+import { AndroidModalFrame, useBottomInset, useTopInset } from "../shell/frame";
 import { Icon, type IconName } from "../shell/icons";
 import { largeTextScale } from "../shell/layout.ts";
 import { useKeyboardShown } from "../shell/pinned-bar";
 import { HumText, Press, useShell } from "../shell/ui";
 import { draftCopy, preparingLine } from "./draft-week.ts";
 import { type WeekBand, weekCopy } from "./week-lock.ts";
+
+/** The full week tasks draw their own insets inside the Android modal window. */
+export function WeekTaskModal({ children, ...props }: ModalProps) {
+  const { colors, platform } = useShell();
+  const android = platform === "android";
+  return (
+    <Modal
+      {...props}
+      statusBarTranslucent={android}
+      navigationBarTranslucent={android}
+    >
+      {android ? (
+        <AndroidModalFrame style={{ backgroundColor: colors.canvas }}>
+          {children}
+        </AndroidModalFrame>
+      ) : (
+        children
+      )}
+    </Modal>
+  );
+}
 
 /** `Break-in` in a list: the redline status pill, 14px icon and word. */
 export function BreakInPill() {

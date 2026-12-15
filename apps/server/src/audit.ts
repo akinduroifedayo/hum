@@ -1264,8 +1264,15 @@ function intervalProposalFields(
     if (values[to] !== null && values[to] !== undefined)
       fields.push({
         name: columnName(row.table_name, to),
-        before: show(from, values[from]),
-        after: show(to, values[to]),
+        ...(values.state === "dismissed"
+          ? {
+              before: null,
+              after: t("server.audit.intervalProposal.keptProposed", {
+                kept: show(from, values[from]) ?? "",
+                proposed: show(to, values[to]) ?? "",
+              }),
+            }
+          : { before: show(from, values[from]), after: show(to, values[to]) }),
       });
   for (const column of ["evidence_count", "dismiss_reason"])
     if (values[column] !== null && values[column] !== undefined)

@@ -1,18 +1,23 @@
 import { t } from "@hum/i18n/mobile";
+import { t as sessionText } from "@hum/i18n/session";
 import {
+  dayWithYear,
   elapsedDays,
   type MeterFlag as Flag,
   forecastValue,
   type LateReason,
   type Meter,
   type MeterHistory,
+  meterPmForecastOn,
   type NoForecast,
   type MeterPoint as Point,
   previousPoint,
   type MeterReading as Reading,
   type ReadingSource,
+  siteToday,
 } from "@hum/session";
 import type { IconName } from "../shell/icons.tsx";
+import type { MeterView } from "./data.ts";
 
 export function numberText(value: number) {
   return new Intl.NumberFormat("en-US", { maximumFractionDigits: 12 })
@@ -47,6 +52,28 @@ export function forecastText(average: number | null, unit: string) {
           unit,
         }),
       });
+}
+
+export function planForecasts(
+  view: MeterView,
+  timeZone: string,
+  at = new Date(),
+) {
+  const today = siteToday(at, timeZone);
+  const facts = {
+    last_confirmed: view.history.last_confirmed,
+    average_per_day: view.average,
+    no_forecast: view.noForecast,
+  };
+  return view.history.pm_plans.map((plan) => {
+    const on = meterPmForecastOn(plan, facts, today);
+    return {
+      id: plan.id,
+      text: on
+        ? `${plan.title} · ${sessionText("session.pm-meter.preview.about", { date: dayWithYear(on) })}`
+        : plan.title,
+    };
+  });
 }
 
 export function noForecastHelp(reason: NoForecast | null) {

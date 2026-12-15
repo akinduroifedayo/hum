@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/web";
 import {
   type ChecklistGap,
   type ChecklistState,
@@ -29,6 +30,8 @@ import {
   type ProposalField,
   pickLists,
   pickOptions,
+  type RouteProgress,
+  routeDoneOf,
   type SitePerson,
   siteClock,
   timeSheet,
@@ -241,6 +244,7 @@ export interface CloseOutLayout {
 export function closeOutLayout(
   workType: WorkType,
   view: Pick<CloseOutRowsView, "rows" | "closeAutomatically">,
+  route = false,
 ): CloseOutLayout {
   const shows = (f: CloseOutRowField) => view.rows.some((r) => r.field === f);
   const required = view.rows.filter((r) => r.required);
@@ -255,7 +259,12 @@ export function closeOutLayout(
       typeLabel,
       closeOutFields
         .filter((f) => required.some((r) => r.field === f))
-        .map((f) => closeOutFieldLabels[f].toLowerCase()),
+        .map((f) =>
+          (f === "checklist" && route
+            ? t("web.routes.checkpoints")
+            : closeOutFieldLabels[f]
+          ).toLowerCase(),
+        ),
     ),
     pickCount:
       picksRequired.length > 0
@@ -263,6 +272,23 @@ export function closeOutLayout(
         : null,
     autoClose: view.closeAutomatically,
   };
+}
+
+export function closeOutCheckpointLine(progress: RouteProgress): string {
+  const { done, of } = routeDoneOf(progress);
+  return [
+    progress.to_do === 0
+      ? t("web.routes.closeOutHandled", { done })
+      : t("web.routes.doneOf", { done, total: of }),
+    progress.skipped > 0
+      ? t("web.routes.closeOutSkipped", { count: progress.skipped })
+      : null,
+    progress.left_out > 0
+      ? t("web.routes.closeOutLeftOut", { count: progress.left_out })
+      : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
 }
 
 // Checking before Complete (#145-14, W3).

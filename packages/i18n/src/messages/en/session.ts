@@ -1607,6 +1607,7 @@ export const session = {
   "session.pm-state.stale.emptyBody":
     "A PM appears here when more than one interval has passed since its last completed cycle.",
   "session.pm-state.stale.back": "Back to PMs",
+  "session.pm-draft-review.requiredNoSupportHint": "Type it yourself",
   "session.pm-draft-review.draftWithHum": "Draft with Hum",
   "session.pm-draft-review.entryHead":
     "Hum drafts the trigger, interval, checklist and parts as a proposal. Nothing is a PM until you approve it.",
@@ -2171,6 +2172,43 @@ export const session = {
     "Version {next} is saved in your name, with Hum’s proposal and its evidence in the audit trail. Work orders already open keep Version {version} unless you update them.",
   "session.pm-interval-proposal.approveDialog.confirm":
     "Approve and save Version {version}",
+  "session.pm-interval-proposal.comparison.title": "Service {interval}?",
+  "session.pm-interval-proposal.comparison.interval": "Interval",
+  "session.pm-interval-proposal.comparison.days": {
+    one: "{count} day",
+    other: "{count} days",
+  },
+  "session.pm-interval-proposal.comparison.dueYear": "Due in {year}",
+  "session.pm-interval-proposal.comparison.due": "Due date",
+  "session.pm-interval-proposal.comparison.dueReading": "Due reading",
+  "session.pm-interval-proposal.comparison.schedule": "Schedule",
+  "session.pm-interval-proposal.comparison.current": "Current",
+  "session.pm-interval-proposal.comparison.version": "Version {version}",
+  "session.pm-interval-proposal.comparison.earlier": {
+    one: "Next service is due {count} day earlier.",
+    other: "Next service is due {count} days earlier.",
+  },
+  "session.pm-interval-proposal.comparison.later": {
+    one: "Next service is due {count} day later.",
+    other: "Next service is due {count} days later.",
+  },
+  "session.pm-interval-proposal.comparison.opens":
+    "Approving opens its work order right away.",
+  "session.pm-interval-proposal.comparison.keepsOrders":
+    "Open orders stay on v{version} unless you update them.",
+  "session.pm-interval-proposal.comparison.saved":
+    "Version {version} is saved in your name. The audit trail keeps Hum’s proposal and its evidence.",
+  "session.pm-interval-proposal.readings.unavailable": "Unavailable",
+  "session.pm-interval-proposal.readings.aboveCount":
+    "{above} of {count} readings exceeded the {limit} limit.",
+  "session.pm-interval-proposal.readings.outsideCount":
+    "{bad} of {count} readings outside limits.",
+  "session.pm-interval-proposal.readings.above":
+    "{day}, {measurement}, above limit, {order}",
+  "session.pm-interval-proposal.readings.below":
+    "{day}, {measurement}, below limit, {order}",
+  "session.pm-interval-proposal.readings.record":
+    "{day}, {measurement}, {order}",
   "session.pm-interval-proposal.dismissDialog.title": "Dismiss this proposal?",
   "session.pm-interval-proposal.dismissDialog.body":
     "The PM stays at {interval}, Version {version}. Your reason goes in the audit trail with your name.",

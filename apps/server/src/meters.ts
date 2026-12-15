@@ -351,26 +351,38 @@ export async function settleLateReading(
   return true;
 }
 
-async function pmPlansOn(tx: ActorTx, meter: Meter): Promise<MeterPmPlan[]> {
+async function pmPlansOn(
+  tx: ActorTx,
+  site: string,
+  meterIds: readonly string[],
+): Promise<Map<string, MeterPmPlan[]>> {
+  const byMeter = new Map<string, MeterPmPlan[]>();
+  if (!meterIds.length) return byMeter;
   const { rows } = await tx.client.query<
     Omit<MeterPmPlan, "state"> & {
+      meter_id: string;
       switched_off: boolean;
       asset_state: PmAssetState;
       ended: boolean;
     }
   >(
-    `SELECT p.id,p.code,p.title,p.mode,p.meter_interval,p.next_due_reading,
+    `SELECT p.meter_id,p.id,p.code,p.title,p.mode,p.meter_interval,p.next_due_reading,
        p.next_due_on::text,p.switched_off,a.state AS asset_state,
        coalesce((p.schedule->>'ended')::boolean,false) AS ended
      FROM pm p JOIN asset a ON a.id=p.asset_id AND a.site_id=p.site_id
-     WHERE p.site_id=$1 AND p.meter_id=$2 AND p.deleted_at IS NULL
+     WHERE p.site_id=$1 AND p.meter_id=ANY($2::uuid[]) AND p.deleted_at IS NULL
      ORDER BY p.title,p.id`,
-    [meter.site_id, meter.id],
+    [site, meterIds],
   );
-  return rows.map(({ switched_off, asset_state, ended, ...plan }) => ({
-    ...plan,
-    state: pmShownState(switched_off, asset_state, ended),
-  }));
+  for (const { meter_id, switched_off, asset_state, ended, ...plan } of rows) {
+    const plans = byMeter.get(meter_id) ?? [];
+    plans.push({
+      ...plan,
+      state: pmShownState(switched_off, asset_state, ended),
+    });
+    byMeter.set(meter_id, plans);
+  }
+  return byMeter;
 }
 
 export function createMetersService(pool: Pool, now = Date.now) {
@@ -398,6 +410,11 @@ export function createMetersService(pool: Pool, now = Date.now) {
           `SELECT id,site_id,asset_id,name,unit,kind,flag_multiple,created_at FROM meter WHERE site_id=$1 AND asset_id=$2 AND deleted_at IS NULL ORDER BY id FOR SHARE`,
           [site, asset],
         );
+        const byMeter = await pmPlansOn(
+          tx,
+          site,
+          rows.map((meter) => meter.id),
+        );
         const meters = [];
         for (const meter of rows) {
           const at = new Date();
@@ -410,6 +427,7 @@ export function createMetersService(pool: Pool, now = Date.now) {
             no_forecast: h.no_forecast,
             flagged: h.readings.filter((r) => r.status === "flagged").length,
             has_readings: h.readings.length > 0,
+            pm_plans: byMeter.get(meter.id) ?? [],
           });
         }
         return { meters };
@@ -422,7 +440,7 @@ export function createMetersService(pool: Pool, now = Date.now) {
           return denied;
         const history = {
           ...(await readMeterHistory(tx.client, meter, new Date(now()))),
-          pm_plans: await pmPlansOn(tx, meter),
+          pm_plans: (await pmPlansOn(tx, site, [meter.id])).get(meter.id) ?? [],
         };
         if (!history.readings.length) return { ...history, readings: [] };
         const { rows } = await tx.client.query<{

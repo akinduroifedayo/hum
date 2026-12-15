@@ -4,6 +4,7 @@ import type {
   DocumentSummary,
   InstructionFile,
   InstructionRow,
+  PmIssuedInstruction,
   PmOpenOrder,
 } from "@hum/session";
 import {
@@ -11,6 +12,7 @@ import {
   applyRefusalText,
   cachedNote,
   contentsProblem,
+  linkedPmInstructions,
   listProblem,
   partRefusalAt,
   partRowProblem,
@@ -38,6 +40,36 @@ const order: PmOpenOrder = {
   on_time_through: null,
   group_key: null,
 };
+
+describe("linked PM instructions in setup", () => {
+  it("shows the approved linked snapshot separately from direct uploads", () => {
+    const linked: PmIssuedInstruction = {
+      document_id: "link",
+      title: "Compressor intake isolation",
+      safety: true,
+      version_id: "link-v1",
+      number: 1,
+      file_name: "isolation.pdf",
+      mime_type: "application/pdf",
+      byte_size: 100,
+      approved_at: "2026-12-01T12:00:00.000Z",
+      approved_by_name: "Ada Admin",
+    };
+    const own: PmIssuedInstruction = {
+      ...linked,
+      document_id: "own",
+      version_id: "own-v2",
+      number: 2,
+    };
+    assert.deepEqual(
+      linkedPmInstructions({
+        instructions: [own, linked],
+        linked_procedures: ["link", "unissued"],
+      }),
+      [linked],
+    );
+  });
+});
 
 describe("checklist step drafts", () => {
   it("turns a reading draft into a step with its limits", () => {

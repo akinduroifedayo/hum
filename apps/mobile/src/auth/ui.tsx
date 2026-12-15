@@ -521,8 +521,8 @@ type FieldProps = FieldMessages &
     leading?: ReactNode;
     /** Typed in mono, as every site code. */
     mono?: boolean;
-    /** Android: long text wraps at every size, as first run's name and email. */
-    wraps?: boolean;
+    /** Wrap at every text size, on Android or on both platforms. */
+    wraps?: boolean | "always";
     trailing?: ReactNode;
     /** The selected nameplate box points to this field. */
     highlighted?: boolean;
@@ -677,6 +677,7 @@ export function Field({
     fontScale,
     secure: Boolean(input.secureTextEntry),
     wrapsOnAndroid: Boolean(wraps),
+    wrapsOnIos: wraps === "always",
   });
   const scale = useContext(TextScaleOverride) ?? 1;
   const common = {

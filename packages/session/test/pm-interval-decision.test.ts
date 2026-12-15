@@ -5,6 +5,7 @@ import {
   type IntervalMeter,
   type IntervalNextDue,
   type IntervalProposalView,
+  intervalApprovalComparison,
   intervalApproveDialog,
   intervalDecisionButtons,
   intervalDecisionRefusal,
@@ -16,6 +17,7 @@ import {
   intervalNextDueOf,
   intervalNoLongerApplies,
   intervalOffline,
+  intervalReadingDetails,
   intervalShortRows,
   type PmMeterInfo,
   type PmOpenOrder,
@@ -239,12 +241,6 @@ describe("reading Hum's answer (#526)", () => {
           results: [{ ...results(["WO-1"])[0], outcome: "maybe" }],
         },
       },
-      "a reading with no value": {
-        reading: {
-          ...reading,
-          results: [{ ...results(["WO-1"])[0], value: null, outside: true }],
-        },
-      },
       "a work order with no day": {
         work_orders: [{ ...evidence.work_orders[0], reported_on: null }],
       },
@@ -259,6 +255,58 @@ describe("reading Hum's answer (#526)", () => {
       };
     for (const [why, body] of Object.entries(bad))
       assert.equal(readIntervalProposalAnswer(body), null, why);
+  });
+});
+
+describe("interval approval evidence (#1137)", () => {
+  it("compares the actual current and proposed values from the preview", () => {
+    const comparison = intervalApprovalComparison(
+      {
+        ...proposal,
+        next_version: 2,
+        from_interval_days: 10,
+        to_interval_days: 7,
+      },
+      {
+        kind: "points",
+        from: { due_on: "2026-12-26", due_reading: null },
+        to: { due_on: "2026-12-18", due_reading: null },
+        opens: false,
+      },
+    );
+    assert.equal(comparison.title, "Service every 7 days?");
+    assert.deepEqual(comparison.rows, [
+      { label: "Interval", from: "10 days", to: "7 days" },
+      { label: "Due in 2026", from: "Sat 26 Dec", to: "Fri 18 Dec" },
+    ]);
+    assert.equal(comparison.dueNote, "Next service is due 8 days earlier.");
+  });
+
+  it("keeps the order link when a retained reading lacks details", () => {
+    const [original] = reading.results;
+    assert.ok(original);
+    const answer = readIntervalProposalAnswer({
+      proposal: {
+        ...proposal,
+        evidence: {
+          ...evidence,
+          reading: {
+            ...reading,
+            results: [
+              original,
+              { ...original, work_order_id: "another", on: null, value: null },
+            ],
+          },
+        },
+      },
+    });
+    const details = intervalReadingDetails(
+      answer?.proposal?.evidence.reading ?? null,
+    );
+    assert.equal(details?.records[0]?.id, original.work_order_id);
+    assert.equal(details?.records[1]?.id, "another");
+    assert.equal(details?.records[1]?.day, "Unavailable");
+    assert.equal(details?.records[1]?.value, "Unavailable");
   });
 });
 

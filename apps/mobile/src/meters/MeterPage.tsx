@@ -35,6 +35,7 @@ import {
   meterIcon,
   needsCheckText,
   noForecastHelp,
+  planForecasts,
   rateText,
   readingText,
 } from "./copy.ts";
@@ -95,6 +96,18 @@ export function MeterPage({
   const empty = filterEmpty(filter);
   const last = history.last_confirmed;
   const noReadings = history.readings.length === 0;
+  const forecastNotes = [
+    {
+      id: "forecast",
+      text:
+        view.average === null
+          ? noForecastHelp(view.noForecast)
+          : t("mobile.meters.averageLabel"),
+    },
+    ...(history.pm_plans.length
+      ? planForecasts(view, tz)
+      : [{ id: "unused", text: t("mobile.meters.noPM") }]),
+  ];
 
   const menuOptions = (reading: PhoneReading) => {
     const may = readingRowActions(actions, reading);
@@ -178,13 +191,7 @@ export function MeterPage({
                 value: forecastText(view.average, meter.unit),
                 mono: view.average !== null,
                 when: null,
-                notes:
-                  view.average === null
-                    ? [noForecastHelp(view.noForecast)]
-                    : [
-                        t("mobile.meters.averageLabel"),
-                        t("mobile.meters.noPM"),
-                      ],
+                notes: forecastNotes,
               },
             ]}
           />
@@ -636,7 +643,7 @@ interface Pair {
   value: string;
   mono: boolean;
   when: string | null;
-  notes: string[];
+  notes: { id: string; text: string }[];
 }
 
 function Pairs({ pairs }: { pairs: Pair[] }) {
@@ -656,9 +663,14 @@ function Pairs({ pairs }: { pairs: Pair[] }) {
             >
               {pair.value}
             </HumText>
-            {[pair.when, ...pair.notes].filter(Boolean).map((note) => (
-              <HumText key={note} type="meta" color={colors.textSecondary}>
-                {note}
+            {pair.when ? (
+              <HumText type="meta" color={colors.textSecondary}>
+                {pair.when}
+              </HumText>
+            ) : null}
+            {pair.notes.map((note) => (
+              <HumText key={note.id} type="meta" color={colors.textSecondary}>
+                {note.text}
               </HumText>
             ))}
           </View>
@@ -672,7 +684,12 @@ function Pairs({ pairs }: { pairs: Pair[] }) {
           key={pair.label}
           accessible
           accessibilityLabel={spokenText(
-            [pair.label, pair.value, pair.when, ...pair.notes]
+            [
+              pair.label,
+              pair.value,
+              pair.when,
+              ...pair.notes.map((note) => note.text),
+            ]
               .filter(Boolean)
               .join(", "),
           )}
@@ -696,8 +713,8 @@ function Pairs({ pairs }: { pairs: Pair[] }) {
               ) : null}
             </HumText>
             {pair.notes.map((note) => (
-              <HumText key={note} type="meta" color={colors.textSecondary}>
-                {note}
+              <HumText key={note.id} type="meta" color={colors.textSecondary}>
+                {note.text}
               </HumText>
             ))}
           </View>

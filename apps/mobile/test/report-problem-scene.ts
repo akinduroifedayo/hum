@@ -710,6 +710,7 @@ export function reportScene({
     "shell/focus-reveal.ts",
   ]);
   const props = given ?? {
+    origin: "qr",
     siteName: SITE,
     place,
     photoLimit: 5,

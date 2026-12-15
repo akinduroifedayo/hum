@@ -20,6 +20,7 @@ import {
   checkCloseOut,
   choosePick,
   closeOutChanges,
+  closeOutCheckpointLine,
   closeOutLayout,
   closeOutRefusal,
   closeOutSummary,
@@ -149,6 +150,34 @@ describe("close-out draft", () => {
 });
 
 describe("close-out layout", () => {
+  it("shows checkpoint progress and time for a route without asking for a separate checklist", () => {
+    const view = closeOutRowsView({
+      rule: DEFAULT_CLOSE_OUT_RULES.preventive,
+      closeOut: null,
+      workedMs: HOUR,
+    });
+    assert.match(closeOutLayout("preventive", view).needs, /checklist/);
+    assert.equal(
+      closeOutLayout("preventive", view, true).needs,
+      "Preventive needs time worked and checkpoints",
+    );
+    const progress = {
+      done: 2,
+      skipped: 1,
+      left_out: 1,
+      to_do: 1,
+      total: 5,
+      next: "checkpoint",
+    };
+    assert.equal(
+      closeOutCheckpointLine(progress),
+      "2 of 4 checkpoints done · 1 skipped · 1 left out",
+    );
+    assert.equal(
+      closeOutCheckpointLine({ ...progress, done: 3, to_do: 0, next: null }),
+      "All checkpoints handled · 3 done · 1 skipped · 1 left out",
+    );
+  });
   it("shows failure fields with a pick count on Corrective work", () => {
     const layout = layoutOf("corrective", rule, null);
     assert.equal(layout.failure, true);

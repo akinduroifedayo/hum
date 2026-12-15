@@ -127,6 +127,27 @@ export function checkRouteDraft(
   };
 }
 
+export function routePreviewProblem(
+  draft: RouteDraft,
+  problems: PmDraftCheck["problems"],
+): "dailyLead" | "invalid" | null {
+  if (
+    ![draft.interval_days, draft.start_on, draft.lead_days].every((v) =>
+      v.trim(),
+    )
+  )
+    return null;
+  if (
+    Number(draft.interval_days) === 1 &&
+    problems.lead_days === "lead_not_shorter" &&
+    !problems.start_on
+  )
+    return "dailyLead";
+  return problems.interval_days || problems.start_on || problems.lead_days
+    ? "invalid"
+    : null;
+}
+
 /** What the server said a save was refused for, when it names a field. */
 export function routeRefusal(error: PmError): RouteProblem | null {
   if (error.error !== "bad_request") return null;

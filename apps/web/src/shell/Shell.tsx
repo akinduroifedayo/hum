@@ -1,3 +1,5 @@
+import { t } from "@hum/i18n/web";
+
 import "../delivery-log.css";
 import "../request-view.css";
 import {
@@ -814,7 +816,8 @@ export function Shell({
     onSignedOut: sites.onSitesChanged,
   });
   const openPm = (id: string) => {
-    pms.openPm(id);
+    if (pms.intervalEvidenceReturn?.orderId !== orderShown || pms.pmId !== id)
+      pms.openPm(id);
     setPage("pms");
   };
   const pmCompliance = usePmCompliance({
@@ -1955,6 +1958,16 @@ export function Shell({
               opening={workOrderOpening}
               onOpened={clearWorkOrderOpening}
               onSelected={setOrderShown}
+              pmEvidenceBack={
+                pms.may.read && pms.intervalEvidenceReturn?.siteId === site.id
+                  ? {
+                      orderId: pms.intervalEvidenceReturn.orderId,
+                      label: t("web.pms.backToProposal"),
+                      onBack: () =>
+                        guard(() => leavePage(() => setPage("pms"))),
+                    }
+                  : undefined
+              }
               kept={{ ref: workOrderChoices, replays: workOrderReplays }}
               requestsOpening={requestsOpening}
               onRequestsOpened={clearRequestsOpening}

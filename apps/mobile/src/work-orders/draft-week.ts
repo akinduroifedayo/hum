@@ -499,11 +499,13 @@ export function editPreviewOf(
           : []),
       ],
     };
+  const capacity = (planned: number) =>
+    capacityRatioText(planned, preview.availableHours).replace(" h", "\u00a0h");
   return {
     preview,
     reading: pm ? weekPmLines(pm, to.day, { weekStart: ctx.weekStart }) : null,
     lines: [
-      `${preview.crew?.name ?? preview.shift.name} · ${shortDay(preview.day)} · ${capacityRatioText(preview.beforePlanned, preview.availableHours)} → ${capacityRatioText(preview.afterPlanned, preview.availableHours)}`,
+      `${preview.crew?.name ?? preview.shift.name} · ${shortDay(preview.day)} · ${capacity(preview.beforePlanned)} → ${capacity(preview.afterPlanned)}`,
       ...(preview.ready
         ? []
         : [

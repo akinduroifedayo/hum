@@ -18,6 +18,7 @@ import {
   recoverDecision,
   recoverMeter,
 } from "../src/meters/api.ts";
+import { planForecasts } from "../src/meters/copy.ts";
 import {
   metersOf,
   newestFirst,
@@ -224,6 +225,50 @@ describe("meters on the phone (#517)", () => {
     assert.equal(cycles?.history.readings.length, 0);
     assert.equal(cycles?.summary.last_confirmed, null);
     assert.equal(cycles?.noForecast, "few_readings");
+  });
+
+  it("projects linked PMs from synced readings and leaves an unused meter empty (#1129)", () => {
+    const pm = {
+      ...sync,
+      site_id: SITE,
+      asset_id: ASSET,
+      id: "66de81a2-a6cc-4b72-bea2-1a64a6c9c4d5",
+      code: "PM-0054",
+      title: "Check shaft seal",
+      mode: "fixed",
+      urgency: "normal",
+      cycle_index: 1,
+      meter_id: HOURS,
+      meter_interval: 200,
+      start_reading: 0,
+      next_due_reading: 200,
+    };
+    const store = openStore([
+      meterRow(CYCLES, "counter"),
+      readingRow("flagged-pump", HOURS, 10, 3, { flag: "lower" }),
+      { table: "pm", row: pm },
+      {
+        table: "pm",
+        row: {
+          ...pm,
+          id: "c3457d04-331d-4a32-ba51-0c7a9d30482b",
+          deleted_at: at(3),
+        },
+      },
+    ]);
+    const view = hoursOf(store);
+    assert.equal(view.average, 20);
+    assert.deepEqual(planForecasts(view, "UTC", now), [
+      { id: pm.id, text: "Check shaft seal · about Tue 8 Dec 2026" },
+    ]);
+    const stale = new Date(at(40));
+    assert.deepEqual(planForecasts(hoursOf(store, stale), "UTC", stale), [
+      { id: pm.id, text: "Check shaft seal" },
+    ]);
+    const unused = metersOf(store, SITE, ASSET, me, now).find(
+      (entry) => entry.meter.id === CYCLES,
+    );
+    assert.deepEqual(unused?.history.pm_plans, []);
   });
 
   it("records offline on the phone, then shows Hum's copy once it syncs", () => {

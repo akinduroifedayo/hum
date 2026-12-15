@@ -19,6 +19,7 @@ import {
   OTHER_KEY,
   type PickList,
   pickLists,
+  type RouteProgress,
   type SitePerson,
   type WorkOrderDetail,
 } from "@hum/session";
@@ -50,6 +51,7 @@ import {
   checkCloseOut,
   choosePick,
   closeOutChanges,
+  closeOutCheckpointLine,
   closeOutLayout,
   closeOutSummary,
   confirmedLine,
@@ -132,6 +134,7 @@ export function CloseOutEditor({
   onReconnect,
   onChecklistBlocked,
   checklistReady,
+  checkpointProgress,
   mayDecideDraft,
   saveForLater = false,
   ...shared
@@ -149,6 +152,7 @@ export function CloseOutEditor({
   /** Complete found blank required steps: the checklist marks them (#171). */
   onChecklistBlocked: () => void;
   checklistReady: boolean;
+  checkpointProgress?: RouteProgress | null;
   mayDecideDraft: boolean;
 }) {
   const {
@@ -168,6 +172,7 @@ export function CloseOutEditor({
     mayBuildChecklists,
   } = shared;
   const order = detail.work_order;
+  const route = madeFromPm(order) && order.asset_id === null;
   const checklistFor = {
     workType: order.work_type,
     mayAuthor: mayBuildChecklists,
@@ -206,6 +211,7 @@ export function CloseOutEditor({
   const layout = closeOutLayout(
     order.work_type,
     closeOutRowsView({ rule, closeOut: values, workedMs }),
+    route,
   );
   // Typing after Complete (Dismiss and type instead) saves and confirms, with no move.
   const completed = order.status === "complete";
@@ -670,7 +676,17 @@ export function CloseOutEditor({
         </>
       ) : null}
 
-      {layout.checklist || (checklist && checklist.total > 0) ? (
+      {route ? (
+        <div className="co-time-row">
+          <Icon id="checklist" size={16} />
+          <span className="co-time-label">{t("web.routes.checkpoints")}</span>
+          <span className="co-time-value co-muted">
+            {checkpointProgress
+              ? closeOutCheckpointLine(checkpointProgress)
+              : t("web.routes.closeOutProgressUnavailable")}
+          </span>
+        </div>
+      ) : layout.checklist || (checklist && checklist.total > 0) ? (
         <div className="co-time-row">
           <Icon id="checklist" size={16} />
           <span className="co-time-label">{closeOutFieldLabels.checklist}</span>
@@ -847,7 +863,11 @@ export function CloseOutSummary({
     closeOut,
     workedMs: workedMsOf(detail, nowIso),
   });
-  const layout = closeOutLayout(order.work_type, rowsView);
+  const layout = closeOutLayout(
+    order.work_type,
+    rowsView,
+    madeFromPm(order) && order.asset_id === null,
+  );
   const provenance: Partial<Record<ProvenanceField, string>> = provenanceLines(
     closeOut,
     detail.closeout_ai_fields,

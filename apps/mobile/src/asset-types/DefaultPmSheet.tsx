@@ -363,7 +363,7 @@ function EditSheet({
       )}
       <View style={styles.stepActions}>
         <TextAction
-          label={defaultPmFormText.addStep()}
+          label={pmCopy.addStep}
           icon="plus"
           onPress={() => {
             const next = addDefaultPmStep(form);

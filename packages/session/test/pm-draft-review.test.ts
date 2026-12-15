@@ -307,6 +307,13 @@ describe("the review", () => {
     );
     assert.equal(row("lead_days")?.editable, true);
     assert.deepEqual(row("lead_days")?.actions, []);
+    const lead = row("lead_days");
+    assert.equal(lead?.state === "no_support" && lead.hint, "Type it yourself");
+    const hours = row("estimated_hours");
+    assert.equal(
+      hours?.state === "no_support" && hours.hint,
+      "Type it yourself, or leave it empty",
+    );
   });
 
   test("a step or part nobody drafted or kept is left out, and places follow what shows", () => {

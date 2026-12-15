@@ -453,7 +453,21 @@ export function resetDraft(
           ...(preview.counts && reading ? { reading_id: reading.id } : {}),
         }
       : null;
-  return { errors, preview, decision };
+  const duePoints = history.pm_plans.map((plan) => {
+    const due = plan.next_due_reading;
+    return {
+      id: plan.id,
+      name: [plan.code, plan.title].filter(Boolean).join(" · "),
+      change:
+        preview && due !== null && plan.state !== "ended"
+          ? t("mobile.meters.duePointShift", {
+              before: numberText(due),
+              after: readingText(due + preview.shift, history.meter.unit),
+            })
+          : undefined,
+    };
+  });
+  return { errors, preview, decision, duePoints };
 }
 
 export interface MeterTyped {

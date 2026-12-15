@@ -65,6 +65,9 @@ export const plannerWeekCopy = {
     t("web.planner-week-copy.plannerWeekCopy.placementTitle", { code }),
   placementPlanTitle: (code: string) =>
     t("web.planner-week-copy.plannerWeekCopy.placementPlanTitle", { code }),
+  placementGroupApprovedNote: t(
+    "web.planner-week-copy.plannerWeekCopy.placementGroupApprovedNote",
+  ),
   placementApprovedNote: t(
     "web.planner-week-copy.plannerWeekCopy.placementApprovedNote",
   ),

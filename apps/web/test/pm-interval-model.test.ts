@@ -237,6 +237,26 @@ describe("the next due change", () => {
       },
     );
   });
+  it("ignores an old open-due hint when detail has no open order", () => {
+    const detail = pmDetail({
+      interval_days: 10,
+      start_on: "2026-11-06",
+      lead_days: 2,
+      next_due_on: "2026-12-26",
+      open_due_on: "2026-12-16",
+    });
+    const proposal = {
+      ...PROPOSAL,
+      from_interval_days: 10,
+      to_interval_days: 7,
+    };
+    assert.deepEqual(intervalNextDueAt(proposal, detail, at("2026-12-15")), {
+      kind: "points",
+      from: { due_on: "2026-12-26", due_reading: null },
+      to: { due_on: "2026-12-18", due_reading: null },
+      opens: false,
+    });
+  });
   it("moves a meter PM's due reading from its last confirmed reading", () => {
     const meter = (value: number) => ({
       interval_days: null,

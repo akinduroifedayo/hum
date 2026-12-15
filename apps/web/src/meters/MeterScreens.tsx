@@ -1,15 +1,21 @@
+import { t as sessionText } from "@hum/i18n/session";
 import { t } from "@hum/i18n/web";
 import {
   type AssetRow,
+  dayWithYear,
   filteredReadings,
   forecastAt,
   type Meter,
   type MeterForecast,
   type MeterHistory,
+  type MeterPmPlan,
+  type MeterPoint,
   type MeterSummary,
+  meterPmForecastOn,
   type MeterReading as Reading,
   type ReadingFilter,
   readingCounts,
+  siteToday,
   usageBarHeight,
   usageChart,
   usageScale,
@@ -159,6 +165,58 @@ function Forecast({
   );
 }
 
+function PlanForecasts({
+  plans,
+  forecast,
+  last,
+  today,
+}: {
+  plans: readonly MeterPmPlan[];
+  forecast: MeterForecast;
+  last: MeterPoint | null;
+  today: string;
+}) {
+  const facts = {
+    last_confirmed: last,
+    average_per_day: forecast.average,
+    no_forecast: forecast.none,
+  };
+  return plans.map((plan) => {
+    const on = meterPmForecastOn(plan, facts, today);
+    return (
+      <div key={plan.id} className="meter-plan-forecast">
+        {plan.title}
+        {on
+          ? ` · ${sessionText("session.pm-meter.preview.about", { date: dayWithYear(on) })}`
+          : null}
+      </div>
+    );
+  });
+}
+
+function AssetMeterForecast({
+  meter,
+  now,
+  today,
+}: {
+  meter: MeterSummary;
+  now: number;
+  today: string;
+}) {
+  const forecast = forecastAt(meter.recent_confirmed, now);
+  return (
+    <>
+      <PlanForecasts
+        plans={meter.pm_plans ?? []}
+        forecast={forecast}
+        last={meter.last_confirmed}
+        today={today}
+      />
+      <Forecast forecast={forecast} unit={meter.unit} />
+    </>
+  );
+}
+
 function MeterName({ meter }: { meter: Meter }) {
   return (
     <>
@@ -198,6 +256,7 @@ export function AssetMeters({ meters, timeZone }: PageProps) {
   const rows = list.saved?.value;
   useMinuteTick();
   const now = Date.now();
+  const today = siteToday(new Date(now), timeZone);
   return (
     <section className="asset-section meter-section">
       <div className="asset-section-title meter-section-head">
@@ -278,10 +337,7 @@ export function AssetMeters({ meters, timeZone }: PageProps) {
                   )}
                 </td>
                 <td className="meter-cell-forecast">
-                  <Forecast
-                    forecast={forecastAt(meter.recent_confirmed, now)}
-                    unit={meter.unit}
-                  />
+                  <AssetMeterForecast meter={meter} now={now} today={today} />
                 </td>
                 <td className="meter-cell-status">
                   {meter.flagged ? (
@@ -810,6 +866,7 @@ export function MeterPage({ asset, meters, timeZone }: PageProps) {
     now,
   );
   const last = history ? history.last_confirmed : selected.last_confirmed;
+  const plans = history?.pm_plans ?? selected.pm_plans;
   return (
     <div className="asset-page meter-page">
       <div className="meter-title-row">
@@ -835,6 +892,16 @@ export function MeterPage({ asset, meters, timeZone }: PageProps) {
         />
         <div>
           <dt>{t("web.meters.forecast")}</dt>
+          {plans?.length ? (
+            <dd>
+              <PlanForecasts
+                plans={plans}
+                forecast={forecast}
+                last={last}
+                today={siteToday(new Date(now), timeZone)}
+              />
+            </dd>
+          ) : null}
           <dd>
             <Forecast forecast={forecast} unit={meter.unit} />
           </dd>
@@ -843,7 +910,7 @@ export function MeterPage({ asset, meters, timeZone }: PageProps) {
               ? noForecastHelp(forecast.none)
               : t("web.meters.averageLabel")}
           </dd>
-          {history?.pm_plans.length === 0 ? (
+          {plans?.length === 0 ? (
             <dd className="meter-meta">{t("web.meters.noPM")}</dd>
           ) : null}
         </div>

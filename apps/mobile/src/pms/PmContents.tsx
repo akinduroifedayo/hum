@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/mobile";
 import {
   addPmPart,
   addPmStep,
@@ -6,6 +7,7 @@ import {
   type ChecklistTemplate,
   checklistStepKindLabels,
   checklistStepKinds,
+  type DocumentDetail,
   documentViewOf,
   editPmPart,
   editPmStep,
@@ -16,8 +18,10 @@ import {
   movePmStep,
   type OwnerDocuments,
   type PmCarriesRefusal,
+  type PmIssuedInstruction,
   type PmPartDraft,
   pmChecklistSections,
+  pmInstructionState,
   removePmPart,
   removePmStep,
   renamePmSection,
@@ -51,6 +55,7 @@ import {
 } from "../documents/work-order-documents.ts";
 import type { PmDetail } from "./api.ts";
 import {
+  linkedPmInstructions,
   listProblem,
   type PmInstructionItem,
   partRefusalAt,
@@ -272,6 +277,7 @@ function StepSheet({
   };
   return (
     <FormSheet
+      androidSystemInsets
       title={index === null ? pmCopy.newStep : pmCopy.editStep}
       confirm={{
         label: pmCopy.done,
@@ -396,6 +402,7 @@ function SectionSheet({
   };
   return (
     <FormSheet
+      androidSystemInsets
       title={pmCopy.sectionSheet}
       confirm={{
         label: pmCopy.done,
@@ -600,7 +607,10 @@ function SavedInstructions({
     data.api.detail(pmId),
   );
   const list = shown(documents.view);
-  const rows = list ? pmInstructionItems(list) : null;
+  const rows = list ? pmInstructionItems(list) : [];
+  const pm = shown(detail.view);
+  const linked = pm ? linkedPmInstructions(pm) : [];
+  const count = rows.length + linked.length;
   const open =
     route?.kind === "view" ? rows?.find((r) => r.id === route.id) : undefined;
   const reload = () => {
@@ -638,13 +648,22 @@ function SavedInstructions({
             retry={reload}
             rows={3}
           />
-          {rows && rows.length === 0 ? (
+          {list && !pm ? (
+            <RemoteState
+              view={detail.view}
+              subject="instructions"
+              timeZone={data.timeZone}
+              retry={reload}
+              rows={3}
+            />
+          ) : null}
+          {list && pm && count === 0 ? (
             <EmptyBlock
               title={pmCopy.noInstructionsTitle}
               body={pmCopy.noInstructionsBody}
             />
-          ) : rows ? (
-            <Section title={pmCopy.instructions} count={rows.length}>
+          ) : count > 0 ? (
+            <Section title={pmCopy.instructions} count={count}>
               {rows.map((row) => (
                 <InfoRow
                   key={row.id}
@@ -656,9 +675,16 @@ function SavedInstructions({
                   }}
                 />
               ))}
+              {linked.map((row) => (
+                <LinkedInstruction
+                  key={row.document_id}
+                  data={data}
+                  row={row}
+                />
+              ))}
             </Section>
           ) : null}
-          {rows?.some((row) => row.issued === null) ? (
+          {rows.some((row) => row.issued === null) ? (
             <View style={pad}>
               <Note
                 tone="amber"
@@ -716,6 +742,33 @@ function SavedInstructions({
         />
       ) : null}
     </>
+  );
+}
+
+function LinkedInstruction({
+  data,
+  row,
+}: {
+  data: PhonePms;
+  row: PmIssuedInstruction;
+}) {
+  const api = useDocumentsAccess()?.api;
+  const { view } = useRemote<DocumentDetail>(
+    data,
+    api ? `linked-pm-document:${row.document_id}` : "",
+    () =>
+      api?.detail(row.document_id) ?? Promise.resolve({ kind: "unreachable" }),
+  );
+  const source = shown(view)?.owner.name;
+  const sourceLine = source
+    ? t("mobile.pms.copy.linkedInstructionFrom", { source })
+    : t("mobile.pms.copy.linkedInstruction");
+  return (
+    <InfoRow
+      label={row.title}
+      detail={`${pmInstructionState(row)} · ${sourceLine}`}
+      plain
+    />
   );
 }
 

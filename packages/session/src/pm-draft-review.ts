@@ -840,7 +840,10 @@ function rowOf(
         ? pmDraftNoSupportNote(field.key, view.source.kind)
         : null,
     decidedBy: by,
-    hint: t("session.pm-draft-review.noSupportHint"),
+    hint:
+      isPlan(field.key) && REQUIRED.includes(field.key)
+        ? t("session.pm-draft-review.requiredNoSupportHint")
+        : t("session.pm-draft-review.noSupportHint"),
     actions: [],
     editable: may,
   };

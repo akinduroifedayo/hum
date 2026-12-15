@@ -15,7 +15,6 @@ import {
   AccessibilityInfo,
   Alert,
   KeyboardAvoidingView,
-  Modal,
   ScrollView,
   StyleSheet,
   View,
@@ -34,7 +33,7 @@ import {
   draftViewOf,
   editPreviewOf,
 } from "./draft-week.ts";
-import { ProposalMarker } from "./WeekParts";
+import { ProposalMarker, WeekTaskModal } from "./WeekParts";
 import { PmReading } from "./WeekPmParts";
 
 type OpenDraft = Extract<DraftState, { kind: "open" }>;
@@ -100,7 +99,7 @@ export function DraftWeekSheet({
     : undefined;
 
   return (
-    <Modal
+    <WeekTaskModal
       visible
       animationType={reduceMotion ? "fade" : "slide"}
       presentationStyle={platform === "ios" ? "pageSheet" : "fullScreen"}
@@ -442,7 +441,7 @@ export function DraftWeekSheet({
           </>
         )}
       </KeyboardAvoidingView>
-    </Modal>
+    </WeekTaskModal>
   );
 }
 

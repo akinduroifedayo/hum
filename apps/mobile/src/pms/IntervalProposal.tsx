@@ -1,8 +1,7 @@
 import {
-  type IntervalDialogWords,
   type IntervalProposalView,
   type IntervalShortRow,
-  intervalApproveDialog,
+  intervalApprovalComparison,
   intervalDecisionButtons,
   intervalDismissDialog,
   intervalHeading,
@@ -11,9 +10,11 @@ import {
   intervalNextDueLines,
   intervalOffline,
   intervalProposalHead,
+  intervalReadingDetails,
   intervalShortRows,
   intervalSpoken,
   intervalWhy,
+  pmControlText,
   pmDraftReviewCopy,
   pmNamed,
   type ReasonProblem,
@@ -21,7 +22,14 @@ import {
 } from "@hum/session";
 import { nativeLift, radius, spacing } from "@hum/tokens";
 import { Fragment, useEffect, useRef, useState } from "react";
-import { Alert, StyleSheet, View } from "react-native";
+import {
+  AccessibilityInfo,
+  Alert,
+  findNodeHandle,
+  type HostInstance,
+  StyleSheet,
+  View,
+} from "react-native";
 import {
   FormSheet,
   InfoRow,
@@ -31,7 +39,7 @@ import {
 } from "../asset-types/ui";
 import { Field, FieldGroup, Note, TextButton } from "../auth/ui";
 import { Icon } from "../shell/icons";
-import { HumText, useShell } from "../shell/ui";
+import { HumText, Press, useShell } from "../shell/ui";
 import type { PmDetail, PmIntervalWaiting } from "./api.ts";
 import { pmCopy } from "./copy.ts";
 import { AiChip, DraftCard, RowButton } from "./drafts/ui";
@@ -59,6 +67,7 @@ export function IntervalProposal({
   data,
   entry,
   onOpenWorkOrder,
+  covered,
   onApproved,
   onServerCopy,
   onMessage,
@@ -66,6 +75,7 @@ export function IntervalProposal({
   data: PhonePms;
   entry: PmEntry;
   onOpenWorkOrder: (id: string) => void;
+  covered: boolean;
   onApproved: (detail: PmDetail) => void;
   onServerCopy: (detail: PmDetail) => void;
   onMessage: (text: string) => void;
@@ -84,7 +94,20 @@ export function IntervalProposal({
     title: string;
     options: SheetOption[];
   } | null>(null);
+  const [reading, setReading] = useState<IntervalProposalView | null>(null);
+  const scrollY = useRef(0);
+  const evidenceOrder = useRef<string | null>(null);
   const card = intervalCardView(view, data.online);
+
+  const visit = (id: string) => {
+    evidenceOrder.current = id;
+    onOpenWorkOrder(id);
+  };
+  const resetEvidence = () => {
+    evidenceOrder.current = null;
+    scrollY.current = 0;
+  };
+  const readings = intervalReadingDetails(reading?.evidence.reading ?? null);
 
   const settle = (decided: IntervalDecided, proposal: IntervalProposalView) => {
     if (decided.kind === "note" || decided.kind === "reason") return;
@@ -102,6 +125,10 @@ export function IntervalProposal({
     Alert.alert(decided.title, decided.body, [{ text: pmCopy.done }]);
   };
   const openRow = (row: IntervalShortRow, proposal: IntervalProposalView) => {
+    if (row.kind === "reading" && proposal.evidence.reading) {
+      resetEvidence();
+      return setReading(proposal);
+    }
     const [only, ...more] = row.records;
     if (only && more.length === 0) return onOpenWorkOrder(only.id);
     setPicking({
@@ -119,7 +146,10 @@ export function IntervalProposal({
             entry={entry}
             proposal={card.proposal}
             onOpen={(row) => openRow(row, card.proposal)}
-            onAsk={(move) => setAsking({ move, proposal: card.proposal })}
+            onAsk={(move) => {
+              resetEvidence();
+              setAsking({ move, proposal: card.proposal });
+            }}
           />
         </View>
       ) : card.kind === "offline" ? (
@@ -131,15 +161,44 @@ export function IntervalProposal({
           <LoadFailed onRetry={retry} />
         </View>
       ) : null}
-      {asking ? (
+      {asking && !covered ? (
         <DecisionSheet
           data={data}
           entry={entry}
           move={asking.move}
           proposal={asking.proposal}
           onDecided={(decided) => settle(decided, asking.proposal)}
-          onClose={() => setAsking(null)}
+          onClose={() => {
+            resetEvidence();
+            setAsking(null);
+          }}
+          onOpenRecord={visit}
+          scrollY={scrollY}
+          evidenceOrder={evidenceOrder}
         />
+      ) : null}
+      {readings && !covered ? (
+        <FormSheet
+          title={
+            reading
+              ? (intervalShortRows(reading.evidence).find(
+                  (row) => row.kind === "reading",
+                )?.label ?? readings.title)
+              : readings.title
+          }
+          bottom
+          scrollY={scrollY}
+          onClose={() => {
+            resetEvidence();
+            setReading(null);
+          }}
+        >
+          <ReadingRows
+            readings={readings}
+            onOpen={visit}
+            focusId={evidenceOrder.current}
+          />
+        </FormSheet>
       ) : null}
       {picking ? (
         <OptionSheet
@@ -305,6 +364,9 @@ function DecisionSheet({
   proposal,
   onDecided,
   onClose,
+  onOpenRecord,
+  scrollY,
+  evidenceOrder,
 }: {
   data: PhonePms;
   entry: PmEntry;
@@ -312,15 +374,21 @@ function DecisionSheet({
   proposal: IntervalProposalView;
   onDecided: (decided: IntervalDecided) => void;
   onClose: () => void;
+  onOpenRecord: (id: string) => void;
+  scrollY: { current: number };
+  evidenceOrder: { current: string | null };
 }) {
   const { colors } = useShell();
   const { online } = data;
   const approving = move === "approve";
-  const [asked] = useState<IntervalDialogWords & { reason?: string }>(() =>
-    approving
-      ? intervalApproveDialog(proposal, intervalNextDue(proposal, entry, data))
-      : intervalDismissDialog(proposal),
-  );
+  const approval = approving
+    ? intervalApprovalComparison(
+        proposal,
+        online ? intervalNextDue(proposal, entry, data) : null,
+      )
+    : null;
+  const dismissal = approving ? null : intervalDismissDialog(proposal);
+  const cancel = pmControlText.cancel();
   const [reason, setReason] = useState("");
   const [problem, setProblem] = useState<ReasonProblem | null>(null);
   const [note, setNote] = useState<string | null>(null);
@@ -359,17 +427,18 @@ function DecisionSheet({
     <FormSheet
       title={intervalDecisionButtons()[move]}
       bottom
+      scrollY={scrollY}
       footer={
         <>
           <WideButton
-            label={asked.confirm}
+            label={dismissal?.confirm ?? approval?.confirm ?? ""}
             icon={approving ? "check" : undefined}
             busy={busy}
             disabled={!online || (!approving && reason.trim() === "")}
             onPress={confirm}
           />
           <WideButton
-            label={asked.cancel}
+            label={cancel}
             tone="text"
             disabled={busy}
             onPress={onClose}
@@ -380,35 +449,76 @@ function DecisionSheet({
     >
       <View style={styles.sheet}>
         <View style={styles.sheetHead}>
+          {approval ? (
+            <HumText type="body" color={colors.textSecondary}>
+              {pmNamed(entry.node.pm)}
+            </HumText>
+          ) : null}
           <HumText
             type="title-section"
             color={colors.textPrimary}
             accessibilityRole="header"
           >
-            {asked.title}
+            {approval?.title ?? dismissal?.title}
           </HumText>
-          <HumText type="body-large" color={colors.textPrimary}>
-            {pmNamed(entry.node.pm)}
-          </HumText>
+          {dismissal ? (
+            <HumText type="body-large" color={colors.textPrimary}>
+              {pmNamed(entry.node.pm)}
+            </HumText>
+          ) : null}
         </View>
-        <HumText type="body" color={colors.textSecondary}>
-          {asked.body}
-        </HumText>
-        {asked.reason ? (
-          <FieldGroup>
-            <Field
-              label={asked.reason}
-              value={reason}
-              onChangeText={(text) => {
-                setReason(text);
-                setProblem(null);
-              }}
-              error={problem ? reasonProblemText(problem) : undefined}
-              editable={!busy}
-              multiline
-              autoFocus
+        {approval ? (
+          <>
+            <ApprovalSchedule approval={approval} />
+            {approval.dueNote ? (
+              <HumText type="body" color={colors.textSecondary}>
+                {approval.dueNote}
+              </HumText>
+            ) : null}
+            {approval.opens ? (
+              <HumText type="body" color={colors.textSecondary}>
+                {approval.opens}
+              </HumText>
+            ) : null}
+            <ReadingRows
+              readings={intervalReadingDetails(proposal.evidence.reading)}
+              onOpen={onOpenRecord}
+              focusId={evidenceOrder.current}
             />
-          </FieldGroup>
+            <View style={styles.sheetHead}>
+              <HumText
+                type="body"
+                color={colors.textPrimary}
+                style={styles.strong}
+              >
+                {approval.keepsOrders}
+              </HumText>
+              <HumText type="body" color={colors.textSecondary}>
+                {approval.saved}
+              </HumText>
+            </View>
+          </>
+        ) : null}
+        {dismissal ? (
+          <>
+            <HumText type="body" color={colors.textSecondary}>
+              {dismissal.body}
+            </HumText>
+            <FieldGroup>
+              <Field
+                label={dismissal.reason}
+                value={reason}
+                onChangeText={(text) => {
+                  setReason(text);
+                  setProblem(null);
+                }}
+                error={problem ? reasonProblemText(problem) : undefined}
+                editable={!busy}
+                multiline
+                autoFocus
+              />
+            </FieldGroup>
+          </>
         ) : null}
         {online ? null : (
           <Note
@@ -420,6 +530,154 @@ function DecisionSheet({
         {note ? <Note tone="redline" icon="alert" body={note} /> : null}
       </View>
     </FormSheet>
+  );
+}
+
+function ApprovalSchedule({
+  approval,
+}: {
+  approval: ReturnType<typeof intervalApprovalComparison>;
+}) {
+  const { colors, fontScale } = useShell();
+  const stacked = fontScale >= 1.3;
+  return (
+    <View style={[styles.comparison, { backgroundColor: colors.surface }]}>
+      {stacked ? (
+        <HumText type="body" color={colors.textSecondary}>
+          {approval.schedule}
+        </HumText>
+      ) : (
+        <View style={styles.columns}>
+          {[approval.schedule, approval.current, approval.version].map(
+            (label) => (
+              <HumText
+                key={label}
+                type="body"
+                color={colors.textSecondary}
+                style={styles.fill}
+              >
+                {label}
+              </HumText>
+            ),
+          )}
+        </View>
+      )}
+      {approval.rows.map(({ label, from, to }) => (
+        <View
+          key={label}
+          accessible
+          accessibilityLabel={`${label}, ${approval.current} ${from}, ${approval.version} ${to}`}
+          style={[
+            styles.comparisonRow,
+            stacked ? styles.stacked : styles.columns,
+            { borderTopColor: colors.hairline },
+          ]}
+        >
+          <HumText
+            type="body"
+            color={colors.textSecondary}
+            style={stacked ? undefined : styles.fill}
+          >
+            {label}
+          </HumText>
+          <HumText
+            type="body-large"
+            color={colors.textPrimary}
+            style={stacked ? undefined : styles.fill}
+          >
+            {stacked ? `${approval.current} · ${from}` : from}
+          </HumText>
+          <HumText
+            type="body-large"
+            color={colors.textPrimary}
+            style={stacked ? styles.strong : [styles.fill, styles.strong]}
+          >
+            {stacked ? `${approval.version} · ${to}` : to}
+          </HumText>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+function ReadingRows({
+  readings,
+  onOpen,
+  focusId,
+}: {
+  readings: ReturnType<typeof intervalReadingDetails>;
+  onOpen: (id: string) => void;
+  focusId: string | null;
+}) {
+  const { colors, fontScale } = useShell();
+  const focused = useRef<HostInstance | null>(null);
+  useEffect(() => {
+    if (!focusId) return;
+    const frame = requestAnimationFrame(() => {
+      const tag = findNodeHandle(focused.current);
+      if (tag != null) AccessibilityInfo.setAccessibilityFocus(tag);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [focusId]);
+  if (!readings) return null;
+  const stacked = fontScale >= 1.3;
+  return (
+    <View style={styles.sheetHead}>
+      <HumText
+        type="title-section"
+        color={colors.textPrimary}
+        accessibilityRole="header"
+      >
+        {readings.title}
+      </HumText>
+      <HumText type="body" color={colors.textSecondary}>
+        {readings.summary}
+      </HumText>
+      <View style={[styles.readings, { backgroundColor: colors.surface }]}>
+        {readings.records.map(
+          ({ id, day, value, order, outside, label }, i) => (
+            <Press
+              key={id}
+              ref={focusId === id ? focused : undefined}
+              label={label}
+              role="link"
+              onPress={() => onOpen(id)}
+              style={[
+                styles.reading,
+                stacked ? styles.stacked : styles.columns,
+                {
+                  borderTopWidth: i === 0 ? 0 : StyleSheet.hairlineWidth,
+                  borderTopColor: colors.hairline,
+                },
+              ]}
+            >
+              <HumText
+                type="body"
+                color={colors.textSecondary}
+                style={stacked ? undefined : styles.fill}
+              >
+                {day}
+              </HumText>
+              <HumText
+                type="body-large"
+                color={outside ? colors.amberText : colors.textPrimary}
+                style={stacked ? styles.strong : [styles.fill, styles.strong]}
+              >
+                {value}
+              </HumText>
+              <HumText
+                type="body"
+                color={colors.textPrimary}
+                style={stacked ? undefined : styles.fill}
+              >
+                {order}
+              </HumText>
+              <Icon name="chevron-right" size={16} color={colors.textMuted} />
+            </Press>
+          ),
+        )}
+      </View>
+    </View>
   );
 }
 
@@ -437,4 +695,18 @@ const styles = StyleSheet.create({
   line: { height: StyleSheet.hairlineWidth, marginLeft: spacing.lg },
   sheet: { gap: spacing.lg },
   sheetHead: { gap: spacing.unit },
+  comparison: {
+    borderRadius: radius.sheet,
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.md,
+    gap: spacing.sm,
+  },
+  comparisonRow: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    paddingVertical: spacing.md,
+  },
+  columns: { flexDirection: "row", gap: spacing.sm, alignItems: "flex-start" },
+  stacked: { gap: spacing.unit },
+  readings: { borderRadius: radius.sheet, paddingHorizontal: spacing.lg },
+  reading: { paddingVertical: spacing.md, minHeight: 44 },
 });

@@ -32,6 +32,7 @@ import {
   type ReadinessCheckName,
   readinessCheckLabels,
   readinessCount,
+  routeProgress,
   type Session,
   shownAt,
   siteClock,
@@ -287,6 +288,7 @@ export interface WorkOrdersPageProps {
   onOpenAsset: (id: string) => void;
   /** Opens the PM a work order was made from (#518). */
   onOpenPm?: (id: string) => void;
+  pmEvidenceBack?: { orderId: string; label: string; onBack: () => void };
   /** Opens the exact PM version an order carries, with Back to the order (#521). */
   onOpenPmVersion?: (
     id: string,
@@ -327,6 +329,7 @@ export function WorkOrdersPage({
   onWorkOrdersOpened,
   onOpenAsset,
   onOpenPm,
+  pmEvidenceBack,
   onOpenPmVersion,
   onDowntimeChanged,
   onCrews,
@@ -1306,6 +1309,15 @@ export function WorkOrdersPage({
         key={order.id}
         {...closeOutShared}
         mayDecideDraft={confirmation.role === "edit"}
+        checkpointProgress={
+          checklist.load.kind === "loaded" &&
+          checklist.load.record.checkpoints.length > 0
+            ? routeProgress(
+                checklist.load.record.checkpoints,
+                checklist.load.record.checkpointResults,
+              )
+            : null
+        }
         onCancel={() => setClosingOut(null)}
         onCompleted={() => {
           setClosingOut(null);
@@ -1570,26 +1582,34 @@ export function WorkOrdersPage({
                 <button
                   type="button"
                   className="at-crumb wo-crumb-link"
-                  onClick={() => setSelected(null)}
+                  onClick={
+                    pmEvidenceBack?.orderId === selected
+                      ? pmEvidenceBack.onBack
+                      : () => setSelected(null)
+                  }
                 >
-                  {words.workOrders}
+                  {pmEvidenceBack?.orderId === selected
+                    ? pmEvidenceBack.label
+                    : words.workOrders}
                 </button>
               </li>
               {order && crumb ? (
                 <>
-                  <li className="wo-crumb-view">
-                    <button
-                      type="button"
-                      className="at-crumb wo-crumb-link"
-                      title={crumb.label}
-                      onClick={() => {
-                        setShown(crumb.view);
-                        setSelected(null);
-                      }}
-                    >
-                      {crumb.label}
-                    </button>
-                  </li>
+                  {pmEvidenceBack?.orderId === selected ? null : (
+                    <li className="wo-crumb-view">
+                      <button
+                        type="button"
+                        className="at-crumb wo-crumb-link"
+                        title={crumb.label}
+                        onClick={() => {
+                          setShown(crumb.view);
+                          setSelected(null);
+                        }}
+                      >
+                        {crumb.label}
+                      </button>
+                    </li>
+                  )}
                   <li aria-current="page">
                     <span className="at-crumb wo-crumb-id">
                       {codeOf(order)}

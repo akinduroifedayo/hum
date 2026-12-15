@@ -466,14 +466,11 @@ describe("PM page with meter triggers (#519)", () => {
         { kind: "page", id: PM },
         { detail: detailOf(pmRow(), { outcomes: [outcome] }) },
       );
-      const from = shown.indexOf("Last recorded outcome");
+      const from = shown.indexOf("Last outcome");
       return shown.slice(from, from + 220);
     };
     const failed = cell({ ...ran, failed_steps: 3 });
-    assert.match(
-      failed,
-      /^Last recorded outcome Complete with 3 failed steps Late · /,
-    );
+    assert.match(failed, /^Last outcome Complete with 3 failed steps Late · /);
     assert.match(failed, /Tue 3 Nov 2026 at 14,020 hr/);
     assert.match(failed, /governed: /);
     assert.equal(cell({ ...ran, failed_steps: 0 }), cell(ran));

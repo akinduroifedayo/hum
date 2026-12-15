@@ -14,6 +14,7 @@ import {
   intervalOffline,
   intervalProposalFoot,
   intervalProposalHead,
+  intervalReadingDetails,
   intervalShortRows,
   intervalSides,
   intervalSpoken,
@@ -21,6 +22,7 @@ import {
   pmAfterSave,
   pmControlText,
   pmDraftReviewCopy,
+  pmNamed,
 } from "@hum/session";
 import { type ReactNode, useCallback, useId, useState } from "react";
 import { Badge } from "@/badge.tsx";
@@ -35,6 +37,7 @@ import {
 import type { PmDetail } from "../pms-api.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { LoadFailedPill, TryAgain } from "../shell/States.tsx";
+import { IntervalReadingLinks } from "./IntervalReadingLinks.tsx";
 import { type IntervalLeft, PmIntervalDialog } from "./PmIntervalDialogs.tsx";
 import { useWidth } from "./pm-drafts/use-width.ts";
 import { type Pms, usePmRead } from "./usePms.ts";
@@ -96,11 +99,17 @@ function OpenRecords({
 function WideRow({
   row,
   onOpen,
+  readings,
+  focusReading,
+  onOpenReading,
 }: {
   row: IntervalEvidenceRow;
   onOpen: (id: string) => void;
+  readings: ReturnType<typeof intervalReadingDetails>;
+  focusReading?: string;
+  onOpenReading: (id: string) => void;
 }) {
-  const [shown, setShown] = useState(false);
+  const [shown, setShown] = useState(focusReading !== undefined);
   const id = useId();
   return (
     <li className="pm-interval-row">
@@ -136,7 +145,15 @@ function WideRow({
       ) : null}
       {row.open && shown ? (
         <span id={id} className="pm-interval-records is-revealed">
-          <Chips records={row.records} onOpen={onOpen} />
+          {readings ? (
+            <IntervalReadingLinks
+              readings={readings}
+              onOpen={onOpenReading}
+              focusId={focusReading}
+            />
+          ) : (
+            <Chips records={row.records} onOpen={onOpen} />
+          )}
         </span>
       ) : null}
     </li>
@@ -146,11 +163,17 @@ function WideRow({
 function NarrowRow({
   row,
   onOpen,
+  readings,
+  focusReading,
+  onOpenReading,
 }: {
   row: ReturnType<typeof intervalShortRows>[number];
   onOpen: (id: string) => void;
+  readings: ReturnType<typeof intervalReadingDetails>;
+  focusReading?: string;
+  onOpenReading: (id: string) => void;
 }) {
-  const [shown, setShown] = useState(false);
+  const [shown, setShown] = useState(focusReading !== undefined);
   const id = useId();
   return (
     <li className="pm-interval-row">
@@ -166,7 +189,15 @@ function NarrowRow({
       ) : null}
       {shown ? (
         <span id={id} className="pm-interval-records is-revealed">
-          <Chips records={row.records} onOpen={onOpen} />
+          {readings ? (
+            <IntervalReadingLinks
+              readings={readings}
+              onOpen={onOpenReading}
+              focusId={focusReading}
+            />
+          ) : (
+            <Chips records={row.records} onOpen={onOpen} />
+          )}
         </span>
       ) : null}
     </li>
@@ -192,16 +223,21 @@ function ProposalCard({
   mayDecide,
   onDecide,
   onOpenWorkOrder,
+  onOpenReading,
+  focusReading,
 }: {
   proposal: IntervalProposalView;
   nextDue: IntervalNextDue | null;
   mayDecide: boolean;
   onDecide: (decision: IntervalDecision) => void;
   onOpenWorkOrder: (id: string) => void;
+  onOpenReading: (id: string) => void;
+  focusReading?: string;
 }) {
   const narrow = useWidth() === "narrow";
   const titleId = useId();
   const { evidence } = proposal;
+  const readings = intervalReadingDetails(evidence.reading);
   const words = intervalDecisionButtons();
   const sides = intervalHeading(proposal);
   const evidenceHead = intervalEvidenceHead(proposal.evidence_count);
@@ -259,10 +295,24 @@ function ProposalCard({
       <ul className="pm-interval-rows" aria-label={evidenceHead}>
         {narrow
           ? intervalShortRows(evidence).map((row) => (
-              <NarrowRow key={row.kind} row={row} onOpen={onOpenWorkOrder} />
+              <NarrowRow
+                key={row.kind}
+                row={row}
+                onOpen={onOpenWorkOrder}
+                readings={row.kind === "reading" ? readings : null}
+                onOpenReading={onOpenReading}
+                focusReading={row.kind === "reading" ? focusReading : undefined}
+              />
             ))
           : intervalEvidenceRows(evidence).map((row) => (
-              <WideRow key={row.kind} row={row} onOpen={onOpenWorkOrder} />
+              <WideRow
+                key={row.kind}
+                row={row}
+                onOpen={onOpenWorkOrder}
+                readings={row.kind === "reading" ? readings : null}
+                onOpenReading={onOpenReading}
+                focusReading={row.kind === "reading" ? focusReading : undefined}
+              />
             ))}
       </ul>
       {narrow ? buttons : null}
@@ -341,6 +391,27 @@ export function PmIntervalProposal({
     mayBuild: pms.may.build,
     deniedId,
   });
+  const evidenceReturn =
+    pms.intervalEvidenceReturn?.siteId === siteId &&
+    card.kind === "card" &&
+    pms.intervalEvidenceReturn.proposalId === card.proposal.id
+      ? pms.intervalEvidenceReturn
+      : null;
+  const activeDecision =
+    deciding ??
+    (evidenceReturn?.from === "approval" &&
+    card.kind === "card" &&
+    card.mayDecide
+      ? { decision: "approve" as const, proposal: card.proposal }
+      : null);
+  const visitEvidence = (
+    orderId: string,
+    proposalId: string,
+    from: "approval" | "readings",
+  ) => {
+    pms.setIntervalEvidenceReturn({ siteId, proposalId, orderId, from });
+    onOpenWorkOrder(orderId);
+  };
   const nextDueOf = (proposal: IntervalProposalView) =>
     intervalNextDueAt(proposal, detail, {
       now: new Date(),
@@ -358,9 +429,10 @@ export function PmIntervalProposal({
 
   function left(decision: IntervalDecision, answer: IntervalLeft) {
     setDeciding(null);
+    pms.setIntervalEvidenceReturn(null);
     if (answer.kind === "signed_out") return pms.onSignedOut();
     if (answer.kind === "refused" && answer.refusal.kind === "not_allowed") {
-      setDeniedId(deciding?.proposal.id ?? null);
+      setDeniedId(activeDecision?.proposal.id ?? null);
       pms.deny("build");
       notify(t("web.pms.intervalNotAllowed"));
       return;
@@ -417,25 +489,51 @@ export function PmIntervalProposal({
           mayDecide={card.mayDecide}
           onDecide={(decision) => {
             setNotice(null);
+            pms.setIntervalEvidenceReturn(null);
             setDeciding({ decision, proposal: card.proposal });
           }}
           onOpenWorkOrder={onOpenWorkOrder}
+          onOpenReading={(orderId) =>
+            visitEvidence(orderId, card.proposal.id, "readings")
+          }
+          focusReading={
+            evidenceReturn?.from === "readings"
+              ? evidenceReturn.orderId
+              : undefined
+          }
         />
       ) : null}
-      {deciding ? (
+      {activeDecision ? (
         <PmIntervalDialog
-          decision={deciding.decision}
-          proposal={deciding.proposal}
-          nextDue={nextDueOf(deciding.proposal)}
+          decision={activeDecision.decision}
+          proposal={activeDecision.proposal}
+          nextDue={nextDueOf(activeDecision.proposal)}
           online={online}
           send={(reason) =>
-            deciding.decision === "approve"
-              ? api.approveInterval(siteId, id, deciding.proposal.id)
-              : api.dismissInterval(siteId, id, deciding.proposal.id, reason)
+            activeDecision.decision === "approve"
+              ? api.approveInterval(siteId, id, activeDecision.proposal.id)
+              : api.dismissInterval(
+                  siteId,
+                  id,
+                  activeDecision.proposal.id,
+                  reason,
+                )
           }
           reads={reads}
-          onLeft={(answer) => left(deciding.decision, answer)}
-          onClose={() => setDeciding(null)}
+          onLeft={(answer) => left(activeDecision.decision, answer)}
+          pmName={pmNamed(detail.pm)}
+          onOpenReading={(orderId) =>
+            visitEvidence(orderId, activeDecision.proposal.id, "approval")
+          }
+          focusReading={
+            evidenceReturn?.from === "approval"
+              ? evidenceReturn.orderId
+              : undefined
+          }
+          onClose={() => {
+            setDeciding(null);
+            pms.setIntervalEvidenceReturn(null);
+          }}
         />
       ) : null}
     </>

@@ -35,6 +35,7 @@ export type ReportNotice =
   | { tone: "amber"; body: string; retryAt: number; time: string };
 
 export function ReportProblemSheet({
+  origin,
   siteName,
   place,
   photoLimit,
@@ -42,6 +43,7 @@ export function ReportProblemSheet({
   onClose,
   onSend,
 }: {
+  origin: "qr" | "asset";
   siteName: string | null;
   place: RequestForm["place"] | null;
   photoLimit: number;
@@ -69,6 +71,12 @@ export function ReportProblemSheet({
   const valid = requestDescriptionProblem(description) === null;
   const hasRoom = photos.length < photoLimit;
   const title = t("mobile.requests.report.title");
+  const source =
+    origin === "asset"
+      ? siteName
+      : siteName
+        ? t("mobile.requests.report.openedAt", { site: siteName })
+        : t("mobile.requests.report.opened");
   const prompt = t("mobile.requests.mine.description");
   const limit = error?.tone === "amber" ? error : null;
   useEffect(() => {
@@ -153,11 +161,11 @@ export function ReportProblemSheet({
               { paddingBottom: (bottom ?? 0) + spacing.lg },
             ]}
           >
-            <HumText type="meta" color={colors.textSecondary}>
-              {siteName
-                ? t("mobile.requests.report.openedAt", { site: siteName })
-                : t("mobile.requests.report.opened")}
-            </HumText>
+            {source ? (
+              <HumText type="meta" color={colors.textSecondary}>
+                {source}
+              </HumText>
+            ) : null}
             <HumText
               type="title-page"
               color={colors.textPrimary}

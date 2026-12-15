@@ -405,11 +405,22 @@ export function ResetSheet({
               plain
             />
           ) : null}
-          <InfoRow
-            label={t("mobile.meters.duePoints")}
-            detail={t("mobile.meters.noPM")}
-            plain
-          />
+          {draft.duePoints.length ? (
+            draft.duePoints.map((point) => (
+              <InfoRow
+                key={point.id}
+                label={point.name}
+                detail={point.change}
+                plain
+              />
+            ))
+          ) : (
+            <InfoRow
+              label={t("mobile.meters.duePoints")}
+              detail={t("mobile.meters.noPM")}
+              plain
+            />
+          )}
         </Section>
       </BusyForm>
     </FormSheet>
