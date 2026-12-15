@@ -52,11 +52,12 @@ function LabelGate({ api, token }: { api: RequestsApi; token: string }) {
   }, [api, token]);
   useEffect(read, [read]);
 
-  if (
-    signingIn ||
-    (lookup.kind === "answered" && lookup.label.outcome === "open")
-  )
-    return <AuthApp />;
+  const onSignedIn = useCallback(() => {
+    setSigningIn(false);
+    read();
+  }, [read]);
+
+  if (signingIn) return <AuthApp onSignedIn={onSignedIn} />;
   if (lookup.kind === "loading") return <LoadingPage />;
   if (lookup.kind === "failed")
     return (
@@ -72,7 +73,7 @@ function LabelGate({ api, token }: { api: RequestsApi; token: string }) {
   const { label } = lookup;
   switch (label.outcome) {
     case "open":
-      return null;
+      return <AuthApp />;
     case "form":
       return <FormPage api={api} token={token} form={label.form} />;
     case "label_limit":
