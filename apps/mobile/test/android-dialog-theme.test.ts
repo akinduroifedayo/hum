@@ -86,7 +86,28 @@ describe("Android dialog theme (49-34, standalone builds)", () => {
       activity,
       /super.onConfigurationChanged\(config\)\s+applyHumSystemAppearance\(\)/,
     );
-    assert.match(activity, /ThemeCompat.rebase\(theme\)/);
+    assert.match(
+      activity,
+      /ThemeCompat.rebase\(theme\)\s+refreshHumAlertColors\(\)/,
+    );
+    assert.match(
+      activity,
+      /filterIsInstance<com.facebook.react.modules.dialog.AlertFragment>/,
+    );
+    assert.match(
+      activity,
+      /setBackgroundDrawable\(getDrawable\(R.drawable.hum_dialog_background\)\)/,
+    );
+    assert.match(activity, /setTextColor\(getColor\(R.color.humDialogText\)\)/);
+    assert.match(
+      activity,
+      /setTextColor\(getColor\(R.color.humDialogTextSecondary\)\)/,
+    );
+    assert.match(activity, /getColor\(R.color.humDialogAccent\)/);
+    assert.match(
+      activity,
+      /dialog.getButton\(button\)\?\.setTextColor\(accent\)/,
+    );
     assert.match(activity, /isAppearanceLightNavigationBars = !dark/);
     assert.equal(plugin.applySystemAppearance(activity), activity);
   });
