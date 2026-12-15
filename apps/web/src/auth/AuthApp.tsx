@@ -143,7 +143,7 @@ function Sheet({
 }
 
 /** Signed out, first run and signed in, on the server's word. */
-export function AuthApp() {
+export function AuthApp({ onSignedIn }: { onSignedIn?: () => void }) {
   const api = useMemo(() => createAuthApi(), []);
   const sitesApi = useMemo(() => createSitesApi(), []);
   const linksApi = useMemo(() => createLinksApi(), []);
@@ -249,6 +249,11 @@ export function AuthApp() {
     if (state.lastSite) saveLastSite(store, state.lastSite);
   }, [store, state.lastSite]);
 
+  const continueSignedIn = screen.kind === "signed_in" ? onSignedIn : undefined;
+  useEffect(() => {
+    continueSignedIn?.();
+  }, [continueSignedIn]);
+
   const pausedFor =
     screen.kind === "sign_in" && screen.note?.kind === "paused"
       ? screen.note.email
@@ -262,7 +267,8 @@ export function AuthApp() {
     return () => clearTimeout(timer);
   }, [pausedFor]);
 
-  const entering = screen.kind === "signed_in" && screen.leaving !== null;
+  const entering =
+    screen.kind === "signed_in" && !continueSignedIn && screen.leaving !== null;
   useEffect(() => {
     if (!entering) return;
     const timer = setTimeout(() => dispatch({ type: "entered" }), ENTER_MS);
@@ -336,7 +342,8 @@ export function AuthApp() {
       .then((result) => dispatch({ type: "session_reread", result }));
   }, [api]);
 
-  const view = screen.kind === "signed_in" ? screen.view : null;
+  const view =
+    screen.kind === "signed_in" && !continueSignedIn ? screen.view : null;
   const personId = view?.person.id;
   useEffect(() => {
     if (!personId) return;
@@ -445,6 +452,8 @@ export function AuthApp() {
         />
       </div>
     ) : null;
+
+  if (continueSignedIn) return null;
 
   const guest = session?.guest;
   if (screen.kind === "signed_in" && session && guest)
