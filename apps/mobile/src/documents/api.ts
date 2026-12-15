@@ -100,6 +100,7 @@ function ownerOf(value: unknown): DocumentOwner {
     kind: v.kind as DocumentOwnerKind,
     id: text(v.id),
     name: recordText(v.name_message_key, text(v.name)),
+    ...(typeof v.code === "string" ? { code: v.code } : {}),
     ...(typeof v.name_message_key === "string"
       ? { name_message_key: v.name_message_key }
       : {}),

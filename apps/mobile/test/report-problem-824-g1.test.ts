@@ -21,6 +21,45 @@ import {
 // where both fit) shows whole between the sheet header and the pinned bar,
 // and as typed lines grow it, its last line stays above the bar.
 
+describe("Report a problem shows its actual entry point (#1136)", () => {
+  for (const [origin, siteName, expected] of [
+    ["qr", "Dallas Plant 02", "Opened from QR scan · Dallas Plant 02"],
+    ["qr", null, "Opened from QR scan"],
+    ["asset", "Dallas Plant 02", "Dallas Plant 02"],
+    ["asset", null, null],
+  ] as const) {
+    it(`shows the right source for ${origin} with ${siteName ? "a site" : "no site"}`, () => {
+      const scene = reportScene({
+        platform: "android",
+        fontScale: 1,
+        props: {
+          origin,
+          siteName,
+          place: null,
+          photoLimit: 5,
+          paused: false,
+          onClose: () => {},
+          onSend: async () => null,
+        },
+      });
+      try {
+        const visible = scene
+          .show()
+          .parts.filter((part) => part.type === "HumText")
+          .map((part) => part.props.children)
+          .filter(
+            (words) =>
+              typeof words === "string" &&
+              (words.includes("Opened from QR scan") || words === siteName),
+          );
+        assert.deepEqual(visible, expected === null ? [] : [expected]);
+      } finally {
+        scene.unmount();
+      }
+    });
+  }
+});
+
 const iosScales = [1, 2.143, 2.643];
 const cases: { platform: Platform; fontScale: number; scheme: Scheme }[] = [
   ...iosScales.flatMap((fontScale) =>

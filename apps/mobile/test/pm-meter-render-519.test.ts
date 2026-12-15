@@ -23,6 +23,7 @@ import {
   triggers,
 } from "./pm-meter-519-samples.ts";
 import { type Drawn, h, mount, type World } from "./render-bar.ts";
+import { frame } from "./yoga-style.ts";
 
 // The #519 phone pieces drawn with the invented sample, as #1029's screens
 // would place them. The shared parts (fields, notes, sheets, pills) are
@@ -342,10 +343,14 @@ describe("setup: trigger cards and blocks", () => {
 });
 
 describe("setup: the schedule preview", () => {
-  const draw = (preview: unknown, platform: World["platform"] = "ios") =>
+  const draw = (
+    preview: unknown,
+    platform: World["platform"] = "ios",
+    size: Pick<World, "width" | "fontScale"> = { width: 390, fontScale: 1 },
+  ) =>
     last(
       mount(
-        world(platform),
+        { ...world(platform), ...size },
         "pms/PmMeterPreview.tsx",
         "PmMeterPreview",
         extra,
@@ -403,6 +408,50 @@ describe("setup: the schedule preview", () => {
       outlook: { kind: "no_forecast", reason: "few_readings" },
     });
     assert.equal(named(drawn, "RowPill").length, 0);
+  });
+
+  it("keeps each date and reading in its trigger column as text wraps (#1135)", () => {
+    const p = meterPreview(
+      pickMeter(
+        draft({ trigger: "both", meter_interval: "500" }),
+        meters,
+        RUN_HOURS,
+      ),
+      at,
+    );
+    assert.ok(p.kind === "triggers");
+    const table = text.triggerPreviewTable(p, "hr");
+    for (const platform of ["ios", "android"] as const) {
+      for (const size of [
+        { width: 360, fontScale: 1 },
+        { width: 430, fontScale: 1 },
+        { width: 430, fontScale: 2 },
+      ]) {
+        const drawn = draw(p, platform, size);
+        const shown = (value: string) =>
+          frame(
+            must(
+              drawn.parts.find(
+                (part) =>
+                  part.type === "HumText" &&
+                  words(part.props.children) === value,
+              ),
+            ).node,
+          );
+        const time = shown("Time");
+        const meter = shown("Meter");
+        assert.ok(time.x < meter.x);
+        for (const row of table.rows) {
+          const timeValue = shown(must(row.time));
+          const meterValue = shown(row.meter);
+          assert.equal(timeValue.x, time.x);
+          assert.equal(meterValue.x, meter.x);
+          assert.equal(timeValue.y, meterValue.y);
+          if (size.width < 400 || size.fontScale > 1)
+            assert.ok(shown(row.label).y < timeValue.y);
+        }
+      }
+    }
   });
 
   it("says why there is no preview yet", () => {

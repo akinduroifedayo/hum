@@ -358,9 +358,11 @@ export function DraftReview({
                   <HumText type="body" color={colors.textSecondary}>
                     {banner.body}
                   </HumText>
-                  <HumText type="body" color={colors.textSecondary}>
-                    {banner.countsShort}
-                  </HumText>
+                  {banner.counts ? (
+                    <HumText type="body" color={colors.textSecondary}>
+                      {banner.counts}
+                    </HumText>
+                  ) : null}
                 </View>
               </DraftCard>
               {sections.map((section) => (

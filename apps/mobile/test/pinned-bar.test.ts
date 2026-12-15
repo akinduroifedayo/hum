@@ -72,6 +72,10 @@ const NOT_A_PINNED_BAR: Record<string, { count: number; why: string }> = {
     count: 1,
     why: "the Put on hold bottom sheet's own end",
   },
+  "people/RolesSheet.tsx": {
+    count: 1,
+    why: "the full-screen Android roles editor's outer inset, with Save in the top bar",
+  },
   "people/PersonScreen.tsx": {
     count: 1,
     why: "the End access bottom sheet's own end",

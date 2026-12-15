@@ -131,6 +131,7 @@ export function BoardSwitch({
           <SegmentedControlItem
             key={b}
             id={b}
+            fitLabel
             aria-label={
               b === "week"
                 ? t("web.requests.TriagePage.BoardSwitch.aria-label")

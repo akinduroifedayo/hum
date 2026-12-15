@@ -23,7 +23,7 @@ import {
 } from "@hum/session";
 import { iconSize, radius, spacing } from "@hum/tokens";
 import { useEffect, useMemo, useState } from "react";
-import { Modal, ScrollView, StyleSheet, View } from "react-native";
+import { ScrollView, StyleSheet, View } from "react-native";
 import { PrimaryButton, TextButton } from "../auth/ui";
 import { useBack } from "../shell/back-handler.ts";
 import { useBottomInset } from "../shell/frame";
@@ -56,6 +56,7 @@ import {
   WeekBandGroup,
   type WeekOptionsMenuProps,
   WeekOptionsSheet,
+  WeekTaskModal,
 } from "./WeekParts";
 import { NotReadyLine, PmReading, WeekLoadFailed } from "./WeekPmParts";
 import type { PhoneWorkOrders } from "./WorkOrdersScreen";
@@ -990,7 +991,7 @@ export function PlannerWeekScreen({
       </PinnedBarScope>
       {platform === "ios" ? null : retryNote}
 
-      <Modal
+      <WeekTaskModal
         visible={backlogOpen || placing || groupTile !== null}
         animationType="slide"
         presentationStyle="pageSheet"
@@ -1034,7 +1035,10 @@ export function PlannerWeekScreen({
               style={styles.fill}
               contentContainerStyle={[
                 styles.body,
-                { paddingBottom: bottomInset + spacing["2xl"] },
+                {
+                  paddingBottom:
+                    (platform === "ios" ? bottomInset : 0) + spacing["2xl"],
+                },
               ]}
             >
               <HumText
@@ -1305,7 +1309,7 @@ export function PlannerWeekScreen({
             onClose={() => setBacklogOpen(false)}
           />
         )}
-      </Modal>
+      </WeekTaskModal>
 
       {dialog === "lock" ? (
         <LockWeekSheet

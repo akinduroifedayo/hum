@@ -513,6 +513,7 @@ describe("Android pushed screens with a sync pill keep the title in the content 
               "LockWeekSheet",
               "UnlockWeekSheet",
               "WeekOptionsSheet",
+              "WeekTaskModal",
               "Snackbar",
               "AgendaRow",
               "AgendaGroupRow",

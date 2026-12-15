@@ -3156,6 +3156,8 @@ export const web = {
       "Remove {name}’s Requester roles at {site} and {count} other sites first.",
   },
   "web.people-copy.problems.duplicate_site": "Pick each site once.",
+  "web.planner-week-copy.plannerWeekCopy.placementGroupApprovedNote":
+    "Only Planned work can enter the schedule. Confirm the shared shift after saving as Planned.",
   "web.planner-week-copy.plannerWeekCopy.title": "Planner’s week",
   "web.planner-week-copy.plannerWeekCopy.tabLabel": "Planner’s week",
   "web.planner-week-copy.plannerWeekCopy.siteTime":
@@ -5880,6 +5882,7 @@ export const web = {
   "web.record-page.crumbView": "{view} · {n}",
   "web.record-page.previous": "Previous work order",
   "web.record-page.next": "Next work order",
+  "web.pms.backToProposal": "Back to PM proposal",
   "web.pms.previewAfterOpenOrder":
     "Applies after the open work order, due {date}",
   "web.pms.title": "PMs",
@@ -6499,6 +6502,14 @@ export const web = {
   "web.pm-compliance.choose.afterTo":
     "The first day can’t be after the last day.",
   "web.pm-compliance.backToReport": "PM compliance",
+  "web.routes.closeOutProgressUnavailable": "Checkpoint progress unavailable",
+  "web.routes.closeOutLeftOut": "{count} left out",
+  "web.routes.closeOutSkipped": "{count} skipped",
+  "web.routes.closeOutHandled": "All checkpoints handled · {done} done",
+  "web.routes.previewInvalid": "Check the schedule fields to see the dates.",
+  "web.routes.previewDailyLead": "Use 0 days before due to see the dates.",
+  "web.routes.leadDayUnit": "day before due",
+  "web.routes.intervalDayUnit": "day",
   "web.routes.assetPmCount": {
     one: "{count} asset PM",
     other: "{count} asset PMs",

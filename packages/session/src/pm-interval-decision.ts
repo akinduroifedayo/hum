@@ -18,7 +18,8 @@ import {
 } from "./pm-interval-proposal.ts";
 import type { PmMeterInfo } from "./pm-meter.ts";
 import type { PmDuePoint } from "./pm-meter-preview.ts";
-import type { PmAssetState } from "./pm-schedule.ts";
+import { type PmAssetState, pmDay } from "./pm-schedule.ts";
+import { pmControlText } from "./pm-state-text.ts";
 import {
   type PmAnyOpenOrder,
   type PmPreview,
@@ -81,11 +82,20 @@ function readReading(raw: unknown): IntervalEvidenceReading | null {
   if (!isObject(raw)) return null;
   const { title, unit, min, max, bad } = raw;
   const results = listOf(raw.results, (item) => {
-    const result = readResult(item);
-    const { value, outside } = item;
-    return result && finite(value) && typeof outside === "boolean"
-      ? { ...result, value, outside }
-      : null;
+    const { work_order_id, code, on, value, outside } = item;
+    if (
+      !text(work_order_id) ||
+      !textOrNull(code) ||
+      typeof outside !== "boolean"
+    )
+      return null;
+    return {
+      work_order_id,
+      code,
+      on: isDay(on) ? on : null,
+      value: finite(value) ? value : null,
+      outside,
+    };
   });
   if (
     !text(title) ||
@@ -438,8 +448,12 @@ function readingShort(reading: IntervalEvidenceReading) {
       short: t("session.pm-interval-proposal.short.readingWithin"),
       inside: t("session.pm-interval-proposal.narrow.readingWithin"),
     };
-  const above = max !== null && reading.results.some((r) => r.value > max);
-  const below = min !== null && reading.results.some((r) => r.value < min);
+  const above =
+    max !== null &&
+    reading.results.some((r) => r.value !== null && r.value > max);
+  const below =
+    min !== null &&
+    reading.results.some((r) => r.value !== null && r.value < min);
   if (above && !below) {
     const limit = { max: intervalNumber(max), unit };
     return {
@@ -564,6 +578,156 @@ export function intervalApproveDialog(
     cancel: t("session.pm-interval-proposal.cancel"),
     confirm: t("session.pm-interval-proposal.approveDialog.confirm", {
       version: proposal.next_version,
+    }),
+  };
+}
+
+export function intervalApprovalComparison(
+  proposal: IntervalProposalView,
+  next: IntervalNextDue | null,
+) {
+  const { meter } = proposal.evidence;
+  const sides = intervalSides(proposal, meter, { inside: true });
+  const title = t("session.pm-interval-proposal.comparison.title", {
+    interval: sides.to,
+  });
+  const days = (count: number) =>
+    t("session.pm-interval-proposal.comparison.days", { count });
+  const { from_interval_days: fromDays, to_interval_days: toDays } = proposal;
+  const interval =
+    fromDays !== null &&
+    toDays !== null &&
+    proposal.from_meter_interval === null &&
+    proposal.to_meter_interval === null
+      ? { from: days(fromDays), to: days(toDays) }
+      : sides;
+  const rows = [
+    {
+      label: t("session.pm-interval-proposal.comparison.interval"),
+      ...interval,
+    },
+  ];
+  let dueNote: string | null = null;
+  if (next?.kind === "open_order") {
+    dueNote = intervalNextDueLines(next, meter).join(" ");
+  } else if (next?.kind === "points") {
+    const from = dueWords(next.from, meter, { weekday: true });
+    const to = dueWords(next.to, meter, { weekday: true });
+    if (from.day && to.day && next.from.due_on && next.to.due_on) {
+      const year = next.from.due_on.slice(0, 4);
+      const sameYear = year === next.to.due_on.slice(0, 4);
+      rows.push({
+        label: sameYear
+          ? t("session.pm-interval-proposal.comparison.dueYear", { year })
+          : t("session.pm-interval-proposal.comparison.due"),
+        from: sameYear
+          ? intervalDay(next.from.due_on, { year: false, weekday: true })
+          : from.day,
+        to: sameYear
+          ? intervalDay(next.to.due_on, { year: false, weekday: true })
+          : to.day,
+      });
+      const days = pmDay(next.to.due_on) - pmDay(next.from.due_on);
+      if (days !== 0)
+        dueNote = t(
+          days < 0
+            ? "session.pm-interval-proposal.comparison.earlier"
+            : "session.pm-interval-proposal.comparison.later",
+          { count: Math.abs(days) },
+        );
+    }
+    if (from.reading && to.reading)
+      rows.push({
+        label: t("session.pm-interval-proposal.comparison.dueReading"),
+        from: from.reading,
+        to: to.reading,
+      });
+    if (from.day === to.day && from.reading === to.reading)
+      dueNote =
+        intervalNextDueLines({ ...next, opens: false }, meter)[0] ?? null;
+  }
+  return {
+    title,
+    confirm: t("session.pm-interval-proposal.approveDialog.confirm", {
+      version: proposal.next_version,
+    }),
+    rows,
+    schedule: t("session.pm-interval-proposal.comparison.schedule"),
+    current: t("session.pm-interval-proposal.comparison.current"),
+    version: t("session.pm-interval-proposal.comparison.version", {
+      version: proposal.next_version,
+    }),
+    dueNote,
+    opens:
+      next?.kind === "points" && next.opens
+        ? t("session.pm-interval-proposal.comparison.opens")
+        : null,
+    keepsOrders: t("session.pm-interval-proposal.comparison.keepsOrders", {
+      version: proposal.version,
+    }),
+    saved: t("session.pm-interval-proposal.comparison.saved", {
+      version: proposal.next_version,
+    }),
+  };
+}
+
+export function intervalReadingDetails(
+  reading: IntervalEvidenceReading | null,
+) {
+  if (!reading?.results.length) return null;
+  const { max, min, results, unit } = reading;
+  const unavailable = t("session.pm-interval-proposal.readings.unavailable");
+  const shownValue = (value: number) =>
+    [intervalNumber(value), unit].filter(Boolean).join(" ");
+  const count = results.length;
+  const summary =
+    max !== null && min === null
+      ? t("session.pm-interval-proposal.readings.aboveCount", {
+          above: reading.bad,
+          count,
+          limit: shownValue(max),
+        })
+      : t("session.pm-interval-proposal.readings.outsideCount", {
+          bad: reading.bad,
+          count,
+        });
+  return {
+    title: reading.title,
+    summary,
+    records: results.map(({ work_order_id, code, on, value }) => {
+      const day = on === null ? unavailable : intervalDay(on, { year: false });
+      const measurement = value === null ? unavailable : shownValue(value);
+      const high = value !== null && max !== null && value > max;
+      const low = value !== null && min !== null && value < min;
+      const order = code ?? pmControlText.openOrder(null);
+      return {
+        id: work_order_id,
+        day,
+        value: high
+          ? `${measurement} ↑`
+          : low
+            ? `${measurement} ↓`
+            : measurement,
+        order,
+        outside: high || low,
+        label: high
+          ? t("session.pm-interval-proposal.readings.above", {
+              day,
+              measurement,
+              order,
+            })
+          : low
+            ? t("session.pm-interval-proposal.readings.below", {
+                day,
+                measurement,
+                order,
+              })
+            : t("session.pm-interval-proposal.readings.record", {
+                day,
+                measurement,
+                order,
+              }),
+      };
     }),
   };
 }

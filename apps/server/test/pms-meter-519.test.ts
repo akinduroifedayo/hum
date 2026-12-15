@@ -263,6 +263,35 @@ before(async () => {
 });
 after(() => h?.close());
 
+it("lists each meter's actual PMs and due points on the asset and in its history (#1123)", async () => {
+  setDay("2026-11-14");
+  const asset = await makeAsset("Boiler pump");
+  const meter = await makeMeter(asset, 115);
+  const unused = await makeMeter(asset, null);
+  const { pm } = await makePm(asset, {
+    title: "Check shaft seal",
+    ...meterTrigger(meter, 35, 115),
+  });
+  const { meters } = await api(
+    "Technician",
+    "GET",
+    `/api/sites/${site}/assets/${asset}/meters`,
+  );
+  const plans = meters.find((row: Answer) => row.id === meter)?.pm_plans;
+  assert.deepEqual(
+    plans,
+    (await api("Technician", "GET", meterPath(meter))).pm_plans,
+  );
+  assert.deepEqual(
+    plans.map((plan: Answer) => [plan.id, plan.title, plan.next_due_reading]),
+    [[pm.id, "Check shaft seal", 150]],
+  );
+  assert.deepEqual(
+    meters.find((row: Answer) => row.id === unused)?.pm_plans,
+    [],
+  );
+});
+
 it("g1. DESIGN.md meter-only sample: from 14,020 every 500, order at 14,520, completed at 15,120, next due 15,520 with an overdue 15,020 row and a late 14,520 row", async () => {
   setDay("2026-11-14");
   const asset = await makeAsset("Air Compressor AC-2");

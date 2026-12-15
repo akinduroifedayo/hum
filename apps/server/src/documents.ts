@@ -414,6 +414,7 @@ interface DocumentRow extends Scope {
   owner_kind: DocumentOwnerKind;
   owner_id: string;
   owner_name: string;
+  owner_pm_code: string | null;
   owner_name_key: string | null;
   archived_at: Date | null;
   safety: boolean;
@@ -427,7 +428,8 @@ const OWNER_SQL = `CASE WHEN d.asset_id IS NOT NULL THEN 'asset'
                        WHEN d.pm_id IS NOT NULL THEN 'pm'
                        ELSE 'asset_type' END AS owner_kind,
   coalesce(d.asset_id, d.location_id, d.work_order_id, d.pm_id, d.asset_type_id)::text AS owner_id,
-  coalesce(a.name, l.name, w.title, pm.title, t.name) AS owner_name, l.name_message_key AS owner_name_key`;
+  coalesce(a.name, l.name, w.title, pm.title, t.name) AS owner_name, l.name_message_key AS owner_name_key,
+  pm.code AS owner_pm_code`;
 
 const OWNER_JOINS = `LEFT JOIN asset a ON a.id = d.asset_id
   LEFT JOIN location l ON l.id = d.location_id
@@ -477,6 +479,7 @@ const ownerOf = (row: DocumentRow): DocumentOwner => ({
   kind: row.owner_kind,
   id: row.owner_id,
   name: recordText(row.owner_name_key, row.owner_name),
+  ...(row.owner_pm_code ? { code: row.owner_pm_code } : {}),
   ...(row.owner_name_key ? { name_message_key: row.owner_name_key } : {}),
 });
 

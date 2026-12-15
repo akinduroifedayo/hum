@@ -5,6 +5,8 @@ import {
   meterFlag,
   meterForecast,
 } from "./meter-forecast.ts";
+import { type PmMeterInfo, pmForecastFor } from "./pm-meter.ts";
+import { pmDay } from "./pm-schedule.ts";
 import type { LateReason } from "./review.ts";
 import { mayHere, type Session } from "./sample-session.ts";
 import { siteToday } from "./schedule.ts";
@@ -40,6 +42,8 @@ export interface MeterSummary extends Meter {
   /** True once any reading exists, confirmed or not: with no `last_confirmed`
    * it tells `No confirmed reading yet` from an empty history (#623). */
   has_readings: boolean;
+  /** Omitted by older list responses, where linkage is unknown. */
+  pm_plans?: readonly MeterPmPlan[];
 }
 
 export type ReadingSource = "typed" | "scanned" | "route_checkpoint" | "sensor";
@@ -101,6 +105,19 @@ export interface MeterHistory {
   decisions: ReadingDecision[];
   confirmed: MeterPoint[];
   last_confirmed: MeterPoint | null;
+}
+
+export function meterPmForecastOn(
+  plan: MeterPmPlan,
+  meter: Pick<
+    PmMeterInfo,
+    "last_confirmed" | "average_per_day" | "no_forecast"
+  >,
+  day: string,
+): string | null {
+  if (plan.state !== "on" || plan.next_due_reading === null) return null;
+  const forecast = pmForecastFor(plan.next_due_reading, meter, pmDay(day));
+  return forecast.kind === "date" ? forecast.on : null;
 }
 
 type When = string | Date;

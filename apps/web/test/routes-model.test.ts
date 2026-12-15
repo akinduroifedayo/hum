@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { type AssetRow, MAX_ROUTE_STOPS } from "@hum/session";
+import { type AssetRow, MAX_ROUTE_STOPS, routePreview } from "@hum/session";
 import { createPmsApi, isRouteDetail } from "../src/pms-api.ts";
 import { builderStopText, routeProblemText } from "../src/routes-copy.ts";
 import {
@@ -13,6 +13,7 @@ import {
   routeDraftOf,
   routeLocations,
   routeMoreIsSet,
+  routePreviewProblem,
   routeRefusal,
   routeSaveBody,
   stopAfterRemoval,
@@ -192,6 +193,22 @@ describe("checking a route before it saves", () => {
     assert.deepEqual(said(ready({ lead_days: "7" })), [
       "Lead time must be shorter than the interval",
     ]);
+  });
+
+  it("distinguishes an invalid daily lead from missing schedule fields", () => {
+    const daily = ready({ interval_days: "1", lead_days: "1" });
+    const problem = (draft: RouteDraft) =>
+      routePreviewProblem(draft, checkRouteDraft(draft, at).schedule.problems);
+    assert.equal(problem(daily), "dailyLead");
+    assert.equal(routePreview(daily, at).kind, "none");
+    assert.equal(problem({ ...daily, lead_days: "" }), null);
+    assert.equal(
+      problem({ ...daily, interval_days: "2", lead_days: "2" }),
+      "invalid",
+    );
+    const onDueDay = { ...daily, lead_days: "0" };
+    assert.equal(problem(onDueDay), null);
+    assert.equal(routePreview(onDueDay, at).kind, "ready");
   });
 
   it("refuses a name that is too long", () => {

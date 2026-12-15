@@ -56,19 +56,21 @@ export function noteBorder(signal: string): string {
 
 /**
  * Whether a field's text wraps: any field but a password at large text, and
- * on Android the fields that ask for it (first run's name and email, 49-45)
- * at every size.
+ * at every size for fields that explicitly request wrapping on that platform.
  */
 export function fieldWraps(field: {
   platform: NativePlatform;
   fontScale: number;
   secure: boolean;
   wrapsOnAndroid: boolean;
+  wrapsOnIos?: boolean;
 }): boolean {
   if (field.secure) return false;
   return (
     field.fontScale >= largeTextScale ||
-    (field.platform === "android" && field.wrapsOnAndroid)
+    (field.platform === "android"
+      ? field.wrapsOnAndroid
+      : field.wrapsOnIos === true)
   );
 }
 

@@ -35,6 +35,7 @@ export function RouteFields({
   onLocation,
   pms,
   preview,
+  previewProblem,
   more,
   ownShare,
   siteShare,
@@ -44,6 +45,7 @@ export function RouteFields({
   onLocation: (id: string) => void;
   pms: Pms;
   preview: RoutePreview;
+  previewProblem: "dailyLead" | "invalid" | null;
   more: { open: boolean; onToggle: () => void };
   /** The share the route was saved with; null inherits the site's. */
   ownShare: number | null;
@@ -110,7 +112,11 @@ export function RouteFields({
           {...fields}
           field="interval_days"
           label={t("web.routes.repeatsEvery")}
-          unit={t("web.routes.days")}
+          unit={
+            Number(draft.interval_days) === 1
+              ? t("web.routes.intervalDayUnit")
+              : t("web.routes.days")
+          }
         />
         <Row
           id={routeFieldId("start_on")}
@@ -133,10 +139,14 @@ export function RouteFields({
           {...fields}
           field="lead_days"
           label={t("web.routes.createOrder")}
-          unit={t("web.routes.daysBeforeDue")}
+          unit={
+            Number(draft.lead_days) === 1
+              ? t("web.routes.leadDayUnit")
+              : t("web.routes.daysBeforeDue")
+          }
         />
       </div>
-      <PreviewLine preview={preview} />
+      <PreviewLine preview={preview} problem={previewProblem} />
       <div className="route-more">
         <button
           type="button"
@@ -196,7 +206,13 @@ function DaysRow({
   );
 }
 
-function PreviewLine({ preview }: { preview: RoutePreview }) {
+function PreviewLine({
+  preview,
+  problem,
+}: {
+  preview: RoutePreview;
+  problem: "dailyLead" | "invalid" | null;
+}) {
   let body: ReactNode;
   if (preview.kind === "ready") {
     const dates = preview.due.map(routeDayText);
@@ -218,7 +234,11 @@ function PreviewLine({ preview }: { preview: RoutePreview }) {
       <p className="route-second">
         {preview.kind === "failed"
           ? t("web.pms.previewFailed")
-          : t("web.pms.previewEmpty")}
+          : problem === "dailyLead"
+            ? t("web.routes.previewDailyLead")
+            : problem === "invalid"
+              ? t("web.routes.previewInvalid")
+              : t("web.pms.previewEmpty")}
       </p>
     );
   return (

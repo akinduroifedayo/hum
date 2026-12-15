@@ -13,7 +13,7 @@ import { LoadFailedNote, SkeletonBars } from "../shell/states";
 import { HumText, Press, useShell } from "../shell/ui";
 import { Banner } from "../sites/ui";
 import type { MeterAsset, MetersContext } from "./context.ts";
-import { meterDate } from "./copy.ts";
+import { meterDate, planForecasts } from "./copy.ts";
 import { type MeterView, metersOf, phoneMeterActions } from "./data.ts";
 import { MeterPage } from "./MeterPage";
 import { MeterForm } from "./MeterSheets";
@@ -189,9 +189,17 @@ function MeterRow({
 }) {
   const { colors, platform } = useShell();
   const row = groupRow(view, timeZone);
+  const plans = planForecasts(view, timeZone);
   return (
     <Press
-      label={[row.name, row.reading, row.when, row.forecast, row.toCheck]
+      label={[
+        row.name,
+        row.reading,
+        row.when,
+        ...plans.map((plan) => plan.text),
+        row.forecast,
+        row.toCheck,
+      ]
         .filter(Boolean)
         .join(", ")}
       onPress={onOpen}
@@ -220,6 +228,11 @@ function MeterRow({
             </HumText>
           ) : null}
         </HumText>
+        {plans.map((plan) => (
+          <HumText key={plan.id} type="meta" color={colors.textSecondary}>
+            {plan.text}
+          </HumText>
+        ))}
         {row.forecast ? (
           <HumText
             type="meta"

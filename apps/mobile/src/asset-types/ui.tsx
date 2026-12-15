@@ -13,6 +13,7 @@ import {
   Fragment,
   isValidElement,
   type ReactNode,
+  useState,
 } from "react";
 import {
   ActivityIndicator,
@@ -28,7 +29,12 @@ import { TypeIconSvg } from "../assets/picture";
 import { Note } from "../auth/ui";
 import { buttonLook, segmentedLook, segmentsStack } from "../primitives.ts";
 import { useBack } from "../shell/back-handler.ts";
-import { Screen, useBottomInset, useTopInset } from "../shell/frame";
+import {
+  AndroidModalFrame,
+  Screen,
+  useBottomInset,
+  useTopInset,
+} from "../shell/frame";
 import { Icon, type IconName } from "../shell/icons";
 import { type Lines, largeTextScale, touchTarget } from "../shell/layout.ts";
 import { HumText, Press, useSegmentStack, useShell } from "../shell/ui";
@@ -1066,7 +1072,9 @@ export function FormSheet({
   onClose,
   bottom = false,
   fullScreenOnIOS = false,
+  androidSystemInsets = false,
   scrollBody = true,
+  scrollY,
   footer,
   children,
 }: {
@@ -1083,8 +1091,10 @@ export function FormSheet({
   onClose: () => void;
   bottom?: boolean;
   fullScreenOnIOS?: boolean;
+  androidSystemInsets?: boolean;
   /** A full-screen Android list relies on the modal's native keyboard resize. */
   scrollBody?: boolean;
+  scrollY?: { current: number };
   footer?: ReactNode;
   children: ReactNode;
 }) {
@@ -1093,10 +1103,12 @@ export function FormSheet({
   const bottomInset = useBottomInset();
   const ios = platform === "ios";
   const androidBottom = !ios && bottom;
-  const bodyInset = androidBottom ? 0 : bottomInset;
+  const bodyInset =
+    androidBottom || (!ios && androidSystemInsets) ? 0 : bottomInset;
   const text = confirmLook === "text";
   const confirmInk = text ? colors.textPrimary : colors.ctaPrimaryFg;
   useBack(onClose);
+  const [initialScrollY] = useState(() => scrollY?.current ?? 0);
   const body = (
     <KeyboardAvoidingView
       behavior="padding"
@@ -1107,6 +1119,17 @@ export function FormSheet({
         <ScrollView
           style={androidBottom ? styles.bottomFormScroll : undefined}
           keyboardShouldPersistTaps="handled"
+          contentOffset={
+            initialScrollY ? { x: 0, y: initialScrollY } : undefined
+          }
+          scrollEventThrottle={scrollY ? 16 : undefined}
+          onScroll={
+            scrollY
+              ? (event) => {
+                  scrollY.current = event.nativeEvent.contentOffset.y;
+                }
+              : undefined
+          }
           contentContainerStyle={[
             styles.formBody,
             {
@@ -1212,72 +1235,82 @@ export function FormSheet({
         </SafeAreaProvider>
       </Modal>
     );
+  const page = (
+    <Screen
+      accessibilityViewIsModal
+      style={[
+        styles.fill,
+        {
+          backgroundColor:
+            scheme === "dark" ? colors.canvas : colors.surfaceElevated,
+        },
+      ]}
+    >
+      <View style={styles.androidBar}>
+        {dismiss?.back ? (
+          <BackControl label={dismiss.label} onPress={onClose} />
+        ) : (
+          <SheetDismiss
+            cancel={dismiss?.label ?? typePage.cancel}
+            close={dismiss?.label ?? fieldForm.close}
+            onPress={onClose}
+          />
+        )}
+        <HumText
+          type="title-section"
+          color={colors.textPrimary}
+          accessibilityRole="header"
+          lines={{ normal: 2, large: "wrap" }}
+          style={[styles.fill, styles.androidTitle]}
+        >
+          {title}
+        </HumText>
+        {confirm ? (
+          <Press
+            label={confirm.label}
+            state={{
+              disabled: confirm.disabled || confirm.busy,
+              busy: confirm.busy,
+            }}
+            onPress={
+              confirm.disabled || confirm.busy ? undefined : confirm.onPress
+            }
+            style={[
+              styles.androidConfirm,
+              {
+                backgroundColor: text ? undefined : colors.ctaPrimaryBg,
+                opacity: confirm.disabled ? disabledOpacity : 1,
+              },
+            ]}
+          >
+            {confirm.busy ? (
+              <ActivityIndicator size="small" color={confirmInk} />
+            ) : (
+              <HumText type="body" color={confirmInk} style={styles.strong}>
+                {confirm.label}
+              </HumText>
+            )}
+          </Press>
+        ) : null}
+      </View>
+      {body}
+    </Screen>
+  );
   return (
     <Modal
       visible
       animationType="slide"
-      statusBarTranslucent={!scrollBody}
+      statusBarTranslucent={androidSystemInsets || !scrollBody}
+      navigationBarTranslucent={androidSystemInsets}
       onRequestClose={onClose}
     >
-      <Screen
-        accessibilityViewIsModal
-        style={[
-          styles.fill,
-          {
-            backgroundColor:
-              scheme === "dark" ? colors.canvas : colors.surfaceElevated,
-          },
-        ]}
-      >
-        <View style={styles.androidBar}>
-          {dismiss?.back ? (
-            <BackControl label={dismiss.label} onPress={onClose} />
-          ) : (
-            <SheetDismiss
-              cancel={dismiss?.label ?? typePage.cancel}
-              close={dismiss?.label ?? fieldForm.close}
-              onPress={onClose}
-            />
-          )}
-          <HumText
-            type="title-section"
-            color={colors.textPrimary}
-            accessibilityRole="header"
-            lines={{ normal: 2, large: "wrap" }}
-            style={[styles.fill, styles.androidTitle]}
-          >
-            {title}
-          </HumText>
-          {confirm ? (
-            <Press
-              label={confirm.label}
-              state={{
-                disabled: confirm.disabled || confirm.busy,
-                busy: confirm.busy,
-              }}
-              onPress={
-                confirm.disabled || confirm.busy ? undefined : confirm.onPress
-              }
-              style={[
-                styles.androidConfirm,
-                {
-                  backgroundColor: text ? undefined : colors.ctaPrimaryBg,
-                  opacity: confirm.disabled ? disabledOpacity : 1,
-                },
-              ]}
-            >
-              {confirm.busy ? (
-                <ActivityIndicator size="small" color={confirmInk} />
-              ) : (
-                <HumText type="body" color={confirmInk} style={styles.strong}>
-                  {confirm.label}
-                </HumText>
-              )}
-            </Press>
-          ) : null}
-        </View>
-        {body}
-      </Screen>
+      {androidSystemInsets ? (
+        <AndroidModalFrame style={{ backgroundColor: colors.canvas }}>
+          {page}
+        </AndroidModalFrame>
+      ) : (
+        page
+      )}
     </Modal>
   );
 }

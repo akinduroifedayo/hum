@@ -601,6 +601,50 @@ describe("meter forms that need a connection (#517)", () => {
     assert.equal(typed.when, "2026-12-02 09:41");
   });
 
+  it("previews a linked PM's unchanged remaining use in both reset forms (#1129)", () => {
+    const last = reading("r-1", 115, 0);
+    const waiting = reading("r-2", 5, 1, { status: "flagged", flag: "lower" });
+    const history = {
+      ...view([last, waiting]).history,
+      pm_plans: [
+        {
+          id: "pump-pm",
+          code: "PM-0054",
+          title: "Check shaft seal",
+          mode: "fixed" as const,
+          meter_interval: 50,
+          next_due_reading: 150,
+          next_due_on: null,
+          state: "on" as const,
+        },
+      ],
+    };
+    for (const kind of ["rollover", "replacement"] as const) {
+      const draft = resetDraft(
+        history,
+        waiting,
+        {
+          ...typed,
+          kind,
+          oldFinal: "125",
+          when: typedWhen(waiting.recorded_at, TZ),
+        },
+        waiting.recorded_at,
+        TZ,
+      );
+      assert.deepEqual(draft.duePoints, [
+        {
+          id: "pump-pm",
+          name: "PM-0054 · Check shaft seal",
+          change: "Due 150 → 25 hr",
+        },
+      ]);
+      assert.equal(draft.preview?.before, 10);
+      assert.equal(draft.preview?.after, 5);
+      assert.equal(history.pm_plans[0]?.next_due_reading, 150);
+    }
+  });
+
   it("names a final below the last confirmed, a negative start and an early time", () => {
     const draft = resetDraft(
       history,

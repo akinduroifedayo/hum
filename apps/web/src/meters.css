@@ -191,6 +191,9 @@
 .meter-pairs dd {
   margin: 0;
 }
+.meter-plan-forecast {
+  overflow-wrap: anywhere;
+}
 .meter-pairs .meter-mono,
 .meter-none {
   font-weight: 600;

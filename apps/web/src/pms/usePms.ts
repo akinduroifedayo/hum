@@ -162,6 +162,13 @@ export function usePms({
     denied?.session === session
       ? { ...allowed, [denied.right]: false }
       : allowed;
+  const [intervalEvidenceReturn, setIntervalEvidenceReturn] = useState<{
+    siteId: string;
+    proposalId: string;
+    orderId: string;
+    from: "approval" | "readings";
+    scrollTop: number;
+  } | null>(null);
   const [screen, setScreen] = useState<PmScreen>({ kind: "list" });
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<PmStateFilter>("all");
@@ -182,6 +189,7 @@ export function usePms({
     if (siteWas.current === siteId) return;
     siteWas.current = siteId;
     setScreen({ kind: "list" });
+    setIntervalEvidenceReturn(null);
     setQuery("");
     setFilter("all");
     setKind("all");
@@ -302,6 +310,7 @@ export function usePms({
   const openList = useCallback(() => {
     setSkipping(false);
     setScreen({ kind: "list" });
+    setIntervalEvidenceReturn(null);
   }, []);
   const openStale = useCallback(() => {
     setSkipping(false);
@@ -346,6 +355,8 @@ export function usePms({
     workOrdersApi,
     documentsApi,
     siteId,
+    intervalEvidenceReturn,
+    setIntervalEvidenceReturn,
     online,
     may,
     deny: (right: "build" | "apply") => setDenied({ session, right }),

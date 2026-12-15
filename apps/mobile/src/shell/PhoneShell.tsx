@@ -2543,6 +2543,7 @@ function Frame({
                 from={open.order ? "work" : "more"}
                 back={open.back}
                 asset={open.asset}
+                coveredByOrder={workOrderOpen !== null}
                 onOpenWorkOrder={(id, pmCode) =>
                   setWorkOrderOpen({ kind: "page", id, fromPm: pmCode })
                 }

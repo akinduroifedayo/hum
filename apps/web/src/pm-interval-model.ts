@@ -61,14 +61,20 @@ export function intervalNextDueAt(
 ): IntervalNextDue | null {
   const { pm, outcomes, open } = detail;
   return intervalNextDueOf(proposal, {
-    pm,
+    // Detail resolves the actual order. A saved schedule may still carry the
+    // due point of a closed order, which only the list needs as a hint.
+    pm: open ? pm : { ...pm, open_due_on: null, open_due_reading: null },
     today: siteToday(at.now, at.timeZone),
     siteShare: at.siteShare ?? pm.effective_tolerance_share ?? PM_DEFAULT_SHARE,
     assetState: pm.asset_state ?? "in_service",
     state: pmDetailView(detail).state,
     open,
     meter: pm.meter ?? null,
-    lastDue: outcomes.find((outcome) => outcome.due_on)?.due_on ?? null,
+    lastDue: outcomes.reduce<string | null>(
+      (latest, { due_on }) =>
+        due_on && (latest === null || due_on > latest) ? due_on : latest,
+      null,
+    ),
   });
 }
 

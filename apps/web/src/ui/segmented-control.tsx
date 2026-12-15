@@ -56,6 +56,7 @@ const styles = {
   ].join(" "),
 
   label: "relative min-w-0 truncate",
+  fitLabel: "relative min-w-0 whitespace-normal [overflow-wrap:anywhere]",
 } as const;
 
 export interface SegmentedControlProps
@@ -92,11 +93,13 @@ export interface SegmentedControlItemProps
   children?: ReactNode;
   className?: string;
   ref?: Ref<HTMLButtonElement>;
+  fitLabel?: boolean;
 }
 
 export function SegmentedControlItem({
   className,
   children,
+  fitLabel,
   ref,
   ...props
 }: SegmentedControlItemProps) {
@@ -104,10 +107,12 @@ export function SegmentedControlItem({
     <AriaToggleButton
       ref={ref}
       {...props}
-      className={cx(styles.segment, className)}
+      className={cx(styles.segment, fitLabel && "px-2", className)}
     >
       <SelectionIndicator className={styles.thumb} />
-      <span className={styles.label}>{children}</span>
+      <span className={fitLabel ? styles.fitLabel : styles.label}>
+        {children}
+      </span>
     </AriaToggleButton>
   );
 }

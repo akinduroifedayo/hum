@@ -979,7 +979,7 @@ function PmRecord({
             )}
           </div>
           <div className="pm-readout-cell">
-            <p className="pm-eyebrow">{t("web.pms.cardLast")}</p>
+            <p className="pm-eyebrow">{t("web.pms.colLast")}</p>
             {failed ? (
               <>
                 <p className="pm-readout-words">{failed.title}</p>

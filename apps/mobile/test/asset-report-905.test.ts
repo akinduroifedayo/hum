@@ -111,6 +111,7 @@ const noSite = storeOf(places);
 describe("the report sheet's seed for an asset on a staff phone (#905)", () => {
   it("names the asset, its site, and its places then parent assets, outermost first", () => {
     assert.deepEqual(assetReportOf(withSite, SITE, PACKER), {
+      origin: "asset",
       ref: { kind: "asset", id: PACKER },
       siteId: SITE.id,
       siteName: "Riverside",

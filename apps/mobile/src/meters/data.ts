@@ -7,14 +7,17 @@ import {
   type Meter,
   type MeterFlag,
   type MeterHistory,
+  type MeterPmPlan,
   type MeterReading,
   type MeterSummary,
   meterActions,
   meterCheck,
   type NoForecast,
   numberInput,
+  pmShownState,
   type ReadingDecision,
   type ReadingSource,
+  readPmRow,
   recentConfirmed,
   type Session,
   storedStatus,
@@ -168,7 +171,34 @@ export function metersOf(
     .map(meterOf)
     .filter((m): m is Meter => m !== null && wanted.has(m.asset_id));
   if (!meters.length) return [];
-  const ids = new Set(meters.map((m) => m.id));
+  const metersById = new Map(meters.map((m) => [m.id, m]));
+  const pmPlans = new Map<string, MeterPmPlan[]>();
+  for (const record of store.confirmedRecords("pm")) {
+    if (record.site_id !== siteId || record.data.deleted_at != null) continue;
+    const meterId = text(record.data.meter_id);
+    const meter = meterId ? metersById.get(meterId) : undefined;
+    if (!meter || meter.asset_id !== record.data.asset_id) continue;
+    const pm = readPmRow({
+      ...record.data,
+      id: record.id,
+      site_id: record.site_id,
+      version: record.version,
+      asset_state: store.record("asset", meter.asset_id)?.data.state,
+    });
+    if (!pm || pm.meter_interval == null) continue;
+    const plans = pmPlans.get(meter.id) ?? [];
+    plans.push({
+      id: pm.id,
+      code: pm.code,
+      title: pm.title,
+      mode: pm.mode,
+      meter_interval: pm.meter_interval,
+      next_due_reading: pm.next_due_reading ?? null,
+      next_due_on: pm.next_due_on,
+      state: pmShownState(pm.switched_off, pm.asset_state ?? "in_service"),
+    });
+    pmPlans.set(meter.id, plans);
+  }
   const names = namesAt(store, siteId);
   const late = lateReasonsAt(store, siteId);
   const nameOf = (id: Json | undefined) => names.get(text(id) ?? "") ?? "";
@@ -186,7 +216,7 @@ export function metersOf(
     if (
       record.site_id !== siteId ||
       !meterId ||
-      !ids.has(meterId) ||
+      !metersById.has(meterId) ||
       value === null ||
       !recordedAt ||
       !source
@@ -234,7 +264,7 @@ export function metersOf(
     if (
       site_id !== siteId ||
       !meterId ||
-      !ids.has(meterId) ||
+      !metersById.has(meterId) ||
       !syncSeq ||
       !kind ||
       !effective
@@ -297,7 +327,9 @@ export function metersOf(
     });
     const history = {
       meter,
-      pm_plans: [],
+      pm_plans: (pmPlans.get(meter.id) ?? []).sort((a, b) =>
+        a.title.localeCompare(b.title),
+      ),
       readings: [...kept, ...waiting].sort(byTime),
       decisions: made.map(
         ({ flag: _f, flag_multiple: _m, flag_rate: _r, ...d }) => d,

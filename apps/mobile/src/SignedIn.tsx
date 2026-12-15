@@ -1380,6 +1380,7 @@ export function SignedIn({
       const label = labels.get(ref.id);
       if (!label || label.kind !== ref.kind || label.deleted) continue;
       return {
+        origin: "qr",
         ref,
         siteId: site.id,
         siteName: site.name,
@@ -1390,6 +1391,7 @@ export function SignedIn({
     }
     if (!sites.some((site) => site.id === myRequestSite.id)) return null;
     return {
+      origin: "qr",
       ref,
       siteId: myRequestSite.id,
       siteName: null,
@@ -1442,6 +1444,7 @@ export function SignedIn({
           return {
             outcome: "requester_report",
             report: {
+              origin: "qr",
               ref: local.ref,
               siteId: label.siteId,
               siteName: label.form.site,

@@ -2,6 +2,8 @@ import type { ReactNode } from "react";
 import { Modal, useWindowDimensions, View, type ViewProps } from "react-native";
 import {
   SafeAreaInsetsContext,
+  SafeAreaProvider,
+  SafeAreaView,
   useSafeAreaInsets,
 } from "react-native-safe-area-context";
 
@@ -62,6 +64,27 @@ export function useSafeWidth(): number {
   const { width } = useWindowDimensions();
   const { left, right } = useSafeAreaInsets();
   return width - left - right;
+}
+
+/** An edge-to-edge Android modal has a window and insets of its own. */
+export function AndroidModalFrame({
+  children,
+  style,
+}: {
+  children: ReactNode;
+  style: ViewProps["style"];
+}) {
+  return (
+    <SafeAreaProvider>
+      <SafeAreaView style={[{ flex: 1 }, style]}>
+        <SafeAreaInsetsContext.Provider
+          value={{ top: 0, right: 0, bottom: 0, left: 0 }}
+        >
+          {children}
+        </SafeAreaInsetsContext.Provider>
+      </SafeAreaView>
+    </SafeAreaProvider>
+  );
 }
 
 /** A temporary edit or capture task can occupy the full display. */

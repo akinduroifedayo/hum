@@ -3,9 +3,10 @@ import {
   type IntervalDecisionRefusal,
   type IntervalNextDue,
   type IntervalProposalView,
-  intervalApproveDialog,
+  intervalApprovalComparison,
   intervalDismissDialog,
   intervalOffline,
+  intervalReadingDetails,
   moveReasonProblem,
   pmControlText,
 } from "@hum/session";
@@ -20,6 +21,12 @@ import {
 } from "../pm-interval-model.ts";
 import type { IntervalDecisionResult, PmDetail } from "../pms-api.ts";
 import { Icon } from "../shell/Icon.tsx";
+
+import {
+  IntervalReadingLinks,
+  type OpenReading,
+  type ReadingFocus,
+} from "./IntervalReadingLinks.tsx";
 
 type Stays = Extract<
   IntervalDecisionRefusal,
@@ -46,6 +53,9 @@ export function PmIntervalDialog({
   decision,
   proposal,
   nextDue,
+  pmName,
+  onOpenReading,
+  focusReading,
   online,
   send,
   reads,
@@ -55,6 +65,9 @@ export function PmIntervalDialog({
   decision: IntervalDecision;
   proposal: IntervalProposalView;
   nextDue: IntervalNextDue | null;
+  pmName: string;
+  onOpenReading: OpenReading;
+  focusReading?: ReadingFocus;
   online: boolean;
   send: (reason: string) => Promise<IntervalDecisionResult<PmDetail | null>>;
   reads: IntervalReads;
@@ -67,7 +80,12 @@ export function PmIntervalDialog({
   const [shown, setShown] = useState<Shown | null>(null);
   const approving = decision === "approve";
   const dismissal = approving ? null : intervalDismissDialog(proposal);
-  const words = dismissal ?? intervalApproveDialog(proposal, nextDue);
+  const approval = approving
+    ? intervalApprovalComparison(proposal, online ? nextDue : null)
+    : null;
+  const readings = approval
+    ? intervalReadingDetails(proposal.evidence.reading)
+    : null;
   const typed = approving ? null : moveReasonProblem(reason);
   const problem =
     (tried ? typed : null) ??
@@ -102,54 +120,93 @@ export function PmIntervalDialog({
     <Modal
       width={520}
       className="meter-dialog pm-control-dialog"
-      title={words.title}
-      intro={words.body}
+      title={approval?.title ?? dismissal?.title ?? ""}
+      intro={approval ? pmName : (dismissal?.body ?? "")}
       busy={busy}
       onClose={onClose}
       onSubmit={(event) => void submit(event)}
       body={
-        approving && online && !failed ? null : (
-          <>
-            {!online ? (
-              <p className="meter-offline" role="status">
-                <Icon id="wifi-off" size={16} />
-                {intervalOffline().body}
-              </p>
-            ) : null}
-            {failed ? (
-              <p className="meter-write-error" role="alert">
-                {failed}
-              </p>
-            ) : null}
-            {dismissal ? (
-              <Row
-                label={dismissal.reason}
-                error={
-                  problem
-                    ? problem === "blank"
-                      ? pmControlText.reasonBlank()
-                      : pmControlText.reasonTooLong()
-                    : null
-                }
-              >
-                {(field) => (
-                  <textarea
-                    {...field}
-                    className="hum-input pm-skip-reason"
-                    rows={3}
-                    required
-                    value={reason}
-                    disabled={busy}
-                    onChange={(e) => {
-                      setReason(e.target.value);
-                      if (shown?.kind === "refused") setShown(null);
-                    }}
+        <>
+          {approval ? (
+            <div className="pm-interval-comparison">
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">{approval.schedule}</th>
+                    <th scope="col">{approval.current}</th>
+                    <th scope="col">{approval.version}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {approval.rows.map(({ label, from, to }) => (
+                    <tr key={label}>
+                      <th scope="row">{label}</th>
+                      <td>{from}</td>
+                      <td>
+                        <strong>{to}</strong>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {approval.dueNote ? <p>{approval.dueNote}</p> : null}
+              {approval.opens ? <p>{approval.opens}</p> : null}
+              {readings ? (
+                <section>
+                  <h3>{readings.title}</h3>
+                  <p>{readings.summary}</p>
+                  <IntervalReadingLinks
+                    readings={readings}
+                    onOpen={onOpenReading}
+                    focus={focusReading}
                   />
-                )}
-              </Row>
-            ) : null}
-          </>
-        )
+                </section>
+              ) : null}
+              <p>
+                <strong>{approval.keepsOrders}</strong>
+              </p>
+              <p>{approval.saved}</p>
+            </div>
+          ) : null}
+          {!online ? (
+            <p className="meter-offline" role="status">
+              <Icon id="wifi-off" size={16} />
+              {intervalOffline().body}
+            </p>
+          ) : null}
+          {failed ? (
+            <p className="meter-write-error" role="alert">
+              {failed}
+            </p>
+          ) : null}
+          {dismissal ? (
+            <Row
+              label={dismissal.reason}
+              error={
+                problem
+                  ? problem === "blank"
+                    ? pmControlText.reasonBlank()
+                    : pmControlText.reasonTooLong()
+                  : null
+              }
+            >
+              {(field) => (
+                <textarea
+                  {...field}
+                  className="hum-input pm-skip-reason"
+                  rows={3}
+                  required
+                  value={reason}
+                  disabled={busy}
+                  onChange={(e) => {
+                    setReason(e.target.value);
+                    if (shown?.kind === "refused") setShown(null);
+                  }}
+                />
+              )}
+            </Row>
+          ) : null}
+        </>
       }
       note=""
       actions={
@@ -160,7 +217,7 @@ export function PmIntervalDialog({
             disabled={busy}
             onClick={onClose}
           >
-            {words.cancel}
+            {pmControlText.cancel()}
           </button>
           <button
             type="submit"
@@ -169,7 +226,7 @@ export function PmIntervalDialog({
             disabled={!online || busy}
           >
             {approving ? <Icon id="check" size={16} /> : null}
-            {words.confirm}
+            {approval?.confirm ?? dismissal?.confirm}
           </button>
         </>
       }

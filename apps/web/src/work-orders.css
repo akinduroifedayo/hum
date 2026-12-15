@@ -1401,15 +1401,17 @@
 }
 .wo-tray .triage-board {
   width: 100%;
-  flex-wrap: nowrap;
+  height: auto;
+  min-height: 30px;
+  flex-wrap: wrap;
 }
-.wo-tray .triage-board > button {
-  min-width: 0;
-  gap: 0;
+:where(.wo-tray) .triage-board > button {
+  flex: 1 1 auto;
+  min-height: 24px;
 }
 .wo-tray .triage-board .wo-view-count {
-  margin-inline-start: var(--space-unit);
   color: var(--text-secondary);
+  white-space: nowrap;
 }
 .triage-header-actions {
   margin-inline-start: auto;

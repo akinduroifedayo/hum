@@ -26,6 +26,7 @@ import {
   routeDraftOf,
   routeLocations,
   routeMoreIsSet,
+  routePreviewProblem,
   routeRefusal,
   routeSaveBody,
   stopAfterRemoval,
@@ -125,6 +126,8 @@ export function RouteBuilder({
     open: base?.open ?? null,
     lastDue: base?.outcomes[0]?.due_on ?? null,
   });
+
+  const previewProblem = routePreviewProblem(draft, check.schedule.problems);
 
   const errorOf = (field: RouteField): string | null => {
     const problem = problems.find((p) => p.field === field);
@@ -362,6 +365,7 @@ export function RouteBuilder({
           onLocation={pickLocation}
           pms={pms}
           preview={preview}
+          previewProblem={previewProblem}
           more={{ open: more, onToggle: () => setMore(!more) }}
           ownShare={base?.pm.tolerance_share ?? null}
           siteShare={siteShare}

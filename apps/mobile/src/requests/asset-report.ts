@@ -35,6 +35,7 @@ export function assetReportOf(
   if (!place) return null;
   const limit = store.record("site", site.id)?.data.request_photo_limit;
   return {
+    origin: "asset",
     ref: { kind: "asset", id: assetId },
     siteId: site.id,
     siteName: site.name,

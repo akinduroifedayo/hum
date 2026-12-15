@@ -22,6 +22,7 @@ import {
   sitePhotoTime,
   workOrderStatusLabels,
 } from "@hum/session";
+import type { PmDetail } from "./api.ts";
 import { pmCopy } from "./copy.ts";
 import type { PmSaveFailure } from "./model.ts";
 
@@ -186,6 +187,13 @@ export function partRefusalAt(
   return refusal?.field === "parts" && refusal.index === index
     ? partFieldProblem(refusal)
     : null;
+}
+
+export function linkedPmInstructions(
+  detail: Pick<PmDetail, "instructions" | "linked_procedures">,
+) {
+  const linked = new Set(detail.linked_procedures);
+  return detail.instructions.filter((row) => linked.has(row.document_id));
 }
 
 export interface PmInstructionItem {

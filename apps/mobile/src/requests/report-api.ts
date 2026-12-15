@@ -21,6 +21,7 @@ type ReportLookup =
   | { outcome: "public_form" | "no_access" | "unknown" };
 
 export interface RequesterReportSeed {
+  origin: "qr" | "asset";
   ref: LabelRef;
   siteId: string;
   siteName: string | null;

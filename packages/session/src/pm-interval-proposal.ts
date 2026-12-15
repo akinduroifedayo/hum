@@ -92,7 +92,11 @@ export interface IntervalEvidenceReading {
   /** Readings outside the limits shown: the newest step's. */
   bad: number;
   /** Newest first. */
-  results: (EvidenceResultOf & { value: number; outside: boolean })[];
+  results: (Omit<EvidenceResultOf, "on"> & {
+    on: string | null;
+    value: number | null;
+    outside: boolean;
+  })[];
 }
 
 export interface IntervalEvidenceWorkOrder {
@@ -740,11 +744,21 @@ export function intervalEvidenceRows(
     }));
     const unit = reading.unit ? ` ${reading.unit}` : "";
     const values = t("session.pm-interval-proposal.row.values", {
-      values: intervalList(reading.results.map((r) => intervalNumber(r.value))),
+      values: intervalList(
+        reading.results.map((r) =>
+          r.value === null
+            ? t("session.pm-interval-proposal.readings.unavailable")
+            : intervalNumber(r.value),
+        ),
+      ),
       unit,
     });
     const days = intervalList(
-      reading.results.map((r) => intervalDay(r.on, { year: false })),
+      reading.results.map((r) =>
+        r.on === null
+          ? t("session.pm-interval-proposal.readings.unavailable")
+          : intervalDay(r.on, { year: false }),
+      ),
     );
     const limits = limitsOf(reading);
     const line = t("session.pm-interval-proposal.row.reading", {

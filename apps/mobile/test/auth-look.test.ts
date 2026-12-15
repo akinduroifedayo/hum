@@ -53,6 +53,18 @@ describe("auth screen look", () => {
     assert.equal(fieldWraps({ ...field, secure: true, fontScale: 2 }), false);
   });
 
+  it("lets the draft description wrap on iPhone at standard text size", () => {
+    const prompt = {
+      platform: "ios" as const,
+      fontScale: 1,
+      secure: false,
+      wrapsOnAndroid: true,
+      wrapsOnIos: true,
+    };
+    assert.equal(fieldWraps(prompt), true);
+    assert.equal(fieldWraps({ ...prompt, secure: true }), false);
+  });
+
   it("spaces a wrapping Android field's lines 24dp apart, Material Body Large 16/24 (49-45)", () => {
     assert.equal(inputLineHeight({ platform: "android", wraps: true }), 24);
     assert.equal(

@@ -116,7 +116,7 @@ export function RolesSheet({
     <View
       style={[
         ios ? styles.fill : StyleSheet.absoluteFill,
-        { backgroundColor: background },
+        { backgroundColor: background, paddingBottom: ios ? 0 : bottomInset },
       ]}
     >
       {ios ? (
@@ -146,7 +146,7 @@ export function RolesSheet({
       <ScrollView
         contentContainerStyle={[
           styles.body,
-          { paddingBottom: bottomInset + spacing["2xl"] },
+          { paddingBottom: (ios ? bottomInset : 0) + spacing["2xl"] },
         ]}
       >
         {edit.scope === "company" ? (

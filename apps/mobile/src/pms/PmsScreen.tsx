@@ -196,6 +196,7 @@ export function PmsScreen({
   back,
   asset,
   onOpenWorkOrder,
+  coveredByOrder = false,
   onClose,
 }: {
   data: PhonePms;
@@ -206,6 +207,7 @@ export function PmsScreen({
   asset?: { id: string; name: string; create: boolean };
   /** With the code of the PM page it opens from, for its Back. */
   onOpenWorkOrder: (id: string, pmCode: string) => void;
+  coveredByOrder?: boolean;
   onClose: (message?: string) => void;
 }) {
   const [pmId, setPmId] = useState<string | null>(startAt);
@@ -407,6 +409,7 @@ export function PmsScreen({
       backLabel={pageBack}
       onBack={leavePage}
       onOpenWorkOrder={(id, label) => openOrder(id, label, null)}
+      coveredByOrder={coveredByOrder}
       onEdit={() => setForm({ kind: "edit", pmId })}
       onUndo={undoSkip}
       onServerCopy={(detail) => {
@@ -1032,6 +1035,7 @@ function PmPage({
   backLabel,
   onBack,
   onOpenWorkOrder,
+  coveredByOrder,
   onEdit,
   onUndo,
   onServerCopy,
@@ -1045,6 +1049,7 @@ function PmPage({
   backLabel: string;
   onBack: () => void;
   onOpenWorkOrder: (id: string, pmCode: string) => void;
+  coveredByOrder: boolean;
   onEdit: () => void;
   onUndo: (changeId: string) => void;
   onServerCopy: (detail: PmDetail) => void;
@@ -1180,6 +1185,7 @@ function PmPage({
                   onOpenWorkOrder={(id) =>
                     onOpenWorkOrder(id, entry.node.pm.code ?? pmCopy.title)
                   }
+                  covered={coveredByOrder}
                   onApproved={onIntervalApproved}
                   onServerCopy={onServerCopy}
                   onMessage={onMessage}

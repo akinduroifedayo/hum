@@ -518,9 +518,10 @@ export function PlannerWeekPage({
   );
   const placementOrder = placementOrders[0] ?? null;
   const placementCodes = codesText(placementOrders.map(codeOf));
-  const placementPlansFirst = placementOrders.some(
+  const placementApproved = placementOrders.filter(
     (o) => o.status === "approved",
   );
+  const placementPlansFirst = placementApproved.length > 0;
 
   const placementPreview = useMemo(() => {
     const [first, ...rest] = placementOrders;
@@ -600,9 +601,8 @@ export function PlannerWeekPage({
     if (!placement || !placementOrder || saving) return;
     setSaving(true);
     setPlacementError(null);
-    const approved = placementOrders.filter((o) => o.status === "approved");
     const outcome = await moveInTurn<Refusal>(
-      approved.map((o) => o.id),
+      placementApproved.map((o) => o.id),
       async (id) => {
         const res = await onMoveOrder(id, { kind: "plan", from: "approved" });
         return res.ok ? { ok: true } : { ok: false, error: res.error };
@@ -610,7 +610,7 @@ export function PlannerWeekPage({
     );
     setSaving(false);
     if (partMoved(outcome)) return;
-    notify(words.plannedToast(codesText(approved.map(codeOf))), true);
+    notify(words.plannedToast(codesText(placementApproved.map(codeOf))), true);
     onReload();
   };
 
@@ -1522,7 +1522,9 @@ export function PlannerWeekPage({
           width={480}
           title={
             placementPlansFirst
-              ? words.placementPlanTitle(placementCodes)
+              ? words.placementPlanTitle(
+                  codesText(placementApproved.map(codeOf)),
+                )
               : words.placementTitle(placementCodes)
           }
           intro={placementOrders.map((o) => o.title).join(" · ")}
@@ -1533,7 +1535,9 @@ export function PlannerWeekPage({
             <>
               {placementPlansFirst ? (
                 <div className="pw-banner" role="note">
-                  {words.placementApprovedNote}
+                  {placementOrders.length === 1
+                    ? words.placementApprovedNote
+                    : words.placementGroupApprovedNote}
                 </div>
               ) : null}
 

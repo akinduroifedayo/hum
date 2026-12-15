@@ -231,7 +231,10 @@ describe("the proposal sheet", () => {
     const to = { day: "2026-12-07", shiftId: "s-day", crewId: "c-a" };
     const { lines, preview } = editPreviewOf(state.proposal, PUMP.id, to, ctx);
     assert.equal(preview?.ok, true);
-    assert.match(lines[0] ?? "", /^Crew A · Mon 7 · 6 \/ \d+ h → 10 \/ \d+ h$/);
+    assert.match(
+      lines[0] ?? "",
+      /^Crew A · Mon 7 · 6 \/ \d+\u00a0h → 10 \/ \d+\u00a0h$/,
+    );
     assert.equal(lines[1], "Not ready · Permit or lockout");
     const moved = draftReducer(state, { type: "update", id: PUMP.id, to, ctx });
     assert.equal(moved.kind === "open" && moved.edited, true);

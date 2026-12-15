@@ -7,6 +7,7 @@ type Xml = { resources: Record<string, unknown> };
 type Plugin = {
   dialogColors: Record<string, { light: string; dark: string }>;
   applyDialogStyles(xml: Xml): Xml;
+  applySystemAppearance(activity: string): string;
   applyDialogColors(xml: Xml, scheme: "light" | "dark"): Xml;
 };
 
@@ -68,6 +69,26 @@ describe("Android dialog theme (49-34, standalone builds)", () => {
       item(xml, "Widget.Hum.Dialog.Button", "android:textColor"),
       "@color/humDialogAccent",
     );
+  });
+
+  it("refreshes the window theme on launch and in-place configuration changes", () => {
+    const source = `class MainActivity : ReactActivity() {
+      override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(null)
+      }
+    }`;
+    const activity = plugin.applySystemAppearance(source);
+    assert.match(
+      activity,
+      /super.onCreate\(null\)\s+applyHumSystemAppearance\(\)/,
+    );
+    assert.match(
+      activity,
+      /super.onConfigurationChanged\(config\)\s+applyHumSystemAppearance\(\)/,
+    );
+    assert.match(activity, /ThemeCompat.rebase\(theme\)/);
+    assert.match(activity, /isAppearanceLightNavigationBars = !dark/);
+    assert.equal(plugin.applySystemAppearance(activity), activity);
   });
 
   it("changes nothing when prebuild runs it twice", () => {

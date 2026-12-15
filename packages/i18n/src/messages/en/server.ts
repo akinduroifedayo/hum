@@ -135,6 +135,8 @@ export const server = {
   "server.audit.pmDraft.words": "From the description: “{quote}”",
   "server.audit.pmDraft.notInPm": "Not in the PM",
   "server.audit.pmDraft.asDrafted": "Back to Hum’s value",
+  "server.audit.intervalProposal.keptProposed":
+    "Kept {kept} · Proposed {proposed}",
   "server.audit.intervalProposal.approved":
     "Interval proposal approved, PM saved",
   "server.audit.intervalProposal.dismissed": "Interval proposal dismissed",

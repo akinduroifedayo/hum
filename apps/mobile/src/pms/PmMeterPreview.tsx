@@ -5,6 +5,8 @@ import { StyleSheet, View } from "react-native";
 import { Section } from "../asset-types/ui";
 import { Footnote, Note } from "../auth/ui";
 import { RowPill } from "../locations/LocationRow";
+import { useSafeWidth } from "../shell/frame";
+import { largeTextScale } from "../shell/layout.ts";
 import { HumText, useShell } from "../shell/ui";
 import { pmCopy } from "./copy.ts";
 import { previewWaitText, triggerPreviewTable } from "./meter-text.ts";
@@ -21,6 +23,9 @@ export function PmMeterPreview({
   preview: PmPreview;
   unit: string | null;
 }) {
+  const { fontScale } = useShell();
+  const width = useSafeWidth();
+  const stackLabel = width < 400 || fontScale >= largeTextScale;
   if (preview.kind === "none")
     return (
       <Footnote>
@@ -39,6 +44,7 @@ export function PmMeterPreview({
           label=""
           values={columns.map((c) => c.label)}
           likely={columns.map((c) => c.likely)}
+          stackLabel={stackLabel}
           strong
         />
         {table.rows.map((row) => (
@@ -46,16 +52,19 @@ export function PmMeterPreview({
             key={row.label}
             label={row.label}
             values={row.time === null ? [row.meter] : [row.time, row.meter]}
+            stackLabel={stackLabel}
           />
         ))}
         <PreviewLine
           label={table.following.label}
           values={[table.following.value]}
+          stackLabel={stackLabel}
         />
         {table.current ? (
           <PreviewLine
             label={table.current.label}
             values={table.current.values}
+            stackLabel={stackLabel}
           />
         ) : null}
       </Section>
@@ -71,16 +80,17 @@ export function PmMeterPreview({
   );
 }
 
-/** A label and one value per column; the values wrap under the label when narrow. */
 function PreviewLine({
   label,
   values,
   likely,
+  stackLabel,
   strong = false,
 }: {
   label: string;
   values: string[];
   likely?: boolean[];
+  stackLabel: boolean;
   strong?: boolean;
 }) {
   const { colors } = useShell();
@@ -99,32 +109,40 @@ function PreviewLine({
           .filter(Boolean)
           .join(", "),
       )}
-      style={styles.line}
+      style={[styles.line, stackLabel && styles.stacked]}
     >
-      <HumText type="meta" color={colors.textSecondary} style={styles.label}>
-        {label}
-      </HumText>
-      {values.map((value, i) => (
-        <View key={`${i}-${value}`} style={styles.cell}>
-          <HumText
-            type={strong ? "row-title" : "body"}
-            mono={!strong}
-            color={colors.textPrimary}
-          >
-            {value}
+      {label ? (
+        <View style={stackLabel ? undefined : styles.label}>
+          <HumText type="meta" color={colors.textSecondary}>
+            {label}
           </HumText>
-          {likely?.[i] ? (
-            <RowPill
-              pill={{
-                label: sessionText("session.pm-meter.likelyFirst"),
-                tone: "slate",
-                reason: null,
-              }}
-              fit
-            />
-          ) : null}
         </View>
-      ))}
+      ) : stackLabel ? null : (
+        <View style={styles.label} />
+      )}
+      <View style={[styles.values, !stackLabel && styles.inlineValues]}>
+        {values.map((value, i) => (
+          <View key={`${i}-${value}`} style={styles.cell}>
+            <HumText
+              type={strong ? "row-title" : "body"}
+              mono={!strong}
+              color={colors.textPrimary}
+            >
+              {value}
+            </HumText>
+            {likely?.[i] ? (
+              <RowPill
+                pill={{
+                  label: sessionText("session.pm-meter.likelyFirst"),
+                  tone: "slate",
+                  reason: null,
+                }}
+                fit
+              />
+            ) : null}
+          </View>
+        ))}
+      </View>
     </View>
   );
 }
@@ -133,11 +151,13 @@ const styles = StyleSheet.create({
   preview: { gap: spacing.sm },
   line: {
     flexDirection: "row",
-    flexWrap: "wrap",
     gap: spacing.sm,
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.sm,
   },
-  label: { minWidth: 96, flexGrow: 1 },
-  cell: { minWidth: 96, flexGrow: 1, alignItems: "flex-start", gap: 4 },
+  stacked: { flexDirection: "column" },
+  label: { width: 96 },
+  values: { flexDirection: "row", gap: spacing.sm },
+  inlineValues: { flex: 1 },
+  cell: { flex: 1, minWidth: 0, gap: 4 },
 });

@@ -9,6 +9,7 @@ const {
   withAndroidColorsNight,
   withAndroidStyles,
   withDangerousMod,
+  withMainActivity,
 } = require("expo/config-plugins");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -109,7 +110,58 @@ function applyDialogColors(xml, scheme) {
   return out;
 }
 
+const activityOpen = "class MainActivity : ReactActivity() {";
+const create = "super.onCreate(null)";
+const update = "applyHumSystemAppearance";
+
+function applySystemAppearance(source) {
+  if (source.includes(`fun ${update}(`)) return source;
+  for (const anchor of [activityOpen, create]) {
+    if (source.split(anchor).length !== 2) {
+      throw new Error(
+        `android-dialog-theme: MainActivity.kt has no single "${anchor}".`,
+      );
+    }
+  }
+  return source
+    .replace(
+      activityOpen,
+      `${activityOpen}
+  override fun onConfigurationChanged(config: android.content.res.Configuration) {
+    super.onConfigurationChanged(config)
+    ${update}()
+  }
+
+  private fun ${update}() {
+    // Expo handles uiMode in place. Resolve the native alert theme again for
+    // the current resources instead of retaining the palette from launch.
+    androidx.core.content.res.ResourcesCompat.ThemeCompat.rebase(theme)
+
+    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+      val dark = resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK ==
+        android.content.res.Configuration.UI_MODE_NIGHT_YES
+      window.isNavigationBarContrastEnforced = false
+      androidx.core.view.WindowInsetsControllerCompat(window, window.decorView)
+        .isAppearanceLightNavigationBars = !dark
+    }
+  }
+`,
+    )
+    .replace(
+      create,
+      `${create}
+    ${update}()`,
+    );
+}
+
 function withAndroidDialogTheme(config) {
+  config = withMainActivity(config, (c) => {
+    if (c.modResults.language !== "kt") {
+      throw new Error("android-dialog-theme: expected Expo's Kotlin activity.");
+    }
+    c.modResults.contents = applySystemAppearance(c.modResults.contents);
+    return c;
+  });
   config = withAndroidStyles(config, (c) => {
     c.modResults = applyDialogStyles(c.modResults);
     return c;
@@ -139,4 +191,5 @@ function withAndroidDialogTheme(config) {
 module.exports = withAndroidDialogTheme;
 module.exports.dialogColors = dialogColors;
 module.exports.applyDialogStyles = applyDialogStyles;
+module.exports.applySystemAppearance = applySystemAppearance;
 module.exports.applyDialogColors = applyDialogColors;

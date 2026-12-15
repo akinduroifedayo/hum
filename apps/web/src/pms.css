@@ -597,6 +597,52 @@
 .pm-interval :is(p, h2, h3, ul) {
   margin: 0;
 }
+.pm-interval-comparison {
+  display: grid;
+  gap: var(--space-md);
+  overflow-wrap: anywhere;
+}
+.pm-interval-comparison :is(h3, p) {
+  margin: 0;
+}
+.pm-interval-comparison table {
+  border-collapse: collapse;
+  inline-size: 100%;
+  table-layout: fixed;
+}
+.pm-interval-comparison :is(th, td) {
+  border-block-end: 1px solid var(--border-hairline);
+  padding: var(--space-sm);
+  text-align: start;
+  vertical-align: top;
+}
+.pm-interval-readings {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.pm-interval-reading {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+  align-items: center;
+  gap: var(--space-sm);
+  inline-size: 100%;
+  min-block-size: 44px;
+  border: 0;
+  border-block-end: 1px solid var(--border-hairline);
+  background: transparent;
+  color: inherit;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.pm-interval-reading-outside {
+  color: var(--signal-amber-text);
+  font-weight: 600;
+}
+.pm-interval-row:has(.pm-interval-readings) .pm-interval-records.is-revealed {
+  display: block;
+  inline-size: 100%;
+}
 .pm-interval.is-plain {
   display: grid;
   justify-items: start;
