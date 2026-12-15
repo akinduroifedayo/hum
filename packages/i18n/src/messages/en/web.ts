@@ -3501,6 +3501,8 @@ export const web = {
   "web.requests-copy.requestsCopy.sendFrom": "Send from {time}",
   "web.requests-copy.requestsCopy.sendHint":
     "You get a link to follow it. No account, no app.",
+  "web.requests-copy.requestsCopy.followRequestHint":
+    "You get a link to follow it.",
   "web.requests-copy.requestsCopy.emptyHint":
     "Say what’s wrong to send. A photo helps the planner.",
   "web.requests-copy.requestsCopy.creating":

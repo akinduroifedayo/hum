@@ -75,7 +75,14 @@ function LabelGate({ api, token }: { api: RequestsApi; token: string }) {
     case "open":
       return <AuthApp />;
     case "form":
-      return <FormPage api={api} token={token} form={label.form} />;
+      return (
+        <FormPage
+          api={api}
+          token={token}
+          form={label.form}
+          allowsAnonymous={label.allows_anonymous}
+        />
+      );
     case "label_limit":
       return (
         <Frame site={label.form.site}>

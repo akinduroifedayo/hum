@@ -44,10 +44,12 @@ export function FormPage({
   api,
   token,
   form,
+  allowsAnonymous,
 }: {
   api: RequestsApi;
   token: string;
   form: RequestForm;
+  allowsAnonymous: boolean;
 }) {
   return (
     <ReportForm
@@ -55,8 +57,9 @@ export function FormPage({
       token={token}
       form={form}
       via="link"
+      sendHint={allowsAnonymous ? words.sendHint : words.followRequestHint}
       frame={(wide, children) => (
-        <Frame site={form.site} wide={wide}>
+        <Frame site={form.site} wide={wide} showNoAccount={allowsAnonymous}>
           {children}
         </Frame>
       )}
@@ -75,11 +78,13 @@ export function ReportForm({
   form: info,
   via,
   frame,
+  sendHint = words.sendHint,
 }: {
   api: RequestsApi;
   token: string;
   form: RequestForm;
   via: SendVia;
+  sendHint?: string;
   frame: (wide: boolean, children: ReactNode) => ReactNode;
 }) {
   const [form, setForm] = useState<FormState>(() => initialForm(newId()));
@@ -176,6 +181,7 @@ export function ReportForm({
       <DraftForm
         info={info}
         emails={emails}
+        sendHint={sendHint}
         token={token}
         form={form}
         now={now}
@@ -235,6 +241,7 @@ export function RequestTextField({
 function DraftForm({
   info,
   emails,
+  sendHint,
   token,
   form,
   now,
@@ -246,6 +253,7 @@ function DraftForm({
 }: {
   info: RequestForm;
   emails: boolean;
+  sendHint: string;
   token: string;
   form: Exclude<FormState, { kind: "sent" }>;
   now: number;
@@ -388,7 +396,7 @@ function DraftForm({
           <p className="req-muted">
             {textProblem(draft.text)?.kind === "blank"
               ? words.emptyHint
-              : words.sendHint}
+              : sendHint}
           </p>
         )}
       </div>
