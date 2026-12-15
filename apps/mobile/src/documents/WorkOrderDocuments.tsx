@@ -835,9 +835,16 @@ function RowScreen({
       {!online ? <OfflineNote /> : null}
       {change ? (
         <View style={documentStyles.stack}>
-          <HumText type="body" color={colors.textPrimary}>
-            {change.issued}
-          </HumText>
+          <View style={styles.statusLine}>
+            <Icon name="work-order" size={16} color={colors.textSecondary} />
+            <HumText
+              type="body"
+              color={colors.textPrimary}
+              style={documentStyles.fill}
+            >
+              {change.issued}
+            </HumText>
+          </View>
           <DocumentAction
             label={copy.use(change.target.number)}
             onPress={() => useVersion(change.target)}
