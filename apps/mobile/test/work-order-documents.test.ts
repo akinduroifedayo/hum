@@ -30,6 +30,7 @@ import {
   statusIcon,
   technicalGroupTitle,
   useVersionProblem,
+  viewerVersion,
   waitingEntry,
 } from "../src/documents/work-order-documents.ts";
 import { fileDigest } from "../src/work-orders/media.ts";
@@ -232,6 +233,54 @@ describe("reading list", () => {
       "Issued with work order",
       "v3 waiting for approval",
     ]);
+  });
+
+  it("shows the issued v1 label once when the Planner can use v2 on WO-0055", () => {
+    const v1 = file("guide-v1", 1);
+    const v2 = { version_id: "guide-v2", number: 2 };
+    const list = readingList(
+      {
+        ...view,
+        instructions: [
+          issuedRow({
+            title: "Training intake guard guide",
+            open: v1,
+            state: { kind: "issued", issued: v1, waiting: null },
+            status: ["Issued with work order"],
+            use_newest: v2,
+          }),
+        ],
+      },
+      { powers: powers({ use_version: true }), max_file_bytes: 100 },
+    );
+    const row = list.instructions[0];
+    assert.ok(row);
+    const { use } = rowActions(row, list, {
+      online: true,
+      viewing: v1.id,
+      previewable: true,
+      shown: null,
+      keepAllowed: false,
+    });
+    const { change, status } = viewerVersion(row, use);
+    assert.deepEqual(status, []);
+    assert.ok(change);
+    assert.equal(change.issued, "Issued with work order · v1");
+    assert.deepEqual(change.target, v2);
+    assert.equal(copy.use(change.target.number), "Use v2");
+    assert.equal(
+      copy.useTitle(change.target.number, "WO-0055"),
+      "Use v2 on WO-0055?",
+    );
+    assert.equal(
+      copy.useBody("WO-0055", 1, change.target.number),
+      "People on WO-0055 will open v2 instead of v1. If work starts first, it keeps v1.",
+    );
+    assert.equal(copy.keepVersion(1), "Keep v1");
+    assert.deepEqual(viewerVersion(row, null), {
+      status: ["Issued with work order"],
+      change: null,
+    });
   });
 
   it("gives each status word its glyph", () => {
