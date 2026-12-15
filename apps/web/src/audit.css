@@ -529,6 +529,13 @@
   gap: var(--space-sm);
   align-items: baseline;
 }
+dl.audit-dismissal {
+  gap: var(--space-sm);
+}
+dl.audit-dismissal > div {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+}
 .audit-wasnow.is-clash {
   --audit-label-width: 88px;
 }

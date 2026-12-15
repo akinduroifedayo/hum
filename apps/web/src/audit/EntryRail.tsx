@@ -1,5 +1,4 @@
 import {
-  auditDisplayFields,
   auditEntryTitle,
   auditProposedBy,
   auditSourceName,
@@ -18,7 +17,7 @@ import {
   shownTime,
 } from "../audit-model.ts";
 import { Icon } from "../shell/Icon.tsx";
-import { Marks, SourceTile, WasNow } from "./AuditEntry.tsx";
+import { AuditFields, Marks, SourceTile } from "./AuditEntry.tsx";
 
 function initials(name: string): string {
   const parts = name.trim().split(/\s+/);
@@ -143,7 +142,7 @@ export function EntryRail({
         ) : null}
         {proposedBy ? <p className="audit-reason">{proposedBy}</p> : null}
         {underGrant ? <p className="audit-reason">{underGrant}</p> : null}
-        <WasNow fields={auditDisplayFields(entry)} clash={entry.clash} />
+        <AuditFields entry={entry} />
         {entry.reason ? (
           <section className="audit-rail-section">
             <h3>{words.reason}</h3>

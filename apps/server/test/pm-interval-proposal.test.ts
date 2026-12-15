@@ -825,6 +825,7 @@ describe("a shorter interval (#526)", () => {
     const decided = entries.filter((e: Body) => /proposal/i.test(e.action));
     assert.equal(decided.length, 1, "Hum's own drafting isn't shown");
     assert.equal(decided[0].action, "Interval proposal approved, PM saved");
+    assert.equal(decided[0].intervalDismissed, undefined);
     assert.equal(decided[0].actorName, "Sample Planner");
     assert.deepEqual(
       decided[0].fields.map((f: Body) => [f.name, f.before, f.after]),
@@ -1157,6 +1158,7 @@ describe("deciding a proposal (#526)", () => {
     const dismissed = entries.find(
       (e: Body) => e.action === "Interval proposal dismissed",
     );
+    assert.equal(dismissed.intervalDismissed, true);
     assert.deepEqual(
       dismissed.fields.map((f: Body) => [f.name, f.before, f.after]),
       [
