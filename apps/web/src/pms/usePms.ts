@@ -167,6 +167,7 @@ export function usePms({
     proposalId: string;
     orderId: string;
     from: "approval" | "readings";
+    scrollTop: number;
   } | null>(null);
   const [screen, setScreen] = useState<PmScreen>({ kind: "list" });
   const [query, setQuery] = useState("");

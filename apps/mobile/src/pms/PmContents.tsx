@@ -759,7 +759,8 @@ function LinkedInstruction({
     () =>
       api?.detail(row.document_id) ?? Promise.resolve({ kind: "unreachable" }),
   );
-  const source = shown(view)?.owner.name;
+  const owner = shown(view)?.owner;
+  const source = owner?.code ?? owner?.name;
   const sourceLine = source
     ? t("mobile.pms.copy.linkedInstructionFrom", { source })
     : t("mobile.pms.copy.linkedInstruction");

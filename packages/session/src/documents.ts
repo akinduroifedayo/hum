@@ -47,6 +47,7 @@ export interface DocumentOwner<
   kind: K;
   id: string;
   name: string;
+  code?: string;
   name_message_key?: string;
 }
 

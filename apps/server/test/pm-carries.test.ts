@@ -637,6 +637,14 @@ it("lists a PM's work instructions as its next work order issues them", async ()
   clock = date(6);
   const { pm } = await make("Instruction rows");
   const guide = await instruct(pm.id, "Seal change");
+  const document = await api("Planner", "GET", `/api/documents/${guide.id}`);
+  assert.match(pm.code, /^PM-/);
+  assert.deepEqual(document.owner, {
+    kind: "pm",
+    id: pm.id,
+    name: pm.title,
+    code: pm.code,
+  });
   await newVersion(guide.id);
   const file = fileOf("isolation.pdf");
   const made = await api(

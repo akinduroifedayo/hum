@@ -22,7 +22,11 @@ import {
 import type { IntervalDecisionResult, PmDetail } from "../pms-api.ts";
 import { Icon } from "../shell/Icon.tsx";
 
-import { IntervalReadingLinks } from "./IntervalReadingLinks.tsx";
+import {
+  IntervalReadingLinks,
+  type OpenReading,
+  type ReadingFocus,
+} from "./IntervalReadingLinks.tsx";
 
 type Stays = Extract<
   IntervalDecisionRefusal,
@@ -62,8 +66,8 @@ export function PmIntervalDialog({
   proposal: IntervalProposalView;
   nextDue: IntervalNextDue | null;
   pmName: string;
-  onOpenReading: (id: string) => void;
-  focusReading?: string;
+  onOpenReading: OpenReading;
+  focusReading?: ReadingFocus;
   online: boolean;
   send: (reason: string) => Promise<IntervalDecisionResult<PmDetail | null>>;
   reads: IntervalReads;
@@ -154,7 +158,7 @@ export function PmIntervalDialog({
                   <IntervalReadingLinks
                     readings={readings}
                     onOpen={onOpenReading}
-                    focusId={focusReading}
+                    focus={focusReading}
                   />
                 </section>
               ) : null}

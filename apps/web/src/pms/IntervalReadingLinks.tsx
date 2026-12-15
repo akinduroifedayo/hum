@@ -1,15 +1,48 @@
 import type { intervalReadingDetails } from "@hum/session";
+import { useCallback } from "react";
 import { Icon } from "../shell/Icon.tsx";
+
+export interface ReadingFocus {
+  orderId: string;
+  scrollTop: number;
+}
+
+export type OpenReading = (id: string, scrollTop: number) => void;
+
+function readingScroller(node: HTMLElement): Element | null {
+  for (let parent = node.parentElement; parent; parent = parent.parentElement) {
+    if (
+      parent.scrollHeight > parent.clientHeight &&
+      /^(auto|scroll|overlay)$/.test(getComputedStyle(parent).overflowY)
+    ) {
+      return parent;
+    }
+  }
+  return node.ownerDocument.scrollingElement;
+}
 
 export function IntervalReadingLinks({
   readings,
   onOpen,
-  focusId,
+  focus,
 }: {
   readings: ReturnType<typeof intervalReadingDetails>;
-  onOpen: (id: string) => void;
-  focusId?: string;
+  onOpen: OpenReading;
+  focus?: ReadingFocus;
 }) {
+  const scrollTop = focus?.scrollTop;
+  const restoreFocus = useCallback(
+    (node: HTMLButtonElement | null) => {
+      if (!node || scrollTop === undefined) return;
+      const frame = requestAnimationFrame(() => {
+        const scroller = readingScroller(node);
+        if (scroller) scroller.scrollTop = scrollTop;
+        node.focus({ preventScroll: true });
+      });
+      return () => cancelAnimationFrame(frame);
+    },
+    [scrollTop],
+  );
   if (!readings) return null;
   return (
     <ul className="pm-interval-readings">
@@ -19,14 +52,10 @@ export function IntervalReadingLinks({
             type="button"
             className="pm-interval-reading"
             aria-label={label}
-            ref={
-              id === focusId
-                ? (node) => {
-                    if (node) requestAnimationFrame(() => node.focus());
-                  }
-                : undefined
+            ref={id === focus?.orderId ? restoreFocus : undefined}
+            onClick={(event) =>
+              onOpen(id, readingScroller(event.currentTarget)?.scrollTop ?? 0)
             }
-            onClick={() => onOpen(id)}
           >
             <span>{day}</span>
             <span
