@@ -3,12 +3,14 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { it } from "node:test";
+import { DEFAULT_CLOSE_OUT_RULES } from "@hum/session";
 import type { Json, SyncedRow } from "@hum/sync";
 import { DeviceStore } from "@hum/sync/device";
 import { nodeSqliteDriver } from "@hum/sync/node-sqlite";
 import { notAppliedReason, noun } from "../src/inbox/copy.ts";
 import { notAppliedChoices } from "../src/inbox/model.ts";
 import { checklistOf, recordResult } from "../src/work-orders/checklist.ts";
+import { routineCloseOutNoteOf } from "../src/work-orders/close-out-model.ts";
 import {
   checkpointLeft,
   completeCheckpoint,
@@ -213,6 +215,14 @@ it("completes a route with only readings under Hum's default close-out, offline 
   seed(store, "in_progress", []);
   assert.deepEqual(list(store).steps, []);
   const gate = () => closeOutStateOf(store, order, [], later);
+  assert.equal(
+    routineCloseOutNoteOf({
+      workType: order.work_type,
+      rule: DEFAULT_CLOSE_OUT_RULES.preventive,
+      state: gate(),
+    }),
+    "Log time on this work order before completing it.",
+  );
   const move = () =>
     moveWithCloseOut(
       store,

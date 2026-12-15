@@ -215,6 +215,20 @@ const joinWords = (list: readonly string[]) =>
 const typeLabel = (workType: string) =>
   isWorkType(workType) ? workTypeLabels[workType] : workType;
 
+export function routineCloseOutNoteOf({
+  workType,
+  rule,
+  state,
+}: {
+  workType: string;
+  rule: Pick<CloseOutRule, "required">;
+  state: Pick<CloseOutView["state"], "checklist" | "checklistGap">;
+}): string {
+  if (state.checklist?.attached === false && state.checklistGap === null)
+    return rule.required.includes("time") ? words.routineTimeOnly : "";
+  return words.routineNote(typeLabel(workType));
+}
+
 /** The red summary: `2 fields needed to complete`, why, and `Go to <first>`. */
 export function gapSummaryOf(
   gaps: readonly CloseOutGap[],

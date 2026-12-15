@@ -3349,6 +3349,8 @@ export const mobile = {
     "Anything the next person should know",
   "mobile.work-orders.copy.closeOutCopy.routineNote":
     "{type} work needs the checklist and your time. No failure fields.",
+  "mobile.work-orders.copy.closeOutCopy.routineTimeOnly":
+    "Log time on this work order before completing it.",
   "mobile.work-orders.copy.closeOutCopy.closesItself":
     " At {site} it closes itself once Hum has it; an admin set this in work settings.",
   "mobile.work-orders.copy.closeOutCopy.slide": "Slide to complete",
