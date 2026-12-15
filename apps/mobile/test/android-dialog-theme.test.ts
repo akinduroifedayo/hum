@@ -88,11 +88,11 @@ describe("Android dialog theme (49-34, standalone builds)", () => {
     );
     assert.match(
       activity,
-      /ThemeCompat.rebase\(theme\)\s+refreshHumAlertColors\(\)/,
+      /ThemeCompat.rebase\(theme\)[\s\S]+if \(alert != null\) applyHumAlertColors\(alert\)/,
     );
     assert.match(
       activity,
-      /filterIsInstance<com.facebook.react.modules.dialog.AlertFragment>/,
+      /onFragmentStarted[\s\S]+if \(fragment is com.facebook.react.modules.dialog.AlertFragment\) \{\s+applyHumAlertColors\(fragment\)/,
     );
     assert.match(
       activity,

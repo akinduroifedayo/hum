@@ -136,7 +136,10 @@ function applySystemAppearance(source) {
     // Expo handles uiMode in place. Resolve the native alert theme again for
     // the current resources instead of retaining the palette from launch.
     androidx.core.content.res.ResourcesCompat.ThemeCompat.rebase(theme)
-    refreshHumAlertColors()
+    val alert = supportFragmentManager.fragments
+      .filterIsInstance<com.facebook.react.modules.dialog.AlertFragment>()
+      .lastOrNull { !it.isRemoving }
+    if (alert != null) applyHumAlertColors(alert)
 
     if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
       val dark = resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK ==
@@ -147,11 +150,8 @@ function applySystemAppearance(source) {
     }
   }
 
-  private fun refreshHumAlertColors() {
-    val fragment = supportFragmentManager.fragments
-      .filterIsInstance<com.facebook.react.modules.dialog.AlertFragment>()
-      .lastOrNull { !it.isRemoving }
-    val dialog = fragment?.dialog as? androidx.appcompat.app.AlertDialog ?: return
+  private fun applyHumAlertColors(fragment: com.facebook.react.modules.dialog.AlertFragment) {
+    val dialog = fragment.dialog as? androidx.appcompat.app.AlertDialog ?: return
     val dialogWindow = dialog.window ?: return
 
     // Recolor the existing views so the pending choice, focus and listeners survive.
@@ -175,7 +175,20 @@ function applySystemAppearance(source) {
     .replace(
       create,
       `${create}
-    ${update}()`,
+    ${update}()
+    supportFragmentManager.registerFragmentLifecycleCallbacks(
+      object : androidx.fragment.app.FragmentManager.FragmentLifecycleCallbacks() {
+        override fun onFragmentStarted(
+          fm: androidx.fragment.app.FragmentManager,
+          fragment: androidx.fragment.app.Fragment
+        ) {
+          if (fragment is com.facebook.react.modules.dialog.AlertFragment) {
+            applyHumAlertColors(fragment)
+          }
+        }
+      },
+      false
+    )`,
     );
 }
 
