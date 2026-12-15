@@ -1015,7 +1015,11 @@ export function createRequestsService({
       );
       return free
         ? { outcome: "label_limit", form: opened.form, limit, free_at: free }
-        : { outcome: "form", form: opened.form };
+        : {
+            outcome: "form",
+            form: opened.form,
+            allows_anonymous: !opened.row.request_sign_in_required,
+          };
     },
 
     async appLabel(personId, ref) {

@@ -186,7 +186,7 @@ before(async () => {
 after(() => h.close());
 
 describe("opening a label (#167)", () => {
-  it("signed out, the form shows only the site, the record, its code and path, and sets a device cookie", async () => {
+  it("signed out, the form shows the site's public policy and record details, and sets a device cookie", async () => {
     const p = await place("North Plant");
     const res = await call("GET", `/api/public/labels/${labelToken(p.child)}`);
     assert.equal(res.status, 200);
@@ -195,7 +195,12 @@ describe("opening a label (#167)", () => {
       /hum_requester=.+HttpOnly/i,
     );
     assert.match(res.headers.get("set-cookie") ?? "", /SameSite=Lax/i);
-    assert.deepEqual(Object.keys(res.body).sort(), ["form", "outcome"]);
+    assert.deepEqual(Object.keys(res.body).sort(), [
+      "allows_anonymous",
+      "form",
+      "outcome",
+    ]);
+    assert.equal(res.body.allows_anonymous, true);
     assert.deepEqual(Object.keys(res.body.form).sort(), [
       "emails",
       "photo_limit",
@@ -237,15 +242,11 @@ describe("opening a label (#167)", () => {
         outcome: "open",
       },
     );
-    assert.equal(
-      (await call("GET", path, { token: outsiderToken })).body.outcome,
-      "form",
-    );
-    assert.equal(
-      (await call("GET", path, { token: tokens.get("Requester") })).body
-        .outcome,
-      "form",
-    );
+    for (const token of [outsiderToken, tokens.get("Requester")]) {
+      const { body } = await call("GET", path, { token });
+      assert.equal(body.outcome, "form");
+      assert.equal(body.allows_anonymous, true);
+    }
   });
 
   it("an unknown or malformed label answers the same neutral outcome", async () => {
@@ -272,11 +273,11 @@ describe("opening a label (#167)", () => {
     assert.deepEqual((await call("GET", path, { token: outsiderToken })).body, {
       outcome: "no_access",
     });
-    assert.equal(
-      (await call("GET", path, { token: tokens.get("Requester") })).body
-        .outcome,
-      "form",
-    );
+    const { body } = await call("GET", path, {
+      token: tokens.get("Requester"),
+    });
+    assert.equal(body.outcome, "form");
+    assert.equal(body.allows_anonymous, false);
   });
 
   it("a paused label shows no form, and an Admin alone pauses it", async () => {

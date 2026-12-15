@@ -54,6 +54,7 @@ export const requestsCopy = {
   sendFrom: (time: string) =>
     t("web.requests-copy.requestsCopy.sendFrom", { time }),
   sendHint: t("web.requests-copy.requestsCopy.sendHint"),
+  followRequestHint: t("web.requests-copy.requestsCopy.followRequestHint"),
   emptyHint: t("web.requests-copy.requestsCopy.emptyHint"),
   creating: t("web.requests-copy.requestsCopy.creating"),
   uploading: (photos: number, sent: number, total: number) =>

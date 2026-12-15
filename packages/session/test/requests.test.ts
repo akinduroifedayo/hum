@@ -192,10 +192,10 @@ describe("answers from the public routes", () => {
   };
 
   it("read each label outcome", () => {
-    assert.deepEqual(parsePublicLabel({ outcome: "form", form }), {
-      outcome: "form",
-      form,
-    });
+    for (const allows_anonymous of [true, false]) {
+      const label = { outcome: "form", form, allows_anonymous };
+      assert.deepEqual(parsePublicLabel(label), label);
+    }
     assert.deepEqual(parsePublicLabel({ outcome: "no_access" }), {
       outcome: "no_access",
     });
@@ -216,7 +216,9 @@ describe("answers from the public routes", () => {
     assert.throws(() => parsePublicLabel({ outcome: "secret" }));
     const { emails: _, ...older } = form;
     const read = parsePublicLabel({ outcome: "form", form: older });
-    assert.equal(read.outcome === "form" && read.form.emails, false);
+    assert.equal(read.outcome, "form");
+    assert.equal(read.form.emails, false);
+    assert.equal(read.allows_anonymous, false);
   });
 
   it("read the limits with their numbers and times", () => {

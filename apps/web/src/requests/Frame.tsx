@@ -10,10 +10,12 @@ import { Icon } from "../shell/Icon.tsx";
 export function Frame({
   site,
   wide = false,
+  showNoAccount = true,
   children,
 }: {
   site?: string;
   wide?: boolean;
+  showNoAccount?: boolean;
   children: ReactNode;
 }) {
   return (
@@ -27,7 +29,9 @@ export function Frame({
         {site ? (
           <>
             <span className="req-site">{site}</span>
-            <Badge color="outline">{words.noAccount}</Badge>
+            {showNoAccount ? (
+              <Badge color="outline">{words.noAccount}</Badge>
+            ) : null}
           </>
         ) : null}
       </header>

@@ -178,7 +178,7 @@ export interface RequestForm {
  */
 export type PublicLabel =
   | { outcome: "open" }
-  | { outcome: "form"; form: RequestForm }
+  | { outcome: "form"; form: RequestForm; allows_anonymous: boolean }
   | { outcome: "paused"; form: RequestForm }
   | {
       outcome: "label_limit";
@@ -237,6 +237,11 @@ export function parsePublicLabel(body: unknown): PublicLabel {
     case "unknown":
       return { outcome: body.outcome };
     case "form":
+      return {
+        outcome: "form",
+        form: formOf(body.form),
+        allows_anonymous: body.allows_anonymous === true,
+      };
     case "paused":
       return { outcome: body.outcome, form: formOf(body.form) };
     case "label_limit":
