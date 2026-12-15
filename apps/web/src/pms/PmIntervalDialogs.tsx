@@ -39,7 +39,17 @@ type Shown =
   | Extract<IntervalDecided, { kind: "lost" | "failed" }>
   | { kind: "refused"; refusal: Stays };
 
-function shownText(shown: Shown | null): string | null {
+function shownText(
+  shown: Shown | null,
+  online: boolean,
+  busy: boolean,
+): string | null {
+  if (!online) {
+    if (shown?.kind === "failed") return t("web.pms.intervalFailedOffline");
+    if (shown?.kind === "lost") return t("web.pms.intervalUncertainOffline");
+    return intervalOffline().body;
+  }
+  if (busy) return null;
   if (shown?.kind === "failed") return pmControlText.failed();
   if (shown?.kind === "lost")
     return shown.read ? pmControlText.uncertain() : t("web.pms.controlUnread");
@@ -92,8 +102,6 @@ export function PmIntervalDialog({
     (shown?.kind === "refused" && shown.refusal.kind === "reason"
       ? shown.refusal.problem
       : null);
-  const failed = shownText(shown);
-
   async function submit(event: FormEvent) {
     event.preventDefault();
     setTried(true);
@@ -168,17 +176,6 @@ export function PmIntervalDialog({
               <p>{approval.saved}</p>
             </div>
           ) : null}
-          {!online ? (
-            <p className="meter-offline" role="status">
-              <Icon id="wifi-off" size={16} />
-              {intervalOffline().body}
-            </p>
-          ) : null}
-          {failed ? (
-            <p className="meter-write-error" role="alert">
-              {failed}
-            </p>
-          ) : null}
           {dismissal ? (
             <Row
               label={dismissal.reason}
@@ -208,7 +205,7 @@ export function PmIntervalDialog({
           ) : null}
         </>
       }
-      note=""
+      note={shownText(shown, online, busy)}
       actions={
         <>
           <button

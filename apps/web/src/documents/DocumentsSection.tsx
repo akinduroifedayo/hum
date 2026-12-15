@@ -44,20 +44,41 @@ function reducer(
 }
 
 /** Geometry-matched loading rows. */
-export function SkeletonRows() {
+export function SkeletonRows({ issued = false }: { issued?: boolean }) {
+  const placeholder = (
+    <>
+      <span className="doc-icon" />
+      <span className="doc-text">
+        <span className="doc-title">
+          <span className="doc-bar doc-bar--title" />
+        </span>
+        <span className="doc-meta hum-type-telemetry">
+          <span className="doc-bar doc-bar--meta" />
+        </span>
+      </span>
+    </>
+  );
   return (
     <ul className="doc-rows" aria-busy="true" aria-label={words.loading}>
       {Array.from({ length: SKELETON_ROWS }, (_, i) => (
         <li
           key={`skeleton-${i}`}
-          className="doc-row doc-row--skeleton"
+          className={`doc-row doc-row--skeleton${issued ? " doc-row--stack doc-row--issued-skeleton" : ""}`}
           aria-hidden="true"
         >
-          <span className="doc-icon" />
-          <span className="doc-text">
-            <span className="doc-bar doc-bar--title" />
-            <span className="doc-bar doc-bar--meta" />
-          </span>
+          {issued ? (
+            <div className="doc-row-main">
+              {placeholder}
+              <span className="doc-chips">
+                <span className="doc-tag" />
+              </span>
+              <span className="doc-trail">
+                <span className="doc-trail-button" />
+              </span>
+            </div>
+          ) : (
+            placeholder
+          )}
         </li>
       ))}
     </ul>

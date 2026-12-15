@@ -469,6 +469,72 @@ button.pmc-group-row,
 }
 
 /* The cycles sheet rides on the Week sheet's frame (week.css). */
+/* Keep the native top layer through the exit so reopening reverses in place. */
+.wk-sheet.pmc-cycles {
+  transform: translateX(100%);
+  transition:
+    transform var(--duration-drawer-exit) var(--ease-drawer),
+    display var(--duration-drawer-exit) allow-discrete,
+    overlay var(--duration-drawer-exit) allow-discrete;
+}
+
+.wk-sheet.pmc-cycles[open] {
+  animation: none;
+  transform: translateX(0);
+  transition-duration: var(--duration-drawer);
+}
+
+.pmc-cycles::backdrop {
+  opacity: 0;
+  transition:
+    opacity var(--duration-morph-exit) var(--ease-out),
+    display var(--duration-morph-exit) allow-discrete,
+    overlay var(--duration-morph-exit) allow-discrete;
+}
+
+.pmc-cycles[open]::backdrop {
+  opacity: 1;
+  transition-duration: var(--duration-morph);
+}
+
+@starting-style {
+  .wk-sheet.pmc-cycles[open] {
+    transform: translateX(100%);
+  }
+
+  .pmc-cycles[open]::backdrop {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wk-sheet.pmc-cycles {
+    transform: none;
+    opacity: 0;
+    transition:
+      opacity var(--duration-fade) linear,
+      display var(--duration-fade) allow-discrete,
+      overlay var(--duration-fade) allow-discrete;
+  }
+
+  .wk-sheet.pmc-cycles[open] {
+    transform: none;
+    opacity: 1;
+    transition-duration: var(--duration-fade);
+  }
+
+  .pmc-cycles::backdrop,
+  .pmc-cycles[open]::backdrop {
+    transition-duration: var(--duration-fade);
+  }
+
+  @starting-style {
+    .wk-sheet.pmc-cycles[open] {
+      opacity: 0;
+    }
+  }
+}
+
 .pmc-cycles-note {
   margin: 0;
   padding: var(--space-md) var(--space-xl);

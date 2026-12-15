@@ -6,8 +6,15 @@ import {
   pmComplianceCycleLine,
   pmComplianceScopeCycles,
 } from "@hum/session";
-import { type ReactNode, useEffect, useRef } from "react";
-import { useModalDialog } from "../modal-dialog.ts";
+import {
+  type ReactNode,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import { pageHeading, restoreFocus } from "../focus-return.ts";
+import { openModal } from "../modal-dialog.ts";
 import {
   pmComplianceCycleMeta,
   pmComplianceDatesText,
@@ -56,7 +63,7 @@ export function CyclesSheet({
   onClose,
   onOpenPm,
 }: {
-  sheet: { list: PmComplianceGroup | null; cycles: SheetCycles | null };
+  sheet: { list: PmComplianceGroup | null; cycles: SheetCycles | null } | null;
   value: PmComplianceAnswer;
   online: boolean;
   timeZone: string;
@@ -66,35 +73,69 @@ export function CyclesSheet({
   onOpenPm: (id: string) => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
-  const openNow = useModalDialog(ref);
   const title = useRef<HTMLHeadingElement>(null);
-  const step = sheet.cycles ? pmComplianceScopeKey(sheet.cycles.scope) : "list";
-  const focused = useRef<string | null>(null);
-  useEffect(() => {
-    if (focused.current === step) return;
-    focused.current = step;
-    title.current?.focus();
-  }, [step]);
-  const list = sheet.list;
-  const shown = sheet.cycles
-    ? cyclesStep(sheet.cycles, value, online, timeZone, onOpenPm)
+  const opener = useRef<HTMLElement | null>(null);
+  // Keep the current step on screen for the exit, while the report closes
+  // its request scope immediately.
+  const [last, setLast] = useState(() => ({ sheet, value, online, timeZone }));
+  if (
+    sheet &&
+    (sheet !== last.sheet ||
+      value !== last.value ||
+      online !== last.online ||
+      timeZone !== last.timeZone)
+  )
+    setLast({ sheet, value, online, timeZone });
+  const list = last.sheet?.list;
+  const cycles = last.sheet?.cycles;
+  const shown = cycles
+    ? cyclesStep(cycles, last.value, last.online, last.timeZone, onOpenPm)
     : list
-      ? listStep(list, value, onCycles)
+      ? listStep(list, last.value, onCycles)
       : null;
+  const active = sheet !== null && shown !== null;
+  const step = cycles ? pmComplianceScopeKey(cycles.scope) : "list";
+  useLayoutEffect(() => {
+    const dialog = ref.current;
+    if (active) {
+      openModal(dialog, opener);
+      title.current?.focus();
+    } else if (dialog?.open) {
+      dialog.close();
+      restoreFocus(opener.current, document, () => pageHeading());
+      opener.current = null;
+    }
+  }, [active, step]);
+  useEffect(
+    () => () => {
+      if (opener.current)
+        restoreFocus(opener.current, document, () => pageHeading());
+    },
+    [],
+  );
   if (!shown) return null;
   return (
     <dialog
       ref={ref}
       className="wk-sheet pmc-cycles"
       aria-labelledby="pmc-cycles-title"
+      inert={!active}
+      onTransitionEnd={(event) => {
+        if (
+          !active &&
+          event.target === event.currentTarget &&
+          event.propertyName === "display"
+        )
+          setLast({ sheet: null, value, online, timeZone });
+      }}
       onCancel={(event) => {
         event.preventDefault();
         onClose();
       }}
     >
-      <header ref={openNow} className="wk-sheet-head">
+      <header className="wk-sheet-head">
         <div className="wk-sheet-titles">
-          {list && sheet.cycles ? (
+          {list && cycles ? (
             <button
               type="button"
               className="pmc-back"
