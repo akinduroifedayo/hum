@@ -140,6 +140,8 @@ export interface AuditEntryView {
   activityKind: string;
   action: string;
   created?: boolean;
+  /** The fields describe a dismissed interval proposal's outcome. */
+  intervalDismissed?: true;
   /**
    * Two values clashed (#238): the one field holds both side by side,
    * `before` already in Hum and `after` entered. Neither replaced the other.

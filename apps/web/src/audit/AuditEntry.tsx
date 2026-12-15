@@ -11,7 +11,7 @@ import {
   siteClock,
 } from "@hum/session";
 import { type ReactNode, useState } from "react";
-import type { AuditEntryView, AuditField, AuditSource } from "../audit-api.ts";
+import type { AuditEntryView, AuditSource } from "../audit-api.ts";
 import { auditCopy as words } from "../audit-copy.ts";
 import {
   auditFieldRows,
@@ -132,18 +132,28 @@ function Value({
 }
 
 /**
- * Was / Now, each field under its label when there are several. A clash
- * names its field over `Already in Hum` / `Entered` at equal weight. Never
- * red and green.
+ * Dismissal facts sit under their own labels. Edits use Was / Now, and
+ * clashes show `Already in Hum` / `Entered` at equal weight.
  */
-export function WasNow({
-  fields,
-  clash = false,
-}: {
-  fields: readonly AuditField[];
-  clash?: boolean;
-}) {
+export function AuditFields({ entry }: { entry: AuditEntryView }) {
+  const fields = auditDisplayFields(entry);
   if (fields.length === 0) return null;
+  if (entry.intervalDismissed)
+    return (
+      <div className="audit-wasnow">
+        <dl className="audit-dismissal">
+          {fields.map(({ name, after }) => (
+            <div key={name}>
+              <dt>{name}</dt>
+              <dd>
+                <Value name={name} value={after} strong />
+              </dd>
+            </div>
+          ))}
+        </dl>
+      </div>
+    );
+  const clash = entry.clash === true;
   const rows = auditFieldRows(fields, clash);
   const labelled =
     clash || fields.length > 1 || fields.some((f) => f.nameplate !== undefined);
@@ -433,7 +443,7 @@ export function ActivityEntry({
         {proposedBy ? <p className="audit-reason">{proposedBy}</p> : null}
         {underGrant ? <p className="audit-reason">{underGrant}</p> : null}
         {entry.reason ? <p className="audit-reason">“{entry.reason}”</p> : null}
-        <WasNow fields={auditDisplayFields(entry)} clash={entry.clash} />
+        <AuditFields entry={entry} />
         {note ? <p className="audit-activity-note">{note}</p> : null}
       </div>
     </li>

@@ -381,6 +381,20 @@ export function rowActions(
   };
 }
 
+/** The version comparison carries the issued label when Use vN is offered. */
+export function viewerVersion(row: ReadingRow, use: RowActions["use"]) {
+  const change =
+    use && row.issued
+      ? { target: use, issued: copy.issuedWith(row.issued.number) }
+      : null;
+  return {
+    status: change
+      ? row.status.filter((word) => statusIcon(word) !== "work-order")
+      : row.status,
+    change,
+  };
+}
+
 /** How a row leads to its waiting version: `Review vN`, or the line asking for a PDF or image. */
 export type WaitingEntry =
   | { kind: "review"; version: VersionRef; icon: "file" | "image" }

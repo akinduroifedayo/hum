@@ -2908,6 +2908,10 @@ function toView(
     action,
     created,
     ...(clash ? { clash: true as const } : {}),
+    ...(row.table_name === "pm_interval_proposal" &&
+    row.after_value.state === "dismissed"
+      ? { intervalDismissed: true as const }
+      : {}),
     fields: clash
       ? [clashField(row, context)]
       : LABOUR_TABLES.includes(row.table_name)

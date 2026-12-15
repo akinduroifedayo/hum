@@ -135,6 +135,20 @@ describe("audit page parsing", () => {
     assert.equal("underGrant" in (parsed.entries[2] ?? {}), false);
   });
 
+  it("preserves an explicit interval dismissal marker", () => {
+    const parsed = parseAuditPage({
+      ...page,
+      entries: [
+        { ...entry, intervalDismissed: true },
+        { ...entry, intervalDismissed: "true" },
+        entry,
+      ],
+    });
+    assert.equal(parsed.entries[0]?.intervalDismissed, true);
+    assert.equal(parsed.entries[1]?.intervalDismissed, undefined);
+    assert.equal(parsed.entries[2]?.intervalDismissed, undefined);
+  });
+
   it("drops an unknown role to none instead of showing it", () => {
     const parsed = parseAuditPage({
       ...page,

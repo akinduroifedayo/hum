@@ -63,6 +63,7 @@ import {
   statusIcon,
   technicalGroupTitle,
   useVersionProblem,
+  viewerVersion,
   waitingEntry,
 } from "./work-order-documents.ts";
 
@@ -778,6 +779,7 @@ function RowScreen({
     );
 
   const shown = rowAvailability(availability);
+  const { status, change } = viewerVersion(row, actions.use);
   const approving =
     online && !!list.powers?.approve && approvesOnScreen(row, file.id);
   return (
@@ -785,7 +787,7 @@ function RowScreen({
       <DocumentMeta type="telemetry" color={colors.textSecondary}>
         {documentFileLine(file)}
       </DocumentMeta>
-      {row.safety || row.status.length ? (
+      {row.safety || status.length ? (
         <View style={documentStyles.stack}>
           {row.safety ? (
             <View style={[styles.chip, { borderColor: colors.hairlineStrong }]}>
@@ -794,7 +796,7 @@ function RowScreen({
               </HumText>
             </View>
           ) : null}
-          {row.status.map((text) => (
+          {status.map((text) => (
             <View key={text} style={styles.statusLine}>
               <Icon
                 name={statusIcon(text)}
@@ -831,14 +833,21 @@ function RowScreen({
         <RetryLine text={availability.text} />
       ) : null}
       {!online ? <OfflineNote /> : null}
-      {actions.use && row.issued ? (
+      {change ? (
         <View style={documentStyles.stack}>
-          <HumText type="body" color={colors.textPrimary}>
-            {copy.issuedWith(row.issued.number)}
-          </HumText>
+          <View style={styles.statusLine}>
+            <Icon name="work-order" size={16} color={colors.textSecondary} />
+            <HumText
+              type="body"
+              color={colors.textPrimary}
+              style={documentStyles.fill}
+            >
+              {change.issued}
+            </HumText>
+          </View>
           <DocumentAction
-            label={copy.use(actions.use.number)}
-            onPress={() => actions.use && useVersion(actions.use)}
+            label={copy.use(change.target.number)}
+            onPress={() => useVersion(change.target)}
             disabled={working}
           />
         </View>
