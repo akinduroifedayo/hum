@@ -108,6 +108,7 @@ import {
   problemText,
   recordedLineOf,
   requiredCountOf,
+  routineCloseOutNoteOf,
   type SummaryRow,
   slideReasonOf,
   stepPart,
@@ -292,6 +293,11 @@ export function CloseOutSheet({
 
   const code = codeOf(order);
   const layout = closeOutLayoutOf(view);
+  const routineNote = routineCloseOutNoteOf({
+    workType: order.work_type,
+    rule,
+    state: view.state,
+  });
   const checklistState = checklist?.state;
   const requiredSteps = checklistState?.required_left ?? 0;
   const firstStep = checklistState?.sections
@@ -732,13 +738,16 @@ export function CloseOutSheet({
                     {words.aiOff(siteName)}
                   </HumText>
                 </InfoLine>
-              ) : !layout.failure ? (
+              ) : !layout.failure &&
+                (routineNote || rule.close_automatically) ? (
                 <InfoLine icon="info">
                   <HumText type="body" color={colors.textSecondary}>
-                    {words.routineNote(typeLabel(order.work_type))}
-                    {rule.close_automatically
-                      ? words.closesItself(siteName)
-                      : ""}
+                    {(
+                      routineNote +
+                      (rule.close_automatically
+                        ? words.closesItself(siteName)
+                        : "")
+                    ).trimStart()}
                   </HumText>
                 </InfoLine>
               ) : null}

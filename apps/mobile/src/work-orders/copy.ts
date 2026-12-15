@@ -783,6 +783,7 @@ export const closeOutCopy = {
   notePlaceholder: t("mobile.work-orders.copy.closeOutCopy.notePlaceholder"),
   routineNote: (type: string) =>
     t("mobile.work-orders.copy.closeOutCopy.routineNote", { type }),
+  routineTimeOnly: t("mobile.work-orders.copy.closeOutCopy.routineTimeOnly"),
   closesItself: (site: string) =>
     t("mobile.work-orders.copy.closeOutCopy.closesItself", { site }),
   slide: t("mobile.work-orders.copy.closeOutCopy.slide"),

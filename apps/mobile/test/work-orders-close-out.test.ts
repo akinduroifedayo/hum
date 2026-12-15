@@ -3,9 +3,11 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { after, describe, it } from "node:test";
+import { DEFAULT_CLOSE_OUT_RULES } from "@hum/session";
 import type { Json, SyncedRow } from "@hum/sync";
 import { DeviceStore } from "@hum/sync/device";
 import { nodeSqliteDriver } from "@hum/sync/node-sqlite";
+import { routineCloseOutNoteOf } from "../src/work-orders/close-out-model.ts";
 import { closeOutCopy } from "../src/work-orders/copy.ts";
 import { refusalWhy, whyText } from "../src/work-orders/model.ts";
 import {
@@ -245,12 +247,22 @@ describe("close-out on the phone, with no signal (#162)", () => {
       });
     const stateOf = (store: DeviceStore) =>
       closeOutStateOf(store, pm, holds(store), now());
+    const instructionsOf = (store: DeviceStore) =>
+      routineCloseOutNoteOf({
+        workType: pm.work_type,
+        rule: DEFAULT_CLOSE_OUT_RULES.preventive,
+        state: stateOf(store),
+      });
 
     // Pulled with no steps: no checklist, and Preventive requires one.
     const bare = phone([routine]);
     timed(bare);
     assert.deepEqual(stateOf(bare).missing, ["checklist"]);
     assert.equal(stateOf(bare).checklistGap, "none");
+    assert.equal(
+      instructionsOf(bare),
+      "Preventive work needs the checklist and your time. No failure fields.",
+    );
     const held = moveWithCloseOut(bare, pm, complete, holds(bare), now());
     assert.equal(held.ok, false);
     assert.ok("closeout" in held && held.closeout.checklistGap === "none");
@@ -301,6 +313,10 @@ describe("close-out on the phone, with no signal (#162)", () => {
         },
       ]);
       assert.deepEqual(stateOf(fromPm).missing, ["time"]);
+      assert.equal(
+        instructionsOf(fromPm),
+        "Log time on this work order before completing it.",
+      );
       timed(fromPm);
       assert.equal(stateOf(fromPm).ready, true);
       assert.deepEqual(
