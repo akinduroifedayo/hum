@@ -72,6 +72,9 @@ export function SkeletonRows({ issued = false }: { issued?: boolean }) {
               <span className="doc-chips">
                 <span className="doc-tag" />
               </span>
+              <span className="doc-trail">
+                <span className="doc-trail-button" />
+              </span>
             </div>
           ) : (
             placeholder

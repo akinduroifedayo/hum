@@ -281,10 +281,19 @@
   min-height: 1lh;
 }
 
-.doc-row--issued-skeleton .doc-tag {
-  width: 54px;
+.doc-row--issued-skeleton .doc-tag,
+.doc-row--issued-skeleton .doc-trail-button {
   background: var(--bg-skeleton);
   box-shadow: none;
+}
+
+.doc-row--issued-skeleton .doc-tag {
+  width: 112px;
+}
+
+.doc-row--issued-skeleton .doc-trail-button {
+  width: 52px;
+  box-sizing: border-box;
 }
 
 /* Dialogs: document viewer and add/new-version sheet */
