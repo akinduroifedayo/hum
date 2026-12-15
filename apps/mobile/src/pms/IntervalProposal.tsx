@@ -566,7 +566,9 @@ function ApprovalSchedule({
         <View
           key={label}
           accessible
-          accessibilityLabel={`${label}, ${approval.current} ${from}, ${approval.version} ${to}`}
+          accessibilityLabel={spokenText(
+            `${label}, ${approval.current} ${from}, ${approval.version} ${to}`,
+          )}
           style={[
             styles.comparisonRow,
             stacked ? styles.stacked : styles.columns,

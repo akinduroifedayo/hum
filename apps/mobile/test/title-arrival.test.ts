@@ -1060,6 +1060,7 @@ function plannerWeek() {
         "LockWeekSheet",
         "UnlockWeekSheet",
         "WeekOptionsSheet",
+        "WeekTaskModal",
         "Snackbar",
         "AgendaRow",
         "AgendaGroupRow",

@@ -655,6 +655,7 @@ describe("#754 premise on main: Planner week", () => {
           "LockWeekSheet",
           "UnlockWeekSheet",
           "WeekOptionsSheet",
+          "WeekTaskModal",
           "Snackbar",
           "AgendaRow",
           "AgendaGroupRow",

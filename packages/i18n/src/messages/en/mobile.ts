@@ -4264,6 +4264,7 @@ export const mobile = {
   },
   "mobile.meters.dash": "—",
   "mobile.pms.copy.linkedInstruction": "Linked from another PM",
+  "mobile.pms.copy.linkedInstructionApproved": "Approved v{number}",
   "mobile.pms.copy.linkedInstructionFrom": "Linked from {source}",
   "mobile.pms.copy.title": "PMs",
   "mobile.pms.copy.back": "PMs",

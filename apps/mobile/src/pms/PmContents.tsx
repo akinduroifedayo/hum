@@ -759,17 +759,16 @@ function LinkedInstruction({
     () =>
       api?.detail(row.document_id) ?? Promise.resolve({ kind: "unreachable" }),
   );
+  const version = row.safety
+    ? t("mobile.pms.copy.linkedInstructionApproved", { number: row.number })
+    : pmInstructionState(row);
   const owner = shown(view)?.owner;
   const source = owner?.code ?? owner?.name;
   const sourceLine = source
     ? t("mobile.pms.copy.linkedInstructionFrom", { source })
     : t("mobile.pms.copy.linkedInstruction");
   return (
-    <InfoRow
-      label={row.title}
-      detail={`${pmInstructionState(row)} · ${sourceLine}`}
-      plain
-    />
+    <InfoRow label={row.title} detail={`${version} · ${sourceLine}`} plain />
   );
 }
 
