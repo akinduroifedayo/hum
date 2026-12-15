@@ -105,12 +105,14 @@ function WideRow({
   onOpen,
   readings,
   focusReading,
+  onReadingRestored,
   onOpenReading,
 }: {
   row: IntervalEvidenceRow;
   onOpen: (id: string) => void;
   readings: ReturnType<typeof intervalReadingDetails>;
   focusReading?: ReadingFocus;
+  onReadingRestored: () => void;
   onOpenReading: OpenReading;
 }) {
   const [shown, setShown] = useState(focusReading !== undefined);
@@ -154,6 +156,7 @@ function WideRow({
               readings={readings}
               onOpen={onOpenReading}
               focus={focusReading}
+              onRestored={onReadingRestored}
             />
           ) : (
             <Chips records={row.records} onOpen={onOpen} />
@@ -169,12 +172,14 @@ function NarrowRow({
   onOpen,
   readings,
   focusReading,
+  onReadingRestored,
   onOpenReading,
 }: {
   row: ReturnType<typeof intervalShortRows>[number];
   onOpen: (id: string) => void;
   readings: ReturnType<typeof intervalReadingDetails>;
   focusReading?: ReadingFocus;
+  onReadingRestored: () => void;
   onOpenReading: OpenReading;
 }) {
   const [shown, setShown] = useState(focusReading !== undefined);
@@ -198,6 +203,7 @@ function NarrowRow({
               readings={readings}
               onOpen={onOpenReading}
               focus={focusReading}
+              onRestored={onReadingRestored}
             />
           ) : (
             <Chips records={row.records} onOpen={onOpen} />
@@ -229,6 +235,7 @@ function ProposalCard({
   onOpenWorkOrder,
   onOpenReading,
   focusReading,
+  onReadingRestored,
 }: {
   proposal: IntervalProposalView;
   nextDue: IntervalNextDue | null;
@@ -237,6 +244,7 @@ function ProposalCard({
   onOpenWorkOrder: (id: string) => void;
   onOpenReading: OpenReading;
   focusReading?: ReadingFocus;
+  onReadingRestored: () => void;
 }) {
   const narrow = useWidth() === "narrow";
   const titleId = useId();
@@ -305,6 +313,7 @@ function ProposalCard({
                 onOpen={onOpenWorkOrder}
                 readings={row.kind === "reading" ? readings : null}
                 onOpenReading={onOpenReading}
+                onReadingRestored={onReadingRestored}
                 focusReading={row.kind === "reading" ? focusReading : undefined}
               />
             ))
@@ -315,6 +324,7 @@ function ProposalCard({
                 onOpen={onOpenWorkOrder}
                 readings={row.kind === "reading" ? readings : null}
                 onOpenReading={onOpenReading}
+                onReadingRestored={onReadingRestored}
                 focusReading={row.kind === "reading" ? focusReading : undefined}
               />
             ))}
@@ -510,6 +520,7 @@ export function PmIntervalProposal({
           focusReading={
             evidenceReturn?.from === "readings" ? evidenceReturn : undefined
           }
+          onReadingRestored={() => pms.setIntervalEvidenceReturn(null)}
         />
       ) : null}
       {activeDecision ? (

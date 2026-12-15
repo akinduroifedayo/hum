@@ -25,10 +25,12 @@ export function IntervalReadingLinks({
   readings,
   onOpen,
   focus,
+  onRestored,
 }: {
   readings: ReturnType<typeof intervalReadingDetails>;
   onOpen: OpenReading;
   focus?: ReadingFocus;
+  onRestored?: () => void;
 }) {
   const scrollTop = focus?.scrollTop;
   const restoreFocus = useCallback(
@@ -38,10 +40,11 @@ export function IntervalReadingLinks({
         const scroller = readingScroller(node);
         if (scroller) scroller.scrollTop = scrollTop;
         node.focus({ preventScroll: true });
+        onRestored?.();
       });
       return () => cancelAnimationFrame(frame);
     },
-    [scrollTop],
+    [scrollTop, onRestored],
   );
   if (!readings) return null;
   return (
