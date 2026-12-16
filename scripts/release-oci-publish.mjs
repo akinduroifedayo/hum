@@ -344,6 +344,76 @@ export function summarizePublishMetadata({ plan, metadataJson }) {
   };
 }
 
+export function assertPrivateGhcrVisibility({
+  repositoryPrivate,
+  packageStatus,
+  packageVisibility,
+}) {
+  if (repositoryPrivate !== true) {
+    throw new Error(
+      "Refusing to publish: repository must be private before pre-launch gates clear.",
+    );
+  }
+  if (packageStatus === 404) {
+    return {
+      status: "new-private-default",
+      visibility: "private",
+    };
+  }
+  if (packageStatus !== 200) {
+    throw new Error(
+      `Unable to verify existing GHCR package visibility (HTTP ${packageStatus}). Refusing to publish.`,
+    );
+  }
+  if (packageVisibility !== "private") {
+    throw new Error(
+      `Refusing to publish: existing GHCR package visibility is "${packageVisibility}", expected "private".`,
+    );
+  }
+  return {
+    status: "verified-private",
+    visibility: "private",
+  };
+}
+
+async function verifyLivePrivateGhcrTarget({ repository, token }) {
+  if (!token) {
+    throw new Error(
+      "Missing GITHUB_TOKEN: required to verify repository and GHCR package visibility before publishing.",
+    );
+  }
+  const [owner, pkgName] = validateRepository(repository).split("/");
+  const headers = {
+    Accept: "application/vnd.github+json",
+    Authorization: `Bearer ${token}`,
+    "X-GitHub-Api-Version": "2022-11-28",
+  };
+  const repoResp = await fetch(
+    `https://api.github.com/repos/${owner}/${pkgName}`,
+    {
+      headers,
+    },
+  );
+  if (!repoResp.ok) {
+    throw new Error(
+      `Failed to read repository visibility for ${owner}/${pkgName} (HTTP ${repoResp.status}).`,
+    );
+  }
+  const repoJson = await repoResp.json();
+  const ownerScope = repoJson.owner?.type === "Organization" ? "orgs" : "users";
+  const encodedPkg = encodeURIComponent(pkgName);
+  const pkgResp = await fetch(
+    `https://api.github.com/${ownerScope}/${owner}/packages/container/${encodedPkg}`,
+    { headers },
+  );
+  const pkgJson = pkgResp.ok ? await pkgResp.json() : null;
+  return assertPrivateGhcrVisibility({
+    repositoryPrivate: repoJson.private === true,
+    packageStatus: pkgResp.status,
+    packageVisibility: pkgJson?.visibility ?? null,
+  });
+}
+
 function readGitHeadRevision() {
   return execFileSync("git", ["rev-parse", "HEAD"], {
     cwd: REPO_ROOT,
@@ -398,22 +468,41 @@ function writeStepSummary(summary) {
   appendFileSync(summaryFile, `${lines.join("\n")}\n`, "utf8");
 }
 
-function main() {
+async function main() {
   const { command, opts } = parseCliArgs(process.argv.slice(2));
   if (!command || command === "--help" || command === "-h") {
     console.log(
       [
         "Usage:",
         "  node scripts/release-oci-publish.mjs plan [--publish | --dry-run] [--version vX.Y.Z] [--platforms linux/amd64,linux/arm64] [--revision <sha>] [--created <iso-utc>] [--output-dir <dir>]",
+        "  node scripts/release-oci-publish.mjs check-private-target [--repository owner/repo]",
         "  node scripts/release-oci-publish.mjs publish [--platforms linux/amd64,linux/arm64] [--output-dir <dir>]",
       ].join("\n"),
     );
     return;
   }
 
+  if (command === "check-private-target") {
+    const repository = validateRepository(
+      opts.repository ?? process.env.GITHUB_REPOSITORY ?? DEFAULT_REPOSITORY,
+    );
+    const result = await verifyLivePrivateGhcrTarget({
+      repository,
+      token: process.env.GITHUB_TOKEN ?? process.env.GH_TOKEN ?? "",
+    });
+    console.log(JSON.stringify({ repository, ...result }, null, 2));
+    return;
+  }
+
   if (command !== "plan" && command !== "publish") {
     throw new Error(
-      `Unknown command "${command}". Expected "plan" or "publish".`,
+      `Unknown command "${command}". Expected "plan", "check-private-target", or "publish".`,
+    );
+  }
+
+  if (command === "publish" && opts["dry-run"]) {
+    throw new Error(
+      'Cannot pass --dry-run to "publish". Use "plan --dry-run" for a dry-run build plan.',
     );
   }
 
@@ -483,5 +572,5 @@ const isEntrypoint =
   path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 
 if (isEntrypoint) {
-  main();
+  await main();
 }

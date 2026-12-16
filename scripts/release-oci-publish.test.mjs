@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 
 import {
   assertCiOnlyPublishContext,
+  assertPrivateGhcrVisibility,
   assertTagMatchesHead,
   buildPublishPlan,
   summarizePublishMetadata,
@@ -106,11 +107,25 @@ test("assertCiOnlyPublishContext enforces CI-only tag push provenance and blocks
     /Publishing requires a Git tag ref/,
   );
 
-  // Non-SemVer tag must be rejected.
+  // Non-SemVer and malformed SemVer tags (leading zeroes) must be rejected.
   assert.throws(
     () =>
       assertCiOnlyPublishContext(
         makeCiTagEnv({ GITHUB_REF: "refs/tags/latest" }),
+      ),
+    /Invalid release version/,
+  );
+  assert.throws(
+    () =>
+      assertCiOnlyPublishContext(
+        makeCiTagEnv({ GITHUB_REF: "refs/tags/v01.2.3" }),
+      ),
+    /Invalid release version/,
+  );
+  assert.throws(
+    () =>
+      assertCiOnlyPublishContext(
+        makeCiTagEnv({ GITHUB_REF: "refs/tags/v1.2.3-01" }),
       ),
     /Invalid release version/,
   );
@@ -383,12 +398,85 @@ test("release-image workflow enforces tag-only private GHCR publish, test gate, 
     /publish-private-oci:\n\s*if:\s*github\.event_name == 'push' && github\.ref_type == 'tag' && startsWith\(github\.ref, 'refs\/tags\/v'\)\n\s*needs:\s*test/m,
   );
 
-  // Private GHCR only; no Fly deploy, no public GitHub Release, no artifact upload.
+  // Private GHCR only; visibility guard runs before publish; no Fly deploy, no public GitHub Release, no artifact upload.
   assert.match(workflow, /registry:\s*ghcr\.io/);
   assert.match(workflow, /scripts\/release-oci-publish\.mjs plan/);
+  assert.match(
+    workflow,
+    /scripts\/release-oci-publish\.mjs check-private-target/,
+  );
   assert.match(workflow, /scripts\/release-oci-publish\.mjs publish/);
+  assert.ok(
+    workflow.indexOf("check-private-target") <
+      workflow.indexOf("release-oci-publish.mjs publish"),
+    "check-private-target must run before publish",
+  );
   assert.doesNotMatch(workflow, /\bfly(?:ctl)?\s+deploy\b/);
   assert.doesNotMatch(workflow, /\bgh\s+release\b/);
   assert.doesNotMatch(workflow, /actions\/upload-artifact/);
   assert.doesNotMatch(workflow, /docker\.io/);
+});
+
+test("assertPrivateGhcrVisibility allows only private repos with new or private GHCR packages", () => {
+  assert.deepEqual(
+    assertPrivateGhcrVisibility({
+      repositoryPrivate: true,
+      packageStatus: 404,
+      packageVisibility: null,
+    }),
+    { status: "new-private-default", visibility: "private" },
+  );
+  assert.deepEqual(
+    assertPrivateGhcrVisibility({
+      repositoryPrivate: true,
+      packageStatus: 200,
+      packageVisibility: "private",
+    }),
+    { status: "verified-private", visibility: "private" },
+  );
+  assert.throws(
+    () =>
+      assertPrivateGhcrVisibility({
+        repositoryPrivate: false,
+        packageStatus: 404,
+        packageVisibility: null,
+      }),
+    /repository must be private/,
+  );
+  assert.throws(
+    () =>
+      assertPrivateGhcrVisibility({
+        repositoryPrivate: true,
+        packageStatus: 200,
+        packageVisibility: "public",
+      }),
+    /existing GHCR package visibility is "public"/,
+  );
+  assert.throws(
+    () =>
+      assertPrivateGhcrVisibility({
+        repositoryPrivate: true,
+        packageStatus: 403,
+        packageVisibility: null,
+      }),
+    /Unable to verify existing GHCR package visibility \(HTTP 403\)/,
+  );
+});
+
+test("CLI rejects publish --dry-run even in a valid CI tag environment", () => {
+  const result = spawnSync(
+    process.execPath,
+    [
+      path.join(REPO_ROOT, "scripts/release-oci-publish.mjs"),
+      "publish",
+      "--dry-run",
+    ],
+    {
+      cwd: REPO_ROOT,
+      env: { ...process.env, ...makeCiTagEnv() },
+      encoding: "utf8",
+    },
+  );
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /Cannot pass --dry-run to "publish"/);
 });

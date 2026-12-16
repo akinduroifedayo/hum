@@ -48,6 +48,10 @@ test("release input validators accept valid SemVer, platform, revision, and UTC 
   assert.equal(validateVersion("v0.1.0"), "v0.1.0");
   assert.equal(validateVersion("v0.1.0-local.1"), "v0.1.0-local.1");
   assert.throws(() => validateVersion("0.1.0"));
+  assert.throws(() => validateVersion("v01.2.3"));
+  assert.throws(() => validateVersion("v1.2.3-01"));
+  assert.throws(() => validateVersion("v1.2.3-"));
+  assert.throws(() => validateVersion("v1.2.3-a..b"));
   assert.throws(() => validateVersion("latest"));
   assert.throws(() => validateVersion("v0.1.0; rm -rf /"));
 

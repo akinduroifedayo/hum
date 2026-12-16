@@ -25,7 +25,8 @@ const DEFAULT_IMAGE_NAME = "hum";
 const DEFAULT_PLATFORM = "linux/amd64";
 const DEFAULT_SOURCE_URL = "https://github.com/akinduroifedayo/hum";
 
-const VERSION_PATTERN = /^v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
+const VERSION_PATTERN =
+  /^v(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*))*)?$/;
 const PLATFORM_PATTERN = /^[a-z0-9_]+\/[a-z0-9_]+(?:\/[a-z0-9_]+)?$/;
 const REVISION_PATTERN = /^[0-9a-f]{40}$/;
 const CREATED_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;

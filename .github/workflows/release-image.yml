@@ -118,6 +118,11 @@ jobs:
             --publish \
             --platforms "linux/amd64,linux/arm64" \
             --output-dir ".hum/release-oci/${GITHUB_REF_NAME}"
+      - name: Verify repository and existing GHCR package visibility are private
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          node scripts/release-oci-publish.mjs check-private-target
       - name: Log in to GitHub Container Registry (private package scope)
         uses: docker/login-action@v3
         with:
