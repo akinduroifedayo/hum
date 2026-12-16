@@ -25,8 +25,14 @@ const parts = ["RoutePage", "PmPage", "PmList", "PmStaleList", "Layer"];
 const more = ["PmForm", "PmSwitchSheet", "Snackbar"];
 const entry = { node: { pm: { id: "pm1" } } };
 
-function open(page: "PmPage" | "RoutePage", back?: string) {
+function open(
+  page: "PmPage" | "RoutePage",
+  back?: string,
+  direct = false,
+  system = false,
+) {
   let closed = 0;
+  let returnedToReport = false;
   const drawn = mount(world, "pms/PmsScreen.tsx", "PmsScreen", {
     ...session,
     pmCopy,
@@ -52,6 +58,14 @@ function open(page: "PmPage" | "RoutePage", back?: string) {
       startAt: "pm1",
       from: "more",
       back,
+      reportBack: direct
+        ? {
+            label: "PM compliance",
+            onPress: () => {
+              returnedToReport = true;
+            },
+          }
+        : undefined,
       onOpenWorkOrder: () => {},
       onClose: () => {
         closed++;
@@ -60,20 +74,43 @@ function open(page: "PmPage" | "RoutePage", back?: string) {
     .at(-1);
   const props = drawn?.parts.find(
     (part) => typeof part.type === "function" && part.type.name === page,
-  )?.props as { backLabel: string; onBack: () => void } | undefined;
+  )?.props as
+    | { backLabel: string; onBack: () => void; onBackPress?: () => void }
+    | undefined;
   assert.ok(props, `${page} is drawn`);
   assert.equal(closed, 0);
-  props.onBack();
-  return { label: props.backLabel, closed };
+  (system ? props.onBack : (props.onBackPress ?? props.onBack))();
+  return { label: props.backLabel, closed, returnedToReport };
 }
 
 describe("Back from a page the PM compliance report opened", () => {
+  it("the route button returns to the report and system Back returns one page", () => {
+    assert.deepEqual(open("RoutePage", "Due cycles", true), {
+      label: "PM compliance",
+      closed: 1,
+      returnedToReport: true,
+    });
+    assert.deepEqual(open("RoutePage", "Due cycles", true, true), {
+      label: "PM compliance",
+      closed: 1,
+      returnedToReport: false,
+    });
+  });
+
   for (const page of ["PmPage", "RoutePage"] as const) {
     it(`${page}: names the report's page and closes`, () => {
-      assert.deepEqual(open(page, "Late"), { label: "Late", closed: 1 });
+      assert.deepEqual(open(page, "Late"), {
+        label: "Late",
+        closed: 1,
+        returnedToReport: false,
+      });
     });
     it(`${page}: keeps its own label when opened from elsewhere`, () => {
-      assert.deepEqual(open(page), { label: tabLabels.more, closed: 1 });
+      assert.deepEqual(open(page), {
+        label: tabLabels.more,
+        closed: 1,
+        returnedToReport: false,
+      });
     });
   }
 });

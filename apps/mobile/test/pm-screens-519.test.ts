@@ -1082,7 +1082,6 @@ describe("the asset's page: PM rows (#1057)", () => {
             assets: [asset],
             siteShare: 0.1,
             meters,
-            today,
           },
         },
         asset: { id: ASSET, name: "Air Compressor AC-2" },
@@ -1118,6 +1117,14 @@ describe("the asset's page: PM rows (#1057)", () => {
         new Map([[RUN_HOURS, info(null, null, "no_readings")]]),
       ).line,
       "Every 90 days or 500 hr · Next due 12 Feb 2027, or 14,520 hr · No forecast · No readings yet",
+    );
+  });
+
+  it("forecasts from the asset's site day after UTC midnight", () => {
+    mock.timers.setTime(Date.parse("2026-12-09T02:00:00Z"));
+    assert.equal(
+      drawnRow(synced(noTime)).line,
+      "Every 500 hr · Next due 14,520 hr · about 29 Dec",
     );
   });
 
