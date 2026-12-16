@@ -10,7 +10,6 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -359,8 +358,70 @@ export function inspectOciLayoutDir(layoutDir) {
   };
 }
 
-export function inspectOciArchive(archivePath) {
-  const tempDir = mkdtempSync(path.join(tmpdir(), "hum-oci-inspect-"));
+export function assertCommittedBuildSource({ revision, repoRoot = REPO_ROOT }) {
+  const validatedRevision = validateRevision(revision);
+  const headRevision = execFileSync("git", ["rev-parse", "HEAD"], {
+    cwd: repoRoot,
+    encoding: "utf8",
+  }).trim();
+  if (validatedRevision !== headRevision) {
+    throw new Error(
+      `Revision mismatch: --revision ${validatedRevision} does not match git HEAD ${headRevision}. Refusing to label an artifact with a different commit.`,
+    );
+  }
+  const statusOutput = execFileSync(
+    "git",
+    ["status", "--porcelain=v1", "--untracked-files=all"],
+    {
+      cwd: repoRoot,
+      encoding: "utf8",
+    },
+  ).trim();
+  if (statusOutput.length > 0) {
+    const preview = statusOutput.split(/\r?\n/).slice(0, 5).join("; ");
+    throw new Error(
+      `Dirty working tree: refusing to build release OCI image from uncommitted or untracked files (${preview}).`,
+    );
+  }
+  return headRevision;
+}
+
+export function assertInspectedMatchesPlan(inspected, plan) {
+  if (inspected.version !== plan.version) {
+    throw new Error(
+      `Inspected OCI version "${inspected.version}" does not match planned version "${plan.version}".`,
+    );
+  }
+  if (inspected.sourceRevision !== plan.sourceRevision) {
+    throw new Error(
+      `Inspected OCI revision "${inspected.sourceRevision}" does not match planned revision "${plan.sourceRevision}".`,
+    );
+  }
+  if (inspected.created !== plan.created) {
+    throw new Error(
+      `Inspected OCI created "${inspected.created}" does not match planned created "${plan.created}".`,
+    );
+  }
+  if (inspected.targetPlatform !== plan.targetPlatform) {
+    throw new Error(
+      `Inspected OCI platform "${inspected.targetPlatform}" does not match planned platform "${plan.targetPlatform}".`,
+    );
+  }
+  if (!inspected.manifestDiffersFromImageId) {
+    throw new Error(
+      "Inspected OCI manifest digest must be distinct from image config digest.",
+    );
+  }
+}
+
+export function inspectOciArchive(archivePath, options = {}) {
+  const scratchBase = path.resolve(
+    options.scratchDir ??
+      process.env.HUM_OCI_TMPDIR ??
+      path.dirname(path.resolve(archivePath)),
+  );
+  mkdirSync(scratchBase, { recursive: true });
+  const tempDir = mkdtempSync(path.join(scratchBase, ".hum-oci-inspect-"));
   try {
     const extract = spawnSync("tar", ["-xf", archivePath, "-C", tempDir], {
       encoding: "utf8",
@@ -454,6 +515,11 @@ function main() {
     return;
   }
 
+  assertCommittedBuildSource({
+    revision: plan.sourceRevision,
+    repoRoot: REPO_ROOT,
+  });
+
   mkdirSync(plan.outputDir, { recursive: true });
   const build = spawnSync(plan.buildCommand[0], plan.buildCommand.slice(1), {
     cwd: REPO_ROOT,
@@ -463,7 +529,10 @@ function main() {
     process.exit(build.status ?? 1);
   }
 
-  const inspected = inspectOciArchive(plan.ociArchivePath);
+  const inspected = inspectOciArchive(plan.ociArchivePath, {
+    scratchDir: plan.outputDir,
+  });
+  assertInspectedMatchesPlan(inspected, plan);
   const archiveStats = statSync(plan.ociArchivePath);
   const summary = {
     publishEnabled: false,

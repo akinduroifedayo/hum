@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
   mkdirSync,
@@ -13,6 +14,8 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 
 import {
+  assertCommittedBuildSource,
+  assertInspectedMatchesPlan,
   buildReleasePlan,
   inspectOciLayoutDir,
   validateCreated,
@@ -235,4 +238,91 @@ test("Dockerfile and README include OCI release metadata and digest documentatio
   assert.match(readme, /scripts\/release-oci-image\.mjs/);
   assert.match(readme, /OCI manifest digest/i);
   assert.match(readme, /Docker image ID/i);
+});
+
+test("assertCommittedBuildSource rejects mislabelled revisions and dirty or untracked trees", () => {
+  const repoDir = mkdtempSync(path.join(tmpdir(), "hum-oci-git-guard-"));
+  try {
+    const git = (args) =>
+      execFileSync("git", args, { cwd: repoDir, encoding: "utf8" }).trim();
+    git(["init"]);
+    git(["config", "user.email", "test@northwind.example"]);
+    git(["config", "user.name", "Northwind Test"]);
+    writeFileSync(path.join(repoDir, "tracked.txt"), "initial\n");
+    git(["add", "tracked.txt"]);
+    git(["commit", "-m", "initial"]);
+    const head = git(["rev-parse", "HEAD"]);
+
+    // Clean tree matching HEAD succeeds.
+    assert.equal(
+      assertCommittedBuildSource({ revision: head, repoRoot: repoDir }),
+      head,
+    );
+
+    // Mismatched --revision is rejected.
+    const wrongSha = head.startsWith("0")
+      ? `1${head.slice(1)}`
+      : `0${head.slice(1)}`;
+    assert.throws(
+      () =>
+        assertCommittedBuildSource({ revision: wrongSha, repoRoot: repoDir }),
+      /Revision mismatch/,
+    );
+
+    // Modified tracked file is rejected.
+    writeFileSync(path.join(repoDir, "tracked.txt"), "modified\n");
+    assert.throws(
+      () => assertCommittedBuildSource({ revision: head, repoRoot: repoDir }),
+      /Dirty working tree/,
+    );
+    git(["checkout", "--", "tracked.txt"]);
+
+    // Untracked file is rejected.
+    writeFileSync(path.join(repoDir, "untracked.txt"), "stray\n");
+    assert.throws(
+      () => assertCommittedBuildSource({ revision: head, repoRoot: repoDir }),
+      /Dirty working tree/,
+    );
+  } finally {
+    rmSync(repoDir, { recursive: true, force: true });
+  }
+});
+
+test("assertInspectedMatchesPlan rejects label or target platform mismatches", () => {
+  const plan = buildReleasePlan({
+    version: "v0.1.0-local.1",
+    platform: "linux/arm64",
+    revision: SAMPLE_REVISION,
+    created: SAMPLE_CREATED,
+    outputDir: "/tmp/hum-oci-match-test",
+  });
+  const matching = {
+    version: "v0.1.0-local.1",
+    sourceRevision: SAMPLE_REVISION,
+    created: SAMPLE_CREATED,
+    targetPlatform: "linux/arm64",
+    manifestDiffersFromImageId: true,
+  };
+
+  assert.doesNotThrow(() => assertInspectedMatchesPlan(matching, plan));
+  assert.throws(
+    () =>
+      assertInspectedMatchesPlan(
+        { ...matching, sourceRevision: "0".repeat(40) },
+        plan,
+      ),
+    /Inspected OCI revision/,
+  );
+  assert.throws(
+    () => assertInspectedMatchesPlan({ ...matching, version: "v9.9.9" }, plan),
+    /Inspected OCI version/,
+  );
+  assert.throws(
+    () =>
+      assertInspectedMatchesPlan(
+        { ...matching, targetPlatform: "linux/amd64" },
+        plan,
+      ),
+    /Inspected OCI platform/,
+  );
 });
