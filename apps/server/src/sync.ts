@@ -343,7 +343,7 @@ function requesterViewEpoch(
   personId: string,
   linked: string,
 ): string {
-  return epochOf(`${epoch}:requester-v4:${personId}:${linked}`);
+  return epochOf(`${epoch}:requester-v5:${personId}:${linked}`);
 }
 
 function epochOf(view: string): string {
@@ -3681,6 +3681,7 @@ export function createSyncService({
         base: `jsonb_build_object('id', x.id, 'code', x.code, 'name', x.name,
         'time_zone', x.time_zone, 'currency', x.currency, 'version', x.version,
         'field_versions', '{}'::jsonb, 'max_file_bytes', x.max_file_bytes,
+        'request_sign_in_required', x.request_sign_in_required,
         'request_photo_limit', x.request_photo_limit, 'deleted_at', x.deleted_at)`,
       },
       request: {

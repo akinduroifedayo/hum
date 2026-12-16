@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { after, before, describe, it } from "node:test";
 import { createRecord, updateRecord, withActor } from "@hum/db";
 import { labelToken, type Role } from "@hum/session";
@@ -342,5 +342,62 @@ describe("a Requester only pulls update marks for visible messages", () => {
       )?.requester_update_id,
       null,
     );
+  });
+});
+
+describe("a Requester’s site sign-in policy (#1151)", () => {
+  it("refreshes the restricted site policy on a phone with a current pre-policy cursor (#1151)", async () => {
+    await withActor(h.pool, h.admin, (tx) =>
+      updateRecord(tx, "site", site, { request_sign_in_required: true }),
+    );
+    const first = await pull("Requester");
+    assert.equal(first.status, 200);
+    const { rows } = await h.pool.query<{ id: string }>(
+      "SELECT id::text FROM sync_epoch",
+    );
+    const installation = rows[0]?.id;
+    const requester = people.get("Requester");
+    assert.ok(installation && requester);
+    const oldViewHash = createHash("sha256")
+      .update(`${installation}:requester-v4:${requester}:`)
+      .digest("hex");
+    const oldView = oldViewHash
+      .slice(0, 32)
+      .replace(
+        /^(........)(....)(....)(....)(............)$/,
+        "$1-$2-$3-$4-$5",
+      );
+    const oldCursor = cursorOf(first.body).replace(/^[^:]+/, oldView);
+    const stale = await pull("Requester", { [site]: oldCursor });
+    assert.equal(stale.status, 400);
+    assert.deepEqual(stale.body, { error: "cursor_refused", sites: [site] });
+
+    const fresh = await pull("Requester");
+    assert.equal(fresh.status, 200);
+    const [projected] = rowsOf(fresh.body, "site");
+    assert.equal(projected.id, site);
+    assert.equal(projected.version, rowsOf(first.body, "site")[0]?.version);
+    assert.equal(projected.request_sign_in_required, true);
+    assert.deepEqual(Object.keys(projected).sort(), [
+      "code",
+      "currency",
+      "deleted_at",
+      "field_versions",
+      "id",
+      "max_file_bytes",
+      "name",
+      "request_photo_limit",
+      "request_sign_in_required",
+      "time_zone",
+      "version",
+    ]);
+    assert.ok(!fresh.body.sites.includes(other));
+
+    await withActor(h.pool, h.admin, (tx) =>
+      updateRecord(tx, "site", site, { request_sign_in_required: false }),
+    );
+    const next = await pull("Requester", { [site]: cursorOf(fresh.body) });
+    assert.equal(next.status, 200);
+    assert.equal(rowsOf(next.body, "site")[0]?.request_sign_in_required, false);
   });
 });
