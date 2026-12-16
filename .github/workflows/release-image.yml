@@ -1,8 +1,9 @@
 name: Release Image (Private OCI)
 
 # CI-only private tagged-image publishing route (specs/hum-cloud.md Exception 1).
-# - Runs exclusively on release-only self-hosted runners
-#   ([self-hosted, linux, hum-release]) with no GitHub-hosted fallback.
+# - Runs exclusively on release-only self-hosted runners using the sole custom
+#   label (`hum-release`, enrolled with `--no-default-labels`) and no
+#   GitHub-hosted fallback.
 # - SemVer v* tag pushes run the full test gate, then build and push one private
 #   OCI image per release tag to GHCR (ghcr.io/<owner>/<repo>:<tag>).
 # - Manual workflow_dispatch is restricted to trusted refs/heads/main and runs
@@ -36,7 +37,7 @@ concurrency:
 jobs:
   test:
     if: (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') || (github.event_name == 'push' && github.ref_type == 'tag' && startsWith(github.ref, 'refs/tags/v'))
-    runs-on: [self-hosted, linux, hum-release]
+    runs-on: hum-release
     timeout-minutes: 20
     permissions:
       contents: read
@@ -87,7 +88,7 @@ jobs:
   build-oci-dry-run:
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     needs: test
-    runs-on: [self-hosted, linux, hum-release]
+    runs-on: hum-release
     timeout-minutes: 25
     permissions:
       contents: read
@@ -127,7 +128,7 @@ jobs:
   publish-private-oci:
     if: github.event_name == 'push' && github.ref_type == 'tag' && startsWith(github.ref, 'refs/tags/v')
     needs: test
-    runs-on: [self-hosted, linux, hum-release]
+    runs-on: hum-release
     timeout-minutes: 35
     permissions:
       contents: read
