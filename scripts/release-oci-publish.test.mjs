@@ -399,16 +399,38 @@ test("release-image workflow enforces tag-only private GHCR publish, test gate, 
     "packages: write must appear only once, scoped to publish-private-oci",
   );
 
-  // Test gate precedes both dry-run and publish jobs.
-  assert.match(workflow, /^\s*test:\n/m);
+  // All 3 jobs run exclusively on release-only self-hosted runners with no hosted fallback.
+  const runsOnLines = workflow.match(/^\s*runs-on:.*$/gm) ?? [];
+  assert.equal(
+    runsOnLines.length,
+    3,
+    "expected exactly 3 runs-on declarations (test, build-oci-dry-run, publish-private-oci)",
+  );
+  for (const line of runsOnLines) {
+    assert.equal(
+      line.trim(),
+      "runs-on: [self-hosted, linux, hum-release]",
+      `unexpected runner target: ${line.trim()}`,
+    );
+  }
+  assert.doesNotMatch(workflow, /\bubuntu-/i);
+  assert.doesNotMatch(workflow, /\bmacos-/i);
+  assert.doesNotMatch(workflow, /\bwindows-/i);
+  assert.doesNotMatch(workflow, /runs-on:\s*\$\{\{/);
+
+  // Test gate precedes both dry-run and publish jobs, and only trusted main workflow_dispatch or v* tags may run.
+  assert.match(
+    workflow,
+    /^\s*test:\n\s*if:\s*\(github\.event_name == 'workflow_dispatch' && github\.ref == 'refs\/heads\/main'\) \|\| \(github\.event_name == 'push' && github\.ref_type == 'tag' && startsWith\(github\.ref, 'refs\/tags\/v'\)\)\n\s*runs-on:\s*\[self-hosted, linux, hum-release\]/m,
+  );
   assert.match(workflow, /run:\s*pnpm check/);
   assert.match(
     workflow,
-    /build-oci-dry-run:\n\s*if:\s*github\.event_name == 'workflow_dispatch'\n\s*needs:\s*test/m,
+    /build-oci-dry-run:\n\s*if:\s*github\.event_name == 'workflow_dispatch' && github\.ref == 'refs\/heads\/main'\n\s*needs:\s*test\n\s*runs-on:\s*\[self-hosted, linux, hum-release\]/m,
   );
   assert.match(
     workflow,
-    /publish-private-oci:\n\s*if:\s*github\.event_name == 'push' && github\.ref_type == 'tag' && startsWith\(github\.ref, 'refs\/tags\/v'\)\n\s*needs:\s*test/m,
+    /publish-private-oci:\n\s*if:\s*github\.event_name == 'push' && github\.ref_type == 'tag' && startsWith\(github\.ref, 'refs\/tags\/v'\)\n\s*needs:\s*test\n\s*runs-on:\s*\[self-hosted, linux, hum-release\]/m,
   );
 
   // Private GHCR only; visibility guard runs before publish; no Fly deploy, no public GitHub Release, no artifact upload.
