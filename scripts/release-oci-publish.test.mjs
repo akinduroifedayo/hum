@@ -399,7 +399,7 @@ test("release-image workflow enforces tag-only private GHCR publish, test gate, 
     "packages: write must appear only once, scoped to publish-private-oci",
   );
 
-  // All 3 jobs run exclusively on release-only self-hosted runners with no hosted fallback.
+  // All 3 jobs run exclusively on the sole custom `hum-release` label with no default labels or hosted fallback.
   const runsOnLines = workflow.match(/^\s*runs-on:.*$/gm) ?? [];
   assert.equal(
     runsOnLines.length,
@@ -409,10 +409,14 @@ test("release-image workflow enforces tag-only private GHCR publish, test gate, 
   for (const line of runsOnLines) {
     assert.equal(
       line.trim(),
-      "runs-on: [self-hosted, linux, hum-release]",
+      "runs-on: hum-release",
       `unexpected runner target: ${line.trim()}`,
     );
   }
+  assert.doesNotMatch(
+    workflow,
+    /^\s*runs-on:.*\b(self-hosted|linux|x64|arm64)\b/im,
+  );
   assert.doesNotMatch(workflow, /\bubuntu-/i);
   assert.doesNotMatch(workflow, /\bmacos-/i);
   assert.doesNotMatch(workflow, /\bwindows-/i);
@@ -421,16 +425,16 @@ test("release-image workflow enforces tag-only private GHCR publish, test gate, 
   // Test gate precedes both dry-run and publish jobs, and only trusted main workflow_dispatch or v* tags may run.
   assert.match(
     workflow,
-    /^\s*test:\n\s*if:\s*\(github\.event_name == 'workflow_dispatch' && github\.ref == 'refs\/heads\/main'\) \|\| \(github\.event_name == 'push' && github\.ref_type == 'tag' && startsWith\(github\.ref, 'refs\/tags\/v'\)\)\n\s*runs-on:\s*\[self-hosted, linux, hum-release\]/m,
+    /^\s*test:\n\s*if:\s*\(github\.event_name == 'workflow_dispatch' && github\.ref == 'refs\/heads\/main'\) \|\| \(github\.event_name == 'push' && github\.ref_type == 'tag' && startsWith\(github\.ref, 'refs\/tags\/v'\)\)\n\s*runs-on:\s*hum-release$/m,
   );
   assert.match(workflow, /run:\s*pnpm check/);
   assert.match(
     workflow,
-    /build-oci-dry-run:\n\s*if:\s*github\.event_name == 'workflow_dispatch' && github\.ref == 'refs\/heads\/main'\n\s*needs:\s*test\n\s*runs-on:\s*\[self-hosted, linux, hum-release\]/m,
+    /build-oci-dry-run:\n\s*if:\s*github\.event_name == 'workflow_dispatch' && github\.ref == 'refs\/heads\/main'\n\s*needs:\s*test\n\s*runs-on:\s*hum-release$/m,
   );
   assert.match(
     workflow,
-    /publish-private-oci:\n\s*if:\s*github\.event_name == 'push' && github\.ref_type == 'tag' && startsWith\(github\.ref, 'refs\/tags\/v'\)\n\s*needs:\s*test\n\s*runs-on:\s*\[self-hosted, linux, hum-release\]/m,
+    /publish-private-oci:\n\s*if:\s*github\.event_name == 'push' && github\.ref_type == 'tag' && startsWith\(github\.ref, 'refs\/tags\/v'\)\n\s*needs:\s*test\n\s*runs-on:\s*hum-release$/m,
   );
 
   // Private GHCR only; visibility guard runs before publish; no Fly deploy, no public GitHub Release, no artifact upload.
