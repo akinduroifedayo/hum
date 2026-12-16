@@ -2,9 +2,12 @@ import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import {
   chmodSync,
+  copyFileSync,
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
+  realpathSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -717,33 +720,51 @@ test("no-publish mirror-fly CLI fixture verifies skopeo copy --all --preserve-di
 });
 
 test("CLI rejects publish --dry-run and mirror-fly --dry-run with zero docker or skopeo calls in a valid CI tag repo", () => {
-  const fixtureDir = mkdtempSync(path.join(tmpdir(), "hum-dry-run-sentinel-"));
+  const fixtureBase = realpathSync(
+    mkdtempSync(path.join(tmpdir(), "hum-dry-run-sentinel-")),
+  );
   try {
+    const repoDir = path.join(fixtureBase, "repo");
+    const scriptsDir = path.join(repoDir, "scripts");
+    const binDir = path.join(fixtureBase, "bin");
+    const outDir = path.join(fixtureBase, "out");
+    mkdirSync(scriptsDir, { recursive: true });
+    mkdirSync(binDir, { recursive: true });
+    mkdirSync(outDir, { recursive: true });
+
+    copyFileSync(
+      path.join(REPO_ROOT, "scripts/release-oci-image.mjs"),
+      path.join(scriptsDir, "release-oci-image.mjs"),
+    );
+    copyFileSync(
+      path.join(REPO_ROOT, "scripts/release-oci-publish.mjs"),
+      path.join(scriptsDir, "release-oci-publish.mjs"),
+    );
+
     const git = (args) =>
-      execFileSync("git", args, { cwd: fixtureDir, encoding: "utf8" }).trim();
+      execFileSync("git", args, { cwd: repoDir, encoding: "utf8" }).trim();
     git(["init"]);
     git(["config", "user.email", "test@northwind.example"]);
     git(["config", "user.name", "Northwind Test"]);
-    writeFileSync(path.join(fixtureDir, "marker.txt"), "release\n");
-    git(["add", "marker.txt"]);
+    git(["add", "scripts/"]);
     git(["commit", "-m", "release fixture"]);
     const headSha = git(["rev-parse", "HEAD"]);
     git(["tag", "v0.1.0-ashburn.1"]);
 
-    const dockerLog = path.join(fixtureDir, "docker-calls.log");
-    const dockerStub = path.join(fixtureDir, "docker");
+    const dockerLog = path.join(fixtureBase, "docker-calls.log");
+    const dockerStub = path.join(binDir, "docker");
     writeFileSync(
       dockerStub,
-      '#!/bin/sh\nprintf "%s\\n" "$*" >> "$STUB_DOCKER_LOG"\nexit 0\n',
+      '#!/bin/sh\nprintf "%s\\n" "$*" >> "$STUB_DOCKER_LOG"\nexit 42\n',
       "utf8",
     );
     chmodSync(dockerStub, 0o755);
 
-    const skopeoLog = path.join(fixtureDir, "skopeo-calls.log");
-    const skopeoStub = path.join(fixtureDir, "skopeo");
+    const skopeoLog = path.join(fixtureBase, "skopeo-calls.log");
+    const skopeoStub = path.join(binDir, "skopeo");
     writeFileSync(
       skopeoStub,
-      '#!/bin/sh\nprintf "%s\\n" "$*" >> "$STUB_SKOPEO_LOG"\nexit 0\n',
+      '#!/bin/sh\nprintf "%s\\n" "$*" >> "$STUB_SKOPEO_LOG"\nexit 43\n',
       "utf8",
     );
     chmodSync(skopeoStub, 0o755);
@@ -751,22 +772,17 @@ test("CLI rejects publish --dry-run and mirror-fly --dry-run with zero docker or
     const ciEnv = {
       ...process.env,
       ...makeCiTagEnv({ GITHUB_SHA: headSha }),
-      PATH: `${fixtureDir}:${process.env.PATH ?? ""}`,
+      PATH: `${binDir}:${process.env.PATH ?? ""}`,
       STUB_DOCKER_LOG: dockerLog,
       STUB_SKOPEO_LOG: skopeoLog,
     };
+    const fixtureScript = path.join(scriptsDir, "release-oci-publish.mjs");
 
     const publishDry = spawnSync(
       process.execPath,
-      [
-        path.join(REPO_ROOT, "scripts/release-oci-publish.mjs"),
-        "publish",
-        "--dry-run",
-        "--output-dir",
-        path.join(fixtureDir, "out"),
-      ],
+      [fixtureScript, "publish", "--dry-run", "--output-dir", outDir],
       {
-        cwd: fixtureDir,
+        cwd: repoDir,
         env: ciEnv,
         encoding: "utf8",
       },
@@ -778,16 +794,41 @@ test("CLI rejects publish --dry-run and mirror-fly --dry-run with zero docker or
       false,
       "publish --dry-run must never invoke docker",
     );
+    assert.equal(
+      existsSync(skopeoLog),
+      false,
+      "publish --dry-run must never invoke skopeo",
+    );
+
+    const ciPlan = buildPublishPlan({
+      publish: true,
+      created: SAMPLE_CREATED,
+      outputDir: outDir,
+      env: makeCiTagEnv({ GITHUB_SHA: headSha }),
+    });
+    const summary = summarizePublishMetadata({
+      plan: ciPlan,
+      metadataJson: {
+        "containerimage.digest": SAMPLE_INDEX_DIGEST,
+        "image.name": "ghcr.io/akinduroifedayo/hum:v0.1.0-ashburn.1",
+      },
+    });
+    const summaryPath = path.join(outDir, "publish-summary.json");
+    writeFileSync(summaryPath, `${JSON.stringify(summary, null, 2)}\n`, "utf8");
 
     const mirrorDry = spawnSync(
       process.execPath,
       [
-        path.join(REPO_ROOT, "scripts/release-oci-publish.mjs"),
+        fixtureScript,
         "mirror-fly",
         "--dry-run",
+        "--summary",
+        summaryPath,
+        "--fly-app",
+        "hum-ashburn-test",
       ],
       {
-        cwd: fixtureDir,
+        cwd: repoDir,
         env: ciEnv,
         encoding: "utf8",
       },
@@ -795,11 +836,16 @@ test("CLI rejects publish --dry-run and mirror-fly --dry-run with zero docker or
     assert.notEqual(mirrorDry.status, 0);
     assert.match(mirrorDry.stderr, /Cannot pass --dry-run to "mirror-fly"/);
     assert.equal(
+      existsSync(dockerLog),
+      false,
+      "mirror-fly --dry-run must never invoke docker",
+    );
+    assert.equal(
       existsSync(skopeoLog),
       false,
       "mirror-fly --dry-run must never invoke skopeo",
     );
   } finally {
-    rmSync(fixtureDir, { recursive: true, force: true });
+    rmSync(fixtureBase, { recursive: true, force: true });
   }
 });
