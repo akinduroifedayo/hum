@@ -128,6 +128,100 @@ The repository root `docker-compose.yml` is the development database entry point
 
 In the default stack, PostgreSQL (`5432`) and Hum (`4000`) stay on the internal Compose network with no published host ports. Only Caddy publishes ports (`127.0.0.1:8080` and `127.0.0.1:8443` by default), serving the web app at `http://127.0.0.1:8080` and the database-backed health check at `http://127.0.0.1:8080/health`. On a public host with automatic HTTPS, set `HUM_SITE_ADDRESS=hum.example.com`, `HUM_BIND_ADDRESS=0.0.0.0`, `HUM_HTTP_PORT=80`, `HUM_HTTPS_PORT=443`, and `HUM_PUBLIC_URL=https://hum.example.com` in `deploy/self-host/.env`. Database data persists in the `postgres_data` volume across restarts (`docker compose -f deploy/self-host/compose.yml down` keeps volumes; `down -v` removes them).
 
+### Self-host backup, upgrade and restore
+
+#### Before you start
+
+Run from the repository root with the self-host Compose file and PostgreSQL 16. Use the project name and environment file of your existing install. Confirm the intended instance before operating on it.
+
+```sh
+set -eu
+live_project=self-host
+live_env=deploy/self-host/.env
+live() {
+  docker compose -p "$live_project" --env-file "$live_env" \
+    -f deploy/self-host/compose.yml "$@"
+}
+live ps postgres hum caddy
+```
+
+Hum stores attachments in PostgreSQL. Protect the archive like the database. Keep a secure, separate copy of the image reference, deployment settings and any configured encryption keys needed to recover mail and AI settings. The database archive does not include Caddy certificates or externally mounted files.
+
+#### Back up
+
+For a pre-upgrade backup, stop writes first with `live stop caddy hum`. Leave PostgreSQL running. Any later writes are outside the backup.
+
+```sh
+umask 077
+backup_dir=$(mktemp -d "${TMPDIR:-/tmp}/hum-backup.XXXXXXXX")
+archive="$backup_dir/hum.dump"
+live exec -T postgres sh -ec 'exec pg_dump -U postgres -Fc -d "$HUM_DB_NAME"' > "$archive"
+live exec -T postgres pg_restore --list < "$archive" > "$backup_dir/archive-list.txt"
+test -s "$backup_dir/archive-list.txt"
+printf '%s\n' "$archive"
+```
+
+Keep the archive only if both PostgreSQL commands succeed. Save a copy off the host. Listing verifies archive readability. A restore rehearsal verifies the data.
+
+#### Upgrade in place
+
+Read the target version's upgrade instructions. Build or load the target Hum image under a new, version-specific reference and keep the previous image and settings. This procedure keeps the same PostgreSQL major version. Stop Caddy and Hum, take the verified backup above, and leave PostgreSQL and its volume in place. Set `HUM_IMAGE` in the live environment file to the target reference and remove any shell override.
+
+```sh
+live config --images
+live run --rm --pull never migrate
+live up -d --wait --no-build --pull never
+```
+
+Confirm the expected image before migrating. Start only after migrations succeed. Check `/health`, sign in, and read a known record and attachment through Caddy. The in-place upgrade preserves the database sync identity. On failure, keep the backup and stop before serving traffic. Check schema compatibility before trying an older image.
+
+#### Restore into a new instance
+
+Create a separate environment file with unused loopback ports and a matching `HUM_PUBLIC_URL`. Choose an already available Hum image compatible with the archive. For a recovery rehearsal, block outbound mail and push delivery. Use a new project and a fresh PostgreSQL volume, before any Hum migrations or startup. Run this block in the same fail-fast shell as the backup commands, or set `archive` to the saved archive path first.
+
+```sh
+restore_project=hum-restore-20261216-example
+restore_env=deploy/self-host/.env.restore
+restore() {
+  docker compose -p "$restore_project" --env-file "$restore_env" \
+    -f deploy/self-host/compose.yml "$@"
+}
+
+test "$restore_project" != "$live_project"
+test "$restore_env" != "$live_env"
+test -s "$archive"
+existing_containers=$(docker ps -aq --filter "label=com.docker.compose.project=$restore_project")
+existing_volumes=$(docker volume ls -q --filter "label=com.docker.compose.project=$restore_project")
+existing_networks=$(docker network ls -q --filter "label=com.docker.compose.project=$restore_project")
+test -z "$existing_containers$existing_volumes$existing_networks"
+
+restore up -d --wait postgres
+tables=$(restore exec -T postgres sh -ec \
+  'exec psql -XAt -v ON_ERROR_STOP=1 -U postgres -d "$HUM_DB_NAME" -c "$1"' sh \
+  "SELECT count(*) FROM pg_tables WHERE schemaname NOT IN ('pg_catalog', 'information_schema')")
+test "$tables" = 0
+
+restore exec -T postgres sh -ec \
+  'exec pg_restore --exit-on-error -U postgres -d "$HUM_DB_NAME"' < "$archive"
+
+# Give the restored copy a new sync identity before any client connects.
+restore exec -T postgres sh -ec \
+  'exec psql -X -v ON_ERROR_STOP=1 -U postgres -d "$HUM_DB_NAME"' <<'SQL'
+DO $body$
+BEGIN
+  UPDATE sync_epoch SET id = gen_random_uuid();
+  IF (SELECT count(*) FROM sync_epoch) <> 1 THEN
+    RAISE EXCEPTION 'Expected one sync identity';
+  END IF;
+END;
+$body$;
+SQL
+restore run --rm --pull never migrate
+restore up -d --wait --no-build --pull never
+```
+
+If a guard or restore fails, stop and preserve the source and archive. Start the next attempt with a fresh project. Verify sign-in, a known record and its attachment through the restored URL. A record written after the snapshot should be absent.
+
 ### Restart Hum when it exits
 
 Hum exits on purpose when it can't reach its database at start, because it can't confirm its login is safe. It prints one line saying why: the database at host:port didn't answer, refused the password or the login, has no database by that name, or is still starting up. The line never shows the password or the full `DATABASE_URL`. Run Hum under a host that restarts it after a pause, so it comes up once the database does.
