@@ -18,7 +18,15 @@ test(".dockerignore excludes secrets, local state, dependencies, and unrelated p
       .filter((line) => line.length > 0 && !line.startsWith("#")),
   );
 
-  for (const required of [".git", ".env", ".env.*", ".hum", "apps/mobile"]) {
+  for (const required of [
+    ".git",
+    ".env",
+    ".env.*",
+    "**/.env",
+    "**/.env.*",
+    ".hum",
+    "apps/mobile",
+  ]) {
     assert.ok(
       lines.has(required),
       `expected .dockerignore to exclude ${required}`,

@@ -6,6 +6,8 @@
 .expo
 .env
 .env.*
+**/.env
+**/.env.*
 .DS_Store
 *.log
 *.md
