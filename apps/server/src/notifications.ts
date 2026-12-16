@@ -650,8 +650,7 @@ async function dispatchOne(
   const inboxOnly =
     event.payload.push === false ||
     (boundedShift !== undefined && now.getTime() >= Date.parse(boundedShift));
-  // The sweep found the lead on shift by instants, and `shift_end` bounds
-  // it; a wall-clock check would call the fall-back fold off shift (#769).
+  // The original due-work stretch bounds when its push may go out.
   const dueShiftEnd = kind === "work_due" ? boundedShift : undefined;
   const decisions = await pushDecisions(
     client,
@@ -659,7 +658,6 @@ async function dispatchOne(
     event.site_id,
     inboxOnly ? [] : created,
     now,
-    dueShiftEnd !== undefined,
   );
   const candidates: PushCandidate[] = [];
   const held: string[] = [];

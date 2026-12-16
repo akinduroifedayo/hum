@@ -203,7 +203,6 @@ interface PendingWake {
   person_id: string;
   push_device_id: string;
   attempt_count: number;
-  send_count: number;
   event_kind: NotificationKind;
   due_shift_end: Date | null;
 }
@@ -306,7 +305,7 @@ export function createPushService({
          attempt_count = w.attempt_count + 1
        FROM due WHERE w.id = due.id
        RETURNING w.id, w.notification_id, w.person_id, w.push_device_id,
-                 w.attempt_count, w.send_count, w.event_kind, w.due_shift_end`,
+                 w.attempt_count, w.event_kind, w.due_shift_end`,
       [PUSH_CLAIM_SECONDS],
     );
     return rows[0];
@@ -353,9 +352,6 @@ export function createPushService({
                 view.site_id,
                 [wake.person_id],
                 at,
-                // A due-work sweep already checked the first send's shift
-                // window by instants. A retry must read the live crews again.
-                wake.due_shift_end !== null && wake.send_count === 0,
               )
             ).get(wake.person_id)
           : "off";
