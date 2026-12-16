@@ -11,23 +11,32 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
+import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
 import {
+  assertCiOnlyMirrorDispatchContext,
   assertCiOnlyPublishContext,
+  assertCompletedReleaseRun,
   assertPrivateGhcrVisibility,
   assertTagMatchesHead,
+  assertTagMatchesRevision,
+  buildFlyDigestRecoveryMirrorPlan,
   buildFlyRegistryMirrorPlan,
   buildPublishPlan,
+  executeFlyDigestRecoveryMirror,
   summarizePublishMetadata,
+  validateDigest,
   validateFlyAppName,
   validatePlatforms,
   validateRegistry,
   validateRepository,
+  validateRunId,
   verifyFlyMirrorDestinationDigest,
+  verifySourceDigestAttestation,
 } from "./release-oci-publish.mjs";
 
 const REPO_ROOT = path.resolve(
@@ -982,7 +991,866 @@ test("CLI rejects publish --dry-run and mirror-fly --dry-run with zero docker or
       false,
       "mirror-fly --dry-run must never invoke skopeo",
     );
+
+    const mirrorDigestDry = spawnSync(
+      process.execPath,
+      [
+        fixtureScript,
+        "mirror-fly-digest",
+        "--dry-run",
+        "--version",
+        "v0.1.0-rc.1",
+        "--oci-digest",
+        "sha256:a05a7d54ccaaed9c169918775b3b3439bb8cdf1e7ae0832b04c8c6762372b75e",
+        "--source-revision",
+        "e5ec91eb8b0c8b227bb839793d757d010a864824",
+        "--source-run-id",
+        "49906012453",
+        "--fly-app",
+        "hum-ashburn-rc1",
+        "--expected-fly-app",
+        "hum-ashburn-rc1",
+      ],
+      {
+        cwd: repoDir,
+        env: {
+          ...ciEnv,
+          GITHUB_EVENT_NAME: "workflow_dispatch",
+          GITHUB_REF: "refs/heads/main",
+          HUM_FLY_REGISTRY_MIRROR_ENABLED: "true",
+          HUM_FLY_REGISTRY_APP: "hum-ashburn-rc1",
+        },
+        encoding: "utf8",
+      },
+    );
+    assert.notEqual(mirrorDigestDry.status, 0);
+    assert.match(
+      mirrorDigestDry.stderr,
+      /Cannot pass --dry-run to "mirror-fly-digest"/,
+    );
+    assert.equal(
+      existsSync(dockerLog),
+      false,
+      "mirror-fly-digest --dry-run must never invoke docker",
+    );
+    assert.equal(
+      existsSync(skopeoLog),
+      false,
+      "mirror-fly-digest --dry-run must never invoke skopeo",
+    );
   } finally {
     rmSync(fixtureBase, { recursive: true, force: true });
+  }
+});
+
+const RC1_VERSION = "v0.1.0-rc.1";
+const RC1_REVISION = "e5ec91eb8b0c8b227bb839793d757d010a864824";
+const RC1_DIGEST =
+  "sha256:a05a7d54ccaaed9c169918775b3b3439bb8cdf1e7ae0832b04c8c6762372b75e";
+const RC1_FLY_APP = "hum-ashburn-rc1";
+const RC1_RUN_ID = "49906012453";
+
+function makeCiMirrorDispatchEnv(overrides = {}) {
+  return {
+    GITHUB_ACTIONS: "true",
+    GITHUB_EVENT_NAME: "workflow_dispatch",
+    GITHUB_REF: "refs/heads/main",
+    GITHUB_REPOSITORY: "akinduroifedayo/hum",
+    GITHUB_WORKFLOW: "Mirror Release Digest to Fly Registry",
+    GITHUB_RUN_ID: "90000099",
+    GITHUB_RUN_ATTEMPT: "1",
+    GITHUB_ACTOR: "akinduroifedayo",
+    HUM_FLY_REGISTRY_MIRROR_ENABLED: "true",
+    HUM_FLY_REGISTRY_APP: RC1_FLY_APP,
+    ...overrides,
+  };
+}
+
+function makeCompletedReleaseRunFixture(overrides = {}) {
+  return {
+    id: Number(RC1_RUN_ID),
+    path: ".github/workflows/release-image.yml",
+    event: "push",
+    head_branch: RC1_VERSION,
+    head_sha: RC1_REVISION,
+    status: "completed",
+    conclusion: "success",
+    ...overrides,
+  };
+}
+
+function makeCompletedReleaseJobsFixture(overrides = {}) {
+  return {
+    jobs: [
+      { name: "test", status: "completed", conclusion: "success" },
+      {
+        name: "publish-private-oci",
+        status: "completed",
+        conclusion: "success",
+        ...overrides,
+      },
+    ],
+  };
+}
+
+test("mirror-fly-digest-plan generates exact dry-run plan for v0.1.0-rc.1 and rejects mismatched destination or non-main CI dispatch", () => {
+  assert.equal(validateDigest(RC1_DIGEST), RC1_DIGEST);
+  assert.throws(() => validateDigest("sha256:short"));
+  assert.equal(validateRunId(RC1_RUN_ID), RC1_RUN_ID);
+  assert.throws(() => validateRunId("0"));
+  assert.throws(() => validateRunId("abc"));
+
+  const dryPlan = buildFlyDigestRecoveryMirrorPlan({
+    version: RC1_VERSION,
+    ociDigest: RC1_DIGEST,
+    sourceRevision: RC1_REVISION,
+    sourceRunId: RC1_RUN_ID,
+    flyApp: RC1_FLY_APP,
+    expectedFlyApp: RC1_FLY_APP,
+    outputDir: "/tmp/hum-mirror-rc1-dry",
+    enabled: false,
+    env: {},
+  });
+  assert.equal(dryPlan.enabled, false);
+  assert.equal(dryPlan.mode, "mirror-fly-digest-recovery");
+  assert.equal(dryPlan.noRebuild, true);
+  assert.equal(dryPlan.noGhcrWrite, true);
+  assert.equal(dryPlan.preserveDigests, true);
+  assert.equal(dryPlan.version, RC1_VERSION);
+  assert.equal(dryPlan.sourceRevision, RC1_REVISION);
+  assert.equal(dryPlan.sourceRunId, RC1_RUN_ID);
+  assert.equal(dryPlan.flyApp, RC1_FLY_APP);
+  assert.equal(
+    dryPlan.sourceTagReference,
+    "ghcr.io/akinduroifedayo/hum:v0.1.0-rc.1",
+  );
+  assert.equal(
+    dryPlan.sourceDigestReference,
+    `ghcr.io/akinduroifedayo/hum@${RC1_DIGEST}`,
+  );
+  assert.equal(
+    dryPlan.destinationTagReference,
+    "registry.fly.io/hum-ashburn-rc1:v0.1.0-rc.1",
+  );
+  assert.equal(
+    dryPlan.destinationDigestReference,
+    `registry.fly.io/hum-ashburn-rc1@${RC1_DIGEST}`,
+  );
+  assert.deepEqual(dryPlan.copyCommand, [
+    "skopeo",
+    "copy",
+    "--all",
+    "--preserve-digests",
+    `docker://ghcr.io/akinduroifedayo/hum@${RC1_DIGEST}`,
+    "docker://registry.fly.io/hum-ashburn-rc1:v0.1.0-rc.1",
+  ]);
+
+  // CLI dry-run plan command succeeds locally with exact v0.1.0-rc.1 inputs.
+  const cliPlanRun = spawnSync(
+    process.execPath,
+    [
+      path.join(REPO_ROOT, "scripts/release-oci-publish.mjs"),
+      "mirror-fly-digest-plan",
+      "--version",
+      RC1_VERSION,
+      "--oci-digest",
+      RC1_DIGEST,
+      "--source-revision",
+      RC1_REVISION,
+      "--source-run-id",
+      RC1_RUN_ID,
+      "--fly-app",
+      RC1_FLY_APP,
+      "--expected-fly-app",
+      RC1_FLY_APP,
+    ],
+    { cwd: REPO_ROOT, encoding: "utf8" },
+  );
+  assert.equal(cliPlanRun.status, 0, cliPlanRun.stderr);
+  const parsedCliPlan = JSON.parse(cliPlanRun.stdout);
+  assert.equal(
+    parsedCliPlan.destinationDigestReference,
+    `registry.fly.io/hum-ashburn-rc1@${RC1_DIGEST}`,
+  );
+  assert.equal(parsedCliPlan.sourceRunId, RC1_RUN_ID);
+
+  // CLI --enabled plan rejects explicitly empty --expected-fly-app even when HUM_FLY_REGISTRY_APP is set.
+  const cliEnabledEmptyExpected = spawnSync(
+    process.execPath,
+    [
+      path.join(REPO_ROOT, "scripts/release-oci-publish.mjs"),
+      "mirror-fly-digest-plan",
+      "--enabled",
+      "--version",
+      RC1_VERSION,
+      "--oci-digest",
+      RC1_DIGEST,
+      "--source-revision",
+      RC1_REVISION,
+      "--source-run-id",
+      RC1_RUN_ID,
+      "--fly-app",
+      RC1_FLY_APP,
+      "--expected-fly-app",
+      "",
+    ],
+    {
+      cwd: REPO_ROOT,
+      env: { ...process.env, ...makeCiMirrorDispatchEnv() },
+      encoding: "utf8",
+    },
+  );
+  assert.notEqual(cliEnabledEmptyExpected.status, 0);
+  assert.match(
+    cliEnabledEmptyExpected.stderr,
+    /Invalid approved Fly destination \(--expected-fly-app\)/,
+  );
+
+  // CLI --enabled plan enforces CI context, approved Fly app, and git tag integrity.
+  const cliEnabledBadTag = spawnSync(
+    process.execPath,
+    [
+      path.join(REPO_ROOT, "scripts/release-oci-publish.mjs"),
+      "mirror-fly-digest-plan",
+      "--enabled",
+      "--version",
+      RC1_VERSION,
+      "--oci-digest",
+      RC1_DIGEST,
+      "--source-revision",
+      SAMPLE_REVISION,
+      "--source-run-id",
+      RC1_RUN_ID,
+      "--fly-app",
+      RC1_FLY_APP,
+      "--expected-fly-app",
+      RC1_FLY_APP,
+    ],
+    {
+      cwd: REPO_ROOT,
+      env: { ...process.env, ...makeCiMirrorDispatchEnv() },
+      encoding: "utf8",
+    },
+  );
+  assert.notEqual(cliEnabledBadTag.status, 0);
+  assert.match(
+    cliEnabledBadTag.stderr,
+    /Tag\/revision mismatch|does not exist/,
+  );
+
+  // Mismatched or unset approved Fly destination must fail closed.
+  assert.throws(
+    () =>
+      buildFlyDigestRecoveryMirrorPlan({
+        version: RC1_VERSION,
+        ociDigest: RC1_DIGEST,
+        sourceRevision: RC1_REVISION,
+        sourceRunId: RC1_RUN_ID,
+        flyApp: "hum-other-app",
+        expectedFlyApp: RC1_FLY_APP,
+        enabled: false,
+        env: {},
+      }),
+    /Fly destination mismatch/,
+  );
+  assert.throws(
+    () =>
+      buildFlyDigestRecoveryMirrorPlan({
+        version: RC1_VERSION,
+        ociDigest: RC1_DIGEST,
+        sourceRevision: RC1_REVISION,
+        sourceRunId: RC1_RUN_ID,
+        flyApp: RC1_FLY_APP,
+        expectedFlyApp: "",
+        enabled: false,
+        env: {},
+      }),
+    /Invalid approved Fly destination \(--expected-fly-app\)/,
+  );
+  assert.throws(
+    () =>
+      buildFlyDigestRecoveryMirrorPlan({
+        version: RC1_VERSION,
+        ociDigest: RC1_DIGEST,
+        sourceRevision: RC1_REVISION,
+        sourceRunId: RC1_RUN_ID,
+        flyApp: RC1_FLY_APP,
+        expectedFlyApp: null,
+        enabled: false,
+        env: {},
+      }),
+    /approved Fly destination \(HUM_FLY_REGISTRY_APP\) is unset/,
+  );
+  assert.throws(
+    () =>
+      buildFlyDigestRecoveryMirrorPlan({
+        version: RC1_VERSION,
+        ociDigest: RC1_DIGEST,
+        sourceRevision: RC1_REVISION,
+        sourceRunId: RC1_RUN_ID,
+        flyApp: RC1_FLY_APP,
+        expectedFlyApp: "",
+        enabled: true,
+        env: makeCiMirrorDispatchEnv(),
+      }),
+    /Invalid approved Fly destination \(--expected-fly-app\)/,
+  );
+  assert.throws(
+    () =>
+      buildFlyDigestRecoveryMirrorPlan({
+        version: RC1_VERSION,
+        ociDigest: RC1_DIGEST,
+        sourceRevision: RC1_REVISION,
+        sourceRunId: RC1_RUN_ID,
+        flyApp: "",
+        expectedFlyApp: RC1_FLY_APP,
+        enabled: true,
+        env: makeCiMirrorDispatchEnv(),
+      }),
+    /Invalid Fly app name/,
+  );
+
+  // Live CI context enforcement: requires GITHUB_ACTIONS=true, workflow_dispatch, exact refs/heads/main, and enabled flag.
+  assert.equal(
+    assertCiOnlyMirrorDispatchContext(makeCiMirrorDispatchEnv()).ref,
+    "refs/heads/main",
+  );
+  for (const [overrides, pattern] of [
+    [{ GITHUB_ACTIONS: undefined }, /CI-only provenance violation/],
+    [{ GITHUB_EVENT_NAME: "push" }, /Expected "workflow_dispatch"/],
+    [{ GITHUB_EVENT_NAME: "pull_request" }, /Expected "workflow_dispatch"/],
+    [{ GITHUB_REF: "refs/heads/MAIN" }, /Expected exact "refs\/heads\/main"/],
+    [{ GITHUB_REF: "refs/heads/feat/x" }, /Expected exact "refs\/heads\/main"/],
+    [
+      { GITHUB_REF: "refs/tags/v0.1.0-rc.1" },
+      /Expected exact "refs\/heads\/main"/,
+    ],
+    [
+      { HUM_FLY_REGISTRY_MIRROR_ENABLED: "false" },
+      /HUM_FLY_REGISTRY_MIRROR_ENABLED must be "true"/,
+    ],
+    [
+      { HUM_FLY_REGISTRY_APP: "" },
+      /approved Fly destination \(HUM_FLY_REGISTRY_APP\) is unset/,
+    ],
+    [
+      { HUM_FLY_REGISTRY_APP: "hum-different-approved" },
+      /Approved Fly destination mismatch/,
+    ],
+  ]) {
+    assert.throws(
+      () =>
+        buildFlyDigestRecoveryMirrorPlan({
+          version: RC1_VERSION,
+          ociDigest: RC1_DIGEST,
+          sourceRevision: RC1_REVISION,
+          sourceRunId: RC1_RUN_ID,
+          flyApp: RC1_FLY_APP,
+          expectedFlyApp: RC1_FLY_APP,
+          enabled: true,
+          env: makeCiMirrorDispatchEnv(overrides),
+        }),
+      pattern,
+    );
+  }
+
+  // Even in dry-run mode, --expected-fly-app cannot override a conflicting HUM_FLY_REGISTRY_APP env var.
+  assert.throws(
+    () =>
+      buildFlyDigestRecoveryMirrorPlan({
+        version: RC1_VERSION,
+        ociDigest: RC1_DIGEST,
+        sourceRevision: RC1_REVISION,
+        sourceRunId: RC1_RUN_ID,
+        flyApp: RC1_FLY_APP,
+        expectedFlyApp: RC1_FLY_APP,
+        enabled: false,
+        env: { HUM_FLY_REGISTRY_APP: "hum-different-approved" },
+      }),
+    /Approved Fly destination mismatch/,
+  );
+});
+
+test("assertCompletedReleaseRun accepts only completed successful release-image.yml push run for exact version and revision", () => {
+  const ok = assertCompletedReleaseRun({
+    runJson: makeCompletedReleaseRunFixture(),
+    jobsJson: makeCompletedReleaseJobsFixture(),
+    version: RC1_VERSION,
+    sourceRevision: RC1_REVISION,
+    sourceRunId: RC1_RUN_ID,
+  });
+  assert.equal(ok.status, "verified-completed-release-run");
+  assert.equal(ok.sourceRunId, RC1_RUN_ID);
+  assert.equal(ok.publishJobConclusion, "success");
+
+  for (const [runOverrides, jobOverrides, pattern] of [
+    [
+      { path: ".github/workflows/mirror-fly-digest.yml" },
+      {},
+      /belongs to workflow/,
+    ],
+    [{ event: "workflow_dispatch" }, {}, /event is "workflow_dispatch"/],
+    [{ head_branch: "v0.1.0-rc.2" }, {}, /head_branch is "v0\.1\.0-rc\.2"/],
+    [{ head_sha: SAMPLE_REVISION }, {}, /head_sha is/],
+    [{ status: "in_progress" }, {}, /not a completed successful run/],
+    [{ conclusion: "failure" }, {}, /not a completed successful run/],
+    [
+      {},
+      { conclusion: "failure" },
+      /publish-private-oci.*did not complete successfully/,
+    ],
+    [
+      {},
+      { status: "in_progress" },
+      /publish-private-oci.*did not complete successfully/,
+    ],
+  ]) {
+    assert.throws(
+      () =>
+        assertCompletedReleaseRun({
+          runJson: makeCompletedReleaseRunFixture(runOverrides),
+          jobsJson: makeCompletedReleaseJobsFixture(jobOverrides),
+          version: RC1_VERSION,
+          sourceRevision: RC1_REVISION,
+          sourceRunId: RC1_RUN_ID,
+        }),
+      pattern,
+    );
+  }
+
+  // Missing publish-private-oci job must fail closed.
+  assert.throws(
+    () =>
+      assertCompletedReleaseRun({
+        runJson: makeCompletedReleaseRunFixture(),
+        jobsJson: {
+          jobs: [{ name: "test", status: "completed", conclusion: "success" }],
+        },
+        version: RC1_VERSION,
+        sourceRevision: RC1_REVISION,
+        sourceRunId: RC1_RUN_ID,
+      }),
+    /publish-private-oci.*did not complete successfully/,
+  );
+});
+
+test("assertTagMatchesRevision verifies tag commit even when HEAD has moved ahead and rejects mismatches", () => {
+  const repoDir = mkdtempSync(path.join(tmpdir(), "hum-mirror-tag-rev-"));
+  try {
+    const git = (args) =>
+      execFileSync("git", args, { cwd: repoDir, encoding: "utf8" }).trim();
+    git(["init"]);
+    git(["config", "user.email", "test@northwind.example"]);
+    git(["config", "user.name", "Northwind Test"]);
+    writeFileSync(path.join(repoDir, "a.txt"), "rc1\n");
+    git(["add", "a.txt"]);
+    git(["commit", "-m", "rc1"]);
+    const rc1Sha = git(["rev-parse", "HEAD"]);
+    git(["tag", "-a", RC1_VERSION, "-m", "RC1"]);
+
+    // Advance HEAD (simulating main moving ahead after merging mirror-fly-digest PR).
+    writeFileSync(path.join(repoDir, "a.txt"), "main-ahead\n");
+    git(["add", "a.txt"]);
+    git(["commit", "-m", "main ahead"]);
+    const headSha = git(["rev-parse", "HEAD"]);
+    assert.notEqual(rc1Sha, headSha);
+
+    assert.deepEqual(
+      assertTagMatchesRevision({
+        version: RC1_VERSION,
+        sourceRevision: rc1Sha,
+        repoRoot: repoDir,
+      }),
+      { tagRef: `refs/tags/${RC1_VERSION}`, revision: rc1Sha },
+    );
+
+    assert.throws(
+      () =>
+        assertTagMatchesRevision({
+          version: RC1_VERSION,
+          sourceRevision: headSha,
+          repoRoot: repoDir,
+        }),
+      /Tag\/revision mismatch/,
+    );
+  } finally {
+    rmSync(repoDir, { recursive: true, force: true });
+  }
+});
+
+test("executeFlyDigestRecoveryMirror verifies run, private package, source digest attestation, copies, and rejects source/destination digest mismatches", async () => {
+  const fixtureBase = realpathSync(
+    mkdtempSync(path.join(tmpdir(), "hum-mirror-digest-exec-")),
+  );
+  let server;
+  try {
+    const repoDir = path.join(fixtureBase, "repo");
+    const binDir = path.join(fixtureBase, "bin");
+    const outDir = path.join(fixtureBase, "out");
+    mkdirSync(repoDir, { recursive: true });
+    mkdirSync(binDir, { recursive: true });
+    mkdirSync(outDir, { recursive: true });
+
+    const git = (args) =>
+      execFileSync("git", args, { cwd: repoDir, encoding: "utf8" }).trim();
+    git(["init"]);
+    git(["config", "user.email", "test@northwind.example"]);
+    git(["config", "user.name", "Northwind Test"]);
+    writeFileSync(path.join(repoDir, "file.txt"), "v1\n");
+    git(["add", "file.txt"]);
+    git(["commit", "-m", "rc1 commit"]);
+    const rc1Sha = git(["rev-parse", "HEAD"]);
+    git(["tag", "-a", RC1_VERSION, "-m", "RC1"]);
+
+    // Advance HEAD to simulate main being ahead of the immutable tag.
+    writeFileSync(path.join(repoDir, "file.txt"), "v2\n");
+    git(["add", "file.txt"]);
+    git(["commit", "-m", "main after rc1"]);
+
+    let packageStatus = 200;
+    server = createServer((req, res) => {
+      res.setHeader("Content-Type", "application/json");
+      if (req.url === `/repos/akinduroifedayo/hum/actions/runs/${RC1_RUN_ID}`) {
+        res.end(
+          JSON.stringify(makeCompletedReleaseRunFixture({ head_sha: rc1Sha })),
+        );
+        return;
+      }
+      if (
+        req.url ===
+        `/repos/akinduroifedayo/hum/actions/runs/${RC1_RUN_ID}/jobs?per_page=100`
+      ) {
+        res.end(JSON.stringify(makeCompletedReleaseJobsFixture()));
+        return;
+      }
+      if (req.url === "/repos/akinduroifedayo/hum") {
+        res.end(JSON.stringify({ private: true, owner: { type: "User" } }));
+        return;
+      }
+      if (req.url === "/users/akinduroifedayo/packages/container/hum") {
+        res.statusCode = packageStatus;
+        res.end(
+          packageStatus === 200
+            ? JSON.stringify({ visibility: "private" })
+            : JSON.stringify({ message: "Not Found" }),
+        );
+        return;
+      }
+      res.statusCode = 404;
+      res.end(JSON.stringify({ message: "Not Found" }));
+    });
+    await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const { port } = server.address();
+    const apiBaseUrl = `http://127.0.0.1:${port}`;
+
+    const skopeoLog = path.join(fixtureBase, "skopeo.log");
+    const skopeoStub = path.join(binDir, "skopeo");
+    writeFileSync(
+      skopeoStub,
+      [
+        "#!/bin/sh",
+        'printf "%s\\n" "$*" >> "$STUB_SKOPEO_LOG"',
+        'if [ "$1" = "copy" ]; then exit 0; fi',
+        'if [ "$1" = "inspect" ]; then',
+        '  case "$4" in',
+        '    docker://ghcr.io/*:*) printf "%s\\n" "$STUB_SRC_TAG_DIGEST" ;;',
+        '    docker://ghcr.io/*@*) printf "%s\\n" "$STUB_SRC_DIGEST" ;;',
+        '    docker://registry.fly.io/*) printf "%s\\n" "$STUB_DEST_DIGEST" ;;',
+        "    *) exit 3 ;;",
+        "  esac",
+        "  exit 0",
+        "fi",
+        "exit 2",
+      ].join("\n"),
+      "utf8",
+    );
+    chmodSync(skopeoStub, 0o755);
+
+    const stepSummaryPath = path.join(fixtureBase, "step-summary.md");
+    const baseEnv = {
+      ...process.env,
+      ...makeCiMirrorDispatchEnv(),
+      GITHUB_TOKEN: "stub-token",
+      GITHUB_STEP_SUMMARY: stepSummaryPath,
+      PATH: `${binDir}:${process.env.PATH ?? ""}`,
+      STUB_SKOPEO_LOG: skopeoLog,
+      STUB_SRC_TAG_DIGEST: RC1_DIGEST,
+      STUB_SRC_DIGEST: RC1_DIGEST,
+      STUB_DEST_DIGEST: RC1_DIGEST,
+    };
+
+    // Happy path: verifies run, private GHCR, source tag + digest, copies, verifies destination, writes summary.
+    const verified = await executeFlyDigestRecoveryMirror({
+      version: RC1_VERSION,
+      ociDigest: RC1_DIGEST,
+      sourceRevision: rc1Sha,
+      sourceRunId: RC1_RUN_ID,
+      flyApp: RC1_FLY_APP,
+      expectedFlyApp: RC1_FLY_APP,
+      outputDir: outDir,
+      env: baseEnv,
+      repoRoot: repoDir,
+      apiBaseUrl,
+    });
+    assert.equal(verified.status, "verified-destination-digest");
+    assert.equal(verified.noGhcrWrite, true);
+    assert.equal(
+      verified.verifiedDestinationDigestReference,
+      `registry.fly.io/${RC1_FLY_APP}@${RC1_DIGEST}`,
+    );
+    const written = JSON.parse(
+      readFileSync(path.join(outDir, "fly-mirror-summary.json"), "utf8"),
+    );
+    assert.equal(written.sourceRunId, RC1_RUN_ID);
+    assert.match(readFileSync(stepSummaryPath, "utf8"), /mirror-only/);
+    const calls = readFileSync(skopeoLog, "utf8").trim().split("\n");
+    assert.equal(calls.length, 4);
+    assert.equal(
+      calls[0],
+      "inspect --format {{.Digest}} docker://ghcr.io/akinduroifedayo/hum:v0.1.0-rc.1",
+    );
+    assert.equal(
+      calls[1],
+      `inspect --format {{.Digest}} docker://ghcr.io/akinduroifedayo/hum@${RC1_DIGEST}`,
+    );
+    assert.equal(
+      calls[2],
+      `copy --all --preserve-digests docker://ghcr.io/akinduroifedayo/hum@${RC1_DIGEST} docker://registry.fly.io/hum-ashburn-rc1:v0.1.0-rc.1`,
+    );
+    assert.equal(
+      calls[3],
+      "inspect --format {{.Digest}} docker://registry.fly.io/hum-ashburn-rc1:v0.1.0-rc.1",
+    );
+
+    // Source digest mismatch must fail closed BEFORE skopeo copy.
+    rmSync(skopeoLog, { force: true });
+    rmSync(path.join(outDir, "fly-mirror-summary.json"), { force: true });
+    await assert.rejects(
+      () =>
+        executeFlyDigestRecoveryMirror({
+          version: RC1_VERSION,
+          ociDigest: RC1_DIGEST,
+          sourceRevision: rc1Sha,
+          sourceRunId: RC1_RUN_ID,
+          flyApp: RC1_FLY_APP,
+          expectedFlyApp: RC1_FLY_APP,
+          outputDir: outDir,
+          env: { ...baseEnv, STUB_SRC_TAG_DIGEST: SAMPLE_MANIFEST_DIGEST },
+          repoRoot: repoDir,
+          apiBaseUrl,
+        }),
+      /Source tag digest mismatch/,
+    );
+    const srcMismatchCalls = readFileSync(skopeoLog, "utf8").trim().split("\n");
+    assert.equal(
+      srcMismatchCalls.some((line) => line.startsWith("copy ")),
+      false,
+      "skopeo copy must not run when source tag digest mismatches",
+    );
+    assert.equal(
+      existsSync(path.join(outDir, "fly-mirror-summary.json")),
+      false,
+    );
+
+    // Destination digest mismatch must fail closed and not write fly-mirror-summary.json.
+    await assert.rejects(
+      () =>
+        executeFlyDigestRecoveryMirror({
+          version: RC1_VERSION,
+          ociDigest: RC1_DIGEST,
+          sourceRevision: rc1Sha,
+          sourceRunId: RC1_RUN_ID,
+          flyApp: RC1_FLY_APP,
+          expectedFlyApp: RC1_FLY_APP,
+          outputDir: outDir,
+          env: { ...baseEnv, STUB_DEST_DIGEST: SAMPLE_MANIFEST_DIGEST },
+          repoRoot: repoDir,
+          apiBaseUrl,
+        }),
+      /Destination digest mismatch/,
+    );
+    assert.equal(
+      existsSync(path.join(outDir, "fly-mirror-summary.json")),
+      false,
+    );
+
+    // Missing (404) GHCR package must fail closed for mirror recovery.
+    packageStatus = 404;
+    await assert.rejects(
+      () =>
+        executeFlyDigestRecoveryMirror({
+          version: RC1_VERSION,
+          ociDigest: RC1_DIGEST,
+          sourceRevision: rc1Sha,
+          sourceRunId: RC1_RUN_ID,
+          flyApp: RC1_FLY_APP,
+          expectedFlyApp: RC1_FLY_APP,
+          outputDir: outDir,
+          env: baseEnv,
+          repoRoot: repoDir,
+          apiBaseUrl,
+        }),
+      /private GHCR package does not exist/,
+    );
+  } finally {
+    if (server) {
+      await new Promise((resolve) => server.close(resolve));
+    }
+    rmSync(fixtureBase, { recursive: true, force: true });
+  }
+});
+
+test("verifySourceDigestAttestation rejects mismatched source tag or immutable digest", () => {
+  const plan = buildFlyDigestRecoveryMirrorPlan({
+    version: RC1_VERSION,
+    ociDigest: RC1_DIGEST,
+    sourceRevision: RC1_REVISION,
+    sourceRunId: RC1_RUN_ID,
+    flyApp: RC1_FLY_APP,
+    expectedFlyApp: RC1_FLY_APP,
+    enabled: false,
+    env: {},
+  });
+  assert.equal(
+    verifySourceDigestAttestation({
+      mirrorPlan: plan,
+      observedSourceTagDigest: RC1_DIGEST,
+      observedSourceDigest: RC1_DIGEST,
+    }).status,
+    "verified-source-digest",
+  );
+  assert.throws(
+    () =>
+      verifySourceDigestAttestation({
+        mirrorPlan: plan,
+        observedSourceTagDigest: SAMPLE_MANIFEST_DIGEST,
+        observedSourceDigest: RC1_DIGEST,
+      }),
+    /Source tag digest mismatch/,
+  );
+  assert.throws(
+    () =>
+      verifySourceDigestAttestation({
+        mirrorPlan: plan,
+        observedSourceTagDigest: RC1_DIGEST,
+        observedSourceDigest: SAMPLE_MANIFEST_DIGEST,
+      }),
+    /Source immutable digest mismatch/,
+  );
+});
+
+test("mirror-fly-digest workflow enforces workflow_dispatch-only main boundary, sole hum-release label, read-only GHCR, and no build/deploy", () => {
+  const workflow = readFileSync(
+    path.join(REPO_ROOT, ".github/workflows/mirror-fly-digest.yml"),
+    "utf8",
+  );
+
+  // Trigger boundary: workflow_dispatch ONLY (no push, tags, PR, release, or schedule).
+  assert.match(workflow, /^on:\n\s*workflow_dispatch:/m);
+  assert.doesNotMatch(workflow, /^\s*push:/m);
+  assert.doesNotMatch(workflow, /^\s*tags:/m);
+  assert.doesNotMatch(workflow, /^\s*pull_request:/m);
+  assert.doesNotMatch(workflow, /^\s*pull_request_target:/m);
+  assert.doesNotMatch(workflow, /^\s*release:/m);
+  assert.doesNotMatch(workflow, /^\s*schedule:/m);
+
+  // Least-privilege permissions: contents: read, packages: read, actions: read; never write.
+  assert.match(workflow, /^permissions:\n\s*contents:\s*read$/m);
+  assert.match(workflow, /^\s*packages:\s*read$/m);
+  assert.match(workflow, /^\s*actions:\s*read$/m);
+  assert.doesNotMatch(workflow, /packages:\s*write/);
+  assert.doesNotMatch(workflow, /contents:\s*write/);
+
+  // Sole hum-release runner label, timeout-minutes: 60, no hosted fallback.
+  const runsOnLines = workflow.match(/^\s*runs-on:.*$/gm) ?? [];
+  assert.equal(runsOnLines.length, 1);
+  assert.equal(runsOnLines[0].trim(), "runs-on: hum-release");
+  assert.match(workflow, /^\s*timeout-minutes:\s*60$/m);
+  assert.doesNotMatch(
+    workflow,
+    /^\s*runs-on:.*\b(self-hosted|linux|x64|arm64)\b/im,
+  );
+  assert.doesNotMatch(workflow, /\bubuntu-/i);
+  assert.doesNotMatch(workflow, /\bmacos-/i);
+  assert.doesNotMatch(workflow, /\bwindows-/i);
+  assert.doesNotMatch(workflow, /runs-on:\s*\$\{\{/);
+
+  // Main-only job guard + pre-checkout bash guard.
+  assert.match(
+    workflow,
+    /mirror-fly-digest:\n\s*if:\s*github\.event_name == 'workflow_dispatch' && github\.ref == 'refs\/heads\/main'\n\s*runs-on:\s*hum-release$/m,
+  );
+  const guardIdx = workflow.indexOf(
+    "name: Enforce exact refs/heads/main, mirror approval, and input boundaries before checkout",
+  );
+  const checkoutIdx = workflow.indexOf("uses: actions/checkout@v4");
+  assert.ok(
+    guardIdx > 0 && checkoutIdx > guardIdx,
+    "pre-checkout guard must run before actions/checkout@v4",
+  );
+
+  // No Docker buildx/push, no Fly deploy, no GitHub Release, no artifact upload.
+  assert.doesNotMatch(workflow, /docker\/setup-buildx-action/);
+  assert.doesNotMatch(workflow, /docker\/setup-qemu-action/);
+  assert.doesNotMatch(workflow, /\bdocker\s+buildx\b/);
+  assert.doesNotMatch(workflow, /\bfly(?:ctl)?\s+deploy\b/);
+  assert.doesNotMatch(workflow, /\bgh\s+release\b/);
+  assert.doesNotMatch(workflow, /actions\/upload-artifact/);
+  assert.match(
+    workflow,
+    /scripts\/release-oci-publish\.mjs mirror-fly-digest-plan/,
+  );
+  assert.match(
+    workflow,
+    /scripts\/release-oci-publish\.mjs check-private-target/,
+  );
+  assert.match(
+    workflow,
+    /scripts\/release-oci-publish\.mjs mirror-fly-digest\b/,
+  );
+
+  // Execute the pre-checkout bash guard against valid and invalid inputs.
+  const match = workflow.match(
+    /name: Enforce exact refs\/heads\/main, mirror approval, and input boundaries before checkout\n\s*shell: bash\n[\s\S]*?\n\s*run: \|\n([\s\S]*?)\n\s*- uses: actions\/checkout@v4/,
+  );
+  assert.ok(match, "pre-checkout guard script must exist");
+  const script = match[1].replace(/^ {10}/gm, "");
+  const runGuard = (env) =>
+    spawnSync("bash", ["-e", "-c", script], {
+      env: { PATH: process.env.PATH ?? "", ...env },
+      encoding: "utf8",
+    });
+
+  const validGuardEnv = {
+    GITHUB_EVENT_NAME: "workflow_dispatch",
+    GITHUB_REF: "refs/heads/main",
+    HUM_FLY_REGISTRY_MIRROR_ENABLED: "true",
+    HUM_FLY_REGISTRY_APP: RC1_FLY_APP,
+    INPUT_VERSION: RC1_VERSION,
+    INPUT_OCI_DIGEST: RC1_DIGEST,
+    INPUT_SOURCE_REVISION: RC1_REVISION,
+    INPUT_SOURCE_RUN_ID: RC1_RUN_ID,
+    INPUT_FLY_APP: RC1_FLY_APP,
+  };
+  assert.equal(runGuard(validGuardEnv).status, 0);
+  assert.equal(runGuard({ ...validGuardEnv, INPUT_FLY_APP: "" }).status, 0);
+
+  for (const badOverrides of [
+    { GITHUB_REF: "refs/heads/MAIN" },
+    { GITHUB_REF: "refs/heads/feat/x" },
+    { GITHUB_EVENT_NAME: "push" },
+    { HUM_FLY_REGISTRY_MIRROR_ENABLED: "false" },
+    { HUM_FLY_REGISTRY_APP: "" },
+    { INPUT_FLY_APP: "hum-wrong-app" },
+    { INPUT_VERSION: "latest" },
+    { INPUT_OCI_DIGEST: "sha256:bad" },
+    { INPUT_SOURCE_REVISION: "not-a-sha" },
+    { INPUT_SOURCE_RUN_ID: "0" },
+  ]) {
+    assert.notEqual(
+      runGuard({ ...validGuardEnv, ...badOverrides }).status,
+      0,
+      `expected mirror-fly-digest pre-checkout guard to reject ${JSON.stringify(badOverrides)}`,
+    );
   }
 });

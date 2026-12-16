@@ -1,0 +1,163 @@
+name: Mirror Release Digest to Fly Registry
+
+# Mirror-only recovery workflow for an already-published immutable private GHCR digest.
+# - Manual workflow_dispatch on exact refs/heads/main only (no tag push, PR, or release triggers).
+# - Runs exclusively on release-only self-hosted runners using the sole custom label (`hum-release`)
+#   with no GitHub-hosted fallback.
+# - Read-only on GHCR (`packages: read`) and GitHub Actions metadata (`actions: read`):
+#   never builds Docker images, never pushes to GHCR, never moves Git tags, and never performs Fly.io deployments.
+# - Accepts only an already-completed successful `.github/workflows/release-image.yml` tag push run
+#   and the exact approved Fly registry destination (`vars.HUM_FLY_REGISTRY_APP`).
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Immutable SemVer release tag already published to private GHCR (e.g. v0.1.0-rc.1)
+        required: true
+        type: string
+      oci_digest:
+        description: Exact immutable OCI digest to mirror (sha256:<64-lowercase-hex>)
+        required: true
+        type: string
+      source_revision:
+        description: Exact 40-hex commit SHA that the release tag and original run point to
+        required: true
+        type: string
+      source_run_id:
+        description: Numeric GitHub Actions run ID of the completed original release-image.yml push run
+        required: true
+        type: string
+      fly_app:
+        description: Optional Fly destination app; when set, must exactly match vars.HUM_FLY_REGISTRY_APP
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mirror-fly-digest-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  mirror-fly-digest:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: hum-release
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: read
+      actions: read
+    steps:
+      - name: Enforce exact refs/heads/main, mirror approval, and input boundaries before checkout
+        shell: bash
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          INPUT_OCI_DIGEST: ${{ inputs.oci_digest }}
+          INPUT_SOURCE_REVISION: ${{ inputs.source_revision }}
+          INPUT_SOURCE_RUN_ID: ${{ inputs.source_run_id }}
+          INPUT_FLY_APP: ${{ inputs.fly_app }}
+          HUM_FLY_REGISTRY_MIRROR_ENABLED: ${{ vars.HUM_FLY_REGISTRY_MIRROR_ENABLED }}
+          HUM_FLY_REGISTRY_APP: ${{ vars.HUM_FLY_REGISTRY_APP }}
+        run: |
+          semver_re='^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-(0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)(\.(0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*))*)?$'
+          digest_re='^sha256:[0-9a-f]{64}$'
+          sha_re='^[0-9a-f]{40}$'
+          run_id_re='^[1-9][0-9]*$'
+          fly_app_re='^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$'
+
+          if [ "${GITHUB_EVENT_NAME}" != "workflow_dispatch" ] || [ "${GITHUB_REF}" != "refs/heads/main" ]; then
+            echo "Refusing mirror-fly-digest outside workflow_dispatch on exact refs/heads/main: ${GITHUB_EVENT_NAME} ${GITHUB_REF}" >&2
+            exit 1
+          fi
+          if [ "${HUM_FLY_REGISTRY_MIRROR_ENABLED}" != "true" ] || [ -z "${HUM_FLY_REGISTRY_APP}" ]; then
+            echo "Refusing mirror-fly-digest: HUM_FLY_REGISTRY_MIRROR_ENABLED must be true and HUM_FLY_REGISTRY_APP must be set." >&2
+            exit 1
+          fi
+          if ! [[ "${HUM_FLY_REGISTRY_APP}" =~ $fly_app_re ]]; then
+            echo "Refusing mirror-fly-digest: invalid HUM_FLY_REGISTRY_APP." >&2
+            exit 1
+          fi
+          if [ -n "${INPUT_FLY_APP}" ] && [ "${INPUT_FLY_APP}" != "${HUM_FLY_REGISTRY_APP}" ]; then
+            echo "Refusing mirror-fly-digest: fly_app input does not match approved HUM_FLY_REGISTRY_APP." >&2
+            exit 1
+          fi
+          if ! [[ "${INPUT_VERSION}" =~ $semver_re ]]; then
+            echo "Refusing mirror-fly-digest: invalid SemVer version input." >&2
+            exit 1
+          fi
+          if ! [[ "${INPUT_OCI_DIGEST}" =~ $digest_re ]]; then
+            echo "Refusing mirror-fly-digest: invalid oci_digest input." >&2
+            exit 1
+          fi
+          if ! [[ "${INPUT_SOURCE_REVISION}" =~ $sha_re ]]; then
+            echo "Refusing mirror-fly-digest: invalid source_revision input." >&2
+            exit 1
+          fi
+          if ! [[ "${INPUT_SOURCE_RUN_ID}" =~ $run_id_re ]]; then
+            echo "Refusing mirror-fly-digest: invalid source_run_id input." >&2
+            exit 1
+          fi
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Plan mirror-only Fly digest copy before registry login
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          INPUT_OCI_DIGEST: ${{ inputs.oci_digest }}
+          INPUT_SOURCE_REVISION: ${{ inputs.source_revision }}
+          INPUT_SOURCE_RUN_ID: ${{ inputs.source_run_id }}
+          INPUT_FLY_APP: ${{ inputs.fly_app }}
+          HUM_FLY_REGISTRY_MIRROR_ENABLED: ${{ vars.HUM_FLY_REGISTRY_MIRROR_ENABLED }}
+          HUM_FLY_REGISTRY_APP: ${{ vars.HUM_FLY_REGISTRY_APP }}
+        run: |
+          node scripts/release-oci-publish.mjs mirror-fly-digest-plan \
+            --enabled \
+            --version "$INPUT_VERSION" \
+            --oci-digest "$INPUT_OCI_DIGEST" \
+            --source-revision "$INPUT_SOURCE_REVISION" \
+            --source-run-id "$INPUT_SOURCE_RUN_ID" \
+            --fly-app "${INPUT_FLY_APP:-$HUM_FLY_REGISTRY_APP}" \
+            --expected-fly-app "$HUM_FLY_REGISTRY_APP" \
+            --output-dir ".hum/release-oci/$INPUT_VERSION"
+      - name: Verify repository and private GHCR package visibility
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          node scripts/release-oci-publish.mjs check-private-target
+      - name: Log in to GitHub Container Registry (read-only private package pull)
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Log in to Fly private registry (approved destination only)
+        uses: docker/login-action@v3
+        with:
+          registry: registry.fly.io
+          username: x
+          password: ${{ secrets.FLY_REGISTRY_TOKEN }}
+      - name: Verify completed release run, source digest, copy to Fly registry, and verify destination digest
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          INPUT_VERSION: ${{ inputs.version }}
+          INPUT_OCI_DIGEST: ${{ inputs.oci_digest }}
+          INPUT_SOURCE_REVISION: ${{ inputs.source_revision }}
+          INPUT_SOURCE_RUN_ID: ${{ inputs.source_run_id }}
+          INPUT_FLY_APP: ${{ inputs.fly_app }}
+          HUM_FLY_REGISTRY_MIRROR_ENABLED: ${{ vars.HUM_FLY_REGISTRY_MIRROR_ENABLED }}
+          HUM_FLY_REGISTRY_APP: ${{ vars.HUM_FLY_REGISTRY_APP }}
+        run: |
+          node scripts/release-oci-publish.mjs mirror-fly-digest \
+            --version "$INPUT_VERSION" \
+            --oci-digest "$INPUT_OCI_DIGEST" \
+            --source-revision "$INPUT_SOURCE_REVISION" \
+            --source-run-id "$INPUT_SOURCE_RUN_ID" \
+            --fly-app "${INPUT_FLY_APP:-$HUM_FLY_REGISTRY_APP}" \
+            --expected-fly-app "$HUM_FLY_REGISTRY_APP" \
+            --output-dir ".hum/release-oci/$INPUT_VERSION"
+          cat ".hum/release-oci/$INPUT_VERSION/fly-mirror-summary.json"
