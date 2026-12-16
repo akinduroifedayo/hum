@@ -48,6 +48,10 @@ test("release input validators accept valid SemVer, platform, revision, and UTC 
   assert.equal(validateVersion("v0.1.0"), "v0.1.0");
   assert.equal(validateVersion("v0.1.0-local.1"), "v0.1.0-local.1");
   assert.throws(() => validateVersion("0.1.0"));
+  assert.throws(() => validateVersion("v01.2.3"));
+  assert.throws(() => validateVersion("v1.2.3-01"));
+  assert.throws(() => validateVersion("v1.2.3-"));
+  assert.throws(() => validateVersion("v1.2.3-a..b"));
   assert.throws(() => validateVersion("latest"));
   assert.throws(() => validateVersion("v0.1.0; rm -rf /"));
 
@@ -217,21 +221,17 @@ test("inspectOciLayoutDir verifies blob digests and distinguishes OCI manifest d
   }
 });
 
-test("release-image workflow keeps publishing off and has no automatic triggers", () => {
+test("release-image workflow keeps dry-run workflow_dispatch wired to scripts/release-oci-image.mjs", () => {
   const workflow = readFileSync(
     path.join(REPO_ROOT, ".github/workflows/release-image.yml"),
     "utf8",
   );
 
   assert.match(workflow, /^\s*workflow_dispatch:/m);
-  assert.doesNotMatch(workflow, /^\s*push:/m);
+  assert.doesNotMatch(workflow, /^\s*pull_request:/m);
   assert.doesNotMatch(workflow, /^\s*release:/m);
   assert.doesNotMatch(workflow, /^\s*schedule:/m);
-  assert.doesNotMatch(workflow, /^\s*pull_request:/m);
-  assert.match(workflow, /^\s*contents:\s*read$/m);
-  assert.doesNotMatch(workflow, /packages:\s*write/);
-  assert.doesNotMatch(workflow, /--push\b/);
-  assert.doesNotMatch(workflow, /\bdocker\s+push\b/);
+  assert.match(workflow, /^permissions:\n\s*contents:\s*read$/m);
   assert.doesNotMatch(workflow, /\bfly(?:ctl)?\s+deploy\b/);
   assert.doesNotMatch(workflow, /\bgh\s+release\b/);
   assert.doesNotMatch(workflow, /actions\/upload-artifact/);

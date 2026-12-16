@@ -1,17 +1,27 @@
-name: Release Image (Local OCI Build Only)
+name: Release Image (Private OCI)
 
-# Manual-only local OCI build definition (Step 4b T18 local slice).
-# Automatic tag-triggered publishing, external registry pushes, GitHub Releases,
-# public artifact uploads, and Fly.io operations remain intentionally disabled.
+# CI-only private tagged-image publishing route (specs/hum-cloud.md Exception 1).
+# - Runs exclusively on release-only self-hosted runners
+#   ([self-hosted, linux, hum-release]) with no GitHub-hosted fallback.
+# - SemVer v* tag pushes run the full test gate, then build and push one private
+#   OCI image per release tag to GHCR (ghcr.io/<owner>/<repo>:<tag>).
+# - Manual workflow_dispatch is restricted to trusted refs/heads/main and runs
+#   strictly in dry-run local-OCI mode (no push).
+# - Pull requests, branch pushes, public GitHub Releases, public artifact uploads,
+#   and Fly.io deployments are intentionally excluded.
 on:
+  push:
+    tags:
+      - "v[0-9]+.[0-9]+.[0-9]+"
+      - "v[0-9]+.[0-9]+.[0-9]+-*"
   workflow_dispatch:
     inputs:
       version:
-        description: Release version tag (SemVer with leading v, e.g. v0.1.0-rc.1)
+        description: Dry-run release version tag (SemVer with leading v, e.g. v0.1.0-rc.1)
         required: true
         type: string
       platform:
-        description: Target OCI platform (e.g. linux/amd64 or linux/arm64)
+        description: Dry-run target OCI platform (e.g. linux/amd64 or linux/arm64)
         required: false
         default: linux/amd64
         type: string
@@ -20,20 +30,81 @@ permissions:
   contents: read
 
 concurrency:
-  group: release-image-local-${{ github.ref }}
-  cancel-in-progress: true
+  group: release-image-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'workflow_dispatch' }}
 
 jobs:
-  build-oci-local:
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
+  test:
+    if: (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') || (github.event_name == 'push' && github.ref_type == 'tag' && startsWith(github.ref, 'refs/tags/v'))
+    runs-on: [self-hosted, linux, hum-release]
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: hum_test
+          POSTGRES_USER: hum
+          POSTGRES_PASSWORD: hum
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U hum -d hum_test"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
+    env:
+      DATABASE_URL: postgres://hum:hum@127.0.0.1:5432/hum_test
     steps:
+      - name: Enforce exact ref and SemVer boundary before checkout
+        shell: bash
+        run: |
+          semver_re='^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-(0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)(\.(0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*))*)?$'
+          if [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ]; then
+            if [ "${GITHUB_REF}" != "refs/heads/main" ]; then
+              echo "Refusing workflow_dispatch on non-main ref: ${GITHUB_REF}" >&2
+              exit 1
+            fi
+          elif [ "${GITHUB_EVENT_NAME}" = "push" ]; then
+            if [ "${GITHUB_REF_TYPE}" != "tag" ] || [ "${GITHUB_REF}" != "refs/tags/${GITHUB_REF_NAME}" ] || ! [[ "${GITHUB_REF_NAME}" =~ $semver_re ]]; then
+              echo "Refusing push on non-SemVer tag ref: ${GITHUB_REF}" >&2
+              exit 1
+            fi
+          else
+            echo "Refusing unsupported event: ${GITHUB_EVENT_NAME}" >&2
+            exit 1
+          fi
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm check
+
+  build-oci-dry-run:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    needs: test
+    runs-on: [self-hosted, linux, hum-release]
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
+      - name: Enforce exact refs/heads/main boundary before checkout
+        shell: bash
+        run: |
+          if [ "${GITHUB_EVENT_NAME}" != "workflow_dispatch" ] || [ "${GITHUB_REF}" != "refs/heads/main" ]; then
+            echo "Refusing dry-run outside workflow_dispatch on exact refs/heads/main: ${GITHUB_EVENT_NAME} ${GITHUB_REF}" >&2
+            exit 1
+          fi
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
       - uses: docker/setup-buildx-action@v3
-      - name: Plan versioned OCI image build (publishing off)
+      - name: Plan private dry-run OCI image build (publishing off)
         env:
           RELEASE_VERSION: ${{ inputs.version }}
           RELEASE_PLATFORM: ${{ inputs.platform }}
@@ -52,3 +123,77 @@ jobs:
             --platform "$RELEASE_PLATFORM" \
             --output-dir ".hum/release-oci/$RELEASE_VERSION"
           cat ".hum/release-oci/$RELEASE_VERSION/release-manifest.json"
+
+  publish-private-oci:
+    if: github.event_name == 'push' && github.ref_type == 'tag' && startsWith(github.ref, 'refs/tags/v')
+    needs: test
+    runs-on: [self-hosted, linux, hum-release]
+    timeout-minutes: 35
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Enforce exact SemVer release tag boundary before checkout
+        shell: bash
+        run: |
+          semver_re='^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-(0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)(\.(0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*))*)?$'
+          if [ "${GITHUB_EVENT_NAME}" != "push" ] || [ "${GITHUB_REF_TYPE}" != "tag" ] || [ "${GITHUB_REF}" != "refs/tags/${GITHUB_REF_NAME}" ] || ! [[ "${GITHUB_REF_NAME}" =~ $semver_re ]]; then
+            echo "Refusing publish on non-SemVer tag ref: ${GITHUB_EVENT_NAME} ${GITHUB_REF}" >&2
+            exit 1
+          fi
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - name: Verify tag/revision integrity and plan CI-only private GHCR publish
+        run: |
+          node scripts/release-oci-publish.mjs plan \
+            --publish \
+            --platforms "linux/amd64,linux/arm64" \
+            --output-dir ".hum/release-oci/${GITHUB_REF_NAME}"
+      - name: Verify repository and existing GHCR package visibility are private
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          node scripts/release-oci-publish.mjs check-private-target
+      - name: Log in to GitHub Container Registry (private package scope)
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and push private tagged OCI image and emit immutable digest
+        run: |
+          node scripts/release-oci-publish.mjs publish \
+            --platforms "linux/amd64,linux/arm64" \
+            --output-dir ".hum/release-oci/${GITHUB_REF_NAME}"
+          cat ".hum/release-oci/${GITHUB_REF_NAME}/publish-summary.json"
+      # Pending destination approval: Fly natively pulls private images from
+      # org-scoped registry.fly.io (external registries require public pulls).
+      # Once release and destination access are approved, setting repository vars
+      # HUM_FLY_REGISTRY_MIRROR_ENABLED=true + HUM_FLY_REGISTRY_APP and secret
+      # FLY_REGISTRY_TOKEN copies the exact CI-built digest from private GHCR to
+      # registry.fly.io via `skopeo copy --all --preserve-digests` and
+      # independently verifies the destination digest before emitting
+      # fly-mirror-summary.json (no rebuild, no local push, no public image,
+      # and no Fly deploy).
+      - name: Log in to Fly private registry (pending approval; opt-in only)
+        if: vars.HUM_FLY_REGISTRY_MIRROR_ENABLED == 'true' && vars.HUM_FLY_REGISTRY_APP != ''
+        uses: docker/login-action@v3
+        with:
+          registry: registry.fly.io
+          username: x
+          password: ${{ secrets.FLY_REGISTRY_TOKEN }}
+      - name: Copy exact CI-built digest to Fly private registry and verify destination digest (pending approval)
+        if: vars.HUM_FLY_REGISTRY_MIRROR_ENABLED == 'true' && vars.HUM_FLY_REGISTRY_APP != ''
+        env:
+          HUM_FLY_REGISTRY_APP: ${{ vars.HUM_FLY_REGISTRY_APP }}
+        run: |
+          node scripts/release-oci-publish.mjs mirror-fly \
+            --summary ".hum/release-oci/${GITHUB_REF_NAME}/publish-summary.json" \
+            --fly-app "$HUM_FLY_REGISTRY_APP"
+          cat ".hum/release-oci/${GITHUB_REF_NAME}/fly-mirror-summary.json"
