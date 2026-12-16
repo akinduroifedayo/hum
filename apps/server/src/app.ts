@@ -247,6 +247,7 @@ import {
   type TimeSheetExportError,
   type TimeSheetExportService,
 } from "./time-sheet-exports.ts";
+import { isAssetPath, type WebApp, type WebAppFile } from "./web-app.ts";
 import { readDraftConfirm, type WeekDraftsService } from "./week-draft.ts";
 import type { WeekLockError } from "./week-lock.ts";
 import type { WeekPmsService } from "./week-pms.ts";
@@ -966,6 +967,7 @@ export function createApp({
   services,
   publicUrl,
   trustedProxy = false,
+  webApp,
 }: {
   checkDatabase: DatabaseCheck;
   /**
@@ -979,6 +981,8 @@ export function createApp({
    * point at. Unset: the address the print request came from.
    */
   publicUrl?: string;
+  /** Built web app served from the same port as `/api` when configured. */
+  webApp?: WebApp;
   /** Without them, only the health routes exist. */
   services?: {
     auth: AuthService;
@@ -1045,6 +1049,8 @@ export function createApp({
   };
 }) {
   const app = new Hono();
+
+  if (webApp) mountWebApp(app, webApp);
 
   for (const path of ["/health", "/api/health"]) {
     app.get(path, async (c) => {
@@ -4690,6 +4696,40 @@ export function createApp({
   );
 
   return app;
+}
+
+function sendWebFile(c: Context, file: WebAppFile): Response {
+  const headers = new Headers({
+    "Content-Type": file.contentType,
+    "Cache-Control": file.cacheControl,
+    "Content-Length": String(file.body.byteLength),
+    "X-Content-Type-Options": "nosniff",
+  });
+  if (c.req.method === "HEAD")
+    return new Response(null, { status: 200, headers });
+  const copy = new Uint8Array(file.body.byteLength);
+  copy.set(file.body);
+  return new Response(copy, { status: 200, headers });
+}
+
+// i18n-ignore: HTTP 404 body matching Hono's default notFound response
+const HTTP_NOT_FOUND = "404 Not Found";
+
+function mountWebApp(app: Hono, webApp: WebApp) {
+  app.notFound(async (c) => {
+    if (c.req.method !== "GET" && c.req.method !== "HEAD")
+      return c.text(HTTP_NOT_FOUND, 404);
+    const pathname = c.req.path;
+    if (pathname === "/api" || pathname.startsWith("/api/"))
+      return c.text(HTTP_NOT_FOUND, 404);
+    const file =
+      pathname === "/" || pathname === "/index.html"
+        ? await webApp.index()
+        : await webApp.asset(pathname);
+    if (file) return sendWebFile(c, file);
+    if (isAssetPath(pathname)) return c.text(HTTP_NOT_FOUND, 404);
+    return sendWebFile(c, await webApp.index());
+  });
 }
 
 async function checkHealth(

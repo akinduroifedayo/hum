@@ -64,6 +64,8 @@ pnpm build
 DATABASE_URL=postgres://hum_app:app-password@db-host/hum HOST=0.0.0.0 PORT=4000 pnpm --filter @hum/server start
 ```
 
+The built server serves the built web app (`apps/web/dist` by default, or `HUM_WEB_DIR` when set) and `/api` on the same port.
+
 The server checks its login before it starts. If the login is a superuser, owns the schema, a table or a function, can create roles, or may set `session_replication_role`, it prints what to change and exits.
 
 Anyone who scans a QR label can send a request. Hum allows at most 30 of them an hour from one network address at a site, and reads that address from the connection. When Hum runs behind exactly one reverse proxy that appends the client's address to `X-Forwarded-For`, set `HUM_TRUSTED_PROXY=1` so Hum reads the last address the proxy added. Leave it unset otherwise: anyone can write that header.

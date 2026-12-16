@@ -65,6 +65,7 @@ import { createSitesService } from "./sites.ts";
 import { createSmtpSender, createSmtpTestSender } from "./smtp-test.ts";
 import { createSyncService } from "./sync.ts";
 import { createTimeSheetExports } from "./time-sheet-exports.ts";
+import { loadWebApp, WebAppConfigError } from "./web-app.ts";
 import { createWeekDrafts } from "./week-draft.ts";
 import { createWeekPmsService } from "./week-pms.ts";
 import { createWorkOrdersService } from "./work-orders.ts";
@@ -539,6 +540,21 @@ const sendMail = async () => {
 };
 const mailDispatch = mail ? setInterval(sendMail, 5000).unref() : undefined;
 
+let webApp: ReturnType<typeof loadWebApp>["webApp"];
+try {
+  webApp = loadWebApp().webApp;
+} catch (err) {
+  if (!(err instanceof WebAppConfigError)) throw err;
+  console.error(`Web app settings: ${err.message}`);
+  await pool.end();
+  process.exit(1);
+}
+if (!webApp && !import.meta.url.endsWith("/src/index.ts")) {
+  console.warn(
+    "Built web app not found; serving API routes only. Run pnpm build or set HUM_WEB_DIR.",
+  );
+}
+
 const server = serve(
   {
     fetch: createApp({
@@ -546,6 +562,7 @@ const server = serve(
       services,
       publicUrl,
       trustedProxy: process.env.HUM_TRUSTED_PROXY === "1",
+      webApp,
     }).fetch,
     port,
     hostname,
