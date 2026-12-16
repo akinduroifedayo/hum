@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { describe, it } from "node:test";
+import { describe, it, mock } from "node:test";
 import type { PmComplianceCyclesAnswer, PmCycleOutcome } from "@hum/session";
 import * as session from "@hum/session";
 import type { Answer } from "../src/auth/api.ts";
@@ -7,6 +7,7 @@ import type { ComplianceError } from "../src/pm-compliance/api.ts";
 import { complianceCache } from "../src/pm-compliance/cache.ts";
 import * as copy from "../src/pm-compliance/copy.ts";
 import * as model from "../src/pm-compliance/model.ts";
+import type { ComplianceReportProps } from "../src/pm-compliance/PmComplianceScreens";
 import { complianceStore } from "../src/pm-compliance/store.ts";
 import { type Drawn, h, mount, type World } from "./render-bar.ts";
 
@@ -211,6 +212,7 @@ function opened(
   online = true,
   platform: World["platform"] = "ios",
   more: Record<string, unknown> = {},
+  onOpenPm: ComplianceReportProps["onOpenPm"] = () => {},
 ) {
   const m = mount(
     { ...world, platform },
@@ -225,7 +227,7 @@ function opened(
     online,
     covered: false,
     onClose: () => {},
-    onOpenPm: () => {},
+    onOpenPm,
   };
   return async (now = online) => {
     props.online = now;
@@ -266,6 +268,36 @@ describe("the PM compliance report on a phone", () => {
       (p) => p.title === copy.cyclesTitle("due"),
     );
     assert.match(String(page?.detail), /^3 cycles/);
+  });
+
+  it("offers direct Back to PM compliance for a route from Due cycles", async () => {
+    const { store } = phone();
+    const openedPm = mock.fn<NonNullable<ComplianceReportProps["onOpenPm"]>>();
+    const show = opened(store, true, "ios", {}, openedPm);
+    openDue(await show());
+    const drawn = await show();
+    const due = named(drawn, "PushedPage").find(
+      (p) => p.title === copy.cyclesTitle("due"),
+    );
+    assert.ok(due);
+    const routeButton = drawn.parts.find(
+      (part) =>
+        part.type === "Press" &&
+        String(part.props.label).startsWith("Compressor round,"),
+    );
+    assert.equal(typeof routeButton?.props.onPress, "function");
+    if (typeof routeButton?.props.onPress === "function")
+      routeButton.props.onPress();
+    const [call] = openedPm.mock.calls;
+    assert.ok(call);
+    const [id, previousPage, reportBack] = call.arguments;
+    assert.equal(id, "route");
+    assert.equal(previousPage, copy.cyclesTitle("due"));
+    assert.equal(reportBack?.label, copy.complianceCopy.title);
+    reportBack?.onPress();
+    const reportAgain = await show();
+    assert.equal(named(reportAgain, "CycleRow").length, 0);
+    assert.equal(named(reportAgain, "ReportBody").length, 1);
   });
 
   it("keeps two stops of one route cycle apart", async () => {

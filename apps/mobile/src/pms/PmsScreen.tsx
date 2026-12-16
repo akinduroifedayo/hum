@@ -63,6 +63,7 @@ import { tabLabels } from "../shell/copy.ts";
 import { useBottomInset } from "../shell/frame";
 import { Icon } from "../shell/icons";
 import { barShowsTitle, touchTarget } from "../shell/layout.ts";
+import type { PmsOpen } from "../shell/pm-trail.ts";
 import { LoadFailedNote } from "../shell/states";
 import { HumText, Press, useShell } from "../shell/ui";
 import { Banner, ScreenBar, Snackbar } from "../sites/ui";
@@ -194,6 +195,7 @@ export function PmsScreen({
   startAt,
   from,
   back,
+  reportBack,
   asset,
   onOpenWorkOrder,
   coveredByOrder = false,
@@ -204,6 +206,7 @@ export function PmsScreen({
   startAt: string | null;
   from: "more" | "work";
   back?: string;
+  reportBack?: PmsOpen["reportBack"];
   asset?: { id: string; name: string; create: boolean };
   /** With the code of the PM page it opens from, for its Back. */
   onOpenWorkOrder: (id: string, pmCode: string) => void;
@@ -394,8 +397,15 @@ export function PmsScreen({
       data={data}
       entry={route}
       synced={synced.has(route.node.pm.id)}
-      backLabel={pageBack}
+      backLabel={reportBack?.label ?? pageBack}
       onBack={leavePage}
+      onBackPress={
+        reportBack &&
+        (() => {
+          reportBack.onPress();
+          leavePage();
+        })
+      }
       onOpenWorkOrder={(id, label) => openOrder(id, label, null)}
       onUndo={undoSkip}
       onMessage={setMessage}

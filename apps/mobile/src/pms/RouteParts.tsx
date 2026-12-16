@@ -170,6 +170,7 @@ export function RoutePage({
   synced,
   backLabel,
   onBack,
+  onBackPress,
   onOpenWorkOrder,
   onUndo,
   onMessage,
@@ -183,6 +184,7 @@ export function RoutePage({
   synced: boolean;
   backLabel: string;
   onBack: () => void;
+  onBackPress?: () => void;
   onOpenWorkOrder: (id: string, pmCode: string) => void;
   onUndo: (changeId: string) => void;
   onMessage: (text: string) => void;
@@ -241,7 +243,11 @@ export function RoutePage({
         <ScreenBar
           kind="screen"
           title={ios ? null : (pm.code ?? pmCopy.title)}
-          back={{ label: backLabel, onPress: onBack }}
+          back={{
+            label: backLabel,
+            onPress: onBackPress ?? onBack,
+            showLabelOnAndroid: onBackPress !== undefined,
+          }}
         />
         <PinnedBarScope bar={bar}>
           {(clearance) => (

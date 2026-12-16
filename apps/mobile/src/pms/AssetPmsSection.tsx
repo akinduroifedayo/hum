@@ -55,7 +55,10 @@ export function AssetPmsSection({
   } | null>(null);
   const [denied, setDenied] = useState(false);
   const assetId = asset.id;
-  const entries = useMemo(() => pmEntries(data.facts), [data.facts]);
+  const entries = useMemo(
+    () => pmEntries({ ...data.facts, today: data.today }),
+    [data.facts, data.today],
+  );
   const open = (pmId: string | null) =>
     onOpen({ pmId, order: null, asset: { ...asset, create: pmId === null } });
   const section = useMemo(() => {
