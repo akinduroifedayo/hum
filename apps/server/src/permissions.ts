@@ -717,4 +717,26 @@ export const ROUTE_RULES = {
     kind: "endedGuest",
     why: "the session Hum ended with the guest's access; each change must be the guest grant's work on a work order still assigned to them, and goes only to the review queue",
   },
+  "GET /api/sites/:siteId/storerooms": read,
+  "POST /api/sites/:siteId/storerooms": { kind: "action", action: "editParts" },
+  "POST /api/sites/:siteId/storerooms/:storeroomId/bins": {
+    kind: "action",
+    action: "editParts",
+  },
+  "GET /api/sites/:siteId/parts": read,
+  "POST /api/sites/:siteId/parts": {
+    kind: "anyOf",
+    actions: ["editParts", "editSharedParts"],
+    why: "local parts need editParts; shared organisation parts need company-level editSharedParts (Sites 10)",
+  },
+  "GET /api/sites/:siteId/parts/:id": read,
+  "PATCH /api/sites/:siteId/parts/:id": {
+    kind: "anyOf",
+    actions: ["editParts", "editSharedParts"],
+    why: "local parts need editParts; shared organisation parts need company-level editSharedParts (Sites 10)",
+  },
+  "POST /api/sites/:siteId/parts/:id/bins": {
+    kind: "action",
+    action: "editParts",
+  },
 } as const satisfies Record<string, RouteRule>;

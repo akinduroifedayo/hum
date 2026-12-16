@@ -2276,6 +2276,77 @@ export const AUDIT_COLUMNS = perLanguage(
           ),
         ),
       },
+      part: {
+        ...RECORD,
+        organisation_id: "hidden",
+        site_id: "hidden",
+        code: literal(t("server.audit-columns.AUDIT_COLUMNS.part.code")),
+        name: literal(t("server.audit-columns.AUDIT_COLUMNS.part.name")),
+        description: literal(
+          t("server.audit-columns.AUDIT_COLUMNS.part.description"),
+        ),
+        manufacturer: literal(
+          t("server.audit-columns.AUDIT_COLUMNS.part.manufacturer"),
+        ),
+        manufacturer_part_number: literal(
+          t("server.audit-columns.AUDIT_COLUMNS.part.manufacturer_part_number"),
+        ),
+        stock_unit: literal(
+          t("server.audit-columns.AUDIT_COLUMNS.part.stock_unit"),
+        ),
+      },
+      storeroom: {
+        ...RECORD,
+        site_id: "hidden",
+        name: literal(t("server.audit-columns.AUDIT_COLUMNS.storeroom.name")),
+        description: literal(
+          t("server.audit-columns.AUDIT_COLUMNS.storeroom.description"),
+        ),
+      },
+      storeroom_bin: {
+        ...RECORD,
+        site_id: "hidden",
+        storeroom_id: reference(
+          t("server.audit-columns.AUDIT_COLUMNS.storeroom_bin.storeroom_id"),
+        ),
+        name: literal(
+          t("server.audit-columns.AUDIT_COLUMNS.storeroom_bin.name"),
+        ),
+      },
+      part_bin: {
+        ...RECORD,
+        site_id: "hidden",
+        storeroom_id: reference(
+          t("server.audit-columns.AUDIT_COLUMNS.part_bin.storeroom_id"),
+        ),
+        bin_id: reference(
+          t("server.audit-columns.AUDIT_COLUMNS.part_bin.bin_id"),
+        ),
+        part_id: reference(
+          t("server.audit-columns.AUDIT_COLUMNS.part_bin.part_id"),
+        ),
+        on_hand: {
+          name: t("server.audit-columns.AUDIT_COLUMNS.part_bin.on_hand"),
+          show: (v) =>
+            typeof v === "number" || typeof v === "string"
+              ? String(v)
+              : UNSHOWN,
+        },
+        reserved: {
+          name: t("server.audit-columns.AUDIT_COLUMNS.part_bin.reserved"),
+          show: (v) =>
+            typeof v === "number" || typeof v === "string"
+              ? String(v)
+              : UNSHOWN,
+        },
+        on_order: {
+          name: t("server.audit-columns.AUDIT_COLUMNS.part_bin.on_order"),
+          show: (v) =>
+            typeof v === "number" || typeof v === "string"
+              ? String(v)
+              : UNSHOWN,
+        },
+      },
     }) satisfies Record<string, Record<string, AuditColumn>>,
 );
 

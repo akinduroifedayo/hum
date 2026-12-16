@@ -103,6 +103,10 @@ export const roleMatrixGroups = perLanguage(
         name: t("session.role-matrix.roleMatrixGroups.name.9"),
         actions: ["commentOnRecords", "messageRequester"],
       },
+      {
+        name: t("session.role-matrix.roleMatrixGroups.name.10"),
+        actions: ["editParts", "editSharedParts"],
+      },
     ] as const satisfies readonly {
       name: string;
       actions: readonly Action[];

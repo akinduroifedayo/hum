@@ -250,6 +250,7 @@ const RECORD_TABLES: Record<NotificationRecord, string> = {
   site: "site",
   agent_proposal: "agent_proposal",
   agent_grant: "agent_grant",
+  part: "part",
 };
 
 function tableOf(table: string): string {

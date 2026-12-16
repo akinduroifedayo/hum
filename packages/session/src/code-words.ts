@@ -41,6 +41,7 @@ const KIND_NAMES = perLanguage(
     "Conflicts and review": t(
       "session.code-words.auditKind.conflictsAndReview",
     ),
+    Parts: t("session.code-words.auditKind.parts"),
     Settings: t("session.code-words.auditKind.settings"),
   }),
 );
@@ -70,6 +71,7 @@ const ACTIVITY_NAMES = perLanguage(
     Archive: t("session.code-words.auditActivity.archive"),
     "Roles and access": t("session.code-words.auditActivity.rolesAndAccess"),
     Details: t("session.code-words.auditActivity.details"),
+    Placements: t("session.code-words.auditActivity.placements"),
   }),
 );
 const DRAWING_NAMES = perLanguage(

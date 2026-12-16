@@ -1905,6 +1905,7 @@ export const mobile = {
   "mobile.labels.copy.labelCopy.results.searchSaved": "Search saved records",
   "mobile.labels.copy.labelCopy.results.atSite": "Asset",
   "mobile.labels.copy.labelCopy.results.atSite.2": "Location",
+  "mobile.labels.copy.labelCopy.results.atSite.part": "Part",
   "mobile.labels.copy.labelCopy.results.atSite.3": "{value} is at {site}",
   "mobile.labels.copy.labelCopy.results.queuedStays":
     "Anything queued at this site stays saved on the phone.",
