@@ -580,6 +580,7 @@ export const session = {
   "session.role-matrix.roleMatrixGroups.name.7": "Work orders and requests",
   "session.role-matrix.roleMatrixGroups.name.8": "Labour and cost",
   "session.role-matrix.roleMatrixGroups.name.9": "Comments",
+  "session.role-matrix.roleMatrixGroups.name.10": "Parts and storerooms",
   "session.role-matrix.roleMatrixQualifier": "Company level only",
   "session.role-matrix.roleMatrixQualifier.2":
     "Creating a site requires company-level Admin",
@@ -599,6 +600,10 @@ export const session = {
   "session.roles.permissions.scoreCriticality.specLabel": "Score criticality",
   "session.roles.permissions.editAssetTypes.specLabel":
     "Create and change asset types",
+  "session.roles.permissions.editParts.specLabel":
+    "Add and edit parts, storerooms, bins and placements",
+  "session.roles.permissions.editSharedParts.specLabel":
+    "Add and edit shared catalogue parts",
   "session.roles.permissions.printQrLabels.specLabel": "Print QR labels",
   "session.roles.permissions.seeAuditTrail.specLabel":
     "See the audit trail on a record",
@@ -895,6 +900,7 @@ export const session = {
   "session.code-words.auditKind.conflictsAndReview": "Conflicts and review",
   "session.code-words.auditKind.settings": "Settings",
   "session.code-words.auditKind.comments": "Comments",
+  "session.code-words.auditKind.parts": "Parts",
   "session.code-words.auditSource.person": "Person",
   "session.code-words.auditSource.import": "Import",
   "session.code-words.auditSource.sensorFeed": "Sensor feed",
@@ -912,6 +918,7 @@ export const session = {
   "session.code-words.auditActivity.rolesAndAccess": "Roles and access",
   "session.code-words.auditActivity.details": "Details",
   "session.code-words.auditActivity.comments": "Comments",
+  "session.code-words.auditActivity.placements": "Placements",
   "session.comments.guest": "Guest",
   "session.comments.crewSize": {
     one: "{count} person",
@@ -1062,6 +1069,8 @@ export const session = {
     "Agent direct-write grant removed",
   "session.notifications.what.agentReadOnlyOn": "Agent switched to read-only",
   "session.notifications.what.agentReadOnlyOff": "Agent read-only switched off",
+  "session.notifications.what.partCreated": "Part added to catalogue",
+  "session.notifications.what.partPlaced": "Part placed in bin",
   "session.agentProposals.field.title": "Title",
   "session.agentProposals.field.workType": "Work type",
   "session.agentProposals.field.subType": "Sub-type",

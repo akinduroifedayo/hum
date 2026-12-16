@@ -316,6 +316,8 @@ const KIND_SQL = `CASE e.table_name WHEN 'asset' THEN 'Assets' WHEN 'label_print
   WHEN 'request' THEN 'Work orders' WHEN 'planner_week' THEN 'Work orders'
   WHEN 'document' THEN 'Documents' WHEN 'document_version' THEN 'Documents'
   WHEN 'document_note' THEN 'Documents'
+  WHEN 'part' THEN 'Parts' WHEN 'storeroom' THEN 'Parts'
+  WHEN 'storeroom_bin' THEN 'Parts' WHEN 'part_bin' THEN 'Parts'
   ELSE 'People and roles' END`;
 
 /**
@@ -354,6 +356,7 @@ const ACTIVITY_SQL = `CASE
   WHEN e.table_name = 'asset_type' THEN 'Fields'
   WHEN e.table_name IN ('person', 'login') AND e.action = 'update' AND cardinality(e.changed) > 0
        AND e.changed <@ ARRAY['name', 'email'] THEN 'Details'
+  WHEN e.table_name = 'part_bin' THEN 'Placements'
   WHEN e.subject_table = 'person' THEN 'Roles and access'
   ELSE 'Field edits' END`;
 
@@ -598,7 +601,7 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
                                  'checkpoint_result', 'asset_downtime', 'pm', 'pm_cycle_outcome', 'meter','meter_reading','meter_decision', 'document', 'document_version', 'document_note',
                                  'closeout_ai_field', 'pm_ai_field', 'pm_procedure',
                                  'site_labour_setting', 'labour_rate', 'work_order_time_cost', 'site_other_cost_setting',
-                                 'work_order_other_cost')
+                                 'work_order_other_cost', 'part', 'storeroom', 'storeroom_bin', 'part_bin')
             OR (e.site_id = ${site}::uuid AND e.table_name = 'request' AND e.action = 'update'
                 AND e.before_value ->> 'state' IS DISTINCT FROM e.after_value ->> 'state')
             -- A proposal shows when made, decided for good or sent back,
@@ -628,7 +631,7 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
         OR (${people}::boolean AND e.site_id = ${site}::uuid AND e.table_name = 'agent_grant')
         OR (e.table_name = 'site' AND e.record_id = ${site}::uuid)
         OR (e.site_id IS NULL AND e.table_name IN ('asset_type', 'organisation', 'person', 'agent',
-                                                   'document', 'document_version', 'document_note'))
+                                                   'part', 'document', 'document_version', 'document_note'))
         OR (${people}::boolean AND e.site_id IS NULL
             AND (
               (e.table_name = 'sign_in_failure' AND e.after_value ->> 'starts_lock' = 'true')
@@ -675,10 +678,10 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
   entries AS (
     SELECT e.*, ${KIND_SQL} AS kind, ${ACTIVITY_SQL} AS activity, ${SOURCE_SQL} AS source_label,
       (e.table_name IN ('asset_type', 'organisation')
-       OR (e.site_id IS NULL AND e.table_name IN ${DOCUMENT_TABLES_SQL})) AS company_wide,
-      coalesce(a.code, l.code, s.code, w.code, pm.code) AS code,
+       OR (e.site_id IS NULL AND e.table_name IN ('part', 'document', 'document_version', 'document_note'))) AS company_wide,
+      coalesce(a.code, l.code, s.code, w.code, pm.code, prt.code) AS code,
       CASE WHEN e.table_name = 'label_print' THEN 'QR labels'
-        ELSE coalesce(a.name, hum_location_name(l,${sql.add(sessionText("session.records.unplacedAssets"))}), s.name, t.name, o.name, p.name, f.name, w.title, pm.title,
+        ELSE coalesce(a.name, hum_location_name(l,${sql.add(sessionText("session.records.unplacedAssets"))}), s.name, t.name, o.name, p.name, f.name, w.title, pm.title, prt.name, sr.name, sb.name,
                       left(e.after_value ->> 'description', 80),
                       e.after_value -> 'proposed' ->> 'title',
                       e.after_value -> 'proposed' ->> 'name',
@@ -693,6 +696,9 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
     LEFT JOIN equipment_flag f ON e.subject_table = 'equipment_flag' AND f.id = e.subject_uuid AND f.site_id = ${site}::uuid
     LEFT JOIN pm ON e.subject_table = 'pm' AND pm.id = e.subject_uuid AND pm.site_id = ${site}::uuid
     LEFT JOIN work_order w ON e.subject_table = 'work_order' AND w.id = e.subject_uuid AND w.site_id = ${site}::uuid
+    LEFT JOIN part prt ON e.subject_table = 'part' AND prt.id = e.subject_uuid AND prt.organisation_id = ${org}::uuid AND (prt.site_id IS NULL OR prt.site_id = ${site}::uuid)
+    LEFT JOIN storeroom sr ON e.subject_table = 'storeroom' AND sr.id = e.subject_uuid AND sr.site_id = ${site}::uuid
+    LEFT JOIN storeroom_bin sb ON e.subject_table = 'storeroom_bin' AND sb.id = e.subject_uuid AND sb.site_id = ${site}::uuid
     LEFT JOIN request rq ON e.subject_table = 'request' AND e.table_name = 'agent_proposal'
       AND rq.id = e.subject_uuid AND rq.site_id = ${site}::uuid
   )`;
@@ -726,7 +732,9 @@ function conditions(sql: Sql, viewer: Viewer, filter: AuditFilter): Conditions {
             ? `OR (e.table_name = 'request' AND e.record_id::text = ${record})`
             : filter.table === "work_order"
               ? `OR (e.table_name = 'asset_downtime' AND ${record} = e.after_value ->> 'work_order_id')`
-              : ""
+              : filter.table === "part"
+                ? `OR (e.table_name = 'part_bin' AND ${record} = e.after_value ->> 'part_id')`
+                : ""
         }
         ${
           filter.table === "meter_reading"
@@ -3013,6 +3021,12 @@ async function recordProblem(
         id,
         viewer.siteId,
       ]);
+    case "part":
+      return one(
+        `SELECT 1 FROM part WHERE id = $1 AND organisation_id = $2
+           AND (site_id IS NULL OR site_id = $3)`,
+        [id, viewer.organisationId, viewer.siteId],
+      );
     case "meter_reading":
       return one(
         `SELECT 1 FROM meter_reading r

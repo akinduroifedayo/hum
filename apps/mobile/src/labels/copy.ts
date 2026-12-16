@@ -84,12 +84,14 @@ export const labelCopy = {
     offline: t("mobile.labels.copy.labelCopy.results.offline"),
     offlineBody: t("mobile.labels.copy.labelCopy.results.offlineBody"),
     searchSaved: t("mobile.labels.copy.labelCopy.results.searchSaved"),
-    atSite: (kind: "asset" | "location", site: string) =>
+    atSite: (kind: "asset" | "location" | "part", site: string) =>
       t("mobile.labels.copy.labelCopy.results.atSite.3", {
         value:
           kind === "asset"
             ? t("mobile.labels.copy.labelCopy.results.atSite")
-            : t("mobile.labels.copy.labelCopy.results.atSite.2"),
+            : kind === "part"
+              ? t("mobile.labels.copy.labelCopy.results.atSite.part")
+              : t("mobile.labels.copy.labelCopy.results.atSite.2"),
         site,
       }),
     queuedStays: t("mobile.labels.copy.labelCopy.results.queuedStays"),

@@ -34,7 +34,8 @@ export type NotificationRecord =
   | "agent"
   | "site"
   | "agent_proposal"
-  | "agent_grant";
+  | "agent_grant"
+  | "part";
 
 /** The Waiting for you row a queue event counts under (rule 4). */
 export type NotificationQueue = "requests" | "conflicts" | "review";
@@ -416,6 +417,20 @@ export const NOTIFICATION_EVENTS = {
     channels: noInbox,
     tell: { kind: "none" },
     what: "session.notifications.what.agentReadOnlyOff",
+  },
+  part_created: {
+    record: "part",
+    queue: null,
+    channels: noInbox,
+    tell: { kind: "none" },
+    what: "session.notifications.what.partCreated",
+  },
+  part_placed: {
+    record: "part",
+    queue: null,
+    channels: noInbox,
+    tell: { kind: "none" },
+    what: "session.notifications.what.partPlaced",
   },
 } as const satisfies Record<string, NotificationEvent>;
 

@@ -205,6 +205,14 @@ import type {
   NotificationSettingsError,
   NotificationSettingsService,
 } from "./notification-settings.ts";
+import type {
+  NewBinInput,
+  NewPartInput,
+  NewStoreroomInput,
+  PartsError,
+  PartsService,
+  UpdatePartInput,
+} from "./parts.ts";
 import { DUMMY_HASH, verifyPassword } from "./passwords.ts";
 import type { PeopleService } from "./people.ts";
 import {
@@ -994,6 +1002,8 @@ export function createApp({
     assetTypes?: AssetTypesService;
     /** Without it, the assets routes don't exist. */
     assets?: AssetsService;
+    /** Without it, the parts and storeroom routes don't exist (#1102). */
+    parts?: PartsService;
     meters?: ReturnType<typeof createMetersService>;
     pms?: ReturnType<typeof createPmsService>;
     /** Without it, the routes (#522) list and save don't exist; their cycles use the PM routes. */
@@ -1068,6 +1078,7 @@ export function createApp({
     people,
     assetTypes,
     assets,
+    parts,
     meters,
     pms,
     routes,
@@ -4694,6 +4705,216 @@ export function createApp({
       (who, request): Promise<PullResponse> => sync.pull(who, request),
     ),
   );
+
+  if (parts) {
+    const PARTS_STATUS: Record<PartsError["error"], 400 | 403 | 404 | 409> = {
+      bad_request: 400,
+      code_invalid: 400,
+      role_refused: 403,
+      not_found: 404,
+      code_taken: 409,
+      duplicate_name: 409,
+      already_placed: 409,
+    };
+    const partsError = (c: Context, error: PartsError) =>
+      c.json(error, PARTS_STATUS[error.error]);
+    const optStr = (v: unknown): string | null | undefined =>
+      v === undefined
+        ? undefined
+        : v === null
+          ? null
+          : typeof v === "string"
+            ? v
+            : undefined;
+
+    app.get("/api/sites/:siteId/storerooms", async (c) => {
+      const who = await identify(c);
+      if (!who.ok) return deny(c, who.error, 401);
+      const siteId = c.req.param("siteId");
+      if (!UUID.test(siteId)) return partsError(c, { error: "not_found" });
+      const res = await parts.listStorerooms(
+        who.identity.person_id,
+        siteId.toLowerCase(),
+      );
+      return "error" in res ? partsError(c, res) : c.json(res);
+    });
+
+    app.post("/api/sites/:siteId/storerooms", async (c) => {
+      const who = await identify(c);
+      if (!who.ok) return deny(c, who.error, 401);
+      const siteId = c.req.param("siteId");
+      if (!UUID.test(siteId)) return partsError(c, { error: "not_found" });
+      const body = (await readBody(c)) as Record<string, unknown> | null;
+      if (!body || typeof body.name !== "string")
+        return partsError(c, {
+          error: "bad_request",
+          field: "name",
+          problem: "required",
+        });
+      const input: NewStoreroomInput = {
+        name: body.name,
+        description: optStr(body.description),
+      };
+      const res = await parts.createStoreroom(
+        who.identity.person_id,
+        siteId.toLowerCase(),
+        input,
+      );
+      return "error" in res ? partsError(c, res) : c.json(res, 201);
+    });
+
+    app.post("/api/sites/:siteId/storerooms/:storeroomId/bins", async (c) => {
+      const who = await identify(c);
+      if (!who.ok) return deny(c, who.error, 401);
+      const siteId = c.req.param("siteId");
+      const storeroomId = c.req.param("storeroomId");
+      if (!UUID.test(siteId) || !UUID.test(storeroomId))
+        return partsError(c, { error: "not_found" });
+      const body = (await readBody(c)) as Record<string, unknown> | null;
+      if (!body || typeof body.name !== "string")
+        return partsError(c, {
+          error: "bad_request",
+          field: "name",
+          problem: "required",
+        });
+      const input: NewBinInput = { name: body.name };
+      const res = await parts.createBin(
+        who.identity.person_id,
+        siteId.toLowerCase(),
+        storeroomId.toLowerCase(),
+        input,
+      );
+      return "error" in res ? partsError(c, res) : c.json(res, 201);
+    });
+
+    app.get("/api/sites/:siteId/parts", async (c) => {
+      const who = await identify(c);
+      if (!who.ok) return deny(c, who.error, 401);
+      const siteId = c.req.param("siteId");
+      if (!UUID.test(siteId)) return partsError(c, { error: "not_found" });
+      const q = c.req.query("q");
+      const res = await parts.listParts(
+        who.identity.person_id,
+        siteId.toLowerCase(),
+        q,
+      );
+      return "error" in res ? partsError(c, res) : c.json(res);
+    });
+
+    app.post("/api/sites/:siteId/parts", async (c) => {
+      const who = await identify(c);
+      if (!who.ok) return deny(c, who.error, 401);
+      const siteId = c.req.param("siteId");
+      if (!UUID.test(siteId)) return partsError(c, { error: "not_found" });
+      const body = (await readBody(c)) as Record<string, unknown> | null;
+      if (
+        !body ||
+        typeof body.name !== "string" ||
+        typeof body.stock_unit !== "string"
+      )
+        return partsError(c, { error: "bad_request" });
+      const scope =
+        body.scope === undefined
+          ? "local"
+          : body.scope === "local" || body.scope === "shared"
+            ? body.scope
+            : null;
+      if (!scope)
+        return partsError(c, {
+          error: "bad_request",
+          field: "scope",
+          problem: "invalid",
+        });
+      const input: NewPartInput = {
+        scope,
+        name: body.name,
+        stock_unit: body.stock_unit,
+        description: optStr(body.description),
+        manufacturer: optStr(body.manufacturer),
+        manufacturer_part_number: optStr(body.manufacturer_part_number),
+      };
+      const res = await parts.createPart(
+        who.identity.person_id,
+        siteId.toLowerCase(),
+        input,
+      );
+      return "error" in res ? partsError(c, res) : c.json(res, 201);
+    });
+
+    app.get("/api/sites/:siteId/parts/:id", async (c) => {
+      const who = await identify(c);
+      if (!who.ok) return deny(c, who.error, 401);
+      const siteId = c.req.param("siteId");
+      const partId = c.req.param("id");
+      if (!UUID.test(siteId) || !UUID.test(partId))
+        return partsError(c, { error: "not_found" });
+      const res = await parts.detail(
+        who.identity.person_id,
+        siteId.toLowerCase(),
+        partId.toLowerCase(),
+      );
+      return "error" in res ? partsError(c, res) : c.json(res);
+    });
+
+    app.patch("/api/sites/:siteId/parts/:id", async (c) => {
+      const who = await identify(c);
+      if (!who.ok) return deny(c, who.error, 401);
+      const siteId = c.req.param("siteId");
+      const partId = c.req.param("id");
+      if (!UUID.test(siteId) || !UUID.test(partId))
+        return partsError(c, { error: "not_found" });
+      const body = (await readBody(c)) as Record<string, unknown> | null;
+      if (!body) return partsError(c, { error: "bad_request" });
+      const input: UpdatePartInput = {
+        ...(typeof body.name === "string" ? { name: body.name } : {}),
+        ...(typeof body.stock_unit === "string"
+          ? { stock_unit: body.stock_unit }
+          : {}),
+        ...(body.description !== undefined
+          ? { description: optStr(body.description) }
+          : {}),
+        ...(body.manufacturer !== undefined
+          ? { manufacturer: optStr(body.manufacturer) }
+          : {}),
+        ...(body.manufacturer_part_number !== undefined
+          ? {
+              manufacturer_part_number: optStr(body.manufacturer_part_number),
+            }
+          : {}),
+        ...(typeof body.code === "string" ? { code: body.code } : {}),
+      };
+      const res = await parts.updatePart(
+        who.identity.person_id,
+        siteId.toLowerCase(),
+        partId.toLowerCase(),
+        input,
+      );
+      return "error" in res ? partsError(c, res) : c.json(res);
+    });
+
+    app.post("/api/sites/:siteId/parts/:id/bins", async (c) => {
+      const who = await identify(c);
+      if (!who.ok) return deny(c, who.error, 401);
+      const siteId = c.req.param("siteId");
+      const partId = c.req.param("id");
+      if (!UUID.test(siteId) || !UUID.test(partId))
+        return partsError(c, { error: "not_found" });
+      const body = (await readBody(c)) as Record<string, unknown> | null;
+      if (!body || typeof body.bin_id !== "string" || !UUID.test(body.bin_id))
+        return partsError(c, {
+          error: "bad_request",
+          field: "bin_id",
+          problem: "required",
+        });
+      const res = await parts.placePartInBin(
+        who.identity.person_id,
+        siteId.toLowerCase(),
+        partId.toLowerCase(),
+        body.bin_id.toLowerCase(),
+      );
+      return "error" in res ? partsError(c, res) : c.json(res, 201);
+    });
+  }
 
   return app;
 }

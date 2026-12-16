@@ -49,6 +49,7 @@ import {
 } from "./notification-mail.ts";
 import { createNotificationSettingsService } from "./notification-settings.ts";
 import { dispatchEvents, pruneNotifications } from "./notifications.ts";
+import { createPartsService } from "./parts.ts";
 import { createPeopleService } from "./people.ts";
 import { createPmDraftsService } from "./pm-ai-draft.ts";
 import { createPmComplianceService } from "./pm-compliance.ts";
@@ -245,6 +246,7 @@ const services = databaseUrl
       pms: createPmsService(pool),
       routes: createRoutesService(pool),
       assets: createAssetsService({ pool, proofs: nameplateProofs }),
+      parts: createPartsService({ pool }),
       audit: createAuditService({ pool }),
       conflicts: createConflictsService({ pool }),
       ai: createAiService({ pool, config: aiConfig }),

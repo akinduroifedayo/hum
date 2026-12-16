@@ -1050,4 +1050,21 @@ export const server = {
   "server.mail.requester.messageFooter":
     "This link opens your request’s status page; no sign-in. You can’t reply to this email.",
   "server.mail.requester.stopThese": "Stop these emails",
+  "server.audit-columns.AUDIT_COLUMNS.part.code": "Code",
+  "server.audit-columns.AUDIT_COLUMNS.part.name": "Name",
+  "server.audit-columns.AUDIT_COLUMNS.part.description": "Description",
+  "server.audit-columns.AUDIT_COLUMNS.part.manufacturer": "Manufacturer",
+  "server.audit-columns.AUDIT_COLUMNS.part.manufacturer_part_number":
+    "Manufacturer part number",
+  "server.audit-columns.AUDIT_COLUMNS.part.stock_unit": "Stock unit",
+  "server.audit-columns.AUDIT_COLUMNS.storeroom.name": "Storeroom name",
+  "server.audit-columns.AUDIT_COLUMNS.storeroom.description": "Description",
+  "server.audit-columns.AUDIT_COLUMNS.storeroom_bin.storeroom_id": "Storeroom",
+  "server.audit-columns.AUDIT_COLUMNS.storeroom_bin.name": "Bin name",
+  "server.audit-columns.AUDIT_COLUMNS.part_bin.storeroom_id": "Storeroom",
+  "server.audit-columns.AUDIT_COLUMNS.part_bin.bin_id": "Bin",
+  "server.audit-columns.AUDIT_COLUMNS.part_bin.part_id": "Part",
+  "server.audit-columns.AUDIT_COLUMNS.part_bin.on_hand": "On hand",
+  "server.audit-columns.AUDIT_COLUMNS.part_bin.reserved": "Reserved",
+  "server.audit-columns.AUDIT_COLUMNS.part_bin.on_order": "On order",
 } as const satisfies Catalog;

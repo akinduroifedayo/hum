@@ -5,7 +5,7 @@ import { isObject, SessionViewError, str } from "./parse.ts";
 import { can } from "./roles.ts";
 import type { Session } from "./sample-session.ts";
 
-export const labelKinds = ["asset", "location"] as const;
+export const labelKinds = ["asset", "location", "part"] as const;
 export type LabelKind = (typeof labelKinds)[number];
 
 /** One record a label points at: its table and its permanent id. */
@@ -26,8 +26,12 @@ export interface LabelRecord extends LabelRef {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
-const PREFIX: Record<LabelKind, string> = { asset: "a", location: "l" };
-const TOKEN = /^([al])([A-Za-z0-9_-]{22})$/;
+const PREFIX: Record<LabelKind, string> = {
+  asset: "a",
+  location: "l",
+  part: "p",
+};
+const TOKEN = /^([alp])([A-Za-z0-9_-]{22})$/;
 
 export function isLabelKind(value: unknown): value is LabelKind {
   return (labelKinds as readonly unknown[]).includes(value);
@@ -70,7 +74,10 @@ export function parseLabelToken(token: string): LabelRef | null {
   for (let i = 0; i < 128; i += 4)
     hex += parseInt(bits.slice(i, i + 4), 2).toString(16);
   const id = `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
-  return { kind: letter === "a" ? "asset" : "location", id };
+  return {
+    kind: letter === "a" ? "asset" : letter === "l" ? "location" : "part",
+    id,
+  };
 }
 
 export const LABEL_PATH_PREFIX = "/q/";
@@ -141,8 +148,9 @@ export function normaliseCode(input: string): string {
 
 const CODE = /^[A-Z0-9](?:[A-Z0-9-]*[A-Z0-9])?$/;
 const AUTO: Record<LabelKind, RegExp> = {
-  asset: /^LOC-[0-9]+$/,
-  location: /^AST-[0-9]+$/,
+  asset: /^(LOC|PRT)-[0-9]+$/,
+  location: /^(AST|PRT)-[0-9]+$/,
+  part: /^(AST|LOC)-[0-9]+$/,
 };
 
 /** The database's rule for an edited code, checked on a normalised code. */
