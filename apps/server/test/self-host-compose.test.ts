@@ -129,6 +129,8 @@ test("self-host .env.example, .dockerignore, and README match", async () => {
 
   const readme = await readFile(path.join(repoRoot, "README.md"), "utf8");
   assert.match(readme, /deploy\/self-host\/compose\.yml/);
+  assert.match(readme, /deploy\/self-host\/compose\.yml pull/);
   assert.match(readme, /run --rm migrate/);
+  assert.match(readme, /up -d --wait --no-build/);
   assert.match(readme, /deploy\/self-host\/\.env\.example/);
 });
