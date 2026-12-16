@@ -1,0 +1,54 @@
+name: Release Image (Local OCI Build Only)
+
+# Manual-only local OCI build definition (Step 4b T18 local slice).
+# Automatic tag-triggered publishing, external registry pushes, GitHub Releases,
+# public artifact uploads, and Fly.io operations remain intentionally disabled.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Release version tag (SemVer with leading v, e.g. v0.1.0-rc.1)
+        required: true
+        type: string
+      platform:
+        description: Target OCI platform (e.g. linux/amd64 or linux/arm64)
+        required: false
+        default: linux/amd64
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-image-local-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-oci-local:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: docker/setup-buildx-action@v3
+      - name: Plan versioned OCI image build (publishing off)
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
+          RELEASE_PLATFORM: ${{ inputs.platform }}
+        run: |
+          node scripts/release-oci-image.mjs plan \
+            --version "$RELEASE_VERSION" \
+            --platform "$RELEASE_PLATFORM" \
+            --output-dir ".hum/release-oci/$RELEASE_VERSION"
+      - name: Build and verify private local OCI layout (no push, no upload)
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
+          RELEASE_PLATFORM: ${{ inputs.platform }}
+        run: |
+          node scripts/release-oci-image.mjs build \
+            --version "$RELEASE_VERSION" \
+            --platform "$RELEASE_PLATFORM" \
+            --output-dir ".hum/release-oci/$RELEASE_VERSION"
+          cat ".hum/release-oci/$RELEASE_VERSION/release-manifest.json"

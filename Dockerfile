@@ -71,6 +71,16 @@ COPY --chown=node:node --from=builder /app/packages/sync/src ./packages/sync/src
 COPY --chown=node:node --from=builder /app/packages/tokens/package.json ./packages/tokens/package.json
 COPY --chown=node:node --from=builder /app/packages/tokens/src ./packages/tokens/src
 
+ARG HUM_RELEASE_VERSION=""
+ARG HUM_RELEASE_REVISION=""
+ARG HUM_RELEASE_CREATED=""
+LABEL org.opencontainers.image.title="Hum" \
+  org.opencontainers.image.description="Hum CMMS server and web application" \
+  org.opencontainers.image.source="https://github.com/akinduroifedayo/hum" \
+  org.opencontainers.image.version="${HUM_RELEASE_VERSION}" \
+  org.opencontainers.image.revision="${HUM_RELEASE_REVISION}" \
+  org.opencontainers.image.created="${HUM_RELEASE_CREATED}"
+
 USER node
 EXPOSE 4000
 CMD ["node", "apps/server/dist/index.js"]
