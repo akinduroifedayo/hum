@@ -9,7 +9,7 @@ import {
 import { once } from "node:events";
 import { test } from "node:test";
 import { serve } from "@hono/node-server";
-import { createRecord, removeRecord, withActor } from "@hum/db";
+import { createRecord, removeRecord, updateRecord, withActor } from "@hum/db";
 import { freshDatabase } from "@hum/db/testing";
 import { SEALED_TEXT, type WorkOrder } from "@hum/session";
 import {
@@ -559,6 +559,104 @@ test("rechecks record access between relay sends to two devices", async (t) => {
     failed: 0,
   });
   assert.equal(s.h.relay.packets.length, 1);
+});
+
+test("a queued retry stays in the inbox after channel, quiet-hour or crew changes", async (t) => {
+  const s = await setUp();
+  t.after(() => s.h.close());
+  const registered = await s.request(s.danaPhone, "POST", "/api/push/device", {
+    platform: "ios",
+    token: TOKEN,
+  });
+  assert.equal(registered.status, 200);
+  const pool = s.h.appPool;
+  let at = new Date("2026-12-16T12:00:00Z");
+  let sends = 0;
+  const push = createPushService({
+    pool,
+    notifications: createNotificationsService({ pool }),
+    now: () => at,
+    relay: {
+      async send() {
+        sends++;
+        return { failure: "relay_unreachable" };
+      },
+    },
+  });
+  const setting = await withActor(s.h.pool, s.dana, (tx) =>
+    createRecord(tx, "person_notification_setting", {
+      organisation_id: s.site.organisation_id,
+      person_id: s.dana,
+      choices: JSON.stringify({}),
+      any_hour_urgent: false,
+    }),
+  );
+  const change = (fields: Record<string, unknown>) =>
+    withActor(s.h.pool, s.dana, (tx) =>
+      updateRecord(tx, "person_notification_setting", setting.id, fields),
+    );
+  const firstAttempt = async (title: string) => {
+    await s.createDanaAssignment(title);
+    const [candidate] = await dispatchEvents(pool, {
+      now: () => at,
+      enqueuePush: push.enqueue,
+    });
+    assert.ok(candidate);
+    assert.deepEqual(await push.dispatchReady(), { sent: 0, failed: 1 });
+    return candidate.notification_id;
+  };
+  const rejectedRetry = async (id: string, held: boolean) => {
+    const before = sends;
+    await pool.query(
+      "UPDATE push_wake SET next_attempt_at = now() WHERE notification_id = $1",
+      [id],
+    );
+    assert.deepEqual(await push.dispatchReady(), { sent: 0, failed: 0 });
+    assert.equal(sends, before);
+    const { rows } = await pool.query(
+      `SELECT w.send_count, w.next_attempt_at, n.read_at, n.push_held_at IS NOT NULL AS held
+       FROM push_wake w JOIN notification n ON n.id = w.notification_id WHERE n.id = $1`,
+      [id],
+    );
+    assert.deepEqual(rows, [
+      { send_count: 1, next_attempt_at: null, read_at: null, held },
+    ]);
+  };
+
+  const switchedOff = await firstAttempt("Replace a worn guard");
+  await change({ choices: JSON.stringify({ work_assigned: { push: false } }) });
+  await rejectedRetry(switchedOff, false);
+
+  await change({ choices: JSON.stringify({}) });
+  const quiet = await firstAttempt("Replace a cracked flange");
+  await change({
+    quiet_from: "11:00",
+    quiet_to: "13:00",
+    quiet_time_zone: "UTC",
+  });
+  await rejectedRetry(quiet, true);
+
+  await change({ quiet_from: null, quiet_to: null, quiet_time_zone: null });
+  await withActor(s.h.pool, s.h.admin, async (tx) => {
+    const shift = await createRecord(tx, "site_shift", {
+      site_id: s.site.id,
+      name: "Assembly day shift",
+      start_time: "08:00",
+      end_time: "16:00",
+      rotation_kind: "weekly",
+      days_of_week: [1, 2, 3, 4, 5, 6, 7],
+      effective_on: "2026-01-01",
+    });
+    await createRecord(tx, "site_crew", {
+      site_id: s.site.id,
+      name: "Assembly crew",
+      shift_id: shift.id,
+      member_ids: JSON.stringify([s.dana]),
+    });
+  });
+  const offShift = await firstAttempt("Replace the conveyor belt");
+  at = new Date("2026-12-16T23:00:00Z");
+  await rejectedRetry(offShift, true);
 });
 
 test("copy restarts recover durable wakes and retry the same relay identity", async (t) => {

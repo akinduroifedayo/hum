@@ -111,7 +111,7 @@ interface EmailRow extends SendRow {
 }
 
 // Match the notification's actual site (null means no proven sending site).
-// Start time and attempts belong to the logical send even after a repeat.
+// Devices share a logical attempt round, so take the highest count per fanout.
 const pushRows = `
   SELECT n.id, n.person_id, p.name, n.record_table, n.record_id,
          coalesce(counts.event_kind, CASE WHEN n.update_count = 1 THEN n.kind END) AS event,
@@ -124,12 +124,19 @@ const pushRows = `
   FROM notification n
   JOIN person p ON p.id = n.person_id AND p.organisation_id = n.organisation_id
   JOIN LATERAL (
-    SELECT min(w.created_at) AS created_at,
-           (array_agg(w.event_kind ORDER BY w.created_at, w.id))[1] AS event_kind,
-           CASE WHEN bool_and(w.attempt_id IS NOT NULL)
-                THEN count(DISTINCT w.attempt_id)::integer END AS attempt_count
-    FROM push_wake w
-    WHERE w.notification_id = n.id AND w.person_id = n.person_id
+    SELECT min(fanout.created_at) AS created_at,
+           (array_agg(fanout.event_kind ORDER BY fanout.created_at, fanout.first_wake_id))[1] AS event_kind,
+           CASE WHEN bool_and(fanout.attempt_id IS NOT NULL)
+                THEN sum(fanout.sends)::integer END AS attempt_count
+    FROM (
+      SELECT w.attempt_id, min(w.created_at) AS created_at,
+             (array_agg(w.id ORDER BY w.created_at, w.id))[1] AS first_wake_id,
+             (array_agg(w.event_kind ORDER BY w.created_at, w.id))[1] AS event_kind,
+             max(coalesce(w.send_count, 1)) AS sends
+      FROM push_wake w
+      WHERE w.notification_id = n.id AND w.person_id = n.person_id
+      GROUP BY w.attempt_id
+    ) fanout
   ) counts ON counts.created_at > now() - interval '90 days'
   JOIN LATERAL (
     SELECT w.outcome, w.failure, w.sealed, w.sealed_key_missing, w.fetched_at

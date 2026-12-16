@@ -92,6 +92,7 @@ export interface PushCandidate {
   kind: NotificationKind;
   record_table: string;
   record_id: string;
+  due_shift_end?: string;
 }
 
 export function textList(value: unknown): string[] {
@@ -641,21 +642,24 @@ async function dispatchOne(
   // same batch carries its one push and email (work_due, rule 6).
   // Due work whose shift has ended by the time it is dispatched is inbox
   // only too (#748 round 4).
+  const shiftEnd = event.payload.shift_end;
+  const boundedShift =
+    typeof shiftEnd === "string" && Number.isFinite(Date.parse(shiftEnd))
+      ? shiftEnd
+      : undefined;
   const inboxOnly =
     event.payload.push === false ||
-    (typeof event.payload.shift_end === "string" &&
-      now.getTime() >= Date.parse(event.payload.shift_end));
+    (boundedShift !== undefined && now.getTime() >= Date.parse(boundedShift));
   // The sweep found the lead on shift by instants, and `shift_end` bounds
   // it; a wall-clock check would call the fall-back fold off shift (#769).
-  const onShift =
-    kind === "work_due" && typeof event.payload.shift_end === "string";
+  const dueShiftEnd = kind === "work_due" ? boundedShift : undefined;
   const decisions = await pushDecisions(
     client,
     kind,
     event.site_id,
     inboxOnly ? [] : created,
     now,
-    onShift,
+    dueShiftEnd !== undefined,
   );
   const candidates: PushCandidate[] = [];
   const held: string[] = [];
@@ -671,6 +675,7 @@ async function dispatchOne(
         kind,
         record_table: event.record_table,
         record_id: event.record_id,
+        ...(dueShiftEnd && { due_shift_end: dueShiftEnd }),
       });
   }
   if (held.length > 0)

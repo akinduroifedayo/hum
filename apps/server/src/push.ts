@@ -1,6 +1,11 @@
 import { createHmac, randomUUID } from "node:crypto";
 import { updateRecord, withActor } from "@hum/db";
-import { isPushMode, notificationPushBody, type PushMode } from "@hum/session";
+import {
+  isPushMode,
+  type NotificationKind,
+  notificationPushBody,
+  type PushMode,
+} from "@hum/session";
 import type { Pool, PoolClient } from "pg";
 import { heldAt, mayDo, rolesOf } from "./access.ts";
 import type { Identity } from "./auth.ts";
@@ -19,6 +24,7 @@ import {
   type RelayPacket,
   WAKE_RECEIPT_HEADER,
 } from "./push-relay.ts";
+import { pushDecisions } from "./push-rules.ts";
 import { isSealedKey, sealText } from "./push-sealed.ts";
 
 /**
@@ -197,6 +203,9 @@ interface PendingWake {
   person_id: string;
   push_device_id: string;
   attempt_count: number;
+  send_count: number;
+  event_kind: NotificationKind;
+  due_shift_end: Date | null;
 }
 
 interface ActiveDevice {
@@ -214,11 +223,13 @@ export function createPushService({
   pool,
   notifications,
   relay,
+  now = () => new Date(),
 }: {
   pool: Pool;
   notifications: NotificationsService;
   /** The relay this self-hosted server sends through; none sends nothing. */
   relay: RelayClient | null;
+  now?: () => Date;
 }): PushService {
   async function serverMode(organisationId: string): Promise<PushMode> {
     const res = await pool.query<{ push_from_server: string }>(
@@ -257,12 +268,13 @@ export function createPushService({
       await db.query(
         `INSERT INTO push_wake (
            notification_id, push_device_id, person_id, sealed, attempt_id,
-           event_kind, sealed_key_missing, next_attempt_at, attempt_count
+           event_kind, sealed_key_missing, next_attempt_at, attempt_count, send_count,
+           due_shift_end
          )
          SELECT $1, d.id, d.person_id,
                 o.push_from_server = 'sealed' AND d.sealed_key IS NOT NULL,
                 $2, $3, o.push_from_server = 'sealed' AND d.sealed_key IS NULL,
-                now(), 0
+                now(), 0, 0, $5
          FROM push_device d
          JOIN auth_session s ON s.id = d.auth_session_id AND s.deleted_at IS NULL
          JOIN person p ON p.id = d.person_id
@@ -276,6 +288,7 @@ export function createPushService({
           randomUUID(),
           candidate.kind,
           candidate.person_id,
+          candidate.due_shift_end ?? null,
         ],
       );
     }
@@ -292,7 +305,8 @@ export function createPushService({
          next_attempt_at = clock_timestamp() + make_interval(secs => $1),
          attempt_count = w.attempt_count + 1
        FROM due WHERE w.id = due.id
-       RETURNING w.id, w.notification_id, w.person_id, w.push_device_id, w.attempt_count`,
+       RETURNING w.id, w.notification_id, w.person_id, w.push_device_id,
+                 w.attempt_count, w.send_count, w.event_kind, w.due_shift_end`,
       [PUSH_CLAIM_SECONDS],
     );
     return rows[0];
@@ -328,10 +342,37 @@ export function createPushService({
       );
       const device =
         view && !("error" in view) ? await activeDevice(wake) : undefined;
-      if (!view || "error" in view || !device) {
+      const at = now();
+      const withinShift = !wake.due_shift_end || at < wake.due_shift_end;
+      const decision =
+        view && !("error" in view) && device && withinShift
+          ? (
+              await pushDecisions(
+                pool,
+                wake.event_kind,
+                view.site_id,
+                [wake.person_id],
+                at,
+                // A due-work sweep already checked the first send's shift
+                // window by instants. A retry must read the live crews again.
+                wake.due_shift_end !== null && wake.send_count === 0,
+              )
+            ).get(wake.person_id)
+          : "off";
+      if (!view || "error" in view || !device || decision !== "push") {
         await pool.query(
-          "UPDATE push_wake SET next_attempt_at = NULL WHERE id = $1 AND attempt_count = $2",
-          [wake.id, wake.attempt_count],
+          `WITH stopped AS (
+             UPDATE push_wake SET next_attempt_at = NULL
+             WHERE id = $1 AND attempt_count = $2
+             RETURNING notification_id
+           )
+           UPDATE notification n SET push_held_at = coalesce(n.push_held_at, $3)
+           FROM stopped WHERE n.id = stopped.notification_id AND $4
+             AND NOT EXISTS (
+               SELECT 1 FROM push_wake w
+               WHERE w.notification_id = n.id AND (w.outcome = 'sent' OR w.fetched_at IS NOT NULL)
+             )`,
+          [wake.id, wake.attempt_count, at, decision === "held"],
         );
         continue;
       }
@@ -343,7 +384,8 @@ export function createPushService({
       const key =
         device.push_from_server === "sealed" ? device.sealed_key : null;
       const started = await pool.query(
-        `UPDATE push_wake SET next_attempt_at = clock_timestamp() + make_interval(secs => $3)
+        `UPDATE push_wake SET next_attempt_at = clock_timestamp() + make_interval(secs => $3),
+                             send_count = send_count + 1
          WHERE id = $1 AND attempt_count = $2 AND next_attempt_at > clock_timestamp()`,
         [wake.id, wake.attempt_count, PUSH_CLAIM_SECONDS],
       );
