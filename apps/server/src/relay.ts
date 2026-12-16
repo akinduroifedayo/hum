@@ -11,6 +11,7 @@ import {
 import { createRelayApp, loadRelayConfig } from "./relay-app.ts";
 import {
   createPgRelayInstallStore,
+  createPgRelayWakeReceipts,
   createRateLimiter,
   relayMigrationsDir,
 } from "./relay-installs.ts";
@@ -28,6 +29,7 @@ await migrate(pool, relayMigrationsDir);
 const http2 = createHttp2Poster();
 const app = createRelayApp({
   installs: createPgRelayInstallStore(pool),
+  wakeReceipts: createPgRelayWakeReceipts(pool),
   provider: createPlatformProvider({
     ...(config.apns && {
       ios: createApnsProvider(config.apns, { post: http2.post }),

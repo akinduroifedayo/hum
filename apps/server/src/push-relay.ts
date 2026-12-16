@@ -49,6 +49,7 @@ export type RelayRefusal =
   | "bad_envelope";
 
 const PACKET_KEYS = ["platform", "token", "wake_id", "envelope", "scope"];
+export const WAKE_RECEIPT_HEADER = "x-hum-wake-receipt";
 export const RELAY_TOKEN = /^[A-Za-z0-9_.:-]{16,1024}$/;
 
 function isObject(value: unknown): value is Record<string, unknown> {

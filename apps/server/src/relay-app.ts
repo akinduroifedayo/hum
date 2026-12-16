@@ -8,6 +8,7 @@ import {
   type PushProvider,
   parseServiceAccount,
   relayWake,
+  WAKE_RECEIPT_HEADER,
 } from "./push-relay.ts";
 import {
   isInstallId,
@@ -15,6 +16,7 @@ import {
   type RateLimiter,
   RELAY_KEY,
   type RelayInstallStore,
+  type RelayWakeReceipts,
   relayKeyHash,
 } from "./relay-installs.ts";
 
@@ -28,6 +30,7 @@ import {
 export type RelayAppDeps = {
   installs: RelayInstallStore;
   provider: PushProvider;
+  wakeReceipts?: RelayWakeReceipts;
   /** Per install. */
   limiter: RateLimiter;
   /** For issuing keys, across everyone. */
@@ -67,6 +70,7 @@ function sameSecret(given: string, expected: string): boolean {
 export function createRelayApp({
   installs,
   provider,
+  wakeReceipts,
   limiter,
   issueLimiter,
   issuing = true,
@@ -113,47 +117,63 @@ export function createRelayApp({
     return c.json({ revoked: true });
   });
 
-  app.post(
-    "/v1/wake",
-    bodyLimit({
-      maxSize: WAKE_BODY_LIMIT,
-      onError: (c) => c.json({ error: "too_large" }, 413),
-    }),
-    async (c) => {
-      // The whole (capped) body arrives before the key is checked, so a key
-      // revoked while a wake is still uploading forwards nothing.
-      const text = await c.req.text();
-      const found = await install(c.req.header("authorization"));
-      if (!found) return c.json(unauthorized, 401);
-      const allowed = limiter.take(found.id);
-      if (!allowed.ok) {
-        c.header("retry-after", String(allowed.retryAfterSeconds));
-        return c.json({ error: "rate_limited" }, 429);
-      }
-      let raw: unknown;
-      try {
-        raw = JSON.parse(text);
-      } catch {
-        raw = undefined;
-      }
-      let result: Awaited<ReturnType<typeof relayWake>>;
-      try {
-        result = await relayWake(provider, raw);
-      } catch (err) {
-        log(
-          `push relay: install ${found.id} provider failed: ${failureName(err)}`,
-        );
-        return c.json({ error: "provider_failed" }, 502);
-      }
-      if (result.ok) return c.json({ ok: true });
-      if (result.error === "invalid_device")
-        return c.json({ error: result.error }, 410);
-      if (result.error === "platform_unavailable")
-        return c.json({ error: result.error }, 503);
-      return c.json({ error: result.error }, 400);
-    },
-  );
+  const wakeApp = (receipts?: RelayWakeReceipts) =>
+    new Hono().post(
+      "/",
+      bodyLimit({
+        maxSize: WAKE_BODY_LIMIT,
+        onError: (c) => c.json({ error: "too_large" }, 413),
+      }),
+      async (c) => {
+        // The whole (capped) body arrives before the key is checked, so a key
+        // revoked while a wake is still uploading forwards nothing.
+        const text = await c.req.text();
+        const found = await install(c.req.header("authorization"));
+        if (!found) return c.json(unauthorized, 401);
+        const allowed = limiter.take(found.id);
+        if (!allowed.ok) {
+          c.header("retry-after", String(allowed.retryAfterSeconds));
+          return c.json({ error: "rate_limited" }, 429);
+        }
+        let raw: unknown;
+        try {
+          raw = JSON.parse(text);
+        } catch {
+          raw = undefined;
+        }
+        let result: Awaited<ReturnType<typeof relayWake>>;
+        try {
+          result = await relayWake(
+            receipts
+              ? {
+                  forward: (packet) =>
+                    receipts(found.id, packet.wake_id.toLowerCase(), () =>
+                      provider.forward(packet),
+                    ),
+                }
+              : provider,
+            raw,
+          );
+        } catch (err) {
+          log(
+            `push relay: install ${found.id} provider failed: ${failureName(err)}`,
+          );
+          return c.json({ error: "provider_failed" }, 502);
+        }
+        if (result.ok) {
+          if (receipts) c.header(WAKE_RECEIPT_HEADER, "1");
+          return c.json({ ok: true });
+        }
+        if (result.error === "invalid_device")
+          return c.json({ error: result.error }, 410);
+        if (result.error === "platform_unavailable")
+          return c.json({ error: result.error }, 503);
+        return c.json({ error: result.error }, 400);
+      },
+    );
 
+  app.route("/v1/wake", wakeApp());
+  if (wakeReceipts) app.route("/v2/wake", wakeApp(wakeReceipts));
   return app;
 }
 

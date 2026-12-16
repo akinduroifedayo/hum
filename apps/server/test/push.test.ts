@@ -8,7 +8,9 @@ import {
 } from "node:crypto";
 import { once } from "node:events";
 import { test } from "node:test";
+import { serve } from "@hono/node-server";
 import { createRecord, removeRecord, withActor } from "@hum/db";
+import { freshDatabase } from "@hum/db/testing";
 import { SEALED_TEXT, type WorkOrder } from "@hum/session";
 import {
   createNotificationsService,
@@ -20,7 +22,17 @@ import {
   createPushService,
   sealedPlaintext,
 } from "../src/push.ts";
+import type { PushProvider, RelayPacket } from "../src/push-relay.ts";
 import { sealedInfo, sealText } from "../src/push-sealed.ts";
+import { createRelayApp } from "../src/relay-app.ts";
+import {
+  createPgRelayInstallStore,
+  createPgRelayWakeReceipts,
+  createRateLimiter,
+  newRelayKey,
+  relayKeyHash,
+  relayMigrationsDir,
+} from "../src/relay-installs.ts";
 import {
   noCloseOutRequired,
   PASSWORD,
@@ -559,24 +571,70 @@ test("copy restarts recover durable wakes and retry the same relay identity", as
   assert.equal(registered.status, 200);
 
   const pool = s.h.appPool;
-  const deliveries = new Set<string>();
+  const relayDb = await freshDatabase(relayMigrationsDir);
+  t.after(() => relayDb.close());
+  const installs = createPgRelayInstallStore(relayDb.appPool);
+  const key = newRelayKey();
+  const otherKey = newRelayKey();
+  await installs.issue(relayKeyHash(key));
+  await installs.issue(relayKeyHash(otherKey));
+
+  const forwarded: string[] = [];
   const tries: string[] = [];
   let failOnce = false;
-  const restarted = () =>
+  const provider: PushProvider = {
+    async forward(packet) {
+      if (failOnce) {
+        failOnce = false;
+        throw new Error("Fixture provider unavailable");
+      }
+      forwarded.push(packet.wake_id);
+      return "sent";
+    },
+  };
+  const setupRelay = () => ({
+    installs,
+    provider,
+    limiter: createRateLimiter({ perMinute: 120, burst: 20 }),
+    issueLimiter: createRateLimiter({ perMinute: 120, burst: 20 }),
+    log() {},
+  });
+  let app = createRelayApp({
+    ...setupRelay(),
+    wakeReceipts: createPgRelayWakeReceipts(relayDb.appPool),
+  });
+  const legacyApp = createRelayApp(setupRelay());
+  const server = serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    fetch(request) {
+      const url = new URL(request.url);
+      const legacy = url.pathname.startsWith("/legacy/");
+      if (!legacy) return app.fetch(request);
+      url.pathname = url.pathname.slice("/legacy".length);
+      return legacyApp.fetch(new Request(url, request));
+    },
+  });
+  await once(server, "listening");
+  t.after(() => new Promise<void>((resolve) => server.close(() => resolve())));
+  const address = server.address();
+  assert.ok(address && typeof address === "object");
+  const origin = `http://127.0.0.1:${address.port}`;
+  const restarted = (legacy = false) =>
     createPushService({
       pool,
       notifications: createNotificationsService({ pool }),
-      relay: {
-        async send(packet) {
+      relay: createHttpRelayClient({
+        url: legacy
+          ? "https://relay.hum.test/legacy/"
+          : "https://relay.hum.test/",
+        key,
+        fetchImpl: async (input, init) => {
+          const packet = JSON.parse(String(init?.body)) as RelayPacket;
           tries.push(packet.wake_id);
-          if (failOnce) {
-            failOnce = false;
-            return { failure: "relay_unreachable" };
-          }
-          deliveries.add(packet.wake_id);
-          return true;
+          return fetch(new URL(new URL(String(input)).pathname, origin), init);
         },
-      },
+      }),
     });
 
   // The old path commits candidates but drops them if the process never sends.
@@ -591,6 +649,7 @@ test("copy restarts recover durable wakes and retry the same relay identity", as
   const pushModule = new URL("../src/push.ts", import.meta.url).href;
   async function killCopyAt(
     stage: "queued" | "accepted",
+    legacy = false,
   ): Promise<string | undefined> {
     const child = spawn(
       process.execPath,
@@ -601,15 +660,21 @@ test("copy restarts recover durable wakes and retry the same relay identity", as
       import pg from "pg";
       import { dispatchEvents } from ${JSON.stringify(notificationModule)};
       import { createNotificationsService } from ${JSON.stringify(inboxModule)};
-      import { createPushService } from ${JSON.stringify(pushModule)};
+      import { createHttpRelayClient, createPushService } from ${JSON.stringify(pushModule)};
       const pool = new pg.Pool({ connectionString: process.env.HUM_TEST_PUSH_DATABASE });
       const push = createPushService({
         pool,
         notifications: createNotificationsService({ pool }),
-        relay: { async send(packet) {
-          process.send(packet.wake_id);
-          await new Promise(() => {});
-        }},
+        relay: createHttpRelayClient({
+          url: ${JSON.stringify(legacy ? "https://relay.hum.test/legacy/" : "https://relay.hum.test/")},
+          key: process.env.HUM_TEST_RELAY_KEY,
+          fetchImpl: async (input, init) => {
+            const response = await fetch(new URL(new URL(String(input)).pathname, ${JSON.stringify(origin)}), init);
+            if (!response.ok) return response;
+            process.send(JSON.parse(init.body).wake_id);
+            await new Promise(() => {});
+          },
+        }),
       });
       setInterval(() => {}, 1000);
       await dispatchEvents(pool, { enqueuePush: push.enqueue });
@@ -622,6 +687,7 @@ test("copy restarts recover durable wakes and retry the same relay identity", as
         env: {
           ...process.env,
           HUM_TEST_PUSH_DATABASE: pool.options.connectionString,
+          HUM_TEST_RELAY_KEY: key,
         },
         stdio: ["ignore", "ignore", "inherit", "ipc"],
       },
@@ -645,9 +711,6 @@ test("copy restarts recover durable wakes and retry the same relay identity", as
         assert.equal(value, "queued");
         return;
       }
-      // The fixture relay accepted the wake, and can acknowledge that ID
-      // again even though the copy never received the first response.
-      deliveries.add(value);
       return value;
     } finally {
       child.kill("SIGKILL");
@@ -665,7 +728,7 @@ test("copy restarts recover durable wakes and retry the same relay identity", as
     pair.reduce((sum, pass) => sum + pass.sent, 0),
     1,
   );
-  assert.equal(deliveries.size, 1);
+  assert.equal(forwarded.length, 1);
   assert.equal(tries.length, 1);
 
   await s.createDanaAssignment("Relay times out temporarily");
@@ -681,7 +744,7 @@ test("copy restarts recover durable wakes and retry the same relay identity", as
   );
   assert.deepEqual(await restarted().dispatchReady(), { sent: 1, failed: 0 });
   assert.equal(tries.at(-1), retryId);
-  assert.equal(deliveries.size, 2);
+  assert.equal(forwarded.length, 2);
 
   await s.createDanaAssignment("Copy stops before acknowledging relay");
   const accepted = await killCopyAt("accepted");
@@ -693,8 +756,51 @@ test("copy restarts recover durable wakes and retry the same relay identity", as
   );
   assert.deepEqual(await restarted().dispatchReady(), { sent: 1, failed: 0 });
   assert.equal(tries.at(-1), accepted);
-  assert.equal(deliveries.size, 3);
+  assert.equal(forwarded.length, 3);
   assert.deepEqual(await restarted().dispatchReady(), { sent: 0, failed: 0 });
+
+  // The accepted receipt survives construction of a fresh relay app, and
+  // the same opaque wake ID presented by another install is independent.
+  app = createRelayApp({
+    ...setupRelay(),
+    wakeReceipts: createPgRelayWakeReceipts(relayDb.appPool),
+  });
+  const packet = {
+    platform: "ios",
+    wake_id: accepted,
+    token: TOKEN,
+    envelope: { mode: "wake_only" },
+  } as const;
+  const submit = (bearer: string, wakeId = accepted) =>
+    fetch(`${origin}/v2/wake`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${bearer}` },
+      body: JSON.stringify({ ...packet, wake_id: wakeId }),
+    });
+  assert.equal((await submit(key)).status, 200);
+  assert.equal(forwarded.length, 3);
+  assert.equal((await submit(otherKey)).status, 200);
+  assert.equal(forwarded.length, 4);
+
+  const racingWake = randomUUID();
+  const races = await Promise.all([
+    submit(key, racingWake),
+    submit(key, racingWake),
+  ]);
+  assert.deepEqual(
+    races.map((response) => response.status),
+    [200, 200],
+  );
+  assert.equal(forwarded.filter((id) => id === racingWake).length, 1);
+
+  // An old relay accepts the first send through v1. A crash after that
+  // handoff leaves it non-retryable, including after relay upgrades.
+  await s.createDanaAssignment("Legacy relay accepts before copy stops");
+  const legacyId = await killCopyAt("accepted", true);
+  assert.ok(legacyId);
+  assert.equal(forwarded.filter((id) => id === legacyId).length, 1);
+  assert.deepEqual(await restarted().dispatchReady(), { sent: 0, failed: 0 });
+  assert.equal(forwarded.filter((id) => id === legacyId).length, 1);
 });
 
 test("pruning a notification removes its relay wake", async (t) => {

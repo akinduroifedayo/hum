@@ -17,6 +17,7 @@ import {
   type PushPlatform,
   RELAY_TOKEN,
   type RelayPacket,
+  WAKE_RECEIPT_HEADER,
 } from "./push-relay.ts";
 import { isSealedKey, sealText } from "./push-sealed.ts";
 
@@ -38,7 +39,10 @@ export { isPushMode, type PushMode, pushModes } from "@hum/session";
 
 /** Sends one packet to the relay Hum Cloud runs. */
 export interface RelayClient {
-  send(packet: RelayPacket): Promise<boolean | { failure: PushFailure }>;
+  send(
+    packet: RelayPacket,
+    queued?: { beginLegacySend(): Promise<boolean> },
+  ): Promise<boolean | { failure: PushFailure }>;
   iosScope?(deviceId: string): string;
 }
 
@@ -344,31 +348,46 @@ export function createPushService({
         [wake.id, wake.attempt_count, PUSH_CLAIM_SECONDS],
       );
       if (started.rowCount !== 1) continue;
+      let legacy = false;
+      const beginLegacySend = async () => {
+        if (wake.attempt_count !== 1) return false;
+        const marked = await pool.query(
+          `UPDATE push_wake SET next_attempt_at = NULL, outcome = 'failed'
+           WHERE id = $1 AND attempt_count = $2 AND next_attempt_at > clock_timestamp()`,
+          [wake.id, wake.attempt_count],
+        );
+        legacy = marked.rowCount === 1;
+        return legacy;
+      };
       let result: Awaited<ReturnType<RelayClient["send"]>>;
       try {
-        result = await relay.send({
-          platform: device.platform,
-          token: device.token,
-          wake_id: wake.id,
-          ...(scope && { scope }),
-          envelope: key
-            ? {
-                mode: "sealed",
-                ciphertext: sealText(
-                  key,
-                  wake.id,
-                  sealedPlaintext(view, scope),
-                ),
-              }
-            : { mode: "wake_only" },
-        });
+        result = await relay.send(
+          {
+            platform: device.platform,
+            token: device.token,
+            wake_id: wake.id,
+            ...(scope && { scope }),
+            envelope: key
+              ? {
+                  mode: "sealed",
+                  ciphertext: sealText(
+                    key,
+                    wake.id,
+                    sealedPlaintext(view, scope),
+                  ),
+                }
+              : { mode: "wake_only" },
+          },
+          { beginLegacySend },
+        );
       } catch {
         result = { failure: "relay_unreachable" };
       }
 
       const failure = typeof result === "object" ? result.failure : null;
       const retrySeconds =
-        failure === "relay_unreachable" || failure === "relay_rate_limited"
+        !legacy &&
+        (failure === "relay_unreachable" || failure === "relay_rate_limited")
           ? Math.min(3600, 60 * 2 ** Math.min(wake.attempt_count - 1, 6))
           : null;
       await pool.query(
@@ -594,7 +613,7 @@ async function relayError(res: Response): Promise<unknown> {
     : null;
 }
 
-/** The relay over HTTPS: `POST <url>/v1/wake` with this install's key. */
+/** Sends HTTPS wakes with the install key, using receipt-backed v2 for queued wakes. */
 export function createHttpRelayClient({
   url,
   key,
@@ -606,10 +625,12 @@ export function createHttpRelayClient({
   timeoutMs?: number;
   fetchImpl?: typeof fetch;
 }): RelayClient & Required<Pick<RelayClient, "iosScope">> {
-  const endpoint = new URL("v1/wake", url.endsWith("/") ? url : `${url}/`);
-  if (endpoint.protocol !== "https:")
+  const base = url.endsWith("/") ? url : `${url}/`;
+  const legacyEndpoint = new URL("v1/wake", base);
+  const receiptEndpoint = new URL("v2/wake", base);
+  if (legacyEndpoint.protocol !== "https:")
     throw new Error("The push relay URL must use HTTPS.");
-  const post = (packet: RelayPacket, signal: AbortSignal) =>
+  const post = (endpoint: URL, packet: RelayPacket, signal: AbortSignal) =>
     fetchImpl(endpoint, {
       method: "POST",
       headers: {
@@ -619,6 +640,7 @@ export function createHttpRelayClient({
       },
       body: JSON.stringify(packet),
       signal,
+      ...(endpoint === receiptEndpoint && { redirect: "error" }),
     });
   return {
     iosScope: (deviceId) =>
@@ -627,19 +649,32 @@ export function createHttpRelayClient({
         .update("hum:push:ios-scope:v1\0")
         .update(deviceId)
         .digest("hex"),
-    async send(packet) {
+    async send(packet, queued) {
       const signal = AbortSignal.timeout(timeoutMs);
       try {
-        let res = await post(packet, signal);
+        let endpoint = queued ? receiptEndpoint : legacyEndpoint;
+        let res = await post(endpoint, packet, signal);
+        if (queued && res.status === 404) {
+          // Only a first attempt can downgrade, and the durable claim must
+          // become non-retryable before the legacy relay sees the packet.
+          if (!(await queued.beginLegacySend()))
+            return { failure: "relay_unreachable" };
+          endpoint = legacyEndpoint;
+          res = await post(endpoint, packet, signal);
+        }
         let error = await relayError(res);
         // Older relays reject the new field before forwarding. Retry once
         // with the original packet so older deployments still show a wake.
         if (packet.scope && res.status === 400 && error === "unknown_field") {
           const { scope: _scope, ...legacy } = packet;
-          res = await post(legacy, signal);
+          res = await post(endpoint, legacy, signal);
           error = await relayError(res);
         }
-        if (res.ok) return true;
+        if (res.ok)
+          return endpoint === receiptEndpoint &&
+            res.headers.get(WAKE_RECEIPT_HEADER) !== "1"
+            ? { failure: "relay_unreachable" }
+            : true;
         if (res.status === 429) return { failure: "relay_rate_limited" };
         if (error === "invalid_device") return { failure: "invalid_device" };
         if (error === "provider_failed" || error === "platform_unavailable")
