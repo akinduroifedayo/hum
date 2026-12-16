@@ -25,13 +25,24 @@ const REPO_ROOT = path.resolve(
 );
 
 const DEFAULT_REGISTRY = "ghcr.io";
+const FLY_REGISTRY = "registry.fly.io";
 const DEFAULT_REPOSITORY = "akinduroifedayo/hum";
 const DEFAULT_PUBLISH_PLATFORMS = ["linux/amd64", "linux/arm64"];
 const DEFAULT_DRY_RUN_PLATFORMS = ["linux/amd64"];
 
 const REPOSITORY_PATTERN = /^[a-z0-9-]+(?:\/[a-z0-9._-]+)$/;
+const FLY_APP_PATTERN = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 const DIGEST_PATTERN = /^sha256:[0-9a-f]{64}$/;
 const TAG_REF_PREFIX = "refs/tags/";
+
+export function validateFlyAppName(appName) {
+  if (typeof appName !== "string" || !FLY_APP_PATTERN.test(appName)) {
+    throw new Error(
+      `Invalid Fly app name "${appName}". Expected lowercase DNS-safe app slug (for example hum-staging-ashburn).`,
+    );
+  }
+  return appName;
+}
 
 export function validateRepository(repository) {
   if (typeof repository !== "string") {
@@ -279,6 +290,113 @@ export function buildPublishPlan(options) {
   };
 }
 
+export function buildFlyRegistryMirrorPlan({
+  summary,
+  flyApp = null,
+  enabled = false,
+  env = process.env,
+}) {
+  if (!summary || typeof summary !== "object") {
+    throw new Error("Publish summary object is required for Fly mirror plan.");
+  }
+  if (summary.visibility !== "private") {
+    throw new Error(
+      `Refusing Fly registry mirror: source summary visibility must be "private", got "${summary.visibility}".`,
+    );
+  }
+  if (
+    typeof summary.ociDigest !== "string" ||
+    !DIGEST_PATTERN.test(summary.ociDigest)
+  ) {
+    throw new Error(
+      `Invalid source ociDigest for Fly registry mirror: "${summary.ociDigest}".`,
+    );
+  }
+  const sourceDigestReference = summary.immutableDigestReference;
+  if (
+    typeof sourceDigestReference !== "string" ||
+    !sourceDigestReference.startsWith(`${DEFAULT_REGISTRY}/`) ||
+    !sourceDigestReference.endsWith(`@${summary.ociDigest}`)
+  ) {
+    throw new Error(
+      `Invalid source immutableDigestReference for Fly registry mirror: "${sourceDigestReference}".`,
+    );
+  }
+  const version = validateVersion(summary.version);
+
+  if (!enabled) {
+    return {
+      enabled: false,
+      status: "pending-approval",
+      ciOnly: true,
+      noRebuild: true,
+      destinationRegistry: FLY_REGISTRY,
+      flyApp: null,
+      sourceDigestReference,
+      destinationTagReference: null,
+      destinationDigestReference: null,
+      copyCommand: null,
+      copyCommandString: null,
+      verifyCommand: null,
+      verifyCommandString: null,
+      requiredApprovalConfig: [
+        "vars.HUM_FLY_REGISTRY_MIRROR_ENABLED=true",
+        "vars.HUM_FLY_REGISTRY_APP=<org-scoped-fly-app>",
+        "secrets.FLY_REGISTRY_TOKEN=<fly-deploy-or-registry-token>",
+      ],
+      note: "Pending owner approval and destination credentials. Copies exact CI-built OCI digest from private GHCR into org-scoped registry.fly.io via docker buildx imagetools create with no local push, no rebuild, and no public image.",
+    };
+  }
+
+  const ciContext = assertCiOnlyPublishContext(env);
+  if (version !== ciContext.tagVersion) {
+    throw new Error(
+      `Fly mirror version mismatch: summary version "${version}" does not match CI tag "${ciContext.tagVersion}".`,
+    );
+  }
+  if (summary.sourceRevision !== ciContext.sha) {
+    throw new Error(
+      `Fly mirror revision mismatch: summary revision "${summary.sourceRevision}" does not match GITHUB_SHA "${ciContext.sha}".`,
+    );
+  }
+  const validatedFlyApp = validateFlyAppName(flyApp);
+  const destinationTagReference = `${FLY_REGISTRY}/${validatedFlyApp}:${version}`;
+  const destinationDigestReference = `${FLY_REGISTRY}/${validatedFlyApp}@${summary.ociDigest}`;
+  const copyCommand = [
+    "docker",
+    "buildx",
+    "imagetools",
+    "create",
+    "--tag",
+    destinationTagReference,
+    sourceDigestReference,
+  ];
+  const verifyCommand = [
+    "docker",
+    "buildx",
+    "imagetools",
+    "inspect",
+    destinationDigestReference,
+  ];
+
+  return {
+    enabled: true,
+    status: "ready-ci-digest-copy",
+    ciOnly: true,
+    noRebuild: true,
+    destinationRegistry: FLY_REGISTRY,
+    flyApp: validatedFlyApp,
+    sourceDigestReference,
+    destinationTagReference,
+    destinationDigestReference,
+    copyCommand,
+    copyCommandString: formatShellCommand(copyCommand),
+    verifyCommand,
+    verifyCommandString: formatShellCommand(verifyCommand),
+    note: "CI-only zero-rebuild digest copy from private GHCR to org-scoped private registry.fly.io, followed by exact digest verification.",
+  };
+}
+
 export function summarizePublishMetadata({ plan, metadataJson }) {
   if (!metadataJson || typeof metadataJson !== "object") {
     throw new Error("Buildx metadata must be a JSON object.");
@@ -319,7 +437,7 @@ export function summarizePublishMetadata({ plan, metadataJson }) {
   const digestKind = isMultiArch ? "oci-image-index" : "oci-image-manifest";
   const immutableDigestReference = `${plan.registry}/${plan.repository}@${digest}`;
 
-  return {
+  const summary = {
     publishEnabled: plan.publishEnabled,
     publishMode: plan.publishMode,
     visibility: plan.visibility,
@@ -339,9 +457,14 @@ export function summarizePublishMetadata({ plan, metadataJson }) {
     provenance: plan.provenance,
     downstreamTemplates: {
       selfHostByDigest: `HUM_IMAGE=${immutableDigestReference} docker compose -f deploy/self-host/compose.yml up -d --no-build`,
-      flyStagingByDigest: `fly deploy --image ${immutableDigestReference} # manual/wave-tool only; never run by CI`,
+      flyStagingByDigest: `fly deploy --image ${FLY_REGISTRY}/<fly-app>@${digest} # after CI digest copy to org-scoped registry.fly.io; never run by CI`,
     },
   };
+  summary.flyRegistryMirror = buildFlyRegistryMirrorPlan({
+    summary,
+    enabled: false,
+  });
+  return summary;
 }
 
 export function assertPrivateGhcrVisibility({
@@ -438,7 +561,7 @@ function parseCliArgs(argv) {
       throw new Error(`Unexpected positional argument: "${flag}"`);
     }
     const key = flag.slice(2);
-    if (key === "publish" || key === "dry-run") {
+    if (key === "publish" || key === "dry-run" || key === "enabled") {
       opts[key] = true;
       continue;
     }
@@ -477,8 +600,54 @@ async function main() {
         "  node scripts/release-oci-publish.mjs plan [--publish | --dry-run] [--version vX.Y.Z] [--platforms linux/amd64,linux/arm64] [--revision <sha>] [--created <iso-utc>] [--output-dir <dir>]",
         "  node scripts/release-oci-publish.mjs check-private-target [--repository owner/repo]",
         "  node scripts/release-oci-publish.mjs publish [--platforms linux/amd64,linux/arm64] [--output-dir <dir>]",
+        "  node scripts/release-oci-publish.mjs mirror-fly-plan --summary <path> [--fly-app <app>] [--enabled]",
+        "  node scripts/release-oci-publish.mjs mirror-fly --summary <path> --fly-app <app>",
       ].join("\n"),
     );
+    return;
+  }
+
+  if (command === "mirror-fly-plan" || command === "mirror-fly") {
+    if (command === "mirror-fly" && opts["dry-run"]) {
+      throw new Error(
+        'Cannot pass --dry-run to "mirror-fly". Use "mirror-fly-plan" for a dry-run mirror plan.',
+      );
+    }
+    if (!opts.summary) {
+      throw new Error(
+        `${command} requires --summary <path-to-publish-summary.json>`,
+      );
+    }
+    const summaryPath = path.resolve(opts.summary);
+    const summary = JSON.parse(readFileSync(summaryPath, "utf8"));
+    const enabled = command === "mirror-fly" || Boolean(opts.enabled);
+    const mirrorPlan = buildFlyRegistryMirrorPlan({
+      summary,
+      flyApp: opts["fly-app"] ?? null,
+      enabled,
+      env: process.env,
+    });
+    if (command === "mirror-fly-plan") {
+      console.log(JSON.stringify(mirrorPlan, null, 2));
+      return;
+    }
+    const copy = spawnSync(
+      mirrorPlan.copyCommand[0],
+      mirrorPlan.copyCommand.slice(1),
+      { cwd: REPO_ROOT, stdio: "inherit" },
+    );
+    if (copy.status !== 0) {
+      process.exit(copy.status ?? 1);
+    }
+    const verify = spawnSync(
+      mirrorPlan.verifyCommand[0],
+      mirrorPlan.verifyCommand.slice(1),
+      { cwd: REPO_ROOT, stdio: "inherit" },
+    );
+    if (verify.status !== 0) {
+      process.exit(verify.status ?? 1);
+    }
+    console.log(JSON.stringify(mirrorPlan, null, 2));
     return;
   }
 

@@ -10,8 +10,10 @@ import {
   assertCiOnlyPublishContext,
   assertPrivateGhcrVisibility,
   assertTagMatchesHead,
+  buildFlyRegistryMirrorPlan,
   buildPublishPlan,
   summarizePublishMetadata,
+  validateFlyAppName,
   validatePlatforms,
   validateRegistry,
   validateRepository,
@@ -406,10 +408,20 @@ test("release-image workflow enforces tag-only private GHCR publish, test gate, 
     /scripts\/release-oci-publish\.mjs check-private-target/,
   );
   assert.match(workflow, /scripts\/release-oci-publish\.mjs publish/);
+  assert.match(workflow, /scripts\/release-oci-publish\.mjs mirror-fly/);
+  assert.match(
+    workflow,
+    /if:\s*vars\.HUM_FLY_REGISTRY_MIRROR_ENABLED == 'true' && vars\.HUM_FLY_REGISTRY_APP != ''/,
+  );
   assert.ok(
     workflow.indexOf("check-private-target") <
       workflow.indexOf("release-oci-publish.mjs publish"),
     "check-private-target must run before publish",
+  );
+  assert.ok(
+    workflow.indexOf("release-oci-publish.mjs publish") <
+      workflow.indexOf("release-oci-publish.mjs mirror-fly"),
+    "mirror-fly must run only after private GHCR publish",
   );
   assert.doesNotMatch(workflow, /\bfly(?:ctl)?\s+deploy\b/);
   assert.doesNotMatch(workflow, /\bgh\s+release\b/);
@@ -460,6 +472,86 @@ test("assertPrivateGhcrVisibility allows only private repos with new or private 
         packageVisibility: null,
       }),
     /Unable to verify existing GHCR package visibility \(HTTP 403\)/,
+  );
+});
+
+test("buildFlyRegistryMirrorPlan stays pending by default and plans zero-rebuild CI-only digest copy when enabled", () => {
+  const ciPlan = buildPublishPlan({
+    publish: true,
+    created: SAMPLE_CREATED,
+    outputDir: "/tmp/hum-publish-fly-mirror",
+    env: makeCiTagEnv(),
+  });
+  const summary = summarizePublishMetadata({
+    plan: ciPlan,
+    metadataJson: {
+      "containerimage.digest": SAMPLE_INDEX_DIGEST,
+      "image.name": "ghcr.io/akinduroifedayo/hum:v0.1.0-ashburn.1",
+    },
+  });
+
+  // Default embedded mirror plan is strictly pending approval with no commands.
+  assert.equal(summary.flyRegistryMirror.enabled, false);
+  assert.equal(summary.flyRegistryMirror.status, "pending-approval");
+  assert.equal(summary.flyRegistryMirror.copyCommand, null);
+  assert.equal(summary.flyRegistryMirror.verifyCommand, null);
+
+  // Enabled in CI: copies exact immutable digest with docker buildx imagetools create (no rebuild).
+  const enabledPlan = buildFlyRegistryMirrorPlan({
+    summary,
+    flyApp: "hum-ashburn-test",
+    enabled: true,
+    env: makeCiTagEnv(),
+  });
+  assert.equal(enabledPlan.enabled, true);
+  assert.equal(enabledPlan.noRebuild, true);
+  assert.equal(enabledPlan.ciOnly, true);
+  assert.equal(
+    enabledPlan.destinationTagReference,
+    "registry.fly.io/hum-ashburn-test:v0.1.0-ashburn.1",
+  );
+  assert.equal(
+    enabledPlan.destinationDigestReference,
+    `registry.fly.io/hum-ashburn-test@${SAMPLE_INDEX_DIGEST}`,
+  );
+  assert.deepEqual(enabledPlan.copyCommand, [
+    "docker",
+    "buildx",
+    "imagetools",
+    "create",
+    "--tag",
+    "registry.fly.io/hum-ashburn-test:v0.1.0-ashburn.1",
+    `ghcr.io/akinduroifedayo/hum@${SAMPLE_INDEX_DIGEST}`,
+  ]);
+  assert.deepEqual(enabledPlan.verifyCommand, [
+    "docker",
+    "buildx",
+    "imagetools",
+    "inspect",
+    `registry.fly.io/hum-ashburn-test@${SAMPLE_INDEX_DIGEST}`,
+  ]);
+
+  // Refuses local/non-CI execution, invalid Fly app names, and non-private sources.
+  assert.throws(
+    () =>
+      buildFlyRegistryMirrorPlan({
+        summary,
+        flyApp: "hum-ashburn-test",
+        enabled: true,
+        env: {},
+      }),
+    /CI-only provenance violation/,
+  );
+  assert.throws(() => validateFlyAppName("Invalid_App"));
+  assert.throws(
+    () =>
+      buildFlyRegistryMirrorPlan({
+        summary: { ...summary, visibility: "public" },
+        flyApp: "hum-ashburn-test",
+        enabled: true,
+        env: makeCiTagEnv(),
+      }),
+    /visibility must be "private"/,
   );
 });
 
