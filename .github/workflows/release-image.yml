@@ -140,8 +140,10 @@ jobs:
       # Once release and destination access are approved, setting repository vars
       # HUM_FLY_REGISTRY_MIRROR_ENABLED=true + HUM_FLY_REGISTRY_APP and secret
       # FLY_REGISTRY_TOKEN copies the exact CI-built digest from private GHCR to
-      # registry.fly.io via `docker buildx imagetools create` with no rebuild,
-      # no local push, no public image, and no Fly deploy.
+      # registry.fly.io via `skopeo copy --all --preserve-digests` and
+      # independently verifies the destination digest before emitting
+      # fly-mirror-summary.json (no rebuild, no local push, no public image,
+      # and no Fly deploy).
       - name: Log in to Fly private registry (pending approval; opt-in only)
         if: vars.HUM_FLY_REGISTRY_MIRROR_ENABLED == 'true' && vars.HUM_FLY_REGISTRY_APP != ''
         uses: docker/login-action@v3
@@ -149,7 +151,7 @@ jobs:
           registry: registry.fly.io
           username: x
           password: ${{ secrets.FLY_REGISTRY_TOKEN }}
-      - name: Copy exact CI-built digest to Fly private registry (no rebuild; pending approval)
+      - name: Copy exact CI-built digest to Fly private registry and verify destination digest (pending approval)
         if: vars.HUM_FLY_REGISTRY_MIRROR_ENABLED == 'true' && vars.HUM_FLY_REGISTRY_APP != ''
         env:
           HUM_FLY_REGISTRY_APP: ${{ vars.HUM_FLY_REGISTRY_APP }}
@@ -157,3 +159,4 @@ jobs:
           node scripts/release-oci-publish.mjs mirror-fly \
             --summary ".hum/release-oci/${GITHUB_REF_NAME}/publish-summary.json" \
             --fly-app "$HUM_FLY_REGISTRY_APP"
+          cat ".hum/release-oci/${GITHUB_REF_NAME}/fly-mirror-summary.json"

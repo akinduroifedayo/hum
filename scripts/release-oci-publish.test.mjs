@@ -1,6 +1,13 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -17,6 +24,7 @@ import {
   validatePlatforms,
   validateRegistry,
   validateRepository,
+  verifyFlyMirrorDestinationDigest,
 } from "./release-oci-publish.mjs";
 
 const REPO_ROOT = path.resolve(
@@ -475,7 +483,7 @@ test("assertPrivateGhcrVisibility allows only private repos with new or private 
   );
 });
 
-test("buildFlyRegistryMirrorPlan stays pending by default and plans zero-rebuild CI-only digest copy when enabled", () => {
+test("buildFlyRegistryMirrorPlan stays pending by default and plans skopeo preserve-digests transfer when enabled", () => {
   const ciPlan = buildPublishPlan({
     publish: true,
     created: SAMPLE_CREATED,
@@ -490,13 +498,24 @@ test("buildFlyRegistryMirrorPlan stays pending by default and plans zero-rebuild
     },
   });
 
+  // Emitted flyStagingByDigest must never point directly at private GHCR.
+  assert.doesNotMatch(
+    summary.downstreamTemplates.flyStagingByDigest,
+    /ghcr\.io/,
+  );
+  assert.match(
+    summary.downstreamTemplates.flyStagingByDigest,
+    /registry\.fly\.io\/<fly-app>@<verifiedDestinationDigest>/,
+  );
+
   // Default embedded mirror plan is strictly pending approval with no commands.
   assert.equal(summary.flyRegistryMirror.enabled, false);
   assert.equal(summary.flyRegistryMirror.status, "pending-approval");
+  assert.equal(summary.flyRegistryMirror.preserveDigests, true);
   assert.equal(summary.flyRegistryMirror.copyCommand, null);
-  assert.equal(summary.flyRegistryMirror.verifyCommand, null);
+  assert.equal(summary.flyRegistryMirror.inspectCommand, null);
 
-  // Enabled in CI: copies exact immutable digest with docker buildx imagetools create (no rebuild).
+  // Enabled in CI: copies exact immutable digest with skopeo copy --all --preserve-digests (no rebuild).
   const enabledPlan = buildFlyRegistryMirrorPlan({
     summary,
     flyApp: "hum-ashburn-test",
@@ -505,6 +524,7 @@ test("buildFlyRegistryMirrorPlan stays pending by default and plans zero-rebuild
   });
   assert.equal(enabledPlan.enabled, true);
   assert.equal(enabledPlan.noRebuild, true);
+  assert.equal(enabledPlan.preserveDigests, true);
   assert.equal(enabledPlan.ciOnly, true);
   assert.equal(
     enabledPlan.destinationTagReference,
@@ -515,21 +535,54 @@ test("buildFlyRegistryMirrorPlan stays pending by default and plans zero-rebuild
     `registry.fly.io/hum-ashburn-test@${SAMPLE_INDEX_DIGEST}`,
   );
   assert.deepEqual(enabledPlan.copyCommand, [
-    "docker",
-    "buildx",
-    "imagetools",
-    "create",
-    "--tag",
-    "registry.fly.io/hum-ashburn-test:v0.1.0-ashburn.1",
-    `ghcr.io/akinduroifedayo/hum@${SAMPLE_INDEX_DIGEST}`,
+    "skopeo",
+    "copy",
+    "--all",
+    "--preserve-digests",
+    `docker://ghcr.io/akinduroifedayo/hum@${SAMPLE_INDEX_DIGEST}`,
+    "docker://registry.fly.io/hum-ashburn-test:v0.1.0-ashburn.1",
   ]);
-  assert.deepEqual(enabledPlan.verifyCommand, [
-    "docker",
-    "buildx",
-    "imagetools",
+  assert.deepEqual(enabledPlan.inspectCommand, [
+    "skopeo",
     "inspect",
-    `registry.fly.io/hum-ashburn-test@${SAMPLE_INDEX_DIGEST}`,
+    "--format",
+    "{{.Digest}}",
+    "docker://registry.fly.io/hum-ashburn-test:v0.1.0-ashburn.1",
   ]);
+
+  // Independent destination digest verification emits only verified Fly digest reference.
+  const verified = verifyFlyMirrorDestinationDigest({
+    mirrorPlan: enabledPlan,
+    observedDestinationDigest: `${SAMPLE_INDEX_DIGEST}\n`,
+  });
+  assert.equal(verified.status, "verified-destination-digest");
+  assert.equal(verified.verifiedDestinationDigest, SAMPLE_INDEX_DIGEST);
+  assert.equal(
+    verified.verifiedDestinationDigestReference,
+    `registry.fly.io/hum-ashburn-test@${SAMPLE_INDEX_DIGEST}`,
+  );
+  assert.equal(
+    verified.flyDeployCommand,
+    `fly deploy --image registry.fly.io/hum-ashburn-test@${SAMPLE_INDEX_DIGEST}`,
+  );
+
+  // Mismatched or malformed destination digest must be rejected.
+  assert.throws(
+    () =>
+      verifyFlyMirrorDestinationDigest({
+        mirrorPlan: enabledPlan,
+        observedDestinationDigest: SAMPLE_MANIFEST_DIGEST,
+      }),
+    /Destination digest mismatch/,
+  );
+  assert.throws(
+    () =>
+      verifyFlyMirrorDestinationDigest({
+        mirrorPlan: enabledPlan,
+        observedDestinationDigest: "not-a-digest",
+      }),
+    /Invalid observed Fly registry destination digest/,
+  );
 
   // Refuses local/non-CI execution, invalid Fly app names, and non-private sources.
   assert.throws(
@@ -553,6 +606,114 @@ test("buildFlyRegistryMirrorPlan stays pending by default and plans zero-rebuild
       }),
     /visibility must be "private"/,
   );
+});
+
+test("no-publish mirror-fly CLI fixture verifies skopeo copy --all --preserve-digests and rejects destination digest mismatch", () => {
+  const fixtureDir = mkdtempSync(
+    path.join(tmpdir(), "hum-fly-mirror-fixture-"),
+  );
+  try {
+    const ciPlan = buildPublishPlan({
+      publish: true,
+      created: SAMPLE_CREATED,
+      outputDir: fixtureDir,
+      env: makeCiTagEnv(),
+    });
+    const summary = summarizePublishMetadata({
+      plan: ciPlan,
+      metadataJson: {
+        "containerimage.digest": SAMPLE_INDEX_DIGEST,
+        "image.name": "ghcr.io/akinduroifedayo/hum:v0.1.0-ashburn.1",
+      },
+    });
+    const summaryPath = path.join(fixtureDir, "publish-summary.json");
+    writeFileSync(summaryPath, `${JSON.stringify(summary, null, 2)}\n`, "utf8");
+
+    const logPath = path.join(fixtureDir, "skopeo-calls.log");
+    const stubPath = path.join(fixtureDir, "skopeo");
+    writeFileSync(
+      stubPath,
+      [
+        "#!/bin/sh",
+        'printf "%s\\n" "$*" >> "$STUB_SKOPEO_LOG"',
+        'if [ "$1" = "copy" ]; then exit 0; fi',
+        'if [ "$1" = "inspect" ]; then printf "%s\\n" "$STUB_INSPECT_DIGEST"; exit 0; fi',
+        "exit 2",
+      ].join("\n"),
+      "utf8",
+    );
+    chmodSync(stubPath, 0o755);
+
+    const baseEnv = {
+      ...process.env,
+      ...makeCiTagEnv(),
+      PATH: `${fixtureDir}:${process.env.PATH ?? ""}`,
+      STUB_SKOPEO_LOG: logPath,
+    };
+
+    // Matching destination digest succeeds and emits fly-mirror-summary.json.
+    const okRun = spawnSync(
+      process.execPath,
+      [
+        path.join(REPO_ROOT, "scripts/release-oci-publish.mjs"),
+        "mirror-fly",
+        "--summary",
+        summaryPath,
+        "--fly-app",
+        "hum-ashburn-test",
+      ],
+      {
+        cwd: REPO_ROOT,
+        env: { ...baseEnv, STUB_INSPECT_DIGEST: SAMPLE_INDEX_DIGEST },
+        encoding: "utf8",
+      },
+    );
+    assert.equal(okRun.status, 0, okRun.stderr);
+    const mirrorSummaryPath = path.join(fixtureDir, "fly-mirror-summary.json");
+    const written = JSON.parse(readFileSync(mirrorSummaryPath, "utf8"));
+    assert.equal(
+      written.verifiedDestinationDigestReference,
+      `registry.fly.io/hum-ashburn-test@${SAMPLE_INDEX_DIGEST}`,
+    );
+    assert.equal(
+      written.flyDeployCommand,
+      `fly deploy --image registry.fly.io/hum-ashburn-test@${SAMPLE_INDEX_DIGEST}`,
+    );
+    const calls = readFileSync(logPath, "utf8").trim().split("\n");
+    assert.equal(calls.length, 2);
+    assert.equal(
+      calls[0],
+      `copy --all --preserve-digests docker://ghcr.io/akinduroifedayo/hum@${SAMPLE_INDEX_DIGEST} docker://registry.fly.io/hum-ashburn-test:v0.1.0-ashburn.1`,
+    );
+    assert.equal(
+      calls[1],
+      "inspect --format {{.Digest}} docker://registry.fly.io/hum-ashburn-test:v0.1.0-ashburn.1",
+    );
+
+    // Mismatched destination digest fails closed and must not write fly-mirror-summary.json.
+    rmSync(mirrorSummaryPath, { force: true });
+    const badRun = spawnSync(
+      process.execPath,
+      [
+        path.join(REPO_ROOT, "scripts/release-oci-publish.mjs"),
+        "mirror-fly",
+        "--summary",
+        summaryPath,
+        "--fly-app",
+        "hum-ashburn-test",
+      ],
+      {
+        cwd: REPO_ROOT,
+        env: { ...baseEnv, STUB_INSPECT_DIGEST: SAMPLE_MANIFEST_DIGEST },
+        encoding: "utf8",
+      },
+    );
+    assert.notEqual(badRun.status, 0);
+    assert.match(badRun.stderr, /Destination digest mismatch/);
+    assert.equal(existsSync(mirrorSummaryPath), false);
+  } finally {
+    rmSync(fixtureDir, { recursive: true, force: true });
+  }
 });
 
 test("CLI rejects publish --dry-run even in a valid CI tag environment", () => {

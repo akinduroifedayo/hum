@@ -330,21 +330,23 @@ export function buildFlyRegistryMirrorPlan({
       status: "pending-approval",
       ciOnly: true,
       noRebuild: true,
+      preserveDigests: true,
       destinationRegistry: FLY_REGISTRY,
       flyApp: null,
+      sourceDigest: summary.ociDigest,
       sourceDigestReference,
       destinationTagReference: null,
       destinationDigestReference: null,
       copyCommand: null,
       copyCommandString: null,
-      verifyCommand: null,
-      verifyCommandString: null,
+      inspectCommand: null,
+      inspectCommandString: null,
       requiredApprovalConfig: [
         "vars.HUM_FLY_REGISTRY_MIRROR_ENABLED=true",
         "vars.HUM_FLY_REGISTRY_APP=<org-scoped-fly-app>",
         "secrets.FLY_REGISTRY_TOKEN=<fly-deploy-or-registry-token>",
       ],
-      note: "Pending owner approval and destination credentials. Copies exact CI-built OCI digest from private GHCR into org-scoped registry.fly.io via docker buildx imagetools create with no local push, no rebuild, and no public image.",
+      note: "Pending owner approval and destination credentials. Copies exact CI-built OCI digest from private GHCR into org-scoped registry.fly.io via skopeo copy --all --preserve-digests, then independently inspects and compares the destination digest with no local push, no rebuild, and no public image.",
     };
   }
 
@@ -363,20 +365,19 @@ export function buildFlyRegistryMirrorPlan({
   const destinationTagReference = `${FLY_REGISTRY}/${validatedFlyApp}:${version}`;
   const destinationDigestReference = `${FLY_REGISTRY}/${validatedFlyApp}@${summary.ociDigest}`;
   const copyCommand = [
-    "docker",
-    "buildx",
-    "imagetools",
-    "create",
-    "--tag",
-    destinationTagReference,
-    sourceDigestReference,
+    "skopeo",
+    "copy",
+    "--all",
+    "--preserve-digests",
+    `docker://${sourceDigestReference}`,
+    `docker://${destinationTagReference}`,
   ];
-  const verifyCommand = [
-    "docker",
-    "buildx",
-    "imagetools",
+  const inspectCommand = [
+    "skopeo",
     "inspect",
-    destinationDigestReference,
+    "--format",
+    "{{.Digest}}",
+    `docker://${destinationTagReference}`,
   ];
 
   return {
@@ -384,16 +385,52 @@ export function buildFlyRegistryMirrorPlan({
     status: "ready-ci-digest-copy",
     ciOnly: true,
     noRebuild: true,
+    preserveDigests: true,
     destinationRegistry: FLY_REGISTRY,
     flyApp: validatedFlyApp,
+    sourceDigest: summary.ociDigest,
     sourceDigestReference,
     destinationTagReference,
     destinationDigestReference,
     copyCommand,
     copyCommandString: formatShellCommand(copyCommand),
-    verifyCommand,
-    verifyCommandString: formatShellCommand(verifyCommand),
-    note: "CI-only zero-rebuild digest copy from private GHCR to org-scoped private registry.fly.io, followed by exact digest verification.",
+    inspectCommand,
+    inspectCommandString: formatShellCommand(inspectCommand),
+    note: "CI-only zero-rebuild digest copy from private GHCR to org-scoped private registry.fly.io using skopeo copy --all --preserve-digests, followed by independent destination digest comparison.",
+  };
+}
+
+export function verifyFlyMirrorDestinationDigest({
+  mirrorPlan,
+  observedDestinationDigest,
+}) {
+  if (!mirrorPlan || mirrorPlan.enabled !== true) {
+    throw new Error(
+      "An enabled Fly mirror plan is required to verify destination digest.",
+    );
+  }
+  const normalizedObserved = String(observedDestinationDigest ?? "").trim();
+  if (!DIGEST_PATTERN.test(normalizedObserved)) {
+    throw new Error(
+      `Invalid observed Fly registry destination digest: "${normalizedObserved}".`,
+    );
+  }
+  if (normalizedObserved !== mirrorPlan.sourceDigest) {
+    throw new Error(
+      `Destination digest mismatch: expected ${mirrorPlan.sourceDigest}, observed ${normalizedObserved}. Refusing to emit deployment reference.`,
+    );
+  }
+  const verifiedDestinationDigestReference = `${mirrorPlan.destinationRegistry}/${mirrorPlan.flyApp}@${normalizedObserved}`;
+  return {
+    status: "verified-destination-digest",
+    ciOnly: true,
+    noRebuild: true,
+    preserveDigests: true,
+    sourceDigestReference: mirrorPlan.sourceDigestReference,
+    destinationTagReference: mirrorPlan.destinationTagReference,
+    verifiedDestinationDigest: normalizedObserved,
+    verifiedDestinationDigestReference,
+    flyDeployCommand: `fly deploy --image ${verifiedDestinationDigestReference}`,
   };
 }
 
@@ -457,7 +494,7 @@ export function summarizePublishMetadata({ plan, metadataJson }) {
     provenance: plan.provenance,
     downstreamTemplates: {
       selfHostByDigest: `HUM_IMAGE=${immutableDigestReference} docker compose -f deploy/self-host/compose.yml up -d --no-build`,
-      flyStagingByDigest: `fly deploy --image ${FLY_REGISTRY}/<fly-app>@${digest} # after CI digest copy to org-scoped registry.fly.io; never run by CI`,
+      flyStagingByDigest: `fly deploy --image ${FLY_REGISTRY}/<fly-app>@<verifiedDestinationDigest> # run only after CI skopeo copy --all --preserve-digests and independent destination digest check; never run by CI`,
     },
   };
   summary.flyRegistryMirror = buildFlyRegistryMirrorPlan({
@@ -639,15 +676,43 @@ async function main() {
     if (copy.status !== 0) {
       process.exit(copy.status ?? 1);
     }
-    const verify = spawnSync(
-      mirrorPlan.verifyCommand[0],
-      mirrorPlan.verifyCommand.slice(1),
-      { cwd: REPO_ROOT, stdio: "inherit" },
+    const inspect = spawnSync(
+      mirrorPlan.inspectCommand[0],
+      mirrorPlan.inspectCommand.slice(1),
+      { cwd: REPO_ROOT, encoding: "utf8" },
     );
-    if (verify.status !== 0) {
-      process.exit(verify.status ?? 1);
+    if (inspect.status !== 0) {
+      if (inspect.stderr) process.stderr.write(inspect.stderr);
+      process.exit(inspect.status ?? 1);
     }
-    console.log(JSON.stringify(mirrorPlan, null, 2));
+    const verified = verifyFlyMirrorDestinationDigest({
+      mirrorPlan,
+      observedDestinationDigest: inspect.stdout,
+    });
+    const mirrorSummaryPath = path.join(
+      path.dirname(summaryPath),
+      "fly-mirror-summary.json",
+    );
+    writeFileSync(
+      mirrorSummaryPath,
+      `${JSON.stringify(verified, null, 2)}\n`,
+      "utf8",
+    );
+    const summaryFile = process.env.GITHUB_STEP_SUMMARY;
+    if (summaryFile) {
+      appendFileSync(
+        summaryFile,
+        [
+          "### Fly Private Registry Digest Handoff (verified)",
+          "",
+          `- **Verified Destination Digest:** \`${verified.verifiedDestinationDigestReference}\``,
+          `- **Deploy Command (manual/wave-tool only):** \`${verified.flyDeployCommand}\``,
+          "",
+        ].join("\n"),
+        "utf8",
+      );
+    }
+    console.log(JSON.stringify(verified, null, 2));
     return;
   }
 
