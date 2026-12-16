@@ -9,6 +9,7 @@ export type PmsOpen = {
   order: OrderPage | null;
   asset?: { id: string; name: string; create: boolean };
   back?: string;
+  reportBack?: { label: string; onPress: () => void };
 };
 
 /**

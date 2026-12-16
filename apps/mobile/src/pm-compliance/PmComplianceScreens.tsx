@@ -37,6 +37,7 @@ import { tabLabels } from "../shell/copy.ts";
 import { useBottomInset } from "../shell/frame";
 import { Icon } from "../shell/icons";
 import { touchTarget } from "../shell/layout.ts";
+import type { PmsOpen } from "../shell/pm-trail.ts";
 import { LoadFailedNote, SkeletonBars } from "../shell/states";
 import { HumText, Press, useShell } from "../shell/ui";
 import { MetaLine } from "../work-orders/MetaLine";
@@ -373,7 +374,9 @@ export interface ComplianceReportProps {
   online: boolean;
   covered: boolean;
   onClose: () => void;
-  onOpenPm: ((pmId: string, back: string) => void) | null;
+  onOpenPm:
+    | ((pmId: string, back: string, reportBack?: PmsOpen["reportBack"]) => void)
+    | null;
 }
 
 export function PmComplianceReport({
@@ -461,7 +464,20 @@ export function PmComplianceReport({
                 timeZone={timeZone}
                 online={online}
                 back={back}
-                onOpenPm={onOpenPm && ((pmId) => onOpenPm(pmId, titleOf(page)))}
+                onOpenPm={
+                  onOpenPm &&
+                  ((pm) =>
+                    onOpenPm(
+                      pm.id,
+                      titleOf(page),
+                      pm.kind === "route"
+                        ? {
+                            label: complianceCopy.title,
+                            onPress: () => setTrail([]),
+                          }
+                        : undefined,
+                    ))
+                }
               />
             )}
           </Layer>
@@ -1140,7 +1156,7 @@ function CyclesPage({
   timeZone: string;
   online: boolean;
   back: { label: string; onPress: () => void };
-  onOpenPm: ((pmId: string) => void) | null;
+  onOpenPm: ((pm: PmComplianceCycle["pm"]) => void) | null;
 }) {
   const { colors, platform } = useShell();
   const pad = usePad();
@@ -1213,7 +1229,7 @@ function CyclesPage({
                 key={`${c.pm.id}:${c.asset.id}:${c.cycle}`}
                 cycle={c}
                 timeZone={timeZone}
-                onOpen={onOpenPm ? () => onOpenPm(c.pm.id) : null}
+                onOpen={onOpenPm ? () => onOpenPm(c.pm) : null}
               />
             ))}
           </Section>

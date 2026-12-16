@@ -2519,12 +2519,12 @@ function Frame({
           onClose={() => setComplianceSite(null)}
           onOpenPm={
             pms
-              ? (pmId, back) =>
+              ? (pmId, back, reportBack) =>
                   setPmTrailIn((was) => ({
                     siteId: site.id,
                     pms: [
                       ...(was?.siteId === site.id ? was.pms : []),
-                      { pmId, order: null, back },
+                      { pmId, order: null, back, reportBack },
                     ],
                   }))
               : null
@@ -2542,6 +2542,7 @@ function Frame({
                 startAt={open.pmId}
                 from={open.order ? "work" : "more"}
                 back={open.back}
+                reportBack={open.reportBack}
                 asset={open.asset}
                 coveredByOrder={workOrderOpen !== null}
                 onOpenWorkOrder={(id, pmCode) =>
