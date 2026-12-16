@@ -1174,6 +1174,38 @@ test("mirror-fly-digest-plan generates exact dry-run plan for v0.1.0-rc.1 and re
   );
   assert.equal(parsedCliPlan.sourceRunId, RC1_RUN_ID);
 
+  // CLI --enabled plan rejects explicitly empty --expected-fly-app even when HUM_FLY_REGISTRY_APP is set.
+  const cliEnabledEmptyExpected = spawnSync(
+    process.execPath,
+    [
+      path.join(REPO_ROOT, "scripts/release-oci-publish.mjs"),
+      "mirror-fly-digest-plan",
+      "--enabled",
+      "--version",
+      RC1_VERSION,
+      "--oci-digest",
+      RC1_DIGEST,
+      "--source-revision",
+      RC1_REVISION,
+      "--source-run-id",
+      RC1_RUN_ID,
+      "--fly-app",
+      RC1_FLY_APP,
+      "--expected-fly-app",
+      "",
+    ],
+    {
+      cwd: REPO_ROOT,
+      env: { ...process.env, ...makeCiMirrorDispatchEnv() },
+      encoding: "utf8",
+    },
+  );
+  assert.notEqual(cliEnabledEmptyExpected.status, 0);
+  assert.match(
+    cliEnabledEmptyExpected.stderr,
+    /Invalid approved Fly destination \(--expected-fly-app\)/,
+  );
+
   // CLI --enabled plan enforces CI context, approved Fly app, and git tag integrity.
   const cliEnabledBadTag = spawnSync(
     process.execPath,
@@ -1233,7 +1265,49 @@ test("mirror-fly-digest-plan generates exact dry-run plan for v0.1.0-rc.1 and re
         enabled: false,
         env: {},
       }),
+    /Invalid approved Fly destination \(--expected-fly-app\)/,
+  );
+  assert.throws(
+    () =>
+      buildFlyDigestRecoveryMirrorPlan({
+        version: RC1_VERSION,
+        ociDigest: RC1_DIGEST,
+        sourceRevision: RC1_REVISION,
+        sourceRunId: RC1_RUN_ID,
+        flyApp: RC1_FLY_APP,
+        expectedFlyApp: null,
+        enabled: false,
+        env: {},
+      }),
     /approved Fly destination \(HUM_FLY_REGISTRY_APP\) is unset/,
+  );
+  assert.throws(
+    () =>
+      buildFlyDigestRecoveryMirrorPlan({
+        version: RC1_VERSION,
+        ociDigest: RC1_DIGEST,
+        sourceRevision: RC1_REVISION,
+        sourceRunId: RC1_RUN_ID,
+        flyApp: RC1_FLY_APP,
+        expectedFlyApp: "",
+        enabled: true,
+        env: makeCiMirrorDispatchEnv(),
+      }),
+    /Invalid approved Fly destination \(--expected-fly-app\)/,
+  );
+  assert.throws(
+    () =>
+      buildFlyDigestRecoveryMirrorPlan({
+        version: RC1_VERSION,
+        ociDigest: RC1_DIGEST,
+        sourceRevision: RC1_REVISION,
+        sourceRunId: RC1_RUN_ID,
+        flyApp: "",
+        expectedFlyApp: RC1_FLY_APP,
+        enabled: true,
+        env: makeCiMirrorDispatchEnv(),
+      }),
+    /Invalid Fly app name/,
   );
 
   // Live CI context enforcement: requires GITHUB_ACTIONS=true, workflow_dispatch, exact refs/heads/main, and enabled flag.

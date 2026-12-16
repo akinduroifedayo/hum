@@ -354,8 +354,19 @@ export function buildFlyDigestRecoveryMirrorPlan({
     typeof env.HUM_FLY_REGISTRY_APP === "string"
       ? env.HUM_FLY_REGISTRY_APP.trim()
       : "";
-  const argExpectedFlyApp =
-    typeof expectedFlyApp === "string" ? expectedFlyApp.trim() : "";
+  const hasExplicitExpectedFlyApp =
+    expectedFlyApp !== null && expectedFlyApp !== undefined;
+  const argExpectedFlyApp = hasExplicitExpectedFlyApp
+    ? typeof expectedFlyApp === "string"
+      ? expectedFlyApp.trim()
+      : ""
+    : "";
+
+  if (hasExplicitExpectedFlyApp && !argExpectedFlyApp) {
+    throw new Error(
+      `Invalid approved Fly destination (--expected-fly-app): "${expectedFlyApp}". Expected a non-empty Fly app name.`,
+    );
+  }
 
   let rawExpectedFlyApp = "";
   if (enabled) {
@@ -364,7 +375,7 @@ export function buildFlyDigestRecoveryMirrorPlan({
         "Refusing mirror-only Fly digest recovery: approved Fly destination (HUM_FLY_REGISTRY_APP) is unset.",
       );
     }
-    if (argExpectedFlyApp && argExpectedFlyApp !== envApprovedFlyApp) {
+    if (hasExplicitExpectedFlyApp && argExpectedFlyApp !== envApprovedFlyApp) {
       throw new Error(
         `Approved Fly destination mismatch: --expected-fly-app "${argExpectedFlyApp}" does not match HUM_FLY_REGISTRY_APP "${envApprovedFlyApp}".`,
       );
@@ -373,7 +384,7 @@ export function buildFlyDigestRecoveryMirrorPlan({
   } else {
     if (
       envApprovedFlyApp &&
-      argExpectedFlyApp &&
+      hasExplicitExpectedFlyApp &&
       argExpectedFlyApp !== envApprovedFlyApp
     ) {
       throw new Error(
@@ -389,10 +400,8 @@ export function buildFlyDigestRecoveryMirrorPlan({
     );
   }
   const validatedExpectedFlyApp = validateFlyAppName(rawExpectedFlyApp);
-  const rawFlyApp =
-    typeof flyApp === "string" && flyApp.trim()
-      ? flyApp.trim()
-      : validatedExpectedFlyApp;
+  const hasExplicitFlyApp = flyApp !== null && flyApp !== undefined;
+  const rawFlyApp = hasExplicitFlyApp ? flyApp : validatedExpectedFlyApp;
   const validatedFlyApp = validateFlyAppName(rawFlyApp);
   if (validatedFlyApp !== validatedExpectedFlyApp) {
     throw new Error(
