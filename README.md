@@ -72,6 +72,32 @@ Anyone who scans a QR label can send a request. Hum allows at most 30 of them an
 
 To push notifications to phones, set `HUM_PUSH_RELAY_URL` to the Hum push relay and `HUM_PUSH_RELAY_KEY` to this install's relay key. Without both, Hum sends no pushes and the inbox works as before. The relay sees only a phone's push token and a random wake ID: the phone fetches the words from this server. A company Admin can switch to sealed text, which travels encrypted to a key only that phone holds, or turn push off, with `PUT /api/push/mode` (there is no screen for it yet).
 
+### Run Hum in a local container
+
+Build one image containing the production server and built web app:
+
+```sh
+docker build -t hum:local .
+```
+
+Create the `hum_owner` and `hum_app` roles in PostgreSQL as shown above, then run migrations as `hum_owner` using the same image:
+
+```sh
+docker run --rm \
+  -e DATABASE_URL=postgres://hum_owner:owner-password@host.docker.internal:5432/hum \
+  hum:local node packages/db/src/cli.ts migrate
+```
+
+Start Hum as `hum_app` on one mapped port:
+
+```sh
+docker run --rm -p 4000:4000 \
+  -e DATABASE_URL=postgres://hum_app:app-password@host.docker.internal:5432/hum \
+  hum:local
+```
+
+Open `http://127.0.0.1:4000` for the web app and `http://127.0.0.1:4000/health` for the server health check. If PostgreSQL runs in another container on a shared Docker network, pass that network with `--network` and use its service name instead of `host.docker.internal`. Pass `DATABASE_URL` and any optional keys (`HUM_AI_SECRET_KEY`, `HUM_MAIL_SECRET_KEY`, `HUM_PUBLIC_URL`, `HUM_TRUSTED_PROXY`) at runtime; the image contains no credentials or local `.env` files.
+
 ### Restart Hum when it exits
 
 Hum exits on purpose when it can't reach its database at start, because it can't confirm its login is safe. It prints one line saying why: the database at host:port didn't answer, refused the password or the login, has no database by that name, or is still starting up. The line never shows the password or the full `DATABASE_URL`. Run Hum under a host that restarts it after a pause, so it comes up once the database does.
