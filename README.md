@@ -140,11 +140,18 @@ The repository root `docker-compose.yml` is the development database entry point
    cp deploy/self-host/.env.example deploy/self-host/.env
    ```
 
-2. Build the local Hum image (or set `HUM_IMAGE` in `deploy/self-host/.env` to an image you already built with `docker build -t hum:local .`):
+2. Get the Hum image:
+   - **Pinned release image (recommended):** set `HUM_IMAGE=<registry>/<image>@sha256:<oci-manifest-digest>` in `deploy/self-host/.env` (for a private GHCR package, sign in first with `docker login ghcr.io` using a classic GitHub PAT with `read:packages`; fine-grained PATs are not supported by GHCR), then pull the stack images:
 
-   ```sh
-   docker compose -f deploy/self-host/compose.yml build
-   ```
+     ```sh
+     docker compose -f deploy/self-host/compose.yml pull
+     ```
+
+   - **Local source build:** leave `HUM_IMAGE=hum:local` and build the image locally (or set `HUM_IMAGE` to a local tag you built with `docker build -t hum:local .`):
+
+     ```sh
+     docker compose -f deploy/self-host/compose.yml build
+     ```
 
 3. Initialize PostgreSQL roles (`hum_owner` and `hum_app`) and apply migrations as `hum_owner`:
 
@@ -152,10 +159,10 @@ The repository root `docker-compose.yml` is the development database entry point
    docker compose -f deploy/self-host/compose.yml run --rm migrate
    ```
 
-4. Start PostgreSQL, Hum and Caddy:
+4. Start PostgreSQL, Hum and Caddy without rebuilding:
 
    ```sh
-   docker compose -f deploy/self-host/compose.yml up -d
+   docker compose -f deploy/self-host/compose.yml up -d --wait --no-build
    ```
 
 In the default stack, PostgreSQL (`5432`) and Hum (`4000`) stay on the internal Compose network with no published host ports. Only Caddy publishes ports (`127.0.0.1:8080` and `127.0.0.1:8443` by default), serving the web app at `http://127.0.0.1:8080` and the database-backed health check at `http://127.0.0.1:8080/health`. On a public host with automatic HTTPS, set `HUM_SITE_ADDRESS=hum.example.com`, `HUM_BIND_ADDRESS=0.0.0.0`, `HUM_HTTP_PORT=80`, `HUM_HTTPS_PORT=443`, and `HUM_PUBLIC_URL=https://hum.example.com` in `deploy/self-host/.env`. Database data persists in the `postgres_data` volume across restarts (`docker compose -f deploy/self-host/compose.yml down` keeps volumes; `down -v` removes them).
