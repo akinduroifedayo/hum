@@ -1,0 +1,394 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+
+import {
+  assertCiOnlyPublishContext,
+  assertTagMatchesHead,
+  buildPublishPlan,
+  summarizePublishMetadata,
+  validatePlatforms,
+  validateRegistry,
+  validateRepository,
+} from "./release-oci-publish.mjs";
+
+const REPO_ROOT = path.resolve(
+  path.dirname(fileURLToPath(import.meta.url)),
+  "..",
+);
+
+const SAMPLE_REVISION = "3ccfb83492764d62c467e40eea6b4423b8457d1c";
+const SAMPLE_CREATED = "2026-12-16T17:25:41Z";
+const SAMPLE_INDEX_DIGEST = `sha256:${"a".repeat(64)}`;
+const SAMPLE_MANIFEST_DIGEST = `sha256:${"b".repeat(64)}`;
+const SAMPLE_CONFIG_DIGEST = `sha256:${"c".repeat(64)}`;
+
+function makeCiTagEnv(overrides = {}) {
+  return {
+    GITHUB_ACTIONS: "true",
+    GITHUB_EVENT_NAME: "push",
+    GITHUB_REF_TYPE: "tag",
+    GITHUB_REF: "refs/tags/v0.1.0-ashburn.1",
+    GITHUB_SHA: SAMPLE_REVISION,
+    GITHUB_REPOSITORY: "akinduroifedayo/hum",
+    GITHUB_WORKFLOW: "Release Image (Private OCI)",
+    GITHUB_RUN_ID: "90000001",
+    GITHUB_RUN_ATTEMPT: "1",
+    GITHUB_ACTOR: "akinduroifedayo",
+    ...overrides,
+  };
+}
+
+test("publish validators restrict registry to ghcr.io and validate repo and multi-arch platforms", () => {
+  assert.equal(validateRegistry("ghcr.io"), "ghcr.io");
+  assert.throws(() => validateRegistry("docker.io"));
+  assert.throws(() => validateRegistry("registry.fly.io"));
+
+  assert.equal(
+    validateRepository("AkinduroIfedayo/Hum"),
+    "akinduroifedayo/hum",
+  );
+  assert.throws(() => validateRepository("hum"));
+  assert.throws(() => validateRepository("owner/repo/extra"));
+
+  assert.deepEqual(validatePlatforms("linux/amd64,linux/arm64"), [
+    "linux/amd64",
+    "linux/arm64",
+  ]);
+  assert.deepEqual(validatePlatforms(["linux/amd64"]), ["linux/amd64"]);
+  assert.throws(() => validatePlatforms(""));
+  assert.throws(() => validatePlatforms("linux/amd64,linux/amd64"));
+  assert.throws(() => validatePlatforms("linux/amd64,darwin"));
+});
+
+test("assertCiOnlyPublishContext enforces CI-only tag push provenance and blocks PRs or branches", () => {
+  const ctx = assertCiOnlyPublishContext(makeCiTagEnv());
+  assert.equal(ctx.tagVersion, "v0.1.0-ashburn.1");
+  assert.equal(ctx.sha, SAMPLE_REVISION);
+  assert.equal(ctx.repository, "akinduroifedayo/hum");
+
+  // Non-CI local environment must be rejected.
+  assert.throws(
+    () =>
+      assertCiOnlyPublishContext(makeCiTagEnv({ GITHUB_ACTIONS: undefined })),
+    /CI-only provenance violation/,
+  );
+
+  // Pull request and workflow_dispatch events must be rejected.
+  assert.throws(
+    () =>
+      assertCiOnlyPublishContext(
+        makeCiTagEnv({ GITHUB_EVENT_NAME: "pull_request" }),
+      ),
+    /Refusing to publish on event "pull_request"/,
+  );
+  assert.throws(
+    () =>
+      assertCiOnlyPublishContext(
+        makeCiTagEnv({ GITHUB_EVENT_NAME: "workflow_dispatch" }),
+      ),
+    /Refusing to publish on event "workflow_dispatch"/,
+  );
+
+  // Branch push must be rejected.
+  assert.throws(
+    () =>
+      assertCiOnlyPublishContext(
+        makeCiTagEnv({
+          GITHUB_REF_TYPE: "branch",
+          GITHUB_REF: "refs/heads/main",
+        }),
+      ),
+    /Publishing requires a Git tag ref/,
+  );
+
+  // Non-SemVer tag must be rejected.
+  assert.throws(
+    () =>
+      assertCiOnlyPublishContext(
+        makeCiTagEnv({ GITHUB_REF: "refs/tags/latest" }),
+      ),
+    /Invalid release version/,
+  );
+});
+
+test("buildPublishPlan generates dry-run local OCI plan without --push and CI-only multi-arch plan with --push", () => {
+  const dryPlan = buildPublishPlan({
+    publish: false,
+    version: "v0.1.0-ashburn.1",
+    revision: SAMPLE_REVISION,
+    created: SAMPLE_CREATED,
+    outputDir: "/tmp/hum-publish-dry-test",
+    env: {},
+  });
+
+  assert.equal(dryPlan.publishEnabled, false);
+  assert.equal(dryPlan.publishMode, "dry-run-local-oci");
+  assert.equal(dryPlan.visibility, "private");
+  assert.deepEqual(dryPlan.targetPlatforms, ["linux/amd64"]);
+  assert.equal(
+    dryPlan.imageReference,
+    "ghcr.io/akinduroifedayo/hum:v0.1.0-ashburn.1",
+  );
+  assert.ok(!dryPlan.buildCommand.includes("--push"));
+  assert.ok(
+    dryPlan.buildCommand.some((arg) => arg.startsWith("type=oci,dest=")),
+  );
+  assert.ok(
+    dryPlan.buildCommand.some((arg) =>
+      arg.startsWith("manifest:org.opencontainers.image.revision="),
+    ),
+  );
+
+  const ciPlan = buildPublishPlan({
+    publish: true,
+    created: SAMPLE_CREATED,
+    outputDir: "/tmp/hum-publish-ci-test",
+    env: makeCiTagEnv(),
+  });
+
+  assert.equal(ciPlan.publishEnabled, true);
+  assert.equal(ciPlan.publishMode, "ci-private-ghcr");
+  assert.equal(ciPlan.visibility, "private");
+  assert.deepEqual(ciPlan.targetPlatforms, ["linux/amd64", "linux/arm64"]);
+  assert.equal(
+    ciPlan.imageReference,
+    "ghcr.io/akinduroifedayo/hum:v0.1.0-ashburn.1",
+  );
+  assert.ok(ciPlan.buildCommand.includes("--push"));
+  assert.ok(ciPlan.buildCommand.includes("--provenance=false"));
+  assert.ok(ciPlan.buildCommand.includes("--sbom=false"));
+  assert.ok(
+    ciPlan.buildCommand.some((arg) =>
+      arg.startsWith("index:org.opencontainers.image.version=v0.1.0-ashburn.1"),
+    ),
+  );
+  assert.equal(ciPlan.provenance.ciOnly, true);
+  assert.equal(ciPlan.provenance.runId, "90000001");
+
+  // Version or revision mismatch against CI tag/SHA must fail.
+  assert.throws(
+    () =>
+      buildPublishPlan({
+        publish: true,
+        version: "v9.9.9",
+        created: SAMPLE_CREATED,
+        env: makeCiTagEnv(),
+      }),
+    /Version mismatch/,
+  );
+  assert.throws(
+    () =>
+      buildPublishPlan({
+        publish: true,
+        revision: "0".repeat(40),
+        created: SAMPLE_CREATED,
+        env: makeCiTagEnv(),
+      }),
+    /Revision mismatch/,
+  );
+});
+
+test("summarizePublishMetadata emits immutable digest references for multi-arch and single-arch builds", () => {
+  const multiPlan = buildPublishPlan({
+    publish: true,
+    created: SAMPLE_CREATED,
+    outputDir: "/tmp/hum-publish-meta-multi",
+    env: makeCiTagEnv(),
+  });
+  const multiSummary = summarizePublishMetadata({
+    plan: multiPlan,
+    metadataJson: {
+      "containerimage.digest": SAMPLE_INDEX_DIGEST,
+      "image.name": "ghcr.io/akinduroifedayo/hum:v0.1.0-ashburn.1",
+      "containerimage.descriptor": {
+        mediaType: "application/vnd.oci.image.index.v1+json",
+        digest: SAMPLE_INDEX_DIGEST,
+      },
+    },
+  });
+
+  assert.equal(multiSummary.digestKind, "oci-image-index");
+  assert.equal(multiSummary.ociDigest, SAMPLE_INDEX_DIGEST);
+  assert.equal(
+    multiSummary.immutableDigestReference,
+    `ghcr.io/akinduroifedayo/hum@${SAMPLE_INDEX_DIGEST}`,
+  );
+  assert.match(
+    multiSummary.downstreamTemplates.selfHostByDigest,
+    new RegExp(
+      `HUM_IMAGE=ghcr\\.io/akinduroifedayo/hum@${SAMPLE_INDEX_DIGEST}`,
+    ),
+  );
+
+  const singlePlan = buildPublishPlan({
+    publish: true,
+    platforms: "linux/amd64",
+    created: SAMPLE_CREATED,
+    outputDir: "/tmp/hum-publish-meta-single",
+    env: makeCiTagEnv(),
+  });
+  const singleSummary = summarizePublishMetadata({
+    plan: singlePlan,
+    metadataJson: {
+      "containerimage.digest": SAMPLE_MANIFEST_DIGEST,
+      "containerimage.config.digest": SAMPLE_CONFIG_DIGEST,
+      "image.name": "ghcr.io/akinduroifedayo/hum:v0.1.0-ashburn.1",
+      "containerimage.descriptor": {
+        mediaType: "application/vnd.oci.image.manifest.v1+json",
+        digest: SAMPLE_MANIFEST_DIGEST,
+      },
+    },
+  });
+
+  assert.equal(singleSummary.digestKind, "oci-image-manifest");
+  assert.equal(singleSummary.ociDigest, SAMPLE_MANIFEST_DIGEST);
+  assert.equal(singleSummary.imageConfigDigest, SAMPLE_CONFIG_DIGEST);
+
+  // Reject malformed digest, mismatched image name, or identical config/manifest digest.
+  assert.throws(
+    () =>
+      summarizePublishMetadata({
+        plan: multiPlan,
+        metadataJson: { "containerimage.digest": "not-a-digest" },
+      }),
+    /Invalid or missing containerimage\.digest/,
+  );
+  assert.throws(
+    () =>
+      summarizePublishMetadata({
+        plan: multiPlan,
+        metadataJson: {
+          "containerimage.digest": SAMPLE_INDEX_DIGEST,
+          "image.name": "ghcr.io/other/repo:v0.1.0-ashburn.1",
+        },
+      }),
+    /does not include planned reference/,
+  );
+  assert.throws(
+    () =>
+      summarizePublishMetadata({
+        plan: singlePlan,
+        metadataJson: {
+          "containerimage.digest": SAMPLE_MANIFEST_DIGEST,
+          "containerimage.config.digest": SAMPLE_MANIFEST_DIGEST,
+          "image.name": "ghcr.io/akinduroifedayo/hum:v0.1.0-ashburn.1",
+        },
+      }),
+    /must be distinct from the OCI image config digest/,
+  );
+});
+
+test("assertTagMatchesHead verifies annotated and lightweight tags match HEAD and rejects mismatched or missing tags", () => {
+  const repoDir = mkdtempSync(path.join(tmpdir(), "hum-oci-tag-guard-"));
+  try {
+    const git = (args) =>
+      execFileSync("git", args, { cwd: repoDir, encoding: "utf8" }).trim();
+    git(["init"]);
+    git(["config", "user.email", "test@northwind.example"]);
+    git(["config", "user.name", "Northwind Test"]);
+    writeFileSync(path.join(repoDir, "a.txt"), "one\n");
+    git(["add", "a.txt"]);
+    git(["commit", "-m", "first"]);
+    const firstSha = git(["rev-parse", "HEAD"]);
+    git(["tag", "v0.1.0-old.1"]);
+
+    writeFileSync(path.join(repoDir, "a.txt"), "two\n");
+    git(["add", "a.txt"]);
+    git(["commit", "-m", "second"]);
+    const headSha = git(["rev-parse", "HEAD"]);
+    git(["tag", "-a", "v0.1.0-ashburn.1", "-m", "Ashburn test candidate"]);
+
+    // Annotated tag pointing at HEAD succeeds.
+    assert.deepEqual(
+      assertTagMatchesHead({
+        version: "v0.1.0-ashburn.1",
+        revision: headSha,
+        repoRoot: repoDir,
+      }),
+      {
+        tagRef: "refs/tags/v0.1.0-ashburn.1",
+        revision: headSha,
+      },
+    );
+
+    // Older tag pointing to previous commit fails.
+    assert.notEqual(firstSha, headSha);
+    assert.throws(
+      () =>
+        assertTagMatchesHead({
+          version: "v0.1.0-old.1",
+          revision: headSha,
+          repoRoot: repoDir,
+        }),
+      /Tag\/revision mismatch/,
+    );
+
+    // Missing tag fails.
+    assert.throws(
+      () =>
+        assertTagMatchesHead({
+          version: "v0.1.0-missing.1",
+          revision: headSha,
+          repoRoot: repoDir,
+        }),
+      /does not exist/,
+    );
+  } finally {
+    rmSync(repoDir, { recursive: true, force: true });
+  }
+});
+
+test("release-image workflow enforces tag-only private GHCR publish, test gate, least-privilege permissions, and no PR publish", () => {
+  const workflow = readFileSync(
+    path.join(REPO_ROOT, ".github/workflows/release-image.yml"),
+    "utf8",
+  );
+
+  // Trigger boundaries: SemVer v* tags + manual dry-run only; never PRs, branches, releases, or schedules.
+  assert.match(
+    workflow,
+    /^\s*push:\n\s*tags:\n\s*-\s*"v\[0-9\]\+\.\[0-9\]\+\.\[0-9\]\+"/m,
+  );
+  assert.match(workflow, /^\s*workflow_dispatch:/m);
+  assert.doesNotMatch(workflow, /^\s*branches:/m);
+  assert.doesNotMatch(workflow, /^\s*pull_request:/m);
+  assert.doesNotMatch(workflow, /^\s*pull_request_target:/m);
+  assert.doesNotMatch(workflow, /^\s*release:/m);
+  assert.doesNotMatch(workflow, /^\s*schedule:/m);
+
+  // Least-privilege permissions: top-level contents: read; packages: write scoped only to publish-private-oci; never contents: write.
+  assert.match(workflow, /^permissions:\n\s*contents:\s*read$/m);
+  assert.doesNotMatch(workflow, /contents:\s*write/);
+  const packagesWriteMatches = workflow.match(/packages:\s*write/g) ?? [];
+  assert.equal(
+    packagesWriteMatches.length,
+    1,
+    "packages: write must appear only once, scoped to publish-private-oci",
+  );
+
+  // Test gate precedes both dry-run and publish jobs.
+  assert.match(workflow, /^\s*test:\n/m);
+  assert.match(workflow, /run:\s*pnpm check/);
+  assert.match(
+    workflow,
+    /build-oci-dry-run:\n\s*if:\s*github\.event_name == 'workflow_dispatch'\n\s*needs:\s*test/m,
+  );
+  assert.match(
+    workflow,
+    /publish-private-oci:\n\s*if:\s*github\.event_name == 'push' && github\.ref_type == 'tag' && startsWith\(github\.ref, 'refs\/tags\/v'\)\n\s*needs:\s*test/m,
+  );
+
+  // Private GHCR only; no Fly deploy, no public GitHub Release, no artifact upload.
+  assert.match(workflow, /registry:\s*ghcr\.io/);
+  assert.match(workflow, /scripts\/release-oci-publish\.mjs plan/);
+  assert.match(workflow, /scripts\/release-oci-publish\.mjs publish/);
+  assert.doesNotMatch(workflow, /\bfly(?:ctl)?\s+deploy\b/);
+  assert.doesNotMatch(workflow, /\bgh\s+release\b/);
+  assert.doesNotMatch(workflow, /actions\/upload-artifact/);
+  assert.doesNotMatch(workflow, /docker\.io/);
+});

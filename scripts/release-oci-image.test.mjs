@@ -217,21 +217,17 @@ test("inspectOciLayoutDir verifies blob digests and distinguishes OCI manifest d
   }
 });
 
-test("release-image workflow keeps publishing off and has no automatic triggers", () => {
+test("release-image workflow keeps dry-run workflow_dispatch wired to scripts/release-oci-image.mjs", () => {
   const workflow = readFileSync(
     path.join(REPO_ROOT, ".github/workflows/release-image.yml"),
     "utf8",
   );
 
   assert.match(workflow, /^\s*workflow_dispatch:/m);
-  assert.doesNotMatch(workflow, /^\s*push:/m);
+  assert.doesNotMatch(workflow, /^\s*pull_request:/m);
   assert.doesNotMatch(workflow, /^\s*release:/m);
   assert.doesNotMatch(workflow, /^\s*schedule:/m);
-  assert.doesNotMatch(workflow, /^\s*pull_request:/m);
-  assert.match(workflow, /^\s*contents:\s*read$/m);
-  assert.doesNotMatch(workflow, /packages:\s*write/);
-  assert.doesNotMatch(workflow, /--push\b/);
-  assert.doesNotMatch(workflow, /\bdocker\s+push\b/);
+  assert.match(workflow, /^permissions:\n\s*contents:\s*read$/m);
   assert.doesNotMatch(workflow, /\bfly(?:ctl)?\s+deploy\b/);
   assert.doesNotMatch(workflow, /\bgh\s+release\b/);
   assert.doesNotMatch(workflow, /actions\/upload-artifact/);

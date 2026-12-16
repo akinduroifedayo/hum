@@ -98,11 +98,12 @@ docker run --rm -p 4000:4000 \
 
 Open `http://127.0.0.1:4000` for the web app and `http://127.0.0.1:4000/health` for the server health check. If PostgreSQL runs in another container on a shared Docker network, pass that network with `--network` and use its service name instead of `host.docker.internal`. Pass `DATABASE_URL` and any optional keys (`HUM_AI_SECRET_KEY`, `HUM_MAIL_SECRET_KEY`, `HUM_PUBLIC_URL`, `HUM_TRUSTED_PROXY`) at runtime; the image contains no credentials or local `.env` files.
 
-### Build a versioned OCI release image (local, no publish)
+### Build a versioned OCI release image (local dry-run and CI-only private publish)
 
-Hum builds one immutable OCI image from the repository root `Dockerfile` for both self-host Compose and future Hum Cloud staging. Release versions use SemVer tags with a leading `v` (for example `v0.1.0` or `v0.1.0-local.1`). Automatic tag publishing, external registry pushes, and Fly deployments are currently off.
+Hum builds one immutable OCI image from the repository root `Dockerfile` for both self-host Compose and Hum Cloud staging (`specs/hum-cloud.md`). Release versions use SemVer tags with a leading `v` (for example `v0.1.0` or `v0.1.0-local.1`).
 
-Plan or build a private local OCI archive with OCI metadata labels (`org.opencontainers.image.version`, `org.opencontainers.image.revision`, `org.opencontainers.image.created`):
+- **CI-only private tagged publish (`.github/workflows/release-image.yml` + `scripts/release-oci-publish.mjs`):** Pushing a SemVer `v*` tag runs the `test` job (`pnpm check`), verifies CI-only provenance and tag-to-`HEAD` integrity, pushes one private multi-arch (`linux/amd64,linux/arm64`) OCI image to `ghcr.io/<owner>/<repo>:<tag>` (inheriting private repository visibility), and writes the immutable `ghcr.io/<owner>/<repo>@sha256:...` digest to `publish-summary.json` and the job summary. Pull requests, branch pushes, and manual `workflow_dispatch` runs never publish; Fly deployments stay outside CI.
+- **Local dry-run / inspection (`scripts/release-oci-image.mjs`):** Plan or build a private local OCI archive with OCI metadata labels (`org.opencontainers.image.version`, `org.opencontainers.image.revision`, `org.opencontainers.image.created`):
 
 ```sh
 node scripts/release-oci-image.mjs plan \
