@@ -33,7 +33,37 @@ const DEFAULT_DRY_RUN_PLATFORMS = ["linux/amd64"];
 const REPOSITORY_PATTERN = /^[a-z0-9-]+(?:\/[a-z0-9._-]+)$/;
 const FLY_APP_PATTERN = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 const DIGEST_PATTERN = /^sha256:[0-9a-f]{64}$/;
+const RUN_ID_PATTERN = /^[1-9][0-9]*$/;
 const TAG_REF_PREFIX = "refs/tags/";
+const MAIN_BRANCH_REF = "refs/heads/main";
+const RELEASE_IMAGE_WORKFLOW_PATH = ".github/workflows/release-image.yml";
+const RELEASE_PUBLISH_JOB_NAME = "publish-private-oci";
+const GITHUB_API_BASE_URL = "https://api.github.com";
+
+export function validateDigest(digest) {
+  const normalized = typeof digest === "string" ? digest.trim() : "";
+  if (!DIGEST_PATTERN.test(normalized)) {
+    throw new Error(
+      `Invalid OCI digest "${digest}". Expected "sha256:<64-lowercase-hex>".`,
+    );
+  }
+  return normalized;
+}
+
+export function validateRunId(runId) {
+  const normalized =
+    typeof runId === "number" && Number.isSafeInteger(runId)
+      ? String(runId)
+      : typeof runId === "string"
+        ? runId.trim()
+        : "";
+  if (!RUN_ID_PATTERN.test(normalized)) {
+    throw new Error(
+      `Invalid GitHub Actions run ID "${runId}". Expected a positive integer run ID.`,
+    );
+  }
+  return normalized;
+}
 
 export function validateFlyAppName(appName) {
   if (typeof appName !== "string" || !FLY_APP_PATTERN.test(appName)) {
@@ -120,6 +150,358 @@ export function assertCiOnlyPublishContext(env = process.env) {
     runAttempt: env.GITHUB_RUN_ATTEMPT ?? null,
     ref,
     actor: env.GITHUB_ACTOR ?? null,
+  };
+}
+
+export function assertTagMatchesRevision({
+  version,
+  sourceRevision,
+  repoRoot = REPO_ROOT,
+}) {
+  const validatedVersion = validateVersion(version);
+  const validatedRevision = validateRevision(sourceRevision);
+  const tagRef = `${TAG_REF_PREFIX}${validatedVersion}`;
+  let tagRevision;
+  try {
+    tagRevision = execFileSync("git", ["rev-list", "-n", "1", tagRef], {
+      cwd: repoRoot,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+    }).trim();
+  } catch {
+    throw new Error(
+      `Release tag "${tagRef}" does not exist in the checked-out repository.`,
+    );
+  }
+  if (tagRevision !== validatedRevision) {
+    throw new Error(
+      `Tag/revision mismatch: ${tagRef} points to ${tagRevision}, expected ${validatedRevision}.`,
+    );
+  }
+  return {
+    tagRef,
+    revision: validatedRevision,
+  };
+}
+
+export function assertCiOnlyMirrorDispatchContext(env = process.env) {
+  if (env.GITHUB_ACTIONS !== "true") {
+    throw new Error(
+      "CI-only provenance violation: mirror-only Fly digest recovery is only permitted inside GitHub Actions (GITHUB_ACTIONS=true).",
+    );
+  }
+  if (env.GITHUB_EVENT_NAME !== "workflow_dispatch") {
+    throw new Error(
+      `Refusing mirror-only Fly digest recovery on event "${env.GITHUB_EVENT_NAME ?? ""}". Expected "workflow_dispatch".`,
+    );
+  }
+  if (env.GITHUB_REF !== MAIN_BRANCH_REF) {
+    throw new Error(
+      `Refusing mirror-only Fly digest recovery on ref "${env.GITHUB_REF ?? ""}". Expected exact "${MAIN_BRANCH_REF}".`,
+    );
+  }
+  const repository = validateRepository(env.GITHUB_REPOSITORY ?? "");
+  return {
+    repository,
+    ref: env.GITHUB_REF,
+    workflow: env.GITHUB_WORKFLOW ?? "Mirror Release Digest to Fly Registry",
+    runId: env.GITHUB_RUN_ID ?? null,
+    runAttempt: env.GITHUB_RUN_ATTEMPT ?? null,
+    actor: env.GITHUB_ACTOR ?? null,
+  };
+}
+
+export function assertCompletedReleaseRun({
+  runJson,
+  jobsJson,
+  version,
+  sourceRevision,
+  sourceRunId,
+}) {
+  const validatedVersion = validateVersion(version);
+  const validatedRevision = validateRevision(sourceRevision);
+  const validatedRunId = validateRunId(sourceRunId);
+  if (!runJson || typeof runJson !== "object") {
+    throw new Error("Completed release run response must be a JSON object.");
+  }
+  if (runJson.id !== undefined && String(runJson.id) !== validatedRunId) {
+    throw new Error(
+      `Original release run ID mismatch: expected ${validatedRunId}, got ${runJson.id}.`,
+    );
+  }
+  if (runJson.path !== RELEASE_IMAGE_WORKFLOW_PATH) {
+    throw new Error(
+      `Refusing mirror recovery: run ${validatedRunId} belongs to workflow "${runJson.path ?? ""}", expected "${RELEASE_IMAGE_WORKFLOW_PATH}".`,
+    );
+  }
+  if (runJson.event !== "push") {
+    throw new Error(
+      `Refusing mirror recovery: run ${validatedRunId} event is "${runJson.event ?? ""}", expected "push".`,
+    );
+  }
+  if (runJson.head_branch !== validatedVersion) {
+    throw new Error(
+      `Refusing mirror recovery: run ${validatedRunId} head_branch is "${runJson.head_branch ?? ""}", expected "${validatedVersion}".`,
+    );
+  }
+  if (runJson.head_sha !== validatedRevision) {
+    throw new Error(
+      `Refusing mirror recovery: run ${validatedRunId} head_sha is "${runJson.head_sha ?? ""}", expected "${validatedRevision}".`,
+    );
+  }
+  if (runJson.status !== "completed" || runJson.conclusion !== "success") {
+    throw new Error(
+      `Refusing mirror recovery: run ${validatedRunId} is not a completed successful run (status="${runJson.status ?? ""}", conclusion="${runJson.conclusion ?? ""}").`,
+    );
+  }
+  const jobs = Array.isArray(jobsJson?.jobs) ? jobsJson.jobs : null;
+  if (!jobs) {
+    throw new Error(
+      `Refusing mirror recovery: unable to inspect jobs for run ${validatedRunId}.`,
+    );
+  }
+  const publishJob = jobs.find((job) => job?.name === RELEASE_PUBLISH_JOB_NAME);
+  if (
+    publishJob?.status !== "completed" ||
+    publishJob?.conclusion !== "success"
+  ) {
+    throw new Error(
+      `Refusing mirror recovery: job "${RELEASE_PUBLISH_JOB_NAME}" in run ${validatedRunId} did not complete successfully (status="${publishJob?.status ?? "missing"}", conclusion="${publishJob?.conclusion ?? "missing"}").`,
+    );
+  }
+  return {
+    status: "verified-completed-release-run",
+    sourceRunId: validatedRunId,
+    workflowPath: runJson.path,
+    event: runJson.event,
+    headBranch: runJson.head_branch,
+    headSha: runJson.head_sha,
+    conclusion: runJson.conclusion,
+    publishJobName: publishJob.name,
+    publishJobStatus: publishJob.status,
+    publishJobConclusion: publishJob.conclusion,
+  };
+}
+
+export async function verifyCompletedReleaseRun({
+  repository,
+  sourceRunId,
+  version,
+  sourceRevision,
+  token,
+  apiBaseUrl = GITHUB_API_BASE_URL,
+}) {
+  if (!token) {
+    throw new Error(
+      "Missing GITHUB_TOKEN: required to verify the completed original release run before mirroring.",
+    );
+  }
+  const validatedRepository = validateRepository(repository);
+  const validatedRunId = validateRunId(sourceRunId);
+  const baseUrl = apiBaseUrl.replace(/\/+$/, "");
+  const headers = {
+    Accept: "application/vnd.github+json",
+    Authorization: `Bearer ${token}`,
+    "X-GitHub-Api-Version": "2022-11-28",
+  };
+  const runResp = await fetch(
+    `${baseUrl}/repos/${validatedRepository}/actions/runs/${validatedRunId}`,
+    { headers },
+  );
+  if (!runResp.ok) {
+    throw new Error(
+      `Failed to read original release run ${validatedRunId} for ${validatedRepository} (HTTP ${runResp.status}).`,
+    );
+  }
+  const runJson = await runResp.json();
+  const jobsResp = await fetch(
+    `${baseUrl}/repos/${validatedRepository}/actions/runs/${validatedRunId}/jobs?per_page=100`,
+    { headers },
+  );
+  if (!jobsResp.ok) {
+    throw new Error(
+      `Failed to read jobs for original release run ${validatedRunId} (HTTP ${jobsResp.status}).`,
+    );
+  }
+  const jobsJson = await jobsResp.json();
+  return assertCompletedReleaseRun({
+    runJson,
+    jobsJson,
+    version,
+    sourceRevision,
+    sourceRunId: validatedRunId,
+  });
+}
+
+export function buildFlyDigestRecoveryMirrorPlan({
+  version,
+  ociDigest,
+  sourceRevision,
+  sourceRunId,
+  flyApp = null,
+  expectedFlyApp = null,
+  repository = null,
+  outputDir = null,
+  enabled = false,
+  env = process.env,
+}) {
+  const validatedVersion = validateVersion(version);
+  const validatedDigest = validateDigest(ociDigest);
+  const validatedRevision = validateRevision(sourceRevision);
+  const validatedRunId = validateRunId(sourceRunId);
+
+  const rawExpectedFlyApp = expectedFlyApp ?? env.HUM_FLY_REGISTRY_APP ?? "";
+  if (typeof rawExpectedFlyApp !== "string" || !rawExpectedFlyApp.trim()) {
+    throw new Error(
+      "Refusing mirror-only Fly digest recovery: approved Fly destination (HUM_FLY_REGISTRY_APP) is unset.",
+    );
+  }
+  const validatedExpectedFlyApp = validateFlyAppName(rawExpectedFlyApp.trim());
+  const rawFlyApp =
+    typeof flyApp === "string" && flyApp.trim()
+      ? flyApp.trim()
+      : validatedExpectedFlyApp;
+  const validatedFlyApp = validateFlyAppName(rawFlyApp);
+  if (validatedFlyApp !== validatedExpectedFlyApp) {
+    throw new Error(
+      `Fly destination mismatch: requested "${validatedFlyApp}" does not match approved destination "${validatedExpectedFlyApp}".`,
+    );
+  }
+
+  let ciContext = null;
+  if (enabled) {
+    if (env.HUM_FLY_REGISTRY_MIRROR_ENABLED !== "true") {
+      throw new Error(
+        `Refusing mirror-only Fly digest recovery: HUM_FLY_REGISTRY_MIRROR_ENABLED must be "true", got "${env.HUM_FLY_REGISTRY_MIRROR_ENABLED ?? ""}".`,
+      );
+    }
+    ciContext = assertCiOnlyMirrorDispatchContext(env);
+  }
+
+  const validatedRepository = validateRepository(
+    repository ??
+      ciContext?.repository ??
+      env.GITHUB_REPOSITORY ??
+      DEFAULT_REPOSITORY,
+  );
+  const resolvedOutputDir = path.resolve(
+    outputDir ?? path.join(REPO_ROOT, ".hum", "release-oci", validatedVersion),
+  );
+  const sourceTagReference = `${DEFAULT_REGISTRY}/${validatedRepository}:${validatedVersion}`;
+  const sourceDigestReference = `${DEFAULT_REGISTRY}/${validatedRepository}@${validatedDigest}`;
+  const destinationTagReference = `${FLY_REGISTRY}/${validatedFlyApp}:${validatedVersion}`;
+  const destinationDigestReference = `${FLY_REGISTRY}/${validatedFlyApp}@${validatedDigest}`;
+  const sourceInspectTagCommand = [
+    "skopeo",
+    "inspect",
+    "--format",
+    "{{.Digest}}",
+    `docker://${sourceTagReference}`,
+  ];
+  const sourceInspectDigestCommand = [
+    "skopeo",
+    "inspect",
+    "--format",
+    "{{.Digest}}",
+    `docker://${sourceDigestReference}`,
+  ];
+  const copyCommand = [
+    "skopeo",
+    "copy",
+    "--all",
+    "--preserve-digests",
+    `docker://${sourceDigestReference}`,
+    `docker://${destinationTagReference}`,
+  ];
+  const inspectCommand = [
+    "skopeo",
+    "inspect",
+    "--format",
+    "{{.Digest}}",
+    `docker://${destinationTagReference}`,
+  ];
+
+  return {
+    enabled: Boolean(enabled),
+    mode: "mirror-fly-digest-recovery",
+    status: enabled
+      ? "ready-ci-digest-recovery-copy"
+      : "dry-run-digest-recovery-plan",
+    ciOnly: true,
+    noRebuild: true,
+    noGhcrWrite: true,
+    preserveDigests: true,
+    repository: validatedRepository,
+    version: validatedVersion,
+    sourceRevision: validatedRevision,
+    sourceRunId: validatedRunId,
+    destinationRegistry: FLY_REGISTRY,
+    flyApp: validatedFlyApp,
+    approvedFlyApp: validatedExpectedFlyApp,
+    sourceDigest: validatedDigest,
+    sourceTagReference,
+    sourceDigestReference,
+    destinationTagReference,
+    destinationDigestReference,
+    outputDir: resolvedOutputDir,
+    mirrorSummaryPath: path.join(resolvedOutputDir, "fly-mirror-summary.json"),
+    sourceInspectTagCommand,
+    sourceInspectTagCommandString: formatShellCommand(sourceInspectTagCommand),
+    sourceInspectDigestCommand,
+    sourceInspectDigestCommandString: formatShellCommand(
+      sourceInspectDigestCommand,
+    ),
+    copyCommand,
+    copyCommandString: formatShellCommand(copyCommand),
+    inspectCommand,
+    inspectCommandString: formatShellCommand(inspectCommand),
+    provenance: ciContext
+      ? {
+          ciOnly: true,
+          workflow: ciContext.workflow,
+          runId: ciContext.runId,
+          runAttempt: ciContext.runAttempt,
+          ref: ciContext.ref,
+          actor: ciContext.actor,
+        }
+      : {
+          ciOnly: false,
+          workflow: null,
+          runId: null,
+          runAttempt: null,
+          ref: null,
+          actor: null,
+        },
+  };
+}
+
+export function verifySourceDigestAttestation({
+  mirrorPlan,
+  observedSourceTagDigest,
+  observedSourceDigest,
+}) {
+  if (!mirrorPlan || typeof mirrorPlan.sourceDigest !== "string") {
+    throw new Error(
+      "A Fly digest recovery mirror plan is required to verify source digest attestation.",
+    );
+  }
+  const normalizedTagDigest = validateDigest(observedSourceTagDigest);
+  const normalizedImmutableDigest = validateDigest(observedSourceDigest);
+  if (normalizedTagDigest !== mirrorPlan.sourceDigest) {
+    throw new Error(
+      `Source tag digest mismatch for ${mirrorPlan.sourceTagReference}: expected ${mirrorPlan.sourceDigest}, observed ${normalizedTagDigest}.`,
+    );
+  }
+  if (normalizedImmutableDigest !== mirrorPlan.sourceDigest) {
+    throw new Error(
+      `Source immutable digest mismatch for ${mirrorPlan.sourceDigestReference}: expected ${mirrorPlan.sourceDigest}, observed ${normalizedImmutableDigest}.`,
+    );
+  }
+  return {
+    status: "verified-source-digest",
+    sourceTagReference: mirrorPlan.sourceTagReference,
+    sourceDigestReference: mirrorPlan.sourceDigestReference,
+    sourceDigest: mirrorPlan.sourceDigest,
   };
 }
 
@@ -508,6 +890,7 @@ export function assertPrivateGhcrVisibility({
   repositoryPrivate,
   packageStatus,
   packageVisibility,
+  requireExisting = false,
 }) {
   if (repositoryPrivate !== true) {
     throw new Error(
@@ -515,6 +898,11 @@ export function assertPrivateGhcrVisibility({
     );
   }
   if (packageStatus === 404) {
+    if (requireExisting) {
+      throw new Error(
+        "Refusing to mirror: private GHCR package does not exist (HTTP 404).",
+      );
+    }
     return {
       status: "new-private-default",
       visibility: "private",
@@ -536,24 +924,27 @@ export function assertPrivateGhcrVisibility({
   };
 }
 
-async function verifyLivePrivateGhcrTarget({ repository, token }) {
+export async function verifyLivePrivateGhcrTarget({
+  repository,
+  token,
+  requireExisting = false,
+  apiBaseUrl = GITHUB_API_BASE_URL,
+}) {
   if (!token) {
     throw new Error(
       "Missing GITHUB_TOKEN: required to verify repository and GHCR package visibility before publishing.",
     );
   }
   const [owner, pkgName] = validateRepository(repository).split("/");
+  const baseUrl = apiBaseUrl.replace(/\/+$/, "");
   const headers = {
     Accept: "application/vnd.github+json",
     Authorization: `Bearer ${token}`,
     "X-GitHub-Api-Version": "2022-11-28",
   };
-  const repoResp = await fetch(
-    `https://api.github.com/repos/${owner}/${pkgName}`,
-    {
-      headers,
-    },
-  );
+  const repoResp = await fetch(`${baseUrl}/repos/${owner}/${pkgName}`, {
+    headers,
+  });
   if (!repoResp.ok) {
     throw new Error(
       `Failed to read repository visibility for ${owner}/${pkgName} (HTTP ${repoResp.status}).`,
@@ -563,7 +954,7 @@ async function verifyLivePrivateGhcrTarget({ repository, token }) {
   const ownerScope = repoJson.owner?.type === "Organization" ? "orgs" : "users";
   const encodedPkg = encodeURIComponent(pkgName);
   const pkgResp = await fetch(
-    `https://api.github.com/${ownerScope}/${owner}/packages/container/${encodedPkg}`,
+    `${baseUrl}/${ownerScope}/${owner}/packages/container/${encodedPkg}`,
     { headers },
   );
   const pkgJson = pkgResp.ok ? await pkgResp.json() : null;
@@ -571,7 +962,145 @@ async function verifyLivePrivateGhcrTarget({ repository, token }) {
     repositoryPrivate: repoJson.private === true,
     packageStatus: pkgResp.status,
     packageVisibility: pkgJson?.visibility ?? null,
+    requireExisting,
   });
+}
+
+export async function executeFlyDigestRecoveryMirror({
+  version,
+  ociDigest,
+  sourceRevision,
+  sourceRunId,
+  flyApp = null,
+  expectedFlyApp = null,
+  repository = null,
+  outputDir = null,
+  env = process.env,
+  repoRoot = REPO_ROOT,
+  apiBaseUrl = GITHUB_API_BASE_URL,
+}) {
+  const mirrorPlan = buildFlyDigestRecoveryMirrorPlan({
+    version,
+    ociDigest,
+    sourceRevision,
+    sourceRunId,
+    flyApp,
+    expectedFlyApp,
+    repository,
+    outputDir,
+    enabled: true,
+    env,
+  });
+  const tagVerification = assertTagMatchesRevision({
+    version: mirrorPlan.version,
+    sourceRevision: mirrorPlan.sourceRevision,
+    repoRoot,
+  });
+  const token = env.GITHUB_TOKEN ?? env.GH_TOKEN ?? "";
+  const releaseRunVerification = await verifyCompletedReleaseRun({
+    repository: mirrorPlan.repository,
+    sourceRunId: mirrorPlan.sourceRunId,
+    version: mirrorPlan.version,
+    sourceRevision: mirrorPlan.sourceRevision,
+    token,
+    apiBaseUrl,
+  });
+  const privateTargetVerification = await verifyLivePrivateGhcrTarget({
+    repository: mirrorPlan.repository,
+    token,
+    requireExisting: true,
+    apiBaseUrl,
+  });
+
+  const inspectTag = spawnSync(
+    mirrorPlan.sourceInspectTagCommand[0],
+    mirrorPlan.sourceInspectTagCommand.slice(1),
+    { cwd: repoRoot, env, encoding: "utf8" },
+  );
+  if (inspectTag.status !== 0) {
+    throw new Error(
+      `Failed to inspect source tag ${mirrorPlan.sourceTagReference}: ${(inspectTag.stderr ?? "").trim() || `exit ${inspectTag.status}`}`,
+    );
+  }
+  const inspectDigest = spawnSync(
+    mirrorPlan.sourceInspectDigestCommand[0],
+    mirrorPlan.sourceInspectDigestCommand.slice(1),
+    { cwd: repoRoot, env, encoding: "utf8" },
+  );
+  if (inspectDigest.status !== 0) {
+    throw new Error(
+      `Failed to inspect source digest ${mirrorPlan.sourceDigestReference}: ${(inspectDigest.stderr ?? "").trim() || `exit ${inspectDigest.status}`}`,
+    );
+  }
+  const sourceVerification = verifySourceDigestAttestation({
+    mirrorPlan,
+    observedSourceTagDigest: inspectTag.stdout,
+    observedSourceDigest: inspectDigest.stdout,
+  });
+
+  const copy = spawnSync(
+    mirrorPlan.copyCommand[0],
+    mirrorPlan.copyCommand.slice(1),
+    { cwd: repoRoot, env, stdio: "inherit" },
+  );
+  if (copy.status !== 0) {
+    throw new Error(
+      `skopeo copy failed for ${mirrorPlan.sourceDigestReference} -> ${mirrorPlan.destinationTagReference} (exit ${copy.status ?? 1}).`,
+    );
+  }
+
+  const inspectDest = spawnSync(
+    mirrorPlan.inspectCommand[0],
+    mirrorPlan.inspectCommand.slice(1),
+    { cwd: repoRoot, env, encoding: "utf8" },
+  );
+  if (inspectDest.status !== 0) {
+    throw new Error(
+      `Failed to inspect Fly destination ${mirrorPlan.destinationTagReference}: ${(inspectDest.stderr ?? "").trim() || `exit ${inspectDest.status}`}`,
+    );
+  }
+
+  const verifiedDestination = verifyFlyMirrorDestinationDigest({
+    mirrorPlan,
+    observedDestinationDigest: inspectDest.stdout,
+  });
+  const result = {
+    ...verifiedDestination,
+    mode: mirrorPlan.mode,
+    noGhcrWrite: true,
+    version: mirrorPlan.version,
+    sourceRevision: mirrorPlan.sourceRevision,
+    sourceRunId: mirrorPlan.sourceRunId,
+    tagVerification,
+    releaseRunVerification,
+    privateTargetVerification,
+    sourceVerification,
+  };
+
+  mkdirSync(mirrorPlan.outputDir, { recursive: true });
+  writeFileSync(
+    mirrorPlan.mirrorSummaryPath,
+    `${JSON.stringify(result, null, 2)}\n`,
+    "utf8",
+  );
+  const summaryFile = env.GITHUB_STEP_SUMMARY;
+  if (summaryFile) {
+    appendFileSync(
+      summaryFile,
+      [
+        "### Fly Private Registry Digest Recovery Handoff (verified, mirror-only)",
+        "",
+        `- **Version:** \`${result.version}\``,
+        `- **Source Revision:** \`${result.sourceRevision}\``,
+        `- **Original Release Run:** \`${result.sourceRunId}\``,
+        `- **Verified Destination Digest:** \`${result.verifiedDestinationDigestReference}\``,
+        `- **Deploy Command (manual/wave-tool only):** \`${result.flyDeployCommand}\``,
+        "",
+      ].join("\n"),
+      "utf8",
+    );
+  }
+  return result;
 }
 
 function readGitHeadRevision() {
@@ -639,8 +1168,56 @@ async function main() {
         "  node scripts/release-oci-publish.mjs publish [--platforms linux/amd64,linux/arm64] [--output-dir <dir>]",
         "  node scripts/release-oci-publish.mjs mirror-fly-plan --summary <path> [--fly-app <app>] [--enabled]",
         "  node scripts/release-oci-publish.mjs mirror-fly --summary <path> --fly-app <app>",
+        "  node scripts/release-oci-publish.mjs mirror-fly-digest-plan --version <vX.Y.Z> --oci-digest <sha256:...> --source-revision <sha> --source-run-id <id> --expected-fly-app <app> [--fly-app <app>] [--output-dir <dir>] [--enabled]",
+        "  node scripts/release-oci-publish.mjs mirror-fly-digest --version <vX.Y.Z> --oci-digest <sha256:...> --source-revision <sha> --source-run-id <id> --expected-fly-app <app> [--fly-app <app>] [--output-dir <dir>]",
       ].join("\n"),
     );
+    return;
+  }
+
+  if (command === "mirror-fly-digest-plan" || command === "mirror-fly-digest") {
+    if (command === "mirror-fly-digest" && opts["dry-run"]) {
+      throw new Error(
+        'Cannot pass --dry-run to "mirror-fly-digest". Use "mirror-fly-digest-plan" for a dry-run recovery plan.',
+      );
+    }
+    if (command === "mirror-fly-digest-plan") {
+      const mirrorPlan = buildFlyDigestRecoveryMirrorPlan({
+        version: opts.version,
+        ociDigest: opts["oci-digest"],
+        sourceRevision: opts["source-revision"],
+        sourceRunId: opts["source-run-id"],
+        flyApp: opts["fly-app"] ?? null,
+        expectedFlyApp: opts["expected-fly-app"] ?? null,
+        repository: opts.repository ?? null,
+        outputDir: opts["output-dir"] ?? null,
+        enabled: Boolean(opts.enabled),
+        env: process.env,
+      });
+      if (opts["output-dir"]) {
+        mkdirSync(mirrorPlan.outputDir, { recursive: true });
+        writeFileSync(
+          path.join(mirrorPlan.outputDir, "fly-mirror-plan.json"),
+          `${JSON.stringify(mirrorPlan, null, 2)}\n`,
+          "utf8",
+        );
+      }
+      console.log(JSON.stringify(mirrorPlan, null, 2));
+      return;
+    }
+    const verified = await executeFlyDigestRecoveryMirror({
+      version: opts.version,
+      ociDigest: opts["oci-digest"],
+      sourceRevision: opts["source-revision"],
+      sourceRunId: opts["source-run-id"],
+      flyApp: opts["fly-app"] ?? null,
+      expectedFlyApp: opts["expected-fly-app"] ?? null,
+      repository: opts.repository ?? null,
+      outputDir: opts["output-dir"] ?? null,
+      env: process.env,
+      repoRoot: REPO_ROOT,
+    });
+    console.log(JSON.stringify(verified, null, 2));
     return;
   }
 
