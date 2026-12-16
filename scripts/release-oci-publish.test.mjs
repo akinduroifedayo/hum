@@ -460,6 +460,117 @@ test("release-image workflow enforces tag-only private GHCR publish, test gate, 
   assert.doesNotMatch(workflow, /\bgh\s+release\b/);
   assert.doesNotMatch(workflow, /actions\/upload-artifact/);
   assert.doesNotMatch(workflow, /docker\.io/);
+
+  // Every job must enforce exact case-sensitive refs/heads/main and strict SemVer tags BEFORE actions/checkout.
+  const checkoutIndices = [
+    ...workflow.matchAll(/uses:\s*actions\/checkout@v4/g),
+  ].map((m) => m.index);
+  assert.equal(
+    checkoutIndices.length,
+    3,
+    "expected 3 checkout steps across the 3 jobs",
+  );
+  const testGuardIdx = workflow.indexOf(
+    "name: Enforce exact ref and SemVer boundary before checkout",
+  );
+  const dryRunGuardIdx = workflow.indexOf(
+    "name: Enforce exact refs/heads/main boundary before checkout",
+  );
+  const publishGuardIdx = workflow.indexOf(
+    "name: Enforce exact SemVer release tag boundary before checkout",
+  );
+  assert.ok(
+    testGuardIdx > 0 && testGuardIdx < checkoutIndices[0],
+    "test job must enforce exact ref/SemVer guard before checkout",
+  );
+  assert.ok(
+    dryRunGuardIdx > checkoutIndices[0] && dryRunGuardIdx < checkoutIndices[1],
+    "build-oci-dry-run must enforce exact refs/heads/main guard before checkout",
+  );
+  assert.ok(
+    publishGuardIdx > checkoutIndices[1] &&
+      publishGuardIdx < checkoutIndices[2],
+    "publish-private-oci must enforce exact SemVer tag guard before checkout",
+  );
+});
+
+test("workflow pre-checkout guard rejects case-variant main refs and non-SemVer tags", () => {
+  const workflow = readFileSync(
+    path.join(REPO_ROOT, ".github/workflows/release-image.yml"),
+    "utf8",
+  );
+  const match = workflow.match(
+    /name: Enforce exact ref and SemVer boundary before checkout\n\s*shell: bash\n\s*run: \|\n([\s\S]*?)\n\s*- uses: actions\/checkout@v4/,
+  );
+  assert.ok(match, "pre-checkout guard script must exist in test job");
+  const script = match[1].replace(/^ {10}/gm, "");
+
+  const runGuard = (env) =>
+    spawnSync("bash", ["-e", "-c", script], {
+      env: { PATH: process.env.PATH ?? "", ...env },
+      encoding: "utf8",
+    });
+
+  // Allowed: exact lowercase refs/heads/main on workflow_dispatch and strict SemVer tags on push.
+  assert.equal(
+    runGuard({
+      GITHUB_EVENT_NAME: "workflow_dispatch",
+      GITHUB_REF: "refs/heads/main",
+    }).status,
+    0,
+  );
+  assert.equal(
+    runGuard({
+      GITHUB_EVENT_NAME: "push",
+      GITHUB_REF_TYPE: "tag",
+      GITHUB_REF: "refs/tags/v0.1.0-rc.1",
+      GITHUB_REF_NAME: "v0.1.0-rc.1",
+    }).status,
+    0,
+  );
+  assert.equal(
+    runGuard({
+      GITHUB_EVENT_NAME: "push",
+      GITHUB_REF_TYPE: "tag",
+      GITHUB_REF: "refs/tags/v1.2.3",
+      GITHUB_REF_NAME: "v1.2.3",
+    }).status,
+    0,
+  );
+
+  // Rejected: case-variant MAIN branch, feature branch, leading-zero SemVer, bad prerelease, or pull_request.
+  for (const env of [
+    { GITHUB_EVENT_NAME: "workflow_dispatch", GITHUB_REF: "refs/heads/MAIN" },
+    { GITHUB_EVENT_NAME: "workflow_dispatch", GITHUB_REF: "refs/heads/feat/x" },
+    {
+      GITHUB_EVENT_NAME: "push",
+      GITHUB_REF_TYPE: "tag",
+      GITHUB_REF: "refs/tags/v01.2.3",
+      GITHUB_REF_NAME: "v01.2.3",
+    },
+    {
+      GITHUB_EVENT_NAME: "push",
+      GITHUB_REF_TYPE: "tag",
+      GITHUB_REF: "refs/tags/v1.2.3-01",
+      GITHUB_REF_NAME: "v1.2.3-01",
+    },
+    {
+      GITHUB_EVENT_NAME: "push",
+      GITHUB_REF_TYPE: "tag",
+      GITHUB_REF: "refs/tags/v1.2.3-bad_tag",
+      GITHUB_REF_NAME: "v1.2.3-bad_tag",
+    },
+    {
+      GITHUB_EVENT_NAME: "pull_request",
+      GITHUB_REF: "refs/pull/1/merge",
+    },
+  ]) {
+    assert.notEqual(
+      runGuard(env).status,
+      0,
+      `expected guard to reject ${JSON.stringify(env)}`,
+    );
+  }
 });
 
 test("assertPrivateGhcrVisibility allows only private repos with new or private GHCR packages", () => {

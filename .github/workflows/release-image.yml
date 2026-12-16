@@ -57,6 +57,24 @@ jobs:
     env:
       DATABASE_URL: postgres://hum:hum@127.0.0.1:5432/hum_test
     steps:
+      - name: Enforce exact ref and SemVer boundary before checkout
+        shell: bash
+        run: |
+          semver_re='^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-(0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)(\.(0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*))*)?$'
+          if [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ]; then
+            if [ "${GITHUB_REF}" != "refs/heads/main" ]; then
+              echo "Refusing workflow_dispatch on non-main ref: ${GITHUB_REF}" >&2
+              exit 1
+            fi
+          elif [ "${GITHUB_EVENT_NAME}" = "push" ]; then
+            if [ "${GITHUB_REF_TYPE}" != "tag" ] || [ "${GITHUB_REF}" != "refs/tags/${GITHUB_REF_NAME}" ] || ! [[ "${GITHUB_REF_NAME}" =~ $semver_re ]]; then
+              echo "Refusing push on non-SemVer tag ref: ${GITHUB_REF}" >&2
+              exit 1
+            fi
+          else
+            echo "Refusing unsupported event: ${GITHUB_EVENT_NAME}" >&2
+            exit 1
+          fi
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
@@ -74,6 +92,13 @@ jobs:
     permissions:
       contents: read
     steps:
+      - name: Enforce exact refs/heads/main boundary before checkout
+        shell: bash
+        run: |
+          if [ "${GITHUB_EVENT_NAME}" != "workflow_dispatch" ] || [ "${GITHUB_REF}" != "refs/heads/main" ]; then
+            echo "Refusing dry-run outside workflow_dispatch on exact refs/heads/main: ${GITHUB_EVENT_NAME} ${GITHUB_REF}" >&2
+            exit 1
+          fi
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
@@ -108,6 +133,14 @@ jobs:
       contents: read
       packages: write
     steps:
+      - name: Enforce exact SemVer release tag boundary before checkout
+        shell: bash
+        run: |
+          semver_re='^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-(0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)(\.(0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*))*)?$'
+          if [ "${GITHUB_EVENT_NAME}" != "push" ] || [ "${GITHUB_REF_TYPE}" != "tag" ] || [ "${GITHUB_REF}" != "refs/tags/${GITHUB_REF_NAME}" ] || ! [[ "${GITHUB_REF_NAME}" =~ $semver_re ]]; then
+            echo "Refusing publish on non-SemVer tag ref: ${GITHUB_EVENT_NAME} ${GITHUB_REF}" >&2
+            exit 1
+          fi
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
