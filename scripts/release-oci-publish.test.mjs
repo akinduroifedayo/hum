@@ -1174,6 +1174,38 @@ test("mirror-fly-digest-plan generates exact dry-run plan for v0.1.0-rc.1 and re
   );
   assert.equal(parsedCliPlan.sourceRunId, RC1_RUN_ID);
 
+  // CLI --enabled plan enforces CI context, approved Fly app, and git tag integrity.
+  const cliEnabledBadTag = spawnSync(
+    process.execPath,
+    [
+      path.join(REPO_ROOT, "scripts/release-oci-publish.mjs"),
+      "mirror-fly-digest-plan",
+      "--enabled",
+      "--version",
+      RC1_VERSION,
+      "--oci-digest",
+      RC1_DIGEST,
+      "--source-revision",
+      SAMPLE_REVISION,
+      "--source-run-id",
+      RC1_RUN_ID,
+      "--fly-app",
+      RC1_FLY_APP,
+      "--expected-fly-app",
+      RC1_FLY_APP,
+    ],
+    {
+      cwd: REPO_ROOT,
+      env: { ...process.env, ...makeCiMirrorDispatchEnv() },
+      encoding: "utf8",
+    },
+  );
+  assert.notEqual(cliEnabledBadTag.status, 0);
+  assert.match(
+    cliEnabledBadTag.stderr,
+    /Tag\/revision mismatch|does not exist/,
+  );
+
   // Mismatched or unset approved Fly destination must fail closed.
   assert.throws(
     () =>
@@ -1223,6 +1255,14 @@ test("mirror-fly-digest-plan generates exact dry-run plan for v0.1.0-rc.1 and re
       { HUM_FLY_REGISTRY_MIRROR_ENABLED: "false" },
       /HUM_FLY_REGISTRY_MIRROR_ENABLED must be "true"/,
     ],
+    [
+      { HUM_FLY_REGISTRY_APP: "" },
+      /approved Fly destination \(HUM_FLY_REGISTRY_APP\) is unset/,
+    ],
+    [
+      { HUM_FLY_REGISTRY_APP: "hum-different-approved" },
+      /Approved Fly destination mismatch/,
+    ],
   ]) {
     assert.throws(
       () =>
@@ -1239,6 +1279,22 @@ test("mirror-fly-digest-plan generates exact dry-run plan for v0.1.0-rc.1 and re
       pattern,
     );
   }
+
+  // Even in dry-run mode, --expected-fly-app cannot override a conflicting HUM_FLY_REGISTRY_APP env var.
+  assert.throws(
+    () =>
+      buildFlyDigestRecoveryMirrorPlan({
+        version: RC1_VERSION,
+        ociDigest: RC1_DIGEST,
+        sourceRevision: RC1_REVISION,
+        sourceRunId: RC1_RUN_ID,
+        flyApp: RC1_FLY_APP,
+        expectedFlyApp: RC1_FLY_APP,
+        enabled: false,
+        env: { HUM_FLY_REGISTRY_APP: "hum-different-approved" },
+      }),
+    /Approved Fly destination mismatch/,
+  );
 });
 
 test("assertCompletedReleaseRun accepts only completed successful release-image.yml push run for exact version and revision", () => {

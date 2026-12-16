@@ -350,13 +350,45 @@ export function buildFlyDigestRecoveryMirrorPlan({
   const validatedRevision = validateRevision(sourceRevision);
   const validatedRunId = validateRunId(sourceRunId);
 
-  const rawExpectedFlyApp = expectedFlyApp ?? env.HUM_FLY_REGISTRY_APP ?? "";
-  if (typeof rawExpectedFlyApp !== "string" || !rawExpectedFlyApp.trim()) {
+  const envApprovedFlyApp =
+    typeof env.HUM_FLY_REGISTRY_APP === "string"
+      ? env.HUM_FLY_REGISTRY_APP.trim()
+      : "";
+  const argExpectedFlyApp =
+    typeof expectedFlyApp === "string" ? expectedFlyApp.trim() : "";
+
+  let rawExpectedFlyApp = "";
+  if (enabled) {
+    if (!envApprovedFlyApp) {
+      throw new Error(
+        "Refusing mirror-only Fly digest recovery: approved Fly destination (HUM_FLY_REGISTRY_APP) is unset.",
+      );
+    }
+    if (argExpectedFlyApp && argExpectedFlyApp !== envApprovedFlyApp) {
+      throw new Error(
+        `Approved Fly destination mismatch: --expected-fly-app "${argExpectedFlyApp}" does not match HUM_FLY_REGISTRY_APP "${envApprovedFlyApp}".`,
+      );
+    }
+    rawExpectedFlyApp = envApprovedFlyApp;
+  } else {
+    if (
+      envApprovedFlyApp &&
+      argExpectedFlyApp &&
+      argExpectedFlyApp !== envApprovedFlyApp
+    ) {
+      throw new Error(
+        `Approved Fly destination mismatch: --expected-fly-app "${argExpectedFlyApp}" does not match HUM_FLY_REGISTRY_APP "${envApprovedFlyApp}".`,
+      );
+    }
+    rawExpectedFlyApp = envApprovedFlyApp || argExpectedFlyApp;
+  }
+
+  if (!rawExpectedFlyApp) {
     throw new Error(
       "Refusing mirror-only Fly digest recovery: approved Fly destination (HUM_FLY_REGISTRY_APP) is unset.",
     );
   }
-  const validatedExpectedFlyApp = validateFlyAppName(rawExpectedFlyApp.trim());
+  const validatedExpectedFlyApp = validateFlyAppName(rawExpectedFlyApp);
   const rawFlyApp =
     typeof flyApp === "string" && flyApp.trim()
       ? flyApp.trim()
@@ -1182,6 +1214,7 @@ async function main() {
       );
     }
     if (command === "mirror-fly-digest-plan") {
+      const enabled = Boolean(opts.enabled);
       const mirrorPlan = buildFlyDigestRecoveryMirrorPlan({
         version: opts.version,
         ociDigest: opts["oci-digest"],
@@ -1191,9 +1224,16 @@ async function main() {
         expectedFlyApp: opts["expected-fly-app"] ?? null,
         repository: opts.repository ?? null,
         outputDir: opts["output-dir"] ?? null,
-        enabled: Boolean(opts.enabled),
+        enabled,
         env: process.env,
       });
+      if (enabled) {
+        assertTagMatchesRevision({
+          version: mirrorPlan.version,
+          sourceRevision: mirrorPlan.sourceRevision,
+          repoRoot: REPO_ROOT,
+        });
+      }
       if (opts["output-dir"]) {
         mkdirSync(mirrorPlan.outputDir, { recursive: true });
         writeFileSync(
