@@ -98,18 +98,27 @@ export function BarButton({
 export function BackControl({
   label,
   step = "parent",
+  showLabelOnAndroid = false,
   disabled = false,
   onPress,
 }: {
   /** The parent screen's name. */
   label: string;
   step?: BackStep;
+  showLabelOnAndroid?: boolean;
   disabled?: boolean;
   onPress: () => void;
 }) {
   const { colors, platform, fontScale, scheme } = useShell();
   if (platform !== "ios")
-    return (
+    return showLabelOnAndroid ? (
+      <BarButton
+        label={bar.backTo(label)}
+        icon="arrow-left"
+        disabled={disabled}
+        onPress={onPress}
+      />
+    ) : (
       <BarIcon
         label={bar.backTo(label)}
         icon="arrow-left"
@@ -657,7 +666,7 @@ type ScreenBarProps = {
   | { leading: React.ReactNode; back?: never; dismiss?: never }
   | {
       /** Back to `label`: the frosted pill on iOS, the arrow on Android. */
-      back: { label: string; disabled?: boolean; onPress: () => void };
+      back: Omit<Parameters<typeof BackControl>[0], "step">;
       leading?: never;
       dismiss?: never;
     }

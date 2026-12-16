@@ -23,8 +23,7 @@ import { Icon } from "../shell/icons";
 import { barShowsTitle } from "../shell/layout.ts";
 import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
 import { HumText, Press, RecordTag, useShell } from "../shell/ui";
-import { bar as backCopy } from "../sites/copy.ts";
-import { BarButton, ScreenBar } from "../sites/ui";
+import { ScreenBar } from "../sites/ui";
 import { pmCopy } from "./copy.ts";
 import { refusalText, skipUndoable, statePill } from "./model.ts";
 import { Layer, PushedPage } from "./PmPages";
@@ -241,25 +240,15 @@ export function RoutePage({
   return (
     <View style={[StyleSheet.absoluteFill, { backgroundColor: background }]}>
       <Layer covered={reading}>
-        {!ios && onBackPress ? (
-          <ScreenBar
-            kind="screen"
-            title={pm.code ?? pmCopy.title}
-            leading={
-              <BarButton
-                label={backCopy.backTo(backLabel)}
-                icon="arrow-left"
-                onPress={onBackPress}
-              />
-            }
-          />
-        ) : (
-          <ScreenBar
-            kind="screen"
-            title={ios ? null : (pm.code ?? pmCopy.title)}
-            back={{ label: backLabel, onPress: onBackPress ?? onBack }}
-          />
-        )}
+        <ScreenBar
+          kind="screen"
+          title={ios ? null : (pm.code ?? pmCopy.title)}
+          back={{
+            label: backLabel,
+            onPress: onBackPress ?? onBack,
+            showLabelOnAndroid: onBackPress !== undefined,
+          }}
+        />
         <PinnedBarScope bar={bar}>
           {(clearance) => (
             <ScrollView

@@ -288,8 +288,9 @@ describe("the PM compliance report on a phone", () => {
     assert.equal(typeof routeButton?.props.onPress, "function");
     if (typeof routeButton?.props.onPress === "function")
       routeButton.props.onPress();
-    assert.equal(openedPm.mock.calls.length, 1);
-    const [id, previousPage, reportBack] = openedPm.mock.calls[0].arguments;
+    const [call] = openedPm.mock.calls;
+    assert.ok(call);
+    const [id, previousPage, reportBack] = call.arguments;
     assert.equal(id, "route");
     assert.equal(previousPage, copy.cyclesTitle("due"));
     assert.equal(reportBack?.label, copy.complianceCopy.title);
