@@ -98,6 +98,36 @@ docker run --rm -p 4000:4000 \
 
 Open `http://127.0.0.1:4000` for the web app and `http://127.0.0.1:4000/health` for the server health check. If PostgreSQL runs in another container on a shared Docker network, pass that network with `--network` and use its service name instead of `host.docker.internal`. Pass `DATABASE_URL` and any optional keys (`HUM_AI_SECRET_KEY`, `HUM_MAIL_SECRET_KEY`, `HUM_PUBLIC_URL`, `HUM_TRUSTED_PROXY`) at runtime; the image contains no credentials or local `.env` files.
 
+### Build a versioned OCI release image (local, no publish)
+
+Hum builds one immutable OCI image from the repository root `Dockerfile` for both self-host Compose and future Hum Cloud staging. Release versions use SemVer tags with a leading `v` (for example `v0.1.0` or `v0.1.0-local.1`). Automatic tag publishing, external registry pushes, and Fly deployments are currently off.
+
+Plan or build a private local OCI archive with OCI metadata labels (`org.opencontainers.image.version`, `org.opencontainers.image.revision`, `org.opencontainers.image.created`):
+
+```sh
+node scripts/release-oci-image.mjs plan \
+  --version v0.1.0-local.1 \
+  --platform linux/amd64 \
+  --output-dir .hum/release-oci/v0.1.0-local.1
+
+node scripts/release-oci-image.mjs build \
+  --version v0.1.0-local.1 \
+  --platform linux/amd64 \
+  --output-dir .hum/release-oci/v0.1.0-local.1
+```
+
+Inspect an existing OCI archive and verify its content-addressed blobs:
+
+```sh
+node scripts/release-oci-image.mjs inspect \
+  --oci-archive .hum/release-oci/v0.1.0-local.1/hum-v0.1.0-local.1-linux-amd64.oci.tar
+```
+
+The command writes `.hum/release-oci/<version>/release-manifest.json` and reports two distinct hashes:
+
+- **OCI manifest digest** (`ociManifestDigest`, `sha256:...`): the immutable content address of the OCI image manifest (`RepoDigests`). Pin this digest in `deploy/self-host/.env` (`HUM_IMAGE=<registry>/<image>@sha256:...`) and in future Fly staging deployments so every copy runs the exact same image.
+- **Image config digest / Docker image ID** (`imageConfigDigest`, `sha256:...`): the digest of the OCI image config JSON. Classic Docker reports this config digest as the Image ID (`docker image inspect --format '{{.Id}}'`), while Docker engines with the containerd image store report the OCI manifest/index digest as `.Id`. Always pin `ociManifestDigest` (`RepoDigests`), not a local config ID.
+
 ### Run self-hosted Hum with Compose, PostgreSQL and Caddy
 
 The repository root `docker-compose.yml` is the development database entry point used by `pnpm dev`. For a self-hosted stack with Hum, PostgreSQL and Caddy, use the separate entry point at `deploy/self-host/compose.yml`.
