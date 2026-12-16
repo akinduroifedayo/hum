@@ -1,7 +1,12 @@
 import { createHmac, randomUUID } from "node:crypto";
 import { updateRecord, withActor } from "@hum/db";
-import { isPushMode, notificationPushBody, type PushMode } from "@hum/session";
-import type { Pool } from "pg";
+import {
+  isPushMode,
+  type NotificationKind,
+  notificationPushBody,
+  type PushMode,
+} from "@hum/session";
+import type { Pool, PoolClient } from "pg";
 import { heldAt, mayDo, rolesOf } from "./access.ts";
 import type { Identity } from "./auth.ts";
 import {
@@ -17,7 +22,9 @@ import {
   type PushPlatform,
   RELAY_TOKEN,
   type RelayPacket,
+  WAKE_RECEIPT_HEADER,
 } from "./push-relay.ts";
+import { pushDecisions } from "./push-rules.ts";
 import { isSealedKey, sealText } from "./push-sealed.ts";
 
 /**
@@ -38,7 +45,10 @@ export { isPushMode, type PushMode, pushModes } from "@hum/session";
 
 /** Sends one packet to the relay Hum Cloud runs. */
 export interface RelayClient {
-  send(packet: RelayPacket): Promise<boolean | { failure: PushFailure }>;
+  send(
+    packet: RelayPacket,
+    queued?: { beginLegacySend(): Promise<boolean> },
+  ): Promise<boolean | { failure: PushFailure }>;
   iosScope?(deviceId: string): string;
 }
 
@@ -119,7 +129,12 @@ export interface PushService {
   ): Promise<{ mode: PushMode } | PushError>;
   /** The organisation's delivery log of the last 90 days, newest first (rule 11). */
   log(personId: string, query: PushLogQuery): Promise<PushLogPage | PushError>;
-  /** Hands each candidate's wakes to the relay; returns how many went. */
+  enqueue(
+    db: Pool | PoolClient,
+    candidates: readonly PushCandidate[],
+  ): Promise<void>;
+  dispatchReady(): Promise<{ sent: number; failed: number }>;
+  /** Queues candidates and runs one delivery pass. */
   send(
     candidates: readonly PushCandidate[],
   ): Promise<{ sent: number; failed: number }>;
@@ -182,23 +197,38 @@ interface LogRow {
   record_id: string;
 }
 
-interface DeviceRow {
+interface PendingWake {
   id: string;
+  notification_id: string;
+  person_id: string;
+  push_device_id: string;
+  attempt_count: number;
+  event_kind: NotificationKind;
+  due_shift_end: Date | null;
+}
+
+interface ActiveDevice {
   platform: PushPlatform;
   token: string;
   device_id: string;
   sealed_key: string | null;
+  push_from_server: PushMode;
 }
+
+const PUSH_BATCH_SIZE = 16;
+const PUSH_CLAIM_SECONDS = 30;
 
 export function createPushService({
   pool,
   notifications,
   relay,
+  now = () => new Date(),
 }: {
   pool: Pool;
   notifications: NotificationsService;
   /** The relay this self-hosted server sends through; none sends nothing. */
   relay: RelayClient | null;
+  now?: () => Date;
 }): PushService {
   async function serverMode(organisationId: string): Promise<PushMode> {
     const res = await pool.query<{ push_from_server: string }>(
@@ -228,84 +258,192 @@ export function createPushService({
     return !!person && mayDo(heldAt(person, null), "setNotificationDefaults");
   }
 
-  async function pushTo(
-    candidate: PushCandidate,
-    mode: PushMode,
-  ): Promise<{ sent: number; failed: number }> {
-    const devices = await pool.query<DeviceRow>(
-      `SELECT d.id, d.platform, d.token, d.sealed_key, s.device_id
+  async function enqueue(
+    db: Pool | PoolClient,
+    candidates: readonly PushCandidate[],
+  ): Promise<void> {
+    if (!relay) return;
+    for (const candidate of candidates) {
+      await db.query(
+        `INSERT INTO push_wake (
+           notification_id, push_device_id, person_id, sealed, attempt_id,
+           event_kind, sealed_key_missing, next_attempt_at, attempt_count, send_count,
+           due_shift_end
+         )
+         SELECT $1, d.id, d.person_id,
+                o.push_from_server = 'sealed' AND d.sealed_key IS NOT NULL,
+                $2, $3, o.push_from_server = 'sealed' AND d.sealed_key IS NULL,
+                now(), 0, 0, $5
+         FROM push_device d
+         JOIN auth_session s ON s.id = d.auth_session_id AND s.deleted_at IS NULL
+         JOIN person p ON p.id = d.person_id
+                      AND p.deleted_at IS NULL AND p.access_ended_at IS NULL
+         JOIN organisation o ON o.id = p.organisation_id AND o.push_from_server <> 'off'
+         WHERE d.person_id = $4 AND d.ended_at IS NULL
+         ON CONFLICT (notification_id, push_device_id)
+           WHERE attempt_count IS NOT NULL DO NOTHING`,
+        [
+          candidate.notification_id,
+          randomUUID(),
+          candidate.kind,
+          candidate.person_id,
+          candidate.due_shift_end ?? null,
+        ],
+      );
+    }
+  }
+
+  async function claim(): Promise<PendingWake | undefined> {
+    const { rows } = await pool.query<PendingWake>(
+      `WITH due AS (
+         SELECT id FROM push_wake
+         WHERE next_attempt_at <= now()
+         ORDER BY next_attempt_at, id LIMIT 1 FOR UPDATE SKIP LOCKED
+       )
+       UPDATE push_wake w SET
+         next_attempt_at = clock_timestamp() + make_interval(secs => $1),
+         attempt_count = w.attempt_count + 1
+       FROM due WHERE w.id = due.id
+       RETURNING w.id, w.notification_id, w.person_id, w.push_device_id,
+                 w.attempt_count, w.event_kind, w.due_shift_end`,
+      [PUSH_CLAIM_SECONDS],
+    );
+    return rows[0];
+  }
+
+  async function activeDevice(
+    wake: PendingWake,
+  ): Promise<ActiveDevice | undefined> {
+    const { rows } = await pool.query<ActiveDevice>(
+      `SELECT d.platform, d.token, d.sealed_key, s.device_id, o.push_from_server
        FROM push_device d
        JOIN auth_session s ON s.id = d.auth_session_id AND s.deleted_at IS NULL
        JOIN person p ON p.id = d.person_id
                     AND p.deleted_at IS NULL AND p.access_ended_at IS NULL
-       WHERE d.person_id = $1 AND d.ended_at IS NULL`,
-      [candidate.person_id],
+       JOIN organisation o ON o.id = p.organisation_id AND o.push_from_server <> 'off'
+       WHERE d.id = $1 AND d.ended_at IS NULL`,
+      [wake.push_device_id],
     );
-    if (devices.rows.length === 0) return { sent: 0, failed: 0 };
-    const attemptId = randomUUID();
+    return rows[0];
+  }
+
+  async function dispatchReady(): Promise<{ sent: number; failed: number }> {
     let sent = 0;
     let failed = 0;
-    for (const device of devices.rows) {
-      // A previous device's relay call may have waited while access changed.
+    if (!relay) return { sent, failed };
+
+    for (let n = 0; n < PUSH_BATCH_SIZE; n++) {
+      const wake = await claim();
+      if (!wake) break;
       const view = await notifications.get(
-        candidate.person_id,
-        candidate.notification_id,
+        wake.person_id,
+        wake.notification_id,
       );
-      if (!view || "error" in view) break;
+      const device =
+        view && !("error" in view) ? await activeDevice(wake) : undefined;
+      const at = now();
+      const withinShift = !wake.due_shift_end || at < wake.due_shift_end;
+      const decision =
+        view && !("error" in view) && device && withinShift
+          ? (
+              await pushDecisions(
+                pool,
+                wake.event_kind,
+                view.site_id,
+                [wake.person_id],
+                at,
+              )
+            ).get(wake.person_id)
+          : "off";
+      if (!view || "error" in view || !device || decision !== "push") {
+        await pool.query(
+          `WITH stopped AS (
+             UPDATE push_wake SET next_attempt_at = NULL
+             WHERE id = $1 AND attempt_count = $2
+             RETURNING notification_id
+           )
+           UPDATE notification n SET push_held_at = coalesce(n.push_held_at, $3)
+           FROM stopped WHERE n.id = stopped.notification_id AND $4
+             AND NOT EXISTS (
+               SELECT 1 FROM push_wake w
+               WHERE w.notification_id = n.id AND (w.outcome = 'sent' OR w.fetched_at IS NOT NULL)
+             )`,
+          [wake.id, wake.attempt_count, at, decision === "held"],
+        );
+        continue;
+      }
 
       const scope =
         device.platform === "ios"
-          ? relay?.iosScope?.(device.device_id)
+          ? relay.iosScope?.(device.device_id)
           : undefined;
-      const sealed = mode === "sealed" && device.sealed_key !== null;
-      const text = sealed ? sealedPlaintext(view, scope) : null;
-      const made = await pool.query<{ id: string }>(
-        `INSERT INTO push_wake (notification_id, push_device_id, person_id, sealed,
-                               attempt_id, event_kind, sealed_key_missing)
-         VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
-        [
-          candidate.notification_id,
-          device.id,
-          candidate.person_id,
-          sealed,
-          attemptId,
-          candidate.kind,
-          mode === "sealed" && !sealed,
-        ],
+      const key =
+        device.push_from_server === "sealed" ? device.sealed_key : null;
+      const started = await pool.query(
+        `UPDATE push_wake SET next_attempt_at = clock_timestamp() + make_interval(secs => $3),
+                             send_count = send_count + 1
+         WHERE id = $1 AND attempt_count = $2 AND next_attempt_at > clock_timestamp()`,
+        [wake.id, wake.attempt_count, PUSH_CLAIM_SECONDS],
       );
-      const wakeId = made.rows[0]?.id as string;
-      const packet: RelayPacket = {
-        platform: device.platform,
-        token: device.token,
-        wake_id: wakeId,
-        ...(scope && { scope }),
-        envelope: sealed
-          ? {
-              mode: "sealed",
-              ciphertext: sealText(
-                device.sealed_key as string,
-                wakeId,
-                text as string,
-              ),
-            }
-          : { mode: "wake_only" },
+      if (started.rowCount !== 1) continue;
+      let legacy = false;
+      const beginLegacySend = async () => {
+        if (wake.attempt_count !== 1) return false;
+        const marked = await pool.query(
+          `UPDATE push_wake SET next_attempt_at = NULL, outcome = 'failed'
+           WHERE id = $1 AND attempt_count = $2 AND next_attempt_at > clock_timestamp()`,
+          [wake.id, wake.attempt_count],
+        );
+        legacy = marked.rowCount === 1;
+        return legacy;
       };
-      let result: Awaited<ReturnType<RelayClient["send"]>> = false;
+      let result: Awaited<ReturnType<RelayClient["send"]>>;
       try {
-        result = (await relay?.send(packet)) ?? false;
+        result = await relay.send(
+          {
+            platform: device.platform,
+            token: device.token,
+            wake_id: wake.id,
+            ...(scope && { scope }),
+            envelope: key
+              ? {
+                  mode: "sealed",
+                  ciphertext: sealText(
+                    key,
+                    wake.id,
+                    sealedPlaintext(view, scope),
+                  ),
+                }
+              : { mode: "wake_only" },
+          },
+          { beginLegacySend },
+        );
       } catch {
-        console.error("push relay client failed");
+        result = { failure: "relay_unreachable" };
       }
-      const ok = result === true;
+
+      const failure = typeof result === "object" ? result.failure : null;
+      const retrySeconds =
+        !legacy &&
+        (failure === "relay_unreachable" || failure === "relay_rate_limited")
+          ? Math.min(3600, 60 * 2 ** Math.min(wake.attempt_count - 1, 6))
+          : null;
       await pool.query(
-        "UPDATE push_wake SET outcome = $2, failure = $3, sent_at = now() WHERE id = $1",
+        `UPDATE push_wake SET outcome = $3, failure = $4, sent_at = now(),
+           next_attempt_at = now() + make_interval(secs => $5),
+           sealed = $6, sealed_key_missing = $7
+         WHERE id = $1 AND attempt_count = $2`,
         [
-          wakeId,
-          ok ? "sent" : "failed",
-          typeof result === "object" ? result.failure : null,
+          wake.id,
+          wake.attempt_count,
+          result === true ? "sent" : "failed",
+          failure,
+          retrySeconds,
+          key !== null,
+          device.push_from_server === "sealed" && !key,
         ],
       );
-      if (ok) sent++;
+      if (result === true) sent++;
       else failed++;
     }
     return { sent, failed };
@@ -313,6 +451,8 @@ export function createPushService({
 
   return {
     modeForPerson,
+    enqueue,
+    dispatchReady,
 
     async register(who, { platform, token, sealed_key }) {
       if (who.client !== "phone" || !who.session_id)
@@ -416,6 +556,8 @@ export function createPushService({
            JOIN notification n ON n.id = w.notification_id
            WHERE p.organisation_id = $1
              AND w.created_at > now() - interval '90 days'
+             AND NOT (w.attempt_count IS NOT NULL AND w.outcome IS NULL
+                      AND w.next_attempt_at IS NULL)
              AND ($2::uuid IS NULL OR w.person_id = $2::uuid)
              AND ($3::timestamptz IS NULL OR (w.created_at, w.id) < ($3::timestamptz, $4::uuid))
          ) log
@@ -457,31 +599,8 @@ export function createPushService({
     },
 
     async send(candidates) {
-      let sent = 0;
-      let failed = 0;
-      if (!relay || candidates.length === 0) return { sent, failed };
-      const modes = new Map<string, PushMode>();
-      for (const candidate of candidates) {
-        const organisationId = await organisationOf(candidate.person_id);
-        if (!organisationId) continue;
-        let mode = modes.get(organisationId);
-        if (!mode) {
-          mode = await serverMode(organisationId);
-          modes.set(organisationId, mode);
-        }
-        if (mode === "off") continue;
-        try {
-          const result = await pushTo(candidate, mode);
-          sent += result.sent;
-          failed += result.failed;
-        } catch (err) {
-          console.error(
-            `could not push notification ${candidate.notification_id}:`,
-            err,
-          );
-        }
-      }
-      return { sent, failed };
+      await enqueue(pool, candidates);
+      return dispatchReady();
     },
   };
 }
@@ -532,7 +651,7 @@ async function relayError(res: Response): Promise<unknown> {
     : null;
 }
 
-/** The relay over HTTPS: `POST <url>/v1/wake` with this install's key. */
+/** Sends HTTPS wakes with the install key, using receipt-backed v2 for queued wakes. */
 export function createHttpRelayClient({
   url,
   key,
@@ -544,10 +663,12 @@ export function createHttpRelayClient({
   timeoutMs?: number;
   fetchImpl?: typeof fetch;
 }): RelayClient & Required<Pick<RelayClient, "iosScope">> {
-  const endpoint = new URL("v1/wake", url.endsWith("/") ? url : `${url}/`);
-  if (endpoint.protocol !== "https:")
+  const base = url.endsWith("/") ? url : `${url}/`;
+  const legacyEndpoint = new URL("v1/wake", base);
+  const receiptEndpoint = new URL("v2/wake", base);
+  if (legacyEndpoint.protocol !== "https:")
     throw new Error("The push relay URL must use HTTPS.");
-  const post = (packet: RelayPacket, signal: AbortSignal) =>
+  const post = (endpoint: URL, packet: RelayPacket, signal: AbortSignal) =>
     fetchImpl(endpoint, {
       method: "POST",
       headers: {
@@ -557,6 +678,7 @@ export function createHttpRelayClient({
       },
       body: JSON.stringify(packet),
       signal,
+      ...(endpoint === receiptEndpoint && { redirect: "error" }),
     });
   return {
     iosScope: (deviceId) =>
@@ -565,21 +687,36 @@ export function createHttpRelayClient({
         .update("hum:push:ios-scope:v1\0")
         .update(deviceId)
         .digest("hex"),
-    async send(packet) {
+    async send(packet, queued) {
       const signal = AbortSignal.timeout(timeoutMs);
       try {
-        let res = await post(packet, signal);
+        let endpoint = queued ? receiptEndpoint : legacyEndpoint;
+        let res = await post(endpoint, packet, signal);
+        if (queued && res.status === 404) {
+          // Only a first attempt can downgrade, and the durable claim must
+          // become non-retryable before the legacy relay sees the packet.
+          if (!(await queued.beginLegacySend()))
+            return { failure: "relay_unreachable" };
+          endpoint = legacyEndpoint;
+          res = await post(endpoint, packet, signal);
+        }
         let error = await relayError(res);
         // Older relays reject the new field before forwarding. Retry once
         // with the original packet so older deployments still show a wake.
         if (packet.scope && res.status === 400 && error === "unknown_field") {
           const { scope: _scope, ...legacy } = packet;
-          res = await post(legacy, signal);
+          res = await post(endpoint, legacy, signal);
           error = await relayError(res);
         }
-        if (res.ok) return true;
+        if (res.ok)
+          return endpoint === receiptEndpoint &&
+            res.headers.get(WAKE_RECEIPT_HEADER) !== "1"
+            ? { failure: "relay_unreachable" }
+            : true;
         if (res.status === 429) return { failure: "relay_rate_limited" };
         if (error === "invalid_device") return { failure: "invalid_device" };
+        if (error === "provider_failed" || error === "platform_unavailable")
+          return { failure: "relay_unreachable" };
         return false;
       } catch (err) {
         if (signal.aborted || relayTransportFailure(err))

@@ -5,6 +5,7 @@ import type { DeliveryLogPage } from "../src/delivery-log.ts";
 import { createNotificationsService } from "../src/notification-inbox.ts";
 import type { PushCandidate } from "../src/notifications.ts";
 import { createHttpRelayClient, createPushService } from "../src/push.ts";
+import { WAKE_RECEIPT_HEADER } from "../src/push-relay.ts";
 import { startSyncHarness } from "./sync-harness.ts";
 
 type Harness = Awaited<ReturnType<typeof startSyncHarness>>;
@@ -309,8 +310,24 @@ test("two phones share an attempt, and a repeat updates the same ledger row", as
   assert.equal(grouped.entries[0]?.attempt_count, 1);
 
   await push.setMode(h.admin, "sealed");
-  reply = () => new Response(null, { status: 202 });
-  assert.deepEqual(await push.send([candidate]), { sent: 2, failed: 0 });
+  reply = () =>
+    new Response(null, {
+      status: 202,
+      headers: { [WAKE_RECEIPT_HEADER]: "1" },
+    });
+  const mobileWake = packets.find(({ token }) => token.endsWith("-mobile"));
+  const tabletWake = packets.find(({ token }) => token.endsWith("-tablet"));
+  assert.ok(mobileWake && tabletWake);
+  const due = (id: string) =>
+    h.pool.query("UPDATE push_wake SET next_attempt_at = now() WHERE id = $1", [
+      id,
+    ]);
+  await due(mobileWake.wake_id);
+  assert.deepEqual(await push.dispatchReady(), { sent: 1, failed: 0 });
+  const asymmetric = await page(h, admin, ledger(site));
+  assert.equal(asymmetric.entries[0]?.attempt_count, 2);
+  await due(tabletWake.wake_id);
+  assert.deepEqual(await push.dispatchReady(), { sent: 1, failed: 0 });
   const repeated = await page(h, admin, ledger(site));
   assert.equal(repeated.total, 1);
   assert.equal(repeated.entries[0]?.id, first.entries[0]?.id);
@@ -319,6 +336,10 @@ test("two phones share an attempt, and a repeat updates the same ledger row", as
   assert.equal(repeated.entries[0]?.outcome, "sent");
   assert.equal(repeated.entries[0]?.failure, null);
   assert.equal(packets.length, 4);
+  assert.deepEqual(
+    packets.slice(2).map((p) => p.wake_id),
+    [mobileWake.wake_id, tabletWake.wake_id],
+  );
 
   const wake = packets.slice(2).find(({ token }) => token.endsWith("-mobile"));
   assert.ok(wake);

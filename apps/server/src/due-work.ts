@@ -1,13 +1,11 @@
 import { withActor } from "@hum/db";
-import {
-  addDays,
-  type CrewShift,
-  isShiftWorkingOn,
-  localClock,
-} from "@hum/session";
+import { addDays, type CrewShift, localClock } from "@hum/session";
 import type { Pool } from "pg";
 import { emitEvent } from "./events.ts";
 import { crewsAt } from "./push-rules.ts";
+import { type Stretch, shiftRun } from "./shift-instants.ts";
+
+export { wallInstant } from "./shift-instants.ts";
 
 /**
  * "My work is due today, or overdue" (#413, Notifications rule 3): the
@@ -50,9 +48,6 @@ import { crewsAt } from "./push-rules.ts";
 
 export const SYSTEM_DUE_WORK = "system:due-work";
 
-/** A local time at a site: `YYYY-MM-DD HH:MM`, which sorts as time does. */
-type LocalStamp = string;
-
 interface DueRow {
   id: string;
   site_id: string;
@@ -64,52 +59,6 @@ interface DueRow {
 
 /** How many days back and ahead overlapping shifts are followed to find a stretch's start and end. */
 const STRETCH_DAYS = 15;
-const MINUTE = 60_000;
-
-function stampOf(at: number, timeZone: string): LocalStamp {
-  const { day, clock } = localClock(new Date(at), timeZone);
-  return `${day} ${clock}`;
-}
-
-/**
- * The earliest instant at which the site's wall clock reads `stamp` or
- * later: in the spring-forward gap that is the jump (02:30 is 03:00), in the
- * fall-back fold the first of the two (02:30 is the first 02:30).
- */
-export function wallInstant(stamp: LocalStamp, timeZone: string): Date {
-  const [day, clock] = stamp.split(" ") as [string, string];
-  const wall = Date.parse(`${day}T${clock}:00Z`);
-  const tries = [
-    ...new Set(
-      [wall - 86_400_000, wall, wall + 86_400_000].map(
-        (sample) =>
-          wall -
-          (Date.parse(`${stampOf(sample, timeZone).replace(" ", "T")}:00Z`) -
-            sample),
-      ),
-    ),
-  ].sort((a, b) => a - b);
-  const exact = tries.find((at) => stampOf(at, timeZone) === stamp);
-  if (exact !== undefined) return new Date(exact);
-  // In a gap: the clock reads before the stamp at the first try and after
-  // it at the last; find the minute it jumps.
-  let lo = (tries[0] as number) / MINUTE;
-  let hi = (tries[tries.length - 1] as number) / MINUTE;
-  while (hi - lo > 1) {
-    const mid = Math.floor((lo + hi) / 2);
-    if (stampOf(mid * MINUTE, timeZone) >= stamp) hi = mid;
-    else lo = mid;
-  }
-  return new Date(hi * MINUTE);
-}
-
-/** A stretch of back-to-back or overlapping shift runs, by instants. */
-export interface Stretch {
-  /** Its first run's start on the site's wall clock: the stretch's name. */
-  start: LocalStamp;
-  from: Date;
-  to: Date;
-}
 
 function runsOf(
   shifts: readonly CrewShift[],
@@ -122,20 +71,8 @@ function runsOf(
   for (let back = STRETCH_DAYS; back >= -STRETCH_DAYS; back--) {
     const day = addDays(today, -back);
     for (const shift of shifts) {
-      if (!isShiftWorkingOn(shift, day)) continue;
-      const { start_time: start, end_time: end } = shift;
-      const begin = start === end ? `${day} 00:00` : `${day} ${start}`;
-      const finish =
-        start === end
-          ? `${addDays(day, 1)} 00:00`
-          : start < end
-            ? `${day} ${end}`
-            : `${addDays(day, 1)} ${end}`;
-      runs.push({
-        start: begin,
-        from: wallInstant(begin, timeZone),
-        to: wallInstant(finish, timeZone),
-      });
+      const run = shiftRun(shift, day, timeZone);
+      if (run) runs.push(run);
     }
   }
   return runs;

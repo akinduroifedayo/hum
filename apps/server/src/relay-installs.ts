@@ -2,6 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { performance } from "node:perf_hooks";
 import { fileURLToPath } from "node:url";
 import type pg from "pg";
+import type { ForwardOutcome } from "./push-relay.ts";
 
 // Who may push through the relay, and how fast. One revocable key per
 // install (spec hum-cloud.md item 8, Notifications rule 10).
@@ -64,6 +65,43 @@ export function createPgRelayInstallStore(pool: pg.Pool): RelayInstallStore {
       );
       return rowCount === 1;
     },
+  };
+}
+
+export type RelayWakeReceipts = (
+  installId: string,
+  wakeId: string,
+  forward: () => Promise<ForwardOutcome>,
+) => Promise<ForwardOutcome>;
+
+export function createPgRelayWakeReceipts(pool: pg.Pool): RelayWakeReceipts {
+  return async (installId, wakeId, forward) => {
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN ISOLATION LEVEL READ COMMITTED");
+      await client.query(
+        "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",
+        [`relay_wake:${installId}:${wakeId}`],
+      );
+      const receipt = await client.query(
+        "SELECT 1 FROM relay_wake_receipt WHERE install_id = $1 AND wake_id = $2",
+        [installId, wakeId],
+      );
+      const outcome = receipt.rowCount ? "sent" : await forward();
+      if (outcome === "sent" && !receipt.rowCount) {
+        await client.query(
+          "INSERT INTO relay_wake_receipt (install_id, wake_id) VALUES ($1, $2)",
+          [installId, wakeId],
+        );
+      }
+      await client.query("COMMIT");
+      return outcome;
+    } catch (error) {
+      await client.query("ROLLBACK").catch(() => {});
+      throw error;
+    } finally {
+      client.release();
+    }
   };
 }
 

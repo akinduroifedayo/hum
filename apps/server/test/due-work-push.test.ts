@@ -22,7 +22,7 @@ import {
   type NotificationMailer,
   pruneNotifications,
 } from "../src/notifications.ts";
-import { wakeText } from "../src/push.ts";
+import { createPushService, wakeText } from "../src/push.ts";
 import { createSmtpSender, createSmtpTestSender } from "../src/smtp-test.ts";
 import { readMessage, smtpStub } from "./smtp-stub.ts";
 import { noCloseOutRequired, startSyncHarness } from "./sync-harness.ts";
@@ -1241,6 +1241,69 @@ const crewOn = async (
     }
   });
 
+async function readyDueWakes(s: Awaited<ReturnType<typeof setUp>>, who: Who) {
+  const session = await s.h.signIn(s.id(who));
+  const registered = await s.h.app.request("http://hum.test/api/push/device", {
+    method: "POST",
+    headers: {
+      ...s.h.bearer(session.token),
+      "content-type": "application/json",
+    },
+    body: JSON.stringify({
+      platform: "ios",
+      token: "fixture-due-device-token-01",
+    }),
+  });
+  assert.equal(registered.status, 200);
+  const at = (date: Date) =>
+    createPushService({
+      pool: s.h.appPool,
+      notifications: s.inbox,
+      relay: s.h.relay,
+      now: () => date,
+    });
+  const queue = async (date: Date) =>
+    dispatchEvents(s.h.appPool, {
+      now: () => date,
+      enqueuePush: at(date).enqueue,
+    });
+  return { queue, restartAt: at };
+}
+
+test("an unexpired due wake cannot use an old crew shift for its first send after a restart", async (t) => {
+  const s = await setUp();
+  t.after(() => s.h.close());
+  await crewOn(s, "marco", [["Original shift", "06:00", "14:00"]]);
+  await s.order("marco", MONDAY);
+  const wake = await readyDueWakes(s, "marco");
+  const queuedAt = berlin(MONDAY, "06:01");
+  await s.sweep(queuedAt);
+  const [candidate] = await wake.queue(queuedAt);
+  assert.equal(candidate?.person_id, s.id("marco"));
+  assert.equal(candidate.due_shift_end, berlin(MONDAY, "14:00").toISOString());
+  await withActor(s.h.pool, s.h.admin, async (tx) => {
+    const {
+      rows: [shift],
+    } = await tx.client.query<{ id: string }>(
+      "SELECT id FROM site_shift WHERE site_id = $1 AND name = 'Original shift'",
+      [s.site.id],
+    );
+    assert.ok(shift);
+    await updateRecord(tx, "site_shift", shift.id, {
+      start_time: "18:00",
+      end_time: "22:00",
+    });
+  });
+  assert.deepEqual(
+    await wake.restartAt(berlin(MONDAY, "07:00")).dispatchReady(),
+    { sent: 0, failed: 0 },
+  );
+  assert.deepEqual(s.h.relay.packets, []);
+  const [inbox] = await s.rows("marco");
+  assert.equal(inbox?.kind, "work_due");
+  assert.ok(inbox?.push_held_at, "the push stays held in the inbox");
+});
+
 test("DST fold: a start push found at the second 02:10, after the first 02:30 began the shift, goes now and isn't held as off shift (#769)", async (t) => {
   const s = await setUp();
   t.after(() => s.h.close());
@@ -1251,7 +1314,16 @@ test("DST fold: a start push found at the second 02:10, after the first 02:30 be
   await s.sweep(new Date("2026-10-25T00:29:00Z"));
   const second0210 = new Date("2026-10-25T01:10:00Z");
   await s.sweep(second0210);
-  assert.deepEqual(await s.dispatch(second0210), ["marco"]);
+  const wake = await readyDueWakes(s, "marco");
+  assert.deepEqual(
+    (await wake.queue(second0210)).map((c) => c.person_id),
+    [s.id("marco")],
+  );
+  assert.deepEqual(await wake.restartAt(second0210).dispatchReady(), {
+    sent: 1,
+    failed: 0,
+  });
+  assert.equal(s.h.relay.packets.length, 1);
   const [row] = await s.rows("marco");
   assert.equal(row?.push_held_at, null, "not held as off shift");
 });
