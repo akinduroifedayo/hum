@@ -195,6 +195,19 @@ test("inspectOciLayoutDir verifies blob digests and distinguishes OCI manifest d
     assert.equal(inspected.created, SAMPLE_CREATED);
     assert.equal(inspected.layerCount, 1);
 
+    // Same-length tampered layer blob must fail SHA-256 verification.
+    const layerHex = layer.digest.slice("sha256:".length);
+    const layerPath = path.join(layoutDir, "blobs", "sha256", layerHex);
+    const originalLayer = readFileSync(layerPath);
+    const tamperedLayer = Buffer.from("FAKE-layer-content", "utf8");
+    assert.equal(tamperedLayer.length, originalLayer.length);
+    writeFileSync(layerPath, tamperedLayer);
+    assert.throws(
+      () => inspectOciLayoutDir(layoutDir),
+      /Layer digest mismatch/,
+    );
+    writeFileSync(layerPath, originalLayer);
+
     // Tampering with the manifest blob must fail verification.
     const manifestHex = manifest.digest.slice("sha256:".length);
     writeFileSync(path.join(layoutDir, "blobs", "sha256", manifestHex), "{}");

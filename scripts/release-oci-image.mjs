@@ -3,9 +3,12 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
+  closeSync,
   mkdirSync,
   mkdtempSync,
+  openSync,
   readFileSync,
+  readSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -219,7 +222,19 @@ export function buildReleasePlan(options) {
 
 function sha256File(filePath) {
   const hash = createHash("sha256");
-  hash.update(readFileSync(filePath));
+  const fd = openSync(filePath, "r");
+  const buffer = Buffer.allocUnsafe(1024 * 1024);
+  try {
+    for (;;) {
+      const bytesRead = readSync(fd, buffer, 0, buffer.length, null);
+      if (bytesRead === 0) break;
+      hash.update(
+        bytesRead === buffer.length ? buffer : buffer.subarray(0, bytesRead),
+      );
+    }
+  } finally {
+    closeSync(fd);
+  }
   return `sha256:${hash.digest("hex")}`;
 }
 
@@ -318,12 +333,24 @@ export function inspectOciLayoutDir(layoutDir) {
 
   const layers = Array.isArray(manifestJson.layers) ? manifestJson.layers : [];
   for (const layer of layers) {
+    if (
+      typeof layer.digest !== "string" ||
+      !DIGEST_PATTERN.test(layer.digest)
+    ) {
+      throw new Error(`Invalid OCI layer digest: "${layer.digest}"`);
+    }
     const hex = layer.digest.slice("sha256:".length);
     const layerPath = path.join(layoutDir, "blobs", "sha256", hex);
     const actualLayerSize = statSync(layerPath).size;
     if (typeof layer.size === "number" && actualLayerSize !== layer.size) {
       throw new Error(
         `Layer size mismatch for ${layer.digest}: expected ${layer.size}, actual ${actualLayerSize}`,
+      );
+    }
+    const actualLayerDigest = sha256File(layerPath);
+    if (actualLayerDigest !== layer.digest) {
+      throw new Error(
+        `Layer digest mismatch for ${layer.digest}: actual ${actualLayerDigest}`,
       );
     }
   }
