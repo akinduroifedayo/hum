@@ -19,4 +19,5 @@ specs
 docs
 brand
 scripts
+deploy
 docker-compose.yml

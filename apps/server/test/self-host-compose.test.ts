@@ -1,0 +1,134 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+
+const repoRoot = path.resolve(
+  path.dirname(fileURLToPath(import.meta.url)),
+  "../../..",
+);
+const selfHostDir = path.join(repoRoot, "deploy/self-host");
+
+function serviceBlock(compose: string, name: string): string {
+  const lines = compose.split(/\r?\n/);
+  const start = lines.indexOf(`  ${name}:`);
+  assert.ok(start >= 0, `expected service ${name} in compose.yml`);
+  const body: string[] = [];
+  for (let i = start + 1; i < lines.length; i++) {
+    const line = lines[i] ?? "";
+    if (/^ {2}\w+:/.test(line) || /^\w+:/.test(line)) break;
+    body.push(line);
+  }
+  return body.join("\n");
+}
+
+test("root docker-compose.yml remains the development database entry point", async () => {
+  const devCompose = await readFile(
+    path.join(repoRoot, "docker-compose.yml"),
+    "utf8",
+  );
+  assert.match(devCompose, /^\s+postgres:/m);
+  assert.match(devCompose, /\$\{HUM_PG_PORT:-54329\}:5432/);
+  assert.match(devCompose, /pg_isready/);
+  assert.doesNotMatch(devCompose, /^\s+caddy:/m);
+});
+
+test("self-host compose defines internal postgres and hum behind Caddy with runtime credentials", async () => {
+  const compose = await readFile(path.join(selfHostDir, "compose.yml"), "utf8");
+
+  const postgres = serviceBlock(compose, "postgres");
+  const migrate = serviceBlock(compose, "migrate");
+  const hum = serviceBlock(compose, "hum");
+  const caddy = serviceBlock(compose, "caddy");
+
+  assert.doesNotMatch(
+    postgres,
+    /^\s+ports:/m,
+    "postgres must not publish host ports in the default self-host stack",
+  );
+  assert.doesNotMatch(
+    hum,
+    /^\s+ports:/m,
+    "hum must not publish host ports in the default self-host stack",
+  );
+  assert.match(caddy, /^\s+ports:/m, "caddy must publish the stack endpoint");
+
+  assert.match(postgres, /postgres_data:\/var\/lib\/postgresql\/data/);
+  assert.match(
+    postgres,
+    /target:\s*\/docker-entrypoint-initdb\.d\/01-hum-roles\.sh/,
+  );
+  assert.match(postgres, /\$\{HUM_PG_SUPERUSER_PASSWORD:\?/);
+  assert.match(postgres, /\$\{HUM_OWNER_PASSWORD:\?/);
+  assert.match(postgres, /\$\{HUM_APP_PASSWORD:\?/);
+
+  assert.match(migrate, /profiles:\s*\n\s*-\s*tools/);
+  assert.match(migrate, /image:\s*\$\{HUM_IMAGE:-hum:local\}/);
+  assert.match(
+    migrate,
+    /DATABASE_URL:\s*postgres:\/\/hum_owner:\$\{HUM_OWNER_PASSWORD:\?/,
+  );
+  assert.match(migrate, /packages\/db\/src\/cli\.ts/);
+
+  assert.match(hum, /image:\s*\$\{HUM_IMAGE:-hum:local\}/);
+  assert.match(hum, /context:\s*\.\.\/\.\./);
+  assert.match(hum, /restart:\s*unless-stopped/);
+  assert.match(
+    hum,
+    /DATABASE_URL:\s*postgres:\/\/hum_app:\$\{HUM_APP_PASSWORD:\?/,
+  );
+  assert.doesNotMatch(
+    hum,
+    /HUM_OWNER_PASSWORD/,
+    "hum runtime container must not receive the owner password",
+  );
+  assert.match(hum, /HUM_TRUSTED_PROXY:\s*\$\{HUM_TRUSTED_PROXY:-1\}/);
+  assert.match(hum, /http:\/\/127\.0\.0\.1:4000\/health/);
+
+  assert.match(caddy, /image:\s*caddy:2-alpine/);
+  assert.match(caddy, /target:\s*\/etc\/caddy\/Caddyfile/);
+  assert.match(caddy, /caddy_data:\/data/);
+  assert.match(caddy, /caddy_config:\/config/);
+
+  assert.match(
+    compose,
+    /CREATE ROLE hum_owner LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE/,
+  );
+  assert.match(
+    compose,
+    /CREATE ROLE hum_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE/,
+  );
+  assert.match(compose, /CREATE DATABASE :"hum_db" OWNER hum_owner/);
+  assert.match(
+    compose,
+    /ALTER DEFAULT PRIVILEGES FOR ROLE hum_owner IN SCHEMA public/,
+  );
+  assert.match(compose, /\{\$\$HUM_SITE_ADDRESS::80\}/);
+  assert.match(compose, /reverse_proxy\s+hum:4000/);
+
+  assert.match(compose, /^volumes:\n[\s\S]*^\s+postgres_data:/m);
+});
+
+test("self-host .env.example, .dockerignore, and README match", async () => {
+  const envExample = await readFile(
+    path.join(selfHostDir, ".env.example"),
+    "utf8",
+  );
+  assert.match(envExample, /^HUM_IMAGE=hum:local$/m);
+  assert.match(envExample, /^HUM_PG_SUPERUSER_PASSWORD=$/m);
+  assert.match(envExample, /^HUM_OWNER_PASSWORD=$/m);
+  assert.match(envExample, /^HUM_APP_PASSWORD=$/m);
+  assert.match(envExample, /^HUM_SITE_ADDRESS=:80$/m);
+
+  const dockerignore = await readFile(
+    path.join(repoRoot, ".dockerignore"),
+    "utf8",
+  );
+  assert.match(dockerignore, /^deploy$/m);
+
+  const readme = await readFile(path.join(repoRoot, "README.md"), "utf8");
+  assert.match(readme, /deploy\/self-host\/compose\.yml/);
+  assert.match(readme, /run --rm migrate/);
+  assert.match(readme, /deploy\/self-host\/\.env\.example/);
+});

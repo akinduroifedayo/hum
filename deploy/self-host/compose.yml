@@ -1,0 +1,130 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_DB: postgres
+      POSTGRES_PASSWORD: ${HUM_PG_SUPERUSER_PASSWORD:?Set HUM_PG_SUPERUSER_PASSWORD in .env}
+      HUM_DB_NAME: ${HUM_DB_NAME:-hum}
+      HUM_OWNER_PASSWORD: ${HUM_OWNER_PASSWORD:?Set HUM_OWNER_PASSWORD in .env}
+      HUM_APP_PASSWORD: ${HUM_APP_PASSWORD:?Set HUM_APP_PASSWORD in .env}
+    configs:
+      - source: postgres_init_roles
+        target: /docker-entrypoint-initdb.d/01-hum-roles.sh
+        mode: 0555
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          'pg_isready -U postgres -d $${HUM_DB_NAME:-hum} && psql -U postgres -d $${HUM_DB_NAME:-hum} -tAc "SELECT 1 FROM pg_roles WHERE rolname = ''hum_app''" | grep -qx 1',
+        ]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  migrate:
+    image: ${HUM_IMAGE:-hum:local}
+    build:
+      context: ../..
+      dockerfile: Dockerfile
+    profiles:
+      - tools
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://hum_owner:${HUM_OWNER_PASSWORD:?Set HUM_OWNER_PASSWORD in .env}@postgres:5432/${HUM_DB_NAME:-hum}
+    command: ["node", "packages/db/src/cli.ts", "migrate"]
+    restart: "no"
+
+  hum:
+    image: ${HUM_IMAGE:-hum:local}
+    build:
+      context: ../..
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://hum_app:${HUM_APP_PASSWORD:?Set HUM_APP_PASSWORD in .env}@postgres:5432/${HUM_DB_NAME:-hum}
+      HUM_PUBLIC_URL: ${HUM_PUBLIC_URL:-}
+      HUM_TRUSTED_PROXY: ${HUM_TRUSTED_PROXY:-1}
+      HUM_AI_SECRET_KEY: ${HUM_AI_SECRET_KEY:-}
+      HUM_MAIL_SECRET_KEY: ${HUM_MAIL_SECRET_KEY:-}
+      HUM_PUSH_RELAY_URL: ${HUM_PUSH_RELAY_URL:-}
+      HUM_PUSH_RELAY_KEY: ${HUM_PUSH_RELAY_KEY:-}
+      HUM_AGENT_CALLS_PER_MINUTE: ${HUM_AGENT_CALLS_PER_MINUTE:-}
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:4000/health').then((r)=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      hum:
+        condition: service_healthy
+    environment:
+      HUM_SITE_ADDRESS: ${HUM_SITE_ADDRESS:-:80}
+    ports:
+      - "${HUM_BIND_ADDRESS:-127.0.0.1}:${HUM_HTTP_PORT:-8080}:80"
+      - "${HUM_BIND_ADDRESS:-127.0.0.1}:${HUM_HTTPS_PORT:-8443}:443"
+    configs:
+      - source: caddyfile
+        target: /etc/caddy/Caddyfile
+        mode: 0444
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
+
+configs:
+  postgres_init_roles:
+    content: |
+      #!/bin/sh
+      set -eu
+
+      : "$${HUM_DB_NAME:=hum}"
+      : "$${HUM_OWNER_PASSWORD:?HUM_OWNER_PASSWORD is required}"
+      : "$${HUM_APP_PASSWORD:?HUM_APP_PASSWORD is required}"
+
+      psql -v ON_ERROR_STOP=1 \
+        --username "$$POSTGRES_USER" \
+        --dbname "$$POSTGRES_DB" \
+        -v hum_db="$$HUM_DB_NAME" \
+        -v hum_owner_password="$$HUM_OWNER_PASSWORD" \
+        -v hum_app_password="$$HUM_APP_PASSWORD" <<'EOSQL'
+      CREATE ROLE hum_owner LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD :'hum_owner_password';
+      CREATE ROLE hum_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD :'hum_app_password';
+      CREATE DATABASE :"hum_db" OWNER hum_owner;
+      \connect :"hum_db"
+      REVOKE CREATE ON SCHEMA public FROM PUBLIC;
+      GRANT USAGE, CREATE ON SCHEMA public TO hum_owner;
+      GRANT USAGE ON SCHEMA public TO hum_app;
+      ALTER DEFAULT PRIVILEGES FOR ROLE hum_owner IN SCHEMA public
+        GRANT SELECT, INSERT, UPDATE ON TABLES TO hum_app;
+      ALTER DEFAULT PRIVILEGES FOR ROLE hum_owner IN SCHEMA public
+        GRANT USAGE, SELECT ON SEQUENCES TO hum_app;
+      EOSQL
+  caddyfile:
+    content: |
+      {$$HUM_SITE_ADDRESS::80} {
+        encode zstd gzip
+        reverse_proxy hum:4000
+      }
+
+volumes:
+  postgres_data:
+  caddy_data:
+  caddy_config:

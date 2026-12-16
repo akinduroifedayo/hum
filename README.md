@@ -98,6 +98,36 @@ docker run --rm -p 4000:4000 \
 
 Open `http://127.0.0.1:4000` for the web app and `http://127.0.0.1:4000/health` for the server health check. If PostgreSQL runs in another container on a shared Docker network, pass that network with `--network` and use its service name instead of `host.docker.internal`. Pass `DATABASE_URL` and any optional keys (`HUM_AI_SECRET_KEY`, `HUM_MAIL_SECRET_KEY`, `HUM_PUBLIC_URL`, `HUM_TRUSTED_PROXY`) at runtime; the image contains no credentials or local `.env` files.
 
+### Run self-hosted Hum with Compose, PostgreSQL and Caddy
+
+The repository root `docker-compose.yml` is the development database entry point used by `pnpm dev`. For a self-hosted stack with Hum, PostgreSQL and Caddy, use the separate entry point at `deploy/self-host/compose.yml`.
+
+1. Copy `deploy/self-host/.env.example` to `deploy/self-host/.env` and set strong URL-safe passwords (for example `openssl rand -hex 24`) for `HUM_PG_SUPERUSER_PASSWORD`, `HUM_OWNER_PASSWORD` and `HUM_APP_PASSWORD`:
+
+   ```sh
+   cp deploy/self-host/.env.example deploy/self-host/.env
+   ```
+
+2. Build the local Hum image (or set `HUM_IMAGE` in `deploy/self-host/.env` to an image you already built with `docker build -t hum:local .`):
+
+   ```sh
+   docker compose -f deploy/self-host/compose.yml build
+   ```
+
+3. Initialize PostgreSQL roles (`hum_owner` and `hum_app`) and apply migrations as `hum_owner`:
+
+   ```sh
+   docker compose -f deploy/self-host/compose.yml run --rm migrate
+   ```
+
+4. Start PostgreSQL, Hum and Caddy:
+
+   ```sh
+   docker compose -f deploy/self-host/compose.yml up -d
+   ```
+
+In the default stack, PostgreSQL (`5432`) and Hum (`4000`) stay on the internal Compose network with no published host ports. Only Caddy publishes ports (`127.0.0.1:8080` and `127.0.0.1:8443` by default), serving the web app at `http://127.0.0.1:8080` and the database-backed health check at `http://127.0.0.1:8080/health`. On a public host with automatic HTTPS, set `HUM_SITE_ADDRESS=hum.example.com`, `HUM_BIND_ADDRESS=0.0.0.0`, `HUM_HTTP_PORT=80`, `HUM_HTTPS_PORT=443`, and `HUM_PUBLIC_URL=https://hum.example.com` in `deploy/self-host/.env`. Database data persists in the `postgres_data` volume across restarts (`docker compose -f deploy/self-host/compose.yml down` keeps volumes; `down -v` removes them).
+
 ### Restart Hum when it exits
 
 Hum exits on purpose when it can't reach its database at start, because it can't confirm its login is safe. It prints one line saying why: the database at host:port didn't answer, refused the password or the login, has no database by that name, or is still starting up. The line never shows the password or the full `DATABASE_URL`. Run Hum under a host that restarts it after a pause, so it comes up once the database does.
