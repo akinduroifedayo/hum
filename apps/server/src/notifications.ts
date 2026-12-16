@@ -736,10 +736,15 @@ export async function dispatchEvents(
     batch = 100,
     now = () => new Date(),
     mailer = null,
+    enqueuePush,
   }: {
     batch?: number;
     now?: () => Date;
     mailer?: NotificationMailer | null;
+    enqueuePush?: (
+      db: PoolClient,
+      candidates: readonly PushCandidate[],
+    ) => Promise<void>;
   } = {},
 ): Promise<PushCandidate[]> {
   const client = await pool.connect();
@@ -759,7 +764,9 @@ export async function dispatchEvents(
     for (const event of claimed.rows) {
       await client.query("SAVEPOINT hum_event_dispatch");
       try {
-        candidates.push(...(await dispatchOne(client, event, now(), mailer)));
+        const ready = await dispatchOne(client, event, now(), mailer);
+        await enqueuePush?.(client, ready);
+        candidates.push(...ready);
         dispatched.push(event.id);
       } catch (err) {
         await client.query("ROLLBACK TO SAVEPOINT hum_event_dispatch");

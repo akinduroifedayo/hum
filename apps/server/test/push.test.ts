@@ -1,16 +1,25 @@
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
 import {
   createDecipheriv,
   createECDH,
   hkdfSync,
   randomUUID,
 } from "node:crypto";
+import { once } from "node:events";
 import { test } from "node:test";
 import { createRecord, removeRecord, withActor } from "@hum/db";
 import { SEALED_TEXT, type WorkOrder } from "@hum/session";
-import type { NotificationView } from "../src/notification-inbox.ts";
+import {
+  createNotificationsService,
+  type NotificationView,
+} from "../src/notification-inbox.ts";
 import { dispatchEvents, pruneNotifications } from "../src/notifications.ts";
-import { createHttpRelayClient, sealedPlaintext } from "../src/push.ts";
+import {
+  createHttpRelayClient,
+  createPushService,
+  sealedPlaintext,
+} from "../src/push.ts";
 import { sealedInfo, sealText } from "../src/push-sealed.ts";
 import {
   noCloseOutRequired,
@@ -78,7 +87,7 @@ async function setUp() {
     };
   };
 
-  const queueDana = async (title: string) => {
+  const createDanaAssignment = async (title: string) => {
     const made = await request(
       plannerToken,
       "POST",
@@ -103,6 +112,11 @@ async function setUp() {
       { lead_id: dana },
     );
     assert.equal(planned.status, 200, JSON.stringify(planned.body));
+    return order;
+  };
+
+  const queueDana = async (title: string) => {
+    const order = await createDanaAssignment(title);
     return { order, candidates: await dispatchEvents(h.appPool) };
   };
 
@@ -120,6 +134,7 @@ async function setUp() {
     rita,
     request,
     queueDana,
+    createDanaAssignment,
     assignDana,
     danaPhone,
   };
@@ -532,6 +547,154 @@ test("rechecks record access between relay sends to two devices", async (t) => {
     failed: 0,
   });
   assert.equal(s.h.relay.packets.length, 1);
+});
+
+test("copy restarts recover durable wakes and retry the same relay identity", async (t) => {
+  const s = await setUp();
+  t.after(() => s.h.close());
+  const registered = await s.request(s.danaPhone, "POST", "/api/push/device", {
+    platform: "ios",
+    token: TOKEN,
+  });
+  assert.equal(registered.status, 200);
+
+  const pool = s.h.appPool;
+  const deliveries = new Set<string>();
+  const tries: string[] = [];
+  let failOnce = false;
+  const restarted = () =>
+    createPushService({
+      pool,
+      notifications: createNotificationsService({ pool }),
+      relay: {
+        async send(packet) {
+          tries.push(packet.wake_id);
+          if (failOnce) {
+            failOnce = false;
+            return { failure: "relay_unreachable" };
+          }
+          deliveries.add(packet.wake_id);
+          return true;
+        },
+      },
+    });
+
+  // The old path commits candidates but drops them if the process never sends.
+  const old = await s.queueDana("Before durable push");
+  assert.equal(old.candidates.length, 1);
+  assert.deepEqual(await restarted().dispatchReady(), { sent: 0, failed: 0 });
+
+  const notificationModule = new URL("../src/notifications.ts", import.meta.url)
+    .href;
+  const inboxModule = new URL("../src/notification-inbox.ts", import.meta.url)
+    .href;
+  const pushModule = new URL("../src/push.ts", import.meta.url).href;
+  async function killCopyAt(
+    stage: "queued" | "accepted",
+  ): Promise<string | undefined> {
+    const child = spawn(
+      process.execPath,
+      [
+        "--input-type=module",
+        "--eval",
+        `
+      import pg from "pg";
+      import { dispatchEvents } from ${JSON.stringify(notificationModule)};
+      import { createNotificationsService } from ${JSON.stringify(inboxModule)};
+      import { createPushService } from ${JSON.stringify(pushModule)};
+      const pool = new pg.Pool({ connectionString: process.env.HUM_TEST_PUSH_DATABASE });
+      const push = createPushService({
+        pool,
+        notifications: createNotificationsService({ pool }),
+        relay: { async send(packet) {
+          process.send(packet.wake_id);
+          await new Promise(() => {});
+        }},
+      });
+      setInterval(() => {}, 1000);
+      await dispatchEvents(pool, { enqueuePush: push.enqueue });
+      if (${JSON.stringify(stage)} === "queued") process.send("queued");
+      else await push.dispatchReady();
+    `,
+      ],
+      {
+        cwd: new URL("../", import.meta.url),
+        env: {
+          ...process.env,
+          HUM_TEST_PUSH_DATABASE: pool.options.connectionString,
+        },
+        stdio: ["ignore", "ignore", "inherit", "ipc"],
+      },
+    );
+    const stopped = once(child, "exit");
+    try {
+      const [value] = await Promise.race([
+        once(child, "message"),
+        stopped.then(([code]) => {
+          throw new Error(`Copy exited before ${stage}: ${code}`);
+        }),
+        new Promise<never>((_, reject) =>
+          setTimeout(
+            () => reject(new Error(`Copy did not reach ${stage}`)),
+            10_000,
+          ).unref(),
+        ),
+      ]);
+      assert.equal(typeof value, "string");
+      if (stage === "queued") {
+        assert.equal(value, "queued");
+        return;
+      }
+      // The fixture relay accepted the wake, and can acknowledge that ID
+      // again even though the copy never received the first response.
+      deliveries.add(value);
+      return value;
+    } finally {
+      child.kill("SIGKILL");
+      await stopped;
+    }
+  }
+
+  await s.createDanaAssignment("Copy stops before relay send");
+  await killCopyAt("queued");
+  const pair = await Promise.all([
+    restarted().dispatchReady(),
+    restarted().dispatchReady(),
+  ]);
+  assert.equal(
+    pair.reduce((sum, pass) => sum + pass.sent, 0),
+    1,
+  );
+  assert.equal(deliveries.size, 1);
+  assert.equal(tries.length, 1);
+
+  await s.createDanaAssignment("Relay times out temporarily");
+  const push = restarted();
+  await dispatchEvents(pool, { enqueuePush: push.enqueue });
+  failOnce = true;
+  assert.deepEqual(await push.dispatchReady(), { sent: 0, failed: 1 });
+  assert.deepEqual(await push.dispatchReady(), { sent: 0, failed: 0 });
+  const retryId = tries.at(-1);
+  await pool.query(
+    "UPDATE push_wake SET next_attempt_at = now() WHERE id = $1",
+    [retryId],
+  );
+  assert.deepEqual(await restarted().dispatchReady(), { sent: 1, failed: 0 });
+  assert.equal(tries.at(-1), retryId);
+  assert.equal(deliveries.size, 2);
+
+  await s.createDanaAssignment("Copy stops before acknowledging relay");
+  const accepted = await killCopyAt("accepted");
+  assert.ok(accepted);
+  assert.deepEqual(await restarted().dispatchReady(), { sent: 0, failed: 0 });
+  await pool.query(
+    "UPDATE push_wake SET next_attempt_at = now() WHERE id = $1",
+    [accepted],
+  );
+  assert.deepEqual(await restarted().dispatchReady(), { sent: 1, failed: 0 });
+  assert.equal(tries.at(-1), accepted);
+  assert.equal(deliveries.size, 3);
+  assert.deepEqual(await restarted().dispatchReady(), { sent: 0, failed: 0 });
 });
 
 test("pruning a notification removes its relay wake", async (t) => {

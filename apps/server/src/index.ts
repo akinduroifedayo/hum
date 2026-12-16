@@ -474,24 +474,16 @@ const intervalProposalSweep = services
   : undefined;
 void sweepIntervalProposal();
 
-// Notifications (#413): events become inbox rows within a second, and
-// rows past their 90 days go once at start, then daily (rule 11). New rows
-// that may push go to the relay on a self-hosted server (#414); Hum Cloud's
-// own push delivery comes in a later slice.
+// Queue eligible pushes in the transaction that records their inbox rows.
 let dispatching = false;
 const dispatchNotifications = async () => {
   if (!services || dispatching) return;
   dispatching = true;
   try {
-    const candidates = await dispatchEvents(pool, {
+    await dispatchEvents(pool, {
       mailer: notificationMailer,
+      ...(push && { enqueuePush: push.enqueue }),
     });
-    // Off the dispatch loop, so a slow relay never holds up the inbox. A
-    // push lost to a crash here is still in the inbox (at most once).
-    if (push && candidates.length > 0)
-      void push
-        .send(candidates)
-        .catch((err) => console.error("could not send pushes:", err));
   } catch (err) {
     console.error("could not dispatch notifications:", err);
   } finally {
@@ -501,6 +493,23 @@ const dispatchNotifications = async () => {
 const notificationDispatch = services
   ? setInterval(dispatchNotifications, 1000).unref()
   : undefined;
+
+let sendingPush = false;
+const dispatchPush = async () => {
+  if (!services || !push || sendingPush) return;
+  sendingPush = true;
+  try {
+    await push.dispatchReady();
+  } catch (err) {
+    console.error("could not dispatch pushes:", err);
+  } finally {
+    sendingPush = false;
+  }
+};
+const pushDispatch =
+  services && push ? setInterval(dispatchPush, 1000).unref() : undefined;
+void dispatchPush();
+
 const pruneOld = () =>
   services &&
   pruneNotifications(pool).catch((err) =>
@@ -586,6 +595,7 @@ function shutdown() {
   clearInterval(pmSummarySweep);
   clearInterval(intervalProposalSweep);
   clearInterval(notificationDispatch);
+  clearInterval(pushDispatch);
   clearInterval(notificationPrune);
   clearInterval(mailDispatch);
   server.close(() => {
