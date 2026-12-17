@@ -102,8 +102,9 @@ export function parseOpeningBalanceActivity(
       };
       batches.set(batchId, batch);
     }
-    if (batch.currency !== currency || batch.postedAt !== postedAt)
+    if (batch.currency !== currency)
       throw new SessionViewError("opening balance batch");
+    if (postedAt < batch.postedAt) batch.postedAt = postedAt;
 
     let storeroom = batch.storerooms.get(storeroomId);
     if (!storeroom) {
