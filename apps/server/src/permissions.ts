@@ -116,6 +116,11 @@ const editDocuments = { kind: "action", action: "editDocuments" } as const;
 const exportAudit = { kind: "action", action: "exportAuditTrail" } as const;
 
 const buildPms = { kind: "action", action: "buildPms" } as const;
+const reservationCommand = {
+  kind: "anyOf",
+  actions: ["reserveParts", "movePartReservations"],
+  why: "issue 1106: reserve and move each require their own action, including previews",
+} as const;
 const siteSettings = { kind: "action", action: "editSites" } as const;
 const readMeter = { kind: "action", action: "recordMeterReading" } as const;
 const notificationDefaults = {
@@ -540,6 +545,10 @@ export const ROUTE_RULES = {
   "GET /api/assets/:id/cost": read,
   "GET /api/assets/:id/cost/lines": read,
   "GET /api/locations/:id/cost": read,
+  "PUT /api/sites/:siteId/part-kitting": siteSettings,
+  "GET /api/work-orders/:id/part-reservations": read,
+  "POST /api/work-orders/:id/part-reservations": reservationCommand,
+  "POST /api/work-orders/:id/part-reservations/preview": reservationCommand,
   "PUT /api/work-orders/:id/readiness/:check": {
     kind: "action",
     action: "chooseReadinessChecks",
