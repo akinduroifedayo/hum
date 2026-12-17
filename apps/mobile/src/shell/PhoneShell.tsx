@@ -5,6 +5,7 @@ import {
   currentSite,
   flagsScope,
   humMarkTiles,
+  type LabelRecord,
   mayHere,
   type Session,
   siteToday,
@@ -78,6 +79,9 @@ import {
 import type { SwipeRead } from "../inbox/swipe-read.ts";
 import { useReadUndo } from "../inbox/use-read-undo.ts";
 import { type AssetsData, AssetsTab, useAssets } from "../locations/AssetsTab";
+import type { PartsApi } from "../parts/api.ts";
+import { stockCopy } from "../parts/copy.ts";
+import { StockScreen } from "../parts/StockScreen";
 import { PM_COMPLIANCE_START } from "../pm-compliance/model.ts";
 import {
   PmComplianceReport,
@@ -1075,6 +1079,13 @@ export interface PhoneShellProps {
   syncedAt?: number | null;
   /** PM compliance at the open site, for a Manager who reads site records (#523). */
   compliance?: ComplianceStore | null;
+  /** Parts catalogue, storerooms and bins (#1102). */
+  parts?: {
+    api: PartsApi;
+    openPartId: string | null;
+    onClearOpenPart: () => void;
+    onPrintLabel?: (records: readonly LabelRecord[]) => void;
+  } | null;
 }
 
 export function PhoneShell(props: PhoneShellProps) {
@@ -1115,6 +1126,7 @@ function Frame({
   ownRequests,
   syncedAt = null,
   compliance = null,
+  parts = null,
 }: PhoneShellProps) {
   const { colors, scheme, platform, fontScale } = useShell();
   const status = useShellStatus();
@@ -1124,6 +1136,8 @@ function Frame({
   const guest = session.guest;
   const [chosen, setTab] = useState<TabId>(defaultTab);
   const [requestOpen, setRequestOpen] = useState<string | null>(null);
+  const [stockRecordOpen, setStockRecordOpen] = useState(false);
+  const [stockAddToken, setStockAddToken] = useState(0);
   const [addOpen, setAddOpen] = useState(false);
   const [todayRefreshCount, setTodayRefreshCount] = useState(0);
   const [refreshingSince, setRefreshingSince] = useState<number | null>(null);
@@ -1353,59 +1367,66 @@ function Frame({
     ) &&
     !(tab === "requests" && requestOpen !== null);
   const add =
-    tab === "assets" &&
-    mayEdit &&
-    assets.query === null &&
-    assets.asset?.state !== "retired" &&
-    (!assets.asset || assets.level !== null)
+    tab === "stock" && !stockRecordOpen && mayAdd("stock", held)
       ? {
-          label: assets.addLabel,
-          onPress: assets.add,
+          label: stockCopy.addPart,
+          onPress: () => setStockAddToken((n) => n + 1),
           icon: "plus" as const,
           request: false,
         }
       : tab === "assets" &&
-          flags?.mayFlag &&
-          primaryAction("assets", held) === "flag" &&
-          assets.query === null
+          mayEdit &&
+          assets.query === null &&
+          assets.asset?.state !== "retired" &&
+          (!assets.asset || assets.level !== null)
         ? {
-            label: assets.asset
-              ? flagCopy.flagNotInHum
-              : flagCopy.flagEquipment,
-            onPress: () =>
-              setFlagsOpen({
-                kind: "raise",
-                start: {
-                  location_id: assets.asset?.location_id ?? assets.level,
-                  near_asset_id: assets.asset?.id ?? null,
-                  name: "",
-                },
-              }),
-            icon: "flag" as const,
+            label: assets.addLabel,
+            onPress: assets.add,
+            icon: "plus" as const,
             request: false,
           }
-        : !rootAdd || adding.kind === "none"
-          ? null
-          : adding.kind === "sheet"
-            ? {
-                label: addSheet.title,
-                onPress: () => setAddOpen(true),
-                icon: "plus" as const,
-                request: false,
-              }
-            : adding.kind === "request"
+        : tab === "assets" &&
+            flags?.mayFlag &&
+            primaryAction("assets", held) === "flag" &&
+            assets.query === null
+          ? {
+              label: assets.asset
+                ? flagCopy.flagNotInHum
+                : flagCopy.flagEquipment,
+              onPress: () =>
+                setFlagsOpen({
+                  kind: "raise",
+                  start: {
+                    location_id: assets.asset?.location_id ?? assets.level,
+                    near_asset_id: assets.asset?.id ?? null,
+                    name: "",
+                  },
+                }),
+              icon: "flag" as const,
+              request: false,
+            }
+          : !rootAdd || adding.kind === "none"
+            ? null
+            : adding.kind === "sheet"
               ? {
-                  label: addSheet.request,
-                  onPress: () => runAdd("request"),
-                  icon: "plus" as const,
-                  request: true,
-                }
-              : {
-                  label: addSheet[adding.action],
-                  onPress: () => runAdd(adding.action),
+                  label: addSheet.title,
+                  onPress: () => setAddOpen(true),
                   icon: "plus" as const,
                   request: false,
-                };
+                }
+              : adding.kind === "request"
+                ? {
+                    label: addSheet.request,
+                    onPress: () => runAdd("request"),
+                    icon: "plus" as const,
+                    request: true,
+                  }
+                : {
+                    label: addSheet[adding.action],
+                    onPress: () => runAdd(adding.action),
+                    icon: "plus" as const,
+                    request: false,
+                  };
   const ios = platform === "ios";
   const dark = scheme === "dark";
   const { width } = useWindowDimensions();
@@ -2006,12 +2027,28 @@ function Frame({
         {tabRootWashed({
           tab,
           assetDetailOpen: onAssetPage || assets.level !== null,
+          stockDetailOpen: stockRecordOpen,
           inboxPushed,
           requestPushed: requestOpen !== null,
         }) ? (
           <TabWash />
         ) : null}
-        {tab === "assets" ? (
+        {(tab === "stock" || parts?.openPartId) && parts ? (
+          <StockScreen
+            siteId={site.id}
+            siteName={site.name}
+            session={session}
+            api={parts.api}
+            online={status.connection === "online"}
+            auditAccess={locations.audit ?? null}
+            initialPartId={parts.openPartId}
+            onClearInitialPart={parts.onClearOpenPart}
+            onPrintLabel={parts.onPrintLabel}
+            onSignedOut={onSignOut}
+            onRecordOpenChange={setStockRecordOpen}
+            openAddPartToken={stockAddToken}
+          />
+        ) : tab === "assets" ? (
           <AssetsTab
             assets={assets}
             data={locations}

@@ -1,0 +1,595 @@
+import { type LabelRecord, partLabelRecord, type Session } from "@hum/session";
+import { useCallback, useEffect, useReducer, useRef, useState } from "react";
+import { RecordActivity, useRecordActivity } from "../audit/RecordActivity.tsx";
+import type { PartsApi } from "../parts-api.ts";
+import { partsCopy as words } from "../parts-copy.ts";
+import {
+  initialPartsState,
+  partsPermissions,
+  partsReducer,
+  verifiedSiteTotals,
+} from "../parts-model.ts";
+import { Icon } from "../shell/Icon.tsx";
+import { AddBinDialog, AddPartDialog } from "./PartDialogs.tsx";
+import "../parts-catalogue.css";
+
+export function PartsPage({
+  siteId,
+  siteName,
+  session,
+  api,
+  online,
+  initialPartId,
+  onClearInitialPart,
+  onPrintLabel,
+  notify,
+  onSignedOut,
+}: {
+  siteId: string;
+  siteName: string;
+  session: Session;
+  api: PartsApi;
+  online: boolean;
+  initialPartId?: string | null;
+  onClearInitialPart?: () => void;
+  onPrintLabel?: (
+    records: readonly LabelRecord[],
+    mode: "single" | "batch",
+  ) => void;
+  notify: (text: string, done?: boolean) => void;
+  onSignedOut: () => void;
+}) {
+  const perms = partsPermissions(session);
+  const [state, dispatch] = useReducer(partsReducer, siteId, initialPartsState);
+  const [addPartOpen, setAddPartOpen] = useState(false);
+  const [addBinOpen, setAddBinOpen] = useState(false);
+  const [qrRetryPart, setQrRetryPart] = useState<LabelRecord | null>(null);
+  const selectedRowRef = useRef<HTMLButtonElement | null>(null);
+
+  // Recheck site membership and reset stale rows/totals on site switch.
+  useEffect(() => {
+    if (!perms.mayRead) {
+      dispatch({ type: "access_lost", siteId });
+      return;
+    }
+    dispatch({ type: "site_changed", siteId });
+  }, [siteId, perms.mayRead]);
+
+  const loadList = useCallback(
+    async (activeSiteId: string, query: string) => {
+      if (!perms.mayRead) {
+        dispatch({ type: "access_lost", siteId: activeSiteId });
+        return;
+      }
+      dispatch({ type: "loading" });
+      const res = await api.listParts(activeSiteId, query);
+      if (!res.ok) {
+        if (
+          res.error.error === "signed_out" ||
+          res.error.error === "session_ended"
+        ) {
+          onSignedOut();
+          return;
+        }
+        if (
+          res.error.error === "role_refused" ||
+          res.error.error === "not_found"
+        ) {
+          dispatch({ type: "access_lost", siteId: activeSiteId });
+          return;
+        }
+        dispatch({ type: "failed", siteId: activeSiteId, error: res.error });
+        return;
+      }
+      dispatch({
+        type: "loaded",
+        siteId: activeSiteId,
+        parts: res.value.parts,
+      });
+    },
+    [api, perms.mayRead, onSignedOut],
+  );
+
+  const loadStorerooms = useCallback(
+    async (activeSiteId: string) => {
+      if (!perms.mayRead) return;
+      const res = await api.listStorerooms(activeSiteId);
+      if (res.ok) {
+        dispatch({
+          type: "storerooms_loaded",
+          siteId: activeSiteId,
+          storerooms: res.value.storerooms,
+        });
+      }
+    },
+    [api, perms.mayRead],
+  );
+
+  useEffect(() => {
+    void loadList(siteId, state.query);
+  }, [siteId, state.query, loadList]);
+
+  useEffect(() => {
+    void loadStorerooms(siteId);
+  }, [siteId, loadStorerooms]);
+
+  // Open a part deep-linked from a Hum QR scan (/q/p...).
+  useEffect(() => {
+    if (!initialPartId || !perms.mayRead) return;
+    let active = true;
+    dispatch({ type: "select", partId: initialPartId });
+    void api.detail(siteId, initialPartId).then((res) => {
+      if (!active) return;
+      if (res.ok) {
+        dispatch({ type: "detail_loaded", siteId, part: res.value.part });
+      }
+      onClearInitialPart?.();
+    });
+    return () => {
+      active = false;
+    };
+  }, [initialPartId, siteId, api, perms.mayRead, onClearInitialPart]);
+
+  // Refresh full detail when selection changes.
+  useEffect(() => {
+    if (!state.selectedId || !perms.mayRead) return;
+    let active = true;
+    void api.detail(siteId, state.selectedId).then((res) => {
+      if (!active) return;
+      if (!res.ok) {
+        if (
+          res.error.error === "signed_out" ||
+          res.error.error === "session_ended"
+        ) {
+          onSignedOut();
+          return;
+        }
+        dispatch({ type: "detail_failed", siteId, error: res.error });
+        return;
+      }
+      dispatch({ type: "detail_loaded", siteId, part: res.value.part });
+    });
+    return () => {
+      active = false;
+    };
+  }, [siteId, state.selectedId, api, perms.mayRead, onSignedOut]);
+
+  // Keep selected result in view.
+  useEffect(() => {
+    selectedRowRef.current?.scrollIntoView({ block: "nearest" });
+  }, [state.selectedId]);
+
+  const selected = state.detail;
+  const totals = selected ? verifiedSiteTotals(selected) : null;
+  const partActivity = useRecordActivity(
+    "part",
+    selected?.id ?? "",
+    selected?.name ?? "",
+    selected !== null,
+  );
+  const hasQuery = state.query.trim().length > 0;
+
+  const openQrLabel = (record: LabelRecord) => {
+    if (!onPrintLabel) {
+      setQrRetryPart(record);
+      return;
+    }
+    try {
+      setQrRetryPart(null);
+      onPrintLabel([record], "single");
+    } catch {
+      setQrRetryPart(record);
+    }
+  };
+
+  return (
+    <div
+      className={`parts-page${state.selectedId ? " has-selected" : ""}`}
+      data-testid="parts-page"
+    >
+      <section className="parts-list-pane" aria-label={words.pageTitle}>
+        <div className="parts-list-head">
+          <h1 className="hum-type-title-page">{words.pageTitle}</h1>
+          {perms.mayAddPart ? (
+            <button
+              type="button"
+              className="hum-btn hum-btn--primary"
+              disabled={!online}
+              onClick={() => setAddPartOpen(true)}
+            >
+              <Icon id="plus" size={16} />
+              {words.addPart}
+            </button>
+          ) : null}
+        </div>
+
+        <div className="parts-search-bar">
+          <input
+            type="search"
+            className="parts-search-input"
+            aria-label={words.searchLabel}
+            placeholder={words.searchPlaceholder}
+            value={state.query}
+            onChange={(e) =>
+              dispatch({ type: "query_changed", query: e.target.value })
+            }
+          />
+          {hasQuery ? (
+            <button
+              type="button"
+              className="hum-btn hum-btn--secondary"
+              onClick={() => dispatch({ type: "query_changed", query: "" })}
+            >
+              {words.clearSearch}
+            </button>
+          ) : null}
+        </div>
+
+        {!online ? (
+          <div className="parts-offline-banner" role="status">
+            {words.offlineBanner}
+          </div>
+        ) : null}
+
+        {state.load.kind === "loading" ? (
+          <output aria-busy="true" aria-label={words.pageTitle}>
+            {[0, 1, 2, 3].map((idx) => (
+              <div key={idx} className="parts-skeleton-row">
+                <span className="parts-skeleton-bar parts-skeleton-bar--wide" />
+                <span className="parts-skeleton-bar parts-skeleton-bar--narrow" />
+              </div>
+            ))}
+          </output>
+        ) : state.load.kind === "failed" ? (
+          <div className="parts-empty-state" role="alert">
+            <h2 className="hum-type-title-section">{words.loadFailedTitle}</h2>
+            <p>{words.loadFailedBody}</p>
+            <button
+              type="button"
+              className="hum-btn hum-btn--secondary"
+              onClick={() => void loadList(siteId, state.query)}
+            >
+              {words.tryAgain}
+            </button>
+          </div>
+        ) : state.load.parts.length === 0 ? (
+          <div className="parts-empty-state">
+            <h2 className="hum-type-title-section">
+              {hasQuery ? words.noMatchesTitle : words.emptyCatalogueTitle}
+            </h2>
+            <p>{hasQuery ? words.noMatchesBody : words.emptyCatalogueBody}</p>
+            {hasQuery ? (
+              <button
+                type="button"
+                className="hum-btn hum-btn--secondary"
+                onClick={() => dispatch({ type: "query_changed", query: "" })}
+              >
+                {words.clearSearch}
+              </button>
+            ) : perms.mayAddPart ? (
+              <button
+                type="button"
+                className="hum-btn hum-btn--primary"
+                disabled={!online}
+                onClick={() => setAddPartOpen(true)}
+              >
+                <Icon id="plus" size={16} />
+                {words.addPart}
+              </button>
+            ) : null}
+          </div>
+        ) : (
+          <ul className="parts-results">
+            {state.load.parts.map((part) => {
+              const isCurrent = part.id === state.selectedId;
+              const partTotals = verifiedSiteTotals(part);
+              return (
+                <li key={part.id} className="parts-result-item">
+                  <button
+                    ref={isCurrent ? selectedRowRef : undefined}
+                    type="button"
+                    className="parts-result-btn"
+                    aria-current={isCurrent ? "true" : undefined}
+                    onClick={() =>
+                      dispatch({ type: "select", partId: part.id })
+                    }
+                  >
+                    <span className="parts-result-main">
+                      <span className="parts-result-name">{part.name}</span>
+                      <span className="parts-result-meta">
+                        <span className="parts-scope-badge">
+                          {part.scope === "shared"
+                            ? words.scopeShared
+                            : words.scopeLocal}
+                        </span>
+                        <span>{part.stock_unit}</span>
+                      </span>
+                    </span>
+                    <span className="parts-result-avail">
+                      {words.availableShort(
+                        partTotals.available,
+                        part.stock_unit,
+                      )}
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
+
+      <section
+        className="parts-detail-pane"
+        aria-label={selected?.name ?? words.pageTitle}
+      >
+        {selected && totals ? (
+          <>
+            <div className="parts-detail-back">
+              <button
+                type="button"
+                className="hum-btn hum-btn--secondary"
+                onClick={() => dispatch({ type: "select", partId: null })}
+              >
+                {words.backToList}
+              </button>
+            </div>
+
+            <header className="parts-detail-head">
+              <div className="parts-detail-title-group">
+                <h2 className="hum-type-title-page">{selected.name}</h2>
+                <div className="parts-detail-meta">
+                  <span className="parts-code-chip">
+                    <span className="parts-code-dot" aria-hidden="true" />
+                    {selected.code}
+                  </span>
+                  <span className="parts-scope-badge">
+                    {selected.scope === "shared"
+                      ? words.scopeShared
+                      : words.scopeLocal}
+                  </span>
+                  <span>{selected.stock_unit}</span>
+                  {selected.manufacturer ? (
+                    <span>{selected.manufacturer}</span>
+                  ) : null}
+                  {selected.manufacturer_part_number ? (
+                    <span>{selected.manufacturer_part_number}</span>
+                  ) : null}
+                </div>
+              </div>
+
+              <div className="parts-detail-actions">
+                {perms.mayPrintQr && onPrintLabel ? (
+                  <button
+                    type="button"
+                    className="hum-btn hum-btn--secondary"
+                    onClick={() => openQrLabel(partLabelRecord(selected))}
+                  >
+                    <Icon id="printer" size={16} />
+                    {words.qrLabel}
+                  </button>
+                ) : null}
+              </div>
+            </header>
+
+            {qrRetryPart && qrRetryPart.id === selected.id ? (
+              <div className="parts-offline-banner" role="alert">
+                <span>{words.qrLabelUnavailable} </span>
+                <button
+                  type="button"
+                  className="hum-btn hum-btn--secondary"
+                  onClick={() => openQrLabel(qrRetryPart)}
+                >
+                  {words.retryLabel}
+                </button>
+              </div>
+            ) : null}
+
+            <div className="parts-detail-tabs" role="tablist">
+              <button
+                type="button"
+                role="tab"
+                className="parts-tab-btn"
+                aria-selected={state.railTab === "details"}
+                onClick={() => dispatch({ type: "rail_tab", tab: "details" })}
+              >
+                {words.tabsDetails}
+              </button>
+              <button
+                type="button"
+                role="tab"
+                className="parts-tab-btn"
+                aria-selected={state.railTab === "activity"}
+                onClick={() => dispatch({ type: "rail_tab", tab: "activity" })}
+              >
+                {words.tabsActivity}
+              </button>
+            </div>
+
+            {state.railTab === "activity" ? (
+              <div className="parts-detail-body">
+                {partActivity ? (
+                  <RecordActivity activity={partActivity} />
+                ) : null}
+              </div>
+            ) : (
+              <div className="parts-detail-body">
+                <section className="parts-totals-section">
+                  <h3>{words.siteTotalsHeading(siteName)}</h3>
+                  <div className="parts-totals-grid">
+                    <div className="parts-metric">
+                      <span className="parts-metric-label">
+                        {words.metricOnHand}
+                      </span>
+                      <span className="parts-metric-value">
+                        {totals.on_hand}
+                      </span>
+                    </div>
+                    <div className="parts-metric">
+                      <span className="parts-metric-label">
+                        {words.metricReserved}
+                      </span>
+                      <span className="parts-metric-value">
+                        {totals.reserved}
+                      </span>
+                    </div>
+                    <div className="parts-metric">
+                      <span className="parts-metric-label">
+                        {words.metricAvailable}
+                      </span>
+                      <span className="parts-metric-value">
+                        {totals.available}
+                      </span>
+                    </div>
+                    <div className="parts-metric">
+                      <span className="parts-metric-label">
+                        {words.metricOnOrder}
+                      </span>
+                      <span className="parts-metric-value">
+                        {totals.on_order}
+                      </span>
+                    </div>
+                  </div>
+                </section>
+
+                <section>
+                  <div className="parts-bins-head">
+                    <h3>{words.binsHeading}</h3>
+                    {perms.mayAddBin ? (
+                      <button
+                        type="button"
+                        className="hum-btn hum-btn--secondary"
+                        disabled={!online}
+                        onClick={() => setAddBinOpen(true)}
+                      >
+                        <Icon id="plus" size={16} />
+                        {words.addBin}
+                      </button>
+                    ) : null}
+                  </div>
+
+                  {selected.storerooms.length === 0 ? (
+                    <div className="parts-empty-state">
+                      <h4 className="hum-type-title-section">
+                        {words.noBinsTitle}
+                      </h4>
+                      <p>{words.noBinsBody}</p>
+                      {perms.mayAddBin ? (
+                        <button
+                          type="button"
+                          className="hum-btn hum-btn--secondary"
+                          disabled={!online}
+                          onClick={() => setAddBinOpen(true)}
+                        >
+                          <Icon id="plus" size={16} />
+                          {words.addBin}
+                        </button>
+                      ) : null}
+                    </div>
+                  ) : (
+                    <div className="parts-bin-table-wrap">
+                      <table className="parts-bin-table">
+                        <thead>
+                          <tr>
+                            <th scope="col">{words.colStoreroom}</th>
+                            <th scope="col">{words.colBin}</th>
+                            <th scope="col" className="is-num">
+                              {words.metricOnHand}
+                            </th>
+                            <th scope="col" className="is-num">
+                              {words.metricReserved}
+                            </th>
+                            <th scope="col" className="is-num">
+                              {words.metricAvailable}
+                            </th>
+                            <th scope="col" className="is-num">
+                              {words.metricOnOrder}
+                            </th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {selected.storerooms.flatMap((storeroom) => [
+                            <tr
+                              key={`sr-${storeroom.id}`}
+                              className="parts-storeroom-row"
+                            >
+                              <td colSpan={2}>{storeroom.name}</td>
+                              <td className="is-num">
+                                {storeroom.totals.on_hand}
+                              </td>
+                              <td className="is-num">
+                                {storeroom.totals.reserved}
+                              </td>
+                              <td className="is-num">
+                                {storeroom.totals.available}
+                              </td>
+                              <td className="is-num">
+                                {storeroom.totals.on_order}
+                              </td>
+                            </tr>,
+                            ...storeroom.bins.map((bin) => (
+                              <tr key={bin.id}>
+                                <td>{storeroom.name}</td>
+                                <td>{bin.bin_name}</td>
+                                <td className="is-num">{bin.on_hand}</td>
+                                <td className="is-num">{bin.reserved}</td>
+                                <td className="is-num">{bin.available}</td>
+                                <td className="is-num">{bin.on_order}</td>
+                              </tr>
+                            )),
+                          ])}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </section>
+              </div>
+            )}
+          </>
+        ) : (
+          <div className="parts-empty-state">
+            <h2 className="hum-type-title-section">
+              {words.selectPromptTitle}
+            </h2>
+            <p>{words.selectPromptBody}</p>
+          </div>
+        )}
+      </section>
+
+      {addPartOpen ? (
+        <AddPartDialog
+          siteId={siteId}
+          api={api}
+          online={online}
+          perms={perms}
+          onSaved={(part) => {
+            setAddPartOpen(false);
+            dispatch({ type: "part_saved", siteId, part });
+            notify(words.partAdded(part.name), true);
+          }}
+          onSignedOut={onSignedOut}
+          onClose={() => setAddPartOpen(false)}
+        />
+      ) : null}
+
+      {addBinOpen && selected ? (
+        <AddBinDialog
+          siteId={siteId}
+          siteName={siteName}
+          part={selected}
+          storerooms={state.storerooms}
+          api={api}
+          online={online}
+          onSaved={(part, binName) => {
+            setAddBinOpen(false);
+            dispatch({ type: "part_saved", siteId, part });
+            void loadStorerooms(siteId);
+            notify(words.binPlaced(binName), true);
+          }}
+          onSignedOut={onSignedOut}
+          onClose={() => setAddBinOpen(false)}
+        />
+      ) : null}
+    </div>
+  );
+}

@@ -5248,4 +5248,74 @@ export const mobile = {
     one: "{asset} · {count} PM placed together",
     other: "{asset} · {count} PMs placed together",
   },
+  "mobile.parts.copy.stockCopy.title": "Stock",
+  "mobile.parts.copy.stockCopy.searchPlaceholder":
+    "Search parts by name or code",
+  "mobile.parts.copy.stockCopy.clear": "Clear",
+  "mobile.parts.copy.stockCopy.back": "Stock",
+  "mobile.parts.copy.stockCopy.addPart": "Add part",
+  "mobile.parts.copy.stockCopy.addBin": "Add bin",
+  "mobile.parts.copy.stockCopy.qrLabel": "QR label",
+  "mobile.parts.copy.stockCopy.scopeLocal": "Local",
+  "mobile.parts.copy.stockCopy.scopeShared": "Shared",
+  "mobile.parts.copy.stockCopy.availableLine": "{countText} {unit} available",
+  "mobile.parts.copy.stockCopy.siteTotals": "{siteName} totals",
+  "mobile.parts.copy.stockCopy.onHand": "On hand",
+  "mobile.parts.copy.stockCopy.reserved": "Reserved",
+  "mobile.parts.copy.stockCopy.available": "Available",
+  "mobile.parts.copy.stockCopy.onOrder": "On order",
+  "mobile.parts.copy.stockCopy.binsHeading": "Storerooms and bins",
+  "mobile.parts.copy.stockCopy.tabDetails": "Details",
+  "mobile.parts.copy.stockCopy.tabActivity": "Activity",
+  "mobile.parts.copy.stockCopy.emptyCatalogueTitle": "No parts yet",
+  "mobile.parts.copy.stockCopy.emptyCatalogueBody":
+    "Add a local or shared part to track its bins.",
+  "mobile.parts.copy.stockCopy.noMatchesTitle": "No parts match that search",
+  "mobile.parts.copy.stockCopy.noMatchesBody":
+    "Check the spelling or clear the search.",
+  "mobile.parts.copy.stockCopy.noBinsTitle":
+    "Not placed in any bin at this site",
+  "mobile.parts.copy.stockCopy.noBinsBody":
+    "Add a bin placement to track where this part sits.",
+  "mobile.parts.copy.stockCopy.loadFailedTitle": "Could not load stock",
+  "mobile.parts.copy.stockCopy.loadFailedBody":
+    "Check your connection and try again.",
+  "mobile.parts.copy.stockCopy.tryAgain": "Try again",
+  "mobile.parts.copy.stockCopy.offlineCached":
+    "Offline · showing last synced stock",
+  "mobile.parts.copy.stockCopy.offlineUnavailableTitle":
+    "Stock unavailable offline",
+  "mobile.parts.copy.stockCopy.offlineUnavailableBody":
+    "Connect once to load this site's parts before viewing offline.",
+  "mobile.parts.copy.stockCopy.offlineSaveBlocked":
+    "Reconnect to save changes.",
+  "mobile.parts.copy.stockCopy.qrRetryMessage":
+    "Could not open the QR label. Try again.",
+  "mobile.parts.copy.stockCopy.retryLabel": "Retry QR label",
+  "mobile.parts.copy.stockCopy.addPartTitle": "Add part",
+  "mobile.parts.copy.stockCopy.nameLabel": "Part name",
+  "mobile.parts.copy.stockCopy.stockUnitLabel": "Stock unit",
+  "mobile.parts.copy.stockCopy.scopeLabel": "Catalogue scope",
+  "mobile.parts.copy.stockCopy.save": "Save",
+  "mobile.parts.copy.stockCopy.saving": "Saving…",
+  "mobile.parts.copy.stockCopy.cancel": "Cancel",
+  "mobile.parts.copy.stockCopy.nameRequired": "Enter a part name.",
+  "mobile.parts.copy.stockCopy.stockUnitRequired": "Enter a stock unit.",
+  "mobile.parts.copy.stockCopy.sharedDenied":
+    "Only Managers and Admins can add shared parts.",
+  "mobile.parts.copy.stockCopy.duplicateName":
+    "A part with that name already exists here.",
+  "mobile.parts.copy.stockCopy.saveFailed":
+    "Could not save. Your entries were kept.",
+  "mobile.parts.copy.stockCopy.addBinTitle": "Add bin",
+  "mobile.parts.copy.stockCopy.siteLabel": "Site",
+  "mobile.parts.copy.stockCopy.storeroomLabel": "Storeroom",
+  "mobile.parts.copy.stockCopy.newStoreroomLabel": "New storeroom name",
+  "mobile.parts.copy.stockCopy.binLabel": "Bin",
+  "mobile.parts.copy.stockCopy.newBinLabel": "New bin name",
+  "mobile.parts.copy.stockCopy.storeroomRequired":
+    "Choose or enter a storeroom.",
+  "mobile.parts.copy.stockCopy.binRequired": "Choose or enter a bin.",
+  "mobile.parts.copy.stockCopy.alreadyPlaced":
+    "This part is already in that bin.",
 } as const satisfies Catalog;

@@ -136,7 +136,7 @@ export function savedMatches({
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   if (code === "") return [];
   const out: Found[] = [];
-  for (const kind of ["asset", "location"] as const)
+  for (const kind of ["asset", "location", "part"] as const)
     for (const row of store.records(kind)) {
       if (!mayReadSite(session, row.site_id) || isRefusedCreate(store, row))
         continue;

@@ -57,6 +57,7 @@ import { createLabelsApi } from "../labels-api.ts";
 import { createLinksApi, linkRoute } from "../links.ts";
 import { createLocationsApi } from "../locations-api.ts";
 import { createNotificationsApi } from "../notifications-api.ts";
+import { createPartsApi } from "../parts-api.ts";
 import { createPeopleApi } from "../people-api.ts";
 import { mayManagePeople } from "../people-model.ts";
 import { createScheduleApi } from "../schedule-api.ts";
@@ -150,6 +151,7 @@ export function AuthApp({ onSignedIn }: { onSignedIn?: () => void }) {
   const peopleApi = useMemo(() => createPeopleApi(), []);
   const locationsApi = useMemo(() => createLocationsApi(), []);
   const assetsApi = useMemo(() => createAssetsApi(), []);
+  const partsApi = useMemo(() => createPartsApi(), []);
   const assetTypesApi = useMemo(() => createAssetTypesApi(), []);
   const audit = useMemo(() => ({ api: createAuditApi() }), []);
   const labelsApi = useMemo(() => createLabelsApi(), []);
@@ -476,6 +478,7 @@ export function AuthApp({ onSignedIn }: { onSignedIn?: () => void }) {
           people={people}
           locationsApi={locationsApi}
           assetsApi={assetsApi}
+          partsApi={partsApi}
           assetTypes={assetTypes}
           audit={audit}
           labels={{ api: labelsApi, units: screen.view.organisation.units }}

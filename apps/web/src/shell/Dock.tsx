@@ -494,6 +494,7 @@ export function Dock({
       else if (
         m.id === "work-orders" ||
         m.id === "assets" ||
+        m.id === "parts" ||
         m.id === "pms" ||
         m.id === "reports"
       )
