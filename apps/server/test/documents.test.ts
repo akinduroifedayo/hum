@@ -1138,8 +1138,8 @@ describe("the audit trail (Doc rule 8, Foundation rule 13)", () => {
 describe("compatible spares and part documents (#1104)", () => {
   it("combines direct and inherited fit, enforces site access, and preserves drawing history", async () => {
     const s = await site("Spares Plant");
-    const other = await h.person("Other Site Technician");
-    await h.createSite("Other Spares Plant", [other], ["Technician"]);
+    const other = await h.person("Other Site Planner");
+    await h.createSite("Other Spares Plant", [other], ["Planner"]);
     const outsider = (await h.signIn(other)).token;
     const { shared, local } = await withActor(h.pool, h.admin, async (tx) => {
       const values = { organisation_id: organisationId, stock_unit: "each" };
@@ -1246,6 +1246,31 @@ describe("compatible spares and part documents (#1104)", () => {
       null,
     );
 
+    assert.deepEqual(await dispatchEvents(h.appPool), []);
+    assert.deepEqual(await dispatchEvents(h.appPool), []);
+    const notices = async (token: string) => {
+      const inbox = await call(token, "GET", `/api/notifications?site=${s.id}`);
+      assert.equal(inbox.status, 200);
+      return (inbox.body as NotificationPage).notifications.filter(
+        (row) => row.record_id === doc.id,
+      );
+    };
+    const editorNotices = await notices(planner);
+    assert.deepEqual(
+      editorNotices.map((row) => row.kind),
+      ["document_needs_update"],
+    );
+    assert.equal(editorNotices[0]?.title, "Seal drawing");
+    assert.ok(!JSON.stringify(editorNotices).includes(note.note));
+    assert.deepEqual(await notices(technician), []);
+    const otherInbox = await call(outsider, "GET", "/api/notifications");
+    assert.equal(otherInbox.status, 200);
+    assert.ok(
+      !(otherInbox.body as NotificationPage).notifications.some(
+        (row) => row.record_id === doc.id,
+      ),
+    );
+
     const made = await call(planner, "POST", `/api/sites/${s.id}/work-orders`, {
       asset_id: s.asset,
       location_id: null,
@@ -1333,6 +1358,8 @@ describe("compatible spares and part documents (#1104)", () => {
     for (const action of [
       "Document added",
       "Marked Needs update",
+      "Version uploaded and verified",
+      "Needs update settled by a new version",
       "Document archived",
     ])
       assert.ok(actions.includes(action), JSON.stringify(actions));
