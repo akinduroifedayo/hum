@@ -58,6 +58,7 @@ import {
 import { Note, TextButton } from "../auth/ui";
 import { RowPill } from "../locations/LocationRow";
 import { stateTag } from "../locations/view.ts";
+import type { PartsApi } from "../parts/api.ts";
 import { useBack } from "../shell/back-handler.ts";
 import { tabLabels } from "../shell/copy.ts";
 import { useBottomInset } from "../shell/frame";
@@ -170,6 +171,7 @@ export interface PhonePms {
   api: PmsApi;
   /** Hum's PM drafts (#525), online only. */
   drafts: PmDraftsApi;
+  partsApi: Pick<PartsApi, "listParts">;
   /** The reader's name, for `by you` on a draft's decisions. */
   me: string;
   reads: PmReadCache;

@@ -1,7 +1,8 @@
 import {
   type ChecklistStepFields,
   dayWithYear,
-  type PartUsed,
+  isLinkedPlannedPart,
+  type PlannedPart,
   PM_DEFAULT_SHARE,
   type PmIssuedInstruction,
   type PmSnapshot,
@@ -334,7 +335,7 @@ function ChecklistRows({ steps }: { steps: readonly ChecklistStepFields[] }) {
   );
 }
 
-function PartRows({ parts }: { parts: readonly PartUsed[] }) {
+function PartRows({ parts }: { parts: readonly PlannedPart[] }) {
   return (
     <Section title={pmCopy.parts} count={parts.length || undefined}>
       {parts.length === 0 ? (
@@ -346,7 +347,15 @@ function PartRows({ parts }: { parts: readonly PartUsed[] }) {
             <InfoRow
               key={id}
               label={part.name}
-              detail={pmCopy.quantityLine(String(part.quantity))}
+              detail={
+                isLinkedPlannedPart(part)
+                  ? [
+                      pmCopy.quantityLine(String(part.quantity)),
+                      part.stock_unit,
+                      part.part_code,
+                    ].join(" · ")
+                  : pmCopy.quantityLine(String(part.quantity))
+              }
               spoken={pmPartLine(part)}
               plain
             />
@@ -486,7 +495,7 @@ export function ContentsPage({
   pmId: string;
   kind: ContentsKind;
   steps: readonly ChecklistStepFields[];
-  parts: readonly PartUsed[];
+  parts: readonly PlannedPart[];
   back: { label: string; onPress: () => void };
 }) {
   if (kind === "instructions")

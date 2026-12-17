@@ -713,6 +713,11 @@ export function SignedIn({
   // token or server makes a new reader so old answers can't land.
   const costReader = useMemo(() => costApi(server, token), [server, token]);
   const timeReader = useMemo(() => timeApi(server, token), [server, token]);
+  const [openPartId, setOpenPartId] = useState<string | null>(null);
+  const partsApi = useMemo(
+    () => createPartsApi(server, token),
+    [server, token],
+  );
   const meterApi = useMemo(
     () => (siteId ? metersApi(server, token, siteId) : null),
     [server, token, siteId],
@@ -1323,11 +1328,6 @@ export function SignedIn({
       .filter(([id, updates]) => requestRead.unread(id, updates))
       .map(([id]) => id),
   );
-  const [openPartId, setOpenPartId] = useState<string | null>(null);
-  const partsApi = useMemo(
-    () => createPartsApi(server, token),
-    [server, token],
-  );
   const openRecord = (
     record: LabelRecord,
     via: LabelVia,
@@ -1860,6 +1860,7 @@ export function SignedIn({
           subTypes: subTypesFor(subTypes, "preventive"),
           api: pmApi,
           drafts: draftsApi,
+          partsApi,
           me: shown.person.name,
           reads: pmReads,
           audit: recordAudit,

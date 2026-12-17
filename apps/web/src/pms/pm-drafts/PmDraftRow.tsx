@@ -7,7 +7,12 @@ import {
   urgencies,
   urgencyLabels,
 } from "@hum/session";
-import { type FocusEvent, type KeyboardEvent, useState } from "react";
+import {
+  type FocusEvent,
+  type KeyboardEvent,
+  type ReactNode,
+  useState,
+} from "react";
 import { pmDraftControlText, pmDraftControlValue } from "./pm-drafts-model.ts";
 import type { PmDraftWidth } from "./use-width.ts";
 
@@ -39,6 +44,7 @@ export function PmDraftRowView({
   selected,
   busy,
   error,
+  partControl,
   onSelect,
   onDecide,
   onSave,
@@ -48,6 +54,7 @@ export function PmDraftRowView({
   selected: boolean;
   busy: boolean;
   error: string | null;
+  partControl?: ReactNode;
   onSelect: (at: PmDraftKey, opener: HTMLElement | null) => void;
   onDecide: (at: PmDraftKey, decision: "confirm" | "clear" | "undo") => void;
   /** Answers whether the value was taken, so an opened field can close. */
@@ -67,6 +74,12 @@ export function PmDraftRowView({
   }
 
   const { key, label, state } = row;
+  const actions = partControl
+    ? (["clear", "undo"] as const).filter(
+        (action) =>
+          row.actions.includes(action) || (action === "clear" && row.editable),
+      )
+    : row.actions;
   // Offline an opened field closes; what was typed comes back with the connection.
   const open =
     state === "ai"
@@ -206,7 +219,7 @@ export function PmDraftRowView({
         ) : null}
       </div>
       <div className="pmd-row-value">
-        {control}
+        {partControl ?? control}
         {width === "narrow" ? (
           <>
             {why}
@@ -229,9 +242,9 @@ export function PmDraftRowView({
           </p>
         ) : null}
       </div>
-      {row.actions.length > 0 && !(state === "ai" && editing) ? (
+      {actions.length > 0 && !(state === "ai" && editing) ? (
         <div className="pmd-row-actions">
-          {row.actions.map((action) =>
+          {actions.map((action) =>
             action === "edit" ? (
               <button
                 key={action}
