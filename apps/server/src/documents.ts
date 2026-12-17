@@ -57,16 +57,20 @@ import {
   type WorkOrderDocumentsInput,
   workOrderDocumentsView,
 } from "@hum/session";
+import type { Change, Receipt } from "@hum/sync";
 import pg, { type Pool, type PoolClient } from "pg";
 import {
+  accessEndedAt,
   actAs,
   type HeldRoles,
   heldAt,
   heldList,
   mayDo,
   personRoles,
+  queuedBeforeAccessEnded,
   siteVisibleTo,
 } from "./access.ts";
+import type { Identity } from "./auth.ts";
 import { emitEvent } from "./events.ts";
 
 type Db = Pool | PoolClient;
@@ -87,6 +91,15 @@ export interface NewDocument {
   /** A safety procedure: only a work order's instruction (Doc rule 1). */
   safety: boolean;
   file: DocumentFileInput;
+}
+
+interface DocumentNoteInput {
+  version_id: string;
+  note: string;
+  note_id?: string;
+  access?: number;
+  site_code?: string;
+  made_at?: string;
 }
 
 export interface DocumentsService {
@@ -145,10 +158,14 @@ export interface DocumentsService {
   ): Promise<DocumentDetail | DocumentError>;
   /** "Needs update" with a note on the version the person looked at (Doc rule 4). */
   note(
-    personId: string,
+    who: Identity,
     id: string,
-    input: { version_id: string; note: string },
-  ): Promise<DocumentDetail | DocumentError>;
+    input: DocumentNoteInput,
+  ): Promise<
+    | { detail: DocumentDetail; created: boolean }
+    | DocumentError
+    | { error: "signed_out" }
+  >;
   /**
    * Approves a safety procedure's version (Doc rule 6). `digest` is the
    * media digest of the file the approver's client fetched and rendered:
@@ -304,7 +321,7 @@ export function readKeepOnPhones(body: unknown): boolean | DocumentError {
 
 export function readDocumentNote(
   body: unknown,
-): { version_id: string; note: string } | DocumentError {
+): DocumentNoteInput | DocumentError {
   if (
     !isObject(body) ||
     typeof body.version_id !== "string" ||
@@ -312,7 +329,34 @@ export function readDocumentNote(
     typeof body.note !== "string"
   )
     return { error: "bad_request" };
-  return { version_id: body.version_id.toLowerCase(), note: body.note };
+  const { note_id, access, site_code, made_at } = body;
+  const input = { version_id: body.version_id.toLowerCase(), note: body.note };
+  if (note_id === undefined) return input;
+  if (
+    typeof note_id !== "string" ||
+    !UUID.test(note_id) ||
+    (access !== undefined &&
+      (typeof access !== "number" ||
+        !Number.isSafeInteger(access) ||
+        access < 0)) ||
+    (site_code !== undefined &&
+      (typeof site_code !== "string" ||
+        !/^[A-Z0-9-]{1,10}$/.test(site_code))) ||
+    (made_at !== undefined &&
+      (typeof made_at !== "string" ||
+        !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(
+          made_at,
+        ) ||
+        !Number.isFinite(Date.parse(made_at))))
+  )
+    return { error: "bad_request" };
+  return {
+    ...input,
+    note_id: note_id.toLowerCase(),
+    ...(access === undefined ? {} : { access }),
+    ...(site_code === undefined ? {} : { site_code }),
+    ...(made_at === undefined ? {} : { made_at }),
+  };
 }
 
 function refusal(err: unknown): DocumentError | null {
@@ -441,6 +485,9 @@ const OWNER_JOINS = `LEFT JOIN asset a ON a.id = d.asset_id
   LEFT JOIN pm ON pm.id = d.pm_id
   LEFT JOIN part prt ON prt.id = d.part_id
   LEFT JOIN asset_type t ON t.id = d.asset_type_id`;
+
+// i18n-ignore: PostgreSQL row lock for document reads during note publication.
+const SHARE_DOCUMENT = "FOR SHARE OF d";
 
 async function documentRow(
   db: Db,
@@ -1061,6 +1108,159 @@ async function workOrderInput(
   };
 }
 
+/** The note has the document's scope, while its review belongs to the queue's site. */
+async function noteOrigin(
+  tx: ActorTx,
+  row: DocumentRow,
+  wanted: { code?: string; id?: string },
+): Promise<{ id: string; held: HeldRoles } | undefined> {
+  const person = await personRoles(tx.client, tx.actor);
+  const sites = await tx.client.query<{ id: string }>(
+    `SELECT s.id FROM site s
+     WHERE ${siteVisibleTo("$1")}
+       AND s.organisation_id = $2
+       AND ($3::uuid IS NULL OR s.id = $3)
+       AND ($4::text IS NULL OR s.code = $4)
+       AND ($5::uuid IS NULL OR s.id = $5)
+     ORDER BY s.code`,
+    [tx.actor, row.organisation_id, row.site_id, wanted.code, wanted.id],
+  );
+  for (const { id } of sites.rows) {
+    const held = heldAt(person, id);
+    if (mayDo(held, "markDocumentNeedsUpdate")) return { id, held };
+  }
+}
+
+async function noteVersionExists(
+  tx: ActorTx,
+  documentId: string,
+  versionId: string,
+): Promise<boolean> {
+  const result = await tx.client.query(
+    `SELECT 1 FROM document_version
+     WHERE id = $1 AND document_id = $2 AND verified_at IS NOT NULL`,
+    [versionId, documentId],
+  );
+  return result.rows.length > 0;
+}
+
+async function publishNote(
+  tx: ActorTx,
+  row: DocumentRow,
+  input: DocumentNoteInput,
+): Promise<void> {
+  const { id, site_id, organisation_id } = row;
+  await createRecord(tx, "document_note", {
+    ...(input.note_id ? { id: input.note_id } : {}),
+    organisation_id,
+    site_id,
+    document_id: id,
+    version_id: input.version_id,
+    note: input.note,
+  });
+  await emitEvent(tx, {
+    kind: "document_needs_update",
+    recordId: id,
+    ...(site_id === null
+      ? { siteId: null, organisationId: organisation_id }
+      : { siteId: site_id }),
+  });
+}
+
+async function holdNote(
+  tx: ActorTx,
+  who: Identity,
+  row: DocumentRow,
+  siteId: string,
+  input: DocumentNoteInput & { note_id: string },
+): Promise<void> {
+  const { note_id, note, version_id, made_at, access } = input;
+  const change: Change = {
+    change_id: note_id,
+    site_id: siteId,
+    table: "document_note",
+    record_id: note_id,
+    op: "create",
+    fields: { note, document_id: row.id, version_id, title: row.title },
+    base: {},
+    made_at: made_at ?? "",
+    made_offline: true,
+    ...(access === undefined ? {} : { access }),
+  };
+  const review = await createRecord(tx, "sync_conflict", {
+    site_id: siteId,
+    table_name: change.table,
+    record_id: note_id,
+    client_person_id: who.person_id,
+    client_device_id: who.device_id,
+    change_id: note_id,
+    route: "review_queue",
+    late_reason: "access_ended",
+    late_at: await accessEndedAt(tx, who),
+  });
+  const receipt: Receipt = {
+    change_id: note_id,
+    outcome: "late",
+    review_id: review.id,
+    record_version: 0,
+    field_versions: {},
+    conflicts: [],
+  };
+  await tx.client.query(
+    `INSERT INTO sync_change (change_id, site_id, device_id, person_id,
+                             table_name, record_id, outcome, response, payload)
+     VALUES ($1::text, $2, $3, $4, 'document_note', $1::uuid, 'late', $5, $6)`,
+    [
+      note_id,
+      siteId,
+      who.device_id,
+      who.person_id,
+      JSON.stringify(receipt),
+      JSON.stringify(change),
+    ],
+  );
+  await emitEvent(tx, {
+    kind: "review_entry_waiting",
+    siteId,
+    recordId: review.id,
+  });
+}
+
+/** Check the exact document and version as the author at decision and finalization. */
+export async function reviewDocumentNote(
+  tx: ActorTx,
+  sent: Change,
+  publish: boolean,
+): Promise<DocumentError | null> {
+  const { document_id, version_id, note } = sent.fields;
+  if (
+    sent.table !== "document_note" ||
+    sent.op !== "create" ||
+    typeof document_id !== "string" ||
+    !UUID.test(document_id) ||
+    typeof version_id !== "string" ||
+    !UUID.test(version_id) ||
+    typeof note !== "string" ||
+    documentTextProblem(note, MAX_DOCUMENT_NOTE)
+  )
+    return { error: "bad_request" };
+  await tx.client.query("SELECT id FROM person WHERE id = $1 FOR SHARE", [
+    tx.actor,
+  ]);
+  const row = await documentRow(tx.client, document_id, SHARE_DOCUMENT);
+  if (!row) return { error: "not_found" };
+  const origin = await noteOrigin(tx, row, { id: sent.site_id });
+  if (!origin) return { error: "not_allowed" };
+  if (row.archived_at) return { error: "document_archived" };
+  if (!(await noteVersionExists(tx, row.id, version_id)))
+    return { error: "document_version_unknown" };
+  if (publish) {
+    await actAs(tx, origin.held, "markDocumentNeedsUpdate");
+    await publishNote(tx, row, { note_id: sent.record_id, version_id, note });
+  }
+  return null;
+}
+
 export function createDocumentsService({
   pool,
 }: {
@@ -1372,35 +1572,117 @@ export function createDocumentsService({
       );
     },
 
-    async note(personId, id, input) {
+    async note(who, id, input) {
+      const personId = who.person_id;
+      const { note_id, version_id, site_code, made_at } = input;
       const problem = documentTextProblem(input.note, MAX_DOCUMENT_NOTE);
+      const note = input.note.trim();
       return refusing(() =>
         withActor(pool, personId, async (tx) => {
-          const found = await opened(tx.client, personId, id);
+          if (note_id) {
+            await tx.client.query(
+              "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",
+              [note_id],
+            );
+          }
+          // Order the write against ending access, including a session revoked
+          // after it passed HTTP authentication and before it acquired the lock.
+          const author = await tx.client.query<{
+            access_generation: number;
+            active: boolean;
+          }>(
+            `SELECT access_generation, access_ended_at IS NULL AND
+                 ($2::uuid IS NULL OR EXISTS (
+                    SELECT 1 FROM auth_session WHERE id = $2 AND deleted_at IS NULL
+                 )) AS active
+             FROM person WHERE id = $1 AND deleted_at IS NULL FOR SHARE`,
+            [personId, who.session_id],
+          );
+          const person = author.rows[0];
+          if (!person?.active) return { error: "signed_out" } as const;
+          const found = await opened(tx.client, personId, id, SHARE_DOCUMENT);
           if (!found) return { error: "not_found" } as const;
           if (!found.access.powers.note)
             return { error: "not_allowed" } as const;
+          const receipt = async (created: boolean) => ({
+            detail: await readDetail(tx.client, found.row, found.access),
+            created,
+          });
+          if (note_id) {
+            const existing = await tx.client.query<{
+              document_id: string;
+              version_id: string;
+              note: string;
+              created_by: string;
+            }>(
+              `SELECT document_id::text, version_id::text, note, created_by
+               FROM document_note WHERE id = $1::uuid
+               UNION ALL
+               SELECT CASE WHEN table_name = 'document_note' AND outcome = 'late'
+                           THEN payload -> 'fields' ->> 'document_id' END,
+                      payload -> 'fields' ->> 'version_id',
+                      payload -> 'fields' ->> 'note', person_id
+               FROM sync_change WHERE change_id = $1::text`,
+              [note_id],
+            );
+            if (existing.rows.length) {
+              if (
+                existing.rows.some(
+                  (prior) =>
+                    prior.created_by !== personId ||
+                    prior.document_id !== id ||
+                    prior.version_id !== version_id ||
+                    prior.note !== note,
+                )
+              )
+                return { error: "note_taken" } as const;
+              return receipt(false);
+            }
+          }
           if (found.row.archived_at)
             return { error: "document_archived" } as const;
           if (problem)
             return { error: "invalid", field: "note", problem } as const;
+          if (note_id) {
+            // An unstamped legacy note can outlive the device ID on restore.
+            // Only a current generation proves it was made after the last end.
+            const late = await queuedBeforeAccessEnded(
+              tx,
+              who,
+              { access: input.access ?? 0 },
+              person,
+            );
+            if (late || site_code !== undefined) {
+              const origin = await noteOrigin(
+                tx,
+                found.row,
+                site_code === undefined ? {} : { code: site_code },
+              );
+              if (!origin) return { error: "not_allowed" } as const;
+              if (late) {
+                if (!(await noteVersionExists(tx, id, version_id)))
+                  return { error: "document_version_unknown" } as const;
+                await actAs(tx, origin.held, "markDocumentNeedsUpdate");
+                await setAuditContext(tx, {
+                  device: {
+                    id: who.device_id,
+                    changeId: note_id,
+                    madeAt: made_at ? new Date(made_at) : null,
+                    madeOffline: true,
+                  },
+                });
+                await holdNote(tx, who, found.row, origin.id, {
+                  ...input,
+                  note_id,
+                  note,
+                });
+                return receipt(false);
+              }
+            }
+          }
           await actIn(tx, found.row, found.access, "markDocumentNeedsUpdate");
-          await createRecord(tx, "document_note", {
-            organisation_id: found.row.organisation_id,
-            site_id: found.row.site_id,
-            document_id: id,
-            version_id: input.version_id,
-            note: input.note.trim(),
-          });
-          const { site_id, organisation_id } = found.row;
-          await emitEvent(tx, {
-            kind: "document_needs_update",
-            recordId: id,
-            ...(site_id === null
-              ? { siteId: null, organisationId: organisation_id }
-              : { siteId: site_id }),
-          });
-          return readDetail(tx.client, found.row, found.access);
+          await publishNote(tx, found.row, { ...input, note });
+          return receipt(true);
         }),
       );
     },

@@ -1,5 +1,6 @@
+import type { DocumentView, PhoneAvailability } from "./documents.ts";
 import type { CodeProblem, LabelRecord } from "./labels.ts";
-import { isObject, SessionViewError, str } from "./parse.ts";
+import { bool, isObject, SessionViewError, str } from "./parse.ts";
 
 /**
  * Shared Parts catalogue, storerooms, bins and placements contract (#1102).
@@ -101,6 +102,76 @@ export interface UpdatePartInput {
   code?: string;
 }
 
+export type PartFitSource = "asset" | "asset_type";
+
+export interface PartDocumentNewest {
+  id: string;
+  number: number;
+  file_name: string;
+  mime_type: string;
+  byte_size: number;
+  view: DocumentView;
+}
+
+export interface PartDocumentRef {
+  id: string;
+  title: string;
+  newest: PartDocumentNewest;
+  keep_on_phones: boolean;
+  phone_availability: PhoneAvailability;
+  open_notes: number | null;
+}
+
+export interface CompatiblePartView extends PartSummary {
+  asset_specific: boolean;
+  inherited_from_type: boolean;
+  fit_sources: readonly PartFitSource[];
+  asset_part_id: string | null;
+  asset_type_part_id: string | null;
+  asset_notes: string | null;
+  asset_type_notes: string | null;
+  document_count: number;
+  documents: readonly PartDocumentRef[];
+}
+
+export interface AssetPartsView {
+  asset: {
+    id: string;
+    code: string;
+    name: string;
+    asset_type: { id: string; name: string } | null;
+  };
+  parts: readonly CompatiblePartView[];
+  can_edit_asset_parts: boolean;
+  can_edit_type_parts: boolean;
+}
+
+export interface AddAssetPartAnswer extends AssetPartsView {
+  asset_part_id: string;
+}
+
+export interface AssetTypePartView extends PartSummary {
+  asset_type_part_id: string;
+  notes: string | null;
+  document_count: number;
+  documents: readonly PartDocumentRef[];
+}
+
+export interface AssetTypePartsView {
+  asset_type: { id: string; name: string };
+  parts: readonly AssetTypePartView[];
+  can_edit_type_parts: boolean;
+}
+
+export interface AddAssetTypePartAnswer extends AssetTypePartsView {
+  asset_type_part_id: string;
+}
+
+export interface LinkPartInput {
+  part_id: string;
+  notes?: string | null;
+}
+
 export type PartsError =
   | { error: "not_found" }
   | { error: "role_refused" }
@@ -109,8 +180,38 @@ export type PartsError =
   | { error: "code_taken" }
   | { error: "duplicate_name" }
   | { error: "already_placed" }
+  | { error: "already_linked" }
+  | { error: "part_not_shared" }
+  | { error: "asset_retired" }
   | { error: "signed_out" }
   | { error: "session_ended" };
+
+export function assetPartsPath(siteId: string, assetId: string): string {
+  return `/api/sites/${encodeURIComponent(siteId)}/assets/${encodeURIComponent(assetId)}/parts`;
+}
+
+export function assetPartPath(
+  siteId: string,
+  assetId: string,
+  partId: string,
+): string {
+  return `${assetPartsPath(siteId, assetId)}/${encodeURIComponent(partId)}`;
+}
+
+export function assetTypePartsPath(
+  siteId: string,
+  assetTypeId: string,
+): string {
+  return `/api/sites/${encodeURIComponent(siteId)}/asset-types/${encodeURIComponent(assetTypeId)}/parts`;
+}
+
+export function assetTypePartPath(
+  siteId: string,
+  assetTypeId: string,
+  partId: string,
+): string {
+  return `${assetTypePartsPath(siteId, assetTypeId)}/${encodeURIComponent(partId)}`;
+}
 
 export const ZERO_STOCK_COUNTS: StockCounts = {
   on_hand: 0,
@@ -316,6 +417,182 @@ export function parsePlacePartAnswer(body: unknown): {
   };
 }
 
+function parseFitSource(value: unknown, path: string): PartFitSource {
+  if (value === "asset" || value === "asset_type") return value;
+  throw new SessionViewError(`${path} is not a part fit source`);
+}
+
+function parseDocumentView(value: unknown, path: string): DocumentView {
+  if (value === "pdf" || value === "image" || value === "download")
+    return value;
+  throw new SessionViewError(`${path} is not a document view`);
+}
+
+function parsePhoneAvailability(
+  value: unknown,
+  path: string,
+): PhoneAvailability {
+  if (value === "kept_on_phones" || value === "online_only") return value;
+  throw new SessionViewError(`${path} is not a phone availability`);
+}
+
+function nullableNum(value: unknown, path: string): number | null {
+  if (value === null) return null;
+  return num(value, path);
+}
+
+export function parsePartDocumentRef(
+  value: unknown,
+  path = "document",
+): PartDocumentRef {
+  if (!isObject(value)) throw new SessionViewError(`${path} is not an object`);
+  if (!isObject(value.newest))
+    throw new SessionViewError(`${path}.newest is not an object`);
+  return {
+    id: str(value.id, `${path}.id`),
+    title: str(value.title, `${path}.title`),
+    newest: {
+      id: str(value.newest.id, `${path}.newest.id`),
+      number: num(value.newest.number, `${path}.newest.number`),
+      file_name: str(value.newest.file_name, `${path}.newest.file_name`),
+      mime_type: str(value.newest.mime_type, `${path}.newest.mime_type`),
+      byte_size: num(value.newest.byte_size, `${path}.newest.byte_size`),
+      view: parseDocumentView(value.newest.view, `${path}.newest.view`),
+    },
+    keep_on_phones: bool(value.keep_on_phones, `${path}.keep_on_phones`),
+    phone_availability: parsePhoneAvailability(
+      value.phone_availability,
+      `${path}.phone_availability`,
+    ),
+    open_notes: nullableNum(value.open_notes, `${path}.open_notes`),
+  };
+}
+
+export function parseCompatiblePartView(
+  value: unknown,
+  path = "part",
+): CompatiblePartView {
+  if (!isObject(value)) throw new SessionViewError(`${path} is not an object`);
+  if (!Array.isArray(value.fit_sources))
+    throw new SessionViewError(`${path}.fit_sources is not a list`);
+  if (!Array.isArray(value.documents))
+    throw new SessionViewError(`${path}.documents is not a list`);
+  return {
+    ...parsePartSummary(value, path),
+    asset_specific: bool(value.asset_specific, `${path}.asset_specific`),
+    inherited_from_type: bool(
+      value.inherited_from_type,
+      `${path}.inherited_from_type`,
+    ),
+    fit_sources: value.fit_sources.map((s, i) =>
+      parseFitSource(s, `${path}.fit_sources[${i}]`),
+    ),
+    asset_part_id: nullableStr(value.asset_part_id, `${path}.asset_part_id`),
+    asset_type_part_id: nullableStr(
+      value.asset_type_part_id,
+      `${path}.asset_type_part_id`,
+    ),
+    asset_notes: nullableStr(value.asset_notes, `${path}.asset_notes`),
+    asset_type_notes: nullableStr(
+      value.asset_type_notes,
+      `${path}.asset_type_notes`,
+    ),
+    document_count: num(value.document_count, `${path}.document_count`),
+    documents: value.documents.map((d, i) =>
+      parsePartDocumentRef(d, `${path}.documents[${i}]`),
+    ),
+  };
+}
+
+function parseAssetTypeRef(
+  value: unknown,
+  path: string,
+): { id: string; name: string } {
+  if (!isObject(value)) throw new SessionViewError(`${path} is not an object`);
+  return {
+    id: str(value.id, `${path}.id`),
+    name: str(value.name, `${path}.name`),
+  };
+}
+
+export function parseAssetPartsView(body: unknown): AssetPartsView {
+  if (!isObject(body) || !isObject(body.asset) || !Array.isArray(body.parts))
+    throw new SessionViewError("answer has no asset parts");
+  const assetType =
+    body.asset.asset_type === null
+      ? null
+      : parseAssetTypeRef(body.asset.asset_type, "asset.asset_type");
+  return {
+    asset: {
+      id: str(body.asset.id, "asset.id"),
+      code: str(body.asset.code, "asset.code"),
+      name: str(body.asset.name, "asset.name"),
+      asset_type: assetType,
+    },
+    parts: body.parts.map((p, i) => parseCompatiblePartView(p, `parts[${i}]`)),
+    can_edit_asset_parts: bool(
+      body.can_edit_asset_parts,
+      "can_edit_asset_parts",
+    ),
+    can_edit_type_parts: bool(body.can_edit_type_parts, "can_edit_type_parts"),
+  };
+}
+
+export function parseAddAssetPartAnswer(body: unknown): AddAssetPartAnswer {
+  if (!isObject(body))
+    throw new SessionViewError("answer has no asset part link");
+  return {
+    ...parseAssetPartsView(body),
+    asset_part_id: str(body.asset_part_id, "asset_part_id"),
+  };
+}
+
+export function parseAssetTypePartView(
+  value: unknown,
+  path = "part",
+): AssetTypePartView {
+  if (!isObject(value)) throw new SessionViewError(`${path} is not an object`);
+  if (!Array.isArray(value.documents))
+    throw new SessionViewError(`${path}.documents is not a list`);
+  return {
+    ...parsePartSummary(value, path),
+    asset_type_part_id: str(
+      value.asset_type_part_id,
+      `${path}.asset_type_part_id`,
+    ),
+    notes: nullableStr(value.notes, `${path}.notes`),
+    document_count: num(value.document_count, `${path}.document_count`),
+    documents: value.documents.map((d, i) =>
+      parsePartDocumentRef(d, `${path}.documents[${i}]`),
+    ),
+  };
+}
+
+export function parseAssetTypePartsView(body: unknown): AssetTypePartsView {
+  if (
+    !isObject(body) ||
+    !isObject(body.asset_type) ||
+    !Array.isArray(body.parts)
+  )
+    throw new SessionViewError("answer has no asset type parts");
+  return {
+    asset_type: parseAssetTypeRef(body.asset_type, "asset_type"),
+    parts: body.parts.map((p, i) => parseAssetTypePartView(p, `parts[${i}]`)),
+    can_edit_type_parts: bool(body.can_edit_type_parts, "can_edit_type_parts"),
+  };
+}
+
+export function parseAddAssetTypePartAnswer(
+  body: unknown,
+): AddAssetTypePartAnswer {
+  if (!isObject(body))
+    throw new SessionViewError("answer has no asset type part link");
+  return {
+    ...parseAssetTypePartsView(body),
+    asset_type_part_id: str(body.asset_type_part_id, "asset_type_part_id"),
+  };
+}
+
 const CODE_PROBLEMS = new Set<CodeProblem>([
   "blank",
   "too_long",
@@ -331,6 +608,9 @@ export function parsePartsError(body: unknown): PartsError | null {
     case "code_taken":
     case "duplicate_name":
     case "already_placed":
+    case "already_linked":
+    case "part_not_shared":
+    case "asset_retired":
     case "signed_out":
     case "session_ended":
       return { error: body.error };

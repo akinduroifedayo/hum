@@ -7,6 +7,10 @@ import { forReader } from "@hum/i18n/server";
 import {
   type DocumentOwnerKind,
   nameplateUploadTarget,
+  parseAddAssetPartAnswer,
+  parseAddAssetTypePartAnswer,
+  parseAssetPartsView,
+  parseAssetTypePartsView,
   type Role,
   roles,
 } from "@hum/session";
@@ -1176,8 +1180,22 @@ describe("compatible spares and part documents (#1104)", () => {
       "Standard fit",
     );
     assert.equal(inherited.status, 201, JSON.stringify(inherited.body));
+    const typeLink = parseAddAssetTypePartAnswer(inherited.body);
+    assert.equal(
+      typeLink.parts[0]?.asset_type_part_id,
+      typeLink.asset_type_part_id,
+    );
+    const typeList = parseAssetTypePartsView(
+      (await call(technician, "GET", typeFits)).body,
+    );
+    assert.equal(typeList.can_edit_type_parts, false);
+    assert.equal(typeList.parts[0]?.notes, "Standard fit");
     const direct = await link(planner, fits, shared, "Checked on this asset");
     assert.equal(direct.status, 201, JSON.stringify(direct.body));
+    const linked = parseAddAssetPartAnswer(direct.body);
+    assert.equal(linked.parts.length, 1);
+    assert.equal(linked.parts[0]?.asset_part_id, linked.asset_part_id);
+    assert.deepEqual(linked.parts[0]?.fit_sources, ["asset", "asset_type"]);
     assert.equal((await link(planner, fits, shared)).status, 409);
     assert.equal((await link(planner, fits, local)).status, 201);
     assert.equal((await call(outsider, "GET", fits)).status, 404);
@@ -1189,7 +1207,14 @@ describe("compatible spares and part documents (#1104)", () => {
     const note = { version_id: doc.version, note: "Dimension has changed" };
     const fit = await call(technician, "GET", fits);
     assert.equal(fit.status, 200, JSON.stringify(fit.body));
-    assert.equal(fit.body.parts.length, 2);
+    const technicianView = parseAssetPartsView(fit.body);
+    assert.equal(technicianView.can_edit_asset_parts, false);
+    assert.equal(technicianView.parts.length, 2);
+    assert.equal(
+      technicianView.parts.find((part) => part.id === local)?.documents[0]
+        ?.newest.id,
+      doc.version,
+    );
     const both = fit.body.parts.find((part: Answer) => part.id === shared);
     assert.deepEqual(both.fit_sources, ["asset", "asset_type"]);
     assert.equal(both.asset_notes, "Checked on this asset");
@@ -1344,6 +1369,14 @@ describe("compatible spares and part documents (#1104)", () => {
       { kind: "part_fit_linked", site_id: s.id },
       { kind: "part_fit_removed", site_id: s.id },
     ]);
+    const unlinked = removed.find((result) => result.status === 200);
+    assert.ok(unlinked);
+    const retained = parseAssetPartsView(unlinked.body).parts.find(
+      (part) => part.id === shared,
+    );
+    assert.deepEqual(retained?.fit_sources, ["asset_type"]);
+    assert.equal(retained?.asset_notes, null);
+    assert.equal(retained?.asset_type_notes, "Standard fit");
     const remaining = (await call(technician, "GET", fits)).body.parts.find(
       (part: Answer) => part.id === shared,
     );

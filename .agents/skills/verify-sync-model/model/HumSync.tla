@@ -20,6 +20,7 @@ CONSTANTS
 
 \* e1 and k1 are on phone d1, e2 and k2 on phone d2. An e is a record edit; a k is a choice on one clash.
 Changes == CASE Instance = "phones" -> {"e1", "e2"}  \* two phones through faults and restarts
+             [] Instance = "document_note" -> {"e1"}  \* a queued Needs update note on one phone
              [] Instance = "access" -> {"e1", "k1"}  \* access ends and is restored, roles change
              [] Instance = "clash"  -> {"k1", "k2"}  \* two phones choose on one clash
              [] Instance = "chart"  -> {"e1"}        \* small enough to draw
@@ -424,7 +425,8 @@ YouSignIn == \E d \in Devices :
   /\ session' = [session EXCEPT ![d] = "live"]
   /\ signedIn' = [signedIn EXCEPT ![d] = TRUE]
   /\ Reopen(d)
-  /\ UNCHANGED <<gen, ended, role, resolvedBy, queuedAtEnd, gi, rec, net, meta, outbox, rcpt, stamp, answering, pulled>>
+  /\ stamp' = IF Mutant = "restamp_note" THEN [c \in Changes |-> gen] ELSE stamp
+  /\ UNCHANGED <<gen, ended, role, resolvedBy, queuedAtEnd, gi, rec, net, meta, outbox, rcpt, answering, pulled>>
 
 Next ==
   \/ YouSave \/ SavedTimerFires \/ LaneStarts \/ LaneSendsBatch \/ LaneEndsPush
@@ -498,6 +500,8 @@ SettledChoiceStays == [][resolvedBy # "none" => resolvedBy' = resolvedBy]_vars
 (* --- Witnesses: each must be broken, or the rules above hold vacuously --- *)
 NeverSynced == ~\E c \in Changes : st[c] = "sent" /\ pulled[c]
 NeverRetriedAfterAnswerLost == ~\E c \in Changes : st[c] = "queued" /\ stored[c] = "applied"
+NeverRestoredNoteAccepted == ~\E c \in queuedAtEnd :
+  stored[c] = "late" /\ review[c] = "accepted" /\ applied[c] = 1
 NeverQueuedAtEnd == queuedAtEnd = {}
 NeverLateEntryAccepted == ~\E c \in Changes : stored[c] = "late" /\ review[c] = "accepted"
 NeverEditRefused == ~\E c \in Edits : stored[c] = "refused"

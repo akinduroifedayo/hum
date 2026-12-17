@@ -144,6 +144,7 @@ export function WorkSheet({
   assetWork,
   assetPms,
   assetCost,
+  assetSpareParts,
   assetDocuments,
   locationDocuments,
   assetProposals,
@@ -183,6 +184,7 @@ export function WorkSheet({
   assetWork?: (asset: AssetRow) => ReactNode;
   assetPms?: (asset: AssetRow) => ReactNode;
   assetCost?: (asset: AssetRow, place?: AssetCostPlace) => ReactNode;
+  assetSpareParts?: (asset: AssetRow) => ReactNode;
   assetDocuments?: (asset: AssetRow) => ReactNode;
   locationDocuments?: (locationId: string) => ReactNode;
   /** An outside agent's waiting proposals on the record (#575). */
@@ -676,6 +678,7 @@ export function WorkSheet({
             asset={asset}
             assets={assets}
             labelSelection={labels?.selection}
+            spareParts={assetSpareParts?.(asset)}
             documents={assetDocuments?.(asset)}
             work={assetWork?.(asset)}
             pms={assetPms?.(asset)}

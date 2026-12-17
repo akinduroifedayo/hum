@@ -81,6 +81,7 @@ import { useReadUndo } from "../inbox/use-read-undo.ts";
 import { type AssetsData, AssetsTab, useAssets } from "../locations/AssetsTab";
 import type { PartsApi } from "../parts/api.ts";
 import { stockCopy } from "../parts/copy.ts";
+import { AssetSparePartsSection } from "../parts/SparePartsSection";
 import { StockScreen } from "../parts/StockScreen";
 import { PM_COMPLIANCE_START } from "../pm-compliance/model.ts";
 import {
@@ -1079,12 +1080,13 @@ export interface PhoneShellProps {
   syncedAt?: number | null;
   /** PM compliance at the open site, for a Manager who reads site records (#523). */
   compliance?: ComplianceStore | null;
-  /** Parts catalogue, storerooms and bins (#1102). */
+  /** Parts catalogue, storerooms, bins and fit links (#1102, #1104). */
   parts?: {
     api: PartsApi;
     openPartId: string | null;
     onClearOpenPart: () => void;
     onPrintLabel?: (records: readonly LabelRecord[]) => void;
+    onFitChanged?: () => void;
   } | null;
 }
 
@@ -2084,6 +2086,28 @@ function Frame({
                     assetMeters(id, page, ({ text, body }) =>
                       setLater({ text, offlineBody: body }),
                     )
+                : undefined
+            }
+            assetSpareParts={
+              parts
+                ? (assetId, assetName, retired) => (
+                    <AssetSparePartsSection
+                      assetId={assetId}
+                      assetName={assetName}
+                      retired={retired}
+                      access={{
+                        siteId: site.id,
+                        siteName: site.name,
+                        session,
+                        api: parts.api,
+                        online: status.connection === "online",
+                        auditAccess: locations.audit ?? null,
+                        onPrintLabel: parts.onPrintLabel,
+                        onSignedOut: onSignOut,
+                        onFitChanged: parts.onFitChanged,
+                      }}
+                    />
+                  )
                 : undefined
             }
             reportProblem={

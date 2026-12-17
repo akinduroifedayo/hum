@@ -40,7 +40,7 @@ Close calls left out, so a change there needs no run:
 
 | Left out | Why |
 | --- | --- |
-| `apps/server/src/permissions.ts`, `apps/server/src/access.ts` | Which role may call an endpoint, and a person's roles. The models check when the role is read (`sync.ts`), not the policy. The one role rule they hold, who marks a file Missing, is in `packages/session/src/media.ts`. |
+| `apps/server/src/permissions.ts` | Which role may call an endpoint, and a person's roles. The models check when the role is read (`sync.ts`), not the policy. The one role rule they hold, who marks a file Missing, is in `packages/session/src/media.ts`. |
 | `apps/server/src/app.ts`, `mcp.ts` | Route requests to the covered functions, `mcp.ts` as an outside agent's calls to the same API; the ended-access checks are in `auth.ts` and `sync.ts`. |
 | `apps/server/src/asset-downtime.ts`, `flags.ts`, `triage.ts`, `nameplate.ts` | They write a record's own fields after `sync.ts` decided that the change applies. None of those fields is in a model. |
 | `apps/server/src/requests.ts` | A report sent online, with its own check on the request id. Its photos hang on the request, not on the work order file `HumMedia.tla` models. Its endpoint tests cover it. |
@@ -84,6 +84,7 @@ Exit 0 means every slice passed, every mutant was caught and every witness was r
 | Slice | Changes | What moves | Bounds |
 | --- | --- | --- | --- |
 | `phones` | edits e1 on phone d1, e2 on phone d2 | saves, the 4-second Saved timer, batches, lost requests and answers, timeouts, app restarts, replays | 3 pushes, access and roles still |
+| `document_note` | one offline Needs update note | end and restore access, sign in with the original stamp, retry after a lost response, supervisor review and finalization | 2 pushes |
 | `access` | edit e1 and clash choice k1 on d1 | the above, plus access ends once and is restored, roles change, sign-in again, review accept, reject, Undo, finalize, the author discards a refused edit | 3 pushes |
 | `clash` | choice k1 on d1, choice k2 on d2, one clash | the above with two phones choosing | 2 pushes |
 | `guest` | edit e1 on d1, by a contractor guest (#177) | the `access` steps without role changes, access ending up to twice, and the ended guest intake keeping queued work for review | 2 pushes, 2 ends |
@@ -107,7 +108,7 @@ Exit 0 means every slice passed, every mutant was caught and every witness was r
 | `OneChoiceSettles`, `SettledChoiceStays` | One choice settles a clash, and it stays settled. | `no_clash_lock` |
 | `EndedUploadsNothing` | Hum stores nothing from a session whose access ended through a push or a discard. (Before #177: "Hum stores nothing from a session whose access ended". The ended guest intake is the one other way in, and it is held by the next rule and `LateEntryKept`.) | `no_access_check`, `guest_no_access_check` |
 | `EndedKeepsOnlyQueuedWork` | The ended guest intake keeps only work queued before the end now in force, from the session that end closed, and only as a late entry (#177). | `intake_any_session`; `intake_applies` breaks `AppliedThroughReceiptOrReview` |
-| `QueuedBeforeEndIsReviewed` | A change queued before access ended never applies on arrival. | `ignore_stamp` |
+| `QueuedBeforeEndIsReviewed` | A change queued before access ended never applies on arrival. | `ignore_stamp`, `restamp_note` |
 | `LateEntryKept` | A late entry stays in the review queue and applies only when accepted. | `late_dropped` |
 | `PhoneKeepsUntilStored` | The phone keeps a change until Hum stored it, with Hum's receipt. | `forget_unanswered` |
 | `RefusalDiscardable` | The author of a refused edit may discard it while they still have access, whatever their role now (#259). | `viewer_hides_refusal` |
@@ -199,7 +200,7 @@ Sync commit: `bf9684a534a49964553d659212dc45c535d9e476`. All three models were l
 | `HumReplaysReceipt` | `pushOne`: `lockChange`, `storedChange`. Each server action is one transaction, kept or rolled back whole, through `withActor` in `packages/db/src/records.ts`; `hum_record_stamp` (now in `0002`) and `hum_add_only_stamp` (`0004`) stamp the author that `hum_current_actor` gives |
 | `HumAppliesEdit`, `HumRefusesEdit` | `decide` (role check before `lateness`), `apply`; an add-only checklist result or sign-off (#171) is one insert under its client id in `checklistEntry` (`applyChecklistResult`/`applyChecklistSignoff` in `apps/server/src/checklists.ts`), the same receipt as any create; a route's checkpoint result (#522) is one too (`applyCheckpointResult` in `apps/server/src/route-checkpoints.ts`); the other add-only creates follow the same step, each with its own check that the id is new: other costs (`applyOtherCost` in `apps/server/src/other-cost.ts`), comments (`applyComment` and `applyCommentVersion` in `comments.ts`), time (`applyTimeEntry` in `work-order-time.ts`) and meter readings (`recordMeterReading` in `meters.ts`); a work order create also runs `workOrderCreateAction` as its author |
 | `HumDiscardsRefusal` | `discard` and `waitingRefusal` in `sync.ts` (no role check); `hum_refusal_target` (`0013`) picks the refusal a discard ends; the author's own refusals in `list` (`apps/server/src/conflicts.ts`), `inboxOf` (`apps/mobile/src/inbox/model.ts`, `discardOnly`) for the Viewer exception, and the Requester’s own request |
-| `HumQueuesLateEntry` | `lateness` (including a checklist result after the sign-off, `signed_off`), `queuedBeforeAccessEnded`, `routeToReview`; `choiceIsLate`, `routeLateChoice`; `sync_conflict_review_once` (`0016`) keeps one review entry per change |
+| `HumQueuesLateEntry` | `lateness` (including a checklist result after the sign-off, `signed_off`), `queuedBeforeAccessEnded` in `apps/server/src/access.ts`, `routeToReview`; `choiceIsLate`, `routeLateChoice`; `sync_conflict_review_once` (`0016`) keeps one review entry per change |
 | `HumSettlesClash`, `HumRefusesSettledFirst` | `conflictCommand` (`sync_conflict` `FOR UPDATE`), `settle`, `settleWith` |
 | `ReviewerAccepts`, `ReviewerRejects`, `ReviewerUndoes` | `review`, `undoReview` |
 | `HumFinalizesAccept`, `HumReopensEntry`, `HumFinalizesReject` | `finalize`, `applyDecision`, `applyAsAuthor`, `settleAsAuthor`, `reopenForLateEntry`; `hum_accepting` and `hum_guest_on_work` (`0053`) let the accepted entry past the database checks that stop a late one, and `hum_work_order_time_rules` (now in `0053`) does the same for a late timer; a held meter reading with `settleLateReading` (`apps/server/src/meters.ts`). `acceptEffect` in `packages/session/src/review.ts` decides whether an accept applies the entry, reopens the work order first or keeps a note |
@@ -271,6 +272,8 @@ Two cases the rules allow, both ruled correct on #516 ([lower reading](https://g
 The PM bounds leave out: on a meter, a fourth cycle and a reading more than three intervals from the start; on a combined PM every 3 days, a fourth cycle, days past 4, readings past 3 (past 5 in `pm_both_late`, which stops at day 2 and 2 cycles) and a start day off the grid; on a weekly PM, days past 9 (past 8 with a meter), a fourth cycle (a third with a meter), a start in the past, and a share other than 10%; on a route every 3 days whose stops change, a fourth cycle, days past 5 and a start day off the grid. A path that needs more than that is not checked.
 
 TLC checks the model, not the TypeScript. A passing run says nothing about code that left the model, so compare each changed step with the coverage tables first. This model found the bugs fixed in #1033 and #1038.
+
+The document note slice (#1104) treats a stable note ID as edit e1. The mobile document store (`offline-notes.ts`, `document-shelf.ts`, `api.ts`) persists and sends the original generation. A new session must not stamp the draft again. In `apps/server/src/documents.ts` the note ID and the review receipt stand for one stored outcome. The normal sync review decision and Undo window govern publication. `NeverRestoredNoteAccepted` exercises publication after approval. HTTP bodies, origin-site resolution, legacy unstamped clients and file persistence are checked in code tests, not modelled.
 
 Known behavior the rules allow: a change saved after a restore, before the phone's first pull, still carries the old access stamp and goes to the review queue.
 

@@ -72,6 +72,23 @@ export function conflictVisibility(
   return mayDo(held, "settleOwnConflict") ? "own" : "marker";
 }
 
+/** Late entries store their submitted fields in the receipt. Expose the
+ * note as a field to authorized readers using the database view's visibility. */
+export function conflictViewSql(
+  row: string,
+  viewer: string,
+  seesAll: string,
+): string {
+  return `(SELECT CASE WHEN ${row}.table_name = 'document_note'
+                       AND ${row}.route = 'review_queue'
+                       AND (visible.item ->> 'detail')::boolean
+                   THEN visible.item || jsonb_build_object(
+                     'field', 'note', 'client_value', visible.item -> 'entry_fields',
+                     'client_made_at', nullif(visible.item ->> 'client_made_at', ''))
+                   ELSE visible.item END
+           FROM hum_conflict_view(${row}, ${viewer}, ${seesAll}) AS visible(item))`;
+}
+
 function entryFields(row: Record<string, unknown>): string[] {
   const entry = parseReviewRow(row);
   return entry?.detail ? Object.keys(entry.fields) : [];
@@ -219,6 +236,9 @@ const RECORD_SQL = `CASE c.table_name
   WHEN 'checklist_result' THEN ${CHECKPOINT_ENTRY_SQL}
   WHEN 'checkpoint_result' THEN ${CHECKPOINT_ENTRY_SQL}
   WHEN 'checklist_signoff' THEN ${ENTRY_WORK_ORDER_SQL}
+  WHEN 'document_note' THEN (
+    SELECT jsonb_build_object('name', ch.payload -> 'fields' ->> 'title', 'version', 0)
+    FROM sync_change ch WHERE ch.change_id = c.change_id)
   WHEN 'request' THEN (
     SELECT jsonb_build_object('name', r.description, 'state', r.state,
                               'location_id', r.location_id, 'version', r.version)
@@ -333,7 +353,7 @@ export function createConflictsService({
         record: Record<string, unknown> | null;
         retirement: ReviewEntry["retirement"];
       }>(
-        `SELECT hum_conflict_view(c, $2, $3) AS row, ${RECORD_SQL} AS record,
+        `SELECT ${conflictViewSql("c", "$2", "$3")} AS row, ${RECORD_SQL} AS record,
                 (SELECT jsonb_build_object('actor', e.actor_name, 'reason', e.reason)
                  FROM asset_event e
                  WHERE c.late_reason = 'retired' AND e.asset_id = c.record_id
@@ -416,7 +436,10 @@ export function createConflictsService({
           row,
           retirement,
           record:
-            record && (row.table_name !== "request" || row.detail === true)
+            record &&
+            (row.detail === true ||
+              (row.table_name !== "request" &&
+                row.table_name !== "document_note"))
               ? {
                   code: typeof record.code === "string" ? record.code : null,
                   name: reviewName(record),

@@ -244,6 +244,7 @@ export function AssetPage({
   asset,
   assets,
   labelSelection,
+  spareParts,
   documents,
   work,
   pms,
@@ -260,6 +261,7 @@ export function AssetPage({
   asset: AssetRow;
   assets: Assets;
   labelSelection?: LabelSelection;
+  spareParts?: ReactNode;
   documents?: ReactNode;
   work?: ReactNode;
   pms?: ReactNode;
@@ -582,6 +584,7 @@ export function AssetPage({
           {pms}
           {childAssets}
           {meters}
+          {spareParts}
           {documents}
           {parts?.ledger ? (
             <section

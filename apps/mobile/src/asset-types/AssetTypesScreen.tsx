@@ -15,6 +15,7 @@ import {
 } from "react-native";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import type { AuditAccess } from "../audit/ui";
+import type { SparePartsAccess } from "../parts/SparePartsSection";
 import { useBack } from "../shell/back-handler.ts";
 import { useBottomInset } from "../shell/frame";
 import { Icon } from "../shell/icons";
@@ -70,6 +71,8 @@ interface AssetTypesScreenProps {
   connection: Connection;
   /** Hum's audit trail at this site, for each type's Activity. */
   audit?: AuditAccess | null;
+  /** Fitting spare parts on each type (#1104), last in Details on phones. */
+  spareParts?: SparePartsAccess | null;
   initialTypeId?: string;
   typeBack?: string;
   onCount: (count: number) => void;
@@ -93,6 +96,7 @@ function SiteAssetTypes({
   token,
   connection,
   audit = null,
+  spareParts = null,
   initialTypeId,
   typeBack,
   onCount,
@@ -221,6 +225,7 @@ function SiteAssetTypes({
         setCreating("");
       }}
       audit={audit}
+      spareParts={spareParts}
     />
   ) : null;
 

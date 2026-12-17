@@ -166,6 +166,7 @@ export function AssetDetails({
   onState,
   onScore,
   mark,
+  spareParts,
 }: {
   asset: AssetNode;
   type?: AssetType;
@@ -175,6 +176,8 @@ export function AssetDetails({
   /** Change state, for roles that may (#71). */
   onState?: () => void;
   onScore?: () => void;
+  /** Spare parts fitting this asset and its type (#1104), separate from Documents. */
+  spareParts?: ReactNode;
 }) {
   const { platform } = useShell();
   const extra = type ? assetFieldsOf(type, asset.field_values) : null;
@@ -220,6 +223,11 @@ export function AssetDetails({
             label={criticalityCopy.scoreCriticality}
             onPress={onScore}
           />
+        </View>
+      ) : null}
+      {spareParts ? (
+        <View style={platform === "ios" ? null : styles.inset}>
+          {spareParts}
         </View>
       ) : null}
       <Section

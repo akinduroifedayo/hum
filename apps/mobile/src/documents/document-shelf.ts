@@ -1,6 +1,16 @@
 import { Directory, File, FileMode, Paths } from "expo-file-system";
 import type { Fetch } from "../auth/api.ts";
-import { documentsFolderName } from "../sync/person-store.ts";
+import {
+  documentNotesFolderName,
+  documentsFolderName,
+} from "../sync/person-store.ts";
+import { documentsApi } from "./api.ts";
+import {
+  type NoteShelf,
+  type OfflineDocumentNotes,
+  offlineDocumentNotes,
+  showOfflineDocumentNotes,
+} from "./offline-notes.ts";
 import {
   type DocumentShelf,
   type PhoneCopies,
@@ -58,26 +68,74 @@ export function phoneDocumentShelf(
 }
 
 /**
- * Refreshes the person's document copies after a sync, one run at a time; a
- * sync that ends during a run is caught up by the next one. `stop`, at sign
- * out, hides the copies from every screen.
+ * A person's offline document notes and cached document metadata, in their
+ * own folder (Foundation rule 8). Atomic write-then-move keeps the queue
+ * intact across crashes.
+ */
+export function phoneDocumentNotesShelf(
+  server: string,
+  personId: string,
+): NoteShelf {
+  const folder = new Directory(
+    Paths.document,
+    documentNotesFolderName(server, personId),
+  );
+  folder.create({ idempotent: true, intermediates: true });
+  const file = (name: string) => new File(folder, name);
+  const remove = (name: string) => {
+    const f = file(name);
+    if (f.exists) f.delete();
+  };
+  return {
+    text: (name) => (file(name).exists ? file(name).textSync() : null),
+    async write(name, bytes) {
+      const part = file(`${name}.part`);
+      if (part.exists) part.delete();
+      await part.write(bytes);
+      part.moveSync(file(name), { overwrite: true });
+    },
+    remove,
+  };
+}
+
+/**
+ * Refreshes the person's document copies and replays any queued offline
+ * "Needs update" notes after a sync, one run at a time; a sync that ends
+ * during a run is caught up by the next one. `stop`, at sign out, hides
+ * both copies and queued notes from every screen.
  */
 export function documentKeeper(options: {
   server: string;
   personId: string;
   token: string;
   send: Fetch;
+  readAccess: () => { access?: number };
 }): { refresh: () => void; stop: () => void } {
   let copies: PhoneCopies;
+  let notes: OfflineDocumentNotes;
   try {
     copies = phoneCopies(phoneDocumentShelf(options.server, options.personId));
+    notes = offlineDocumentNotes(
+      phoneDocumentNotesShelf(options.server, options.personId),
+      options.personId,
+      options.readAccess,
+    );
   } catch (err) {
     console.warn("document copies unavailable:", err);
     return { refresh: () => {}, stop: () => {} };
   }
+  const api = documentsApi(options.server, options.token, {
+    fetch: options.send,
+  });
+  const replayNotes = () => {
+    void notes
+      .replay(api.note)
+      .catch((err) => console.warn("document notes not replayed:", err));
+  };
   let running = false;
   let requested = false;
   const refresh = () => {
+    replayNotes();
     requested = true;
     if (running) return;
     running = true;
@@ -94,12 +152,15 @@ export function documentKeeper(options: {
       }
     })();
   };
-  const hide = showPhoneCopies(copies, refresh);
+  const hideCopies = showPhoneCopies(copies, refresh);
+  const hideNotes = showOfflineDocumentNotes(notes, replayNotes);
   return {
     refresh,
     stop() {
       copies.stop();
-      hide();
+      notes.stop();
+      hideCopies();
+      hideNotes();
     },
   };
 }

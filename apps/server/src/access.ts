@@ -20,6 +20,41 @@ export interface HeldRoles {
   guest?: true;
 }
 
+/** Older phones have no access stamp. Use this device's session history. */
+export async function queuedBeforeAccessEnded(
+  tx: ActorTx,
+  who: { person_id: string; device_id: string },
+  change: { access?: number },
+  author: { access_generation: number },
+): Promise<boolean> {
+  if (change.access !== undefined)
+    return change.access !== author.access_generation;
+  const ended = await tx.client.query(
+    `SELECT 1 FROM auth_session
+     WHERE person_id = $1 AND device_id = $2 AND ended_reason = 'access_ended'
+     LIMIT 1`,
+    [who.person_id, who.device_id],
+  );
+  return ended.rows.length > 0;
+}
+
+export async function accessEndedAt(
+  tx: ActorTx,
+  who: { person_id: string },
+  now = Date.now,
+): Promise<Date> {
+  const ended = await tx.client.query<{ at: Date | null }>(
+    `SELECT (after_value ->> 'access_ended_at')::timestamptz AS at
+     FROM audit_entry
+     WHERE table_name = 'person' AND record_id = $1::uuid
+       AND after_value ->> 'access_ended_at' IS NOT NULL
+       AND before_value ->> 'access_ended_at' IS NULL
+     ORDER BY id DESC LIMIT 1`,
+    [who.person_id],
+  );
+  return ended.rows[0]?.at ?? new Date(now());
+}
+
 /** The actor that ends a guest's access on their end date or last Close. */
 export const GUEST_ACCESS_ACTOR = "system:guest-access";
 

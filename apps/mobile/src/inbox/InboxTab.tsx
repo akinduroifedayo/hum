@@ -6,8 +6,10 @@ import {
   correctedValue,
   correctionFor,
   dayWithYear,
+  documentTextProblem,
   isDay,
   type Keep,
+  MAX_DOCUMENT_NOTE,
   MAX_REJECT_REASON_LENGTH,
   parseConflictCommand,
   type Role,
@@ -33,6 +35,13 @@ import {
 import { RequestProposals } from "../agent-proposals/WorkOrderProposals";
 import { InfoRow, Section, WideButton } from "../asset-types/ui";
 import { timeText } from "../audit/model.ts";
+import { newDeviceId } from "../auth/device-id.ts";
+import {
+  discardOfflineDocumentNote,
+  offlineNoteCopy,
+  replaceRefusedDocumentNote,
+} from "../documents/offline-notes.ts";
+import { DocumentField } from "../documents/ui";
 import { RowPill } from "../locations/LocationRow";
 import { MovePicker } from "../locations/MovePicker";
 import type { Tree } from "../locations/view.ts";
@@ -83,6 +92,65 @@ import {
 } from "./NotificationFeed";
 import type { RowTarget } from "./notifications.ts";
 import type { SwipeRead } from "./swipe-read.ts";
+
+function NoteReview({
+  item,
+  discardOnly,
+}: {
+  item: NonNullable<Inbox["documentNotes"]>[number];
+  discardOnly: boolean;
+}) {
+  const [text, setText] = useState(item.note);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const { colors } = useShell();
+  async function resolve(discard: boolean) {
+    setBusy(true);
+    try {
+      if (discard) await discardOfflineDocumentNote(item.noteId);
+      else await replaceRefusedDocumentNote(item.noteId, text, newDeviceId());
+    } catch {
+      setFailed(true);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <View style={{ padding: spacing.md, gap: spacing.sm }}>
+      <HumText type="meta" color={colors.textSecondary}>
+        {item.refusal?.reason}
+      </HumText>
+      <DocumentField
+        label={t("mobile.documents.refusedNote", {
+          version: item.versionNumber,
+        })}
+        value={text}
+        setValue={setText}
+        maxLength={MAX_DOCUMENT_NOTE}
+        editable={!discardOnly && !busy}
+        multiline
+      />
+      {failed ? (
+        <HumText type="body" color={colors.textPrimary}>
+          {t("mobile.documents.noteStorageFailed")}
+        </HumText>
+      ) : null}
+      {!discardOnly ? (
+        <WideButton
+          label={offlineNoteCopy.editRetry}
+          disabled={busy || !!documentTextProblem(text, MAX_DOCUMENT_NOTE)}
+          onPress={() => void resolve(false)}
+        />
+      ) : null}
+      <WideButton
+        label={offlineNoteCopy.discard}
+        tone="text"
+        disabled={busy}
+        onPress={() => void resolve(true)}
+      />
+    </View>
+  );
+}
 
 type Clash = Extract<InboxItem, { kind: "clash" }>;
 
@@ -345,7 +413,13 @@ export function InboxTab({
       </PushIn>
     );
 
-  if (items.length === 0 && review.length === 0 && inbox.sent.length === 0)
+  const notes = inbox.documentNotes ?? [];
+  if (
+    notes.length === 0 &&
+    items.length === 0 &&
+    review.length === 0 &&
+    inbox.sent.length === 0
+  )
     return (
       <PushIn>
         {notice}
@@ -356,11 +430,24 @@ export function InboxTab({
   return (
     <PushIn>
       {notice}
+      {notes.length > 0 ? (
+        <Section title={copy.notAppliedYours} count={notes.length}>
+          {notes.map((note) => (
+            <NoteReview
+              key={note.noteId}
+              item={note}
+              discardOnly={inbox.discardOnly}
+            />
+          ))}
+        </Section>
+      ) : null}
       {items.length > 0 ? (
         <Section
           title={inbox.discardOnly ? copy.notAppliedYours : copy.section}
           count={
-            inbox.needsReview - inbox.review.filter((i) => !i.decision).length
+            inbox.needsReview -
+            notes.length -
+            inbox.review.filter((i) => !i.decision).length
           }
         >
           {items.map((i) => (
@@ -454,7 +541,10 @@ function LateSection({
 }
 
 function lateName(item: LateItem): string {
-  const sent = item.entry.fields.name;
+  const sent =
+    item.entry.table_name === "document_note"
+      ? item.entry.fields.title
+      : item.entry.fields.name;
   return (
     item.record?.name || (typeof sent === "string" ? sent : copy.newRecord)
   );
@@ -1098,7 +1188,13 @@ function KindTile({ table }: { table: string | null }) {
       ]}
     >
       <Icon
-        name={table === "location" ? "pin" : "assets-tile"}
+        name={
+          table === "document_note"
+            ? "document-file"
+            : table === "location"
+              ? "pin"
+              : "assets-tile"
+        }
         size={20}
         color={colors.textSecondary}
       />

@@ -32,6 +32,7 @@ const TLC_URL = `https://github.com/tlaplus/tlaplus/releases/download/v${TLC_VER
 // Each slice, its spec and bounds. Every rule of a spec is checked in each of its slices.
 const INSTANCES = {
   phones: { spec: "HumSync", maxPushes: 3, maxGen: 0 },
+  document_note: { spec: "HumSync", maxPushes: 2, maxGen: 1 },
   access: { spec: "HumSync", maxPushes: 3, maxGen: 1 },
   clash: { spec: "HumSync", maxPushes: 2, maxGen: 1 },
   // A contractor guest whose access ends, is restored and ends again (#177).
@@ -122,6 +123,7 @@ const INSTANCES = {
 };
 const DEFAULT_INSTANCES = [
   "phones",
+  "document_note",
   "access",
   "clash",
   "guest",
@@ -141,6 +143,10 @@ const DEFAULT_INSTANCES = [
 const MUTANTS = {
   no_dedupe_or_key: { instance: "phones", breaks: ["AppliedOnce"] },
   no_access_check: { instance: "access", breaks: ["EndedUploadsNothing"] },
+  restamp_note: {
+    instance: "document_note",
+    breaks: ["QueuedBeforeEndIsReviewed"],
+  },
   ignore_stamp: { instance: "access", breaks: ["QueuedBeforeEndIsReviewed"] },
   no_clash_lock: {
     instance: "clash",
@@ -492,6 +498,7 @@ const MUTANTS = {
 const WITNESSES = {
   NeverSynced: "phones",
   NeverRetriedAfterAnswerLost: "phones",
+  NeverRestoredNoteAccepted: "document_note",
   NeverQueuedAtEnd: "access",
   NeverLateEntryAccepted: "access",
   NeverEditRefused: "access",
@@ -544,6 +551,12 @@ const WITNESSES = {
 // stands for. SKILL.md's coverage tables name the functions, and
 // "What --touches covers" says why the close calls are left out.
 const COVERED = [
+  "apps/server/src/documents.ts",
+  "apps/server/src/access.ts",
+  "apps/mobile/src/documents/DocumentForms.tsx",
+  "apps/mobile/src/documents/offline-notes.ts",
+  "apps/mobile/src/documents/document-shelf.ts",
+  "apps/mobile/src/documents/api.ts",
   "apps/server/src/sync.ts",
   "apps/server/src/people.ts",
   "apps/server/src/auth.ts",

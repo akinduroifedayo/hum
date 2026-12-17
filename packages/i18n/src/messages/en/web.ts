@@ -3,6 +3,7 @@ import type { Catalog } from "../../index.ts";
 // English words for the web surface, keyed "web.<area>.<what>". Keys never
 // change meaning: give changed words a new key so translations can't go stale.
 export const web = {
+  "web.documents-copy.words.partFile": "Part · {name} · {file}",
   "web.comments.photo": "Comment photo",
   "web.comments.uploading": "Uploading",
   "web.comments.guest": "Guest",
@@ -2032,6 +2033,7 @@ export const web = {
   "web.conflicts-copy.conflictsCopy.noun.2": "asset",
   "web.conflicts-copy.conflictsCopy.noun.3": "work order",
   "web.conflicts-copy.conflictsCopy.noun.4": "downtime record",
+  "web.conflicts-copy.conflictsCopy.document": "document",
   "web.conflicts-copy.conflictsCopy.noun.5": "record",
   "web.conflicts-copy.conflictsCopy.reviewQueue": "Review queue",
   "web.conflicts-copy.conflictsCopy.lateEntry": "Late entry",
@@ -6884,4 +6886,65 @@ export const web = {
     "That storeroom or bin name already exists.",
   "web.parts-copy.partsCopy.addBinDialog.saveFailed":
     "Could not add the bin. Your entries were kept.",
+  "web.parts-copy.partsCopy.fit.assetHeading": "Spare parts",
+  "web.parts-copy.partsCopy.fit.typeHeading": "Spare parts list",
+  "web.parts-copy.partsCopy.fit.empty": "No spare parts yet",
+  "web.parts-copy.partsCopy.fit.addAction": "Add spare part",
+  "web.parts-copy.partsCopy.fit.sourceAsset": "This asset",
+  "web.parts-copy.partsCopy.fit.sourceType": "From {typeName}",
+  "web.parts-copy.partsCopy.fit.availableLine":
+    "{countText} available · {unit}",
+  "web.parts-copy.partsCopy.fit.removeFromAsset": "Remove from this asset",
+  "web.parts-copy.partsCopy.fit.removeFromType": "Remove from {typeName}",
+  "web.parts-copy.partsCopy.fit.removing": "Removing…",
+  "web.parts-copy.partsCopy.fit.openPartAria": "Open {name}, {code}",
+  "web.parts-copy.partsCopy.fit.backToOrigin": "Back to {name}",
+  "web.parts-copy.partsCopy.fit.loading": "Loading spare parts",
+  "web.parts-copy.partsCopy.fit.loadFailed": "Couldn't load spare parts.",
+  "web.parts-copy.partsCopy.fit.refreshFailed":
+    "Couldn't refresh spare parts. Showing what was last loaded.",
+  "web.parts-copy.partsCopy.fit.offlineCached":
+    "Offline · Showing last loaded spare parts",
+  "web.parts-copy.partsCopy.fit.offlineUnavailable":
+    "Connection needed to load spare parts.",
+  "web.parts-copy.partsCopy.fit.accessLost":
+    "You no longer have access to spare parts here.",
+  "web.parts-copy.partsCopy.fit.managedOnType": "Managed on {typeName}",
+  "web.parts-copy.partsCopy.fit.addedToast":
+    "Added {partName} to {targetName}.",
+  "web.parts-copy.partsCopy.fit.removedToast":
+    "Removed {partName} from {targetName}.",
+  "web.parts-copy.partsCopy.fit.removeFailed":
+    "Couldn't remove {partName}. Try again.",
+  "web.parts-copy.partsCopy.fit.dialogAssetTitle": "Add spare part to {name}",
+  "web.parts-copy.partsCopy.fit.dialogTypeTitle":
+    "Add shared spare part to {name}",
+  "web.parts-copy.partsCopy.fit.dialogTypeHint":
+    "Only shared parts can be added to an asset type.",
+  "web.parts-copy.partsCopy.fit.searchLabel": "Find a part",
+  "web.parts-copy.partsCopy.fit.searchPlaceholder":
+    "Find a part by name or code",
+  "web.parts-copy.partsCopy.fit.noMatches": 'No parts match "{query}".',
+  "web.parts-copy.partsCopy.fit.emptyCatalogue": "No parts at this site yet.",
+  "web.parts-copy.partsCopy.fit.searchFailed": "Couldn't search parts.",
+  "web.parts-copy.partsCopy.fit.choosePartRequired": "Choose a part to add.",
+  "web.parts-copy.partsCopy.fit.chooseSharedPart": "Choose a shared part",
+  "web.parts-copy.partsCopy.fit.alreadyLinkedBadge": "Already linked",
+  "web.parts-copy.partsCopy.fit.alreadyLinkedError":
+    "This part is already linked here.",
+  "web.parts-copy.partsCopy.fit.assetRetiredError":
+    "This asset is retired, so its spare parts can't be changed.",
+  "web.parts-copy.partsCopy.fit.roleRefusedError":
+    "You don't have permission to change spare parts here.",
+  "web.parts-copy.partsCopy.fit.notFoundError":
+    "That part or record is no longer available.",
+  "web.parts-copy.partsCopy.fit.offlineEditBlocked":
+    "No connection. Your selection and note stay here until you're back online.",
+  "web.parts-copy.partsCopy.fit.saveFailed":
+    "Couldn't add the spare part. Your selection and note were kept.",
+  "web.parts-copy.partsCopy.fit.noteLabel": "Note (optional)",
+  "web.parts-copy.partsCopy.fit.notePlaceholder":
+    "Where it's used, quantity per machine, or fit details",
+  "web.parts-copy.partsCopy.fit.submit": "Add spare part",
+  "web.parts-copy.partsCopy.fit.saving": "Adding…",
 } as const satisfies Catalog;

@@ -323,6 +323,7 @@ export function AssetsTab({
   assetPms,
   assetCost,
   assetMeters,
+  assetSpareParts,
   reportProblem,
   flagTip,
   onLeadFrame,
@@ -353,6 +354,12 @@ export function AssetsTab({
   assetMeters?: (
     assetId: string,
     page: { retired: boolean; openActivity: () => void },
+  ) => ReactNode;
+  /** The asset's fitting spare parts (#1104), separate from asset Documents. */
+  assetSpareParts?: (
+    assetId: string,
+    assetName: string,
+    retired: boolean,
   ) => ReactNode;
   /** How the person looking may send a request at the asset's site (#905), and how to open the report sheet. */
   reportProblem?: {
@@ -775,6 +782,11 @@ export function AssetsTab({
             asset={asset}
             type={type}
             mark={mark}
+            spareParts={assetSpareParts?.(
+              asset.id,
+              asset.name,
+              asset.state === "retired",
+            )}
             onState={
               canMove ? () => assets.show({ kind: "asset-state" }) : undefined
             }

@@ -1,7 +1,16 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { SessionViewError } from "../src/parse.ts";
 import {
+  assetPartPath,
+  assetPartsPath,
+  assetTypePartPath,
+  assetTypePartsPath,
   flattenPartBins,
+  parseAddAssetPartAnswer,
+  parseAddAssetTypePartAnswer,
+  parseAssetPartsView,
+  parseAssetTypePartsView,
   parsePartDetail,
   parsePartsError,
   parsePartsList,
@@ -136,6 +145,194 @@ describe("parts session contract (#1102)", () => {
         problem: "required",
       }),
       { error: "bad_request", field: "name", problem: "required" },
+    );
+    assert.deepEqual(parsePartsError({ error: "already_linked" }), {
+      error: "already_linked",
+    });
+    assert.deepEqual(parsePartsError({ error: "part_not_shared" }), {
+      error: "part_not_shared",
+    });
+    assert.deepEqual(parsePartsError({ error: "asset_retired" }), {
+      error: "asset_retired",
+    });
+  });
+
+  it("builds encoded asset and type fit paths (#1104)", () => {
+    assert.equal(
+      assetPartsPath("site/1", "asset/2"),
+      "/api/sites/site%2F1/assets/asset%2F2/parts",
+    );
+    assert.equal(
+      assetPartPath("site/1", "asset/2", "part/3"),
+      "/api/sites/site%2F1/assets/asset%2F2/parts/part%2F3",
+    );
+    assert.equal(
+      assetTypePartsPath("site/1", "type/2"),
+      "/api/sites/site%2F1/asset-types/type%2F2/parts",
+    );
+    assert.equal(
+      assetTypePartPath("site/1", "type/2", "part/3"),
+      "/api/sites/site%2F1/asset-types/type%2F2/parts/part%2F3",
+    );
+  });
+
+  it("parses asset and type fit views preserving sources, notes, rights, stock and server order (#1104)", () => {
+    const basePart = {
+      scope: "shared" as const,
+      site_id: null,
+      qr_token: "pAAAAAAAAAAAAAAAAAAAAAA",
+      description: null,
+      manufacturer: "Northstar",
+      manufacturer_part_number: "NS-6204",
+      stock_unit: "each",
+      totals: { on_hand: 18, reserved: 3, available: 15, on_order: 2 },
+      storerooms: [],
+    };
+    const drawing = {
+      id: "00000000-0000-4000-8000-000000000501",
+      title: "Seal cross-section",
+      newest: {
+        id: "00000000-0000-4000-8000-000000000601",
+        number: 2,
+        file_name: "seal-6204-v2.pdf",
+        mime_type: "application/pdf",
+        byte_size: 245760,
+        view: "pdf" as const,
+      },
+      keep_on_phones: true,
+      phone_availability: "kept_on_phones" as const,
+      open_notes: 1,
+    };
+
+    const rawAssetView = {
+      asset: {
+        id: "00000000-0000-4000-8000-000000000020",
+        code: "P-04",
+        name: "Pump P-04",
+        asset_type: {
+          id: "00000000-0000-4000-8000-000000000030",
+          name: "Pump",
+        },
+      },
+      parts: [
+        {
+          ...basePart,
+          id: "00000000-0000-4000-8000-000000000002",
+          code: "PRT-0002",
+          name: "Coupling insert",
+          stock_unit: "kit",
+          totals: { on_hand: 4, reserved: 0, available: 4, on_order: 0 },
+          asset_specific: false,
+          inherited_from_type: true,
+          fit_sources: ["asset_type"],
+          asset_part_id: null,
+          asset_type_part_id: "00000000-0000-4000-8000-000000000302",
+          asset_notes: null,
+          asset_type_notes: "Standard pump coupling",
+          document_count: 0,
+          documents: [],
+        },
+        {
+          ...basePart,
+          id: "00000000-0000-4000-8000-000000000001",
+          code: "PRT-0001",
+          name: "Oil seal 6204",
+          asset_specific: true,
+          inherited_from_type: true,
+          fit_sources: ["asset", "asset_type"],
+          asset_part_id: "00000000-0000-4000-8000-000000000201",
+          asset_type_part_id: "00000000-0000-4000-8000-000000000301",
+          asset_notes: "Outboard shaft side",
+          asset_type_notes: "Primary shaft seal",
+          document_count: 1,
+          documents: [drawing],
+        },
+      ],
+      can_edit_asset_parts: true,
+      can_edit_type_parts: false,
+    };
+
+    const parsedAsset = parseAssetPartsView(rawAssetView);
+    assert.deepEqual(
+      parsedAsset.parts.map((p) => p.id),
+      [
+        "00000000-0000-4000-8000-000000000002",
+        "00000000-0000-4000-8000-000000000001",
+      ],
+    );
+    assert.equal(parsedAsset.can_edit_asset_parts, true);
+    assert.equal(parsedAsset.can_edit_type_parts, false);
+    assert.deepEqual(parsedAsset.parts[1]?.fit_sources, [
+      "asset",
+      "asset_type",
+    ]);
+    assert.equal(parsedAsset.parts[1]?.asset_notes, "Outboard shaft side");
+    assert.equal(parsedAsset.parts[1]?.asset_type_notes, "Primary shaft seal");
+    assert.equal(parsedAsset.parts[1]?.stock_unit, "each");
+    assert.equal(parsedAsset.parts[1]?.totals.available, 15);
+    assert.equal(
+      parsedAsset.parts[1]?.documents[0]?.phone_availability,
+      "kept_on_phones",
+    );
+
+    const addedAsset = parseAddAssetPartAnswer({
+      ...rawAssetView,
+      asset_part_id: "00000000-0000-4000-8000-000000000201",
+    });
+    assert.equal(
+      addedAsset.asset_part_id,
+      "00000000-0000-4000-8000-000000000201",
+    );
+
+    const rawTypeView = {
+      asset_type: {
+        id: "00000000-0000-4000-8000-000000000030",
+        name: "Pump",
+      },
+      parts: [
+        {
+          ...basePart,
+          id: "00000000-0000-4000-8000-000000000001",
+          code: "PRT-0001",
+          name: "Oil seal 6204",
+          asset_type_part_id: "00000000-0000-4000-8000-000000000301",
+          notes: "Primary shaft seal",
+          document_count: 1,
+          documents: [{ ...drawing, open_notes: null }],
+        },
+      ],
+      can_edit_type_parts: true,
+    };
+    const parsedType = parseAssetTypePartsView(rawTypeView);
+    assert.equal(parsedType.can_edit_type_parts, true);
+    assert.equal(parsedType.parts[0]?.notes, "Primary shaft seal");
+    assert.equal(parsedType.parts[0]?.documents[0]?.open_notes, null);
+
+    const addedType = parseAddAssetTypePartAnswer({
+      ...rawTypeView,
+      asset_type_part_id: "00000000-0000-4000-8000-000000000301",
+    });
+    assert.equal(
+      addedType.asset_type_part_id,
+      "00000000-0000-4000-8000-000000000301",
+    );
+
+    assert.throws(
+      () =>
+        parseAssetPartsView({
+          ...rawAssetView,
+          parts: [
+            {
+              ...rawAssetView.parts[0],
+              fit_sources: ["ancestor"],
+            },
+          ],
+        }),
+      SessionViewError,
+    );
+    assert.throws(
+      () => parseAddAssetPartAnswer(rawAssetView),
+      SessionViewError,
     );
   });
 });

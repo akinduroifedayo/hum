@@ -628,6 +628,7 @@ const DOCUMENT_STATUS = {
   part_hash_wrong: 400,
   document_digest_mismatch: 422,
   version_taken: 409,
+  note_taken: 409,
   work_order_changed: 409,
   invalid: 400,
   bad_request: 400,
@@ -3294,7 +3295,11 @@ export function createApp({
       const id = c.req.param("id") ?? "";
       if (!UUID.test(id))
         return { answer: documentError(c, { error: "not_found" }) };
-      return { personId: who.identity.person_id, id: id.toLowerCase() };
+      return {
+        personId: who.identity.person_id,
+        identity: who.identity,
+        id: id.toLowerCase(),
+      };
     };
     const answer = (
       c: Context,
@@ -3417,7 +3422,11 @@ export function createApp({
       if ("answer" in req) return req.answer;
       const input = readDocumentNote(await readBody(c));
       if ("error" in input) return documentError(c, input);
-      return answer(c, await documents.note(req.personId, req.id, input), 201);
+      const result = await documents.note(req.identity, req.id, input);
+      if ("error" in result && result.error === "signed_out")
+        return deny(c, { error: "signed_out" }, 401);
+      if ("error" in result) return documentError(c, result);
+      return c.json(result.detail, result.created ? 201 : 200);
     });
 
     app.get("/api/document-versions/:id/parts", async (c) => {
