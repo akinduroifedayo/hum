@@ -2759,6 +2759,22 @@ Paper page `M2 · #154 Asset from Nameplate Photo`, `154-00` (variants, pick, re
 - **Do:** show where every value came from (numbered box ↔ `AI · N`); keep the form usable while Hum reads; say plainly what Hum couldn’t read and why; keep the photo when AI is off or offline.
 - **Don’t:** use the word auto-fill, mark an unread field red, overwrite something the person typed, read a flag photo without being asked, or save anything Hum read without `Confirm and add asset`.
 
+### Parts on web and Stock on phones (#1102)
+
+Ife approved the search and record layout and the site total and bin layout on 2026-12-16. [Paper boards](https://app.paper.design/file/01MA0JKZEMVW8SBT2C2VCRPVWW/Pa1). The catalogue, placements and counts use #1171.
+
+1. Keep search results beside the selected part on web and push a full record on phones, returning to the same query and scroll position. Both name search and Hum QR open that record. Show Local or Shared, stock unit and current-site available count in results. Keep the selected result in view.
+2. Show the named site's total first, then a table on web and one group of stacked bins on phones. Repeat the four labels for each phone bin so the numbers still make sense midway down a long list. Keep zero bins visible. Put QR label by record actions and Add bin by the bin list.
+
+Use the existing Parts sidebar and permission-based Stock tab or More rules. Keep the approved role order and built-only visibility. Reuse Pass 2 top-level wash, plain record ground, plate lift, Hum part and scan icons, Barlow Semi Condensed headings and mono figures. Use existing focus, press, route transitions and reduced motion. Counts change without animation.
+
+- Use the current site’s catalogue search for name queries. Respect `readSiteRecords` and site membership. Existing Scan opens the same permitted item. QR label opens the #55 print treatment for a part with an opaque permanent Hum link. Use the server-issued part code on the printed label. Denied or unknown QR shows a generic unavailable result and returns to search without revealing another site, name or quantity. Camera denied keeps name search usable. Label failure preserves the record and offers retry.
+- Use #53 forms for Add part (name, stock unit, local or shared) and Add bin (current site, storeroom, bin). Retain input on errors, focus the first invalid field and return to the record on save. A new bin is empty. Place the part in the selected bin once. Its new placement starts at zero in every column. No movement controls. Use `editParts` for local parts, bins and placements, and `editSharedParts` for shared catalogue edits. Never infer edit permission from visibility.
+- Group by storeroom and bin within the selected site. Shared describes the catalogue item only. Recheck membership on site switch, scan and sync, clearing stale rows and totals on lost access. Sum each active placement for this part at the selected site once. On hand less reserved gives available. On order stays separate. In the example, A1 plus A2 plus B4 gives 20 on hand, 5 reserved, 15 available and 4 on order. Switching sites replaces the total.
+- Reuse #56 record Activity in the web rail and native tabs. Managers and Admins use Manage › Audit trail › Change › Parts with existing search, source, before/after and filtered Export CSV. Preserve site restrictions in exports. No new audit page.
+- Empty catalogue offers Add part when allowed. No matches offers Clear. No bins offers Add bin when allowed. Loading reserves row geometry without false zeros. Failed read keeps the query and offers Try again. Offline web shows connection loss and no unsent save. Phone shows last synced data marked offline or an unavailable first load. Apply rule 18 to eligible technician changes and replay once. Show conflicts in existing review.
+- Collapse web to list then record when columns stop fitting. On iOS and Android wrap names and locations, switch four metrics to two pairs then one column before crowding, keep labels with numbers, never clip values. Stack actions as needed. Preserve native safe areas and minimum touch sizes.
+
 ### QR Labels & Scanning (#55)
 
 Every asset and every location gets an assigned, editable short code unique within the site (`AST-0304`, `LOC-0213`) and a pure black-and-white printed QR label carrying a **permanent link** (never the editable code, so renaming a code or name never breaks printed stickers; Foundation rule 3). Paper: `M1 · #55 QR Labels & Scanning` (`p-E-0`), artboards `55-01` to `55-44`.
