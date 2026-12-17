@@ -1,0 +1,25 @@
+.pm-item-choice,
+.pm-item-results {
+  display: grid;
+  gap: var(--space-sm);
+  justify-items: start;
+  min-width: 0;
+}
+
+.pm-item-actions,
+.pm-item-quantity {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+}
+
+.pm-item-result {
+  text-align: start;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.pm-item-quantity input {
+  max-width: 8rem;
+}

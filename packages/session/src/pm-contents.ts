@@ -251,7 +251,11 @@ export function pmChecklistLine(steps: readonly ChecklistStepFields[]): string {
 }
 
 export function pmPartsLine(
-  parts: readonly { name: string; quantity: number | string }[],
+  parts: readonly {
+    name: string;
+    quantity: number | string;
+    stock_unit?: string | null;
+  }[],
 ): string {
   const named = parts.filter((p) => p.name.trim() !== "");
   const first = named[0];
@@ -266,7 +270,14 @@ export function pmPartsLine(
 export function pmPartLine(part: {
   name: string;
   quantity: number | string;
+  stock_unit?: string | null;
 }): string {
+  if (part.stock_unit)
+    return t("session.pm-part-choice.linkedLine", {
+      quantity: quantityText(part.quantity),
+      unit: part.stock_unit,
+      name: part.name.trim(),
+    });
   return t("session.pm-contents.part", {
     quantity: quantityText(part.quantity),
     name: part.name.trim(),

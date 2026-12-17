@@ -1,14 +1,11 @@
 import { t } from "@hum/i18n/web";
 import {
-  addPmPart,
   addPmStep,
   type ChecklistStepFields,
   type ChecklistTemplate,
-  editPmPart,
   editPmStep,
   type InstructionRow,
   insertPmTemplate,
-  MAX_PARTS,
   MAX_TEMPLATE_STEPS,
   movePmSection,
   movePmStep,
@@ -20,7 +17,6 @@ import {
   pmChecklistSections,
   pmInstructionsLine,
   pmPartsLine,
-  removePmPart,
   removePmStep,
   templateNameProblem,
 } from "@hum/session";
@@ -36,7 +32,6 @@ import {
 import { createPortal } from "react-dom";
 import { checklistCopy as words } from "../checklist-copy.ts";
 import { kindIcons, offeredTemplates } from "../checklist-model.ts";
-import { closeOutCopy } from "../close-out-copy.ts";
 import { AddDocument } from "../documents/AddDocument.tsx";
 import { DocumentDialog } from "../documents/DocumentDialog.tsx";
 import { ListError, SkeletonRows } from "../documents/DocumentsSection.tsx";
@@ -51,7 +46,6 @@ import {
 } from "../documents-model.ts";
 import {
   pmInstructionLines,
-  pmPartProblemText,
   pmStepProblemText,
   pmTemplateOffered,
 } from "../pm-contents-model.ts";
@@ -61,6 +55,7 @@ import type { IconId } from "../shell-model.ts";
 import { statesCopy } from "../states-copy.ts";
 import { approvalOf, sectionActions } from "../work-order-documents-model.ts";
 import { StepEditor } from "../work-orders/ChecklistSection.tsx";
+import { PmPlannedParts } from "./PmPlannedParts.tsx";
 import { stepMeta } from "./PmVersions.tsx";
 import type { Pms } from "./usePms.ts";
 
@@ -140,7 +135,7 @@ export function PmContents({
         ? null
         : stopped.field === "checklist"
           ? `pm-step-${stopped.index}`
-          : `pm-part-${stopped.index}-${stopped.problem === "quantity" ? "quantity" : "name"}`;
+          : `pm-part-${stopped.index}-name`;
   }, [stopped]);
   useEffect(() => {
     if (!focusTo.current) return;
@@ -243,7 +238,9 @@ export function PmContents({
           "part",
           t("web.pm-contents.parts"),
           pmPartsLine(parts),
-          <PartsPanel
+          <PmPlannedParts
+            key={pms.siteId}
+            pms={pms}
             parts={parts}
             problem={problem?.field === "parts" ? problem : null}
             onChange={onParts}
@@ -952,136 +949,6 @@ function InstructionsPanel({
             document.body,
           )
         : null}
-    </div>
-  );
-}
-
-function PartsPanel({
-  parts,
-  problem,
-  onChange,
-}: {
-  parts: PmPartDraft[];
-  problem: PmCarriesRefusal | null;
-  onChange: (parts: PmPartDraft[]) => void;
-}) {
-  const addRef = useRef<HTMLButtonElement>(null);
-  const focus = (index: number) =>
-    requestAnimationFrame(() =>
-      document.getElementById(`pm-part-${index}-name`)?.focus(),
-    );
-
-  return (
-    <div className="pm-parts">
-      {parts.length === 0 ? (
-        <p className="pm-carry-empty">{t("web.pm-contents.noParts")}</p>
-      ) : (
-        <ol className="pm-part-list">
-          {parts.map((part, index) => {
-            const error =
-              problem?.index === index
-                ? pmPartProblemText(problem.problem)
-                : null;
-            const errorId = `pm-part-${index}-error`;
-            const describe = error ? { "aria-describedby": errorId } : {};
-            return (
-              <li key={index} className="pm-part">
-                <div className="pm-part-fields">
-                  <div className="co-field">
-                    <label
-                      htmlFor={`pm-part-${index}-name`}
-                      className="hum-label"
-                    >
-                      {closeOutCopy.partNameLabel(index + 1)}
-                    </label>
-                    <input
-                      id={`pm-part-${index}-name`}
-                      className="hum-input"
-                      value={part.name}
-                      aria-invalid={
-                        error && problem?.problem !== "quantity"
-                          ? true
-                          : undefined
-                      }
-                      {...describe}
-                      onChange={(e) =>
-                        onChange(
-                          editPmPart(parts, index, { name: e.target.value }),
-                        )
-                      }
-                    />
-                  </div>
-                  <div className="co-field pm-part-quantity">
-                    <label
-                      htmlFor={`pm-part-${index}-quantity`}
-                      className="hum-label"
-                    >
-                      {closeOutCopy.quantityLabel(index + 1)}
-                    </label>
-                    <input
-                      id={`pm-part-${index}-quantity`}
-                      className="hum-input wo-mono"
-                      inputMode="decimal"
-                      value={part.quantity}
-                      aria-invalid={
-                        error && problem?.problem === "quantity"
-                          ? true
-                          : undefined
-                      }
-                      {...describe}
-                      onChange={(e) =>
-                        onChange(
-                          editPmPart(parts, index, {
-                            quantity: e.target.value,
-                          }),
-                        )
-                      }
-                    />
-                  </div>
-                  <button
-                    type="button"
-                    className="co-icon-button pm-part-remove"
-                    aria-label={t("web.pm-contents.removePart", {
-                      n: index + 1,
-                    })}
-                    onClick={() => {
-                      onChange(removePmPart(parts, index));
-                      requestAnimationFrame(() => addRef.current?.focus());
-                    }}
-                  >
-                    <Icon id="close" size={16} />
-                  </button>
-                </div>
-                {error ? (
-                  <p id={errorId} className="co-error" role="alert">
-                    {error}
-                  </p>
-                ) : null}
-              </li>
-            );
-          })}
-        </ol>
-      )}
-      {problem && problem.index === undefined ? (
-        <p className="co-error" role="alert">
-          {pmPartProblemText(problem.problem)}
-        </p>
-      ) : null}
-      <div className="cl-add">
-        <button
-          ref={addRef}
-          type="button"
-          className="hum-btn hum-btn--secondary"
-          disabled={parts.length >= MAX_PARTS}
-          onClick={() => {
-            onChange(addPmPart(parts));
-            focus(parts.length);
-          }}
-        >
-          <Icon id="plus" size={14} />
-          {t("web.pm-contents.addPart")}
-        </button>
-      </div>
     </div>
   );
 }
