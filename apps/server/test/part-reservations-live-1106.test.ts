@@ -377,6 +377,15 @@ test("live reservations allocate, move, refill, sync and audit under the site bo
       await api(outsider, "GET", pathFor(first), undefined, 404);
       await api(outsider, "POST", pathFor(first), change.fields, 404);
 
+      const review = () =>
+        api<CommandResult & { before: CommandResult; review_token: string }>(
+          planner,
+          "POST",
+          `${pathFor(first)}/preview`,
+          change.fields,
+        );
+      const initial = await review();
+
       await withActor(h.pool, h.admin, async (tx) => {
         await lockPartReservations(tx, site.id);
         // Fixture for the staging flow. Picking removes units from the shelf.
@@ -389,11 +398,33 @@ test("live reservations allocate, move, refill, sync and audit under the site bo
         await updateRecord(tx, "part_bin", placement.id, { on_hand: 4 });
         await reconcilePartBinReservations(tx, site.id, placement.id);
       });
-      const preview = await api<CommandResult & { before: CommandResult }>(
+      // Two still fit, but the reviewed stock and picked quantities changed.
+      const stale = { ...change.fields, review_token: initial.review_token };
+      assert.deepEqual(await api(planner, "POST", pathFor(first), stale, 409), {
+        error: "part_reservation_review_required",
+      });
+      await api(planner, "POST", pathFor(first), change.fields, 409);
+      const refused = await api<PushResponse>(
         planner,
         "POST",
-        `${pathFor(first)}/preview`,
-        change.fields,
+        "/api/sync/push",
+        {
+          changes: [{ ...change, change_id: randomUUID(), fields: stale }],
+        },
+      );
+      assert.equal(refused.receipts[0]?.outcome, "refused");
+      assert.deepEqual((await readLines(destination)).reservations, []);
+      assert.equal((await readLines(first)).reservations[0]?.reserved, 3);
+      const preview = await review();
+      assert.match(preview.review_token, /^[a-f0-9]{64}$/);
+      assert.notEqual(initial.review_token, preview.review_token);
+      change.fields.review_token = preview.review_token;
+      await api(
+        planner,
+        "POST",
+        pathFor(first),
+        { ...change.fields, quantity: 1 },
+        409,
       );
       assert.equal(
         preview.before.work_orders.find((row) => row.id === first)?.readiness[0]
@@ -553,6 +584,60 @@ test("live reservations allocate, move, refill, sync and audit under the site bo
       assert.ok(!remote.sites.includes(site.id));
       await receipt(2, "receipt-stock-2");
       assert.equal((await view(second)).work_order.readiness[0]?.met, true);
+    },
+  );
+
+  await t.test(
+    "a destination shortage invalidates review even when the entire source hold still fits",
+    async () => {
+      const move = {
+        kind: "move_part_reservation",
+        reservation_id: randomUUID(),
+        source_id: needA.reservation_id,
+        destination_work_order_id: second,
+        quantity: 3,
+      };
+      const preview = () =>
+        api<CommandResult & { review_token: string }>(
+          planner,
+          "POST",
+          `${pathFor(first)}/preview`,
+          move,
+        );
+      const initial = await preview();
+      const target = (result: CommandResult) =>
+        result.work_orders.find((row) => row.id === second);
+      assert.equal(target(initial)?.readiness[0]?.met, true);
+      await withActor(h.pool, h.admin, async (tx) => {
+        await lockPartReservations(tx, site.id);
+        await updateRecord(tx, "part_bin", placement.id, { on_hand: 7 });
+        await reconcilePartBinReservations(tx, site.id, placement.id);
+      });
+      assert.deepEqual(
+        await api(
+          planner,
+          "POST",
+          pathFor(first),
+          {
+            ...move,
+            review_token: initial.review_token,
+          },
+          409,
+        ),
+        { error: "part_reservation_review_required" },
+      );
+      assert.equal((await readLines(first)).reservations[0]?.reserved, 3);
+      assert.equal((await readLines(second)).reservations.length, 1);
+      const refreshed = await preview();
+      assert.notEqual(refreshed.review_token, initial.review_token);
+      assert.equal(target(refreshed)?.readiness[0]?.met, false);
+      assert.equal(
+        target(refreshed)?.reservations.find(
+          (row) => row.id === needB.reservation_id,
+        )?.shortage,
+        1,
+      );
+      await receipt(1, "restore-stock");
     },
   );
 

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { type ActorTx, createRecord, updateRecord } from "@hum/db";
 import {
   isLocked,
@@ -369,7 +370,7 @@ export async function applyPartReservationCommand(
     preview?: boolean;
   } = {},
 ): Promise<
-  | (ReservationResult & { before?: ReservationResult })
+  | (ReservationResult & { before?: ReservationResult; review_token?: string })
   | WorkOrderError
   | { error: "wrong_site" }
 > {
@@ -486,7 +487,7 @@ export async function applyPartReservationCommand(
     (row) => row.id === command.reservation_id,
   );
   if (!added) throw new Error("new reservation missing");
-  if (preview && source) {
+  if (moving && source) {
     const current = await reservationResult(
       tx.client,
       bin,
@@ -503,7 +504,25 @@ export async function applyPartReservationCommand(
         movedFrom: source.id,
       },
     );
-    return { ...projected, before: current };
+    // Compare the same service figures under the site, job and bin locks.
+    // Already-applied retries returned above, even if stock has since changed.
+    const review_token = createHash("sha256")
+      .update(
+        JSON.stringify([
+          personId,
+          orderId,
+          destination,
+          source.id,
+          command.reservation_id,
+          command.quantity,
+          current,
+          projected,
+        ]),
+      )
+      .digest("hex");
+    if (preview) return { ...projected, before: current, review_token };
+    if (command.review_token !== review_token)
+      return { error: "part_reservation_review_required" };
   }
   await actAs(tx, held, action, { siteId, madeAt });
   await createRecord(tx, TABLE, {

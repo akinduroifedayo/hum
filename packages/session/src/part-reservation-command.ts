@@ -11,6 +11,7 @@ export type PartReservationCommand = {
   | {
       kind: "move_part_reservation";
       source_id: string;
+      review_token?: string;
       destination_work_order_id: string;
     }
 );
@@ -44,7 +45,15 @@ export function parsePartReservationCommand(
     if (part_bin_id)
       return { kind, reservation_id, part_bin_id, quantity: rounded };
   }
-  if (kind === "move_part_reservation" && Object.keys(value).length === 5) {
+  if (kind === "move_part_reservation") {
+    const token = value.review_token;
+    if (
+      token !== undefined &&
+      (typeof token !== "string" || !/^[a-f0-9]{64}$/.test(token))
+    )
+      return null;
+    if (Object.keys(value).length !== (token === undefined ? 5 : 6))
+      return null;
     const source_id = id("source_id");
     const destination_work_order_id = id("destination_work_order_id");
     if (source_id && destination_work_order_id && source_id !== reservation_id)
@@ -52,6 +61,7 @@ export function parsePartReservationCommand(
         kind,
         reservation_id,
         source_id,
+        ...(token === undefined ? {} : { review_token: token }),
         destination_work_order_id,
         quantity: rounded,
       };

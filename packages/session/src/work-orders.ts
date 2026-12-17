@@ -239,6 +239,7 @@ export const WORK_ORDER_REFUSALS = [
   "work_order_priority_changed",
   "work_order_locked",
   "part_reservation_unpicked_quantity",
+  "part_reservation_review_required",
   "work_order_media_uploading",
   "work_order_permit_not_met",
   "work_order_readiness_not_applicable",
