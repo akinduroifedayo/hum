@@ -8,6 +8,7 @@ import {
   reservationAccess,
   reservationResultLink,
   reservationRows,
+  spokenText,
 } from "@hum/session";
 import { spacing } from "@hum/tokens";
 import { useEffect, useReducer, useState } from "react";
@@ -61,7 +62,7 @@ export function PartsRequired(host: ReservationHost) {
       {!rows ? (
         <View
           accessible
-          accessibilityLabel={t("session.reservations.loading")}
+          accessibilityLabel={spokenText(t("session.reservations.loading"))}
           style={{
             height: 20,
             width: "72%",

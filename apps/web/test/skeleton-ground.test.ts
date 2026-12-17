@@ -726,6 +726,9 @@ const hosts: Record<string, Host[]> = {
       ["bg-sheet"],
     ),
   ],
+  "work-orders/PartsRequired.tsx": [
+    recordPage("Parts required on the work order record page"),
+  ],
   "work-orders/RecordSkeleton.tsx": [
     own(
       "Record page",
