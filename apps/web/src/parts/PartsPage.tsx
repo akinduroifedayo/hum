@@ -1,4 +1,9 @@
-import { type LabelRecord, partLabelRecord, type Session } from "@hum/session";
+import {
+  type LabelRecord,
+  type PartSummary,
+  partLabelRecord,
+  type Session,
+} from "@hum/session";
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { RecordActivity, useRecordActivity } from "../audit/RecordActivity.tsx";
 import type { PartsApi } from "../parts-api.ts";
@@ -10,6 +15,7 @@ import {
   verifiedSiteTotals,
 } from "../parts-model.ts";
 import { Icon } from "../shell/Icon.tsx";
+import { OpeningBalanceActivity } from "./OpeningBalanceActivity.tsx";
 import { AddBinDialog, AddPartDialog } from "./PartDialogs.tsx";
 import { VendorOffers } from "./VendorOffers.tsx";
 import "../parts-catalogue.css";
@@ -167,6 +173,10 @@ export function PartsPage({
     selected?.id ?? "",
     selected?.name ?? "",
     selected !== null,
+  );
+  const onOpeningDetailLoaded = useCallback(
+    (part: PartSummary) => dispatch({ type: "detail_loaded", siteId, part }),
+    [siteId],
   );
   const hasQuery = state.query.trim().length > 0;
 
@@ -409,6 +419,23 @@ export function PartsPage({
 
             {state.railTab === "activity" ? (
               <div className="parts-detail-body">
+                {perms.mayRead &&
+                state.siteId === siteId &&
+                selected.id === state.selectedId ? (
+                  <OpeningBalanceActivity
+                    key={`${siteId}/${selected.id}`}
+                    api={api}
+                    siteId={siteId}
+                    part={selected}
+                    online={online}
+                    timeZone={
+                      session.sites.find((site) => site.id === siteId)
+                        ?.time_zone
+                    }
+                    onSignedOut={onSignedOut}
+                    onDetailLoaded={onOpeningDetailLoaded}
+                  />
+                ) : null}
                 {partActivity ? (
                   <RecordActivity activity={partActivity} />
                 ) : null}

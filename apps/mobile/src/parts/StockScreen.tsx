@@ -43,6 +43,7 @@ import {
   validateMobileAddPart,
   verifiedStockTotals,
 } from "./model.ts";
+import { OpeningBalanceActivity } from "./OpeningBalanceActivity.tsx";
 import { VendorOffers } from "./VendorOffers.tsx";
 
 /** In-memory per-site last synced snapshot so offline Stock shows cached data. */
@@ -115,6 +116,11 @@ export function StockScreen({
     auditAccess,
     "part",
     state.openPart?.id ?? "",
+  );
+
+  const onOpeningDetailLoaded = useCallback(
+    (part: PartSummary) => dispatch({ type: "detail_loaded", siteId, part }),
+    [siteId],
   );
 
   // Notify shell when pushed full record opens/closes (plain ground vs top-level wash).
@@ -577,12 +583,31 @@ export function StockScreen({
           </View>
 
           {state.tab === "activity" ? (
-            <ActivityPanel
-              activity={activity}
-              access={auditAccess}
-              name={part.name}
-              code={part.code}
-            />
+            <>
+              {perms.mayRead &&
+              state.siteId === siteId &&
+              part.id === state.openPartId ? (
+                <OpeningBalanceActivity
+                  key={`${siteId}/${part.id}`}
+                  api={api}
+                  siteId={siteId}
+                  part={part}
+                  online={online}
+                  writes={auditAccess?.writes ?? 0}
+                  timeZone={
+                    session.sites.find((site) => site.id === siteId)?.time_zone
+                  }
+                  onSignedOut={onSignedOut}
+                  onDetailLoaded={onOpeningDetailLoaded}
+                />
+              ) : null}
+              <ActivityPanel
+                activity={activity}
+                access={auditAccess}
+                name={part.name}
+                code={part.code}
+              />
+            </>
           ) : (
             <View style={styles.sectionStack}>
               <View>

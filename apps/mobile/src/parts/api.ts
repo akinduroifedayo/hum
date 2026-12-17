@@ -2,11 +2,14 @@ import {
   type NewBinInput,
   type NewPartInput,
   type NewStoreroomInput,
+  type OpeningBalanceBatch,
+  openingBalanceActivityPath,
   type PartBinView,
   type PartSummary,
   type PartsError,
   type PartVendorApi,
   parseBinAnswer,
+  parseOpeningBalanceActivity,
   parsePartDetail,
   parsePartsError,
   parsePartsList,
@@ -32,6 +35,11 @@ export interface PartsApi {
     siteId: string,
     partId: string,
   ): Promise<PartsAnswer<{ part: PartSummary }>>;
+  openingBalanceActivity(
+    siteId: string,
+    partId: string,
+    signal: AbortSignal,
+  ): Promise<PartsAnswer<readonly OpeningBalanceBatch[]>>;
   createPart(
     siteId: string,
     input: NewPartInput,
@@ -84,6 +92,12 @@ export function partsApi(
         `${siteBase(siteId)}/parts/${encodeURIComponent(partId)}`,
         { method: "GET", secret: true, token },
         parsePartDetail,
+      ),
+    openingBalanceActivity: (siteId, partId, signal) =>
+      call(
+        openingBalanceActivityPath(siteId, partId),
+        { method: "GET", secret: true, token, signal },
+        (body) => parseOpeningBalanceActivity(body, siteId, partId),
       ),
     createPart: (siteId, body) =>
       call(

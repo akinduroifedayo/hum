@@ -79,7 +79,7 @@ export function vendorMoney(amount: string, currency: string) {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   })
-    .formatToParts(BigInt(whole ?? "0"))
+    .formatToParts(Number(whole ?? "0"))
     .map((part) => (part.type === "fraction" ? fraction : part.value))
     .join("");
 }

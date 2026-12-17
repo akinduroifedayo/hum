@@ -9,6 +9,7 @@ import {
   sortVendorOffers,
   type VendorAnswer,
   type VendorSummary,
+  vendorMoney,
   vendorTerms,
   vendorTermsDraft,
   vendorTermsPreview,
@@ -294,4 +295,18 @@ test("an older offers snapshot cannot undo a confirmed preference", async () => 
     ],
   );
   assert.equal(state.selectedId, "River");
+});
+
+test("vendor prices keep fractional digits on number-only phone formatters", (t) => {
+  const format = Intl.NumberFormat.prototype.formatToParts;
+  t.mock.method(
+    Intl.NumberFormat.prototype,
+    "formatToParts",
+    function (this: Intl.NumberFormat, value: number) {
+      assert.equal(typeof value, "number");
+      return format.call(this, value);
+    },
+  );
+  assert.equal(vendorMoney("9999999999.99", "USD"), "$9,999,999,999.99");
+  assert.equal(vendorMoney("0.3333", "EUR"), "€0.3333");
 });
