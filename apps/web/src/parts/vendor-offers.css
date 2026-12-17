@@ -18,7 +18,7 @@
 
 .part-vendors-row {
   display: grid;
-  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.5fr) minmax(0, 1.1fr) minmax(
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.1fr) minmax(0, 1.5fr) minmax(
       0,
       0.65fr
     ) minmax(0, 1fr);
@@ -95,7 +95,7 @@
   white-space: normal;
 }
 
-@container (max-width: 36rem) {
+@container (width < 48rem) {
   .part-vendors-grid,
   .part-vendors-grid tbody {
     display: block;
@@ -118,9 +118,5 @@
 
   .part-vendors-row .part-vendors-mobile-label {
     display: block;
-  }
-
-  .part-vendors-unit {
-    grid-row: 2;
   }
 }

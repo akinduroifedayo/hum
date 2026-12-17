@@ -213,36 +213,85 @@ for (const scope of ["local", "shared"] as const) {
   });
 }
 
-test("a delayed preference success leaves offers cleared after access is denied", async () => {
-  const row = offer("Seal Supply", "24.00", 6);
+async function concurrentPreference() {
+  const north = offer("North", "60.00", 12, true);
+  const river = offer("River", "36.00", 6);
+  const initial = offerList([north, river]);
   const write = deferred<VendorAnswer<PartVendorSummary>>();
-  let offers: VendorAnswer<ReturnType<typeof offerList>["value"]> = offerList([
-    row,
-  ]);
+  const read = deferred<VendorAnswer<typeof initial.value>>();
+  let offers = Promise.resolve<VendorAnswer<typeof initial.value>>(initial);
   const controller = createPartVendorState({
     ...partVendorApi(
       async () => ({ ok: false, error: { error: "unreachable" } }),
       "site",
       "part",
     ),
-    offers: async () => offers,
+    offers: () => offers,
     prefer: () => write.promise,
   });
   controller.load();
   await Promise.resolve();
-  controller.inspect(row.id);
-  const pending = controller.prefer(row.id);
-
-  offers = { ok: false, error: { error: "not_found" } };
+  controller.inspect(river.id);
+  const pending = controller.prefer(river.id);
+  offers = read.promise;
   controller.load();
-  await Promise.resolve();
-  assert.equal(controller.snapshot().read, "denied");
-  assert.equal(controller.snapshot().offers, null);
+  return {
+    controller,
+    pending,
+    save: () =>
+      write.resolve({ ok: true, value: { ...river, is_preferred: true } }),
+    read: read.resolve,
+    initial,
+  };
+}
 
-  write.resolve({ ok: true, value: { ...row, is_preferred: true } });
+for (const error of ["role_refused", "not_found"] as const) {
+  for (const order of ["write first", "read first"] as const) {
+    test(`a concurrent ${error} offers read clears access, ${order}`, async () => {
+      const { controller, pending, read, save } = await concurrentPreference();
+      if (order === "write first") {
+        save();
+        await pending;
+        assert.equal(
+          controller.snapshot().offers?.find(({ is_preferred }) => is_preferred)
+            ?.id,
+          "River",
+        );
+      }
+
+      read({ ok: false, error: { error } });
+      await Promise.resolve();
+      assert.equal(controller.snapshot().read, "denied");
+      assert.equal(controller.snapshot().offers, null);
+      assert.equal(controller.snapshot().selectedId, null);
+      if (order === "read first") save();
+      await pending;
+
+      const state = controller.snapshot();
+      assert.equal(state.read, "denied");
+      assert.equal(state.offers, null);
+      assert.equal(state.selectedId, null);
+      assert.equal(state.busy, false);
+    });
+  }
+}
+
+test("an older offers snapshot cannot undo a confirmed preference", async () => {
+  const { controller, pending, read, save, initial } =
+    await concurrentPreference();
+  save();
   await pending;
-  assert.equal(controller.snapshot().read, "denied");
-  assert.equal(controller.snapshot().offers, null);
-  assert.equal(controller.snapshot().selectedId, null);
-  assert.equal(controller.snapshot().busy, false);
+  read(initial);
+  await Promise.resolve();
+
+  const state = controller.snapshot();
+  assert.equal(state.read, "ready");
+  assert.deepEqual(
+    state.offers?.map(({ id, is_preferred }) => [id, is_preferred]),
+    [
+      ["North", false],
+      ["River", true],
+    ],
+  );
+  assert.equal(state.selectedId, "River");
 });

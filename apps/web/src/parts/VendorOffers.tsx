@@ -96,8 +96,8 @@ export function VendorOffers({
             <tr className="part-vendors-row part-vendors-column-heads">
               {[
                 words.name,
-                words.lastPrice,
                 words.perUnit(unit),
+                words.lastPrice,
                 words.lead,
                 words.expected,
               ].map((label) => (
@@ -130,7 +130,13 @@ export function VendorOffers({
                       {offer.is_preferred ? <> · {words.preferred}</> : null}
                     </span>
                   </td>
-                  <td className="part-vendors-pack">
+                  <td>
+                    <span className="part-vendors-mobile-label">
+                      {words.perUnit(unit)}
+                    </span>
+                    <span className="part-vendors-number">{copy.unit}</span>
+                  </td>
+                  <td>
                     <span className="part-vendors-mobile-label">
                       {words.lastPrice}
                     </span>
@@ -140,12 +146,6 @@ export function VendorOffers({
                         {copy.contents}
                       </span>
                     ) : null}
-                  </td>
-                  <td className="part-vendors-unit">
-                    <span className="part-vendors-mobile-label">
-                      {words.perUnit(unit)}
-                    </span>
-                    <span className="part-vendors-number">{copy.unit}</span>
                   </td>
                   <td>
                     <span className="part-vendors-mobile-label">

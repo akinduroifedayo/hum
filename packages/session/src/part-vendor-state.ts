@@ -42,6 +42,11 @@ interface VendorState {
   error: VendorFailure | null;
 }
 
+interface PendingOffersRead {
+  renames: Map<string, string>;
+  offerSaved: boolean;
+}
+
 const initial: VendorState = {
   offers: null,
   selectedId: null,
@@ -54,7 +59,7 @@ const initial: VendorState = {
 
 export function createPartVendorState(api: PartVendorApi) {
   let state = initial;
-  let pendingReadRenames: Map<string, string> | null = null;
+  let pendingRead: PendingOffersRead | null = null;
   let accessVersion = 0;
   const listeners = new Set<() => void>();
 
@@ -64,7 +69,7 @@ export function createPartVendorState(api: PartVendorApi) {
   }
 
   function clear(read: "denied" | "signed_out") {
-    pendingReadRenames = null;
+    pendingRead = null;
     accessVersion += 1;
     set({ offers: null, selectedId: null, read, editor: null, error: null });
   }
@@ -104,42 +109,53 @@ export function createPartVendorState(api: PartVendorApi) {
   }
 
   function load() {
-    const renames = new Map<string, string>();
-    pendingReadRenames = renames;
+    const read: PendingOffersRead = { renames: new Map(), offerSaved: false };
+    pendingRead = read;
     set({ read: "loading" });
     void api.offers().then((answer) => {
-      if (pendingReadRenames !== renames) return;
-      pendingReadRenames = null;
-      if (answer.ok) {
-        const offers = sortVendorOffers(
-          answer.value.vendors.map((offer) => {
-            const name = renames.get(offer.vendor_id);
-            return name === undefined ? offer : { ...offer, vendor_name: name };
-          }),
-        );
-        set({
-          offers,
-          selectedId: offers.some(({ id }) => id === state.selectedId)
-            ? state.selectedId
-            : null,
-          read: "ready",
-          refused: false,
-        });
-      } else if (answer.error.error === "unreachable") {
-        set({ read: "failed" });
-      } else if (answer.error.error === "role_refused") {
-        clear("denied");
-      } else {
-        fail(answer.error);
+      if (pendingRead !== read) return;
+      pendingRead = null;
+      if (!answer.ok) {
+        switch (answer.error.error) {
+          case "role_refused":
+            clear("denied");
+            break;
+          case "not_found":
+          case "signed_out":
+          case "session_ended":
+            fail(answer.error);
+            break;
+          case "unreachable":
+            if (!read.offerSaved) set({ read: "failed" });
+            break;
+          default:
+            if (!read.offerSaved) fail(answer.error);
+        }
+        return;
       }
+      if (read.offerSaved) return;
+      const offers = sortVendorOffers(
+        answer.value.vendors.map((offer) => {
+          const name = read.renames.get(offer.vendor_id);
+          return name === undefined ? offer : { ...offer, vendor_name: name };
+        }),
+      );
+      set({
+        offers,
+        selectedId: offers.some(({ id }) => id === state.selectedId)
+          ? state.selectedId
+          : null,
+        read: "ready",
+        refused: false,
+      });
     });
     return () => {
-      if (pendingReadRenames === renames) pendingReadRenames = null;
+      if (pendingRead === read) pendingRead = null;
     };
   }
 
   function acceptOffer(offer: PartVendorSummary, keepOrder = false) {
-    pendingReadRenames = null;
+    if (pendingRead) pendingRead.offerSaved = true;
     const offers = applySavedVendorOffer(state.offers ?? [], offer);
     set({
       offers: keepOrder ? offers : sortVendorOffers(offers),
@@ -255,7 +271,7 @@ export function createPartVendorState(api: PartVendorApi) {
             : api.addVendor(scope, draft),
         (vendor) => {
           if (vendorId) {
-            pendingReadRenames?.set(vendor.id, vendor.name);
+            pendingRead?.renames.set(vendor.id, vendor.name);
             const offers = state.offers?.map((offer) =>
               offer.vendor_id === vendor.id
                 ? { ...offer, vendor_name: vendor.name }
