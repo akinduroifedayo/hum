@@ -465,6 +465,7 @@ Drafted by the product lead; Ife moved assets and locations to master data (not 
 | Create and change asset types (company level only; Foundation rule 12) | no | no | no | no | no | no | no | yes | yes |
 | Add and edit parts, storerooms, bins and placements | no | no | no | no | yes | yes | yes | yes | yes |
 | Add and edit shared catalogue parts (company level only; Sites rule 10) | no | no | no | no | no | no | no | yes | yes |
+| Book opening stock balances | no | no | no | no | no | yes | no | yes | yes |
 | Print QR labels | no | no | yes | yes | yes | yes | yes | yes | yes |
 | See the audit trail on a record | no | yes | yes | yes | yes | yes | yes | yes | yes |
 | Export the audit trail | no | no | no | no | no | no | no | yes | yes |

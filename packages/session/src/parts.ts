@@ -22,6 +22,18 @@ export interface PartBinView extends StockCounts {
   bin_name: string;
   storeroom_id: string;
   storeroom_name: string;
+  /** Opening balance quantity booked into this bin (#1105). */
+  opening_quantity?: number;
+  /** Opening balance value contributed by this bin in the site's currency (#1105). */
+  opening_value?: number;
+}
+
+export interface PartSiteValuation {
+  currency: string;
+  stock_value: number;
+  average_cost: number;
+  opening_value: number;
+  has_cost_basis: boolean;
 }
 
 export interface PartStoreroomView {
@@ -43,6 +55,7 @@ export interface PartSummary {
   manufacturer_part_number: string | null;
   stock_unit: string;
   totals: StockCounts;
+  valuation?: PartSiteValuation;
   storerooms: readonly PartStoreroomView[];
 }
 
@@ -131,9 +144,33 @@ export function parseStockCounts(value: unknown, path = "totals"): StockCounts {
   return { on_hand, reserved, available, on_order };
 }
 
+export function parsePartSiteValuation(
+  value: unknown,
+  path = "valuation",
+): PartSiteValuation {
+  if (!isObject(value)) throw new SessionViewError(`${path} is not an object`);
+  if (typeof value.has_cost_basis !== "boolean")
+    throw new SessionViewError(`${path}.has_cost_basis is not a boolean`);
+  return {
+    currency: str(value.currency, `${path}.currency`),
+    stock_value: num(value.stock_value, `${path}.stock_value`),
+    average_cost: num(value.average_cost, `${path}.average_cost`),
+    opening_value: num(value.opening_value, `${path}.opening_value`),
+    has_cost_basis: value.has_cost_basis,
+  };
+}
+
 export function parsePartBinView(value: unknown, path = "bin"): PartBinView {
   if (!isObject(value)) throw new SessionViewError(`${path} is not an object`);
   const counts = parseStockCounts(value, path);
+  const opening_quantity =
+    value.opening_quantity === undefined
+      ? undefined
+      : num(value.opening_quantity, `${path}.opening_quantity`);
+  const opening_value =
+    value.opening_value === undefined
+      ? undefined
+      : num(value.opening_value, `${path}.opening_value`);
   return {
     id: str(value.id, `${path}.id`),
     bin_id: str(value.bin_id, `${path}.bin_id`),
@@ -141,6 +178,8 @@ export function parsePartBinView(value: unknown, path = "bin"): PartBinView {
     storeroom_id: str(value.storeroom_id, `${path}.storeroom_id`),
     storeroom_name: str(value.storeroom_name, `${path}.storeroom_name`),
     ...counts,
+    ...(opening_quantity !== undefined ? { opening_quantity } : {}),
+    ...(opening_value !== undefined ? { opening_value } : {}),
   };
 }
 
@@ -178,6 +217,14 @@ export function parsePartSummary(value: unknown, path = "part"): PartSummary {
     ),
     stock_unit: str(value.stock_unit, `${path}.stock_unit`),
     totals: parseStockCounts(value.totals, `${path}.totals`),
+    ...(value.valuation !== undefined
+      ? {
+          valuation: parsePartSiteValuation(
+            value.valuation,
+            `${path}.valuation`,
+          ),
+        }
+      : {}),
     storerooms: value.storerooms.map((s, i) =>
       parsePartStoreroomView(s, `${path}.storerooms[${i}]`),
     ),

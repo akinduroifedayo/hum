@@ -44,6 +44,7 @@ import { createMetersService } from "../src/meters.ts";
 import { createNameplateService } from "../src/nameplate.ts";
 import { createNotificationsService } from "../src/notification-inbox.ts";
 import { createNotificationSettingsService } from "../src/notification-settings.ts";
+import { createOpeningBalancesService } from "../src/opening-balances.ts";
 import { createPartsService } from "../src/parts.ts";
 import { hashPassword } from "../src/passwords.ts";
 import { createPeopleService } from "../src/people.ts";
@@ -150,6 +151,7 @@ export function services(
       ...(now && { now: () => new Date(now()) }),
     }),
     parts: createPartsService({ pool }),
+    openingBalances: createOpeningBalancesService({ pool }),
     comments: createCommentsService(pool, {
       mail: (siteId) => siteHasMail(pool, siteId),
     }),

@@ -1067,4 +1067,33 @@ export const server = {
   "server.audit-columns.AUDIT_COLUMNS.part_bin.on_hand": "On hand",
   "server.audit-columns.AUDIT_COLUMNS.part_bin.reserved": "Reserved",
   "server.audit-columns.AUDIT_COLUMNS.part_bin.on_order": "On order",
+  "server.audit-columns.AUDIT_COLUMNS.part_site_cost.part_id": "Part",
+  "server.audit-columns.AUDIT_COLUMNS.part_site_cost.currency": "Currency",
+  "server.audit-columns.AUDIT_COLUMNS.part_site_cost.on_hand": "On hand",
+  "server.audit-columns.AUDIT_COLUMNS.part_site_cost.stock_value":
+    "Stock value",
+  "server.audit-columns.AUDIT_COLUMNS.part_site_cost.average_cost":
+    "Average cost",
+  "server.audit-columns.AUDIT_COLUMNS.part_site_cost.opening_value":
+    "Opening value",
+  "server.audit-columns.AUDIT_COLUMNS.part_site_cost.has_cost_basis":
+    "Cost basis recorded",
+  "server.audit-columns.AUDIT_COLUMNS.part_opening_balance.storeroom_id":
+    "Storeroom",
+  "server.audit-columns.AUDIT_COLUMNS.part_opening_balance.bin_id": "Bin",
+  "server.audit-columns.AUDIT_COLUMNS.part_opening_balance.part_id": "Part",
+  "server.audit-columns.AUDIT_COLUMNS.part_opening_balance.part_bin_id":
+    "Bin placement",
+  "server.audit-columns.AUDIT_COLUMNS.part_opening_balance.batch_id": "Batch",
+  "server.audit-columns.AUDIT_COLUMNS.part_opening_balance.source_ref":
+    "Source reference",
+  "server.audit-columns.AUDIT_COLUMNS.part_opening_balance.quantity":
+    "Opening quantity",
+  "server.audit-columns.AUDIT_COLUMNS.part_opening_balance.unit_cost":
+    "Unit cost",
+  "server.audit-columns.AUDIT_COLUMNS.part_opening_balance.total_value":
+    "Opening value",
+  "server.audit-columns.AUDIT_COLUMNS.part_opening_balance.currency":
+    "Currency",
+  "server.audit-columns.AUDIT_COLUMNS.part_opening_balance.note": "Note",
 } as const satisfies Catalog;

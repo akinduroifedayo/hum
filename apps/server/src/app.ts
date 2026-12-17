@@ -206,6 +206,11 @@ import type {
   NotificationSettingsService,
 } from "./notification-settings.ts";
 import type {
+  OpeningBalanceBatchInput,
+  OpeningBalanceError,
+  OpeningBalancesService,
+} from "./opening-balances.ts";
+import type {
   NewBinInput,
   NewPartInput,
   NewStoreroomInput,
@@ -1004,6 +1009,8 @@ export function createApp({
     assets?: AssetsService;
     /** Without it, the parts and storeroom routes don't exist (#1102). */
     parts?: PartsService;
+    /** Without it, the opening balances routes don't exist (#1105). */
+    openingBalances?: OpeningBalancesService;
     meters?: ReturnType<typeof createMetersService>;
     pms?: ReturnType<typeof createPmsService>;
     /** Without it, the routes (#522) list and save don't exist; their cycles use the PM routes. */
@@ -1079,6 +1086,7 @@ export function createApp({
     assetTypes,
     assets,
     parts,
+    openingBalances,
     meters,
     pms,
     routes,
@@ -4705,6 +4713,59 @@ export function createApp({
       (who, request): Promise<PullResponse> => sync.pull(who, request),
     ),
   );
+
+  // Register opening-balances routes before `/api/sites/:siteId/parts/:id`
+  // so `opening-balances` is never matched as a part `:id`.
+  if (openingBalances) {
+    const OB_STATUS: Record<OpeningBalanceError["error"], 400 | 403 | 404> = {
+      bad_request: 400,
+      role_refused: 403,
+      not_found: 404,
+    };
+    const obError = (c: Context, error: OpeningBalanceError) =>
+      c.json(error, OB_STATUS[error.error]);
+
+    app.get("/api/sites/:siteId/parts/opening-balances", async (c) => {
+      const who = await identify(c);
+      if (!who.ok) return deny(c, who.error, 401);
+      const siteId = c.req.param("siteId");
+      if (!UUID.test(siteId)) return obError(c, { error: "not_found" });
+      const partId = c.req.query("part_id") ?? undefined;
+      const res = await openingBalances.list(
+        who.identity.person_id,
+        siteId.toLowerCase(),
+        partId ? { partId } : {},
+      );
+      return "error" in res ? obError(c, res) : c.json(res);
+    });
+
+    app.post("/api/sites/:siteId/parts/opening-balances", async (c) => {
+      const who = await identify(c);
+      if (!who.ok) return deny(c, who.error, 401);
+      const siteId = c.req.param("siteId");
+      if (!UUID.test(siteId)) return obError(c, { error: "not_found" });
+      const body = (await readBody(c)) as Record<string, unknown> | null;
+      if (!body || !Array.isArray(body.rows)) {
+        return obError(c, {
+          error: "bad_request",
+          field: "rows",
+          problem: "required",
+        });
+      }
+      const input: OpeningBalanceBatchInput = {
+        rows: body.rows as OpeningBalanceBatchInput["rows"],
+        ...(body.source !== undefined
+          ? { source: body.source as OpeningBalanceBatchInput["source"] }
+          : {}),
+      };
+      const res = await openingBalances.postBatch(
+        who.identity.person_id,
+        siteId.toLowerCase(),
+        input,
+      );
+      return "error" in res ? obError(c, res) : c.json(res, 200);
+    });
+  }
 
   if (parts) {
     const PARTS_STATUS: Record<PartsError["error"], 400 | 403 | 404 | 409> = {
