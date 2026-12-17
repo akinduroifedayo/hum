@@ -1,0 +1,126 @@
+.part-vendors {
+  container-type: inline-size;
+  overflow-wrap: anywhere;
+}
+
+.part-vendors > p {
+  color: var(--text-secondary);
+}
+
+.part-vendors-loading {
+  min-block-size: 4rem;
+}
+
+.part-vendors-grid {
+  inline-size: 100%;
+  border-collapse: collapse;
+}
+
+.part-vendors-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.5fr) minmax(0, 1.1fr) minmax(
+      0,
+      0.65fr
+    ) minmax(0, 1fr);
+  gap: var(--space-sm);
+  border-block-end: 1px solid var(--border-hairline);
+  padding: var(--space-sm);
+}
+
+.part-vendors-column-heads,
+.part-vendors-muted,
+.part-vendors-mobile-label {
+  color: var(--text-secondary);
+  font-size: var(--type-meta-size);
+}
+
+.part-vendors-mobile-label {
+  display: none;
+}
+
+.part-vendors-row span {
+  display: block;
+}
+
+.part-vendors-row .part-vendors-mobile-label {
+  display: none;
+}
+
+.part-vendors-number {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.part-vendors-inspected {
+  background: var(--bg-tray);
+}
+
+.part-vendors-pick {
+  border: 0;
+  padding: var(--space-sm) 0;
+  background: transparent;
+  color: var(--text-primary);
+  text-align: start;
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.part-vendors-pick:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: var(--focus-ring-gap);
+}
+
+.part-vendors-inspection {
+  display: grid;
+  gap: var(--space-sm);
+  padding: var(--space-md) var(--space-sm);
+}
+
+.part-vendors-actions,
+.part-vendors-checkbox {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+.part-vendors-actions [aria-disabled="true"] {
+  opacity: 0.5;
+}
+
+.part-vendors-choice {
+  justify-content: flex-start;
+  white-space: normal;
+}
+
+@container (max-width: 36rem) {
+  .part-vendors-grid,
+  .part-vendors-grid tbody {
+    display: block;
+  }
+
+  .part-vendors-row {
+    display: grid;
+    border-block-end: 1px solid var(--border-hairline);
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-sm);
+  }
+
+  .part-vendors-row > td {
+    border: 0;
+  }
+
+  .part-vendors-grid thead {
+    display: none;
+  }
+
+  .part-vendors-row .part-vendors-mobile-label {
+    display: block;
+  }
+
+  .part-vendors-unit {
+    grid-row: 2;
+  }
+}

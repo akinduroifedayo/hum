@@ -43,6 +43,7 @@ import {
   validateMobileAddPart,
   verifiedStockTotals,
 } from "./model.ts";
+import { VendorOffers } from "./VendorOffers.tsx";
 
 /** In-memory per-site last synced snapshot so offline Stock shows cached data. */
 const siteSnapshots = new Map<string, StockSnapshot>();
@@ -715,6 +716,18 @@ export function StockScreen({
                   </View>
                 )}
               </View>
+              {perms.mayRead && state.siteId === siteId ? (
+                <VendorOffers
+                  key={`${siteId}:${part.id}`}
+                  siteId={siteId}
+                  partId={part.id}
+                  unit={part.stock_unit}
+                  session={session}
+                  api={api}
+                  online={online}
+                  onSignedOut={onSignedOut}
+                />
+              ) : null}
             </View>
           )}
         </ScrollView>

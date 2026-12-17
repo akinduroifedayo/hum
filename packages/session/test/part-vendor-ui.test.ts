@@ -3,8 +3,11 @@ import test from "node:test";
 import {
   applySavedVendorOffer,
   computeUnitPrice,
+  createPartVendorState,
   type PartVendorSummary,
+  partVendorApi,
   sortVendorOffers,
+  type VendorAnswer,
   vendorTerms,
   vendorTermsDraft,
   vendorTermsPreview,
@@ -86,4 +89,47 @@ test("exact unit price orders offers and a confirmed preference keeps that order
     ["River"],
   );
   assert.equal(north.is_preferred, true);
+});
+
+test("inspection, a refused preferred write, and resume leave the last confirmed preference visible", async () => {
+  const north = offer("North", "60.00", 12, true);
+  const river = offer("River", "36.00", 6);
+  let fresh:
+    | ((
+        answer: VendorAnswer<{
+          order_date: string;
+          vendors: PartVendorSummary[];
+        }>,
+      ) => void)
+    | undefined;
+  const controller = createPartVendorState({
+    ...partVendorApi(
+      async () => ({ ok: false, error: { error: "unreachable" } }),
+      "site",
+      "part",
+    ),
+    offers: () =>
+      new Promise((resolve) => {
+        fresh = resolve;
+      }),
+  });
+  controller.load();
+  fresh?.({
+    ok: true,
+    value: { order_date: "2026-12-16", vendors: [north, river] },
+  });
+  await Promise.resolve();
+  controller.inspect("River");
+  assert.equal(controller.snapshot().selectedId, "River");
+  await controller.prefer("River");
+  assert.equal(
+    controller.snapshot().offers?.find(({ is_preferred }) => is_preferred)?.id,
+    "North",
+  );
+  assert.equal(controller.snapshot().error?.error, "unreachable");
+  const cancel = controller.load();
+  cancel();
+  fresh?.({ ok: true, value: { order_date: "2026-12-17", vendors: [] } });
+  await Promise.resolve();
+  assert.equal(controller.snapshot().offers?.length, 2);
 });
