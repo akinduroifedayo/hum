@@ -49,6 +49,7 @@ export const auditTables = [
   "work_order",
   "request",
   "part",
+  "vendor",
   "organisation",
 ] as const;
 export type AuditTable = (typeof auditTables)[number];
@@ -85,7 +86,8 @@ export const auditActivityKinds = {
   equipment_flag: ["Flags"],
   work_order: ["Comments", "Work", "Conflicts"],
   request: ["Comments", "Work"],
-  part: ["Field edits", "Placements", "Documents"],
+  part: ["Field edits", "Placements", "Opening balances", "Documents"],
+  vendor: ["Field edits"],
 } as const satisfies Record<AuditTable, readonly string[]>;
 
 export interface AuditFilter {

@@ -206,6 +206,11 @@ import type {
   NotificationSettingsService,
 } from "./notification-settings.ts";
 import type {
+  OpeningBalanceBatchInput,
+  OpeningBalanceError,
+  OpeningBalancesService,
+} from "./opening-balances.ts";
+import type {
   NewBinInput,
   NewPartInput,
   NewStoreroomInput,
@@ -255,6 +260,14 @@ import {
   type TimeSheetExportError,
   type TimeSheetExportService,
 } from "./time-sheet-exports.ts";
+import type {
+  LinkPartVendorInput,
+  ListPartVendorsOptions,
+  NewVendorInput,
+  UpdatePartVendorInput,
+  UpdateVendorInput,
+  VendorsService,
+} from "./vendors.ts";
 import { isAssetPath, type WebApp, type WebAppFile } from "./web-app.ts";
 import { readDraftConfirm, type WeekDraftsService } from "./week-draft.ts";
 import type { WeekLockError } from "./week-lock.ts";
@@ -1004,6 +1017,10 @@ export function createApp({
     assets?: AssetsService;
     /** Without it, the parts and storeroom routes don't exist (#1102). */
     parts?: PartsService;
+    /** Without it, the vendor and pack-economics routes don't exist (#1103). */
+    vendors?: VendorsService;
+    /** Without it, the opening balances routes don't exist (#1105). */
+    openingBalances?: OpeningBalancesService;
     meters?: ReturnType<typeof createMetersService>;
     pms?: ReturnType<typeof createPmsService>;
     /** Without it, the routes (#522) list and save don't exist; their cycles use the PM routes. */
@@ -1079,6 +1096,8 @@ export function createApp({
     assetTypes,
     assets,
     parts,
+    vendors,
+    openingBalances,
     meters,
     pms,
     routes,
@@ -4707,6 +4726,59 @@ export function createApp({
     ),
   );
 
+  // Register opening-balances routes before `/api/sites/:siteId/parts/:id`
+  // so `opening-balances` is never matched as a part `:id`.
+  if (openingBalances) {
+    const OB_STATUS: Record<OpeningBalanceError["error"], 400 | 403 | 404> = {
+      bad_request: 400,
+      role_refused: 403,
+      not_found: 404,
+    };
+    const obError = (c: Context, error: OpeningBalanceError) =>
+      c.json(error, OB_STATUS[error.error]);
+
+    app.get("/api/sites/:siteId/parts/opening-balances", async (c) => {
+      const who = await identify(c);
+      if (!who.ok) return deny(c, who.error, 401);
+      const siteId = c.req.param("siteId");
+      if (!UUID.test(siteId)) return obError(c, { error: "not_found" });
+      const partId = c.req.query("part_id") ?? undefined;
+      const res = await openingBalances.list(
+        who.identity.person_id,
+        siteId.toLowerCase(),
+        partId ? { partId } : {},
+      );
+      return "error" in res ? obError(c, res) : c.json(res);
+    });
+
+    app.post("/api/sites/:siteId/parts/opening-balances", async (c) => {
+      const who = await identify(c);
+      if (!who.ok) return deny(c, who.error, 401);
+      const siteId = c.req.param("siteId");
+      if (!UUID.test(siteId)) return obError(c, { error: "not_found" });
+      const body = (await readBody(c)) as Record<string, unknown> | null;
+      if (!body || !Array.isArray(body.rows)) {
+        return obError(c, {
+          error: "bad_request",
+          field: "rows",
+          problem: "required",
+        });
+      }
+      const input: OpeningBalanceBatchInput = {
+        rows: body.rows as OpeningBalanceBatchInput["rows"],
+        ...(body.source !== undefined
+          ? { source: body.source as OpeningBalanceBatchInput["source"] }
+          : {}),
+      };
+      const res = await openingBalances.postBatch(
+        who.identity.person_id,
+        siteId.toLowerCase(),
+        input,
+      );
+      return "error" in res ? obError(c, res) : c.json(res, 200);
+    });
+  }
+
   if (parts) {
     const PARTS_STATUS: Record<PartsError["error"], 400 | 403 | 404 | 409> = {
       bad_request: 400,
@@ -5040,6 +5112,402 @@ export function createApp({
         return "error" in res ? partsError(c, res) : c.json(res);
       },
     );
+  }
+
+  if (vendors) {
+    const VENDORS_STATUS = {
+      bad_request: 400,
+      role_refused: 403,
+      not_found: 404,
+      duplicate_name: 409,
+      already_linked: 409,
+    } as const;
+    const vendorsError = (
+      c: Context,
+      error: {
+        error: keyof typeof VENDORS_STATUS;
+        field?: string;
+        problem?: string;
+      },
+    ) => c.json(error, VENDORS_STATUS[error.error]);
+    const optStr = (v: unknown): string | null | undefined =>
+      v === undefined
+        ? undefined
+        : v === null
+          ? null
+          : typeof v === "string"
+            ? v
+            : undefined;
+    const optPrice = (
+      v: unknown,
+    ): { ok: true; value: string | null | undefined } | { ok: false } => {
+      if (v === undefined) return { ok: true, value: undefined };
+      if (v === null) return { ok: true, value: null };
+      if (typeof v === "string") return { ok: true, value: v };
+      if (typeof v === "number" && Number.isFinite(v))
+        return { ok: true, value: String(v) };
+      return { ok: false };
+    };
+    const optInt = (
+      v: unknown,
+    ): { ok: true; value: number | null | undefined } | { ok: false } => {
+      if (v === undefined) return { ok: true, value: undefined };
+      if (v === null) return { ok: true, value: null };
+      if (typeof v === "number" && Number.isInteger(v))
+        return { ok: true, value: v };
+      return { ok: false };
+    };
+
+    app.get("/api/sites/:siteId/vendors", async (c) => {
+      const who = await identify(c);
+      if (!who.ok) return deny(c, who.error, 401);
+      const siteId = c.req.param("siteId");
+      if (!UUID.test(siteId)) return vendorsError(c, { error: "not_found" });
+      const res = await vendors.listVendors(
+        who.identity.person_id,
+        siteId.toLowerCase(),
+        c.req.query("q"),
+      );
+      return "error" in res ? vendorsError(c, res) : c.json(res);
+    });
+
+    app.post("/api/sites/:siteId/vendors", async (c) => {
+      const who = await identify(c);
+      if (!who.ok) return deny(c, who.error, 401);
+      const siteId = c.req.param("siteId");
+      if (!UUID.test(siteId)) return vendorsError(c, { error: "not_found" });
+      const body = (await readBody(c)) as Record<string, unknown> | null;
+      if (!body || typeof body.name !== "string") {
+        return vendorsError(c, {
+          error: "bad_request",
+          field: "name",
+          problem: "required",
+        });
+      }
+      const scope =
+        body.scope === undefined
+          ? "local"
+          : body.scope === "local" || body.scope === "shared"
+            ? body.scope
+            : null;
+      if (!scope) {
+        return vendorsError(c, {
+          error: "bad_request",
+          field: "scope",
+          problem: "invalid",
+        });
+      }
+      const input: NewVendorInput = {
+        scope,
+        name: body.name,
+        contact_name: optStr(body.contact_name),
+        contact_email: optStr(body.contact_email),
+        contact_phone: optStr(body.contact_phone),
+        website: optStr(body.website),
+        notes: optStr(body.notes),
+      };
+      const res = await vendors.createVendor(
+        who.identity.person_id,
+        siteId.toLowerCase(),
+        input,
+      );
+      return "error" in res ? vendorsError(c, res) : c.json(res, 201);
+    });
+
+    app.get("/api/sites/:siteId/vendors/:id", async (c) => {
+      const who = await identify(c);
+      if (!who.ok) return deny(c, who.error, 401);
+      const siteId = c.req.param("siteId");
+      const vendorId = c.req.param("id");
+      if (!UUID.test(siteId) || !UUID.test(vendorId))
+        return vendorsError(c, { error: "not_found" });
+      const res = await vendors.detailVendor(
+        who.identity.person_id,
+        siteId.toLowerCase(),
+        vendorId.toLowerCase(),
+      );
+      return "error" in res ? vendorsError(c, res) : c.json(res);
+    });
+
+    app.patch("/api/sites/:siteId/vendors/:id", async (c) => {
+      const who = await identify(c);
+      if (!who.ok) return deny(c, who.error, 401);
+      const siteId = c.req.param("siteId");
+      const vendorId = c.req.param("id");
+      if (!UUID.test(siteId) || !UUID.test(vendorId))
+        return vendorsError(c, { error: "not_found" });
+      const body = (await readBody(c)) as Record<string, unknown> | null;
+      if (!body) return vendorsError(c, { error: "bad_request" });
+      const input: UpdateVendorInput = {
+        ...(typeof body.name === "string" ? { name: body.name } : {}),
+        ...(body.contact_name !== undefined
+          ? { contact_name: optStr(body.contact_name) }
+          : {}),
+        ...(body.contact_email !== undefined
+          ? { contact_email: optStr(body.contact_email) }
+          : {}),
+        ...(body.contact_phone !== undefined
+          ? { contact_phone: optStr(body.contact_phone) }
+          : {}),
+        ...(body.website !== undefined
+          ? { website: optStr(body.website) }
+          : {}),
+        ...(body.notes !== undefined ? { notes: optStr(body.notes) } : {}),
+      };
+      const res = await vendors.updateVendor(
+        who.identity.person_id,
+        siteId.toLowerCase(),
+        vendorId.toLowerCase(),
+        input,
+      );
+      return "error" in res ? vendorsError(c, res) : c.json(res);
+    });
+
+    app.get("/api/sites/:siteId/parts/:id/vendors", async (c) => {
+      const who = await identify(c);
+      if (!who.ok) return deny(c, who.error, 401);
+      const siteId = c.req.param("siteId");
+      const partId = c.req.param("id");
+      if (!UUID.test(siteId) || !UUID.test(partId))
+        return vendorsError(c, { error: "not_found" });
+      const options: ListPartVendorsOptions = {};
+      const orderDate = c.req.query("order_date");
+      if (orderDate !== undefined) options.order_date = orderDate;
+      const neededRaw = c.req.query("needed");
+      if (neededRaw !== undefined) {
+        if (!/^\d+$/.test(neededRaw)) {
+          return vendorsError(c, {
+            error: "bad_request",
+            field: "needed",
+            problem: "invalid",
+          });
+        }
+        options.needed = Number(neededRaw);
+      }
+      const availableRaw = c.req.query("available");
+      if (availableRaw !== undefined) {
+        const n = Number(availableRaw);
+        if (availableRaw.trim() === "" || !Number.isFinite(n)) {
+          return vendorsError(c, {
+            error: "bad_request",
+            field: "available",
+            problem: "invalid",
+          });
+        }
+        options.available = n;
+      }
+      const maximumRaw = c.req.query("maximum");
+      if (maximumRaw !== undefined) {
+        const n = Number(maximumRaw);
+        if (maximumRaw.trim() === "" || !Number.isFinite(n) || n < 0) {
+          return vendorsError(c, {
+            error: "bad_request",
+            field: "maximum",
+            problem: "invalid",
+          });
+        }
+        options.maximum = n;
+      }
+      const res = await vendors.listPartVendors(
+        who.identity.person_id,
+        siteId.toLowerCase(),
+        partId.toLowerCase(),
+        options,
+      );
+      return "error" in res ? vendorsError(c, res) : c.json(res);
+    });
+
+    app.post("/api/sites/:siteId/parts/:id/vendors", async (c) => {
+      const who = await identify(c);
+      if (!who.ok) return deny(c, who.error, 401);
+      const siteId = c.req.param("siteId");
+      const partId = c.req.param("id");
+      if (!UUID.test(siteId) || !UUID.test(partId))
+        return vendorsError(c, { error: "not_found" });
+      const body = (await readBody(c)) as Record<string, unknown> | null;
+      if (
+        !body ||
+        typeof body.vendor_id !== "string" ||
+        !UUID.test(body.vendor_id)
+      ) {
+        return vendorsError(c, {
+          error: "bad_request",
+          field: "vendor_id",
+          problem: "required",
+        });
+      }
+      const packSize = optInt(body.pack_size);
+      if (!packSize.ok || packSize.value === null) {
+        return vendorsError(c, {
+          error: "bad_request",
+          field: "pack_size",
+          problem: "invalid",
+        });
+      }
+      const lastPrice = optPrice(body.last_price);
+      if (!lastPrice.ok) {
+        return vendorsError(c, {
+          error: "bad_request",
+          field: "last_price",
+          problem: "invalid",
+        });
+      }
+      const leadTime = optInt(body.lead_time_days);
+      if (!leadTime.ok) {
+        return vendorsError(c, {
+          error: "bad_request",
+          field: "lead_time_days",
+          problem: "invalid",
+        });
+      }
+      if (
+        body.is_preferred !== undefined &&
+        typeof body.is_preferred !== "boolean"
+      ) {
+        return vendorsError(c, {
+          error: "bad_request",
+          field: "is_preferred",
+          problem: "invalid",
+        });
+      }
+      if (
+        body.whole_pack_only !== undefined &&
+        typeof body.whole_pack_only !== "boolean"
+      ) {
+        return vendorsError(c, {
+          error: "bad_request",
+          field: "whole_pack_only",
+          problem: "invalid",
+        });
+      }
+      const input: LinkPartVendorInput = {
+        vendor_id: body.vendor_id.toLowerCase(),
+        vendor_part_number: optStr(body.vendor_part_number),
+        ...(body.is_preferred !== undefined
+          ? { is_preferred: body.is_preferred }
+          : {}),
+        ...(packSize.value !== undefined ? { pack_size: packSize.value } : {}),
+        pack_unit: optStr(body.pack_unit),
+        ...(body.whole_pack_only !== undefined
+          ? { whole_pack_only: body.whole_pack_only }
+          : {}),
+        ...(lastPrice.value !== undefined
+          ? { last_price: lastPrice.value }
+          : {}),
+        ...(leadTime.value !== undefined
+          ? { lead_time_days: leadTime.value }
+          : {}),
+      };
+      const res = await vendors.linkPartVendor(
+        who.identity.person_id,
+        siteId.toLowerCase(),
+        partId.toLowerCase(),
+        input,
+      );
+      return "error" in res ? vendorsError(c, res) : c.json(res, 201);
+    });
+
+    app.patch("/api/sites/:siteId/parts/:id/vendors/:linkId", async (c) => {
+      const who = await identify(c);
+      if (!who.ok) return deny(c, who.error, 401);
+      const siteId = c.req.param("siteId");
+      const partId = c.req.param("id");
+      const linkId = c.req.param("linkId");
+      if (!UUID.test(siteId) || !UUID.test(partId) || !UUID.test(linkId))
+        return vendorsError(c, { error: "not_found" });
+      const body = (await readBody(c)) as Record<string, unknown> | null;
+      if (!body) return vendorsError(c, { error: "bad_request" });
+      const packSize = optInt(body.pack_size);
+      if (!packSize.ok || packSize.value === null) {
+        return vendorsError(c, {
+          error: "bad_request",
+          field: "pack_size",
+          problem: "invalid",
+        });
+      }
+      const lastPrice = optPrice(body.last_price);
+      if (!lastPrice.ok) {
+        return vendorsError(c, {
+          error: "bad_request",
+          field: "last_price",
+          problem: "invalid",
+        });
+      }
+      const leadTime = optInt(body.lead_time_days);
+      if (!leadTime.ok) {
+        return vendorsError(c, {
+          error: "bad_request",
+          field: "lead_time_days",
+          problem: "invalid",
+        });
+      }
+      if (
+        body.is_preferred !== undefined &&
+        typeof body.is_preferred !== "boolean"
+      ) {
+        return vendorsError(c, {
+          error: "bad_request",
+          field: "is_preferred",
+          problem: "invalid",
+        });
+      }
+      if (
+        body.whole_pack_only !== undefined &&
+        typeof body.whole_pack_only !== "boolean"
+      ) {
+        return vendorsError(c, {
+          error: "bad_request",
+          field: "whole_pack_only",
+          problem: "invalid",
+        });
+      }
+      const input: UpdatePartVendorInput = {
+        ...(body.vendor_part_number !== undefined
+          ? { vendor_part_number: optStr(body.vendor_part_number) }
+          : {}),
+        ...(body.is_preferred !== undefined
+          ? { is_preferred: body.is_preferred }
+          : {}),
+        ...(packSize.value !== undefined ? { pack_size: packSize.value } : {}),
+        ...(body.pack_unit !== undefined
+          ? { pack_unit: optStr(body.pack_unit) }
+          : {}),
+        ...(body.whole_pack_only !== undefined
+          ? { whole_pack_only: body.whole_pack_only }
+          : {}),
+        ...(lastPrice.value !== undefined
+          ? { last_price: lastPrice.value }
+          : {}),
+        ...(leadTime.value !== undefined
+          ? { lead_time_days: leadTime.value }
+          : {}),
+      };
+      const res = await vendors.updatePartVendor(
+        who.identity.person_id,
+        siteId.toLowerCase(),
+        partId.toLowerCase(),
+        linkId.toLowerCase(),
+        input,
+      );
+      return "error" in res ? vendorsError(c, res) : c.json(res);
+    });
+
+    app.delete("/api/sites/:siteId/parts/:id/vendors/:linkId", async (c) => {
+      const who = await identify(c);
+      if (!who.ok) return deny(c, who.error, 401);
+      const siteId = c.req.param("siteId");
+      const partId = c.req.param("id");
+      const linkId = c.req.param("linkId");
+      if (!UUID.test(siteId) || !UUID.test(partId) || !UUID.test(linkId))
+        return vendorsError(c, { error: "not_found" });
+      const res = await vendors.removePartVendor(
+        who.identity.person_id,
+        siteId.toLowerCase(),
+        partId.toLowerCase(),
+        linkId.toLowerCase(),
+      );
+      return "error" in res ? vendorsError(c, res) : c.json(res);
+    });
   }
 
   return app;

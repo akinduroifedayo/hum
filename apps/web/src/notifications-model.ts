@@ -319,6 +319,7 @@ const RECORD_TARGETS: {
   agent_proposal: () => ({ kind: "notifications" }),
   agent_grant: () => ({ kind: "notifications" }),
   part: () => ({ kind: "notifications" }),
+  vendor: () => ({ kind: "notifications" }),
 };
 
 /**
