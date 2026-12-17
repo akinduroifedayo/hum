@@ -158,10 +158,16 @@ export function parseAssetDocuments(body: unknown): AssetDocuments {
   };
 }
 
-export function parseOwnerDocuments(body: unknown): OwnerDocuments {
+export function parseOwnerDocuments(
+  body: unknown,
+): OwnerDocuments<"location" | "asset_type" | "part"> {
   const v = object(body);
   const owner = ownerOf(v.owner);
-  if (owner.kind !== "location" && owner.kind !== "asset_type")
+  if (
+    owner.kind !== "location" &&
+    owner.kind !== "asset_type" &&
+    owner.kind !== "part"
+  )
     throw new BadAnswer();
   return {
     owner: { ...owner, kind: owner.kind },
@@ -208,6 +214,9 @@ export function parseDocumentDetail(body: unknown): DocumentDetail {
     }),
     powers: powersOf(v.powers),
     max_file_bytes: count(v.max_file_bytes),
+    ...(v.keep_on_phones === undefined
+      ? {}
+      : { keep_on_phones: flag(v.keep_on_phones) }),
   };
 }
 
@@ -357,6 +366,7 @@ export function parseDocumentError(body: unknown): DocumentError | null {
     error === "not_allowed" ||
     error === "bad_request" ||
     error === "version_taken" ||
+    error === "note_taken" ||
     error === "work_order_changed"
   )
     return { error };
@@ -394,9 +404,9 @@ export function documentsApi(
         { ...auth, method: "GET" },
         parseAssetDocuments,
       ),
-    owner: (kind: "location" | "asset_type", owner: string) =>
+    owner: (kind: "location" | "asset_type" | "part", owner: string) =>
       call(
-        `/api/${kind === "location" ? "locations" : "asset-types"}/${id(owner)}/documents`,
+        `/api/${kind === "location" ? "locations" : kind === "asset_type" ? "asset-types" : "parts"}/${id(owner)}/documents`,
         { ...auth, method: "GET" },
         parseOwnerDocuments,
       ),
@@ -418,10 +428,18 @@ export function documentsApi(
         { ...auth, method: "POST", body: {} },
         parseDocumentDetail,
       ),
-    note: (document: string, version: string, note: string) =>
+    note: (document: string, version: string, note: string, noteId?: string) =>
       call(
         `/api/documents/${id(document)}/notes`,
-        { ...auth, method: "POST", body: { version_id: version, note } },
+        {
+          ...auth,
+          method: "POST",
+          body: {
+            version_id: version,
+            note,
+            ...(noteId ? { note_id: noteId } : {}),
+          },
+        },
         parseDocumentDetail,
       ),
     start: (target: UploadTarget, file: DocumentFileInput) =>

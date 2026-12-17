@@ -140,7 +140,11 @@ export function waitingRows(input: {
   const review = inbox.review.filter((i) => lateShownAt(i, now) && !i.decision);
   const listed = items.length + review.length + inbox.sent.length;
   const ownInbox = holdsConflictInbox(held);
-  if (ownInbox || (inbox.discardOnly && items.length > 0)) {
+  if (
+    ownInbox ||
+    inbox.documentNotes?.length ||
+    (inbox.discardOnly && items.length > 0)
+  ) {
     const times = [
       ...items.map(itemAt),
       ...review.map((i) => i.entry.client_received_at),

@@ -12,6 +12,7 @@ import { draftCopy } from "../src/work-orders/draft-week.ts";
 import * as workOrderModel from "../src/work-orders/model.ts";
 import * as weekLock from "../src/work-orders/week-lock.ts";
 import * as weekPmPhone from "../src/work-orders/week-pm-phone.ts";
+import { emptyDocumentCache } from "./document-cache-fixture.ts";
 import { type Drawn, h, mount, type World } from "./render-bar.ts";
 
 // #754: TalkBack's focus moves to a pushed screen's page title once per
@@ -220,7 +221,7 @@ function documents({ online = true } = {}) {
   ]);
   const access = {
     online,
-    session: {},
+    session: { person: { name: "Avery Planner" } },
     api: {
       asset: async () => {
         // A tick first, so a test can hold the load the mount starts.
@@ -256,6 +257,7 @@ function documents({ online = true } = {}) {
       copy: model.documentCopy,
       documentEditActions: model.documentEditActions,
       groupTitles: model.groupTitles,
+      ...emptyDocumentCache,
       documentList: (answer: unknown) => answer,
       documentPowersIn: () => ({ open: true, edit: true, note: true }),
       documentProvenance: () => "PDF",
@@ -1323,6 +1325,7 @@ function typeScreen({
         "RemoveDefaultPmSheet",
         "RemoveFieldSheet",
         "SecondaryAction",
+        "AssetTypeSparePartsSection",
         "SparePartsRow",
         "TypeRows",
         "CritChip",

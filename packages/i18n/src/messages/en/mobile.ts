@@ -3,6 +3,39 @@ import type { Catalog } from "../../index.ts";
 // English words for the mobile surface, keyed "mobile.<area>.<what>". Keys never
 // change meaning: give changed words a new key so translations can't go stale.
 export const mobile = {
+  "mobile.documents.fitVersion": "v{version}",
+  "mobile.documents.pendingVersion": "{heading} · {state} · v{version}",
+  "mobile.documents.refusedNote": "Needs update · Version {version}",
+  "mobile.documents.noteStorageFailed":
+    "Could not save this change on this phone. Try again.",
+  "mobile.documents.partOwner": "Part",
+  "mobile.documents.offlineNoteSaved": "Saved on device",
+  "mobile.documents.offlineNoteQueued": "Queued",
+  "mobile.documents.offlineNoteUploading": "Uploading",
+  "mobile.documents.offlineNoteNeedsReview": "Needs review",
+  "mobile.documents.offlineNoteHint":
+    "No connection. Your note will be saved on this phone and sent when you’re back online.",
+  "mobile.documents.offlineNoteSavedAlert":
+    "Saved on this phone. It will send when you’re back online.",
+  "mobile.documents.offlineNoteSaveAction": "Save note",
+  "mobile.documents.offlineNoteEditRetry": "Edit and try again",
+  "mobile.documents.offlineNoteDiscard": "Discard",
+  "mobile.documents.offlineNoteRefusedArchived":
+    "This document was archived before your note reached Hum.",
+  "mobile.documents.offlineNoteRefusedNotAllowed":
+    "Your permissions changed before your note reached Hum.",
+  "mobile.documents.offlineNoteRefusedMissing":
+    "This document or version is no longer available.",
+  "mobile.documents.offlineNoteRefusedInvalid":
+    "Your note couldn’t be saved. Edit it and try again.",
+  "mobile.documents.offlineNoteRefusedTaken":
+    "A different note already used this submission ID. Edit and try again.",
+  "mobile.documents.offlineNoteRefusedOther": "Hum couldn’t apply this note.",
+  "mobile.documents.keepOnPhonesError":
+    "Couldn’t change Keep on phones. Try again.",
+  "mobile.documents.cachedOfflineBanner":
+    "No connection. Showing saved documents; editing comes back on reconnect.",
+  "mobile.documents.offlineNotePendingHeading": "Waiting to send",
   "mobile.comments.photo": "Comment photo",
   "mobile.comments.uploading": "Uploading",
   "mobile.comments.guest": "Guest",
@@ -5318,4 +5351,56 @@ export const mobile = {
   "mobile.parts.copy.stockCopy.binRequired": "Choose or enter a bin.",
   "mobile.parts.copy.stockCopy.alreadyPlaced":
     "This part is already in that bin.",
+  "mobile.parts.fitCopy.heading": "Spare parts",
+  "mobile.parts.fitCopy.technicalDocuments": "Technical documents",
+  "mobile.parts.fitCopy.emptyTitle": "No spare parts yet",
+  "mobile.parts.fitCopy.emptyAssetBody":
+    "Link parts that fit this asset or its asset type.",
+  "mobile.parts.fitCopy.emptyTypeBody":
+    "Link shared parts that fit every asset of this type.",
+  "mobile.parts.fitCopy.add": "Add spare part",
+  "mobile.parts.fitCopy.addTitle": "Add spare part",
+  "mobile.parts.fitCopy.addTypeHint":
+    "Choose a shared part. Local site parts cannot be linked to an asset type.",
+  "mobile.parts.fitCopy.sourceAsset": "This asset",
+  "mobile.parts.fitCopy.sourceType": "From {typeName}",
+  "mobile.parts.fitCopy.sourceTypeFallback": "From asset type",
+  "mobile.parts.fitCopy.availableLine": "{countText} available · {unit}",
+  "mobile.parts.fitCopy.noteAsset": "This asset: {note}",
+  "mobile.parts.fitCopy.noteType": "From {typeName}: {note}",
+  "mobile.parts.fitCopy.noteTypeFallback": "From asset type: {note}",
+  "mobile.parts.fitCopy.noteLabel": "Note (optional)",
+  "mobile.parts.fitCopy.notePlaceholder":
+    "For example, drive-end seal or kit note",
+  "mobile.parts.fitCopy.removeFromAsset": "Remove from this asset",
+  "mobile.parts.fitCopy.removeFromType": "Remove from {typeName}",
+  "mobile.parts.fitCopy.removing": "Removing…",
+  "mobile.parts.fitCopy.link": "Link part",
+  "mobile.parts.fitCopy.linking": "Linking…",
+  "mobile.parts.fitCopy.choosePart": "Choose a part to link.",
+  "mobile.parts.fitCopy.chooseSharedPart": "Choose a shared part",
+  "mobile.parts.fitCopy.alreadyLinked": "This part is already linked here.",
+  "mobile.parts.fitCopy.assetRetired":
+    "Retired assets cannot change spare parts.",
+  "mobile.parts.fitCopy.roleRefused":
+    "You do not have permission to change spare parts here.",
+  "mobile.parts.fitCopy.offlineEditBlocked": "Reconnect to change spare parts.",
+  "mobile.parts.fitCopy.offlineCached": "Offline · showing saved spare parts",
+  "mobile.parts.fitCopy.connectionNeeded": "Connection needed",
+  "mobile.parts.fitCopy.offlineUnavailableBody":
+    "Connect to load spare parts for this record.",
+  "mobile.parts.fitCopy.loadFailedTitle": "Could not load spare parts",
+  "mobile.parts.fitCopy.loadFailedBody": "Check your connection and try again.",
+  "mobile.parts.fitCopy.removeFailed":
+    "Could not remove this spare part link. Try again.",
+  "mobile.parts.fitCopy.searchFailed":
+    "Could not search parts. Check your connection and try again.",
+  "mobile.parts.fitCopy.onThisPhone": "On this phone",
+  "mobile.parts.fitCopy.savingCopy": "Saving · {percent}%",
+  "mobile.parts.fitCopy.documentsCount": {
+    one: "1 technical document",
+    other: "{count} technical documents",
+  },
+  "mobile.parts.fitCopy.openPartHint": "Opens part record",
+  "mobile.parts.fitCopy.backTo": "Back to {label}",
 } as const satisfies Catalog;

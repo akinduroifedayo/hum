@@ -1,15 +1,20 @@
 import { t } from "@hum/i18n/mobile";
 import {
   type AssetDocuments,
+  type DocumentDetail,
   type DocumentError,
   type DocumentFileInput,
   type DocumentGroup,
   type DocumentOwner,
+  type DocumentPowers,
   type DocumentSource,
+  type DocumentSummary,
   type DocumentUpload,
+  documentProvenance,
   documentSources,
   documentViewOf,
   fileSizeText,
+  fileTypeLabel,
   MEDIA_PART_BYTES,
   type MediaParts,
   type OwnerDocuments,
@@ -17,6 +22,7 @@ import {
 } from "@hum/session";
 import { mediaDigest, sha256, toHex } from "@hum/sync";
 import type { Answer } from "../auth/api.ts";
+import type { PhoneCopy } from "./phone-copies.ts";
 
 export const documentCopy = {
   documents: t("mobile.documents.model.documentCopy.documents"),
@@ -55,7 +61,11 @@ export const groupTitles: Record<DocumentSource, string> = {
   location: t("mobile.documents.model.groupTitles.location"),
 };
 
-export function documentList(answer: AssetDocuments | OwnerDocuments) {
+export type TechnicalDocumentSource = DocumentSource | "part";
+
+export function documentList(
+  answer: AssetDocuments | OwnerDocuments<"location" | "asset_type" | "part">,
+) {
   if ("groups" in answer) {
     const seen = new Set<string>();
     const groups: DocumentGroup[] = [];
@@ -76,9 +86,104 @@ export function documentList(answer: AssetDocuments | OwnerDocuments) {
   return {
     ...answer,
     groups: answer.documents.length
-      ? [{ source: answer.owner.kind, documents: answer.documents }]
+      ? [
+          {
+            source: answer.owner.kind as TechnicalDocumentSource,
+            documents: answer.documents,
+          },
+        ]
       : [],
     count: answer.documents.length,
+  };
+}
+
+/** Provenance line for any technical document row, including part drawings (#1104). */
+export function technicalDocumentDetail(
+  document: DocumentSummary,
+  source: TechnicalDocumentSource,
+): string {
+  if (source !== "part") return documentProvenance(document, source);
+  const file = document.newest;
+  return [
+    t("mobile.documents.partOwner"),
+    document.owner.name,
+    fileTypeLabel(file.file_name, file.mime_type),
+    `v${file.number}`,
+    fileSizeText(file.byte_size),
+  ].join(" · ");
+}
+
+/** Availability pill for a technical document row under Documents rule 7 (#1104). */
+export function technicalRowAvailability(
+  phone: PhoneCopy,
+  online: boolean,
+): {
+  text: string;
+  icon?: "phone" | "no-connection";
+  mono?: boolean;
+  quiet?: boolean;
+} {
+  switch (phone.kind) {
+    case "on_phone":
+      return {
+        text: t(
+          "mobile.documents.work-order-documents.workOrderDocumentsCopy.onPhone",
+        ),
+        icon: "phone",
+      };
+    case "saving":
+      return {
+        text: t(
+          "mobile.documents.work-order-documents.workOrderDocumentsCopy.saving",
+          { percent: phone.percent },
+        ),
+        mono: true,
+        quiet: true,
+      };
+    case "failed":
+      return {
+        text: t(
+          "mobile.documents.work-order-documents.workOrderDocumentsCopy.failed",
+        ),
+        quiet: true,
+      };
+    case "device_full":
+      return {
+        text: t(
+          "mobile.documents.work-order-documents.workOrderDocumentsCopy.deviceFull",
+        ),
+        quiet: true,
+      };
+    case "connection_needed":
+      return online
+        ? { text: documentCopy.onlineOnly }
+        : {
+            text: documentCopy.connection,
+            icon: "no-connection",
+            quiet: true,
+          };
+  }
+}
+
+/** Fallback offline detail synthesized from a cached list row when the detail itself was not opened online. */
+export function summaryToOfflineDetail(
+  summary: DocumentSummary,
+  powers: DocumentPowers,
+  maxFileBytes: number,
+): DocumentDetail {
+  return {
+    id: summary.id,
+    title: summary.title,
+    ...(summary.title_message_key
+      ? { title_message_key: summary.title_message_key }
+      : {}),
+    owner: summary.owner,
+    archived_at: summary.archived_at,
+    versions: [summary.newest],
+    notes: [],
+    powers,
+    max_file_bytes: maxFileBytes,
+    keep_on_phones: summary.keep_on_phones,
   };
 }
 

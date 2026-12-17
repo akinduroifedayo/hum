@@ -1,4 +1,13 @@
 import {
+  type AddAssetPartAnswer,
+  type AddAssetTypePartAnswer,
+  type AssetPartsView,
+  type AssetTypePartsView,
+  assetPartPath,
+  assetPartsPath,
+  assetTypePartPath,
+  assetTypePartsPath,
+  type LinkPartInput,
   type NewBinInput,
   type NewPartInput,
   type NewStoreroomInput,
@@ -7,6 +16,10 @@ import {
   type PartBinView,
   type PartSummary,
   type PartsError,
+  parseAddAssetPartAnswer,
+  parseAddAssetTypePartAnswer,
+  parseAssetPartsView,
+  parseAssetTypePartsView,
   parseBinAnswer,
   parseOpeningBalanceActivity,
   parsePartDetail,
@@ -63,6 +76,36 @@ export interface PartsApi {
     storeroomId: string,
     input: NewBinInput,
   ): Promise<PartsAnswer<{ bin: StoreroomBinSummary }>>;
+  listAssetParts(
+    siteId: string,
+    assetId: string,
+    signal?: AbortSignal,
+  ): Promise<PartsAnswer<AssetPartsView>>;
+  addAssetPart(
+    siteId: string,
+    assetId: string,
+    input: LinkPartInput,
+  ): Promise<PartsAnswer<AddAssetPartAnswer>>;
+  removeAssetPart(
+    siteId: string,
+    assetId: string,
+    partId: string,
+  ): Promise<PartsAnswer<AssetPartsView>>;
+  listAssetTypeParts(
+    siteId: string,
+    assetTypeId: string,
+    signal?: AbortSignal,
+  ): Promise<PartsAnswer<AssetTypePartsView>>;
+  addAssetTypePart(
+    siteId: string,
+    assetTypeId: string,
+    input: LinkPartInput,
+  ): Promise<PartsAnswer<AddAssetTypePartAnswer>>;
+  removeAssetTypePart(
+    siteId: string,
+    assetTypeId: string,
+    partId: string,
+  ): Promise<PartsAnswer<AssetTypePartsView>>;
 }
 
 export function partsApi(
@@ -130,6 +173,52 @@ export function partsApi(
         `${siteBase(siteId)}/storerooms/${encodeURIComponent(storeroomId)}/bins`,
         { method: "POST", secret: true, token, body },
         parseBinAnswer,
+      ),
+    listAssetParts: (siteId, assetId, signal) =>
+      call(
+        assetPartsPath(siteId, assetId),
+        {
+          method: "GET",
+          secret: true,
+          token,
+          ...(signal === undefined ? {} : { signal }),
+        },
+        parseAssetPartsView,
+      ),
+    addAssetPart: (siteId, assetId, body) =>
+      call(
+        assetPartsPath(siteId, assetId),
+        { method: "POST", secret: true, token, body },
+        parseAddAssetPartAnswer,
+      ),
+    removeAssetPart: (siteId, assetId, partId) =>
+      call(
+        assetPartPath(siteId, assetId, partId),
+        { method: "DELETE", secret: true, token },
+        parseAssetPartsView,
+      ),
+    listAssetTypeParts: (siteId, assetTypeId, signal) =>
+      call(
+        assetTypePartsPath(siteId, assetTypeId),
+        {
+          method: "GET",
+          secret: true,
+          token,
+          ...(signal === undefined ? {} : { signal }),
+        },
+        parseAssetTypePartsView,
+      ),
+    addAssetTypePart: (siteId, assetTypeId, body) =>
+      call(
+        assetTypePartsPath(siteId, assetTypeId),
+        { method: "POST", secret: true, token, body },
+        parseAddAssetTypePartAnswer,
+      ),
+    removeAssetTypePart: (siteId, assetTypeId, partId) =>
+      call(
+        assetTypePartPath(siteId, assetTypeId, partId),
+        { method: "DELETE", secret: true, token },
+        parseAssetTypePartsView,
       ),
   };
 }
