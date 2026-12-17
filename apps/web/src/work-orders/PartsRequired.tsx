@@ -1,0 +1,347 @@
+import { t } from "@hum/i18n/session";
+import {
+  pendingReservations,
+  type ReservationClient,
+  ReservationEditor,
+  type ReservationHost,
+  type ReservationSource,
+  reservationAccess,
+  reservationResultLink,
+  reservationRows,
+} from "@hum/session";
+import { useEffect, useReducer, useRef, useState } from "react";
+import { useModalDialog } from "../modal-dialog.ts";
+import { Icon } from "../shell/Icon.tsx";
+
+export function PartsRequired(host: ReservationHost) {
+  const [draft, setEditor] = useState<ReservationEditor | null>(null);
+  const [saved, setSaved] = useState<string | null>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const access = reservationAccess(host);
+  if (!access) return null;
+  const recovered = draft?.recover(host);
+  const editor = recovered ?? draft;
+  if (recovered) setEditor(recovered);
+  if (host.source.failed)
+    return (
+      <div role="alert">
+        {t("session.reservations.failed")}
+        <button
+          type="button"
+          className="hum-btn hum-btn--secondary"
+          onClick={host.source.refresh}
+        >
+          {t("session.reservations.refresh")}
+        </button>
+      </div>
+    );
+  const rows = reservationRows(access);
+  const link = reservationResultLink(host, saved);
+  return (
+    <section className="wo-plan" aria-labelledby="required-parts">
+      <div className="wo-plan-head">
+        <h2
+          className="hum-type-title-section"
+          id="required-parts"
+          ref={heading}
+          tabIndex={-1}
+        >
+          {t("session.reservations.title")}
+        </h2>
+        {access.reserve && (
+          <button
+            className="hum-btn hum-btn--secondary"
+            type="button"
+            onClick={() => setEditor(new ReservationEditor(host, null))}
+          >
+            {t("session.reservations.reserve")}
+          </button>
+        )}
+      </div>
+      {!host.online && <p>{t("session.reservations.offline")}</p>}
+      {!rows ? (
+        <div
+          role="status"
+          aria-busy="true"
+          aria-label={t("session.reservations.loading")}
+        >
+          <span
+            className="hum-skeleton"
+            style={{ width: "72%", animation: "none" }}
+          />
+        </div>
+      ) : rows.length === 0 ? (
+        <p>{t("session.reservations.empty")}</p>
+      ) : (
+        rows.map((row) => (
+          <div key={row.id} style={{ overflowWrap: "anywhere" }}>
+            <strong>{row.name}</strong>
+            <p aria-live="polite">
+              {row.warning && (
+                <span className="wo-needs-schedule">
+                  <Icon id="warning" size={14} />
+                </span>
+              )}{" "}
+              {row.cover}
+            </p>
+            {row.allocations.map((a) => (
+              <div key={a.id}>{a.text}</div>
+            ))}
+            {row.allocations.some((a) => a.move) && (
+              <details>
+                <summary style={{ minHeight: 44 }}>
+                  {t("session.reservations.actions", { part: row.name })}
+                </summary>
+                {row.allocations.map(
+                  (a) =>
+                    a.move && (
+                      <button
+                        type="button"
+                        className="hum-btn hum-btn--secondary"
+                        key={a.id}
+                        onClick={() =>
+                          setEditor(new ReservationEditor(host, a.id))
+                        }
+                      >
+                        {a.move}
+                      </button>
+                    ),
+                )}
+              </details>
+            )}
+          </div>
+        ))
+      )}
+      {saved !== null && (
+        <p role="status">
+          {t("session.reservations.done")}{" "}
+          {link && (
+            <button type="button" onClick={() => host.open(saved)}>
+              {link}
+            </button>
+          )}
+        </p>
+      )}
+      {editor &&
+        editor.host.source.revision === host.source.revision &&
+        (editor.sourceId ? access.move : access.reserve) && (
+          <ReservationDialog
+            editor={editor}
+            close={() => setEditor(null)}
+            saved={(id) => {
+              setEditor(null);
+              setSaved(id);
+              host.source.refresh();
+              requestAnimationFrame(() => heading.current?.focus());
+            }}
+          />
+        )}
+    </section>
+  );
+}
+
+function ReservationDialog({
+  editor,
+  close,
+  saved,
+}: {
+  editor: ReservationEditor;
+  close: () => void;
+  saved: (id: string) => void;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const title = useRef<HTMLHeadingElement>(null);
+  useModalDialog(ref);
+  useEffect(() => title.current?.focus(), []);
+  const [, render] = useReducer((n) => n + 1, 0);
+  const view = editor.view;
+  if (!view) return null;
+  const locked = editor.busy || editor.uncertain;
+  const submit = async () => {
+    if (editor.stale) {
+      const pending = editor.refreshReview();
+      render();
+      await pending;
+      render();
+      return;
+    }
+    const pending = editor.submit();
+    render();
+    const result = await pending;
+    if (result)
+      saved(
+        result.kind === "reserve_part" ? "" : result.destination_work_order_id,
+      );
+    else render();
+  };
+  return (
+    <dialog
+      ref={ref}
+      className="at-dialog is-480"
+      aria-labelledby="reserve-title"
+      onCancel={(event) => {
+        event.preventDefault();
+        if (!locked) close();
+      }}
+    >
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          void submit();
+        }}
+      >
+        <header className="at-dialog-head">
+          <h2
+            id="reserve-title"
+            className="hum-type-title-section"
+            tabIndex={-1}
+            ref={title}
+          >
+            {view.title}
+          </h2>
+        </header>
+        <div className="at-dialog-body" style={{ overflowWrap: "anywhere" }}>
+          {view.options.length > 0 && (
+            <label>
+              {view.field}
+              <select
+                style={{ width: "100%", minHeight: 44 }}
+                disabled={locked}
+                value={editor.choice}
+                onChange={(e) => {
+                  editor.select(e.target.value);
+                  render();
+                }}
+              >
+                <option value="">{t("session.reservations.choose")}</option>
+                {view.options.map((o) => (
+                  <option key={o.value} value={o.value}>
+                    {o.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {view.unit && (
+            <label>
+              {t("session.reservations.qty", { unit: view.unit })}
+              <input
+                inputMode="decimal"
+                disabled={locked}
+                value={editor.quantity}
+                onChange={(e) => {
+                  editor.quantity = e.target.value;
+                  render();
+                }}
+              />
+            </label>
+          )}
+          <div aria-live="polite">
+            {view.details.map((d, i) => (
+              <p key={`${d}-${i}`}>{d}</p>
+            ))}
+            {view.warning && (
+              <strong>{t("session.reservations.warning")}</strong>
+            )}
+            {(editor.stale || editor.refreshed) && (
+              <p role="status">
+                {t(
+                  editor.stale
+                    ? "session.reservations.retry"
+                    : "session.reservations.refreshed",
+                )}
+              </p>
+            )}
+            {editor.uncertain && <p>{t("session.reservations.uncertain")}</p>}
+          </div>
+        </div>
+        <footer className="at-dialog-foot">
+          <button
+            className="hum-btn hum-btn--secondary"
+            type="button"
+            disabled={locked}
+            onClick={close}
+          >
+            {t("session.reservations.cancel")}
+          </button>
+          <button
+            className="hum-btn hum-btn--primary"
+            type="submit"
+            disabled={!view.command || editor.busy}
+          >
+            {editor.stale
+              ? t("session.reservations.refresh")
+              : editor.uncertain
+                ? t("session.reservations.check")
+                : view.action}
+          </button>
+        </footer>
+      </form>
+    </dialog>
+  );
+}
+
+export function useLiveReservations(
+  client: ReservationClient | undefined,
+  orderId: string | undefined,
+  siteId: string,
+  personId: string,
+  online: boolean,
+  orders: ReservationSource["accessibleOrders"],
+  changed?: () => void,
+) {
+  const [epoch, reload] = useReducer((n) => n + 1, 0);
+  const [loaded, setLoaded] = useState<{
+    client: ReservationClient;
+    personId: string;
+    source: ReservationSource;
+  }>();
+  useEffect(() => {
+    if (!client || !orderId) {
+      setLoaded(undefined);
+      return;
+    }
+    if (!online) return;
+    const abort = new AbortController();
+    const refresh = () => reload();
+    const put = (source: ReservationSource) => {
+      if (abort.signal.aborted) return;
+      // Refresh only the reservation data. A page reload would close the sheet.
+      setLoaded({
+        client,
+        personId,
+        source: {
+          ...source,
+          async refreshReview() {
+            const next = await client(siteId, orderId, abort.signal, refresh);
+            put(next);
+          },
+        },
+      });
+    };
+    put(pendingReservations(siteId, orderId, refresh));
+    void client(siteId, orderId, abort.signal, refresh).then(put, () =>
+      put({ ...pendingReservations(siteId, orderId, refresh), failed: true }),
+    );
+    return () => abort.abort();
+  }, [client, orderId, siteId, personId, online, epoch]);
+  if (!client || !orderId) return undefined;
+  if (
+    !loaded ||
+    loaded.client !== client ||
+    loaded.personId !== personId ||
+    loaded.source.siteId !== siteId ||
+    loaded.source.orderId !== orderId
+  )
+    return pendingReservations(siteId, orderId, reload);
+  return {
+    ...loaded.source,
+    viewerId: personId,
+
+    accessibleOrders: orders,
+    refresh: () => {
+      reload();
+      changed?.();
+    },
+  };
+}

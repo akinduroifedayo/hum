@@ -27,19 +27,24 @@ import {
   parsePartsError,
   parsePartsList,
   parsePlacePartAnswer,
+  parseReservationError,
   parseStoreroomAnswer,
   parseStoreroomsList,
+  type ReservationClient,
+  reservationClient,
   type StoreroomBinSummary,
   type StoreroomSummary,
   type UpdatePartInput,
 } from "@hum/session";
 import { type Answer, type ApiOptions, apiCaller } from "../auth/api.ts";
+import { newDeviceId } from "../auth/device-id.ts";
 import { phonePartVendorApi } from "./vendor-api.ts";
 
 export type PartsAnswer<T> = Answer<T, PartsError>;
 
 export interface PartsApi {
   partVendors(siteId: string, partId: string): PartVendorApi;
+  reservations?: ReservationClient;
   listParts(
     siteId: string,
     query?: string,
@@ -117,10 +122,23 @@ export function partsApi(
   options: ApiOptions = {},
 ): PartsApi {
   const call = apiCaller(baseUrl, parsePartsError, options);
+  const reservationCall = apiCaller(baseUrl, parseReservationError, options);
   const siteBase = (siteId: string) =>
     `/api/sites/${encodeURIComponent(siteId)}`;
   return {
     partVendors: phonePartVendorApi(baseUrl, token, options),
+    reservations: reservationClient(async (path, signal, body) => {
+      const answer = await reservationCall(
+        path,
+        body
+          ? { method: "POST", secret: true, token, signal, body }
+          : { method: "GET", secret: true, token, signal },
+        (value) => value,
+      );
+      if (answer.kind === "unreachable") throw Error("reservation_request");
+      if (answer.kind === "refused") return null;
+      return answer.value;
+    }, newDeviceId),
     listParts: (siteId, query) => {
       const trimmed = query?.trim();
       const qs = trimmed ? `?q=${encodeURIComponent(trimmed)}` : "";

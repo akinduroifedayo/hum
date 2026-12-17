@@ -23,8 +23,11 @@ import {
   parsePartsError,
   parsePartsList,
   parsePlacePartAnswer,
+  parseReservationError,
   parseStoreroomAnswer,
   parseStoreroomsList,
+  type ReservationClient,
+  reservationClient,
   type StoreroomBinSummary,
   type StoreroomSummary,
   type UpdatePartInput,
@@ -35,6 +38,7 @@ export type PartsFailure = api.Failure<PartsError>;
 export type PartsResult<T> = api.Result<T, PartsError>;
 
 export interface PartsApi {
+  reservations?: ReservationClient;
   listParts(
     siteId: string,
     query?: string,
@@ -103,9 +107,30 @@ export interface PartsApi {
 
 export function createPartsApi(fetchImpl: api.Fetch = api.humFetch): PartsApi {
   const call = api.createCaller(fetchImpl, parsePartsError);
+  const reservationCall = api.createCaller(fetchImpl, parseReservationError);
   const siteBase = (siteId: string) =>
     `/api/sites/${encodeURIComponent(siteId)}`;
   return {
+    reservations: reservationClient(
+      async (path, signal, body) => {
+        const answer = await reservationCall(
+          path,
+          body ? { method: "POST", signal, body } : { method: "GET", signal },
+          (value) => value,
+        );
+        if (!answer.ok) {
+          if (
+            answer.error.error === "no_connection" ||
+            (answer.error.error === "server_error" &&
+              (answer.error.status >= 500 || answer.error.status < 400))
+          )
+            throw Error("reservation_request");
+          return null;
+        }
+        return answer.value;
+      },
+      () => crypto.randomUUID(),
+    ),
     listParts: (siteId, query) => {
       const trimmed = query?.trim();
       const qs = trimmed ? `?q=${encodeURIComponent(trimmed)}` : "";

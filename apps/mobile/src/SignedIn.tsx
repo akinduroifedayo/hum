@@ -1949,6 +1949,8 @@ export function SignedIn({
               }
             : null,
           orders: workOrderData.orders,
+          reservationClient: partsApi.reservations,
+          refreshReservations: onLocalWrite,
           subTypes,
           eventsOf: (id) => eventsOf(opened, id, workOrderData.pending),
           costOf: (id, revision) => (
