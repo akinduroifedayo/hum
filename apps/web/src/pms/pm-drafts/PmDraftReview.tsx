@@ -16,6 +16,8 @@ import {
   pmDraftSections,
   pmDraftSourcePlate,
   pmDraftSubtitle,
+  pmPartChoiceCopy,
+  unresolvedPmPartChoices,
 } from "@hum/session";
 import { useEffect, useRef, useState } from "react";
 import type { Failure } from "../../api-call.ts";
@@ -24,6 +26,7 @@ import { LeaveDialog } from "../../priority/PrioritySettingsPage.tsx";
 import { Icon } from "../../shell/Icon.tsx";
 import { OfflineNote } from "../../shell/States.tsx";
 import type { Pms } from "../usePms.ts";
+import { PmDraftPartChoice } from "./PmDraftPartChoice.tsx";
 import { PmDraftRejectDialog } from "./PmDraftReject.tsx";
 import {
   confirmId,
@@ -84,11 +87,19 @@ export function PmDraftReview({
   const sections = pmDraftSections(view, { me, online });
   const banner = pmDraftBanner(view);
   const approving = pmDraftApproving(view);
+  const unresolved = unresolvedPmPartChoices(view);
+  const partMessage =
+    unresolved.length > 0
+      ? pmPartChoiceCopy.remaining(unresolved.length)
+      : null;
+  const filled = approving.filled && partMessage === null;
   const heading = useRef<HTMLHeadingElement>(null);
   const [selected, setSelected] = useState(() => pmDraftFirstKey(view));
   const [sheet, setSheet] = useState<PmDraftKey | null>(null);
   const [busy, setBusy] = useState<Busy>(null);
-  const [errors, setErrors] = useState<Partial<Record<PmDraftKey, string>>>({});
+  const [errors, setErrors] = useState<
+    Partial<Record<PmDraftKey, { message: string; invalidChoice?: number }>>
+  >({});
   const [note, setNote] = useState<string | null>(null);
   const [procedureId, setProcedureId] = useState(view.procedure_id);
   const [rejecting, setRejecting] = useState(false);
@@ -120,6 +131,29 @@ export function PmDraftReview({
     if (answer.kind === "signed_out") return pms.onSignedOut();
     if (answer.kind === "failed") return setNote(t("web.pm-drafts.saveFailed"));
     const { error } = answer;
+    if (
+      error.error === "pm_draft_part_unlinked" ||
+      error.problem === "part_not_found"
+    ) {
+      const fresh = await api.get(siteId, view.id);
+      if (fresh.ok) onView(fresh.value);
+      const key =
+        at ??
+        pmDraftRefusedKey(view, error) ??
+        (fresh.ok ? unresolvedPmPartChoices(fresh.value)[0] : undefined);
+      if (key) {
+        if (error.problem === "part_not_found")
+          setErrors((was) => ({
+            ...was,
+            [key]: {
+              message: pmPartChoiceCopy.stale,
+              invalidChoice: (was[key]?.invalidChoice ?? 0) + 1,
+            },
+          }));
+        focusLater(inputId(key), undoId(key));
+      } else setNote(pmPartChoiceCopy.stale);
+      return;
+    }
     const text = pmDraftErrorText(error);
     switch (pmDraftRefusal(error)) {
       case "gone":
@@ -136,7 +170,10 @@ export function PmDraftReview({
       case "field": {
         const key = pmDraftRefusedKey(view, error) ?? at;
         if (!key) return setNote(t("web.pm-drafts.formRefused"));
-        setErrors((was) => ({ ...was, [key]: t("web.pms.problem.field") }));
+        setErrors((was) => ({
+          ...was,
+          [key]: { message: t("web.pms.problem.field") },
+        }));
         focusLater(inputId(key), undoId(key));
         return;
       }
@@ -152,14 +189,15 @@ export function PmDraftReview({
   ): Promise<boolean> {
     setBusy(at);
     setNote(null);
-    setErrors(({ [at]: _, ...rest }) => rest);
     const result = await api.decide(siteId, view.id, body);
-    setBusy(null);
     if (result.ok) {
+      setErrors(({ [at]: _, ...rest }) => rest);
       onView(result.value);
+      setBusy(null);
       return true;
     }
     await refused(result.error, at);
+    setBusy(null);
     return false;
   }
 
@@ -177,14 +215,17 @@ export function PmDraftReview({
     const saving = pmDraftSaveField(view, at, value);
     if (saving.kind === "unchanged") return true;
     if (saving.kind === "invalid") {
-      setErrors((was) => ({ ...was, [at]: t("web.pm-drafts.invalid") }));
+      setErrors((was) => ({
+        ...was,
+        [at]: { message: t("web.pm-drafts.invalid") },
+      }));
       return false;
     }
     return send(at, saving.body);
   }
 
   async function approve() {
-    const [first] = approving.missing;
+    const first = unresolved[0] ?? approving.missing[0];
     if (first) {
       focusLater(inputId(first), undoId(first));
       return;
@@ -199,9 +240,9 @@ export function PmDraftReview({
         pmDraftApproveForm(form, pms.may.editTolerance),
       ),
     );
-    setBusy(null);
     if (result.ok) return onApproved(result.value);
     await refused(result.error, null);
+    setBusy(null);
   }
 
   // Offline the buttons stay, switched off, until the connection returns.
@@ -219,18 +260,18 @@ export function PmDraftReview({
         </button>
         <button
           type="button"
-          className={`hum-btn ${approving.filled ? "hum-btn--primary" : "hum-btn--secondary"}`}
+          className={`hum-btn ${filled ? "hum-btn--primary" : "hum-btn--secondary"}`}
           aria-busy={busy === "approve" || undefined}
           disabled={!may || busy !== null}
           onClick={() => void approve()}
         >
-          {approving.filled || narrow ? null : <Icon id="check" size={16} />}
+          {filled || narrow ? null : <Icon id="check" size={16} />}
           {busy === "approve" ? t("web.pm-drafts.approving") : copy.approve}
         </button>
       </div>
       <div className="pmd-approving">
-        <p>{approving.line}</p>
-        {approving.missingLine ? (
+        <p aria-live="polite">{partMessage ?? approving.line}</p>
+        {!partMessage && approving.missingLine ? (
           <p className="at-error">{approving.missingLine}</p>
         ) : null}
       </div>
@@ -317,7 +358,35 @@ export function PmDraftReview({
                         width={width}
                         selected={row.key === selected}
                         busy={busy !== null}
-                        error={errors[row.key] ?? null}
+                        error={errors[row.key]?.message ?? null}
+                        partControl={
+                          row.key.startsWith("parts.") && row.value !== null ? (
+                            <PmDraftPartChoice
+                              key={JSON.stringify([
+                                siteId,
+                                row.value,
+                                view.part_matches?.[row.key],
+                                errors[row.key]?.invalidChoice,
+                              ])}
+                              row={row}
+                              view={view}
+                              pms={pms}
+                              may={may}
+                              busy={busy !== null}
+                              onConfirm={(value) =>
+                                send(row.key, {
+                                  ...pmDraftActionBody(
+                                    view,
+                                    row.key,
+                                    "confirm",
+                                  ),
+                                  decision: "edit",
+                                  value,
+                                })
+                              }
+                            />
+                          ) : undefined
+                        }
                         onSelect={select}
                         onDecide={(at, decision) => void decide(at, decision)}
                         onSave={save}

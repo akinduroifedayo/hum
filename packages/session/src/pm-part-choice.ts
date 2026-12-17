@@ -9,7 +9,9 @@ import {
   isPmCarriesRefusal,
   type LinkedPlannedPart,
   readPlannedPartInputs,
+  readPlannedParts,
 } from "./pm-carries.ts";
+import { pmPartLine } from "./pm-contents.ts";
 import type { PmDraftView } from "./pm-draft-review.ts";
 
 export const pmPartChoiceCopy = {
@@ -108,4 +110,32 @@ export function unresolvedPmPartChoices(view: PmDraftView): PmDraftKey[] {
       ? []
       : [field.key];
   });
+}
+
+export function pmDraftPartChoice(view: PmDraftView, key: PmDraftKey) {
+  const field = view.fields.find((field) => field.key === key);
+  const raw = field?.value;
+  const value = isLinkedPlannedPart(raw) ? raw : null;
+  const needsDecision = field?.ai_value != null && field.state !== "edited";
+  const match = view.part_matches?.[key];
+  const stale =
+    value !== null &&
+    view.part_matches !== undefined &&
+    (match?.status !== "matched" ||
+      match.matched_by !== "linked" ||
+      match.part_id !== value.part_id);
+  const original = readPlannedParts([field?.ai_value ?? (value ? null : raw)]);
+  const saved = readPlannedParts([raw]);
+  const originalLine = isPmCarriesRefusal(original) ? null : original[0];
+  return {
+    original: isLinkedPlannedPart(field?.ai_value)
+      ? (field?.source?.quote ?? null)
+      : originalLine
+        ? pmPartLine(originalLine)
+        : null,
+    quantity: isPmCarriesRefusal(saved) ? "" : String(saved[0]?.quantity ?? ""),
+    linked: stale || needsDecision ? null : value,
+    suggestion: needsDecision && match?.status === "matched" ? match : null,
+    stale,
+  };
 }

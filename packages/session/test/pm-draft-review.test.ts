@@ -25,6 +25,7 @@ import {
   pmDraftNextKey,
   pmDraftNoneReasons,
   pmDraftNoneText,
+  pmDraftPartChoice,
   pmDraftQuoteSplit,
   pmDraftSafety,
   pmDraftSaveField,
@@ -32,8 +33,10 @@ import {
   pmDraftSourcePlate,
   pmDraftSubtitle,
   pmDraftValueText,
+  pmPartChoice,
   pmSavedProvenance,
   SessionViewError,
+  unresolvedPmPartChoices,
 } from "../src/index.ts";
 
 const ME = { me: "Priya Nair", online: true };
@@ -612,6 +615,61 @@ describe("the review", () => {
   });
 });
 
+test("requires a decision on a unique part match, preserves its wording and catches inaccessible choices", () => {
+  const original = { name: "Filter AF-220", quantity: 2 };
+  const item = {
+    part_id: "11111111-1111-4111-8111-111111111111",
+    part_code: "PRT-0200",
+    name: "Intake filter cartridge",
+    stock_unit: "each",
+  };
+  const suggested = {
+    status: "matched",
+    matched_by: "manufacturer_part_number",
+    ...item,
+  };
+  const withPart = (
+    state: string,
+    value: unknown,
+    match: object | null,
+    aiValue: unknown = original,
+  ) =>
+    parsePmDraftView(
+      draftJson({
+        fields: [field("parts.1", state, aiValue, value)],
+        part_matches: match ? { "parts.1": match } : {},
+      }),
+    );
+  const draft = withPart("ai", original, suggested);
+  assert.deepEqual(unresolvedPmPartChoices(draft), ["parts.1"]);
+  assert.deepEqual(pmDraftPartChoice(draft, "parts.1"), {
+    original: "2 × Filter AF-220",
+    quantity: "2",
+    linked: null,
+    suggestion: suggested,
+    stale: false,
+  });
+  const chosen = pmPartChoice(item, "2,5");
+  assert.deepEqual(chosen, { ...item, quantity: 2.5 });
+  assert.equal(pmPartChoice(item, "2.0001"), null);
+  const linked = { ...suggested, matched_by: "linked" };
+  assert.deepEqual(
+    unresolvedPmPartChoices(withPart("edited", chosen, linked)),
+    [],
+  );
+  assert.deepEqual(unresolvedPmPartChoices(withPart("edited", chosen, null)), [
+    "parts.1",
+  ]);
+  assert.deepEqual(
+    unresolvedPmPartChoices(withPart("ai", chosen, linked, chosen)),
+    ["parts.1"],
+  );
+  assert.deepEqual(
+    unresolvedPmPartChoices(withPart("cleared", null, null)),
+    [],
+  );
+});
+
 describe("requests", () => {
   test("Create draft sends what the planner typed, and nothing from a fresh form", () => {
     const fresh = newPmDraft("2027-01-04", "a1");
@@ -654,6 +712,20 @@ describe("requests", () => {
           parts: [{ name: "Hose clamp", quantity: 2 }],
         },
       },
+    );
+    const item = {
+      name: "Hose clamp",
+      part_id: "11111111-1111-4111-8111-111111111111",
+      part_code: "PRT-0001",
+      stock_unit: "each",
+    };
+    assert.deepEqual(
+      pmDraftCreateBody(
+        { ...fresh, parts: [{ ...item, quantity: "2" }] },
+        { document_id: "d" },
+        fresh,
+      ).typed,
+      { parts: [{ ...item, quantity: 2 }] },
     );
     assert.equal(
       pmDraftCreateBody({ ...fresh, start_on: "" }, { document_id: "d" }, fresh)

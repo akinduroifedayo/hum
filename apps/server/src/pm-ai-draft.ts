@@ -176,38 +176,6 @@ function resolveDraftPartInput(
   return { name: entry.name, quantity: entry.quantity };
 }
 
-function enrichProposalPartMatches(
-  proposal: PmDraftProposal,
-  catalogue: readonly DraftPartCandidate[],
-): PmDraftProposal {
-  return {
-    ...proposal,
-    fields: proposal.fields.map((field) => {
-      if (
-        !field.key.startsWith("parts.") ||
-        field.value === null ||
-        isLinkedPlannedPart(field.value) ||
-        !object(field.value) ||
-        typeof field.value.name !== "string" ||
-        typeof field.value.quantity !== "number"
-      )
-        return field;
-      const match = matchDraftPart(field.value.name, catalogue);
-      if (match.status !== "matched") return field;
-      return {
-        ...field,
-        value: {
-          part_id: match.part_id,
-          part_code: match.part_code,
-          name: match.name,
-          stock_unit: match.stock_unit,
-          quantity: field.value.quantity,
-        },
-      };
-    }),
-  };
-}
-
 /** The approved safety procedures a PM on this asset can link, its own first. */
 async function proceduresFor(db: Db, site: string, assetId: string) {
   const result = await db.query<{
@@ -615,10 +583,7 @@ export function createPmDraftsService({
           resolvedTyped.push(item);
         }
       }
-      const proposal = enrichProposalPartMatches(
-        afterTyped(parsed, resolvedTyped),
-        catalogue,
-      );
+      const proposal = afterTyped(parsed, resolvedTyped);
 
       const cited = new Set(
         proposal.fields.flatMap(({ source }) =>
@@ -701,8 +666,10 @@ export function createPmDraftsService({
           return bad("decision");
         const locked = await lockDraft(tx.client, site, id, raw.revision);
         if ("error" in locked) return locked;
+        const part = field.startsWith("parts.");
+        if (part && decision === "confirm") return bad("value");
         let nextValue = value;
-        if (field.startsWith("parts.") && decision === "edit") {
+        if (part && decision === "edit") {
           const catalogue = await siteCatalogueParts(tx.client, site);
           const resolved = resolveDraftPartInput(value, catalogue);
           if (resolved === "part_not_found")

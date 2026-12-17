@@ -42,8 +42,7 @@ export function PmPlannedParts({
           return (
             <li key={index} className="pm-part">
               <p>
-                {!part.part_id ? <>{copy.original} · </> : null}
-                {pmPartLine(part)}
+                {part.part_code ?? copy.original} ·{pmPartLine(part)}
               </p>
               {problem?.index === index ? (
                 <p className="co-error" role="alert">
