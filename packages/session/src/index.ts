@@ -41,6 +41,7 @@ export * from "./notification-settings.ts";
 export * from "./notification-settings-copy.ts";
 export * from "./notifications.ts";
 export * from "./other-cost.ts";
+export * from "./part-vendor-ui.ts";
 export * from "./parts.ts";
 export * from "./people.ts";
 export * from "./planner-week.ts";
