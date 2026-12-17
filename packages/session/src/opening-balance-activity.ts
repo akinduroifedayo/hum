@@ -2,10 +2,15 @@ import { isObject, SessionViewError, str } from "./parse.ts";
 
 export interface OpeningBalanceLine {
   id: string;
-  bin: string;
   quantity: number;
   unitCost: number;
   value: number;
+}
+
+interface OpeningBalanceBin {
+  id: string;
+  name: string;
+  lines: OpeningBalanceLine[];
 }
 
 export interface OpeningBalanceBatch {
@@ -17,7 +22,7 @@ export interface OpeningBalanceBatch {
   storerooms: readonly {
     id: string;
     name: string;
-    lines: readonly OpeningBalanceLine[];
+    bins: readonly OpeningBalanceBin[];
   }[];
 }
 
@@ -58,7 +63,7 @@ export function parseOpeningBalanceActivity(
       value: number;
       storerooms: Map<
         string,
-        { id: string; name: string; lines: OpeningBalanceLine[] }
+        { id: string; name: string; bins: Map<string, OpeningBalanceBin> }
       >;
     }
   >();
@@ -72,6 +77,7 @@ export function parseOpeningBalanceActivity(
     const postedAt = str(row.created_at, "entry.created_at");
     const currency = str(row.currency, "entry.currency");
     const storeroomId = str(row.storeroom_id, "entry.storeroom_id");
+    const binId = str(row.bin_id, "entry.bin_id");
     const quantity = amount(row.quantity, "entry.quantity");
     const unitCost = amount(row.unit_cost, "entry.unit_cost");
     const value = amount(row.total_value, "entry.total_value");
@@ -104,17 +110,16 @@ export function parseOpeningBalanceActivity(
       storeroom = {
         id: storeroomId,
         name: str(row.storeroom_name, "entry.storeroom_name"),
-        lines: [],
+        bins: new Map(),
       };
       batch.storerooms.set(storeroomId, storeroom);
     }
-    storeroom.lines.push({
-      id,
-      bin: str(row.bin_name, "entry.bin_name"),
-      quantity,
-      unitCost,
-      value,
-    });
+    let bin = storeroom.bins.get(binId);
+    if (!bin) {
+      bin = { id: binId, name: str(row.bin_name, "entry.bin_name"), lines: [] };
+      storeroom.bins.set(binId, bin);
+    }
+    bin.lines.push({ id, quantity, unitCost, value });
     batch.quantity = Number((batch.quantity + quantity).toFixed(3));
     batch.value = Number((batch.value + value).toFixed(4));
   }
@@ -134,7 +139,11 @@ export function parseOpeningBalanceActivity(
         currency: batch.currency,
         siteOpeningValue: value,
         averagePerStockUnit: value / quantity,
-        storerooms: [...batch.storerooms.values()],
+        storerooms: [...batch.storerooms.values()].map((room) => ({
+          id: room.id,
+          name: room.name,
+          bins: [...room.bins.values()],
+        })),
       };
     })
     .reverse();

@@ -33,14 +33,14 @@
 }
 
 .opening-balance-detail h3,
+.opening-balance-detail h4,
 .opening-balance-amounts,
 .opening-balance-amounts dd,
 .opening-balance-detail ul {
   margin: 0;
 }
 
-.opening-balance-amounts,
-.opening-balance-detail li {
+.opening-balance-amounts {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-sm) var(--space-lg);
@@ -60,7 +60,7 @@
   list-style: none;
 }
 
-.opening-balance-detail li {
+.opening-balance-bin {
   padding-block: var(--space-sm);
   border-bottom: 1px solid var(--border-hairline);
 }

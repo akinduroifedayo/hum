@@ -153,23 +153,28 @@ export function OpeningBalanceActivity({
               {batch.storerooms.map((room) => (
                 <div key={room.id}>
                   <h3>{room.name}</h3>
-                  <ul>
-                    {room.lines.map((line) => (
-                      <li key={line.id}>
-                        <span>{line.bin}</span>
-                        <span className="opening-balance-equation">
-                          {t("session.openingBalance.line", {
-                            quantity: t("session.openingBalance.quantity", {
-                              quantity: quantity(line.quantity),
-                              unit: part.stock_unit,
-                            }),
-                            cost: money(line.unitCost),
-                            value: money(line.value),
-                          })}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
+                  {room.bins.map((bin) => (
+                    <div className="opening-balance-bin" key={bin.id}>
+                      <h4>{bin.name}</h4>
+                      <ul>
+                        {bin.lines.map((line) => (
+                          <li
+                            className="opening-balance-equation"
+                            key={line.id}
+                          >
+                            {t("session.openingBalance.line", {
+                              quantity: t("session.openingBalance.quantity", {
+                                quantity: quantity(line.quantity),
+                                unit: part.stock_unit,
+                              }),
+                              cost: money(line.unitCost),
+                              value: money(line.value),
+                            })}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  ))}
                 </div>
               ))}
             </div>

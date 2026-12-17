@@ -10,6 +10,7 @@ const first = {
   created_at: "2026-12-10T09:00:00.000Z",
   storeroom_id: "main",
   storeroom_name: "Main",
+  bin_id: "bin-1",
   bin_name: "A1",
   quantity: 2,
   unit_cost: 5,
@@ -19,6 +20,7 @@ const first = {
 const second = {
   ...first,
   id: "row-2",
+  bin_id: "bin-2",
   bin_name: "A2",
   quantity: 3,
   unit_cost: 10,
@@ -51,34 +53,42 @@ test("each posting retains the opening amounts through that batch and the indivi
   );
   assert.equal(original?.siteOpeningValue, 40);
   assert.equal(original?.averagePerStockUnit, 8);
-  assert.deepEqual(original?.storerooms[0]?.lines, [
-    { id: "row-1", bin: "A1", quantity: 2, unitCost: 5, value: 10 },
-    { id: "row-2", bin: "A2", quantity: 3, unitCost: 10, value: 30 },
+  assert.deepEqual(original?.storerooms[0]?.bins, [
+    {
+      id: "bin-1",
+      name: "A1",
+      lines: [{ id: "row-1", quantity: 2, unitCost: 5, value: 10 }],
+    },
+    {
+      id: "bin-2",
+      name: "A2",
+      lines: [{ id: "row-2", quantity: 3, unitCost: 10, value: 30 }],
+    },
   ]);
   assert.equal(newest?.siteOpeningValue, 60);
   assert.equal(newest?.averagePerStockUnit, 6);
-  assert.equal(newest?.storerooms[0]?.lines[0]?.value, 20);
+  assert.equal(newest?.storerooms[0]?.bins[0]?.lines[0]?.value, 20);
 });
 
 test("one bin keeps different posted costs, including zero, and uses recorded rounded totals", () => {
   const [batch] = read(
     answer([
       { ...first, quantity: 0.333, unit_cost: 0.3333, total_value: 0.111 },
-      { ...second, bin_name: "A1", unit_cost: 0, total_value: 0 },
+      second,
+      { ...first, id: "row-3", unit_cost: 0, total_value: 0 },
     ]),
     "north",
     "seal",
   );
-  assert.equal(batch?.siteOpeningValue, 0.111);
+  assert.equal(batch?.siteOpeningValue, 30.111);
   assert.deepEqual(
-    batch?.storerooms[0]?.lines.map((line) => [
-      line.bin,
+    batch?.storerooms[0]?.bins[0]?.lines.map((line) => [
       line.unitCost,
       line.value,
     ]),
     [
-      ["A1", 0.3333, 0.111],
-      ["A1", 0, 0],
+      [0.3333, 0.111],
+      [0, 0],
     ],
   );
 });

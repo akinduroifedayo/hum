@@ -215,24 +215,31 @@ function Batch({
               >
                 {room.name}
               </HumText>
-              {room.lines.map((line) => (
+              {room.bins.map((bin) => (
                 <View
-                  key={line.id}
+                  key={bin.id}
                   style={[styles.line, { borderBottomColor: colors.hairline }]}
                 >
                   <HumText type="meta" color={colors.textSecondary}>
-                    {line.bin}
+                    {bin.name}
                   </HumText>
-                  <HumText type="body" color={colors.textPrimary} mono>
-                    {t("session.openingBalance.line", {
-                      quantity: t("session.openingBalance.quantity", {
-                        quantity: quantity(line.quantity),
-                        unit: stockUnit,
-                      }),
-                      cost: money(line.unitCost),
-                      value: money(line.value),
-                    })}
-                  </HumText>
+                  {bin.lines.map((line) => (
+                    <HumText
+                      key={line.id}
+                      type="body"
+                      color={colors.textPrimary}
+                      mono
+                    >
+                      {t("session.openingBalance.line", {
+                        quantity: t("session.openingBalance.quantity", {
+                          quantity: quantity(line.quantity),
+                          unit: stockUnit,
+                        }),
+                        cost: money(line.unitCost),
+                        value: money(line.value),
+                      })}
+                    </HumText>
+                  ))}
                 </View>
               ))}
             </View>
