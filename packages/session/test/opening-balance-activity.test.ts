@@ -113,7 +113,10 @@ test("empty histories render no batches and incomplete or wrong-scope reads fail
 test("a batch uses its first posting time even when bins arrive out of order", () => {
   const a = { ...first, created_at: "2026-12-17T03:12:39.572Z" };
   const b = { ...second, created_at: "2026-12-17T03:12:39.574Z" };
-  for (const entries of [[a, b], [b, a]]) {
+  for (const entries of [
+    [a, b],
+    [b, a],
+  ]) {
     const batches = read(answer(entries), "north", "seal");
     assert.equal(batches.length, 1);
     assert.equal(batches[0]?.postedAt, a.created_at);
