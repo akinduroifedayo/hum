@@ -67,10 +67,10 @@ export function readinessRowsOf(
     check: c.check,
     label: readinessCheckLabels[c.check],
     state: c.met ? words.met : words.notMet,
-    by: byLine(c, timeZone),
-    note: c.note ? words.quoted(c.note) : null,
+    by: c.check === "parts_kitted" ? null : byLine(c, timeZone),
+    note: c.check !== "parts_kitted" && c.note ? words.quoted(c.note) : null,
     action:
-      open && may(readinessMarkAction[c.check])
+      open && c.check !== "parts_kitted" && may(readinessMarkAction[c.check])
         ? c.met
           ? { kind: "unmark", label: words.setBack }
           : { kind: "mark", label: words.markMet }

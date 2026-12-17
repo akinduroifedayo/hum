@@ -1,5 +1,7 @@
 import { t } from "@hum/i18n/session";
+import type { KitRead, PartKit, PartKitClient } from "./part-kit-client.ts";
 import {
+  type PartKitCommand,
   type PartReservationCommand,
   parsePartReservationCommand,
 } from "./part-reservation-command.ts";
@@ -30,6 +32,9 @@ export interface ReservationSource {
   revision: string;
   viewerId?: string;
   failed?: boolean;
+  refreshing?: boolean;
+  kit?: { api: PartKitClient; result: KitRead };
+  acceptKit?: (kit: PartKit) => void;
   lines: readonly ReservationLine[] | null;
   catalog: readonly Pick<
     PartSummary,
@@ -55,6 +60,10 @@ export type ReservationHost = {
   online: boolean;
   may: (action: Action) => boolean;
   open: (id: string) => void;
+  timeZone?: string;
+  people?: readonly { id: string; name: string }[];
+  kitQueued?: boolean;
+  queueKit?: (command: PartKitCommand) => boolean;
 };
 export function reservationAccess({
   order,

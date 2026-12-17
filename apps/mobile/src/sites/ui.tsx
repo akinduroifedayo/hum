@@ -812,6 +812,7 @@ function Bar({
  */
 export function SheetHeader({
   title,
+  titleRef,
   cancel,
   close = cancel,
   fullScreen = false,
@@ -819,6 +820,7 @@ export function SheetHeader({
   onClose,
 }: {
   title: string;
+  titleRef?: Ref<HostInstance>;
   cancel: string;
   /** The Android `×`'s spoken label. */
   close?: string;

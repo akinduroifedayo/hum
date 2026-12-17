@@ -61,10 +61,15 @@ export function readinessRows(
     label: readinessCheckLabels[check.check],
     met: check.met,
     state: check.met ? words.met : words.notMet,
-    by: byLine(check, timeZone),
-    note: check.note ? words.quoted(check.note) : null,
+    by: check.check === "parts_kitted" ? null : byLine(check, timeZone),
+    note:
+      check.check !== "parts_kitted" && check.note
+        ? words.quoted(check.note)
+        : null,
     action:
-      open && may(readinessMarkAction[check.check])
+      open &&
+      check.check !== "parts_kitted" &&
+      may(readinessMarkAction[check.check])
         ? check.met
           ? "unmark"
           : "mark"

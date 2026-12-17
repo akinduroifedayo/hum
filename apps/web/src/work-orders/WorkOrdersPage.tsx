@@ -568,18 +568,6 @@ export function WorkOrdersPage({
   const state = selected === null ? undefined : details[selected];
   const detail = shownDetail(state, row);
   const order = detail?.work_order ?? null;
-  const liveReservations = useLiveReservations(
-    reservations ? undefined : reservationClient,
-    may("readSiteRecords") ? order?.id : undefined,
-    site.id,
-    personId,
-    online,
-    orders,
-    () => {
-      reload();
-      if (order) loadDetail(order.id);
-    },
-  );
   // While Hum drafts the close-out (#165), read the work order again until
   // the draft is ready or failed.
   const drafting = detail?.closeout_draft?.state === "drafting";
@@ -594,6 +582,19 @@ export function WorkOrdersPage({
     order ? `${codeOf(order)} ${order.title}` : "",
     order !== null,
     restored?.kind ?? null,
+  );
+  const liveReservations = useLiveReservations(
+    reservations ? undefined : reservationClient,
+    may("readSiteRecords") ? order?.id : undefined,
+    site.id,
+    personId,
+    online,
+    orders,
+    () => {
+      reload();
+      record?.retry();
+      if (order) loadDetail(order.id);
+    },
   );
 
   // Where the list and the queue are scrolled (#768), followed as it changes.
@@ -2832,7 +2833,7 @@ function WorkOrderSheet({
                     order.id,
                     reservations.siteId,
                     reservations.viewerId ?? reservations.revision,
-                    online,
+                    may("kitPartReservations"),
                     may("reserveParts"),
                     may("movePartReservations"),
                     may("readSiteRecords"),
@@ -2842,6 +2843,8 @@ function WorkOrderSheet({
                   may={may}
                   online={online}
                   open={onOpenOrder}
+                  people={plan.people}
+                  timeZone={timeZone}
                 />
               )}
               <section

@@ -7,6 +7,7 @@ import {
   assetPartsPath,
   assetTypePartPath,
   assetTypePartsPath,
+  type KitJournal,
   type LinkPartInput,
   type NewBinInput,
   type NewPartInput,
@@ -24,12 +25,14 @@ import {
   parseBinAnswer,
   parseOpeningBalanceActivity,
   parsePartDetail,
+  parsePartKitError,
   parsePartsError,
   parsePartsList,
   parsePlacePartAnswer,
   parseReservationError,
   parseStoreroomAnswer,
   parseStoreroomsList,
+  partKitClient,
   type ReservationClient,
   reservationClient,
   type StoreroomBinSummary,
@@ -119,26 +122,47 @@ export interface PartsApi {
 export function partsApi(
   baseUrl: string,
   token: string,
-  options: ApiOptions = {},
+  options: ApiOptions & { kitJournal?: KitJournal } = {},
 ): PartsApi {
   const call = apiCaller(baseUrl, parsePartsError, options);
+  const kitCall = apiCaller(baseUrl, parsePartKitError, options);
   const reservationCall = apiCaller(baseUrl, parseReservationError, options);
   const siteBase = (siteId: string) =>
     `/api/sites/${encodeURIComponent(siteId)}`;
   return {
     partVendors: phonePartVendorApi(baseUrl, token, options),
-    reservations: reservationClient(async (path, signal, body) => {
-      const answer = await reservationCall(
-        path,
-        body
-          ? { method: "POST", secret: true, token, signal, body }
-          : { method: "GET", secret: true, token, signal },
-        (value) => value,
-      );
-      if (answer.kind === "unreachable") throw Error("reservation_request");
-      if (answer.kind === "refused") return null;
-      return answer.value;
-    }, newDeviceId),
+    reservations: reservationClient(
+      async (path, signal, body) => {
+        const answer = await reservationCall(
+          path,
+          body
+            ? { method: "POST", secret: true, token, signal, body }
+            : { method: "GET", secret: true, token, signal },
+          (value) => value,
+        );
+        if (answer.kind === "unreachable") throw Error("reservation_request");
+        if (answer.kind === "refused") return null;
+        return answer.value;
+      },
+      newDeviceId,
+      partKitClient(async (path, signal, body) => {
+        const answer = await kitCall(
+          path,
+          {
+            ...(body === undefined
+              ? { method: "GET" }
+              : { method: "POST", body }),
+            secret: true,
+            token,
+            ...(signal === undefined ? {} : { signal }),
+          },
+          (value) => value,
+        );
+        if (answer.kind === "ok") return { value: answer.value };
+        if (answer.kind === "refused") return answer.error;
+        return { error: "unreachable" };
+      }, options.kitJournal),
+    ),
     listParts: (siteId, query) => {
       const trimmed = query?.trim();
       const qs = trimmed ? `?q=${encodeURIComponent(trimmed)}` : "";

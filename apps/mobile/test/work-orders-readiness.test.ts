@@ -216,6 +216,23 @@ describe("readiness on the phone (#159)", () => {
     );
   });
 
+  it("leaves Parts kitted to kit actions and keeps other check controls", () => {
+    const order = {
+      status: "scheduled" as const,
+      readiness: [
+        check("parts_kitted"),
+        check("parts_kitted", { met: true }),
+        check("permit_or_lockout"),
+      ],
+    };
+    assert.deepEqual(
+      readinessRowsOf(order, () => true, CHICAGO).map(
+        (row) => row.action?.kind ?? null,
+      ),
+      [null, null, "mark"],
+    );
+  });
+
   it("warns on a Not ready start and holds it while permit or lockout isn't met", () => {
     assert.equal(startAlertOf({ readiness: [] }, "WO-0041"), null);
     assert.deepEqual(

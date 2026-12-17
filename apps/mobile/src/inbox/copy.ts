@@ -3,6 +3,7 @@ import {
   type ConflictDetail,
   conflictFieldLabel,
   type LateReason,
+  partKitRefusal,
 } from "@hum/session";
 import type { RefusedChange } from "@hum/sync/device";
 import { assetRefusal } from "../assets/copy.ts";
@@ -310,6 +311,8 @@ export function notAppliedReason(
     return requestRefusal(refusal, decided);
   const draft = draftRefusal(refusal.detail);
   if (draft) return draft;
+  const kit = partKitRefusal(refusal.detail);
+  if (kit) return kit;
   const shown = { reason: refusal.reason, detail: refusal.detail ?? null };
   if (
     refusal.change.table === "checklist_result" ||

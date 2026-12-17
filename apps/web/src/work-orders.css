@@ -2544,3 +2544,61 @@ td.wo-muted {
 .triage-email {
   overflow-wrap: anywhere;
 }
+
+.wo-kit {
+  display: grid;
+  gap: var(--space-sm);
+  margin-top: var(--space-lg);
+  overflow-wrap: anywhere;
+}
+.wo-kit :is(h3, h4, p) {
+  margin: 0;
+}
+.wo-kit-bin {
+  display: grid;
+  gap: var(--space-sm);
+  padding-top: var(--space-sm);
+  border-top: 1px solid var(--border-hairline);
+}
+.wo-kit-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-sm);
+}
+.wo-kit .hum-btn {
+  justify-self: start;
+  max-width: 100%;
+  min-height: 44px;
+  white-space: normal;
+}
+.wo-kit-dialog label {
+  display: grid;
+  gap: var(--space-unit);
+  min-width: 0;
+}
+.wo-kit-dialog label .hum-input {
+  width: 100%;
+  min-height: 44px;
+  box-sizing: border-box;
+}
+@media (max-width: 560px) {
+  .wo-kit-dialog.at-dialog {
+    position: fixed;
+    inset: auto 0 0;
+    width: 100%;
+    max-width: 100%;
+    max-height: calc(100dvh - var(--space-lg));
+    margin: 0;
+    border-bottom: 0;
+    border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
+  }
+  .wo-kit-dialog .at-dialog-foot {
+    flex-wrap: wrap;
+    padding-bottom: max(var(--space-lg), env(safe-area-inset-bottom));
+  }
+  .wo-kit-dialog .at-dialog-foot .hum-btn {
+    flex: 1 1 100%;
+  }
+}
