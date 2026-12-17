@@ -473,6 +473,27 @@ describe("what a phone keeps (Doc rule 7)", () => {
     );
   });
 
+  it("keeps marked spare-part drawings once and leaves archived or online-only drawings out", () => {
+    const drawing = technical("drawing", on("part", "seal"), {
+      keep_on_phones: true,
+    });
+    const archived = technical("archived", on("part", "bearing"), {
+      keep_on_phones: true,
+      archived_at: "2026-12-05T00:00:00.000Z",
+    });
+    const online = technical("online", on("part", "impeller"));
+    const documents = input({ part_technical: [drawing, archived, online] });
+    const { keep } = phoneDocumentsToKeep(
+      ME,
+      [order("wo1", { documents }), order("wo2", { documents })],
+      [],
+    );
+    assert.deepEqual(
+      keep.map((row) => row.document_id),
+      ["drawing"],
+    );
+  });
+
   it("keeps an archived instruction the work order used", () => {
     const kept = phoneDocumentsToKeep(
       ME,

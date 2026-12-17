@@ -93,6 +93,10 @@ export const permissions = perLanguage(
         level: "company",
         specRule: "Sites rule 10",
       },
+      editSparePartsList: {
+        specLabel: t("session.roles.permissions.editSparePartsList.specLabel"),
+        allowed: masterData,
+      },
       printQrLabels: {
         specLabel: t("session.roles.permissions.printQrLabels.specLabel"),
         allowed: roles.filter((r) => r !== "Requester" && r !== "Viewer"),

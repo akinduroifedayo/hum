@@ -432,6 +432,20 @@ export const NOTIFICATION_EVENTS = {
     tell: { kind: "none" },
     what: "session.notifications.what.partPlaced",
   },
+  part_fit_linked: {
+    record: ["asset", "part"],
+    queue: null,
+    channels: noInbox,
+    tell: { kind: "none" },
+    what: "session.notifications.what.partFitLinked",
+  },
+  part_fit_removed: {
+    record: ["asset", "part"],
+    queue: null,
+    channels: noInbox,
+    tell: { kind: "none" },
+    what: "session.notifications.what.partFitRemoved",
+  },
 } as const satisfies Record<string, NotificationEvent>;
 
 export type NotificationKind = keyof typeof NOTIFICATION_EVENTS;

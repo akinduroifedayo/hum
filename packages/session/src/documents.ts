@@ -19,6 +19,7 @@ export const documentOwnerKinds = [
   "asset_type",
   "work_order",
   "pm",
+  "part",
 ] as const;
 export type DocumentOwnerKind = (typeof documentOwnerKinds)[number];
 /** A technical document's owner: everything but a work order or PM, which own only instructions. */
@@ -119,9 +120,11 @@ export interface AssetDocuments {
   max_file_bytes: number;
 }
 
-/** `GET /api/locations/:id/documents` and `GET /api/asset-types/:id/documents`. */
+/** `GET /api/locations/:id/documents`, `/api/asset-types/:id/documents`, `/api/pms/:id/documents`, `/api/parts/:id/documents`. */
 export interface OwnerDocuments<
-  K extends "location" | "asset_type" | "pm" = "location" | "asset_type",
+  K extends "location" | "asset_type" | "pm" | "part" =
+    | "location"
+    | "asset_type",
 > {
   owner: DocumentOwner<K>;
   documents: DocumentSummary[];
@@ -153,6 +156,20 @@ export interface DocumentDetail {
   notes: DocumentNote[];
   powers: DocumentPowers;
   max_file_bytes: number;
+  /** Whether a planner marked this technical document to keep on phones (Doc rule 7). */
+  keep_on_phones?: boolean;
+}
+
+/** Documents rule 7: whether a technical document is kept on phones offline or opens online only. */
+export type PhoneAvailability = "kept_on_phones" | "online_only";
+
+export function phoneAvailabilityOf(doc: {
+  keep_on_phones: boolean;
+  archived_at?: string | null;
+}): PhoneAvailability {
+  return doc.keep_on_phones && !doc.archived_at
+    ? "kept_on_phones"
+    : "online_only";
 }
 
 /** What a create or new version sends about its file. */

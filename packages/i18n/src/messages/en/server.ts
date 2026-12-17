@@ -1067,4 +1067,12 @@ export const server = {
   "server.audit-columns.AUDIT_COLUMNS.part_bin.on_hand": "On hand",
   "server.audit-columns.AUDIT_COLUMNS.part_bin.reserved": "Reserved",
   "server.audit-columns.AUDIT_COLUMNS.part_bin.on_order": "On order",
+  "server.audit-columns.AUDIT_COLUMNS.asset_part.asset_id": "Asset",
+  "server.audit-columns.AUDIT_COLUMNS.asset_part.part_id": "Part",
+  "server.audit-columns.AUDIT_COLUMNS.asset_part.notes": "Fit notes",
+  "server.audit-columns.AUDIT_COLUMNS.asset_type_part.asset_type_id":
+    "Asset type",
+  "server.audit-columns.AUDIT_COLUMNS.asset_type_part.part_id": "Part",
+  "server.audit-columns.AUDIT_COLUMNS.asset_type_part.notes": "Fit notes",
+  "server.audit-columns.AUDIT_COLUMNS.document.part_id": "Part",
 } as const satisfies Catalog;
