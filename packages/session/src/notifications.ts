@@ -35,7 +35,8 @@ export type NotificationRecord =
   | "site"
   | "agent_proposal"
   | "agent_grant"
-  | "part";
+  | "part"
+  | "vendor";
 
 /** The Waiting for you row a queue event counts under (rule 4). */
 export type NotificationQueue = "requests" | "conflicts" | "review";
@@ -431,6 +432,20 @@ export const NOTIFICATION_EVENTS = {
     channels: noInbox,
     tell: { kind: "none" },
     what: "session.notifications.what.partPlaced",
+  },
+  vendor_created: {
+    record: "vendor",
+    queue: null,
+    channels: noInbox,
+    tell: { kind: "none" },
+    what: "session.notifications.what.vendorCreated",
+  },
+  part_vendor_updated: {
+    record: "part",
+    queue: null,
+    channels: noInbox,
+    tell: { kind: "none" },
+    what: "session.notifications.what.partVendorUpdated",
   },
   part_opening_balance_posted: {
     record: "part",

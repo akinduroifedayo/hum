@@ -637,6 +637,7 @@ const recordIcons: Record<AuditTable, IconId> = {
   equipment_flag: "flag",
   work_order: "doc",
   part: "cube",
+  vendor: "building",
   organisation: "building",
 };
 

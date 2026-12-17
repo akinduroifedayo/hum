@@ -1067,6 +1067,25 @@ export const server = {
   "server.audit-columns.AUDIT_COLUMNS.part_bin.on_hand": "On hand",
   "server.audit-columns.AUDIT_COLUMNS.part_bin.reserved": "Reserved",
   "server.audit-columns.AUDIT_COLUMNS.part_bin.on_order": "On order",
+  "server.audit-columns.AUDIT_COLUMNS.vendor.name": "Vendor name",
+  "server.audit-columns.AUDIT_COLUMNS.vendor.contact_name": "Contact name",
+  "server.audit-columns.AUDIT_COLUMNS.vendor.contact_email": "Contact email",
+  "server.audit-columns.AUDIT_COLUMNS.vendor.contact_phone": "Contact phone",
+  "server.audit-columns.AUDIT_COLUMNS.vendor.website": "Website",
+  "server.audit-columns.AUDIT_COLUMNS.vendor.notes": "Notes",
+  "server.audit-columns.AUDIT_COLUMNS.part_vendor.part_id": "Part",
+  "server.audit-columns.AUDIT_COLUMNS.part_vendor.vendor_id": "Vendor",
+  "server.audit-columns.AUDIT_COLUMNS.part_vendor.vendor_part_number":
+    "Vendor part number",
+  "server.audit-columns.AUDIT_COLUMNS.part_vendor.is_preferred":
+    "Preferred vendor",
+  "server.audit-columns.AUDIT_COLUMNS.part_vendor.pack_size": "Pack size",
+  "server.audit-columns.AUDIT_COLUMNS.part_vendor.pack_unit": "Pack unit",
+  "server.audit-columns.AUDIT_COLUMNS.part_vendor.whole_pack_only":
+    "Whole packs only",
+  "server.audit-columns.AUDIT_COLUMNS.part_vendor.last_price": "Last price",
+  "server.audit-columns.AUDIT_COLUMNS.part_vendor.lead_time_days":
+    "Usual lead time (days)",
   "server.audit-columns.AUDIT_COLUMNS.part_site_cost.part_id": "Part",
   "server.audit-columns.AUDIT_COLUMNS.part_site_cost.currency": "Currency",
   "server.audit-columns.AUDIT_COLUMNS.part_site_cost.on_hand": "On hand",

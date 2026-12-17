@@ -604,6 +604,10 @@ export const session = {
     "Add and edit parts, storerooms, bins and placements",
   "session.roles.permissions.editSharedParts.specLabel":
     "Add and edit shared catalogue parts",
+  "session.roles.permissions.editVendors.specLabel":
+    "Add and edit vendors and part vendor links",
+  "session.roles.permissions.editSharedVendors.specLabel":
+    "Add and edit shared vendors",
   "session.roles.permissions.bookOpeningBalances.specLabel":
     "Book opening stock balances",
   "session.roles.permissions.printQrLabels.specLabel": "Print QR labels",
@@ -1074,6 +1078,8 @@ export const session = {
   "session.notifications.what.agentReadOnlyOff": "Agent read-only switched off",
   "session.notifications.what.partCreated": "Part added to catalogue",
   "session.notifications.what.partPlaced": "Part placed in bin",
+  "session.notifications.what.vendorCreated": "Vendor added",
+  "session.notifications.what.partVendorUpdated": "Part vendor terms updated",
   "session.notifications.what.partOpeningBalancePosted":
     "Opening stock balance booked",
   "session.agentProposals.field.title": "Title",
