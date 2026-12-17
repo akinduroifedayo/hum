@@ -134,9 +134,10 @@ export interface PmDraftError {
     | "pm_asset_retired"
     | "pm_draft_changed"
     | "pm_draft_decided"
+    | "pm_draft_part_changed"
     | "pm_draft_part_unlinked"
     | "pm_procedure_unapproved";
-  /** On `bad_request`: the field the PM save path refused, and why. */
+  /** The field a save or decision refused, and why. */
   field: string | null;
   problem: string | null;
   index: number | null;
@@ -417,6 +418,7 @@ const errors: readonly PmDraftError["error"][] = [
   "pm_asset_retired",
   "pm_draft_changed",
   "pm_draft_decided",
+  "pm_draft_part_changed",
   "pm_draft_part_unlinked",
   "pm_procedure_unapproved",
 ];
@@ -1342,6 +1344,8 @@ export function pmDraftErrorText(error: PmDraftError): string | null {
       return t("session.pm-draft-review.error.gone");
     case "pm_draft_part_unlinked":
       return null;
+    case "pm_draft_part_changed":
+      return t("session.pm-part-choice.changed");
     case "bad_request":
       return error.field === null
         ? t("session.pm-draft-review.error.field")

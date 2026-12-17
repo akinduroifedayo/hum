@@ -493,6 +493,18 @@ export interface DraftPartSuggestion {
   stock_unit: string;
 }
 
+export function sameDraftPartChoice(
+  chosen: DraftPartSuggestion,
+  current: DraftPartSuggestion,
+): boolean {
+  return (
+    chosen.part_id.toLowerCase() === current.part_id.toLowerCase() &&
+    chosen.part_code === current.part_code &&
+    chosen.name === current.name &&
+    chosen.stock_unit === current.stock_unit
+  );
+}
+
 export type DraftPartMatch =
   | ({
       status: "matched";

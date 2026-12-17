@@ -9,6 +9,7 @@ import {
   pmDraftApproving,
   pmDraftBanner,
   pmDraftCountLine,
+  pmDraftPartRefusal,
   pmDraftReviewCopy,
   pmDraftSafety,
   pmDraftSaveField,
@@ -188,15 +189,13 @@ export function DraftReview({
     }
   };
 
-  const refreshParts = async (key: PmDraftKey | null, stale: boolean) => {
+  const refreshParts = async (key: PmDraftKey | null, stale: string | null) => {
     const fresh = await drafts.detail(view.id);
     if (fresh.kind === "ok") setView(fresh.value);
     const pending =
       fresh.kind === "ok" ? unresolvedPmPartChoices(fresh.value) : unresolved;
     const at = key ?? pending[0];
-    const message = stale
-      ? pmPartChoiceCopy.stale
-      : pmPartChoiceCopy.remaining(pending.length);
+    const message = stale ?? pmPartChoiceCopy.remaining(pending.length);
     if (!at) return setNotice(message);
     setFieldError((was) => ({
       key: at,
@@ -216,12 +215,11 @@ export function DraftReview({
     setNotice(null);
     const answer = await drafts.decide(view.id, body);
     if (answer.kind !== "ok") {
-      if (
+      const stale =
         answer.kind === "refused" &&
         "problem" in answer.error &&
-        answer.error.problem === "part_not_found"
-      )
-        await refreshParts(key, true);
+        pmDraftPartRefusal(answer.error);
+      if (stale) await refreshParts(key, stale);
       else await refuse(reviewRefusal(answer, view), key);
       setBusy(false);
       return false;
@@ -274,13 +272,11 @@ export function DraftReview({
     );
     if (answer.kind === "refused" && "problem" in answer.error) {
       const error = answer.error;
-      if (
-        error.error === "pm_draft_part_unlinked" ||
-        error.problem === "part_not_found"
-      ) {
+      const stale = pmDraftPartRefusal(error);
+      if (error.error === "pm_draft_part_unlinked" || stale) {
         await refreshParts(
           error.field ? refusedKey(view, error.field, error.index) : null,
-          error.problem === "part_not_found",
+          stale,
         );
         setBusy(false);
         return;

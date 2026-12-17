@@ -11,6 +11,7 @@ import {
   pmDraftErrorText,
   pmDraftFirstKey,
   pmDraftMayDecide,
+  pmDraftPartRefusal,
   pmDraftReviewCopy,
   pmDraftSaveField,
   pmDraftSections,
@@ -131,27 +132,23 @@ export function PmDraftReview({
     if (answer.kind === "signed_out") return pms.onSignedOut();
     if (answer.kind === "failed") return setNote(t("web.pm-drafts.saveFailed"));
     const { error } = answer;
-    if (
-      error.error === "pm_draft_part_unlinked" ||
-      error.problem === "part_not_found"
-    ) {
+    const stale = pmDraftPartRefusal(error);
+    if (error.error === "pm_draft_part_unlinked" || stale) {
       const fresh = await api.get(siteId, view.id);
       if (fresh.ok) onView(fresh.value);
-      const key =
-        at ??
-        pmDraftRefusedKey(view, error) ??
-        (fresh.ok ? unresolvedPmPartChoices(fresh.value)[0] : undefined);
+      const pending = fresh.ok ? unresolvedPmPartChoices(fresh.value) : [];
+      const key = at ?? pmDraftRefusedKey(view, error) ?? pending[0];
       if (key) {
-        if (error.problem === "part_not_found")
+        if (stale && (at !== null || !pending.includes(key)))
           setErrors((was) => ({
             ...was,
             [key]: {
-              message: pmPartChoiceCopy.stale,
+              message: stale,
               invalidChoice: (was[key]?.invalidChoice ?? 0) + 1,
             },
           }));
         focusLater(inputId(key), undoId(key));
-      } else setNote(pmPartChoiceCopy.stale);
+      } else setNote(stale ?? pmPartChoiceCopy.stale);
       return;
     }
     const text = pmDraftErrorText(error);

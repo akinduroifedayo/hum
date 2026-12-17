@@ -42,22 +42,26 @@ export function DraftPartChoice({
           {copy.original} · {original}
         </HumText>
       ) : null}
+      {part.previous ? (
+        <HumText type="body" color={colors.textSecondary}>
+          {part.previous.part_code} · {pmPartLine(part.previous)}
+        </HumText>
+      ) : null}
       <HumText
         type="body"
-        color={part.stale ? colors.redlineText : colors.textPrimary}
+        color={part.warning ? colors.redlineText : colors.textPrimary}
       >
         {part.linked
           ? [part.linked.part_code, pmPartLine(part.linked)].join(" · ")
-          : part.stale
-            ? copy.stale
-            : part.suggestion
+          : (part.warning ??
+            (part.suggestion
               ? [
                   copy.suggested,
                   part.suggestion.part_code,
                   part.suggestion.name,
                   part.suggestion.stock_unit,
                 ].join(" · ")
-              : copy.noMatch}
+              : copy.noMatch))}
       </HumText>
       {may ? (
         <View style={styles.actions}>

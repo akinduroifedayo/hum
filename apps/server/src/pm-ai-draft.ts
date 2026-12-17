@@ -27,6 +27,7 @@ import {
   pmDraftPlanKeys,
   pmDraftValue,
   readPlannedPartInputs,
+  sameDraftPartChoice,
   unlinkedDraftPartKeys,
 } from "@hum/session";
 import pg, { type Pool, type PoolClient } from "pg";
@@ -59,6 +60,10 @@ export type PmDraftError =
   | {
       error: "pm_draft_part_unlinked";
       fields: PmDraftKey[];
+    }
+  | {
+      error: "pm_draft_part_changed";
+      field: PmDraftKey;
     };
 
 class Refused extends Error {
@@ -138,6 +143,7 @@ const fieldsOf = (row: DraftRow) => pmDraftFields(row.proposal, row.decisions);
 async function siteCatalogueParts(
   db: Db,
   site: string,
+  lockIds?: readonly string[],
 ): Promise<DraftPartCandidate[]> {
   const result = await db.query<DraftPartCandidate>(
     `SELECT p.id, p.code, p.name, p.stock_unit, p.manufacturer_part_number
@@ -146,8 +152,8 @@ async function siteCatalogueParts(
      WHERE p.deleted_at IS NULL
        AND p.organisation_id = s.organisation_id
        AND (p.site_id IS NULL OR p.site_id = s.id)
-     ORDER BY lower(p.name), p.id`,
-    [site],
+     ${lockIds ? "AND p.id = ANY($2::uuid[]) ORDER BY p.id FOR SHARE OF p" : "ORDER BY lower(p.name), p.id"}`,
+    lockIds ? [site, lockIds] : [site],
   );
   return result.rows.map((row) => ({
     ...row,
@@ -213,6 +219,10 @@ const object = (raw: unknown): raw is Record<string, unknown> =>
 const uuid = (value: unknown): value is string =>
   typeof value === "string" && UUID.test(value);
 const bad = (field: string): PmDraftError => ({ error: "bad_request", field });
+const partChanged = (field: PmDraftKey): PmDraftError => ({
+  error: "pm_draft_part_changed",
+  field,
+});
 
 /** A value the planner typed on New PM before asking Hum. */
 interface Typed {
@@ -666,6 +676,7 @@ export function createPmDraftsService({
           return bad("decision");
         const locked = await lockDraft(tx.client, site, id, raw.revision);
         if ("error" in locked) return locked;
+        const fields = fieldsOf(locked.row);
         const part = field.startsWith("parts.");
         if (part && decision === "confirm") return bad("value");
         let nextValue = value;
@@ -679,14 +690,22 @@ export function createPmDraftsService({
               problem: "part_not_found",
             };
           if (!resolved) return bad("value");
+          if (isLinkedPlannedPart(resolved)) {
+            const previous = fields.find((f) => f.key === field)?.value;
+            const staleLink =
+              isLinkedPlannedPart(previous) &&
+              previous.part_id === resolved.part_id &&
+              !sameDraftPartChoice(previous, resolved);
+            if (isLinkedPlannedPart(value)) {
+              if (!sameDraftPartChoice(value, resolved))
+                return partChanged(field);
+            } else if (staleLink || (object(value) && "stock_unit" in value)) {
+              return partChanged(field);
+            }
+          }
           nextValue = resolved;
         }
-        const made = pmDraftDecision(
-          fieldsOf(locked.row),
-          field,
-          decision,
-          nextValue,
-        );
+        const made = pmDraftDecision(fields, field, decision, nextValue);
         if (!made) return bad("value");
         await actAs(tx, who.held, "buildPms");
         await createRecord(tx, "pm_ai_field", {
@@ -733,6 +752,32 @@ export function createPmDraftsService({
               error: "pm_draft_part_unlinked",
               fields: unlinked,
             });
+          const linked = fields.flatMap(({ key, value }) =>
+            key.startsWith("parts.") && isLinkedPlannedPart(value)
+              ? [{ key, value }]
+              : [],
+          );
+          if (linked.length > 0) {
+            const catalogue = await siteCatalogueParts(
+              tx.client,
+              site,
+              linked.map(({ value }) => value.part_id),
+            );
+            for (const { key, value } of linked) {
+              const current = resolveDraftPartInput(value, catalogue);
+              if (current === "part_not_found")
+                throw new Refused({
+                  error: "bad_request",
+                  field: key,
+                  problem: "part_not_found",
+                });
+              if (
+                !isLinkedPlannedPart(current) ||
+                !sameDraftPartChoice(value, current)
+              )
+                throw new Refused(partChanged(key));
+            }
+          }
           await actAs(tx, who.held, "buildPms");
           if (procedure_id)
             await createRecord(tx, "pm_procedure", {

@@ -32,6 +32,8 @@ export const session = {
   "session.pm-part-choice.unavailable": "Could not load the catalogue.",
   "session.pm-part-choice.stale":
     "This item is no longer available. Choose another item.",
+  "session.pm-part-choice.changed":
+    "This catalogue item changed. Confirm the current item and quantity.",
   "session.pm-part-choice.quantity": "Quantity",
   "session.pm-part-choice.invalidQuantity":
     "Enter a positive quantity with up to three decimal places.",

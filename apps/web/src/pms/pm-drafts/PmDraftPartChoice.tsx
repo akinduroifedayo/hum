@@ -41,12 +41,17 @@ export function PmDraftPartChoice({
           {copy.original} · {part.original}
         </p>
       ) : null}
+      {part.previous ? (
+        <p>
+          {part.previous.part_code} · {pmPartLine(part.previous)}
+        </p>
+      ) : null}
       {part.linked ? (
         <p>
           {part.linked.part_code} · {pmPartLine(part.linked)}
         </p>
-      ) : part.stale ? (
-        <p className="at-error">{copy.stale}</p>
+      ) : part.warning ? (
+        <p className="at-error">{part.warning}</p>
       ) : part.suggestion ? (
         <p>
           {copy.suggested} · {part.suggestion.part_code} ·{" "}

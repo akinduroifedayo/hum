@@ -145,6 +145,7 @@ export function reviewRefusal(
     case "pm_asset_retired":
       return { kind: "gone", message: pmDraftErrorText(error) ?? "" };
     case "pm_draft_part_unlinked":
+    case "pm_draft_part_changed":
     case "pm_draft_changed":
     case "pm_draft_decided":
       return {

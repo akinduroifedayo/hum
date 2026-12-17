@@ -1,7 +1,9 @@
 import { t } from "@hum/i18n/session";
 import {
+  type DraftPartMatch,
   type DraftPartSuggestion,
   type PmDraftKey,
+  sameDraftPartChoice,
   unlinkedDraftPartKeys,
 } from "./pm-ai-draft.ts";
 import {
@@ -12,7 +14,7 @@ import {
   readPlannedParts,
 } from "./pm-carries.ts";
 import { pmPartLine } from "./pm-contents.ts";
-import type { PmDraftView } from "./pm-draft-review.ts";
+import type { PmDraftError, PmDraftView } from "./pm-draft-review.ts";
 
 export const pmPartChoiceCopy = {
   get choose() {
@@ -63,6 +65,9 @@ export const pmPartChoiceCopy = {
   get stale() {
     return t("session.pm-part-choice.stale");
   },
+  get changed() {
+    return t("session.pm-part-choice.changed");
+  },
   get quantity() {
     return t("session.pm-part-choice.quantity");
   },
@@ -72,6 +77,12 @@ export const pmPartChoiceCopy = {
   remaining: (count: number) =>
     t("session.pm-part-choice.remaining", { count }),
 };
+
+export function pmDraftPartRefusal(error: PmDraftError): string | null {
+  if (error.error === "pm_draft_part_changed") return pmPartChoiceCopy.changed;
+  if (error.problem === "part_not_found") return pmPartChoiceCopy.stale;
+  return null;
+}
 
 export function pmPartChoice(
   item: DraftPartSuggestion,
@@ -103,13 +114,23 @@ export function unresolvedPmPartChoices(view: PmDraftView): PmDraftKey[] {
       !isLinkedPlannedPart(field.value)
     )
       return [];
-    const match = view.part_matches[field.key];
-    return match?.status === "matched" &&
-      match.matched_by === "linked" &&
-      match.part_id === field.value.part_id
-      ? []
-      : [field.key];
+    return staleDraftPartChoice(field.value, view.part_matches[field.key])
+      ? [field.key]
+      : [];
   });
+}
+
+function staleDraftPartChoice(
+  value: LinkedPlannedPart,
+  match: DraftPartMatch | undefined,
+): "unavailable" | "changed" | null {
+  if (
+    match?.status !== "matched" ||
+    match.matched_by !== "linked" ||
+    match.part_id !== value.part_id
+  )
+    return "unavailable";
+  return sameDraftPartChoice(value, match) ? null : "changed";
 }
 
 export function pmDraftPartChoice(view: PmDraftView, key: PmDraftKey) {
@@ -119,11 +140,7 @@ export function pmDraftPartChoice(view: PmDraftView, key: PmDraftKey) {
   const needsDecision = field?.ai_value != null && field.state !== "edited";
   const match = view.part_matches?.[key];
   const stale =
-    value !== null &&
-    view.part_matches !== undefined &&
-    (match?.status !== "matched" ||
-      match.matched_by !== "linked" ||
-      match.part_id !== value.part_id);
+    value && view.part_matches ? staleDraftPartChoice(value, match) : null;
   const original = readPlannedParts([field?.ai_value ?? (value ? null : raw)]);
   const saved = readPlannedParts([raw]);
   const originalLine = isPmCarriesRefusal(original) ? null : original[0];
@@ -135,7 +152,16 @@ export function pmDraftPartChoice(view: PmDraftView, key: PmDraftKey) {
         : null,
     quantity: isPmCarriesRefusal(saved) ? "" : String(saved[0]?.quantity ?? ""),
     linked: stale || needsDecision ? null : value,
-    suggestion: needsDecision && match?.status === "matched" ? match : null,
-    stale,
+    previous: stale === "changed" ? value : null,
+    suggestion:
+      (needsDecision || stale === "changed") && match?.status === "matched"
+        ? match
+        : null,
+    warning:
+      stale === "changed"
+        ? pmPartChoiceCopy.changed
+        : stale === "unavailable"
+          ? pmPartChoiceCopy.stale
+          : null,
   };
 }

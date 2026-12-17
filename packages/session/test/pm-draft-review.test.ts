@@ -646,8 +646,9 @@ test("requires a decision on a unique part match, preserves its wording and catc
     original: "2 × Filter AF-220",
     quantity: "2",
     linked: null,
+    previous: null,
     suggestion: suggested,
-    stale: false,
+    warning: null,
   });
   const chosen = pmPartChoice(item, "2,5");
   assert.deepEqual(chosen, { ...item, quantity: 2.5 });
@@ -656,6 +657,31 @@ test("requires a decision on a unique part match, preserves its wording and catc
   assert.deepEqual(
     unresolvedPmPartChoices(withPart("edited", chosen, linked)),
     [],
+  );
+  const changed = { ...linked, stock_unit: "box of 12" };
+  const stale = withPart("edited", chosen, changed);
+  assert.deepEqual(unresolvedPmPartChoices(stale), ["parts.1"]);
+  assert.deepEqual(pmDraftPartChoice(stale, "parts.1"), {
+    original: "2 × Filter AF-220",
+    quantity: "2.5",
+    linked: null,
+    previous: chosen,
+    suggestion: changed,
+    warning:
+      "This catalogue item changed. Confirm the current item and quantity.",
+  });
+  assert.deepEqual(
+    unresolvedPmPartChoices(withPart("added", chosen, changed, null)),
+    ["parts.1"],
+  );
+  assert.deepEqual(
+    parsePmDraftError({ error: "pm_draft_part_changed", field: "parts.1" }),
+    {
+      error: "pm_draft_part_changed",
+      field: "parts.1",
+      index: null,
+      problem: null,
+    },
   );
   assert.deepEqual(unresolvedPmPartChoices(withPart("edited", chosen, null)), [
     "parts.1",
