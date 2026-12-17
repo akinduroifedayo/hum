@@ -150,3 +150,14 @@ export function openingBalanceFormats(currency: string) {
   const quantity = new Intl.NumberFormat("en", { maximumFractionDigits: 3 });
   return { money: money.format, quantity: quantity.format };
 }
+
+export function openingBalanceDate(
+  postedAt: string,
+  timeZone?: string,
+): string {
+  return new Intl.DateTimeFormat("en", {
+    dateStyle: "medium",
+    timeStyle: "short",
+    timeZone,
+  }).format(new Date(postedAt));
+}

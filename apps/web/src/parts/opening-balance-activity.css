@@ -1,0 +1,75 @@
+.opening-balance-activity,
+.opening-balance-detail {
+  display: grid;
+  gap: var(--space-md);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.opening-balance-row {
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-md);
+  background: var(--bg-elevated);
+}
+
+.opening-balance-row summary {
+  padding: var(--space-md);
+  cursor: pointer;
+}
+
+.opening-balance-row summary:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.opening-balance-row time {
+  display: block;
+  color: var(--text-secondary);
+}
+
+.opening-balance-detail {
+  padding: var(--space-md);
+  border-top: 1px solid var(--border-hairline);
+}
+
+.opening-balance-detail h3,
+.opening-balance-amounts,
+.opening-balance-amounts dd,
+.opening-balance-detail ul {
+  margin: 0;
+}
+
+.opening-balance-amounts,
+.opening-balance-detail li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm) var(--space-lg);
+}
+
+.opening-balance-amounts dt {
+  color: var(--text-secondary);
+}
+
+.opening-balance-amounts dd,
+.opening-balance-equation {
+  font-family: var(--font-mono);
+}
+
+.opening-balance-detail ul {
+  padding: 0;
+  list-style: none;
+}
+
+.opening-balance-detail li {
+  padding-block: var(--space-sm);
+  border-bottom: 1px solid var(--border-hairline);
+}
+
+.opening-balance-status {
+  min-height: var(--space-2xl);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+  color: var(--text-secondary);
+}

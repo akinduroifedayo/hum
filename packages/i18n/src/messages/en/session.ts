@@ -3,6 +3,16 @@ import type { Catalog } from "../../index.ts";
 // English words for the session surface, keyed "session.<area>.<what>". Keys never
 // change meaning: give changed words a new key so translations can't go stale.
 export const session = {
+  "session.openingBalance.title": "Opening balance",
+  "session.openingBalance.value": "Site opening value",
+  "session.openingBalance.average": "Average per stock unit",
+  "session.openingBalance.quantity": "{quantity} {unit}",
+  "session.openingBalance.line": "{quantity} × {cost} = {value}",
+  "session.openingBalance.loading": "Loading opening balances…",
+  "session.openingBalance.offline": "Opening balances are unavailable offline.",
+  "session.openingBalance.cached": "Offline · Last read opening balances",
+  "session.openingBalance.failed": "Couldn’t read opening balances.",
+  "session.openingBalance.retry": "Try again",
   "session.pm.build":
     "Build, change and switch PMs and routes on or off; approve an AI-drafted PM",
   "session.pm.skip": "Skip a PM cycle, with a reason",
