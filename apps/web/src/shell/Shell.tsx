@@ -919,6 +919,28 @@ export function Shell({
     if (page !== "notification-settings") setNotificationsBack(page);
     setPage("notifications");
   };
+  // Until Purchases has its own page, land on the approval itself, never work request triage.
+  const [purchaseNotice, setPurchaseNotice] = useState<{
+    siteId: string;
+    notificationId: string;
+  } | null>(null);
+  useEffect(() => {
+    if (!purchaseNotice) return;
+    const { feed } = notifications;
+    if (
+      page === "notifications" &&
+      site.id === purchaseNotice.siteId &&
+      feed.filter === "all"
+    ) {
+      if (feed.load === "loading") return;
+      document
+        .querySelector<HTMLButtonElement>(
+          `.notif-page [data-notification-id="${CSS.escape(purchaseNotice.notificationId)}"]`,
+        )
+        ?.focus();
+    }
+    setPurchaseNotice(null);
+  }, [purchaseNotice, page, site.id, notifications.feed]);
   const openTarget = (target: RecordTarget) => {
     switch (target.kind) {
       case "work_order":
@@ -956,6 +978,14 @@ export function Shell({
         else showNotifications();
         return;
       }
+      case "purchase_request":
+        notifications.setFilter("all");
+        setPurchaseNotice({
+          siteId: site.id,
+          notificationId: target.notificationId,
+        });
+        showNotifications();
+        return;
       case "conflicts":
         openInbox(null);
         return;

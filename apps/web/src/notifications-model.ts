@@ -1,8 +1,8 @@
 import {
   isRole,
+  type NotificationEventRecord,
   type NotificationFilter,
   type NotificationKind,
-  type NotificationRecord,
   type NotificationWhatParams,
   notificationWhat,
   roleName,
@@ -288,13 +288,14 @@ export type RecordTarget =
   | { kind: "equipment_flag"; id: string; list: "handle" | "yours" }
   /** A mention's row lands on its comment (#706); `commentId` is absent otherwise. */
   | { kind: "request"; id: string; commentId?: string }
+  | { kind: "purchase_request"; id: string; notificationId: string }
   | { kind: "conflicts" }
   /** No web screen opens this record yet: the full notifications list. */
   | { kind: "notifications" };
 
 /** One entry per record table, so a new table can't ship without a target. */
 const RECORD_TARGETS: {
-  [Table in NotificationRecord]: (row: NotificationView) => RecordTarget;
+  [Table in NotificationEventRecord]: (row: NotificationView) => RecordTarget;
 } = {
   work_order: (row) => ({ kind: "work_order", id: row.record_id }),
   document: (row) => ({ kind: "document", id: row.record_id }),
@@ -310,6 +311,12 @@ const RECORD_TARGETS: {
     id: row.record_id,
     ...(row.comment_id ? { commentId: row.comment_id } : {}),
   }),
+  purchase_request: (row) => ({
+    kind: "purchase_request",
+    id: row.record_id,
+    notificationId: row.id,
+  }),
+  purchase_order: () => ({ kind: "notifications" }),
   sync_conflict: () => ({ kind: "conflicts" }),
   pm: () => ({ kind: "notifications" }),
   meter_reading: () => ({ kind: "notifications" }),
@@ -334,12 +341,14 @@ export function itemOpen(
   return item.comment_id ? { ...row, comment_id: item.comment_id } : null;
 }
 
-function isNotificationRecord(table: string): table is NotificationRecord {
+function isNotificationEventRecord(
+  table: string,
+): table is NotificationEventRecord {
   return Object.hasOwn(RECORD_TARGETS, table);
 }
 
 export function recordTarget(row: NotificationView): RecordTarget {
-  return isNotificationRecord(row.record_table)
+  return isNotificationEventRecord(row.record_table)
     ? RECORD_TARGETS[row.record_table](row)
     : { kind: "notifications" };
 }

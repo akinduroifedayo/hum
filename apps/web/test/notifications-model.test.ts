@@ -437,6 +437,30 @@ describe("opening the record", () => {
     }
   });
 
+  it("keeps purchase approvals distinct from work requests and sends plan changes to the job", () => {
+    assert.deepEqual(
+      recordTarget(
+        row({
+          id: "approval-1",
+          kind: "purchase_request_needs_approval",
+          record_table: "purchase_request",
+          record_id: "purchase-1",
+        }),
+      ),
+      {
+        kind: "purchase_request",
+        id: "purchase-1",
+        notificationId: "approval-1",
+      },
+    );
+    assert.deepEqual(
+      recordTarget(
+        row({ kind: "purchase_plan_changed", record_table: "work_order" }),
+      ),
+      { kind: "work_order", id: "wo-1" },
+    );
+  });
+
   it("gives every kind that makes a notification a target", () => {
     for (const kind of Object.keys(NOTIFICATION_EVENTS) as NotificationKind[]) {
       if (!makesNotification(kind)) continue;
