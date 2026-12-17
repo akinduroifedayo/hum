@@ -11,6 +11,7 @@ import {
   type VendorAnswer,
   type VendorSummary,
   vendorMoney,
+  vendorOfferCopy,
   vendorTerms,
   vendorTermsDraft,
   vendorTermsPreview,
@@ -298,16 +299,34 @@ test("an older offers snapshot cannot undo a confirmed preference", async () => 
   assert.equal(state.selectedId, "River");
 });
 
-test("vendor prices keep fractional digits on number-only phone formatters", (t) => {
-  const format = Intl.NumberFormat.prototype.formatToParts;
+test("phone vendor prices need only format with numeric inputs", (t) => {
+  const Native = Intl.NumberFormat;
   t.mock.method(
-    Intl.NumberFormat.prototype,
-    "formatToParts",
-    function (this: Intl.NumberFormat, value: number) {
-      assert.equal(typeof value, "number");
-      return format.call(this, value);
+    Intl,
+    "NumberFormat",
+    function PhoneNumberFormat(...args: ConstructorParameters<typeof Native>) {
+      const formatter = new Native(...args);
+      return {
+        format(value: number) {
+          assert.equal(typeof value, "number");
+          return formatter.format(value);
+        },
+      };
     },
   );
+  const north = vendorOfferCopy(offer("North", "60.00", 12), "seal");
+  assert.equal(north.pack, "$60.00 per box of 12 seal");
+  assert.equal(north.unit, "$5.00 per seal");
+  assert.equal(
+    vendorOfferCopy(offer("River", "36.00", 6), "seal").unit,
+    "$6.00 per seal",
+  );
+  assert.equal(
+    vendorOfferCopy(offer("Third", "1.00", 3), "seal").unit,
+    "About $0.3333 per seal",
+  );
+  assert.equal(vendorMoney("0.000009765625", "USD"), "$0.000009765625");
+  assert.equal(vendorMoney("0.00", "USD"), "$0.00");
   assert.equal(vendorMoney("9999999999.99", "USD"), "$9,999,999,999.99");
   assert.equal(vendorMoney("0.3333", "EUR"), "€0.3333");
 });

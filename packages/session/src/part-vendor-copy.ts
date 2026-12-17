@@ -79,9 +79,8 @@ export function vendorMoney(amount: string, currency: string) {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   })
-    .formatToParts(Number(whole ?? "0"))
-    .map((part) => (part.type === "fraction" ? fraction : part.value))
-    .join("");
+    .format(Number(whole ?? "0"))
+    .replace(".00", `.${fraction}`);
 }
 
 export function vendorUnitPrice(
