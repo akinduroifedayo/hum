@@ -188,6 +188,20 @@ export function readinessStored(
   );
 }
 
+/** Apply the synced stock override to the applicable check, keeping the manual mark. */
+export function readinessWithPartsStock(
+  checks: Readiness,
+  met: unknown,
+): ReadinessCheck[] {
+  return checks.map((check) =>
+    check.check === "parts_kitted" &&
+    typeof met === "boolean" &&
+    check.met !== met
+      ? { ...check, met }
+      : check,
+  );
+}
+
 export function unmetChecks(readiness: Readiness): ReadinessCheckName[] {
   return readiness.filter((c) => !c.met).map((c) => c.check);
 }

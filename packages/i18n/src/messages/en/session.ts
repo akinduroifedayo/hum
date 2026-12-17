@@ -717,6 +717,10 @@ export const session = {
     "Add and edit shared vendors",
   "session.roles.permissions.bookOpeningBalances.specLabel":
     "Book opening stock balances",
+  "session.roles.permissions.reserveParts.specLabel":
+    "Reserve parts for a work order",
+  "session.roles.permissions.movePartReservations.specLabel":
+    "Move a part reservation to another work order",
   "session.roles.permissions.printQrLabels.specLabel": "Print QR labels",
   "session.roles.permissions.seeAuditTrail.specLabel":
     "See the audit trail on a record",
@@ -1193,6 +1197,9 @@ export const session = {
   "session.notifications.what.partVendorUpdated": "Part vendor terms updated",
   "session.notifications.what.partOpeningBalancePosted":
     "Opening stock balance booked",
+  "session.notifications.what.workPartsReserved": "Parts reserved for work",
+  "session.notifications.what.workPartsMoved": "Part reservation moved",
+  "session.notifications.what.workPartsShort": "Work order short of parts",
   "session.agentProposals.field.title": "Title",
   "session.agentProposals.field.workType": "Work type",
   "session.agentProposals.field.subType": "Sub-type",

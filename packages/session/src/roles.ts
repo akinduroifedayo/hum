@@ -111,6 +111,18 @@ export const permissions = perLanguage(
         specLabel: t("session.roles.permissions.bookOpeningBalances.specLabel"),
         allowed: ["Storekeeper", "Manager", "Admin"],
       },
+      reserveParts: {
+        specLabel: t("session.roles.permissions.reserveParts.specLabel"),
+        allowed: ["Planner"],
+        specRule: "Parts rule 2",
+      },
+      movePartReservations: {
+        specLabel: t(
+          "session.roles.permissions.movePartReservations.specLabel",
+        ),
+        allowed: ["Planner"],
+        specRule: "Parts rule 2",
+      },
       printQrLabels: {
         specLabel: t("session.roles.permissions.printQrLabels.specLabel"),
         allowed: roles.filter((r) => r !== "Requester" && r !== "Viewer"),

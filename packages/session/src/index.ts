@@ -42,6 +42,7 @@ export * from "./notification-settings-copy.ts";
 export * from "./notifications.ts";
 export * from "./opening-balance-activity.ts";
 export * from "./other-cost.ts";
+export * from "./part-reservation-command.ts";
 export * from "./part-vendor-copy.ts";
 export * from "./part-vendor-fields.ts";
 export * from "./part-vendor-state.ts";

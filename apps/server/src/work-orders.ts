@@ -2,7 +2,6 @@ import { isDeepStrictEqual } from "node:util";
 import { type ActorTx, createRecord, updateRecord, withActor } from "@hum/db";
 import {
   type AssetWorkView,
-  applyReadiness,
   type CloseOut,
   type CloseOutChanges,
   type CloseOutCommand,
@@ -37,6 +36,7 @@ import {
   type NewWorkOrder,
   nextStatus,
   optionalText,
+  type PartReservationCommand,
   type PlanChanges,
   PmScheduleError,
   type Priority,
@@ -118,6 +118,11 @@ import {
   emitWorkOrderCreated,
   readWorkPlan,
 } from "./events.ts";
+import {
+  applyPartReservationCommand,
+  readPartReservations,
+  setReserveAsKitted,
+} from "./part-reservation-store.ts";
 import { checkPmCompletion, endPmWorkOrder } from "./pms.ts";
 import {
   createScheduleService,
@@ -131,6 +136,7 @@ import {
   createWeekLockService,
   type WeekLockService,
 } from "./week-lock.ts";
+import { effectiveWorkOrderReadiness } from "./work-order-readiness.ts";
 import {
   applyHoldCommand,
   applyTimeEntry,
@@ -177,6 +183,26 @@ export interface WorkOrdersService extends ScheduleService, WeekLockService {
     id: string,
     command: WorkOrderCommand,
   ): Promise<WorkOrderDetail | WorkOrderError>;
+  partReservations(
+    personId: string,
+    id: string,
+  ): ReturnType<typeof readPartReservations>;
+  setReserveAsKitted(
+    personId: string,
+    siteId: string,
+    enabled: boolean,
+  ): ReturnType<typeof setReserveAsKitted>;
+  changePartReservations(
+    personId: string,
+    id: string,
+    command: PartReservationCommand,
+    preview?: boolean,
+  ): Promise<
+    Exclude<
+      Awaited<ReturnType<typeof applyPartReservationCommand>>,
+      { error: "wrong_site" }
+    >
+  >;
   /** The person's own time: a timer start or stop, or time added by hand (#158). */
   logTime(
     personId: string,
@@ -286,7 +312,7 @@ const COLUMNS = `w.id, w.site_id, w.code, w.asset_id, w.location_id, w.title,
   (SELECT (x.schedule #>> '{open,asset_paused}')::boolean FROM pm x
     WHERE x.id = w.pm_id
       AND (x.schedule #>> '{open,cycle}')::int = w.pm_cycle_index) AS pm_asset_paused,
-  w.readiness, w.unplanned, w.follow_up_of, w.follow_up_step_id, w.created_by, w.created_at, w.version, w.field_versions`;
+  w.readiness, w.parts_kitted_stock_met, w.unplanned, w.follow_up_of, w.follow_up_step_id, w.created_by, w.created_at, w.version, w.field_versions`;
 
 const EVENT_COLUMNS = `e.id, e.site_id, e.work_order_id, e.kind, e.from_status,
   e.to_status, e.from_priority, e.to_priority, e.reason, e.reason_message_key, e.role, e.company_role,
@@ -856,12 +882,13 @@ export async function applyReadinessCommand(
   const readiness = readinessOf(current.readiness);
   const refused = readinessCommandProblem(current.status, readiness, command);
   if (refused) return { error: refused };
-  const next = applyReadiness(
-    readiness,
-    command,
-    { id: personId, name: "", role: null },
-    new Date().toISOString(),
-  );
+  const next = effectiveWorkOrderReadiness(readiness, {
+    manual: {
+      command,
+      actor: { id: personId, name: "", role: null },
+      at: new Date().toISOString(),
+    },
+  });
   const unchanged =
     next.length === readiness.length &&
     next.every(
@@ -879,6 +906,7 @@ export type WorkOrderCommand =
   | WorkOrderMove
   | PriorityChange
   | ReadinessCommand
+  | PartReservationCommand
   | HoldCommand;
 
 /** A work order command from the API or sync: a move, priority, readiness or hold change. */
@@ -892,6 +920,19 @@ export async function applyWorkOrderOrPriority(
   now: () => number = Date.now,
   drafting: CloseOutDrafting = NO_DRAFTING,
 ): Promise<{ row: WorkOrderRow } | WorkOrderCommandError> {
+  if (
+    command.kind === "reserve_part" ||
+    command.kind === "move_part_reservation"
+  ) {
+    const result = await applyPartReservationCommand(
+      tx,
+      personId,
+      id,
+      command,
+      { expectedSite: siteId, madeAt },
+    );
+    return "error" in result ? result : { row: await readRow(tx.client, id) };
+  }
   if (command.kind === "readiness_applies" || command.kind === "readiness_mark")
     return applyReadinessCommand(tx, personId, id, command, siteId, madeAt);
   if (command.kind === "priority")
@@ -1359,6 +1400,25 @@ export function createWorkOrdersService({
         );
         return "error" in updated ? updated : readDetail(tx.client, id);
       });
+    },
+
+    partReservations(personId, id) {
+      return readPartReservations(pool, personId, id);
+    },
+
+    setReserveAsKitted(personId, siteId, enabled) {
+      return write(personId, (tx) =>
+        setReserveAsKitted(tx, personId, siteId, enabled),
+      );
+    },
+
+    async changePartReservations(personId, id, command, preview = false) {
+      const result = await write(personId, (tx) =>
+        applyPartReservationCommand(tx, personId, id, command, { preview }),
+      );
+      return "error" in result && result.error === "wrong_site"
+        ? { error: "not_found" }
+        : result;
     },
 
     async command(personId, id, command) {

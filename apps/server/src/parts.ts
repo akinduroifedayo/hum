@@ -26,6 +26,10 @@ import {
   siteVisibleTo,
 } from "./access.ts";
 import { emitEvent } from "./events.ts";
+import { countsFrom, type StockCounts } from "./stock-counts.ts";
+import { roundQty } from "./stock-quantity.ts";
+
+export type { StockCounts } from "./stock-counts.ts";
 
 /**
  * Parts catalogue, storerooms, bins and placements (#1102, Parts 1–2, Sites 10).
@@ -38,13 +42,6 @@ import { emitEvent } from "./events.ts";
  */
 
 export type PartScope = "local" | "shared";
-
-export interface StockCounts {
-  on_hand: number;
-  reserved: number;
-  available: number;
-  on_order: number;
-}
 
 export interface PartBinView extends StockCounts {
   id: string;
@@ -280,26 +277,6 @@ export interface PartsService {
     assetTypeId: string,
     partId: string,
   ): Promise<AssetTypePartsView | PartsError>;
-}
-
-function roundQty(value: number): number {
-  return Math.round(value * 1000) / 1000;
-}
-
-function countsFrom(
-  onHand: number,
-  reserved: number,
-  onOrder: number,
-): StockCounts {
-  const oh = roundQty(onHand);
-  const res = roundQty(reserved);
-  const oo = roundQty(onOrder);
-  return {
-    on_hand: oh,
-    reserved: res,
-    available: roundQty(oh - res),
-    on_order: oo,
-  };
 }
 
 function zeroCounts(): StockCounts {

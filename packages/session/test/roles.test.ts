@@ -56,7 +56,7 @@ function parseRowLabel(raw: string): {
   if (scope && rest.length === 1 && ruled && /^Comments rule \d+$/.test(ruled))
     return { label, note: scope, rule: ruled };
   const workOrderRule =
-    /^(?:(.+), )?((?:WO|Comments) rule \d+(?:, #\d+)?)$/.exec(qualifier);
+    /^(?:(.+), )?((?:WO|Comments|Parts) rule \d+(?:, #\d+)?)$/.exec(qualifier);
   // A row with no rule keeps its whole qualifier as a note (#157's Crews & shifts row).
   if (!workOrderRule) return { label, note: qualifier };
   return { label, note: workOrderRule[1], rule: workOrderRule[2] };
