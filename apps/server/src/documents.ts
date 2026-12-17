@@ -147,8 +147,8 @@ export interface DocumentsService {
   note(
     personId: string,
     id: string,
-    input: { version_id: string; note: string },
-  ): Promise<DocumentDetail | DocumentError>;
+    input: { version_id: string; note: string; note_id?: string },
+  ): Promise<{ detail: DocumentDetail; created: boolean } | DocumentError>;
   /**
    * Approves a safety procedure's version (Doc rule 6). `digest` is the
    * media digest of the file the approver's client fetched and rendered:
@@ -304,7 +304,7 @@ export function readKeepOnPhones(body: unknown): boolean | DocumentError {
 
 export function readDocumentNote(
   body: unknown,
-): { version_id: string; note: string } | DocumentError {
+): { version_id: string; note: string; note_id?: string } | DocumentError {
   if (
     !isObject(body) ||
     typeof body.version_id !== "string" ||
@@ -312,6 +312,15 @@ export function readDocumentNote(
     typeof body.note !== "string"
   )
     return { error: "bad_request" };
+  if (body.note_id !== undefined) {
+    if (typeof body.note_id !== "string" || !UUID.test(body.note_id))
+      return { error: "bad_request" };
+    return {
+      version_id: body.version_id.toLowerCase(),
+      note: body.note,
+      note_id: body.note_id.toLowerCase(),
+    };
+  }
   return { version_id: body.version_id.toLowerCase(), note: body.note };
 }
 
@@ -1374,23 +1383,55 @@ export function createDocumentsService({
 
     async note(personId, id, input) {
       const problem = documentTextProblem(input.note, MAX_DOCUMENT_NOTE);
+      const trimmed = input.note.trim();
       return refusing(() =>
         withActor(pool, personId, async (tx) => {
           const found = await opened(tx.client, personId, id);
           if (!found) return { error: "not_found" } as const;
           if (!found.access.powers.note)
             return { error: "not_allowed" } as const;
+          if (input.note_id) {
+            await tx.client.query(
+              "SELECT pg_advisory_xact_lock(hashtextextended('document-note:' || $1::text, 0))",
+              [input.note_id],
+            );
+            const existing = await tx.client.query<{
+              document_id: string;
+              version_id: string;
+              note: string;
+              created_by: string;
+            }>(
+              `SELECT document_id::text, version_id::text, note, created_by
+               FROM document_note WHERE id = $1`,
+              [input.note_id],
+            );
+            const prior = existing.rows[0];
+            if (prior) {
+              if (
+                prior.created_by !== personId ||
+                prior.document_id !== id ||
+                prior.version_id !== input.version_id ||
+                prior.note !== trimmed
+              )
+                return { error: "note_taken" } as const;
+              return {
+                detail: await readDetail(tx.client, found.row, found.access),
+                created: false,
+              };
+            }
+          }
           if (found.row.archived_at)
             return { error: "document_archived" } as const;
           if (problem)
             return { error: "invalid", field: "note", problem } as const;
           await actIn(tx, found.row, found.access, "markDocumentNeedsUpdate");
           await createRecord(tx, "document_note", {
+            ...(input.note_id ? { id: input.note_id } : {}),
             organisation_id: found.row.organisation_id,
             site_id: found.row.site_id,
             document_id: id,
             version_id: input.version_id,
-            note: input.note.trim(),
+            note: trimmed,
           });
           const { site_id, organisation_id } = found.row;
           await emitEvent(tx, {
@@ -1400,7 +1441,10 @@ export function createDocumentsService({
               ? { siteId: null, organisationId: organisation_id }
               : { siteId: site_id }),
           });
-          return readDetail(tx.client, found.row, found.access);
+          return {
+            detail: await readDetail(tx.client, found.row, found.access),
+            created: true,
+          };
         }),
       );
     },

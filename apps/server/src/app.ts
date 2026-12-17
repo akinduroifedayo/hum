@@ -627,6 +627,7 @@ const DOCUMENT_STATUS = {
   part_hash_wrong: 400,
   document_digest_mismatch: 422,
   version_taken: 409,
+  note_taken: 409,
   work_order_changed: 409,
   invalid: 400,
   bad_request: 400,
@@ -3371,7 +3372,9 @@ export function createApp({
       if ("answer" in req) return req.answer;
       const input = readDocumentNote(await readBody(c));
       if ("error" in input) return documentError(c, input);
-      return answer(c, await documents.note(req.personId, req.id, input), 201);
+      const result = await documents.note(req.personId, req.id, input);
+      if ("error" in result) return documentError(c, result);
+      return c.json(result.detail, result.created ? 201 : 200);
     });
 
     app.get("/api/document-versions/:id/parts", async (c) => {

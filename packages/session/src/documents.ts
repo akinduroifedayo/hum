@@ -421,6 +421,7 @@ export type DocumentError =
   | { error: "not_allowed" }
   | { error: "bad_request" }
   | { error: "version_taken" }
+  | { error: "note_taken" }
   /** Use vN: the issued version isn't the one the Planner saw. */
   | { error: "work_order_changed" }
   /** Use vN after work started: the work order keeps `issued_number`. */
