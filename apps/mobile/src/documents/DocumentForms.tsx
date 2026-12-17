@@ -26,6 +26,8 @@ import {
   uploadDocument,
 } from "./model.ts";
 import {
+  captureDocumentNoteStamp,
+  type DocumentNoteStamp,
   noteRefusalReason,
   offlineNoteCopy,
   queueOfflineDocumentNote,
@@ -320,29 +322,38 @@ export function DocumentNoteForm({
   const [note, setNote] = useState(initialNote);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const pendingNoteId = useRef<string | null>(null);
+  const pendingNote = useRef<{ id: string; stamp: DocumentNoteStamp } | null>(
+    null,
+  );
   const canQueueOffline = siteCode !== undefined;
 
   function changeNote(next: string) {
-    pendingNoteId.current = null;
+    pendingNote.current = null;
     setNote(next);
   }
 
-  async function saveLocally(noteId: string, trimmed: string) {
+  async function saveLocally(
+    noteId: string,
+    trimmed: string,
+    stamp: DocumentNoteStamp,
+  ) {
     if (!siteCode) return false;
     const saved = replacingNoteId
       ? await replaceRefusedDocumentNote(replacingNoteId, trimmed, noteId)
-      : await queueOfflineDocumentNote({
-          noteId,
-          documentId: document.id,
-          documentTitle: document.title,
-          owner: document.owner,
-          versionId: file.id,
-          versionNumber: file.number,
-          note: trimmed,
-          siteCode,
-          authorName: authorName ?? "",
-        });
+      : await queueOfflineDocumentNote(
+          {
+            noteId,
+            documentId: document.id,
+            documentTitle: document.title,
+            owner: document.owner,
+            versionId: file.id,
+            versionNumber: file.number,
+            note: trimmed,
+            siteCode,
+            authorName: authorName ?? "",
+          },
+          stamp,
+        );
     return saved !== null;
   }
 
@@ -350,14 +361,19 @@ export function DocumentNoteForm({
     if (busy || documentTextProblem(note, MAX_DOCUMENT_NOTE)) return;
     if (!online && !canQueueOffline) return;
     const trimmed = note.trim();
-    const noteId = pendingNoteId.current ?? newDeviceId();
-    pendingNoteId.current = noteId;
+    pendingNote.current ??= {
+      id: newDeviceId(),
+      stamp: captureDocumentNoteStamp(),
+    };
+    const { id: noteId, stamp } = pendingNote.current;
     setBusy(true);
     onBusy(true);
     setProblem(null);
 
     if (!online || replacingNoteId) {
-      const queued = await saveLocally(noteId, trimmed).catch(() => false);
+      const queued = await saveLocally(noteId, trimmed, stamp).catch(
+        () => false,
+      );
       onBusy(false);
       setBusy(false);
       if (queued) onQueued?.();
@@ -365,7 +381,10 @@ export function DocumentNoteForm({
       return;
     }
 
-    const answer = await api.note(document.id, file.id, trimmed, noteId);
+    const answer = await api.note(document.id, file.id, trimmed, noteId, {
+      ...stamp,
+      siteCode,
+    });
     if (answer.kind === "ok") {
       onBusy(false);
       setBusy(false);
@@ -373,7 +392,9 @@ export function DocumentNoteForm({
       return;
     }
     if (answer.kind === "unreachable" && canQueueOffline) {
-      const queued = await saveLocally(noteId, trimmed).catch(() => false);
+      const queued = await saveLocally(noteId, trimmed, stamp).catch(
+        () => false,
+      );
       onBusy(false);
       setBusy(false);
       if (queued) {
@@ -384,7 +405,7 @@ export function DocumentNoteForm({
     onBusy(false);
     setBusy(false);
     if (answer.kind === "refused") {
-      pendingNoteId.current = null;
+      pendingNote.current = null;
       setProblem(
         answer.error.error === "not_allowed"
           ? t("mobile.documents.DocumentForms.DocumentNoteForm.submit")

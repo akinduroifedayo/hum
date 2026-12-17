@@ -6,6 +6,8 @@ import type {
   DocumentSummary,
   OwnerDocuments,
 } from "@hum/session";
+import { DeviceStore } from "@hum/sync/device";
+import { nodeSqliteDriver } from "@hum/sync/node-sqlite";
 import type { Answer } from "../src/auth/api.ts";
 import {
   documentsApi,
@@ -141,6 +143,11 @@ test("documentsApi and parsers support part owners, keep_on_phones, note_id and 
     note: "Tolerance changed",
     note_id: noteId,
   });
+  assert.equal((await api.note("doc-1", "ver-1", "Online note")).kind, "ok");
+  assert.deepEqual(seen[2]?.body, {
+    version_id: "ver-1",
+    note: "Online note",
+  });
 
   const parsedOwner = parseOwnerDocuments({
     owner: partOwner,
@@ -203,12 +210,16 @@ test("model formats part technical document provenance, phone availability and o
   assert.equal(fallback.powers.note, true);
 });
 
-test("offline notes persist across restarts, replay once with the same rule 18 noteId after retries", async () => {
+test("restored sign-in replays a durable note with its original access and consumes the review receipt once", async (t) => {
   const shelf = memoryShelf();
-  const store1 = offlineDocumentNotes(shelf, "tech-1");
+  const phone = DeviceStore.open(nodeSqliteDriver(":memory:"));
+  t.after(() => phone.close());
+  phone.applyPull({ sites: [], pages: [], access: 0 });
+  const readAccess = () => phone.access();
+  const store1 = offlineDocumentNotes(shelf, "tech-1", readAccess);
   const noteId = "22222222-2222-4222-8222-222222222222";
 
-  await store1.enqueue({
+  const draft = {
     noteId,
     documentId: "doc-1",
     documentTitle: "Seal cross-section",
@@ -218,41 +229,91 @@ test("offline notes persist across restarts, replay once with the same rule 18 n
     note: "  Lip width is 7 mm, not 8 mm  ",
     siteCode: "PLANT-A",
     authorName: "Tech Sam",
-  });
+  };
+  const saved = await store1.enqueue(draft);
   assert.equal(store1.pendingCount(), 1);
-  assert.equal(store1.all()[0]?.note, "Lip width is 7 mm, not 8 mm");
+  assert.equal(new Date(saved.madeAt).toISOString(), saved.madeAt);
 
-  // Reload from durable shelf (simulates app restart)
-  const store2 = offlineDocumentNotes(shelf, "tech-1");
-  assert.equal(store2.pendingCount(), 1);
-  assert.equal(store2.all()[0]?.noteId, noteId);
-
-  // First replay attempt hits unreachable (network drop); note stays queued with same noteId
-  const sentIds: string[] = [];
-  await store2.replay(async (_docId, _verId, _text, id) => {
-    sentIds.push(id);
-    return { kind: "unreachable" };
-  });
-  assert.deepEqual(sentIds, [noteId]);
-  assert.equal(store2.pendingCount(), 1);
-  assert.equal(store2.all()[0]?.state, "queued");
-
-  // Second replay succeeds with the exact same noteId and clears the queue
-  let syncedDetail: DocumentDetail | null = null;
-  await store2.replay(
-    async (_docId, _verId, text, id) => {
-      sentIds.push(id);
-      assert.equal(text, "Lip width is 7 mm, not 8 mm");
-      return { kind: "ok", value: partDetail };
-    },
-    (detail) => {
-      syncedDetail = detail;
-    },
+  const sent: Array<{
+    url: string;
+    authorization: string | null;
+    body: unknown;
+  }> = [];
+  const apiFor = (token: string, status: number, value: unknown) =>
+    documentsApi("https://hum.example", token, {
+      fetch: async (url, init) => {
+        sent.push({
+          url,
+          authorization: new Headers(init.headers).get("authorization"),
+          body: JSON.parse(String(init.body)),
+        });
+        return Response.json(value, { status });
+      },
+    });
+  await store1.replay(
+    apiFor("ended-token", 401, { error: "session_ended" }).note,
   );
-  assert.deepEqual(sentIds, [noteId, noteId]);
-  assert.equal(store2.pendingCount(), 0);
-  assert.equal(store2.all().length, 0);
-  assert.equal((syncedDetail as DocumentDetail | null)?.id, "doc-1");
+  assert.equal(store1.all()[0]?.state, "queued");
+  store1.stop();
+
+  phone.applyPull({ sites: [], pages: [], access: 1 });
+  const restored = offlineDocumentNotes(shelf, "tech-1", readAccess);
+  assert.equal(restored.all()[0]?.personId, "tech-1");
+  assert.equal(restored.all()[0]?.authorName, "Tech Sam");
+  const held = apiFor("restored-token", 200, partDetail);
+  await restored.replay(held.note);
+  await restored.replay(held.note);
+  assert.equal(restored.pendingCount(), 0);
+  assert.deepEqual(restored.readDetailCache("PLANT-A", "doc-1")?.notes, []);
+  assert.equal(offlineDocumentNotes(shelf, "tech-1").all().length, 0);
+
+  const originalBody = {
+    version_id: "ver-1",
+    note: "Lip width is 7 mm, not 8 mm",
+    note_id: noteId,
+    access: 0,
+    site_code: "PLANT-A",
+    made_at: saved.madeAt,
+  };
+  assert.deepEqual(sent, [
+    {
+      url: "https://hum.example/api/documents/doc-1/notes",
+      authorization: "Bearer ended-token",
+      body: originalBody,
+    },
+    {
+      url: "https://hum.example/api/documents/doc-1/notes",
+      authorization: "Bearer restored-token",
+      body: originalBody,
+    },
+  ]);
+
+  const fresh = await restored.enqueue({
+    ...draft,
+    noteId: "11111111-1111-4111-8111-111111111111",
+    note: "Seal specification changed",
+  });
+  const liveNote = {
+    id: fresh.noteId,
+    note: fresh.note,
+    version_number: 2,
+    created_at: fresh.madeAt,
+    created_by_name: "Tech Sam",
+  };
+  await restored.replay(
+    apiFor("restored-token", 201, { ...partDetail, notes: [liveNote] }).note,
+  );
+  assert.deepEqual(sent[2]?.body, {
+    ...originalBody,
+    note_id: fresh.noteId,
+    note: fresh.note,
+    access: 1,
+    made_at: fresh.madeAt,
+  });
+  assert.equal(restored.pendingCount(), 0);
+  assert.deepEqual(restored.readDetailCache("PLANT-A", "doc-1")?.notes, [
+    liveNote,
+  ]);
 });
 
 test("refused offline notes preserve exact text for #57 review, do not auto-retry, and support edit+retry or discard", async () => {
@@ -425,5 +486,23 @@ test("failed local writes are never presented as saved and a dropped connection 
     throw new Error("connection lost");
   });
   assert.equal(store1.all()[0]?.state, "queued");
-  assert.equal(offlineDocumentNotes(shelf, "tech-1").all()[0]?.noteId, noteId);
+  const reopened = offlineDocumentNotes(shelf, "tech-1", () => ({ access: 2 }));
+  const draft = reopened.all()[0];
+  assert.equal(draft?.noteId, noteId);
+  let request: unknown;
+  const api = documentsApi("https://hum.example", "restored-token", {
+    fetch: async (_url, init) => {
+      request = JSON.parse(String(init.body));
+      return Response.json(partDetail);
+    },
+  });
+  await reopened.replay(api.note);
+  assert.deepEqual(request, {
+    version_id: "ver-1",
+    note: "Lip width is 7 mm, not 8 mm",
+    note_id: noteId,
+    site_code: "PLANT-A",
+    made_at: draft?.madeAt,
+  });
+  assert.equal(reopened.pendingCount(), 0);
 });

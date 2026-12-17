@@ -3249,7 +3249,11 @@ export function createApp({
       const id = c.req.param("id") ?? "";
       if (!UUID.test(id))
         return { answer: documentError(c, { error: "not_found" }) };
-      return { personId: who.identity.person_id, id: id.toLowerCase() };
+      return {
+        personId: who.identity.person_id,
+        identity: who.identity,
+        id: id.toLowerCase(),
+      };
     };
     const answer = (
       c: Context,
@@ -3372,7 +3376,9 @@ export function createApp({
       if ("answer" in req) return req.answer;
       const input = readDocumentNote(await readBody(c));
       if ("error" in input) return documentError(c, input);
-      const result = await documents.note(req.personId, req.id, input);
+      const result = await documents.note(req.identity, req.id, input);
+      if ("error" in result && result.error === "signed_out")
+        return deny(c, { error: "signed_out" }, 401);
       if ("error" in result) return documentError(c, result);
       return c.json(result.detail, result.created ? 201 : 200);
     });

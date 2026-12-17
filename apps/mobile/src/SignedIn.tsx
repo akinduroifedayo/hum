@@ -470,6 +470,7 @@ export function SignedIn({
       personId,
       token,
       send: credentialFetch(server, devBuild),
+      readAccess: () => opened.access(),
     });
     refreshKeptDocuments.current = keptDocuments.refresh;
     const transport = httpTransport({

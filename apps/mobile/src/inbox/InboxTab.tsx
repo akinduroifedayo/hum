@@ -541,7 +541,10 @@ function LateSection({
 }
 
 function lateName(item: LateItem): string {
-  const sent = item.entry.fields.name;
+  const sent =
+    item.entry.table_name === "document_note"
+      ? item.entry.fields.title
+      : item.entry.fields.name;
   return (
     item.record?.name || (typeof sent === "string" ? sent : copy.newRecord)
   );
@@ -1185,7 +1188,13 @@ function KindTile({ table }: { table: string | null }) {
       ]}
     >
       <Icon
-        name={table === "location" ? "pin" : "assets-tile"}
+        name={
+          table === "document_note"
+            ? "document-file"
+            : table === "location"
+              ? "pin"
+              : "assets-tile"
+        }
         size={20}
         color={colors.textSecondary}
       />

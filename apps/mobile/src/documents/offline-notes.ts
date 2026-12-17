@@ -45,6 +45,7 @@ export interface OfflineDocumentNote {
   personId: string;
   authorName: string;
   madeAt: string;
+  access?: number;
   state: OfflineDocumentNoteState;
   refusal: OfflineDocumentNoteRefusal | null;
 }
@@ -59,8 +60,9 @@ export interface NewOfflineDocumentNote {
   note: string;
   siteCode: string;
   authorName: string;
-  madeAt?: string;
 }
+
+export type DocumentNoteStamp = Pick<OfflineDocumentNote, "madeAt" | "access">;
 
 export interface NoteShelf {
   text(name: string): string | null;
@@ -73,6 +75,7 @@ export type SendDocumentNote = (
   versionId: string,
   note: string,
   noteId: string,
+  origin: DocumentNoteStamp & { siteCode: string },
 ) => Promise<Answer<DocumentDetail, DocumentError>>;
 
 export type CachedOwnerList =
@@ -201,7 +204,15 @@ function readStoredCache(shelf: NoteShelf): CachedSnapshot {
   }
 }
 
-export function offlineDocumentNotes(shelf: NoteShelf, personId: string) {
+export function offlineDocumentNotes(
+  shelf: NoteShelf,
+  personId: string,
+  readAccess?: () => { access?: number },
+) {
+  const stamp = (): DocumentNoteStamp => ({
+    ...readAccess?.(),
+    madeAt: new Date().toISOString(),
+  });
   let items: OfflineDocumentNote[] = readStoredNotes(shelf, personId);
   let snapshot: readonly OfflineDocumentNote[] = items;
   const cache: CachedSnapshot = readStoredCache(shelf);
@@ -246,6 +257,7 @@ export function offlineDocumentNotes(shelf: NoteShelf, personId: string) {
 
   return {
     personId,
+    stamp,
 
     subscribe(listener: () => void): () => void {
       listeners.add(listener);
@@ -279,7 +291,10 @@ export function offlineDocumentNotes(shelf: NoteShelf, personId: string) {
       return snapshot.filter((item) => item.state !== "needs_review").length;
     },
 
-    async enqueue(input: NewOfflineDocumentNote): Promise<OfflineDocumentNote> {
+    async enqueue(
+      input: NewOfflineDocumentNote,
+      origin = stamp(),
+    ): Promise<OfflineDocumentNote> {
       const existing = items.find((item) => item.noteId === input.noteId);
       if (existing) return existing;
       const entry: OfflineDocumentNote = {
@@ -293,7 +308,7 @@ export function offlineDocumentNotes(shelf: NoteShelf, personId: string) {
         siteCode: input.siteCode,
         personId,
         authorName: input.authorName,
-        madeAt: input.madeAt ?? new Date().toISOString(),
+        ...origin,
         state: "saved_on_device",
         refusal: null,
       };
@@ -378,6 +393,7 @@ export function offlineDocumentNotes(shelf: NoteShelf, personId: string) {
                   current.versionId,
                   current.note,
                   current.noteId,
+                  current,
                 ),
               )
               .catch(() => ({ kind: "unreachable" as const }));
@@ -561,9 +577,14 @@ export function refusedDocumentNotes(
 
 export async function queueOfflineDocumentNote(
   input: NewOfflineDocumentNote,
+  stamp?: DocumentNoteStamp,
 ): Promise<OfflineDocumentNote | null> {
   if (!active) return null;
-  return active.store.enqueue(input);
+  return active.store.enqueue(input, stamp);
+}
+
+export function captureDocumentNoteStamp(): DocumentNoteStamp {
+  return active?.store.stamp() ?? { madeAt: new Date().toISOString() };
 }
 
 export function replayOfflineDocumentNotes(): void {

@@ -34,6 +34,7 @@ import {
   mayCarryCredentials,
 } from "../auth/server.ts";
 import type { UploadTarget } from "./model.ts";
+import type { DocumentNoteStamp } from "./offline-notes.ts";
 
 class BadAnswer extends Error {}
 
@@ -428,7 +429,13 @@ export function documentsApi(
         { ...auth, method: "POST", body: {} },
         parseDocumentDetail,
       ),
-    note: (document: string, version: string, note: string, noteId?: string) =>
+    note: (
+      document: string,
+      version: string,
+      note: string,
+      noteId?: string,
+      origin?: DocumentNoteStamp & { siteCode?: string },
+    ) =>
       call(
         `/api/documents/${id(document)}/notes`,
         {
@@ -437,7 +444,14 @@ export function documentsApi(
           body: {
             version_id: version,
             note,
-            ...(noteId ? { note_id: noteId } : {}),
+            ...(noteId
+              ? {
+                  note_id: noteId,
+                  access: origin?.access,
+                  site_code: origin?.siteCode,
+                  made_at: origin?.madeAt,
+                }
+              : {}),
           },
         },
         parseDocumentDetail,

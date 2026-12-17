@@ -1805,6 +1805,7 @@ export const mobile = {
   "mobile.inbox.copy.NOUNS.checklist_result": "checklist result",
   "mobile.inbox.copy.NOUNS.work_order_other_cost": "other cost",
   "mobile.inbox.copy.NOUNS.checklist_signoff": "checklist sign-off",
+  "mobile.inbox.copy.NOUNS.document_note": "document",
   "mobile.inbox.copy.NOUNS.asset_downtime": "downtime record",
   "mobile.inbox.copy.noun": "record",
   "mobile.inbox.copy.deviceLabel": "On this phone",

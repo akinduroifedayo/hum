@@ -2033,6 +2033,7 @@ export const web = {
   "web.conflicts-copy.conflictsCopy.noun.2": "asset",
   "web.conflicts-copy.conflictsCopy.noun.3": "work order",
   "web.conflicts-copy.conflictsCopy.noun.4": "downtime record",
+  "web.conflicts-copy.conflictsCopy.document": "document",
   "web.conflicts-copy.conflictsCopy.noun.5": "record",
   "web.conflicts-copy.conflictsCopy.reviewQueue": "Review queue",
   "web.conflicts-copy.conflictsCopy.lateEntry": "Late entry",

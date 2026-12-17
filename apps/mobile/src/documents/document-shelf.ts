@@ -109,6 +109,7 @@ export function documentKeeper(options: {
   personId: string;
   token: string;
   send: Fetch;
+  readAccess: () => { access?: number };
 }): { refresh: () => void; stop: () => void } {
   let copies: PhoneCopies;
   let notes: OfflineDocumentNotes;
@@ -117,6 +118,7 @@ export function documentKeeper(options: {
     notes = offlineDocumentNotes(
       phoneDocumentNotesShelf(options.server, options.personId),
       options.personId,
+      options.readAccess,
     );
   } catch (err) {
     console.warn("document copies unavailable:", err);
@@ -127,9 +129,7 @@ export function documentKeeper(options: {
   });
   const replayNotes = () => {
     void notes
-      .replay((documentId, versionId, note, noteId) =>
-        api.note(documentId, versionId, note, noteId),
-      )
+      .replay(api.note)
       .catch((err) => console.warn("document notes not replayed:", err));
   };
   let running = false;
