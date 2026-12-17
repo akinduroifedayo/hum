@@ -51,6 +51,7 @@ import { createPeopleService } from "../src/people.ts";
 import { createPmComplianceService } from "../src/pm-compliance.ts";
 import { createRoutesService } from "../src/pm-routes.ts";
 import { createPmsService } from "../src/pms.ts";
+import { createPurchasingService } from "../src/purchasing.ts";
 import { createPushService, type RelayClient } from "../src/push.ts";
 import type { RelayPacket } from "../src/push-relay.ts";
 import { siteHasMail } from "../src/push-rules.ts";
@@ -227,6 +228,7 @@ export async function startSyncHarness(
     now?: () => number;
     /** Close-out drafts go to this destination (#165); without it no site drafts. */
     ai?: HarnessAi;
+    purchasing?: Omit<Parameters<typeof createPurchasingService>[0], "pool">;
   } = {},
 ) {
   const db = await freshDatabase(options.migrationDirectory);
@@ -238,9 +240,27 @@ export async function startSyncHarness(
     options.now,
     options.ai,
   );
+  const purchasing =
+    options.purchasing &&
+    createPurchasingService({
+      pool: db.appPool,
+      ...options.purchasing,
+    });
   const app = createApp({
     checkDatabase: async () => ({ version: "test" }),
-    services: { auth, sync, ...rest },
+    services: {
+      auth,
+      sync,
+      ...rest,
+      ...(purchasing && {
+        purchasing,
+        notifications: createNotificationsService({
+          pool: db.appPool,
+          now: options.now,
+          purchaseNoticeAccess: purchasing.canReadNotice,
+        }),
+      }),
+    },
   });
   const first = await auth.setup({
     organisation: { name: "Example Foods Ltd", units: "metric" },
@@ -266,6 +286,7 @@ export async function startSyncHarness(
     app,
     auth,
     sync,
+    purchasing,
     closeOutDrafts: rest.closeOutDrafts,
     push: rest.push,
     /** What the self-hosted push handed the relay (#414). */

@@ -6,8 +6,8 @@ import {
   NOTIFICATION_EVENTS,
   NOTIFICATION_GROUP_MS,
   type NotificationEvent,
+  type NotificationEventRecord,
   type NotificationKind,
-  type NotificationRecord,
   proposalActions,
   type RecipientRule,
   type Role,
@@ -26,6 +26,7 @@ import {
 } from "./access.ts";
 import { canSeeDocumentUpdate } from "./documents.ts";
 import { crewMembers, peopleOn, readWorkPlan } from "./events.ts";
+import type { PurchasingNoticeAccess } from "./purchasing.ts";
 import { emailRecipients, pushDecisions } from "./push-rules.ts";
 
 /**
@@ -161,6 +162,10 @@ async function recipientsOf(
 ): Promise<string[]> {
   const siteId = event.site_id;
   switch (rule.kind) {
+    case "purchaseApprover":
+      return siteId && typeof event.payload.person_id === "string"
+        ? [event.payload.person_id]
+        : [];
     case "assigned": {
       if (!siteId) return [];
       const crew =
@@ -237,7 +242,7 @@ async function recipientsOf(
 /** Work that is done: never due or overdue. */
 const DONE: ReadonlySet<string> = new Set(["complete", "closed", "cancelled"]);
 
-const RECORD_TABLES: Record<NotificationRecord, string> = {
+const RECORD_TABLES: Record<NotificationEventRecord, string> = {
   pm: "pm",
   meter_reading: "meter_reading",
   work_order: "work_order",
@@ -252,6 +257,8 @@ const RECORD_TABLES: Record<NotificationRecord, string> = {
   agent_grant: "agent_grant",
   part: "part",
   vendor: "vendor",
+  purchase_request: "purchase_request",
+  purchase_order: "purchase_order",
 };
 
 function tableOf(table: string): string {
@@ -597,6 +604,7 @@ async function dispatchOne(
   event: EventRow,
   now: Date,
   mailer: NotificationMailer | null,
+  purchaseNoticeAccess: PurchasingNoticeAccess | undefined,
 ): Promise<PushCandidate[]> {
   if (
     mailer &&
@@ -651,13 +659,20 @@ async function dispatchOne(
               held,
             )
           ).length > 0
-        : await canRead(
-            client,
-            person,
-            event.record_table,
-            event.record_id,
-            held,
-          );
+        : kind === "purchase_request_needs_approval"
+          ? (await purchaseNoticeAccess?.(
+              client,
+              person,
+              event.record_id,
+              true,
+            )) === true
+          : await canRead(
+              client,
+              person,
+              event.record_table,
+              event.record_id,
+              held,
+            );
     if (!reads) continue;
     const told = await deliver(client, event, kind, person);
     // Only a new notification pushes or emails; one joining a group doesn't (rule 6).
@@ -770,10 +785,12 @@ export async function dispatchEvents(
     now = () => new Date(),
     mailer = null,
     enqueuePush,
+    purchaseNoticeAccess,
   }: {
     batch?: number;
     now?: () => Date;
     mailer?: NotificationMailer | null;
+    purchaseNoticeAccess?: PurchasingNoticeAccess;
     enqueuePush?: (
       db: PoolClient,
       candidates: readonly PushCandidate[],
@@ -797,7 +814,13 @@ export async function dispatchEvents(
     for (const event of claimed.rows) {
       await client.query("SAVEPOINT hum_event_dispatch");
       try {
-        const ready = await dispatchOne(client, event, now(), mailer);
+        const ready = await dispatchOne(
+          client,
+          event,
+          now(),
+          mailer,
+          purchaseNoticeAccess,
+        );
         await enqueuePush?.(client, ready);
         candidates.push(...ready);
         dispatched.push(event.id);

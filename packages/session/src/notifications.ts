@@ -38,6 +38,11 @@ export type NotificationRecord =
   | "part"
   | "vendor";
 
+export type NotificationEventRecord =
+  | NotificationRecord
+  | "purchase_request"
+  | "purchase_order";
+
 /** The Waiting for you row a queue event counts under (rule 4). */
 export type NotificationQueue = "requests" | "conflicts" | "review";
 
@@ -47,6 +52,7 @@ export type NotificationQueue = "requests" | "conflicts" | "review";
  */
 export type RecipientRule =
   | { kind: "none" }
+  | { kind: "purchaseApprover" }
   /** The people the change newly put on the work: `payload.person_ids` and the members of `payload.crew_id`. */
   | { kind: "assigned" }
   /** The work's lead, its other technicians and its crew's members. */
@@ -79,7 +85,7 @@ type CatalogKey = Parameters<typeof t>[0];
 
 export interface NotificationEvent {
   /** The record's table, or the tables it may be (the event then names its own). */
-  record: NotificationRecord | readonly NotificationRecord[];
+  record: NotificationEventRecord | readonly NotificationEventRecord[];
   queue: NotificationQueue | null;
   channels: NotificationChannels;
   tell: RecipientRule;
@@ -454,6 +460,34 @@ export const NOTIFICATION_EVENTS = {
     channels: noInbox,
     tell: { kind: "none" },
     what: "session.notifications.what.partFitRemoved",
+  },
+  purchase_request_needs_approval: {
+    record: "purchase_request",
+    queue: null,
+    channels: inboxOnly,
+    tell: { kind: "purchaseApprover" },
+    what: "session.notifications.what.purchaseRequestNeedsApproval",
+  },
+  purchase_request_decided: {
+    record: "purchase_request",
+    queue: null,
+    channels: noInbox,
+    tell: { kind: "none" },
+    what: "session.notifications.what.purchaseRequestDecided",
+  },
+  purchase_order_changed: {
+    record: "purchase_order",
+    queue: null,
+    channels: noInbox,
+    tell: { kind: "none" },
+    what: "session.notifications.what.purchaseOrderChanged",
+  },
+  purchase_plan_changed: {
+    record: "work_order",
+    queue: null,
+    channels: inboxOnly,
+    tell: { kind: "lead" },
+    what: "session.notifications.what.purchasePlanChanged",
   },
   vendor_created: {
     record: "vendor",

@@ -1189,6 +1189,13 @@ export const session = {
   "session.notifications.what.partFitLinked": "Spare part linked",
   "session.notifications.what.partFitRemoved": "Spare part unlinked",
   "session.notifications.what.vendorCreated": "Vendor added",
+  "session.notifications.what.purchaseRequestNeedsApproval":
+    "Purchase request needs approval",
+  "session.notifications.what.purchaseRequestDecided":
+    "Purchase request decided",
+  "session.notifications.what.purchaseOrderChanged": "Purchase order changed",
+  "session.notifications.what.purchasePlanChanged":
+    "Parts order changed for your work",
   "session.notifications.what.partVendorUpdated": "Part vendor terms updated",
   "session.notifications.what.partOpeningBalancePosted":
     "Opening stock balance booked",

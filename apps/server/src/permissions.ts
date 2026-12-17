@@ -6,12 +6,14 @@ import {
   MARK_READINESS_ACTIONS,
   type Role,
 } from "@hum/session";
+import type { PurchasingPolicy } from "./purchasing.ts";
 
 /**
  * What lets a person through one server route. Every route the app serves is
  * listed in `ROUTE_RULES`; `test/permissions.test.ts` fails CI on a route
  * with no rule.
  *
+ * Purchasing also requires the named grant from the current server policy.
  * - `action`: a row of the role table (`@hum/session` `permissions`), checked
  *   against the roles the person holds where it acts (`src/access.ts`).
  * - `anyOf`: any one of several rows, where the spec has no row of its own.
@@ -60,6 +62,10 @@ const agentKey = {
   kind: "public",
   why: "an agent's key is the credential; each tool call inside is its own /api call, under that route's rule (issue 574)",
 } as const;
+function purchase(requires: Parameters<PurchasingPolicy["authorize"]>[1]) {
+  return { kind: "action", action: "readSiteRecords", requires } as const;
+}
+
 const read = { kind: "action", action: "readSiteRecords" } as const;
 const proposals = {
   kind: "anyOf",
@@ -758,6 +764,20 @@ export const ROUTE_RULES = {
     kind: "action",
     action: "editAssetTypes",
   },
+  "GET /api/sites/:siteId/purchase-requests": purchase("read"),
+  "POST /api/sites/:siteId/purchase-requests": purchase("submit"),
+  "POST /api/sites/:siteId/purchase-requests/preview": purchase("read"),
+  "GET /api/sites/:siteId/purchase-requests/:requestId": purchase("read"),
+  "POST /api/sites/:siteId/purchase-requests/:requestId/decision":
+    purchase("decide_request"),
+  "POST /api/sites/:siteId/purchase-requests/:requestId/order":
+    purchase("create_order"),
+  "PATCH /api/sites/:siteId/purchase-requests/:requestId/order":
+    purchase("edit_order"),
+  "POST /api/sites/:siteId/purchase-requests/:requestId/order/decision":
+    purchase("decide_order"),
+  "POST /api/sites/:siteId/purchase-requests/:requestId/order/dispatch-fixture":
+    purchase("dispatch_fixture"),
   "GET /api/sites/:siteId/vendors": read,
   "POST /api/sites/:siteId/vendors": {
     kind: "anyOf",

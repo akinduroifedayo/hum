@@ -230,6 +230,8 @@ import type { PmComplianceService } from "./pm-compliance.ts";
 import type { PmIntervalProposalsService } from "./pm-interval-proposal.ts";
 import type { createRoutesService } from "./pm-routes.ts";
 import type { createPmsService } from "./pms.ts";
+import type { PurchasingService } from "./purchasing.ts";
+import { mountPurchasingRoutes } from "./purchasing-routes.ts";
 import {
   isPushMode,
   PUSH_LOG_PAGE_MAX,
@@ -1019,6 +1021,7 @@ export function createApp({
     parts?: PartsService;
     /** Without it, the vendor and pack-economics routes don't exist (#1103). */
     vendors?: VendorsService;
+    purchasing?: PurchasingService;
     /** Without it, the opening balances routes don't exist (#1105). */
     openingBalances?: OpeningBalancesService;
     meters?: ReturnType<typeof createMetersService>;
@@ -1097,6 +1100,7 @@ export function createApp({
     assets,
     parts,
     vendors,
+    purchasing,
     openingBalances,
     meters,
     pms,
@@ -5112,6 +5116,15 @@ export function createApp({
         return "error" in res ? partsError(c, res) : c.json(res);
       },
     );
+  }
+
+  if (purchasing) {
+    mountPurchasingRoutes(app, purchasing, async (c) => {
+      if (agentCallers.has(c.req.raw))
+        return c.json({ error: "role_refused" }, 403);
+      const who = await identify(c);
+      return who.ok ? who.identity.person_id : deny(c, who.error, 401);
+    });
   }
 
   if (vendors) {
