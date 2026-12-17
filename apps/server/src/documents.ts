@@ -486,6 +486,9 @@ const OWNER_JOINS = `LEFT JOIN asset a ON a.id = d.asset_id
   LEFT JOIN part prt ON prt.id = d.part_id
   LEFT JOIN asset_type t ON t.id = d.asset_type_id`;
 
+// i18n-ignore: PostgreSQL row lock for document reads during note publication.
+const SHARE_DOCUMENT = "FOR SHARE OF d";
+
 async function documentRow(
   db: Db,
   id: string,
@@ -1244,7 +1247,7 @@ export async function reviewDocumentNote(
   await tx.client.query("SELECT id FROM person WHERE id = $1 FOR SHARE", [
     tx.actor,
   ]);
-  const row = await documentRow(tx.client, document_id, "FOR SHARE OF d");
+  const row = await documentRow(tx.client, document_id, SHARE_DOCUMENT);
   if (!row) return { error: "not_found" };
   const origin = await noteOrigin(tx, row, { id: sent.site_id });
   if (!origin) return { error: "not_allowed" };
@@ -1597,7 +1600,7 @@ export function createDocumentsService({
           );
           const person = author.rows[0];
           if (!person?.active) return { error: "signed_out" } as const;
-          const found = await opened(tx.client, personId, id, "FOR SHARE OF d");
+          const found = await opened(tx.client, personId, id, SHARE_DOCUMENT);
           if (!found) return { error: "not_found" } as const;
           if (!found.access.powers.note)
             return { error: "not_allowed" } as const;
