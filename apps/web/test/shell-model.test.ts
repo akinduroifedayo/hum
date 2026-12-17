@@ -53,29 +53,33 @@ function onScreenStrings(): string[] {
 }
 
 describe("dock modules", () => {
-  it("keeps the design's order with Work orders, PMs, Assets and Reports built", () => {
+  it("keeps the design's order with Work orders, PMs, Assets, Parts and Reports built", () => {
     assert.deepEqual(
       modules.map((m) => [m.label, m.built]),
       [
         ["Work orders", true],
         ["PMs", true],
         ["Assets", true],
-        ["Parts", false],
+        ["Parts", true],
         ["Reports", true],
       ],
     );
   });
 
   it("tells a person an unbuilt module comes later, in the design's words", () => {
-    const parts = modules.find((m) => m.id === "parts");
-    assert.ok(parts);
-    assert.deepEqual(moduleTooltip(parts), {
+    const unbuilt = {
+      id: "parts" as const,
+      label: "Parts",
+      icon: "part" as const,
+      built: false,
+    };
+    assert.deepEqual(moduleTooltip(unbuilt), {
       title: "Parts",
       badge: "Coming later",
       body: "Parts will be added in a later version. Sites, locations, assets, and people are ready now.",
     });
     assert.equal(
-      moduleMessage(parts),
+      moduleMessage(unbuilt),
       "Parts will be added in a later version.",
     );
   });

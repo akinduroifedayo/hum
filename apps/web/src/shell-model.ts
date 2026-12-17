@@ -151,7 +151,7 @@ export const modules: readonly ShellModule[] = [
     id: "parts",
     label: t("web.shell-model.modules.label.4"),
     icon: "part",
-    built: false,
+    built: true,
   },
   {
     id: "reports",
@@ -347,6 +347,7 @@ export type ShellPage =
   | "work-orders"
   | "pms"
   | "assets"
+  | "parts"
   | "reports"
   | "sites"
   | "people"
@@ -373,6 +374,7 @@ export type NavSection =
   | "work-orders"
   | "pms"
   | "assets"
+  | "parts"
   | "reports"
   | "conflicts"
   | "notifications"
@@ -388,6 +390,7 @@ export const pageSection: Record<ShellPage, NavSection | null> = {
   "work-orders": "work-orders",
   pms: "pms",
   assets: "assets",
+  parts: "parts",
   reports: "reports",
   conflicts: "conflicts",
   notifications: "notifications",

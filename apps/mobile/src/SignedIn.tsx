@@ -169,6 +169,7 @@ import { metersApi } from "./meters/api.ts";
 import type { MetersContext } from "./meters/context.ts";
 import { MetersGroup } from "./meters/MetersGroup";
 import { meterLoad, type Scan, scanOf } from "./meters/view.ts";
+import { partsApi as createPartsApi } from "./parts/api.ts";
 import { newPeopleMemory } from "./people/model.ts";
 import { PeopleScreen } from "./people/PeopleScreen";
 import { shareLink } from "./people/ui";
@@ -1322,11 +1323,21 @@ export function SignedIn({
       .filter(([id, updates]) => requestRead.unread(id, updates))
       .map(([id]) => id),
   );
+  const [openPartId, setOpenPartId] = useState<string | null>(null);
+  const partsApi = useMemo(
+    () => createPartsApi(server, token),
+    [server, token],
+  );
   const openRecord = (
     record: LabelRecord,
     via: LabelVia,
     targetSite = currentSite(session).id,
   ) => {
+    if (record.kind === "part") {
+      setLabelScreen(null);
+      setOpenPartId(record.id);
+      return;
+    }
     const cached = opened?.record(record.kind, record.id);
     setPendingScan({
       record,
@@ -2509,6 +2520,13 @@ export function SignedIn({
             flags={flags}
             syncedAt={profile.syncedAt}
             compliance={compliance}
+            parts={{
+              api: partsApi,
+              openPartId,
+              onClearOpenPart: () => setOpenPartId(null),
+              onPrintLabel: (records) =>
+                setLabelScreen({ kind: "print", records, initial: records }),
+            }}
             workOrders={workOrders}
             pms={pms}
             onViewTypeDefaults={

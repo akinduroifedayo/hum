@@ -112,6 +112,7 @@ export function useLabels({
   notify,
   onSignedOut,
   onSwitchSite,
+  onOpenPart,
 }: {
   labels: ShellLabels | undefined;
   session: Session;
@@ -124,6 +125,7 @@ export function useLabels({
   notify: (text: string, done?: boolean) => void;
   onSignedOut: () => void;
   onSwitchSite: (siteId: string) => void;
+  onOpenPart?: (partId: string) => void;
 }): {
   print?: (initial: readonly LabelRecord[], mode?: "single" | "batch") => void;
   selection?: LabelSelection;
@@ -195,7 +197,10 @@ export function useLabels({
       load.kind !== "loaded"
     )
       return;
-    if (pendingOpen.kind === "asset") {
+    if (pendingOpen.kind === "part") {
+      if (!onOpenPart) return;
+      onOpenPart(pendingOpen.id);
+    } else if (pendingOpen.kind === "asset") {
       const row = assets.tree.get(pendingOpen.id);
       if (!row) return;
       assets.openAsset(row);
@@ -205,7 +210,7 @@ export function useLabels({
     }
     if (pendingOpen.code) notify(words.scan.opened(pendingOpen.code));
     setPendingOpen(null);
-  }, [pendingOpen, siteId, load, assets, notify]);
+  }, [pendingOpen, siteId, load, assets, notify, onOpenPart]);
 
   const mayPrint = labels !== undefined && mayHere(session, "printQrLabels");
   const mayEdit = mayHere(session, "editAssetsAndLocations");

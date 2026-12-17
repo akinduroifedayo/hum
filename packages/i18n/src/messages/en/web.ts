@@ -6785,4 +6785,103 @@ export const web = {
     one: "{asset} · {count} PM placed together",
     other: "{asset} · {count} PMs placed together",
   },
+  "web.parts-copy.partsCopy.pageTitle": "Parts",
+  "web.parts-copy.partsCopy.searchLabel": "Search parts",
+  "web.parts-copy.partsCopy.searchPlaceholder": "Search by part name or code",
+  "web.parts-copy.partsCopy.clearSearch": "Clear",
+  "web.parts-copy.partsCopy.addPart": "Add part",
+  "web.parts-copy.partsCopy.addBin": "Add bin",
+  "web.parts-copy.partsCopy.qrLabel": "QR label",
+  "web.parts-copy.partsCopy.backToList": "Back to parts",
+  "web.parts-copy.partsCopy.scopeLocal": "Local",
+  "web.parts-copy.partsCopy.scopeShared": "Shared",
+  "web.parts-copy.partsCopy.availableShort": "{countText} {unit} available",
+  "web.parts-copy.partsCopy.siteTotalsHeading": "{siteName} totals",
+  "web.parts-copy.partsCopy.metricOnHand": "On hand",
+  "web.parts-copy.partsCopy.metricReserved": "Reserved",
+  "web.parts-copy.partsCopy.metricAvailable": "Available",
+  "web.parts-copy.partsCopy.metricOnOrder": "On order",
+  "web.parts-copy.partsCopy.binsHeading": "Storerooms and bins",
+  "web.parts-copy.partsCopy.colStoreroom": "Storeroom",
+  "web.parts-copy.partsCopy.colBin": "Bin",
+  "web.parts-copy.partsCopy.emptyCatalogueTitle": "No parts yet",
+  "web.parts-copy.partsCopy.emptyCatalogueBody":
+    "Add a local or shared catalogue item to track where it is stored.",
+  "web.parts-copy.partsCopy.noMatchesTitle": "No parts match that search",
+  "web.parts-copy.partsCopy.noMatchesBody":
+    "Check the spelling or clear the search to see all parts.",
+  "web.parts-copy.partsCopy.noBinsTitle": "Not placed in any bin at this site",
+  "web.parts-copy.partsCopy.noBinsBody":
+    "Add a bin placement to show where this part sits in this site's storerooms.",
+  "web.parts-copy.partsCopy.selectPromptTitle": "Select a part",
+  "web.parts-copy.partsCopy.selectPromptBody":
+    "Choose a part from the list to inspect its site totals, bins, and activity.",
+  "web.parts-copy.partsCopy.loadFailedTitle": "Could not load parts",
+  "web.parts-copy.partsCopy.loadFailedBody":
+    "Check your connection and try again.",
+  "web.parts-copy.partsCopy.tryAgain": "Try again",
+  "web.parts-copy.partsCopy.offlineBanner":
+    "Connection lost. You can view loaded parts, but changes cannot be saved while offline.",
+  "web.parts-copy.partsCopy.offlineSaveBlocked": "Reconnect to save changes.",
+  "web.parts-copy.partsCopy.qrLabelUnavailable":
+    "Could not open the QR label. Try again.",
+  "web.parts-copy.partsCopy.retryLabel": "Retry QR label",
+  "web.parts-copy.partsCopy.tabsDetails": "Details",
+  "web.parts-copy.partsCopy.tabsActivity": "Activity",
+  "web.parts-copy.partsCopy.partAdded": "Added {name}.",
+  "web.parts-copy.partsCopy.binPlaced": "Placed in bin {binName}.",
+  "web.parts-copy.partsCopy.addPartDialog.title": "Add part",
+  "web.parts-copy.partsCopy.addPartDialog.nameLabel": "Part name",
+  "web.parts-copy.partsCopy.addPartDialog.namePlaceholder":
+    "e.g. 6205-2RS Bearing",
+  "web.parts-copy.partsCopy.addPartDialog.stockUnitLabel": "Stock unit",
+  "web.parts-copy.partsCopy.addPartDialog.stockUnitPlaceholder":
+    "e.g. each, box, m",
+  "web.parts-copy.partsCopy.addPartDialog.scopeLabel": "Catalogue scope",
+  "web.parts-copy.partsCopy.addPartDialog.scopeLocalHelp":
+    "Visible only at this site.",
+  "web.parts-copy.partsCopy.addPartDialog.scopeSharedHelp":
+    "Shared across the company; stock counts stay per site.",
+  "web.parts-copy.partsCopy.addPartDialog.manufacturerLabel":
+    "Manufacturer (optional)",
+  "web.parts-copy.partsCopy.addPartDialog.mpnLabel":
+    "Manufacturer part number (optional)",
+  "web.parts-copy.partsCopy.addPartDialog.descriptionLabel":
+    "Description (optional)",
+  "web.parts-copy.partsCopy.addPartDialog.submit": "Add part",
+  "web.parts-copy.partsCopy.addPartDialog.saving": "Adding…",
+  "web.parts-copy.partsCopy.addPartDialog.cancel": "Cancel",
+  "web.parts-copy.partsCopy.addPartDialog.nameRequired": "Enter a part name.",
+  "web.parts-copy.partsCopy.addPartDialog.stockUnitRequired":
+    "Enter a stock unit.",
+  "web.parts-copy.partsCopy.addPartDialog.sharedDenied":
+    "Only Managers and Admins can add shared catalogue parts.",
+  "web.parts-copy.partsCopy.addPartDialog.duplicateName":
+    "A part with that name already exists here.",
+  "web.parts-copy.partsCopy.addPartDialog.saveFailed":
+    "Could not save the part. Your entries were kept.",
+  "web.parts-copy.partsCopy.addBinDialog.title": "Add bin",
+  "web.parts-copy.partsCopy.addBinDialog.siteLabel": "Site",
+  "web.parts-copy.partsCopy.addBinDialog.storeroomLabel": "Storeroom",
+  "web.parts-copy.partsCopy.addBinDialog.newStoreroomOption": "+ New storeroom",
+  "web.parts-copy.partsCopy.addBinDialog.newStoreroomNameLabel":
+    "New storeroom name",
+  "web.parts-copy.partsCopy.addBinDialog.newStoreroomPlaceholder":
+    "e.g. Main storeroom",
+  "web.parts-copy.partsCopy.addBinDialog.binLabel": "Bin",
+  "web.parts-copy.partsCopy.addBinDialog.newBinOption": "+ New bin",
+  "web.parts-copy.partsCopy.addBinDialog.newBinNameLabel": "New bin name",
+  "web.parts-copy.partsCopy.addBinDialog.newBinPlaceholder": "e.g. A1",
+  "web.parts-copy.partsCopy.addBinDialog.submit": "Add bin",
+  "web.parts-copy.partsCopy.addBinDialog.saving": "Adding…",
+  "web.parts-copy.partsCopy.addBinDialog.cancel": "Cancel",
+  "web.parts-copy.partsCopy.addBinDialog.storeroomRequired":
+    "Choose or enter a storeroom.",
+  "web.parts-copy.partsCopy.addBinDialog.binRequired": "Choose or enter a bin.",
+  "web.parts-copy.partsCopy.addBinDialog.alreadyPlaced":
+    "This part is already in that bin.",
+  "web.parts-copy.partsCopy.addBinDialog.duplicateName":
+    "That storeroom or bin name already exists.",
+  "web.parts-copy.partsCopy.addBinDialog.saveFailed":
+    "Could not add the bin. Your entries were kept.",
 } as const satisfies Catalog;

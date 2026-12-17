@@ -48,8 +48,15 @@ const ways: Record<Exclude<TabId, "home" | "more">, readonly Way[]> = {
     { may: (w) => !w.guest && any(w, "flagEquipment"), built: true },
     { may: requests, built: true },
   ],
-  // Issue parts (Parts rule 3) or mark the parts kitted check.
-  stock: [{ may: (w) => any(w, "markPartsKittedCheck"), built: false }],
+  // Issue parts (Parts rule 3) or mark the parts kitted check (DESIGN.md Phone tabs by permission).
+  stock: [
+    {
+      may: (w) =>
+        !w.guest &&
+        (any(w, "markPartsKittedCheck") || w.held.includes("Technician")),
+      built: true,
+    },
+  ],
   requests: [
     { may: requests, built: true },
     // The triage list.
@@ -187,9 +194,10 @@ export function primaryAction(
   return needs && held.some((r) => can(r, needs)) ? "flag" : null;
 }
 
-/** Assets' own `+`: who may add assets and locations there. */
+/** Assets' and Stock's own `+`: who may add there. */
 const addOn: Partial<Record<TabId, Action>> = {
   assets: "editAssetsAndLocations",
+  stock: "editParts",
 };
 
 /** Any role held at the site that allows the tab's add combines (Foundation rule 10). */

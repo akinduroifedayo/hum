@@ -43,16 +43,20 @@ describe("phone tabs by permission (#857)", () => {
       bar: "home · work · scan · inbox · more",
       more: "assets",
     };
+    const stockBar = {
+      bar: "home · work · scan · stock · more",
+      more: "inbox, assets",
+    };
     assert.deepEqual(
       Object.fromEntries(roles.map((role) => [role, bars(staff(role))])),
       {
         Requester: { bar: "home · scan · requests · more", more: "" },
         Viewer: { bar: "home · work · inbox · assets · more", more: "" },
-        Technician: staffBar,
+        Technician: stockBar,
         "Team lead": staffBar,
-        Planner: staffBar,
-        Storekeeper: staffBar,
-        Supervisor: staffBar,
+        Planner: stockBar,
+        Storekeeper: stockBar,
+        Supervisor: stockBar,
         Manager: staffBar,
         Admin: staffBar,
       },
@@ -68,7 +72,7 @@ describe("phone tabs by permission (#857)", () => {
     });
     assert.deepEqual(
       bars(staff("Storekeeper", "Technician")),
-      bars(staff("Technician")),
+      bars(staff("Storekeeper")),
     );
   });
 
@@ -77,11 +81,10 @@ describe("phone tabs by permission (#857)", () => {
     assert.deepEqual(tabLayout(staff()), { bar: [], more: [] });
   });
 
-  it("leaves unbuilt modules off every bar and More (Stock, Reports, triage)", () => {
+  it("leaves unbuilt modules off every bar and More (Reports, triage)", () => {
     for (const who of [...roles.map((r) => staff(r)), guest]) {
       const { bar, more } = tabLayout(who);
-      for (const unbuilt of ["stock", "reports"] as const)
-        assert.ok(![...bar, ...more].includes(unbuilt));
+      assert.ok(![...bar, ...more].includes("reports"));
     }
     // A Planner triages requests, but the triage list isn't on the phone yet.
     assert.ok(!tabLayout(staff("Planner")).more.includes("requests"));
@@ -111,6 +114,9 @@ describe("phone tabs by permission (#857)", () => {
     const both = tabLayout(staff("Viewer", "Requester"));
     assert.deepEqual(tabBadges(both, review), { more: review });
     assert.deepEqual(tabBadges(tabLayout(staff("Planner")), review), {
+      more: review,
+    });
+    assert.deepEqual(tabBadges(tabLayout(staff("Manager")), review), {
       inbox: review,
     });
     assert.deepEqual(tabBadges(tabLayout(staff("Requester")), review), {});

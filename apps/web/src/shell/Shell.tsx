@@ -144,6 +144,8 @@ import {
   recordTarget,
   type WaitingView,
 } from "../notifications-model.ts";
+import { PartsPage } from "../parts/PartsPage.tsx";
+import type { PartsApi } from "../parts-api.ts";
 import { AgentsTrayContext } from "../people/AgentsTray.tsx";
 import { PeoplePage } from "../people/PeoplePage.tsx";
 import type { PeopleApi } from "../people-api.ts";
@@ -285,6 +287,7 @@ export function Shell({
   people,
   locationsApi,
   assetsApi,
+  partsApi,
   assetTypes,
   audit,
   labels,
@@ -307,6 +310,8 @@ export function Shell({
   people?: ShellPeople;
   locationsApi: LocationsApi;
   assetsApi: AssetsApi;
+  /** Parts catalogue, storerooms and bins (#1102). */
+  partsApi?: PartsApi;
   /** Who is signed in, the asset types API and where this browser keeps its saved copy. */
   assetTypes: { api: AssetTypesApi; identity: Identity; store: KeyValueStore };
   /** The audit trail (#74): `Manage › Audit trail` and every record's Activity. */
@@ -1374,6 +1379,14 @@ export function Shell({
     (assets.replayLoad === "failed" ||
       Boolean(assets.form) ||
       (load.kind === "loaded" && load.rows.length === 0));
+  const [openPartId, setOpenPartId] = useState<string | null>(null);
+  const openPartFromLabel = useCallback(
+    (partId: string) => {
+      setOpenPartId(partId);
+      setPage("parts");
+    },
+    [setPage],
+  );
   const labelActions = useLabels({
     labels,
     session,
@@ -1386,6 +1399,7 @@ export function Shell({
     notify,
     onSignedOut: sites.onSitesChanged,
     onSwitchSite: sites.onSwitchSite,
+    onOpenPart: openPartFromLabel,
   });
   const loadQrRequests = useCallback(
     async (kind: LabelKind, id: string) => {
@@ -2004,6 +2018,19 @@ export function Shell({
               onDirty={dirtyFor.pms}
               me={session.person.name}
               onBackToReport={() => setPage("reports")}
+            />
+          ) : settings === "parts" && partsApi ? (
+            <PartsPage
+              siteId={site.id}
+              siteName={site.name}
+              session={session}
+              api={partsApi}
+              online={sites.online}
+              initialPartId={openPartId}
+              onClearInitialPart={() => setOpenPartId(null)}
+              onPrintLabel={labelActions.print}
+              notify={notify}
+              onSignedOut={sites.onSitesChanged}
             />
           ) : settings === "reports" ? (
             <PmComplianceReport

@@ -10,6 +10,8 @@ export interface WashScreen {
   inboxPushed: boolean;
   /** One of My requests is open on the Requests tab. */
   requestPushed: boolean;
+  /** A part full record is pushed on the Stock tab (#1102). */
+  stockDetailOpen?: boolean;
 }
 
 /**
@@ -19,6 +21,7 @@ export interface WashScreen {
  */
 export function tabRootWashed(screen: WashScreen): boolean {
   if (screen.tab === "assets") return !screen.assetDetailOpen;
+  if (screen.tab === "stock") return !screen.stockDetailOpen;
   if (screen.tab === "inbox") return !screen.inboxPushed;
   if (screen.tab === "requests") return !screen.requestPushed;
   // The camera is never a washed root.
