@@ -76,6 +76,7 @@ function Row({
       <button
         type="button"
         className="notif-row-main"
+        data-notification-id={row.id}
         onClick={() => onOpen(row)}
       >
         <span className="notif-kind">
