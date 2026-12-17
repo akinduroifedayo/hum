@@ -739,4 +739,29 @@ export const ROUTE_RULES = {
     kind: "action",
     action: "editParts",
   },
+  "GET /api/sites/:siteId/vendors": read,
+  "POST /api/sites/:siteId/vendors": {
+    kind: "anyOf",
+    actions: ["editVendors", "editSharedVendors"],
+    why: "local vendors need editVendors; shared organisation vendors need company-level editSharedVendors (Sites 10)",
+  },
+  "GET /api/sites/:siteId/vendors/:id": read,
+  "PATCH /api/sites/:siteId/vendors/:id": {
+    kind: "anyOf",
+    actions: ["editVendors", "editSharedVendors"],
+    why: "local vendors need editVendors; shared organisation vendors need company-level editSharedVendors (Sites 10)",
+  },
+  "GET /api/sites/:siteId/parts/:id/vendors": read,
+  "POST /api/sites/:siteId/parts/:id/vendors": {
+    kind: "action",
+    action: "editVendors",
+  },
+  "PATCH /api/sites/:siteId/parts/:id/vendors/:linkId": {
+    kind: "action",
+    action: "editVendors",
+  },
+  "DELETE /api/sites/:siteId/parts/:id/vendors/:linkId": {
+    kind: "action",
+    action: "editVendors",
+  },
 } as const satisfies Record<string, RouteRule>;

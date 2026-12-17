@@ -56,6 +56,7 @@ import { siteHasMail } from "../src/push-rules.ts";
 import { createRequestsService } from "../src/requests.ts";
 import { createSitesService } from "../src/sites.ts";
 import { createSyncService } from "../src/sync.ts";
+import { createVendorsService } from "../src/vendors.ts";
 import { createWeekPmsService } from "../src/week-pms.ts";
 import { createWorkOrdersService } from "../src/work-orders.ts";
 
@@ -150,6 +151,10 @@ export function services(
       ...(now && { now: () => new Date(now()) }),
     }),
     parts: createPartsService({ pool }),
+    vendors: createVendorsService({
+      pool,
+      ...(now && { now: () => new Date(now()) }),
+    }),
     comments: createCommentsService(pool, {
       mail: (siteId) => siteHasMail(pool, siteId),
     }),

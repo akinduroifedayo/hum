@@ -66,6 +66,7 @@ import { createSitesService } from "./sites.ts";
 import { createSmtpSender, createSmtpTestSender } from "./smtp-test.ts";
 import { createSyncService } from "./sync.ts";
 import { createTimeSheetExports } from "./time-sheet-exports.ts";
+import { createVendorsService } from "./vendors.ts";
 import { loadWebApp, WebAppConfigError } from "./web-app.ts";
 import { createWeekDrafts } from "./week-draft.ts";
 import { createWeekPmsService } from "./week-pms.ts";
@@ -247,6 +248,7 @@ const services = databaseUrl
       routes: createRoutesService(pool),
       assets: createAssetsService({ pool, proofs: nameplateProofs }),
       parts: createPartsService({ pool }),
+      vendors: createVendorsService({ pool }),
       audit: createAuditService({ pool }),
       conflicts: createConflictsService({ pool }),
       ai: createAiService({ pool, config: aiConfig }),
