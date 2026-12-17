@@ -469,6 +469,8 @@ Drafted by the product lead; Ife moved assets and locations to master data (not 
 | Add and edit vendors and part vendor links | no | no | no | no | yes | yes | yes | yes | yes |
 | Add and edit shared vendors (company level only; Sites rule 10) | no | no | no | no | no | no | no | yes | yes |
 | Book opening stock balances | no | no | no | no | no | yes | no | yes | yes |
+| Reserve parts for a work order (Parts rule 2) | no | no | no | no | yes | no | no | no | no |
+| Move a part reservation to another work order (Parts rule 2) | no | no | no | no | yes | no | no | no | no |
 | Print QR labels | no | no | yes | yes | yes | yes | yes | yes | yes |
 | See the audit trail on a record | no | yes | yes | yes | yes | yes | yes | yes | yes |
 | Export the audit trail | no | no | no | no | no | no | no | yes | yes |

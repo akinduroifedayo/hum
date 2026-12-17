@@ -86,6 +86,7 @@ import {
   parseOtherCostCategoriesInput,
   parseOtherCostCorrection,
   parseOtherCostInput,
+  parsePartReservationCommand,
   parsePriorityChange,
   parsePrioritySetting,
   parseQuietHours,
@@ -2968,6 +2969,51 @@ export function createApp({
           )
         : workOrderError(c, result as WorkOrderError);
     });
+
+    app.put("/api/sites/:siteId/part-kitting", async (c) => {
+      const req = await workOrderRequest(c, "siteId");
+      if ("answer" in req) return req.answer;
+      const body = await readBody(c);
+      if (
+        !isObject(body) ||
+        Object.keys(body).length !== 1 ||
+        typeof body.allow_reserved_as_kitted !== "boolean"
+      )
+        return workOrderError(c, { error: "bad_request" });
+      const result = await workOrders.setReserveAsKitted(
+        req.personId,
+        req.id,
+        body.allow_reserved_as_kitted,
+      );
+      return "error" in result ? workOrderError(c, result) : c.json(result);
+    });
+
+    app.get("/api/work-orders/:id/part-reservations", async (c) => {
+      const req = await workOrderRequest(c, "id");
+      if ("answer" in req) return req.answer;
+      const result = await workOrders.partReservations(req.personId, req.id);
+      return "error" in result ? workOrderError(c, result) : c.json(result);
+    });
+
+    const reservationCommand = async (c: Context, preview: boolean) => {
+      const req = await workOrderRequest(c, "id");
+      if ("answer" in req) return req.answer;
+      const command = parsePartReservationCommand(await readBody(c));
+      if (!command) return workOrderError(c, { error: "bad_request" });
+      const result = await workOrders.changePartReservations(
+        req.personId,
+        req.id,
+        command,
+        preview,
+      );
+      return "error" in result ? workOrderError(c, result) : c.json(result);
+    };
+    app.post("/api/work-orders/:id/part-reservations", (c) =>
+      reservationCommand(c, false),
+    );
+    app.post("/api/work-orders/:id/part-reservations/preview", (c) =>
+      reservationCommand(c, true),
+    );
 
     // Readiness (#159): pick whether a check applies, or mark it met or set
     // it back to not met. Both answer the work order's detail.

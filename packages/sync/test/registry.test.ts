@@ -40,6 +40,18 @@ describe("sync registry", () => {
     ]);
   });
 
+  it("syncs reservations and stock totals as read-only site records (#1106)", () => {
+    for (const table of ["work_order_part_reservation", "part_bin"]) {
+      const entries = SYNC_REGISTRY.filter((entry) => entry.table === table);
+      assert.equal(entries.length, 1, table);
+      const [entry] = entries;
+      assert.ok(entry);
+      assert.equal(entry.scope, "site_id");
+      assert.deepEqual(entry.ops, []);
+      assert.deepEqual(entry.writable, []);
+    }
+  });
+
   it("a Planner makes a work order, or a person on the work raises a checklist step's follow-up; its status and place are set once, and every move, priority override and readiness change is a whole command with its role row (#155, #156, #159, #171)", () => {
     const order = SYNC_REGISTRY.find((t) => t.table === "work_order");
     assert.ok(order && "needs" in order);
@@ -62,6 +74,7 @@ describe("sync registry", () => {
       "finish_by",
       "target_from",
       "readiness",
+      "parts_kitted_stock_met",
       "follow_up_of",
       "follow_up_step_id",
     ])
@@ -76,6 +89,8 @@ describe("sync registry", () => {
       cancel: "moveBackOrCancelWorkOrders",
       reopen: "closeWorkOrders",
       priority: "overridePriority",
+      reserve_part: "reserveParts",
+      move_part_reservation: "movePartReservations",
       readiness_applies: "chooseReadinessChecks",
       // Any marking row gets a mark in; its own check's row decides.
       readiness_mark: [

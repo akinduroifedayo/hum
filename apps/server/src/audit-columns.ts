@@ -811,6 +811,9 @@ export const AUDIT_COLUMNS = perLanguage(
       ),
       site: {
         ...RECORD,
+        allow_reserved_as_kitted: yesNo(
+          t("server.audit.partReservation.reserveOnly"),
+        ),
         pm_tolerance_share: toleranceShare(),
         pm_compliance_target: complianceTarget(),
         ...hidden("organisation_id"),
@@ -2174,6 +2177,15 @@ export const AUDIT_COLUMNS = perLanguage(
           "pm_version_id",
         ),
         planned_parts: plannedParts,
+        parts_kitted_stock_met: yesNo(
+          t("server.audit.partReservation.stockReadiness"),
+        ),
+        parts_kit_marked_ready: yesNo(
+          t("server.audit.partReservation.kitReady"),
+        ),
+        parts_non_stock_pending: yesNo(
+          t("server.audit.partReservation.nonStockPending"),
+        ),
         pm_id: reference(t("server.pm.record")),
         pm_cycle_index: count(t("server.pm.cycle")),
         pm_due_on: calendarDay(t("server.pm.due")),
@@ -2490,6 +2502,16 @@ export const AUDIT_COLUMNS = perLanguage(
         has_cost_basis: yesNo(
           t("server.audit-columns.AUDIT_COLUMNS.part_site_cost.has_cost_basis"),
         ),
+      },
+      work_order_part_reservation: {
+        ...RECORD,
+        ...hidden("site_id", "work_order_id", "queue_position"),
+        part_bin_id: reference(t("server.audit.partReservation.bin")),
+        moved_from_id: reference(t("server.audit.partReservation.movedFrom")),
+        requested: count(t("server.audit.partReservation.requested")),
+        picked: count(t("server.audit.partReservation.picked")),
+        reserved: count(t("server.audit.partReservation.reserved")),
+        shortage: count(t("server.audit.partReservation.shortage")),
       },
       part_opening_balance: {
         ...RECORD,

@@ -6,6 +6,10 @@ import {
   criticalityLevel,
 } from "./asset-types.ts";
 import { isObject } from "./parse.ts";
+import {
+  type PartReservationCommand,
+  partReservationCommandAction,
+} from "./part-reservation-command.ts";
 import type { Action } from "./roles.ts";
 import {
   MAX_WORK_ORDER_REASON_LENGTH,
@@ -274,7 +278,8 @@ export const workOrderCommandAction: Readonly<
     | WorkOrderMoveKind
     | "priority"
     | ReadinessCommand["kind"]
-    | HoldCommand["kind"],
+    | HoldCommand["kind"]
+    | PartReservationCommand["kind"],
     Action | readonly [Action, ...Action[]]
   >
 > = {
@@ -282,4 +287,5 @@ export const workOrderCommandAction: Readonly<
   priority: "overridePriority",
   ...readinessCommandAction,
   ...holdCommandAction,
+  ...partReservationCommandAction,
 };

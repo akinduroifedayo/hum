@@ -191,6 +191,18 @@ export const SYNC_REGISTRY: readonly SyncedTable[] = [
     creates: ["planWorkOrders", "startAndCompleteWork"],
     commands: workOrderCommandAction,
   },
+  {
+    table: "work_order_part_reservation",
+    scope: "site_id",
+    ops: [],
+    writable: [],
+  },
+  {
+    table: "part_bin",
+    scope: "site_id",
+    ops: [],
+    writable: [],
+  },
   // A site's priority table and targets, so a phone's preview matches Hum's.
   // Admins change them on the web only.
   {

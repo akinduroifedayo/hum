@@ -34,6 +34,7 @@ import {
   parseHoldCommand,
   parseLateChoice,
   parseOtherCostInput,
+  parsePartReservationCommand,
   parsePriorityChange,
   parseReadinessCommand,
   parseTimeEntryInput,
@@ -130,6 +131,7 @@ import {
   processNameplateProofs,
 } from "./nameplate.ts";
 import { applyOtherCost } from "./other-cost.ts";
+import { lockPartReservations } from "./part-reservation-store.ts";
 import {
   applyPmSkip,
   lockPmOrdersOnMeter,
@@ -651,6 +653,7 @@ function recordCommand(
       parseWorkOrderMove(fields) ??
       parsePriorityChange(fields) ??
       parseReadinessCommand(fields) ??
+      parsePartReservationCommand(fields) ??
       parseHoldCommand(fields);
     return (
       command && {
@@ -1645,6 +1648,11 @@ export function createSyncService({
     if (!parsed || !needs) return refuse(change, "invalid", "bad_request");
     const held = await rolesForChange(tx, who, change);
     if (!mayDo(held, needs)) return refuse(change, "not_allowed");
+    if (
+      entry.table === "work_order" &&
+      parsePartReservationCommand(change.fields)
+    )
+      await lockPartReservations(tx, change.site_id);
     const late = await lateness(tx, who, entry, change, author);
     if (late) {
       await actAs(tx, held, needs, {
@@ -2567,7 +2575,13 @@ export function createSyncService({
     conflict: ConflictRecord,
     sent: Change,
   ): Promise<void> {
-    if (parseLateChoice(conflict.late_choice))
+    if (
+      entry.table === "work_order" &&
+      sent.op === "command" &&
+      parsePartReservationCommand(sent.fields)
+    )
+      await lockPartReservations(tx, conflict.site_id);
+    else if (parseLateChoice(conflict.late_choice))
       await tx.client.query(
         "SELECT 1 FROM sync_conflict WHERE id = $1 FOR UPDATE",
         [sent.record_id],
@@ -3266,7 +3280,14 @@ export function createSyncService({
       if (stored)
         return stored.person_id === who.person_id &&
           stored.device_id === who.device_id &&
-          (!(isRequestCreate(change) || isRequestCreate(stored.payload)) ||
+          (!(
+            isRequestCreate(change) ||
+            isRequestCreate(stored.payload) ||
+            (change.table === "work_order" &&
+              parsePartReservationCommand(change.fields)) ||
+            (stored.payload.table === "work_order" &&
+              parsePartReservationCommand(stored.payload.fields))
+          ) ||
             isDeepStrictEqual(change, stored.payload))
           ? { ...stored.response, replayed: true }
           : refuse(change, "change_id_taken");

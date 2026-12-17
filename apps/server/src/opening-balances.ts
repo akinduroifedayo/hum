@@ -9,6 +9,13 @@ import {
 import type { Pool, PoolClient } from "pg";
 import { actAs, mayDo, rolesAt, siteVisibleTo } from "./access.ts";
 import { emitEvent } from "./events.ts";
+import {
+  lockPartReservations,
+  reconcilePartBinReservations,
+} from "./part-reservation-store.ts";
+import { roundQty } from "./stock-quantity.ts";
+
+export { roundQty } from "./stock-quantity.ts";
 
 /**
  * Opening stock balances and per-site moving-average cost books (#1105,
@@ -162,10 +169,6 @@ export interface OpeningBalancesService {
   ): Promise<OpeningBalanceListResult | OpeningBalanceError>;
 }
 
-export function roundQty(value: number): number {
-  return Math.round(value * 1000) / 1000;
-}
-
 export function roundMoney(value: number): number {
   return Math.round(value * 10000) / 10000;
 }
@@ -260,14 +263,12 @@ export function createOpeningBalancesService({
           await setAuditContext(tx, { source: "import" });
         }
 
-        // Serialize site batches so a retry sees the original entries and book.
-        await tx.client.query(
-          "SELECT pg_advisory_xact_lock(hashtextextended('opening-balances:' || $1::uuid::text, 0))",
-          [siteId],
-        );
+        // Serialize opening batches and reservation changes before locking bins.
+        await lockPartReservations(tx, siteId);
 
         const batchId = randomUUID();
         const outcomes: OpeningBalanceRowOutcome[] = [];
+        const changedBins = new Set<string>();
         let postedCount = 0;
         let skippedCount = 0;
         let withheldCount = 0;
@@ -516,6 +517,7 @@ export function createOpeningBalancesService({
             );
             partBinId = createdBin.id;
           }
+          changedBins.add(partBinId);
 
           if (previous) {
             await updateRecord(tx, "part_site_cost", previous.id, costFields);
@@ -580,6 +582,8 @@ export function createOpeningBalancesService({
           });
         }
 
+        for (const id of changedBins)
+          await reconcilePartBinReservations(tx, siteId, id);
         const sourceRows = input.rows.length;
         return {
           batch_id: batchId,

@@ -60,6 +60,7 @@ import {
   type ReadinessCommand,
   readinessCommandProblem,
   readinessOf,
+  readinessWithPartsStock,
 } from "./work-order-readiness.ts";
 import {
   type HoldCommand,
@@ -237,6 +238,7 @@ export const WORK_ORDER_REFUSALS = [
   "work_order_status_changed",
   "work_order_priority_changed",
   "work_order_locked",
+  "part_reservation_unpicked_quantity",
   "work_order_media_uploading",
   "work_order_permit_not_met",
   "work_order_readiness_not_applicable",
@@ -590,7 +592,10 @@ export function workOrderOf(row: unknown): WorkOrder | null {
     priority_overridden: row.priority_overridden === true,
     target_from: from,
     finish_by: finish,
-    readiness: readinessOf(row.readiness),
+    readiness: readinessWithPartsStock(
+      readinessOf(row.readiness),
+      row.parts_kitted_stock_met,
+    ),
     unplanned: row.unplanned === true,
     follow_up_of: id(row.follow_up_of),
     follow_up_step_id: id(row.follow_up_step_id),

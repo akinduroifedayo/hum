@@ -3,6 +3,21 @@ import type { Catalog } from "../../index.ts";
 // English words for the server surface, keyed "server.<area>.<what>". Keys never
 // change meaning: give changed words a new key so translations can't go stale.
 export const server = {
+  "server.audit.partReservation.created": "Part reservation made",
+  "server.audit.partReservation.moved": "Part reservation moved here",
+  "server.audit.partReservation.changed": "Part reservation changed",
+  "server.audit.partReservation.stockReadiness": "Parts kitted from stock",
+  "server.audit.partReservation.readinessChanged": "Parts kitted rechecked",
+  "server.audit.partReservation.reserveOnly":
+    "Reservations can meet Parts kitted",
+  "server.audit.partReservation.kitReady": "Picked kit marked ready",
+  "server.audit.partReservation.nonStockPending": "Non-stock parts outstanding",
+  "server.audit.partReservation.bin": "Part placement",
+  "server.audit.partReservation.movedFrom": "Source reservation",
+  "server.audit.partReservation.requested": "Required quantity",
+  "server.audit.partReservation.picked": "Picked quantity",
+  "server.audit.partReservation.reserved": "Reserved quantity",
+  "server.audit.partReservation.shortage": "Shortage",
   "server.pm.record": "PM",
   "server.pm.code": "PM number",
   "server.pm.created": "PM created",

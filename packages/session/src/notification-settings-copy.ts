@@ -99,6 +99,9 @@ const eventLabels: Record<NotificationKind, string> = {
   part_opening_balance_posted: t(
     "session.notifications.what.partOpeningBalancePosted",
   ),
+  work_parts_reserved: t("session.notifications.what.workPartsReserved"),
+  work_parts_moved: t("session.notifications.what.workPartsMoved"),
+  work_parts_short: t("session.notifications.what.workPartsShort"),
 };
 
 export function notificationEventLabel(kind: NotificationKind): string {
