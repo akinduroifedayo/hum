@@ -9,6 +9,7 @@ import {
   vendorCopy as words,
 } from "@hum/session";
 import { useEffect, useId, useRef, useState } from "react";
+import { Checkbox } from "@/checkbox.tsx";
 import { focusFirstField, useModalDialog } from "../modal-dialog.ts";
 
 export function VendorEditor({
@@ -231,20 +232,18 @@ export function VendorEditor({
                 </div>
               ),
             )}
-            <label className="part-vendors-checkbox">
-              <input
-                type="checkbox"
-                checked={editor.draft.whole_pack_only}
-                disabled={busy}
-                onChange={(event) =>
-                  owner.updateTerms({
-                    ...editor.draft,
-                    whole_pack_only: event.target.checked,
-                  })
-                }
-              />
+            <Checkbox
+              isSelected={editor.draft.whole_pack_only}
+              isDisabled={busy}
+              onChange={(checked) =>
+                owner.updateTerms({
+                  ...editor.draft,
+                  whole_pack_only: checked,
+                })
+              }
+            >
               {words.wholePack}
-            </label>
+            </Checkbox>
             <output className="part-vendors-number">
               {vendorUnitPrice(
                 preview?.unit_price ?? null,

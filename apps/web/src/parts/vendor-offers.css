@@ -78,8 +78,7 @@
   padding: var(--space-md) var(--space-sm);
 }
 
-.part-vendors-actions,
-.part-vendors-checkbox {
+.part-vendors-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;

@@ -1,5 +1,6 @@
 import {
   type PartVendorState,
+  spokenText,
   vendorErrorCopy,
   vendorFieldError,
   vendorFields,
@@ -108,7 +109,7 @@ export function VendorEditor({
             if (node) inputs.current.set(key, node);
             else inputs.current.delete(key);
           }}
-          accessibilityLabel={label}
+          accessibilityLabel={spokenText(label)}
           editable={!busy}
           value={value}
           onChangeText={onChangeText}
@@ -246,7 +247,7 @@ export function VendorEditor({
                   {words.wholePack}
                 </HumText>
                 <Switch
-                  accessibilityLabel={words.wholePack}
+                  accessibilityLabel={spokenText(words.wholePack)}
                   value={editor.draft.whole_pack_only}
                   disabled={busy}
                   onValueChange={(checked) =>
