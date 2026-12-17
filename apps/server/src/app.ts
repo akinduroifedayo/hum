@@ -3268,6 +3268,7 @@ export function createApp({
       ["/api/locations/:id/documents", "location"],
       ["/api/asset-types/:id/documents", "asset_type"],
       ["/api/pms/:id/documents", "pm"],
+      ["/api/parts/:id/documents", "part"],
     ] as const)
       app.get(path, async (c) => {
         const req = await documentRequest(c);
@@ -4782,11 +4783,14 @@ export function createApp({
     const PARTS_STATUS: Record<PartsError["error"], 400 | 403 | 404 | 409> = {
       bad_request: 400,
       code_invalid: 400,
+      part_not_shared: 400,
       role_refused: 403,
       not_found: 404,
       code_taken: 409,
       duplicate_name: 409,
       already_placed: 409,
+      already_linked: 409,
+      asset_retired: 409,
     };
     const partsError = (c: Context, error: PartsError) =>
       c.json(error, PARTS_STATUS[error.error]);
@@ -4986,6 +4990,128 @@ export function createApp({
       );
       return "error" in res ? partsError(c, res) : c.json(res, 201);
     });
+
+    app.get("/api/sites/:siteId/assets/:assetId/parts", async (c) => {
+      const who = await identify(c);
+      if (!who.ok) return deny(c, who.error, 401);
+      const siteId = c.req.param("siteId");
+      const assetId = c.req.param("assetId");
+      if (!UUID.test(siteId) || !UUID.test(assetId))
+        return partsError(c, { error: "not_found" });
+      const res = await parts.listAssetParts(
+        who.identity.person_id,
+        siteId.toLowerCase(),
+        assetId.toLowerCase(),
+      );
+      return "error" in res ? partsError(c, res) : c.json(res);
+    });
+
+    app.post("/api/sites/:siteId/assets/:assetId/parts", async (c) => {
+      const who = await identify(c);
+      if (!who.ok) return deny(c, who.error, 401);
+      const siteId = c.req.param("siteId");
+      const assetId = c.req.param("assetId");
+      if (!UUID.test(siteId) || !UUID.test(assetId))
+        return partsError(c, { error: "not_found" });
+      const body = (await readBody(c)) as Record<string, unknown> | null;
+      if (!body || typeof body.part_id !== "string" || !UUID.test(body.part_id))
+        return partsError(c, {
+          error: "bad_request",
+          field: "part_id",
+          problem: "required",
+        });
+      const res = await parts.addAssetPart(
+        who.identity.person_id,
+        siteId.toLowerCase(),
+        assetId.toLowerCase(),
+        {
+          part_id: body.part_id.toLowerCase(),
+          notes: optStr(body.notes),
+        },
+      );
+      return "error" in res ? partsError(c, res) : c.json(res, 201);
+    });
+
+    app.delete(
+      "/api/sites/:siteId/assets/:assetId/parts/:partId",
+      async (c) => {
+        const who = await identify(c);
+        if (!who.ok) return deny(c, who.error, 401);
+        const siteId = c.req.param("siteId");
+        const assetId = c.req.param("assetId");
+        const partId = c.req.param("partId");
+        if (!UUID.test(siteId) || !UUID.test(assetId) || !UUID.test(partId))
+          return partsError(c, { error: "not_found" });
+        const res = await parts.removeAssetPart(
+          who.identity.person_id,
+          siteId.toLowerCase(),
+          assetId.toLowerCase(),
+          partId.toLowerCase(),
+        );
+        return "error" in res ? partsError(c, res) : c.json(res);
+      },
+    );
+
+    app.get("/api/sites/:siteId/asset-types/:assetTypeId/parts", async (c) => {
+      const who = await identify(c);
+      if (!who.ok) return deny(c, who.error, 401);
+      const siteId = c.req.param("siteId");
+      const assetTypeId = c.req.param("assetTypeId");
+      if (!UUID.test(siteId) || !UUID.test(assetTypeId))
+        return partsError(c, { error: "not_found" });
+      const res = await parts.listAssetTypeParts(
+        who.identity.person_id,
+        siteId.toLowerCase(),
+        assetTypeId.toLowerCase(),
+      );
+      return "error" in res ? partsError(c, res) : c.json(res);
+    });
+
+    app.post("/api/sites/:siteId/asset-types/:assetTypeId/parts", async (c) => {
+      const who = await identify(c);
+      if (!who.ok) return deny(c, who.error, 401);
+      const siteId = c.req.param("siteId");
+      const assetTypeId = c.req.param("assetTypeId");
+      if (!UUID.test(siteId) || !UUID.test(assetTypeId))
+        return partsError(c, { error: "not_found" });
+      const body = (await readBody(c)) as Record<string, unknown> | null;
+      if (!body || typeof body.part_id !== "string" || !UUID.test(body.part_id))
+        return partsError(c, {
+          error: "bad_request",
+          field: "part_id",
+          problem: "required",
+        });
+      const res = await parts.addAssetTypePart(
+        who.identity.person_id,
+        siteId.toLowerCase(),
+        assetTypeId.toLowerCase(),
+        {
+          part_id: body.part_id.toLowerCase(),
+          notes: optStr(body.notes),
+        },
+      );
+      return "error" in res ? partsError(c, res) : c.json(res, 201);
+    });
+
+    app.delete(
+      "/api/sites/:siteId/asset-types/:assetTypeId/parts/:partId",
+      async (c) => {
+        const who = await identify(c);
+        if (!who.ok) return deny(c, who.error, 401);
+        const siteId = c.req.param("siteId");
+        const assetTypeId = c.req.param("assetTypeId");
+        const partId = c.req.param("partId");
+        if (!UUID.test(siteId) || !UUID.test(assetTypeId) || !UUID.test(partId))
+          return partsError(c, { error: "not_found" });
+        const res = await parts.removeAssetTypePart(
+          who.identity.person_id,
+          siteId.toLowerCase(),
+          assetTypeId.toLowerCase(),
+          partId.toLowerCase(),
+        );
+        return "error" in res ? partsError(c, res) : c.json(res);
+      },
+    );
   }
 
   if (vendors) {

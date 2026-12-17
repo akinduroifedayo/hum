@@ -92,7 +92,7 @@ export function useDocumentsAccess() {
 export function DocumentsEntry({
   owner,
 }: {
-  owner: DocumentOwner<TechnicalOwnerKind>;
+  owner: DocumentOwner<Exclude<TechnicalOwnerKind, "part">>;
 }) {
   const access = useContext(Access);
   if (!access) return null;
@@ -135,7 +135,7 @@ function RecordDocuments({
   owner,
   access: { api, online, session },
 }: {
-  owner: DocumentOwner<TechnicalOwnerKind>;
+  owner: DocumentOwner<Exclude<TechnicalOwnerKind, "part">>;
   access: DocumentsContext;
 }) {
   const { colors, reduceMotion } = useShell();

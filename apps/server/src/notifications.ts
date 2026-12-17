@@ -339,6 +339,34 @@ export async function canRead(
       const asset = res.rows[0];
       return !!asset && mayDo(heldAt(person, asset.site_id), "readSiteRecords");
     }
+    case "part": {
+      const res = await db.query<{
+        organisation_id: string;
+        site_id: string | null;
+      }>(
+        `SELECT p.organisation_id::text, p.site_id::text
+         FROM part p
+         LEFT JOIN site s ON s.id = p.site_id
+         WHERE p.id = $1 AND p.deleted_at IS NULL
+           AND (p.site_id IS NULL OR s.deleted_at IS NULL)`,
+        [recordId],
+      );
+      const part = res.rows[0];
+      if (!part) return false;
+      const org = await db.query<{ ok: boolean }>(
+        `SELECT organisation_id = $2::uuid AS ok FROM person WHERE id = $1::uuid`,
+        [personId, part.organisation_id],
+      );
+      if (!org.rows[0]?.ok) return false;
+      if (part.site_id !== null) {
+        return mayDo(heldAt(person, part.site_id), "readSiteRecords");
+      }
+      const anyHeld = {
+        company: person.company,
+        site: [...person.sites.values()].flat(),
+      };
+      return mayDo(anyHeld, "readSiteRecords");
+    }
     case "agent": {
       // The Admins who may act on the agent's keys (#571); never an agent.
       const res = await db.query(

@@ -86,7 +86,7 @@ export const auditActivityKinds = {
   equipment_flag: ["Flags"],
   work_order: ["Comments", "Work", "Conflicts"],
   request: ["Comments", "Work"],
-  part: ["Field edits", "Placements", "Opening balances"],
+  part: ["Field edits", "Placements", "Opening balances", "Documents"],
   vendor: ["Field edits"],
 } as const satisfies Record<AuditTable, readonly string[]>;
 

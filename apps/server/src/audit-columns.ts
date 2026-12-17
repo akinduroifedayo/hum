@@ -1287,6 +1287,7 @@ export const AUDIT_COLUMNS = perLanguage(
           "asset_type_id",
           "work_order_id",
           "pm_id",
+          "part_id",
           "archived_at",
           "archived_by",
         ),
@@ -2346,6 +2347,32 @@ export const AUDIT_COLUMNS = perLanguage(
               ? String(v)
               : UNSHOWN,
         },
+      },
+      asset_part: {
+        ...RECORD,
+        site_id: "hidden",
+        asset_id: reference(
+          t("server.audit-columns.AUDIT_COLUMNS.asset_part.asset_id"),
+        ),
+        part_id: reference(
+          t("server.audit-columns.AUDIT_COLUMNS.asset_part.part_id"),
+        ),
+        notes: literal(
+          t("server.audit-columns.AUDIT_COLUMNS.asset_part.notes"),
+        ),
+      },
+      asset_type_part: {
+        ...RECORD,
+        organisation_id: "hidden",
+        asset_type_id: reference(
+          t("server.audit-columns.AUDIT_COLUMNS.asset_type_part.asset_type_id"),
+        ),
+        part_id: reference(
+          t("server.audit-columns.AUDIT_COLUMNS.asset_type_part.part_id"),
+        ),
+        notes: literal(
+          t("server.audit-columns.AUDIT_COLUMNS.asset_type_part.notes"),
+        ),
       },
       vendor: {
         ...RECORD,

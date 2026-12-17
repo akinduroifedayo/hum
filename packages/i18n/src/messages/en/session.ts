@@ -604,6 +604,8 @@ export const session = {
     "Add and edit parts, storerooms, bins and placements",
   "session.roles.permissions.editSharedParts.specLabel":
     "Add and edit shared catalogue parts",
+  "session.roles.permissions.editSparePartsList.specLabel":
+    "Add or remove parts on an asset's spare parts list",
   "session.roles.permissions.editVendors.specLabel":
     "Add and edit vendors and part vendor links",
   "session.roles.permissions.editSharedVendors.specLabel":
@@ -1078,6 +1080,8 @@ export const session = {
   "session.notifications.what.agentReadOnlyOff": "Agent read-only switched off",
   "session.notifications.what.partCreated": "Part added to catalogue",
   "session.notifications.what.partPlaced": "Part placed in bin",
+  "session.notifications.what.partFitLinked": "Spare part linked",
+  "session.notifications.what.partFitRemoved": "Spare part unlinked",
   "session.notifications.what.vendorCreated": "Vendor added",
   "session.notifications.what.partVendorUpdated": "Part vendor terms updated",
   "session.notifications.what.partOpeningBalancePosted":

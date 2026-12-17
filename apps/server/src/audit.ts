@@ -318,6 +318,7 @@ const KIND_SQL = `CASE e.table_name WHEN 'asset' THEN 'Assets' WHEN 'label_print
   WHEN 'document_note' THEN 'Documents'
   WHEN 'part' THEN 'Parts' WHEN 'storeroom' THEN 'Parts'
   WHEN 'storeroom_bin' THEN 'Parts' WHEN 'part_bin' THEN 'Parts'
+  WHEN 'asset_part' THEN 'Parts' WHEN 'asset_type_part' THEN 'Parts'
   WHEN 'vendor' THEN 'Parts' WHEN 'part_vendor' THEN 'Parts'
   WHEN 'part_site_cost' THEN 'Parts' WHEN 'part_opening_balance' THEN 'Parts'
   ELSE 'People and roles' END`;
@@ -606,7 +607,7 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
                                  'checkpoint_result', 'asset_downtime', 'pm', 'pm_cycle_outcome', 'meter','meter_reading','meter_decision', 'document', 'document_version', 'document_note',
                                  'closeout_ai_field', 'pm_ai_field', 'pm_procedure',
                                  'site_labour_setting', 'labour_rate', 'work_order_time_cost', 'site_other_cost_setting',
-                                 'work_order_other_cost', 'part', 'storeroom', 'storeroom_bin', 'part_bin', 'vendor', 'part_vendor', 'part_site_cost', 'part_opening_balance')
+                                 'work_order_other_cost', 'part', 'storeroom', 'storeroom_bin', 'part_bin', 'asset_part', 'vendor', 'part_vendor', 'part_site_cost', 'part_opening_balance')
             OR (e.site_id = ${site}::uuid AND e.table_name = 'request' AND e.action = 'update'
                 AND e.before_value ->> 'state' IS DISTINCT FROM e.after_value ->> 'state')
             -- A proposal shows when made, decided for good or sent back,
@@ -636,7 +637,7 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
         OR (${people}::boolean AND e.site_id = ${site}::uuid AND e.table_name = 'agent_grant')
         OR (e.table_name = 'site' AND e.record_id = ${site}::uuid)
         OR (e.site_id IS NULL AND e.table_name IN ('asset_type', 'organisation', 'person', 'agent',
-                                                   'part', 'vendor', 'document', 'document_version', 'document_note'))
+                                                   'part', 'asset_type_part', 'vendor', 'document', 'document_version', 'document_note'))
         OR (${people}::boolean AND e.site_id IS NULL
             AND (
               (e.table_name = 'sign_in_failure' AND e.after_value ->> 'starts_lock' = 'true')
@@ -682,7 +683,7 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
   ),
   entries AS (
     SELECT e.*, ${KIND_SQL} AS kind, ${ACTIVITY_SQL} AS activity, ${SOURCE_SQL} AS source_label,
-      (e.table_name IN ('asset_type', 'organisation')
+      (e.table_name IN ('asset_type', 'asset_type_part', 'organisation')
        OR (e.site_id IS NULL AND e.table_name IN ('part', 'vendor', 'document', 'document_version', 'document_note'))) AS company_wide,
       coalesce(a.code, l.code, s.code, w.code, pm.code, prt.code) AS code,
       CASE WHEN e.table_name = 'label_print' THEN 'QR labels'
@@ -739,8 +740,10 @@ function conditions(sql: Sql, viewer: Viewer, filter: AuditFilter): Conditions {
             : filter.table === "work_order"
               ? `OR (e.table_name = 'asset_downtime' AND ${record} = e.after_value ->> 'work_order_id')`
               : filter.table === "part"
-                ? `OR (e.table_name IN ('part_bin', 'part_site_cost', 'part_opening_balance') AND ${record} = e.after_value ->> 'part_id')`
-                : ""
+                ? `OR (e.table_name IN ('part_bin', 'asset_part', 'part_site_cost', 'part_opening_balance', 'asset_type_part') AND ${record} = e.after_value ->> 'part_id')`
+                : filter.table === "asset_type"
+                  ? `OR (e.table_name = 'asset_type_part' AND ${record} = e.after_value ->> 'asset_type_id')`
+                  : ""
         }
         ${
           filter.table === "meter_reading"
@@ -776,7 +779,8 @@ function conditions(sql: Sql, viewer: Viewer, filter: AuditFilter): Conditions {
                }
                OR (e.table_name = 'pm_cycle_outcome' AND EXISTS (
                  SELECT 1 FROM pm WHERE pm.id = e.subject_uuid AND pm.site_id = e.site_id
-                   AND pm.asset_id::text = ${record}))`
+                   AND pm.asset_id::text = ${record}))
+               OR (e.table_name = 'asset_part' AND ${record} = e.after_value ->> 'asset_id')`
             : ""
         }))`;
     } else

@@ -1134,3 +1134,234 @@ describe("the audit trail (Doc rule 8, Foundation rule 13)", () => {
     });
   });
 });
+
+describe("compatible spares and part documents (#1104)", () => {
+  it("combines direct and inherited fit, enforces site access, and preserves drawing history", async () => {
+    const s = await site("Spares Plant");
+    const other = await h.person("Other Site Planner");
+    await h.createSite("Other Spares Plant", [other], ["Planner"]);
+    const outsider = (await h.signIn(other)).token;
+    const { shared, local } = await withActor(h.pool, h.admin, async (tx) => {
+      const values = { organisation_id: organisationId, stock_unit: "each" };
+      const shared = await createRecord(tx, "part", {
+        ...values,
+        name: "Shared impeller",
+      });
+      const local = await createRecord(tx, "part", {
+        ...values,
+        site_id: s.id,
+        name: "Local seal",
+      });
+      return { shared: shared.id, local: local.id };
+    });
+    const planner = as("Planner");
+    const technician = as("Technician");
+    const fits = `/api/sites/${s.id}/assets/${s.asset}/parts`;
+    const typeFits = `/api/sites/${s.id}/asset-types/${s.type}/parts`;
+    const link = (
+      token: string,
+      path: string,
+      part_id: string,
+      notes?: string,
+    ) => call(token, "POST", path, { part_id, notes });
+    assert.equal((await link(technician, fits, shared)).status, 403);
+    assert.equal(
+      (await link(companyManager, typeFits, local)).body.error,
+      "part_not_shared",
+    );
+    const inherited = await link(
+      companyManager,
+      typeFits,
+      shared,
+      "Standard fit",
+    );
+    assert.equal(inherited.status, 201, JSON.stringify(inherited.body));
+    const direct = await link(planner, fits, shared, "Checked on this asset");
+    assert.equal(direct.status, 201, JSON.stringify(direct.body));
+    assert.equal((await link(planner, fits, shared)).status, 409);
+    assert.equal((await link(planner, fits, local)).status, 201);
+    assert.equal((await call(outsider, "GET", fits)).status, 404);
+
+    const doc = await add(planner, { kind: "part", id: local }, "Seal drawing");
+    const list = `/api/parts/${local}/documents`;
+    const detail = `/api/documents/${doc.id}`;
+    const content = `/api/document-versions/${doc.version}/content`;
+    const note = { version_id: doc.version, note: "Dimension has changed" };
+    const fit = await call(technician, "GET", fits);
+    assert.equal(fit.status, 200, JSON.stringify(fit.body));
+    assert.equal(fit.body.parts.length, 2);
+    const both = fit.body.parts.find((part: Answer) => part.id === shared);
+    assert.deepEqual(both.fit_sources, ["asset", "asset_type"]);
+    assert.equal(both.asset_notes, "Checked on this asset");
+    assert.equal(both.asset_type_notes, "Standard fit");
+    const localFit = fit.body.parts.find((part: Answer) => part.id === local);
+    assert.equal(localFit.documents[0].phone_availability, "online_only");
+    assert.equal(
+      (await call(planner, "PUT", `${detail}/keep-on-phones`, { keep: true }))
+        .status,
+      200,
+    );
+    assert.equal(
+      (await call(technician, "GET", list)).body.documents[0].keep_on_phones,
+      true,
+    );
+    assert.equal(
+      (await call(technician, "GET", fits)).body.parts.find(
+        (part: Answer) => part.id === local,
+      ).documents[0].phone_availability,
+      "kept_on_phones",
+    );
+    assert.equal((await call(outsider, "GET", list)).status, 404);
+    assert.equal((await call(outsider, "GET", content)).status, 404);
+    assert.equal(
+      (await call(outsider, "GET", `${content}?download`)).status,
+      404,
+    );
+    assert.equal(
+      (await call(outsider, "POST", `${detail}/notes`, note)).status,
+      404,
+    );
+    assert.match(
+      (await call(technician, "GET", content)).headers.get(
+        "content-disposition",
+      ) ?? "",
+      /^inline/,
+    );
+    assert.match(
+      (await call(technician, "GET", `${content}?download`)).headers.get(
+        "content-disposition",
+      ) ?? "",
+      /^attachment/,
+    );
+    assert.equal(
+      (await call(technician, "POST", `${detail}/notes`, note)).status,
+      201,
+    );
+    assert.equal(
+      (await call(planner, "GET", list)).body.documents[0].open_notes,
+      1,
+    );
+    assert.equal(
+      (await call(technician, "GET", list)).body.documents[0].open_notes,
+      null,
+    );
+
+    assert.deepEqual(await dispatchEvents(h.appPool), []);
+    assert.deepEqual(await dispatchEvents(h.appPool), []);
+    const notices = async (token: string) => {
+      const inbox = await call(token, "GET", `/api/notifications?site=${s.id}`);
+      assert.equal(inbox.status, 200);
+      return (inbox.body as NotificationPage).notifications.filter(
+        (row) => row.record_id === doc.id,
+      );
+    };
+    const editorNotices = await notices(planner);
+    assert.deepEqual(
+      editorNotices.map((row) => row.kind),
+      ["document_needs_update"],
+    );
+    assert.equal(editorNotices[0]?.title, "Seal drawing");
+    assert.ok(!JSON.stringify(editorNotices).includes(note.note));
+    assert.deepEqual(await notices(technician), []);
+    const otherInbox = await call(outsider, "GET", "/api/notifications");
+    assert.equal(otherInbox.status, 200);
+    assert.ok(
+      !(otherInbox.body as NotificationPage).notifications.some(
+        (row) => row.record_id === doc.id,
+      ),
+    );
+
+    const made = await call(planner, "POST", `/api/sites/${s.id}/work-orders`, {
+      asset_id: s.asset,
+      location_id: null,
+      title: "Replace seal",
+      work_type: "corrective",
+      sub_type_id: null,
+      description: null,
+      estimated_hours: 2,
+      urgency: "normal",
+    });
+    assert.equal(made.status, 201, JSON.stringify(made.body));
+    const assignment = await call(
+      planner,
+      "PATCH",
+      `/api/work-orders/${made.body.work_order.id}`,
+      { lead_id: people.get("Technician") },
+    );
+    assert.equal(assignment.status, 200, JSON.stringify(assignment.body));
+    const kept = async (token: string) => {
+      const phone = await call(token, "GET", "/api/phone-documents");
+      assert.equal(phone.status, 200);
+      return phone.body.keep
+        .filter((file: Answer) => file.document_id === doc.id)
+        .map((file: Answer) => file.version_id);
+    };
+    assert.deepEqual(await kept(technician), [doc.version]);
+    assert.deepEqual(await kept(outsider), []);
+
+    const replacement = await newVersion(planner, doc.id);
+    assert.equal(
+      (await call(planner, "GET", list)).body.documents[0].newest.id,
+      replacement,
+    );
+    assert.equal(
+      (await call(planner, "GET", list)).body.documents[0].open_notes,
+      0,
+    );
+    assert.equal(
+      (await call(planner, "POST", `${detail}/archive`, {})).status,
+      200,
+    );
+    assert.deepEqual((await call(technician, "GET", list)).body.documents, []);
+    assert.deepEqual(await kept(technician), []);
+    assert.deepEqual(
+      (await call(technician, "GET", content)).bytes,
+      new Uint8Array(doc.file.bytes),
+    );
+    assert.deepEqual(
+      (await call(technician, "GET", detail)).body.versions.map(
+        (v: Answer) => v.id,
+      ),
+      [replacement, doc.version],
+    );
+
+    const removed = await Promise.all(
+      [planner, planner].map((token) =>
+        call(token, "DELETE", `${fits}/${shared}`, {}),
+      ),
+    );
+    assert.deepEqual(
+      removed.map((response) => response.status).sort(),
+      [200, 404],
+    );
+    const events = await h.pool.query(
+      `SELECT kind, site_id FROM hum_event
+       WHERE record_table = 'asset' AND record_id = $1 AND payload ->> 'part_id' = $2
+       ORDER BY created_at, id`,
+      [s.asset, shared],
+    );
+    assert.deepEqual(events.rows, [
+      { kind: "part_fit_linked", site_id: s.id },
+      { kind: "part_fit_removed", site_id: s.id },
+    ]);
+    const remaining = (await call(technician, "GET", fits)).body.parts.find(
+      (part: Answer) => part.id === shared,
+    );
+    assert.deepEqual(remaining.fit_sources, ["asset_type"]);
+    const audit = await call(
+      as("Admin"),
+      "GET",
+      `/api/sites/${s.id}/audit?table=part&record=${local}&activity=Documents`,
+    );
+    assert.equal(audit.status, 200, JSON.stringify(audit.body));
+    const actions = audit.body.entries.map((entry: Answer) => entry.action);
+    for (const action of [
+      "Document added",
+      "Marked Needs update",
+      "Version uploaded and verified",
+      "Needs update settled by a new version",
+      "Document archived",
+    ])
+      assert.ok(actions.includes(action), JSON.stringify(actions));
+  });
+});

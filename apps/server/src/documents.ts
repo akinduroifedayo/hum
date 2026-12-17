@@ -100,12 +100,14 @@ export interface DocumentsService {
     personId: string,
     workOrderId: string,
   ): Promise<WorkOrderDocuments | DocumentError>;
-  /** A location's, asset type's or PM's own documents. */
+  /** A location's, asset type's, PM's or part's own documents. */
   forOwner(
     personId: string,
-    kind: "location" | "asset_type" | "pm",
+    kind: "location" | "asset_type" | "pm" | "part",
     id: string,
-  ): Promise<OwnerDocuments<"location" | "asset_type" | "pm"> | DocumentError>;
+  ): Promise<
+    OwnerDocuments<"location" | "asset_type" | "pm" | "part"> | DocumentError
+  >;
   detail(personId: string, id: string): Promise<DocumentDetail | DocumentError>;
   /** A new document and its first version, to upload. The same `version_id` again answers the same. */
   create(
@@ -415,6 +417,7 @@ interface DocumentRow extends Scope {
   owner_id: string;
   owner_name: string;
   owner_pm_code: string | null;
+  owner_part_code: string | null;
   owner_name_key: string | null;
   archived_at: Date | null;
   safety: boolean;
@@ -426,15 +429,17 @@ const OWNER_SQL = `CASE WHEN d.asset_id IS NOT NULL THEN 'asset'
                        WHEN d.location_id IS NOT NULL THEN 'location'
                        WHEN d.work_order_id IS NOT NULL THEN 'work_order'
                        WHEN d.pm_id IS NOT NULL THEN 'pm'
+                       WHEN d.part_id IS NOT NULL THEN 'part'
                        ELSE 'asset_type' END AS owner_kind,
-  coalesce(d.asset_id, d.location_id, d.work_order_id, d.pm_id, d.asset_type_id)::text AS owner_id,
-  coalesce(a.name, l.name, w.title, pm.title, t.name) AS owner_name, l.name_message_key AS owner_name_key,
-  pm.code AS owner_pm_code`;
+  coalesce(d.asset_id, d.location_id, d.work_order_id, d.pm_id, d.part_id, d.asset_type_id)::text AS owner_id,
+  coalesce(a.name, l.name, w.title, pm.title, prt.name, t.name) AS owner_name, l.name_message_key AS owner_name_key,
+  pm.code AS owner_pm_code, prt.code AS owner_part_code`;
 
 const OWNER_JOINS = `LEFT JOIN asset a ON a.id = d.asset_id
   LEFT JOIN location l ON l.id = d.location_id
   LEFT JOIN work_order w ON w.id = d.work_order_id
   LEFT JOIN pm ON pm.id = d.pm_id
+  LEFT JOIN part prt ON prt.id = d.part_id
   LEFT JOIN asset_type t ON t.id = d.asset_type_id`;
 
 async function documentRow(
@@ -479,7 +484,11 @@ const ownerOf = (row: DocumentRow): DocumentOwner => ({
   kind: row.owner_kind,
   id: row.owner_id,
   name: recordText(row.owner_name_key, row.owner_name),
-  ...(row.owner_pm_code ? { code: row.owner_pm_code } : {}),
+  ...(row.owner_pm_code
+    ? { code: row.owner_pm_code }
+    : row.owner_part_code
+      ? { code: row.owner_part_code }
+      : {}),
   ...(row.owner_name_key ? { name_message_key: row.owner_name_key } : {}),
 });
 
@@ -529,8 +538,12 @@ async function summaries(
     location: string[];
     asset_type: string[];
     pm?: string[];
+    part?: string[];
   },
-  notesFor: (kind: DocumentOwnerKind) => boolean,
+  notesFor: (row: {
+    owner_kind: DocumentOwnerKind;
+    site_id: string | null;
+  }) => boolean,
 ): Promise<DocumentSummary[]> {
   const res = await db.query<
     DocumentRow & {
@@ -560,9 +573,16 @@ async function summaries(
                    ORDER BY v.number DESC LIMIT 1) v ON true
      WHERE d.archived_at IS NULL AND d.deleted_at IS NULL
        AND (d.asset_id = ANY ($1::uuid[]) OR d.location_id = ANY ($2::uuid[])
-            OR d.asset_type_id = ANY ($3::uuid[]) OR d.pm_id = ANY ($4::uuid[]))
+            OR d.asset_type_id = ANY ($3::uuid[]) OR d.pm_id = ANY ($4::uuid[])
+            OR d.part_id = ANY ($5::uuid[]))
      ORDER BY lower(d.title), d.created_at, d.id`,
-    [owners.asset, owners.location, owners.asset_type, owners.pm ?? []],
+    [
+      owners.asset,
+      owners.location,
+      owners.asset_type,
+      owners.pm ?? [],
+      owners.part ?? [],
+    ],
   );
   return res.rows.map((r) => ({
     id: r.id,
@@ -580,7 +600,7 @@ async function summaries(
       digest: r.v_digest,
       part_size: r.v_part_size,
     }),
-    open_notes: notesFor(r.owner_kind) ? r.open_notes : null,
+    open_notes: notesFor(r) ? r.open_notes : null,
     archived_at: r.archived_at?.toISOString() ?? null,
     keep_on_phones: r.keep_on_phones,
   }));
@@ -638,6 +658,7 @@ async function readDetail(
     ),
     powers: access.powers,
     max_file_bytes: await maxBytes(db, row),
+    keep_on_phones: row.keep_on_phones,
   };
 }
 
@@ -805,6 +826,10 @@ async function ownerScope(
     pm: `SELECT s.organisation_id, p.site_id, p.title AS name FROM pm p
          JOIN site s ON s.id = p.site_id
          WHERE p.id = $1 AND p.deleted_at IS NULL AND s.deleted_at IS NULL`,
+    part: `SELECT prt.organisation_id, prt.site_id, prt.name FROM part prt
+           LEFT JOIN site s ON s.id = prt.site_id
+           WHERE prt.id = $1 AND prt.deleted_at IS NULL
+             AND (prt.site_id IS NULL OR s.deleted_at IS NULL)`,
   }[kind];
   const res = await db.query<Scope & { name: string }>(
     sql,
@@ -842,19 +867,21 @@ async function assetChain(
   return res.rows[0] ?? null;
 }
 
-/** Whose open notes a list counts: a site document's for site editors, an asset type's for company ones. */
+/** Whose open notes a list counts: a site document's for site editors, a company document's for company ones. */
 async function notesFor(
   db: Db,
   personId: string,
   scope: Scope,
   site: Access,
-): Promise<(kind: DocumentOwnerKind) => boolean> {
+): Promise<
+  (row: { owner_kind: DocumentOwnerKind; site_id: string | null }) => boolean
+> {
   const organisation = await accessIn(db, personId, {
     organisation_id: scope.organisation_id,
     site_id: null,
   });
-  return (kind) =>
-    documentScopeOf(kind) === "site"
+  return (row) =>
+    row.site_id !== null && documentScopeOf(row.owner_kind) === "site"
       ? site.powers.edit
       : organisation.powers.edit;
 }
@@ -862,7 +889,10 @@ async function notesFor(
 function chainSummaries(
   db: Db,
   chain: DocumentChain,
-  notesFor: (kind: DocumentOwnerKind) => boolean,
+  notesFor: (row: {
+    owner_kind: DocumentOwnerKind;
+    site_id: string | null;
+  }) => boolean,
 ): Promise<DocumentSummary[]> {
   return summaries(
     db,
@@ -957,10 +987,56 @@ async function instructionsOf(
 }
 
 /** Everything `workOrderDocumentsView` reads about one work order. */
+async function partDocumentsForPhone(
+  db: Db,
+  order: WorkOrderRow,
+  chain: DocumentChain,
+): Promise<DocumentSummary[]> {
+  if (!chain.asset) return [];
+  const partIds = await db.query<{ part_id: string }>(
+    `SELECT DISTINCT p.id::text AS part_id
+     FROM part p
+     WHERE p.deleted_at IS NULL
+       AND p.organisation_id = $1::uuid
+       AND (p.site_id IS NULL OR p.site_id = $2::uuid)
+       AND (
+         EXISTS (
+           SELECT 1 FROM asset_part ap
+           WHERE ap.asset_id = $3::uuid AND ap.part_id = p.id AND ap.deleted_at IS NULL
+         )
+         OR ($4::uuid IS NOT NULL AND EXISTS (
+           SELECT 1 FROM asset_type_part atp
+           WHERE atp.asset_type_id = $4::uuid AND atp.part_id = p.id AND atp.deleted_at IS NULL
+         ))
+       )`,
+    [
+      order.organisation_id,
+      order.site_id,
+      order.asset_id,
+      chain.type?.id ?? null,
+    ],
+  );
+
+  if (partIds.rows.length === 0) return [];
+  return summaries(
+    db,
+    {
+      asset: [],
+      location: [],
+      asset_type: [],
+      part: partIds.rows.map((r) => r.part_id),
+    },
+    () => false,
+  );
+}
+
 async function workOrderInput(
   db: Db,
   order: WorkOrderRow,
-  notesFor: (kind: DocumentOwnerKind) => boolean,
+  notesFor: (row: {
+    owner_kind: DocumentOwnerKind;
+    site_id: string | null;
+  }) => boolean,
 ): Promise<WorkOrderDocumentsInput> {
   let chain: DocumentChain | null = order.asset_id
     ? await assetChain(db, order.asset_id)
@@ -1055,6 +1131,7 @@ export function createDocumentsService({
           location: kind === "location" ? [id] : [],
           asset_type: kind === "asset_type" ? [id] : [],
           pm: kind === "pm" ? [id] : [],
+          part: kind === "part" ? [id] : [],
         },
         () => access.powers.edit,
       );
@@ -1479,12 +1556,20 @@ export function createDocumentsService({
           )
         )
           continue;
+        const documents = await workOrderInput(pool, order, () => false);
         orders.push({
           id: order.id,
           site_id: order.site_id,
           status: order.status,
           plan,
-          documents: await workOrderInput(pool, order, () => false),
+          documents: {
+            ...documents,
+            part_technical: await partDocumentsForPhone(
+              pool,
+              order,
+              documents.chain,
+            ),
+          },
         });
       }
       return phoneDocumentsToKeep(personId, orders, crews.rows);

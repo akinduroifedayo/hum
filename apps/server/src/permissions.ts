@@ -648,6 +648,7 @@ export const ROUTE_RULES = {
   "GET /api/locations/:id/documents": read,
   "GET /api/asset-types/:id/documents": read,
   "GET /api/pms/:id/documents": read,
+  "GET /api/parts/:id/documents": read,
   "POST /api/documents": editDocuments,
   "GET /api/documents/:id": read,
   "POST /api/documents/:id/versions": editDocuments,
@@ -738,6 +739,24 @@ export const ROUTE_RULES = {
   "POST /api/sites/:siteId/parts/:id/bins": {
     kind: "action",
     action: "editParts",
+  },
+  "GET /api/sites/:siteId/assets/:assetId/parts": read,
+  "POST /api/sites/:siteId/assets/:assetId/parts": {
+    kind: "action",
+    action: "editSparePartsList",
+  },
+  "DELETE /api/sites/:siteId/assets/:assetId/parts/:partId": {
+    kind: "action",
+    action: "editSparePartsList",
+  },
+  "GET /api/sites/:siteId/asset-types/:assetTypeId/parts": read,
+  "POST /api/sites/:siteId/asset-types/:assetTypeId/parts": {
+    kind: "action",
+    action: "editAssetTypes",
+  },
+  "DELETE /api/sites/:siteId/asset-types/:assetTypeId/parts/:partId": {
+    kind: "action",
+    action: "editAssetTypes",
   },
   "GET /api/sites/:siteId/vendors": read,
   "POST /api/sites/:siteId/vendors": {

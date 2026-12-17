@@ -465,6 +465,7 @@ Drafted by the product lead; Ife moved assets and locations to master data (not 
 | Create and change asset types (company level only; Foundation rule 12) | no | no | no | no | no | no | no | yes | yes |
 | Add and edit parts, storerooms, bins and placements | no | no | no | no | yes | yes | yes | yes | yes |
 | Add and edit shared catalogue parts (company level only; Sites rule 10) | no | no | no | no | no | no | no | yes | yes |
+| Add or remove parts on an asset's spare parts list | no | no | no | no | yes | yes | yes | yes | yes |
 | Add and edit vendors and part vendor links | no | no | no | no | yes | yes | yes | yes | yes |
 | Add and edit shared vendors (company level only; Sites rule 10) | no | no | no | no | no | no | no | yes | yes |
 | Book opening stock balances | no | no | no | no | no | yes | no | yes | yes |
@@ -523,7 +524,7 @@ The four work order rows are Ife's picks of 2026-12-03 (Q8: "Planner owns it"; c
 Added on 2026-12-02 at Ife's request: people must be able to attach assembly drawings and technical documentation to assets, and work instructions to PMs and work orders, so the person doing the job can follow them, and these must be easy to reach while working. The defaults below are the product lead's calls; Ife can change them.
 
 1. **Two kinds.** A **technical document** describes equipment: assembly drawings, manuals, wiring diagrams, parts lists, data sheets. A **work instruction** says how to do a job, step by step. A **safety procedure** (for example lockout) is a work instruction marked as safety.
-2. **Where they attach.** Technical documents attach to an asset, an asset type (shown on every asset of that type, so one manual serves 40 motors), a location, and later a part. Work instructions attach to a PM and to a work order. A PM's instructions are copied to every work order it creates.
+2. **Where they attach.** Technical documents attach to an asset, an asset type (shown on every asset of that type, so one manual serves 40 motors), a location, and a part. Work instructions attach to a PM and to a work order. A PM's instructions are copied to every work order it creates.
 3. **Easy to reach while working.** A work order shows its own instructions first, then the technical documents of its asset, the asset's parent assets, its asset type and its location, without searching. They are one tap from the asset page and from a QR scan. PDFs and images open inside Hum on web and phone; other files can be downloaded.
 4. **Who adds them.** Planner, Storekeeper, Supervisor, Manager and Admin add, replace and archive documents and instructions; they are master data, like assets. Everyone who can read the site can open them. Anyone who may mark a document "Needs update" in the role table (Technician, Team lead and the five roles above) can add a note, which shows to the people who can change it. (Aligned with the role table, product lead, 2026-12-03.)
 5. **Versions.** Uploading a new version keeps the old ones. People see the newest. A work order keeps the version it was issued with, so the record shows what the person actually followed; it can be moved to the newest version before work starts.

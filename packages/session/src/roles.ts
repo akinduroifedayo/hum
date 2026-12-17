@@ -93,6 +93,10 @@ export const permissions = perLanguage(
         level: "company",
         specRule: "Sites rule 10",
       },
+      editSparePartsList: {
+        specLabel: t("session.roles.permissions.editSparePartsList.specLabel"),
+        allowed: masterData,
+      },
       editVendors: {
         specLabel: t("session.roles.permissions.editVendors.specLabel"),
         allowed: masterData,
