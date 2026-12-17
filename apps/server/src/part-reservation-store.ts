@@ -2,7 +2,9 @@ import { createHash } from "node:crypto";
 import { type ActorTx, createRecord, updateRecord } from "@hum/db";
 import {
   isLocked,
+  type PartKitCommand,
   type PartReservationCommand,
+  partKitCommandAction,
   partReservationCommandAction,
   readinessOf,
   readinessWithPartsStock,
@@ -18,21 +20,38 @@ import {
   comparePartReservationOrder,
   movePartReservation,
   type PartReservationAllocation,
+  pickPartReservation,
 } from "./part-reservations.ts";
 import { countsFrom } from "./stock-counts.ts";
 import { partsStockReadiness } from "./work-order-readiness.ts";
 
 type Db = Pool | PoolClient;
 const TABLE = "work_order_part_reservation";
+const PICK_TABLE = "work_order_part_pick";
 const LINE = `r.id, r.site_id, r.work_order_id, r.part_bin_id, r.moved_from_id,
   r.queue_position::float8, r.requested::float8, r.picked::float8,
   r.reserved::float8, r.shortage::float8, r.created_by, r.deleted_at`;
+const PICK = `pk.id, pk.site_id, pk.work_order_id, pk.reservation_id, pk.part_bin_id,
+  pk.quantity::float8, pk.staging_spot, pk.created_by, pk.created_at, pk.deleted_at`;
 
 interface Line extends AllocatedPartReservation {
   site_id: string;
   part_bin_id: string;
   moved_from_id: string | null;
   created_by: string;
+  deleted_at: Date | null;
+}
+
+interface PickRow {
+  id: string;
+  site_id: string;
+  work_order_id: string;
+  reservation_id: string;
+  part_bin_id: string;
+  quantity: number;
+  staging_spot: string;
+  created_by: string;
+  created_at: Date;
   deleted_at: Date | null;
 }
 
@@ -152,6 +171,34 @@ function publicLine(
   };
 }
 
+async function orderPicks(db: Db, ids: readonly string[]) {
+  if (!ids.length) return [];
+  return (
+    await db.query<PickRow>(
+      `SELECT ${PICK} FROM work_order_part_pick pk
+     WHERE pk.work_order_id = ANY($1::uuid[]) AND pk.deleted_at IS NULL
+     ORDER BY pk.created_at, pk.id`,
+      [ids],
+    )
+  ).rows;
+}
+
+function publicPick(row: PickRow) {
+  return {
+    id: row.id,
+    work_order_id: row.work_order_id,
+    reservation_id: row.reservation_id,
+    part_bin_id: row.part_bin_id,
+    quantity: row.quantity,
+    staging_spot: row.staging_spot,
+    picked_by: row.created_by,
+    picked_at:
+      row.created_at instanceof Date
+        ? row.created_at.toISOString()
+        : String(row.created_at),
+  };
+}
+
 export async function readPartReservations(
   db: Db,
   personId: string,
@@ -166,16 +213,66 @@ export async function readPartReservations(
 async function kitPolicy(db: Db, siteId: string): Promise<KitPolicy> {
   const settings = await db.query<KitPolicy>(
     `SELECT s.allow_reserved_as_kitted,
-       EXISTS(SELECT 1 FROM site_member m JOIN person p ON p.id::text = m.person_id
-              WHERE m.site_id = s.id AND 'Storekeeper' = ANY(m.roles)
-                AND m.deleted_at IS NULL AND p.deleted_at IS NULL
-                AND p.access_ended_at IS NULL) AS has_storekeeper
+       (EXISTS(SELECT 1 FROM site_member m JOIN person p ON p.id::text = m.person_id
+               WHERE m.site_id = s.id AND 'Storekeeper' = ANY(m.roles)
+                 AND m.deleted_at IS NULL AND p.deleted_at IS NULL
+                 AND p.access_ended_at IS NULL)
+        OR EXISTS(SELECT 1 FROM person p
+                  WHERE p.organisation_id = s.organisation_id
+                    AND p.company_role = 'Storekeeper'
+                    AND p.deleted_at IS NULL
+                    AND p.access_ended_at IS NULL)) AS has_storekeeper
      FROM site s WHERE s.id = $1`,
     [siteId],
   );
   const policy = settings.rows[0];
   if (!policy) throw new Error("reservation site missing");
   return policy;
+}
+
+export async function readSitePartKitting(
+  db: Db,
+  personId: string,
+  siteId: string,
+): Promise<KitPolicy | WorkOrderError> {
+  const site = await db.query(
+    `SELECT 1 FROM site s WHERE s.id = $2 AND ${siteVisibleTo("$1")}`,
+    [personId, siteId],
+  );
+  if (
+    !site.rows.length ||
+    !mayDo(await rolesAt(db, personId, siteId), "readSiteRecords")
+  )
+    return { error: "not_found" };
+  return kitPolicy(db, siteId);
+}
+
+/** Recompute all managed work orders at the given sites when Storekeeper staffing changes. */
+export async function refreshSitePartReadiness(
+  tx: ActorTx,
+  siteIds: readonly string[],
+) {
+  const sorted = [...new Set(siteIds)].sort();
+  for (const siteId of sorted) {
+    await lockPartReservations(tx, siteId);
+    const jobs = await tx.client.query<{ id: string }>(
+      `SELECT w.id FROM work_order w
+       WHERE w.site_id = $1 AND w.deleted_at IS NULL
+         AND w.status NOT IN ('closed', 'cancelled')
+         AND (w.parts_non_stock_pending OR EXISTS (
+           SELECT 1 FROM work_order_part_reservation r
+           WHERE r.work_order_id = w.id AND r.deleted_at IS NULL
+         ))
+       ORDER BY w.id`,
+      [siteId],
+    );
+    if (jobs.rows.length)
+      await refreshPartReadiness(
+        tx,
+        siteId,
+        jobs.rows.map((job) => job.id),
+      );
+  }
 }
 
 /** Recompute after changes to held, picked or confirmed non-stock kit facts. */
@@ -219,14 +316,25 @@ async function saveAllocation(
   for (const next of allocation.reservations) {
     const row = prior.get(next.id);
     // The command inserts the new line at its final reservation before saving
-    // other adjustments. The receipt path only reallocates existing lines.
-    if (row && row.reserved !== next.reserved)
-      await updateRecord(tx, TABLE, row.id, { reserved: next.reserved });
+    // other adjustments. Picks update picked and reserved together atomically.
+    if (row && (row.reserved !== next.reserved || row.picked !== next.picked))
+      await updateRecord(tx, TABLE, row.id, {
+        ...(row.picked !== next.picked ? { picked: next.picked } : {}),
+        ...(row.reserved !== next.reserved ? { reserved: next.reserved } : {}),
+      });
     if (next.shortage > (row?.shortage ?? 0)) short.add(next.work_order_id);
   }
-  if (bin.reserved !== allocation.reserved)
+  if (
+    bin.on_hand !== allocation.on_hand ||
+    bin.reserved !== allocation.reserved
+  )
     await updateRecord(tx, "part_bin", bin.id, {
-      reserved: allocation.reserved,
+      ...(bin.on_hand !== allocation.on_hand
+        ? { on_hand: allocation.on_hand }
+        : {}),
+      ...(bin.reserved !== allocation.reserved
+        ? { reserved: allocation.reserved }
+        : {}),
     });
   const orders = [
     ...new Set(allocation.reservations.map((line) => line.work_order_id)),
@@ -245,7 +353,7 @@ export async function setReserveAsKitted(
   personId: string,
   siteId: string,
   enabled: boolean,
-): Promise<{ allow_reserved_as_kitted: boolean } | WorkOrderError> {
+): Promise<KitPolicy | WorkOrderError> {
   const site = await tx.client.query(
     `SELECT 1 FROM site s WHERE s.id = $2 AND ${siteVisibleTo("$1")}`,
     [personId, siteId],
@@ -260,8 +368,14 @@ export async function setReserveAsKitted(
     [siteId, enabled],
   );
   const jobs = await tx.client.query<{ id: string }>(
-    `SELECT DISTINCT work_order_id AS id FROM work_order_part_reservation
-     WHERE site_id = $1 AND deleted_at IS NULL`,
+    `SELECT w.id FROM work_order w
+     WHERE w.site_id = $1 AND w.deleted_at IS NULL
+       AND w.status NOT IN ('closed', 'cancelled')
+       AND (w.parts_non_stock_pending OR EXISTS (
+         SELECT 1 FROM work_order_part_reservation r
+         WHERE r.work_order_id = w.id AND r.deleted_at IS NULL
+       ))
+     ORDER BY w.id`,
     [siteId],
   );
   if (jobs.rows.length)
@@ -270,7 +384,7 @@ export async function setReserveAsKitted(
       siteId,
       jobs.rows.map((job) => job.id),
     );
-  return { allow_reserved_as_kitted: enabled };
+  return kitPolicy(tx.client, siteId);
 }
 
 /**
@@ -536,6 +650,7 @@ export async function applyPartReservationCommand(
     picked: added.picked,
     reserved: added.reserved,
   });
+  await tx.client.query("SELECT hum_clear_part_kit_ready($1)", [destination]);
   await saveAllocation(tx, bin, before, allocation);
   for (const id of ids)
     await emitEvent(tx, {
@@ -545,4 +660,329 @@ export async function applyPartReservationCommand(
       payload: { reservation_id: added.id },
     });
   return reservationResult(tx.client, bin, orderId, destination);
+}
+
+interface KitJobRow extends KitState {
+  id: string;
+  site_id: string;
+  code: string | null;
+  title: string;
+  status: WorkOrderStatus;
+  readiness: unknown;
+  parts_kitted_stock_met: boolean | null;
+  parts_kit_staging_spot: string | null;
+  parts_kit_ready_at: Date | null;
+  parts_kit_ready_by: string | null;
+}
+
+async function kitResult(db: Db, orderId: string, binId?: string) {
+  const found = await db.query<KitJobRow>(
+    `SELECT id, site_id, code, title, status, readiness, parts_kitted_stock_met,
+            parts_kit_marked_ready, parts_kit_staging_spot, parts_kit_ready_at,
+            parts_kit_ready_by, parts_non_stock_pending
+     FROM work_order WHERE id = $1 AND deleted_at IS NULL`,
+    [orderId],
+  );
+  const job = found.rows[0];
+  if (!job) throw new Error("kit work order missing");
+  const policy = await kitPolicy(db, job.site_id);
+  const lines = await orderLines(db, [orderId]);
+  const picks = await orderPicks(db, [orderId]);
+  const bin = binId ? await readBin(db, binId, job.site_id) : undefined;
+  return {
+    work_order_id: job.id,
+    staging_spot: job.parts_kit_staging_spot,
+    kit_marked_ready: job.parts_kit_marked_ready,
+    kit_ready_at: job.parts_kit_ready_at
+      ? job.parts_kit_ready_at.toISOString()
+      : null,
+    kit_ready_by: job.parts_kit_ready_by,
+    non_stock_pending: job.parts_non_stock_pending,
+    policy,
+    readiness: readinessWithPartsStock(
+      readinessOf(job.readiness),
+      job.parts_kitted_stock_met,
+    ),
+    reservations: lines.map(publicLine),
+    picks: picks.map(publicPick),
+    ...(bin
+      ? {
+          bin: {
+            id: bin.id,
+            ...countsFrom(bin.on_hand, bin.reserved, bin.on_order),
+          },
+        }
+      : {}),
+  };
+}
+
+export type PartKitResult = Awaited<ReturnType<typeof kitResult>>;
+
+export async function readPartKit(
+  db: Db,
+  personId: string,
+  orderId: string,
+): Promise<PartKitResult | WorkOrderError> {
+  const siteId = await visibleOrder(db, personId, orderId);
+  if (!siteId || !mayDo(await rolesAt(db, personId, siteId), "readSiteRecords"))
+    return { error: "not_found" };
+  return kitResult(db, orderId);
+}
+
+export async function readSitePickList(
+  db: Db,
+  personId: string,
+  siteId: string,
+): Promise<
+  | {
+      policy: KitPolicy;
+      items: Array<{
+        work_order_id: string;
+        code: string | null;
+        title: string;
+        status: WorkOrderStatus;
+        staging_spot: string | null;
+        kit_marked_ready: boolean;
+        kit_ready_at: string | null;
+        kit_ready_by: string | null;
+        non_stock_pending: boolean;
+        readiness: ReturnType<typeof readinessWithPartsStock>;
+        reservations: ReturnType<typeof publicLine>[];
+        picks: ReturnType<typeof publicPick>[];
+      }>;
+    }
+  | WorkOrderError
+> {
+  const site = await db.query(
+    `SELECT 1 FROM site s WHERE s.id = $2 AND ${siteVisibleTo("$1")}`,
+    [personId, siteId],
+  );
+  if (
+    !site.rows.length ||
+    !mayDo(await rolesAt(db, personId, siteId), "readSiteRecords")
+  )
+    return { error: "not_found" };
+  const policy = await kitPolicy(db, siteId);
+  const { rows: jobs } = await db.query<KitJobRow>(
+    `SELECT w.id, w.site_id, w.code, w.title, w.status, w.readiness,
+            w.parts_kitted_stock_met, w.parts_kit_marked_ready,
+            w.parts_kit_staging_spot, w.parts_kit_ready_at,
+            w.parts_kit_ready_by, w.parts_non_stock_pending
+     FROM work_order w
+     JOIN (
+       SELECT work_order_id, min(queue_position) AS first_pos
+       FROM work_order_part_reservation
+       WHERE site_id = $1 AND deleted_at IS NULL
+       GROUP BY work_order_id
+     ) q ON q.work_order_id = w.id
+     WHERE w.site_id = $1 AND w.deleted_at IS NULL
+       AND w.status NOT IN ('closed', 'cancelled')
+     ORDER BY q.first_pos, w.id`,
+    [siteId],
+  );
+  const ids = jobs.map((job) => job.id);
+  const lines = ids.length ? await orderLines(db, ids) : [];
+  const picks = ids.length ? await orderPicks(db, ids) : [];
+  return {
+    policy,
+    items: jobs.map((job) => ({
+      work_order_id: job.id,
+      code: job.code,
+      title: job.title,
+      status: job.status,
+      staging_spot: job.parts_kit_staging_spot,
+      kit_marked_ready: job.parts_kit_marked_ready,
+      kit_ready_at: job.parts_kit_ready_at
+        ? job.parts_kit_ready_at.toISOString()
+        : null,
+      kit_ready_by: job.parts_kit_ready_by,
+      non_stock_pending: job.parts_non_stock_pending,
+      readiness: readinessWithPartsStock(
+        readinessOf(job.readiness),
+        job.parts_kitted_stock_met,
+      ),
+      reservations: lines
+        .filter((line) => line.work_order_id === job.id)
+        .map(publicLine),
+      picks: picks
+        .filter((pick) => pick.work_order_id === job.id)
+        .map(publicPick),
+    })),
+  };
+}
+
+export async function applyPartKitCommand(
+  tx: ActorTx,
+  personId: string,
+  orderId: string,
+  command: PartKitCommand,
+  options: {
+    expectedSite?: string | undefined;
+    madeAt?: Date | null;
+  } = {},
+): Promise<PartKitResult | WorkOrderError | { error: "wrong_site" }> {
+  const { expectedSite, madeAt = null } = options;
+  const siteId = await visibleOrder(tx.client, personId, orderId);
+  if (!siteId) return { error: "not_found" };
+  if (expectedSite !== undefined && expectedSite !== siteId)
+    return { error: "wrong_site" };
+  await lockPartReservations(tx, siteId);
+  const action = partKitCommandAction[command.kind];
+  const held = await rolesAt(tx.client, personId, siteId);
+  if (!mayDo(held, "readSiteRecords")) return { error: "not_found" };
+  if (!mayDo(held, action)) return { error: "role_refused" };
+
+  const found = await tx.client.query<{
+    id: string;
+    status: WorkOrderStatus;
+    parts_kit_marked_ready: boolean;
+    parts_kit_staging_spot: string | null;
+    parts_non_stock_pending: boolean;
+  }>(
+    `SELECT id, status, parts_kit_marked_ready, parts_kit_staging_spot, parts_non_stock_pending
+     FROM work_order
+     WHERE site_id = $1 AND id = $2 AND deleted_at IS NULL
+     FOR NO KEY UPDATE`,
+    [siteId, orderId],
+  );
+  const job = found.rows[0];
+  if (!job) return { error: "not_found" };
+
+  if (command.kind === "pick_part_reservation") {
+    // Bind retries to the original pick_id, actor and intent so a replay never double-picks.
+    await tx.client.query(
+      "SELECT pg_advisory_xact_lock(hashtextextended('part-pick-id:' || $1::uuid::text, 0))",
+      [command.pick_id],
+    );
+    const kept = (
+      await tx.client.query<PickRow>(
+        `SELECT ${PICK} FROM work_order_part_pick pk WHERE pk.id = $1`,
+        [command.pick_id],
+      )
+    ).rows[0];
+    if (kept) {
+      if (
+        kept.deleted_at ||
+        kept.site_id !== siteId ||
+        kept.created_by !== personId ||
+        kept.work_order_id !== orderId ||
+        kept.reservation_id !== command.reservation_id ||
+        kept.quantity !== command.quantity ||
+        kept.staging_spot !== command.staging_spot
+      )
+        return { error: "id_taken" };
+      return kitResult(tx.client, orderId, kept.part_bin_id);
+    }
+    if (isLocked(job.status)) return { error: "work_order_locked" };
+
+    const reservation = (
+      await tx.client.query<Line>(
+        `SELECT ${LINE} FROM work_order_part_reservation r
+         WHERE r.id = $1 AND r.work_order_id = $2 AND r.site_id = $3 AND r.deleted_at IS NULL`,
+        [command.reservation_id, orderId, siteId],
+      )
+    ).rows[0];
+    if (!reservation) return { error: "not_found" };
+    const bin = await readBin(tx.client, reservation.part_bin_id, siteId, true);
+    if (!bin) return { error: "not_found" };
+    const before = await binLines(tx.client, bin.id);
+    const currentLine = before.find(
+      (row) => row.id === reservation.id && row.work_order_id === orderId,
+    );
+    if (!currentLine || command.quantity > currentLine.reserved)
+      return { error: "part_reservation_unpicked_quantity" };
+
+    const allocation = pickPartReservation(
+      {
+        reservations: before,
+        on_hand: bin.on_hand,
+        reserved: bin.reserved,
+        available: countsFrom(bin.on_hand, bin.reserved, bin.on_order)
+          .available,
+      },
+      {
+        work_order_id: orderId,
+        reservation_id: command.reservation_id,
+        quantity: command.quantity,
+      },
+    );
+
+    // Only the first pick sets the default. Split kits need an explicit spot at sign-off.
+    const previousSpot = job.parts_kit_staging_spot;
+    let nextSpot = previousSpot;
+    if (previousSpot === null) {
+      const earlier = await tx.client.query(
+        "SELECT 1 FROM work_order_part_pick WHERE work_order_id = $1 LIMIT 1",
+        [orderId],
+      );
+      if (!earlier.rowCount) nextSpot = command.staging_spot;
+    } else if (previousSpot !== command.staging_spot) {
+      nextSpot = null;
+    }
+
+    await actAs(tx, held, action, { siteId, madeAt });
+    await createRecord(tx, PICK_TABLE, {
+      id: command.pick_id,
+      site_id: siteId,
+      work_order_id: orderId,
+      reservation_id: command.reservation_id,
+      part_bin_id: bin.id,
+      quantity: command.quantity,
+      staging_spot: command.staging_spot,
+    });
+    if (previousSpot !== nextSpot)
+      await updateRecord(tx, "work_order", orderId, {
+        parts_kit_staging_spot: nextSpot,
+      });
+    await saveAllocation(tx, bin, before, allocation);
+    await emitEvent(tx, {
+      kind: "work_parts_picked",
+      siteId,
+      recordId: orderId,
+      payload: {
+        pick_id: command.pick_id,
+        reservation_id: command.reservation_id,
+      },
+    });
+    return kitResult(tx.client, orderId, bin.id);
+  }
+
+  // mark_part_kit_ready
+  if (isLocked(job.status)) return { error: "work_order_locked" };
+  const lines = await orderLines(tx.client, [orderId]);
+  if (
+    lines.length === 0 ||
+    job.parts_non_stock_pending ||
+    lines.some((line) => line.shortage > 0 || line.reserved > 0)
+  )
+    return { error: "part_kit_incomplete" };
+  const spot = command.staging_spot ?? job.parts_kit_staging_spot;
+  if (!spot) return { error: "part_kit_staging_spot_required" };
+
+  if (job.parts_kit_marked_ready && job.parts_kit_staging_spot === spot) {
+    await refreshPartReadiness(tx, siteId, [orderId]);
+    return kitResult(tx.client, orderId);
+  }
+
+  await actAs(tx, held, action, { siteId, madeAt });
+  await updateRecord(tx, "work_order", orderId, {
+    ...(job.parts_kit_staging_spot !== spot
+      ? { parts_kit_staging_spot: spot }
+      : {}),
+    ...(!job.parts_kit_marked_ready
+      ? {
+          parts_kit_marked_ready: true,
+          parts_kit_ready_at: new Date(),
+          parts_kit_ready_by: personId,
+        }
+      : {}),
+  });
+  await refreshPartReadiness(tx, siteId, [orderId]);
+  if (!job.parts_kit_marked_ready)
+    await emitEvent(tx, {
+      kind: "work_parts_kit_ready",
+      siteId,
+      recordId: orderId,
+    });
+  return kitResult(tx.client, orderId);
 }

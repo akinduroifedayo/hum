@@ -36,6 +36,7 @@ import {
   type NewWorkOrder,
   nextStatus,
   optionalText,
+  type PartKitCommand,
   type PartReservationCommand,
   type PlanChanges,
   PmScheduleError,
@@ -119,8 +120,12 @@ import {
   readWorkPlan,
 } from "./events.ts";
 import {
+  applyPartKitCommand,
   applyPartReservationCommand,
+  readPartKit,
   readPartReservations,
+  readSitePartKitting,
+  readSitePickList,
   setReserveAsKitted,
 } from "./part-reservation-store.ts";
 import { checkPmCompletion, endPmWorkOrder } from "./pms.ts";
@@ -187,6 +192,10 @@ export interface WorkOrdersService extends ScheduleService, WeekLockService {
     personId: string,
     id: string,
   ): ReturnType<typeof readPartReservations>;
+  sitePartKitting(
+    personId: string,
+    siteId: string,
+  ): ReturnType<typeof readSitePartKitting>;
   setReserveAsKitted(
     personId: string,
     siteId: string,
@@ -200,6 +209,21 @@ export interface WorkOrdersService extends ScheduleService, WeekLockService {
   ): Promise<
     Exclude<
       Awaited<ReturnType<typeof applyPartReservationCommand>>,
+      { error: "wrong_site" }
+    >
+  >;
+  partKit(personId: string, id: string): ReturnType<typeof readPartKit>;
+  sitePickList(
+    personId: string,
+    siteId: string,
+  ): ReturnType<typeof readSitePickList>;
+  changePartKit(
+    personId: string,
+    id: string,
+    command: PartKitCommand,
+  ): Promise<
+    Exclude<
+      Awaited<ReturnType<typeof applyPartKitCommand>>,
       { error: "wrong_site" }
     >
   >;
@@ -312,7 +336,7 @@ const COLUMNS = `w.id, w.site_id, w.code, w.asset_id, w.location_id, w.title,
   (SELECT (x.schedule #>> '{open,asset_paused}')::boolean FROM pm x
     WHERE x.id = w.pm_id
       AND (x.schedule #>> '{open,cycle}')::int = w.pm_cycle_index) AS pm_asset_paused,
-  w.readiness, w.parts_kitted_stock_met, w.unplanned, w.follow_up_of, w.follow_up_step_id, w.created_by, w.created_at, w.version, w.field_versions`;
+  w.readiness, w.parts_kitted_stock_met, w.parts_kit_staging_spot, w.parts_kit_marked_ready, w.parts_kit_ready_at, w.parts_kit_ready_by, w.unplanned, w.follow_up_of, w.follow_up_step_id, w.created_by, w.created_at, w.version, w.field_versions`;
 
 const EVENT_COLUMNS = `e.id, e.site_id, e.work_order_id, e.kind, e.from_status,
   e.to_status, e.from_priority, e.to_priority, e.reason, e.reason_message_key, e.role, e.company_role,
@@ -882,6 +906,9 @@ export async function applyReadinessCommand(
   const readiness = readinessOf(current.readiness);
   const refused = readinessCommandProblem(current.status, readiness, command);
   if (refused) return { error: refused };
+  // Acknowledge older clients' marks without recording a fictitious stock change.
+  if (command.kind === "readiness_mark" && command.check === "parts_kitted")
+    return { row: await readRow(tx.client, id) };
   const next = effectiveWorkOrderReadiness(readiness, {
     manual: {
       command,
@@ -907,6 +934,7 @@ export type WorkOrderCommand =
   | PriorityChange
   | ReadinessCommand
   | PartReservationCommand
+  | PartKitCommand
   | HoldCommand;
 
 /** A work order command from the API or sync: a move, priority, readiness or hold change. */
@@ -920,6 +948,16 @@ export async function applyWorkOrderOrPriority(
   now: () => number = Date.now,
   drafting: CloseOutDrafting = NO_DRAFTING,
 ): Promise<{ row: WorkOrderRow } | WorkOrderCommandError> {
+  if (
+    command.kind === "pick_part_reservation" ||
+    command.kind === "mark_part_kit_ready"
+  ) {
+    const result = await applyPartKitCommand(tx, personId, id, command, {
+      expectedSite: siteId,
+      madeAt,
+    });
+    return "error" in result ? result : { row: await readRow(tx.client, id) };
+  }
   if (
     command.kind === "reserve_part" ||
     command.kind === "move_part_reservation"
@@ -1406,6 +1444,10 @@ export function createWorkOrdersService({
       return readPartReservations(pool, personId, id);
     },
 
+    sitePartKitting(personId, siteId) {
+      return readSitePartKitting(pool, personId, siteId);
+    },
+
     setReserveAsKitted(personId, siteId, enabled) {
       return write(personId, (tx) =>
         setReserveAsKitted(tx, personId, siteId, enabled),
@@ -1415,6 +1457,23 @@ export function createWorkOrdersService({
     async changePartReservations(personId, id, command, preview = false) {
       const result = await write(personId, (tx) =>
         applyPartReservationCommand(tx, personId, id, command, { preview }),
+      );
+      return "error" in result && result.error === "wrong_site"
+        ? { error: "not_found" }
+        : result;
+    },
+
+    partKit(personId, id) {
+      return readPartKit(pool, personId, id);
+    },
+
+    sitePickList(personId, siteId) {
+      return readSitePickList(pool, personId, siteId);
+    },
+
+    async changePartKit(personId, id, command) {
+      const result = await write(personId, (tx) =>
+        applyPartKitCommand(tx, personId, id, command),
       );
       return "error" in result && result.error === "wrong_site"
         ? { error: "not_found" }

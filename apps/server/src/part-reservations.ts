@@ -171,3 +171,45 @@ export function movePartReservation(
     ].sort(comparePartReservationOrder),
   };
 }
+
+/** Transfer held shelf stock to this job's kit. Neither free stock nor need changes. */
+export function pickPartReservation(
+  allocation: PartReservationAllocation,
+  pick: {
+    readonly work_order_id: string;
+    readonly reservation_id: string;
+    readonly quantity: number;
+  },
+): PartReservationAllocation {
+  const line = allocation.reservations.find(
+    (row) =>
+      row.id === pick.reservation_id &&
+      row.work_order_id === pick.work_order_id,
+  );
+  if (!line) throw new RangeError("kit reservation");
+  const quantity = checkedMillis(pick.quantity, "quantity");
+  const held = quantityMillis(line.reserved);
+  if (
+    quantity <= 0 ||
+    quantityFromMillis(quantity) !== pick.quantity ||
+    quantity > held
+  )
+    throw new RangeError("unpicked reserved quantity");
+
+  return {
+    ...allocation,
+    on_hand: quantityFromMillis(quantityMillis(allocation.on_hand) - quantity),
+    reserved: quantityFromMillis(
+      quantityMillis(allocation.reserved) - quantity,
+    ),
+    reservations: allocation.reservations.map((row) =>
+      row === line
+        ? {
+            ...line,
+            picked: quantityFromMillis(quantityMillis(line.picked) + quantity),
+            reserved: quantityFromMillis(held - quantity),
+          }
+        : row,
+    ),
+  };
+}

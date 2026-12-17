@@ -188,16 +188,14 @@ export function readinessStored(
   );
 }
 
-/** Apply the synced stock override to the applicable check, keeping the manual mark. */
+/** Legacy manual marks cannot substitute for confirmed kit or reservation coverage. */
 export function readinessWithPartsStock(
   checks: Readiness,
   met: unknown,
 ): ReadinessCheck[] {
   return checks.map((check) =>
-    check.check === "parts_kitted" &&
-    typeof met === "boolean" &&
-    check.met !== met
-      ? { ...check, met }
+    check.check === "parts_kitted" && check.met !== (met === true)
+      ? { ...check, met: met === true }
       : check,
   );
 }

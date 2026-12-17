@@ -139,6 +139,7 @@ describe("schema contract", () => {
         "work_order_event",
         "work_order_hold",
         "work_order_other_cost",
+        "work_order_part_pick",
         "work_order_part_reservation",
         "work_order_time",
         "work_order_time_cost",

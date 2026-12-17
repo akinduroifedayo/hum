@@ -86,6 +86,7 @@ import {
   parseOtherCostCategoriesInput,
   parseOtherCostCorrection,
   parseOtherCostInput,
+  parsePartKitCommand,
   parsePartReservationCommand,
   parsePriorityChange,
   parsePrioritySetting,
@@ -2975,6 +2976,13 @@ export function createApp({
         : workOrderError(c, result as WorkOrderError);
     });
 
+    app.get("/api/sites/:siteId/part-kitting", async (c) => {
+      const req = await workOrderRequest(c, "siteId");
+      if ("answer" in req) return req.answer;
+      const result = await workOrders.sitePartKitting(req.personId, req.id);
+      return "error" in result ? workOrderError(c, result) : c.json(result);
+    });
+
     app.put("/api/sites/:siteId/part-kitting", async (c) => {
       const req = await workOrderRequest(c, "siteId");
       if ("answer" in req) return req.answer;
@@ -2990,6 +2998,13 @@ export function createApp({
         req.id,
         body.allow_reserved_as_kitted,
       );
+      return "error" in result ? workOrderError(c, result) : c.json(result);
+    });
+
+    app.get("/api/sites/:siteId/pick-list", async (c) => {
+      const req = await workOrderRequest(c, "siteId");
+      if ("answer" in req) return req.answer;
+      const result = await workOrders.sitePickList(req.personId, req.id);
       return "error" in result ? workOrderError(c, result) : c.json(result);
     });
 
@@ -3019,6 +3034,45 @@ export function createApp({
     app.post("/api/work-orders/:id/part-reservations/preview", (c) =>
       reservationCommand(c, true),
     );
+
+    app.get("/api/work-orders/:id/part-kit", async (c) => {
+      const req = await workOrderRequest(c, "id");
+      if ("answer" in req) return req.answer;
+      const result = await workOrders.partKit(req.personId, req.id);
+      return "error" in result ? workOrderError(c, result) : c.json(result);
+    });
+
+    app.post("/api/work-orders/:id/part-kit/picks", async (c) => {
+      const req = await workOrderRequest(c, "id");
+      if ("answer" in req) return req.answer;
+      const body = await readBody(c);
+      const command = parsePartKitCommand(
+        isObject(body) ? { ...body, kind: "pick_part_reservation" } : null,
+      );
+      if (!command) return workOrderError(c, { error: "bad_request" });
+      const result = await workOrders.changePartKit(
+        req.personId,
+        req.id,
+        command,
+      );
+      return "error" in result ? workOrderError(c, result) : c.json(result);
+    });
+
+    app.post("/api/work-orders/:id/part-kit/ready", async (c) => {
+      const req = await workOrderRequest(c, "id");
+      if ("answer" in req) return req.answer;
+      const body = await readBody(c);
+      const command = parsePartKitCommand(
+        isObject(body) ? { ...body, kind: "mark_part_kit_ready" } : null,
+      );
+      if (!command) return workOrderError(c, { error: "bad_request" });
+      const result = await workOrders.changePartKit(
+        req.personId,
+        req.id,
+        command,
+      );
+      return "error" in result ? workOrderError(c, result) : c.json(result);
+    });
 
     // Readiness (#159): pick whether a check applies, or mark it met or set
     // it back to not met. Both answer the work order's detail.

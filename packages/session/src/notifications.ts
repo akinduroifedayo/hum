@@ -531,6 +531,20 @@ export const NOTIFICATION_EVENTS = {
     tell: { kind: "workPeople" },
     what: "session.notifications.what.workPartsShort",
   },
+  work_parts_picked: {
+    record: "work_order",
+    queue: null,
+    channels: noInbox,
+    tell: { kind: "none" },
+    what: "session.notifications.what.workPartsPicked",
+  },
+  work_parts_kit_ready: {
+    record: "work_order",
+    queue: null,
+    channels: noInbox,
+    tell: { kind: "none" },
+    what: "session.notifications.what.workPartsKitReady",
+  },
 } as const satisfies Record<string, NotificationEvent>;
 
 export type NotificationKind = keyof typeof NOTIFICATION_EVENTS;

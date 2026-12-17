@@ -198,6 +198,12 @@ export const SYNC_REGISTRY: readonly SyncedTable[] = [
     writable: [],
   },
   {
+    table: "work_order_part_pick",
+    scope: "site_id",
+    ops: [],
+    writable: [],
+  },
+  {
     table: "part_bin",
     scope: "site_id",
     ops: [],
