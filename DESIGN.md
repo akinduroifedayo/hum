@@ -1645,6 +1645,25 @@ Rules: [#159 comment](https://github.com/akinduroifedayo/hum/issues/159#issuecom
 - **200% text and Dynamic Type:** the check row stacks: the name and reason on top, the pill and `Mark met` on a second line.
 - **Accessibility:** the pill's accessible name is `Readiness: Not ready, Parts kitted not met`; `Mark met` buttons name their check (`Mark Parts kitted met`); the sheets are modal dialogs with focus on the title, and after a mark the live region says `Parts kitted marked met. Ready.` or `… 1 check still not met.`
 
+### Work order reservations (#1106)
+
+[Approved preview](https://app.paper.design/file/01MA1879KJW2C87YG6VGWGVDMN/Pa1) · [Ife’s decision, 16 Dec 2026](https://github.com/akinduroifedayo/hum/issues/1106#issuecomment-7796693263). Use #159 for readiness and #1102 for quantities and locations.
+
+**Parts required.** Directly below Readiness checks, keep this group visible when checks collapse. Keep parts used at close-out separate. Show part name, code, stock unit and confirmed cover together (example: AF-220 · Reserved 1 of 3 · 2 short). List actual storeroom and bin allocations beneath. Use the existing amber warning icon and words on an untinted row. At zero cover show Reserved 0 of 3 · 3 short. With no requirements show No parts required.
+
+**Reserve part.** An authorized Planner chooses a site part, enters a positive quantity in stock units and reviews available stock. Explain any gap before Reserve. Accept demand above availability. Recheck access and availability at commit and show the actual hold and shortage. On order gives no cover. Only held units increase reserved and reduce available. On hand and cost stay unchanged.
+
+**Move reservation.** In the part row menu, let an authorized Planner select another eligible work order they can access at this site. Picked kits stay with the original job. Offer no picked units or split control. When there is no destination, explain why and allow Cancel.
+
+- Show the part and quantity, then From and To with each job’s ID and title. For each show Before and After with reserved versus required, shortage, Parts kitted when applicable and overall readiness. Explicitly warn when the source loses readiness. Use service-confirmed figures. If unavailable or stale, refresh and require a fresh review before enabling Move reservation alongside Cancel.
+- Move the unpicked hold with its original queue position. The source keeps its separate need and shows any resulting shortage. After success return focus to Parts required, link to the destination and refresh both jobs, planner and affected stock. Show actor, time and quantity change in each job’s Activity within access rules.
+
+**Readiness and refill.** Fill shortages oldest first as stock returns. On loss withdraw newest unpicked cover first. Refresh all affected jobs and bins. For an applicable Parts kitted check a shortage immediately restores Not met with the reason and makes the job Not ready. This overrides the temporary manual mark in #159, including on replay. Full stock cover meets the check automatically only under the site’s no-storekeeper setting and when all other kit requirements are satisfied. Otherwise follow kit verification. Ready still requires every applicable check. Preserve lifecycle, start warning and permit rules.
+
+**States and access.** Use static skeletons before first load. Never infer zero or Ready. Offline show the last synced site data with sync state and require current confirmation for planner changes. Preserve technician replay under WO rule 18. Hide forbidden actions and clear inaccessible data on access loss. Keep valid inputs on failure. Prevent duplicate submissions and check uncertain outcomes before offering retry. Respect terminal states.
+
+**Web, iOS and Android.** Use existing dialogs on wide web and single-column sheets on narrow web and phones. Stack jobs and retain Before and After labels. Wrap names and locations. Keep actions above the keyboard and safe area. Focus the dialog title, return to the trigger on cancellation, label menus by part and announce updated cover and shortage together. Keep 44pt iOS and 48dp Android targets.
+
 ### Phone pinned action bar
 
 At the bottom of record pages on phones: canvas at `88%` with `16px` background blur (opaque under Reduced Transparency), a `36px` fade above it, padding `10px 16px` + the home-indicator inset. Layout: a `56pt` square secondary on the left (`More` or `Put on hold…`) and the `56pt` primary filling the rest, radius `12pt`, Geist/system `17pt / 600`. The slide-to-complete track sits only in the Close-out sheet's pinned bar (#145; #824 G3), never on the work order record (`56pt`, `--bg-elevated` with a `1px` `--border-strong` inset, thumb `56 × 48pt` in `--btn-primary-bg` with an ink arrow, label `Slide to complete` `16pt / 600` `--text-secondary`), with `Complete with a button` (ghost, `40pt`) on a second row. States: Not ready with an unmet Permit or lockout → `More` + disabled `Start work` with the reason under it (see *Readiness (#159)*); on hold → `More` + `Resume work`; in progress, your timer stopped → `Put on hold…` + `Start timer`; in progress, running → `Put on hold…` + `Change status`, whose `Complete` opens the Close-out sheet; complete or no permission → no bar. Pass 2: the work order record's bar per state, and `Change status` as a secondary on both phones, are in *Record page anatomy (#819) › Work order lead slot*, which wins where the two differ.
@@ -2774,6 +2793,8 @@ Use the existing Parts sidebar and permission-based Stock tab or More rules. Kee
 - Reuse #56 record Activity in the web rail and native tabs. Managers and Admins use Manage › Audit trail › Change › Parts with existing search, source, before/after and filtered Export CSV. Preserve site restrictions in exports. No new audit page.
 - Empty catalogue offers Add part when allowed. No matches offers Clear. No bins offers Add bin when allowed. Loading reserves row geometry without false zeros. Failed read keeps the query and offers Try again. Offline web shows connection loss and no unsent save. Phone shows last synced data marked offline or an unavailable first load. Apply rule 18 to eligible technician changes and replay once. Show conflicts in existing review.
 - Collapse web to list then record when columns stop fitting. On iOS and Android wrap names and locations, switch four metrics to two pairs then one column before crowding, keep labels with numbers, never clip values. Stack actions as needed. Preserve native safe areas and minimum touch sizes.
+
+For work order holds, shortages and moves see Work order reservations (#1106).
 
 ### Vendor packs, opening balances and planned parts (#1103, #1105, #1115)
 
