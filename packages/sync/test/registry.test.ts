@@ -40,8 +40,12 @@ describe("sync registry", () => {
     ]);
   });
 
-  it("syncs reservations and stock totals as read-only site records (#1106)", () => {
-    for (const table of ["work_order_part_reservation", "part_bin"]) {
+  it("syncs reservations, staged picks and stock totals as read-only site records (#1106, #1107)", () => {
+    for (const table of [
+      "work_order_part_reservation",
+      "work_order_part_pick",
+      "part_bin",
+    ]) {
       const entries = SYNC_REGISTRY.filter((entry) => entry.table === table);
       assert.equal(entries.length, 1, table);
       const [entry] = entries;
@@ -75,6 +79,11 @@ describe("sync registry", () => {
       "target_from",
       "readiness",
       "parts_kitted_stock_met",
+      "parts_kit_marked_ready",
+      "parts_kit_staging_spot",
+      "parts_kit_ready_at",
+      "parts_kit_ready_by",
+      "parts_non_stock_pending",
       "follow_up_of",
       "follow_up_step_id",
     ])
@@ -91,6 +100,8 @@ describe("sync registry", () => {
       priority: "overridePriority",
       reserve_part: "reserveParts",
       move_part_reservation: "movePartReservations",
+      pick_part_reservation: "kitPartReservations",
+      mark_part_kit_ready: "kitPartReservations",
       readiness_applies: "chooseReadinessChecks",
       // Any marking row gets a mark in; its own check's row decides.
       readiness_mark: [

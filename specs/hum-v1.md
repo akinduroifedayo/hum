@@ -471,6 +471,7 @@ Drafted by the product lead; Ife moved assets and locations to master data (not 
 | Book opening stock balances | no | no | no | no | no | yes | no | yes | yes |
 | Reserve parts for a work order (Parts rule 2) | no | no | no | no | yes | no | no | no | no |
 | Move a part reservation to another work order (Parts rule 2) | no | no | no | no | yes | no | no | no | no |
+| Pick and stage reserved parts, and mark a kit ready (Parts rule 5) | no | no | no | no | no | yes | no | no | no |
 | Print QR labels | no | no | yes | yes | yes | yes | yes | yes | yes |
 | See the audit trail on a record | no | yes | yes | yes | yes | yes | yes | yes | yes |
 | Export the audit trail | no | no | no | no | no | no | no | yes | yes |

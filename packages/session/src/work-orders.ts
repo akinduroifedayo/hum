@@ -135,6 +135,13 @@ export interface WorkOrder extends WorkOrderPlan {
   finish_by: string;
   /** The readiness checks that apply, met or not (#159); none is Ready. */
   readiness: ReadinessCheck[];
+  /** Staged kit summary when parts have been staged or marked ready (#1107). */
+  parts_kit?: {
+    staging_spot: string | null;
+    marked_ready: boolean;
+    ready_at: string | null;
+    ready_by: string | null;
+  };
   pm?: {
     id: string;
     cycle_index: number;
@@ -240,6 +247,8 @@ export const WORK_ORDER_REFUSALS = [
   "work_order_locked",
   "part_reservation_unpicked_quantity",
   "part_reservation_review_required",
+  "part_kit_incomplete",
+  "part_kit_staging_spot_required",
   "work_order_media_uploading",
   "work_order_permit_not_met",
   "work_order_readiness_not_applicable",
@@ -570,6 +579,27 @@ export function workOrderOf(row: unknown): WorkOrder | null {
           ...(pmPaused && { asset_paused: true as const }),
         }
       : null;
+  const nestedKit = isObject(row.parts_kit) ? row.parts_kit : null;
+  const kitSpot = text(
+    nestedKit ? nestedKit.staging_spot : row.parts_kit_staging_spot,
+  );
+  const kitReady =
+    (nestedKit ? nestedKit.marked_ready : row.parts_kit_marked_ready) === true;
+  const kitReadyAt = time(
+    nestedKit ? nestedKit.ready_at : row.parts_kit_ready_at,
+  );
+  const kitReadyBy = text(
+    nestedKit ? nestedKit.ready_by : row.parts_kit_ready_by,
+  );
+  const partsKit =
+    kitSpot !== null || kitReady
+      ? {
+          staging_spot: kitSpot,
+          marked_ready: kitReady,
+          ready_at: kitReadyAt,
+          ready_by: kitReadyBy,
+        }
+      : null;
   return {
     id: orderId,
     site_id: site,
@@ -597,6 +627,7 @@ export function workOrderOf(row: unknown): WorkOrder | null {
       readinessOf(row.readiness),
       row.parts_kitted_stock_met,
     ),
+    ...(partsKit && { parts_kit: partsKit }),
     unplanned: row.unplanned === true,
     follow_up_of: id(row.follow_up_of),
     follow_up_step_id: id(row.follow_up_step_id),

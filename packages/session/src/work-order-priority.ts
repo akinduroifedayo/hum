@@ -7,7 +7,9 @@ import {
 } from "./asset-types.ts";
 import { isObject } from "./parse.ts";
 import {
+  type PartKitCommand,
   type PartReservationCommand,
+  partKitCommandAction,
   partReservationCommandAction,
 } from "./part-reservation-command.ts";
 import type { Action } from "./roles.ts";
@@ -279,7 +281,8 @@ export const workOrderCommandAction: Readonly<
     | "priority"
     | ReadinessCommand["kind"]
     | HoldCommand["kind"]
-    | PartReservationCommand["kind"],
+    | PartReservationCommand["kind"]
+    | PartKitCommand["kind"],
     Action | readonly [Action, ...Action[]]
   >
 > = {
@@ -288,4 +291,5 @@ export const workOrderCommandAction: Readonly<
   ...readinessCommandAction,
   ...holdCommandAction,
   ...partReservationCommandAction,
+  ...partKitCommandAction,
 };

@@ -123,6 +123,11 @@ export const permissions = perLanguage(
         allowed: ["Planner"],
         specRule: "Parts rule 2",
       },
+      kitPartReservations: {
+        specLabel: t("session.roles.permissions.kitPartReservations.specLabel"),
+        allowed: ["Storekeeper"],
+        specRule: "Parts rule 5",
+      },
       printQrLabels: {
         specLabel: t("session.roles.permissions.printQrLabels.specLabel"),
         allowed: roles.filter((r) => r !== "Requester" && r !== "Viewer"),

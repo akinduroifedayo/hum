@@ -77,6 +77,7 @@ import {
   lockedUntil,
   openSession,
 } from "./auth.ts";
+import { refreshSitePartReadiness } from "./part-reservation-store.ts";
 import { hashPassword, newPasswordProblem } from "./passwords.ts";
 
 export type UseLinkResult =
@@ -681,6 +682,17 @@ export async function changeCompanyRole(
   if (current === "Admin" && !(await anotherCompanyAdmin(tx, record.id)))
     return { error: "last_admin" };
   await updateRecord(tx, "person", record.id, { company_role: change.role });
+  if (current === "Storekeeper" || change.role === "Storekeeper") {
+    const sites = await tx.client.query<{ id: string }>(
+      `SELECT s.id FROM site s JOIN person p ON p.organisation_id = s.organisation_id
+       WHERE p.id = $1 AND s.deleted_at IS NULL`,
+      [record.id],
+    );
+    await refreshSitePartReadiness(
+      tx,
+      sites.rows.map((s) => s.id),
+    );
+  }
   return null;
 }
 
@@ -729,6 +741,8 @@ export async function changeSiteRoles(
   else if (change.roles.length === 0)
     await removeRecord(tx, "site_member", row.id, { roles: [] });
   else await updateRecord(tx, "site_member", row.id, { roles: change.roles });
+  if (current.includes("Storekeeper") !== change.roles.includes("Storekeeper"))
+    await refreshSitePartReadiness(tx, [change.site_id]);
   return null;
 }
 
@@ -1021,6 +1035,22 @@ export function createPeopleService({
               person_id: personId,
               roles: site.roles,
             });
+          if (request.company_role === "Storekeeper") {
+            const orgSites = await tx.client.query<{ id: string }>(
+              "SELECT id FROM site WHERE organisation_id = $1 AND deleted_at IS NULL",
+              [organisationId],
+            );
+            await refreshSitePartReadiness(
+              tx,
+              orgSites.rows.map((s) => s.id),
+            );
+          } else {
+            const storekeeperSites = request.sites
+              .filter((s) => s.roles.includes("Storekeeper"))
+              .map((s) => s.site_id);
+            if (storekeeperSites.length)
+              await refreshSitePartReadiness(tx, storekeeperSites);
+          }
           return emailLink(tx, {
             personId,
             loginId: login.id,
@@ -1109,6 +1139,28 @@ export function createPeopleService({
           await endOpenSessions(tx, personId, "access_ended");
           if (record.link_kind)
             await updateRecord(tx, "login", record.login_id, NO_LINK);
+          if (companyRole(record) === "Storekeeper") {
+            const orgSites = await tx.client.query<{ id: string }>(
+              `SELECT s.id FROM site s JOIN person p ON p.organisation_id = s.organisation_id
+               WHERE p.id = $1 AND s.deleted_at IS NULL`,
+              [personId],
+            );
+            await refreshSitePartReadiness(
+              tx,
+              orgSites.rows.map((s) => s.id),
+            );
+          } else {
+            const skSites = await tx.client.query<{ site_id: string }>(
+              `SELECT site_id FROM site_member
+               WHERE person_id = $1 AND deleted_at IS NULL AND 'Storekeeper' = ANY(roles)`,
+              [personId],
+            );
+            if (skSites.rows.length)
+              await refreshSitePartReadiness(
+                tx,
+                skSites.rows.map((s) => s.site_id),
+              );
+          }
           return null;
         },
       );
@@ -1177,6 +1229,28 @@ export function createPeopleService({
             access_ended_at: null,
             access_ended_by: null,
           });
+          if (companyRole(record) === "Storekeeper") {
+            const orgSites = await tx.client.query<{ id: string }>(
+              `SELECT s.id FROM site s JOIN person p ON p.organisation_id = s.organisation_id
+               WHERE p.id = $1 AND s.deleted_at IS NULL`,
+              [personId],
+            );
+            await refreshSitePartReadiness(
+              tx,
+              orgSites.rows.map((s) => s.id),
+            );
+          } else {
+            const skSites = await tx.client.query<{ site_id: string }>(
+              `SELECT site_id FROM site_member
+               WHERE person_id = $1 AND deleted_at IS NULL AND 'Storekeeper' = ANY(roles)`,
+              [personId],
+            );
+            if (skSites.rows.length)
+              await refreshSitePartReadiness(
+                tx,
+                skSites.rows.map((s) => s.site_id),
+              );
+          }
           const { fields, link } = newLink("reset");
           await updateRecord(tx, "login", record.login_id, {
             password_hash: null,

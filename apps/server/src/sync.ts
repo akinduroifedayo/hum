@@ -34,6 +34,7 @@ import {
   parseHoldCommand,
   parseLateChoice,
   parseOtherCostInput,
+  parsePartKitCommand,
   parsePartReservationCommand,
   parsePriorityChange,
   parseReadinessCommand,
@@ -658,6 +659,7 @@ function recordCommand(
       parsePriorityChange(fields) ??
       parseReadinessCommand(fields) ??
       parsePartReservationCommand(fields) ??
+      parsePartKitCommand(fields) ??
       parseHoldCommand(fields);
     return (
       command && {
@@ -1654,7 +1656,8 @@ export function createSyncService({
     if (!mayDo(held, needs)) return refuse(change, "not_allowed");
     if (
       entry.table === "work_order" &&
-      parsePartReservationCommand(change.fields)
+      (parsePartReservationCommand(change.fields) ||
+        parsePartKitCommand(change.fields))
     )
       await lockPartReservations(tx, change.site_id);
     const late = await lateness(tx, who, entry, change, author);
@@ -2569,7 +2572,8 @@ export function createSyncService({
     if (
       entry.table === "work_order" &&
       sent.op === "command" &&
-      parsePartReservationCommand(sent.fields)
+      (parsePartReservationCommand(sent.fields) ||
+        parsePartKitCommand(sent.fields))
     )
       await lockPartReservations(tx, conflict.site_id);
     else if (parseLateChoice(conflict.late_choice))
@@ -3298,9 +3302,11 @@ export function createSyncService({
             isRequestCreate(change) ||
             isRequestCreate(stored.payload) ||
             (change.table === "work_order" &&
-              parsePartReservationCommand(change.fields)) ||
+              (parsePartReservationCommand(change.fields) ||
+                parsePartKitCommand(change.fields))) ||
             (stored.payload.table === "work_order" &&
-              parsePartReservationCommand(stored.payload.fields))
+              (parsePartReservationCommand(stored.payload.fields) ||
+                parsePartKitCommand(stored.payload.fields)))
           ) ||
             isDeepStrictEqual(change, stored.payload))
           ? { ...stored.response, replayed: true }

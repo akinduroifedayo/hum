@@ -2183,6 +2183,9 @@ export const AUDIT_COLUMNS = perLanguage(
         parts_kit_marked_ready: yesNo(
           t("server.audit.partReservation.kitReady"),
         ),
+        parts_kit_staging_spot: literal(t("server.audit.partKit.stagingSpot")),
+        parts_kit_ready_at: siteTime(t("server.audit.partKit.readyAt")),
+        parts_kit_ready_by: person(t("server.audit.partKit.readyBy")),
         parts_non_stock_pending: yesNo(
           t("server.audit.partReservation.nonStockPending"),
         ),
@@ -2512,6 +2515,13 @@ export const AUDIT_COLUMNS = perLanguage(
         picked: count(t("server.audit.partReservation.picked")),
         reserved: count(t("server.audit.partReservation.reserved")),
         shortage: count(t("server.audit.partReservation.shortage")),
+      },
+      work_order_part_pick: {
+        ...RECORD,
+        ...hidden("site_id", "work_order_id", "reservation_id"),
+        part_bin_id: reference(t("server.audit.partReservation.bin")),
+        quantity: count(t("server.audit.partKit.pickedQuantity")),
+        staging_spot: literal(t("server.audit.partKit.stagingSpot")),
       },
       part_opening_balance: {
         ...RECORD,

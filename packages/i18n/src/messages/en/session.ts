@@ -767,6 +767,8 @@ export const session = {
     "Reserve parts for a work order",
   "session.roles.permissions.movePartReservations.specLabel":
     "Move a part reservation to another work order",
+  "session.roles.permissions.kitPartReservations.specLabel":
+    "Pick and stage reserved parts, and mark a kit ready",
   "session.roles.permissions.printQrLabels.specLabel": "Print QR labels",
   "session.roles.permissions.seeAuditTrail.specLabel":
     "See the audit trail on a record",
@@ -1253,6 +1255,9 @@ export const session = {
   "session.notifications.what.workPartsReserved": "Parts reserved for work",
   "session.notifications.what.workPartsMoved": "Part reservation moved",
   "session.notifications.what.workPartsShort": "Work order short of parts",
+  "session.notifications.what.workPartsPicked":
+    "Reserved parts picked to staging",
+  "session.notifications.what.workPartsKitReady": "Parts kit marked ready",
   "session.agentProposals.field.title": "Title",
   "session.agentProposals.field.workType": "Work type",
   "session.agentProposals.field.subType": "Sub-type",

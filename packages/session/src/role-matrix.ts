@@ -113,6 +113,7 @@ export const roleMatrixGroups = perLanguage(
           "bookOpeningBalances",
           "reserveParts",
           "movePartReservations",
+          "kitPartReservations",
           "editSparePartsList",
         ],
       },
