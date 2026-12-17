@@ -16,6 +16,14 @@ test("pack prices preserve exact values and mark rounded unit equivalents", () =
     unit_price: "0.125",
     unit_price_exact: true,
   });
+  assert.deepEqual(computeUnitPrice("1.00", 32), {
+    unit_price: "0.03125",
+    unit_price_exact: true,
+  });
+  assert.deepEqual(computeUnitPrice("0.03", 96), {
+    unit_price: "0.0003125",
+    unit_price_exact: true,
+  });
   assert.deepEqual(computeUnitPrice("10.00", 3), {
     unit_price: "3.3333",
     unit_price_exact: false,

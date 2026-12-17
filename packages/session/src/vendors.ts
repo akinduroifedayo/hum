@@ -95,23 +95,14 @@ export function normalizePrice(value: string): string | null {
   return minor === null ? null : formatMinor(minor);
 }
 
-/** Format 1/10000th units (4 decimal places), keeping at least 2 decimal places. */
-function formatTenThousandths(units: bigint): string {
-  const neg = units < 0n;
-  const abs = neg ? -units : units;
-  const whole = abs / 10000n;
-  const frac4 = (abs % 10000n).toString().padStart(4, "0");
-  let trimmed = frac4.replace(/0+$/, "");
-  if (trimmed.length < 2) trimmed = frac4.slice(0, 2);
-  return `${neg ? "-" : ""}${whole}.${trimmed}`;
+function formatUnitPrice(units: bigint, decimals: number): string {
+  const scale = 10n ** BigInt(decimals);
+  const whole = units / scale;
+  const fraction = (units % scale).toString().padStart(decimals, "0");
+  return `${whole}.${fraction.replace(/0+$/, "").padEnd(2, "0")}`;
 }
 
-/**
- * Exact unit-equivalent cost per stock unit from a vendor pack price and pack size.
- * - Box of 12 at 60.00 -> { unit_price: "5.00", unit_price_exact: true }.
- * - Pack of 8 at 1.00 -> { unit_price: "0.125", unit_price_exact: true }.
- * - Pack of 3 at 10.00 -> { unit_price: "3.3333", unit_price_exact: false } (half-up rounded to 4dp).
- */
+/** Preserve terminating decimals and round repeating decimals half up to four places. */
 export function computeUnitPrice(
   lastPrice: string | null,
   packSize: number,
@@ -125,13 +116,30 @@ export function computeUnitPrice(
     throw new RangeError("lastPrice must be a non-negative 2-decimal string");
   }
   const size = BigInt(packSize);
-  const scaled = minor * 100n; // 1/10000ths
-  const exact = scaled % size === 0n;
-  // Half-up division: (2 * scaled + size) / (2 * size)
+  // A decimal terminates if the factors left after removing 2 and 5
+  // from its denominator are all cancelled by the numerator.
+  let remaining = size;
+  for (const factor of [2n, 5n]) {
+    while (remaining % factor === 0n) remaining /= factor;
+  }
+  if (minor % remaining === 0n) {
+    let scaled = minor;
+    let decimals = 2;
+    while (scaled % size !== 0n) {
+      scaled *= 10n;
+      decimals += 1;
+    }
+    return {
+      unit_price: formatUnitPrice(scaled / size, decimals),
+      unit_price_exact: true,
+    };
+  }
+
+  const scaled = minor * 100n;
   const rounded = (scaled * 2n + size) / (size * 2n);
   return {
-    unit_price: formatTenThousandths(rounded),
-    unit_price_exact: exact,
+    unit_price: formatUnitPrice(rounded, 4),
+    unit_price_exact: false,
   };
 }
 

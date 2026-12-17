@@ -181,7 +181,8 @@ test("vendor terms, preference, scope, denials, and history follow the site and 
       "PATCH",
       {
         is_preferred: true,
-        last_price: "24.00",
+        last_price: "1.00",
+        pack_size: 32,
       },
     );
     const updated = parsePartVendorsList(
@@ -194,7 +195,7 @@ test("vendor terms, preference, scope, denials, and history follow the site and 
         vendor.unit_price,
       ]),
       [
-        [shared.id, true, "6.00"],
+        [shared.id, true, "0.03125"],
         [local.id, false, "5.00"],
       ],
     );
