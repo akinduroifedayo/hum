@@ -184,7 +184,7 @@ export function PartsPage({
 
   return (
     <div
-      className={`parts-page${state.selectedId ? " has-selected" : ""}`}
+      className={`parts-page${state.narrowDetailOpen && state.selectedId ? " has-selected" : ""}`}
       data-testid="parts-page"
     >
       <section className="parts-list-pane" aria-label={words.pageTitle}>

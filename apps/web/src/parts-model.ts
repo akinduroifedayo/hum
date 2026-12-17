@@ -21,6 +21,8 @@ export interface PartsState {
   query: string;
   load: PartsLoad;
   selectedId: string | null;
+  /** True only after explicit user selection, save, or QR deep-link (keeps narrow web on list first). */
+  narrowDetailOpen: boolean;
   detail: PartSummary | null;
   detailError: PartsFailure | null;
   railTab: "details" | "activity";
@@ -33,6 +35,7 @@ export function initialPartsState(siteId: string): PartsState {
     query: "",
     load: { kind: "loading" },
     selectedId: null,
+    narrowDetailOpen: false,
     detail: null,
     detailError: null,
     railTab: "details",
@@ -106,7 +109,13 @@ export function partsReducer(
       };
     case "select": {
       if (action.partId === null) {
-        return { ...state, selectedId: null, detail: null, detailError: null };
+        return {
+          ...state,
+          selectedId: null,
+          narrowDetailOpen: false,
+          detail: null,
+          detailError: null,
+        };
       }
       const fromList =
         state.load.kind === "loaded"
@@ -115,6 +124,7 @@ export function partsReducer(
       return {
         ...state,
         selectedId: action.partId,
+        narrowDetailOpen: true,
         detail:
           fromList ??
           (state.detail?.id === action.partId ? state.detail : null),
@@ -156,6 +166,7 @@ export function partsReducer(
         ...state,
         load: { kind: "loaded", parts: nextParts },
         selectedId: action.part.id,
+        narrowDetailOpen: true,
         detail: action.part,
         detailError: null,
       };

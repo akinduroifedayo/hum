@@ -81,7 +81,16 @@ describe("web parts model (#1102)", () => {
       parts: [samplePart],
     });
     assert.equal(state.selectedId, samplePart.id);
+    assert.equal(state.narrowDetailOpen, false);
     assert.equal(state.detail?.name, "6205-2RS Bearing");
+
+    const picked = partsReducer(state, {
+      type: "select",
+      partId: samplePart.id,
+    });
+    assert.equal(picked.narrowDetailOpen, true);
+    const back = partsReducer(picked, { type: "select", partId: null });
+    assert.equal(back.narrowDetailOpen, false);
 
     const switched = partsReducer(state, {
       type: "site_changed",

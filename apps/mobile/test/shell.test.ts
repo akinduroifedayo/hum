@@ -52,7 +52,7 @@ describe("phone tabs by permission (#857)", () => {
       {
         Requester: { bar: "home · scan · requests · more", more: "" },
         Viewer: { bar: "home · work · inbox · assets · more", more: "" },
-        Technician: staffBar,
+        Technician: stockBar,
         "Team lead": staffBar,
         Planner: stockBar,
         Storekeeper: stockBar,

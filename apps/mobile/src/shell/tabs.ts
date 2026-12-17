@@ -48,9 +48,14 @@ const ways: Record<Exclude<TabId, "home" | "more">, readonly Way[]> = {
     { may: (w) => !w.guest && any(w, "flagEquipment"), built: true },
     { may: requests, built: true },
   ],
-  // Issue parts (Parts rule 3) or mark the parts kitted check.
+  // Issue parts (Parts rule 3) or mark the parts kitted check (DESIGN.md Phone tabs by permission).
   stock: [
-    { may: (w) => !w.guest && any(w, "markPartsKittedCheck"), built: true },
+    {
+      may: (w) =>
+        !w.guest &&
+        (any(w, "markPartsKittedCheck") || w.held.includes("Technician")),
+      built: true,
+    },
   ],
   requests: [
     { may: requests, built: true },

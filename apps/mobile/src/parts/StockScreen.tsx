@@ -107,6 +107,8 @@ export function StockScreen({
   const [newBinName, setNewBinName] = useState("");
   const [addBinError, setAddBinError] = useState<string | null>(null);
   const [savingBin, setSavingBin] = useState(false);
+  const newStoreroomInputRef = useRef<TextInputInstance>(null);
+  const newBinInputRef = useRef<TextInputInstance>(null);
 
   const activity = useRecordActivity(
     auditAccess,
@@ -360,6 +362,7 @@ export function StockScreen({
     }
     if (selectedStoreroomId === "__new__" && !newStoreroomName.trim()) {
       setAddBinError(words.storeroomRequired);
+      newStoreroomInputRef.current?.focus();
       return;
     }
     if (
@@ -367,6 +370,7 @@ export function StockScreen({
       !newBinName.trim()
     ) {
       setAddBinError(words.binRequired);
+      newBinInputRef.current?.focus();
       return;
     }
     setSavingBin(true);
@@ -780,6 +784,7 @@ export function StockScreen({
 
               {selectedStoreroomId === "__new__" ? (
                 <TextInput
+                  ref={newStoreroomInputRef}
                   value={newStoreroomName}
                   onChangeText={setNewStoreroomName}
                   placeholder={words.newStoreroomLabel}
@@ -838,6 +843,7 @@ export function StockScreen({
               {selectedStoreroomId === "__new__" ||
               selectedBinId === "__new__" ? (
                 <TextInput
+                  ref={newBinInputRef}
                   value={newBinName}
                   onChangeText={setNewBinName}
                   placeholder={words.newBinLabel}

@@ -1137,6 +1137,7 @@ function Frame({
   const [chosen, setTab] = useState<TabId>(defaultTab);
   const [requestOpen, setRequestOpen] = useState<string | null>(null);
   const [stockRecordOpen, setStockRecordOpen] = useState(false);
+  const [scannedStockActive, setScannedStockActive] = useState(false);
   const [stockAddToken, setStockAddToken] = useState(0);
   const [addOpen, setAddOpen] = useState(false);
   const [todayRefreshCount, setTodayRefreshCount] = useState(0);
@@ -1366,6 +1367,17 @@ function Frame({
       (inboxId !== null || fetching !== null || inboxList !== null)
     ) &&
     !(tab === "requests" && requestOpen !== null);
+  const pendingPartId = parts?.openPartId ?? null;
+  useEffect(() => {
+    if (!pendingPartId) return;
+    if (reaches(layout, "stock")) {
+      setTab("stock");
+      setScannedStockActive(false);
+    } else {
+      setScannedStockActive(true);
+    }
+  }, [pendingPartId, layout]);
+
   const add =
     tab === "stock" && !stockRecordOpen && mayAdd("stock", held)
       ? {
@@ -2033,7 +2045,10 @@ function Frame({
         }) ? (
           <TabWash />
         ) : null}
-        {(tab === "stock" || parts?.openPartId) && parts ? (
+        {(tab === "stock" ||
+          scannedStockActive ||
+          Boolean(parts?.openPartId)) &&
+        parts ? (
           <StockScreen
             siteId={site.id}
             siteName={site.name}
@@ -2045,7 +2060,10 @@ function Frame({
             onClearInitialPart={parts.onClearOpenPart}
             onPrintLabel={parts.onPrintLabel}
             onSignedOut={onSignOut}
-            onRecordOpenChange={setStockRecordOpen}
+            onRecordOpenChange={(open) => {
+              setStockRecordOpen(open);
+              if (!open) setScannedStockActive(false);
+            }}
             openAddPartToken={stockAddToken}
           />
         ) : tab === "assets" ? (
