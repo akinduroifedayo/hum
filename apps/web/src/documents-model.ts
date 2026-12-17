@@ -206,7 +206,8 @@ export type ListState<T> =
 export type ListEvent<T> =
   | { kind: "refresh" }
   | { kind: "loaded"; value: T }
-  | { kind: "failed" };
+  | { kind: "failed" }
+  | { kind: "denied" };
 
 export function nextListState<T>(
   state: ListState<T>,
@@ -220,6 +221,8 @@ export function nextListState<T>(
       return { kind: "loading" };
     case "loaded":
       return { kind: "ready", value: event.value, refreshing: false };
+    case "denied":
+      return { kind: "failed", last: null };
     case "failed":
       return {
         kind: "failed",
@@ -287,8 +290,10 @@ export interface DocumentsList {
   max_file_bytes: number;
 }
 
-/** Shapes a location or asset type's list for `DocumentsSection`. */
-export function ownerDocumentsList(owner: OwnerDocuments): DocumentsList {
+/** Shapes a location, asset type or part's list for `DocumentsSection`. */
+export function ownerDocumentsList(
+  owner: OwnerDocuments<"location" | "asset_type" | "part">,
+): DocumentsList {
   return {
     groups:
       owner.documents.length > 0

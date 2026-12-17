@@ -145,7 +145,13 @@ import {
   type WaitingView,
 } from "../notifications-model.ts";
 import { PartsPage } from "../parts/PartsPage.tsx";
+import {
+  AssetSparePartsSection,
+  TypeSparePartsSection,
+} from "../parts/SparePartsSection.tsx";
 import type { PartsApi } from "../parts-api.ts";
+import { partsCopy } from "../parts-copy.ts";
+import { originForSite, type SparePartOrigin } from "../parts-fit-model.ts";
 import { AgentsTrayContext } from "../people/AgentsTray.tsx";
 import { PeoplePage } from "../people/PeoplePage.tsx";
 import type { PeopleApi } from "../people-api.ts";
@@ -1380,13 +1386,99 @@ export function Shell({
       Boolean(assets.form) ||
       (load.kind === "loaded" && load.rows.length === 0));
   const [openPartId, setOpenPartId] = useState<string | null>(null);
+  const [partOrigin, setPartOrigin] = useState<SparePartOrigin | null>(null);
+  const [restoreSparePart, setRestoreSparePart] = useState<{
+    targetId: string;
+    partId: string;
+    scrollTop: number;
+  } | null>(null);
+  const activePartOrigin = originForSite(partOrigin, site.id);
+  useEffect(() => {
+    if (partOrigin && partOrigin.siteId !== site.id) {
+      setPartOrigin(null);
+      setRestoreSparePart(null);
+      setOpenPartId(null);
+    }
+  }, [partOrigin, site.id]);
   const openPartFromLabel = useCallback(
     (partId: string) => {
+      setPartOrigin(null);
       setOpenPartId(partId);
       setPage("parts");
     },
     [setPage],
   );
+  const openPartFromAsset = useCallback(
+    (asset: { id: string; name: string }, partId: string) => {
+      const scroller = document.querySelector<HTMLElement>(
+        ".is-compact .shell-sheet, .loc-body",
+      );
+      setPartOrigin({
+        kind: "asset",
+        siteId: site.id,
+        assetId: asset.id,
+        assetName: asset.name,
+        partId,
+        scrollTop: scroller?.scrollTop ?? window.scrollY,
+      });
+      setOpenPartId(partId);
+      setPage("parts");
+    },
+    [site.id, setPage],
+  );
+  const openPartFromType = useCallback(
+    (type: { id: string; name: string }, partId: string) => {
+      const scroller = document.querySelector<HTMLElement>(
+        ".is-compact .at-sheet, .at-body",
+      );
+      setPartOrigin({
+        kind: "asset_type",
+        siteId: site.id,
+        assetTypeId: type.id,
+        assetTypeName: type.name,
+        partId,
+        scrollTop: scroller?.scrollTop ?? window.scrollY,
+      });
+      setOpenPartId(partId);
+      setPage("parts");
+    },
+    [site.id, setPage],
+  );
+  const returnFromPart = useCallback(() => {
+    const origin = originForSite(partOrigin, site.id);
+    if (!origin) return;
+    setPartOrigin(null);
+    if (origin.kind === "asset") {
+      setRestoreSparePart({
+        targetId: origin.assetId,
+        partId: origin.partId,
+        scrollTop: origin.scrollTop,
+      });
+      const row = assets.tree.get(origin.assetId);
+      setPage("assets");
+      if (row) assets.openAsset(row);
+      requestAnimationFrame(() => {
+        const scroller = document.querySelector<HTMLElement>(
+          ".is-compact .shell-sheet, .loc-body",
+        );
+        if (scroller) scroller.scrollTop = origin.scrollTop;
+      });
+    } else {
+      setRestoreSparePart({
+        targetId: origin.assetTypeId,
+        partId: origin.partId,
+        scrollTop: origin.scrollTop,
+      });
+      setOpenType(origin.assetTypeId);
+      setPage("asset-types");
+      requestAnimationFrame(() => {
+        const scroller = document.querySelector<HTMLElement>(
+          ".is-compact .at-sheet, .at-body",
+        );
+        if (scroller) scroller.scrollTop = origin.scrollTop;
+      });
+    }
+  }, [partOrigin, site.id, assets, setPage]);
   const labelActions = useLabels({
     labels,
     session,
@@ -2025,9 +2117,22 @@ export function Shell({
               siteName={site.name}
               session={session}
               api={partsApi}
+              documentsApi={documents?.api}
               online={sites.online}
               initialPartId={openPartId}
               onClearInitialPart={() => setOpenPartId(null)}
+              originReturn={
+                activePartOrigin
+                  ? {
+                      label: partsCopy.fit.backToOrigin(
+                        activePartOrigin.kind === "asset"
+                          ? activePartOrigin.assetName
+                          : activePartOrigin.assetTypeName,
+                      ),
+                      onBack: returnFromPart,
+                    }
+                  : null
+              }
               onPrintLabel={labelActions.print}
               notify={notify}
               onSignedOut={sites.onSitesChanged}
@@ -2537,6 +2642,30 @@ export function Shell({
                     )
                   : undefined
               }
+              spareParts={
+                partsApi
+                  ? (type) => (
+                      <TypeSparePartsSection
+                        key={`type-parts:${site.id}:${type.id}`}
+                        siteId={site.id}
+                        assetTypeId={type.id}
+                        assetTypeName={type.name}
+                        archived={type.archivedAt !== null}
+                        api={partsApi}
+                        online={sites.online}
+                        notify={notify}
+                        onSignedOut={sites.onSitesChanged}
+                        onOpenPart={(partId) => openPartFromType(type, partId)}
+                        restorePartId={
+                          restoreSparePart?.targetId === type.id
+                            ? restoreSparePart.partId
+                            : null
+                        }
+                        onRestored={() => setRestoreSparePart(null)}
+                      />
+                    )
+                  : undefined
+              }
               onManage={
                 managesSites(session)
                   ? () => setPage("sites")
@@ -2654,6 +2783,32 @@ export function Shell({
                         online={sites.online}
                         onOpenWorkOrder={openWorkOrder}
                         {...place}
+                      />
+                    )
+                  : undefined
+              }
+              assetSpareParts={
+                partsApi
+                  ? (asset) => (
+                      <AssetSparePartsSection
+                        key={`asset-parts:${site.id}:${asset.id}`}
+                        siteId={site.id}
+                        assetId={asset.id}
+                        assetName={asset.name}
+                        retired={asset.state === "retired"}
+                        api={partsApi}
+                        online={sites.online}
+                        notify={notify}
+                        onSignedOut={sites.onSitesChanged}
+                        onOpenPart={(partId) =>
+                          openPartFromAsset(asset, partId)
+                        }
+                        restorePartId={
+                          restoreSparePart?.targetId === asset.id
+                            ? restoreSparePart.partId
+                            : null
+                        }
+                        onRestored={() => setRestoreSparePart(null)}
                       />
                     )
                   : undefined

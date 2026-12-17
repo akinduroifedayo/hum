@@ -310,6 +310,15 @@ describe("list state and owner shaping", () => {
     assert.deepEqual(state, { kind: "ready", value: first, refreshing: true });
   });
 
+  it("does not restore restricted documents during retry after denial", () => {
+    const denied = nextListState(
+      { kind: "ready", value: ["drawing"], refreshing: true },
+      { kind: "denied" },
+    );
+    assert.equal(shownList(denied), null);
+    assert.equal(shownList(nextListState(denied, { kind: "refresh" })), null);
+  });
+
   it("shapes OwnerDocuments into a single ungrouped list or empty groups", () => {
     const base: OwnerDocuments = {
       owner: { kind: "location", id: "loc-1", name: "Line 3" },

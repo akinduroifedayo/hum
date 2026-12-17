@@ -10,6 +10,8 @@ import {
 
 /** Words for technical documents on the web (#172, DESIGN.md "Documents & Work Instructions"). */
 export const words = {
+  partFile: (name: string, file: string) =>
+    t("web.documents-copy.words.partFile", { name, file }),
   documents: t("web.documents-copy.words.documents"),
   documentsCount: (n: number) =>
     t("web.documents-copy.words.documentsCount", { n }),

@@ -105,4 +105,64 @@ export const partsCopy = {
     duplicateName: t("web.parts-copy.partsCopy.addBinDialog.duplicateName"),
     saveFailed: t("web.parts-copy.partsCopy.addBinDialog.saveFailed"),
   },
+  fit: {
+    assetHeading: t("web.parts-copy.partsCopy.fit.assetHeading"),
+    typeHeading: t("web.parts-copy.partsCopy.fit.typeHeading"),
+    empty: t("web.parts-copy.partsCopy.fit.empty"),
+    addAction: t("web.parts-copy.partsCopy.fit.addAction"),
+    sourceAsset: t("web.parts-copy.partsCopy.fit.sourceAsset"),
+    sourceType: (typeName: string) =>
+      t("web.parts-copy.partsCopy.fit.sourceType", { typeName }),
+    availableLine: (count: number, unit: string) =>
+      t("web.parts-copy.partsCopy.fit.availableLine", {
+        countText: count,
+        unit,
+      }),
+    removeFromAsset: t("web.parts-copy.partsCopy.fit.removeFromAsset"),
+    removeFromType: (typeName: string) =>
+      t("web.parts-copy.partsCopy.fit.removeFromType", { typeName }),
+    removing: t("web.parts-copy.partsCopy.fit.removing"),
+    openPartAria: (name: string, code: string) =>
+      t("web.parts-copy.partsCopy.fit.openPartAria", { name, code }),
+    backToOrigin: (name: string) =>
+      t("web.parts-copy.partsCopy.fit.backToOrigin", { name }),
+    loading: t("web.parts-copy.partsCopy.fit.loading"),
+    loadFailed: t("web.parts-copy.partsCopy.fit.loadFailed"),
+    refreshFailed: t("web.parts-copy.partsCopy.fit.refreshFailed"),
+    offlineCached: t("web.parts-copy.partsCopy.fit.offlineCached"),
+    offlineUnavailable: t("web.parts-copy.partsCopy.fit.offlineUnavailable"),
+    accessLost: t("web.parts-copy.partsCopy.fit.accessLost"),
+    managedOnType: (typeName: string) =>
+      t("web.parts-copy.partsCopy.fit.managedOnType", { typeName }),
+    addedToast: (partName: string, targetName: string) =>
+      t("web.parts-copy.partsCopy.fit.addedToast", { partName, targetName }),
+    removedToast: (partName: string, targetName: string) =>
+      t("web.parts-copy.partsCopy.fit.removedToast", { partName, targetName }),
+    removeFailed: (partName: string) =>
+      t("web.parts-copy.partsCopy.fit.removeFailed", { partName }),
+    dialogAssetTitle: (name: string) =>
+      t("web.parts-copy.partsCopy.fit.dialogAssetTitle", { name }),
+    dialogTypeTitle: (name: string) =>
+      t("web.parts-copy.partsCopy.fit.dialogTypeTitle", { name }),
+    dialogTypeHint: t("web.parts-copy.partsCopy.fit.dialogTypeHint"),
+    searchLabel: t("web.parts-copy.partsCopy.fit.searchLabel"),
+    searchPlaceholder: t("web.parts-copy.partsCopy.fit.searchPlaceholder"),
+    noMatches: (query: string) =>
+      t("web.parts-copy.partsCopy.fit.noMatches", { query }),
+    emptyCatalogue: t("web.parts-copy.partsCopy.fit.emptyCatalogue"),
+    searchFailed: t("web.parts-copy.partsCopy.fit.searchFailed"),
+    choosePartRequired: t("web.parts-copy.partsCopy.fit.choosePartRequired"),
+    chooseSharedPart: t("web.parts-copy.partsCopy.fit.chooseSharedPart"),
+    alreadyLinkedBadge: t("web.parts-copy.partsCopy.fit.alreadyLinkedBadge"),
+    alreadyLinkedError: t("web.parts-copy.partsCopy.fit.alreadyLinkedError"),
+    assetRetiredError: t("web.parts-copy.partsCopy.fit.assetRetiredError"),
+    roleRefusedError: t("web.parts-copy.partsCopy.fit.roleRefusedError"),
+    notFoundError: t("web.parts-copy.partsCopy.fit.notFoundError"),
+    offlineEditBlocked: t("web.parts-copy.partsCopy.fit.offlineEditBlocked"),
+    saveFailed: t("web.parts-copy.partsCopy.fit.saveFailed"),
+    noteLabel: t("web.parts-copy.partsCopy.fit.noteLabel"),
+    notePlaceholder: t("web.parts-copy.partsCopy.fit.notePlaceholder"),
+    submit: t("web.parts-copy.partsCopy.fit.submit"),
+    saving: t("web.parts-copy.partsCopy.fit.saving"),
+  },
 } as const;
