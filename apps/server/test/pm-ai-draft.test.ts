@@ -164,7 +164,7 @@ async function api(
 }
 
 interface Site {
-  filter: { part_id: string; part_code: unknown; stock_unit: string };
+  filter: { part_id: string; part_code: string; stock_unit: string };
   id: string;
   asset: string;
   type: string;
@@ -221,7 +221,7 @@ async function freshSite(
   typeId?: string,
   filterName = "AF-220 filter element",
 ): Promise<Site> {
-  const { id } = await h.createSite("Northfield Foods", []);
+  const { id, organisation_id } = await h.createSite("Northfield Foods", []);
   const made = await withActor(h.pool, h.admin, async (tx) => {
     for (const [key, role] of [
       ["planner", "Planner"],
@@ -238,12 +238,7 @@ async function freshSite(
       typeId ??
       (
         await createRecord<RecordFields>(tx, "asset_type", {
-          organisation_id: (
-            await tx.client.query(
-              "SELECT organisation_id FROM site WHERE id=$1",
-              [id],
-            )
-          ).rows[0].organisation_id,
+          organisation_id,
           name: `Compressor ${randomUUID().slice(0, 8)}`,
         })
       ).id;
@@ -259,16 +254,16 @@ async function freshSite(
       make: "Kestrel",
       model: "K-40",
     });
-    const org = await tx.client.query<{ organisation_id: string }>(
-      "SELECT organisation_id FROM site WHERE id=$1",
-      [id],
+    const filter = await createRecord<RecordFields & { code: string }>(
+      tx,
+      "part",
+      {
+        organisation_id,
+        site_id: id,
+        name: filterName,
+        stock_unit: "each",
+      },
     );
-    const filter = await createRecord(tx, "part", {
-      organisation_id: org.rows[0]?.organisation_id,
-      site_id: id,
-      name: filterName,
-      stock_unit: "each",
-    });
     return {
       type,
       asset: asset.id,
@@ -890,7 +885,7 @@ describe("deciding a PM draft (#525)", () => {
 it("requires a catalogue item for an unmatched draft part and accepts a manual choice", async () => {
   const site = await freshSite(undefined, "Sample cartridge");
   const other = await freshSite();
-  const draft = await draftOf(site);
+  const draft = await draftOf(site, { typed: { lead_days: 7 } });
   assert.deepEqual(draft.part_matches["parts.1"], {
     status: "unmatched",
     candidates: [],

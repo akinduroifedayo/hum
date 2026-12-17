@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { after, before, it } from "node:test";
-import { createRecord, updateRecord, withActor } from "@hum/db";
+import {
+  createRecord,
+  type RecordFields,
+  updateRecord,
+  withActor,
+} from "@hum/db";
 import type { Role } from "@hum/session";
 import { mediaDigest, sha256 } from "@hum/sync";
 import { runPmSweep } from "../src/pms.ts";
@@ -408,7 +413,7 @@ it("links a catalogue part on a new PM version and carries it only to newly issu
   assert.ok(scope);
   const makePart = (siteId: string | null) =>
     withActor(h.appPool, h.admin, (tx) =>
-      createRecord(tx, "part", {
+      createRecord<RecordFields & { code: string }>(tx, "part", {
         organisation_id: scope.organisation_id,
         site_id: siteId,
         name: "Seal kit",

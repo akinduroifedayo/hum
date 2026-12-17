@@ -403,9 +403,10 @@ export function createPmDraftsService({
     ]);
     const part_matches: Record<string, DraftPartMatch> = {};
     for (const field of fields) {
-      if (!field.key.startsWith("parts.") || field.value === null) continue;
-      if (isLinkedPlannedPart(field.value)) {
-        const active = catalogue.find((c) => c.id === field.value.part_id);
+      const value = field.value;
+      if (!field.key.startsWith("parts.") || value === null) continue;
+      if (isLinkedPlannedPart(value)) {
+        const active = catalogue.find((c) => c.id === value.part_id);
         part_matches[field.key] = active
           ? {
               status: "matched",
@@ -415,9 +416,9 @@ export function createPmDraftsService({
               name: active.name,
               stock_unit: active.stock_unit,
             }
-          : matchDraftPart(field.value.name, catalogue);
-      } else if (object(field.value) && typeof field.value.name === "string") {
-        part_matches[field.key] = matchDraftPart(field.value.name, catalogue);
+          : matchDraftPart(value.name, catalogue);
+      } else if (object(value) && typeof value.name === "string") {
+        part_matches[field.key] = matchDraftPart(value.name, catalogue);
       }
     }
     return {

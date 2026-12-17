@@ -244,22 +244,23 @@ describe("AI PM drafts in the database (#525)", () => {
 
   it("validates linked planned part scope and catalogue facts in the database", async () => {
     const pm = await newPm();
-    const part = await as(pat, (tx) =>
-      createRecord(tx, "part", {
-        organisation_id: org.id,
-        site_id: south.id,
-        name: "Sample pad",
-        stock_unit: "box",
-      }),
-    );
-    const shared = await as(pat, (tx) =>
-      createRecord(tx, "part", {
-        organisation_id: org.id,
-        name: "Sample pad",
-        stock_unit: "box",
-      }),
-    );
-    const link = (item: RecordFields) => ({
+    type Part = RecordFields & {
+      code: string;
+      name: string;
+      stock_unit: string;
+    };
+    const makePart = (site_id: string | null) =>
+      as(pat, (tx) =>
+        createRecord<Part>(tx, "part", {
+          organisation_id: org.id,
+          site_id,
+          name: "Sample pad",
+          stock_unit: "box",
+        }),
+      );
+    const part = await makePart(south.id);
+    const shared = await makePart(null);
+    const link = (item: Part) => ({
       part_id: item.id,
       part_code: item.code,
       name: item.name,
@@ -268,7 +269,9 @@ describe("AI PM drafts in the database (#525)", () => {
     });
     const write = (value: unknown) =>
       as(pat, (tx) =>
-        updateRecord(tx, "pm", pm.id, { parts: JSON.stringify(value) }),
+        updateRecord<RecordFields & { parts: unknown }>(tx, "pm", pm.id, {
+          parts: JSON.stringify(value),
+        }),
       );
     await refused(() => write([link(part)]), "pm_part_invalid");
     await refused(
