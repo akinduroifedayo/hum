@@ -495,7 +495,7 @@ export function ContentsPage({
   pmId: string;
   kind: ContentsKind;
   steps: readonly ChecklistStepFields[];
-  parts: readonly PartUsed[];
+  parts: readonly PlannedPart[];
   back: { label: string; onPress: () => void };
 }) {
   if (kind === "instructions")
