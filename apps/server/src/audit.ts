@@ -319,6 +319,7 @@ const KIND_SQL = `CASE e.table_name WHEN 'asset' THEN 'Assets' WHEN 'label_print
   WHEN 'part' THEN 'Parts' WHEN 'storeroom' THEN 'Parts'
   WHEN 'storeroom_bin' THEN 'Parts' WHEN 'part_bin' THEN 'Parts'
   WHEN 'vendor' THEN 'Parts' WHEN 'part_vendor' THEN 'Parts'
+  WHEN 'part_site_cost' THEN 'Parts' WHEN 'part_opening_balance' THEN 'Parts'
   ELSE 'People and roles' END`;
 
 /**
@@ -358,6 +359,7 @@ const ACTIVITY_SQL = `CASE
   WHEN e.table_name IN ('person', 'login') AND e.action = 'update' AND cardinality(e.changed) > 0
        AND e.changed <@ ARRAY['name', 'email'] THEN 'Details'
   WHEN e.table_name = 'part_bin' THEN 'Placements'
+  WHEN e.table_name IN ('part_site_cost', 'part_opening_balance') THEN 'Opening balances'
   WHEN e.subject_table = 'person' THEN 'Roles and access'
   ELSE 'Field edits' END`;
 
@@ -604,7 +606,7 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
                                  'checkpoint_result', 'asset_downtime', 'pm', 'pm_cycle_outcome', 'meter','meter_reading','meter_decision', 'document', 'document_version', 'document_note',
                                  'closeout_ai_field', 'pm_ai_field', 'pm_procedure',
                                  'site_labour_setting', 'labour_rate', 'work_order_time_cost', 'site_other_cost_setting',
-                                 'work_order_other_cost', 'part', 'storeroom', 'storeroom_bin', 'part_bin', 'vendor', 'part_vendor')
+                                 'work_order_other_cost', 'part', 'storeroom', 'storeroom_bin', 'part_bin', 'vendor', 'part_vendor', 'part_site_cost', 'part_opening_balance')
             OR (e.site_id = ${site}::uuid AND e.table_name = 'request' AND e.action = 'update'
                 AND e.before_value ->> 'state' IS DISTINCT FROM e.after_value ->> 'state')
             -- A proposal shows when made, decided for good or sent back,
@@ -737,7 +739,7 @@ function conditions(sql: Sql, viewer: Viewer, filter: AuditFilter): Conditions {
             : filter.table === "work_order"
               ? `OR (e.table_name = 'asset_downtime' AND ${record} = e.after_value ->> 'work_order_id')`
               : filter.table === "part"
-                ? `OR (e.table_name = 'part_bin' AND ${record} = e.after_value ->> 'part_id')`
+                ? `OR (e.table_name IN ('part_bin', 'part_site_cost', 'part_opening_balance') AND ${record} = e.after_value ->> 'part_id')`
                 : ""
         }
         ${

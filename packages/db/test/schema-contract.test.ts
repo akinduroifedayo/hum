@@ -82,6 +82,8 @@ describe("schema contract", () => {
         "part",
         "part_bin",
         "part_vendor",
+        "part_opening_balance",
+        "part_site_cost",
         "person",
         "person_notification_setting",
         "planner_week",

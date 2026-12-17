@@ -103,6 +103,10 @@ export const permissions = perLanguage(
         level: "company",
         specRule: "Sites rule 10",
       },
+      bookOpeningBalances: {
+        specLabel: t("session.roles.permissions.bookOpeningBalances.specLabel"),
+        allowed: ["Storekeeper", "Manager", "Admin"],
+      },
       printQrLabels: {
         specLabel: t("session.roles.permissions.printQrLabels.specLabel"),
         allowed: roles.filter((r) => r !== "Requester" && r !== "Viewer"),

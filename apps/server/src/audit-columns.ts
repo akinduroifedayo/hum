@@ -2413,6 +2413,114 @@ export const AUDIT_COLUMNS = perLanguage(
               : UNSHOWN,
         },
       },
+      part_site_cost: {
+        ...RECORD,
+        site_id: "hidden",
+        part_id: reference(
+          t("server.audit-columns.AUDIT_COLUMNS.part_site_cost.part_id"),
+        ),
+        currency: literal(
+          t("server.audit-columns.AUDIT_COLUMNS.part_site_cost.currency"),
+        ),
+        on_hand: {
+          name: t("server.audit-columns.AUDIT_COLUMNS.part_site_cost.on_hand"),
+          show: (v) =>
+            typeof v === "number" || typeof v === "string"
+              ? String(v)
+              : UNSHOWN,
+        },
+        stock_value: {
+          name: t(
+            "server.audit-columns.AUDIT_COLUMNS.part_site_cost.stock_value",
+          ),
+          show: (v) =>
+            typeof v === "number" || typeof v === "string"
+              ? String(v)
+              : UNSHOWN,
+        },
+        average_cost: {
+          name: t(
+            "server.audit-columns.AUDIT_COLUMNS.part_site_cost.average_cost",
+          ),
+          show: (v) =>
+            typeof v === "number" || typeof v === "string"
+              ? String(v)
+              : UNSHOWN,
+        },
+        opening_value: {
+          name: t(
+            "server.audit-columns.AUDIT_COLUMNS.part_site_cost.opening_value",
+          ),
+          show: (v) =>
+            typeof v === "number" || typeof v === "string"
+              ? String(v)
+              : UNSHOWN,
+        },
+        has_cost_basis: yesNo(
+          t("server.audit-columns.AUDIT_COLUMNS.part_site_cost.has_cost_basis"),
+        ),
+      },
+      part_opening_balance: {
+        ...RECORD,
+        site_id: "hidden",
+        storeroom_id: reference(
+          t(
+            "server.audit-columns.AUDIT_COLUMNS.part_opening_balance.storeroom_id",
+          ),
+        ),
+        bin_id: reference(
+          t("server.audit-columns.AUDIT_COLUMNS.part_opening_balance.bin_id"),
+        ),
+        part_id: reference(
+          t("server.audit-columns.AUDIT_COLUMNS.part_opening_balance.part_id"),
+        ),
+        part_bin_id: reference(
+          t(
+            "server.audit-columns.AUDIT_COLUMNS.part_opening_balance.part_bin_id",
+          ),
+        ),
+        batch_id: literal(
+          t("server.audit-columns.AUDIT_COLUMNS.part_opening_balance.batch_id"),
+        ),
+        source_ref: literal(
+          t(
+            "server.audit-columns.AUDIT_COLUMNS.part_opening_balance.source_ref",
+          ),
+        ),
+        quantity: {
+          name: t(
+            "server.audit-columns.AUDIT_COLUMNS.part_opening_balance.quantity",
+          ),
+          show: (v) =>
+            typeof v === "number" || typeof v === "string"
+              ? String(v)
+              : UNSHOWN,
+        },
+        unit_cost: {
+          name: t(
+            "server.audit-columns.AUDIT_COLUMNS.part_opening_balance.unit_cost",
+          ),
+          show: (v) =>
+            typeof v === "number" || typeof v === "string"
+              ? String(v)
+              : UNSHOWN,
+        },
+        total_value: {
+          name: t(
+            "server.audit-columns.AUDIT_COLUMNS.part_opening_balance.total_value",
+          ),
+          show: (v) =>
+            typeof v === "number" || typeof v === "string"
+              ? String(v)
+              : UNSHOWN,
+        },
+        currency: literal(
+          t("server.audit-columns.AUDIT_COLUMNS.part_opening_balance.currency"),
+        ),
+        note: literal(
+          t("server.audit-columns.AUDIT_COLUMNS.part_opening_balance.note"),
+        ),
+      },
     }) satisfies Record<string, Record<string, AuditColumn>>,
 );
 

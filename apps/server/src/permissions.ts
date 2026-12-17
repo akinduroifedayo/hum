@@ -764,4 +764,9 @@ export const ROUTE_RULES = {
     kind: "action",
     action: "editVendors",
   },
+  "GET /api/sites/:siteId/parts/opening-balances": read,
+  "POST /api/sites/:siteId/parts/opening-balances": {
+    kind: "action",
+    action: "bookOpeningBalances",
+  },
 } as const satisfies Record<string, RouteRule>;

@@ -110,6 +110,7 @@ export const roleMatrixGroups = perLanguage(
           "editSharedParts",
           "editVendors",
           "editSharedVendors",
+          "bookOpeningBalances",
         ],
       },
     ] as const satisfies readonly {

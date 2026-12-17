@@ -608,6 +608,8 @@ export const session = {
     "Add and edit vendors and part vendor links",
   "session.roles.permissions.editSharedVendors.specLabel":
     "Add and edit shared vendors",
+  "session.roles.permissions.bookOpeningBalances.specLabel":
+    "Book opening stock balances",
   "session.roles.permissions.printQrLabels.specLabel": "Print QR labels",
   "session.roles.permissions.seeAuditTrail.specLabel":
     "See the audit trail on a record",
@@ -923,6 +925,7 @@ export const session = {
   "session.code-words.auditActivity.details": "Details",
   "session.code-words.auditActivity.comments": "Comments",
   "session.code-words.auditActivity.placements": "Placements",
+  "session.code-words.auditActivity.openingBalances": "Opening balances",
   "session.comments.guest": "Guest",
   "session.comments.crewSize": {
     one: "{count} person",
@@ -1077,6 +1080,8 @@ export const session = {
   "session.notifications.what.partPlaced": "Part placed in bin",
   "session.notifications.what.vendorCreated": "Vendor added",
   "session.notifications.what.partVendorUpdated": "Part vendor terms updated",
+  "session.notifications.what.partOpeningBalancePosted":
+    "Opening stock balance booked",
   "session.agentProposals.field.title": "Title",
   "session.agentProposals.field.workType": "Work type",
   "session.agentProposals.field.subType": "Sub-type",

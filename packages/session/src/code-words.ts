@@ -72,6 +72,7 @@ const ACTIVITY_NAMES = perLanguage(
     "Roles and access": t("session.code-words.auditActivity.rolesAndAccess"),
     Details: t("session.code-words.auditActivity.details"),
     Placements: t("session.code-words.auditActivity.placements"),
+    "Opening balances": t("session.code-words.auditActivity.openingBalances"),
   }),
 );
 const DRAWING_NAMES = perLanguage(

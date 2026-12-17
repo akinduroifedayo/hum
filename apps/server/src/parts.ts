@@ -39,6 +39,16 @@ export interface PartBinView extends StockCounts {
   bin_name: string;
   storeroom_id: string;
   storeroom_name: string;
+  opening_quantity: number;
+  opening_value: number;
+}
+
+export interface PartSiteValuation {
+  currency: string;
+  stock_value: number;
+  average_cost: number;
+  opening_value: number;
+  has_cost_basis: boolean;
 }
 
 export interface PartStoreroomView {
@@ -60,6 +70,7 @@ export interface PartSummary {
   manufacturer_part_number: string | null;
   stock_unit: string;
   totals: StockCounts;
+  valuation: PartSiteValuation;
   storerooms: readonly PartStoreroomView[];
 }
 
@@ -191,6 +202,10 @@ function addCounts(a: StockCounts, b: StockCounts): StockCounts {
   );
 }
 
+function roundMoney(value: number): number {
+  return Math.round(value * 10000) / 10000;
+}
+
 interface PartRow {
   id: string;
   organisation_id: string;
@@ -213,6 +228,17 @@ interface PlacementRow {
   on_hand: string;
   reserved: string;
   on_order: string;
+  opening_quantity: string;
+  opening_value: string;
+}
+
+interface SiteCostRow {
+  part_id: string;
+  currency: string;
+  stock_value: string;
+  average_cost: string;
+  opening_value: string;
+  has_cost_basis: boolean;
 }
 
 async function visibleSiteOrg(
@@ -230,6 +256,8 @@ async function visibleSiteOrg(
 function buildPartSummaries(
   parts: readonly PartRow[],
   placements: readonly PlacementRow[],
+  costs: ReadonlyMap<string, SiteCostRow>,
+  siteCurrency: string,
 ): PartSummary[] {
   const byPart = new Map<string, PlacementRow[]>();
   for (const row of placements) {
@@ -264,6 +292,8 @@ function buildPartSummaries(
         storeroom_id: r.storeroom_id,
         storeroom_name: r.storeroom_name,
         ...c,
+        opening_quantity: roundQty(Number(r.opening_quantity)),
+        opening_value: roundMoney(Number(r.opening_value)),
       };
       total = addCounts(total, c);
 
@@ -288,6 +318,23 @@ function buildPartSummaries(
       },
     );
 
+    const cost = costs.get(p.id);
+    const valuation: PartSiteValuation = cost
+      ? {
+          currency: cost.currency,
+          stock_value: roundMoney(Number(cost.stock_value)),
+          average_cost: roundMoney(Number(cost.average_cost)),
+          opening_value: roundMoney(Number(cost.opening_value)),
+          has_cost_basis: cost.has_cost_basis,
+        }
+      : {
+          currency: siteCurrency,
+          stock_value: 0,
+          average_cost: 0,
+          opening_value: 0,
+          has_cost_basis: false,
+        };
+
     return {
       id: p.id,
       scope: p.site_id === null ? "shared" : "local",
@@ -300,6 +347,7 @@ function buildPartSummaries(
       manufacturer_part_number: p.manufacturer_part_number,
       stock_unit: p.stock_unit,
       totals: total,
+      valuation,
       storerooms,
     };
   });
@@ -353,18 +401,38 @@ async function loadPartsForSite(
   if (partRes.rows.length === 0) return [];
 
   const partIds = partRes.rows.map((r) => r.id);
+  const siteCurRes = await db.query<{ currency: string }>(
+    `SELECT currency FROM site WHERE id = $1::uuid`,
+    [siteId],
+  );
+  const siteCurrency = siteCurRes.rows[0]?.currency ?? "USD";
   const placeRes = await db.query<PlacementRow>(
     `SELECT pb.id::text, pb.part_id::text, pb.bin_id::text, sb.name AS bin_name,
             pb.storeroom_id::text, sr.name AS storeroom_name,
-            pb.on_hand::text, pb.reserved::text, pb.on_order::text
+            pb.on_hand::text, pb.reserved::text, pb.on_order::text,
+            coalesce(ob.opening_quantity, 0)::text AS opening_quantity,
+            coalesce(ob.opening_value, 0)::text AS opening_value
      FROM part_bin pb
      JOIN storeroom sr ON sr.id = pb.storeroom_id AND sr.deleted_at IS NULL
      JOIN storeroom_bin sb ON sb.id = pb.bin_id AND sb.deleted_at IS NULL
+     LEFT JOIN LATERAL (
+       SELECT sum(o.quantity) AS opening_quantity, sum(o.total_value) AS opening_value
+       FROM part_opening_balance o
+       WHERE o.part_bin_id = pb.id AND o.deleted_at IS NULL
+     ) ob ON true
      WHERE pb.site_id = $1::uuid AND pb.part_id = ANY($2::uuid[]) AND pb.deleted_at IS NULL
      ORDER BY lower(sr.name), sr.id, lower(sb.name), sb.id`,
     [siteId, partIds],
   );
-  return buildPartSummaries(partRes.rows, placeRes.rows);
+  const costRes = await db.query<SiteCostRow>(
+    `SELECT part_id::text, currency, stock_value::text, average_cost::text,
+            opening_value::text, has_cost_basis
+     FROM part_site_cost
+     WHERE site_id = $1::uuid AND part_id = ANY($2::uuid[]) AND deleted_at IS NULL`,
+    [siteId, partIds],
+  );
+  const costMap = new Map(costRes.rows.map((r) => [r.part_id, r]));
+  return buildPartSummaries(partRes.rows, placeRes.rows, costMap, siteCurrency);
 }
 
 function pgCode(err: unknown): string | undefined {
@@ -831,6 +899,8 @@ export function createPartsService({ pool }: { pool: Pool }): PartsService {
           storeroom_id: binRow.storeroom_id,
           storeroom_name: binRow.storeroom_name,
           ...zeroCounts(),
+          opening_quantity: 0,
+          opening_value: 0,
         };
         return { part, placement };
       });
