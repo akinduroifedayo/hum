@@ -2,9 +2,16 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { registerHooks } from "node:module";
 import { describe, it } from "node:test";
+import { partKitClient } from "@hum/session";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import ts from "typescript";
+import {
+  checkKitAdapter,
+  kitFixture,
+  kitScope,
+  pickedKit,
+} from "../../../packages/session/test/part-kit-fixture.ts";
 import { checkReviewedMove } from "../../../packages/session/test/reservation-http.ts";
 import { createPartsApi } from "../src/parts-api.ts";
 
@@ -79,3 +86,27 @@ describe("Parts required", () => {
 
 it("Move sends the reviewed token, clears a 409 and checks a lost response without reposting", () =>
   checkReviewedMove((fetchImpl) => createPartsApi(fetchImpl).reservations));
+
+it("kitting uses the authenticated work-order routes and reconciles a lost pick response", () =>
+  checkKitAdapter((fetchImpl) => createPartsApi(fetchImpl).reservations));
+
+it("puts kit progress and separate actions inside Parts required", () => {
+  const host = reservationFixture();
+  const api = partKitClient(async () => ({ error: "unreachable" }));
+  host.source.viewerId = kitScope.viewerId;
+  host.source.kit = { api, result: { kit: kitFixture() } };
+  const render = () => renderToStaticMarkup(createElement(PartsRequired, host));
+  assert.match(
+    render(),
+    /Parts required.*Pick list.*WO-1.*North · B1.*1 held · 1 picked · 0 short.*Confirm pick.*Mark kit ready/,
+  );
+  host.source.kit.result = { kit: pickedKit() };
+  assert.match(
+    render(),
+    /0 held · 2 picked · 0 short.*Picked.*Multiple staging spots.*Bay A.*bay A.*All parts picked.*Mark kit ready/,
+  );
+  host.may = (action) => action === "readSiteRecords";
+  assert.doesNotMatch(render(), /Confirm pick|Mark kit ready/);
+  host.may = () => false;
+  assert.equal(render(), "");
+});

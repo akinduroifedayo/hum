@@ -98,19 +98,13 @@ describe("readiness on the web work order page (#159)", () => {
           null,
           "unmark",
         ],
-        [
-          "Parts kitted",
-          "Not met",
-          "Set back to not met by Pat Planner, Planner · 10:15",
-          "“Bearing is back-ordered”",
-          null,
-        ],
+        ["Parts kitted", "Not met", null, null, null],
       ],
     );
     const store = readinessRows(order(checks), as("Storekeeper"), TZ);
     assert.deepEqual(
       store.map((r) => r.action),
-      [null, null, "mark"],
+      [null, null, null],
     );
     for (const role of ["Manager", "Admin", "Viewer", "Requester"] as const)
       assert.ok(

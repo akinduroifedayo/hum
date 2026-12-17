@@ -1,5 +1,9 @@
 import { t } from "@hum/i18n/mobile";
-import type { ReservationClient, ReservationSource } from "@hum/session";
+import type {
+  PartKitCommand,
+  ReservationClient,
+  ReservationSource,
+} from "@hum/session";
 import {
   type Action,
   type AssetDowntime,
@@ -340,6 +344,9 @@ export interface WorkAssetRef {
 export interface PhoneWorkOrders {
   reservationClient?: ReservationClient;
   refreshReservations?: () => void;
+  kitSyncRevision?: number | null;
+  kitQueued?: (id: string) => boolean;
+  queueKit?: (id: string, command: PartKitCommand) => boolean;
   reservations?: ReservationSource;
   today: {
     onTheSpot?: {
@@ -884,6 +891,7 @@ function WorkOrderPage({
     status.connection === "online",
     data.orders,
     data.refreshReservations,
+    data.kitSyncRevision,
   );
   const reservations = data.reservations ?? liveReservations;
   const ios = platform === "ios";
@@ -1973,7 +1981,7 @@ function WorkOrderPage({
               order.id,
               reservations.siteId,
               reservations.viewerId ?? reservations.revision,
-              status.connection,
+              data.may("kitPartReservations"),
               data.may("reserveParts"),
               data.may("movePartReservations"),
               data.may("readSiteRecords"),
@@ -1983,6 +1991,13 @@ function WorkOrderPage({
             may={data.may}
             online={status.connection === "online"}
             open={(id) => onOpen({ kind: "page", id })}
+            timeZone={data.timeZone}
+            people={data.schedule.people}
+            kitQueued={data.kitQueued?.(order.id) ?? false}
+            {...(data.queueKit && {
+              queueKit: (command: PartKitCommand) =>
+                data.queueKit?.(order.id, command) ?? false,
+            })}
           />
         )}
         <Group title={words.followUps}>
@@ -4712,6 +4727,8 @@ export function Input({
   keyboard,
   editable,
   placeholder,
+  inputRef,
+  preserveCase = false,
 }: {
   label: string;
   help?: string;
@@ -4724,6 +4741,8 @@ export function Input({
   keyboard?: "decimal-pad" | "number-pad" | "email-address";
   editable?: boolean;
   placeholder?: string;
+  inputRef?: React.Ref<import("react-native").TextInputInstance>;
+  preserveCase?: boolean;
 }) {
   const { colors } = useShell();
   return (
@@ -4732,14 +4751,19 @@ export function Input({
         {label}
       </HumText>
       <TextInput
+        ref={inputRef}
         accessibilityLabel={spokenText(label)}
         value={value}
         editable={editable}
         onChangeText={onChange}
         multiline={multiline}
         keyboardType={keyboard}
-        autoCapitalize={keyboard === "email-address" ? "none" : undefined}
-        autoCorrect={keyboard === "email-address" ? false : undefined}
+        autoCapitalize={
+          preserveCase || keyboard === "email-address" ? "none" : undefined
+        }
+        autoCorrect={
+          preserveCase || keyboard === "email-address" ? false : undefined
+        }
         placeholder={placeholder}
         placeholderTextColor={placeholder ? colors.textMuted : undefined}
         selectionColor={colors.focus}

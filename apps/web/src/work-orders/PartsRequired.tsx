@@ -9,9 +9,18 @@ import {
   reservationResultLink,
   reservationRows,
 } from "@hum/session";
-import { useEffect, useReducer, useRef, useState } from "react";
+import {
+  useEffect,
+  useReducer,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import { writeSignal } from "../api-call.ts";
 import { useModalDialog } from "../modal-dialog.ts";
 import { Icon } from "../shell/Icon.tsx";
+
+import { PartKit } from "./PartKit.tsx";
 
 export function PartsRequired(host: ReservationHost) {
   const [draft, setEditor] = useState<ReservationEditor | null>(null);
@@ -22,19 +31,18 @@ export function PartsRequired(host: ReservationHost) {
   const recovered = draft?.recover(host);
   const editor = recovered ?? draft;
   if (recovered) setEditor(recovered);
-  if (host.source.failed)
-    return (
-      <div role="alert">
-        {t("session.reservations.failed")}
-        <button
-          type="button"
-          className="hum-btn hum-btn--secondary"
-          onClick={host.source.refresh}
-        >
-          {t("session.reservations.refresh")}
-        </button>
-      </div>
-    );
+  const failure = host.source.failed ? (
+    <div role="alert">
+      {t("session.reservations.failed")}
+      <button
+        type="button"
+        className="hum-btn hum-btn--secondary"
+        onClick={host.source.refresh}
+      >
+        {t("session.reservations.refresh")}
+      </button>
+    </div>
+  ) : null;
   const rows = reservationRows(access);
   const link = reservationResultLink(host, saved);
   return (
@@ -59,58 +67,64 @@ export function PartsRequired(host: ReservationHost) {
         )}
       </div>
       {!host.online && <p>{t("session.reservations.offline")}</p>}
-      {!rows ? (
-        <div
-          role="status"
-          aria-busy="true"
-          aria-label={t("session.reservations.loading")}
-        >
-          <span
-            className="hum-skeleton"
-            style={{ width: "72%", animation: "none" }}
-          />
-        </div>
-      ) : rows.length === 0 ? (
-        <p>{t("session.reservations.empty")}</p>
-      ) : (
-        rows.map((row) => (
-          <div key={row.id} style={{ overflowWrap: "anywhere" }}>
-            <strong>{row.name}</strong>
-            <p aria-live="polite">
-              {row.warning && (
-                <span className="wo-needs-schedule">
-                  <Icon id="warning" size={14} />
-                </span>
-              )}{" "}
-              {row.cover}
-            </p>
-            {row.allocations.map((a) => (
-              <div key={a.id}>{a.text}</div>
-            ))}
-            {row.allocations.some((a) => a.move) && (
-              <details>
-                <summary style={{ minHeight: 44 }}>
-                  {t("session.reservations.actions", { part: row.name })}
-                </summary>
-                {row.allocations.map(
-                  (a) =>
-                    a.move && (
-                      <button
-                        type="button"
-                        className="hum-btn hum-btn--secondary"
-                        key={a.id}
-                        onClick={() =>
-                          setEditor(new ReservationEditor(host, a.id))
-                        }
-                      >
-                        {a.move}
-                      </button>
-                    ),
-                )}
-              </details>
-            )}
+      {failure ??
+        (!rows && !host.online ? (
+          <p>{t("session.part-kit.noOfflineCopy")}</p>
+        ) : !rows ? (
+          <div
+            role="status"
+            aria-busy="true"
+            aria-label={t("session.reservations.loading")}
+          >
+            <span
+              className="hum-skeleton"
+              style={{ width: "72%", animation: "none" }}
+            />
           </div>
-        ))
+        ) : rows.length === 0 ? (
+          <p>{t("session.reservations.empty")}</p>
+        ) : (
+          rows.map((row) => (
+            <div key={row.id} style={{ overflowWrap: "anywhere" }}>
+              <strong>{row.name}</strong>
+              <p aria-live="polite">
+                {row.warning && (
+                  <span className="wo-needs-schedule">
+                    <Icon id="warning" size={14} />
+                  </span>
+                )}{" "}
+                {row.cover}
+              </p>
+              {row.allocations.map((a) => (
+                <div key={a.id}>{a.text}</div>
+              ))}
+              {row.allocations.some((a) => a.move) && (
+                <details>
+                  <summary style={{ minHeight: 44 }}>
+                    {t("session.reservations.actions", { part: row.name })}
+                  </summary>
+                  {row.allocations.map(
+                    (a) =>
+                      a.move && (
+                        <button
+                          type="button"
+                          className="hum-btn hum-btn--secondary"
+                          key={a.id}
+                          onClick={() =>
+                            setEditor(new ReservationEditor(host, a.id))
+                          }
+                        >
+                          {a.move}
+                        </button>
+                      ),
+                  )}
+                </details>
+              )}
+            </div>
+          ))
+        ))}
+      {host.source.kit && (
+        <PartKit host={host} focusParts={() => heading.current?.focus()} />
       )}
       {saved !== null && (
         <p role="status">
@@ -177,7 +191,7 @@ function ReservationDialog({
   return (
     <dialog
       ref={ref}
-      className="at-dialog is-480"
+      className="at-dialog is-480 wo-kit-dialog"
       aria-labelledby="reserve-title"
       onCancel={(event) => {
         event.preventDefault();
@@ -289,8 +303,12 @@ export function useLiveReservations(
   online: boolean,
   orders: ReservationSource["accessibleOrders"],
   changed?: () => void,
-) {
+): ReservationSource | undefined {
   const [epoch, reload] = useReducer((n) => n + 1, 0);
+  const syncRevision = useSyncExternalStore(
+    writeSignal.subscribe,
+    writeSignal.current,
+  );
   const [loaded, setLoaded] = useState<{
     client: ReservationClient;
     personId: string;
@@ -303,6 +321,11 @@ export function useLiveReservations(
     }
     if (!online) return;
     const abort = new AbortController();
+    const matches = (previous: typeof loaded) =>
+      previous?.client === client &&
+      previous.personId === personId &&
+      previous.source.siteId === siteId &&
+      previous.source.orderId === orderId;
     const refresh = () => reload();
     const put = (source: ReservationSource) => {
       if (abort.signal.aborted) return;
@@ -313,33 +336,94 @@ export function useLiveReservations(
         source: {
           ...source,
           async refreshReview() {
-            const next = await client(siteId, orderId, abort.signal, refresh);
+            const next = await client(
+              siteId,
+              orderId,
+              abort.signal,
+              refresh,
+              personId,
+            );
             put(next);
           },
         },
       });
     };
-    put(pendingReservations(siteId, orderId, refresh));
-    void client(siteId, orderId, abort.signal, refresh).then(put, () =>
-      put({ ...pendingReservations(siteId, orderId, refresh), failed: true }),
+    setLoaded((previous) =>
+      matches(previous) && previous
+        ? { ...previous, source: { ...previous.source, refreshing: true } }
+        : previous,
+    );
+    void client(siteId, orderId, abort.signal, refresh, personId).then(
+      put,
+      () => {
+        if (abort.signal.aborted) return;
+        setLoaded((previous) => {
+          const priorKit = matches(previous) ? previous?.source.kit : undefined;
+          return {
+            client,
+            personId,
+            source: {
+              ...pendingReservations(siteId, orderId, refresh),
+              ...(priorKit && {
+                kit: { api: priorKit.api, result: { error: "failed" } },
+              }),
+              failed: true,
+            },
+          };
+        });
+      },
     );
     return () => abort.abort();
-  }, [client, orderId, siteId, personId, online, epoch]);
+  }, [client, orderId, siteId, personId, online, epoch, syncRevision]);
   if (!client || !orderId) return undefined;
-  if (
-    !loaded ||
-    loaded.client !== client ||
-    loaded.personId !== personId ||
-    loaded.source.siteId !== siteId ||
-    loaded.source.orderId !== orderId
-  )
-    return pendingReservations(siteId, orderId, reload);
+  const active =
+    loaded?.client === client &&
+    loaded.personId === personId &&
+    loaded.source.siteId === siteId &&
+    loaded.source.orderId === orderId
+      ? loaded.source
+      : undefined;
+  const source =
+    online ||
+    (active && !active.failed && active.kit && "kit" in active.kit.result)
+      ? active
+      : (client.cached?.(siteId, orderId, personId) ?? active);
+  if (!source) return pendingReservations(siteId, orderId, reload);
   return {
-    ...loaded.source,
+    ...source,
     viewerId: personId,
 
+    acceptKit: (kit) => {
+      setLoaded((previous) => {
+        const service = previous?.source.kit;
+        if (
+          !previous ||
+          !service ||
+          previous.client !== client ||
+          previous.personId !== personId ||
+          previous.source.siteId !== siteId ||
+          previous.source.orderId !== orderId
+        )
+          return previous;
+        return {
+          ...previous,
+          source: {
+            ...previous.source,
+            lines: kit.reservations,
+            kit: { api: service.api, result: { kit } },
+          },
+        };
+      });
+    },
     accessibleOrders: orders,
     refresh: () => {
+      setLoaded(
+        (previous) =>
+          previous && {
+            ...previous,
+            source: { ...previous.source, refreshing: true },
+          },
+      );
       reload();
       changed?.();
     },

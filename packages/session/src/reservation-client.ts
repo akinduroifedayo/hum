@@ -1,4 +1,5 @@
 import { isObject, str } from "./parse.ts";
+import type { PartKitClient } from "./part-kit-client.ts";
 import type { PartReservationCommand } from "./part-reservation-command.ts";
 import { parsePartsError, parsePartsList } from "./parts.ts";
 import type { ReservationSource } from "./reservation-panel.ts";
@@ -15,7 +16,7 @@ function amount(value: unknown) {
     throw Error("reservation_quantity");
   return value;
 }
-function lines(body: unknown, orderId: string) {
+export function reservationLines(body: unknown, orderId: string) {
   if (!isObject(body) || !Array.isArray(body.reservations))
     throw Error("missing_reservations");
   const seen = new Set<string>();
@@ -41,6 +42,7 @@ function lines(body: unknown, orderId: string) {
       id,
       work_order_id: orderId,
       moved_from_id: r.moved_from_id,
+      queue_position: r.queue_position,
       part_bin_id: str(r.part_bin_id, "part_bin_id"),
       requested,
       reserved,
@@ -48,6 +50,21 @@ function lines(body: unknown, orderId: string) {
       shortage,
     };
   });
+}
+export function reservationReadiness(value: unknown) {
+  if (
+    !Array.isArray(value) ||
+    !value.every(
+      (check: unknown) =>
+        isObject(check) &&
+        isReadinessCheck(check.check) &&
+        typeof check.met === "boolean",
+    )
+  )
+    throw Error("reservation_readiness");
+  const readiness = readinessOf(value);
+  if (readiness.length !== value.length) throw Error("duplicate_check");
+  return readiness;
 }
 function snapshot(body: unknown, ids: string[]) {
   if (
@@ -60,21 +77,12 @@ function snapshot(body: unknown, ids: string[]) {
   return {
     work_orders: ids.map((id) => {
       const row = jobs.find((j) => isObject(j) && j.id === id);
-      if (
-        !isObject(row) ||
-        !Array.isArray(row.readiness) ||
-        !row.readiness.every(
-          (c: unknown) =>
-            isObject(c) &&
-            isReadinessCheck(c.check) &&
-            typeof c.met === "boolean",
-        )
-      )
-        throw Error("reservation_readiness");
-      const readiness = readinessOf(row.readiness);
-      if (readiness.length !== row.readiness.length)
-        throw Error("duplicate_check");
-      return { id, readiness, reservations: lines(row, id) };
+      if (!isObject(row)) throw Error("reservation_snapshot");
+      return {
+        id,
+        readiness: reservationReadiness(row.readiness),
+        reservations: reservationLines(row, id),
+      };
     }),
   };
 }
@@ -89,26 +97,53 @@ export type ReservationRequest = (
   signal: AbortSignal,
   body?: WireCommand,
 ) => Promise<unknown>;
-export type ReservationClient = ReturnType<typeof reservationClient>;
+export type ReservationClient = ((
+  siteId: string,
+  orderId: string,
+  signal: AbortSignal,
+  refresh: () => void,
+  viewerId?: string,
+) => Promise<ReservationSource>) & {
+  cached?: (
+    siteId: string,
+    orderId: string,
+    viewerId: string,
+  ) => ReservationSource | undefined;
+};
 export function reservationClient(
   request: ReservationRequest,
   newId: () => string,
-) {
-  return async (
+  kitApi?: PartKitClient,
+): ReservationClient {
+  const cache = new Map<string, ReservationSource>();
+  const cacheKey = (siteId: string, orderId: string, viewerId?: string) =>
+    JSON.stringify([siteId, orderId, viewerId]);
+  const load: ReservationClient = async (
     siteId: string,
     orderId: string,
     signal: AbortSignal,
     refresh: () => void,
+    viewerId?: string,
   ): Promise<ReservationSource> => {
     const path = `/api/work-orders/${encodeURIComponent(orderId)}/part-reservations`;
-    const [raw, parts] = await Promise.all([
+    const key = cacheKey(siteId, orderId, viewerId);
+    const [raw, parts, kit] = await Promise.all([
       request(path, signal),
       request(`/api/sites/${encodeURIComponent(siteId)}/parts`, signal),
+      kitApi?.read(orderId, signal),
     ]);
+    if (
+      !signal.aborted &&
+      (raw === null || (kit && "error" in kit && kit.error === "unavailable"))
+    ) {
+      cache.delete(key);
+      if (viewerId) kitApi?.forget({ siteId, orderId, viewerId });
+    }
     const catalog = parsePartsList(parts).parts.filter(
       (p) => p.site_id === null || p.site_id === siteId,
     );
-    const rows = lines(raw, orderId);
+    const reserved = reservationLines(raw, orderId);
+    const rows = kit && "kit" in kit ? kit.kit.reservations : reserved;
     if (!partsRequired(rows, catalog)) throw Error("missing_placement");
     const current = () => !signal.aborted;
     const send = async (endpoint: string, body?: WireCommand) => {
@@ -123,7 +158,7 @@ export function reservationClient(
       return response;
     };
     const confirmed = (command: PartReservationCommand, body: unknown) =>
-      lines(body, orderId).some(
+      reservationLines(body, orderId).some(
         (r) =>
           command.kind === "reserve_part" &&
           r.id === command.reservation_id &&
@@ -140,16 +175,17 @@ export function reservationClient(
       >,
       job: unknown,
     ) => {
-      return lines(job, command.destination_work_order_id).some(
+      return reservationLines(job, command.destination_work_order_id).some(
         (r) =>
           r.id === command.reservation_id &&
           r.requested === command.quantity &&
           r.moved_from_id === command.source_id,
       );
     };
-    return {
+    const source: ReservationSource = {
       siteId,
       orderId,
+      ...(kitApi && kit && { kit: { api: kitApi, result: kit } }),
       revision: newId(),
       lines: rows,
       catalog,
@@ -220,7 +256,20 @@ export function reservationClient(
         return confirmed(command, result) ? "saved" : "unknown";
       },
     };
+    if (!signal.aborted && viewerId && kit && "kit" in kit)
+      cache.set(key, {
+        ...pendingReservations(siteId, orderId, () => {}),
+        revision: source.revision,
+        lines: rows,
+        catalog,
+        newId,
+        ...(source.kit && { kit: source.kit }),
+      });
+    return source;
   };
+  load.cached = (siteId, orderId, viewerId) =>
+    cache.get(cacheKey(siteId, orderId, viewerId));
+  return load;
 }
 
 export function pendingReservations(

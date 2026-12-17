@@ -19,6 +19,7 @@ import { Icon } from "../shell/icons";
 import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
 import { HumText, useShell } from "../shell/ui";
 import { SheetHeader } from "../sites/ui";
+import { PartKit } from "./PartKit";
 import { Choice, Input } from "./WorkOrdersScreen";
 
 export function PartsRequired(host: ReservationHost) {
@@ -31,18 +32,17 @@ export function PartsRequired(host: ReservationHost) {
   const recovered = draft?.recover(host);
   const editor = recovered ?? draft;
   if (recovered) setEditor(recovered);
-  if (host.source.failed)
-    return (
-      <View>
-        <HumText type="body" color={colors.textSecondary}>
-          {t("session.reservations.failed")}
-        </HumText>
-        <TextButton
-          label={t("session.reservations.refresh")}
-          onPress={host.source.refresh}
-        />
-      </View>
-    );
+  const failure = host.source.failed ? (
+    <View>
+      <HumText type="body" color={colors.textSecondary}>
+        {t("session.reservations.failed")}
+      </HumText>
+      <TextButton
+        label={t("session.reservations.refresh")}
+        onPress={host.source.refresh}
+      />
+    </View>
+  ) : null;
   const rows = reservationRows(access);
   const link = reservationResultLink(host, saved);
   return (
@@ -59,70 +59,76 @@ export function PartsRequired(host: ReservationHost) {
           {t("session.reservations.offline")}
         </HumText>
       )}
-      {!rows ? (
-        <View
-          accessible
-          accessibilityLabel={spokenText(t("session.reservations.loading"))}
-          style={{
-            height: 20,
-            width: "72%",
-            backgroundColor: colors.textSecondary,
-            opacity: 0.15,
-          }}
-        />
-      ) : rows.length === 0 ? (
-        <HumText color={colors.textPrimary} type="body">
-          {t("session.reservations.empty")}
-        </HumText>
-      ) : (
-        rows.map((row) => (
-          <View key={row.id} style={{ gap: spacing.sm }}>
-            <HumText color={colors.textPrimary} type="body">
-              {row.name}
-            </HumText>
-            <View style={{ flexDirection: "row", gap: spacing.sm }}>
-              {row.warning && (
-                <Icon name="warning" size={16} color={colors.amberText} />
-              )}
-              <View style={{ flex: 1 }}>
-                <HumText
-                  color={colors.textPrimary}
-                  accessibilityLiveRegion="polite"
-                  type="body"
-                >
-                  {row.cover}
-                </HumText>
-              </View>
-            </View>
-            {row.allocations.map((a) => (
-              <HumText type="body" key={a.id} color={colors.textSecondary}>
-                {a.text}
+      {failure ??
+        (!rows && !host.online ? (
+          <HumText type="body" color={colors.textSecondary}>
+            {t("session.part-kit.noOfflineCopy")}
+          </HumText>
+        ) : !rows ? (
+          <View
+            accessible
+            accessibilityLabel={spokenText(t("session.reservations.loading"))}
+            style={{
+              height: 20,
+              width: "72%",
+              backgroundColor: colors.textSecondary,
+              opacity: 0.15,
+            }}
+          />
+        ) : rows.length === 0 ? (
+          <HumText color={colors.textPrimary} type="body">
+            {t("session.reservations.empty")}
+          </HumText>
+        ) : (
+          rows.map((row) => (
+            <View key={row.id} style={{ gap: spacing.sm }}>
+              <HumText color={colors.textPrimary} type="body">
+                {row.name}
               </HumText>
-            ))}
-            {row.allocations.some((a) => a.move) && (
-              <TextButton
-                align="start"
-                label={t("session.reservations.actions", { part: row.name })}
-                onPress={() => setMenu(menu === row.id ? null : row.id)}
-              />
-            )}
-            {menu === row.id &&
-              row.allocations.map(
-                (a) =>
-                  a.move && (
-                    <TextButton
-                      align="start"
-                      key={a.id}
-                      label={a.move}
-                      onPress={() =>
-                        setEditor(new ReservationEditor(host, a.id))
-                      }
-                    />
-                  ),
+              <View style={{ flexDirection: "row", gap: spacing.sm }}>
+                {row.warning && (
+                  <Icon name="warning" size={16} color={colors.amberText} />
+                )}
+                <View style={{ flex: 1 }}>
+                  <HumText
+                    color={colors.textPrimary}
+                    accessibilityLiveRegion="polite"
+                    type="body"
+                  >
+                    {row.cover}
+                  </HumText>
+                </View>
+              </View>
+              {row.allocations.map((a) => (
+                <HumText type="body" key={a.id} color={colors.textSecondary}>
+                  {a.text}
+                </HumText>
+              ))}
+              {row.allocations.some((a) => a.move) && (
+                <TextButton
+                  align="start"
+                  label={t("session.reservations.actions", { part: row.name })}
+                  onPress={() => setMenu(menu === row.id ? null : row.id)}
+                />
               )}
-          </View>
-        ))
-      )}
+              {menu === row.id &&
+                row.allocations.map(
+                  (a) =>
+                    a.move && (
+                      <TextButton
+                        align="start"
+                        key={a.id}
+                        label={a.move}
+                        onPress={() =>
+                          setEditor(new ReservationEditor(host, a.id))
+                        }
+                      />
+                    ),
+                )}
+            </View>
+          ))
+        ))}
+      {host.source.kit && <PartKit host={host} />}
       {access.reserve && (
         <TextButton
           align="start"
@@ -316,8 +322,10 @@ export function useLiveReservations(
   online: boolean,
   orders: ReservationSource["accessibleOrders"],
   changed?: () => void,
-) {
+  syncRevision?: number | null,
+): ReservationSource | undefined {
   const [epoch, reload] = useReducer((n) => n + 1, 0);
+
   const [loaded, setLoaded] = useState<{
     client: ReservationClient;
     personId: string;
@@ -330,6 +338,11 @@ export function useLiveReservations(
     }
     if (!online) return;
     const abort = new AbortController();
+    const matches = (previous: typeof loaded) =>
+      previous?.client === client &&
+      previous.personId === personId &&
+      previous.source.siteId === siteId &&
+      previous.source.orderId === orderId;
     const refresh = () => reload();
     const put = (source: ReservationSource) => {
       if (abort.signal.aborted) return;
@@ -340,33 +353,94 @@ export function useLiveReservations(
         source: {
           ...source,
           async refreshReview() {
-            const next = await client(siteId, orderId, abort.signal, refresh);
+            const next = await client(
+              siteId,
+              orderId,
+              abort.signal,
+              refresh,
+              personId,
+            );
             put(next);
           },
         },
       });
     };
-    put(pendingReservations(siteId, orderId, refresh));
-    void client(siteId, orderId, abort.signal, refresh).then(put, () =>
-      put({ ...pendingReservations(siteId, orderId, refresh), failed: true }),
+    setLoaded((previous) =>
+      matches(previous) && previous
+        ? { ...previous, source: { ...previous.source, refreshing: true } }
+        : previous,
+    );
+    void client(siteId, orderId, abort.signal, refresh, personId).then(
+      put,
+      () => {
+        if (abort.signal.aborted) return;
+        setLoaded((previous) => {
+          const priorKit = matches(previous) ? previous?.source.kit : undefined;
+          return {
+            client,
+            personId,
+            source: {
+              ...pendingReservations(siteId, orderId, refresh),
+              ...(priorKit && {
+                kit: { api: priorKit.api, result: { error: "failed" } },
+              }),
+              failed: true,
+            },
+          };
+        });
+      },
     );
     return () => abort.abort();
-  }, [client, orderId, siteId, personId, online, epoch]);
+  }, [client, orderId, siteId, personId, online, epoch, syncRevision]);
   if (!client || !orderId) return undefined;
-  if (
-    !loaded ||
-    loaded.client !== client ||
-    loaded.personId !== personId ||
-    loaded.source.siteId !== siteId ||
-    loaded.source.orderId !== orderId
-  )
-    return pendingReservations(siteId, orderId, reload);
+  const active =
+    loaded?.client === client &&
+    loaded.personId === personId &&
+    loaded.source.siteId === siteId &&
+    loaded.source.orderId === orderId
+      ? loaded.source
+      : undefined;
+  const source =
+    online ||
+    (active && !active.failed && active.kit && "kit" in active.kit.result)
+      ? active
+      : (client.cached?.(siteId, orderId, personId) ?? active);
+  if (!source) return pendingReservations(siteId, orderId, reload);
   return {
-    ...loaded.source,
+    ...source,
     viewerId: personId,
 
+    acceptKit: (kit) => {
+      setLoaded((previous) => {
+        const service = previous?.source.kit;
+        if (
+          !previous ||
+          !service ||
+          previous.client !== client ||
+          previous.personId !== personId ||
+          previous.source.siteId !== siteId ||
+          previous.source.orderId !== orderId
+        )
+          return previous;
+        return {
+          ...previous,
+          source: {
+            ...previous.source,
+            lines: kit.reservations,
+            kit: { api: service.api, result: { kit } },
+          },
+        };
+      });
+    },
     accessibleOrders: orders,
     refresh: () => {
+      setLoaded(
+        (previous) =>
+          previous && {
+            ...previous,
+            source: { ...previous.source, refreshing: true },
+          },
+      );
       reload();
       changed?.();
     },

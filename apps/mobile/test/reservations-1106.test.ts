@@ -2,6 +2,12 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { t } from "@hum/i18n/session";
 import * as panel from "@hum/session";
+import {
+  checkKitAdapter,
+  kitFixture,
+  kitScope,
+  pickedKit,
+} from "../../../packages/session/test/part-kit-fixture.ts";
 import { reservationFixture } from "../../../packages/session/test/reservation-fixture.ts";
 import { checkReviewedMove } from "../../../packages/session/test/reservation-http.ts";
 import { partsApi } from "../src/parts/api.ts";
@@ -192,3 +198,59 @@ for (const platform of ["ios", "android"] as const)
       }
     },
   );
+
+test("phone kitting uses bearer authentication, exact JSON and lost-response reconciliation", () =>
+  checkKitAdapter(
+    (fetchImpl) =>
+      partsApi("https://example.invalid", "fixture", { fetch: fetchImpl })
+        .reservations,
+    true,
+  ));
+
+for (const platform of ["ios", "android"] as const) {
+  test(`${platform} shows confirmed progress, split spots and queued state at large text`, () => {
+    const host = reservationFixture();
+    host.source.viewerId = kitScope.viewerId;
+    host.source.kit = {
+      api: panel.partKitClient(async () => ({ error: "unreachable" })),
+      result: { kit: kitFixture() },
+    };
+    const tree = mount(
+      {
+        platform,
+        fontScale: 2,
+        width: 320,
+        sync: { kind: "synced", ago: "just-now" },
+      },
+      "work-orders/PartsRequired.tsx",
+      "PartsRequired",
+      { ...panel, t, TextButton: "Press" },
+      ["work-orders/PartKit.tsx"],
+    );
+    const draw = () => {
+      const frames = tree.show(() => ({ ...host }));
+      const parts = frames.at(-1)?.parts ?? [];
+      for (const frame of frames) frame.root.freeRecursive();
+      return parts.map(({ props }) => props.children ?? props.label).join(" ");
+    };
+    assert.match(
+      draw(),
+      /Parts required.*Pick list.*1 held · 1 picked · 0 short.*Confirm pick/,
+    );
+    host.kitQueued = true;
+    assert.match(
+      draw(),
+      /1 held · 1 picked · 0 short.*Awaiting sync and confirmation/,
+    );
+    assert.doesNotMatch(draw(), /Confirm pick/);
+    host.kitQueued = false;
+    host.source.kit.result = { kit: pickedKit() };
+    assert.match(
+      draw(),
+      /0 held · 2 picked · 0 short.*Multiple staging spots.*Bay A.*bay A.*Mark kit ready/,
+    );
+    host.order.status = "closed";
+    assert.doesNotMatch(draw(), /Mark kit ready/);
+    tree.unmount();
+  });
+}

@@ -260,6 +260,8 @@ import {
 import { attachFile, deleteFile, readPart } from "./work-orders/media-files.ts";
 import { emptySchedule } from "./work-orders/model.ts";
 import { addOtherCost, otherCostChoices } from "./work-orders/other-cost.ts";
+import { phoneKitJournal } from "./work-orders/part-kit-journal.ts";
+import { hasQueuedKit, queuePartKit } from "./work-orders/part-kit-queue.ts";
 import { peaksApi } from "./work-orders/peaks-api.ts";
 import {
   completeCheckpoint,
@@ -739,7 +741,8 @@ export function SignedIn({
   const timeReader = useMemo(() => timeApi(server, token), [server, token]);
   const [openPartId, setOpenPartId] = useState<string | null>(null);
   const partsApi = useMemo(
-    () => createPartsApi(server, token),
+    () =>
+      createPartsApi(server, token, { kitJournal: phoneKitJournal(server) }),
     [server, token],
   );
   const meterApi = useMemo(
@@ -1951,6 +1954,17 @@ export function SignedIn({
           orders: workOrderData.orders,
           reservationClient: partsApi.reservations,
           refreshReservations: onLocalWrite,
+          kitSyncRevision: profile.syncedAt,
+          kitQueued: (id) => hasQueuedKit(opened, id),
+          queueKit: (id, command) => {
+            if (
+              !mayHere(session, "kitPartReservations") ||
+              !queuePartKit(opened, id, command)
+            )
+              return false;
+            onLocalWrite();
+            return true;
+          },
           subTypes,
           eventsOf: (id) => eventsOf(opened, id, workOrderData.pending),
           costOf: (id, revision) => (

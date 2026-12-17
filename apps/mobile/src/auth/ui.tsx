@@ -172,9 +172,15 @@ export function TextButton({
   onPress,
   align = "center",
   tone = "link",
+  accessibilityLabel = label,
+  disabled = false,
+  ref,
 }: {
   label: string;
   onPress: () => void;
+  accessibilityLabel?: string;
+  disabled?: boolean;
+  ref?: Ref<HostInstance>;
   align?: "center" | "start" | "end";
   /** `neutral` for `Back`, which leaves rather than acts. */
   tone?: "link" | "neutral";
@@ -183,11 +189,16 @@ export function TextButton({
   const form = useFormLook();
   return (
     <Press
-      label={label}
-      onPress={form.pressable ? onPress : undefined}
+      label={accessibilityLabel}
+      ref={ref}
+      state={disabled ? { disabled: true } : undefined}
+      onPress={form.pressable && !disabled ? onPress : undefined}
       style={[
         styles.textButton,
-        { minHeight: touchTarget[platform].size, opacity: form.opacity },
+        {
+          minHeight: touchTarget[platform].size,
+          opacity: disabled ? disabledOpacity : form.opacity,
+        },
         align === "center"
           ? styles.middle
           : align === "start"

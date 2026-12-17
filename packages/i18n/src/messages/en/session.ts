@@ -70,6 +70,56 @@ export const session = {
   "session.part-vendor.saveFailed":
     "Could not save the vendor change. Try again.",
   "session.part-vendor.openFailed": "Could not open the vendor. Try again.",
+  "session.part-kit.title": "Pick list",
+  "session.part-kit.pick": "Confirm pick",
+  "session.part-kit.openPick": "Confirm pick for {part} from {bin}",
+  "session.part-kit.picked": "Picked",
+  "session.part-kit.ready": "Mark kit ready",
+  "session.part-kit.spot": "Staging spot",
+  "session.part-kit.consolidate": "Where is the whole kit now?",
+  "session.part-kit.split": "Multiple staging spots",
+  "session.part-kit.queued":
+    "Saved on this phone · Awaiting sync and confirmation",
+  "session.part-kit.noOfflineCopy": "Connect to load the required parts.",
+  "session.part-kit.offline": "This kit will be checked when the phone syncs.",
+  "session.part-kit.unavailable": "This pick list is no longer available.",
+  "session.part-kit.failed": "Couldn’t load the pick list.",
+  "session.part-kit.retry": "Retry",
+  "session.part-kit.location": "{room} · {bin}",
+  "session.part-kit.maximum": "Up to {count} held",
+  "session.part-kit.progress": "{held} held · {picked} picked · {short} short",
+  "session.part-kit.readyBy": "Kit ready · Confirmed by {name} at {time}",
+  "session.part-kit.readyAt": "Kit ready · Confirmed at {time}",
+  "session.part-kit.atSpot": "{spot} · {count} {unit}",
+  "session.part-kit.shortage": "Parts are short. The kit needs full cover.",
+  "session.part-kit.nothingHeld":
+    "Nothing reserved. The required parts are short.",
+  "session.part-kit.unpicked":
+    "Pick all held parts before marking the kit ready.",
+  "session.part-kit.nonStock": "Non-stock items are still outstanding.",
+  "session.part-kit.awaiting": "All parts picked · Awaiting confirmation",
+  "session.part-kit.auto": "Parts kitted through on-hand reservations.",
+  "session.part-kit.uncertain":
+    "Hum may have received this change. Check its outcome before trying again.",
+  "session.part-kit.retrySame":
+    "Hum hasn’t confirmed this change. Retry the same request.",
+  "session.part-kit.denied":
+    "You no longer have permission to change this kit.",
+  "session.part-kit.locked": "This work order is locked.",
+  "session.part-kit.spotRequired": "Confirm where the whole kit is now.",
+  "session.part-kit.stale":
+    "The kit changed. Review the latest quantities before trying again.",
+  "session.part-kit.incomplete":
+    "The kit still has unpicked parts, a shortage or an outstanding non-stock item.",
+  "session.part-kit.invalid":
+    "Check the quantity and staging spot, then try again.",
+  "session.part-kit.collision":
+    "Hum couldn’t confirm this pick. Review the list and enter a new pick.",
+  "session.part-kit.savedPick": "Pick confirmed.",
+  "session.part-kit.savedReady": "Kit marked ready.",
+  "session.part-kit.spotHelp": "Required. Enter up to 120 characters.",
+  "session.part-kit.quantityHelp":
+    "Use a positive quantity with up to three decimal places.",
   "session.reservations.title": "Parts required",
   "session.reservations.empty": "No parts required",
   "session.reservations.loading": "Loading required parts…",

@@ -29,6 +29,7 @@ import {
   type PlanProblem,
   type Priority,
   type PrioritySetting,
+  partKitRefusal,
   planChanges,
   planProblem,
   priorityLevel,
@@ -378,6 +379,7 @@ export function refusedCardOf<
   if (!refusal) return { card: null, banner: review };
   const why =
     draftRefusal(refusal.detail) ??
+    partKitRefusal(refusal.detail) ??
     whyText(refusalWhy(refusal, events), order.work_type ?? null);
   const time = siteClock(refusal.made_at, timeZone);
   const to = refusal.move

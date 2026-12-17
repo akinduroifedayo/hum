@@ -623,10 +623,14 @@ export function workOrderOf(row: unknown): WorkOrder | null {
     priority_overridden: row.priority_overridden === true,
     target_from: from,
     finish_by: finish,
-    readiness: readinessWithPartsStock(
-      readinessOf(row.readiness),
-      row.parts_kitted_stock_met,
-    ),
+    // API rows already carry Hum's readiness decision. Database and sync
+    // rows carry the stored checks plus the stock override.
+    readiness: Array.isArray(row.readiness)
+      ? readinessOf(row.readiness)
+      : readinessWithPartsStock(
+          readinessOf(row.readiness),
+          row.parts_kitted_stock_met,
+        ),
     ...(partsKit && { parts_kit: partsKit }),
     unplanned: row.unplanned === true,
     follow_up_of: id(row.follow_up_of),

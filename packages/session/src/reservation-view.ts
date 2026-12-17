@@ -12,7 +12,8 @@ export interface ReservationLine {
   shortage: number;
 }
 
-type Bin = Pick<PartBinView, "id" | "bin_name" | "storeroom_name">;
+type Bin = Pick<PartBinView, "id" | "bin_name" | "storeroom_name"> &
+  Partial<Pick<PartBinView, "bin_id" | "storeroom_id">>;
 type CatalogPart = Pick<PartSummary, "id" | "code" | "name" | "stock_unit"> & {
   storerooms: readonly { bins: readonly Bin[] }[];
 };
@@ -31,18 +32,22 @@ function cover(lines: readonly ReservationLine[]) {
   };
 }
 
-export function partsRequired(
-  lines: readonly ReservationLine[] | null,
-  catalog: readonly CatalogPart[],
-) {
-  if (!lines) return null;
-  const locations = new Map(
+export function reservationLocations(catalog: readonly CatalogPart[]) {
+  return new Map(
     catalog.flatMap((part) =>
       part.storerooms.flatMap((room) =>
         room.bins.map((bin) => [bin.id, { part, bin }] as const),
       ),
     ),
   );
+}
+
+export function partsRequired(
+  lines: readonly ReservationLine[] | null,
+  catalog: readonly CatalogPart[],
+) {
+  if (!lines) return null;
+  const locations = reservationLocations(catalog);
   const groups = new Map<
     string,
     {

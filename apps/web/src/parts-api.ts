@@ -20,12 +20,14 @@ import {
   parseAssetTypePartsView,
   parseBinAnswer,
   parsePartDetail,
+  parsePartKitError,
   parsePartsError,
   parsePartsList,
   parsePlacePartAnswer,
   parseReservationError,
   parseStoreroomAnswer,
   parseStoreroomsList,
+  partKitClient,
   type ReservationClient,
   reservationClient,
   type StoreroomBinSummary,
@@ -105,8 +107,17 @@ export interface PartsApi {
   ): Promise<PartsResult<AssetTypePartsView>>;
 }
 
+function kitJournal() {
+  try {
+    return typeof window === "undefined" ? undefined : window.sessionStorage;
+  } catch {
+    return undefined;
+  }
+}
+
 export function createPartsApi(fetchImpl: api.Fetch = api.humFetch): PartsApi {
   const call = api.createCaller(fetchImpl, parsePartsError);
+  const kitCall = api.createCaller(fetchImpl, parsePartKitError);
   const reservationCall = api.createCaller(fetchImpl, parseReservationError);
   const siteBase = (siteId: string) =>
     `/api/sites/${encodeURIComponent(siteId)}`;
@@ -130,6 +141,33 @@ export function createPartsApi(fetchImpl: api.Fetch = api.humFetch): PartsApi {
         return answer.value;
       },
       () => crypto.randomUUID(),
+      partKitClient(async (path, signal, body) => {
+        const answer = await kitCall(
+          path,
+          {
+            ...(body === undefined
+              ? { method: "GET" }
+              : { method: "POST", body }),
+            ...(signal === undefined ? {} : { signal }),
+          },
+          (value) => value,
+        );
+        if (answer.ok) return { value: answer.value };
+        if (answer.error.error === "no_connection")
+          return { error: "unreachable" };
+        if (answer.error.error !== "server_error") return answer.error;
+        switch (answer.error.status) {
+          case 400:
+            return { error: "bad_request" };
+          case 401:
+          case 404:
+            return { error: "not_found" };
+          case 403:
+            return { error: "role_refused" };
+          default:
+            return { error: "unreachable" };
+        }
+      }, kitJournal()),
     ),
     listParts: (siteId, query) => {
       const trimmed = query?.trim();
