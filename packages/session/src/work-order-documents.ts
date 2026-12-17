@@ -46,6 +46,8 @@ export interface WorkOrderDocumentsInput {
   chain: DocumentChain;
   /** Technical documents of every owner in the chain. */
   technical: readonly DocumentSummary[];
+  /** Technical documents on parts compatible with the work order's asset (Parts 11, Doc rule 7). */
+  part_technical?: readonly DocumentSummary[];
 }
 
 /** Who is looking: a field role has none of these. */
@@ -306,6 +308,9 @@ export function phoneDocumentsToKeep(
     for (const group of view.groups)
       for (const document of group.documents)
         if (document.keep_on_phones) add(document.id, document.newest);
+    for (const document of order.documents.part_technical ?? [])
+      if (document.archived_at === null && document.keep_on_phones)
+        add(document.id, document.newest);
   }
   return { work_orders, keep: [...keep.values()] };
 }

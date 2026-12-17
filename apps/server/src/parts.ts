@@ -1,17 +1,30 @@
 import {
   createRecord,
   type RecordFields,
+  removeRecord,
+  setAuditContext,
   updateRecord,
   withActor,
 } from "@hum/db";
 import {
   type CodeProblem,
   codeProblem,
+  type DocumentView,
+  documentViewOf,
   labelToken,
   normaliseCode,
+  type PhoneAvailability,
+  phoneAvailabilityOf,
 } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
-import { actAs, mayDo, rolesAt, siteVisibleTo } from "./access.ts";
+import {
+  actAs,
+  type HeldRoles,
+  mayDo,
+  mayEditAssetTypes,
+  rolesAt,
+  siteVisibleTo,
+} from "./access.ts";
 import { emitEvent } from "./events.ts";
 
 /**
@@ -39,6 +52,16 @@ export interface PartBinView extends StockCounts {
   bin_name: string;
   storeroom_id: string;
   storeroom_name: string;
+  opening_quantity: number;
+  opening_value: number;
+}
+
+export interface PartSiteValuation {
+  currency: string;
+  stock_value: number;
+  average_cost: number;
+  opening_value: number;
+  has_cost_basis: boolean;
 }
 
 export interface PartStoreroomView {
@@ -60,6 +83,7 @@ export interface PartSummary {
   manufacturer_part_number: string | null;
   stock_unit: string;
   totals: StockCounts;
+  valuation: PartSiteValuation;
   storerooms: readonly PartStoreroomView[];
 }
 
@@ -105,6 +129,66 @@ export interface UpdatePartInput {
   code?: string;
 }
 
+export type PartFitSource = "asset" | "asset_type";
+
+export interface PartDocumentRef {
+  id: string;
+  title: string;
+  newest: {
+    id: string;
+    number: number;
+    file_name: string;
+    mime_type: string;
+    byte_size: number;
+    view: DocumentView;
+  };
+  keep_on_phones: boolean;
+  phone_availability: PhoneAvailability;
+  open_notes: number | null;
+}
+
+export interface CompatiblePartView extends PartSummary {
+  asset_specific: boolean;
+  inherited_from_type: boolean;
+  fit_sources: readonly PartFitSource[];
+  asset_part_id: string | null;
+  asset_type_part_id: string | null;
+  asset_notes: string | null;
+  asset_type_notes: string | null;
+  document_count: number;
+  documents: readonly PartDocumentRef[];
+}
+
+export interface AssetPartsView {
+  asset: {
+    id: string;
+    code: string;
+    name: string;
+    asset_type: { id: string; name: string } | null;
+  };
+  parts: readonly CompatiblePartView[];
+  can_edit_asset_parts: boolean;
+  can_edit_type_parts: boolean;
+}
+
+export interface AssetTypePartView extends PartSummary {
+  asset_type_part_id: string;
+  notes: string | null;
+  document_count: number;
+  documents: readonly PartDocumentRef[];
+}
+
+export interface AssetTypePartsView {
+  asset_type: { id: string; name: string };
+  parts: readonly AssetTypePartView[];
+  can_edit_type_parts: boolean;
+}
+
+export interface LinkPartInput {
+  part_id: string;
+  notes?: string | null;
+}
+
 export type PartsError =
   | { error: "not_found" }
   | { error: "role_refused" }
@@ -112,7 +196,10 @@ export type PartsError =
   | { error: "code_invalid"; problem: CodeProblem }
   | { error: "code_taken" }
   | { error: "duplicate_name" }
-  | { error: "already_placed" };
+  | { error: "already_placed" }
+  | { error: "already_linked" }
+  | { error: "part_not_shared" }
+  | { error: "asset_retired" };
 
 export interface PartsService {
   listStorerooms(
@@ -157,6 +244,42 @@ export interface PartsService {
     partId: string,
     binId: string,
   ): Promise<{ part: PartSummary; placement: PartBinView } | PartsError>;
+  listAssetParts(
+    personId: string,
+    siteId: string,
+    assetId: string,
+  ): Promise<AssetPartsView | PartsError>;
+  addAssetPart(
+    personId: string,
+    siteId: string,
+    assetId: string,
+    input: LinkPartInput,
+  ): Promise<(AssetPartsView & { asset_part_id: string }) | PartsError>;
+  removeAssetPart(
+    personId: string,
+    siteId: string,
+    assetId: string,
+    partId: string,
+  ): Promise<AssetPartsView | PartsError>;
+  listAssetTypeParts(
+    personId: string,
+    siteId: string,
+    assetTypeId: string,
+  ): Promise<AssetTypePartsView | PartsError>;
+  addAssetTypePart(
+    personId: string,
+    siteId: string,
+    assetTypeId: string,
+    input: LinkPartInput,
+  ): Promise<
+    (AssetTypePartsView & { asset_type_part_id: string }) | PartsError
+  >;
+  removeAssetTypePart(
+    personId: string,
+    siteId: string,
+    assetTypeId: string,
+    partId: string,
+  ): Promise<AssetTypePartsView | PartsError>;
 }
 
 function roundQty(value: number): number {
@@ -191,6 +314,10 @@ function addCounts(a: StockCounts, b: StockCounts): StockCounts {
   );
 }
 
+function roundMoney(value: number): number {
+  return Math.round(value * 10000) / 10000;
+}
+
 interface PartRow {
   id: string;
   organisation_id: string;
@@ -213,6 +340,17 @@ interface PlacementRow {
   on_hand: string;
   reserved: string;
   on_order: string;
+  opening_quantity: string;
+  opening_value: string;
+}
+
+interface SiteCostRow {
+  part_id: string;
+  currency: string;
+  stock_value: string;
+  average_cost: string;
+  opening_value: string;
+  has_cost_basis: boolean;
 }
 
 async function visibleSiteOrg(
@@ -230,6 +368,8 @@ async function visibleSiteOrg(
 function buildPartSummaries(
   parts: readonly PartRow[],
   placements: readonly PlacementRow[],
+  costs: ReadonlyMap<string, SiteCostRow>,
+  siteCurrency: string,
 ): PartSummary[] {
   const byPart = new Map<string, PlacementRow[]>();
   for (const row of placements) {
@@ -264,6 +404,8 @@ function buildPartSummaries(
         storeroom_id: r.storeroom_id,
         storeroom_name: r.storeroom_name,
         ...c,
+        opening_quantity: roundQty(Number(r.opening_quantity)),
+        opening_value: roundMoney(Number(r.opening_value)),
       };
       total = addCounts(total, c);
 
@@ -288,6 +430,23 @@ function buildPartSummaries(
       },
     );
 
+    const cost = costs.get(p.id);
+    const valuation: PartSiteValuation = cost
+      ? {
+          currency: cost.currency,
+          stock_value: roundMoney(Number(cost.stock_value)),
+          average_cost: roundMoney(Number(cost.average_cost)),
+          opening_value: roundMoney(Number(cost.opening_value)),
+          has_cost_basis: cost.has_cost_basis,
+        }
+      : {
+          currency: siteCurrency,
+          stock_value: 0,
+          average_cost: 0,
+          opening_value: 0,
+          has_cost_basis: false,
+        };
+
     return {
       id: p.id,
       scope: p.site_id === null ? "shared" : "local",
@@ -300,6 +459,7 @@ function buildPartSummaries(
       manufacturer_part_number: p.manufacturer_part_number,
       stock_unit: p.stock_unit,
       totals: total,
+      valuation,
       storerooms,
     };
   });
@@ -309,8 +469,9 @@ async function loadPartsForSite(
   db: Pool | PoolClient,
   orgId: string,
   siteId: string,
-  opts: { partId?: string; query?: string } = {},
+  opts: { partId?: string; partIds?: readonly string[]; query?: string } = {},
 ): Promise<PartSummary[]> {
+  if (opts.partIds && opts.partIds.length === 0) return [];
   const params: unknown[] = [orgId, siteId];
   const where: string[] = [
     "p.deleted_at IS NULL",
@@ -320,6 +481,10 @@ async function loadPartsForSite(
   if (opts.partId) {
     params.push(opts.partId);
     where.push(`p.id = $${params.length}::uuid`);
+  }
+  if (opts.partIds) {
+    params.push(opts.partIds);
+    where.push(`p.id = ANY ($${params.length}::uuid[])`);
   }
   const q = opts.query?.trim();
   if (q) {
@@ -353,18 +518,38 @@ async function loadPartsForSite(
   if (partRes.rows.length === 0) return [];
 
   const partIds = partRes.rows.map((r) => r.id);
+  const siteCurRes = await db.query<{ currency: string }>(
+    `SELECT currency FROM site WHERE id = $1::uuid`,
+    [siteId],
+  );
+  const siteCurrency = siteCurRes.rows[0]?.currency ?? "USD";
   const placeRes = await db.query<PlacementRow>(
     `SELECT pb.id::text, pb.part_id::text, pb.bin_id::text, sb.name AS bin_name,
             pb.storeroom_id::text, sr.name AS storeroom_name,
-            pb.on_hand::text, pb.reserved::text, pb.on_order::text
+            pb.on_hand::text, pb.reserved::text, pb.on_order::text,
+            coalesce(ob.opening_quantity, 0)::text AS opening_quantity,
+            coalesce(ob.opening_value, 0)::text AS opening_value
      FROM part_bin pb
      JOIN storeroom sr ON sr.id = pb.storeroom_id AND sr.deleted_at IS NULL
      JOIN storeroom_bin sb ON sb.id = pb.bin_id AND sb.deleted_at IS NULL
+     LEFT JOIN LATERAL (
+       SELECT sum(o.quantity) AS opening_quantity, sum(o.total_value) AS opening_value
+       FROM part_opening_balance o
+       WHERE o.part_bin_id = pb.id AND o.deleted_at IS NULL
+     ) ob ON true
      WHERE pb.site_id = $1::uuid AND pb.part_id = ANY($2::uuid[]) AND pb.deleted_at IS NULL
      ORDER BY lower(sr.name), sr.id, lower(sb.name), sb.id`,
     [siteId, partIds],
   );
-  return buildPartSummaries(partRes.rows, placeRes.rows);
+  const costRes = await db.query<SiteCostRow>(
+    `SELECT part_id::text, currency, stock_value::text, average_cost::text,
+            opening_value::text, has_cost_basis
+     FROM part_site_cost
+     WHERE site_id = $1::uuid AND part_id = ANY($2::uuid[]) AND deleted_at IS NULL`,
+    [siteId, partIds],
+  );
+  const costMap = new Map(costRes.rows.map((r) => [r.part_id, r]));
+  return buildPartSummaries(partRes.rows, placeRes.rows, costMap, siteCurrency);
 }
 
 function pgCode(err: unknown): string | undefined {
@@ -831,9 +1016,496 @@ export function createPartsService({ pool }: { pool: Pool }): PartsService {
           storeroom_id: binRow.storeroom_id,
           storeroom_name: binRow.storeroom_name,
           ...zeroCounts(),
+          opening_quantity: 0,
+          opening_value: 0,
         };
         return { part, placement };
       });
     },
+
+    async listAssetParts(personId, siteId, assetId) {
+      const orgId = await visibleSiteOrg(pool, personId, siteId);
+      if (!orgId) return { error: "not_found" };
+      const held = await rolesAt(pool, personId, siteId);
+      if (!mayDo(held, "readSiteRecords")) return { error: "not_found" };
+      return loadAssetPartsView(pool, orgId, siteId, assetId, held);
+    },
+
+    async addAssetPart(personId, siteId, assetId, input) {
+      const notes = cleanNotes(input.notes);
+      if (notes === "too_long")
+        return { error: "bad_request", field: "notes", problem: "too_long" };
+      return withActor(pool, personId, async (tx) => {
+        const orgId = await visibleSiteOrg(tx.client, personId, siteId);
+        if (!orgId) return { error: "not_found" } as const;
+        const held = await rolesAt(tx.client, personId, siteId);
+        if (!mayDo(held, "readSiteRecords"))
+          return { error: "not_found" } as const;
+        if (!mayDo(held, "editSparePartsList"))
+          return { error: "role_refused" } as const;
+
+        const assetRes = await tx.client.query<{ id: string; state: string }>(
+          `SELECT id::text, state FROM asset
+           WHERE id = $1::uuid AND site_id = $2::uuid AND deleted_at IS NULL`,
+          [assetId, siteId],
+        );
+        const asset = assetRes.rows[0];
+        if (!asset) return { error: "not_found" } as const;
+        if (asset.state === "retired")
+          return { error: "asset_retired" } as const;
+
+        const partRes = await tx.client.query<{ id: string }>(
+          `SELECT id::text FROM part
+           WHERE id = $1::uuid AND organisation_id = $2::uuid
+             AND (site_id IS NULL OR site_id = $3::uuid)
+             AND deleted_at IS NULL`,
+          [input.part_id, orgId, siteId],
+        );
+        if (!partRes.rows[0]) return { error: "not_found" } as const;
+
+        await actAs(tx, held, "editSparePartsList");
+        let createdId: string;
+        try {
+          const row = await createRecord<RecordFields>(tx, "asset_part", {
+            site_id: siteId,
+            asset_id: assetId,
+            part_id: input.part_id,
+            notes,
+          });
+          createdId = row.id;
+        } catch (err) {
+          if (pgCode(err) === "23505")
+            return { error: "already_linked" } as const;
+          if (pgMessage(err) === "asset_retired")
+            return { error: "asset_retired" } as const;
+          throw err;
+        }
+
+        await emitEvent(tx, {
+          kind: "part_fit_linked",
+          recordTable: "asset",
+          recordId: assetId,
+          siteId,
+          payload: { part_id: input.part_id, asset_part_id: createdId },
+        });
+
+        const view = await loadAssetPartsView(
+          tx.client,
+          orgId,
+          siteId,
+          assetId,
+          held,
+        );
+        if ("error" in view) return view;
+        return { ...view, asset_part_id: createdId };
+      });
+    },
+
+    async removeAssetPart(personId, siteId, assetId, partId) {
+      return withActor(pool, personId, async (tx) => {
+        const orgId = await visibleSiteOrg(tx.client, personId, siteId);
+        if (!orgId) return { error: "not_found" } as const;
+        const held = await rolesAt(tx.client, personId, siteId);
+        if (!mayDo(held, "readSiteRecords"))
+          return { error: "not_found" } as const;
+        if (!mayDo(held, "editSparePartsList"))
+          return { error: "role_refused" } as const;
+
+        const assetRes = await tx.client.query<{ id: string; state: string }>(
+          `SELECT id::text, state FROM asset
+           WHERE id = $1::uuid AND site_id = $2::uuid AND deleted_at IS NULL`,
+          [assetId, siteId],
+        );
+        const asset = assetRes.rows[0];
+        if (!asset) return { error: "not_found" } as const;
+        if (asset.state === "retired")
+          return { error: "asset_retired" } as const;
+
+        const linkRes = await tx.client.query<{ id: string }>(
+          `SELECT id::text FROM asset_part
+           WHERE site_id = $1::uuid AND asset_id = $2::uuid AND part_id = $3::uuid
+             AND deleted_at IS NULL FOR UPDATE`,
+          [siteId, assetId, partId],
+        );
+        const link = linkRes.rows[0];
+        if (!link) return { error: "not_found" } as const;
+
+        await actAs(tx, held, "editSparePartsList");
+        await removeRecord(tx, "asset_part", link.id);
+        await emitEvent(tx, {
+          kind: "part_fit_removed",
+          recordTable: "asset",
+          recordId: assetId,
+          siteId,
+          payload: { part_id: partId, asset_part_id: link.id },
+        });
+
+        return loadAssetPartsView(tx.client, orgId, siteId, assetId, held);
+      });
+    },
+
+    async listAssetTypeParts(personId, siteId, assetTypeId) {
+      const orgId = await visibleSiteOrg(pool, personId, siteId);
+      if (!orgId) return { error: "not_found" };
+      const held = await rolesAt(pool, personId, siteId);
+      if (!mayDo(held, "readSiteRecords")) return { error: "not_found" };
+      return loadAssetTypePartsView(pool, orgId, siteId, assetTypeId, held);
+    },
+
+    async addAssetTypePart(personId, siteId, assetTypeId, input) {
+      const notes = cleanNotes(input.notes);
+      if (notes === "too_long")
+        return { error: "bad_request", field: "notes", problem: "too_long" };
+      return withActor(pool, personId, async (tx) => {
+        const orgId = await visibleSiteOrg(tx.client, personId, siteId);
+        if (!orgId) return { error: "not_found" } as const;
+        const held = await rolesAt(tx.client, personId, siteId);
+        if (!mayDo(held, "readSiteRecords"))
+          return { error: "not_found" } as const;
+        if (!mayEditAssetTypes(held)) return { error: "role_refused" } as const;
+
+        const typeRes = await tx.client.query<{ id: string }>(
+          `SELECT id::text FROM asset_type
+           WHERE id = $1::uuid AND organisation_id = $2::uuid AND deleted_at IS NULL`,
+          [assetTypeId, orgId],
+        );
+        if (!typeRes.rows[0]) return { error: "not_found" } as const;
+
+        const partRes = await tx.client.query<{
+          id: string;
+          site_id: string | null;
+        }>(
+          `SELECT id::text, site_id::text FROM part
+           WHERE id = $1::uuid AND organisation_id = $2::uuid AND deleted_at IS NULL`,
+          [input.part_id, orgId],
+        );
+        const part = partRes.rows[0];
+        if (!part) return { error: "not_found" } as const;
+        if (part.site_id !== null) return { error: "part_not_shared" } as const;
+
+        if (held.company) {
+          await setAuditContext(tx, {
+            role: { role: held.company, company: true },
+          });
+        } else {
+          await actAs(tx, held, "editAssetTypes");
+        }
+        let createdId: string;
+        try {
+          const row = await createRecord<RecordFields>(tx, "asset_type_part", {
+            organisation_id: orgId,
+            asset_type_id: assetTypeId,
+            part_id: input.part_id,
+            notes,
+          });
+          createdId = row.id;
+        } catch (err) {
+          if (pgCode(err) === "23505")
+            return { error: "already_linked" } as const;
+          if (pgMessage(err) === "part_not_shared")
+            return { error: "part_not_shared" } as const;
+          throw err;
+        }
+
+        await emitEvent(tx, {
+          kind: "part_fit_linked",
+          recordTable: "part",
+          recordId: input.part_id,
+          siteId: null,
+          organisationId: orgId,
+          payload: {
+            asset_type_id: assetTypeId,
+            asset_type_part_id: createdId,
+          },
+        });
+
+        const view = await loadAssetTypePartsView(
+          tx.client,
+          orgId,
+          siteId,
+          assetTypeId,
+          held,
+        );
+        if ("error" in view) return view;
+        return { ...view, asset_type_part_id: createdId };
+      });
+    },
+
+    async removeAssetTypePart(personId, siteId, assetTypeId, partId) {
+      return withActor(pool, personId, async (tx) => {
+        const orgId = await visibleSiteOrg(tx.client, personId, siteId);
+        if (!orgId) return { error: "not_found" } as const;
+        const held = await rolesAt(tx.client, personId, siteId);
+        if (!mayDo(held, "readSiteRecords"))
+          return { error: "not_found" } as const;
+        if (!mayEditAssetTypes(held)) return { error: "role_refused" } as const;
+
+        const linkRes = await tx.client.query<{ id: string }>(
+          `SELECT id::text FROM asset_type_part
+           WHERE organisation_id = $1::uuid AND asset_type_id = $2::uuid
+             AND part_id = $3::uuid AND deleted_at IS NULL FOR UPDATE`,
+          [orgId, assetTypeId, partId],
+        );
+        const link = linkRes.rows[0];
+        if (!link) return { error: "not_found" } as const;
+
+        if (held.company) {
+          await setAuditContext(tx, {
+            role: { role: held.company, company: true },
+          });
+        } else {
+          await actAs(tx, held, "editAssetTypes");
+        }
+        await removeRecord(tx, "asset_type_part", link.id);
+        await emitEvent(tx, {
+          kind: "part_fit_removed",
+          recordTable: "part",
+          recordId: partId,
+          siteId: null,
+          organisationId: orgId,
+          payload: {
+            asset_type_id: assetTypeId,
+            asset_type_part_id: link.id,
+          },
+        });
+
+        return loadAssetTypePartsView(
+          tx.client,
+          orgId,
+          siteId,
+          assetTypeId,
+          held,
+        );
+      });
+    },
+  };
+}
+
+function cleanNotes(
+  value: string | null | undefined,
+): string | null | "too_long" {
+  if (value === undefined || value === null) return null;
+  const trimmed = value.trim();
+  if (trimmed.length === 0) return null;
+  if (trimmed.length > 500) return "too_long";
+  return trimmed;
+}
+
+async function loadPartDocuments(
+  db: Pool | PoolClient,
+  partIds: readonly string[],
+  held: HeldRoles,
+): Promise<Map<string, PartDocumentRef[]>> {
+  const byPart = new Map<string, PartDocumentRef[]>();
+  if (partIds.length === 0) return byPart;
+  const editsSiteDocs = mayDo(held, "editDocuments");
+  const editsCompanyDocs =
+    held.company !== null &&
+    mayDo({ company: held.company, site: [] }, "editDocuments");
+
+  const res = await db.query<{
+    part_id: string;
+    site_id: string | null;
+    id: string;
+    title: string;
+    keep_on_phones: boolean;
+    open_notes: number;
+    v_id: string;
+    v_number: number;
+    v_file_name: string;
+    v_mime_type: string;
+    v_byte_size: string;
+  }>(
+    `SELECT d.part_id::text, d.site_id::text, d.id::text, d.title, d.keep_on_phones,
+            (SELECT count(*)::int FROM document_note n
+             WHERE n.document_id = d.id AND n.settled_at IS NULL) AS open_notes,
+            v.id::text AS v_id, v.number AS v_number, v.file_name AS v_file_name,
+            v.mime_type AS v_mime_type, v.byte_size::text AS v_byte_size
+     FROM document d
+     JOIN LATERAL (
+       SELECT id, number, file_name, mime_type, byte_size
+       FROM document_version
+       WHERE document_id = d.id AND verified_at IS NOT NULL
+       ORDER BY number DESC LIMIT 1
+     ) v ON true
+     WHERE d.part_id = ANY ($1::uuid[])
+       AND d.archived_at IS NULL AND d.deleted_at IS NULL
+     ORDER BY lower(d.title), d.created_at, d.id`,
+    [partIds],
+  );
+
+  for (const r of res.rows) {
+    const canSeeNotes = r.site_id !== null ? editsSiteDocs : editsCompanyDocs;
+    const ref: PartDocumentRef = {
+      id: r.id,
+      title: r.title,
+      newest: {
+        id: r.v_id,
+        number: r.v_number,
+        file_name: r.v_file_name,
+        mime_type: r.v_mime_type,
+        byte_size: Number(r.v_byte_size),
+        view: documentViewOf(r.v_mime_type),
+      },
+      keep_on_phones: r.keep_on_phones,
+      phone_availability: phoneAvailabilityOf({
+        keep_on_phones: r.keep_on_phones,
+        archived_at: null,
+      }),
+      open_notes: canSeeNotes ? r.open_notes : null,
+    };
+    const list = byPart.get(r.part_id);
+    if (list) list.push(ref);
+    else byPart.set(r.part_id, [ref]);
+  }
+  return byPart;
+}
+
+async function loadAssetPartsView(
+  db: Pool | PoolClient,
+  orgId: string,
+  siteId: string,
+  assetId: string,
+  held: HeldRoles,
+): Promise<AssetPartsView | { error: "not_found" }> {
+  const assetRes = await db.query<{
+    id: string;
+    code: string;
+    name: string;
+    asset_type_id: string | null;
+    asset_type_name: string | null;
+  }>(
+    `SELECT a.id::text, a.code, a.name,
+            t.id::text AS asset_type_id, t.name AS asset_type_name
+     FROM asset a
+     LEFT JOIN asset_type t ON t.id = a.asset_type_id AND t.deleted_at IS NULL
+     WHERE a.id = $1::uuid AND a.site_id = $2::uuid AND a.deleted_at IS NULL`,
+    [assetId, siteId],
+  );
+  const asset = assetRes.rows[0];
+  if (!asset) return { error: "not_found" };
+
+  const directRes = await db.query<{
+    id: string;
+    part_id: string;
+    notes: string | null;
+  }>(
+    `SELECT ap.id::text, ap.part_id::text, ap.notes
+     FROM asset_part ap
+     WHERE ap.site_id = $1::uuid AND ap.asset_id = $2::uuid AND ap.deleted_at IS NULL`,
+    [siteId, assetId],
+  );
+
+  const inheritedRes = asset.asset_type_id
+    ? await db.query<{ id: string; part_id: string; notes: string | null }>(
+        `SELECT atp.id::text, atp.part_id::text, atp.notes
+         FROM asset_type_part atp
+         WHERE atp.organisation_id = $1::uuid AND atp.asset_type_id = $2::uuid
+           AND atp.deleted_at IS NULL`,
+        [orgId, asset.asset_type_id],
+      )
+    : { rows: [] };
+
+  const directByPart = new Map(directRes.rows.map((r) => [r.part_id, r]));
+  const inheritedByPart = new Map(inheritedRes.rows.map((r) => [r.part_id, r]));
+  const partIds = [
+    ...new Set([...directByPart.keys(), ...inheritedByPart.keys()]),
+  ];
+
+  const summaries = await loadPartsForSite(db, orgId, siteId, { partIds });
+  const docsByPart = await loadPartDocuments(
+    db,
+    summaries.map((p) => p.id),
+    held,
+  );
+
+  const parts: CompatiblePartView[] = summaries.map((p) => {
+    const direct = directByPart.get(p.id) ?? null;
+    const inherited = inheritedByPart.get(p.id) ?? null;
+    const fitSources: PartFitSource[] = [];
+    if (direct) fitSources.push("asset");
+    if (inherited) fitSources.push("asset_type");
+    const docs = docsByPart.get(p.id) ?? [];
+    return {
+      ...p,
+      asset_specific: direct !== null,
+      inherited_from_type: inherited !== null,
+      fit_sources: fitSources,
+      asset_part_id: direct?.id ?? null,
+      asset_type_part_id: inherited?.id ?? null,
+      asset_notes: direct?.notes ?? null,
+      asset_type_notes: inherited?.notes ?? null,
+      document_count: docs.length,
+      documents: docs,
+    };
+  });
+
+  return {
+    asset: {
+      id: asset.id,
+      code: asset.code,
+      name: asset.name,
+      asset_type:
+        asset.asset_type_id && asset.asset_type_name
+          ? { id: asset.asset_type_id, name: asset.asset_type_name }
+          : null,
+    },
+    parts,
+    can_edit_asset_parts: mayDo(held, "editSparePartsList"),
+    can_edit_type_parts: mayEditAssetTypes(held),
+  };
+}
+
+async function loadAssetTypePartsView(
+  db: Pool | PoolClient,
+  orgId: string,
+  siteId: string,
+  assetTypeId: string,
+  held: HeldRoles,
+): Promise<AssetTypePartsView | { error: "not_found" }> {
+  const typeRes = await db.query<{ id: string; name: string }>(
+    `SELECT id::text, name FROM asset_type
+     WHERE id = $1::uuid AND organisation_id = $2::uuid AND deleted_at IS NULL`,
+    [assetTypeId, orgId],
+  );
+  const typeRow = typeRes.rows[0];
+  if (!typeRow) return { error: "not_found" };
+
+  const linkRes = await db.query<{
+    id: string;
+    part_id: string;
+    notes: string | null;
+  }>(
+    `SELECT id::text, part_id::text, notes
+     FROM asset_type_part
+     WHERE organisation_id = $1::uuid AND asset_type_id = $2::uuid AND deleted_at IS NULL`,
+    [orgId, assetTypeId],
+  );
+  const byPart = new Map(linkRes.rows.map((r) => [r.part_id, r]));
+  const summaries = await loadPartsForSite(db, orgId, siteId, {
+    partIds: [...byPart.keys()],
+  });
+  const docsByPart = await loadPartDocuments(
+    db,
+    summaries.map((p) => p.id),
+    held,
+  );
+
+  const parts: AssetTypePartView[] = summaries.map((p) => {
+    const link = byPart.get(p.id)!;
+    const docs = docsByPart.get(p.id) ?? [];
+    return {
+      ...p,
+      asset_type_part_id: link.id,
+      notes: link.notes,
+      document_count: docs.length,
+      documents: docs,
+    };
+  });
+
+  return {
+    asset_type: typeRow,
+    parts,
+    can_edit_type_parts: mayEditAssetTypes(held),
   };
 }

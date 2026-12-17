@@ -92,6 +92,13 @@ const eventLabels: Record<NotificationKind, string> = {
   part_created: t("session.notifications.what.partCreated"),
   part_placed: t("session.notifications.what.partPlaced"),
   pm_part_linked: t("session.notifications.what.pmPartLinked"),
+  part_fit_linked: t("session.notifications.what.partFitLinked"),
+  part_fit_removed: t("session.notifications.what.partFitRemoved"),
+  vendor_created: t("session.notifications.what.vendorCreated"),
+  part_vendor_updated: t("session.notifications.what.partVendorUpdated"),
+  part_opening_balance_posted: t(
+    "session.notifications.what.partOpeningBalancePosted",
+  ),
 };
 
 export function notificationEventLabel(kind: NotificationKind): string {

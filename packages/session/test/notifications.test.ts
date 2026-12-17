@@ -72,12 +72,20 @@ describe("notification events (#413)", () => {
     assert.equal(makesNotification("work_commented"), true);
   });
 
-  it("lets only a mention be about more than one kind of record", () => {
+  it("registers the events that can reference more than one kind of record", () => {
     const many = kinds.filter((k) => {
       const record: unknown = NOTIFICATION_EVENTS[k].record;
       return Array.isArray(record);
     });
-    assert.deepEqual(many, ["mentioned"]);
+    assert.deepEqual(many, [
+      "mentioned",
+      "part_fit_linked",
+      "part_fit_removed",
+    ]);
+    for (const kind of ["part_fit_linked", "part_fit_removed"] as const) {
+      assert.deepEqual(NOTIFICATION_EVENTS[kind].record, ["asset", "part"]);
+      assert.equal(makesNotification(kind), false);
+    }
     assert.deepEqual(NOTIFICATION_EVENTS.mentioned.record, [
       "work_order",
       "request",

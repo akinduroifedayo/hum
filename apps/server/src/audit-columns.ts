@@ -1291,6 +1291,7 @@ export const AUDIT_COLUMNS = perLanguage(
           "asset_type_id",
           "work_order_id",
           "pm_id",
+          "part_id",
           "archived_at",
           "archived_by",
         ),
@@ -2350,6 +2351,206 @@ export const AUDIT_COLUMNS = perLanguage(
               ? String(v)
               : UNSHOWN,
         },
+      },
+      asset_part: {
+        ...RECORD,
+        site_id: "hidden",
+        asset_id: reference(
+          t("server.audit-columns.AUDIT_COLUMNS.asset_part.asset_id"),
+        ),
+        part_id: reference(
+          t("server.audit-columns.AUDIT_COLUMNS.asset_part.part_id"),
+        ),
+        notes: literal(
+          t("server.audit-columns.AUDIT_COLUMNS.asset_part.notes"),
+        ),
+      },
+      asset_type_part: {
+        ...RECORD,
+        organisation_id: "hidden",
+        asset_type_id: reference(
+          t("server.audit-columns.AUDIT_COLUMNS.asset_type_part.asset_type_id"),
+        ),
+        part_id: reference(
+          t("server.audit-columns.AUDIT_COLUMNS.asset_type_part.part_id"),
+        ),
+        notes: literal(
+          t("server.audit-columns.AUDIT_COLUMNS.asset_type_part.notes"),
+        ),
+      },
+      vendor: {
+        ...RECORD,
+        organisation_id: "hidden",
+        site_id: "hidden",
+        name: literal(t("server.audit-columns.AUDIT_COLUMNS.vendor.name")),
+        contact_name: literal(
+          t("server.audit-columns.AUDIT_COLUMNS.vendor.contact_name"),
+        ),
+        contact_email: literal(
+          t("server.audit-columns.AUDIT_COLUMNS.vendor.contact_email"),
+        ),
+        contact_phone: literal(
+          t("server.audit-columns.AUDIT_COLUMNS.vendor.contact_phone"),
+        ),
+        website: literal(
+          t("server.audit-columns.AUDIT_COLUMNS.vendor.website"),
+        ),
+        notes: literal(t("server.audit-columns.AUDIT_COLUMNS.vendor.notes")),
+      },
+      part_vendor: {
+        ...RECORD,
+        site_id: "hidden",
+        part_id: reference(
+          t("server.audit-columns.AUDIT_COLUMNS.part_vendor.part_id"),
+        ),
+        vendor_id: reference(
+          t("server.audit-columns.AUDIT_COLUMNS.part_vendor.vendor_id"),
+        ),
+        vendor_part_number: literal(
+          t(
+            "server.audit-columns.AUDIT_COLUMNS.part_vendor.vendor_part_number",
+          ),
+        ),
+        is_preferred: yesNo(
+          t("server.audit-columns.AUDIT_COLUMNS.part_vendor.is_preferred"),
+        ),
+        pack_size: {
+          name: t("server.audit-columns.AUDIT_COLUMNS.part_vendor.pack_size"),
+          show: (v) =>
+            typeof v === "number" || typeof v === "string"
+              ? String(v)
+              : UNSHOWN,
+        },
+        pack_unit: literal(
+          t("server.audit-columns.AUDIT_COLUMNS.part_vendor.pack_unit"),
+        ),
+        whole_pack_only: yesNo(
+          t("server.audit-columns.AUDIT_COLUMNS.part_vendor.whole_pack_only"),
+        ),
+        last_price: {
+          name: t("server.audit-columns.AUDIT_COLUMNS.part_vendor.last_price"),
+          show: (v) =>
+            typeof v === "number" || typeof v === "string"
+              ? String(v)
+              : UNSHOWN,
+        },
+        lead_time_days: {
+          name: t(
+            "server.audit-columns.AUDIT_COLUMNS.part_vendor.lead_time_days",
+          ),
+          show: (v) =>
+            typeof v === "number" || typeof v === "string"
+              ? String(v)
+              : UNSHOWN,
+        },
+      },
+      part_site_cost: {
+        ...RECORD,
+        site_id: "hidden",
+        part_id: reference(
+          t("server.audit-columns.AUDIT_COLUMNS.part_site_cost.part_id"),
+        ),
+        currency: literal(
+          t("server.audit-columns.AUDIT_COLUMNS.part_site_cost.currency"),
+        ),
+        on_hand: {
+          name: t("server.audit-columns.AUDIT_COLUMNS.part_site_cost.on_hand"),
+          show: (v) =>
+            typeof v === "number" || typeof v === "string"
+              ? String(v)
+              : UNSHOWN,
+        },
+        stock_value: {
+          name: t(
+            "server.audit-columns.AUDIT_COLUMNS.part_site_cost.stock_value",
+          ),
+          show: (v) =>
+            typeof v === "number" || typeof v === "string"
+              ? String(v)
+              : UNSHOWN,
+        },
+        average_cost: {
+          name: t(
+            "server.audit-columns.AUDIT_COLUMNS.part_site_cost.average_cost",
+          ),
+          show: (v) =>
+            typeof v === "number" || typeof v === "string"
+              ? String(v)
+              : UNSHOWN,
+        },
+        opening_value: {
+          name: t(
+            "server.audit-columns.AUDIT_COLUMNS.part_site_cost.opening_value",
+          ),
+          show: (v) =>
+            typeof v === "number" || typeof v === "string"
+              ? String(v)
+              : UNSHOWN,
+        },
+        has_cost_basis: yesNo(
+          t("server.audit-columns.AUDIT_COLUMNS.part_site_cost.has_cost_basis"),
+        ),
+      },
+      part_opening_balance: {
+        ...RECORD,
+        site_id: "hidden",
+        storeroom_id: reference(
+          t(
+            "server.audit-columns.AUDIT_COLUMNS.part_opening_balance.storeroom_id",
+          ),
+        ),
+        bin_id: reference(
+          t("server.audit-columns.AUDIT_COLUMNS.part_opening_balance.bin_id"),
+        ),
+        part_id: reference(
+          t("server.audit-columns.AUDIT_COLUMNS.part_opening_balance.part_id"),
+        ),
+        part_bin_id: reference(
+          t(
+            "server.audit-columns.AUDIT_COLUMNS.part_opening_balance.part_bin_id",
+          ),
+        ),
+        batch_id: literal(
+          t("server.audit-columns.AUDIT_COLUMNS.part_opening_balance.batch_id"),
+        ),
+        source_ref: literal(
+          t(
+            "server.audit-columns.AUDIT_COLUMNS.part_opening_balance.source_ref",
+          ),
+        ),
+        quantity: {
+          name: t(
+            "server.audit-columns.AUDIT_COLUMNS.part_opening_balance.quantity",
+          ),
+          show: (v) =>
+            typeof v === "number" || typeof v === "string"
+              ? String(v)
+              : UNSHOWN,
+        },
+        unit_cost: {
+          name: t(
+            "server.audit-columns.AUDIT_COLUMNS.part_opening_balance.unit_cost",
+          ),
+          show: (v) =>
+            typeof v === "number" || typeof v === "string"
+              ? String(v)
+              : UNSHOWN,
+        },
+        total_value: {
+          name: t(
+            "server.audit-columns.AUDIT_COLUMNS.part_opening_balance.total_value",
+          ),
+          show: (v) =>
+            typeof v === "number" || typeof v === "string"
+              ? String(v)
+              : UNSHOWN,
+        },
+        currency: literal(
+          t("server.audit-columns.AUDIT_COLUMNS.part_opening_balance.currency"),
+        ),
+        note: literal(
+          t("server.audit-columns.AUDIT_COLUMNS.part_opening_balance.note"),
+        ),
       },
     }) satisfies Record<string, Record<string, AuditColumn>>,
 );
