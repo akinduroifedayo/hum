@@ -3,6 +3,7 @@ import { describe, it } from "node:test";
 import { t } from "@hum/i18n/mobile";
 import * as model from "../src/documents/model.ts";
 import { screenMargin } from "../src/shell/layout.ts";
+import { emptyDocumentCache } from "./document-cache-fixture.ts";
 import { type Drawn, mount, type World } from "./render-bar.ts";
 import { frame } from "./yoga-style.ts";
 
@@ -17,6 +18,7 @@ const extra = {
   copy: model.documentCopy,
   documentEditActions: () => ({ add: false, edit: false }),
   documentPowersIn: () => ({ open: true, edit: false, note: false }),
+  ...emptyDocumentCache,
   documentList: (answer: unknown) => answer,
   useArrivalFocus: () => ({ title: null, pending: false, skip: () => {} }),
   DocumentMeta: "HumText",

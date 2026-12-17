@@ -27,6 +27,10 @@ import {
 } from "../audit/ui";
 import { Note } from "../auth/ui";
 import { DocumentsEntry } from "../documents/DocumentsEntry";
+import {
+  AssetTypeSparePartsSection,
+  type SparePartsAccess,
+} from "../parts/SparePartsSection";
 import { useBack } from "../shell/back-handler.ts";
 import { useBottomInset } from "../shell/frame";
 import { Icon } from "../shell/icons";
@@ -75,12 +79,7 @@ import {
 } from "./page.ts";
 import { RemoveDefaultPmSheet } from "./RemoveDefaultPmSheet";
 import { RemoveFieldSheet } from "./RemoveFieldSheet";
-import {
-  SparePartsRow,
-  TypeRows,
-  type TypeSubPage,
-  typeSubPageTitle,
-} from "./TypeSubPages";
+import { TypeRows, type TypeSubPage, typeSubPageTitle } from "./TypeSubPages";
 import {
   CritChip,
   Fab,
@@ -134,6 +133,7 @@ export function TypeScreen({
   backLabel = typePage.back,
   onNewType,
   audit = null,
+  spareParts = null,
 }: {
   id: string;
   /** The type as the list has it, shown until the page answers. */
@@ -155,6 +155,8 @@ export function TypeScreen({
   onNewType?: () => void;
   /** Hum's audit trail at this site: Activity uses its one entry layout. */
   audit?: AuditAccess | null;
+  /** Fitting spare parts on this type (#1104), last in Details on phones. */
+  spareParts?: SparePartsAccess | null;
 }) {
   const { colors, platform, fontScale } = useShell();
   const bottomInset = useBottomInset();
@@ -778,7 +780,17 @@ export function TypeScreen({
             />
           </Section>
         )}
-        {archived ? null : <SparePartsRow />}
+        {spareParts ? (
+          <View style={ios ? null : styles.pad}>
+            <AssetTypeSparePartsSection
+              assetTypeId={id}
+              assetTypeName={type.name}
+              archived={archived}
+              mayEditType={mayEdit}
+              access={spareParts}
+            />
+          </View>
+        ) : null}
       </>
     );
 

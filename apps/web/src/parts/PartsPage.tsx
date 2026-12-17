@@ -6,6 +6,10 @@ import {
 } from "@hum/session";
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { RecordActivity, useRecordActivity } from "../audit/RecordActivity.tsx";
+import { DocumentsSection } from "../documents/DocumentsSection.tsx";
+import type { DocumentsApi } from "../documents-api.ts";
+import { words as documentsCopy } from "../documents-copy.ts";
+import { ownerDocumentsList } from "../documents-model.ts";
 import type { PartsApi } from "../parts-api.ts";
 import { partsCopy as words } from "../parts-copy.ts";
 import {
@@ -25,9 +29,11 @@ export function PartsPage({
   siteName,
   session,
   api,
+  documentsApi,
   online,
   initialPartId,
   onClearInitialPart,
+  originReturn,
   onPrintLabel,
   notify,
   onSignedOut,
@@ -36,9 +42,11 @@ export function PartsPage({
   siteName: string;
   session: Session;
   api: PartsApi;
+  documentsApi?: DocumentsApi;
   online: boolean;
   initialPartId?: string | null;
   onClearInitialPart?: () => void;
+  originReturn?: { label: string; onBack: () => void } | null;
   onPrintLabel?: (
     records: readonly LabelRecord[],
     mode: "single" | "batch",
@@ -336,6 +344,18 @@ export function PartsPage({
       >
         {selected && totals ? (
           <>
+            {originReturn ? (
+              <div className="parts-origin-back">
+                <button
+                  type="button"
+                  className="hum-btn hum-btn--secondary"
+                  onClick={originReturn.onBack}
+                >
+                  ‹ {originReturn.label}
+                </button>
+              </div>
+            ) : null}
+
             <div className="parts-detail-back">
               <button
                 type="button"
@@ -571,6 +591,31 @@ export function PartsPage({
                     </div>
                   )}
                 </section>
+
+                {documentsApi && state.siteId === siteId ? (
+                  <section
+                    className="parts-documents-section"
+                    data-testid="part-technical-documents"
+                  >
+                    <DocumentsSection
+                      key={`part:${siteId}:${selected.id}`}
+                      api={documentsApi}
+                      owner={{ kind: "part", id: selected.id }}
+                      heading={documentsCopy.technicalCount}
+                      load={async () => {
+                        const r = await documentsApi.forOwner(
+                          "part",
+                          selected.id,
+                        );
+                        return r.ok
+                          ? { ok: true, value: ownerDocumentsList(r.value) }
+                          : r;
+                      }}
+                      online={online}
+                      notify={notify}
+                    />
+                  </section>
+                ) : null}
                 {perms.mayRead &&
                 state.siteId === siteId &&
                 state.selectedId === selected.id ? (

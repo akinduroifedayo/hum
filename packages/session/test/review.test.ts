@@ -21,6 +21,27 @@ const base = {
 };
 
 describe("late entries (#77)", () => {
+  it("shows the Needs update note without exposing document or version IDs (#1104)", () => {
+    const row = parseReviewRow({
+      ...base,
+      table_name: "document_note",
+      detail: true,
+      late_reason: "access_ended",
+      entry_op: "create",
+      entry_fields: {
+        title: "Seal drawing",
+        note: "Check bore",
+        version_id: "v1",
+        document_id: "d1",
+      },
+    });
+    assert.ok(row?.detail);
+    assert.equal(acceptEffect(row, null), "apply");
+    assert.deepEqual(wasNowOf(row), [
+      { field: "Needs update", was: null, now: "Check bore" },
+    ]);
+  });
+
   it("reads a late entry whole for its author and reviewers, and only its marker for others", () => {
     const row = parseReviewRow({
       ...base,

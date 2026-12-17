@@ -64,12 +64,14 @@ import {
 } from "@hum/sync";
 import pg, { type Pool, type PoolClient } from "pg";
 import {
+  accessEndedAt,
   actAs,
   type HeldRoles,
   heldAt,
   heldList,
   mayDo,
   personRoles,
+  queuedBeforeAccessEnded,
   rolesAt,
   rolesOnWorkOrder,
   siteVisibleTo,
@@ -106,6 +108,7 @@ import {
   latestCommentVersion,
 } from "./comments.ts";
 import {
+  conflictViewSql,
   conflictVisibility,
   holdUndo,
   releaseUndo,
@@ -113,6 +116,7 @@ import {
   undoWindow,
 } from "./conflicts.ts";
 import { copyDefaultPms } from "./default-pm-copies.ts";
+import { reviewDocumentNote } from "./documents.ts";
 import {
   emitEvent,
   emitPlanChanges,
@@ -1859,9 +1863,11 @@ export function createSyncService({
     const anyone = mayDo(held, "settleAnyConflict");
     if (!anyone && conflict.client_person_id !== who.person_id)
       return refuse(change, "not_allowed");
-    const entry = tables.get(conflict.table_name);
-    if (!entry || !("needs" in entry)) return refuse(change, "unknown_table");
     const reviewing = conflict.route === "review_queue";
+    const table = tables.get(conflict.table_name);
+    const entry = table && "needs" in table ? table : undefined;
+    if (!entry && !(reviewing && conflict.table_name === "document_note"))
+      return refuse(change, "unknown_table");
     if (
       reviewing
         ? parsed.kind === "settle"
@@ -1882,19 +1888,23 @@ export function createSyncService({
     try {
       const refusal =
         parsed.kind === "settle"
-          ? await settle(tx, who, held, entry, conflict, change, parsed)
+          ? entry
+            ? await settle(tx, who, held, entry, conflict, change, parsed)
+            : refuse(change, "unknown_table")
           : parsed.kind === "undo"
             ? reviewing
               ? await undoReview(tx, who, held, conflict, change, parsed)
-              : await undo(
-                  tx,
-                  who,
-                  held,
-                  entry,
-                  conflict,
-                  change,
-                  parsed.change_id,
-                )
+              : entry
+                ? await undo(
+                    tx,
+                    who,
+                    held,
+                    entry,
+                    conflict,
+                    change,
+                    parsed.change_id,
+                  )
+                : refuse(change, "unknown_table")
             : await review(tx, who, held, entry, conflict, change, parsed);
       if (refusal) {
         await tx.client.query("ROLLBACK TO SAVEPOINT apply_change");
@@ -2049,7 +2059,7 @@ export function createSyncService({
       change_id: change.change_id,
       route: "review_queue",
       late_reason: "access_ended",
-      late_at: await accessEndedAt(tx, who),
+      late_at: await accessEndedAt(tx, who, now),
       late_was: JSON.stringify({
         [conflict.field]: record[conflict.field] ?? null,
       }),
@@ -2160,29 +2170,6 @@ export function createSyncService({
   }
 
   /**
-   * Whether the change was queued before the author's access ended (Foundation
-   * rule 8). A device stamps each change with the access generation it last
-   * pulled. A change with no stamp (an older phone) counts as queued before
-   * when access once ended this device's session.
-   */
-  async function queuedBeforeAccessEnded(
-    tx: ActorTx,
-    who: Identity,
-    change: Change,
-    author: Author,
-  ): Promise<boolean> {
-    if (change.access !== undefined)
-      return change.access !== author.access_generation;
-    const ended = await tx.client.query(
-      `SELECT 1 FROM auth_session
-       WHERE person_id = $1 AND device_id = $2 AND ended_reason = 'access_ended'
-       LIMIT 1`,
-      [who.person_id, who.device_id],
-    );
-    return ended.rows.length > 0;
-  }
-
-  /**
    * Why a change is late (WO rule 18), judged when it reached Hum: its asset
    * is Retired (restoring one is the only change a Retired asset takes); an
    * entry's work order is on a Retired asset, Closed or Cancelled, or was
@@ -2212,7 +2199,10 @@ export function createSyncService({
         (await rolesForChange(tx, who, change)).guest &&
         (await queuedBeforeAccessEnded(tx, who, change, author))
       )
-        return { reason: "access_ended", at: await accessEndedAt(tx, who) };
+        return {
+          reason: "access_ended",
+          at: await accessEndedAt(tx, who, now),
+        };
       if (!entryWorkOrderOf(entry.table, change)) {
         const meter = change.fields.meter_id;
         if (typeof meter === "string" && UUID_TEXT.test(meter)) {
@@ -2323,20 +2313,7 @@ export function createSyncService({
       }
     }
     if (!(await queuedBeforeAccessEnded(tx, who, change, author))) return null;
-    return { reason: "access_ended", at: await accessEndedAt(tx, who) };
-  }
-
-  async function accessEndedAt(tx: ActorTx, who: Identity): Promise<Date> {
-    const ended = await tx.client.query<{ at: Date | null }>(
-      `SELECT (after_value ->> 'access_ended_at')::timestamptz AS at
-       FROM audit_entry
-       WHERE table_name = 'person' AND record_id = $1::uuid
-         AND after_value ->> 'access_ended_at' IS NOT NULL
-         AND before_value ->> 'access_ended_at' IS NULL
-       ORDER BY id DESC LIMIT 1`,
-      [who.person_id],
-    );
-    return ended.rows[0]?.at ?? new Date(now());
+    return { reason: "access_ended", at: await accessEndedAt(tx, who, now) };
   }
 
   /**
@@ -2412,7 +2389,7 @@ export function createSyncService({
     tx: ActorTx,
     who: Identity,
     held: HeldRoles,
-    entry: WritableTable,
+    entry: WritableTable | undefined,
     conflict: ConflictRecord,
     change: Change,
     command: ConflictCommand,
@@ -2429,7 +2406,21 @@ export function createSyncService({
     if (!sent) return refuse(change, "unknown_record");
     const choice = parseLateChoice(conflict.late_choice);
     let resolution: "accepted" | "noted" | "rejected" = "rejected";
-    if (entry.table === "meter_reading") {
+    if (!entry) {
+      if (command.kind === "accept") {
+        if (command.seen !== 0)
+          return refuse(change, "invalid", "review_changed");
+        const problem = await reviewDocumentNote(
+          { client: tx.client, actor: conflict.client_person_id },
+          sent,
+          false,
+        );
+        if (problem?.error === "not_allowed")
+          return refuse(change, "not_allowed", "author_not_allowed");
+        if (problem) return refuse(change, "invalid", problem.error);
+        resolution = "accepted";
+      }
+    } else if (entry.table === "meter_reading") {
       // The review queue's own grant decides the late entry. Only finalization
       // releases or voids its physical fact, after the normal Undo period.
       resolution = command.kind === "accept" ? "accepted" : "rejected";
@@ -2610,8 +2601,9 @@ export function createSyncService({
     reviewer: string,
   ): Promise<boolean> {
     const tx: ActorTx = { actor: reviewer, client };
-    const entry = tables.get(conflict.table_name);
-    if (!entry || !("needs" in entry)) return false;
+    const table = tables.get(conflict.table_name);
+    const entry = table && "needs" in table ? table : undefined;
+    if (!entry && conflict.table_name !== "document_note") return false;
     const changes = await tx.client.query<{
       change_id: string;
       payload: Change;
@@ -2649,6 +2641,28 @@ export function createSyncService({
         siteId: conflict.site_id,
         madeAt: deviceTime(decision.made_at),
       });
+      if (!entry) {
+        const applied =
+          mayDo(held, "settleAnyConflict") &&
+          command.seen === 0 &&
+          (await withAuthorAuditContext(
+            tx,
+            who,
+            held,
+            conflict,
+            { sent, decision },
+            async (authorTx) => {
+              const problem = await reviewDocumentNote(authorTx, sent, true);
+              return problem
+                ? refuse(decision, "invalid", problem.error)
+                : null;
+            },
+          )) === null;
+        if (!applied)
+          await tx.client.query("ROLLBACK TO SAVEPOINT apply_decision");
+        await tx.client.query("RELEASE SAVEPOINT apply_decision");
+        return applied;
+      }
       await lockBeforeReviewRecord(tx, entry, conflict, sent);
       const found = await tx.client.query<{ row: JsonRow }>(
         `SELECT to_jsonb(t) AS row FROM ${ident(entry.table)} t
@@ -3585,7 +3599,11 @@ export function createSyncService({
         : `SELECT '${t.table}' AS table_name, x.sync_seq,
                 ${
                   t.table === "sync_conflict"
-                    ? `hum_conflict_view(x, CASE WHEN ${params.seesDetails} OR x.route = 'review_queue' THEN ${params.person} ELSE '' END, ${params.seesAll})`
+                    ? conflictViewSql(
+                        "x",
+                        `CASE WHEN ${params.seesDetails} OR x.route = 'review_queue' THEN ${params.person} ELSE '' END`,
+                        params.seesAll,
+                      )
                     : t.table === "site_member" || t.table === "site_guest"
                       ? // A name to pick and show, never an email (#157, #176).
                         `(to_jsonb(x) - 'sync_txid'${(t.hidden ?? []).map((c) => ` - '${c}'`).join("")}) || ${PERSON_NAME}`

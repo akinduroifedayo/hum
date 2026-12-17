@@ -195,6 +195,7 @@ export const inboxCopy = {
 } as const;
 
 const NOUNS: Record<string, string> = {
+  document_note: t("mobile.inbox.copy.NOUNS.document_note"),
   location: t("mobile.inbox.copy.NOUNS.location"),
   asset: t("mobile.inbox.copy.NOUNS.asset"),
   work_order: t("mobile.inbox.copy.NOUNS.work_order"),

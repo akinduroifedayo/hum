@@ -50,9 +50,11 @@ export async function fetchApprovalFile(
 export interface DocumentsApi {
   forAsset(assetId: string): Promise<DocumentsResult<AssetDocuments>>;
   forOwner(
-    kind: "location" | "asset_type",
+    kind: "location" | "asset_type" | "part",
     id: string,
-  ): Promise<DocumentsResult<OwnerDocuments>>;
+  ): Promise<
+    DocumentsResult<OwnerDocuments<"location" | "asset_type" | "part">>
+  >;
   /** A PM's work instructions, as its next work order issues them. */
   forPm(id: string): Promise<DocumentsResult<OwnerDocuments<"pm">>>;
   forWorkOrder(id: string): Promise<DocumentsResult<WorkOrderDocuments>>;
@@ -159,6 +161,7 @@ function ownerOf(value: unknown): DocumentOwner {
     kind: v.kind as DocumentOwnerKind,
     id: text(v.id),
     name: recordText(v.name_message_key, text(v.name)),
+    ...(typeof v.code === "string" ? { code: v.code } : {}),
     ...(typeof v.name_message_key === "string"
       ? { name_message_key: v.name_message_key }
       : {}),
@@ -270,10 +273,16 @@ export function parseAssetDocuments(body: unknown): AssetDocuments {
   };
 }
 
-export function parseOwnerDocuments(body: unknown): OwnerDocuments {
+export function parseOwnerDocuments(
+  body: unknown,
+): OwnerDocuments<"location" | "asset_type" | "part"> {
   const v = object(body);
   const owner = ownerOf(v.owner);
-  if (owner.kind !== "location" && owner.kind !== "asset_type")
+  if (
+    owner.kind !== "location" &&
+    owner.kind !== "asset_type" &&
+    owner.kind !== "part"
+  )
     throw new BadAnswer();
   return {
     owner: { ...owner, kind: owner.kind },
@@ -329,6 +338,9 @@ export function parseDocumentDetail(body: unknown): DocumentDetail {
     }),
     powers: powersOf(v.powers),
     max_file_bytes: count(v.max_file_bytes),
+    ...(typeof v.keep_on_phones === "boolean"
+      ? { keep_on_phones: v.keep_on_phones }
+      : {}),
   };
 }
 
@@ -446,7 +458,13 @@ export function createDocumentsApi(
       ),
     forOwner: (kind, ownerId) =>
       call(
-        `/api/${kind === "location" ? "locations" : "asset-types"}/${id(ownerId)}/documents`,
+        `/api/${
+          kind === "location"
+            ? "locations"
+            : kind === "asset_type"
+              ? "asset-types"
+              : "parts"
+        }/${id(ownerId)}/documents`,
         { method: "GET" },
         parseOwnerDocuments,
       ),

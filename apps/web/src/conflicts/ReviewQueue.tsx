@@ -40,6 +40,7 @@ function clock(iso: string | null, timeZone: string): string {
 }
 
 function recordIcon(table: string): IconId {
+  if (table === "document_note") return "doc";
   if (table === "checkpoint_result") return "route";
   return table === "location" ? "pin" : table === "work_order" ? "doc" : "cube";
 }
@@ -98,7 +99,10 @@ function FilterChip<T extends string>({
 }
 
 function recordName(item: ReviewItem): string {
-  const sent = item.entry.fields.name;
+  const sent =
+    item.entry.table_name === "document_note"
+      ? item.entry.fields.title
+      : item.entry.fields.name;
   return (
     item.record?.name ?? (typeof sent === "string" ? sent : copy.newRecord)
   );

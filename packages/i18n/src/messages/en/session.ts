@@ -924,6 +924,7 @@ export const session = {
   "session.work-orders.workTypeLabels.safety": "Safety",
   "session.work-orders.workTypeLabels.improvement": "Improvement",
   "session.ai.AI_FEATURES.structured_close_out.label": "Structured close-out",
+  "session.review.documentNote": "Needs update",
   "session.review.comment": "Comment",
   "session.review.commentWithdrawn": "Withdraw comment",
   "session.ai.structuredCloseOut.comments":

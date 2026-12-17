@@ -1951,7 +1951,8 @@ export class DeviceStore {
     return { seen_status: versions.status ?? 1 };
   }
 
-  private access(): { access?: number } {
+  /** The last pulled generation, available synchronously when a draft is made. */
+  access(): { access?: number } {
     const row = this.db.get<{ value: string }>(
       "SELECT value FROM sync_meta WHERE key = 'access'",
     );

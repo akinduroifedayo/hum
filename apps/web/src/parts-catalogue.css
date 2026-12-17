@@ -509,3 +509,318 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* Compatible spare parts on assets and asset types (#1104) */
+
+.parts-origin-back {
+  display: flex;
+  align-items: center;
+  margin-bottom: var(--space-sm);
+}
+
+.parts-documents-section {
+  border-top: 1px solid var(--border-hairline);
+  padding-top: var(--space-md);
+}
+
+.parts-fit-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  min-width: 0;
+}
+
+.parts-fit-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+}
+
+.parts-fit-title-wrap {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-sm);
+  min-width: 0;
+}
+
+.parts-fit-title-wrap h2 {
+  margin: 0;
+}
+
+.parts-fit-count {
+  color: var(--text-secondary);
+}
+
+.parts-fit-offline-note,
+.parts-fit-empty {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--type-meta-size);
+}
+
+.parts-fit-error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+  padding: var(--space-sm) var(--space-md);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sm);
+  color: var(--signal-redline-text);
+  font-size: var(--type-meta-size);
+}
+
+.parts-fit-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--border-hairline);
+}
+
+.parts-fit-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-sm);
+  border-bottom: 1px solid var(--border-hairline);
+  padding: var(--space-unit) 0;
+  min-width: 0;
+}
+
+.parts-fit-row--skeleton {
+  flex-direction: column;
+  padding: var(--space-sm) 0;
+}
+
+.parts-fit-row-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: var(--space-unit) var(--space-unit);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+}
+
+.parts-fit-row-main:hover {
+  background: var(--nav-hover-bg);
+}
+
+.parts-fit-row-main:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.parts-fit-row-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-unit) var(--space-md);
+  min-width: 0;
+}
+
+.parts-fit-row-name {
+  font-weight: 600;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.parts-fit-row-avail {
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.parts-fit-row-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-unit) var(--space-sm);
+  min-width: 0;
+  font-size: var(--type-meta-size);
+  color: var(--text-secondary);
+}
+
+.parts-fit-code {
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.parts-fit-sources {
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.parts-fit-notes {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: var(--type-meta-size);
+  color: var(--text-secondary);
+}
+
+.parts-fit-note-line {
+  overflow-wrap: anywhere;
+}
+
+.parts-fit-note-source {
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.parts-fit-row-actions {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: var(--space-unit);
+  padding-top: var(--space-unit);
+}
+
+.parts-fit-dialog {
+  width: min(540px, calc(100vw - 24px));
+}
+
+.parts-fit-dialog-hint {
+  margin: 0 0 var(--space-sm);
+  font-size: var(--type-meta-size);
+  color: var(--text-secondary);
+}
+
+.parts-fit-search-row {
+  display: flex;
+  gap: var(--space-sm);
+  align-items: center;
+}
+
+.parts-fit-picker-box {
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sm);
+  max-height: 260px;
+  overflow-y: auto;
+  background: var(--bg-sheet);
+}
+
+.parts-fit-picker-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-sm);
+  padding: var(--space-md);
+  font-size: var(--type-meta-size);
+  color: var(--text-secondary);
+}
+
+.parts-fit-picker-empty p {
+  margin: 0;
+}
+
+.parts-fit-picker-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.parts-fit-picker-item {
+  border-bottom: 1px solid var(--border-hairline);
+}
+
+.parts-fit-picker-item:last-child {
+  border-bottom: 0;
+}
+
+.parts-fit-picker-btn {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-unit) var(--space-md);
+  width: 100%;
+  min-height: 44px;
+  padding: var(--space-sm) var(--space-md);
+  border: 0;
+  background: transparent;
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+}
+
+.parts-fit-picker-btn:hover {
+  background: var(--nav-hover-bg);
+}
+
+.parts-fit-picker-btn.is-selected {
+  background: var(--nav-current-bg);
+  box-shadow: inset 3px 0 0 var(--brand-violet);
+}
+
+.parts-fit-picker-btn:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+
+.parts-fit-picker-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.parts-fit-picker-name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.parts-fit-picker-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-unit);
+  font-size: var(--type-meta-size);
+}
+
+.parts-fit-linked-tag {
+  font-size: var(--type-meta-size);
+  color: var(--text-secondary);
+}
+
+.parts-fit-picker-avail {
+  font-size: var(--type-meta-size);
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.parts-dialog-foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-sm);
+  margin-top: var(--space-sm);
+}
+
+@media (max-width: 767px) {
+  .parts-fit-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .parts-fit-row-main,
+  .parts-fit-remove-btn {
+    min-height: 44px;
+  }
+
+  .parts-fit-row-actions {
+    padding-top: 0;
+  }
+
+  .parts-fit-search-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}

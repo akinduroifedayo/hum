@@ -146,15 +146,17 @@ export const conflictsCopy = {
     t("web.conflicts-copy.conflictsCopy.fieldsNeedReview", { n }),
   settleInInbox: t("web.conflicts-copy.conflictsCopy.settleInInbox"),
   noun: (table: string) =>
-    table === "location"
-      ? t("web.conflicts-copy.conflictsCopy.noun")
-      : table === "asset"
-        ? t("web.conflicts-copy.conflictsCopy.noun.2")
-        : table === "work_order"
-          ? t("web.conflicts-copy.conflictsCopy.noun.3")
-          : table === "asset_downtime"
-            ? t("web.conflicts-copy.conflictsCopy.noun.4")
-            : t("web.conflicts-copy.conflictsCopy.noun.5"),
+    table === "document_note"
+      ? t("web.conflicts-copy.conflictsCopy.document")
+      : table === "location"
+        ? t("web.conflicts-copy.conflictsCopy.noun")
+        : table === "asset"
+          ? t("web.conflicts-copy.conflictsCopy.noun.2")
+          : table === "work_order"
+            ? t("web.conflicts-copy.conflictsCopy.noun.3")
+            : table === "asset_downtime"
+              ? t("web.conflicts-copy.conflictsCopy.noun.4")
+              : t("web.conflicts-copy.conflictsCopy.noun.5"),
   reviewQueue: t("web.conflicts-copy.conflictsCopy.reviewQueue"),
   lateEntry: t("web.conflicts-copy.conflictsCopy.lateEntry"),
   lateEntries: t("web.conflicts-copy.conflictsCopy.lateEntries"),

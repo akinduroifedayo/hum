@@ -94,6 +94,8 @@ export interface AssetTypesPageProps {
   openType?: string | null;
   /** Technical documents (#172) for the open asset type. */
   documents?: (typeId: string) => ReactNode;
+  /** Shared spare parts list (#1104) for the open asset type. */
+  spareParts?: (type: AssetType) => ReactNode;
   openDefaults?: boolean;
   onDefaultsShown?: () => void;
 }
@@ -113,6 +115,7 @@ export function AssetTypesPage({
   onManage,
   openType = null,
   documents,
+  spareParts,
   openDefaults = false,
   onDefaultsShown,
 }: AssetTypesPageProps) {
@@ -593,6 +596,7 @@ export function AssetTypesPage({
               }
               onMenu={(fieldId, at) => setMenu({ fieldId, at })}
               documents={documents?.(type.id)}
+              spareParts={spareParts?.(type)}
               narrow={narrow}
               subPage={openSub}
               onSubPage={(page) =>
@@ -970,6 +974,7 @@ function TypePage({
   onDefaults,
   onMenu,
   documents,
+  spareParts,
   narrow,
   subPage,
   onSubPage,
@@ -987,6 +992,7 @@ function TypePage({
   onDefaults: () => void;
   onMenu: (fieldId: string, at: MenuPoint) => void;
   documents?: ReactNode;
+  spareParts?: ReactNode;
   narrow: boolean;
   subPage: TypeSubPage | null;
   onSubPage: (page: TypeSubPage | null) => void;
@@ -1300,18 +1306,6 @@ function TypePage({
     </section>
   );
 
-  const spareParts = (
-    <section className="at-section at-later" aria-label={words.spareParts}>
-      <ul className="at-later-rows">
-        <li>
-          <Icon id="gear" size={16} />
-          <span>{words.spareParts}</span>
-          <span className="at-later-value">{words.laterParts}</span>
-        </li>
-      </ul>
-    </section>
-  );
-
   return (
     <article className={`at-page${archived ? " is-archived" : ""}`}>
       {narrow ? (
@@ -1341,8 +1335,8 @@ function TypePage({
           {fields}
           {criticality}
           {defaultPms}
-          {documents}
           {spareParts}
+          {documents}
         </>
       )}
     </article>

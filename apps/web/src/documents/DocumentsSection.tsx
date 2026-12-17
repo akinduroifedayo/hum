@@ -145,31 +145,60 @@ export function DocumentsSection({
   notify: (text: string, done?: boolean) => void;
 }) {
   const headingId = useId();
+  const sectionRef = useRef<HTMLElement>(null);
   const [state, dispatch] = useReducer(reducer, { kind: "loading" });
   const [open, setOpen] = useState<DocumentSummary | null>(null);
   const [adding, setAdding] = useState(false);
+  const request = useRef(0);
   const loadRef = useRef(load);
   loadRef.current = load;
 
   const refresh = useCallback(async () => {
+    const current = ++request.current;
     dispatch({ kind: "refresh" });
     const result = await loadRef.current();
+    if (current !== request.current) return;
+    if (
+      !result.ok &&
+      (result.error.error === "not_allowed" ||
+        result.error.error === "not_found" ||
+        (result.error.error === "server_error" &&
+          [401, 403, 404].includes(result.error.status)))
+    ) {
+      setOpen(null);
+      setAdding(false);
+      dispatch({ kind: "denied" });
+      return;
+    }
     dispatch(
       result.ok ? { kind: "loaded", value: result.value } : { kind: "failed" },
     );
   }, []);
 
   useEffect(() => {
-    void owner.kind;
     void owner.id;
     void refresh();
+    const timer =
+      owner.kind === "part"
+        ? window.setInterval(() => {
+            if (!document.hidden && navigator.onLine) void refresh();
+          }, 5000)
+        : undefined;
+    return () => {
+      ++request.current;
+      window.clearInterval(timer);
+    };
   }, [owner.kind, owner.id, refresh]);
 
   const list = shownList(state);
   const count = list?.count ?? 0;
 
   return (
-    <section className="doc-section" aria-labelledby={headingId}>
+    <section
+      ref={sectionRef}
+      className="doc-section"
+      aria-labelledby={headingId}
+    >
       <div className="doc-section-head">
         <h2 id={headingId} className="hum-type-title-section">
           {list ? heading(count) : heading(0).replace(/ · 0$/, "")}
@@ -201,8 +230,16 @@ export function DocumentsSection({
           keep={open.keep_on_phones}
           notify={notify}
           onClose={(changed) => {
+            const closedId = open.id;
             setOpen(null);
             if (changed) void refresh();
+            requestAnimationFrame(() => {
+              sectionRef.current
+                ?.querySelector<HTMLElement>(
+                  `[data-document-row="${CSS.escape(closedId)}"]`,
+                )
+                ?.focus();
+            });
           }}
         />
       ) : null}
@@ -274,7 +311,9 @@ function Row({
   const action = rowActionOf(row);
   const file = source
     ? documentProvenance(row, source)
-    : documentFileLine(row.newest);
+    : row.owner.kind === "part"
+      ? words.partFile(row.owner.name, documentFileLine(row.newest))
+      : documentFileLine(row.newest);
   const body = (
     <>
       <span className="doc-icon">

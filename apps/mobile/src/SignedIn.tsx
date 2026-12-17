@@ -115,6 +115,11 @@ import { CostPanel } from "./cost/CostPanel";
 import { timeApi } from "./cost/time-api.ts";
 import { DocumentsAccess } from "./documents/DocumentsEntry";
 import { documentKeeper } from "./documents/document-shelf.ts";
+import {
+  pendingDocumentNotesCount,
+  usePendingDocumentNotesCount,
+  useRefusedDocumentNotes,
+} from "./documents/offline-notes.ts";
 import { assetFlagsOf, flagPhotoSource } from "./flags/api.ts";
 import type { PhoneFlags } from "./flags/FlagsScreen";
 import {
@@ -170,6 +175,7 @@ import type { MetersContext } from "./meters/context.ts";
 import { MetersGroup } from "./meters/MetersGroup";
 import { meterLoad, type Scan, scanOf } from "./meters/view.ts";
 import { partsApi as createPartsApi } from "./parts/api.ts";
+import { assetFitCache, assetTypeFitCache } from "./parts/fit-model.ts";
 import { newPeopleMemory } from "./people/model.ts";
 import { PeopleScreen } from "./people/PeopleScreen";
 import { shareLink } from "./people/ui";
@@ -408,6 +414,7 @@ export function SignedIn({
   /** Bumped after every local write and sync, so screens read the store again. */
   const [revision, setRevision] = useState(0);
   const refresh = useRef(() => {});
+  const refreshKeptDocuments = useRef(() => {});
   const askAgain = useRef(() => {});
   const reportSends = useRef<ReturnType<typeof resumeRequestSends> | null>(
     null,
@@ -463,7 +470,9 @@ export function SignedIn({
       personId,
       token,
       send: credentialFetch(server, devBuild),
+      readAccess: () => opened.access(),
     });
+    refreshKeptDocuments.current = keptDocuments.refresh;
     const transport = httpTransport({
       baseUrl: server,
       token: () => token,
@@ -580,7 +589,10 @@ export function SignedIn({
       reportSends.current = null;
       // Audit answers live only as long as this person's session here (#74).
       auditMemory.clear();
+      assetFitCache.clearAll();
+      assetTypeFitCache.clearAll();
       keptDocuments.stop();
+      refreshKeptDocuments.current = () => {};
       recentChoices.current.clear();
       started.retire();
       foreground.remove();
@@ -599,7 +611,9 @@ export function SignedIn({
       lane.current?.retire();
       onSignOut();
     };
-    const pending = store.current ? pendingOf(store.current) : 0;
+    const pending =
+      (store.current ? pendingOf(store.current) : 0) +
+      pendingDocumentNotesCount();
     if (pending === 0) return leave();
     Alert.alert(signOut.title(pending), signOut.body, [
       { text: signOut.cancel, style: "cancel" },
@@ -670,7 +684,7 @@ export function SignedIn({
   );
   const held = session?.rolesAt[session.currentSiteCode] ?? [];
   // biome-ignore lint/correctness/useExhaustiveDependencies: revision marks changes read through the store ref
-  const inbox = useMemo(
+  const recordInbox = useMemo(
     () =>
       ready && mayReadRecords && siteId && store.current
         ? inboxOf(store.current, siteId, held, recentChoices.current, personId)
@@ -683,6 +697,16 @@ export function SignedIn({
           },
     [ready, mayReadRecords, siteId, revision, held.join(), personId],
   );
+  const refusedNotes = useRefusedDocumentNotes(session?.currentSiteCode);
+  const pendingNotes = usePendingDocumentNotesCount();
+  const inbox =
+    session && ready && refusedNotes.length > 0
+      ? {
+          ...recordInbox,
+          documentNotes: refusedNotes,
+          needsReview: recordInbox.needsReview + refusedNotes.length,
+        }
+      : recordInbox;
   // The notification feed (#409), kept here so the Inbox badge counts on every tab.
   const notifications = useNotifications({
     server,
@@ -2353,8 +2377,10 @@ export function SignedIn({
       : undefined;
   const live = liveStatus({
     ...syncStatus,
-    pending: storeStatus.status === "ready" ? storeStatus.pending : 0,
+    pending:
+      storeStatus.status === "ready" ? storeStatus.pending + pendingNotes : 0,
     needsReview:
+      refusedNotes.length +
       nodes.filter((n) => n.sync === "needs_review").length +
       assetNodes.filter((a) => a.sync === "needs_review").length +
       flagNodes.filter((f) => f.sync === "needs_review").length +
@@ -2527,6 +2553,7 @@ export function SignedIn({
               onClearOpenPart: () => setOpenPartId(null),
               onPrintLabel: (records) =>
                 setLabelScreen({ kind: "print", records, initial: records }),
+              onFitChanged: () => refreshKeptDocuments.current(),
             }}
             workOrders={workOrders}
             pms={pms}
@@ -2714,6 +2741,18 @@ export function SignedIn({
               token={token}
               connection={connection}
               audit={recordAudit}
+              spareParts={{
+                siteId: typesSite.id,
+                siteName: typesSite.name,
+                session: shown,
+                api: partsApi,
+                online: connection === "online",
+                auditAccess: recordAudit,
+                onPrintLabel: (records) =>
+                  setLabelScreen({ kind: "print", records, initial: records }),
+                onSignedOut: () => onLost("signed_out"),
+                onFitChanged: () => refreshKeptDocuments.current(),
+              }}
               initialTypeId={
                 typeFrom?.typeId ??
                 (auditRecord?.table === "asset_type"

@@ -34,6 +34,14 @@ export function documentsFolderName(server: string, personId: string): string {
   return `hum-documents-${shortHash(server)}-${personId.replace(/[^A-Za-z0-9-]/g, "")}`;
 }
 
+/** The folder a person's offline document notes and cached metadata live in, by the same rule (#1104). */
+export function documentNotesFolderName(
+  server: string,
+  personId: string,
+): string {
+  return `hum-doc-notes-${shortHash(server)}-${personId.replace(/[^A-Za-z0-9-]/g, "")}`;
+}
+
 /** The folder a person's saved notification list lives in, by the same rule (#413). */
 export function notificationsFolderName(
   server: string,

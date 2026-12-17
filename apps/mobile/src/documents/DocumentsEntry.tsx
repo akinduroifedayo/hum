@@ -2,9 +2,9 @@ import { t } from "@hum/i18n/mobile";
 import {
   type DocumentDetail,
   type DocumentOwner,
+  type DocumentSummary,
   documentFileLine,
   documentPowersIn,
-  documentProvenance,
   documentViewOf,
   mayHere,
   type Session,
@@ -27,6 +27,7 @@ import {
   RefreshControl,
   ScrollView,
   StyleSheet,
+  Switch,
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -43,7 +44,29 @@ import {
   documentList,
   fileIcon,
   groupTitles,
+  summaryToOfflineDetail,
+  type TechnicalDocumentSource,
+  technicalDocumentDetail,
+  technicalRowAvailability,
 } from "./model.ts";
+import {
+  cacheDocumentDetail,
+  cachedDocumentDetail,
+  cachedOwnerDocuments,
+  cacheOwnerDocuments,
+  clearCachedDocumentDetail,
+  clearCachedOwnerDocuments,
+  discardOfflineDocumentNote,
+  noteStateLabel,
+  offlineNoteCopy,
+  replayOfflineDocumentNotes,
+  useOfflineDocumentNotes,
+} from "./offline-notes.ts";
+import {
+  localFileFor,
+  retryPhoneCopies,
+  usePhoneCopy,
+} from "./phone-copies.ts";
 import {
   DocumentAction,
   DocumentMeta,
@@ -51,6 +74,7 @@ import {
   DocumentRow,
   documentStyles,
 } from "./ui";
+import { workOrderDocumentsCopy } from "./work-order-documents.ts";
 
 type DocumentsContext = {
   api: ReturnType<typeof documentsApi>;
@@ -74,6 +98,9 @@ export function DocumentsAccess({
   children: React.ReactNode;
 }) {
   const api = useMemo(() => documentsApi(server, token), [server, token]);
+  useEffect(() => {
+    if (online) replayOfflineDocumentNotes();
+  }, [online]);
   return (
     <Access.Provider value={{ api, online, session }}>
       {children}
@@ -92,7 +119,7 @@ export function useDocumentsAccess() {
 export function DocumentsEntry({
   owner,
 }: {
-  owner: DocumentOwner<Exclude<TechnicalOwnerKind, "part">>;
+  owner: DocumentOwner<TechnicalOwnerKind>;
 }) {
   const access = useContext(Access);
   if (!access) return null;
@@ -102,7 +129,7 @@ export function DocumentsEntry({
       : mayHere(access.session, "readSiteRecords");
   return open ? (
     <RecordDocuments
-      key={`${owner.kind}:${owner.id}`}
+      key={`${access.session.currentSiteCode}:${owner.kind}:${owner.id}`}
       owner={owner}
       access={access}
     />
@@ -116,7 +143,45 @@ type Route =
   | { kind: "document"; id: string; version?: string }
   | { kind: "history"; id: string }
   | { kind: "replace"; id: string }
-  | { kind: "note"; id: string; version: string };
+  | {
+      kind: "note";
+      id: string;
+      version: string;
+      initialNote?: string;
+      replacingNoteId?: string;
+    };
+
+function TechnicalDocumentRow({
+  row,
+  source,
+  online,
+  showNeedsUpdate,
+  onPress,
+}: {
+  row: DocumentSummary;
+  source: TechnicalDocumentSource;
+  online: boolean;
+  showNeedsUpdate: boolean;
+  onPress: () => void;
+}) {
+  const phoneCopy = usePhoneCopy(row.newest.id);
+  const availability = technicalRowAvailability(phoneCopy, online);
+  const canDownload =
+    (online || phoneCopy.kind === "on_phone") &&
+    documentViewOf(row.newest.mime_type) === "download";
+  return (
+    <DocumentRow
+      grouped
+      title={row.title}
+      detail={technicalDocumentDetail(row, source)}
+      availability={availability}
+      icon={fileIcon(row.newest)}
+      trailing={canDownload ? copy.download : undefined}
+      badge={showNeedsUpdate ? copy.needsUpdate : undefined}
+      onPress={onPress}
+    />
+  );
+}
 
 /**
  * The bar of both Documents flows on a pushed screen (#717): Back to the
@@ -135,15 +200,22 @@ function RecordDocuments({
   owner,
   access: { api, online, session },
 }: {
-  owner: DocumentOwner<Exclude<TechnicalOwnerKind, "part">>;
+  owner: DocumentOwner<TechnicalOwnerKind>;
   access: DocumentsContext;
 }) {
   const { colors, reduceMotion } = useShell();
-  const [list, setList] = useState<List | null>(null);
+  const [discardFailed, setDiscardFailed] = useState(false);
+  const siteCode = session.currentSiteCode;
+  const [list, setList] = useState<List | null>(() => {
+    const cached = cachedOwnerDocuments(siteCode, owner.kind, owner.id);
+    return cached ? documentList(cached) : null;
+  });
   const [listError, setListError] = useState(false);
   const [loading, setLoading] = useState(false);
   const [routes, setRoutes] = useState<Route[]>([]);
   const [document, setDocument] = useState<DocumentDetail | null>(null);
+  const [keepError, setKeepError] = useState(false);
+  const [keepBusy, setKeepBusy] = useState(false);
   // The record and visit whose load last failed: only that record's visit
   // shows it, so A's error never shows on B's first commit (#754).
   const [failedFor, setFailedFor] = useState<{
@@ -161,7 +233,24 @@ function RecordDocuments({
   const routeNow = useRef(route);
   routeNow.current = route;
   const documentId = route && "id" in route ? route.id : null;
-  const current = document?.id === documentId ? document : null;
+  const localNotes = useOfflineDocumentNotes(documentId ?? "", siteCode);
+  const cachedDetail = useMemo(() => {
+    if (!documentId) return null;
+    const saved = cachedDocumentDetail(siteCode, documentId);
+    if (!list) return null;
+    const summary = list.groups
+      .flatMap((group) => group.documents)
+      .find((item) => item.id === documentId);
+    if (!summary?.newest.id) return null;
+    if (saved && saved.versions[0]?.id === summary.newest.id)
+      return { ...saved, powers: list.powers };
+    return summaryToOfflineDetail(summary, list.powers, list.max_file_bytes);
+  }, [documentId, list, siteCode]);
+  const current = !online
+    ? cachedDetail
+    : document?.id === documentId
+      ? document
+      : null;
   const documentError =
     failedFor !== null &&
     failedFor.id === documentId &&
@@ -179,17 +268,23 @@ function RecordDocuments({
     !!current &&
     !current.archived_at &&
     current.powers.edit &&
-    openedPowers.edit;
+    (current.owner.kind === "part" || openedPowers.edit);
   const actions = documentEditActions(
     online,
-    localPowers.edit && list?.powers.edit === true,
+    (owner.kind === "part" || localPowers.edit) && list?.powers.edit === true,
     canEdit,
   );
   const canNote =
     !!current &&
     !current.archived_at &&
     current.powers.note &&
-    openedPowers.note;
+    (current.owner.kind === "part" || openedPowers.note);
+  const canKeepOnPhones =
+    online &&
+    !!current &&
+    !current.archived_at &&
+    current.powers.keep_on_phones &&
+    (current.owner.kind === "part" || openedPowers.keep_on_phones);
   const back = () => {
     if (!busy) setRoutes((old) => old.slice(0, -1));
   };
@@ -207,6 +302,8 @@ function RecordDocuments({
 
   const refresh = useCallback(async () => {
     if (!online) {
+      const cached = cachedOwnerDocuments(siteCode, owner.kind, owner.id);
+      if (cached) setList(documentList(cached));
       // No connection is an outcome too: a list visit waiting on a load the
       // drop cut off settles on its offline heading.
       const top = routeNow.current;
@@ -221,9 +318,41 @@ function RecordDocuments({
         ? await api.asset(owner.id)
         : await api.owner(owner.kind, owner.id);
     if (sequence !== listRequest.current) return;
-    if (answer.kind === "ok") setList(documentList(answer.value));
-    else if (answer.kind === "refused" && answer.error.error === "not_found") {
+    if (answer.kind === "ok") {
+      const top = routeNow.current;
+      if (owner.kind === "part" && top && "documents" in answer.value) {
+        if (
+          ("id" in top &&
+            !answer.value.documents.some((row) => row.id === top.id)) ||
+          ((top.kind === "add" || top.kind === "replace") &&
+            !answer.value.powers.edit) ||
+          (top.kind === "note" && !answer.value.powers.note)
+        ) {
+          documentRequest.current++;
+          setRoutes([]);
+          setDocument(null);
+          if ("id" in top) clearCachedDocumentDetail(siteCode, top.id);
+        } else if (top.kind !== "add") {
+          const powers = answer.value.powers;
+          setDocument((prev) =>
+            prev
+              ? { ...prev, powers, notes: powers.edit ? prev.notes : [] }
+              : null,
+          );
+        }
+      }
+      setList(documentList(answer.value));
+      cacheOwnerDocuments(siteCode, owner.kind, owner.id, answer.value);
+    } else if (
+      answer.kind === "refused" &&
+      (answer.error.error === "not_found" ||
+        answer.error.error === "not_allowed")
+    ) {
+      documentRequest.current++;
+      setRoutes([]);
       setList(null);
+      setDocument(null);
+      clearCachedOwnerDocuments(siteCode, owner.kind, owner.id);
       setListError(true);
     } else setListError(true);
     setLoading(false);
@@ -231,13 +360,16 @@ function RecordDocuments({
     // top as it lands, never a document's own load.
     const top = routeNow.current;
     if (top?.kind === "list") setSettledFor(top);
-  }, [api, online, owner.id, owner.kind]);
+  }, [api, online, owner.id, owner.kind, siteCode]);
 
   const load = useCallback(
     async (id: string) => {
       // The visit this load is for: the route on top as it starts.
       const visit = routeNow.current ?? null;
+      setKeepError(false);
       if (!online) {
+        const saved = cachedDocumentDetail(siteCode, id);
+        if (saved) setDocument(saved);
         setSettledFor(visit);
         return;
       }
@@ -245,16 +377,39 @@ function RecordDocuments({
       setFailedFor(null);
       const answer = await api.detail(id);
       if (sequence !== documentRequest.current) return;
-      if (answer.kind === "ok") setDocument(answer.value);
-      else setFailedFor({ id, visit });
+      if (answer.kind === "ok") {
+        setDocument(answer.value);
+        cacheDocumentDetail(siteCode, answer.value);
+      } else {
+        if (
+          answer.kind === "refused" &&
+          (answer.error.error === "not_found" ||
+            answer.error.error === "not_allowed")
+        ) {
+          setDocument((prev) => (prev?.id === id ? null : prev));
+          clearCachedDocumentDetail(siteCode, id);
+          if (owner.kind === "part") {
+            setList(null);
+            setRoutes([]);
+            clearCachedOwnerDocuments(siteCode, owner.kind, owner.id);
+            void refresh();
+          }
+        }
+        setFailedFor({ id, visit });
+      }
       setSettledFor(visit);
     },
-    [api, online],
+    [api, online, siteCode, owner.kind, owner.id, refresh],
   );
 
   useEffect(() => {
     void refresh();
+    const timer =
+      online && owner.kind === "part"
+        ? setInterval(() => void refresh(), 5000)
+        : null;
     return () => {
+      if (timer !== null) clearInterval(timer);
       listRequest.current++;
     };
   }, [refresh]);
@@ -266,10 +421,33 @@ function RecordDocuments({
     };
   }, [documentId, load]);
 
+  async function toggleKeepOnPhones(id: string, next: boolean) {
+    if (!online || keepBusy) return;
+    setKeepBusy(true);
+    setKeepError(false);
+    const answer = await api.keepOnPhones(id, next);
+    setKeepBusy(false);
+    if (answer.kind === "ok") {
+      setDocument((prev) =>
+        prev && prev.id === id
+          ? { ...prev, keep_on_phones: answer.value.keep_on_phones }
+          : prev,
+      );
+      void refresh();
+      retryPhoneCopies();
+    } else {
+      setKeepError(true);
+    }
+  }
+
   function saved(id: string) {
     setBusy(false);
     if (route?.kind === "add")
-      setRoutes([{ kind: "list" }, { kind: "document", id }]);
+      setRoutes(
+        owner.kind === "part"
+          ? [{ kind: "document", id }]
+          : [{ kind: "list" }, { kind: "document", id }],
+      );
     else setRoutes((old) => [...old.slice(0, -2), { kind: "document", id }]);
     void refresh();
     void load(id);
@@ -295,7 +473,8 @@ function RecordDocuments({
             const result = await api.archive(id);
             setBusy(false);
             if (result.kind === "ok") {
-              setRoutes([{ kind: "list" }]);
+              setRoutes(owner.kind === "part" ? [] : [{ kind: "list" }]);
+              clearCachedDocumentDetail(siteCode, id);
               setDocument(null);
               void refresh();
             } else {
@@ -344,14 +523,23 @@ function RecordDocuments({
     }
   }
 
-  function content() {
-    if (route?.kind === "list") {
+  function content(inline = false) {
+    if (inline || route?.kind === "list") {
       return (
         <>
-          <HumText type="body" color={colors.textSecondary}>
-            {owner.name}
-          </HumText>
-          {!online ? <DocumentProblem text={copy.connection} offline /> : null}
+          {!inline ? (
+            <HumText type="body" color={colors.textSecondary}>
+              {owner.name}
+            </HumText>
+          ) : null}
+          {!online ? (
+            <DocumentProblem
+              text={
+                list ? offlineNoteCopy.cachedOfflineBanner : copy.connection
+              }
+              offline
+            />
+          ) : null}
           {online && listError ? (
             <DocumentProblem
               text={
@@ -395,32 +583,25 @@ function RecordDocuments({
             <Section
               key={group.source}
               title={
-                owner.kind === "asset"
-                  ? groupTitles[group.source]
-                  : copy.technical
+                inline
+                  ? undefined
+                  : owner.kind === "asset" && group.source !== "part"
+                    ? groupTitles[group.source]
+                    : copy.technical
               }
               count={group.documents.length}
             >
               {group.documents.map((row) => (
-                <DocumentRow
+                <TechnicalDocumentRow
                   key={row.id}
-                  grouped
-                  title={row.title}
-                  detail={documentProvenance(row, group.source)}
-                  availability={online ? copy.onlineOnly : copy.connection}
-                  offline={!online}
-                  icon={fileIcon(row.newest)}
-                  trailing={
-                    online &&
-                    documentViewOf(row.newest.mime_type) === "download"
-                      ? copy.download
-                      : undefined
-                  }
-                  badge={
+                  row={row}
+                  source={group.source}
+                  online={online}
+                  showNeedsUpdate={
                     (row.open_notes ?? 0) > 0 &&
-                    documentPowersIn(session, row.owner.kind).edit
-                      ? copy.needsUpdate
-                      : undefined
+                    (row.owner.kind === "part"
+                      ? list.powers.edit
+                      : documentPowersIn(session, row.owner.kind).edit)
                   }
                   onPress={() => push({ kind: "document", id: row.id })}
                 />
@@ -437,7 +618,12 @@ function RecordDocuments({
         </>
       );
     }
-    if (route?.kind === "add" && list && localPowers.edit && list.powers.edit)
+    if (
+      route?.kind === "add" &&
+      list &&
+      (owner.kind === "part" || localPowers.edit) &&
+      list.powers.edit
+    )
       return (
         <UploadDocumentForm
           api={api}
@@ -529,10 +715,15 @@ function RecordDocuments({
             document={current}
             file={file}
             online={online}
+            siteCode={siteCode}
+            authorName={session.person.name}
+            initialNote={route.initialNote}
+            replacingNoteId={route.replacingNoteId}
             onBusy={setBusy}
             onBack={back}
             onSaved={(answer) => {
               setDocument(answer);
+              cacheDocumentDetail(siteCode, answer);
               // The route goes back under the alert: TalkBack's focus stays
               // in the alert (#754).
               arrival.skip();
@@ -543,6 +734,11 @@ function RecordDocuments({
                   "mobile.documents.DocumentsEntry.RecordDocuments.content.onSaved",
                 ),
               );
+            }}
+            onQueued={() => {
+              arrival.skip();
+              setRoutes((old) => old.slice(0, -1));
+              Alert.alert(offlineNoteCopy.savedAlert);
             }}
           />
         </>
@@ -565,7 +761,13 @@ function RecordDocuments({
             retry={() => load(current.id)}
           />
         ) : null}
-        <DocumentViewer key={file.id} api={api} online={online} file={file} />
+        <DocumentViewer
+          key={file.id}
+          api={api}
+          online={online}
+          file={file}
+          local={localFileFor(file.id)}
+        />
         <View style={documentStyles.actions}>
           <DocumentAction
             label={copy.history}
@@ -577,10 +779,112 @@ function RecordDocuments({
               onPress={() =>
                 push({ kind: "note", id: current.id, version: file.id })
               }
-              disabled={!online}
             />
           ) : null}
         </View>
+        {canKeepOnPhones ? (
+          <View style={documentStyles.stack}>
+            <View style={documentStyles.switchRow}>
+              <HumText
+                type="body-large"
+                color={colors.textPrimary}
+                style={documentStyles.fill}
+              >
+                {workOrderDocumentsCopy.keepOnPhones}
+              </HumText>
+              <Switch
+                accessibilityLabel={spokenText(
+                  workOrderDocumentsCopy.keepOnPhones,
+                )}
+                value={current.keep_on_phones === true}
+                disabled={keepBusy || busy}
+                onValueChange={(next) =>
+                  void toggleKeepOnPhones(current.id, next)
+                }
+                trackColor={{
+                  true: colors.textPrimary,
+                  false: colors.hairlineStrong,
+                }}
+                thumbColor={colors.surface}
+                ios_backgroundColor={colors.hairlineStrong}
+              />
+            </View>
+            {keepError ? (
+              <DocumentProblem text={offlineNoteCopy.keepOnPhonesError} />
+            ) : null}
+          </View>
+        ) : null}
+        {localNotes.length > 0 ? (
+          <View style={documentStyles.stack}>
+            {discardFailed ? (
+              <DocumentProblem text={t("mobile.documents.noteStorageFailed")} />
+            ) : null}
+            {localNotes.map((item) =>
+              item.state === "needs_review" ? (
+                <View
+                  key={item.noteId}
+                  style={[
+                    styles.refusedCard,
+                    { backgroundColor: colors.redlineBg },
+                  ]}
+                >
+                  <HumText type="title-section" color={colors.redlineText}>
+                    {offlineNoteCopy.needsReview}
+                  </HumText>
+                  {item.refusal ? (
+                    <HumText type="body" color={colors.redlineText}>
+                      {item.refusal.reason}
+                    </HumText>
+                  ) : null}
+                  <HumText type="meta" mono color={colors.textSecondary}>
+                    {t("mobile.documents.fitVersion", {
+                      version: item.versionNumber,
+                    })}
+                  </HumText>
+                  <HumText type="body" color={colors.textPrimary}>
+                    {item.note}
+                  </HumText>
+                  <View style={documentStyles.actions}>
+                    <DocumentAction
+                      label={offlineNoteCopy.editRetry}
+                      onPress={() =>
+                        push({
+                          kind: "note",
+                          id: current.id,
+                          version: item.versionId,
+                          initialNote: item.note,
+                          replacingNoteId: item.noteId,
+                        })
+                      }
+                    />
+                    <DocumentAction
+                      label={offlineNoteCopy.discard}
+                      onPress={() =>
+                        void discardOfflineDocumentNote(item.noteId).catch(() =>
+                          setDiscardFailed(true),
+                        )
+                      }
+                      destructive
+                    />
+                  </View>
+                </View>
+              ) : (
+                <View key={item.noteId} style={documentStyles.stack}>
+                  <HumText type="meta" mono color={colors.amberText}>
+                    {t("mobile.documents.pendingVersion", {
+                      heading: offlineNoteCopy.pendingHeading,
+                      state: noteStateLabel(item.state),
+                      version: item.versionNumber,
+                    })}
+                  </HumText>
+                  <HumText type="body" color={colors.textPrimary}>
+                    {item.note}
+                  </HumText>
+                </View>
+              ),
+            )}
+          </View>
+        ) : null}
         {canEdit ? (
           <>
             {current.notes.length ? (
@@ -630,23 +934,27 @@ function RecordDocuments({
   const count = list?.count;
   return (
     <>
-      <DocumentRow
-        inset
-        icon="file"
-        title={label}
-        detail={
-          count === undefined
-            ? !online
-              ? copy.connection
-              : undefined
-            : `${count} ${count === 1 ? t("mobile.documents.DocumentsEntry.RecordDocuments.detail") : t("mobile.documents.DocumentsEntry.RecordDocuments.detail.2")}`
-        }
-        onPress={() => {
-          listScroll.current = 0;
-          setRoutes([{ kind: "list" }]);
-          void refresh();
-        }}
-      />
+      {owner.kind === "part" ? (
+        content(true)
+      ) : (
+        <DocumentRow
+          inset
+          icon="file"
+          title={label}
+          detail={
+            count === undefined
+              ? !online
+                ? copy.connection
+                : undefined
+              : `${count} ${count === 1 ? t("mobile.documents.DocumentsEntry.RecordDocuments.detail") : t("mobile.documents.DocumentsEntry.RecordDocuments.detail.2")}`
+          }
+          onPress={() => {
+            listScroll.current = 0;
+            setRoutes([{ kind: "list" }]);
+            void refresh();
+          }}
+        />
+      )}
       {route ? (
         <Modal
           visible
@@ -708,4 +1016,9 @@ function RecordDocuments({
 const styles = StyleSheet.create({
   screen: { flex: 1 },
   skeleton: { height: 50, marginBottom: spacing.unit, borderRadius: radius.md },
+  refusedCard: {
+    gap: spacing.sm,
+    padding: spacing.md,
+    borderRadius: radius.lg,
+  },
 });

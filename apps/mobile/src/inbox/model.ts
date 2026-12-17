@@ -106,6 +106,12 @@ export interface LateItem {
 }
 
 export interface Inbox {
+  documentNotes?: readonly {
+    noteId: string;
+    note: string;
+    versionNumber: number;
+    refusal: { reason: string } | null;
+  }[];
   items: InboxItem[];
   needsReview: number;
   review: LateItem[];

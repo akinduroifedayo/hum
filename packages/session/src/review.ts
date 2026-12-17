@@ -408,6 +408,14 @@ const TRIAGE_STATES = {
 
 export function wasNowOf(entry: ReviewDetail): WasNow[] {
   const was = entry.late_was;
+  if (entry.table_name === "document_note")
+    return [
+      {
+        field: t("session.review.documentNote"),
+        was: null,
+        now: typeof entry.fields.note === "string" ? entry.fields.note : null,
+      },
+    ];
   if (entry.table_name === "checklist_result") {
     const value = checklistValueOf(entry.fields);
     const now =
