@@ -10,6 +10,9 @@ import {
   type SitesView,
   sessionFromView,
 } from "@hum/session";
+import { authApi } from "../src/auth/api.ts";
+import { type AppState, reduce } from "../src/auth/machine.ts";
+import { newProfile } from "../src/auth/profile.ts";
 import { sitesApi } from "../src/sites/api.ts";
 import {
   discard,
@@ -77,6 +80,52 @@ const tulsa: SiteDetails = {
   requests: DEFAULT_SITE_REQUESTS,
   requesters: 0,
 };
+
+describe("a signed-in Planner's last site", () => {
+  it("stays signed in through site loss and reopens the restored site", async () => {
+    const planner = { ...view, sites: view.sites.slice(1) };
+    let state: AppState = {
+      kind: "signed-in",
+      profile: { ...newProfile(SERVER, planner), siteCode: "T01" },
+      token: "t-1",
+      via: "boot",
+    };
+    async function refresh(next: SessionView) {
+      assert.equal(state.kind, "signed-in");
+      const api = authApi(SERVER, { fetch: async () => Response.json(next) });
+      const answer = await api.session(state.token);
+      assert.equal(answer.kind, "ok");
+      state = reduce(state, {
+        type: "profile-changed",
+        change: (p) => ({ ...p, view: answer.value }),
+      });
+      assert.equal(state.kind, "signed-in");
+      assert.equal(state.token, "t-1");
+      const { view, siteCode } = state.profile;
+      assert.equal(siteCode, "T01");
+      return sessionFromView(view, siteCode);
+    }
+
+    const before = await refresh(planner);
+    assert.ok(before);
+    assert.equal(currentSite(before).id, "s-2");
+    assert.equal(await refresh({ ...planner, sites: [] }), null);
+    assert.deepEqual(await refresh(planner), before);
+  });
+
+  it("keeps SignedIn hooks above the no-site return on both transitions", () => {
+    const source = fs.readFileSync(
+      new URL("../src/SignedIn.tsx", import.meta.url),
+      "utf8",
+    );
+    const guard = source.indexOf("if (!session) {");
+    const end = source.indexOf("\n}", guard);
+    assert.ok(guard >= 0 && end > guard);
+    const tail = source.slice(guard, end);
+    assert.match(tail, /<NoSite\b/);
+    assert.doesNotMatch(tail, /\buse[A-Z]\w*\s*(?:<[^;]*?>)?\s*\(/);
+  });
+});
 
 describe("opening a site (50-12)", () => {
   it("opens a site this phone has pulled, with or without a connection", () => {
