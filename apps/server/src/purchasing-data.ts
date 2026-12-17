@@ -297,13 +297,43 @@ export async function editedSinceApproval(
 ) {
   const result = await db.query(
     `SELECT 1 FROM purchase_history h
-     WHERE h.site_id = $1 AND h.order_id = $2 AND h.action = 'edited'
+     WHERE h.site_id = $1 AND h.order_id = $2 AND h.action IN ('created', 'edited')
        AND h.created_by = $3 AND h.record_version > COALESCE((
          SELECT max(record_version) FROM purchase_history
-         WHERE site_id = $1 AND order_id = $2 AND action = 'approved'
+         WHERE site_id = $1 AND order_id = $2 AND status = 'approved' AND action IN ('created', 'approved')
        ), 0)
      LIMIT 1`,
     [order.site_id, order.id, person],
+  );
+  return result.rows.length > 0;
+}
+
+export async function pendingSince(db: PurchaseDb, order: OrderRow) {
+  const result = await db.query<{ version: number }>(
+    `SELECT coalesce(max(record_version), 0) + 1 AS version FROM purchase_history
+     WHERE site_id = $1 AND order_id = $2 AND status = 'approved'`,
+    [order.site_id, order.id],
+  );
+  return result.rows[0]?.version ?? order.version;
+}
+
+export async function alreadyNotified(
+  db: PurchaseDb,
+  order: OrderRow,
+  person: string,
+) {
+  const result = await db.query(
+    `SELECT 1 FROM hum_event
+     WHERE site_id = $1 AND record_id = $2 AND kind = 'purchase_request_needs_approval'
+       AND payload->>'order_id' = $3 AND payload->>'person_id' = $4
+       AND (payload->>'order_version')::integer >= $5 LIMIT 1`,
+    [
+      order.site_id,
+      order.request_id,
+      order.id,
+      person,
+      await pendingSince(db, order),
+    ],
   );
   return result.rows.length > 0;
 }
@@ -314,15 +344,22 @@ export async function approvalCeiling(
   order: OrderRow | null,
 ) {
   const row = (
-    await db.query<{ ceiling_minor: string | null }>(
-      `SELECT ceiling_minor FROM purchase_history
-     WHERE site_id = $1 AND request_id = $2 AND order_id IS NOT DISTINCT FROM $3::uuid
-       AND action = 'approved' ORDER BY record_version DESC LIMIT 1`,
+    await db.query<{ ceiling_minor: string | null; created_by: string }>(
+      `SELECT ceiling_minor, created_by FROM purchase_history
+     WHERE site_id = $1 AND request_id = $2 AND action = 'approved'
+       AND (order_id IS NOT DISTINCT FROM $3::uuid OR
+         (order_id IS NULL AND EXISTS (
+           SELECT 1 FROM purchase_history
+           WHERE site_id = $1 AND request_id = $2 AND order_id = $3
+             AND action = 'created' AND status = 'approved'
+         )))
+     ORDER BY order_id NULLS LAST, record_version DESC LIMIT 1`,
       [request.site_id, request.id, order?.id ?? null],
     )
   ).rows[0];
   return {
     approved: !!row,
+    actor: row?.created_by ?? null,
     ceiling: row?.ceiling_minor == null ? null : BigInt(row.ceiling_minor),
   };
 }

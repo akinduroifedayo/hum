@@ -9,28 +9,15 @@ import {
   type PurchasingPolicy,
 } from "../src/purchasing.ts";
 import type { purchaseView } from "../src/purchasing-data.ts";
+import { purchasingFixture } from "../src/purchasing-fixture.ts";
 import { startSyncHarness } from "./sync-harness.ts";
 
 type PurchaseResponse = { request: Awaited<ReturnType<typeof purchaseView>> };
 
 test("purchase approvals, history, live access and fixture dispatch follow the site", async () => {
-  let reviewer = "";
-  let limits = false;
-  let reviewerCeiling = 50_000n;
+  const { configure, policy: sitePolicy } = purchasingFixture();
   const policy: PurchasingPolicy = {
-    authorize({ personId, held }, action) {
-      const buyer = held.site.includes("Storekeeper");
-      const approver =
-        held.site.includes("Supervisor") && personId === reviewer;
-      if (action === "read") return buyer || approver ? {} : null;
-      if (action === "decide_request" || action === "decide_order")
-        return approver || buyer
-          ? { ceilingMinor: approver ? reviewerCeiling : 500_000n }
-          : null;
-      return buyer ? {} : null;
-    },
-    limitsEnabled: () => limits,
-    requestApprover: () => reviewer,
+    ...sitePolicy,
     demand: () => ({ minimum: 5, maximum: 15, shortages: 0 }),
   };
   const h = await startSyncHarness({
@@ -43,13 +30,15 @@ test("purchase approvals, history, live access and fixture dispatch follow the s
   try {
     const editor = await h.person("Example Purchasing Editor");
     const buyer = await h.person("Example Purchasing Buyer");
-    reviewer = await h.person("Example Purchasing Reviewer");
+    const admin = await h.person("Example Site Admin");
+    const backup = await h.person("Example Escalation Manager");
+    const reviewer = await h.person("Example Purchasing Reviewer");
     const lead = await h.person("Example Job Lead");
     const outsider = await h.person("Example Other Site Buyer");
     const site = await h.createSite(
       "Example Valve Works",
       [buyer, editor],
-      ["Storekeeper"],
+      ["Storekeeper", "Manager"],
     );
     const other = await h.createSite(
       "Example Gasket Works",
@@ -58,10 +47,20 @@ test("purchase approvals, history, live access and fixture dispatch follow the s
     );
 
     const fixture = await withActor(h.pool, h.admin, async (tx) => {
+      await createRecord(tx, "site_member", {
+        site_id: site.id,
+        person_id: admin,
+        roles: ["Admin"],
+      });
+      await createRecord(tx, "site_member", {
+        site_id: site.id,
+        person_id: backup,
+        roles: ["Manager"],
+      });
       const member = await createRecord(tx, "site_member", {
         site_id: site.id,
         person_id: reviewer,
-        roles: ["Supervisor"],
+        roles: ["Manager"],
       });
       await createRecord(tx, "site_member", {
         site_id: site.id,
@@ -128,6 +127,17 @@ test("purchase approvals, history, live access and fixture dispatch follow the s
       return { member, placement, first, second, job };
     });
 
+    const rules = { primary: reviewer, escalation: backup };
+    assert.equal(await configure(h.pool, buyer, site.id, rules), false);
+    assert.equal(await configure(h.pool, admin, other.id, rules), false);
+    assert.equal(
+      await configure(h.pool, admin, site.id, {
+        ...rules,
+        escalation: outsider,
+      }),
+      false,
+    );
+    assert.equal(await configure(h.pool, admin, site.id, rules), true);
     const tokens = new Map<string, string>();
     async function request<T>(
       person: string,
@@ -211,6 +221,11 @@ test("purchase approvals, history, live access and fixture dispatch follow the s
       decision: "approve",
     });
 
+    await request(buyer, `${path}/decision`, 403, "POST", {
+      version: submitted.version,
+      decision: "reject",
+      reason: "Conflicted requester",
+    });
     assert.ok(h.purchasing);
     const dispatch = () =>
       dispatchEvents(h.appPool, {
@@ -247,10 +262,25 @@ test("purchase approvals, history, live access and fixture dispatch follow the s
     await request(reviewer, path, 404);
     await withActor(h.pool, h.admin, (tx) =>
       updateRecord(tx, "site_member", fixture.member.id, {
-        roles: ["Supervisor"],
+        roles: ["Manager"],
       }),
     );
 
+    const setLimits = async (request: bigint, order: bigint) => {
+      assert.equal(
+        await configure(h.pool, admin, site.id, {
+          ...rules,
+          limits: new Map([
+            [reviewer, { request, order }],
+            [editor, { request, order }],
+            [buyer, { request, order }],
+            [backup, { request: 100_000n, order: 100_000n }],
+          ]),
+        }),
+        true,
+      );
+    };
+    await setLimits(50_000n, 50_000n);
     const approved = (
       await request<PurchaseResponse>(
         reviewer,
@@ -268,14 +298,26 @@ test("purchase approvals, history, live access and fixture dispatch follow the s
       decision: "reject",
     });
     const orderPath = `${path}/order`;
+    await request(reviewer, orderPath, 403, "POST", {
+      version: approved.version,
+    });
     const draft = (
       await request<PurchaseResponse>(buyer, orderPath, 201, "POST", {
         version: approved.version,
       })
     ).request.order;
     assert.ok(draft);
-    assert.equal(draft.status, "pending");
-    await request(buyer, `${orderPath}/dispatch-fixture`, 409, "POST", {
+    assert.equal(draft.status, "approved");
+    const notices = async (person: string, id = submitted.id) =>
+      (
+        await request<NotificationPage>(person, "/notifications", 200)
+      ).notifications.filter(
+        (n) =>
+          n.kind === "purchase_request_needs_approval" && n.record_id === id,
+      ).length;
+    assert.deepEqual(await dispatch(), []);
+    assert.equal(await notices(reviewer), 1);
+    await request(reviewer, `${orderPath}/dispatch-fixture`, 403, "POST", {
       version: draft.version,
       confirmed: true,
     });
@@ -302,7 +344,7 @@ test("purchase approvals, history, live access and fixture dispatch follow the s
       return result.request.order;
     };
 
-    let order = await approveOrder(draft.version);
+    let order = draft;
     order = await edit(
       order.version,
       { part_vendor_id: fixture.second.id },
@@ -314,6 +356,19 @@ test("purchase approvals, history, live access and fixture dispatch follow the s
       version: order.version,
       decision: "approve",
     });
+    await request(editor, `${orderPath}/decision`, 403, "POST", {
+      version: order.version,
+      decision: "reject",
+      reason: "Conflicted earlier editor",
+    });
+    await request(buyer, `${orderPath}/dispatch-fixture`, 409, "POST", {
+      version: order.version,
+      confirmed: true,
+    });
+    assert.deepEqual(await dispatch(), []);
+    assert.deepEqual(await dispatch(), []);
+    assert.equal(await notices(reviewer), 2);
+    assert.equal(await notices(backup), 0);
     assert.equal(order.status, "pending");
     assert.equal(order.terms?.total_cost, "60.00");
     order = await approveOrder(order.version);
@@ -321,7 +376,60 @@ test("purchase approvals, history, live access and fixture dispatch follow the s
     assert.equal(order.status, "approved");
     assert.equal(order.terms?.expected_date, "2028-03-05");
 
-    limits = true;
+    // The same dual-role editor is eligible again after an independent
+    // approval, provided someone else made the new change.
+    order = await edit(order.version, { part_vendor_id: fixture.first.id });
+    const nextCycle = (
+      await request<PurchaseResponse>(
+        editor,
+        `${orderPath}/decision`,
+        200,
+        "POST",
+        {
+          version: order.version,
+          decision: "approve",
+        },
+      )
+    ).request.order;
+    assert.ok(nextCycle);
+    order = nextCycle;
+    assert.equal(order.status, "approved");
+    assert.deepEqual(await dispatch(), []);
+    assert.equal(await notices(reviewer), 2);
+
+    const limited = (
+      await request<PurchaseResponse>(buyer, root, 201, "POST", input)
+    ).request;
+    const limitedPath = `${root}/${limited.id}`;
+    const accepted = (
+      await request<PurchaseResponse>(
+        reviewer,
+        `${limitedPath}/decision`,
+        200,
+        "POST",
+        { version: limited.version, decision: "approve" },
+      )
+    ).request;
+    await setLimits(50_000n, 5_999n);
+    const pending = (
+      await request<PurchaseResponse>(
+        buyer,
+        `${limitedPath}/order`,
+        201,
+        "POST",
+        { version: accepted.version },
+      )
+    ).request.order;
+    assert.equal(pending?.status, "pending");
+    assert.deepEqual(await dispatch(), []);
+    assert.equal(await notices(backup, limited.id), 1);
+    assert.equal(await notices(reviewer, limited.id), 0);
+    await request(backup, `${limitedPath}/order/decision`, 200, "POST", {
+      version: pending?.version,
+      decision: "reject",
+      reason: "Other arrangement",
+    });
+    await setLimits(50_000n, 50_000n);
     const large = (
       await request<PurchaseResponse>(buyer, root, 201, "POST", {
         ...input,
@@ -344,7 +452,7 @@ test("purchase approvals, history, live access and fixture dispatch follow the s
       version: order.version,
       decision: "approve",
     });
-    reviewerCeiling = 60_000n;
+    await setLimits(60_000n, 60_000n);
     order = await approveOrder(order.version);
     order = await edit(order.version, { units: 12 });
     assert.equal(order.status, "approved");
@@ -428,6 +536,48 @@ test("purchase approvals, history, live access and fixture dispatch follow the s
     assert.ok(
       !SYNC_REGISTRY.some((entry) => entry.table.startsWith("purchase_")),
     );
+    // With limits off an unchanged order can rely on the Manager's human
+    // decision. The act of preparing it must never be logged as an approval.
+    assert.equal(await configure(h.pool, admin, site.id, rules), true);
+    const simple = (
+      await request<PurchaseResponse>(buyer, root, 201, "POST", input)
+    ).request;
+    const simplePath = `${root}/${simple.id}`;
+    const signed = (
+      await request<PurchaseResponse>(
+        reviewer,
+        `${simplePath}/decision`,
+        200,
+        "POST",
+        { version: simple.version, decision: "approve" },
+      )
+    ).request;
+    const prepared = (
+      await request<PurchaseResponse>(
+        buyer,
+        `${simplePath}/order`,
+        201,
+        "POST",
+        { version: signed.version },
+      )
+    ).request;
+    assert.equal(prepared.order?.status, "approved");
+    assert.deepEqual(
+      prepared.history
+        .filter((h) => h.action === "approved")
+        .map((h) => h.actor_id),
+      [reviewer],
+    );
+    assert.equal((await stock()).on_order, "16.000");
+    const manual = { version: prepared.order?.version, confirmed: true };
+    await request(
+      buyer,
+      `${simplePath}/order/dispatch-fixture`,
+      200,
+      "POST",
+      manual,
+    );
+    assert.equal((await stock()).on_order, "28.000");
     const audit = await h.pool.query(
       "SELECT action, created_by FROM audit_entry WHERE table_name = 'purchase_order' AND record_id = $1 ORDER BY id",
       [final.order?.id],

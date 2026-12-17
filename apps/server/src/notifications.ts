@@ -533,6 +533,7 @@ async function deliver(
       return { id: row.id, created: event.payload.push === true };
     }
   }
+  // Each purchase decision cycle needs a fresh actionable Inbox item.
   // A reminder neither joins another row nor takes others in: it keeps its
   // own push and email, and leaves alone when the order is done.
   // The join window is fixed from the event that pushed (rule 6), not the
@@ -540,7 +541,8 @@ async function deliver(
   const group = await client.query<{ id: string }>(
     `SELECT id FROM notification
      WHERE person_id = $1 AND record_table = $2 AND record_id = $3
-       AND $6::text <> 'work_due' AND kind <> 'work_due'
+       AND $6::text NOT IN ('work_due', 'purchase_request_needs_approval')
+       AND kind NOT IN ('work_due', 'purchase_request_needs_approval')
        AND coalesce(pushed_at, first_event_at)
            BETWEEN $4::timestamptz - ($5 * interval '1 millisecond')
                AND $4::timestamptz + ($5 * interval '1 millisecond')
@@ -665,6 +667,12 @@ async function dispatchOne(
               person,
               event.record_id,
               true,
+              typeof event.payload.order_id === "string"
+                ? event.payload.order_id
+                : null,
+              typeof event.payload.order_version === "number"
+                ? event.payload.order_version
+                : null,
             )) === true
           : await canRead(
               client,
