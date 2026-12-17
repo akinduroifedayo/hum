@@ -8,6 +8,7 @@ import {
   partVendorApi,
   sortVendorOffers,
   type VendorAnswer,
+  type VendorSummary,
   vendorTerms,
   vendorTermsDraft,
   vendorTermsPreview,
@@ -38,6 +39,19 @@ function offer(
     expected_arrival_date: null,
     ...computeUnitPrice(price, size),
   };
+}
+
+function deferred<T>() {
+  let resolve: ((answer: T) => void) | undefined;
+  const promise = new Promise<T>((complete) => {
+    resolve = complete;
+  });
+  assert.ok(resolve);
+  return { promise, resolve };
+}
+
+function offerList(vendors: PartVendorSummary[]) {
+  return { ok: true, value: { order_date: "2026-12-16", vendors } } as const;
 }
 
 test("pack edits preserve zero and preview full returned precision", () => {
@@ -132,4 +146,103 @@ test("inspection, a refused preferred write, and resume leave the last confirmed
   fresh?.({ ok: true, value: { order_date: "2026-12-17", vendors: [] } });
   await Promise.resolve();
   assert.equal(controller.snapshot().offers?.length, 2);
+});
+
+for (const scope of ["local", "shared"] as const) {
+  test(`a delayed offers read preserves a confirmed ${scope} vendor rename`, async () => {
+    const vendor: VendorSummary = {
+      id: "valve-supply",
+      scope,
+      site_id: scope === "local" ? "site" : null,
+      name: "Valve Supply",
+      contact_name: null,
+      contact_email: null,
+      contact_phone: null,
+      website: null,
+      notes: null,
+    };
+    const row = {
+      ...offer("offer-a", "24.00", 6),
+      vendor_id: vendor.id,
+      vendor_name: vendor.name,
+      vendor_scope: vendor.scope,
+      vendor_site_id: vendor.site_id,
+    };
+    const lateRead = deferred<ReturnType<typeof offerList>>();
+    let offers = Promise.resolve(offerList([row]));
+    const controller = createPartVendorState({
+      ...partVendorApi(
+        async () => ({ ok: false, error: { error: "unreachable" } }),
+        "site",
+        "part",
+      ),
+      offers: () => offers,
+      vendor: async () => ({ ok: true, value: vendor }),
+      editVendor: async (_id, draft) => ({
+        ok: true,
+        value: { ...vendor, name: draft.name },
+      }),
+    });
+    controller.load();
+    await Promise.resolve();
+    controller.inspect(row.id);
+    await controller.editVendor(vendor.id);
+    const { editor } = controller.snapshot();
+    assert.ok(editor?.kind === "vendor");
+    const savedName = "Valve and Seal Supply";
+    controller.updateVendor({ ...editor.draft, name: savedName });
+
+    offers = lateRead.promise;
+    controller.load();
+    await controller.saveVendor();
+    assert.equal(controller.snapshot().offers?.[0]?.vendor_name, savedName);
+
+    lateRead.resolve(offerList([{ ...row, lead_time_days: 4 }]));
+    await Promise.resolve();
+    assert.equal(controller.snapshot().offers?.[0]?.vendor_name, savedName);
+    assert.equal(controller.snapshot().offers?.[0]?.lead_time_days, 4);
+    assert.equal(controller.snapshot().selectedId, row.id);
+    assert.equal(controller.snapshot().read, "ready");
+
+    offers = Promise.resolve(
+      offerList([{ ...row, vendor_name: "Valve Depot" }]),
+    );
+    controller.load();
+    await Promise.resolve();
+    assert.equal(controller.snapshot().offers?.[0]?.vendor_name, "Valve Depot");
+  });
+}
+
+test("a delayed preference success leaves offers cleared after access is denied", async () => {
+  const row = offer("Seal Supply", "24.00", 6);
+  const write = deferred<VendorAnswer<PartVendorSummary>>();
+  let offers: VendorAnswer<ReturnType<typeof offerList>["value"]> = offerList([
+    row,
+  ]);
+  const controller = createPartVendorState({
+    ...partVendorApi(
+      async () => ({ ok: false, error: { error: "unreachable" } }),
+      "site",
+      "part",
+    ),
+    offers: async () => offers,
+    prefer: () => write.promise,
+  });
+  controller.load();
+  await Promise.resolve();
+  controller.inspect(row.id);
+  const pending = controller.prefer(row.id);
+
+  offers = { ok: false, error: { error: "not_found" } };
+  controller.load();
+  await Promise.resolve();
+  assert.equal(controller.snapshot().read, "denied");
+  assert.equal(controller.snapshot().offers, null);
+
+  write.resolve({ ok: true, value: { ...row, is_preferred: true } });
+  await pending;
+  assert.equal(controller.snapshot().read, "denied");
+  assert.equal(controller.snapshot().offers, null);
+  assert.equal(controller.snapshot().selectedId, null);
+  assert.equal(controller.snapshot().busy, false);
 });

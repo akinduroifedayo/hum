@@ -54,7 +54,8 @@ const initial: VendorState = {
 
 export function createPartVendorState(api: PartVendorApi) {
   let state = initial;
-  let readVersion = 0;
+  let pendingReadRenames: Map<string, string> | null = null;
+  let accessVersion = 0;
   const listeners = new Set<() => void>();
 
   function set(changes: Partial<VendorState>) {
@@ -63,7 +64,8 @@ export function createPartVendorState(api: PartVendorApi) {
   }
 
   function clear(read: "denied" | "signed_out") {
-    readVersion += 1;
+    pendingReadRenames = null;
+    accessVersion += 1;
     set({ offers: null, selectedId: null, read, editor: null, error: null });
   }
 
@@ -89,9 +91,11 @@ export function createPartVendorState(api: PartVendorApi) {
     success: (value: T) => void,
   ) {
     if (state.busy || state.refused) return;
+    const version = accessVersion;
     set({ busy: true, error: null });
     try {
       const answer = await work();
+      if (version !== accessVersion) return;
       if (answer.ok) success(answer.value);
       else fail(answer.error);
     } finally {
@@ -100,12 +104,19 @@ export function createPartVendorState(api: PartVendorApi) {
   }
 
   function load() {
-    const version = ++readVersion;
+    const renames = new Map<string, string>();
+    pendingReadRenames = renames;
     set({ read: "loading" });
     void api.offers().then((answer) => {
-      if (version !== readVersion) return;
+      if (pendingReadRenames !== renames) return;
+      pendingReadRenames = null;
       if (answer.ok) {
-        const offers = sortVendorOffers(answer.value.vendors);
+        const offers = sortVendorOffers(
+          answer.value.vendors.map((offer) => {
+            const name = renames.get(offer.vendor_id);
+            return name === undefined ? offer : { ...offer, vendor_name: name };
+          }),
+        );
         set({
           offers,
           selectedId: offers.some(({ id }) => id === state.selectedId)
@@ -123,12 +134,12 @@ export function createPartVendorState(api: PartVendorApi) {
       }
     });
     return () => {
-      if (version === readVersion) readVersion += 1;
+      if (pendingReadRenames === renames) pendingReadRenames = null;
     };
   }
 
   function acceptOffer(offer: PartVendorSummary, keepOrder = false) {
-    readVersion += 1;
+    pendingReadRenames = null;
     const offers = applySavedVendorOffer(state.offers ?? [], offer);
     set({
       offers: keepOrder ? offers : sortVendorOffers(offers),
@@ -244,6 +255,7 @@ export function createPartVendorState(api: PartVendorApi) {
             : api.addVendor(scope, draft),
         (vendor) => {
           if (vendorId) {
+            pendingReadRenames?.set(vendor.id, vendor.name);
             const offers = state.offers?.map((offer) =>
               offer.vendor_id === vendor.id
                 ? { ...offer, vendor_name: vendor.name }
