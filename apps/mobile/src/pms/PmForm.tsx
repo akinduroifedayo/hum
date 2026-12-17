@@ -77,9 +77,10 @@ import {
   toleranceSource,
   toleranceText,
 } from "./model.ts";
-import { ChecklistSetup, InstructionsSetup, PartsSetup } from "./PmContents";
+import { ChecklistSetup, InstructionsSetup } from "./PmContents";
 import { PmMeterPreview } from "./PmMeterPreview";
 import { Layer } from "./PmPages";
+import { PartsSetup } from "./PmPlannedParts";
 import type { PhonePms } from "./PmsScreen";
 import { PmTriggerSetup } from "./PmTriggerSetup";
 import { useProblemFocus } from "./problem-focus.ts";
@@ -255,6 +256,8 @@ export function PmForm({
       return onGone(saveFailureText(failed));
     if (failed.kind === "not_allowed") return onGone(pmCopy.notAllowed);
     setFailure(failed);
+    if (failed.kind === "contents" && failed.refusal.field === "parts")
+      setSetup("parts");
     if (failed.kind === "changed" && base) {
       const detail = await data.api.detail(base.id);
       if (detail.kind === "ok") setSavedFirst(detail.value.pm);
@@ -649,9 +652,10 @@ export function PmForm({
         />
       ) : setup === "parts" ? (
         <PartsSetup
+          key={data.siteId}
+          data={data}
           parts={draft.parts}
           refusal={carried}
-          attempted={attempted}
           back={toForm}
           onChange={(parts) => set("parts", parts)}
         />

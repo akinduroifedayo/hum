@@ -1860,6 +1860,7 @@ export function SignedIn({
           subTypes: subTypesFor(subTypes, "preventive"),
           api: pmApi,
           drafts: draftsApi,
+          partsApi,
           me: shown.person.name,
           reads: pmReads,
           audit: recordAudit,

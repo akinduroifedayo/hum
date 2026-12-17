@@ -9,24 +9,34 @@ import {
   pmDraftApproving,
   pmDraftBanner,
   pmDraftCountLine,
+  pmDraftPartRefusal,
   pmDraftReviewCopy,
   pmDraftSafety,
   pmDraftSaveField,
   pmDraftSections,
   pmDraftSourcePlate,
   pmDraftSubtitle,
+  pmPartChoiceCopy,
   pmSaveBody,
   spokenText,
+  unresolvedPmPartChoices,
   urgencies,
   urgencyLabels,
 } from "@hum/session";
 import { spacing } from "@hum/tokens";
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import {
   AccessibilityInfo,
   type HostInstance,
   Keyboard,
   ScrollView,
+  type ScrollViewInstance,
   StyleSheet,
   View,
 } from "react-native";
@@ -49,6 +59,7 @@ import { Layer, PushedPage, usePad } from "../PmPages";
 import type { PhonePms } from "../PmsScreen";
 import { reasonProblemText, switchReason } from "../state-controls.ts";
 import { draftsCopy } from "./copy.ts";
+import { DraftPartChoice } from "./DraftPartChoice";
 import {
   actionName,
   approveOutcome,
@@ -59,6 +70,7 @@ import {
   pushPage,
   type ReviewPage,
   type ReviewRefusal,
+  refusedKey,
   reviewRefusal,
   toleranceOf,
 } from "./model.ts";
@@ -104,12 +116,14 @@ export function DraftReview({
   const [fieldError, setFieldError] = useState<{
     key: PmDraftKey;
     message: string;
+    invalidChoice?: number;
   } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [picking, setPicking] = useState(false);
   const [rejecting, setRejecting] = useState(false);
   const [focus, setFocus] = useState<Focus>(null);
+  const scroll = useRef<ScrollViewInstance>(null);
   const buttons = useRef(new Map<PmDraftKey, HostInstance>());
   const errors = useRef(new Map<PmDraftKey, HostInstance>());
   const { online, drafts, me, onLost } = data;
@@ -119,6 +133,12 @@ export function DraftReview({
   const rows = sections.flatMap((s) => s.rows);
   const banner = pmDraftBanner(view);
   const approving = pmDraftApproving(view);
+  const unresolved = unresolvedPmPartChoices(view);
+  const partMessage =
+    unresolved.length > 0
+      ? pmPartChoiceCopy.remaining(unresolved.length)
+      : null;
+  const filled = approving.filled && partMessage === null;
   const safety = pmDraftSafety(linked, data.timeZone);
   const open = view.state === "ready" && view.may_decide;
   const may = open && online;
@@ -129,7 +149,13 @@ export function DraftReview({
     const target = (focus.to === "button" ? buttons : errors).current.get(
       focus.key,
     );
-    if (target) AccessibilityInfo.sendAccessibilityEvent(target, "focus");
+    if (!target) return;
+    const content = scroll.current?.getInnerViewRef();
+    if (focus.to === "error" && content)
+      target.measureLayout(content, (_x, y) =>
+        scroll.current?.scrollTo({ y, animated: false }),
+      );
+    AccessibilityInfo.sendAccessibilityEvent(target, "focus");
   }, [focus]);
 
   const leave = useCallback(() => {
@@ -163,19 +189,43 @@ export function DraftReview({
     }
   };
 
+  const refreshParts = async (key: PmDraftKey | null, stale: string | null) => {
+    const fresh = await drafts.detail(view.id);
+    if (fresh.kind === "ok") setView(fresh.value);
+    const pending =
+      fresh.kind === "ok" ? unresolvedPmPartChoices(fresh.value) : unresolved;
+    const at = key ?? pending[0];
+    const message = stale ?? pmPartChoiceCopy.remaining(pending.length);
+    if (!at) return setNotice(message);
+    setFieldError((was) => ({
+      key: at,
+      message,
+      invalidChoice: stale
+        ? (was?.key === at ? (was.invalidChoice ?? 0) : 0) + 1
+        : undefined,
+    }));
+    setFocus({ key: at, to: "error" });
+  };
+
   const decide = async (
     key: PmDraftKey,
     body: ReturnType<typeof pmDraftActionBody> & { value?: unknown },
   ): Promise<boolean> => {
     setBusy(true);
     setNotice(null);
-    setFieldError(null);
     const answer = await drafts.decide(view.id, body);
-    setBusy(false);
     if (answer.kind !== "ok") {
-      await refuse(reviewRefusal(answer, view), key);
+      const stale =
+        answer.kind === "refused" &&
+        "problem" in answer.error &&
+        pmDraftPartRefusal(answer.error);
+      if (stale) await refreshParts(key, stale);
+      else await refuse(reviewRefusal(answer, view), key);
+      setBusy(false);
       return false;
     }
+    setBusy(false);
+    setFieldError(null);
     setView(answer.value);
     const counts = pmDraftCountLine(answer.value.counts);
     if (counts) AccessibilityInfo.announceForAccessibility(counts);
@@ -200,9 +250,10 @@ export function DraftReview({
   };
 
   const approve = async () => {
-    const [first] = approving.missing;
-    if (first && approving.missingLine) {
-      setFieldError({ key: first, message: approving.missingLine });
+    const first = unresolved[0] ?? approving.missing[0];
+    const problem = partMessage ?? approving.missingLine;
+    if (first && problem) {
+      setFieldError({ key: first, message: problem });
       return setFocus({ key: first, to: "error" });
     }
     setBusy(true);
@@ -219,10 +270,22 @@ export function DraftReview({
         ),
       }),
     );
-    setBusy(false);
+    if (answer.kind === "refused" && "problem" in answer.error) {
+      const error = answer.error;
+      const stale = pmDraftPartRefusal(error);
+      if (error.error === "pm_draft_part_unlinked" || stale) {
+        await refreshParts(
+          error.field ? refusedKey(view, error.field, error.index) : null,
+          stale,
+        );
+        setBusy(false);
+        return;
+      }
+    }
     const outcome = approveOutcome(answer, view);
     if (outcome.kind === "saved") return onSaved(outcome.detail);
     await refuse(outcome.refusal, null);
+    setBusy(false);
   };
 
   const push = (page: ReviewPage) => setPages((was) => pushPage(was, page));
@@ -236,6 +299,33 @@ export function DraftReview({
       row={row}
       error={fieldError?.key === row.key ? fieldError.message : null}
       busy={busy}
+      partControl={
+        row.key.startsWith("parts.") && row.value !== null ? (
+          <DraftPartChoice
+            key={JSON.stringify([
+              data.siteId,
+              row.value,
+              view.part_matches?.[row.key],
+              fieldError?.key === row.key
+                ? fieldError.invalidChoice
+                : undefined,
+            ])}
+            row={row}
+            view={view}
+            data={data}
+            may={may}
+            busy={busy}
+            onConfirm={(value) =>
+              decide(row.key, {
+                revision: view.revision,
+                field: row.key,
+                decision: "edit",
+                value,
+              })
+            }
+          />
+        ) : undefined
+      }
       linkable={view.source.kind === "document"}
       buttonRef={(node) => {
         if (node) buttons.current.set(row.key, node);
@@ -257,9 +347,9 @@ export function DraftReview({
     <PinnedActionBar>
       <View accessible style={styles.text}>
         <HumText type="body" color={colors.textSecondary}>
-          {approving.line}
+          {partMessage ?? approving.line}
         </HumText>
-        {approving.missingLine ? (
+        {!partMessage && approving.missingLine ? (
           <HumText type="body" color={colors.textSecondary}>
             {approving.missingLine}
           </HumText>
@@ -268,14 +358,12 @@ export function DraftReview({
       <View style={styles.buttons}>
         <RowButton
           label={pmDraftReviewCopy.approve}
-          filled={approving.filled}
+          filled={filled}
           leading={
             <Icon
               name="check"
               size={18}
-              color={
-                approving.filled ? colors.ctaPrimaryFg : colors.textPrimary
-              }
+              color={filled ? colors.ctaPrimaryFg : colors.textPrimary}
             />
           }
           disabled={!may || busy}
@@ -311,6 +399,7 @@ export function DraftReview({
         <PinnedBarScope bar={foot}>
           {(clearance) => (
             <ScrollView
+              ref={scroll}
               keyboardShouldPersistTaps="handled"
               contentContainerStyle={[
                 styles.body,
@@ -549,6 +638,7 @@ function SectionHead({
 /** One field of the draft, as its state in DESIGN.md's table shows it. */
 function DraftRow({
   row,
+  partControl,
   error,
   busy,
   linkable,
@@ -559,6 +649,7 @@ function DraftRow({
   onSource,
 }: {
   row: PmDraftRow;
+  partControl?: ReactNode;
   error: string | null;
   busy: boolean;
   /** The source is a document, so a page link opens its text. */
@@ -571,6 +662,12 @@ function DraftRow({
 }) {
   const { colors } = useShell();
   const copy = pmDraftReviewCopy;
+  const actions = partControl
+    ? (["clear", "undo"] as const).filter(
+        (action) =>
+          row.actions.includes(action) || (action === "clear" && row.editable),
+      )
+    : row.actions;
   const look =
     row.state === "ai"
       ? "ai"
@@ -600,12 +697,14 @@ function DraftRow({
           <Tag label={copy.noSupportChip} />
         ) : null}
       </View>
-      <DraftValue
-        text={text}
-        look={look}
-        spoken={spoken}
-        {...(row.editable && !busy && { onPress: onEdit })}
-      />
+      {partControl ?? (
+        <DraftValue
+          text={text}
+          look={look}
+          spoken={spoken}
+          {...(row.editable && !busy && { onPress: onEdit })}
+        />
+      )}
       {link ? (
         <SourceLink
           text={link.text}
@@ -632,9 +731,9 @@ function DraftRow({
           {error}
         </HumText>
       ) : null}
-      {row.actions.length > 0 ? (
+      {actions.length > 0 ? (
         <View style={styles.buttons}>
-          {row.actions.map((action, i) => (
+          {actions.map((action, i) => (
             <RowButton
               key={action}
               {...(i === 0 && { ref: buttonRef })}

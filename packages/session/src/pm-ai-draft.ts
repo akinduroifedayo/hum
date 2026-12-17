@@ -449,7 +449,12 @@ export function pmDraftDecision(
   const value = pmDraftValue(key, typed);
   if (value === undefined) return null;
   return {
-    decision: samePmDraftValue(value, drafted) ? "confirmed" : "edited",
+    decision:
+      key.startsWith("parts.") && isLinkedPlannedPart(value)
+        ? "edited"
+        : samePmDraftValue(value, drafted)
+          ? "confirmed"
+          : "edited",
     saved_value: value,
   };
 }
@@ -486,6 +491,18 @@ export interface DraftPartSuggestion {
   part_code: string;
   name: string;
   stock_unit: string;
+}
+
+export function sameDraftPartChoice(
+  chosen: DraftPartSuggestion,
+  current: DraftPartSuggestion,
+): boolean {
+  return (
+    chosen.part_id.toLowerCase() === current.part_id.toLowerCase() &&
+    chosen.part_code === current.part_code &&
+    chosen.name === current.name &&
+    chosen.stock_unit === current.stock_unit
+  );
 }
 
 export type DraftPartMatch =
@@ -648,8 +665,8 @@ export function matchDraftPart(
 
 /**
  * Keys of AI-drafted parts (`parts.*` with `ai_value !== null`) that are not
- * cleared and still lack a catalogue item link (`part_id`). Approving a draft
- * is blocked until each of these is linked to a catalogue item or cleared.
+ * cleared and still need an explicit catalogue choice. An older draft may
+ * already carry the catalogue suggestion as its original value.
  */
 export function unlinkedDraftPartKeys(
   fields: readonly PmDraftField[],
@@ -660,7 +677,7 @@ export function unlinkedDraftPartKeys(
         field.key.startsWith("parts.") &&
         field.ai_value !== null &&
         field.value !== null &&
-        !isLinkedPlannedPart(field.value),
+        (field.state !== "edited" || !isLinkedPlannedPart(field.value)),
     )
     .map((field) => field.key);
 }

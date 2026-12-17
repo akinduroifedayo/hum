@@ -1,6 +1,5 @@
 import { t } from "@hum/i18n/mobile";
 import {
-  addPmPart,
   addPmStep,
   type ChecklistStepField,
   type ChecklistStepFields,
@@ -9,25 +8,21 @@ import {
   checklistStepKinds,
   type DocumentDetail,
   documentViewOf,
-  editPmPart,
   editPmStep,
   insertPmTemplate,
-  MAX_PARTS,
   MAX_TEMPLATE_STEPS,
   movePmSection,
   movePmStep,
   type OwnerDocuments,
   type PmCarriesRefusal,
   type PmIssuedInstruction,
-  type PmPartDraft,
   pmChecklistSections,
   pmInstructionState,
-  removePmPart,
   removePmStep,
   renamePmSection,
 } from "@hum/session";
 import { spacing } from "@hum/tokens";
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 import {
   FormSheet,
@@ -58,8 +53,6 @@ import {
   linkedPmInstructions,
   listProblem,
   type PmInstructionItem,
-  partRefusalAt,
-  partRowProblem,
   pmInstructionItems,
   type StepDraft,
   type StepDraftProblem,
@@ -449,99 +442,6 @@ function SectionSheet({
   );
 }
 
-// Planned parts: name and quantity (#559 owns stock and units).
-
-export function PartsSetup({
-  parts,
-  refusal,
-  attempted,
-  back,
-  onChange,
-}: {
-  parts: readonly PmPartDraft[];
-  refusal: PmCarriesRefusal | null;
-  attempted: boolean;
-  back: Back;
-  onChange: (parts: PmPartDraft[]) => void;
-}) {
-  const pad = usePad();
-  const nextRowKey = useRef(0);
-  const [rowKeys, setRowKeys] = useState(() =>
-    parts.map(() => nextRowKey.current++),
-  );
-  const whole = listProblem(refusal, "parts");
-  return (
-    <PushedPage title={pmCopy.parts} back={back} done={back.onPress}>
-      {whole ? (
-        <View style={pad}>
-          <Note tone="redline" icon="alert" body={whole} />
-        </View>
-      ) : null}
-      {parts.length === 0 ? (
-        <EmptyBlock title={pmCopy.noPartsTitle} body={pmCopy.noPartsBody} />
-      ) : (
-        parts.map((part, i) => {
-          const problem =
-            partRefusalAt(refusal, i) ??
-            (attempted ? partRowProblem(part) : null);
-          return (
-            <View key={rowKeys[i]} style={[styles.part, pad]}>
-              <FieldGroup>
-                <Field
-                  label={pmCopy.partName}
-                  value={part.name}
-                  onChangeText={(name) =>
-                    onChange(editPmPart(parts, i, { name }))
-                  }
-                  error={problem?.field === "name" ? problem.text : undefined}
-                  autoCapitalize="sentences"
-                />
-                <Field
-                  label={pmCopy.quantity}
-                  value={part.quantity}
-                  onChangeText={(quantity) =>
-                    onChange(editPmPart(parts, i, { quantity }))
-                  }
-                  error={
-                    problem?.field === "quantity" ? problem.text : undefined
-                  }
-                  keyboardType="decimal-pad"
-                />
-              </FieldGroup>
-              <TextButton
-                align="start"
-                label={
-                  part.name.trim()
-                    ? pmCopy.removePart(part.name.trim())
-                    : pmCopy.removeThisPart
-                }
-                onPress={() => {
-                  setRowKeys((was) => was.filter((_, at) => at !== i));
-                  onChange(removePmPart(parts, i));
-                }}
-              />
-            </View>
-          );
-        })
-      )}
-      <View style={[styles.actions, pad]}>
-        {parts.length < MAX_PARTS ? (
-          <SecondaryAction
-            label={pmCopy.addPart}
-            onPress={() => {
-              setRowKeys((was) => [...was, nextRowKey.current++]);
-              onChange(addPmPart(parts));
-            }}
-          />
-        ) : null}
-      </View>
-      <View style={pad}>
-        <Footnote>{pmCopy.partsHelp(MAX_PARTS)}</Footnote>
-      </View>
-    </PushedPage>
-  );
-}
-
 type InstructionRoute = { kind: "add" } | { kind: "view"; id: string };
 
 export function InstructionsSetup({
@@ -847,7 +747,6 @@ function InstructionPage({
 const styles = StyleSheet.create({
   actions: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
   sheetBody: { gap: spacing.lg },
-  part: { gap: spacing.unit },
   notes: { gap: spacing.sm },
   viewer: { gap: spacing.lg },
 });
