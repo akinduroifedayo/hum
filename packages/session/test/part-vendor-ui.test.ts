@@ -6,6 +6,7 @@ import {
   createPartVendorState,
   type PartVendorSummary,
   partVendorApi,
+  SESSION_CHECK_MS,
   sortVendorOffers,
   type VendorAnswer,
   type VendorSummary,
@@ -310,3 +311,48 @@ test("vendor prices keep fractional digits on number-only phone formatters", (t)
   assert.equal(vendorMoney("9999999999.99", "USD"), "$9,999,999,999.99");
   assert.equal(vendorMoney("0.3333", "EUR"), "€0.3333");
 });
+
+for (const error of ["role_refused", "not_found"] as const) {
+  test(`open offers clear on idle ${error} and ignore late writes until reauthorized`, async (t) => {
+    t.mock.timers.enable({ apis: ["setInterval", "setTimeout"] });
+    const row = offer("River", "36.00", 6);
+    const allowed = offerList([row]);
+    let authorized = true;
+    let visible = true;
+    const write = deferred<VendorAnswer<PartVendorSummary>>();
+    const controller = createPartVendorState({
+      ...partVendorApi(
+        async () => ({ ok: false, error: { error: "unreachable" } }),
+        "site",
+        "part",
+      ),
+      offers: async () =>
+        authorized ? allowed : { ok: false, error: { error } },
+      prefer: () => write.promise,
+    });
+    const observer = controller.observe(() => visible);
+    t.after(observer.stop);
+    const settle = () => new Promise<void>((resolve) => setImmediate(resolve));
+    await settle();
+    assert.equal(controller.snapshot().offers?.length, 1);
+    controller.inspect(row.id);
+    const pending = controller.prefer(row.id);
+    authorized = false;
+    t.mock.timers.tick(SESSION_CHECK_MS);
+    await settle();
+    assert.equal(controller.snapshot().read, "denied");
+    write.resolve({ ok: true, value: { ...row, is_preferred: true } });
+    await pending;
+    assert.equal(controller.snapshot().offers, null);
+    assert.equal(controller.snapshot().selectedId, null);
+    visible = false;
+    authorized = true;
+    t.mock.timers.tick(SESSION_CHECK_MS);
+    await settle();
+    assert.equal(controller.snapshot().offers, null);
+    visible = true;
+    observer.wake();
+    await settle();
+    assert.deepEqual(controller.snapshot().offers, [row]);
+  });
+}

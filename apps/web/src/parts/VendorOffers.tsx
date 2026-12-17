@@ -7,7 +7,15 @@ import {
   vendorOfferCopy,
   vendorCopy as words,
 } from "@hum/session";
-import { useEffect, useId, useMemo, useSyncExternalStore } from "react";
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { VendorEditor } from "./VendorEditor.tsx";
 import { webPartVendorApi } from "./vendor-api.ts";
 import "./vendor-offers.css";
@@ -32,6 +40,19 @@ export function VendorOffers({
     [siteId, partId],
   );
   const state = useSyncExternalStore(owner.subscribe, owner.snapshot);
+  const table = useRef<HTMLTableElement>(null);
+  const [stacked, setStacked] = useState(false);
+  const hasRows = Boolean(state.offers?.length);
+  useLayoutEffect(() => {
+    const element = table.current;
+    if (!element) return;
+    const measure = () =>
+      setStacked(getComputedStyle(element).display === "block");
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [hasRows]);
   const titleId = useId();
   const mayEdit = !state.refused && mayHere(session, "editVendors");
   const mayEditShared = !state.refused && mayHere(session, "editSharedVendors");
@@ -39,7 +60,15 @@ export function VendorOffers({
   const selected = state.offers?.find(({ id }) => id === state.selectedId);
 
   useEffect(() => {
-    if (online) return owner.load();
+    if (!online) return;
+    const observer = owner.observe(() => navigator.onLine && !document.hidden);
+    document.addEventListener("visibilitychange", observer.wake);
+    window.addEventListener("online", observer.wake);
+    return () => {
+      document.removeEventListener("visibilitychange", observer.wake);
+      window.removeEventListener("online", observer.wake);
+      observer.stop();
+    };
   }, [online, owner]);
 
   useEffect(() => {
@@ -91,13 +120,17 @@ export function VendorOffers({
       ) : null}
       {state.offers?.length === 0 ? <p>{words.empty}</p> : null}
       {state.offers?.length ? (
-        <table aria-label={words.heading} className="part-vendors-grid">
+        <table
+          ref={table}
+          aria-label={words.heading}
+          className="part-vendors-grid"
+        >
           <thead>
             <tr className="part-vendors-row part-vendors-column-heads">
               {[
                 words.name,
-                words.perUnit(unit),
                 words.lastPrice,
+                words.perUnit(unit),
                 words.lead,
                 words.expected,
               ].map((label) => (
@@ -110,6 +143,14 @@ export function VendorOffers({
           <tbody>
             {state.offers.map((offer) => {
               const copy = vendorOfferCopy(offer, unit);
+              const unitPrice = (
+                <td>
+                  <span className="part-vendors-mobile-label">
+                    {words.perUnit(unit)}
+                  </span>
+                  <span className="part-vendors-number">{copy.unit}</span>
+                </td>
+              );
               const inspected = selected?.id === offer.id;
               return (
                 <tr
@@ -130,12 +171,7 @@ export function VendorOffers({
                       {offer.is_preferred ? <> · {words.preferred}</> : null}
                     </span>
                   </td>
-                  <td>
-                    <span className="part-vendors-mobile-label">
-                      {words.perUnit(unit)}
-                    </span>
-                    <span className="part-vendors-number">{copy.unit}</span>
-                  </td>
+                  {stacked ? unitPrice : null}
                   <td>
                     <span className="part-vendors-mobile-label">
                       {words.lastPrice}
@@ -147,6 +183,7 @@ export function VendorOffers({
                       </span>
                     ) : null}
                   </td>
+                  {stacked ? null : unitPrice}
                   <td>
                     <span className="part-vendors-mobile-label">
                       {words.lead}

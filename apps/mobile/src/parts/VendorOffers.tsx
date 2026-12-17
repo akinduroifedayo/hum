@@ -8,7 +8,7 @@ import {
   vendorCopy as words,
 } from "@hum/session";
 import { useEffect, useMemo, useSyncExternalStore } from "react";
-import { Pressable, View } from "react-native";
+import { AppState, Pressable, View } from "react-native";
 import { HumText, useShell } from "../shell/ui";
 import type { PartsApi } from "./api.ts";
 import { VendorEditor } from "./VendorEditor.tsx";
@@ -48,7 +48,17 @@ export function VendorOffers({
   const selected = state.offers?.find(({ id }) => id === state.selectedId);
 
   useEffect(() => {
-    if (online) return owner.load();
+    if (!online) return;
+    const observer = owner.observe(
+      () => AppState.currentState !== "background",
+    );
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "active") observer.wake();
+    });
+    return () => {
+      subscription.remove();
+      observer.stop();
+    };
   }, [online, owner]);
 
   useEffect(() => {

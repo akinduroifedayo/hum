@@ -22,10 +22,10 @@ test("vendor offers stack with visible labels at narrow widths", () => {
   assert.doesNotMatch(narrow, /\b(?:grid-row|order)\s*:/);
 });
 
-test("unit price precedes pack price in both the headers and offer cells", () => {
-  assert.match(markup, /words\.perUnit\(unit\),\s*words\.lastPrice,/);
+test("desktop headers and cells put pack first, stacked rows put unit first", () => {
+  assert.match(markup, /words\.lastPrice,\s*words\.perUnit\(unit\),/);
   assert.match(
     markup,
-    /\{copy\.unit\}[\s\S]*?<\/td>\s*<td[^>]*>[\s\S]*?\{copy\.pack\}/,
+    /\{stacked \? unitPrice : null\}[\s\S]*?\{copy\.pack\}[\s\S]*?\{stacked \? null : unitPrice\}/,
   );
 });

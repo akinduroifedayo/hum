@@ -23,7 +23,11 @@ export type VendorAnswer<T> =
 
 type VendorRequest = <T>(
   path: string,
-  request: { method: "GET" | "POST" | "PATCH"; body?: unknown },
+  request: {
+    method: "GET" | "POST" | "PATCH";
+    body?: unknown;
+    signal?: AbortSignal;
+  },
   parse: (raw: unknown) => T,
 ) => Promise<VendorAnswer<T>>;
 
@@ -183,7 +187,12 @@ export function partVendorApi(
   const vendorPath = (id: string) => `${vendors}/${encodeURIComponent(id)}`;
 
   return {
-    offers: () => request(offers, { method: "GET" }, parsePartVendorsList),
+    offers: (signal?: AbortSignal) =>
+      request(
+        offers,
+        signal ? { method: "GET", signal } : { method: "GET" },
+        parsePartVendorsList,
+      ),
     vendors: () => request(vendors, { method: "GET" }, parseVendorsList),
     vendor: (id: string) =>
       request(vendorPath(id), { method: "GET" }, parseVendorAnswer),

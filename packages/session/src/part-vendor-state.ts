@@ -10,6 +10,7 @@ import {
   vendorTerms,
   vendorTermsDraft,
 } from "./part-vendor-ui.ts";
+import { observeSession } from "./session-status.ts";
 import type {
   PartVendorSummary,
   VendorScope,
@@ -108,50 +109,66 @@ export function createPartVendorState(api: PartVendorApi) {
     }
   }
 
-  function load() {
+  async function readOffers(signal: AbortSignal) {
+    const background = state.read === "ready";
     const read: PendingOffersRead = { renames: new Map(), offerSaved: false };
     pendingRead = read;
-    set({ read: "loading" });
-    void api.offers().then((answer) => {
-      if (pendingRead !== read) return;
-      pendingRead = null;
-      if (!answer.ok) {
-        switch (answer.error.error) {
-          case "role_refused":
-            clear("denied");
-            break;
-          case "not_found":
-          case "signed_out":
-          case "session_ended":
-            fail(answer.error);
-            break;
-          case "unreachable":
-            if (!read.offerSaved) set({ read: "failed" });
-            break;
-          default:
-            if (!read.offerSaved) fail(answer.error);
-        }
-        return;
+
+    const answer = await api.offers(signal);
+    if (signal.aborted || pendingRead !== read) return;
+    pendingRead = null;
+    if (!answer.ok) {
+      switch (answer.error.error) {
+        case "role_refused":
+          clear("denied");
+          break;
+        case "not_found":
+        case "signed_out":
+        case "session_ended":
+          fail(answer.error);
+          break;
+        case "unreachable":
+          if (!background && state.read !== "denied" && !read.offerSaved)
+            set({ read: "failed" });
+          break;
+        default:
+          if (!read.offerSaved) fail(answer.error);
       }
-      if (read.offerSaved) return;
-      const offers = sortVendorOffers(
-        answer.value.vendors.map((offer) => {
-          const name = read.renames.get(offer.vendor_id);
-          return name === undefined ? offer : { ...offer, vendor_name: name };
-        }),
-      );
-      set({
-        offers,
-        selectedId: offers.some(({ id }) => id === state.selectedId)
-          ? state.selectedId
-          : null,
-        read: "ready",
-        refused: false,
-      });
+      return;
+    }
+    if (background || read.offerSaved) return;
+    const offers = sortVendorOffers(
+      answer.value.vendors.map((offer) => {
+        const name = read.renames.get(offer.vendor_id);
+        return name === undefined ? offer : { ...offer, vendor_name: name };
+      }),
+    );
+    set({
+      offers,
+      selectedId: offers.some(({ id }) => id === state.selectedId)
+        ? state.selectedId
+        : null,
+      read: "ready",
+      refused: false,
     });
-    return () => {
-      if (pendingRead === read) pendingRead = null;
-    };
+  }
+
+  function load() {
+    const request = new AbortController();
+    set({ read: "loading" });
+    void readOffers(request.signal);
+    return () => request.abort();
+  }
+
+  function observe(canCheck: () => boolean) {
+    return observeSession({
+      canCheck,
+      check: async (signal) => {
+        await readOffers(signal);
+        return state.read === "signed_out" ? "signed_out" : "active";
+      },
+      onLost: () => {},
+    });
   }
 
   function acceptOffer(offer: PartVendorSummary, keepOrder = false) {
@@ -182,6 +199,7 @@ export function createPartVendorState(api: PartVendorApi) {
       };
     },
     load,
+    observe,
     inspect(id: string) {
       set({ selectedId: id, error: null });
     },
