@@ -16,6 +16,7 @@ import {
   type PartBinView,
   type PartSummary,
   type PartsError,
+  type PartVendorApi,
   parseAddAssetPartAnswer,
   parseAddAssetTypePartAnswer,
   parseAssetPartsView,
@@ -33,10 +34,12 @@ import {
   type UpdatePartInput,
 } from "@hum/session";
 import { type Answer, type ApiOptions, apiCaller } from "../auth/api.ts";
+import { phonePartVendorApi } from "./vendor-api.ts";
 
 export type PartsAnswer<T> = Answer<T, PartsError>;
 
 export interface PartsApi {
+  partVendors(siteId: string, partId: string): PartVendorApi;
   listParts(
     siteId: string,
     query?: string,
@@ -117,6 +120,7 @@ export function partsApi(
   const siteBase = (siteId: string) =>
     `/api/sites/${encodeURIComponent(siteId)}`;
   return {
+    partVendors: phonePartVendorApi(baseUrl, token, options),
     listParts: (siteId, query) => {
       const trimmed = query?.trim();
       const qs = trimmed ? `?q=${encodeURIComponent(trimmed)}` : "";

@@ -299,7 +299,7 @@ export function StockScreen({
   };
 
   // Pushed full record screen (plain ground, no top-level wash).
-  if (state.openPartId !== null && state.openPart) {
+  if (state.siteId === siteId && state.openPartId !== null && state.openPart) {
     return (
       <PartRecordView
         siteId={siteId}

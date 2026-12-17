@@ -21,6 +21,7 @@ import {
 import { Icon } from "../shell/Icon.tsx";
 import { OpeningBalanceActivity } from "./OpeningBalanceActivity.tsx";
 import { AddBinDialog, AddPartDialog } from "./PartDialogs.tsx";
+import { VendorOffers } from "./VendorOffers.tsx";
 import "../parts-catalogue.css";
 
 export function PartsPage({
@@ -614,6 +615,19 @@ export function PartsPage({
                       notify={notify}
                     />
                   </section>
+                ) : null}
+                {perms.mayRead &&
+                state.siteId === siteId &&
+                state.selectedId === selected.id ? (
+                  <VendorOffers
+                    key={`${siteId}:${selected.id}`}
+                    siteId={siteId}
+                    partId={selected.id}
+                    unit={selected.stock_unit}
+                    session={session}
+                    online={online}
+                    onSignedOut={onSignedOut}
+                  />
                 ) : null}
               </div>
             )}

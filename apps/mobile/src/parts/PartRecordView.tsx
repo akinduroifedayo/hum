@@ -41,6 +41,7 @@ import {
   verifiedStockTotals,
 } from "./model.ts";
 import { OpeningBalanceActivity } from "./OpeningBalanceActivity.tsx";
+import { VendorOffers } from "./VendorOffers.tsx";
 
 export interface PartRecordViewProps {
   siteId: string;
@@ -55,8 +56,6 @@ export interface PartRecordViewProps {
   onPartUpdated?: (part: PartSummary) => void;
   onPrintLabel?: (records: readonly LabelRecord[]) => void;
   onSignedOut: () => void;
-  /** Optional Vendors slot rendered immediately after Technical documents when present. */
-  vendorsSlot?: React.ReactNode;
 }
 
 /**
@@ -79,7 +78,6 @@ export function PartRecordView({
   onPartUpdated,
   onPrintLabel,
   onSignedOut,
-  vendorsSlot,
 }: PartRecordViewProps) {
   const { colors, scheme } = useShell();
   const bottomInset = useBottomInset();
@@ -373,7 +371,18 @@ export function PartRecordView({
           <DocumentsEntry owner={partDocOwner} />
         </View>
       ),
-      vendors: vendorsSlot ? <View key="vendors">{vendorsSlot}</View> : null,
+      vendors: perms.mayRead ? (
+        <VendorOffers
+          key={`${siteId}:${part.id}`}
+          siteId={siteId}
+          partId={part.id}
+          unit={part.stock_unit}
+          session={session}
+          api={api}
+          online={online}
+          onSignedOut={onSignedOut}
+        />
+      ) : null,
     };
 
   return (
