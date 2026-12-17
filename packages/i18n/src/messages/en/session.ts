@@ -1080,6 +1080,7 @@ export const session = {
   "session.notifications.what.agentReadOnlyOff": "Agent read-only switched off",
   "session.notifications.what.partCreated": "Part added to catalogue",
   "session.notifications.what.partPlaced": "Part placed in bin",
+  "session.notifications.what.pmPartLinked": "Planned part linked",
   "session.notifications.what.partFitLinked": "Spare part linked",
   "session.notifications.what.partFitRemoved": "Spare part unlinked",
   "session.notifications.what.vendorCreated": "Vendor added",

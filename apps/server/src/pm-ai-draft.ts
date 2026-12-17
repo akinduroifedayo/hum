@@ -1,12 +1,18 @@
 import { randomUUID } from "node:crypto";
 import { createRecord, removeRecord, updateRecord, withActor } from "@hum/db";
 import {
+  type DraftPartCandidate,
+  type DraftPartMatch,
   isDay,
+  isLinkedPlannedPart,
+  isPmCarriesRefusal,
   isPmDraftKey,
   MAX_PARTS,
   MAX_PM_DESCRIPTION,
   MAX_TEMPLATE_STEPS,
+  matchDraftPart,
   moveReasonProblem,
+  type PlannedPart,
   type PmDraftDecided,
   type PmDraftEvidence,
   type PmDraftKey,
@@ -20,6 +26,8 @@ import {
   pmDraftInput,
   pmDraftPlanKeys,
   pmDraftValue,
+  readPlannedPartInputs,
+  unlinkedDraftPartKeys,
 } from "@hum/session";
 import pg, { type Pool, type PoolClient } from "pg";
 import {
@@ -47,6 +55,10 @@ export type PmDraftError =
         | "pm_draft_changed"
         | "pm_draft_decided"
         | "pm_procedure_unapproved";
+    }
+  | {
+      error: "pm_draft_part_unlinked";
+      fields: PmDraftKey[];
     };
 
 class Refused extends Error {
@@ -122,6 +134,80 @@ const sourceOf = (row: DraftRow) =>
 
 const fieldsOf = (row: DraftRow) => pmDraftFields(row.proposal, row.decisions);
 
+/** Active catalogue parts visible to this site (shared org + site local) (#1115). */
+async function siteCatalogueParts(
+  db: Db,
+  site: string,
+): Promise<DraftPartCandidate[]> {
+  const result = await db.query<DraftPartCandidate>(
+    `SELECT p.id, p.code, p.name, p.stock_unit, p.manufacturer_part_number
+     FROM part p
+     JOIN site s ON s.id = $1
+     WHERE p.deleted_at IS NULL
+       AND p.organisation_id = s.organisation_id
+       AND (p.site_id IS NULL OR p.site_id = s.id)
+     ORDER BY lower(p.name), p.id`,
+    [site],
+  );
+  return result.rows.map((row) => ({
+    ...row,
+    id: row.id.toLowerCase(),
+  }));
+}
+
+function resolveDraftPartInput(
+  rawValue: unknown,
+  catalogue: readonly DraftPartCandidate[],
+): PlannedPart | null | "part_not_found" {
+  const inputs = readPlannedPartInputs([rawValue]);
+  if (isPmCarriesRefusal(inputs) || !inputs[0]) return null;
+  const entry = inputs[0];
+  if ("part_id" in entry) {
+    const found = catalogue.find((c) => c.id === entry.part_id);
+    if (!found) return "part_not_found";
+    return {
+      part_id: found.id,
+      part_code: found.code,
+      name: found.name,
+      stock_unit: found.stock_unit,
+      quantity: entry.quantity,
+    };
+  }
+  return { name: entry.name, quantity: entry.quantity };
+}
+
+function enrichProposalPartMatches(
+  proposal: PmDraftProposal,
+  catalogue: readonly DraftPartCandidate[],
+): PmDraftProposal {
+  return {
+    ...proposal,
+    fields: proposal.fields.map((field) => {
+      if (
+        !field.key.startsWith("parts.") ||
+        field.value === null ||
+        isLinkedPlannedPart(field.value) ||
+        !object(field.value) ||
+        typeof field.value.name !== "string" ||
+        typeof field.value.quantity !== "number"
+      )
+        return field;
+      const match = matchDraftPart(field.value.name, catalogue);
+      if (match.status !== "matched") return field;
+      return {
+        ...field,
+        value: {
+          part_id: match.part_id,
+          part_code: match.part_code,
+          name: match.name,
+          stock_unit: match.stock_unit,
+          quantity: field.value.quantity,
+        },
+      };
+    }),
+  };
+}
+
 /** The approved safety procedures a PM on this asset can link, its own first. */
 async function proceduresFor(db: Db, site: string, assetId: string) {
   const result = await db.query<{
@@ -190,16 +276,17 @@ function readTyped(raw: unknown): Typed[] | PmDraftError {
     if (kept === undefined) return bad(`typed.${key}`);
     typed.push({ key: key as PmDraftPlanKey, value: kept });
   }
-  for (const [group, items] of [
-    ["checklist", checklist],
-    ["parts", parts],
-  ] as const)
-    for (const [at, item] of items.entries()) {
-      const key: PmDraftKey = `${group}.${at + 1}`;
-      const kept = pmDraftValue(key, item);
-      if (kept === undefined) return bad(`typed.${group}`);
-      typed.push({ key, value: kept });
-    }
+  for (const [at, item] of checklist.entries()) {
+    const key: PmDraftKey = `checklist.${at + 1}`;
+    const kept = pmDraftValue(key, item);
+    if (kept === undefined) return bad("typed.checklist");
+    typed.push({ key, value: kept });
+  }
+  const partInputs = readPlannedPartInputs(parts);
+  if (isPmCarriesRefusal(partInputs)) return bad("typed.parts");
+  for (const [at, item] of partInputs.entries()) {
+    typed.push({ key: `parts.${at + 1}`, value: item });
+  }
   return typed;
 }
 
@@ -310,7 +397,30 @@ export function createPmDraftsService({
 
   async function view(db: Db, row: DraftRow, held: HeldRoles) {
     const fields = fieldsOf(row);
-    const procedures = await proceduresFor(db, row.site_id, row.asset_id);
+    const [procedures, catalogue] = await Promise.all([
+      proceduresFor(db, row.site_id, row.asset_id),
+      siteCatalogueParts(db, row.site_id),
+    ]);
+    const part_matches: Record<string, DraftPartMatch> = {};
+    for (const field of fields) {
+      const value = field.value;
+      if (!field.key.startsWith("parts.") || value === null) continue;
+      if (isLinkedPlannedPart(value)) {
+        const active = catalogue.find((c) => c.id === value.part_id);
+        part_matches[field.key] = active
+          ? {
+              status: "matched",
+              matched_by: "linked",
+              part_id: active.id,
+              part_code: active.code,
+              name: active.name,
+              stock_unit: active.stock_unit,
+            }
+          : matchDraftPart(value.name, catalogue);
+      } else if (object(value) && typeof value.name === "string") {
+        part_matches[field.key] = matchDraftPart(value.name, catalogue);
+      }
+    }
     return {
       id: row.id,
       state: row.state,
@@ -336,6 +446,8 @@ export function createPmDraftsService({
         : null,
       procedures,
       may_decide: row.state === "ready" && mayDo(held, "buildPms"),
+      part_matches,
+      unlinked_parts: unlinkedDraftPartKeys(fields),
     };
   }
 
@@ -486,7 +598,27 @@ export function createPmDraftsService({
           ? parsePmDraftAnswer(answer.body, evidence)
           : null;
       if (!parsed || stopped()) return none("unavailable");
-      const proposal = afterTyped(parsed, input.typed);
+      const catalogue = await siteCatalogueParts(pool, site);
+      const resolvedTyped: Typed[] = [];
+      for (const item of input.typed) {
+        if (item.key.startsWith("parts.")) {
+          const resolved = resolveDraftPartInput(item.value, catalogue);
+          if (resolved === "part_not_found")
+            return {
+              error: "bad_request" as const,
+              field: "typed.parts",
+              problem: "part_not_found",
+            };
+          if (!resolved) return bad("typed.parts");
+          resolvedTyped.push({ key: item.key, value: resolved });
+        } else {
+          resolvedTyped.push(item);
+        }
+      }
+      const proposal = enrichProposalPartMatches(
+        afterTyped(parsed, resolvedTyped),
+        catalogue,
+      );
 
       const cited = new Set(
         proposal.fields.flatMap(({ source }) =>
@@ -522,7 +654,7 @@ export function createPmDraftsService({
             procedure_id: own.length === 1 ? own[0]?.document_id : null,
             requested_by: person,
           });
-          if (input.typed.length > 0) {
+          if (resolvedTyped.length > 0) {
             // What the planner typed is their own decision, never Hum's: it
             // carries no AI mark and stays out of the confirmed rate.
             const own = { actor: person, client: tx.client };
@@ -530,7 +662,7 @@ export function createPmDraftsService({
               person,
             ]);
             await actAs(own, who.held, "buildPms");
-            for (const { key, value } of input.typed)
+            for (const { key, value } of resolvedTyped)
               await createRecord(own, "pm_ai_field", {
                 site_id: site,
                 draft_id: made.id,
@@ -569,11 +701,24 @@ export function createPmDraftsService({
           return bad("decision");
         const locked = await lockDraft(tx.client, site, id, raw.revision);
         if ("error" in locked) return locked;
+        let nextValue = value;
+        if (field.startsWith("parts.") && decision === "edit") {
+          const catalogue = await siteCatalogueParts(tx.client, site);
+          const resolved = resolveDraftPartInput(value, catalogue);
+          if (resolved === "part_not_found")
+            return {
+              error: "bad_request" as const,
+              field: "value",
+              problem: "part_not_found",
+            };
+          if (!resolved) return bad("value");
+          nextValue = resolved;
+        }
         const made = pmDraftDecision(
           fieldsOf(locked.row),
           field,
           decision,
-          value,
+          nextValue,
         );
         if (!made) return bad("value");
         await actAs(tx, who.held, "buildPms");
@@ -615,6 +760,12 @@ export function createPmDraftsService({
           if ("error" in locked) throw new Refused(locked);
           const { row } = locked;
           const fields = fieldsOf(row);
+          const unlinked = unlinkedDraftPartKeys(fields);
+          if (unlinked.length > 0)
+            throw new Refused({
+              error: "pm_draft_part_unlinked",
+              fields: unlinked,
+            });
           await actAs(tx, who.held, "buildPms");
           if (procedure_id)
             await createRecord(tx, "pm_procedure", {

@@ -4,6 +4,7 @@ import { AI_FEATURES, type AiFeature, aiFeatures } from "./ai.ts";
 import { type ChecklistStepFields, limitsLine } from "./checklist.ts";
 import { bool, isObject, SessionViewError, str } from "./parse.ts";
 import {
+  type DraftPartMatch,
   isPmDraftKey,
   type PmDraftDecision,
   type PmDraftField,
@@ -98,6 +99,10 @@ export interface PmDraftView {
   procedure_id: string | null;
   procedures: PmDraftProcedure[];
   may_decide: boolean;
+  /** Catalogue match status for each drafted part key (`parts.1`, …) (#1115). */
+  part_matches?: Record<string, DraftPartMatch>;
+  /** AI-drafted part keys still missing a catalogue item link (#1115). */
+  unlinked_parts?: PmDraftKey[];
 }
 
 export interface PmDraftListItem {
@@ -355,6 +360,12 @@ export function parsePmDraftView(body: unknown): PmDraftView {
       procedure(p, `draft.procedures.${i}`),
     ),
     may_decide: bool(d.may_decide, "draft.may_decide"),
+    ...(isObject(d.part_matches) && {
+      part_matches: d.part_matches as Record<string, DraftPartMatch>,
+    }),
+    ...(Array.isArray(d.unlinked_parts) && {
+      unlinked_parts: d.unlinked_parts.filter(isPmDraftKey),
+    }),
   };
 }
 

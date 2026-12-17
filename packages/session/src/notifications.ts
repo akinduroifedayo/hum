@@ -433,6 +433,14 @@ export const NOTIFICATION_EVENTS = {
     tell: { kind: "none" },
     what: "session.notifications.what.partPlaced",
   },
+  /** #1115: a planned part on a PM was linked to a catalogue item. */
+  pm_part_linked: {
+    record: "pm",
+    queue: null,
+    channels: noInbox,
+    tell: { kind: "none" },
+    what: "session.notifications.what.pmPartLinked",
+  },
   part_fit_linked: {
     record: ["asset", "part"],
     queue: null,

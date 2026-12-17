@@ -7,7 +7,11 @@ import {
 } from "./checklist.ts";
 import { MAX_PARTS } from "./close-out.ts";
 import { isObject } from "./parse.ts";
-import { isPmCarriesRefusal, readPlannedParts } from "./pm-carries.ts";
+import {
+  isLinkedPlannedPart,
+  isPmCarriesRefusal,
+  readPlannedParts,
+} from "./pm-carries.ts";
 import { isUrgency } from "./work-order-priority.ts";
 import { workOrderFieldsProblem } from "./work-orders.ts";
 
@@ -466,4 +470,197 @@ export function pmDraftInput(fields: readonly PmDraftField[]) {
     checklist: list(1),
     parts: list(2),
   };
+}
+
+/** A site-visible catalogue part considered when matching AI-drafted PM parts (#1115). */
+export interface DraftPartCandidate {
+  id: string;
+  code: string;
+  name: string;
+  stock_unit: string;
+  manufacturer_part_number?: string | null;
+}
+
+export interface DraftPartSuggestion {
+  part_id: string;
+  part_code: string;
+  name: string;
+  stock_unit: string;
+}
+
+export type DraftPartMatch =
+  | ({
+      status: "matched";
+      matched_by:
+        | "code"
+        | "manufacturer_part_number"
+        | "name"
+        | "tokens"
+        | "linked";
+    } & DraftPartSuggestion)
+  | {
+      status: "unmatched";
+      candidates: readonly DraftPartSuggestion[];
+    };
+
+const PART_STOP_WORDS = new Set(["the", "for", "and", "with", "from", "part"]);
+
+const normalisePartText = (text: string) =>
+  text
+    .normalize("NFKC")
+    .replace(/[‐‑‒–—―−]/g, "-")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLowerCase();
+
+const codeTokensOf = (text: string): Set<string> => {
+  const matches = normalisePartText(text).match(
+    /[\p{L}\p{N}]+(?:-[\p{L}\p{N}]+)*/gu,
+  );
+  return new Set(matches ?? []);
+};
+
+const wordTokensOf = (text: string): string[] => {
+  const matches = normalisePartText(text).match(/[\p{L}\p{N}]{2,}/gu) ?? [];
+  return [...new Set(matches.filter((w) => !PART_STOP_WORDS.has(w)))];
+};
+
+const toSuggestion = (part: DraftPartCandidate): DraftPartSuggestion => ({
+  part_id: part.id,
+  part_code: part.code,
+  name: part.name,
+  stock_unit: part.stock_unit,
+});
+
+/**
+ * Deterministically matches an AI-drafted part name against the site's visible
+ * parts catalogue (#1115). Returns a match only when a single catalogue item
+ * uniquely matches by code, manufacturer part number, exact name, or full
+ * token containment; ambiguous or missing matches return `unmatched` with
+ * ranked candidates for manual selection.
+ */
+export function matchDraftPart(
+  draftedName: string,
+  catalogue: readonly DraftPartCandidate[],
+): DraftPartMatch {
+  const normDraft = normalisePartText(draftedName);
+  if (!normDraft || catalogue.length === 0)
+    return { status: "unmatched", candidates: [] };
+
+  const draftCodeTokens = codeTokensOf(draftedName);
+
+  // 1. Exact code match (full text or standalone token).
+  const byCode = catalogue.filter((part) => {
+    const code = normalisePartText(part.code);
+    return (
+      code.length >= 2 && (normDraft === code || draftCodeTokens.has(code))
+    );
+  });
+  if (byCode.length === 1 && byCode[0])
+    return {
+      status: "matched",
+      matched_by: "code",
+      ...toSuggestion(byCode[0]),
+    };
+  if (byCode.length > 1)
+    return {
+      status: "unmatched",
+      candidates: byCode.slice(0, 5).map(toSuggestion),
+    };
+
+  // 2. Exact manufacturer part number match.
+  const byMpn = catalogue.filter((part) => {
+    const mpn = part.manufacturer_part_number
+      ? normalisePartText(part.manufacturer_part_number)
+      : "";
+    return mpn.length >= 3 && (normDraft === mpn || draftCodeTokens.has(mpn));
+  });
+  if (byMpn.length === 1 && byMpn[0])
+    return {
+      status: "matched",
+      matched_by: "manufacturer_part_number",
+      ...toSuggestion(byMpn[0]),
+    };
+  if (byMpn.length > 1)
+    return {
+      status: "unmatched",
+      candidates: byMpn.slice(0, 5).map(toSuggestion),
+    };
+
+  // 3. Exact normalized name match.
+  const byName = catalogue.filter(
+    (part) => normalisePartText(part.name) === normDraft,
+  );
+  if (byName.length === 1 && byName[0])
+    return {
+      status: "matched",
+      matched_by: "name",
+      ...toSuggestion(byName[0]),
+    };
+  if (byName.length > 1)
+    return {
+      status: "unmatched",
+      candidates: byName.slice(0, 5).map(toSuggestion),
+    };
+
+  // 4. Full token-set containment (requires >= 2 tokens on the contained side).
+  const draftWords = wordTokensOf(draftedName);
+  const draftWordSet = new Set(draftWords);
+  const byTokens = catalogue.filter((part) => {
+    const partWords = wordTokensOf(part.name);
+    const partWordSet = new Set(partWords);
+    const partInDraft =
+      partWords.length >= 2 && partWords.every((w) => draftWordSet.has(w));
+    const draftInPart =
+      draftWords.length >= 2 && draftWords.every((w) => partWordSet.has(w));
+    return partInDraft || draftInPart;
+  });
+  if (byTokens.length === 1 && byTokens[0])
+    return {
+      status: "matched",
+      matched_by: "tokens",
+      ...toSuggestion(byTokens[0]),
+    };
+  if (byTokens.length > 1)
+    return {
+      status: "unmatched",
+      candidates: byTokens.slice(0, 5).map(toSuggestion),
+    };
+
+  // 5. Partial token overlap candidates (unmatched, for manual picker).
+  const ranked = catalogue
+    .map((part) => {
+      const partWords = wordTokensOf(part.name);
+      const overlap = partWords.filter(
+        (w) => w.length >= 3 && draftWordSet.has(w),
+      ).length;
+      return { part, overlap };
+    })
+    .filter((entry) => entry.overlap > 0)
+    .sort(
+      (a, b) => b.overlap - a.overlap || a.part.name.localeCompare(b.part.name),
+    )
+    .slice(0, 5)
+    .map((entry) => toSuggestion(entry.part));
+
+  return { status: "unmatched", candidates: ranked };
+}
+
+/**
+ * Keys of AI-drafted parts (`parts.*` with `ai_value !== null`) that are not
+ * cleared and still lack a catalogue item link (`part_id`). Approving a draft
+ * is blocked until each of these is linked to a catalogue item or cleared.
+ */
+export function unlinkedDraftPartKeys(
+  fields: readonly PmDraftField[],
+): PmDraftKey[] {
+  return fields
+    .filter(
+      (field) =>
+        field.key.startsWith("parts.") &&
+        field.ai_value !== null &&
+        field.value !== null &&
+        !isLinkedPlannedPart(field.value),
+    )
+    .map((field) => field.key);
 }
