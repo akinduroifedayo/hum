@@ -42,6 +42,20 @@ describe("notification settings (#413, Notifications rules 4 and 5)", () => {
     assert.ok(!NOTIFICATION_SETTING_KINDS.includes("request_decided"));
   });
 
+  it("keeps fixture-only purchasing out of personal and site settings", () => {
+    for (const kind of [
+      "purchase_request_needs_approval",
+      "purchase_plan_changed",
+    ] as const) {
+      assert.ok(!NOTIFICATION_SETTING_KINDS.includes(kind));
+      assert.equal(parseNotificationChoices({ [kind]: { push: true } }), null);
+      assert.equal(
+        parseSiteNotificationDefaults({ [kind]: { push: true, email: true } }),
+        null,
+      );
+    }
+  });
+
   it("lists due work as its own setting: inbox and push on, email off (#748 ruling)", () => {
     assert.ok(NOTIFICATION_SETTING_KINDS.includes("work_due"));
     assert.equal(

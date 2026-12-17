@@ -94,6 +94,14 @@ const eventLabels: Record<NotificationKind, string> = {
   pm_part_linked: t("session.notifications.what.pmPartLinked"),
   part_fit_linked: t("session.notifications.what.partFitLinked"),
   part_fit_removed: t("session.notifications.what.partFitRemoved"),
+  purchase_request_needs_approval: t(
+    "session.notifications.what.purchaseRequestNeedsApproval",
+  ),
+  purchase_request_decided: t(
+    "session.notifications.what.purchaseRequestDecided",
+  ),
+  purchase_order_changed: t("session.notifications.what.purchaseOrderChanged"),
+  purchase_plan_changed: t("session.notifications.what.purchasePlanChanged"),
   vendor_created: t("session.notifications.what.vendorCreated"),
   part_vendor_updated: t("session.notifications.what.partVendorUpdated"),
   part_opening_balance_posted: t(

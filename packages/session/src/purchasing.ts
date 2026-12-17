@@ -1,0 +1,150 @@
+import {
+  computeUnitPrice,
+  expectedArrivalDate,
+  formatMinor,
+  parsePriceToMinor,
+} from "./vendors.ts";
+
+export const MAX_PURCHASE_UNITS = 99_999_999_999;
+
+export interface PurchaseOffer {
+  vendor_id: string;
+  pack_size: number;
+  whole_pack_only: boolean;
+  last_price: string;
+  lead_time_days: number | null;
+}
+
+export interface PurchaseTerms {
+  vendor_id: string;
+  pack_size: number;
+  whole_pack_only: boolean;
+  pack_price: string;
+  unit_price: string | null;
+  unit_price_exact: boolean;
+  packs: number | null;
+  stock_units: number;
+  total_minor: string;
+  total_cost: string;
+  expected_date: string | null;
+}
+
+export function purchaseTerms(
+  offer: PurchaseOffer,
+  units: number,
+  orderDate: string,
+  roundUp: boolean,
+): PurchaseTerms | null {
+  if (!Number.isSafeInteger(units) || units < 1 || units > MAX_PURCHASE_UNITS)
+    return null;
+  if (!Number.isSafeInteger(offer.pack_size) || offer.pack_size < 1)
+    return null;
+  const packs = offer.whole_pack_only
+    ? Math.ceil(units / offer.pack_size)
+    : null;
+  const stockUnits = packs === null ? units : packs * offer.pack_size;
+  if ((!roundUp && stockUnits !== units) || stockUnits > MAX_PURCHASE_UNITS)
+    return null;
+  const price = parsePriceToMinor(offer.last_price);
+  if (price === null) return null;
+  const size = BigInt(offer.pack_size);
+  const numerator = price * BigInt(stockUnits);
+  // Round the full line once, half up. The displayed unit price is informational.
+  const total = (2n * numerator + size) / (2n * size);
+  return {
+    vendor_id: offer.vendor_id,
+    pack_size: offer.pack_size,
+    whole_pack_only: offer.whole_pack_only,
+    pack_price: formatMinor(price),
+    ...computeUnitPrice(offer.last_price, offer.pack_size),
+    packs,
+    stock_units: stockUnits,
+    total_minor: total.toString(),
+    total_cost: formatMinor(total),
+    expected_date: expectedArrivalDate(orderDate, offer.lead_time_days),
+  };
+}
+
+export function purchaseIncrease(
+  before: PurchaseTerms,
+  after: PurchaseTerms,
+): boolean {
+  return (
+    before.vendor_id !== after.vendor_id ||
+    after.stock_units > before.stock_units ||
+    BigInt(after.total_minor) > BigInt(before.total_minor) ||
+    BigInt(after.pack_price.replace(".", "")) * BigInt(before.pack_size) >
+      BigInt(before.pack_price.replace(".", "")) * BigInt(after.pack_size)
+  );
+}
+
+/** An absent ceiling covers no amount when limits are on. */
+export function purchaseLimitCovers(
+  enabled: boolean,
+  ceiling: bigint | null,
+  ...totals: readonly string[]
+): boolean {
+  return (
+    !enabled ||
+    (ceiling !== null && totals.every((total) => BigInt(total) <= ceiling))
+  );
+}
+
+export function purchaseDemand(input: {
+  available: number;
+  onOrder: number;
+  pending: number;
+  shortages: number;
+  minimum: number;
+  maximum: number;
+}) {
+  const { available, onOrder, pending, shortages, minimum, maximum } = input;
+  const needed = Math.max(0, maximum + shortages - available - onOrder);
+  return {
+    below_minimum: available < minimum,
+    needed,
+    pending,
+    remaining: Math.max(0, needed - pending),
+  };
+}
+
+export function purchaseProjection(
+  available: number,
+  onOrder: number,
+  pending: number,
+  shortages: number,
+  maximum: number,
+  purchased: number,
+) {
+  const projected = available + onOrder + pending + purchased - shortages;
+  return {
+    projected_available: projected,
+    excess_over_maximum: Math.max(0, projected - maximum),
+  };
+}
+
+export type PurchaseRequestStatus = "pending" | "approved" | "rejected";
+export type PurchaseOrderStatus =
+  | "pending"
+  | "approved"
+  | "rejected"
+  | "dispatched";
+export type PurchaseDecision = "approve" | "reject";
+
+export interface PurchaseJob {
+  work_order_id: string;
+  units: number;
+}
+
+export interface NewPurchaseRequest {
+  part_bin_id: string;
+  part_vendor_id: string;
+  units: number;
+  jobs: readonly PurchaseJob[];
+}
+
+export interface PurchaseOrderEdit {
+  part_vendor_id?: string;
+  units?: number;
+  expected_date?: string | null;
+}

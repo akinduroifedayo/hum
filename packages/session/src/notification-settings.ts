@@ -27,10 +27,16 @@ import {
  * on-the-spot Safety at any hour. A held push stays in the inbox.
  */
 
-/** The events a person chooses for: every one that makes an inbox row (rule 4). */
+/** The events a person chooses for: every live event that makes an inbox row (rule 4). */
 export const NOTIFICATION_SETTING_KINDS: readonly NotificationKind[] = (
   Object.keys(NOTIFICATION_EVENTS) as NotificationKind[]
-).filter(makesNotification);
+).filter(
+  // Fixture-only purchasing must not expose preferences on live sites (#1110).
+  (kind) =>
+    makesNotification(kind) &&
+    kind !== "purchase_request_needs_approval" &&
+    kind !== "purchase_plan_changed",
+);
 
 /** Events the any-hour opt-in lets through quiet hours and off shifts (rule 5). */
 export const ANY_HOUR_KINDS: readonly NotificationKind[] = [

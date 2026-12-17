@@ -59,6 +59,7 @@ import { createPmIntervalProposalsService } from "./pm-interval-proposal.ts";
 import { createRoutesService } from "./pm-routes.ts";
 import { sweepPmSummaries } from "./pm-summary.ts";
 import { createPmsService, runPmSweep } from "./pms.ts";
+import { createPurchasingService } from "./purchasing.ts";
 import { createHttpRelayClient, createPushService } from "./push.ts";
 import { siteHasMail } from "./push-rules.ts";
 import { createRequestSuggestions } from "./request-suggestions.ts";
@@ -169,7 +170,11 @@ if (relayUrl && !relayKey)
   console.error(
     "HUM_PUSH_RELAY_URL is set without HUM_PUSH_RELAY_KEY: no pushes.",
   );
-const notifications = createNotificationsService({ pool });
+const purchasing = createPurchasingService({ pool });
+const notifications = createNotificationsService({
+  pool,
+  purchaseNoticeAccess: purchasing.canReadNotice,
+});
 
 // Email (#413, Notifications rule 8) goes through each site's own mail
 // service (#684), whose password and queued messages are sealed with
@@ -250,6 +255,7 @@ const services = databaseUrl
       assets: createAssetsService({ pool, proofs: nameplateProofs }),
       parts: createPartsService({ pool }),
       vendors: createVendorsService({ pool }),
+      purchasing,
       openingBalances: createOpeningBalancesService({ pool }),
       audit: createAuditService({ pool }),
       conflicts: createConflictsService({ pool }),
@@ -488,6 +494,7 @@ const dispatchNotifications = async () => {
   try {
     await dispatchEvents(pool, {
       mailer: notificationMailer,
+      purchaseNoticeAccess: purchasing.canReadNotice,
       ...(push && { enqueuePush: push.enqueue }),
     });
   } catch (err) {
