@@ -604,6 +604,8 @@ export const session = {
     "Add and edit parts, storerooms, bins and placements",
   "session.roles.permissions.editSharedParts.specLabel":
     "Add and edit shared catalogue parts",
+  "session.roles.permissions.bookOpeningBalances.specLabel":
+    "Book opening stock balances",
   "session.roles.permissions.printQrLabels.specLabel": "Print QR labels",
   "session.roles.permissions.seeAuditTrail.specLabel":
     "See the audit trail on a record",
@@ -919,6 +921,7 @@ export const session = {
   "session.code-words.auditActivity.details": "Details",
   "session.code-words.auditActivity.comments": "Comments",
   "session.code-words.auditActivity.placements": "Placements",
+  "session.code-words.auditActivity.openingBalances": "Opening balances",
   "session.comments.guest": "Guest",
   "session.comments.crewSize": {
     one: "{count} person",
@@ -1071,6 +1074,8 @@ export const session = {
   "session.notifications.what.agentReadOnlyOff": "Agent read-only switched off",
   "session.notifications.what.partCreated": "Part added to catalogue",
   "session.notifications.what.partPlaced": "Part placed in bin",
+  "session.notifications.what.partOpeningBalancePosted":
+    "Opening stock balance booked",
   "session.agentProposals.field.title": "Title",
   "session.agentProposals.field.workType": "Work type",
   "session.agentProposals.field.subType": "Sub-type",
