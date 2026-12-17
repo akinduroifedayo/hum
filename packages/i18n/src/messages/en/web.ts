@@ -3,6 +3,8 @@ import type { Catalog } from "../../index.ts";
 // English words for the web surface, keyed "web.<area>.<what>". Keys never
 // change meaning: give changed words a new key so translations can't go stale.
 export const web = {
+  "web.purchases.exampleManager": "Casey",
+  "web.purchases.needsApproval": "Needs approval",
   "web.documents-copy.words.partFile": "Part · {name} · {file}",
   "web.comments.photo": "Comment photo",
   "web.comments.uploading": "Uploading",

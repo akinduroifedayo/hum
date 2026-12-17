@@ -4,11 +4,13 @@ import {
   currentSite,
   mayHere,
   notificationSettingsCopy,
+  purchaseCopy,
   roleName,
   type Session,
 } from "@hum/session";
 import {
   type CSSProperties,
+  Fragment,
   type KeyboardEvent,
   type ReactNode,
   type RefObject,
@@ -701,7 +703,32 @@ export function Dock({
         </DockButton>
         <ul className="dock-modules">
           {modules.map((m, i) => (
-            <li key={m.id}>{tile(moduleAt(m), i + 1)}</li>
+            <Fragment key={m.id}>
+              <li>{tile(moduleAt(m), i + 1)}</li>
+              {import.meta.env.DEV &&
+                m.id === "parts" &&
+                typeof window !== "undefined" &&
+                new URLSearchParams(window.location.search).get("purchases") ===
+                  "fixture" && (
+                  <li>
+                    {tile(
+                      {
+                        key: "purchase-fixture",
+                        label: purchaseCopy.title,
+                        icon: "part",
+                        current: false,
+                        unbuilt: false,
+                        tooltip: {
+                          title: purchaseCopy.title,
+                          badge: purchaseCopy.fixture,
+                        },
+                        go: () => window.location.assign("/purchases.html"),
+                      },
+                      i + 2,
+                    )}
+                  </li>
+                )}
+            </Fragment>
           ))}
         </ul>
         <div className="dock-bottom">

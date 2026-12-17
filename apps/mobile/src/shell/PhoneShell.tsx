@@ -7,6 +7,7 @@ import {
   humMarkTiles,
   type LabelRecord,
   mayHere,
+  purchaseCopy,
   type Session,
   siteToday,
   UNDO_MS,
@@ -19,7 +20,14 @@ import {
   shadows,
   spacing,
 } from "@hum/tokens";
-import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import {
+  type ReactNode,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   AccessibilityInfo,
   Animated,
@@ -81,6 +89,10 @@ import { useReadUndo } from "../inbox/use-read-undo.ts";
 import { type AssetsData, AssetsTab, useAssets } from "../locations/AssetsTab";
 import type { PartsApi } from "../parts/api.ts";
 import { stockCopy } from "../parts/copy.ts";
+import {
+  PurchaseFixtureScreen,
+  PurchaseHarness,
+} from "../parts/PurchaseFixtureScreen";
 import { AssetSparePartsSection } from "../parts/SparePartsSection";
 import { StockScreen } from "../parts/StockScreen";
 import { PM_COMPLIANCE_START } from "../pm-compliance/model.ts";
@@ -1953,8 +1965,40 @@ function Frame({
     }
   };
   // `More`: the tabs that overflowed the bar, `Inbox` first (#857).
+  const harness = useContext(PurchaseHarness);
+  const purchaseScope =
+    (harness
+      ? harness.port.siteId === site.id &&
+        harness.personId === workOrders?.personId &&
+        held.includes("Storekeeper")
+      : __DEV__ && process.env.EXPO_PUBLIC_HUM_PURCHASE_FIXTURE === "1") &&
+    !guest &&
+    !session.guest &&
+    workOrders?.personId &&
+    held.some(
+      (role) =>
+        role === "Storekeeper" || role === "Manager" || role === "Admin",
+    )
+      ? JSON.stringify([workOrders.personId, site.id, held])
+      : null;
+  const [purchaseOpen, setPurchaseOpen] = useState<string | null>(null);
+  useEffect(() => {
+    if (purchaseOpen && (purchaseOpen !== purchaseScope || tab !== "more"))
+      setPurchaseOpen(null);
+  }, [purchaseOpen, purchaseScope, tab]);
+  useEffect(() => {
+    if (!harness) return;
+    harness.open(
+      purchaseScope
+        ? () => {
+            setTab("more");
+            setPurchaseOpen(purchaseScope);
+          }
+        : null,
+    );
+  }, [harness, purchaseScope]);
   const moreRows =
-    layout.more.length > 0 || pms ? (
+    layout.more.length > 0 || pms || purchaseScope ? (
       <SheetSection title={null} first>
         {layout.more.map((id) => {
           const badge = id === "inbox" && tabBadge ? tabBadge : null;
@@ -1981,6 +2025,13 @@ function Frame({
             />
           );
         })}
+        {purchaseScope ? (
+          <SheetButton
+            label={purchaseCopy.title}
+            icon={<IconTile name="part" />}
+            onPress={() => setPurchaseOpen(purchaseScope)}
+          />
+        ) : null}
         {pms ? (
           <SheetButton
             label={pmCopy.title}
@@ -2029,6 +2080,15 @@ function Frame({
         },
       ]}
     >
+      {purchaseScope ? (
+        <PurchaseFixtureScreen
+          key={purchaseScope}
+          port={harness?.port}
+          visible={tab === "more" && purchaseOpen === purchaseScope}
+          online={status.connection === "online"}
+          close={() => setPurchaseOpen(null)}
+        />
+      ) : null}
       <View
         style={[
           styles.fill,

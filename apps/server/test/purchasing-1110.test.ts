@@ -1,143 +1,35 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createRecord, updateRecord, withActor } from "@hum/db";
+import { updateRecord, withActor } from "@hum/db";
+import { purchaseFixture, purchaseWrites } from "@hum/session";
 import { SYNC_REGISTRY } from "@hum/sync";
 import type { NotificationPage } from "../src/notification-inbox.ts";
 import { dispatchEvents } from "../src/notifications.ts";
-import {
-  createPurchasingService,
-  type PurchasingPolicy,
-} from "../src/purchasing.ts";
+import { createPurchasingService } from "../src/purchasing.ts";
 import type { purchaseView } from "../src/purchasing-data.ts";
-import { purchasingFixture } from "../src/purchasing-fixture.ts";
-import { startSyncHarness } from "./sync-harness.ts";
+
+import { purchasePhoneData } from "./purchase-phone-data.ts";
 
 type PurchaseResponse = { request: Awaited<ReturnType<typeof purchaseView>> };
 
 test("purchase approvals, history, live access and fixture dispatch follow the site", async () => {
-  const { configure, policy: sitePolicy } = purchasingFixture();
-  const policy: PurchasingPolicy = {
-    ...sitePolicy,
-    demand: () => ({ minimum: 5, maximum: 15, shortages: 0 }),
-  };
-  const h = await startSyncHarness({
-    purchasing: {
-      policy,
-      fixtureDispatch: true,
-      now: () => new Date("2028-02-28T12:00:00Z"),
-    },
-  });
+  const {
+    h,
+    configure,
+    policy,
+    buyer,
+    editor,
+    admin,
+    backup,
+    reviewer,
+    lead,
+    outsider,
+    site,
+    other,
+    fixture,
+    rules,
+  } = await purchasePhoneData();
   try {
-    const editor = await h.person("Example Purchasing Editor");
-    const buyer = await h.person("Example Purchasing Buyer");
-    const admin = await h.person("Example Site Admin");
-    const backup = await h.person("Example Escalation Manager");
-    const reviewer = await h.person("Example Purchasing Reviewer");
-    const lead = await h.person("Example Job Lead");
-    const outsider = await h.person("Example Other Site Buyer");
-    const site = await h.createSite(
-      "Example Valve Works",
-      [buyer, editor],
-      ["Storekeeper", "Manager"],
-    );
-    const other = await h.createSite(
-      "Example Gasket Works",
-      [outsider],
-      ["Storekeeper"],
-    );
-
-    const fixture = await withActor(h.pool, h.admin, async (tx) => {
-      await createRecord(tx, "site_member", {
-        site_id: site.id,
-        person_id: admin,
-        roles: ["Admin"],
-      });
-      await createRecord(tx, "site_member", {
-        site_id: site.id,
-        person_id: backup,
-        roles: ["Manager"],
-      });
-      const member = await createRecord(tx, "site_member", {
-        site_id: site.id,
-        person_id: reviewer,
-        roles: ["Manager"],
-      });
-      await createRecord(tx, "site_member", {
-        site_id: site.id,
-        person_id: lead,
-        roles: ["Technician"],
-      });
-      const room = await createRecord(tx, "storeroom", {
-        site_id: site.id,
-        name: "Seal Store",
-      });
-      const bin = await createRecord(tx, "storeroom_bin", {
-        site_id: site.id,
-        storeroom_id: room.id,
-        name: "Seal Rack",
-      });
-      const part = await createRecord(tx, "part", {
-        organisation_id: site.organisation_id,
-        site_id: site.id,
-        name: "Return Seal",
-        stock_unit: "each",
-      });
-      const placement = await createRecord(tx, "part_bin", {
-        site_id: site.id,
-        storeroom_id: room.id,
-        bin_id: bin.id,
-        part_id: part.id,
-        on_hand: 10,
-        reserved: 7,
-        on_order: 4,
-      });
-      async function offer(name: string) {
-        const vendor = await createRecord(tx, "vendor", {
-          site_id: site.id,
-          organisation_id: site.organisation_id,
-          name,
-        });
-        return createRecord(tx, "part_vendor", {
-          site_id: site.id,
-          part_id: part.id,
-          vendor_id: vendor.id,
-          pack_size: 12,
-          whole_pack_only: true,
-          last_price: "60.00",
-          lead_time_days: 2,
-        });
-      }
-      const first = await offer("Example Seal Trade");
-      const second = await offer("Example Spares Supply");
-      const place = await createRecord(tx, "location", {
-        site_id: site.id,
-        name: "Seal Line",
-      });
-      const job = await createRecord(tx, "work_order", {
-        site_id: site.id,
-        location_id: place.id,
-        title: "Check the return seal",
-        work_type: "corrective",
-        urgency: "normal",
-        priority: 3,
-        target_from: "2028-02-28T12:00:00Z",
-        finish_by: "2028-03-06T12:00:00Z",
-      });
-      await updateRecord(tx, "work_order", job.id, { lead_id: lead });
-      return { member, placement, first, second, job };
-    });
-
-    const rules = { primary: reviewer, escalation: backup };
-    assert.equal(await configure(h.pool, buyer, site.id, rules), false);
-    assert.equal(await configure(h.pool, admin, other.id, rules), false);
-    assert.equal(
-      await configure(h.pool, admin, site.id, {
-        ...rules,
-        escalation: outsider,
-      }),
-      false,
-    );
-    assert.equal(await configure(h.pool, admin, site.id, rules), true);
     const tokens = new Map<string, string>();
     async function request<T>(
       person: string,
@@ -584,6 +476,69 @@ test("purchase approvals, history, live access and fixture dispatch follow the s
     );
     assert.equal(audit.rows.at(-1)?.created_by, buyer);
     assert.equal(audit.rows.at(-1)?.action, "update");
+
+    // Exercise the same command adapter used by both fixture screens. Actors
+    // come from separate signed-in harness sessions, never from request JSON.
+    const client = purchaseFixture(false);
+    let person = buyer;
+    let savedId = "";
+    const writes = purchaseWrites(client, {
+      siteId: site.id,
+      binId: fixture.placement.id,
+      jobId: fixture.job.id,
+      offerIds: new Map([["north-box", fixture.first.id]]),
+      async request(url, method, body) {
+        const status =
+          method === "POST" && (url === root || url.endsWith("/order"))
+            ? 201
+            : 200;
+        const saved = (
+          await request<PurchaseResponse>(person, url, status, method, body)
+        ).request;
+        savedId = saved.id;
+        return saved;
+      },
+    });
+    function selected() {
+      const row = client.rows[0];
+      assert.ok(row);
+      return row;
+    }
+    assert.ok(
+      await writes.submit({ ...client.draft(), jobUnits: "2" }),
+      client.notice,
+    );
+    assert.equal(selected().quote.terms.expected_date, "2028-03-01");
+    await dispatch();
+    assert.equal(await notices(reviewer, savedId), 1);
+    person = reviewer;
+    client.as("Manager");
+    assert.ok(await writes.act(selected(), "approve"), client.notice);
+    person = buyer;
+    client.as("Storekeeper");
+    assert.ok(await writes.act(selected(), "create"), client.notice);
+    const old = selected();
+    assert.ok(
+      await writes.act(old, "edit", { ...client.draft(old), units: "24" }),
+      client.notice,
+    );
+    assert.equal(selected().status, "pending");
+    assert.equal(await writes.act(old, "dispatch"), false);
+    await dispatch();
+    assert.equal(await notices(reviewer, savedId), 2);
+    person = reviewer;
+    client.as("Manager");
+    assert.ok(await writes.act(selected(), "approve"), client.notice);
+    person = buyer;
+    client.as("Storekeeper");
+    assert.ok(await writes.act(selected(), "dispatch"), client.notice);
+    const persisted = (
+      await request<PurchaseResponse>(buyer, root + "/" + savedId, 200)
+    ).request;
+    assert.equal(persisted.order?.status, "dispatched");
+    assert.equal(persisted.order?.version, selected().version);
+    assert.equal(persisted.history.length, selected().history.length);
+    assert.equal((await stock()).on_order, "52.000");
   } finally {
     await h.close();
   }
