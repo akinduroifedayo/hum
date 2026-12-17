@@ -2077,6 +2077,7 @@ export function Shell({
               session={session}
               personId={assetTypes.identity.personId}
               api={workOrders.api}
+              reservationClient={partsApi?.reservations}
               triage={workOrders.triage}
               assets={assets.rows}
               assetTypes={assets.assetTypes}

@@ -1,4 +1,5 @@
 import { t } from "@hum/i18n/mobile";
+import type { ReservationClient, ReservationSource } from "@hum/session";
 import {
   type Action,
   type AssetDowntime,
@@ -267,6 +268,7 @@ import {
   withLead,
   workerChoices,
 } from "./model.ts";
+import { PartsRequired, useLiveReservations } from "./PartsRequired";
 import { PlannerWeekScreen } from "./PlannerWeekScreen";
 import {
   CheckpointScreen,
@@ -336,6 +338,9 @@ export interface WorkAssetRef {
 }
 
 export interface PhoneWorkOrders {
+  reservationClient?: ReservationClient;
+  refreshReservations?: () => void;
+  reservations?: ReservationSource;
   today: {
     onTheSpot?: {
       siteId: string;
@@ -871,6 +876,16 @@ function WorkOrderPage({
 }) {
   const { colors, platform, fontScale, reduceMotion } = useShell();
   const status = useShellStatus();
+  const liveReservations = useLiveReservations(
+    data.reservations ? undefined : data.reservationClient,
+    data.may("readSiteRecords") ? order.id : undefined,
+    order.site_id,
+    data.personId,
+    status.connection === "online",
+    data.orders,
+    data.refreshReservations,
+  );
+  const reservations = data.reservations ?? liveReservations;
   const ios = platform === "ios";
   const large = fontScale >= largeTextScale;
   const [step, setStep] = useState<Step>({ kind: openHold ? "hold" : "page" });
@@ -1952,6 +1967,24 @@ function WorkOrderPage({
           onSetBack={(check) => setStep({ kind: "setBack", check })}
           onChoose={() => setStep({ kind: "checks" })}
         />
+        {reservations && (
+          <PartsRequired
+            key={[
+              order.id,
+              reservations.siteId,
+              reservations.viewerId ?? reservations.revision,
+              status.connection,
+              data.may("reserveParts"),
+              data.may("movePartReservations"),
+              data.may("readSiteRecords"),
+            ].join("-")}
+            source={reservations}
+            order={order}
+            may={data.may}
+            online={status.connection === "online"}
+            open={(id) => onOpen({ kind: "page", id })}
+          />
+        )}
         <Group title={words.followUps}>
           {followUps.length ? (
             followUps.map((other) => (

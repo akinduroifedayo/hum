@@ -1,0 +1,373 @@
+import { t } from "@hum/i18n/session";
+import {
+  pendingReservations,
+  type ReservationClient,
+  ReservationEditor,
+  type ReservationHost,
+  type ReservationSource,
+  reservationAccess,
+  reservationResultLink,
+  reservationRows,
+} from "@hum/session";
+import { spacing } from "@hum/tokens";
+import { useEffect, useReducer, useState } from "react";
+import { KeyboardAvoidingView, Modal, ScrollView, View } from "react-native";
+import { PrimaryButton, TextButton } from "../auth/ui";
+import { useTopInset } from "../shell/frame";
+import { Icon } from "../shell/icons";
+import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
+import { HumText, useShell } from "../shell/ui";
+import { SheetHeader } from "../sites/ui";
+import { Choice, Input } from "./WorkOrdersScreen";
+
+export function PartsRequired(host: ReservationHost) {
+  const { colors } = useShell();
+  const [draft, setEditor] = useState<ReservationEditor | null>(null);
+  const [saved, setSaved] = useState<string | null>(null);
+  const [menu, setMenu] = useState<string | null>(null);
+  const access = reservationAccess(host);
+  if (!access) return null;
+  const recovered = draft?.recover(host);
+  const editor = recovered ?? draft;
+  if (recovered) setEditor(recovered);
+  if (host.source.failed)
+    return (
+      <View>
+        <HumText type="body" color={colors.textSecondary}>
+          {t("session.reservations.failed")}
+        </HumText>
+        <TextButton
+          label={t("session.reservations.refresh")}
+          onPress={host.source.refresh}
+        />
+      </View>
+    );
+  const rows = reservationRows(access);
+  const link = reservationResultLink(host, saved);
+  return (
+    <View style={{ gap: spacing.sm }}>
+      <HumText
+        type="body"
+        accessibilityRole="header"
+        color={colors.textSecondary}
+      >
+        {t("session.reservations.title")}
+      </HumText>
+      {!host.online && (
+        <HumText color={colors.textPrimary} type="body">
+          {t("session.reservations.offline")}
+        </HumText>
+      )}
+      {!rows ? (
+        <View
+          accessible
+          accessibilityLabel={t("session.reservations.loading")}
+          style={{
+            height: 20,
+            width: "72%",
+            backgroundColor: colors.textSecondary,
+            opacity: 0.15,
+          }}
+        />
+      ) : rows.length === 0 ? (
+        <HumText color={colors.textPrimary} type="body">
+          {t("session.reservations.empty")}
+        </HumText>
+      ) : (
+        rows.map((row) => (
+          <View key={row.id} style={{ gap: spacing.sm }}>
+            <HumText color={colors.textPrimary} type="body">
+              {row.name}
+            </HumText>
+            <View style={{ flexDirection: "row", gap: spacing.sm }}>
+              {row.warning && (
+                <Icon name="warning" size={16} color={colors.amberText} />
+              )}
+              <View style={{ flex: 1 }}>
+                <HumText
+                  color={colors.textPrimary}
+                  accessibilityLiveRegion="polite"
+                  type="body"
+                >
+                  {row.cover}
+                </HumText>
+              </View>
+            </View>
+            {row.allocations.map((a) => (
+              <HumText type="body" key={a.id} color={colors.textSecondary}>
+                {a.text}
+              </HumText>
+            ))}
+            {row.allocations.some((a) => a.move) && (
+              <TextButton
+                align="start"
+                label={t("session.reservations.actions", { part: row.name })}
+                onPress={() => setMenu(menu === row.id ? null : row.id)}
+              />
+            )}
+            {menu === row.id &&
+              row.allocations.map(
+                (a) =>
+                  a.move && (
+                    <TextButton
+                      align="start"
+                      key={a.id}
+                      label={a.move}
+                      onPress={() =>
+                        setEditor(new ReservationEditor(host, a.id))
+                      }
+                    />
+                  ),
+              )}
+          </View>
+        ))
+      )}
+      {access.reserve && (
+        <TextButton
+          align="start"
+          label={t("session.reservations.reserve")}
+          onPress={() => setEditor(new ReservationEditor(host, null))}
+        />
+      )}
+      {saved !== null && (
+        <HumText
+          color={colors.textPrimary}
+          accessibilityLiveRegion="polite"
+          type="body"
+        >
+          {t("session.reservations.done")}
+        </HumText>
+      )}
+      {saved && link ? (
+        <TextButton label={link} onPress={() => host.open(saved)} />
+      ) : null}
+      {editor &&
+        editor.host.source.revision === host.source.revision &&
+        (editor.sourceId ? access.move : access.reserve) && (
+          <ReservationSheet
+            editor={editor}
+            close={() => setEditor(null)}
+            saved={(id) => {
+              setSaved(id);
+              setEditor(null);
+              setMenu(null);
+              host.source.refresh();
+            }}
+          />
+        )}
+    </View>
+  );
+}
+
+function ReservationSheet({
+  editor,
+  close,
+  saved,
+}: {
+  editor: ReservationEditor;
+  close: () => void;
+  saved: (id: string) => void;
+}) {
+  const { colors, platform, reduceMotion } = useShell();
+  const top = useTopInset();
+  const [, render] = useReducer((n) => n + 1, 0);
+  const view = editor.view;
+  if (!view) return null;
+  const locked = editor.busy || editor.uncertain;
+  const cancel = () => {
+    if (!locked) close();
+  };
+  const submit = async () => {
+    if (editor.stale) {
+      const pending = editor.refreshReview();
+      render();
+      await pending;
+      render();
+      return;
+    }
+    const pending = editor.submit();
+    render();
+    const result = await pending;
+    if (result)
+      saved(
+        result.kind === "reserve_part" ? "" : result.destination_work_order_id,
+      );
+    else render();
+  };
+  return (
+    <Modal
+      animationType={reduceMotion ? "none" : "slide"}
+      presentationStyle={platform === "ios" ? "formSheet" : "fullScreen"}
+      onRequestClose={cancel}
+    >
+      <KeyboardAvoidingView
+        behavior="padding"
+        style={{
+          flex: 1,
+          backgroundColor: colors.canvas,
+          paddingTop: platform === "ios" ? spacing.sm : top,
+        }}
+      >
+        <SheetHeader
+          title={view.title}
+          cancel={t("session.reservations.cancel")}
+          close={t("session.reservations.cancel")}
+          fullScreen
+          onClose={cancel}
+        />
+        <PinnedBarScope
+          bar={
+            <PinnedActionBar>
+              <PrimaryButton
+                label={
+                  editor.stale
+                    ? t("session.reservations.refresh")
+                    : editor.uncertain
+                      ? t("session.reservations.check")
+                      : view.action
+                }
+                loading={editor.busy}
+                disabled={!view.command || editor.busy}
+                onPress={() => void submit()}
+              />
+            </PinnedActionBar>
+          }
+        >
+          {(clearance) => (
+            <ScrollView
+              keyboardShouldPersistTaps="handled"
+              contentContainerStyle={{
+                gap: spacing.sm,
+                padding: spacing.md,
+                paddingBottom: clearance ?? spacing.md,
+              }}
+            >
+              {view.options.length > 0 && (
+                <Choice<string>
+                  label={view.field}
+                  value={editor.choice}
+                  placeholder={t("session.reservations.choose")}
+                  disabled={locked}
+                  options={view.options}
+                  onChange={(v) => {
+                    editor.select(v);
+                    render();
+                  }}
+                />
+              )}
+              {view.unit && (
+                <Input
+                  label={t("session.reservations.qty", { unit: view.unit })}
+                  value={editor.quantity}
+                  keyboard="decimal-pad"
+                  editable={!locked}
+                  onChange={(v) => {
+                    editor.quantity = v;
+                    render();
+                  }}
+                />
+              )}
+              {view.details.map((d, i) => (
+                <HumText
+                  color={colors.textPrimary}
+                  type="body"
+                  key={`${d}-${i}`}
+                >
+                  {d}
+                </HumText>
+              ))}
+              {view.warning && (
+                <HumText type="body" color={colors.amberText}>
+                  {t("session.reservations.warning")}
+                </HumText>
+              )}
+              {(editor.stale || editor.refreshed) && (
+                <HumText
+                  accessibilityLiveRegion="polite"
+                  color={colors.textPrimary}
+                  type="body"
+                >
+                  {t(
+                    editor.stale
+                      ? "session.reservations.retry"
+                      : "session.reservations.refreshed",
+                  )}
+                </HumText>
+              )}
+              {editor.uncertain && (
+                <HumText color={colors.textPrimary} type="body">
+                  {t("session.reservations.uncertain")}
+                </HumText>
+              )}
+            </ScrollView>
+          )}
+        </PinnedBarScope>
+      </KeyboardAvoidingView>
+    </Modal>
+  );
+}
+
+export function useLiveReservations(
+  client: ReservationClient | undefined,
+  orderId: string | undefined,
+  siteId: string,
+  personId: string,
+  online: boolean,
+  orders: ReservationSource["accessibleOrders"],
+  changed?: () => void,
+) {
+  const [epoch, reload] = useReducer((n) => n + 1, 0);
+  const [loaded, setLoaded] = useState<{
+    client: ReservationClient;
+    personId: string;
+    source: ReservationSource;
+  }>();
+  useEffect(() => {
+    if (!client || !orderId) {
+      setLoaded(undefined);
+      return;
+    }
+    if (!online) return;
+    const abort = new AbortController();
+    const refresh = () => reload();
+    const put = (source: ReservationSource) => {
+      if (abort.signal.aborted) return;
+      // Refresh only the reservation data. A page reload would close the sheet.
+      setLoaded({
+        client,
+        personId,
+        source: {
+          ...source,
+          async refreshReview() {
+            const next = await client(siteId, orderId, abort.signal, refresh);
+            put(next);
+          },
+        },
+      });
+    };
+    put(pendingReservations(siteId, orderId, refresh));
+    void client(siteId, orderId, abort.signal, refresh).then(put, () =>
+      put({ ...pendingReservations(siteId, orderId, refresh), failed: true }),
+    );
+    return () => abort.abort();
+  }, [client, orderId, siteId, personId, online, epoch]);
+  if (!client || !orderId) return undefined;
+  if (
+    !loaded ||
+    loaded.client !== client ||
+    loaded.personId !== personId ||
+    loaded.source.siteId !== siteId ||
+    loaded.source.orderId !== orderId
+  )
+    return pendingReservations(siteId, orderId, reload);
+  return {
+    ...loaded.source,
+    viewerId: personId,
+
+    accessibleOrders: orders,
+    refresh: () => {
+      reload();
+      changed?.();
+    },
+  };
+}

@@ -1,0 +1,188 @@
+import { parsePartReservationCommand } from "./part-reservation-command.ts";
+import type { PartBinView, PartSummary } from "./parts.ts";
+import { isReady, type Readiness } from "./work-order-readiness.ts";
+
+export interface ReservationLine {
+  id: string;
+  work_order_id: string;
+  part_bin_id: string;
+  requested: number;
+  picked: number;
+  reserved: number;
+  shortage: number;
+}
+
+type Bin = Pick<PartBinView, "id" | "bin_name" | "storeroom_name">;
+type CatalogPart = Pick<PartSummary, "id" | "code" | "name" | "stock_unit"> & {
+  storerooms: readonly { bins: readonly Bin[] }[];
+};
+
+function cover(lines: readonly ReservationLine[]) {
+  let required = 0;
+  let shortage = 0;
+  for (const line of lines) {
+    required += Math.round(line.requested * 1000);
+    shortage += Math.round(line.shortage * 1000);
+  }
+  return {
+    required: required / 1000,
+    covered: (required - shortage) / 1000,
+    shortage: shortage / 1000,
+  };
+}
+
+export function partsRequired(
+  lines: readonly ReservationLine[] | null,
+  catalog: readonly CatalogPart[],
+) {
+  if (!lines) return null;
+  const locations = new Map(
+    catalog.flatMap((part) =>
+      part.storerooms.flatMap((room) =>
+        room.bins.map((bin) => [bin.id, { part, bin }] as const),
+      ),
+    ),
+  );
+  const groups = new Map<
+    string,
+    {
+      part: CatalogPart;
+      lines: ReservationLine[];
+      allocations: {
+        id: string;
+        storeroom: string;
+        bin: string;
+        movable: number;
+        picked: number;
+      }[];
+    }
+  >();
+  for (const line of lines) {
+    const location = locations.get(line.part_bin_id);
+    if (!location) return null;
+    const { part, bin } = location;
+    let group = groups.get(part.id);
+    if (!group) {
+      group = { part, lines: [], allocations: [] };
+      groups.set(part.id, group);
+    }
+    group.lines.push(line);
+    group.allocations.push({
+      id: line.id,
+      storeroom: bin.storeroom_name,
+      bin: bin.bin_name,
+      movable: line.reserved,
+      picked: line.picked,
+    });
+  }
+  return Array.from(groups.values(), ({ part, lines, allocations }) => ({
+    id: part.id,
+    name: part.name,
+    code: part.code,
+    unit: part.stock_unit,
+    ...cover(lines),
+    allocations,
+  }));
+}
+
+export function reserveReview(
+  bin: Pick<PartBinView, "id" | "available">,
+  quantity: number,
+  reservation_id: string,
+) {
+  const command = parsePartReservationCommand({
+    kind: "reserve_part",
+    part_bin_id: bin.id,
+    quantity,
+    reservation_id,
+  });
+  if (!command || !Number.isFinite(bin.available) || bin.available < 0)
+    return null;
+  return {
+    command,
+    shortage:
+      Math.max(
+        0,
+        Math.round(command.quantity * 1000) - Math.round(bin.available * 1000),
+      ) / 1000,
+  };
+}
+
+interface Job {
+  id: string;
+  readiness: Readiness;
+  reservations: readonly ReservationLine[];
+}
+interface Snapshot {
+  work_orders: readonly Job[];
+}
+
+function state(job: Job, bins: Set<string>) {
+  return {
+    ...cover(job.reservations.filter((r) => bins.has(r.part_bin_id))),
+    ready: isReady(job.readiness),
+    partsKitted: job.readiness.find((c) => c.check === "parts_kitted")?.met,
+  };
+}
+
+export function moveReview(
+  preview: (Snapshot & { before: Snapshot }) | null,
+  part: CatalogPart,
+  fromId: string,
+  source_id: string,
+  destination_work_order_id: string,
+  reservation_id: string,
+) {
+  if (!preview || fromId === destination_work_order_id) return null;
+  const before = preview.before.work_orders.find((j) => j.id === fromId);
+  const after = preview.work_orders.find((j) => j.id === fromId);
+  const target = preview.before.work_orders.find(
+    (j) => j.id === destination_work_order_id,
+  );
+  const next = preview.work_orders.find(
+    (j) => j.id === destination_work_order_id,
+  );
+  if (!before || !after || !target || !next) return null;
+  const source = before.reservations.find((r) => r.id === source_id);
+  const remaining = after.reservations.find((r) => r.id === source_id);
+  const added = next.reservations.find((r) => r.id === reservation_id);
+  if (
+    !source ||
+    !remaining ||
+    !added ||
+    remaining.reserved !== 0 ||
+    remaining.picked !== source.picked ||
+    added.reserved !== source.reserved ||
+    added.part_bin_id !== source.part_bin_id ||
+    target.reservations.some((r) => r.id === reservation_id)
+  )
+    return null;
+  const command = parsePartReservationCommand({
+    kind: "move_part_reservation",
+    source_id,
+    destination_work_order_id,
+    reservation_id,
+    quantity: source.reserved,
+  });
+  if (!command) return null;
+  const bins = new Set(
+    part.storerooms.flatMap((room) => room.bins.map((b) => b.id)),
+  );
+  if (!bins.has(source.part_bin_id)) return null;
+  const from = {
+    id: fromId,
+    before: state(before, bins),
+    after: state(after, bins),
+  };
+  const to = {
+    id: destination_work_order_id,
+    before: state(target, bins),
+    after: state(next, bins),
+  };
+  return {
+    command,
+    from,
+    to,
+    losesReadiness: from.before.ready && !from.after.ready,
+  };
+}

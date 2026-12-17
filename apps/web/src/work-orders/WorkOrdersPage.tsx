@@ -1,3 +1,4 @@
+import type { ReservationClient, ReservationSource } from "@hum/session";
 import {
   type Action,
   checkList,
@@ -206,6 +207,7 @@ import {
   TimeEntryDialog,
   TimeWorkedStrip,
 } from "./HoldPanel.tsx";
+import { PartsRequired, useLiveReservations } from "./PartsRequired";
 import { TimeEntries } from "./TimeCategoryCorrection.tsx";
 import { useChecklist } from "./useChecklist.ts";
 import { useWorkOrders } from "./useWorkOrders.ts";
@@ -256,6 +258,8 @@ export interface WorkOrderChoices {
 }
 
 export interface WorkOrdersPageProps {
+  reservationClient?: ReservationClient;
+  reservations?: ReservationSource;
   session: Session;
   personId: string;
   api: WorkOrdersApi;
@@ -306,6 +310,8 @@ export interface WorkOrdersPageProps {
 }
 
 export function WorkOrdersPage({
+  reservationClient,
+  reservations,
   session,
   personId,
   api,
@@ -562,6 +568,18 @@ export function WorkOrdersPage({
   const state = selected === null ? undefined : details[selected];
   const detail = shownDetail(state, row);
   const order = detail?.work_order ?? null;
+  const liveReservations = useLiveReservations(
+    reservations ? undefined : reservationClient,
+    may("readSiteRecords") ? order?.id : undefined,
+    site.id,
+    personId,
+    online,
+    orders,
+    () => {
+      reload();
+      if (order) loadDetail(order.id);
+    },
+  );
   // While Hum drafts the close-out (#165), read the work order again until
   // the draft is ready or failed.
   const drafting = detail?.closeout_draft?.state === "drafting";
@@ -1910,6 +1928,7 @@ export function WorkOrdersPage({
                       check,
                     })
                   }
+                  reservations={reservations ?? liveReservations}
                   onChooseChecks={() =>
                     openDialog({ kind: "readinessChoose", id: order.id })
                   }
@@ -2589,6 +2608,7 @@ function Queue({
 }
 
 function WorkOrderSheet({
+  reservations,
   detail,
   layout,
   lead,
@@ -2637,6 +2657,7 @@ function WorkOrderSheet({
   closing,
   closeOut,
 }: {
+  reservations?: ReservationSource;
   layout: RecordLayout;
   lead: ReactNode;
   strip: ReactNode;
@@ -2805,6 +2826,24 @@ function WorkOrderSheet({
                 onSetBack={onSetBack}
                 onChooseChecks={onChooseChecks}
               />
+              {reservations && (
+                <PartsRequired
+                  key={[
+                    order.id,
+                    reservations.siteId,
+                    reservations.viewerId ?? reservations.revision,
+                    online,
+                    may("reserveParts"),
+                    may("movePartReservations"),
+                    may("readSiteRecords"),
+                  ].join("-")}
+                  source={reservations}
+                  order={order}
+                  may={may}
+                  online={online}
+                  open={onOpenOrder}
+                />
+              )}
               <section
                 className="wo-plan"
                 aria-labelledby={`wo-plan-${order.id}`}
