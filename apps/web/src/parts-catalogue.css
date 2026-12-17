@@ -1,7 +1,13 @@
 /* Parts on web (#1102): Quiet Flow + Pass 2 wash, plain record ground, split search + detail. */
 
+.shell:not(.is-narrow) > .parts-page {
+  grid-column: 2 / -1;
+}
+
 .parts-page {
   display: grid;
+  min-width: 0;
+  overflow-y: auto;
   grid-template-columns: minmax(270px, 340px) minmax(0, 1fr);
   min-height: 100%;
   background: var(--bg-ground);
