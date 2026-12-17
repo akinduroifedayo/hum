@@ -1,8 +1,7 @@
 import type { ChecklistStepFields } from "./checklist.ts";
-import type { PartUsed } from "./close-out.ts";
 import { numberInput } from "./meters.ts";
 import { isObject } from "./parse.ts";
-import type { PmCarriesRefusal } from "./pm-carries.ts";
+import type { PlannedPart, PmCarriesRefusal } from "./pm-carries.ts";
 import {
   type PmPartDraft,
   pmContentsOf,
@@ -169,7 +168,7 @@ export interface PmRow {
   last_outcome?: PmOutcome | null;
   /** What each work order it makes carries (#521); REST and synced rows hold both. */
   checklist?: ChecklistStepFields[];
-  parts?: PartUsed[];
+  parts?: PlannedPart[];
 }
 
 /** A PM's schedule fields, whether it is for one asset or a route (#522), which has none. */

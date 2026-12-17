@@ -432,6 +432,14 @@ export const NOTIFICATION_EVENTS = {
     tell: { kind: "none" },
     what: "session.notifications.what.partPlaced",
   },
+  /** #1115: a planned part on a PM was linked to a catalogue item. */
+  pm_part_linked: {
+    record: "pm",
+    queue: null,
+    channels: noInbox,
+    tell: { kind: "none" },
+    what: "session.notifications.what.pmPartLinked",
+  },
 } as const satisfies Record<string, NotificationEvent>;
 
 export type NotificationKind = keyof typeof NOTIFICATION_EVENTS;

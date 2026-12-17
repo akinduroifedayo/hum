@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  matchDraftPart,
   type PmDraftDecided,
   type PmDraftEvidence,
   type PmDraftKey,
@@ -281,4 +282,38 @@ test("undo puts Hum's value and its AI mark back", () => {
   assert.equal(back?.state, "ai");
   assert.equal(back?.value, 90);
   assert.equal(back?.decided_by_name, null);
+});
+
+test("draft part matches prefer identifiers and leave ambiguous names for manual choice", () => {
+  const filter = {
+    id: "11111111-1111-4111-8111-111111111111",
+    code: "PRT-0200",
+    name: "Intake filter",
+    stock_unit: "each",
+    manufacturer_part_number: "AF-220",
+  };
+  const other = {
+    ...filter,
+    id: "22222222-2222-4222-8222-222222222222",
+    code: "PRT-0201",
+    manufacturer_part_number: "AF-221",
+  };
+  assert.deepEqual(matchDraftPart("Fit AF‑220 filter", [other, filter]), {
+    status: "matched",
+    matched_by: "manufacturer_part_number",
+    part_id: filter.id,
+    part_code: filter.code,
+    name: filter.name,
+    stock_unit: filter.stock_unit,
+  });
+  const ambiguous = matchDraftPart("Intake filter", [filter, other]);
+  assert.equal(ambiguous.status, "unmatched");
+  assert.deepEqual(
+    ambiguous.candidates.map((part) => part.part_id),
+    [filter.id, other.id],
+  );
+  assert.deepEqual(matchDraftPart("Drive belt", [filter]), {
+    status: "unmatched",
+    candidates: [],
+  });
 });

@@ -261,20 +261,24 @@ const pick = (name: string): Shown => ({
   },
 });
 
-/** Parts with a quantity, as typed, or the words for none. */
+/** Parts with a quantity, as typed or linked to a catalogue item, or the words for none. */
 const partsList = (name: string, none: string): Shown => ({
   name,
   show: (v) => {
     if (!Array.isArray(v)) return UNSHOWN;
     if (v.length === 0) return none;
-    const named = v.map((p) =>
-      typeof p === "object" &&
-      p !== null &&
-      typeof p.name === "string" &&
-      typeof p.quantity === "number"
-        ? `${p.name} × ${p.quantity}`
-        : null,
-    );
+    const named = v.map((p) => {
+      if (
+        typeof p !== "object" ||
+        p === null ||
+        typeof p.name !== "string" ||
+        typeof p.quantity !== "number"
+      )
+        return null;
+      if (typeof p.part_code === "string" && typeof p.stock_unit === "string")
+        return `${p.name} (${p.part_code}) × ${p.quantity} ${p.stock_unit}`;
+      return `${p.name} × ${p.quantity}`;
+    });
     return named.every((n) => n !== null) ? named.join(", ") : UNSHOWN;
   },
 });

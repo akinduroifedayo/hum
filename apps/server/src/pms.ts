@@ -13,11 +13,12 @@ import {
   type ChecklistStepFields,
   editPmSchedule,
   isDay,
+  isLinkedPlannedPart,
   isPmCarriesRefusal,
   isUrgency,
   MAX_TEMPLATE_STEPS,
   moveReasonProblem,
-  type PartUsed,
+  type PlannedPart,
   type PmAssetState,
   type PmCarriesRefusal,
   type PmCycleOutcome,
@@ -55,7 +56,7 @@ import {
   pmTimeWindow,
   pmTriggers,
   type RouteStop,
-  readPlannedParts,
+  readPlannedPartInputs,
   readPmChecklist,
   samePmTriggers,
   settlePmMeter,
@@ -149,7 +150,7 @@ export interface PmRow extends Omit<PmInputs, "asset_id"> {
   id: string;
   code: string;
   checklist: ChecklistStepFields[];
-  parts: PartUsed[];
+  parts: PlannedPart[];
   site_id: string;
   version: number;
   field_versions: Record<string, number>;
@@ -195,7 +196,7 @@ interface CarriedInstruction {
 
 interface PmSnapshot {
   checklist: ChecklistStepFields[];
-  parts: PartUsed[];
+  parts: PlannedPart[];
   instructions: CarriedInstruction[];
   /** A route's stops (#522). */
   checkpoints?: RouteStop[];
@@ -249,20 +250,123 @@ const refused = (refusal: PmCarriesRefusal): PmError => ({
   ...refusal,
 });
 
+/**
+ * Resolves planned parts sent to save a PM (#1115):
+ * - Unlinked entries (`{ name, quantity }`) are preserved as-is.
+ * - Linked entries (`{ part_id, quantity }`) are verified against the site's
+ *   visible catalogue (shared organisation parts or local site parts) and
+ *   hydrated with the authoritative `{ part_id, part_code, name, stock_unit }`.
+ */
+async function resolvePlannedParts(
+  client: PoolClient,
+  site: string,
+  rawParts: unknown,
+  existing: readonly PlannedPart[],
+): Promise<PlannedPart[] | PmCarriesRefusal> {
+  const inputs = readPlannedPartInputs(rawParts);
+  if (isPmCarriesRefusal(inputs)) return inputs;
+
+  const wantedIds = [
+    ...new Set(
+      inputs.flatMap((entry) => ("part_id" in entry ? [entry.part_id] : [])),
+    ),
+  ];
+  const byId = new Map<
+    string,
+    {
+      id: string;
+      code: string;
+      name: string;
+      stock_unit: string;
+      deleted_at: Date | null;
+    }
+  >();
+  if (wantedIds.length > 0) {
+    const rows = await client.query<{
+      id: string;
+      code: string;
+      name: string;
+      stock_unit: string;
+      deleted_at: Date | null;
+    }>(
+      `SELECT p.id, p.code, p.name, p.stock_unit, p.deleted_at
+       FROM part p
+       JOIN site s ON s.id = $1
+       WHERE p.id = ANY($2::uuid[])
+         AND p.organisation_id = s.organisation_id
+         AND (p.site_id IS NULL OR p.site_id = s.id)
+       ORDER BY p.id FOR SHARE OF p`,
+      [site, wantedIds],
+    );
+    for (const row of rows.rows) byId.set(row.id.toLowerCase(), row);
+  }
+
+  const prevById = new Map(
+    existing
+      .filter(isLinkedPlannedPart)
+      .map((part) => [part.part_id.toLowerCase(), part]),
+  );
+
+  const resolved: PlannedPart[] = [];
+  for (const [index, entry] of inputs.entries()) {
+    if (!("part_id" in entry)) {
+      resolved.push({ name: entry.name, quantity: entry.quantity });
+      continue;
+    }
+    const found = byId.get(entry.part_id);
+    if (!found) return { field: "parts", problem: "part_not_found", index };
+    if (found.deleted_at !== null) {
+      const prev = prevById.get(entry.part_id);
+      if (!prev) return { field: "parts", problem: "part_not_found", index };
+      resolved.push({
+        part_id: prev.part_id,
+        part_code: prev.part_code,
+        name: prev.name,
+        stock_unit: prev.stock_unit,
+        quantity: entry.quantity,
+      });
+      continue;
+    }
+    resolved.push({
+      part_id: found.id.toLowerCase(),
+      part_code: found.code,
+      name: found.name,
+      stock_unit: found.stock_unit,
+      quantity: entry.quantity,
+    });
+  }
+  return resolved;
+}
+
 /** The checklist and parts a save sends, stored as JSON, or why not. */
-function carriedOf(raw: Record<string, unknown>) {
-  const carried: Record<string, unknown> = {};
+async function carriedOf(
+  client: PoolClient,
+  site: string,
+  raw: Record<string, unknown>,
+  existingParts: readonly PlannedPart[],
+): Promise<
+  | { fields: Record<string, unknown>; resolvedParts: PlannedPart[] | null }
+  | PmCarriesRefusal
+> {
+  const fields: Record<string, unknown> = {};
+  let resolvedParts: PlannedPart[] | null = null;
   if ("checklist" in raw) {
     const steps = readPmChecklist(raw.checklist);
     if (isPmCarriesRefusal(steps)) return steps;
-    carried.checklist = JSON.stringify(steps);
+    fields.checklist = JSON.stringify(steps);
   }
   if ("parts" in raw) {
-    const parts = readPlannedParts(raw.parts);
+    const parts = await resolvePlannedParts(
+      client,
+      site,
+      raw.parts,
+      existingParts,
+    );
     if (isPmCarriesRefusal(parts)) return parts;
-    carried.parts = JSON.stringify(parts);
+    resolvedParts = parts;
+    fields.parts = JSON.stringify(parts);
   }
-  return carried;
+  return { fields, resolvedParts };
 }
 
 const DEFAULTS = {
@@ -2206,7 +2310,12 @@ export function createPmsService(pool: Pool, now = Date.now) {
           current.meter_id !== input.meter_id
         )
           return problem("meter_id", "order_open");
-        const carried = carriedOf(raw);
+        const carried = await carriedOf(
+          tx.client,
+          site,
+          raw,
+          current?.parts ?? [],
+        );
         if (isPmCarriesRefusal(carried)) return refused(carried);
         const refs = await tx.client.query<{ subtype: boolean; crew: boolean }>(
           `SELECT ($2::uuid IS NULL OR EXISTS (
@@ -2242,15 +2351,38 @@ export function createPmsService(pool: Pool, now = Date.now) {
         const stored = current
           ? await updateRecord(tx, "pm", current.id, {
               ...input,
-              ...carried,
+              ...carried.fields,
               ...chosen,
             })
           : await createRecord(tx, "pm", {
               ...input,
-              ...carried,
+              ...carried.fields,
               site_id: site,
               ...(within && { id: within.id }),
             });
+        if (carried.resolvedParts !== null) {
+          const prevLinked = new Set(
+            (current?.parts ?? [])
+              .filter(isLinkedPlannedPart)
+              .map((part) => part.part_id.toLowerCase()),
+          );
+          const newlyLinked = [
+            ...new Set(
+              carried.resolvedParts
+                .filter(isLinkedPlannedPart)
+                .map((part) => part.part_id.toLowerCase())
+                .filter((partId) => !prevLinked.has(partId)),
+            ),
+          ];
+          if (newlyLinked.length > 0) {
+            await emitEvent(tx, {
+              kind: "pm_part_linked",
+              siteId: site,
+              recordId: stored.id,
+              payload: { part_ids: newlyLinked },
+            });
+          }
+        }
         const pm = await readPm(tx.client, site, stored.id);
         if (!pm) throw new Error("pm_missing_after_save");
         const old = pm.schedule;

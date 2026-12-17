@@ -6,7 +6,6 @@ import {
   closeOutOf,
   type LateCloseOut,
   lateCloseOutOf,
-  type PartUsed,
 } from "./close-out.ts";
 import {
   type CloseOutAiField,
@@ -16,7 +15,7 @@ import {
 } from "./close-out-draft.ts";
 import { type Media, mediaOf } from "./media.ts";
 import { isObject } from "./parse.ts";
-import { readPlannedParts } from "./pm-carries.ts";
+import { type PlannedPart, readPlannedParts } from "./pm-carries.ts";
 import { isRole, type Role } from "./roles.ts";
 import {
   addDays,
@@ -166,7 +165,7 @@ export interface WorkOrder extends WorkOrderPlan {
     asset_paused?: true;
   };
   pm_version_id?: string;
-  planned_parts?: PartUsed[];
+  planned_parts?: PlannedPart[];
   follow_up_of?: string | null;
   /** The checklist step it was raised from, on the work order it follows up (#171). */
   follow_up_step_id?: string | null;

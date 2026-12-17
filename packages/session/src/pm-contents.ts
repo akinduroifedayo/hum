@@ -6,11 +6,15 @@ import {
   normaliseStepFields,
   templateStepsOf,
 } from "./checklist.ts";
-import { MAX_PARTS, type PartUsed } from "./close-out.ts";
+import { MAX_PARTS } from "./close-out.ts";
 import { isObject } from "./parse.ts";
 import {
+  isLinkedPlannedPart,
   isPmCarriesRefusal,
+  type PlannedPart,
+  type PlannedPartInput,
   type PmCarriesRefusal,
+  readPlannedPartInputs,
   readPlannedParts,
   readPmChecklist,
 } from "./pm-carries.ts";
@@ -34,10 +38,13 @@ import { isUrgency, type Urgency } from "./work-order-priority.ts";
 // order after a save. Hum judges the values with `readPmChecklist` and
 // `readPlannedParts`, the same readers the server uses.
 
-/** A planned part as typed; the quantity stays text until it is checked. */
+/** A planned part as typed or linked to a catalogue item; the quantity stays text until checked. */
 export interface PmPartDraft {
   name: string;
   quantity: string;
+  part_id?: string | null;
+  part_code?: string | null;
+  stock_unit?: string | null;
 }
 
 export interface PmChecklistSection {
@@ -179,8 +186,18 @@ export function removePmPart(
   return parts.filter((_, i) => i !== index);
 }
 
-export function pmPartDraftsOf(parts: readonly PartUsed[]): PmPartDraft[] {
-  return parts.map((p) => ({ name: p.name, quantity: String(p.quantity) }));
+export function pmPartDraftsOf(parts: readonly PlannedPart[]): PmPartDraft[] {
+  return parts.map((p) =>
+    isLinkedPlannedPart(p)
+      ? {
+          name: p.name,
+          quantity: String(p.quantity),
+          part_id: p.part_id,
+          part_code: p.part_code,
+          stock_unit: p.stock_unit,
+        }
+      : { name: p.name, quantity: String(p.quantity) },
+  );
 }
 
 const quantityOf = (typed: string): number => {
@@ -192,14 +209,23 @@ const quantityOf = (typed: string): number => {
 export function pmContentsOf(contents: {
   checklist: readonly ChecklistStepFields[];
   parts: readonly PmPartDraft[];
-}): { checklist: ChecklistStepFields[]; parts: PartUsed[] } | PmCarriesRefusal {
+}):
+  | { checklist: ChecklistStepFields[]; parts: PlannedPartInput[] }
+  | PmCarriesRefusal {
   const checklist = readPmChecklist(contents.checklist);
   if (isPmCarriesRefusal(checklist)) return checklist;
-  const parts = readPlannedParts(
-    contents.parts.map((p) => ({
-      name: p.name,
-      quantity: quantityOf(p.quantity),
-    })),
+  const parts = readPlannedPartInputs(
+    contents.parts.map((p) =>
+      p.part_id
+        ? {
+            part_id: p.part_id,
+            quantity: quantityOf(p.quantity),
+          }
+        : {
+            name: p.name,
+            quantity: quantityOf(p.quantity),
+          },
+    ),
   );
   if (isPmCarriesRefusal(parts)) return parts;
   return { checklist, parts };
@@ -327,7 +353,7 @@ export interface PmSnapshot extends PmTriggerSettings {
   urgency: Urgency;
   tolerance_share: number | null;
   checklist: ChecklistStepFields[];
-  parts: PartUsed[];
+  parts: PlannedPart[];
   instructions: PmIssuedInstruction[];
   /** A route's location and stops (#522); an asset PM's version has neither. */
   location_id?: string;
@@ -475,7 +501,7 @@ export function readPmVersion(body: unknown): PmVersion | null {
 }
 
 /** Saved parts, as Hum stores them; anything unreadable is none. */
-export function readPmPlannedParts(value: unknown): PartUsed[] {
+export function readPmPlannedParts(value: unknown): PlannedPart[] {
   const parts = readPlannedParts(value);
   return isPmCarriesRefusal(parts) ? [] : parts;
 }

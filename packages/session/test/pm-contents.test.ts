@@ -16,8 +16,10 @@ import {
   pmChecklistSections,
   pmContentsOf,
   pmInstructionsLine,
+  pmPartDraftsOf,
   pmPartsLine,
   pmVersionIntervalNote,
+  readPmPlannedParts,
   readPmVersion,
   readPmVersions,
   removePmPart,
@@ -549,4 +551,24 @@ describe("after Save PM", () => {
     assert.equal(pmApplyRefusal("role_refused"), "not_allowed");
     assert.equal(pmApplyRefusal("bad_request"), null);
   });
+});
+
+it("round-trips linked parts through the PM editor and preserves free-text lines", () => {
+  const legacy = { name: "Legacy gasket", quantity: 2 };
+  const linked = {
+    part_id: PUMP,
+    part_code: "PRT-0012",
+    name: "Filter pad",
+    stock_unit: "box",
+    quantity: 0.125,
+  };
+  const saved = readPmPlannedParts([legacy, linked]);
+  assert.deepEqual(saved, [legacy, linked]);
+  assert.deepEqual(
+    pmContentsOf({ checklist: [], parts: pmPartDraftsOf(saved) }),
+    {
+      checklist: [],
+      parts: [legacy, { part_id: PUMP, quantity: linked.quantity }],
+    },
+  );
 });

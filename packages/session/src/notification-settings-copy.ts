@@ -91,6 +91,7 @@ const eventLabels: Record<NotificationKind, string> = {
   agent_read_only_off: t("session.notifications.what.agentReadOnlyOff"),
   part_created: t("session.notifications.what.partCreated"),
   part_placed: t("session.notifications.what.partPlaced"),
+  pm_part_linked: t("session.notifications.what.pmPartLinked"),
 };
 
 export function notificationEventLabel(kind: NotificationKind): string {

@@ -396,6 +396,94 @@ it("copies the checklist, instructions and planned parts into the work order it 
   assert.deepEqual((await order(id)).planned_parts, parts);
 });
 
+it("links a catalogue part on a new PM version and carries it only to newly issued work", async () => {
+  clock = date(5);
+  const other = (await h.createSite("Sample Annex", [])).id;
+  const {
+    rows: [scope],
+  } = await h.pool.query<{ organisation_id: string }>(
+    "SELECT organisation_id FROM site WHERE id=$1",
+    [site],
+  );
+  assert.ok(scope);
+  const makePart = (siteId: string | null) =>
+    withActor(h.appPool, h.admin, (tx) =>
+      createRecord(tx, "part", {
+        organisation_id: scope.organisation_id,
+        site_id: siteId,
+        name: "Seal kit",
+        stock_unit: "kit",
+      }),
+    );
+  const shared = await makePart(null);
+  const foreign = await makePart(other);
+  const { pm } = await make("Legacy part", { parts });
+  await sweep(6);
+  const earlier = await openOrder(pm.id);
+  const link = { part_id: shared.id, quantity: 0.5 };
+  const latest = await api("Planner", "GET", path(pm.id));
+  const change = { version: latest.pm.version, parts: [link, parts[1]] };
+  await api("Technician", "PATCH", path(pm.id), change, 403);
+  const bad = await api(
+    "Planner",
+    "PATCH",
+    path(pm.id),
+    {
+      ...change,
+      parts: [{ part_id: foreign.id, quantity: 1 }],
+    },
+    400,
+  );
+  assert.equal(bad.problem, "part_not_found");
+
+  const current = await patch(pm.id, {
+    parts: [{ ...link, name: "Client supplied name" }, parts[1]],
+  });
+  const expected = [
+    { ...link, part_code: shared.code, name: "Seal kit", stock_unit: "kit" },
+    parts[1],
+  ];
+  const savedVersion = await api(
+    "Planner",
+    "GET",
+    `${path(pm.id)}/versions/${current.version.number}`,
+  );
+  assert.deepEqual(savedVersion.snapshot.parts, expected);
+  const old = await api("Planner", "GET", `${path(pm.id)}/versions/1`);
+  assert.deepEqual(old.snapshot.parts, parts);
+  assert.deepEqual((await order(earlier)).planned_parts, parts);
+  const audit = await h.pool.query(
+    `SELECT before_value -> 'parts' AS before, after_value -> 'parts' AS after
+       FROM audit_entry
+      WHERE table_name = 'pm' AND record_id = $1 AND action = 'update'
+        AND before_value -> 'parts' IS DISTINCT FROM after_value -> 'parts'
+      ORDER BY id DESC LIMIT 1`,
+    [pm.id],
+  );
+  assert.deepEqual(audit.rows, [{ before: parts, after: expected }]);
+  await patch(pm.id, { parts: [link, parts[1]] });
+  const events = await h.pool.query(
+    "SELECT payload, actor_role FROM hum_event WHERE record_id=$1 AND kind='pm_part_linked'",
+    [pm.id],
+  );
+  assert.deepEqual(events.rows, [
+    { payload: { part_ids: [shared.id] }, actor_role: "Planner" },
+  ]);
+
+  clock = date(5);
+  const linked = await make("Catalogue part", { parts: [link, parts[1]] });
+  await sweep(6);
+  const issued = await openOrder(linked.pm.id);
+  assert.deepEqual((await order(issued)).planned_parts, expected);
+
+  const phone = await h.device(people.get("Technician")?.id ?? "", "pm-parts");
+  assert.equal(await phone.engine.pull(), true);
+  assert.deepEqual(
+    phone.store.record("work_order", issued)?.data.planned_parts,
+    expected,
+  );
+});
+
 it("saves a PM checklist as a template and copies a template into another PM", async () => {
   clock = date(5);
   const source = await make("Template source", { checklist: steps });

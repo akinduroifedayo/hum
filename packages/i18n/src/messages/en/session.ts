@@ -1071,6 +1071,7 @@ export const session = {
   "session.notifications.what.agentReadOnlyOff": "Agent read-only switched off",
   "session.notifications.what.partCreated": "Part added to catalogue",
   "session.notifications.what.partPlaced": "Part placed in bin",
+  "session.notifications.what.pmPartLinked": "Planned part linked",
   "session.agentProposals.field.title": "Title",
   "session.agentProposals.field.workType": "Work type",
   "session.agentProposals.field.subType": "Sub-type",

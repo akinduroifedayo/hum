@@ -242,6 +242,43 @@ describe("AI PM drafts in the database (#525)", () => {
   });
   after(() => close());
 
+  it("validates linked planned part scope and catalogue facts in the database", async () => {
+    const pm = await newPm();
+    const part = await as(pat, (tx) =>
+      createRecord(tx, "part", {
+        organisation_id: org.id,
+        site_id: south.id,
+        name: "Sample pad",
+        stock_unit: "box",
+      }),
+    );
+    const shared = await as(pat, (tx) =>
+      createRecord(tx, "part", {
+        organisation_id: org.id,
+        name: "Sample pad",
+        stock_unit: "box",
+      }),
+    );
+    const link = (item: RecordFields) => ({
+      part_id: item.id,
+      part_code: item.code,
+      name: item.name,
+      stock_unit: item.stock_unit,
+      quantity: 1.25,
+    });
+    const write = (value: unknown) =>
+      as(pat, (tx) =>
+        updateRecord(tx, "pm", pm.id, { parts: JSON.stringify(value) }),
+      );
+    await refused(() => write([link(part)]), "pm_part_invalid");
+    await refused(
+      () => write([{ ...link(shared), stock_unit: "each" }]),
+      "pm_part_invalid",
+    );
+    const planned = [{ name: "Legacy pad", quantity: 1 }, link(shared)];
+    assert.deepEqual((await write(planned)).parts, planned);
+  });
+
   it("takes a draft only from Hum, undecided, on an asset at the site", async () => {
     await refused(
       () => as(pat, (tx) => createRecord(tx, "pm_ai_draft", fromWords())),
