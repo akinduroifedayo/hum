@@ -40,6 +40,7 @@ export * from "./nameplate-draft.ts";
 export * from "./notification-settings.ts";
 export * from "./notification-settings-copy.ts";
 export * from "./notifications.ts";
+export * from "./opening-balance-activity.ts";
 export * from "./other-cost.ts";
 export * from "./parts.ts";
 export * from "./people.ts";
