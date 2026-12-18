@@ -704,6 +704,67 @@ describe("late entries on the phone (#77)", () => {
     assert.equal(lateOf(marker, other, "asset", PUMP)?.open, 1);
   });
 
+  it("#1109 links a late return's marker and review detail to its work order", () => {
+    const movement = { ...location, id: CONFLICT, work_order_id: PUMP };
+    for (const detail of [false, true]) {
+      const late = {
+        ...entry(detail, {
+          entry_op: "create",
+          late_reason: "closed",
+          entry_fields: {
+            issue_id: LATE,
+            quantity: 1,
+            part_bin_id: CONFLICT,
+            work_order_id: PUMP,
+          },
+        }),
+        table_name: "part_movement",
+        record_id: movement.id,
+      };
+      const store = storeWith([
+        ["part_movement", movement],
+        ["sync_conflict", late],
+      ]);
+      const reviewer = inboxOf(
+        store,
+        SITE,
+        ["Supervisor"],
+        new Map(),
+        "someone",
+      );
+      const shown = lateOf(store, reviewer, "work_order", PUMP);
+      assert.equal(shown?.open, 1);
+      assert.equal(shown.itemId, detail ? LATE : null);
+      assert.deepEqual(
+        shown.cards.flatMap((card) => card.rows),
+        detail ? [{ field: "Returned", was: null, now: 1 }] : [],
+      );
+      const item = reviewer.review[0];
+      if (detail) {
+        assert.ok(item);
+        assert.equal(
+          acceptEffectOf({ ...item, now: { ...item.now, state: "closed" } }),
+          "reopen_then_apply",
+        );
+        assert.equal(
+          acceptEffectOf({
+            ...item,
+            now: { ...item.now, state: "closed", assetRetired: true },
+          }),
+          "attach",
+        );
+        assert.equal(
+          acceptEffectOf({ ...item, now: { ...item.now, state: "cancelled" } }),
+          "attach",
+        );
+        assert.equal(
+          acceptEffectOf({ ...item, now: { ...item.now, state: "complete" } }),
+          "apply",
+        );
+      }
+    }
+  });
+
   it("shows a work order its late time with the reason, and Retired wins over Closed (#177, #153)", () => {
     const ORDER = "7e2f4a1c-3d4e-4f5a-8b9c-0d1e2f3a4b5c";
     const time = entry(true, {

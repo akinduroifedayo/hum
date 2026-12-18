@@ -434,6 +434,46 @@ export function movementMoney(currency: string, value: number | string) {
   }).format(Number(value));
 }
 
+export function pendingStockReview(
+  fields: Record<string, unknown> | undefined,
+) {
+  if (!fields) return null;
+  const { issue_id, quantity, pending, currency, amount, part_name } = fields;
+  if (
+    (issue_id !== null && typeof issue_id !== "string") ||
+    (typeof quantity !== "string" && typeof quantity !== "number")
+  )
+    return null;
+  const isReturn = typeof issue_id === "string";
+  return {
+    movement: t(
+      isReturn
+        ? "session.part-issue.returnedMovement"
+        : "session.part-issue.issued",
+    ),
+    quantity,
+    part: typeof part_name === "string" ? part_name : null,
+    targetLabel: t(
+      isReturn
+        ? "session.part-issue.creditTo"
+        : "session.part-issue.rechargeTo",
+    ),
+    chargeLabel: t(
+      isReturn
+        ? "session.part-issue.pendingCredit"
+        : "session.part-issue.pendingCharge",
+    ),
+    charge:
+      pending === true &&
+      typeof currency === "string" &&
+      /^[A-Z]{3}$/.test(currency) &&
+      (typeof amount === "number" || typeof amount === "string") &&
+      Number.isFinite(Number(amount))
+        ? movementMoney(currency, amount)
+        : null,
+  };
+}
+
 export function movementAmount(quantity: number, unit: string) {
   return t("session.part-issue.quantityUnit", { quantity, unit });
 }

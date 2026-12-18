@@ -9,17 +9,20 @@ import {
   dayWithYear,
   documentTextProblem,
   isDay,
+  isWorkOrderStatus,
   type Keep,
   MAX_DOCUMENT_NOTE,
   MAX_REJECT_REASON_LENGTH,
   type MovementReviewDecision,
   parseConflictCommand,
   partRecharge,
+  pendingStockReview,
   type Role,
   rejectReasonProblem,
   spokenText,
   WORK_ORDER_ENTRY_TABLES,
   wasNowOf,
+  workOrderStatusLabels,
 } from "@hum/session";
 import type { Json } from "@hum/sync";
 import { radius, spacing } from "@hum/tokens";
@@ -742,21 +745,28 @@ function LateSheet({
   const [rejecting, setRejecting] = useState(false);
   const [reason, setReason] = useState("");
   const [tried, setTried] = useState(false);
-  const [charge, setCharge] = useState<"asset" | "centre">("centre");
+  const [charge, setCharge] = useState<"asset" | "centre" | null>(null);
   const [target, setTarget] = useState("");
   const [assetQuery, setAssetQuery] = useState("");
   const isMovement = entry.table_name === "part_movement";
-  const recharge = isMovement ? partRecharge(charge, target) : null;
-  const chargeError =
-    tried && isMovement && !recharge
-      ? partText("session.part-issue.rechargeRequired")
+  const stock = isMovement ? pendingStockReview(item.now.fields) : null;
+  const selectedAsset =
+    charge === "asset"
+      ? actions.partRechargeAssets?.find(({ id }) => id === target)
+      : undefined;
+  const recharge =
+    isMovement && charge
+      ? partRecharge(
+          charge,
+          charge === "asset" ? (selectedAsset?.id ?? "") : target,
+        )
       : null;
   const at = (iso: string | null) => timeText(iso ?? "", new Date(), timeZone);
   const name = entry.client_name ?? "";
   const reasonLabel = copy.rejectReason(name);
   const made = madeAt(entry.client_made_at, entry.client_received_at).at;
   const problem = rejectReasonProblem(reason);
-  const error = !tried
+  const error = !(tried || (isMovement && reason !== ""))
     ? null
     : problem === "blank"
       ? copy.rejectProblem
@@ -775,7 +785,7 @@ function LateSheet({
       : outcome === "noted"
         ? { label: copy.keptAsNote, icon: "note" as const }
         : { label: copy.accepted, icon: "check" as const };
-  const rows = wasNowOf(entry);
+  const rows = stock ? [] : wasNowOf(entry);
   const picked = entry.op === "choice" ? rows[0] : undefined;
   const field = Object.keys(entry.fields)[0];
   const current = item.now.fields;
@@ -795,7 +805,9 @@ function LateSheet({
       : null;
   const note = acceptsAsNote(item);
   const waiting = outcome === null && !decision;
-  const rejectHelp = copy.rejectHelp(name, noun(entry.table_name));
+  const rejectHelp = stock
+    ? partText("session.part-issue.stockSettlementHelp")
+    : copy.rejectHelp(name, noun(entry.table_name));
   return (
     <View style={styles.sheet}>
       {!reviewer && outcome ? (
@@ -838,7 +850,7 @@ function LateSheet({
           accessibilityRole="header"
         >
           {entry.late_reason === "retired"
-            ? WORK_ORDER_ENTRY_TABLES.includes(entry.table_name)
+            ? isMovement || WORK_ORDER_ENTRY_TABLES.includes(entry.table_name)
               ? copy.lateTitleAssetRetired
               : copy.lateTitleRetired(noun(entry.table_name))
             : entry.late_reason === "closed"
@@ -860,12 +872,18 @@ function LateSheet({
                 at(entry.client_received_at),
                 waiting,
               )
-            : copy.lateBody(
-                name,
-                at(made),
-                at(entry.client_received_at),
-                waiting,
-              )}
+            : isMovement
+              ? partText("session.part-issue.stockArrival", {
+                  name,
+                  made: at(made),
+                  received: at(entry.client_received_at),
+                })
+              : copy.lateBody(
+                  name,
+                  at(made),
+                  at(entry.client_received_at),
+                  waiting,
+                )}
         </HumText>
       </View>
       <View
@@ -874,6 +892,29 @@ function LateSheet({
           { backgroundColor: colors.surface, borderColor: colors.hairline },
         ]}
       >
+        {stock ? (
+          <>
+            <InfoRow
+              label={partText("session.part-issue.stockRecorded")}
+              value={[stock.part, stock.movement, stock.quantity]
+                .filter(Boolean)
+                .join(" · ")}
+            />
+            {isWorkOrderStatus(item.now.state) ? (
+              <HumText type="meta" color={colors.textSecondary}>
+                {workOrderStatusLabels[item.now.state]}
+              </HumText>
+            ) : null}
+            {item.now.assetRetired && entry.late_reason !== "retired" ? (
+              <HumText type="meta" color={colors.textSecondary}>
+                {copy.lateTitleAssetRetired}
+              </HumText>
+            ) : null}
+            {stock.charge !== null ? (
+              <InfoRow label={stock.chargeLabel} value={stock.charge} />
+            ) : null}
+          </>
+        ) : null}
         {rows.map((row) => {
           const was =
             showCurrent && field && current ? current[field] : row.was;
@@ -975,11 +1016,12 @@ function LateSheet({
           {isMovement && (
             <View style={styles.correct}>
               <HumText type="meta" color={colors.textSecondary}>
-                {partText("session.part-issue.charge")}
+                {stock?.targetLabel ??
+                  partText("session.part-issue.rechargeTarget")}
               </HumText>
               <WideButton
                 label={partText("session.part-issue.centre")}
-                tone="text"
+                tone={charge === "centre" ? "primary" : "text"}
                 onPress={() => {
                   setCharge("centre");
                   setTarget("");
@@ -987,7 +1029,7 @@ function LateSheet({
               />
               <WideButton
                 label={partText("session.part-issue.asset")}
-                tone="text"
+                tone={charge === "asset" ? "primary" : "text"}
                 onPress={() => {
                   setCharge("asset");
                   setTarget("");
@@ -1001,9 +1043,9 @@ function LateSheet({
                   value={target}
                   onChange={setTarget}
                   date={false}
-                  problem={chargeError}
+                  problem={null}
                 />
-              ) : (
+              ) : charge === "asset" ? (
                 <>
                   <CorrectedField
                     accessibilityLabel={spokenText(
@@ -1012,13 +1054,15 @@ function LateSheet({
                     value={assetQuery}
                     onChange={setAssetQuery}
                     date={false}
-                    problem={chargeError}
+                    problem={null}
                   />
                   {actions.partRechargeAssets
-                    ?.filter(({ name }) =>
-                      name
-                        .toLowerCase()
-                        .includes(assetQuery.trim().toLowerCase()),
+                    ?.filter(
+                      ({ id, name }) =>
+                        id === selectedAsset?.id ||
+                        name
+                          .toLowerCase()
+                          .includes(assetQuery.trim().toLowerCase()),
                     )
                     .map(({ id, name }) => (
                       <WideButton
@@ -1029,11 +1073,12 @@ function LateSheet({
                       />
                     ))}
                 </>
-              )}
+              ) : null}
             </View>
           )}
           <WideButton
             label={copy.rejectEntry}
+            disabled={isMovement && (!!problem || !recharge)}
             onPress={() => {
               setTried(true);
               if (problem || (isMovement && !recharge)) return;
@@ -1042,7 +1087,8 @@ function LateSheet({
                 reason,
                 ...(recharge && { recharge }),
               });
-              onDone();
+              // A refused stock settlement returns to this draft when sync clears the pending decision.
+              if (!isMovement) onDone();
             }}
           />
           <WideButton
@@ -1067,7 +1113,9 @@ function LateSheet({
                     .join(" ")
                 : picked
                   ? copy.acceptChoiceHelp(name, picked.field, show(picked.now))
-                  : copy.acceptHelp(name)}
+                  : isMovement
+                    ? partText("session.part-issue.acceptStockHelp")
+                    : copy.acceptHelp(name)}
             </HumText>
             <WideButton
               label={

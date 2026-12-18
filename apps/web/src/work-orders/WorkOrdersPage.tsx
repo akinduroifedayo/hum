@@ -1037,6 +1037,16 @@ export function WorkOrdersPage({
     }
   };
 
+  const [cataloguePresence, setCataloguePresence] = useState<{
+    orderId: string;
+    hasParts: boolean;
+  } | null>(null);
+  const onCataloguePresence = useCallback(
+    (orderId: string, hasParts: boolean) => {
+      setCataloguePresence({ orderId, hasParts });
+    },
+    [],
+  );
   const mayCreate = may("planWorkOrders");
   const dialogs = (
     <WorkOrderDialogs
@@ -1324,16 +1334,6 @@ export function WorkOrdersPage({
           mayBuildChecklists: may("buildChecklists"),
         }
       : null;
-  const [cataloguePresence, setCataloguePresence] = useState<{
-    orderId: string;
-    hasParts: boolean;
-  } | null>(null);
-  const onCataloguePresence = useCallback(
-    (orderId: string, hasParts: boolean) => {
-      setCataloguePresence({ orderId, hasParts });
-    },
-    [],
-  );
   const partsUsed =
     reads && order ? (
       <PartIssues

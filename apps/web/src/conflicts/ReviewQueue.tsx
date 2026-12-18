@@ -1,11 +1,14 @@
 import { t } from "@hum/i18n/session";
 import {
+  isWorkOrderStatus,
   MAX_REJECT_REASON_LENGTH,
   type PartRecharge,
   partRecharge,
+  pendingStockReview,
   rejectReasonProblem,
   WORK_ORDER_ENTRY_TABLES,
   wasNowOf,
+  workOrderStatusLabels,
 } from "@hum/session";
 import {
   type FormEvent,
@@ -120,7 +123,14 @@ function recordName(item: ReviewItem): string {
 
 /** What was closed or cancelled: the work order, also for one of its checkpoints. */
 function lockedName(item: ReviewItem): string {
-  return (isLateCheckpoint(item) && item.record?.code) || recordName(item);
+  const movementOrder = item.record?.current_fields?.work_order_code;
+  return (
+    (item.entry.table_name === "part_movement" &&
+      typeof movementOrder === "string" &&
+      movementOrder) ||
+    (isLateCheckpoint(item) && item.record?.code) ||
+    recordName(item)
+  );
 }
 
 export function ReviewRows({
@@ -187,7 +197,11 @@ export function ReviewRows({
                   </span>
                   <span className="inbox-row-text">
                     <span className="inbox-name">{recordName(item)}</span>
-                    <span className="inbox-meta">{edited(item)}</span>
+                    <span className="inbox-meta">
+                      {item.entry.table_name === "part_movement"
+                        ? lockedName(item)
+                        : edited(item)}
+                    </span>
                     <LateChip />
                     <span className="inbox-who">
                       {copy.rowWhy(
@@ -254,7 +268,8 @@ export function ReviewTimeline({
       at: entry.late_at,
       title:
         entry.late_reason === "retired"
-          ? WORK_ORDER_ENTRY_TABLES.includes(entry.table_name)
+          ? entry.table_name === "part_movement" ||
+            WORK_ORDER_ENTRY_TABLES.includes(entry.table_name)
             ? copy.workOrderAssetRetired(recordName(item))
             : retirement
               ? copy.byRetirer(retirement.actor, recordName(item))
@@ -273,7 +288,10 @@ export function ReviewTimeline({
       title: (entry.op === "choice" ? copy.choiceReceived : copy.editReceived)(
         name,
       ),
-      detail: copy.editHeld,
+      detail:
+        entry.table_name === "part_movement"
+          ? t("session.part-issue.stockAwaitingDecision")
+          : copy.editHeld,
     },
   ];
   return (
@@ -333,7 +351,29 @@ export function ReviewSheet({
       ? entry.client_received_at
       : made;
   const at = (iso: string | null) => clock(iso, timeZone);
-  const rows = wasNowOf(entry);
+  const stock =
+    entry.table_name === "part_movement"
+      ? pendingStockReview(item.record?.current_fields)
+      : null;
+  const orderCode = item.record?.current_fields?.work_order_code;
+  const stockOrder =
+    stock && typeof orderCode === "string"
+      ? t("session.part-issue.jobCharge", { code: orderCode })
+      : null;
+  const stockSummary = stock
+    ? [
+        stockOrder,
+        isWorkOrderStatus(item.record?.state)
+          ? workOrderStatusLabels[item.record.state]
+          : null,
+        t("session.part-issue.stockRecorded"),
+        `${stock.movement} · ${stock.quantity}`,
+        stock.charge === null ? null : `${stock.chargeLabel} · ${stock.charge}`,
+      ]
+        .filter(Boolean)
+        .join(" · ")
+    : null;
+  const rows = stock ? [] : wasNowOf(entry);
   const isChoice = entry.op === "choice";
   const picked = isChoice ? rows[0] : undefined;
   const comparison = useRef<HTMLDivElement>(null);
@@ -392,7 +432,9 @@ export function ReviewSheet({
     item.record?.state === "retired" ? copy.stateRemains(record) : "";
   const rejectHelp = [
     picked ? copy.rejectChoiceEffect : null,
-    copy.rejectHelp(name, noun),
+    stock
+      ? t("session.part-issue.stockSettlementHelp")
+      : copy.rejectHelp(name, noun),
   ]
     .filter(Boolean)
     .join(" ");
@@ -420,7 +462,8 @@ export function ReviewSheet({
               <span className="hum-tag-id">{item.record.code}</span>
             ) : null}
             <span className="inbox-name">{record}</span>
-            {item.record?.state === "retired" ? (
+            {item.record?.state === "retired" ||
+            (stock && item.record?.asset_retired) ? (
               <AssetStatePill state="retired" />
             ) : null}
           </span>
@@ -436,10 +479,12 @@ export function ReviewSheet({
           ) : null}
         </span>
       </div>
+      {stockSummary ? <p className="inbox-meta">{stockSummary}</p> : null}
       <LateChip />
       <SheetTitle id={`late-${entry.id}`} pushed={headless}>
         {entry.late_reason === "retired"
-          ? WORK_ORDER_ENTRY_TABLES.includes(entry.table_name)
+          ? entry.table_name === "part_movement" ||
+            WORK_ORDER_ENTRY_TABLES.includes(entry.table_name)
             ? copy.lateTitleAssetRetired
             : copy.lateTitleRetired(copy.noun(entry.table_name))
           : entry.late_reason === "closed"
@@ -459,8 +504,14 @@ export function ReviewSheet({
               at(entry.client_received_at),
               true,
             )
-          : (lateCheckpointLine(item, timeZone) ??
-            copy.lateBody(name, at(madeLater), at(entry.client_received_at)))}
+          : entry.table_name === "part_movement"
+            ? t("session.part-issue.stockArrival", {
+                name,
+                made: at(madeLater),
+                received: at(entry.client_received_at),
+              })
+            : (lateCheckpointLine(item, timeZone) ??
+              copy.lateBody(name, at(madeLater), at(entry.client_received_at)))}
       </p>
       <section
         className="review-wasnow"
@@ -527,7 +578,9 @@ export function ReviewSheet({
                           picked.field,
                           show(picked.now),
                         )
-                      : copy.acceptHelp(name))}
+                      : entry.table_name === "part_movement"
+                        ? t("session.part-issue.acceptStockHelp")
+                        : copy.acceptHelp(name))}
               </p>
             </div>
             <button type="button" className="hum-btn" onClick={onAccept}>
@@ -558,9 +611,12 @@ export function ReviewSheet({
           name={name}
           record={record}
           choice={!!picked}
-          intro={[unchanged, rejectHelp].filter(Boolean).join(" ")}
+          intro={[stock && record, stockSummary, unchanged, rejectHelp]
+            .filter(Boolean)
+            .join(" ")}
           onClose={() => setRejecting(false)}
           onReject={onReject}
+          stockTargetLabel={stock?.targetLabel}
           movementSite={
             entry.table_name === "part_movement" ? entry.site_id : undefined
           }
@@ -576,6 +632,7 @@ function RejectDialog({
   choice,
   intro,
   movementSite,
+  stockTargetLabel,
   onClose,
   onReject,
 }: {
@@ -584,13 +641,14 @@ function RejectDialog({
   choice: boolean;
   intro: string;
   movementSite: string | undefined;
+  stockTargetLabel?: string;
   onClose: () => void;
   onReject: (reason: string, recharge?: PartRecharge) => Promise<boolean>;
 }) {
   const [reason, setReason] = useState("");
   const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [target, setTarget] = useState<"asset" | "centre">("asset");
+  const [target, setTarget] = useState<"asset" | "centre" | "">("");
   const [targetName, setTargetName] = useState("");
   const [assets, setAssets] = useState<readonly { id: string; name: string }[]>(
     [],
@@ -610,13 +668,14 @@ function RejectDialog({
       active = false;
     };
   }, [movementSite]);
-  const recharge = movementSite ? partRecharge(target, targetName) : null;
+  const recharge =
+    movementSite && target ? partRecharge(target, targetName) : null;
   const chargeError =
     tried && movementSite && !recharge
       ? t("session.part-issue.rechargeRequired")
       : null;
   const problem = rejectReasonProblem(reason);
-  const error = !tried
+  const error = !(tried || (movementSite && reason !== ""))
     ? null
     : problem === "blank"
       ? copy.rejectProblem
@@ -670,18 +729,22 @@ function RejectDialog({
           {movementSite && (
             <>
               <label>
-                {t("session.part-issue.charge")}
+                {stockTargetLabel ?? t("session.part-issue.rechargeTarget")}
                 <select
                   className="hum-input"
                   value={target}
                   disabled={busy}
                   onChange={(event) => {
                     setTarget(
-                      event.target.value === "asset" ? "asset" : "centre",
+                      event.target.value === "asset" ||
+                        event.target.value === "centre"
+                        ? event.target.value
+                        : "",
                     );
                     setTargetName("");
                   }}
                 >
+                  <option value="">{t("session.part-issue.choose")}</option>
                   <option value="asset">{t("session.part-issue.asset")}</option>
                   <option value="centre">
                     {t("session.part-issue.centre")}
@@ -705,7 +768,7 @@ function RejectDialog({
                     ))}
                   </select>
                 </label>
-              ) : (
+              ) : target === "centre" ? (
                 <label>
                   {t("session.part-issue.centre")}
                   <input
@@ -716,7 +779,7 @@ function RejectDialog({
                     onChange={(event) => setTargetName(event.target.value)}
                   />
                 </label>
-              )}
+              ) : null}
               {chargeError && <p role="alert">{chargeError}</p>}
             </>
           )}
@@ -733,7 +796,11 @@ function RejectDialog({
           >
             {copy.cancel}
           </button>
-          <button type="submit" className="hum-btn" disabled={busy}>
+          <button
+            type="submit"
+            className="hum-btn"
+            disabled={busy || (!!movementSite && (!!problem || !recharge))}
+          >
             {copy.rejectEntry}
           </button>
         </>

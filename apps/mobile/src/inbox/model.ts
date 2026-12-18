@@ -15,6 +15,7 @@ import {
   parseConflictCommand,
   parseConflictRow,
   parseReviewRow,
+  pendingStockReview,
   type ReviewDetail,
   type ReviewMarker,
   type ReviewRow,
@@ -353,9 +354,15 @@ function lateItems(
       entry.table_name === "part_movement"
         ? { ...entry.fields, ...target?.data }
         : entry.fields;
+    const partId = entry.table_name === "part_movement" ? fields.part_id : null;
+    const part =
+      typeof partId === "string" ? store.record("part", partId) : undefined;
     const orderId = entryOrderId(entry.table_name, entry.record_id, fields);
     const order = orderId ? store.record("work_order", orderId) : undefined;
-    const assetId = order?.data.asset_id;
+    const assetId =
+      entry.table_name === "part_movement"
+        ? (target?.data.asset_id ?? order?.data.asset_id)
+        : order?.data.asset_id;
     const asset =
       typeof assetId === "string" ? store.record("asset", assetId) : undefined;
     const decision =
@@ -377,7 +384,13 @@ function lateItems(
                 : null,
         ...(asset?.data.state === "retired" ? { assetRetired: true } : {}),
         version: target?.version ?? 0,
-        ...(target ? { fields: target.data } : {}),
+        ...(target
+          ? {
+              fields: part
+                ? { ...target.data, part_name: part.data.name }
+                : target.data,
+            }
+          : {}),
       },
       decision: decision ?? null,
     };
@@ -441,14 +454,23 @@ export function decisionFields(
 
 /** Show the record's own entries and entries belonging to its work order. */
 function onRecord(
+  store: Pick<InboxStore, "record">,
   entry: ReviewMarker & { fields?: Record<string, unknown> },
   table: string,
   id: string,
 ): boolean {
+  if (entry.table_name === table && entry.record_id === id) return true;
+  if (table !== "work_order") return false;
+  const movement =
+    entry.table_name === "part_movement"
+      ? store.record("part_movement", entry.record_id)
+      : undefined;
   return (
-    (entry.table_name === table && entry.record_id === id) ||
-    (table === "work_order" &&
-      entryOrderId(entry.table_name, entry.record_id, entry.fields) === id)
+    entryOrderId(
+      entry.table_name,
+      entry.record_id,
+      movement?.data ?? entry.fields,
+    ) === id
   );
 }
 
@@ -463,8 +485,22 @@ export interface LateCard {
   rows: WasNow[];
 }
 
+function lateCardRows(
+  store: Pick<InboxStore, "record">,
+  entry: ReviewDetail,
+): WasNow[] {
+  if (entry.table_name !== "part_movement") return wasNowOf(entry);
+  const movement = pendingStockReview({
+    ...entry.fields,
+    ...store.record("part_movement", entry.record_id)?.data,
+  });
+  return movement
+    ? [{ field: movement.movement, was: null, now: movement.quantity }]
+    : [];
+}
+
 export function lateOf(
-  store: Pick<InboxStore, "records">,
+  store: Pick<InboxStore, "record" | "records">,
   inbox: Inbox,
   table: string,
   id: string,
@@ -479,15 +515,15 @@ export function lateOf(
     .map((r) => parseReviewRow(r.data))
     .filter(
       (e): e is ReviewRow =>
-        e !== null && e.status === "open" && onRecord(e, table, id),
+        e !== null && e.status === "open" && onRecord(store, e, table, id),
     );
   const decidable = inbox.review.find(
-    (i) => onRecord(i.entry, table, id) && !i.decision,
+    (i) => onRecord(store, i.entry, table, id) && !i.decision,
   );
   const rejected = inbox.sent
     .filter(
       (i) =>
-        onRecord(i.entry, table, id) &&
+        onRecord(store, i.entry, table, id) &&
         i.entry.resolution === "rejected" &&
         !i.entry.pending,
     )
@@ -506,7 +542,7 @@ export function lateOf(
               name: entry.client_name,
               made: madeAt(entry.client_made_at, entry.client_received_at),
               received: entry.client_received_at,
-              rows: wasNowOf(entry),
+              rows: lateCardRows(store, entry),
             },
           ]
         : [],

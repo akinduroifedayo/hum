@@ -611,6 +611,14 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
           'work_order_time', 'media', 'checklist_result', 'checklist_signoff', 'checkpoint_result')
         AND ch.change_id = e.after_value ->> 'change_id'
         AND ch.site_id = e.site_id
+      UNION ALL
+      SELECT m.work_order_id::text
+      FROM sync_conflict c
+      JOIN part_movement m ON m.id = c.record_id AND m.site_id = c.site_id
+      WHERE e.table_name = 'sync_conflict'
+        AND e.after_value ->> 'route' = 'review_queue'
+        AND e.after_value ->> 'table_name' = 'part_movement'
+        AND c.id = e.record_id AND c.site_id = e.site_id
     ) late_work ON true
     WHERE e.organisation_id = ${org}::uuid
       AND (e.table_name <> 'document_note'

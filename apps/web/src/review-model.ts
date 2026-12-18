@@ -49,12 +49,14 @@ export function reviewQueueOf(
   );
   return {
     items: open.filter(
-      ({ entry }) =>
+      ({ entry, record: target }) =>
         (why === "any" || entry.late_reason === why) &&
         (record === "any" ||
           entry.table_name === record ||
           (record === "work_order" &&
-            entry.table_name === "checkpoint_result")),
+            (entry.table_name === "checkpoint_result" ||
+              (entry.table_name === "part_movement" &&
+                !!target?.work_order_id)))),
     ),
     total: open.length,
   };
@@ -219,7 +221,8 @@ function onRecord(item: ReviewEntry, table: string, id: string): boolean {
     return true;
   return (
     table === "work_order" &&
-    WORK_ORDER_ENTRY_TABLES.includes(item.entry.table_name) &&
+    (WORK_ORDER_ENTRY_TABLES.includes(item.entry.table_name) ||
+      item.entry.table_name === "part_movement") &&
     item.record?.work_order_id === id
   );
 }

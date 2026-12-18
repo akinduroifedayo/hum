@@ -250,6 +250,7 @@ async function resolveTarget(
     order?.status === "complete" &&
     options.seenStatus !== undefined &&
     options.seenStatus < order.status_version &&
+    order.completed_by !== null &&
     order.completed_by !== tx.actor
   )
     late = { reason: "completed", at: order.status_since };
@@ -394,7 +395,7 @@ export async function applyPartMovement(
   const returned = issue ? qty(issue.returned) : 0n;
   if (
     input.seen !== null &&
-    (issue || !options.offline) &&
+    (!options.offline || (issue && !resolved.late)) &&
     BigInt(input.seen) !== (issue ? returned : qty(bin.on_hand))
   )
     return { error: "part_balance_changed" } as const;
@@ -612,20 +613,26 @@ export function createPartMovementsService(pool: Pool) {
           : kind === "asset"
             ? "coalesce(m.recharged_asset_id, i.recharged_asset_id, m.asset_id)"
             : "coalesce(m.recharged_location_id, i.recharged_location_id, m.location_id)";
-      const recharged =
-        "(coalesce(m.recharged_asset_id, i.recharged_asset_id) IS NOT NULL OR coalesce(m.recharged_cost_centre, i.recharged_cost_centre) IS NOT NULL)";
-      const { rows } = await pool.query<{ parts_cost: string }>(
+      const centre = `CASE WHEN m.recharged_asset_id IS NOT NULL THEN NULL
+        ELSE coalesce(m.recharged_cost_centre, i.recharged_cost_centre) END`;
+      const amount =
+        "CASE WHEN m.issue_id IS NULL THEN m.amount ELSE -m.amount END";
+      const pending = "(m.pending OR coalesce(i.pending, false))";
+      const { rows } = await pool.query<{
+        parts_cost: string;
+        pending_parts_cost: string;
+      }>(
         `WITH RECURSIVE tree(id) AS (
           SELECT id FROM ${kind} WHERE site_id = $1 AND id = $2 AND deleted_at IS NULL
           UNION SELECT r.id FROM ${kind} r JOIN tree ON tree.id = r.${parent}
           WHERE r.site_id = $1 AND r.deleted_at IS NULL
         )
-        SELECT coalesce(sum(CASE WHEN m.issue_id IS NULL THEN m.amount ELSE -m.amount END), 0)::numeric(20, 4)::text AS parts_cost
+        SELECT coalesce(sum(${amount}) FILTER (WHERE NOT ${pending}), 0)::numeric(20, 4)::text AS parts_cost,
+               coalesce(sum(${amount}) FILTER (WHERE ${pending}), 0)::numeric(20, 4)::text AS pending_parts_cost
         FROM part_movement m LEFT JOIN part_movement i ON i.id = m.issue_id
-        WHERE m.site_id = $1 AND NOT m.pending AND NOT coalesce(i.pending, false)
-          AND ${column} IN (SELECT id FROM tree)
-          AND CASE WHEN $3 = 'work_order' THEN NOT ${recharged}
-                   ELSE coalesce(m.recharged_cost_centre, i.recharged_cost_centre) IS NULL END
+        WHERE m.site_id = $1 AND ${column} IN (SELECT id FROM tree)
+          AND (${centre}) IS NULL
+          AND ($3 <> 'work_order' OR coalesce(m.recharged_asset_id, i.recharged_asset_id) IS NULL)
         HAVING EXISTS (SELECT 1 FROM tree)`,
         [site, id, kind],
       );
