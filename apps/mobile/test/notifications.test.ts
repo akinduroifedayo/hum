@@ -26,6 +26,7 @@ import {
   showSkeleton,
   unreadCount,
   updatesHeading,
+  visibleNotifications,
   waitingRows,
   withRead,
 } from "../src/inbox/notifications.ts";
@@ -385,6 +386,54 @@ describe("the feed", () => {
       ["m"],
     );
     assert.equal(unreadCount(here), 2);
+  });
+
+  it("opens the exact purchase order from a mention without a cached record", () => {
+    const mention = row({
+      kind: "mentioned",
+      record_table: "purchase_order",
+      record_id: "order1",
+      code: null,
+      title: "Example order",
+    });
+    assert.deepEqual(
+      rowTarget(mention, () => false),
+      {
+        kind: "open",
+        table: "purchase_order",
+        id: "order1",
+        code: null,
+        name: "Example order",
+      },
+    );
+    assert.deepEqual(
+      recordTarget(
+        { table: "purchase_order", id: "order1" },
+        [mention],
+        () => false,
+      ),
+      rowTarget(mention, () => false),
+    );
+  });
+
+  it("opens purchase reapproval notices through the live purchase request", () => {
+    const notice = row({
+      kind: "purchase_request_needs_approval",
+      record_table: "purchase_request",
+      record_id: "request1",
+      code: null,
+      title: "Example purchase",
+    });
+    assert.deepEqual(
+      rowTarget(notice, () => false),
+      {
+        kind: "open",
+        table: "purchase_request",
+        id: "request1",
+        code: null,
+        name: "Example purchase",
+      },
+    );
   });
 
   it("opens a record on the phone, and waits for one that isn't here yet", () => {
@@ -880,6 +929,50 @@ it("opens a transfer projection live without waiting for a local sync row", () =
       id: "receiving-projection",
       code: null,
       name: "",
+    },
+  );
+});
+
+it("hides cached purchase alerts immediately when the current site loses purchase access", () => {
+  const work = row();
+  const order = row({ id: "po", record_table: "purchase_order" });
+  const request = row({ id: "pr", record_table: "purchase_request" });
+  const saved = {
+    siteId: "s1",
+    savedAt: NOW,
+    rows: [work, order, request],
+    pendingRead: ["po"],
+  };
+  assert.equal(visibleNotifications(saved, true), saved);
+  assert.deepEqual(visibleNotifications(saved, false), {
+    ...saved,
+    rows: [work],
+  });
+  assert.deepEqual(saved.rows, [work, order, request]);
+});
+
+it("keeps the target comment on an order mention", () => {
+  const page = parseNotificationPage({
+    notifications: [
+      row({
+        record_table: "purchase_order",
+        record_id: "po",
+        comment_id: "authorised-comment",
+      }),
+    ],
+    next: null,
+  });
+  const [notice] = page.notifications;
+  assert.ok(notice);
+  assert.deepEqual(
+    rowTarget(notice, () => false),
+    {
+      kind: "open",
+      table: "purchase_order",
+      id: "po",
+      code: notice.code,
+      name: notice.title,
+      commentId: "authorised-comment",
     },
   );
 });

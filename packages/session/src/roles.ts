@@ -87,6 +87,35 @@ export const permissions = perLanguage(
         specLabel: t("session.roles.permissions.editParts.specLabel"),
         allowed: masterData,
       },
+      readPurchases: {
+        specLabel: t("session.roles.permissions.readPurchases.specLabel"),
+        allowed: ["Storekeeper", "Manager"],
+        specRule: "Parts rule 7",
+      },
+      preparePurchases: {
+        specLabel: t("session.roles.permissions.preparePurchases.specLabel"),
+        allowed: ["Storekeeper"],
+        specRule: "Parts rule 7",
+      },
+      decidePurchases: {
+        specLabel: t("session.roles.permissions.decidePurchases.specLabel"),
+        allowed: ["Manager"],
+        specRule: "Parts rule 7",
+      },
+      recordPurchaseDispatch: {
+        specLabel: t(
+          "session.roles.permissions.recordPurchaseDispatch.specLabel",
+        ),
+        allowed: ["Storekeeper"],
+        specRule: "Parts rule 7",
+      },
+      configurePurchaseAuthority: {
+        specLabel: t(
+          "session.roles.permissions.configurePurchaseAuthority.specLabel",
+        ),
+        allowed: ["Admin"],
+        specRule: "Parts rule 7",
+      },
       recordBinCount: {
         specLabel: t("session.roles.permissions.recordBinCount.specLabel"),
         allowed: ["Technician", ...masterData],

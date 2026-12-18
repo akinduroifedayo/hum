@@ -64,6 +64,7 @@ export interface SitesPageProps {
   onAudit?: () => void;
   /** Opens Settings › AI for the open site; absent when the person may not. */
   onAi?: () => void;
+  onPurchasing?: () => void;
   /** Opens Settings › Priority for the open site; absent when the person may not. */
   onPriority?: () => void;
   /** Opens Settings › Hold reasons (#158 / #151); absent when the person may not. */
@@ -90,6 +91,7 @@ export function SettingsTray({
   onPeople,
   onAudit,
   onAi,
+  onPurchasing,
   onPriority,
   onHoldReasons,
   onCloseOut,
@@ -101,6 +103,7 @@ export function SettingsTray({
 }: {
   current:
     | "sites"
+    | "purchase-approval-settings"
     | "ai"
     | "priority"
     | "hold-reasons"
@@ -117,6 +120,7 @@ export function SettingsTray({
   onPeople?: () => void;
   onAudit?: () => void;
   onAi?: () => void;
+  onPurchasing?: () => void;
   onPriority?: () => void;
   onHoldReasons?: () => void;
   /** Opens Settings › Close-out (#162); absent when the person may not. */
@@ -132,6 +136,7 @@ export function SettingsTray({
   const item = (
     page:
       | "sites"
+      | "purchase-approval-settings"
       | "ai"
       | "priority"
       | "hold-reasons"
@@ -198,6 +203,7 @@ export function SettingsTray({
           </button>
         ) : null}
         {onAi ||
+        onPurchasing ||
         onPriority ||
         onHoldReasons ||
         onCloseOut ||
@@ -214,16 +220,6 @@ export function SettingsTray({
             {t("web.labour.title")}
           </button>
         ) : null}
-        {onAi || current === "ai"
-          ? item(
-              "ai",
-              onAi,
-              <>
-                <Icon id="power" size={iconSize.small} />
-                {aiCopy.ai}
-              </>,
-            )
-          : null}
         {onPriority || current === "priority"
           ? item(
               "priority",
@@ -301,6 +297,26 @@ export function SettingsTray({
                     {scheduleCopy.trayHelp}
                   </span>
                 </span>
+              </>,
+            )
+          : null}
+        {onPurchasing || current === "purchase-approval-settings"
+          ? item(
+              "purchase-approval-settings",
+              onPurchasing,
+              <>
+                <Icon id="receipt" size={iconSize.small} />
+                {t("web.purchase-approval.section")}
+              </>,
+            )
+          : null}
+        {onAi || current === "ai"
+          ? item(
+              "ai",
+              onAi,
+              <>
+                <Icon id="power" size={iconSize.small} />
+                {aiCopy.ai}
               </>,
             )
           : null}
@@ -468,6 +484,7 @@ export function SitesPage({
   onPeople,
   onAudit,
   onAi,
+  onPurchasing,
   onPriority,
   onHoldReasons,
   onCloseOut,
@@ -565,6 +582,7 @@ export function SitesPage({
       onPeople={onPeople}
       onAudit={onAudit}
       onAi={onAi}
+      onPurchasing={onPurchasing}
       onPriority={onPriority}
       onHoldReasons={onHoldReasons}
       onCloseOut={onCloseOut}

@@ -6,6 +6,7 @@ import {
   assetCommandAction,
   buildAssetTree,
   CODE_MESSAGES,
+  can,
   currentRole,
   currentSite,
   DEFAULT_SITE_REQUESTS,
@@ -173,6 +174,8 @@ import { MetersGroup } from "./meters/MetersGroup";
 import { meterLoad, type Scan, scanOf } from "./meters/view.ts";
 import { partsApi as createPartsApi } from "./parts/api.ts";
 import { assetFitCache, assetTypeFitCache } from "./parts/fit-model.ts";
+import { PurchaseApprovalSettingsScreen } from "./parts/PurchaseApprovalSettingsScreen.tsx";
+import { phonePurchases } from "./parts/purchase-order-api.ts";
 import { transferQueue } from "./parts/transfer-queue.ts";
 import { newPeopleMemory } from "./people/model.ts";
 import { PeopleScreen } from "./people/PeopleScreen";
@@ -637,9 +640,11 @@ export function SignedIn({
         );
   const lostScreen =
     screen !== null &&
-    !offered.some(
-      (id) => id === (screen === "notifications" ? "settings" : screen),
-    );
+    (screen === "purchase-approval-settings"
+      ? session === null || !mayHere(session, "configurePurchaseAuthority")
+      : !offered.some(
+          (id) => id === (screen === "notifications" ? "settings" : screen),
+        ));
   useEffect(() => {
     if (lostScreen) setScreen(null);
   }, [lostScreen]);
@@ -709,6 +714,7 @@ export function SignedIn({
     token,
     personId,
     siteId,
+    mayReadPurchases: !guest && held.some((role) => can(role, "readPurchases")),
     enabled: session !== null && !guest && hasInbox(held),
     online: connection === "online" && !networkDown,
     syncedAt: profile.syncedAt,
@@ -733,6 +739,10 @@ export function SignedIn({
   // token or server makes a new reader so old answers can't land.
   const costReader = useMemo(() => costApi(server, token), [server, token]);
   const timeReader = useMemo(() => timeApi(server, token), [server, token]);
+  const purchaseOrder = useMemo(
+    () => phonePurchases(server, token),
+    [server, token],
+  );
   const [openPartId, setOpenPartId] = useState<string | null>(null);
   const onLocalWrite = useCallback(() => {
     const opened = store.current;
@@ -2466,7 +2476,14 @@ export function SignedIn({
         siteId: currentSite(shown).id,
         zone: currentSite(shown).time_zone,
         write: onLocalWrite,
-        queuePurchasePhoto: async (orderId, body, uri, allowed) => {
+        queuePurchasePhoto: async (
+          orderId,
+          body,
+          uri,
+          allowed,
+          mentions,
+          durationMs,
+        ) => {
           const problem = await keepPurchaseCommentPhoto(
             opened,
             server,
@@ -2477,6 +2494,8 @@ export function SignedIn({
             uri,
             fileLimit(opened),
             () => store.current === opened && allowed(),
+            mentions,
+            durationMs,
           );
           if (!problem) onLocalWrite();
           return problem;
@@ -2616,6 +2635,7 @@ export function SignedIn({
             flags={flags}
             syncedAt={profile.syncedAt}
             compliance={compliance}
+            purchaseOrder={purchaseOrder}
             parts={{
               api: stockApi,
               openPartId,
@@ -2900,11 +2920,26 @@ export function SignedIn({
           ) : null}
           {visibleManageScreen === "settings" ? (
             <NotificationSettingsMenu
+              onPurchasing={
+                mayHere(session, "configurePurchaseAuthority")
+                  ? () => setScreen("purchase-approval-settings")
+                  : undefined
+              }
               onOpen={() => {
                 setNotificationBack("settings");
                 setScreen("notifications");
               }}
               onClose={() => setScreen(null)}
+            />
+          ) : null}
+          {visibleManageScreen === "purchase-approval-settings" ? (
+            <PurchaseApprovalSettingsScreen
+              key={currentSite(session).id}
+              site={currentSite(session)}
+              server={server}
+              token={token}
+              online={connection === "online" && !networkDown}
+              onClose={() => setScreen("settings")}
             />
           ) : null}
           {visibleManageScreen === "notifications" ? (

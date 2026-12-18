@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/mobile";
 import {
   type MyNotificationSettings,
   type MySettingsInput,
@@ -37,9 +38,11 @@ const refreshMs = 30_000;
 
 export function NotificationSettingsMenu({
   onOpen,
+  onPurchasing,
   onClose,
 }: {
   onOpen: () => void;
+  onPurchasing?: () => void;
   onClose: () => void;
 }) {
   useBack(onClose);
@@ -61,6 +64,21 @@ export function NotificationSettingsMenu({
             {words.settings}
           </HumText>
         ) : null}
+        {onPurchasing && (
+          <Press
+            label={t("mobile.purchase-approval.section")}
+            style={styles.row}
+            onPress={onPurchasing}
+          >
+            <HumText
+              type="body-large"
+              color={colors.textPrimary}
+              style={styles.event}
+            >
+              {t("mobile.purchase-approval.section")}
+            </HumText>
+          </Press>
+        )}
         <Press label={words.title} style={styles.row} onPress={onOpen}>
           <Icon name="bell" size={20} color={colors.textPrimary} />
           <HumText

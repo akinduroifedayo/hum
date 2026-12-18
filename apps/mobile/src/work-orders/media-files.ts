@@ -1,4 +1,4 @@
-import type { MediaKind } from "@hum/session";
+import type { CommentMention, MediaKind } from "@hum/session";
 import type { DeleteFile, DeviceStore, ReadPart } from "@hum/sync/device";
 import { Directory, File, FileMode, Paths } from "expo-file-system";
 import { newDeviceId } from "../auth/device-id.ts";
@@ -21,31 +21,47 @@ export async function keepPurchaseCommentPhoto(
   uri: string,
   site: FileLimit,
   allowed: () => boolean,
+  mentions?: readonly CommentMention[],
+  durationMs?: number,
 ) {
   const source = new File(uri);
-  const plan = planFile("photo", source.size, site);
+  const plan = planFile(
+    durationMs === undefined ? "photo" : "recording",
+    source.size,
+    site,
+  );
   if (!plan.ok) return plan.problem;
   const folder = new Directory(Paths.document, mediaFolderName(server, person));
   folder.create({ idempotent: true, intermediates: true });
   const id = newDeviceId();
-  const kept = new File(folder, `${id}.jpg`);
+  const kept = new File(
+    folder,
+    `${id}.${durationMs === undefined ? "jpg" : "m4a"}`,
+  );
   let saved = false;
   try {
     source.copySync(kept);
     const size = kept.size;
-    if (size !== source.size) throw new Error("photo_size");
+    if (size !== source.size) throw new Error("attachment_size");
     const digest = await fileDigest(kept.uri, size, plan.part_size, readPart);
     if (!allowed()) throw new Error("not_found");
-    store.savePurchaseCommentPhoto(siteId, orderId, body, {
-      id,
-      path: kept.uri,
-      fields: {
-        byte_size: size,
-        part_size: plan.part_size,
-        part_count: plan.part_count,
-        digest,
+    store.savePurchaseCommentPhoto(
+      siteId,
+      orderId,
+      body,
+      {
+        id,
+        path: kept.uri,
+        fields: {
+          byte_size: size,
+          part_size: plan.part_size,
+          part_count: plan.part_count,
+          digest,
+          ...(durationMs === undefined ? {} : { duration_ms: durationMs }),
+        },
       },
-    });
+      mentions,
+    );
     saved = true;
     return "";
   } finally {

@@ -14,6 +14,7 @@ import {
   commentVersionRowOf,
   mayComment,
   mayMessageRequester,
+  mayPlayRecording,
   mentionable,
   mentionSegments,
   moveCommentMentions,
@@ -28,6 +29,7 @@ import {
 } from "@hum/session";
 import type { DeviceStore, MediaItem } from "@hum/sync/device";
 import { nativeTextStyle, radius, spacing } from "@hum/tokens";
+import { useAudioPlayer, useAudioPlayerStatus } from "expo-audio";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { Alert, Image, StyleSheet, TextInput, View } from "react-native";
 import { TextButton } from "../auth/ui";
@@ -39,7 +41,8 @@ import {
 import { sheetDrafts } from "../shell/detent-sheet.ts";
 import { Icon } from "../shell/icons";
 import { HumText, Press, useShell } from "../shell/ui";
-import { PhotoCamera } from "../work-orders/Attachments";
+import { Attachments, PhotoCamera } from "../work-orders/Attachments";
+import { workOrderCopy } from "../work-orders/copy.ts";
 import type { AttachResult } from "../work-orders/media.ts";
 
 export interface PhoneCommentAccess {
@@ -53,6 +56,8 @@ export interface PhoneCommentAccess {
     body: string,
     uri: string,
     allowed: () => boolean,
+    mentions?: readonly CommentMention[],
+    durationMs?: number,
   ) => Promise<string>;
   attach: (
     order: string,
@@ -66,7 +71,10 @@ export interface PhoneCommentAccess {
 
 export const PhoneComments = createContext<PhoneCommentAccess | null>(null);
 
-export function usePhoneComments(ref: CommentRecordRef | null) {
+export function usePhoneComments(
+  ref: CommentRecordRef | null,
+  livePurchaseOrder?: { id: string; siteId: string },
+) {
   const access = useContext(PhoneComments);
   const [now, setNow] = useState(Date.now);
   const id = ref?.id;
@@ -78,13 +86,21 @@ export function usePhoneComments(ref: CommentRecordRef | null) {
   if (!ref || !access || !id) return null;
   const { store, viewer, siteId } = access;
   const local = store.record(ref.table, id);
-  if (!local || local.site_id !== siteId) return null;
+  if (ref.table === "purchase_order") {
+    if (
+      livePurchaseOrder?.id !== id ||
+      livePurchaseOrder.siteId !== siteId ||
+      viewer.guest ||
+      !viewer.roles.some((role) => can(role, "readPurchases"))
+    )
+      return null;
+  } else if (!local || local.site_id !== siteId) return null;
   const target: CommentTarget =
     ref.table === "work_order"
       ? {
           table: "work_order",
           id,
-          assignee_ids: Array.isArray(local.data.assignee_ids)
+          assignee_ids: Array.isArray(local?.data.assignee_ids)
             ? local.data.assignee_ids.filter(
                 (v): v is string => typeof v === "string",
               )
@@ -226,6 +242,10 @@ export function usePhoneComments(ref: CommentRecordRef | null) {
       deleted_at: null,
       purged_at: null,
       missing: photo.missing,
+      ...(photo.data.kind === "recording" &&
+      typeof photo.data.duration_ms === "number"
+        ? { duration_ms: photo.data.duration_ms }
+        : {}),
     })),
     viewer,
     now,
@@ -248,7 +268,12 @@ export function usePhoneComments(ref: CommentRecordRef | null) {
           record: target,
           members: scoped("site_member")
             .map(sitePersonOf)
-            .filter((p) => p !== null),
+            .filter((p) => p !== null)
+            .filter(
+              (p) =>
+                ref.table !== "purchase_order" ||
+                p.roles.some((role) => can(role, "readPurchases")),
+            ),
           guests: scoped("site_guest")
             .map(siteGuestPersonOf)
             .filter((p) => p !== null),
@@ -276,14 +301,52 @@ export function usePhoneCommentControls(id?: string) {
 }
 type Controls = ReturnType<typeof usePhoneCommentControls>;
 
+function CommentRecording({
+  source,
+}: {
+  source: { uri: string; headers?: Record<string, string> };
+}) {
+  const player = useAudioPlayer(source);
+  const status = useAudioPlayerStatus(player);
+  return (
+    <TextButton
+      label={
+        status.playing
+          ? workOrderCopy.pauseVoiceNote
+          : workOrderCopy.playVoiceNote("")
+      }
+      onPress={async () => {
+        if (status.playing) {
+          player.pause();
+          return;
+        }
+        if (
+          status.didJustFinish ||
+          status.playbackState === "ended" ||
+          (status.duration > 0 && status.currentTime >= status.duration)
+        ) {
+          try {
+            await player.seekTo(0);
+          } catch {
+            return;
+          }
+        }
+        player.play();
+      }}
+    />
+  );
+}
+
 export function PhoneCommentRow({
   thread,
   comment,
   controls,
+  focused = false,
 }: {
   thread: PhoneThread;
   comment: CommentView;
   controls: Controls;
+  focused?: boolean;
 }) {
   const { colors } = useShell();
   const own = comment.author.id === thread.viewer.id && thread.mayWrite;
@@ -326,7 +389,13 @@ export function PhoneCommentRow({
     .filter(Boolean)
     .join(" · ");
   return (
-    <View style={[styles.row, { borderColor: colors.hairline }]}>
+    <View
+      accessibilityState={{ selected: focused }}
+      style={[
+        styles.row,
+        { borderColor: focused ? colors.textPrimary : colors.hairline },
+      ]}
+    >
       {thread.requestOnly ? null : (
         <View style={[styles.avatar, { backgroundColor: colors.canvas }]}>
           <HumText type="meta" color={colors.textPrimary}>
@@ -382,6 +451,17 @@ export function PhoneCommentRow({
                     : photo.verified
                       ? thread.content(photo.id)
                       : null;
+                  if (thread.photos.get(photo.id)?.data.kind === "recording") {
+                    const { viewer } = thread;
+                    return source &&
+                      mayPlayRecording(
+                        viewer.roles,
+                        comment.author.id,
+                        viewer.id,
+                      ) ? (
+                      <CommentRecording source={source} key={photo.id} />
+                    ) : null;
+                  }
                   return source ? (
                     <Image
                       key={photo.id}
@@ -607,9 +687,23 @@ function ComposerSheet({
   const [message, setMessage] = useState(false);
   const [camera, setCamera] = useState(false);
   const [photos, setPhotos] = useState<string[]>([]);
+  const [recording, setRecording] = useState<{
+    uri: string;
+    durationMs: number;
+  }>();
+  const [recordingBusy, setRecordingBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const current = useRef(true);
+  useEffect(() => {
+    current.current = true;
+    return () => {
+      current.current = false;
+    };
+  }, []);
+  const purchasePhoto =
+    thread.ref.table === "purchase_order" && thread.queuePurchasePhoto;
   const query = commentMentionQuery(body, caret);
   const picks =
     query && !mentions.some((m) => m.at === query.start)
@@ -643,7 +737,7 @@ function ComposerSheet({
     close();
   };
   const send = async () => {
-    if ((!valid && !saved) || busy) return;
+    if ((!valid && !saved) || busy || recordingBusy) return;
     setBusy(true);
     setProblem(null);
     try {
@@ -656,6 +750,20 @@ function ComposerSheet({
         });
         thread.write();
         sent();
+        return;
+      }
+      const purchaseAttachment = recording?.uri ?? photos[0];
+      if (purchasePhoto && purchaseAttachment) {
+        const problem = await purchasePhoto(
+          thread.ref.id,
+          draft.body,
+          purchaseAttachment,
+          () => current.current,
+          draft.mentions,
+          recording?.durationMs,
+        );
+        if (problem) setProblem(problem);
+        else sent();
         return;
       }
       const id =
@@ -691,7 +799,9 @@ function ComposerSheet({
         <PhotoCamera
           onClose={() => setCamera(false)}
           onTaken={(uri) => {
-            setPhotos((previous) => [...previous, uri]);
+            setPhotos((previous) =>
+              purchasePhoto ? [uri] : [...previous, uri],
+            );
             setCamera(false);
           }}
         />
@@ -781,6 +891,27 @@ function ComposerSheet({
                 ))}
               </View>
             ) : null}
+            {recording ? (
+              <View style={styles.photos}>
+                <CommentRecording source={recording} />
+                <TextButton
+                  label={t("mobile.comments.removeRecording")}
+                  onPress={() => setRecording(undefined)}
+                />
+              </View>
+            ) : null}
+            {purchasePhoto &&
+            !edit &&
+            !saved &&
+            !busy &&
+            !recording &&
+            !photos.length ? (
+              <Attachments
+                heading={false}
+                record={{ onRecording: setRecording }}
+                onVoiceBusy={setRecordingBusy}
+              />
+            ) : null}
             {photos.map((uri) => (
               <View key={uri} style={styles.photos}>
                 <Image
@@ -804,7 +935,10 @@ function ComposerSheet({
               </HumText>
             ) : null}
             <View style={styles.photos}>
-              {thread.ref.table === "work_order" && !edit ? (
+              {(thread.ref.table === "work_order" || purchasePhoto) &&
+              !edit &&
+              !recording &&
+              !recordingBusy ? (
                 <TextButton
                   label={t("mobile.comments.attachPhoto")}
                   onPress={() => setCamera(true)}
@@ -820,7 +954,7 @@ function ComposerSheet({
                   }}
                 />
               ) : null}
-              {(valid || saved) && !busy ? (
+              {(valid || saved) && !busy && !recordingBusy ? (
                 <TextButton
                   label={
                     saved

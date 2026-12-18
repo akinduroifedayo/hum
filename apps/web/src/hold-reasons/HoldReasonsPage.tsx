@@ -48,6 +48,7 @@ export interface HoldReasonsPageProps {
   layout: Layout;
   notify: (message: string, done?: boolean) => void;
   nav: {
+    onPurchasing?: () => void;
     onSites?: () => void;
     onPeople?: () => void;
     onAssetTypes: () => void;
@@ -291,6 +292,7 @@ export function HoldReasonsPage({
       siteName={site.name}
       count={null}
       notify={notify}
+      onPurchasing={navigate(nav.onPurchasing)}
       onSites={navigate(nav.onSites)}
       onAssetTypes={navigate(nav.onAssetTypes) ?? nav.onAssetTypes}
       onPeople={navigate(nav.onPeople)}

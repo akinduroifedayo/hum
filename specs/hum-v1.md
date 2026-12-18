@@ -464,6 +464,11 @@ Drafted by the product lead; Ife moved assets and locations to master data (not 
 | Score criticality | no | no | no | no | yes | no | yes | yes | yes |
 | Create and change asset types (company level only; Foundation rule 12) | no | no | no | no | no | no | no | yes | yes |
 | Add and edit parts, storerooms, bins and placements | no | no | no | no | yes | yes | yes | yes | yes |
+| View purchase requests and orders (Parts rule 7) | no | no | no | no | no | yes | no | yes | no |
+| Prepare and amend purchase requests and orders (Parts rule 7) | no | no | no | no | no | yes | no | no | no |
+| Approve or reject purchase requests and orders (Parts rule 7) | no | no | no | no | no | no | no | yes | no |
+| Record a purchase order dispatch (Parts rule 7) | no | no | no | no | no | yes | no | no | no |
+| Set site purchasing limits and escalation (Parts rule 7) | no | no | no | no | no | no | no | no | yes |
 | Record bin counts (Parts rule 10) | no | no | yes | no | yes | yes | yes | yes | yes |
 | Assign and revoke guest bin counts (Parts rule 10) | no | no | no | no | no | yes | yes | yes | yes |
 | Add and edit shared catalogue parts (company level only; Sites rule 10) | no | no | no | no | no | no | no | yes | yes |

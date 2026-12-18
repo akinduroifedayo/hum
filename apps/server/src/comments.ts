@@ -316,27 +316,34 @@ export async function readThread(
   };
 }
 
-type Photo = {
+type CommentAttachment = {
   id: string;
-  mime_type: "image/jpeg";
+  mime_type: "image/jpeg" | "audio/mp4";
+  duration_ms: number | null;
   byte_size: number;
   part_size: number;
   part_count: number;
   digest: string;
 };
 
-export function commentPhotos(value: unknown): Photo[] | null {
+export function commentPhotos(value: unknown): CommentAttachment[] | null {
   if (value === undefined) return [];
   if (!Array.isArray(value)) return null;
-  const photos: Photo[] = [];
+  const photos: CommentAttachment[] = [];
   for (const item of value) {
     if (item === null || typeof item !== "object") return null;
     const { mime_type, byte_size, part_size, part_count, digest } = item;
+    const duration_ms = item.duration_ms ?? null;
     const id = commentId(item.id);
     if (
       !id ||
       photos.some((photo) => photo.id === id) ||
-      mime_type !== "image/jpeg" ||
+      (mime_type !== "image/jpeg" && mime_type !== "audio/mp4") ||
+      (mime_type === "image/jpeg"
+        ? duration_ms !== null
+        : !Number.isInteger(duration_ms) ||
+          duration_ms <= 0 ||
+          duration_ms > 2147483647) ||
       !Number.isSafeInteger(byte_size) ||
       !Number.isSafeInteger(part_size) ||
       !Number.isSafeInteger(part_count) ||
@@ -344,7 +351,15 @@ export function commentPhotos(value: unknown): Photo[] | null {
       !/^[a-f\d]{64}$/.test(digest)
     )
       return null;
-    photos.push({ id, mime_type, byte_size, part_size, part_count, digest });
+    photos.push({
+      id,
+      mime_type,
+      byte_size,
+      part_size,
+      part_count,
+      digest,
+      duration_ms,
+    });
   }
   return photos;
 }
@@ -358,7 +373,7 @@ async function applyEntry(
     fields: Fields;
     madeAt: Date | null;
     offline: boolean;
-    photos?: Photo[];
+    photos?: CommentAttachment[];
     purchaseOrderRead?: PurchaseOrderRead;
   },
 ): Promise<(CommentRecordRef & { number: number }) | CommentError> {
@@ -402,6 +417,12 @@ async function applyEntry(
     photos.length &&
     ref.table !== "work_order" &&
     ref.table !== "purchase_order"
+  )
+    return { error: "invalid", detail: "media_comment_missing" };
+
+  if (
+    ref.table !== "purchase_order" &&
+    photos.some((attachment) => attachment.mime_type === "audio/mp4")
   )
     return { error: "invalid", detail: "media_comment_missing" };
 
@@ -450,9 +471,9 @@ async function applyEntry(
     )
       return { error: "invalid", detail: "id_taken" };
     if (posted && input.photos !== undefined) {
-      const saved = await tx.client.query<Photo>(
+      const saved = await tx.client.query<CommentAttachment>(
         `SELECT id, mime_type, byte_size::double precision AS byte_size,
-          part_size, part_count, digest FROM media WHERE comment_id = $1 ORDER BY id`,
+          part_size, part_count, digest, duration_ms FROM media WHERE comment_id = $1 ORDER BY id`,
         [id],
       );
       if (
@@ -550,17 +571,20 @@ async function applyEntry(
   for (const photo of photos) {
     await tx.client.query(
       `INSERT INTO media (id, site_id, work_order_id, comment_id, kind, mime_type,
-      byte_size, part_size, part_count, digest) VALUES ($1, $2, $3, $4, 'photo', $5, $6, $7, $8, $9)`,
+      byte_size, part_size, part_count, digest, duration_ms)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
       [
         photo.id,
         site,
         ref.table === "work_order" ? ref.id : null,
         id,
+        photo.mime_type === "audio/mp4" ? "recording" : "photo",
         photo.mime_type,
         photo.byte_size,
         photo.part_size,
         photo.part_count,
         photo.digest,
+        photo.duration_ms,
       ],
     );
   }
@@ -625,7 +649,7 @@ export function createCommentsService(
       ref: CommentRecordRef,
       id: string,
       fields: Fields,
-      photos: Photo[],
+      photos: CommentAttachment[],
     ) =>
       write(person, "comment", ref, {
         id,

@@ -482,11 +482,20 @@ test("purchase approvals, history, live access and fixture dispatch follow the s
       part_count: 1,
       digest: createHash("sha256").update(labelHash).digest("hex"),
     };
+    const mentions = [
+      {
+        kind: "person",
+        id: backup,
+        label: "Example Escalation Manager",
+        at: 0,
+      },
+    ] as const;
     const queued = phone.store.savePurchaseCommentPhoto(
       site.id,
       orderId,
-      "Queued delivery note",
+      "@Example Escalation Manager Queued delivery note",
       { id: photoId, path: "/fixture/label.jpg", fields: photoFields },
+      mentions,
     );
     assert.deepEqual(phone.store.mediaToUpload(), []);
     phone.store.create("comment_version", site.id, {
@@ -527,7 +536,7 @@ test("purchase approvals, history, live access and fixture dispatch follow the s
       [{ id: photoId, verified: true }],
     );
     const { rows: offlineVersions } = await h.pool.query(
-      `SELECT c.purchase_order_id, v.body, v.made_offline, v.number
+      `SELECT c.purchase_order_id, v.body, v.mentions, v.made_offline, v.number
        FROM comment c JOIN comment_version v ON v.comment_id = c.id
        WHERE c.id = $1 ORDER BY v.number`,
       [queued.record_id],
@@ -535,13 +544,15 @@ test("purchase approvals, history, live access and fixture dispatch follow the s
     assert.deepEqual(offlineVersions, [
       {
         purchase_order_id: orderId,
-        body: "Queued delivery note",
+        body: "@Example Escalation Manager Queued delivery note",
+        mentions,
         made_offline: true,
         number: 1,
       },
       {
         purchase_order_id: orderId,
         body: "Corrected delivery note",
+        mentions: [],
         made_offline: true,
         number: 2,
       },
@@ -554,6 +565,48 @@ test("purchase approvals, history, live access and fixture dispatch follow the s
       ).rowCount,
       0,
     );
+    const offlineRecordingId = randomUUID();
+    const offlineRecording = phone.store.savePurchaseCommentPhoto(
+      site.id,
+      orderId,
+      "Queued delivery recording",
+      {
+        id: offlineRecordingId,
+        path: "/fixture/delivery.m4a",
+        fields: { ...photoFields, duration_ms: 1500 },
+      },
+    );
+    offlineTransport.setProfile({ offline: true });
+    assert.equal(await phone.engine.push(), false);
+    phone.restart();
+    offlineTransport.setProfile({ offline: false, dropReplyRate: 1 });
+    assert.equal(await phone.engine.push(), false);
+    phone.restart();
+    offlineTransport.setProfile({ dropReplyRate: 0 });
+    assert.equal(await phone.engine.push(), true);
+    assert.equal(await phone.engine.pull(), true);
+    assert.ok(
+      phone.store
+        .mediaToUpload()
+        .some((entry) => entry.media_id === offlineRecordingId),
+    );
+    assert.deepEqual(
+      (
+        await h.pool.query(
+          "SELECT id, kind, mime_type, duration_ms FROM media WHERE comment_id = $1",
+          [offlineRecording.record_id],
+        )
+      ).rows,
+      [
+        {
+          id: offlineRecordingId,
+          kind: "recording",
+          mime_type: "audio/mp4",
+          duration_ms: 1500,
+        },
+      ],
+    );
+
     const buyerPhone = { ...(await h.signIn(buyer)), client: "phone" as const };
     const staleAccess = (await h.sync.pull(buyerPhone, { cursors: {} })).access;
     await withActor(h.pool, h.admin, (tx) =>
@@ -728,16 +781,17 @@ test("purchase approvals, history, live access and fixture dispatch follow the s
     await request(buyer, "/comments", 201, "POST", attachedComment);
     const content = `/media/${attachmentId}/content`;
     await request(lead, content, 404);
+    const uploadRequestHeaders = {
+      ...h.bearer((await h.signIn(buyer)).token),
+      origin: "https://hum.example.test",
+      "content-type": "application/octet-stream",
+      "x-hum-part-sha256": partHash.toString("hex"),
+    };
     const upload = await h.app.request(
       `http://hum.test/api/media/${attachmentId}/parts/0`,
       {
         method: "PUT",
-        headers: {
-          ...h.bearer((await h.signIn(buyer)).token),
-          origin: "https://hum.example.test",
-          "content-type": "application/octet-stream",
-          "x-hum-part-sha256": partHash.toString("hex"),
-        },
+        headers: uploadRequestHeaders,
         body: new Uint8Array(bytes),
       },
     );
@@ -750,7 +804,59 @@ test("purchase approvals, history, live access and fixture dispatch follow the s
     });
     assert.equal(downloaded.status, 200);
     assert.deepEqual(Buffer.from(await downloaded.arrayBuffer()), bytes);
-    await request(reviewer, threadPath, 200);
+    const recordingId = randomUUID();
+    const recording = {
+      ...attachedComment,
+      id: randomUUID(),
+      body: "Delivery recording",
+      photos: [
+        {
+          ...attachedComment.photos[0],
+          id: recordingId,
+          mime_type: "audio/mp4",
+          duration_ms: 1500,
+        },
+      ],
+    };
+    await request(lead, "/comments", 404, "POST", recording);
+    await request(buyer, "/comments", 201, "POST", recording);
+    await request(buyer, "/comments", 201, "POST", recording);
+    const recordingContent = `/media/${recordingId}/content`;
+    await request(lead, recordingContent, 404);
+    const recordingUpload = await h.app.request(
+      `http://hum.test/api/media/${recordingId}/parts/0`,
+      {
+        method: "PUT",
+        headers: uploadRequestHeaders,
+        body: new Uint8Array(bytes),
+      },
+    );
+    assert.equal(
+      recordingUpload.status,
+      200,
+      await recordingUpload.clone().text(),
+    );
+    const downloadedRecording = await h.app.request(
+      `http://hum.test/api${recordingContent}`,
+      {
+        headers: h.bearer((await h.signIn(buyer)).token),
+      },
+    );
+    assert.equal(downloadedRecording.status, 200);
+    assert.equal(downloadedRecording.headers.get("content-type"), "audio/mp4");
+    assert.deepEqual(
+      Buffer.from(await downloadedRecording.arrayBuffer()),
+      bytes,
+    );
+    const threadWithRecording = await request<{
+      media: { id: string; kind: string; duration_ms: number }[];
+    }>(reviewer, threadPath, 200);
+    assert.deepEqual(
+      threadWithRecording.media
+        .filter((media) => media.id === recordingId)
+        .map(({ id, kind, duration_ms }) => ({ id, kind, duration_ms })),
+      [{ id: recordingId, kind: "recording", duration_ms: 1500 }],
+    );
     const generalAudit = await request<{ entries: unknown[] }>(
       admin,
       `/sites/${site.id}/audit?kind=Comments`,

@@ -1,10 +1,12 @@
 import { t } from "@hum/i18n/web";
-
+import { LivePurchases } from "../LivePurchases.tsx";
+import { PurchaseApprovalSettingsPage } from "../PurchaseApprovalSettingsPage.tsx";
 import { PurchaseOrderPage } from "../PurchaseOrderPage.tsx";
 import "../delivery-log.css";
 import "../request-view.css";
 import {
   type AssetFlagsView,
+  can,
   currentSite,
   documentPowersIn,
   type Flag,
@@ -277,6 +279,7 @@ export type ShellSites = Omit<
   | "onCrews"
   | "onLabour"
   | "onNotificationDefaults"
+  | "onPurchasing"
 > & {
   onSwitchSite: (siteId: string) => void;
 };
@@ -374,6 +377,11 @@ export function Shell({
     [assetsApi, documents, mayAddAssetDocuments],
   );
   const [page, setPageState] = useState<ShellPage>("assets");
+  const mayPurchase = mayHere(session, "readPurchases");
+  const [purchaseInitial, setPurchaseInitial] = useState<{
+    siteId: string;
+    id: string;
+  } | null>(null);
   const [purchaseOrder, setPurchaseOrder] = useState<Extract<
     RecordTarget,
     { kind: "purchase_order" }
@@ -425,6 +433,7 @@ export function Shell({
     setRequestView(null);
     setPurchaseOrder(null);
     setTransferOpening(null);
+    setPurchaseInitial(null);
     setPageState(next);
   }, []);
   const [toast, setToast] = useState<ToastMessage | null>(null);
@@ -719,35 +728,43 @@ export function Shell({
     [],
   );
   const [orderShown, setOrderShown] = useState<string | null>(null);
+  const mayConfigurePurchase = mayHere(session, "configurePurchaseAuthority");
+  const openPurchaseSettings = mayConfigurePurchase
+    ? () => guard(() => setPage("purchase-approval-settings"))
+    : undefined;
   const settings = requestView
     ? ("request" as const)
-    : page === "work-orders" && !workOrders
-      ? "assets"
-      : page === "people" && !mayPeople
-        ? "sites"
-        : page === "audit" && !mayTrail
-          ? "assets"
-          : page === "conflicts" && !mayInbox
+    : page === "purchases" && !mayPurchase
+      ? "parts"
+      : page === "work-orders" && !workOrders
+        ? "assets"
+        : page === "people" && !mayPeople
+          ? "sites"
+          : page === "audit" && !mayTrail
             ? "assets"
-            : page === "notifications" && !notifications.inbox
+            : page === "conflicts" && !mayInbox
               ? "assets"
-              : page === "notification-settings" && !mayNotificationSettings
+              : page === "notifications" && !notifications.inbox
                 ? "assets"
-                : ((page === "notification-defaults" ||
-                      page === "delivery-log") &&
-                      !mayNotificationDefaults) ||
-                    (page === "ai" && !mayAi) ||
-                    (page === "mail-service" && !mayMail) ||
-                    (page === "priority" && !mayPriority) ||
-                    (page === "hold-reasons" && !mayPriority) ||
-                    (page === "close-out" && !mayPriority) ||
-                    (page === "request-links" && !mayRequestLinks) ||
-                    (page === "crews" && !mayCrews) ||
-                    (page === "labour" && !mayLabour)
-                  ? managesSites(session)
-                    ? "sites"
-                    : "assets"
-                  : page;
+                : page === "notification-settings" && !mayNotificationSettings
+                  ? "assets"
+                  : ((page === "notification-defaults" ||
+                        page === "delivery-log") &&
+                        !mayNotificationDefaults) ||
+                      (page === "ai" && !mayAi) ||
+                      (page === "mail-service" && !mayMail) ||
+                      (page === "priority" && !mayPriority) ||
+                      (page === "hold-reasons" && !mayPriority) ||
+                      (page === "close-out" && !mayPriority) ||
+                      (page === "request-links" && !mayRequestLinks) ||
+                      (page === "crews" && !mayCrews) ||
+                      (page === "labour" && !mayLabour) ||
+                      (page === "purchase-approval-settings" &&
+                        !mayConfigurePurchase)
+                    ? managesSites(session)
+                      ? "sites"
+                      : "assets"
+                    : page;
   // The tray's Mail service meta (#413): read while a tray page shows; the
   // mail page itself reports every answer through onMailStatus, and a failed
   // load there (offline before the settings load) clears it: setup unknown.
@@ -1013,6 +1030,11 @@ export function Shell({
         setPurchaseOrder(target);
         return;
       case "purchase_request":
+        if (mayPurchase) {
+          setPage("purchases");
+          setPurchaseInitial({ siteId: site.id, id: target.id });
+          return;
+        }
         notifications.setFilter("all");
         setPurchaseNotice({
           siteId: site.id,
@@ -2002,7 +2024,7 @@ export function Shell({
         agentsTray={agentsTrayRow}
       >
         <div
-          className={`shell is-${layout}${nav === "bar" ? " is-narrow" : ""}${sheet ? " has-touch-targets" : ""}${entering ? " is-entering" : ""}${settings === "people" || settings === "audit" || settings === "ai" || settings === "priority" || settings === "hold-reasons" || settings === "close-out" || settings === "request-links" || settings === "mail-service" || settings === "crews" || settings === "labour" ? " has-no-rail" : ""}${settings === "assets" && railless ? " is-railless" : ""}`}
+          className={`shell is-${layout}${nav === "bar" ? " is-narrow" : ""}${sheet ? " has-touch-targets" : ""}${entering ? " is-entering" : ""}${settings === "people" || settings === "audit" || settings === "ai" || settings === "priority" || settings === "hold-reasons" || settings === "close-out" || settings === "request-links" || settings === "mail-service" || settings === "crews" || settings === "labour" || settings === "purchase-approval-settings" ? " has-no-rail" : ""}${settings === "assets" && railless ? " is-railless" : ""}`}
         >
           <Dock
             session={session}
@@ -2195,6 +2217,35 @@ export function Shell({
               me={session.person.name}
               onBackToReport={() => setPage("reports")}
             />
+          ) : settings === "purchases" && mayPurchase ? (
+            <LivePurchases
+              key={JSON.stringify([
+                site.id,
+                assetTypes.identity.personId,
+                session.rolesAt[site.code],
+                purchaseInitial?.id,
+              ])}
+              site={site}
+              prepare={(session.rolesAt[site.code] ?? []).some((role) =>
+                can(role, "preparePurchases"),
+              )}
+              parts={partsApi}
+              jobs={workOrders?.api}
+              online={sites.online}
+              initialId={
+                purchaseInitial?.siteId === site.id
+                  ? purchaseInitial.id
+                  : undefined
+              }
+              onOpenOrder={(id) =>
+                setPurchaseOrder({
+                  kind: "purchase_order",
+                  siteId: site.id,
+                  id,
+                  commentId: null,
+                })
+              }
+            />
           ) : settings === "parts" && partsApi ? (
             <PartsPage
               onOpenRepairOrder={openWorkOrder}
@@ -2364,6 +2415,7 @@ export function Shell({
               notify={notify}
               clearNotice={clearToast}
               nav={{
+                onPurchasing: openPurchaseSettings,
                 onSites: managesSites(session)
                   ? () => guard(() => setPage("sites"))
                   : undefined,
@@ -2408,6 +2460,7 @@ export function Shell({
               layout={layout}
               notify={notify}
               nav={{
+                onPurchasing: openPurchaseSettings,
                 onSites: managesSites(session)
                   ? () => guard(() => setPage("sites"))
                   : undefined,
@@ -2466,6 +2519,7 @@ export function Shell({
               notify={notify}
               leaveGuard={requestLinksLeaveGuard}
               nav={{
+                onPurchasing: openPurchaseSettings,
                 onSites: managesSites(session)
                   ? () => setPage("sites")
                   : undefined,
@@ -2495,6 +2549,7 @@ export function Shell({
               layout={layout}
               notify={notify}
               nav={{
+                onPurchasing: openPurchaseSettings,
                 onSites: managesSites(session)
                   ? () => guard(() => setPage("sites"))
                   : undefined,
@@ -2532,6 +2587,7 @@ export function Shell({
               layout={layout}
               notify={notify}
               nav={{
+                onPurchasing: openPurchaseSettings,
                 onSites: managesSites(session)
                   ? () => guard(() => setPage("sites"))
                   : undefined,
@@ -2569,6 +2625,7 @@ export function Shell({
               layout={layout}
               notify={notify}
               nav={{
+                onPurchasing: openPurchaseSettings,
                 onSites: managesSites(session)
                   ? () => guard(() => setPage("sites"))
                   : undefined,
@@ -2606,6 +2663,7 @@ export function Shell({
               layout={layout}
               notify={notify}
               nav={{
+                onPurchasing: openPurchaseSettings,
                 onSites: managesSites(session)
                   ? () => setPage("sites")
                   : undefined,
@@ -2661,6 +2719,52 @@ export function Shell({
               onDirty={dirtyFor.labour}
               onAccessChange={sites.onSitesChanged}
             />
+          ) : settings === "purchase-approval-settings" ? (
+            <PurchaseApprovalSettingsPage
+              key={`purchase-approval-settings:${site.id}`}
+              siteId={site.id}
+              online={sites.online}
+              compact={layout === "compact"}
+              onDirty={dirtyFor["purchase-approval-settings"]}
+              tray={{
+                organisation: sites.organisation,
+                siteName: site.name,
+                count: null,
+                notify,
+                onSites: managesSites(session)
+                  ? () => guard(() => setPage("sites"))
+                  : undefined,
+                onAssetTypes: () => guard(() => setPage("asset-types")),
+                onAi: mayAi ? () => guard(() => setPage("ai")) : undefined,
+                onPeople: mayPeople
+                  ? () => guard(() => setPage("people"))
+                  : undefined,
+                onAudit: mayTrail
+                  ? () => guard(() => openTrail(null))
+                  : undefined,
+                onHoldReasons: mayPriority
+                  ? () => guard(() => setPage("hold-reasons"))
+                  : undefined,
+                onCrews: mayCrews
+                  ? () => guard(() => setPage("crews"))
+                  : undefined,
+                onLabour: mayLabour
+                  ? () => guard(() => setPage("labour"))
+                  : undefined,
+                onRequestLinks: onRequestLinks
+                  ? () => guard(onRequestLinks)
+                  : undefined,
+                onNotificationDefaults: mayNotificationDefaults
+                  ? () => guard(() => setPage("notification-defaults"))
+                  : undefined,
+                onPriority: mayPriority
+                  ? () => guard(() => setPage("priority"))
+                  : undefined,
+                onCloseOut: mayPriority
+                  ? () => guard(() => setPage("close-out"))
+                  : undefined,
+              }}
+            />
           ) : settings === "sites" ? (
             <SitesPage
               {...sites}
@@ -2672,6 +2776,11 @@ export function Shell({
               onAudit={mayTrail ? () => openTrail(null) : undefined}
               onAi={mayAi ? () => setPage("ai") : undefined}
               onLabour={mayLabour ? () => setPage("labour") : undefined}
+              onPurchasing={
+                mayConfigurePurchase
+                  ? () => setPage("purchase-approval-settings")
+                  : undefined
+              }
               onPriority={mayPriority ? () => setPage("priority") : undefined}
               onHoldReasons={
                 mayPriority ? () => setPage("hold-reasons") : undefined

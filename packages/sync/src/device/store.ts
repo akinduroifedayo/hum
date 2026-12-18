@@ -1,4 +1,9 @@
-import type { NameplateInput, NewRequest, OnTheSpotWork } from "@hum/session";
+import type {
+  CommentMention,
+  NameplateInput,
+  NewRequest,
+  OnTheSpotWork,
+} from "@hum/session";
 import { type MediaMissing, mediaMissingOf } from "@hum/session";
 import {
   type Change,
@@ -998,7 +1003,7 @@ export class DeviceStore {
     return this.db.transaction(() => this.insertMedia(media));
   }
 
-  /** Queues the comment and keeps its captured JPEG until Hum verifies it. */
+  /** Queues the comment and keeps its captured attachment until Hum verifies it. */
   savePurchaseCommentPhoto(
     siteId: string,
     orderId: string,
@@ -1008,14 +1013,20 @@ export class DeviceStore {
       fields: Pick<
         NewMedia["fields"],
         "byte_size" | "part_size" | "part_count" | "digest"
-      >;
+      > & { duration_ms?: number };
     },
+    mentions: readonly CommentMention[] = [],
   ) {
+    const recording = photo.fields.duration_ms !== undefined;
+    const mime_type = recording ? "audio/mp4" : "image/jpeg";
     return this.db.transaction(() => {
       const saved = this.create("comment", siteId, {
         purchase_order_id: orderId,
         body,
-        photos: [{ id: photo.id, mime_type: "image/jpeg", ...photo.fields }],
+        ...(mentions.length
+          ? { mentions: mentions.map((mention) => ({ ...mention })) }
+          : {}),
+        photos: [{ id: photo.id, mime_type, ...photo.fields }],
       });
       this.insertMediaCopy(photo.id, {
         siteId,
@@ -1024,9 +1035,9 @@ export class DeviceStore {
         path: photo.path,
         fields: {
           ...photo.fields,
-          kind: "photo",
-          mime_type: "image/jpeg",
-          duration_ms: null,
+          kind: recording ? "recording" : "photo",
+          mime_type,
+          duration_ms: photo.fields.duration_ms ?? null,
         },
       });
       return saved;

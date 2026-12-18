@@ -2,6 +2,8 @@ import { t } from "@hum/i18n/web";
 import {
   type CommentViewer,
   type PurchaseOrderRecord,
+  parsePurchaseOrder,
+  purchaseOrderPath,
   purchaseCopy as w,
 } from "@hum/session";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -62,14 +64,9 @@ export function PurchaseOrderPage({
     }
     const controller = new AbortController();
     void call(
-      `/api/sites/${encodeURIComponent(site.id)}/purchase-orders/${encodeURIComponent(id)}`,
+      purchaseOrderPath(site.id, id),
       { method: "GET", signal: controller.signal },
-      (body) => {
-        const { order } = body as { order?: PurchaseOrderRecord };
-        if (order?.id !== id || order.site_id !== site.id || !order.terms)
-          throw new Error("Invalid purchase order");
-        return order;
-      },
+      (body) => parsePurchaseOrder(body, site.id, id),
     ).then((answer) => {
       if (!controller.signal.aborted)
         setResult({ revision, order: answer.ok ? answer.value : null });

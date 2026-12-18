@@ -74,6 +74,7 @@ export interface AiSettingsPageProps {
   notify: (message: string, done?: boolean) => void;
   clearNotice: () => void;
   nav: {
+    onPurchasing?: () => void;
     onSites?: () => void;
     onPeople?: () => void;
     onAssetTypes: () => void;
@@ -290,6 +291,7 @@ export function AiSettingsPage({
       siteName={site.name}
       count={null}
       notify={notify}
+      onPurchasing={navigate(nav.onPurchasing)}
       onSites={navigate(nav.onSites)}
       onAssetTypes={navigate(nav.onAssetTypes) ?? nav.onAssetTypes}
       onPeople={navigate(nav.onPeople)}

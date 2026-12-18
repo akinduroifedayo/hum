@@ -3,6 +3,19 @@ import type { Catalog } from "../../index.ts";
 // English words for the web surface, keyed "web.<area>.<what>". Keys never
 // change meaning: give changed words a new key so translations can't go stale.
 export const web = {
+  "web.purchase-approval.section": "Purchasing",
+  "web.purchase-approval.title": "Limits and escalation",
+  "web.purchase-approval.reload": "Discard and reload",
+  "web.purchase-approval.stale":
+    "These settings changed. Reload before saving.",
+  "web.purchase-approval.invalid":
+    "Enter a valid amount for both limits, or leave both blank.",
+  "web.purchase-approval.limits": "Approval limits",
+  "web.purchase-approval.request": "Request limit",
+  "web.purchase-approval.order": "Order limit",
+  "web.purchase-approval.no-escalation": "No escalation manager",
+  "web.purchase-approval.leave":
+    "You have unsaved purchasing settings for {site}.",
   "web.purchases.exampleManager": "Casey",
   "web.purchases.needsApproval": "Needs approval",
   "web.purchases.fixtureActor": "Fixture actor",

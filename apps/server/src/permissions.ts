@@ -6,7 +6,7 @@ import {
   MARK_READINESS_ACTIONS,
   type Role,
 } from "@hum/session";
-import type { PurchasingPolicy } from "./purchasing.ts";
+import { PURCHASE_ACTIONS, type PurchasingPolicy } from "./purchasing.ts";
 
 /**
  * What lets a person through one server route. Every route the app serves is
@@ -63,7 +63,11 @@ const agentKey = {
   why: "an agent's key is the credential; each tool call inside is its own /api call, under that route's rule (issue 574)",
 } as const;
 function purchase(requires: Parameters<PurchasingPolicy["authorize"]>[1]) {
-  return { kind: "action", action: "readSiteRecords", requires } as const;
+  return {
+    kind: "action",
+    action: PURCHASE_ACTIONS[requires],
+    requires,
+  } as const;
 }
 
 const read = { kind: "action", action: "readSiteRecords" } as const;
@@ -828,6 +832,8 @@ export const ROUTE_RULES = {
     kind: "action",
     action: "editAssetTypes",
   },
+  "GET /api/sites/:siteId/purchase-approval-settings": purchase("configure"),
+  "PUT /api/sites/:siteId/purchase-approval-settings": purchase("configure"),
   "GET /api/sites/:siteId/purchase-requests": purchase("read"),
   "POST /api/sites/:siteId/purchase-requests": purchase("submit"),
   "POST /api/sites/:siteId/purchase-requests/preview": purchase("read"),
