@@ -233,6 +233,17 @@ export const SYNC_REGISTRY: readonly SyncedTable[] = [
     ops: [],
     writable: [],
   },
+  {
+    table: "part_transfer_site",
+    scope: "site_id",
+    ops: ["command"],
+    writable: [],
+    needs: "dispatchPartTransfers",
+    commands: {
+      dispatch_part_transfer: "dispatchPartTransfers",
+      receive_part_transfer: "receivePartTransfers",
+    },
+  },
   // A site's priority table and targets, so a phone's preview matches Hum's.
   // Admins change them on the web only.
   {

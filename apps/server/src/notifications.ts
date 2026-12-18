@@ -26,6 +26,7 @@ import {
 } from "./access.ts";
 import { canSeeDocumentUpdate } from "./documents.ts";
 import { crewMembers, peopleOn, readWorkPlan } from "./events.ts";
+import { canReadTransferSnapshot } from "./part-transfer-data.ts";
 import type { PurchasingNoticeAccess } from "./purchasing.ts";
 import { emailRecipients, pushDecisions } from "./push-rules.ts";
 
@@ -256,6 +257,7 @@ const RECORD_TABLES: Record<NotificationEventRecord, string> = {
   agent_proposal: "agent_proposal",
   agent_grant: "agent_grant",
   part: "part",
+  part_transfer_site: "part_transfer_site",
   vendor: "vendor",
   purchase_request: "purchase_request",
   purchase_order: "purchase_order",
@@ -346,6 +348,8 @@ export async function canRead(
       const asset = res.rows[0];
       return !!asset && mayDo(heldAt(person, asset.site_id), "readSiteRecords");
     }
+    case "part_transfer_site":
+      return canReadTransferSnapshot(db, personId, recordId);
     case "part": {
       const res = await db.query<{
         organisation_id: string;

@@ -40,6 +40,7 @@ export type NotificationRecord =
 
 export type NotificationEventRecord =
   | NotificationRecord
+  | "part_transfer_site"
   | "purchase_request"
   | "purchase_order";
 
@@ -565,6 +566,30 @@ export const NOTIFICATION_EVENTS = {
     channels: noInbox,
     tell: { kind: "none" },
     what: "session.notifications.what.workPartsPicked",
+  },
+  part_transfer_dispatched: {
+    record: "part_transfer_site",
+    queue: null,
+    channels: inboxOnly,
+    tell: {
+      kind: "siteRoles",
+      roles: ["Technician", "Storekeeper", "Manager", "Admin"],
+    },
+    what: "session.notifications.what.part_transfer_dispatched",
+  },
+  part_transfer_received: {
+    record: "part_transfer_site",
+    queue: null,
+    channels: inboxOnly,
+    tell: { kind: "siteRoles", roles: ["Technician", "Storekeeper"] },
+    what: "session.notifications.what.part_transfer_received",
+  },
+  part_transfer_rate_recorded: {
+    record: "part_transfer_site",
+    queue: null,
+    channels: noInbox,
+    tell: { kind: "none" },
+    what: "session.notifications.what.part_transfer_rate_recorded",
   },
   work_parts_kit_ready: {
     record: "work_order",

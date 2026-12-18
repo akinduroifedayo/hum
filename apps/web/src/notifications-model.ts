@@ -288,6 +288,7 @@ export type RecordTarget =
   | { kind: "equipment_flag"; id: string; list: "handle" | "yours" }
   /** A mention's row lands on its comment (#706); `commentId` is absent otherwise. */
   | { kind: "request"; id: string; commentId?: string }
+  | { kind: "part_transfer_site"; id: string; siteId: string }
   | { kind: "purchase_request"; id: string; notificationId: string }
   | { kind: "conflicts" }
   /** No web screen opens this record yet: the full notifications list. */
@@ -326,6 +327,10 @@ const RECORD_TARGETS: {
   agent_proposal: () => ({ kind: "notifications" }),
   agent_grant: () => ({ kind: "notifications" }),
   part: () => ({ kind: "notifications" }),
+  part_transfer_site: (row) =>
+    row.site_id
+      ? { kind: "part_transfer_site", id: row.record_id, siteId: row.site_id }
+      : { kind: "notifications" },
   vendor: () => ({ kind: "notifications" }),
 };
 

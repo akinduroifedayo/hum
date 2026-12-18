@@ -864,3 +864,22 @@ describe("Requesters", () => {
     );
   });
 });
+
+it("opens a transfer projection live without waiting for a local sync row", () => {
+  assert.deepEqual(
+    recordTarget(
+      { table: "part_transfer_site", id: "receiving-projection" },
+      [],
+      () => {
+        assert.fail("transfer links should use the live site lookup");
+      },
+    ),
+    {
+      kind: "open",
+      table: "part_transfer_site",
+      id: "receiving-projection",
+      code: null,
+      name: "",
+    },
+  );
+});

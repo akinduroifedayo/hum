@@ -177,6 +177,7 @@ import { MetersGroup } from "./meters/MetersGroup";
 import { meterLoad, type Scan, scanOf } from "./meters/view.ts";
 import { partsApi as createPartsApi } from "./parts/api.ts";
 import { assetFitCache, assetTypeFitCache } from "./parts/fit-model.ts";
+import { transferQueue } from "./parts/transfer-queue.ts";
 import { newPeopleMemory } from "./people/model.ts";
 import { PeopleScreen } from "./people/PeopleScreen";
 import { shareLink } from "./people/ui";
@@ -752,9 +753,10 @@ export function SignedIn({
     () =>
       createPartsApi(server, token, {
         kitJournal: phoneKitJournal(server),
+        transferActor: personId,
         movementDevice: { store: () => store.current, onWrite: onLocalWrite },
       }),
-    [server, token, onLocalWrite],
+    [server, token, personId, onLocalWrite],
   );
   const meterApi = useMemo(
     () => (siteId ? metersApi(server, token, siteId) : null),
@@ -1286,6 +1288,21 @@ export function SignedIn({
   };
 
   const opened = store.current;
+  const stockApi = useMemo(
+    () => ({
+      ...partsApi,
+      transferRevision: profile.syncedAt ?? undefined,
+      transferQueue:
+        opened && siteId
+          ? transferQueue(opened, siteId, () => {
+              setStoreStatus({ status: "ready", pending: pendingOf(opened) });
+              setRevision((r) => r + 1);
+              lane.current?.sync();
+            })
+          : undefined,
+    }),
+    [partsApi, profile.syncedAt, opened, siteId],
+  );
   if (!session) {
     const queued = opened ? queuedRequests(opened, null, new Set()) : [];
     return (
@@ -2572,7 +2589,7 @@ export function SignedIn({
             syncedAt={profile.syncedAt}
             compliance={compliance}
             parts={{
-              api: partsApi,
+              api: stockApi,
               openPartId,
               onClearOpenPart: () => setOpenPartId(null),
               onPrintLabel: (records) =>

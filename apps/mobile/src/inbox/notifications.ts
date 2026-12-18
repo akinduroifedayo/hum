@@ -563,6 +563,14 @@ export function rowTarget(
   row: Pick<NotificationView, "record_table" | "record_id" | "code" | "title">,
   onPhone: (table: string, id: string) => boolean,
 ): RowTarget {
+  if (row.record_table === "part_transfer_site")
+    return {
+      kind: "open",
+      table: row.record_table,
+      id: row.record_id,
+      code: row.code,
+      name: row.title ?? "",
+    };
   if (!OPENS_BY_ID.includes(row.record_table)) return { kind: "none" };
   const name = row.title || (copy.nouns[row.record_table] ?? "");
   const ref = { table: row.record_table, id: row.record_id, name };

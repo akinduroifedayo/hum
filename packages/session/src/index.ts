@@ -95,6 +95,8 @@ export * from "./show-more.ts";
 export * from "./sites.ts";
 export * from "./spoken.ts";
 export * from "./today.ts";
+export * from "./transfer-client.ts";
+export * from "./transfer-view.ts";
 export * from "./triage.ts";
 export * from "./vendors.ts";
 export * from "./waveform.ts";

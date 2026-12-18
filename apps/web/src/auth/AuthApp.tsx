@@ -151,7 +151,6 @@ export function AuthApp({ onSignedIn }: { onSignedIn?: () => void }) {
   const peopleApi = useMemo(() => createPeopleApi(), []);
   const locationsApi = useMemo(() => createLocationsApi(), []);
   const assetsApi = useMemo(() => createAssetsApi(), []);
-  const partsApi = useMemo(() => createPartsApi(), []);
   const assetTypesApi = useMemo(() => createAssetTypesApi(), []);
   const audit = useMemo(() => ({ api: createAuditApi() }), []);
   const labelsApi = useMemo(() => createLabelsApi(), []);
@@ -347,6 +346,10 @@ export function AuthApp({ onSignedIn }: { onSignedIn?: () => void }) {
   const view =
     screen.kind === "signed_in" && !continueSignedIn ? screen.view : null;
   const personId = view?.person.id;
+  const partsApi = useMemo(
+    () => createPartsApi(undefined, personId),
+    [personId],
+  );
   useEffect(() => {
     if (!personId) return;
     const observer = observeSession({

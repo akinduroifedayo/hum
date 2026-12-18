@@ -373,6 +373,11 @@ export function Shell({
     [assetsApi, documents, mayAddAssetDocuments],
   );
   const [page, setPageState] = useState<ShellPage>("assets");
+  const [transferOpening, setTransferOpening] = useState<{
+    siteId: string;
+    id: string;
+  } | null>(null);
+  const clearTransferOpening = useCallback(() => setTransferOpening(null), []);
   // The read-only request page (#706) sits over the page it was opened from,
   // which stays in `page`, so the sidebar keeps its place until #753.
   const [requestView, setRequestView] = useState<{
@@ -413,6 +418,7 @@ export function Shell({
     setOpenPerson(null);
     setPeopleKind("people");
     setRequestView(null);
+    setTransferOpening(null);
     setPageState(next);
   }, []);
   const [toast, setToast] = useState<ToastMessage | null>(null);
@@ -978,6 +984,16 @@ export function Shell({
         else showNotifications();
         return;
       }
+      case "part_transfer_site":
+        if (target.siteId !== site.id || !partsApi?.transferByProjection) {
+          showNotifications();
+          return;
+        }
+        setPartOrigin(null);
+        setOpenPartId(null);
+        setPage("parts");
+        setTransferOpening({ siteId: target.siteId, id: target.id });
+        return;
       case "purchase_request":
         notifications.setFilter("all");
         setPurchaseNotice({
@@ -1114,6 +1130,7 @@ export function Shell({
   useEffect(() => {
     if (requestSiteRef.current === site.id) return;
     requestSiteRef.current = site.id;
+    setTransferOpening(null);
     setRequestView(null);
   }, [site.id]);
   useEffect(() => {
@@ -2151,6 +2168,8 @@ export function Shell({
               documentsApi={documents?.api}
               online={sites.online}
               initialPartId={openPartId}
+              transferOpening={transferOpening}
+              onClearTransferOpening={clearTransferOpening}
               onClearInitialPart={() => setOpenPartId(null)}
               originReturn={
                 activePartOrigin

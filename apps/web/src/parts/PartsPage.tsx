@@ -4,6 +4,7 @@ import {
   type PartSummary,
   partLabelRecord,
   type Session,
+  transferWords,
 } from "@hum/session";
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { RecordActivity, useRecordActivity } from "../audit/RecordActivity.tsx";
@@ -23,6 +24,7 @@ import { Icon } from "../shell/Icon.tsx";
 import { OpeningBalanceActivity } from "./OpeningBalanceActivity.tsx";
 import { AddBinDialog, AddPartDialog } from "./PartDialogs.tsx";
 import { PartIssues } from "./PartIssues.tsx";
+import { Transfers } from "./Transfers.tsx";
 import { VendorOffers } from "./VendorOffers.tsx";
 import "../parts-catalogue.css";
 
@@ -34,6 +36,8 @@ export function PartsPage({
   documentsApi,
   online,
   initialPartId,
+  transferOpening,
+  onClearTransferOpening,
   onClearInitialPart,
   originReturn,
   onPrintLabel,
@@ -47,6 +51,8 @@ export function PartsPage({
   documentsApi?: DocumentsApi;
   online: boolean;
   initialPartId?: string | null;
+  transferOpening?: { siteId: string; id: string } | null;
+  onClearTransferOpening?: () => void;
   onClearInitialPart?: () => void;
   originReturn?: { label: string; onBack: () => void } | null;
   onPrintLabel?: (
@@ -62,6 +68,12 @@ export function PartsPage({
   const [addBinOpen, setAddBinOpen] = useState(false);
   const [qrRetryPart, setQrRetryPart] = useState<LabelRecord | null>(null);
   const selectedRowRef = useRef<HTMLButtonElement | null>(null);
+  const [openingShipment, setOpeningShipment] = useState<{
+    siteId: string;
+    partId: string;
+    id: string;
+  } | null>(null);
+  const clearOpeningShipment = useCallback(() => setOpeningShipment(null), []);
 
   // Recheck site membership and reset stale rows/totals on site switch.
   useEffect(() => {
@@ -146,6 +158,54 @@ export function PartsPage({
       active = false;
     };
   }, [initialPartId, siteId, api, perms.mayRead, onClearInitialPart]);
+
+  // Wait for the catalogue so its default selection cannot replace the link.
+  const listLoading = state.load.kind === "loading";
+  useEffect(() => {
+    if (
+      transferOpening?.siteId !== siteId ||
+      !api.transferByProjection ||
+      !perms.mayRead ||
+      listLoading
+    )
+      return;
+    let active = true;
+    void api.transferByProjection(siteId, transferOpening.id).then(
+      (shipment) => {
+        if (!active) return;
+        dispatch({ type: "select", partId: shipment.part_id });
+        dispatch({ type: "rail_tab", tab: "activity" });
+        setOpeningShipment({
+          siteId,
+          partId: shipment.part_id,
+          id: shipment.id,
+        });
+        onClearTransferOpening?.();
+      },
+      (error: unknown) => {
+        if (!active) return;
+        onClearTransferOpening?.();
+        const reason = error instanceof Error ? error.message : "";
+        if (reason === "signed_out" || reason === "session_ended")
+          onSignedOut();
+        else if (reason === "not_found" || reason === "role_refused")
+          notify(transferWords.unavailable);
+        else notify(transferWords.failed);
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [
+    api,
+    listLoading,
+    notify,
+    onClearTransferOpening,
+    onSignedOut,
+    perms.mayRead,
+    siteId,
+    transferOpening,
+  ]);
 
   // Refresh full detail when selection changes.
   useEffect(() => {
@@ -424,6 +484,34 @@ export function PartsPage({
               </div>
             ) : null}
 
+            {api.transfers &&
+            perms.mayRead &&
+            state.siteId === siteId &&
+            selected.id === state.selectedId ? (
+              <Transfers
+                key={JSON.stringify([
+                  siteId,
+                  selected.id,
+                  session.rolesAt,
+                  session.sites,
+                ])}
+                site={siteId}
+                part={selected}
+                session={session}
+                api={api.transfers}
+                online={online}
+                signedOut={onSignedOut}
+                updated={onOpeningDetailLoaded}
+                history={state.railTab === "activity"}
+                openingId={
+                  openingShipment?.siteId === siteId &&
+                  openingShipment.partId === selected.id
+                    ? openingShipment.id
+                    : null
+                }
+                onOpeningHandled={clearOpeningShipment}
+              />
+            ) : null}
             <div className="parts-detail-tabs" role="tablist">
               <button
                 type="button"
