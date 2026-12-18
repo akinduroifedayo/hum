@@ -174,6 +174,7 @@ export function closeOutGapsOf(
   draft: CloseOutDraft,
   rule: CloseOutRule,
   workedMs: number,
+  catalogueParts = false,
 ): CloseOutGap[] {
   const gaps: CloseOutGap[] = [];
   for (const field of [
@@ -187,7 +188,11 @@ export function closeOutGapsOf(
       if (rule.required.includes("time") && workedMs <= 0)
         gaps.push({ field, reason: "empty" });
     } else if (field === "parts") {
-      if (rule.required.includes("parts") && draft.parts === null)
+      if (
+        rule.required.includes("parts") &&
+        draft.parts === null &&
+        !catalogueParts
+      )
         gaps.push({ field, reason: "empty" });
     } else if (otherBlank(draft[field]))
       gaps.push({ field, reason: "other_blank" });

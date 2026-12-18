@@ -1,11 +1,21 @@
+import { t } from "@hum/i18n/session";
 import {
   MAX_REJECT_REASON_LENGTH,
+  type PartRecharge,
+  partRecharge,
   rejectReasonProblem,
   WORK_ORDER_ENTRY_TABLES,
   wasNowOf,
 } from "@hum/session";
-import { type FormEvent, useLayoutEffect, useRef, useState } from "react";
+import {
+  type FormEvent,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { Modal, Row } from "../asset-types/TypeDialogs.tsx";
+import { createAssetsApi } from "../assets-api.ts";
 import {
   ChipMenu,
   ChipMenuRows,
@@ -311,7 +321,7 @@ export function ReviewSheet({
   show: (value: unknown) => string;
   onMove: (step: number) => void;
   onAccept: () => void;
-  onReject: (reason: string) => Promise<boolean>;
+  onReject: (reason: string, recharge?: PartRecharge) => Promise<boolean>;
   onOpenRecord: (table: string, id: string) => void;
 }) {
   const { entry } = item;
@@ -551,6 +561,9 @@ export function ReviewSheet({
           intro={[unchanged, rejectHelp].filter(Boolean).join(" ")}
           onClose={() => setRejecting(false)}
           onReject={onReject}
+          movementSite={
+            entry.table_name === "part_movement" ? entry.site_id : undefined
+          }
         />
       ) : null}
     </article>
@@ -562,6 +575,7 @@ function RejectDialog({
   record,
   choice,
   intro,
+  movementSite,
   onClose,
   onReject,
 }: {
@@ -569,12 +583,38 @@ function RejectDialog({
   record: string;
   choice: boolean;
   intro: string;
+  movementSite: string | undefined;
   onClose: () => void;
-  onReject: (reason: string) => Promise<boolean>;
+  onReject: (reason: string, recharge?: PartRecharge) => Promise<boolean>;
 }) {
   const [reason, setReason] = useState("");
   const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [target, setTarget] = useState<"asset" | "centre">("asset");
+  const [targetName, setTargetName] = useState("");
+  const [assets, setAssets] = useState<readonly { id: string; name: string }[]>(
+    [],
+  );
+  useEffect(() => {
+    if (!movementSite) return;
+    let active = true;
+    void createAssetsApi()
+      .list(movementSite)
+      .then((answer) => {
+        if (active && answer.ok)
+          setAssets(
+            answer.value.assets.filter(({ state }) => state !== "retired"),
+          );
+      });
+    return () => {
+      active = false;
+    };
+  }, [movementSite]);
+  const recharge = movementSite ? partRecharge(target, targetName) : null;
+  const chargeError =
+    tried && movementSite && !recharge
+      ? t("session.part-issue.rechargeRequired")
+      : null;
   const problem = rejectReasonProblem(reason);
   const error = !tried
     ? null
@@ -586,9 +626,9 @@ function RejectDialog({
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setTried(true);
-    if (problem) return;
+    if (problem || (movementSite && !recharge)) return;
     setBusy(true);
-    const done = await onReject(reason);
+    const done = await onReject(reason, recharge ?? undefined);
     setBusy(false);
     if (done) onClose();
   };
@@ -601,31 +641,86 @@ function RejectDialog({
       onClose={onClose}
       onSubmit={(e) => void onSubmit(e)}
       body={
-        <Row
-          label={`${copy.rejectReason} ${copy.rejectReasonHint(name)}`}
-          error={error}
-        >
-          {(control) => (
+        <>
+          <Row
+            label={`${copy.rejectReason} ${copy.rejectReasonHint(name)}`}
+            error={error}
+          >
+            {(control) => (
+              <>
+                <textarea
+                  {...control}
+                  className="hum-input at-input asset-reason"
+                  // biome-ignore lint/a11y/noAutofocus: Reject opens a native modal for this required field.
+                  autoFocus
+                  maxLength={MAX_REJECT_REASON_LENGTH * 2}
+                  value={reason}
+                  disabled={busy}
+                  onChange={(e) => setReason(e.target.value)}
+                />
+                <p className="review-reason-count">
+                  {copy.reasonCount(
+                    [...reason.trim()].length,
+                    MAX_REJECT_REASON_LENGTH,
+                  )}
+                </p>
+              </>
+            )}
+          </Row>
+          {movementSite && (
             <>
-              <textarea
-                {...control}
-                className="hum-input at-input asset-reason"
-                // biome-ignore lint/a11y/noAutofocus: Reject opens a native modal for this required field.
-                autoFocus
-                maxLength={MAX_REJECT_REASON_LENGTH * 2}
-                value={reason}
-                disabled={busy}
-                onChange={(e) => setReason(e.target.value)}
-              />
-              <p className="review-reason-count">
-                {copy.reasonCount(
-                  [...reason.trim()].length,
-                  MAX_REJECT_REASON_LENGTH,
-                )}
-              </p>
+              <label>
+                {t("session.part-issue.charge")}
+                <select
+                  className="hum-input"
+                  value={target}
+                  disabled={busy}
+                  onChange={(event) => {
+                    setTarget(
+                      event.target.value === "asset" ? "asset" : "centre",
+                    );
+                    setTargetName("");
+                  }}
+                >
+                  <option value="asset">{t("session.part-issue.asset")}</option>
+                  <option value="centre">
+                    {t("session.part-issue.centre")}
+                  </option>
+                </select>
+              </label>
+              {target === "asset" ? (
+                <label>
+                  {t("session.part-issue.asset")}
+                  <select
+                    className="hum-input"
+                    value={targetName}
+                    disabled={busy}
+                    onChange={(event) => setTargetName(event.target.value)}
+                  >
+                    <option value="">{t("session.part-issue.choose")}</option>
+                    {assets.map(({ id, name }) => (
+                      <option key={id} value={id}>
+                        {name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ) : (
+                <label>
+                  {t("session.part-issue.centre")}
+                  <input
+                    className="hum-input"
+                    maxLength={120}
+                    value={targetName}
+                    disabled={busy}
+                    onChange={(event) => setTargetName(event.target.value)}
+                  />
+                </label>
+              )}
+              {chargeError && <p role="alert">{chargeError}</p>}
             </>
           )}
-        </Row>
+        </>
       }
       note={null}
       actions={

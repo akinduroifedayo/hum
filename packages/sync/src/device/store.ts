@@ -1933,13 +1933,18 @@ export class DeviceStore {
     recordId: string,
     fields: Record<string, Json>,
   ): { seen_status?: number } {
+    const original =
+      table === "part_movement" && typeof fields.issue_id === "string"
+        ? this.record("part_movement", fields.issue_id)?.data
+        : undefined;
+    const movedFor = original?.work_order_id ?? fields.work_order_id;
     const order =
       table === "work_order" || table === "work_order_closeout"
         ? op === "create" && table === "work_order"
           ? null
           : recordId
-        : typeof fields.work_order_id === "string"
-          ? fields.work_order_id
+        : typeof movedFor === "string"
+          ? movedFor
           : null;
     if (order === null) return {};
     const row = this.db.get<{ row: string }>(

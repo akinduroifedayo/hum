@@ -388,6 +388,7 @@ export function checkCloseOut({
   fromPm = false,
   mayBuildChecklists = false,
   draftPending = false,
+  catalogueParts = false,
 }: {
   draft: CloseOutDraft;
   rule: CloseOutRule;
@@ -402,6 +403,7 @@ export function checkCloseOut({
   mayBuildChecklists?: boolean;
   /** An AI draft is on its way (#165): Complete waits for no typed field. */
   draftPending?: boolean;
+  catalogueParts?: boolean;
 }): CloseOutCheck {
   const values = valuesOfDraft(draft);
   const errors: Partial<Record<CloseOutErrorField, string>> = {};
@@ -424,6 +426,7 @@ export function checkCloseOut({
     checklist: checklist ? checklistGate(checklist) : null,
     fromPm,
     draftPending,
+    catalogueParts,
   });
   const nouns: string[] = [];
   for (const field of missing) {

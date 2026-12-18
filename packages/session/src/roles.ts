@@ -123,6 +123,16 @@ export const permissions = perLanguage(
         allowed: ["Planner"],
         specRule: "Parts rule 2",
       },
+      issueParts: {
+        specLabel: t("session.roles.permissions.issueParts.specLabel"),
+        allowed: ["Technician", "Storekeeper"],
+        specRule: "Parts rule 3",
+      },
+      returnParts: {
+        specLabel: t("session.roles.permissions.returnParts.specLabel"),
+        allowed: ["Technician", "Storekeeper"],
+        specRule: "Parts rule 3",
+      },
       kitPartReservations: {
         specLabel: t("session.roles.permissions.kitPartReservations.specLabel"),
         allowed: ["Storekeeper"],

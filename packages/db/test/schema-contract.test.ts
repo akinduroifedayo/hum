@@ -83,6 +83,8 @@ describe("schema contract", () => {
         "organisation",
         "part",
         "part_bin",
+        "part_issue_hole",
+        "part_movement",
         "part_opening_balance",
         "part_site_cost",
         "part_vendor",

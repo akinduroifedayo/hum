@@ -136,6 +136,12 @@ import {
   processNameplateProofs,
 } from "./nameplate.ts";
 import { applyOtherCost } from "./other-cost.ts";
+import { parsePartMovement, parsePartRecharge } from "./part-movement-input.ts";
+import {
+  applyPartMovement,
+  partRechargeTarget,
+  pendingPartMovement,
+} from "./part-movements.ts";
 import { lockPartReservations } from "./part-reservation-store.ts";
 import {
   applyPmSkip,
@@ -1859,8 +1865,10 @@ export function createSyncService({
     change: Change,
     author: Author,
   ): Promise<Receipt> {
-    const parsed = parseConflictCommand(change.fields);
-    if (!parsed) return refuse(change, "invalid", "bad_request");
+    const { recharge, ...fields } = change.fields;
+    const parsed = parseConflictCommand(fields);
+    if (!parsed || (recharge !== undefined && parsed.kind !== "reject"))
+      return refuse(change, "invalid", "bad_request");
     const held = await rolesAt(tx.client, who.person_id, change.site_id);
     if (!mayDo(held, "settleOwnConflict")) return refuse(change, "not_allowed");
     const found = await tx.client.query<ConflictRecord>(
@@ -1869,6 +1877,8 @@ export function createSyncService({
     );
     const conflict = found.rows[0];
     if (!conflict) return refuse(change, "unknown_record");
+    if (recharge !== undefined && conflict.table_name !== "part_movement")
+      return refuse(change, "invalid", "bad_request");
     if (conflict.site_id !== change.site_id)
       return refuse(change, "wrong_site");
     const anyone = mayDo(held, "settleAnyConflict");
@@ -2351,6 +2361,7 @@ export function createSyncService({
       record &&
       change.op === "create" &&
       entry.table !== "meter_reading" &&
+      entry.table !== "part_movement" &&
       entry.table !== "work_order_closeout"
     )
       return refuse(change, "invalid", "record_already_exists");
@@ -2430,6 +2441,25 @@ export function createSyncService({
           return refuse(change, "not_allowed", "author_not_allowed");
         if (problem) return refuse(change, "invalid", problem.error);
         resolution = "accepted";
+      }
+    } else if (entry.table === "part_movement") {
+      const pending = await pendingPartMovement(
+        tx,
+        conflict.site_id,
+        conflict.record_id,
+      );
+      if (!pending) return refuse(change, "unknown_record");
+      if (command.kind === "accept") {
+        if (command.seen !== pending.version)
+          return refuse(change, "invalid", "review_changed");
+        resolution = "accepted";
+      } else {
+        const recharge = parsePartRecharge(change.fields.recharge);
+        if (
+          !recharge ||
+          !(await partRechargeTarget(tx.client, conflict.site_id, recharge))
+        )
+          return refuse(change, "invalid", "part_recharge_required");
       }
     } else if (entry.table === "meter_reading") {
       // The review queue's own grant decides the late entry. Only finalization
@@ -2744,6 +2774,7 @@ export function createSyncService({
       const reviewer = conflict.resolved_by ?? "";
       if (
         conflict.table_name !== "meter_reading" &&
+        conflict.table_name !== "part_movement" &&
         conflict.resolution === "accepted" &&
         !(await applyDecision(tx, conflict, reviewer))
       ) {
@@ -2753,6 +2784,16 @@ export function createSyncService({
       await tx.client.query("SELECT set_config('hum.actor', $1, true)", [
         reviewer,
       ]);
+      if (
+        conflict.table_name === "part_movement" &&
+        !(await finalizePartMovement(
+          { client: tx.client, actor: reviewer },
+          conflict,
+        ))
+      ) {
+        await reopen(tx, conflict.id);
+        return true;
+      }
       if (conflict.table_name === "meter_reading") {
         const actorTx = { client: tx.client, actor: reviewer };
         const held = await rolesAt(tx.client, reviewer, conflict.site_id);
@@ -2776,6 +2817,77 @@ export function createSyncService({
       });
       return true;
     });
+  }
+
+  async function finalizePartMovement(tx: ActorTx, conflict: ConflictRecord) {
+    const held = await rolesAt(tx.client, tx.actor, conflict.site_id);
+    if (!mayDo(held, "settleAnyConflict")) return false;
+    await actAs(tx, held, "settleAnyConflict", {
+      siteId: conflict.site_id,
+      madeAt: null,
+    });
+    const pending = await pendingPartMovement(
+      tx,
+      conflict.site_id,
+      conflict.record_id,
+    );
+    const decided = (
+      await tx.client.query<{ payload: Change; device_id: string }>(
+        "SELECT payload, device_id FROM sync_change WHERE change_id = $1",
+        [conflict.resolved_change_id],
+      )
+    ).rows[0];
+    if (!pending || !decided) return false;
+    const decision = decided.payload;
+    if (conflict.resolution === "rejected") {
+      const recharge = parsePartRecharge(decision.fields.recharge);
+      const target =
+        recharge &&
+        (await partRechargeTarget(tx.client, conflict.site_id, recharge));
+      if (!target) return false;
+      await updateRecord(tx, "part_movement", pending.id, {
+        ...target,
+        pending: false,
+      });
+      return true;
+    }
+    const order = pending.work_order_id
+      ? (
+          await tx.client.query<{ status: string }>(
+            "SELECT status FROM work_order WHERE id = $1 AND site_id = $2 FOR NO KEY UPDATE",
+            [pending.work_order_id, conflict.site_id],
+          )
+        ).rows[0]
+      : null;
+    const asset = pending.asset_id
+      ? (
+          await tx.client.query<{ state: string }>(
+            "SELECT state FROM asset WHERE id = $1 AND site_id = $2 FOR SHARE",
+            [pending.asset_id, conflict.site_id],
+          )
+        ).rows[0]
+      : null;
+    if (
+      pending.work_order_id &&
+      order?.status === "closed" &&
+      asset?.state !== "retired" &&
+      conflict.late_reason !== "retired"
+    ) {
+      const failure = await reopenForLateEntry(
+        tx,
+        {
+          person_id: tx.actor,
+          device_id: decided.device_id,
+          client: "web",
+        },
+        conflict,
+        pending.work_order_id,
+        decision,
+      );
+      if (failure) return false;
+    }
+    await updateRecord(tx, "part_movement", pending.id, { pending: false });
+    return true;
   }
 
   async function finalizeDue(): Promise<number> {
@@ -3242,6 +3354,8 @@ export function createSyncService({
         !(change.op === "update" && entry.updateOnly?.includes(f)),
     );
     if (unwritable) return refuse(change, "field_not_writable", unwritable);
+    if (entry.table === "part_movement")
+      return syncPartMovement(tx, who, entry, change, author);
     const late = requestCreate
       ? null
       : await lateness(tx, who, entry, change, author);
@@ -3273,6 +3387,72 @@ export function createSyncService({
     }
   }
 
+  async function syncPartMovement(
+    tx: ActorTx,
+    who: Identity,
+    entry: SyncedTable,
+    change: Change,
+    author: Author,
+  ): Promise<Receipt> {
+    const input = parsePartMovement(change.record_id, change.fields);
+    if (!input) return refuse(change, "invalid", "bad_request");
+    const offline = change.made_offline === true;
+    const restored = await queuedBeforeAccessEnded(tx, who, change, author);
+    await tx.client.query("SAVEPOINT apply_part_movement");
+    try {
+      const applied = await applyPartMovement(tx, change.site_id, input, {
+        offline: offline || restored,
+        madeAt: deviceTime(change.made_at),
+        seenStatus: change.seen_status,
+        ...(restored && { accessEndedAt: await accessEndedAt(tx, who, now) }),
+      });
+      if ("error" in applied) {
+        await tx.client.query("RELEASE SAVEPOINT apply_part_movement");
+        return refuse(
+          change,
+          applied.error === "role_refused"
+            ? "not_allowed"
+            : applied.error === "not_found"
+              ? "unknown_record"
+              : "invalid",
+          applied.error,
+        );
+      }
+      const row = await versionOf(tx, "part_movement", input.id);
+      const previousReview =
+        !applied.fresh && applied.movement.pending
+          ? (
+              await tx.client.query<{ id: string }>(
+                `SELECT id FROM sync_conflict WHERE site_id = $1 AND table_name = 'part_movement'
+             AND record_id = $2 AND route = 'review_queue' AND client_person_id = $3`,
+                [change.site_id, input.id, who.person_id],
+              )
+            ).rows[0]
+          : undefined;
+      const receipt: Receipt = previousReview
+        ? { ...bareLate(change.change_id, previousReview.id), ...row }
+        : applied.late
+          ? await routeToReview(tx, who, entry, change, applied.late)
+          : {
+              change_id: change.change_id,
+              outcome: "applied",
+              record_version: row.version,
+              field_versions: row.field_versions,
+              conflicts: [],
+            };
+      if (receipt.outcome === "refused")
+        await tx.client.query("ROLLBACK TO SAVEPOINT apply_part_movement");
+      await tx.client.query("RELEASE SAVEPOINT apply_part_movement");
+      return receipt;
+    } catch (err) {
+      const why = refusedFor(err);
+      if (why === null) throw err;
+      await tx.client.query("ROLLBACK TO SAVEPOINT apply_part_movement");
+      await tx.client.query("RELEASE SAVEPOINT apply_part_movement");
+      return refuse(change, "invalid", why);
+    }
+  }
+
   async function pushOne(who: Identity, change: Change): Promise<Receipt> {
     return withActor(pool, who.person_id, async (tx) => {
       await lockChange(tx, change.change_id);
@@ -3301,6 +3481,8 @@ export function createSyncService({
           (!(
             isRequestCreate(change) ||
             isRequestCreate(stored.payload) ||
+            change.table === "part_movement" ||
+            stored.payload.table === "part_movement" ||
             (change.table === "work_order" &&
               (parsePartReservationCommand(change.fields) ||
                 parsePartKitCommand(change.fields))) ||
@@ -3646,7 +3828,9 @@ export function createSyncService({
                     ? ` || jsonb_build_object('comment_current', NOT ${params.commentHistory}::boolean)`
                     : t.table === "work_order_other_cost"
                       ? " || jsonb_build_object('amount', x.amount::text)"
-                      : ""
+                      : t.table === "part_movement"
+                        ? " || jsonb_build_object('amount', x.amount::text, 'unit_cost', x.unit_cost::text, 'variance', x.variance::text, 'receipt_unit_cost', x.receipt_unit_cost::text)"
+                        : ""
                 } AS row
          FROM ${ident(t.table)} x
          ${where(t)}`,

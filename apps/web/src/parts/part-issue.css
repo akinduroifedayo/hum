@@ -1,0 +1,65 @@
+.part-issues,
+.part-issue-fields,
+.part-issue-list,
+.part-issue-list li {
+  display: grid;
+  gap: 0.75rem;
+}
+.part-issues {
+  margin-block: 1rem;
+  overflow-wrap: anywhere;
+}
+.part-issues button,
+.part-issue-list button {
+  justify-self: start;
+}
+.part-issue-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.part-issue-dialog {
+  max-block-size: 90dvh;
+}
+.part-issue-form {
+  display: flex;
+  min-block-size: 0;
+  max-block-size: 80dvh;
+  flex-direction: column;
+  gap: 1rem;
+}
+.part-issue-fields {
+  min-block-size: 0;
+  overflow: auto;
+  padding: 0.25rem;
+  overflow-wrap: anywhere;
+}
+.part-issue-fields label {
+  display: grid;
+  gap: 0.375rem;
+  min-inline-size: 0;
+}
+.part-issue-fields :is(input, select) {
+  inline-size: 100%;
+}
+.part-issue-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+  gap: 0.75rem;
+}
+.part-issue-metrics dd {
+  margin: 0;
+}
+.part-issue-quantity {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 0.5rem;
+  align-items: end;
+}
+.part-issue-quantity button {
+  min-inline-size: 44px;
+  min-block-size: 44px;
+}
+.part-issue-count {
+  color: var(--signal-amber-text);
+}

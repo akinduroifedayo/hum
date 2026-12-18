@@ -24,6 +24,7 @@ const everyService: Record<keyof Services, never> = {
   assetTypes: unused,
   assets: unused,
   parts: unused,
+  partMovements: unused,
   vendors: unused,
   purchasing: unused,
   openingBalances: unused,

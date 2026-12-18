@@ -1,5 +1,6 @@
 import { perLanguage } from "@hum/i18n";
 import { t } from "@hum/i18n/server";
+import { t as sessionText } from "@hum/i18n/session";
 import {
   AI_MODE_LABELS,
   auditDisplayWords,
@@ -2335,6 +2336,7 @@ export const AUDIT_COLUMNS = perLanguage(
       },
       part_bin: {
         ...RECORD,
+        needs_count: yesNo(sessionText("session.part-issue.count")),
         site_id: "hidden",
         storeroom_id: reference(
           t("server.audit-columns.AUDIT_COLUMNS.part_bin.storeroom_id"),
@@ -2461,6 +2463,7 @@ export const AUDIT_COLUMNS = perLanguage(
       },
       part_site_cost: {
         ...RECORD,
+        variance: "hidden",
         site_id: "hidden",
         part_id: reference(
           t("server.audit-columns.AUDIT_COLUMNS.part_site_cost.part_id"),
@@ -2515,6 +2518,8 @@ export const AUDIT_COLUMNS = perLanguage(
         picked: count(t("server.audit.partReservation.picked")),
         reserved: count(t("server.audit.partReservation.reserved")),
         shortage: count(t("server.audit.partReservation.shortage")),
+        issued: count(sessionText("session.part-issue.issued")),
+        issued_from_picks: count(sessionText("session.part-issue.picked")),
       },
       work_order_part_pick: {
         ...RECORD,
@@ -2522,6 +2527,48 @@ export const AUDIT_COLUMNS = perLanguage(
         part_bin_id: reference(t("server.audit.partReservation.bin")),
         quantity: count(t("server.audit.partKit.pickedQuantity")),
         staging_spot: literal(t("server.audit.partKit.stagingSpot")),
+      },
+      part_movement: {
+        ...RECORD,
+        variance: "hidden",
+        receipt_unit_cost: count(
+          t(
+            "server.audit-columns.AUDIT_COLUMNS.part_opening_balance.unit_cost",
+          ),
+        ),
+        ...hidden("site_id", "recharged_location_id"),
+        part_id: reference(
+          t("server.audit-columns.AUDIT_COLUMNS.part_opening_balance.part_id"),
+        ),
+        part_bin_id: reference(t("server.audit.partReservation.bin")),
+        issue_id: literal(sessionText("session.part-issue.issued")),
+        work_order_id: reference(t("server.pm.order")),
+        checkpoint_id: reference(sessionText("session.part-issue.checkpoint")),
+        asset_id: reference(sessionText("session.part-issue.asset")),
+        location_id: reference(
+          t("server.audit-columns.AUDIT_COLUMNS.asset.location_id"),
+        ),
+        cost_centre: literal(sessionText("session.part-issue.centre")),
+        reason: literal(sessionText("session.part-issue.reason")),
+        quantity: count(sessionText("session.part-issue.quantity")),
+        unit_cost: count(
+          t(
+            "server.audit-columns.AUDIT_COLUMNS.part_opening_balance.unit_cost",
+          ),
+        ),
+        amount: count(
+          t("server.audit-columns.AUDIT_COLUMNS.work_order_other_cost.amount"),
+        ),
+        currency: literal(
+          t("server.audit-columns.AUDIT_COLUMNS.part_opening_balance.currency"),
+        ),
+        no_cost: yesNo(sessionText("session.part-issue.noCost")),
+        pending: yesNo(sessionText("session.part-issue.pending")),
+        made_at: siteTime(t("server.meter.recorded_at")),
+        recharged_asset_id: reference(sessionText("session.part-issue.asset")),
+        recharged_cost_centre: literal(
+          sessionText("session.part-issue.centre"),
+        ),
       },
       part_opening_balance: {
         ...RECORD,

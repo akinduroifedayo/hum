@@ -45,6 +45,7 @@ import { createNameplateService } from "../src/nameplate.ts";
 import { createNotificationsService } from "../src/notification-inbox.ts";
 import { createNotificationSettingsService } from "../src/notification-settings.ts";
 import { createOpeningBalancesService } from "../src/opening-balances.ts";
+import { createPartMovementsService } from "../src/part-movements.ts";
 import { createPartsService } from "../src/parts.ts";
 import { hashPassword } from "../src/passwords.ts";
 import { createPeopleService } from "../src/people.ts";
@@ -153,6 +154,7 @@ export function services(
       ...(now && { now: () => new Date(now()) }),
     }),
     parts: createPartsService({ pool }),
+    partMovements: createPartMovementsService(pool),
     vendors: createVendorsService({
       pool,
       ...(now && { now: () => new Date(now()) }),

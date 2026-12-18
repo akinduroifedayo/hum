@@ -1,4 +1,5 @@
 import { t } from "@hum/i18n/mobile";
+import { t as partText } from "@hum/i18n/session";
 import {
   auditMonoValue,
   checklistValueOf,
@@ -11,7 +12,9 @@ import {
   type Keep,
   MAX_DOCUMENT_NOTE,
   MAX_REJECT_REASON_LENGTH,
+  type MovementReviewDecision,
   parseConflictCommand,
+  partRecharge,
   type Role,
   rejectReasonProblem,
   spokenText,
@@ -45,6 +48,7 @@ import { DocumentField } from "../documents/ui";
 import { RowPill } from "../locations/LocationRow";
 import { MovePicker } from "../locations/MovePicker";
 import type { Tree } from "../locations/view.ts";
+import { reviewedMovementFields } from "../parts/part-issue-review.ts";
 import { buttonLook } from "../primitives.ts";
 import {
   type PhoneRequests,
@@ -160,11 +164,9 @@ export interface InboxActions {
   discard: (changeId: string) => void;
   resend: (changeId: string, fields: Record<string, Json>) => void;
   openRecord: (record: RecordRef) => void;
+  partRechargeAssets?: readonly { id: string; name: string }[];
   /** Accepts or rejects a late entry (#77); saved on this phone, sent when it syncs. */
-  decide: (
-    item: LateItem,
-    decision: { kind: "accept" } | { kind: "reject"; reason: string },
-  ) => void;
+  decide: (item: LateItem, decision: MovementReviewDecision) => void;
   /** Withdraws a decision not yet sent, or sends its undo within the Undo time. */
   undoDecision: (decision: Decision) => void;
 }
@@ -740,6 +742,15 @@ function LateSheet({
   const [rejecting, setRejecting] = useState(false);
   const [reason, setReason] = useState("");
   const [tried, setTried] = useState(false);
+  const [charge, setCharge] = useState<"asset" | "centre">("centre");
+  const [target, setTarget] = useState("");
+  const [assetQuery, setAssetQuery] = useState("");
+  const isMovement = entry.table_name === "part_movement";
+  const recharge = isMovement ? partRecharge(charge, target) : null;
+  const chargeError =
+    tried && isMovement && !recharge
+      ? partText("session.part-issue.rechargeRequired")
+      : null;
   const at = (iso: string | null) => timeText(iso ?? "", new Date(), timeZone);
   const name = entry.client_name ?? "";
   const reasonLabel = copy.rejectReason(name);
@@ -961,12 +972,76 @@ function LateSheet({
               MAX_REJECT_REASON_LENGTH,
             )}
           </HumText>
+          {isMovement && (
+            <View style={styles.correct}>
+              <HumText type="meta" color={colors.textSecondary}>
+                {partText("session.part-issue.charge")}
+              </HumText>
+              <WideButton
+                label={partText("session.part-issue.centre")}
+                tone="text"
+                onPress={() => {
+                  setCharge("centre");
+                  setTarget("");
+                }}
+              />
+              <WideButton
+                label={partText("session.part-issue.asset")}
+                tone="text"
+                onPress={() => {
+                  setCharge("asset");
+                  setTarget("");
+                }}
+              />
+              {charge === "centre" ? (
+                <CorrectedField
+                  accessibilityLabel={spokenText(
+                    partText("session.part-issue.centre"),
+                  )}
+                  value={target}
+                  onChange={setTarget}
+                  date={false}
+                  problem={chargeError}
+                />
+              ) : (
+                <>
+                  <CorrectedField
+                    accessibilityLabel={spokenText(
+                      partText("session.part-issue.asset"),
+                    )}
+                    value={assetQuery}
+                    onChange={setAssetQuery}
+                    date={false}
+                    problem={chargeError}
+                  />
+                  {actions.partRechargeAssets
+                    ?.filter(({ name }) =>
+                      name
+                        .toLowerCase()
+                        .includes(assetQuery.trim().toLowerCase()),
+                    )
+                    .map(({ id, name }) => (
+                      <WideButton
+                        key={id}
+                        label={name}
+                        tone={target === id ? "primary" : "text"}
+                        onPress={() => setTarget(id)}
+                      />
+                    ))}
+                </>
+              )}
+            </View>
+          )}
           <WideButton
             label={copy.rejectEntry}
             onPress={() => {
               setTried(true);
-              if (problem) return;
-              actions.decide(item, { kind: "reject", reason });
+              if (problem || (isMovement && !recharge)) return;
+              actions.decide(item, {
+                kind: "reject",
+                reason,
+                ...(recharge && { recharge }),
+              });
               onDone();
             }}
           />
@@ -1735,6 +1810,7 @@ function NotAppliedSheet({
   const { refusal } = item;
   const { change } = refusal;
   const choices = notAppliedChoices(refusal, !discardOnly);
+  const movementBalance = !discardOnly ? item.movementBalance : undefined;
   const readingUnavailable =
     Boolean(change.nameplate) && refusal.detail === "nameplate_read_not_found";
   const [correcting, setCorrecting] = useState(false);
@@ -1826,6 +1902,51 @@ function NotAppliedSheet({
           ))}
         </Section>
       ) : null}
+      {movementBalance && (
+        <View style={styles.correct}>
+          <HumText type="body" color={colors.textSecondary}>
+            {partText("session.part-issue.balanceChanged")}
+          </HumText>
+          <HumText type="body" color={colors.textPrimary}>
+            {movementBalance.kind === "issue"
+              ? `${partText("session.part-issue.onHand")} · ${movementBalance.onHand}`
+              : `${partText("session.part-issue.returned")} · ${movementBalance.returned} · ${partText("session.part-issue.remaining")} · ${movementBalance.remaining}`}
+          </HumText>
+          <CorrectedField
+            accessibilityLabel={spokenText(
+              partText("session.part-issue.quantity"),
+            )}
+            value={drafts.quantity ?? ""}
+            onChange={(quantity) => {
+              setDrafts((old) => ({ ...old, quantity }));
+              setProblem(null);
+            }}
+            problem={problem}
+            date={false}
+          />
+          <WideButton
+            label={copy.resend}
+            onPress={() => {
+              const fields = reviewedMovementFields(
+                movementBalance,
+                drafts.quantity ?? "",
+              );
+              if (!fields) {
+                setProblem(
+                  partText(
+                    movementBalance.kind === "return"
+                      ? "session.part-issue.returnLimit"
+                      : "session.part-issue.invalid",
+                  ),
+                );
+                return;
+              }
+              actions.resend(change.change_id, fields);
+              onDone();
+            }}
+          />
+        </View>
+      )}
       {correcting && choices.correct ? (
         <View style={styles.correct}>
           {choices.fields.map((f) => (
@@ -1868,7 +1989,7 @@ function NotAppliedSheet({
                 onDone();
               }}
             />
-          ) : choices.correct ? (
+          ) : choices.correct && !movementBalance ? (
             <View style={styles.choiceCard}>
               <HumText type="meta" color={colors.textSecondary}>
                 {copy.correctHelp}

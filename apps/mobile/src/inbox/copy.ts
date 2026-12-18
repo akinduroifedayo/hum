@@ -1,9 +1,11 @@
 import { t } from "@hum/i18n/mobile";
+import { t as partText } from "@hum/i18n/session";
 import {
   type ConflictDetail,
   conflictFieldLabel,
   type LateReason,
   partKitRefusal,
+  partMovementRefusal,
 } from "@hum/session";
 import type { RefusedChange } from "@hum/sync/device";
 import { assetRefusal } from "../assets/copy.ts";
@@ -208,7 +210,9 @@ const NOUNS: Record<string, string> = {
 };
 
 export const noun = (table: string) =>
-  NOUNS[table] ?? t("mobile.inbox.copy.noun");
+  table === "part_movement"
+    ? partText("session.part-issue.movement")
+    : (NOUNS[table] ?? t("mobile.inbox.copy.noun"));
 
 /** `On this phone`, `On Pia's phone`, `On the web`: where the device value was entered. */
 export function deviceLabel(
@@ -309,6 +313,8 @@ export function notAppliedReason(
 ): string {
   if (refusal.change.table === "request")
     return requestRefusal(refusal, decided);
+  const movement = partMovementRefusal(refusal.detail);
+  if (movement) return movement;
   const draft = draftRefusal(refusal.detail);
   if (draft) return draft;
   const kit = partKitRefusal(refusal.detail);

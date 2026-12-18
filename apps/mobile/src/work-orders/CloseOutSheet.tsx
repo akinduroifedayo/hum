@@ -234,6 +234,8 @@ export function CloseOutSheet({
   asset,
   media,
   checklist,
+  catalogueParts = false,
+  partMovements,
   onGoToChecklist,
   onChecklistBlocked,
   mayDecideDraft,
@@ -257,6 +259,8 @@ export function CloseOutSheet({
   asset: { name: string; downtime: AssetDowntime | null } | null;
   media?: PhoneMedia;
   checklist?: ChecklistOnPhone;
+  catalogueParts?: boolean;
+  partMovements?: ReactNode;
   onGoToChecklist?: (id?: string, number?: number, remaining?: number) => void;
   onChecklistBlocked?: () => void;
   mayDecideDraft: boolean;
@@ -312,7 +316,12 @@ export function CloseOutSheet({
     onGoToChecklist?.(firstStep?.step.id, firstStep?.number, requiredSteps);
   };
   const lists = closeOut.listsKnown ? "lists" : online ? "loading" : "typed";
-  const local = closeOutGapsOf(draft, rule, sheet.worked_ms).filter(
+  const local = closeOutGapsOf(
+    draft,
+    rule,
+    sheet.worked_ms,
+    catalogueParts,
+  ).filter(
     ({ field, reason }) =>
       reason === "other_blank" ||
       completeFieldGaps(view.state, [field]).length > 0,
@@ -869,6 +878,7 @@ export function CloseOutSheet({
                 </View>
               ) : null}
 
+              {partMovements}
               {layout.parts ? (
                 <View onLayout={(e) => place("parts")(e.nativeEvent.layout.y)}>
                   <PartsSection

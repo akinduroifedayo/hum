@@ -611,8 +611,18 @@ export async function closeOutStateOf(
     await holdsOf(db, workOrderId),
     new Date().toISOString(),
   );
+  const typed = await readCloseOut(db, workOrderId);
+  const catalogue =
+    typed?.parts_used == null &&
+    (
+      await db.query<{ present: boolean }>(
+        "SELECT hum_has_catalogue_parts($1) AS present",
+        [workOrderId],
+      )
+    ).rows[0]?.present;
   return closeOutMissing({
-    closeOut: await readCloseOut(db, workOrderId),
+    closeOut: typed,
+    catalogueParts: catalogue === true,
     rule: closeOutRuleFor(setting, order.work_type),
     workedMs: sheet.worked_ms,
     checklist: checklistGate(await checklistStateOf(db, workOrderId)),

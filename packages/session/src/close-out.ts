@@ -787,6 +787,7 @@ export function closeOutMissing({
   fromPm = false,
   draftPending = false,
   draftState = null,
+  catalogueParts = false,
 }: {
   closeOut: CloseOutValues | null;
   rule: CloseOutRule;
@@ -797,13 +798,14 @@ export function closeOutMissing({
   draftPending?: boolean | null;
   /** The work order's AI draft as it stands, or null for none. */
   draftState?: DraftState | null;
+  catalogueParts?: boolean;
 }): CloseOutState {
   const gap = checklistGap(rule, checklist, fromPm);
   const filled: Record<CloseOutField, boolean> = {
     problem: closeOut?.problem != null,
     cause: closeOut?.cause != null,
     remedy: closeOut?.remedy != null,
-    parts: closeOut?.parts_used != null,
+    parts: catalogueParts || closeOut?.parts_used != null,
     time: workedMs > 0,
     checklist: gap === null,
   };

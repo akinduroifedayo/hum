@@ -225,6 +225,13 @@ const RECORD_SQL = `CASE c.table_name
     LEFT JOIN asset a ON a.id = w.asset_id AND a.site_id = w.site_id
     LEFT JOIN work_order_closeout co ON co.id = w.id AND co.site_id = w.site_id
     WHERE w.id = c.record_id AND w.site_id = c.site_id)
+  WHEN 'part_movement' THEN (
+    SELECT to_jsonb(m) || jsonb_build_object('code', p.code, 'name', p.name,
+      'state', w.status, 'asset_retired', a.state = 'retired')
+    FROM part_movement m JOIN part p ON p.id = m.part_id
+    LEFT JOIN work_order w ON w.id = m.work_order_id
+    LEFT JOIN asset a ON a.id = m.asset_id
+    WHERE m.id = c.record_id AND m.site_id = c.site_id)
   WHEN 'work_order_time' THEN ${ENTRY_WORK_ORDER_SQL}
   WHEN 'media' THEN ${ENTRY_WORK_ORDER_SQL}
   WHEN 'meter_reading' THEN (SELECT jsonb_build_object('name', m.name, 'version',0,'field_versions','{}'::jsonb,'id',r.work_order_id,
@@ -456,10 +463,14 @@ export function createConflictsService({
                   version: Number(record.version ?? 0),
                   asset_retired: record.asset_retired === true,
                   work_order_id:
-                    WORK_ORDER_ENTRY_TABLES.includes(String(row.table_name)) &&
-                    typeof record.id === "string"
-                      ? record.id
-                      : null,
+                    row.table_name === "part_movement" &&
+                    typeof record.work_order_id === "string"
+                      ? record.work_order_id
+                      : WORK_ORDER_ENTRY_TABLES.includes(
+                            String(row.table_name),
+                          ) && typeof record.id === "string"
+                        ? record.id
+                        : null,
                 }
               : null,
         })),
