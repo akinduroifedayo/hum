@@ -995,7 +995,9 @@ function LateSheet({
               />
               {charge === "centre" ? (
                 <CorrectedField
-                  accessibilityLabel={partText("session.part-issue.centre")}
+                  accessibilityLabel={spokenText(
+                    partText("session.part-issue.centre"),
+                  )}
                   value={target}
                   onChange={setTarget}
                   date={false}
@@ -1004,7 +1006,9 @@ function LateSheet({
               ) : (
                 <>
                   <CorrectedField
-                    accessibilityLabel={partText("session.part-issue.asset")}
+                    accessibilityLabel={spokenText(
+                      partText("session.part-issue.asset"),
+                    )}
                     value={assetQuery}
                     onChange={setAssetQuery}
                     date={false}
@@ -1909,7 +1913,9 @@ function NotAppliedSheet({
               : `${partText("session.part-issue.returned")} · ${movementBalance.returned} · ${partText("session.part-issue.remaining")} · ${movementBalance.remaining}`}
           </HumText>
           <CorrectedField
-            accessibilityLabel={partText("session.part-issue.quantity")}
+            accessibilityLabel={spokenText(
+              partText("session.part-issue.quantity"),
+            )}
             value={drafts.quantity ?? ""}
             onChange={(quantity) => {
               setDrafts((old) => ({ ...old, quantity }));

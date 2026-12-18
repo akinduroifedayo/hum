@@ -11,6 +11,7 @@ import {
   partIssueInput,
   partReturnInput,
   partsCountForCloseOut,
+  spokenText,
   stepStockQuantity,
   stockDifference,
   stockQuantity,
@@ -815,7 +816,9 @@ function MovementSheet({
               {!item ? (
                 <>
                   <TextInput
-                    accessibilityLabel={t("session.part-issue.search")}
+                    accessibilityLabel={spokenText(
+                      t("session.part-issue.search"),
+                    )}
                     placeholder={t("session.part-issue.search")}
                     placeholderTextColor={colors.textSecondary}
                     autoCorrect={false}
@@ -988,8 +991,8 @@ function MovementSheet({
                           ) : (
                             <TextInput
                               ref={targetRef}
-                              accessibilityLabel={t(
-                                "session.part-issue.centre",
+                              accessibilityLabel={spokenText(
+                                t("session.part-issue.centre"),
                               )}
                               placeholder={t("session.part-issue.centre")}
                               placeholderTextColor={colors.textSecondary}
@@ -1001,7 +1004,9 @@ function MovementSheet({
                           )}
                           <TextInput
                             ref={reasonRef}
-                            accessibilityLabel={t("session.part-issue.reason")}
+                            accessibilityLabel={spokenText(
+                              t("session.part-issue.reason"),
+                            )}
                             placeholder={t("session.part-issue.reason")}
                             placeholderTextColor={colors.textSecondary}
                             style={fieldStyle}
@@ -1018,14 +1023,18 @@ function MovementSheet({
                     <View style={styles.quantity}>
                       <TextButton
                         label="−"
-                        accessibilityLabel={t("session.part-issue.less")}
+                        accessibilityLabel={spokenText(
+                          t("session.part-issue.less"),
+                        )}
                         onPress={() =>
                           setQuantity(stepStockQuantity(quantity, -1))
                         }
                       />
                       <TextInput
                         ref={quantityRef}
-                        accessibilityLabel={t("session.part-issue.quantity")}
+                        accessibilityLabel={spokenText(
+                          t("session.part-issue.quantity"),
+                        )}
                         keyboardType="decimal-pad"
                         style={[...fieldStyle, styles.fill]}
                         value={quantity}
@@ -1033,7 +1042,9 @@ function MovementSheet({
                       />
                       <TextButton
                         label="+"
-                        accessibilityLabel={t("session.part-issue.more")}
+                        accessibilityLabel={spokenText(
+                          t("session.part-issue.more"),
+                        )}
                         onPress={() =>
                           setQuantity(stepStockQuantity(quantity, 1))
                         }
