@@ -3,13 +3,14 @@ import { createRecord, updateRecord, withActor } from "@hum/db";
 import type { PurchasingPolicy } from "../src/purchasing.ts";
 import { purchasingFixture } from "../src/purchasing-fixture.ts";
 import { startSyncHarness } from "./sync-harness.ts";
-export async function purchasePhoneData() {
+export async function purchasePhoneData(now?: () => number) {
   const { configure, policy: sitePolicy } = purchasingFixture();
   const policy: PurchasingPolicy = {
     ...sitePolicy,
     demand: () => ({ minimum: 5, maximum: 15, shortages: 0 }),
   };
   const h = await startSyncHarness({
+    now,
     purchasing: {
       policy,
       fixtureDispatch: true,

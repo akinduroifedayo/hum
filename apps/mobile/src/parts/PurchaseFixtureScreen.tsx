@@ -5,12 +5,16 @@ import {
   formatMinor,
   isDay,
   MAX_PURCHASE_UNITS,
+  MEDIA_MIME_TYPES,
+  MEDIA_PART_BYTES,
   type PurchaseClient,
   type PurchaseComment,
+  type PurchaseCommentPhotoDraft,
   type PurchaseDraft,
   type PurchaseEntry,
   type PurchaseFixturePort,
   type PurchaseQuote,
+  partCountOf,
   purchaseFixture,
   purchaseIncrease,
   purchaseRoles,
@@ -20,10 +24,12 @@ import {
   vendorCopy,
   purchaseCopy as w,
 } from "@hum/session";
+import { sha256Hex } from "@hum/sync";
 import { radius, spacing } from "@hum/tokens";
 import DateTimePicker, {
   DateTimePickerAndroid,
 } from "@react-native-community/datetimepicker";
+import { File } from "expo-file-system";
 import {
   createContext,
   type ReactNode,
@@ -38,6 +44,7 @@ import {
 import {
   AccessibilityInfo,
   type HostInstance,
+  Image,
   Keyboard,
   KeyboardAvoidingView,
   type LayoutChangeEvent,
@@ -51,6 +58,8 @@ import {
 import { Segments } from "../asset-types/ui";
 import { timeText } from "../audit/model.ts";
 import { KindFilter } from "../audit/ui";
+import { newDeviceId } from "../auth/device-id";
+import { PhoneComments } from "../comments/Thread.tsx";
 import { RowPill } from "../locations/LocationRow";
 import { useBack } from "../shell/back-handler.ts";
 import { useBottomInset } from "../shell/frame";
@@ -62,6 +71,9 @@ import {
 } from "../shell/pinned-bar";
 import { HumText, LargeTitle, useShell } from "../shell/ui";
 import { BackControl } from "../sites/ui";
+import { PhotoCamera } from "../work-orders/Attachments";
+import { fileDigest } from "../work-orders/media.ts";
+import { readPart } from "../work-orders/media-files.ts";
 import {
   VendorButton as Button,
   VendorNote as Note,
@@ -1214,6 +1226,55 @@ function PurchaseActivity({
   const [busy, setBusy] = useState(false);
   const online = client.online;
   const persistent = writes.persistentComments;
+  const access = useContext(PhoneComments);
+  const orderId = access && writes.commentOrderId(row, access.siteId);
+  const scope =
+    access && orderId
+      ? JSON.stringify([
+          access.viewer.id,
+          access.siteId,
+          access.viewer.roles,
+          client.role,
+          orderId,
+        ])
+      : null;
+  const allowedScope = useRef<string | null>(null);
+  const composerScope = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    composerScope.current = scope;
+    return () => {
+      composerScope.current = null;
+    };
+  }, [scope]);
+  const queuePhoto =
+    !online &&
+    scope &&
+    scope === allowedScope.current &&
+    orderId &&
+    access?.queuePurchasePhoto
+      ? (body: string, uri: string) =>
+          access.queuePurchasePhoto?.(
+            orderId,
+            body,
+            uri,
+            () =>
+              composerScope.current === scope &&
+              writes.commentOrderId(row, access.siteId) === orderId,
+          ) ?? Promise.resolve(w.denied)
+      : undefined;
+  const queued =
+    order && access && orderId
+      ? access.store
+          .outbox()
+          .some(
+            ({ change, receipt }) =>
+              change.table === "comment" &&
+              change.site_id === access.siteId &&
+              change.fields.purchase_order_id === orderId &&
+              change.fields.photos !== undefined &&
+              (!receipt || receipt.outcome === "late"),
+          )
+      : false;
   useEffect(() => {
     setThread(undefined);
     setUnavailable(false);
@@ -1221,16 +1282,22 @@ function PurchaseActivity({
     let active = true;
     void writes.orderComments(row).then(
       (value) => {
-        if (active) setThread(value);
+        if (active) {
+          allowedScope.current = value.mayComment ? scope : null;
+          setThread(value);
+        }
       },
       () => {
-        if (active) setUnavailable(true);
+        if (active) {
+          allowedScope.current = null;
+          setUnavailable(true);
+        }
       },
     );
     return () => {
       active = false;
     };
-  }, [persistent, order, online, row, writes, retry]);
+  }, [persistent, order, online, row, writes, retry, scope]);
   const comments = order
     ? persistent
       ? online
@@ -1259,7 +1326,11 @@ function PurchaseActivity({
   }
   const controls = {
     change: persistent ? change : undefined,
-    busy: busy || (persistent && (!online || !thread?.mayComment)),
+    busy:
+      busy || (persistent && !queuePhoto && (!online || !thread?.mayComment)),
+    queuePhoto,
+    photos: writes.commentPhotos,
+    onPhotoUploaded: () => setRetry((value) => value + 1),
   };
   const items = [
     ...comments.map((comment) => ({ comment, at: comment.at })),
@@ -1299,6 +1370,7 @@ function PurchaseActivity({
           ) : null}
         </View>
       ) : null}
+      {queued && <Note>{w.queued}</Note>}
       {!items.length && (!order || !persistent || thread) ? (
         <Note>{w.empty}</Note>
       ) : null}
@@ -1336,7 +1408,7 @@ function PurchaseActivity({
       })}
       {order &&
       (persistent
-        ? online && thread?.mayComment
+        ? (online && thread?.mayComment) || queuePhoto
         : can(client.role, "commentOnRecords")) ? (
         <Composer {...controls} client={client} row={row} refresh={refresh} />
       ) : null}
@@ -1354,6 +1426,9 @@ type CommentControls = {
       ) => Promise<string>)
     | undefined;
   busy: boolean;
+  photos?: ReturnType<typeof purchaseWrites>["commentPhotos"];
+  queuePhoto?: ((body: string, uri: string) => Promise<string>) | undefined;
+  onPhotoUploaded?: () => void;
 };
 
 function CommentCard({
@@ -1364,6 +1439,7 @@ function CommentCard({
   timeZone,
   change,
   busy,
+  photos,
 }: ActivityProps & CommentControls & { item: CommentItem; timeZone: string }) {
   const { colors } = useShell();
   const [editing, setEditing] = useState(false);
@@ -1392,6 +1468,16 @@ function CommentCard({
       <HumText type="body" color={colors.textPrimary}>
         {item.withdrawn ? w.withdrawn : item.body}
       </HumText>
+      {!item.withdrawn &&
+        photos &&
+        item.photos?.map((id) => (
+          <Image
+            key={id}
+            source={photos.content(id)}
+            accessibilityLabel={spokenText(t("mobile.comments.photo"))}
+            style={{ width: 72, height: 72, borderRadius: radius.sm }}
+          />
+        ))}
       {item.previous.length > 0 &&
       (change !== undefined ||
         client.role === "Admin" ||
@@ -1478,12 +1564,98 @@ function Composer({
   finish,
   change,
   busy,
+  photos,
+  queuePhoto,
+  onPhotoUploaded,
 }: ActivityProps &
   CommentControls & { edit?: CommentItem; finish?: () => void }) {
   const { colors } = useShell();
   const [body, setBody] = useState(edit?.body ?? "");
   const [refused, setRefused] = useState("");
+  const [camera, setCamera] = useState(false);
+  const [uri, setUri] = useState<string>();
+  const [draft, setDraft] = useState<{
+    postId: string;
+    photo: PurchaseCommentPhotoDraft;
+  }>();
+  const [posting, setPosting] = useState(false);
+  const inFlight = useRef(false);
+  const posted = useRef(false);
   const post = async () => {
+    if (busy || inFlight.current) return;
+    if (queuePhoto && uri && !edit && !draft) {
+      inFlight.current = true;
+      setPosting(true);
+      setRefused("");
+      try {
+        const problem = await queuePhoto(body, uri);
+        if (problem) setRefused(problem);
+        else {
+          setBody("");
+          setUri(undefined);
+          refresh();
+        }
+      } catch {
+        setRefused(w.badComment);
+      } finally {
+        inFlight.current = false;
+        setPosting(false);
+      }
+      return;
+    }
+    if (change && photos && uri && !edit) {
+      inFlight.current = true;
+      setPosting(true);
+      setRefused("");
+      try {
+        let attempt = draft;
+        if (!attempt) {
+          const size = new File(uri).size;
+          if (!size || !Number.isSafeInteger(size))
+            throw new Error("photo_size");
+          attempt = {
+            postId: newDeviceId(),
+            photo: {
+              id: newDeviceId(),
+              byte_size: size,
+              part_size: MEDIA_PART_BYTES,
+              part_count: partCountOf(size, MEDIA_PART_BYTES),
+              mime_type: MEDIA_MIME_TYPES.photo,
+              digest: await fileDigest(uri, size, MEDIA_PART_BYTES, readPart),
+            },
+          };
+          setDraft(attempt);
+        }
+        if (!posted.current) {
+          const failure = await change({ body, ...attempt });
+          if (failure) {
+            setRefused(failure);
+            return;
+          }
+          posted.current = true;
+        }
+        const { photo } = attempt;
+        for (let index = 0; index < photo.part_count; index++) {
+          const offset = index * photo.part_size;
+          const size = Math.min(photo.part_size, photo.byte_size - offset);
+          const bytes = await readPart(uri, offset, size);
+          await photos.putPart(photo.id, index, bytes, sha256Hex(bytes));
+        }
+        setUri(undefined);
+        setDraft(undefined);
+        posted.current = false;
+        setBody("");
+        onPhotoUploaded?.();
+      } catch {
+        setRefused(
+          posted.current ? t("mobile.comments.uploadFailed") : w.badComment,
+        );
+      } finally {
+        inFlight.current = false;
+        setPosting(false);
+      }
+      return;
+    }
     const id = refused === w.late ? undefined : edit?.id;
     if (change) {
       const failure = await change({ body, ...(id ? { id } : {}) });
@@ -1504,8 +1676,25 @@ function Composer({
   };
   return (
     <View style={ui.body}>
+      {camera && (
+        <PhotoCamera
+          onClose={() => setCamera(false)}
+          onTaken={(next) => {
+            setUri(next);
+            setCamera(false);
+          }}
+        />
+      )}
+      {uri && (
+        <Image
+          source={{ uri }}
+          accessibilityLabel={spokenText(t("mobile.comments.photo"))}
+          style={{ width: 72, height: 72, borderRadius: radius.sm }}
+        />
+      )}
       <TextInput
         multiline
+        editable={!draft && !posting}
         autoFocus={Boolean(edit)}
         value={body}
         onChangeText={setBody}
@@ -1523,8 +1712,35 @@ function Composer({
       />
       {refused ? <Note error>{refused}</Note> : null}
       <View style={ui.actions}>
-        <Button disabled={busy || !body.trim()} onPress={post}>
-          {refused === w.late ? w.postNew : edit ? w.save : w.postComment}
+        {photos &&
+          !edit &&
+          !draft &&
+          !posting &&
+          (uri ? (
+            <Button onPress={() => setUri(undefined)}>
+              {t("mobile.comments.removePhoto")}
+            </Button>
+          ) : (
+            <Button onPress={() => setCamera(true)}>
+              {t("mobile.comments.attachPhoto")}
+            </Button>
+          ))}
+        <Button
+          disabled={
+            busy ||
+            posting ||
+            !body.trim() ||
+            (Boolean(queuePhoto) && (!uri || Boolean(draft)))
+          }
+          onPress={post}
+        >
+          {draft && refused
+            ? t("mobile.comments.retry")
+            : refused === w.late
+              ? w.postNew
+              : edit
+                ? w.save
+                : w.postComment}
         </Button>
         {finish ? <Button onPress={finish}>{w.discard}</Button> : null}
       </View>

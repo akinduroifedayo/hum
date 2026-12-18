@@ -133,6 +133,7 @@ export function services(
   const media = createMediaService({
     pool,
     drafts: closeOutDrafts,
+    purchaseOrderRead: purchasing?.canReadOrder,
   });
   const notifications = createNotificationsService({ pool, now });
   const relay = fakeRelay();
@@ -147,6 +148,7 @@ export function services(
       now,
       drafting: closeOutDrafts.drafting,
       readablePurchaseCommentOrders: purchasing?.readableCommentOrders,
+      purchaseOrderRead: purchasing?.canReadOrder,
     }),
     sites: createSitesService({ pool }),
     locations: createLocationsService({ pool }),
@@ -169,7 +171,11 @@ export function services(
     comments: createCommentsService(pool, {
       mail: (siteId) => siteHasMail(pool, siteId),
     }),
-    conflicts: createConflictsService({ pool, now }),
+    conflicts: createConflictsService({
+      pool,
+      now,
+      readablePurchaseCommentOrders: purchasing?.readableCommentOrders,
+    }),
     audit: createAuditService({ pool }),
     people: createPeopleService({ pool, auth }),
     agents: createAgentsService({ pool }),

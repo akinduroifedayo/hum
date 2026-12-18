@@ -1,8 +1,57 @@
 import type { MediaKind } from "@hum/session";
 import type { DeleteFile, DeviceStore, ReadPart } from "@hum/sync/device";
 import { Directory, File, FileMode, Paths } from "expo-file-system";
+import { newDeviceId } from "../auth/device-id.ts";
 import { mediaFolderName } from "../sync/person-store.ts";
-import { type AttachResult, attachTaken, type FileLimit } from "./media.ts";
+import {
+  type AttachResult,
+  attachTaken,
+  type FileLimit,
+  fileDigest,
+  planFile,
+} from "./media.ts";
+
+export async function keepPurchaseCommentPhoto(
+  store: DeviceStore,
+  server: string,
+  person: string,
+  siteId: string,
+  orderId: string,
+  body: string,
+  uri: string,
+  site: FileLimit,
+  allowed: () => boolean,
+) {
+  const source = new File(uri);
+  const plan = planFile("photo", source.size, site);
+  if (!plan.ok) return plan.problem;
+  const folder = new Directory(Paths.document, mediaFolderName(server, person));
+  folder.create({ idempotent: true, intermediates: true });
+  const id = newDeviceId();
+  const kept = new File(folder, `${id}.jpg`);
+  let saved = false;
+  try {
+    source.copySync(kept);
+    const size = kept.size;
+    if (size !== source.size) throw new Error("photo_size");
+    const digest = await fileDigest(kept.uri, size, plan.part_size, readPart);
+    if (!allowed()) throw new Error("not_found");
+    store.savePurchaseCommentPhoto(siteId, orderId, body, {
+      id,
+      path: kept.uri,
+      fields: {
+        byte_size: size,
+        part_size: plan.part_size,
+        part_count: plan.part_count,
+        digest,
+      },
+    });
+    saved = true;
+    return "";
+  } finally {
+    if (!saved && kept.exists) kept.delete();
+  }
+}
 
 /** Reads one part of a file on this phone, for the digest and the upload. */
 export const readPart: ReadPart = async (path, offset, length) => {

@@ -11,6 +11,7 @@ import {
 import type { Pool } from "pg";
 import { type HeldRoles, mayDo, rolesAt } from "./access.ts";
 import type { Identity } from "./auth.ts";
+import type { ReadablePurchaseCommentOrders } from "./purchasing.ts";
 
 /**
  * Hum's Undo time for one choice, in milliseconds since the epoch on the
@@ -182,6 +183,30 @@ export interface ConflictsService {
   ): Promise<{ left_ms: number; held: boolean } | UndoHoldError>;
 }
 
+/** The purchase order a late comment or version belongs to, including a post still in review. */
+export function reviewPurchaseOrderSql(row: string) {
+  return `(SELECT CASE sent.table_name
+    WHEN 'comment' THEN lower(sent.payload -> 'fields' ->> 'purchase_order_id')
+    WHEN 'comment_version' THEN coalesce(
+      (SELECT c.purchase_order_id::text FROM comment c
+       WHERE c.id::text = lower(sent.payload -> 'fields' ->> 'comment_id')
+         AND c.site_id = sent.site_id),
+      (SELECT lower(post.payload -> 'fields' ->> 'purchase_order_id')
+       FROM sync_change post
+       WHERE post.table_name = 'comment' AND post.outcome = 'late'
+         AND post.record_id::text = lower(sent.payload -> 'fields' ->> 'comment_id')
+         AND post.site_id = sent.site_id AND post.person_id = sent.person_id
+       ORDER BY post.sync_seq DESC LIMIT 1))
+    END FROM sync_change sent WHERE sent.change_id = ${row}.change_id)`;
+}
+
+export function reviewPurchaseVisibleSql(row: string, allowed: string) {
+  return `(${row}.table_name NOT IN ('comment', 'comment_version') OR NOT EXISTS (
+    SELECT 1 FROM (SELECT ${reviewPurchaseOrderSql(row)} AS id) purchase
+    WHERE purchase.id IS NOT NULL AND purchase.id <> ALL(${allowed}::text[])
+  ))`;
+}
+
 /** The work order a time entry or file was made for, by its sent change (#158, #177). */
 const entryWorkOrderSql = (
   field: "work_order_id" | "repair_work_order_id",
@@ -316,8 +341,10 @@ function reviewName(record: Record<string, unknown>): string | null {
 export function createConflictsService({
   pool,
   now = Date.now,
+  readablePurchaseCommentOrders,
 }: {
   pool: Pool;
+  readablePurchaseCommentOrders?: ReadablePurchaseCommentOrders;
   now?: () => number;
 }): ConflictsService {
   return {
@@ -384,6 +411,9 @@ export function createConflictsService({
          ORDER BY c.created_at, c.id`,
         [siteId, viewer, seesAll],
       );
+      const orderIds =
+        (await readablePurchaseCommentOrders?.(pool, who.person_id, siteId)) ??
+        [];
       const review = await pool.query<{
         row: Record<string, unknown>;
         record: Record<string, unknown> | null;
@@ -399,10 +429,11 @@ export function createConflictsService({
                  ORDER BY e.id LIMIT 1) AS retirement
          FROM sync_conflict c
          WHERE c.site_id = $1 AND c.route = 'review_queue'
+           AND ${reviewPurchaseVisibleSql("c", "$4")}
            AND (c.status = 'open' OR c.client_person_id = $2
              OR ($3 AND c.resolved_by = $2 AND c.undo_until IS NOT NULL))
          ORDER BY c.created_at, c.id`,
-        [siteId, who.person_id, seesAll],
+        [siteId, who.person_id, seesAll, orderIds],
       );
       const late = await pool.query<{
         row: Record<string, unknown>;

@@ -7,8 +7,10 @@ import {
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createCaller, humFetch } from "./api-call.ts";
 import {
+  CommentComposer,
   CommentRow,
   CommentThreadState,
+  useCommentControls,
   useCommentThread,
 } from "./comments/Thread.tsx";
 import { PurchaseRecordTerms } from "./Purchases.tsx";
@@ -49,6 +51,7 @@ export function PurchaseOrderPage({
     online,
     0,
   );
+  const controls = useCommentControls(thread);
   const landed =
     !thread?.failed && thread?.comments.some((c) => c.id === commentId);
 
@@ -157,10 +160,26 @@ export function PurchaseOrderPage({
                   key={comment.id}
                   comment={comment}
                   zone={site.time_zone}
+                  edit={controls.edit(comment)}
+                  withdraw={controls.withdraw(comment)}
                   landed={comment.id === commentId}
                   tinted={highlight && comment.id === commentId}
                 />
               ))}
+            {controls.withdrawError ? (
+              <p className="comment-meta" role="status">
+                {t("web.comments.writeFailed")}
+              </p>
+            ) : null}
+            {!thread.failed && (
+              <CommentComposer
+                key={`${thread.key}:${controls.editing?.id ?? "new"}:${controls.revision}`}
+                thread={thread}
+                label={w.comments}
+                edit={controls.editing}
+                closeEdit={controls.clear}
+              />
+            )}
           </aside>
         )}
       </div>

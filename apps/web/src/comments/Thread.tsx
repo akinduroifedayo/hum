@@ -5,13 +5,13 @@ import {
   type CommentView,
   type CommentViewer,
   commentMentionQuery,
+  commentPhotoOf,
   commentProblem,
   commentRowOf,
   commentThread,
   commentVersionRowOf,
   type EmailUpdates,
   type Mentionable,
-  mediaOf,
   mentionSegments,
   moveCommentMentions,
   partCountOf,
@@ -123,16 +123,7 @@ export function useCommentThread(
         versions: rows.versions
           .map(commentVersionRowOf)
           .filter((r) => r !== null),
-        media: rows.media.flatMap((raw) => {
-          const media = mediaOf(raw);
-          return media &&
-            raw &&
-            typeof raw === "object" &&
-            "comment_id" in raw &&
-            typeof raw.comment_id === "string"
-            ? [{ ...media, comment_id: raw.comment_id }]
-            : [];
-        }),
+        media: rows.media.map(commentPhotoOf).filter((row) => row !== null),
         carried: rows.carried,
         viewer,
         now,
@@ -572,7 +563,8 @@ export function CommentComposer({
         <p className="comment-meta">{t("web.comments.offline")}</p>
       ) : null}
       <div className="comment-tools">
-        {ref.table === "work_order" && !edit ? (
+        {(ref.table === "work_order" || ref.table === "purchase_order") &&
+        !edit ? (
           <>
             <input
               ref={file}

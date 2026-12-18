@@ -398,7 +398,11 @@ async function applyEntry(
   if (!mayDo(held, action)) return { error: "role_refused" };
   if (owner && owner.created_by !== tx.actor)
     return { error: "role_refused", detail: "comment_not_author" };
-  if (photos.length && ref.table !== "work_order")
+  if (
+    photos.length &&
+    ref.table !== "work_order" &&
+    ref.table !== "purchase_order"
+  )
     return { error: "invalid", detail: "media_comment_missing" };
 
   await tx.client.query(
@@ -550,7 +554,7 @@ async function applyEntry(
       [
         photo.id,
         site,
-        ref.id,
+        ref.table === "work_order" ? ref.id : null,
         id,
         photo.mime_type,
         photo.byte_size,
