@@ -4,11 +4,13 @@ import {
   currentSite,
   mayHere,
   notificationSettingsCopy,
+  purchaseCopy,
   roleName,
   type Session,
 } from "@hum/session";
 import {
   type CSSProperties,
+  Fragment,
   type KeyboardEvent,
   type ReactNode,
   type RefObject,
@@ -434,7 +436,10 @@ export function Dock({
   bell = null,
   onNotificationSettings,
   narrowStatus,
+  fixture,
 }: {
+  /** The standalone purchase fixture only has its two local destinations. */
+  fixture?: { purchases: boolean; onPurchases: () => void };
   /** The Conflict Inbox destination, for roles that have one (Foundation rule 14). */
   inbox: boolean;
   /** Crimson Needs review, else the neutral count of agent proposals (#554). */
@@ -485,7 +490,7 @@ export function Dock({
     key: m.id,
     label: m.label,
     icon: m.icon,
-    current: m.built && section === m.id,
+    current: m.built && section === m.id && !fixture?.purchases,
     unbuilt: !m.built,
     tooltip: moduleTooltip(m),
     go: () => {
@@ -532,19 +537,35 @@ export function Dock({
             ),
         }
       : null;
-  const below = [inboxAt, manageAt].filter((d) => d !== null);
+  const below = fixture ? [] : [inboxAt, manageAt].filter((d) => d !== null);
+  const purchaseAt: Destination | null = fixture
+    ? {
+        key: "purchase-fixture",
+        label: purchaseCopy.title,
+        icon: "part",
+        current: fixture.purchases,
+        unbuilt: false,
+        tooltip: { title: purchaseCopy.title, badge: purchaseCopy.fixture },
+        go: fixture.onPurchases,
+      }
+    : null;
+  const destinations = [
+    ...modules.filter((m) => !fixture || m.id === "parts").map(moduleAt),
+    ...(purchaseAt ? [purchaseAt] : []),
+  ];
 
-  const switcher = switcherOpen ? (
-    <SiteSwitcher
-      id={switcherId}
-      anchor={badgeRef}
-      session={session}
-      organisation={organisation}
-      manage={admin ? () => onPage("sites") : null}
-      onPick={onSwitchSite}
-      onClose={closeSwitcher}
-    />
-  ) : null;
+  const switcher =
+    !fixture && switcherOpen ? (
+      <SiteSwitcher
+        id={switcherId}
+        anchor={badgeRef}
+        session={session}
+        organisation={organisation}
+        manage={admin ? () => onPage("sites") : null}
+        onPick={onSwitchSite}
+        onClose={closeSwitcher}
+      />
+    ) : null;
   const account = (
     placement: "beside" | "above",
     destinations?: Destination[],
@@ -569,10 +590,12 @@ export function Dock({
       "notification-settings": notificationsCopy.title,
       request: t("web.requestView.request"),
     };
-    const title = narrowTitleIsOwn(page)
-      ? ownTitles[page]
-      : ([...modules.map(moduleAt), ...below].find((d) => d.current)?.label ??
-        manageLabel);
+    const title = fixture?.purchases
+      ? purchaseCopy.title
+      : narrowTitleIsOwn(page)
+        ? ownTitles[page]
+        : ([...modules.map(moduleAt), ...below].find((d) => d.current)?.label ??
+          manageLabel);
     return (
       <>
         <header className="shell-narrow-head">
@@ -602,24 +625,28 @@ export function Dock({
               ) : null}
             </button>
           ) : null}
-          <button
-            ref={badgeRef}
-            type="button"
-            className="dock-badge"
-            aria-label={copy.siteBadgeLabel(site.code, site.name)}
-            aria-expanded={switcherOpen}
-            aria-controls={switcherOpen ? switcherId : undefined}
-            onClick={() => setSwitcherOpen((open) => !open)}
-          >
-            {site.code}
-          </button>
+          {fixture ? (
+            <span className="dock-badge">{site.name}</span>
+          ) : (
+            <button
+              ref={badgeRef}
+              type="button"
+              className="dock-badge"
+              aria-label={copy.siteBadgeLabel(site.code, site.name)}
+              aria-expanded={switcherOpen}
+              aria-controls={switcherOpen ? switcherId : undefined}
+              onClick={() => setSwitcherOpen((open) => !open)}
+            >
+              {site.code}
+            </button>
+          )}
         </header>
         <nav
           className="shell-bar"
           aria-label={copy.modulesNav}
           onKeyDown={moveBetween}
         >
-          {barModules.map(moduleAt).map((d) => (
+          {(fixture ? destinations : barModules.map(moduleAt)).map((d) => (
             <button
               key={d.key}
               type="button"
@@ -632,19 +659,21 @@ export function Dock({
               <span>{d.label}</span>
             </button>
           ))}
-          <div className="bar-more">
-            <MenuTrigger isOpen={menuOpen} onOpenChange={setMenuOpen}>
-              <button
-                type="button"
-                data-nav-item=""
-                className={`bar-tab${more.some((d) => d.current) ? " is-active" : ""}`}
-              >
-                <Icon id="more" size={20} stroke={NAV_STROKE} />
-                <span>{copy.more}</span>
-              </button>
-              {account("above", more)}
-            </MenuTrigger>
-          </div>
+          {!fixture && (
+            <div className="bar-more">
+              <MenuTrigger isOpen={menuOpen} onOpenChange={setMenuOpen}>
+                <button
+                  type="button"
+                  data-nav-item=""
+                  className={`bar-tab${more.some((d) => d.current) ? " is-active" : ""}`}
+                >
+                  <Icon id="more" size={20} stroke={NAV_STROKE} />
+                  <span>{copy.more}</span>
+                </button>
+                {account("above", more)}
+              </MenuTrigger>
+            </div>
+          )}
         </nav>
         {switcher}
       </>
@@ -685,24 +714,58 @@ export function Dock({
         <div className="dock-brand" role="img" aria-label={copy.hum}>
           <HumMark height={20} />
         </div>
-        <DockButton
-          tooltip={{ title: site.name }}
-          label={copy.siteBadgeLabel(site.code, site.name)}
-          className="dock-badge"
-          order={0}
-          buttonRef={badgeRef}
-          expanded={switcherOpen}
-          controls={switcherOpen ? switcherId : undefined}
-          {...tipFor("site")}
-          tipOpen={tip === "site" && !switcherOpen}
-          onPress={() => setSwitcherOpen((open) => !open)}
-        >
-          {site.code}
-        </DockButton>
+        {fixture ? (
+          <span className="dock-badge" title={site.name}>
+            {site.code}
+          </span>
+        ) : (
+          <DockButton
+            tooltip={{ title: site.name }}
+            label={copy.siteBadgeLabel(site.code, site.name)}
+            className="dock-badge"
+            order={0}
+            buttonRef={badgeRef}
+            expanded={switcherOpen}
+            controls={switcherOpen ? switcherId : undefined}
+            {...tipFor("site")}
+            tipOpen={tip === "site" && !switcherOpen}
+            onPress={() => setSwitcherOpen((open) => !open)}
+          >
+            {site.code}
+          </DockButton>
+        )}
         <ul className="dock-modules">
-          {modules.map((m, i) => (
-            <li key={m.id}>{tile(moduleAt(m), i + 1)}</li>
-          ))}
+          {fixture
+            ? destinations.map((d, i) => <li key={d.key}>{tile(d, i + 1)}</li>)
+            : modules.map((m, i) => (
+                <Fragment key={m.id}>
+                  <li>{tile(moduleAt(m), i + 1)}</li>
+                  {import.meta.env.DEV &&
+                    m.id === "parts" &&
+                    typeof window !== "undefined" &&
+                    new URLSearchParams(window.location.search).get(
+                      "purchases",
+                    ) === "fixture" && (
+                      <li>
+                        {tile(
+                          {
+                            key: "purchase-fixture",
+                            label: purchaseCopy.title,
+                            icon: "part",
+                            current: false,
+                            unbuilt: false,
+                            tooltip: {
+                              title: purchaseCopy.title,
+                              badge: purchaseCopy.fixture,
+                            },
+                            go: () => window.location.assign("/purchases.html"),
+                          },
+                          i + 2,
+                        )}
+                      </li>
+                    )}
+                </Fragment>
+              ))}
         </ul>
         <div className="dock-bottom">
           {bell ? (
@@ -735,21 +798,32 @@ export function Dock({
             tile(d, modules.length + 1 + (bell ? 1 : 0) + i),
           )}
           <div className="dock-account">
-            <DockButton
-              tooltip={{ title: person.name }}
-              label={copy.accountLabel(person.name)}
-              className="dock-avatar"
-              order={modules.length + 1 + (bell ? 1 : 0) + below.length}
-              menu={{
-                isOpen: menuOpen,
-                onOpenChange: setMenuOpen,
-                content: account("beside"),
-              }}
-              {...tipFor("account")}
-              tipOpen={tip === "account" && !menuOpen}
-            >
-              <span aria-hidden="true">{person.initials}</span>
-            </DockButton>
+            {fixture ? (
+              <span
+                className="dock-avatar"
+                role="img"
+                title={person.name}
+                aria-label={person.name}
+              >
+                {person.initials}
+              </span>
+            ) : (
+              <DockButton
+                tooltip={{ title: person.name }}
+                label={copy.accountLabel(person.name)}
+                className="dock-avatar"
+                order={modules.length + 1 + (bell ? 1 : 0) + below.length}
+                menu={{
+                  isOpen: menuOpen,
+                  onOpenChange: setMenuOpen,
+                  content: account("beside"),
+                }}
+                {...tipFor("account")}
+                tipOpen={tip === "account" && !menuOpen}
+              >
+                <span aria-hidden="true">{person.initials}</span>
+              </DockButton>
+            )}
           </div>
         </div>
       </nav>

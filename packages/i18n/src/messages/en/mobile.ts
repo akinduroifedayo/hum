@@ -3,6 +3,14 @@ import type { Catalog } from "../../index.ts";
 // English words for the mobile surface, keyed "mobile.<area>.<what>". Keys never
 // change meaning: give changed words a new key so translations can't go stale.
 export const mobile = {
+  "mobile.purchases.fixtureControls": "Fixture controls",
+  "mobile.purchases.unitsInvalid": "Enter a positive whole number of units.",
+  "mobile.purchases.jobUnitsInvalid":
+    "Enter whole units up to the requested quantity.",
+  "mobile.purchases.vendorChanged": "Vendor changed from {before} to {after}.",
+  "mobile.purchases.unitsIncreased": "Units increased by {count}.",
+  "mobile.purchases.costIncreased": "Total increased by {amount}.",
+  "mobile.purchases.unitCostIncreased": "Price per stock unit increased.",
   "mobile.documents.fitVersion": "v{version}",
   "mobile.documents.pendingVersion": "{heading} · {state} · v{version}",
   "mobile.documents.refusedNote": "Needs update · Version {version}",
